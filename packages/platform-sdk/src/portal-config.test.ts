@@ -214,6 +214,10 @@ describe('contratos do portal /config (ADR 0012)', () => {
     const eu = EuPlataforma.parse({ superadmin: { id: ADMIN, nome: 'Operação' }, deve_trocar_senha: true, sessao_expira_em: AGORA });
     expect(eu.deve_trocar_senha).toBe(true);
     expect(() => EuPlataforma.parse({ ...eu, sessao_expira_em: 'amanhã' })).toThrow();
+    // v0.3.33: e-mail do próprio superadmin, opcional (compatível) e normalizado.
+    expect(eu.superadmin).not.toHaveProperty('email');
+    expect(EuPlataforma.parse({ ...eu, superadmin: { ...eu.superadmin, email: 'Ops@Macuxi.com.br' } }).superadmin.email).toBe('ops@macuxi.com.br');
+    expect(() => EuPlataforma.parse({ ...eu, superadmin: { ...eu.superadmin, email: 'ops' } })).toThrow();
   });
 });
 

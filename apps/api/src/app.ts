@@ -32,6 +32,7 @@ import {
   corpoErroApi,
   criarEvento,
   ErroApi,
+  EmailUsuario,
   EuResposta,
   erros,
   eventoDoModulo,
@@ -131,6 +132,15 @@ export interface DependenciasApp {
 export type LeitorAvisosA1 = (tx: Transacao, agora: Date) => Promise<readonly { filial_id: string; dias: number; valido_ate: Date }[]>;
 
 const semAvisosA1: LeitorAvisosA1 = async () => [];
+
+/**
+ * O `usuario.email` do `GET /v1/auth/eu` (v0.3.33, "Meu perfil"): o e-mail do próprio usuário, só quando cabe no
+ * `EmailUsuario`; fora dele (cadastro antigo) o campo sai ausente, sem 500. Nunca logado.
+ */
+export function emailDoEu(email: string | null | undefined): { email?: string } {
+  const r = EmailUsuario.safeParse(email);
+  return r.success ? { email: r.data } : {};
+}
 
 
 declare module 'fastify' {
@@ -326,13 +336,16 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
         const ativos = new Set(modulosLicenciados(licencas, agora));
         const filiais = await d.repoAuth.filiaisPorIds(tx, usuario.filial_ids);
         const avisos = await (d.avisosA1 ?? semAvisosA1)(tx, agora);
-        // A saída passa pelo contrato: campo a mais (e-mail, tenant_id) não vaza, e dado fora dele é 500 (erro nosso),
-        // nunca o 400 VALIDACAO do ZodError, que é do corpo do pedido.
+        // A saída passa pelo contrato: campo a mais (tenant_id, hash) não vaza, e dado fora dele é 500 (erro nosso),
+        // nunca o 400 VALIDACAO do ZodError, que é do corpo do pedido. O e-mail (v0.3.33, "Meu perfil") é só o do
+        // próprio usuário da sessão e nunca vai para log; a mensagem do 500 abaixo leva só os caminhos, nunca o valor.
+        // E-mail gravado fora do `EmailUsuario` (cadastro antigo) sai omitido, sem derrubar o /eu.
         const eu = EuResposta.safeParse({
           usuario: {
             id: usuario.id,
             nome: usuario.nome,
             perfil: usuario.perfil,
+            ...emailDoEu(usuario.email),
             deve_trocar_senha: usuario.deve_trocar_senha,
             ...(usuario.deve_trocar_senha && req.sessao?.motivo_troca ? { motivo_troca: req.sessao.motivo_troca } : {}),
           },

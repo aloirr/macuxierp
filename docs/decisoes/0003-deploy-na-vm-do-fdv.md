@@ -73,6 +73,16 @@ O ERP roda na **mesma VM de produção** do FDV, atrás do **mesmo proxy** (o t�
 - As migrações rodam antes da troca, como hoje. Durante a troca (1 a 2 min), a versão velha roda sobre o esquema novo.
 - Por isso a regra de sempre vale **sem exceção**: migração aditiva (expand), e a remoção (contract) só na versão seguinte. O `banco.sh` não muda.
 
+#### Volta atrás para a v0.3.31 depois da 0082 (`ajustar_mva` nulo; v0.3.33, revisão do engenheiro-software, item 7)
+- **O risco.** A 0082 (v0.3.32) tirou o `DEFAULT false` e o `NOT NULL` de `fiscal.regra_tributaria.ajustar_mva`. A partir da v0.3.32 a API grava `ajustar_mva` nulo ("não informado", RN-FIS-05): no cadastro sem a decisão e, sobretudo, ao **aplicar uma regra do catálogo** (`POST /v1/fiscal/catalogo/:id/aplicar`), que copia o campo como veio, e no catálogo ele é nulo em toda regra sem ST. A v0.3.31 lê a linha pelo `regraDaLinha` (`modules/fiscal/api/sql.ts`) com `RegraTributaria.parse`, cujo `ajustar_mva` é `z.boolean().default(false)`: o `default` cobre só o ausente, e o `null` derruba o parse. Resultado na v0.3.31: 500 em toda leitura que alcance a linha (lista de regras do tenant, leitura e cálculo do pedido e da nota), não só na regra nula.
+- **Quando vale.** Só na volta **manual** para a v0.3.31 ou anterior. A volta automática do `implantar.sh` (passo 8) volta para a versão que estava no ar; com a v0.3.32 ou posterior no ar, ela lê o nulo e não corre esse risco.
+- **O cuidado, antes de voltar.**
+  1. Conferir se há linha nula, com uma leitura só (`SELECT count(*) FROM fiscal.regra_tributaria WHERE ajustar_mva IS NULL`), rodada pelo operador na VM numa transação READ ONLY. Nenhuma sessão de agente faz SELECT em produção.
+  2. Zero linhas: a volta para a v0.3.31 pode seguir.
+  3. Uma ou mais: **não voltar para a v0.3.31**. Voltar só para a v0.3.32 ou posterior, que leem o nulo. Se a volta para a v0.3.31 for inevitável, primeiro o administrador do tenant decide sim ou não em cada regra na tela do fiscal, e depois a conferência do passo 1 tem de dar zero.
+  4. **Nunca** um `UPDATE ... SET ajustar_mva = false` em lote, nem a volta do `DEFAULT false` ou do `NOT NULL` por migração: regra fiscal não muda sem o fiscal, e o `false` em lote apagaria a diferença entre "não ajusta" e "não informado", que é o motivo da 0082. A volta do esquema seria contract, e contract só por migração nova com ADR.
+- **Regra geral que fica.** Coluna que passa a aceitar `null` (ou valor novo de enum) é expand para o banco, mas **contract para a versão anterior da API**, se ela valida a leitura por Zod sem `.nullable()`. O PR que abre o nulo escreve aqui a versão mínima para a volta atrás e a conferência de antes.
+
 ### O FDV não para nem reinicia (conferido no código, v0.3.23)
 - Todo `docker compose` passa pelo `dc()` do `comum.sh`, que roda na pasta `/opt/macuxierp`, com o `name: macuxierp` do compose.yml. O `--scale`, o `--no-recreate` e o `--remove-orphans` só alcançam esse projeto. O FDV é o projeto `macuxi-prod`, em `/opt/macuxi`.
 - `docker stop`, `docker rm` e `docker network disconnect` só recebem ids devolvidos por `dc ps -q macuxierp-api|macuxierp-web`, nunca um nome digitado. O teste com docker falso trava isso.
