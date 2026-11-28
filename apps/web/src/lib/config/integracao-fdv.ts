@@ -26,13 +26,10 @@ export interface LinhaCadastroFdv extends LinhaBaseFdv {
   loteEmVoo: boolean;
 }
 
-/** T-0140: o mesmo nome do cadastro nas tabelas dos dois lados (a carga do cliente diz "Tabelas de preço" e "Unidades (opcional)"). */
-export const NOME_IGUAL_A_CARGA: Readonly<Partial<Record<string, string>>> = { preco: 'Tabelas de preço', produto_unidade: 'Unidades (opcional)' };
-
 export function linhasCadastros(d: IntegracaoFdvPlataforma, fuso: string): LinhaCadastroFdv[] {
   return d.cadastros.map((c) => ({
     ...linhaBaseFdv(c, fuso, acaoNoPortal),
-    rotulo: NOME_IGUAL_A_CARGA[c.entidade] ?? ROTULO_ENTIDADE[c.entidade],
+    rotulo: ROTULO_ENTIDADE[c.entidade],
     pausada: c.falha !== null && (MOTIVOS_PAUSA_FDV as readonly string[]).includes(c.falha.motivo),
     loteEmVoo: c.lote_em_voo,
   }));
