@@ -96,7 +96,7 @@ export function FormularioRegra({ modo, perfil, valores: iniciais, id, versao }:
       {excluindo && (
         <Dialogo
           titulo="Excluir esta regra?"
-          aviso="A regra deixa de valer nas próximas notas. A exclusão fica registrada."
+          aviso="A regra deixa de valer nas próximas notas."
           aoFechar={() => setExcluindo(false)}
           rodape={(
             <div className="barra-acoes">
