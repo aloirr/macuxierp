@@ -425,7 +425,7 @@ try {
     await p.getByRole('heading', { level: 1, name: 'Estoque' }).waitFor();
     await p.locator('main table').first().waitFor();
     const main = await textoMain();
-    exigir(main.includes('Nenhum saldo de estoque lançado.') && !main.includes(PRODUTO_ESTOQUE), `estoque de B: ${main.slice(0, 160)}`);
+    exigir(main.includes('Nenhum saldo de estoque.') && !main.includes(PRODUTO_ESTOQUE), `estoque de B: ${main.slice(0, 160)}`);
   });
 
   await passo('tenant B: /pedido/pedidos é "não encontrada" (licenciado em A, não em B: a licença é por tenant)', async () => {

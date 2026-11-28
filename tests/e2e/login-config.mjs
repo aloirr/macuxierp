@@ -10,6 +10,10 @@
  * - /config sem sessão do portal volta a "/" sem fragmento, com os campos vazios e sem campo Empresa;
  * - o e-mail só de superadmin abre o /config, nunca a tela do BKO;
  * - o link do e-mail (`/login#email=…`, rota antiga, e `/#email=…`) preenche o e-mail e limpa o hash; a senha nunca vem do link.
+ * - (v0.3.33, T-0140) Meu perfil mostra o e-mail do superadmin (0091, #1042); o menu Acesso abre /config/acesso, cuja lista
+ *   (GET /v1/plataforma/equipe, 0092, #1053) traz o superadmin com Nome, E-mail, "Ativo" e o último acesso do login do
+ *   passo (4); a resposta da API real (equipe e /auth/eu) não tem senha, hash nem MFA.
+ * Com `MACUXI_E2E_WEB=producao` o executor roda o roteiro no build de produção do web (`next build` + `next start`).
  *
  * Uso: `bash tests/e2e/rodar-login-config.sh [pasta dos prints]`, ou à mão:
  *   node tests/e2e/login-config.mjs --base http://localhost:3104 --dados <json da API> --saida <pasta dos prints>
@@ -103,6 +107,60 @@ try {
     exigir(caminho(portal).startsWith('/config'), `abriu ${caminho(portal)}`);
     exigir((await portal.getByText('Boas-vindas ao Macuxi ERP').count()) === 0, 'abriu a tela do BKO');
     await print(portal, '02-portal-config-aberto.png');
+  });
+
+  await passo('(4a) Meu perfil do /config mostra o nome e o e-mail do superadmin da sessão (migração 0091, #1042)', async () => {
+    await portal.goto(`${BASE}/config/perfil`);
+    await portal.getByRole('heading', { name: 'Meu perfil', level: 1 }).waitFor({ timeout: 30_000 });
+    const bloco = portal.getByRole('region', { name: 'Dados cadastrais' });
+    const valorDe = async (rotulo) => (await bloco.locator('div', { has: portal.locator('dt', { hasText: new RegExp(`^${rotulo}$`) }) }).locator('dd').innerText()).trim();
+    exigir((await valorDe('E-mail')) === sa.email, 'o e-mail do superadmin não aparece em Meu perfil');
+    exigir((await valorDe('Nome')) !== '', 'o nome do superadmin está vazio em Meu perfil');
+    exigir((await valorDe('Perfil')) === 'Plataforma', 'o perfil não é "Plataforma"');
+    await print(portal, '04-config-meu-perfil.png');
+  });
+
+  await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Situação "Ativo" e Último acesso preenchido', async () => {
+    await portal.goto(`${BASE}/config`);
+    await portal.getByRole('link', { name: 'Acesso', exact: true }).click();
+    await portal.waitForURL((u) => new URL(u).pathname === '/config/acesso', { timeout: 30_000 });
+    await portal.getByRole('heading', { name: /^Acesso/, level: 1 }).waitFor({ timeout: 30_000 });
+    exigir((await portal.getByText('Não foi possível carregar a equipe.').count()) === 0, 'a tela Acesso mostrou o erro de carga');
+    const tabela = portal.locator('table');
+    // textContent: o cabeçalho sai em caixa alta só pelo CSS
+    const titulos = (await tabela.locator('thead th').allTextContents()).map((t) => t.trim());
+    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Situação', 'Último acesso']), `colunas: ${titulos.join(' | ')}`);
+    const linhas = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').trim())));
+    const minha = linhas.find((l) => l[1] === sa.email);
+    exigir(minha, `o superadmin da sessão não está na lista (${linhas.length} linha(s))`);
+    exigir(minha[0] !== '' && minha[0] !== '—', 'Nome vazio');
+    exigir(minha[2] === 'Ativo', `Situação "${minha[2]}"`);
+    // o login do passo (4) gravou ultimo_acesso_em: "dd/mm/aaaa hh:mm" no fuso de Manaus, nunca "—"
+    exigir(/^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}$/.test(minha[3]), `Último acesso "${minha[3]}"`);
+    await print(portal, '05-config-acesso.png');
+  });
+
+  await passo('(4c) a resposta da equipe e a do perfil, na API real, não trazem senha, hash nem MFA (nem na tela)', async () => {
+    const token = (await portal.context().cookies()).find((c) => c.name === 'mx_config')?.value;
+    exigir(token, 'sem o cookie de sessão do /config');
+    const cookie = `macuxierp_config=${token}`;
+    // campo de segredo: senha*, *hash*, *totp*, *mfa*, *segredo* (o sinal deve_trocar_senha do /auth/eu não é segredo)
+    const proibido = /^senha|hash|totp|mfa|segredo/i;
+    const equipe = await fetch(`${dados.url}/v1/plataforma/equipe`, { headers: { cookie } });
+    exigir(equipe.status === 200, `GET /v1/plataforma/equipe -> ${equipe.status}`);
+    exigir((equipe.headers.get('cache-control') ?? '').includes('no-store'), 'GET /v1/plataforma/equipe sem cache-control no-store');
+    const corpo = await equipe.json();
+    const chaves = [...new Set(corpo.usuarios.flatMap((u) => Object.keys(u)))].sort();
+    exigir(JSON.stringify(chaves) === JSON.stringify(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']), `campos da equipe: ${chaves.join(', ')}`);
+    exigir(!Object.keys(corpo).some((k) => proibido.test(k)), 'a raiz da resposta da equipe tem campo de segredo');
+    exigir(corpo.usuarios.some((u) => u.email === sa.email && u.situacao === 'ativo' && u.ultimo_acesso_em), 'a API não devolve o superadmin ativo com último acesso');
+    const eu = await (await fetch(`${dados.url}/v1/plataforma/auth/eu`, { headers: { cookie } })).json();
+    exigir(eu.superadmin?.email === sa.email, 'GET /v1/plataforma/auth/eu sem o e-mail do superadmin');
+    const chavesEu = JSON.stringify(eu, (k, v) => (k !== '' && proibido.test(k) ? `<<${k}>>` : v));
+    exigir(!chavesEu.includes('<<'), `GET /v1/plataforma/auth/eu tem campo de segredo: ${chavesEu.match(/<<([^>]+)>>/)?.[1]}`);
+    const html = await portal.content();
+    exigir(!/\$argon2|totp_segredo|senha_hash/i.test(html), 'o HTML da tela Acesso traz hash ou segredo');
+    exigir(!html.includes(sa.senha), 'o HTML da tela Acesso traz a senha');
     await portal.context().close();
   });
 
