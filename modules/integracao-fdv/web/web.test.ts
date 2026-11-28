@@ -55,11 +55,13 @@ describe('páginas do BKO do Integração FDV (RF-INF-04)', () => {
     expect(col('enviado_em').valor(lote)).toBe('2026-11-26T12:30:00.000Z');
     expect(paginaLotesNoFuso('America/Manaus').colunas.find((c) => c.id === 'enviado_em')!.valor(lote)).toBe('26/11/2026 08:30');
   });
-  it('RD-2445: o filtro de Situação tem uma só opção "Com erro" (cobre concluido_com_erros e falhou) e o CSV traz o código técnico', () => {
+  it('RD-2445: o filtro de Situação tem uma só opção "Com erro" (cobre concluido_com_erros e falhou) e o código técnico sai só no CSV, não nas colunas da tela', () => {
     const rotulos = OPCOES_FILTRO_ESTADO_LOTE.map((o) => o.rotulo);
     expect(new Set(rotulos).size).toBe(rotulos.length);
     expect(OPCOES_FILTRO_ESTADO_LOTE.filter((o) => o.rotulo === 'Com erro')).toEqual([{ valor: 'com_erro', rotulo: 'Com erro' }]);
     expect(paginaLotes.consulta.safeParse({ estado: 'com_erro' }).success).toBe(true);
+    expect(paginaLotes.colunas.map((c) => c.id)).toEqual(['entidade', 'estado', 'modo', 'registros', 'aceitos', 'com_erro', 'tentativas', 'ultimo_erro_mensagem', 'enviado_em', 'concluido_em']);
+    expect(colunasDeLotes().some((c) => c.id === 'estado_codigo')).toBe(false);
     const col = colunasDeLotes('America/Manaus').find((c) => c.id === 'estado_codigo')!;
     expect(col.titulo).toBe('Código da situação');
     expect(col.valor({ estado: 'falhou' } as LoteEnvioResumo)).toBe('falhou');
