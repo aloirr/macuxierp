@@ -1,5 +1,6 @@
 import { AssinaturaErp } from '@macuxierp/ui/marca';
 import { SeloPlataforma } from '@macuxierp/ui';
+import { BotaoMenu } from '@/app/(shell)/botao-menu';
 import { MenuUsuario } from '@/components/menu-usuario';
 import { sairConfigAcao } from './sair';
 
@@ -11,6 +12,7 @@ import { sairConfigAcao } from './sair';
 export function TopoPlataforma({ nome }: { nome: string }) {
   return (
     <header className="topo topo-plataforma mx-fundo-escuro">
+      <BotaoMenu />
       <span className="marca"><AssinaturaErp fundo="grafite" /></span>
       <SeloPlataforma />
       <span className="espaco" />

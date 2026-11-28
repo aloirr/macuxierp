@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { codigoExibido, destinoErroEmpresa, lerApoio, textoCriadaEm } from '@/lib/config/empresa';
-import { lerEmpresa, lerIntegracaoFdv, lerLigacoesFdv, lerMonitorFdv, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
+import { lerEmpresa, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
 import { lerCargas } from '@/lib/config/cargas-api';
 import { lerEntrada } from '@/lib/config/entrada-api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
@@ -44,11 +44,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
     if (r.naoAutenticado) redirect(ROTA_ENCERRAR);
     return r;
   };
-  const { valor: integracao, requestId: idIntegracao } = naIntegracao ? await ler(() => lerIntegracaoFdv(token, id)) : { valor: null, requestId: undefined };
-  const monitor = naIntegracao ? (await ler(() => lerMonitorFdv(token, id))).valor : null;
-  // T-0131: contadores, histórico de envios e cabeçalho do Contato da saída; sem a leitura a aba segue com a ficha de antes
-  const ligacoes = naIntegracao ? (await ler(() => lerLigacoesFdv(token, id))).valor : null;
-  // a entrada vale para as duas abas: a ficha da ligação (Integração) e os números do último lote (Dados, "Cadastros recebidos")
+  // T-0140: a aba só tem o sistema do cliente → ERP (a ficha da chave, os lotes e os cadastros recebidos); o FDV mora em Integrações > Macuxi FDV
   const entrada = naIntegracao ? (await ler(() => lerEntrada(token, id))).valor : null;
   const cargas = naIntegracao ? (await ler(() => lerCargas(token, id))).valor : null;
   // RN-CORE-16: a aba Empresa sabe antes se o CNPJ pode ser trocado (sem a leitura, a troca fica fechada)
@@ -66,22 +62,14 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         <h1>{empresa.nome}</h1>
         <SeloSituacao situacao={empresa.situacao} />
       </div>
-      <p className="apoio">Código: <span className="codigo">{codigoExibido(empresa)}</span> · {textoCriadaEm(empresa)}</p>
+      <p className="apoio">Código: {codigoExibido(empresa)} · {textoCriadaEm(empresa)}</p>
       {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Ligue os módulos e crie o 1º administrador.</p>}
       <nav className="abas-texto" aria-label="Abas da empresa">
         <a href={base} aria-current={naIntegracao ? undefined : 'page'}>Empresa</a>
         <a href={`${base}?aba=integracao`} aria-current={naIntegracao ? 'page' : undefined}>Integrações</a>
       </nav>
       {naIntegracao ? (
-        integracao ? (
-          <AbaIntegracao empresaId={empresa.id} dados={integracao} fuso={empresa.fuso} monitor={monitor} entrada={entrada} cargas={cargas} ligacoes={ligacoes} />
-        ) : (
-          <>
-            <p className="erro" role="alert">Não foi possível carregar a integração.</p>
-            <CodigoDoErro id={idIntegracao} />
-            <a className="mx-botao-secundario" href={`${base}?aba=integracao`}>Recarregar</a>
-          </>
-        )
+        <AbaIntegracao empresaId={empresa.id} fuso={empresa.fuso} entrada={entrada} cargas={cargas} />
       ) : (
         <PainelEmpresa
           empresa={empresa}

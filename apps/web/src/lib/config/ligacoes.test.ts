@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IntegracaoFdvPlataforma, LoteEntradaResumo, MonitorConectorFdv, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import {
-  APOIO_INDISPONIVEL, LIGACAO_ENTRADA, LIGACAO_SAIDA, ROTULO_DESTINO_FDV, ROTULO_FORCA_VENDAS, SITUACAO_INDISPONIVEL, SITUACAO_RECEBENDO, SITUACAO_SEM_ENVIO,
+  APOIO_INDISPONIVEL, LIGACAO_ENTRADA, LIGACAO_SAIDA, ROTULO_DESTINO_FDV, ROTULO_FORCA_VENDAS, SITUACAO_INDISPONIVEL, SITUACAO_RECEBENDO, SITUACAO_SEM_CONTATO, SITUACAO_SEM_ENVIO,
   fichaEntrada, fichaSaida, ultimoLoteDoCadastro,
 } from './ligacoes';
 
@@ -30,9 +30,14 @@ describe('ficha da ligação Sistema do cliente → ERP', () => {
   it('Recebendo com lote nas últimas 24 h; Sem envio depois disso; Último contato é o mais novo entre sinal e lote', () => {
     const base = { credenciais: [cred('erp-1', '2026-11-20T10:00:00.000Z')], ultimo_sinal: { conector_id: 'erp-1', em: '2026-11-27T13:00:00.000Z', versao_conector: '1.0.0' } };
     const f = fichaEntrada({ ...base, lotes: [lote('cliente', '2026-11-27T12:00:00.000Z')] }, FUSO, AGORA)!;
-    expect(f).toMatchObject({ situacao: SITUACAO_RECEBENDO, codigo: 'erp-1', chave: 'mxe_ab12…', ultimoContato: '27/11/2026 09:00' });
+    expect(f).toMatchObject({ situacao: SITUACAO_RECEBENDO, codigo: 'erp-1', chave: 'Começa com mxe_ab12', ultimoContato: '27/11/2026 09:00' });
     expect(fichaEntrada({ ...base, lotes: [lote('cliente', '2026-11-25T12:00:00.000Z')] }, FUSO, AGORA)!.situacao).toEqual(SITUACAO_SEM_ENVIO);
     expect(fichaEntrada({ ...base, lotes: [] }, FUSO, AGORA)!.situacao).toEqual(SITUACAO_SEM_ENVIO);
+  });
+  it('T-0140: sem nenhum contato (sem sinal e sem lote) o selo é "Sem contato", neutro, e a data é "—"', () => {
+    const f = fichaEntrada({ credenciais: [cred('erp-1', '2026-11-20T10:00:00.000Z')], ultimo_sinal: null, lotes: [] }, FUSO, AGORA)!;
+    expect(f).toMatchObject({ situacao: SITUACAO_SEM_CONTATO, ultimoContato: '—' });
+    expect(SITUACAO_SEM_CONTATO).toEqual({ texto: 'Sem contato', tom: 'neutro' });
   });
   it('várias credenciais: vale a viva mais recente; sinal de outro conector não conta', () => {
     const l = { credenciais: [cred('a', '2026-11-01T15:00:00.000Z'), cred('b', '2026-11-10T15:00:00.000Z'), cred('c', '2026-11-25T15:00:00.000Z', '2026-11-26T15:00:00.000Z')], ultimo_sinal: { conector_id: 'c', em: '2026-11-26T16:00:00.000Z', versao_conector: '1.0.0' }, lotes: [] };
@@ -48,9 +53,15 @@ describe('ficha da ligação ERP → Macuxi FDV (o Monitor vira a Situação)', 
   });
   it('Situação do Monitor, Ligado a Macuxi FDV, Ambiente; fila só com N > 0', () => {
     const f = fichaSaida(d, m('em_dia'), FUSO)!;
-    expect(f).toMatchObject({ situacao: { texto: 'Em dia', tom: 'sucesso' }, codigo: 'fdv-1', chave: 'mxf_cd34…', ligadoA: 'Macuxi FDV', ultimoContato: '27/11/2026 09:45', apoio: [] });
+    expect(f).toMatchObject({ situacao: { texto: 'Em dia', tom: 'sucesso' }, codigo: 'fdv-1', chave: 'Começa com mxf_cd34', ligadoA: 'Macuxi FDV', ultimoContato: '27/11/2026 09:45', apoio: [] });
     expect(f.ambiente).not.toBe('—');
     expect(fichaSaida(d, m('atrasado', 2), FUSO)!.apoio).toEqual(['Fila: 2 lotes']);
+  });
+  it('T-0140: Atrasado sem nenhum contato registrado vira "Sem contato" (neutro); com contato antigo segue Atrasado', () => {
+    const semSinal = { ...d, ultimo_sinal: null } as unknown as IntegracaoFdvPlataforma;
+    const nunca = { situacao: 'atrasado', fila: { lotes: 0, linhas: 0 }, ultimo_sinal_em: null } as unknown as MonitorConectorFdv;
+    expect(fichaSaida(semSinal, nunca, FUSO)).toMatchObject({ situacao: SITUACAO_SEM_CONTATO, ultimoContato: '—' });
+    expect(fichaSaida(d, m('atrasado'), FUSO)!.situacao).toEqual({ texto: 'Atrasado', tom: 'aviso' });
   });
   it('Monitor fora: selo Indisponível com o apoio; código da última recusa em apoio', () => {
     const f = fichaSaida({ ...d, ultimo_sinal: { ...d.ultimo_sinal!, ultimo_codigo: 'FDV401' } } as IntegracaoFdvPlataforma, null, FUSO)!;
