@@ -6,7 +6,7 @@
  */
 import { definirPaginaLista, type ColunaLista } from '@macuxierp/platform-sdk/listas';
 import type { PaginaBase } from '@macuxierp/platform-sdk/paginas';
-import { EntidadeHub, EstadoLote, LoteEnvioResumo } from '../contracts';
+import { EntidadeHub, EstadoLote, FiltroEstadoLote, LoteEnvioResumo } from '../contracts';
 import { ROTULO_ENTIDADE, ROTULO_ESTADO_LOTE, ROTULO_MODO_LOTE, hora, type TipoColunaLista, type TomSelo } from './rotulos';
 
 export interface SeloLote {
@@ -32,6 +32,7 @@ export const colunasDeLotes = (fuso?: string): readonly ColunaLote[] => {
   return [
   { id: 'entidade', titulo: 'Cadastro', valor: (l) => ROTULO_ENTIDADE[l.entidade] },
   { id: 'estado', titulo: 'Situação', tipo: 'status', valor: (l) => ROTULO_ESTADO_LOTE[l.estado], selos: (l) => [{ texto: ROTULO_ESTADO_LOTE[l.estado], tom: TOM_ESTADO_LOTE[l.estado] }] },
+  { id: 'estado_codigo', titulo: 'Código da situação', valor: (l) => l.estado },
   { id: 'modo', titulo: 'Tipo', valor: (l) => ROTULO_MODO_LOTE[l.modo] },
   { id: 'registros', titulo: 'Registros', tipo: 'numero', valor: (l) => l.registros },
   { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', valor: (l) => l.aceitos },
@@ -47,7 +48,7 @@ export const paginaLotes = definirPaginaLista({
   id: 'lotes',
   api: '/v1/integracao-fdv/lotes',
   item: LoteEnvioResumo,
-  filtros: { entidade: EntidadeHub.optional(), estado: EstadoLote.optional() },
+  filtros: { entidade: EntidadeHub.optional(), estado: FiltroEstadoLote.optional() },
   colunas: colunasDeLotes(),
   csv: { arquivo: 'lotes-integracao-fdv.csv' },
 });

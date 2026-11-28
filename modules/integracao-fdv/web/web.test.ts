@@ -4,6 +4,7 @@ import { ENTIDADES_HUB_F2, LoteEnvioResumo, MonitorResposta } from '../contracts
 import { manifest } from '../manifest';
 import { criarClienteIntegracaoFdv, ErroIntegracaoFdv, MENSAGEM_ERRO_GENERICA } from './cliente';
 import { colunasDeErros, linhasDeConflitos, linhasDeErros, linhasDoMonitor, resumoDoSinal } from './monitor';
+import { OPCOES_FILTRO_ESTADO_LOTE } from './rotulos';
 import { PAGINAS_INTEGRACAO_FDV, colunasDeLotes, paginaLotes, paginaLotesNoFuso } from './paginas';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -53,6 +54,16 @@ describe('páginas do BKO do Integração FDV (RF-INF-04)', () => {
     const col = (id: string) => paginaLotes.colunas.find((c) => c.id === id)!;
     expect(col('enviado_em').valor(lote)).toBe('2026-11-26T12:30:00.000Z');
     expect(paginaLotesNoFuso('America/Manaus').colunas.find((c) => c.id === 'enviado_em')!.valor(lote)).toBe('26/11/2026 08:30');
+  });
+  it('RD-2445: o filtro de Situação tem uma só opção "Com erro" (cobre concluido_com_erros e falhou) e o CSV traz o código técnico', () => {
+    const rotulos = OPCOES_FILTRO_ESTADO_LOTE.map((o) => o.rotulo);
+    expect(new Set(rotulos).size).toBe(rotulos.length);
+    expect(OPCOES_FILTRO_ESTADO_LOTE.filter((o) => o.rotulo === 'Com erro')).toEqual([{ valor: 'com_erro', rotulo: 'Com erro' }]);
+    expect(paginaLotes.consulta.safeParse({ estado: 'com_erro' }).success).toBe(true);
+    const col = colunasDeLotes('America/Manaus').find((c) => c.id === 'estado_codigo')!;
+    expect(col.titulo).toBe('Código da situação');
+    expect(col.valor({ estado: 'falhou' } as LoteEnvioResumo)).toBe('falhou');
+    expect(col.valor({ estado: 'concluido_com_erros' } as LoteEnvioResumo)).toBe('concluido_com_erros');
   });
   it('a lista de lotes usa o descritor do SDK: filtros na URL, paginação, CSV e API do módulo', () => {
     expect(paginaLotes.api).toBe('/v1/integracao-fdv/lotes');

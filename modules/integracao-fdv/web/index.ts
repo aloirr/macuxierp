@@ -1,5 +1,5 @@
 export { PAGINAS_INTEGRACAO_FDV, colunasDeLotes, paginaLotes, paginaLotesNoFuso, type PaginaIntegracaoFdv } from './paginas';
-export { ROTULO_AMBIENTE, ROTULO_ENTIDADE, ROTULO_ESTADO_LOTE, ROTULO_MODO_LOTE, ROTULO_RETORNO_CLIENTE, ROTULO_SITUACAO_CLIENTE_RECEBIDO, TEXTO_SEM_VALOR } from './rotulos';
+export { ROTULO_AMBIENTE, ROTULO_ENTIDADE, OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ESTADO_LOTE, ROTULO_MODO_LOTE, ROTULO_RETORNO_CLIENTE, ROTULO_SITUACAO_CLIENTE_RECEBIDO, TEXTO_SEM_VALOR } from './rotulos';
 export {
   FUSO_PADRAO, colunasDeErros, linhasDeConflitos, linhasDeErros, linhasDoMonitor, resumoDoSinal,
   type LinhaConflito, type LinhaErro, type LinhaMonitor, type ResumoSinal,

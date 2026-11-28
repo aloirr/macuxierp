@@ -4,7 +4,7 @@
  * colunas (registro, nome curto, campo, motivo, ação e "Corrigir"), os textos dos estados e o caminho do CSV. Motivo e ação
  * vêm do catálogo da API (voz A0), nunca da mensagem do Hub. A permissão só esconde botão: a proteção real é a da API.
  */
-import { CAMINHOS_INTEGRACAO_FDV_TENANT, type ClienteRecebidoFdv, type EnvioLogFdv, type EntidadeEnvioFdv, type LogCadastroFdvTenant, type OrigemEnvioFdv, type SituacaoClienteRecebidoFdv } from '@macuxierp/platform-sdk';
+import { CAMINHOS_INTEGRACAO_FDV_TENANT, ROTULO_ORIGEM_ENVIO_FDV, ROTULO_SITUACAO_ENVIO_FDV, type ClienteRecebidoFdv, type EntidadeEnvioFdv, type LogCadastroFdvTenant, type SituacaoClienteRecebidoFdv } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { paraCsv, type ColunaCsv } from '@macuxierp/platform-sdk/listas';
 import { motivoDaRecusaCliente } from '../domain/recebidos-log';
@@ -25,15 +25,9 @@ export const ROTULO_CORRIGIR = 'Corrigir cadastro';
 /** Legenda da seção de erros do Log: o registro com erro não chegou ao FDV. */
 export const TEXTO_LEGENDA_ERROS_LOG = 'Estes registros não foram enviados ao Macuxi FDV.';
 
-/* TODO: fonte única dos rótulos e cores de origem e situação no packages/platform-sdk (pedido ao engenheiro-software);
-   até lá estas cópias seguem as cores de apps/web/src/lib/config/operacao-fdv.ts (ROTULO_ORIGEM_ENVIO e ROTULO_SITUACAO_ENVIO). */
-export const ROTULO_ORIGEM_LOG: Readonly<Record<OrigemEnvioFdv, string>> = { ciclo: 'Ciclo normal', reprocessar: 'Reprocessar', zerar: 'Zerar (inativação)' };
-export const ROTULO_SITUACAO_LOG: Readonly<Record<EnvioLogFdv['situacao'], { texto: string; tom: 'sucesso' | 'aviso' | 'erro' | 'neutro' }>> = {
-  enviando: { texto: 'Enviando…', tom: 'neutro' },
-  concluido: { texto: 'Concluído', tom: 'sucesso' },
-  com_erros: { texto: 'Com erro', tom: 'aviso' },
-  falhou: { texto: 'Com erro', tom: 'erro' },
-};
+/** Rótulos e tons de origem e situação: fonte única no `packages/platform-sdk` (portal-integracao-operacao). */
+export const ROTULO_ORIGEM_LOG = ROTULO_ORIGEM_ENVIO_FDV;
+export const ROTULO_SITUACAO_LOG = ROTULO_SITUACAO_ENVIO_FDV;
 
 export interface LinhaErroLog {
   registro: string;
