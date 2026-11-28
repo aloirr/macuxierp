@@ -78,6 +78,11 @@ export class RepositorioCoreSql implements RepositorioCore {
     return u ?? null;
   }
 
+  async filiaisDoTenant(tx: Transacao, ids: readonly string[]): Promise<string[]> {
+    const [r] = await tx.consultar<{ ids: string[] | null }>('SELECT plataforma.filiais_do_tenant($1::uuid[]) AS ids', [ids]);
+    return r?.ids ?? [];
+  }
+
   async criarUsuario(tx: Transacao, u: NovoUsuario): Promise<LinhaUsuario> {
     const [linha] = await tx
       .consultar<LinhaUsuario>(

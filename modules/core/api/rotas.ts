@@ -160,12 +160,6 @@ export function traduzirA1DeTeste(e: unknown): unknown {
   return erros.regra('RN-CORE-08', mensagem, undefined, { motivo });
 }
 
-/** RN-CORE-40: o usuário fica com ao menos uma filial (422). A conferência de pertencimento ao tenant é do /config (lista da empresa). */
-function exigirFiliaisDoUsuario(operacao: 'criar' | 'editar', filial_ids: readonly string[] | undefined): void {
-  const r = avaliarFiliaisDoUsuario({ operacao, filial_ids });
-  if (!r.ok) throw erros.regra('RN-CORE-40', r.mensagem);
-}
-
 export function criarPluginCore(deps: DependenciasCore): PluginModulo {
   const { repo } = deps;
   const aleatorios = deps.aleatorios ?? ((n: number) => randomBytes(n));
@@ -177,6 +171,16 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     const e = await repo.empresa(c.tx);
     if (!e) throw erros.naoEncontrado('Empresa');
     return e;
+  }
+
+  /** RN-CORE-40: ao menos uma filial (422) e só filiais vivas do tenant da sessão (0090; o uuid[] do usuário não tem FK). */
+  async function exigirFiliaisDoUsuario(c: ContextoRota, operacao: 'criar' | 'editar', filial_ids: readonly string[] | undefined): Promise<void> {
+    const vazia = avaliarFiliaisDoUsuario({ operacao, filial_ids });
+    if (!vazia.ok) throw erros.regra('RN-CORE-40', vazia.mensagem);
+    if (filial_ids === undefined) return;
+    const filiais_da_empresa = await repo.filiaisDoTenant(c.tx, filial_ids);
+    const r = avaliarFiliaisDoUsuario({ operacao, filial_ids, filiais_da_empresa });
+    if (!r.ok) throw erros.regra('RN-CORE-40', r.mensagem);
   }
 
   async function usuarioOuErro(c: ContextoRota, params: Record<string, string>): Promise<LinhaUsuario> {
@@ -256,7 +260,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       corpo: UsuarioCriarCorpo,
       async executar(c, { corpo }) {
-        exigirFiliaisDoUsuario('criar', corpo.filial_ids);
+        await exigirFiliaisDoUsuario(c, 'criar', corpo.filial_ids);
         const email = normalizarEmailUsuario(corpo.email);
         // RN-CORE-05: o reenvio com o mesmo external_id devolve o usuário já criado, sem senha nova.
         if (corpo.external_id) {
@@ -293,7 +297,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       corpo: UsuarioEditarCorpo,
       async executar(c, { corpo, params }) {
         const { updated_at: token, ...patch } = corpo;
-        exigirFiliaisDoUsuario('editar', patch.filial_ids);
+        await exigirFiliaisDoUsuario(c, 'editar', patch.filial_ids);
         const novo = (await mudarUsuario(c, params, patch, 'core.usuario.alterado', { token: converterToken(token) })) as LinhaUsuario;
         return { corpo: usuarioDto(novo, c.agora), cabecalhos: { ETag: novo.updated_at.toISOString() } };
       },
