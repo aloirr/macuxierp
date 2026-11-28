@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
-import { errosForaDoFormulario, nomesVisiveis, temErros } from '@/lib/descritor/formulario';
+import { errosForaDoFormulario, nomesVisiveis, resultadoSemDuplicar, temErros } from '@/lib/descritor/formulario';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { telaFormulario } from '@/lib/telas';
 import type { Perfil } from '@macuxierp/platform-sdk';
@@ -161,7 +161,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
         <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Cancelar</Link>
       </div>
       {/* 36 A: o retorno do envio fica logo abaixo da fila do botão Enviar */}
-      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
+      <ResultadoAcao resultado={resultadoSemDuplicar(resultado, orfaos)} chave={chaveResultado} />
       {segredo && <PainelSegredo titulo="Senha provisória" rotulo="Entregue esta senha à pessoa:" valor={segredo.valor} aviso={tela.avisoSegredo ?? ''} aoFechar={() => { const d = segredo.destino; setSegredo(null); router.push(d); }} />}
     </form>
   );
