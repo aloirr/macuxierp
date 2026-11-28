@@ -30,6 +30,11 @@ export type MonitorEntidade = z.infer<typeof MonitorEntidade>;
 export const EstadoLote = z.enum(['montado', 'enviando', 'aceito', 'concluido', 'concluido_com_erros', 'falhou', 'recusado']);
 export type EstadoLote = z.infer<typeof EstadoLote>;
 
+/** Filtro de Situação do histórico de lotes: os estados mais "com_erro", que reúne `concluido_com_erros` e `falhou` (mesmo texto na tela, RD-2445). */
+export const ESTADOS_COM_ERRO_LOTE = ['concluido_com_erros', 'falhou'] as const;
+export const FiltroEstadoLote = z.union([EstadoLote, z.literal('com_erro')]);
+export type FiltroEstadoLote = z.infer<typeof FiltroEstadoLote>;
+
 export const LoteEnvioResumo = z.object({
   id: z.string().uuid(),
   entidade: EntidadeHub,
