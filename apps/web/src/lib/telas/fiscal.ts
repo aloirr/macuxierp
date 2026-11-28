@@ -80,7 +80,7 @@ function acaoAplicar(l: Linha, perfil: Perfil): AcaoVista | null {
   return {
     id: 'aplicar', rotulo: 'Aplicar', metodo: 'POST', caminho: API_APLICAR.replace(':id', String(l.id)), entrada: 'confirmar', principal: true,
     tituloDialogo: `Aplicar o modelo ${String(l.chave ?? '')}?`,
-    aviso: 'A regra entra em vigor na data de início do modelo e passa a valer nas próximas notas. A alteração fica registrada.',
+    aviso: 'A regra entra em vigor na data de início do modelo e passa a valer nas próximas notas.',
     rotuloConfirmar: 'Aplicar', textoCarregando: 'Aplicando…',
   };
 }
