@@ -56,11 +56,11 @@ function mapear<E extends EntidadeCarga>(entidade: E, campos: Record<string, str
   return mapearLinha(entidade, registro(campos), numeroDaLinha(indice), ctx);
 }
 
-/** RN-CAD-01 (CNPJ), RN-CAD-03 (município pelo nome da UF), RN-CAD-08 (`ativo`). */
+/** RN-CAD-01 (CNPJ), RN-CAD-03 (município pelo nome da UF), RN-CAD-08 (`ativo`) e RN-FIS-02 (regime de PIS/COFINS). */
 export const adaptarFilial = (p: FilialEntrada, indice: number, ctx: ContextoMapeamento): Adaptacao<'filial'> =>
   mapear('filial', {
     external_id: p.external_id, nome: p.nome, ativo: sim(p.ativo), cidade: p.cidade, uf: p.uf, cnpj: p.cnpj, logradouro: p.logradouro,
-    numero: p.numero, complemento: p.complemento, bairro: p.bairro, cep: p.cep, crt: p.crt,
+    numero: p.numero, complemento: p.complemento, bairro: p.bairro, cep: p.cep, crt: p.crt, regime_pis_cofins: p.regime_pis_cofins,
   }, indice, ctx);
 
 /** RN-CAD-08: o vendedor inativado no ERP de origem fica inativo (nunca apagado); a filial é referência. */
@@ -93,9 +93,9 @@ export const adaptarPrazoPagamento = (p: PrazoPagamentoHub, indice: number, ctx:
   }, indice, ctx);
 };
 
-/** RN-CAD-04 e RN-CAD-11: a entrada não traz custo nem preço de venda (M8); o `ncm` vem da entrada (ADR 0014, emenda de 27/11). */
+/** RN-CAD-04 e RN-CAD-11: NCM e CEST passam pela carga; a entrada não traz custo nem preço de venda (M8). */
 export const adaptarProduto = (p: ProdutoEntrada, indice: number, ctx: ContextoMapeamento): Adaptacao<'produto'> =>
-  mapear('produto', { external_id: p.external_id, sku: p.sku, nome: p.nome, unidade: p.unidade, ean: p.ean, marca: p.marca, ativo: sim(p.ativo), ncm: p.ncm }, indice, ctx);
+  mapear('produto', { external_id: p.external_id, sku: p.sku, nome: p.nome, unidade: p.unidade, ean: p.ean, marca: p.marca, ativo: sim(p.ativo), ncm: p.ncm, cest: p.cest }, indice, ctx);
 
 /** RN-CAD-12 e RN-CAD-17: fator em até 4 casas; fracionário só em KG e M. */
 export const adaptarProdutoUnidade = (p: ProdutoUnidadeHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'produto_unidade'> =>

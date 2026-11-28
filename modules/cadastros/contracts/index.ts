@@ -4,7 +4,9 @@
  * Rotas e permissões: docs/desenho/T-0002.md, seção 4. Eventos: .coord/contratos/eventos.md.
  * Dinheiro em centavos; quantidade e fator × 10^4 (D11); desconto em pontos-base (10_000 = 100%).
  */
-import { Cnpj, ConsultaLista, ConsultaPaginada, PreviaZerarPlataformaEntrada, normalizarDocumento, type Transacao } from '@macuxierp/platform-sdk';
+import {
+  Cnpj, CodigoCest, ConsultaLista, ConsultaPaginada, PreviaZerarPlataformaEntrada, RegimePisCofinsFilial, normalizarDocumento, type Transacao,
+} from '@macuxierp/platform-sdk';
 import { EXTERNAL_ID_MAX, LIMITE_CODIGO_FORMA_PAGAMENTO } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
 
@@ -46,7 +48,7 @@ export type Endereco = z.infer<typeof Endereco>;
 
 // ---- Filial (RF-CAD-08; D8: a numeração da NF-e é do faturamento) ----
 /** Regime de PIS/COFINS da filial (RN-FIS-02). */
-export const RegimePisCofins = z.enum(['cumulativo', 'nao_cumulativo']);
+export const RegimePisCofins = RegimePisCofinsFilial;
 export type RegimePisCofins = z.infer<typeof RegimePisCofins>;
 export const FilialDados = z.object({
   cnpj: Cnpj,
@@ -132,7 +134,7 @@ export const ProdutoDados = z.object({
   descricao: Texto(120),
   ncm: z.string().regex(/^\d{8}$/),
   /** RN-CAD-04 */
-  cest: z.string().regex(/^\d{7}$/).nullable().default(null),
+  cest: CodigoCest.nullable().default(null),
   unidade_comercial: Texto(6),
   unidade_tributavel: Texto(6),
   fator_tributavel: Qtd4.min(1).default(10_000),
