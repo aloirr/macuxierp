@@ -13,6 +13,7 @@ import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CAMINHOS_CARGAS_PLATAFORMA,
+  CAMINHOS_EQUIPE_PLATAFORMA,
   CADASTROS_CARGA_PORTAL,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   CAMINHOS_INTEGRACAO_FDV_TENANT,
@@ -157,6 +158,7 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor, id)': 'monitor do conector na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log, id, entidade)': 'log da carga por cadastro na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, id)': 'contadores e histórico da ligação ERP → Macuxi FDV na aba Integrações (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, T-0131)',
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.listar': 'lista da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.listar, #1055)',
   'apps/web/src/lib/config/api.ts :: caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id)': 'filiais da empresa no cadastro de usuário do /config (ROTAS_USUARIOS_CONFIG.filiais, #1011)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('situacao', id)": 'aba Cargas do /config (CAMINHOS_CARGAS_PLATAFORMA.situacao)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('modelo', id, cadastro)": 'modelo da carga (CAMINHOS_CARGAS_PLATAFORMA.modelo, por cadastro)',
@@ -217,6 +219,7 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'aba Integração do /config', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler}` },
   { origem: 'monitor do conector na aba Integração', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor}` },
   { origem: 'ligações da aba Integrações (T-0131)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes}` },
+  { origem: 'equipe na tela Acesso do /config (#1055)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}` },
   { origem: 'filiais da empresa no cadastro de usuário do /config (#1011)', caminho: ROTAS_USUARIOS_CONFIG.filiais.caminho },
   { origem: 'detalhe da regra fiscal (T-0127)', caminho: API_REGRA },
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `log da carga na aba Integração (${e})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log.replace(':entidade', e)}` })),

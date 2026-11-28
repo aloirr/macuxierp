@@ -77,20 +77,23 @@ const linha = (p, rotulo) => p.getByRole('row').filter({ hasText: new RegExp(`^\
 const seloDe = async (p, rotulo) => ((await linha(p, rotulo).locator('.selo').first().textContent()) ?? '').trim();
 const htmlSemChave = async (p, onde) => exigir(!(await p.content()).includes(CHAVE), `a chave aparece no HTML de ${onde}`);
 
-// Config v4 (#922, v0.3.30): a empresa tem só as abas "Empresa" e "Integrações". Em Integrações ficam as duas ligações; a do
-// FDV é "ERP → Macuxi FDV" (#952; a seta é só visual: o leitor ouve "ERP para o Macuxi FDV"), com o formulário ou a ficha
-// "Chave do Macuxi FDV" e, no mesmo cartão (`CartaoLigacao` da saída, envio-fdv.tsx), a tabela "Cadastros enviados" com
-// Ligar/Desligar no "Ações ▾" de cada linha. A tabela dos recebidos fica no cartão da entrada, de fora.
+// T-0140 (#1044, v0.3.33): o FDV saiu da ficha da empresa. A ligação "ERP → Macuxi FDV" (#952; a seta é só visual: o leitor
+// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (/config/integracoes/fdv?empresa=<id>, título
+// "Integração · Macuxi FDV"), com o formulário ou a ficha "Chave do Macuxi FDV" e, no mesmo cartão (`CartaoLigacao` da saída,
+// envio-fdv.tsx), a tabela "Cadastros enviados" com Ligar/Desligar no "Ações ▾" de cada linha. A aba Integrações da empresa
+// (abas "Empresa" e "Integrações") ficou só com "Sistema do cliente → ERP", a tabela dos recebidos.
 const TITULO_SAIDA = /^ERP\s+para o\s+Macuxi FDV$/;
 const formChave = portal.getByRole('form', { name: 'Chave do Macuxi FDV' });
 const fichaChave = portal.locator('dl.ficha[aria-label="Chave do Macuxi FDV"]');
-/** O cartão "ERP → Macuxi FDV" da aba Integrações: a chave e a tabela "Cadastros enviados" (a de recebidos fica de fora). */
+/** O cartão "ERP → Macuxi FDV" da tela Integração · Macuxi FDV: a chave e a tabela "Cadastros enviados". */
 const SEL_ENVIADOS = 'section[aria-labelledby="h-ligacao-saida"]';
 const enviados = portal.locator(SEL_ENVIADOS);
-/** O cartão "Sistema do cliente → ERP" da aba Integrações: a tabela dos cadastros recebidos (Modelo e Importar). */
+/** O cartão "Sistema do cliente → ERP" da aba Integrações da empresa: a tabela dos cadastros recebidos (Modelo e Importar). */
 const recebidos = portal.locator('section[aria-labelledby="h-ligacao-entrada"]');
 // T-0137 (RD-2422): o reenvio de tudo saiu da tabela dos recebidos ("Carga completa") para o "Ações" dos enviados.
 const REENVIAR = 'Reenviar tudo ao FDV';
+/** Botão do diálogo de reenvio (ROTULO_CONFIRMAR_REENVIO, apps/web/src/lib/config/integracao-fdv.ts). */
+const CONFIRMAR_REENVIO = 'Reenviar';
 /** #973 (RD-2423): o texto que fica no lugar da tabela "Cadastros enviados" enquanto não há chave salva (envio-fdv.tsx). */
 const TEXTO_SEM_CHAVE = 'Salve a chave para enviar os cadastros ao Macuxi FDV.';
 const ABAS = portal.getByRole('navigation', { name: 'Abas da empresa' });
@@ -104,6 +107,49 @@ async function abrirAba(nome, aba) {
   await portal.waitForURL((u) => new URL(u).searchParams.get('aba') === aba);
   exigir((await link.getAttribute('aria-current')) === 'page', `a aba "${nome}" não ficou marcada como atual`);
   exigir((await ABAS.getByRole('link').allInnerTexts()).join('|') === 'Empresa|Integrações', 'as abas da empresa não são "Empresa" e "Integrações"');
+}
+
+const MENU = portal.getByRole('navigation', { name: 'Menu da Config' });
+const CAMINHO_FDV = '/config/integracoes/fdv';
+const TITULO_FDV = /^Integração\s*·\s*Macuxi FDV$/;
+// o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
+const SELETOR_EMPRESA = portal.getByRole('combobox', { name: /^Empresa\b/ });
+const URL_EMPRESA = `/config/empresas/${dados.empresa.id}`;
+/** Abre o grupo `nome` do menu da Config (acordeão; no next dev o 1º clique pode chegar antes da hidratação). Aberto, não clica. */
+async function abrirGrupoDoMenu(nome) {
+  const botao = MENU.getByRole('button', { name: nome, exact: true });
+  for (let i = 0; i < 20 && (await botao.getAttribute('aria-expanded')) !== 'true'; i++) {
+    await botao.click();
+    await portal.waitForTimeout(250);
+  }
+  exigir((await botao.getAttribute('aria-expanded')) === 'true', `o grupo "${nome}" do menu não abriu`);
+}
+const naTelaFdv = () => {
+  const u = new URL(portal.url());
+  return u.pathname === CAMINHO_FDV && u.searchParams.get('empresa') === dados.empresa.id;
+};
+/**
+ * Integrações > Macuxi FDV > Integração pelo menu e a empresa no seletor (a troca vai pela URL, `?empresa=`). Já na tela da
+ * empresa, não navega de novo; confere o título, o item do menu marcado e a empresa escolhida.
+ */
+async function abrirFdv() {
+  if (!naTelaFdv()) {
+    await abrirGrupoDoMenu('Integrações');
+    await abrirGrupoDoMenu('Macuxi FDV');
+    await MENU.getByRole('link', { name: 'Integração', exact: true }).click();
+    await portal.waitForURL((u) => new URL(u).pathname === CAMINHO_FDV);
+    await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
+    // seletor controlado pelo React (router.push no onChange): antes da hidratação a troca não navega; tenta de novo
+    for (let i = 0; i < 20 && !naTelaFdv(); i++) {
+      await SELETOR_EMPRESA.selectOption(dados.empresa.id);
+      await portal.waitForURL(() => naTelaFdv(), { timeout: 2_000 }).catch(() => undefined);
+    }
+    exigir(naTelaFdv(), `o seletor não abriu a empresa: ${portal.url()}`);
+  }
+  await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
+  await enviados.waitFor();
+  exigir((await MENU.getByRole('link', { name: 'Integração', exact: true }).getAttribute('aria-current')) === 'page', 'o item Integração do menu não está marcado');
+  exigir((await SELETOR_EMPRESA.inputValue()) === dados.empresa.id, 'o seletor não mostra a empresa escolhida');
 }
 
 /**
@@ -194,7 +240,7 @@ async function apiLigacoes() {
   return JSON.parse(await l.text());
 }
 /**
- * Na aba Integrações aberta: os contadores "Enviados" e "Aceitos" do cartão ERP → Macuxi FDV batem com a API; o histórico
+ * Na tela Integração · Macuxi FDV aberta: os contadores "Enviados" e "Aceitos" do cartão ERP → Macuxi FDV batem com a API; o histórico
  * "Envios ao Macuxi FDV" tem uma linha por envio da API (ou "Nenhum envio ainda."); o Contato é só leitura (ficha, sem campo);
  * a tela passou pela rota do contrato (registro de rotas da API, GET 200).
  */
@@ -213,7 +259,8 @@ async function conferirLigacoes() {
   else exigir(linhas === api.saida.envios.length, `histórico: ${linhas} linhas na tela, ${api.saida.envios.length} na API`);
   exigir(api.saida.contato.conector_id === CONECTOR && api.saida.contato.ambiente === 'teste', `Contato na API: ${JSON.stringify({ c: api.saida.contato.conector_id, a: api.saida.contato.ambiente })}`);
   exigir((await fichaChave.locator('input, select, textarea').count()) === 0, 'o Contato tem campo editável');
-  exigir(((await fichaChave.textContent()) ?? '').includes(`${api.saida.contato.chave_prefixo}…`), 'a ficha não mostra o prefixo do Contato');
+  // #1044: a ficha mostra "Começa com <prefixo>" (antes, "<prefixo>…")
+  exigir(((await fichaChave.textContent()) ?? '').includes(`Começa com ${api.saida.contato.chave_prefixo}`), 'a ficha não mostra o prefixo do Contato');
   exigir(rotasDaApi().some((l) => /^GET \S*\/integracao-fdv\/ligacoes 200$/.test(l)), 'a tela não chamou o GET das ligações na API');
 }
 async function passoT0131(nome, fn) {
@@ -246,10 +293,22 @@ try {
     await portal.getByRole('row').filter({ hasText: dados.empresa.nome }).first().waitFor();
   });
 
-  await passo('(b) abre a empresa pela lista e a aba Integrações: sem chave, o formulário da chave e sem Testar; no lugar dos Cadastros enviados, o aviso de salvar a chave; na API, nenhum cadastro ligado', async () => {
+  await passo('(b0) abre a empresa pela lista e a aba Integrações: só "Sistema do cliente → ERP"; nada do FDV (nem cartão, chave, cadastros enviados ou envios ao FDV)', async () => {
     await portal.getByRole('row').filter({ hasText: dados.empresa.nome }).getByRole('link').click();
     await portal.getByRole('heading', { level: 1, name: dados.empresa.nome }).waitFor();
     await abrirAba('Integrações', 'integracao');
+    await recebidos.getByRole('heading', { name: /^Sistema do cliente\s+para o\s+ERP$/ }).waitFor();
+    exigir((await enviados.count()) === 0, 'a aba Integrações da empresa mostra o cartão "ERP → Macuxi FDV"');
+    exigir((await formChave.count()) + (await fichaChave.count()) === 0, 'a aba Integrações da empresa mostra a chave do Macuxi FDV');
+    exigir((await portal.locator('section[aria-labelledby="h-envios-saida"]').count()) === 0, 'a aba Integrações da empresa mostra "Envios ao Macuxi FDV"');
+    exigir((await portal.getByRole('button', { name: /Testar conexão|Salvar chave|Trocar chave/ }).count()) === 0, 'a aba Integrações da empresa tem botão da chave do FDV');
+    const main = await portal.locator('main').innerText();
+    exigir(!/Macuxi FDV|Cadastros enviados|Reenviar tudo ao FDV/.test(main), `a aba Integrações da empresa fala do FDV: ${main.match(/.{0,40}(Macuxi FDV|Cadastros enviados|Reenviar tudo ao FDV).{0,20}/)?.[0]}`);
+    await print(portal, '00-empresa-integracoes-sem-fdv.png');
+  });
+
+  await passo('(b) Integrações > Macuxi FDV > Integração, com a empresa no seletor: sem chave, o formulário da chave e sem Testar; no lugar dos Cadastros enviados, o aviso de salvar a chave; na API, nenhum cadastro ligado', async () => {
+    await abrirFdv();
     await enviados.getByRole('heading', { name: TITULO_SAIDA }).waitFor();
     await formChave.waitFor();
     exigir((await enviados.locator('form[aria-label="Chave do Macuxi FDV"]').count()) === 1, 'o formulário da chave não está no cartão "ERP → Macuxi FDV"');
@@ -268,7 +327,7 @@ try {
   });
 
   await passo('(c) grava a chave fictícia: "Chave salva." e a ficha no lugar do formulário; "Trocar chave" pede confirmação; só o prefixo na tela e na API; nenhum cadastro ligado', async () => {
-    await abrirAba('Integrações', 'integracao');
+    await abrirFdv();
     await formChave.getByLabel('Código', { exact: true }).fill(CONECTOR);
     await formChave.getByLabel('Chave', { exact: true }).fill(CHAVE);
     await formChave.getByLabel('Ambiente').selectOption('teste');
@@ -291,12 +350,12 @@ try {
     const api = await apiPortal();
     exigir(api.credencial_id && api.conector_id === CONECTOR && api.ambiente === 'teste', `API do portal: ${JSON.stringify({ c: api.conector_id, a: api.ambiente })}`);
     const ficha = (await fichaChave.textContent()) ?? '';
-    exigir(ficha.includes(`${api.chave_prefixo}…`), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
+    exigir(ficha.includes(`Começa com ${api.chave_prefixo}`), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
     await portal.reload();
     await fichaChave.waitFor();
     exigir((await portal.locator('input[name="chave"]').count()) === 0, 'um campo de chave voltou depois de recarregar');
     await htmlSemChave(portal, '/config depois de salvar e recarregar');
-    await abrirAba('Integrações', 'integracao');
+    await abrirFdv();
     // "Ligar um por um" (R-20261123-150400, 0042): a primeira chave nasce sem cadastro ligado e sem carga inicial;
     // os 10 da tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
     const tela = await selos(enviados);
@@ -328,7 +387,9 @@ try {
   });
 
   await passo('(d1b) T-0137: o bloco do cliente fica sem "Carga completa" e sem Registros; "Reenviar tudo ao FDV" de Produtos (ligado) pede confirmação e chega à rota do contrato', async () => {
-    // Sistema do cliente → ERP: Cadastro, Situação, Com erro e Ações à vista ("Última carga" sobe para sob o nome, por CSS).
+    // Sistema do cliente → ERP, na aba Integrações da empresa: Cadastro, Situação, Com erro e Ações à vista ("Última carga" sobe para sob o nome, por CSS).
+    await portal.goto(`${BASE}${URL_EMPRESA}?aba=integracao`);
+    await recebidos.waitFor();
     const visiveis = await recebidos.getByRole('columnheader').evaluateAll((ths) => ths.filter((th) => th.offsetParent !== null).map((th) => th.textContent?.trim()));
     exigir(visiveis.join('|') === 'Cadastro|Situação|Com erro|Ações', `colunas à vista do bloco do cliente: ${visiveis.join('|')}`);
     exigir((await recebidos.getByRole('columnheader', { name: 'Registros', exact: true }).count()) === 0, 'o bloco do cliente tem a coluna Registros');
@@ -338,7 +399,8 @@ try {
     const doCliente = (await menuAberto(ROTULO).getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
     exigir(doCliente.join('|') === 'Importar|Modelo', `menu de Produtos no bloco do cliente: ${doCliente.join('|')}`);
     await fecharMenu(portal);
-    // ERP → Macuxi FDV: o "Ações de Produtos" traz o reenvio habilitado (Produtos ligado, sem lote em voo).
+    // ERP → Macuxi FDV (Integrações > Macuxi FDV > Integração): o "Ações de Produtos" traz o reenvio habilitado (Produtos ligado, sem lote em voo).
+    await abrirFdv();
     const item = await itemDoMenu(ROTULO, REENVIAR);
     await item.waitFor();
     exigir(!(await itemDesabilitado(item)), `"${REENVIAR}" desabilitado com Produtos ligado`);
@@ -346,11 +408,12 @@ try {
     await item.click();
     const dialogo = portal.getByRole('dialog');
     await dialogo.getByRole('heading', { name: 'Reenviar todos os Produtos ao FDV?', exact: true }).waitFor();
-    exigir((await dialogo.innerText()).includes('Envia tudo de uma vez: pode demorar e inativar cadastros no FDV.'), 'o diálogo sem o aviso do reenvio');
+    // #1044 (RD-2443): aviso curto e botão "Reenviar" (o título já diz o quê e para onde; o item do menu segue REENVIAR)
+    exigir((await dialogo.innerText()).includes('Pode demorar e inativar cadastros no FDV.'), 'o diálogo sem o aviso do reenvio');
     const botoes = (await dialogo.getByRole('button').allInnerTexts()).map((t) => t.trim());
-    exigir(botoes.join('|') === `Cancelar|${REENVIAR}`, `botões do diálogo: ${botoes.join('|')}`);
+    exigir(botoes.join('|') === `Cancelar|${CONFIRMAR_REENVIO}`, `botões do diálogo: ${botoes.join('|')}`);
     await print(portal, '03b-portal-reenviar-tudo-confirmacao.png');
-    await dialogo.getByRole('button', { name: REENVIAR, exact: true }).click();
+    await dialogo.getByRole('button', { name: CONFIRMAR_REENVIO, exact: true }).click();
     await portal.getByRole('status').filter({ hasText: 'Reenvio pedido: Produtos.' }).waitFor();
     // A ação passa pelo BFF: a API registrou um POST na rota do contrato do SDK (`CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.cargaCompleta`), com sucesso.
     // O registro sai no onResponse, logo depois da resposta: espera até 5 s por ele.
