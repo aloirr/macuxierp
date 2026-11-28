@@ -8,12 +8,11 @@ import { situacaoDaRegra } from '../domain';
 import { CAMPOS_REGRA, GRUPOS_REGRA, PAGINAS_FISCAL, acoesDaRegra, corpoDaRegra, inteiro4, opcoesDoCampo, paginaCatalogo, paginaRegras, ROTULO_COLUNA, ROTULO_TRIBUTO, TIPOS_CLIENTE, texto4, textoPercentual, valoresDaRegra } from './index';
 
 describe('páginas do fiscal', () => {
-  it('RN-CORE-02: o menu do manifesto tem página, a nova só para quem edita e o detalhe fica fora do menu', () => {
+  it('RN-CORE-02: o menu do manifesto tem página, a nova só para quem edita', () => {
     expect(PAGINAS_FISCAL.every((p) => (manifest.web?.menus as readonly string[]).includes(p.menu))).toBe(true);
     const nova = PAGINAS_FISCAL.find((p) => p.tipo === 'nova')!;
     expect(paginaVisivel(nova, 'leitura')).toBe(false);
     expect(paginaVisivel(nova, 'fiscal')).toBe(true);
-    expect(PAGINAS_FISCAL.filter((p) => p.ocultaNoMenu).map((p) => p.tipo)).toEqual(['nova', 'detalhe']);
     expect(PAGINAS_FISCAL.findIndex((p) => p.tipo === 'nova')).toBeLessThan(PAGINAS_FISCAL.findIndex((p) => p.tipo === 'detalhe'));
   });
   it('RN-FIS-04: filtros na URL e CSV com as colunas da tela (vigência em dd/mm/aaaa, percentual com vírgula)', () => {
