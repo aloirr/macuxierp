@@ -208,10 +208,7 @@ export function montarPlataforma(
       // O e-mail só para o perfil superadmin (PO, 11h10); sem perfil da equipe até a v0.3.34, toda sessão daqui é superadmin.
       const verEmail = veEmailDaEquipe('superadmin');
       const linhas = await c.servico.equipeListar(sessao);
-      const agora = c.relogio.agora();
-      const r = EquipeMacuxi.safeParse({
-        usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, agora, { verEmail })),
-      } satisfies EquipeMacuxi);
+      const r = EquipeMacuxi.safeParse({ usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, { verEmail })) });
       if (!r.success) throw new Error(`GET ${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar} fora do contrato EquipeMacuxi: ${r.error.issues.map((i) => i.path.join('.')).join(', ')}`);
       return reply.header('cache-control', 'no-store').send(r.data);
     }),

@@ -194,12 +194,12 @@ export class ServicoPlataforma {
 
   /**
    * Menu "Acesso" (v0.3.33, T-0140): a equipe Macuxi ERP pela `plataforma.equipe_listar()` (0092, banco-dados; SECURITY
-   * DEFINER, só `macuxierp_config`, sessão de superadmin exigida no banco), na ordem do banco. Só leitura; nome e e-mail
+   * DEFINER, só `macuxierp_config`, sessão de superadmin exigida no banco, com a situação já calculada), na ordem do banco. Só leitura; nome e e-mail
    * nunca vão para log.
    */
   async equipeListar(sessao: SessaoPlataforma): Promise<LinhaEquipeBanco[]> {
     return this.banco.comPlataforma(sessao, (tx) =>
-      tx.consultar<LinhaEquipeBanco>('SELECT id, nome, email, ativo, bloqueado_ate, ultimo_acesso_em FROM plataforma.equipe_listar()'),
+      tx.consultar<LinhaEquipeBanco>('SELECT id, nome, email, situacao, ultimo_acesso FROM plataforma.equipe_listar()'),
     );
   }
 

@@ -17,26 +17,21 @@ export const CAMINHOS_EQUIPE_PLATAFORMA = Object.freeze({
   listar: '/equipe',
 });
 
-/** Situação na lista: `bloqueado` = travado por senha errada (`bloqueado_ate` no futuro); `inativo` = desativado pelo operador. */
-export const SITUACOES_EQUIPE = ['ativo', 'bloqueado', 'inativo'] as const;
+/**
+ * Situação na lista, calculada pela `plataforma.equipe_listar()` (0092) no vocabulário da `usuario_situacao` (0078), com
+ * a troca de senha pendente a mais: `inativo` (desativado pelo operador) vence `bloqueado` (trava de senha errada
+ * vigente), que vence `troca_de_senha` (senha provisória ou temporária ainda não trocada); senão `ativo`.
+ */
+export const SITUACOES_EQUIPE = ['ativo', 'troca_de_senha', 'bloqueado', 'inativo'] as const;
 export type SituacaoEquipe = (typeof SITUACOES_EQUIPE)[number];
 
 /** Texto da situação na tela (fonte única da apps/web). */
 export const ROTULO_SITUACAO_EQUIPE: Readonly<Record<SituacaoEquipe, string>> = Object.freeze({
   ativo: 'Ativo',
+  troca_de_senha: 'Troca de senha pendente',
   bloqueado: 'Bloqueado',
   inativo: 'Inativo',
 });
-
-/**
- * A situação a partir da linha do banco (`plataforma.equipe_listar()`, 0092): inativo vence bloqueado (quem foi desativado
- * não entra nem depois da trava), e a trava só vale enquanto `bloqueado_ate` estiver no futuro.
- */
-export function situacaoEquipe(l: { ativo: boolean; bloqueado_ate: Date | string | null }, agora: Date): SituacaoEquipe {
-  if (!l.ativo) return 'inativo';
-  if (l.bloqueado_ate !== null && new Date(l.bloqueado_ate).getTime() > agora.getTime()) return 'bloqueado';
-  return 'ativo';
-}
 
 /**
  * Um usuário da equipe na lista. Só estes campos: nunca senha, hash, temporária, segredo nem MFA (o `z.object` descarta
@@ -48,7 +43,7 @@ export const UsuarioEquipe = z.object({
   nome: z.string().min(1),
   email: EmailUsuario.optional(),
   situacao: z.enum(SITUACOES_EQUIPE),
-  /** Último uso de uma sessão do `/config` (ISO 8601 UTC); `null` = nunca entrou. */
+  /** Último login no `/config` (ISO 8601 UTC; a entrada pelo BKO não conta, 0092); `null` = nunca entrou. */
   ultimo_acesso_em: Instante.nullable(),
 });
 export type UsuarioEquipe = z.infer<typeof UsuarioEquipe>;
@@ -61,24 +56,32 @@ export function veEmailDaEquipe(perfil: string): boolean {
   return perfil === 'superadmin';
 }
 
-/** Linha da `plataforma.equipe_listar()` (0092) que a API recebe; o que vier a mais (hash, MFA) não é lido. */
+/**
+ * Linha da `plataforma.equipe_listar()` (0092): `id, nome, email, situacao, ultimo_acesso`. O que vier a mais (hash,
+ * MFA) não é lido; `situacao` fora de `SITUACOES_EQUIPE` falha no contrato (500, erro nosso).
+ */
 export interface LinhaEquipeBanco {
   id: string;
   nome: string;
   email: string;
-  ativo: boolean;
-  bloqueado_ate: Date | string | null;
-  ultimo_acesso_em: Date | string | null;
+  situacao: string;
+  ultimo_acesso: Date | string | null;
 }
 
-/** Monta o `UsuarioEquipe` só com os campos do contrato, com o e-mail só quando `verEmail`. */
-export function usuarioEquipeDaLinha(l: LinhaEquipeBanco, agora: Date, o: { verEmail: boolean }): UsuarioEquipe {
+/**
+ * Monta o candidato a `UsuarioEquipe` só com os campos do contrato, com o e-mail só quando `verEmail`. A situação ainda é
+ * texto do banco: quem chama valida pelo `EquipeMacuxi`.
+ */
+export function usuarioEquipeDaLinha(
+  l: LinhaEquipeBanco,
+  o: { verEmail: boolean },
+): { id: string; nome: string; email?: string; situacao: string; ultimo_acesso_em: string | null } {
   return {
     id: l.id,
     nome: l.nome,
     ...(o.verEmail ? { email: l.email } : {}),
-    situacao: situacaoEquipe(l, agora),
-    ultimo_acesso_em: l.ultimo_acesso_em === null ? null : new Date(l.ultimo_acesso_em).toISOString(),
+    situacao: l.situacao,
+    ultimo_acesso_em: l.ultimo_acesso === null ? null : new Date(l.ultimo_acesso).toISOString(),
   };
 }
 

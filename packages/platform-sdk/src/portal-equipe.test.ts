@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as sdk from './index';
 import { EuPlataforma, PERMISSOES_PLATAFORMA, PERMISSOES_SUPERADMIN } from './portal-config';
-import { CAMINHOS_EQUIPE_PLATAFORMA, EquipeMacuxi, LIMITE_EQUIPE, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, situacaoEquipe, usuarioEquipeDaLinha, UsuarioEquipe, veEmailDaEquipe } from './portal-equipe';
+import { CAMINHOS_EQUIPE_PLATAFORMA, EquipeMacuxi, LIMITE_EQUIPE, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, usuarioEquipeDaLinha, UsuarioEquipe, veEmailDaEquipe } from './portal-equipe';
 
-const AGORA = new Date('2026-11-28T15:00:00.000Z');
+const AGORA = new Date('2026-11-28T15:00:00.000Z'); // sessao_expira_em do EuPlataforma
 const usuario = {
   id: '44444444-4444-4444-8444-444444444444',
   nome: 'Operação',
@@ -30,14 +30,14 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
   });
 
   it('nunca senha, hash, temporária, segredo nem MFA; e-mail só para o perfil superadmin; sem flag de "em breve"', () => {
-    const linha = { id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', ativo: true, bloqueado_ate: null, ultimo_acesso_em: null };
+    const linha = { id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso: null };
     const comSegredos = { ...linha, senha_hash: 'h', senha_temporaria_hash: 't', totp_segredo: 's', mfa: true };
-    const parsed = UsuarioEquipe.parse({ ...usuarioEquipeDaLinha(comSegredos, AGORA, { verEmail: true }), ...comSegredos, email: 'ops@exemplo.com', situacao: 'ativo' });
+    const parsed = UsuarioEquipe.parse({ ...usuarioEquipeDaLinha(comSegredos, { verEmail: true }), ...comSegredos, email: 'ops@exemplo.com', situacao: 'ativo' });
     expect(Object.keys(parsed).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
     expect(Object.keys(UsuarioEquipe.shape).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
-    expect(usuarioEquipeDaLinha(comSegredos, AGORA, { verEmail: true })).toEqual({ id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso_em: null });
-    expect(usuarioEquipeDaLinha(comSegredos, AGORA, { verEmail: false })).not.toHaveProperty('email');
-    expect(UsuarioEquipe.parse(usuarioEquipeDaLinha(linha, AGORA, { verEmail: false }))).not.toHaveProperty('email');
+    expect(usuarioEquipeDaLinha(comSegredos, { verEmail: true })).toEqual({ id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso_em: null });
+    expect(usuarioEquipeDaLinha(comSegredos, { verEmail: false })).not.toHaveProperty('email');
+    expect(UsuarioEquipe.parse(usuarioEquipeDaLinha(linha, { verEmail: false }))).not.toHaveProperty('email');
     expect(veEmailDaEquipe('superadmin')).toBe(true);
     for (const outro of ['suporte', 'implantacao', 'financeiro', '']) expect(veEmailDaEquipe(outro)).toBe(false);
     expect(Object.keys(EquipeMacuxi.shape)).toEqual(['usuarios']);
@@ -48,13 +48,14 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(() => EquipeMacuxi.parse({ usuarios: Array.from({ length: LIMITE_EQUIPE + 1 }, () => usuario) })).toThrow();
   });
 
-  it('situacaoEquipe: inativo vence a trava; a trava só vale no futuro', () => {
-    const futuro = new Date(AGORA.getTime() + 60_000);
-    expect(situacaoEquipe({ ativo: true, bloqueado_ate: null }, AGORA)).toBe('ativo');
-    expect(situacaoEquipe({ ativo: true, bloqueado_ate: futuro }, AGORA)).toBe('bloqueado');
-    expect(situacaoEquipe({ ativo: true, bloqueado_ate: futuro.toISOString() }, AGORA)).toBe('bloqueado');
-    expect(situacaoEquipe({ ativo: true, bloqueado_ate: AGORA }, AGORA)).toBe('ativo');
-    expect(situacaoEquipe({ ativo: false, bloqueado_ate: futuro }, AGORA)).toBe('inativo');
+  it('situação no vocabulário da 0092 (o da 0078 mais troca_de_senha); último acesso vira ISO UTC', () => {
+    expect([...SITUACOES_EQUIPE]).toEqual(['ativo', 'troca_de_senha', 'bloqueado', 'inativo']);
+    for (const situacao of SITUACOES_EQUIPE) expect(UsuarioEquipe.parse({ ...usuario, situacao }).situacao).toBe(situacao);
+    expect(ROTULO_SITUACAO_EQUIPE.troca_de_senha).toBe('Troca de senha pendente');
+    const linha = { id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'bloqueado', ultimo_acesso: new Date('2026-11-28T14:00:00Z') };
+    expect(usuarioEquipeDaLinha(linha, { verEmail: true }).ultimo_acesso_em).toBe('2026-11-28T14:00:00.000Z');
+    expect(usuarioEquipeDaLinha({ ...linha, ultimo_acesso: '2026-11-28T14:00:00+00:00' }, { verEmail: true }).ultimo_acesso_em).toBe('2026-11-28T14:00:00.000Z');
+    expect(() => EquipeMacuxi.parse({ usuarios: [usuarioEquipeDaLinha({ ...linha, situacao: 'excluido' }, { verEmail: true })] })).toThrow();
   });
 
   it('EuPlataforma.permissoes: opcional (API anterior), só as três do portal; todo superadmin tem as três', () => {

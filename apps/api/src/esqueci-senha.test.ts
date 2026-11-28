@@ -90,7 +90,7 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
   perderCorrida = false;
   /** v0.3.33: a 0092 ainda não aplicada (42883). */
   equipeFalha = false;
-  /** v0.3.33: último uso de sessão do /config por superadmin, como a 0092 devolve. */
+  /** v0.3.33: `ultimo_acesso` por superadmin, como a 0092 devolve. */
   readonly ultimoAcesso = new Map<string, Date>();
   constructor(
     readonly contas: Superadmin[],
@@ -146,7 +146,14 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
           if (this.equipeFalha) throw Object.assign(new Error('função inexistente'), { code: '42883' });
           return [...this.contas]
             .sort((a, b) => a.nome.localeCompare(b.nome))
-            .map((c) => ({ id: c.id, nome: c.nome, email: c.email, ativo: c.ativo, bloqueado_ate: c.bloqueado_ate, ultimo_acesso_em: this.ultimoAcesso.get(c.id) ?? null, senha_hash: c.senha_hash, senha_temporaria_hash: c.senha_temporaria_hash, totp_segredo: 'segredo-do-dublê', mfa_ativo: true })) as L[];
+            .map((c) => ({
+              id: c.id,
+              nome: c.nome,
+              email: c.email,
+              // a mesma ordem do CASE da 0092
+              situacao: !c.ativo ? 'inativo' : c.bloqueado_ate && c.bloqueado_ate > this.relogio.agora() ? 'bloqueado' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo',
+              ultimo_acesso: this.ultimoAcesso.get(c.id) ?? null,
+              senha_hash: c.senha_hash, senha_temporaria_hash: c.senha_temporaria_hash, totp_segredo: 'segredo-do-dublê', mfa_ativo: true })) as L[];
         case 'superadmin_senha_atual':
           return [{ h: this.conta(this.sessaoAtual).senha_hash }] as L[];
         case 'superadmin_trocar_senha': {
