@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { euPlataforma } from '@/lib/config/api';
 import { ConfigNaoAutenticado, ErroPlataforma } from '@/lib/config/erros';
 import { ROTA_ENCERRAR, ROTA_SENHA, exigirTokenConfig } from '@/lib/config/sessao';
+import { mostraAcesso } from '@/lib/config/menu-config';
 import { NavConfig } from './nav-config';
 import { TopoPlataforma } from './topo-plataforma';
 
@@ -26,7 +27,7 @@ export default async function CascaPlataforma({ children }: { children: ReactNod
     <div className="casca casca-plataforma">
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <TopoPlataforma nome={eu.superadmin.nome} />
-      <NavConfig />
+      <NavConfig mostrarAcesso={mostraAcesso(eu.permissoes)} />
       <main id="conteudo" className="conteudo">{children}</main>
     </div>
   );

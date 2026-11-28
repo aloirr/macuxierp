@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { euPlataforma } from '@/lib/config/api';
 import { exigirTokenConfig } from '@/lib/config/sessao';
+import { DadosPerfil } from './dados-perfil';
 
 export const metadata: Metadata = { title: 'Meu perfil' };
 
@@ -10,12 +11,7 @@ export default async function PerfilPlataforma() {
   return (
     <>
       <h1>Meu perfil</h1>
-      <section className="bloco" aria-label="Dados cadastrais">
-        <dl className="dados dados-12">
-          <div className="dado-3"><dt>Nome</dt><dd>{eu.superadmin.nome}</dd></div>
-          <div className="dado-2"><dt>Perfil</dt><dd>Plataforma</dd></div>
-        </dl>
-      </section>
+      <DadosPerfil nome={eu.superadmin.nome} email={eu.superadmin.email} />
     </>
   );
 }

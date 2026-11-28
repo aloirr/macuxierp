@@ -22,4 +22,16 @@ describe('NavConfig (T-0140)', () => {
     expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Integração<\/a>/);
     expect(h).not.toContain('hidden=""');
   });
+  it('Acesso é item de primeiro nível depois de Integrações, sem seta; ativo em /config/acesso', () => {
+    caminho = '/config/acesso';
+    const h = renderToStaticMarkup(<NavConfig />);
+    expect(h.indexOf('>Acesso<')).toBeGreaterThan(h.indexOf('menu-config-lista-integracoes'));
+    expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Acesso<\/a>/);
+    expect(h).not.toMatch(/<span>Acesso<\/span>/);
+  });
+  it('sem a permissão plataforma.acesso o item some', () => {
+    caminho = '/config';
+    expect(renderToStaticMarkup(<NavConfig mostrarAcesso={false} />)).not.toContain('>Acesso<');
+    expect(renderToStaticMarkup(<NavConfig />)).toContain('>Acesso<');
+  });
 });

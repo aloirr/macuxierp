@@ -2,13 +2,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { abertosDoAtivo, ativoConfig, GRUPOS_CONFIG, ITEM_EMPRESAS, type ItemConfig } from '@/lib/config/menu-config';
+import { abertosDoAtivo, ativoConfig, GRUPOS_CONFIG, ITEM_ACESSO, ITEM_EMPRESAS, type ItemConfig } from '@/lib/config/menu-config';
 
 /**
  * Menu lateral da Config (T-0140): mesmo acordeão do BKO (T-0138), com "›" fechado e "⌄" aberto; o grupo da tela atual abre sozinho
  * e o subgrupo "Macuxi FDV" abre e fecha dentro de Integrações. Sem JS (CSS `scripting: none`) tudo fica à mostra.
  */
-export function NavConfig() {
+export function NavConfig({ mostrarAcesso = true }: { mostrarAcesso?: boolean }) {
   const atual = usePathname();
   const ativo = ativoConfig(atual);
   const doAtivo = abertosDoAtivo(ativo).join(',');
@@ -41,6 +41,7 @@ export function NavConfig() {
           {g.subgrupos.map((s) => <li key={s.id}>{grupo(s.id, s.rotulo, 'h3', s.itens.map(item))}</li>)}
         </>),
       )}
+      {mostrarAcesso && <ul>{item(ITEM_ACESSO)}</ul>}
     </nav>
   );
 }

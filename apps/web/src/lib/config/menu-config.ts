@@ -1,9 +1,8 @@
 import { hrefAtivo } from '@/lib/menu';
 
 /**
- * Menu lateral do /config (T-0140, docs/design/config-erp/README.md §1). O superadmin vê todos os itens que têm tela: o `GET /auth/eu`
- * da plataforma não traz permissões por menu (só `superadmin`), então não há filtro por perfil aqui; "Acesso" (Usuários, Perfis e
- * Auditoria) não entra enquanto não houver API da equipe da Macuxi ERP.
+ * Menu lateral do /config (T-0140, docs/design/config-erp/README.md §1). "Acesso" (lista da equipe, só leitura) segue
+ * `EuPlataforma.permissoes`; sem o campo, todo superadmin vê os itens que têm tela.
  */
 export interface ItemConfig { rotulo: string; href: string }
 export interface SubgrupoConfig { id: string; rotulo: string; itens: ItemConfig[] }
@@ -20,9 +19,17 @@ export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
   },
 ];
 
+/** Acesso (v0.3.33, decisão 144 B): item de primeiro nível depois de Integrações; a lista da equipe, só leitura. */
+export const ITEM_ACESSO: ItemConfig = { rotulo: 'Acesso', href: '/config/acesso' };
+
+/** Menu "Acesso" pela permissão `plataforma.acesso` de `EuPlataforma.permissoes`; sem o campo (API anterior), todo superadmin vê. */
+export function mostraAcesso(permissoes: readonly string[] | undefined): boolean {
+  return permissoes === undefined || permissoes.includes('plataforma.acesso');
+}
+
 /** Todos os hrefs do menu: serve ao `hrefAtivo`. */
 export function hrefsConfig(): string[] {
-  return [ITEM_EMPRESAS.href, ...GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href))];
+  return [ITEM_EMPRESAS.href, ...GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href)), ITEM_ACESSO.href];
 }
 
 /** Item ativo pela rota atual; `/config/empresas/...` (ficha, nova) pertence a "Empresas". */
