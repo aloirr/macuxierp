@@ -31,13 +31,14 @@ export async function TelaItensPreco({ id, rota, busca, perfil, acesso }: { id: 
   if (!new RegExp(`^${UUID_PADRAO}$`).test(id)) notFound();
   try {
     const cursor = busca.get('cursor');
-    const [tabela, pagina, filiais, produtos] = await Promise.all([
-      buscarRegistro(`/v1/cadastros/tabelas-preco/${id}`, Tabela, acesso, 'tabela de preço'),
+    // A tabela vem primeiro: tabela que não existe é 404 (página não encontrada), e a API também responde 404 nos itens dela.
+    const tabela = await buscarRegistro(`/v1/cadastros/tabelas-preco/${id}`, Tabela, acesso, 'tabela de preço');
+    if (tabela === null) notFound();
+    const [pagina, filiais, produtos] = await Promise.all([
       buscarPagina(apiItensPreco(id), { limite: LIMITE, ...(cursor ? { cursor } : {}) }, PrecoItemLista, acesso),
       opcoes('/v1/cadastros/filiais', acesso, perfil),
       opcoes('/v1/cadastros/produtos', acesso, perfil),
     ]);
-    if (tabela === null) notFound();
     const iniciais = pagina.itens.map(linhaDoItem);
     return (
       <>
