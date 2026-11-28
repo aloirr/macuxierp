@@ -153,10 +153,10 @@ test('suíte completa uma vez por versão (R-20261120-073449-alexandre): o liber
 /**
  * A lista EXPLÍCITA dos e2e de tela da versão corrente (PO, 28/11/2026 07h58, dentro da 137 A): a matriz do job e2e do
  * ci.yml tem de ser exatamente esta. Fora dela: prints (rodar-prints.sh, prints das versões antigas v0312 e v0315).
- * Vaga reservada: o e2e das Regras fiscais entra aqui e na matriz do ci.yml no mesmo PR, quando o
- * tests/e2e/rodar-<regras-fiscais>.sh existir.
+ * O regras-fiscais (tests/e2e/rodar-regras-fiscais.sh) entrou na v0.3.33, depois do 500 do evento fiscal sem @1
+ * (#1048, #1051).
  */
-const E2E_DA_VERSAO = ['login-sem-empresa', 'login-config', 'bko-cadastro', 'portal-integracao', 'ficha-receita', 'render-telas'];
+const E2E_DA_VERSAO = ['login-sem-empresa', 'login-config', 'bko-cadastro', 'portal-integracao', 'ficha-receita', 'render-telas', 'regras-fiscais'];
 const FORA_DO_LIBERAR = ['prints'];
 
 test('e2e no liberar (decisão 137 A): um job do ci.yml com a lista explícita dos e2e da versão, exigido pelo ci-ok', () => {
