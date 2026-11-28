@@ -1,25 +1,14 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { RegraDetalhe, FonteRegra } from '@macuxierp/fiscal/contracts';
 import { CAMPOS_REGRA, ROTULO_TRIBUTO, opcoesDoCampo, paginaRegras, textoPercentual, valoresDaRegra } from '@macuxierp/fiscal/web';
 import type { Perfil } from '@macuxierp/platform-sdk';
-import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, buscarRegistro, getValidado } from '@/lib/api';
-import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { UUID_PADRAO } from '@/lib/uuid';
+import { DadosInvalidos, buscarRegistro, ehFalhaDeSessao, getValidado } from '@/lib/api';
+import { falhaDaTela } from '@/lib/falha-tela';
+import { UUID_COMPLETO } from '@/lib/uuid';
 import { FormularioRegra } from '@/components/fiscal/formulario-regra';
 import { Selo } from '@/components/descritor/ui-cliente';
-import { FalhaIndisponivel } from '@/components/falha-indisponivel';
-import { TEXTO_SEM_PERMISSAO } from '@/lib/telas/comum';
 import { API_REGRA } from '@/lib/telas/fiscal';
-
-/** Sessão vencida e senha provisória resolvem com redirect; sem permissão e API fora do ar viram texto fixo. */
-function falha(e: unknown): React.ReactElement {
-  if (e instanceof NaoAutenticado) redirect('/sessao/renovar');
-  if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);
-  if (e instanceof SemPermissao) return <p className="erro" role="alert">{TEXTO_SEM_PERMISSAO}</p>;
-  if (e instanceof ApiIndisponivel || e instanceof DadosInvalidos) return <FalhaIndisponivel requestId={e instanceof ApiIndisponivel ? e.requestId : undefined} />;
-  throw e;
-}
 
 /** Nova regra (T-0127): formulário vazio, com os padrões do módulo. A API revalida e só aceita quem tem `fiscal.regra.editar`. */
 export function TelaRegraNova({ perfil }: { perfil: Perfil }) {
@@ -28,20 +17,19 @@ export function TelaRegraNova({ perfil }: { perfil: Perfil }) {
 
 /** Regra aberta para editar: o `updated_at` viaja como If-Match; quem só vê abre com os campos desligados e sem a barra de escrita. */
 export async function TelaRegraDetalhe({ acesso, perfil, id }: { acesso: string; perfil: Perfil; id: string }) {
-  if (!UUID_PADRAO_COMPLETO.test(id)) notFound();
+  if (!UUID_COMPLETO.test(id)) notFound();
   try {
     const regra = await buscarRegistro(API_REGRA.replace(':id', id), RegraDetalhe, acesso, 'regra fiscal');
     if (regra === null) notFound();
     return <FormularioRegra modo="editar" perfil={perfil} valores={valoresDaRegra(regra)} id={regra.id} versao={regra.updated_at} />;
   } catch (e) {
-    return falha(e);
+    return falhaDaTela(e);
   }
 }
-const UUID_PADRAO_COMPLETO = new RegExp(`^${UUID_PADRAO}$`);
 
 const Tributo = z.object({
   ok: z.boolean(),
-  regra_id: z.string().optional(),
+  regra_id: z.string().uuid().optional(),
   versao: z.string().optional(),
   fonte: FonteRegra.nullable().optional(),
   erros: z.array(z.object({ mensagem: z.string() }).passthrough()).optional(),
@@ -64,6 +52,19 @@ const textoDoCst = (tributo: keyof typeof CAMPO_CST, codigo: string | null | und
   return opcoesDoCampo(campo, codigo).find((o) => o.valor === codigo)?.rotulo ?? codigo;
 };
 
+/**
+ * CST e alíquota são enfeite da linha: leitura da regra com 5xx, 403 ou fora do contrato deixa só as duas colunas vazias (a regra escolhida
+ * segue na tabela). Sessão vencida e senha provisória continuam subindo para o redirect.
+ */
+async function detalheDaRegra(id: string, acesso: string) {
+  try {
+    return await buscarRegistro(API_REGRA.replace(':id', id), RegraDetalhe, acesso, 'regra fiscal');
+  } catch (e) {
+    if (ehFalhaDeSessao(e)) throw e;
+    return null;
+  }
+}
+
 const CAMPOS_VALE = ['ncm', 'cfop', 'uf_origem', 'uf_destino', 'tipo_cliente', 'crt'] as const;
 const TIPOS_CLIENTE = [{ valor: 'contribuinte', rotulo: 'Contribuinte' }, { valor: 'isento', rotulo: 'Isento' }, { valor: 'nao_contribuinte', rotulo: 'Não contribuinte' }];
 
@@ -81,7 +82,7 @@ export async function QualRegraVale({ acesso, rota, busca }: { acesso: string; r
       // CST e alíquota vêm da própria regra escolhida (a resposta do resolver só traz o id, a versão e a fonte).
       const detalhe = Object.fromEntries(await Promise.all((['icms', 'ipi', 'pis', 'cofins'] as const).map(async (t) => {
         const id = r[t].regra_id;
-        return [t, id && r[t].ok ? await buscarRegistro(API_REGRA.replace(':id', id), RegraDetalhe, acesso, 'regra fiscal') : null] as const;
+        return [t, id && r[t].ok ? await detalheDaRegra(id, acesso) : null] as const;
       })));
       resultado = (
         <div className="tabela-rolavel">
@@ -109,7 +110,7 @@ export async function QualRegraVale({ acesso, rota, busca }: { acesso: string; r
       );
     } catch (e) {
       if (e instanceof DadosInvalidos) resultado = <p className="erro" role="alert">Confira os dados: NCM com 8 dígitos, CFOP com 4 e as UFs com 2 letras.</p>;
-      else return falha(e);
+      else return falhaDaTela(e);
     }
   }
   const campo = (nome: (typeof CAMPOS_VALE)[number], rotulo: string, colunas: number, opcoes?: readonly { valor: string; rotulo: string }[]) => (

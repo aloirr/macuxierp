@@ -24,6 +24,9 @@ interface Props {
   versao?: string;
 }
 
+/** DELETE da regra: leva o `updated_at` no If-Match, como o PUT (a API recusa 400 sem ele). */
+export const pedidoDeExclusao = (id: string, versao: string) => ({ metodo: 'DELETE' as const, caminho: API_REGRA.replace(':id', id), versao, recarregar: ROTA_REGRAS_FISCAIS });
+
 /**
  * Formulário da regra fiscal (T-0127): campos e grade vêm do módulo (`GRUPOS_REGRA`, 12 colunas), a validação é a do `domain` (`corpoDaRegra`) e a API
  * revalida. Uma barra de botões só, no rodapé (regra 12): Salvar e Descartar à esquerda, Excluir (vermelho) à direita. Quem não tem
@@ -65,7 +68,7 @@ export function FormularioRegra({ modo, perfil, valores: iniciais, id, versao }:
 
   async function excluir() {
     setOcupado(true);
-    const e = await escrever({ metodo: 'DELETE', caminho: API_REGRA.replace(':id', id ?? ''), recarregar: ROTA_REGRAS_FISCAIS });
+    const e = await escrever(pedidoDeExclusao(id ?? '', versao ?? ''));
     setOcupado(false);
     setExcluindo(false);
     if (e.ok) return router.push(ROTA_REGRAS_FISCAIS);
