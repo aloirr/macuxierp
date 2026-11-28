@@ -1,5 +1,6 @@
 'use client';
 import { usePathname } from 'next/navigation';
+import { acaoTeclaGatilho, acaoTeclaMenu, cliqueFora, proximoItemMenu, type TeclaMenu } from '@macuxierp/ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 export const ROTULOS_MENU_USUARIO = { ver: 'Ver perfil', senha: 'Alterar senha', sair: 'Sair' } as const;
@@ -38,25 +39,22 @@ export function MenuUsuario({ nome, detalhe, hrefPerfil, hrefSenha, comDestino =
     if (!aberto) return;
     itens()[0]?.focus();
     const fora = (e: MouseEvent) => {
-      const alvo = e.target as Node;
-      if (!lista.current?.contains(alvo) && !botao.current?.contains(alvo)) setAberto(false);
+      if (cliqueFora(e.target, [lista.current, botao.current])) setAberto(false);
     };
     document.addEventListener('mousedown', fora);
     return () => document.removeEventListener('mousedown', fora);
   }, [aberto]);
   const teclasLista = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
+    if (e.key === 'Escape' || acaoTeclaMenu(e.key) === 'fechar-e-focar-gatilho') {
       if (e.key === 'Escape') e.preventDefault();
       setAberto(false);
       botao.current?.focus();
       return;
     }
-    const todos = itens();
-    const i = todos.findIndex((x) => x === document.activeElement);
-    const alvo = e.key === 'ArrowDown' ? (i + 1) % todos.length : e.key === 'ArrowUp' ? (i - 1 + todos.length) % todos.length : e.key === 'Home' ? 0 : e.key === 'End' ? todos.length - 1 : null;
-    if (alvo === null) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    todos[alvo]?.focus();
+    const todos = itens();
+    todos[proximoItemMenu(todos.map(() => false), todos.findIndex((x) => x === document.activeElement), e.key as TeclaMenu)]?.focus();
   };
   return (
     <div className="menu-usuario">
@@ -69,7 +67,7 @@ export function MenuUsuario({ nome, detalhe, hrefPerfil, hrefSenha, comDestino =
         aria-controls={id}
         aria-label={`Menu do usuário: ${[nome, detalhe].filter(Boolean).join(', ')}`}
         onClick={() => setAberto((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !aberto) { e.preventDefault(); setAberto(true); } }}
+        onKeyDown={(e) => { if (e.key === 'ArrowDown' && acaoTeclaGatilho(e.key, aberto) === 'abrir-primeiro') { e.preventDefault(); setAberto(true); } }}
       >
         <span className="avatar" aria-hidden="true">{iniciais(nome)}</span>
         <span className="identidade">
