@@ -9,11 +9,10 @@
  *
  * Casos: 0 com regra (o campo sai 0, nunca omitido); sem regra (omitido, nunca 0); item misto (o total é omitido); nota parcial
  * (o total soma só os itens da nota); emitente industrial sem regra de IPI na EMISSÃO dá REGRA_NAO_ENCONTRADA; o pedido não chama o
- * fiscal (não trava); bandeira TENANTS_ENVIA_ST_IPI desligada (payload igual ao de hoje) e ligada por injeção (com os campos).
+ * fiscal (não trava: o faturado@1 sai sem ele; a fronteira e o ciclo pedido × fiscal, lidos do código, estão em
+ * `fronteira-pedido-fiscal.test.ts`, que roda sem banco); bandeira TENANTS_ENVIA_ST_IPI desligada (payload igual ao de hoje) e ligada por injeção (com os campos).
  */
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BancoPg } from '../../../packages/platform-sdk/src/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
@@ -33,7 +32,6 @@ import { PayloadPedidoLido, retornoDoPedido } from '../../../modules/integracao-
 import { corpoComBandeira } from '../../../modules/integracao-fdv/api/retorno-pedidos';
 import { hashDoRetorno } from '../../../modules/integracao-fdv/api/util-pedidos';
 
-const RAIZ = join(__dirname, '../../..');
 const DATA = '2026-11-21';
 const EMITIDA = '2026-11-21T18:00:00.000Z';
 const CHAVE = '13261112345678000199550010000001231876543210';
@@ -249,63 +247,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0132 (63 A): ICMS-ST e IPI do fiscal ao Hub d
     });
   });
 
-  describe('o pedido não trava: não chama o fiscal', () => {
-    /** Arquivos de produção do módulo pedido (sem testes nem apoio de teste). */
-    const fontes = (dir: string): string[] =>
-      readdirSync(dir).flatMap((n) => {
-        const c = join(dir, n);
-        if (statSync(c).isDirectory()) return n === 'node_modules' ? [] : fontes(c);
-        return /\.tsx?$/.test(n) && !/\.test\.tsx?$|apoio-teste|fixtures/.test(n) ? [c] : [];
-      });
-    const PEDIDO = join(RAIZ, 'modules/pedido');
-    const FISCAL = join(RAIZ, 'modules/fiscal');
-    /** Especificadores de import, export ... from, import() e require() do arquivo. */
-    const especificadores = (t: string): string[] =>
-      [...t.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]!);
-    /** O especificador aponta para o módulo `alvo` (pacote `@macuxierp/<alvo>` ou caminho relativo que cai em modules/<alvo>)? Devolve o subcaminho. */
-    const alvoDe = (arquivo: string, esp: string, alvo: string): string | null => {
-      const pacote = new RegExp(`^@macuxierp/${alvo}(/.*)?$`).exec(esp);
-      if (pacote) return pacote[1] ?? '';
-      if (!esp.startsWith('.')) return null;
-      const dest = relative(join(RAIZ, 'modules', alvo), resolve(dirname(arquivo), esp));
-      return dest.startsWith('..') ? null : `relativo:${dest}`;
-    };
-
-    it('T-0132 (precisão do engenheiro, v0.3.32): o pedido importa do fiscal só `@macuxierp/fiscal/contracts` (tipos e esquemas Zod) e não chama o cálculo', () => {
-      const arquivos = fontes(PEDIDO);
-      expect(arquivos.length).toBeGreaterThan(10); // contra a varredura vazia
-      const achados = arquivos.flatMap((f) => {
-        const t = readFileSync(f, 'utf8');
-        const a: string[] = [];
-        for (const esp of especificadores(t)) {
-          const sub = alvoDe(f, esp, 'fiscal');
-          // aceito: o pacote de contracts (inclusive import de valor, para o parse do evento); recusado: o resto
-          // (api, domain, web, manifest, o pacote sem subcaminho e qualquer caminho relativo para modules/fiscal).
-          if (sub !== null && sub !== '/contracts') a.push(`${relative(RAIZ, f)}: importa ${esp}`);
-        }
-        if (/criarCalculoFiscal|calcularDocumento|fiscal\.calculo@/.test(t)) a.push(`${relative(RAIZ, f)}: chama o cálculo fiscal`);
-        return a;
-      });
-      expect(achados).toEqual([]);
-      // a varredura pega de fato o que é recusado (contra regex que não casa nada)
-      const aqui = join(PEDIDO, 'api/x.ts');
-      expect(['@macuxierp/fiscal/api', '@macuxierp/fiscal/domain', '@macuxierp/fiscal/web', '@macuxierp/fiscal/manifest', '@macuxierp/fiscal', '../../fiscal/contracts', '../../fiscal/api/calculo'].map((e) => alvoDe(aqui, e, 'fiscal')))
-        .toEqual(['/api', '/domain', '/web', '/manifest', '', 'relativo:contracts', 'relativo:api/calculo']);
-      expect(alvoDe(aqui, '@macuxierp/fiscal/contracts', 'fiscal')).toBe('/contracts');
-      expect(especificadores(`import { A } from '@macuxierp/fiscal/api';\nexport { B } from "../../fiscal/domain";\nconst c = await import('@macuxierp/fiscal/web');`))
-        .toEqual(['@macuxierp/fiscal/api', '../../fiscal/domain', '@macuxierp/fiscal/web']);
-    });
-
-    it('T-0132 (sem ciclo): nenhum arquivo de produção do fiscal (contracts, domain, api, web) importa o pedido, e o pacote não depende dele', () => {
-      const arquivos = fontes(FISCAL);
-      expect(arquivos.length).toBeGreaterThan(10);
-      for (const pasta of ['contracts', 'domain', 'api']) expect(arquivos.some((f) => f.startsWith(join(FISCAL, pasta))), pasta).toBe(true);
-      const achados = arquivos.flatMap((f) => especificadores(readFileSync(f, 'utf8')).filter((esp) => alvoDe(f, esp, 'pedido') !== null).map((esp) => `${relative(RAIZ, f)}: importa ${esp}`));
-      expect(achados).toEqual([]);
-      const pkg = JSON.parse(readFileSync(join(FISCAL, 'package.json'), 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-      expect(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })).not.toContain('@macuxierp/pedido');
-    });
-
+  describe('o pedido não trava: o faturado@1 sai sem o fiscal (a fronteira e o ciclo pedido × fiscal estão em fronteira-pedido-fiscal.test.ts, sem banco)', () => {
     it('RN-FIS-05 (63 A): o faturado@1 copia calc_* só do imposto com regra_aplicada; o outro sai omitido mesmo se a nota trouxer o cálculo', () => {
       const pedidoId = randomUUID();
       const prod = randomUUID();
