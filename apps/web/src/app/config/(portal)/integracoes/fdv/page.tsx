@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { lerEmpresa, lerIntegracaoFdv, lerLigacoesFdv, lerMonitorFdv, listarEmpresas } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { lerApoio } from '@/lib/config/empresa';
+import { UUID_COMPLETO } from '@/lib/uuid';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
 import { exigirTokenConfig, ROTA_ENCERRAR } from '@/lib/config/sessao';
 import { PainelFdv } from '../../empresas/[id]/painel-fdv';
@@ -11,7 +12,6 @@ import { SeletorEmpresa } from './seletor-empresa';
 export const metadata: Metadata = { title: 'Integração · Macuxi FDV' };
 
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Integrações > Macuxi FDV > Integração (T-0140, README §2.3). Faixa de topo com o seletor de empresa (3 colunas); com a
@@ -20,7 +20,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function IntegracaoFdv({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const pedida = um(sp.empresa);
-  const escolhida = pedida && UUID.test(pedida) ? pedida : '';
+  const escolhida = pedida && UUID_COMPLETO.test(pedida) ? pedida : '';
   const token = await exigirTokenConfig();
   let empresas;
   try {
