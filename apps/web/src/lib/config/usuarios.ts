@@ -1,4 +1,4 @@
-import { ROTULOS_ACAO_USUARIO, ROTULOS_SITUACAO_USUARIO, ROTULO_ULTIMO_ADMIN, type AcaoUsuario, type FilialConfig, type UsuarioConfig } from '@macuxierp/core/contracts';
+import { MENSAGEM_FILIAL_DO_USUARIO, ROTULOS_ACAO_USUARIO, ROTULOS_SITUACAO_USUARIO, ROTULO_ULTIMO_ADMIN, type AcaoUsuario, type FilialConfig, type UsuarioConfig } from '@macuxierp/core/contracts';
 import { semAcento } from '../texto-busca';
 import { tomAmarelo } from '../usuarios-textos';
 import { TOM_SITUACAO_USUARIO } from '@macuxierp/core/web';
@@ -48,7 +48,7 @@ export const alternarFilial = (filiais: readonly FilialConfig[], marcadas: reado
 export const mesmasFiliais = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Regra da T-0130: o usuário fica com ao menos 1 filial. Sem a lista da empresa (falha de leitura ou empresa sem filial) não há o que escolher e a regra não barra. */
-export const MENSAGEM_ESCOLHA_FILIAL = 'Escolha ao menos uma filial.';
+export const MENSAGEM_ESCOLHA_FILIAL = MENSAGEM_FILIAL_DO_USUARIO;
 
 export type EnvioUsuario =
   | { tipo: 'recusado'; campos: { filial_ids: string } }

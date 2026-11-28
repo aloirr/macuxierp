@@ -87,6 +87,16 @@ describe('erro de campo que não está no formulário (v0.3.32)', () => {
     expect(h).not.toContain('erro-campo');
     expect(h.indexOf('Nenhum cliente para transferir')).toBeLessThan(h.indexOf('barra-acoes'));
   });
+  it('erro de campo oculto por mostrarSe sobe ao topo (não há campo para mostrá-lo)', () => {
+    const campos = [
+      { nome: 'observacao', rotulo: 'Observação', tipo: 'texto' as const },
+      { nome: 'escondido', rotulo: 'Escondido', tipo: 'texto' as const, mostrarSe: () => false },
+    ];
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/pedido/pedidos/novo" opcoes={{}} produtos={[]} campos={campos} errosIniciais={{ escondido: 'Informe o escondido', observacao: 'Texto longo demais' }} />);
+    expect(h).toMatch(/role="alert"[^]*Informe o escondido/);
+    expect(h).toMatch(/class="erro-campo"[^>]*>Texto longo demais/);
+    expect(h).not.toMatch(/class="erro-campo"[^>]*>Informe o escondido/);
+  });
   it('erro de campo que existe continua embaixo do campo', () => {
     const h = renderToStaticMarkup(<FormularioGenerico rota="/pedido/pedidos/novo" opcoes={{}} produtos={[]} errosIniciais={{ observacao: 'Texto longo demais' }} />);
     expect(h).toMatch(/class="erro-campo"[^>]*>Texto longo demais/);

@@ -1,5 +1,5 @@
 /** Estado e validação do formulário genérico (parte pura). A API sempre revalida (RN-CORE-02). */
-import type { ErrosFormulario } from './tipos';
+import type { CampoFormulario, ErrosFormulario } from './tipos';
 
 export function temErros(e: ErrosFormulario): boolean {
   return Object.keys(e).length > 0;
@@ -8,6 +8,11 @@ export function temErros(e: ErrosFormulario): boolean {
 /** Mensagem do primeiro erro de um mapa campo -> texto (o diálogo mostra uma por vez). */
 export function primeiroErro(e: ErrosFormulario): string {
   return Object.values(e)[0] ?? '';
+}
+
+/** Nomes dos campos que estão na tela agora: os ocultos por `mostrarSe` não contam (o erro deles não tem onde aparecer). */
+export function nomesVisiveis(campos: readonly Pick<CampoFormulario, 'nome' | 'mostrarSe'>[], valores: Readonly<Record<string, string>>): string[] {
+  return campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => c.nome);
 }
 
 /**

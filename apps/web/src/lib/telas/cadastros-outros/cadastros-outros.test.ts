@@ -8,6 +8,7 @@ import {
   LISTA_ESTOQUE, PAGINAS_CADASTROS_OUTROS, ROTA_ESTOQUE, ROTA_OFICIAIS, ROTA_OFICIAIS_CEST, ROTA_OFICIAIS_CFOP, ROTA_OFICIAIS_IBGE, TABELAS_OFICIAIS_TELA, paginaEstoque,
 } from './index';
 import { formatarCest, formatarNcm } from './oficiais';
+import { paginaCest, paginaCfop, paginaEstoque as paginaEstoqueDoModulo, paginaIbge, paginaNcm } from '@macuxierp/cadastros/web';
 import { EDITAR_CONDICAO, EDITAR_VENDEDOR, LISTA_CONDICOES, LISTA_EQUIPE, NOVA_CONDICAO, NOVO_VENDEDOR, TRANSFERIR_CARTEIRA, parcelasDoTexto } from './condicoes-equipe';
 import { telaFormulario } from '../../telas';
 
@@ -39,6 +40,24 @@ describe('Estoque (T-0123, lote A)', () => {
   it('a consulta da página aceita busca, filial, produto, limite e cursor', () => {
     expect(paginaEstoque.chaves).toEqual(expect.arrayContaining(['busca', 'filial_id', 'produto_id', 'cursor', 'limite']));
     expect(paginaEstoque.item.parse({ id: ID, filial_id: ID, produto_id: ID, quantidade: 10000 }).quantidade).toBe(10000);
+  });
+});
+
+describe('RD-2437: as páginas do app vêm do módulo, sem cópia', () => {
+  it('estoque: mesma rota, API, item e colunas do módulo (só o CSV fica desligado); colunas da tela saem do descritor', () => {
+    expect(paginaEstoque.api).toBe(paginaEstoqueDoModulo.api);
+    expect(paginaEstoque.item).toBe(paginaEstoqueDoModulo.item);
+    expect(paginaEstoque.colunas).toBe(paginaEstoqueDoModulo.colunas);
+    expect(LISTA_ESTOQUE.colunas('gerente', FUSO).map((c) => [c.id, c.rotulo])).toEqual(paginaEstoqueDoModulo.colunas.map((c) => [c.id, c.titulo]));
+  });
+
+  it('oficiais: API, item e colunas (id e título) do módulo; NCM e CEST com máscara, UF só nos municípios', () => {
+    const modulo = [paginaNcm, paginaCest, paginaCfop, paginaIbge];
+    TABELAS_OFICIAIS_TELA.forEach((t, i) => {
+      expect(t.pagina.api).toBe(modulo[i]!.api);
+      expect(t.pagina.item).toBe(modulo[i]!.item);
+      expect(t.lista.colunas('gerente', FUSO).map((c) => [c.id, c.rotulo])).toEqual(modulo[i]!.colunas.map((c) => [c.id, c.titulo]));
+    });
   });
 });
 
