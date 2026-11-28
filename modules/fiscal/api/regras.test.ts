@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ErroApi, pode, type ContextoRota, type Transacao } from '@macuxierp/platform-sdk';
+import { ErroApi, PADRAO_EVENTO, pode, type ContextoRota, type Transacao } from '@macuxierp/platform-sdk';
 import { regra } from '../domain/fixtures';
 import { RegraAlteradaV1, type CatalogoRegra, type RegraDetalhe, type RegraEntrada } from '../contracts';
 import { situacaoDaRegra } from '../domain';
@@ -28,7 +28,7 @@ function memoria(inicial: RegraDetalhe[] = [], modelos: CatalogoRegra[] = []) {
       itens.set(id, d);
       return d;
     },
-    async excluir(id) { const a = itens.get(id) ?? null; itens.delete(id); return a; },
+    async excluir(id, ifMatch) { const a = itens.get(id) ?? null; if (a && a.updated_at !== ifMatch) return 'conflito'; itens.delete(id); return a; },
   };
   const catalogo: RepositorioCatalogo = {
     async listar() { return modelos; },
@@ -43,7 +43,10 @@ function ctx(perfil = 'fiscal') {
   const auditoria: { acao: string }[] = [];
   const c = {
     sessao: { perfil, tenant_id: 't', usuario_id: 'u' }, tx, request_id: 'r', agora: new Date('2026-11-28T14:00:00Z'), fuso: 'America/Manaus',
-    async publicar(e: { nome: string; agregado_id: string; payload: Record<string, unknown> }) { eventos.push(e); return { id: 'ev' }; },
+    async publicar(e: { nome: string; agregado_id: string; payload: Record<string, unknown> }) {
+      // Como o publicador de produção (apps/api/src/app.ts): nome fora do padrão `<modulo>.<entidade>.<fato>@vN` é recusado (regra inegociável 3).
+      if (!PADRAO_EVENTO.test(e.nome) || !(manifest.publica as readonly string[]).includes(e.nome)) throw new Error(`evento fora do padrão ou não declarado: ${e.nome}`);
+      eventos.push(e); return { id: 'ev' }; },
     async auditar(d: { acao: string }) { auditoria.push(d); },
     async enfileirar() { return { id: 'j' }; },
   } as unknown as ContextoRota;
@@ -92,7 +95,7 @@ describe('POST /regras', () => {
     expect(r.status).toBe(201);
     expect(r.cabecalhos?.etag).toMatch(/^"2026-/);
     expect(eventos).toHaveLength(1);
-    expect(eventos[0]?.nome).toBe('fiscal.regra.alterada');
+    expect(eventos[0]?.nome).toBe('fiscal.regra.alterada@1');
     expect(RegraAlteradaV1.parse(eventos[0]?.payload)).toMatchObject({ acao: 'criada', tributo: 'icms', ncm_prefixo: '2202', catalogo_id: null });
     expect(auditoria[0]?.acao).toBe('fiscal.regra.criada');
   });
@@ -132,10 +135,15 @@ describe('PUT e DELETE /regras/:id', () => {
     const { c, eventos } = ctx();
     expect((await falha(chamar(deps, 'GET', '/regras/:id', { c, params: { id: '00000000-0000-4000-8000-0000000000ff' } }))).status).toBe(404);
     expect((await falha(chamar(deps, 'GET', '/regras/:id', { c, params: { id: 'x' } }))).status).toBe(404);
-    expect((await chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } })).status).toBe(204);
+    const sem = await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } }));
+    expect(sem.status).toBe(400);
+    const velho = await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': '"2020-01-01T00:00:00.000Z"' } }));
+    expect(velho.status).toBe(409);
+    expect(itens.size).toBe(1);
+    expect((await chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': `"${r.updated_at}"` } })).status).toBe(204);
     expect(itens.size).toBe(0);
     expect(RegraAlteradaV1.parse(eventos[0]?.payload)).toMatchObject({ acao: 'excluida', regra_id: r.id });
-    expect((await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } }))).status).toBe(404);
+    expect((await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': `"${r.updated_at}"` } }))).status).toBe(404);
   });
 });
 

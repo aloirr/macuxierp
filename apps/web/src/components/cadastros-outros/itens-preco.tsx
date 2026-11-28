@@ -1,16 +1,15 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { apiItensPreco } from '@macuxierp/cadastros/web';
 import { PrecoItemLista } from '@macuxierp/cadastros/contracts';
 import type { Perfil } from '@macuxierp/platform-sdk';
-import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, buscarRegistro, getValidado } from '@/lib/api';
+import { NaoAutenticado, buscarRegistro, getValidado } from '@/lib/api';
+import { falhaDaTela } from '@/lib/falha-tela';
 import { buscarPagina } from '@/lib/listas';
 import { RespostaFonte, opcoesDaResposta, type Opcao } from '@/lib/descritor/fontes';
 import { urlProxima } from '@/lib/listas-url';
-import { UUID_PADRAO } from '@/lib/uuid';
-import { FalhaIndisponivel } from '@/components/falha-indisponivel';
-import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { TEXTO_SEM_PERMISSAO } from '@/lib/telas/comum';
+import { UUID_COMPLETO } from '@/lib/uuid';
+import { TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { linhaDoItem, rotaDaTabela } from '@/lib/telas/cadastros-outros/itens-preco';
 import { GradeItensPreco } from './grade-itens-preco';
 
@@ -28,7 +27,7 @@ async function opcoes(fonte: string, acesso: string, perfil: Perfil): Promise<re
 
 /** Itens da tabela de preço: lê a página de itens (cursor no servidor), os nomes de filial e produto e entrega a grade editável. */
 export async function TelaItensPreco({ id, rota, busca, perfil, acesso }: { id: string; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string }) {
-  if (!new RegExp(`^${UUID_PADRAO}$`).test(id)) notFound();
+  if (!UUID_COMPLETO.test(id)) notFound();
   try {
     const cursor = busca.get('cursor');
     // A tabela vem primeiro: tabela que não existe é 404 (página não encontrada), e a API também responde 404 nos itens dela.
@@ -51,10 +50,6 @@ export async function TelaItensPreco({ id, rota, busca, perfil, acesso }: { id: 
       </>
     );
   } catch (e) {
-    if (e instanceof NaoAutenticado) redirect('/sessao/renovar');
-    if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);
-    if (e instanceof SemPermissao) return <p className="erro" role="alert">{TEXTO_SEM_PERMISSAO}</p>;
-    if (e instanceof ApiIndisponivel || e instanceof DadosInvalidos) return <FalhaIndisponivel requestId={e instanceof ApiIndisponivel ? e.requestId : undefined} />;
-    throw e;
+    return falhaDaTela(e);
   }
 }

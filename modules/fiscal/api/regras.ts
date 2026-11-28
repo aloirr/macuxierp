@@ -131,8 +131,10 @@ export function criarRotasRegras(deps: DependenciasRegras): RotaModulo[] {
       metodo: 'DELETE', caminho: '/regras/:id', acao: 'fiscal.regra.editar',
       async executar(c, e) {
         const id = idDe(e.params);
-        const antes = await deps.regras(c.tx).excluir(id, hoje(c));
+        const token = tokenIfMatch(e.cabecalhos);
+        const antes = await deps.regras(c.tx).excluir(id, token, hoje(c));
         if (!antes) throw erros.naoEncontrado('Regra');
+        if (antes === 'conflito') throw erros.conflito('A regra mudou depois de aberta: recarregue e confira antes de excluir');
         await efeito(c, 'excluida', antes, antes, null);
         return { status: 204 };
       },

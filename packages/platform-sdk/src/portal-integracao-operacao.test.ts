@@ -130,6 +130,9 @@ describe('Zerar por cadastro inativa no FDV (R-20261124-170915-alexandre)', () =
 it('é reexportado pelo índice do SDK; os rótulos do Log são imutáveis', () => {
   expect(Object.isFrozen(ROTULO_ORIGEM_ENVIO_FDV) && Object.isFrozen(ROTULO_SITUACAO_ENVIO_FDV)).toBe(true);
   expect(sdk.ROTULO_SITUACAO_ENVIO_FDV).toBe(ROTULO_SITUACAO_ENVIO_FDV);
+  // T-0140 (PO, v0.3.33): "Com erro" nos dois; o tom separa parte das linhas (aviso) do envio inteiro (erro).
+  expect(ROTULO_SITUACAO_ENVIO_FDV.com_erros).toEqual({ texto: 'Com erro', tom: 'aviso' });
+  expect(ROTULO_SITUACAO_ENVIO_FDV.falhou).toEqual({ texto: 'Com erro', tom: 'erro' });
   expect(sdk.MonitorConectorFdv).toBe(MonitorConectorFdv);
   expect(sdk.LogCadastroFdvTenant).toBe(LogCadastroFdvTenant);
   expect(sdk.LIMITE_RECEBIDOS_LOG_FDV).toBe(LIMITE_RECEBIDOS_LOG_FDV);
