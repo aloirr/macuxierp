@@ -26,13 +26,13 @@ const TOM_ESTADO_LOTE: Readonly<Record<EstadoLote, TomSelo>> = {
   recusado: 'erro',
 };
 
-/** Colunas da lista de lotes. Com `fuso`, as datas saem formatadas nele (CSV); sem `fuso`, o valor é o ISO cru e o shell formata no fuso do tenant. */
+/** Colunas da lista de lotes. Com `fuso` (CSV), as datas saem formatadas nele e entra o código técnico da situação, que não aparece na tela; sem `fuso`, o valor é o ISO cru e o shell formata no fuso do tenant. */
 export const colunasDeLotes = (fuso?: string): readonly ColunaLote[] => {
   const instante = (iso: string | null | undefined): string | null | undefined => (fuso === undefined ? iso : hora(fuso)(iso));
   return [
   { id: 'entidade', titulo: 'Cadastro', valor: (l) => ROTULO_ENTIDADE[l.entidade] },
   { id: 'estado', titulo: 'Situação', tipo: 'status', valor: (l) => ROTULO_ESTADO_LOTE[l.estado], selos: (l) => [{ texto: ROTULO_ESTADO_LOTE[l.estado], tom: TOM_ESTADO_LOTE[l.estado] }] },
-  { id: 'estado_codigo', titulo: 'Código da situação', valor: (l) => l.estado },
+  ...(fuso === undefined ? [] : [{ id: 'estado_codigo', titulo: 'Código da situação', valor: (l: LoteEnvioResumo) => l.estado }]),
   { id: 'modo', titulo: 'Tipo', valor: (l) => ROTULO_MODO_LOTE[l.modo] },
   { id: 'registros', titulo: 'Registros', tipo: 'numero', valor: (l) => l.registros },
   { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', valor: (l) => l.aceitos },
