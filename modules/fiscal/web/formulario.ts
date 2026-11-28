@@ -3,9 +3,10 @@
  * (`POST /v1/fiscal/regras`; `PUT /v1/fiscal/regras/:id` com `If-Match`). A regra vem do `domain` (`validarRegraParaCadastro`); a API revalida.
  * Botões só na barra do rodapé da página (regra 12): `acoesDaRegra`.
  */
-import { pode, type Perfil } from '@macuxierp/platform-sdk';
+import { UFS, pode, type Perfil } from '@macuxierp/platform-sdk';
 import { RegraEntrada, type RegraDetalhe } from '../contracts';
 import { validarRegraParaCadastro } from '../domain';
+import type { TributoRegra } from '../contracts';
 
 export type TipoCampoRegra = 'texto' | 'selecao' | 'percentual' | 'decimal4' | 'booleano3' | 'data';
 export type ColunasRegra = 1 | 2 | 3 | 4 | 5 | 6 | 8 | 12;
@@ -25,7 +26,9 @@ export interface GrupoRegra {
   campos: readonly CampoRegra[];
 }
 
-const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+export const ROTULO_TRIBUTO: Readonly<Record<TributoRegra, string>> = { icms: 'ICMS', ipi: 'IPI', pis: 'PIS', cofins: 'COFINS', ibs_cbs: 'IBS/CBS', is: 'IS' };
+/** Tipo de cliente da regra (RD-2433): fonte única da lista, do rótulo e do formulário. */
+export const TIPOS_CLIENTE = [{ valor: 'contribuinte', rotulo: 'Contribuinte' }, { valor: 'isento', rotulo: 'Isento' }, { valor: 'nao_contribuinte', rotulo: 'Não contribuinte' }] as const;
 const TODAS = { valor: '', rotulo: 'Todos' } as const;
 const UF_OPCOES = [TODAS, ...UFS.map((u) => ({ valor: u, rotulo: u }))];
 const SIM_NAO = [{ valor: '', rotulo: 'Não informado' }, { valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }] as const;
@@ -93,7 +96,8 @@ const CST_IPI = [
   { valor: '55', rotulo: '55 – Saída com suspensão' },
   { valor: '99', rotulo: '99 – Outras saídas' },
 ] as const;
-const CST_PIS = [
+/** CST de PIS e de COFINS (a mesma tabela, 36 linhas), com os nomes de `db/tabelas-fiscais/cst/tradicionais-2026-11-21.csv` (linhas de PIS). */
+const CST_PIS_COFINS = [
   { valor: '', rotulo: 'Não informado' },
   { valor: '01', rotulo: '01 – Operação Tributável com Alíquota Básica' },
   { valor: '02', rotulo: '02 – Operação Tributável com Alíquota Diferenciada' },
@@ -119,42 +123,6 @@ const CST_PIS = [
   { valor: '64', rotulo: '64 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas no Mercado Interno e de Exportação' },
   { valor: '65', rotulo: '65 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Não-Tributadas no Mercado Interno e de Exportação' },
   { valor: '66', rotulo: '66 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno, e de Exportação' },
-  { valor: '67', rotulo: '67 – Crédito Presumido - Outras Operações' },
-  { valor: '70', rotulo: '70 – Operação de Aquisição sem Direito a Crédito' },
-  { valor: '71', rotulo: '71 – Operação de Aquisição com Isenção' },
-  { valor: '72', rotulo: '72 – Operação de Aquisição com Suspensão' },
-  { valor: '73', rotulo: '73 – Operação de Aquisição a Alíquota Zero' },
-  { valor: '74', rotulo: '74 – Operação de Aquisição sem Incidência da Contribuição' },
-  { valor: '75', rotulo: '75 – Operação de Aquisição por Substituição Tributária' },
-  { valor: '98', rotulo: '98 – Outras Operações de Entrada' },
-  { valor: '99', rotulo: '99 – Outras Operações' },
-] as const;
-const CST_COFINS = [
-  { valor: '', rotulo: 'Não informado' },
-  { valor: '01', rotulo: '01 – Operação Tributável com Alíquota Básica' },
-  { valor: '02', rotulo: '02 – Operação Tributável com Alíquota Diferenciada' },
-  { valor: '03', rotulo: '03 – Operação Tributável com Alíquota por Unidade de Medida de Produto' },
-  { valor: '04', rotulo: '04 – Operação Tributável Monofásica - Revenda a Alíquota Zero' },
-  { valor: '05', rotulo: '05 – Operação Tributável por Substituição Tributária' },
-  { valor: '06', rotulo: '06 – Operação Tributável a Alíquota zero' },
-  { valor: '07', rotulo: '07 – Operação Isenta da Contribuição' },
-  { valor: '08', rotulo: '08 – Operação sem Incidência da Contribuição' },
-  { valor: '09', rotulo: '09 – Operação com Suspensão da Contribuição' },
-  { valor: '49', rotulo: '49 – Outras Operações de Saída' },
-  { valor: '50', rotulo: '50 – Operação com Direito a Crédito - Vinculada Exclusivamente a Receita Tributada no Mercado Interno' },
-  { valor: '51', rotulo: '51 – Operação com Direito a Crédito - Vinculada Exclusivamente a Receita Não-Tributada no Mercado Interno' },
-  { valor: '52', rotulo: '52 – Operação com Direito a Crédito - Vinculada Exclusivamente a Receita de Exportação' },
-  { valor: '53', rotulo: '53 – Operação com Direito a Crédito - Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno' },
-  { valor: '54', rotulo: '54 – Operação com Direito a Crédito - Vinculada a Receitas Tributadas no Mercado Interno e de Exportação' },
-  { valor: '55', rotulo: '55 – Operação com Direito a Crédito - Vinculada a Receitas Não Tributadas no Mercado Interno e de Exportação' },
-  { valor: '56', rotulo: '56 – Operação com Direito a Crédito - Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno e de Exportação' },
-  { valor: '60', rotulo: '60 – Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita Tributada no Mercado Interno' },
-  { valor: '61', rotulo: '61 – Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita Não-Tributada no Mercado Interno' },
-  { valor: '62', rotulo: '62 – Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita de Exportação' },
-  { valor: '63', rotulo: '63 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno' },
-  { valor: '64', rotulo: '64 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas no Mercado Interno e de Exportação' },
-  { valor: '65', rotulo: '65 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Não-Tributadas no Mercado Interno e de Exportação' },
-  { valor: '66', rotulo: '66 – Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno e de Exportação' },
   { valor: '67', rotulo: '67 – Crédito Presumido - Outras Operações' },
   { valor: '70', rotulo: '70 – Operação de Aquisição sem Direito a Crédito' },
   { valor: '71', rotulo: '71 – Operação de Aquisição com Isenção' },
@@ -207,13 +175,13 @@ export const GRUPOS_REGRA: readonly GrupoRegra[] = [
   {
     id: 'alvo', titulo: 'A quem a regra se aplica',
     campos: [
-      sel('tributo', 'Tributo', 3, [{ valor: 'icms', rotulo: 'ICMS' }, { valor: 'ipi', rotulo: 'IPI' }, { valor: 'pis', rotulo: 'PIS' }, { valor: 'cofins', rotulo: 'COFINS' }, { valor: 'ibs_cbs', rotulo: 'IBS/CBS' }, { valor: 'is', rotulo: 'IS' }], { obrigatorio: true }),
+      sel('tributo', 'Tributo', 3, (Object.keys(ROTULO_TRIBUTO) as TributoRegra[]).map((valor) => ({ valor, rotulo: ROTULO_TRIBUTO[valor] })), { obrigatorio: true }),
       t('ncm_prefixo', 'NCM (prefixo)', 3, { ajuda: 'De 2 a 8 dígitos. Deixe em branco para todos.' }),
       t('cfop', 'CFOP', 2),
       sel('uf_origem', 'UF origem', 2, UF_OPCOES),
       sel('uf_destino', 'UF destino', 2, UF_OPCOES),
-      sel('tipo_cliente', 'Cliente', 6, [TODAS, { valor: 'contribuinte', rotulo: 'Contribuinte' }, { valor: 'isento', rotulo: 'Isento' }, { valor: 'nao_contribuinte', rotulo: 'Não contribuinte' }]),
-      sel('crt', 'CRT', 6, CRT_OPCOES),
+      sel('tipo_cliente', 'Cliente', 6, [TODAS, ...TIPOS_CLIENTE]),
+      sel('crt', 'Regime (CRT)', 6, CRT_OPCOES),
     ],
   },
   {
@@ -245,7 +213,7 @@ export const GRUPOS_REGRA: readonly GrupoRegra[] = [
     id: 'ipi-pis-cofins', titulo: 'IPI, PIS e COFINS',
     campos: [
       sel('cst_ipi', 'CST IPI', 5, CST_IPI), p('aliquota_ipi', 'IPI (%)', 1), d4('valor_unidade_ipi', 'IPI por unidade (R$)', 3), t('c_enq', 'Enquadramento', 3, { ajuda: 'Deixe em branco quando não houver enquadramento.' }),
-      sel('cst_pis', 'CST PIS', 5, CST_PIS), p('aliquota_pis', 'PIS (%)', 1), sel('cst_cofins', 'CST COFINS', 5, CST_COFINS), p('aliquota_cofins', 'COFINS (%)', 1),
+      sel('cst_pis', 'CST PIS', 5, CST_PIS_COFINS), p('aliquota_pis', 'PIS (%)', 1), sel('cst_cofins', 'CST COFINS', 5, CST_PIS_COFINS), p('aliquota_cofins', 'COFINS (%)', 1),
     ],
   },
   {

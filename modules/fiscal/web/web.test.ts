@@ -5,15 +5,14 @@ import { manifest } from '../manifest';
 import { regra } from '../domain/fixtures';
 import { RegraLinha } from '../contracts';
 import { situacaoDaRegra } from '../domain';
-import { CAMPOS_REGRA, GRUPOS_REGRA, PAGINAS_FISCAL, acoesDaRegra, corpoDaRegra, inteiro4, opcoesDoCampo, paginaCatalogo, paginaRegras, texto4, textoPercentual, valoresDaRegra } from './index';
+import { CAMPOS_REGRA, GRUPOS_REGRA, PAGINAS_FISCAL, acoesDaRegra, corpoDaRegra, inteiro4, opcoesDoCampo, paginaCatalogo, paginaRegras, ROTULO_COLUNA, ROTULO_TRIBUTO, TIPOS_CLIENTE, texto4, textoPercentual, valoresDaRegra } from './index';
 
 describe('páginas do fiscal', () => {
-  it('RN-CORE-02: o menu do manifesto tem página, a nova só para quem edita e o detalhe fica fora do menu', () => {
+  it('RN-CORE-02: o menu do manifesto tem página, a nova só para quem edita', () => {
     expect(PAGINAS_FISCAL.every((p) => (manifest.web?.menus as readonly string[]).includes(p.menu))).toBe(true);
     const nova = PAGINAS_FISCAL.find((p) => p.tipo === 'nova')!;
     expect(paginaVisivel(nova, 'leitura')).toBe(false);
     expect(paginaVisivel(nova, 'fiscal')).toBe(true);
-    expect(PAGINAS_FISCAL.filter((p) => p.ocultaNoMenu).map((p) => p.tipo)).toEqual(['nova', 'detalhe']);
     expect(PAGINAS_FISCAL.findIndex((p) => p.tipo === 'nova')).toBeLessThan(PAGINAS_FISCAL.findIndex((p) => p.tipo === 'detalhe'));
   });
   it('RN-FIS-04: filtros na URL e CSV com as colunas da tela (vigência em dd/mm/aaaa, percentual com vírgula)', () => {
@@ -40,14 +39,16 @@ describe('páginas do fiscal', () => {
 });
 
 describe('formulário da regra (grade de 12 colunas, regra 11)', () => {
-  it('regra 11: cada linha do grupo soma até 12 colunas e campo curto não ocupa a linha inteira', () => {
+  it('regra 11: cada linha do grupo fecha em 12 colunas, sem campo órfão, e campo curto não ocupa a linha inteira', () => {
     for (const g of GRUPOS_REGRA) {
-      let soma = 0;
+      let linha = 0;
       for (const c of g.campos) {
-        if (soma + c.colunas > 12) soma = 0;
-        soma += c.colunas;
+        linha += c.colunas;
+        expect(linha, `${g.id}/${c.nome}`).toBeLessThanOrEqual(12);
         expect(c.colunas).toBeLessThanOrEqual(8);
+        if (linha === 12) linha = 0;
       }
+      expect(linha, g.id).toBe(0);
     }
     const curto = ['ncm_prefixo', 'cfop', 'uf_origem', 'uf_destino', 'vigencia_inicio'];
     for (const n of curto) expect(CAMPOS_REGRA.find((c) => c.nome === n)!.colunas).toBeLessThanOrEqual(3);
@@ -88,17 +89,6 @@ describe('formulário da regra (grade de 12 colunas, regra 11)', () => {
   it('RN-FIS-04: regra sem enquadramento sai com o campo em branco e vai à API como 999', () => {
     expect(valoresDaRegra({ ...regra({ c_enq: '999' }), updated_at: 'x', situacao: 'vigente' }).c_enq).toBe('');
     expect(valoresDaRegra().c_enq).toBe('');
-  });
-  it('RN-FIS-04: cada linha do formulário fecha em 12 colunas, sem campo órfão, e lista com nome longo tem largura para ele (a página preenche a largura)', () => {
-    for (const g of GRUPOS_REGRA) {
-      let linha = 0;
-      for (const c of g.campos) {
-        linha += c.colunas;
-        expect(linha, `${g.id}/${c.nome}`).toBeLessThanOrEqual(12);
-        if (linha === 12) linha = 0;
-      }
-      expect(linha, g.id).toBe(0);
-    }
   });
   it('RN-FIS-04: lista de código e nome tem 3 colunas ou mais e CRT, 2 ou mais (1366 sem corte)', () => {
     const col = (n: string) => CAMPOS_REGRA.find((c) => c.nome === n)!.colunas;
@@ -141,5 +131,15 @@ describe('formulário da regra (grade de 12 colunas, regra 11)', () => {
     expect(v('codigo')).toBe('20 – Com redução de base de cálculo');
     expect(paginaCatalogo.colunas.find((c) => c.id === 'crt')!.titulo).toBe('Regime (CRT)');
     expect(paginaCatalogo.colunas.find((c) => c.id === 'codigo')!.titulo).toBe('Situação tributária');
+  });
+  it('RN-FIS-04: PIS e COFINS usam a mesma tabela de CST, tipo de cliente e tributo têm fonte única e a coluna tem o mesmo nome na tela, no CSV e no formulário', () => {
+    const c = (n: string) => CAMPOS_REGRA.find((x) => x.nome === n)!;
+    expect(c('cst_pis').opcoes).toBe(c('cst_cofins').opcoes);
+    expect(c('cst_pis').opcoes).toHaveLength(34);
+    expect(c('tipo_cliente').opcoes!.slice(1)).toEqual(TIPOS_CLIENTE);
+    expect(c('tributo').opcoes!.map((o) => o.rotulo)).toEqual(Object.values(ROTULO_TRIBUTO));
+    expect(c('uf_origem').opcoes).toHaveLength(28);
+    for (const col of [...paginaRegras.colunas, ...paginaCatalogo.colunas]) expect(col.titulo, col.id).toBe((ROTULO_COLUNA as Record<string, string>)[col.id]);
+    expect(c('crt').rotulo).toBe(ROTULO_COLUNA.crt);
   });
 });

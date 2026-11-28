@@ -1,7 +1,7 @@
 # Quadro — Macuxi ERP
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada). Horários de Manaus.
-> Fase atual: **v0.3.31 em produção** desde 06h53 de 28/11 (publicar run 46136883481, SHA 1f67181). **v0.3.32 com o escopo inteiro no main** às 09h30 de 28/11 (55f0525; suíte completa local verde: pacotes 16/16, tests/ 2042/0, scripts 325/325). Liberar previsto para ~11h45 de 28/11. Fiscal T-0127/XML no main, terminado e inerte; ativação no backlog. Ver "28/11 — v0.3.32".
+> Fase atual: **v0.3.32 em produção** desde 10h40 de 28/11 (Manaus): liberar run 46153959246 verde na 1ª tentativa (suíte e os 6 e2e), aprovar run 46155336360, publicar run 46155393524, SHA a952d4a. Suíte completa da sessão no mesmo SHA: pacotes 6387/0, tests/ 2042/0, scripts 327/0, fumaça-produção 29/0, db sem superusuário 747/0. Fiscal T-0127/XML no main, terminado e inerte; ativação no backlog. Próxima: v0.3.33 (T-0140 e os 🟡 da seção "28/11 — v0.3.32").
 > Empresa piloto: **thathyany** (R-20261120-231848-gerente-projetos). Biblioteca NF-e: ADR 0002 opção A (R-20261120-231934-gerente-projetos).
 
 | Tarefa | Título | Fase | Dono | Status | Onde |
@@ -497,6 +497,7 @@ Retomada às 14h52 (R-20261125-145235): no máximo 6 sessões, 1 subagente por v
 
 
 ### 28/11 — v0.3.32
+- **No ar às 10h40 (Manaus).** Publicar run 46155393524, com todos os passos verdes: conferência pelo domínio, fumaça em produção com o usuário de leitura, logos do e-mail e saúde por empresa. O "aprovado v0.3.32" do PO e a delegação estão na issue #1033.
 - Escopo no main às 09h30 (Manaus): T-0123, T-0125, T-0126, T-0129, T-0130, T-0131, T-0137, T-0138, T-0139, T-0099 (itens médios), mais as telas fiscais da T-0127 terminadas em paralelo (diretriz do Alexandre, 07h40). T-0089 segue esperando o C-5.
 - Backlog (Alexandre, 07h32, pelo PO): T-0128 (DIFAL), T-0046, T-0090 (MFA), T-0054 (Planos), T-0124 (Exportar) e a chave ST/IPI. Ver docs/backlog.md.
 - 🟡 para a v0.3.33, com a T-0140: e-mail no Meu perfil (API nova); Nome e Perfil estreitos no Meu perfil do /config; lista com rolagem quando há muitas filiais; ordem dos blocos e das tabelas na aba Integrações; quebra de "Condições de pagamento" em 1366; ponto final em "Nenhum cliente para transferir"; 1 coluna do CST COFINS para o COFINS (%); grupo "Fiscal" no menu, se a T-0140 rever os grupos (PO 09h03, opção a); troca de "Escolha a filial." pela mensagem nova em lib/telas/core.ts e acoes-usuarios.ts.

@@ -24,7 +24,7 @@ export interface RepositorioRegras {
   /** `ifMatch` = o `updated_at` lido. `'conflito'` = a regra mudou depois; `null` = não existe. */
   atualizar(id: string, r: RegraEntrada, ifMatch: string, hoje: string): Promise<RegraDetalhe | 'conflito' | null>;
   /** Exclusão lógica (`deleted_at`); devolve a regra como estava, para o evento e a auditoria. */
-  excluir(id: string, hoje: string): Promise<RegraDetalhe | null>;
+  excluir(id: string, ifMatch: string, hoje: string): Promise<RegraDetalhe | 'conflito' | null>;
 }
 
 export interface RepositorioCatalogo {

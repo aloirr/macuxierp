@@ -71,3 +71,4 @@
 2026-11-28 — T-0131 — ressalvas da marca: título Envios do sistema do cliente ao ERP, selos na Situação, coluna Com erro, Código sem quebra
 2026-11-28 — T-0131 — PO: tira a coluna Com erro da tabela de cadastros da ligação ERP → FDV (o erro fica nos Envios ao Macuxi FDV)
 2026-11-28 — T-0140 — Config com menu lateral em acordeão (Empresas, Integrações > Macuxi FDV > Integração e acesso), Meu perfil em colunas, aba de integração (ordem cliente → FDV, "Com erro", "Sem contato", diálogo de reenvio RD-2443)
+2026-11-28 — v0.3.33 apps-B — RD-2437, 2439, 2441, item 5 da Qual regra vale, If-Match no DELETE da regra; RD-2440 pendente do designer-ux

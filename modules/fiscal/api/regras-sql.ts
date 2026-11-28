@@ -124,11 +124,16 @@ export function repositorioRegrasSql(tx: Transacao): RepositorioRegras {
       if (l[0]) return detalheDe(l[0], hoje);
       return (await lerUma(id, hoje)) ? 'conflito' : null;
     },
-    async excluir(id, hoje) {
+    async excluir(id, ifMatch, hoje) {
       const atual = await lerUma(id, hoje);
       if (!atual) return null;
-      await executar(tx, `UPDATE fiscal.regra_tributaria SET deleted_at = now(), updated_at = now() WHERE id = $1::uuid AND deleted_at IS NULL`, [id]);
-      return atual;
+      const l = await executar(
+        tx,
+        `UPDATE fiscal.regra_tributaria SET deleted_at = now(), updated_at = now()
+          WHERE id = $1::uuid AND deleted_at IS NULL AND date_trunc('milliseconds', updated_at) = $2::timestamptz RETURNING id`,
+        [id, ifMatch],
+      );
+      return l[0] ? atual : 'conflito';
     },
   };
 }
