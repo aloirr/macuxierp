@@ -291,7 +291,9 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
   it('toda chamada GET com caminho não literal está classificada em NAO_EXTRAIVEIS (e nada sobra lá)', () => {
     // T-0110: aceita só enquanto o fonte tiver a tela "Clientes recebidos"; sai depois do PR do apps.
     const saiNaT0110 = 'apps/web/src/app/(shell)/[modulo]/[...pagina]/tela-integracao-fdv.tsx :: caminhoApiClientesRecebidos(consulta)';
-    expect([...VARREDURA.dinamicas].filter((c) => c !== saiNaT0110).sort()).toEqual(Object.keys(NAO_EXTRAIVEIS).sort());
+    // A mesma chamada em dois pontos do arquivo (ex.: API_REGRA no detalhe e no "Qual regra vale" da tela-fiscal, #1021) é uma
+    // classificação só: compara o conjunto.
+    expect([...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110).sort()).toEqual(Object.keys(NAO_EXTRAIVEIS).sort());
   });
   it('v0.3.28: os GETs de edição de Clientes, Produtos, Filiais e Tabelas de preço estão na lista (TelaFormulario.edicao.ler)', () => {
     for (const c of ['clientes', 'produtos', 'filiais', 'tabelas-preco']) expect(CAMINHOS.has(`/v1/cadastros/${c}/${ID}`), c).toBe(true);
