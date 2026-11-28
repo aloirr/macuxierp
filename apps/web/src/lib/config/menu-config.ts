@@ -40,6 +40,13 @@ export function ativoConfig(caminho: string): string | undefined {
   return hrefAtivo(c, hrefsConfig().filter((h) => h !== ITEM_EMPRESAS.href));
 }
 
+/** Acordeão de um grupo aberto por vez (RD-2450, como o BKO); o subgrupo (`pai`) abre dentro do pai aberto. */
+export function alternarGrupo(abertos: string[], id: string, pai?: string): string[] {
+  const fechando = abertos.includes(id);
+  if (pai) return fechando ? abertos.filter((x) => x !== id) : [pai, id];
+  return fechando ? [] : [id];
+}
+
 /** Ids dos grupos e subgrupos que contêm o item ativo: abrem sozinhos. */
 export function abertosDoAtivo(ativo: string | undefined): string[] {
   const ids: string[] = [];
