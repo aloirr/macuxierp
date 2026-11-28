@@ -67,6 +67,6 @@ describe('regras fiscais no shell (T-0127)', () => {
 
   it('a linha da lista vira texto', () => {
     const l = LISTA_REGRAS.linha({ tributo: 'icms', ncm_prefixo: null, uf_destino: 'SP', crt: 3, codigo: '00', aliquota_icms: 180000, mva_original: null, versao: '1', vigencia_inicio: '2026-01-01', vigencia_fim: null, situacao: 'vigente' }, 'America/Manaus');
-    expect(l).toMatchObject({ tributo: 'ICMS', ncm_prefixo: 'Todos', aliquota_icms: '18%', crt: '3', situacao: 'Vigente' });
+    expect(l).toMatchObject({ tributo: 'ICMS', ncm_prefixo: 'Todos', aliquota_icms: '18%', crt: '3 – Regime normal', situacao: 'Vigente' });
   });
 });

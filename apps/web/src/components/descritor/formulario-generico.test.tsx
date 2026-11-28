@@ -78,3 +78,18 @@ describe('grade de 12 colunas do formulário (T-0121, regra 11)', () => {
     expect(css).toMatch(/\.formulario \{ display: grid; grid-template-columns: repeat\(12/);
   });
 });
+
+describe('erro de campo que não está no formulário (v0.3.32)', () => {
+  it('cliente_ids (transferência de carteira) sobe ao topo do formulário, em alerta, no lugar de "Dados inválidos"', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={{ cliente_ids: 'Nenhum cliente para transferir' }} />);
+    expect(h).toMatch(/role="alert"[^]*Nenhum cliente para transferir/);
+    expect(h).not.toContain('Dados inválidos');
+    expect(h).not.toContain('erro-campo');
+    expect(h.indexOf('Nenhum cliente para transferir')).toBeLessThan(h.indexOf('barra-acoes'));
+  });
+  it('erro de campo que existe continua embaixo do campo', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/pedido/pedidos/novo" opcoes={{}} produtos={[]} errosIniciais={{ observacao: 'Texto longo demais' }} />);
+    expect(h).toMatch(/class="erro-campo"[^>]*>Texto longo demais/);
+    expect(h.indexOf('Texto longo demais')).toBeGreaterThan(h.indexOf('<label'));
+  });
+});
