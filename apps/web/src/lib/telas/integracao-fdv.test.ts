@@ -18,7 +18,7 @@ describe('Integração FDV no shell (T-0011)', () => {
     expect(telaDaRota('/integracao-fdv/integracao-fdv/lotes')).toBe(LISTA_LOTES);
     const l = LISTA_LOTES.linha(LOTE, 'America/Manaus');
     expect(l.entidade).toBe('Produtos');
-    expect(l.estado).toBe('Concluído com erros');
+    expect(l.estado).toBe('Com erro');
     expect(l.enviado_em).toBe('22/11/2026 10:00');
     expect(l.concluido_em).toBe('');
   });

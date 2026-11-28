@@ -4,6 +4,7 @@
  * Quatro seções do mesmo item de menu. Nenhuma regra de negócio aqui.
  */
 import { ROTA_OFICIAIS, paginaCest, paginaCfop, paginaIbge, paginaNcm } from '@macuxierp/cadastros/web';
+import { UFS } from '@macuxierp/platform-sdk';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import { formatarDataCivil } from '@macuxierp/platform-sdk/formatar';
 import { z } from 'zod';
@@ -15,8 +16,6 @@ export const ROTA_OFICIAIS_CEST = '/cadastros/oficiais/cest';
 export const ROTA_OFICIAIS_CFOP = '/cadastros/oficiais/cfop';
 export const ROTA_OFICIAIS_IBGE = '/cadastros/oficiais/ibge';
 const MENU_OFICIAIS = 'Tabelas oficiais';
-
-const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'] as const;
 
 /** NCM em 8 dígitos vira 0000.00.00 e CEST em 7 vira 00.000.00 (só apresentação). Fora do formato volta como está. */
 export const formatarNcm = (c: string): string => (/^\d{8}$/.test(c) ? `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}` : c);

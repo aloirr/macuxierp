@@ -6,21 +6,15 @@
 import { PAGINAS_INTEGRACAO_FDV, ROTULO_ENTIDADE } from '@macuxierp/integracao-fdv/web';
 import {
   CADASTRO_ZERAR_POR_ENTIDADE_FDV, plural,
-  ROTULO_SITUACAO_ENVIO_FDV, type EntidadeEnvioFdv, type InativacaoZerarFdv, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type SituacaoConectorFdv, type TomEnvioFdv,
+  type EntidadeEnvioFdv, type InativacaoZerarFdv, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type SituacaoConectorFdv, type TomEnvioFdv,
 } from '@macuxierp/platform-sdk';
 import { ERRO_CAMPOS, FALHA } from '../textos';
 
 /** Retorno de falha sem texto da API: formulário pede para conferir os campos; as demais ações, para tentar de novo. */
 export const textoDaFalha = (erro: string, formulario: boolean): string => erro || (formulario ? ERRO_CAMPOS : FALHA);
 
-/** `erro` (marca, R-20261124-183313): selo "Falhou" e o alerta do último envio que falhou; o `Chip` da ui ainda não tem o tom, então a tela usa `SeloTom`. */
+/** `erro` (marca, R-20261124-183313): selo "Com erro" e o alerta do último envio que falhou; o `Chip` da ui ainda não tem o tom, então a tela usa `SeloTom`. */
 export type Tom = TomEnvioFdv;
-
-/** T-0140 (desenho §3.1): "Com erros" e "Falhou" viram um nome só, "Com erro"; o tom segue o da situação de origem. */
-export function situacaoDoEnvio(s: keyof typeof ROTULO_SITUACAO_ENVIO_FDV): { texto: string; tom: Tom } {
-  const x = ROTULO_SITUACAO_ENVIO_FDV[s];
-  return s === 'com_erros' || s === 'falhou' ? { texto: 'Com erro', tom: x.tom } : x;
-}
 
 /** Situação do conector como no Monitor do FDV. O estado nunca vai só por cor: o texto vai junto. */
 const SITUACAO_CONECTOR: Readonly<Record<SituacaoConectorFdv, { texto: string; tom: Tom }>> = {
