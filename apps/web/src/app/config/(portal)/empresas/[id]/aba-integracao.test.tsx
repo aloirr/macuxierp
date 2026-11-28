@@ -163,8 +163,8 @@ describe('T-0131 (C-6): contadores, histórico de envios e cabeçalho do Contato
   it('o histórico lista do mais novo ao mais antigo, com o estado e as contagens', () => {
     const h = renderLida(lida());
     expect(h).toMatch(/<caption[^>]*>Envios ao Macuxi FDV<\/caption>/);
-    expect(h).toContain('Concluído com erros');
-    expect(h).toContain('<span class="selo selo-aviso">Concluído com erros</span>');
+    expect(h).toContain('Com erro');
+    expect(h).toContain('<span class="selo selo-aviso">Com erro</span>');
     expect(h).toContain('<span class="selo selo-ativo">Concluído</span>');
     expect(h.indexOf('>103<')).toBeLessThan(h.indexOf('>102<'));
     expect(h.indexOf('>102<')).toBeLessThan(h.indexOf('>101<'));

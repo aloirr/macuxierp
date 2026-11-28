@@ -13,7 +13,7 @@ import { ERRO_CAMPOS, FALHA } from '../textos';
 /** Retorno de falha sem texto da API: formulário pede para conferir os campos; as demais ações, para tentar de novo. */
 export const textoDaFalha = (erro: string, formulario: boolean): string => erro || (formulario ? ERRO_CAMPOS : FALHA);
 
-/** `erro` (marca, R-20261124-183313): selo "Falhou" e o alerta do último envio que falhou; o `Chip` da ui ainda não tem o tom, então a tela usa `SeloTom`. */
+/** `erro` (marca, R-20261124-183313): selo "Com erro" e o alerta do último envio que falhou; o `Chip` da ui ainda não tem o tom, então a tela usa `SeloTom`. */
 export type Tom = TomEnvioFdv;
 
 /** Situação do conector como no Monitor do FDV. O estado nunca vai só por cor: o texto vai junto. */
