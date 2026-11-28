@@ -5,28 +5,27 @@
  * e desconto em pontos-base (10_000 = 100%): o texto digitado em reais ou percentual vira inteiro aqui, nunca ponto flutuante.
  */
 import type { Perfil } from '@macuxierp/platform-sdk';
-import { formatarQuantidade, interpretarQuantidade } from '@macuxierp/platform-sdk/formatar';
+import { formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import {
-  CondicaoPagamento, MovimentoEstoque, OficialLinha, PrecoItemEntrada, PrecoLote, SaldoEstoqueItem, TransferenciaCarteira, Uuid, Vendedor, VendedorAtualizacao, VendedorDados,
+  CondicaoPagamento, OficialLinha, PrecoItemEntrada, PrecoLote, SaldoEstoqueItem, TransferenciaCarteira, Uuid, Vendedor, VendedorAtualizacao, VendedorDados,
 } from '../contracts';
-import { aplicarMovimento, validarLotePreco } from '../domain';
-import { camposVisiveis, centavosDoTexto, colunaSituacao, corpoDoPatch, faltandoObrigatorios, opcoes, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
+import { validarLotePreco } from '../domain';
+import { camposVisiveis, centavosDoTexto, colunaSituacao, corpoDoPatch, faltandoObrigatorios, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
 import { API_FILIAIS } from './filiais';
 import { API_PRODUTOS } from './produtos';
 import { API_TABELAS_PRECO } from './precos';
-import { AGRUPAR_PRAZOS_POR, FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, corpoDoPatchDoPrazo, diasDoPrazo, montarPrazo, prazoMedioNaLista, rotuloDaForma, type ErrosDoPrazo, type FormularioPrazo } from './prazos';
+import { FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, corpoDoPatchDoPrazo, diasDoPrazo, montarPrazo, prazoMedioNaLista, rotuloDaForma, type ErrosDoPrazo, type FormularioPrazo } from './prazos';
 
 export const ROTA_ESTOQUE = '/cadastros/estoque';
 export const ROTA_CONDICOES = '/cadastros/condicoes-pagamento';
 export const ROTA_EQUIPE = '/cadastros/equipe';
 export const ROTA_OFICIAIS = '/cadastros/oficiais';
 export const API_ESTOQUE = '/v1/cadastros/estoque';
-export const API_MOVIMENTOS_ESTOQUE = '/v1/cadastros/estoque/movimentos';
 export const API_CONDICOES = '/v1/cadastros/condicoes-pagamento';
 export const API_VENDEDORES = '/v1/cadastros/vendedores';
 export const API_TRANSFERIR_CARTEIRA = '/v1/cadastros/carteira/transferir';
-export const API_OFICIAIS = '/v1/cadastros/oficiais';
+const API_OFICIAIS = '/v1/cadastros/oficiais';
 /** `PUT /v1/cadastros/tabelas-preco/:id/itens` (e o GET da lista dos itens). */
 export const apiItensPreco = (tabelaId: string): string => `${API_TABELAS_PRECO}/${tabelaId}/itens`;
 
@@ -43,42 +42,6 @@ export const paginaEstoque = definirPaginaLista({
   vazio: { semFiltro: 'Nenhum saldo de estoque.', comFiltro: 'Nenhum saldo com estes filtros.' },
 });
 
-const TIPOS_MOVIMENTO = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste (com sinal)' } as const;
-
-export const CAMPOS_MOVIMENTO_ESTOQUE: readonly CampoEdicao[] = [
-  { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', obrigatorio: true, fonte: API_FILIAIS, colunas: 4 },
-  { nome: 'produto_id', rotulo: 'Produto', tipo: 'cadastro', obrigatorio: true, fonte: API_PRODUTOS, colunas: 4 },
-  { nome: 'tipo', rotulo: 'Movimento', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(TIPOS_MOVIMENTO), colunas: 2 },
-  { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'texto', obrigatorio: true, colunas: 2 },
-  { nome: 'motivo', rotulo: 'Motivo', tipo: 'texto', obrigatorio: true, colunas: 12 },
-];
-export const camposDoMovimentoEstoque = (perfil: Perfil) => camposVisiveis(CAMPOS_MOVIMENTO_ESTOQUE, perfil, 'criar');
-
-/** RN-CAD-07: quantidade positiva (ajuste: com sinal, não zero); o saldo negativo é da API (depende do saldo e da permissão). */
-export function validarMovimentoEstoque(v: Valores, perfil: Perfil): Erros {
-  const e = faltandoObrigatorios(camposDoMovimentoEstoque(perfil), v);
-  const tipo = (v.tipo ?? '').trim();
-  if (!e.tipo && !(tipo in TIPOS_MOVIMENTO)) e.tipo = 'Escolha entrada, saída ou ajuste';
-  if (!e.quantidade) {
-    const q = interpretarQuantidade(v.quantidade ?? '');
-    if (q === null) e.quantidade = 'Informe a quantidade (até 4 casas decimais)';
-    else if (!e.tipo) {
-      const r = aplicarMovimento({ saldo: Number.MAX_SAFE_INTEGER / 2, tipo: tipo as keyof typeof TIPOS_MOVIMENTO, quantidade: q, podeNegativo: true });
-      if (!r.ok) e.quantidade = r.violacao.mensagem;
-    }
-  }
-  return e;
-}
-
-/** Corpo do `POST /estoque/movimentos`; `null` se o contrato recusar. A repetição segura é pelo `Idempotency-Key` da tentativa. */
-export function corpoMovimentoEstoque(v: Valores): MovimentoEstoque | null {
-  const r = MovimentoEstoque.safeParse({
-    filial_id: (v.filial_id ?? '').trim(), produto_id: (v.produto_id ?? '').trim(), tipo: (v.tipo ?? '').trim(),
-    quantidade: interpretarQuantidade(v.quantidade ?? ''), motivo: (v.motivo ?? '').trim(),
-  });
-  return r.success ? r.data : null;
-}
-
 // ---- Condições de pagamento (RF-CAD-09, RN-CAD-15) ----
 export const paginaCondicoes = definirPaginaLista({
   id: 'condicoes-pagamento', api: API_CONDICOES, item: CondicaoPagamento, busca: true, inativos: true,
@@ -93,8 +56,6 @@ export const paginaCondicoes = definirPaginaLista({
   csv: { arquivo: 'condicoes-pagamento.csv' },
   vazio: { semFiltro: 'Nenhuma condição de pagamento cadastrada.', comFiltro: 'Nenhuma condição com estes filtros.' },
 });
-/** A lista das condições se agrupa por este campo (o agrupamento é de `prazos.ts`). */
-export const AGRUPAR_CONDICOES_POR = AGRUPAR_PRAZOS_POR;
 
 /** Campos fixos do formulário; as parcelas (dinâmicas) e o "+ Parcela" são de `prazos.ts`. */
 export const CAMPOS_CONDICAO: readonly CampoEdicao[] = [
@@ -182,8 +143,7 @@ export const paginaCest = oficial('oficiais-cest', 'cest', 'cest.csv', [col('cod
 export const paginaCfop = oficial('oficiais-cfop', 'cfop', 'cfop.csv', [col('codigo', 'Código'), col('descricao', 'Descrição')]);
 /** Municípios do IBGE (a tabela da API se chama `municipios`; o código é o do IBGE). */
 export const paginaIbge = oficial('oficiais-ibge', 'municipios', 'municipios-ibge.csv', [col('codigo', 'Código IBGE'), col('nome', 'Município'), col('uf', 'UF')]);
-export const paginasOficiais = { ncm: paginaNcm, cest: paginaCest, cfop: paginaCfop, ibge: paginaIbge } as const;
-export type TabelaOficial = keyof typeof paginasOficiais;
+export type TabelaOficial = 'ncm' | 'cest' | 'cfop' | 'ibge';
 
 // ---- Itens da tabela de preço (RF-CAD-05, RN-CAD-06) ----
 export const CAMPOS_ITEM_PRECO: readonly CampoEdicao[] = [
