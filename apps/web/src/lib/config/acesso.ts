@@ -1,4 +1,4 @@
-import { formatarDataHora, type SituacaoEquipe } from '@macuxierp/platform-sdk';
+import { formatarDataHora, FUSO_PADRAO, type SituacaoEquipe } from '@macuxierp/platform-sdk';
 
 export { ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, UsuarioEquipe } from '@macuxierp/platform-sdk';
 
@@ -12,7 +12,5 @@ export const TOM_SITUACAO_EQUIPE: Readonly<Record<SituacaoEquipe, string>> = {
   inativo: 'selo-inativo',
 };
 
-export const FUSO_CONFIG = 'America/Manaus';
-
 /** "28/11/2026 10:05" no fuso de Manaus; nulo (nunca entrou) vira "—". */
-export const ultimoAcessoTexto = (iso: string | null): string => (iso === null ? '—' : formatarDataHora(iso, FUSO_CONFIG));
+export const ultimoAcessoTexto = (iso: string | null): string => (iso === null ? '—' : formatarDataHora(iso, FUSO_PADRAO));

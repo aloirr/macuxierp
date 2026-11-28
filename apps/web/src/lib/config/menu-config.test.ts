@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { abertosDoAtivo, ativoConfig, GRUPOS_CONFIG, hrefsConfig, ITEM_ACESSO, mostraAcesso } from './menu-config';
+import { abertosDoAtivo, alternarGrupo, ativoConfig, GRUPOS_CONFIG, hrefsConfig, ITEM_ACESSO, mostraAcesso } from './menu-config';
+
+describe('alternarGrupo (RD-2450: um grupo aberto por vez, como no BKO)', () => {
+  it('abrir um segundo grupo fecha o primeiro: só o último fica aberto', () => {
+    expect(alternarGrupo(alternarGrupo([], 'a'), 'b')).toEqual(['b']);
+  });
+  it('clicar no grupo aberto fecha', () => {
+    expect(alternarGrupo(['a'], 'a')).toEqual([]);
+  });
+  it('subgrupo abre dentro do pai; fechar o subgrupo mantém o pai', () => {
+    expect(alternarGrupo(['integracoes'], 'fdv', 'integracoes')).toEqual(['integracoes', 'fdv']);
+    expect(alternarGrupo(['integracoes', 'fdv'], 'fdv', 'integracoes')).toEqual(['integracoes']);
+  });
+  it('abrir outro grupo fecha o subgrupo do anterior', () => {
+    expect(alternarGrupo(['integracoes', 'fdv'], 'outro')).toEqual(['outro']);
+  });
+});
 
 describe('menu da Config (T-0140)', () => {
   it('Empresas (lista, ficha e nova) marca "Empresas"; a Integração do FDV e o Acesso marcam o próprio item', () => {
