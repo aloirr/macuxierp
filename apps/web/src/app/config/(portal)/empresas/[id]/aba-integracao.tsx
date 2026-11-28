@@ -45,7 +45,6 @@ export function AbaIntegracao({ empresaId, dados, fuso, monitor: monitorInicial 
         <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} corpo={<AbaDados empresaId={empresaId} dados={cargas} fuso={fuso} entrada={entrada} />} />
         <LigacaoSaida empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} corpo={(barra) => <SecaoEnvioFdv empresaId={empresaId} dados={dados} fuso={fuso} barra={barra} />} />
       </div>
-      {ligacoes && <EnviosSaida saida={ligacoes.saida} fuso={fuso} />}
       <EnviosRecentes
         lotes={entrada?.lotes ?? []}
         fuso={fuso}
@@ -57,6 +56,7 @@ export function AbaIntegracao({ empresaId, dados, fuso, monitor: monitorInicial 
         }
         retorno={<ResultadoAcao resultado={rAtualizar} chave={kAtualizar} />}
       />
+      {ligacoes && <EnviosSaida saida={ligacoes.saida} fuso={fuso} />}
     </div>
   );
 }

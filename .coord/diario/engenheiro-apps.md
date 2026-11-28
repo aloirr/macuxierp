@@ -70,3 +70,4 @@
 2026-11-28 — v0.3.32 apps-3 core telas — T-0125: Empresa renderiza a fichaEmpresa() do core com o Ambiente fiscal como bloco (oculto no menu); colunasSe do cadastros lido de forma tolerante; exportação segue sem tela
 2026-11-28 — T-0131 — ressalvas da marca: título Envios do sistema do cliente ao ERP, selos na Situação, coluna Com erro, Código sem quebra
 2026-11-28 — T-0131 — PO: tira a coluna Com erro da tabela de cadastros da ligação ERP → FDV (o erro fica nos Envios ao Macuxi FDV)
+2026-11-28 — T-0140 — Config com menu lateral em acordeão (Empresas, Integrações > Macuxi FDV > Integração e acesso), Meu perfil em colunas, aba de integração (ordem cliente → FDV, "Com erro", "Sem contato", diálogo de reenvio RD-2443)

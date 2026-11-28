@@ -46,7 +46,9 @@ export const AMBIENTES_FDV = Object.entries(ROTULO_AMBIENTE) as [string, string]
 
 export const avisoLigar = (ligar: boolean) => (ligar ? 'O conector passa a enviar este cadastro.' : 'O conector para de enviar este cadastro.');
 /** Aviso do diálogo "Reenviar tudo ao FDV" (T-0137): o reenvio é total, sem contagem de registros (a API e o SDK não mudam). */
-export const avisoCarga = 'Envia tudo de uma vez: pode demorar e inativar cadastros no FDV.';
+export const avisoCarga = 'Pode demorar e inativar cadastros no FDV.';
+/** Botão do diálogo de reenvio (RD-2443): o título já diz o que e para onde; o item de menu segue "Reenviar tudo ao FDV". */
+export const ROTULO_CONFIRMAR_REENVIO = 'Reenviar';
 export const ROTULO_REENVIAR_TUDO = 'Reenviar tudo ao FDV';
 
 /** Cadastro (chave da aba Dados) -> entidades do conector que o "Reenviar tudo ao FDV" reenvia (condição de pagamento junta forma e prazo; cliente absorve o endereço). */

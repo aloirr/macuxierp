@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), red
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { ROTULO_REENVIAR_TUDO, acoesDaLinhaFdv, avisoCarga, cadastroDaEntidade, entidadesDaCarga, rotuloComLote, estadoCargaCompleta, habilitadasApos, linhasCadastros, menuDaLinha, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
+import { ROTULO_CONFIRMAR_REENVIO, ROTULO_REENVIAR_TUDO, acoesDaLinhaFdv, avisoCarga, cadastroDaEntidade, entidadesDaCarga, rotuloComLote, estadoCargaCompleta, habilitadasApos, linhasCadastros, menuDaLinha, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
 import { SecaoEnvioFdv } from './envio-fdv';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -195,7 +195,8 @@ describe('T-0137: "Reenviar tudo ao FDV" no menu Ações do bloco "ERP → Macux
       expect(t).toBe(esperado[e]);
       expect(t).not.toMatch(/\d|opcional/);
     }
-    expect(avisoCarga).toBe('Envia tudo de uma vez: pode demorar e inativar cadastros no FDV.');
+    expect(avisoCarga).toBe('Pode demorar e inativar cadastros no FDV.');
+    expect(ROTULO_CONFIRMAR_REENVIO).toBe('Reenviar');
   });
   it('fechado até o clique: sem diálogo e sem o item solto na linha', () => {
     const h = render(integ());

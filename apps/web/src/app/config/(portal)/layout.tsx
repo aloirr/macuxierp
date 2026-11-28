@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { euPlataforma } from '@/lib/config/api';
 import { ConfigNaoAutenticado, ErroPlataforma } from '@/lib/config/erros';
 import { ROTA_ENCERRAR, ROTA_SENHA, exigirTokenConfig } from '@/lib/config/sessao';
+import { NavConfig } from './nav-config';
 import { TopoPlataforma } from './topo-plataforma';
 
 /**
@@ -22,9 +23,10 @@ export default async function CascaPlataforma({ children }: { children: ReactNod
   }
   if (eu.deve_trocar_senha) redirect(ROTA_SENHA);
   return (
-    <div className="casca-plataforma">
+    <div className="casca casca-plataforma">
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <TopoPlataforma nome={eu.superadmin.nome} />
+      <NavConfig />
       <main id="conteudo" className="conteudo">{children}</main>
     </div>
   );

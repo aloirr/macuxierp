@@ -4,7 +4,7 @@ import { DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, typ
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { LIMITE_INICIAL_FDV, habilitadasApos, validarLimiteLote, acoesDaLinhaFdv, menuDaLinha, linhasCadastros, avisoLigar, avisoCarga, cadastroDaEntidade, estadoCargaCompleta, nomeDoCadastroDaCarga, ROTULO_REENVIAR_TUDO, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
+import { LIMITE_INICIAL_FDV, habilitadasApos, validarLimiteLote, acoesDaLinhaFdv, menuDaLinha, linhasCadastros, avisoLigar, avisoCarga, cadastroDaEntidade, estadoCargaCompleta, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { colunasStatusFdv } from '@/lib/integracao-fdv';
 import { textoZerado } from '@/lib/config/cargas';
@@ -176,7 +176,7 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
           titulo={pedido.tipo === 'reenviar' ? tituloReenviarTudo(cadastroDaEntidade(pedido.linha.entidade)) : pedido.tipo === 'ligar' ? `Ligar ${pedido.linha.rotulo}?` : pedido.tipo === 'desligar' ? `Desligar ${pedido.linha.rotulo}?` : `${ROTULOS_FDV.tentarDeNovo} o envio de ${pedido.linha.rotulo}?`}
           aviso={pedido.tipo === 'retomar' ? undefined : pedido.tipo === 'reenviar' ? avisoCarga : avisoLigar(pedido.tipo === 'ligar')}
           semTexto
-          rotuloConfirmar={pedido.tipo === 'reenviar' ? ROTULO_REENVIAR_TUDO : pedido.tipo === 'ligar' ? 'Ligar' : pedido.tipo === 'desligar' ? 'Desligar' : ROTULOS_FDV.tentarDeNovo}
+          rotuloConfirmar={pedido.tipo === 'reenviar' ? ROTULO_CONFIRMAR_REENVIO : pedido.tipo === 'ligar' ? 'Ligar' : pedido.tipo === 'desligar' ? 'Desligar' : ROTULOS_FDV.tentarDeNovo}
           destrutivo={pedido.tipo === 'desligar'}
           aoConfirmar={() => confirmar(pedido)}
           aoCancelar={() => setPedido(null)}

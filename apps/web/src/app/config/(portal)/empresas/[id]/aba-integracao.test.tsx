@@ -160,11 +160,15 @@ describe('T-0131 (C-6): contadores, histórico de envios e cabeçalho do Contato
     expect(h).toContain('zz99zz99…');
     expect(h).not.toMatch(/<input[^>]*value="erp-9"/);
   });
+  it('T-0140: as tabelas de baixo seguem a ordem dos blocos de cima (cliente → ERP, depois ERP → FDV)', () => {
+    const h = renderLida(lida());
+    expect(h.indexOf('id="h-envios-recentes"')).toBeLessThan(h.indexOf('id="h-envios-saida"'));
+  });
   it('o histórico lista do mais novo ao mais antigo, com o estado e as contagens', () => {
     const h = renderLida(lida());
     expect(h).toMatch(/<caption[^>]*>Envios ao Macuxi FDV<\/caption>/);
-    expect(h).toContain('Concluído com erros');
-    expect(h).toContain('<span class="selo selo-aviso">Concluído com erros</span>');
+    expect(h).not.toContain('Concluído com erros'); // T-0140: um nome só
+    expect(h).toContain('<span class="selo selo-aviso">Com erro</span>');
     expect(h).toContain('<span class="selo selo-ativo">Concluído</span>');
     expect(h.indexOf('>103<')).toBeLessThan(h.indexOf('>102<'));
     expect(h.indexOf('>102<')).toBeLessThan(h.indexOf('>101<'));
