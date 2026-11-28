@@ -96,10 +96,24 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
     expect(PAYLOADS_ENTRADA.produto.parse(produto)).toEqual(produto);
     expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, ncm: '22030000' })).toMatchObject({ ncm: '22030000' });
     for (const ncm of ['2203', '2203.00.00', 22030000, '']) expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, ncm }).success).toBe(false);
-    // o resto é o mesmo payload do Hub, e o contrato do FDV continua sem os dois campos (o Zod do Hub os descarta)
     expect(Object.keys(PAYLOADS_ENTRADA)).toEqual(Object.keys(PAYLOADS_HUB));
     expect(PAYLOADS_ENTRADA.vendedor).toBe(PAYLOADS_HUB.vendedor);
     expect(PAYLOADS_HUB.filial.parse({ ...filial, crt: '3' })).not.toHaveProperty('crt');
     expect(PAYLOADS_HUB.produto.parse({ ...produto, ncm: '22030000' })).not.toHaveProperty('ncm');
+  });
+
+  it('recebe regime de PIS/COFINS e CEST na entrada sem ampliar o contrato do Hub', () => {
+    const filial = { external_id: 'F1', ativo: true, codigo: '01', nome: 'Matriz', crt: '3' };
+    const produto = { external_id: 'P1', ativo: true, sku: 'SKU-1', nome: 'Produto', unidade: 'UN', ncm: '22030000' };
+    for (const regime_pis_cofins of ['cumulativo', 'nao_cumulativo']) {
+      expect(PAYLOADS_ENTRADA.filial.parse({ ...filial, regime_pis_cofins })).toMatchObject({ regime_pis_cofins });
+    }
+    expect(PAYLOADS_ENTRADA.filial.safeParse({ ...filial, regime_pis_cofins: 'outro' }).success).toBe(false);
+    expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, cest: '0302100' })).toMatchObject({ cest: '0302100' });
+    for (const cest of ['030210', '03.021.00', 302100]) {
+      expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, cest }).success).toBe(false);
+    }
+    expect(PAYLOADS_HUB.filial.parse({ ...filial, regime_pis_cofins: 'cumulativo' })).not.toHaveProperty('regime_pis_cofins');
+    expect(PAYLOADS_HUB.produto.parse({ ...produto, cest: '0302100' })).not.toHaveProperty('cest');
   });
 });
