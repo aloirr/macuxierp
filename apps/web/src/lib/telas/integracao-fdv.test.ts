@@ -9,6 +9,10 @@ const LOTE = {
 };
 
 describe('Integração FDV no shell (T-0011)', () => {
+  it('o filtro de Situação tem "Com erro" uma opção só (valor com_erro)', () => {
+    const opcoes = LISTA_LOTES.filtrosTela?.find((f) => f.chave === 'estado')?.opcoes ?? [];
+    expect(opcoes.filter((o) => o.rotulo === 'Com erro')).toEqual([{ valor: 'com_erro', rotulo: 'Com erro' }]);
+  });
   it('o monitor é o item de menu; os envios abrem pela URL e ficam fora do menu', () => {
     expect(paginasDoMenu('integracao-fdv', 'Integração FDV').map((p) => p.rota)).toEqual(['/integracao-fdv/integracao-fdv']);
     expect(paginaDaRota('/integracao-fdv/integracao-fdv/lotes')?.ocultaNoMenu).toBe(true);

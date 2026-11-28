@@ -17,6 +17,7 @@ import {
   type MonitorResposta,
   type MotivoPausa,
   type SinalResumo,
+  ESTADOS_COM_ERRO_LOTE,
   mensagemDaPausa,
 } from '../contracts';
 import { mensagemDoErro, proximaTentativaEm } from '../domain';
@@ -181,10 +182,10 @@ export async function listarLotes(tx: Transacao, tenantId: string, f: FiltroLote
     `SELECT id, entidade::text AS entidade, modo, geracao, estado, repetido, tentativas, ultimo_erro_codigo::text AS ultimo_erro_codigo, enviado_em, concluido_em, contagens
        FROM integracao_fdv.lote_envio l
       WHERE l.tenant_id = $1 AND l.deleted_at IS NULL
-        AND ($2::text IS NULL OR l.entidade::text = $2) AND ($3::text IS NULL OR l.estado = $3)
+        AND ($2::text IS NULL OR l.entidade::text = $2) AND ($3::text[] IS NULL OR l.estado = ANY($3::text[]))
         AND ($4::uuid IS NULL OR (l.created_at, l.id) < (SELECT c.created_at, c.id FROM integracao_fdv.lote_envio c WHERE c.tenant_id = $1 AND c.id = $4))
       ORDER BY l.created_at DESC, l.id DESC LIMIT $5`,
-    [tenantId, f.entidade ?? null, f.estado ?? null, f.cursor ?? null, f.limite + 1],
+    [tenantId, f.entidade ?? null, f.estado === undefined ? null : f.estado === 'com_erro' ? [...ESTADOS_COM_ERRO_LOTE] : [f.estado], f.cursor ?? null, f.limite + 1],
   );
   const itens = linhas.slice(0, f.limite).map(loteResumo);
   return { itens, proximo_cursor: linhas.length > f.limite ? (itens.at(-1)?.id ?? null) : null };

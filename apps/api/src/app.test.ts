@@ -315,6 +315,15 @@ describe('GET /v1/auth/eu', () => {
     expect(r.json()).toEqual({ codigo: 'ERRO_INTERNO', mensagem: 'Erro interno', request_id: r.headers['x-request-id'] });
   });
 
+  it('revisão v0.3.33: o /eu (com o e-mail) sai com cache-control no-store, também no 401', async () => {
+    const { app } = await montar();
+    expect((await app.inject('/v1/auth/eu')).headers['cache-control']).toBe('no-store');
+    const token: string = (await entrar(app)).json().token_acesso;
+    const r = await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${token}` } });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+  });
+
   it('v0.3.33: o e-mail é só o do próprio usuário; e-mail gravado fora do EmailUsuario sai omitido, sem 500', async () => {
     const { app, repo } = await montar();
     const adm: string = (await entrar(app)).json().token_acesso;

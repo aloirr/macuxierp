@@ -1,6 +1,6 @@
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 /** Rótulos em português para pessoas (sem jargão): cadastros, situação do envio e motivos. Só texto fixo, nunca dado do FDV. */
-import type { AmbienteHub, EntidadeHub, EstadoLote, ModoLote } from '../contracts';
+import { ESTADOS_COM_ERRO_LOTE, type AmbienteHub, type EntidadeHub, type EstadoLote, type FiltroEstadoLote, type ModoLote } from '../contracts';
 
 export const ROTULO_ENTIDADE: Readonly<Record<EntidadeHub, string>> = {
   filial: 'Filiais',
@@ -26,6 +26,12 @@ export const ROTULO_ESTADO_LOTE: Readonly<Record<EstadoLote, string>> = {
   falhou: 'Com erro',
   recusado: 'Recusado',
 };
+
+/** Opções do filtro de Situação dos lotes: "Com erro" aparece uma vez e vale para `concluido_com_erros` e `falhou` (RD-2445). */
+export const OPCOES_FILTRO_ESTADO_LOTE: readonly { valor: FiltroEstadoLote; rotulo: string }[] = [
+  ...(Object.keys(ROTULO_ESTADO_LOTE) as EstadoLote[]).filter((e) => !(ESTADOS_COM_ERRO_LOTE as readonly string[]).includes(e)).map((e) => ({ valor: e, rotulo: ROTULO_ESTADO_LOTE[e] })),
+  { valor: 'com_erro', rotulo: 'Com erro' },
+];
 
 /** Log do cadastro de cliente (RN-INF-09) e rota /clientes-recebidos (T-0059): situação do pré-cadastro e do retorno ao FDV. */
 export const ROTULO_SITUACAO_CLIENTE_RECEBIDO: Readonly<Record<'recebido' | 'aceito' | 'recusado' | 'reenviado', string>> = {
