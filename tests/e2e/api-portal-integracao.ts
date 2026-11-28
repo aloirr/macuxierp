@@ -17,6 +17,8 @@ await subirApiE2e({
   porta: '3201',
   registrarRotas: true,
   extra: ({ tenant }) => ({
+    // T-0131: a rota do /config das ligações (`CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes`, #989), para o roteiro conferir a tela contra a API.
+    ligacoes: `${PREFIXO_PLATAFORMA}${C.ligacoes.replace(':id', tenant)}`,
     portal: { prefixo: PREFIXO_PLATAFORMA, cookie: COOKIE_CONFIG, csrf: CABECALHO_CSRF_CONFIG, ler: `${PREFIXO_PLATAFORMA}${C.ler.replace(':id', tenant)}`, cargaCompleta: `${PREFIXO_PLATAFORMA}${C.cargaCompleta}` },
   }),
 });

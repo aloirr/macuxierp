@@ -39,6 +39,14 @@ function achados(re: RegExp, arquivos = TELAS): string[] {
   return r;
 }
 
+const MENU_PROPRIO = /role=["{']+menu(item)?["}']+|aria-haspopup=["{']+(menu|true)["}']+/;
+/**
+ * Exceção nominal à regra do menu próprio: o menu do botão do usuário no topo (T-0139, decisão 139 A, aprovado pela marca e
+ * pelo PO) é um menu ARIA legítimo, não o "Ações" de linha. Só este arquivo; qualquer outro com role="menu" segue recusado.
+ */
+const MENU_USUARIO = 'apps/web/src/components/menu-usuario.tsx';
+const MENUS_PROPRIOS_APROVADOS: ReadonlySet<string> = new Set([MENU_USUARIO]);
+
 describe('T-0099 A-6: botão "Ações" único, sem "⋯" nas telas (estático)', () => {
   it('lê as telas do shell e de módulos com web (a varredura não está vazia)', () => {
     expect(TELAS.length).toBeGreaterThan(20);
@@ -55,7 +63,21 @@ describe('T-0099 A-6: botão "Ações" único, sem "⋯" nas telas (estático)',
   });
 
   it('nenhum menu próprio nas telas: role="menu", role="menuitem" e aria-haspopup="menu" só no MenuAcoes', () => {
-    expect(achados(/role=["{']+menu(item)?["}']+|aria-haspopup=["{']+(menu|true)["}']+/)).toEqual([]);
+    const fora = TELAS.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo));
+    expect(fora.length).toBe(TELAS.length - MENUS_PROPRIOS_APROVADOS.size); // cada exceção existe no disco
+    expect(achados(MENU_PROPRIO, fora)).toEqual([]);
+  });
+
+  it('exceção nominal só para o menu do botão do usuário (T-0139, decisão 139 A); outro arquivo com role="menu" segue recusado', () => {
+    const usuario = TELAS.filter((t) => t.arquivo === MENU_USUARIO);
+    // A exceção é viva: o menu do usuário casa a regra (sem isso, a exceção sobraria calada).
+    const noUsuario = achados(MENU_PROPRIO, usuario);
+    expect(noUsuario.length).toBeGreaterThan(0);
+    // O mesmo código em outro arquivo cai na regra, com os mesmos achados.
+    const copia = usuario.map((t) => ({ ...t, arquivo: 'apps/web/src/components/menu-outro.tsx' }));
+    expect(achados(MENU_PROPRIO, copia.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo)))).toHaveLength(noUsuario.length);
+    expect(achados(MENU_PROPRIO, [{ arquivo: 'apps/web/src/components/outro.tsx', texto: '<div role="menu" aria-label="Outro">' }])).toHaveLength(1);
+    expect([...MENUS_PROPRIOS_APROVADOS]).toEqual([MENU_USUARIO]);
   });
 
   it('nenhuma cópia local do componente (função ou const MenuAcoes fora de packages/ui)', () => {

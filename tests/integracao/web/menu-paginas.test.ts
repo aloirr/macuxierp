@@ -7,8 +7,9 @@
  * todas as páginas dele estão ocultas; o item "Empresa" abre no "Ambiente fiscal". A lista esperada aqui é a da decisão, não a
  * do próprio shell: o teste confere que cada rota oculta da decisão está em `ROTAS_SEM_TELA` e que nenhuma vira link.
  * T-0123 (v0.3.32): Estoque e Tabelas oficiais (lote A, #979) e Condições de pagamento e Equipe e carteira (lote B, #988) ganharam
- * tela e voltaram ao menu; na T-0125 (#984) a Empresa abre na própria página, com o Ambiente fiscal dentro. `ROTAS_SEM_TELA`
- * fica só com o certificado e a exportação da Empresa e as Regras fiscais.
+ * tela e voltaram ao menu; na T-0125 (#984) a Empresa abre na própria página, com o Ambiente fiscal dentro. As Regras fiscais
+ * ganharam tela na T-0127 (#1018) e voltaram ao menu, soltas, sem grupo, como "Pedidos" (decisão do PO, 28/11 09h03; a seção de
+ * um item só vira item solto, RD-2379). `ROTAS_SEM_TELA` fica só com o certificado e a exportação da Empresa.
  */
 import { describe, expect, it } from 'vitest';
 import { montarMenu, resolverPagina } from '../../../apps/web/src/lib/menu';
@@ -18,6 +19,7 @@ import { manifest as core } from '../../../modules/core/manifest';
 import { manifest as fiscal } from '../../../modules/fiscal/manifest';
 import { PAGINA_CARGA, PAGINAS } from '../../../modules/cadastros/web/index';
 import { PAGINAS_CORE } from '../../../modules/core/web/index';
+import { PAGINAS_FISCAL, ROTA_REGRAS } from '../../../modules/fiscal/web/index';
 
 const manifestos = [core, cadastros, fiscal];
 const menu = montarMenu(
@@ -26,12 +28,12 @@ const menu = montarMenu(
   'administrador',
 );
 const hrefs = menu.flatMap((g) => g.itens.map((i) => ({ rotulo: i.rotulo, href: i.href })));
-const paginas: readonly { menu: string; rota: string }[] = [...PAGINAS, ...PAGINAS_CORE];
+const paginas: readonly { menu: string; rota: string }[] = [...PAGINAS, ...PAGINAS_CORE, ...PAGINAS_FISCAL.filter((p) => !('ocultaNoMenu' in p && p.ocultaNoMenu))];
 
-/** Decisão do PO (v0.3.28, revista na T-0123): só as Regras fiscais saem do menu por não terem tela pronta. */
-const ITENS_OCULTOS = ['Regras fiscais'];
-/** Decisão do PO (v0.3.28, revista na T-0123 e na T-0125): rotas sem tela (certificado e exportação da Empresa; a Empresa, com o Ambiente fiscal dentro, ficou). */
-const ROTAS_OCULTAS = ['/fiscal/regras-fiscais', '/core/empresa/certificado', '/core/empresa/exportacao'];
+/** Decisão do PO (v0.3.28, revista na T-0123 e na T-0127): nenhum item sai do menu (as Regras fiscais ganharam tela, #1018). */
+const ITENS_OCULTOS: readonly string[] = [];
+/** Decisão do PO (v0.3.28, revista na T-0123, T-0125 e T-0127): rotas sem tela (certificado e exportação da Empresa). */
+const ROTAS_OCULTAS = ['/core/empresa/certificado', '/core/empresa/exportacao'];
 /** T-0123: itens do cadastros que ganharam tela (lote A: Estoque e Tabelas oficiais; lote B: Condições e Equipe) e a rota de cada um. */
 const ITENS_T0123 = {
   Estoque: '/cadastros/estoque',
@@ -47,10 +49,15 @@ describe('menu do shell × páginas dos módulos (D-02, v0.3.28)', () => {
     expect(esperado).toEqual([
       'Empresa', 'Usuários e perfis',
       'Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Equipe e carteira', 'Filiais', 'Tabelas oficiais',
+      'Regras fiscais',
     ]);
     for (const { rotulo } of hrefs) expect(paginas.some((p) => p.menu === rotulo), rotulo).toBe(true);
-    // O grupo fiscal some inteiro: o único item dele (Regras fiscais) não tem tela.
-    expect(menu.map((g) => g.modulo)).not.toContain('fiscal');
+    // T-0127 (decisão do PO, 09h03): o grupo fiscal tem um item só, as Regras fiscais, que o shell mostra solto (sem cabeçalho,
+    // como "Pedidos"; nav-lateral.tsx, RD-2379), abrindo na lista de regras.
+    const fiscalNoMenu = menu.find((g) => g.modulo === 'fiscal');
+    expect(fiscalNoMenu?.itens.map((i) => [i.rotulo, i.href])).toEqual([['Regras fiscais', ROTA_REGRAS]]);
+    expect(ROTAS_SEM_TELA.has(ROTA_REGRAS)).toBe(false);
+    expect(resolverPagina(menu, ROTA_REGRAS, 'administrador')?.rotulo).toBe('Regras fiscais');
     expect(PAGINA_CARGA.api).toBe('/v1/cadastros/cargas');
   });
 
