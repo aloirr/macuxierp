@@ -17,6 +17,11 @@ describe('IPI (RF-FIS-02)', () => {
     expect(calcularIpiItem(item({ quantidade: 10 }), rIpi({ valor_unidade_ipi: 25000, aliquota_ipi: null }))).toMatchObject({ ok: true, v_ipi: 2500, ipi: { q_unid: 10, v_unid: 25000, v_ipi: 2500 } });
     expect(valorPorUnidade(2.5, 33300)).toBe(833); // R$ 8,325 → 832,5 centavos
   });
+  it('RN-FIS-02: IPI por unidade devolve qUnid em até 4 casas e vIPI = qUnid × vUnid em centavos, para o emissor conferir (Manual NF-e, O11/O12)', () => {
+    const r = calcularIpiItem(item({ quantidade: 2.12346 }), rIpi({ valor_unidade_ipi: 33300, aliquota_ipi: null }));
+    expect(r).toMatchObject({ ok: true, ipi: { q_unid: 2.1235, v_unid: 33300 } });
+    if (r.ok) expect(r.v_ipi).toBe(valorPorUnidade(r.ipi.q_unid ?? 0, r.ipi.v_unid ?? 0));
+  });
   it('RN-FIS-02: alíquota e valor por unidade ao mesmo tempo é regra ambígua (REGRA_INCOMPLETA)', () => {
     expect(calcularIpiItem(item({ quantidade: 2 }), rIpi({ valor_unidade_ipi: 1000 }))).toMatchObject({ ok: false, codigo: 'REGRA_INCOMPLETA' });
   });

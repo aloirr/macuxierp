@@ -23,8 +23,9 @@ export function calcularIpiItem(item: ItemCalculo, regra: RegraTributaria): Resu
     return { ok: false, codigo: 'REGRA_INCOMPLETA', mensagem: `A regra ${regra.id} (IPI) traz alíquota e valor por unidade ao mesmo tempo: regra ambígua.` };
   }
   if (regra.valor_unidade_ipi !== null) {
-    const v = valorPorUnidade(item.quantidade, regra.valor_unidade_ipi);
-    return { ok: true, ipi: { cst, c_enq: regra.c_enq, q_unid: item.quantidade, v_unid: regra.valor_unidade_ipi, v_ipi: v }, v_ipi: v };
+    const qUnid = Math.round(item.quantidade * 10000) / 10000; // qUnid 12v4 do Manual: o que sai no XML é o que multiplica
+    const v = valorPorUnidade(qUnid, regra.valor_unidade_ipi);
+    return { ok: true, ipi: { cst, c_enq: regra.c_enq, q_unid: qUnid, v_unid: regra.valor_unidade_ipi, v_ipi: v }, v_ipi: v };
   }
   if (regra.aliquota_ipi === null) return { ok: false, codigo: 'REGRA_INCOMPLETA', mensagem: `A regra ${regra.id} (CST de IPI ${cst}) exige alíquota ou valor por unidade.` };
   const bc = valorOperacao(item);
