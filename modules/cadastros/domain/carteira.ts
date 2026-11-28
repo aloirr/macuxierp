@@ -23,7 +23,7 @@ export function planejarTransferencia(p: {
   const erro = (campo: string, m: string): PlanoTransferencia => ({ ok: false, violacao: violacao('D7', campo, m) });
   if (p.de === p.para) return erro('para', 'Origem e destino são o mesmo vendedor');
   const ids = p.cliente_ids ? [...new Set(p.cliente_ids)] : [...p.carteira_de];
-  if (ids.length === 0) return erro('cliente_ids', 'Nenhum cliente para transferir');
+  if (ids.length === 0) return erro('cliente_ids', 'Nenhum cliente para transferir.');
   const dele = new Set(p.carteira_de);
   if (ids.some((id) => !dele.has(id))) return erro('cliente_ids', 'Há cliente que não está na carteira de origem');
   return { ok: true, cliente_ids: ids };

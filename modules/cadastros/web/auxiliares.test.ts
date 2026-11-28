@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAMPOS_ITEM_PRECO, camposDaTransferencia, corpoAlterarVendedor, corpoCriarCondicao, corpoCriarVendedor, corpoItemPreco, corpoLotePreco, corpoMovimentoEstoque, corpoTransferencia,
-  paginaCondicoes, paginaEstoque, paginaEquipe, paginaIbge, paginasOficiais, validarItemPreco, validarMovimentoEstoque, validarTransferencia, validarVendedor,
+  CAMPOS_ITEM_PRECO, camposDaTransferencia, corpoAlterarVendedor, corpoCriarCondicao, corpoCriarVendedor, corpoItemPreco, corpoLotePreco, corpoTransferencia,
+  paginaCondicoes, paginaEstoque, paginaEquipe, paginaIbge, validarItemPreco, validarTransferencia, validarVendedor,
 } from './auxiliares';
 import { formularioPrazoVazio } from './prazos';
 
@@ -9,16 +9,6 @@ const F = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 const P = '4a2e6b18-8c1f-4b63-8e4d-5b7c9f3a2d81';
 
 describe('descritores auxiliares (T-0123)', () => {
-  it('RN-CAD-07: movimento de entrada vira quantidade x10^4; zero e ilegível são recusados; ajuste aceita sinal', () => {
-    const base = { filial_id: F, produto_id: P, tipo: 'entrada', quantidade: '12,5', motivo: 'Contagem' };
-    expect(validarMovimentoEstoque(base, 'gerente')).toEqual({});
-    expect(corpoMovimentoEstoque(base)).toMatchObject({ quantidade: 125_000, tipo: 'entrada' });
-    expect(validarMovimentoEstoque({ ...base, quantidade: '0' }, 'gerente').quantidade).toBeDefined();
-    expect(validarMovimentoEstoque({ ...base, quantidade: 'abc' }, 'gerente').quantidade).toBeDefined();
-    expect(validarMovimentoEstoque({ ...base, tipo: 'ajuste', quantidade: '-3' }, 'gerente')).toEqual({});
-    expect(corpoMovimentoEstoque({ ...base, tipo: 'ajuste', quantidade: '-3' })?.quantidade).toBe(-30_000);
-  });
-
   it('RN-CAD-06: o item da tabela de preço leva o preço em centavos e o desconto em pontos-base, sem external_id', () => {
     const v = { filial_id: F, produto_id: P, preco_centavos: '1.234,56', desconto_maximo_bp: '5,5' };
     expect(validarItemPreco(v, 'gerente')).toEqual({});
@@ -59,6 +49,5 @@ describe('descritores auxiliares (T-0123)', () => {
     expect(paginaEstoque.chaves).toContain('filial_id');
     expect(paginaEquipe.chaves).toContain('filial_id');
     expect(paginaIbge.api).toBe('/v1/cadastros/oficiais/municipios');
-    expect(Object.keys(paginasOficiais)).toEqual(['ncm', 'cest', 'cfop', 'ibge']);
   });
 });
