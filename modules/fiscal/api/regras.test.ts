@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ErroApi, pode, type ContextoRota, type Transacao } from '@macuxierp/platform-sdk';
+import { ErroApi, PADRAO_EVENTO, pode, type ContextoRota, type Transacao } from '@macuxierp/platform-sdk';
 import { regra } from '../domain/fixtures';
 import { RegraAlteradaV1, type CatalogoRegra, type RegraDetalhe, type RegraEntrada } from '../contracts';
 import { situacaoDaRegra } from '../domain';
@@ -43,7 +43,10 @@ function ctx(perfil = 'fiscal') {
   const auditoria: { acao: string }[] = [];
   const c = {
     sessao: { perfil, tenant_id: 't', usuario_id: 'u' }, tx, request_id: 'r', agora: new Date('2026-11-28T14:00:00Z'), fuso: 'America/Manaus',
-    async publicar(e: { nome: string; agregado_id: string; payload: Record<string, unknown> }) { eventos.push(e); return { id: 'ev' }; },
+    async publicar(e: { nome: string; agregado_id: string; payload: Record<string, unknown> }) {
+      // Como o publicador de produção (apps/api/src/app.ts): nome fora do padrão `<modulo>.<entidade>.<fato>@vN` é recusado (regra inegociável 3).
+      if (!PADRAO_EVENTO.test(e.nome) || !(manifest.publica as readonly string[]).includes(e.nome)) throw new Error(`evento fora do padrão ou não declarado: ${e.nome}`);
+      eventos.push(e); return { id: 'ev' }; },
     async auditar(d: { acao: string }) { auditoria.push(d); },
     async enfileirar() { return { id: 'j' }; },
   } as unknown as ContextoRota;
@@ -92,7 +95,7 @@ describe('POST /regras', () => {
     expect(r.status).toBe(201);
     expect(r.cabecalhos?.etag).toMatch(/^"2026-/);
     expect(eventos).toHaveLength(1);
-    expect(eventos[0]?.nome).toBe('fiscal.regra.alterada');
+    expect(eventos[0]?.nome).toBe('fiscal.regra.alterada@1');
     expect(RegraAlteradaV1.parse(eventos[0]?.payload)).toMatchObject({ acao: 'criada', tributo: 'icms', ncm_prefixo: '2202', catalogo_id: null });
     expect(auditoria[0]?.acao).toBe('fiscal.regra.criada');
   });
