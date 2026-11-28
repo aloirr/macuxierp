@@ -244,8 +244,21 @@ export const SessaoPlataformaResposta = z.object({ expira_em: Instante });
 export type SessaoPlataformaResposta = z.infer<typeof SessaoPlataformaResposta>;
 
 /**
+ * Permissões do portal `/config` (v0.3.33, T-0140), para a apps/web filtrar o menu: `plataforma.empresas` (Empresas),
+ * `plataforma.integracoes` (Integrações) e `plataforma.acesso` (Acesso: a equipe Macuxi ERP). Até a emenda da ADR 0012
+ * (perfis da equipe, v0.3.34), todo superadmin tem as três (`PERMISSOES_SUPERADMIN`): a ADR 0012 §4 segue valendo (o
+ * superadmin não tem perfil) e a API não confere a permissão na rota.
+ */
+export const PERMISSOES_PLATAFORMA = ['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso'] as const;
+export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
+/** As permissões de todo superadmin enquanto não há perfil da equipe (v0.3.33): todas. */
+export const PERMISSOES_SUPERADMIN: readonly PermissaoPlataforma[] = Object.freeze([...PERMISSOES_PLATAFORMA]);
+
+/**
  * `GET /v1/plataforma/auth/eu`. `deve_trocar_senha`: a senha provisória do operador.sh (ou a temporária do "esqueci")
  * ainda não foi trocada; `motivo_troca` (opcional, T-0076): qual das duas (`MOTIVOS_TROCA_SENHA`).
+ * `permissoes` (opcional, v0.3.33, campo compatível): o que o menu mostra (`PERMISSOES_PLATAFORMA`). Ausente = API anterior,
+ * e a apps/web mostra o menu inteiro, como antes.
  * `superadmin.email` (opcional, v0.3.33, campo compatível): o e-mail do próprio superadmin da sessão, para o "Meu
  * perfil"; nunca em log. Ausente = API anterior ou leitura indisponível.
  */
@@ -254,6 +267,7 @@ export const EuPlataforma = z.object({
   deve_trocar_senha: z.boolean(),
   motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
   sessao_expira_em: Instante,
+  permissoes: z.array(z.enum(PERMISSOES_PLATAFORMA)).optional(),
 });
 export type EuPlataforma = z.infer<typeof EuPlataforma>;
 

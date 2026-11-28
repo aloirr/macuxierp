@@ -13,7 +13,7 @@
  *   A marca da temporária (`marcaTemporaria`) vai no começo do próprio token; `superadmin_trocar_senha` zera a temporária.
  */
 import { randomBytes } from 'node:crypto';
-import { erros, sha256Hex, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
+import { erros, sha256Hex, type LinhaEquipeBanco, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
@@ -190,6 +190,17 @@ export class ServicoPlataforma {
    */
   recusarComCustoIgual(senha: string): Promise<never> {
     return this.custoIgual.recusar(senha, 0, erros.loginInvalido);
+  }
+
+  /**
+   * Menu "Acesso" (v0.3.33, T-0140): a equipe Macuxi ERP pela `plataforma.equipe_listar()` (0092, banco-dados; SECURITY
+   * DEFINER, só `macuxierp_config`, sessão de superadmin exigida no banco, com a situação já calculada), na ordem do banco. Só leitura; nome e e-mail
+   * nunca vão para log.
+   */
+  async equipeListar(sessao: SessaoPlataforma): Promise<LinhaEquipeBanco[]> {
+    return this.banco.comPlataforma(sessao, (tx) =>
+      tx.consultar<LinhaEquipeBanco>('SELECT id, nome, email, situacao, ultimo_acesso FROM plataforma.equipe_listar()'),
+    );
   }
 
   /**

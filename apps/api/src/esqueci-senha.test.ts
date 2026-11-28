@@ -25,6 +25,9 @@ import {
   type BancoPlataformaComLogin,
   type Transacao,
   ContaBloqueadaResposta,
+  EquipeMacuxi,
+  EuPlataforma,
+  PERMISSOES_SUPERADMIN,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, BancoMemoria, FilaDeTrabalhosMemoria, OutboxMemoria, RelogioFixo, tenantDaTx } from '@macuxierp/platform-sdk/testes';
 import type { InjectOptions } from 'fastify';
@@ -85,6 +88,10 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
   readonly sessoes: { token_hash: string; superadmin_id: string; expira_em: Date; sessao_id: string }[] = [];
   /** Força o consumo a perder a corrida (outra sessão consumiu antes). */
   perderCorrida = false;
+  /** v0.3.33: a 0092 ainda não aplicada (42883). */
+  equipeFalha = false;
+  /** v0.3.33: `ultimo_acesso` por superadmin, como a 0092 devolve. */
+  readonly ultimoAcesso = new Map<string, Date>();
   /** Simula a função do e-mail ainda não migrada (42883 undefined_function). */
   semFuncaoEmail = false;
   constructor(
@@ -135,6 +142,20 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
           this.sessaoAtual = s.superadmin_id;
           return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em }] as L[];
         }
+        case 'equipe_listar':
+          // 0092 (v0.3.33, mockada até entrar no main): exige a sessão de superadmin, como no banco.
+          if (!this.sessaoAtual) throw Object.assign(new Error('sessão de superadmin inválida'), { code: 'MXS01' });
+          if (this.equipeFalha) throw Object.assign(new Error('função inexistente'), { code: '42883' });
+          return [...this.contas]
+            .sort((a, b) => a.nome.localeCompare(b.nome))
+            .map((c) => ({
+              id: c.id,
+              nome: c.nome,
+              email: c.email,
+              // a mesma ordem do CASE da 0092
+              situacao: !c.ativo ? 'inativo' : c.bloqueado_ate && c.bloqueado_ate > this.relogio.agora() ? 'bloqueado' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo',
+              ultimo_acesso: this.ultimoAcesso.get(c.id) ?? null,
+              senha_hash: c.senha_hash, senha_temporaria_hash: c.senha_temporaria_hash, totp_segredo: 'segredo-do-dublê', mfa_ativo: true })) as L[];
         case 'superadmin_senha_atual':
           return [{ h: this.conta(this.sessaoAtual).senha_hash }] as L[];
         case 'superadmin_email_da_sessao':
@@ -885,5 +906,60 @@ describe('hotfix: a temporária entra com a conta travada e zera a trava', () =>
     expect(m.plataforma.chamadas).not.toContain('superadmin_registrar_falha');
     expect(m.plataforma.chamadas).not.toContain('superadmin_consumir_temporaria');
     expect(m.plataforma.sessoes).toHaveLength(0);
+  });
+});
+
+describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permissões do /auth/eu', () => {
+  const lerEquipe = (m: Montado, cookieConfig?: string) =>
+    m.app.inject({ url: '/v1/plataforma/equipe', ...(cookieConfig ? { cookies: { [COOKIE_CONFIG]: cookieConfig } } : {}) });
+
+  it('sem sessão é 401; com sessão, a lista no contrato EquipeMacuxi, com no-store, situação e último acesso, sem hash', async () => {
+    const m = await montar();
+    expect((await lerEquipe(m)).statusCode).toBe(401);
+    const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
+    m.plataforma.ultimoAcesso.set(SA, new Date('2026-11-23T14:00:00Z'));
+    m.sa.bloqueado_ate = new Date(INICIO.getTime() + 60_000);
+    const r = await lerEquipe(m, cfg);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(EquipeMacuxi.parse(r.json())).toEqual(r.json());
+    expect(r.json()).toEqual({
+      usuarios: [
+        { id: SA, nome: 'Operação', email: EMAIL_SA, situacao: 'bloqueado', ultimo_acesso_em: '2026-11-23T14:00:00.000Z' },
+        { id: SA_INATIVO, nome: 'Operação', email: 'antigo@exemplo.com', situacao: 'inativo', ultimo_acesso_em: null },
+      ],
+    });
+    for (const proibido of ['senha_hash', 'senha_temporaria', 'totp', 'mfa', 'segredo', 'em_breve']) expect(r.body).not.toContain(proibido);
+  });
+
+  it('troca de senha pendente é 403 TROCAR_SENHA, sem ler a equipe', async () => {
+    const m = await montar();
+    m.sa.deve_trocar_senha = true;
+    const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
+    const r = await lerEquipe(m, cfg);
+    expect(r.statusCode).toBe(403);
+    expect(r.json().codigo).toBe(CODIGO_TROCAR_SENHA);
+    expect(m.plataforma.chamadas).not.toContain('equipe_listar');
+  });
+
+  it('falha do banco (0092 ausente) é 500 ERRO_INTERNO; o log não tem nome nem e-mail da equipe', async () => {
+    const m = await montar();
+    const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
+    expect((await lerEquipe(m, cfg)).statusCode).toBe(200);
+    m.plataforma.equipeFalha = true;
+    const r = await lerEquipe(m, cfg);
+    expect(r.statusCode).toBe(500);
+    expect(r.json().codigo).toBe('ERRO_INTERNO');
+    const tudo = m.logs.join('\n');
+    expect(tudo).toContain('"modulo":"plataforma"');
+    for (const proibido of [EMAIL_SA, 'antigo@exemplo.com', 'Operação']) expect(tudo).not.toContain(proibido);
+  });
+
+  it('o /auth/eu do superadmin traz as três permissões (PERMISSOES_SUPERADMIN), no contrato EuPlataforma', async () => {
+    const m = await montar();
+    const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
+    const eu = (await m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cfg } })).json();
+    expect(eu.permissoes).toEqual([...PERMISSOES_SUPERADMIN]);
+    expect(EuPlataforma.parse(eu)).toEqual(eu);
   });
 });
