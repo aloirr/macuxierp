@@ -68,8 +68,14 @@ export interface LinhaEquipeBanco {
   ultimo_acesso: Date | string | null;
 }
 
+/** E-mail gravado fora do `EmailUsuario` (cadastro antigo) sai omitido só naquela linha, sem derrubar a lista (como o /eu). */
+function emailDaLinha(email: string): { email?: string } {
+  const r = EmailUsuario.safeParse(email);
+  return r.success ? { email: r.data } : {};
+}
+
 /**
- * Monta o candidato a `UsuarioEquipe` só com os campos do contrato, com o e-mail só quando `verEmail`. A situação ainda é
+ * Monta o candidato a `UsuarioEquipe` só com os campos do contrato, com o e-mail só quando `verEmail` e válido. A situação ainda é
  * texto do banco: quem chama valida pelo `EquipeMacuxi`.
  */
 export function usuarioEquipeDaLinha(
@@ -79,7 +85,7 @@ export function usuarioEquipeDaLinha(
   return {
     id: l.id,
     nome: l.nome,
-    ...(o.verEmail ? { email: l.email } : {}),
+    ...(o.verEmail ? emailDaLinha(l.email) : {}),
     situacao: l.situacao,
     ultimo_acesso_em: l.ultimo_acesso === null ? null : new Date(l.ultimo_acesso).toISOString(),
   };

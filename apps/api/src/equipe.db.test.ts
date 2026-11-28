@@ -73,7 +73,16 @@ describe.skipIf(!PG_DISPONIVEL)('v0.3.33 (T-0140): GET /v1/plataforma/equipe no 
     expect(bloqueada.statusCode).toBe(403);
     expect(bloqueada.json().codigo).toBe('TROCAR_SENHA');
 
+    // Revisão da v0.3.33: e-mail antigo que o banco aceita (0033: só '%_@_%') e o EmailUsuario não (sem ponto) sai
+    // omitido só naquela linha; a lista segue 200 com os outros e-mails.
+    const antigo = await inserir('sa-antigo@sem-ponto', 'Davi Antigo');
+    const comAntigo = await app.inject({ url: '/v1/plataforma/equipe', cookies: { [COOKIE_CONFIG]: cfg } });
+    expect(comAntigo.statusCode, comAntigo.body).toBe(200);
+    const linhas = comAntigo.json<EquipeMacuxi>().usuarios;
+    expect(linhas.find((u) => u.id === antigo)).toEqual({ id: antigo, nome: 'Davi Antigo', situacao: 'ativo', ultimo_acesso_em: null });
+    expect(linhas.find((u) => u.id === sa)?.email).toBe(EMAIL_SA);
+
     const tudo = logs.join('\n');
-    for (const proibido of [EMAIL_SA, EMAIL_INATIVO, EMAIL_TROCA]) expect(tudo).not.toContain(proibido);
+    for (const proibido of [EMAIL_SA, EMAIL_INATIVO, EMAIL_TROCA, 'sa-antigo@sem-ponto']) expect(tudo).not.toContain(proibido);
   });
 });

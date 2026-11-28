@@ -43,6 +43,15 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(Object.keys(EquipeMacuxi.shape)).toEqual(['usuarios']);
   });
 
+  it('revisão v0.3.33: e-mail antigo fora do EmailUsuario sai omitido só naquela linha, e a lista segue válida', () => {
+    const boa = { id: usuario.id, nome: 'Operação', email: 'Ops@Exemplo.com', situacao: 'ativo', ultimo_acesso: null };
+    const antiga = { ...boa, id: '55555555-5555-4555-8555-555555555555', email: 'sem-arroba' };
+    const lista = EquipeMacuxi.parse({ usuarios: [boa, antiga].map((l) => usuarioEquipeDaLinha(l, { verEmail: true })) });
+    expect(lista.usuarios[0]!.email).toBe('ops@exemplo.com');
+    expect(lista.usuarios[1]).not.toHaveProperty('email');
+    expect(lista.usuarios[1]!.id).toBe(antiga.id);
+  });
+
   it(`EquipeMacuxi: até ${LIMITE_EQUIPE} usuários`, () => {
     expect(EquipeMacuxi.parse({ usuarios: [] }).usuarios).toEqual([]);
     expect(() => EquipeMacuxi.parse({ usuarios: Array.from({ length: LIMITE_EQUIPE + 1 }, () => usuario) })).toThrow();
