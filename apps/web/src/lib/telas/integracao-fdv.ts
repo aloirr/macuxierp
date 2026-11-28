@@ -2,8 +2,8 @@
  * Adaptador da lista "Envios ao FDV" (T-0011): a lista de lotes é o descritor do módulo (`paginaLotes`); aqui só viram os tipos
  * do renderizador genérico, com o horário no fuso da empresa. A tela principal (monitor) não é lista: tem componente próprio.
  */
-import { EntidadeHub, EstadoLote } from '@macuxierp/integracao-fdv/contracts';
-import { PAGINAS_INTEGRACAO_FDV, ROTULO_ENTIDADE, ROTULO_ESTADO_LOTE, paginaLotes } from '@macuxierp/integracao-fdv/web';
+import { EntidadeHub } from '@macuxierp/integracao-fdv/contracts';
+import { PAGINAS_INTEGRACAO_FDV, OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ENTIDADE, paginaLotes } from '@macuxierp/integracao-fdv/web';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import type { FiltroTela, TelaDescrita, TelaLista } from '../descritor/tipos';
 
@@ -12,7 +12,7 @@ const INSTANTES = new Set(['enviado_em', 'concluido_em']);
 
 const FILTROS: readonly FiltroTela[] = [
   { chave: 'entidade', rotulo: 'Cadastro', tipo: 'selecao', opcoes: EntidadeHub.options.map((e) => ({ valor: e, rotulo: ROTULO_ENTIDADE[e] })) },
-  { chave: 'estado', rotulo: 'Situação', tipo: 'selecao', opcoes: EstadoLote.options.map((e) => ({ valor: e, rotulo: ROTULO_ESTADO_LOTE[e] })) },
+  { chave: 'estado', rotulo: 'Situação', tipo: 'selecao', opcoes: OPCOES_FILTRO_ESTADO_LOTE },
 ];
 
 const COLUNAS_NUMERICAS = new Set(['registros', 'aceitos', 'com_erro', 'tentativas']);
