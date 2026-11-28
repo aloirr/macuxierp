@@ -29,6 +29,13 @@ describe('IPI do item (calc_ipi do fiscal → imposto.IPI do emissor)', () => {
     const r = item({ ...ipiRegra, ipi: { cst: '99' } });
     expect(r.ok && r.item.imposto.IPI?.cEnq).toBe('999');
   });
+  it('RN-FIS-05: IPI por unidade (CST 50) monta IPITrib com qUnid e vUnid em 4 casas e vIPI, sem vBC nem pIPI', () => {
+    const r = item({ ...ipiRegra, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 7 }, ipi: { cst: '50', c_enq: '301', v_bc: 0, p_ipi: 0, q_unid: 21_235, v_unid: 33_300, v_ipi: 7 } });
+    const ipi = r.ok ? r.item.imposto.IPI : undefined;
+    expect(ipi).toEqual({ cEnq: '301', IPITrib: { CST: '50', qUnid: '2.1235', vUnid: '3.3300', vIPI: 7 } });
+    expect(ipi?.IPITrib).not.toHaveProperty('vBC');
+    expect(ipi?.IPITrib).not.toHaveProperty('pIPI');
+  });
   it('RN-FIS-05: CST não tributada (IPINT) sem valor passa; com valor é violação', () => {
     const nt = item({ regra_aplicada: { st: false, ipi: true }, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 0 }, ipi: { cst: '53' } });
     expect(nt.ok && nt.item.imposto.IPI).toEqual({ cEnq: '999', IPINT: { CST: '53' } });
