@@ -575,7 +575,7 @@ export const AplicarCatalogoEntrada = z.object({ confirmo: z.literal(true) });
 export type AplicarCatalogoEntrada = z.infer<typeof AplicarCatalogoEntrada>;
 
 /** `fiscal.regra.alterada@1`: sem dado pessoal; o consumidor relê a regra pela API se precisar do conteúdo. */
-export const NOME_EVENTO_REGRA_ALTERADA = 'fiscal.regra.alterada' as const;
+export const NOME_EVENTO_REGRA_ALTERADA = 'fiscal.regra.alterada@1' as const;
 export const RegraAlteradaV1 = z.object({
   regra_id: z.string().uuid(),
   acao: z.enum(['criada', 'alterada', 'excluida', 'aplicada_do_catalogo']),

@@ -53,10 +53,10 @@ describe('botão Log do /config (T-0086)', () => {
   it('a faixa mostra o motivo do cadastro, menos o de erros por linha (a tabela já mostra)', () => {
     expect(renderToStaticMarkup(<CorpoLog log={log({ motivo: 'lote_falhou' })} fuso="America/Manaus" entidade="cliente" />)).toContain('O último envio falhou.');
   });
-  it('🟡 marca: "O último envio falhou." é caixa de erro (alerta); os outros motivos seguem em aviso; o selo Falhou é erro', () => {
+  it('🟡 marca: "O último envio falhou." é caixa de erro (alerta); os outros motivos seguem em aviso; o selo Com erro é erro', () => {
     const falhou = renderToStaticMarkup(<CorpoLog log={log({ motivo: 'lote_falhou', envios: [{ em: '2026-11-24T19:00:00.000Z', origem: 'ciclo', situacao: 'falhou', registros: 10, com_erro: 0 }] })} fuso="America/Manaus" entidade="cliente" />);
     expect(falhou).toMatch(/<p class="faixa-erro" role="alert">O último envio falhou\.<\/p>/);
-    expect(falhou).toMatch(/<span class="selo selo-erro">Falhou<\/span>/);
+    expect(falhou).toMatch(/<span class="selo selo-erro">Com erro<\/span>/);
     const licenca = renderToStaticMarkup(<CorpoLog log={log({ motivo: 'licenca_erp' })} fuso="America/Manaus" entidade="cliente" />);
     expect(licenca).toMatch(/<p class="faixa-aviso" role="status">/);
     expect(licenca).not.toContain('faixa-erro');

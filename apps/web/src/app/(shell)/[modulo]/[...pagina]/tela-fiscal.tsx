@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { RegraDetalhe, FonteRegra } from '@macuxierp/fiscal/contracts';
-import { CAMPOS_REGRA, ROTULO_TRIBUTO, opcoesDoCampo, paginaRegras, textoPercentual, valoresDaRegra } from '@macuxierp/fiscal/web';
+import { CAMPOS_REGRA, ROTULO_COLUNA, ROTULO_TRIBUTO, TIPOS_CLIENTE, opcoesDoCampo, paginaRegras, textoPercentual, valoresDaRegra } from '@macuxierp/fiscal/web';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { DadosInvalidos, buscarRegistro, ehFalhaDeSessao, getValidado } from '@/lib/api';
 import { falhaDaTela } from '@/lib/falha-tela';
@@ -66,7 +66,6 @@ async function detalheDaRegra(id: string, acesso: string) {
 }
 
 const CAMPOS_VALE = ['ncm', 'cfop', 'uf_origem', 'uf_destino', 'tipo_cliente', 'crt'] as const;
-const TIPOS_CLIENTE = [{ valor: 'contribuinte', rotulo: 'Contribuinte' }, { valor: 'isento', rotulo: 'Isento' }, { valor: 'nao_contribuinte', rotulo: 'Não contribuinte' }];
 
 /**
  * "Qual regra vale" (RN-FIS-01): a consulta fica na URL (`vale_ncm`, `vale_cfop`...), então funciona sem JavaScript e a resposta é a da API
@@ -134,7 +133,7 @@ export async function QualRegraVale({ acesso, rota, busca }: { acesso: string; r
         {campo('uf_origem', 'UF origem', 2, opcoesSemVazia('uf_origem'))}
         {campo('uf_destino', 'UF destino', 2, opcoesSemVazia('uf_destino'))}
         {campo('tipo_cliente', 'Cliente', 2, TIPOS_CLIENTE)}
-        {campo('crt', 'Regime (CRT)', 2, opcoesSemVazia('crt'))}
+        {campo('crt', ROTULO_COLUNA.crt, 2, opcoesSemVazia('crt'))}
         <div className="barra-acoes barra-bloco"><button className="mx-botao-secundario" type="submit">Consultar</button></div>
       </form>
     </section>

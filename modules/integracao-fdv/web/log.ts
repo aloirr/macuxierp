@@ -31,8 +31,8 @@ export const ROTULO_ORIGEM_LOG: Readonly<Record<OrigemEnvioFdv, string>> = { cic
 export const ROTULO_SITUACAO_LOG: Readonly<Record<EnvioLogFdv['situacao'], { texto: string; tom: 'sucesso' | 'aviso' | 'erro' | 'neutro' }>> = {
   enviando: { texto: 'Enviando…', tom: 'neutro' },
   concluido: { texto: 'Concluído', tom: 'sucesso' },
-  com_erros: { texto: 'Com erros', tom: 'aviso' },
-  falhou: { texto: 'Falhou', tom: 'erro' },
+  com_erros: { texto: 'Com erro', tom: 'aviso' },
+  falhou: { texto: 'Com erro', tom: 'erro' },
 };
 
 export interface LinhaErroLog {
