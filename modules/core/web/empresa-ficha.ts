@@ -11,8 +11,6 @@ export interface CampoFicha {
   /** Largura na grade de 12 colunas; o campo curto (IE) fica em 1 a 2. */
   colunas: 1 | 2 | 3 | 4;
   valor: string;
-  /** Dado só de leitura vira texto, não caixa de campo (o CNPJ amarra o A1 e não muda por aqui). */
-  somenteLeitura: boolean;
 }
 
 export interface BlocoFicha {
@@ -28,11 +26,11 @@ export function fichaEmpresa(empresa: Empresa, ambientes: readonly Pick<Ambiente
     id: 'dados',
     titulo: 'Dados da empresa',
     campos: [
-      { nome: 'razao_social', rotulo: 'Razão social', colunas: 4, valor: empresa.razao_social, somenteLeitura: false },
-      { nome: 'nome_fantasia', rotulo: 'Nome fantasia', colunas: 3, valor: empresa.nome_fantasia ?? '', somenteLeitura: false },
-      { nome: 'cnpj', rotulo: 'CNPJ', colunas: 2, valor: formatarCnpj(empresa.cnpj), somenteLeitura: true },
-      { nome: 'ie', rotulo: 'IE', colunas: 1, valor: empresa.ie ?? '', somenteLeitura: false },
-      { nome: 'fuso', rotulo: 'Fuso horário', colunas: 2, valor: empresa.fuso, somenteLeitura: false },
+      { nome: 'razao_social', rotulo: 'Razão social', colunas: 4, valor: empresa.razao_social },
+      { nome: 'nome_fantasia', rotulo: 'Nome fantasia', colunas: 3, valor: empresa.nome_fantasia ?? '' },
+      { nome: 'cnpj', rotulo: 'CNPJ', colunas: 2, valor: formatarCnpj(empresa.cnpj) },
+      { nome: 'ie', rotulo: 'IE', colunas: 1, valor: empresa.ie ?? '' },
+      { nome: 'fuso', rotulo: 'Fuso horário', colunas: 2, valor: empresa.fuso },
     ],
   };
   return {
