@@ -42,7 +42,7 @@ describe('v0.3.24: aba Dados, seção "ERP → Macuxi FDV" (a tabela saiu da aba
     const h = render();
     expect(h).not.toContain('<h2'); // o título da ligação é do cartão (ligacao.tsx)
     // regra 11: o campo é curto na grade de 12; regra 12: o Salvar e o Zerar pedidos ficam numa barra só, no pé do bloco
-    expect(h).toMatch(/<form[^>]*class="formulario"[^>]*><label class="campo campo-curto"><span>Registros por lote<\/span>/);
+    expect(h).toMatch(/<form[^>]*class="formulario"[^>]*><label class="campo campo-2"><span>Registros por lote<\/span>/);
     expect(h).not.toMatch(/campo-com-botao|form-lote/);
     expect(h.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
     expect(h).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Salvar<\/button><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);

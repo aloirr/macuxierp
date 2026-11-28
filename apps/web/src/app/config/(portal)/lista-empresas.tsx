@@ -89,7 +89,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
         </Link>
       ),
     },
-    { id: 'codigo', titulo: 'Código', celula: (e) => <span className="codigo">{codigoExibido(e)}</span> },
+    { id: 'codigo', titulo: 'Código', celula: (e) => codigoExibido(e) },
     { id: 'cnpj', titulo: 'CNPJ', celula: (e) => <span className="sem-quebra">{e.cnpj ? formatarDocumento(e.cnpj) : AUSENTE}</span> },
     { id: 'situacao', titulo: 'Situação', celula: (e) => <SeloSituacao situacao={e.situacao} /> },
     { id: 'fdv', titulo: 'Macuxi FDV', celula: (e) => (temFdv(e) ? <span className="selo selo-ativo">Sim</span> : <span className="selo selo-inativo">Não</span>) },

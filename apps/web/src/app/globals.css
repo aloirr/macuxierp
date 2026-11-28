@@ -498,6 +498,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .cartao-ligacao .formulario { margin: 0; }
 .cartao-ligacao .formulario > .campo { grid-column: span 6; }
 .cartao-ligacao .formulario > .campo.campo-curto { grid-column: span 3; }
+.cartao-ligacao .formulario > .campo.campo-2 { grid-column: span 2; } /* T-0140 R3: Registros por lote é campo curto, 2 colunas */
 .cartao-ligacao .formulario > .campo.campo-largo { grid-column: 1 / -1; }
 .cartao-ligacao .campo > span, .faixa-fdv .campo > span { color: var(--mx-cor-rotulo-destaque); font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-rotulo-dado); text-transform: uppercase; letter-spacing: .04em; } /* T-0140: rótulo de campo como o da ficha (caixa-alta, rotuloDestaque) */
 .faixa-fdv { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
@@ -505,7 +506,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .faixa-fdv select { height: var(--mx-medida-altura-campo); padding: 0 12px; width: 100%; }
 @media (max-width: 767px) { .faixa-fdv > .campo { grid-column: 1 / -1; } }
 .cartao-ligacao input, .cartao-ligacao select { height: var(--mx-medida-altura-campo); padding: 0 12px; }
-@media (max-width: 480px) { .cartao-ligacao .formulario > .campo.campo-curto { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .cartao-ligacao .formulario > .campo.campo-curto, .cartao-ligacao .formulario > .campo.campo-2 { grid-column: 1 / -1; } }
 .barra-bloco { margin: 0; align-items: center; border-top: 1px solid var(--mx-cor-borda-tabela); padding-top: 12px; }
 .barra-bloco .barra-destino { display: contents; }
 .barra-bloco .botao-direita { margin-left: auto; }

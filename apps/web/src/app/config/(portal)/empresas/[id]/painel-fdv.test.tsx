@@ -139,6 +139,12 @@ describe('T-0131 (C-6): contadores, histórico de envios e cabeçalho do Contato
     expect(h).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Atualizar<\/button><span class="apoio" data-testid="atualizado-as"[^>]*>Atualizado às 14:39<\/span><\/div>/);
     expect(h.indexOf('>Atualizar</button>')).toBeGreaterThan(h.indexOf('id="h-envios-saida"'));
   });
+  it('T-0140 R1 e R3: "Envios ao Macuxi FDV" usa os nomes da carga e Registros por lote é campo de 2 colunas', () => {
+    const h = renderLida(lida());
+    expect(h).toContain('<span>Registros por lote</span>');
+    expect(h).toMatch(/class="campo campo-2"/);
+    expect(h).not.toMatch(/>Preços</);
+  });
   it('Enviados e Aceitos lado a lado, em número pt-BR, e nenhum "Gravados"', () => {
     const h = renderLida(lida());
     expect(h).toMatch(/<dt>Enviados<\/dt><dd>12\.345<\/dd>/);

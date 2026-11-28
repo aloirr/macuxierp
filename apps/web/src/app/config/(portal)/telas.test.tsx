@@ -27,7 +27,7 @@ describe('lista de empresas', () => {
   const h = renderToStaticMarkup(<ListaEmpresas empresas={[acme, beta]} vazio="Nenhuma empresa ainda. Crie a primeira." />);
   it('colunas como a simulação 124 A (Empresa, Código, CNPJ, Situação, Macuxi FDV, Módulos, Criada em, Ações), linha com rótulo "Abrir empresa <código>"', () => {
     expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Empresa', 'Código', 'CNPJ', 'Situação', 'Macuxi FDV', 'Módulos', 'Criada em', '']);
-    expect(h).toContain('<span class="codigo">AM2808</span>'); // o código é texto; o link é o nome
+    expect(h).toContain('AM2808'); expect(h).not.toContain('class="codigo"'); // o código é texto; o link é o nome
     expect(h).toContain('Abrir empresa AM2808');
     expect(h).toMatch(/<a [^>]*href="\/config\/empresas\/11111111-1111-4111-8111-111111111111"[^>]*>Acme Ltda<\/a>/);
     expect(h).toContain('tabela-rolavel com-sinal-rolagem');

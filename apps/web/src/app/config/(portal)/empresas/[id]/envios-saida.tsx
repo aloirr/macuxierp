@@ -4,6 +4,7 @@ import { ROTULO_ENTIDADE, ROTULO_ESTADO_LOTE } from '@macuxierp/integracao-fdv/w
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import type { ReactNode } from 'react';
+import { NOME_IGUAL_A_CARGA } from '@/lib/config/integracao-fdv';
 import { AVISO_ENVIOS_CORTADOS } from '@/lib/config/ligacoes';
 
 /** Selo padrão da Situação: concluído é o ativo, com erros é o de aviso, falha e recusa o de erro; o resto, o neutro. */
@@ -19,7 +20,7 @@ export function EnviosSaida({ saida, fuso, barra, retorno }: { saida: LigacaoSai
   const nulo = (n: number | null) => (n === null ? '—' : n);
   const colunas: ColunaTabela<EnvioLigacao>[] = [
     { id: 'quando', titulo: 'Quando', tipo: 'data', celula: (e) => { const q = quando(e); return q ? formatarDataHora(q, fuso) : '—'; } },
-    { id: 'cadastro', titulo: 'Cadastro', celula: (e) => ROTULO_ENTIDADE[e.entidade] },
+    { id: 'cadastro', titulo: 'Cadastro', celula: (e) => NOME_IGUAL_A_CARGA[e.entidade] ?? ROTULO_ENTIDADE[e.entidade] },
     { id: 'estado', titulo: 'Situação', celula: (e) => <span className={`selo ${SELO_ESTADO[e.estado] ?? 'selo-inativo'}`}>{ROTULO_ESTADO_LOTE[e.estado]}</span> },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (e) => e.registros },
     { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', celula: (e) => nulo(e.aceitos) },

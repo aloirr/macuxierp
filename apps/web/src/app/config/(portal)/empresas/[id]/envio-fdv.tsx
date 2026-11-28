@@ -127,7 +127,7 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
   return (
     <div className="envio-fdv">
       <form id={idLimite} className="formulario" noValidate aria-label="Registros por lote" onSubmit={(ev) => { ev.preventDefault(); salvarLimite(ev.currentTarget); }}>
-        <label className="campo campo-curto">
+        <label className="campo campo-2">
           <span>Registros por lote</span>
           <input name="limite_registros_lote" type="number" inputMode="numeric" min={1} max={LIMITE_REGISTROS_LOTE_FDV} step={1} defaultValue={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} aria-invalid={campos.limite_registros_lote ? true : undefined} aria-describedby={campos.limite_registros_lote ? 'erro-limite-lote' : undefined} />
         </label>

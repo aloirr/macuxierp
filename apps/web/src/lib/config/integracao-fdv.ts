@@ -27,7 +27,7 @@ export interface LinhaCadastroFdv extends LinhaBaseFdv {
 }
 
 /** T-0140: o mesmo nome do cadastro nas tabelas dos dois lados (a carga do cliente diz "Tabelas de preço" e "Unidades (opcional)"). */
-const NOME_IGUAL_A_CARGA: Readonly<Partial<Record<EntidadeEnvioFdv, string>>> = { preco: 'Tabelas de preço', produto_unidade: 'Unidades (opcional)' };
+export const NOME_IGUAL_A_CARGA: Readonly<Partial<Record<string, string>>> = { preco: 'Tabelas de preço', produto_unidade: 'Unidades (opcional)' };
 
 export function linhasCadastros(d: IntegracaoFdvPlataforma, fuso: string): LinhaCadastroFdv[] {
   return d.cadastros.map((c) => ({

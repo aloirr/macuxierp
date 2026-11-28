@@ -62,7 +62,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         <h1>{empresa.nome}</h1>
         <SeloSituacao situacao={empresa.situacao} />
       </div>
-      <p className="apoio">Código: <span className="codigo">{codigoExibido(empresa)}</span> · {textoCriadaEm(empresa)}</p>
+      <p className="apoio">Código: {codigoExibido(empresa)} · {textoCriadaEm(empresa)}</p>
       {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Ligue os módulos e crie o 1º administrador.</p>}
       <nav className="abas-texto" aria-label="Abas da empresa">
         <a href={base} aria-current={naIntegracao ? undefined : 'page'}>Empresa</a>

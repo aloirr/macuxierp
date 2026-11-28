@@ -73,3 +73,4 @@
 2026-11-28 — T-0140 — Config com menu lateral em acordeão (Empresas, Integrações > Macuxi FDV > Integração e acesso), Meu perfil em colunas, aba de integração (ordem cliente → FDV, "Com erro", "Sem contato", diálogo de reenvio RD-2443)
 2026-11-28 — v0.3.33 apps-B — RD-2437, 2439, 2441, item 5 da Qual regra vale, If-Match no DELETE da regra; RD-2440 pendente do designer-ux
 2026-11-28 — T-0140 — Correção da marca: aba da empresa só com Cliente → ERP; FDV em Integrações > Macuxi FDV > Integração e acesso (empresa escolhida); nomes iguais, Salvar principal, rótulos em caixa-alta, chave sem fonte de código
+2026-11-28 — T-0140 — Marca R1 a R3: nomes da carga em Envios ao FDV, código sem fonte de código, Registros por lote em 2 colunas
