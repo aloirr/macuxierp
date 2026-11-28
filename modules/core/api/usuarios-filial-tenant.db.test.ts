@@ -18,7 +18,7 @@ describe.skipIf(!PG_DISPONIVEL)('RN-CORE-40: filial do usuário no BKO com a 009
   let alheia: string;
   let morta: string;
   let usuario: string;
-  const plugin = criarPluginCore({ repo: new RepositorioCoreSql(), hashSenha: async () => 'hash-de-teste' } as never);
+  const plugin = criarPluginCore({ repo: new RepositorioCoreSql(), hashSenha: async () => 'x' } as never);
 
   const filial = async (tenant: string, cnpj: string, excluida = false): Promise<string> => {
     const { rows } = await b.admin.query(
@@ -65,7 +65,7 @@ describe.skipIf(!PG_DISPONIVEL)('RN-CORE-40: filial do usuário no BKO com a 009
     usuario = randomUUID();
     await b.admin.query(
       `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, deve_trocar_senha)
-       VALUES ($1, $2, 'rn40.adm@exemplo.test', 'Admin Teste', 'h', 'administrador', $3, false)`,
+       VALUES ($1, $2, 'rn40.adm@exemplo.test', 'Admin Teste', '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv', 'administrador', $3, false)`,
       [usuario, T1, [minha]],
     );
   }, 120_000);
