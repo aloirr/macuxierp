@@ -53,10 +53,11 @@ describe.skipIf(!PG_DISPONIVEL)('cadastro de regras fiscais (PostgreSQL real)', 
     const nova = await app.comTenant(A, (tx) => repositorioRegrasSql(tx).atualizar(c.id, entrada({ ncm_prefixo: '4404', versao: '2026.9', vigencia_inicio: '2026-03-01' }), c.updated_at, HOJE));
     expect(nova).toMatchObject({ versao: '2026.9' });
     expect(await app.comTenant(A, (tx) => repositorioRegrasSql(tx).atualizar(c.id, entrada({ ncm_prefixo: '4404', vigencia_inicio: '2026-03-01' }), c.updated_at, HOJE))).toBe('conflito');
-    const excluida = await app.comTenant(A, (tx) => repositorioRegrasSql(tx).excluir(c.id, HOJE));
-    expect(excluida?.id).toBe(c.id);
+    expect(await app.comTenant(A, (tx) => repositorioRegrasSql(tx).excluir(c.id, c.updated_at, HOJE))).toBe('conflito');
+    const excluida = await app.comTenant(A, (tx) => repositorioRegrasSql(tx).excluir(c.id, (nova as { updated_at: string }).updated_at, HOJE));
+    expect(excluida).toMatchObject({ id: c.id });
     expect(await app.comTenant(A, (tx) => repositorioRegrasSql(tx).obter(c.id, HOJE))).toBeNull();
-    expect(await app.comTenant(A, (tx) => repositorioRegrasSql(tx).excluir(c.id, HOJE))).toBeNull();
+    expect(await app.comTenant(A, (tx) => repositorioRegrasSql(tx).excluir(c.id, c.updated_at, HOJE))).toBeNull();
   });
   it('RN-FIS-01: mesmos filtros e mesmo início de vigência é 409 (cadastro repetido); situação filtra por data civil', async () => {
     await app.comTenant(A, (tx) => repositorioRegrasSql(tx).inserir(entrada({ ncm_prefixo: '5505', vigencia_inicio: '2026-04-01', vigencia_fim: '2026-06-30' }), HOJE));

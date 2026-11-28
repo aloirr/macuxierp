@@ -28,7 +28,7 @@ function memoria(inicial: RegraDetalhe[] = [], modelos: CatalogoRegra[] = []) {
       itens.set(id, d);
       return d;
     },
-    async excluir(id) { const a = itens.get(id) ?? null; itens.delete(id); return a; },
+    async excluir(id, ifMatch) { const a = itens.get(id) ?? null; if (a && a.updated_at !== ifMatch) return 'conflito'; itens.delete(id); return a; },
   };
   const catalogo: RepositorioCatalogo = {
     async listar() { return modelos; },
@@ -132,10 +132,15 @@ describe('PUT e DELETE /regras/:id', () => {
     const { c, eventos } = ctx();
     expect((await falha(chamar(deps, 'GET', '/regras/:id', { c, params: { id: '00000000-0000-4000-8000-0000000000ff' } }))).status).toBe(404);
     expect((await falha(chamar(deps, 'GET', '/regras/:id', { c, params: { id: 'x' } }))).status).toBe(404);
-    expect((await chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } })).status).toBe(204);
+    const sem = await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } }));
+    expect(sem.status).toBe(400);
+    const velho = await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': '"2020-01-01T00:00:00.000Z"' } }));
+    expect(velho.status).toBe(409);
+    expect(itens.size).toBe(1);
+    expect((await chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': `"${r.updated_at}"` } })).status).toBe(204);
     expect(itens.size).toBe(0);
     expect(RegraAlteradaV1.parse(eventos[0]?.payload)).toMatchObject({ acao: 'excluida', regra_id: r.id });
-    expect((await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id } }))).status).toBe(404);
+    expect((await falha(chamar(deps, 'DELETE', '/regras/:id', { c, params: { id: r.id }, cabecalhos: { 'if-match': `"${r.updated_at}"` } }))).status).toBe(404);
   });
 });
 
