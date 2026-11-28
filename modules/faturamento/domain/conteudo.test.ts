@@ -1,21 +1,23 @@
+import { criarEmissorNFe } from '@macuxierp/nfe-emissor';
 import { describe, expect, it } from 'vitest';
 import { notaParaEmissaoDe, type ConteudoNota, type IdentidadeNota } from './conteudo';
 import { FUSO_MANAUS_MINUTOS } from './fuso';
 import { calc, itemPedido, pedidoAprovado } from './fixtures';
 import { montarNota } from './nota';
 import { montarPagamento } from './pagamento';
+import { IpiItem, type ItemResultado } from '@macuxierp/fiscal/contracts';
 
 const endereco = { logradouro: 'Rua A', numero: '10', bairro: 'Centro', municipio_ibge: '1302603', municipio_nome: 'Manaus' as string | null, uf: 'AM', cep: '69000-000' };
 const emitida_em = new Date('2026-11-21T14:30:00Z');
 
-function montar(csosn?: string, crt: 1 | 3 | 4 = 3) {
+function montar(csosn?: string, crt: 1 | 3 | 4 = 3, extra1: Partial<ItemResultado> = {}) {
   const pedido = pedidoAprovado([itemPedido(1, 20_000, 1000), itemPedido(2, 10_000, 2500)]);
   const icms = csosn ? { orig: '0' as const, csosn, p_cred_sn: 180_000, v_cred_icms_sn: 10 } : undefined;
   const r = montarNota({
     pedido,
     situacao: { status: 'aprovado', itens: [{ sequencia: 1, quantidade: 20_000, quantidade_faturada: 0 }, { sequencia: 2, quantidade: 10_000, quantidade_faturada: 0 }] },
     ambiente: 'homologacao',
-    calculo: [calc(1, icms ? { icms } : {}), calc(2, icms ? { icms } : {})],
+    calculo: [calc(1, { ...(icms ? { icms } : {}), ...extra1 }), calc(2, icms ? { icms } : {})],
   });
   if (!r.ok) throw new Error('nota');
   const pag = montarPagamento({ forma_tpag: '15', prazos_dias: [30, 60], total_centavos: r.nota.totais.vNF, emissao: emitida_em, numero: 7 });
@@ -46,6 +48,14 @@ const nota = (id: IdentidadeNota, c: ConteudoNota) => {
 };
 
 describe('NotaParaEmissao (entrada da porta EmissorNFe, em centavos, sem totais)', () => {
+  it('RN-FIS-05: IPI por unidade (CST 50) chega ao XML do emissor real com qUnid, vUnid e vIPI, sem vBC e pIPI no IPITrib', () => {
+    const { id, c } = montar(undefined, 3, { regra_aplicada: { st: false, ipi: true }, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 74 }, ipi: IpiItem.parse({ cst: '50', c_enq: '301', q_unid: 2, v_unid: 3_700, v_ipi: 74 }) });
+    // A fixture do `calc` traz PIS/COFINS de 10 e 46 sobre 1000; o emissor recalcula (1,65% e 7,6%) e confere: alinhamos o valor.
+    const n = nota(id, c);
+    const itens = n.itens.map((i) => ({ ...i, imposto: { ...i.imposto, PIS: { ...i.imposto.PIS, valor: 17 }, COFINS: { ...i.imposto.COFINS, valor: 76 } } }));
+    const xml = criarEmissorNFe().montar({ ...n, itens } as typeof n).xml;
+    expect(/<IPITrib>[\s\S]*?<\/IPITrib>/.exec(xml)?.[0]).toBe('<IPITrib><CST>50</CST><qUnid>2.0000</qUnid><vUnid>0.3700</vUnid><vIPI>0.74</vIPI></IPITrib>');
+  });
   it('RN-FAT-02: o conteúdo gravado (ida e volta por JSON) gera a mesma NotaParaEmissao', () => {
     const { id, c } = montar();
     const volta = JSON.parse(JSON.stringify(c)) as ConteudoNota;

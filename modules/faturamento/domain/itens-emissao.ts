@@ -158,6 +158,11 @@ function ipiDe(r: ItemResultado, campo: string, v: Violacao[]): Imposto['IPI'] |
   }
   const cEnq = r.ipi?.c_enq && /^\d{3}$/.test(r.ipi.c_enq) ? r.ipi.c_enq : '999';
   if ((CST_IPI_TRIB as readonly string[]).includes(cst)) {
+    const { q_unid: qUnid, v_unid: vUnid } = r.ipi ?? {};
+    if (qUnid !== undefined && vUnid !== undefined) {
+      // IPI específico, por unidade (RN-FIS-05): qUnid (número real, 4 casas) e vUnid (×10^4 → "0.0000"); vBC e pIPI não saem (TIpi, XSD 4.00).
+      return { cEnq, IPITrib: { CST: cst as (typeof CST_IPI_TRIB)[number], qUnid: qUnid.toFixed(4), vUnid: quantidade(vUnid), vIPI: regra.v_valor } };
+    }
     return { cEnq, IPITrib: { CST: cst as (typeof CST_IPI_TRIB)[number], vBC: regra.v_bc, pIPI: pct(regra.p_aliq), vIPI: regra.v_valor } };
   }
   if ((CST_IPI_NT as readonly string[]).includes(cst)) {

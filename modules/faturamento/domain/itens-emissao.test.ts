@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { itemParaEmissao } from './itens-emissao';
 import { calc, itemPedido } from './fixtures';
 import { montarNota } from './nota';
-import type { ItemResultado } from '@macuxierp/fiscal/contracts';
+import { IpiItem, type ItemResultado } from '@macuxierp/fiscal/contracts';
 
 function item(extra: Partial<ItemResultado>, cfop = '5102') {
   const pedido = { sequencia: 1, quantidade: 20_000, quantidade_faturada: 0 };
@@ -28,6 +28,13 @@ describe('IPI do item (calc_ipi do fiscal → imposto.IPI do emissor)', () => {
   it('RN-FIS-05: sem cEnq no cálculo, o enquadramento é "999"', () => {
     const r = item({ ...ipiRegra, ipi: { cst: '99' } });
     expect(r.ok && r.item.imposto.IPI?.cEnq).toBe('999');
+  });
+  it('RN-FIS-05: IPI por unidade (CST 50) monta IPITrib com qUnid e vUnid em 4 casas e vIPI, sem vBC nem pIPI', () => {
+    const r = item({ ...ipiRegra, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 707 }, ipi: IpiItem.parse({ cst: '50', c_enq: '301', q_unid: 2.1235, v_unid: 33_300, v_ipi: 707 }) });
+    const ipi = r.ok ? r.item.imposto.IPI : undefined;
+    expect(ipi).toEqual({ cEnq: '301', IPITrib: { CST: '50', qUnid: '2.1235', vUnid: '3.3300', vIPI: 707 } });
+    expect(ipi?.IPITrib).not.toHaveProperty('vBC');
+    expect(ipi?.IPITrib).not.toHaveProperty('pIPI');
   });
   it('RN-FIS-05: CST não tributada (IPINT) sem valor passa; com valor é violação', () => {
     const nt = item({ regra_aplicada: { st: false, ipi: true }, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 0 }, ipi: { cst: '53' } });
