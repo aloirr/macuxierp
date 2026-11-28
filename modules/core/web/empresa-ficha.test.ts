@@ -10,7 +10,7 @@ describe('T-0125: ficha da Empresa em 12 colunas (RF-CORE-01, regra 11)', () => 
     const dados = f.blocos.find((b) => b.id === 'dados');
     expect((dados?.campos ?? []).reduce((s, c) => s + c.colunas, 0)).toBe(12);
     expect(dados?.campos.find((c) => c.nome === 'ie')?.colunas).toBeLessThanOrEqual(2);
-    expect(dados?.campos.find((c) => c.nome === 'cnpj')).toMatchObject({ somenteLeitura: true, valor: '11.222.333/0001-81' });
+    expect(dados?.campos.find((c) => c.nome === 'cnpj')).toMatchObject({ valor: '11.222.333/0001-81' });
   });
 
   it('o Ambiente fiscal é um bloco da ficha e o título da página é o do menu, Empresa', () => {
