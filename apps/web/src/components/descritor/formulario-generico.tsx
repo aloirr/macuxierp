@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
-import { temErros } from '@/lib/descritor/formulario';
+import { errosForaDoFormulario, temErros } from '@/lib/descritor/formulario';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { telaFormulario } from '@/lib/telas';
 import type { Perfil } from '@macuxierp/platform-sdk';
@@ -78,7 +78,9 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
   const [segredo, setSegredo] = useState<{ valor: string; destino: string } | null>(null);
   const chave = useRef<EstadoChave | null>(null); // uma Idempotency-Key por formulário aberto: reenvio do mesmo corpo não duplica
 
-  const foraDosItens = Object.keys(erros).some((k) => !k.startsWith('itens.'));
+  // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
+  const orfaos = errosForaDoFormulario(erros, campos.map((c) => c.nome), Boolean(tela.itens));
+  const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
   const trocar = (nome: string, v: string) => setValores((x) => ({ ...x, [nome]: v }));
 
   async function enviar(ev: React.FormEvent) {
@@ -135,6 +137,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
   return (
     <form className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       {!tela.itens && <RegiaoErros temErro={temErros(erros) || resultado !== null} />}
+      {orfaos.length > 0 && <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultadoErro(orfaos.join(' '))} chave={chaveResultado} /></div>}
       {campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => {
         const id = `campo-${c.nome}`;
         if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
@@ -158,7 +161,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
         <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Cancelar</Link>
       </div>
       {/* 36 A: o retorno do envio fica logo abaixo da fila do botão Enviar */}
-      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
+      <ResultadoAcao resultado={orfaos.length > 0 ? null : resultado} chave={chaveResultado} />
       {segredo && <PainelSegredo titulo="Senha provisória" rotulo="Entregue esta senha à pessoa:" valor={segredo.valor} aviso={tela.avisoSegredo ?? ''} aoFechar={() => { const d = segredo.destino; setSegredo(null); router.push(d); }} />}
     </form>
   );
