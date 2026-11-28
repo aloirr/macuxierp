@@ -4,10 +4,10 @@
  * A escrita (nova, salvar, excluir e aplicar do catálogo) só aparece com `fiscal.regra.editar`. Sem dado pessoal em log.
  */
 import {
-  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, type ColunaFiscal,
+  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_COLUNA, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, type ColunaFiscal,
 } from '@macuxierp/fiscal/web';
 import { SituacaoRegra, TributoRegra } from '@macuxierp/fiscal/contracts';
-import { pode, type Perfil } from '@macuxierp/platform-sdk';
+import { UFS as SIGLAS_UF, pode, type Perfil } from '@macuxierp/platform-sdk';
 import type { AcaoVista, EntradaAcao, Escrita, FiltroTela, Linha, ResultadoAcao, TelaDescrita, TelaLista, TelaQuadro } from '../descritor/tipos';
 import { novaChave } from './comum';
 
@@ -25,25 +25,17 @@ const API_APLICAR = '/v1/fiscal/catalogo/:id/aplicar';
 type Pagina = typeof paginaRegras | typeof paginaCatalogo;
 const colunasDe = (p: Pagina): readonly ColunaFiscal<unknown>[] => p.colunas as unknown as readonly ColunaFiscal<unknown>[];
 
-/**
- * Rótulo das colunas da lista em português claro (sem sigla solta nem nome de coluna); os campos do formulário já vêm assim do módulo.
- */
-export const ROTULO_COLUNA: Readonly<Record<string, string>> = {
-  ncm_prefixo: 'NCM (produto)', crt: 'Regime (CRT)', codigo: 'Situação tributária', mva_original: 'Margem ST (MVA)', aliquota_icms: 'Alíquota ICMS',
-  tipo_cliente: 'Tipo de cliente', vigencia_inicio: 'Vigência desde', vigencia_fim: 'Vigência até', chave: 'Modelo',
-};
-
 const OPCOES_TRIBUTO = TributoRegra.options.map((t) => ({ valor: t, rotulo: ROTULO_TRIBUTO[t] }));
 const OPCOES_CRT = Object.entries(ROTULO_CRT).map(([valor, rotulo]) => ({ valor, rotulo }));
 const OPCOES_SITUACAO = SituacaoRegra.options.map((s) => ({ valor: s, rotulo: ROTULO_SITUACAO[s] }));
-const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'].map((u) => ({ valor: u, rotulo: u }));
+const UFS = SIGLAS_UF.map((u) => ({ valor: u, rotulo: u }));
 
 /** Filtros na URL: o mesmo conjunto do descritor da página. */
 const FILTROS_REGRAS: readonly FiltroTela[] = [
   { chave: 'tributo', rotulo: 'Tributo', tipo: 'selecao', opcoes: OPCOES_TRIBUTO },
   { chave: 'uf_origem', rotulo: 'UF origem', tipo: 'selecao', opcoes: UFS },
   { chave: 'uf_destino', rotulo: 'UF destino', tipo: 'selecao', opcoes: UFS },
-  { chave: 'crt', rotulo: 'Regime (CRT)', tipo: 'selecao', opcoes: OPCOES_CRT },
+  { chave: 'crt', rotulo: ROTULO_COLUNA.crt, tipo: 'selecao', opcoes: OPCOES_CRT },
   { chave: 'situacao', rotulo: 'Situação', tipo: 'selecao', opcoes: OPCOES_SITUACAO },
 ];
 const FILTROS_CATALOGO: readonly FiltroTela[] = [{ chave: 'tributo', rotulo: 'Tributo', tipo: 'selecao', opcoes: OPCOES_TRIBUTO }];
@@ -60,7 +52,7 @@ function lista(pagina: Pagina, filtrosTela: readonly FiltroTela[], extra: Partia
     tipo: 'lista',
     pagina: pagina as unknown as TelaLista['pagina'],
     filtrosTela,
-    colunas: () => colunas.map((c) => ({ id: c.id, rotulo: ROTULO_COLUNA[c.id] ?? c.titulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.id === 'titulo' ? { largura: '24rem' } : {}) })),
+    colunas: () => colunas.map((c) => ({ id: c.id, rotulo: c.titulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.id === 'titulo' ? { largura: '24rem' } : {}) })),
     linha: (item) => Object.fromEntries(colunas.map((c) => { const v = c.valor(item); return [c.id, v === null || v === undefined ? '' : String(v)]; })),
     selos: (item) => Object.fromEntries(colunas.flatMap((c) => (c.selos ? [[c.id, c.selos(item)] as const] : []))),
     ...extra,
