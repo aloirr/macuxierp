@@ -362,6 +362,41 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/fiscal/catalogo",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/fiscal/catalogo/exportar",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/fiscal/regras",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/fiscal/regras/:id",
+      "area": "bko",
+      "origem": {
+        "tipo": "lista",
+        "de": "GET /v1/fiscal/regras",
+        "campo": "itens[0].id"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/fiscal/regras/exportar",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/fiscal/regras/resolver",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/integracao-fdv/clientes-recebidos",
       "area": "bko"
     },
@@ -631,6 +666,15 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/filiais",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/integracao-fdv",
       "area": "plataforma",
       "origem": {
@@ -722,6 +766,15 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/entidades/vendedor/log",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/ligacoes",
       "area": "plataforma",
       "origem": {
         "tipo": "contexto",

@@ -24,6 +24,8 @@ import { PG_DISPONIVEL } from '../../../packages/platform-sdk/src/pg-testes';
 import { filialValida } from '../../../modules/cadastros/api/fixtures-teste';
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
+import { ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
+import { API_REGRA } from '../../../apps/web/src/lib/telas/fiscal';
 import { PAGINAS_REGISTRADAS } from '../../../apps/web/src/lib/paginas';
 import { telaDaRota } from '../../../apps/web/src/lib/telas';
 import type { ExecutorDeAcoes, TelaDescrita } from '../../../apps/web/src/lib/descritor/tipos';
@@ -154,12 +156,15 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler, id)': 'aba Integração do /config (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor, id)': 'monitor do conector na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log, id, entidade)': 'log da carga por cadastro na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log)',
+  'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, id)': 'contadores e histórico da ligação ERP → Macuxi FDV na aba Integrações (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, T-0131)',
+  'apps/web/src/lib/config/api.ts :: caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id)': 'filiais da empresa no cadastro de usuário do /config (ROTAS_USUARIOS_CONFIG.filiais, #1011)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('situacao', id)": 'aba Cargas do /config (CAMINHOS_CARGAS_PLATAFORMA.situacao)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('modelo', id, cadastro)": 'modelo da carga (CAMINHOS_CARGAS_PLATAFORMA.modelo, por cadastro)',
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/telas-quadro.tsx :: FILIAIS': 'filiais do quadro de configuração da NF-e (constante FILIAIS do telas-quadro.tsx)',
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/telas-quadro.tsx :: urlDaConfiguracaoDaFilial(f.id)': 'configuração fiscal de cada filial no quadro (urlDaConfiguracaoDaFilial)',
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv.ts :: `/v1/integracao-fdv/entidades/${encodeURIComponent(e)}/log`':
     'Log do BKO por cadastro (CAMINHOS_INTEGRACAO_FDV_TENANT.log, por ENTIDADES_ENVIO_FDV)',
+  "apps/web/src/app/(shell)/[modulo]/[...pagina]/tela-fiscal.tsx :: API_REGRA.replace(':id', id)": 'detalhe da regra fiscal (API_REGRA de lib/telas/fiscal, T-0127)',
   'apps/web/src/components/cadastros-outros/itens-preco.tsx :: `${fonte}?limite=200`': 'fontes da grade de itens da tabela de preço (filiais e produtos, literais na chamada; T-0123 lote C)',
   'apps/web/src/components/cadastros-outros/itens-preco.tsx :: apiItensPreco(id)': 'itens da tabela de preço (apiItensPreco do cadastros; T-0123 lote C)',
   "modules/integracao-fdv/web/cliente.ts :: CAMINHOS_INTEGRACAO_FDV_TENANT.log.replace('/integracao-fdv', '').replace(':entidade', encodeURIComponent(entidade))":
@@ -211,6 +216,9 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `CSV do Log do BKO (${e}, caminhoDoLogCsv)`, caminho: `/v1${CAMINHOS_INTEGRACAO_FDV_TENANT.logCsv.replace(':entidade', e)}` })),
   { origem: 'aba Integração do /config', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler}` },
   { origem: 'monitor do conector na aba Integração', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor}` },
+  { origem: 'ligações da aba Integrações (T-0131)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes}` },
+  { origem: 'filiais da empresa no cadastro de usuário do /config (#1011)', caminho: ROTAS_USUARIOS_CONFIG.filiais.caminho },
+  { origem: 'detalhe da regra fiscal (T-0127)', caminho: API_REGRA },
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `log da carga na aba Integração (${e})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log.replace(':entidade', e)}` })),
   { origem: 'aba Cargas do /config', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.situacao}` },
   ...ENTIDADES_CARGA_PORTAL.map((c) => ({ origem: `modelo da carga (${c})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.modelo.replace(':cadastro', c)}` })),
