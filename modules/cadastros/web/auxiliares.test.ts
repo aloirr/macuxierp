@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMPOS_ITEM_PRECO, camposDaTransferencia, corpoAlterarVendedor, corpoCriarCondicao, corpoCriarVendedor, corpoItemPreco, corpoLotePreco, corpoTransferencia,
-  paginaCondicoes, paginaEstoque, paginaEquipe, paginaIbge, validarItemPreco, validarTransferencia, validarVendedor,
+  paginaCest, paginaCondicoes, paginaEstoque, paginaEquipe, paginaIbge, validarItemPreco, validarTransferencia, validarVendedor,
 } from './auxiliares';
 import { formularioPrazoVazio } from './prazos';
 
@@ -49,5 +49,14 @@ describe('descritores auxiliares (T-0123)', () => {
     expect(paginaEstoque.chaves).toContain('filial_id');
     expect(paginaEquipe.chaves).toContain('filial_id');
     expect(paginaIbge.api).toBe('/v1/cadastros/oficiais/municipios');
+  });
+});
+
+describe('BKO igual ao de antes (v0.3.33)', () => {
+  it('RN-CAD-10: o CEST lista Código, Segmento, Descrição e as vigências, nessa ordem', () => {
+    expect(paginaCest.colunas.map((c) => c.titulo)).toEqual(['Código', 'Segmento', 'Descrição', 'Vigência desde', 'Vigência até']);
+  });
+  it('o estoque sem saldo diz "Nenhum saldo de estoque lançado."', () => {
+    expect(paginaEstoque.vazio?.semFiltro).toBe('Nenhum saldo de estoque lançado.');
   });
 });

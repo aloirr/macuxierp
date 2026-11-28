@@ -39,7 +39,7 @@ export const paginaEstoque = definirPaginaLista({
     { id: 'quantidade', titulo: 'Saldo', valor: (s) => formatarQuantidade(s.quantidade) },
   ],
   csv: { arquivo: 'estoque.csv' },
-  vazio: { semFiltro: 'Nenhum saldo de estoque.', comFiltro: 'Nenhum saldo com estes filtros.' },
+  vazio: { semFiltro: 'Nenhum saldo de estoque lançado.', comFiltro: 'Nenhum saldo com estes filtros.' },
 });
 
 // ---- Condições de pagamento (RF-CAD-09, RN-CAD-15) ----
@@ -139,7 +139,7 @@ const oficial = (id: string, tabela: string, arquivo: string, colunas: ColunaOfi
     vazio: { semFiltro: 'Tabela oficial sem registros vigentes.', comFiltro: 'Nada com estes filtros.' },
   });
 export const paginaNcm = oficial('oficiais-ncm', 'ncm', 'ncm.csv', [col('codigo', 'Código'), col('descricao', 'Descrição')]);
-export const paginaCest = oficial('oficiais-cest', 'cest', 'cest.csv', [col('codigo', 'Código'), col('descricao', 'Descrição'), col('segmento', 'Segmento')]);
+export const paginaCest = oficial('oficiais-cest', 'cest', 'cest.csv', [col('codigo', 'Código'), col('segmento', 'Segmento'), col('descricao', 'Descrição')]);
 export const paginaCfop = oficial('oficiais-cfop', 'cfop', 'cfop.csv', [col('codigo', 'Código'), col('descricao', 'Descrição')]);
 /** Municípios do IBGE (a tabela da API se chama `municipios`; o código é o do IBGE). */
 export const paginaIbge = oficial('oficiais-ibge', 'municipios', 'municipios-ibge.csv', [col('codigo', 'Código IBGE'), col('nome', 'Município'), col('uf', 'UF')]);
