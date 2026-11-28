@@ -5,7 +5,7 @@ import { FUSO_MANAUS_MINUTOS } from './fuso';
 import { calc, itemPedido, pedidoAprovado } from './fixtures';
 import { montarNota } from './nota';
 import { montarPagamento } from './pagamento';
-import type { ItemResultado } from '@macuxierp/fiscal/contracts';
+import { IpiItem, type ItemResultado } from '@macuxierp/fiscal/contracts';
 
 const endereco = { logradouro: 'Rua A', numero: '10', bairro: 'Centro', municipio_ibge: '1302603', municipio_nome: 'Manaus' as string | null, uf: 'AM', cep: '69000-000' };
 const emitida_em = new Date('2026-11-21T14:30:00Z');
@@ -49,7 +49,7 @@ const nota = (id: IdentidadeNota, c: ConteudoNota) => {
 
 describe('NotaParaEmissao (entrada da porta EmissorNFe, em centavos, sem totais)', () => {
   it('RN-FIS-05: IPI por unidade (CST 50) chega ao XML do emissor real com qUnid, vUnid e vIPI, sem vBC e pIPI no IPITrib', () => {
-    const { id, c } = montar(undefined, 3, { regra_aplicada: { st: false, ipi: true }, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 74 }, ipi: { cst: '50', c_enq: '301', v_bc: 0, p_ipi: 0, q_unid: 20_000, v_unid: 3_700, v_ipi: 74 } });
+    const { id, c } = montar(undefined, 3, { regra_aplicada: { st: false, ipi: true }, calc_ipi: { v_bc: 0, p_aliq: 0, v_valor: 74 }, ipi: IpiItem.parse({ cst: '50', c_enq: '301', q_unid: 2, v_unid: 3_700, v_ipi: 74 }) });
     // A fixture do `calc` traz PIS/COFINS de 10 e 46 sobre 1000; o emissor recalcula (1,65% e 7,6%) e confere: alinhamos o valor.
     const n = nota(id, c);
     const itens = n.itens.map((i) => ({ ...i, imposto: { ...i.imposto, PIS: { ...i.imposto.PIS, valor: 17 }, COFINS: { ...i.imposto.COFINS, valor: 76 } } }));
