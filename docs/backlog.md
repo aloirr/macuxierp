@@ -14,6 +14,16 @@
 - Notas recebidas (Distribuição DF-e) — citada como fase 2 no prompt de abertura
 - Telegram no repositório de recados (como o do FDV)
 
+## Mandados ao backlog pelo Alexandre (28/11, pelo PO)
+> Alexandre, 28/11 ~07h32 (Manaus), literal: "Tudo relacionado a utilização efetiva em produção deve ir para backlog. ainda nem apresentei a diretoria o projeto. quero que tudo que precise relacionado a tela, simulação, visuais, integrações esteja rodando antes de ir para essa parte de regras fiscais etc." Às 07h40: "finalize entao essa parte que ja estava no main em paralelo e siga com o que alinhamos".
+- **Ativação do fiscal em produção (T-0127):** as telas, as regras e o "Qual regra vale" estão no main desde a v0.3.32 (#980–#982, #991, #999, #1004, #1014, #1017–#1021) e ficam inertes em produção, com a seed de exemplo só em dev e e2e. Ligar em produção, com regras reais do cliente, fica no backlog.
+- **T-0128 — DIFAL** (colunas da 0089, WIP em `agente/v0332-banco-0089-difal`; fiscal em `agente/v0332-fiscal-t0128`).
+- **T-0046.**
+- **T-0090 — MFA** (migração 0084 reservada).
+- **T-0054 — Planos** (migração 0083 reservada).
+- **T-0124 — Exportar** dos dados do cliente.
+- **Chave de ST/IPI** por regra.
+
 ## Mandados ao backlog pelo Alexandre (pelo PO)
 - 27/11 — **T-0113 — API pública e documentada de saída do ERP para qualquer força de vendas** ("49) A backlog", ~10h22, recado do PO após o R-20261127-101915). Outra força de vendas, que não o Macuxi FDV, lê os cadastros do ERP e envia os pedidos por essa API.
 - **Conector para MySQL** (cenário B, ADR 0014, "a confirmar"): decisão do Alexandre "A (backlog)" às ~18h15 de 24/11 (R-20261124-181533). Só entra quando houver cliente com MySQL. Estimativa da ADR 0014 §16, com +15%: engenheiro-software 345 min, banco-dados 207 min, testes 104 min.
