@@ -57,6 +57,11 @@ export class RepositorioCoreMemoria implements RepositorioCore {
   async usuarioPorExternalId(_tx: Transacao, externalId: string): Promise<LinhaUsuario | null> {
     return this.vivos().find((u) => u.external_id === externalId) ?? null;
   }
+  /** Filiais vivas do tenant (0090); `null` = qualquer id conta como filial do tenant. */
+  filiaisVivas: Set<string> | null = null;
+  async filiaisDoTenant(_tx: Transacao, ids: readonly string[]): Promise<string[]> {
+    return ids.filter((id) => this.filiaisVivas === null || this.filiaisVivas.has(id));
+  }
   async criarUsuario(_tx: Transacao, u: NovoUsuario, agora: Date): Promise<LinhaUsuario> {
     // Simula o índice global da 0079: o e-mail vivo de outra empresa recusa o INSERT.
     if (this.emailsEmOutrasContas.has(u.email)) throw erros.emailEmUso();

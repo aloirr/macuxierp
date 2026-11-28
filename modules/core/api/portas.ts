@@ -103,6 +103,8 @@ export interface RepositorioCore {
   usuarioPorId(tx: Transacao, id: string): Promise<LinhaUsuario | null>;
   usuarioPorEmail(tx: Transacao, email: string): Promise<LinhaUsuario | null>;
   usuarioPorExternalId(tx: Transacao, externalId: string): Promise<LinhaUsuario | null>;
+  /** RN-CORE-40 (0090): dos ids recebidos, só os de filiais vivas do tenant da sessão (outro tenant ou excluída não volta). */
+  filiaisDoTenant(tx: Transacao, ids: readonly string[]): Promise<string[]>;
   criarUsuario(tx: Transacao, u: NovoUsuario, agora: Date): Promise<LinhaUsuario>;
   /** token: 0 linhas = null */
   atualizarUsuario(tx: Transacao, id: string, patch: PatchUsuario, agora: Date, token?: Date): Promise<LinhaUsuario | null>;

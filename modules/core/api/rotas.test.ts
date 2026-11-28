@@ -238,6 +238,20 @@ describe('RF-CORE-02: usuários', () => {
     expect((ok.corpo as { filial_ids: string[] }).filial_ids).toEqual(t.repo.usuarios.find((u) => u.id === ADM_ID)!.filial_ids);
   });
 
+  it('RN-CORE-40: filial de outro tenant ou excluída é 422 no POST e no PATCH, sem gravar', async () => {
+    const t = montar();
+    const alheia = '99999999-9999-4999-8999-999999999999';
+    t.repo.filiaisVivas = new Set([FILIAL]);
+    const antes = t.repo.usuarios.length;
+    const c = await t.chamar('POST', '/usuarios', { corpo: { ...novo, filial_ids: [FILIAL, alheia] } }).catch((e) => e);
+    expect([c.status, c.codigo, c.message]).toEqual([422, 'RN-CORE-40', 'Escolha só filiais desta empresa.']);
+    const e = await t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM_ID }, corpo: { filial_ids: [alheia] } }).catch((x) => x);
+    expect([e.status, e.codigo]).toEqual([422, 'RN-CORE-40']);
+    expect(t.repo.usuarios).toHaveLength(antes);
+    expect(t.repo.usuarios.find((u) => u.id === ADM_ID)!.filial_ids).toEqual([FILIAL]);
+    expect((await t.chamar('POST', '/usuarios', { corpo: { ...novo, filial_ids: [FILIAL] } })).status).toBe(201);
+  });
+
   it('RN-CORE-01: não inativa, exclui nem rebaixa o último administrador ativo (422)', async () => {
     const t = montar();
     await regra(t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM_ID }, corpo: { ativo: false } }), 'RN-CORE-01');
