@@ -4,7 +4,7 @@ import { ENTIDADES_HUB_F2, LoteEnvioResumo, MonitorResposta } from '../contracts
 import { manifest } from '../manifest';
 import { criarClienteIntegracaoFdv, ErroIntegracaoFdv, MENSAGEM_ERRO_GENERICA } from './cliente';
 import { colunasDeErros, linhasDeConflitos, linhasDeErros, linhasDoMonitor, resumoDoSinal } from './monitor';
-import { OPCOES_FILTRO_ESTADO_LOTE } from './rotulos';
+import { OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ENTIDADE } from './rotulos';
 import { PAGINAS_INTEGRACAO_FDV, colunasDeLotes, paginaLotes, paginaLotesNoFuso } from './paginas';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -141,5 +141,12 @@ describe('cliente da API (só leitura)', () => {
     expect(await naoOk.monitor().catch((x: unknown) => x)).toMatchObject({ status: 500, codigo: 'ERRO', message: MENSAGEM_ERRO_GENERICA });
     const okHtml = criarClienteIntegracaoFdv({ baseUrl: '', token: () => 't', fetch: async () => resposta(200, '<html>', 'text/html') });
     expect(await okHtml.monitor().catch((x: unknown) => x)).toMatchObject({ status: 200, codigo: 'RESPOSTA_INVALIDA', message: MENSAGEM_ERRO_GENERICA });
+  });
+});
+
+describe('rótulos dos cadastros (mesmos nomes da /config)', () => {
+  it('RN-INF-ROTULO: preço é "Tabelas de preço" e unidade do produto é "Unidades (opcional)"', () => {
+    expect(ROTULO_ENTIDADE.preco).toBe('Tabelas de preço');
+    expect(ROTULO_ENTIDADE.produto_unidade).toBe('Unidades (opcional)');
   });
 });
