@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acesso · Plataforma Macuxi ERP — simulação</title>
+  <link rel="stylesheet" href="../../../packages/ui/src/tokens.css">
+  <style>
+    :root {
+      --grafite: var(--mx-cor-grafite);
+      --azul-noite: var(--mx-cor-azul-noite);
+      --azul-claro: var(--mx-cor-azul-claro);
+      --perola: var(--mx-cor-perola);
+      --nevoa: var(--mx-cor-nevoa);
+      --branco: var(--mx-cor-branco);
+      --borda: var(--mx-cor-borda-tabela);
+      --borda-campo: var(--mx-cor-borda-campo);
+      --foco: var(--mx-cor-azul-noite);
+      --texto-secundario: var(--mx-cor-texto-secundario);
+      --erro: var(--mx-cor-erro-texto);
+      --erro-fundo: var(--mx-cor-erro-fundo);
+      --sucesso: var(--mx-cor-verde-sucesso);
+      --sucesso-fundo: var(--mx-cor-ativo-fundo);
+      --aviso: var(--mx-cor-aviso-texto);
+      --aviso-fundo: var(--mx-cor-aviso-fundo);
+      --canto: var(--mx-medida-canto-cartao);
+      font: var(--mx-tamanho-texto)/1.5 var(--mx-fonte-texto);
+      color: var(--grafite);
+      background: var(--perola);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input, select { font: inherit; }
+    a { color: var(--azul-noite); }
+    :focus-visible { outline: 2px solid var(--foco); outline-offset: 3px; }
+    .skip { position: absolute; inset: 8px auto auto 8px; transform: translateY(-140%); }
+    .skip:focus { transform: none; z-index: 2; background: var(--branco); padding: 8px; }
+    .topo { --foco: var(--azul-claro); min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; color: var(--branco); background: var(--grafite); }
+    .assinatura, .identidade { display: flex; align-items: center; gap: 12px; }
+    .assinatura img { display: block; height: 28px; width: auto; }
+    .ambiente { border: 1px solid var(--azul-claro); border-radius: 10px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
+    .avatar { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--azul-claro); border-radius: 50%; font-size: var(--mx-tamanho-micro); font-weight: 700; }
+    .revisao { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 24px; background: var(--branco); border-bottom: 1px solid var(--borda); }
+    .revisao label { font-weight: 700; }
+    .revisao select { width: auto; min-height: 30px; }
+    [hidden] { display: none !important; }
+    .casca { display: grid; min-height: calc(100vh - 56px); grid-template-columns: 226px minmax(0, 1fr); }
+    aside { border-right: 1px solid var(--borda); background: var(--branco); padding: 22px 12px; }
+    .grupo { display: flex; justify-content: space-between; margin: 4px 10px; padding: 8px 0; color: var(--azul-noite); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .grupo + .grupo { border-top: 1px solid var(--nevoa); }
+    .nav-item { display: block; border-left: 3px solid transparent; border-radius: 3px; padding: 7px 12px; color: var(--azul-noite); text-decoration: none; }
+    .nav-item:hover { background: var(--nevoa); }
+    .nav-ativo { border-left-color: var(--azul-noite); background: var(--nevoa); font-weight: 700; }
+    main { min-width: 0; padding: 24px 32px 32px; }
+    main:focus { outline: none; }
+    .casca.sem-menu { display: block; }
+    .casca.sem-menu main { max-width: 640px; margin: 40px auto; }
+    h1 { margin: 0 0 20px; color: var(--azul-noite); font-size: 20px; line-height: 1.3; }
+    h2 { margin: 0 0 8px; color: var(--azul-noite); font-size: 13px; letter-spacing: .05em; text-transform: uppercase; }
+    .bloco { min-width: 0; padding: 16px; border: 1px solid var(--borda); border-radius: var(--canto); background: var(--branco); }
+    .bloco-tabela { padding: 0; overflow-x: auto; }
+    .ferramentas-tabela { display: flex; padding: 12px 16px; }
+    .ferramentas-tabela label { width: min(310px, 100%); }
+    .grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    .coluna { grid-column: span 4; min-width: 0; }
+    .coluna-nome { grid-column: span 5; }
+    .coluna-perfil { grid-column: span 3; }
+    .dado-fixo { margin: 0; }
+    .dado-fixo dd { padding-top: 5px; overflow-wrap: anywhere; }
+    label { display: block; color: var(--azul-noite); font-weight: 600; }
+    label > span { display: block; margin-bottom: 4px; }
+    input, select { min-height: var(--mx-medida-altura-campo); width: 100%; border: 1px solid var(--borda-campo); border-radius: 5px; padding: 5px 9px; color: var(--grafite); background: var(--branco); }
+    [aria-invalid="true"] { border-color: var(--erro); }
+    table { width: 100%; min-width: 525px; border-collapse: collapse; text-align: left; }
+    th, td { padding: 6px 12px; }
+    th { height: 34px; border-bottom: 2px solid var(--azul-noite); background: var(--nevoa); color: var(--azul-noite); font-size: 12px; text-transform: uppercase; }
+    td { height: var(--mx-medida-altura-linha-tabela); border-bottom: 1px solid var(--borda); overflow-wrap: anywhere; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
+    .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: var(--nevoa); color: var(--texto-secundario); font-size: 12px; font-weight: 700; }
+    .chip.ativo { background: var(--sucesso-fundo); color: var(--sucesso); }
+    .chip.pendente { background: var(--aviso-fundo); color: var(--aviso); }
+    .rodape { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .botao { display: inline-flex; align-items: center; justify-content: center; min-height: var(--mx-medida-altura-campo); padding: 5px 12px; border: 1px solid var(--borda-campo); border-radius: 5px; background: var(--branco); color: var(--grafite); font-weight: 700; text-decoration: none; cursor: pointer; }
+    .botao:hover { background: var(--nevoa); }
+    .principal { border-color: var(--azul-noite); background: var(--azul-noite); color: var(--branco); }
+    .principal:hover { background: var(--grafite); }
+    .destrutivo { border-color: var(--erro); color: var(--erro); }
+    .destrutivo:hover { background: var(--erro-fundo); }
+    dialog .destrutivo { color: var(--branco); background: var(--erro); }
+    dialog .destrutivo:hover { text-decoration: underline; }
+    .linha-dados { display: flex; gap: 22px; margin: 0 0 16px; }
+    dt { color: var(--azul-noite); font-size: 12px; font-weight: 700; }
+    dd { margin: 3px 0 0; }
+    .msg { margin: 0 0 16px; padding: 9px 12px; border: 1px solid; border-radius: 5px; }
+    .msg.erro { border-color: var(--erro); color: var(--erro); background: var(--erro-fundo); }
+    .msg.sucesso { border-color: var(--sucesso); color: var(--sucesso); background: var(--sucesso-fundo); }
+    .erro-campo { margin: 4px 0 0; color: var(--erro); }
+    .vazio { padding: 16px 12px; color: var(--texto-secundario); }
+    dialog { max-width: min(440px, calc(100% - 32px)); border: 1px solid var(--borda); border-radius: var(--canto); color: var(--grafite); padding: 20px; }
+    dialog::backdrop { background: color-mix(in srgb, var(--grafite) 40%, transparent); }
+    dialog h2 { font-size: var(--mx-tamanho-titulo-dialogo); text-transform: none; letter-spacing: 0; }
+    @media (max-width: 767px) {
+      .casca { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--borda); padding: 6px 12px; }
+      main, .revisao, .topo { padding-inline: 16px; }
+      .coluna { grid-column: 1 / -1; }
+      .identidade > span:last-child { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Ir ao conteúdo</a>
+  <header class="topo">
+    <div class="assinatura">
+      <img src="../../marca/ativos/2026-11-22-v1/macuxi-erp-a-negativo-grafite.svg" alt="Macuxi ERP">
+      <span class="ambiente">Plataforma</span>
+    </div>
+    <div class="identidade"><span class="avatar" id="iniciais" aria-hidden="true"></span><span id="identidade"></span></div>
+  </header>
+  <div class="revisao" id="revisao">
+    <label for="cenario">Cenário da simulação</label>
+    <select id="cenario">
+      <option value="administracao">Administração da equipe</option>
+      <option value="novo">Cadastro de usuário</option>
+      <option value="editar-luana">Edição e atribuição de perfil</option>
+      <option value="auditoria">Auditoria da equipe</option>
+      <option value="consulta">Consulta de equipe</option>
+      <option value="ultimo-admin">Recusa do último administrador</option>
+      <option value="sem-acesso">Membro de empresa sem acesso</option>
+    </select>
+  </div>
+  <div class="casca" id="casca">
+    <aside id="menu"></aside>
+    <main id="conteudo" tabindex="-1"></main>
+  </div>
+  <script>
+    const ADMIN = 'Administrador da plataforma';
+    const CONSULTA = 'Consulta de equipe';
+    const PERFIL_ULTIMO_ADMIN = 'Esta é a última conta ativa com perfil Administrador da plataforma. Mantenha o perfil para salvar.';
+    const equipe = [
+      { id: 'helena', nome: 'Helena Exemplo', email: 'helena@example.com', perfil: ADMIN, situacao: 'Ativo', acesso: '28/11/2026, 10h42' },
+      { id: 'luana', nome: 'Luana Exemplo', email: 'luana@example.com', perfil: CONSULTA, situacao: 'Ativo', acesso: '28/11/2026, 09h16' },
+      { id: 'marco', nome: 'Marco Exemplo', email: 'marco@example.com', perfil: CONSULTA, situacao: 'Troca de senha pendente', acesso: '—' },
+      { id: 'roberto', nome: 'Roberto Exemplo', email: 'roberto@example.com', perfil: CONSULTA, situacao: 'Inativo', acesso: '25/11/2026, 16h05' },
+    ];
+    const registrosAuditoria = [
+      { quando: '28/11/2026, 11h05', ator: 'Equipe 001', acao: 'Inativou usuário', alvo: 'Equipe 004' },
+      { quando: '27/11/2026, 15h36', ator: 'Equipe 001', acao: 'Criou usuário', alvo: 'Equipe 003' },
+      { quando: '26/11/2026, 09h20', ator: 'Equipe 001', acao: 'Alterou perfil', alvo: 'Equipe 002' },
+    ];
+    const conteudo = document.querySelector('#conteudo');
+    const menu = document.querySelector('#menu');
+    const seletor = document.querySelector('#cenario');
+    const captura = new URLSearchParams(location.search).has('captura');
+    let aviso = '';
+
+    const escapeHtml = (valor) => String(valor).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const chip = (situacao) => `<span class="chip ${situacao === 'Ativo' ? 'ativo' : situacao === 'Troca de senha pendente' ? 'pendente' : ''}">${escapeHtml(situacao)}</span>`;
+    const atual = () => location.hash.slice(1) || 'administracao';
+    document.querySelector('#revisao').hidden = captura;
+    seletor.addEventListener('change', () => { location.hash = seletor.value; });
+    document.querySelector('.skip').addEventListener('click', (ev) => { ev.preventDefault(); conteudo.focus(); });
+
+    function navegar(rota, mensagem = '') {
+      aviso = mensagem;
+      if (atual() === rota) renderizar();
+      else location.hash = rota;
+    }
+
+    function lista(consulta) {
+      const linhas = (membros) => membros.length ? membros.map((m) => `<tr>
+        <td>${consulta ? escapeHtml(m.nome) : `<a href="#editar-${m.id}">${escapeHtml(m.nome)}</a>`}</td>
+        <td>${escapeHtml(m.email)}</td>${consulta ? '' : `<td>${escapeHtml(m.perfil)}</td>`}
+        <td>${chip(m.situacao)}</td><td>${escapeHtml(m.acesso)}</td></tr>`).join('') :
+        `<tr><td class="vazio" colspan="${consulta ? 4 : 5}">Nenhum usuário corresponde à busca.</td></tr>`;
+      conteudo.innerHTML = `<h1>Usuários</h1>
+        ${aviso ? `<p class="msg sucesso" role="status">${escapeHtml(aviso)}</p>` : ''}
+        <section aria-labelledby="equipe"><h2 id="equipe">Equipe Macuxi ERP</h2>
+          <div class="bloco bloco-tabela">
+            <div class="ferramentas-tabela"><label for="busca"><span>Buscar por nome ou e-mail</span><input type="search" id="busca"></label></div>
+            <table aria-labelledby="equipe"><thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th>${consulta ? '' : '<th scope="col">Perfil</th>'}<th scope="col">Situação</th><th scope="col">Último acesso</th></tr></thead>
+            <tbody>${linhas(equipe)}</tbody></table>
+          </div>
+        </section>
+        ${consulta ? '' : '<footer class="rodape"><a class="botao principal" href="#novo">Novo usuário</a></footer>'}`;
+      conteudo.querySelector('#busca').addEventListener('input', (ev) => {
+        const termo = ev.currentTarget.value.trim().toLocaleLowerCase('pt-BR');
+        conteudo.querySelector('tbody').innerHTML = linhas(equipe.filter(({ nome, email }) => `${nome} ${email}`.toLocaleLowerCase('pt-BR').includes(termo)));
+      });
+      aviso = '';
+    }
+
+    function auditoria() {
+      conteudo.innerHTML = `<h1>Auditoria</h1><div class="bloco bloco-tabela"><table aria-label="Eventos da equipe">
+        <thead><tr><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Ação</th><th scope="col">Alvo</th></tr></thead>
+        <tbody>${registrosAuditoria.map(({ quando, ator, acao, alvo }) => `<tr><td>${quando}</td><td>${ator}</td><td>${acao}</td><td>${alvo}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    function formulario(membro, recusa = false) {
+      const nome = membro?.nome ?? '';
+      const email = membro?.email ?? '';
+      const perfil = recusa ? CONSULTA : (membro?.perfil ?? CONSULTA);
+      conteudo.innerHTML = `<h1>${membro ? 'Editar usuário' : 'Novo usuário'}</h1>
+        <form id="usuario">
+          <p id="erro-geral" class="msg erro" role="alert" tabindex="-1" ${recusa ? '' : 'hidden'}>${recusa ? PERFIL_ULTIMO_ADMIN : ''}</p>
+          <section aria-labelledby="dados"><h2 id="dados">Dados do usuário</h2>
+            <div class="bloco">
+              ${membro ? `<dl class="linha-dados"><div><dt>Situação</dt><dd>${chip(membro.situacao)}</dd></div><div><dt>Último acesso</dt><dd>${escapeHtml(membro.acesso)}</dd></div></dl>` : ''}
+              <div class="grade">
+                <div class="coluna coluna-nome"><label for="nome"><span>Nome</span><input id="nome" name="nome" autocomplete="off" maxlength="80" minlength="2" required value="${escapeHtml(nome)}"></label></div>
+                <div class="coluna">${membro ? `<dl class="dado-fixo"><dt>E-mail</dt><dd>${escapeHtml(email)}</dd></dl>` : '<label for="email"><span>E-mail</span><input type="email" id="email" name="email" autocomplete="off" required aria-describedby="erro-email"></label><p id="erro-email" class="erro-campo" hidden>Este e-mail já está em uso. Informe outro endereço.</p>'}</div>
+                <div class="coluna coluna-perfil"><label for="perfil"><span>Perfil</span><select id="perfil" name="perfil">
+                  <option${perfil === ADMIN ? ' selected' : ''}>${ADMIN}</option>
+                  <option${perfil === CONSULTA ? ' selected' : ''}>${CONSULTA}</option>
+                </select></label></div>
+              </div>
+            </div>
+          </section>
+          <footer class="rodape">
+            <a href="#administracao" class="botao">${membro ? 'Descartar' : 'Cancelar'}</a>
+            <button type="submit" class="botao principal">${membro ? 'Salvar' : 'Criar usuário'}</button>
+            ${membro ? (membro.situacao === 'Inativo' ? '<button type="button" class="botao" id="reativar">Reativar usuário</button>' : '<button type="button" class="botao destrutivo" id="inativar">Inativar usuário</button>') : ''}
+          </footer>
+        </form>
+        <dialog aria-labelledby="titulo-inativar" id="confirmar-inativar"><h2 id="titulo-inativar">Inativar usuário?</h2>
+          <p>O usuário perderá o acesso e as sessões abertas serão encerradas.</p>
+          <form method="dialog" class="rodape"><button class="botao" value="cancelar" autofocus>Cancelar</button><button class="botao destrutivo" value="confirmar">Inativar usuário</button></form>
+        </dialog>`;
+      const form = conteudo.querySelector('#usuario');
+      const erro = conteudo.querySelector('#erro-geral');
+      const campoEmail = conteudo.querySelector('#email');
+      const erroEmail = conteudo.querySelector('#erro-email');
+      const ultimoAdmin = () => membro?.perfil === ADMIN && membro.situacao === 'Ativo' && equipe.filter((m) => m.perfil === ADMIN && m.situacao === 'Ativo').length === 1;
+      function bloquear(texto) { erro.textContent = texto; erro.hidden = false; erro.focus(); }
+      campoEmail?.addEventListener('input', () => { erroEmail.hidden = true; campoEmail.removeAttribute('aria-invalid'); });
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const dados = new FormData(form);
+        const nomeNormalizado = String(dados.get('nome')).trim();
+        const perfilSelecionado = dados.get('perfil');
+        if (nomeNormalizado.length < 2) { bloquear('Informe um nome com pelo menos dois caracteres.'); return; }
+        const emailNormalizado = membro?.email ?? String(dados.get('email')).trim().toLocaleLowerCase('pt-BR');
+        if (!membro && equipe.some((m) => m.email === emailNormalizado)) {
+          erroEmail.hidden = false;
+          campoEmail.setAttribute('aria-invalid', 'true');
+          campoEmail.focus();
+          return;
+        }
+        if (ultimoAdmin() && perfilSelecionado !== ADMIN) { bloquear(PERFIL_ULTIMO_ADMIN); return; }
+        if (membro) {
+          const novoAdmin = membro.perfil !== ADMIN && perfilSelecionado === ADMIN;
+          Object.assign(membro, { nome: nomeNormalizado, perfil: perfilSelecionado });
+          navegar('administracao', novoAdmin ? 'Perfil alterado. O usuário precisa entrar novamente.' : 'Usuário atualizado.');
+        } else {
+          equipe.push({ id: `novo-${equipe.length}`, nome: nomeNormalizado, email: emailNormalizado, perfil: perfilSelecionado, situacao: 'Troca de senha pendente', acesso: '—' });
+          navegar('administracao', 'Usuário criado.');
+        }
+      });
+      const dialogo = conteudo.querySelector('#confirmar-inativar');
+      conteudo.querySelector('#inativar')?.addEventListener('click', () => { dialogo.returnValue = ''; dialogo.showModal(); });
+      conteudo.querySelector('#reativar')?.addEventListener('click', () => { membro.situacao = 'Ativo'; navegar('administracao', 'Usuário reativado.'); });
+      dialogo.addEventListener('close', () => {
+        if (dialogo.returnValue !== 'confirmar') return;
+        if (ultimoAdmin()) { bloquear('Esta é a última conta ativa com perfil Administrador da plataforma. Mantenha o usuário ativo.'); return; }
+        membro.situacao = 'Inativo';
+        navegar('administracao', 'Usuário inativado.');
+      });
+    }
+
+    function renderizar(focar = false) {
+      const rota = atual();
+      const consulta = rota === 'consulta';
+      const semAcesso = rota === 'sem-acesso';
+      const naAuditoria = rota === 'auditoria';
+      document.querySelector('#casca').classList.toggle('sem-menu', semAcesso);
+      menu.hidden = semAcesso;
+      document.querySelector('#identidade').textContent = semAcesso ? 'Membro de empresa' : consulta ? 'Luana Exemplo' : 'Helena Exemplo';
+      document.querySelector('#iniciais').textContent = semAcesso ? 'ME' : consulta ? 'LE' : 'HE';
+      menu.innerHTML = `<nav aria-label="Configuração">${consulta ? '' : '<p class="grupo">Empresas <span aria-hidden="true">›</span></p><p class="grupo">Integrações <span aria-hidden="true">›</span></p>'}
+        <p class="grupo">Acesso <span aria-hidden="true">⌄</span></p>
+        <a class="nav-item${naAuditoria ? '' : ' nav-ativo'}" ${naAuditoria ? '' : 'aria-current="page"'} href="#${consulta ? 'consulta' : 'administracao'}">Usuários</a>
+        ${consulta ? '' : `<a class="nav-item${naAuditoria ? ' nav-ativo' : ''}" ${naAuditoria ? 'aria-current="page"' : ''} href="#auditoria">Auditoria</a>`}</nav>`;
+      if (Array.from(seletor.options).some((o) => o.value === rota)) seletor.value = rota;
+      else if (rota.startsWith('editar-')) seletor.value = 'editar-luana';
+      if (semAcesso) {
+        conteudo.innerHTML = '<h1>Acesso indisponível</h1><p class="bloco">Use uma conta da equipe Macuxi ERP para acessar a Plataforma.</p>';
+      } else if (naAuditoria) {
+        auditoria();
+      } else if (rota === 'novo') {
+        formulario();
+      } else if (rota === 'ultimo-admin') {
+        formulario(equipe[0], true);
+      } else if (rota.startsWith('editar-') && equipe.some((m) => m.id === rota.slice(7))) {
+        formulario(equipe.find((m) => m.id === rota.slice(7)));
+      } else {
+        lista(consulta);
+      }
+      if (focar) conteudo.focus();
+    }
+    window.addEventListener('hashchange', () => renderizar(true));
+    renderizar();
+  </script>
+</body>
+</html>
