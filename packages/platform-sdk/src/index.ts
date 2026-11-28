@@ -25,6 +25,7 @@ export * from './certificado-origem';
 export * from './paginas';
 export * from './ler-ate-teto';
 export * from './portal-config';
+export * from './portal-equipe';
 export * from './portal-integracao';
 export * from './portal-integracao-operacao';
 export * from './chave-ligado';

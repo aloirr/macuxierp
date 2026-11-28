@@ -26,7 +26,12 @@ import {
   EntrarPlataformaEntrada,
   ErroApi,
   erros,
+  CAMINHOS_EQUIPE_PLATAFORMA,
+  EquipeMacuxi,
   EuPlataforma,
+  PERMISSOES_SUPERADMIN,
+  usuarioEquipeDaLinha,
+  veEmailDaEquipe,
   executarPlataforma,
   executarPlataformaPorEtapa,
   CAMINHOS_ESQUECI_SENHA,
@@ -179,11 +184,36 @@ export function montarPlataforma(
       if (!s) throw erros.naoAutenticado();
       const eu: EuPlataforma = {
         superadmin: { id: s.superadmin_id, nome: s.nome },
+        // v0.3.33: todo superadmin tem as três (sem perfil até a emenda da ADR 0012); a apps/web filtra o menu.
+        permissoes: [...PERMISSOES_SUPERADMIN],
         deve_trocar_senha: s.deve_trocar_senha,
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),
       };
       return reply.header('cache-control', 'no-store').send(EuPlataforma.parse(eu));
+    }),
+  );
+
+  // Menu "Acesso" (v0.3.33, T-0140): a equipe Macuxi ERP, só leitura. Na apps/api, como o /auth/eu: o superadmin é
+  // identidade de plataforma, sem módulo no meio (ADR 0012 §1). Mesma ordem das rotas dos plugins: sessão (401), troca
+  // de senha pendente (403 TROCAR_SENHA), transação de plataforma. A saída passa pelo contrato (dado fora dele = 500,
+  // com só os caminhos na mensagem, nunca o nome nem o e-mail). no-store: a lista tem dado pessoal.
+  app.get(`${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}`, async (req, reply) =>
+    traduzido(async () => {
+      req.log = reply.log = req.log.child({ modulo: 'plataforma' });
+      const lida = await sessaoDoPedido(req, reply, c);
+      if (!lida) throw erros.naoAutenticado();
+      if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
+      const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
+      // O e-mail só para o perfil superadmin (PO, 11h10); sem perfil da equipe até a v0.3.34, toda sessão daqui é superadmin.
+      const verEmail = veEmailDaEquipe('superadmin');
+      const linhas = await c.servico.equipeListar(sessao);
+      const agora = c.relogio.agora();
+      const r = EquipeMacuxi.safeParse({
+        usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, agora, { verEmail })),
+      } satisfies EquipeMacuxi);
+      if (!r.success) throw new Error(`GET ${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar} fora do contrato EquipeMacuxi: ${r.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+      return reply.header('cache-control', 'no-store').send(r.data);
     }),
   );
 
