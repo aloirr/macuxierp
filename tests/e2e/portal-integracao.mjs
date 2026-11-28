@@ -257,7 +257,7 @@ try {
     // #973 (RD-2423): sem chave salva nada é enviado; no lugar da tabela "Cadastros enviados" (10 linhas "Desligado"), uma frase só.
     await enviados.getByRole('status').filter({ hasText: new RegExp(`^${TEXTO_SEM_CHAVE.replaceAll('.', '\\.')}$`) }).waitFor();
     exigir((await enviados.locator('table').count()) === 0, 'a tabela "Cadastros enviados" aparece sem chave');
-    exigir((await enviados.getByRole('button', { name: `Ações de ${ROTULO}`, exact: true }).count()) === 0, `"Ações de ${ROTULO}" aparece nos enviados sem chave (Ligar sem chave)`);
+    exigir((await enviados.getByRole('button', { name: /Ligar|Ações de/ }).count()) === 0, 'botão de ligar cadastro (ou "Ações de" de linha) nos enviados sem chave');
     exigir((await selos(enviados)).length === 0, 'há linha com selo nos enviados sem chave');
     await print(portal, '01-portal-integracao-sem-chave.png');
     // O "Desligado" que a tabela mostrava antes segue conferido na fonte: sem chave, a API do portal não tem credencial nem cadastro ligado.
