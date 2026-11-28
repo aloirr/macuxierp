@@ -1,10 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { Resultado } from '@macuxierp/ui';
 import { textoTodos } from '@/lib/descritor/lista';
 import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
 import { FormularioGenerico } from './formulario-generico';
 import { TabelaVista } from './ui-cliente';
 
+// Resultado do envio fixado por teste: renderToStaticMarkup não envia o formulário.
+const envio = vi.hoisted(() => ({ resultado: null as Resultado | null }));
+vi.mock('@macuxierp/ui', async (original) => {
+  const m = await original<typeof import('@macuxierp/ui')>();
+  return { ...m, useResultado: () => [envio.resultado, 1, vi.fn(), vi.fn()] as ReturnType<typeof m.useResultado> };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn() }));
 
@@ -101,5 +108,23 @@ describe('erro de campo que não está no formulário (v0.3.32)', () => {
     const h = renderToStaticMarkup(<FormularioGenerico rota="/pedido/pedidos/novo" opcoes={{}} produtos={[]} errosIniciais={{ observacao: 'Texto longo demais' }} />);
     expect(h).toMatch(/class="erro-campo"[^>]*>Texto longo demais/);
     expect(h.indexOf('Texto longo demais')).toBeGreaterThan(h.indexOf('<label'));
+  });
+});
+
+describe('transferência de carteira com resultado do envio (v0.3.33)', () => {
+  const erros = { cliente_ids: 'Nenhum cliente para transferir.' };
+  const conta = (h: string, t: string) => h.split(t).length - 1;
+  it('órfão + 422 genérico "Dados inválidos": um erro só, o do topo', () => {
+    envio.resultado = { tom: 'erro', texto: 'Dados inválidos' };
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={erros} />);
+    expect(conta(h, 'Nenhum cliente para transferir.')).toBe(1);
+    expect(h).not.toContain('Dados inválidos');
+  });
+  it('órfão + mensagem geral específica: as duas aparecem', () => {
+    envio.resultado = { tom: 'erro', texto: 'Outra pessoa alterou o registro.' };
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={erros} />);
+    expect(h).toContain('Nenhum cliente para transferir.');
+    expect(h).toContain('Outra pessoa alterou o registro.');
+    envio.resultado = null;
   });
 });

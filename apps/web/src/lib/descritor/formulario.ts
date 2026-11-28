@@ -25,3 +25,12 @@ export function errosForaDoFormulario(erros: ErrosFormulario, nomesDosCampos: re
     .map(([, m]) => m)
     .filter((m, i, todas) => m !== '' && todas.indexOf(m) === i);
 }
+
+/** Texto genérico da API para erro de validação (platform-sdk `validacao`): com erro órfão no topo, repeti-lo é redundância. */
+const MENSAGEM_GENERICA = 'Dados inválidos';
+
+/** Com órfãos no topo, só o "Dados inválidos" genérico sai do rodapé; mensagem geral específica (conflito, falha da tela) continua. */
+export function resultadoSemDuplicar<R extends { texto: string } | null>(resultado: R, orfaos: readonly string[]): R | null {
+  if (resultado && orfaos.length > 0 && resultado.texto.replace(/[.\s]+$/, '') === MENSAGEM_GENERICA) return null;
+  return resultado;
+}
