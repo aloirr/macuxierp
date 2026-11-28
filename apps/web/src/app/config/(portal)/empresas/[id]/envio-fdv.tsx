@@ -117,7 +117,7 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
   const botoesDoBloco = (
     <>
       {/* Sem chave salva o único "Salvar" do cartão é o "Salvar chave" (regra 12): este só aparece com a ligação pronta. */}
-      {!semCredencial && <button className="mx-botao-secundario" type="submit" form={idLimite} disabled={bloqueado}>Salvar</button>}
+      {!semCredencial && <button className="mx-botao" type="submit" form={idLimite} disabled={bloqueado}>Salvar</button>}
       <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={bloqueado} onClick={() => setZerarPedidos(true)}>Zerar pedidos…</button>
     </>
   );

@@ -60,7 +60,7 @@ export function fichaEntrada(l: PortalEntradaLeitura | null, fuso: string, agora
   const ultimoLote = maisRecentePor(l.lotes, 'recebido_em')?.recebido_em ?? null;
   const contato = [sinal, ultimoLote].filter((x): x is string => x !== null).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   const recebendo = ultimoLote !== null && agora.getTime() - Date.parse(ultimoLote) <= DIA_MS;
-  return { situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? SITUACAO_SEM_CONTATO : SITUACAO_SEM_ENVIO, ultimoContato: dataHora(contato, fuso), codigo: c.conector_id, chave: `${c.prefixo}…`, apoio: [] };
+  return { situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? SITUACAO_SEM_CONTATO : SITUACAO_SEM_ENVIO, ultimoContato: dataHora(contato, fuso), codigo: c.conector_id, chave: `Começa com ${c.prefixo}`, apoio: [] };
 }
 
 /** ERP → Macuxi FDV: o Monitor vira a Situação (Em dia / Atrasado / Desativado; Indisponível quando a leitura falha). */
@@ -79,7 +79,7 @@ export function fichaSaida(d: IntegracaoFdvPlataforma, monitor: MonitorConectorF
     situacao,
     ultimoContato: dataHora(contato, fuso),
     codigo: c?.conector_id ?? d.conector_id ?? '—',
-    chave: `${c?.chave_prefixo ?? d.chave_prefixo ?? ''}…`,
+    chave: `Começa com ${c?.chave_prefixo ?? d.chave_prefixo ?? ''}`,
     ambiente: AMBIENTES_FDV.find(([v]) => v === (c?.ambiente ?? d.ambiente))?.[1] ?? '—',
     ligadoA: ROTULO_DESTINO_FDV,
     apoio,

@@ -3,6 +3,7 @@ import type { EnvioLigacao, LigacaoSaida } from '@macuxierp/integracao-fdv/contr
 import { ROTULO_ENTIDADE, ROTULO_ESTADO_LOTE } from '@macuxierp/integracao-fdv/web';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
+import type { ReactNode } from 'react';
 import { AVISO_ENVIOS_CORTADOS } from '@/lib/config/ligacoes';
 
 /** Selo padrão da Situação: concluído é o ativo, com erros é o de aviso, falha e recusa o de erro; o resto, o neutro. */
@@ -15,7 +16,7 @@ const TEXTO_ESTADO: Readonly<Record<string, string>> = { ...ROTULO_ESTADO_LOTE, 
  * Histórico de envios da ERP → Macuxi FDV (T-0131, C-6): do mais novo ao mais antigo, até 50, com o aviso quando a API cortou a lista
  * (`envios_cortados`). Só contagens e estados: nenhum dado de cadastro. Sem botão (o "Atualizar" é o do bloco de baixo).
  */
-export function EnviosSaida({ saida, fuso }: { saida: LigacaoSaida; fuso: string }) {
+export function EnviosSaida({ saida, fuso, barra, retorno }: { saida: LigacaoSaida; fuso: string; /** A barra do bloco (regra 12): o único Atualizar da tela do FDV. */ barra?: ReactNode; retorno?: ReactNode }) {
   const quando = (e: EnvioLigacao) => e.concluido_em ?? e.enviado_em;
   const linhas = [...saida.envios].sort((a, b) => Date.parse(quando(b) ?? '') - Date.parse(quando(a) ?? ''));
   const nulo = (n: number | null) => (n === null ? '—' : n);
@@ -35,6 +36,8 @@ export function EnviosSaida({ saida, fuso }: { saida: LigacaoSaida; fuso: string
           <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(e) => e.id} textoVazio="Nenhum envio ainda." legenda="Envios ao Macuxi FDV" />
         </div>
         {saida.envios_cortados && <p className="apoio" role="status">{AVISO_ENVIOS_CORTADOS(saida.envios.length)}</p>}
+        {barra && <div className="barra-acoes barra-bloco">{barra}</div>}
+        {retorno}
       </div>
     </section>
   );

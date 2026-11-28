@@ -8,6 +8,7 @@ describe('menu da Config (T-0140)', () => {
     expect(ativoConfig('/config/empresas/abc')).toBe('/config');
     expect(ativoConfig('/config/empresas/nova')).toBe('/config');
     expect(ativoConfig('/config/integracoes/fdv')).toBe('/config/integracoes/fdv');
+    expect(ativoConfig('/config/perfil')).toBeUndefined(); // Meu perfil não marca nenhum item
   });
   it('só o grupo da tela atual abre sozinho: Integrações e o subgrupo Macuxi FDV', () => {
     expect(abertosDoAtivo('/config')).toEqual([]);

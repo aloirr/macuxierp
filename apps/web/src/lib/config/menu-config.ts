@@ -28,8 +28,9 @@ export function hrefsConfig(): string[] {
 /** Item ativo pela rota atual; `/config/empresas/...` (ficha, nova) pertence a "Empresas". */
 export function ativoConfig(caminho: string): string | undefined {
   const c = caminho.split('?')[0] ?? caminho;
-  if (c.startsWith('/config/empresas')) return ITEM_EMPRESAS.href;
-  return hrefAtivo(c, hrefsConfig());
+  if (c === ITEM_EMPRESAS.href || c.startsWith('/config/empresas')) return ITEM_EMPRESAS.href;
+  // Meu perfil e as demais telas sem item no menu não marcam nenhum (o prefixo "/config" não vale como "Empresas")
+  return hrefAtivo(c, hrefsConfig().filter((h) => h !== ITEM_EMPRESAS.href));
 }
 
 /** Ids dos grupos e subgrupos que contêm o item ativo: abrem sozinhos. */

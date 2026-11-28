@@ -141,7 +141,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     </div>
     <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     <div className="barra-acoes barra-rodape-lista">
-      <Link className="mx-botao" href="/config/empresas/nova">Nova empresa</Link>
+      <Link className="mx-botao" href="/config/empresas/nova">Criar empresa</Link>
     </div>
     {pedido && pedido.chave === 'redefinir_senha' && (
       <DialogoMotivo

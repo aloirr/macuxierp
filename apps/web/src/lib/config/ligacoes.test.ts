@@ -30,7 +30,7 @@ describe('ficha da ligação Sistema do cliente → ERP', () => {
   it('Recebendo com lote nas últimas 24 h; Sem envio depois disso; Último contato é o mais novo entre sinal e lote', () => {
     const base = { credenciais: [cred('erp-1', '2026-11-20T10:00:00.000Z')], ultimo_sinal: { conector_id: 'erp-1', em: '2026-11-27T13:00:00.000Z', versao_conector: '1.0.0' } };
     const f = fichaEntrada({ ...base, lotes: [lote('cliente', '2026-11-27T12:00:00.000Z')] }, FUSO, AGORA)!;
-    expect(f).toMatchObject({ situacao: SITUACAO_RECEBENDO, codigo: 'erp-1', chave: 'mxe_ab12…', ultimoContato: '27/11/2026 09:00' });
+    expect(f).toMatchObject({ situacao: SITUACAO_RECEBENDO, codigo: 'erp-1', chave: 'Começa com mxe_ab12', ultimoContato: '27/11/2026 09:00' });
     expect(fichaEntrada({ ...base, lotes: [lote('cliente', '2026-11-25T12:00:00.000Z')] }, FUSO, AGORA)!.situacao).toEqual(SITUACAO_SEM_ENVIO);
     expect(fichaEntrada({ ...base, lotes: [] }, FUSO, AGORA)!.situacao).toEqual(SITUACAO_SEM_ENVIO);
   });
@@ -53,7 +53,7 @@ describe('ficha da ligação ERP → Macuxi FDV (o Monitor vira a Situação)', 
   });
   it('Situação do Monitor, Ligado a Macuxi FDV, Ambiente; fila só com N > 0', () => {
     const f = fichaSaida(d, m('em_dia'), FUSO)!;
-    expect(f).toMatchObject({ situacao: { texto: 'Em dia', tom: 'sucesso' }, codigo: 'fdv-1', chave: 'mxf_cd34…', ligadoA: 'Macuxi FDV', ultimoContato: '27/11/2026 09:45', apoio: [] });
+    expect(f).toMatchObject({ situacao: { texto: 'Em dia', tom: 'sucesso' }, codigo: 'fdv-1', chave: 'Começa com mxf_cd34', ligadoA: 'Macuxi FDV', ultimoContato: '27/11/2026 09:45', apoio: [] });
     expect(f.ambiente).not.toBe('—');
     expect(fichaSaida(d, m('atrasado', 2), FUSO)!.apoio).toEqual(['Fila: 2 lotes']);
   });

@@ -40,7 +40,7 @@ describe('v0.3.24: ligação "Sistema do cliente → ERP" (era "Integração via
   it('com chave: ficha única (Último contato, Código, Chave; a Situação é o selo do título), Trocar e Revogar à direita em vermelho; sem Versão, Criada em nem a chave inteira', () => {
     const h = bloco(leitura());
     for (const dt of ['Último contato', 'Código', 'Chave']) expect(h).toContain(`<dt>${dt}</dt>`);
-    expect(h).toContain('AbCdEfGh…');
+    expect(h).toContain('Começa com AbCdEfGh');
     expect(h).toContain('erp-cliente');
     expect(h).toMatch(/Sem envio|Recebendo/);
     for (const fora of ['Versão', 'Criada em', 'Último sinal', 'readonly', '<input']) expect(h.toLowerCase()).not.toContain(fora.toLowerCase());

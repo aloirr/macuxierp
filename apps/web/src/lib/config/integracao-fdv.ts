@@ -2,7 +2,7 @@
  * Aba Integração do /config (T-0056, ADR 0013), parte pura: linhas dos cadastros, lista de habilitados depois de ligar ou
  * desligar e os textos de confirmação. Nada aqui toca a chave do conector (ela nem chega à tela depois de salva).
  */
-import { ROTULO_AMBIENTE } from '@macuxierp/integracao-fdv/web';
+import { ROTULO_AMBIENTE, ROTULO_ENTIDADE } from '@macuxierp/integracao-fdv/web';
 import type { AcaoMenu, MenuAcoesProps } from '@macuxierp/ui';
 import { CADASTROS_CARGA_PORTAL, ConfigurarIntegracaoPlataformaEntrada, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV, MOTIVOS_PAUSA_FDV, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
 import { acaoNoPortal } from '../integracao-fdv-textos';
@@ -26,9 +26,13 @@ export interface LinhaCadastroFdv extends LinhaBaseFdv {
   loteEmVoo: boolean;
 }
 
+/** T-0140: o mesmo nome do cadastro nas tabelas dos dois lados (a carga do cliente diz "Tabelas de preço" e "Unidades (opcional)"). */
+const NOME_IGUAL_A_CARGA: Readonly<Partial<Record<EntidadeEnvioFdv, string>>> = { preco: 'Tabelas de preço', produto_unidade: 'Unidades (opcional)' };
+
 export function linhasCadastros(d: IntegracaoFdvPlataforma, fuso: string): LinhaCadastroFdv[] {
   return d.cadastros.map((c) => ({
     ...linhaBaseFdv(c, fuso, acaoNoPortal),
+    rotulo: NOME_IGUAL_A_CARGA[c.entidade] ?? ROTULO_ENTIDADE[c.entidade],
     pausada: c.falha !== null && (MOTIVOS_PAUSA_FDV as readonly string[]).includes(c.falha.motivo),
     loteEmVoo: c.lote_em_voo,
   }));
