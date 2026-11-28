@@ -263,11 +263,12 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
 
     const lerLote = async (id: string) => LoteResultado.parse((await m.chamarEntrada(m.credenciais.A, 'GET', urlEntrada('lote', { id }))).json());
 
-    /** Um lote com duas linhas novas, a 1ª sem o campo e a 2ª com ele; devolve o resultado. */
-    const loteSemEComCampo = async (e: 'filial' | 'produto', sem: RegistroLote, com: RegistroLote) => {
-      const r = LoteAceito.parse((await m.enviarLote(m.credenciais.A, envelopeDelta(e, [sem, com], INICIO))).json());
+    const processarLoteDeCadastros = async (entidade: 'filial' | 'produto', registros: readonly RegistroLote[]) => {
+      const r = await m.enviarLote(m.credenciais.A, envelopeDelta(entidade, registros, INICIO));
+      expect(r.statusCode, r.body).toBe(202);
+      const aceito = LoteAceito.parse(r.json());
       await m.processarFila();
-      return lerLote(r.lote_id);
+      return lerLote(aceito.lote_id);
     };
 
     // D1/D2 (decisão 40 B; ADR 0014, emenda de 27/11; #770 e #771): `crt` da filial e `ncm` do produto opcionais na entrada.
@@ -275,7 +276,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
       const base = massa.registros.filial[0]!;
       const sem = { ...base, external_id: `${base.external_id}-D1S`, codigo: '0003', cnpj: cnpjDaEmpresa('0003') };
       const com = { ...base, external_id: `${base.external_id}-D1C`, codigo: '0004', cnpj: cnpjDaEmpresa('0004'), crt: '1' };
-      const res = await loteSemEComCampo('filial', sem, com);
+      const res = await processarLoteDeCadastros('filial', [sem, com]);
       expect([res.status, res.contagens.novas, res.contagens.com_erro], JSON.stringify(res.erros)).toEqual(['concluido_com_erros', 1, 1]);
       expect(res.erros).toEqual([expect.objectContaining({ indice: 0, external_id: sem.external_id, campo: 'crt', codigo: 'campo_obrigatorio' })]);
     });
@@ -284,7 +285,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
       const base = massa.registros.produto[0]!;
       const sem = { ...base, external_id: `${base.external_id}-D2S`, sku: `${base.sku}-D2S` };
       const com = { ...base, external_id: `${base.external_id}-D2C`, sku: `${base.sku}-D2C`, ncm: '10063021' };
-      const res = await loteSemEComCampo('produto', sem, com);
+      const res = await processarLoteDeCadastros('produto', [sem, com]);
       expect([res.status, res.contagens.novas, res.contagens.com_erro], JSON.stringify(res.erros)).toEqual(['concluido_com_erros', 1, 1]);
       expect(res.erros).toEqual([expect.objectContaining({ indice: 0, external_id: sem.external_id, campo: 'ncm', codigo: 'campo_obrigatorio' })]);
     });
@@ -381,6 +382,91 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
       expect(res.erros[0]).toMatchObject({ external_id: ruins[0]!.external_id });
       expect(Object.keys(res.erros[0]!)).toEqual(expect.arrayContaining(['indice', 'external_id', 'campo', 'codigo']));
       expect(JSON.stringify(res.erros)).not.toContain('THA-FIL-INEXISTENTE');
+    });
+
+    it('RN-FIS-02: grava o regime de PIS/COFINS para CRT 3 e recusa só as linhas com regime incompatível', async () => {
+      const base = massa.registros.filial[0]!;
+      const alteradoEm = new Date(INICIO.getTime() + HORA).toISOString();
+      const filial = (codigo: string, crt: string, regime?: string) => ({
+        ...base, codigo, crt, cnpj: cnpjDaEmpresa(codigo),
+        external_id: `${base.external_id}-FISCAL-${codigo}`, alterado_em: alteradoEm,
+        ...(regime === undefined ? {} : { regime_pis_cofins: regime }),
+      });
+      const cumulativa = filial('0010', '3', 'cumulativo');
+      const naoCumulativa = filial('0011', '3', 'nao_cumulativo');
+      const outrosCrts = [filial('0012', '1'), filial('0013', '2'), filial('0014', '4')];
+      const ausente = filial('0015', '3');
+      const invalida = filial('0016', '3', 'regime-invalido');
+      const incompativel = filial('0017', '1', 'cumulativo');
+      const registros = [cumulativa, naoCumulativa, ...outrosCrts, ausente, invalida, incompativel];
+      const res = await processarLoteDeCadastros('filial', registros);
+      expect([res.status, res.contagens.novas, res.contagens.com_erro], JSON.stringify(res.erros)).toEqual(['concluido_com_erros', 5, 3]);
+      expect(res.erros).toHaveLength(3);
+      expect(res.erros).toEqual(expect.arrayContaining([
+        expect.objectContaining({ indice: 5, external_id: ausente.external_id, campo: 'regime_pis_cofins', codigo: 'regra_invalida' }),
+        expect.objectContaining({ indice: 6, external_id: invalida.external_id, campo: 'regime_pis_cofins', codigo: 'formato_invalido' }),
+        expect.objectContaining({ indice: 7, external_id: incompativel.external_id, campo: 'regime_pis_cofins', codigo: 'regra_invalida' }),
+      ]));
+      expect(JSON.stringify(res.erros)).not.toContain('regime-invalido');
+      const { rows } = await m.api.b.admin.query(
+        'SELECT external_id, crt, regime_pis_cofins FROM cadastros.filial WHERE tenant_id = $1 AND external_id = ANY($2::text[]) ORDER BY external_id',
+        [m.api.t.A, registros.map((r) => r.external_id)],
+      );
+      expect(rows).toEqual([
+        { external_id: cumulativa.external_id, crt: '3', regime_pis_cofins: 'cumulativo' },
+        { external_id: naoCumulativa.external_id, crt: '3', regime_pis_cofins: 'nao_cumulativo' },
+        ...outrosCrts.map(({ external_id, crt }) => ({ external_id, crt, regime_pis_cofins: null })),
+      ]);
+
+      const atualizada = {
+        ...filial('0010', '3'), nome: 'Filial fiscal atualizada', alterado_em: new Date(INICIO.getTime() + 2 * HORA).toISOString(),
+      };
+      const resAtualizacao = await processarLoteDeCadastros('filial', [atualizada]);
+      expect(resAtualizacao.contagens).toMatchObject({ atualizadas: 1, com_erro: 0 });
+      const aposAtualizacao = await m.api.b.admin.query(
+        'SELECT razao_social AS nome, crt, regime_pis_cofins FROM cadastros.filial WHERE tenant_id = $1 AND external_id = $2',
+        [m.api.t.A, cumulativa.external_id],
+      );
+      expect(aposAtualizacao.rows).toEqual([{ nome: atualizada.nome, crt: '3', regime_pis_cofins: 'cumulativo' }]);
+    });
+
+    it('RN-CAD-04: grava o CEST vigente do NCM e recusa as linhas com CEST obrigatório ausente ou incompatível', async () => {
+      const base = massa.registros.produto[0]!;
+      const alteradoEm = new Date(INICIO.getTime() + HORA).toISOString();
+      const produto = (id: string, ncm: string, cest?: string) => ({
+        ...base, ncm, external_id: `${base.external_id}-FISCAL-${id}`, sku: `${base.sku}-FISCAL-${id}`,
+        alterado_em: alteradoEm, ...(cest === undefined ? {} : { cest }),
+      });
+      const comCest = produto('1', '22021000', '0300700');
+      const semSt = produto('2', '10063021');
+      const ausente = produto('3', '22021000');
+      const incompativel = produto('4', '22021000', '0100100');
+      const registros = [comCest, semSt, ausente, incompativel];
+      const res = await processarLoteDeCadastros('produto', registros);
+      expect([res.status, res.contagens.novas, res.contagens.com_erro], JSON.stringify(res.erros)).toEqual(['concluido_com_erros', 2, 2]);
+      expect(res.erros).toEqual([
+        expect.objectContaining({ indice: 2, external_id: ausente.external_id, campo: 'cest', codigo: 'regra_invalida' }),
+        expect.objectContaining({ indice: 3, external_id: incompativel.external_id, campo: 'cest', codigo: 'regra_invalida' }),
+      ]);
+      const { rows } = await m.api.b.admin.query(
+        'SELECT external_id, ncm, cest FROM cadastros.produto WHERE tenant_id = $1 AND external_id = ANY($2::text[]) ORDER BY external_id',
+        [m.api.t.A, registros.map((r) => r.external_id)],
+      );
+      expect(rows).toEqual([
+        { external_id: comCest.external_id, ncm: '22021000', cest: '0300700' },
+        { external_id: semSt.external_id, ncm: '10063021', cest: null },
+      ]);
+
+      const atualizado = {
+        ...produto('1', '22021000'), nome: 'Produto fiscal atualizado', alterado_em: new Date(INICIO.getTime() + 2 * HORA).toISOString(),
+      };
+      const resAtualizacao = await processarLoteDeCadastros('produto', [atualizado]);
+      expect(resAtualizacao.contagens).toMatchObject({ atualizadas: 1, com_erro: 0 });
+      const aposAtualizacao = await m.api.b.admin.query(
+        'SELECT descricao AS nome, ncm, cest FROM cadastros.produto WHERE tenant_id = $1 AND external_id = $2',
+        [m.api.t.A, comCest.external_id],
+      );
+      expect(aposAtualizacao.rows).toEqual([{ nome: atualizado.nome, ncm: '22021000', cest: '0300700' }]);
     });
   });
 
