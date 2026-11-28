@@ -798,6 +798,11 @@
         "tipo": "contexto",
         "nome": "empresa"
       }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/equipe",
+      "area": "plataforma"
     }
   ]
 }
