@@ -26,6 +26,7 @@ import {
   EntrarPlataformaEntrada,
   ErroApi,
   erros,
+  EmailUsuario,
   EuPlataforma,
   executarPlataforma,
   executarPlataformaPorEtapa,
@@ -177,8 +178,15 @@ export function montarPlataforma(
     traduzido(async () => {
       const s = await sessaoDoPedido(req, reply, c);
       if (!s) throw erros.naoAutenticado();
+      // v0.3.33: o e-mail do próprio superadmin ("Meu perfil"). Falha na leitura (função ainda não migrada, banco) não
+      // derruba o /eu, só omite o campo; o log leva só o código do erro, nunca o e-mail.
+      const email = await c.servico.emailDaSessao(s).catch((e: unknown) => {
+        req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'email do superadmin: leitura falhou; campo omitido');
+        return null;
+      });
+      const lido = EmailUsuario.safeParse(email);
       const eu: EuPlataforma = {
-        superadmin: { id: s.superadmin_id, nome: s.nome },
+        superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}) },
         deve_trocar_senha: s.deve_trocar_senha,
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),

@@ -15,6 +15,7 @@ import { moduloLicenciado, MODULOS_BASE, type Licenca } from './acesso';
 import { PADRAO_UUID } from './banco';
 import { PADRAO_CNPJ, PADRAO_UF, UFS } from './documentos';
 import { violacao, type Violacao } from './erros';
+import { EmailUsuario } from './email-usuario';
 import { MOTIVOS_TROCA_SENHA, TrocarSenhaEntrada } from './eu';
 import { MODULOS, type ModuloId } from './modulo';
 import { SenhaInformada } from './senha';
@@ -22,14 +23,8 @@ import { SenhaInformada } from './senha';
 const Id = z.string().regex(PADRAO_UUID);
 /** Instante ISO 8601 UTC (como sai do `toISOString`). */
 export const Instante = z.string().datetime();
-/** E-mail de usuário (superadmin e usuário do tenant): sem espaços nas pontas, minúsculo, até 254 (RFC 5321). */
-export const EmailUsuario = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254)
-  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'E-mail inválido');
-export type EmailUsuario = z.infer<typeof EmailUsuario>;
+/** E-mail de usuário (superadmin e usuário do tenant): a regra mora em `email-usuario.ts` (o `eu.ts` também usa). */
+export { EmailUsuario } from './email-usuario';
 
 /** Cookie da sessão do superadmin: próprio, httpOnly, Secure, SameSite=Strict, nunca o `macuxierp_refresh` do tenant. */
 export const COOKIE_CONFIG = 'macuxierp_config';
@@ -251,9 +246,11 @@ export type SessaoPlataformaResposta = z.infer<typeof SessaoPlataformaResposta>;
 /**
  * `GET /v1/plataforma/auth/eu`. `deve_trocar_senha`: a senha provisória do operador.sh (ou a temporária do "esqueci")
  * ainda não foi trocada; `motivo_troca` (opcional, T-0076): qual das duas (`MOTIVOS_TROCA_SENHA`).
+ * `superadmin.email` (opcional, v0.3.33, campo compatível): o e-mail do próprio superadmin da sessão, para o "Meu
+ * perfil"; nunca em log. Ausente = API anterior ou leitura indisponível.
  */
 export const EuPlataforma = z.object({
-  superadmin: z.object({ id: Id, nome: z.string().min(1) }),
+  superadmin: z.object({ id: Id, nome: z.string().min(1), email: EmailUsuario.optional() }),
   deve_trocar_senha: z.boolean(),
   motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
   sessao_expira_em: Instante,
