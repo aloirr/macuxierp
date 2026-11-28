@@ -48,9 +48,8 @@ export const ENTIDADES_ENTRADA = ENTIDADES_HUB_F2;
 export const EntidadeEntrada = z.enum(ENTIDADES_ENTRADA as unknown as [EntidadeHub, ...EntidadeHub[]]);
 
 /**
- * Payloads da entrada (decisão 40 B, D1/D2; ADR 0014, emenda de 27/11): os do Hub, mais dois campos opcionais (mudança aditiva) que o
- * cadastro do ERP exige para criar o que o FDV não precisa: o `crt` da filial (1 Simples, 2 Simples com excesso, 3 Normal, 4 MEI) e o
- * `ncm` do produto (8 dígitos, RN-CAD-04). Ausentes, o domain do cadastros completa pelo já cadastrado ou recusa a linha.
+ * Payloads da entrada (T-0057, ADR 0014): os do Hub, com campos fiscais adicionais e opcionais.
+ * Cadastros valida a obrigatoriedade de cada campo conforme a filial ou o produto.
  * O `hub-v1.ts` (cópia do contrato do FDV) não muda.
  */
 /** CRT da filial como texto (`FilialDados.crt` do cadastros): fonte única para a entrada e o cadastros (RD do corretor, D1). */
@@ -58,9 +57,19 @@ export const CrtFilial = z.enum(['1', '2', '3', '4']);
 export type CrtFilial = z.infer<typeof CrtFilial>;
 /** NCM com 8 dígitos (RN-CAD-04): fonte única para a entrada, o cadastros e o fiscal. */
 export const Ncm = z.string().regex(/^\d{8}$/);
-export const FilialEntrada = FilialHub.extend({ crt: CrtFilial.optional() });
+/** Regime fiscal da filial (RN-FIS-02). */
+export const RegimePisCofinsFilial = z.enum(['cumulativo', 'nao_cumulativo']);
+/** CEST com 7 dígitos, inclusive o zero à esquerda (RN-CAD-04). */
+export const CodigoCest = z.string().regex(/^\d{7}$/);
+export const FilialEntrada = FilialHub.extend({
+  crt: CrtFilial.optional(),
+  regime_pis_cofins: RegimePisCofinsFilial.optional(),
+});
 export type FilialEntrada = z.infer<typeof FilialEntrada>;
-export const ProdutoEntrada = ProdutoHub.extend({ ncm: Ncm.optional() });
+export const ProdutoEntrada = ProdutoHub.extend({
+  ncm: Ncm.optional(),
+  cest: CodigoCest.optional(),
+});
 export type ProdutoEntrada = z.infer<typeof ProdutoEntrada>;
 export const PAYLOADS_ENTRADA = { ...PAYLOADS_HUB, filial: FilialEntrada, produto: ProdutoEntrada } as const;
 

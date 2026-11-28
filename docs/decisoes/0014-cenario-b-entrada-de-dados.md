@@ -274,3 +274,11 @@ Decisão 40 B do Alexandre, pelo PO, no roteiro da Thathyany simulada (`docs/tes
 - **Contract:** o legado sai na versão seguinte àquela em que nenhum conector configurado usar mais a URL antiga. Como a rota nunca respondeu em produção, nenhum conector real depende dela.
 - **Trava:** o `apps/api/src/entrada.db.test.ts` confere que toda rota pública da api fica sob o `/v1`, com o legado da entrada como única exceção. No código anterior esse teste falha.
 - **O conector usa:** `https://erp.macuxifdv.com.br/v1/entrada`. As seções 3 e 4 desta ADR citam `/entrada/v1` como o nome histórico da rota; o caminho válido é o deste adendo.
+
+## Adendo (28/11/2026, Manaus) — regime de PIS/COFINS e CEST na entrada
+
+A T-0057 estende os `PAYLOADS_ENTRADA` do SDK. Os campos são aditivos e podem ser omitidos no JSON. O contrato do Hub do FDV permanece igual.
+
+- **Filial:** `regime_pis_cofins` recebe `cumulativo` ou `nao_cumulativo`. O CRT 3 precisa de um regime válido. Se o campo for omitido, Cadastros preserva o regime já gravado quando o CRT é mantido em 3. Nos CRT 1, 2 e 4, a carga normaliza a omissão para nulo quando o CRT é informado e recusa um regime fornecido (RN-FIS-02).
+- **Produto:** `cest` recebe uma string de sete dígitos sem pontuação, inclusive o zero inicial. Omitir o campo numa atualização preserva o valor gravado. Cadastros verifica a vigência e a compatibilidade com o NCM e exige CEST quando aplicável à substituição tributária (RN-CAD-04).
+- As violações aparecem por linha no resultado do lote. A matriz NCM/CEST usada nos testes vem de `db/tabelas-fiscais/fontes.json` (versão `2026-09-20`).
