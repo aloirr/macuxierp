@@ -9,7 +9,9 @@ import {
   PrimeiroAdminResposta,
   paginaDe,
   CODIGO_TROCAR_SENHA,
+  CAMINHOS_EQUIPE_PLATAFORMA,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
+  EquipeMacuxi,
   IntegracaoFdvPlataforma,
   RespostaAceitoFdv,
   MonitorConectorFdv,
@@ -124,6 +126,11 @@ export function idEmpresa(id: string): string {
 
 export async function euPlataforma(token: string): Promise<EuPlataforma> {
   return validado(await chamar('GET', '/auth/eu', { token }), EuPlataforma);
+}
+
+/** Acesso (decisão 144 B): a equipe da Macuxi ERP, só leitura. */
+export async function listarEquipe(token: string): Promise<EquipeMacuxi> {
+  return validado(await chamar('GET', CAMINHOS_EQUIPE_PLATAFORMA.listar, { token }), EquipeMacuxi);
 }
 
 export async function sairPlataforma(token: string): Promise<void> {
