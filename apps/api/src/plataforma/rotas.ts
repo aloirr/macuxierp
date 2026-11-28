@@ -27,6 +27,7 @@ import {
   ErroApi,
   erros,
   CAMINHOS_EQUIPE_PLATAFORMA,
+  EmailUsuario,
   EquipeMacuxi,
   EuPlataforma,
   PERMISSOES_SUPERADMIN,
@@ -182,8 +183,15 @@ export function montarPlataforma(
     traduzido(async () => {
       const s = await sessaoDoPedido(req, reply, c);
       if (!s) throw erros.naoAutenticado();
+      // v0.3.33: o e-mail do próprio superadmin ("Meu perfil"). Falha na leitura (função ainda não migrada, banco) não
+      // derruba o /eu, só omite o campo; o log leva só o código do erro, nunca o e-mail.
+      const email = await c.servico.emailDaSessao(s).catch((e: unknown) => {
+        req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'email do superadmin: leitura falhou; campo omitido');
+        return null;
+      });
+      const lido = EmailUsuario.safeParse(email);
       const eu: EuPlataforma = {
-        superadmin: { id: s.superadmin_id, nome: s.nome },
+        superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}) },
         // v0.3.33: todo superadmin tem as três (sem perfil até a emenda da ADR 0012); a apps/web filtra o menu.
         permissoes: [...PERMISSOES_SUPERADMIN],
         deve_trocar_senha: s.deve_trocar_senha,

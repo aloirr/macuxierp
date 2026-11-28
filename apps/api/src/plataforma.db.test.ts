@@ -89,7 +89,9 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
     expect(rows[0].n).toBe(0);
     const eu = await pedir(c.value, 'GET', '/v1/plataforma/auth/eu');
     expect(eu.statusCode).toBe(200);
-    expect(eu.json()).toMatchObject({ superadmin: { nome: 'Superadmin de teste' }, deve_trocar_senha: false, sessao_expira_em: corpo.expira_em });
+    // v0.3.33: o e-mail do próprio superadmin pela 0091 (superadmin_email_da_sessao), nunca no log
+    expect(eu.json()).toMatchObject({ superadmin: { nome: 'Superadmin de teste', email: EMAIL_SA }, deve_trocar_senha: false, sessao_expira_em: corpo.expira_em });
+    expect(logs.join('\n')).not.toContain(EMAIL_SA);
   });
 
   it('senha errada e e-mail inexistente: 401 com a mesma mensagem, sem dizer qual errou', async () => {
@@ -245,7 +247,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
   it('troca de senha pendente: só eu, senha e sair respondem (403 TROCAR_SENHA); a troca revoga as outras sessões', async () => {
     const t1 = await sessao(EMAIL_TROCA);
     const t2 = await sessao(EMAIL_TROCA);
-    expect((await pedir(t1, 'GET', '/v1/plataforma/auth/eu')).json()).toMatchObject({ deve_trocar_senha: true });
+    // a 0091 aceita a troca pendente (exigir_superadmin(true)): o e-mail vem também aqui
+    expect((await pedir(t1, 'GET', '/v1/plataforma/auth/eu')).json()).toMatchObject({ superadmin: { email: EMAIL_TROCA }, deve_trocar_senha: true });
     const bloqueada = await pedir(t1, 'GET', '/v1/plataforma/empresas');
     expect(bloqueada.statusCode).toBe(403);
     expect(bloqueada.json()).toMatchObject({ codigo: 'TROCAR_SENHA' });

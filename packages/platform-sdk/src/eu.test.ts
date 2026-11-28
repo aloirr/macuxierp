@@ -18,7 +18,14 @@ describe('EuResposta (contrato do GET /v1/auth/eu)', () => {
     expect(() => EuResposta.parse({ ...eu, modulos: [{ id: 'compras', menus: [] }] })).toThrow();
     expect(() => EuResposta.parse({ ...eu, filiais: [{ ...eu.filiais[0], cnpj: '11.222.333/0001-82' }] })).toThrow();
     expect(() => EuResposta.parse({ ...eu, empresa: { ...eu.empresa, id: 'x' } })).toThrow();
-    expect(EuResposta.parse({ ...eu, usuario: { ...eu.usuario, email: 'a@b.c' } }).usuario).not.toHaveProperty('email');
+    expect(EuResposta.parse({ ...eu, usuario: { ...eu.usuario, tenant_id: eu.empresa.id } }).usuario).not.toHaveProperty('tenant_id');
+  });
+
+  it('v0.3.33: usuario.email é opcional (eu antigo continua válido) e, quando vem, é o EmailUsuario normalizado', () => {
+    expect(EuResposta.parse(eu).usuario).not.toHaveProperty('email');
+    expect(EuResposta.parse({ ...eu, usuario: { ...eu.usuario, email: ' Pessoa@Demo.com.br ' } }).usuario.email).toBe('pessoa@demo.com.br');
+    expect(() => EuResposta.parse({ ...eu, usuario: { ...eu.usuario, email: 'sem-arroba' } })).toThrow();
+    expect(() => EuResposta.parse({ ...eu, usuario: { ...eu.usuario, email: `${'a'.repeat(250)}@b.cc` } })).toThrow();
   });
 
   it('T-0035: avisos_a1 é opcional (compatível) e, quando vem, tem filial, dias inteiros e validade ISO UTC', () => {

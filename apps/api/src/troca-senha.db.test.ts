@@ -55,7 +55,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052: senha provisória do usuário do tenant
     const s = await entrar();
     const eu = await app.inject({ url: '/v1/auth/eu', headers: bearer(s.token) });
     expect(eu.statusCode).toBe(200);
-    expect(eu.json().usuario).toEqual({ id: usuario, nome: 'Administradora', perfil: 'administrador', deve_trocar_senha: true });
+    expect(eu.json().usuario).toEqual({ id: usuario, nome: 'Administradora', perfil: 'administrador', deve_trocar_senha: true, email: 'adm@loja-senha.teste' });
     const modulo = await app.inject({ url: '/v1/core/empresa', headers: bearer(s.token) });
     expect(modulo.statusCode).toBe(403);
     expect(modulo.json()).toEqual({ codigo: CODIGO_TROCAR_SENHA, mensagem: MENSAGEM_TROCAR_SENHA, motivo: 'provisoria' });

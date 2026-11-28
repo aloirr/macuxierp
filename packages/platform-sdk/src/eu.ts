@@ -11,11 +11,14 @@
  *   com a senha provisória e o BKO o leva à troca (`POST /v1/auth/senha`, `TrocarSenhaEntrada`) antes de qualquer tela.
  * - `usuario.motivo_troca` (opcional, T-0076, RN-CORE-13): por que a troca é obrigatória (`MOTIVOS_TROCA_SENHA`); com
  *   `temporaria` o 1º campo da troca leva o `ROTULO_SENHA_TEMPORARIA`.
+ * - `usuario.email` (opcional, v0.3.33, campo compatível): o e-mail do próprio usuário logado, para o "Meu perfil".
+ *   Só o do próprio usuário, nunca o de outro, e nunca em log (regra 8 do CLAUDE.md). Ausente = API anterior.
  */
 import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
 import { Cnpj } from './documentos';
 import { MODULOS, PERFIS } from './modulo';
+import { EmailUsuario } from './email-usuario';
 import { SenhaInformada, SenhaNova } from './senha';
 
 const Id = z.string().regex(PADRAO_UUID);
@@ -34,6 +37,7 @@ export const EuResposta = z.object({
     perfil: z.enum(PERFIS),
     deve_trocar_senha: z.boolean().optional(),
     motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
+    email: EmailUsuario.optional(),
   }),
   empresa: z.object({ id: Id, slug: z.string().min(1), razao_social: z.string().min(1), fuso: z.string().min(1) }),
   filiais: z.array(z.object({ id: Id, nome: z.string().min(1), cnpj: Cnpj })),

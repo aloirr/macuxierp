@@ -22,8 +22,8 @@ export const ROTULO_ESTADO_LOTE: Readonly<Record<EstadoLote, string>> = {
   enviando: 'Enviando',
   aceito: 'Em conferência',
   concluido: 'Concluído',
-  concluido_com_erros: 'Concluído com erros',
-  falhou: 'Falhou',
+  concluido_com_erros: 'Com erro',
+  falhou: 'Com erro',
   recusado: 'Recusado',
 };
 

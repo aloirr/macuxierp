@@ -274,7 +274,8 @@ describe('GET /v1/auth/eu', () => {
     const eu = r.json();
     expect(EuResposta.parse(eu)).toEqual(eu);
     expect(eu).toEqual({
-      usuario: { id: LEITOR, nome: 'Pessoa', perfil: 'leitura', deve_trocar_senha: false },
+      // v0.3.33: o e-mail do próprio usuário, para o "Meu perfil"
+      usuario: { id: LEITOR, nome: 'Pessoa', perfil: 'leitura', deve_trocar_senha: false, email: 'leitor@exemplo.com' },
       empresa: { id: TENANT, slug: 'am2808', razao_social: 'Thathyany Comércio Ltda', fuso: 'America/Manaus' },
       // na ordem do cadastro do usuário; a filial de outro tenant não aparece (RLS)
       filiais: [
@@ -312,6 +313,29 @@ describe('GET /v1/auth/eu', () => {
     const r = await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${token}` } });
     expect(r.statusCode).toBe(500);
     expect(r.json()).toEqual({ codigo: 'ERRO_INTERNO', mensagem: 'Erro interno', request_id: r.headers['x-request-id'] });
+  });
+
+  it('v0.3.33: o e-mail é só o do próprio usuário; e-mail gravado fora do EmailUsuario sai omitido, sem 500', async () => {
+    const { app, repo } = await montar();
+    const adm: string = (await entrar(app)).json().token_acesso;
+    const eu = (await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${adm}` } })).json();
+    expect(eu.usuario.email).toBe('adm@exemplo.com');
+    expect(JSON.stringify(eu)).not.toContain('leitor@exemplo.com');
+    repo.usuarios.find((u) => u.id === ADM)!.email = 'adm@sem-ponto';
+    const r = await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${adm}` } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().usuario).not.toHaveProperty('email');
+  });
+
+  it('v0.3.33: o e-mail do /eu nunca vai para o log, nem no 500 fora do contrato', async () => {
+    const logs: string[] = [];
+    const { app, repo } = await montar({ logs });
+    const token: string = (await entrar(app)).json().token_acesso;
+    expect((await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(200);
+    repo.filiais[0]!.cnpj = '11222333000180';
+    expect((await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(500);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.join('\n')).not.toContain('adm@exemplo.com');
   });
 });
 
@@ -468,7 +492,7 @@ describe('T-0052 (RN-CORE-10): senha provisória e POST /v1/auth/senha (reposit�
     const { app, token, refresh } = await comFlag();
     const eu = await app.inject({ url: '/v1/auth/eu', headers: bearer(token) });
     expect(eu.statusCode).toBe(200);
-    expect(eu.json().usuario).toEqual({ id: ADM, nome: 'Pessoa', perfil: 'administrador', deve_trocar_senha: true });
+    expect(eu.json().usuario).toEqual({ id: ADM, nome: 'Pessoa', perfil: 'administrador', deve_trocar_senha: true, email: 'adm@exemplo.com' });
     const bloqueada = await app.inject({ url: '/v1/cadastros/fuso', headers: bearer(token) });
     expect(bloqueada.statusCode).toBe(403);
     expect(bloqueada.json()).toEqual({ codigo: 'TROCAR_SENHA', mensagem: MENSAGEM_TROCAR_SENHA, motivo: 'provisoria' });

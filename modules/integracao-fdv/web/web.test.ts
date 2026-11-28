@@ -46,7 +46,7 @@ describe('páginas do BKO do Integração FDV (RF-INF-04)', () => {
     expect(por('enviado_em').valor(lote)).toBe('26/11/2026 08:30');
     expect(por('concluido_em').valor(lote)).toBe('');
     expect(por('registros').tipo).toBe('numero');
-    expect(por('estado').selos?.({ ...lote, estado: 'concluido_com_erros' } as LoteEnvioResumo)).toEqual([{ texto: 'Concluído com erros', tom: 'aviso' }]);
+    expect(por('estado').selos?.({ ...lote, estado: 'concluido_com_erros' } as LoteEnvioResumo)).toEqual([{ texto: 'Com erro', tom: 'aviso' }]);
   });
   it('MC-0201: o descritor paginaLotes não pré-formata a data (o shell recebe o ISO e formata no fuso do tenant)', () => {
     const lote = { enviado_em: '2026-11-26T12:30:00.000Z', concluido_em: null } as unknown as LoteEnvioResumo;

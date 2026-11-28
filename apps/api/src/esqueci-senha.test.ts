@@ -92,6 +92,8 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
   equipeFalha = false;
   /** v0.3.33: `ultimo_acesso` por superadmin, como a 0092 devolve. */
   readonly ultimoAcesso = new Map<string, Date>();
+  /** Simula a função do e-mail ainda não migrada (42883 undefined_function). */
+  semFuncaoEmail = false;
   constructor(
     readonly contas: Superadmin[],
     private readonly relogio: RelogioFixo,
@@ -156,6 +158,10 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
               senha_hash: c.senha_hash, senha_temporaria_hash: c.senha_temporaria_hash, totp_segredo: 'segredo-do-dublê', mfa_ativo: true })) as L[];
         case 'superadmin_senha_atual':
           return [{ h: this.conta(this.sessaoAtual).senha_hash }] as L[];
+        case 'superadmin_email_da_sessao':
+          // v0.3.33: o e-mail do próprio superadmin da sessão (exigir_superadmin(true) no banco)
+          if (this.semFuncaoEmail) throw Object.assign(new Error('função inexistente'), { code: '42883' });
+          return [{ email: this.conta(this.sessaoAtual).email }] as L[];
         case 'superadmin_trocar_senha': {
           const sa = this.conta(this.sessaoAtual);
           if (p[0] !== sa.senha_hash) throw Object.assign(new Error('senha mudou'), { code: '23514' });
@@ -615,7 +621,26 @@ describe('T-0076: tela única com o e-mail de superadmin (ADR 0021 §5)', () => 
     expect(r.cookies.find((c) => c.name === COOKIE_CONFIG)).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict', path: '/v1/plataforma' });
     expect(cookie(r, COOKIE_REFRESH)).toBeUndefined();
     const eu = await m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cookie(r, COOKIE_CONFIG)! } });
-    expect(eu.json()).toMatchObject({ superadmin: { id: SA }, deve_trocar_senha: false });
+    expect(eu.json()).toMatchObject({ superadmin: { id: SA, email: EMAIL_SA }, deve_trocar_senha: false });
+  });
+
+  it('v0.3.33: sem a função do e-mail (ou com falha no banco) o /eu do superadmin sai 200 sem o campo, e o log não tem o e-mail', async () => {
+    const m = await montar();
+    const r = await login(m, EMAIL_SA, SENHA_DE_TESTE);
+    const lerEu = () => m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cookie(r, COOKIE_CONFIG)! } });
+    m.sa.email = 'fora-do-contrato';
+    const fora = await lerEu();
+    expect(fora.statusCode).toBe(200);
+    expect(fora.json().superadmin).not.toHaveProperty('email');
+    m.sa.email = EMAIL_SA;
+    m.plataforma.semFuncaoEmail = true;
+    const falha = await lerEu();
+    expect(falha.statusCode).toBe(200);
+    expect(falha.json().superadmin).toEqual({ id: SA, nome: m.sa.nome });
+    const warn = m.logs.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.msg === 'email do superadmin: leitura falhou; campo omitido');
+    expect(warn).toHaveLength(1);
+    expect(warn[0]).toMatchObject({ err_code: '42883' });
+    expect(m.logs.join('\n')).not.toContain(EMAIL_SA);
   });
 
   it('o 401 é idêntico nos dois lados: tenant, superadmin com senha errada, superadmin sem conta, superadmin inativo', async () => {

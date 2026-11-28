@@ -283,7 +283,7 @@ describe.skipIf(!PG_DISPONIVEL)('rotas /v1/integracao-fdv no PostgreSQL real', (
       const csv = await chamar(t, 'GET', '/lotes/exportar');
       expect(csv.cabecalhos).toMatchObject({ 'content-type': 'text/csv; charset=utf-8' });
       expect(String(csv.corpo).split('\r\n')[0]).toContain('Situação');
-      expect(String(csv.corpo)).toContain('Concluído com erros');
+      expect(String(csv.corpo)).toContain('Com erro');
       expect(String(csv.corpo)).not.toContain(CHAVE_CLARA);
       // erros do lote: ordem por índice, paginados, sem valor
       for (let i = 0; i < 3; i++) await adm("INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo) VALUES ($1, $2, $3, 'hub', 'produto', $4, 'campo_invalido')", [t, ids[2], i, `P${i}`]);

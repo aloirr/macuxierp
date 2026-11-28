@@ -140,12 +140,15 @@ export const ROTULO_ORIGEM_ENVIO_FDV: Readonly<Record<OrigemEnvioFdv, string>> =
   zerar: 'Zerar (inativação)',
 });
 
-/** Rótulo e tom da situação do envio no Log: falhou = erro; concluído = sucesso; com erros = aviso; enviando = neutro. */
+/**
+ * Rótulo e tom da situação do envio no Log: concluído = sucesso; enviando = neutro. `com_erros` e `falhou` têm o mesmo
+ * texto, "Com erro" (PO, v0.3.33, T-0140), e o tom separa os dois: aviso (parte das linhas) e erro (o envio inteiro).
+ */
 export const ROTULO_SITUACAO_ENVIO_FDV: Readonly<Record<EnvioLogFdv['situacao'], { texto: string; tom: TomEnvioFdv }>> = Object.freeze({
   enviando: { texto: 'Enviando…', tom: 'neutro' },
   concluido: { texto: 'Concluído', tom: 'sucesso' },
-  com_erros: { texto: 'Com erros', tom: 'aviso' },
-  falhou: { texto: 'Falhou', tom: 'erro' },
+  com_erros: { texto: 'Com erro', tom: 'aviso' },
+  falhou: { texto: 'Com erro', tom: 'erro' },
 });
 
 /** Base dos dois Logs: o cadastro, a leitura (`lido_em`, para o Atualizar), os envios recentes e o total de erros abertos. */

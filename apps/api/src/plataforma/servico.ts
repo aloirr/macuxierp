@@ -203,6 +203,17 @@ export class ServicoPlataforma {
     );
   }
 
+  /**
+   * `superadmin.email` do `GET /v1/plataforma/auth/eu` (v0.3.33, "Meu perfil"): o e-mail do próprio superadmin da sessão,
+   * pela `plataforma.superadmin_email_da_sessao()` (SECURITY DEFINER, `exigir_superadmin(true)`, só `macuxierp_config`;
+   * migração do banco-dados). Fora da `superadmin_sessao_por_token` de propósito: a sessão lida segue sem o e-mail
+   * (premissa da T-0050), e ele só existe nesta resposta. Nunca vai para log. `null` = sem linha.
+   */
+  async emailDaSessao(sessao: SessaoPlataforma): Promise<string | null> {
+    const [r] = await this.banco.comPlataforma(sessao, (tx) => tx.consultar<{ email: string | null }>('SELECT plataforma.superadmin_email_da_sessao() AS email'));
+    return r?.email ?? null;
+  }
+
   async sair(sessao: SessaoPlataforma): Promise<void> {
     await this.banco.comPlataforma(sessao, (tx) => tx.consultar('SELECT plataforma.superadmin_sair($1::uuid)', [sessao.sessao_id]));
   }
