@@ -8,13 +8,13 @@ import { exigirTokenConfig, ROTA_ENCERRAR } from '@/lib/config/sessao';
 import { PainelFdv } from '../../empresas/[id]/painel-fdv';
 import { SeletorEmpresa } from './seletor-empresa';
 
-export const metadata: Metadata = { title: 'Integração e acesso · Macuxi FDV' };
+export const metadata: Metadata = { title: 'Integração · Macuxi FDV' };
 
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Integrações > Macuxi FDV > Integração e acesso (T-0140, README §2.3). Faixa de topo com o seletor de empresa (3 colunas); com a
+ * Integrações > Macuxi FDV > Integração (T-0140, README §2.3). Faixa de topo com o seletor de empresa (3 colunas); com a
  * empresa escolhida pela URL, a ligação "ERP → Macuxi FDV", os cadastros enviados, os envios e a barra única. Sem API nova.
  */
 export default async function IntegracaoFdv({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -29,7 +29,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
     if (e instanceof ConfigNaoAutenticado) redirect(ROTA_ENCERRAR);
     return (
       <>
-        <h1>Integração e acesso</h1>
+        <h1>Integração</h1>
         <p className="erro" role="alert">Não foi possível carregar as empresas.</p>
         <CodigoDoErro id={e instanceof ConfigIndisponivel ? e.requestId : undefined} />
         <a className="mx-botao-secundario" href="/config/integracoes/fdv">Recarregar</a>
@@ -47,7 +47,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
   const ligacoes = empresa ? (await ler(() => lerLigacoesFdv(token, escolhida))).valor : null;
   return (
     <>
-      <h1>Integração e acesso <span className="contagem">· Macuxi FDV</span></h1>
+      <h1>Integração <span className="contagem">· Macuxi FDV</span></h1>
       <div className="faixa-fdv">
         <SeletorEmpresa empresas={empresas} escolhida={empresa ? escolhida : ''} />
       </div>

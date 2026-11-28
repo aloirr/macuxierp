@@ -19,7 +19,7 @@ describe('NavConfig (T-0140)', () => {
     const h = renderToStaticMarkup(<NavConfig />);
     expect(h).toMatch(/aria-expanded="true"[^>]*><span>Integrações<\/span><span class="seta" aria-hidden="true">⌄<\/span>/);
     expect(h).toMatch(/aria-expanded="true"[^>]*><span>Macuxi FDV<\/span><span class="seta" aria-hidden="true">⌄<\/span>/);
-    expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Integração e acesso<\/a>/);
+    expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Integração<\/a>/);
     expect(h).not.toContain('hidden=""');
   });
 });

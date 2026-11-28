@@ -14,7 +14,7 @@ import { LigacaoSaida } from './ligacao-saida';
 const ERRO_ATUALIZAR = 'Não foi possível atualizar. Tente de novo.';
 
 /**
- * Integrações > Macuxi FDV > Integração e acesso (T-0140, README §2.3): a ligação "ERP → Macuxi FDV" da empresa escolhida (ficha,
+ * Integrações > Macuxi FDV > Integração (T-0140, README §2.3): a ligação "ERP → Macuxi FDV" da empresa escolhida (ficha,
  * cadastros enviados e a barra única) e "Envios ao Macuxi FDV", com o único "Atualizar" (relê o Monitor e a ficha). O conteúdo do
  * FDV mora só aqui; a aba da empresa ficou só com "Sistema do cliente → ERP".
  */

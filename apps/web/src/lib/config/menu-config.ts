@@ -16,7 +16,7 @@ export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
     id: 'integracoes',
     rotulo: 'Integrações',
     itens: [],
-    subgrupos: [{ id: 'fdv', rotulo: 'Macuxi FDV', itens: [{ rotulo: 'Integração e acesso', href: '/config/integracoes/fdv' }] }],
+    subgrupos: [{ id: 'fdv', rotulo: 'Macuxi FDV', itens: [{ rotulo: 'Integração', href: '/config/integracoes/fdv' }] }],
   },
 ];
 

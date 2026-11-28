@@ -27,7 +27,7 @@ const monitor = (extra: Record<string, unknown> = {}) =>
   MonitorConectorFdv.parse({ identificador: 'erp-1', situacao: 'em_dia', versao: '1.4.2', ultimo_sinal_em: '2026-11-24T19:59:00.000Z', fila: { lotes: 2, linhas: 340 }, lido_em: '2026-11-24T18:39:00.000Z', ...extra });
 const render = (d = dados(), m: MonitorConectorFdv | null = null) => renderToStaticMarkup(<PainelFdv empresaId={ID} dados={d} fuso="America/Manaus" monitor={m} />);
 
-describe('T-0140: Integração e acesso do Macuxi FDV (a ligação da empresa escolhida)', () => {
+describe('T-0140: Integração do Macuxi FDV (a ligação da empresa escolhida)', () => {
   it('só a ligação "ERP → Macuxi FDV", com a ficha, os cadastros enviados e uma barra só; nada do sistema do cliente', () => {
     const h = render(dados(), monitor());
     expect(h.match(/<section class="bloco ligacao"/g)).toHaveLength(1);
