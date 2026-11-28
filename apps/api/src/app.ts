@@ -322,7 +322,10 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     return reply.header('cache-control', 'no-store').status(204).send();
   });
 
-  app.get('/v1/auth/eu', async (req) => {
+  app.get('/v1/auth/eu', async (req, reply) => {
+    // Revisão da v0.3.33: o /eu leva o e-mail (dado pessoal) e não pode ficar em cache, como o /v1/plataforma/auth/eu.
+    // Posto antes de tudo, vale também para o 401 e o 500.
+    reply.header('cache-control', 'no-store');
     const agora = d.relogio.agora();
     const eu = await executarAutorizado({
       sessao: req.sessao,
