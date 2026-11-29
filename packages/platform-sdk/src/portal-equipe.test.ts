@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import * as sdk from './index';
-import { EuPlataforma, PERMISSOES_PLATAFORMA, PERMISSOES_SUPERADMIN } from './portal-config';
-import { CAMINHOS_EQUIPE_PLATAFORMA, EquipeMacuxi, LIMITE_EQUIPE, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, usuarioEquipeDaLinha, UsuarioEquipe, veEmailDaEquipe } from './portal-equipe';
+import { ACOES_PLATAFORMA, permiteAcaoPlataforma } from './plataforma-rotas';
+import { EuPlataforma, PERMISSOES_PLATAFORMA, PERMISSOES_SUPERADMIN, permissoesDoPerfilPlataforma } from './portal-config';
+import {
+  AuditoriaEquipe,
+  CAMINHOS_EQUIPE_PLATAFORMA,
+  CriarUsuarioEquipeEntrada,
+  CriarUsuarioEquipeResposta,
+  EditarUsuarioEquipeEntrada,
+  EquipeMacuxi,
+  LIMITE_AUDITORIA_EQUIPE,
+  ROTULO_SITUACAO_EQUIPE,
+  SITUACOES_EQUIPE,
+  SituacaoUsuarioEquipeEntrada,
+  usuarioEquipeDaLinha,
+  UsuarioEquipe,
+  veEmailDaEquipe,
+} from './portal-equipe';
 
 const AGORA = new Date('2026-11-28T15:00:00.000Z'); // sessao_expira_em do EuPlataforma
 const usuario = {
@@ -20,6 +35,12 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(Object.keys(ROTULO_SITUACAO_EQUIPE)).toEqual([...SITUACOES_EQUIPE]);
   });
 
+  it('preserva a regra de e-mail da API anterior à T-0140-B', () => {
+    expect(sdk.veEmailDaEquipe).toBe(veEmailDaEquipe);
+    expect(veEmailDaEquipe('superadmin')).toBe(true);
+    expect(veEmailDaEquipe('consulta_equipe')).toBe(false);
+  });
+
   it('UsuarioEquipe: e-mail normalizado, último acesso nulo = nunca entrou, campo a mais (hash) não passa', () => {
     expect(UsuarioEquipe.parse({ ...usuario, email: ' Ops@Exemplo.com ' }).email).toBe('ops@exemplo.com');
     expect(UsuarioEquipe.parse({ ...usuario, ultimo_acesso_em: null }).ultimo_acesso_em).toBeNull();
@@ -29,17 +50,18 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(() => UsuarioEquipe.parse({ ...usuario, id: 'x' })).toThrow();
   });
 
-  it('nunca senha, hash, temporária, segredo nem MFA; e-mail só para o perfil superadmin; sem flag de "em breve"', () => {
+  it('lista sem credenciais, e-mail para os dois perfis e dados de gestão apenas quando solicitados', () => {
     const linha = { id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso: null };
     const comSegredos = { ...linha, senha_hash: 'h', senha_temporaria_hash: 't', totp_segredo: 's', mfa: true };
     const parsed = UsuarioEquipe.parse({ ...usuarioEquipeDaLinha(comSegredos, { verEmail: true }), ...comSegredos, email: 'ops@exemplo.com', situacao: 'ativo' });
     expect(Object.keys(parsed).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
-    expect(Object.keys(UsuarioEquipe.shape).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
+    expect(Object.keys(UsuarioEquipe.shape).sort()).toEqual(['email', 'id', 'nome', 'perfil', 'situacao', 'ultimo_acesso_em']);
     expect(usuarioEquipeDaLinha(comSegredos, { verEmail: true })).toEqual({ id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso_em: null });
     expect(usuarioEquipeDaLinha(comSegredos, { verEmail: false })).not.toHaveProperty('email');
     expect(UsuarioEquipe.parse(usuarioEquipeDaLinha(linha, { verEmail: false }))).not.toHaveProperty('email');
-    expect(veEmailDaEquipe('superadmin')).toBe(true);
-    for (const outro of ['suporte', 'implantacao', 'financeiro', '']) expect(veEmailDaEquipe(outro)).toBe(false);
+    const membro = { ...linha, perfil: 'consulta_equipe' as const };
+    expect(usuarioEquipeDaLinha(membro, { verEmail: true })).not.toHaveProperty('perfil');
+    expect(usuarioEquipeDaLinha(membro, { verEmail: true, verPerfil: true })).toHaveProperty('perfil', 'consulta_equipe');
     expect(Object.keys(EquipeMacuxi.shape)).toEqual(['usuarios']);
   });
 
@@ -52,9 +74,13 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(lista.usuarios[1]!.id).toBe(antiga.id);
   });
 
-  it(`EquipeMacuxi: até ${LIMITE_EQUIPE} usuários`, () => {
+  it('EquipeMacuxi preserva todos os 501 membros da equipe', () => {
     expect(EquipeMacuxi.parse({ usuarios: [] }).usuarios).toEqual([]);
-    expect(() => EquipeMacuxi.parse({ usuarios: Array.from({ length: LIMITE_EQUIPE + 1 }, () => usuario) })).toThrow();
+    const usuarios = Array.from({ length: 501 }, (_, i) => ({
+      ...usuario,
+      id: `11111111-1111-4111-8111-${String(i + 1).padStart(12, '0')}`,
+    }));
+    expect(EquipeMacuxi.parse({ usuarios }).usuarios).toEqual(usuarios);
   });
 
   it('situação no vocabulário da 0092 (o da 0078 mais troca_de_senha); último acesso vira ISO UTC', () => {
@@ -74,5 +100,49 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(() => EuPlataforma.parse({ ...eu, permissoes: ['plataforma.tudo'] })).toThrow();
     expect(PERMISSOES_SUPERADMIN).toEqual([...PERMISSOES_PLATAFORMA]);
     expect(Object.isFrozen(PERMISSOES_SUPERADMIN)).toBe(true);
+  });
+});
+
+describe('T-0140-B — gestão da equipe de plataforma', () => {
+  it('Consulta só lista equipe e só navega ao Acesso', () => {
+    expect(ACOES_PLATAFORMA.filter((acao) => permiteAcaoPlataforma('consulta_equipe', acao))).toEqual(['plataforma.equipe.ver']);
+    expect(ACOES_PLATAFORMA.every((acao) => permiteAcaoPlataforma('superadmin', acao))).toBe(true);
+    expect(permissoesDoPerfilPlataforma('consulta_equipe')).toEqual(['plataforma.acesso']);
+    expect(permissoesDoPerfilPlataforma('superadmin')).toEqual(PERMISSOES_SUPERADMIN);
+    const eu = { superadmin: { id: usuario.id, nome: usuario.nome, perfil: 'consulta_equipe' }, deve_trocar_senha: false, sessao_expira_em: AGORA.toISOString() };
+    expect(EuPlataforma.parse(eu).superadmin.perfil).toBe('consulta_equipe');
+  });
+
+  it('cadastro aceita só os dois perfis e edição fecha e-mail, credenciais e alterações vazias', () => {
+    const cadastro = { nome: ' Operação ', email: ' Ops@Exemplo.com ', perfil: 'consulta_equipe' };
+    expect(CriarUsuarioEquipeEntrada.parse(cadastro)).toEqual({ nome: 'Operação', email: 'ops@exemplo.com', perfil: 'consulta_equipe' });
+    expect(CriarUsuarioEquipeEntrada.safeParse({ ...cadastro, perfil: 'administrador_tenant' }).success).toBe(false);
+    expect(CriarUsuarioEquipeEntrada.safeParse({ ...cadastro, senha: 'informada' }).success).toBe(false);
+    expect(EditarUsuarioEquipeEntrada.parse({ perfil: 'superadmin' })).toEqual({ perfil: 'superadmin' });
+    expect(EditarUsuarioEquipeEntrada.parse({ nome: ' Novo nome ' })).toEqual({ nome: 'Novo nome' });
+    for (const invalido of [{}, { perfil: 'admin' }, { nome: 'Novo nome', email: usuario.email }, { perfil: 'superadmin', senha_hash: 'h' }]) {
+      expect(EditarUsuarioEquipeEntrada.safeParse(invalido).success).toBe(false);
+    }
+    expect(SituacaoUsuarioEquipeEntrada.parse({ ativo: false })).toEqual({ ativo: false });
+    expect(SituacaoUsuarioEquipeEntrada.safeParse({ ativo: 'false' }).success).toBe(false);
+  });
+
+  it('provisória só integra a resposta de criação e a auditoria projeta somente dados permitidos', () => {
+    const membro = { ...usuario, perfil: 'consulta_equipe' };
+    const criacao = CriarUsuarioEquipeResposta.parse({ usuario: { ...membro, senha_hash: 'h' }, senha_provisoria: 'x'.repeat(16) });
+    expect(criacao).toEqual({ usuario: membro, senha_provisoria: 'x'.repeat(16) });
+    expect(UsuarioEquipe.parse({ ...membro, senha_provisoria: 'x'.repeat(16) })).not.toHaveProperty('senha_provisoria');
+    const evento = {
+      id: usuario.id,
+      acao: 'plataforma.equipe.criar',
+      ator_id: null,
+      alvo_id: usuario.id,
+      request_id: 'req-1',
+      ocorrido_em: AGORA.toISOString(),
+      antes: null,
+      depois: { perfil: 'consulta_equipe', ativo: true },
+    };
+    expect(AuditoriaEquipe.parse({ eventos: [{ ...evento, email: usuario.email, depois: { ...evento.depois, senha_hash: 'h' } }] })).toEqual({ eventos: [evento] });
+    expect(AuditoriaEquipe.safeParse({ eventos: Array.from({ length: LIMITE_AUDITORIA_EQUIPE + 1 }, () => evento) }).success).toBe(false);
   });
 });

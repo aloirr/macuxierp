@@ -17,6 +17,8 @@ import type { z } from 'zod';
 import type { DadosAuditoria } from './auditoria';
 import { PADRAO_UUID, type Banco, type Transacao } from './banco';
 import { erros } from './erros';
+import type { PerfilPlataforma } from './portal-config';
+import { ACOES_MUTACAO_EQUIPE } from './portal-equipe';
 import {
   PluginInvalido,
   validarMultipartDaRota,
@@ -67,8 +69,17 @@ export const ACOES_PLATAFORMA = [
   'plataforma.usuario.inativar',
   'plataforma.usuario.reativar',
   'plataforma.usuario.excluir',
+  // T-0140-B (ADR 0012): ações da equipe de plataforma, separadas dos usuários de tenant.
+  'plataforma.equipe.ver',
+  ...ACOES_MUTACAO_EQUIPE,
+  'plataforma.equipe.auditoria',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
+
+/** A Consulta tem uma única ação. A API usa o perfil vigente lido do banco e a função SQL revalida as escritas. */
+export function permiteAcaoPlataforma(perfil: PerfilPlataforma, acao: AcaoPlataforma): boolean {
+  return perfil === 'superadmin' || (perfil === 'consulta_equipe' && acao === 'plataforma.equipe.ver');
+}
 
 /**
  * O UUID do parâmetro de rota `nome` (padrão `id`, o da empresa em `/empresas/:id/...`). Fora do formato = 400 `VALIDACAO`
