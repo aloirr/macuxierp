@@ -112,13 +112,15 @@ const evento = entrada.hook_event_name || 'PreToolUse';
 // Guardião v5 (T-0044): trava do gh pr merge — vale para TODA sessão, inclusive a manual e a do
 // alexandre; só o gerente-projetos na sessão principal passa, com as regras (guarda-merge-lib.mjs).
 if (evento === 'PreToolUse') {
-  const m = conferirMerge({
-    comando, agente, origem, subagente: Boolean(String(entrada.agent_id || '').trim()),
-    consultarPr: (pr) => consultarPrGh(pr), lerRecados: () => lerRecadosDoGerente(RAIZ),
-  });
-  if (!m.ok) {
-    process.stderr.write(m.mensagem + '\n');
-    process.exit(2);
+  if (process.env.MACUXI_GUARDA_MERGE !== 'off') {
+    const m = conferirMerge({
+      comando, agente, origem, subagente: Boolean(String(entrada.agent_id || '').trim()),
+      consultarPr: (pr) => consultarPrGh(pr), lerRecados: () => lerRecadosDoGerente(RAIZ),
+    });
+    if (!m.ok) {
+      process.stderr.write(m.mensagem + '\n');
+      process.exit(2);
+    }
   }
   // Guardião v7 (T-0122): gh api só de leitura, para toda sessão (como o merge).
   const api = conferirGhApi(comando);

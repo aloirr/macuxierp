@@ -28,6 +28,7 @@ const bloquear = (texto) => {
   process.exit(2);
 };
 
+if (process.env.MACUXI_GUARDA_MERGE === 'off') process.exit(0);
 if ((process.env.MACUXI_GUARDA || '').toLowerCase() === 'off') process.exit(0);
 
 try {
