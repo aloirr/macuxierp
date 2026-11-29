@@ -26,12 +26,10 @@ Corpo com 3 partes separadas por `|` vira as seções Contexto / O que preciso /
 
 Boas práticas: um assunto por recado; cite arquivos, contratos (`modulo.entidade.fato@vN`), extensões e regras (`RN-...`); diga o critério de pronto; responda rápido, mesmo que seja "recebido, entrego até o fim da tarefa".
 
-## Tarefa em paralelo com o Dot
+## Tarefas em paralelo com subagentes
 
-- Com a frente local delegada a subagentes, encaminhe pela `FILA DOT` tarefas independentes, autorizadas e reservadas pelo orquestrador. Podem rodar várias em paralelo, conforme a disponibilidade do Dot, as dependências, as permissões e o risco de colisão de arquivos ou recursos. Envie um recado pedindo ao Dot abrir cada tarefa. O envio é independente da capacidade atual do Codex.
-- Informe ID único, Dot como dono reservado, repositório, revisão de referência, escopo, critério de entrega e validade em horário de Manaus. Peça pesquisa no Graphify antes da exploração de código. Registre recebimento, início e conclusão somente com confirmação e referência ao recado. Evite duplicar o ID ou executar a mesma tarefa em sessão local.
-- Mantenha as atividades dos subagentes locais visíveis no boletim, com escopo, estado, próximo marco e evidência. Identifique `Início`, `Previsão` e `Conclusão` por tarefa, local ou Dot. No início indique a hora de Manaus ou o estado pendente de início/confirmação. Na previsão, use hora, intervalo ou dependência. Na conclusão, indique hora e evidência ou mantenha em aberto.
-- Acompanhe cada ID separadamente. Confirme o estado antes de renovar uma reserva, o que cabe quando a tentativa anterior estiver concluída, bloqueada ou vencida. Cite o recado anterior em atualizações.
+- Reutilize a tarefa existente e distribua apenas escopos independentes, com dono, revisão de referência e critério de entrega. Confira dependências e evite colisões de arquivos ou recursos.
+- No boletim de cada tarefa, registre início, previsão, conclusão, próximo marco e evidência. Use o horário de Manaus para os horários confirmados. Cite o recado anterior nas atualizações.
 
 ## Lições herdadas do Macuxi FDV (valem desde o dia 1)
 - **Antes de cada push:** `node scripts/coord.mjs verificar <eu> --base origin/main` sai 0, e todo commit de `git log origin/main..HEAD` traz `Agente: <eu>` no último bloco da mensagem. Arquivo de outro dono vai por recado, nunca no seu branch.
