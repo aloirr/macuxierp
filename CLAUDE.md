@@ -61,6 +61,7 @@ Toda tarefa roda numa sessão da nuvem, num branch `nuvem/*`, `alexandre/*` ou `
 - **Só por PR**. Título `[PRONTO PARA MERGE] ...` quando estiver pronto. Merge (squash) depois do CI do PR verde, com o `main` verde. A gerência segue o [roteiro de squash de PR comum](docs/produto/07-agentes-e-coordenacao.md#squash-de-pr-comum) para validar a sessão, conferir a revisão e registrar o resultado.
 - **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`): PR próprio com `Agente: alexandre`; o merge só sai com "autorizo o merge do PR #N no commit <sha>" do Alexandre.
 - **CI**: o do PR roda escopo, governança, lint, fronteiras, typecheck (`--concurrency=2`) e build; a suíte completa roda uma vez por versão, no `producao-liberar`, no SHA da versão.
+- **Preparo de versão do ERP.** O workflow `producao-liberar` (`producao — liberar versão`) pode ser executado diretamente pela conta GitHub que já tem permissão para o workflow, inclusive `aloirr` quando habilitada. O preparo roda a suíte no SHA da versão, prepara a imagem e abre a issue de aprovação com as permissões vigentes, o Guardião e os checks do SHA. O deploy depende da aprovação explícita posterior na issue.
 - **Deploy**: `producao-liberar` → issue → comentário "aprovado vX.Y.Z" → `producao-aprovar` → `producao-publicar`, só com "aprovo deploy vX.Y.Z" do Alexandre. Uma publicação por vez na VM (ADR 0003).
 - **Proibido**: force push, rebase do `main`, push direto ao `main`, merge com CI vermelho, apagar histórico.
 
