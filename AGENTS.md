@@ -58,7 +58,7 @@ Skills: `/status`, `/feature <RF ou descrição>`, `/entrega`, `/design-de-marca
 
 ## Nuvem, PR e git
 Toda tarefa roda numa sessão da nuvem, num branch `nuvem/*`, `alexandre/*` ou `agente/*`, com o trailer `Agente: <dono>` no último bloco de todo commit.
-- **Só por PR**. Título `[PRONTO PARA MERGE] ...` quando estiver pronto. Merge (squash) depois do CI do PR verde, com o `main` verde.
+- **Só por PR**. Título `[PRONTO PARA MERGE] ...` quando estiver pronto. Merge (squash) depois do CI do PR verde, com o `main` verde. A gerência segue o [roteiro de squash de PR comum](docs/produto/07-agentes-e-coordenacao.md#squash-de-pr-comum) para validar a sessão, conferir a revisão e registrar o resultado.
 - **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`): PR próprio com `Agente: alexandre`; o merge só sai com "autorizo o merge do PR #N no commit <sha>" do Alexandre.
 - **CI**: o do PR roda escopo, governança, lint, fronteiras, typecheck (`--concurrency=2`) e build; a suíte completa roda uma vez por versão, no `producao-liberar`, no SHA da versão.
 - **Deploy**: `producao-liberar` → issue → comentário "aprovado vX.Y.Z" → `producao-aprovar` → `producao-publicar`, só com "aprovo deploy vX.Y.Z" do Alexandre. Uma publicação por vez na VM (ADR 0003).
