@@ -5,6 +5,7 @@
 // Regras (doc 07, recados R-20261101-151135 e R-20261101-165024 do Alexandre):
 //  a) só o gerente-projetos, na sessão principal, executa `gh pr merge` (subagente nunca; identidade
 //     só por fonte confiável: MACUXI_AGENTE=gerente-projetos ou sessão local com agent_type);
+//     PR comum também admite a sessão principal local do alexandre com autenticação vinculada.
 //  b) o comando é exatamente `gh pr merge <N> -R aloirr/macuxierp --squash --match-head-commit <sha>`
 //     (+ opcionais --body/--subject), sem prefixo (env, sudo, VAR=...), sem $VAR/$(...)/glob, um
 //     merge por comando; --admin, --auto, --merge, --rebase e qualquer outra opção são bloqueados;
@@ -560,15 +561,16 @@ export function lerRecadosDoGerente(raiz, { env = process.env, conexao = () => c
 
 /**
  * Confere o comando Bash. Sem menção a merge → {ok: true, merge: false} sem consultar nada.
- * @param {{comando: string, agente: string, origem?: string, subagente?: boolean,
+ * @param {{comando: string, agente: string, origem?: string, subagente?: boolean, sessaoAlexandre?: boolean,
  *   consultarPr?: (pr: number) => any, lerRecados?: () => {nome: string, texto: string}[]}} p
  * @returns {{ok: boolean, merge: boolean, mensagem?: string, pr?: number, governanca?: string[], autorizacao?: string}}
  */
-export function conferirMerge({ comando, agente, origem = '', subagente = false, consultarPr, lerRecados = () => [] }) {
+export function conferirMerge({ comando, agente, origem = '', subagente = false, sessaoAlexandre = false, consultarPr, lerRecados = () => [] }) {
   const { merges, bloqueios } = acharMerges(comando);
   if (!merges.length && !bloqueios.length) return { ok: true, merge: false };
   const erros = [...bloqueios];
-  const ident = motivoIdentidade({ agente, origem, subagente });
+  const alexandre = agente === 'alexandre' && sessaoAlexandre && !subagente;
+  const ident = alexandre ? null : motivoIdentidade({ agente, origem, subagente });
   if (ident) erros.unshift(ident);
   if (merges.length > 1) erros.push(`um gh pr merge por comando (vieram ${merges.length})`);
   let pr;
@@ -578,6 +580,7 @@ export function conferirMerge({ comando, agente, origem = '', subagente = false,
     const v = validarComandoMerge(merges[0]);
     erros.push(...v.erros);
     pr = v.pr ?? undefined;
+    if (alexandre && !SHA_COMPLETO.test(v.sha || '')) erros.push('informe o SHA completo do PR');
     // Só consulta o GitHub com o comando e a identidade em ordem (sem gastar a chamada à toa).
     if (!erros.length) {
       let consulta;
@@ -588,9 +591,20 @@ export function conferirMerge({ comando, agente, origem = '', subagente = false,
       erros.push(...d.erros);
       governanca = d.governanca;
       autorizacao = d.autorizacao;
+      if (alexandre && consulta?.ok) {
+        if (governanca.length) erros.push('PR de governança: o merge continua exclusivo do gerente-projetos');
+        if (!consulta.arquivosCompletos) erros.push('lista de arquivos incompleta');
+        if (consulta.mesclado || consulta.estado !== 'open' || consulta.rascunho || consulta.base !== 'main')
+          erros.push('o PR precisa estar aberto, pronto para revisão e ter base main');
+        if (!consulta.ciPr?.verde || !consulta.ciPr?.ciOk) erros.push('CI do PR sem ci-ok verde');
+        if (!consulta.ciMain?.verde || !consulta.ciMain?.ciOk) erros.push('CI do main sem ci-ok verde');
+      }
     }
   }
-  if (!erros.length) return { ok: true, merge: true, pr, governanca, ...(autorizacao ? { autorizacao } : {}) };
+  if (!erros.length) return {
+    ok: true, merge: true, pr, governanca, ...(autorizacao ? { autorizacao } : {}),
+    ...(alexandre ? { argsAlexandre: merges[0].palavras.slice(1).map(({ valor }) => valor) } : {}),
+  };
   return { ok: false, merge: true, pr, governanca, mensagem: mensagemMerge(erros) };
 }
 
@@ -1232,6 +1246,14 @@ export function avaliarChecks(resposta) {
   return { verde: true, detalhe: `${runs.length} check(s) verdes` };
 }
 
+function checksComCiOk(resposta) {
+  return {
+    ...avaliarChecks(resposta),
+    ciOk: Array.isArray(resposta?.check_runs) &&
+      resposta.check_runs.some((r) => r?.name === 'ci-ok' && r.status === 'completed' && r.conclusion === 'success'),
+  };
+}
+
 /**
  * Consulta o PR pela API REST (`gh api`), com prazo total. Falha = {ok: false, erro}.
  * MACUXI_GH_SIMULADO=<arquivo.mjs>: roda esse script no lugar do gh (só nos testes; a variável é do processo
@@ -1239,7 +1261,7 @@ export function avaliarChecks(resposta) {
  * @returns {{ok: boolean, erro?: string, headRefOid?: string, arquivos?: string[], total?: number, estado?: string,
  *   mesclado?: boolean, ciPr?: {verde: boolean, detalhe: string}, ciMain?: {verde: boolean, detalhe: string}}}
  */
-export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo = 80000, agora = () => Date.now(), plataforma = process.platform, existe } = {}) {
+export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo = 80000, agora = () => Date.now(), plataforma = process.platform, existe, host } = {}) {
   const simulado = String(env.MACUXI_GH_SIMULADO || '').trim();
   const gh = simulado ? null : localizarGh({ env, plataforma, ...(existe ? { existe } : {}) });
   if (!simulado && !gh) return { ok: false, erro: `gh não encontrado (${ONDE_PROCURA_GH})` };
@@ -1247,7 +1269,7 @@ export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo 
   const api = (caminho) => {
     const resta = Math.min(timeout, fim - agora());
     if (resta <= 0) throw new Error(`prazo de ${Math.round(prazo / 1000)} s para consultar o GitHub estourado`);
-    const args = ['api', caminho];
+    const args = host ? ['api', '--hostname', host, caminho] : ['api', caminho];
     let saida;
     try {
       saida = simulado
@@ -1265,9 +1287,11 @@ export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo 
     const head = String(p?.head?.sha || '');
     if (!SHA_COMPLETO.test(head)) return { ok: false, erro: 'resposta do PR sem head.sha' };
     const arquivos = [];
+    let recebidos = 0;
     for (let pagina = 1; pagina <= 35; pagina++) {
       const lista = api(`${base}/pulls/${pr}/files?per_page=100&page=${pagina}`);
       if (!Array.isArray(lista)) return { ok: false, erro: 'resposta da lista de arquivos não é uma lista' };
+      recebidos += lista.length;
       for (const f of lista) {
         if (f?.filename) arquivos.push(barras(f.filename));
         if (f?.previous_filename) arquivos.push(barras(f.previous_filename)); // renomeado: o caminho antigo também conta
@@ -1277,9 +1301,11 @@ export function consultarPrRest(pr, { env = process.env, timeout = 15000, prazo 
     return {
       ok: true, headRefOid: head, arquivos: [...new Set(arquivos)],
       total: typeof p.changed_files === 'number' ? p.changed_files : undefined,
+      arquivosCompletos: Number.isInteger(p.changed_files) && recebidos === p.changed_files,
       estado: String(p.state || ''), mesclado: Boolean(p.merged),
-      ciPr: avaliarChecks(api(`${base}/commits/${head}/check-runs?per_page=100`)),
-      ciMain: avaliarChecks(api(`${base}/commits/main/check-runs?per_page=100`)),
+      rascunho: p.draft !== false, base: p.base?.ref,
+      ciPr: checksComCiOk(api(`${base}/commits/${head}/check-runs?per_page=100`)),
+      ciMain: checksComCiOk(api(`${base}/commits/main/check-runs?per_page=100`)),
     };
   } catch (e) {
     return { ok: false, erro: String(e?.message || e) };

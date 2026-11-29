@@ -66,10 +66,10 @@ import {
   analisarComando, ambienteReal, mensagemPre, lerStatus, fotografar, compararFotos, statDe,
   violacoesDasMudancas, mensagemPos, mensagemAviso, separarAcusacoes, atualizarAcusados, descontarDesfeitos, permitidosDe,
   arquivoFoto, arquivoAcusados, arquivoRecadosDaSessao, ehRecadoDoAlexandre,
-  lerJson, gravarJson, apagarArquivo, limparAntigos,
+  lerJson, gravarJson, apagarArquivo, limparAntigos, tokenizar,
 } from './guarda-bash-lib.mjs';
 import {
-  conferirMerge, conferirGhApi, consultarPrGh, lerRecadosDoGerente, motivosRecadoFalso, mensagemRecadoFalso,
+  conferirMerge, conferirGhApi, consultarPrGh, consultarPrRest, lerRecadosDoGerente, motivosRecadoFalso, mensagemRecadoFalso,
   motivosIndiceDeRecados, mensagemIndiceDeRecados, vigiarRecados,
 } from './guarda-merge-lib.mjs';
 import { analisarBash, commonDirDe, criarRepoDe, lerMarcas, gravarMarcas } from './guarda-graphify-lib.mjs';
@@ -109,16 +109,62 @@ const { agente, origem } = agenteDaSessao({ argumento: process.argv[2], entrada 
 const comando = String(entrada.tool_input?.command || '');
 const evento = entrada.hook_event_name || 'PreToolUse';
 
-// Guardião v5 (T-0044): trava do gh pr merge — vale para TODA sessão, inclusive a manual e a do
-// alexandre; só o gerente-projetos na sessão principal passa, com as regras (guarda-merge-lib.mjs).
+// O runtime preenche agent_type e agent_id fora de tool_input. A credencial é
+// obtida no executor e fixada para a consulta da conta e para o squash.
+const ghDoSistema = '/usr/bin/gh';
+function sessaoPrincipalDoAlexandre() {
+  if (entrada.tool_name !== 'Bash' || entrada.agent_type !== 'alexandre' ||
+      entrada.agent_id || !String(entrada.session_id || '').trim() ||
+      String(process.env.CLAUDE_CODE_REMOTE || '').trim().toLowerCase() === 'true') return false;
+  try {
+    const gh = statSync(ghDoSistema);
+    return gh.isFile() && gh.uid === 0 && (gh.mode & 0o022) === 0;
+  } catch { return false; }
+}
+
+function comandoComCredencialFixada(args) {
+  const executor = `
+    const { execFileSync } = require('node:child_process');
+    const [gh, ...args] = process.argv.slice(1);
+    const env = { ...process.env, GH_HOST: 'github.com', GH_DEBUG: '', GH_PROMPT_DISABLED: '1' };
+    const consultar = (args) => execFileSync(gh, args, {
+      env, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    try {
+      env.GH_TOKEN = consultar(['auth', 'token', '--hostname', 'github.com']);
+      if (!env.GH_TOKEN || consultar(['api', '--hostname', 'github.com', 'user', '--jq', '.login']) !== 'aloirr')
+        throw new Error();
+    } catch {
+      process.stderr.write('Guardião ERP: a credencial da operação não autenticou a conta aloirr.\n');
+      process.exit(1);
+    }
+    try { execFileSync(gh, args, { env, stdio: 'inherit' }); }
+    catch { process.exit(1); }
+  `;
+  const citar = (valor) => "'" + valor.replaceAll("'", "'\\''") + "'";
+  return ['/usr/bin/env', '-u', 'NODE_OPTIONS', '-u', 'NODE_PATH', process.execPath, '-e', executor, '--', ghDoSistema, ...args].map(citar).join(' ');
+}
+
+let mergeAlexandre;
 if (evento === 'PreToolUse') {
+  const sessaoAlexandre = agente === 'alexandre' && sessaoPrincipalDoAlexandre();
   const m = conferirMerge({
-    comando, agente, origem, subagente: Boolean(String(entrada.agent_id || '').trim()),
-    consultarPr: (pr) => consultarPrGh(pr), lerRecados: () => lerRecadosDoGerente(RAIZ),
+    comando, agente, origem, sessaoAlexandre, subagente: Boolean(String(entrada.agent_id || '').trim()),
+    consultarPr: sessaoAlexandre
+      ? (pr) => consultarPrRest(pr, { env: { PATH: '/usr/bin' }, host: 'github.com' })
+      : (pr) => consultarPrGh(pr),
+    lerRecados: () => lerRecadosDoGerente(RAIZ),
   });
   if (!m.ok) {
     process.stderr.write(m.mensagem + '\n');
     process.exit(2);
+  }
+  if (m.argsAlexandre) {
+    if (tokenizar(comando.trim()).some((t) => t.tipo !== 'palavra')) {
+      process.stderr.write('Guardião ERP: rode o gh pr merge sozinho, sem operadores ou redirecionamentos.\n');
+      process.exit(2);
+    }
+    mergeAlexandre = comandoComCredencialFixada(m.argsAlexandre);
   }
   // Guardião v7 (T-0122): gh api só de leitura, para toda sessão (como o merge).
   const api = conferirGhApi(comando);
@@ -135,6 +181,10 @@ try {
   regras = carregarDonos(RAIZ);
   somenteLeitura = JSON.parse(readFileSync(join(RAIZ, '.coord', 'donos.json'), 'utf8')).somente_leitura || [];
 } catch {
+  if (mergeAlexandre) {
+    process.stderr.write('Guardião ERP: não foi possível carregar as regras de donos.\n');
+    process.exit(2);
+  }
   process.exit(0); // donos.json ilegível: o guarda-donos/verificar acusam; aqui não trava o Bash
 }
 
@@ -177,7 +227,14 @@ if (evento === 'PreToolUse') {
     if (status) gravarJson(arquivoFoto(entrada), { agente, estado: fotografar(RAIZ, status), alvos, instala, vigiar });
     limparAntigos();
   }
-  process.exit(0);
+  if (mergeAlexandre) {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        updatedInput: { ...entrada.tool_input, command: mergeAlexandre },
+      },
+    }), () => process.exit(0));
+  } else process.exit(0);
 }
 
 if (evento === 'PostToolUse' || evento === 'PostToolUseFailure') {
