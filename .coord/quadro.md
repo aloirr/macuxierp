@@ -1,7 +1,7 @@
 # Quadro — Macuxi ERP
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada). Horários de Manaus.
-> Fase atual: **v0.3.32 em produção** desde 10h40 de 28/11 (Manaus): liberar run 46153959246 verde na 1ª tentativa (suíte e os 6 e2e), aprovar run 46155336360, publicar run 46155393524, SHA a952d4a. Suíte completa da sessão no mesmo SHA: pacotes 6387/0, tests/ 2042/0, scripts 327/0, fumaça-produção 29/0, db sem superusuário 747/0. Fiscal T-0127/XML no main, terminado e inerte; ativação no backlog. Próxima: v0.3.33 (T-0140 e os 🟡 da seção "28/11 — v0.3.32").
+> Fase atual: **v0.3.33 em produção** desde 13h13 de 28/11 (Manaus): liberar run 46167655975 verde na 1ª tentativa (suíte e os 7 e2e), aprovar runs 46168811853 e 46168833585, publicar run 46168869560, SHA 13fb1c8. Suíte completa da sessão no mesmo SHA: pacotes 6470/0, tests/ 2045/0, scripts 366/0, render 63/0, db sem superusuário 757/0; os 7 e2e da sessão verdes. Fila prevista para a v0.3.34 no fechamento de 28/11: T-0140-B e as RD da seção "28/11 — v0.3.33".
 > Empresa piloto: **thathyany** (R-20261120-231848-gerente-projetos). Biblioteca NF-e: ADR 0002 opção A (R-20261120-231934-gerente-projetos).
 
 | Tarefa | Título | Fase | Dono | Status | Onde |
@@ -495,6 +495,21 @@ Retomada às 14h52 (R-20261125-145235): no máximo 6 sessões, 1 subagente por v
 3. Pendentes de fora: A1 do roteiro replanejado (secrets, .env, VM, DNS), frases de deploy, carga da thathyany no ERP e as decisões a, b e c do roteiro; credenciamento e A1 da thathyany (T-0046).
 4. Depois da F3 e da T-0024: T-0027.
 
+
+### 28/11 — v0.3.33
+- **No ar às 13h13 (Manaus).** Publicar run 46168869560 com todos os passos verdes; o "aprovado v0.3.33" e a delegação do PO estão na issue #1067. Tag v0.3.33 = 13fb1c8.
+- Escopo (#1035–#1066): T-0140 (Config no padrão do ERP: menu Empresas, Integrações > Macuxi FDV > Integração e Acesso; acordeão com um grupo por vez; aba da empresa só com "Sistema do cliente → ERP"); e-mail em Meu perfil (0091, #1042); Acesso só leitura (0092, GET /v1/plataforma/equipe, telas #1055); "Com erro" com filtro único e código técnico só no CSV; RD-2432 a 2447 e 2450; nomes de cadastro iguais no BKO e na /config, de uma fonte só (#1064, #1065); IPI por unidade (#1054, #1056).
+- 🔴 achados e corrigidos na versão: evento `fiscal.regra.alterada` sem @1 dava 500 em toda gravação de regra desde o #980 (#1048; a v0.3.32 em produção tinha o defeito, com o fiscal inerte); erro em dobro na transferência de carteira (#1062, regressão do #1037); BKO mudado sem pedido no CEST e no estoque vazio (#1061, reteste da marca 0 px); coluna "Código da situação" na tela de lotes (#1066).
+- Decisão 144 B (Alexandre, R-20261128-110903): "nesta versão, lista só leitura dos usuários do MacuxiERP: nome, e-mail, situação e último acesso; cadastro, edição e perfil na v0.3.34".
+- Decisão 145 A (Alexandre): autorizo do #1052; merge pelo Gerente Sênior (bdbdb6c). O liberar roda os 7 e2e (+ regras-fiscais, #1051).
+- Lição (PO 12h08): PR que muda tela roda, antes do merge, os e2e da matriz que passam por ela, com o resultado no corpo do PR (o #1044 entrou sem rodar o portal-integracao).
+- Fila prevista para a v0.3.34 no fechamento de 28/11:
+  - T-0140-B: no fechamento, a Engenharia prepararia a proposta de emenda da ADR 0012 para o PO apresentar a Alexandre. Depois entraram o [desenho e a matriz](https://github.com/aloirr/macuxierp/pull/1073), a [simulação](https://github.com/aloirr/macuxierp/pull/1075) e o [SDK](https://github.com/aloirr/macuxierp/pull/1076). A gestão rotineira da equipe pelo /config exige a permissão plataforma.acesso na rota e na página. A criação do primeiro administrador e a recuperação de emergência continuam com o operador, conforme a [decisão de Alexandre](https://github.com/aloirr/macuxierp-recados/blob/main/recados/todos/R-20261128-202405-gerente-projetos.md).
+  - RD-2448 ("Ainda não entrou" em todo lugar, inclusive no Acesso; helper de data único), RD-2449, RD-2452 (designer-ux decide o tom de "Bloqueado" e aplica nos dois lugares), RD-2453, RD-2454, RD-2455, RD-2456. RD-2451 mantida por decisão (texto literal do Alexandre).
+  - Tabela de envios do cliente com Situação, Aceitos e "Atualizado às", como a do FDV (PO 11h19).
+  - 🟡4 do engenheiro: qUnid do IPI em inteiro de dez-milésimos (hoje divergência só faz o emissor recusar).
+  - 🟡 da revisão complementar: "Dados inválidos" escrito à mão em apps/web/src/lib/descritor/formulario.ts; exportar do platform-sdk (erros.ts:69).
+  - docs/design/entrada-cenario-b/README.md:22-23 com os nomes antigos de cadastro (designer-ux).
 
 ### 28/11 — v0.3.32
 - **No ar às 10h40 (Manaus).** Publicar run 46155393524, com todos os passos verdes: conferência pelo domínio, fumaça em produção com o usuário de leitura, logos do e-mail e saúde por empresa. O "aprovado v0.3.32" do PO e a delegação estão na issue #1033.
