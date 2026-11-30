@@ -159,21 +159,19 @@ describe.skipIf(!PG_DISPONIVEL)('T-0151: hierarquia e carteira entre tenants (RN
 
     beforeAll(async () => {
       for (const k of ['A', 'B'] as const) ambiente[k] = criarAmbiente(plugin(k).p, new Date('2026-11-30T15:00:00Z'), transacaoDe(plugin(k).banco, api.t[k]));
-      // O vendedor do cadastros do usuário: com a projeção ligada no apps/api (#1202, ADR 0025 §5.2) ele já existe desde a gravação
-      // do usuário e o POST dá 409; sem ela, grava pelo cadastro, com o usuario_id. Nos dois casos, o id sai do cadastro real.
-      const vend = async (k: T, codigo: string, nome: string, usuario_id: string) => {
-        const r = await ambiente[k].chamar('POST', '/vendedores', { sessao: sessaoDe('administrador'), corpo: { codigo, nome, filial_id: filial[k], usuario_id } });
-        if (r.status === 201) return (r.corpo as { id: string }).id;
-        expect(r.status, JSON.stringify(r.corpo)).toBe(409);
+      // O vendedor do cadastros nasce da gravação do usuário (projeção do core, #1202, ADR 0025 §5.2), com o MESMO id; o
+      // `POST /vendedores` saiu (T-0151). O id sai do cadastro real, pela lista.
+      const vend = async (k: T, usuario_id: string) => {
         const l = await ambiente[k].chamar('GET', '/vendedores', { sessao: sessaoDe('administrador'), consulta: { limite: '200' } });
         expect(l.status, JSON.stringify(l.corpo)).toBe(200);
         const achado = (l.corpo as { itens: { id: string; usuario_id: string | null }[] }).itens.find((i) => i.usuario_id === usuario_id);
         expect(achado, `vendedor projetado do usuário ${usuario_id}`).toBeDefined();
+        expect(achado!.id, 'a projeção usa o id do usuário').toBe(usuario_id);
         return achado!.id;
       };
-      const vV = await vend('A', 'V1', 'Vendedor Rio Negro ficticio', u.V);
-      await vend('A', 'V2', 'Vendedora Parintins ficticia', u.V2);
-      await vend('B', 'V1', 'Vendedor Monte Roraima ficticio', u.VB);
+      const vV = await vend('A', u.V);
+      await vend('A', u.V2);
+      await vend('B', u.VB);
       for (const [k, doc, nome] of [['c1', '11444777000161', 'Mercado Um ficticio'], ['c2', '21333444000119', 'Padaria Dois ficticia']] as const) {
         const r = await ambiente.A.chamar('POST', '/clientes', { sessao: sessaoDe('administrador'), corpo: clienteValido(filial.A, { documento: doc, razao_social: nome, vendedor_id: vV }) });
         expect(r.status, JSON.stringify(r.corpo)).toBe(201);

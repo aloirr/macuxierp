@@ -45,7 +45,8 @@ describe.skipIf(!PG_DISPONIVEL)('listas do BKO × API de produção (Postgres, p
     ids.tabela = (await post('/v1/cadastros/tabelas-preco', { nome: 'Varejo', vigencia_inicio: '2026-01-01' })).id;
     await post('/v1/cadastros/estoque/movimentos', { filial_id: ids.filial, produto_id: ids.produto, tipo: 'entrada', quantidade: 10_0000, motivo: 'Inventário' });
     ids.condicao = (await post('/v1/cadastros/condicoes-pagamento', { codigo: '30/60', descricao: '30 e 60 dias', forma_tpag: '15', prazos_dias: [30, 60], prazo_medio_dias: 45 })).id;
-    ids.vendedor = (await post('/v1/cadastros/vendedores', { codigo: 'V1', nome: 'Vendedor Um', filial_id: ids.filial })).id;
+    // T-0151 (ADR 0025): o vendedor nasce como usuário sem acesso; a projeção do core cria o `cadastros.vendedor` com o mesmo id.
+    ids.vendedor = (await post('/v1/core/usuarios', { nome: 'Vendedor Um', perfil: 'vendedor', acessa_sistema: false, filial_ids: [ids.filial] })).id;
   });
   afterAll(async () => {
     await api?.fechar();
