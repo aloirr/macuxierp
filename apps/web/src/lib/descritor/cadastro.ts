@@ -14,7 +14,8 @@ export const ROTULO_NOVO = '+ Novo';
 export const AVISO_EXCLUIR = 'Tem pedidos ou notas: será inativado, não apagado.';
 export const ROTULO_EXCLUIR_OU_INATIVAR = 'Excluir ou inativar';
 
-const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined || pode(perfil, acao);
+/** A ação sem permissão declarada vale para todo perfil; com ela, só para quem a tem (a API revalida). Única regra de "pode" das ações do cadastro. */
+export const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined || pode(perfil, acao);
 
 /** Ações da linha: `principal` = Editar (à vista); `menu` = Duplicar (se declarado) e Excluir (por último). */
 export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil, janela?: (alvo: AlvoDaJanela) => string): { principal: AcaoVista | undefined; menu: AcaoVista[] } {

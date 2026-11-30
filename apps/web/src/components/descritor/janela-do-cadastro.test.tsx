@@ -38,11 +38,11 @@ describe('janela do cadastro: abre direto pela URL', () => {
   it('?editar=<id>: diálogo "Editar condição de pagamento" com o formulário de edição já preenchido, pelo GET de hoje', async () => {
     const h = await condicoes(`editar=${ID}`);
     expect(h).toContain('role="dialog"');
-    expect(h).toContain('>Editar condição de pagamento</h2>');
+    expect(h).toContain('>Editar condição</h2>');
     expect(api.registro.mock.calls[0]?.[0]).toBe(`/v1/cadastros/condicoes-pagamento/${ID}`);
     expect(h).toContain('value="Boleto 30/60"');
     expect(h).toContain('Salvar alterações');
-    expect(h).toContain('>Cancelar</button>'); // Cancelar fecha a janela (não é link para outra página)
+    expect(h).toContain('href="/cadastros/condicoes-de-pagamento">Cancelar</a>'); // Cancelar é link para a lista (funciona sem JS)
   });
 
   it('?novo=1: diálogo com o rótulo da lista e o formulário em branco, sem ler nada', async () => {
@@ -50,7 +50,8 @@ describe('janela do cadastro: abre direto pela URL', () => {
     expect(h).toContain('>Nova condição</h2>');
     expect(api.registro).not.toHaveBeenCalled();
     expect(h).not.toContain('value="Boleto 30/60"');
-    expect(h).toContain('>Cancelar</button>');
+    expect(h).toContain('>Cancelar</a>');
+    expect(h).toContain('data-janela="media"');
   });
 
   it('Duplicar (?novo=1&de=<id>) abre a janela do "novo" com a cópia, sem o campo único', async () => {
@@ -67,9 +68,16 @@ describe('janela do cadastro: abre direto pela URL', () => {
     expect(await condicoes(`novo=1&de=${OUTRO}`)).toContain('value="Outra"');
   });
 
-  it('é média (640 px) quando o formulário não tem abas', async () => {
-    const h = await condicoes('novo=1');
-    expect(h).toContain('data-janela="media"');
+  it('?editar= de registro que não existe (ou de outro tenant: a API devolve 404) não derruba a página: a janela mostra o aviso e se fecha', async () => {
+    api.registro.mockResolvedValue(null);
+    const h = await condicoes(`editar=${ID}`);
+    expect(h).toContain('Registro não encontrado.');
+    expect(h).toContain('href="/cadastros/condicoes-de-pagamento"'); // sem JS: volta à lista
+  });
+
+  it('o tamanho vem do formulário: Condição média; Filial (mais de 6 campos) grande', async () => {
+    expect(await condicoes('novo=1')).toContain('data-janela="media"');
+    expect(await janela(LISTA_FILIAIS, '/cadastros/filiais', 'novo=1')).toContain('data-janela="grande"');
   });
 });
 
@@ -102,7 +110,8 @@ describe('cadastros com janela (opt-in no descritor)', () => {
     expect(LISTA_CLIENTES.cadastro?.janela).toEqual({ nome: 'cliente', salvo: 'Cliente salvo.' });
     expect(LISTA_FILIAIS.cadastro?.janela).toEqual({ nome: 'filial', salvo: 'Filial salva.' });
     expect(LISTA_TABELAS_PRECO.cadastro?.janela).toBeUndefined(); // a página dela tem a grade de itens de preço
-    expect(LISTA_CONDICOES.cadastro?.janela).toEqual({ nome: 'condição de pagamento', salvo: 'Condição de pagamento salva.' });
+    expect(LISTA_CONDICOES.cadastro?.janela).toEqual({ nome: 'condição', salvo: 'Condição salva.' }); // um nome só: "Editar condição", "Nova condição", "Condição salva."
+    expect(LISTA_CONDICOES.novo?.rotulo).toBe('Nova condição');
   });
 
   it('Editar a filial abre "Editar filial" (a rota do formulário vem do descritor, igual à página)', async () => {

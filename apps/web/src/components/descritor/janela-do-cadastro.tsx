@@ -1,5 +1,6 @@
-import { paginaEditavel, pode, type Perfil } from '@macuxierp/platform-sdk';
+import { paginaEditavel, type Perfil } from '@macuxierp/platform-sdk';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
+import { liberada } from '@/lib/descritor/cadastro';
 import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from '@/lib/descritor/janela';
 import type { TelaLista } from '@/lib/descritor/tipos';
 import { resolverPagina, type GrupoMenu } from '@/lib/menu';
@@ -16,11 +17,12 @@ export async function JanelaDoCadastro({ tela, menu, rota, busca, perfil, acesso
   const cadastro = tela.cadastro;
   if (!cadastro?.janela) return null;
   const alvo = alvoDaUrl(busca);
-  if (!alvo || !tela.novo) return null;
+  if (!alvo) return null;
   // Permissão: quem não vê "+ Novo" nem Editar na lista também não abre a janela pela URL (a API revalida de qualquer jeito).
-  const permissao = 'editar' in alvo ? cadastro.permissoes.editar : tela.novo.criar;
-  if (permissao !== undefined && !pode(perfil, permissao)) return null;
-  const rotaForm = rotaDoFormulario(cadastro, tela.novo.rota, alvo);
+  const ehEdicao = 'editar' in alvo;
+  if (!ehEdicao && !tela.novo) return null;
+  if (!liberada(perfil, ehEdicao ? cadastro.permissoes.editar : tela.novo?.criar)) return null;
+  const rotaForm = rotaDoFormulario(cadastro, tela.novo?.rota, alvo);
   const resolvida = rotaForm ? resolverPagina(menu, rotaForm, perfil) : undefined;
   const declarada = resolvida?.pagina;
   const formulario = declarada ? telaDaRota(declarada.rota) : undefined;
@@ -29,9 +31,9 @@ export async function JanelaDoCadastro({ tela, menu, rota, busca, perfil, acesso
   const nome = cadastro.janela.nome;
   const buscaDoForm = new URLSearchParams('de' in alvo && alvo.de ? { de: alvo.de } : {});
   return (
-    <JanelaCadastro titulo={tituloDaJanela(alvo, nome, tela.novo.rotulo)} tamanho={tamanhoDaJanela(formulario)} urlDaLista={urlDaLista} salvo={cadastro.janela.salvo}>
+    <JanelaCadastro titulo={tituloDaJanela(alvo, nome, tela.novo?.rotulo ?? '')} tamanho={tamanhoDaJanela(formulario, perfil)} urlDaLista={urlDaLista} salvo={cadastro.janela.salvo}>
       <TelaGenerica
-        somenteLeitura={!paginaEditavel(declarada, perfil)} titulo={declarada.titulo} tela={formulario} rotaDaPagina={declarada.rota} rota={rotaForm ?? declarada.rota}
+        emJanela somenteLeitura={!paginaEditavel(declarada, perfil)} titulo={declarada.titulo} tela={formulario} rotaDaPagina={declarada.rota} rota={rotaForm ?? declarada.rota}
         params={resolvida?.params ?? {}} busca={buscaDoForm} perfil={perfil} acesso={acesso} fuso={fuso}
       />
     </JanelaCadastro>

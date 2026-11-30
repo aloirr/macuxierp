@@ -1,5 +1,7 @@
 /** Janela do cadastro (T-0147): o estado vive na URL, junto dos filtros; parte pura. */
 import { describe, expect, it } from 'vitest';
+import { NOVA_FILIAL, NOVO_CLIENTE } from '@/lib/telas/cadastros';
+import { NOVA_CONDICAO } from '@/lib/telas/cadastros-outros/condicoes-equipe';
 import { acoesDoCadastro } from './cadastro';
 import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
 import type { CadastroDaLista } from './tipos';
@@ -50,12 +52,22 @@ describe('rota, tamanho e título', () => {
     expect(rotaDoFormulario(c, '/cadastros/clientes/novo', { editar: ID })).toBe(`/cadastros/clientes/${ID}`);
     expect(rotaDoFormulario(c, '/cadastros/clientes/novo', { novo: true, de: OUTRO })).toBe('/cadastros/clientes/novo');
     expect(rotaDoFormulario({ permissoes: {} }, '/x/novo', { editar: ID })).toBeUndefined();
+    expect(rotaDoFormulario(c, undefined, { editar: ID })).toBe(`/cadastros/clientes/${ID}`); // o Editar não precisa do "+ Novo"
   });
 
-  it('grande (960 px) só com abas; sem abas, média (640 px)', () => {
-    expect(tamanhoDaJanela({})).toBe('media');
-    expect(tamanhoDaJanela({ abas: [] })).toBe('media');
-    expect(tamanhoDaJanela({ abas: ['Dados cadastrais', 'Endereço'] })).toBe('grande');
+  it('média (640 px) até 6 campos; grande (960 px) com mais: Condição é média, Cliente e Filial são grandes', () => {
+    const campos = (n: number) => Array.from({ length: n }, (_, i) => ({ nome: `c${i}`, rotulo: 'C', tipo: 'texto' as const }));
+    expect(tamanhoDaJanela({ campos: campos(6) }, 'gerente')).toBe('media');
+    expect(tamanhoDaJanela({ campos: campos(7) }, 'gerente')).toBe('grande');
+    expect(tamanhoDaJanela(NOVA_CONDICAO, 'administrador')).toBe('media');
+    expect(tamanhoDaJanela(NOVO_CLIENTE, 'administrador')).toBe('grande');
+    expect(tamanhoDaJanela(NOVA_FILIAL, 'administrador')).toBe('grande');
+  });
+
+  it('os campos que valem são os do perfil (camposDoPerfil), não os do perfil menos privilegiado', () => {
+    const t = { campos: [], camposDoPerfil: (p: string) => Array.from({ length: p === 'administrador' ? 9 : 2 }, (_, i) => ({ nome: `c${i}`, rotulo: 'C', tipo: 'texto' as const })) };
+    expect(tamanhoDaJanela(t, 'administrador')).toBe('grande');
+    expect(tamanhoDaJanela(t, 'leitura')).toBe('media');
   });
 
   it('título: "Editar <cadastro>" na edição e o rótulo da lista no novo (o gênero vem do descritor)', () => {

@@ -64,7 +64,7 @@ const CONDICAO = formularios({
 export const LISTA_CONDICOES = listaDe(paginaCondicoes, {
   rotuloBusca: 'Código ou descrição', tipos: { inativo: 'status', prazo_medio_dias: 'numero' }, rota: ROTA_CONDICAO, rotuloLinha: 'Abrir condição', campoRotulo: 'descricao',
   novo: { rota: ROTA_CONDICAO_NOVA, rotulo: 'Nova condição', criar: 'cadastros.condicao_pagamento.editar' },
-  cadastro: { api: API_CONDICOES, formularioNovo: CONDICAO.novo, janela: { nome: 'condição de pagamento', salvo: 'Condição de pagamento salva.' }, excluir: { titulo: tituloExcluir('a condição', 'descricao') } },
+  cadastro: { api: API_CONDICOES, formularioNovo: CONDICAO.novo, janela: { nome: 'condição', salvo: 'Condição salva.' }, excluir: { titulo: tituloExcluir('a condição', 'descricao') } },
 });
 export const NOVA_CONDICAO = CONDICAO.novo;
 export const EDITAR_CONDICAO = CONDICAO.editar;

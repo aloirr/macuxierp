@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { pode, type Perfil } from '@macuxierp/platform-sdk';
+import type { Perfil } from '@macuxierp/platform-sdk';
 import { buscarPagina } from '@/lib/listas';
 import { RespostaFonte, opcoesDaResposta, caminhoDaFonte, type Opcao } from '@/lib/descritor/fontes';
 import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, getValidado, textoSemPermissao } from '@/lib/api';
@@ -9,7 +9,7 @@ import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
 import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, textoTodos } from '@/lib/descritor/lista';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
-import { acoesDoCadastro, ROTULO_NOVO } from '@/lib/descritor/cadastro';
+import { acoesDoCadastro, liberada, ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import { urlDaJanela, type AlvoDaJanela } from '@/lib/descritor/janela';
 import { AcoesDetalhe } from './acoes-detalhe';
 import { AvisoCadastroSalvo } from './janela-cadastro';
@@ -73,7 +73,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   const acaoBarra = tela.acaoDaBarra?.acao(perfil) ?? null;
   const iFilial = tela.filtrosTela.findIndex((f) => f.chave === 'filial_id');
   const barra = acaoBarra && acaoBarra.entrada === 'faixa' ? { ...acaoBarra, filiais: iFilial >= 0 ? (opcoes[iFilial] ?? []) : [] } : acaoBarra;
-  const novo = tela.novo && (!tela.novo.criar || pode(perfil, tela.novo.criar)) ? tela.novo : null;
+  const novo = tela.novo && liberada(perfil, tela.novo.criar) ? tela.novo : null;
   // T-0147: toda tela de cadastro tem o botão "+ Novo" (o nome da tela fica no título; o nome longo vira o nome acessível).
   const ehCadastro = tela.cadastro !== undefined;
   // Janela (T-0147): com `cadastro.janela`, Editar, Duplicar e "+ Novo" levam à própria lista com `?editar=`/`?novo=1`, filtros preservados.
@@ -125,7 +125,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
         })}
       />
       </div>
-      {naJanela && <div data-aviso-cadastro=""><AvisoCadastroSalvo /></div>}
+      {naJanela && <AvisoCadastroSalvo />}
       {/* RD-2381: uma barra só, no rodapé da página, com as ações da lista e a paginação juntas. */}
       {(novo || csv || barra || proxima || outrasSecoes.length > 0) && (
         <div className="barra-acoes barra-rodape-lista">

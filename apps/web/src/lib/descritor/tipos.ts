@@ -295,8 +295,6 @@ export type ErrosFormulario = Readonly<Record<string, string>>;
 
 export interface TelaFormulario {
   tipo: 'formulario';
-  /** Abas do formulário (títulos): com elas a janela do cadastro é grande (960 px); sem elas, média (640 px). */
-  abas?: readonly string[];
   campos: readonly CampoFormulario[];
   /** Itens (produto, quantidade, preço): ausente = formulário sem itens. */
   itens?: {

@@ -84,14 +84,16 @@ describe('lista com janela (T-0147): "+ Novo" abre a janela sobre a própria lis
 
   it('a lista leva a região do aviso "<Cadastro> salvo." antes da barra do rodapé', async () => {
     const h = await render(comJanela());
-    expect(h.indexOf('data-aviso-cadastro')).toBeGreaterThan(h.indexOf('</table>'));
-    expect(h.indexOf('data-aviso-cadastro')).toBeLessThan(h.indexOf('barra-rodape-lista'));
+    const regioes = [...h.matchAll(/data-resultado-acao/g)].map((m) => m.index);
+    expect(regioes).toHaveLength(2); // a da linha (Editar) e a do aviso da lista
+    expect(regioes[1]).toBeGreaterThan(h.indexOf('</table>'));
+    expect(regioes[1]).toBeLessThan(h.indexOf('barra-rodape-lista'));
   });
 
   it('sem `janela` no cadastro (documentos, config, Equipe): o "+ Novo" segue indo à página e não há região de aviso', async () => {
     const h = await render(tela());
     expect(h).toContain('href="/cadastros/clientes/novo"');
-    expect(h).not.toContain('data-aviso-cadastro');
+    expect(h.match(/data-resultado-acao/g)).toHaveLength(1); // só a da linha
     expect(h).not.toContain('novo=1');
   });
 });

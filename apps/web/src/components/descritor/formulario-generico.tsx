@@ -74,6 +74,13 @@ function BarraDoFormulario({ children }: { children: ReactNode }) {
   return rodape ? createPortal(children, rodape) : <div className="barra-acoes">{children}</div>;
 }
 
+/** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha pelo mesmo caminho do X e do Esc; na página, o destino do formulário. */
+function SairDoFormulario({ rotulo, destino }: { rotulo: string; destino: string }) {
+  const janela = useJanela();
+  if (!janela) return <Link className="mx-botao-secundario" href={destino}>{rotulo}</Link>;
+  return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{rotulo}</Link>;
+}
+
 function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
   const janela = useJanela();
@@ -95,6 +102,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
   // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
   const orfaos = errosForaDoFormulario(erros, nomesVisiveis(campos, valores), Boolean(tela.itens));
   const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
+  const destinoAoSair = aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar;
   const trocar = (nome: string, v: string) => setValores((x) => ({ ...x, [nome]: v }));
 
   async function enviar(ev: React.FormEvent) {
@@ -143,7 +151,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
         </dl>
         {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
         <BarraDoFormulario>
-          {janela ? <button className="mx-botao-secundario" type="button" onClick={janela.fechar}>Fechar</button> : <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Voltar</Link>}
+          <SairDoFormulario rotulo={janela ? 'Fechar' : 'Voltar'} destino={destinoAoSair} />
         </BarraDoFormulario>
       </div>
     );
@@ -173,7 +181,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
       <BarraDoFormulario>
         <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
         {recarregar && <button className="mx-botao-secundario" type="button" onClick={() => router.refresh()}>{tela.edicao?.rotuloRecarregar ?? 'Recarregar'}</button>}
-        {janela ? <button className="mx-botao-secundario" type="button" onClick={janela.fechar}>Cancelar</button> : <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Cancelar</Link>}
+        <SairDoFormulario rotulo="Cancelar" destino={destinoAoSair} />
       </BarraDoFormulario>
       {/* 36 A: o retorno do envio fica logo abaixo da fila do botão Enviar */}
       <ResultadoAcao resultado={resultadoSemDuplicar(resultado, orfaos)} chave={chaveResultado} />
