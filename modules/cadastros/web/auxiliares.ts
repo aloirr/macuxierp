@@ -1,5 +1,5 @@
 /**
- * Páginas auxiliares do BKO (T-0123): estoque, condições de pagamento, equipe e carteira, tabelas oficiais e itens da tabela
+ * Páginas auxiliares do BKO (T-0123): estoque, condições de pagamento, tabelas oficiais e itens da tabela
  * de preço, descritas como dados tipados (lista pelo SDK, campos, validação e corpo da API). As regras vêm do `domain` e dos
  * schemas de `contracts`; a API revalida (RN-CORE-02) e o shell só desenha. Quantidade em ×10^4 (D11), dinheiro em centavos
  * e desconto em pontos-base (10_000 = 100%): o texto digitado em reais ou percentual vira inteiro aqui, nunca ponto flutuante.
@@ -8,10 +8,10 @@ import type { Perfil } from '@macuxierp/platform-sdk';
 import { formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import {
-  CondicaoPagamento, OficialLinha, PrecoItemEntrada, PrecoLote, SaldoEstoqueItem, TransferenciaCarteira, Uuid, Vendedor, VendedorAtualizacao, VendedorDados,
+  CondicaoPagamento, OficialLinha, PrecoItemEntrada, PrecoLote, SaldoEstoqueItem, Uuid,
 } from '../contracts';
 import { validarLotePreco } from '../domain';
-import { camposVisiveis, centavosDoTexto, colunaSituacao, corpoDoPatch, faltandoObrigatorios, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
+import { camposVisiveis, centavosDoTexto, colunaSituacao, faltandoObrigatorios, type CampoEdicao, type Erros, type Modo, type Valores } from './edicao';
 import { API_FILIAIS } from './filiais';
 import { API_PRODUTOS } from './produtos';
 import { API_TABELAS_PRECO } from './precos';
@@ -19,12 +19,9 @@ import { FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, corpoDoPatchDoPrazo, diasDoPrazo, 
 
 export const ROTA_ESTOQUE = '/cadastros/estoque';
 export const ROTA_CONDICOES = '/cadastros/condicoes-pagamento';
-export const ROTA_EQUIPE = '/cadastros/equipe';
 export const ROTA_OFICIAIS = '/cadastros/oficiais';
 export const API_ESTOQUE = '/v1/cadastros/estoque';
 export const API_CONDICOES = '/v1/cadastros/condicoes-pagamento';
-export const API_VENDEDORES = '/v1/cadastros/vendedores';
-export const API_TRANSFERIR_CARTEIRA = '/v1/cadastros/carteira/transferir';
 const API_OFICIAIS = '/v1/cadastros/oficiais';
 /** `PUT /v1/cadastros/tabelas-preco/:id/itens` (e o GET da lista dos itens). */
 export const apiItensPreco = (tabelaId: string): string => `${API_TABELAS_PRECO}/${tabelaId}/itens`;
@@ -71,63 +68,6 @@ export const validarCondicao = (f: FormularioPrazo): ErrosDoPrazo => montarPrazo
 export const corpoCriarCondicao = (f: FormularioPrazo) => montarPrazo(f).corpo ?? null;
 /** PATCH só com o que mudou (`corpo` ausente = erro em `erros`; `{}` = nada a enviar). */
 export const corpoAlterarCondicao = (f: FormularioPrazo, original: CondicaoPagamento) => corpoDoPatchDoPrazo(f, original);
-
-// ---- Equipe e carteira (RF-CAD-07, D7) ----
-export const paginaEquipe = definirPaginaLista({
-  id: 'vendedores', api: API_VENDEDORES, item: Vendedor, busca: true, inativos: true,
-  filtros: { filial_id: Uuid.optional() },
-  colunas: [
-    { id: 'codigo', titulo: 'Código', valor: (v) => v.codigo },
-    { id: 'nome', titulo: 'Vendedor', valor: (v) => v.nome },
-    { id: 'filial_id', titulo: 'Filial', valor: (v) => v.filial_id },
-    colunaSituacao(),
-  ],
-  csv: { arquivo: 'vendedores.csv' },
-  vazio: { semFiltro: 'Nenhum vendedor cadastrado.', comFiltro: 'Nenhum vendedor com estes filtros.' },
-});
-
-export const CAMPOS_VENDEDOR: readonly CampoEdicao[] = [
-  { nome: 'codigo', rotulo: 'Código', tipo: 'texto', obrigatorio: true, colunas: 2 },
-  { nome: 'nome', rotulo: 'Nome', tipo: 'texto', obrigatorio: true, colunas: 6 },
-  { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', obrigatorio: true, fonte: API_FILIAIS, colunas: 4 },
-];
-export const camposDoVendedor = (perfil: Perfil, modo: Modo) => camposVisiveis(CAMPOS_VENDEDOR, perfil, modo);
-
-export function valoresDoVendedor(x: Vendedor): Valores {
-  return { codigo: x.codigo, nome: x.nome, filial_id: x.filial_id };
-}
-export function validarVendedor(v: Valores, modo: Modo, perfil: Perfil): Erros {
-  const e = faltandoObrigatorios(camposDoVendedor(perfil, modo), v);
-  if (!e.filial_id && !Uuid.safeParse((v.filial_id ?? '').trim()).success) e.filial_id = 'Escolha a filial pela busca';
-  return e;
-}
-const corpoVendedor = (v: Valores): Corpo => ({ codigo: (v.codigo ?? '').trim(), nome: (v.nome ?? '').trim(), filial_id: (v.filial_id ?? '').trim() });
-/** Corpo do POST; `null` se o contrato recusar. O vínculo com o usuário do FDV é da carga e da integração, não desta tela. */
-export function corpoCriarVendedor(v: Valores): VendedorDados | null {
-  const r = VendedorDados.safeParse({ ...corpoVendedor(v), usuario_id: null });
-  return r.success ? r.data : null;
-}
-export function corpoAlterarVendedor(v: Valores, original: Vendedor): Corpo | null {
-  return corpoDoPatch(corpoVendedor(v), original as unknown as Record<string, unknown>, VendedorAtualizacao);
-}
-
-/** Transferência de carteira: de um vendedor para outro, a carteira inteira ou os clientes escolhidos. */
-export const CAMPOS_TRANSFERENCIA: readonly CampoEdicao[] = [
-  { nome: 'de', rotulo: 'De (vendedor)', tipo: 'cadastro', obrigatorio: true, fonte: API_VENDEDORES, colunas: 6, exige: 'cadastros.carteira.transferir' },
-  { nome: 'para', rotulo: 'Para (vendedor)', tipo: 'cadastro', obrigatorio: true, fonte: API_VENDEDORES, colunas: 6, exige: 'cadastros.carteira.transferir' },
-];
-export const camposDaTransferencia = (perfil: Perfil) => camposVisiveis(CAMPOS_TRANSFERENCIA, perfil, 'criar');
-
-/** D7: origem e destino diferentes; a carteira de origem (clientes que pertencem a ela) é conferida pela API. */
-export function validarTransferencia(v: Valores, perfil: Perfil): Erros {
-  const e = faltandoObrigatorios(camposDaTransferencia(perfil), v);
-  if (!e.de && !e.para && (v.de ?? '').trim() === (v.para ?? '').trim()) e.para = 'Origem e destino são o mesmo vendedor';
-  return e;
-}
-export function corpoTransferencia(v: Valores, clienteIds?: readonly string[]): TransferenciaCarteira | null {
-  const r = TransferenciaCarteira.safeParse({ de: (v.de ?? '').trim(), para: (v.para ?? '').trim(), ...(clienteIds && clienteIds.length > 0 ? { cliente_ids: [...clienteIds] } : {}) });
-  return r.success ? r.data : null;
-}
 
 // ---- Tabelas oficiais (RF-CAD-10): só leitura ----
 type ColunaOficial = { id: string; titulo: string; valor: (o: OficialLinha) => string };
