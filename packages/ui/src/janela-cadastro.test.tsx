@@ -199,6 +199,11 @@ describe('janela no CSS do pacote (botoes.css)', () => {
     // no computador o "← Voltar" fica escondido
     expect(css).toMatch(/\.mx-janela-voltar \{[^}]*display: none;/);
   });
+  it('MC-0217: no celular Salvar, Cancelar e o destrutivo do rodapé também têm 44 px', () => {
+    const celular = css.slice(css.indexOf('@media (max-width: 640px) {\n  .mx-janela-veu'));
+    expect(celular).toMatch(/\.mx-janela-rodape \.mx-botao, \.mx-janela-rodape \.mx-botao-secundario, \.mx-janela-rodape \.mx-botao-destrutivo \{\n {4}min-height: 44px;/);
+    expect(css.slice(0, css.indexOf('@media (max-width: 640px) {\n  .mx-janela-veu'))).not.toContain('.mx-janela-rodape .mx-botao');
+  });
   it('foco visível no X e no Voltar', () => {
     expect(css).toMatch(/\.mx-janela-x:focus-visible, \.mx-janela-voltar:focus-visible \{\n {2}outline: 2px solid var\(--mx-cor-azul-noite\);/);
   });

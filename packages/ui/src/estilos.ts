@@ -168,6 +168,8 @@ function cssJanela(): string {
     regraCss('.mx-janela-voltar', { display: 'inline-flex', minHeight: 44, padding: '0 12px' }),
     regraCss('.mx-janela-corpo', { padding: '16px' }),
     regraCss('.mx-janela-rodape', { padding: '12px 16px' }),
+    // MC-0217: os botões do rodapé também têm alvo de 44 px no celular (min-height vence a altura de 34 px).
+    regraCss('.mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo', { minHeight: 44 }),
   ]
     .join('')
     .trimEnd()

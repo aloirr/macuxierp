@@ -291,4 +291,7 @@ h1 {
   .mx-janela-rodape {
     padding: 12px 16px;
   }
+  .mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo {
+    min-height: 44px;
+  }
 }
