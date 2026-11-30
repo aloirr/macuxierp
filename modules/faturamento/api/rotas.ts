@@ -110,8 +110,6 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     }
     if (!p?.hierarquia || !p.vendedoresDosUsuarios) return null;
     const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
-    // `escopoDe` é o caminho único (sem fallback para `subordinados`); some o guard quando o core o tornar obrigatório.
-    if (!p.hierarquia.escopoDe) throw erros.perfilSemPermissao();
     const dele = await p.hierarquia.escopoDe(ator);
     const usuarios = restritoA(dele);
     if (usuarios === undefined) return null;
