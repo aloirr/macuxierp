@@ -3,6 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Estoura 5 s sob a carga do turbo (T-0021).
 vi.setConfig({ testTimeout: 15000 });
 
+describe('T-0141: 401 SESSAO_EXPIRADA numa rota comum leva o motivo', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.doUnmock('next/headers'); });
+  async function com401(corpo: unknown) {
+    vi.resetModules();
+    vi.stubEnv('MACUXIERP_API_URL', 'https://api.exemplo.invalid');
+    vi.doMock('next/headers', () => ({ headers: async () => new Headers() }));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(corpo), { status: 401 }));
+    return import('./api');
+  }
+  it('com o corpo de expiração: NaoAutenticado com o motivo', async () => {
+    const { buscarEu } = await com401({ codigo: 'SESSAO_EXPIRADA', mensagem: 'x', detalhes: { motivo: 'inatividade' } });
+    await expect(buscarEu('t')).rejects.toMatchObject({ name: 'NaoAutenticado', expirou: 'inatividade' });
+  });
+  it('401 comum: sem motivo (segue para o refresh)', async () => {
+    const { buscarEu } = await com401({ codigo: 'NAO_AUTENTICADO', mensagem: 'x' });
+    await expect(buscarEu('t')).rejects.toMatchObject({ name: 'NaoAutenticado', expirou: undefined });
+  });
+});
+
 describe('BFF: prova e IP do cliente (T-0050)', () => {
   const SEGREDO = 'segredo-de-teste-bff';
   let cabecalhosDoPedido: Headers | null;

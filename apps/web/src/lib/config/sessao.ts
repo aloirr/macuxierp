@@ -1,7 +1,10 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { COOKIE_CONFIG_WEB, PATH_CONFIG } from './constantes';
+import { COOKIE_CONFIG } from '@macuxierp/platform-sdk';
 import { ROTA_LOGIN } from '../rota-login';
+import { avisoDoMotivo } from '../sessao-expirada';
+import { consultarSessao } from '../sessao-situacao';
 
 /**
  * Sessão do superadmin no shell (ADR 0012, seção 2): cookie PRÓPRIO, com nome e path distintos do BKO (`mx_acesso`, `mx_refresh`,
@@ -33,7 +36,15 @@ export async function exigirTokenConfig(): Promise<string> {
 }
 
 /** Em ação de servidor (pode alterar cookie): sessão terminada, apaga o cookie e volta ao login. */
-export async function encerrarEVoltar(): Promise<never> {
-  (await cookies()).delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
-  redirect(ROTA_LOGIN);
+export async function encerrarEVoltar(comMotivo = false): Promise<never> {
+  const jar = await cookies();
+  // 401 de ação: a situação (em segundo plano) diz se foi inatividade ou limite, para o login mostrar a mensagem (como o GET encerrar).
+  let destino: string = ROTA_LOGIN;
+  if (comMotivo) {
+    const token = jar.get(COOKIE_CONFIG_WEB)?.value;
+    const s = token ? await consultarSessao('config', 'GET', `${COOKIE_CONFIG}=${token}`).catch(() => null) : null;
+    if (s?.tipo === 'expirou') destino = `${ROTA_LOGIN}?aviso=${avisoDoMotivo(s.motivo)}`;
+  }
+  jar.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
+  redirect(destino);
 }

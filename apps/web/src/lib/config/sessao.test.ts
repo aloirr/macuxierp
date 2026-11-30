@@ -12,6 +12,8 @@ vi.mock('next/navigation', () => ({
     throw new Error(`REDIRECT ${d}`);
   },
 }));
+const situacao = vi.hoisted(() => ({ r: { tipo: 'sem-sessao' } as unknown }));
+vi.mock('../sessao-situacao', () => ({ consultarSessao: vi.fn(async () => situacao.r) }));
 vi.mock('../api', () => ({ buscarEu: vi.fn(async () => ({ filiais: [] })), NaoAutenticado: class extends Error {} }));
 
 import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH, contexto } from '../sessao';
@@ -55,5 +57,13 @@ describe('sessão de superadmin separada do BKO (ADR 0012)', () => {
   it('sessão terminada apaga só o cookie do /config e volta ao login', async () => {
     await expect(encerrarEVoltar()).rejects.toThrow('REDIRECT /');
     expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/config' }]);
+  });
+  it('ação de servidor com 401 SESSAO_EXPIRADA leva ao login com a mensagem do motivo', async () => {
+    jar.valores = { [COOKIE_CONFIG_WEB]: 'tok' };
+    situacao.r = { tipo: 'expirou', motivo: 'inatividade' };
+    await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-expirada');
+    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/config' }]);
+    situacao.r = { tipo: 'expirou', motivo: 'limite' };
+    await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-limite');
   });
 });
