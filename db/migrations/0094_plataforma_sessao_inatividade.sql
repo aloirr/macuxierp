@@ -18,6 +18,11 @@
 --     SECURITY DEFINER, EXECUTE só do macuxierp_config; não renova o ultimo_uso_em (sempre uma linha).
 --   plataforma.sessao_superadmin_valida(uuid, text, boolean): mesma assinatura, ociosidade de 30 para 60 min.
 --   plataforma.superadmin_abrir_sessao_pelo_bko(...): mesma assinatura; exige a sessão do BKO ativa (1 h e 12 h).
+-- Internas (sem assinatura pública; RD-2476):
+--   plataforma.sessao_tempos() → (ociosa, maxima_bko, maxima_config, toque): os tempos num lugar só no SQL, espelho
+--     de SESSAO_OCIOSA_MAX_MS, SESSAO_MAXIMA_BKO_MS, SESSAO_MAXIMA_CONFIG_MS e SESSAO_TOQUE_MS do platform-sdk.
+--   plataforma.sessao_familia_estado(p_tenant, p_familia, p_ociosidade, p_maximo) → (estado, iniciada_em,
+--     ultimo_uso_em): a regra da família (menor início, maior uso; limite antes de inatividade), sem gravar nada.
 --
 -- SQLSTATE (a API traduz):
 --   23514  (check_violation) sessao_tocar com p_contar_uso, p_ociosidade ou p_maximo nulo, ou intervalo <= 0  → 500
@@ -53,6 +58,35 @@ COMMENT ON COLUMN plataforma.sessao.iniciada_em IS
 COMMENT ON COLUMN plataforma.sessao.ultimo_uso_em IS
   'Último uso real da família (0094, RN-CORE-41): o giro do refresh copia, não renova. Gravado pela sessao_tocar com p_contar_uso, no máximo a cada 30 s. A sessão termina 1 h depois. T-0141.';
 
+-- Os tempos da RN-CORE-41 num lugar só no SQL. Espelho do platform-sdk (sessao-inatividade.ts); o teste da 0094
+-- confere os valores. Mudar aqui é migração nova, junto com o SDK.
+CREATE OR REPLACE FUNCTION plataforma.sessao_tempos(OUT ociosa interval, OUT maxima_bko interval,
+  OUT maxima_config interval, OUT toque interval)
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE SECURITY INVOKER
+  SET search_path = pg_catalog, pg_temp
+  AS $$ SELECT interval '60 minutes', interval '12 hours', interval '8 hours', interval '30 seconds' $$;
+COMMENT ON FUNCTION plataforma.sessao_tempos() IS
+  'Interna (0094, RN-CORE-41, T-0141, RD-2476): os tempos da sessão num lugar só no SQL, espelho do platform-sdk: ociosa = SESSAO_OCIOSA_MAX_MS (60 min, BKO e /config), maxima_bko = SESSAO_MAXIMA_BKO_MS (12 h), maxima_config = SESSAO_MAXIMA_CONFIG_MS (8 h), toque = SESSAO_TOQUE_MS (30 s). Só leitura de constantes. EXECUTE do macuxierp_app (a sessao_tocar é SECURITY INVOKER).';
+
+-- A regra da família do BKO (RN-CORE-41), uma só para a sessao_tocar e a superadmin_abrir_sessao_pelo_bko: sobre a
+-- família toda (as linhas giradas contam), o menor início e o maior uso; limite antes de inatividade; o instante
+-- exato já expira. Não trava nem grava (quem chama trava e revoga). SECURITY INVOKER: no app, dentro da RLS.
+CREATE OR REPLACE FUNCTION plataforma.sessao_familia_estado(p_tenant uuid, p_familia uuid, p_ociosidade interval,
+  p_maximo interval)
+  RETURNS TABLE (estado text, iniciada_em timestamptz, ultimo_uso_em timestamptz)
+  LANGUAGE sql STABLE SECURITY INVOKER
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+  SELECT CASE WHEN f.inicio <= now() - p_maximo THEN 'limite'
+              WHEN f.uso <= now() - p_ociosidade THEN 'inatividade'
+              ELSE 'ativa' END,
+    f.inicio, f.uso
+  FROM (SELECT min(s.iniciada_em) AS inicio, max(s.ultimo_uso_em) AS uso FROM plataforma.sessao s
+        WHERE s.tenant_id = p_tenant AND s.familia = p_familia AND s.deleted_at IS NULL) f
+$$;
+COMMENT ON FUNCTION plataforma.sessao_familia_estado(uuid, uuid, interval, interval) IS
+  'Interna (0094, RN-CORE-41, T-0141, RD-2476): a regra única da família da sessão do BKO, sem travar nem gravar. Menor iniciada_em e maior ultimo_uso_em da família (linhas giradas contam, excluídas não); estado limite (inicio <= now() - p_maximo), senão inatividade (uso <= now() - p_ociosidade), senão ativa. Família sem linha = estado ativa com datas nulas: quem chama confere antes as linhas vivas. Chamada pela sessao_tocar e pela superadmin_abrir_sessao_pelo_bko. EXECUTE do macuxierp_app (SECURITY INVOKER, RLS do tenant).';
+
 -- RN-CORE-41: confere e toca a sessão do BKO pela família. Limite antes de inatividade; o instante exato já expira.
 CREATE OR REPLACE FUNCTION plataforma.sessao_tocar(p_familia uuid, p_contar_uso boolean, p_ociosidade interval,
   p_maximo interval)
@@ -65,6 +99,7 @@ DECLARE
   v_tenant uuid := plataforma.tenant_atual();
   v_agora timestamptz := now();
   v_vivas integer;
+  v_estado text;
   v_inicio timestamptz;
   v_uso timestamptz;
 BEGIN
@@ -83,18 +118,15 @@ BEGIN
     RETURN QUERY SELECT 'revogada'::text, NULL::timestamptz, NULL::timestamptz, v_agora;
     RETURN;
   END IF;
-  -- Sobre a família toda (as linhas giradas contam): o menor início e o maior uso.
-  SELECT min(s.iniciada_em), max(s.ultimo_uso_em) INTO v_inicio, v_uso
-  FROM plataforma.sessao s
-  WHERE s.tenant_id = v_tenant AND s.familia = p_familia AND s.deleted_at IS NULL;
-  IF v_inicio <= v_agora - p_maximo OR v_uso <= v_agora - p_ociosidade THEN
+  SELECT e.estado, e.iniciada_em, e.ultimo_uso_em INTO v_estado, v_inicio, v_uso
+  FROM plataforma.sessao_familia_estado(v_tenant, p_familia, p_ociosidade, p_maximo) e;
+  IF v_estado <> 'ativa' THEN
     UPDATE plataforma.sessao s SET revogada_em = v_agora
     WHERE s.tenant_id = v_tenant AND s.familia = p_familia AND s.revogada_em IS NULL;
-    RETURN QUERY SELECT CASE WHEN v_inicio <= v_agora - p_maximo THEN 'limite' ELSE 'inatividade' END,
-      v_inicio, v_uso, v_agora;
+    RETURN QUERY SELECT v_estado, v_inicio, v_uso, v_agora;
     RETURN;
   END IF;
-  IF p_contar_uso AND v_uso < v_agora - interval '30 seconds' THEN
+  IF p_contar_uso AND v_uso < v_agora - (plataforma.sessao_tempos()).toque THEN
     UPDATE plataforma.sessao s SET ultimo_uso_em = v_agora
     WHERE s.tenant_id = v_tenant AND s.familia = p_familia
       AND s.revogada_em IS NULL AND s.deleted_at IS NULL AND s.expira_em > v_agora;
@@ -119,7 +151,7 @@ CREATE OR REPLACE FUNCTION plataforma.sessao_superadmin_valida(p_sessao uuid, p_
   WHERE ((p_sessao IS NOT NULL AND x.id = p_sessao) OR (p_token_hash IS NOT NULL AND x.token_hash = p_token_hash))
     AND a.id = x.superadmin_id
     AND x.revogada_em IS NULL AND x.deleted_at IS NULL AND x.expira_em > now()
-    AND x.ultimo_uso_em > now() - interval '60 minutes'
+    AND x.ultimo_uso_em > now() - (plataforma.sessao_tempos()).ociosa
     AND a.ativo AND a.deleted_at IS NULL
     AND (p_permitir_troca OR NOT a.deve_trocar_senha)
   RETURNING x.id, x.superadmin_id, a.nome, a.deve_trocar_senha, x.expira_em
@@ -144,7 +176,7 @@ CREATE OR REPLACE FUNCTION plataforma.superadmin_sessao_situacao(p_token_hash pl
   )
   SELECT CASE WHEN s.viva IS NOT TRUE THEN 'revogada'
               WHEN s.expira_em <= now() THEN 'limite'
-              WHEN s.ultimo_uso_em <= now() - interval '60 minutes' THEN 'inatividade'
+              WHEN s.ultimo_uso_em <= now() - (plataforma.sessao_tempos()).ociosa THEN 'inatividade'
               ELSE 'ativa' END,
     CASE WHEN s.viva THEN s.created_at END,
     CASE WHEN s.viva THEN s.ultimo_uso_em END,
@@ -173,9 +205,11 @@ DECLARE
   v_expira timestamptz;
   v_sessao uuid;
   v_desde timestamptz;
+  v_tempos record;
+  v_estado text;
   v_inicio timestamptz;
-  v_uso timestamptz;
 BEGIN
+  v_tempos := plataforma.sessao_tempos();
   -- Sessão do BKO válida: só lida e travada contra a chamada concorrente do mesmo refresh.
   SELECT x.* INTO v_bko FROM plataforma.sessao x
   WHERE x.refresh_hash = p_refresh_hash AND x.revogada_em IS NULL AND x.deleted_at IS NULL AND x.expira_em > now()
@@ -183,10 +217,10 @@ BEGIN
   IF NOT FOUND THEN
     RETURN;
   END IF;
-  -- 0094 (RN-CORE-41): a sessão do BKO tem de estar ativa, com a mesma regra da sessao_tocar (família toda).
-  SELECT min(b.iniciada_em), max(b.ultimo_uso_em) INTO v_inicio, v_uso FROM plataforma.sessao b
-  WHERE b.tenant_id = v_bko.tenant_id AND b.familia = v_bko.familia AND b.deleted_at IS NULL;
-  IF v_inicio <= now() - interval '12 hours' OR v_uso <= now() - interval '60 minutes' THEN
+  -- 0094 (RN-CORE-41): a sessão do BKO tem de estar ativa, com a regra da sessao_tocar (família toda).
+  SELECT e.estado, e.iniciada_em INTO v_estado, v_inicio
+  FROM plataforma.sessao_familia_estado(v_bko.tenant_id, v_bko.familia, v_tempos.ociosa, v_tempos.maxima_bko) e;
+  IF v_estado <> 'ativa' THEN
     RETURN;
   END IF;
   -- A regra de ativo do BKO: tenant em 'ativo' e não excluído; usuário ativo e não excluído.
@@ -211,7 +245,7 @@ BEGIN
     RAISE EXCEPTION 'sem acesso ao /config' USING ERRCODE = 'MXS12';
   END IF;
   -- least ignora NULL: o p_expira_max nulo é recusado à parte.
-  v_expira := least(p_expira_max, v_bko.expira_em, v_inicio + interval '12 hours', now() + interval '8 hours');
+  v_expira := least(p_expira_max, v_bko.expira_em, v_inicio + v_tempos.maxima_bko, now() + v_tempos.maxima_config);
   IF p_expira_max IS NULL OR v_expira <= now() THEN
     RAISE EXCEPTION 'validade da sessão fora de (agora, agora + 8 h]' USING ERRCODE = 'check_violation';
   END IF;
@@ -239,7 +273,11 @@ COMMENT ON FUNCTION plataforma.superadmin_abrir_sessao_pelo_bko(plataforma.sha25
 -- os seus (sessao_superadmin_valida interna; superadmin_abrir_sessao_pelo_bko só do config).
 -- ---------------------------------------------------------------------------------------------------------------
 REVOKE ALL ON FUNCTION plataforma.sessao_tocar(uuid, boolean, interval, interval),
-  plataforma.superadmin_sessao_situacao(plataforma.sha256_hex) FROM PUBLIC;
+  plataforma.superadmin_sessao_situacao(plataforma.sha256_hex), plataforma.sessao_tempos(),
+  plataforma.sessao_familia_estado(uuid, uuid, interval, interval) FROM PUBLIC;
+-- Internas: só o app, porque a sessao_tocar é SECURITY INVOKER; as SECURITY DEFINER do config rodam como o dono.
+GRANT EXECUTE ON FUNCTION plataforma.sessao_tempos(),
+  plataforma.sessao_familia_estado(uuid, uuid, interval, interval) TO macuxierp_app;
 GRANT EXECUTE ON FUNCTION plataforma.sessao_tocar(uuid, boolean, interval, interval) TO macuxierp_app;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_sessao_situacao(plataforma.sha256_hex) TO macuxierp_config;
 
@@ -248,6 +286,7 @@ GRANT EXECUTE ON FUNCTION plataforma.superadmin_sessao_situacao(plataforma.sha25
 --      da tabela plataforma.sessao_superadmin da 0033;
 --   2. reaplicar o CREATE OR REPLACE da superadmin_abrir_sessao_pelo_bko da 0093 com o COMMENT dela;
 --   3. DROP FUNCTION plataforma.sessao_tocar(uuid, boolean, interval, interval),
---      plataforma.superadmin_sessao_situacao(plataforma.sha256_hex);
+--      plataforma.superadmin_sessao_situacao(plataforma.sha256_hex),
+--      plataforma.sessao_familia_estado(uuid, uuid, interval, interval), plataforma.sessao_tempos();
 --   4. as colunas plataforma.sessao.iniciada_em e ultimo_uso_em podem ficar (a API anterior não as lê); para tirar:
 --      ALTER TABLE plataforma.sessao DROP COLUMN IF EXISTS iniciada_em, DROP COLUMN IF EXISTS ultimo_uso_em;

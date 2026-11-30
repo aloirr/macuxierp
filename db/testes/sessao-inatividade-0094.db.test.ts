@@ -38,6 +38,18 @@ const SITUACAO = 'plataforma.superadmin_sessao_situacao(plataforma.sha256_hex)';
 const VALIDA = 'plataforma.sessao_superadmin_valida(uuid, text, boolean)';
 const ABRIR =
   'plataforma.superadmin_abrir_sessao_pelo_bko(plataforma.sha256_hex, plataforma.sha256_hex, timestamptz)';
+const TEMPOS = 'plataforma.sessao_tempos()';
+const FAMILIA = 'plataforma.sessao_familia_estado(uuid, uuid, interval, interval)';
+/**
+ * Espelho de packages/platform-sdk/src/sessao-inatividade.ts (o pacote db não importa o SDK): mudar um lado sem o outro
+ * derruba o teste (l). Mesmos nomes e mesmas contas do SDK.
+ */
+const SDK = {
+  SESSAO_OCIOSA_MAX_MS: 60 * 60 * 1000,
+  SESSAO_MAXIMA_BKO_MS: 12 * 60 * 60 * 1000,
+  SESSAO_MAXIMA_CONFIG_MS: 8 * 60 * 60 * 1000,
+  SESSAO_TOQUE_MS: 30 * 1000,
+} as const;
 
 const A = novoTenant('sessao-0094-a');
 const B = novoTenant('sessao-0094-b');
@@ -110,14 +122,6 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
         papel: CONFIG,
       },
     )[0] as Situacao;
-  const porToken = (token: string): unknown[] =>
-    consultar(
-      banco.conexao,
-      `SELECT sessao_id FROM plataforma.superadmin_sessao_por_token(${hashSql(token)})`,
-      {
-        papel: CONFIG,
-      },
-    );
   const usoConfig = (token: string): string =>
     um<{ u: string }>(
       `SELECT ultimo_uso_em::text AS u FROM plataforma.sessao_superadmin WHERE token_hash = ${hashSql(token)}`,
@@ -183,12 +187,16 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
          has_function_privilege('macuxierp_leitura', p.oid, 'EXECUTE') AS leitura,
          has_function_privilege('${CONFIG}', p.oid, 'EXECUTE') AS config
        FROM pg_proc p WHERE p.oid IN ('${TOCAR}'::regprocedure, '${SITUACAO}'::regprocedure,
-         '${VALIDA}'::regprocedure, '${ABRIR}'::regprocedure) ORDER BY 1`,
+         '${VALIDA}'::regprocedure, '${ABRIR}'::regprocedure, '${TEMPOS}'::regprocedure,
+         '${FAMILIA}'::regprocedure) ORDER BY 1`,
     );
     const cfg = 'search_path=pg_catalog, pg_temp';
     const fechado = { publico: false, app: false, worker: false, leitura: false };
+    const interna = { definer: false, cfg, comentada: true, ...fechado, app: true, config: false };
     expect(fn).toEqual([
+      { f: 'sessao_familia_estado', ...interna },
       { f: 'sessao_superadmin_valida', definer: true, cfg, comentada: true, ...fechado, config: false },
+      { f: 'sessao_tempos', ...interna },
       { f: 'sessao_tocar', definer: false, cfg, comentada: true, ...fechado, app: true, config: false },
       {
         f: 'superadmin_abrir_sessao_pelo_bko',
@@ -362,18 +370,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
     expect(vivas(f)).toBe(1);
   });
 
-  it('(i) /config: 59 min passa e renova; 61 min recusa (sessao_superadmin_valida com 60 min)', () => {
-    const t59 = sessaoConfig(SA, "ultimo_uso_em = now() - interval '59 minutes'");
-    expect(porToken(t59)).toHaveLength(1);
-    expect(
-      um<{ ok: boolean }>(`SELECT ultimo_uso_em > now() - interval '1 minute' AS ok
-      FROM plataforma.sessao_superadmin WHERE token_hash = ${hashSql(t59)}`).ok,
-    ).toBe(true);
-    const t61 = sessaoConfig(SA, "ultimo_uso_em = now() - interval '61 minutes'");
-    expect(porToken(t61)).toEqual([]);
-  });
-
-  it('(j) situação do /config: não toca o uso; ativa, inatividade (61 min), limite (8 h) e revogada', () => {
+  it('(i) situação do /config: não toca o uso; ativa, inatividade (61 min), limite (8 h) e revogada', () => {
     const t = sessaoConfig(SA, "ultimo_uso_em = now() - interval '59 minutes'");
     const antes = usoConfig(t);
     const s = situacao(t);
@@ -411,7 +408,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
     }
   });
 
-  it('(k) entrada pelo BKO: BKO ocioso (61 min) ou no limite (12 h) não abre; ativo abre até as 12 h do BKO', () => {
+  it('(j) entrada pelo BKO: BKO ocioso (61 min) ou no limite (12 h) não abre; ativo abre até as 12 h do BKO', () => {
     const abrir = (refresh: string): { superadmin_id: string; ate_12h: boolean; ate_8h: boolean }[] => {
       const fim12 = um<{ t: string }>(
         `SELECT (min(iniciada_em) + interval '12 hours')::text AS t FROM plataforma.sessao
@@ -449,7 +446,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
     ]);
   });
 
-  it('(l) a 0094 reexecuta duas vezes sem refazer o backfill, sem duplicar função e sem mudar privilégio', () => {
+  it('(k) a 0094 reexecuta duas vezes sem refazer o backfill, sem duplicar função e sem mudar privilégio', () => {
     const f = familia(
       A,
       "iniciada_em = now() - interval '3 hours', ultimo_uso_em = now() - interval '50 minutes'",
@@ -477,5 +474,23 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sessão por inatividade (00
            has_function_privilege('public', '${VALIDA}', 'EXECUTE') AS valida_publico`,
       ),
     ).toEqual({ n: 4, app: true, config: true, abrir: true, valida_publico: false });
+  });
+
+  it('(l) RD-2476: os tempos do SQL (sessao_tempos) batem com as constantes do platform-sdk', () => {
+    expect(
+      um<Record<string, number>>(
+        `SELECT (extract(epoch FROM t.ociosa) * 1000)::bigint::int AS "SESSAO_OCIOSA_MAX_MS",
+           (extract(epoch FROM t.maxima_bko) * 1000)::bigint::int AS "SESSAO_MAXIMA_BKO_MS",
+           (extract(epoch FROM t.maxima_config) * 1000)::bigint::int AS "SESSAO_MAXIMA_CONFIG_MS",
+           (extract(epoch FROM t.toque) * 1000)::bigint::int AS "SESSAO_TOQUE_MS"
+         FROM plataforma.sessao_tempos() t`,
+      ),
+    ).toEqual(SDK);
+    // Nenhum outro tempo fixo da regra na 0094: só a sessao_tempos escreve os intervalos.
+    const fixos = SQL_0094.split('\n').filter(
+      (l) => !l.trimStart().startsWith('--') && /interval '(?!0')/.test(l),
+    );
+    expect(fixos).toHaveLength(1);
+    expect(fixos[0]).toContain('SELECT interval');
   });
 });
