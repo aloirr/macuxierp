@@ -684,6 +684,15 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/cadastros",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/entidades/cliente_endereco/log",
       "area": "plataforma",
       "origem": {
@@ -775,6 +784,15 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/ligacoes",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/integracao-fdv/lotes/9f000000-0000-4000-8000-000000000001/erros",
       "area": "plataforma",
       "origem": {
         "tipo": "contexto",
