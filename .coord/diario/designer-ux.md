@@ -52,3 +52,4 @@
 2026-11-30 — T-0152 — Dialogo simples (480 px) passa a usar --mx-cor-veu (grafite 45%), um véu só; teste e docs/design/janela-cadastro.md atualizados; pedido ao engenheiro-apps: .dialogo-cortina do globals.css
 2026-11-30 — T-0153 — Sino + PainelNotificacoes e RodapeLegal no packages/ui (CSS em botoes.css, testes, docs/design/sino-rodape.md); branch -b: urlTermos e urlPrivacidade opcionais no RodapeLegal
 2026-11-30 — T-0153 — RodapeLegal sem import de módulo client: linkExterno movido para link-externo.ts; versao opcional (Y5); 278 testes ui verdes
+2026-11-30 — T-0159 — menu padrão ERP e FDV (doc), simulação lado a lado e PNGs regerados (linha da empresa sob o logo, Equipe Macuxi no tamanho dos itens)
