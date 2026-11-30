@@ -142,6 +142,32 @@ export function criarRoteiro(saida, mascarar = (s) => s) {
   return { resultados, prints, passo, print };
 }
 
+/**
+ * Item do menu lateral pelo href (BKO "Menu principal" e /config "Menu da Config"): o acordeão abre um grupo por vez (T-0138,
+ * T-0140-B, T-0142) e o link de grupo fechado fica escondido (`<ul hidden>`). Abre, de fora para dentro, cada grupo que contém
+ * o href (botão `aria-controls` da lista) e clica no link. Antes da hidratação o clique no botão não abre: tenta de novo.
+ */
+export async function abrirItemDoMenu(pagina, href) {
+  const menu = pagina.locator('nav#menu-principal');
+  const link = menu.locator(`a[href="${href}"]`).first();
+  await link.waitFor({ state: 'attached', timeout: 60_000 });
+  const listas = await link.evaluate((a) => {
+    const ids = [];
+    for (let el = a.parentElement; el && el.tagName !== 'NAV'; el = el.parentElement) if (el.tagName === 'UL' && el.id) ids.unshift(el.id);
+    return ids;
+  });
+  for (const id of listas) {
+    const botao = menu.locator(`button[aria-controls="${id}"]`);
+    if (!(await botao.count())) continue;
+    for (let i = 0; i < 20 && (await botao.getAttribute('aria-expanded')) !== 'true'; i++) {
+      await botao.click();
+      await pagina.waitForTimeout(250);
+    }
+    if ((await botao.getAttribute('aria-expanded')) !== 'true') throw new Error(`o grupo do menu com ${href} não abriu (${id})`);
+  }
+  await link.click();
+}
+
 /** Contexto de cada URL: sem sessão (telas de entrada), BKO (administrador do tenant) ou portal /config (superadmin). */
 const SEM_SESSAO = new Set(['/login', '/config/entrar']);
 const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : url.startsWith('/config') ? 'portal' : 'bko');
@@ -149,9 +175,11 @@ const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : url.startsWith
 /**
  * Lista das telas do web, sem lista à mão (X-6 e T-0099): todo `page.tsx` de apps/web/src/app vira uma URL; o
  * `[modulo]/[...pagina]` do shell abre cada rota de `PAGINAS_REGISTRADAS`; `/config/empresas/[id]` abre a empresa de teste
- * (as abas saem de `abasDaEmpresa`). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
+ * (as abas saem de `abasDaEmpresa`); `/config/acesso/[id]` abre o superadmin do e2e (`membroEquipe`). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
  * `api-render-telas.ts`.
  */
+/** UUID fictício de membro da equipe, se o JSON não trouxer o superadmin (`membroEquipe`): a tela abre com "Usuário não encontrado". */
+const MEMBRO_FICTICIO = '00000000-0000-4000-8000-0000000000e1';
 export function urlsDasTelas(dados) {
   const urls = [];
   for (const dir of dados.paginasDoApp) {
@@ -161,6 +189,8 @@ export function urlsDasTelas(dados) {
       for (const t of dados.telas) urls.push({ url: t.url, origem: `PAGINAS_REGISTRADAS ${t.rota}`, comParametro: t.comParametro });
     } else if (molde === '/config/empresas/[id]') {
       urls.push({ url: `/config/empresas/${dados.empresa.id}`, origem: 'page.tsx /config/empresas/[id]', abas: true });
+    } else if (molde === '/config/acesso/[id]') {
+      urls.push({ url: `/config/acesso/${dados.membroEquipe?.id ?? MEMBRO_FICTICIO}`, origem: 'page.tsx /config/acesso/[id]' });
     } else if (segs.some((s) => s.startsWith('['))) {
       throw new Error(`page.tsx com segmento dinâmico sem valor no e2e: ${molde} (ensine o tests/e2e/apoio-e2e.mjs a abrir esta tela)`);
     } else urls.push({ url: molde, origem: `page.tsx ${molde}` });
