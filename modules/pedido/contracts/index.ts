@@ -402,6 +402,8 @@ export const PedidoLista = z.object({
   acrescimo_centavos: Centavos.optional(),
   acrescimo_pct_bp: z.number().int().min(0).optional(),
   condicao_pagamento_id: Uuid.nullable().optional(),
+  /** RN-PED-11, aditivo: `total_informado − total` do pedido do FDV quando diferente de 0; a lista mostra o selo "⚠ Total". */
+  divergencia_total_centavos: z.number().int().nullable().optional(),
 });
 export type PedidoLista = z.infer<typeof PedidoLista>;
 
