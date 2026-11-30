@@ -189,6 +189,8 @@ function dependenciasFaturamento(o: {
 }): DependenciasFaturamento {
   const { repos } = o;
   const cadastros = criarConsultaParaFaturamento(o.repositoriosCadastros);
+  // RN-CORE-47 (T-0151): o vendedor lê só a própria carteira de notas, gerente e supervisor a equipe; a tradução usuário -> vendedor é a do pedido
+  const { vendedorDoUsuario, vendedoresDosUsuarios } = criarConsultaParaPedido(o.repositoriosCadastros);
   return {
     emissor: criarEmissorNFe(),
     pedidos: repos.pedidos,
@@ -202,6 +204,7 @@ function dependenciasFaturamento(o: {
     titulos: repos.titulos,
     configuracao: repos.configuracao,
     contingencia: repos.contingencia,
+    escopo: { hierarquia: hierarquiaDoCore(o.repoCore), vendedorDoUsuario, vendedoresDosUsuarios },
     log: logFaturamentoDe(o.log),
     emissaoProducaoHabilitada: EMISSAO_PRODUCAO_HABILITADA,
   };
