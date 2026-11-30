@@ -6,7 +6,7 @@
  * O core é a base do tenant (MODULOS_BASE do SDK): sempre licenciado, por isso a licença só derruba rotas de cadastros,
  * pedido, integracao-fdv, faturamento e fiscal; cada módulo licenciado responde só à própria licença.
  */
-import { MODULOS_BASE, PERFIS, PERMISSOES, type Licenca, type RotaModulo } from '../../../packages/platform-sdk/src/index';
+import { CAMINHOS_SESSAO, MODULOS_BASE, PERFIS, PERMISSOES, type Licenca, type RotaModulo } from '../../../packages/platform-sdk/src/index';
 import { describe, expect, it } from 'vitest';
 import { CNPJ_EMPRESA, FILIAL_A, montarApiMemoria, SEGREDO_JWT, TENANT_A, TENANT_B, usarApiMemoria } from '../../apoio/api-memoria';
 import { preencherCaminho } from '../../apoio/caminhos';
@@ -164,6 +164,12 @@ describe('montarModulos de produção (apps/api/src/modulos.ts, o do main.ts) na
       'GET /v1/auth/esqueci/situacao',
       'POST /v1/auth/esqueci',
     ];
+    // T-0141 (RN-CORE-41): situação e "Continuar" da sessão do BKO, fixas, pelo cookie de refresh (CAMINHOS_SESSAO.bko).
+    // Entram juntas ou nenhuma: o teste passa antes e depois da API da T-0141; meia entrega cai aqui.
+    const sessao = [`GET ${CAMINHOS_SESSAO.bko.situacao}`, `POST ${CAMINHOS_SESSAO.bko.continuar}`];
+    const sessaoMontada = sessao.filter((r) => registradas.includes(r));
+    expect(sessaoMontada.length === 0 || sessaoMontada.length === sessao.length, sessaoMontada.join(', ')).toBe(true);
+    fora.push(...sessaoMontada);
     expect(registradas).toEqual([...declaradas, ...fora].sort());
     expect(declaradas.length).toBe(ROTAS.length);
   });
