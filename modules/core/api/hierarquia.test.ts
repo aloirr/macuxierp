@@ -344,7 +344,7 @@ describe('criarPortaHierarquia (RN-CORE-45 a 47, RN-CORE-46)', () => {
 
   it('RN-CORE-47: escopoDe do supervisor busca a equipe na porta (a regra por perfil está no domain e nos contracts)', async () => {
     const { p } = porta();
-    expect(await p.escopoDe!({ id: SUP, perfil: 'supervisor' })).toEqual({ tipo: 'equipe', ids: [VEN] });
+    expect(await p.escopoDe({ id: SUP, perfil: 'supervisor' })).toEqual({ tipo: 'equipe', ids: [VEN] });
   });
 
   it('RN-CORE-46: garantirVendedorSemAcesso cria com o id do vendedor e é idempotente', async () => {
