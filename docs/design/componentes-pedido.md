@@ -87,3 +87,5 @@ Cor por token (`cor()`), nunca hex. **Mapa de cores de estado:** sucesso = `verd
 O `DialogoMotivo` usa o `Dialogo`.
 
 Altura até calc(100dvh − 48px) (100vh no navegador sem dvh); título e rodapé fixos, corpo rola. **Dialogo:** aviso fixo abaixo do título (fora da rolagem); `tomAviso` 'erro' para ação irreversível; corpo com 4 px de respiro nos quatro lados para o foco. (T-0058, v0.3.6–v0.3.7; prints em `docs/design/dialogo-altura/` e `docs/design/dialogo-aviso/`)
+
+**TabelaFixa (T-0158, "S2 aprovado com rolagem")**: use na lista com muitas colunas (ex.: pedidos), no lugar da `TabelaDensa`. Colunas fixas à esquerda por largura da janela (`fixas={{ largas, estreitas, pontoCorte }}`, com `largura` em px nas fixas), rolagem horizontal dentro do cartão, sombra lateral (`--mx-cor-sinal-rolagem`) enquanto houver conteúdo, cabeçalho em 2 linhas (`titulo` e `unidade`, "%" ou "R$"), números tabulares no tamanho pequeno e coluna `tipo: 'acoes'` ajustada ao conteúdo, sem vão. Sem cor ou tamanho novo; o `design-de-marca` valida na rodada final. Não ordena nem pagina: lista curta continua na `TabelaDensa`.
