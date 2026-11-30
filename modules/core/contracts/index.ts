@@ -82,7 +82,7 @@ export const Usuario = z.object({
   nome: z.string().min(2).max(80),
   /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
   email: z.string().email().nullable(),
-  perfil: Perfil,
+  perfil: PerfilHierarquia,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
   /** ADR 0025, RN-CORE-46: ausente = acessa (resposta antiga). */
@@ -107,7 +107,7 @@ export type Usuario = z.infer<typeof Usuario>;
 export const UsuarioCriarCorpo = z.object({
   nome: z.string().trim().min(2).max(80),
   email: EmailUsuario.optional(),
-  perfil: Perfil,
+  perfil: PerfilHierarquia,
   filial_ids: z.array(Id).default([]),
   external_id: z.string().max(64).optional(),
   /** ADR 0025: ausente = acessa e sem superior (aditivo, sem quebrar o cliente de hoje); o domain recusa acessa_sistema sem e-mail (RN-CORE-46). */
@@ -120,7 +120,7 @@ export type UsuarioCriar = z.infer<typeof UsuarioCriar>;
 
 const camposUsuarioEditar = {
   nome: z.string().trim().min(2).max(80),
-  perfil: Perfil,
+  perfil: PerfilHierarquia,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
   acessa_sistema: z.boolean(),
@@ -275,6 +275,25 @@ export type HistoricoSuperiorItem = z.infer<typeof HistoricoSuperiorItem>;
 export const ListaHistoricoSuperior = paginaDe(HistoricoSuperiorItem);
 export type ListaHistoricoSuperior = z.infer<typeof ListaHistoricoSuperior>;
 
+/** RN-CORE-47: `GET /v1/core/usuarios/resumo` (perfil `core.perfil.ver`): quem o seletor de vendedor pode oferecer. Sem e-mail nem telefone. */
+export const UsuarioResumoItem = z.object({
+  id: Id,
+  nome: z.string(),
+  perfil: PerfilHierarquia,
+  acessa_sistema: z.boolean(),
+  situacao: SituacaoUsuario,
+});
+export type UsuarioResumoItem = z.infer<typeof UsuarioResumoItem>;
+export const ListaUsuariosResumo = paginaDe(UsuarioResumoItem);
+export type ListaUsuariosResumo = z.infer<typeof ListaUsuariosResumo>;
+export const UsuariosResumoConsulta = ListaConsulta.pick({ limite: true, cursor: true, busca: true }).extend({
+  perfil: PerfilHierarquia.optional(),
+  acessa_sistema: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+});
+export type UsuariosResumoConsulta = z.infer<typeof UsuariosResumoConsulta>;
+/** `perfil` opcional: o perfil que o formulário está prestes a gravar (senão, o do usuário). */
+export const SuperioresValidosConsulta = z.object({ perfil: PerfilHierarquia.optional() });
+
 /** Superiores que o seletor pode oferecer para o usuário (RN-CORE-43). */
 export const ListaSuperioresValidos = z.object({ itens: z.array(ResumoUsuario.extend({ perfil: PerfilHierarquia })) });
 export type ListaSuperioresValidos = z.infer<typeof ListaSuperioresValidos>;
@@ -288,12 +307,17 @@ export const HierarquiaDoUsuario = z.object({
 });
 export type HierarquiaDoUsuario = z.infer<typeof HierarquiaDoUsuario>;
 
+/** RN-CORE-47: o que o ator vê (clientes, pedidos, notas). `equipe.ids` = subordinados vivos, diretos e indiretos. */
+export type EscopoDaEquipe = { tipo: 'tudo' } | { tipo: 'equipe'; ids: string[] } | { tipo: 'propria'; id: string };
+
 /** Porta pública da hierarquia (RN-CORE-45): cadastros, pedido e faturamento consultam sem ler o schema plataforma. */
 export interface PortaHierarquia {
   hierarquiaDe(usuario_id: string): Promise<HierarquiaDoUsuario | null>;
   /** Ids vivos abaixo do usuário (diretos e indiretos); filtro opcional por perfil. Escopo do supervisor. */
   subordinados(usuario_id: string, perfil?: PerfilHierarquia): Promise<string[]>;
   resumos(ids: readonly string[]): Promise<ResumoUsuario[]>;
+  /** RN-CORE-47: o escopo do ator (administrador e perfis sem equipe = tudo; gerente e supervisor = a equipe; vendedor = própria). */
+  escopoDe(ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe>;
   /** RN-CORE-46: cria (ou devolve) o usuário vendedor sem acesso com o id dado (= id do vendedor). Idempotente. */
   garantirVendedorSemAcesso(dados: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
 }

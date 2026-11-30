@@ -2,8 +2,9 @@
  * Portas do plugin do core. A API monta as implementações (PostgreSQL, argon2id, S3, chave do secret) e passa a
  * `criarPluginCore`; os testes usam `RepositorioCoreMemoria`. Linhas com `Date`: a serialização para o contrato é das rotas.
  */
-import type { Armazenamento, Perfil, Transacao } from '@macuxierp/platform-sdk';
+import type { Armazenamento, Transacao } from '@macuxierp/platform-sdk';
 import type { OrigemCertificado } from '@macuxierp/platform-sdk/certificado-origem';
+import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, PerfilHierarquia, ResumoUsuario } from '../contracts';
 
 /** Colunas cifradas do A1 em `core.certificado`; o formato (cifrado, tag, nonce) está em `colunas-a1.ts`. */
 export interface A1Cifrado {
@@ -26,21 +27,59 @@ export interface LinhaEmpresa {
 export interface LinhaUsuario {
   id: string;
   nome: string;
-  email: string;
-  perfil: Perfil;
+  /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
+  email: string | null;
+  perfil: PerfilHierarquia;
   filial_ids: string[];
   ativo: boolean;
   external_id: string | null;
+  /** ADR 0025 (0097): ausente (repositório antigo, dublê) = acessa. */
+  acessa_sistema?: boolean;
+  /** Dado pessoal: só na resposta da API, nunca em log, evento nem auditoria. */
+  telefone?: string | null;
+  superior_id?: string | null;
+  /** RN-CORE-43 e RN-CORE-45: preenchidos pela rota (`enriquecer`), não pela consulta do usuário. */
+  superior?: ResumoUsuario | null;
+  gerente?: ResumoUsuario | null;
   ultimo_acesso_em: Date | null;
   /** Trava do login (falhas): vigente = situação bloqueado (RN-CORE-17). */
   bloqueado_ate?: Date | null;
   updated_at: Date;
 }
 
-export type PatchUsuario = Partial<Pick<LinhaUsuario, 'nome' | 'perfil' | 'filial_ids' | 'ativo'>>;
+export type PatchUsuario = Partial<Pick<LinhaUsuario, 'nome' | 'perfil' | 'filial_ids' | 'ativo' | 'email' | 'telefone' | 'acessa_sistema' | 'superior_id'>> & {
+  /** Dar acesso a quem não tinha (RN-CORE-46): a senha provisória nasce junto, senão o CHECK do banco recusa. */
+  senha_hash?: string;
+};
 
-export interface NovoUsuario extends Omit<LinhaUsuario, 'ultimo_acesso_em' | 'updated_at'> {
-  senha_hash: string;
+export interface NovoUsuario extends Omit<LinhaUsuario, 'ultimo_acesso_em' | 'updated_at' | 'superior' | 'gerente'> {
+  /** Nulo no usuário sem acesso. */
+  senha_hash: string | null;
+}
+
+/** Filtros da lista e do resumo (RN-CORE-47: `restrito_a` = ids da equipe do gerente ou supervisor). */
+export interface FiltroUsuarios {
+  limite: number;
+  cursor?: string;
+  busca?: string;
+  inativos: boolean;
+  perfil?: string;
+  superior_id?: string;
+  acessa_sistema?: boolean;
+  restrito_a?: readonly string[];
+}
+
+export interface LinhaHistoricoSuperior {
+  id: string;
+  superior_de: ResumoUsuario | null;
+  superior_para: ResumoUsuario | null;
+  perfil: PerfilHierarquia;
+  alterado_em: Date;
+  alterado_por_nome: string | null;
+}
+
+export interface CandidatoSuperiorLinha extends ResumoUsuario {
+  perfil: PerfilHierarquia;
 }
 
 export interface LinhaLicenca {
@@ -99,7 +138,21 @@ export interface RepositorioCore {
   /** token: 0 linhas = null */
   atualizarEmpresa(tx: Transacao, dados: Omit<LinhaEmpresa, 'id' | 'cnpj' | 'updated_at'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null>;
 
-  listarUsuarios(tx: Transacao, f: { limite: number; cursor?: string; busca?: string; inativos: boolean }): Promise<LinhaUsuario[]>;
+  listarUsuarios(tx: Transacao, f: FiltroUsuarios): Promise<LinhaUsuario[]>;
+  /** ADR 0025: trio do momento (`plataforma.hierarquia_do_usuario`); lote = uma consulta. Sem linha = usuário fora do tenant. */
+  hierarquias(tx: Transacao, ids: readonly string[]): Promise<HierarquiaDoUsuario[]>;
+  /** RN-CORE-45/47: ids vivos abaixo do usuário (diretos e indiretos, 10 níveis); filtro opcional por perfil. */
+  subordinados(tx: Transacao, usuarioId: string, perfil?: string): Promise<string[]>;
+  /** RN-CORE-43: subordinados diretos vivos (trocar perfil, inativar ou excluir é recusado enquanto houver). */
+  contarSubordinadosDiretos(tx: Transacao, usuarioId: string): Promise<number>;
+  resumos(tx: Transacao, ids: readonly string[]): Promise<ResumoUsuario[]>;
+  /** RN-CORE-43: usuários vivos e ativos de um dos perfis (candidatos a superior), por nome. */
+  candidatosSuperior(tx: Transacao, perfis: readonly string[]): Promise<CandidatoSuperiorLinha[]>;
+  historicoSuperior(tx: Transacao, usuarioId: string, f: { limite: number; cursor?: string }): Promise<LinhaHistoricoSuperior[]>;
+  /** ADR 0025 §1.2: `set_config('app.usuario_id', id, true)` na transação; o gatilho do histórico lê o autor daqui. */
+  definirAutor(tx: Transacao, usuarioId: string): Promise<void>;
+  /** RN-CORE-46: cria (ou mantém) o vendedor sem acesso com o id dado. Idempotente. */
+  garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
   usuarioPorId(tx: Transacao, id: string): Promise<LinhaUsuario | null>;
   usuarioPorEmail(tx: Transacao, email: string): Promise<LinhaUsuario | null>;
   usuarioPorExternalId(tx: Transacao, externalId: string): Promise<LinhaUsuario | null>;
@@ -174,4 +227,9 @@ export interface DependenciasCore {
   /** Bytes aleatórios seguros (padrão: `crypto.randomBytes`). */
   aleatorios?: (n: number) => Uint8Array;
   novoId?: () => string;
+  /**
+   * ADR 0025: ouvintes síncronos de todo usuário gravado, chamados na mesma transação da gravação (a projeção do
+   * vendedor no cadastros). Lista viva: quem monta a API registra depois de criar o plugin.
+   */
+  ouvintesUsuario?: OuvinteUsuarioGravado[];
 }
