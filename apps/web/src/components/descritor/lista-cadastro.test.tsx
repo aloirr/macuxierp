@@ -39,7 +39,7 @@ describe('lista no padrão de cadastro (T-0147)', () => {
   });
 
   it('o rótulo "+ Novo" vale para as listas do cadastros mesmo sem declarar `cadastro`; as de outros módulos mantêm o nome', async () => {
-    const h = await render(LISTA_CLIENTES);
+    const h = await render({ ...LISTA_CLIENTES, cadastro: undefined });
     expect(h).toContain('>+ Novo</a>');
     expect(h).not.toContain('>Editar</button>'); // sem `cadastro` não há coluna Ações
     expect(LISTA_PEDIDOS.novo?.rotulo).toBe('Novo pedido');
@@ -68,6 +68,6 @@ describe('lista no padrão de cadastro (T-0147)', () => {
     expect(escritaDeclarada('DELETE', `/v1/cadastros/clientes/${ID}`, [t])).toBe(true);
     expect(escritaDeclarada('PUT', `/v1/cadastros/clientes/${ID}`, [t])).toBe(false);
     expect(executorDaTela(t, 'linha')?.escritas).toEqual([{ metodo: 'DELETE', caminho: '/v1/cadastros/clientes/:id' }]);
-    expect(executorDaTela(LISTA_CLIENTES, 'linha')).toBeUndefined();
+    expect(executorDaTela({ ...LISTA_CLIENTES, cadastro: undefined }, 'linha')).toBeUndefined();
   });
 });

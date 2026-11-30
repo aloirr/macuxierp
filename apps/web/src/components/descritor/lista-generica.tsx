@@ -33,8 +33,9 @@ function acoesDaLinha(tela: TelaLista, item: Record<string, unknown>, perfil: Pe
   const modulo = tela.acaoDaLinha ? { acao: tela.acaoDaLinha.acao(item, perfil) ?? undefined, mais: tela.acaoDaLinha.maisAcoes?.(item, perfil) ?? [] } : undefined;
   if (!tela.cadastro) return modulo ? { acao: modulo.acao, maisAcoes: modulo.mais } : {};
   const { principal, menu } = acoesDoCadastro(tela.cadastro, item, perfil);
-  const deModulo = modulo ? [...(modulo.acao ? [modulo.acao] : []), ...modulo.mais] : [];
-  return { acao: principal, maisAcoes: [...deModulo, ...menu] };
+  // O Editar do cadastro é a principal; sem ele (ex.: usuários, em diálogo) vale a principal do módulo. As outras do módulo vêm antes do menu padrão.
+  const deModulo = modulo ? [...(principal && modulo.acao ? [modulo.acao] : []), ...modulo.mais] : [];
+  return { acao: principal ?? modulo?.acao, maisAcoes: [...deModulo, ...menu] };
 }
 
 /** Lista genérica a partir do descritor: filtros na URL (formulário GET que funciona sem JS; com JS se aplica ao mudar, RD-2382), tabela densa, paginação por cursor e CSV. */

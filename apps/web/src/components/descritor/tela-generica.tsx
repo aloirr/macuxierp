@@ -4,7 +4,8 @@ import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, ehFalhaD
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { RespostaFonte, caminhoDaFonte, opcoesDaResposta, type Opcao } from '@/lib/descritor/fontes';
 import { recomecarLista } from '@macuxierp/platform-sdk/listas';
-import type { TelaDescrita } from '@/lib/descritor/tipos';
+import type { TelaDescrita, ValoresFormulario } from '@/lib/descritor/tipos';
+import { valoresDaCopia } from '@/lib/descritor/cadastro';
 import { z } from 'zod';
 import { DetalheGenerico } from './detalhe-generico';
 import { FormularioGenerico, type Aberto } from './formulario-generico';
@@ -72,11 +73,22 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
         throw new ApiIndisponivel('registro fora do contrato');
       }
     }
+    // Duplicar (T-0147): `?de=<id>` pré-preenche o "novo" com o registro de origem, sem os campos únicos. Falha na leitura = formulário em branco.
+    let copia: ValoresFormulario | undefined;
+    const de = busca.get('de') ?? '';
+    if (tela.copia && !tela.edicao && UUID.safeParse(de).success) {
+      try {
+        const origem = await buscarRegistro(tela.copia.ler(de), z.unknown(), acesso, 'registro de origem');
+        if (origem !== null) copia = valoresDaCopia(tela.copia.abrir(origem), tela.copia.emBranco);
+      } catch (e) {
+        if (ehFalhaDeSessao(e)) throw e;
+      }
+    }
     const [listas, produtos] = await Promise.all([
       Promise.all(campos.map((c) => opcoes(c.fonte ?? '', acesso, perfil))),
       tela.itens ? opcoes(tela.itens.fonte, acesso, perfil) : Promise.resolve([]),
     ]);
-    return <FormularioGenerico rota={rotaDaPagina} opcoes={Object.fromEntries(campos.map((c, i) => [c.nome, listas[i] ?? []]))} produtos={produtos} perfil={perfil} campos={todos.map(({ mostrarSe: _m, colunasSe: _c, ...c }) => c)} aberto={aberto} somenteLeitura={somenteLeitura} />;
+    return <FormularioGenerico rota={rotaDaPagina} opcoes={Object.fromEntries(campos.map((c, i) => [c.nome, listas[i] ?? []]))} produtos={produtos} perfil={perfil} campos={todos.map(({ mostrarSe: _m, colunasSe: _c, ...c }) => c)} aberto={aberto} copia={copia} somenteLeitura={somenteLeitura} />;
   } catch (e) {
     if (e instanceof NaoAutenticado) redirect('/sessao/renovar');
     if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);

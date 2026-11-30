@@ -4,12 +4,14 @@
  * A escrita (nova, salvar, excluir e aplicar do catálogo) só aparece com `fiscal.regra.editar`. Sem dado pessoal em log.
  */
 import {
-  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_COLUNA, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, type ColunaFiscal,
+  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_COLUNA, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, valoresDaRegra, type ColunaFiscal,
 } from '@macuxierp/fiscal/web';
 import { SituacaoRegra, TributoRegra } from '@macuxierp/fiscal/contracts';
 import { UFS as SIGLAS_UF, pode, type Perfil } from '@macuxierp/platform-sdk';
 import type { AcaoVista, EntradaAcao, Escrita, FiltroTela, Linha, ResultadoAcao, TelaDescrita, TelaLista, TelaQuadro } from '../descritor/tipos';
+import { valoresDaCopia } from '../descritor/cadastro';
 import { novaChave } from './comum';
+import { cadastroDe } from './cadastros';
 
 const rotaDe = (id: string): string => PAGINAS_FISCAL.find((p) => p.id === id)?.rota ?? `${ROTA_REGRAS}/${id}`;
 export const ROTA_REGRAS_FISCAIS = rotaDe('regras-fiscais');
@@ -63,8 +65,27 @@ export const LISTA_REGRAS: TelaLista = lista(paginaRegras, FILTROS_REGRAS, {
   rotuloBusca: 'NCM ou CFOP',
   novo: { rota: ROTA_REGRA_NOVA, rotulo: 'Nova regra', criar: 'fiscal.regra.editar' },
   rotaDaLinha: (l) => ROTA_REGRA.replace(':id', String(l.id)),
+  // T-0147: Editar, Duplicar (copia e a pessoa ajusta vigência, alíquota e fonte) e Excluir. Todas pedem `fiscal.regra.editar`. O DELETE leva o `updated_at` no
+  // If-Match. A linha não diz se a regra já foi aplicada em nota: "Encerrar vigência" no lugar de Excluir fica para quando a API trouxer esse dado.
+  cadastro: cadastroDe({
+    rota: ROTA_REGRA, novo: ROTA_REGRA_NOVA, api: API_REGRAS, editar: 'fiscal.regra.editar', duplicar: true,
+    excluir: {
+      caminho: API_REGRA, versao: (l) => (typeof l.updated_at === 'string' ? l.updated_at : undefined), rotuloConfirmar: 'Excluir', textoCarregando: 'Excluindo…',
+      titulo: (l) => `Excluir a regra ${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? '')}`.trim() + '?',
+      aviso: 'A regra deixa de valer nas próximas notas. As notas já autorizadas não mudam.',
+    },
+  }),
   rotuloDaLinha: (l) => `Abrir regra ${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? 'de todos os NCM')}`.trim(),
 });
+
+/**
+ * Valores da nova regra copiada de outra (Duplicar, `?de=<id>`): a vigência e a fonte nascem em branco, porque a cópia é para ajustar
+ * a vigência, a alíquota e a fonte (RN-FIS-04); `id` e `external_id` nunca vão.
+ */
+export const EM_BRANCO_NA_COPIA_DA_REGRA = ['vigencia_inicio', 'vigencia_fim', 'fonte_tipo', 'fonte_referencia'] as const;
+export function valoresDaCopiaDaRegra(origem: Parameters<typeof valoresDaRegra>[0]): Record<string, string> {
+  return valoresDaCopia(valoresDaRegra(origem), EM_BRANCO_NA_COPIA_DA_REGRA);
+}
 
 /** "Aplicar" do catálogo: só quem edita regra e só o modelo aplicável (a API recusa o resto); confirma e envia `{ confirmo: true }`. */
 function acaoAplicar(l: Linha, perfil: Perfil): AcaoVista | null {

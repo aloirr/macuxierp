@@ -52,10 +52,12 @@ describe('registro das telas do core (T-0087)', () => {
 });
 
 describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => {
-  it('sem botão solto: todas as ações da linha, o Editar entre elas, ficam no "Ações ▾"', () => {
+  it('padrão de cadastro (T-0147): "Editar" à vista; o resto no "Ações ▾", Excluir por último; sem Duplicar', () => {
     const a = LISTA_USUARIOS.acaoDaLinha!;
-    expect(a.acao(usuario() as never, 'administrador')).toBeNull();
-    expect(a.maisAcoes?.(usuario() as never, 'administrador').map((x) => x.id)).toEqual(['editar', 'redefinir-senha', 'inativar', 'excluir']);
+    expect(a.acao(usuario() as never, 'administrador')?.id).toBe('editar');
+    expect(a.maisAcoes?.(usuario() as never, 'administrador').map((x) => x.id)).toEqual(['redefinir-senha', 'inativar', 'excluir']);
+    expect(a.acao(usuario() as never, 'leitura')).toBeNull();
+    expect(LISTA_USUARIOS.cadastro?.duplicar).toBeUndefined();
   });
   it('o filtro da auditoria se chama "Usuário"', () => {
     expect(LISTA_AUDITORIA.filtrosTela.find((f) => f.chave === 'usuario')?.rotulo).toBe('Usuário');

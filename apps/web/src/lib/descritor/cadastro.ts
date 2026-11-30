@@ -16,20 +16,36 @@ const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined 
 export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil): { principal: AcaoVista | undefined; menu: AcaoVista[] } {
   const id = String(linha.id);
   const p = c.permissoes;
-  const principal: AcaoVista | undefined = liberada(perfil, p?.editar)
+  const principal: AcaoVista | undefined = c.editar && liberada(perfil, p?.editar)
     ? { id: 'cadastro-editar', rotulo: 'Editar', metodo: 'PATCH', caminho: '', entrada: 'nenhum', rota: c.editar(linha) }
     : undefined;
   const menu: AcaoVista[] = [];
+  for (const o of c.outras ?? []) {
+    if (liberada(perfil, o.permissao)) menu.push({ id: `cadastro-${o.id}`, rotulo: o.rotulo, metodo: 'POST', caminho: '', entrada: 'nenhum', rota: o.rota(linha) });
+  }
   if (c.duplicar && liberada(perfil, p?.duplicar)) {
     menu.push({ id: 'cadastro-duplicar', rotulo: 'Duplicar', metodo: 'POST', caminho: '', entrada: 'nenhum', rota: c.duplicar(linha) });
   }
   if (c.excluir && liberada(perfil, p?.excluir)) {
+    const e = c.excluir;
+    const versao = e.versao?.(linha);
+    const motivo = e.desabilitada?.(linha);
     menu.push({
-      id: 'cadastro-excluir', rotulo: 'Excluir', metodo: 'DELETE', caminho: c.excluir.caminho.replace(':id', id), entrada: 'confirmar', destrutivo: true,
-      tituloDialogo: c.excluir.titulo?.(linha) ?? 'Excluir este registro?', aviso: c.excluir.aviso ?? AVISO_EXCLUIR, rotuloConfirmar: 'Inativar', textoCarregando: 'Inativando…',
+      id: 'cadastro-excluir', rotulo: 'Excluir', metodo: 'DELETE', caminho: e.caminho.replace(':id', id), entrada: 'confirmar', destrutivo: true,
+      tituloDialogo: e.titulo?.(linha) ?? 'Excluir este registro?', aviso: e.aviso ?? AVISO_EXCLUIR, rotuloConfirmar: e.rotuloConfirmar ?? 'Inativar', textoCarregando: e.textoCarregando ?? 'Inativando…',
+      ...(versao ? { versao } : {}), ...(motivo ? { desabilitada: motivo } : {}),
     });
   }
   return { principal, menu };
+}
+
+/** Campos que nunca se copiam, em toda tela: a identidade do registro de origem e a chave de integração. */
+export const NUNCA_COPIA: readonly string[] = ['id', 'external_id'];
+
+/** Valores do formulário de "novo" pré-preenchidos com o registro de origem (Duplicar): sem `id`, `external_id` e os campos únicos da tela. */
+export function valoresDaCopia(origem: Readonly<Record<string, string>>, emBranco: readonly string[]): Record<string, string> {
+  const fora = new Set([...NUNCA_COPIA, ...emBranco]);
+  return Object.fromEntries(Object.entries(origem).filter(([k]) => !fora.has(k)));
 }
 
 const ok = (): ResultadoAcao => ({ ok: true });

@@ -84,15 +84,22 @@ export type DownloadVista = { rotulo: string; href: string; desabilitado?: strin
  * fica no rodapé da página. Cada ação só aparece com a permissão de `permissoes` (sem ela, vale para todo perfil; a API revalida).
  */
 export interface CadastroDaLista {
-  /** Rota do formulário de edição da linha. */
-  editar: (linha: Linha) => string;
-  /** Rota do formulário de novo, já preenchido com a linha (não escreve nada): sem esta função o item "Duplicar" não existe. */
+  /** Rota do formulário de edição da linha. Ausente quando o módulo já traz o "Editar" na própria `acaoDaLinha` (ex.: usuários, em diálogo). */
+  editar?: (linha: Linha) => string;
+  /** Rota do formulário de novo, já preenchido com a linha (`?de=<id>`; não escreve nada): sem esta função o item "Duplicar" não existe. */
   duplicar?: (linha: Linha) => string;
+  /** Outras ações que só navegam (ex.: "Transferir carteira" com a origem já escolhida), no menu antes de Duplicar e Excluir. */
+  outras?: readonly { id: string; rotulo: string; rota: (linha: Linha) => string; permissao?: Acao }[];
   /**
    * Exclusão: `DELETE` em `caminho` (com `:id` onde entra o UUID da linha). A API de cadastros inativa em vez de apagar (RN-CAD-08);
-   * o diálogo explica isso e o botão é "Inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?").
+   * o diálogo explica isso e o botão é "Inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?"); `versao`
+   * leva o `If-Match` quando a API o exige (regra fiscal); `desabilitada` devolve o motivo quando a linha não pode ser excluída (ex.: tabela
+   * padrão). `rotuloConfirmar` e `textoCarregando` valem quando o DELETE apaga de fato (sem inativar).
    */
-  excluir?: { caminho: string; titulo?: (linha: Linha) => string; aviso?: string };
+  excluir?: {
+    caminho: string; titulo?: (linha: Linha) => string; aviso?: string; versao?: (linha: Linha) => string | undefined;
+    desabilitada?: (linha: Linha) => string | undefined; rotuloConfirmar?: string; textoCarregando?: string;
+  };
   /** Permissão por ação; a ação sem permissão declarada aparece para todo perfil. */
   permissoes?: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
 }
@@ -325,6 +332,12 @@ export interface TelaFormulario {
     /** Corpo do PATCH com só o que mudou; `null` = nada mudou (nada a enviar). */
     montarPatch: (valores: ValoresFormulario, original: unknown, perfil: Perfil) => unknown | null;
   };
+  /**
+   * Pré-preenchimento pela URL `?de=<id>` (Duplicar, T-0147; ou a origem da transferência): lê o registro de origem em `ler` e `abrir` o
+   * converte nos valores do formulário. `emBranco` são os campos únicos ou fiscais que NUNCA se copiam; `id` e `external_id` também não.
+   * Só a leitura; a criação segue pelo POST de sempre.
+   */
+  copia?: { ler: (id: string) => string; abrir: (corpo: unknown) => ValoresFormulario; emBranco: readonly string[] };
   /** POST de criação. */
   api: string;
   /** Campo da resposta do POST que vale uma vez só (senha provisória): a tela o mostra antes de seguir. */
