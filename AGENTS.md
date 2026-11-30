@@ -62,6 +62,7 @@ Toda tarefa roda numa sessão da nuvem, num branch `nuvem/*`, `alexandre/*` ou `
 - **Antes de branch, PR, merge ou liberar**, leia as [particularidades do CI, do merge e do deploy](docs/produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex): trailer com um nome só, "agente ambíguo", exceção de vários donos, `typecheck:tests`, fumaça das telas e liberar só em SHA com CI de push verde.
 - **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`): PR próprio com `Agente: alexandre`; o merge só sai com "autorizo o merge do PR #N no commit <sha>" do Alexandre.
 - **CI**: o do PR roda escopo, governança, lint, fronteiras, typecheck (`--concurrency=2`) e build; a suíte completa roda uma vez por versão, no `producao-liberar`, no SHA da versão.
+- **Preparo de versão do ERP.** O workflow `producao-liberar` (`producao — liberar versão`) pode ser executado diretamente pela conta GitHub que já tem permissão para o workflow, inclusive `aloirr` quando habilitada. O preparo roda a suíte no SHA da versão, prepara a imagem e abre a issue de aprovação com as permissões vigentes, o Guardião e os checks do SHA. O deploy depende da aprovação explícita posterior na issue.
 - **Deploy**: `producao-liberar` → issue → comentário "aprovado vX.Y.Z" → `producao-aprovar` → `producao-publicar`, só com "aprovo deploy vX.Y.Z" do Alexandre. Uma publicação por vez na VM (ADR 0003).
 - **Proibido**: force push, rebase do `main`, push direto ao `main`, merge com CI vermelho, apagar histórico.
 
