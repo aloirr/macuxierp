@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--azul:#1E3350;--grafite:#16202A;--menuAt:#2B3743;--solClaro:#F59A52;--laranja:#C2540A;--nevoa:#ECEEF1;--perola:#F8F6F1;--fundo:#F6F5F2;--bordaT:#DFE2E6;--bordaC:#7A8593;--texto:#1E3350;--sub:#5B6673;--cinzaMenu:#C9CED5}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--texto)}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.app{display:flex;min-height:100vh}
+.lateral{width:260px;background:var(--grafite);color:#fff;flex:none}
+.lateral .marca{padding:18px 16px 4px}.lateral .marca img{height:28px;display:block}
+.lateral .emp{font-size:13px;padding:8px 16px 14px;color:var(--cinzaMenu)}
+.lateral a{display:flex;justify-content:space-between;color:var(--solClaro);text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.06em;padding:12px 18px;border-top:1px solid rgba(255,255,255,.06)}
+.lateral a.at{background:var(--menuAt);color:#fff}
+.principal{flex:1;display:flex;flex-direction:column;min-width:0}
+.barra{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:12px 24px;position:relative}
+.sino{position:relative;width:48px;height:48px;border-radius:12px;border:1px solid var(--bordaT);background:#fff;display:grid;place-items:center;color:var(--azul)}
+.sino svg.i{width:22px;height:22px}
+.sino .p{position:absolute;top:8px;right:9px;width:12px;height:12px;border-radius:50%;background:var(--solClaro);border:2px solid #fff}
+.perfil{display:flex;align-items:center;gap:10px;border:1px solid var(--bordaT);border-radius:12px;padding:6px 12px 6px 6px;background:#fff}
+.av{width:38px;height:38px;border-radius:50%;background:var(--azul);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.perfil b{display:block;font-size:14px}.perfil span{font-size:12px;color:var(--sub);display:block;line-height:1.3}
+.conteudo{padding:8px 32px 24px;flex:1}
+h1{font-size:28px;margin:8px 0 4px}.sub{color:var(--sub);margin:0 0 18px}
+.cartao{background:#fff;border:1px solid var(--bordaT);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.rotulo{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--sub);margin:0 0 10px}
+.linha{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #EEF0F3;font-size:15px}.linha:first-of-type{border-top:0}
+.linha a{color:var(--texto);font-weight:600;text-decoration:none;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.kpis div span{font-size:13px;color:var(--sub)}.kpis div b{display:block;font-size:24px;margin-top:6px}
+.apps-linha{display:flex;align-items:center;gap:14px}.apps-linha img{width:36px;height:36px;border-radius:9px}
+.apps-linha .t{flex:1;font-size:15px}.apps-linha .t b{font-weight:700}
+.bp{background:var(--azul);color:#fff;border:0;border-radius:8px;padding:0 16px;min-height:44px;font-weight:700;font-size:14px;white-space:nowrap}
+.bs{background:#fff;color:var(--azul);border:1px solid var(--bordaC);border-radius:8px;padding:0 14px;min-height:44px;font-weight:600;font-size:14px}
+.rodape{border-top:1px solid var(--bordaT);padding:12px 32px;font-size:13px;color:var(--sub);background:#fff;display:flex;flex-wrap:wrap;gap:4px 0}
+.rodape a{color:var(--sub);padding:0 8px}.rodape .s{color:var(--bordaC)}.rodape .c{padding-right:8px}
+/* painel */
+.painel{position:absolute;right:24px;top:68px;width:400px;background:#fff;color:var(--texto);border:1px solid var(--bordaT);border-radius:14px;box-shadow:0 12px 32px rgba(30,51,80,.18);z-index:5}
+.painel header{padding:14px 16px;border-bottom:1px solid #EEF0F3}.painel header b{font-size:16px}
+.notif{display:flex;gap:12px;padding:12px 16px;border-top:1px solid #F0F2F5;align-items:flex-start}.notif:first-of-type{border-top:0}
+.notif .ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--nevoa);color:var(--azul)}
+.notif .t{font-size:14px}.notif.nova .t{font-weight:700}.notif .d{font-size:13px;color:var(--sub);margin-top:2px}.notif .q{font-size:12px;color:var(--sub);margin-top:4px}
+.chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--nevoa);color:var(--azul);margin-left:6px;vertical-align:1px}
+.ponto{width:10px;height:10px;border-radius:50%;background:var(--laranja);margin-top:6px;flex:none}
+.painel footer{display:flex;gap:8px;padding:10px 16px;border-top:1px solid #EEF0F3}
+/* download */
+.destaque{display:flex;align-items:center;gap:24px;background:var(--azul);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:16px}
+.destaque .txt{flex:1}.destaque h2{margin:8px 0 6px;font-size:22px}.destaque p{color:#DCE3EC;margin:0;line-height:1.45}
+.selo{display:inline-block;background:var(--solClaro);color:var(--grafite);font-size:13px;font-weight:700;padding:3px 10px;border-radius:12px}
+.destaque .icones img{width:64px;height:64px;border-radius:14px;margin-left:10px}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.appc{background:#fff;border:1px solid var(--bordaT);border-radius:14px;display:flex;flex-direction:column}
+.appc .top{display:flex;align-items:center;gap:14px;padding:18px 20px}.appc .top img{width:52px;height:52px;border-radius:12px}
+.appc b{font-size:18px}.appc .v{font-size:13px;color:var(--sub);margin-top:2px}
+.appc .acoes{display:flex;gap:10px;padding:12px 20px;border-top:1px solid #EEF0F3}
+.duas{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:stretch}.duas .cartao{margin-bottom:0}
+.chg h3{font-size:15px;margin:12px 0 6px}.chg ul{margin:0;padding-left:18px;line-height:1.6;font-size:14px}
+.hist{width:100%;border-collapse:collapse;font-size:14px}.hist th{text-align:left;background:var(--nevoa);padding:8px 10px}.hist td{padding:12px 10px;border-top:1px solid #EEF0F3}
+.hist tr.l td:last-child{text-align:right;color:var(--azul);font-weight:600}
+.simnota{background:#FFF7E6;border:1px solid #F0C36D;border-radius:8px;padding:8px 12px;font-size:12px;color:#5A4300;margin:0 0 12px}
+/* ERP */
+.topo-erp{background:var(--azul);color:#fff;display:flex;align-items:center;gap:14px;height:64px;padding:0 16px 0 8px;position:relative}
+.topo-erp>img{height:40px}.topo-erp .onde{flex:1}.topo-erp .data{font-weight:600}.topo-erp .tr{font-size:13px;color:#C9D6E6}
+.topo-erp .sino{background:transparent;border-color:rgba(255,255,255,.35);color:#fff}.topo-erp .sino .p{border-color:var(--azul)}
+.topo-erp .perfil{background:transparent;border-color:rgba(255,255,255,.35);color:#fff}.topo-erp .perfil span{color:#C9D6E6}.topo-erp .av{background:var(--nevoa);color:var(--azul)}
+.lat-erp{width:300px;background:var(--grafite);flex:none}.lat-erp a{display:flex;justify-content:space-between;color:var(--solClaro);font-weight:700;letter-spacing:.06em;font-size:13px;padding:16px 18px;border-top:1px solid rgba(255,255,255,.06);text-decoration:none}
+.lat-erp a.at{color:#fff;background:var(--menuAt);letter-spacing:0;font-weight:600}
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.cards3 .cartao b{font-size:20px}.cards3 .cartao span{display:block;color:var(--sub);margin-top:6px}
+.curta{display:none}
+.topo-erp .tr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.onde{min-width:0}
+.veu{position:fixed;inset:0;background:rgba(22,32,42,.45);z-index:4}
+@media (max-width:600px){
+ .lateral,.lat-erp{display:none}.conteudo{padding:8px 16px 16px}
+ .perfil{padding:0;border-radius:50%;border:0;background:transparent}.perfil>div:not(.av){display:none}.av{width:44px;height:44px}
+ .apps,.duas{grid-template-columns:1fr}.destaque{flex-direction:column;align-items:flex-start}.destaque .icones{display:none}
+ .appc .acoes .bp{width:100%}.appc .acoes .bs{display:none}
+ .kpis{grid-template-columns:1fr 1fr}
+ .longa{display:none}.curta{display:inline}.topo-erp{gap:8px;padding:0 10px 0 4px}.topo-erp>img{height:24px!important;margin-left:4px!important}.topo-erp .data{font-size:13px}.topo-erp .onde{margin-left:4px!important}.topo-erp .sino{width:44px;height:44px}
+ .cartao{overflow-x:auto}
+ .apps-linha{flex-wrap:wrap}.apps-linha .bp{width:100%}
+ .rodape{flex-direction:column;align-items:flex-start;padding:10px 16px}.rodape .s{display:none}.rodape a{padding:10px 0;display:inline-block}.rodape .links{display:flex;gap:16px}
+ .painel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;border-radius:16px 16px 0 0;max-height:80vh;overflow:auto}
+ .painel footer .bs,.painel footer .bp{flex:1}
+}
+</style></head><body>
+<div id="raiz"></div>
+<script>
+const I={sino:'<svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+foguete:'<svg class="i" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></svg>',
+info:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
+chave:'<svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>'};
+const v=new URLSearchParams(location.search).get('v')||'fdv-sino';
+const R=document.getElementById('raiz');
+const notifs=`
+<div class="notif nova"><div class="ico">${I.foguete}</div><div style="flex:1"><div class="t">Macuxi Campo 1.0.44 disponível<span class="chip">Lançamento</span></div><div class="d">Login só com e-mail. Veja as novidades e baixe.</div><div class="q">hoje, 15:20</div></div><span class="ponto" aria-label="não lida"></span></div>
+<div class="notif nova"><div class="ico">${I.info}</div><div style="flex:1"><div class="t">Macuxi ERP 0.3.37 no ar<span class="chip">Nova versão</span></div><div class="d">Cabeçalho com data e trilha; nomes dos produtos nos itens de preço.</div><div class="q">hoje, 14:05</div></div><span class="ponto" aria-label="não lida"></span></div>
+<div class="notif"><div class="ico">${I.chave}</div><div style="flex:1"><div class="t">Manutenção programada<span class="chip">Aviso</span></div><div class="d">Terça, 02/12, das 22h às 23h.</div><div class="q">ontem, 17:40</div></div></div>`;
+const painel=`<div class="painel" role="dialog" aria-labelledby="tn"><header><b id="tn">Notificações</b></header>${notifs}<footer><button class="bp">Ver todas</button><button class="bs">Marcar todas como lidas</button></footer></div>`;
+const rodape=(ver)=>`<footer class="rodape"><span class="links"><a href="#">Termos de uso</a><span class="s" aria-hidden="true">·</span><a href="#">Política de privacidade</a></span><span class="s" aria-hidden="true">·</span><span class="c">© 2026 Macuxi · ${ver}</span></footer>`;
+const grupos=['Acesso','Análise','Cadastros','Comunicação','Operação','Pesquisa','Produtos','Trade','Treinamento','Parâmetros','Sistema'];
+const latFDV=(inicio)=>`<nav class="lateral"><div class="marca"><img src="logo-fdv.svg" alt="Macuxi"></div><div class="emp">Distribuidora Exemplo</div><a class="${inicio?'at':''}">Início</a>${grupos.map(x=>`<a>${x.toUpperCase()}<span>›</span></a>`).join('')}</nav>`;
+const sinoBt=(comp)=>`<button class="sino" aria-label="Notificações, 2 não lidas" aria-expanded="${comp?'true':'false'}">${I.sino}<span class="p"></span></button>`;
+const perfil=`<div class="perfil"><div class="av" aria-label="Ana Souza">AS</div><div><b>Ana Souza</b><span>Distribuidora Exemplo · Administrador</span></div></div>`;
+const barra=(com)=>`<div class="barra">${sinoBt(com)}${perfil}${com?painel:''}</div>`;
+const nota=(t)=>`<div class="simnota"><b>Simulação (dados fictícios), revisada pelo corretor, UX e marca.</b> ${t}</div>`;
+const inicioFDV=`<h1>Boa tarde, Ana.</h1><p class="sub">Segunda, 30 de novembro</p>
+<div class="cartao"><p class="rotulo">PRECISA DE VOCÊ</p><div class="linha"><span>Carga de <b>Formas de pagamento</b> não chegou hoje — a última foi em 28/11 às 13:56</span><a>Integração ERP →</a></div><div class="linha"><span><b>2 usuários</b> com senha temporária vencida</span><a>Usuários →</a></div></div>
+<div class="cartao apps-linha"><img src="icone-campo-1024.png" alt=""><img src="icone-gestao-1024.png" alt=""><div class="t"><b>Apps Macuxi</b> · versão 1.0.44 disponível</div><button class="bp">Ver e baixar</button></div>
+<div class="cartao"><p class="rotulo">HOJE</p><div class="kpis"><div><span>Vendas</span><b>R$ 0</b></div><div><span>Pedidos</span><b>0</b></div><div><span>Positivação no mês</span><b>0%</b></div><div><span>Visitas</span><b>0 de 0</b></div></div></div>`;
+if(v==='fdv-sino'||v==='fdv-sino-cel'){
+ R.innerHTML=`<div class="app">${latFDV(true)}<div class="principal">${barra(true)}${v==='fdv-sino-cel'?'<div class="veu"></div>':''}<div class="conteudo">${nota('Sino igual ao do app (ponto, sem número); só lançamentos, versões e avisos do sistema (pendência de integração fica em "Precisa de você"). Atalho dos apps numa linha, depois das pendências.')}${inicioFDV}</div>${rodape('Macuxi FDV v1.0.44')}</div></div>`;
+}else if(v==='erp-sino'){
+ R.innerHTML=`<div class="topo-erp"><img src="logo-erp.png" alt="Macuxi ERP"><div class="onde"><div class="data">Segunda, 30 de novembro de 2026 - 15:32</div><div class="tr">Início</div></div>${sinoBt(true)}${perfil}${painel.replace('right:24px','right:16px')}</div>
+ <div class="app" style="min-height:calc(100vh - 64px)"><nav class="lat-erp"><a class="at">Início</a>${['Empresa','Cadastros','Vendas','Faturamento','Parâmetros','Acesso'].map(x=>`<a>${x.toUpperCase()}<span>›</span></a>`).join('')}</nav><div class="principal"><div class="conteudo" style="padding-top:24px">${nota('ERP com o mesmo sino e o mesmo painel do FDV, no cabeçalho aprovado (T-0149); rodapé legal em toda página.')}<h1>Início</h1><div class="cards3" style="margin-top:12px"><div class="cartao"><b>Pedidos</b><span>Lançar e acompanhar</span></div><div class="cartao"><b>Notas fiscais</b><span>Emitir e consultar</span></div><div class="cartao"><b>Clientes</b><span>Incluir e consultar</span></div></div></div>${rodape('Macuxi ERP v0.3.37')}</div></div>`;
+}else if(v==='fdv-cab'){
+ R.innerHTML=`<div class="topo-erp"><img src="logo-fdv.svg" alt="Macuxi" style="height:32px;margin-left:8px"><div class="onde" style="margin-left:14px"><div class="data"><span class="longa">Segunda, 30 de novembro de 2026 - 15:45</span><span class="curta">Seg., 30 nov. 2026 - 15:45</span></div><div class="tr"><a style="color:#C9D6E6">Cadastros</a> › <b style="color:#fff">Clientes</b></div></div>${sinoBt(false)}<div class="perfil"><div class="av" aria-label="Ana Souza">AS</div><div><b>Ana Souza</b><span>Distribuidora Exemplo</span><span>Administrador</span></div></div></div>
+ <div class="app" style="min-height:calc(100vh - 64px)"><nav class="lateral" style="padding-top:8px"><a>Início</a>${grupos.map(x=>`<a class="${x==='Cadastros'?'at':''}">${x.toUpperCase()}<span>›</span></a>`).join('')}</nav><div class="principal"><div class="conteudo" style="padding-top:24px">${'<div class="simnota"><b>Simulação (dados fictícios).</b> '+'FDV com o mesmo cabeçalho aprovado para o ERP (T-0149): logo encostado na borda, data e hora (24 h), trilha clicável, sino e perfil com nome, empresa e função. O logo e o nome da empresa saem do menu lateral.</div>'}<h1>Clientes</h1><div class="cartao"><table class="hist"><tr><th>Código</th><th>Nome</th><th>Cidade</th><th>Vendedor</th><th>Situação</th></tr><tr><td>1001</td><td>Cliente Exemplo A</td><td>Manaus</td><td>Bruno Lima</td><td>Ativo</td></tr><tr><td>1002</td><td>Cliente Exemplo B</td><td>Manaus</td><td>Carla Dias</td><td>Ativo</td></tr><tr><td>1003</td><td>Cliente Exemplo C</td><td>Parintins</td><td>Bruno Lima</td><td>Ativo</td></tr></table></div></div>${rodape('Macuxi FDV v1.0.45')}</div></div>`;
+}else if(v==='download'){
+ R.innerHTML=`<div class="app">${latFDV(false)}<div class="principal">${barra(false)}<div class="conteudo">${nota('Página oficial de download, só para quem entra no BKO. O botão gera o link temporário (RN-CORE-67) e mostra o link e o QR code; quem não administra a empresa vê as novidades e o aviso "Peça o link a quem administra a empresa".')}
+ <h1>Apps Macuxi</h1><p class="sub">Novidades, histórico e download oficial dos apps Android</p>
+ <div class="destaque"><div class="txt"><span class="selo">Novo · 1.0.44 · 30/11/2026</span><h2>Entrar ficou mais simples e mais seguro</h2><p>Login só com e-mail, sem o código da empresa.</p></div><div class="icones"><img src="icone-campo-1024.png" alt="Macuxi Campo"><img src="icone-gestao-1024.png" alt="Macuxi Gestão"></div></div>
+ <div class="apps">
+  <div class="appc"><div class="top"><img src="icone-campo-1024.png" alt=""><div><b>Macuxi Campo</b><div class="v">Vendedor e promotor · Android 8+ · 38 MB</div></div></div><div class="acoes"><button class="bp">Gerar link de download</button></div></div>
+  <div class="appc"><div class="top"><img src="icone-gestao-1024.png" alt=""><div><b>Macuxi Gestão</b><div class="v">Supervisor e gerente · Android 8+ · 31 MB</div></div></div><div class="acoes"><button class="bp">Gerar link de download</button></div></div>
+ </div>
+ <div class="duas"><div class="cartao chg"><p class="rotulo">O QUE MUDOU NA 1.0.44</p><h3>Novidades</h3><ul><li>Login só com e-mail; a empresa sai da tela de entrar.</li><li>A sessão sai sozinha após 1 h sem uso, com aviso 2 min antes.</li><li>Fotos do cliente: até 3 por item no BKO; o app mostra a última.</li></ul><h3>Correções</h3><ul><li>Vendas do mês segue as regras de faturamento.</li><li>CNPJ do cadastro conferido na Receita.</li></ul></div>
+ <div class="cartao"><p class="rotulo">VERSÕES ANTERIORES</p><table class="hist"><tr><th>Versão</th><th>Data</th><th>Destaque</th><th></th></tr><tr class="l"><td>1.0.43</td><td>28/11</td><td>ST e IPI vindos do ERP</td><td>Ver ›</td></tr><tr class="l"><td>1.0.42</td><td>26/11</td><td>Catálogo com referência cruzada</td><td>Ver ›</td></tr><tr class="l"><td>1.0.41</td><td>24/11</td><td>Pedido em nome do vendedor</td><td>Ver ›</td></tr></table></div></div>
+ </div>${rodape('Macuxi FDV v1.0.44')}</div></div>`;
+}
+</script></body></html>
