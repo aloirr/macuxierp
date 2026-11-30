@@ -67,4 +67,5 @@
   --mx-sombra-janela: 0 12px 40px rgba(22,32,42,0.35);
   --mx-sombra-flutuante: 0 6px 16px rgba(22,32,42,0.18);
   --mx-sombra-rodape: 0 -4px 12px rgba(22,32,42,0.06);
+  --mx-cor-sinal-rolagem: rgba(22,32,42,0.22);
 }
