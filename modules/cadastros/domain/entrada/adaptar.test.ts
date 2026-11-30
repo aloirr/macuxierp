@@ -153,6 +153,12 @@ describe('T-0057 D1/D2 (ADR 0014, emenda de 27/11): crt da filial e ncm do produ
     expect(p.linha.dados.ncm).toBe('73181500');
   });
 
+  it('RN-CAD-04: ncm 2106.90.30 e cest 21.069.00 chegam a linha.dados só com os dígitos', () => {
+    const p = ok(adaptarLote({ entidade: 'produto', modo: 'delta', registros: [{ external_id: 'P1', ativo: true, sku: 'S1', nome: 'Café', unidade: 'UN', ncm: '2106.90.30', cest: '21.069.00' }] }, ctx)).resultados[0] as { linha: { dados: { ncm?: string; cest?: string } } };
+    expect(p.linha.dados.ncm).toBe('21069030');
+    expect(p.linha.dados.cest).toBe('2106900');
+  });
+
   it('RN-CAD-09: tpagGuardadoDaForma guarda o tPag do dicionário e, sem resolução (sentinela 99), devolve nulo para a forma e para as irmãs', () => {
     const forma = (codigo: string) => adaptarForma({ external_id: 'FPX', ativo: true, codigo, nome: 'Forma' });
     expect(tpagGuardadoDaForma(forma('BOLETO'))).toBe('15');

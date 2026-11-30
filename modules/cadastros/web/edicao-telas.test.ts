@@ -79,6 +79,13 @@ describe('telas de edição do cadastros (T-0088)', () => {
     expect(corpoAlterarCliente({ ...v, razao_social: ' Novo Nome ' }, cliente, 'gerente')).toEqual({ razao_social: 'Novo Nome' });
     expect(camposDoCliente('gerente', 'editar').some((c) => c.nome.startsWith('end_'))).toBe(false);
   });
+  it('RN-CAD-04: a tela aceita NCM e CEST com ponto ou hífen e recusa a barra, como a entrada', () => {
+    const v = { codigo: 'P1', descricao: 'Café 500 g', ncm: '2106.90.30', cest: '21.069.00', unidade_comercial: 'UN', ean: '', marca: '', origem: '0', grupo_tributacao: 'G1', producao_propria: 'false', custo_centavos: '12,50' };
+    expect(validarProduto(v, 'criar', 'gerente')).toEqual({});
+    expect(corpoCriarProduto(v, 'gerente')).toMatchObject({ ncm: '21069030', cest: '2106900' });
+    expect(validarProduto({ ...v, ncm: '2106/90/30' }, 'criar', 'gerente').ncm).toBeTruthy();
+    expect(validarProduto({ ...v, cest: '21/069/00' }, 'criar', 'gerente').cest).toBeTruthy();
+  });
   it('produto: formato de NCM, CEST e EAN conferido na tela; vigência e ST ficam com a API (RN-CAD-04)', () => {
     const v = { codigo: 'P1', descricao: 'Café 500 g', ncm: '0901.21.00', cest: '', unidade_comercial: 'UN', ean: '', marca: '', origem: '0', grupo_tributacao: 'G1', producao_propria: 'false', custo_centavos: '12,50' };
     expect(validarProduto(v, 'criar', 'gerente')).toEqual({});
