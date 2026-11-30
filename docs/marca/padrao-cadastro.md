@@ -13,7 +13,7 @@ O cliente cadastra no ERP e no FDV. Toda tela de cadastro tem que abrir do mesmo
 ## 2. Regras
 1. **Abre na lista**: comportamento da tela em [design, Regra 1](../design/padrao-cadastro.md#regra). A marca guarda só o lugar: lista primeiro, busca acima da tabela.
 2. **Fim da linha (A1 a):** a última coluna tem o botão **"Editar"** à vista e o menu **"Ações ▾"** com **Duplicar** e **Excluir**. Rótulos inteiros, com acento, sem ícone sozinho. "Editar" é a única ação à vista (regra 2 do [botao-acoes.md](botao-acoes.md)); nenhuma linha tem dois botões soltos.
-3. **Perigo por último:** o item do menu é sempre **"Excluir"**, no fim do menu, depois do traço separador, em `erroTexto` #A8261B. O destaque não depende só da cor: o rótulo diz "Excluir". Com movimento, quem diz "Inativar" é o botão do diálogo de confirmação ([design, Regra 4](../design/padrao-cadastro.md#regra)).
+3. **Perigo por último:** o item do menu é sempre **"Excluir"**, no fim do menu, depois do traço separador, em `erroTexto` #A8261B. O destaque não depende só da cor: o rótulo diz "Excluir". Como a linha ainda não traz se o registro tem movimento, o botão do diálogo de confirmação diz **"Excluir ou inativar"**, com o aviso "Tem pedidos ou notas: será inativado, não apagado." ([design, Regra 4](../design/padrao-cadastro.md#regra)). "Inativar" volta a valer só quando a API trouxer o dado de movimento.
 4. **"Duplicar" só onde faz sentido.** Onde não faz (por exemplo, Usuários), o item sai do menu; não aparece desabilitado.
 5. **"+ Novo" no rodapé fixo da página (A2 a):** rótulo exatamente **"+ Novo"** (nada de "Novo cliente", "Nova filial"), no botão principal, na barra do rodapé da página, junto das outras ações da página (regra 12 do CLAUDE.md, botões embaixo e juntos). É o único botão principal da tela de lista. Não troca de página: abre a janela (§3).
 6. **Formulário em abas (A3 a)**: quando usar aba e como agrupar estão em [design, Regra 6](../design/padrao-cadastro.md#regra). Com a janela, as abas ficam **dentro da janela**, logo abaixo do título, e a primeira se chama **"Dados cadastrais"** em todos os cadastros.
@@ -27,7 +27,7 @@ Editar e "+ Novo" abrem o formulário numa janela sobre a lista. A marca guarda 
 2. **Forma.** Janela branca com o canto de 8 px (`--mx-medida-canto-cartao`) e a sombra `--mx-sombra-janela`. Controles dentro dela com o canto de 6 px (`--mx-medida-canto-controle`). A janela já é o cartão: nada de cartão com moldura dentro dela.
 3. **Título** em `azulNoite` #1E3350, **peso 700**: "Editar <registro> · <nome>" (por exemplo, "Editar usuário · Fulano de Tal") ou "Novo <registro>".
 4. **Abas** como na regra 7 (§2): sublinhado Sol laranja, peso 600, texto azul-noite. **Aba desabilitada** (por exemplo, "Carteira" de um usuário novo): texto em `textoApoio` #5B6673 **puro, sem opacidade**, com um cadeado pequeno e a dica **"Disponível depois de salvar"**. Ela não some: mostra o que vem depois.
-5. **Botões.** No rodapé da janela, uma barra só: **"Salvar"** (botão principal, azul-noite) **à esquerda** e **"Cancelar"** (secundário) ao lado. **X** no canto do título. A 390 px, **"← Voltar"** no lugar do X. Alvos de toque de **44 px**. Aba que grava na própria ação troca o rodapé pelas ações da aba, numa barra só (por exemplo, Carteira: Transferir selecionados · Acrescentar cliente · Retirar selecionados), sem "Fechar".
+5. **Botões.** No rodapé da janela, uma barra só: **"Salvar"** (botão principal, azul-noite) **à esquerda** e **"Cancelar"** (secundário) ao lado. **X** no canto do título. A 390 px, **"← Voltar"** no lugar do X. Alvos de toque de **44 px**, também no "Salvar" e no "Cancelar" do rodapé da janela no celular (MC-0217, designer-ux). Aba que grava na própria ação troca o rodapé pelas ações da aba, numa barra só (por exemplo, Carteira: Transferir selecionados · Acrescentar cliente · Retirar selecionados), sem "Fechar".
 6. **Anel de foco** em `azulMedio` #5B7FA6, com contraste de 3:1 ou mais com o fundo onde aparece (tabela da §5).
 7. **Linha salva.** Ao salvar, a janela fecha e a linha atualizada ganha realce em `nevoa` #ECEEF1 **com filete lateral de 3 px em `azulMedio`**: o realce nunca depende só da cor.
 8. **Aviso "<Registro> salvo."** (por exemplo, "Usuário salvo."): texto `verdeSucesso` #1D6B4F sobre `ativoFundo` #E2F1EA, borda `verdeSucesso`, com **✓ e o texto** (nunca só o ícone ou só a cor), `role="status"`, ancorado na área do conteúdo, acima do rodapé da página, com a sombra `--mx-sombra-flutuante`.
@@ -70,11 +70,12 @@ Calculado pela fórmula WCAG com os valores de `packages/ui/src/tokens.css` e da
 | Perigo no "Ações ▾" | `erroTexto` #A8261B | `branco` | 7,10:1 | 4,5 | sim |
 | Desabilitado, texto | `textoApoio` | `nevoa` | 5,03:1 | 4,5 | sim |
 | Desabilitado, borda | `bordaCinza` #C9CED5 | `nevoa` | 1,36:1 | isento | controle desabilitado é isento (WCAG 1.4.11); o texto e o fundo `nevoa` dizem que está desabilitado |
+| X e "← Voltar" (hover e foco) | `grafite`; anel `azulNoite` 2 px | `branco` / `nevoa` | 16,48:1 / 14,18:1; anel 12,77:1 | 4,5 / 3 | sim |
 | Véu sobre a lista | `--mx-cor-veu` (grafite 45%) sobre `branco` | resulta em #969B9F | — | — | só escurece; ninguém lê a lista atrás com a janela aberta |
 
 ## 6. Como a marca confere
 No print do navegador, em 1366 e 1920 px (e em 390 px para a janela), em cada tela de cadastro:
-- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir" por último no menu, depois do traço, em `erroTexto` ("Inativar" só no botão do diálogo);
+- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir" por último no menu, depois do traço, em `erroTexto` ("Excluir ou inativar" no botão do diálogo, até a API trazer o dado de movimento);
 - "+ Novo" escrito assim, no rodapé fixo, como botão principal, e nenhum outro botão principal na tela;
 - abas: ativa com texto azul-noite 600 e sublinhado laranja; desabilitada em `textoApoio` sem opacidade, com cadeado e dica; nenhuma aba quase vazia;
 - janela: topo e assinatura fora do véu (também no 390); título azul-noite 700; "Salvar" à esquerda e "Cancelar" ao lado, numa barra só; X no canto ou "← Voltar" no 390; sem cartão dentro da janela;
