@@ -23,7 +23,7 @@ import {
 } from '../../../packages/platform-sdk/src/index';
 import { PG_DISPONIVEL } from '../../../packages/platform-sdk/src/pg-testes';
 import { clienteValido, filialValida, produtoValido } from '../../../modules/cadastros/api/fixtures-teste';
-import { BUSCA, MAX_IDS_POR_CONSULTA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
+import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
 import { ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
@@ -396,7 +396,13 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
     expect(achados.length).toBeLessThanOrEqual(BUSCA.limite);
     expect(achados.map((i) => i.id)).toContain(id);
     // Um id real e o resto fictício, no tamanho de bloco que o web usa: o real volta, os fictícios não, e o bloco cheio não é recusado.
-    const ficticios = Array.from({ length: MAX_IDS_POR_CONSULTA }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    // O tamanho do bloco sai do próprio caminhosPorIds (o `limite` do primeiro bloco cheio), não de uma constante copiada aqui.
+    const ficticio = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const amostra = caminhosPorIds(fonte, Array.from({ length: 1000 }, (_, i) => ficticio(i)));
+    const tamanhoDoBloco = Number(new URLSearchParams(amostra[0]!.split('?')[1]).get('limite'));
+    expect(amostra.length).toBeGreaterThan(1);
+    expect(tamanhoDoBloco).toBeGreaterThan(1);
+    const ficticios = Array.from({ length: tamanhoDoBloco }, (_, i) => ficticio(i));
     const blocos = caminhosPorIds(fonte, [id, ...ficticios]);
     expect(blocos).toHaveLength(2);
     const devolvidos: string[] = [];
