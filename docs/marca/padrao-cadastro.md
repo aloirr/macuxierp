@@ -8,12 +8,12 @@
 O cliente cadastra no ERP e no FDV. Toda tela de cadastro tem que abrir do mesmo jeito, com os mesmos nomes e os botões no mesmo lugar: quem aprendeu uma tela já sabe usar todas. Lista primeiro mostra o que já existe e evita cadastro em dobro; o perigo fica escondido no menu e em vermelho; o "+ Novo" fica sempre no mesmo canto.
 
 ## 2. Regras
-1. **A tela de cadastro abre na lista**, nunca no formulário vazio. A busca fica acima da tabela.
+1. **Abre na lista**: comportamento da tela em [design, Regra 1](../design/padrao-cadastro.md#regra). A marca guarda só o lugar: lista primeiro, busca acima da tabela.
 2. **Fim da linha (A1 a):** a última coluna tem o botão **"Editar"** à vista e o menu **"Ações ▾"** com **Duplicar** e **Excluir**. Rótulos inteiros, com acento, sem ícone sozinho. "Editar" é a única ação à vista (regra 2 do [botao-acoes.md](botao-acoes.md)); nenhuma linha tem dois botões soltos.
-3. **Perigo por último:** "Excluir" (ou "Inativar", quando o registro tem movimento) fica no fim do menu, depois do traço separador, em `erroTexto` #A8261B, e pede a confirmação do `Dialogo` com o botão destrutivo. O destaque não depende só da cor: o rótulo diz "Excluir" ou "Inativar".
+3. **Perigo por último:** o item do menu é sempre **"Excluir"**, no fim do menu, depois do traço separador, em `erroTexto` #A8261B. O destaque não depende só da cor: o rótulo diz "Excluir". Com movimento, quem diz "Inativar" é o botão do diálogo de confirmação ([design, Regra 4](../design/padrao-cadastro.md#regra)).
 4. **"Duplicar" só onde faz sentido.** Onde não faz (por exemplo, Usuários), o item sai do menu; não aparece desabilitado.
 5. **"+ Novo" no rodapé fixo da página (A2 a):** rótulo exatamente **"+ Novo"** (nada de "Novo cliente", "Nova filial"), no botão principal, na barra do rodapé da página, junto das outras ações da página (regra 12 do CLAUDE.md, botões embaixo e juntos). É o único botão principal da tela de lista.
-6. **Formulário em abas (A3 a)** quando passa de 2 grupos de campos; até 2 grupos, uma página só. **Sem aba quase vazia**: aba com poucos campos junta-se à vizinha. Cada aba preenche a largura (regra das telas horizontais, [README](README.md)). Cancelar e Salvar ficam no rodapé, iguais em todas as abas; "Salvar" é o botão principal.
+6. **Formulário em abas (A3 a)**: quando usar aba e como agrupar estão em [design, Regra 6](../design/padrao-cadastro.md#regra). A marca guarda os nomes e o lugar: "Cancelar" e "Salvar" no rodapé, iguais em todas as abas, com "Salvar" como botão principal.
 7. **Aba ativa** com o texto em `azulNoite` #1E3350 e **peso 600**, e o **sublinhado em `solLaranja` #C2540A** (3 px). Aba inativa em `textoSecundario` #4A5562, peso 400, sem sublinhado. A diferença não depende só da cor: peso e sublinhado mudam juntos.
 8. **Mesmo padrão no ERP e no FDV:** mesmos nomes, mesmos lugares e mesmos tokens. Copia-se a regra, não o código; no FDV quem aplica é o time de lá, a partir desta regra.
 
@@ -33,7 +33,7 @@ Sobre o laranja: o `solLaranja` continua **não sendo cor de botão** nem de ró
 
 ## 4. Como a marca confere
 No print do navegador, em 1366 e 1920 px, em cada tela de cadastro:
-- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir"/"Inativar" por último, depois do traço, em `erroTexto`;
+- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir" por último no menu, depois do traço, em `erroTexto` ("Inativar" só no botão do diálogo);
 - "+ Novo" escrito assim, no rodapé fixo, como botão principal, e nenhum outro botão principal na tela;
 - abas: ativa com texto azul-noite 600 e sublinhado laranja; nenhuma aba quase vazia;
 - só os tokens da §3, sem hex solto e sem cor nova.
