@@ -78,7 +78,7 @@ Reexecutar não cria nada (passos 1, 2 e 5 com conflito ignorado; 4 é idempoten
 Regras: doc 03, RN-CORE-43 a 47 e RN-CAD-21 e 22 (fonte da verdade). Ficam aqui só as decisões técnicas que o doc 03 não tem:
 - RN-CORE-43 e 44: o seletor usa a `GET /v1/core/usuarios/:id/superiores-validos` (seção 5.1); a API revalida o nível e a cadeia, e o banco recusa o ciclo como defesa.
 - RN-CORE-46: ligar o acesso gera a senha provisória pelo fluxo atual de criação de usuário.
-- RN-CORE-47: o escopo do supervisor e do gerente vem de `PortaHierarquia.subordinados` (seção 5.1), aplicado pelo módulo em toda leitura e revalidado na escrita.
+- RN-CORE-47: o escopo do supervisor e do gerente vem de `PortaHierarquia.escopoDe` (seção 5.1), com a abrangência por perfil e o filtro de ids em `escopoDoPerfil` e `restritoA` (`modules/core/contracts/escopo-hierarquia.ts`, fonte única da regra, usada por core, pedido, cadastros e faturamento), aplicado pelo módulo em toda leitura e revalidado na escrita.
 
 ### 4. Permissões dos perfis novos (matriz do doc 03 e `PERMISSOES` do SDK)
 | Ação | supervisor | administrativo |
