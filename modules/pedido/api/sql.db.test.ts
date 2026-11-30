@@ -114,7 +114,7 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
       ...deps,
       hierarquia: {
         hierarquiaDe: async (u) => ({ usuario_id: u, perfil: 'vendedor', superior_id: trio.get(u)?.[0] ?? null, supervisor_id: trio.get(u)?.[0] ?? null, gerente_id: trio.get(u)?.[1] ?? null }),
-        subordinados: async () => [], resumos: async () => [], garantirVendedorSemAcesso: async () => undefined,
+        subordinados: async () => [], resumos: async () => [], escopoDe: async () => ({ tipo: 'tudo' }), garantirVendedorSemAcesso: async () => undefined,
       },
     });
     const sobre = { condicao_pagamento_id: null, vendedor_id: IDS.vendedor };
