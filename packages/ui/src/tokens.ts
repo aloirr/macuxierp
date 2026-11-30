@@ -145,6 +145,8 @@ export const camadas = {
   sombraFlutuante: `0 6px 16px ${grafiteA(0.18)}`,
   /** Rodapé fixo (da página e da janela). */
   sombraRodape: `0 -4px 12px ${grafiteA(0.06)}`,
+  /** Sombra lateral que avisa que a tabela rola (T-0152): grafite a 22%, no lugar do preto solto do shell. */
+  sinalRolagem: grafiteA(0.22),
 } as const;
 
 /** Espaçamento de letra único da caixa-alta (MC-0211, auditoria de 27/11): th, rótulo em caixa-alta e título de bloco. */
@@ -171,6 +173,7 @@ export function variaveisCss(): Record<string, string> {
   v['--mx-sombra-janela'] = camadas.sombraJanela;
   v['--mx-sombra-flutuante'] = camadas.sombraFlutuante;
   v['--mx-sombra-rodape'] = camadas.sombraRodape;
+  v['--mx-cor-sinal-rolagem'] = camadas.sinalRolagem;
   return v;
 }
 

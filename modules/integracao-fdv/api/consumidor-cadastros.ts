@@ -35,7 +35,7 @@ import {
 } from '../domain';
 import type { EntidadeHub } from '../contracts';
 import { reterSeAguardaVinculo } from './retorno-clientes';
-import { aplicarRegistros, aplicarTrocaDeChave, gravarReferencia, inativarRetirados, outroPrazoAtivoDaForma, recomporDependentes, registrarConflito, removerReferencia, situacaoDaChave, agendarEnvio } from './espelho';
+import { aplicarCarteira, aplicarRegistros, aplicarTrocaDeChave, gravarReferencia, inativarRetirados, outroPrazoAtivoDaForma, recomporDependentes, registrarConflito, removerReferencia, situacaoDaChave, agendarEnvio } from './espelho';
 
 export const CONSUMIDOR_PUBLICAR_CADASTROS = 'integracao-fdv.publicar-cadastros';
 
@@ -49,6 +49,9 @@ export const EVENTOS_CADASTROS_PUBLICADOS = [
   'cadastros.preco.alterado@1',
   'cadastros.estoque.alterado@1',
   'cadastros.cliente.alterado@1',
+  // T-0151 (ADR 0025): o @1 segue até sair; o @2 aceita `para` nulo (retirar)
+  'cadastros.carteira.alterada@1',
+  'cadastros.carteira.alterada@2',
 ] as const;
 
 export interface DepsConsumidorCadastros {
@@ -255,6 +258,18 @@ async function tratarEvento(tx: Transacao, evento: EnvelopeEvento, t: string, em
       await gravarFilhos(tx, t, em, pendentes, enderecos, { entidade: 'cliente_endereco', chaveRef: 'cliente_id', erpId: p.data.id });
       // T-0059 §5.4: cliente aceito de um pré-cadastro do FDV fica fora do lote até o 200 do `vinculado`
       await reterSeAguardaVinculo(tx, t, p.data.id);
+      return;
+    }
+    case 'cadastros.carteira.alterada@1': {
+      const p = EVENTOS['cadastros.carteira.alterada@1'].safeParse(evento.payload);
+      if (!p.success) return;
+      juntar(pendentes, await aplicarCarteira(tx, t, p.data.cliente_ids, p.data.para, em));
+      return;
+    }
+    case 'cadastros.carteira.alterada@2': {
+      const p = EVENTOS['cadastros.carteira.alterada@2'].safeParse(evento.payload);
+      if (!p.success) return;
+      juntar(pendentes, await aplicarCarteira(tx, t, p.data.itens.map((i) => i.cliente_id), p.data.para, em));
       return;
     }
     default:

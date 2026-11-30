@@ -35,21 +35,35 @@ import {
   ParametroGravar,
   PFX_TAMANHO_MAXIMO,
   TRABALHO_EXPORTAR,
+  ListaConsulta,
+  ListaUsuariosConsulta,
+  SuperioresValidosConsulta,
   UsuarioCriarCorpo,
   UsuarioEditarCorpo,
+  UsuariosResumoConsulta,
   type AuditoriaItemLista,
   type CertificadoResumo,
   type Empresa,
   type Exportacao,
+  type PerfilHierarquia,
   type Usuario,
   type UsuarioExcluido,
   MENSAGEM_EMAIL_EM_USO_NA_EMPRESA,
 } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
+import {
+  avaliarAcesso,
+  avaliarSuperior,
+  avaliarTrocaComSubordinados,
+  superioresAceitos,
+  MENSAGEM_CICLO,
+} from '../domain';
 import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
+import { rotasNotificacoes } from './notificacoes';
 import { sqlstate } from './erro-pg';
+import { escopoDoAtor } from './porta-hierarquia';
 import {
   PfxInvalido,
   type DependenciasCore,
@@ -88,6 +102,10 @@ function usuarioDto(u: LinhaUsuario, agora: Date): Usuario {
     perfil: u.perfil,
     filial_ids: u.filial_ids,
     ativo: u.ativo,
+    acessa_sistema: u.acessa_sistema ?? true,
+    telefone: u.telefone ?? null,
+    superior: u.superior ?? null,
+    gerente: u.gerente ?? null,
     situacao: situacaoDoUsuario({ ativo: u.ativo, bloqueado_ate: u.bloqueado_ate ?? null }, agora),
     external_id: u.external_id,
     ultimo_acesso_em: iso(u.ultimo_acesso_em),
@@ -116,7 +134,15 @@ function filtroAuditoria(consulta: { entidade?: string; usuario_id?: string; usu
 }
 
 /** Auditoria e evento do usuário: sem nome nem e-mail (dado pessoal; `.coord/contratos/eventos.md`). */
-const usuarioSemPii = (u: LinhaUsuario) => ({ id: u.id, perfil: u.perfil, filial_ids: u.filial_ids, ativo: u.ativo });
+/** ADR 0025 §8: ids e flags (acessa_sistema, superior_id); nunca e-mail, telefone nem nome. */
+const usuarioSemPii = (u: LinhaUsuario) => ({
+  id: u.id,
+  perfil: u.perfil,
+  filial_ids: u.filial_ids,
+  ativo: u.ativo,
+  acessa_sistema: u.acessa_sistema ?? true,
+  superior_id: u.superior_id ?? null,
+});
 
 function certificadoDto(c: LinhaCertificado, agora: Date): CertificadoResumo {
   return {
@@ -189,8 +215,81 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     return u;
   }
 
+  /** RN-CORE-43 e RN-CORE-45: superior e gerente herdado (resumos) em uma consulta de trios e outra de nomes, para qualquer tamanho de lista. */
+  async function enriquecer(c: ContextoRota, linhas: LinhaUsuario[]): Promise<LinhaUsuario[]> {
+    if (linhas.length === 0) return linhas;
+    const trios = new Map((await repo.hierarquias(c.tx, linhas.map((l) => l.id))).map((h) => [h.usuario_id, h]));
+    const ids = new Set<string>();
+    for (const h of trios.values()) for (const x of [h.superior_id, h.gerente_id]) if (x) ids.add(x);
+    const nomes = new Map((await repo.resumos(c.tx, [...ids])).map((r) => [r.id, r]));
+    return linhas.map((l) => {
+      const h = trios.get(l.id);
+      return { ...l, superior: (h?.superior_id && nomes.get(h.superior_id)) || null, gerente: (h?.gerente_id && nomes.get(h.gerente_id)) || null };
+    });
+  }
+  async function enriquecerUm(c: ContextoRota, l: LinhaUsuario): Promise<LinhaUsuario> {
+    return (await enriquecer(c, [l]))[0] as LinhaUsuario;
+  }
+
+  /** Ids acima do superior (superior do superior em diante), no máximo 10 passos: a cadeia da RN-CORE-44. */
+  async function cadeiaAcima(c: ContextoRota, superior: LinhaUsuario): Promise<string[]> {
+    const cadeia: string[] = [];
+    let atual = superior.superior_id ?? null;
+    while (atual && cadeia.length < 10 && !cadeia.includes(atual)) {
+      cadeia.push(atual);
+      atual = (await repo.usuarioPorId(c.tx, atual))?.superior_id ?? null;
+    }
+    return cadeia;
+  }
+
+  /**
+   * RN-CORE-43, 44 e 46 com o domain (a API sempre revalida; o banco defende com CHECKs e gatilho). `usuario` traz os
+   * valores EFETIVOS (o que fica gravado depois da operação); 422 com a mensagem do domain.
+   */
+  async function exigirHierarquia(
+    c: ContextoRota,
+    usuario: { id: string; perfil: PerfilHierarquia; superior_id: string | null; acessa_sistema: boolean; email: string | null },
+    conferirSuperior: boolean,
+  ): Promise<void> {
+    const acesso = avaliarAcesso({ perfil: usuario.perfil, acessa_sistema: usuario.acessa_sistema, email: usuario.email });
+    if (!acesso.ok) throw erros.regra('RN-CORE-46', acesso.mensagem);
+    if (!conferirSuperior) return;
+    const sup = usuario.superior_id ? await repo.usuarioPorId(c.tx, usuario.superior_id) : null;
+    const candidato = usuario.superior_id
+      ? { id: usuario.superior_id, perfil: (sup?.perfil ?? 'leitura') as PerfilHierarquia, ativo: sup?.ativo ?? false, excluido: !sup }
+      : null;
+    const r = avaliarSuperior({ usuario: { id: usuario.id, perfil: usuario.perfil }, superior: candidato, cadeia: sup ? await cadeiaAcima(c, sup) : [] });
+    if (!r.ok) throw erros.regra(r.mensagem === MENSAGEM_CICLO ? 'RN-CORE-44' : 'RN-CORE-43', r.mensagem);
+  }
+
+  /** RN-CORE-43: trocar perfil, inativar ou excluir quem tem subordinados vivos é recusado. */
+  async function exigirSemSubordinados(c: ContextoRota, id: string, op: { muda_perfil: boolean; inativa_ou_exclui: boolean }): Promise<void> {
+    if (!op.muda_perfil && !op.inativa_ou_exclui) return;
+    const r = avaliarTrocaComSubordinados({ subordinados_vivos: await repo.contarSubordinadosDiretos(c.tx, id), ...op });
+    if (!r.ok) throw erros.regra('RN-CORE-43', r.mensagem);
+  }
+
+  /** ADR 0025 §5.2: os ouvintes (projeção do vendedor no cadastros) rodam na mesma transação da gravação. */
+  async function avisarOuvintes(antes: LinhaUsuario | null, depois: LinhaUsuario, opcoes: { excluido?: boolean; so_hierarquia?: boolean } = {}): Promise<void> {
+    for (const o of deps.ouvintesUsuario ?? []) {
+      await o.usuarioGravado({
+        id: depois.id,
+        perfil: depois.perfil,
+        perfil_anterior: antes?.perfil ?? null,
+        nome: depois.nome,
+        filial_ids: depois.filial_ids,
+        ativo: depois.ativo,
+        excluido: opcoes.excluido ?? false,
+        external_id: depois.external_id,
+        so_hierarquia: opcoes.so_hierarquia ?? false,
+      });
+    }
+  }
+
   /** RN-CORE-01: a sequência (trava, leitura, contagem, domain, gravação) é a de `alterarUsuarioComTrava`. */
   async function mudarUsuario(c: ContextoRota, params: Record<string, string>, patch: PatchUsuario, acao: string, opcoes: OpcoesAlterarUsuario = {}): Promise<LinhaUsuario | null> {
+    await repo.definirAutor(c.tx, c.sessao.usuario_id);
+    if (patch.ativo === false) await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
     const r = await alterarUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), patch, c.agora, opcoes);
     if (r.tipo === 'nao_encontrado') throw erros.naoEncontrado('Usuário');
     if (r.tipo === 'sem_mudanca') return null;
@@ -199,6 +298,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     const { antes, depois: novo } = r;
     await c.auditar({ acao, entidade: 'usuario', entidade_id: novo.id, antes: usuarioSemPii(antes), depois: usuarioSemPii(novo) });
     await publicar(c, EVENTO_USUARIO, novo.id, usuarioSemPii(novo));
+    await avisarOuvintes(antes, novo, { so_hierarquia: opcoes.soHierarquia });
     return novo;
   }
 
@@ -237,9 +337,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       metodo: 'GET',
       caminho: '/usuarios/exportar',
       acao: 'core.usuario.gerir',
-      consulta: paginaUsuarios.consulta,
+      consulta: ListaUsuariosConsulta,
       async executar(c, { consulta }) {
-        const linhas = await repo.listarUsuarios(c.tx, { ...consulta, inativos: consulta.inativos ?? false, cursor: undefined, limite: MAXIMO_LINHAS_CSV });
+        const linhas = await enriquecer(c, await repo.listarUsuarios(c.tx, { ...consulta, inativos: consulta.inativos ?? false, cursor: undefined, limite: MAXIMO_LINHAS_CSV }));
         return csvDaLista(paginaUsuarios, c.sessao.perfil, linhas.map((u) => usuarioDto(u, c.agora)), c.fuso);
       },
     }),
@@ -247,11 +347,30 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       metodo: 'GET',
       caminho: '/usuarios',
       acao: 'core.usuario.gerir',
-      consulta: paginaUsuarios.consulta,
+      consulta: ListaUsuariosConsulta,
       async executar(c, { consulta }) {
         const linhas = await repo.listarUsuarios(c.tx, { ...consulta, inativos: consulta.inativos ?? false, limite: consulta.limite + 1 });
         const p = paginar(linhas, consulta.limite);
-        return { corpo: { itens: p.itens.map((u) => usuarioDto(u, c.agora)), proximo_cursor: p.proximo_cursor } };
+        return { corpo: { itens: (await enriquecer(c, p.itens)).map((u) => usuarioDto(u, c.agora)), proximo_cursor: p.proximo_cursor } };
+      },
+    }),
+    // RN-CORE-47: o seletor de vendedor (carteira, filtros). Perfil `core.perfil.ver`; o gerente e o supervisor recebem só a equipe.
+    // Sem e-mail nem telefone. Antes de `/usuarios/:id`.
+    definirRota({
+      metodo: 'GET',
+      caminho: '/usuarios/resumo',
+      acao: 'core.perfil.ver',
+      consulta: UsuariosResumoConsulta,
+      async executar(c, { consulta }) {
+        const escopo = await escopoDoAtor(repo, c.tx, { id: c.sessao.usuario_id, perfil: c.sessao.perfil as PerfilHierarquia });
+        const restrito_a = escopo.tipo === 'equipe' ? escopo.ids : escopo.tipo === 'propria' ? [escopo.id] : undefined;
+        const linhas = await repo.listarUsuarios(c.tx, { ...consulta, inativos: true, restrito_a, limite: consulta.limite + 1 });
+        const p = paginar(linhas, consulta.limite);
+        const itens = p.itens.map((u) => {
+          const d = usuarioDto(u, c.agora);
+          return { id: d.id, nome: d.nome, perfil: d.perfil, acessa_sistema: d.acessa_sistema ?? true, situacao: d.situacao };
+        });
+        return { corpo: { itens, proximo_cursor: p.proximo_cursor } };
       },
     }),
     definirRota({
@@ -261,26 +380,44 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       corpo: UsuarioCriarCorpo,
       async executar(c, { corpo }) {
         await exigirFiliaisDoUsuario(c, 'criar', corpo.filial_ids);
-        // T-0151 (lote 2 trata acessa_sistema=false): até lá o e-mail segue obrigatório.
-        if (!corpo.email) throw erros.regra('RN-CORE-46', 'Informe o e-mail do usuário.');
-        const email = normalizarEmailUsuario(corpo.email);
+        const id = novoId();
+        const acessa = corpo.acessa_sistema ?? true;
+        const email = corpo.email ? normalizarEmailUsuario(corpo.email) : null;
+        // RN-CORE-43, 44 e 46 (422 com a mensagem do domain). Sem acesso, o e-mail é opcional; com acesso, obrigatório.
+        await exigirHierarquia(c, { id, perfil: corpo.perfil, superior_id: corpo.superior_id ?? null, acessa_sistema: acessa, email }, (corpo.superior_id ?? null) !== null);
         // RN-CORE-05: o reenvio com o mesmo external_id devolve o usuário já criado, sem senha nova.
         if (corpo.external_id) {
           const repetido = await repo.usuarioPorExternalId(c.tx, corpo.external_id);
-          if (repetido) return { status: 200, corpo: usuarioDto(repetido, c.agora) };
+          if (repetido) return { status: 200, corpo: usuarioDto(await enriquecerUm(c, repetido), c.agora) };
         }
-        if (await repo.usuarioPorEmail(c.tx, email)) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
+        if (email && (await repo.usuarioPorEmail(c.tx, email))) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
         // RN-CORE-18: o e-mail de outra empresa a RLS esconde daqui; quem barra é o índice global (0079), traduzido no repositório.
-        const senha = gerarSenhaProvisoria(aleatorios(256));
+        const senha = acessa ? gerarSenhaProvisoria(aleatorios(256)) : null;
+        await repo.definirAutor(c.tx, c.sessao.usuario_id);
         const criado = await repo.criarUsuario(
           c.tx,
-          { id: novoId(), nome: corpo.nome, email, perfil: corpo.perfil, filial_ids: corpo.filial_ids, ativo: true, external_id: corpo.external_id ?? null, senha_hash: await deps.hashSenha(senha) },
+          {
+            id,
+            nome: corpo.nome,
+            email,
+            perfil: corpo.perfil,
+            filial_ids: corpo.filial_ids,
+            ativo: true,
+            external_id: corpo.external_id ?? null,
+            acessa_sistema: acessa,
+            telefone: corpo.telefone ?? null,
+            superior_id: corpo.superior_id ?? null,
+            senha_hash: senha ? await deps.hashSenha(senha) : null,
+          },
           c.agora,
         );
         await c.auditar({ acao: 'core.usuario.criado', entidade: 'usuario', entidade_id: criado.id, depois: usuarioSemPii(criado) });
         await publicar(c, EVENTO_USUARIO, criado.id, usuarioSemPii(criado));
+        await avisarOuvintes(null, criado);
+        const dto = usuarioDto(await enriquecerUm(c, criado), c.agora);
         // A resposta carrega a senha provisória (exibida uma única vez): nunca pode ir a cache de proxy ou navegador.
-        return { status: 201, corpo: { ...usuarioDto(criado, c.agora), senha_provisoria: senha }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
+        if (!senha) return { status: 201, corpo: dto };
+        return { status: 201, corpo: { ...dto, senha_provisoria: senha }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
       },
     }),
     definirRota({
@@ -289,7 +426,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
         const u = await usuarioOuErro(c, params);
-        return { corpo: usuarioDto(u, c.agora), cabecalhos: { ETag: u.updated_at.toISOString() } };
+        return { corpo: usuarioDto(await enriquecerUm(c, u), c.agora), cabecalhos: { ETag: u.updated_at.toISOString() } };
       },
     }),
     definirRota({
@@ -298,10 +435,41 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       corpo: UsuarioEditarCorpo,
       async executar(c, { corpo, params }) {
-        const { updated_at: token, ...patch } = corpo;
+        const { updated_at: token, ...resto } = corpo;
+        const patch: PatchUsuario = { ...resto, ...(resto.email ? { email: normalizarEmailUsuario(resto.email) } : {}) };
         await exigirFiliaisDoUsuario(c, 'editar', patch.filial_ids);
-        const novo = (await mudarUsuario(c, params, patch, 'core.usuario.alterado', { token: converterToken(token) })) as LinhaUsuario;
-        return { corpo: usuarioDto(novo, c.agora), cabecalhos: { ETag: novo.updated_at.toISOString() } };
+        const atual = await usuarioOuErro(c, params);
+        // Valores efetivos depois da gravação: o domain avalia o que vai ficar, não só o que veio no corpo.
+        const efetivo = {
+          id: atual.id,
+          perfil: (patch.perfil ?? atual.perfil) as PerfilHierarquia,
+          superior_id: patch.superior_id !== undefined ? patch.superior_id : (atual.superior_id ?? null),
+          acessa_sistema: patch.acessa_sistema ?? atual.acessa_sistema ?? true,
+          email: patch.email ?? atual.email,
+        };
+        const mudaPerfil = patch.perfil !== undefined && patch.perfil !== atual.perfil;
+        const mudaSuperior = patch.superior_id !== undefined && patch.superior_id !== (atual.superior_id ?? null);
+        const mudaAcesso = patch.acessa_sistema !== undefined && patch.acessa_sistema !== (atual.acessa_sistema ?? true);
+        if (mudaPerfil || mudaSuperior || mudaAcesso || patch.email !== undefined) await exigirHierarquia(c, efetivo, mudaPerfil || mudaSuperior);
+        await exigirSemSubordinados(c, atual.id, { muda_perfil: mudaPerfil, inativa_ou_exclui: false });
+        if (patch.email && patch.email !== atual.email) {
+          const outro = await repo.usuarioPorEmail(c.tx, patch.email);
+          if (outro && outro.id !== atual.id) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
+        }
+        // RN-CORE-46: dar acesso a quem não tinha cria a senha provisória junto (o CHECK do banco exige e-mail e senha).
+        const senha = mudaAcesso && efetivo.acessa_sistema ? gerarSenhaProvisoria(aleatorios(256)) : null;
+        if (senha) patch.senha_hash = await deps.hashSenha(senha);
+        const soHierarquia = mudaSuperior && !mudaPerfil && patch.nome === undefined && patch.ativo === undefined && patch.filial_ids === undefined;
+        const novo = (await mudarUsuario(c, params, patch, 'core.usuario.alterado', { token: converterToken(token), soHierarquia })) as LinhaUsuario;
+        // RN-CORE-45: trocar o superior de um supervisor muda o gerente de todos os vendedores dele; cada um é republicado.
+        if (mudaSuperior && novo.perfil === 'supervisor') {
+          const ids = await repo.subordinados(c.tx, novo.id, 'vendedor');
+          const vendedores = await repo.listarUsuarios(c.tx, { limite: MAXIMO_LINHAS_CSV, inativos: true, restrito_a: ids });
+          for (const v of vendedores) await avisarOuvintes(v, v, { so_hierarquia: true });
+        }
+        const dto = usuarioDto(await enriquecerUm(c, novo), c.agora);
+        const cabecalhos = { ETag: novo.updated_at.toISOString(), ...(senha ? CABECALHOS_SENHA_PROVISORIA : {}) };
+        return { corpo: senha ? { ...dto, senha_provisoria: senha } : dto, cabecalhos };
       },
     }),
     // RN-CORE-17: o DELETE é o Inativar (reversível) mantido por compatibilidade; a tela usa POST .../inativar.
@@ -320,7 +488,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
         const novo = await mudarUsuario(c, params, { ativo: false }, 'core.usuario.inativado', { somenteSeAtivo: true });
-        return { corpo: usuarioDto(novo ?? (await usuarioOuErro(c, params)), c.agora) };
+        return { corpo: usuarioDto(await enriquecerUm(c, novo ?? (await usuarioOuErro(c, params))), c.agora) };
       },
     }),
     definirRota({
@@ -329,9 +497,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
         const atual = await usuarioOuErro(c, params);
-        if (atual.ativo) return { corpo: usuarioDto(atual, c.agora) };
+        if (atual.ativo) return { corpo: usuarioDto(await enriquecerUm(c, atual), c.agora) };
         const novo = (await mudarUsuario(c, params, { ativo: true }, 'core.usuario.reativado')) ?? atual;
-        return { corpo: usuarioDto(novo, c.agora) };
+        return { corpo: usuarioDto(await enriquecerUm(c, novo), c.agora) };
       },
     }),
     // RN-CORE-17: exclusão lógica (deleted_at); some da lista, libera o e-mail e mantém auditoria e guarda. RN-CORE-01 trava o último admin.
@@ -340,11 +508,14 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       caminho: '/usuarios/:id/excluir',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
+        await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
+        await repo.definirAutor(c.tx, c.sessao.usuario_id);
         const r = await excluirUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), c.agora);
         if (r.tipo === 'nao_encontrado') throw erros.naoEncontrado('Usuário');
         if (r.tipo === 'recusado') throw erros.regra('RN-CORE-01', r.mensagem);
         await c.auditar({ acao: 'core.usuario.excluido', entidade: 'usuario', entidade_id: r.depois.id, antes: usuarioSemPii(r.antes), depois: usuarioSemPii(r.depois) });
         await publicar(c, EVENTO_USUARIO, r.depois.id, usuarioSemPii(r.depois));
+        await avisarOuvintes(r.antes, r.depois, { excluido: true });
         const excluido: UsuarioExcluido = { id: r.depois.id, situacao: 'excluido' };
         return { corpo: excluido };
       },
@@ -355,10 +526,40 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
         const u = await usuarioOuErro(c, params);
+        if (u.acessa_sistema === false) throw erros.regra('RN-CORE-46', 'Esse usuário não acessa o sistema.');
         const senha = gerarSenhaProvisoria(aleatorios(256));
         await repo.definirSenha(c.tx, u.id, await deps.hashSenha(senha), c.agora);
         await c.auditar({ acao: 'core.usuario.senha_redefinida', entidade: 'usuario', entidade_id: u.id });
         return { corpo: { senha_provisoria: senha }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
+      },
+    }),
+
+    // Hierarquia (ADR 0025): histórico do superior e seletor de superiores válidos (RN-CORE-43).
+    definirRota({
+      metodo: 'GET',
+      caminho: '/usuarios/:id/historico-superior',
+      acao: 'core.usuario.gerir',
+      consulta: ListaConsulta,
+      async executar(c, { params, consulta }) {
+        const u = await usuarioOuErro(c, params);
+        const linhas = await repo.historicoSuperior(c.tx, u.id, { limite: consulta.limite + 1, cursor: consulta.cursor });
+        const p = paginar(linhas, consulta.limite);
+        const itens = p.itens.map((h) => ({ ...h, alterado_em: h.alterado_em.toISOString() }));
+        return { corpo: { itens, proximo_cursor: p.proximo_cursor } };
+      },
+    }),
+    definirRota({
+      metodo: 'GET',
+      caminho: '/usuarios/:id/superiores-validos',
+      acao: 'core.usuario.gerir',
+      consulta: SuperioresValidosConsulta,
+      async executar(c, { params, consulta }) {
+        const u = await usuarioOuErro(c, params);
+        const perfil = (consulta.perfil ?? u.perfil) as PerfilHierarquia;
+        // Quem está abaixo do usuário (ciclo, RN-CORE-44) e ele mesmo ficam de fora; a lista já vem só de ativos e vivos.
+        const abaixo = new Set([u.id, ...(await repo.subordinados(c.tx, u.id))]);
+        const candidatos = await repo.candidatosSuperior(c.tx, superioresAceitos(perfil));
+        return { corpo: { itens: candidatos.filter((x) => !abaixo.has(x.id)) } };
       },
     }),
 
@@ -570,6 +771,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return { corpo: { chave: chave.data, valor: corpo.valor } };
       },
     }),
+
+    // Sino de notificações (T-0153, RN-CORE-48 a 50)
+    ...rotasNotificacoes(repo),
   ];
 
   function exportacaoDto(e: LinhaExportacao, url: string | null = null): Exportacao {

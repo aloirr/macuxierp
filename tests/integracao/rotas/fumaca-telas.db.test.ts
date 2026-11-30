@@ -173,6 +173,10 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/components/cadastros-outros/itens-preco.tsx :: apiItensPreco(id)': 'itens da tabela de preço (apiItensPreco do cadastros; T-0123 lote C)',
   "modules/integracao-fdv/web/cliente.ts :: CAMINHOS_INTEGRACAO_FDV_TENANT.log.replace('/integracao-fdv', '').replace(':entidade', encodeURIComponent(entidade))":
     'Log do BKO por cadastro (CAMINHOS_INTEGRACAO_FDV_TENANT.log, por ENTIDADES_ENVIO_FDV)',
+  // T-0152: GET /v1/<módulo>/parametros/<seção> de cada descritor de DESCRITORES_PARAMETROS (apps/web/src/lib/parametros-descritor.ts).
+  // O registro entra vazio no PR do engenheiro-apps (nenhum GET); o primeiro descritor de módulo traz a fonte em GETS_ESTRUTURADOS.
+  'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)':
+    'parâmetros da seção no módulo dono (caminhoDosParametros de DESCRITORES_PARAMETROS, montado pelo descritor; T-0152)',
 };
 
 // ---------------------------------------------------------------- 2. fontes estruturadas
@@ -302,8 +306,11 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
     // classificação só: compara o conjunto.
     // T-0140-B: a auditoria da equipe entra com o PR da tela (engenheiro-apps); até o merge dele, o fonte ainda não a chama.
     const entraNaT0140B = 'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria';
+    // T-0152: os parâmetros por seção entram com o PR do engenheiro-apps (apps/web/src/lib/parametros-bloco.ts); até o merge dele, o fonte não os chama.
+    const entraNaT0152 = 'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)';
+    const opcionais = new Set([entraNaT0140B, entraNaT0152]);
     const dinamicas = [...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110);
-    const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => c !== entraNaT0140B || dinamicas.includes(c));
+    const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => !opcionais.has(c) || dinamicas.includes(c));
     expect(dinamicas.sort()).toEqual(classificadas.sort());
   });
   it('v0.3.28: os GETs de edição de Clientes, Produtos, Filiais e Tabelas de preço estão na lista (TelaFormulario.edicao.ler)', () => {

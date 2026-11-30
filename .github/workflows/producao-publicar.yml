@@ -149,8 +149,10 @@ jobs:
           # Alexandre. A chave fica no manifesto dentro da imagem: o pacote macuxierp-web-prod no GHCR tem de ser privado.
           secrets: |
             next_actions_key=${{ secrets.MACUXIERP_ACTIONS_KEY }}
+          # T-0153 (RN-CORE-51): a imagem não tem git; a versão (tag vX.Y.Z) vai por build-arg ao rodapé legal do BKO
           build-args: |
             MACUXI_BUILD_ID=${{ needs.conferir.outputs.sha }}
+            MACUXI_VERSAO=${{ needs.conferir.outputs.versao }}
           # demo desligada (ADR 0051): sem o cache do BKO da demo; só o cache próprio da produção
           cache-from: type=gha,scope=macuxierp-web-prod
           cache-to: type=gha,scope=macuxierp-web-prod,mode=max
