@@ -180,9 +180,11 @@ describe('carteira: transferir, acrescentar e retirar (RN-CAD-21, ADR 0025 §5.3
 describe('clientes: escopo de leitura (RN-CORE-47)', () => {
   const ids = (r: { corpo: { itens: { id: string }[] } }) => r.corpo.itens.map((i) => i.id).sort();
 
-  it('RN-CORE-47: o gerente lista só os clientes dos vendedores da equipe (sem dono e de outra equipe ficam fora)', async () => {
-    const { t, gerente, c1, c2, c3 } = await cenario();
-    expect(ids(await t.chamar('GET', '/clientes', { sessao: gerente }))).toEqual([c1, c2, c3].sort());
+  it('RN-CORE-47 (H6): o gerente lista os clientes da equipe e os sem vendedor (os de outra equipe ficam fora); o supervisor não vê os sem vendedor', async () => {
+    const { t, gerente, c1, c2, c3, livre } = await cenario();
+    expect(ids(await t.chamar('GET', '/clientes', { sessao: gerente }))).toEqual([c1, c2, c3, livre].sort());
+    expect(ids(await t.chamar('GET', '/clientes', { sessao: sessaoDe('supervisor', U.sup) }))).not.toContain(livre);
+    expect((await t.chamar('GET', `/clientes/${livre}`, { sessao: sessaoDe('supervisor', U.sup) })).status).toBe(404);
   });
   it('RN-CORE-47: o filtro vendedor_id da URL não alarga o escopo do gerente', async () => {
     const { t, gerente, vCaio } = await cenario();
@@ -201,14 +203,14 @@ describe('clientes: escopo de leitura (RN-CORE-47)', () => {
     const { t, gerente, c1, c4, livre } = await cenario();
     expect((await t.chamar('GET', `/clientes/${c1}`, { sessao: gerente })).status).toBe(200);
     expect((await t.chamar('GET', `/clientes/${c4}`, { sessao: gerente })).status).toBe(404);
-    expect((await t.chamar('GET', `/clientes/${livre}`, { sessao: gerente })).status).toBe(404);
+    expect((await t.chamar('GET', `/clientes/${livre}`, { sessao: gerente })).status).toBe(200); // H6: sem vendedor, o gerente vê
     expect((await t.chamar('GET', `/clientes/${c4}/enderecos`, { sessao: gerente })).status).toBe(404);
     expect((await t.chamar('GET', `/clientes/${c4}/contatos`, { sessao: gerente })).status).toBe(404);
     expect((await t.chamar('PATCH', `/clientes/${c4}`, { sessao: gerente, corpo: { nome_fantasia: 'X' } })).status).toBe(404);
   });
-  it('RN-CORE-47: gerente sem equipe não vê cliente nenhum', async () => {
-    const { t } = await cenario();
-    expect((await t.chamar('GET', '/clientes', { sessao: sessaoDe('gerente', '88888888-8888-4888-8888-888888888888') })).corpo.itens).toEqual([]);
+  it('RN-CORE-47 (H6): gerente sem equipe vê só os clientes sem vendedor', async () => {
+    const { t, livre } = await cenario();
+    expect(ids(await t.chamar('GET', '/clientes', { sessao: sessaoDe('gerente', '88888888-8888-4888-8888-888888888888') }))).toEqual([livre]);
   });
   it('RN-CORE-47: sem a porta da hierarquia, a leitura do gerente é 503 (não abre nem fecha por engano)', async () => {
     const { t, f } = await cenario({});
@@ -222,7 +224,7 @@ describe('clientes: escopo de leitura (RN-CORE-47)', () => {
     await t.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: '13244555000112', razao_social: 'Alheio', vendedor_id: alheio.corpo.id }) });
     const l = ids(await t.chamar('GET', '/clientes', { sessao: gerente }));
     expect(l).toContain(c1);
-    expect(l).toHaveLength(3);
+    expect(l).toHaveLength(4); // equipe (3) + o sem vendedor (H6); o do outro tenant fica fora
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  avaliarTrocaDePerfilComCarteira, avaliarSaidaDoVendedorComCarteira, escopoDeLeitura, movimentoDaTroca, planejarMovimentoCarteira, podeMexerNaCarteira, planejarTransferencia, vendedorExternoFdv, vincularVendedorFdv,
+  avaliarTrocaDePerfilComCarteira, avaliarSaidaDoVendedorComCarteira, escopoDeLeitura, veClienteSemVendedor, movimentoDaTroca, planejarMovimentoCarteira, podeMexerNaCarteira, planejarTransferencia, vendedorExternoFdv, vincularVendedorFdv,
 } from './carteira';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -83,6 +83,12 @@ describe('hierarquia da carteira (ADR 0025)', () => {
     expect(escopoDeLeitura({ id: 'x', perfil: 'vendedor' })).toBe('carteira_propria');
     expect(escopoDeLeitura(ger)).toBe('equipe');
     expect(escopoDeLeitura(sup)).toBe('equipe');
+  });
+  it('RN-CORE-47 (H6): cliente sem vendedor é visível para administrador e gerente; supervisor e vendedor não', () => {
+    expect(veClienteSemVendedor({ id: 'x', perfil: 'administrador' })).toBe(true);
+    expect(veClienteSemVendedor(ger)).toBe(true);
+    expect(veClienteSemVendedor(sup)).toBe(false);
+    expect(veClienteSemVendedor({ id: 'x', perfil: 'vendedor' })).toBe(false);
   });
   it('RN-CAD-21: o movimento sai de (de, para): acrescentar, retirar ou transferir; de igual a para é recusado', () => {
     expect(movimentoDaTroca(null, B)).toEqual({ ok: true, movimento: 'acrescentar' });

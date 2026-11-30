@@ -146,6 +146,8 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
     const doGerente = (lista.corpo.itens as { id: string }[]).map((c) => c.id);
     expect(doGerente).toEqual(expect.arrayContaining([ids.c1, ids.c3]));
     expect(doGerente).not.toContain(caio.corpo.id);
+    expect(doGerente).toContain(ids.livre); // H6: o gerente vê o cliente sem vendedor (vendedor_id IS NULL)
+    expect((await ver(A, `/clientes/${ids.livre}`)).status).toBe(200);
     expect((await ver(A, `/clientes/${caio.corpo.id}`)).status).toBe(404);
     // outro tenant: a mesma equipe (mesmos usuários) não traz cliente do tenant A, e o cliente do A é 404 no B
     const b = criarAmbiente(plugin, new Date('2026-11-30T15:00:00Z'), transacaoDe(app, B));
@@ -155,6 +157,7 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
     const listaB = (await ver(B, '/clientes')).corpo.itens as { id: string }[];
     expect(listaB.map((c) => c.id)).toEqual([cB]);
     expect((await ver(B, `/clientes/${ids.c1}`)).status).toBe(404);
+    expect((await ver(B, `/clientes/${ids.livre}`)).status).toBe(404); // o sem vendedor do tenant A não vaza para o B
     expect(((await ver(A, '/clientes')).corpo.itens as { id: string }[]).map((c) => c.id)).not.toContain(cB);
   });
 

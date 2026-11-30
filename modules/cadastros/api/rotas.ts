@@ -18,7 +18,7 @@ import {
   type NomeEventoCadastros,
 } from '../contracts';
 import {
-  aplicarMovimento, bloqueiosDeInativacao, escopoDeLeitura, planejarTransferencia, podeMexerNaCarteira,
+  aplicarMovimento, bloqueiosDeInativacao, escopoDeLeitura, planejarTransferencia, podeMexerNaCarteira, veClienteSemVendedor,
   validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
@@ -321,7 +321,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
   // ---- Clientes (RF-CAD-01) e o escopo de leitura (RN-CORE-47) ----
   /**
    * RN-CORE-47: `null` = vê todos (administrador e perfis sem equipe); senão, os ids de VENDEDOR cujos clientes o ator vê:
-   * o vendedor, os dele; gerente e supervisor, os dos vendedores da equipe (`PortaHierarquia.subordinados`). Sem a porta, 503.
+   * o vendedor, os dele; gerente e supervisor, os dos vendedores da equipe (`PortaHierarquia.subordinados`); H6: o gerente vê ainda os sem vendedor. Sem a porta, 503.
    */
   const vendedoresVisiveis = async (r: Repositorios, s: Sessao): Promise<readonly string[] | null> => {
     const ator = { id: s.usuario_id, perfil: s.perfil };
@@ -337,7 +337,9 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
   };
   const clienteVisivel = async (r: Repositorios, s: Sessao, cli: Cliente): Promise<boolean> => {
     const ids = await vendedoresVisiveis(r, s);
-    return ids === null || (cli.vendedor_id !== null && ids.includes(cli.vendedor_id));
+    if (ids === null) return true;
+    if (cli.vendedor_id === null) return veClienteSemVendedor({ id: s.usuario_id, perfil: s.perfil });
+    return ids.includes(cli.vendedor_id);
   };
   rotas.push(...rotasCrud(deps, {
     tabela: 'cliente', caminho: '/clientes', editar: 'cadastros.cliente.editar', dados: ClienteDados, atualizacao: ClienteAtualizacao,
@@ -348,7 +350,8 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
     async escopo(r, s) {
       const ids = await vendedoresVisiveis(r, s);
-      return ids === null ? {} : { vendedor_ids: ids };
+      // H6: o gerente vê também os clientes sem vendedor; o supervisor, só a equipe
+      return ids === null ? {} : { vendedor_ids: ids, incluir_sem_vendedor: veClienteSemVendedor({ id: s.usuario_id, perfil: s.perfil }) };
     },
     visivel: clienteVisivel,
     validar: (r, cli, parcial) => validarCliente(r, cli, parcial),

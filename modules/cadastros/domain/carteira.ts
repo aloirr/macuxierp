@@ -88,6 +88,11 @@ export function escopoDeLeitura(ator: AtorCarteira): EscopoDeLeitura {
   return 'tudo';
 }
 
+/** RN-CORE-47 (H6): cliente sem vendedor aparece para quem vê tudo e para o gerente; supervisor e vendedor não o veem. */
+export function veClienteSemVendedor(ator: AtorCarteira): boolean {
+  return escopoDeLeitura(ator) === 'tudo' || ator.perfil === 'gerente';
+}
+
 export type MovimentoDeTroca = 'transferir' | 'acrescentar' | 'retirar';
 export type ResultadoMovimentoCarteira = { ok: true; movimento: MovimentoDeTroca } | { ok: false; violacao: Violacao };
 

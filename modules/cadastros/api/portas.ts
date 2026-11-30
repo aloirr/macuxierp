@@ -14,6 +14,8 @@ import type { ConsultaUsoCadastros } from './zeragem-portas';
 export type FiltroLista = ListaConsulta & {
   /** Escopo da carteira do vendedor (D7): só clientes destes vendedores. */
   vendedor_ids?: readonly string[];
+  /** RN-CORE-47 (H6): com `vendedor_ids`, inclui também os clientes sem vendedor (gerente). */
+  incluir_sem_vendedor?: boolean;
 };
 
 export interface RepoSimples<E extends { id: string }, D> {

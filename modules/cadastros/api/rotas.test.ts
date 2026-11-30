@@ -400,6 +400,16 @@ describe('carteira do vendedor (D7)', () => {
     const { t } = await cenario();
     expect((await t.chamar('GET', '/clientes', { sessao: adm })).corpo.itens).toHaveLength(3);
   });
+  it('RN-CORE-47 (H6): o gerente vê o cliente sem vendedor além da equipe; o supervisor não; o administrador vê; o vendedor não', async () => {
+    const { t, cA, cB, semDono } = await cenario();
+    const ids = async (sessao: typeof gerente) => ((await t.chamar('GET', '/clientes', { sessao })).corpo.itens as { id: string }[]).map((c) => c.id).sort();
+    expect(await ids(gerente)).toEqual([cA, cB, semDono].sort());
+    expect((await t.chamar('GET', `/clientes/${semDono}`, { sessao: gerente })).status).toBe(200);
+    expect(await ids(adm)).toEqual([cA, cB, semDono].sort());
+    const sup = sessaoDe('supervisor', '77777777-7777-4777-8777-777777777777');
+    expect(await ids(sup)).toEqual([]);
+    expect((await t.chamar('GET', `/clientes/${semDono}`, { sessao: sup })).status).toBe(404);
+  });
   it('listas: paginação por cursor (limite, proximo_cursor e id > cursor), sem pagina, por_pagina nem total', async () => {
     const { t, cA, cB, semDono } = await cenario();
     const todos = [cA, cB, semDono].sort();
