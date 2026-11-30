@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { PAGINAS_REGISTRADAS, paginaDaRota } from './paginas';
+import { ROTAS_BKO, ROTA_LICENCAS, paraInterna, paraPublica, redirecionamentosBko, tituloBko } from './rotas-bko';
+import { abaDaUrl, urlDaAba } from './abas-integracao';
+import { SECOES_PARAMETROS, rotaParametros, secaoDeParametros } from './parametros';
+
+/** Resolve a rota antiga como o Next: primeiro `source` que casa (`:resto*` = zero ou mais segmentos). */
+function seguir(caminho: string): string | undefined {
+  for (const r of redirecionamentosBko()) {
+    const base = r.source.replace('/:resto*', '');
+    if (r.source.endsWith('/:resto*') ? caminho === base || caminho.startsWith(`${base}/`) : caminho === base) {
+      const resto = r.source.endsWith('/:resto*') ? caminho.slice(base.length) : '';
+      return r.destination.replace('/:resto*', '') + resto;
+    }
+  }
+  return undefined;
+}
+
+describe('T-0152: rotas do BKO (pública × interna)', () => {
+  it('cada rota interna é de uma página registrada, e a pública vai para Empresa ou Acesso', () => {
+    for (const r of ROTAS_BKO) {
+      expect(paginaDaRota(r.interna), r.interna).toBeDefined();
+      expect(r.publica).toMatch(/^\/(empresa|acesso)\//);
+    }
+    expect(PAGINAS_REGISTRADAS.length).toBeGreaterThan(0);
+  });
+
+  it('vai e volta, com o que vem depois (novo, detalhe, lotes) e o `?`', () => {
+    expect(paraPublica('/core/empresa')).toBe('/empresa/dados-cadastrais');
+    expect(paraPublica('/core/empresa/ambiente-fiscal')).toBe('/empresa/dados-cadastrais/ambiente-fiscal');
+    expect(paraPublica('/core/usuarios/novo')).toBe('/acesso/usuarios/novo');
+    expect(paraPublica('/core/usuarios?busca=ana&editar=1')).toBe('/acesso/usuarios?busca=ana&editar=1');
+    expect(paraPublica('/integracao-fdv/integracao-fdv/lotes')).toBe('/empresa/integracao/lotes');
+    expect(paraInterna('/acesso/usuarios/perfis')).toBe('/core/perfis');
+    expect(paraInterna('/acesso/usuarios/novo')).toBe('/core/usuarios/novo');
+    expect(paraInterna('/acesso/auditoria?de=2026-11-01')).toBe('/core/auditoria?de=2026-11-01');
+    for (const r of ROTAS_BKO) expect(paraInterna(paraPublica(r.interna))).toBe(r.interna);
+  });
+
+  it('rota fora da tabela volta igual; prefixo parcial de segmento não casa', () => {
+    expect(paraPublica('/pedido/pedidos')).toBe('/pedido/pedidos');
+    expect(paraInterna('/cadastros/equipe')).toBe('/cadastros/equipe');
+    expect(paraPublica('/core/empresas-x')).toBe('/core/empresas-x');
+  });
+
+  it('o título do shell só vale na rota exata', () => {
+    expect(tituloBko('/core/empresa')).toBe('Dados cadastrais');
+    expect(tituloBko('/core/empresa/ambiente-fiscal')).toBeUndefined();
+    expect(tituloBko('/integracao-fdv/integracao-fdv')).toBe('Integração');
+  });
+});
+
+describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
+  it('todos permanentes (308) e sem destino repetido da origem', () => {
+    for (const r of redirecionamentosBko()) {
+      expect(r.permanent).toBe(true);
+      expect(r.destination).not.toBe(r.source);
+    }
+  });
+  it.each([
+    ['/licencas', ROTA_LICENCAS],
+    ['/core/licencas', ROTA_LICENCAS],
+    ['/core/empresa', '/empresa/dados-cadastrais'],
+    ['/core/empresa/ambiente-fiscal', '/empresa/dados-cadastrais/ambiente-fiscal'],
+    ['/core/usuarios', '/acesso/usuarios'],
+    ['/core/usuarios/novo', '/acesso/usuarios/novo'],
+    ['/core/perfis', '/acesso/usuarios/perfis'],
+    ['/core/auditoria', '/acesso/auditoria'],
+    ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
+    ['/integracao-fdv/integracao-fdv/lotes', '/empresa/integracao/lotes'],
+  ])('%s -> %s', (antiga, nova) => {
+    expect(seguir(antiga)).toBe(nova);
+  });
+  it('o que não mudou de lugar não redireciona (pedido, cadastros e o /config do time)', () => {
+    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/cadastros/equipe', '/config', '/config/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
+  });
+});
+
+describe('T-0152: abas da Integração e seções de Parâmetros', () => {
+  it('a aba vem da URL; inválida ou ausente cai no Conector (onde mora o monitor do FDV)', () => {
+    expect(abaDaUrl('api')).toBe('api');
+    expect(abaDaUrl('conector')).toBe('conector');
+    expect(abaDaUrl('x')).toBe('conector');
+    expect(abaDaUrl(null)).toBe('conector');
+    expect(urlDaAba('/empresa/integracao', 'api')).toBe('/empresa/integracao?aba=api');
+  });
+  it('sete seções, slugs únicos, cada uma de um módulo (a licença do dono)', () => {
+    expect(SECOES_PARAMETROS.map((s) => s.rotulo)).toEqual(['Geral', 'Vendas e pedido', 'Faturamento e NF-e', 'Fiscal', 'Integração', 'Cadastros', 'Carteira']);
+    expect(new Set(SECOES_PARAMETROS.map((s) => s.slug)).size).toBe(SECOES_PARAMETROS.length);
+    expect(rotaParametros('carteira')).toBe('/parametros/carteira');
+    expect(secaoDeParametros('carteira')?.modulo).toBe('cadastros');
+    expect(secaoDeParametros('nao-existe')).toBeUndefined();
+  });
+});

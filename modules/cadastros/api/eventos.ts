@@ -97,6 +97,27 @@ export async function republicarItensDaTabela(c: ContextoRota, r: Repositorios, 
   } while (cursor);
 }
 
+type ResumoDeUsuario = { id: string; nome: string; external_id: string | null };
+
+/** ADR 0025 (§5.3): o vendedor sai com o supervisor e o gerente do momento (`null` = sem superior), para o FDV receber a hierarquia. */
+export const eventoVendedor = (v: { id: string; inativo: boolean }, h: { supervisor: ResumoDeUsuario | null; gerente: ResumoDeUsuario | null }): EventoPronto =>
+  pronto('cadastros.vendedor.alterado@1', v.id, { ...v, inativo: v.inativo, supervisor: h.supervisor, gerente: h.gerente });
+
+/** `cadastros.carteira.alterada@2` (`agregado_id` = lote) e, só para `de` e `para` existentes, o `@1` de cada vendedor de origem. */
+export function eventosCarteira(p: {
+  lote_id: string;
+  movimento: 'transferir' | 'acrescentar' | 'retirar';
+  para: string | null;
+  itens: readonly { cliente_id: string; de: string | null }[];
+}): EventoPronto[] {
+  const evs: EventoPronto[] = [pronto('cadastros.carteira.alterada@2', p.lote_id, { lote_id: p.lote_id, movimento: p.movimento, para: p.para, itens: p.itens })];
+  if (p.para === null) return evs;
+  const porOrigem = new Map<string, string[]>();
+  for (const i of p.itens) if (i.de !== null) porOrigem.set(i.de, [...(porOrigem.get(i.de) ?? []), i.cliente_id]);
+  for (const [de, cliente_ids] of porOrigem) evs.push(pronto('cadastros.carteira.alterada@1', p.para, { de, para: p.para, cliente_ids }));
+  return evs;
+}
+
 /** Grava o evento pronto na outbox da transação do consumidor, herdando tenant e request_id do evento que o causou (ator `sistema`). */
 export async function gravarProntoNaOutbox(outbox: Outbox, tx: Transacao, causa: Pick<EnvelopeEvento, 'tenant_id' | 'request_id'>, ev: EventoPronto, agora: Date): Promise<void> {
   await outbox.gravar(tx, criarEvento({ nome: ev.nome, tenant_id: causa.tenant_id, agregado_id: ev.agregado_id, ator: 'sistema', request_id: causa.request_id, payload: ev.payload }, agora));

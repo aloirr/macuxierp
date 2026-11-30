@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  avaliarTrocaDePerfilComCarteira, escopoDaCarteira, escopoDeLeitura, movimentoDaTroca, podeMexerNaCarteira, planejarTransferencia, vendedorExternoFdv, vincularVendedorFdv,
+  avaliarTrocaDePerfilComCarteira, escopoDaCarteira, escopoDeLeitura, movimentoDaTroca, planejarMovimentoCarteira, podeMexerNaCarteira, planejarTransferencia, vendedorExternoFdv, vincularVendedorFdv,
 } from './carteira';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -116,5 +116,37 @@ describe('hierarquia da carteira (ADR 0025)', () => {
     expect(avaliarTrocaDePerfilComCarteira({ perfil_atual: 'vendedor', perfil_novo: 'supervisor', clientes_na_carteira: 0 }).ok).toBe(true);
     expect(avaliarTrocaDePerfilComCarteira({ perfil_atual: 'vendedor', perfil_novo: 'vendedor', clientes_na_carteira: 3 }).ok).toBe(true);
     expect(avaliarTrocaDePerfilComCarteira({ perfil_atual: 'gerente', perfil_novo: 'leitura', clientes_na_carteira: 3 }).ok).toBe(true);
+  });
+});
+
+describe('plano do movimento da carteira (ADR 0025 §5.3.1, RN-CAD-21)', () => {
+  const atuais = new Map<string, string | null>([[C1, A], [C2, A], ['c3', B], ['c4', null]]);
+  const base = { vendedor: A, carteira: [C1, C2], atuais };
+  it('RN-CAD-21: transferir sem lista leva a carteira inteira de origem para o destino', () => {
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'transferir', destino: B })).toEqual({
+      ok: true, movimento: 'transferir', para: B, itens: [{ cliente_id: C1, de: A }, { cliente_id: C2, de: A }],
+    });
+  });
+  it('RN-CAD-21: transferir cliente que não está na carteira de origem é recusado', () => {
+    const r = planejarMovimentoCarteira({ ...base, movimento: 'transferir', destino: B, cliente_ids: ['c3'] });
+    expect(r).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'cliente_ids' } });
+  });
+  it('RN-CAD-21: o destino é a própria carteira, ou a carteira de origem está vazia, é recusado', () => {
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'transferir', destino: A })).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'para' } });
+    expect(planejarMovimentoCarteira({ ...base, carteira: [], movimento: 'transferir', destino: B })).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'cliente_ids' } });
+  });
+  it('RN-CAD-21: retirar deixa o cliente sem vendedor; só sai quem está na carteira', () => {
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'retirar', cliente_ids: [C2] })).toEqual({
+      ok: true, movimento: 'retirar', para: null, itens: [{ cliente_id: C2, de: A }],
+    });
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'retirar', cliente_ids: ['c4'] }).ok).toBe(false);
+  });
+  it('RN-CAD-21: acrescentar guarda o vendedor de antes (ou nulo) e ignora quem já é da carteira', () => {
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'acrescentar', cliente_ids: ['c3', 'c4', C1, 'c3'] })).toEqual({
+      ok: true, movimento: 'acrescentar', para: A, itens: [{ cliente_id: 'c3', de: B }, { cliente_id: 'c4', de: null }],
+    });
+  });
+  it('RN-CAD-21: acrescentar cliente inexistente é recusado', () => {
+    expect(planejarMovimentoCarteira({ ...base, movimento: 'acrescentar', cliente_ids: ['nao-existe'] })).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'cliente_ids' } });
   });
 });

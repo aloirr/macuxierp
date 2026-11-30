@@ -32,6 +32,10 @@ export interface ConsultaCadastrosParaPedido {
   saldos(tx: Transacao, filial_id: string, produto_ids: readonly string[]): Promise<SaldoEstoque[]>;
   condicao(tx: Transacao, id: string): Promise<CondicaoPagamento | null>;
   vendedorDoUsuario(tx: Transacao, usuario_id: string): Promise<string | null>;
+  /** ADR 0025 §5.4: o usuário do vendedor (`cadastros.vendedor.usuario_id`), inclusive o vendedor inativo; `null` = não existe. */
+  usuarioDoVendedor(tx: Transacao, vendedor_id: string): Promise<string | null>;
+  /** RN-CORE-47: os vendedores ligados a estes usuários (a equipe), inclusive inativos; usuário que não é vendedor fica fora. */
+  vendedoresDosUsuarios(tx: Transacao, usuario_ids: readonly string[]): Promise<string[]>;
 }
 
 export function criarConsultaParaPedido(repositorios: (tx: Transacao) => Repositorios): ConsultaCadastrosParaPedido {
@@ -72,6 +76,12 @@ export function criarConsultaParaPedido(repositorios: (tx: Transacao) => Reposit
     condicao: async (tx, id) => (await repositorios(tx).condicoesPagamento.obter(id)) ?? null,
     async vendedorDoUsuario(tx, usuario_id) {
       return (await repositorios(tx).vendedores.idsDoUsuario(usuario_id))[0] ?? null;
+    },
+    async usuarioDoVendedor(tx, vendedor_id) {
+      return (await repositorios(tx).vendedores.usuariosDosVendedores([vendedor_id])).get(vendedor_id) ?? null;
+    },
+    async vendedoresDosUsuarios(tx, usuario_ids) {
+      return [...(await repositorios(tx).vendedores.vendedoresDosUsuarios(unicos(usuario_ids))).values()];
     },
   };
 }

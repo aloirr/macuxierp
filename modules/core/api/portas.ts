@@ -94,6 +94,19 @@ export interface LinhaExportacao {
   expira_em: Date | null;
 }
 
+/** T-0153 (RN-CORE-50): notificação da empresa com a leitura do usuário da sessão; a retirada nem sai do repositório. */
+export interface LinhaNotificacao {
+  id: string;
+  tipo: string;
+  titulo: string;
+  texto: string;
+  link: string | null;
+  publicado_em: Date;
+  lida: boolean;
+  /** Texto opaco `<microssegundos>.<id>` montado no SQL (sem perder os microssegundos de `publicado_em`). */
+  cursor: string;
+}
+
 export interface RepositorioCore {
   empresa(tx: Transacao): Promise<LinhaEmpresa | null>;
   /** token: 0 linhas = null */
@@ -142,6 +155,15 @@ export interface RepositorioCore {
 
   parametros(tx: Transacao): Promise<{ chave: string; valor: unknown }[]>;
   gravarParametro(tx: Transacao, chave: string, valor: unknown, agora: Date): Promise<string>;
+
+  /** T-0153: vivas da empresa, da mais nova para a mais antiga, a partir do cursor opaco (exclusivo); a rota pede `limite + 1`. */
+  notificacoes(tx: Transacao, f: { usuario_id: string; cursor: string | null; limite: number }): Promise<LinhaNotificacao[]>;
+  /** RN-CORE-50: vivas ainda não lidas pelo usuário (a retirada não conta). */
+  contarNotificacoesNaoLidas(tx: Transacao, usuarioId: string): Promise<number>;
+  /** `false` = não existe, é de outra empresa ou foi retirada (404). Repetir não muda nada (ON CONFLICT DO NOTHING). */
+  marcarNotificacaoLida(tx: Transacao, p: { id: string; usuario_id: string; agora: Date }): Promise<boolean>;
+  /** RN-CORE-50: só as do próprio usuário; devolve quantas passaram a lidas. */
+  marcarNotificacoesLidas(tx: Transacao, p: { usuario_id: string; agora: Date }): Promise<number>;
 }
 
 export interface DadosPfx {

@@ -6,6 +6,7 @@ import {
   definirRotaPlataforma,
   executarPlataforma,
   executarPlataformaPorEtapa,
+  permiteAcaoPlataforma,
   type BancoPlataforma,
   type BancoTenantPlataforma,
   type SessaoPlataforma,
@@ -44,6 +45,14 @@ describe('rotas de plataforma (ADR 0012): superadmin no lugar de perfil + licen�
 
   it('as ações são do prefixo plataforma.* e nunca se confundem com as ações de tenant', () => {
     for (const a of ACOES_PLATAFORMA) expect(a.startsWith('plataforma.')).toBe(true);
+  });
+
+  it('RN-CORE-49 (T-0153): ver e publicar comunicados do sino são ações de plataforma só do superadministrador', () => {
+    for (const a of ['plataforma.notificacao.ver', 'plataforma.notificacao.publicar'] as const) {
+      expect(ACOES_PLATAFORMA).toContain(a);
+      expect(permiteAcaoPlataforma('superadmin', a)).toBe(true);
+      expect(permiteAcaoPlataforma('consulta_equipe', a)).toBe(false);
+    }
   });
 
   it('revelar o e-mail do 1º admin é ação explícita e auditada (T-0050)', () => {

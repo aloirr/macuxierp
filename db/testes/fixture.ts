@@ -76,6 +76,16 @@ INSERT INTO core.aviso_a1 (tenant_id, certificado_id, filial_id, valido_ate, dia
 INSERT INTO core.ambiente_fiscal (tenant_id, filial_id) VALUES ('${id}', '${t.filial}');
 INSERT INTO core.parametro (tenant_id, chave, valor) VALUES ('${id}', 'fuso', '"America/Manaus"');
 INSERT INTO core.exportacao (tenant_id, pedido_por) VALUES ('${id}', '${t.usuario}');
+-- Sino (0101, T-0153): só no banco que já tem a tabela (os testes que param antes da 0101 usam a mesma massa).
+DO $$
+BEGIN
+  IF to_regclass('core.notificacao') IS NOT NULL THEN
+    INSERT INTO core.notificacao (tenant_id, publicacao_id, tipo, titulo)
+      VALUES ('${id}', gen_random_uuid(), 'aviso', 'Aviso fictício');
+    INSERT INTO core.notificacao_leitura (tenant_id, notificacao_id, usuario_id)
+      SELECT tenant_id, id, '${t.usuario}' FROM core.notificacao WHERE tenant_id = '${id}';
+  END IF;
+END $$;
 INSERT INTO cadastros.filial (id, tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf,
   cep, padrao, emissora, nfe_serie, nfe_numero_inicial)
   VALUES ('${t.filial}', '${id}', '12345678000195', 'Filial ${t.slug}', '3', 'Rua A', '1', 'Centro', '1302603', 'AM',
