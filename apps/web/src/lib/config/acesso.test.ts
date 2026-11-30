@@ -42,6 +42,8 @@ describe('Acesso: equipe da Macuxi ERP (decisão 144 B, só leitura)', () => {
   it('aviso depois de voltar à lista: só as chaves conhecidas valem', () => {
     expect(avisoEquipe('criado')).toBe('Usuário criado.');
     expect(avisoEquipe('inativado')).toBe('Usuário inativado.');
+    expect(avisoEquipe('promovido')).toBe('Perfil alterado. O usuário precisa entrar novamente.');
+    expect(avisoEquipe('perfil')).toBeNull(); // o rebaixamento usa só "Usuário atualizado."
     expect(avisoEquipe('<script>')).toBeNull();
     expect(avisoEquipe('toString')).toBeNull();
     expect(avisoEquipe(undefined)).toBeNull();

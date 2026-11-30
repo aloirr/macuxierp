@@ -23,8 +23,13 @@ export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
  * Acesso (T-0140-B): grupo depois de Integrações, com Usuários e Auditoria (a Auditoria só para o Administrador da plataforma).
  * O grupo existe para os dois perfis (a Consulta de equipe vê só Usuários).
  */
-export const ITEM_USUARIOS: ItemConfig = { rotulo: 'Usuários', href: '/config/acesso' };
-export const ITEM_AUDITORIA: ItemConfig = { rotulo: 'Auditoria', href: '/config/acesso/auditoria' };
+/** Rotas do Acesso, escritas aqui uma vez. */
+export const ROTA_ACESSO = '/config/acesso';
+export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}/novo`;
+export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}/${id}`;
+export const ROTA_AUDITORIA = `${ROTA_ACESSO}/auditoria`;
+export const ITEM_USUARIOS: ItemConfig = { rotulo: 'Usuários', href: ROTA_ACESSO };
+export const ITEM_AUDITORIA: ItemConfig = { rotulo: 'Auditoria', href: ROTA_AUDITORIA };
 export const GRUPO_ACESSO: GrupoConfig = { id: 'acesso', rotulo: 'Acesso', itens: [ITEM_USUARIOS, ITEM_AUDITORIA], subgrupos: [] };
 
 /** Todos os grupos na ordem do menu, depois de Empresas. */

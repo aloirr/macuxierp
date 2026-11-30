@@ -108,7 +108,7 @@ let logWeb = '';
 async function subirWeb() {
   web = spawn(process.execPath, [join(WEB, 'node_modules/next/dist/bin/next'), 'dev', '--port', String(PORTA), '--hostname', '127.0.0.1'], {
     cwd: WEB,
-    env: { ...process.env, MACUXIERP_API_URL: `http://127.0.0.1:${PORTA_API}`, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development' },
+    env: { ...process.env, MACUXIERP_API_URL: `http://127.0.0.1:${PORTA_API}`, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development', MACUXI_E2E: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
@@ -170,12 +170,13 @@ try {
     await p.getByRole('button', { name: 'Criar usuário' }).click();
     await p.getByText('Este e-mail já está em uso na equipe').waitFor();
     confere(true, `${l}: e-mail repetido (409) fica junto do campo e o cadastro continua aberto`);
+    await foto(p, 'novo-email-em-uso', l, a);
     await p.locator('input[type="email"]').fill('nilda@example.com');
     await p.getByLabel('Perfil').selectOption('consulta_equipe');
     await p.getByRole('button', { name: 'Criar usuário' }).click();
     await p.getByTestId('senha-provisoria').waitFor();
     confere((await p.getByTestId('senha-provisoria').innerText()) === SENHA, `${l}: a senha provisória aparece uma vez, no diálogo`);
-    confere((await p.getByText('canal protegido').count()) === 1, `${l}: aviso de entregar ao titular por canal protegido`);
+    confere((await p.getByText('canal seguro').count()) === 1, `${l}: aviso de entregar por canal seguro`);
     if (l === 1366 && PRINTS) await p.screenshot({ path: join(PRINTS, `senha-provisoria-${l}x${a}.png`) });
     await p.getByRole('button', { name: 'Já entreguei' }).click();
     await p.waitForURL('**/config/acesso?aviso=criado');

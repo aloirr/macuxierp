@@ -1,7 +1,7 @@
-import { formatarDataHora, FUSO_PADRAO, ROTULO_PERFIL_PLATAFORMA, type PerfilPlataforma, type SituacaoEquipe, type UsuarioEquipe } from '@macuxierp/platform-sdk';
+import { formatarDataHora, FUSO_PADRAO, PerfilPlataforma, ROTULO_PERFIL_PLATAFORMA, type SituacaoEquipe, type UsuarioEquipe } from '@macuxierp/platform-sdk';
 
-export { CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_ULTIMO_ADMIN_EQUIPE, ROTULO_PERFIL_PLATAFORMA, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, UsuarioEquipe } from '@macuxierp/platform-sdk';
-export type { PerfilPlataforma } from '@macuxierp/platform-sdk';
+export { ROTULO_PERFIL_PLATAFORMA, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, UsuarioEquipe } from '@macuxierp/platform-sdk';
+export { PerfilPlataforma };
 
 /** Acesso da Config (T-0140-B): a equipe da Macuxi ERP; o contrato é do platform-sdk. */
 
@@ -17,7 +17,7 @@ export const TOM_SITUACAO_EQUIPE: Readonly<Record<SituacaoEquipe, string>> = {
 export const ultimoAcessoTexto = (iso: string | null): string => (iso === null ? '—' : formatarDataHora(iso, FUSO_PADRAO));
 
 /** Os dois perfis predefinidos, na ordem da tela. */
-export const PERFIS_EQUIPE: readonly PerfilPlataforma[] = ['superadmin', 'consulta_equipe'];
+export const PERFIS_EQUIPE: readonly PerfilPlataforma[] = PerfilPlataforma.options;
 
 /** Só o Administrador da plataforma gere a equipe; sem `perfil` (API anterior), a tela segue só leitura. */
 export const ehAdministrador = (perfil: PerfilPlataforma | undefined): boolean => perfil === 'superadmin';
@@ -34,7 +34,7 @@ export function filtrarEquipe(usuarios: readonly UsuarioEquipe[], termo: string)
 export const AVISOS_EQUIPE = Object.freeze({
   criado: 'Usuário criado.',
   editado: 'Usuário atualizado.',
-  perfil: 'Perfil alterado. Se o usuário virou Administrador, ele precisa entrar novamente.',
+  promovido: 'Perfil alterado. O usuário precisa entrar novamente.',
   inativado: 'Usuário inativado.',
   reativado: 'Usuário reativado.',
 } as const);

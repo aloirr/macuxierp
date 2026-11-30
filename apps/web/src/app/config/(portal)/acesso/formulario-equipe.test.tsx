@@ -54,7 +54,7 @@ describe('edição (e-mail fixo)', () => {
     expect(i).not.toContain('mx-botao-destrutivo');
   });
   it('a caixa de erro fica oculta até haver mensagem (a recusa do último administrador a preenche sem fechar o cadastro)', () => {
-    expect(h).toMatch(/<p class="erro" role="alert" tabindex="-1" hidden=""><\/p>/);
+    expect(h).toMatch(/<p class="erro erro-pagina" role="alert" tabindex="-1" hidden=""><\/p>/);
   });
 });
 

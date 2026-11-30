@@ -3,6 +3,7 @@ import { CriarUsuarioEquipeEntrada, EditarUsuarioEquipeEntrada, PADRAO_UUID, Sit
 import { revalidatePath } from 'next/cache';
 import { criarUsuarioEquipe, editarUsuarioEquipe, situacaoUsuarioEquipe } from '@/lib/config/api';
 import { EQUIPE_NAO_ENCONTRADA, USUARIO_DADO_RECUSADO } from '@/lib/config/erros';
+import { ROTA_ACESSO } from '@/lib/config/menu-config';
 import { executarConfig, falha } from '@/lib/config/executar';
 
 /**
@@ -10,7 +11,7 @@ import { executarConfig, falha } from '@/lib/config/executar';
  * nunca decide permissão: o 403 da API vale. A senha provisória sai só no `valor` da resposta de `criarEquipeAcao`: nada de log,
  * URL ou armazenamento, e a repetição da Idempotency-Key não cria outra conta nem reexibe a senha.
  */
-const atualizar = () => revalidatePath('/config/acesso');
+const atualizar = () => revalidatePath(ROTA_ACESSO);
 
 const MSG: Readonly<Record<string, string>> = {
   nome: 'Informe o nome, de 2 a 80 caracteres.',
