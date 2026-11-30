@@ -25,6 +25,6 @@ export {
 } from './precos';
 export { PARAMETROS_CADASTROS } from './parametros';
 export {
-  AGRUPAR_PRAZOS_POR, CAMPO_PRAZO_MEDIO_DO_CLIENTE, FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, adicionarParcela, agruparPrazosPorForma, corpoDoPatchDoPrazo, formularioDoPrazo, formularioPrazoVazio, maxParcelasDaForma, montarPrazo, podeAdicionarParcela, podeRemoverParcela,
+  AGRUPAR_PRAZOS_POR, CAMPO_PRAZO_MEDIO_DO_CLIENTE, ROTULO_AJUSTE_PCT, ROTULO_AJUSTE_PCT_NA_LISTA, ajusteBpDoTexto, ajusteNaLista, ajusteTextoDoBp, FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, adicionarParcela, agruparPrazosPorForma, corpoDoPatchDoPrazo, formularioDoPrazo, formularioPrazoVazio, maxParcelasDaForma, montarPrazo, podeAdicionarParcela, podeRemoverParcela,
   prazoMedioDoCliente, prazoMedioNaLista, removerParcela, rotuloDaForma, rotulosDasParcelas, trocarForma, type ErrosDoPrazo, type FormularioPrazo, type GrupoDePrazos, type PrazoNaLista,
 } from './prazos';
