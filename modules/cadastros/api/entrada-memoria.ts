@@ -102,7 +102,7 @@ export class EntradaMemoria implements RepositorioEntrada {
 
   async concluir(id: string, r: Parameters<RepositorioEntrada['concluir']>[1], agora: Date): Promise<void> {
     const l = this.lotes.find((x) => x.id === id) as LoteMemoria;
-    Object.assign(l, { estado: r.estado, com_erro: r.com_erro, contagens: { ...r.contagens }, erros: [...r.erros], cursor: r.cursor, corpo: null, concluido_em: agora });
+    Object.assign(l, { estado: r.estado, com_erro: r.com_erro, contagens: { ...r.contagens, ...(r.avisos && r.avisos.length > 0 ? { avisos: r.avisos } : {}) }, erros: [...r.erros], cursor: r.cursor, corpo: null, concluido_em: agora });
   }
 
   async falhar(id: string, codigo: string, agora: Date): Promise<void> {

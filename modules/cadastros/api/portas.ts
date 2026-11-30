@@ -4,7 +4,7 @@
  */
 import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
 import type {
-  Cliente, ClienteDados, Contato, ContatoItem, CondicaoPagamento, CondicaoPagamentoDados, EnderecoCliente,
+  CatalogoNo, CatalogoNoDados, Cliente, ClienteDados, Contato, ContatoItem, CondicaoPagamento, CondicaoPagamentoDados, EnderecoCliente,
   EnderecoClienteItem, Filial, FilialDados, ListaConsulta, MovimentoEstoque, OficialConsulta, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto,
   ProdutoDados, SaldoEstoque, SaldoEstoqueItem, EstoqueConsulta, TabelaPreco, TabelaPrecoDados, UnidadeDados, UnidadeItem, Vendedor, VendedorDados,
 } from '../contracts';
@@ -65,6 +65,34 @@ export interface RepoProdutos extends RepoSimples<Produto, ProdutoDados> {
   porIds(ids: readonly string[]): Promise<Produto[]>;
   /** Unidades alternativas ativas dos produtos, em lote. */
   unidadesDe(ids: readonly string[]): Promise<{ produto_id: string; unidade: string; fator: number }[]>;
+}
+
+/** Nó do catálogo na lista em árvore: o nó e quantos produtos ativos apontam para ele. */
+export type CatalogoNoComProdutos = CatalogoNo & { produtos: number };
+
+/**
+ * Árvore do catálogo (T-0146, RN-CAD-18). `inativo` = `ativo = false` (o nó segue visível); o nó excluído (`deleted_at`) sai de todas as
+ * leituras. As regras (níveis, ciclo, folha) são do `domain/catalogo`; o repositório só grava o que a rota decidiu.
+ */
+export interface RepoCatalogo {
+  /** Todos os nós não excluídos, ativos e inativos, com a contagem de produtos, por nível, ordem e nome. */
+  listar(): Promise<CatalogoNoComProdutos[]>;
+  obter(id: string): Promise<CatalogoNo | null>;
+  porExternalId(externalId: string): Promise<CatalogoNo | null>;
+  porCodigo(codigo: string): Promise<CatalogoNo | null>;
+  /** Lança `ErroApi` 409 se o código ou o external_id já existir. */
+  inserir(dados: CatalogoNoDados & { nivel: number }): Promise<CatalogoNo>;
+  atualizar(id: string, parcial: Partial<Pick<CatalogoNoDados, 'codigo' | 'nome' | 'ordem' | 'external_id'>>): Promise<CatalogoNo | null>;
+  /** Troca o pai (`null` = raiz) e soma `deltaNivel` ao nível do nó e de toda a descendência. */
+  mover(id: string, paiId: string | null, deltaNivel: number): Promise<void>;
+  definirAtivo(id: string, ativo: boolean): Promise<CatalogoNo | null>;
+  /** Exclui (`deleted_at`): a rota só chama sem filhos e sem produto. */
+  excluir(id: string): Promise<void>;
+  temFilhos(id: string): Promise<boolean>;
+  /** Produtos (não excluídos) que apontam para o nó. */
+  contarProdutos(id: string): Promise<number>;
+  /** O nó e seus ancestrais, do nó até a raiz (vazio se não existir). */
+  cadeia(id: string): Promise<CatalogoNo[]>;
 }
 
 export interface RepoTabelasPreco extends RepoSimples<TabelaPreco, TabelaPrecoDados> {
@@ -136,7 +164,7 @@ export interface RepoOficiais {
 
 /** Cadastros que as linhas da carga referenciam por `external_id` (D13). */
 /** Cadastros que as linhas da carga referenciam por `external_id` (D13); a forma de pagamento não é tabela própria. */
-export type AlvoExterno = 'filial' | 'vendedor' | 'condicao_pagamento' | 'produto' | 'tabela_preco' | 'cliente';
+export type AlvoExterno = 'catalogo_no' | 'filial' | 'vendedor' | 'condicao_pagamento' | 'produto' | 'tabela_preco' | 'cliente';
 export type TabelaFilha = 'produto_unidade' | 'cliente_endereco';
 
 export interface FilhoGravado {
@@ -210,7 +238,7 @@ export interface RepoSubstituicao {
 
 /** Tabelas com `external_id` que a resolução de chaves (ADR 0010) e a guarda da RD-0317 consultam. */
 export type TabelaChave =
-  | 'cliente' | 'vendedor' | 'filial' | 'produto' | 'condicao_pagamento' | 'cliente_endereco'
+  | 'catalogo_no' | 'cliente' | 'vendedor' | 'filial' | 'produto' | 'condicao_pagamento' | 'cliente_endereco'
   | 'tabela_preco' | 'produto_unidade' | 'tabela_preco_item';
 
 /** Consultas de chave em lote (ADR 0010). Nunca filtram `deleted_at`, salvo `soAtivos` (a carga): o inativo também resolve (o pedido devolve `*_inativo`). */
@@ -228,6 +256,7 @@ export interface Repositorios {
   filiais: RepoFiliais;
   clientes: RepoClientes;
   produtos: RepoProdutos;
+  catalogo: RepoCatalogo;
   tabelasPreco: RepoTabelasPreco;
   estoque: RepoEstoque;
   condicoesPagamento: RepoSimples<CondicaoPagamento, CondicaoPagamentoDados>;

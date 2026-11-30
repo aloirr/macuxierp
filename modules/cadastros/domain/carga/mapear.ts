@@ -3,7 +3,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import {
   LinhaCliente, LinhaCondicaoPagamento, LinhaEstoque, LinhaFilial, LinhaPreco,
-  LinhaProduto, LinhaProdutoUnidade, LinhaVendedor, TipoEndereco, type EntidadeCarga, type LinhasCarga,
+  LinhaCatalogoNo, LinhaProduto, LinhaProdutoUnidade, LinhaVendedor, TipoEndereco, type EntidadeCarga, type LinhasCarga,
 } from '../../contracts';
 import { MAX_DIAS } from '../../contracts';
 import { MOTIVO_PRAZO_MEDIO } from '../condicao';
@@ -23,6 +23,19 @@ export type Registro = Readonly<Record<string, string>>;
 export interface ContextoMapeamento {
   /** Municípios vigentes da UF (a API carrega uma vez por lote). */
   municipiosDaUf(uf: string): readonly MunicipioOficial[];
+}
+
+/** T-0146: `referencia_N` (código), `marca_referencia_N` (nome) e `marca_referencia_codigo_N` (external_id da marca), N de 1 a 3; sem código, nada. */
+function referenciasDoRegistro(l: Leitor): { codigo: string; marca_nome?: string; marca_external_id?: string }[] | undefined {
+  const refs: { codigo: string; marca_nome?: string; marca_external_id?: string }[] = [];
+  for (const n of [1, 2, 3]) {
+    const codigo = l.cel(`referencia_${n}`);
+    if (codigo === undefined) continue;
+    const marca_nome = l.cel(`marca_referencia_${n}`);
+    const marca_external_id = l.cel(`marca_referencia_codigo_${n}`);
+    refs.push({ codigo, ...(marca_nome === undefined ? {} : { marca_nome }), ...(marca_external_id === undefined ? {} : { marca_external_id }) });
+  }
+  return refs.length > 0 ? refs : undefined;
 }
 
 export type ResultadoMapeamento<E extends EntidadeCarga> =
@@ -203,6 +216,14 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
       refs: limparDados({ filial: l.id('filial_external_id') }),
     });
   },
+  catalogo_no(l) {
+    return fechar<'catalogo_no'>(l, LinhaCatalogoNo, {
+      external_id: l.id('external_id'),
+      ativo: l.ativo(),
+      dados: limparDados({ codigo: l.texto('codigo', 60), nome: l.texto('nome', LIMITES.descricao120), ordem: l.conv('ordem', celulaInteiro) }),
+      refs: limparDados({ pai: l.id('pai_external_id') }),
+    });
+  },
   condicao_pagamento(l) {
     const codigoForma = l.texto('forma_codigo', LIMITES.codigo_forma);
     let tpag = l.cel('forma_tpag');
@@ -250,7 +271,11 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
         origem: l.cel('origem'),
         grupo_tributacao: l.texto('grupo_tributacao', LIMITES.grupo30),
         producao_propria: l.conv('producao_propria', celulaBooleana),
+        marca_codigo: l.texto('marca_codigo', 200),
+        aplicacao: l.texto('aplicacao', 20_000),
+        referencias: referenciasDoRegistro(l),
       }),
+      refs: limparDados({ catalogo_no: l.id('catalogo_no_external_id') }),
       desconto_maximo_bp: pct,
     });
   },

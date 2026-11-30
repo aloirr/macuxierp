@@ -2,7 +2,7 @@ import { type ClienteEnderecoHub, type ClienteHub, type FilialHub } from '@macux
 import { describe, expect, it, vi } from 'vitest';
 import type { EntidadeCarga } from '../../contracts';
 import { LAYOUT, mapearLinha } from '../carga';
-import { adaptarCliente, adaptarClienteEndereco, adaptarEstoque, adaptarFilial, adaptarForma, adaptarLote, adaptarPrazoPagamento, adaptarPreco, adaptarProduto, adaptarProdutoUnidade, adaptarVendedor, decidirChaveDaForma, tpagGuardadoDaForma, type ContextoAdaptacao } from './adaptar';
+import { adaptarCliente, adaptarCatalogoNo, adaptarClienteEndereco, adaptarEstoque, adaptarFilial, adaptarForma, adaptarLote, adaptarPrazoPagamento, adaptarPreco, adaptarProduto, adaptarProdutoUnidade, adaptarVendedor, decidirChaveDaForma, tpagGuardadoDaForma, type ContextoAdaptacao } from './adaptar';
 
 vi.mock('../carga', async (original) => {
   const m = await original<typeof import('../carga')>();
@@ -109,7 +109,7 @@ describe('T-0057 C2: adaptadores do hub-v1 só convertem a forma (a regra é do 
   it('ADR 0014 §2: titulo e nota ficam fora da fase (422 ENTIDADE_FORA_DA_FASE)', () => {
     expect(adaptarLote({ entidade: 'titulo', modo: 'delta', registros: [] }, ctx)).toEqual({
       ok: false, status: 422, codigo: 'ENTIDADE_FORA_DA_FASE',
-      motivo: 'Entidade não aceita: envie filial, vendedor, forma e prazo de pagamento, produto, unidade, preço, estoque, cliente ou endereço do cliente',
+      motivo: 'Entidade não aceita: envie filial, vendedor, nó do catálogo, forma e prazo de pagamento, produto, unidade, preço, estoque, cliente ou endereço do cliente',
     });
   });
 
@@ -159,5 +159,32 @@ describe('T-0057 D1/D2 (ADR 0014, emenda de 27/11): crt da filial e ncm do produ
     expect(tpagGuardadoDaForma(forma('boleto'))).toBe('15');
     expect(tpagGuardadoDaForma(forma('CHEQUE'))).toBeNull();
     expect(forma('CHEQUE').tpag).toBe('99'); // o adaptador mantém o sentinela; quem guarda usa a função
+  });
+});
+
+describe('T-0146: catálogo na entrada', () => {
+  const prod = { external_id: 'P1', ativo: true, sku: 'S1', nome: 'Parafuso', unidade: 'UN', ncm: '22021000' };
+  it('RN-CAD-19 e RN-CAD-20: corta acima dos tetos e leva os avisos do Hub na linha', () => {
+    const r = adaptarProduto({ ...prod, aplicacao: 'a'.repeat(2100), marca_codigo: 'ACME', catalogo_no_external_id: 'N1', referencias: [{ codigo: 'A' }, { codigo: 'B' }, { codigo: 'C' }, { codigo: 'D' }], oferece_junto: ['X', 'Y', 'Z', 'W'] }, 0, ctx);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.linha.dados).toMatchObject({ marca_codigo: 'ACME', oferece_junto: ['X', 'Y', 'Z'] });
+    expect(r.linha.dados.aplicacao).toHaveLength(2000);
+    expect(r.linha.dados.referencias?.map((x) => x.codigo)).toEqual(['A', 'B', 'C']);
+    expect(r.linha.refs?.catalogo_no).toBe('N1');
+    expect(r.linha.avisos.map((a) => a.slice(0, a.indexOf(']') + 1)).sort()).toEqual(['[aplicacao_cortada]', '[oferece_junto_cortado]', '[referencias_cortadas]']);
+  });
+  it('RN-CAD-20: null e lista vazia limpam; ausente não altera', () => {
+    const limpo = adaptarProduto({ ...prod, referencias: [], oferece_junto: null, aplicacao: null }, 0, ctx);
+    expect(limpo.ok && limpo.linha.dados).toMatchObject({ referencias: [], oferece_junto: [], aplicacao: null });
+    const intacto = adaptarProduto(prod, 0, ctx);
+    expect(intacto.ok && 'oferece_junto' in intacto.linha.dados).toBe(false);
+  });
+  it('RN-CAD-18: o nó vira linha com o pai como referência (o nível vem do pai, não do payload)', () => {
+    const r = adaptarCatalogoNo({ external_id: 'N2', ativo: true, codigo: 'C2', nome: 'Filtros', pai_external_id: 'N1', nivel: 5, ordem: 3 }, 0, ctx);
+    expect(r.ok && r.linha).toMatchObject({ external_id: 'N2', dados: { codigo: 'C2', nome: 'Filtros', ordem: 3 }, refs: { pai: 'N1' } });
+  });
+  it('a entrada aceita a entidade catalogo_no', () => {
+    expect(adaptarLote({ entidade: 'catalogo_no' as never, modo: 'delta', registros: [{ external_id: 'N1', alterado_em: '2026-11-26T10:00:00.000Z', ativo: true, codigo: 'C1', nome: 'Motor', nivel: 1 }] }, ctx)).toMatchObject({ ok: true, entidade: 'catalogo_no' });
   });
 });

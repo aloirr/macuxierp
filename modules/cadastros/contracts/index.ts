@@ -128,6 +128,43 @@ export type EnderecoClienteItem = z.infer<typeof EnderecoClienteItem>;
 export const ContatoItem = Contato.extend({ id: Uuid });
 export type ContatoItem = z.infer<typeof ContatoItem>;
 
+// ---- Catálogo do produto (T-0146; RN-CAD-18 a RN-CAD-20) ----
+/** RN-CAD-18: níveis da árvore do catálogo (o gatilho da 0096 e o domain usam este número). */
+export const NIVEL_MAXIMO_CATALOGO = 8;
+/**
+ * Referência cruzada do produto (RN-CAD-19): o código do produto em outra marca. Os tetos de negócio (`LIMITES_CATALOGO` e `LIMITES_REFERENCIA`) são do `domain/catalogo` (a API recusa com 422 e a entrada corta com aviso); aqui só os de proteção.
+ */
+export const ReferenciaProduto = z.object({
+  marca_external_id: z.string().trim().min(1).max(EXTERNAL_ID_MAX).nullish(),
+  marca_nome: z.string().trim().max(500).nullish(),
+  codigo: z.string().trim().max(200),
+});
+export type ReferenciaProduto = z.infer<typeof ReferenciaProduto>;
+/** Nó da árvore do catálogo (RN-CAD-18). O `nivel` é derivado (pai + 1) e nunca vem do cliente da API. */
+export const CatalogoNoDados = z.object({
+  codigo: Texto(60),
+  nome: Texto(120),
+  /** `null` = raiz (nível 1). */
+  pai_id: Uuid.nullable().default(null),
+  ordem: z.number().int().min(0).max(1_000_000).default(0),
+  external_id: IdExterno,
+});
+export type CatalogoNoDados = z.infer<typeof CatalogoNoDados>;
+/** O pai muda só por `POST /catalogo/nos/:id/mover` (recalcula o nível da subárvore). */
+export const CatalogoNoAtualizacao = CatalogoNoDados.omit({ pai_id: true }).partial();
+export type CatalogoNoAtualizacao = z.infer<typeof CatalogoNoAtualizacao>;
+export const CatalogoNoMover = z.object({ pai_id: Uuid.nullable() });
+export type CatalogoNoMover = z.infer<typeof CatalogoNoMover>;
+export const CatalogoNo = CatalogoNoDados.extend({ id: Uuid, nivel: z.number().int().min(1).max(NIVEL_MAXIMO_CATALOGO), inativo: z.boolean().default(false) });
+export type CatalogoNo = z.infer<typeof CatalogoNo>;
+/** Nó na listagem em árvore (`GET /catalogo/nos`): com os filhos e a contagem de produtos do nó. */
+export interface CatalogoNoArvore extends CatalogoNo {
+  produtos: number;
+  filhos: CatalogoNoArvore[];
+}
+export const CatalogoNoArvore: z.ZodType<CatalogoNoArvore, z.ZodTypeDef, unknown> = z.lazy(() =>
+  CatalogoNo.extend({ produtos: z.number().int().min(0), filhos: z.array(CatalogoNoArvore) }));
+
 // ---- Produto (RF-CAD-04) ----
 export const ProdutoDados = z.object({
   codigo: Texto(60),
@@ -146,6 +183,16 @@ export const ProdutoDados = z.object({
   custo_centavos: Centavos.nullable().default(null),
   /** Fabricado pelo estabelecimento (CFOP 5101/6101) × revendido (5102/6102); T-0021. Ausente = false; aditivo no @1. */
   producao_propria: z.boolean().optional(),
+  /** T-0146, RN-CAD-18: nó do catálogo (ativo e folha); `null` limpa. A categoria do Hub é o nome do nó de nível 1. Aditivo e opcional. */
+  catalogo_no_id: Uuid.nullish(),
+  /** T-0146, RN-CAD-19: código da marca (`LIMITE_MARCA_CODIGO`; a API recusa acima). */
+  marca_codigo: z.string().trim().min(1).max(200).nullish(),
+  /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.aplicacao` caracteres (a API recusa acima; o Zod só protege). */
+  aplicacao: z.string().trim().min(1).max(20_000).nullish(),
+  /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.referencias` referências cruzadas, na ordem; ausente não altera, `[]` limpa. */
+  referencias: z.array(ReferenciaProduto).max(10).optional(),
+  /** T-0146, RN-CAD-20: `external_id` dos produtos sugeridos junto (até `LIMITES_CATALOGO.ofereceJunto`, sem o próprio e sem repetido); ausente não altera, `[]` limpa. */
+  oferece_junto: z.array(z.string().trim().min(1).max(EXTERNAL_ID_MAX)).max(20).optional(),
   external_id: IdExterno,
 });
 export type ProdutoDados = z.infer<typeof ProdutoDados>;
@@ -426,14 +473,14 @@ export type MunicipioItem = z.infer<typeof MunicipioItem>;
 // ---- Carga inicial por CSV (T-0026; docs/desenho/T-0026.md, seções 3 e 6) ----
 /** Ordem de dependência da carga (D13). */
 export const ENTIDADES_CARGA = [
-  'filial', 'vendedor', 'condicao_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente',
+  'filial', 'vendedor', 'catalogo_no', 'condicao_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente',
 ] as const;
 /**
  * Arquivos do kit fora da v1: ignorados com aviso, sem erro (D1). `forma_pagamento`, `prazo_pagamento` e `cliente_endereco`
  * deixaram de ser cargas na T-0058 (condição de pagamento e cliente com endereço são um arquivo cada): seguem ignorados, com aviso.
  */
 export const ENTIDADES_IGNORADAS = [
-  'catalogo_no', 'tabela_escalonada', 'transportadora', 'rota', 'titulo', 'nota', 'forma_pagamento', 'prazo_pagamento', 'cliente_endereco',
+  'tabela_escalonada', 'transportadora', 'rota', 'titulo', 'nota', 'forma_pagamento', 'prazo_pagamento', 'cliente_endereco',
 ] as const;
 export const EntidadeCarga = z.enum(ENTIDADES_CARGA);
 export type EntidadeCarga = z.infer<typeof EntidadeCarga>;
@@ -485,9 +532,17 @@ export const LinhaCondicaoPagamento = z.object({
     forma_external_id: IdExternoValor, forma_codigo: Texto(LIMITE_CODIGO_FORMA_PAGAMENTO), forma_nome: Texto(60), forma_tpag: z.string().regex(/^\d{2}$/),
   }).partial(),
 });
+/** T-0146, RN-CAD-18: nó do catálogo; `refs.pai` = `pai_external_id` (ausente = raiz; pai ausente no ERP fica como raiz com aviso na entrada). */
+export const LinhaCatalogoNo = z.object({
+  ...LinhaBase, ...AvisosLinha,
+  dados: z.object({ codigo: Texto(60), nome: Texto(120), ordem: z.number().int().min(0).max(1_000_000) }).partial(),
+  refs: Refs('pai'),
+});
 export const LinhaProduto = z.object({
   ...LinhaBase, ...AvisosLinha,
-  dados: ProdutoDados.omit({ external_id: true, unidade_tributavel: true, fator_tributavel: true }).partial(),
+  dados: ProdutoDados.omit({ external_id: true, unidade_tributavel: true, fator_tributavel: true, catalogo_no_id: true }).partial(),
+  /** T-0146: `catalogo_no` = `catalogo_no_external_id` (referência fraca: nó ausente = produto sem nó, com aviso). */
+  refs: Refs('catalogo_no').optional(),
   /** Pontos-base (D11 da T-0002): 12,5% = 1250. */
   desconto_maximo_bp: z.number().int().min(0).max(10_000).optional(),
 });
@@ -536,6 +591,7 @@ export const LinhaCliente = z.object({
 });
 export type LinhaFilial = z.infer<typeof LinhaFilial>;
 export type LinhaVendedor = z.infer<typeof LinhaVendedor>;
+export type LinhaCatalogoNo = z.infer<typeof LinhaCatalogoNo>;
 export type LinhaCondicaoPagamento = z.infer<typeof LinhaCondicaoPagamento>;
 export type LinhaProduto = z.infer<typeof LinhaProduto>;
 export type LinhaProdutoUnidade = z.infer<typeof LinhaProdutoUnidade>;
@@ -545,6 +601,7 @@ export type LinhaCliente = z.infer<typeof LinhaCliente>;
 export interface LinhasCarga {
   filial: LinhaFilial;
   vendedor: LinhaVendedor;
+  catalogo_no: LinhaCatalogoNo;
   condicao_pagamento: LinhaCondicaoPagamento;
   produto: LinhaProduto;
   produto_unidade: LinhaProdutoUnidade;
@@ -625,7 +682,17 @@ export const EVENTOS = {
   'cadastros.cliente.alterado@1': Cliente.extend({ enderecos: z.array(EnderecoClienteEvento) }).merge(Inativo).merge(ExternalIdAnterior),
   /** C-2: publicado na criação e na alteração da tabela; `agregado_id` = id da tabela. */
   'cadastros.tabela_preco.alterada@1': TabelaPreco.merge(Inativo).merge(ExternalIdAnterior),
-  'cadastros.produto.alterado@1': Produto.merge(Inativo).extend({ unidades: z.array(UnidadeItem) }).merge(ExternalIdAnterior),
+  /**
+   * T-0146 (ADR 0017 §1, aditivo no @1): `catalogo_no_external_id` e `categoria` (nome do nó de nível 1, RN-CAD-18) derivados no
+   * publicador; `marca_codigo`, `aplicacao`, `referencias` e `oferece_junto` (external_ids) vêm do próprio produto. Sem custo (M8).
+   */
+  'cadastros.produto.alterado@1': Produto.merge(Inativo).extend({
+    unidades: z.array(UnidadeItem),
+    catalogo_no_external_id: z.string().nullable().optional(),
+    categoria: z.string().nullable().optional(),
+  }).merge(ExternalIdAnterior),
+  /** T-0146: nó da árvore do catálogo; `agregado_id` = id do nó; `pai_external_id` nulo = raiz. */
+  'cadastros.catalogo_no.alterado@1': CatalogoNo.merge(Inativo).extend({ pai_external_id: z.string().nullable().optional() }).merge(ExternalIdAnterior),
   /** C-10 (ADR 0010): `external_id` do item (chave do kit) e `external_id_anterior` na adoção; aditivos no @1. */
   'cadastros.preco.alterado@1': PrecoItem.merge(Inativo).extend({
     vigencia_inicio: z.string(),

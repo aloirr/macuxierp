@@ -12,12 +12,12 @@ import {
   TRABALHO_ENTRADA_LOTE, auditar, criarEvento,
   type ContextoRota, type DestinoAuditoria, type ExecutorTrabalho, type FilaDeTrabalhos, type Outbox, type Trabalho, type Transacao,
 } from '@macuxierp/platform-sdk';
-import { CorpoLote, LIMITE_ERROS_RESPOSTA_MAX, type CorpoLote as CorpoLoteTipo } from '@macuxierp/platform-sdk/hub-v1';
+import { LIMITE_ERROS_RESPOSTA_MAX, type CorpoLote as CorpoLoteTipo } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
-import type { ResultadoEntidade } from '../contracts';
+import type { LinhasCarga, ResultadoEntidade } from '../contracts';
 import {
-  PADRAO_UF, adaptarLote, agruparClientes, decidirChaveDaForma, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
-  tpagGuardadoDaForma, type ErroGuardado, type ErroLinha, type FormaDoLote, type MunicipioOficial,
+  CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, PADRAO_UF, adaptarLote, agruparClientes, decidirChaveDaForma, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
+  tpagGuardadoDaForma, type AvisoGuardado, type ErroGuardado, type ErroLinha, type FormaDoLote, type MunicipioOficial,
 } from '../domain';
 import { estadoVazio } from './carga-entidades';
 import { aplicarIrmasDaForma, gravarLinhas, type Linha } from './carga-gravar';
@@ -77,7 +77,7 @@ function ufsDosRegistros(registros: readonly Record<string, unknown>[]): Set<str
 async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: Trabalho, lote: LotePendente, agora: Date): Promise<void> {
   const entrada = d.entrada(tx);
   const ator = atorDoWorker(trabalho);
-  const lido = CorpoLote.safeParse(lote.corpo);
+  const lido = CorpoLoteEntrada.safeParse(lote.corpo);
   if (!lido.success) {
     await entrada.falhar(lote.id, 'corpo_invalido', agora);
     return;
@@ -179,6 +179,23 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
   }
 
   const doLote = errosDoLote(errosCarga, externos);
+  // T-0146: avisos por linha (os do corte e os do tratador) e a 2ª passada do "oferece junto": o item que continua ausente depois de
+  // TODOS os produtos do lote fica pendente (liga quando o produto chegar) e a linha leva `referencia_fraca_ausente`.
+  const avisos: AvisoGuardado[] = [];
+  const doProduto = adaptado.entidade === 'produto' ? (linhas as LinhasCarga['produto'][]) : [];
+  const itensOferecidos = [...new Set(doProduto.flatMap((l) => l.dados.oferece_junto ?? []))];
+  const existentes = itensOferecidos.length > 0 ? await r.chaves.idsPorExternalId('produto', itensOferecidos, true) : new Map<string, string>();
+  for (const l of linhas as { linha: number; external_id: string; avisos: string[]; dados?: { oferece_junto?: string[] } }[]) {
+    const indice = l.linha - 2;
+    if (doLote.indicesComErro.has(indice)) continue;
+    for (const t of l.avisos) {
+      const a = avisoDaLinha(t, indice, l.external_id);
+      if (a) avisos.push(a);
+    }
+    if ((l.dados?.oferece_junto ?? []).some((x) => !existentes.has(x))) {
+      avisos.push({ indice, external_id: l.external_id, codigo: 'referencia_fraca_ausente', mensagem: 'Produto de "oferece junto" ainda ausente: fica pendente e liga quando ele chegar.' });
+    }
+  }
   // Linhas que o Conector já recusou antes de enviar (M5): contam como erro, depois dos registros.
   const doConector: ErroGuardado[] = corpo.linhas_invalidas.map((x, i) => ({
     indice: corpo.registros.length + i, external_id: x.external_id, campo: x.campo ?? null, codigo: x.codigo, origem: 'conector' as const,
@@ -197,7 +214,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     cursorGuardado,
   );
   const estado = estadoFinalDoLote(comErro);
-  await entrada.concluir(lote.id, { estado, com_erro: comErro, contagens, erros, cursor }, agora);
+  await entrada.concluir(lote.id, { estado, com_erro: comErro, contagens, erros, avisos: avisos.slice(0, LIMITE_AVISOS_GUARDADOS), cursor }, agora);
   if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id);
   await auditar(d.auditoria, tx, ator, {
     acao: 'cadastros.entrada_lote.processar', entidade: 'entrada_lote', entidade_id: lote.id,

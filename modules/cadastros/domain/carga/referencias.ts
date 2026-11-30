@@ -9,6 +9,8 @@ export { ENTIDADES_CARGA as ORDEM_CARGA } from '../../contracts';
 export const REFS_CARGA: Readonly<Record<EntidadeCarga, Readonly<Record<string, AlvoReferencia>>>> = {
   filial: {},
   vendedor: { filial: 'filial' },
+  // T-0146: o pai e o nó do produto são conferidos no tratador (o pai vem no mesmo lote; o nó ausente é só aviso)
+  catalogo_no: {},
   condicao_pagamento: {},
   produto: {},
   produto_unidade: { produto: 'produto' },
@@ -19,7 +21,7 @@ export const REFS_CARGA: Readonly<Record<EntidadeCarga, Readonly<Record<string, 
 
 /** Cadastro que o `external_id` da linha identifica em cada arquivo (o preço cria a tabela pelo `tabela_external_id`). */
 const ALVO_CRIADO: Readonly<Partial<Record<EntidadeCarga, AlvoReferencia>>> = {
-  filial: 'filial', vendedor: 'vendedor', condicao_pagamento: 'condicao_pagamento', produto: 'produto', cliente: 'cliente',
+  catalogo_no: 'catalogo_no', filial: 'filial', vendedor: 'vendedor', condicao_pagamento: 'condicao_pagamento', produto: 'produto', cliente: 'cliente',
 };
 export const alvoCriado = (entidade: EntidadeCarga): AlvoReferencia | undefined => ALVO_CRIADO[entidade];
 
@@ -32,7 +34,7 @@ function idsCriados(entidade: EntidadeCarga, l: LinhasCarga[EntidadeCarga]): [Al
 
 export type IdsConhecidos = Record<AlvoReferencia, Set<string>>;
 export const idsVazios = (): IdsConhecidos => ({
-  filial: new Set(), vendedor: new Set(), condicao_pagamento: new Set(), produto: new Set(), tabela_preco: new Set(), cliente: new Set(),
+  catalogo_no: new Set(), filial: new Set(), vendedor: new Set(), condicao_pagamento: new Set(), produto: new Set(), tabela_preco: new Set(), cliente: new Set(),
 });
 
 /** Soma ao conjunto os `external_id` das linhas VÁLIDAS do lote (linha ou arquivo recusado não conta). */
@@ -42,7 +44,7 @@ export function acrescentarIdsDoLote<E extends EntidadeCarga>(conhecidos: IdsCon
 
 /** Nome do cadastro da linha, no início da mensagem A0. */
 const CADASTRO_DA_LINHA: Readonly<Record<EntidadeCarga, string>> = {
-  filial: 'Filial', vendedor: 'Vendedor', condicao_pagamento: 'Condição de pagamento', produto: 'Produto',
+  catalogo_no: 'Nó do catálogo', filial: 'Filial', vendedor: 'Vendedor', condicao_pagamento: 'Condição de pagamento', produto: 'Produto',
   produto_unidade: 'Unidade do produto', preco: 'Preço', estoque: 'Estoque', cliente: 'Cliente',
 };
 

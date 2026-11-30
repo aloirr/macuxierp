@@ -6,12 +6,14 @@
  * - `ativo` do endereço do cliente, da forma e do estoque não tem destino na carga e é ignorado;
  * - `ClienteHub.formas_pagamento` e `deposito_*` não têm destino na carga (o layout do kit os ignora).
  */
-import { CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, ENTIDADES_ENVIO_FDV, PAYLOADS_ENTRADA, type FilialEntrada, type ProdutoEntrada } from '@macuxierp/platform-sdk';
+import { CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, ENTIDADES_ENVIO_FDV_CATALOGO, PAYLOADS_ENTRADA_CATALOGO, type FilialEntrada, type ProdutoEntrada } from '@macuxierp/platform-sdk';
 import {
-  type ClienteEnderecoHub, type ClienteHub, type CorpoLote, type EstoqueHub, type FormaPagamentoHub,
+  CorpoLote as CorpoLoteHub, type CatalogoNoHub, type ClienteEnderecoHub, type ClienteHub, type CorpoLote, type EstoqueHub, type FormaPagamentoHub,
   type PrazoPagamentoHub, type PrecoHub, type ProdutoUnidadeHub, type VendedorHub,
 } from '@macuxierp/platform-sdk/hub-v1';
+import { z } from 'zod';
 import type { EntidadeCarga, LinhasCarga } from '../../contracts';
+import { cortarCatalogoDaEntrada } from '../catalogo';
 import { erroLinha, errosDeZod, mapearLinha, TPAG_RECUSADO, tpagDaForma, type ContextoMapeamento, type ErroLinha, type Registro } from '../carga';
 
 export interface ContextoAdaptacao extends ContextoMapeamento {
@@ -94,8 +96,33 @@ export const adaptarPrazoPagamento = (p: PrazoPagamentoHub, indice: number, ctx:
 };
 
 /** RN-CAD-04 e RN-CAD-11: NCM e CEST passam pela carga; a entrada não traz custo nem preço de venda (M8). */
-export const adaptarProduto = (p: ProdutoEntrada, indice: number, ctx: ContextoMapeamento): Adaptacao<'produto'> =>
-  mapear('produto', { external_id: p.external_id, sku: p.sku, nome: p.nome, unidade: p.unidade, ean: p.ean, marca: p.marca, ativo: sim(p.ativo), ncm: p.ncm, cest: p.cest }, indice, ctx);
+export const adaptarProduto = (bruto: ProdutoEntrada, indice: number, ctx: ContextoMapeamento): Adaptacao<'produto'> => {
+  // T-0146, RN-CAD-19 e RN-CAD-20: corta pelos tetos do ERP; os avisos do Hub viajam na linha como `[codigo] mensagem`
+  const { payload: p, avisos } = cortarCatalogoDaEntrada(bruto, bruto.external_id);
+  const refs = p.referencias ?? [];
+  const campos: Record<string, string | undefined> = {
+    external_id: p.external_id, sku: p.sku, nome: p.nome, unidade: p.unidade, ean: p.ean, marca: p.marca, ativo: sim(p.ativo), ncm: p.ncm, cest: p.cest,
+    marca_codigo: p.marca_codigo ?? undefined, aplicacao: p.aplicacao ?? undefined, catalogo_no_external_id: p.catalogo_no_external_id ?? undefined,
+  };
+  refs.forEach((r, i) => {
+    campos[`referencia_${i + 1}`] = r.codigo.trim();
+    campos[`marca_referencia_${i + 1}`] = r.marca_nome ?? undefined;
+    campos[`marca_referencia_codigo_${i + 1}`] = r.marca_external_id ?? undefined;
+  });
+  const r = mapear('produto', campos, indice, ctx);
+  if (!r.ok) return r;
+  const dados: Record<string, unknown> = r.linha.dados;
+  // `null` e lista vazia limpam (célula vazia não altera); ausente não altera
+  if (p.aplicacao === null) dados.aplicacao = null;
+  if (p.marca_codigo === null) dados.marca_codigo = null;
+  if (p.referencias === null || (Array.isArray(p.referencias) && refs.length === 0)) dados.referencias = [];
+  if (p.oferece_junto !== undefined) dados.oferece_junto = [...(p.oferece_junto ?? [])];
+  return { ok: true, linha: { ...r.linha, avisos: [...r.linha.avisos, ...avisos.map((a) => `[${a.codigo}] ${a.mensagem}`.slice(0, 200))] } };
+};
+
+/** RN-CAD-18: o nível vem do pai (`nivel` do payload não é usado); `pai_external_id` ausente = raiz. */
+export const adaptarCatalogoNo = (p: CatalogoNoHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'catalogo_no'> =>
+  mapear('catalogo_no', { external_id: p.external_id, codigo: p.codigo, nome: p.nome, ativo: sim(p.ativo), pai_external_id: p.pai_external_id ?? undefined, ordem: texto(p.ordem) }, indice, ctx);
 
 /** RN-CAD-12 e RN-CAD-17: fator em até 4 casas; fracionário só em KG e M. */
 export const adaptarProdutoUnidade = (p: ProdutoUnidadeHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'produto_unidade'> =>
@@ -159,13 +186,28 @@ export interface LoteAdaptado {
   formas: FormaDoLoteAdaptada[];
 }
 
+/**
+ * Provisório até a contração do SDK (T-0146): o `CorpoLote` do Hub ainda não conhece `catalogo_no`. Valida o envelope como o Hub e
+ * aceita a entidade nova; o tipo segue o do SDK (a entidade nova só existe em tempo de execução, até o SDK a incluir).
+ */
+export const CorpoLoteEntrada = z.unknown().transform((v, ctx): CorpoLote => {
+  const nova = typeof v === 'object' && v !== null && (v as { entidade?: unknown }).entidade === 'catalogo_no';
+  const r = CorpoLoteHub.safeParse(nova ? { ...(v as object), entidade: 'filial' } : v);
+  if (!r.success) {
+    r.error.issues.forEach((i) => ctx.addIssue(i));
+    return z.NEVER;
+  }
+  return nova ? ({ ...r.data, entidade: 'catalogo_no' } as unknown as CorpoLote) : r.data;
+});
+
 export type EnvelopeEntrada = Pick<CorpoLote, 'entidade' | 'modo'> & { registros: readonly unknown[] };
 
 type AdaptadorLinha = (p: never, indice: number, ctx: ContextoAdaptacao) => Adaptacao<EntidadeCarga>;
 /** Entidade do Hub → entidade da carga e adaptador; a forma não tem linha própria (`adaptarForma`). */
-const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV)[number], 'forma_pagamento'>, { entidade: EntidadeCarga; adaptar: AdaptadorLinha }>> = {
+const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV_CATALOGO)[number], 'forma_pagamento'>, { entidade: EntidadeCarga; adaptar: AdaptadorLinha }>> = {
   filial: { entidade: 'filial', adaptar: adaptarFilial },
   vendedor: { entidade: 'vendedor', adaptar: adaptarVendedor },
+  catalogo_no: { entidade: 'catalogo_no', adaptar: adaptarCatalogoNo },
   prazo_pagamento: { entidade: 'condicao_pagamento', adaptar: adaptarPrazoPagamento },
   produto: { entidade: 'produto', adaptar: adaptarProduto },
   produto_unidade: { entidade: 'produto_unidade', adaptar: adaptarProdutoUnidade },
@@ -176,15 +218,15 @@ const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV)[number], 'for
 };
 
 /** Recusa do envelope inteiro (a API responde 422 e não cria lote): carga completa (RN-INT-06) ou entidade fora da F2 (ADR 0014 §2). Código em MAIÚSCULAS, como o `ErroApi`. */
-export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV)[number] } {
+export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV_CATALOGO)[number] } {
   if (envelope.modo === 'completo') {
     return { ok: false, status: 422, codigo: CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, motivo: 'Carga completa não aceita: envie só as alterações (delta)' };
   }
-  const entidade = ENTIDADES_ENVIO_FDV.find((e) => e === envelope.entidade);
+  const entidade = ENTIDADES_ENVIO_FDV_CATALOGO.find((e) => e === envelope.entidade);
   if (!entidade) {
     return {
       ok: false, status: 422, codigo: 'ENTIDADE_FORA_DA_FASE',
-      motivo: 'Entidade não aceita: envie filial, vendedor, forma e prazo de pagamento, produto, unidade, preço, estoque, cliente ou endereço do cliente',
+      motivo: 'Entidade não aceita: envie filial, vendedor, nó do catálogo, forma e prazo de pagamento, produto, unidade, preço, estoque, cliente ou endereço do cliente',
     };
   }
   return { ok: true, entidade };
@@ -195,7 +237,7 @@ export function adaptarLote(envelope: EnvelopeEntrada, ctx: ContextoAdaptacao): 
   const recusa = recusarEnvelope(envelope);
   if (!recusa.ok) return recusa;
   const chave = recusa.entidade;
-  const schema = PAYLOADS_ENTRADA[chave];
+  const schema = PAYLOADS_ENTRADA_CATALOGO[chave];
   const formas: FormaDoLoteAdaptada[] = [];
   const resultados: Adaptacao<EntidadeCarga>[] = [];
   envelope.registros.forEach((bruto, indice) => {

@@ -4,8 +4,9 @@
  */
 import { criarEvento, type ContextoRota, type EnvelopeEvento, type Outbox, type Transacao } from '@macuxierp/platform-sdk';
 import {
-  EVENTOS, type Cliente, type Filial, type PrecoItemComChave, type Produto, type TabelaPreco, type NomeEventoCadastros,
+  EVENTOS, type CatalogoNo, type Cliente, type Filial, type PrecoItemComChave, type Produto, type TabelaPreco, type NomeEventoCadastros,
 } from '../contracts';
+import { categoriaDoProduto } from '../domain';
 import type { Repositorios } from './portas';
 import { comNomeMunicipio } from './enderecos';
 import { agregadoPreco } from './uuid';
@@ -38,8 +39,25 @@ export async function eventoCliente(r: Repositorios, c: Cliente): Promise<Evento
   return pronto('cadastros.cliente.alterado@1', c.id, { ...c, enderecos, inativo: c.inativo });
 }
 
-export const eventoProduto = async (r: Repositorios, p: Produto): Promise<EventoPronto> =>
-  pronto('cadastros.produto.alterado@1', p.id, { ...p, unidades: await r.produtos.unidades.listar(p.id), inativo: p.inativo });
+/** T-0146 (RN-CAD-18): `catalogo_no_external_id` e `categoria` (nome do nó de nível 1) derivados da árvore; o resto vem do produto. */
+export async function eventoProduto(r: Repositorios, p: Produto): Promise<EventoPronto> {
+  const cadeia = p.catalogo_no_id ? await r.catalogo.cadeia(p.catalogo_no_id) : [];
+  return pronto('cadastros.produto.alterado@1', p.id, {
+    ...p,
+    unidades: await r.produtos.unidades.listar(p.id),
+    inativo: p.inativo,
+    catalogo_no_external_id: cadeia[0]?.external_id ?? null,
+    categoria: p.catalogo_no_id ? categoriaDoProduto(p.catalogo_no_id, new Map(cadeia.map((n) => [n.id, { id: n.id, nome: n.nome, pai_id: n.pai_id, nivel: n.nivel, ativo: !n.inativo }]))) : null,
+    referencias: p.referencias ?? [],
+    oferece_junto: p.oferece_junto ?? [],
+  });
+}
+
+/** T-0146: nó do catálogo; `pai_external_id` nulo = raiz (ou pai sem external_id). */
+export async function eventoCatalogoNo(r: Repositorios, n: CatalogoNo): Promise<EventoPronto> {
+  const pai = n.pai_id ? await r.catalogo.obter(n.pai_id) : null;
+  return pronto('cadastros.catalogo_no.alterado@1', n.id, { ...n, pai_external_id: pai?.external_id ?? null, inativo: n.inativo });
+}
 
 /** C-2 */
 export const eventoTabelaPreco = (t: TabelaPreco): EventoPronto => pronto('cadastros.tabela_preco.alterada@1', t.id, { ...t, inativo: t.inativo });

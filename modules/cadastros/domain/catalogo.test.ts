@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LIMITES_CATALOGO, categoriaDoProduto, cortarCatalogoDaEntrada, nivelDoNo, validarCatalogoDoProduto, validarMoverNo, validarNoDoProduto,
+  ordenarNosPaiPrimeiro, validarOfereceJunto, type NoArvore,
+} from './catalogo';
+
+const no = (id: string, pai: string | null, nivel: number, extra: Partial<NoArvore> = {}): NoArvore => ({ id, nome: `n-${id}`, pai_id: pai, nivel, ativo: true, ...extra });
+const mapa = (...nos: NoArvore[]) => new Map(nos.map((n) => [n.id, n]));
+
+describe('RN-CAD-18: árvore do catálogo', () => {
+  it('RN-CAD-18: a raiz fica no nível 1 e o filho no nível do pai + 1', () => {
+    expect(nivelDoNo(null)).toEqual({ ok: true, nivel: 1 });
+    expect(nivelDoNo(no('a', null, 3))).toEqual({ ok: true, nivel: 4 });
+  });
+  it('RN-CAD-18: a árvore tem até 8 níveis; o filho do nível 8 é recusado', () => {
+    expect(nivelDoNo(no('a', null, 7))).toEqual({ ok: true, nivel: 8 });
+    const r = nivelDoNo(no('a', null, 8));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.violacao).toMatchObject({ rn: 'RN-CAD-18', campo: 'pai_id' });
+  });
+  it('RN-CAD-18: o pai inativo não recebe filho novo', () => {
+    expect(nivelDoNo(no('a', null, 1, { ativo: false })).ok).toBe(false);
+  });
+  it('RN-CAD-18: mover para dentro de si mesmo ou da própria descendência é ciclo e é recusado', () => {
+    const nos = mapa(no('a', null, 1), no('b', 'a', 2), no('c', 'b', 3));
+    expect(validarMoverNo('a', 'a', nos)).toMatchObject([{ rn: 'RN-CAD-18', campo: 'pai_id' }]);
+    expect(validarMoverNo('a', 'c', nos)).toMatchObject([{ rn: 'RN-CAD-18', campo: 'pai_id' }]);
+  });
+  it('RN-CAD-18: mover recalcula o nível e a subárvore não pode passar do nível 8', () => {
+    const nos = mapa(no('a', null, 1), no('b', 'a', 2), no('x', null, 1), no('y', 'x', 2), no('z', 'y', 3));
+    expect(validarMoverNo('b', 'z', nos)).toEqual([]);
+    const fundo = mapa(...Array.from({ length: 7 }, (_, i) => no(`p${i}`, i === 0 ? null : `p${i - 1}`, i + 1)), no('r', null, 1), no('s', 'r', 2));
+    expect(validarMoverNo('r', 'p6', fundo)).toMatchObject([{ rn: 'RN-CAD-18' }]);
+  });
+  it('RN-CAD-18: mover para a raiz (pai nulo) e para um pai ativo válido passa', () => {
+    const nos = mapa(no('a', null, 1), no('b', 'a', 2), no('c', null, 1));
+    expect(validarMoverNo('b', null, nos)).toEqual([]);
+    expect(validarMoverNo('b', 'c', nos)).toEqual([]);
+  });
+  it('RN-CAD-18: o produto só aponta para nó ativo e sem filhos (folha)', () => {
+    expect(validarNoDoProduto({ ativo: true, temFilhos: false })).toEqual([]);
+    expect(validarNoDoProduto({ ativo: false, temFilhos: false })).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
+    expect(validarNoDoProduto({ ativo: true, temFilhos: true })).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
+    expect(validarNoDoProduto(null)).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
+  });
+  it('RN-CAD-18: a categoria enviada ao Hub é o nome do nó de nível 1 da árvore', () => {
+    const nos = mapa(no('a', null, 1, { nome: 'Motor' }), no('b', 'a', 2), no('c', 'b', 3));
+    expect(categoriaDoProduto('c', nos)).toBe('Motor');
+    expect(categoriaDoProduto('a', nos)).toBe('Motor');
+    expect(categoriaDoProduto(null, nos)).toBeNull();
+    expect(categoriaDoProduto('zz', nos)).toBeNull();
+  });
+});
+
+describe('RN-CAD-19: aplicação e referências cruzadas', () => {
+  it('RN-CAD-19: a API recusa aplicação acima de 2.000 caracteres', () => {
+    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(2000) })).toEqual([]);
+    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(2001) })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'aplicacao' }]);
+  });
+  it('RN-CAD-19: a API recusa mais de 3 referências, código acima de 30 e marca acima de 120', () => {
+    const r = (codigo: string, marca_nome?: string) => ({ codigo, marca_nome });
+    expect(validarCatalogoDoProduto({ referencias: [r('A'), r('B'), r('C')] })).toEqual([]);
+    expect(validarCatalogoDoProduto({ referencias: [r('A'), r('B'), r('C'), r('D')] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias' }]);
+    expect(validarCatalogoDoProduto({ referencias: [r('x'.repeat(31))] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].codigo' }]);
+    expect(validarCatalogoDoProduto({ referencias: [r('A', 'm'.repeat(121))] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].marca_nome' }]);
+    expect(validarCatalogoDoProduto({ referencias: [r('  ')] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].codigo' }]);
+  });
+  it('RN-CAD-19: o código da marca tem até 30 caracteres', () => {
+    expect(validarCatalogoDoProduto({ marca_codigo: 'm'.repeat(31) })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'marca_codigo' }]);
+  });
+  it('RN-CAD-19: na entrada, acima do teto corta com aviso e a linha segue', () => {
+    const r = cortarCatalogoDaEntrada({
+      aplicacao: 'a'.repeat(2500),
+      referencias: [{ codigo: 'A' }, { codigo: 'x'.repeat(31) }, { codigo: 'B' }, { codigo: 'C' }, { codigo: 'D' }],
+      oferece_junto: ['1', '2', '3', '4'],
+    });
+    expect(r.payload.aplicacao).toHaveLength(LIMITES_CATALOGO.aplicacao);
+    expect(r.payload.referencias?.map((x) => x.codigo)).toEqual(['A', 'B', 'C']);
+    expect(r.payload.oferece_junto).toEqual(['1', '2', '3']);
+    expect(r.avisos.map((a) => a.codigo).sort()).toEqual(['aplicacao_cortada', 'oferece_junto_cortado', 'referencia_descartada', 'referencias_cortadas']);
+  });
+});
+
+describe('RN-CAD-20: oferece junto', () => {
+  it('RN-CAD-20: até 3 produtos, sem o próprio e sem repetido (a API recusa)', () => {
+    expect(validarOfereceJunto('P', ['A', 'B', 'C'])).toEqual([]);
+    expect(validarOfereceJunto('P', ['A', 'B', 'C', 'D'])).toMatchObject([{ rn: 'RN-CAD-20', campo: 'oferece_junto' }]);
+    expect(validarOfereceJunto('P', ['A', 'P'])).toMatchObject([{ rn: 'RN-CAD-20', campo: 'oferece_junto[1]' }]);
+    expect(validarOfereceJunto('P', ['A', 'A'])).toMatchObject([{ rn: 'RN-CAD-20', campo: 'oferece_junto[1]' }]);
+    expect(validarOfereceJunto(null, ['A'])).toEqual([]);
+  });
+  it('RN-CAD-20: na entrada o próprio produto e o repetido saem da lista; acima de 3 corta com aviso', () => {
+    const r = cortarCatalogoDaEntrada({ oferece_junto: ['A', 'A', 'P', 'B', 'C', 'D'] }, 'P');
+    expect(r.payload.oferece_junto).toEqual(['A', 'B', 'C']);
+    expect(r.avisos.map((a) => a.codigo)).toEqual(['oferece_junto_cortado']);
+  });
+});
+
+describe('RN-CAD-18: ordem de gravação dos nós', () => {
+  it('RN-CAD-18: no lote, o pai é gravado antes do filho', () => {
+    const l = (external_id: string, pai?: string) => ({ external_id, refs: { pai } });
+    expect(ordenarNosPaiPrimeiro([l('c', 'b'), l('b', 'a'), l('a'), l('z')]).map((x) => x.external_id)).toEqual(['a', 'b', 'c', 'z']);
+  });
+});

@@ -7,7 +7,7 @@
 import { ErroApi } from '@macuxierp/platform-sdk';
 import { ENTIDADES_CARGA, type EntidadeCarga, type LinhasCarga, type ResultadoEntidade } from '../contracts';
 import {
-  REFS_CARGA, acrescentarIdsDoLote, alvoCriado, conferirReferencias, conferirVigenciaDaTabela, erroLinha, type ErroLinha, type FormaDoLote,
+  REFS_CARGA, ordenarNosPaiPrimeiro, acrescentarIdsDoLote, alvoCriado, conferirReferencias, conferirVigenciaDaTabela, erroLinha, type ErroLinha, type FormaDoLote,
 } from '../domain';
 import { TRATADORES, planejarEstoque, planejarIrmasDaForma, type Estado, type Saida } from './carga-entidades';
 import { tratarCartaoSemParcelas } from './formas-recusadas';
@@ -71,6 +71,7 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
   for (const entidade of ENTIDADES_CARGA) {
     const a = itens.find((x) => x.entidade === entidade);
     if (!a) continue;
+    if (entidade === 'catalogo_no') a.linhas = ordenarNosPaiPrimeiro(a.linhas as LinhasCarga['catalogo_no'][]);
     await carregarReferencias(st, entidade, a.linhas);
     const ref = conferirReferencias(entidade, a.linhas as never[], st.conhecidos) as { validas: Linha[]; erros: ErroLinha[] };
     ref.erros.forEach((e) => rel.erroLinha(a.nome, e));
@@ -156,7 +157,7 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
 
 /** Tabela de cada entidade da carga que grava `external_id` (o estoque não tem tabela própria). */
 const TABELA_DA_ENTIDADE: Partial<Record<EntidadeCarga, TabelaChave>> = {
-  filial: 'filial', vendedor: 'vendedor', condicao_pagamento: 'condicao_pagamento', produto: 'produto', cliente: 'cliente', produto_unidade: 'produto_unidade', preco: 'tabela_preco_item',
+  catalogo_no: 'catalogo_no', filial: 'filial', vendedor: 'vendedor', condicao_pagamento: 'condicao_pagamento', produto: 'produto', cliente: 'cliente', produto_unidade: 'produto_unidade', preco: 'tabela_preco_item',
 };
 
 /** Guarda RD-0317 (ver domain/external-id.ts): vira `CARGA_CONFLITO` da linha. */

@@ -389,8 +389,31 @@ export function repositoriosEmMemoria() {
       return mudados;
     },
   };
+  /** Árvore do catálogo (T-0146) e o "oferece junto" ligado ao chegar o produto (dublê do `RepoProdutosSql`). */
+  const catalogoBase = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['codigo'] });
+  const catalogo = Object.assign(catalogoBase, {
+    async listar() {
+      return [...catalogoBase.linhas].filter((n) => !n.excluido).sort((a, b) => Number(a.nivel) - Number(b.nivel) || Number(a.ordem ?? 0) - Number(b.ordem ?? 0))
+        .map((n) => ({ ...structuredClone(n), produtos: produtos.linhas.filter((p) => p.catalogo_no_id === n.id && !p.inativo).length }));
+    },
+    async porCodigo(c: string) { return catalogoBase.porCampo('codigo', c); },
+    async mover(id: string, paiId: string | null, delta: number) {
+      const ids = new Set([id]);
+      for (let mudou = true; mudou;) { mudou = false; for (const n of catalogoBase.linhas) if (n.pai_id && ids.has(n.pai_id as string) && !ids.has(n.id)) { ids.add(n.id); mudou = true; } }
+      for (const n of catalogoBase.linhas) if (ids.has(n.id)) { n.nivel = Number(n.nivel) + delta; if (n.id === id) n.pai_id = paiId; }
+    },
+    async definirAtivo(id: string, ativo: boolean) { const n = catalogoBase.linhas.find((x) => x.id === id); if (n) n.inativo = !ativo; return n ? structuredClone(n) : null; },
+    async excluir(id: string) { const n = catalogoBase.linhas.find((x) => x.id === id); if (n) n.excluido = true; },
+    async temFilhos(id: string) { return catalogoBase.linhas.some((n) => n.pai_id === id && !n.excluido); },
+    async contarProdutos(id: string) { return produtos.linhas.filter((p) => p.catalogo_no_id === id && !p.inativo).length; },
+    async cadeia(id: string) {
+      const out: unknown[] = [];
+      for (let n = catalogoBase.linhas.find((x) => x.id === id); n && out.length < 9; n = catalogoBase.linhas.find((x) => x.id === n?.pai_id)) out.push(structuredClone(n));
+      return out;
+    },
+  });
   const colecaoDe = (t: TabelaChave): readonly Reg[] =>
-    ({ cliente: baseCliente.linhas, vendedor: vendedores.linhas, filial: filiais.linhas, produto: produtos.linhas, condicao_pagamento: condicoesPagamento.linhas, cliente_endereco: enderecos.linhas, tabela_preco: tabelasPreco.linhas, produto_unidade: unidades.linhas, tabela_preco_item: itensPreco as unknown as Reg[] })[t];
+    ({ catalogo_no: catalogoBase.linhas, cliente: baseCliente.linhas, vendedor: vendedores.linhas, filial: filiais.linhas, produto: produtos.linhas, condicao_pagamento: condicoesPagamento.linhas, cliente_endereco: enderecos.linhas, tabela_preco: tabelasPreco.linhas, produto_unidade: unidades.linhas, tabela_preco_item: itensPreco as unknown as Reg[] })[t];
   /** Sem `tenant_id` (um tenant por dublê) e sem filtro de inativo, como o adaptador SQL. */
   const chaves: RepoChaves = {
     async idsPorExternalId(t, ext, soAtivos = false) {
@@ -428,7 +451,7 @@ export function repositoriosEmMemoria() {
       return (itensPreco as Item[]).filter((i) => ids.includes(i.id)).map((i) => ({ tabela_preco_id: i.tabela_preco_id, filial_id: i.filial_id, produto_id: i.produto_id, external_id: i.external_id, preco_centavos: i.preco_centavos, desconto_maximo_bp: i.desconto_maximo_bp }));
     },
   };
-  const repos = { chaves, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, consultaExterna, oficiais };
+  const repos = { chaves, catalogo, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, consultaExterna, oficiais };
   return repos as unknown as Repositorios & typeof repos;
 }
 
