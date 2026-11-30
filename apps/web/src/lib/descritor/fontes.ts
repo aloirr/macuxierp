@@ -4,11 +4,20 @@ import type { Perfil } from '@macuxierp/platform-sdk';
 import { rotuloDoCliente } from '@macuxierp/pedido/web';
 import type { FonteOpcoes } from './tipos';
 
-/** Só lê do cadastros (`/v1/cadastros/<recurso>`); qualquer outro caminho é erro de programação do descritor. */
-export const FONTE_VALIDA = /^\/v1\/cadastros\/([a-z][a-z0-9-]*)$/;
+/**
+ * Só lê do cadastros (`/v1/cadastros/<recurso>`) e, desde a T-0151, o resumo de usuários do core (`/v1/core/usuarios/resumo?perfil=<perfil>`, o filtro
+ * "Superior"); qualquer outro caminho é erro de programação do descritor. O grupo 1 é o recurso do cadastros (vazio na fonte do core).
+ */
+export const FONTE_VALIDA = /^\/v1\/(?:cadastros\/([a-z][a-z0-9-]*)|core\/usuarios\/resumo(?:\?perfil=[a-z_]+)?)$/;
 export function caminhoDaFonte(fonte: FonteOpcoes): string {
-  if (!FONTE_VALIDA.test(fonte)) throw new Error('fonte de opções deve ser /v1/cadastros/<recurso>');
+  if (!FONTE_VALIDA.test(fonte)) throw new Error('fonte de opções deve ser /v1/cadastros/<recurso> ou /v1/core/usuarios/resumo');
   return fonte;
+}
+
+/** URL da leitura das opções: a fonte (com ou sem consulta) mais `limite=200`. */
+export function urlDaFonte(fonte: FonteOpcoes): string {
+  const caminho = caminhoDaFonte(fonte);
+  return `${caminho}${caminho.includes('?') ? '&' : '?'}limite=200`;
 }
 
 export interface Opcao { valor: string; rotulo: string }

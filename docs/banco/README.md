@@ -681,3 +681,11 @@ v0.3.38, T-0153 (RN-CORE-48 a 50). Comunicados do time Macuxi (`lancamento`, `ve
 - **Rollback**: comandos no fim da migração.
 
 Testes: `db/testes/notificacoes-0101.db.test.ts`: estrutura e privilégios, funções só do config, publicar em todas (a suspensa e a de referência fora) e numa empresa, idempotência, validações (23514), não superadmin (MXS13, MXS01) e app sem EXECUTE, app sem INSERT/UPDATE/DELETE e publicado não editado, isolamento entre empresas (RLS e FK composta), lida por usuário, retirada fora da contagem e listagem com cursor estável.
+
+## Vendedor sem acesso pela integração (0102)
+T-0151, ADR 0025 (§2 e §5.3), RN-CORE-46. O vendedor que chega pela `/entrada/v1` (worker, `macuxierp_worker`) vira usuário sem acesso no core antes de ser gravado no cadastros. O worker **não** ganha INSERT em `plataforma.usuario`: a porta é `plataforma.garantir_vendedor_sem_acesso(p_id uuid, p_nome text, p_filial_id uuid, p_external_id text) → uuid`, plpgsql, SECURITY DEFINER, `search_path = pg_catalog, pg_temp`, EXECUTE só do `macuxierp_app` e do `macuxierp_worker` (sem PUBLIC nem leitura).
+- **O que faz**: no tenant de `app.tenant_id`, `INSERT` do usuário `vendedor` com `acessa_sistema = false`, e-mail e senha nulos e `filial_ids = ARRAY[p_filial_id]` (vazio sem filial), `ON CONFLICT (id) DO NOTHING`, e devolve o id. O `external_id` vai só se estiver livre no tenant (igual à interna da 0098). Existe no mesmo tenant: não muda nada.
+- **Recusas sem dado do vendedor** (as validações vêm antes do INSERT, para o DETAIL do CHECK, que traria a linha, nunca sair): sem tenant 42501/`MXU20`; id nulo, nome fora de 2 a 80 ou `external_id` acima de 64 23514/`MXU21`; id já usado em outro tenant 23505/`MXU22` (nunca devolve o id como se fosse deste tenant).
+- **Rollback**: `DROP FUNCTION` (no fim da migração), com a API anterior no ar, que não a chama.
+
+Testes: `db/testes/vendedor-sem-acesso-0102.db.test.ts`: SECURITY DEFINER e search_path, EXECUTE só do app e do worker, worker sem INSERT direto (42501), criação no próprio tenant, idempotência (2×, worker e app), `external_id` repetido e sem filial, outro tenant não afetado (MXU22), RLS entre tenants, sem tenant (MXU20), formato (MXU21) e reexecução da 0102.

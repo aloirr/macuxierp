@@ -22,3 +22,4 @@
 2026-11-28 — v0.3.32 (decisão 137 A) — 08h50 de Manaus: portal-integracao.mjs no comportamento do #973 (sem chave, a frase no lugar da tabela; o Desligado conferido na API), troca de senha que espera a hidratação e passos (c2)/(d1c) da T-0131 desligados até a rota ligacoes entrar no SDK; prints-v0315.mjs nas telas de hoje (Config v4, menu Ações, ficha editável); prints-v0312.mjs segue histórico, opção (b) ao Alexandre
 2026-11-30 — T-0153 — autorizacao-rotas aceita core.notificacao.ver (RN-CORE-50) junto de cadastros.ver como ações livres a todos os perfis; rotas: 1216 verdes.
 2026-11-30 — T-0152 — rn-core sem fuso na Empresa (RN-CORE-52); fixture fuso do api-memoria marcado como sobra
+2026-11-30 — T-0153 — fumaça das rotas: GET /v1/core/notificacoes e /v1/plataforma/notificacoes em GETS_ESTRUTURADOS (ROTAS_NOTIFICACOES), fumaca-rotas.json com 2 rotas a mais; verde no main e com o PR do shell (42b0ba29) mesclado; T-0150 já estava classificada e verde no main.

@@ -32,9 +32,13 @@ describe('montarMenu (RN-CORE-02, RD-11)', () => {
     expect(itens.map((i) => i.href)).toContain('/cadastros/tabelas-preco');
   });
   it('o href vem da rota declarada pela página do módulo, não do rótulo (D-02)', () => {
-    const paginas = [{ modulo: 'cadastros' as const, menu: 'Equipe e carteira', titulo: 'Equipe e carteira', rota: '/cadastros/equipe' }];
-    const m = montarMenu([{ id: 'cadastros', menus: ['Equipe e carteira', 'Filiais'] }], MANIFESTOS, 'administrador', paginas);
-    expect(m[0]?.itens.map((i) => i.href)).toEqual(['/cadastros/equipe', '/cadastros/filiais']);
+    const paginas = [{ modulo: 'cadastros' as const, menu: 'Tabelas oficiais', titulo: 'Tabelas oficiais', rota: '/cadastros/tabelas' }];
+    const m = montarMenu([{ id: 'cadastros', menus: ['Tabelas oficiais', 'Filiais'] }], MANIFESTOS, 'administrador', paginas);
+    expect(m[0]?.itens.map((i) => i.href)).toEqual(['/cadastros/tabelas', '/cadastros/filiais']);
+  });
+  it('licença antiga com o item aposentado "Equipe e carteira" não mostra o item (T-0151), com ou sem a página no módulo', () => {
+    const m = montarMenu([{ id: 'cadastros', menus: ['Equipe e carteira', 'Filiais'] }], MANIFESTOS, 'administrador', []);
+    expect(m[0]?.itens.map((i) => i.rotulo)).toEqual(['Filiais']);
   });
   it('a rota aninhada de uma página resolve para o rótulo do menu (/core/empresa/ambiente-fiscal -> Empresa); as sem tela ficam fora (v0.3.28)', () => {
     const m = montarMenu(EU_FALSO.modulos, MANIFESTOS, 'administrador');

@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu } from '@/lib/menu';
 import { PAGINAS_REGISTRADAS } from '@/lib/paginas';
-import { LISTA_CONDICOES } from '@/lib/telas/cadastros-outros/condicoes-equipe';
-import { LISTA_EQUIPE } from '@/lib/telas/cadastros-outros/condicoes-equipe';
+import { LISTA_CONDICOES } from '@/lib/telas/cadastros-outros/condicoes';
+import { LISTA_USUARIOS } from '@/lib/telas/core';
 import { LISTA_FILIAIS, LISTA_PRODUTOS, LISTA_TABELAS_PRECO } from '@/lib/telas/cadastros';
 import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
 import { JanelaDoCadastro } from './janela-do-cadastro';
@@ -93,12 +93,12 @@ describe('janela do cadastro: quando não abre', () => {
     expect(api.registro).not.toHaveBeenCalled();
   });
 
-  it('listas sem `cadastro.janela` ficam inalteradas, mesmo com `?editar=`/`?novo=1`: documentos (Pedidos), Equipe, Produtos', async () => {
+  it('listas sem `cadastro.janela` ficam inalteradas, mesmo com `?editar=`/`?novo=1`: documentos (Pedidos), Produtos e Usuários (janela própria, T-0151)', async () => {
     expect(LISTA_PEDIDOS.cadastro?.janela).toBeUndefined();
-    expect(LISTA_EQUIPE.cadastro?.janela).toBeUndefined();
+    expect(LISTA_USUARIOS.cadastro?.janelaPropria).toBe(true); // a janela do usuário é a `JanelaDoUsuario`, não o formulário do descritor
     expect(LISTA_PRODUTOS.cadastro?.janela).toBeUndefined();
     expect(await janela(LISTA_PEDIDOS, '/pedido/pedidos', 'novo=1')).toBe('');
-    expect(await janela(LISTA_EQUIPE, '/cadastros/equipe', `editar=${ID}`)).toBe('');
+    expect(await janela(LISTA_USUARIOS, '/core/usuarios', `editar=${ID}`)).toBe('');
     expect(await janela(LISTA_PRODUTOS, '/cadastros/produtos', 'novo=1')).toBe('');
     expect(api.registro).not.toHaveBeenCalled();
   });

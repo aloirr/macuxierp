@@ -21,3 +21,4 @@ export * from './troca-chave';
 export * from './recebidos-log';
 export * from './sondagem';
 export * from './bandeiras';
+export * from './parametros';

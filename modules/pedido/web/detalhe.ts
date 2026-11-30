@@ -99,7 +99,7 @@ export function linhasDeHistorico(p: Pick<Pedido, 'historico'> & Partial<Pick<Pe
 export function cabecalhoDoPedido(p: Pedido, fuso: string) {
   const r = p.cliente_retrato;
   return {
-    titulo: `Pedido ${p.numero}`,
+    titulo: `Pedido ${p.numero_exibicao ?? p.numero}`,
     /** Selo ao lado do h1; o shell desenha. */
     selo: { rotulo: ROTULO_STATUS[p.status] },
     origem: ROTULO_ORIGEM[p.origem],

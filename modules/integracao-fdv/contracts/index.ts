@@ -17,6 +17,7 @@ export * from './eventos';
 export * from './hub';
 export * from './ligacoes';
 export * from './monitor';
+export * from './parametros';
 export * from './pausa';
 
 /**

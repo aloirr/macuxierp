@@ -9,3 +9,4 @@
 - 2026-11-27 — T-0101 — auditoria da marca no padrão do FDV (PR #878), aprovada (decisões 51 a 54); recados ao gerente e ao designer-ux
 - 2026-11-30 — padrão de cadastro com janela e 7 tokens registrados (SIM-JANELA / SIM-MENU)
 2026-11-30 — T-0152 — parecer liberado (véu 45% único, sinal de rolagem grafite 22%, MenuAcoes na sombra flutuante); pendência do globals.css com o engenheiro-apps
+2026-11-30 — T-0153 — parecer único do sino e do rodapé (head 42b0ba29): liberado com ajustes, sem 🔴; 5 🟡 (aro do sino, sublinhado no painel, Ver todas primário, trilha e celular da página Ver todas) para o lote do fim do dia

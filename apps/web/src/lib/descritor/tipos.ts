@@ -40,7 +40,12 @@ export type Escrita = {
 };
 
 /** Leitura (GET) que o diálogo de uma ação pode pedir ao servidor: `caminho` com `:id` (UUID) e o schema que valida a resposta (fica no servidor). */
-export interface Leitura { caminho: string; schema: ZodTypeAny }
+export interface Leitura {
+  caminho: string;
+  schema: ZodTypeAny;
+  /** Aceita querystring (`?busca=&cursor=`): só letras, números e `_=&%.+-` (T-0151, carteira e resumo de usuários). A barreira confere o caminho sem a consulta. */
+  comConsulta?: boolean;
+}
 /** Item do diálogo de nota parcial, já em texto para pessoas: `descricao` é a crua do pedido ('' se não houver; vai ao `formularioParcial`) e `rotulo` o texto da tela ("1 - Café…"); `saldo` em qtd4 (10000 = 1 un). */
 export interface ItemDoDialogo { sequencia: number; descricao: string; rotulo: string; saldo: number; saldoTexto: string; saldoCampo: string }
 /** Item do diálogo de nota parcial com a quantidade que a pessoa digitou (texto pt-BR). */
@@ -108,6 +113,8 @@ export interface CadastroDaLista {
    * ("Editar cliente"); `salvo` é o aviso inteiro, com o gênero certo ("Cliente salvo.", "Filial salva.").
    */
   janela?: { nome: string; salvo: string };
+  /** A janela tem componente próprio (usuário em abas, T-0151): `JanelaDoCadastro` não desenha o formulário do descritor, só a página dona abre a janela. */
+  janelaPropria?: boolean;
 }
 
 export interface TelaLista {

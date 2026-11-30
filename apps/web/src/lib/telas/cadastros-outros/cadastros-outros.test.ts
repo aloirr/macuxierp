@@ -9,7 +9,7 @@ import {
 } from './index';
 import { formatarCest, formatarNcm } from './oficiais';
 import { paginaCest, paginaCfop, paginaEstoque as paginaEstoqueDoModulo, paginaIbge, paginaNcm } from '@macuxierp/cadastros/web';
-import { EDITAR_CONDICAO, EDITAR_VENDEDOR, LISTA_CONDICOES, LISTA_EQUIPE, NOVA_CONDICAO, NOVO_VENDEDOR, TRANSFERIR_CARTEIRA, parcelasDoTexto } from './condicoes-equipe';
+import { EDITAR_CONDICAO, LISTA_CONDICOES, NOVA_CONDICAO, parcelasDoTexto } from './condicoes';
 import { telaFormulario } from '../../telas';
 
 const FUSO = 'America/Manaus';
@@ -110,8 +110,7 @@ describe('menu do cadastros (T-0123, lote A)', () => {
   });
 });
 
-describe('Condições de pagamento e Equipe e carteira (T-0123, lote B)', () => {
-  const ID2 = '9a1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c71';
+describe('Condições de pagamento (T-0123, lote B) e o fim da Equipe e carteira (T-0151)', () => {
   const cond = { id: ID, codigo: 'C30', descricao: 'Boleto 30/60', forma_tpag: '15', prazos_dias: [30, 60], prazo_medio_dias: 45, inativo: false };
 
   it('registra lista, novo e edição; POST, PATCH e o DELETE do Excluir (inativa) declarados', () => {
@@ -121,8 +120,9 @@ describe('Condições de pagamento e Equipe e carteira (T-0123, lote B)', () => 
     expect(escritaDeclarada('POST', '/v1/cadastros/condicoes-pagamento')).toBe(true);
     expect(escritaDeclarada('PATCH', `/v1/cadastros/condicoes-pagamento/${ID}`)).toBe(true);
     expect(escritaDeclarada('DELETE', `/v1/cadastros/condicoes-pagamento/${ID}`)).toBe(true);
-    expect(escritaDeclarada('POST', '/v1/cadastros/carteira/transferir')).toBe(true);
-    expect(escritaDeclarada('POST', '/v1/cadastros/vendedores')).toBe(true);
+    // T-0151 (ADR 0025): vendedor é usuário; a tela "Equipe e carteira" e o POST de vendedores saíram.
+    expect(escritaDeclarada('POST', '/v1/cadastros/vendedores')).toBe(false);
+    expect(escritaDeclarada('POST', '/v1/cadastros/carteira/transferir')).toBe(false);
   });
 
   it('parcelas num campo só: "30/60" vira lista; RN-CAD-15 vem do módulo; o POST leva inteiros', () => {
@@ -148,28 +148,14 @@ describe('Condições de pagamento e Equipe e carteira (T-0123, lote B)', () => 
     expect(LISTA_CONDICOES.novo).toMatchObject({ criar: 'cadastros.condicao_pagamento.editar' });
   });
 
-  it('equipe: lista com filtro de filial, novo vendedor e PATCH só do que mudou', () => {
-    expect(LISTA_EQUIPE.filtrosTela.map((f) => f.chave)).toEqual(['filial_id', 'inativos']);
-    expect(LISTA_EQUIPE.rotaDaLinha?.({ id: ID2 })).toBe(`/cadastros/equipe/${ID2}`);
-    const v = { codigo: 'V01', nome: 'Maria da Silva', filial_id: ID };
-    expect(NOVO_VENDEDOR.validar(v, [], 'gerente')).toEqual({});
-    expect(NOVO_VENDEDOR.montar(v, [], 'gerente')).toMatchObject({ codigo: 'V01', filial_id: ID, usuario_id: null });
-    const vend = { id: ID2, codigo: 'V01', nome: 'Maria da Silva', filial_id: ID, usuario_id: null, inativo: false };
-    const { valores, original } = EDITAR_VENDEDOR.edicao!.abrir(vend);
-    expect(EDITAR_VENDEDOR.edicao!.montarPatch(valores, original, 'gerente')).toBeNull();
-    expect(EDITAR_VENDEDOR.edicao!.montarPatch({ ...valores, nome: 'Maria Souza' }, original, 'gerente')).toEqual({ nome: 'Maria Souza' });
-  });
-
-  it('transferência de carteira: origem e destino diferentes; corpo com de e para', () => {
-    expect(TRANSFERIR_CARTEIRA.validar({ de: ID, para: ID }, [], 'gerente').para).toBeTruthy();
-    expect(TRANSFERIR_CARTEIRA.validar({ de: ID, para: ID2 }, [], 'gerente')).toEqual({});
-    expect(TRANSFERIR_CARTEIRA.montar({ de: ID, para: ID2 }, [], 'gerente')).toEqual({ de: ID, para: ID2 });
-  });
-
-  it('menu: Condições e Equipe saem do oculto; Equipe tem a seção Transferir carteira', () => {
+  it('T-0151: a tela Equipe e carteira saiu; a rota fica oculta do menu até o redirecionamento da T-0152 (/cadastros/equipe → /parametros/carteira)', () => {
+    expect(telaDaRota('/cadastros/equipe')).toBeUndefined();
+    expect(telaDaRota('/cadastros/equipe/transferir')).toBeUndefined();
+    expect(telaDaRota('/cadastros/equipe/:id')).toBeUndefined();
+    expect(PAGINAS_CADASTROS_OUTROS.some((p) => p.menu === 'Equipe e carteira')).toBe(false);
     const rotulos = JSON.stringify(montarMenu([{ id: 'cadastros' as EuResposta['modulos'][number]['id'], menus: ['Condições de pagamento', 'Equipe e carteira'] }], MANIFESTOS, 'administrador'));
     expect(rotulos).toContain('Condições de pagamento');
-    expect(rotulos).toContain('Equipe e carteira');
-    expect(paginasDoMenu('cadastros', 'Equipe e carteira', 'administrador').map((p) => p.titulo)).toEqual(['Equipe e carteira', 'Transferir carteira']);
+    expect(rotulos).not.toContain('Equipe e carteira');
+    expect(paginasDoMenu('cadastros', 'Equipe e carteira', 'administrador')).toEqual([]);
   });
 });
