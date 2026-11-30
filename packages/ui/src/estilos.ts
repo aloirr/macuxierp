@@ -197,7 +197,8 @@ function cssJanela(): string {
 
 /**
  * Sino, painel de notificações e rodapé legal (T-0153; componentes.md §5.4 do FDV, simulação aprovada de 30/11).
- * No CSS (e não inline) porque a folha do celular e o rodapé em 2 linhas dependem de media query.
+ * Celular (T-0154): o painel segue balão ancorado abaixo do sino (92vw, margem de 4vw, 70vh); a folha de baixo saiu.
+ * No CSS (e não inline) porque o balão do celular e o rodapé em 2 linhas dependem de media query.
  */
 function cssSinoERodape(): string {
   const indentar = (blocos: string[]) =>
@@ -208,14 +209,14 @@ function cssSinoERodape(): string {
       .map((l) => `  ${l}`)
       .join('\n');
   const celular = indentar([
-    regraCss('.mx-notif-painel', { position: 'fixed', top: 'auto', right: 0, bottom: 0, left: 0, width: 'auto', maxWidth: 'none', maxHeight: '80vh', borderRadius: '12px 12px 0 0' }),
+    regraCss('.mx-notif-painel', { right: 'var(--mx-notif-direita, 0px)', width: '92vw', maxWidth: '92vw' }),
     regraCss('.mx-notif-item, .mx-notif-rodape .mx-botao-secundario', { minHeight: 44 }),
     regraCss('.mx-rodape', { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }),
     regraCss('.mx-rodape-sep-grupo, .mx-rodape-sep-link', { display: 'none' }),
     regraCss('.mx-rodape-links', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: espaco.lg }),
     regraCss('.mx-rodape-link', { display: 'inline-flex', alignItems: 'center', minHeight: 44 }),
   ]);
-  const celularAlto = indentar([regraCss('.mx-notif-painel', { maxHeight: '80dvh' })]);
+  const celularAlto = indentar([regraCss('.mx-notif-painel', { maxHeight: '70dvh' })]);
   return (
     regraCss('.mx-sino-caixa', { position: 'relative', display: 'inline-flex' }) +
     regraCss('.mx-sino', { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 48, height: 48, padding: 0, boxSizing: 'border-box', background: 'transparent', color: cor('branco'), border: '1px solid transparent', borderRadius: 12, cursor: 'pointer' }) +
