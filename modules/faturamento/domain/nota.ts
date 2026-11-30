@@ -7,10 +7,9 @@ import type { ImpostoCalculado, ItemResultado, RegraAplicada, TotalImpostoCalcul
 import type { PedidoAprovadoV1, SituacaoPedidoParaFaturar } from '@macuxierp/pedido/contracts';
 import type { Ambiente, ItemEmissao } from '../contracts';
 import { violacao, type Violacao } from './violacao';
-import { trioDoPedido } from './hierarquia';
+import { trioDoPedido, type TrioHierarquia } from './hierarquia';
 
 /** Pedido aprovado como o evento `pedido.pedido.aprovado@1` o entrega (contrato real, T-0013 §8.1): identificação + `pedido` inteiro. */
-/** RN-CAD-22: supervisor e gerente (retrato do pedido) ainda não estão no PedidoEventoBase do main; opcionais e aditivos aqui: o contrato do pedido, ao declará-los igual, não muda nada. */
 /** RN-CAD-22: o trio (supervisor_id e gerente_id, opcionais) já vem no contrato do pedido (`PedidoAprovadoV1`); pedido antigo sem trio segue valendo. */
 export type PedidoFaturavel = PedidoAprovadoV1;
 export type ItemPedidoAprovado = PedidoFaturavel['pedido']['itens'][number];
@@ -147,14 +146,11 @@ export interface TotaisNota {
   vNF: number;
 }
 
-export interface NotaMontada {
+/** RN-CAD-22: o trio vem copiado do pedido, nunca recalculado. */
+export interface NotaMontada extends TrioHierarquia {
   pedido_id: string;
   filial_id: string;
   cliente_id: string;
-  vendedor_id: string | null;
-  /** RN-CAD-22: copiados do pedido, nunca recalculados. */
-  supervisor_id: string | null;
-  gerente_id: string | null;
   ambiente: Ambiente;
   /** RN-FAT-04: nota de homologação nunca vai ao FDV como faturamento. */
   vai_ao_fdv: boolean;

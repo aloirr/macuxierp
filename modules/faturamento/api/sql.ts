@@ -35,6 +35,7 @@ export function traduzirErroBanco(e: unknown): never {
   throw e;
 }
 
+// RN-CAD-22: o COALESCE(n.vendedor_id, payload) é só para notas anteriores à 0099 (sem a coluna preenchida).
 const COLUNAS_NOTA = `n.id, n.tenant_id, n.pedido_id, p.payload->>'pedido_uuid' AS pedido_uuid, n.filial_id, n.cliente_id,
   COALESCE(n.vendedor_id::text, p.payload->>'vendedor_id') AS vendedor_id, n.supervisor_id::text AS supervisor_id, n.gerente_id::text AS gerente_id, n.ambiente, n.serie::int AS serie, n.numero, n.c_nf AS cnf, n.chave_acesso,
   n.tipo_emissao::int AS tp_emis, n.status, ${ISO('n.emitida_em')} AS emitida_em, n.total_nota_centavos::float8 AS total_centavos,
@@ -593,9 +594,7 @@ type LinhaPedidoResumo = Omit<PedidoAFaturarResumo, 'total_centavos'> & { total_
 export const pedidosAprovadosSql: PedidosAprovados = {
   async obter(tx, pedido_id) {
     const [l] = await tx.consultar<{ payload: unknown; status: StatusFilaFaturar }>('SELECT payload, status FROM faturamento.pedido_a_faturar WHERE pedido_id = $1 AND deleted_at IS NULL', [pedido_id]);
-    if (!l) return null;
-    // RN-CAD-22: o trio vem pelo contrato do pedido; linha antiga da fila (sem o trio) segue lendo, com nulos.
-    return { pedido: PedidoAprovadoV1.parse(l.payload), status: l.status };
+    return l ? { pedido: PedidoAprovadoV1.parse(l.payload), status: l.status } : null;
   },
   // Idempotente: repetir não muda nada; só um status DIFERENTE (situação atual do pedido, RF-FAT-01) atualiza a linha existente.
   async gravar(tx, pedido, status = 'a_faturar') {

@@ -441,8 +441,8 @@ export function criarServicoEmissao(deps: DepsEmissao) {
         pedido_uuid: p.pedido.pedido_uuid,
         filial_id: id.filial_id,
         cliente_id: id.cliente_id,
-        vendedor_id: id.vendedor_id,
-        supervisor_id: p.nota.supervisor_id, // RN-CAD-22: cópia do pedido, gravada uma vez
+        vendedor_id: p.nota.vendedor_id, // RN-CAD-22: o trio é cópia do pedido, gravada uma vez
+        supervisor_id: p.nota.supervisor_id,
         gerente_id: p.nota.gerente_id,
         ambiente: id.ambiente,
         serie,

@@ -1,3 +1,5 @@
+import type { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
+
 /**
  * RN-CAD-22 (T-0151, ADR 0025, decisão H3): na emissão a nota copia do PEDIDO o trio vendedor, supervisor e gerente do momento
  * e nunca o recalcula; mudar a hierarquia ou a carteira depois não altera nota gravada. Os três ids são opacos
@@ -11,11 +13,7 @@ export interface TrioHierarquia {
 }
 
 /** O que o pedido traz do trio; ausente (pedido anterior ao retrato) vale nulo. */
-export interface HierarquiaDoPedido {
-  vendedor_id?: string | null;
-  supervisor_id?: string | null;
-  gerente_id?: string | null;
-}
+export type HierarquiaDoPedido = Partial<Pick<PedidoAprovadoV1, 'vendedor_id' | 'supervisor_id' | 'gerente_id'>>;
 
 /** RN-CAD-22: o trio da nota é a cópia do trio do pedido. Única fonte: nenhuma consulta à hierarquia atual. */
 export function trioDoPedido(p: HierarquiaDoPedido): TrioHierarquia {
