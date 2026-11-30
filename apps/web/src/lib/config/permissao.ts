@@ -2,10 +2,11 @@ import type { EuPlataforma, PermissaoPlataforma } from '@macuxierp/platform-sdk'
 import { redirect } from 'next/navigation';
 import { euPlataforma } from './api';
 import { ConfigNaoAutenticado } from './erros';
+import { ROTA_ACESSO } from './menu-config';
 import { ROTA_ENCERRAR } from './sessao';
 
 /** Rota de quem só tem Acesso (a Consulta de equipe): Empresas e Integrações levam para cá. */
-export const ROTA_ACESSO = '/config/acesso';
+export { ROTA_ACESSO } from './menu-config';
 
 /**
  * Guarda da página (T-0140-B): sem a permissão de navegação, vai ao Acesso em vez de abrir uma tela que a API recusaria (403).

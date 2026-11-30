@@ -62,7 +62,6 @@ export const USUARIO_CONFLITO = 'O pedido já foi feito ou o usuário mudou. Atu
 export const USUARIO_DADO_RECUSADO = 'Confira os dados e tente de novo.';
 /** Acesso da equipe (T-0140-B): 409 que não é o último administrador. */
 export const EQUIPE_EMAIL_EM_USO = 'Este e-mail já está em uso na equipe. Use outro e-mail.';
-export const EQUIPE_CONFLITO = 'O usuário mudou ou o pedido já foi feito. Volte à lista e confira.';
 export const EQUIPE_NAO_ENCONTRADA = 'Usuário não encontrado. Volte à lista.';
 
 export interface MensagemErro {
@@ -97,7 +96,7 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     // Acesso da equipe (T-0140-B): o último administrador mantém o cadastro (409 ULTIMO_ADMIN_EQUIPE, texto do SDK); e-mail repetido (409) fica no campo.
     if (ctx === 'equipe' || ctx === 'equipe_criar') {
       if (e.status === 409 && e.codigo === CODIGO_ULTIMO_ADMIN_EQUIPE) return { ...base, texto: MENSAGEM_ULTIMO_ADMIN_EQUIPE };
-      if (e.status === 409) return ctx === 'equipe_criar' ? { ...base, texto: '', campos: { email: EQUIPE_EMAIL_EM_USO }, chaveNova: true } : { ...base, texto: EQUIPE_CONFLITO };
+      if (e.status === 409) return ctx === 'equipe_criar' ? { ...base, texto: '', campos: { email: EQUIPE_EMAIL_EM_USO }, chaveNova: true } : { ...base, texto: USUARIO_CONFLITO };
       if (e.status === 404) return { ...base, texto: EQUIPE_NAO_ENCONTRADA };
       if (e.status === 400 || e.status === 422) return { ...base, texto: USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }

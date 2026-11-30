@@ -15,11 +15,11 @@ import {
   type UsuarioEquipe,
 } from '@/lib/config/acesso';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
+import { ROTA_ACESSO } from '@/lib/config/menu-config';
 import { DialogoSenha } from '../empresas/[id]/usuarios';
 
-const VOLTAR = '/config/acesso';
+const VOLTAR = ROTA_ACESSO;
 const voltar = (aviso: ChaveAvisoEquipe) => `${VOLTAR}?aviso=${aviso}`;
-const AVISO_SENHA = 'Esta senha aparece uma única vez. Entregue-a ao titular por canal protegido; depois de fechar, ela não volta.';
 
 /**
  * Cadastro e edição de usuário da equipe (T-0140-B, simulação aprovada). Um bloco "Dados do usuário" na grade de 12 colunas
@@ -63,7 +63,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
       if (Object.keys(corpo).length === 0) return setErro('Nada foi alterado.');
       const r = await editarEquipeAcao(usuario.id, corpo);
       if (!r.ok) return falhou(r);
-      router.push(voltar('perfil' in corpo ? 'perfil' : 'editado'));
+      router.push(voltar(corpo.perfil === 'superadmin' ? 'promovido' : 'editado'));
     });
 
   const mudarSituacao = (ativo: boolean) => {
@@ -81,7 +81,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
     <>
       <h1>{usuario ? 'Editar usuário' : 'Novo usuário'}</h1>
       <form noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
-        <p ref={alvo} className="erro" role="alert" tabIndex={-1} hidden={!erro}>{erro}</p>
+        <p ref={alvo} className="erro erro-pagina" role="alert" tabIndex={-1} hidden={!erro}>{erro}</p>
         <section className="bloco" aria-labelledby="h-dados-usuario">
           <div className="cabecalho-bloco">
             <h2 id="h-dados-usuario">Dados do usuário</h2>
@@ -138,7 +138,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
           aoCancelar={() => setConfirmando(false)}
         />
       )}
-      {senha && <DialogoSenha nome={senha.nome} senha={senha.senha} aviso={AVISO_SENHA} aoFechar={() => { setSenha(null); router.push(voltar('criado')); }} />}
+      {senha && <DialogoSenha nome={senha.nome} senha={senha.senha} aoFechar={() => { setSenha(null); router.push(voltar('criado')); }} />}
     </>
   );
 }

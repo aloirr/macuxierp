@@ -200,7 +200,7 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .campo-filiais .lista-filiais label span { display: inline; margin: 0; font-weight: normal; font-size: var(--mx-tamanho-texto); }
 .formulario .lista-filiais input.mx-checkbox { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 3px; }
 /* Formulários na grade de 12 colunas, a dos filtros (regra 11, T-0121): campo curto 2, médio 4, longo 6, largo 12; até 1100 px 3/6/12; até 640 px tudo em coluna. */
-.dado-leitura { display: flex; align-items: center; min-height: var(--mx-medida-altura-campo); margin: 0; overflow-wrap: anywhere; } /* dado só de leitura: texto, não caixa de campo (regra 11) */
+.dado-leitura { display: flex; align-items: center; min-height: var(--mx-medida-altura-campo); margin: 0; overflow-wrap: anywhere; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-grafite); } /* dado só de leitura: texto, não caixa de campo (regra 11) */
 .formulario { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; margin: 0 0 16px; }
 .formulario > * { grid-column: 1 / -1; min-width: 0; margin-top: 0; margin-bottom: 0; }
 .formulario > .campo { grid-column: span 6; }
@@ -225,6 +225,7 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 @media (max-width: 640px) { .formulario > .campo[class*='campo-col-'] { grid-column: 1 / -1; } }
 /* Texto corrido: no máximo 72 caracteres por linha, só nos blocos de texto (nunca no contêiner). */
 .apoio, p.erro, .aviso-sucesso, .faixa-aviso { max-width: 72ch; }
+p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche a largura do bloco, como na simulação */
 .senha-provisoria { display: block; font-size: var(--mx-tamanho-grande); font-weight: 600; padding: 8px 0; word-break: break-all; user-select: all; }
 
 /* Troca de senha (T-0052): lista de regras e aviso de sucesso; só tokens do @macuxierp/ui. */

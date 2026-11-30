@@ -2,6 +2,7 @@
 import { ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { ROTA_NOVO_USUARIO, rotaUsuarioEquipe } from '@/lib/config/menu-config';
 import { filtrarEquipe, ROTULO_SITUACAO_EQUIPE, rotuloPerfilEquipe, TOM_SITUACAO_EQUIPE, ultimoAcessoTexto, type UsuarioEquipe } from '@/lib/config/acesso';
 import { resultadoSucesso } from '@/lib/resultado-acao';
 
@@ -18,7 +19,7 @@ export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuario
   const comEmail = usuarios.length === 0 || usuarios.some((u) => u.email !== undefined);
   const comPerfil = usuarios.some((u) => u.perfil !== undefined);
   const colunas: ColunaTabela<UsuarioEquipe>[] = [
-    { id: 'nome', titulo: 'Nome', celula: (u) => (gerir ? <Link href={`/config/acesso/${u.id}`} className="link-nome">{u.nome}</Link> : u.nome) },
+    { id: 'nome', titulo: 'Nome', celula: (u) => (gerir ? <Link href={rotaUsuarioEquipe(u.id)} className="link-nome">{u.nome}</Link> : u.nome) },
     ...(comEmail ? [{ id: 'email', titulo: 'E-mail', celula: (u: UsuarioEquipe) => u.email ?? '—' }] : []),
     ...(comPerfil ? [{ id: 'perfil', titulo: 'Perfil', celula: (u: UsuarioEquipe) => rotuloPerfilEquipe(u.perfil) }] : []),
     { id: 'situacao', titulo: 'Situação', celula: (u) => <span className={`selo ${TOM_SITUACAO_EQUIPE[u.situacao]}`}>{ROTULO_SITUACAO_EQUIPE[u.situacao]}</span> },
@@ -46,7 +47,7 @@ export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuario
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       {gerir && (
         <div className="barra-acoes barra-rodape-lista">
-          <Link className="mx-botao" href="/config/acesso/novo">Novo usuário</Link>
+          <Link className="mx-botao" href={ROTA_NOVO_USUARIO}>Novo usuário</Link>
         </div>
       )}
     </>
