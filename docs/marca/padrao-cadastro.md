@@ -10,7 +10,7 @@ O cliente cadastra no ERP e no FDV. Toda tela de cadastro tem que abrir do mesmo
 ## 2. Regras
 1. **Abre na lista**: comportamento da tela em [design, Regra 1](../design/padrao-cadastro.md#regra). A marca guarda só o lugar: lista primeiro, busca acima da tabela.
 2. **Fim da linha (A1 a):** a última coluna tem o botão **"Editar"** à vista e o menu **"Ações ▾"** com **Duplicar** e **Excluir**. Rótulos inteiros, com acento, sem ícone sozinho. "Editar" é a única ação à vista (regra 2 do [botao-acoes.md](botao-acoes.md)); nenhuma linha tem dois botões soltos.
-3. **Perigo por último:** o item do menu é sempre **"Excluir"**, no fim do menu, depois do traço separador, em `erroTexto` #A8261B. O destaque não depende só da cor: o rótulo diz "Excluir". Com movimento, quem diz "Inativar" é o botão do diálogo de confirmação ([design, Regra 4](../design/padrao-cadastro.md#regra)).
+3. **Perigo por último:** o item do menu é sempre **"Excluir"**, no fim do menu, depois do traço separador, em `erroTexto` #A8261B. O destaque não depende só da cor: o rótulo diz "Excluir". Como a linha ainda não traz se o registro tem movimento, o botão do diálogo de confirmação diz **"Excluir ou inativar"**, com o aviso "Tem pedidos ou notas: será inativado, não apagado." ([design, Regra 4](../design/padrao-cadastro.md#regra)). "Inativar" volta a valer só quando a API trouxer o dado de movimento.
 4. **"Duplicar" só onde faz sentido.** Onde não faz (por exemplo, Usuários), o item sai do menu; não aparece desabilitado.
 5. **"+ Novo" no rodapé fixo da página (A2 a):** rótulo exatamente **"+ Novo"** (nada de "Novo cliente", "Nova filial"), no botão principal, na barra do rodapé da página, junto das outras ações da página (regra 12 do CLAUDE.md, botões embaixo e juntos). É o único botão principal da tela de lista.
 6. **Formulário em abas (A3 a)**: quando usar aba e como agrupar estão em [design, Regra 6](../design/padrao-cadastro.md#regra). A marca guarda os nomes e o lugar: "Cancelar" e "Salvar" no rodapé, iguais em todas as abas, com "Salvar" como botão principal.
@@ -33,7 +33,7 @@ Sobre o laranja: o `solLaranja` continua **não sendo cor de botão** nem de ró
 
 ## 4. Como a marca confere
 No print do navegador, em 1366 e 1920 px, em cada tela de cadastro:
-- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir" por último no menu, depois do traço, em `erroTexto` ("Inativar" só no botão do diálogo);
+- abre na lista; "Editar" + "Ações ▾" no fim da linha, rótulos inteiros; "Excluir" por último no menu, depois do traço, em `erroTexto` ("Excluir ou inativar" no botão do diálogo, até a API trazer o dado de movimento);
 - "+ Novo" escrito assim, no rodapé fixo, como botão principal, e nenhum outro botão principal na tela;
 - abas: ativa com texto azul-noite 600 e sublinhado laranja; nenhuma aba quase vazia;
 - só os tokens da §3, sem hex solto e sem cor nova.
