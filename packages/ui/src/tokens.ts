@@ -13,7 +13,7 @@ export const cores = {
   azulClaro: '#9AA3B0',
   /** SÓ série de gráfico. */
   azulMedio: '#5B7FA6',
-  /** Sol do logo e gráficos. NÃO é cor de botão principal. */
+  /** Sol do logo e gráficos; sublinhado da aba ativa (3 px, T-0147 A3 a). NÃO é cor de botão principal nem de texto. */
   solLaranja: '#C2540A',
   /** Só sobre fundo escuro. Como texto vale apenas no título de grupo do menu do BKO e do painel, e na frase do Início. */
   solClaro: '#F59A52',
