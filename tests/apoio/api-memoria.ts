@@ -59,6 +59,7 @@ export async function montarApiMemoria(o: OpcoesApi = {}) {
   repoAuth.tenants.push({ id: TENANT_A, slug: 'loja-a', razao_social: 'Loja A Ltda', fuso: 'America/Manaus', situacao: 'ativo' });
 
   const repoCore = new RepositorioCoreMemoria();
+  // `fuso` aqui é sobra (RN-CORE-52: o fuso é do tenant, `plataforma.tenant.fuso`, acima); sai quando o tipo `LinhaEmpresa` o tornar opcional.
   repoCore.empresaLinha = { id: TENANT_A, razao_social: 'Loja A Ltda', nome_fantasia: null, cnpj: CNPJ_EMPRESA, ie: null, fuso: 'America/Manaus', updated_at: INICIO };
   repoCore.usuarios.push({ id: ADM_A, nome: 'Administração A', email: 'adm@loja-a.teste', perfil: 'administrador', filial_ids: [FILIAL_A], ativo: true, external_id: null, ultimo_acesso_em: null, updated_at: INICIO, senha_hash: 'h' });
   const leitorPfx = new LeitorPfxFalso();
