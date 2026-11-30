@@ -166,7 +166,7 @@ export interface RepositorioCore {
   /** ADR 0025 §1.2: `set_config('app.usuario_id', id, true)` na transação; o gatilho do histórico lê o autor daqui. */
   definirAutor(tx: Transacao, usuarioId: string): Promise<void>;
   /** RN-CORE-46: cria (ou mantém) o vendedor sem acesso com o id dado. Idempotente. */
-  garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
+  garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo?: boolean }): Promise<void>;
   usuarioPorId(tx: Transacao, id: string): Promise<LinhaUsuario | null>;
   usuarioPorEmail(tx: Transacao, email: string): Promise<LinhaUsuario | null>;
   usuarioPorExternalId(tx: Transacao, externalId: string): Promise<LinhaUsuario | null>;

@@ -217,8 +217,5 @@ export const linhaAuditoria = (a: AuditoriaItemLista, fuso: string) => linhaDe(C
 export const opcoesDePerfil = (perfis: readonly Perfil[] = PERFIS): readonly { valor: Perfil; rotulo: string }[] =>
   perfis.map((valor) => ({ valor, rotulo: ROTULOS_PERFIL[valor] ?? valor }));
 
-/** Alias de `opcoesDePerfil` para o `apps/web` (`lib/telas/usuario-janela.ts` ainda importa este nome); sai quando o apps/web trocar o import. */
-export const opcoesDePerfilHierarquia = opcoesDePerfil;
-
 /** RN-CORE-10: a senha provisória (criar e redefinir) aparece uma única vez e obriga a troca no primeiro acesso. */
 export const AVISO_SENHA_PROVISORIA = 'Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.';

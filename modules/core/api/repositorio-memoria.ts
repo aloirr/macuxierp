@@ -124,9 +124,9 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     const inicio = f.cursor ? todos.findIndex((h) => h.id === f.cursor) + 1 : 0;
     return todos.slice(inicio, inicio + f.limite).map(({ usuario_id: _u, ...h }) => h);
   }
-  async garantirVendedorSemAcesso(_tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void> {
+  async garantirVendedorSemAcesso(_tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo?: boolean }): Promise<void> {
     if (this.usuarios.some((u) => u.id === d.id)) return;
-    this.usuarios.push({ id: d.id, nome: d.nome, email: null, perfil: 'vendedor', filial_ids: [d.filial_id], ativo: d.ativo, external_id: d.external_id, acessa_sistema: false, telefone: null, superior_id: null, ultimo_acesso_em: null, updated_at: new Date(0), senha_hash: '' });
+    this.usuarios.push({ id: d.id, nome: d.nome, email: null, perfil: 'vendedor', filial_ids: [d.filial_id], ativo: d.ativo ?? true, external_id: d.external_id, acessa_sistema: false, telefone: null, superior_id: null, ultimo_acesso_em: null, updated_at: new Date(0), senha_hash: '' });
   }
   async usuarioPorId(_tx: Transacao, id: string): Promise<LinhaUsuario | null> {
     return this.vivos().find((u) => u.id === id) ?? null;
