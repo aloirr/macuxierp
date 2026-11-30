@@ -164,6 +164,21 @@ describe('Tela por cadastro e Ver erros por lote no /config (T-0145a, RN-INF-14,
     expect(ErroLoteFdv.safeParse({ ...erro, codigo: 'Referência ausente' }).success).toBe(false);
   });
 
+  it('ErroLoteFdv: registro com 9 ou mais dígitos só passa mascarado (RD-2800, emenda da ADR 0013)', () => {
+    const registro = (r: string) => ErroLoteFdv.safeParse({ ...erro, registro: r }).success;
+    expect(registro('1234567890')).toBe(false); // CPF com 10 dígitos
+    expect(registro('1144477700016')).toBe(false); // CNPJ com 13 dígitos
+    expect(registro('52998224725')).toBe(false); // CPF cheio
+    expect(registro('CPF 12345678901')).toBe(false);
+    expect(registro('529.982.247-25')).toBe(false);
+    expect(registro('11.444.777/0001-61')).toBe(false);
+    expect(registro('123456789')).toBe(false); // 9 dígitos
+    expect(registro('***0181')).toBe(true);
+    expect(registro('P-0001')).toBe(true);
+    expect(registro('12345678')).toBe(true); // 8 dígitos
+    expect(registro('***123456789')).toBe(false); // máscara com valor cheio
+  });
+
   it('ErrosLoteFdvPlataforma: o lote e até LIMITE_ERROS_LOG_FDV erros, sem passar do total', () => {
     expect(ErrosLoteFdvPlataforma.parse(lote)).toEqual(lote);
     expect(ErrosLoteFdvPlataforma.parse({ ...lote, total_erros: 500 }).total_erros).toBe(500);

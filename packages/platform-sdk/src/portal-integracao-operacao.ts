@@ -255,10 +255,21 @@ export type ResumoCadastrosFdv = z.infer<typeof ResumoCadastrosFdv>;
 
 /**
  * Um erro do lote no "Ver erros" do `/config`. `registro` é o código do registro JÁ mascarado na função SQL
- * (`portal_lote_erros`: 11 ou 14 dígitos → `***` + 4 últimos); nunca nome nem valor de campo (emenda da ADR 0013).
+ * (`portal_lote_erros`: 9 ou mais dígitos no total, em qualquer posição → `***` + 4 últimos; até 8 dígitos sai como
+ * está); nunca nome nem valor de campo (emenda da ADR 0013). Barreira no contrato (RD-2800): valor com 9 ou mais
+ * dígitos que não seja `***` + 4 dígitos é rejeitado, para um CPF ou CNPJ cheio nunca sair da API.
  */
+const REGISTRO_MASCARADO = /^\*\*\*\d{4}$/;
+const DIGITOS_PARA_MASCARAR = 9;
 export const ErroLoteFdv = z.object({
-  registro: z.string().min(1).max(120).nullable(),
+  registro: z
+    .string()
+    .min(1)
+    .max(120)
+    .refine((r) => REGISTRO_MASCARADO.test(r) || (r.match(/\d/g)?.length ?? 0) < DIGITOS_PARA_MASCARAR, {
+      message: 'Registro com 9 ou mais dígitos sai mascarado (*** + 4 últimos)',
+    })
+    .nullable(),
   codigo: CodigoErroFdv,
   campo: CampoErroFdv,
 });
