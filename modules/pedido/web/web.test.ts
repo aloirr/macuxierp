@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PERFIS, type Perfil } from '@macuxierp/platform-sdk';
+import { PERFIS, pode, type Perfil } from '@macuxierp/platform-sdk';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
 import { manifest } from '../manifest';
 import type { Pedido } from '../contracts';
@@ -301,7 +301,7 @@ describe('edição, endereço de entrega e fontes dos seletores (T-0015, lote 3b
     expect(rotaDeEdicao(U1)).toBe(`/pedido/pedidos/${U1}/editar`);
   });
   it('RN-PED-02: o botão Editar só aparece no pedido bko em análise e só para quem lança; nunca no FDV nem em outro status', () => {
-    for (const perfil of PERFIS) expect(acoesDoPedido(perfil, pedido('em_analise', 'bko')).editar, perfil).toBe(['administrador', 'gerente', 'faturista'].includes(perfil));
+    for (const perfil of PERFIS) expect(acoesDoPedido(perfil, pedido('em_analise', 'bko')).editar, perfil).toBe(pode(perfil, 'pedido.pedido.lancar'));
     for (const s of ['recebido', 'aprovado', 'recusado', 'faturado_parcial', 'faturado', 'cancelado'] as const) expect(acoesDoPedido('gerente', pedido(s, 'bko')).editar, s).toBe(false);
     expect(acoesDoPedido('gerente', pedido('em_analise', 'fdv')).editar).toBe(false);
   });

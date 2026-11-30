@@ -5,7 +5,7 @@
  */
 import { csvDaLista, definirRota, erros, fusoDaRota, type ContextoRota, type RotaModulo } from '@macuxierp/platform-sdk';
 import { AprovarEntrada, CancelarEntrada, PedidoManualEntrada, RecusarEntrada } from '../contracts';
-import { CATALOGO_MOTIVOS, ocultarDocumento, podeVerDocumentoCliente } from '../domain';
+import { CATALOGO_MOTIVOS, escopoDePedidos, ocultarDocumento, podeVerDocumentoCliente } from '../domain';
 import { MotivoCancelamento, MotivoRecusa } from '../contracts';
 import { COLUNA_DOCUMENTO, paginaPedidos, paginaPedidosNoFuso } from '../web/paginas';
 import type { Dependencias, FiltroPedidos } from './portas';
@@ -35,22 +35,32 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
   const servico = criarServico(deps);
   const R = (c: ContextoRota) => deps.repositorios(c.tx);
 
-  /** Carteira do vendedor: perfil `vendedor` enxerga só os pedidos do próprio vendedor (RF-PED-04, matriz do doc 03). */
-  const carteira = async (c: ContextoRota): Promise<{ restrita: boolean; vendedor_id: string | null }> => {
-    if (c.sessao.perfil !== 'vendedor') return { restrita: false, vendedor_id: null };
-    return { restrita: true, vendedor_id: await deps.cadastros.vendedorDoUsuario(c.tx, c.sessao.usuario_id) };
+  /**
+   * Escopo de leitura (RN-CORE-47, RF-PED-04): `null` = vê tudo; senão, os `cadastros.vendedor` visíveis. Vendedor = a própria
+   * carteira; gerente e supervisor = os vendedores abaixo deles pela porta da hierarquia (sem a porta ligada, veem tudo como antes).
+   */
+  const escopo = async (c: ContextoRota): Promise<string[] | null> => {
+    const e = escopoDePedidos(c.sessao.perfil);
+    if (e === 'tudo') return null;
+    if (e === 'carteira') {
+      const v = await deps.cadastros.vendedorDoUsuario(c.tx, c.sessao.usuario_id);
+      return v === null ? [] : [v];
+    }
+    if (!deps.hierarquia || !deps.cadastros.vendedoresDosUsuarios) return null;
+    const abaixo = await deps.hierarquia.subordinados(c.sessao.usuario_id);
+    return abaixo.length === 0 ? [] : deps.cadastros.vendedoresDosUsuarios(c.tx, abaixo);
   };
 
   const filtroDaLista = async (c: ContextoRota, consulta: Record<string, unknown>) => {
     const { limite: _l, cursor: _c, ...filtros } = consulta;
-    const { restrita, vendedor_id } = await carteira(c);
-    return { restrita, vendedor_id, filtros: { ...filtros, ...(restrita ? { vendedor_id } : {}) } as Omit<FiltroPedidos, 'limite' | 'cursor'> };
+    const visiveis = await escopo(c);
+    return { vazio: visiveis !== null && visiveis.length === 0, filtros: { ...filtros, ...(visiveis ? { vendedor_ids: visiveis } : {}) } as Omit<FiltroPedidos, 'limite' | 'cursor'> };
   };
 
-  /** Pedido de outro vendedor = 404, como se não existisse. */
+  /** Pedido fora do escopo = 404, como se não existisse. */
   const visivel = async (c: ContextoRota, vendedorDoPedido: string | null): Promise<void> => {
-    const { restrita, vendedor_id } = await carteira(c);
-    if (restrita && (vendedor_id === null || vendedorDoPedido !== vendedor_id)) throw erros.naoEncontrado('Pedido');
+    const visiveis = await escopo(c);
+    if (visiveis && (vendedorDoPedido === null || !visiveis.includes(vendedorDoPedido))) throw erros.naoEncontrado('Pedido');
   };
 
   const respostaLancamento = (r: ResultadoLancamento) =>
@@ -62,8 +72,8 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/pedidos', acao: 'pedido.ver', consulta: paginaPedidos.consulta,
       async executar(c, e) {
-        const { restrita, vendedor_id, filtros } = await filtroDaLista(c, e.consulta as Record<string, unknown>);
-        if (restrita && vendedor_id === null) return { corpo: { itens: [], proximo_cursor: null } };
+        const { vazio, filtros } = await filtroDaLista(c, e.consulta as Record<string, unknown>);
+        if (vazio) return { corpo: { itens: [], proximo_cursor: null } };
         const { cursor, limite } = e.consulta as { cursor?: string; limite: number };
         const p = await R(c).listar({ ...filtros, cursor, limite });
         // O documento do cliente só existe no CSV de quem pode vê-lo: a lista JSON nunca o leva.
@@ -74,9 +84,9 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/pedidos/exportar', acao: 'pedido.ver', consulta: paginaPedidos.consulta,
       async executar(c, e) {
-        const { restrita, vendedor_id, filtros } = await filtroDaLista(c, e.consulta as Record<string, unknown>);
+        const { vazio, filtros } = await filtroDaLista(c, e.consulta as Record<string, unknown>);
         const comDocumento = podeVerDocumentoCliente(c.sessao.perfil);
-        const linhas = restrita && vendedor_id === null ? [] : await R(c).listarTodos({ ...filtros, comDocumento }, MAXIMO_LINHAS_CSV);
+        const linhas = vazio ? [] : await R(c).listarTodos({ ...filtros, comDocumento }, MAXIMO_LINHAS_CSV);
         // O vendedor nunca recebe o documento do cliente: a coluna sai do CSV e o SQL nem a seleciona.
         const pagina = paginaPedidosNoFuso(fusoDaRota(c));
         const colunas = !comDocumento ? pagina.colunas.filter((col) => col.id !== COLUNA_DOCUMENTO) : pagina.colunas;
