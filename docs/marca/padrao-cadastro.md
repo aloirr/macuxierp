@@ -16,6 +16,7 @@ O cliente cadastra no ERP e no FDV. Toda tela de cadastro tem que abrir do mesmo
 6. **Formulário em abas (A3 a)**: quando usar aba e como agrupar estão em [design, Regra 6](../design/padrao-cadastro.md#regra). A marca guarda os nomes e o lugar: "Cancelar" e "Salvar" no rodapé, iguais em todas as abas, com "Salvar" como botão principal.
 7. **Aba ativa** com o texto em `azulNoite` #1E3350 e **peso 600**, e o **sublinhado em `solLaranja` #C2540A** (3 px). Aba inativa em `textoSecundario` #4A5562, peso 400, sem sublinhado. A diferença não depende só da cor: peso e sublinhado mudam juntos.
 8. **Mesmo padrão no ERP e no FDV:** mesmos nomes, mesmos lugares e mesmos tokens. Copia-se a regra, não o código; no FDV quem aplica é o time de lá, a partir desta regra.
+9. **Janela sobre a lista:** "Editar" e "+ Novo" abrem uma janela (modal) sobre a lista, não outra página ("SIM-JANELA aprovado", Alexandre, 30/11/2026). Comportamento, tamanhos e celular: [design, janela-cadastro.md](../design/janela-cadastro.md). A marca guarda: título da janela em `azulNoite` #1E3350 (peso de título); rodapé da janela sempre à vista, numa barra só, com **"Salvar"** (botão principal, azul-noite) **à esquerda** e **"Cancelar"** (secundário) ao lado; X no canto (no celular, "← Voltar"); véu e sombras só do `grafite` #16202A com transparência (`--mx-cor-veu`, `--mx-sombra-*`), sem cor nova; o logo do topo nunca fica sob o véu. Pedidos, Notas e telas de configuração ficam fora.
 
 ## 3. Cores e tipografia (tokens existentes, nada novo)
 | Parte | Token | Contraste |
@@ -26,6 +27,8 @@ O cliente cadastra no ERP e no FDV. Toda tela de cadastro tem que abrir do mesmo
 | Aba ativa, texto | `azulNoite` #1E3350, peso 600 | 12,77:1 no branco |
 | Aba ativa, sublinhado | `solLaranja` #C2540A | 4,60:1 no branco; 4,26:1 na `perola` (componente pede 3:1) |
 | Aba inativa | `textoSecundario` #4A5562, peso 400 | acima de 4,5:1 no branco |
+| Janela: X e "← Voltar" | `grafite` #16202A sobre `branco`; hover em `nevoa` #ECEEF1; foco 2 px `azulNoite` | 16,48:1; 14,18:1 na `nevoa`; foco 12,77:1 |
+| Janela: véu e sombras | `--mx-cor-veu` (grafite a 45%), `--mx-sombra-janela`, `--mx-sombra-flutuante`, `--mx-sombra-rodape` (grafite a 35%, 18% e 6%) | derivados do `grafite`, sem cor nova |
 | Linha sob as abas | `bordaTabela` #DFE2E6 | divisória, sem exigência de contraste |
 | Fonte | `fontes.texto`, na escala única do BKO (texto 13, rótulo 12, título 20, campo 34; decisão 51) | — |
 
@@ -37,6 +40,7 @@ No print do navegador, em 1366 e 1920 px, em cada tela de cadastro:
 - "+ Novo" escrito assim, no rodapé fixo, como botão principal, e nenhum outro botão principal na tela;
 - abas: ativa com texto azul-noite 600 e sublinhado laranja; nenhuma aba quase vazia;
 - só os tokens da §3, sem hex solto e sem cor nova.
+- janela: Editar e + Novo abrem sobre a lista; Salvar (principal) à esquerda e Cancelar ao lado, no rodapé da janela; no celular, tela cheia com "← Voltar" e alvos de 44 px.
 
 Fora do padrão é achado `MC-nnnn`, por recado ao dono da tela, com cópia ao `gerente-projetos`.
 
