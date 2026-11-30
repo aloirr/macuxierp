@@ -238,6 +238,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/notificacoes",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/perfis",
       "area": "bko"
     },
@@ -807,6 +812,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/equipe/auditoria",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/notificacoes",
       "area": "plataforma"
     }
   ]

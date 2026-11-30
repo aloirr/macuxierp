@@ -6,6 +6,12 @@ Componente `CampoSegredoCopiavel` do `packages/ui`, para chaves de integração 
 `id` · `rotulo` · `objeto?: 'chave' | 'senha'` (padrão `chave`; define "Chave copiada." ou "Senha copiada.") · `valor?` (em claro, só no estado da tela) · `visivel` (controlado) · `aoAlternar?` (sem ele não há olho) · `obterValor: () => Promise<string | null>` (ação da tela: pede a senha de novo e busca; `null` = desistiu) · `recuperavel?` (padrão `true`) · `desabilitado?`.
 O componente nunca guarda o valor: a cópia usa o retorno de `obterValor` e o descarta.
 
+## Rótulo e nomes acessíveis
+- Rótulo do campo: mesmo estilo dos outros campos do bloco, `rotuloDestaque` em caixa-alta ("CHAVE DE INTEGRAÇÃO"), como "CÓDIGO" e "REGISTROS POR LOTE".
+- Botão: texto visível "Copiar"; `aria-label` derivado de `objeto`: "Copiar chave" ou "Copiar senha".
+- Olho: `objeto='chave'` (padrão) usa "Mostrar chave"/"Ocultar chave"; `objeto='senha'` usa "Mostrar senha"/"Ocultar senha" (`ROTULOS_OLHO_SENHA`, só para senha).
+- Assinatura: `objeto?: 'chave' | 'senha'` (`ObjetoCopia`), padrão `chave`.
+
 ## Estados
 - **Mascarado** (padrão): 12 pontos. **Em claro**: só com `visivel` e `valor`.
 - **Copiar**: botão secundário (`mx-botao-secundario`) vira "Copiada" por 2 s e volta.

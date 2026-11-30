@@ -18,7 +18,7 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
 
   it('RF-CORE-02: os filtros da URL das páginas vêm do descritor do SDK (busca, inativos, período, usuário, cursor e limite)', () => {
     const pagina = (id: string) => PAGINAS_CORE.find((p) => p.id === id);
-    expect(pagina('usuarios')?.filtros).toEqual(['busca', 'cursor', 'inativos', 'limite']);
+    expect(pagina('usuarios')?.filtros).toEqual(['acessa_sistema', 'busca', 'cursor', 'inativos', 'limite', 'perfil', 'superior_id']);
     expect(pagina('auditoria')?.filtros).toEqual(['ate', 'cursor', 'de', 'entidade', 'limite', 'usuario', 'usuario_id']);
     expect(pagina('usuarios')?.exportaCsv && pagina('auditoria')?.exportaCsv && pagina('licencas')?.exportaCsv).toBe(true);
   });

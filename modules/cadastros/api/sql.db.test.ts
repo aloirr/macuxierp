@@ -225,6 +225,52 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     expect(await enviar()).toEqual(primeira);
     expect(Number((await admin(`SELECT count(*) AS n FROM plataforma.trabalho WHERE tipo = '${TRABALHO_CARGA_INICIAL}' AND tenant_id = '${A}';`))[0]?.n)).toBe(4);
   });
+  it('T-0150: ?ids= no Postgres traz só os pedidos (inativo incluso), respeita a carteira, o RLS e combina com busca e cursor', async () => {
+    const D = await criarTenant(efemero.admin, 'empresa-d', ['cadastros']);
+    const E = await criarTenant(efemero.admin, 'empresa-e', ['cadastros']);
+    const d = montar(transacaoDe(app, D));
+    const f = (await d.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida() })).corpo.id as string;
+    const prods: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const r = await d.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido({ codigo: `ID${n}`, descricao: `Produto ids ${n}`, cest: '0300700' }) });
+      expect(r.status, JSON.stringify(r.corpo)).toBe(201);
+      prods.push(r.corpo.id as string);
+    }
+    const [p1, p2, p3] = prods as [string, string, string];
+    await d.chamar('DELETE', `/produtos/${p2}`, { sessao: adm });
+    const ids = async (consulta: Record<string, unknown>, t = d, sessao = adm) =>
+      ((await t.chamar('GET', '/produtos', { sessao, consulta })).corpo.itens as { id: string }[]).map((i) => i.id).sort();
+    // pedidos, inativo incluído, inexistente ignorado, repetido deduplicado
+    expect(await ids({ ids: `${p1},${p2},${p2},${randomUUID()}`, limite: '100' })).toEqual([p1, p2].sort());
+    expect(await ids({ ids: p2, inativos: 'false' })).toEqual([p2]);
+    // sem ids, o inativo continua fora
+    expect(await ids({})).toEqual([p1, p3].sort());
+    // E com busca
+    expect(await ids({ ids: `${p1},${p3}`, busca: 'ids 3' })).toEqual([p3]);
+    // cursor
+    const par = [p1, p3].sort();
+    const pg = await d.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: par.join(','), limite: '1' } });
+    expect(pg.corpo.itens.map((i: { id: string }) => i.id)).toEqual([par[0]]);
+    const pg2 = await d.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: par.join(','), limite: '1', cursor: pg.corpo.proximo_cursor } });
+    expect(pg2.corpo).toMatchObject({ itens: [{ id: par[1] }], proximo_cursor: null });
+    // RLS: outro tenant pedindo o id do tenant D não recebe nada
+    expect(await ids({ ids: `${p1},${p2},${p3}` }, montar(transacaoDe(app, E)))).toEqual([]);
+    // 101 ids = 400 no campo ids (nunca chega ao SQL)
+    expect(await d.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: Array.from({ length: 101 }, () => randomUUID()).join(',') } })).toMatchObject({ status: 400, corpo: { campos: { ids: expect.any(Array) } } });
+    // RF-CAD-07: clientes e vendedores; o vendedor só enxerga os clientes da carteira dele
+    const vA = (await d.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'IV1', nome: 'Ana', filial_id: f, usuario_id: adm.usuario_id } })).corpo.id as string;
+    const vB = (await d.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'IV2', nome: 'Beto', filial_id: f } })).corpo.id as string;
+    const cA = (await d.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { vendedor_id: vA }) })).corpo.id as string;
+    const cB = (await d.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: CNPJ_A, vendedor_id: vB, razao_social: 'Outro Cliente' }) })).corpo.id as string;
+    const cli = async (sessao: typeof adm, i: string) =>
+      ((await d.chamar('GET', '/clientes', { sessao, consulta: { ids: i } })).corpo.itens as { id: string }[]).map((x) => x.id).sort();
+    expect(await cli(sessaoDe('vendedor', adm.usuario_id), `${cA},${cB}`)).toEqual([cA]);
+    expect(await cli(gerente, `${cA},${cB}`)).toEqual([cA, cB].sort());
+    await d.chamar('DELETE', `/clientes/${cA}`, { sessao: adm });
+    expect(await cli(gerente, cA)).toEqual([cA]);
+    const vs = (await d.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: vB } })).corpo.itens as { id: string }[];
+    expect(vs.map((v) => v.id)).toEqual([vB]);
+  }, 60_000);
   it('RN-CAD-17: PATCH da unidade comercial com saldo fracionário é 422 no banco real; com saldo inteiro passa', async () => {
     const C = await criarTenant(efemero.admin, 'empresa-c', ['cadastros']);
     const c = montar(transacaoDe(app, C));

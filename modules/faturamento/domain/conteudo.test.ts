@@ -56,6 +56,20 @@ describe('NotaParaEmissao (entrada da porta EmissorNFe, em centavos, sem totais)
     const xml = criarEmissorNFe().montar({ ...n, itens } as typeof n).xml;
     expect(/<IPITrib>[\s\S]*?<\/IPITrib>/.exec(xml)?.[0]).toBe('<IPITrib><CST>50</CST><qUnid>2.0000</qUnid><vUnid>0.3700</vUnid><vIPI>0.74</vIPI></IPITrib>');
   });
+  it('RN-FIS-02: nada gravado nos parâmetros (T-0152): natureza e PIS/COFINS sem grupo saem como antes (VENDA DE MERCADORIA e CST 99); o CST do parâmetro só muda o item sem grupo', () => {
+    const sem = montar('102', 1, { pis: undefined, cofins: undefined });
+    const antes = nota(sem.id, sem.c);
+    expect(antes.ide.natOp).toBe('VENDA DE MERCADORIA');
+    expect(antes.itens[0]?.imposto.PIS).toEqual({ CST: '99', vBC: 0, aliquota: '0', valor: 0 });
+    expect(nota(sem.id, { ...sem.c, cstPisCofinsSimples: '99' })).toEqual(antes);
+    expect(nota(sem.id, JSON.parse(JSON.stringify(sem.c)))).toEqual(antes);
+    const outro = nota(sem.id, { ...sem.c, cstPisCofinsSimples: '49', natOp: 'VENDA DE PRODUCAO PROPRIA' });
+    expect(outro.ide.natOp).toBe('VENDA DE PRODUCAO PROPRIA');
+    expect(outro.itens[0]?.imposto.PIS).toEqual({ CST: '49', vBC: 0, aliquota: '0', valor: 0 });
+    expect(outro.itens[0]?.imposto.COFINS).toEqual({ CST: '49', vBC: 0, aliquota: '0', valor: 0 });
+    // o item 2 tem grupo no cálculo: não muda
+    expect(outro.itens[1]?.imposto.PIS).toEqual(antes.itens[1]?.imposto.PIS);
+  });
   it('RN-FAT-02: o conteúdo gravado (ida e volta por JSON) gera a mesma NotaParaEmissao', () => {
     const { id, c } = montar();
     const volta = JSON.parse(JSON.stringify(c)) as ConteudoNota;
