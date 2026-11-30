@@ -117,7 +117,7 @@ describe('T-0145a: bloco "Cadastros" da Integração com o Macuxi FDV (uma tabel
     expect(voo).toMatchObject({ rotulo: 'Enviando…', desabilitado: true });
     expect(acoesDaLinhaFdv(linha('produto', { ligada: false }), opcoes).menu.find((x) => x.chave === 'ligar')?.rotulo).toBe('Ligar');
   });
-  it('36 A: coluna Situação em selo com texto (Em dia / Com falha / Enviando… / Desligado), nunca Ligado/Ligada', () => {
+  it('36 A: coluna Situação em selo com texto (Em dia / Com erro / Enviando… / Desligado), nunca Ligado/Ligada', () => {
     const h = render();
     expect(h).not.toMatch(/>Ligada<|>Desligada<|>Ligado<|>Último envio</);
     expect(h).toContain('>Em dia<');
@@ -157,9 +157,9 @@ describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · 
     expect(h).toContain('10 de 10');
     expect(h).toMatch(/Estoque.*?<td[^>]*>—<\/td>/s);
   });
-  it('a situação sai do resumo e da ficha: falha atual mantém o motivo sob o nome; erro na última carga também é "Com falha"', () => {
+  it('a situação sai do resumo e da ficha: falha atual mantém o motivo sob o nome; erro na última carga também é "Com erro"', () => {
     const h = tabela(render(dados(), resumo([{ entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 1, registros: 5, aceitos: 3, com_erro: 2 }])));
-    expect(h.match(/>Com falha</g)).toHaveLength(2); // produto (erro na carga) e cliente (falha atual da ficha)
+    expect(h.match(/>Com erro</g)).toHaveLength(2); // produto (erro na carga) e cliente (falha atual da ficha)
     expect(h).toMatch(/<span class="falha-sob-nome">[^<]*Use &quot;Trocar chave&quot;\./);
     expect(h).toContain('Desligado');
   });

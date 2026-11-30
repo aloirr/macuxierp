@@ -35,10 +35,10 @@ describe('T-0145a: Situação (RN-INF-14)', () => {
   it('sem a ligação: Desligado, mesmo com falha antiga, erro ou lote em voo', () => {
     expect(situacaoDoCadastroLinha(l({ ligada: false, falha, loteEmVoo: true }), r({ com_erro: 3, enviando: true })).texto).toBe('Desligado');
   });
-  it('falha atual (pausa ou erro) ou erro na última carga: Com falha, na frente do Enviando…', () => {
-    expect(situacaoDoCadastroLinha(l({ falha }), r()).texto).toBe('Com falha');
-    expect(situacaoDoCadastroLinha(l(), r({ com_erro: 2 })).texto).toBe('Com falha');
-    expect(situacaoDoCadastroLinha(l({ falha }), r({ enviando: true })).texto).toBe('Com falha');
+  it('falha atual (pausa ou erro) ou erro na última carga: Com erro, na frente do Enviando…', () => {
+    expect(situacaoDoCadastroLinha(l({ falha }), r()).texto).toBe('Com erro');
+    expect(situacaoDoCadastroLinha(l(), r({ com_erro: 2 })).texto).toBe('Com erro');
+    expect(situacaoDoCadastroLinha(l({ falha }), r({ enviando: true })).texto).toBe('Com erro');
   });
   it('lote em voo (da ficha ou do resumo): Enviando…', () => {
     expect(situacaoDoCadastroLinha(l({ loteEmVoo: true }), r()).texto).toBe('Enviando…');
