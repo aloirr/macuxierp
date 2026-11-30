@@ -29,7 +29,22 @@ a { color: var(--mx-cor-azul-noite); }
 .casca { display: grid; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
 .topo { grid-column: 1 / -1; background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: flex; gap: 16px; align-items: center; padding: 15px 20px; /* área de proteção da assinatura: ~62% de 24 px */ flex-wrap: wrap; }
 .topo .espaco { flex: 1; }
-.topo .nome-topo { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (28 px) fica centrada
+   na faixa, com a folga esquerda de 18 px (área de proteção do manual: 62% da altura da A). No meio, data e hora em cima e a trilha da tela
+   embaixo; à direita, o perfil (nome, empresa e função). */
+.topo.topo-bko { height: var(--altura-topo); padding: 0 20px 0 18px; flex-wrap: nowrap; }
+.topo-bko .marca { display: flex; flex: none; }
+.topo-bko .marca-celular { display: none; }
+.topo-contexto { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; font-size: var(--mx-tamanho-pequeno); line-height: 1.25; }
+.relogio-topo { font-weight: var(--mx-peso-medio); white-space: nowrap; }
+.relogio-topo .data-curta { display: none; }
+@media (max-width: 600px) { .relogio-topo .data-longa { display: none; } .relogio-topo .data-curta { display: inline; } }
+.trilha-tela { min-width: 0; }
+.trilha-tela ol { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.trilha-tela li { display: flex; gap: 6px; min-width: 0; white-space: nowrap; }
+.trilha-tela li:last-child { overflow: hidden; }
+.trilha-tela .separador { color: var(--mx-cor-borda-cinza); }
+.trilha-tela [aria-current='page'] { overflow: hidden; text-overflow: ellipsis; font-weight: var(--mx-peso-medio); color: var(--mx-cor-branco); }
 .topo a { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
 .lateral { --menu-item-altura: 32px; /* padrão do FDV; sem token no packages/ui (pedido ao designer-ux), 44 px só no celular */ background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
 .lateral h2 { font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: .06em; color: var(--mx-cor-sol-claro); margin: 0 20px 4px; }
@@ -257,14 +272,21 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 /* MC-0210: "Sair" é um link sublinhado em bordaCinza no BKO e no /config. */
 .topo button.link { color: var(--mx-cor-borda-cinza); }
 /* MC-0209: no celular o menu lateral recolhe num botão "☰ Menu" e o topo fica numa linha (Menu, assinatura, Sair);
-   empresa, usuário, "Trocar filial" e "Trocar senha" vão para dentro do menu (.conta-menu). */
+   "Trocar filial" vai para dentro do menu (.conta-menu); a empresa fica no cabeçalho do menu do avatar. */
 .botao-menu, .conta-menu { display: none; }
 .botao-menu { align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; font: inherit; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 6px; cursor: pointer; }
-.conta-menu p { margin: 0 20px 4px; color: var(--mx-cor-borda-cinza); font-size: var(--mx-tamanho-pequeno); overflow-wrap: anywhere; }
 @media (max-width: 800px) {
   .botao-menu { display: inline-flex; }
   .casca > .topo { flex-wrap: nowrap; gap: 16px; }
-  .casca > .topo .nome-topo, .casca > .topo .so-largo, .casca > .topo .espaco { display: none; }
+  .casca > .topo .so-largo, .casca > .topo .espaco { display: none; }
+  /* T-0149: no celular a faixa cresce e quebra em duas linhas (Menu, assinatura A e avatar; embaixo, data e trilha). */
+  .casca > .topo.topo-bko { height: auto; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px 8px 8px; }
+  .topo-bko .marca-desktop { display: none; }
+  .topo-bko .marca-celular { display: flex; }
+  .topo-bko .topo-contexto { order: 3; flex: 1 0 100%; }
+  /* Área de toque mínima de 44 px nos links da trilha; a faixa cresce o necessário. */
+  .trilha-tela ol { align-items: center; }
+  .trilha-tela a { display: inline-flex; align-items: center; min-height: 44px; }
   .casca > .topo form { margin-left: auto; }
   .topo button.link { min-height: 44px; }
   .lateral { --menu-item-altura: 44px; }
@@ -547,13 +569,20 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .menu-usuario .identidade { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .menu-usuario .identidade > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-usuario .detalhe { font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-borda-cinza); }
+/* T-0149: no BKO o botão tem três linhas de 13 px (nome, empresa embaixo, função embaixo); a empresa longa (MEI) corta com reticências. */
+.topo-bko .menu-usuario .identidade { font-size: var(--mx-tamanho-pequeno); line-height: 1.2; }
+.topo-bko .menu-usuario .nome { font-weight: var(--mx-peso-medio); }
+.menu-usuario .empresa { color: var(--mx-cor-borda-cinza); }
+/* Cabeçalho informativo da lista (não é item de menu): só no celular, onde o botão mostra só o avatar. */
+.menu-usuario-cabecalho { display: none; flex-direction: column; gap: 2px; margin: 0 0 4px; padding: 6px 12px 8px; border-bottom: 1px solid var(--mx-cor-borda-tabela); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); overflow-wrap: anywhere; }
+.menu-usuario-cabecalho .nome { color: var(--mx-cor-grafite); font-weight: var(--mx-peso-medio); }
 .menu-usuario .seta { flex: none; }
 .menu-usuario-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 100%; width: max-content; padding: 6px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
 .menu-usuario-lista[hidden] { display: none; }
 .menu-usuario-lista form { margin: 4px 0 0; border-top: 1px solid var(--mx-cor-borda-tabela); padding-top: 4px; }
 .menu-usuario-lista [role='menuitem'], .topo .menu-usuario-lista [role='menuitem'] { display: block; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; font: inherit; color: var(--mx-cor-grafite); text-decoration: none; text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .menu-usuario-lista .mx-acoes-perigo, .topo .menu-usuario-lista .mx-acoes-perigo { color: var(--mx-cor-erro-texto); }
-@media (max-width: 800px) { .menu-usuario .identidade, .menu-usuario .seta { display: none; } .menu-usuario-botao { padding: 3px; border-radius: 50%; } .casca > .topo .menu-usuario { margin-left: auto; } }
+@media (max-width: 800px) { .menu-usuario-cabecalho { display: flex; } .menu-usuario .identidade, .menu-usuario .seta { display: none; } .menu-usuario-botao { padding: 3px; border-radius: 50%; } .casca > .topo .menu-usuario { margin-left: auto; } }
 /* T-0141: texto do aviso de sessão sem margem própria (o espaçamento é do Dialogo); a contagem em número tabular. */
 .texto-aviso-sessao { margin: 0; }
 .contagem-sessao { font-weight: var(--mx-peso-titulo); font-variant-numeric: var(--mx-fonte-numeros); }
