@@ -13,6 +13,8 @@ export const REFRESH_FALSO = 'mx=falso';
 const LICENCIADOS_FALSOS: readonly ModuloId[] = ['core', 'cadastros', 'pedido', 'faturamento'];
 const MODULOS_FALSOS = MANIFESTOS.filter((m) => LICENCIADOS_FALSOS.includes(m.id)).map((m) => ({ id: m.id, menus: [...(m.web?.menus ?? [])] }));
 
+const MODULOS_FALSOS_TODOS = MANIFESTOS.map((m) => ({ id: m.id, menus: [...(m.web?.menus ?? [])] }));
+
 export const EU_FALSO: EuResposta = {
   usuario: { id: '00000000-0000-4000-8000-000000000001', nome: 'Usuária de demonstração', perfil: 'administrador' },
   empresa: { id: '00000000-0000-4000-8000-0000000000e1', slug: 'demo', razao_social: 'Empresa de Demonstração Ltda', fuso: 'America/Manaus' },
@@ -36,3 +38,6 @@ export const EU_FALSO_MEI: EuResposta = {
   empresa: { ...EU_FALSO.empresa, razao_social: RAZAO_MEI_FALSA },
   filiais: [{ id: '00000000-0000-4000-8000-0000000000f3', nome: RAZAO_MEI_FALSA, cnpj: '11222333000181' }],
 };
+
+/** Todos os módulos licenciados (capturas do menu, e2e). Ligada por MACUXIERP_FALSO_TODOS=1. */
+export const EU_FALSO_TODOS: EuResposta = { ...EU_FALSO, modulos: MODULOS_FALSOS_TODOS };
