@@ -70,7 +70,8 @@ class RepoTabela<E extends { id: string }, D> implements RepoSimples<E, D> {
     const p: unknown[] = [];
     const w: string[] = [];
     const par = (v: unknown) => `$${p.push(v)}`;
-    if (!q.inativos) w.push('deleted_at IS NULL');
+    if (!q.inativos && !q.ids) w.push('deleted_at IS NULL'); // T-0150: com `ids` o inativo também volta
+    if (q.ids) w.push(`id = ANY(${par([...q.ids])}::uuid[])`);
     if (q.busca) w.push(`(${this.m.busca.map((c) => `${c} ILIKE ${par(`%${q.busca}%`)}`).join(' OR ')})`);
     if (q.filial_id && this.m.filtros?.filial) w.push(`filial_id = ${par(q.filial_id)}`);
     if (q.vendedor_id && this.m.filtros?.vendedor) w.push(`vendedor_id = ${par(q.vendedor_id)}`);
