@@ -3,17 +3,17 @@
  * janela "Transferir carteira" (RN-CAD-21) e funções puras que o `apps/web` consome. Sem regra nova: a regra é a de
  * `../domain/hierarquia` (RN-CORE-43/45/46); a API revalida e o banco defende.
  */
-import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
-import { NIVEL_HIERARQUIA, PERFIS_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type PerfilHierarquia, type ResumoUsuario } from '../contracts';
+import { PERFIS, ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { NIVEL_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type ResumoUsuario } from '../contracts';
 import { superioresAceitos } from '../domain/hierarquia';
 
 /** Rótulo do perfil para pessoas, sempre do `ROTULOS_PERFIL` do SDK (fonte única, inclui supervisor e administrativo); o perfil desconhecido sai como veio (nunca quebra a lista). */
 export const rotuloPerfil = (perfil: string): string => (ROTULOS_PERFIL as Readonly<Record<string, string>>)[perfil] ?? perfil;
 
-const ehPerfil = (perfil: string): perfil is PerfilHierarquia => (PERFIS_HIERARQUIA as readonly string[]).includes(perfil);
+const ehPerfil = (perfil: string): perfil is Perfil => (PERFIS as readonly string[]).includes(perfil);
 
-/** Seletor de perfil do formulário de usuário, com os perfis novos. */
-export const opcoesDePerfilHierarquia = (perfis: readonly string[] = PERFIS_HIERARQUIA): readonly { valor: string; rotulo: string }[] =>
+/** @deprecated use opcoesDePerfil (listas.ts); sai quando apps/web trocar o uso em lib/telas/usuario-janela.ts (recado ao engenheiro-apps, T-0151). */
+export const opcoesDePerfilHierarquia = (perfis: readonly string[] = PERFIS): readonly { valor: string; rotulo: string }[] =>
   perfis.map((valor) => ({ valor, rotulo: rotuloPerfil(valor) }));
 
 /**
@@ -21,7 +21,7 @@ export const opcoesDePerfilHierarquia = (perfis: readonly string[] = PERFIS_HIER
  * vendedor aceita supervisor ou gerente; supervisor aceita gerente; os demais não têm superior).
  * A tela filtra a lista de candidatos por estes perfis (`GET /v1/core/usuarios?perfil=`); a API revalida.
  */
-export function opcoesDeSuperior(perfil: string): readonly { valor: PerfilHierarquia; rotulo: string }[] {
+export function opcoesDeSuperior(perfil: string): readonly { valor: Perfil; rotulo: string }[] {
   if (!ehPerfil(perfil)) return [];
   return superioresAceitos(perfil).map((valor) => ({ valor, rotulo: rotuloPerfil(valor) }));
 }
@@ -60,7 +60,7 @@ export const perfilPodeFicarSemAcesso = (perfil: string): boolean => (PERFIS_SEM
  * com acesso (ou ausente), exige os dois. Nome e perfil são sempre obrigatórios.
  */
 export function obrigatoriosDoUsuario(acessa_sistema?: boolean): { nome: true; perfil: true; email: boolean; senha: boolean } {
-  const acessa = acessa_sistema !== false;
+  const acessa = acessaOSistema({ acessa_sistema });
   return { nome: true, perfil: true, email: acessa, senha: acessa };
 }
 

@@ -4,7 +4,7 @@
  */
 import type { Armazenamento, Transacao } from '@macuxierp/platform-sdk';
 import type { OrigemCertificado } from '@macuxierp/platform-sdk/certificado-origem';
-import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, PerfilHierarquia, ResumoUsuario } from '../contracts';
+import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, Perfil, ResumoUsuario } from '../contracts';
 
 /** Colunas cifradas do A1 em `core.certificado`; o formato (cifrado, tag, nonce) está em `colunas-a1.ts`. */
 export interface A1Cifrado {
@@ -29,7 +29,7 @@ export interface LinhaUsuario {
   nome: string;
   /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
   email: string | null;
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
   filial_ids: string[];
   ativo: boolean;
   external_id: string | null;
@@ -73,13 +73,13 @@ export interface LinhaHistoricoSuperior {
   id: string;
   superior_de: ResumoUsuario | null;
   superior_para: ResumoUsuario | null;
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
   alterado_em: Date;
   alterado_por_nome: string | null;
 }
 
 export interface CandidatoSuperiorLinha extends ResumoUsuario {
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
 }
 
 export interface LinhaLicenca {

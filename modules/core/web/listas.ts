@@ -7,11 +7,11 @@
  */
 import { definirPaginaLista, type ColunaLista, type ValorCsv } from '@macuxierp/platform-sdk/listas';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
-import { ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { acessaOSistema, rotuloPerfil } from './hierarquia';
 import { z } from 'zod';
 import { TEXTO_SEM_PRAZO } from './textos-licenca';
-import { AuditoriaItemLista, Id, Licenca, PerfilHierarquia, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
+import { AuditoriaItemLista, Id, Licenca, Perfil, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
 
 const Instante = z.string().datetime();
 
@@ -121,6 +121,8 @@ export const ROTULO_ENTIDADE_AUDITORIA_GENERICO = 'Outro registro';
 export const rotuloEntidadeAuditoria = (entidade: string): string => ROTULO_ENTIDADE_AUDITORIA[entidade] ?? ROTULO_ENTIDADE_AUDITORIA_GENERICO;
 
 const sim = (b: boolean) => (b ? 'sim' : 'não');
+/** Formato único da célula sem valor nas listas: texto vazio (a tela e o CSV não mostram enchimento). */
+const VAZIO = '';
 
 /**
  * Coluna do core com o tipo da `TabelaDensa` (o `ColunaLista` do sdk ainda não tem `tipo`). MC-0201: `data` = instante ISO
@@ -133,8 +135,9 @@ export const COLUNAS_USUARIOS: readonly ColunaCore<Usuario>[] = [
   { id: 'email', titulo: 'E-mail', valor: (u) => u.email },
   { id: 'perfil', titulo: 'Perfil', valor: (u) => rotuloPerfil(u.perfil) },
   // RN-CORE-43/45: superior imediato e gerente herdado (só leitura); vazio quando não há, sem texto de enchimento.
-  { id: 'superior', titulo: 'Superior', valor: (u) => u.superior?.nome ?? '' },
-  { id: 'gerente', titulo: 'Gerente', valor: (u) => u.gerente?.nome ?? '' },
+  { id: 'superior', titulo: 'Superior', valor: (u) => u.superior?.nome ?? VAZIO },
+  // Quando o superior já é o gerente, a coluna Gerente fica vazia (não repete o nome).
+  { id: 'gerente', titulo: 'Gerente', valor: (u) => (u.gerente && u.gerente.id !== u.superior?.id ? u.gerente.nome : VAZIO) },
   // RN-CORE-46: ausente = acessa.
   { id: 'acessa_sistema', titulo: 'Acessa o sistema', valor: (u) => sim(acessaOSistema(u)) },
   { id: 'situacao', titulo: 'Situação', tipo: 'status', valor: (u) => ROTULOS_SITUACAO_USUARIO[u.situacao] },
@@ -152,7 +155,7 @@ export const COLUNAS_AUDITORIA: readonly ColunaCore<AuditoriaItemLista>[] = [
   { id: 'usuario_nome', titulo: 'Usuário', valor: (a) => a.usuario_nome ?? 'Sistema' },
   { id: 'acao', titulo: 'Ação', valor: (a) => rotuloAcaoAuditoria(a.acao) },
   { id: 'entidade', titulo: 'Entidade', valor: (a) => rotuloEntidadeAuditoria(a.entidade) },
-  { id: 'entidade_id', titulo: 'Registro', valor: (a) => a.entidade_id ?? '' },
+  { id: 'entidade_id', titulo: 'Registro', valor: (a) => a.entidade_id ?? VAZIO },
 ];
 
 /** Tom do selo da coluna Situação (RN-CORE-17) na `TabelaDensa`; o texto é o de `ROTULOS_SITUACAO_USUARIO`. */
@@ -169,7 +172,7 @@ export const paginaUsuarios = definirPaginaLista({
   busca: true,
   inativos: true,
   // ADR 0025: os mesmos filtros que a consulta da API aceita (`ListaUsuariosConsulta`); na URL, `acessa_sistema` é "true" ou "false".
-  filtros: { perfil: PerfilHierarquia.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
+  filtros: { perfil: Perfil.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
   colunas: COLUNAS_USUARIOS,
   csv: { arquivo: 'usuarios.csv' },
   vazio: { semFiltro: 'Nenhum usuário cadastrado.', comFiltro: 'Nenhum usuário com estes filtros.' },

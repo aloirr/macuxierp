@@ -70,3 +70,14 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
     expect(paginaLicencas.busca || paginaLicencas.inativos).toBe(false);
   });
 });
+
+describe('T-0151: coluna Gerente da lista de usuários', () => {
+  it('RN-CORE-45: o gerente fica vazio quando é o próprio superior; o vazio é texto vazio', () => {
+    const g = { id: 'g1', nome: 'Gil Gerente', external_id: null };
+    const s = { id: 's1', nome: 'Sol Supervisora', external_id: null };
+    const col = COLUNAS_USUARIOS.find((c) => c.id === 'gerente')!;
+    expect(col.valor({ superior: g, gerente: g } as never)).toBe('');
+    expect(col.valor({ superior: s, gerente: g } as never)).toBe('Gil Gerente');
+    expect(col.valor({ superior: null, gerente: null } as never)).toBe('');
+  });
+});
