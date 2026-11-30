@@ -11,7 +11,9 @@ import {
   GRUPOS_CONFIG,
   ITEM_AUDITORIA,
   ITEM_EMPRESAS,
+  ITEM_NOTIFICACOES,
   mostraAcesso,
+  mostraNotificacoes,
   mostraAuditoria,
   mostraEmpresas,
   mostraIntegracoes,
@@ -59,6 +61,7 @@ export function NavConfig({ permissoes, perfil }: { permissoes?: readonly string
         )}
       {mostraAcesso(permissoes) &&
         grupo(GRUPO_ACESSO.id, GRUPO_ACESSO.rotulo, 'h2', GRUPO_ACESSO.itens.filter((i) => i !== ITEM_AUDITORIA || mostraAuditoria(perfil)).map(item))}
+      {mostraNotificacoes(perfil) && <ul>{item(ITEM_NOTIFICACOES)}</ul>}
     </nav>
   );
 }

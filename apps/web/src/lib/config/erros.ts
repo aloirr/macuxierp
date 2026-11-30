@@ -41,7 +41,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'copiar_chave';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -148,6 +148,7 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     }
     if (ctx === 'senha' && (e.status === 400 || e.status === 422)) return { ...base, texto: e.campos.senha_atual ?? e.campos.senha_nova ?? SENHA_ATUAL_INCORRETA, chaveNova: ehRespostaDefinitiva(e.status) };
     if (e.status === 400 || e.status === 422) return { ...base, texto: 'Confira os dados e tente de novo.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
+    if (e.status === 404 && ctx === 'notificacao') return { ...base, texto: 'Este comunicado não existe mais. Atualize a lista.' };
     if (e.status === 404 && ctx === 'email') return { ...base, texto: 'A empresa ainda não tem 1º administrador.' };
     if (e.status === 404) return { ...base, texto: EMPRESA_NAO_ENCONTRADA };
   }

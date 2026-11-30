@@ -1,6 +1,21 @@
 /* Só tokens de packages/ui (tokens.css): nada de cor solta aqui. Cor nova pelo design-de-marca. */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/* T-0153: o rodapé legal fica no fim da janela: o corpo é uma coluna e a página cresce para empurrá-lo. */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+.pagina { flex: 1 0 auto; display: flex; flex-direction: column; }
+.pagina > .casca { flex: 1 0 auto; min-height: 0; }
+.pagina > .cartao-central { align-self: center; width: 100%; }
+/* T-0153: página "Notificações" (Ver todas). Não lida = título em negrito + selo; o texto do comunicado fica embaixo do título. */
+.tabela-notificacoes td, .tabela-notificacoes th { text-align: left; padding: 8px 12px; vertical-align: top; }
+.tabela-notificacoes strong:not(.nao-lida) { font-weight: var(--mx-peso-medio); }
+.texto-notificacao { display: block; }
+/* Publicação na Plataforma: contador de caracteres junto do rótulo e área de texto no mesmo formato dos campos. */
+.contador-campo { float: right; font-weight: var(--mx-peso-normal); color: var(--mx-cor-texto-secundario); }
+.tabela-rolavel + .formulario { margin-top: 16px; }
+/* O "Ver todas" do painel é um link com a cara do botão secundário: sem sublinhado e com a cor do botão (o `a` global não o apaga). */
+.mx-notif-rodape a.mx-botao-secundario { color: var(--mx-cor-grafite); text-decoration: none; }
+.campo textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); resize: vertical; }
 body { font-family: var(--mx-fonte-texto); font-size: var(--mx-tamanho-base); background: var(--mx-cor-perola); color: var(--mx-cor-grafite); line-height: 1.5; }
 a { color: var(--mx-cor-azul-noite); }
 :focus-visible { outline: 2px solid var(--mx-cor-azul-noite); outline-offset: 2px; }

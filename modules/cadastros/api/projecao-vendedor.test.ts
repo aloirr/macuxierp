@@ -105,6 +105,24 @@ describe('projeção do vendedor (ADR 0025 §5.2, RN-CORE-46, RN-CAD-21)', () =>
     expect((await repos.vendedores.obter(u.id))?.inativo).toBe(false);
     expect(eventos).toHaveLength(0);
   });
+  it('RN-CAD-21: excluir o usuário vendedor com carteira é 422 e nada muda; inativar também; sem carteira passa', async () => {
+    const { repos, eventos, ouvinte, usuario } = montar();
+    const u = usuario();
+    await ouvinte.usuarioGravado(u);
+    await repos.clientes.inserir({ tipo_pessoa: 'PJ', documento: '11222333000181', razao_social: 'Cliente', filial_id: F1, vendedor_id: u.id, enderecos: [] } as never);
+    eventos.length = 0;
+    const excluir = await ouvinte.usuarioGravado({ ...u, excluido: true }).catch((e: unknown) => e);
+    expect(excluir).toBeInstanceOf(ErroApi);
+    expect(excluir).toMatchObject({ status: 422, codigo: 'RN-CAD-21', message: 'Transfira a carteira antes de excluir o vendedor.' });
+    const inativar = await ouvinte.usuarioGravado({ ...u, ativo: false }).catch((e: unknown) => e);
+    expect(inativar).toMatchObject({ status: 422, codigo: 'RN-CAD-21', message: 'Transfira a carteira antes de inativar o vendedor.' });
+    expect((await repos.vendedores.obter(u.id))?.inativo).toBe(false);
+    expect(eventos).toHaveLength(0);
+    const livre = usuario();
+    await ouvinte.usuarioGravado(livre);
+    await ouvinte.usuarioGravado({ ...livre, excluido: true });
+    expect((await repos.vendedores.obter(livre.id))?.inativo).toBe(true);
+  });
   it('RN-CAD-21: sair do perfil vendedor sem carteira deixa o vendedor excluído (inativo) e publica', async () => {
     const { repos, eventos, ouvinte, usuario } = montar();
     const u = usuario();
