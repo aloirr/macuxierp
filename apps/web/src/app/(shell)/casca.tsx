@@ -5,6 +5,7 @@ import { MANIFESTOS } from '@/lib/manifestos';
 import { montarMenu } from '@/lib/menu';
 import { contexto } from '@/lib/sessao';
 import { BotaoMenu } from './botao-menu';
+import { agruparMenu } from '@/lib/grupos-menu';
 import { NavLateral } from './nav-lateral';
 import { MenuUsuario } from '@/components/menu-usuario';
 import { sairAction } from './sair';
@@ -15,7 +16,6 @@ import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { AvisoSessao } from '@/components/sessao/aviso-sessao';
 import { RelogioTopo } from '@/components/relogio-topo';
 import { TrilhaTela } from '@/components/trilha-tela';
-import { agruparMenu } from '@/lib/grupos-menu';
 import { telasForaDoMenu } from '@/lib/trilha-dados';
 import { ALTURA_TOPO, MARCA_TOPO } from '@/lib/marca-topo';
 
@@ -26,7 +26,7 @@ export async function Casca({ children }: { children: ReactNode }) {
   const nome = nomeDoTopo(eu.empresa.razao_social, filial.nome);
   const menu = montarMenu(eu.modulos, MANIFESTOS, eu.usuario.perfil);
   // A trilha é do cliente (o layout não renderiza de novo na navegação): o servidor só entrega o menu do perfil e as telas fora dele.
-  const grupos = agruparMenu(menu);
+  const grupos = agruparMenu(menu, eu.usuario.perfil);
   const fora = telasForaDoMenu(menu, eu.usuario.perfil);
 
   return (
@@ -44,7 +44,7 @@ export async function Casca({ children }: { children: ReactNode }) {
         <span className="espaco" />
         <MenuUsuario nome={eu.usuario.nome} empresa={nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
-      <NavLateral menu={menu} acessoConfig={eu.acesso_config === true} trocarFilial={eu.filiais.length > 1} />
+      <NavLateral grupos={grupos} acessoConfig={eu.acesso_config === true} trocarFilial={eu.filiais.length > 1} />
       <main id="conteudo" className="conteudo"><div id="avisos-conteudo" /><Suspense fallback={null}><AvisoSenhaTrocada /></Suspense>{children}</main>
       <AvisoSessao app="bko" />
     </div>

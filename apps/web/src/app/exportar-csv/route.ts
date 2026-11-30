@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { filtrosDaUrl, paraQuery } from '@macuxierp/platform-sdk/listas';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { montarMenu, resolverPagina } from '@/lib/menu';
+import { paraInterna } from '@/lib/rotas-bko';
 import { NaoAutenticado, baixarCsv } from '@/lib/api';
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
@@ -16,7 +17,7 @@ import { filtrosParaApi } from '@/lib/descritor/lista';
  */
 export async function GET(req: NextRequest) {
   const { eu } = await contexto();
-  const rota = req.nextUrl.searchParams.get('rota') ?? '';
+  const rota = paraInterna(req.nextUrl.searchParams.get('rota') ?? ''); // a lista pode estar na URL pública (`/acesso/usuarios`)
   const resolvida = resolverPagina(montarMenu(eu.modulos, MANIFESTOS, eu.usuario.perfil), rota, eu.usuario.perfil);
   const tela = resolvida?.pagina ? telaDaRota(resolvida.pagina.rota) : undefined;
   if (!resolvida?.pagina || tela?.tipo !== 'lista' || !tela.pagina.csv) return new NextResponse('Não encontrado.', { status: 404 });
