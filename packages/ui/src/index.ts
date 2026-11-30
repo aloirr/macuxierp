@@ -32,3 +32,8 @@ export { CampoSegredoCopiavel, executarCopia, MASCARA_SEGREDO } from './CampoSeg
 export type { CampoSegredoCopiavelProps, ResultadoCopia } from './CampoSegredoCopiavel.js';
 export { avisoCopiado, TEXTOS_COPIA } from './textosCopia.js';
 export type { ObjetoCopia } from './textosCopia.js';
+export { PainelNotificacoes, Sino } from './Sino.js';
+export type { ItemNotificacao, PainelNotificacoesProps, SinoProps, TipoNotificacao } from './Sino.js';
+export { IconeSino, IconeTipoNotificacao } from './IconesNotificacao.js';
+export { RodapeLegal } from './RodapeLegal.js';
+export type { RodapeLegalProps } from './RodapeLegal.js';
