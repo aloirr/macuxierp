@@ -10,7 +10,7 @@
  *   Idempotency-Key → função SECURITY DEFINER, que revalida a sessão e o perfil (MXS13). Sem licença de tenant.
  * - Rota com `confirmarSenha` (ADR 0024 §3, `confirmar-senha.ts`): depois do perfil, a senha sai do corpo (400) e conta
  *   no limite do superadmin (429); é conferida na transação, antes do corpo da rota (400, sem contar como falha de
- *   login); a resposta sai `no-store`.
+ *   login); a resposta sai `no-store`. A recusa (400 ou 429) vai à auditoria (0105) numa transação própria e curta.
  * - Idempotency-Key pelas funções `idem_plataforma_reservar`/`concluir` (tenant de referência). Resposta `no-store`
  *   (senha provisória) conclui a chave sem corpo (SQL NULL) e o reenvio é 409: a senha nunca sai duas vezes.
  * - SQLSTATE → HTTP com mensagem fixa (`erroDaPlataforma`). Log com `superadmin_id`, nunca e-mail, senha, token ou nome.
@@ -51,6 +51,7 @@ import {
   type BancoPlataformaComLogin,
   type BancoTenantPlataforma,
   type ContextoPlataforma,
+  type MotivoSenhaRecusada,
   type PluginPlataforma,
   type Relogio,
   type RespostaRota,
@@ -70,7 +71,7 @@ import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
-import { ConfirmacaoSenha } from './confirmar-senha';
+import { auditarRecusa, ConfirmacaoSenha } from './confirmar-senha';
 import { comRetentativaEmDeadlock } from './retentativa';
 import { ServicoPlataforma, type LoginPlataforma, type SessaoPlataformaLida } from './servico';
 
@@ -297,11 +298,15 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
   const agora = c.relogio.agora();
   // ADR 0024 §3 (T-0143): depois da sessão e do perfil, a senha sai do corpo (400 sem ela) e a tentativa conta no
   // limite do superadmin (429); ela é conferida já na transação da rota, antes do corpo da rota e do `executar`.
+  // A recusa (429 aqui; 400 depois do rollback da rota) vai à auditoria numa transação própria e curta (0105).
   let senha: string | null = null;
+  let senhaRecusada = false;
   let lido: Lido;
+  const recusar = (motivo: MotivoSenhaRecusada) =>
+    sessao ? auditarRecusa(c.banco, sessao, { motivo, acao: rota.acao, request_id: req.id }, req.log) : Promise.resolve();
   if (rota.confirmarSenha) {
     if (!sessao) throw erros.naoAutenticado();
-    const p = c.confirmacao.preparar(req.body, sessao.superadmin_id, agora.getTime());
+    const p = await c.confirmacao.preparar(req.body, sessao.superadmin_id, agora.getTime(), recusar);
     senha = p.senha;
     lido = { corpo: p.corpo, todosArquivos: {} };
   } else {
@@ -322,12 +327,22 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
         // tem INSERT em plataforma.auditoria. Rota que precisar auditar à parte pede função nova na lista fechada (ADR).
         auditar: () => Promise.reject(new Error('plataforma: a auditoria do portal é gravada pelas funções da 0033')),
       };
-      if (senha !== null) await c.confirmacao.conferir(tx, senha);
+      if (senha !== null) {
+        await c.confirmacao.conferir(tx, senha).catch((erro: unknown) => {
+          // só o 400 da senha que não confere; erro do banco (MXS01 etc.) segue o caminho normal, sem auditoria
+          senhaRecusada = erro instanceof ErroApi;
+          throw erro;
+        });
+      }
       const e = entradaDaChamada(req, rota, lido);
       const chave = rota.idempotencia ? chaveDoPedido(e.cabecalhos, rota.idempotencia) : null;
       if (!chave) return { resposta: await rota.executar(ctx, e), repetida: false };
       return executarIdempotentePlataforma(tx, { chave, rota: `${rota.metodo} ${PREFIXO_PLATAFORMA}${rota.caminho}`, hash_corpo: hashDoPedido(e) }, () => rota.executar(ctx, e));
     },
+  }).catch(async (erro: unknown) => {
+    // O 400 desfez a transação da rota; a recusa vai numa transação nova (depois do rollback) e o 400 sai igual.
+    if (senhaRecusada) await recusar('senha');
+    throw erro;
   });
   const resposta = rota.confirmarSenha ? { ...resultado.resposta, cabecalhos: { ...resultado.resposta.cabecalhos, ...CABECALHOS_CONFIRMAR_SENHA } } : resultado.resposta;
   return responder(reply, resposta, resultado.repetida);

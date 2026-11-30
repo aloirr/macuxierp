@@ -8,6 +8,8 @@
  *   nem trava da conta, nem o limite por IP do login).
  * - Limite próprio por superadmin: `LIMITE_CONFIRMAR_SENHA` tentativas (certas ou erradas) por janela; esgotado, 429
  *   `MUITAS_TENTATIVAS` com `Retry-After`, sem conferir a senha.
+ * - A recusa (senha errada ou limite) fica na `plataforma.auditoria` pela função da 0105, numa transação própria e curta
+ *   (ADR 0024 §3, adendo): só o motivo, a ação da rota e o `request_id`; nunca a senha nem o hash.
  */
 import { z } from 'zod';
 import { erros, type ErroApi } from './erros';
@@ -41,3 +43,27 @@ export function separarSenhaDoCorpo(corpo: unknown): { senha: string; corpo: Rec
 
 /** Cabeçalho obrigatório da resposta da rota com `confirmarSenha` (o segredo nunca fica em cache). */
 export const CABECALHOS_CONFIRMAR_SENHA = Object.freeze({ 'cache-control': 'no-store' } as const);
+
+/** Motivos da confirmação recusada que a 0105 aceita: senha que não confere (400) e limite esgotado (429). */
+export const MOTIVOS_SENHA_RECUSADA = Object.freeze(['senha', 'limite'] as const);
+export type MotivoSenhaRecusada = (typeof MOTIVOS_SENHA_RECUSADA)[number];
+
+/** Ação que a 0105 grava na `plataforma.auditoria` (rótulo em `modules/core/web/listas.ts`). */
+export const ACAO_AUDITORIA_SENHA_RECUSADA = 'plataforma.superadmin.confirmar_senha_recusada';
+
+/** Formato do `p_acao` da 0105 (o mesmo do banco): 2 ou mais segmentos `[a-z][a-z0-9_-]*` separados por ponto, até 100. */
+export const FORMATO_ACAO_SENHA_RECUSADA = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/;
+export const acaoValidaSenhaRecusada = (acao: string): boolean => acao.length <= 100 && FORMATO_ACAO_SENHA_RECUSADA.test(acao);
+
+export interface SenhaRecusada {
+  motivo: MotivoSenhaRecusada;
+  /** A ação da rota que pediu a confirmação (`RotaPlataforma.acao`). */
+  acao: string;
+  request_id: string;
+}
+
+/**
+ * Parâmetros posicionais de `plataforma.superadmin_confirmar_senha_recusada(p_motivo, p_acao, p_request_id)` (0105).
+ * Monta a lista campo a campo: nada além dos três vai ao banco, mesmo que o objeto recebido traga outros campos.
+ */
+export const parametrosSenhaRecusada = (r: SenhaRecusada): readonly [string, string, string] => [r.motivo, r.acao, r.request_id];
