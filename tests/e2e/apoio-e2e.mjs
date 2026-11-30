@@ -1,5 +1,21 @@
 /** Apoio comum dos e2e (`bko-cadastro.mjs`, `portal-integracao.mjs`, `render-telas.mjs`, `menu-acoes.mjs`) e dos servidores que eles usam (`api-real.ts`, `apoio-api.ts`). */
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+/**
+ * Página do BKO lida do descritor do módulo (`modules/<modulo>/web/paginas.ts`), pelo `id`: devolve `{ menu, titulo, rota }`.
+ * O e2e acha a tela pela rota (href) e confere o título que o módulo declara, sem copiar o texto de tela
+ * (T-0142, M3: o menu e o título da Integração FDV passam a "Macuxi FDV"; o nome do módulo em Licenças não muda).
+ */
+export function paginaDoModulo(modulo, id) {
+  const fonte = readFileSync(new URL(`../../modules/${modulo}/web/paginas.ts`, import.meta.url), 'utf8');
+  const linha = fonte.split('\n').find((l) => l.includes(`id: '${id}'`) && l.includes('rota:'));
+  if (!linha) throw new Error(`página "${id}" não achada em modules/${modulo}/web/paginas.ts`);
+  const campo = (nome) => linha.match(new RegExp(`\\b${nome}: '([^']*)'`))?.[1];
+  const pagina = { menu: campo('menu'), titulo: campo('titulo'), rota: campo('rota') };
+  if (!pagina.menu || !pagina.titulo || !pagina.rota) throw new Error(`página "${id}" de ${modulo} sem menu, título ou rota: ${linha.trim()}`);
+  return pagina;
+}
 
 /**
  * T-0135: o navegador de todo e2e sai em pt-BR e no fuso de Manaus. Sem isso a data que a tela formata no navegador vem

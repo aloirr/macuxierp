@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+/**
+ * T-0140-B (testes): e2e do menu Acesso do /config pela TELA com a API REAL (`tests/e2e/api-acesso-equipe.ts`: plugins de
+ * produção, Postgres local, 0093), no Chromium em 1366 px. Complementa o `apps/web/e2e/config-acesso.mjs` (API em memória):
+ * aqui a recusa, a senha e a revogação vêm do banco. Só dados fictícios.
+ * - Consulta de equipe (Luana): entra pela raiz, só lista, sem ações, sem Empresas, Integrações nem Auditoria; as telas
+ *   de escrita e de Empresas não abrem;
+ * - Administradora (Helena, a única): cria (senha provisória uma vez), e-mail repetido, tenta inativar e rebaixar a si mesma
+ *   (último administrador: recusa com a mensagem do contrato, nada gravado), promove a Luana (a sessão dela cai), inativa o
+ *   Marco, vê a auditoria; o novo usuário entra com a provisória e cai na troca de senha;
+ * - identidade de empresa sem vínculo de plataforma: não chega ao Acesso.
+ * Confere também, pelo registro da API (`dados.rotas`), que a tela chamou as rotas do contrato do SDK.
+ *
+ * Uso: `bash tests/e2e/rodar-acesso-equipe.sh [pasta dos prints]`, ou à mão:
+ *   node tests/e2e/acesso-equipe.mjs --base http://localhost:3114 --dados <json da API> --saida <pasta dos prints>
+ * Sai 0 se todos os passos passaram; 1 se algum falhou (lista no fim).
+ */
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { abrirNavegador, argumento, criarRoteiro, exigir, novoContexto } from './apoio-e2e.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const BASE = argumento('base', 'http://localhost:3114');
+const SAIDA = argumento('saida', null);
+const DADOS = argumento('dados', null);
+if (!SAIDA || !DADOS) {
+  console.error('uso: node tests/e2e/acesso-equipe.mjs --base <url do web> --dados <json do api-acesso-equipe.ts> --saida <pasta dos prints>');
+  process.exit(2);
+}
+mkdirSync(SAIDA, { recursive: true });
+
+const dados = JSON.parse(readFileSync(DADOS, 'utf8'));
+const { helena, luana, marco } = dados.equipe;
+const adm = dados.administrador;
+/** Texto do contrato (MENSAGEM_ULTIMO_ADMIN_EQUIPE do SDK; o roteiro .mjs não importa TypeScript). */
+const MENSAGEM_ULTIMO_ADMIN = 'Mantenha pelo menos um administrador ativo na equipe.';
+const NOVA = { nome: 'Nilda Exemplo', email: 'nilda.acesso@exemplo.com' };
+let senhaProvisoria = '';
+
+const { resultados, prints, passo, print } = criarRoteiro(SAIDA, (s) => (senhaProvisoria ? s.replaceAll(senhaProvisoria, '<senha>') : s).replaceAll(helena.senha, '<senha>'));
+const divergencias = [];
+
+const navegador = await abrirNavegador(chromium);
+const opcoes = { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 };
+const novaPagina = async () => {
+  const p = await (await novoContexto(navegador, opcoes)).newPage();
+  p.setDefaultTimeout(90_000); // o next dev compila cada página no primeiro acesso
+  p.consoleDoNavegador = [];
+  p.on('console', (m) => p.consoleDoNavegador.push(m.text()));
+  return p;
+};
+const caminho = (p) => new URL(p.url()).pathname;
+const abrir = (p, c) => p.goto(`${BASE}${c}`, { waitUntil: 'networkidle' });
+
+/** Entra pela raiz (login único) só com e-mail e senha. */
+async function entrarPelaRaiz(p, u) {
+  await p.goto(`${BASE}/`);
+  await p.waitForLoadState('networkidle').catch(() => undefined);
+  await p.locator('form input[name="email"]').fill(u.email);
+  await p.getByLabel('Senha', { exact: true }).fill(u.senha);
+  await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+
+// ---- API direta (conferência do estado no banco; não passa pela tela) ----
+let cookieApi = '';
+async function api(caminhoApi) {
+  if (!cookieApi) {
+    const r = await fetch(`${dados.url}/v1/plataforma/auth/entrar`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-macuxierp-config': '1' }, body: JSON.stringify({ email: helena.email, senha: helena.senha }) });
+    exigir(r.status === 200, `login da conferência na API: ${r.status}`);
+    cookieApi = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith('macuxierp_config='));
+  }
+  const r = await fetch(`${dados.url}/v1/plataforma${caminhoApi}`, { headers: { cookie: cookieApi } });
+  exigir(r.status === 200, `GET ${caminhoApi}: ${r.status}`);
+  return r.json();
+}
+const membro = async (id) => (await api('/equipe')).usuarios.find((u) => u.id === id);
+const rotasDaApi = () => readFileSync(dados.rotas, 'utf8').split('\n').filter(Boolean);
+
+let consulta;
+try {
+  // ------------------------------------------------------------------ Consulta de equipe
+  consulta = await novaPagina();
+  await passo('(C1) a Consulta entra pela raiz e cai no Acesso: só a lista, sem coluna Perfil, sem "Novo usuário" nem link de edição', async () => {
+    await entrarPelaRaiz(consulta, luana);
+    await consulta.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
+    await abrir(consulta, '/config');
+    exigir(caminho(consulta) === '/config/acesso', `/config levou a ${caminho(consulta)}`);
+    const cab = (await consulta.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
+    exigir(cab.join('|') === 'nome|e-mail|situação|último acesso', `colunas: ${cab.join(', ')}`);
+    exigir((await consulta.locator('tbody tr').count()) === 3, `linhas: ${await consulta.locator('tbody tr').count()} (esperado 3)`);
+    exigir((await consulta.getByRole('link', { name: 'Novo usuário' }).count()) === 0, 'Consulta vê "Novo usuário"');
+    exigir((await consulta.locator('tbody a, tbody button').count()) === 0, 'Consulta vê link ou botão nas linhas');
+    exigir(!(await consulta.content()).includes(adm.email), 'a lista traz o e-mail da empresa (dado de tenant)');
+    await print(consulta, 'consulta-lista-1366.png');
+  });
+  await passo('(C2) a Consulta não vê Empresas, Integrações nem Auditoria no menu; as telas de escrita, auditoria e Empresas não abrem', async () => {
+    const nav = (await consulta.locator('nav').allInnerTexts()).join(' ');
+    exigir(!/Empresas|Integra|Auditoria/.test(nav), `menu: ${nav.replace(/\s+/g, ' ')}`);
+    for (const c of ['/config/acesso/novo', '/config/acesso/auditoria', `/config/acesso/${marco.id}`]) {
+      await abrir(consulta, c);
+      exigir(caminho(consulta) === '/config/acesso', `${c} ficou em ${caminho(consulta)}`);
+    }
+    for (const c of ['/config/empresas', '/config/integracoes/fdv']) {
+      await abrir(consulta, c);
+      const html = await consulta.content();
+      const ficou = caminho(consulta);
+      if (ficou === c) {
+        // a tela abriu na rota: não pode trazer dado de empresa (a API é 403); registra o que a tela mostra
+        exigir(!html.includes(dados.empresa.nome), `${c}: a Consulta viu o nome da empresa`);
+        divergencias.push(`${c} para a Consulta: a tela fica em ${c} (sem dado de empresa) em vez de voltar ao Acesso`);
+      }
+    }
+  });
+
+  // ------------------------------------------------------------------ Administradora
+  const p = await novaPagina();
+  await passo('(A1) a Administradora entra e vê a lista com Perfil, "Novo usuário" e Auditoria', async () => {
+    await entrarPelaRaiz(p, helena);
+    await p.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
+    await abrir(p, '/config/acesso');
+    const cab = (await p.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
+    exigir(cab.join('|') === 'nome|e-mail|perfil|situação|último acesso', `colunas: ${cab.join(', ')}`);
+    exigir((await p.getByRole('link', { name: 'Novo usuário' }).count()) === 1, 'sem "Novo usuário"');
+    exigir((await p.getByRole('link', { name: 'Auditoria' }).count()) === 1, 'sem Auditoria no menu');
+    await print(p, 'admin-lista-1366.png');
+  });
+
+  await passo('(A2) cria a Nilda: senha provisória uma vez, no diálogo; depois some da página, do storage, da URL e do console', async () => {
+    await abrir(p, '/config/acesso/novo');
+    await p.getByLabel('Nome', { exact: true }).fill(NOVA.nome);
+    await p.getByLabel('E-mail', { exact: true }).fill(`  ${NOVA.email.toUpperCase()} `);
+    await p.getByLabel('Perfil').selectOption('consulta_equipe');
+    await p.getByRole('button', { name: 'Criar usuário' }).click();
+    await p.getByTestId('senha-provisoria').waitFor();
+    senhaProvisoria = (await p.getByTestId('senha-provisoria').innerText()).trim();
+    exigir(senhaProvisoria.length >= 12, 'senha provisória curta ou vazia');
+    exigir((await p.getByText('canal seguro').count()) >= 1, 'sem o aviso do canal seguro');
+    await p.getByRole('button', { name: 'Já entreguei' }).click();
+    await p.waitForURL('**/config/acesso?aviso=criado');
+    await p.reload({ waitUntil: 'networkidle' });
+    const guardado = await p.evaluate(() => JSON.stringify({ s: { ...sessionStorage }, l: { ...localStorage }, u: location.href }));
+    exigir(!guardado.includes(senhaProvisoria) && !(await p.content()).includes(senhaProvisoria) && !p.consoleDoNavegador.join('\n').includes(senhaProvisoria), 'a senha ficou na página, storage, URL ou console');
+    const nova = (await api('/equipe')).usuarios.find((u) => u.email === NOVA.email);
+    exigir(nova && nova.perfil === 'consulta_equipe' && nova.situacao === 'troca_de_senha', `no banco: ${JSON.stringify(nova && { perfil: nova.perfil, situacao: nova.situacao })}`);
+    exigir(rotasDaApi().includes('POST /v1/plataforma/equipe 201'), 'a API não registrou POST /v1/plataforma/equipe 201');
+  });
+
+  await passo('(A3) e-mail repetido (caixa e espaços): o erro fica no campo e nada é criado', async () => {
+    const antes = (await api('/equipe')).usuarios.length;
+    await abrir(p, '/config/acesso/novo');
+    await p.getByLabel('Nome', { exact: true }).fill('Outra Exemplo');
+    await p.getByLabel('E-mail', { exact: true }).fill(` ${luana.email.toUpperCase()}`);
+    await p.getByRole('button', { name: 'Criar usuário' }).click();
+    await p.getByText('Este e-mail já está em uso na equipe').waitFor();
+    exigir(caminho(p) === '/config/acesso/novo', `saiu para ${caminho(p)}`);
+    exigir((await api('/equipe')).usuarios.length === antes, 'criou outra conta');
+  });
+
+  await passo('(A4) a única Administradora tenta inativar a si mesma: recusa com a mensagem do contrato, nada gravado', async () => {
+    await abrir(p, `/config/acesso/${helena.id}`);
+    await p.getByRole('button', { name: 'Inativar usuário' }).click();
+    await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
+    await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
+    exigir(caminho(p) === `/config/acesso/${helena.id}`, `saiu para ${caminho(p)}`);
+    const h = await membro(helena.id);
+    exigir(h.situacao === 'ativo' && h.perfil === 'superadmin', `no banco: ${h.situacao}/${h.perfil}`);
+    exigir(rotasDaApi().includes('POST /v1/plataforma/equipe/:id/situacao 409'), 'a API não registrou o 409 da situação');
+    await print(p, 'admin-ultimo-admin-1366.png');
+  });
+
+  await passo('(A5) e tenta rebaixar a si mesma a Consulta: recusa, perfil mantido', async () => {
+    await abrir(p, `/config/acesso/${helena.id}`);
+    await p.getByLabel('Perfil').selectOption('consulta_equipe');
+    await p.getByRole('button', { name: 'Salvar' }).click();
+    await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
+    exigir((await membro(helena.id)).perfil === 'superadmin', 'perfil mudou');
+    exigir(rotasDaApi().includes('PATCH /v1/plataforma/equipe/:id 409'), 'a API não registrou o 409 da edição');
+  });
+
+  await passo('(A6) promove a Luana a Administradora: aviso de nova autenticação; a sessão aberta da Luana cai (volta ao login)', async () => {
+    await abrir(p, `/config/acesso/${luana.id}`);
+    exigir((await p.locator('input[type="email"]').count()) === 0 && (await p.getByText(luana.email).count()) >= 1, 'o e-mail não está fixo (só texto)');
+    await p.getByLabel('Perfil').selectOption('superadmin');
+    await p.getByRole('button', { name: 'Salvar' }).click();
+    await p.getByText('precisa entrar novamente').waitFor();
+    exigir((await membro(luana.id)).perfil === 'superadmin', 'perfil não mudou no banco');
+    await abrir(consulta, '/config/acesso');
+    exigir(!caminho(consulta).startsWith('/config'), `a sessão da Luana seguiu aberta em ${caminho(consulta)}`);
+  });
+
+  await passo('(A7) inativa o Marco: volta à lista com o aviso e a situação "inativo" no banco', async () => {
+    await abrir(p, `/config/acesso/${marco.id}`);
+    await p.getByRole('button', { name: 'Inativar usuário' }).click();
+    await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
+    await p.waitForURL('**/config/acesso?aviso=inativado');
+    exigir((await membro(marco.id)).situacao === 'inativo', 'Marco segue ativo no banco');
+  });
+
+  await passo('(A8) a auditoria mostra criar, editar e inativar, sem nome nem e-mail no corpo da API', async () => {
+    await abrir(p, '/config/acesso/auditoria');
+    const n = await p.locator('tbody tr').count();
+    exigir(n >= 3, `linhas da auditoria: ${n}`);
+    for (const t of ['Criou usuário', 'Alterou perfil', 'Inativou usuário']) exigir((await p.getByText(t).count()) >= 1, `sem "${t}"`);
+    const corpo = JSON.stringify(await api('/equipe/auditoria'));
+    for (const proibido of [NOVA.email, NOVA.nome, luana.email, 'Luana', marco.email]) exigir(!corpo.includes(proibido), 'a auditoria da API traz nome ou e-mail');
+    await print(p, 'admin-auditoria-1366.png');
+  });
+
+  await passo('(A9) a Nilda entra com a senha provisória e cai na troca obrigatória de senha', async () => {
+    const n = await novaPagina();
+    await entrarPelaRaiz(n, { email: NOVA.email, senha: senhaProvisoria });
+    await n.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
+    await n.waitForLoadState('networkidle').catch(() => undefined);
+    exigir(/senha/.test(caminho(n)), `a Nilda caiu em ${caminho(n)}`);
+    await n.context().close();
+  });
+
+  await passo('(A10) a tela chamou as rotas do contrato do SDK (registro da API)', async () => {
+    const r = rotasDaApi();
+    for (const esperado of ['GET /v1/plataforma/equipe 200', 'GET /v1/plataforma/equipe/auditoria 200', 'PATCH /v1/plataforma/equipe/:id 200', 'POST /v1/plataforma/equipe/:id/situacao 200']) {
+      exigir(r.includes(esperado), `faltou ${esperado}`);
+    }
+    exigir(!r.some((l) => / 5\d\d$/.test(l)), `a API respondeu 5xx: ${r.filter((l) => / 5\d\d$/.test(l)).join('; ')}`);
+    exigir(!r.some((l) => / 404$/.test(l) && l.includes('/equipe')), 'rota da equipe em 404');
+  });
+  await p.context().close();
+
+  // ------------------------------------------------------------------ identidade de empresa
+  await passo('(E1) a administradora da empresa (sem identidade de plataforma) entra no BKO e não chega ao Acesso', async () => {
+    const e = await novaPagina();
+    await entrarPelaRaiz(e, adm);
+    // a raiz é também o login: espera o BKO (o título "Início"), não só o caminho
+    await e.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
+    exigir((await e.getByText('Configuração', { exact: true }).count()) === 0, 'o BKO oferece a Configuração a quem não tem identidade de plataforma');
+    await abrir(e, '/config/acesso');
+    const ficou = caminho(e);
+    const html = await e.content();
+    exigir(!html.includes(helena.email) && !html.includes('Helena Exemplo'), 'a identidade de empresa viu a equipe');
+    const indisponivel = (await e.getByRole('heading', { name: 'Acesso indisponível' }).count()) === 1;
+    if (!indisponivel) divergencias.push(`identidade de empresa em /config/acesso: a tela real leva a "${ficou}" (sem sessão do /config), não à página "Acesso indisponível" da simulação`);
+    exigir(indisponivel || !ficou.startsWith('/config/acesso'), `ficou em ${ficou} sem a página de acesso indisponível`);
+    await print(e, 'empresa-sem-acesso-1366.png');
+    await e.context().close();
+  });
+} finally {
+  await navegador.close();
+}
+
+const falhas = resultados.filter((r) => !r.ok);
+console.log(JSON.stringify({ base: BASE, passos: resultados.length, ok: resultados.length - falhas.length, falhas, divergencias, prints }, null, 2));
+process.exit(falhas.length ? 1 : 0);

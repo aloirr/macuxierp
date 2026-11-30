@@ -185,7 +185,9 @@ try {
     for (const oculto of OCULTOS_CADASTROS) exigir(!itens.includes(oculto), `item sem tela no menu: ${oculto}`);
     const menu = (await nav().textContent()) ?? '';
     exigir(menu.includes('Pedidos') && menu.includes('Notas fiscais'), 'faltou módulo licenciado de A');
-    exigir(!/Regras fiscais|Integração FDV/.test(menu), 'menu mostra módulo sem licença');
+    // Pelo href do módulo, não pelo rótulo (a T-0142 troca o item da Integração FDV para "Macuxi FDV"). Grupo fechado segue no DOM.
+    const semLicenca = await nav().locator('a[href^="/fiscal/"], a[href^="/integracao-fdv/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    exigir(semLicenca.length === 0, `menu mostra módulo sem licença: ${semLicenca.join(', ')}`);
     await print(p, '04-inicio-tenant-a.png');
   });
 
@@ -377,6 +379,7 @@ try {
     await p.getByRole('main').getByRole('link', { name: 'Licenças', exact: true }).click();
     await p.getByRole('heading', { level: 1, name: 'Licenças' }).waitFor();
     const linhas = (await p.locator('main tbody tr').allTextContents()).map((l) => l.trim());
+    // Nome do módulo na lista de licenças (NOMES_MODULOS do core), que a T-0142 não muda: segue "Integração FDV".
     const nomes = linhas.map((l) => l.match(/^(Cadastros|Pedidos|Faturamento|Fiscal|Integração FDV|Core)/)?.[1] ?? l.slice(0, 30)).sort();
     exigir(JSON.stringify(nomes) === JSON.stringify(['Cadastros', 'Faturamento', 'Pedidos']), `módulos na tela: ${nomes.join(', ')}`);
     exigir(linhas.every((l) => l.includes('Ativa')), `licença não ativa: ${linhas.join(' | ')}`);
