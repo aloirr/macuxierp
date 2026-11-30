@@ -5,7 +5,7 @@ import { rotuloDoCliente } from '@macuxierp/pedido/web';
 import type { FonteOpcoes } from './tipos';
 
 /** Só lê do cadastros (`/v1/cadastros/<recurso>`); qualquer outro caminho é erro de programação do descritor. */
-const FONTE_VALIDA = /^\/v1\/cadastros\/[a-z][a-z0-9-]*$/;
+export const FONTE_VALIDA = /^\/v1\/cadastros\/([a-z][a-z0-9-]*)$/;
 export function caminhoDaFonte(fonte: FonteOpcoes): string {
   if (!FONTE_VALIDA.test(fonte)) throw new Error('fonte de opções deve ser /v1/cadastros/<recurso>');
   return fonte;
