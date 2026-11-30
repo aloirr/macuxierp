@@ -336,3 +336,4 @@ export type A1ValidoDaFilial = z.infer<typeof A1ValidoDaFilial>;
 export interface PortaA1 {
   a1ValidoDaFilial(filial_id: string): Promise<A1ValidoDaFilial>;
 }
+export * from './notificacoes';

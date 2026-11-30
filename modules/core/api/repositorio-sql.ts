@@ -18,6 +18,7 @@ import type {
   PatchUsuario,
   NovoCertificado,
   NovoUsuario,
+  LinhaNotificacao,
   RepositorioCore,
 } from './portas';
 
@@ -242,5 +243,51 @@ export class RepositorioCoreSql implements RepositorioCore {
     );
     if (!p) throw new Error('core.parametro: upsert sem retorno');
     return p.id;
+  }
+
+  /** T-0153 (0101): a RLS limita à empresa; a leitura é por usuário. A ordem usa ms (o cursor viaja em ISO, com ms). */
+  async notificacoes(tx: Transacao, f: { usuario_id: string; cursor: { publicado_em: Date; id: string } | null; limite: number }): Promise<LinhaNotificacao[]> {
+    return tx.consultar<LinhaNotificacao>(
+      `SELECT n.id, n.tipo, n.titulo, n.texto, n.link, n.publicado_em, (l.notificacao_id IS NOT NULL) AS lida
+         FROM core.notificacao n
+         LEFT JOIN core.notificacao_leitura l ON l.notificacao_id = n.id AND l.usuario_id = $1::uuid
+        WHERE n.deleted_at IS NULL
+          AND ($2::timestamptz IS NULL OR (date_trunc('milliseconds', n.publicado_em), n.id) < ($2::timestamptz, $3::uuid))
+        ORDER BY date_trunc('milliseconds', n.publicado_em) DESC, n.id DESC
+        LIMIT $4`,
+      [f.usuario_id, f.cursor?.publicado_em ?? null, f.cursor?.id ?? null, f.limite],
+    );
+  }
+
+  async contarNotificacoesNaoLidas(tx: Transacao, usuarioId: string): Promise<number> {
+    const [l] = await tx.consultar<{ n: number }>(
+      `SELECT count(*)::int AS n FROM core.notificacao n
+        WHERE n.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM core.notificacao_leitura l WHERE l.notificacao_id = n.id AND l.usuario_id = $1::uuid)`,
+      [usuarioId],
+    );
+    return l?.n ?? 0;
+  }
+
+  async marcarNotificacaoLida(tx: Transacao, p: { id: string; usuario_id: string; agora: Date }): Promise<boolean> {
+    const [l] = await tx.consultar<{ achou: number }>(
+      `WITH alvo AS (SELECT id FROM core.notificacao WHERE id = $1::uuid AND deleted_at IS NULL),
+            ins AS (INSERT INTO core.notificacao_leitura (tenant_id, notificacao_id, usuario_id, lida_em)
+                    SELECT plataforma.tenant_atual(), id, $2::uuid, $3::timestamptz FROM alvo
+                    ON CONFLICT DO NOTHING RETURNING 1)
+       SELECT count(*)::int AS achou FROM alvo`,
+      [p.id, p.usuario_id, p.agora],
+    );
+    return (l?.achou ?? 0) > 0;
+  }
+
+  async marcarNotificacoesLidas(tx: Transacao, p: { usuario_id: string; agora: Date }): Promise<number> {
+    const linhas = await tx.consultar<{ id: string }>(
+      `INSERT INTO core.notificacao_leitura (tenant_id, notificacao_id, usuario_id, lida_em)
+       SELECT plataforma.tenant_atual(), n.id, $1::uuid, $2::timestamptz FROM core.notificacao n WHERE n.deleted_at IS NULL
+       ON CONFLICT DO NOTHING RETURNING notificacao_id AS id`,
+      [p.usuario_id, p.agora],
+    );
+    return linhas.length;
   }
 }
