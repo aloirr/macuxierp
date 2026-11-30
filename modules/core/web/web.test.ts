@@ -49,9 +49,9 @@ describe('BKO do core: CSV das colunas do core', () => {
       { id: 'a', nome: '=SOMA(A1)', email: 'a;b@x.test', perfil: 'leitura', filial_ids: [], ativo: true, situacao: 'ativo', external_id: null, ultimo_acesso_em: null, updated_at: '2026-11-21T15:00:00.000Z' },
       { id: 'b', nome: 'Maria "M"', email: 'm@x.test', perfil: 'gerente', filial_ids: [], ativo: false, situacao: 'inativo', external_id: null, ultimo_acesso_em: '2026-11-20T10:00:00.000Z', updated_at: '2026-11-21T15:00:00.000Z' },
     ]);
-    expect(csv.startsWith('﻿Nome;E-mail;Perfil;Situação;Último acesso\r\n')).toBe(true);
-    expect(csv).toContain(';Leitura;Ativo;');
-    expect(csv).toContain(';Gerente;Inativo;');
+    expect(csv.startsWith('﻿Nome;E-mail;Perfil;Superior;Gerente;Acessa o sistema;Situação;Último acesso\r\n')).toBe(true);
+    expect(csv).toContain(';Leitura;;;sim;Ativo;');
+    expect(csv).toContain(';Gerente;;;sim;Inativo;');
   });
 
   it('RF-CORE-04: o aviso do A1 aparece a 30 dias ou menos e muda quando vence', () => {
