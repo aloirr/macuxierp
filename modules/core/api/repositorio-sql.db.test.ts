@@ -307,6 +307,30 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     expect(rows[0]).toEqual({ senha_hash: '$argon2id$nova', h: null, e: null });
   });
 
+  it('RN-CORE-50 (0101): o cursor em microssegundos pagina dois itens no mesmo milissegundo sem pular nem repetir', async () => {
+    const pub = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    // quatro avisos no mesmo milissegundo (microssegundos 100, 200, 300 e 300 com ids diferentes)
+    for (const [i, us] of [100, 200, 300, 300].entries()) {
+      await b.admin.query(
+        "INSERT INTO core.notificacao (tenant_id, publicacao_id, tipo, titulo, publicado_em) VALUES ($1, $2, 'aviso', $3, '2030-01-01T12:00:00.123Z'::timestamptz + $4 * interval '1 microsecond')",
+        [T, pub[i], `Aviso ${i}`, us],
+      );
+    }
+    const vistos: string[] = [];
+    let cursor: string | null = null;
+    for (let volta = 0; volta < 6; volta++) {
+      const t = await abrir();
+      const linhas = await repo.notificacoes(t, { usuario_id: U1, cursor, limite: 2 });
+      await t.descartar();
+      vistos.push(...linhas.filter((l) => l.titulo.startsWith('Aviso')).map((l) => l.id));
+      if (linhas.length < 2) break;
+      cursor = linhas[1]!.cursor;
+    }
+    const { rows } = await b.admin.query("SELECT id FROM core.notificacao WHERE tenant_id = $1 AND titulo LIKE 'Aviso%' ORDER BY publicado_em DESC, id DESC", [T]);
+    expect(vistos).toEqual(rows.map((r: { id: string }) => r.id));
+    expect(new Set(vistos).size).toBe(4);
+  });
+
   it('RN-CORE-13: o CHECK da 0048 recusa só uma das duas colunas da temporária preenchida (23514)', async () => {
     const t = await abrir();
     await expect(t.consultar("UPDATE plataforma.usuario SET senha_temporaria_hash = '$argon2id$so' WHERE id = $1", [U1])).rejects.toMatchObject({ code: '23514' });

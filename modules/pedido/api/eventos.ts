@@ -31,6 +31,8 @@ const base = (p: PedidoGravado, anterior: StatusPedido | null): PedidoEventoBase
   filial_id: p.filial_id,
   cliente_id: p.cliente_id,
   vendedor_id: p.vendedor_id,
+  supervisor_id: p.supervisor_id ?? null,
+  gerente_id: p.gerente_id ?? null,
   total_centavos: p.total_centavos,
 });
 

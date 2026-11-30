@@ -144,6 +144,26 @@ describe('carga de CSV (T-0026): POST /v1/cadastros/cargas', () => {
     expect(t.repos.vendedores.linhas[0]).toMatchObject({ nome: 'Vendedor Exemplo Novo' });
   });
 
+  it('RN-CORE-46 e ADR 0025 §5.3: a carga chama a porta do core antes de gravar o vendedor novo (mesmo UUID) e marca a origem `carga` da carteira', async () => {
+    const chamadas: { id: string; nome: string; external_id: string | null; ativo: boolean }[] = [];
+    const m = dependenciasEmMemoria({
+      hierarquia: {
+        async hierarquiaDe() { return null; }, async subordinados() { return []; }, async resumos() { return []; },
+        async garantirVendedorSemAcesso(d) { chamadas.push({ id: d.id, nome: d.nome, external_id: d.external_id, ativo: d.ativo }); },
+      },
+    });
+    m.repos.oficiais.ncms.add('21069030');
+    m.repos.oficiais.municipiosPorUf.set('AM', [{ ibge: '1302603', nome: 'Manaus' }]);
+    m.repos.oficiais.municipiosPorUf.set('SP', [{ ibge: '3550308', nome: 'São Paulo' }]);
+    const amb = criarAmbiente(criarPluginCadastros(m.deps));
+    const rel = (await amb.chamar('POST', '/cargas', { sessao: adm, corpo: { modo: 'gravar' }, arquivos: arquivos() })).corpo as RelatorioCarga;
+    expect(porEntidade(rel).vendedor).toMatchObject({ inseridas: 1 });
+    const v = m.repos.vendedores.linhas[0] as unknown as { id: string; usuario_id: string; nome: string };
+    expect(chamadas).toEqual([{ id: v.id, nome: v.nome, external_id: expect.any(String), ativo: true }]);
+    expect(v.usuario_id).toBe(v.id);
+    expect(m.repos.carteira.ajusteAtual()).toMatchObject({ origem: 'carga' });
+  });
+
   it('D8: o gerente tem filial.csv recusado e os demais arquivos gravados', async () => {
     const t = montar();
     await t.carregar('gravar', { arquivos: arquivos().filter((a) => a.nome === 'filial.csv') });

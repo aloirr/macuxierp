@@ -353,6 +353,9 @@ export const Pedido = PedidoAprovado.omit({ itens: true }).extend({
   filial_id: Uuid,
   cliente_id: Uuid,
   vendedor_id: Uuid.nullable(),
+  /** RN-CAD-22: retrato da hierarquia do momento em que o pedido entrou no ERP (ids de usuário, opacos). */
+  supervisor_id: Uuid.nullable().optional(),
+  gerente_id: Uuid.nullable().optional(),
   total_informado_centavos: Centavos.nullable(),
   valor_faturado_centavos: Centavos,
   aprovado_origem_em: z.string().datetime().nullable(),
@@ -381,6 +384,9 @@ export const PedidoEventoBase = z.object({
   filial_id: Uuid,
   cliente_id: Uuid,
   vendedor_id: Uuid.nullable(),
+  /** RN-CAD-22 (aditivo, ADR 0025). */
+  supervisor_id: Uuid.nullable().optional(),
+  gerente_id: Uuid.nullable().optional(),
   total_centavos: Centavos,
 });
 export type PedidoEventoBase = z.infer<typeof PedidoEventoBase>;
