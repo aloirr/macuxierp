@@ -3,8 +3,8 @@
  * na URL (`?editar=<id>`, `?novo=1`, `?novo=1&de=<id>`), junto dos filtros da lista, então abre direto, o Voltar do navegador fecha e fechar tira só
  * esses parâmetros. Parte pura (sem I/O, segura para 'use client').
  */
-import { urlDaLista } from '@/lib/listas-url';
-import { UUID_COMPLETO } from '@/lib/uuid';
+import { urlDaLista } from '../listas-url';
+import { UUID_COMPLETO } from '../uuid';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { CadastroDaLista, TelaFormulario } from './tipos';
 

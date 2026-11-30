@@ -1,7 +1,7 @@
 /** Janela do cadastro (T-0147): o estado vive na URL, junto dos filtros; parte pura. */
 import { describe, expect, it } from 'vitest';
-import { NOVA_FILIAL, NOVO_CLIENTE } from '@/lib/telas/cadastros';
-import { NOVA_CONDICAO } from '@/lib/telas/cadastros-outros/condicoes-equipe';
+import { NOVA_FILIAL, NOVO_CLIENTE } from '../telas/cadastros';
+import { NOVA_CONDICAO } from '../telas/cadastros-outros/condicoes-equipe';
 import { acoesDoCadastro } from './cadastro';
 import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
 import type { CadastroDaLista } from './tipos';
