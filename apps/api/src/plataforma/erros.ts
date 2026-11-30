@@ -11,6 +11,7 @@ import {
   CODIGOS_ESTADO_MUDOU_ZERAR,
   ErroApi,
   erros,
+  CODIGO_EMAIL_EQUIPE_EM_USO,
   MENSAGEM_EMAIL_EQUIPE_EM_USO,
   MENSAGEM_SEM_ACESSO_CONFIG,
   MENSAGEM_ULTIMO_ADMIN_EQUIPE,
@@ -53,7 +54,8 @@ export const SQLSTATES_EQUIPE = Object.freeze({ semPermissao: 'MXS13', ultimoAdm
 /** Índice único do e-mail da equipe (0033): `email WHERE deleted_at IS NULL`, numa corrida da criação. */
 const INDICE_EMAIL_EQUIPE = 'superadmin_email_uq';
 
-const erroEmailEquipe = () => new ErroApi(409, 'CONFLITO', MENSAGEM_EMAIL_EQUIPE_EM_USO, { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, { codigo: CODIGO_EMAIL_EM_USO });
+const erroEmailEquipe = () =>
+  new ErroApi(409, 'CONFLITO', MENSAGEM_EMAIL_EQUIPE_EM_USO, { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, { codigo: CODIGO_EMAIL_EQUIPE_EM_USO });
 
 /** Índice único do e-mail no sistema todo (0079, ADR 0021 §8.2): `lower(btrim(email)) WHERE deleted_at IS NULL`. */
 const INDICE_EMAIL_GLOBAL = 'usuario_email_global_uq';

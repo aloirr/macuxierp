@@ -58,10 +58,16 @@ export function noContrato<T>(rota: string, contrato: z.ZodType<T, z.ZodTypeDef,
 const UsuarioEquipeComPerfil = UsuarioEquipe.extend({ perfil: PerfilPlataforma });
 type Membro = z.infer<typeof UsuarioEquipeComPerfil>;
 
+/**
+ * A linha do membro, com o perfil. A `equipe_listar()` só preenche o `perfil` quando o ator é superadmin NAQUELE momento:
+ * sem ele, o ator foi rebaixado por outra requisição depois da checagem da rota (D1: dois administradores se rebaixando em
+ * paralelo) e a resposta é 403 `PERFIL_SEM_PERMISSAO`, como na próxima chamada, nunca 500 do contrato.
+ */
 async function membro(tx: Transacao, id: string, rota: string): Promise<Membro> {
   const linhas = await tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR);
   const l = linhas.find((x) => x.id === id);
   if (!l) throw erros.naoEncontrado('Usuário da equipe');
+  if (l.perfil === null || l.perfil === undefined) throw erros.perfilSemPermissao();
   return noContrato(rota, UsuarioEquipeComPerfil, usuarioEquipeDaLinha(l, { verEmail: true, verPerfil: true }));
 }
 

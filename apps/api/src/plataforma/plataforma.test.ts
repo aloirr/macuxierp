@@ -1,5 +1,5 @@
 /** Peças puras do portal `/config` na API (T-0050, ADR 0012 §4 e §6; cargas da T-0058): SQLSTATE → HTTP e limite de login por IP. */
-import { CODIGO_EMAIL_EM_USO, CODIGO_ULTIMO_ADMIN_EQUIPE, CODIGOS_ESTADO_MUDOU_ZERAR, ErroApi, MENSAGEM_EMAIL_EM_USO, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_ULTIMO_ADMIN_EQUIPE, MENSAGEM_SEM_CREDENCIAL_FDV, MENSAGENS_CARGA_PORTAL } from '@macuxierp/platform-sdk';
+import { CODIGO_EMAIL_EM_USO, CODIGO_EMAIL_EQUIPE_EM_USO, CODIGO_ULTIMO_ADMIN_EQUIPE, CODIGOS_ESTADO_MUDOU_ZERAR, ErroApi, MENSAGEM_EMAIL_EM_USO, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_ULTIMO_ADMIN_EQUIPE, MENSAGEM_SEM_CREDENCIAL_FDV, MENSAGENS_CARGA_PORTAL } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { MSG_SEM_LICENCA } from '@macuxierp/integracao-fdv/contracts';
 import { erroDaPlataforma, SQLSTATES_EQUIPE } from './erros';
@@ -30,7 +30,7 @@ describe('erroDaPlataforma (ADR 0012 §4)', () => {
 
   it('T-0140-B (0093): último administrador é 409 ULTIMO_ADMIN_EQUIPE, e-mail repetido na equipe é 409 com o código do e-mail, ator sem perfil é 403; nunca o texto do banco', () => {
     expect(erroDaPlataforma(pg(SQLSTATES_EQUIPE.ultimoAdmin))).toMatchObject({ status: 409, codigo: CODIGO_ULTIMO_ADMIN_EQUIPE, message: MENSAGEM_ULTIMO_ADMIN_EQUIPE });
-    const email = { status: 409, codigo: 'CONFLITO', message: MENSAGEM_EMAIL_EQUIPE_EM_USO, detalhes: { codigo: CODIGO_EMAIL_EM_USO } };
+    const email = { status: 409, codigo: 'CONFLITO', message: MENSAGEM_EMAIL_EQUIPE_EM_USO, detalhes: { codigo: CODIGO_EMAIL_EQUIPE_EM_USO } };
     expect(erroDaPlataforma(pg(SQLSTATES_EQUIPE.emailEmUso))).toMatchObject(email);
     expect(erroDaPlataforma(Object.assign(pg('23505'), { constraint: 'superadmin_email_uq' }))).toMatchObject(email);
     expect(erroDaPlataforma(pg(SQLSTATES_EQUIPE.semPermissao))).toMatchObject({ status: 403, codigo: 'PERFIL_SEM_PERMISSAO' });

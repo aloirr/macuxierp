@@ -82,6 +82,24 @@ export function permiteAcaoPlataforma(perfil: PerfilPlataforma, acao: AcaoPlataf
 }
 
 /**
+ * "É Administrador" da equipe (RD-2459): o perfil pode todas as escritas da equipe. Derivado da matriz
+ * (`permiteAcaoPlataforma`), fonte única da apps/api e da apps/web (botões de criar, editar e situação).
+ */
+export function gereEquipePlataforma(perfil: PerfilPlataforma): boolean {
+  return ACOES_MUTACAO_EQUIPE.every((acao) => permiteAcaoPlataforma(perfil, acao));
+}
+
+/** "Vê a auditoria" da equipe (RD-2459): a aba e o `GET /equipe/auditoria`, pela mesma matriz. */
+export function veAuditoriaEquipe(perfil: PerfilPlataforma): boolean {
+  return permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria');
+}
+
+/** O `perfil` de cada membro na lista só para quem gere a equipe (RD-2459: derivado, sem repetir a regra). */
+export function vePerfilDaEquipe(perfil: PerfilPlataforma): boolean {
+  return gereEquipePlataforma(perfil);
+}
+
+/**
  * O UUID do parâmetro de rota `nome` (padrão `id`, o da empresa em `/empresas/:id/...`). Fora do formato = 400 `VALIDACAO`
  * com `{ [nome]: 'UUID inválido' }`. Fonte única para os plugins de plataforma (RD-1820).
  */

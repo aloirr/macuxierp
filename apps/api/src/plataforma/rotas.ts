@@ -41,7 +41,7 @@ import {
   CAMINHOS_ESQUECI_SENHA,
   PedirSenhaTemporariaPlataformaEntrada,
   hashDoPedido,
-  MENSAGENS_IDEMPOTENCIA,
+  erroIdempotencia,
   PREFIXO_PLATAFORMA,
   type ArquivoRecebido,
   type BancoPlataformaComLogin,
@@ -358,12 +358,12 @@ async function executarIdempotentePlataforma(
     case 'nova':
       break;
     case 'concluida':
-      if (r.sem_corpo || r.status === null) throw erros.conflito('Pedido já atendido com esta Idempotency-Key: a resposta não se repete');
+      if (r.sem_corpo || r.status === null) throw erroIdempotencia('jaAtendido');
       return { resposta: { status: r.status, corpo: r.resposta }, repetida: true };
     case 'conflito':
-      throw erros.conflito(MENSAGENS_IDEMPOTENCIA.outroPedido);
+      throw erroIdempotencia('outroPedido');
     default:
-      throw erros.conflito(MENSAGENS_IDEMPOTENCIA.emAndamento);
+      throw erroIdempotencia('emAndamento');
   }
   const resposta = await executar();
   // Corpo JSON (jsonb; `undefined` vira o JSON null, que repete); resposta no-store fica SQL NULL (nunca guarda senha).

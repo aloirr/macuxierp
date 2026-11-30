@@ -18,7 +18,7 @@ export const CAMINHOS_EQUIPE_PLATAFORMA = Object.freeze({
   listar: '/equipe',
   /**
    * `POST` (T-0140-B): `CriarUsuarioEquipeEntrada` → 201 `CriarUsuarioEquipeResposta`, `Idempotency-Key` obrigatória e
-   * `CABECALHOS_SENHA_PROVISORIA`; o reenvio com a mesma chave é 409 (não cria outra conta nem reexibe a senha).
+   * `CABECALHOS_SENHA_PROVISORIA`; o reenvio com a mesma chave é 409 `CONFLITO` com `detalhes.codigo` = `CODIGOS_IDEMPOTENCIA.jaAtendido` (não cria outra conta nem reexibe a senha).
    */
   criar: '/equipe',
   /** `PATCH` (T-0140-B): `EditarUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil, no-store. O e-mail é fixo. */
@@ -37,8 +37,18 @@ export function caminhoEquipeComId(caminho: '/equipe/:id' | '/equipe/:id/situaca
 export const ACOES_MUTACAO_EQUIPE = ['plataforma.equipe.criar', 'plataforma.equipe.editar', 'plataforma.equipe.situacao'] as const;
 export const CODIGO_ULTIMO_ADMIN_EQUIPE = 'ULTIMO_ADMIN_EQUIPE';
 export const MENSAGEM_ULTIMO_ADMIN_EQUIPE = 'Mantenha pelo menos um administrador ativo na equipe.';
-/** 409 do e-mail (normalizado: trim + minúsculas) já usado por outra conta de plataforma; `detalhes.codigo` = `CODIGO_EMAIL_EM_USO`. */
+/**
+ * 409 `CONFLITO` do e-mail (normalizado: trim + minúsculas) já usado por outra conta de plataforma, com `campos.email` e
+ * `detalhes.codigo` = `CODIGO_EMAIL_EQUIPE_EM_USO` (T-0140-B, W2: separado do `email_em_uso` de tenant e do reenvio da
+ * Idempotency-Key, `CODIGOS_IDEMPOTENCIA`).
+ */
+export const CODIGO_EMAIL_EQUIPE_EM_USO = 'email_equipe_em_uso';
 export const MENSAGEM_EMAIL_EQUIPE_EM_USO = 'Este e-mail já está em uso na equipe. Use outro e-mail.';
+
+/** O erro é o e-mail em uso na equipe? Para a apps/web pôr o texto do SDK no campo e-mail, sem literal. */
+export function ehEmailEquipeEmUso(status: number, detalhes: { codigo?: unknown } | undefined): boolean {
+  return status === 409 && detalhes?.codigo === CODIGO_EMAIL_EQUIPE_EM_USO;
+}
 
 /**
  * Situação na lista, calculada pela `plataforma.equipe_listar()` (0092) no vocabulário da `usuario_situacao` (0078), com
@@ -75,11 +85,6 @@ export type UsuarioEquipe = z.infer<typeof UsuarioEquipe>;
 /** Matriz aprovada (R-20261128-205823): os dois perfis de plataforma leem o e-mail da equipe; perfil desconhecido, não. */
 export function veEmailDaEquipe(perfil: string): boolean {
   return PerfilPlataforma.safeParse(perfil).success;
-}
-
-/** O `perfil` de cada membro na lista só para quem pode gerir a equipe (o superadmin). */
-export function vePerfilDaEquipe(perfil: PerfilPlataforma): boolean {
-  return perfil === 'superadmin';
 }
 
 /**
