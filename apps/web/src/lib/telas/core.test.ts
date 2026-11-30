@@ -6,7 +6,7 @@ import { PERFIS, PERMISSOES } from '@macuxierp/platform-sdk';
 import { montarMenu, resolverPagina } from '../menu';
 import { MANIFESTOS } from '../manifestos';
 import { PAGINAS_REGISTRADAS, paginasDoMenu } from '../paginas';
-import { escritaDeclarada, segredoDeclarado, telaDaRota, telaFormulario } from '../telas';
+import { escritaDeclarada, leituraDeclarada, segredoDeclarado, telaDaRota, telaFormulario } from '../telas';
 import { resultadoDaResposta } from '../descritor/escrita';
 import { filtrosParaApi, instanteDoDia } from '../descritor/lista';
 import type { AcaoVista, TelaLista } from '../descritor/tipos';
@@ -52,11 +52,12 @@ describe('registro das telas do core (T-0087)', () => {
 });
 
 describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => {
-  it('padrão de cadastro (T-0147): "Editar" à vista; o resto no "Ações ▾", Excluir por último; sem Duplicar', () => {
+  it('padrão de cadastro (T-0147, T-0151): "Editar" abre a janela (do cadastro); o resto no "Ações ▾", Excluir por último; sem Duplicar', () => {
     const a = LISTA_USUARIOS.acaoDaLinha!;
-    expect(a.acao(usuario() as never, 'administrador')?.id).toBe('editar');
+    expect(a.acao(usuario() as never, 'administrador')).toBeNull(); // o Editar à vista vem do `cadastro`
+    expect(LISTA_USUARIOS.cadastro?.editar?.(usuario() as never)).toBe(`/core/usuarios?editar=${ID}`);
     expect(a.maisAcoes?.(usuario() as never, 'administrador').map((x) => x.id)).toEqual(['redefinir-senha', 'inativar', 'excluir']);
-    expect(a.acao(usuario() as never, 'leitura')).toBeNull();
+    expect(a.maisAcoes?.(usuario() as never, 'leitura')).toEqual([]);
     expect(LISTA_USUARIOS.cadastro?.duplicar).toBeUndefined();
   });
   it('o filtro da auditoria se chama "Usuário"', () => {
@@ -68,6 +69,7 @@ describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => 
 describe('usuários: colunas, filtros e CSV', () => {
   it('colunas e linha pelo módulo, último acesso no fuso da empresa e Ativo em selo', () => {
     const l = LISTA_USUARIOS as TelaLista;
+    // T-0151 (RN-CORE-43/45/46): Superior, Gerente herdado (só leitura) e Acessa o sistema entram depois do Perfil.
     expect(l.colunas('administrador', 'America/Manaus').map((c) => c.rotulo)).toEqual(['Nome', 'E-mail', 'Perfil', 'Superior', 'Gerente', 'Acessa o sistema', 'Situação', 'Último acesso']);
     expect(l.linha(usuario(), 'America/Manaus')).toMatchObject({ nome: 'Maria Souza', perfil: 'Faturista', ultimo_acesso_em: '24/11/2026 10:05' });
     expect(l.selos?.(usuario(), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Ativo', tom: 'ok' });
@@ -77,42 +79,82 @@ describe('usuários: colunas, filtros e CSV', () => {
   });
   it('a lista aceita busca e o filtro de inativos (só ativos por padrão); as três listas têm CSV', () => {
     expect(LISTA_USUARIOS.pagina.busca).toBe(true);
-    expect(LISTA_USUARIOS.filtrosTela[0]).toMatchObject({ chave: 'inativos', vazio: 'Só ativos' });
+    expect(LISTA_USUARIOS.filtrosTela.find((f) => f.chave === 'inativos')).toMatchObject({ vazio: 'Só ativos' });
     for (const l of [LISTA_USUARIOS, LISTA_LICENCAS, LISTA_AUDITORIA]) expect(l.pagina.csv && l.pagina.csv.arquivo, l.pagina.api).toMatch(/\.csv$/);
   });
 });
 
+describe('usuários: hierarquia na lista (T-0151, ADR 0025; RN-CORE-43, RN-CORE-45, RN-CORE-46)', () => {
+  it('filtros da consulta da API: perfil (com Supervisor e Administrativo), superior (resumo de supervisores) e acessa o sistema (Sim/Não)', () => {
+    expect(LISTA_USUARIOS.filtrosTela.map((f) => f.chave)).toEqual(['perfil', 'superior_id', 'acessa_sistema', 'inativos']);
+    const perfil = LISTA_USUARIOS.filtrosTela[0]!;
+    expect(perfil.opcoes?.map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo', 'Vendedor']));
+    expect(LISTA_USUARIOS.filtrosTela[1]).toMatchObject({ tipo: 'cadastro', fonte: '/v1/core/usuarios/resumo?perfil=supervisor' });
+    expect(LISTA_USUARIOS.filtrosTela[2]?.opcoes).toEqual([{ valor: 'true', rotulo: 'Sim' }, { valor: 'false', rotulo: 'Não' }]);
+    // Os filtros da tela são os da página do core (mesma chave na URL e na API).
+    for (const f of LISTA_USUARIOS.filtrosTela.filter((x) => x.chave !== 'inativos')) expect(Object.keys(LISTA_USUARIOS.pagina.filtros ?? {}), f.chave).toContain(f.chave);
+  });
+  it('a linha traz Superior e Gerente herdado em texto (vazio quando não há) e "Acessa o sistema" Sim/Não; ausente = Sim (RN-CORE-46)', () => {
+    const l = LISTA_USUARIOS as TelaLista;
+    expect(l.linha(usuario({ perfil: 'vendedor', superior: { id: ID, nome: 'Carlos Pereira', external_id: null }, gerente: { id: FILIAL, nome: 'Renato Campos', external_id: null } }), 'America/Manaus'))
+      .toMatchObject({ superior: 'Carlos Pereira', gerente: 'Renato Campos', acessa_sistema: 'Sim' });
+    expect(l.linha(usuario({ acessa_sistema: false }), 'America/Manaus')).toMatchObject({ superior: '', gerente: '', acessa_sistema: 'Não' });
+  });
+  it('janela própria: Editar e "+ Novo" abrem a janela do usuário e as leituras e escritas da carteira e da hierarquia estão declaradas (T-0151)', () => {
+    expect(LISTA_USUARIOS.cadastro).toMatchObject({ janelaPropria: true });
+    expect(escritaDeclarada('PATCH', `/v1/core/usuarios/${ID}`)).toBe(true);
+    for (const acao of ['transferir', 'acrescentar', 'retirar']) expect(escritaDeclarada('POST', `/v1/cadastros/carteira/${ID}/${acao}`), acao).toBe(true);
+    expect(leituraDeclarada(`/v1/core/usuarios/${ID}/superiores-validos`)).toBeDefined();
+    expect(leituraDeclarada(`/v1/core/usuarios/${ID}/historico-superior?limite=10`)).toBeDefined();
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}?busca=bar&limite=50`)).toBeDefined();
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}/resumo?busca=bar`)).toBeDefined();
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}/historico?limite=20`)).toBeDefined();
+    expect(leituraDeclarada('/v1/core/usuarios/resumo?perfil=vendedor&busca=ana&limite=50')).toBeDefined();
+  });
+  it('a consulta só vale onde a leitura a declara e com os caracteres da lista fechada (sem `?` solto, `/`, `#` nem espaço)', () => {
+    expect(leituraDeclarada(`/v1/core/usuarios/${ID}/superiores-validos?x=1`)).toBeUndefined(); // sem `comConsulta`
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}?busca=a/b`)).toBeUndefined();
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}?busca=a b`)).toBeUndefined();
+    expect(leituraDeclarada('/v1/core/usuarios/resumo?busca=a#b')).toBeUndefined();
+    expect(leituraDeclarada(`/v1/cadastros/carteira/${ID}/outra?busca=a`)).toBeUndefined();
+  });
+  describe('Ações ▾ "Transferir carteira" (RN-CAD-21, H5)', () => {
+    const vendedor = (extra: Record<string, unknown> = {}) => usuario({ perfil: 'vendedor', ...extra });
+    it('aparece só no vendedor ativo, para o administrador, e leva à janela por `?transferir=<id>`', () => {
+      const as = acoesDoUsuario(vendedor(), 'administrador');
+      expect(ids(as)).toEqual(['transferir-carteira', 'redefinir-senha', 'inativar', 'excluir']);
+      expect(as[0]).toMatchObject({ rotulo: 'Transferir carteira', rota: `/core/usuarios?transferir=${ID}`, entrada: 'nenhum' });
+      expect(ids(acoesDoUsuario(usuario({ perfil: 'supervisor' }), 'administrador'))).not.toContain('transferir-carteira'); // a carteira é do vendedor
+      expect(ids(acoesDoUsuario(vendedor({ ativo: false, situacao: 'inativo' }), 'administrador'))).not.toContain('transferir-carteira');
+    });
+    it('quem não gerencia usuários não recebe ação nenhuma (a API ainda responde 403)', () => {
+      for (const perfil of PERFIS.filter((p): p is Perfil => p !== 'administrador')) expect(acoesDoUsuario(vendedor(), perfil), perfil).toEqual([]);
+    });
+  });
+});
+
 describe('usuários: ações por linha (RN-CORE-10)', () => {
-  it('ativo: editar, redefinir senha, inativar e excluir (no fim, em perigo), cada um na sua rota; a senha provisória é segredo de uso único', () => {
+  it('ativo: redefinir senha, inativar e excluir (no fim, em perigo), cada um na sua rota (o Editar é a janela); a senha provisória é segredo de uso único', () => {
     const as = acoesDoUsuario(usuario(), 'administrador');
-    expect(ids(as)).toEqual(['editar', 'redefinir-senha', 'inativar', 'excluir']);
+    expect(ids(as)).toEqual(['redefinir-senha', 'inativar', 'excluir']);
     expect(as.map((a) => [a.metodo, a.caminho])).toEqual([
-      ['PATCH', `/v1/core/usuarios/${ID}`], ['POST', `/v1/core/usuarios/${ID}/redefinir-senha`], ['POST', `/v1/core/usuarios/${ID}/inativar`], ['POST', `/v1/core/usuarios/${ID}/excluir`],
+      ['POST', `/v1/core/usuarios/${ID}/redefinir-senha`], ['POST', `/v1/core/usuarios/${ID}/inativar`], ['POST', `/v1/core/usuarios/${ID}/excluir`],
     ]);
-    expect(as.map((a) => Boolean(a.destrutivo))).toEqual([false, false, false, true]);
+    expect(as.map((a) => Boolean(a.destrutivo))).toEqual([false, false, true]);
     for (const a of as) expect(escritaDeclarada(a.metodo, a.caminho), a.id).toBe(true);
     expect(segredoDeclarado('POST', `/v1/core/usuarios/${ID}/redefinir-senha`)).toBe('senha_provisoria');
     expect(segredoDeclarado('PATCH', `/v1/core/usuarios/${ID}`)).toBeUndefined();
-    expect(as[1]?.avisoSegredo).toBe('Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.');
+    expect(as[0]?.avisoSegredo).toBe('Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.');
   });
-  it('inativo: reativar (POST /reativar), editar e excluir; sem inativar nem redefinir; o DELETE antigo não é mais usado', () => {
+  it('inativo: reativar (POST /reativar) e excluir; sem inativar nem redefinir; o DELETE antigo não é mais usado', () => {
     const as = acoesDoUsuario(usuario({ ativo: false, situacao: 'inativo' }), 'administrador');
-    expect(ids(as)).toEqual(['reativar', 'editar', 'excluir']);
+    expect(ids(as)).toEqual(['reativar', 'excluir']);
     expect(as[0]).toMatchObject({ metodo: 'POST', caminho: `/v1/core/usuarios/${ID}/reativar` });
     expect(validarAcaoUsuario(as[0] as AcaoVista, { texto: '' })).toEqual({ ok: true });
     expect(escritaDeclarada('DELETE', `/v1/core/usuarios/${ID}`)).toBe(false);
   });
-  it('editar: manda só o que mudou e o token updated_at; sem mudança recusa; nome curto recusa em português', () => {
-    const editar = acoesDoUsuario(usuario(), 'administrador')[0] as AcaoVista;
-    expect(editar.campos?.map((c) => [c.nome, c.valor])).toEqual([['nome', 'Maria Souza'], ['perfil', 'faturista']]);
-    expect(editar.campos?.[1]?.opcoes?.map((o) => o.rotulo)).toContain('Gerente');
-    expect(validarAcaoUsuario(editar, { texto: '', campos: { nome: 'Maria Souza', perfil: 'faturista' } })).toEqual({ ok: false, erro: 'Nada foi alterado.' });
-    expect(validarAcaoUsuario(editar, { texto: '', campos: { nome: 'Maria Souza', perfil: 'gerente' } })).toEqual({ ok: true, corpo: { perfil: 'gerente', updated_at: '2026-11-24T12:00:00.000Z' } });
-    expect(validarAcaoUsuario(editar, { texto: '', campos: { nome: '  Maria S.  ', perfil: 'faturista' } })).toEqual({ ok: true, corpo: { nome: 'Maria S.', updated_at: '2026-11-24T12:00:00.000Z' } });
-    expect(validarAcaoUsuario(editar, { texto: '', campos: { nome: 'M', perfil: 'faturista' } })).toEqual({ ok: false, erro: 'Informe o nome, de 2 a 80 caracteres.' });
-  });
   it('inativar, excluir e redefinir senha confirmam sem corpo; só o excluir é destrutivo', () => {
-    const [, redefinir, inativar, excluir] = acoesDoUsuario(usuario(), 'administrador') as [AcaoVista, AcaoVista, AcaoVista, AcaoVista];
+    const [redefinir, inativar, excluir] = acoesDoUsuario(usuario(), 'administrador') as [AcaoVista, AcaoVista, AcaoVista];
     expect(validarAcaoUsuario(redefinir, { texto: '' })).toEqual({ ok: true });
     expect(validarAcaoUsuario(inativar, { texto: '' })).toEqual({ ok: true });
     expect(validarAcaoUsuario(excluir, { texto: '' })).toEqual({ ok: true });

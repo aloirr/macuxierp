@@ -75,6 +75,21 @@ const coreDuble = definirPlugin(manifesto('core'), [
 ]);
 const cadastrosDuble = definirPlugin(manifesto('cadastros'), []);
 
+/**
+ * T-0152: as rotas `GET|PUT /parametros/<seção>` (ação `<módulo>.parametro.gerir`) são um conjunto opcional por módulo: o teste
+ * passa com elas presentes ou ausentes, em qualquer ordem de merge dos PRs de módulo. Devolve as demais rotas, exatas, e confere o
+ * método e a ação das de parâmetros.
+ */
+const REGEX_PARAMETROS = /^\/parametros\/[a-z0-9-]+$/;
+function semParametros<R extends { metodo: string; caminho: string; acao: string }>(modulo: string, rotas: readonly R[]): R[] {
+  const parametros = rotas.filter((r) => REGEX_PARAMETROS.test(r.caminho));
+  for (const r of parametros) expect([r.metodo, r.caminho, r.acao]).toEqual([expect.stringMatching(/^(GET|PUT)$/), r.caminho, `${modulo}.parametro.gerir`]);
+  const porSecao = new Map<string, string[]>();
+  for (const r of parametros) porSecao.set(r.caminho, [...(porSecao.get(r.caminho) ?? []), r.metodo]);
+  for (const metodos of porSecao.values()) expect(metodos.sort()).toEqual(['GET', 'PUT']);
+  return rotas.filter((r) => !REGEX_PARAMETROS.test(r.caminho));
+}
+
 const apps: { close(): Promise<unknown> }[] = [];
 afterEach(async () => {
   vistos.length = 0;
@@ -123,11 +138,12 @@ describe('registrarModulos', () => {
     const integracao = m.find((p) => p.manifesto.id === 'integracao-fdv')!;
     // BKO do tenant só de leitura (ADR 0013 §6, T-0056): a credencial, a configuração e a operação são do portal `/config`.
     // T-0086 §4: o Log por cadastro e o "Baixar erros (.csv)" do BKO, também só de leitura.
-    expect(integracao.rotas.map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
+    const rotasIntegracao = semParametros('integracao-fdv', integracao.rotas);
+    expect(rotasIntegracao.map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       'GET /monitor', 'GET /ligacoes', 'GET /status', 'GET /entidades/:entidade/log', 'GET /entidades/:entidade/log.csv', 'GET /lotes', 'GET /lotes/exportar',
       'GET /clientes-recebidos', 'GET /clientes-recebidos/exportar', 'GET /lotes/:id/erros',
     ]);
-    expect(integracao.rotas.every((r) => r.acao === 'integracao-fdv.ver')).toBe(true);
+    expect(rotasIntegracao.every((r) => r.acao === 'integracao-fdv.ver')).toBe(true);
     const pedido = m.find((p) => p.manifesto.id === 'pedido')!;
     expect(pedido.rotas.map((r) => `${r.metodo} ${r.caminho}`)).toContain('POST /pedidos');
     const faturamento = m.find((p) => p.manifesto.id === 'faturamento')!;
@@ -143,6 +159,8 @@ describe('registrarModulos', () => {
     const vistas: unknown[] = [];
     const repo = repoCoreDuble({
       empresa: async (t) => (vistas.push(t), null),
+      // T-0152: a porta passa a ler o fuso do tenant (RN-CORE-52) no lugar de `empresa`; cada versão faz uma das duas leituras e as duas registram a transação.
+      ...({ fusoDoTenant: async (t: unknown) => (vistas.push(t), 'America/Manaus') } as object),
       certificados: async (t) => (vistas.push(t), [{ ativo: true, valido_de: new Date('2026-01-01T00:00:00Z'), valido_ate: new Date('2027-01-01T00:00:00Z') }] as never),
     });
     expect(await a1AtivoDoCore(repo, () => AGORA).temA1Ativo(tx, FILIAL)).toMatchObject({ valido: true });
@@ -391,7 +409,7 @@ describe('fiscal montado na API (T-0127, regra 6: perfil, tenant e licença)', (
   it('montarModulos: leitura com fiscal.ver e toda escrita com fiscal.regra.editar', () => {
     const fiscal = modulosDeTeste().find((p) => p.manifesto.id === 'fiscal')!;
     expect(fiscal.rotas.map((r) => `${r.metodo} ${r.caminho}`)).toEqual(expect.arrayContaining(['GET /regras', 'POST /regras', 'PUT /regras/:id', 'DELETE /regras/:id', 'GET /catalogo', 'POST /catalogo/:id/aplicar']));
-    for (const r of fiscal.rotas) expect([r.metodo, r.caminho, r.acao]).toEqual([r.metodo, r.caminho, r.metodo === 'GET' ? 'fiscal.ver' : 'fiscal.regra.editar']);
+    for (const r of semParametros('fiscal', fiscal.rotas)) expect([r.metodo, r.caminho, r.acao]).toEqual([r.metodo, r.caminho, r.metodo === 'GET' ? 'fiscal.ver' : 'fiscal.regra.editar']);
   });
 
   it('sem licença do fiscal (ou vencida) é 403 MODULO_INATIVO; sem sessão é 401', async () => {

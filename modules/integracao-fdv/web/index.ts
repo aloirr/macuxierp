@@ -10,4 +10,5 @@ export {
   ROTULO_BAIXAR_RECEBIDOS, caminhoDoRecebidosCsv, textoRecebidosCortados, textoRecebidosForaDaLista, TEXTO_VAZIO_RECEBIDOS_LOG, TITULO_SECAO_RECEBIDOS_LOG, colunasDeRecebidosLog, linhasDeRecebidosLog, motivoDoRecebidoLog,
   type ColunaLog, type LinhaEnvioLog, type LinhaErroLog, type LinhaRecebidoLog,
 } from './log';
+export { PAINEIS_PARAMETROS_INTEGRACAO_FDV } from './parametros';
 export { ErroIntegracaoFdv, criarClienteIntegracaoFdv, type FetchIntegracaoFdv } from './cliente';

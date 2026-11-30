@@ -31,3 +31,4 @@
 2026-11-30 — T-0151 — tarefa criada (texto literal do Alexandre, RN-CORE-43..46 e RN-CAD-21..22 reservadas, ordem por dono); desenho com o engenheiro-software
 2026-11-30 — T-0151 — H3/H4/H5 registradas na tarefa e no doc 03 (RN-CORE-43 a 47, RN-CAD-21 e 22, matriz com supervisor e administrativo)
 2026-11-30 — T-0153 — tarefa aberta (sino e rodapé legal), item tirado do backlog, quadro atualizado
+2026-11-30 — T-0150 — tarefa criada e no quadro (v0.3.37); entrega: #1160 (ids), #1161 (apps) e #1191 (testes)

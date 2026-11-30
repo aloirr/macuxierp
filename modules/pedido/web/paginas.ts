@@ -39,7 +39,7 @@ export type ColunaPedido = ColunaLista<ItemListaPedido> & { tipo?: 'texto' | 'nu
 
 /** O `valor` serve ao CSV: a data sai no fuso do tenant (regra 4). A tela formata a linha em `linhaDaTela`. */
 const colunasPedidos = (fuso: string): readonly ColunaPedido[] => [
-  { id: 'numero', titulo: 'Número', tipo: 'numero', valor: (p) => p.numero },
+  { id: 'numero', titulo: 'Número', tipo: 'numero', valor: (p) => p.numero_exibicao ?? p.numero },
   { id: 'origem', titulo: 'Origem', valor: (p) => p.origem },
   { id: 'status', titulo: 'Status', tipo: 'status', valor: (p) => ROTULO_STATUS[p.status], selos: (p) => [{ texto: ROTULO_STATUS[p.status], tom: TOM_STATUS[p.status] }] },
   { id: 'emitido_em', titulo: 'Emitido em', tipo: 'data', valor: (p) => formatarDataHora(p.emitido_em, fuso) },

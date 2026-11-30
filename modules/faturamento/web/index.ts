@@ -12,3 +12,4 @@ export {
   ROTULO_MODALIDADE, ROTULO_PRAZO_EPEC, acoesDaContingencia, dialogoAbrirContingencia, dialogoEncerrarContingencia, faixaDaContingencia, faixaDoAlertaEpec, requisicaoAbrirContingencia, requisicaoEncerrarContingencia,
   seloDaContingencia, urlDaContingencia, urlDasEpecPendentes, urlDoEncerramentoDaContingencia, type ContingenciaAberta, type DialogoAbrirContingencia,
 } from './contingencia';
+export { PAINEIS_PARAMETROS_FATURAMENTO } from './parametros';

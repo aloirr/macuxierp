@@ -601,3 +601,20 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* T-0141: texto do aviso de sessão sem margem própria (o espaçamento é do Dialogo); a contagem em número tabular. */
 .texto-aviso-sessao { margin: 0; }
 .contagem-sessao { font-weight: var(--mx-peso-titulo); font-variant-numeric: var(--mx-fonte-numeros); }
+
+/* T-0151: janela do usuário (abas Dados cadastrais e Carteira). Grade de 12 colunas do .formulario; o bloco Hierarquia (5) e o Histórico (7) ficam lado a lado, e a carteira usa 8 + 4. */
+.formulario > .janela-bloco-5 { grid-column: span 5; }
+.formulario > .janela-bloco-7 { grid-column: span 7; }
+.janela-titulo-bloco { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-cabecalho-tabela); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+.janela-linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.formulario .texto-campo, .campo .texto-campo { display: block; padding: 8px 0; font-weight: var(--mx-peso-medio); overflow-wrap: anywhere; }
+.janela-duas-colunas { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.janela-duas-colunas > .janela-col-8 { grid-column: span 8; min-width: 0; }
+.janela-duas-colunas > .janela-col-4 { grid-column: span 4; min-width: 0; }
+.faixa-selecao { margin: 8px 0; padding: 8px 12px; background: var(--mx-cor-nevoa); border-radius: 6px; }
+.carteira input[type="search"] { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; background: var(--mx-cor-branco); }
+@media (max-width: 800px) {
+  .formulario > .janela-bloco-5, .formulario > .janela-bloco-7, .janela-duas-colunas > .janela-col-8, .janela-duas-colunas > .janela-col-4 { grid-column: 1 / -1; }
+  .janela-linha { grid-template-columns: 1fr; }
+}
+.janela-barra { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
