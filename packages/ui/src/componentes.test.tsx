@@ -215,6 +215,16 @@ describe('ajustes de marca (T-0015)', () => {
 });
 
 describe('regra de cores', () => {
+  it('nenhum arquivo do pacote tem cor solta (hex, rgb, hsl, color-mix): véu e sombra vêm de --mx-cor-veu e --mx-sombra-* (T-0152)', () => {
+    const dir = new URL('./', import.meta.url);
+    const ignorados = /^(marca\.tsx|tokens\.ts|tokens\.css)$|\.test\.tsx?$/;
+    const arqs = readdirSync(dir).filter((f) => /\.(tsx?|css)$/.test(f) && !ignorados.test(f));
+    expect(arqs.length).toBeGreaterThan(15);
+    for (const a of arqs) expect(readFileSync(new URL(a, dir), 'utf8'), a).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?)\(|color-mix\(/);
+  });
+  it('o menu de ações (MenuAcoes) usa a sombra flutuante do token', () => {
+    expect(readFileSync(new URL('./MenuAcoes.tsx', import.meta.url), 'utf8')).toContain("boxShadow: 'var(--mx-sombra-flutuante)'");
+  });
   it('nenhum componente tem cor literal (só var(--mx-...))', () => {
     const dir = new URL('./', import.meta.url);
     const arqs = readdirSync(dir).filter((f) => /^(TabelaDensa|FaixaPendencias|DialogoMotivo|FormularioItens|SeloPlataforma|Chip|CaixaResumo|Dialogo|estilos)\.tsx?$/.test(f));

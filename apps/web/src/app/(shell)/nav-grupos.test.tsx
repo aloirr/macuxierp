@@ -50,6 +50,13 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(abertos(html(TODOS, '/'))).toEqual([]);
     expect(html(TODOS, '/empresa/licencas')).toMatch(/<a aria-current="page" href="\/empresa\/licencas">Licenças<\/a>/);
   });
+  it('bloco Conta do celular: só "Trocar filial" (a empresa fica no menu do avatar) e só com mais de uma filial', () => {
+    rota = '/';
+    const com = renderToStaticMarkup(<NavLateral grupos={gruposDe(TODOS)} trocarFilial />);
+    expect(com).toContain('<section class="conta-menu" aria-label="Sua conta"><ul><li><a href="/filial">Trocar filial</a></li></ul></section>');
+    expect(com).not.toContain('<p>');
+    expect(html(TODOS, '/')).not.toContain('conta-menu');
+  });
   it('item sem licença some, e grupo sem item também (RN-CORE-02)', () => {
     const sem = TODOS.filter((m) => m.id !== 'fiscal' && m.id !== 'pedido' && m.id !== 'integracao-fdv');
     const h = html(sem, '/');

@@ -6,11 +6,11 @@ import { hrefAtivo } from '@/lib/menu';
 import type { GrupoVisual } from '@/lib/grupos-menu';
 import { ItemConfiguracao } from './item-configuracao';
 
-/** `acessoConfig` (C1, 45 A): só com `EuResposta.acesso_config === true`; ausente, o grupo Plataforma (time Macuxi) não aparece. */
-export interface ContaMenu { empresa: string; trocarFilial: boolean }
-
-/** `conta` (MC-0209): empresa e "Trocar filial" moram aqui no celular (≤ 800 px, CSS); no desktop ficam no topo. */
-export function NavLateral({ grupos, acessoConfig = false, conta }: { grupos: GrupoVisual[]; acessoConfig?: boolean; conta?: ContaMenu }) {
+/**
+ * `acessoConfig` (C1, 45 A): só com `EuResposta.acesso_config === true`; ausente, o grupo Plataforma (time Macuxi) não aparece.
+ * `trocarFilial` (MC-0209): o link mora aqui no celular (≤ 800 px, CSS); no desktop fica no topo. A empresa não repete aqui: está no menu do avatar.
+ */
+export function NavLateral({ grupos, acessoConfig = false, trocarFilial = false }: { grupos: GrupoVisual[]; acessoConfig?: boolean; trocarFilial?: boolean }) {
   const atual = usePathname();
   // O detalhe (`notas/:id`, `titulos/:id`) deixa marcado o item da lista de origem.
   const ativo = hrefAtivo(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
@@ -40,10 +40,9 @@ export function NavLateral({ grupos, acessoConfig = false, conta }: { grupos: Gr
   };
   return (
     <nav id="menu-principal" className="lateral mx-fundo-escuro" aria-label="Menu principal">
-      {conta && (
+      {trocarFilial && (
         <section className="conta-menu" aria-label="Sua conta">
-          <p>{conta.empresa}</p>
-          {conta.trocarFilial && <ul><li><a href="/filial">Trocar filial</a></li></ul>}
+          <ul><li><a href="/filial">Trocar filial</a></li></ul>
         </section>
       )}
       <ul>{item('/', 'Início')}</ul>

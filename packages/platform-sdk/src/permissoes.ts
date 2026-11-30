@@ -62,6 +62,11 @@ export const PERMISSOES = {
   'faturamento.titulo.baixar': CADASTRO, // doc 03, matriz: administrador, gerente e faturista (RN-FAT-06)
   'faturamento.configurar': ADM, // bandeira da filial "faturamento real com NF-e simulada" (PUT /filiais/:id/configuracao; titulos.md): só o administrador
   'integracao-fdv.ver': ['administrador', 'gerente', 'leitura'], // T-0011: os perfis do manifesto do módulo; o monitor não é "ver tudo"
+  // Parâmetros por seção, gravados pelo módulo dono (ADR 0026, T-0152): GET e PUT /v1/<módulo>/parametros/<seção>.
+  'cadastros.parametro.gerir': ADM,
+  'pedido.parametro.gerir': ADM,
+  'faturamento.parametro.gerir': ADM,
+  'integracao-fdv.parametro.gerir': ADM,
 } as const satisfies Record<string, readonly Perfil[]>;
 
 export type Acao = keyof typeof PERMISSOES;
