@@ -5,10 +5,11 @@
  */
 import { MARGEM_POSSE_AGENDA_MS, type Banco, type ConsumidorEvento, type EnvelopeEvento, type Relogio, type Transacao } from '@macuxierp/platform-sdk';
 import type { MotivoPausa, RetornoErp, StatusRetornoHub } from '../contracts';
-import { atrasoRetentativaSegundos, enviaStIpi } from '../domain';
+import { atrasoRetentativaSegundos } from '../domain';
 import { EVENTOS_DE_RETORNO, ORDEM_HUB, PayloadPedidoLido, retornoDoPedido, semStIpi } from '../domain/retorno-pedido';
 import type { Alertar, ClienteHubPedidos, LogPedidos } from './portas';
 import { adiarPresoAPosse } from './conector-comum';
+import { lerEnviaStIpi } from './parametros';
 import { codigoSeguro, gravarRetorno, motivoDaRecusa } from './util-pedidos';
 
 /** Mensagem fixa: o despachante registra o nome e a tentativa e repete com backoff até o espelho ter o produto. */
@@ -42,11 +43,17 @@ function casoOrdemHub(coluna: string): string {
 }
 
 /** T-0132: o filtro da bandeira na montagem do retorno. Desligada, o corpo sai sem `v_icms_st_cents` e `v_ipi_cents`, igual ao de antes. */
-export function corpoComBandeira(tenantId: string, corpo: RetornoErp, ligada: (tenantId: string) => boolean = enviaStIpi): RetornoErp {
+export function corpoComBandeira(tenantId: string, corpo: RetornoErp, ligada: (tenantId: string) => boolean = () => false): RetornoErp {
   return ligada(tenantId) ? corpo : semStIpi(corpo);
 }
 
-export function criarConsumidorRetornoPedido(deps: { log: LogPedidos; relogio: Relogio; alertar?: Alertar; bandeiraStIpi?: (tenantId: string) => boolean }): ConsumidorEvento {
+export function criarConsumidorRetornoPedido(deps: {
+  log: LogPedidos;
+  relogio: Relogio;
+  alertar?: Alertar;
+  /** RN-FIS-05: o tenant envia ST e IPI no retorno? Lido na hora, na transação do evento. Padrão: o parâmetro `fiscal.envia_st_ipi` (T-0152). */
+  bandeiraStIpi?: (tx: Transacao, tenantId: string) => Promise<boolean>;
+}): ConsumidorEvento {
   return {
     id: 'integracao-fdv.retorno-pedido',
     eventos: EVENTOS_DE_RETORNO,
@@ -90,8 +97,9 @@ export function criarConsumidorRetornoPedido(deps: { log: LogPedidos; relogio: R
         throw new ChaveDoProdutoAusente();
       }
       if (decisao.acao === 'enviar') {
-        // T-0132: bandeira por tenant, desligada por padrão; desligada, o corpo e o hash são idênticos aos de antes (sem v_icms_st_cents/v_ipi_cents).
-        const corpo = corpoComBandeira(evento.tenant_id, decisao.corpo, deps.bandeiraStIpi);
+        // T-0132 e T-0152: parâmetro por tenant (Parâmetros › Fiscal), desligado por padrão; desligado, o corpo e o hash são idênticos aos de antes (sem v_icms_st_cents/v_ipi_cents).
+        const ligada = await (deps.bandeiraStIpi ?? lerEnviaStIpi)(tx, evento.tenant_id);
+        const corpo = corpoComBandeira(evento.tenant_id, decisao.corpo, () => ligada);
         await gravarRetorno(tx, evento.tenant_id, corpo, agora);
       }
     },
