@@ -396,7 +396,7 @@ Migração: `db/migrations/0060_cadastros_cliente_worker.sql`; testes: `db/teste
 - RLS, grants (por tabela, 0004: as colunas novas entram sozinhas) e gatilhos não mudam. **Funções do portal (0040 a 0058) sem mudança:** a carga e o zerar só listam `id`, `cliente_id` e `external_id` do endereço; quem grava os dados na carga é a tx2 do app.
 - Aditiva e reexecutável (`ADD COLUMN IF NOT EXISTS`, CHECKs conferidos em `pg_constraint`, `lock_timeout` de 5 s). Teste: `db/testes/endereco-lat-long-0061.db.test.ts`.
 
-## Expurgo do pré-cadastro sem decisão (T-0098, migração 0062)
+## Expurgo do pré-cadastro sem decisão (T-0100, migração 0062)
 RN-INF-06, decisão do Alexandre (R-20261124-214227, opção A): o pré-cadastro em `recebido` ou `reenviado` também é expurgado 180 dias depois, com o tratamento do recusado.
 - **Função nova** `expurgar_pre_cadastro(p_corte)`: cobre o recusado (a mesma regra da 0057) e o sem-decisão numa passada e devolve e audita as contagens por situação. A `expurgar_pre_cadastro_recusado` ficou como estava, porque o worker do `main` a chamava; saiu na 0067.
 - **Prazo do sem-decisão:** conta da chegada da própria revisão (no reenviado, a última); exige o `recebido_em` do FDV e o `chegou_em` do ERP antes do corte, para que um pré-cadastro parado no Hub não saia no dia em que chega.
@@ -609,7 +609,7 @@ T-0146, decisão de 30/11/2026: o ERP passa a ser a fonte do catálogo publicado
 - **Zerar do portal**: fica como está. O produto sai, as filhas vão pela cascata e a árvore `catalogo_no` fica (decisão do gerente na T-0146, 30/11/2026).
 - Teste: `db/testes/cadastros-catalogo-0096.db.test.ts` (inclui o lote e o cursor da entrada com `catalogo_no`, as 10 entidades antigas, as conferências do portal e o padrão vazio da credencial); a massa comum (`fixtureModulos`) ganha uma linha em cada tabela nova, para o teste de vazamento.
 
-## Parâmetros por seção (0098)
+## Parâmetros por seção (0100)
 T-0152 (v0.3.38), ADR 0026 e desenho da T-0152 (seções 3.1, 3.2 e 5, PR 3). Base: a decisão do Alexandre de 30/11/2026 ("N7 a", "N8 a": o parâmetro novo entra com o padrão de hoje). Aditiva e reexecutável; a API anterior não lê nada disso.
 - **`<schema>.parametro`** em `cadastros`, `pedido`, `faturamento` e `integracao_fdv`: o molde do `core.parametro` (0003), com as colunas padrão, `chave` e `valor jsonb NOT NULL`. As quatro saem de um laço só na migração, com a mesma forma.
   - A chave é `<seção>.<campo>` (`parametro_chave_ck`): a seção tem letras minúsculas, dígitos e hífen (`vendas-e-pedido`, `faturamento-e-nfe`); o campo tem letras minúsculas, dígitos e `_`.
@@ -624,12 +624,12 @@ T-0152 (v0.3.38), ADR 0026 e desenho da T-0152 (seções 3.1, 3.2 e 5, PR 3). Ba
   - Mesmo valor não grava, e o `updated_at` não muda. A auditoria (`core.parametro.alterado`, antes e depois) é da API do core.
 - **Carga de `fiscal.envia_st_ipi`** (Parâmetros › Fiscal, dono `integracao-fdv`): grava `true` em `integracao_fdv.parametro` para os tenants de `TENANTS_ENVIA_ST_IPI` (`modules/integracao-fdv/domain/bandeiras.ts`). Usa `ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO NOTHING`, só com tenant existente, e não mexe em quem já tem a chave viva (nem no `false` gravado pelo ADM).
   - No `origin/main` 7ea19203 (30/11/2026), a lista está vazia, então a carga não grava nada e o padrão é `false`. O PR 9 da T-0152 (modulo-integracao-fdv) apaga a constante.
-  - Se um tenant entrar na lista antes desse PR, a carga vira migração nova com a lista dele, porque a 0098 aplicada não se edita.
+  - Se um tenant entrar na lista antes desse PR, a carga vira migração nova com a lista dele, porque a 0100 aplicada não se edita.
   - O bloco fica entre `-- carga:envia_st_ipi:inicio` e `-- carga:envia_st_ipi:fim`; o teste roda esse bloco com uma lista de teste.
 - **Massa**: a `fixtureParametro` (`db/testes/fixture.ts`) põe uma linha por schema nas massas comuns (`fixtureModulos`, `fixturePedido`, `fixtureFaturamento`, `fixtureIntegracao`), só quando a tabela existe, para o teste de vazamento. As listas fechadas de tabelas do `pedido.db.test.ts`, do `integracao-fdv.db.test.ts` e do `cadastros-limites-0054.db.test.ts` ganham o `parametro`.
 - **Rollback**, numa transação, depois de tirar os PRs 5 a 9 da T-0152: `DROP FUNCTION plataforma.gravar_fuso(text)` e `DROP TABLE` das quatro `parametro`. O fuso já gravado fica em `plataforma.tenant.fuso`, a coluna de antes. Os comandos estão no fim da migração.
 
-Testes: `db/testes/parametros-0098.db.test.ts`, que também roda no passo sem superusuário. Ele cobre:
+Testes: `db/testes/parametros-0100.db.test.ts`, que também roda no passo sem superusuário. Ele cobre:
 - as colunas padrão, a RLS sem FORCE, a política com `USING` e `WITH CHECK`, os grants e o limite do `external_id`;
 - a leitura de cada papel só no próprio tenant, e nada sem tenant;
 - o app sem gravar nem mover linha para outro tenant e sem DELETE;

@@ -1,8 +1,8 @@
 /**
- * T-0152 (migração 0098, ADR 0026): parâmetros por seção. <schema>.parametro em cadastros, pedido, faturamento e
+ * T-0152 (migração 0100, ADR 0026): parâmetros por seção. <schema>.parametro em cadastros, pedido, faturamento e
  * integracao_fdv (colunas padrão, RLS, grants, chave <seção>.<campo>, uma linha viva por chave);
  * plataforma.gravar_fuso (só o tenant da sessão, fuso IANA); carga idempotente de fiscal.envia_st_ipi (lista
- * TENANTS_ENVIA_ST_IPI); reexecução (docs/banco/README.md, "Parâmetros por seção (0098)").
+ * TENANTS_ENVIA_ST_IPI); reexecução (docs/banco/README.md, "Parâmetros por seção (0100)").
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -23,11 +23,11 @@ import {
 } from './apoio.ts';
 import { ESQUEMAS_PARAMETRO, fixturePlataforma, novoTenant } from './fixture.ts';
 
-const MIGRACAO = '0098_parametros_por_secao.sql';
-const SQL_0098 = readFileSync(fileURLToPath(new URL(`../migrations/${MIGRACAO}`, import.meta.url)), 'utf8');
-const A = novoTenant('par-0098-a');
-const B = novoTenant('par-0098-b');
-const C = novoTenant('par-0098-c');
+const MIGRACAO = '0100_parametros_por_secao.sql';
+const SQL_0100 = readFileSync(fileURLToPath(new URL(`../migrations/${MIGRACAO}`, import.meta.url)), 'utf8');
+const A = novoTenant('par-0100-a');
+const B = novoTenant('par-0100-b');
+const C = novoTenant('par-0100-c');
 const APP_A = { papel: 'macuxierp_app', tenant: A.id };
 const APP_B = { papel: 'macuxierp_app', tenant: B.id };
 const PAPEIS = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'] as const;
@@ -48,14 +48,14 @@ function recusa(sql: string, codigo: string, trecho: string, ctx: Ctx = APP_A): 
   expect({ sql, mensagem: e.mensagem }).toMatchObject({ sql, mensagem: expect.stringContaining(trecho) });
 }
 
-/** O bloco da carga da 0098 com outra lista de tenants (o arquivo traz a lista do código, hoje vazia). */
+/** O bloco da carga da 0100 com outra lista de tenants (o arquivo traz a lista do código, hoje vazia). */
 function cargaCom(tenants: readonly string[]): string {
-  const bloco = /-- carga:envia_st_ipi:inicio\n([\s\S]*?)-- carga:envia_st_ipi:fim/.exec(SQL_0098)?.[1] ?? '';
+  const bloco = /-- carga:envia_st_ipi:inicio\n([\s\S]*?)-- carga:envia_st_ipi:fim/.exec(SQL_0100)?.[1] ?? '';
   expect(bloco).toContain("ANY ('{}'::uuid[])");
   return bloco.replace("ANY ('{}'::uuid[])", `ANY ('{${tenants.join(',')}}'::uuid[])`);
 }
 
-describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-0152, 0098)', () => {
+describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-0152, 0100)', () => {
   beforeAll(() => {
     banco = criarBancoDeTeste();
     migrar(banco.conexao, { oficiais: false });
@@ -99,7 +99,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-
         ['macuxierp_worker', 'S'],
         ['macuxierp_leitura', 'S'],
       ]);
-      expect(um(`SELECT obj_description('${s}.parametro'::regclass) LIKE '%0098%' AS c`)).toEqual({
+      expect(um(`SELECT obj_description('${s}.parametro'::regclass) LIKE '%0100%' AS c`)).toEqual({
         c: true,
       });
       // external_id: 200 no cadastros (chave do Hub, 0054), 64 nos demais.
@@ -310,7 +310,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-
     );
   });
 
-  it('a 0098 é reexecutável: rodar o arquivo duas vezes não dá erro, não duplica índice nem muda privilégio', () => {
+  it('a 0100 é reexecutável: rodar o arquivo duas vezes não dá erro, não duplica índice nem muda privilégio', () => {
     const retrato = (): unknown => ({
       indices: um(
         `SELECT count(*)::int AS n FROM pg_indexes WHERE tablename = 'parametro'
@@ -323,8 +323,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-
       linhas: um(`SELECT count(*)::int AS n FROM integracao_fdv.parametro`),
     });
     const antes = retrato();
-    rodarScript(banco.conexao, SQL_0098, { transacao: true });
-    rodarScript(banco.conexao, SQL_0098, { transacao: true });
+    rodarScript(banco.conexao, SQL_0100, { transacao: true });
+    rodarScript(banco.conexao, SQL_0100, { transacao: true });
     expect(retrato()).toEqual(antes);
     expect(migrar(banco.conexao, { oficiais: false })).not.toContain(MIGRACAO);
   });

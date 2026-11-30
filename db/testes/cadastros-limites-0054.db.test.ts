@@ -60,7 +60,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'filial',
     'municipio',
     'ncm',
-    'parametro', // 0098 (T-0152): nasce com 200
+    'parametro', // 0100 (T-0152): nasce com 200
     'produto',
     'produto_oferece_junto', // 0096 (T-0146): nasce com 200
     'produto_referencia', // 0096 (T-0146): nasce com 200

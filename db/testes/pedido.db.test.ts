@@ -42,7 +42,7 @@ type TabelaPedido = (typeof TABELAS)[number];
 const PRIVILEGIOS: Record<TabelaPedido, Record<(typeof PAPEIS_APP)[number], string>> = {
   aprovacao: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   numeracao: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
-  parametro: { macuxierp_app: 'SIU', macuxierp_worker: 'S', macuxierp_leitura: 'S' }, // 0098 (T-0152)
+  parametro: { macuxierp_app: 'SIU', macuxierp_worker: 'S', macuxierp_leitura: 'S' }, // 0100 (T-0152)
   pedido: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   pedido_evento: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   pedido_item: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
@@ -130,7 +130,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — pedido (T-0014)', () => {
 
   afterAll(() => banco?.remover());
 
-  it('tem exatamente as seis tabelas (as cinco da seção 7 e parametro da 0098)', () => {
+  it('tem exatamente as seis tabelas (as cinco da seção 7 e parametro da 0100)', () => {
     const linhas = consultar<{ t: string }>(
       banco.conexao,
       `SELECT k.relname AS t FROM pg_class k JOIN pg_namespace n ON n.oid = k.relnamespace

@@ -1,8 +1,8 @@
--- 0098 — Parâmetros por seção (T-0152, v0.3.38; ADR 0026; desenho docs/desenho/T-0152.md, seções 3.1, 3.2 e 5, PR 3).
+-- 0100 — Parâmetros por seção (T-0152, v0.3.38; ADR 0026; desenho docs/desenho/T-0152.md, seções 3.1, 3.2 e 5, PR 3).
 -- Decisão do Alexandre de 30/11/2026 (~12h15, Manaus): "N7 a" e "N8 a" (o parâmetro novo entra com o padrão de hoje).
 -- Aditiva e reexecutável: 4 tabelas novas, 1 função nova e uma carga com ON CONFLICT DO NOTHING; a API anterior não
 -- lê nada disso e roda sobre ela.
--- O porquê, o rollback e os testes: docs/banco/README.md, seção "Parâmetros por seção (0098)".
+-- O porquê, o rollback e os testes: docs/banco/README.md, seção "Parâmetros por seção (0100)".
 --
 -- Contrato com os módulos (ADR 0026, item 3):
 --   <schema>.parametro (cadastros, pedido, faturamento, integracao_fdv): chave/valor jsonb, molde do core.parametro
@@ -48,7 +48,7 @@ BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I.parametro TO macuxierp_app', s);
     EXECUTE format('GRANT SELECT ON %I.parametro TO macuxierp_worker, macuxierp_leitura', s);
     EXECUTE format($c$COMMENT ON TABLE %1$I.parametro IS
-      'Parâmetros do módulo por seção da tela (0098, ADR 0026, T-0152): chave <seção>.<campo>, valor jsonb; sem linha = padrão do contrato (.default() do Zod). Uma linha viva por (tenant_id, chave); excluir = deleted_at. Lido e gravado só pelo módulo dono do schema %1$s. App: SELECT, INSERT, UPDATE; worker e leitura: SELECT.'$c$,
+      'Parâmetros do módulo por seção da tela (0100, ADR 0026, T-0152): chave <seção>.<campo>, valor jsonb; sem linha = padrão do contrato (.default() do Zod). Uma linha viva por (tenant_id, chave); excluir = deleted_at. Lido e gravado só pelo módulo dono do schema %1$s. App: SELECT, INSERT, UPDATE; worker e leitura: SELECT.'$c$,
       s);
   END LOOP;
 END $$;
@@ -85,7 +85,7 @@ BEGIN
   RETURN v_antes;
 END $$;
 COMMENT ON FUNCTION plataforma.gravar_fuso(text) IS
-  'Parâmetros › Geral (0098, ADR 0026, T-0152, RN do fuso a numerar pelo PO): grava plataforma.tenant.fuso só do tenant da sessão (plataforma.tenant_atual(); não recebe tenant) e devolve o fuso anterior. Fuso IANA Área/Local ou UTC, presente em pg_timezone_names; senão 22023. Sem tenant = 42501; tenant inexistente, excluído ou de referência = P0002. Mesmo valor não grava (updated_at não muda). A auditoria (core.parametro.alterado) é da API. Só macuxierp_app.';
+  'Parâmetros › Geral (0100, ADR 0026, T-0152, RN do fuso a numerar pelo PO): grava plataforma.tenant.fuso só do tenant da sessão (plataforma.tenant_atual(); não recebe tenant) e devolve o fuso anterior. Fuso IANA Área/Local ou UTC, presente em pg_timezone_names; senão 22023. Sem tenant = 42501; tenant inexistente, excluído ou de referência = P0002. Mesmo valor não grava (updated_at não muda). A auditoria (core.parametro.alterado) é da API. Só macuxierp_app.';
 REVOKE ALL ON FUNCTION plataforma.gravar_fuso(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION plataforma.gravar_fuso(text) TO macuxierp_app;
 
@@ -93,7 +93,7 @@ GRANT EXECUTE ON FUNCTION plataforma.gravar_fuso(text) TO macuxierp_app;
 -- 3. Carga de fiscal.envia_st_ipi (Parâmetros › Fiscal, dono integracao-fdv, desenho 3.2): os tenants de
 --    TENANTS_ENVIA_ST_IPI (modules/integracao-fdv/domain/bandeiras.ts) recebem true. Conferida no origin/main 7ea19203
 --    (30/11/2026): a lista está vazia, então a carga não grava nada. Só tenant existente; quem já tem a chave viva
---    (inclusive false gravado pelo ADM) não muda. O teste da 0098 roda este bloco duas vezes com uma lista de teste.
+--    (inclusive false gravado pelo ADM) não muda. O teste da 0100 roda este bloco duas vezes com uma lista de teste.
 -- ---------------------------------------------------------------------------------------------------------------
 -- carga:envia_st_ipi:inicio
 INSERT INTO integracao_fdv.parametro (tenant_id, chave, valor)

@@ -597,15 +597,15 @@ INSERT INTO cadastros.produto_oferece_junto (tenant_id, produto_id, ordem, item_
 `;
 }
 
-/** Esquemas com `<schema>.parametro` (0098, T-0152). */
+/** Esquemas com `<schema>.parametro` (0100, T-0152). */
 export const ESQUEMAS_PARAMETRO = ['cadastros', 'pedido', 'faturamento', 'integracao_fdv'] as const;
 
 /**
- * Massa da 0098 (T-0152): um parâmetro do tenant no schema, para o teste de vazamento. Só quando a tabela existe
- * (os testes que migram até antes da 0098 usam a mesma massa).
+ * Massa da 0100 (T-0152): um parâmetro do tenant no schema, para o teste de vazamento. Só quando a tabela existe
+ * (os testes que migram até antes da 0100 usam a mesma massa).
  */
 export function fixtureParametro(t: Tenant, esquema: (typeof ESQUEMAS_PARAMETRO)[number]): string {
-  return `-- 0098: ver fixtureParametro
+  return `-- 0100: ver fixtureParametro
 DO $parametro$
 BEGIN
   IF to_regclass('${esquema}.parametro') IS NOT NULL THEN
