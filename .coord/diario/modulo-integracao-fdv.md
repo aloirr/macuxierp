@@ -4,3 +4,4 @@
 2026-11-28 — T-0131 — GET /ligacoes: contadores Enviados/Aceitos, histórico de envios e Contato (RN-INF-13); sem migração
 2026-11-30 — T-0143 — rota copiar chave do FDV (etapa 4)
 2026-11-30 — T-0151 — vendedor do corrigirHref aponta para /acesso/usuarios (a tela Equipe e carteira saiu)
+2026-11-30 — T-0158 — etapa 4b: traduzirPedido mapeia ajuste, tabela e financeiro; ajuste_incoerente; percentual_ajuste no export do prazo

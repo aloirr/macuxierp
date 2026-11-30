@@ -39,6 +39,8 @@
 - **T-0054 — Planos** (migração 0083 reservada).
 - **T-0124 — Exportar** dos dados do cliente.
 - **Chave de ST/IPI** por regra.
+- **Relatórios > Vendas** (Alexandre, 30/11/2026 ~19h25, literal: "R1 backlog"). Os 9 relatórios: vendas por período; por vendedor (com supervisor/gerente); por cliente (curva ABC, quem parou de comprar); por produto (ABC); por filial/UF; pedidos por situação; faturamento (notas emitidas, canceladas e devolvidas, por CFOP); descontos e acréscimos; positivação. Todos com filtro de período, filial e vendedor, exportação para Excel e PDF e escopo da hierarquia (T-0151).
+- **Rotina de atualização de NCM, CEST e CFOP** a partir da fonte oficial (Alexandre, 30/11/2026 ~19h25, literal: "TO1 backlog"). Até lá, Códigos fiscais fica somente leitura, com a carga de 20/09/2026 (TO2 sim, T-0155).
 
 ## Mandados ao backlog pelo Alexandre (pelo PO)
 - 27/11 — **T-0113 — API pública e documentada de saída do ERP para qualquer força de vendas** ("49) A backlog", ~10h22, recado do PO após o R-20261127-101915). Outra força de vendas, que não o Macuxi FDV, lê os cadastros do ERP e envia os pedidos por essa API.
