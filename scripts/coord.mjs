@@ -345,6 +345,32 @@ function mudancasDoCommit(sha) {
 }
 
 /**
+ * Autorizações retroativas de donos por commit (Alexandre, 30/11/2026, PR #1123): squash de exceção com vários donos,
+ * já no main, trava todo push seguinte (a base do CI é o último push verde). A lista "donos_por_commit" do
+ * `.github/governanca-retroativa.json` (governança: só entra pelo rito, com a frase do Alexandre), lida no TOPO do
+ * intervalo, tira da conferência só o SHA exato listado. Item incompleto não vale; JSON quebrado = erro (falha fechada).
+ * @returns {Map<string, {sha: string, pr: number, motivo: string, autorizacao: string}>}
+ */
+function retroativasDonosPorCommit(topo) {
+  const mapa = new Map();
+  const texto = git(['show', `${topo}:.github/governanca-retroativa.json`], { falha: null });
+  if (!texto) return mapa;
+  let dados;
+  try {
+    dados = JSON.parse(texto);
+  } catch (e) {
+    erroUso(`lista retroativa (.github/governanca-retroativa.json) inválida: JSON quebrado (${e.message})`, false);
+  }
+  for (const it of Array.isArray(dados?.donos_por_commit) ? dados.donos_por_commit : []) {
+    const sha = String(it?.sha ?? '');
+    const ok = /^[0-9a-f]{40}$/.test(sha) && Number.isInteger(it?.pr) && it.pr > 0 && String(it?.motivo ?? '').trim()
+      && String(it?.autorizacao ?? '').includes(sha) && /^autorizo /.test(String(it?.autorizacao ?? ''));
+    if (ok) mapa.set(sha, it);
+  }
+  return mapa;
+}
+
+/**
  * `verificar --por-commit <de>..<até>`: cada commit (sem merges) contra o agente do próprio trailer.
  * Saída 0 = sem violação · 1 = violação · 2 = commit sem trailer/agente inválido ou ambíguo, ou erro de git.
  */
@@ -368,6 +394,7 @@ function verificarPorCommit(intervalo, regras) {
     console.log('\nResultado: OK — nenhum commit no intervalo.');
     process.exit(0);
   }
+  const retroativas = retroativasDonosPorCommit(ate);
   const semAgente = [];
   const comViolacao = [];
   const declarados = [];
@@ -376,6 +403,11 @@ function verificarPorCommit(intervalo, regras) {
   for (const c of commits) {
     const cab = `\n== ${c.curto} ${c.assunto}`;
     if (c.merge) { console.log(`${cab}\n   commit de merge — ignorado`); continue; }
+    const retro = retroativas.get(c.sha);
+    if (retro) {
+      console.log(`${cab}\n   regularizado: autorização retroativa do Alexandre (PR #${retro.pr}) — ${retro.motivo}`);
+      continue;
+    }
     const nomes = trailersAgente(c.corpo);
     const invalidos = nomes.filter((n) => !PESSOAS.includes(n));
     if (!nomes.length || invalidos.length || nomes.length > 1) {

@@ -1,4 +1,13 @@
 {
   "_leia": "Autorização retroativa de commit de governança sem \"Agente: alexandre\" (mesmo rito do Macuxi FDV, ADR 0045 do FDV). Só entra pelo rito (squash com Agente: alexandre). Começa vazia no Macuxi ERP.",
-  "autorizacoes": []
+  "autorizacoes": [],
+  "_donos_por_commit": "Squash de exceção com vários donos já no main (sem um agente único no trailer). O verificar --por-commit pula só o SHA exato listado; entra pelo rito (PR com Agente: alexandre e a frase de merge do Alexandre). Daqui em diante, exceção de vários donos entra por merge sem squash (um commit por dono).",
+  "donos_por_commit": [
+    {
+      "sha": "4dbfb6d4b0863e742948fff1cd03bdad59aa5511",
+      "pr": 1123,
+      "motivo": "T-0146: squash com 4 donos (modulo-cadastros, modulo-integracao-fdv, engenheiro-software, testes) num trailer só; os 4 commits passaram no verificar --por-commit antes do merge",
+      "autorizacao": "autorizo alterar o scripts/coord.mjs e o .github/governanca-retroativa.json para regularizar só o commit 4dbfb6d4b0863e742948fff1cd03bdad59aa5511 do PR #1123 no verificar por commit"
+    }
+  ]
 }
