@@ -7,7 +7,7 @@
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
 import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
-import { ehEmailEmUso, ehExternalIdEmUso } from './erro-pg';
+import { ehEmailEmUso, ehExternalIdEmUso, sqlstate } from './erro-pg';
 import type {
   CandidatoSuperiorLinha,
   FiltroUsuarios,
@@ -139,13 +139,20 @@ export class RepositorioCoreSql implements RepositorioCore {
     await tx.consultar("SELECT set_config('app.usuario_id', $1, true)", [usuarioId]);
   }
 
+  /**
+   * RN-CORE-46: pela função `plataforma.garantir_vendedor_sem_acesso` (0102, SECURITY DEFINER; o worker não tem INSERT
+   * em `plataforma.usuario`). Idempotente. MXU21 (formato) vira 422; MXU20 (sem tenant) e MXU22 (id de outro tenant)
+   * viram erro interno com texto fixo: nem nome, nem external_id, nem id saem na mensagem.
+   */
   async garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void> {
-    await tx.consultar(
-      `INSERT INTO plataforma.usuario (id, tenant_id, nome, perfil, filial_ids, ativo, external_id, acessa_sistema, email, senha_hash)
-       VALUES ($1, plataforma.tenant_atual(), $2, 'vendedor', ARRAY[$3]::uuid[], $4, $5, false, NULL, NULL)
-       ON CONFLICT (id) DO NOTHING`,
-      [d.id, d.nome, d.filial_id, d.ativo, d.external_id],
-    );
+    try {
+      await tx.consultar('SELECT plataforma.garantir_vendedor_sem_acesso($1, $2, $3, $4)', [d.id, d.nome, d.filial_id, d.external_id]);
+    } catch (e) {
+      const detalhe = (e as { detail?: unknown } | null)?.detail;
+      if (sqlstate(e) === '23514' && detalhe === 'MXU21') throw erros.regra('RN-CORE-46', 'Os dados do vendedor foram recusados', { vendedor: 'Dados inválidos' });
+      if (detalhe === 'MXU20' || detalhe === 'MXU22') throw new Error(`Falha ao garantir o vendedor sem acesso (${String(detalhe)})`);
+      throw e;
+    }
   }
 
   async usuarioPorId(tx: Transacao, id: string): Promise<LinhaUsuario | null> {
