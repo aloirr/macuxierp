@@ -7,11 +7,11 @@
  */
 import { definirPaginaLista, type ColunaLista, type ValorCsv } from '@macuxierp/platform-sdk/listas';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
-import { ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { PERFIS, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { acessaOSistema, rotuloPerfil } from './hierarquia';
 import { z } from 'zod';
 import { TEXTO_SEM_PRAZO } from './textos-licenca';
-import { AuditoriaItemLista, Id, Licenca, PERFIS_HIERARQUIA, PerfilHierarquia, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
+import { AuditoriaItemLista, Id, Licenca, Perfil, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
 
 const Instante = z.string().datetime();
 
@@ -178,7 +178,7 @@ export const paginaUsuarios = definirPaginaLista({
   busca: true,
   inativos: true,
   // ADR 0025: os mesmos filtros que a consulta da API aceita (`ListaUsuariosConsulta`); na URL, `acessa_sistema` é "true" ou "false".
-  filtros: { perfil: PerfilHierarquia.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
+  filtros: { perfil: Perfil.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
   colunas: COLUNAS_USUARIOS,
   csv: { arquivo: 'usuarios.csv' },
   vazio: { semFiltro: 'Nenhum usuário cadastrado.', comFiltro: 'Nenhum usuário com estes filtros.' },
@@ -214,7 +214,7 @@ export const linhaLicenca = (l: Licenca, fuso: string) => linhaDe(COLUNAS_LICENC
 export const linhaAuditoria = (a: AuditoriaItemLista, fuso: string) => linhaDe(COLUNAS_AUDITORIA, a, fuso);
 
 /** Opções do seletor de perfil do formulário de usuário (a validação é a do contrato `UsuarioCriar`/`UsuarioEditar`); sem argumento, os perfis da hierarquia. Fonte única. */
-export const opcoesDePerfil = (perfis: readonly Perfil[] = PERFIS_HIERARQUIA): readonly { valor: Perfil; rotulo: string }[] =>
+export const opcoesDePerfil = (perfis: readonly Perfil[] = PERFIS): readonly { valor: Perfil; rotulo: string }[] =>
   perfis.map((valor) => ({ valor, rotulo: ROTULOS_PERFIL[valor] ?? valor }));
 
 /** Alias de `opcoesDePerfil` para o `apps/web` (`lib/telas/usuario-janela.ts` ainda importa este nome); sai quando o apps/web trocar o import. */

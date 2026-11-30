@@ -5,8 +5,9 @@
  * não exige e-mail nem senha) e a API revalida e devolve a mensagem pronta em português no 422. Sem dado pessoal em log.
  */
 import {
-  TEXTOS_DADOS_CADASTRAIS, obrigatoriosDoUsuario, opcoesDePerfilHierarquia, opcoesDeSuperior, perfilPodeFicarSemAcesso, rotuloPerfil, textoGerenteHerdado,
+  TEXTOS_DADOS_CADASTRAIS, obrigatoriosDoUsuario, opcoesDePerfil, opcoesDeSuperior, perfilPodeFicarSemAcesso, rotuloPerfil, textoGerenteHerdado,
 } from '@macuxierp/core/web';
+import { PERFIS } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { z } from 'zod';
 import { CAMINHO_RESUMO_USUARIOS, consulta } from './transferir-carteira';
@@ -14,7 +15,7 @@ import { CAMINHO_RESUMO_USUARIOS, consulta } from './transferir-carteira';
 export { TEXTOS_DADOS_CADASTRAIS, rotuloPerfil, textoGerenteHerdado };
 
 /** Perfis do seletor, com Supervisor e Administrativo (ADR 0025). */
-export const OPCOES_PERFIL_USUARIO = opcoesDePerfilHierarquia();
+export const OPCOES_PERFIL_USUARIO = opcoesDePerfil(PERFIS);
 
 export const TEXTOS_JANELA_USUARIO = Object.freeze({
   tituloNovo: 'Novo usuário',

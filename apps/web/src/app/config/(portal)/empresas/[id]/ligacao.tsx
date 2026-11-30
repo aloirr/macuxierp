@@ -17,7 +17,7 @@ export function TituloLigacao({ ligacao, id, nivel = 'h2' }: { ligacao: Ligacao;
  * A ficha da ligação na grade da simulação aprovada (445e459): Código, Ambiente (só na saída), Último contato e Chave, lado a lado; o
  * destino da saída ("Macuxi FDV") entra como valor. A Situação vai para o selo na linha do título (`SeloDaLigacao`); o apoio fica abaixo.
  */
-export function FichaDaLigacao({ ficha, rotulo }: { ficha: FichaLigacao; rotulo: string }) {
+export function FichaDaLigacao({ ficha, rotulo, semChave = false }: { ficha: FichaLigacao; rotulo: string; /** A Chave sai da ficha quando o campo "Copiar chave" a mostra (com o começo no rótulo). */ semChave?: boolean }) {
   return (
     <>
       <dl className="ficha" aria-label={rotulo}>
@@ -25,7 +25,7 @@ export function FichaDaLigacao({ ficha, rotulo }: { ficha: FichaLigacao; rotulo:
         {ficha.ambiente && <div><dt>Ambiente</dt><dd>{ficha.ambiente}</dd></div>}
         {ficha.ligadoA && <div><dt>Ligado a</dt><dd>{ficha.ligadoA}</dd></div>}
         <div><dt>Último contato</dt><dd>{ficha.ultimoContato}</dd></div>
-        <div><dt>Chave</dt><dd>{ficha.chave}</dd></div>
+        {!semChave && <div><dt>Chave</dt><dd>{ficha.chave}</dd></div>}
       </dl>
       {ficha.apoio.map((a) => <p key={a} className="apoio apoio-situacao">{a}</p>)}
     </>

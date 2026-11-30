@@ -4,8 +4,9 @@
  * a carteira do vendedor, a auditoria (A) e os eventos, tudo pelo serviço, na transação do tenant.
  */
 import { csvDaLista, definirParametros, definirRota, erros, fusoDaRota, type ContextoRota, type RotaModulo } from '@macuxierp/platform-sdk';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import { AprovarEntrada, CancelarEntrada, ParametrosVendasEPedido, PedidoManualEntrada, RecusarEntrada } from '../contracts';
-import { buscaSemPrefixo, CATALOGO_MOTIVOS, escopoDePedidos, numeroParaExibicao, ocultarDocumento, podeVerDocumentoCliente, validarNumeroInicial } from '../domain';
+import { buscaSemPrefixo, CATALOGO_MOTIVOS, numeroParaExibicao, ocultarDocumento, podeVerDocumentoCliente, validarNumeroInicial } from '../domain';
 import { MotivoCancelamento, MotivoRecusa } from '../contracts';
 import { COLUNA_DOCUMENTO, paginaPedidos, paginaPedidosNoFuso } from '../web/paginas';
 import type { Dependencias, FiltroPedidos, RepoPedidos } from './portas';
@@ -40,9 +41,9 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
    * carteira; gerente e supervisor = os vendedores abaixo deles pela porta da hierarquia (sem a porta ligada, veem tudo como antes).
    */
   const escopo = async (c: ContextoRota): Promise<string[] | null> => {
-    const e = escopoDePedidos(c.sessao.perfil);
+    const e = escopoDoPerfil(c.sessao.perfil);
     if (e === 'tudo') return null;
-    if (e === 'carteira') {
+    if (e === 'propria') {
       const v = await deps.cadastros.vendedorDoUsuario(c.tx, c.sessao.usuario_id);
       return v === null ? [] : [v];
     }

@@ -46,7 +46,8 @@ import {
   type CertificadoResumo,
   type Empresa,
   type Exportacao,
-  type PerfilHierarquia,
+  restritoA,
+  type Perfil,
   type Usuario,
   type UsuarioExcluido,
   MENSAGEM_EMAIL_EM_USO_NA_EMPRESA,
@@ -58,6 +59,7 @@ import {
   avaliarTrocaComSubordinados,
   superioresAceitos,
   MENSAGEM_CICLO,
+  MENSAGEM_USUARIO_SEM_ACESSO,
 } from '../domain';
 import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
@@ -232,24 +234,13 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     return (await enriquecer(c, [l]))[0] as LinhaUsuario;
   }
 
-  /** Ids acima do superior (superior do superior em diante), no máximo 10 passos: a cadeia da RN-CORE-44. */
-  async function cadeiaAcima(c: ContextoRota, superior: LinhaUsuario): Promise<string[]> {
-    const cadeia: string[] = [];
-    let atual = superior.superior_id ?? null;
-    while (atual && cadeia.length < 10 && !cadeia.includes(atual)) {
-      cadeia.push(atual);
-      atual = (await repo.usuarioPorId(c.tx, atual))?.superior_id ?? null;
-    }
-    return cadeia;
-  }
-
   /**
    * RN-CORE-43, 44 e 46 com o domain (a API sempre revalida; o banco defende com CHECKs e gatilho). `usuario` traz os
    * valores EFETIVOS (o que fica gravado depois da operação); 422 com a mensagem do domain.
    */
   async function exigirHierarquia(
     c: ContextoRota,
-    usuario: { id: string; perfil: PerfilHierarquia; superior_id: string | null; acessa_sistema: boolean; email: string | null },
+    usuario: { id: string; perfil: Perfil; superior_id: string | null; acessa_sistema: boolean; email: string | null },
     conferirSuperior: boolean,
   ): Promise<void> {
     const acesso = avaliarAcesso({ perfil: usuario.perfil, acessa_sistema: usuario.acessa_sistema, email: usuario.email });
@@ -257,9 +248,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     if (!conferirSuperior) return;
     const sup = usuario.superior_id ? await repo.usuarioPorId(c.tx, usuario.superior_id) : null;
     const candidato = usuario.superior_id
-      ? { id: usuario.superior_id, perfil: (sup?.perfil ?? 'leitura') as PerfilHierarquia, ativo: sup?.ativo ?? false, excluido: !sup }
+      ? { id: usuario.superior_id, perfil: (sup?.perfil ?? 'leitura') as Perfil, ativo: sup?.ativo ?? false, excluido: !sup }
       : null;
-    const r = avaliarSuperior({ usuario: { id: usuario.id, perfil: usuario.perfil }, superior: candidato, cadeia: sup ? await cadeiaAcima(c, sup) : [] });
+    const r = avaliarSuperior({ usuario: { id: usuario.id, perfil: usuario.perfil }, superior: candidato, abaixo: usuario.superior_id ? await repo.subordinados(c.tx, usuario.id) : [] });
     if (!r.ok) throw erros.regra(r.mensagem === MENSAGEM_CICLO ? 'RN-CORE-44' : 'RN-CORE-43', r.mensagem);
   }
 
@@ -358,13 +349,13 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.perfil.ver',
       consulta: UsuariosResumoConsulta,
       async executar(c, { consulta }) {
-        const escopo = await escopoDoAtor(repo, c.tx, { id: c.sessao.usuario_id, perfil: c.sessao.perfil as PerfilHierarquia });
-        const restrito_a = escopo.tipo === 'equipe' ? escopo.ids : escopo.tipo === 'propria' ? [escopo.id] : undefined;
+        const escopo = await escopoDoAtor(repo, c.tx, { id: c.sessao.usuario_id, perfil: c.sessao.perfil as Perfil });
+        const restrito_a = restritoA(escopo);
         const linhas = await repo.listarUsuarios(c.tx, { ...consulta, inativos: true, restrito_a, limite: consulta.limite + 1 });
         const p = paginar(linhas, consulta.limite);
         const itens = p.itens.map((u) => {
           const d = usuarioDto(u, c.agora);
-          return { id: d.id, nome: d.nome, perfil: d.perfil, acessa_sistema: d.acessa_sistema ?? true, situacao: d.situacao };
+          return { id: d.id, nome: d.nome, perfil: d.perfil, acessa_sistema: d.acessa_sistema, situacao: d.situacao };
         });
         return { corpo: { itens, proximo_cursor: p.proximo_cursor } };
       },
@@ -438,7 +429,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         // Valores efetivos depois da gravação: o domain avalia o que vai ficar, não só o que veio no corpo.
         const efetivo = {
           id: atual.id,
-          perfil: (patch.perfil ?? atual.perfil) as PerfilHierarquia,
+          perfil: (patch.perfil ?? atual.perfil) as Perfil,
           superior_id: patch.superior_id !== undefined ? patch.superior_id : (atual.superior_id ?? null),
           acessa_sistema: patch.acessa_sistema ?? atual.acessa_sistema ?? true,
           email: patch.email ?? atual.email,
@@ -522,7 +513,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
         const u = await usuarioOuErro(c, params);
-        if (u.acessa_sistema === false) throw erros.regra('RN-CORE-46', 'Esse usuário não acessa o sistema.');
+        if (u.acessa_sistema === false) throw erros.regra('RN-CORE-46', MENSAGEM_USUARIO_SEM_ACESSO);
         const senha = gerarSenhaProvisoria(aleatorios(256));
         await repo.definirSenha(c.tx, u.id, await deps.hashSenha(senha), c.agora);
         await c.auditar({ acao: 'core.usuario.senha_redefinida', entidade: 'usuario', entidade_id: u.id });
@@ -551,7 +542,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       consulta: SuperioresValidosConsulta,
       async executar(c, { params, consulta }) {
         const u = await usuarioOuErro(c, params);
-        const perfil = (consulta.perfil ?? u.perfil) as PerfilHierarquia;
+        const perfil = (consulta.perfil ?? u.perfil) as Perfil;
         // Quem está abaixo do usuário (ciclo, RN-CORE-44) e ele mesmo ficam de fora; a lista já vem só de ativos e vivos.
         const abaixo = new Set([u.id, ...(await repo.subordinados(c.tx, u.id))]);
         const candidatos = await repo.candidatosSuperior(c.tx, superioresAceitos(perfil));

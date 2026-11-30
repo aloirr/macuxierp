@@ -4,7 +4,7 @@
  * (nome e `external_id`); nunca e-mail nem telefone. A regra do escopo é `escopoDaEquipe` (domain).
  */
 import type { Transacao } from '@macuxierp/platform-sdk';
-import { Id, type EscopoDaEquipe, type HierarquiaDoUsuario, type PerfilHierarquia, type PortaHierarquia, type ResumoUsuario } from '../contracts';
+import { escopoDoPerfil, Id, type EscopoDaEquipe, type HierarquiaDoUsuario, type Perfil, type PortaHierarquia, type ResumoUsuario } from '../contracts';
 import { escopoDaEquipe } from '../domain';
 import type { RepositorioCore } from './portas';
 
@@ -15,8 +15,8 @@ export interface OpcoesPortaHierarquia {
 }
 
 /** RN-CORE-47 dentro de uma transação já aberta (as rotas do core usam esta, sem abrir outra). */
-export async function escopoDoAtor(repo: Pick<RepositorioCore, 'subordinados'>, tx: Transacao, ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe> {
-  const comEquipe = ator.perfil === 'gerente' || ator.perfil === 'supervisor';
+export async function escopoDoAtor(repo: Pick<RepositorioCore, 'subordinados'>, tx: Transacao, ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe> {
+  const comEquipe = escopoDoPerfil(ator.perfil) === 'equipe';
   return escopoDaEquipe(ator, comEquipe ? await repo.subordinados(tx, ator.id) : []);
 }
 
@@ -27,7 +27,7 @@ export function criarPortaHierarquia(o: OpcoesPortaHierarquia): PortaHierarquia 
       const id = Id.parse(usuario_id);
       return o.noTenant(async (tx) => (await repo.hierarquias(tx, [id]))[0] ?? null);
     },
-    async subordinados(usuario_id: string, perfil?: PerfilHierarquia): Promise<string[]> {
+    async subordinados(usuario_id: string, perfil?: Perfil): Promise<string[]> {
       const id = Id.parse(usuario_id);
       return o.noTenant((tx) => repo.subordinados(tx, id, perfil));
     },
@@ -35,7 +35,7 @@ export function criarPortaHierarquia(o: OpcoesPortaHierarquia): PortaHierarquia 
       const validos = ids.map((i) => Id.parse(i));
       return o.noTenant((tx) => repo.resumos(tx, validos));
     },
-    async escopoDe(ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe> {
+    async escopoDe(ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe> {
       return o.noTenant((tx) => escopoDoAtor(repo, tx, { id: Id.parse(ator.id), perfil: ator.perfil }));
     },
     /**

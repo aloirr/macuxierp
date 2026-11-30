@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { IconeSino, IconeTipoNotificacao } from './IconesNotificacao.js';
 import type { TipoNotificacao } from './IconesNotificacao.js';
 import { soLeitor } from './estilos.js';
+import { linkExterno } from './linkExterno.js';
 
 export type { TipoNotificacao } from './IconesNotificacao.js';
 
@@ -50,11 +51,6 @@ export function rotuloSino(naoLidas: number): string {
 /** Estado do painel, na ordem: carregando, vazio ou lista. */
 export function estadoPainel(carregando: boolean | undefined, total: number): 'carregando' | 'vazio' | 'lista' {
   return carregando ? 'carregando' : total === 0 ? 'vazio' : 'lista';
-}
-
-/** Link externo (`https://…`) abre em nova aba com `rel="noopener"`; caminho interno (`/…`) segue na mesma aba. */
-export function linkExterno(href: string | null | undefined): boolean {
-  return !!href && /^https?:\/\//i.test(href);
 }
 
 interface EventoMinimo {
