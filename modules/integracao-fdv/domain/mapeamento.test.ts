@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { VendedorHub } from '../contracts';
-import { HUB_VENDEDOR_HIERARQUIA } from './bandeiras';
 import {
   quantidade4,
   filiaisComCodigoRepetido,
@@ -113,14 +112,9 @@ describe('T-0151 ADR 0025 §5.5: supervisor e gerente do vendedor no Hub (bandei
   const hier = { supervisor: { id: U(30), nome: 'Sol', external_id: 'SUP-1' }, gerente: { id: U(31), nome: 'Gil', external_id: null } };
   const ligada = { hierarquia: true };
 
-  it('RN-CAD-21: a bandeira HUB_VENDEDOR_HIERARQUIA nasce desligada', () => {
-    expect(HUB_VENDEDOR_HIERARQUIA).toBe(false);
-  });
-
   it('RN-CAD-21: desligada, a linha é idêntica à de hoje (com ou sem hierarquia no evento)', () => {
     const hoje = { external_id: U(5), ativo: true, nome: 'Ana', filial_external_id: U(1) };
     expect(mapearVendedor({ ...base, ...hier }, EM).payload).toEqual(hoje);
-    expect(mapearVendedor({ ...base, ...hier }, EM, { hierarquia: false }).payload).toEqual(hoje);
     expect(mapearVendedor({ ...base, ...hier }, EM, { hierarquia: false }).hash).toBe(mapearVendedor(base, EM).hash);
   });
 

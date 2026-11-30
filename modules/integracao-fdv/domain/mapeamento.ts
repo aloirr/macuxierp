@@ -155,7 +155,7 @@ export function mapearTabelaPreco(ev: EventoTabelaPreco, ocorridoEm: string): Re
 
 // ---- 2.2 vendedor ----
 /** T-0151 (ADR 0025 §5.5): superior no formato do Hub; a chave é `external_id ?? id` (ADR 0010). */
-function superiorHub(u: { id: string; nome: string; external_id: string | null } | null | undefined): { external_id: string; nome: string } | undefined {
+function superiorHub(u: EventoVendedor['supervisor']): { external_id: string; nome: string } | undefined {
   return u ? { external_id: chaveHub(u), nome: u.nome } : undefined;
 }
 
