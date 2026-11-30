@@ -80,7 +80,6 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
 
   return (
     <section className="bloco" aria-label={T.titulo}>
-      <h2 className="titulo-cartao">{T.subtitulo}</h2>
       {linhas.length === 0 ? (
         <p className="apoio">{T.vazio}</p>
       ) : (
