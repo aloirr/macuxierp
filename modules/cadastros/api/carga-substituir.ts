@@ -53,7 +53,7 @@ const externosDoArquivo = (linhas: readonly { celulas: Readonly<Record<string, s
 
 /** O plano do cliente (com endereços) ou o genérico, antes da gravação. Só lê (serve ao validar e ao gravar). */
 export async function planejarSubstituicao(deps: Dependencias, c: ContextoRota, cadastro: EntidadeCarga, a: ArquivoRecebido, emUso: ConsultaEmUso = semUso): Promise<PrevistoSubstituicao> {
-  const tabela = TABELA_SUBSTITUIVEL[cadastro] ?? null;
+  const tabela = (TABELA_SUBSTITUIVEL as Partial<Record<EntidadeCarga, TabelaSubstituivel>>)[cadastro] ?? null;
   const r = deps.repositorios(c.tx);
   const linhas = linhasDoArquivo(cadastro, a);
   const externos = externosDoArquivo(linhas);
@@ -113,7 +113,7 @@ async function publicarInativados(deps: Dependencias, c: ContextoRota, tabela: T
  * cadastro; no cliente os endereços ausentes também são inativados e o cliente afetado republica uma vez, com todos os endereços.
  */
 export async function aplicarSubstituicao(deps: Dependencias, c: ContextoRota, cadastro: EntidadeCarga, previsto: PrevistoSubstituicao): Promise<ResultadoSubstituicao> {
-  const tabela = TABELA_SUBSTITUIVEL[cadastro] ?? null;
+  const tabela = (TABELA_SUBSTITUIVEL as Partial<Record<EntidadeCarga, TabelaSubstituivel>>)[cadastro] ?? null;
   const { plano, total, paiDe } = previsto;
   const r = deps.repositorios(c.tx);
   const inativados = tabela ? await r.substituicao.inativarEmLote(tabela, plano.inativar) : [];

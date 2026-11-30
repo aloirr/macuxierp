@@ -6,7 +6,7 @@
  */
 import type { Transacao } from '@macuxierp/platform-sdk';
 import type { CorpoLote, CursorHub, ModoLote } from '@macuxierp/platform-sdk/hub-v1';
-import { cursorDaLinha, type ErroGuardado, type estadoFinalDoLote, type LoteGuardado } from '../domain';
+import { cursorDaLinha, type AvisoGuardado, type ErroGuardado, type estadoFinalDoLote, type LoteGuardado } from '../domain';
 
 export interface LoteCriado {
   id: string;
@@ -29,6 +29,8 @@ export interface ResultadoGravado {
   com_erro: number;
   contagens: Readonly<Record<string, number>>;
   erros: readonly ErroGuardado[];
+  /** T-0146: avisos por linha; guardados dentro de `contagens` (jsonb) sob a chave `avisos`. */
+  avisos?: readonly AvisoGuardado[];
   cursor: CursorHub | null;
 }
 
@@ -195,7 +197,7 @@ export function entradaSql(tx: Transacao): RepositorioEntrada {
             SET estado = $2, com_erro = $3, contagens = $4::jsonb, erros = $5::jsonb, corpo = NULL, concluido_em = $6,
                 cursor_alterado_em = $7, cursor_external_id = $8
           WHERE id = $1`,
-        [id, r.estado, r.com_erro, JSON.stringify(r.contagens), JSON.stringify(r.erros), agora.toISOString(), r.cursor?.alterado_em ?? null, r.cursor?.external_id ?? null],
+        [id, r.estado, r.com_erro, JSON.stringify({ ...r.contagens, ...(r.avisos && r.avisos.length > 0 ? { avisos: r.avisos } : {}) }), JSON.stringify(r.erros), agora.toISOString(), r.cursor?.alterado_em ?? null, r.cursor?.external_id ?? null],
       );
     },
 

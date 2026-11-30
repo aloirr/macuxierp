@@ -25,6 +25,11 @@ export const LAYOUT: Readonly<Record<EntidadeCarga, LayoutArquivo>> = {
     usadas: ign('external_id nome ativo filial_external_id codigo'),
     ignoradas: ign('alterado_em email telefone'),
   },
+  catalogo_no: {
+    obrigatorias: ign('external_id codigo nome'),
+    usadas: ign('external_id codigo nome ativo pai_external_id ordem'),
+    ignoradas: ign('alterado_em nivel'),
+  },
   condicao_pagamento: {
     obrigatorias: ign('external_id codigo parcelas_dias prazo_medio_dias forma_codigo forma_nome'),
     usadas: ign('external_id codigo parcelas_dias prazo_medio_dias forma_codigo forma_nome ativo descricao forma_external_id forma_tpag'),
@@ -32,11 +37,13 @@ export const LAYOUT: Readonly<Record<EntidadeCarga, LayoutArquivo>> = {
   },
   produto: {
     obrigatorias: ign('external_id sku nome unidade'),
-    usadas: ign('external_id sku nome unidade ativo ean marca custo_cents desconto_maximo_pct ncm cest origem grupo_tributacao producao_propria'),
+    usadas: ign(
+      'external_id sku nome unidade ativo ean marca custo_cents desconto_maximo_pct ncm cest origem grupo_tributacao producao_propria ' +
+        'marca_codigo aplicacao catalogo_no_external_id referencia_1 marca_referencia_codigo_1 marca_referencia_1 referencia_2 ' +
+        'marca_referencia_codigo_2 marca_referencia_2 referencia_3 marca_referencia_codigo_3 marca_referencia_3',
+    ),
     ignoradas: ign(
-      'alterado_em marca_codigo categoria embalagem_medida embalagem_quantidade catalogo_no_external_id preco_venda_cents aplicacao ' +
-        'referencia_1 marca_referencia_codigo_1 marca_referencia_1 referencia_2 marca_referencia_codigo_2 marca_referencia_2 ' +
-        'referencia_3 marca_referencia_codigo_3 marca_referencia_3',
+      'alterado_em categoria embalagem_medida embalagem_quantidade preco_venda_cents',
     ),
   },
   produto_unidade: {

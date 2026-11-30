@@ -9,15 +9,16 @@ import { pode } from '@macuxierp/platform-sdk';
 import {
   ClienteDados, CondicaoPagamentoDados, classeForma, EnderecoCliente, FilialDados, ProdutoDados, TabelaPrecoDados, UnidadeDados, VendedorDados,
   type CondicaoPagamento, type EntidadeCarga, type LinhaCliente, type LinhaCondicaoPagamento, type LinhaEstoque, type LinhaFilial,
-  type LinhaPreco, type LinhaProduto, type LinhaProdutoUnidade, type LinhaVendedor, type LinhasCarga,
+  type LinhaCatalogoNo, type LinhaPreco, type LinhaProduto, type LinhaProdutoUnidade, type LinhaVendedor, type LinhasCarga,
 } from '../contracts';
 import {
   ajusteDeCarga, bloqueiosDeInativacao, dadosDaForma as dadosFormaDoLote, descontoNaCargaDoPreco, completarParcelasCartao, completarPrazoMedio, derivarParcelasCartao, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_SO_ADMINISTRADOR, camposAlterados, erroDeViolacao, erroLinha, errosDeZod, prepararCriacao, prepararEnderecoNovo, somarSaldos, validarDocumentoCliente,
+  nivelDoNo, validarMoverNo, validarNoDoProduto, type NoArvore,
   validarCondicaoPagamento, faixaSeAplica, validarEnderecoPrincipal, validarFilial, validarIe, violacao, validarFiscalLinhaProduto, validarIndIeDest, violacaoFracao, type ErroLinha, type IdsConhecidos,
   type FatosFilial, type FormaDoLote,
 } from '../domain';
 import { desativarCondicoesRecusadas } from './formas-recusadas';
-import { eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, comExternalIdAnterior, publicarPronto, republicarItensDaTabela, type EventoPronto } from './eventos';
+import { eventoCatalogoNo, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, comExternalIdAnterior, publicarPronto, republicarItensDaTabela, type EventoPronto } from './eventos';
 import type { AlvoExterno, Repositorios, RepoSimples } from './portas';
 import { agregadoEstoque } from './uuid';
 import { violacaoExternalId } from './util';
@@ -68,7 +69,7 @@ export interface Estado {
 
 export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'>): Estado => ({
   ...p,
-  ids: { filial: new Map(), vendedor: new Map(), condicao_pagamento: new Map(), produto: new Map(), tabela_preco: new Map(), cliente: new Map() },
+  ids: { catalogo_no: new Map(), filial: new Map(), vendedor: new Map(), condicao_pagamento: new Map(), produto: new Map(), tabela_preco: new Map(), cliente: new Map() },
   formas: new Map(), descontos: new Map(), precosSemDesconto: 0, unidadeDoProduto: new Map(),
   tabelas: new Map(), filialPadrao: { carregada: false, id: null }, fatos: new Map(),
 });
@@ -348,6 +349,76 @@ async function condicao(l: LinhaCondicaoPagamento, st: Estado): Promise<Saida> {
   };
 }
 
+// ---- nó do catálogo (T-0146, RN-CAD-18) ----
+async function catalogoNo(l: LinhaCatalogoNo, st: Estado): Promise<Saida> {
+  const repo = st.r.catalogo;
+  const d = l.dados;
+  const porExt = await repo.porExternalId(l.external_id);
+  const porCod = porExt ? null : d.codigo === undefined ? null : await repo.porCodigo(d.codigo);
+  if (porCod?.external_id) return conflito(l.linha, 'codigo');
+  const ex = porExt ?? porCod;
+  const adotar = !porExt && ex !== null;
+  // o pai vem do mesmo lote (gravado antes, ordem pai-primeiro) ou do banco; ausente nos dois = erro reprocessável (o nível depende dele)
+  let paiId: string | null | undefined;
+  if (l.refs.pai !== undefined) {
+    paiId = st.ids.catalogo_no.get(l.refs.pai) || (await repo.porExternalId(l.refs.pai))?.id;
+    if (paiId === undefined) {
+      return { erros: [{ ...erroLinha(l.linha, 'pai_external_id', 'CARGA_DEPENDENCIA', 'Nó pai ainda não existe: envie o pai antes (ou no mesmo lote).'), entidade_faltante: 'catalogo_no' }] };
+    }
+  }
+  const aplicarAtivoNo = async (id: string, inativoAntes: boolean) => {
+    if (l.ativo !== undefined && l.ativo === inativoAntes) await repo.definirAtivo(id, l.ativo);
+  };
+  const publicar = async (id: string, antes?: unknown) => {
+    const n = await repo.obter(id);
+    if (n) await publicarPronto(st.c, comExternalIdAnterior(await eventoCatalogoNo(st.r, n), n, antes));
+  };
+  if (ex) {
+    const alvo = { tipo: 'catalogo_no' as const, id: ex.id };
+    const mudaPai = paiId !== undefined && paiId !== ex.pai_id;
+    const patch: Dict = { ...d, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
+    if (camposAlterados(patch, ex as unknown as Dict).length === 0 && !mudaPai) return { efeito: 'sem_mudanca', alvo };
+    let delta = 0;
+    if (mudaPai) {
+      const todos = new Map<string, NoArvore>((await repo.listar()).map((n) => [n.id, { id: n.id, nome: n.nome, pai_id: n.pai_id, nivel: n.nivel, ativo: !n.inativo }]));
+      const v = validarMoverNo(ex.id, paiId ?? null, todos);
+      if (v.length > 0) return violacoes(l.linha, v);
+      const novoNivel = nivelDoNo(paiId ? (todos.get(paiId) ?? null) : null);
+      if (!novoNivel.ok) return violacoes(l.linha, [novoNivel.violacao]);
+      delta = novoNivel.nivel - ex.nivel;
+    }
+    return {
+      efeito: 'atualizada', alvo,
+      async aplicar() {
+        const { inativo: _i, ...parcial } = patch;
+        if (Object.keys(parcial).length > 0) await repo.atualizar(ex.id, parcial as never);
+        if (mudaPai) await repo.mover(ex.id, paiId ?? null, delta);
+        await aplicarAtivoNo(ex.id, ex.inativo);
+        await publicar(ex.id, ex);
+        return ex.id;
+      },
+    };
+  }
+  if (d.codigo === undefined) return { erros: [erroLinha(l.linha, 'codigo', 'CARGA_OBRIGATORIO', 'Obrigatório para criar o cadastro')] };
+  if (d.nome === undefined) return { erros: [erroLinha(l.linha, 'nome', 'CARGA_OBRIGATORIO', 'Obrigatório para criar o cadastro')] };
+  const pai = paiId ? await repo.obter(paiId) : null;
+  const nivel = nivelDoNo(pai ? { nivel: pai.nivel, ativo: !pai.inativo } : null);
+  if (!nivel.ok) return violacoes(l.linha, [nivel.violacao]);
+  if (pai && (await repo.contarProdutos(pai.id)) > 0) {
+    return violacoes(l.linha, [violacao('RN-CAD-18', 'pai_external_id', 'O nó pai já tem produtos: o produto fica só em nó sem filhos.')]);
+  }
+  const novo = { codigo: d.codigo, nome: d.nome, pai_id: paiId ?? null, ordem: d.ordem ?? 0, external_id: l.external_id, nivel: nivel.nivel };
+  return {
+    efeito: 'inserida',
+    async aplicar() {
+      const criado = await repo.inserir(novo);
+      await aplicarAtivoNo(criado.id, false);
+      await publicar(criado.id);
+      return criado.id;
+    },
+  };
+}
+
 // ---- produto (RF-CAD-04, RN-CAD-04) ----
 function fato(st: Estado, chave: string, consulta: () => Promise<boolean>): Promise<boolean> {
   let p = st.fatos.get(chave);
@@ -364,6 +435,18 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   const { ex, adotar, conflito: cf } = await casar(repo, l.external_id, 'codigo', d.codigo);
   if (cf) return conflito(l.linha, 'codigo');
   if (l.desconto_maximo_bp !== undefined) st.descontos.set(l.external_id, l.desconto_maximo_bp);
+  // T-0146, RN-CAD-18: o nó é referência fraca (ausente = produto segue sem nó, com aviso); achado, precisa estar ativo e ser folha
+  let noId: string | undefined;
+  if (l.refs?.catalogo_no !== undefined) {
+    const ext = l.refs.catalogo_no;
+    noId = st.ids.catalogo_no.get(ext) || (await st.r.catalogo.porExternalId(ext))?.id;
+    if (noId === undefined) l.avisos.push('[referencia_fraca_ausente] Nó do catálogo ainda ausente: o produto segue sem nó.');
+    else {
+      const no = await st.r.catalogo.obter(noId);
+      const v = validarNoDoProduto(no ? { ativo: !no.inativo, temFilhos: await st.r.catalogo.temFilhos(noId) } : null);
+      if (v.length > 0) return violacoes(l.linha, v);
+    }
+  }
   const fiscal = async (ncm: string, cest: string | null): Promise<ErroLinha[]> => {
     const o = st.r.oficiais;
     const data = st.hoje;
@@ -378,7 +461,7 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   if (ex) {
     const alvo = { tipo: 'produto' as const, id: ex.id };
     st.unidadeDoProduto.set(l.external_id, d.unidade_comercial ?? ex.unidade_comercial);
-    const patch: Dict = { ...d, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
+    const patch: Dict = { ...d, ...(noId === undefined ? {} : { catalogo_no_id: noId }), ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
     const descontoMudou = l.desconto_maximo_bp !== undefined && l.desconto_maximo_bp !== (await st.r.carga.descontoDoProduto(ex.id));
     if (camposAlterados(patch, ex as unknown as Dict).length === 0 && !descontoMudou) return { efeito: 'sem_mudanca', alvo };
     if (d.ncm !== undefined || d.cest !== undefined) {
@@ -400,7 +483,7 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   const p = prepararCriacao('produto', l);
   if (!p.ok) return { erros: p.erros };
   const f = p.linha.dados;
-  const r = ProdutoDados.safeParse({ ...f, cest: f.cest ?? null, unidade_tributavel: f.unidade_comercial, fator_tributavel: 10_000, ean: f.ean ?? null, marca: f.marca ?? null, custo_centavos: f.custo_centavos ?? null, external_id: l.external_id });
+  const r = ProdutoDados.safeParse({ ...f, catalogo_no_id: noId ?? null, cest: f.cest ?? null, unidade_tributavel: f.unidade_comercial, fator_tributavel: 10_000, ean: f.ean ?? null, marca: f.marca ?? null, custo_centavos: f.custo_centavos ?? null, external_id: l.external_id });
   if (!r.success) return { erros: errosDeZod(l.linha, r.error.issues) };
   const erros = await fiscal(r.data.ncm, r.data.cest);
   if (erros.length > 0) return { erros };
@@ -785,12 +868,12 @@ async function cliente(l: LinhaCliente, st: Estado): Promise<Saida> {
 }
 
 export const TRATADORES: { [E in Exclude<EntidadeCarga, 'estoque'>]: (l: LinhasCarga[E], st: Estado) => Promise<Saida> } = {
-  filial, vendedor, condicao_pagamento: condicao, produto, produto_unidade: unidade, preco, cliente,
+  filial, vendedor, catalogo_no: catalogoNo, condicao_pagamento: condicao, produto, produto_unidade: unidade, preco, cliente,
 };
 
 /** Ação de edição que cada arquivo exige além de `cadastros.carga.executar` (D8). */
 export const ACAO_DA_ENTIDADE = {
-  filial: 'cadastros.filial.editar', vendedor: 'cadastros.vendedor.editar', condicao_pagamento: 'cadastros.condicao_pagamento.editar',
+  filial: 'cadastros.filial.editar', catalogo_no: 'cadastros.produto.editar', vendedor: 'cadastros.vendedor.editar', condicao_pagamento: 'cadastros.condicao_pagamento.editar',
   produto: 'cadastros.produto.editar', produto_unidade: 'cadastros.produto.editar',
   preco: 'cadastros.preco.editar', estoque: 'cadastros.estoque.movimentar', cliente: 'cadastros.cliente.editar',
 } as const;

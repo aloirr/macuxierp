@@ -10,10 +10,10 @@ import {
   type RotaEntrada, type Transacao,
 } from '@macuxierp/platform-sdk';
 import {
-  CorpoLote, CorpoSinal, LIMITE_ERROS_RESPOSTA_MAX, LIMITE_ERROS_RESPOSTA_PADRAO, type CursorEntidade, type LoteAceito, type RespostaSinal,
+  CorpoSinal, LIMITE_ERROS_RESPOSTA_MAX, LIMITE_ERROS_RESPOSTA_PADRAO, type CursorEntidade, type LoteAceito, type RespostaSinal,
 } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
-import { recusarEnvelope, resultadoDoLote } from '../domain';
+import { CorpoLoteEntrada, recusarEnvelope, resultadoDoLote } from '../domain';
 import { entradaSql, type LoteCriado, type RepositorioEntrada } from './entrada-sql';
 
 interface DependenciasRotasEntrada {
@@ -33,7 +33,7 @@ const aceito = (l: Omit<LoteCriado, 'hash_corpo'>, repetido: boolean): LoteAceit
 export function criarRotasEntrada(d: DependenciasRotasEntrada): RotaEntrada[] {
   return [
     definirRotaEntrada({
-      metodo: 'POST', caminho: CAMINHOS_ENTRADA.lotes, corpo: CorpoLote,
+      metodo: 'POST', caminho: CAMINHOS_ENTRADA.lotes, corpo: CorpoLoteEntrada,
       async executar(c, e) {
         const chave = chaveDoPedido(e.cabecalhos, 'obrigatoria') as string;
         const corpo = e.corpo;
@@ -68,7 +68,7 @@ export function criarRotasEntrada(d: DependenciasRotasEntrada): RotaEntrada[] {
     definirRotaEntrada({
       metodo: 'GET', caminho: CAMINHOS_ENTRADA.cursor,
       async executar(c, e) {
-        const entidade = ENTIDADES_ENTRADA.find((x) => x === e.params.entidade);
+        const entidade = [...ENTIDADES_ENTRADA, 'catalogo_no'].find((x) => x === e.params.entidade) as (typeof ENTIDADES_ENTRADA)[number] | undefined;
         if (!entidade) throw erros.naoEncontrado('Entidade');
         const lido = await d.entrada(c.tx).lerCursor(c.conector.conector_id, entidade);
         const corpo: CursorEntidade = { entidade, cursor: lido?.cursor ?? null, atualizado_em: lido?.atualizado_em ?? null };

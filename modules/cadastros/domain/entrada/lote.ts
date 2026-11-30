@@ -2,7 +2,7 @@
  * T-0057 C3 (ADR 0014 §3): regras puras do lote da `/entrada/v1` depois do processamento: código por linha do Hub, erros sem o
  * dado (RN-INT-01, LGPD), cursor do delta, estado final e o `LoteResultado` do contrato do SDK (campo `status`, nunca `estado`).
  */
-import { CODIGOS_ERRO_LINHA_HUB, LIMITE_ERROS_RESPOSTA_MAX, type CursorHub, type EstadoLoteHub, type LoteResultado, type ModoLote } from '@macuxierp/platform-sdk/hub-v1';
+import { CODIGOS_AVISO_LINHA_HUB, CODIGOS_ERRO_LINHA_HUB, type AvisoLinhaHub, LIMITE_ERROS_RESPOSTA_MAX, type CursorHub, type EstadoLoteHub, type LoteResultado, type ModoLote } from '@macuxierp/platform-sdk/hub-v1';
 import type { ErroLinha } from '../carga';
 
 type CodigoLinhaHub = (typeof CODIGOS_ERRO_LINHA_HUB)[number];
@@ -51,6 +51,25 @@ export interface ErroGuardado {
   codigo: CodigoLinhaHub;
   /** Ausente = validada no Hub (`hub`); `conector` = veio em `linhas_invalidas`. */
   origem?: 'conector';
+}
+
+/**
+ * T-0146: aviso por linha (a linha foi aplicada mesmo assim): código do Hub (`CODIGOS_AVISO_LINHA_HUB`) e mensagem fixa, sem o dado.
+ * Fica dentro de `contagens.avisos` (sem coluna própria na 0071; pedir ao banco-dados uma coluna `avisos`).
+ */
+export interface AvisoGuardado {
+  indice: number;
+  external_id: string;
+  codigo: AvisoLinhaHub['codigo'];
+  mensagem: string;
+}
+export const LIMITE_AVISOS_GUARDADOS = 500;
+
+/** O aviso que o adaptador e o tratador põem na linha como `[codigo] mensagem` → aviso do Hub; texto sem código conhecido não é do Hub. */
+export function avisoDaLinha(texto: string, indice: number, externalId: string): AvisoGuardado | null {
+  const m = /^\[([a-z_]+)\] (.+)$/.exec(texto);
+  const codigo = CODIGOS_AVISO_LINHA_HUB.find((c) => c === m?.[1]);
+  return m && codigo ? { indice, external_id: externalId, codigo, mensagem: m[2] as string } : null;
 }
 
 /** Linha do kit (a 1 é o cabeçalho) → índice do registro no lote (base 0). Fora do lote vira 0. */
@@ -174,7 +193,7 @@ export function resultadoDoLote(l: LoteGuardado, limiteErros: number): LoteResul
       indice: e.indice, external_id: e.external_id, codigo: e.codigo, campo: e.campo, mensagem: MENSAGENS[e.codigo],
       reprocessavel: reprocessavel(e.codigo), origem: e.origem ?? 'hub',
     })),
-    avisos: [],
+    avisos: Array.isArray((l.contagens as { avisos?: unknown }).avisos) ? ((l.contagens as unknown as { avisos: AvisoGuardado[] }).avisos).slice(0, LIMITE_AVISOS_GUARDADOS) : [],
     cursor: cursorDaLinha(l.cursor_alterado_em, l.cursor_external_id),
     invalidas_omitidas: n('invalidas_omitidas'),
     erros_total: total,

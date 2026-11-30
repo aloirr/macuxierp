@@ -6,13 +6,13 @@
 import { erros, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import type {
   CondicaoPagamento, CondicaoPagamentoDados, Cliente, ClienteDados, Contato, ContatoItem, EnderecoCliente, EstoqueConsulta, SaldoEstoqueItem, EnderecoClienteItem, Filial, FilialDados, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto, SaldoEstoque, TabelaPreco,
-  ProdutoDados, UnidadeDados, UnidadeItem,
+  ProdutoDados, UnidadeDados, UnidadeItem, CatalogoNo,
 } from '../contracts';
 import { CLASSE_FORMA } from '../contracts';
 import { MOTIVO_PARCELAS_FORMA } from '../domain/condicao';
 import { limparDescricaoOficial } from '../domain/oficial';
 import type {
-  FilhoGravado, RepoChaves, TabelaChave, ItemPrecoGravado, RepoCarga, RepoSubstituicao, TabelaSubstituivel, TabelaFilha, ConsultaGravada, FiltroLista, MovimentoGravado, RepoFilho, RepoOficiais, RepoSimples, Repositorios, TipoConsulta,
+  RepoCatalogo, CatalogoNoComProdutos, FilhoGravado, RepoChaves, TabelaChave, ItemPrecoGravado, RepoCarga, RepoSubstituicao, TabelaSubstituivel, TabelaFilha, ConsultaGravada, FiltroLista, MovimentoGravado, RepoFilho, RepoOficiais, RepoSimples, Repositorios, TipoConsulta,
 } from './portas';
 import { SEM_PERMISSAO_LEITURA } from './util';
 
@@ -267,30 +267,158 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
 const colunasTabelaPreco = { colunas: ['nome', 'padrao'], expressoes: [DATA('vigencia_inicio'), DATA('vigencia_fim')] };
 const mapaProduto: Mapa<Produto, ProdutoDados> = {
   tabela: 'cadastros.produto',
-  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria'],
+  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao'],
   expressoes: [N('fator_tributavel'), N('custo_centavos')],
   busca: ['codigo', 'descricao', 'ean', 'marca'],
   padroesCriacao: { producao_propria: false },
-  paraLinha: (d) => ({ ...d }),
+  // referências e "oferece junto" ficam nas tabelas filhas (0096), não na linha do produto
+  paraLinha: ({ referencias: _r, oferece_junto: _o, ...d }) => ({ ...d }),
   deLinha: (l) => l as unknown as Produto,
 };
+
+/** T-0146: produto com as referências cruzadas e o "oferece junto" (0096) nas tabelas filhas, na ordem. */
+class RepoProdutosSql extends RepoTabela<Produto, ProdutoDados> {
+  readonly unidades: RepoFilho<UnidadeItem, UnidadeDados>;
+  constructor(private readonly tx2: Transacao) {
+    super(tx2, mapaProduto);
+    this.unidades = new RepoFilhoSql(tx2, mapaUnidade);
+  }
+  protected override async hidratar(itens: Produto[]): Promise<Produto[]> {
+    if (itens.length === 0) return itens;
+    const ids = itens.map((i) => i.id);
+    const refs = await executar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
+      this.tx2, 'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem', [ids],
+    );
+    const ofe = await executar<{ produto_id: string; item_external_id: string }>(
+      this.tx2, 'SELECT produto_id, item_external_id FROM cadastros.produto_oferece_junto WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem', [ids],
+    );
+    return itens.map((p) => ({
+      ...p,
+      referencias: refs.filter((x) => x.produto_id === p.id).map(({ produto_id: _p, ...r }) => r),
+      oferece_junto: ofe.filter((x) => x.produto_id === p.id).map((x) => x.item_external_id),
+    }));
+  }
+  /** Troca as listas filhas só quando mudaram (soft delete + insert: a tabela não tem DELETE). */
+  private async gravarFilhas(id: string, d: Partial<ProdutoDados>): Promise<void> {
+    if (d.referencias !== undefined) {
+      const atual = await executar<{ marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
+        this.tx2, 'SELECT marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [id]);
+      const novo = d.referencias.map((r) => ({ marca_external_id: r.marca_external_id ?? null, marca_nome: r.marca_nome ?? null, codigo: r.codigo }));
+      if (JSON.stringify(atual) !== JSON.stringify(novo)) {
+        await executar(this.tx2, 'UPDATE cadastros.produto_referencia SET deleted_at = now() WHERE produto_id = $1 AND deleted_at IS NULL', [id]);
+        for (const [i, r] of novo.entries()) {
+          await executar(this.tx2, 'INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_external_id, marca_nome, codigo) VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5)', [id, i + 1, r.marca_external_id, r.marca_nome, r.codigo]);
+        }
+      }
+    }
+    if (d.oferece_junto !== undefined) {
+      const atual = await executar<{ item_external_id: string }>(this.tx2, 'SELECT item_external_id FROM cadastros.produto_oferece_junto WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [id]);
+      if (JSON.stringify(atual.map((x) => x.item_external_id)) !== JSON.stringify(d.oferece_junto)) {
+        await executar(this.tx2, 'UPDATE cadastros.produto_oferece_junto SET deleted_at = now() WHERE produto_id = $1 AND deleted_at IS NULL', [id]);
+        for (const [i, ext] of d.oferece_junto.entries()) {
+          // referência fraca: o item pode ainda não existir (item_produto_id nulo até o produto chegar)
+          await executar(
+            this.tx2,
+            `INSERT INTO cadastros.produto_oferece_junto (tenant_id, produto_id, ordem, item_external_id, item_produto_id)
+             VALUES (plataforma.tenant_atual(), $1, $2, $3, (SELECT id FROM cadastros.produto WHERE external_id = $3 AND deleted_at IS NULL AND id <> $1 LIMIT 1))`,
+            [id, i + 1, ext],
+          );
+        }
+      }
+    }
+  }
+  /** Liga ao produto os "oferece junto" pendentes que citam o `external_id` dele (o produto chegou depois). */
+  private async ligarPendentes(id: string): Promise<void> {
+    await executar(
+      this.tx2,
+      `UPDATE cadastros.produto_oferece_junto SET item_produto_id = $1
+        WHERE item_produto_id IS NULL AND deleted_at IS NULL AND produto_id <> $1
+          AND item_external_id = (SELECT external_id FROM cadastros.produto WHERE id = $1)`,
+      [id],
+    );
+  }
+  protected override async aposInserir(id: string, dados: ProdutoDados): Promise<void> {
+    await this.gravarFilhas(id, dados);
+    await this.ligarPendentes(id);
+  }
+  override async atualizar(id: string, parcial: Partial<ProdutoDados>): Promise<Produto | null> {
+    const r = await super.atualizar(id, parcial);
+    if (!r) return r;
+    await this.gravarFilhas(id, parcial);
+    if (parcial.external_id) await this.ligarPendentes(id);
+    return this.obter(id);
+  }
+  async porIds(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    return this.hidratar((await executar(this.tx2, `SELECT ${selecionar(mapaProduto)} FROM cadastros.produto WHERE id = ANY($1::uuid[]) ORDER BY id`, [[...ids]])).map((l) => mapaProduto.deLinha(l)));
+  }
+  async unidadesDe(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    return executar<{ produto_id: string; unidade: string; fator: number }>(this.tx2, `SELECT produto_id, unidade, ${N('fator')} FROM cadastros.produto_unidade WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, unidade`, [[...ids]]);
+  }
+}
+
+const COLUNAS_NO = 'id, external_id, codigo, nome, pai_id, nivel::int AS nivel, ordem, NOT ativo AS inativo';
+/** Árvore do catálogo (0096, RN-CAD-18). */
+function catalogoSql(tx: Transacao): RepoCatalogo {
+  const um = async (onde: string, v: string): Promise<CatalogoNo | null> =>
+    ((await executar(tx, `SELECT ${COLUNAS_NO} FROM cadastros.catalogo_no WHERE deleted_at IS NULL AND ${onde} LIMIT 1`, [v]))[0] as unknown as CatalogoNo | undefined) ?? null;
+  return {
+    async listar() {
+      return (await executar(tx, `SELECT n.id, n.external_id, n.codigo, n.nome, n.pai_id, n.nivel::int AS nivel, n.ordem, NOT n.ativo AS inativo,
+          (SELECT count(*) FROM cadastros.produto p WHERE p.catalogo_no_id = n.id AND p.deleted_at IS NULL)::int AS produtos
+        FROM cadastros.catalogo_no n WHERE n.deleted_at IS NULL ORDER BY n.nivel, n.ordem, n.nome, n.id`)) as unknown as CatalogoNoComProdutos[];
+    },
+    obter: (id) => um('id = $1', id),
+    porExternalId: (e) => um('external_id = $1', e),
+    porCodigo: (c) => um('codigo = $1', c),
+    async inserir(d) {
+      const r = await executar<{ id: string }>(
+        tx, 'INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, pai_id, nivel, ordem, external_id) VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6) RETURNING id',
+        [d.codigo, d.nome, d.pai_id ?? null, d.nivel, d.ordem ?? 0, d.external_id ?? null]);
+      return (await um('id = $1', r[0]?.id as string)) as CatalogoNo;
+    },
+    async atualizar(id, parcial) {
+      const campos = definidos(parcial as Dict);
+      if (campos.length > 0) await executar(tx, `UPDATE cadastros.catalogo_no SET ${campos.map(([c], i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${campos.length + 1}`, [...campos.map(([, v]) => v), id]);
+      return um('id = $1', id);
+    },
+    async mover(id, paiId, delta) {
+      await executar(
+        tx,
+        `WITH RECURSIVE sub AS (SELECT id FROM cadastros.catalogo_no WHERE id = $1 UNION ALL SELECT n.id FROM cadastros.catalogo_no n JOIN sub ON n.pai_id = sub.id)
+         UPDATE cadastros.catalogo_no SET nivel = nivel + $3::int, pai_id = CASE WHEN id = $1 THEN $2::uuid ELSE pai_id END WHERE id IN (SELECT id FROM sub)`,
+        [id, paiId, delta]);
+    },
+    async definirAtivo(id, ativo) {
+      await executar(tx, 'UPDATE cadastros.catalogo_no SET ativo = $2 WHERE id = $1', [id, ativo]);
+      return um('id = $1', id);
+    },
+    async excluir(id) {
+      await executar(tx, 'UPDATE cadastros.catalogo_no SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL', [id]);
+    },
+    async temFilhos(id) {
+      return (await executar(tx, 'SELECT 1 FROM cadastros.catalogo_no WHERE pai_id = $1 AND deleted_at IS NULL LIMIT 1', [id])).length > 0;
+    },
+    async contarProdutos(id) {
+      return Number((await executar<{ n: number }>(tx, 'SELECT count(*)::int AS n FROM cadastros.produto WHERE catalogo_no_id = $1 AND deleted_at IS NULL', [id]))[0]?.n ?? 0);
+    },
+    async cadeia(id) {
+      return (await executar(
+        tx,
+        `WITH RECURSIVE c AS (SELECT ${COLUNAS_NO}, 1 AS d FROM cadastros.catalogo_no WHERE id = $1 AND deleted_at IS NULL
+           UNION ALL SELECT n.id, n.external_id, n.codigo, n.nome, n.pai_id, n.nivel::int, n.ordem, NOT n.ativo, c.d + 1 FROM cadastros.catalogo_no n JOIN c ON n.id = c.pai_id WHERE n.deleted_at IS NULL)
+         SELECT id, external_id, codigo, nome, pai_id, nivel, ordem, inativo FROM c ORDER BY d`, [id])) as unknown as CatalogoNo[];
+    },
+  };
+}
 
 export function repositoriosSql(tx: Transacao): Repositorios {
   const tabela = <E extends { id: string }, D>(m: Mapa<E, D>) => new RepoTabela<E, D>(tx, m);
   const simples = (t: string, colunas: string[], busca: string[], expressoes: string[] = [], filtros?: Mapa<unknown, unknown>['filtros']) =>
     tabela({ tabela: t, colunas, expressoes, busca, filtros, paraLinha: (d: Dict) => ({ ...d }), deLinha: (l: Dict) => l as never });
 
-  const produtos = Object.assign(tabela(mapaProduto), {
-    unidades: new RepoFilhoSql(tx, mapaUnidade),
-    async porIds(ids: readonly string[]) {
-      if (ids.length === 0) return [];
-      return (await executar(tx, `SELECT ${selecionar(mapaProduto)} FROM cadastros.produto WHERE id = ANY($1::uuid[]) ORDER BY id`, [[...ids]])).map((l) => mapaProduto.deLinha(l));
-    },
-    async unidadesDe(ids: readonly string[]) {
-      if (ids.length === 0) return [];
-      return executar<{ produto_id: string; unidade: string; fator: number }>(tx, `SELECT produto_id, unidade, ${N('fator')} FROM cadastros.produto_unidade WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, unidade`, [[...ids]]);
-    },
-  });
+  const produtos = new RepoProdutosSql(tx);
   const tabelasPreco = Object.assign(
     simples('cadastros.tabela_preco', colunasTabelaPreco.colunas, ['nome'], colunasTabelaPreco.expressoes),
     {
@@ -438,6 +566,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     }),
     clientes: new RepoClientesSql(tx),
     produtos,
+    catalogo: catalogoSql(tx),
     tabelasPreco: tabelasPreco as unknown as Repositorios['tabelasPreco'],
     estoque,
     condicoesPagamento: condicoesPagamentoRepo,
@@ -451,6 +580,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
 }
 
 const TABELAS_CHAVE: Record<TabelaChave, string> = {
+  catalogo_no: 'cadastros.catalogo_no',
   cliente: 'cadastros.cliente', vendedor: 'cadastros.vendedor', filial: 'cadastros.filial', produto: 'cadastros.produto',
   condicao_pagamento: 'cadastros.condicao_pagamento', cliente_endereco: 'cadastros.cliente_endereco',
   tabela_preco: 'cadastros.tabela_preco', produto_unidade: 'cadastros.produto_unidade', tabela_preco_item: 'cadastros.tabela_preco_item',
