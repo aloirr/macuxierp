@@ -26,7 +26,7 @@ describe('Copiar chave nas telas do /config (T-0143)', () => {
   });
   it('Administração: campo mascarado com olho e Copiar juntos; a Chave sai da ficha e o começo vai no rótulo; nada em claro', () => {
     const h = bloco(true);
-    expect(h).toContain('Chave de integração (Começa com AbCdEfGh)');
+    expect(h).toContain('Chave de integração (começa com AbCdEfGh)');
     expect(h).toContain('••••••••••••');
     expect(h).toContain('>Copiar</button>');
     expect(h).not.toContain('<dt>Chave</dt>');

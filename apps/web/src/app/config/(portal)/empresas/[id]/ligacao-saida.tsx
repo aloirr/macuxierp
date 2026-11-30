@@ -11,7 +11,7 @@ import { LIGACAO_SAIDA, ROTULO_DESTINO_FDV, contadoresDaSaida, fichaSaida } from
 import { RETORNOS_FDV, ROTULOS_FDV, textoDaFalha } from '@/lib/config/operacao-fdv';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { copiarChaveFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from '@/lib/acoes-cliente';
-import { ROTULO_CAMPO_CHAVE } from '@/lib/config/copiar-chave-textos';
+import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
 import { CopiarChave } from './copiar-chave';
 import { AVISO_TROCAR } from '@/lib/config/entrada-textos';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
@@ -68,7 +68,7 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, cor
       {ficha ? (
         <>
           <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} semChave={podeCopiar} />
-          {podeCopiar && <CopiarChave rotulo={`${ROTULO_CAMPO_CHAVE} (${ficha.chave})`} obter={(senha) => copiarChaveFdvAcao(empresaId, senha)} />}
+          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveFdvAcao(empresaId, senha)} />}
           {lida && (
             <dl className="contadores" aria-label="Contadores da ligação">
               {contadoresDaSaida(lida).map((c) => <div key={c.id} className="contador"><dt>{c.rotulo}</dt><dd>{c.valor}</dd></div>)}

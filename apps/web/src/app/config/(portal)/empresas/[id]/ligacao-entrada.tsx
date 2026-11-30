@@ -9,7 +9,7 @@ import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 import * as T from '@/lib/config/entrada-textos';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { copiarChaveEntradaAcao, gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
-import { ROTULO_CAMPO_CHAVE } from '@/lib/config/copiar-chave-textos';
+import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
 import { CopiarChave } from './copiar-chave';
 
 /**
@@ -68,7 +68,7 @@ export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null, podeCopia
       {ficha ? (
         <>
           <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} />
-          {podeCopiar && <CopiarChave rotulo={`${ROTULO_CAMPO_CHAVE} (${ficha.chave})`} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} />}
+          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} />}
         </>
       ) : (
         <form id={`${idCodigo}-form`} noValidate className="formulario" onSubmit={(ev) => { ev.preventDefault(); gerar(); }}>

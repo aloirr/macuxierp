@@ -46,9 +46,11 @@ export function CopiarChave({ rotulo = ROTULO_CAMPO_CHAVE, obter }: { rotulo?: s
 
   return (
     <>
+      <div className="copiar-chave">
       <CampoSegredoCopiavel
         id={id}
         rotulo={rotulo}
+        objeto="chave"
         valor={valor}
         visivel={visivel}
         recuperavel={!semCopia}
@@ -62,6 +64,7 @@ export function CopiarChave({ rotulo = ROTULO_CAMPO_CHAVE, obter }: { rotulo?: s
           return v;
         }}
       />
+      </div>
       {pedido && <DialogoSenha obter={obter} aoConcluir={concluir} />}
     </>
   );

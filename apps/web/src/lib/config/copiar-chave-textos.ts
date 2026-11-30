@@ -4,8 +4,10 @@
  * vêm do catálogo do `packages/ui` (`TEXTOS_COPIA`).
  */
 export const ROTULO_CAMPO_CHAVE = 'Chave de integração';
+/** "Chave de integração (começa com X)": `chave` é o texto da ficha ("Começa com X"), com o c minúsculo dentro dos parênteses. */
+export const rotuloComInicio = (chave: string): string => `${ROTULO_CAMPO_CHAVE} (${chave.charAt(0).toLowerCase()}${chave.slice(1)})`;
 export const TITULO_SENHA = 'Confirme sua senha';
-export const AVISO_SENHA = 'Para ver ou copiar a chave, digite a senha com que você entrou no /config. Ela não é guardada.';
+export const AVISO_SENHA = 'Para ver ou copiar a chave, digite a sua senha. Ela não é guardada.';
 export const ROTULO_SENHA = 'Sua senha';
 export const ROTULO_CONFIRMAR = 'Confirmar';
 export const ROTULO_CANCELAR = 'Cancelar';
