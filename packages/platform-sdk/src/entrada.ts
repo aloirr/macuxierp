@@ -9,7 +9,7 @@
  * - O banco guarda só o HMAC da chave com o pepper; log e auditoria levam só o prefixo.
  */
 import { z } from 'zod';
-import { ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
+import { CatalogoNoHub, ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
 import type { Transacao } from './banco';
 import { CABECALHO_IDEMPOTENCIA, PADRAO_CHAVE_IDEMPOTENCIA } from './idempotencia';
 import type { ContextoRota, EntradaRota, RespostaRota, RotaModulo } from './rotas';
@@ -50,7 +50,8 @@ export const EntidadeEntrada = z.enum(ENTIDADES_ENTRADA as unknown as [EntidadeH
 /**
  * Payloads da entrada (T-0057, ADR 0014): os do Hub, com campos fiscais adicionais e opcionais.
  * Cadastros valida a obrigatoriedade de cada campo conforme a filial ou o produto.
- * O `hub-v1.ts` (cópia do contrato do FDV) não muda.
+ * O `hub-v1.ts` (cópia do contrato do FDV) não muda. O `ProdutoEntrada` herda do Hub os campos de catálogo (T-0146); o corte pelos
+ * tetos de negócio é o `limitarCatalogoDoProduto(payload, LIMITES_CATALOGO_ERP)` (`./catalogo-produto`).
  */
 /** CRT da filial como texto (`FilialDados.crt` do cadastros): fonte única para a entrada e o cadastros (RD do corretor, D1). */
 export const CrtFilial = z.enum(['1', '2', '3', '4']);
@@ -72,6 +73,8 @@ export const ProdutoEntrada = ProdutoHub.extend({
 });
 export type ProdutoEntrada = z.infer<typeof ProdutoEntrada>;
 export const PAYLOADS_ENTRADA = { ...PAYLOADS_HUB, filial: FilialEntrada, produto: ProdutoEntrada } as const;
+/** Provisório até a contração da T-0146: a entrada com o `catalogo_no`; na contração, entra no `PAYLOADS_ENTRADA` e este some. */
+export const PAYLOADS_ENTRADA_CATALOGO = { ...PAYLOADS_ENTRADA, catalogo_no: CatalogoNoHub } as const;
 
 /**
  * Convenção dos códigos (achado da testes no E2): o `codigo` do envelope de erro (`ErroApi`) é sempre UPPER_SNAKE
