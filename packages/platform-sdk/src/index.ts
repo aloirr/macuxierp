@@ -34,5 +34,6 @@ export * from './portal-cargas';
 export * from './plataforma-rotas';
 export * from './esqueci-senha';
 export * from './entrada';
+export * from './catalogo-produto';
 export * from './login';
 export * from './sessao-inatividade';

@@ -14,6 +14,20 @@
 - Notas recebidas (Distribuição DF-e) — citada como fase 2 no prompt de abertura
 - Telegram no repositório de recados (como o do FDV)
 
+## Mandados ao backlog pelo Alexandre (30/11)
+- **Pacote comum `@macuxi/comum`** (decisão "P3 backlog", 30/11/2026, na T-0144): tokens, componentes e textos de uso comum entre o ERP e o FDV num pacote só. Até lá, o ERP segue a escala do FDV pelos tokens do `packages/ui` (P1 a) e a regra 12 chega ao FDV aos poucos (P2 sim).
+
+## 🟡 do lote seguinte (fechamento da v0.3.35, 30/11)
+> Não é backlog do Alexandre: é a fila de ajustes menores da T-0140-B para a próxima versão, registrada aqui para não se perder.
+- API: `request_id` vindo do `x-request-id`.
+- ADR 0012:362 com o `email_em_uso`.
+- Comentário "sem deadlock" da 0093.
+- Aviso no rollback da 0093 sobre reativar ex-Consulta.
+- `acoes-cliente.ts:32`.
+- RD-2462, RD-2464, RD-2465, RD-2472, RD-2473 e RD-2474.
+- `entrada-rotas` do cadastros sem `detalhes.codigo`.
+- Tolerância `entraNaT0140B` do `fumaca-telas`.
+
 ## Mandados ao backlog pelo Alexandre (28/11, pelo PO)
 > Alexandre, 28/11 ~07h32 (Manaus), literal: "Tudo relacionado a utilização efetiva em produção deve ir para backlog. ainda nem apresentei a diretoria o projeto. quero que tudo que precise relacionado a tela, simulação, visuais, integrações esteja rodando antes de ir para essa parte de regras fiscais etc." Às 07h40: "finalize entao essa parte que ja estava no main em paralelo e siga com o que alinhamos".
 - **Ativação do fiscal em produção (T-0127):** as telas, as regras e o "Qual regra vale" estão no main desde a v0.3.32 (#980–#982, #991, #999, #1004, #1014, #1017–#1021) e ficam inertes em produção, com a seed de exemplo só em dev e e2e. Ligar em produção, com regras reais do cliente, fica no backlog.

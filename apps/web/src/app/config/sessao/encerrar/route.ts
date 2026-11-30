@@ -1,8 +1,11 @@
 import { euPlataforma } from '@/lib/config/api';
+import { COOKIE_CONFIG } from '@macuxierp/platform-sdk';
 import { COOKIE_CONFIG_WEB, PATH_CONFIG } from '@/lib/config/constantes';
 import { ConfigNaoAutenticado } from '@/lib/config/erros';
 import { tokenConfig } from '@/lib/config/sessao';
 import { ROTA_LOGIN } from '@/lib/rota-login';
+import { avisoDoMotivo } from '@/lib/sessao-expirada';
+import { consultarSessao } from '@/lib/sessao-situacao';
 import { redirecionar } from '@/lib/redirecionar';
 
 /**
@@ -17,7 +20,9 @@ export async function GET() {
     await euPlataforma(token);
   } catch (e) {
     if (e instanceof ConfigNaoAutenticado) {
-      const r = redirecionar(ROTA_LOGIN);
+      // O 401 do portal é neutro: a situação (em segundo plano) diz se foi inatividade ou limite, para o login mostrar a mensagem.
+      const s = await consultarSessao('config', 'GET', `${COOKIE_CONFIG}=${token}`).catch(() => null);
+      const r = redirecionar(s?.tipo === 'expirou' ? `${ROTA_LOGIN}?aviso=${avisoDoMotivo(s.motivo)}` : ROTA_LOGIN);
       r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
       return r;
     }

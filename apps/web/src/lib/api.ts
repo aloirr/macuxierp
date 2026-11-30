@@ -1,8 +1,9 @@
 import { isIP } from 'node:net';
 import { headers as cabecalhosDoPedido } from 'next/headers';
 import type { z } from 'zod';
-import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_PROVA_BFF, CODIGO_TROCAR_SENHA, EuResposta, REGRAS_SENHA, type RegraSenhaId, type TrocarSenhaEntrada } from '@macuxierp/platform-sdk';
+import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_SEGUNDO_PLANO, VALOR_SEGUNDO_PLANO, type MotivoExpiracaoSessao, CABECALHO_PROVA_BFF, CODIGO_TROCAR_SENHA, EuResposta, REGRAS_SENHA, type RegraSenhaId, type TrocarSenhaEntrada } from '@macuxierp/platform-sdk';
 import { registrarFalha } from './falha-log';
+import { motivoDoCorpo } from './sessao-expirada';
 import { TrocarSenhaPendente } from './troca-pendente';
 import { idDaRequisicao } from './request-id';
 import { EU_FALSO, EU_FALSO_MEI, EU_FALSO_TODOS, REFRESH_FALSO, TOKEN_FALSO } from './falso';
@@ -29,6 +30,10 @@ export class DadosInvalidos extends Error {
 }
 export class NaoAutenticado extends Error {
   override readonly name = 'NaoAutenticado' as const;
+  /** 401 `SESSAO_EXPIRADA` numa rota comum (T-0141): o motivo leva direto ao login com a mensagem, sem passar pelo refresh. */
+  constructor(readonly expirou?: MotivoExpiracaoSessao) {
+    super();
+  }
 }
 /** Falha que a tela resolve com redirect (renovar a sessão ou trocar a senha provisória): não vira mensagem nem valor de reserva. */
 export function ehFalhaDeSessao(e: unknown): boolean {
@@ -133,13 +138,28 @@ export async function textoDeErro(r: Response, campo?: string): Promise<{ codigo
   }
 }
 
-/** POST /v1/auth/refresh. Null quando o refresh venceu ou foi revogado. */
-export async function renovar(refresh: string): Promise<Sessao | null> {
+/** Refresh recusado por expiração (401 `SESSAO_EXPIRADA`, T-0141): o motivo leva o login a mostrar a mensagem certa. */
+export interface RefreshExpirado {
+  expirou: MotivoExpiracaoSessao;
+}
+
+/** POST /v1/auth/refresh. O refresh é consulta em segundo plano: não conta como uso (`CABECALHO_SEGUNDO_PLANO`). `null` = venceu ou foi revogado; `{ expirou }` = expirou por inatividade ou limite. */
+export async function renovarComMotivo(refresh: string): Promise<Sessao | RefreshExpirado | null> {
   if (usaApiFalsa) return refresh === REFRESH_FALSO ? { acesso: TOKEN_FALSO, refresh } : null;
-  const r = await chamar('/v1/auth/refresh', { method: 'POST', headers: { cookie: refresh } });
-  if (r.status === 401 || r.status === 403) return null;
+  const r = await chamar('/v1/auth/refresh', { method: 'POST', headers: { cookie: refresh, [CABECALHO_SEGUNDO_PLANO]: VALOR_SEGUNDO_PLANO } });
+  if (r.status === 401) {
+    const motivo = motivoDoCorpo(await r.json().catch(() => null));
+    return motivo ? { expirou: motivo } : null;
+  }
+  if (r.status === 403) return null;
   if (!r.ok) throw new ApiIndisponivel(`refresh: HTTP ${r.status}`);
   return lerSessao(r, (await r.json()) as { token_acesso?: unknown });
+}
+
+/** POST /v1/auth/refresh. Null quando o refresh venceu, foi revogado ou expirou. */
+export async function renovar(refresh: string): Promise<Sessao | null> {
+  const r = await renovarComMotivo(refresh);
+  return r && 'acesso' in r ? r : null;
 }
 
 export async function sair(acesso: string, refresh: string): Promise<void> {
@@ -159,7 +179,7 @@ export async function getValidado<S extends z.ZodTypeAny>(
   statusDistintos = false,
 ): Promise<z.infer<S>> {
   const r = await chamarAutenticado(caminho, { headers: { authorization: `Bearer ${acesso}` } });
-  if (r.status === 401) throw new NaoAutenticado();
+  if (r.status === 401) throw new NaoAutenticado(motivoDoCorpo(await r.json().catch(() => null)) ?? undefined);
   if (statusDistintos && r.status === 403) throw await semPermissaoDe(r);
   if (statusDistintos && r.status === 400) throw new DadosInvalidos(`${rotulo}: VALIDACAO`);
   if (!r.ok) throw new ApiIndisponivel(`${rotulo}: HTTP ${r.status}`, await idDaRequisicao(r));
