@@ -86,3 +86,4 @@
 2026-11-30 — T-0149 — cabeçalho do BKO: logo C na altura da faixa (64 px), data e hora 24 h no fuso do tenant, trilha clicável derivada do menu, perfil com nome, empresa e função (celular: só o avatar, empresa e função no menu); lib data-topo e trilha, relógio e trilha no cliente, testes e prints 1366/390
 2026-11-30 — T-0152 — merge do origin/main (T-0149): casca com grupos do menu único e trilha nas rotas públicas (/empresa, /acesso, /parametros), sem o grupo Conta; /core/licencas fora das telas da trilha
 2026-11-30 — T-0150 — rótulo do produto por id em toda linha (Itens de preço, listas e formulários), seletor com busca (produto e cliente) e varredura dos selects com limite 200
+2026-11-30 — T-0153 — sino no cabeçalho (painel, folha no celular, Ver todas), rodapé legal em toda página (sem versão: só o nome do produto), publicação de comunicados na Plataforma (/config/notificacoes) e MACUXI_VERSAO no build; prints 1366 e 390 com dados de exemplo
