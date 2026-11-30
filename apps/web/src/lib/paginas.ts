@@ -30,7 +30,8 @@ function registrar(modulo: ModuloId, p: PaginaBase, extra: { ocultaNoMenu?: bool
  * Para voltar ao menu, tire a rota da lista no dia em que a tela entrar.
  */
 export const ROTAS_SEM_TELA: ReadonlySet<string> = new Set([
-  // cadastros: Estoque, Tabelas oficiais, Condições e Equipe entraram na T-0123 (lotes A e B); nenhuma rota do cadastros fica sem tela
+  // cadastros: Estoque, Tabelas oficiais e Condições entraram na T-0123; a Equipe e carteira saiu na T-0151 (ADR 0025: vendedor é usuário). A rota segue declarada pelo módulo e fica oculta até o redirecionamento da T-0152 (/cadastros/equipe → /parametros/carteira).
+  '/cadastros/equipe',
   '/core/empresa/certificado', '/core/empresa/exportacao', // core: a Empresa (com o Ambiente fiscal) fica; certificado e exportação ainda sem tela
 ]);
 const semTela = (p: PaginaBase) => ROTAS_SEM_TELA.has(p.rota);

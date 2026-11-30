@@ -35,13 +35,13 @@ export const CAMPOS_TABELA_PRECO: readonly CampoEdicao[] = [
   { nome: 'nome', rotulo: 'Nome', tipo: 'texto', obrigatorio: true },
   { nome: 'vigencia_inicio', rotulo: 'Início da vigência', tipo: 'data', obrigatorio: true },
   { nome: 'vigencia_fim', rotulo: 'Fim da vigência', tipo: 'data', ajuda: 'Vazio = sem fim.' },
-  { nome: 'padrao', rotulo: 'Tabela padrão', tipo: 'booleano', ajuda: 'A padrão vale para o cliente sem tabela.' },
+  // A tabela padrão não é mais campo do formulário: escolhe-se em Parâmetros › Vendas e pedido (T-0152, ADR 0026).
 ];
 
 export const camposDaTabelaPreco = (perfil: Perfil, modo: Modo) => camposVisiveis(CAMPOS_TABELA_PRECO, perfil, modo);
 
 export function valoresDaTabelaPreco(t: TabelaPrecoResumo): Valores {
-  return { nome: t.nome, vigencia_inicio: t.vigencia_inicio, vigencia_fim: t.vigencia_fim ?? '', padrao: t.padrao ? 'true' : 'false' };
+  return { nome: t.nome, vigencia_inicio: t.vigencia_inicio, vigencia_fim: t.vigencia_fim ?? '' };
 }
 
 export function validarTabelaPreco(v: Valores, modo: Modo, perfil: Perfil): Erros {
@@ -58,7 +58,7 @@ export function validarTabelaPreco(v: Valores, modo: Modo, perfil: Perfil): Erro
 }
 
 function corpoComum(v: Valores): Corpo {
-  return { nome: (v.nome ?? '').trim(), vigencia_inicio: (v.vigencia_inicio ?? '').trim(), vigencia_fim: vazioParaNulo(v.vigencia_fim), padrao: v.padrao === 'true' };
+  return { nome: (v.nome ?? '').trim(), vigencia_inicio: (v.vigencia_inicio ?? '').trim(), vigencia_fim: vazioParaNulo(v.vigencia_fim) };
 }
 
 /** Corpo do POST; `null` se o contrato recusar (a tela mostra os erros de `validarTabelaPreco`). */

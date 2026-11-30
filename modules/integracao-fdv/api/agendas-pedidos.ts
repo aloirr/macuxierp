@@ -8,9 +8,10 @@
  * dentro do `ClienteHubPedidos` da chamada. Sem dado pessoal em log (as rotinas de pedido já logam só ids e códigos).
  */
 import type { AgendaModulo, ClienteHub, CredencialHub, Relogio } from '@macuxierp/platform-sdk';
-import { atrasoRetentativaSegundos, retryAfterSegundos } from '../domain';
+import { atrasoRetentativaSegundos, esperaProximaBuscaPedidosS, retryAfterSegundos } from '../domain';
 import { bancoDoItem, criarApoioAgendaHub } from './apoio-agenda-hub';
 import { UMA_HORA_S, adiarPresoAPosse, adiarSinalSemLicenca, marcarUsoDaCredencial, mais, reservarSinal } from './conector-comum';
+import { lerFrequenciaBuscaPedidosS } from './parametros';
 import type { Alertar, ClienteHubPedidos, LogPedidos, RecebedorPedidoFdv, ResolvedorChaveErp, RespostaPendentes, RespostaRetorno } from './portas';
 import { buscarPedidosPendentes } from './recebimento-pedidos';
 import { enviarRetornosPendentes } from './retorno-pedidos';
@@ -18,8 +19,7 @@ import { enviarRetornosPendentes } from './retorno-pedidos';
 export const AGENDA_BUSCA_PEDIDOS_ID = 'integracao-fdv.busca-pedidos';
 export const AGENDA_RETORNO_PEDIDOS_ID = 'integracao-fdv.retorno-pedidos';
 
-/** Entre uma busca e outra (doc 06: a cada 1 a 2 min). */
-const INTERVALO_BUSCA_PEDIDOS_S = 60;
+/** Entre uma busca e outra: o parâmetro `integracao.frequencia_busca_s` (T-0152), lido a cada reagendamento; padrão 60 s (doc 06: a cada 1 a 2 min). */
 
 export interface DepsAgendasPedidosFdv {
   /** `criarRecebedorFdv` do `pedido/api`. */
@@ -97,13 +97,14 @@ export function criarAgendasPedidosFdv(d: DepsAgendasPedidosFdv): readonly Agend
           // módulo `pedido` sem licença: a própria busca já adiou a coluna em 1 h (presa à posse); nada a regravar aqui
           return;
         }
+        const frequenciaS = await lerFrequenciaBuscaPedidosS(tx, tenant);
         if (resumo.proxima === 'erro') {
-          const espera = Math.max(INTERVALO_BUSCA_PEDIDOS_S, atrasoRetentativaSegundos(1, resumo.retryAfterS));
+          const espera = esperaProximaBuscaPedidosS(frequenciaS, atrasoRetentativaSegundos(1, resumo.retryAfterS));
           await adiarPresoAPosse(tx, tenant, { sinal: col }, ctx.posseAte, mais(agora, espera));
           return;
         }
         await marcarUsoDaCredencial(tx, tenant, c.credencialId, agora);
-        await adiarPresoAPosse(tx, tenant, { sinal: col }, ctx.posseAte, resumo.proxima === 'imediata' ? agora : mais(agora, INTERVALO_BUSCA_PEDIDOS_S));
+        await adiarPresoAPosse(tx, tenant, { sinal: col }, ctx.posseAte, resumo.proxima === 'imediata' ? agora : mais(agora, frequenciaS));
       });
     },
     // Intencional: sem licença do módulo a tarefa não se desliga nem pausa; só volta a olhar em 1 h (se a licença voltar, segue sozinha).

@@ -8,6 +8,7 @@ export { RepositorioCoreSql } from './repositorio-sql';
 export { criarPluginCore } from './rotas';
 export { cifrarColunasA1 } from './colunas-a1';
 export { criarPortaA1 } from './porta-a1';
+export { criarPortaHierarquia, type OpcoesPortaHierarquia } from './porta-hierarquia';
 export const lerChaveA1 = (valor: string | undefined): Buffer => lerChaveMestra('MACUXIERP_CHAVE_A1', valor);
 // RN-CORE-06: usado pelo worker
 export { alertaVencimento, diasParaVencer } from '../domain/certificado';

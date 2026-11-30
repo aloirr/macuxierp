@@ -10,6 +10,12 @@ export interface GrupoMenu {
   itens: ItemMenu[];
 }
 
+/**
+ * Itens de menu que o módulo aposentou (T-0151: a Equipe e carteira virou o cadastro de usuários e Parâmetros › Carteira). Uma licença antiga ainda pode
+ * listá-los em `eu.modulos[].menus`; sem página declarada o fallback por rótulo abriria uma rota que não existe, então o shell não os mostra.
+ */
+const MENUS_APOSENTADOS: ReadonlySet<string> = new Set(['Equipe e carteira']);
+
 /** "Tabelas de preço" -> "tabelas-de-preco". Só para módulo que ainda não declara páginas (pedido, faturamento, fiscal): com páginas, a rota vem delas (D-02). */
 export function slug(rotulo: string): string {
   return rotulo
@@ -34,7 +40,7 @@ export function montarMenu(
     .filter((m) => m.menus.length > 0 && manifestos.some((f) => f.id === m.id && f.perfis.includes(perfil)))
     .map((m) => ({
       modulo: m.id,
-      itens: m.menus.flatMap((rotulo): ItemMenu[] => {
+      itens: m.menus.filter((rotulo) => !MENUS_APOSENTADOS.has(rotulo)).flatMap((rotulo): ItemMenu[] => {
         const declaradas = paginas.some((p) => p.modulo === m.id && p.menu === rotulo);
         if (!declaradas) return [{ rotulo, href: `/${m.id}/${slug(rotulo)}` }];
         // O link aponta para a primeira página que o perfil vê; sem nenhuma visível, o item some.

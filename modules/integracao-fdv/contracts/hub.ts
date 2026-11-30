@@ -84,7 +84,14 @@ export const FilialHub = Base.extend({
 });
 export type FilialHub = z.infer<typeof FilialHub>;
 
-export const VendedorHub = Base.extend({ nome: Texto(80), filial_external_id: ExternalId.optional() });
+/** ADR 0025 §5.5: superior do vendedor, chave do Hub do usuário (`external_id ?? id`, ADR 0010). Só opcional: não quebra o FDV v1.0.43. */
+const SuperiorHub = z.object({ external_id: ExternalId, nome: Texto(80) });
+export const VendedorHub = Base.extend({
+  nome: Texto(80),
+  filial_external_id: ExternalId.optional(),
+  supervisor: SuperiorHub.optional(),
+  gerente: SuperiorHub.optional(),
+});
 export type VendedorHub = z.infer<typeof VendedorHub>;
 
 export const FormaPagamentoHub = Base.extend({ codigo: Texto(LIMITE_CODIGO_FORMA_PAGAMENTO), nome: Texto(60) });

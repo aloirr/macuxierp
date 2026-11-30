@@ -28,9 +28,6 @@ export const TELAS_AVULSAS: readonly { rota: string; titulo: string }[] = [
   { rota: '/senha', titulo: 'Alterar senha' },
 ];
 
-/** "Conta" não vem dos módulos (o NavLateral monta à parte): é o grupo das Licenças. */
-export const GRUPO_CONTA: GrupoTrilha = { nome: 'Conta', itens: [{ rotulo: 'Licenças', href: '/licencas' }] };
-
 const semBarraFinal = (s: string) => (s.length > 1 ? s.replace(/\/+$/, '') : s);
 
 /** Casa a rota do descritor (com `:param` de um segmento) com o caminho; a exata vence a com parâmetro (como `casarRota`). */
@@ -54,7 +51,7 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   const avulsa = TELAS_AVULSAS.find((t) => t.rota === caminho);
   if (avulsa) return [{ rotulo: avulsa.titulo }];
 
-  const todos = [...grupos, GRUPO_CONTA];
+  const todos = grupos;
   const doItem = (href: string) => {
     for (const grupo of todos) {
       const item = grupo.itens.find((i) => i.href === href);
@@ -70,6 +67,10 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   };
   /** Nível que levaria à própria tela atual fica sem link (só o último é a página atual, `aria-current`). */
   const semLinkParaSi = (niveis: Migalha[]): Migalha[] => niveis.map((m) => (m.href !== undefined && semBarraFinal(m.href) === caminho ? { rotulo: m.rotulo } : m));
+
+  // Tela que é item do menu (inclusive Auditoria, que o módulo registra sob "Usuários e perfis"): o item vence a lista de telas de fora.
+  const exato = doItem(caminho);
+  if (exato) return semLinkParaSi([...nivelGrupo(exato.grupo, exato.item), { rotulo: exato.item.rotulo }]);
 
   // Detalhe e "novo": a rota exata vence a com parâmetro.
   const tela = fora.find((t) => t.rota === caminho) ?? fora.find((t) => casa(t.rota, caminho));

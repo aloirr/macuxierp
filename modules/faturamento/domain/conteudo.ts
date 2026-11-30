@@ -54,7 +54,7 @@ export function notaParaEmissaoDe(id: IdentidadeNota, c: ConteudoNota): Resultad
   }
   const itens: NotaParaEmissaoEntrada['itens'] = [];
   for (const i of c.itens) {
-    const r = itemParaEmissao(i);
+    const r = itemParaEmissao(i, c.cstPisCofinsSimples ? { cstPisCofinsSimples: c.cstPisCofinsSimples } : {});
     if (r.ok) itens.push(r.item);
     else v.push(...r.violacoes);
   }

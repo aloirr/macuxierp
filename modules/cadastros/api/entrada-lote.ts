@@ -14,6 +14,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { LIMITE_ERROS_RESPOSTA_MAX, type CorpoLote as CorpoLoteTipo } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
+import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { LinhasCarga, ResultadoEntidade } from '../contracts';
 import {
   CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, PADRAO_UF, adaptarLote, agruparClientes, decidirChaveDaForma, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
@@ -35,6 +36,8 @@ interface DependenciasEntradaLote {
   /** Para pedir novo trabalho quando o lote que travou a fila é outro (ver `aoDesistir`). */
   fila: FilaDeTrabalhos;
   agora?: () => Date;
+  /** Porta da hierarquia do core: o vendedor novo vira usuário sem acesso antes de gravar (ADR 0025 §5.3, RN-CORE-46). Ausente = como antes. */
+  hierarquia?: PortaHierarquia;
 }
 
 const ARQUIVO = 'lote';
@@ -145,7 +148,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     resultado = { entidade: adaptado.entidade, arquivo: ARQUIVO, situacao: 'processado', lidas, inseridas: 0, atualizadas: 0, sem_mudanca: 0, recusadas: 0, colunas_ignoradas: [], avisos: [] };
     const st = estadoVazio({
       c: contextoDoWorker(d, tx, trabalho, agora), r, gravar: true, hoje: dataIso(agora), loteId: lote.id, conhecidos: idsVazios(),
-      podeCredito: true, podeNegativo: false,
+      podeCredito: true, podeNegativo: false, hierarquia: d.hierarquia, origemCarteira: 'integracao',
     });
     await gravarLinhas(st, [{ entidade: adaptado.entidade, nome: ARQUIVO, linhas, formas: formasDoLote, resultado }], rel);
   }

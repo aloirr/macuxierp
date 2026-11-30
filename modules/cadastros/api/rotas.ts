@@ -17,14 +17,16 @@ import {
 } from '../contracts';
 import {
   aplicarMovimento, bloqueiosDeInativacao, escopoDaCarteira, planejarTransferencia,
-  validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
+  validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
+import { rotasCarteira } from './carteira';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
 import { comExternalIdAnterior, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
 import { agregadoEstoque } from './uuid';
 import { consultarCnpj, sugestaoCep, sugestaoComCache } from './consultas';
+import { lerObrigatorios, lerPadroesClienteNovo, rotasParametros } from './parametros';
 import type { Dependencias, FiltroLista, RepoFilho, RepoSimples, Repositorios, TabelaChave } from './portas';
 import { precosVigentesDe } from './precos-vigentes';
 import { validarCliente, verificarMunicipioEndereco } from './validar-cliente';
@@ -73,6 +75,10 @@ interface ConfigCrud<E extends Entidade, D extends Dict> {
   validar?(r: Repositorios, completo: Dict, parcial: Dict | null, agora: Date, antes?: Dict): Promise<Violacao[]>;
   /** Campos que exigem permissão a mais (limite de crédito). */
   campoRestrito?(sessao: Sessao, corpo: Dict, criacao: boolean): void;
+  /** Só na criação, depois da permissão: preenche o que o tenant parametrizou (cliente novo; T-0152). */
+  preencherNovo?(r: Repositorios, corpo: Dict): Promise<Dict>;
+  /** RN-CAD-14: cadastro cujos campos o administrador marca como obrigatórios (Parâmetros › Cadastros). */
+  obrigatoriedade?: 'cliente' | 'produto';
   escopo?(r: Repositorios, sessao: Sessao): Promise<Partial<FiltroLista>>;
   visivel?(r: Repositorios, sessao: Sessao, e: E): Promise<boolean>;
   ocultar?(sessao: Sessao, e: E): E;
@@ -136,13 +142,15 @@ function rotasCrud<E extends Entidade, D extends Dict>(deps: Dependencias, cfg: 
       metodo: 'POST', caminho: cfg.caminho, acao: cfg.editar, ...semPermissaoDe(cfg.editar), corpo: cfg.dados,
       async executar(c, e) {
         const r = R(c);
-        const corpo = cfg.completar ? cfg.completar(e.corpo as Dict) : (e.corpo as Dict);
+        let corpo = cfg.completar ? cfg.completar(e.corpo as Dict) : (e.corpo as Dict);
         const externo = typeof corpo.external_id === 'string' ? await cfg.repo(r).porExternalId(corpo.external_id) : null;
         if (externo) return { status: 200, corpo: ocultar(c, externo) }; // escrita idempotente (regra 4)
         // Guarda RD-0317 (ver domain/external-id.ts)
         exigir(await violacoesDe(violacaoExternalId(r, cfg.tabela, corpo.external_id)));
         cfg.campoRestrito?.(c.sessao, corpo, true);
+        if (cfg.preencherNovo) corpo = await cfg.preencherNovo(r, corpo);
         if (cfg.validar) exigir(await cfg.validar(r, corpo, null, c.agora));
+        if (cfg.obrigatoriedade) exigir(validarObrigatoriedade(cfg.obrigatoriedade, corpo, await lerObrigatorios(r)));
         const padrao = cfg.padrao?.(r);
         if (padrao && corpo.padrao === true) await padrao.desmarcarPadrao(null);
         const criado = await cfg.repo(r).inserir(corpo as never);
@@ -170,6 +178,7 @@ function rotasCrud<E extends Entidade, D extends Dict>(deps: Dependencias, cfg: 
         }
         cfg.campoRestrito?.(c.sessao, parcial, false);
         if (cfg.validar) exigir(await cfg.validar(r, { ...(antes as unknown as Dict), ...parcial }, parcial, c.agora, antes as unknown as Dict));
+        if (cfg.obrigatoriedade) exigir(validarObrigatoriedade(cfg.obrigatoriedade, { ...(antes as unknown as Dict), ...parcial }, await lerObrigatorios(r), Object.keys(parcial)));
         const padrao = cfg.padrao?.(r);
         if (padrao && parcial.padrao === true) await padrao.desmarcarPadrao(antes.id);
         const depois = await cfg.repo(r).atualizar(antes.id, parcial as never);
@@ -334,6 +343,14 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
     visivel: clienteVisivel,
     validar: (r, cli, parcial) => validarCliente(r, cli, parcial),
+    obrigatoriedade: 'cliente',
+    // T-0152 (parâmetro a confirmar): condição e limite do tenant entram no cliente novo que veio sem eles; padrão null = como hoje.
+    async preencherNovo(r, corpo) {
+      const p = await lerPadroesClienteNovo(r);
+      if (p.condicao_cliente_novo === null && p.limite_credito_cliente_novo === null) return corpo;
+      const cond = p.condicao_cliente_novo === null ? null : await r.condicoesPagamento.obter(p.condicao_cliente_novo);
+      return aplicarPadroesClienteNovo(corpo, p, cond !== null && !cond.inativo);
+    },
     // T-0096: a API revalida a localização do endereço (fora da faixa ou incompleta grava nulo)
     completar: (corpo) => (Array.isArray(corpo.enderecos) ? { ...corpo, enderecos: (corpo.enderecos as Dict[]).map(comCoordenadaNormalizada) } : corpo),
   }));
@@ -365,7 +382,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
   };
   rotas.push(...rotasCrud(deps, {
     tabela: 'produto', caminho: '/produtos', editar: 'cadastros.produto.editar', dados: ProdutoDados, atualizacao: ProdutoAtualizacao,
-    entidade: 'produto', auditado: false, repo: (r) => r.produtos, emitir: emitirCom(eventoProduto),
+    entidade: 'produto', auditado: false, repo: (r) => r.produtos, emitir: emitirCom(eventoProduto), obrigatoriedade: 'produto',
     ocultar: (s, p) => (pode(s.perfil, 'cadastros.produto.editar') ? p : { ...p, custo_centavos: null }), // o custo não vai a vendedor nem a leitura
     async validar(r, p, parcial, agora) {
       const fracao = await violacaoUnidadeComSaldo(r, p, parcial);
@@ -622,6 +639,8 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
+  rotas.push(...rotasCarteira(deps));
+  rotas.push(...rotasParametros(deps));
   rotas.push(rotaCarga(deps), rotaModeloCarga());
 
   return rotas;

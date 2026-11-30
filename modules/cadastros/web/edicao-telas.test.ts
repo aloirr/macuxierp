@@ -4,7 +4,7 @@ import { paginaEditavel } from '@macuxierp/platform-sdk';
 import { PAGINAS_EDICAO, PAGINAS } from './paginas';
 import { camposDoCliente, corpoAlterarCliente, corpoCriarCliente, indicadorSugerido, paginaClientes, valoresDoCliente, validarCliente, type ClienteResumo } from './clientes';
 import { camposDoProduto, corpoAlterarProduto, corpoCriarProduto, paginaProdutos, valoresDoProduto, validarProduto } from './produtos';
-import { corpoAlterarTabelaPreco, corpoCriarTabelaPreco, paginaTabelasPreco, validarTabelaPreco, valoresDaTabelaPreco, type TabelaPrecoResumo } from './precos';
+import { camposDaTabelaPreco, corpoAlterarTabelaPreco, corpoCriarTabelaPreco, paginaTabelasPreco, validarTabelaPreco, valoresDaTabelaPreco, type TabelaPrecoResumo } from './precos';
 import { CAMPOS_FILIAL, camposDaFilial, corpoAlterarFilial, corpoCriarFilial, paginaFiliais, validarFilialTela, valoresDaFilial, type FilialResumo } from './filiais';
 import { avisosEnderecoTela, localizacaoDoFormulario, errosDaApi, soOQueMudou } from './edicao';
 
@@ -82,6 +82,10 @@ describe('telas de edição do cadastros (T-0088)', () => {
   it('produto: formato de NCM, CEST e EAN conferido na tela; vigência e ST ficam com a API (RN-CAD-04)', () => {
     const v = { codigo: 'P1', descricao: 'Café 500 g', ncm: '0901.21.00', cest: '', unidade_comercial: 'UN', ean: '', marca: '', origem: '0', grupo_tributacao: 'G1', producao_propria: 'false', custo_centavos: '12,50' };
     expect(validarProduto(v, 'criar', 'gerente')).toEqual({});
+    expect(validarProduto({ ...v, ncm: '2106.90.30', cest: '21.069.00' }, 'criar', 'gerente')).toEqual({});
+    expect(corpoCriarProduto({ ...v, ncm: '2106.90.30', cest: '21.069.00' }, 'gerente')).toMatchObject({ ncm: '21069030', cest: '2106900' });
+    expect(validarProduto({ ...v, ncm: '2106/90/30' }, 'criar', 'gerente').ncm).toBeTruthy();
+    expect(validarProduto({ ...v, cest: '21/069/00' }, 'criar', 'gerente').cest).toBeTruthy();
     expect(validarProduto({ ...v, ncm: '123' }, 'criar', 'gerente').ncm).toBeTruthy();
     expect(validarProduto({ ...v, cest: '12' }, 'criar', 'gerente').cest).toBeTruthy();
     expect(validarProduto({ ...v, ean: '12' }, 'criar', 'gerente').ean).toBeTruthy();
@@ -126,7 +130,10 @@ describe('telas de edição do cadastros (T-0088)', () => {
     const v = valoresDaTabelaPreco(tabela);
     expect(corpoCriarTabelaPreco(v)).toMatchObject({ nome: 'Atacado', vigencia_fim: null, padrao: false });
     expect(corpoAlterarTabelaPreco(v, tabela)).toBeNull();
-    expect(corpoAlterarTabelaPreco({ ...v, padrao: 'true', vigencia_fim: '2026-12-31' }, tabela)).toEqual({ padrao: true, vigencia_fim: '2026-12-31' });
+    expect(corpoAlterarTabelaPreco({ ...v, vigencia_fim: '2026-12-31' }, tabela)).toEqual({ vigencia_fim: '2026-12-31' });
+    // T-0152: a tabela padrão sai do formulário (Parâmetros › Vendas e pedido): editar a tabela nunca troca a flag
+    expect(camposDaTabelaPreco('gerente', 'editar').map((c) => c.nome)).not.toContain('padrao');
+    expect(corpoAlterarTabelaPreco({ ...v, padrao: 'true', nome: 'Outra' }, { ...tabela, padrao: true })).toEqual({ nome: 'Outra' });
   });
 
   const filial: FilialResumo = {
@@ -144,10 +151,10 @@ describe('telas de edição do cadastros (T-0088)', () => {
     const regime = CAMPOS_FILIAL.find((c) => c.nome === 'regime_pis_cofins')!;
     expect(regime.mostrarSe!({ crt: '3' })).toBe(true);
     expect(regime.mostrarSe!({ crt: '1' })).toBe(false);
-    // D8: emissora precisa de série e número inicial.
-    expect(tela({ emissora: 'true' }).nfe_serie).toBeTruthy();
-    expect(tela({ emissora: 'true', nfe_serie: '1', nfe_numero_inicial: '1' })).toEqual({});
-    expect(tela({ nfe_serie: '1000', nfe_numero_inicial: '1' }).nfe_serie).toBeTruthy();
+    // T-0152: emissão, série, número inicial, padrão e industrial saíram do formulário (Parâmetros › Faturamento e NF-e)
+    const nomes = camposDaFilial('administrador', 'editar').map((c) => c.nome);
+    for (const saiu of ['padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi']) expect(nomes).not.toContain(saiu);
+    for (const fica of ['razao_social', 'ie', 'crt', 'regime_pis_cofins', 'end_cep']) expect(nomes).toContain(fica);
     // RN-CAD-03: município coerente com a UF.
     expect(tela({ end_uf: 'SP' }).end_municipio_ibge).toBeTruthy();
   });
@@ -157,7 +164,11 @@ describe('telas de edição do cadastros (T-0088)', () => {
     expect(validarFilialTela({ ...v, cnpj: '11.222.333/0001-82' }, 'criar', 'administrador').cnpj).toBeTruthy();
     expect(corpoCriarFilial(v)).toMatchObject({ cnpj: '11222333000181', crt: '1', endereco: { uf: 'AM', cep: '69000000' } });
     expect(corpoAlterarFilial(v, filial)).toBeNull();
-    expect(corpoAlterarFilial({ ...v, razao_social: 'Outra Ltda', industrial_ipi: 'true' }, filial)).toEqual({ razao_social: 'Outra Ltda', industrial_ipi: true });
+    expect(corpoAlterarFilial({ ...v, razao_social: 'Outra Ltda' }, filial)).toEqual({ razao_social: 'Outra Ltda' });
+    // T-0152: editar o cadastro legal nunca troca a padrão, a emissão nem a série (o corpo não leva esses campos)
+    const emissora = { ...filial, padrao: true, emissora: true, nfe_serie: 2, nfe_numero_inicial: 90, industrial_ipi: true };
+    expect(corpoAlterarFilial({ ...valoresDaFilial(emissora), razao_social: 'Outra Ltda' }, emissora)).toEqual({ razao_social: 'Outra Ltda' });
+    expect(corpoCriarFilial(v)).toMatchObject({ padrao: false, emissora: false, nfe_serie: null, nfe_numero_inicial: null });
     expect(corpoAlterarFilial({ ...v, end_numero: '20' }, filial)).toEqual({ endereco: { ...filial.endereco, numero: '20' } });
   });
   it('T-0096: o endereço do cliente tem Latitude e Longitude opcionais, só na criação, e a criação sem elas segue válida', () => {

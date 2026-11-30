@@ -20,3 +20,4 @@ export * from './entrada';
 export * from './propagacao-cnpj';
 export * from './oficial';
 export * from './catalogo';
+export * from './parametros';
