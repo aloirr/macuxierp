@@ -127,3 +127,45 @@ export function avaliarTrocaDePerfilComCarteira(p: {
   }
   return { ok: true };
 }
+
+export interface ItemDeMovimento {
+  cliente_id: string;
+  /** Vendedor de antes (`null` = o cliente estava sem vendedor). */
+  de: string | null;
+}
+export type PlanoMovimentoCarteira =
+  | { ok: true; movimento: MovimentoDeTroca; para: string | null; itens: ItemDeMovimento[] }
+  | { ok: false; violacao: Violacao };
+
+/**
+ * RN-CAD-21: decide o que muda numa chamada da carteira, tudo em ids de VENDEDOR. `vendedor` é o da carteira (`:usuario_id`).
+ * - transferir: leva `cliente_ids` (ou a carteira inteira, `carteira` = clientes vivos dele) para `destino`; cada cliente tem de ser dele;
+ * - retirar: tira os clientes dele (ficam sem vendedor), todos dele;
+ * - acrescentar: põe os clientes (que existem em `atuais`) na carteira dele; quem já é dele fica fora do plano.
+ * `atuais` = vendedor atual de cada cliente existente (`null` = sem vendedor; ausente = o cliente não existe).
+ */
+export function planejarMovimentoCarteira(p: {
+  movimento: MovimentoDeTroca;
+  vendedor: string;
+  destino?: string;
+  cliente_ids?: readonly string[];
+  carteira: readonly string[];
+  atuais: ReadonlyMap<string, string | null>;
+}): PlanoMovimentoCarteira {
+  const erro = (campo: string, m: string): PlanoMovimentoCarteira => ({ ok: false, violacao: violacao('RN-CAD-21', campo, m) });
+  const pedidos = p.cliente_ids ? [...new Set(p.cliente_ids)] : undefined;
+  if (p.movimento === 'acrescentar') {
+    const ids = pedidos ?? [];
+    if (ids.length === 0) return erro('cliente_ids', 'Nenhum cliente para acrescentar.');
+    if (ids.some((id) => !p.atuais.has(id))) return erro('cliente_ids', 'Há cliente inexistente.');
+    const itens = ids.filter((id) => p.atuais.get(id) !== p.vendedor).map((id) => ({ cliente_id: id, de: p.atuais.get(id) ?? null }));
+    return { ok: true, movimento: 'acrescentar', para: p.vendedor, itens };
+  }
+  const para = p.movimento === 'transferir' ? (p.destino ?? null) : null;
+  const troca = movimentoDaTroca(p.vendedor, para);
+  if (!troca.ok) return troca;
+  const ids = pedidos ?? (p.movimento === 'transferir' ? [...p.carteira] : []);
+  if (ids.length === 0) return erro('cliente_ids', p.movimento === 'transferir' ? 'Nenhum cliente para transferir.' : 'Nenhum cliente para retirar.');
+  if (ids.some((id) => p.atuais.get(id) !== p.vendedor)) return erro('cliente_ids', 'Há cliente que não está na carteira de origem.');
+  return { ok: true, movimento: p.movimento, para, itens: ids.map((cliente_id) => ({ cliente_id, de: p.vendedor })) };
+}
