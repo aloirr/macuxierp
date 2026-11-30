@@ -50,6 +50,7 @@ h1{font-size:var(--mx-tamanho-h1);margin:0;line-height:1.2;font-weight:var(--mx-
 .abas{display:flex;gap:4px;border-bottom:1px solid var(--mx-cor-borda-tabela)}
 .abas span{padding:0 16px;height:36px;line-height:36px;color:var(--mx-cor-texto-secundario)}
 .m .abas span{height:44px;line-height:44px;flex:1;text-align:center}
+.m .abas{gap:0}.m .abas span{padding:0 2px;white-space:nowrap}
 .abas span.ativa{color:var(--mx-cor-azul-noite);font-weight:var(--mx-peso-aba-ativa);border-bottom:3px solid var(--mx-cor-sol-laranja);margin-bottom:-1px}
 .grade{display:grid;grid-template-columns:repeat(12,1fr);gap:12px;align-items:start}
 .m .grade>*{grid-column:span 12!important}
@@ -105,7 +106,13 @@ td.fim,th.fim{text-align:right;width:1%}
 .ficha{display:grid;gap:10px 16px;padding:14px 16px;margin:0}
 .ficha dt{font-size:var(--mx-tamanho-rotulo-dado);font-weight:var(--mx-peso-rotulo-pequeno);color:var(--mx-cor-rotulo-destaque);text-transform:uppercase;letter-spacing:var(--mx-letras-caixa-alta);margin:0}
 .ficha dd{margin:3px 0 0;min-height:22px}
-.mapa{border-left:3px solid var(--mx-cor-sol-laranja);padding:2px 0 2px 12px;color:var(--mx-cor-texto-secundario);line-height:1.5}
+.ajuda{margin-top:4px;color:var(--mx-cor-texto-apoio);font-size:var(--mx-tamanho-micro);line-height:1.35}
+.campo .txt{min-height:var(--mx-medida-altura-campo);display:flex;align-items:center}
+.m .campo .txt{min-height:44px}
+.quebra th,.quebra td{white-space:normal}.quebra td{height:auto;padding:8px 12px}
+td:has(.sub){padding:6px 12px;line-height:1.3}
+.sub{display:block;color:var(--mx-cor-texto-apoio);font-size:var(--mx-tamanho-micro)}
+.mapa{border-left:3px solid var(--mx-cor-rotulo-destaque);padding:2px 0 2px 12px;color:var(--mx-cor-texto-secundario);line-height:1.5}
 .mapa b{color:var(--mx-cor-azul-noite)}
 .dropsel{position:absolute;z-index:30;background:var(--mx-cor-branco);color:var(--mx-cor-grafite);border:1px solid var(--mx-cor-borda-cinza);border-radius:8px;box-shadow:0 8px 24px rgba(22,32,42,.28);width:360px;padding:8px 0;font-size:var(--mx-tamanho-texto);top:38px;left:0}
 .dropsel .bus{margin:0 10px 8px;height:34px;border:1px solid var(--mx-cor-borda-campo);border-radius:6px;padding:0 10px;display:flex;align-items:center;color:var(--mx-cor-texto-apoio)}
@@ -125,7 +132,7 @@ const P = {
     nome: 'Macuxi ERP', logo: LOGO.erp, logoPlat: LOGO.erpGrafite, empresa: 'Distribuidora Exemplo Ltda', usuario: 'Ana Souza',
     negocio: [
       { n: 'Início' },
-      { n: 'Cadastros', i: ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Equipe e carteira', 'Filiais', 'Tabelas oficiais'] },
+      { n: 'Cadastros', i: ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Filiais', 'Tabelas oficiais'] },
       { n: 'Vendas', i: ['Pedidos'] },
       { n: 'Faturamento', i: ['Pedidos a faturar', 'Notas fiscais', 'Rejeições', 'Títulos a receber', 'Regras fiscais'] },
     ],
@@ -144,7 +151,6 @@ const P = {
       { n: 'Início' },
       { n: 'Vendas', i: ['Pedidos', 'Roteiro e visitas'] },
       { n: 'Cadastros', i: ['Clientes', 'Produtos', 'Preços e estoque'] },
-      { n: 'Equipe', i: ['Vendedores', 'Promotores'] },
       { n: 'Relatórios' },
     ],
     plataforma: ['Empresas', 'Diagnósticos', 'Frases da carga', 'Equipe Macuxi'],
@@ -205,7 +211,7 @@ function topo(prod, { m, plat }) {
   return `<header class="topo ${plat ? 'plat' : ''}">${m ? '<span class="hamb">☰</span>' : ''}<img src="${plat ? p.logoPlat : p.logo}" alt="${p.nome}">${sl}${usuario}</header>${plat && m ? `<div class="faixa-emp"><span><b>${p.empresa}</b></span><span>▾</span></div>` : ''}`;
 }
 
-const campo = (rot, val, span, o = {}) => `<div class="campo ${o.m6 ? 'm6' : ''} ${o.o1 ? 'o1' : ''}" style="grid-column:span ${span}"><label>${rot}</label><div class="in ${o.sel ? 'sel' : ''}">${val}${o.sel ? '<span>▾</span>' : ''}</div></div>`;
+const campo = (rot, val, span, o = {}) => `<div class="campo ${o.m6 ? 'm6' : ''} ${o.o1 ? 'o1' : ''}" style="grid-column:span ${span}"><label>${rot}</label>${o.txt ? `<div class="txt">${val}</div>` : `<div class="in ${o.sel ? 'sel' : ''}">${val}${o.sel ? '<span>▾</span>' : ''}</div>`}${o.aj ? `<div class="ajuda">${o.aj}</div>` : ''}</div>`;
 const rodape = (estado, botoes) => `<footer class="rodape"><span class="estado">${estado}</span>${botoes.join('')}</footer>`;
 
 function tabelaStatus(m, titulo, sub, linhas, endpPref, opts) {
@@ -236,16 +242,16 @@ function pagina(prod, vp, tela) {
 
   if (tela === 'menu') {
     cfg = { todosAbertos: true, ativo: '' };
-    const mapaErp = `<b>Empresa</b> reúne o que estava em Empresa, Integrações › Macuxi FDV e Sistema do cliente → ERP.<br><b>Acesso</b> reúne Usuários e perfis.<br>O grupo <b>Integrações</b> e o portal <b>/config</b> deixam de existir para a empresa.`;
-    const mapaFdv = `<b>Empresa</b> reúne a aba Empresa e a aba Integração do portal /config.<br><b>Acesso</b> reúne a equipe e os usuários.<br>O portal <b>/config</b> deixa de existir para a empresa.`;
+    const mapaErp = `<b>Empresa</b> reúne o que estava em Empresa, Integrações › Macuxi FDV e Sistema do cliente → ERP.<br><b>Acesso</b> reúne Usuários e perfis; vendedor, supervisor e gerente são usuários, com a hierarquia e a carteira dentro do usuário.<br>O grupo <b>Integrações</b> e o portal <b>/config</b> deixam de existir para a empresa.`;
+    const mapaFdv = `<b>Empresa</b> reúne a aba Empresa e a aba Integração do portal /config.<br><b>Acesso</b> reúne os usuários; vendedor e promotor são perfis, com superior e carteira dentro do usuário. O grupo Equipe deixa de existir.<br>O portal <b>/config</b> deixa de existir para a empresa.`;
     const antes = prod === 'erp'
-      ? [['Empresa › Empresa', 'Empresa › Dados cadastrais'], ['(não existia)', 'Empresa › Licenças'], ['Integrações › Macuxi FDV', 'Empresa › Integração › Conector'], ['Sistema do cliente → ERP', 'Empresa › Integração › API'], ['Usuários e perfis', 'Acesso › Usuários']]
-      : [['/config › Empresa (gaveta)', 'Empresa › Dados cadastrais'], ['(não existia)', 'Empresa › Licenças'], ['/config › Integração via Conector', 'Empresa › Integração › Conector'], ['/config › Integração via API', 'Empresa › Integração › API'], ['/config › Acesso', 'Acesso › Usuários']];
+      ? [['Empresa › Empresa', 'Empresa › Dados cadastrais'], ['(não existia)', 'Empresa › Licenças'], ['Integrações › Macuxi FDV', 'Empresa › Integração › Conector'], ['Sistema do cliente → ERP', 'Empresa › Integração › API'], ['Usuários e perfis', 'Acesso › Usuários'], ['Equipe e carteira (ERP) / Equipe › Vendedores e Promotores (FDV)', 'Acesso › Usuários (perfil + Superior + aba Carteira)']]
+      : [['/config › Empresa (gaveta)', 'Empresa › Dados cadastrais'], ['(não existia)', 'Empresa › Licenças'], ['/config › Integração via Conector', 'Empresa › Integração › Conector'], ['/config › Integração via API', 'Empresa › Integração › API'], ['/config › Acesso', 'Acesso › Usuários'], ['Equipe e carteira (ERP) / Equipe › Vendedores e Promotores (FDV)', 'Acesso › Usuários (perfil + Superior + aba Carteira)']];
     const linhasM = antes.map(([a, b]) => m
       ? `<div class="cartao"><div class="l2"><span>${a}</span></div><div class="l1"><span>→ ${b}</span></div></div>`
       : `<tr><td class="apoio">${a}</td><td>→</td><td><b>${b}</b></td></tr>`).join('');
     const tab = m ? `<section class="bloco"><h3>Para onde foi cada item</h3><div class="cartoes">${linhasM}</div></section>`
-      : `<section class="bloco" style="grid-column:span 8"><h3>Para onde foi cada item</h3><table><thead><tr><th>Antes</th><th></th><th>Agora, no menu</th></tr></thead><tbody>${linhasM}</tbody></table></section>`;
+      : `<section class="bloco" style="grid-column:span 8"><h3>Para onde foi cada item</h3><table class="quebra"><thead><tr><th>Antes</th><th></th><th>Agora, no menu</th></tr></thead><tbody>${linhasM}</tbody></table></section>`;
     const regra = `<section class="bloco" style="grid-column:span 4"><h3>O que muda</h3><div class="corpo"><div class="mapa">${prod === 'erp' ? mapaErp : mapaFdv}</div></div></section>`;
     corpo = `<div class="cab"><h1>Início</h1><span class="apoio">Menu completo, com todos os grupos abertos. No uso, só o grupo da tela atual fica aberto.</span></div><div class="grade">${tab}${regra}</div>`;
   }
@@ -295,22 +301,63 @@ function pagina(prod, vp, tela) {
 
   if (tela === 'usuarios') {
     cfg = { aberto: 'Acesso', ativo: 'Usuários' };
+    // [nome, perfil, superior, gerente, acessa, situação, observação]
     const U = [
-      ['Ana Souza', 'ana@exemplo.com.br', 'Administrador', 'ok', 'Hoje 10:42'],
-      ['Carlos Pereira', 'carlos@exemplo.com.br', 'Gerente', 'ok', 'Hoje 08:15'],
-      ['Marta Lima', 'marta@exemplo.com.br', prod === 'erp' ? 'Faturista' : 'Vendedor', 'ok', '29/11/2026 17:20'],
-      ['João Ribeiro', 'joao@exemplo.com.br', prod === 'erp' ? 'Fiscal' : 'Vendedor', 'ok', '27/11/2026 09:03'],
-      ['Paula Nogueira', 'paula@exemplo.com.br', 'Leitura', 'par', 'Nunca entrou'],
-      ['Rui Almeida', 'rui@exemplo.com.br', prod === 'erp' ? 'Vendedor' : 'Gerente', 'bl', '12/11/2026 14:00'],
+      ['Ana Souza', 'Administrador', '—', '—', true, 'ok', ''],
+      ['Renato Campos', 'Gerente', '—', '—', true, 'ok', ''],
+      ['Carlos Pereira', 'Supervisor', 'Renato Campos', 'Renato Campos', true, 'ok', ''],
+      ['Marta Lima', 'Supervisor', 'Renato Campos', 'Renato Campos', true, 'ok', ''],
+      ['Fulano de Tal', 'Vendedor', 'Carlos Pereira', 'Renato Campos', true, 'ok', ''],
+      ['João Ribeiro', 'Vendedor', 'Marta Lima', 'Renato Campos', true, 'ok', ''],
+      ['Paula Nogueira', 'Vendedor', 'Carlos Pereira', 'Renato Campos', true, 'par', ''],
+      ['Rui Almeida', 'Vendedor', 'Marta Lima', 'Renato Campos', false, 'ok', ''],
     ];
+    const FOCO = 4;
     const sitU = { ok: ['Ativo', 'selo-ok'], par: ['Convite enviado', 'selo-aviso'], bl: ['Bloqueado', 'selo-neutro'] };
-    const menuAcoes = '<div class="menu-acoes"><div class="foco">Duplicar</div><div>Redefinir senha</div><hr><div class="perigo">Bloquear</div><div class="perigo">Excluir</div></div>';
-    const busca = '<div class="busca"><div class="in">Buscar por nome ou e-mail…</div></div>';
+    const menuAcoes = '<div class="menu-acoes"><div class="foco">Duplicar</div><div>Redefinir senha</div><div>Transferir carteira</div><hr><div class="perigo">Bloquear</div><div class="perigo">Excluir</div></div>';
+    const busca = '<div class="busca"><div class="in">Buscar por nome, perfil ou superior…</div></div>';
+    const sim = (v) => (v ? 'Sim' : '<span class="apoio">Não</span>');
     const lista = m
-      ? `<section class="bloco">${busca}<div class="cartoes">${U.map((u, i) => `<div class="cartao"><div class="l1"><span>${u[0]}</span><span class="selo ${sitU[u[3]][1]}">${sitU[u[3]][0]}</span></div><div class="l2"><span>${u[2]}</span><span>${u[4]}</span></div><div class="l3"><button class="btn peq">Editar</button><span class="acoes"><button class="btn peq">Ações ▾</button>${i === 1 ? menuAcoes : ''}</span></div></div>`).join('')}</div></section>`
-      : `<section class="bloco">${busca}<table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th class="fim">Ações</th></tr></thead><tbody>${U.map((u, i) => `<tr><td>${u[0]}</td><td class="apoio">${u[1]}</td><td>${u[2]}</td><td><span class="selo ${sitU[u[3]][1]}">${sitU[u[3]][0]}</span></td><td>${u[4]}</td><td class="fim"><button class="btn peq">Editar</button> <span class="acoes"><button class="btn peq">Ações ▾</button>${i === 1 ? menuAcoes : ''}</span></td></tr>`).join('')}</tbody></table></section>`;
+      ? `<section class="bloco">${busca}<div class="cartoes">${U.map((u, i) => `<div class="cartao"><div class="l1"><span>${u[0]}</span><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></div><div class="l2"><span>Perfil</span><span>${u[1]}</span></div><div class="l2"><span>Superior</span><span>${u[2]}</span></div><div class="l2"><span>Gerente</span><span>${u[3]}</span></div><div class="l2"><span>Acessa o sistema</span><span>${sim(u[4])}</span></div>${u[6] ? `<div class="l2"><span>${u[6]}</span></div>` : ''}<div class="l3"><button class="btn peq">Editar</button><span class="acoes"><button class="btn peq">Ações ▾</button>${i === FOCO ? menuAcoes : ''}</span></div></div>`).join('')}</div></section>`
+      : `<section class="bloco">${busca}<table><thead><tr><th>Nome</th><th>Perfil</th><th>Superior</th><th>Gerente</th><th>Acessa o sistema</th><th>Situação</th><th class="fim">Ações</th></tr></thead><tbody>${U.map((u, i) => `<tr><td>${u[0]}${u[6] ? `<span class="sub">${u[6]}</span>` : ''}</td><td>${u[1]}</td><td>${u[2]}</td><td>${u[3]}</td><td>${sim(u[4])}</td><td><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></td><td class="fim"><button class="btn peq">Editar</button> <span class="acoes"><button class="btn peq">Ações ▾</button>${i === FOCO ? menuAcoes : ''}</span></td></tr>`).join('')}</tbody></table></section>`;
     corpo = `<div class="cab"><h1>Usuários</h1></div>${lista}`;
     foot = rodape('', ['<button class="btn prin">+ Novo</button>']);
+  }
+
+  if (tela.startsWith('usuario-')) {
+    cfg = { aberto: 'Acesso', ativo: 'Usuários' };
+    const aba = tela === 'usuario-dados' ? 0 : tela === 'usuario-hier' ? 1 : 2;
+    const abas = `<div class="abas" role="tablist">${['Dados e acesso', 'Hierarquia', 'Carteira'].map((t, i) => `<span class="${i === aba ? 'ativa' : ''}">${t}</span>`).join('')}</div>`;
+    let conteudo = '';
+    if (aba === 0) {
+      const r1 = campo('Nome', 'Fulano de Tal', 6) + campo('E-mail', 'fulano@exemplo.com.br', 6);
+      const r2 = campo('Perfil', 'Vendedor', 5, { sel: true, m6: true }) + campo('Telefone', '(92) 99100-0000', 3, { m6: true }) + campo('Acessa o sistema', 'Sim', 2, { sel: true, m6: true, aj: 'Usa 1 licença.' }) + campo('Situação', 'Ativo', 2, { sel: true, m6: true });
+      conteudo = `<section class="bloco"><div class="corpo"><div class="campos">${r1}${r2}</div></div></section>`;
+    }
+    if (aba === 1) {
+      const H = [['12/10/2026', 'Marta Lima → Carlos Pereira', 'Ana Souza'], ['18/05/2026', '— → Marta Lima', 'Ana Souza'], ['18/05/2026', 'Criado (Vendedor)', 'Ana Souza']];
+      const esq = `<section class="bloco" style="grid-column:span 6"><div class="corpo"><div class="campos">${campo('Superior imediato', 'Carlos Pereira', 8, { sel: true })}${campo('Gerente', 'Renato Campos', 4, { txt: true })}</div></div></section>`;
+      const tab = m
+        ? `<div class="cartoes">${H.map((h) => `<div class="cartao"><div class="l1"><span>${h[1]}</span></div><div class="l2"><span>${h[0]}</span><span>${h[2]}</span></div></div>`).join('')}</div>`
+        : `<table class="quebra"><thead><tr><th>Quando</th><th>Superior (de → para)</th><th>Quem alterou</th></tr></thead><tbody>${H.map((h) => `<tr><td>${h[0]}</td><td>${h[1]}</td><td>${h[2]}</td></tr>`).join('')}</tbody></table>`;
+      conteudo = `<div class="grade">${esq}<section class="bloco" style="grid-column:span 6"><h3>Histórico</h3>${tab}</section></div>`;
+    }
+    if (aba === 2) {
+      const C = [['10231', 'Mercadinho Boa Esperança', 'Manaus/AM', 'ok'], ['10244', 'Supermercado Rio Negro', 'Manaus/AM', 'ok'], ['10298', 'Padaria Pão Dourado', 'Manaus/AM', 'ok'], ['10317', 'Mini Box Compensa', 'Manaus/AM', 'par'], ['10352', 'Atacadão Amazonas Norte', 'Manacapuru/AM', 'ok'], ['10389', 'Bar do Zé', 'Iranduba/AM', 'ok']];
+      const seloC = (k) => (k === 'par' ? '<span class="selo selo-neutro">Bloqueado</span>' : '');
+      const H = [['03/11/2026', 'Recebeu de Rui Almeida', '12'], ['15/09/2026', 'Recebeu de João Ribeiro', '5'], ['18/05/2026', 'Passou para Paula Nogueira', '3']];
+      const busca = '<div class="busca"><div class="in">Buscar cliente…</div></div>';
+      const tabC = m
+        ? `<div class="cartoes">${C.map((c) => `<div class="cartao"><div class="l1"><span>${c[1]}</span>${seloC(c[3])}</div><div class="l2"><span class="mono">${c[0]}</span><span>${c[2]}</span></div></div>`).join('')}</div>`
+        : `<table><thead><tr><th>Código</th><th>Cliente</th><th>Cidade/UF</th><th>Situação</th></tr></thead><tbody>${C.map((c) => `<tr><td class="mono">${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>${seloC(c[3])}</td></tr>`).join('')}</tbody></table>`;
+      const esq = `<section class="bloco" style="grid-column:span 8"><h3>Clientes (14)</h3>${busca}${tabC}<div class="barra"><span class="apoio">6 de 14</span><button class="btn dir">Transferir carteira</button></div></section>`;
+      const tabH = m
+        ? `<div class="cartoes">${H.map((h) => `<div class="cartao"><div class="l1"><span>${h[1]}</span></div><div class="l2"><span>${h[0]}</span><span>${h[2]} clientes</span></div></div>`).join('')}</div>`
+        : `<table class="quebra"><thead><tr><th>Quando</th><th>Movimento</th><th class="n">Clientes</th></tr></thead><tbody>${H.map((h) => `<tr><td>${h[0]}</td><td>${h[1]}</td><td class="n">${h[2]}</td></tr>`).join('')}</tbody></table>`;
+      conteudo = `<div class="grade">${esq}<section class="bloco" style="grid-column:span 4"><h3>Histórico</h3>${tabH}</section></div>`;
+    }
+    corpo = `<div class="cab"><h1>Fulano de Tal</h1></div>${abas}${conteudo}`;
+    foot = rodape('', ['<button class="btn">Descartar</button>', '<button class="btn prin">Salvar</button>']);
   }
 
   if (tela === 'plataforma') {
@@ -340,7 +387,7 @@ function pagina(prod, vp, tela) {
 }
 
 // ---------------------------------------------------------------- execução
-const TELAS = [['menu', '1-menu'], ['dados', '2-dados-cadastrais'], ['licencas', '3-licencas'], ['api', '4-integracao-api'], ['conector', '5-integracao-conector'], ['usuarios', '6-acesso-usuarios'], ['plataforma', '7-plataforma-time-macuxi']];
+const TELAS = [['menu', '1-menu'], ['dados', '2-dados-cadastrais'], ['licencas', '3-licencas'], ['api', '4-integracao-api'], ['conector', '5-integracao-conector'], ['usuarios', '6-acesso-usuarios'], ['plataforma', '7-plataforma-time-macuxi'], ['usuario-dados', '8-usuario-dados-acesso'], ['usuario-hier', '9-usuario-hierarquia'], ['usuario-cart', '10-usuario-carteira']];
 const VPS = [['erp', 'erp-1366', 1366, 768, 'd'], ['erp', 'erp-1920', 1920, 1080, 'd'], ['fdv', 'fdv-1366', 1366, 768, 'd'], ['fdv', 'fdv-390', 390, 844, 'm']];
 mkdirSync('html', { recursive: true });
 const b = await chromium.launch();
