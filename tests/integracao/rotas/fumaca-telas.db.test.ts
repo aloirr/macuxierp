@@ -26,7 +26,7 @@ import { clienteValido, filialValida, produtoValido } from '../../../modules/cad
 import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
-import { ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
+import { ROTAS_NOTIFICACOES, ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
 import { API_REGRA } from '../../../apps/web/src/lib/telas/fiscal';
 import { PAGINAS_REGISTRADAS } from '../../../apps/web/src/lib/paginas';
 import { telaDaRota } from '../../../apps/web/src/lib/telas';
@@ -236,6 +236,10 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `log da carga na aba Integração (${e})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log.replace(':entidade', e)}` })),
   { origem: 'aba Cargas do /config', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.situacao}` },
   ...ENTIDADES_CARGA_PORTAL.map((c) => ({ origem: `modelo da carga (${c})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.modelo.replace(':cadastro', c)}` })),
+  // T-0153: o sino do BKO e a tela Notificações do /config leem do contrato (a API já está no main). Vêm daqui, e não só da
+  // varredura, para o fumaca-rotas.json ser o mesmo antes e depois do PR do shell (engenheiro-apps).
+  { origem: 'sino e lista de notificações do BKO (ROTAS_NOTIFICACOES.listar, T-0153)', caminho: ROTAS_NOTIFICACOES.listar.caminho },
+  { origem: 'publicações de notificação do /config (ROTAS_NOTIFICACOES.publicacoes, T-0153)', caminho: ROTAS_NOTIFICACOES.publicacoes.caminho },
 ];
 
 // ---------------------------------------------------------------- 3. a lista
