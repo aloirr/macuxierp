@@ -11,6 +11,8 @@ import { ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@ma
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { apiItensPreco } from '@macuxierp/cadastros/web';
 import type { Opcao } from '@/lib/descritor/fontes';
+import { rotuloDoValor, mapaDeOpcoes } from '@/lib/descritor/busca';
+import { SeletorBusca } from '@/components/descritor/seletor-busca';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { escrever } from '@/lib/acoes-cliente';
@@ -19,8 +21,15 @@ import { novaChave } from '@/lib/telas/comum';
 
 type Campo = 'filial_id' | 'produto_id' | 'preco_centavos' | 'desconto_maximo_bp';
 
-export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, perfil, voltar, proxima, rota }: {
-  tabelaId: string; iniciais: readonly LinhaPreco[]; filiais: readonly Opcao[]; produtos: readonly Opcao[]; perfil: Perfil; voltar: string; proxima: string | null; rota: string;
+const FONTE_FILIAIS = '/v1/cadastros/filiais';
+const FONTE_PRODUTOS = '/v1/cadastros/produtos';
+
+/**
+ * `filiais`: lista curta mais as filiais das linhas. `produtos`: só os produtos das linhas da página (por id, T-0150), nunca a lista inteira:
+ * a escolha de outro produto é por busca. `falhou`: a consulta por id falhou, então a linha diz que não carregou em vez de "removido".
+ */
+export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou = { filiais: false, produtos: false }, perfil, voltar, proxima, rota }: {
+  tabelaId: string; iniciais: readonly LinhaPreco[]; filiais: readonly Opcao[]; produtos: readonly Opcao[]; falhou?: { filiais: boolean; produtos: boolean }; perfil: Perfil; voltar: string; proxima: string | null; rota: string;
 }) {
   const router = useRouter();
   const [linhas, setLinhas] = useState<LinhaPreco[]>([...iniciais]);
@@ -30,6 +39,9 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, perfil,
   const [ocupado, setOcupado] = useState(false);
   const chave = useRef<EstadoChave | null>(null);
   const contador = useRef(0);
+  // Rótulos dos produtos conhecidos: os da página e os que a pessoa escolhe na busca (a linha nova mostra o nome logo depois de escolher).
+  const [rotulosProduto, setRotulosProduto] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes(produtos));
+  const rotulosFilial = mapaDeOpcoes(filiais);
 
   const trocar = (k: string, campo: Campo, v: string) => setLinhas((ls) => ls.map((l) => (l.chave === k ? { ...l, [campo]: v } : l)));
   const nova = () => setLinhas((ls) => [...ls, linhaVazia(`nova-${++contador.current}`)]);
@@ -64,20 +76,32 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, perfil,
       {celulaErro(l, c) && <span className="erro-campo">{celulaErro(l, c)}</span>}
     </>
   );
-  const seletor = (l: LinhaPreco, c: 'filial_id' | 'produto_id', rotulo: string, opcoes: readonly Opcao[]) => (
+  const erroDe = (l: LinhaPreco, c: Campo) => celulaErro(l, c) && <span className="erro-campo">{celulaErro(l, c)}</span>;
+  const seletorFilial = (l: LinhaPreco) => (
     <>
-      <select aria-label={`${rotulo}, linha ${linhas.indexOf(l) + 1}`} value={l[c]} onChange={(e) => trocar(l.chave, c, e.target.value)} aria-invalid={celulaErro(l, c) ? true : undefined}>
+      <select aria-label={`Filial, linha ${linhas.indexOf(l) + 1}`} value={l.filial_id} onChange={(e) => trocar(l.chave, 'filial_id', e.target.value)} aria-invalid={celulaErro(l, 'filial_id') ? true : undefined}>
         <option value="">Selecione</option>
-        {/* o item gravado de uma opção fora das 200 primeiras continua visível */}
-        {l[c] !== '' && !opcoes.some((o) => o.valor === l[c]) && <option value={l[c]}>{l[c]}</option>}
-        {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+        {/* a filial gravada que a lista não traz continua com nome (consulta por id), nunca com o UUID */}
+        {l.filial_id !== '' && !rotulosFilial.has(l.filial_id) && <option value={l.filial_id}>{rotuloDoValor(FONTE_FILIAIS, l.filial_id, rotulosFilial, falhou.filiais)}</option>}
+        {filiais.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
       </select>
-      {celulaErro(l, c) && <span className="erro-campo">{celulaErro(l, c)}</span>}
+      {erroDe(l, 'filial_id')}
+    </>
+  );
+  const seletorProduto = (l: LinhaPreco) => (
+    <>
+      <SeletorBusca
+        fonte={FONTE_PRODUTOS} rotulo={`Produto, linha ${linhas.indexOf(l) + 1}`} valor={l.produto_id}
+        rotuloDoValor={rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos)}
+        aoEscolher={(v, r) => { if (v !== '') setRotulosProduto((m) => new Map(m).set(v, r)); trocar(l.chave, 'produto_id', v); }}
+        invalido={Boolean(celulaErro(l, 'produto_id'))}
+      />
+      {erroDe(l, 'produto_id')}
     </>
   );
   const colunas: ColunaTabela<LinhaPreco>[] = [
-    { id: 'filial_id', titulo: 'Filial', celula: (l) => seletor(l, 'filial_id', 'Filial', filiais) },
-    { id: 'produto_id', titulo: 'Produto', celula: (l) => seletor(l, 'produto_id', 'Produto', produtos) },
+    { id: 'filial_id', titulo: 'Filial', celula: seletorFilial },
+    { id: 'produto_id', titulo: 'Produto', celula: seletorProduto },
     { id: 'preco_centavos', titulo: 'Preço (R$)', tipo: 'numero', celula: (l) => campo(l, 'preco_centavos', 'Preço em reais', { inputMode: 'decimal' }) },
     { id: 'desconto_maximo_bp', titulo: 'Desconto máximo (%)', tipo: 'numero', celula: (l) => campo(l, 'desconto_maximo_bp', 'Desconto máximo em porcentagem', { inputMode: 'decimal' }) },
     {

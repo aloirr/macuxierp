@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
+import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
 import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { errosForaDoFormulario, nomesVisiveis, resultadoSemDuplicar, temErros } from '@/lib/descritor/formulario';
@@ -14,6 +15,7 @@ import type { Perfil } from '@macuxierp/platform-sdk';
 import type { CampoFormulario, ErrosFormulario, ItemFormulario, TelaFormulario, ValoresFormulario } from '@/lib/descritor/tipos';
 import { PainelSegredo } from './painel-segredo';
 import { useJanela } from './janela-cadastro';
+import { SeletorBusca } from './seletor-busca';
 import { escrever } from '@/lib/acoes-cliente';
 
 /** Endereço em duas linhas de 12 colunas (padrão de mercado): CEP 2 + Logradouro 8 + Número 2; Complemento 3 + Bairro 3 + Município 4 + UF 2. Única fonte da largura dos campos end_*: a regex de larguraDoCampo não decide o endereço. */
@@ -42,24 +44,34 @@ function larguraBase(c: { nome: string; tipo: string; colunas?: number }): strin
   return '';
 }
 
-/** Seletor de opções (cadastro ou lista fixa) com o estilo de campo. */
-function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro, obrigatorio }: { id: string; rotulo: string; largura?: string; valor: string; opcoes: readonly Opcao[]; onChange: (v: string) => void; erro?: string; obrigatorio?: boolean }) {
+/**
+ * Seletor de opções (cadastro ou lista fixa) com o estilo de campo. Cadastro grande (produto, cliente) usa a busca com sugestões (T-0150) em vez da lista de 200;
+ * o valor gravado que a lista não traz mostra o nome (consulta por id) ou "removido", nunca o UUID.
+ */
+function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro, obrigatorio, fonte, rotulos, lembrar, falhou }: { id: string; rotulo: string; largura?: string; valor: string; opcoes: readonly Opcao[]; onChange: (v: string) => void; erro?: string; obrigatorio?: boolean; fonte?: string; rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean }) {
+  const descreve = erro ? `${id}-erro` : undefined;
   return (
     <label className={`campo${largura}`} htmlFor={id}>
       <span>{rotulo}{obrigatorio ? ' *' : ''}</span>
-      <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}>
-        <option value="">Selecione</option>
-        {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
-      </select>
+      {fonte && fonteComBusca(fonte) ? (
+        <SeletorBusca id={id} fonte={fonte} rotulo={rotulo} valor={valor} rotuloDoValor={rotuloDoValor(fonte, valor, rotulos, falhou)} invalido={Boolean(erro)} descritoPor={descreve}
+          aoEscolher={(v, r) => { if (v !== '') lembrar(v, r); onChange(v); }} />
+      ) : (
+        <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} aria-invalid={erro ? true : undefined} aria-describedby={descreve}>
+          <option value="">Selecione</option>
+          {valor !== '' && !opcoes.some((o) => o.valor === valor) && <option value={valor}>{rotuloDoValor(fonte ?? '', valor, rotulos, falhou)}</option>}
+          {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+        </select>
+      )}
       {erro && <span id={`${id}-erro`} className="erro-campo">{erro}</span>}
     </label>
   );
 }
 
 /** Formulário genérico: campos do descritor, seletores lidos do cadastros (opções vêm do servidor) e itens. A API revalida. */
-export function FormularioGenerico({ rota, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, de, somenteLeitura = false }: { /** Valores do registro de origem (Duplicar, `?de=`), já sem os campos únicos; `de` é o id da origem e entra na `key`: trocar de origem remonta o formulário. */ copia?: ValoresFormulario; de?: string; somenteLeitura?: boolean; rota: string; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos?: readonly CampoFormulario[]; aberto?: Aberto }) {
+export function FormularioGenerico({ rota, opcoes, produtos, falhou = false, errosIniciais, perfil, campos, aberto, copia, de, somenteLeitura = false }: { /** Valores do registro de origem (Duplicar, `?de=`), já sem os campos únicos; `de` é o id da origem e entra na `key`: trocar de origem remonta o formulário. */ copia?: ValoresFormulario; de?: string; somenteLeitura?: boolean; rota: string; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; /** A consulta por id dos valores gravados falhou: o rótulo ausente diz que não carregou, não que foi removido. */ falhou?: boolean; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos?: readonly CampoFormulario[]; aberto?: Aberto }) {
   const tela = telaFormulario(rota);
-  return tela ? <Formulario key={aberto?.versao ?? (de ? `de-${de}` : 'novo')} tela={tela} opcoes={opcoes} produtos={produtos} errosIniciais={errosIniciais} perfil={perfil} campos={perfil && tela.camposDoPerfil ? tela.camposDoPerfil(perfil) : (campos ?? tela.campos)} aberto={aberto} copia={copia} somenteLeitura={somenteLeitura} /> : <p className="erro" role="alert">Formulário não encontrado.</p>;
+  return tela ? <Formulario key={aberto?.versao ?? (de ? `de-${de}` : 'novo')} tela={tela} opcoes={opcoes} produtos={produtos} falhou={falhou} errosIniciais={errosIniciais} perfil={perfil} campos={perfil && tela.camposDoPerfil ? tela.camposDoPerfil(perfil) : (campos ?? tela.campos)} aberto={aberto} copia={copia} somenteLeitura={somenteLeitura} /> : <p className="erro" role="alert">Formulário não encontrado.</p>;
 }
 
 /** Registro aberto na edição: valores iniciais, o original (para o diff do PATCH) e o id. */
@@ -81,11 +93,14 @@ function SairDoFormulario({ rotulo, destino }: { rotulo: string; destino: string
   return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{rotulo}</Link>;
 }
 
-function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
+function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; falhou: boolean; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
   const janela = useJanela();
   const idForm = useId();
   const [valores, setValores] = useState<ValoresFormulario>(aberto?.valores ?? copia ?? {});
+  // Rótulos conhecidos (valor → nome): os das opções carregadas e os que a pessoa escolhe na busca. O UUID nunca vai à tela.
+  const [rotulos, setRotulos] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes([...Object.values(opcoes).flat(), ...produtos]));
+  const lembrar = (v: string, r: string) => setRotulos((m) => new Map(m).set(v, r));
   const [itens, setItens] = useState<ItemLinha[]>(() => {
     const t = tela.itens;
     if (!t) return [];
@@ -140,7 +155,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
     const visiveis = campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores));
     const texto = (c: CampoFormulario): string => {
       const v = valores[c.nome] ?? '';
-      if (c.tipo === 'cadastro') return (opcoes[c.nome] ?? []).find((o) => o.valor === v)?.rotulo ?? v;
+      if (c.tipo === 'cadastro') return rotuloDoValor(c.fonte ?? '', v, rotulos, falhou);
       if (c.tipo === 'selecao') return (c.opcoes ?? []).find((o) => o.valor === v)?.rotulo ?? v;
       return v;
     };
@@ -149,7 +164,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
         <dl className="dados">
           {visiveis.map((c) => <div key={c.nome} className={c.tipo === 'area' ? 'dado-linha-inteira' : undefined}><dt>{c.rotulo}</dt><dd>{texto(c) || '—'}</dd></div>)}
         </dl>
-        {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
+        {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
         <BarraDoFormulario>
           <SairDoFormulario rotulo={janela ? 'Fechar' : 'Voltar'} destino={destinoAoSair} />
         </BarraDoFormulario>
@@ -165,7 +180,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
         const id = `campo-${c.nome}`;
         if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
           const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
-          return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} />;
+          return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} />;
         }
         return (
           <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>
@@ -176,7 +191,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
           </label>
         );
       })}
-      {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
+      {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
       {tela.itens?.totalTexto && <p className="total-pedido" aria-live="polite">Total do pedido: <span data-testid="total-pedido">{tela.itens.totalTexto(itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' }))}</span></p>}
       <BarraDoFormulario>
         <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
@@ -191,7 +206,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
 }
 
 /** Itens do pedido na `FormularioItens` da ui: erros do módulo (`itens.N.campo`) viram mensagem da linha. */
-function Itens({ tela, itens, produtos, onChange, erros, temErroExterno, desabilitado = false }: { desabilitado?: boolean; tela: NonNullable<TelaFormulario['itens']>; itens: ItemLinha[]; produtos: readonly Opcao[]; onChange: (i: ItemLinha[]) => void; erros: ErrosFormulario; temErroExterno: boolean }) {
+function Itens({ tela, itens, produtos: _produtos, rotulos, lembrar, falhou, onChange, erros, temErroExterno, desabilitado = false }: { rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean; desabilitado?: boolean; tela: NonNullable<TelaFormulario['itens']>; itens: ItemLinha[]; produtos: readonly Opcao[]; onChange: (i: ItemLinha[]) => void; erros: ErrosFormulario; temErroExterno: boolean }) {
   const porLinha: Record<string, string> = {};
   for (const [k, m] of Object.entries(erros)) {
     const n = /^itens\.(\d+)\./.exec(k)?.[1];
@@ -216,10 +231,8 @@ function Itens({ tela, itens, produtos, onChange, erros, temErroExterno, desabil
         erros={porLinha}
         legenda="Itens do pedido"
         renderSeletorProduto={({ valor, aoEscolher, rotulo, desabilitado }) => (
-          <select className="entrada" aria-label={rotulo} disabled={desabilitado} value={valor ?? ''} onChange={(e) => aoEscolher(e.target.value || null)}>
-            <option value="">Selecione</option>
-            {produtos.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
-          </select>
+          <SeletorBusca fonte={tela.fonte} rotulo={rotulo} valor={valor ?? ''} desabilitado={desabilitado} rotuloDoValor={rotuloDoValor(tela.fonte, valor ?? '', rotulos, falhou)}
+            aoEscolher={(v, r) => { if (v !== '') lembrar(v, r); aoEscolher(v || null); }} />
         )}
       />
     </div>
