@@ -13,15 +13,15 @@ Só simulação (HTML + tokens do `packages/ui`); a tela não foi implementada. 
 
 ## Lista de pedidos
 
-Imagens `lista-1366.png` e `lista-390.png` (2x). Fonte: `lista.html`, `lista.css` (soma-se a `base.css` e `pedido.css`).
+Imagens `lista-1366.png` (posição inicial da rolagem), `lista-1366-rolada.png` (rolada até o fim) e `lista-390.png` (2x). Fonte: `lista.html`, `lista.css` (soma-se a `base.css` e `pedido.css`).
 
-- **Colunas (1366, as 14 cabem, sem rolagem):** Filial, Número, Data, Cód. cliente, Cliente, Cód. vendedor, Vendedor, Vlr. tabela, Financ., Ajuste, Total, Condição, Situação e Ações (Editar e Ações ▾). Os quatro valores levam "R$" no cabeçalho e só o número na célula. Textos longos quebram em duas linhas em vez de cortar.
+- **Colunas (18):** Filial, Número, Data, Cód. cliente, Cliente, Cód. vendedor, Vendedor, Vlr. tabela, Financ. %, Financ. R$, Desc. %, Desc. R$, Acrésc. %, Acrésc. R$, Total, Condição, Situação e Ações. O "%" e o "R$" ficam na 2ª linha do cabeçalho, sem repetir nas células. Fonte tabular no menor tamanho de texto do token. **Em 1366 não cabe: a tabela rola na horizontal dentro do cartão, com Filial, Número e Cliente fixos à esquerda**; nada é cortado nem vaza do cartão.
 - **Vlr. tabela:** soma dos itens (quantidade × preço de tabela puro), sem financeiro, desconto ou acréscimo. O nome da tabela só aparece no detalhe.
-- **Financ.:** efeito em R$ do % do prazo sobre os itens, Σ quantidade × (preço base − preço de tabela); sem financeiro, "—".
-- **Total:** **Valor tabela + Financeiro + Ajuste = Total** em toda linha (RN-PED-10). Conferência: 000191 980,00 + 19,60 − 49,98 = 949,62; 000185 8.000,00 + 160,00 − 244,80 = 7.915,20; 000183 500,00 − 41,00 (desconto de item) = 459,00.
+- **Financ. %:** % do prazo, com sinal ("+2,00"). **Financ. R$:** efeito em R$ sobre os itens, Σ quantidade × (preço base − preço de tabela), com sinal; sem financeiro, "—".
+- **Desc. R$** = desconto dos itens + desconto do pedido. **Desc. %** = Desc. R$ ÷ (Vlr. tabela + Financ. R$), 2 casas. **Acrésc. R$** e **Acrésc. %** seguem o mesmo cálculo. Desc. e Acrésc. sem sinal (a coluna já diz qual é); vazio mostra "—".
+- **Total:** **Vlr. tabela + Financ. R$ − Desc. R$ + Acrésc. R$ = Total** em toda linha (RN-PED-10). Conferência: 000191 980,00 + 19,60 − 49,98 = 949,62 (5,00% de 999,60); 000190 1.320,00 + 20,00 = 1.340,00 (1,52%); 000188 5.600,00 − 140,00 = 5.460,00 (2,50%); 000185 8.000,00 + 160,00 − 244,80 = 7.915,20 (3,00% de 8.160,00); 000184 1.000,00 + 20,00 = 1.020,00 (2,00%); 000183 500,00 − 41,00 (desconto de item) = 459,00 (8,20%).
 - **Filtros no topo (12 colunas):** De e Até em 2 colunas cada, Filial em 2, Situação e Vendedor em 3 (no 390 px: Filial e Situação lado a lado, Vendedor em largura cheia); seletores em ordem alfabética.
 - **Linha:** Editar à vista e Ações ▾ no fim (Duplicar, Faturar, Cancelar pedido). Ordem por data, a mais nova primeiro.
 - **Situação:** selo (Em análise, Aprovado, Aguardando faturamento, Faturado, Cancelado). Divergência de total do FDV (RN-PED-11): selo "⚠ Total" ao lado da situação.
-- **Ajuste:** em R$, com sinal ("−49,98", "+20,00") ou "—"; soma o desconto dos itens com o desconto ou acréscimo do pedido. Sem %: a quebra fica no Resumo do pedido.
 - **Rodapé da página:** só "+ Novo pedido" (regra 12).
 - **390 px:** Filial e Número fixos à esquerda; as demais colunas rolam para o lado (a imagem mostra o começo da rolagem).
