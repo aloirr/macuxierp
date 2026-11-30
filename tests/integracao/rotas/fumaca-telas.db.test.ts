@@ -255,13 +255,6 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'publicações de notificação do /config (ROTAS_NOTIFICACOES.publicacoes, T-0153)', caminho: ROTAS_NOTIFICACOES.publicacoes.caminho },
 ];
 
-/**
- * T-0151: a tela "Equipe e carteira" (`/cadastros/equipe`) sai do web e o fim-equipe do cadastros tira as rotas dela. Os GETs
- * que só ela chama ficam OPCIONAIS: saem do JSON da fumaça de produção nos dois estados (com e sem a tela) e, enquanto o web
- * ainda os chamar, continuam na fumaça da API real abaixo (a lista `CASOS` vem da varredura de agora).
- */
-const OPCIONAIS_EQUIPE: ReadonlySet<string> = new Set(['/v1/cadastros/vendedores', '/v1/cadastros/vendedores/:id', '/v1/cadastros/vendedores/exportar']);
-
 // ---------------------------------------------------------------- 3. a lista
 
 const VARREDURA = varrer();
@@ -301,7 +294,7 @@ function origemDe(caminho: string): Origem | undefined {
   if (CAMINHOS.has(lista)) return { tipo: 'lista', de: `GET ${lista}`, campo: 'itens[0].id' };
   return { tipo: 'ficticio' };
 }
-const ROTAS_DO_JSON = CASOS.filter(({ caminho }) => !OPCIONAIS_EQUIPE.has(caminho)).map(({ caminho }) => {
+const ROTAS_DO_JSON = CASOS.map(({ caminho }) => {
   const origem = origemDe(caminho);
   return {
     metodo: 'GET',

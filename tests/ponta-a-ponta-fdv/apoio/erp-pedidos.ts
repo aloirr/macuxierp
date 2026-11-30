@@ -115,7 +115,7 @@ export interface ApiDoKit<K extends string> {
 }
 
 /**
- * Massa mínima para o ERP receber um pedido do kit: filial, condição 30/60, vendedor, cliente e produto com as chaves do
+ * Massa mínima para o ERP receber um pedido do kit: filial, condição 30/60, vendedor (usuário sem acesso), cliente e produto com as chaves do
  * kit, pela API (perfil administrador), e o sinal da busca de pedidos. `enderecos`: os do cliente do kit (padrão: só o
  * principal). Devolve também o `post` para a massa a mais de cada teste. Dados fictícios.
  */
@@ -133,7 +133,8 @@ export async function semearKitPedidos<K extends string>(
   };
   const filial = await post('/v1/cadastros/filiais', filialValida());
   await post('/v1/cadastros/condicoes-pagamento', { codigo: '30/60', descricao: '30 e 60 dias', forma_tpag: '15', prazos_dias: [30, 60], prazo_medio_dias: 45, external_id: kit.prazo });
-  await post('/v1/cadastros/vendedores', { codigo: 'V1', nome: 'Vendedor Um', filial_id: filial, external_id: kit.vendedor });
+  // T-0151 (ADR 0025): o vendedor nasce como usuário sem acesso; a projeção do core cria o `cadastros.vendedor` com o mesmo id e o external_id.
+  await post('/v1/core/usuarios', { nome: 'Vendedor Um', perfil: 'vendedor', acessa_sistema: false, filial_ids: [filial], external_id: kit.vendedor });
   const clienteKit = await post('/v1/cadastros/clientes', clienteValido(filial, { external_id: kit.cliente, enderecos: o.enderecos ?? [{ ...ENDERECO_AM, tipo: 'principal' }] }));
   const produtoKit = await post('/v1/cadastros/produtos', produtoValido({ cest: '0300700', external_id: kit.produto }));
   await api.b.admin.query('INSERT INTO integracao_fdv.sinal (tenant_id, proxima_busca_pedidos_em) VALUES ($1, $2)', [api.t[apelido], relogio.agora()]);
