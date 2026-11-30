@@ -32,3 +32,4 @@
 2026-11-30 — T-0151 — H3/H4/H5 registradas na tarefa e no doc 03 (RN-CORE-43 a 47, RN-CAD-21 e 22, matriz com supervisor e administrativo)
 2026-11-30 — T-0153 — tarefa aberta (sino e rodapé legal), item tirado do backlog, quadro atualizado
 2026-11-30 — T-0150 — tarefa criada e no quadro (v0.3.37); entrega: #1160 (ids), #1161 (apps) e #1191 (testes)
+2026-11-30 — T-0153 — RN-CORE-48 a 51 no doc 03; tarefa em teste; quadro com os PRs no main e o lote de 🟡

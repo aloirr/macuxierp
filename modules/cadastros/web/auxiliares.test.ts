@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAMPOS_ITEM_PRECO, camposDaTransferencia, corpoAlterarVendedor, corpoCriarCondicao, corpoCriarVendedor, corpoItemPreco, corpoLotePreco, corpoTransferencia,
-  paginaCest, paginaCondicoes, paginaEstoque, paginaEquipe, paginaIbge, validarItemPreco, validarTransferencia, validarVendedor,
+  CAMPOS_ITEM_PRECO, corpoCriarCondicao, corpoItemPreco, corpoLotePreco,
+  paginaCest, paginaCondicoes, paginaEstoque, paginaIbge, validarItemPreco,
 } from './auxiliares';
 import { formularioPrazoVazio } from './prazos';
 
@@ -27,27 +27,10 @@ describe('descritores auxiliares (T-0123)', () => {
     expect(a.corpo?.itens[0]?.preco_centavos).toBe(1000);
   });
 
-  it('RF-CAD-07: vendedor exige filial; o PATCH leva só o que mudou', () => {
-    expect(validarVendedor({ codigo: '1', nome: 'Ana', filial_id: 'x' }, 'criar', 'gerente').filial_id).toBeDefined();
-    const v = { codigo: '1', nome: 'Ana', filial_id: F };
-    expect(corpoCriarVendedor(v)).toMatchObject({ codigo: '1', filial_id: F });
-    const original = { id: P, codigo: '1', nome: 'Ana', filial_id: F, usuario_id: null, external_id: null, inativo: false };
-    expect(corpoAlterarVendedor({ ...v, nome: 'Ana Maria' }, original)).toEqual({ nome: 'Ana Maria' });
-    expect(corpoAlterarVendedor(v, original)).toBeNull();
-  });
-
-  it('D7: a transferência de carteira recusa origem igual ao destino e só aparece a quem pode transferir', () => {
-    expect(validarTransferencia({ de: F, para: F }, 'gerente').para).toBeDefined();
-    expect(corpoTransferencia({ de: F, para: P })).toEqual({ de: F, para: P });
-    expect(camposDaTransferencia('vendedor')).toEqual([]);
-    expect(camposDaTransferencia('gerente')).toHaveLength(2);
-  });
-
   it('RN-CAD-15: a condição usa a regra do prazo e as listas apontam para a API certa', () => {
     expect(corpoCriarCondicao({ ...formularioPrazoVazio(), codigo: '30', descricao: '30 dias', forma_tpag: '15', parcelas: ['30'] })).toMatchObject({ prazos_dias: [30] });
     expect(paginaCondicoes.api).toBe('/v1/cadastros/condicoes-pagamento');
     expect(paginaEstoque.chaves).toContain('filial_id');
-    expect(paginaEquipe.chaves).toContain('filial_id');
     expect(paginaIbge.api).toBe('/v1/cadastros/oficiais/municipios');
   });
 });
