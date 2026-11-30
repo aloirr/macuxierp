@@ -5,7 +5,11 @@ import {
   ATRASO_SINAL_FDV_MS,
   CADASTRO_ZERAR_POR_ENTIDADE_FDV,
   CAMINHOS_INTEGRACAO_FDV_TENANT,
+  EnvioLogFdv,
+  ErroLoteFdv,
+  ErrosLoteFdvPlataforma,
   InativacaoZerarFdv,
+  JANELA_CARGA_MINUTOS,
   LIMITE_ERROS_LOG_FDV,
   LIMITE_RECEBIDOS_LOG_FDV,
   LogCadastroFdvPlataforma,
@@ -15,6 +19,8 @@ import {
   ROTULO_ORIGEM_ENVIO_FDV,
   ROTULO_SITUACAO_ENVIO_FDV,
   RespostaReprocessarFdv,
+  ResumoCadastroFdv,
+  ResumoCadastrosFdv,
   SITUACOES_REGISTRO_FDV,
   situacaoConectorFdv,
 } from './portal-integracao-operacao';
@@ -111,6 +117,87 @@ describe('Log por cadastro (R-20261124-085515, ADR 0013)', () => {
   });
 });
 
+describe('Tela por cadastro e Ver erros por lote no /config (T-0145a, RN-INF-14, emenda da ADR 0013)', () => {
+  const LOTE = '2f1e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
+  const envioAntigo = { em: LIDO, origem: 'ciclo', situacao: 'com_erros', registros: 10, com_erro: 2 };
+
+  it('EnvioLogFdv: o envio antigo continua válido; id e aceitos são opcionais e aceitos não passa dos registros', () => {
+    expect(EnvioLogFdv.parse(envioAntigo)).toEqual(envioAntigo);
+    const novo = { ...envioAntigo, id: LOTE, aceitos: 8 };
+    expect(EnvioLogFdv.parse(novo)).toEqual(novo);
+    expect(EnvioLogFdv.parse({ ...envioAntigo, aceitos: null }).aceitos).toBeNull();
+    expect(EnvioLogFdv.safeParse({ ...novo, aceitos: 11 }).success).toBe(false);
+    expect(EnvioLogFdv.safeParse({ ...novo, id: 'lote-1' }).success).toBe(false);
+    expect(EnvioLogFdv.safeParse({ ...novo, aceitos: -1 }).success).toBe(false);
+  });
+
+  const resumo = { entidade: 'produto', ultima_carga_em: LIDO, lotes: 3, registros: 120, aceitos: 118, com_erro: 2, enviando: false };
+
+  it('ResumoCadastroFdv: nunca enviou = carga nula; aceitos <= registros; sem campo extra', () => {
+    expect(JANELA_CARGA_MINUTOS).toBe(10);
+    expect(ResumoCadastroFdv.parse(resumo)).toEqual(resumo);
+    const nunca = { ...resumo, ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0 };
+    expect(ResumoCadastroFdv.parse(nunca)).toEqual(nunca);
+    expect(ResumoCadastroFdv.safeParse({ ...resumo, aceitos: 121 }).success).toBe(false);
+    expect(ResumoCadastroFdv.safeParse({ ...resumo, entidade: 'pedido' }).success).toBe(false);
+    expect(ResumoCadastroFdv.safeParse({ ...resumo, lotes: 1.5 }).success).toBe(false);
+    expect(ResumoCadastroFdv.parse({ ...resumo, nome: 'Ana' })).not.toHaveProperty('nome');
+  });
+
+  it('ResumoCadastrosFdv: lido_em e até 20 cadastros', () => {
+    const r = { lido_em: LIDO, cadastros: [resumo] };
+    expect(ResumoCadastrosFdv.parse(r)).toEqual(r);
+    expect(ResumoCadastrosFdv.safeParse({ ...r, cadastros: Array(21).fill(resumo) }).success).toBe(false);
+    expect(ResumoCadastrosFdv.safeParse({ cadastros: [resumo] }).success).toBe(false);
+  });
+
+  const erro = { registro: '***0161', codigo: 'referencia_ausente', campo: 'filial_external_id' };
+  const lote = { lote_id: LOTE, entidade: 'cliente', em: LIDO, registros: 10, com_erro: 2, total_erros: 2, erros: [erro, { ...erro, registro: null, campo: null }] };
+
+  it('ErroLoteFdv: registro já mascarado ou nulo, código e campo; nunca nome nem valor', () => {
+    expect(ErroLoteFdv.parse(erro)).toEqual(erro);
+    expect(ErroLoteFdv.parse({ ...erro, registro: null }).registro).toBeNull();
+    const comDado = ErroLoteFdv.parse({ ...erro, nome_curto: 'Ana', valor: '11444777000161' });
+    expect(comDado).not.toHaveProperty('nome_curto');
+    expect(comDado).not.toHaveProperty('valor');
+    expect(ErroLoteFdv.safeParse({ ...erro, registro: '' }).success).toBe(false);
+    expect(ErroLoteFdv.safeParse({ ...erro, codigo: 'Referência ausente' }).success).toBe(false);
+  });
+
+  it('ErroLoteFdv: registro com 9 ou mais dígitos só passa mascarado (RD-2800, emenda da ADR 0013)', () => {
+    const registro = (r: string) => ErroLoteFdv.safeParse({ ...erro, registro: r }).success;
+    expect(registro('1234567890')).toBe(false); // CPF com 10 dígitos
+    expect(registro('1144477700016')).toBe(false); // CNPJ com 13 dígitos
+    expect(registro('52998224725')).toBe(false); // CPF cheio
+    expect(registro('CPF 12345678901')).toBe(false);
+    expect(registro('529.982.247-25')).toBe(false);
+    expect(registro('11.444.777/0001-61')).toBe(false);
+    expect(registro('123456789')).toBe(false); // 9 dígitos
+    expect(registro('***0181')).toBe(true);
+    expect(registro('P-0001')).toBe(true);
+    expect(registro('12345678')).toBe(true); // 8 dígitos
+    expect(registro('***123456789')).toBe(false); // máscara com valor cheio
+  });
+
+  it('ErrosLoteFdvPlataforma: o lote e até LIMITE_ERROS_LOG_FDV erros, sem passar do total', () => {
+    expect(ErrosLoteFdvPlataforma.parse(lote)).toEqual(lote);
+    expect(ErrosLoteFdvPlataforma.parse({ ...lote, total_erros: 500 }).total_erros).toBe(500);
+    expect(ErrosLoteFdvPlataforma.safeParse({ ...lote, total_erros: 1 }).success).toBe(false);
+    expect(ErrosLoteFdvPlataforma.safeParse({ ...lote, erros: Array(LIMITE_ERROS_LOG_FDV + 1).fill(erro), total_erros: 900 }).success).toBe(false);
+    expect(ErrosLoteFdvPlataforma.safeParse({ ...lote, lote_id: 'x' }).success).toBe(false);
+    expect(ErrosLoteFdvPlataforma.parse({ ...lote, motivo_texto: 'cru do Hub' })).not.toHaveProperty('motivo_texto');
+  });
+
+  it('caminhos novos no /config: cadastros e loteErros', () => {
+    const { cadastros, loteErros } = CAMINHOS_INTEGRACAO_FDV_PLATAFORMA;
+    expect(cadastros).toBe('/empresas/:id/integracao-fdv/cadastros');
+    expect(loteErros).toBe('/empresas/:id/integracao-fdv/lotes/:lote/erros');
+    expect(sdk.ErrosLoteFdvPlataforma).toBe(ErrosLoteFdvPlataforma);
+    expect(sdk.ResumoCadastrosFdv).toBe(ResumoCadastrosFdv);
+    expect(sdk.JANELA_CARGA_MINUTOS).toBe(JANELA_CARGA_MINUTOS);
+  });
+});
+
 describe('Zerar por cadastro inativa no FDV (R-20261124-170915-alexandre)', () => {
   it('toda entidade da F2 aponta para um cadastro do Zerar', () => {
     expect(Object.keys(CADASTRO_ZERAR_POR_ENTIDADE_FDV)).toEqual([...ENTIDADES_ENVIO_FDV]);
@@ -130,8 +217,8 @@ describe('Zerar por cadastro inativa no FDV (R-20261124-170915-alexandre)', () =
 it('é reexportado pelo índice do SDK; os rótulos do Log são imutáveis', () => {
   expect(Object.isFrozen(ROTULO_ORIGEM_ENVIO_FDV) && Object.isFrozen(ROTULO_SITUACAO_ENVIO_FDV)).toBe(true);
   expect(sdk.ROTULO_SITUACAO_ENVIO_FDV).toBe(ROTULO_SITUACAO_ENVIO_FDV);
-  // T-0140 (PO, v0.3.33): "Com erro" nos dois; o tom separa parte das linhas (aviso) do envio inteiro (erro).
-  expect(ROTULO_SITUACAO_ENVIO_FDV.com_erros).toEqual({ texto: 'Com erro', tom: 'aviso' });
+  // T-0140 (PO, v0.3.33) e MC-0219 (T-0145a): "Com erro" e tom erro nos dois; o mesmo erro tem um nome e uma cor só.
+  expect(ROTULO_SITUACAO_ENVIO_FDV.com_erros).toEqual({ texto: 'Com erro', tom: 'erro' });
   expect(ROTULO_SITUACAO_ENVIO_FDV.falhou).toEqual({ texto: 'Com erro', tom: 'erro' });
   expect(sdk.MonitorConectorFdv).toBe(MonitorConectorFdv);
   expect(sdk.LogCadastroFdvTenant).toBe(LogCadastroFdvTenant);

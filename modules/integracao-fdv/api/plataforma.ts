@@ -19,11 +19,14 @@ import {
   DefinirCredencialPlataformaEntrada,
   EntidadeEnvioFdv,
   ErroApi,
+  ErroLoteFdv,
+  ErrosLoteFdvPlataforma,
   IntegracaoFdvPlataforma,
   LogCadastroFdvPlataforma,
   MENSAGEM_SEM_CREDENCIAL_FDV,
   MonitorConectorFdv,
   OrigemEnvioFdv,
+  ResumoCadastrosFdv,
   RespostaReprocessarFdv,
   UltimoSinalFdv,
   CHAVE_MESTRA_CRUA,
@@ -99,7 +102,18 @@ export type InsumosMonitorPortal = z.infer<typeof InsumosMonitorPortal>;
  * banco não devolve `external_id`, nome nem payload (ADR 0013); este `parse` descarta qualquer chave a mais.
  */
 const InsumosLogPortal = z.object({
-  envios: z.array(z.object({ em: Instante, estado: z.string(), registros: z.number().int().min(0), com_erro: z.number().int().min(0), origem: OrigemEnvioFdv })),
+  envios: z.array(
+    z.object({
+      /** T-0145a (0103): o lote, para o "Ver erros", e os aceitos pelo Hub (RN-INF-13; nulo sem resposta do Hub). */
+      id: Uuid.optional(),
+      aceitos: z.number().int().min(0).nullable().optional(),
+      em: Instante,
+      estado: z.string(),
+      registros: z.number().int().min(0),
+      com_erro: z.number().int().min(0),
+      origem: OrigemEnvioFdv,
+    }),
+  ),
   erros: z.array(z.object({ codigo: z.string(), campo: z.string().nullable(), quantidade: z.number().int().min(1) })),
   total_erros: z.number().int().min(0),
   pausada_motivo: MotivoPausa.nullable(),
@@ -136,6 +150,24 @@ const InsumosLigacoesPortal = z.object({
 });
 export type InsumosLigacoesPortal = z.infer<typeof InsumosLigacoesPortal>;
 
+/**
+ * Insumos crus de `portal_cadastros` (0103, T-0145a): a saída já tem a forma pública do SDK (`ResumoCadastrosFdv`); o
+ * `parse` descarta qualquer chave a mais. Sem chave, external_id nem dado pessoal.
+ */
+const InsumosCadastrosPortal = ResumoCadastrosFdv;
+export type InsumosCadastrosPortal = z.infer<typeof InsumosCadastrosPortal>;
+
+/**
+ * Insumos crus de `portal_lote_erros` (0103, T-0145a; emenda da ADR 0013): o lote e até 200 erros por indice. O `registro` já sai
+ * mascarado da função (11 ou 14 dígitos = `***` + 4 últimos); aqui o `parse` descarta nome, valor de campo e payload se vierem.
+ */
+const InsumosLoteErrosPortal = z.object({
+  lote: z.object({ id: Uuid, entidade: EntidadeEnvioFdv, em: Instante, registros: z.number().int().min(0), com_erro: z.number().int().min(0) }),
+  total_erros: z.number().int().min(0),
+  erros: z.array(ErroLoteFdv),
+});
+export type InsumosLoteErrosPortal = z.infer<typeof InsumosLoteErrosPortal>;
+
 const ResultadoReprocessarPortal = z.object({ falhas: z.number().int().min(0), pendentes: z.number().int().min(0), pedido_em: z.union([Instante, z.date()]) });
 
 /** Porta do banco do portal: uma função SQL por método. O dublê dos testes unitários implementa esta interface. */
@@ -169,6 +201,10 @@ export interface RepositorioPortalIntegracaoFdv {
   monitor(tx: Transacao, tenant: string): Promise<InsumosMonitorPortal>;
   /** T-0086 §4: só leitura, sem auditoria; só códigos, campos e contagens. */
   log(tx: Transacao, p: { tenant: string; entidade: EntidadeEnvioFdv }): Promise<InsumosLogPortal>;
+  /** T-0145a (RN-INF-14): só leitura, sem auditoria; uma linha por cadastro da F2 com a última carga. */
+  cadastros(tx: Transacao, tenant: string): Promise<InsumosCadastrosPortal>;
+  /** T-0145a: só leitura, sem auditoria; os erros de UM lote da empresa. Lote de outra empresa ou inexistente = `P0002`. */
+  loteErros(tx: Transacao, p: { tenant: string; lote: string }): Promise<InsumosLoteErrosPortal>;
   /** T-0131: só leitura, sem auditoria; os números da ligação ERP → Macuxi FDV, sem a situação do Contato. */
   ligacoes(tx: Transacao, tenant: string): Promise<InsumosLigacoesPortal>;
   /** T-0143 (ADR 0024 §5.8, RN-CORE-42): a função audita a cópia (sem o valor) e devolve o cifrado da credencial ativa; sem ativa, `MXI01` (409). */
@@ -232,6 +268,12 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
   async log(tx, p) {
     return InsumosLogPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_log($1::uuid, $2) AS r', [p.tenant, p.entidade]));
   },
+  async cadastros(tx, tenant) {
+    return InsumosCadastrosPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_cadastros($1::uuid) AS r', [tenant]));
+  },
+  async loteErros(tx, p) {
+    return InsumosLoteErrosPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_lote_erros($1::uuid, $2::uuid) AS r', [p.tenant, p.lote]));
+  },
   async ligacoes(tx, tenant) {
     return InsumosLigacoesPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_ligacoes($1::uuid) AS r', [tenant]));
   },
@@ -294,6 +336,12 @@ function copiarChaveIntegracao(chave: Buffer | null): Buffer | null {
 const idDaRota = (params: Record<string, string>): string => {
   const r = Uuid.safeParse(params.id);
   if (!r.success) throw erros.validacao({ id: 'UUID inválido' });
+  return r.data;
+};
+
+const loteDaRota = (params: Record<string, string>): string => {
+  const r = Uuid.safeParse(params.lote);
+  if (!r.success) throw erros.validacao({ lote: 'UUID inválido' });
   return r.data;
 };
 
@@ -479,10 +527,51 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
         const corpo: LogCadastroFdvPlataforma = montarLogPlataforma({
           entidade,
           lidoEm: c.agora,
-          envios: i.envios.map((e) => ({ ...e, em: new Date(e.em) })),
+          envios: i.envios.map((e) => ({ ...e, em: new Date(e.em) })), // repassa id e aceitos (T-0145a)
           erros: i.erros,
           totalErros: i.total_erros,
           motivo: falhaEnvioFdv({ pausada_motivo: i.pausada_motivo, ultimo_lote_estado: i.envios[0]?.estado ?? null, erros_abertos: i.total_erros })?.motivo ?? null,
+        });
+        return { corpo };
+      },
+    }),
+    // ---- T-0145a (RN-INF-14): a tabela por cadastro e o "Ver erros" de um lote ----
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: C.cadastros,
+      acao: 'plataforma.integracao_fdv.ver',
+      async executar(c, { params }) {
+        const tenant = idDaRota(params);
+        await lerLicenciado(c.tx, tenant);
+        const corpo: ResumoCadastrosFdv = ResumoCadastrosFdv.parse(await repo.cadastros(c.tx, tenant));
+        return { corpo };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: C.loteErros,
+      acao: 'plataforma.integracao_fdv.ver',
+      async executar(c, { params }) {
+        const tenant = idDaRota(params);
+        const lote = loteDaRota(params);
+        await lerLicenciado(c.tx, tenant);
+        let i: InsumosLoteErrosPortal;
+        try {
+          i = await repo.loteErros(c.tx, { tenant, lote });
+        } catch (e) {
+          // lote de outra empresa, excluído ou inexistente: a função não diz qual dos três (não vaza existência)
+          if ((e as { code?: string } | null)?.code === 'P0002') throw erros.naoEncontrado('Lote');
+          throw e;
+        }
+        // ADR 0013 (emenda T-0145a): o `registro` já vem mascarado da função; o Zod do SDK descarta o resto
+        const corpo: ErrosLoteFdvPlataforma = ErrosLoteFdvPlataforma.parse({
+          lote_id: i.lote.id,
+          entidade: i.lote.entidade,
+          em: i.lote.em,
+          registros: i.lote.registros,
+          com_erro: i.lote.com_erro,
+          total_erros: i.total_erros,
+          erros: i.erros,
         });
         return { corpo };
       },

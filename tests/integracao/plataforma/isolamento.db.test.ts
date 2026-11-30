@@ -92,6 +92,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
       reprocessar: 'POST',
       log: 'GET',
       ligacoes: 'GET', // T-0131 (RN-INF-13): a ligação ERP → Macuxi FDV no /config
+      cadastros: 'GET', // T-0145a (RN-INF-14): a tabela por cadastro da tela da integração
+      loteErros: 'GET', // T-0145a (RN-INF-14): o Ver erros de um lote, no Visualizar log
       copiar: 'POST', // T-0143 (ADR 0024 §1.2): copiar a credencial do Macuxi FDV
     };
     // `ligacoes` (T-0131, #989) e `copiar` (T-0143, ADR 0024 §1.2, #1235) já estão no SDK: chave e caminho vêm só dele.
@@ -104,7 +106,9 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     expect(Object.keys(METODO).filter((k) => !chaves.includes(k))).toEqual([]);
     const esperadas = chaves.map((k) => `${METODO[k]} ${caminho(k)}`).sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(Object.values(C).length);
-    expect(chaves).toEqual(expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'copiar']));
+    expect(chaves).toEqual(
+      expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'cadastros', 'loteErros', 'copiar']),
+    );
     expect(declaradas.filter((d) => d.includes('/integracao-fdv')).sort()).toEqual(esperadas);
     // cada uma está na matriz (rotasPortal), que alimenta os casos de JWT do tenant, CSRF e troca pendente abaixo
     const padrao = (c: string) => new RegExp(`^${PREFIXO_PLATAFORMA}${c.replace(/:[A-Za-z_]+/g, '[0-9a-f-]{36}')}$`);

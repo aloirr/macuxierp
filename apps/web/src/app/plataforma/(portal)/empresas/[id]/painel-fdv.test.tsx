@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
-import { ENTIDADES_ENVIO_FDV, IntegracaoFdvPlataforma, MonitorConectorFdv } from '@macuxierp/platform-sdk';
+import { ENTIDADES_ENVIO_FDV, IntegracaoFdvPlataforma, MonitorConectorFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), redirect: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { ROTULO_DESTINO_FDV, ROTULO_FORCA_VENDAS } from '@/lib/config/ligacoes';
+import { ROTULO_DESTINO_FDV } from '@/lib/config/ligacoes';
 import { PainelFdv } from './painel-fdv';
 import { DialogoTrocarChaveFdv } from './ligacao-saida';
 
@@ -27,21 +27,30 @@ const monitor = (extra: Record<string, unknown> = {}) =>
   MonitorConectorFdv.parse({ identificador: 'erp-1', situacao: 'em_dia', versao: '1.4.2', ultimo_sinal_em: '2026-11-24T19:59:00.000Z', fila: { lotes: 2, linhas: 340 }, lido_em: '2026-11-24T18:39:00.000Z', ...extra });
 const render = (d = dados(), m: MonitorConectorFdv | null = null) => renderToStaticMarkup(<PainelFdv empresaId={ID} dados={d} fuso="America/Manaus" monitor={m} />);
 
-describe('T-0140: Integração do Macuxi FDV (a ligação da empresa escolhida)', () => {
-  it('só a ligação "ERP → Macuxi FDV", com a ficha, os cadastros enviados e uma barra só; nada do sistema do cliente', () => {
+describe('T-0145a: Integração do Macuxi FDV (dois blocos da empresa escolhida)', () => {
+  it('"Chave da API e status" no topo e "Cadastros" embaixo, cada um com a sua tabela ou ficha; nada do sistema do cliente', () => {
     const h = render(dados(), monitor());
     expect(h.match(/<section class="bloco ligacao"/g)).toHaveLength(1);
-    expect(h).toMatch(new RegExp(`<h2 id="h-ligacao-saida">ERP <span class="seta" aria-hidden="true">→</span><span class="sr-only"> para o </span> ${ROTULO_FORCA_VENDAS}</h2>`));
-    expect(h).toMatch(/<caption[^>]*>Cadastros enviados<\/caption>/);
-    for (const fora of ['h-ligacao-entrada', 'Cadastros recebidos', 'Envios do sistema do cliente ao ERP', 'Monitor', 'Conexão com o Macuxi FDV', 'Integração via API', 'form-lote', 'campo-com-botao']) expect(h).not.toContain(fora);
-    const enviados = h.slice(h.indexOf('Cadastros enviados'), h.indexOf('</table>', h.indexOf('Cadastros enviados')));
-    expect(enviados).not.toMatch(/>(Com erro|Falha)</);
-    expect(enviados).toContain('>Último envio<');
+    expect(h.match(/<section class="bloco cadastros-fdv"/g)).toHaveLength(1);
+    expect(h).toContain('<h2 id="h-ligacao-saida">Chave da API e status</h2>');
+    expect(h).toContain('<h2 id="h-cadastros-fdv">Cadastros</h2>');
+    expect(h.indexOf('id="h-ligacao-saida"')).toBeLessThan(h.indexOf('id="h-cadastros-fdv"'));
+    expect(h).toMatch(/<caption[^>]*>Cadastros<\/caption>/);
+    for (const fora of ['h-ligacao-entrada', 'Cadastros recebidos', 'Cadastros enviados', 'Envios do sistema do cliente ao ERP', 'Envios ao Macuxi FDV', 'h-envios-saida', 'Monitor', 'Conexão com o Macuxi FDV', 'Integração via API', 'form-lote', 'campo-com-botao', 'ERP <span class="seta"']) expect(h).not.toContain(fora);
+    const tabela = h.slice(h.indexOf('<table'), h.indexOf('</table>'));
+    expect(tabela).not.toMatch(/>(Com erro|Falha|Último envio)</);
+    expect(tabela).toContain('>Última carga<');
   });
-  it('uma barra no cartão da saída: o Salvar e o Zerar pedidos entram na mesma barra do Testar conexão e do Trocar chave', () => {
+  it('uma barra por bloco (regra 12): Testar conexão e Trocar chave em cima; Salvar, Atualizar e Zerar pedidos (à direita) embaixo', () => {
     const h = render(dados(), monitor());
-    expect(h.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
-    expect(h).toContain('<div class="barra-destino"></div>');
+    expect(h.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(2);
+    expect(h).not.toContain('barra-destino');
+    const cima = h.slice(h.indexOf('id="h-ligacao-saida"'), h.indexOf('id="h-cadastros-fdv"'));
+    expect(cima).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Testar conexão<\/button><button[^>]*>Trocar chave<\/button><\/div>/);
+    expect(cima).not.toMatch(/>(Salvar|Atualizar|Zerar pedidos…)<\/button>/);
+    const baixo = h.slice(h.indexOf('id="h-cadastros-fdv"'));
+    expect(baixo).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Salvar<\/button><button[^>]*>Atualizar<\/button><span[^>]*data-testid="atualizado-as"[^>]*>[^<]*<\/span><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
+    expect(baixo).not.toMatch(/>(Testar conexão|Trocar chave)</);
   });
   it('os nomes dos cadastros são os da carga do cliente (Tabelas de preço, Unidades (opcional)) e Salvar é o botão principal', () => {
     const h = render(dados(), monitor());
@@ -51,7 +60,7 @@ describe('T-0140: Integração do Macuxi FDV (a ligação da empresa escolhida)'
   });
 });
 
-describe('ligação "ERP → Macuxi FDV" (o Monitor vira a Situação)', () => {
+describe('bloco "Chave da API e status" (o Monitor vira a Situação)', () => {
   it('com chave: selo da Situação no título e ficha com Código, Ambiente, Ligado a Macuxi FDV, Último contato e Chave', () => {
     const h = render(dados(), monitor());
     const saida = h.slice(h.indexOf('id="h-ligacao-saida"'));
@@ -84,9 +93,10 @@ describe('ligação "ERP → Macuxi FDV" (o Monitor vira a Situação)', () => {
   });
   it('36 A: os retornos de Trocar chave e Testar conexão vêm logo depois da fila de botões', () => {
     const h = render(dados(), monitor());
-    const fila = h.indexOf('<div class="barra-destino"></div></div>');
+    const fim = '>Trocar chave</button></div>';
+    const fila = h.indexOf(fim);
     expect(fila).toBeGreaterThan(0);
-    expect(h.indexOf('data-resultado-acao', fila)).toBe(fila + '<div class="barra-destino"></div></div><div '.length);
+    expect(h.indexOf('data-resultado-acao', fila)).toBe(fila + fim.length + '<div '.length);
   });
 });
 
@@ -121,25 +131,41 @@ describe('CSS das ligações (docs/design/integracao-duas-ligacoes)', () => {
     expect(css).not.toMatch(/\.conteudo \{[^}]*max-width/); // T-0121: sem teto no contêiner, o /config e o BKO preenchem a largura
     expect(css).toMatch(/\.ligacao \.ficha dt \{[^}]*color: var\(--mx-cor-rotulo-destaque\); text-transform: uppercase;/);
   });
+  it('T-0145a: a tabela Cadastros em 390 sobe a carga e as linhas para sob o nome; o log ocupa a tela; "Ver erros" é link de linha', () => {
+    expect(css).toMatch(/@media \(max-width: 640px\) \{\n {2}\.tabela-cadastros-fdv th:nth-child\(2\), \.tabela-cadastros-fdv td:nth-child\(2\), \.tabela-cadastros-fdv th:nth-child\(4\), \.tabela-cadastros-fdv td:nth-child\(4\) \{ display: none; \}/);
+    expect(css).toMatch(/\.tabela-cadastros-fdv \.carga-sob-nome \{ display: block;/);
+    expect(css).toMatch(/\[role="dialog"\]:has\(\.corpo-log\) \{ padding: 16px !important; width: 100vw !important;[^}]*height: 100dvh !important;/);
+    expect(css).toMatch(/^\.link-linha \{[^}]*color: var\(--mx-cor-azul-noite\);/m);
+    expect(css).toMatch(/\.cadastros-fdv > h2/);
+    expect(css).not.toMatch(/\.tabela-cadastros-fdv[^{]*\{[^}]*(width|height): \d+px/); // regra 11: sem largura nem altura fixa na tela
+  });
   it('.so-leitor não tem mais dois sentidos: a camada clicável ganhou nome próprio', () => {
     expect(css.match(/^\.so-leitor\s*\{/gm) ?? []).toHaveLength(1);
     expect(css).toMatch(/^\.sr-only[\s,{]/m);
   });
 });
 
-describe('T-0131 (C-6): contadores, histórico de envios e cabeçalho do Contato da ERP → Macuxi FDV', () => {
-  const envio = (i: number, extra: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, entidade: 'produto', estado: 'concluido', registros: 100 + i, aceitos: 100 + i, com_erro: 0, enviado_em: `2026-11-2${i % 9}T12:00:00.000Z`, concluido_em: `2026-11-2${i % 9}T12:00:05.000Z`, ...extra });
-  const lida = (extra: Record<string, unknown> = {}, envios = [envio(1), envio(3, { estado: 'concluido_com_erros', aceitos: 90, com_erro: 13 }), envio(2)]) =>
-    LigacoesResposta.parse({ saida: { contato: { conector_id: 'erp-9', ambiente: 'producao', chave_prefixo: 'zz99zz99', situacao: 'em_dia', ultimo_contato_em: '2026-11-24T19:59:00.000Z' }, contadores: { enviados: 12345, aceitos: 12000 }, envios, envios_cortados: false, ...extra } });
-  const renderLida = (l: LigacoesResposta | null) => renderToStaticMarkup(<PainelFdv empresaId={ID} dados={dados()} fuso="America/Manaus" monitor={monitor()} ligacoes={l} />);
+describe('T-0131 (C-6) e T-0145a: contadores, cabeçalho do Contato e Atualizar da Integração com o Macuxi FDV', () => {
+  const lida = (extra: Record<string, unknown> = {}) =>
+    LigacoesResposta.parse({ saida: { contato: { conector_id: 'erp-9', ambiente: 'producao', chave_prefixo: 'zz99zz99', situacao: 'em_dia', ultimo_contato_em: '2026-11-24T19:59:00.000Z' }, contadores: { enviados: 12345, aceitos: 12000 }, envios: [], envios_cortados: false, ...extra } });
+  const cadastros = ResumoCadastrosFdv.parse({
+    lido_em: '2026-11-30T18:00:00.000Z',
+    cadastros: ENT.map((entidade) => ({ entidade, ultima_carga_em: entidade === 'produto' ? '2026-11-30T17:55:00.000Z' : null, lotes: entidade === 'produto' ? 2 : 0, registros: entidade === 'produto' ? 600 : 0, aceitos: entidade === 'produto' ? 590 : 0, com_erro: 0, enviando: false })),
+  });
+  const renderLida = (l: LigacoesResposta | null, c: ResumoCadastrosFdv | null = cadastros) => renderToStaticMarkup(<PainelFdv empresaId={ID} dados={dados()} fuso="America/Manaus" monitor={monitor()} ligacoes={l} cadastros={c} />);
 
-  it('um único Atualizar, na barra do bloco Envios ao Macuxi FDV, com "Atualizado às" ao lado', () => {
+  it('um único Atualizar, na barra do bloco Cadastros, com "Atualizado às" ao lado (a barra antiga saiu junto com a tabela de envios)', () => {
     const h = renderLida(lida());
     expect(h.match(/>Atualizar<\/button>/g)).toHaveLength(1);
-    expect(h).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Atualizar<\/button><span class="apoio" data-testid="atualizado-as"[^>]*>Atualizado às 14:39<\/span><\/div>/);
-    expect(h.indexOf('>Atualizar</button>')).toBeGreaterThan(h.indexOf('id="h-envios-saida"'));
+    expect(h).toMatch(/<button[^>]*>Atualizar<\/button><span class="apoio" data-testid="atualizado-as"[^>]*>Atualizado às 14:39<\/span>/);
+    expect(h.indexOf('>Atualizar</button>')).toBeGreaterThan(h.indexOf('id="h-cadastros-fdv"'));
   });
-  it('T-0140 R1 e R3: "Envios ao Macuxi FDV" usa os nomes da carga e Registros por lote é campo de 2 colunas', () => {
+  it('sem Monitor, o "Atualizado às" vem da leitura dos cadastros; sem nenhum dos dois, sem texto', () => {
+    const semMonitor = renderToStaticMarkup(<PainelFdv empresaId={ID} dados={dados()} fuso="America/Manaus" monitor={null} cadastros={cadastros} />);
+    expect(semMonitor).toContain('Atualizado às 14:00');
+    expect(renderToStaticMarkup(<PainelFdv empresaId={ID} dados={dados()} fuso="America/Manaus" />)).not.toContain('atualizado-as');
+  });
+  it('T-0140 R1 e R3: Registros por lote é campo de 2 colunas e os nomes são os da carga', () => {
     const h = renderLida(lida());
     expect(h).toContain('<span>Registros por lote</span>');
     expect(h).toMatch(/class="campo campo-2"/);
@@ -157,20 +183,22 @@ describe('T-0131 (C-6): contadores, histórico de envios e cabeçalho do Contato
     expect(h).toContain('Começa com zz99zz99');
     expect(h).not.toMatch(/<input[^>]*value="erp-9"/);
   });
-  it('o histórico lista do mais novo ao mais antigo, com o estado e as contagens', () => {
+  it('a tabela Cadastros mostra a última carga e as linhas "aceitas de total" vindas da leitura dos cadastros', () => {
     const h = renderLida(lida());
-    expect(h).toMatch(/<caption[^>]*>Envios ao Macuxi FDV<\/caption>/);
-    expect(h).not.toContain('Concluído com erros'); // T-0140: um nome só
-    expect(h).toContain('<span class="selo selo-aviso">Com erro</span>');
-    expect(h).toContain('<span class="selo selo-ativo">Concluído</span>');
-    expect(h.indexOf('>103<')).toBeLessThan(h.indexOf('>102<'));
-    expect(h.indexOf('>102<')).toBeLessThan(h.indexOf('>101<'));
-    expect(h).not.toContain('Os 3 envios mais recentes');
+    expect(h).toContain('30/11/2026 13:55 · 2 lotes');
+    expect(h).toContain('590 de 600');
   });
-  it('envios_cortados avisa o limite; sem a leitura, a aba segue como antes (sem contadores nem histórico)', () => {
-    expect(renderLida(lida({ envios_cortados: true }))).toContain('Mostrando os 3 envios mais recentes.');
-    const sem = renderLida(null);
+  it('a tabela de envios saiu: nem com envios na leitura das ligações, nem com o aviso de cortado', () => {
+    const envio = { id: '00000000-0000-4000-8000-000000000001', entidade: 'produto', estado: 'concluido', registros: 101, aceitos: 101, com_erro: 0, enviado_em: '2026-11-21T12:00:00.000Z', concluido_em: '2026-11-21T12:00:05.000Z' };
+    const h = renderLida(lida({ envios: [envio], envios_cortados: true }));
+    expect(h).not.toContain('Envios ao Macuxi FDV');
+    expect(h).not.toContain('Mostrando os');
+    expect(h.match(/<table/g)).toHaveLength(1);
+  });
+  it('sem a leitura das ligações ou dos cadastros, a tela segue (sem contadores; tabela com traços)', () => {
+    const sem = renderLida(null, null);
     expect(sem).not.toContain('Enviados</dt>');
-    expect(sem).not.toContain('Envios ao Macuxi FDV');
+    expect(sem).toContain('id="h-cadastros-fdv"');
+    expect(sem).toContain('Produtos');
   });
 });

@@ -55,7 +55,7 @@ describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
     expect(e({ ok: false, motivo: 'sem_permissao' })).toContain('Seu perfil não pode ver o Log');
   });
 
-  it('"falhou" sai com o tom erro e "com_erros" com o tom aviso, os dois com o texto "Com erro"', () => {
+  it('"falhou" e "com_erros" saem os dois com o tom erro e o texto "Com erro" (MC-0219)', () => {
     const l = LogCadastroFdvTenant.parse({
       ...log, erros: [], total_erros: 0,
       envios: [
@@ -67,7 +67,8 @@ describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
     const estilo = (tom: 'erro' | 'aviso', t: string) => /style="([^"]*)"/.exec(renderToStaticMarkup(<Chip tom={tom}>{t}</Chip>))![1];
     expect(estilo('erro', 'x')).not.toBe(estilo('aviso', 'x'));
     expect(h).toContain(`<span style="${estilo('erro', 'Com erro')}">Com erro</span>`);
-    expect(h).toContain(`<span style="${estilo('aviso', 'Com erro')}">Com erro</span>`);
+    expect(h.split(`<span style="${estilo('erro', 'Com erro')}">Com erro</span>`)).toHaveLength(3); // as duas linhas
+    expect(h).not.toContain(`<span style="${estilo('aviso', 'Com erro')}">Com erro</span>`);
   });
 
   it('o resumo diz "N erros abertos" e leva o download no topo, antes da tabela', () => {

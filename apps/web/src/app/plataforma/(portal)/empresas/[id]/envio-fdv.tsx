@@ -1,12 +1,12 @@
 'use client';
-import { LIMITE_REGISTROS_LOTE_FDV, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
+import { LIMITE_REGISTROS_LOTE_FDV, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma, type ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela, type Resultado as ResultadoUi } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, useTransition } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { LIMITE_INICIAL_FDV, habilitadasApos, validarLimiteLote, acoesDaLinhaFdv, menuDaLinha, linhasCadastros, avisoLigar, avisoCarga, cadastroDaEntidade, estadoCargaCompleta, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
-import { colunasStatusFdv } from '@/lib/integracao-fdv';
+import { linhasDaTabelaCadastros, type LinhaTabelaCadastroFdv } from '@/lib/config/cadastros-fdv';
+import { SeloTom } from '@/components/selo-tom';
 import { textoZerado } from '@/lib/config/cargas';
 import type { Resultado } from '@/lib/config/executar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
@@ -19,15 +19,17 @@ import { ZerarPedidos } from './zerar-pedidos';
 
 type Pedido = { tipo: 'ligar' | 'desligar' | 'retomar' | 'reenviar'; linha: LinhaCadastroFdv };
 
-const LEGENDA_ENVIADOS = 'Cadastros enviados';
+const LEGENDA_CADASTROS = 'Cadastros';
+const TITULO_BLOCO = 'Cadastros';
 const TEXTO_SEM_CHAVE_FDV = 'Salve a chave para enviar os cadastros ao Macuxi FDV.';
 
 /**
- * Aba Dados, seção "ERP → Macuxi FDV" (v0.3.24, docs/design/integracao-duas-ligacoes; era a parte de baixo da aba Integração):
- * Registros por lote, a tabela "Cadastros enviados" com o menu Ações (T-0099) e "Zerar pedidos não faturados". Os retornos seguem a
- * 36 A: cada um logo abaixo do seu botão.
+ * Bloco "Cadastros" da Integração com o Macuxi FDV (T-0145a, RN-INF-14; era "ERP → Macuxi FDV" da aba Dados): Registros por lote e UMA
+ * tabela por cadastro (Cadastro, Última carga, Situação, Linhas, Ações), no padrão do monitor do FDV. O histórico de envios vive no
+ * "Visualizar log" do menu Ações. Uma barra só no pé (regra 12): Salvar e o que a página acrescentar (Atualizar) à esquerda e o
+ * "Zerar pedidos…" à direita. Os retornos seguem a 36 A: cada um logo abaixo do seu botão.
  */
-export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: string; dados: IntegracaoFdvPlataforma; fuso: string; /** A barra única do cartão da ligação (regra 12): o Salvar e o Zerar pedidos entram nela. */ barra?: HTMLElement | null }) {
+export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, retorno }: { empresaId: string; dados: IntegracaoFdvPlataforma; fuso: string; /** Última carga, Situação e Linhas de cada cadastro; sem ele (leitura indisponível) só aparecem o nome, a situação da ficha e os traços. */ resumo?: ResumoCadastrosFdv | null; /** Botões da página que entram na barra do bloco, entre o Salvar e o Zerar pedidos (o Atualizar). */ botoes?: ReactNode; /** Retorno do que `botoes` fez, logo abaixo da barra. */ retorno?: ReactNode }) {
   const idLimite = useId();
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
@@ -40,7 +42,7 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
   const [zerar, setZerar] = useState<LinhaCadastroFdv | null>(null);
   const [zerarPedidos, setZerarPedidos] = useState(false);
   const chaves = useRef(new ChavesIdempotencia());
-  const linhas = linhasCadastros(dados, fuso);
+  const linhas = linhasDaTabelaCadastros(linhasCadastros(dados, fuso), resumo, fuso);
   const semCredencial = dados.credencial_id === null;
   const bloqueado = pendente || !dados.modulo_licenciado;
 
@@ -99,8 +101,8 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
     });
   };
 
-  /** Botão "Ações" da linha (T-0099): a principal muda pela situação (pausada → Tentar de novo; falha → Reprocessar; senão Log); Zerar (perigo) fica por último. */
-  const acoesDaLinha = (l: LinhaCadastroFdv) => {
+  /** Botão "Ações" da linha (T-0099): "Visualizar log" é o primeiro item; Zerar (perigo) fica por último. */
+  const acoesDaLinha = (l: LinhaTabelaCadastroFdv) => {
     const fazer: Record<string, () => void> = {
       ligar: () => setPedido({ tipo: l.ligada ? 'desligar' : 'ligar', linha: l }),
       retomar: () => setPedido({ tipo: 'retomar', linha: l }),
@@ -113,39 +115,61 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
     return <MenuAcoes rotuloLinha={l.rotulo} {...menuDaLinha(a, fazer)} />;
   };
 
-  /** Uma barra só (regra 12): o Salvar dos registros por lote e, à direita e em vermelho, o Zerar pedidos. */
-  const botoesDoBloco = (
-    <>
-      {/* Sem chave salva o único "Salvar" do cartão é o "Salvar chave" (regra 12): este só aparece com a ligação pronta. */}
+  /** Padrão do monitor do FDV: a falha atual continua com o motivo sob o nome; em tela estreita a carga e as linhas sobem para sob o nome (CSS). */
+  const colunas: ColunaTabela<LinhaTabelaCadastroFdv>[] = [
+    {
+      id: 'rotulo',
+      titulo: 'Cadastro',
+      celula: (l) => (
+        <span>
+          {l.rotulo}
+          {l.ultimaCarga !== '—' && <span className="carga-sob-nome">{`${l.ultimaCarga} · ${l.linhas} linhas`}</span>}
+          {/* Desligado manda: a falha só aparece com o cadastro ligado. */}
+          {l.falha && l.ligada && <span className="falha-sob-nome">{`${l.falha.motivo} ${l.falha.acao}`.trim()}{l.proximaTentativa && <span className="apoio bloco-proxima">{l.proximaTentativa}</span>}</span>}
+        </span>
+      ),
+    },
+    { id: 'ultimaCarga', titulo: 'Última carga', tipo: 'data', celula: (l) => l.ultimaCarga },
+    { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => <SeloTom tom={l.situacao.tom}>{l.situacao.texto}</SeloTom> },
+    { id: 'linhas', titulo: 'Linhas', tipo: 'numero', celula: (l) => l.linhas },
+    { id: 'acoes', titulo: 'Ações', celula: acoesDaLinha },
+  ];
+
+  /** Uma barra só (regra 12): Salvar (e o que a página acrescentar) à esquerda; o Zerar pedidos, em vermelho, à direita. */
+  const barraDoBloco = (
+    <div className="barra-acoes barra-bloco">
+      {/* Sem chave salva o único "Salvar" da tela é o "Salvar chave" (regra 12): este só aparece com a ligação pronta. */}
       {!semCredencial && <button className="mx-botao" type="submit" form={idLimite} disabled={bloqueado}>Salvar</button>}
+      {botoes}
       <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={bloqueado} onClick={() => setZerarPedidos(true)}>Zerar pedidos…</button>
-    </>
+    </div>
   );
 
-  const colunas: ColunaTabela<LinhaCadastroFdv>[] = [...colunasStatusFdv<LinhaCadastroFdv>({ falhaSobreNome: true, envioSobreNome: true, semColunaFalha: true }), { id: 'acoes', titulo: 'Ações', celula: acoesDaLinha }];
-
   return (
-    <div className="envio-fdv">
-      <form id={idLimite} className="formulario" noValidate aria-label="Registros por lote" onSubmit={(ev) => { ev.preventDefault(); salvarLimite(ev.currentTarget); }}>
-        <label className="campo campo-2">
-          <span>Registros por lote</span>
-          <input name="limite_registros_lote" type="number" inputMode="numeric" min={1} max={LIMITE_REGISTROS_LOTE_FDV} step={1} defaultValue={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} aria-invalid={campos.limite_registros_lote ? true : undefined} aria-describedby={campos.limite_registros_lote ? 'erro-limite-lote' : undefined} />
-        </label>
-        {campos.limite_registros_lote && <p id="erro-limite-lote" className="erro-campo" role="alert">{campos.limite_registros_lote}</p>}
-      </form>
-      <ResultadoAcao resultado={rLimite} chave={kLimite} />
-      {/* RD-2423: sem chave salva nada é enviado; uma frase em vez de 10 linhas "Desligado — —". */}
-      {semCredencial ? (
-        <p className="apoio" role="status">{TEXTO_SEM_CHAVE_FDV}</p>
-      ) : (
-        <div className="tabela-rolavel com-sinal-rolagem tabela-fdv tabela-fdv-config legenda-so-leitor">
-          <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.entidade} textoVazio="Nenhum cadastro." legenda={LEGENDA_ENVIADOS} />
-        </div>
-      )}
-      <ResultadoAcao resultado={rLinha} chave={kLinha} />
-      {/* sem `barra` (uso solto) a barra é própria; com ela, os botões entram na do cartão (null = ainda montando) */}
-      {barra === undefined ? <div className="barra-acoes barra-bloco">{botoesDoBloco}</div> : barra && createPortal(botoesDoBloco, barra)}
-      <ResultadoAcao resultado={rZerarPedidos} chave={kZerarPedidos} />
+    <section className="bloco cadastros-fdv" aria-labelledby="h-cadastros-fdv">
+      <h2 id="h-cadastros-fdv">{TITULO_BLOCO}</h2>
+      <div className="cartao-ligacao envio-fdv">
+        <form id={idLimite} className="formulario" noValidate aria-label="Registros por lote" onSubmit={(ev) => { ev.preventDefault(); salvarLimite(ev.currentTarget); }}>
+          <label className="campo campo-2">
+            <span>Registros por lote</span>
+            <input name="limite_registros_lote" type="number" inputMode="numeric" min={1} max={LIMITE_REGISTROS_LOTE_FDV} step={1} defaultValue={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} aria-invalid={campos.limite_registros_lote ? true : undefined} aria-describedby={campos.limite_registros_lote ? 'erro-limite-lote' : undefined} />
+          </label>
+          {campos.limite_registros_lote && <p id="erro-limite-lote" className="erro-campo" role="alert">{campos.limite_registros_lote}</p>}
+        </form>
+        <ResultadoAcao resultado={rLimite} chave={kLimite} />
+        {/* RD-2423: sem chave salva nada é enviado; uma frase em vez de 10 linhas "Desligado". */}
+        {semCredencial ? (
+          <p className="apoio" role="status">{TEXTO_SEM_CHAVE_FDV}</p>
+        ) : (
+          <div className="tabela-rolavel com-sinal-rolagem tabela-cadastros-fdv legenda-so-leitor">
+            <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.entidade} textoVazio="Nenhum cadastro." legenda={LEGENDA_CADASTROS} />
+          </div>
+        )}
+        <ResultadoAcao resultado={rLinha} chave={kLinha} />
+        {barraDoBloco}
+        {retorno}
+        <ResultadoAcao resultado={rZerarPedidos} chave={kZerarPedidos} />
+      </div>
       {log && <LogCadastro empresaId={empresaId} entidade={log.entidade} rotulo={log.rotulo} fuso={fuso} aoFechar={() => setLog(null)} />}
       {zerar && (
         <ZerarCadastro
@@ -182,6 +206,6 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, barra }: { empresaId: st
           aoCancelar={() => setPedido(null)}
         />
       )}
-    </div>
+    </section>
   );
 }

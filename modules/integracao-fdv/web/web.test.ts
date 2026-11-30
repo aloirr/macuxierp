@@ -4,7 +4,8 @@ import { ENTIDADES_HUB_F2, LoteEnvioResumo, MonitorResposta } from '../contracts
 import { manifest } from '../manifest';
 import { criarClienteIntegracaoFdv, ErroIntegracaoFdv, MENSAGEM_ERRO_GENERICA } from './cliente';
 import { colunasDeErros, linhasDeConflitos, linhasDeErros, linhasDoMonitor, resumoDoSinal } from './monitor';
-import { OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ENTIDADE } from './rotulos';
+import { OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ENTIDADE, ROTULO_SITUACAO_CADASTRO } from './rotulos';
+import { SITUACOES_CADASTRO } from '../domain/situacao-cadastro';
 import { PAGINAS_INTEGRACAO_FDV, colunasDeLotes, paginaLotes, paginaLotesNoFuso } from './paginas';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -154,5 +155,17 @@ describe('rótulos dos cadastros (mesmos nomes da /config)', () => {
   it('RN-INF-ROTULO: preço é "Tabelas de preço" e unidade do produto é "Unidades (opcional)"', () => {
     expect(ROTULO_ENTIDADE.preco).toBe('Tabelas de preço');
     expect(ROTULO_ENTIDADE.produto_unidade).toBe('Unidades (opcional)');
+  });
+});
+
+describe('rótulos da situação do cadastro no /config (T-0145a, RN-INF-14)', () => {
+  it('RN-INF-14: quatro situações em português, com o tom acompanhando o texto (erro só em Com erro)', () => {
+    expect(ROTULO_SITUACAO_CADASTRO).toEqual({
+      em_dia: { texto: 'Em dia', tom: 'ok' },
+      com_falha: { texto: 'Com erro', tom: 'erro' },
+      enviando: { texto: 'Enviando…', tom: 'neutro' },
+      desligado: { texto: 'Desligado', tom: 'neutro' },
+    });
+    expect(Object.keys(ROTULO_SITUACAO_CADASTRO)).toEqual([...SITUACOES_CADASTRO]);
   });
 });

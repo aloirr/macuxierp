@@ -63,7 +63,12 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — redundâncias das 0053 a 00
 
   /** O que as funções da 0058 devolvem e gravam sobre a massa, com o instante do pedido fora. */
   const resultados = (): Record<string, string[]> => ({
-    log: desfazendo(comoConfig(`integracao_fdv.portal_log('${A.id}', 'produto')`)),
+    // id e aceitos de cada envio entram na 0103 (T-0145a), depois desta comparação: ficam fora dos dois lados
+    log: desfazendo(
+      comoConfig(`(SELECT q.r - 'envios' || jsonb_build_object('envios', coalesce((SELECT jsonb_agg(a.e - 'id' - 'aceitos' ORDER BY a.o)
+         FROM jsonb_array_elements(q.r -> 'envios') WITH ORDINALITY AS a(e, o)), '[]'::jsonb))
+         FROM (SELECT integracao_fdv.portal_log('${A.id}', 'produto') AS r) q)`),
+    ),
     reprocessar: desfazendo(
       `${comoConfig(`integracao_fdv.portal_reprocessar('${A.id}', 'produto', 'req-0058') - 'pedido_em'`)}
 SELECT proximo_em < now() + interval '1 hour' FROM integracao_fdv.cursor_entidade WHERE tenant_id = '${A.id}';

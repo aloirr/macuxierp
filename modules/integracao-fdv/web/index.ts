@@ -1,5 +1,5 @@
 export { PAGINAS_INTEGRACAO_FDV, colunasDeLotes, paginaLotes, paginaLotesNoFuso, type PaginaIntegracaoFdv } from './paginas';
-export { ROTULO_AMBIENTE, ROTULO_ENTIDADE, OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ESTADO_LOTE, ROTULO_MODO_LOTE, ROTULO_RETORNO_CLIENTE, ROTULO_SITUACAO_CLIENTE_RECEBIDO, TEXTO_SEM_VALOR } from './rotulos';
+export { ROTULO_AMBIENTE, ROTULO_ENTIDADE, OPCOES_FILTRO_ESTADO_LOTE, ROTULO_ESTADO_LOTE, ROTULO_MODO_LOTE, ROTULO_RETORNO_CLIENTE, ROTULO_SITUACAO_CADASTRO, ROTULO_SITUACAO_CLIENTE_RECEBIDO, TEXTO_SEM_VALOR } from './rotulos';
 export {
   FUSO_PADRAO, colunasDeErros, linhasDeConflitos, linhasDeErros, linhasDoMonitor, resumoDoSinal,
   type LinhaConflito, type LinhaErro, type LinhaMonitor, type ResumoSinal,
@@ -12,3 +12,4 @@ export {
 } from './log';
 export { PAINEIS_PARAMETROS_INTEGRACAO_FDV } from './parametros';
 export { ErroIntegracaoFdv, criarClienteIntegracaoFdv, type FetchIntegracaoFdv } from './cliente';
+export { SITUACOES_CADASTRO, situacaoDoCadastro, type EntradaSituacaoCadastro, type SituacaoCadastro } from '../domain/situacao-cadastro';

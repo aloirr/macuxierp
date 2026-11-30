@@ -45,8 +45,8 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 3. Copie o **Código do conector** e a **chave** (começa com `mxc_`). A chave aparece uma vez.
 4. No `/config` do ERP: menu **Integrações** → **Macuxi FDV** → **Integração** → escolha a empresa de teste.
 5. Preencha **Código**, **Chave** e **Ambiente** → **Salvar chave** → **Testar conexão**.
-6. Na tabela **Cadastros enviados**, ligue cada cadastro (**Ligar** → confirmar).
-- Esperado: Situação "Ligado" em todos e contato OK.
+6. No bloco **Cadastros**, ligue cada cadastro (**Ações ▾** → **Ligar** → confirmar).
+- Esperado: Situação "Em dia" (ou "Enviando…" durante a carga) em todos e contato OK no bloco **Chave da API e status**.
 - Se der errado: chave do lado "via Conector" em vez de "via API"; chave gerada de novo no FDV (a antiga para na hora); ambiente errado.
 
 ### P4. Usuários do FDV (BKO do tenant de teste)
@@ -91,9 +91,9 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 
 **4. ERP → FDV: descida**
 - Ação: `/config` → **Integrações** → **Macuxi FDV** → **Integração** → empresa de teste. Clique **Atualizar** depois de alguns minutos.
-- Esperado: **Enviados** e **Aceitos** subindo, quase iguais; a tabela **Envios ao Macuxi FDV** sem "Com erro".
+- Esperado: **Enviados** e **Aceitos** subindo, quase iguais; no bloco **Cadastros**, cada cadastro "Em dia", com **Linhas** "aceitas de total" quase iguais.
 - Se não subir: em **Ações ▾** do cadastro, use **Reenviar tudo ao FDV**, um cadastro por vez, na ordem filial → vendedor → condições → produto → preço → estoque → cliente.
-- Se der errado: o **Log** do cadastro mostra os erros. Aceitos menor que Enviados = recusa no Hub; veja o motivo no FDV (passo 5).
+- Se der errado: **Ações ▾** → **Visualizar log** do cadastro mostra os lotes; **Ver erros** no lote com erro mostra o registro (documento mascarado), o campo e o motivo. Aceitos menor que Enviados = recusa no Hub; veja o motivo no FDV (passo 5).
 
 **5. FDV BKO: conferir**
 - Ação: entre no BKO do FDV com o gestor (código da empresa + e-mail + senha). Veja:

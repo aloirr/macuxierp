@@ -1,5 +1,6 @@
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 /** Rótulos em português para pessoas (sem jargão): cadastros, situação do envio e motivos. Só texto fixo, nunca dado do FDV. */
+import type { SituacaoCadastro } from '../domain/situacao-cadastro';
 import { ESTADOS_COM_ERRO_LOTE, type AmbienteHub, type EntidadeHub, type EstadoLote, type FiltroEstadoLote, type ModoLote } from '../contracts';
 
 export const ROTULO_ENTIDADE: Readonly<Record<EntidadeHub, string>> = {
@@ -60,3 +61,14 @@ export type TomSelo = 'ok' | 'aviso' | 'erro' | 'neutro';
 
 /** Formata um instante ISO no fuso do tenant (`DD/MM/AAAA HH:mm`); `vazio` para nulo ou ausente. */
 export const hora = (fuso: string, vazio = '') => (iso: string | null | undefined): string => (iso ? formatarDataHora(iso, fuso) : vazio);
+
+/**
+ * Situação do cadastro na tabela por cadastro do /config (T-0145a, RN-INF-14): texto e tom do selo. O tom acompanha o texto
+ * (o estado nunca vai só por cor): erro só em "Com erro"; "Enviando…" e "Desligado" neutros.
+ */
+export const ROTULO_SITUACAO_CADASTRO: Readonly<Record<SituacaoCadastro, { texto: string; tom: TomSelo }>> = {
+  em_dia: { texto: 'Em dia', tom: 'ok' },
+  com_falha: { texto: 'Com erro', tom: 'erro' },
+  enviando: { texto: 'Enviando…', tom: 'neutro' },
+  desligado: { texto: 'Desligado', tom: 'neutro' },
+};

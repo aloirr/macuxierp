@@ -28,6 +28,8 @@ import {
 import { fixturePlataforma, novoTenant } from './fixture.ts';
 
 const MIGRACAO = fileURLToPath(new URL('../migrations/0055_integracao_fdv_portal_operacao.sql', import.meta.url));
+/** A 0103 (T-0145a) troca o portal_log depois da 0055: volta o estado final depois de reexecutar a 0055. */
+const MIGRACAO_0103 = fileURLToPath(new URL('../migrations/0103_integracao_fdv_portal_cadastros.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const A = novoTenant('ifdv-0055-a');
 const B = novoTenant('ifdv-0055-b');
@@ -57,6 +59,9 @@ interface Monitor {
   fila: { lotes: number; linhas: number };
 }
 interface Envio {
+  /** 0103 (T-0145a): o id do lote e o aceito do Hub (nulo sem hub.recebidas). */
+  id?: string;
+  aceitos?: number | null;
   em: string;
   estado: string;
   registros: number;
@@ -318,7 +323,9 @@ UPDATE integracao_fdv.cursor_entidade SET pausada_motivo = 'versao', pausada_em 
     for (const p of PROIBIDOS) expect({ p, achou: saida.includes(p) }).toEqual({ p, achou: false });
     const a = JSON.parse(saida) as Log;
     expect(Object.keys(a).sort()).toEqual(['envios', 'erros', 'pausada_motivo', 'total_erros']);
-    expect(a.envios).toEqual([
+    // 0103: cada envio traz o id do lote e o aceito (sem hub.recebidas nesta massa, nulo)
+    expect(a.envios.every((e) => typeof e.id === 'string' && e.aceitos === null)).toBe(true);
+    expect(a.envios.map(({ id: _id, aceitos: _ac, ...e }) => e)).toEqual([
       { em: '2026-11-20T10:00:00.000Z', estado: 'concluido_com_erros', registros: 4, com_erro: 5, origem: 'reprocessar' }, // hora-fixa-ok: idem
       { em: '2026-11-19T10:00:00.000Z', estado: 'concluido', registros: 2, com_erro: 2, origem: 'zerar' }, // hora-fixa-ok: idem
       // sem enviado_em: o created_at
@@ -336,7 +343,9 @@ UPDATE integracao_fdv.cursor_entidade SET pausada_motivo = 'versao', pausada_em 
     expect(a.pausada_motivo).toBeNull();
     // B tem a mesma massa e a pausa: A não vê nada de B nem B de A
     const b = log(B.id, 'produto');
-    expect(b).toEqual({ ...a, pausada_motivo: 'versao' });
+    const semId = (l: Log): Log => ({ ...l, envios: l.envios.map(({ id: _id, ...e }) => e) });
+    expect(semId(b)).toEqual({ ...semId(a), pausada_motivo: 'versao' });
+    expect(b.envios.some((e) => a.envios.some((x) => x.id === e.id))).toBe(false);
     executar(
       banco.conexao,
       `INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo)
@@ -488,6 +497,7 @@ ${
       );
     const privAntes = privilegios();
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0103, 'utf8'), { transacao: true });
     expect([A.id, B.id, P.id].map(retrato)).toEqual(antes);
     expect(privilegios()).toEqual(privAntes);
   });

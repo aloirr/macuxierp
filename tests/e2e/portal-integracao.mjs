@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * T-0056 (E3): e2e da Integração FDV com as TELAS REAIS (portal /config do superadmin e BKO do tenant, next dev) e a API
+ * T-0056 (E3): e2e da Integração FDV com as TELAS REAIS (portal /plataforma do superadmin, antes /config, e BKO do tenant, next dev) e a API
  * REAL (`tests/e2e/api-portal-integracao.ts`: plugins de produção, Postgres local, RLS). Só dados fictícios. Molde:
  * `tests/e2e/bko-cadastro.mjs` (Playwright global por require('playwright'), Chromium já instalado, sem trace).
  * Sem Hub: nenhum worker de pé e o "Testar conexão" não é clicado (nada sai para o FDV).
+ * T-0145a (RN-INF-14): a tela tem dois blocos, "Chave da API e status" e "Cadastros" (uma tabela por cadastro: Última carga, Situação
+ * Em dia / Com erro / Enviando… / Desligado, Linhas); o histórico de envios mora no "Visualizar log" de cada cadastro, com o "Ver erros"
+ * por lote na mesma janela. Os lotes fictícios são gravados no banco efêmero da API (`dados.banco`) depois de salvar a chave.
  *
  * Uso: `bash tests/e2e/rodar-portal-integracao.sh [pasta dos prints]` (sobe a API e o next dev), ou à mão:
  *   node tests/e2e/portal-integracao.mjs --base http://localhost:3101 --dados <json da API> --saida <pasta dos prints>
@@ -12,10 +15,13 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, PORTAL, telaDoBko } from './apoio-e2e.mjs';
+import { fileURLToPath } from 'node:url';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, PORTAL, semDefeitoVisivel, telaDoBko } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
+// `pg` do platform-sdk (o mesmo do banco efêmero da API): só para gravar os lotes fictícios da empresa do e2e (T-0145a).
+const pg = createRequire(fileURLToPath(new URL('../../packages/platform-sdk/package.json', import.meta.url)))('pg');
 
 const BASE = argumento('base', 'http://localhost:3101');
 const SAIDA = argumento('saida', null);
@@ -74,37 +80,56 @@ portal.setDefaultTimeout(90_000);
 bko.setDefaultTimeout(90_000);
 
 const linha = (p, rotulo) => p.getByRole('row').filter({ hasText: new RegExp(`^\\s*${rotulo}`) });
-const seloDe = async (p, rotulo) => ((await linha(p, rotulo).locator('.selo').first().textContent()) ?? '').trim();
+/**
+ * Situação da linha: a célula da coluna "Situação" da tabela (T-0145a: no portal o selo é o `Chip` da ui, sem a classe `.selo`);
+ * sem essa coluna, o `.selo` da linha (BKO). Instalada no navegador por `instalarSituacao` (window.__situacao), antes de cada leitura.
+ */
+async function instalarSituacao(p) {
+  const pagina = 'page' in p ? p.page() : p;
+  await pagina.evaluate(() => {
+    window.__situacao = (tr) => {
+      const ths = [...(tr.closest('table')?.querySelectorAll('thead th') ?? [])];
+      const i = ths.findIndex((th) => th.textContent?.trim() === 'Situação');
+      return ((i >= 0 ? tr.children[i] : tr.querySelector('.selo'))?.textContent ?? '').trim();
+    };
+  });
+}
+const seloDe = async (p, rotulo) => {
+  await instalarSituacao(p);
+  return linha(p, rotulo).first().evaluate((tr) => window.__situacao(tr));
+};
 const htmlSemChave = async (p, onde) => exigir(!(await p.content()).includes(CHAVE), `a chave aparece no HTML de ${onde}`);
 
+// T-0145a (RN-INF-14): o cartão virou dois blocos, "Chave da API e status" (h-ligacao-saida, só a chave, a ficha e os contadores) e
+// "Cadastros" (h-cadastros-fdv: Registros por lote, a tabela por cadastro e a barra Salvar/Atualizar/Zerar pedidos).
 // T-0140 (#1044, v0.3.33): o FDV saiu da ficha da empresa. A ligação "ERP → Macuxi FDV" (#952; a seta é só visual: o leitor
-// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (/config/integracoes/fdv?empresa=<id>, título
+// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (<PORTAL>/integracoes/fdv?empresa=<id>, T-0152: /plataforma, título
 // "Integração · Macuxi FDV"), com o formulário ou a ficha "Chave do Macuxi FDV" e, no mesmo cartão (`CartaoLigacao` da saída,
 // envio-fdv.tsx), a tabela "Cadastros enviados" com Ligar/Desligar no "Ações ▾" de cada linha. A aba Integrações da empresa
 // (abas "Empresa" e "Integrações") ficou só com "Sistema do cliente → ERP", a tabela dos recebidos.
-const TITULO_SAIDA = /^ERP\s+para o\s+Macuxi FDV$/;
+const TITULO_CHAVE = 'Chave da API e status';
 const formChave = portal.getByRole('form', { name: 'Chave do Macuxi FDV' });
 const fichaChave = portal.locator('dl.ficha[aria-label="Chave do Macuxi FDV"]');
-/** O cartão "ERP → Macuxi FDV" da tela Integração · Macuxi FDV: a chave e a tabela "Cadastros enviados". */
-const SEL_ENVIADOS = 'section[aria-labelledby="h-ligacao-saida"]';
-const enviados = portal.locator(SEL_ENVIADOS);
+/** O bloco "Chave da API e status" da tela Integração · Macuxi FDV: a ficha (ou o formulário) da chave, os contadores e Testar/Trocar. */
+const blocoChave = portal.locator('section[aria-labelledby="h-ligacao-saida"]');
 /**
- * T-0143 (#1214): para a Administração, o começo da chave sai da ficha e vai para o rótulo do campo "Copiar chave"
- * ("Chave de integração (começa com X)", `rotuloComInicio`). Confere os dois: a ficha sem a linha Chave e o rótulo com o prefixo.
+ * #1044: o começo da chave aparece como "Começa com <prefixo>". Sem "Copiar chave", na linha Chave da ficha; com ele (T-0143, só a
+ * Administração), a linha sai da ficha e o começo vai para o rótulo do campo "Chave de integração (começa com <prefixo>)".
  */
-async function mostraInicioDaChave(prefixo) {
-  const ficha = (await fichaChave.textContent()) ?? '';
-  const campo = enviados.locator('.copiar-chave [id$="-rotulo"]');
-  const rotulo = (await campo.count()) === 1 ? ((await campo.textContent()) ?? '').trim() : '';
-  return !ficha.includes('Chave') && !ficha.includes('Começa com') && rotulo === `Chave de integração (começa com ${prefixo})`;
+async function mostraPrefixo(prefixo) {
+  if (((await fichaChave.textContent()) ?? '').includes(`Começa com ${prefixo}`)) return true;
+  return (await blocoChave.getByLabel(`Chave de integração (começa com ${prefixo})`, { exact: true }).count()) > 0;
 }
+/** O bloco "Cadastros" (T-0145a): Registros por lote, a tabela por cadastro (legenda "Cadastros") e a barra do bloco. */
+const SEL_CADASTROS = 'section[aria-labelledby="h-cadastros-fdv"]';
+const enviados = portal.locator(SEL_CADASTROS);
 /** O cartão "Sistema do cliente → ERP" da aba Integrações da empresa: a tabela dos cadastros recebidos (Modelo e Importar). */
 const recebidos = portal.locator('section[aria-labelledby="h-ligacao-entrada"]');
 // T-0137 (RD-2422): o reenvio de tudo saiu da tabela dos recebidos ("Carga completa") para o "Ações" dos enviados.
 const REENVIAR = 'Reenviar tudo ao FDV';
 /** Botão do diálogo de reenvio (ROTULO_CONFIRMAR_REENVIO, apps/web/src/lib/config/integracao-fdv.ts). */
 const CONFIRMAR_REENVIO = 'Reenviar';
-/** #973 (RD-2423): o texto que fica no lugar da tabela "Cadastros enviados" enquanto não há chave salva (envio-fdv.tsx). */
+/** #973 (RD-2423): o texto que fica no lugar da tabela "Cadastros" enquanto não há chave salva (envio-fdv.tsx). */
 const TEXTO_SEM_CHAVE = 'Salve a chave para enviar os cadastros ao Macuxi FDV.';
 const ABAS = portal.getByRole('navigation', { name: 'Abas da empresa' });
 /**
@@ -146,6 +171,7 @@ async function abrirFdv() {
     exigir(naTelaFdv(), `o seletor não abriu a empresa: ${portal.url()}`);
   }
   await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
+  await blocoChave.waitFor();
   await enviados.waitFor();
   exigir((await MENU.getByRole('link', { name: 'Integração', exact: true }).getAttribute('aria-current')) === 'page', 'o item Integração do menu não está marcado');
   exigir((await SELETOR_EMPRESA.inputValue()) === dados.empresa.id, 'o seletor não mostra a empresa escolhida');
@@ -173,29 +199,40 @@ const rotasDaApi = () => readFileSync(dados.rotas, 'utf8').split('\n').filter(Bo
 const itemDesabilitado = async (item) => (await item.getAttribute('aria-disabled')) === 'true';
 const fecharMenu = (p) => p.keyboard.press('Escape');
 
-async function ligarOuDesligar(acao) {
-  await (await itemDoMenu(ROTULO, acao)).click();
+/** Liga ou desliga o cadastro `rotulo` (Produtos por padrão); `esperado` é a Situação da linha depois (T-0145a: Em dia / Com erro / Enviando… / Desligado). */
+async function ligarOuDesligar(acao, esperado, rotulo = ROTULO) {
+  await (await itemDoMenu(rotulo, acao)).click();
   const dialogo = portal.getByRole('dialog');
-  await dialogo.getByRole('heading', { name: `${acao} ${ROTULO}?` }).waitFor();
+  await dialogo.getByRole('heading', { name: `${acao} ${rotulo}?` }).waitFor();
   await dialogo.getByRole('button', { name: acao, exact: true }).click();
   await portal.getByRole('status').filter({ hasText: acao === 'Ligar' ? 'Cadastro ligado.' : 'Cadastro desligado.' }).waitFor();
-  const esperado = acao === 'Ligar' ? 'Ligado' : 'Desligado';
+  // a função é reinstalada a cada volta: o router.refresh pode trocar a página
   await portal.waitForFunction(
-    ([r, e, sel]) => [...document.querySelectorAll(`${sel} tr`)].some((tr) => tr.textContent?.trim().startsWith(r) && tr.querySelector('.selo')?.textContent?.trim() === e),
-    [ROTULO, esperado, SEL_ENVIADOS],
+    ([r, e, sel]) => {
+      const situacao = (tr) => {
+        const ths = [...(tr.closest('table')?.querySelectorAll('thead th') ?? [])];
+        const i = ths.findIndex((th) => th.textContent?.trim() === 'Situação');
+        return ((i >= 0 ? tr.children[i] : tr.querySelector('.selo'))?.textContent ?? '').trim();
+      };
+      return [...document.querySelectorAll(`${sel} tbody tr`)].some((tr) => tr.textContent?.trim().startsWith(r) && situacao(tr) === e);
+    },
+    [rotulo, esperado, SEL_CADASTROS],
   );
 }
 
 /** Situação por cadastro como a tela mostra: [rótulo da 1ª célula, texto do selo], na ordem das linhas com selo (a tabela de clientes recebidos fica de fora). */
-const selos = (p) =>
-  p.locator('tbody tr').evaluateAll((trs) =>
-    trs.filter((tr) => tr.querySelector('.selo')).map((tr) => {
-      // Desde o #840 o /config põe o "Último envio" (.envio-sob-nome) na 1ª célula; o BKO não tem, então o rótulo é lido sem ele.
+const selos = async (p) => {
+  await instalarSituacao(p);
+  return p.locator('tbody tr').evaluateAll((trs) =>
+    trs.filter((tr) => window.__situacao(tr) !== '').map((tr) => {
+      // T-0145a: o portal põe a carga (.carga-sob-nome, era o "Último envio" .envio-sob-nome) e a falha atual (.falha-sob-nome) na
+      // 1ª célula; o rótulo é lido sem elas.
       const celula = tr.querySelector('td,th')?.cloneNode(true);
-      celula?.querySelectorAll('.envio-sob-nome').forEach((el) => el.remove());
-      return [celula?.textContent?.trim() ?? '', tr.querySelector('.selo')?.textContent?.trim() ?? ''];
+      celula?.querySelectorAll('.carga-sob-nome, .falha-sob-nome, .envio-sob-nome').forEach((el) => el.remove());
+      return [celula?.textContent?.trim() ?? '', window.__situacao(tr)];
     }),
   );
+};
 const textoSelos = (l) => l.map(([r, s]) => `${r}=${s}`).join(', ');
 
 /** O BKO (recarregado) mostra, cadastro a cadastro, o mesmo que o portal e o `GET /v1/integracao-fdv/status`; Produtos = `esperado`. */
@@ -208,7 +245,9 @@ async function bkoConfere(esperado) {
   const selo = await seloDe(bko, ROTULO);
   exigir(selo === esperado, `BKO mostra ${ROTULO} "${selo}", esperado "${esperado}"`);
   const noBko = await selos(bko);
-  const noPortal = await selos(enviados);
+  // T-0145a: o portal mostra a Situação do cadastro (Em dia / Com erro / Enviando… / Desligado); o BKO segue com Ligado/Desligado.
+  // Só "Desligado" é desligado: qualquer outra Situação do portal é "Ligado" no BKO.
+  const noPortal = (await selos(enviados)).map(([r, s]) => [r, s === 'Desligado' ? 'Desligado' : 'Ligado']);
   exigir(noBko.length === 10 && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
   await htmlSemChave(bko, 'BKO');
   exigir((await bko.locator('main form, main input').count()) === 0, 'a tela do BKO tem formulário ou campo');
@@ -239,27 +278,22 @@ async function apiLigacoes() {
   return JSON.parse(await l.text());
 }
 /**
- * Na tela Integração · Macuxi FDV aberta: os contadores "Enviados" e "Aceitos" do cartão ERP → Macuxi FDV batem com a API; o histórico
- * "Envios ao Macuxi FDV" tem uma linha por envio da API (ou "Nenhum envio ainda."); o Contato é só leitura (ficha, sem campo);
- * a tela passou pela rota do contrato (registro de rotas da API, GET 200).
+ * Na tela Integração · Macuxi FDV aberta: os contadores "Enviados" e "Aceitos" do bloco "Chave da API e status" batem com a API; a tabela
+ * "Envios ao Macuxi FDV" saiu (T-0145a: o histórico mora no "Visualizar log" de cada cadastro, conferido em `conferirLog`); o Contato é
+ * só leitura (ficha, sem campo); a tela passou pela rota do contrato (registro de rotas da API, GET 200).
  */
 async function conferirLigacoes() {
   const api = await apiLigacoes();
-  const contadores = enviados.locator('dl[aria-label="Contadores da ligação"]');
+  const contadores = blocoChave.locator('dl[aria-label="Contadores da ligação"]');
   await contadores.waitFor({ timeout: 10_000 });
   const naTela = await contadores.locator('.contador').evaluateAll((ds) => ds.map((d) => `${d.querySelector('dt')?.textContent?.trim()}=${d.querySelector('dd')?.textContent?.trim()}`));
   const esperado = [`Enviados=${api.saida.contadores.enviados.toLocaleString('pt-BR')}`, `Aceitos=${api.saida.contadores.aceitos.toLocaleString('pt-BR')}`];
   exigir(naTela.join('|') === esperado.join('|'), `contadores tela × API: ${naTela.join('|')} || ${esperado.join('|')}`);
   exigir(api.saida.contadores.aceitos <= api.saida.contadores.enviados, 'API: mais Aceitos que Enviados');
-  const historico = portal.locator('section[aria-labelledby="h-envios-saida"]');
-  await historico.getByRole('heading', { name: 'Envios ao Macuxi FDV', exact: true }).waitFor({ timeout: 10_000 });
-  const linhas = await historico.locator('tbody tr').count();
-  if (api.saida.envios.length === 0) exigir((await historico.innerText()).includes('Nenhum envio ainda.'), 'histórico vazio sem "Nenhum envio ainda."');
-  else exigir(linhas === api.saida.envios.length, `histórico: ${linhas} linhas na tela, ${api.saida.envios.length} na API`);
+  await semEnviosAoFdv();
   exigir(api.saida.contato.conector_id === CONECTOR && api.saida.contato.ambiente === 'teste', `Contato na API: ${JSON.stringify({ c: api.saida.contato.conector_id, a: api.saida.contato.ambiente })}`);
   exigir((await fichaChave.locator('input, select, textarea').count()) === 0, 'o Contato tem campo editável');
-  // #1044 e T-0143: o começo da chave ("começa com <prefixo>") no rótulo do "Copiar chave", fora da ficha
-  exigir(await mostraInicioDaChave(api.saida.contato.chave_prefixo), 'o cartão não mostra o prefixo do Contato');
+  exigir(await mostraPrefixo(api.saida.contato.chave_prefixo), 'a ficha não mostra o prefixo do Contato');
   exigir(rotasDaApi().some((l) => /^GET \S*\/integracao-fdv\/ligacoes 200$/.test(l)), 'a tela não chamou o GET das ligações na API');
 }
 async function passoT0131(nome, fn) {
@@ -271,6 +305,264 @@ async function passoT0131(nome, fn) {
       console.error(`[e2e] pendente (ligacoesT0131, T-0131; desligado): ${String(e?.message ?? e).split('\n')[0]}`);
     }
   });
+}
+
+// ---- T-0145a (RN-INF-14): tabela por cadastro, Visualizar log e Ver erros por lote, contra a API real ----
+exigir(dados.banco && dados.outra?.lote && dados.rotasT0145a, 'o api-portal-integracao.ts não passou o banco, a outra empresa ou as rotas da T-0145a');
+const R = dados.rotasT0145a;
+const doTenant = (rota, tenant = dados.empresa.id) => rota.replace(':id', tenant);
+const ROTULO_CLIENTE = 'Clientes';
+/** Lotes da empresa do e2e, por chave curta (gravados em `semearLotes`). */
+const LOTES = {};
+/** Os códigos de registro dos erros do lote P2 de Produtos e como a tela tem de mostrá-los (documento mascarado na API, 0103). */
+const REGISTROS_P2 = [
+  { gravado: '12345678901', tela: '***8901', codigo: 'campo_invalido', campo: 'nome', telaCampo: 'Nome', telaErro: 'Campo inválido' }, // CPF fictício
+  { gravado: '11.222.333/0001-81', tela: '***0181', codigo: 'referencia_ausente', campo: null, telaCampo: '—', telaErro: 'Referência ausente' }, // CNPJ fictício formatado
+  { gravado: 'PROD-0042', tela: 'PROD-0042', codigo: 'campo_obrigatorio', campo: 'preco', telaCampo: 'Preço', telaErro: 'Campo obrigatório' }, // código interno: sai como está
+];
+/** O que nunca pode aparecer na janela: o documento inteiro, em qualquer formato. */
+const DOCUMENTOS_INTEIROS = ['12345678901', '123.456.789-01', '11.222.333/0001-81', '11222333000181'];
+// O rótulo em português de código e campo (`rotuloDoCodigoErro`/`rotuloDoCampoErro`, apps/web/src/lib/config/operacao-fdv.ts) é
+// conferido contra o texto escrito à mão na massa (`telaCampo`/`telaErro`, com acento e sigla), não contra uma cópia da função.
+
+let cookiePortal = null;
+/** GET de uma rota do portal na API, com a sessão do superadmin (uma por execução). */
+async function getPortal(caminho) {
+  if (!cookiePortal) {
+    const r = await fetch(`${API}${dados.portal.prefixo}/auth/entrar`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [dados.portal.csrf]: '1' },
+      body: JSON.stringify({ email: dados.superadmin.email, senha: SENHA_NOVA }),
+    });
+    cookiePortal = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${dados.portal.cookie}=`));
+    exigir(cookiePortal, 'login do portal sem cookie (T-0145a)');
+  }
+  const r = await fetch(`${API}${caminho}`, { headers: { cookie: cookiePortal } });
+  return { status: r.status, corpo: await r.text() };
+}
+async function getPortalOk(caminho) {
+  const r = await getPortal(caminho);
+  exigir(r.status === 200, `GET ${caminho}: ${r.status}`);
+  return JSON.parse(r.corpo);
+}
+const apiCadastros = () => getPortalOk(doTenant(R.cadastros));
+const apiLog = (entidade) => getPortalOk(doTenant(R.log).replace(':entidade', entidade));
+const apiErrosDoLote = (lote, tenant) => getPortal(doTenant(R.loteErros, tenant).replace(':lote', lote));
+
+/** SQL no banco efêmero da API como admin (massa fictícia; fora da RLS). Mesmas variáveis do `pg-testes.ts`. */
+async function noBanco(sql, params = []) {
+  const c = new pg.Client({
+    host: process.env.MACUXI_PG_HOST ?? '127.0.0.1',
+    port: Number(process.env.MACUXI_PG_PORTA ?? 5432),
+    user: process.env.MACUXI_PG_ADMIN_USUARIO ?? 'postgres',
+    password: process.env.MACUXI_PG_ADMIN_SENHA,
+    database: dados.banco,
+  });
+  await c.connect();
+  try {
+    return (await c.query(sql, params)).rows;
+  } finally {
+    await c.end();
+  }
+}
+/**
+ * Grava um lote da empresa do e2e com a chave ativa (`minutos` antes de agora). Estado final = concluído (com `hub` = recebidas e
+ * com_erro); `enviando` = em voo, sem retorno do Hub.
+ */
+async function gravarLote(chave, entidade, minutos, registros, comErro, estado = comErro ? 'concluido_com_erros' : 'concluido') {
+  const voo = estado === 'enviando';
+  const contagens = voo ? { registros } : { registros, hub: { recebidas: registros, com_erro: comErro } };
+  const [l] = await noBanco(
+    `INSERT INTO integracao_fdv.lote_envio (tenant_id, entidade, credencial_id, modo, chave_idempotencia, estado, contagens, corpo, hub_lote_id, enviado_em, concluido_em, created_at)
+     SELECT $1, $2, c.id, 'delta', $3, $4, $5::jsonb, CASE WHEN $6 THEN '{}'::jsonb END, CASE WHEN $6 THEN NULL ELSE gen_random_uuid() END,
+            now() - make_interval(mins => $7), CASE WHEN $6 THEN NULL ELSE now() - make_interval(mins => $7) END, now() - make_interval(mins => $7)
+       FROM integracao_fdv.credencial c WHERE c.tenant_id = $1 AND c.substituida_em IS NULL AND c.deleted_at IS NULL
+     RETURNING id`,
+    [dados.empresa.id, entidade, randomBytes(32).toString('hex'), estado, JSON.stringify(contagens), voo, minutos],
+  );
+  exigir(l?.id, `lote ${chave} não gravado (sem chave ativa?)`);
+  LOTES[chave] = l.id;
+  return l.id;
+}
+async function gravarErros(lote, entidade, erros) {
+  for (const [i, e] of erros.entries()) {
+    await noBanco(
+      `INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo) VALUES ($1, $2, $3, 'hub', $4, $5, $6, $7)`,
+      [dados.empresa.id, lote, i, entidade, e.gravado, e.codigo, e.campo],
+    );
+  }
+}
+/**
+ * Massa da T-0145a, por cadastro, com lotes com e sem erro: Produtos P1 (há 60 min, 120 sem erro) e P2 (há 30 min, 50 com 3 erros:
+ * a última carga, sozinha na janela de 10 min); Clientes C0 (há 24 min, 30 sem erro) e C1 (há 20 min, 20 com 2 erros), os dois na
+ * mesma carga. A outra empresa já tem o lote dela (api-portal-integracao.ts).
+ */
+async function semearLotes() {
+  await gravarLote('P1', 'produto', 60, 120, 0);
+  await gravarErros(await gravarLote('P2', 'produto', 30, 50, 3), 'produto', REGISTROS_P2);
+  await gravarLote('C0', 'cliente', 24, 30, 0);
+  await gravarErros(await gravarLote('C1', 'cliente', 20, 20, 2), 'cliente', [
+    { gravado: 'CLI-0007', codigo: 'campo_invalido', campo: 'cnpj' },
+    { gravado: '98765432100', codigo: 'referencia_ausente', campo: 'vendedor' },
+  ]);
+}
+
+/** Nenhum resto da tabela "Envios ao Macuxi FDV" (T-0145a): nem a seção, nem o título, nem o texto em lugar algum da página. */
+async function semEnviosAoFdv() {
+  exigir((await portal.locator('section[aria-labelledby="h-envios-saida"]').count()) === 0, 'a seção "Envios ao Macuxi FDV" (h-envios-saida) voltou');
+  exigir(!(await portal.locator('body').innerText()).includes('Envios ao Macuxi FDV'), 'sobrou "Envios ao Macuxi FDV" na tela');
+}
+
+/** Situação esperada pela RN-INF-14 (precedência do desenho): Desligado > Com erro (falha atual ou carga com erro) > Enviando… > Em dia. */
+function situacaoEsperada(ficha, resumo) {
+  if (!ficha.ligada) return 'Desligado';
+  if (ficha.falha !== null || (resumo?.com_erro ?? 0) > 0) return 'Com erro';
+  if (ficha.lote_em_voo || resumo?.enviando) return 'Enviando…';
+  return 'Em dia';
+}
+/** "dd/mm/aaaa hh:mm · n lote(s)" (fuso da empresa) ou "—" sem carga; o "n" é o da API. */
+const cargaEsperada = (r) => (r?.ultima_carga_em ? new RegExp(`^\\d{2}/\\d{2}/\\d{4},? \\d{2}:\\d{2} · ${r.lotes} ${r.lotes === 1 ? 'lote' : 'lotes'}$`) : /^—$/);
+const linhasEsperadas = (r) => (r?.ultima_carga_em ? `${r.aceitos.toLocaleString('pt-BR')} de ${r.registros.toLocaleString('pt-BR')}` : '—');
+
+/**
+ * A tabela "Cadastros" (legenda "Cadastros") contra a API: colunas Cadastro, Última carga, Situação, Linhas, Ações; uma linha por cadastro
+ * da ficha (`ler`), na ordem dela; Última carga, Linhas e Situação de cada uma iguais ao `GET .../cadastros` e à regra. `fixos` fixa o
+ * valor de algumas linhas pela massa (valor × regra, não só tela × API). Devolve as linhas da tela.
+ */
+async function conferirCadastros(fixos = {}) {
+  const [ficha, resumo] = [await apiPortal(), await apiCadastros()];
+  exigir(resumo.cadastros.every((c) => c.aceitos <= c.registros), 'API: mais aceitos que registros');
+  const tabela = enviados.getByRole('table', { name: 'Cadastros', exact: true });
+  await tabela.waitFor();
+  const cab = await tabela.getByRole('columnheader').evaluateAll((ths) => ths.map((th) => th.textContent?.trim()));
+  exigir(cab.join('|') === 'Cadastro|Última carga|Situação|Linhas|Ações', `colunas da tabela Cadastros: ${cab.join('|')}`);
+  const tela = await tabela.locator('tbody tr').evaluateAll((trs) =>
+    trs.map((tr) => {
+      const tds = [...tr.querySelectorAll('td,th')];
+      const nome = tds[0]?.cloneNode(true);
+      nome?.querySelectorAll('.carga-sob-nome, .falha-sob-nome').forEach((el) => el.remove());
+      return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, carga: tds[1]?.textContent?.trim() ?? '', situacao: tds[2]?.textContent?.trim() ?? '', linhas: tds[3]?.textContent?.trim() ?? '' };
+    }),
+  );
+  exigir(tela.length === ficha.cadastros.length && tela.length === 10, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
+  const por = new Map(resumo.cadastros.map((r) => [r.entidade, r]));
+  ficha.cadastros.forEach((c, i) => {
+    const t = tela[i];
+    const r = por.get(c.entidade);
+    exigir(cargaEsperada(r).test(t.carga), `${t.rotulo}: Última carga "${t.carga}" × API ${JSON.stringify(r && { em: r.ultima_carga_em, lotes: r.lotes })}`);
+    exigir(t.linhas === linhasEsperadas(r), `${t.rotulo}: Linhas "${t.linhas}" × API "${linhasEsperadas(r)}"`);
+    exigir(t.situacao === situacaoEsperada(c, r), `${t.rotulo}: Situação "${t.situacao}" × regra "${situacaoEsperada(c, r)}"`);
+    // a carga sob o nome (tela estreita) repete Última carga e Linhas; sem carga, não há
+    exigir(r?.ultima_carga_em ? t.sob === `${t.carga} · ${t.linhas} linhas` : t.sob === null, `${t.rotulo}: carga sob o nome "${t.sob}"`);
+    const f = fixos[t.rotulo];
+    if (f) exigir(t.situacao === f.situacao && t.linhas === f.linhas && t.carga.endsWith(` · ${f.lotes}`), `${t.rotulo} × massa: ${JSON.stringify(t)} || ${JSON.stringify(f)}`);
+  });
+  exigir(rotasDaApi().some((l) => l === `GET ${R.cadastros} 200`), 'a tela não chamou o GET dos cadastros na API');
+  return tela;
+}
+
+/** Texto, classes, cor e fundo (calculados) do selo na célula `coluna` da linha `tr` (MC-0219: o tom de erro é o mesmo no cadastro e no log). */
+const estiloDoSelo = (tr, coluna) =>
+  tr.evaluate((el, i) => {
+    const selo = el.children[i]?.querySelector('span') ?? null;
+    const s = selo ? getComputedStyle(selo) : null;
+    return { texto: selo?.textContent?.trim() ?? '', classes: selo?.className ?? '', cor: s?.color ?? null, fundo: s?.backgroundColor ?? null };
+  }, coluna);
+
+/** Abre o "Visualizar log" (primeiro item do "Ações") do cadastro `rotulo` e devolve a janela. */
+async function abrirLog(rotulo) {
+  const item = await itemDoMenu(rotulo, 'Visualizar log');
+  const itens = (await menuAberto(rotulo).getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
+  exigir(itens[0] === 'Visualizar log', `o primeiro item do "Ações de ${rotulo}" é "${itens[0]}" (${itens.join('|')})`);
+  exigir(!itens.includes('Log'), `o menu de ${rotulo} ainda tem o item "Log"`);
+  await item.click();
+  const janela = portal.getByRole('dialog');
+  await janela.getByRole('heading', { name: `Visualizar log: ${rotulo}`, exact: true }).waitFor();
+  await janela.getByRole('table', { name: 'Envios recentes' }).or(janela.getByText('Nenhum envio ainda.')).first().waitFor();
+  return janela;
+}
+
+/**
+ * O "Visualizar log" do cadastro contra o `GET .../log` da API: colunas Quando, Situação, Registros, Aceitos, Com erro (e Ações), uma
+ * linha por lote, do mais novo ao mais velho, com os números da API; "Ver erros" só na linha com erro. Devolve a janela e o log da API.
+ */
+async function conferirLog(rotulo, entidade, esperado) {
+  const janela = await abrirLog(rotulo);
+  const api = await apiLog(entidade);
+  exigir(!JSON.stringify(api).includes(dados.outra.lote), 'o log da empresa traz o lote da outra empresa');
+  const ems = api.envios.map((e) => Date.parse(e.em));
+  exigir(ems.every((v, i) => i === 0 || ems[i - 1] >= v), 'API: log fora da ordem do mais novo ao mais velho');
+  const tabela = janela.getByRole('table', { name: 'Envios recentes' });
+  const cab = await tabela.getByRole('columnheader').evaluateAll((ths) => ths.map((th) => th.textContent?.trim()));
+  exigir(cab.slice(0, 5).join('|') === 'Quando|Situação|Registros|Aceitos|Com erro', `colunas do log: ${cab.join('|')}`);
+  const tela = await tabela.locator('tbody tr').evaluateAll((trs) =>
+    trs.map((tr) => [...tr.querySelectorAll('td,th')].map((td) => td.textContent?.trim() ?? '')),
+  );
+  exigir(tela.length === api.envios.length && tela.length === esperado.length, `lotes no log de ${rotulo}: tela ${tela.length}, API ${api.envios.length}, massa ${esperado.length}`);
+  api.envios.forEach((e, i) => {
+    const [, situacao, registros, aceitos, comErro, acoes] = tela[i];
+    const m = esperado[i];
+    exigir(e.id === LOTES[m.lote], `${rotulo}, linha ${i + 1}: lote ${e.id} na API, esperado ${m.lote}`);
+    exigir(registros === String(e.registros) && aceitos === String(e.aceitos ?? '—') && comErro === String(e.com_erro), `${rotulo}, linha ${i + 1}: tela ${tela[i].join('|')} × API ${JSON.stringify(e)}`);
+    exigir(registros === String(m.registros) && aceitos === String(m.registros - m.comErro) && comErro === String(m.comErro), `${rotulo}, linha ${i + 1} × massa: ${tela[i].join('|')} || ${JSON.stringify(m)}`);
+    exigir(situacao === (m.comErro ? 'Com erro' : 'Concluído'), `${rotulo}, linha ${i + 1}: Situação "${situacao}"`);
+    exigir((acoes === 'Ver erros') === m.comErro > 0, `${rotulo}, linha ${i + 1}: "Ver erros" ${acoes === 'Ver erros' ? 'no lote sem erro' : 'falta no lote com erro'}`);
+  });
+  exigir((await janela.getByRole('button', { name: /^Ver erros do lote de / }).count()) === esperado.filter((m) => m.comErro).length, `${rotulo}: número de "Ver erros"`);
+  return { janela, api };
+}
+
+/**
+ * "Ver erros" do lote `lote` (linha `indice` do log): troca o conteúdo da MESMA janela (o mesmo elemento de diálogo, só um aberto) para
+ * "Erros do lote", com Registro · Campo · Erro: o código do registro com o documento mascarado, o campo e o motivo em português, igual à
+ * API; nenhum documento inteiro nem nome. "← Voltar ao log" devolve a lista de lotes na mesma janela.
+ */
+async function conferirVerErros(janela, rotulo, lote, erros, imprimir) {
+  const antes = await janela.elementHandle();
+  await janela.locator('tbody tr').filter({ has: portal.getByRole('button', { name: /^Ver erros do lote de / }) }).getByRole('button').click();
+  await janela.getByRole('heading', { name: `Erros do lote: ${rotulo}`, exact: true }).waitFor();
+  exigir((await portal.getByRole('dialog').count()) === 1, 'o "Ver erros" abriu outra janela');
+  exigir(await antes.evaluate((el) => el.isConnected && el.querySelector('h2,h3')?.textContent?.includes('Erros do lote')), 'o "Ver erros" não trocou o conteúdo da mesma janela');
+  const tabela = janela.getByRole('table', { name: 'Erros do lote' });
+  await tabela.waitFor();
+  const cab = await tabela.getByRole('columnheader').evaluateAll((ths) => ths.map((th) => th.textContent?.trim()));
+  exigir(cab.join('|') === 'Registro|Campo|Erro', `colunas do Ver erros: ${cab.join('|')}`);
+  const tela = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td,th')].map((td) => td.textContent?.trim() ?? '')));
+  const api = await apiErrosDoLote(lote, dados.empresa.id);
+  exigir(api.status === 200, `GET erros do lote: ${api.status}`);
+  const corpo = JSON.parse(api.corpo);
+  exigir(corpo.lote_id === lote || corpo.lote?.id === lote, 'API: erros de outro lote');
+  exigir(tela.length === erros.length && corpo.erros.length === erros.length, `erros do lote: tela ${tela.length}, API ${corpo.erros.length}, massa ${erros.length}`);
+  erros.forEach((e, i) => {
+    const [registro, campo, erro] = tela[i];
+    exigir(registro === e.tela && corpo.erros[i].registro === e.tela, `erro ${i + 1}: Registro "${registro}" (API "${corpo.erros[i].registro}"), esperado "${e.tela}"`);
+    exigir(campo === e.telaCampo && erro === e.telaErro, `erro ${i + 1}: Campo "${campo}", Erro "${erro}" (esperado "${e.telaCampo}", "${e.telaErro}")`);
+    exigir(!/_/.test(erro) && !/_/.test(campo), `erro ${i + 1}: código cru na tela (${campo} | ${erro})`);
+  });
+  const html = await janela.innerHTML();
+  for (const d of [...DOCUMENTOS_INTEIROS, '98765432100']) exigir(!html.includes(d), `o Ver erros mostra o documento inteiro ${d.replace(/\d(?=\d{4})/g, '*')}`);
+  exigir(!html.includes(dados.empresa.nome) && !html.includes(dados.outra.registro), 'o Ver erros traz nome da empresa ou registro da outra empresa');
+  const resumo = (await janela.getByTestId('resumo-lote').innerText()).replace(/\s+/g, ' ');
+  exigir(resumo.includes(`${erros.length} com erro`), `resumo do lote: ${resumo}`);
+  exigir(rotasDaApi().some((l) => l === `GET ${R.loteErros} 200`), 'a tela não chamou o GET dos erros do lote na API');
+  if (imprimir) await imprimir();
+  await janela.getByRole('button', { name: '← Voltar ao log', exact: true }).click();
+  await janela.getByRole('heading', { name: `Visualizar log: ${rotulo}`, exact: true }).waitFor();
+  await janela.getByRole('table', { name: 'Envios recentes' }).waitFor();
+  exigir((await portal.getByRole('dialog').count()) === 1 && (await antes.evaluate((el) => el.isConnected)), 'o "Voltar ao log" não voltou na mesma janela');
+}
+const fecharJanela = async (janela) => {
+  await janela.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await janela.waitFor({ state: 'detached' });
+};
+
+/** Prints da T-0145a (1366 e 390): a tela inteira, o Visualizar log de Produtos e o Ver erros do lote com erro. Pasta: `MX_PRINTS_T0145A`. */
+const PASTA_T0145A = process.env.MX_PRINTS_T0145A || null;
+if (PASTA_T0145A) mkdirSync(PASTA_T0145A, { recursive: true });
+async function printT0145a(arquivo, inteira = false) {
+  if (!PASTA_T0145A) return;
+  await portal.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await portal.screenshot({ path: `${PASTA_T0145A}/${arquivo}`, fullPage: inteira });
 }
 
 try {
@@ -306,15 +598,19 @@ try {
     await print(portal, '00-empresa-integracoes-sem-fdv.png');
   });
 
-  await passo('(b) Integrações > Macuxi FDV > Integração, com a empresa no seletor: sem chave, o formulário da chave e sem Testar; no lugar dos Cadastros enviados, o aviso de salvar a chave; na API, nenhum cadastro ligado', async () => {
+  await passo('(b) Integrações > Macuxi FDV > Integração, com a empresa no seletor: sem chave, o formulário da chave e sem Testar; no bloco Cadastros, o aviso de salvar a chave; na API, nenhum cadastro ligado', async () => {
     await abrirFdv();
-    await enviados.getByRole('heading', { name: TITULO_SAIDA }).waitFor();
+    await blocoChave.getByRole('heading', { level: 2, name: TITULO_CHAVE, exact: true }).waitFor();
+    await enviados.getByRole('heading', { level: 2, name: 'Cadastros', exact: true }).waitFor();
     await formChave.waitFor();
-    exigir((await enviados.locator('form[aria-label="Chave do Macuxi FDV"]').count()) === 1, 'o formulário da chave não está no cartão "ERP → Macuxi FDV"');
+    exigir((await blocoChave.locator('form[aria-label="Chave do Macuxi FDV"]').count()) === 1, 'o formulário da chave não está no bloco "Chave da API e status"');
+    // T-0145a: sem chave o único Salvar é o "Salvar chave"; o "Zerar pedidos…" fica na barra do bloco Cadastros.
+    exigir((await enviados.getByRole('button', { name: 'Salvar', exact: true }).count()) === 0, 'o Salvar do bloco Cadastros aparece sem chave');
+    exigir((await enviados.locator('.barra-bloco').getByRole('button', { name: 'Zerar pedidos…', exact: true }).count()) === 1, 'o "Zerar pedidos…" não está na barra do bloco Cadastros');
     exigir((await portal.getByRole('button', { name: 'Testar conexão' }).count()) === 0, 'Testar conexão aparece sem chave');
     // #973 (RD-2423): sem chave salva nada é enviado; no lugar da tabela "Cadastros enviados" (10 linhas "Desligado"), uma frase só.
     await enviados.getByRole('status').filter({ hasText: new RegExp(`^${TEXTO_SEM_CHAVE.replaceAll('.', '\\.')}$`) }).waitFor();
-    exigir((await enviados.locator('table').count()) === 0, 'a tabela "Cadastros enviados" aparece sem chave');
+    exigir((await enviados.locator('table').count()) === 0, 'a tabela "Cadastros" aparece sem chave');
     exigir((await enviados.getByRole('button', { name: /Ligar|Ações de/ }).count()) === 0, 'botão de ligar cadastro (ou "Ações de" de linha) nos enviados sem chave');
     exigir((await selos(enviados)).length === 0, 'há linha com selo nos enviados sem chave');
     await print(portal, '01-portal-integracao-sem-chave.png');
@@ -331,7 +627,7 @@ try {
     await formChave.getByLabel('Chave', { exact: true }).fill(CHAVE);
     await formChave.getByLabel('Ambiente').selectOption('teste');
     // O "Salvar chave" fica na barra do rodapé do cartão (regra 12), fora do <form>, ligado a ele pelo atributo `form`.
-    const salvarChave = enviados.getByRole('button', { name: 'Salvar chave', exact: true });
+    const salvarChave = blocoChave.getByRole('button', { name: 'Salvar chave', exact: true });
     exigir((await salvarChave.getAttribute('form')) === (await formChave.getAttribute('id')), 'o "Salvar chave" não envia o formulário da chave');
     await salvarChave.click();
     await portal.getByRole('status').filter({ hasText: 'Chave salva.' }).waitFor();
@@ -339,7 +635,7 @@ try {
     await fichaChave.waitFor();
     exigir((await formChave.count()) === 0, 'o formulário da chave ficou depois de salvar');
     // Trocar a chave que existe pede confirmação (36 A), com Nova chave e Ambiente; grava de novo a mesma chave fictícia.
-    await enviados.getByRole('button', { name: 'Trocar chave', exact: true }).click();
+    await blocoChave.getByRole('button', { name: 'Trocar chave', exact: true }).click();
     const dialogo = portal.getByRole('dialog');
     await dialogo.getByRole('heading', { name: 'Trocar a chave do Macuxi FDV?' }).waitFor();
     await dialogo.getByLabel('Nova chave').fill(CHAVE);
@@ -349,11 +645,11 @@ try {
     const api = await apiPortal();
     exigir(api.credencial_id && api.conector_id === CONECTOR && api.ambiente === 'teste', `API do portal: ${JSON.stringify({ c: api.conector_id, a: api.ambiente })}`);
     const ficha = (await fichaChave.textContent()) ?? '';
-    exigir(await mostraInicioDaChave(api.chave_prefixo), `o cartão não mostra o prefixo no "Copiar chave": ${ficha.replaceAll(CHAVE, '<chave>')}`);
+    exigir(await mostraPrefixo(api.chave_prefixo), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
     await portal.reload();
     await fichaChave.waitFor();
     exigir((await portal.locator('input[name="chave"]').count()) === 0, 'um campo de chave voltou depois de recarregar');
-    await htmlSemChave(portal, '/config depois de salvar e recarregar');
+    await htmlSemChave(portal, `${PORTAL} depois de salvar e recarregar`);
     await abrirFdv();
     // "Ligar um por um" (R-20261123-150400, 0042): a primeira chave nasce sem cadastro ligado e sem carga inicial;
     // os 10 da tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
@@ -365,23 +661,55 @@ try {
     // T-0137: com o cadastro desligado, o "Reenviar tudo ao FDV" não aparece no menu.
     exigir((await menuAberto(ROTULO).getByRole('menuitem', { name: REENVIAR }).count()) === 0, `"${REENVIAR}" aparece com Produtos desligado`);
     await fecharMenu(portal);
+    // T-0145a: o bloco da chave tem só a chave (ficha, contadores, Testar e Trocar); Registros por lote, a tabela e o Salvar são do
+    // bloco Cadastros, numa barra só no pé (regra 12): Salvar e Atualizar à esquerda, "Zerar pedidos…" por último.
+    exigir((await blocoChave.locator('table, form[aria-label="Registros por lote"]').count()) === 0, 'o bloco "Chave da API e status" tem tabela ou Registros por lote');
+    exigir((await blocoChave.getByRole('button', { name: /^(Salvar|Atualizar|Zerar pedidos…)$/ }).count()) === 0, 'o bloco da chave tem Salvar, Atualizar ou Zerar pedidos');
+    const barraChave = (await blocoChave.locator('.barra-bloco').getByRole('button').allInnerTexts()).map((t) => t.trim());
+    exigir(barraChave.join('|') === 'Testar conexão|Trocar chave', `barra do bloco da chave: ${barraChave.join('|')}`);
+    const barra = enviados.locator('.barra-bloco');
+    const naBarra = (await barra.getByRole('button').allInnerTexts()).map((t) => t.trim());
+    exigir(naBarra.join('|') === 'Salvar|Atualizar|Zerar pedidos…', `barra do bloco Cadastros: ${naBarra.join('|')}`);
+    exigir((await enviados.locator('.barra-acoes').count()) === 1, 'o bloco Cadastros tem mais de uma barra de botões');
+    const formLote = enviados.getByRole('form', { name: 'Registros por lote' });
+    exigir((await barra.getByRole('button', { name: 'Salvar', exact: true }).getAttribute('form')) === (await formLote.getAttribute('id')), 'o Salvar do bloco não envia o Registros por lote');
+    await semEnviosAoFdv();
     await print(portal, '02-portal-chave-salva.png');
   });
 
-  await passoT0131('(c2) T-0131: com a chave, o cartão ERP → Macuxi FDV mostra Enviados e Aceitos iguais à API, o histórico de envios e o Contato só leitura', async () => {
+  await passoT0131('(c2) T-0131: com a chave, o bloco "Chave da API e status" mostra Enviados e Aceitos iguais à API e o Contato só leitura; sem a tabela "Envios ao Macuxi FDV"', async () => {
     await conferirLigacoes();
     await print(portal, '02b-portal-ligacoes-contadores.png');
   });
 
-  await passo('(d1) liga Produtos com confirmação: tela "Ligado" e API só com o produto habilitado e ligado', async () => {
-    await ligarOuDesligar('Ligar');
+  await passo('(c3) T-0145a: com lotes (com e sem erro) de Produtos e Clientes, a tabela Cadastros mostra Última carga, Situação e Linhas iguais à API e à massa; o lote da outra empresa não abre pela empresa do e2e', async () => {
+    await semearLotes();
+    await portal.reload();
+    await abrirFdv();
+    // Desligados: a Situação é "Desligado" mesmo com carga; Produtos = só o P2 na janela (47 aceitos de 50); Clientes = C0 + C1 (48 de 50).
+    await conferirCadastros({ Produtos: { situacao: 'Desligado', linhas: '47 de 50', lotes: '1 lote' }, [ROTULO_CLIENTE]: { situacao: 'Desligado', linhas: '48 de 50', lotes: '2 lotes' } });
+    await conferirLigacoes();
+    // Isolamento (ADR 0013): o "Ver erros" de um lote da outra empresa, pedido pela empresa do e2e, é 404 sem dizer se existe; pela
+    // própria empresa ele abre (a rota funciona, então o 404 é o isolamento e não a rota quebrada).
+    const alheio = await apiErrosDoLote(dados.outra.lote, dados.empresa.id);
+    exigir(alheio.status === 404 && !alheio.corpo.includes(dados.outra.registro) && !alheio.corpo.includes(dados.outra.lote), `Ver erros do lote da outra empresa pela empresa do e2e: ${alheio.status}`);
+    const daOutra = await apiErrosDoLote(dados.outra.lote, dados.outra.id);
+    exigir(daOutra.status === 200 && daOutra.corpo.includes(dados.outra.registro), `Ver erros do lote da outra empresa por ela mesma: ${daOutra.status}`);
+    const cruzado = await apiErrosDoLote(LOTES.P2, dados.outra.id);
+    exigir(cruzado.status === 404 && !cruzado.corpo.includes('***8901'), `Ver erros do lote do e2e pela outra empresa: ${cruzado.status}`);
+    exigir(!(await portal.content()).includes(dados.outra.lote), 'a tela traz o código do lote da outra empresa');
+    await print(portal, '02c-portal-cadastros-com-lotes.png');
+  });
+
+  await passo('(d1) liga Produtos com confirmação: tela "Com erro" (a última carga tem erro, RN-INF-14) e API só com o produto habilitado e ligado', async () => {
+    await ligarOuDesligar('Ligar', 'Com erro');
     const api = await apiPortal();
     exigir(api.entidades_habilitadas.join(',') === ENTIDADE, `habilitadas: ${api.entidades_habilitadas.join(',')}`);
     exigir(ligadaNa(api) === true, `API do portal: ${ENTIDADE} ligada=${ligadaNa(api)}`);
     exigir(api.cadastros.filter((c) => c.ligada).length === 1, `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
     await portal.reload();
-    exigir((await seloDe(enviados, ROTULO)) === 'Ligado', 'depois de recarregar, Produtos não está Ligado');
-    await htmlSemChave(portal, '/config depois de ligar');
+    exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'depois de recarregar, Produtos não está "Com erro"');
+    await htmlSemChave(portal, `${PORTAL} depois de ligar`);
     await print(portal, '03-portal-produtos-ligado.png');
   });
 
@@ -419,14 +747,125 @@ try {
     let novas = [];
     for (let i = 0; i < 20 && novas.length === 0; i++, await portal.waitForTimeout(250)) novas = rotasDaApi().slice(antes).filter((l) => l.startsWith(`POST ${dados.portal.cargaCompleta} `));
     exigir(novas.length === 1 && /\s2\d\d$/.test(novas[0]), `POST ${dados.portal.cargaCompleta} na API: ${novas.join(' ; ') || 'nenhum'}`);
-    exigir((await seloDe(enviados, ROTULO)) === 'Ligado', 'Produtos deixou de estar Ligado depois do reenvio');
-    await htmlSemChave(portal, '/config depois do reenvio');
+    exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'Produtos deixou de estar "Com erro" depois do reenvio');
+    await htmlSemChave(portal, `${PORTAL} depois do reenvio`);
     await print(portal, '03c-portal-reenvio-pedido.png');
   });
 
   await passoT0131('(d1c) T-0131: depois do reenvio, contadores e histórico seguem iguais à API (recarregada)', async () => {
     await portal.reload();
     await conferirLigacoes();
+  });
+
+  await passo('(d1d) T-0145a: "Visualizar log" é o 1º item do Ações; o log de Produtos e o de Clientes têm os lotes da API e da massa, "Ver erros" só no lote com erro, que troca a mesma janela para Registro · Campo · Erro (documento mascarado) e volta ao log', async () => {
+    await portal.reload();
+    await abrirFdv();
+    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' } });
+    // MC-0219: o "Com erro" do cadastro e o do log são o mesmo selo de erro (classe e cor); o com_erro > 0 do log, no vermelho do erro.
+    const seloCadastro = await estiloDoSelo(enviados.getByRole('table', { name: 'Cadastros', exact: true }).locator('tbody tr').filter({ hasText: ROTULO }).first(), 2);
+    let { janela } = await conferirLog(ROTULO, ENTIDADE, [
+      { lote: 'P2', registros: 50, comErro: 3 },
+      { lote: 'P1', registros: 120, comErro: 0 },
+    ]);
+    const linhasDoLog = janela.getByRole('table', { name: 'Envios recentes' }).locator('tbody tr');
+    const seloLog = await estiloDoSelo(linhasDoLog.first(), 1);
+    exigir(seloCadastro.texto === 'Com erro' && seloLog.texto === 'Com erro', `textos dos selos: cadastro "${seloCadastro.texto}", log "${seloLog.texto}"`);
+    exigir(seloCadastro.classes.includes('selo-erro') && seloLog.classes.includes('selo-erro'), `classe do selo "Com erro": cadastro "${seloCadastro.classes}", log "${seloLog.classes}"`);
+    exigir(seloCadastro.cor === seloLog.cor && seloCadastro.fundo === seloLog.fundo, `cor do selo "Com erro": cadastro ${seloCadastro.cor}/${seloCadastro.fundo} × log ${seloLog.cor}/${seloLog.fundo}`);
+    const numeros = await linhasDoLog.evaluateAll((trs) => trs.map((tr) => { const el = tr.children[4]?.querySelector('.erro-numero'); return el ? getComputedStyle(el).color : null; }));
+    exigir(numeros[0] === seloLog.cor && numeros[1] === null, `com_erro do log: P2 ${numeros[0]} (esperado ${seloLog.cor}, vermelho do erro), P1 ${numeros[1]} (esperado sem destaque)`);
+    await print(portal, '03d-portal-visualizar-log.png');
+    await conferirVerErros(janela, ROTULO, LOTES.P2, REGISTROS_P2, () => print(portal, '03e-portal-ver-erros.png'));
+    await fecharJanela(janela);
+    ({ janela } = await conferirLog(ROTULO_CLIENTE, 'cliente', [
+      { lote: 'C1', registros: 20, comErro: 2 },
+      { lote: 'C0', registros: 30, comErro: 0 },
+    ]));
+    await conferirVerErros(janela, ROTULO_CLIENTE, LOTES.C1, [
+      { tela: 'CLI-0007', codigo: 'campo_invalido', campo: 'cnpj', telaCampo: 'CNPJ', telaErro: 'Campo inválido' },
+      { tela: '***2100', codigo: 'referencia_ausente', campo: 'vendedor', telaCampo: 'Vendedor', telaErro: 'Referência ausente' },
+    ]);
+    await fecharJanela(janela);
+    await semEnviosAoFdv();
+  });
+
+  await passo('(p) T-0145a: prints 1366 e 390 (tela, Visualizar log e Ver erros) sem texto proibido nem rolagem horizontal', async () => {
+    // Em 390 o menu lateral vira gaveta: a tela é aberta pela URL da empresa (já conferida pelo menu em abrirFdv), sem o menu.
+    // O print sai antes da conferência (o defeito fica no print); os defeitos se juntam e o passo cai no fim, com o que transborda.
+    // Os 4 estados no print da tela (massa fictícia): Produtos "Com erro" (P2), Vendedores "Em dia" (lote limpo), Estoque "Enviando…"
+    // (lote em voo) e o resto "Desligado". Vendedores e Estoque são desligados no fim, para os passos seguintes seguirem como antes.
+    await gravarLote('V1', 'vendedor', 25, 8, 0);
+    await gravarLote('E1', 'estoque', 0, 40, 0, 'enviando');
+    await portal.reload();
+    await abrirFdv();
+    await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
+    await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
+    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote' } });
+    for (const s of ['Em dia', 'Com erro', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
+    const defeitos = [];
+    const conferir = async (onde) => {
+      try {
+        await semDefeitoVisivel(portal, onde);
+      } catch (e) {
+        const largos = await portal.evaluate(() => {
+          const w = document.documentElement.clientWidth;
+          return [...document.querySelectorAll('body *')]
+            .filter((el) => el.getBoundingClientRect().right > w + 1 && !el.closest('.tabela-rolavel') && el.getBoundingClientRect().width > 0)
+            .slice(0, 4)
+            .map((el) => ({ cabecalho: el.closest('header, .menu-usuario') !== null, texto: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${[...el.classList].join('.')} (${Math.round(el.getBoundingClientRect().right)} > ${w})` }));
+        });
+        const msg = `${String(e?.message ?? e)}${largos.length ? `: ${largos.map((l) => l.texto).join(', ')}` : ''}`;
+        // O cabeçalho do shell (menu do usuário) não é desta tela nem desta tarefa (T-0149/T-0150 mexem nele): vira aviso, não falha.
+        if (/rolagem horizontal/.test(msg) && largos.length > 0 && largos.every((l) => l.cabecalho)) console.error(`[e2e] aviso (cabeçalho do shell, fora da T-0145a): ${msg}`);
+        else defeitos.push(msg);
+      }
+    };
+    try {
+      for (const [nome, viewport] of [['1366', { width: 1366, height: 900 }], ['390', { width: 390, height: 844 }]]) {
+        await portal.setViewportSize(viewport);
+        await portal.reload();
+        await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
+        await enviados.getByRole('table', { name: 'Cadastros', exact: true }).waitFor();
+        await printT0145a(`t0145a-${nome}-tela.png`, true);
+        await conferir(`tela ${nome}`);
+        const janela = await abrirLog(ROTULO);
+        await janela.getByRole('table', { name: 'Envios recentes' }).waitFor();
+        await printT0145a(`t0145a-${nome}-visualizar-log.png`);
+        await conferir(`Visualizar log ${nome}`);
+        await janela.getByRole('button', { name: /^Ver erros do lote de / }).click();
+        await janela.getByRole('table', { name: 'Erros do lote' }).waitFor();
+        await printT0145a(`t0145a-${nome}-ver-erros.png`);
+        await conferir(`Ver erros ${nome}`);
+        await fecharJanela(janela);
+      }
+    } finally {
+      await portal.setViewportSize(opcoes.viewport);
+    }
+    await portal.reload();
+    await abrirFdv();
+    await ligarOuDesligar('Desligar', 'Desligado', 'Vendedores');
+    await ligarOuDesligar('Desligar', 'Desligado', 'Estoque');
+    exigir(defeitos.length === 0, defeitos.join(' ; '));
+  });
+
+  await passo('(d1e) T-0145a: carga nova sem erro deixa Produtos "Em dia"; um lote em voo, "Enviando…"; concluído, "Em dia" com os dois lotes na carga', async () => {
+    // A carga nova corrigiu os registros do P2: os erros dele ficam resolvidos (erro aberto é falha atual e mantém "Com erro").
+    await noBanco(`UPDATE integracao_fdv.lote_erro SET resolvido_em = now(), resolvido_no_lote_envio_id = $2 WHERE lote_envio_id = $1`, [LOTES.P2, await gravarLote('P3', 'produto', 0, 10, 0)]);
+    await portal.reload();
+    await abrirFdv();
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '10 de 10', lotes: '1 lote' } });
+    await gravarLote('P4', 'produto', 0, 5, 0, 'enviando');
+    await portal.reload();
+    await abrirFdv();
+    // em voo, sem retorno do Hub: entra na carga sem aceitos
+    await conferirCadastros({ Produtos: { situacao: 'Enviando…', linhas: '10 de 15', lotes: '2 lotes' } });
+    await noBanco(
+      `UPDATE integracao_fdv.lote_envio SET estado = 'concluido', hub_lote_id = gen_random_uuid(), concluido_em = now(), contagens = '{"registros": 5, "hub": {"recebidas": 5, "com_erro": 0}}' WHERE id = $1`,
+      [LOTES.P4],
+    );
+    await portal.reload();
+    await abrirFdv();
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '15 de 15', lotes: '2 lotes' } });
   });
 
   await passo('(e1) administrador entra no BKO; Integração FDV mostra Produtos Ligado, igual ao portal e à API, sem chave nem escrita', async () => {
@@ -442,12 +881,12 @@ try {
   });
 
   await passo('(d2) desliga Produtos com confirmação: tela "Desligado" e API sem cadastro habilitado', async () => {
-    await ligarOuDesligar('Desligar');
+    await ligarOuDesligar('Desligar', 'Desligado');
     const api = await apiPortal();
     exigir(!api.entidades_habilitadas.includes(ENTIDADE), `habilitadas: ${api.entidades_habilitadas.join(',')}`);
     exigir(ligadaNa(api) === false, `API do portal: ${ENTIDADE} ligada=${ligadaNa(api)}`);
     exigir(api.cadastros.every((c) => !c.ligada), `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
-    await htmlSemChave(portal, '/config depois de desligar');
+    await htmlSemChave(portal, `${PORTAL} depois de desligar`);
     await print(portal, '05-portal-produtos-desligado.png');
   });
 

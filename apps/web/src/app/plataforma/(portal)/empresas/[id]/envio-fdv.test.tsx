@@ -7,6 +7,7 @@ vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { ROTULO_CONFIRMAR_REENVIO, ROTULO_REENVIAR_TUDO, acoesDaLinhaFdv, avisoCarga, cadastroDaEntidade, entidadesDaCarga, rotuloComLote, estadoCargaCompleta, habilitadasApos, linhasCadastros, menuDaLinha, tituloReenviarTudo, type LinhaCadastroFdv } from '@/lib/config/integracao-fdv';
+import { ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { SecaoEnvioFdv } from './envio-fdv';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -19,7 +20,11 @@ const dados = (extra: Record<string, unknown> = {}, com = true) =>
     cadastros: ENT.map((entidade) => ({ entidade, ligada: com && (entidade === 'produto' || entidade === 'cliente'), ultimo_envio_em: null, falha: entidade === 'cliente' && com ? { motivo: 'credencial', acao: 'corrigir_credencial' } : null, lote_em_voo: false })),
     ...extra,
   });
-const render = (d = dados()) => renderToStaticMarkup(<SecaoEnvioFdv empresaId={ID} dados={d} fuso="America/Manaus" />);
+const resumo = (extra: Record<string, unknown>[] = []) => ResumoCadastrosFdv.parse({
+  lido_em: '2026-11-30T18:00:00.000Z',
+  cadastros: ENT.map((entidade) => ({ entidade, ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false, ...(extra.find((x) => x.entidade === entidade) ?? {}) })),
+});
+const render = (d = dados(), r: ResumoCadastrosFdv | null = null) => renderToStaticMarkup(<SecaoEnvioFdv empresaId={ID} dados={d} fuso="America/Manaus" resumo={r} />);
 
 describe('T-0135: um botão por bloco', () => {
   it('sem chave salva o "Salvar" dos registros por lote não aparece (só o "Salvar chave" do cartão); com chave, aparece', () => {
@@ -37,17 +42,19 @@ describe('T-0135: um botão por bloco', () => {
   });
 });
 
-describe('v0.3.24: aba Dados, seção "ERP → Macuxi FDV" (a tabela saiu da aba Integração)', () => {
-  it('título com a direção, Registros por lote com o Salvar na mesma linha, "Cadastros enviados" e Zerar pedidos', () => {
+describe('T-0145a: bloco "Cadastros" da Integração com o Macuxi FDV (uma tabela por cadastro)', () => {
+  it('título "Cadastros", Registros por lote com o Salvar na barra do pé, a tabela Cadastros e Zerar pedidos', () => {
     const h = render();
-    expect(h).not.toContain('<h2'); // o título da ligação é do cartão (ligacao.tsx)
+    expect(h).toMatch(/<section class="bloco cadastros-fdv" aria-labelledby="h-cadastros-fdv"><h2 id="h-cadastros-fdv">Cadastros<\/h2>/);
+    expect(h.match(/<h2/g)).toHaveLength(1);
     // regra 11: o campo é curto na grade de 12; regra 12: o Salvar e o Zerar pedidos ficam numa barra só, no pé do bloco
     expect(h).toMatch(/<form[^>]*class="formulario"[^>]*><label class="campo campo-2"><span>Registros por lote<\/span>/);
     expect(h).not.toMatch(/campo-com-botao|form-lote/);
     expect(h.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
     expect(h).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Salvar<\/button><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
-    expect(h).toMatch(/<caption[^>]*>Cadastros enviados<\/caption>/);
-        expect(h).not.toContain('Envio por cadastro');
+    expect(h).toMatch(/<caption[^>]*>Cadastros<\/caption>/);
+    expect(h).not.toContain('Cadastros enviados');
+    expect(h).not.toContain('Envio por cadastro');
     expect(h).not.toContain('Nenhum cadastro ligado');
     expect(h).not.toMatch(/erro-campo|aria-invalid/); // nenhum erro antes de agir
   });
@@ -82,25 +89,25 @@ describe('v0.3.24: aba Dados, seção "ERP → Macuxi FDV" (a tabela saiu da aba
     expect(h).not.toMatch(/>(Log|Tentar de novo|Reprocessar)<\/button>/); // regra 12: a principal vai para dentro do "Ações ▾", nada solto na linha
     const clientes = linhasCadastros(dados(), 'America/Manaus').find((l) => l.entidade === 'cliente')!;
     expect(clientes.pausada).toBe(true); // credencial é motivo de pausa: Tentar de novo na frente
-    expect(menuDaLinha(acoesDaLinhaFdv(clientes, opcoes), {}).acoes?.[0]).toMatchObject({ rotulo: 'Tentar de novo' }); // a principal vira o primeiro item do menu
+    expect(menuDaLinha(acoesDaLinhaFdv(clientes, opcoes), {}).acoes?.[0]).toMatchObject({ rotulo: 'Visualizar log' }); // T-0145a: o histórico é sempre o primeiro item do menu
+    expect(menuDaLinha(acoesDaLinhaFdv(clientes, opcoes), {}).acoes?.map((a) => a.rotulo)).toContain('Tentar de novo');
   });
-  it('principal por situação: pausada → Tentar de novo; falha → Reprocessar; senão Log; nunca repetida no menu', () => {
-    const emDia = acoesDaLinhaFdv(linha('produto'), opcoes);
-    expect(emDia.principal.chave).toBe('log');
-    const falha = acoesDaLinhaFdv(linha('produto', { falha: { motivo: 'x', acao: 'y' } }), opcoes);
-    expect(falha.principal.chave).toBe('reprocessar');
-    const pausada = acoesDaLinhaFdv(linha('produto', { falha: { motivo: 'x', acao: 'y' }, pausada: true }), opcoes);
-    expect(pausada.principal).toMatchObject({ chave: 'retomar', rotulo: 'Tentar de novo' });
-    for (const a of [emDia, falha, pausada]) expect(a.menu.map((x) => x.chave)).not.toContain(a.principal.chave);
+  it('Visualizar log é sempre o primeiro item, qualquer que seja a situação; nunca repetido no menu', () => {
+    for (const x of [linha('produto'), linha('produto', { falha: { motivo: 'x', acao: 'y' } }), linha('produto', { falha: { motivo: 'x', acao: 'y' }, pausada: true })]) {
+      const a = acoesDaLinhaFdv(x, opcoes);
+      expect(a.principal).toMatchObject({ chave: 'log', rotulo: 'Visualizar log' });
+      expect(a.menu.map((m) => m.chave)).not.toContain('log');
+      expect(menuDaLinha(a, {}).acoes?.[0]).toMatchObject({ rotulo: 'Visualizar log' });
+    }
   });
   it('Zerar é perigo, o último do menu; "Tentar de novo" some do menu quando a linha não está pausada', () => {
     const a = acoesDaLinhaFdv(linha('produto'), opcoes);
     expect(a.menu.at(-1)).toMatchObject({ chave: 'zerar', perigo: true });
     expect(a.menu.filter((x) => x.perigo)).toHaveLength(1);
     expect(a.menu.find((x) => x.chave === 'retomar')?.oculto).toBe(true);
-    expect(acoesDaLinhaFdv(linha('produto', { pausada: true }), opcoes).principal.chave).toBe('retomar');
+    expect(acoesDaLinhaFdv(linha('produto', { pausada: true }), opcoes).menu.find((x) => x.chave === 'retomar')?.oculto).toBe(false);
   });
-  it('desabilitados: sem credencial desliga Ligar e Reprocessar; bloqueio desliga Zerar; sem licença desliga o Log; lote em voo mostra "Enviando…"', () => {
+  it('desabilitados: sem credencial desliga Ligar e Reprocessar; bloqueio desliga Zerar; sem licença desliga o Visualizar log; lote em voo mostra "Enviando…"', () => {
     const sem = acoesDaLinhaFdv(linha('produto'), { ...opcoes, semCredencial: true });
     expect(sem.menu.find((x) => x.chave === 'ligar')?.desabilitado).toBe(true);
     expect(sem.menu.find((x) => x.chave === 'reprocessar')?.desabilitado).toBe(true);
@@ -110,9 +117,11 @@ describe('v0.3.24: aba Dados, seção "ERP → Macuxi FDV" (a tabela saiu da aba
     expect(voo).toMatchObject({ rotulo: 'Enviando…', desabilitado: true });
     expect(acoesDaLinhaFdv(linha('produto', { ligada: false }), opcoes).menu.find((x) => x.chave === 'ligar')?.rotulo).toBe('Ligar');
   });
-  it('36 A: coluna Situação em Ligado / Desligado', () => {
+  it('36 A: coluna Situação em selo com texto (Em dia / Com erro / Enviando… / Desligado), nunca Ligado/Ligada', () => {
     const h = render();
-    expect(h).not.toMatch(/>Ligada<|>Desligada</);
+    expect(h).not.toMatch(/>Ligada<|>Desligada<|>Ligado<|>Último envio</);
+    expect(h).toContain('>Em dia<');
+    expect(h).toContain('>Desligado<');
   });
   it('a confirmação existe para ligar, desligar e retomar (DialogoMotivo no componente)', () => {
     const h = render();
@@ -124,6 +133,54 @@ describe('v0.3.24: aba Dados, seção "ERP → Macuxi FDV" (a tabela saiu da aba
     const d = dados();
     d.cadastros[0]!.ultimo_envio_em = '2026-11-22T14:05:00.000Z';
     expect(linhasCadastros(d, 'America/Manaus')[0]?.ultimoEnvio).toMatch(/10:05/);
+  });
+});
+
+describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · Ações, no padrão do monitor do FDV', () => {
+  const r = resumo([
+    { entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 3, registros: 1200, aceitos: 1180, com_erro: 0 },
+    { entidade: 'cliente', ultima_carga_em: '2026-11-30T17:00:00.000Z', lotes: 1, registros: 10, aceitos: 10 },
+  ]);
+  const tabela = (h: string) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
+  const ths = (h: string) => [...tabela(h).matchAll(/<th [^>]*>([^<]*)</g)].map((m) => m[1]);
+  it('cinco colunas, na ordem; Registros por lote fica no mesmo bloco; nenhuma tabela de envios', () => {
+    const h = render(dados(), r);
+    expect(ths(h)).toEqual(['Cadastro', 'Última carga', 'Situação', 'Linhas', 'Ações']);
+    expect(h.match(/<table/g)).toHaveLength(1);
+    expect(h).not.toContain('Envios ao Macuxi FDV');
+  });
+  it('Última carga com data no fuso e "n lote(s)"; Linhas "aceitas de total"; sem carga, "—"', () => {
+    const h = tabela(render(dados(), r));
+    expect(h).toContain('30/11/2026 14:00 · 3 lotes');
+    expect(h).toContain('30/11/2026 13:00 · 1 lote<');
+    expect(h).toContain('1.180 de 1.200');
+    expect(h).toContain('10 de 10');
+    expect(h).toMatch(/Estoque.*?<td[^>]*>—<\/td>/s);
+  });
+  it('a situação sai do resumo e da ficha: falha atual mantém o motivo sob o nome; erro na última carga também é "Com erro"', () => {
+    const h = tabela(render(dados(), resumo([{ entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 1, registros: 5, aceitos: 3, com_erro: 2 }])));
+    expect(h.match(/>Com erro</g)).toHaveLength(2); // produto (erro na carga) e cliente (falha atual da ficha)
+    expect(h).toMatch(/<span class="falha-sob-nome">[^<]*Use &quot;Trocar chave&quot;\./);
+    expect(h).toContain('Desligado');
+  });
+  it('cadastro Desligado não mostra a frase da falha sob o nome (a situação manda); ligado, a falha continua visível', () => {
+    const base = dados();
+    const falha = { motivo: 'erros_por_linha', acao: 'corrigir_cadastros' } as const;
+    const com = (ligada: boolean) => IntegracaoFdvPlataforma.parse({ ...base, entidades_habilitadas: ligada ? ['produto'] : [], cadastros: base.cadastros.map((c) => (c.entidade === 'produto' ? { ...c, ligada, falha } : { ...c, ligada: false, falha: null })) });
+    expect(tabela(render(com(false), r))).not.toContain('Há registros com erro neste cadastro.');
+    expect(tabela(render(com(true), r))).toContain('Há registros com erro neste cadastro.');
+  });
+  it('lote em voo: "Enviando…" no selo; sem o resumo (leitura indisponível) a tabela segue com traços', () => {
+    const voo = IntegracaoFdvPlataforma.parse({ ...dados(), cadastros: dados().cadastros.map((c) => (c.entidade === 'produto' ? { ...c, lote_em_voo: true } : c)) });
+    expect(tabela(render(voo, null))).toContain('>Enviando…<');
+    expect(tabela(render(dados(), resumo([{ entidade: 'produto', enviando: true }])))).toContain('>Enviando…<');
+    const sem = tabela(render(dados(), null));
+    expect(sem).toContain('Produtos');
+    expect(sem).not.toContain(' de 1');
+  });
+  it('em tela estreita a carga e as linhas sobem para sob o nome (só quando há carga)', () => {
+    expect(tabela(render(dados(), r))).toContain('<span class="carga-sob-nome">30/11/2026 14:00 · 3 lotes · 1.180 de 1.200 linhas</span>');
+    expect(render(dados(), null)).not.toContain('carga-sob-nome');
   });
 });
 

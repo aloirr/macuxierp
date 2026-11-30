@@ -4,7 +4,7 @@ import type { IntegracaoFdvPlataforma, MonitorConectorFdv } from '@macuxierp/pla
 import { Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { MSG_SEM_LICENCA } from '@macuxierp/integracao-fdv/contracts';
 import { useRouter } from 'next/navigation';
-import { cloneElement, useId, useRef, useState, useTransition, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, useId, useRef, useState, useTransition, type ReactElement } from 'react';
 import { AMBIENTES_FDV } from '@/lib/config/integracao-fdv';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { LIGACAO_SAIDA, ROTULO_DESTINO_FDV, contadoresDaSaida, fichaSaida } from '@/lib/config/ligacoes';
@@ -16,17 +16,20 @@ import { CopiarChave } from './copiar-chave';
 import { AVISO_TROCAR } from '@/lib/config/entrada-textos';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 
+/** Bloco de cima da tela do FDV (T-0145a): a ficha da chave, a situação da conexão e o último contato. */
+export const TITULO_BLOCO_CHAVE = 'Chave da API e status';
 const TITULO_TROCAR_CHAVE_FDV = `Trocar a chave do ${ROTULO_DESTINO_FDV}?`;
 /** `aria-label` da ficha e do formulário da chave. */
 const ROTULO_FICHA_FDV = `Chave do ${ROTULO_DESTINO_FDV}`;
 
 /**
- * Ligação "ERP → Macuxi FDV" (v0.3.24, docs/design/integracao-duas-ligacoes; juntou "Conexão com o Macuxi FDV" e o Monitor).
+ * Bloco "Chave da API e status" (T-0145a; era a ligação "ERP → Macuxi FDV", v0.3.24, docs/design/integracao-duas-ligacoes, que juntou
+ * "Conexão com o Macuxi FDV" e o Monitor). Os cadastros e o Salvar/Zerar pedidos são do bloco de baixo (`envio-fdv.tsx`).
  * Sem chave: o formulário Código / Chave / Ambiente e "Salvar chave". Com chave: a ficha (o Monitor vira a Situação) e
  * "Trocar chave" (diálogo com Nova chave e Ambiente; o código fica fixo) e "Testar conexão". A chave fica só no campo até o
  * envio: sem estado, URL, armazenamento nem log; depois de salvar, o campo é limpo.
  */
-export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, corpo, podeCopiar = false }: { empresaId: string; dados: IntegracaoFdvPlataforma; monitor: MonitorConectorFdv | null; fuso: string; /** Contadores e cabeçalho do Contato (T-0131); ausente = a ficha de antes, sem contadores. */ lida?: LigacaoSaidaLida | null; /** Registros por lote e a tabela "Cadastros enviados"; recebe a barra do cartão, onde entram o Salvar e o Zerar pedidos (uma barra só, regra 12). */ corpo?: (barra: HTMLElement | null) => ReactNode; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
+export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, podeCopiar = false }: { empresaId: string; dados: IntegracaoFdvPlataforma; monitor: MonitorConectorFdv | null; fuso: string; /** Contadores e cabeçalho do Contato (T-0131); ausente = a ficha de antes, sem contadores. */ lida?: LigacaoSaidaLida | null; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [rChave, kChave, mostrarChave, limparChave] = useResultado();
@@ -34,7 +37,6 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, cor
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [trocar, setTrocar] = useState(false);
   const idForm = useId();
-  const [barra, setBarra] = useState<HTMLElement | null>(null);
   const chaves = useRef(new ChavesIdempotencia());
   const ficha = fichaSaida(dados, monitor, fuso, lida);
   const bloqueado = pendente || !dados.modulo_licenciado;
@@ -63,7 +65,7 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, cor
     });
 
   return (
-    <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={ficha}>
+    <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">{MSG_SEM_LICENCA}</p>}
       {ficha ? (
         <>
@@ -80,7 +82,6 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, cor
           <CamposChave campos={campos} codigo={dados.conector_id ?? ''} ambiente={dados.ambiente ?? 'teste'} />
         </form>
       )}
-      {corpo?.(barra)}
       <div className="barra-acoes barra-bloco">
         {ficha ? (
           <>
@@ -90,7 +91,6 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, cor
         ) : (
           <button className="mx-botao" type="submit" form={idForm} disabled={bloqueado}>{ROTULOS_FDV.salvarChave}</button>
         )}
-        <div ref={setBarra} className="barra-destino" />
       </div>
       {/* 36 A: um retorno por botão, logo abaixo da fila, na ordem dos botões. */}
       <ResultadoAcao resultado={rChave} chave={kChave} />

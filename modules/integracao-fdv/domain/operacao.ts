@@ -132,6 +132,9 @@ export function corrigirHref(entidade: EntidadeEnvioFdv | 'catalogo_no', registr
 }
 
 export interface EnvioBruto {
+  /** T-0145a: o lote (para o "Ver erros" do /config) e os aceitos pelo Hub (RN-INF-13); só o `portal_log` os traz. */
+  id?: string;
+  aceitos?: number | null;
   em: Date;
   estado: string;
   registros: number;
@@ -164,7 +167,16 @@ const enviosDoLog = (envios: readonly EnvioBruto[]) =>
   [...envios]
     .sort((a, b) => b.em.getTime() - a.em.getTime())
     .slice(0, LIMITE_ENVIOS_LOG_FDV)
-    .map((e) => ({ em: e.em.toISOString(), origem: e.origem, situacao: situacaoDoEnvio(e.estado), registros: e.registros, com_erro: Math.min(e.com_erro, e.registros) }));
+    .map((e) => ({
+      em: e.em.toISOString(),
+      origem: e.origem,
+      situacao: situacaoDoEnvio(e.estado),
+      registros: e.registros,
+      com_erro: Math.min(e.com_erro, e.registros),
+      // T-0145a (aditivo): só o /config manda id e aceitos; o Log do BKO segue sem eles (chave ausente, não nula)
+      ...(e.id !== undefined ? { id: e.id } : {}),
+      ...(e.aceitos !== undefined ? { aceitos: e.aceitos === null ? null : Math.min(Math.max(0, e.aceitos), e.registros) } : {}),
+    }));
 
 /** Log do `/config` (ADR 0013): grupos por código e campo com a contagem. Nada do registro. */
 export function montarLogPlataforma(e: EntradaLog<Pick<ErroBruto, 'codigo' | 'campo'> & { quantidade?: number }>): LogCadastroFdvPlataforma {

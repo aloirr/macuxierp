@@ -19,7 +19,7 @@ describe('T-0140: aba Integrações da ficha só com "Sistema do cliente → ERP
     expect(h.match(/<section class="bloco ligacao"/g)).toHaveLength(1);
     expect(h).toContain('id="h-ligacao-entrada"');
     for (const legenda of ['Cadastros recebidos', 'Envios do sistema do cliente ao ERP']) expect(h).toMatch(new RegExp(`<caption[^>]*>${legenda}</caption>`));
-    for (const fora of ['h-ligacao-saida', 'Cadastros enviados', 'Envios ao Macuxi FDV', 'Testar conexão', 'Zerar pedidos', 'Registros por lote']) expect(h).not.toContain(fora);
+    for (const fora of ['h-ligacao-saida', 'Cadastros enviados', 'Chave da API e status', 'h-cadastros-fdv', 'Visualizar log', 'Envios ao Macuxi FDV', 'Testar conexão', 'Zerar pedidos', 'Registros por lote']) expect(h).not.toContain(fora);
   });
   it('uma barra no cartão (Trocar chave e, à direita, Revogar chave) e um Atualizar na barra do bloco de envios', () => {
     const h = render();
