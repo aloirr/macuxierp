@@ -254,7 +254,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
     await expect(chamar('GET', LIG, { params: { id: T }, sessao: randomUUID() })).rejects.toMatchObject({ code: 'MXS01' });
   });
 
-  describe('T-0145a: tabela por cadastro, log com id e aceitos e Ver erros do lote (0097; RN-INF-13, RN-INF-14)', () => {
+  describe('T-0145a: tabela por cadastro, log com id e aceitos e Ver erros do lote (0103; RN-INF-13, RN-INF-14)', () => {
     const BASE = new Date('2026-11-30T15:00:00.000Z');
     const antes = (min: number, seg = 0) => new Date(BASE.getTime() - min * 60_000 - seg * 1000);
     const hex64 = () => randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');

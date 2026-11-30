@@ -120,7 +120,7 @@ export async function executarCarga(deps: Dependencias, c: ContextoRota, modo: M
 
   // 3. Mapeamento e revalidação das linhas (domain).
   const st = estadoVazio({
-    c, r, gravar: modo === 'gravar', hoje, loteId, conhecidos: idsVazios(),
+    c, r, gravar: modo === 'gravar', hoje, loteId, conhecidos: idsVazios(), hierarquia: deps.hierarquia, origemCarteira: 'carga',
     podeCredito: pode(c.sessao.perfil, 'cadastros.cliente.credito'), podeNegativo: pode(c.sessao.perfil, 'cadastros.estoque.negativo'),
   });
   for (const a of arquivos) {

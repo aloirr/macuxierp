@@ -27,3 +27,8 @@
 2026-11-28 — v0.3.33 — no ar às 13h13 (Manaus), SHA 13fb1c8, liberar 46167655975, publicar 46168869560. Lição do PO (12h08): PR de tela roda os e2e da matriz que passam por ela antes do merge, com o resultado no corpo do PR. Suíte da sessão carregada (4 agentes em paralelo) deu 38 timeouts; na rodada limpa, 0. Rodar a suíte final sempre com a máquina livre.
 2026-11-30 — v0.3.35 — fechamento em documentos: quadro (T-0140-B, T-0141 e T-0142 prontas; fila da v0.3.36 com T-0143 e T-0145, depois T-0144; T-0146 urgente na v0.3.37), tarefas T-0141 a T-0146, RN-CORE-41 no doc 03, backlog (@macuxi/comum e 🟡 da T-0140-B) e boletim docs/status/2026-11-30.md; desenho da T-0141 e diários dos outros agentes barrados pelo guardião (donos próprios).
 2026-11-30 — T-0147 — padrão de cadastro: Editar + Ações ▾ + + Novo + Duplicar (#1109), janela (#1118, #1119) e marca (#1117, #1121); corretor rodadas 1 a 3; quadro e status atualizados
+2026-11-30 — T-0149 — tarefa criada na v0.3.37 (quadro, backlog e arquivo da tarefa); implementação com o engenheiro-apps
+2026-11-30 — T-0151 — tarefa criada (texto literal do Alexandre, RN-CORE-43..46 e RN-CAD-21..22 reservadas, ordem por dono); desenho com o engenheiro-software
+2026-11-30 — T-0151 — H3/H4/H5 registradas na tarefa e no doc 03 (RN-CORE-43 a 47, RN-CAD-21 e 22, matriz com supervisor e administrativo)
+2026-11-30 — T-0153 — tarefa aberta (sino e rodapé legal), item tirado do backlog, quadro atualizado
+2026-11-30 — T-0150 — tarefa criada e no quadro (v0.3.37); entrega: #1160 (ids), #1161 (apps) e #1191 (testes)

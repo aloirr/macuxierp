@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { SemPermissao } from '@/lib/api';
-import { acoesDoUsuario, ROTA_USUARIOS } from '@/lib/telas/core';
+import { ROTA_USUARIOS } from '@/lib/telas/core';
 import { telaDaRota } from '@/lib/telas';
 import type { TelaLista } from '@/lib/descritor/tipos';
 import { AVISO_SENHA_PROVISORIA } from '@macuxierp/core/web';
@@ -13,8 +13,6 @@ const estado = vi.hoisted(() => ({ falha: null as unknown, filtros: [] as Record
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), redirect: (d: string) => { throw new Error(`REDIRECT ${d}`); }, notFound: () => { throw new Error('404'); } }));
 vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn(), ler: vi.fn() }));
 vi.mock('@/lib/listas', () => ({ buscarPagina: async (_api: string, filtros: Record<string, string>) => { estado.filtros.push(filtros); if (estado.falha) throw estado.falha; return { itens: [], proximo_cursor: null }; } }));
-
-const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 
 describe('403 da lista de usuários para quem não é administrador (RN-CORE-09)', () => {
   it('a API responde 403 e a tela mostra a mensagem fixa, sem lista', async () => {
@@ -64,7 +62,8 @@ describe('senha provisória exibida uma vez (RN-CORE-10)', () => {
 
 describe('diálogo de edição por campos', () => {
   it('mostra os campos com o valor atual e confirma com o rótulo do módulo', () => {
-    const editar = acoesDoUsuario({ id: ID, nome: 'Maria Souza', email: 'maria@exemplo.com.br', perfil: 'faturista', filial_ids: [ID], ativo: true, external_id: null, ultimo_acesso_em: null, updated_at: '2026-11-24T12:00:00.000Z' }, 'administrador')[0];
+    // T-0151: o Editar do usuário virou a janela em abas; o diálogo de campos (`entrada: 'campos'`) segue valendo para as telas que o usam.
+    const editar = { campos: [{ nome: 'nome', rotulo: 'Nome', tipo: 'texto' as const, valor: 'Maria Souza' }, { nome: 'perfil', rotulo: 'Perfil', tipo: 'selecao' as const, valor: 'faturista', opcoes: [{ valor: 'faturista', rotulo: 'Faturista' }, { valor: 'vendedor', rotulo: 'Vendedor' }] }] };
     const h = renderToStaticMarkup(
       <DialogoEscrita titulo="Editar usuário" rotuloConfirmar="Salvar" ocupado={false} campos={editar?.campos} validar={() => null} aoConfirmar={() => undefined} aoCancelar={() => undefined} />,
     );

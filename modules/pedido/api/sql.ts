@@ -7,21 +7,24 @@
  * (só nomes de status; o `DETAIL` cru nunca vai a log nem a resposta).
  */
 import { ErroApi, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
-import { STATUS_COMPROMETEM } from '../domain';
+import { STATUS_COMPROMETEM, proximaNumeracao } from '../domain';
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
-import { StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
+import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
   DadosCabecalho, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
 type Dict = Record<string, unknown>;
 
+/** Seção da tela e prefixo das chaves em `pedido.parametro` (`vendas-e-pedido.prefixo`, `vendas-e-pedido.numero_inicial`). */
+export const SECAO_VENDAS = 'vendas-e-pedido';
+
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const COMPROMETEM = STATUS_COMPROMETEM.map((s) => `'${s}'`).join(', ');
 const N = (c: string) => `${c}::float8`;
 
 const COLUNAS_PEDIDO = [
-  'id', `${N('numero')} AS numero`, 'origem', 'status', 'external_id', 'filial_id', 'cliente_id', 'vendedor_id', 'condicao_pagamento_id', 'a_vista',
+  'id', `${N('numero')} AS numero`, 'origem', 'status', 'external_id', 'filial_id', 'cliente_id', 'vendedor_id', 'supervisor_id', 'gerente_id', `${ISO('hierarquia_em')} AS hierarquia_em`, 'condicao_pagamento_id', 'a_vista',
   'tabela_preco_id', 'cliente_retrato', 'endereco_entrega', 'frete', `${ISO('emitido_em')} AS emitido_em`,
   `${ISO('aprovado_origem_em')} AS aprovado_origem_em`, 'observacao', `${N('total_centavos')} AS total_centavos`,
   `${N('total_informado_centavos')} AS total_informado_centavos`, `${N('valor_faturado_centavos')} AS valor_faturado_centavos`,
@@ -73,8 +76,39 @@ class RepoPedidosSql implements RepoPedidos {
 
   async proximoNumero(): Promise<number> {
     await executar(this.tx, 'INSERT INTO pedido.numeracao (tenant_id) VALUES (plataforma.tenant_atual()) ON CONFLICT (tenant_id) DO NOTHING');
-    const [l] = await executar<{ numero: number }>(this.tx, 'UPDATE pedido.numeracao SET proximo = proximo + 1 RETURNING (proximo - 1)::float8 AS numero');
-    return (l as { numero: number }).numero;
+    // FOR UPDATE: duas criações do mesmo tenant se enfileiram na linha do contador (RN-PED-08).
+    const [atual] = await executar<{ proximo: number }>(this.tx, 'SELECT proximo::float8 AS proximo FROM pedido.numeracao FOR UPDATE');
+    // Valor gravado fora do contrato não derruba a criação do pedido: vale o padrão de hoje.
+    const lido = ParametrosVendasEPedido.shape.numero_inicial.safeParse((await this.lerParametrosVendas()).numero_inicial);
+    const numero_inicial = lido.success ? lido.data : NUMERO_INICIAL_PADRAO;
+    const { numero, proximo_depois } = proximaNumeracao({ proximo: (atual as { proximo: number }).proximo, numero_inicial });
+    await executar(this.tx, 'UPDATE pedido.numeracao SET proximo = $1::bigint', [proximo_depois]);
+    return numero;
+  }
+
+  async contadorAtual(): Promise<number> {
+    const [l] = await executar<{ proximo: number }>(this.tx, 'SELECT proximo::float8 AS proximo FROM pedido.numeracao');
+    return l?.proximo ?? 1;
+  }
+
+  async lerParametrosVendas(): Promise<Record<string, unknown>> {
+    const linhas = await executar<{ campo: string; valor: unknown }>(
+      this.tx,
+      `SELECT substr(chave, length($1::text) + 1) AS campo, valor FROM pedido.parametro WHERE chave LIKE $1::text || '%' AND deleted_at IS NULL`,
+      [`${SECAO_VENDAS}.`],
+    );
+    return Object.fromEntries(linhas.map((l) => [l.campo, l.valor]));
+  }
+
+  async gravarParametrosVendas(mudados: Readonly<Record<string, unknown>>): Promise<void> {
+    for (const [campo, valor] of Object.entries(mudados)) {
+      await executar(
+        this.tx,
+        `INSERT INTO pedido.parametro (tenant_id, chave, valor) VALUES (plataforma.tenant_atual(), $1, $2::jsonb)
+         ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO UPDATE SET valor = EXCLUDED.valor, updated_at = now()`,
+        [`${SECAO_VENDAS}.${campo}`, JSON.stringify(valor)],
+      );
+    }
   }
 
   async inserir(id: string, numero: number, p: NovoPedido): Promise<boolean> {
@@ -82,12 +116,13 @@ class RepoPedidosSql implements RepoPedidos {
       this.tx,
       `INSERT INTO pedido.pedido (id, tenant_id, numero, origem, filial_id, cliente_id, vendedor_id, condicao_pagamento_id, tabela_preco_id,
          cliente_retrato, endereco_entrega, frete, emitido_em, aprovado_origem_em, observacao, total_centavos, total_informado_centavos,
-         pendencias, validado_em, criado_por, external_id, a_vista)
-       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20, $21)
+         pendencias, validado_em, criado_por, external_id, a_vista, supervisor_id, gerente_id, hierarquia_em)
+       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20, $21, $22, $23, $24)
        ON CONFLICT (tenant_id, external_id) WHERE external_id IS NOT NULL DO NOTHING
        RETURNING id`,
       [id, numero, p.origem, p.filial_id, p.cliente_id, p.vendedor_id, p.condicao_pagamento_id, p.tabela_preco_id, json(p.cliente_retrato), json(p.endereco_entrega), json(p.frete),
-        p.emitido_em, p.aprovado_origem_em, p.observacao, p.total_centavos, p.total_informado_centavos, json(p.pendencias), p.validado_em, p.criado_por, p.external_id, p.a_vista],
+        p.emitido_em, p.aprovado_origem_em, p.observacao, p.total_centavos, p.total_informado_centavos, json(p.pendencias), p.validado_em, p.criado_por, p.external_id, p.a_vista,
+        p.supervisor_id ?? null, p.gerente_id ?? null, p.hierarquia_em ?? null],
     );
     if (r.length === 0) return false; // external_id repetido (RN-PED-01)
     await this.inserirItens(id, p.itens);
@@ -142,11 +177,13 @@ class RepoPedidosSql implements RepoPedidos {
   }
 
   async atualizarCabecalho(id: string, d: DadosCabecalho): Promise<void> {
+    const r = d.retrato_hierarquia;
     await executar(
       this.tx,
       `UPDATE pedido.pedido SET filial_id = $2, cliente_id = $3, vendedor_id = $4, condicao_pagamento_id = $5, tabela_preco_id = $6,
-         cliente_retrato = $7::jsonb, endereco_entrega = $8::jsonb, observacao = $9, total_centavos = $10, a_vista = $11 WHERE id = $1`,
-      [id, d.filial_id, d.cliente_id, d.vendedor_id, d.condicao_pagamento_id, d.tabela_preco_id, json(d.cliente_retrato), json(d.endereco_entrega), d.observacao, d.total_centavos, d.a_vista],
+         cliente_retrato = $7::jsonb, endereco_entrega = $8::jsonb, observacao = $9, total_centavos = $10, a_vista = $11${r ? ', supervisor_id = $12, gerente_id = $13, hierarquia_em = $14' : ''} WHERE id = $1`,
+      [id, d.filial_id, d.cliente_id, d.vendedor_id, d.condicao_pagamento_id, d.tabela_preco_id, json(d.cliente_retrato), json(d.endereco_entrega), d.observacao, d.total_centavos, d.a_vista,
+        ...(r ? [r.supervisor_id, r.gerente_id, r.hierarquia_em] : [])],
     );
   }
 
@@ -269,6 +306,7 @@ class RepoPedidosSql implements RepoPedidos {
     if (f.status) w.push(`p.status = ${par(f.status)}`);
     if (f.cliente_id) w.push(`p.cliente_id = ${par(f.cliente_id)}`);
     if (f.vendedor_id) w.push(`p.vendedor_id = ${par(f.vendedor_id)}`);
+    if (f.vendedor_ids) w.push(`p.vendedor_id = ANY(${par([...f.vendedor_ids])}::uuid[])`);
     if (f.filial_id) w.push(`p.filial_id = ${par(f.filial_id)}`);
     if (f.origem) w.push(`p.origem = ${par(f.origem)}`);
     if (f.de) w.push(`p.emitido_em >= (${par(f.de)}::date)::timestamp AT TIME ZONE '${FUSO_TENANT}'`);

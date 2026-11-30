@@ -11,6 +11,8 @@ export * from './eventos';
 export * from './auditoria';
 export * from './arquivos';
 export * from './rotas';
+export * from './parametros';
+export * from './parametros-tela';
 export * from './idempotencia';
 export * from './trabalhos';
 export * from './eu';

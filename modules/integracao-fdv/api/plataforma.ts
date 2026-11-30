@@ -101,7 +101,7 @@ export type InsumosMonitorPortal = z.infer<typeof InsumosMonitorPortal>;
 const InsumosLogPortal = z.object({
   envios: z.array(
     z.object({
-      /** T-0145a (0097): o lote, para o "Ver erros", e os aceitos pelo Hub (RN-INF-13; nulo sem resposta do Hub). */
+      /** T-0145a (0103): o lote, para o "Ver erros", e os aceitos pelo Hub (RN-INF-13; nulo sem resposta do Hub). */
       id: Uuid.optional(),
       aceitos: z.number().int().min(0).nullable().optional(),
       em: Instante,
@@ -148,14 +148,14 @@ const InsumosLigacoesPortal = z.object({
 export type InsumosLigacoesPortal = z.infer<typeof InsumosLigacoesPortal>;
 
 /**
- * Insumos crus de `portal_cadastros` (0097, T-0145a): a saída já tem a forma pública do SDK (`ResumoCadastrosFdv`); o
+ * Insumos crus de `portal_cadastros` (0103, T-0145a): a saída já tem a forma pública do SDK (`ResumoCadastrosFdv`); o
  * `parse` descarta qualquer chave a mais. Sem chave, external_id nem dado pessoal.
  */
 const InsumosCadastrosPortal = ResumoCadastrosFdv;
 export type InsumosCadastrosPortal = z.infer<typeof InsumosCadastrosPortal>;
 
 /**
- * Insumos crus de `portal_lote_erros` (0097, T-0145a; emenda da ADR 0013): o lote e até 200 erros por indice. O `registro` já sai
+ * Insumos crus de `portal_lote_erros` (0103, T-0145a; emenda da ADR 0013): o lote e até 200 erros por indice. O `registro` já sai
  * mascarado da função (11 ou 14 dígitos = `***` + 4 últimos); aqui o `parse` descarta nome, valor de campo e payload se vierem.
  */
 const InsumosLoteErrosPortal = z.object({

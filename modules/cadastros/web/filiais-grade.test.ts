@@ -18,17 +18,14 @@ function linhas(v: Valores): number[] {
 }
 
 describe('grade da filial (regra 11)', () => {
-  it('RD: o número inicial da NF-e ocupa 2 colunas, como a série', () => {
+  it('T-0152: com CRT diferente de 3 a IE e o CRT tomam o lugar do regime (6 colunas cada), sem buraco', () => {
     const c = (n: string) => camposDaFilial('administrador', 'editar').find((x) => x.nome === n)!;
-    expect(c('nfe_numero_inicial').colunas).toBe(2);
-    expect(c('nfe_serie').colunas).toBe(2);
+    for (const nome of ['ie', 'crt']) {
+      expect(c(nome).colunasSe!({ crt: '1' })).toBe(6);
+      expect(c(nome).colunasSe!({ crt: '3' })).toBe(4);
+    }
   });
-  it('RD: com CRT diferente de 3 o IPI toma o lugar do regime (6 colunas), sem buraco de 3', () => {
-    const f = camposDaFilial('administrador', 'editar').find((x) => x.nome === 'industrial_ipi')!;
-    expect(f.colunasSe!({ crt: '1' })).toBe(6);
-    expect(f.colunasSe!({ crt: '3' })).toBe(3);
-  });
-  it('RD: com CRT 3 e com os demais, as três primeiras linhas da filial fecham em 12 colunas', () => {
+  it('T-0152: com CRT 3 e com os demais, as três primeiras linhas da filial fecham em 12 colunas', () => {
     expect(linhas({ crt: '3' }).slice(0, 3)).toEqual([12, 12, 12]);
     expect(linhas({ crt: '1' }).slice(0, 3)).toEqual([12, 12, 12]);
   });

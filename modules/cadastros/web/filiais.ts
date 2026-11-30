@@ -1,8 +1,9 @@
 /**
- * Filial no BKO (RF-CAD-08, T-0088): lista pelo SDK e formulário de criação e edição. A configuração fiscal da filial
- * (CRT, regime de PIS/COFINS, IE, série da NF-e) roda aqui pelas mesmas funções do `domain` que a API usa (RN-CAD-02,
- * RN-CAD-03, RN-FIS-02, D8); a API revalida e devolve o 422 por campo (`errosDaApi`). O CNPJ só entra na criação. A numeração
- * corrente da NF-e é do faturamento; aqui só a série e o número inicial. Ambiente fiscal e certificado são da empresa (core).
+ * Filial no BKO (RF-CAD-08, T-0088): lista pelo SDK e formulário de criação e edição. O cadastro legal da filial (CNPJ, IE, CRT,
+ * regime de PIS/COFINS, endereço) roda aqui pelas mesmas funções do `domain` que a API usa (RN-CAD-02, RN-CAD-03, RN-FIS-02); a API
+ * revalida e devolve o 422 por campo (`errosDaApi`). O CNPJ só entra na criação. Filial padrão, emite NF-e, série, número inicial e
+ * estabelecimento industrial não são deste formulário desde a T-0152 (ADR 0026): ficam em Parâmetros › Vendas e pedido e Faturamento e
+ * NF-e. A numeração corrente da NF-e é do faturamento. Ambiente fiscal e certificado são da empresa (core).
  */
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { formatarDocumento } from '@macuxierp/platform-sdk/formatar';
@@ -43,15 +44,12 @@ export const CAMPOS_FILIAL: readonly CampoEdicao[] = [
   { nome: 'cnpj', rotulo: 'CNPJ', tipo: 'texto', obrigatorio: true, soCriacao: true, colunas: 3 },
   { nome: 'razao_social', rotulo: 'Razão social', tipo: 'texto', obrigatorio: true, colunas: 6 },
   { nome: 'nome_fantasia', rotulo: 'Nome fantasia', tipo: 'texto', colunas: 3 },
-  { nome: 'ie', rotulo: 'Inscrição estadual', tipo: 'texto', colunas: 3 },
-  { nome: 'crt', rotulo: 'Regime tributário (CRT)', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(ROTULO_CRT), colunas: 3 },
-  { nome: 'regime_pis_cofins', rotulo: 'Regime de PIS/COFINS', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(ROTULO_REGIME_PIS_COFINS), mostrarSe: (v) => v.crt === '3', colunas: 3 },
-  // Sem o regime (CRT diferente de 3) o IPI toma as 3 colunas dele: a linha fecha em 12 sem buraco.
-  { nome: 'industrial_ipi', rotulo: 'Estabelecimento industrial (IPI)', tipo: 'booleano', colunas: 3, colunasSe: (v) => (v.crt === '3' ? 3 : 6) },
-  { nome: 'padrao', rotulo: 'Filial padrão', tipo: 'booleano', colunas: 4, inicioLinha: true },
-  { nome: 'emissora', rotulo: 'Emite NF-e', tipo: 'booleano', colunas: 4 },
-  { nome: 'nfe_serie', rotulo: 'Série da NF-e', tipo: 'texto', colunas: 2 },
-  { nome: 'nfe_numero_inicial', rotulo: 'Número inicial da NF-e', tipo: 'texto', colunas: 2 },
+  // Sem o regime (CRT diferente de 3) a IE e o CRT tomam 6 colunas cada: a linha fecha em 12 sem buraco.
+  { nome: 'ie', rotulo: 'Inscrição estadual', tipo: 'texto', colunas: 4, colunasSe: (v) => (v.crt === '3' ? 4 : 6) },
+  { nome: 'crt', rotulo: 'Regime tributário (CRT)', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(ROTULO_CRT), colunas: 4, colunasSe: (v) => (v.crt === '3' ? 4 : 6) },
+  { nome: 'regime_pis_cofins', rotulo: 'Regime de PIS/COFINS', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(ROTULO_REGIME_PIS_COFINS), mostrarSe: (v) => v.crt === '3', colunas: 4 },
+  // T-0152 (ADR 0026): filial padrão, emite NF-e, série, número inicial e estabelecimento industrial saíram do formulário; vão em
+  // Parâmetros › Vendas e pedido e Parâmetros › Faturamento e NF-e. CNPJ, IE, endereço e CRT (e o regime, que o CRT 3 exige) ficam aqui.
   // Sem latitude e longitude (a filial não tem coluna): Bairro 4, Município 6 e UF 2 fecham a linha.
   ...CAMPOS_ENDERECO.map((c) => (c.nome === 'end_bairro' ? { ...c, colunas: 4 as const } : c.nome === 'end_municipio_ibge' ? { ...c, colunas: 6 as const } : c.nome === 'end_uf' ? { ...c, colunas: 2 as const } : c)),
 ];
@@ -62,17 +60,9 @@ export function valoresDaFilial(f: FilialResumo): Valores {
   const e = f.endereco;
   return {
     cnpj: formatarDocumento(f.cnpj), razao_social: f.razao_social, nome_fantasia: f.nome_fantasia ?? '', ie: f.ie ?? '', crt: f.crt, regime_pis_cofins: f.regime_pis_cofins ?? '',
-    industrial_ipi: f.industrial_ipi ? 'true' : 'false', padrao: f.padrao ? 'true' : 'false', emissora: f.emissora ? 'true' : 'false',
-    nfe_serie: f.nfe_serie === null ? '' : String(f.nfe_serie), nfe_numero_inicial: f.nfe_numero_inicial === null ? '' : String(f.nfe_numero_inicial),
     end_cep: e.cep, end_logradouro: e.logradouro, end_numero: e.numero, end_complemento: e.complemento ?? '', end_bairro: e.bairro, end_municipio_ibge: e.municipio_ibge, end_uf: e.uf,
   };
 }
-
-/** Inteiro digitado; vazio = `null`; texto que não é número = `NaN` (a validação recusa). */
-const inteiroOuNulo = (t: string | undefined): number | null => {
-  const s = (t ?? '').trim();
-  return s === '' ? null : /^\d+$/.test(s) ? Number(s) : Number.NaN;
-};
 
 /** O regime só existe no CRT 3 (RN-FIS-02); nos demais a tela não o mostra e ele vai vazio. */
 const regimeDoFormulario = (v: Valores) => (v.crt === '3' ? vazioParaNulo(v.regime_pis_cofins) : null);
@@ -84,17 +74,14 @@ export function validarFilialTela(v: Valores, modo: Modo, perfil: Perfil): Erros
   const e = faltandoObrigatorios(camposDaFilial(perfil, modo), v);
   if (modo === 'criar' && !e.cnpj && !FilialDados.shape.cnpj.safeParse(soDigitos(v.cnpj)).success) e.cnpj = 'Confira o CNPJ: ele não é válido';
   validarEnderecoTela(v, e);
-  const serie = inteiroOuNulo(v.nfe_serie);
-  const numero = inteiroOuNulo(v.nfe_numero_inicial);
-  if (Number.isNaN(serie) || (serie !== null && !FilialDados.shape.nfe_serie.safeParse(serie).success)) e.nfe_serie = 'A série vai de 0 a 999';
-  if (Number.isNaN(numero) || (numero !== null && !FilialDados.shape.nfe_numero_inicial.safeParse(numero).success)) e.nfe_numero_inicial = 'Informe um número inicial maior que zero';
   const crt = FilialDados.shape.crt.safeParse(v.crt);
   const regime = regimeDoFormulario(v);
   if (regime !== null && !RegimePisCofins.safeParse(regime).success) e.regime_pis_cofins = 'Escolha cumulativo ou não cumulativo';
-  if (!e.end_municipio_ibge && !e.end_uf && !e.nfe_serie && !e.nfe_numero_inicial && !e.regime_pis_cofins) {
+  if (!e.end_municipio_ibge && !e.end_uf && !e.regime_pis_cofins) {
+    // A série e a emissão da NF-e não são do formulário (T-0152): aqui valem só município, IE e regime; a API revalida o conjunto (D8).
     for (const x of validarFilial({
-      uf: (v.end_uf ?? '').trim().toUpperCase(), municipio_ibge: (v.end_municipio_ibge ?? '').trim(), ie: vazioParaNulo(v.ie), emissora: v.emissora === 'true',
-      nfe_serie: serie, nfe_numero_inicial: numero, ...(crt.success ? { crt: crt.data, regime_pis_cofins: regime as RegimePisCofins | null } : {}),
+      uf: (v.end_uf ?? '').trim().toUpperCase(), municipio_ibge: (v.end_municipio_ibge ?? '').trim(), ie: vazioParaNulo(v.ie), emissora: false,
+      nfe_serie: null, nfe_numero_inicial: null, ...(crt.success ? { crt: crt.data, regime_pis_cofins: regime as RegimePisCofins | null } : {}),
     })) e[CAMPO_DO_FORMULARIO[x.campo] ?? x.campo] ??= x.mensagem;
   }
   return e;
@@ -103,8 +90,7 @@ export function validarFilialTela(v: Valores, modo: Modo, perfil: Perfil): Erros
 function corpoComum(v: Valores, modo: Modo): Corpo {
   const c: Corpo = {
     razao_social: (v.razao_social ?? '').trim(), nome_fantasia: vazioParaNulo(v.nome_fantasia), ie: vazioParaNulo(v.ie)?.toUpperCase() ?? null, crt: v.crt,
-    regime_pis_cofins: regimeDoFormulario(v), industrial_ipi: v.industrial_ipi === 'true', padrao: v.padrao === 'true', emissora: v.emissora === 'true',
-    nfe_serie: inteiroOuNulo(v.nfe_serie), nfe_numero_inicial: inteiroOuNulo(v.nfe_numero_inicial),
+    regime_pis_cofins: regimeDoFormulario(v),
     endereco: enderecoDoFormulario(v),
   };
   if (modo === 'criar') c.cnpj = soDigitos(v.cnpj);

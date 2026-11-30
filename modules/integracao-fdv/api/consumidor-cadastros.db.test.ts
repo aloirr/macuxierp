@@ -150,6 +150,49 @@ describe.skipIf(!PG_DISPONIVEL)('consumidor publicar-cadastros no PostgreSQL rea
     expect((await reg(A, 'produto_unidade', u1))!.ativo).toBe(true);
   });
 
+  it('T-0151 RN-CAD-21 e ADR 0025: carteira.alterada@2 reenvia o cliente com o vendedor novo, sem ele ao retirar, idempotente; @1 segue valendo', async () => {
+    const f = U(); const v1 = U(); const v2 = U(); const cli = U(); const outro = U(); const end = U();
+    const endereco = { id: end, tipo: 'principal', ...cadFilial(f).endereco };
+    await tratar(A, evento(A, 'cadastros.filial.alterada@1', f, cadFilial(f, { external_id: 'FIL-K', padrao: false, cnpj: CNPJ_FILIAL_3 }), '2026-11-22T09:00:00.000Z'));
+    await tratar(A, evento(A, 'cadastros.vendedor.alterado@1', v1, cadVendedor(v1, f, { external_id: 'VEN-K1' }), '2026-11-22T09:00:00.000Z'));
+    await tratar(A, evento(A, 'cadastros.vendedor.alterado@1', v2, cadVendedor(v2, f, { external_id: 'VEN-K2' }), '2026-11-22T09:00:00.000Z'));
+    await tratar(A, evento(A, 'cadastros.cliente.alterado@1', cli, cadCliente(cli, f, { external_id: 'CLI-K', vendedor_id: v1, enderecos: [endereco] }), '2026-11-22T09:01:00.000Z'));
+    await tratar(A, evento(A, 'cadastros.cliente.alterado@1', outro, cadCliente(outro, f, { external_id: 'CLI-K2', vendedor_id: v1, documento: '98765432000100', enderecos: [{ ...endereco, id: U() }] }), '2026-11-22T09:01:00.000Z'));
+    const confirmar = () => adm("UPDATE integracao_fdv.registro_publicado SET hash_confirmado = hash, confirmado_em = $2, pendente = false WHERE tenant_id = $1 AND entidade = 'cliente'", [A, AGORA]);
+    await confirmar();
+    const lote = U();
+    const transferir = (ts: string) => evento(A, 'cadastros.carteira.alterada@2', lote, { lote_id: lote, movimento: 'transferir', para: v2, itens: [{ cliente_id: cli, de: v1 }] }, ts);
+
+    await tratar(A, transferir('2026-11-22T10:00:00.000Z'));
+    let c = await reg(A, 'cliente', 'CLI-K');
+    expect(c!.payload.vendedor_external_id).toBe('VEN-K2');
+    expect(c!.pendente).toBe(true);
+    expect((await reg(A, 'cliente', 'CLI-K2'))!.payload.vendedor_external_id).toBe('VEN-K1');
+    expect((await reg(A, 'cliente', 'CLI-K2'))!.pendente).toBe(false);
+
+    // idempotente: o mesmo evento de novo não muda hash nem reabre o que já foi confirmado
+    await confirmar();
+    const hash = (await reg(A, 'cliente', 'CLI-K'))!.hash;
+    await tratar(A, transferir('2026-11-22T10:00:00.000Z'));
+    c = await reg(A, 'cliente', 'CLI-K');
+    expect(c!.hash).toBe(hash);
+    expect(c!.pendente).toBe(false);
+
+    // retirar: `para` nulo, o cliente volta sem vendedor
+    await tratar(A, evento(A, 'cadastros.carteira.alterada@2', lote, { lote_id: lote, movimento: 'retirar', para: null, itens: [{ cliente_id: cli, de: v2 }] }, '2026-11-22T10:05:00.000Z'));
+    c = await reg(A, 'cliente', 'CLI-K');
+    expect('vendedor_external_id' in c!.payload).toBe(false);
+    expect(c!.pendente).toBe(true);
+
+    // @1 segue valendo
+    await tratar(A, evento(A, 'cadastros.carteira.alterada@1', lote, { de: v2, para: v1, cliente_ids: [cli] }, '2026-11-22T10:10:00.000Z'));
+    expect((await reg(A, 'cliente', 'CLI-K'))!.payload.vendedor_external_id).toBe('VEN-K1');
+
+    // evento mais velho que o cadastro do cliente é ignorado
+    await tratar(A, transferir('2026-11-22T08:00:00.000Z'));
+    expect((await reg(A, 'cliente', 'CLI-K'))!.payload.vendedor_external_id).toBe('VEN-K1');
+  });
+
   it('M10: estoque leva o nome da filial e chaves cruzadas; nome novo da filial recompõe', async () => {
     const f = U(); const p = U(); const ag = U();
     await tratar(A, evento(A, 'cadastros.filial.alterada@1', f, cadFilial(f, { external_id: 'FIL-E', padrao: false, cnpj: CNPJ_FILIAL_2, nome_fantasia: 'Loja Centro' }), '2026-11-22T09:00:00.000Z'));

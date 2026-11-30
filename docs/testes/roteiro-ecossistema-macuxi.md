@@ -10,7 +10,7 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 | Macuxi FDV | v1.0.43 | BKO `fdv.macuxifdv.com.br/bko`, portal `fdv.macuxifdv.com.br/config`, APKs Campo e Gestão 1.0.43 |
 
 **Regras do teste**
-- Só a **empresa de teste**, nunca a thathyany (piloto real). O Simulador vem com "Thathyany Autopeças, AM2808" na aba Empresa: troque.
+- O teste é na **empresa da thathyany** (decisão de 21/11, R-20261121-230608; confirmada em 30/11: "Vou usar a thathyany sim, pq a NF é so simulador"). A filial emissora tem de estar em **Homologação**, com a NF-e simulada; se aparecer **Produção**, pare e avise o gerente. O Simulador não sobrescreve dado real do piloto sem conferência: confira antes de enviar. Atenção ao código repetido entre irmãos na árvore do catálogo (já parou a fila da AM2808).
 - Só dado fictício (a massa do Simulador já é inventada). Sem CPF, nome ou telefone real nos prints.
 - Fiscal: só **Homologação, sem valor fiscal** (simulador da SEFAZ e A1 de teste). Se aparecer "Produção", **pare**.
 - Chave e senha não vão para print, recado ou chat. A chave aparece **uma vez**: copie direto para o destino.
@@ -19,9 +19,9 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 
 ## 1. Preparação (uma vez)
 
-### P1. Empresa de teste no ERP
+### P1. Empresa de teste (thathyany) no ERP
 1. Entre em `erp.macuxifdv.com.br/config` (superadmin, login por e-mail).
-2. Menu **Empresas** → abra a empresa de teste. Se não houver: **Nova empresa** → tela **Criar empresa**.
+2. Menu **Empresas** → abra a empresa da thathyany. Se não houver: **Nova empresa** → tela **Criar empresa**.
    - Esperado: "Empresa criada. Ligue os módulos e crie o 1º administrador."
 3. Na empresa, ligue os módulos **Cadastros, Pedido, Faturamento, Fiscal e Integração FDV**. Crie o 1º administrador.
 - Se der errado: a `/v1/entrada` responde 403 com módulo Cadastros sem licença ou empresa suspensa.
@@ -29,7 +29,7 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 ### P2. Chave "Sistema do cliente → ERP" (para o Simulador)
 1. Na empresa, aba **Integrações** → bloco **Sistema do cliente → ERP**.
 2. Em **Código**, digite um código só desta empresa (ex.: `bancocliente-teste`) → **Gerar chave** → **Copiar** → **Já copiei**.
-   - O código fica preso à empresa que o usou primeiro. Se `bancocliente` já for da thathyany, use outro.
+   - O código fica preso à empresa que o usou primeiro. Se `bancocliente` já estiver preso a outra empresa, use outro.
 3. No notebook, abra o Simulador (`ABRIR_SIMULADOR.bat`). Na aba **Empresa**:
    - **Endereço do ERP**: `https://erp.macuxifdv.com.br`;
    - **Código do conector**: o mesmo do passo 2;
@@ -179,7 +179,7 @@ Quem executa: Alexandre, no notebook e no celular. Escrito em 30/11/2026 (Manaus
 10. **FDV, login:** na 1.0.43 o app e o BKO ainda pedem o código da empresa. O login só com e-mail é da 1.0.44 (T-0209).
 11. **Endereços do FDV em transição** (ADR 0071). Os antigos `bko.` e `config.` ainda respondem. A T-0202 e a T-0194 mudam onde se gera a chave.
 12. **ERP, T-0061 aberta:** carga completa com a parte final vazia não pode ir ao Hub. Se o "Reenviar tudo" travar em um cadastro, é candidato.
-13. **Filial do Simulador:** o CNPJ fictício (raiz 11222333) não é o da empresa de teste. A nota sai com o emitente da filial emissora do ERP; confira qual filial o pedido usou.
+13. **Filial do Simulador:** o CNPJ fictício (raiz 11222333) não é o da filial da thathyany. A nota sai com o emitente da filial emissora do ERP; confira qual filial o pedido usou.
 
 ---
 

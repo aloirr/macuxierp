@@ -8,11 +8,13 @@ import { AVISO_USUARIO, tomAmarelo } from '../usuarios-textos';
 import {
   AVISO_SENHA_PROVISORIA, COLUNAS_USUARIOS, PAGINAS_CORE, ROTULO_MODULO, ROTULO_SITUACAO_LICENCA, situacaoDaLicenca, tomDaLicenca, TOM_SITUACAO_USUARIO, linhaAuditoria, linhaLicenca, linhaUsuario, opcoesDePerfil, paginaAuditoria, paginaLicencas, paginaUsuarios, quadroEmpresaFiscal, ROTULO_ENTIDADE_AUDITORIA,
 } from '@macuxierp/core/web';
-import { AuditoriaItemLista, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, UsuarioCriar, UsuarioEditar, type PerfilComAcoes } from '@macuxierp/core/contracts';
+import { AuditoriaItemLista, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, UsuarioCriar, type PerfilComAcoes } from '@macuxierp/core/contracts';
 import { PERFIS, ROTULOS_PERFIL, pode, type Perfil } from '@macuxierp/platform-sdk';
-import { ERRO_CAMPOS } from '../textos';
 import type { AcaoVista, EntradaAcao, ErrosFormulario, Linha, ResultadoAcao, TelaDescrita, TelaFormulario, TelaLista, ValoresFormulario } from '../descritor/tipos';
 import { colunasDoModulo, novaChave } from './comum';
+import { ESCRITAS_CARTEIRA, LEITURAS_CARTEIRA, TEXTOS_TRANSFERIR_CARTEIRA, podeTransferirCarteira } from './transferir-carteira';
+import { OPCOES_PERFIL_USUARIO, PaginaHistoricoSuperior, TEXTOS_JANELA_USUARIO } from './usuario-janela';
+import { ListaSuperioresValidos } from '@macuxierp/core/contracts';
 
 const rotaDe = (id: string): string => PAGINAS_CORE.find((p) => p.id === id)?.rota ?? `/core/${id}`;
 export const ROTA_USUARIOS = rotaDe('usuarios');
@@ -26,6 +28,9 @@ export const ROTA_EMPRESA = rotaDe('empresa');
 const USUARIOS = '/v1/core/usuarios';
 const GERIR = 'core.usuario.gerir' as const;
 const OPCOES_PERFIL = opcoesDePerfil(PERFIS);
+const capitalizada = (t: string): string => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+/** Parâmetro da URL que abre a janela "Transferir carteira" sobre a lista (a origem é a linha; T-0151, RN-CAD-21). */
+export const PARAM_TRANSFERIR = 'transferir';
 
 // ---- Usuários ----
 
@@ -90,23 +95,20 @@ export function acoesDoUsuario(l: Linha, perfil: Perfil): readonly AcaoVista[] {
   const u = l as unknown as Usuario;
   const caminho = `${USUARIOS}/${u.id}`;
   const dados = { nome: u.nome, perfil: u.perfil, updated_at: u.updated_at };
-  const editar: AcaoVista = {
-    id: 'editar', rotulo: 'Editar', metodo: 'PATCH', caminho, entrada: 'campos', tituloDialogo: 'Editar usuário', rotuloConfirmar: 'Salvar', textoCarregando: 'Salvando…', dados,
-    campos: [
-      { nome: 'nome', rotulo: 'Nome', tipo: 'texto', valor: u.nome },
-      { nome: 'perfil', rotulo: 'Perfil', tipo: 'selecao', valor: u.perfil, opcoes: OPCOES_PERFIL },
-    ],
-  };
+  // T-0151, RN-CAD-21 (H5): "Transferir carteira" só no vendedor e só a quem pode mexer nessa carteira; para os demais a ação nem aparece (o 403 da API é só a defesa).
+  const transferir: AcaoVista[] = podeTransferirCarteira({ perfil }, { perfil: u.perfil, superior: u.superior, gerente: u.gerente }) && u.ativo
+    ? [{ id: 'transferir-carteira', rotulo: TEXTOS_TRANSFERIR_CARTEIRA.acao, metodo: 'POST', caminho: '', entrada: 'nenhum', rota: `${ROTA_USUARIOS}?${PARAM_TRANSFERIR}=${encodeURIComponent(u.id)}` }]
+    : [];
   // RN-CORE-17: Inativar é reversível (Reativar) e Excluir é definitivo (some da lista e libera o e-mail); Excluir fica por último, em vermelho.
   const excluir: AcaoVista = {
     id: 'excluir', rotulo: 'Excluir', metodo: 'POST', caminho: `${caminho}/excluir`, entrada: 'confirmar', destrutivo: true, tituloDialogo: 'Excluir este usuário?',
     aviso: AVISO_USUARIO.excluir, rotuloConfirmar: 'Excluir', textoCarregando: 'Excluindo…', dados,
   };
   if (!u.ativo) {
-    return [{ id: 'reativar', rotulo: 'Reativar', metodo: 'POST', caminho: `${caminho}/reativar`, entrada: 'confirmar', tituloDialogo: 'Reativar este usuário?', aviso: AVISO_USUARIO.reativar, rotuloConfirmar: 'Reativar', textoCarregando: 'Reativando…', dados }, editar, excluir];
+    return [{ id: 'reativar', rotulo: 'Reativar', metodo: 'POST', caminho: `${caminho}/reativar`, entrada: 'confirmar', tituloDialogo: 'Reativar este usuário?', aviso: AVISO_USUARIO.reativar, rotuloConfirmar: 'Reativar', textoCarregando: 'Reativando…', dados }, excluir];
   }
   return [
-    editar,
+    ...transferir,
     {
       id: 'redefinir-senha', rotulo: 'Redefinir senha', metodo: 'POST', caminho: `${caminho}/redefinir-senha`, entrada: 'confirmar', tituloDialogo: 'Redefinir a senha?',
       aviso: 'A senha atual deixa de valer.', rotuloConfirmar: 'Redefinir senha', textoCarregando: 'Redefinindo…', avisoSegredo: AVISO_SENHA_PROVISORIA, dados,
@@ -119,30 +121,24 @@ export function acoesDoUsuario(l: Linha, perfil: Perfil): readonly AcaoVista[] {
   ];
 }
 
-/** `acao` e `maisAcoes` leem a mesma linha: monta as ações uma vez por linha e perfil (a lista chama as duas em seguida). */
-const ACOES_POR_LINHA = new WeakMap<Linha, { perfil: Perfil; acoes: readonly AcaoVista[] }>();
-function acoesDaLinha(l: Linha, perfil: Perfil): readonly AcaoVista[] {
-  const guardada = ACOES_POR_LINHA.get(l);
-  if (guardada?.perfil === perfil) return guardada.acoes;
-  const acoes = acoesDoUsuario(l, perfil);
-  ACOES_POR_LINHA.set(l, { perfil, acoes });
-  return acoes;
-}
-
-/** Validação do diálogo pela regra do contrato `UsuarioEditar`; só os campos que mudaram vão no PATCH (com o token `updated_at`). */
-export function validarAcaoUsuario(a: AcaoVista, e: EntradaAcao): ResultadoAcao {
-  if (a.id === 'editar') {
-    const novo = { nome: (e.campos?.nome ?? '').trim(), perfil: e.campos?.perfil ?? '' };
-    const mudou = { ...(novo.nome !== a.dados?.nome ? { nome: novo.nome } : {}), ...(novo.perfil !== a.dados?.perfil ? { perfil: novo.perfil } : {}) };
-    if (Object.keys(mudou).length === 0) return { ok: false, erro: 'Nada foi alterado.' };
-    const r = UsuarioEditar.safeParse({ ...mudou, updated_at: a.dados?.updated_at });
-    return r.success ? { ok: true, corpo: r.data } : { ok: false, erro: Object.values(errosDe(r.error))[0] ?? ERRO_CAMPOS };
-  }
+/** As ações que sobram no menu (Reativar, Redefinir senha, Inativar e Excluir) só confirmam, sem corpo; Editar e Transferir carteira abrem janelas. */
+export function validarAcaoUsuario(_a: AcaoVista, _e: EntradaAcao): ResultadoAcao {
   return { ok: true };
 }
 
+/** Filtros da lista (ADR 0025): os da consulta da API (`ListaUsuariosConsulta`) e a situação. Superior = supervisores do resumo da empresa (a API filtra pela equipe). */
 const FILTROS_USUARIOS = [
+  { chave: 'perfil', rotulo: 'Perfil', tipo: 'selecao', opcoes: OPCOES_PERFIL_USUARIO },
+  { chave: 'superior_id', rotulo: 'Superior', tipo: 'cadastro', fonte: '/v1/core/usuarios/resumo?perfil=supervisor' },
+  { chave: 'acessa_sistema', rotulo: 'Acessa o sistema', tipo: 'selecao', opcoes: [{ valor: 'true', rotulo: 'Sim' }, { valor: 'false', rotulo: 'Não' }] },
   { chave: 'inativos', rotulo: 'Situação', tipo: 'selecao', vazio: 'Só ativos', opcoes: [{ valor: 'true', rotulo: 'Ativos e inativos' }] },
+] as const;
+
+/** Leituras que a janela do usuário e a da carteira pedem pelo `ler` (o servidor só atende as declaradas): hierarquia e carteira. */
+const LEITURAS_USUARIO = [
+  { caminho: `${USUARIOS}/:id/superiores-validos`, schema: ListaSuperioresValidos },
+  { caminho: `${USUARIOS}/:id/historico-superior`, schema: PaginaHistoricoSuperior, comConsulta: true },
+  ...LEITURAS_CARTEIRA,
 ] as const;
 
 
@@ -152,7 +148,11 @@ export const LISTA_USUARIOS: TelaLista = {
   rotuloBusca: 'Nome ou e-mail',
   filtrosTela: FILTROS_USUARIOS,
   colunas: () => colunasDoModulo(COLUNAS_USUARIOS),
-  linha: (item, fuso) => linhaUsuario(item as unknown as Usuario, fuso),
+  // A coluna "Acessa o sistema" do core sai em minúscula ("sim", "não"); a tela mostra "Sim" e "Não", como as demais colunas.
+  linha: (item, fuso) => {
+    const l = linhaUsuario(item as unknown as Usuario, fuso);
+    return { ...l, acessa_sistema: capitalizada(l.acessa_sistema ?? '') };
+  },
   selos: (item) => {
     const u = item as unknown as Usuario;
     return { situacao: [{ texto: ROTULOS_SITUACAO_USUARIO[u.situacao], tom: tomAmarelo(TOM_SITUACAO_USUARIO[u.situacao]) }] };
@@ -161,14 +161,16 @@ export const LISTA_USUARIOS: TelaLista = {
   nomeDoRegistro: (l) => String(l.nome ?? ''),
   acaoDaLinha: {
     // T-0147: "Editar" à vista e o "Ações ▾" com o resto (Reativar ou Redefinir senha e Inativar, e Excluir por último). Sem Duplicar: usuário é pessoa.
-    acao: (l, perfil) => acoesDaLinha(l, perfil).find((a) => a.id === 'editar') ?? null,
-    maisAcoes: (l, perfil) => acoesDaLinha(l, perfil).filter((a) => a.id !== 'editar'),
+    acao: () => null,
+    maisAcoes: (l, perfil) => acoesDoUsuario(l, perfil),
     validarAcao: validarAcaoUsuario,
-    escritas: ESCRITAS_USUARIO,
+    // Escritas do menu da linha, do PATCH e da carteira da janela do usuário (o POST do "novo" vem do formulário `NOVO_USUARIO`).
+    escritas: [...ESCRITAS_USUARIO, ...ESCRITAS_CARTEIRA],
+    leituras: LEITURAS_USUARIO,
     novaChave,
   },
-  // Padrão de cadastro (T-0147): o rótulo do rodapé é "+ Novo"; Editar e o menu vêm da `acaoDaLinha` (diálogo), sem rota de edição, sem Duplicar.
-  cadastro: { permissoes: {} },
+  // Janela própria (T-0151): Editar e "+ Novo" abrem `JanelaDoUsuario` (abas Dados cadastrais e Carteira) por `?editar=<id>` e `?novo=1`; sem Duplicar.
+  cadastro: { editar: (l) => `${ROTA_USUARIOS}?editar=${encodeURIComponent(String(l.id))}`, janela: { nome: 'usuário', salvo: TEXTOS_JANELA_USUARIO.salvo }, janelaPropria: true, permissoes: { editar: GERIR } },
 };
 
 // ---- Licenças e auditoria (só leitura, com CSV) ----

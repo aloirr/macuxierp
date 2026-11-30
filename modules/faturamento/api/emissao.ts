@@ -12,6 +12,7 @@ import { EPEC_DA_UF } from '@macuxierp/nfe-sefaz/contingencia';
 import { violacao, type Transacao, type Violacao } from '@macuxierp/platform-sdk';
 import { baseEventoDaNota } from './eventos';
 import {
+  CST_PIS_COFINS_SIMPLES_PADRAO,
   NotaAutorizadaPayload,
   NotaRejeitadaPayload,
   type EmitirNotaEntrada,
@@ -29,6 +30,8 @@ import {
   montarNota,
   montarPagamento,
   contaComoReal,
+  cstPisCofinsSimplesDe,
+  naturezaOperacaoDe,
   aplicarContingenciaAoConteudo,
   EPEC_LIGADA,
   MENSAGEM_EPEC_DESLIGADA,
@@ -72,9 +75,6 @@ export const EVENTO_NOTA_AUTORIZADA = 'faturamento.nota.autorizada@1' as const;
 /** RN-FAT-07/08: EPEC registrada (evento 110140, cStat 136), NF-e ainda não autorizada. */
 export const EVENTO_NOTA_EMITIDA_CONTINGENCIA = 'faturamento.nota.emitida_contingencia@1' as const;
 export const EVENTO_NOTA_REJEITADA = 'faturamento.nota.rejeitada@1' as const;
-
-/** Texto fiscal padrão até a configuração por filial existir (ver "Pendências" no README). */
-const NAT_OP_PADRAO = 'VENDA DE MERCADORIA';
 
 /** Dependências da FASE DA API: sem `lerA1` e sem assinatura (o tipo impede ligar o A1 decifrado na API). */
 export interface DepsEmissao {
@@ -130,6 +130,9 @@ interface Preparado {
   prazos_dias: number[] | null;
   /** RN-FAT-04: bandeira da filial E homologação, calculada agora e guardada no conteúdo. */
   conta_como_real: boolean;
+  /** Parâmetros da emissão lidos na hora (T-0152, ADR 0026): natureza da operação (`ide/natOp`) e CST do PIS/COFINS do item sem grupo. Sem valor gravado, os de hoje. */
+  natureza_operacao: string;
+  cst_pis_cofins_simples: string;
   /** tpEmis da nota: o da contingência aberta (6/7), o da própria nota no reenvio ou o padrão. */
   tpEmis: TipoEmissao;
   /** Contingência SVC aberta na emissão nova (vira dhCont e xJust no conteúdo). */
@@ -324,13 +327,20 @@ export function criarServicoEmissao(deps: DepsEmissao) {
     const bandeira = deps.configuracao
       ? await deps.configuracao.lerBandeiraSegura(tx, pedido.filial_id, (motivo) => deps.log({ evento: 'faturamento.bandeira.leitura_falhou', motivo }))
       : false;
-    return { ok: true, pedido, nota: montada.nota, filial, destinatario: dest.destinatario, forma_tpag: forma, prazos_dias: prazos, conta_como_real: contaComoReal(ambiente, bandeira), tpEmis, contingenciaAberta, contingenciaDaNota: daNota?.contingencia ?? null };
+    // Parâmetros da seção Faturamento e NF-e e Fiscal (T-0152): lidos a cada emissão e reenvio, sem cache; leitura segura (erro vale o padrão de hoje, com log).
+    const parametros = deps.configuracao
+      ? await deps.configuracao.lerParametrosDaEmissaoSegura(tx, (motivo) => deps.log({ evento: 'faturamento.parametro.leitura_falhou', motivo }))
+      : {};
+    return {
+      ok: true, pedido, nota: montada.nota, filial, destinatario: dest.destinatario, forma_tpag: forma, prazos_dias: prazos, conta_como_real: contaComoReal(ambiente, bandeira),
+      natureza_operacao: naturezaOperacaoDe(parametros.natureza_operacao), cst_pis_cofins_simples: cstPisCofinsSimplesDe(parametros.cst_pis_cofins_simples), tpEmis, contingenciaAberta, contingenciaDaNota: daNota?.contingencia ?? null,
+    };
   }
 
   function montarConteudo(p: Preparado, numero: number, emitida_em: Date, itensSolicitados: EmitirNotaEntrada['itens']): ConteudoNota {
     const pag = montarPagamento({ forma_tpag: p.forma_tpag, prazos_dias: p.prazos_dias, total_centavos: p.nota.totais.vNF, emissao: emitida_em, numero });
     const conteudo: ConteudoNota = {
-      natOp: NAT_OP_PADRAO,
+      natOp: p.natureza_operacao,
       emitente: { cnpj: p.filial.cnpj, nome: p.filial.razao_social, fantasia: p.filial.nome_fantasia, ie: p.filial.ie, crt: p.filial.crt, endereco: p.filial.endereco },
       destinatario: p.destinatario,
       modFrete: modFreteDoPedido(p.pedido.pedido.frete),
@@ -340,6 +350,8 @@ export function criarServicoEmissao(deps: DepsEmissao) {
       cobranca: pag.cobranca,
       prazos_dias: p.prazos_dias,
       conta_como_real: p.conta_como_real,
+      // Só o que difere do padrão: a nota no padrão fica como sempre foi (sem o campo) e o reenvio remonta com o mesmo CST da emissão.
+      ...(p.cst_pis_cofins_simples !== CST_PIS_COFINS_SIMPLES_PADRAO ? { cstPisCofinsSimples: p.cst_pis_cofins_simples } : {}),
       itens: p.nota.itens,
     };
     // RN-FAT-08: tpEmis 6/7, dhCont (ISO UTC com Z) e xJust só nas notas em contingência; as normais ficam sem o campo.
@@ -430,6 +442,8 @@ export function criarServicoEmissao(deps: DepsEmissao) {
         filial_id: id.filial_id,
         cliente_id: id.cliente_id,
         vendedor_id: id.vendedor_id,
+        supervisor_id: p.nota.supervisor_id, // RN-CAD-22: cópia do pedido, gravada uma vez
+        gerente_id: p.nota.gerente_id,
         ambiente: id.ambiente,
         serie,
         numero,

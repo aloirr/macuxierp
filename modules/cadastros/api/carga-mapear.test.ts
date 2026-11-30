@@ -203,14 +203,6 @@ describe('campos fiscais na carga (T-0021)', () => {
     expect(f.ok && f.linha.dados).toMatchObject({ crt: '3', industrial_ipi: true, regime_pis_cofins: 'nao_cumulativo' });
     expect(mapear('filial', { regime_pis_cofins: 'outro' })).toMatchObject({ ok: false });
   });
-  it('RN-FIS-02: CRT diferente de 3 com regime vazio normaliza o regime para null; CRT 3 ou sem CRT não altera', () => {
-    const c1 = mapear('filial', { crt: '1', regime_pis_cofins: '' });
-    expect(c1.ok && c1.linha.dados.regime_pis_cofins).toBeNull();
-    const c3 = mapear('filial', { crt: '3', regime_pis_cofins: '' });
-    expect(c3.ok && c3.linha.dados.regime_pis_cofins).toBeUndefined();
-    const semCrt = mapear('filial', { regime_pis_cofins: '' });
-    expect(semCrt.ok && semCrt.linha.dados.regime_pis_cofins).toBeUndefined();
-  });
 });
 
 describe('padrões e obrigatórios na criação', () => {

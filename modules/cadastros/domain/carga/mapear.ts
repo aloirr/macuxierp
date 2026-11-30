@@ -1,14 +1,15 @@
 import {
-  celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, normalizarDocumento, type CelulaConvertida,
+  celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, limparCodigoFiscal, normalizarDocumento, type CelulaConvertida,
 } from '@macuxierp/platform-sdk';
 import {
   LinhaCliente, LinhaCondicaoPagamento, LinhaEstoque, LinhaFilial, LinhaPreco,
   LinhaCatalogoNo, LinhaProduto, LinhaProdutoUnidade, LinhaVendedor, TipoEndereco, type EntidadeCarga, type LinhasCarga,
 } from '../../contracts';
-import { MAX_DIAS } from '../../contracts';
+import { MAX_DIAS, type FilialDados, type RegimePisCofins } from '../../contracts';
 import { MOTIVO_PRAZO_MEDIO } from '../condicao';
 import { tipoPessoaDoDocumento, validarDocumentoCliente } from '../documento';
 import { sugerirIndIeDest, validarIe, validarIndIeDest, type IndIeDest } from '../ie';
+import { normalizarRegimePisCofins } from '../filial';
 import { violacaoFracao } from '../fracao';
 import { validarMunicipio } from '../municipio';
 import { validarVigenciaTabela } from '../preco';
@@ -199,8 +200,8 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
       else l.erros.push(erroDeViolacao(l.linha, r.violacao, 'ie'));
     }
     const crt = l.cel('crt');
-    // RN-FIS-02: CRT diferente de 3 com a célula do regime vazia zera o regime (normaliza em vez de travar em 422 por um regime antigo).
-    const regime = l.cel('regime_pis_cofins')?.toLowerCase() ?? (crt !== undefined && crt !== '3' ? null : undefined);
+    // RN-FIS-02: `normalizarRegimePisCofins`.
+    const regime = normalizarRegimePisCofins(crt as FilialDados['crt'] | undefined, l.cel('regime_pis_cofins')?.toLowerCase() as RegimePisCofins | undefined);
     return fechar<'filial'>(l, LinhaFilial, {
       external_id: l.id('external_id'),
       ativo: l.ativo(),
@@ -254,8 +255,10 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
       return r.ok && (r.valor ?? 0) > 10_000 ? { ok: false as const, motivo: 'Desconto de 0 a 100' } : r;
     });
     const unidade = l.texto('unidade', LIMITES.unidade6)?.toUpperCase();
-    const ncm = l.cel('ncm')?.replace(/[.\-\s]/g, '');
-    const cest = l.cel('cest')?.replace(/[.\-\s]/g, '');
+    const ncmCel = l.cel('ncm');
+    const ncm = ncmCel === undefined ? undefined : limparCodigoFiscal(ncmCel);
+    const cestCel = l.cel('cest');
+    const cest = cestCel === undefined ? undefined : limparCodigoFiscal(cestCel);
     return fechar<'produto'>(l, LinhaProduto, {
       external_id: l.id('external_id'),
       ativo: l.ativo(),

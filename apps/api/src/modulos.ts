@@ -10,6 +10,7 @@ import {
   criarPluginCadastros,
   criarPluginPlataformaCadastros,
   criarPluginPlataformaCadastrosZerar,
+  criarProjecaoVendedor,
   fontesHttp,
   repositoriosSql,
   rotasEntrada,
@@ -22,12 +23,14 @@ import {
   criarPluginCore,
   criarPluginPlataformaCore,
   criarPortaA1,
+  criarPortaHierarquia,
   LeitorPfxTls,
   RepositorioCoreSql,
   RepositorioPlataformaSql,
   type DependenciasCore,
   type RepositorioCore,
 } from '@macuxierp/core/api';
+import type { OuvinteUsuarioGravado, PortaHierarquia } from '@macuxierp/core/contracts';
 import {
   consultaTitulosPedido,
   criarConsultaNfeProducao,
@@ -52,6 +55,7 @@ import {
 } from '@macuxierp/pedido/api';
 import {
   armazenamentoIndisponivel,
+  criarEvento,
   definirPlugin,
   MODULOS,
   relogioDoSistema,
@@ -63,6 +67,7 @@ import {
   type PluginPlataforma,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaPg, FilaDeTrabalhosPg, IdempotenciaPg, LicencasPg, OutboxPg } from '@macuxierp/platform-sdk/pg';
+import { noTenantCorrente, transacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
 import type { DependenciasApp } from './app';
 import { RepositorioAuthPg } from './auth/repositorio-pg';
 import { gerarHashSenha } from './auth/senha';
@@ -119,6 +124,38 @@ export function a1AtivoDoCore(repo: RepositorioCore, agora?: () => Date): Consul
   return {
     temA1Ativo: (tx, filial_id) => criarPortaA1({ repo, noTenant: (fn) => fn(tx), ...(agora ? { agora } : {}) }).a1ValidoDaFilial(filial_id),
   };
+}
+
+/**
+ * `PortaHierarquia` do core (ADR 0025 §5, RN-CORE-45 a 47) para cadastros e pedido: como a `PortaA1`, roda na transação de
+ * quem chama, que a apps/api põe como corrente (`naTransacao`) em volta do `executar` da rota e da etapa de tenant do portal.
+ */
+export function hierarquiaDoCore(repo: RepositorioCore): PortaHierarquia {
+  return criarPortaHierarquia({ repo, noTenant: noTenantCorrente });
+}
+
+/**
+ * Projeção do vendedor do cadastros como ouvinte do core (ADR 0025 §5.2, RN-CORE-46, RN-CAD-21), na transação da gravação do
+ * usuário: o `contexto()` entrega a transação corrente e publica na outbox da rota, com o autor e o `request_id` dela. Só
+ * `cadastros.vendedor.*` (o ouvinte publica em nome do cadastros dentro da rota do core).
+ */
+export function projecaoVendedorNoCore(o: { repositorios: DependenciasCadastros['repositorios']; hierarquia: PortaHierarquia }): OuvinteUsuarioGravado {
+  return criarProjecaoVendedor({
+    repositorios: o.repositorios,
+    hierarquia: o.hierarquia,
+    contexto() {
+      const c = transacaoCorrente();
+      return {
+        tx: c.tx,
+        async publicar(e) {
+          if (!e.nome.startsWith('cadastros.vendedor.')) throw new Error(`projeção do vendedor publicando evento fora dela: ${e.nome}`);
+          if (!c.outbox) throw new Error('projeção do vendedor fora de uma rota do BKO (sem a outbox da rota)');
+          const evento = criarEvento({ ...e, tenant_id: c.tenant_id, ator: c.ator, request_id: c.request_id }, c.agora);
+          return { ...evento, versao: await c.outbox.gravar(c.tx, evento) };
+        },
+      };
+    },
+  });
 }
 
 /**
@@ -195,6 +232,8 @@ export function dependenciasCadastros(repoCore: RepositorioCore, parcial: Partia
     repositorios: parcial.repositorios ?? repositoriosSql,
     fontes: parcial.fontes ?? fontesHttp(),
     certificados: parcial.certificados ?? certificadosDoCore(repoCore),
+    // ADR 0025 §5: escopo da equipe e carteira (sem a porta, 503), vendedor novo da carga como usuário sem acesso
+    hierarquia: parcial.hierarquia ?? hierarquiaDoCore(repoCore),
     ...(parcial.usoCadastros ? { usoCadastros: parcial.usoCadastros } : {}),
   };
 }
@@ -203,6 +242,7 @@ export function montarModulos(d: DependenciasModulos): readonly PluginModulo[] {
   const depsCadastros = dependenciasCadastros(d.core.repo, d.cadastros);
   const repositoriosCadastros = depsCadastros.repositorios;
   const cadastros = criarPluginCadastros(depsCadastros);
+  const hierarquia = depsCadastros.hierarquia;
   const reposFaturamento = repositoriosFaturamento({ outbox: new OutboxPg() });
   const faturamento = { ...dependenciasFaturamento({ repos: reposFaturamento, repoCore: d.core.repo, repositoriosCadastros, ...(d.log ? { log: d.log } : {}) }), ...d.faturamento };
   // P-2: nota em aberto bloqueia o cancelamento do pedido (a porta inversa vem do faturamento, `notaEmAbertoSql`). RN-PED-04: o saldo
@@ -214,11 +254,16 @@ export function montarModulos(d: DependenciasModulos): readonly PluginModulo[] {
       titulos: consultaTitulosPedido(reposFaturamento.titulos),
       ...(d.log ? { log: d.log } : {}),
     }),
+    // ADR 0025 §5.4: retrato do trio (RN-CAD-22) e escopo da equipe (RN-CORE-47)
+    ...(hierarquia ? { hierarquia } : {}),
     ...d.pedido,
   });
+  // ADR 0025 §5.2: o cadastros projeta o vendedor na mesma transação de toda gravação de usuário do core
+  const ouvintesUsuario = [...(d.core.ouvintesUsuario ?? [])];
+  if (hierarquia) ouvintesUsuario.push(projecaoVendedorNoCore({ repositorios: repositoriosCadastros, hierarquia }));
   // Fiscal: `/v1/fiscal/regras` e `/v1/fiscal/catalogo` (T-0127), SQL na transação do tenant.
   // Integração FDV no BKO do tenant: só leitura (ADR 0013 §6); a escrita é do portal `/config` (`pluginsPlataforma`).
-  return registrarModulos([criarPluginCore(d.core), cadastros, pedido, criarPluginFaturamento(faturamento), criarPluginFiscal(), criarPluginIntegracaoFdv()]);
+  return registrarModulos([criarPluginCore({ ...d.core, ouvintesUsuario }), cadastros, pedido, criarPluginFaturamento(faturamento), criarPluginFiscal(), criarPluginIntegracaoFdv()]);
 }
 
 export interface EntradaProducao {

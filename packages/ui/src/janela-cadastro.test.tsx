@@ -45,7 +45,8 @@ describe('Dialogo sem tamanho (T-0147): o de sempre, intacto', () => {
   it('480 px, véu grafite clicável, rodapé à direita e nenhuma classe de janela', () => {
     const h = html({ rodape: <button type="button">Ok</button> });
     expect(h).toContain('width:min(480px, 92vw)');
-    expect(h).toContain('opacity:0.55');
+    expect(h).toContain('background:var(--mx-cor-veu)');
+    expect(h).not.toContain('opacity:0.55');
     expect(h).toContain('justify-content:flex-end');
     expect(h).not.toContain('mx-janela');
     expect(h).not.toContain('Voltar');

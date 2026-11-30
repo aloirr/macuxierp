@@ -48,3 +48,6 @@
 2026-11-30 — T-0147 — componente Abas (packages/ui), CSS .mx-aba em botoes.css, docs/design/abas.md; solLaranja documentado como sublinhado da aba ativa
 2026-11-30 — padrão de design do ERP aprovado (menu, janela, navegação) + RECADO-FDV
 2026-11-30 — T-0147 — Janela de cadastro: tokens (veu, sombras, janela media/grande, canto controle), Dialogo com tamanho, testes e docs/design/janela-cadastro.md
+2026-11-30 — T-0152 — véu e sombras só por token: MenuAcoes na sombra flutuante, novo --mx-cor-sinal-rolagem, teste de cor solta em todo o pacote; lacunas de Abas/Dialogo/gaveta listadas
+2026-11-30 — T-0152 — Dialogo simples (480 px) passa a usar --mx-cor-veu (grafite 45%), um véu só; teste e docs/design/janela-cadastro.md atualizados; pedido ao engenheiro-apps: .dialogo-cortina do globals.css
+2026-11-30 — T-0153 — Sino + PainelNotificacoes e RodapeLegal no packages/ui (CSS em botoes.css, testes, docs/design/sino-rodape.md); branch -b: urlTermos e urlPrivacidade opcionais no RodapeLegal

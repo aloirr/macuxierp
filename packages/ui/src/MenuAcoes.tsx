@@ -333,7 +333,7 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
                 background: cor('branco'),
                 border: `1px solid ${cor('bordaTabela')}`,
                 borderRadius: canto,
-                boxShadow: `0 4px 12px color-mix(in srgb, ${cor('grafite')} 20%, transparent)`,
+                boxShadow: 'var(--mx-sombra-flutuante)',
                 padding: `${espaco.xs}px 0`,
                 boxSizing: 'border-box',
               }}

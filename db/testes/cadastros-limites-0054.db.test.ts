@@ -20,6 +20,7 @@ import {
 } from './apoio.ts';
 import {
   fixtureCatalogo,
+  fixtureParametro,
   fixtureEntrada,
   fixtureEntradaForma,
   fixtureModulos,
@@ -36,6 +37,7 @@ const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 const ALARGADAS: readonly (readonly [string, string, number])[] = [
   ...[
     'carga_portal',
+    'carteira_movimento', // 0098 (T-0151): nasce com 200
     'catalogo_no', // 0096 (T-0146): nasce com 200
     'cest',
     'cest_ncm',
@@ -59,6 +61,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'filial',
     'municipio',
     'ncm',
+    'parametro', // 0100 (T-0152): nasce com 200
     'produto',
     'produto_oferece_junto', // 0096 (T-0146): nasce com 200
     'produto_referencia', // 0096 (T-0146): nasce com 200
@@ -74,13 +77,15 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
 ];
 
 /** Tabela só de inserção: o teste grava uma cópia da linha da massa, com id novo. */
-const SO_INSERCAO = new Set(['estoque_movimento']);
+const SO_INSERCAO = new Set(['estoque_movimento', 'carteira_movimento']);
+/** Campos trocados na cópia (0098: a linha de migração é única por cliente, a cópia vira carga). */
+const NA_COPIA: Record<string, string> = { carteira_movimento: ", 'origem', 'carga'" };
 
 /** Grava `tamanho` caracteres na coluna de uma linha da tabela (como o admin da migração). */
 const gravarSql = (tabela: string, coluna: string, tamanho: number): string =>
   SO_INSERCAO.has(tabela)
     ? `INSERT INTO cadastros.${tabela}
-         SELECT (jsonb_populate_record(m, jsonb_build_object('id', gen_random_uuid(), '${coluna}', repeat('x', ${tamanho})))).*
+         SELECT (jsonb_populate_record(m, jsonb_build_object('id', gen_random_uuid(), '${coluna}', repeat('x', ${tamanho})${NA_COPIA[tabela] ?? ''}))).*
            FROM cadastros.${tabela} m LIMIT 1;`
     : `UPDATE cadastros.${tabela} SET ${coluna} = repeat('x', ${tamanho})
         WHERE ctid = (SELECT ctid FROM cadastros.${tabela} LIMIT 1);`;
@@ -114,7 +119,10 @@ UPDATE cadastros.condicao_pagamento SET forma_external_id = repeat('f', 64), for
     );
     // A 0054 e a carga das tabelas oficiais (cest, ncm, municipio... ganham linhas para o teste de cada tabela).
     expect(migrar(banco.conexao, { oficiais: true })).toContain(MIGRACAO);
-    executar(banco.conexao, fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A));
+    executar(
+      banco.conexao,
+      fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A) + fixtureParametro(A, 'cadastros'),
+    );
   }, 300_000);
 
   afterAll(() => {

@@ -62,6 +62,8 @@ describe('rotas /v1/faturamento', () => {
       'GET /notas/:id/eventos faturamento.ver',
       'GET /notas/:id/xml faturamento.nota.emitir',
       'GET /notas/exportar faturamento.ver',
+      'GET /parametros/faturamento-e-nfe faturamento.parametro.gerir',
+      'GET /parametros/fiscal faturamento.parametro.gerir',
       'GET /pedidos-a-faturar faturamento.ver',
       'GET /pedidos-a-faturar/:id faturamento.ver',
       'GET /pedidos-a-faturar/exportar faturamento.ver',
@@ -82,6 +84,8 @@ describe('rotas /v1/faturamento', () => {
       'POST /titulos/:id/baixas faturamento.ver',
       'POST /titulos/:id/baixas/:baixa_id/estornar faturamento.ver',
       'PUT /filiais/:id/configuracao faturamento.ver',
+      'PUT /parametros/faturamento-e-nfe faturamento.parametro.gerir',
+      'PUT /parametros/fiscal faturamento.parametro.gerir',
     ]);
     expect(pode('leitura', 'faturamento.nota.emitir')).toBe(false);
     expect(pode('faturista', 'faturamento.nota.emitir')).toBe(true);
@@ -513,6 +517,21 @@ describe('consumidor de pedido.pedido.aprovado@1', () => {
     return { c, fila };
   };
   const evento = () => ({ id: uuid(1), nome: EVENTO_PEDIDO_APROVADO, tenant_id: TENANT, agregado_id: IDS.pedido, versao: 1, ocorrido_em: '2026-11-21T14:00:00.000Z', ator: 'sistema' as const, request_id: 'r', payload: pedidoAprovado([itemPedido(1, 10_000, 1000)]) as unknown as Record<string, unknown> });
+
+  it('RN-CAD-22: o consumidor leva supervisor e gerente do evento (contrato do pedido) para a fila; evento sem eles segue sem o trio; id que não é UUID é recusado', async () => {
+    const gravados: Record<string, unknown>[] = [];
+    const c = criarConsumidorPedidoAprovado({
+      situacao: { situacao: async () => ({ status: 'aprovado', itens: [{ sequencia: 1, quantidade: 10_000, quantidade_faturada: 0 }] }) },
+      pedidos: { ...depsFake().deps.pedidos, gravar: async (_t, p) => { gravados.push(p as unknown as Record<string, unknown>); return 'novo'; } },
+    });
+    const base = evento();
+    await c.tratar({ ...base, payload: { ...base.payload, supervisor_id: uuid(7), gerente_id: uuid(8) } }, tx);
+    await expect(c.tratar({ ...base, payload: { ...base.payload, supervisor_id: 'nao-e-uuid' } }, tx)).rejects.toThrow();
+    await c.tratar(base, tx);
+    expect(gravados).toHaveLength(2);
+    expect(gravados[0]).toMatchObject({ supervisor_id: uuid(7), gerente_id: uuid(8) });
+    expect(gravados[1]).not.toHaveProperty('gerente_id');
+  });
 
   it('RF-FAT-01: grava o pedido aprovado na fila a faturar, idempotente', async () => {
     const { c, fila } = montarC({ status: 'aprovado', itens: [{ sequencia: 1, quantidade: 10_000, quantidade_faturada: 0 }] });

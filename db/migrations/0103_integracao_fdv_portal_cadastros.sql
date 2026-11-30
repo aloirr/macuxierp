@@ -1,6 +1,6 @@
--- 0097 — Tela da integração com o Macuxi FDV por cadastro no /config (T-0145a, RN-INF-13 e RN-INF-14).
+-- 0103 — Tela da integração com o Macuxi FDV por cadastro no /config (T-0145a, RN-INF-13 e RN-INF-14).
 -- Aditiva e reexecutável: só CREATE OR REPLACE, REVOKE, GRANT e COMMENT. Não muda linha, tabela, política de RLS nem
--- grant de tabela. Motivo em docs/banco/README.md (0097).
+-- grant de tabela. Motivo em docs/banco/README.md (0103).
 --
 -- O que entra (schema integracao_fdv, SECURITY DEFINER, search_path fixo, EXECUTE só do macuxierp_config, no molde das
 -- portal_* da 0055 e da 0088; ADR 0012 e ADR 0013 com a emenda da T-0145a):
@@ -76,7 +76,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION integracao_fdv.portal_cadastros(uuid) IS
-  'Portal /config (0097): a tabela por cadastro da integração com o Macuxi FDV da empresa visível (RN-INF-14): {lido_em, cadastros [por cadastro da F2: {entidade, ultima_carga_em (ISO UTC ou nulo), lotes, registros, aceitos, com_erro, enviando}]}. Carga = lotes do cadastro até 10 min (JANELA_CARGA_MINUTOS) antes do mais recente, só nos estados mandados ao Hub e sem o repetido; aceitos pela regra da 0088 (RN-INF-13), nunca acima dos registros. A situação fica com quem chama. Sem a chave, external_id nem dado pessoal; sem trava nem auditoria. Só macuxierp_config. ADR 0013. T-0145a.';
+  'Portal /config (0103): a tabela por cadastro da integração com o Macuxi FDV da empresa visível (RN-INF-14): {lido_em, cadastros [por cadastro da F2: {entidade, ultima_carga_em (ISO UTC ou nulo), lotes, registros, aceitos, com_erro, enviando}]}. Carga = lotes do cadastro até 10 min (JANELA_CARGA_MINUTOS) antes do mais recente, só nos estados mandados ao Hub e sem o repetido; aceitos pela regra da 0088 (RN-INF-13), nunca acima dos registros. A situação fica com quem chama. Sem a chave, external_id nem dado pessoal; sem trava nem auditoria. Só macuxierp_config. ADR 0013. T-0145a.';
 
 CREATE OR REPLACE FUNCTION integracao_fdv.portal_log(p_tenant uuid, p_entidade text) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -132,7 +132,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION integracao_fdv.portal_log(uuid, text) IS
-  'Portal /config (0055; id e aceitos na 0097): o Log de um cadastro da F2 (fora = check_violation) da empresa visível, como o lerInsumosLog de modules/integracao-fdv/api/operacao.ts mas só com códigos, campos e contagens: {envios (20 mais recentes: id do lote, em ISO UTC, estado, registros, aceitos (nulo sem hub.recebidas; senão max(0, recebidas - com_erro), RN-INF-13), com_erro, origem ciclo|reprocessar|zerar), erros [{codigo, campo, quantidade de registros}] agrupados (até 200), total_erros, pausada_motivo}. Nunca registro_external_id, nome, documento, payload nem fonte_refs (o código do registro só no portal_lote_erros, mascarado); sem trava nem auditoria. Só macuxierp_config. ADR 0013. T-0086, T-0145a.';
+  'Portal /config (0055; id e aceitos na 0103): o Log de um cadastro da F2 (fora = check_violation) da empresa visível, como o lerInsumosLog de modules/integracao-fdv/api/operacao.ts mas só com códigos, campos e contagens: {envios (20 mais recentes: id do lote, em ISO UTC, estado, registros, aceitos (nulo sem hub.recebidas; senão max(0, recebidas - com_erro), RN-INF-13), com_erro, origem ciclo|reprocessar|zerar), erros [{codigo, campo, quantidade de registros}] agrupados (até 200), total_erros, pausada_motivo}. Nunca registro_external_id, nome, documento, payload nem fonte_refs (o código do registro só no portal_lote_erros, mascarado); sem trava nem auditoria. Só macuxierp_config. ADR 0013. T-0086, T-0145a.';
 
 CREATE OR REPLACE FUNCTION integracao_fdv.portal_lote_erros(p_tenant uuid, p_lote uuid) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -176,7 +176,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION integracao_fdv.portal_lote_erros(uuid, uuid) IS
-  'Portal /config (0097): o "Ver erros" de um lote da empresa visível (lote de outra empresa, excluído ou inexistente = P0002, sem dizer se existe): {lote {id, entidade, em ISO UTC, registros, com_erro}, total_erros, erros [até 200 por indice: {registro, codigo, campo}]}, só lote_erro não excluído. O registro é o registro_external_id mascarado na função: valor com 9 ou mais dígitos no total (fora . - / espaço, prefixo e sufixo) = *** + 4 últimos dígitos, nunca o texto original; até 8 dígitos (código curto) sai como está; nunca nome, valor de campo, payload nem fonte_refs (emenda à ADR 0013, T-0145a). O motivo em português sai do catálogo (código e campo) na tela. Sem trava nem auditoria. Só macuxierp_config. T-0145a.';
+  'Portal /config (0103): o "Ver erros" de um lote da empresa visível (lote de outra empresa, excluído ou inexistente = P0002, sem dizer se existe): {lote {id, entidade, em ISO UTC, registros, com_erro}, total_erros, erros [até 200 por indice: {registro, codigo, campo}]}, só lote_erro não excluído. O registro é o registro_external_id mascarado na função: valor com 9 ou mais dígitos no total (fora . - / espaço, prefixo e sufixo) = *** + 4 últimos dígitos, nunca o texto original; até 8 dígitos (código curto) sai como está; nunca nome, valor de campo, payload nem fonte_refs (emenda à ADR 0013, T-0145a). O motivo em português sai do catálogo (código e campo) na tela. Sem trava nem auditoria. Só macuxierp_config. T-0145a.';
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Privilégios: nada para PUBLIC; só macuxierp_config (o GRANT USAGE no schema é da 0038).

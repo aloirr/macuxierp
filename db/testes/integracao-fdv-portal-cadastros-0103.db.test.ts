@@ -1,5 +1,5 @@
 /**
- * T-0145a, migração 0097: a tela da integração com o Macuxi FDV por cadastro no /config (RN-INF-13, RN-INF-14).
+ * T-0145a, migração 0103: a tela da integração com o Macuxi FDV por cadastro no /config (RN-INF-13, RN-INF-14).
  * - integracao_fdv.portal_cadastros(uuid): a última carga por cadastro (lotes até 10 min antes do mais recente);
  * - integracao_fdv.portal_log(uuid, text): cada envio ganha id e aceitos, e segue sem registro_external_id;
  * - integracao_fdv.portal_lote_erros(uuid, uuid): o "Ver erros" de um lote, com o documento mascarado na função.
@@ -26,7 +26,7 @@ import {
 } from './apoio.ts';
 import { fixturePlataforma, novoTenant } from './fixture.ts';
 
-const MIGRACAO = fileURLToPath(new URL('../migrations/0097_integracao_fdv_portal_cadastros.sql', import.meta.url));
+const MIGRACAO = fileURLToPath(new URL('../migrations/0103_integracao_fdv_portal_cadastros.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const FUNCOES = [
   'integracao_fdv.portal_cadastros(uuid)',
@@ -34,12 +34,12 @@ const FUNCOES = [
   'integracao_fdv.portal_lote_erros(uuid, uuid)',
 ] as const;
 /** Cargas, lotes de borda e os erros por linha. */
-const A = novoTenant('ifdv-0097-a');
+const A = novoTenant('ifdv-0103-a');
 /** Outra empresa com lote e erro: não aparece em A. */
-const B = novoTenant('ifdv-0097-b');
+const B = novoTenant('ifdv-0103-b');
 /** Licenciada, sem credencial nem lote. */
-const D = novoTenant('ifdv-0097-d');
-const SA = '5a000000-0000-4000-8000-000000000971';
+const D = novoTenant('ifdv-0103-d');
+const SA = '5a000000-0000-4000-8000-000000001031';
 const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 const CIFRADA = `decode(repeat('ab', 40), 'hex')`;
 // hora-fixa-ok: instantes só gravados e devolvidos em ISO, nunca comparados ao relógio
@@ -97,7 +97,7 @@ const LOTES: Record<'A' | 'B', Lote[]> = {
   B: [{ chave: 'b1', entidade: 'produto', estado: 'concluido_com_erros', em: 0, contagens: '{"registros": 3, "hub": {"recebidas": 3, "com_erro": 1}}' }],
 };
 
-describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — tela da integração FDV por cadastro no /config (T-0145a, RN-INF-14, 0097)', () => {
+describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — tela da integração FDV por cadastro no /config (T-0145a, RN-INF-14, 0103)', () => {
   let banco: BancoDeTeste;
   let sessao: string;
   const cred: Record<string, string> = {};
@@ -136,16 +136,16 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — tela da integração FDV po
       `${[A, B, D].map(fixturePlataforma).join('')}
 INSERT INTO plataforma.tenant_modulo (tenant_id, modulo) VALUES ('${A.id}', 'integracao-fdv'), ('${B.id}', 'integracao-fdv'), ('${D.id}', 'integracao-fdv');
 INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senha, ativo)
-  VALUES ('${SA}', 'sa0097@plataforma.teste', 'Superadmin Ficticio', '${HASH}', false, true);
+  VALUES ('${SA}', 'sa0103@plataforma.teste', 'Superadmin Ficticio', '${HASH}', false, true);
 INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_em, ultimo_uso_em)
   VALUES ('${sessao}', '${SA}', encode(sha256(convert_to('${sessao}', 'UTF8')), 'hex'), now() + interval '8 hours', now());`,
     );
     for (const [t, prefixo] of [
-      [A.id, 'pfxa0097'],
-      [B.id, 'pfxb0097'],
+      [A.id, 'pfxa0103'],
+      [B.id, 'pfxb0103'],
     ] as const) {
       comoConfig(
-        `SELECT integracao_fdv.portal_credencial_definir('${t}', NULL, 'conector-0097', 'teste', ${CIFRADA}, '${prefixo}', 1, false, NULL, 'req-def', ARRAY['produto', 'cliente', 'filial']::text[]);`,
+        `SELECT integracao_fdv.portal_credencial_definir('${t}', NULL, 'conector-0103', 'teste', ${CIFRADA}, '${prefixo}', 1, false, NULL, 'req-def', ARRAY['produto', 'cliente', 'filial']::text[]);`,
       );
       cred[t] = um<{ id: string }>(`SELECT id FROM integracao_fdv.credencial WHERE tenant_id = '${t}' AND substituida_em IS NULL`).id;
     }
@@ -300,7 +300,7 @@ INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, 
     expect(loteErros(B.id, lote.b1 ?? '').erros).toEqual([{ registro: 'B-SEGREDO', codigo: 'campo_invalido', campo: 'nome' }]);
   });
 
-  it('(h) reexecutar a 0097 não muda dado, privilégio nem resultado', () => {
+  it('(h) reexecutar a 0103 não muda dado, privilégio nem resultado', () => {
     const privilegios = (): unknown =>
       consultar(
         banco.conexao,

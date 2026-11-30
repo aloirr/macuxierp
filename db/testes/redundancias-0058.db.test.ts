@@ -63,7 +63,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — redundâncias das 0053 a 00
 
   /** O que as funções da 0058 devolvem e gravam sobre a massa, com o instante do pedido fora. */
   const resultados = (): Record<string, string[]> => ({
-    // id e aceitos de cada envio entram na 0097 (T-0145a), depois desta comparação: ficam fora dos dois lados
+    // id e aceitos de cada envio entram na 0103 (T-0145a), depois desta comparação: ficam fora dos dois lados
     log: desfazendo(
       comoConfig(`(SELECT q.r - 'envios' || jsonb_build_object('envios', coalesce((SELECT jsonb_agg(a.e - 'id' - 'aceitos' ORDER BY a.o)
          FROM jsonb_array_elements(q.r -> 'envios') WITH ORDINALITY AS a(e, o)), '[]'::jsonb))

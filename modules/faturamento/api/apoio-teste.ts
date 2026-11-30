@@ -618,14 +618,26 @@ export function titulosFake(notasBoleto: () => Iterable<string> = () => [], nota
 /** Bandeira "faturamento real com NF-e simulada" em memória: sem linha = desligada. */
 export function configuracaoFake(inicial: Record<string, boolean> = {}) {
   const linhas = new Map<string, { ligada: boolean; alterado_por: string }>(Object.entries(inicial).map(([k, v]) => [k, { ligada: v, alterado_por: 'teste' }]));
+  /** Parâmetros por seção (`faturamento.parametro`): seção -> campo -> valor gravado. `gravacoes` conta as chamadas de `gravarParametros`. */
+  const parametros = new Map<string, Record<string, unknown>>();
+  const estado = { gravacoes: 0, falharLeituraDosParametros: false };
   const repo: ConfiguracaoFaturamento = {
     async faturamentoRealComNfeSimulada(_t, filial_id) { return linhas.get(filial_id)?.ligada ?? false; },
     async definir(_t, filial_id, ligada, usuario_id) { linhas.set(filial_id, { ligada, alterado_por: usuario_id }); },
     async lerBandeiraSegura(_t, filial_id, avisar) {
       try { return await repo.faturamentoRealComNfeSimulada(_t, filial_id); } catch { avisar('falha ao ler a bandeira (fake)'); return false; }
     },
+    async listarBandeiras() { return [...linhas].map(([filial_id, l]) => ({ filial_id, nfe_simulada: l.ligada })).sort((a, b) => a.filial_id.localeCompare(b.filial_id)); },
+    async lerParametros(_t, secao) { return { ...parametros.get(secao) }; },
+    async gravarParametros(_t, secao, campos) { estado.gravacoes++; parametros.set(secao, { ...parametros.get(secao), ...campos }); },
+    async lerParametrosDaEmissaoSegura(_t, avisar) {
+      if (estado.falharLeituraDosParametros) { avisar('falha ao ler os parâmetros (fake)'); return {}; }
+      const nat = parametros.get('faturamento-e-nfe')?.natureza_operacao;
+      const cst = parametros.get('fiscal')?.cst_pis_cofins_simples;
+      return { ...(nat !== undefined ? { natureza_operacao: nat } : {}), ...(cst !== undefined ? { cst_pis_cofins_simples: cst } : {}) };
+    },
   };
-  return { repo, linhas };
+  return { repo, linhas, parametros, estado };
 }
 
 /** Contingência em memória: uma aberta por (filial, ambiente), como o índice `contingencia_uma_aberta` (23505 ao repetir). `epec` alimenta a lista das pendentes. */

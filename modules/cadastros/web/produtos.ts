@@ -3,12 +3,12 @@
  * aqui; a existência e a vigência (RN-CAD-04, tabelas oficiais) são da API, que devolve o 422 por campo (`errosDaApi`).
  * O custo só vai a quem edita produto e nunca ao FDV.
  */
-import type { Perfil } from '@macuxierp/platform-sdk';
+import { limparCodigoFiscal, type Perfil } from '@macuxierp/platform-sdk';
 import { formatarCentavos, formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import { Ean, Produto, ProdutoAtualizacao, ProdutoDados } from '../contracts';
 import { formatarNcm } from '../domain';
-import { camposVisiveis, centavosDoTexto, corpoDoPatch, faltandoObrigatorios, simNao, colunaSituacao, soDigitos, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
+import { camposVisiveis, centavosDoTexto, corpoDoPatch, faltandoObrigatorios, simNao, colunaSituacao, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
 
 export const ROTA_PRODUTOS = '/cadastros/produtos';
 export const ROTA_PRODUTO_NOVO = '/cadastros/produtos/novo';
@@ -61,8 +61,8 @@ export function valoresDoProduto(p: ProdutoResumo): Valores {
 export function validarProduto(v: Valores, modo: Modo, perfil: Perfil): Erros {
   const campos = camposDoProduto(perfil, modo);
   const e = faltandoObrigatorios(campos, v);
-  if (!e.ncm && !ProdutoDados.shape.ncm.safeParse(soDigitos(v.ncm)).success) e.ncm = 'Informe o NCM completo, com 8 dígitos';
-  if (vazioParaNulo(v.cest) !== null && !ProdutoDados.shape.cest.safeParse(soDigitos(v.cest)).success) e.cest = 'Informe o CEST completo, com 7 dígitos';
+  if (!e.ncm && !ProdutoDados.shape.ncm.safeParse(limparCodigoFiscal(v.ncm ?? '')).success) e.ncm = 'Informe o NCM completo, com 8 dígitos';
+  if (vazioParaNulo(v.cest) !== null && !ProdutoDados.shape.cest.safeParse(limparCodigoFiscal(v.cest ?? '')).success) e.cest = 'Informe o CEST completo, com 7 dígitos';
   const ean = vazioParaNulo(v.ean);
   if (ean !== null && !Ean.safeParse(ean).success) e.ean = 'Informe o código de barras completo ou "SEM GTIN"';
   if (campos.some((c) => c.nome === 'custo_centavos') && centavosDoTexto(v.custo_centavos) === null) e.custo_centavos = 'Informe o custo em reais, como 12,50';
@@ -71,7 +71,7 @@ export function validarProduto(v: Valores, modo: Modo, perfil: Perfil): Erros {
 
 function corpoComum(v: Valores, perfil: Perfil, modo: Modo): Corpo {
   const c: Corpo = {
-    codigo: (v.codigo ?? '').trim(), descricao: (v.descricao ?? '').trim(), ncm: soDigitos(v.ncm), cest: vazioParaNulo(soDigitos(v.cest)), unidade_comercial: (v.unidade_comercial ?? '').trim(),
+    codigo: (v.codigo ?? '').trim(), descricao: (v.descricao ?? '').trim(), ncm: limparCodigoFiscal(v.ncm ?? ''), cest: vazioParaNulo(limparCodigoFiscal(v.cest ?? '')), unidade_comercial: (v.unidade_comercial ?? '').trim(),
     ean: vazioParaNulo(v.ean), marca: vazioParaNulo(v.marca), origem: v.origem, grupo_tributacao: (v.grupo_tributacao ?? '').trim(), producao_propria: v.producao_propria === 'true',
   };
   if (camposDoProduto(perfil, modo).some((x) => x.nome === 'custo_centavos')) c.custo_centavos = centavosDoTexto(v.custo_centavos) ?? null;

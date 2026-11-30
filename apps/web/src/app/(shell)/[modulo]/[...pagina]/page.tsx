@@ -1,95 +1,15 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { cookies } from 'next/headers';
-import { MANIFESTOS } from '@/lib/manifestos';
-import { montarMenu, resolverPagina } from '@/lib/menu';
-import { paginasDoMenu } from '@/lib/paginas';
-import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
-import { telaDaRota } from '@/lib/telas';
-import { TelaGenerica } from '@/components/descritor/tela-generica';
-import { JanelaDoCadastro } from '@/components/descritor/janela-do-cadastro';
-import { Selo } from '@/components/descritor/ui-cliente';
-import { paginaEditavel } from '@macuxierp/platform-sdk';
-import { TelaIntegracaoFdv } from './tela-integracao-fdv';
-import { PAGINAS_INTEGRACAO_FDV } from '@macuxierp/integracao-fdv/web';
-import { ROTA_BANDEIRA } from '@/lib/telas/bandeira';
-import { ROTA_AMBIENTE_FISCAL, ROTA_EMPRESA, ROTA_PERFIS } from '@/lib/telas/core';
-import { ROTA_ITENS_PRECO, rotaDosItens } from '@/lib/telas/cadastros-outros/itens-preco';
-import { ROTA_TABELA_PRECO } from '@macuxierp/cadastros/web';
-import { TelaItensPreco } from '@/components/cadastros-outros/itens-preco';
-import { TelaAmbienteFiscal, TelaBandeira, TelaEmpresa, TelaPerfis } from './telas-quadro';
-import { QualRegraVale, TelaRegraDetalhe, TelaRegraNova } from './tela-fiscal';
-import { ROTA_REGRAS_FISCAIS, ROTA_REGRA, ROTA_REGRA_NOVA } from '@/lib/telas/fiscal';
+import { PaginaDoModulo, metadataDaPagina } from './pagina-do-modulo';
 
-/** Páginas que têm componente próprio (não passam pelo renderizador genérico nem mostram "Disponível em breve"). */
-const QUADROS: ReadonlySet<string> = new Set([ROTA_PERFIS, ROTA_EMPRESA, ROTA_AMBIENTE_FISCAL, ROTA_BANDEIRA, ROTA_ITENS_PRECO, ROTA_REGRA_NOVA, ROTA_REGRA]);
-
-/** Título da aba do navegador: o mesmo da página (e do botão da seção), não o nome do item de menu. */
-export async function generateMetadata({ params }: { params: Promise<{ modulo: string; pagina: string[] }> }): Promise<Metadata> {
+type Props = { params: Promise<{ modulo: string; pagina: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+const rotaDe = async (params: Props['params']) => {
   const { modulo, pagina } = await params;
-  const { eu } = await contexto();
-  const resolvida = resolverPagina(montarMenu(eu.modulos, MANIFESTOS, eu.usuario.perfil), `/${[modulo, ...pagina].join('/')}`, eu.usuario.perfil);
-  const titulo = resolvida?.pagina?.titulo ?? resolvida?.rotulo;
-  return titulo ? { title: titulo } : {};
-}
+  return `/${[modulo, ...pagina].join('/')}`;
+};
 
-/**
- * Espaço das telas dos módulos. A rota vem das páginas que o módulo declara (mesma fonte do menu), com `:id` para o detalhe.
- * Módulo não licenciado, sem o perfil ou página desconhecida: 404. Página com descritor de tela (`lib/telas`) usa o renderizador genérico.
- */
-export default async function PaginaDoModulo({ params, searchParams }: { params: Promise<{ modulo: string; pagina: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { modulo, pagina } = await params;
-  const { eu } = await contexto();
-  const perfil = eu.usuario.perfil;
-  const menu = montarMenu(eu.modulos, MANIFESTOS, perfil);
-  const rota = `/${[modulo, ...pagina].join('/')}`;
-  const resolvida = resolverPagina(menu, rota, perfil);
-  if (!resolvida) notFound();
-  const declarada = resolvida.pagina;
-  const tela = declarada ? telaDaRota(declarada.rota) : undefined;
-  const busca = new URLSearchParams();
-  for (const [k, v] of Object.entries(await searchParams)) if (typeof v === 'string') busca.set(k, v);
-  // Páginas visíveis do mesmo item de menu (ex.: as telas da Empresa, no core): o menu leva à primeira; as demais abrem por estas seções.
-  const secoes = declarada ? paginasDoMenu(declarada.modulo, declarada.menu, perfil) : [];
-  const monitor = PAGINAS_INTEGRACAO_FDV.find((p) => p.tipo === 'monitor');
-  const titulo = declarada?.titulo ?? resolvida.rotulo;
-  // RD-2389: se a 1ª seção tem o nome do próprio item de menu, a aba só repetiria o menu e o h1; as demais seções viram links no rodapé da página principal.
-  const principalRepete = secoes.length > 1 && secoes[0]?.titulo === declarada?.menu;
-  // T-0147: a página que vive no menu "Ações ▾" da linha (ex.: Transferir carteira) se declara `foraDoRodape`.
-  const outrasSecoes = principalRepete && declarada?.rota === secoes[0]?.rota ? secoes.slice(1).filter((p) => !p.foraDoRodape) : [];
-  const acesso = (await cookies()).get(COOKIE_ACESSO)?.value ?? '';
-  return (
-    <>
-      {/* No detalhe, o h1 é o título do registro (ex.: "Nota 12/1"), desenhado pelo DetalheGenerico: um h1 só por página. */}
-      {tela?.tipo !== 'detalhe' && <h1>{titulo}{tela?.tipo === 'formulario' && declarada && !paginaEditavel(declarada, perfil) && <> <Selo selo={{ texto: 'Somente leitura', tom: 'neutro' }} /></>}</h1>}
-      {secoes.length > 1 && !principalRepete && (
-        <nav className="abas-texto" aria-label="Seções">
-          {secoes.map((p) => <Link key={p.rota} href={p.rota} aria-current={p.rota === declarada?.rota || (declarada?.ocultaNoMenu && p.rota === secoes[0]?.rota) ? 'page' : undefined}>{p.titulo}</Link>)}
-        </nav>
-      )}
-      {declarada?.aviso && <p className="faixa-aviso" role="status">{declarada.aviso}</p>}
-      {monitor && declarada?.rota === monitor.rota && <TelaIntegracaoFdv acesso={acesso} fuso={eu.empresa.fuso} perfil={perfil} />}
-      {tela && declarada && (
-        <TelaGenerica somenteLeitura={tela.tipo === 'formulario' && !paginaEditavel(declarada, perfil)} outrasSecoes={outrasSecoes} titulo={titulo} tela={tela} rotaDaPagina={declarada.rota} rota={rota} params={resolvida.params ?? {}} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />
-      )}
-      {/* Janela do cadastro (T-0147): `?editar=<id>` e `?novo=1` abrem o formulário sobre a lista (só onde a lista declara `cadastro.janela`). */}
-      {tela?.tipo === 'lista' && <JanelaDoCadastro tela={tela} menu={menu} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
-      {/* Quadros com componente próprio (T-0087, T-0088): só leitura, exceto a bandeira (Ligar/Desligar do administrador, pelo executor do quadro). */}
-      {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} />}
-      {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}
-      {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
-      {declarada?.rota === ROTA_ITENS_PRECO && <TelaItensPreco id={resolvida.params?.id ?? ''} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
-      {/* Itens de preço (T-0123, lote C): a barra do rodapé da tabela leva à grade (a ação fica junto das demais da página). */}
-      {declarada?.rota === ROTA_TABELA_PRECO && resolvida.params?.id && <div className="barra-acoes"><Link className="mx-botao-secundario" href={rotaDosItens(resolvida.params.id)}>Itens de preço</Link></div>}
-      {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}
-      {/* Fiscal (T-0127): "qual regra vale" abaixo da lista; nova regra e regra aberta têm formulário próprio, com a barra única no rodapé. */}
-      {declarada?.rota === ROTA_REGRAS_FISCAIS && <QualRegraVale acesso={acesso} rota={rota} busca={busca} />}
-      {declarada?.rota === ROTA_REGRA_NOVA && <TelaRegraNova perfil={perfil} acesso={acesso} de={busca.get('de')} />}
-      {declarada?.rota === ROTA_REGRA && <TelaRegraDetalhe acesso={acesso} perfil={perfil} id={resolvida.params?.id ?? ''} />}
-      {outrasSecoes.length > 0 && tela?.tipo !== 'lista' && <div className="barra-acoes">{outrasSecoes.map((p) => <Link key={p.rota} className="mx-botao-secundario" href={p.rota}>{p.titulo}</Link>)}</div>}
-      {!tela && !declarada?.aviso && declarada?.rota !== monitor?.rota && !QUADROS.has(declarada?.rota ?? '') && <p className="apoio">Disponível em breve.</p>}
-    </>
-  );
-}
+export const generateMetadata = async ({ params }: Pick<Props, 'params'>): Promise<Metadata> => metadataDaPagina(await rotaDe(params));
 
+/** Telas dos módulos em `/<modulo>/<...pagina>` (a rota vem das páginas que o módulo declara). Módulo sem licença ou perfil sem acesso: 404. */
+export default async function Pagina({ params, searchParams }: Props) {
+  return <PaginaDoModulo rotaPublica={await rotaDe(params)} searchParams={searchParams} />;
+}

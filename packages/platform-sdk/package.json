@@ -13,10 +13,12 @@
     "./hub-v1": "./src/hub-v1.ts",
     "./listas": "./src/listas.ts",
     "./paginas": "./src/paginas.ts",
+    "./parametros-tela": "./src/parametros-tela.ts",
     "./pg": "./src/pg.ts",
     "./pg-testes": "./src/pg-testes.ts",
     "./testes": "./src/testes.ts",
-    "./texto": "./src/texto.ts"
+    "./texto": "./src/texto.ts",
+    "./transacao-corrente": "./src/transacao-corrente.ts"
   },
   "scripts": {
     "lint": "eslint .",

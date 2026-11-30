@@ -57,6 +57,11 @@ export interface ConteudoNota {
    * Quando a coluna própria existir (pedido ao banco-dados), o valor passa para ela.
    */
   conta_como_real?: boolean;
+  /**
+   * CST do PIS/COFINS do item sem grupo no cálculo, lido do parâmetro `fiscal.cst_pis_cofins_simples` (T-0152) na EMISSÃO e guardado em `nota.transporte`: a remontagem do
+   * worker usa o mesmo valor, mesmo que o administrador mude o parâmetro depois (o reenvio pela API relê o parâmetro, como relê o cadastro). Ausente = 99 (parâmetro no padrão ou nota antiga).
+   */
+  cstPisCofinsSimples?: string;
   itens: NotaItemMontado[];
   /** Contingência (RN-FAT-08): preenchida por `aplicarContingenciaAoConteudo`; ausente = emissão normal. */
   contingencia?: { tpEmis: 4 | 6 | 7; dhCont: string; xJust: string } | null;
