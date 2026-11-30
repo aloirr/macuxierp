@@ -142,6 +142,18 @@ describe('Condições de pagamento (T-0123, lote B) e o fim da Equipe e carteira
     expect(EDITAR_CONDICAO.edicao!.montarPatch({ ...valores, descricao: 'Boleto 30/60 dias' }, original, 'gerente')).toEqual({ descricao: 'Boleto 30/60 dias' });
   });
 
+  it('T-0158: Desc./Acrésc. (%) em 2 colunas; % vira bp no POST e no PATCH; erro na chave ajuste_pct; coluna numérica na lista', () => {
+    const v = { codigo: 'C30', descricao: 'Boleto 30/60', forma_tpag: '15', parcelas: '30/60', prazo_medio_dias: '' };
+    expect(NOVA_CONDICAO.campos.find((c) => c.nome === 'ajuste_pct')).toMatchObject({ colunas: 2 });
+    expect(NOVA_CONDICAO.montar({ ...v, ajuste_pct: '+2,00' }, [], 'gerente')).toMatchObject({ ajuste_pct_bp: 200 });
+    expect(NOVA_CONDICAO.validar({ ...v, ajuste_pct: 'abc' }, [], 'gerente').ajuste_pct).toBeTruthy();
+    const { valores, original } = EDITAR_CONDICAO.edicao!.abrir({ ...cond, ajuste_pct_bp: 200 });
+    expect(valores.ajuste_pct).toBe('+2,00');
+    expect(EDITAR_CONDICAO.edicao!.montarPatch(valores, original, 'gerente')).toBeNull();
+    expect(EDITAR_CONDICAO.edicao!.montarPatch({ ...valores, ajuste_pct: '-5,5' }, original, 'gerente')).toEqual({ ajuste_pct_bp: -550 });
+    expect(LISTA_CONDICOES.colunas('gerente', FUSO).map((c) => c.id)).toContain('ajuste_pct_bp');
+  });
+
   it('lista das condições: colunas do descritor, selo de situação e rota da linha', () => {
     expect(LISTA_CONDICOES.colunas('gerente', FUSO).map((c) => c.id)).toEqual(expect.arrayContaining(['codigo', 'descricao', 'forma_tpag', 'prazos_dias', 'inativo']));
     expect(LISTA_CONDICOES.rotaDaLinha?.(cond)).toBe(`/cadastros/condicoes-pagamento/${ID}`);
