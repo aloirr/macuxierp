@@ -68,7 +68,7 @@ describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => 
 describe('usuários: colunas, filtros e CSV', () => {
   it('colunas e linha pelo módulo, último acesso no fuso da empresa e Ativo em selo', () => {
     const l = LISTA_USUARIOS as TelaLista;
-    expect(l.colunas('administrador', 'America/Manaus').map((c) => c.rotulo)).toEqual(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso']);
+    expect(l.colunas('administrador', 'America/Manaus').map((c) => c.rotulo)).toEqual(['Nome', 'E-mail', 'Perfil', 'Superior', 'Gerente', 'Acessa o sistema', 'Situação', 'Último acesso']);
     expect(l.linha(usuario(), 'America/Manaus')).toMatchObject({ nome: 'Maria Souza', perfil: 'Faturista', ultimo_acesso_em: '24/11/2026 10:05' });
     expect(l.selos?.(usuario(), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Ativo', tom: 'ok' });
     expect(l.selos?.(usuario({ ativo: false, situacao: 'inativo' }), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Inativo', tom: 'neutro' });
