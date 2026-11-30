@@ -1,4 +1,5 @@
 import { defineModule, PERMISSOES } from '@macuxierp/platform-sdk';
+import { EVENTO_CATALOGO_NO } from './domain/catalogo-evento';
 import { EVENTOS_DE_RETORNO } from './domain/retorno-pedido';
 
 export const manifest = defineModule({
@@ -9,5 +10,5 @@ export const manifest = defineModule({
   perfis: PERMISSOES['integracao-fdv.ver'],
   web: { menus: ['Macuxi FDV'] },
   publica: ['integracao-fdv.lote.enviado@1', 'integracao-fdv.lote.falhou@1', 'integracao-fdv.carga_inicial.solicitada@1'],
-  consome: ['cadastros.cliente.alterado@1', 'cadastros.produto.alterado@1', 'cadastros.preco.alterado@1', 'cadastros.estoque.alterado@1', 'cadastros.filial.alterada@1', 'cadastros.vendedor.alterado@1', 'cadastros.carteira.alterada@1', 'cadastros.condicao_pagamento.alterada@1', 'cadastros.tabela_preco.alterada@1', ...EVENTOS_DE_RETORNO, 'faturamento.nota.autorizada@1', 'faturamento.nota.cancelada@1', 'faturamento.titulo.gerado@1'],
+  consome: ['cadastros.cliente.alterado@1', 'cadastros.produto.alterado@1', 'cadastros.preco.alterado@1', 'cadastros.estoque.alterado@1', 'cadastros.filial.alterada@1', 'cadastros.vendedor.alterado@1', EVENTO_CATALOGO_NO, 'cadastros.carteira.alterada@1', 'cadastros.condicao_pagamento.alterada@1', 'cadastros.tabela_preco.alterada@1', ...EVENTOS_DE_RETORNO, 'faturamento.nota.autorizada@1', 'faturamento.nota.cancelada@1', 'faturamento.titulo.gerado@1'],
 });

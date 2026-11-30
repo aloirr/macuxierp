@@ -33,7 +33,7 @@ describe('contratos do módulo', () => {
   it('C-4: carga inicial pede lista explícita; lote.falhou traz o estado', () => {
     expect(EVENTOS[EVENTO_CARGA_INICIAL].safeParse({ entidades: [] }).success).toBe(false);
     expect(EVENTOS[EVENTO_CARGA_INICIAL].safeParse({ entidades: ['preco', 'tabela_preco'] }).success).toBe(true);
-    expect(ENTIDADES_CARGA_INICIAL).toHaveLength(12);
+    expect(ENTIDADES_CARGA_INICIAL).toHaveLength(13);
     const f = { lote_envio_id: '11111111-1111-4111-8111-111111111111', entidade: 'produto', modo: 'delta', geracao: 1, codigo: 'rede', tentativas: 3, falhou_em: '2026-11-21T20:00:00.000Z' };
     expect(EVENTOS[EVENTO_LOTE_FALHOU].safeParse({ ...f, estado: 'recusado' }).success).toBe(true);
     expect(EVENTOS[EVENTO_LOTE_FALHOU].safeParse({ ...f, estado: 'concluido' }).success).toBe(false);

@@ -1,3 +1,4 @@
+export * from './catalogo-evento';
 export * from './chave';
 export * from './corpo';
 export { NAMESPACE_INTEGRACAO_FDV, compararBinario, externalIdForma, hashRegistro, jsonCanonico, uuidV5 } from './canonico';

@@ -14,7 +14,8 @@ import { externalIdForma, hashRegistro } from './canonico';
 import { chaveHub } from './chave';
 import { lerParcelasDias, normalizarPrazo, parcelasDiasParaHub } from './parcelas';
 import { CODIGO_QUANTIDADE_FRACIONARIA, FATOR_MAXIMO_HUB, fatorAceitoNoHub } from './quantidade-hub';
-import { cnpjValido } from '@macuxierp/platform-sdk';
+import { LIMITES_CATALOGO_HUB, cnpjValido, limitarCatalogoDoProduto, type AvisoCatalogoProduto } from '@macuxierp/platform-sdk';
+import type { CamposCatalogoEvento, EventoCatalogoNo } from './catalogo-evento';
 
 type Evento<N extends keyof typeof EVENTOS> = z.infer<(typeof EVENTOS)[N]>;
 export type EventoFilial = Evento<'cadastros.filial.alterada@1'>;
@@ -61,8 +62,9 @@ export function instanteUtc(ocorridoEm: string): string {
   return new Date(t).toISOString();
 }
 
-function registro(entidade: EntidadeHub, ocorridoEm: string, payload: Record<string, unknown>, erpId: string | null, refs: Record<string, string | null | undefined> = {}): RegistroEspelho {
-  const limpo = limpar(payload);
+function registro(entidade: EntidadeHub, ocorridoEm: string, payload: Record<string, unknown>, erpId: string | null, refs: Record<string, string | null | undefined> = {}, manterNulos: readonly string[] = []): RegistroEspelho {
+  // T-0146: `null` em campo de catálogo é "limpa" no Hub (ausente = não altera); só esses campos escapam do `limpar`.
+  const limpo = { ...limpar(payload), ...Object.fromEntries(manterNulos.filter((c) => payload[c] === null).map((c) => [c, null])) };
   const fonte_refs = Object.fromEntries(Object.entries(refs).filter((e): e is [string, string] => typeof e[1] === 'string'));
   return {
     entidade,
@@ -194,14 +196,45 @@ export function mapearCondicao(ev: EventoCondicao, ocorridoEm: string, ctx: { te
   return { forma: r.forma, prazo: r.prazo };
 }
 
+/** Campos de catálogo do produto em que `null` vai ao Hub (limpa). */
+const CAMPOS_CATALOGO_LIMPAVEIS = ['marca_codigo', 'categoria', 'catalogo_no_external_id', 'aplicacao', 'referencias', 'oferece_junto'] as const;
+
+// ---- 2.3b catalogo_no (T-0146) ----
+/**
+ * Nó da árvore do catálogo. A chave do pai no Hub é o `external_id` dele (`pai_external_id`); sem ele, o UUID (`pai_id`), como
+ * a `chaveHub` faz com os outros cadastros. Raiz = sem `pai_external_id` no payload. `ordem` sempre vai.
+ */
+export function mapearCatalogoNo(ev: EventoCatalogoNo, ocorridoEm: string): RegistroEspelho {
+  const pai = ev.pai_external_id?.trim() || ev.pai_id || undefined;
+  return registro(
+    'catalogo_no',
+    ocorridoEm,
+    { external_id: chaveHub(ev), ativo: !ev.inativo, codigo: ev.codigo, nome: ev.nome, pai_external_id: pai, nivel: ev.nivel, ordem: ev.ordem },
+    ev.id,
+    { pai_id: ev.pai_id },
+  );
+}
+
 // ---- 2.4 produto e produto_unidade ----
 /**
  * Custo e preço de venda nunca saem (M8): o mapeador monta o payload só com os campos do Hub, sem copiar o resto do
  * evento. Produto inativo leva as unidades com `ativo = false`. Unidade retirada de `unidades[]` é inativada pelo
  * consumidor com `inativarRegistro` sobre o espelho.
  */
-export function mapearProduto(ev: EventoProduto, ocorridoEm: string): { produto: RegistroEspelho; unidades: RegistroEspelho[] } {
+export function mapearProduto(
+  ev: EventoProduto & CamposCatalogoEvento,
+  ocorridoEm: string,
+): { produto: RegistroEspelho; unidades: RegistroEspelho[]; avisos: AvisoCatalogoProduto[] } {
   const ean = ev.ean && ev.ean !== 'SEM GTIN' ? ev.ean : undefined;
+  // T-0146: o catálogo vai cortado pelos `LIMITES_CATALOGO_HUB`.
+  const { payload: catalogo, avisos } = limitarCatalogoDoProduto(
+    {
+      aplicacao: ev.aplicacao,
+      referencias: ev.referencias,
+      oferece_junto: ev.oferece_junto,
+    },
+    LIMITES_CATALOGO_HUB,
+  );
   const produto = registro(
     'produto',
     ocorridoEm,
@@ -213,8 +246,16 @@ export function mapearProduto(ev: EventoProduto, ocorridoEm: string): { produto:
       unidade: siglaMedida(ev.unidade_comercial),
       ean,
       marca: ev.marca,
+      marca_codigo: ev.marca_codigo,
+      categoria: ev.categoria,
+      catalogo_no_external_id: ev.catalogo_no_external_id,
+      aplicacao: catalogo.aplicacao,
+      referencias: catalogo.referencias?.map((r) => limpar(r)),
+      oferece_junto: catalogo.oferece_junto,
     },
     ev.id,
+    {},
+    CAMPOS_CATALOGO_LIMPAVEIS,
   );
   const unidades = ev.unidades.map((u) => {
     const eanU = u.ean && u.ean !== 'SEM GTIN' ? u.ean : undefined;
@@ -234,7 +275,7 @@ export function mapearProduto(ev: EventoProduto, ocorridoEm: string): { produto:
       { produto_id: ev.id },
     );
   });
-  return { produto, unidades };
+  return { produto, unidades, avisos };
 }
 
 // ---- 2.5 preco ----
