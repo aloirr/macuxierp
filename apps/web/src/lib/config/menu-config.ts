@@ -33,6 +33,11 @@ export const ITEM_USUARIOS: ItemConfig = { rotulo: 'Usuários', href: ROTA_ACESS
 export const ITEM_AUDITORIA: ItemConfig = { rotulo: 'Auditoria', href: ROTA_AUDITORIA };
 export const GRUPO_ACESSO: GrupoConfig = { id: 'acesso', rotulo: 'Acesso', itens: [ITEM_USUARIOS, ITEM_AUDITORIA], subgrupos: [] };
 
+/** T-0153: publicação de comunicados do sino (RN-CORE-49), item solto depois do Acesso; só o Administrador da plataforma (a API revalida). */
+export const ROTA_NOTIFICACOES_CONFIG = '/config/notificacoes';
+export const ITEM_NOTIFICACOES: ItemConfig = { rotulo: 'Notificações', href: ROTA_NOTIFICACOES_CONFIG };
+export const mostraNotificacoes = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && veAuditoriaEquipe(perfil);
+
 /** Todos os grupos na ordem do menu, depois de Empresas. */
 export const TODOS_GRUPOS_CONFIG: readonly GrupoConfig[] = [...GRUPOS_CONFIG, GRUPO_ACESSO];
 
@@ -46,7 +51,7 @@ export const mostraAuditoria = (perfil: PerfilPlataforma | undefined): boolean =
 
 /** Todos os hrefs do menu: serve ao `hrefAtivo`. */
 export function hrefsConfig(): string[] {
-  return [ITEM_EMPRESAS.href, ...TODOS_GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href))];
+  return [ITEM_EMPRESAS.href, ITEM_NOTIFICACOES.href, ...TODOS_GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href))];
 }
 
 /** Item ativo pela rota atual; `/config/empresas/...` (ficha, nova) pertence a "Empresas". */

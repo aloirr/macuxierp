@@ -96,11 +96,6 @@ export const PAGINAS: readonly PaginaCadastros[] = [
     editar: 'cadastros.condicao_pagamento.editar', agruparPor: AGRUPAR_PRAZOS_POR,
   },
   {
-    id: 'vendedores', menu: 'Equipe e carteira', titulo: 'Equipe e carteira', rota: '/cadastros/equipe', api: '/v1/cadastros/vendedores', filtros: ['filial_id'],
-    colunas: [{ chave: 'codigo', rotulo: 'Código' }, { chave: 'nome', rotulo: 'Vendedor' }, { chave: 'filial_id', rotulo: 'Filial' }, ATIVO],
-    editar: 'cadastros.vendedor.editar', restritos: [{ campo: 'carteira', exige: 'cadastros.carteira.transferir' }],
-  },
-  {
     menu: 'Filiais', titulo: 'Filiais', rota: ROTA_FILIAIS, ...daLista(paginaFiliais),
     editar: 'cadastros.filial.editar',
   },

@@ -12,3 +12,4 @@ export * from './email-unico';
 export * from './usuarios-filiais';
 export * from './hierarquia';
 export * from './notificacoes';
+export * from './parametros-geral';

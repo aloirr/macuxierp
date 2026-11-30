@@ -38,7 +38,6 @@ describe('RN-CORE-04: datas em UTC na API', () => {
     const r = await a.app.inject({ method: 'GET', url: '/v1/core/empresa', headers: a.auth() });
     expect(r.json().updated_at).toBe('2026-11-21T15:00:00.000Z');
     expect(r.headers.etag).toBe('2026-11-21T15:00:00.000Z');
-    expect(r.json().fuso).toBe('America/Manaus');
   });
 });
 

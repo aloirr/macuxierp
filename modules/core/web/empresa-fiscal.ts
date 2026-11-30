@@ -15,7 +15,7 @@ interface LinhaAmbienteFiscal {
 }
 
 interface QuadroEmpresaFiscal {
-  empresa: { razao_social: string; nome_fantasia: string | null; cnpj: string; ie: string | null; fuso: string };
+  empresa: { razao_social: string; nome_fantasia: string | null; cnpj: string; ie: string | null };
   filiais: LinhaAmbienteFiscal[];
   /** Só quando há filial em homologação: de onde se pede produção. A tela não tem botão para isso. */
   texto_homologacao: string | null;
@@ -37,7 +37,7 @@ export function quadroEmpresaFiscal(empresa: Empresa, ambientes: readonly Ambien
     }))
     .sort((x, y) => x.filial.localeCompare(y.filial, 'pt-BR'));
   return {
-    empresa: { razao_social: empresa.razao_social, nome_fantasia: empresa.nome_fantasia, cnpj: formatarCnpj(empresa.cnpj), ie: empresa.ie, fuso: empresa.fuso },
+    empresa: { razao_social: empresa.razao_social, nome_fantasia: empresa.nome_fantasia, cnpj: formatarCnpj(empresa.cnpj), ie: empresa.ie },
     filiais,
     texto_homologacao: filiais.some((f) => f.ambiente === 'homologacao') ? TEXTO_AMBIENTE_HOMOLOGACAO : null,
   };

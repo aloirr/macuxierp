@@ -45,6 +45,8 @@ describe.skipIf(!PG_DISPONIVEL)('RN-CORE-14: consumidor da empresa pela filial p
     await tratar(A, ev(1), filial());
     expect(await empresas(A)).toEqual([{ razao_social: 'Distribuidora Boa Vista Ltda', nome_fantasia: 'Boa Vista', cnpj: '11222333000181', ie: '123456789', fuso: 'America/Manaus' }]);
     expect(publicados.map((e) => [e.nome, e.tenant_id])).toEqual([['core.empresa.alterada@1', A]]);
+    // RN-CORE-52: o @1 mantém o `fuso`, agora o do tenant (plataforma.tenant.fuso), não o da coluna da empresa.
+    expect(publicados[0]?.payload).toMatchObject({ fuso: (await admin('SELECT fuso FROM plataforma.tenant WHERE id = $1', [A]))[0]?.fuso });
     const aud = await admin("SELECT acao, usuario_id, depois->>'origem' AS origem, depois->>'filial_id' AS filial_id FROM plataforma.auditoria WHERE tenant_id = $1", [A]);
     expect(aud).toEqual([{ acao: 'core.empresa.criada', usuario_id: null, origem: 'filial_padrao', filial_id: '11111111-1111-4111-8111-111111111111' }]);
   });
