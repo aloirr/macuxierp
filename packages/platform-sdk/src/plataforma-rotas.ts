@@ -145,10 +145,17 @@ export interface BancoPlataformaComLogin extends BancoPlataforma {
  */
 export type BancoTenantPlataforma = Pick<Banco, 'comTenant'>;
 
+/** A parte do pino que a rota de plataforma usa (sem o SDK importar o pino). Nunca segredo, chave, senha nem dado pessoal. */
+export interface LogPlataforma {
+  warn(campos: Record<string, unknown>, msg: string): void;
+}
+
 interface ContextoPlataformaBase {
   sessao: SessaoPlataforma;
   request_id: string;
   agora: Date;
+  /** Log do pedido (a apps/api sempre injeta, já com `modulo` e o id do pedido); opcional para os testes de plugin. */
+  log?: LogPlataforma;
 }
 
 /** Contexto da rota de plataforma comum: tudo numa transação só, no papel de plataforma. */
@@ -193,6 +200,14 @@ export interface RotaPlataformaUnica<TC = unknown, TQ = unknown> extends RotaPla
   /** Mesmo sentido do `RotaModulo.idempotencia` (só POST, PUT e PATCH), guardada no tenant de referência. */
   idempotencia?: 'opcional' | 'obrigatoria';
   tempoMaximoMs?: undefined;
+  /**
+   * ADR 0024 §3 (T-0143): a rota exige a própria senha do superadmin no corpo (`ConfirmarSenhaEntrada`). Só POST, sem
+   * `Idempotency-Key` e sem multipart. A apps/api, depois da sessão (401) e do perfil (403), separa a senha do corpo
+   * (`separarSenhaDoCorpo`), aplica o `LIMITE_CONFIRMAR_SENHA` por superadmin (429), confere a senha na mesma transação
+   * da rota (400 `VALIDACAO`, sem contar como falha de login) e responde com `no-store`. O `corpo` da rota valida e o
+   * `executar` recebe o corpo SEM a senha.
+   */
+  confirmarSenha?: true;
   executar(c: ContextoPlataforma, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -205,6 +220,7 @@ export interface RotaPlataformaPorEtapa<TC = unknown, TQ = unknown> extends Rota
   transacoes: 'por_etapa';
   idempotencia?: undefined;
   tempoMaximoMs?: number;
+  confirmarSenha?: undefined;
   executar(c: ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -219,6 +235,7 @@ export interface RotaPlataforma<TC = unknown, TQ = unknown> extends RotaPlatafor
   transacoes?: 'unica' | 'por_etapa';
   idempotencia?: 'opcional' | 'obrigatoria';
   tempoMaximoMs?: number;
+  confirmarSenha?: true;
   executar(c: ContextoPlataforma | ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -248,6 +265,14 @@ export function definirPluginPlataforma(rotas: readonly RotaPlataforma[]): Plugi
       throw new PluginInvalido(`plataforma: Idempotency-Key só em POST, PUT ou PATCH (${id})`);
     }
     validarMultipartDaRota('plataforma', id, r);
+    if (r.confirmarSenha !== undefined) {
+      // ADR 0024 §3: a senha vai só no corpo de um POST e nunca em resposta guardada nem em arquivo.
+      if (r.confirmarSenha !== true) throw new PluginInvalido(`plataforma: confirmarSenha só aceita true (${id})`);
+      if (r.metodo !== 'POST') throw new PluginInvalido(`plataforma: confirmarSenha só em POST (${id})`);
+      if (r.idempotencia) throw new PluginInvalido(`plataforma: confirmarSenha sem Idempotency-Key (${id})`);
+      if (r.multipart) throw new PluginInvalido(`plataforma: confirmarSenha sem multipart (${id})`);
+      if (r.transacoes === 'por_etapa') throw new PluginInvalido(`plataforma: confirmarSenha só na rota de transação única (${id})`);
+    }
     if (r.transacoes === 'por_etapa') {
       if (!r.caminho.startsWith(PREFIXO_POR_ETAPA)) throw new PluginInvalido(`plataforma: rota por etapa fora de ${PREFIXO_POR_ETAPA} (${id})`);
       if (r.idempotencia) throw new PluginInvalido(`plataforma: rota por etapa sem Idempotency-Key (${id})`);

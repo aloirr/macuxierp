@@ -1,0 +1,43 @@
+/**
+ * Confirmação da própria senha nas rotas sensíveis do portal `/config` (ADR 0024 §3, T-0143, RN-CORE-42): a rota de
+ * plataforma declara `confirmarSenha: true` e a apps/api confere a senha do superadmin da sessão antes do `executar`.
+ * Só os contratos, os limites e as funções puras ficam aqui (sem Node e sem Fastify: a apps/web usa o mesmo corpo).
+ * - A senha vai no corpo do POST (nunca em GET, URL ou consulta), é separada do resto do corpo antes do `executar` e
+ *   nunca vai a log, auditoria, `Idempotency-Key` nem resposta guardada.
+ * - Senha errada = 400 `VALIDACAO` em `campos.senha`; NÃO conta como falha de login (nada de `superadmin_registrar_falha`,
+ *   nem trava da conta, nem o limite por IP do login).
+ * - Limite próprio por superadmin: `LIMITE_CONFIRMAR_SENHA` tentativas (certas ou erradas) por janela; esgotado, 429
+ *   `MUITAS_TENTATIVAS` com `Retry-After`, sem conferir a senha.
+ */
+import { z } from 'zod';
+import { erros, type ErroApi } from './erros';
+import { SenhaInformada } from './senha';
+
+/** 5 confirmações por superadmin a cada 15 min (ADR 0024 §3). */
+export const LIMITE_CONFIRMAR_SENHA = Object.freeze({ maximo: 5, janela_s: 15 * 60 });
+
+/** Texto do 400 da senha que não confere (o mesmo para senha vazia ou errada: não revela qual foi). */
+export const MENSAGEM_SENHA_NAO_CONFERE = 'Senha incorreta.';
+
+/** Corpo mínimo da rota com `confirmarSenha`: a senha atual do superadmin. O resto do corpo é o da rota. */
+export const ConfirmarSenhaEntrada = z.object({ senha: SenhaInformada });
+export type ConfirmarSenhaEntrada = z.infer<typeof ConfirmarSenhaEntrada>;
+
+/** 400 `VALIDACAO` com `campos.senha` (senha ausente, fora do tamanho ou errada). */
+export const erroSenhaNaoConfere = (): ErroApi => erros.validacao({ senha: MENSAGEM_SENHA_NAO_CONFERE });
+
+/**
+ * Separa a senha do corpo (ADR 0024 §3): devolve a senha e o corpo SEM ela, que é o que a rota valida e o `executar`
+ * recebe. Corpo que não é objeto, senha ausente, vazia ou longa demais = 400 `erroSenhaNaoConfere` (o texto não ecoa
+ * o valor). Não altera o objeto recebido.
+ */
+export function separarSenhaDoCorpo(corpo: unknown): { senha: string; corpo: Record<string, unknown> } {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) throw erroSenhaNaoConfere();
+  const { senha, ...resto } = corpo as Record<string, unknown>;
+  const lida = ConfirmarSenhaEntrada.safeParse({ senha });
+  if (!lida.success) throw erroSenhaNaoConfere();
+  return { senha: lida.data.senha, corpo: resto };
+}
+
+/** Cabeçalho obrigatório da resposta da rota com `confirmarSenha` (o segredo nunca fica em cache). */
+export const CABECALHOS_CONFIRMAR_SENHA = Object.freeze({ 'cache-control': 'no-store' } as const);
