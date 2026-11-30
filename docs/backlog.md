@@ -15,6 +15,7 @@
 - Telegram no repositório de recados (como o do FDV)
 
 ## Mandados ao backlog pelo Alexandre (30/11)
+- **Cabeçalho do BKO** (Alexandre, 30/11/2026 ~14h40, literal: "coloque no backlog para rodar depois dos deploys pendentes: na parte do perfil, deve ficar a empresa, e o email do colaborador e o nome dele, nao precisa do cargo. tire tambem o nome da empresa desse parte do menu e coloque: \"Segunda, 16 de setembro de 2026\", ou seja a data, no lutgar do nome da empresa. Embaixo disso, coloque onde a tela está atuamente no formato: Empresa -> Empresa -> Usuarios e Perfis, por exempo. todos clicaveis para o usuario pode voltar quando precisar. Alinhe a logomarca macuxi para ficar cobrindo a area azul, com o minimo de espaço possivel. bote em backlog, mas simule e me mande aqui agora"). Resumo: perfil com nome, e-mail e empresa, sem o cargo; no lugar do nome da empresa, a data por extenso; embaixo dela, a trilha clicável da tela (ex.: Empresa › Acesso › Usuários e perfis); logo encostado na borda, ocupando a faixa azul. Simulação enviada em 30/11 (1366 e 390 px, aguardando aprovação). Entra depois dos deploys pendentes (v0.3.36). Vale também para o FDV quando a T-0214 chegar ao menu.
 - **Pacote comum `@macuxi/comum`** (decisão "P3 backlog", 30/11/2026, na T-0144): tokens, componentes e textos de uso comum entre o ERP e o FDV num pacote só. Até lá, o ERP segue a escala do FDV pelos tokens do `packages/ui` (P1 a) e a regra 12 chega ao FDV aos poucos (P2 sim).
 
 ## 🟡 do lote seguinte (fechamento da v0.3.35, 30/11)
