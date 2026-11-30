@@ -26,6 +26,11 @@ Corpo com 3 partes separadas por `|` vira as seções Contexto / O que preciso /
 
 Boas práticas: um assunto por recado; cite arquivos, contratos (`modulo.entidade.fato@vN`), extensões e regras (`RN-...`); diga o critério de pronto; responda rápido, mesmo que seja "recebido, entrego até o fim da tarefa".
 
+## Tarefas em paralelo com subagentes
+
+- Reutilize a tarefa existente e distribua apenas escopos independentes, com dono, revisão de referência e critério de entrega. Confira dependências e evite colisões de arquivos ou recursos.
+- No boletim de cada tarefa, registre início, previsão, conclusão, próximo marco e evidência. Use o horário de Manaus para os horários confirmados. Cite o recado anterior nas atualizações.
+
 ## Lições herdadas do Macuxi FDV (valem desde o dia 1)
 - **Antes de cada push:** `node scripts/coord.mjs verificar <eu> --base origin/main` sai 0, e todo commit de `git log origin/main..HEAD` traz `Agente: <eu>` no último bloco da mensagem. Arquivo de outro dono vai por recado, nunca no seu branch.
 - **Nada só na máquina:** nunca termine o turno com commit sem push (`git status -sb` sem `ahead`). Antes do lote pronto, o push vai para o PR em rascunho, que não roda CI. Fora do rascunho vale "1 push por PR" (skill `entrega`).
