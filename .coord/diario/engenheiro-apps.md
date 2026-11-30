@@ -90,3 +90,4 @@
 2026-11-30 — T-0150 — rótulo do produto por id em toda linha (Itens de preço, listas e formulários), seletor com busca (produto e cliente) e varredura dos selects com limite 200
 2026-11-30 — T-0153 — sino no cabeçalho (painel, folha no celular, Ver todas), rodapé legal em toda página (sem versão: só o nome do produto), publicação de comunicados na Plataforma (/config/notificacoes) e MACUXI_VERSAO no build; prints 1366 e 390 com dados de exemplo
 2026-11-30 — T-0143 — passada final das telas de Copiar chave: campo em 8 colunas, aviso da senha, rótulo (começa com X), objeto=chave; prints -v2
+2026-11-30 — T-0151 — usuario-janela.ts troca opcoesDePerfilHierarquia() por opcoesDePerfil(PERFIS); alias no core fica para o próximo lote
