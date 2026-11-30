@@ -13,7 +13,7 @@ describe('T-0125: ficha da Empresa em 12 colunas (RF-CORE-01, regra 11)', () => 
     expect(dados?.campos.find((c) => c.nome === 'cnpj')).toMatchObject({ valor: '11.222.333/0001-81' });
   });
 
-  it('RN-CORE-48: a ficha não tem o campo Fuso horário (vai para Parâmetros › Geral) e a linha continua cheia, em 12 colunas', () => {
+  it('RN-CORE-52: a ficha não tem o campo Fuso horário (vai para Parâmetros › Geral) e a linha continua cheia, em 12 colunas', () => {
     const f = fichaEmpresa(EMPRESA, []);
     const dados = f.blocos.find((b) => b.id === 'dados');
     expect(dados?.campos.map((c) => c.nome)).toEqual(['razao_social', 'nome_fantasia', 'cnpj', 'ie']);

@@ -6,8 +6,8 @@ import { PAGINAS_CORE, paginasVisiveis } from './paginas';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
-describe('RN-CORE-48: a auditoria do Parâmetros › Geral aparece em português', () => {
-  it('RN-CORE-48: core.parametro.alterado vira "Parâmetro alterado", nunca o código', () => {
+describe('RN-CORE-52: a auditoria do Parâmetros › Geral aparece em português', () => {
+  it('RN-CORE-52: core.parametro.alterado vira "Parâmetro alterado", nunca o código', () => {
     expect(rotuloAcaoAuditoria('core.parametro.alterado')).toBe('Parâmetro alterado');
   });
 });

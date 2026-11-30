@@ -28,7 +28,7 @@ export class RepositorioCoreMemoria implements RepositorioCore {
   /** RN-CORE-18: e-mails vivos de usuários de outras empresas (simula a visão global do banco). */
   emailsEmOutrasContas = new Set<string>();
   arquivos = new Map<string, string>();
-  /** `plataforma.tenant.fuso` do tenant do teste (RN-CORE-48). */
+  /** `plataforma.tenant.fuso` do tenant do teste (RN-CORE-52). */
   fusoTenant = 'America/Manaus';
   /** Quantas vezes a `plataforma.gravar_fuso` gravou (o PUT idêntico não chega aqui). */
   gravacoesDeFuso = 0;

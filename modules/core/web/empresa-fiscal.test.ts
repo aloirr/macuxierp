@@ -49,7 +49,7 @@ describe('T-0088: quadro de empresa e ambiente fiscal na tela ambiente (só exib
       ['Matriz Manaus', 'Homologação', 'homologacao'],
     ]);
     expect(q.empresa).toMatchObject({ cnpj: '11.222.333/0001-81', razao_social: 'Comercial Rio Negro LTDA' });
-    expect(q.empresa).not.toHaveProperty('fuso'); // RN-CORE-48: o fuso é do tenant, em Parâmetros › Geral
+    expect(q.empresa).not.toHaveProperty('fuso'); // RN-CORE-52: o fuso é do tenant, em Parâmetros › Geral
     expect(q.texto_homologacao).toBe(TEXTO_AMBIENTE_HOMOLOGACAO);
     const so = quadroEmpresaFiscal(EMPRESA as never, [{ filial_id: F2, ambiente: 'producao', recado_aprovacao: 'R-1' }]);
     expect(so.texto_homologacao).toBeNull();

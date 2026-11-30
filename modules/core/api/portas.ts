@@ -19,7 +19,7 @@ export interface LinhaEmpresa {
   nome_fantasia: string | null;
   cnpj: string;
   ie: string | null;
-  /** @deprecated RN-CORE-48: o fuso é do tenant (`plataforma.tenant.fuso`); a coluna `core.empresa.fuso` não é mais lida nem editada. */
+  /** @deprecated RN-CORE-52: o fuso é do tenant (`plataforma.tenant.fuso`); a coluna `core.empresa.fuso` não é mais lida nem editada. */
   fuso?: string;
   updated_at: Date;
 }
@@ -142,12 +142,12 @@ export interface RepositorioCore {
   chaveDoArquivo(tx: Transacao, arquivoId: string): Promise<string | null>;
 
   /**
-   * RN-CORE-48: fuso do tenant (`plataforma.tenant.fuso`), lido na hora do uso, na transação do tenant. Sem linha visível = `FUSO_PADRAO`.
+   * RN-CORE-52: fuso do tenant (`plataforma.tenant.fuso`), lido na hora do uso, na transação do tenant. Sem linha visível = `FUSO_PADRAO`.
    * Quem tem `c.fuso` (rota) usa ele; esta leitura é para a porta pública, que não tem o contexto da rota.
    */
   fusoDoTenant(tx: Transacao): Promise<string>;
   /**
-   * RN-CORE-48: grava o fuso do tenant da sessão pela `plataforma.gravar_fuso` (0100, SECURITY DEFINER; não recebe tenant).
+   * RN-CORE-52: grava o fuso do tenant da sessão pela `plataforma.gravar_fuso` (0100, SECURITY DEFINER; não recebe tenant).
    * Devolve o fuso anterior. Fuso fora do catálogo IANA do banco = `erros.validacao` (400).
    */
   gravarFusoDoTenant(tx: Transacao, fuso: string): Promise<string>;

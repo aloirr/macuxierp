@@ -1,7 +1,7 @@
 /**
  * Parâmetros › Geral (T-0152, ADR 0026), regras do core.
  *
- * RN-CORE-48: o fuso do tenant é um só, em `plataforma.tenant.fuso`; o administrador o edita em Parâmetros › Geral, vale
+ * RN-CORE-52: o fuso do tenant é um só, em `plataforma.tenant.fuso`; o administrador o edita em Parâmetros › Geral, vale
  * para todas as filiais e a API e o worker o leem na hora do uso. É IANA (`Área/Local`, ou `UTC`). O banco confere de novo
  * no catálogo do servidor (`plataforma.gravar_fuso`, 22023).
  */

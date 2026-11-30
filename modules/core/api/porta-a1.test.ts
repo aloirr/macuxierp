@@ -41,7 +41,7 @@ describe('RN-CORE-06: porta a1ValidoDaFilial', () => {
     const txt = JSON.stringify(await montar('2026-12-21T15:00:00Z').a1ValidoDaFilial(FILIAL));
     expect(txt).not.toMatch(/11222333|impressao|titular/);
   });
-  it('RN-CORE-48: a data da mensagem de vencido sai no fuso do tenant, não no da coluna core.empresa.fuso', async () => {
+  it('RN-CORE-52: a data da mensagem de vencido sai no fuso do tenant, não no da coluna core.empresa.fuso', async () => {
     const repo = new RepositorioCoreMemoria();
     repo.empresaLinha = { id: 'x', razao_social: 'E', nome_fantasia: null, cnpj: '11222333000181', ie: null, fuso: 'Asia/Tokyo', updated_at: AGORA };
     repo.fusoTenant = 'America/Manaus';

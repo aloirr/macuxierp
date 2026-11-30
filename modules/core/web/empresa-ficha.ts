@@ -21,7 +21,7 @@ export interface BlocoFicha {
 
 export function fichaEmpresa(empresa: Empresa, ambientes: readonly Pick<AmbienteFiscal, 'filial_id' | 'ambiente'>[], nomesFiliais: Readonly<Record<string, string>> = {}) {
   const quadro = quadroEmpresaFiscal(empresa, ambientes as AmbienteFiscal[], nomesFiliais);
-  // Uma linha só: 5 + 4 + 2 + 1 = 12 colunas. Sem o fuso: ele é do tenant e se edita em Parâmetros › Geral (RN-CORE-48, T-0152).
+  // Uma linha só: 5 + 4 + 2 + 1 = 12 colunas. Sem o fuso: ele é do tenant e se edita em Parâmetros › Geral (RN-CORE-52, T-0152).
   const dados: BlocoFicha = {
     id: 'dados',
     titulo: 'Dados da empresa',

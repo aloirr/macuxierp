@@ -115,7 +115,7 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     await fim.confirmar();
   });
 
-  it('RN-CORE-48: o fuso grava em plataforma.tenant pela gravar_fuso, só no tenant da sessão: o de outro tenant não muda', async () => {
+  it('RN-CORE-52: o fuso grava em plataforma.tenant pela gravar_fuso, só no tenant da sessão: o de outro tenant não muda', async () => {
     const sa = await abrir(T);
     expect(await repo.fusoDoTenant(sa)).toBe('America/Manaus');
     await expect(repo.gravarFusoDoTenant(sa, 'America/Sao_Paulo')).resolves.toBe('America/Manaus');
@@ -131,7 +131,7 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     expect((rows as { fuso: string }[])[0]?.fuso).toBe('America/Manaus'); // a coluna da empresa não é mais lida nem gravada
   });
 
-  it('RN-CORE-48: fuso fora do catálogo do banco (22023) vira 400 e nada muda; mesmo valor não regrava', async () => {
+  it('RN-CORE-52: fuso fora do catálogo do banco (22023) vira 400 e nada muda; mesmo valor não regrava', async () => {
     const s = await abrir(T2);
     await expect(repo.gravarFusoDoTenant(s, 'America/Lugar_Nenhum')).rejects.toMatchObject({ status: 400 });
     await s.descartar();

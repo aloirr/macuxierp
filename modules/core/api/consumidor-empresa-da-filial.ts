@@ -4,9 +4,10 @@
  * - Leitor tolerante (Zod local, só os campos de `FilialParaEmpresa` e o `id`), sem importar o cadastros. Payload inválido é ignorado.
  * - Idempotência: `INSERT ... ON CONFLICT (tenant_id) DO NOTHING` (UNIQUE da 0003, que não olha `deleted_at`: empresa
  *   excluída continua bloqueando). Auditoria e `core.empresa.alterada@1` só saem quando a linha foi de fato criada.
- * - fuso: não é da empresa (RN-CORE-48, T-0152): vale o do tenant, em Parâmetros › Geral; a coluna `core.empresa.fuso` fica no padrão.
+ * - fuso: não é da empresa (RN-CORE-52, T-0152). O `core.empresa.alterada@1` leva o do tenant (`plataforma.tenant.fuso`,
+ *   Parâmetros › Geral) para manter o payload do @1; a coluna `core.empresa.fuso` fica no padrão.
  */
-import { auditar, criarEvento, type ConsumidorEvento, type DestinoAuditoria, type Outbox } from '@macuxierp/platform-sdk';
+import { auditar, criarEvento, FUSO_PADRAO, type ConsumidorEvento, type DestinoAuditoria, type Outbox, type Transacao } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { EVENTO_EMPRESA } from '../contracts';
 import { empresaDaFilialPadrao, type FilialParaEmpresa } from '../domain';
@@ -23,6 +24,12 @@ const FilialLida = z.object({
   nome_fantasia: z.string().nullish().catch(undefined),
   ie: z.string().nullish().catch(undefined),
 }) satisfies z.ZodType<FilialParaEmpresa & { id: string }, z.ZodTypeDef, unknown>;
+
+/** RN-CORE-52: o fuso é do tenant (`plataforma.tenant.fuso`); sem linha visível, o padrão de hoje. */
+async function fusoDoTenant(tx: Transacao): Promise<string> {
+  const [t] = await tx.consultar<{ fuso: string | null }>('SELECT fuso FROM plataforma.tenant WHERE id = plataforma.tenant_atual()');
+  return t?.fuso ?? FUSO_PADRAO;
+}
 
 interface LinhaCriada {
   id: string;
@@ -64,7 +71,7 @@ export function criarConsumidorEmpresaDaFilial(deps: { outbox: Outbox; auditoria
         agora,
       );
       await deps.outbox.gravar(tx, criarEvento(
-        { nome: EVENTO_EMPRESA, tenant_id: evento.tenant_id, agregado_id: evento.tenant_id, versao: 1, ator: 'sistema', request_id: evento.request_id, payload: depois },
+        { nome: EVENTO_EMPRESA, tenant_id: evento.tenant_id, agregado_id: evento.tenant_id, versao: 1, ator: 'sistema', request_id: evento.request_id, payload: { ...depois, fuso: await fusoDoTenant(tx) } },
         agora,
       ));
     },

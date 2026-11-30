@@ -21,6 +21,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { BancoMemoria, AuditoriaMemoria, FilaDeTrabalhosMemoria, OutboxMemoria } from '@macuxierp/platform-sdk/testes';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { EventoEmpresaAlterada } from '../contracts';
 import { abrirColunasA1 } from './colunas-a1';
 import { lerChaveA1 } from './index';
 import { LeitorPfxTls } from './leitor-pfx';
@@ -165,13 +166,22 @@ describe('RF-CORE-01: empresa', () => {
     await expect(t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Outra', nome_fantasia: null, ie: null, updated_at: lido } })).rejects.toMatchObject({ status: 409 });
   });
 
-  it('RN-CORE-48: a ficha da empresa não tem fuso: o PATCH ignora o campo e não mexe no fuso do tenant', async () => {
+  it('RN-CORE-52: a ficha da empresa não tem fuso: o PATCH ignora o campo e não mexe no fuso do tenant', async () => {
     const t = montar();
     const r = await t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa X', nome_fantasia: null, ie: null, fuso: 'America/Sao_Paulo' } });
     expect(r.corpo).not.toHaveProperty('fuso');
     expect((await t.chamar('GET', '/empresa')).corpo).not.toHaveProperty('fuso');
     expect(t.repo.fusoTenant).toBe('America/Manaus');
-    expect(t.outbox.eventos[0]?.payload).not.toHaveProperty('fuso');
+  });
+
+  it('RN-CORE-52: o core.empresa.alterada@1 mantém o fuso no payload (sem quebra do @1), vindo do tenant, e o payload cumpre o contrato', async () => {
+    const t = montar();
+    t.repo.fusoTenant = 'America/Sao_Paulo';
+    t.repo.empresaLinha = { ...t.repo.empresaLinha!, fuso: 'Asia/Tokyo' };
+    await t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa X', nome_fantasia: null, ie: null } });
+    const payload = t.outbox.eventos[0]?.payload;
+    expect(payload).toMatchObject({ fuso: 'America/Sao_Paulo' });
+    expect(EventoEmpresaAlterada.safeParse(payload).success).toBe(true);
   });
 });
 
@@ -460,7 +470,7 @@ describe('RF-CORE-04: certificado A1 (ADR 0005)', () => {
     expect(JSON.stringify((await t.chamar('GET', '/certificados', {})).corpo)).toContain('"origem":"teste"');
   });
 
-  it('RN-CORE-48, RN-CORE-06: a data da mensagem sai no fuso do tenant, não no da coluna core.empresa.fuso', async () => {
+  it('RN-CORE-52, RN-CORE-06: a data da mensagem sai no fuso do tenant, não no da coluna core.empresa.fuso', async () => {
     const leitor = new LeitorFalso();
     leitor.dados = dados({ valido_ate: new Date('2026-11-01T03:00:00Z') }); // 31/10 23h em Manaus, 01/11 12h em Tóquio
     const t = montar(leitor);
@@ -657,13 +667,13 @@ describe('RF-CORE-05 e RF-CORE-06: auditoria, exportação e parâmetros', () =>
   });
 });
 
-describe('RN-CORE-48: Parâmetros › Geral (fuso do tenant)', () => {
-  it('RN-CORE-48: GET devolve o fuso do tenant e, sem valor gravado, o padrão de hoje', async () => {
+describe('RN-CORE-52: Parâmetros › Geral (fuso do tenant)', () => {
+  it('RN-CORE-52: GET devolve o fuso do tenant e, sem valor gravado, o padrão de hoje', async () => {
     const t = montar();
     expect((await t.chamar('GET', '/parametros/geral')).corpo).toEqual({ valores: { fuso: 'America/Manaus' }, padroes: [] });
   });
 
-  it('RN-CORE-48: PUT grava pela função do banco só no tenant, audita só o que mudou e o GET seguinte devolve o novo fuso', async () => {
+  it('RN-CORE-52: PUT grava pela função do banco só no tenant, audita só o que mudou e o GET seguinte devolve o novo fuso', async () => {
     const t = montar();
     const r = await t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } });
     expect(r.corpo).toEqual({ valores: { fuso: 'America/Sao_Paulo' }, padroes: [] });
@@ -673,14 +683,14 @@ describe('RN-CORE-48: Parâmetros › Geral (fuso do tenant)', () => {
     expect((await t.chamar('GET', '/parametros/geral')).corpo).toMatchObject({ valores: { fuso: 'America/Sao_Paulo' } });
   });
 
-  it('RN-CORE-48: PUT idêntico não grava nem audita', async () => {
+  it('RN-CORE-52: PUT idêntico não grava nem audita', async () => {
     const t = montar();
     await t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Manaus' } });
     expect(t.repo.gravacoesDeFuso).toBe(0);
     expect(t.auditoria.registros).toHaveLength(0);
   });
 
-  it('RN-CORE-48: fuso inválido é 400 e nada é gravado; campo de outro dono também', async () => {
+  it('RN-CORE-52: fuso inválido é 400 e nada é gravado; campo de outro dono também', async () => {
     const t = montar();
     for (const fuso of ['Marte/Olimpo', 'BRT', 'GMT-4', 'america/manaus']) {
       await expect(t.chamar('PUT', '/parametros/geral', { corpo: { fuso } })).rejects.toMatchObject({ status: 400 });
@@ -690,14 +700,14 @@ describe('RN-CORE-48: Parâmetros › Geral (fuso do tenant)', () => {
     expect(t.auditoria.registros).toHaveLength(0);
   });
 
-  it('RN-CORE-48: o fuso que o banco recusa (22023, fora do catálogo) vira 400, não 500', async () => {
+  it('RN-CORE-52: o fuso que o banco recusa (22023, fora do catálogo) vira 400, não 500', async () => {
     const t = montar();
     t.repo.fusoRecusadoPeloBanco = true;
     await expect(t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } })).rejects.toMatchObject({ status: 400 });
     expect(t.auditoria.registros).toHaveLength(0);
   });
 
-  it('RN-CORE-02, RN-CORE-48: só o administrador lê e grava; os outros perfis levam 403', async () => {
+  it('RN-CORE-02, RN-CORE-52: só o administrador lê e grava; os outros perfis levam 403', async () => {
     const t = montar();
     for (const perfil of PERFIS.filter((p) => p !== 'administrador')) {
       await expect(t.chamar('GET', '/parametros/geral', { perfil })).rejects.toMatchObject({ status: 403 });
@@ -706,7 +716,7 @@ describe('RN-CORE-48: Parâmetros › Geral (fuso do tenant)', () => {
     expect(t.repo.gravacoesDeFuso).toBe(0);
   });
 
-  it('RN-CORE-48: o fuso de um tenant não muda o de outro (a função do banco só enxerga o tenant da sessão)', async () => {
+  it('RN-CORE-52: o fuso de um tenant não muda o de outro (a função do banco só enxerga o tenant da sessão)', async () => {
     const a = montar();
     const b = montar();
     await a.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } });

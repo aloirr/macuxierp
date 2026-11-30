@@ -223,7 +223,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         const atual = await empresaOuErro(c);
         const nova = ou409(await repo.atualizarEmpresa(c.tx, { razao_social: corpo.razao_social, nome_fantasia: corpo.nome_fantasia, ie: corpo.ie }, c.agora, converterToken(corpo.updated_at)));
         await c.auditar({ acao: 'core.empresa.alterada', entidade: 'empresa', entidade_id: nova.id, antes: empresaDto(atual), depois: empresaDto(nova) });
-        await publicar(c, EVENTO_EMPRESA, c.sessao.tenant_id, empresaDto(nova));
+        await publicar(c, EVENTO_EMPRESA, c.sessao.tenant_id, { ...empresaDto(nova), fuso: fusoDaRota(c) }); // o @1 mantém o `fuso`, agora o do tenant (RN-CORE-52)
         return { corpo: empresaDto(nova), cabecalhos: { ETag: nova.updated_at.toISOString() } };
       },
     }),
@@ -544,7 +544,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     }),
 
     // Parâmetros › Geral (T-0152, ADR 0026): `GET/PUT /parametros/geral`, ação `core.parametro.gerir` (administrador, licença do core).
-    // O fuso é do tenant (RN-CORE-48): lê-se o `c.fuso` da requisição e grava-se pela `plataforma.gravar_fuso`.
+    // O fuso é do tenant (RN-CORE-52): lê-se o `c.fuso` da requisição e grava-se pela `plataforma.gravar_fuso`.
     ...definirParametros({
       secao: 'geral',
       esquema: ParametrosGeral,

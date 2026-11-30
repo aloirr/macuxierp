@@ -15,3 +15,4 @@
 2026-11-30 — T-0151 — modulo-core lote 1: contratos da hierarquia (ADR 0025) e domínio hierarquia.ts (RN-CORE-43 a 46)
 2026-11-30 — T-0152 — rótulos das 4 ações *.parametro.gerir em textos-permissoes (mapa tipado Acao + união prevista), entra antes do SDK
 2026-11-30 — T-0152 — Parâmetros › Geral (GET/PUT /v1/core/parametros/geral, fuso do tenant via gravar_fuso, RN-CORE-48), Dados cadastrais sem fuso, saída das rotas genéricas /parametros
+2026-11-30 — T-0152 — correções do sênior: fuso único passa a RN-CORE-52 (era 48, da T-0153); core.empresa.alterada@1 mantém o fuso no payload (do tenant), sem quebra do @1
