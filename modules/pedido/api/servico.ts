@@ -160,7 +160,7 @@ export function criarServico(deps: Dependencias) {
    */
   const retratoDaHierarquia = async (tx: Transacao, fx: Efeitos, vendedorId: string | null): Promise<RetratoHierarquia> => {
     const vazio: RetratoHierarquia = { supervisor_id: null, gerente_id: null, hierarquia_em: null };
-    if (!deps.hierarquia || vendedorId === null || !deps.cadastros.usuarioDoVendedor) return vazio;
+    if (!deps.hierarquia || vendedorId === null) return vazio;
     const usuarioId = await deps.cadastros.usuarioDoVendedor(tx, vendedorId);
     if (usuarioId === null) return vazio;
     const h = await deps.hierarquia.hierarquiaDe(usuarioId);
