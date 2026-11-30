@@ -153,6 +153,7 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/acoes.ts :: caminho': 'leituras dos diálogos (ExecutorDeAcoes.leituras, via leituraDeclarada)',
   'apps/web/src/app/exportar-csv/route.ts :: `${tela.pagina.api}/exportar${paraQuery(filtros)}`': 'CSV da lista (`<TelaLista.pagina.api>/exportar`)',
   'apps/web/src/lib/proxy-download.ts :: caminho': 'XML e DANFE da nota (urlDoXml/urlDoDanfe, lista fechada de lib/arquivos.ts) e CSV do Log FDV (caminhoDoLogCsv)',
+  'apps/web/src/lib/descritor/origem.ts :: caminho(id)': 'registro de origem do Duplicar (`?de=<id>`; TelaFormulario.copia.ler e COPIA_DA_REGRA, T-0147)',
   'apps/web/src/lib/listas.ts :: urlDaLista(caminhoApi, filtros)': 'miolo do buscarPagina (mesma lista de TelaLista.pagina.api)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler, id)': 'aba Integração do /config (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor, id)': 'monitor do conector na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor)',
@@ -192,6 +193,7 @@ function getsDasTelas(): { origem: string; caminho: string }[] {
     const de = (caminho: string, o: string) => r.push({ origem: `tela ${p.rota} (${o})`, caminho });
     for (const f of FONTES_DE(t)) de(f, 'fonte');
     if (t.tipo === 'formulario' && t.edicao) de(t.edicao.ler(ID_DA_TELA), 'edição');
+    if (t.tipo === 'formulario' && t.copia) de(t.copia.ler(ID_DA_TELA), 'origem do Duplicar');
     if (t.tipo === 'lista') {
       de(t.pagina.api, 'lista');
       de(`${t.pagina.api}/exportar`, 'exportar CSV');
