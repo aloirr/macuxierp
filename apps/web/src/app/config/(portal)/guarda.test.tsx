@@ -16,9 +16,11 @@ vi.mock('@/lib/config/api', () => ({
     return estado.eu;
   },
   sairPlataforma: vi.fn(),
+  listarEquipe: async () => ({ usuarios: [] }),
+  auditoriaEquipe: async () => ({ eventos: [] }),
 }));
 
-import { ConfigNaoAutenticado, ErroPlataforma } from '@/lib/config/erros';
+import { ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma } from '@/lib/config/erros';
 import CascaPlataforma from './layout';
 
 const EU = { superadmin: { id: '1', nome: 'Operação' }, deve_trocar_senha: false, sessao_expira_em: '2026-11-23T20:00:00.000Z' };
@@ -51,6 +53,15 @@ describe('guarda do grupo /config (layout)', () => {
     estado.jar = { mx_config: 'tok' };
     await expect(abrir()).resolves.toBeTruthy();
   });
+  it('identidade sem vínculo de plataforma (403): "Acesso indisponível", sem menu nem lista (T-0140-B)', async () => {
+    estado.jar = { mx_config: 'tok' };
+    estado.falha = new ConfigSemPermissao();
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const h = renderToStaticMarkup((await abrir()) as never);
+    expect(h).toContain('Acesso indisponível');
+    expect(h).toContain('Use uma conta da equipe Macuxi ERP para acessar a Plataforma.');
+    expect(h).not.toMatch(/<nav|Usuários|Empresas/);
+  });
 });
 
 describe('páginas do portal têm guarda própria', () => {
@@ -59,5 +70,23 @@ describe('páginas do portal têm guarda própria', () => {
     await expect(NovaEmpresa()).rejects.toThrow('REDIRECT /');
     estado.jar = { mx_config: 'tok' };
     await expect(NovaEmpresa()).resolves.toBeTruthy();
+  });
+  it('a Consulta de equipe (sem plataforma.empresas) não abre Empresas nem criar empresa: vai ao Acesso', async () => {
+    estado.jar = { mx_config: 'tok' };
+    estado.eu = { ...EU, superadmin: { ...EU.superadmin, perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'] };
+    const { default: NovaEmpresa } = await import('./empresas/nova/page');
+    await expect(NovaEmpresa()).rejects.toThrow('REDIRECT /config/acesso');
+    const { default: Empresas } = await import('./page');
+    await expect(Empresas({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT /config/acesso');
+  });
+  it('Novo usuário e Auditoria só abrem para o Administrador; a Consulta volta à lista', async () => {
+    estado.jar = { mx_config: 'tok' };
+    estado.eu = { ...EU, superadmin: { ...EU.superadmin, perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'] };
+    const { default: Novo } = await import('./acesso/novo/page');
+    await expect(Novo()).rejects.toThrow('REDIRECT /config/acesso');
+    const { default: Auditoria } = await import('./acesso/auditoria/page');
+    await expect(Auditoria()).rejects.toThrow('REDIRECT /config/acesso');
+    const { default: Editar } = await import('./acesso/[id]/page');
+    await expect(Editar({ params: Promise.resolve({ id: '11111111-1111-4111-8111-111111111111' }) })).rejects.toThrow('REDIRECT /config/acesso');
   });
 });

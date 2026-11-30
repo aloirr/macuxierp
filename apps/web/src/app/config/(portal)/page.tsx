@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { listarEmpresas } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
+import { exigirPermissaoConfig } from '@/lib/config/permissao';
 import { exigirTokenConfig, ROTA_ENCERRAR } from '@/lib/config/sessao';
 import { redirect } from 'next/navigation';
 import { ListaEmpresas } from './lista-empresas';
@@ -14,6 +15,7 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const busca = (um(sp.busca) ?? '').trim().slice(0, 80);
   const token = await exigirTokenConfig();
+  await exigirPermissaoConfig('plataforma.empresas', token); // a Consulta de equipe não tem Empresas: vai ao Acesso
 
   let pagina;
   try {

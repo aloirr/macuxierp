@@ -150,7 +150,7 @@ export function MenuDoUsuario({ usuario, desabilitado = false, aoAcionar, aberto
 }
 
 /** Senha provisória: aparece uma vez e some ao fechar. Sem armazenamento, sem URL, sem log. */
-export function DialogoSenha({ nome, senha, aoFechar }: { nome: string; senha: string; aoFechar: () => void }) {
+export function DialogoSenha({ nome, senha, aoFechar, aviso = 'Esta senha não volta a aparecer. Entregue à pessoa por canal seguro.' }: { nome: string; senha: string; aoFechar: () => void; aviso?: string }) {
   const [copiado, setCopiado] = useState(false);
   const copiar = async () => {
     try {
@@ -164,7 +164,7 @@ export function DialogoSenha({ nome, senha, aoFechar }: { nome: string; senha: s
     <Dialogo
       titulo="Senha provisória"
       aoFechar={aoFechar}
-      aviso="Esta senha não volta a aparecer. Entregue à pessoa por canal seguro."
+      aviso={aviso}
       rodape={
         <div className="barra-acoes">
           <button className="mx-botao-secundario" type="button" onClick={copiar}>Copiar</button>

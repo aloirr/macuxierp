@@ -2,13 +2,27 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { abertosDoAtivo, alternarGrupo, ativoConfig, GRUPOS_CONFIG, ITEM_ACESSO, ITEM_EMPRESAS, type ItemConfig } from '@/lib/config/menu-config';
+import {
+  abertosDoAtivo,
+  alternarGrupo,
+  ativoConfig,
+  GRUPO_ACESSO,
+  GRUPOS_CONFIG,
+  ITEM_AUDITORIA,
+  ITEM_EMPRESAS,
+  mostraAcesso,
+  mostraAuditoria,
+  mostraEmpresas,
+  mostraIntegracoes,
+  type ItemConfig,
+} from '@/lib/config/menu-config';
 
 /**
- * Menu lateral da Config (T-0140): mesmo acordeão do BKO (T-0138), com "›" fechado e "⌄" aberto; o grupo da tela atual abre sozinho
- * e o subgrupo "Macuxi FDV" abre e fecha dentro de Integrações. Sem JS (CSS `scripting: none`) tudo fica à mostra.
+ * Menu lateral da Config (T-0140, T-0140-B): mesmo acordeão do BKO (T-0138), com "›" fechado e "⌄" aberto; o grupo da tela atual abre
+ * sozinho e o subgrupo "Macuxi FDV" abre e fecha dentro de Integrações. Sem JS (CSS `scripting: none`) tudo fica à mostra.
+ * Os itens seguem `permissoes` do /auth/eu (a Consulta de equipe só tem Acesso) e a Auditoria o perfil Administrador.
  */
-export function NavConfig({ mostrarAcesso = true }: { mostrarAcesso?: boolean }) {
+export function NavConfig({ permissoes, perfil }: { permissoes?: readonly string[]; perfil?: string }) {
   const atual = usePathname();
   const ativo = ativoConfig(atual);
   const doAtivo = abertosDoAtivo(ativo).join(',');
@@ -34,14 +48,16 @@ export function NavConfig({ mostrarAcesso = true }: { mostrarAcesso?: boolean })
   };
   return (
     <nav id="menu-principal" className="lateral mx-fundo-escuro" aria-label="Menu da Config">
-      <ul>{item(ITEM_EMPRESAS)}</ul>
-      {GRUPOS_CONFIG.map((g) =>
-        grupo(g.id, g.rotulo, 'h2', <>
-          {g.itens.map(item)}
-          {g.subgrupos.map((s) => <li key={s.id}>{grupo(s.id, s.rotulo, 'h3', s.itens.map(item), g.id)}</li>)}
-        </>),
-      )}
-      {mostrarAcesso && <ul>{item(ITEM_ACESSO)}</ul>}
+      {mostraEmpresas(permissoes) && <ul>{item(ITEM_EMPRESAS)}</ul>}
+      {mostraIntegracoes(permissoes) &&
+        GRUPOS_CONFIG.map((g) =>
+          grupo(g.id, g.rotulo, 'h2', <>
+            {g.itens.map(item)}
+            {g.subgrupos.map((s) => <li key={s.id}>{grupo(s.id, s.rotulo, 'h3', s.itens.map(item), g.id)}</li>)}
+          </>),
+        )}
+      {mostraAcesso(permissoes) &&
+        grupo(GRUPO_ACESSO.id, GRUPO_ACESSO.rotulo, 'h2', GRUPO_ACESSO.itens.filter((i) => i !== ITEM_AUDITORIA || mostraAuditoria(perfil)).map(item))}
     </nav>
   );
 }

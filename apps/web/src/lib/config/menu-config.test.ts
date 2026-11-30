@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abertosDoAtivo, alternarGrupo, ativoConfig, GRUPOS_CONFIG, hrefsConfig, ITEM_ACESSO, mostraAcesso } from './menu-config';
+import { abertosDoAtivo, alternarGrupo, ativoConfig, GRUPO_ACESSO, GRUPOS_CONFIG, hrefsConfig, ITEM_AUDITORIA, ITEM_USUARIOS, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes } from './menu-config';
 
 describe('alternarGrupo (RD-2450: um grupo aberto por vez, como no BKO)', () => {
   it('abrir um segundo grupo fecha o primeiro: só o último fica aberto', () => {
@@ -24,22 +24,35 @@ describe('menu da Config (T-0140)', () => {
     expect(ativoConfig('/config/empresas/nova')).toBe('/config');
     expect(ativoConfig('/config/integracoes/fdv')).toBe('/config/integracoes/fdv');
     expect(ativoConfig('/config/acesso')).toBe('/config/acesso');
+    expect(ativoConfig('/config/acesso/novo')).toBe('/config/acesso'); // cadastro e edição pertencem a "Usuários"
+    expect(ativoConfig('/config/acesso/11111111-1111-4111-8111-111111111111')).toBe('/config/acesso');
+    expect(ativoConfig('/config/acesso/auditoria')).toBe('/config/acesso/auditoria');
     expect(ativoConfig('/config/perfil')).toBeUndefined(); // Meu perfil não marca nenhum item
   });
-  it('só o grupo da tela atual abre sozinho: Integrações e o subgrupo Macuxi FDV; Acesso não tem grupo', () => {
+  it('só o grupo da tela atual abre sozinho: Integrações e o subgrupo Macuxi FDV; Acesso abre o próprio grupo', () => {
     expect(abertosDoAtivo('/config')).toEqual([]);
     expect(abertosDoAtivo('/config/integracoes/fdv')).toEqual(['integracoes', 'fdv']);
-    expect(abertosDoAtivo('/config/acesso')).toEqual([]);
+    expect(abertosDoAtivo('/config/acesso')).toEqual(['acesso']);
+    expect(abertosDoAtivo('/config/acesso/auditoria')).toEqual(['acesso']);
   });
   it('todo href do menu tem tela (sem item órfão), com Acesso depois de Empresas e Integrações', () => {
-    expect(hrefsConfig()).toEqual(['/config', '/config/integracoes/fdv', '/config/acesso']);
+    expect(hrefsConfig()).toEqual(['/config', '/config/integracoes/fdv', '/config/acesso', '/config/acesso/auditoria']);
     expect(GRUPOS_CONFIG[0]!.subgrupos[0]!.rotulo).toBe('Macuxi FDV');
-    expect(ITEM_ACESSO).toEqual({ rotulo: 'Acesso', href: '/config/acesso' });
+    expect(GRUPO_ACESSO.itens).toEqual([ITEM_USUARIOS, ITEM_AUDITORIA]);
+    expect(ITEM_USUARIOS).toEqual({ rotulo: 'Usuários', href: '/config/acesso' });
   });
   it('Acesso aparece pela permissão plataforma.acesso; sem o campo permissoes, aparece para todo superadmin', () => {
     expect(mostraAcesso(undefined)).toBe(true);
     expect(mostraAcesso(['plataforma.empresas', 'plataforma.acesso'])).toBe(true);
     expect(mostraAcesso(['plataforma.empresas'])).toBe(false);
     expect(mostraAcesso([])).toBe(false);
+  });
+  it('Empresas e Integrações seguem a permissão (a Consulta de equipe só tem Acesso); Auditoria só para o Administrador', () => {
+    const consulta = ['plataforma.acesso'];
+    expect([mostraEmpresas(consulta), mostraIntegracoes(consulta), mostraAcesso(consulta)]).toEqual([false, false, true]);
+    expect([mostraEmpresas(undefined), mostraIntegracoes(undefined)]).toEqual([true, true]);
+    expect(mostraAuditoria('superadmin')).toBe(true);
+    expect(mostraAuditoria('consulta_equipe')).toBe(false);
+    expect(mostraAuditoria(undefined)).toBe(false);
   });
 });
