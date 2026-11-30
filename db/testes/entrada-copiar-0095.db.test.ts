@@ -341,10 +341,10 @@ SELECT string_agg((chave_cifrada IS NOT NULL)::text || '/' || (substituida_em IS
     expect(copiar(copiarFdvSql(A.id, 'req-copia-fdv'))).toEqual([
       { credencial_id: nova?.id, chave_cifrada: CIFRADO_FDV_HEX, chave_mestra_versao: 1 },
     ]);
-    const a = auditoriaCopia(A.id).filter((x) => x.acao.startsWith('integracao_fdv.'));
+    const a = auditoriaCopia(A.id).filter((x) => x.acao.startsWith('integracao-fdv.'));
     expect(a.map((x) => ({ ...x, texto: undefined }))).toEqual([
       {
-        acao: 'integracao_fdv.credencial.copiar',
+        acao: 'integracao-fdv.credencial.copiar',
         superadmin_id: SA,
         entidade: 'credencial',
         entidade_id: nova?.id,

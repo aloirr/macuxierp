@@ -241,7 +241,7 @@ BEGIN
   IF v_c.id IS NULL THEN
     RAISE EXCEPTION 'cadastre a credencial do FDV antes' USING ERRCODE = 'MXI01';
   END IF;
-  PERFORM plataforma.auditar_superadmin(v_t, v_sa, 'integracao_fdv.credencial.copiar', 'credencial', v_c.id, NULL,
+  PERFORM plataforma.auditar_superadmin(v_t, v_sa, 'integracao-fdv.credencial.copiar', 'credencial', v_c.id, NULL,
     jsonb_build_object('conector_id', v_c.conector_id, 'ambiente', v_c.ambiente), p_request_id);
   credencial_id := v_c.id;
   chave_cifrada := v_c.chave_cifrada;
@@ -249,7 +249,7 @@ BEGIN
   RETURN NEXT;
 END $$;
 COMMENT ON FUNCTION integracao_fdv.portal_credencial_copiar(uuid, text) IS
-  'Portal /config (0095, ADR 0024 §5.8): o único caminho do portal até o integracao_fdv.credencial.chave_cifrada (cifrado com a MACUXIERP_CHAVE_INTEGRACAO crua, AAD = tenant_id, como o worker abre). Empresa visível (portal_empresa sem escrita, a mesma visibilidade do portal_ler; senão P0002); lê a credencial ativa com FOR SHARE (sem ela, MXI01), audita integracao_fdv.credencial.copiar (entidade credencial, antes NULL, depois {conector_id, ambiente}, sem o valor, o cifrado nem o prefixo) e devolve {credencial_id, chave_cifrada, chave_mestra_versao}. MXS01, MXS13, P0002, MXI01. Só macuxierp_config. T-0143.';
+  'Portal /config (0095, ADR 0024 §5.8): o único caminho do portal até o integracao_fdv.credencial.chave_cifrada (cifrado com a MACUXIERP_CHAVE_INTEGRACAO crua, AAD = tenant_id, como o worker abre). Empresa visível (portal_empresa sem escrita, a mesma visibilidade do portal_ler; senão P0002); lê a credencial ativa com FOR SHARE (sem ela, MXI01), audita integracao-fdv.credencial.copiar (entidade credencial, antes NULL, depois {conector_id, ambiente}, sem o valor, o cifrado nem o prefixo) e devolve {credencial_id, chave_cifrada, chave_mestra_versao}. MXS01, MXS13, P0002, MXI01. Só macuxierp_config. T-0143.';
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Privilégios. Nada para PUBLIC; EXECUTE só do macuxierp_config nas do portal. O invólucro de 5 argumentos mantém o
