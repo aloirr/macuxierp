@@ -68,6 +68,29 @@ export function proximaOrdem(atual: OrdemTabela | null | undefined, colunaId: st
   return atual?.colunaId === colunaId && atual.direcao === 'asc' ? { colunaId, direcao: 'desc' } : { colunaId, direcao: 'asc' };
 }
 
+const CONTROLES = 'button, a, input, select, textarea, [role="menu"], [role="menuitem"]';
+
+/** Evento vindo de um controle dentro da linha (botão, link, campo, menu): não é clique da linha. */
+export function cliqueEmControle(alvo: EventTarget | null): boolean {
+  const el = alvo as Element | null;
+  return !!el && typeof el.closest === 'function' && el.closest(CONTROLES) !== null;
+}
+
+export function manipuladoresLinha<T>(aoClicarLinha: (l: T) => void, linha: T) {
+  return {
+    onClick: (e: { target: EventTarget | null }) => {
+      if (cliqueEmControle(e.target)) return;
+      aoClicarLinha(linha);
+    },
+    onKeyDown: (e: { key: string; target: EventTarget | null; preventDefault: () => void }) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (cliqueEmControle(e.target)) return;
+      e.preventDefault();
+      aoClicarLinha(linha);
+    },
+  };
+}
+
 export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
   const { colunas, linhas, chaveLinha, aoClicarLinha, rotuloLinha, aoOrdenar, temMais, carregandoMais, aoCarregarMais, textoVazio = 'Nenhum registro. Ajuste os filtros ou crie o primeiro.', legenda } = props;
   const [ordemInterna, setOrdemInterna] = useState<OrdemTabela | null>(null);
@@ -128,17 +151,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
               key={chaveLinha(l)}
               tabIndex={aoClicarLinha ? 0 : undefined}
               aria-label={aoClicarLinha ? rotuloLinha?.(l) : undefined}
-              onClick={aoClicarLinha ? () => aoClicarLinha(l) : undefined}
-              onKeyDown={
-                aoClicarLinha
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        aoClicarLinha(l);
-                      }
-                    }
-                  : undefined
-              }
+              {...(aoClicarLinha ? manipuladoresLinha(aoClicarLinha, l) : {})}
               style={{ cursor: aoClicarLinha ? 'pointer' : undefined, ...(i % 2 === 1 ? tabela.linhaAlternada : {}) }}
             >
               {colunas.map((c) => (
