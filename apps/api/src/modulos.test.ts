@@ -143,6 +143,8 @@ describe('registrarModulos', () => {
     const vistas: unknown[] = [];
     const repo = repoCoreDuble({
       empresa: async (t) => (vistas.push(t), null),
+      // T-0152: a porta passa a ler o fuso do tenant (RN-CORE-52) no lugar de `empresa`; cada versão faz uma das duas leituras e as duas registram a transação.
+      ...({ fusoDoTenant: async (t: unknown) => (vistas.push(t), 'America/Manaus') } as object),
       certificados: async (t) => (vistas.push(t), [{ ativo: true, valido_de: new Date('2026-01-01T00:00:00Z'), valido_ate: new Date('2027-01-01T00:00:00Z') }] as never),
     });
     expect(await a1AtivoDoCore(repo, () => AGORA).temA1Ativo(tx, FILIAL)).toMatchObject({ valido: true });
