@@ -1,7 +1,7 @@
 /**
  * Projeção do vendedor (ADR 0025 §1.3 e §5.2; RN-CORE-46, RN-CAD-21). O usuário é o mestre; o `cadastros.vendedor` é a projeção dele,
  * com o MESMO UUID. O core chama `usuarioGravado` na mesma transação de toda gravação de usuário:
- * - perfil `vendedor`: upsert por `usuario_id` (nome, filial, inativo e exclusão); o `codigo` do vendedor criado aqui é o próximo número
+ * - perfil `vendedor`: upsert por `usuario_id` (nome, filial, inativo e exclusão; inativar ou excluir com carteira é 422 `RN-CAD-21`); o `codigo` do vendedor criado aqui é o próximo número
  *   livre do tenant, gerado sob `pg_advisory_xact_lock`;
  * - saída do perfil vendedor com clientes na carteira: 422 `RN-CAD-21` (desfaz a transação do core); sem carteira, o vendedor fica excluído;
  * - toda mudança publica `cadastros.vendedor.alterado@1` com o supervisor e o gerente do momento (também o `so_hierarquia`).
@@ -9,7 +9,7 @@
  */
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
 import type { OuvinteUsuarioGravado, PortaHierarquia, UsuarioGravado } from '@macuxierp/core/contracts';
-import { avaliarTrocaDePerfilComCarteira } from '../domain';
+import { avaliarSaidaDoVendedorComCarteira, avaliarTrocaDePerfilComCarteira } from '../domain';
 import { eventoVendedor } from './eventos';
 import type { Repositorios } from './portas';
 import { erroDeViolacoes } from './util';
@@ -81,6 +81,9 @@ export function criarProjecaoVendedor(d: DependenciasProjecaoVendedor): OuvinteU
         await r.vendedores.reativar(atual.id);
         mudou = true;
       } else if (!atual.inativo && inativo) {
+        // RN-CAD-21: excluir ou inativar o usuário vendedor com carteira é 422; a carteira é transferida antes.
+        const saida = avaliarSaidaDoVendedorComCarteira({ excluido: u.excluido, clientes_na_carteira: (await r.carteira.carteiraViva(atual.id)).length });
+        if (!saida.ok) throw erroDeViolacoes([saida.violacao]);
         await r.vendedores.inativar(atual.id);
         mudou = true;
       }

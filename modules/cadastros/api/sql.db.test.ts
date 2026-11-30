@@ -110,7 +110,7 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
 
     // carteira e inativação
     const v2 = await a.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: f.corpo.id } });
-    expect((await a.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vend.corpo.id, para: v2.corpo.id } })).corpo.total).toBe(1);
+    expect((await a.chamar('POST', '/carteira/transferir', { sessao: adm, corpo: { de: vend.corpo.id, para: v2.corpo.id } })).corpo.total).toBe(1);
     expect((await a.chamar('GET', '/clientes', { sessao: sessaoDe('vendedor', adm.usuario_id) })).corpo.itens).toHaveLength(0);
     const del = await a.chamar('DELETE', `/clientes/${cli.corpo.id}`, { sessao: adm });
     expect(del.corpo.inativo).toBe(true);

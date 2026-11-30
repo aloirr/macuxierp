@@ -13,7 +13,7 @@ Fatia vertical: `contracts` (Zod, eventos), `domain` (regras puras), `api` (plug
 | RN-CAD-06 preço | `precoVigente`, `validarLotePreco` (até 5.000 itens) | `preco.test.ts` |
 | RN-CAD-07 estoque | `aplicarMovimento` | `estoque.test.ts` |
 | RN-CAD-08 inativação | `bloqueiosDeInativacao` + `inativar` (nunca apaga) | `filial.test.ts`, `api/rotas.test.ts` |
-| D7 carteira | `escopoDaCarteira`, `planejarTransferencia` | `carteira.test.ts` |
+| D7 carteira | `escopoDeLeitura` (RN-CORE-47), `planejarTransferencia`, `avaliarSaidaDoVendedorComCarteira` (RN-CAD-21) | `carteira.test.ts` |
 | D8 filial | `validarFilial` (série e número inicial; a numeração é do faturamento) | `filial.test.ts` |
 
 ## Pontos de atenção

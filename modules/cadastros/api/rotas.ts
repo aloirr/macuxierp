@@ -2,6 +2,8 @@
  * Rotas `/v1/cadastros` (desenho T-0002, seção 4). Perfil, tenant e licença são checados pela API antes do `executar`
  * (RN-CORE-02); aqui entram as regras do domain (a API sempre revalida), a auditoria das ações (A) e os eventos da outbox.
  */
+import { randomUUID } from 'node:crypto';
+import type { PerfilHierarquia } from '@macuxierp/core/contracts';
 import {
   ErroApi, cpfValido, csvDaLista, definirRota, erros, pode,
   type Acao, type ContextoRota, type RotaModulo, type Sessao,
@@ -16,7 +18,7 @@ import {
   type NomeEventoCadastros,
 } from '../contracts';
 import {
-  aplicarMovimento, bloqueiosDeInativacao, escopoDaCarteira, planejarTransferencia,
+  aplicarMovimento, bloqueiosDeInativacao, escopoDeLeitura, planejarTransferencia, podeMexerNaCarteira,
   validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
@@ -316,11 +318,26 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
-  // ---- Clientes (RF-CAD-01) e a carteira do vendedor (D7) ----
+  // ---- Clientes (RF-CAD-01) e o escopo de leitura (RN-CORE-47) ----
+  /**
+   * RN-CORE-47: `null` = vê todos (administrador e perfis sem equipe); senão, os ids de VENDEDOR cujos clientes o ator vê:
+   * o vendedor, os dele; gerente e supervisor, os dos vendedores da equipe (`PortaHierarquia.subordinados`). Sem a porta, 503.
+   */
+  const vendedoresVisiveis = async (r: Repositorios, s: Sessao): Promise<readonly string[] | null> => {
+    const ator = { id: s.usuario_id, perfil: s.perfil };
+    const escopo = escopoDeLeitura(ator);
+    if (escopo === 'tudo') return null;
+    if (escopo === 'carteira_propria') return r.vendedores.idsDoUsuario(s.usuario_id);
+    if (!deps.hierarquia) throw erros.indisponivel('Hierarquia de usuários');
+    // `escopoDe` é opcional na porta por enquanto: sem ele, cai em `subordinados`.
+    const dele = deps.hierarquia.escopoDe ? await deps.hierarquia.escopoDe({ id: s.usuario_id, perfil: s.perfil as PerfilHierarquia }) : null;
+    const equipe = dele?.tipo === 'equipe' ? dele.ids : dele?.tipo === 'tudo' ? null : await deps.hierarquia.subordinados(s.usuario_id);
+    if (equipe === null) return null;
+    return equipe.length === 0 ? [] : [...(await r.vendedores.vendedoresDosUsuarios(equipe)).values()];
+  };
   const clienteVisivel = async (r: Repositorios, s: Sessao, cli: Cliente): Promise<boolean> => {
-    if (s.perfil !== 'vendedor') return true;
-    const meus = await r.vendedores.idsDoUsuario(s.usuario_id);
-    return cli.vendedor_id !== null && meus.includes(cli.vendedor_id);
+    const ids = await vendedoresVisiveis(r, s);
+    return ids === null || (cli.vendedor_id !== null && ids.includes(cli.vendedor_id));
   };
   rotas.push(...rotasCrud(deps, {
     tabela: 'cliente', caminho: '/clientes', editar: 'cadastros.cliente.editar', dados: ClienteDados, atualizacao: ClienteAtualizacao,
@@ -330,8 +347,8 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       if (mexe && !pode(s.perfil, 'cadastros.cliente.credito')) throw erros.perfilSemPermissao(); // limite de crédito: adm e gerente
     },
     async escopo(r, s) {
-      const esc = escopoDaCarteira(s.perfil, s.perfil === 'vendedor' ? await r.vendedores.idsDoUsuario(s.usuario_id) : []);
-      return esc.todos ? {} : { vendedor_ids: esc.vendedor_ids };
+      const ids = await vendedoresVisiveis(r, s);
+      return ids === null ? {} : { vendedor_ids: ids };
     },
     visivel: clienteVisivel,
     validar: (r, cli, parcial) => validarCliente(r, cli, parcial),
@@ -535,6 +552,14 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       }
       const plano = planejarTransferencia({ de, para, cliente_ids: e.corpo.cliente_ids, carteira_de: await r.clientes.idsDaCarteira(de) });
       if (!plano.ok) throw erroDeViolacoes([plano.violacao]);
+      // RN-CORE-47 e RN-CAD-21: gerente e supervisor só mexem na carteira de vendedor da própria equipe (o administrador, em qualquer uma).
+      const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
+      if (escopoDeLeitura(ator) === 'equipe' && !deps.hierarquia) throw erros.indisponivel('Hierarquia de usuários');
+      const equipe = new Set(escopoDeLeitura(ator) === 'equipe' && deps.hierarquia ? await deps.hierarquia.subordinados(ator.id) : []);
+      const usuarios = await r.vendedores.usuariosDosVendedores([de, para]);
+      if (!podeMexerNaCarteira(ator, equipe, usuarios.get(de) ?? de, usuarios.get(para) ?? para)) throw erros.perfilSemPermissao('Este vendedor não é da sua equipe.');
+      // lote, autor e origem para o gatilho gravar o histórico da carteira (igual às rotas novas)
+      await r.carteira.posicionar({ lote: randomUUID(), autor: c.sessao.usuario_id, origem: 'bko' });
       await r.clientes.transferir(para, plano.cliente_ids);
       for (const id of plano.cliente_ids) {
         const cli = await r.clientes.obter(id);
