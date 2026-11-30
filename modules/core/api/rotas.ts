@@ -261,6 +261,8 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       corpo: UsuarioCriarCorpo,
       async executar(c, { corpo }) {
         await exigirFiliaisDoUsuario(c, 'criar', corpo.filial_ids);
+        // T-0151 (lote 2 trata acessa_sistema=false): até lá o e-mail segue obrigatório.
+        if (!corpo.email) throw erros.regra('RN-CORE-46', 'Informe o e-mail do usuário.');
         const email = normalizarEmailUsuario(corpo.email);
         // RN-CORE-05: o reenvio com o mesmo external_id devolve o usuário já criado, sem senha nova.
         if (corpo.external_id) {
