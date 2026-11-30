@@ -20,6 +20,7 @@ import { GET as renovar } from './sessao/renovar/route';
 import { GET as baixar } from './baixar-arquivo/route';
 import { GET as exportar } from './exportar-csv/route';
 import { redirecionar } from '@/lib/redirecionar';
+import config from '../../next.config';
 
 const H = { host: '0.0.0.0:3000', 'x-forwarded-host': 'erp.macuxifdv.com.br' };
 const req = (caminho: string, cookie?: string) =>
@@ -67,5 +68,17 @@ describe('redirects atrás do túnel (T-0021)', () => {
     const r = await rota(req(url));
     expect(r.status).toBe(307);
     expect(r.headers.get('location')).toBe('/sessao/renovar');
+  });
+});
+
+describe('menu único (T-0152): rotas antigas no next.config', () => {
+  it('as rotas antigas do cliente redirecionam em 308 (permanent) e o login antigo continua', async () => {
+    const r = await config.redirects!();
+    const por = (source: string) => r.find((x) => x.source === source);
+    expect(por('/login')?.destination).toBe('/');
+    for (const [antiga, nova] of [['/licencas', '/empresa/licencas'], ['/core/licencas', '/empresa/licencas'], ['/core/empresa/:resto*', '/empresa/dados-cadastrais/:resto*'], ['/core/usuarios/:resto*', '/acesso/usuarios/:resto*'], ['/core/auditoria/:resto*', '/acesso/auditoria/:resto*'], ['/integracao-fdv/integracao-fdv/:resto*', '/empresa/integracao/:resto*']] as const) {
+      expect(por(antiga)?.destination, antiga).toBe(nova);
+      expect(por(antiga)?.permanent, antiga).toBe(true);
+    }
   });
 });
