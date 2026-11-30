@@ -20,18 +20,31 @@ describe('NavConfig (T-0140)', () => {
     expect(h).toMatch(/aria-expanded="true"[^>]*><span>Integrações<\/span><span class="seta" aria-hidden="true">⌄<\/span>/);
     expect(h).toMatch(/aria-expanded="true"[^>]*><span>Macuxi FDV<\/span><span class="seta" aria-hidden="true">⌄<\/span>/);
     expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Integração<\/a>/);
-    expect(h).not.toContain('hidden=""');
+    expect(h.match(/hidden=""/g)).toHaveLength(1); // só o grupo Acesso segue fechado
   });
-  it('Acesso é item de primeiro nível depois de Integrações, sem seta; ativo em /config/acesso', () => {
+  it('Acesso é grupo depois de Integrações, com Usuários e Auditoria; Usuários ativo (inclusive no cadastro e na edição) e o grupo aberto', () => {
     caminho = '/config/acesso';
-    const h = renderToStaticMarkup(<NavConfig />);
-    expect(h.indexOf('>Acesso<')).toBeGreaterThan(h.indexOf('menu-config-lista-integracoes'));
-    expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Acesso<\/a>/);
-    expect(h).not.toMatch(/<span>Acesso<\/span>/);
+    const h = renderToStaticMarkup(<NavConfig perfil="superadmin" />);
+    expect(h.indexOf('<span>Acesso</span>')).toBeGreaterThan(h.indexOf('menu-config-lista-integracoes'));
+    expect(h).toMatch(/aria-expanded="true"[^>]*><span>Acesso<\/span><span class="seta" aria-hidden="true">⌄<\/span>/);
+    expect(h).toMatch(/<a[^>]*aria-current="page"[^>]*>Usuários<\/a>/);
+    expect(h).toMatch(/<a[^>]*href="\/config\/acesso\/auditoria"[^>]*>Auditoria<\/a>/);
+    caminho = '/config/acesso/novo';
+    expect(renderToStaticMarkup(<NavConfig perfil="superadmin" />)).toMatch(/<a[^>]*aria-current="page"[^>]*>Usuários<\/a>/);
+    caminho = '/config/acesso/auditoria';
+    expect(renderToStaticMarkup(<NavConfig perfil="superadmin" />)).toMatch(/<a[^>]*aria-current="page"[^>]*>Auditoria<\/a>/);
   });
-  it('sem a permissão plataforma.acesso o item some', () => {
+  it('Consulta de equipe: só Acesso > Usuários; Empresas, Integrações e Auditoria somem', () => {
+    caminho = '/config/acesso';
+    const h = renderToStaticMarkup(<NavConfig permissoes={['plataforma.acesso']} perfil="consulta_equipe" />);
+    expect(h).toContain('>Usuários<');
+    expect(h).not.toMatch(/Empresas|Integrações|Auditoria/);
+  });
+  it('sem a permissão plataforma.acesso o grupo some; sem o campo (API anterior) o menu é o de antes, sem Auditoria', () => {
     caminho = '/config';
-    expect(renderToStaticMarkup(<NavConfig mostrarAcesso={false} />)).not.toContain('>Acesso<');
-    expect(renderToStaticMarkup(<NavConfig />)).toContain('>Acesso<');
+    expect(renderToStaticMarkup(<NavConfig permissoes={['plataforma.empresas']} />)).not.toContain('Acesso');
+    const antiga = renderToStaticMarkup(<NavConfig />);
+    expect(antiga).toContain('>Usuários<');
+    expect(antiga).not.toContain('Auditoria');
   });
 });

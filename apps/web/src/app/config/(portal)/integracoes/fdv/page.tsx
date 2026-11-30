@@ -5,6 +5,7 @@ import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { lerApoio } from '@/lib/config/empresa';
 import { UUID_COMPLETO } from '@/lib/uuid';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
+import { exigirPermissaoConfig } from '@/lib/config/permissao';
 import { exigirTokenConfig, ROTA_ENCERRAR } from '@/lib/config/sessao';
 import { PainelFdv } from '../../empresas/[id]/painel-fdv';
 import { SeletorEmpresa } from './seletor-empresa';
@@ -22,6 +23,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
   const pedida = um(sp.empresa);
   const escolhida = pedida && UUID_COMPLETO.test(pedida) ? pedida : '';
   const token = await exigirTokenConfig();
+  await exigirPermissaoConfig('plataforma.integracoes', token);
   let empresas;
   try {
     empresas = (await listarEmpresas(token)).itens;
