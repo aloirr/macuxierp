@@ -147,12 +147,13 @@ export const ROTULO_ORIGEM_ENVIO_FDV: Readonly<Record<OrigemEnvioFdv, string>> =
 
 /**
  * Rótulo e tom da situação do envio no Log: concluído = sucesso; enviando = neutro. `com_erros` e `falhou` têm o mesmo
- * texto, "Com erro" (PO, v0.3.33, T-0140), e o tom separa os dois: aviso (parte das linhas) e erro (o envio inteiro).
+ * texto, "Com erro" (PO, v0.3.33, T-0140), e o mesmo tom, erro (marca, MC-0219, T-0145a): o mesmo erro tem um nome e
+ * uma cor só no cadastro e no Log; a contagem de linhas com erro é que separa parte das linhas do envio inteiro.
  */
 export const ROTULO_SITUACAO_ENVIO_FDV: Readonly<Record<EnvioLogFdv['situacao'], { texto: string; tom: TomEnvioFdv }>> = Object.freeze({
   enviando: { texto: 'Enviando…', tom: 'neutro' },
   concluido: { texto: 'Concluído', tom: 'sucesso' },
-  com_erros: { texto: 'Com erro', tom: 'aviso' },
+  com_erros: { texto: 'Com erro', tom: 'erro' },
   falhou: { texto: 'Com erro', tom: 'erro' },
 });
 
