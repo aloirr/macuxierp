@@ -5,7 +5,7 @@ const renovarApi = vi.fn();
 const buscarEu = vi.fn();
 
 vi.mock('@/lib/api', () => ({
-  renovar: (...a: unknown[]) => renovarApi(...a),
+  renovarComMotivo: (...a: unknown[]) => renovarApi(...a),
   buscarEu: (...a: unknown[]) => buscarEu(...a),
   ApiIndisponivel: class extends Error {},
   NaoAutenticado: class extends Error {},
