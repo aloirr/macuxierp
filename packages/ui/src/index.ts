@@ -21,6 +21,8 @@ export { IconeOlho } from './IconeOlho.js';
 export { CampoSenha } from './CampoSenha.js';
 export type { CampoSenhaProps } from './CampoSenha.js';
 export { SeloPlataforma } from './SeloPlataforma.js';
+export { Abas } from './Abas.js';
+export type { AbaItem, AbasProps } from './Abas.js';
 export { MenuAcoes } from './MenuAcoes.js';
 export type { AcaoMenu, AcaoPrincipal, AcaoTeclaGatilho, Desabilitado, MenuAcoesProps, TeclaMenu } from './MenuAcoes.js';
 export { acaoTeclaGatilho, acaoTeclaMenu, cliqueFora, proximoItemMenu } from './MenuAcoes.js';

@@ -12,6 +12,7 @@ import { AvisoSenhaTrocada } from './aviso-senha-trocada';
 import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { nomeDoTopo } from '@/lib/nome-topo';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
+import { AvisoSessao } from '@/components/sessao/aviso-sessao';
 
 export async function Casca({ children }: { children: ReactNode }) {
   const { eu, filial } = await contexto();
@@ -33,6 +34,7 @@ export async function Casca({ children }: { children: ReactNode }) {
       </header>
       <NavLateral menu={menu} acessoConfig={eu.acesso_config === true} conta={{ empresa: nome, trocarFilial: eu.filiais.length > 1 }} />
       <main id="conteudo" className="conteudo"><div id="avisos-conteudo" /><Suspense fallback={null}><AvisoSenhaTrocada /></Suspense>{children}</main>
+      <AvisoSessao app="bko" />
     </div>
   );
 }

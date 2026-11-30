@@ -142,7 +142,7 @@ describe('MenuAcoes (T-0099): teclado', () => {
 describe('MenuAcoes (T-0099): alvo de 44 px no celular', () => {
   const css = readFileSync(new URL('./botoes.css', import.meta.url), 'utf8');
   it('botoes.css tem min-height 44px sob max-width 640px para .mx-acoes-alvo', () => {
-    expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.mx-acoes-alvo \{\s*min-height: 44px;/);
+    expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.mx-acoes-alvo(, \.mx-aba)? \{\s*min-height: 44px;/);
   });
   it('gatilho, principal e itens usam a classe do alvo', () => {
     const h = aberto({ principal: { rotulo: 'Log', aoAcionar: nada } });

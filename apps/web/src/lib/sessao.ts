@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { buscarEu, NaoAutenticado } from './api';
+import { urlExpirou } from './sessao-expirada';
 import type { EuResposta } from '@macuxierp/platform-sdk';
 
 export const COOKIE_ACESSO = 'mx_acesso';
@@ -46,7 +47,7 @@ export const contexto = cache(async (): Promise<Contexto> => {
     const filial = eu.filiais.find((x) => x.id === f) ?? (eu.filiais.length === 1 ? eu.filiais[0] : undefined) ?? null;
     return { eu, filial };
   } catch (e) {
-    if (e instanceof NaoAutenticado) redirect('/sessao/renovar');
+    if (e instanceof NaoAutenticado) redirect(e.expirou ? urlExpirou('bko', e.expirou) : '/sessao/renovar');
     throw e;
   }
 });
