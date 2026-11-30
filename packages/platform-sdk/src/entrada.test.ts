@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMINHOS_ENTRADA,
+  CodigoCest,
   CODIGO_EMPRESA_INATIVA_ENTRADA,
   CAMINHOS_ENTRADA_PLATAFORMA,
   ChaveEntrada,
@@ -10,7 +11,9 @@ import {
   CredencialEntradaResumo,
   IdempotencyKeyEntrada,
   LIMITE_LOTES_PORTAL_ENTRADA,
+  limparCodigoFiscal,
   LoteEntradaResumo,
+  Ncm,
   PAYLOADS_ENTRADA,
   PortalEntradaLeitura,
   PREFIXO_ENTRADA,
@@ -95,7 +98,7 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
     for (const crt of ['0', '5', 3, '']) expect(PAYLOADS_ENTRADA.filial.safeParse({ ...filial, crt }).success).toBe(false);
     expect(PAYLOADS_ENTRADA.produto.parse(produto)).toEqual(produto);
     expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, ncm: '22030000' })).toMatchObject({ ncm: '22030000' });
-    for (const ncm of ['2203', '2203.00.00', 22030000, '']) expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, ncm }).success).toBe(false);
+    for (const ncm of ['2203', '2203.00.0', 22030000, '']) expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, ncm }).success).toBe(false);
     expect(Object.keys(PAYLOADS_ENTRADA)).toEqual(Object.keys(PAYLOADS_HUB));
     expect(PAYLOADS_ENTRADA.vendedor).toBe(PAYLOADS_HUB.vendedor);
     expect(PAYLOADS_HUB.filial.parse({ ...filial, crt: '3' })).not.toHaveProperty('crt');
@@ -110,10 +113,35 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
     }
     expect(PAYLOADS_ENTRADA.filial.safeParse({ ...filial, regime_pis_cofins: 'outro' }).success).toBe(false);
     expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, cest: '0302100' })).toMatchObject({ cest: '0302100' });
-    for (const cest of ['030210', '03.021.00', 302100]) {
+    for (const cest of ['030210', '03.021.0', 302100]) {
       expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, cest }).success).toBe(false);
     }
     expect(PAYLOADS_HUB.filial.parse({ ...filial, regime_pis_cofins: 'cumulativo' })).not.toHaveProperty('regime_pis_cofins');
     expect(PAYLOADS_HUB.produto.parse({ ...produto, cest: '0302100' })).not.toHaveProperty('cest');
+  });
+
+  it('RN-CAD-04 (T-0145b, decisão C2): NCM e CEST com ou sem máscara; grava só os dígitos, com a limpeza da carga', () => {
+    const produto = { external_id: 'P1', ativo: true, sku: 'SKU-1', nome: 'Produto', unidade: 'UN' };
+    for (const [ncm, esperado] of [['2106.90.30', '21069030'], ['21069030', '21069030'], ['2106-90-30', '21069030'], [' 2106 90 30 ', '21069030']]) {
+      expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, ncm })).toMatchObject({ ncm: esperado });
+    }
+    // CEST de 7 dígitos: o zero à esquerda fica (string)
+    for (const [cest, esperado] of [['21.069.00', '2106900'], ['2106900', '2106900'], ['03.021.00', '0302100'], ['0302100', '0302100']]) {
+      expect(PAYLOADS_ENTRADA.produto.parse({ ...produto, ncm: '2203.00.00', cest })).toMatchObject({ ncm: '22030000', cest: esperado });
+    }
+    // máscara inválida continua recusada: letra, outro separador, tamanho errado depois de limpar, só máscara
+    for (const ncm of ['2106.90.3A', '2106/90/30', '2106.90.300', '2106.90', '..', ' ']) {
+      expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, ncm }).success).toBe(false);
+    }
+    for (const cest of ['21.069.0X', '21.069.000', '2.106.9', '21_069_00', '-']) {
+      expect(PAYLOADS_ENTRADA.produto.safeParse({ ...produto, cest }).success).toBe(false);
+    }
+    // a regra de limpeza é uma só: ponto, hífen e espaço (a mesma de modules/cadastros/domain/carga/mapear.ts)
+    expect(limparCodigoFiscal(' 21.06-90 30 ')).toBe('21069030');
+    expect(limparCodigoFiscal('21/06')).toBe('21/06');
+    // Ncm e CodigoCest seguem estritos (a forma gravada); o Hub do FDV não muda
+    expect(Ncm.safeParse('2106.90.30').success).toBe(false);
+    expect(CodigoCest.safeParse('21.069.00').success).toBe(false);
+    expect(PAYLOADS_HUB.produto.parse({ ...produto, ncm: '2106.90.30' })).not.toHaveProperty('ncm');
   });
 });

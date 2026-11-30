@@ -282,3 +282,9 @@ A T-0057 estende os `PAYLOADS_ENTRADA` do SDK. Os campos são aditivos e podem s
 - **Filial:** `regime_pis_cofins` recebe `cumulativo` ou `nao_cumulativo`. O CRT 3 precisa de um regime válido. Se o campo for omitido, Cadastros preserva o regime já gravado quando o CRT é mantido em 3. Nos CRT 1, 2 e 4, a carga normaliza a omissão para nulo quando o CRT é informado e recusa um regime fornecido (RN-FIS-02).
 - **Produto:** `cest` recebe uma string de sete dígitos sem pontuação, inclusive o zero inicial. Omitir o campo numa atualização preserva o valor gravado. Cadastros verifica a vigência e a compatibilidade com o NCM e exige CEST quando aplicável à substituição tributária (RN-CAD-04).
 - As violações aparecem por linha no resultado do lote. A matriz NCM/CEST usada nos testes vem de `db/tabelas-fiscais/fontes.json` (versão `2026-09-20`).
+
+## Adendo (30/11/2026, Manaus) — NCM e CEST com máscara na entrada (T-0145b, decisão C2)
+
+- **Produto:** `ncm` e `cest` passam a aceitar o valor com ou sem máscara (`2106.90.30` ou `21069030`; `21.069.00` ou `2106900`). O SDK tira ponto, hífen e espaço (`limparCodigoFiscal`, em `packages/platform-sdk/src/entrada.ts`, a mesma limpeza da carga do cadastros) e confere o resultado com `Ncm` (8 dígitos) e `CodigoCest` (7 dígitos, com o zero à esquerda). O valor gravado é sempre só de dígitos.
+- Letra, outro separador ou tamanho errado depois da limpeza continuam recusados na linha (RN-CAD-04).
+- **Compatibilidade:** a mudança só amplia o que a entrada aceita. Todo valor válido antes continua válido e grava o mesmo. Por isso não há versão nova do contrato nem ADR nova. O contrato do Hub do FDV não muda, e `Ncm` e `CodigoCest` continuam estritos para o cadastros e o fiscal.
