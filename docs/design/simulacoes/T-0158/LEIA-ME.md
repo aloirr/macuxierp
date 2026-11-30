@@ -6,6 +6,7 @@ Só simulação (HTML + tokens do `packages/ui`); a tela não foi implementada. 
 - **Ajustes do cabeçalho:** Desconto %, Desconto R$, Acréscimo %, Acréscimo R$ lado a lado. Ao preencher um, os outros três ficam desligados (fundo névoa, borda tracejada) com a dica curta "Só um ajuste" (RN-PED-09).
 - **Financeiro do prazo:** só leitura, como texto (não campo), com a dica "Vem da condição".
 - **Resumo:** Itens, Desconto, Acréscimo, Financeiro, Frete e Total, sempre calculado. Exemplo: 980,00 − 49,00 + 0,00 + 18,62 (2% sobre 931,00) + 35,00 = 984,62.
+- **Detalhe (S1):** Desconto, Acréscimo e Financeiro ficam só no Resumo; o bloco de dados tem 9 campos em 3 por linha.
 - **Detalhe:** dados só de leitura viram texto; situação vira selo; "Total conferido" (selo) compara com o total do FDV (RN-PED-11).
 - **Botões (regra 12):** "Adicionar item" no rodapé do bloco Itens; "Cancelar pedido" no rodapé do bloco; ações da página (Cancelar / Lançar pedido; Voltar à lista / Faturar) na barra do rodapé da página.
 - **390 px:** uma coluna, campos curtos em pares, itens em lista, botões do rodapé em largura dividida.
@@ -14,10 +15,10 @@ Só simulação (HTML + tokens do `packages/ui`); a tela não foi implementada. 
 
 Imagens `lista-1366.png` e `lista-390.png` (2x). Fonte: `lista.html`, `lista.css` (soma-se a `base.css` e `pedido.css`).
 
-- **Colunas (1366, todas cabem, sem rolagem):** Número, Data, Cód. cliente, Cliente, Cód. vendedor, Vendedor, Filial, Tabela, Condição, Desc., Total, Situação e Ações. Cada campo tem coluna própria; textos longos quebram em duas linhas em vez de cortar.
-- **Filtros no topo (12 colunas):** De e Até em 2 colunas cada, Filial em 2, Situação e Vendedor em 3; seletores em ordem alfabética.
+- **Colunas (1366, todas cabem, sem rolagem):** Número, Data, Cód. cliente, Cliente, Cód. vendedor, Vendedor, Filial, Tabela, Condição, Ajuste, Total, Situação e Ações. Cada campo tem coluna própria; textos longos quebram em duas linhas em vez de cortar.
+- **Filtros no topo (12 colunas):** De e Até em 2 colunas cada, Filial em 2, Situação e Vendedor em 3 (no 390 px: Filial e Situação lado a lado, Vendedor em largura cheia); seletores em ordem alfabética.
 - **Linha:** Editar à vista e Ações ▾ no fim (Duplicar, Faturar, Cancelar pedido). Ordem por data, a mais nova primeiro.
 - **Situação:** selo (Em análise, Aprovado, Aguardando faturamento, Faturado, Cancelado). Divergência de total do FDV (RN-PED-11): selo "⚠ Total" ao lado da situação.
-- **Desconto/Acréscimo:** "−5,00%", "+R$ 20,00" ou "—".
+- **Ajuste (desconto ou acréscimo):** "−5,00%", "+R$ 20,00" ou "—".
 - **Rodapé da página:** só "+ Novo pedido" (regra 12).
 - **390 px:** Número e Cliente fixos à esquerda; as demais colunas rolam para o lado (a imagem mostra o começo da rolagem).

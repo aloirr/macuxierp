@@ -20,7 +20,7 @@ table.lst .selo{white-space:normal;line-height:1.3;padding:2px var(--mx-medida-c
 td.cod,td .cod{font-family:var(--mx-fonte-codigo);font-size:var(--mx-tamanho-pequeno)}
 @media (max-width:767px){
  .filtros{grid-template-columns:repeat(2,minmax(0,1fr))}
- .filtros>.c3{grid-column:1/-1}
+ .filtros>.c3:last-child{grid-column:1/-1}
  .rol{margin:0 -12px;overflow-x:auto}
  table.lst,table.lst tbody{display:block;width:max-content}
  table.lst tr{display:flex}
