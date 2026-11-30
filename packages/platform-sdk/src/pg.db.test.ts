@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarEvento } from './eventos';
 import { executarIdempotente, VALIDADE_IDEMPOTENCIA_MS } from './idempotencia';
-import { AuditoriaPg, CatalogoArquivosPg, envelopeDaLinha, FilaDeTrabalhosPg, IdempotenciaPg, LicencasPg, OutboxPg, SELECT_EVENTO, type BancoPg, type LinhaEvento } from './pg';
+import { AuditoriaPg, CatalogoArquivosPg, envelopeDaLinha, FilaDeTrabalhosPg, fusoDoTenant, IdempotenciaPg, LicencasPg, OutboxPg, SELECT_EVENTO, type BancoPg, type LinhaEvento } from './pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from './pg-testes';
 
 // hora-fixa-ok: data de guarda do arquivo, só conferida na volta (não se compara ao relógio)
@@ -172,6 +172,16 @@ describe.skipIf(!PG_DISPONIVEL)('adaptadores PostgreSQL da plataforma', () => {
     expect(await lerContando(t3, t3)).toEqual({ licencas: [], fuso: 'America/Sao_Paulo' });
     expect(await lerContando(t1, t3)).toEqual({ licencas: [], fuso: null });
     expect(consultas).toHaveLength(3);
+  });
+
+  it('fusoDoTenant (T-0152, RN do fuso): o worker lê o fuso do tenant na transação dele; outro tenant (RLS) cai no padrão', async () => {
+    const t4 = await criarTenant(b.admin, 'sdk-quatro', []);
+    await b.admin.query("UPDATE plataforma.tenant SET fuso = 'America/Rio_Branco' WHERE id = $1", [t4]);
+    const worker = b.banco('macuxierp_worker', 1);
+    expect(await worker.comTenant(t4, (tx) => fusoDoTenant(tx, t4))).toBe('America/Rio_Branco');
+    expect(await worker.comTenant(t1, (tx) => fusoDoTenant(tx, t4))).toBe('America/Manaus');
+    await b.admin.query("UPDATE plataforma.tenant SET fuso = 'America/Sao_Paulo' WHERE id = $1", [t4]);
+    expect(await worker.comTenant(t4, (tx) => fusoDoTenant(tx, t4))).toBe('America/Sao_Paulo');
   });
 
   it('Idempotency-Key: guarda a resposta, repete sem executar, 409 com outro pedido, isola o tenant e desfaz com a rota', async () => {

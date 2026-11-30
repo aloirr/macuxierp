@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bloqueiosDeInativacao, validarFilial } from './filial';
+import { bloqueiosDeInativacao, normalizarRegimePisCofins, validarFilial } from './filial';
 
 const ok = { uf: 'AM', municipio_ibge: '1302603', ie: null, nfe_serie: 1, nfe_numero_inicial: 1, emissora: true };
 
@@ -35,6 +35,16 @@ describe('regime PIS/COFINS (RN-FIS-02)', () => {
     expect(validarFilial({ ...ok, crt: '3', regime_pis_cofins: null })[0]).toMatchObject({ rn: 'RN-FIS-02', campo: 'regime_pis_cofins', mensagem: msg });
     expect(validarFilial({ ...ok, crt: '3' })[0]).toMatchObject({ rn: 'RN-FIS-02', campo: 'regime_pis_cofins' });
     expect(validarFilial({ ...ok, crt: '3', regime_pis_cofins: 'cumulativo' })).toEqual([]);
+  });
+});
+
+describe('normalização do regime PIS/COFINS pelo CRT (RN-FIS-02, igual nos três caminhos)', () => {
+  it('RN-FIS-02: CRT informado diferente de 3 sem regime informado zera o regime; regime informado, CRT 3 e CRT ausente não mudam', () => {
+    for (const crt of ['1', '2', '4'] as const) expect(normalizarRegimePisCofins(crt, undefined)).toBeNull();
+    expect(normalizarRegimePisCofins('3', undefined)).toBeUndefined();
+    expect(normalizarRegimePisCofins(undefined, undefined)).toBeUndefined();
+    expect(normalizarRegimePisCofins('1', 'cumulativo')).toBe('cumulativo'); // a recusa é da validarFilial, com o motivo
+    expect(normalizarRegimePisCofins('1', null)).toBeNull();
   });
 });
 
