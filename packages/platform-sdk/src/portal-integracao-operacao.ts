@@ -126,8 +126,13 @@ export const EnvioLogFdv = z
     situacao: z.enum(SITUACOES_ENVIO_FDV),
     registros: Contagem,
     com_erro: Contagem,
+    /** T-0145a (aditivo): o lote, para o "Ver erros" do `/config`. Ausente no Log do BKO. */
+    id: z.string().uuid().optional(),
+    /** T-0145a (aditivo, RN-INF-13): aceitos pelo Hub (`max(0, recebidas − com_erro)`); nulo sem resposta do Hub. Ausente no BKO. */
+    aceitos: Contagem.nullable().optional(),
   })
-  .refine((e) => e.com_erro <= e.registros, { path: ['com_erro'], message: 'Falhas não passam dos registros' });
+  .refine((e) => e.com_erro <= e.registros, { path: ['com_erro'], message: 'Falhas não passam dos registros' })
+  .refine((e) => e.aceitos == null || e.aceitos <= e.registros, { path: ['aceitos'], message: 'Aceitos não passam dos registros' });
 export type EnvioLogFdv = z.infer<typeof EnvioLogFdv>;
 
 /** Tom do selo na tela (as cores do sistema: sucesso, aviso, erro e neutro). */
@@ -217,6 +222,61 @@ export const LogCadastroFdvTenant = LogCadastroFdvBase.extend({
   }
 });
 export type LogCadastroFdvTenant = z.infer<typeof LogCadastroFdvTenant>;
+
+// ---- Tela por cadastro e Ver erros por lote no /config (T-0145a, RN-INF-14, emenda da ADR 0013) ----
+
+/** Uma "carga" = os lotes do mesmo cadastro enviados até estes minutos antes do lote mais recente (espelhado na SQL). */
+export const JANELA_CARGA_MINUTOS = 10;
+
+/**
+ * Uma linha da tabela "Cadastros" (padrão do monitor do FDV): última carga (`null` = nunca enviou), quantos lotes ela
+ * teve, as linhas enviadas e aceitas (RN-INF-13) e se há lote em voo. A Situação (Em dia, Com falha, Enviando…,
+ * Desligado) é derivada no domain do `integracao-fdv`, não vem aqui.
+ */
+export const ResumoCadastroFdv = z
+  .object({
+    entidade: EntidadeEnvioFdv,
+    ultima_carga_em: Instante.nullable(),
+    lotes: Contagem,
+    registros: Contagem,
+    aceitos: Contagem,
+    com_erro: Contagem,
+    enviando: z.boolean(),
+  })
+  .refine((r) => r.aceitos <= r.registros, { path: ['aceitos'], message: 'Aceitos não passam dos registros' });
+export type ResumoCadastroFdv = z.infer<typeof ResumoCadastroFdv>;
+
+/** `GET .../integracao-fdv/cadastros` (ação `plataforma.integracao_fdv.ver`): um resumo por cadastro da F2. */
+export const ResumoCadastrosFdv = z.object({
+  lido_em: Instante,
+  cadastros: z.array(ResumoCadastroFdv).max(20),
+});
+export type ResumoCadastrosFdv = z.infer<typeof ResumoCadastrosFdv>;
+
+/**
+ * Um erro do lote no "Ver erros" do `/config`. `registro` é o código do registro JÁ mascarado na função SQL
+ * (`portal_lote_erros`: 11 ou 14 dígitos → `***` + 4 últimos); nunca nome nem valor de campo (emenda da ADR 0013).
+ */
+export const ErroLoteFdv = z.object({
+  registro: z.string().min(1).max(120).nullable(),
+  codigo: CodigoErroFdv,
+  campo: CampoErroFdv,
+});
+export type ErroLoteFdv = z.infer<typeof ErroLoteFdv>;
+
+/** `GET .../integracao-fdv/lotes/:lote/erros` (ação `plataforma.integracao_fdv.ver`): o lote e até `LIMITE_ERROS_LOG_FDV` erros. */
+export const ErrosLoteFdvPlataforma = z
+  .object({
+    lote_id: z.string().uuid(),
+    entidade: EntidadeEnvioFdv,
+    em: Instante,
+    registros: Contagem,
+    com_erro: Contagem,
+    total_erros: Contagem,
+    erros: z.array(ErroLoteFdv).max(LIMITE_ERROS_LOG_FDV),
+  })
+  .refine((l) => l.erros.length <= l.total_erros, { path: ['erros'], message: 'Os itens não passam do total' });
+export type ErrosLoteFdvPlataforma = z.infer<typeof ErrosLoteFdvPlataforma>;
 
 /** Caminhos do BKO, relativos a `/v1` (fonte única para o módulo, a apps/web e os testes de rota). */
 export const CAMINHOS_INTEGRACAO_FDV_TENANT = Object.freeze({

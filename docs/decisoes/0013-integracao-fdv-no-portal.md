@@ -167,3 +167,15 @@ Decisão 25 B do Alexandre, pelo PO, em 26/11 (R-20261126-193119): a retomada pe
 - **Log no worker:** a agenda recebe `ContextoAgenda.log` (o `LogAgenda` do SDK). Pausar e retomar logam `{ entidade|todas, motivo, codigo_hub, http }`, com `agenda`, `tarefa` e `tenant_id` já no filho. Nunca a chave, o corpo do lote nem dado pessoal.
 - **Continua igual:** a ação do portal (§2) libera na hora, sem esperar a sondagem, e a auditoria da liberação pelo portal é a mesma. A retomada automática não audita como superadmin: o registro dela é o log do worker e o sinal aceito.
 - **Donos:** integração (a sondagem, a gravação do código e o log), banco-dados (0074) e engenheiro-software (os tipos do SDK, PR #778).
+
+## Emenda (30/11/2026): código do registro só no "Ver erros" por lote do `/config` (T-0145a, RN-INF-14)
+
+- **Base:** pedido do Alexandre de 30/11/2026, para o Log virar o botão "Visualizar log" dentro de ações, "com a opção de detalhar o erro clicando num botao dentro da visualização", e a aprovação da SIM-LOG (que mostra o código do registro) e da LOG-E1.
+- **O que muda:** até aqui o portal `/config` não mostrava o `registro_external_id` (Log da T-0086: só código, campo e contagem). A partir desta emenda ele **pode** aparecer **só** no detalhe de um lote, pela função `integracao_fdv.portal_lote_erros(p_tenant, p_lote)` (rota `CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros`, contrato `ErrosLoteFdvPlataforma`, campo `ErroLoteFdv.registro`), com estas travas:
+  - o mascaramento é feito **na própria função SQL**, antes de sair do banco: um valor com 11 ou 14 dígitos (CPF ou CNPJ) sai como `***` + os 4 últimos dígitos; a API e a tela nunca recebem o valor cheio;
+  - **nunca** nome, nome curto, valor de campo nem a mensagem crua do Hub: o motivo em português sai do catálogo pelo código e pelo campo, na tela;
+  - até `LIMITE_ERROS_LOG_FDV` (200) erros, por `indice`; lote de outra empresa ou inexistente responde como inexistente (P0002), sem vazar existência; só `lote_erro` não apagado;
+  - mesma ação `plataforma.integracao_fdv.ver`, mesmas funções SECURITY DEFINER com `exigir_superadmin` e `portal_empresa`, EXECUTE só do `macuxierp_config`.
+- **Continua igual:** o Log agrupado do `/config` (`LogCadastroFdvPlataforma`, `portal_log`) segue sem `registro_external_id`; o `EnvioLogFdv` ganha só `id` e `aceitos` opcionais (aditivo, @v1). O BKO do tenant continua com o registro no próprio Log (`LogCadastroFdvTenant`).
+- **Contratos (aditivos, @v1):** `JANELA_CARGA_MINUTOS`, `ResumoCadastroFdv`, `ResumoCadastrosFdv`, `ErroLoteFdv`, `ErrosLoteFdvPlataforma` (`portal-integracao-operacao.ts`) e os caminhos `cadastros` e `loteErros` (`portal-integracao.ts`), no `packages/platform-sdk`.
+- **Donos:** engenheiro-software (SDK e esta emenda), banco-dados (a função SQL com o mascaramento e os testes de banco), modulo-integracao-fdv (rotas e domain) e engenheiro-apps (tela).
