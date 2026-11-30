@@ -5,7 +5,7 @@
  * A chave mestra vem de um secret do servidor (uma variável por finalidade: `MACUXIERP_CHAVE_A1`,
  * `MACUXIERP_CHAVE_INTEGRACAO`...) e nunca é logada. Os erros têm mensagem fixa: nunca ecoam chave, claro nem cifrado.
  */
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
 const NONCE = 12;
 const TAG = 16;
@@ -38,6 +38,30 @@ export const VAR_CHAVE_INTEGRACAO = 'MACUXIERP_CHAVE_INTEGRACAO';
 export function chaveIntegracaoDoAmbiente(env: Readonly<Record<string, string | undefined>>): Buffer | null {
   const bruto = env[VAR_CHAVE_INTEGRACAO];
   return bruto?.trim() ? lerChaveMestra(VAR_CHAVE_INTEGRACAO, bruto) : null;
+}
+
+/**
+ * Finalidades da subchave (ADR 0024 §2, decisão K2 a de 30/11/2026): todo cifrado novo feito com a
+ * `MACUXIERP_CHAVE_INTEGRACAO` usa a subchave da própria finalidade, nunca a chave mestra crua, para que o cifrado de uma
+ * finalidade não abra em outra. Lista fechada: finalidade nova = linha aqui + ADR. O texto entra no `info` do HKDF e nunca
+ * muda depois de haver dado cifrado com ele (mudar = `@v2` e recifrar). A credencial do FDV (0007,
+ * `integracao_fdv.credencial.chave_cifrada`) é anterior à regra e segue na chave mestra crua (versão 1), como o worker a abre.
+ */
+export const FINALIDADES_SUBCHAVE = Object.freeze(['entrada.credencial.copia@v1'] as const);
+export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
+
+/** Sal fixo e público do HKDF: separa as subchaves do Macuxi ERP de qualquer outro uso da mesma chave. */
+const SAL_SUBCHAVE = Buffer.from('macuxierp/subchave', 'utf8');
+
+/**
+ * Subchave de 32 bytes da `finalidade` (ADR 0024 §2): HKDF-SHA256 (RFC 5869), com a chave mestra como IKM, o sal fixo
+ * `macuxierp/subchave` e a finalidade (utf8) como `info`. Determinística e sem segredo novo. Finalidade fora da lista ou
+ * chave inválida = `ErroCifra` de mensagem fixa.
+ */
+export function derivarSubchave(chave: Buffer, finalidade: FinalidadeSubchave): Buffer {
+  conferirChave(chave);
+  if (!(FINALIDADES_SUBCHAVE as readonly string[]).includes(finalidade)) throw new ErroCifra('cifra: finalidade de subchave desconhecida');
+  return Buffer.from(hkdfSync('sha256', chave, SAL_SUBCHAVE, Buffer.from(finalidade, 'utf8'), 32));
 }
 
 function conferirChave(chave: Buffer): void {

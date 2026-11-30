@@ -202,3 +202,24 @@ describe('rota por etapa (T-0058, ADR 0013 adendo): comTenant da carga do portal
     expect(definirPluginPlataforma([comArquivo('POST', 10 * 1_048_576)]).rotas).toHaveLength(1);
   });
 });
+
+describe('confirmarSenha (ADR 0024 §3, T-0143, RN-CORE-42): só POST de transação única, sem Idempotency-Key e sem arquivo', () => {
+  const base = { caminho: '/empresas/:id/entrada/credencial/copiar', acao: 'plataforma.cadastros.entrada' as const, executar: async () => ({}) };
+
+  it('POST simples com confirmarSenha: true é aceito e a bandeira chega à apps/api', () => {
+    const p = definirPluginPlataforma([definirRotaPlataforma({ ...base, metodo: 'POST', confirmarSenha: true })]);
+    expect(p.rotas[0]?.confirmarSenha).toBe(true);
+  });
+
+  it('fora de POST, com Idempotency-Key, multipart, por etapa ou valor diferente de true: PluginInvalido', () => {
+    const recusadas = [
+      { ...base, metodo: 'PUT', confirmarSenha: true },
+      { ...base, metodo: 'GET', confirmarSenha: true },
+      { ...base, metodo: 'POST', confirmarSenha: true, idempotencia: 'opcional' },
+      { ...base, metodo: 'POST', confirmarSenha: true, multipart: { arquivos: [{ campo: 'arquivos', tamanhoMaximo: 1_000 }] } },
+      { ...base, metodo: 'POST', confirmarSenha: true, transacoes: 'por_etapa' },
+      { ...base, metodo: 'POST', confirmarSenha: false },
+    ];
+    for (const r of recusadas) expect(() => definirPluginPlataforma([definirRotaPlataforma(r as never)]), JSON.stringify(r)).toThrow(PluginInvalido);
+  });
+});
