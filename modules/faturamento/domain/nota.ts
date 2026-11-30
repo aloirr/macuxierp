@@ -7,9 +7,11 @@ import type { ImpostoCalculado, ItemResultado, RegraAplicada, TotalImpostoCalcul
 import type { PedidoAprovadoV1, SituacaoPedidoParaFaturar } from '@macuxierp/pedido/contracts';
 import type { Ambiente, ItemEmissao } from '../contracts';
 import { violacao, type Violacao } from './violacao';
+import { trioDoPedido } from './hierarquia';
 
 /** Pedido aprovado como o evento `pedido.pedido.aprovado@1` o entrega (contrato real, T-0013 §8.1): identificação + `pedido` inteiro. */
-export type PedidoFaturavel = PedidoAprovadoV1;
+/** RN-CAD-22: supervisor e gerente (retrato do pedido) ainda não estão no PedidoEventoBase do main; opcionais e aditivos aqui: o contrato do pedido, ao declará-los igual, não muda nada. */
+export type PedidoFaturavel = PedidoAprovadoV1 & { supervisor_id?: string | null; gerente_id?: string | null };
 export type ItemPedidoAprovado = PedidoFaturavel['pedido']['itens'][number];
 
 /** Contrato real da porta do pedido (`criarConsultaParaFaturar` do `pedido/api`): status e saldo por item, lidos com `FOR SHARE`. */
@@ -149,6 +151,9 @@ export interface NotaMontada {
   filial_id: string;
   cliente_id: string;
   vendedor_id: string | null;
+  /** RN-CAD-22: copiados do pedido, nunca recalculados. */
+  supervisor_id: string | null;
+  gerente_id: string | null;
   ambiente: Ambiente;
   /** RN-FAT-04: nota de homologação nunca vai ao FDV como faturamento. */
   vai_ao_fdv: boolean;
@@ -351,7 +356,7 @@ export function montarNota(e: EntradaMontagem): ResultadoMontagem {
       pedido_id: e.pedido.pedido_id,
       filial_id: e.pedido.filial_id,
       cliente_id: e.pedido.cliente_id,
-      vendedor_id: e.pedido.vendedor_id,
+      ...trioDoPedido(e.pedido),
       ambiente: e.ambiente,
       vai_ao_fdv: nfeVaiAoFdv(e.ambiente),
       itens,

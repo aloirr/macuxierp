@@ -5,7 +5,7 @@
  */
 import { EVENTO_PEDIDO_APROVADO, PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
 import type { ConsumidorEvento } from '@macuxierp/platform-sdk';
-import { statusDaFila } from '../domain';
+import { hierarquiaDoPayload, statusDaFila, type PedidoFaturavel } from '../domain';
 import type { PedidosAprovados, SituacaoPedidoDoPedido } from './portas';
 import { pedidosAprovadosSql } from './sql';
 
@@ -22,7 +22,9 @@ export function criarConsumidorPedidoAprovado({ pedidos = pedidosAprovadosSql, s
     id: ID_CONSUMIDOR_PEDIDO_APROVADO,
     eventos: [EVENTO_PEDIDO_APROVADO],
     async tratar(evento, tx) {
-      const pedido = PedidoAprovadoV1.parse(evento.payload);
+      // RN-CAD-22: o Zod descarta chave desconhecida; supervisor e gerente (retrato do pedido) vão da carga bruta para a fila, só quando existem.
+      const { supervisor_id, gerente_id } = hierarquiaDoPayload(evento.payload);
+      const pedido: PedidoFaturavel = { ...PedidoAprovadoV1.parse(evento.payload), ...(supervisor_id ? { supervisor_id } : {}), ...(gerente_id ? { gerente_id } : {}) };
       const status = statusDaFila(await situacao.situacao(tx, pedido.pedido_id));
       // Pedido cancelado: nunca entra na fila (se já estava, é marcado cancelado). Faturado ou parcial entra com o status certo.
       if (status === 'cancelado') await pedidos.marcarCancelado(tx, pedido.pedido_id);
