@@ -12,15 +12,15 @@ import {
   type CampoEdicao, type Modo,
 } from '@macuxierp/cadastros/web';
 import { colunasDoPerfil } from '@macuxierp/platform-sdk/listas';
-import type { Acao, Perfil } from '@macuxierp/platform-sdk';
-import type { CadastroDaLista, CampoFormulario, ColunasCampo, FiltroTela, Linha, TelaDescrita, TelaFormulario, TelaLista } from '../descritor/tipos';
+import type { Perfil } from '@macuxierp/platform-sdk';
+import { cadastroDe, tituloExcluir, type CadastroDeclarado } from '../descritor/cadastro';
+import type { CampoFormulario, ColunasCampo, FiltroTela, TelaDescrita, TelaFormulario, TelaLista } from '../descritor/tipos';
 import { colunasDoModulo, novaChave } from './comum';
 
 export {
   ROTA_CLIENTES, ROTA_CLIENTE_NOVO, ROTA_CLIENTE, ROTA_PRODUTOS, ROTA_PRODUTO_NOVO, ROTA_PRODUTO, ROTA_FILIAIS, ROTA_FILIAL_NOVA, ROTA_FILIAL, ROTA_TABELAS_PRECO, ROTA_TABELA_PRECO_NOVA, ROTA_TABELA_PRECO,
 };
 
-const EDITAR = 'cadastros.cliente.editar' as const;
 /** Sem o perfil (nunca acontece no shell, que sempre o passa) vale o de menos privilégio. */
 const MENOS_PRIVILEGIADO: Perfil = 'vendedor';
 
@@ -52,28 +52,10 @@ export const paraCampo = (c: CampoEdicao): CampoFormulario => ({
 });
 const camposDe = (campos: (perfil: Perfil, modo: Modo) => CampoEdicao[], modo: Modo) => (perfil: Perfil): readonly CampoFormulario[] => campos(perfil, modo).map(paraCampo);
 
-/**
- * Padrão de cadastro da lista (T-0147): Editar à vista e, no menu "Ações ▾", Duplicar (só onde a regra aprova, `duplicar: true`) e Excluir (que
- * a API de cadastros inativa, RN-CAD-08). Todas as ações pedem a permissão `editar` da tela, a mesma do "+ Novo"; a API revalida.
- */
-export function cadastroDe(o: { rota: string; novo: string; api: string; editar: Acao; duplicar?: boolean; outras?: CadastroDaLista['outras']; excluir?: Partial<NonNullable<CadastroDaLista['excluir']>> }): CadastroDaLista {
-  const id = (l: Linha) => encodeURIComponent(String(l.id));
-  return {
-    editar: (l) => o.rota.replace(':id', id(l)),
-    ...(o.duplicar ? { duplicar: (l: Linha) => `${o.novo}?de=${id(l)}` } : {}),
-    ...(o.outras ? { outras: o.outras } : {}),
-    excluir: { caminho: `${o.api}/:id`, ...o.excluir },
-    permissoes: { editar: o.editar, duplicar: o.editar, excluir: o.editar },
-  };
-}
-
-/** Título do diálogo de exclusão: "Excluir o cliente Bar do Zé?" (sem o nome, "Excluir o cliente?"). */
-export const tituloExcluir = (artigoENome: string, campo: string) => (l: Linha): string => `Excluir ${[artigoENome, String(l[campo] ?? '')].filter((x) => x !== '').join(' ')}?`;
-
 interface PaginaDoModulo { colunas: readonly { id: string; valor: unknown }[] }
 
 /** Lista do cadastros a partir da página do módulo: colunas, busca e CSV vêm do descritor; o shell liga a rota, o selo de situação e o botão "Novo". */
-export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string; /** Padrão de cadastro (T-0147); Produtos não o recebe (T-0146). */ cadastro?: CadastroDaLista }): TelaLista {
+export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string; /** Padrão de cadastro (T-0147); Produtos não o recebe (T-0146). A rota e a permissão vêm de `rota` e `novo`. */ cadastro?: Omit<CadastroDeclarado, 'rota' | 'novo' | 'editar'> }): TelaLista {
   return {
     tipo: 'lista',
     pagina: pagina as unknown as TelaLista['pagina'],
@@ -87,7 +69,7 @@ export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtro
     rotaDaLinha: (l) => o.rota.replace(':id', String(l.id)),
     rotuloDaLinha: (l) => `${o.rotuloLinha} ${String(l[o.campoRotulo] ?? '')}`.trim(),
     nomeDoRegistro: (l) => String(l[o.campoRotulo] ?? ''),
-    ...(o.cadastro ? { cadastro: o.cadastro } : {}),
+    ...(o.cadastro ? { cadastro: cadastroDe({ ...o.cadastro, rota: o.rota, novo: o.novo.rota, ...(o.novo.criar ? { editar: o.novo.criar } : {}) }) } : {}),
   };
 }
 
@@ -135,18 +117,17 @@ const FILTROS_CLIENTES: readonly FiltroTela[] = [
   FILTRO_INATIVOS,
 ];
 
-export const LISTA_CLIENTES: TelaLista = listaDe(paginaClientes, {
-  rotuloBusca: 'Razão social, fantasia ou CNPJ/CPF', filtros: FILTROS_CLIENTES, rota: ROTA_CLIENTE, rotuloLinha: 'Abrir cliente', campoRotulo: 'razao_social',
-  tipos: { prazo_medio_dias: 'numero', limite_credito_centavos: 'dinheiro', inativo: 'status' },
-  novo: { rota: ROTA_CLIENTE_NOVO, rotulo: 'Novo cliente', criar: EDITAR },
-  cadastro: cadastroDe({ rota: ROTA_CLIENTE, novo: ROTA_CLIENTE_NOVO, api: API_CLIENTES, editar: EDITAR, duplicar: true, excluir: { titulo: tituloExcluir('o cliente', 'razao_social') } }),
-});
-
 const CLIENTE = formularios({
   api: API_CLIENTES, voltar: ROTA_CLIENTES, salvar: 'Salvar', campos: camposDoCliente, validar: validarCliente, criar: corpoCriarCliente,
   abrir: (c) => { const r = ClienteResumo.parse(c); return { valores: valoresDoCliente(r), original: r }; },
   patch: corpoAlterarCliente,
   copiaEmBranco: ['documento'], // CNPJ/CPF é único; `external_id` nunca se copia (NUNCA_COPIA)
+});
+export const LISTA_CLIENTES: TelaLista = listaDe(paginaClientes, {
+  rotuloBusca: 'Razão social, fantasia ou CNPJ/CPF', filtros: FILTROS_CLIENTES, rota: ROTA_CLIENTE, rotuloLinha: 'Abrir cliente', campoRotulo: 'razao_social',
+  tipos: { prazo_medio_dias: 'numero', limite_credito_centavos: 'dinheiro', inativo: 'status' },
+  novo: { rota: ROTA_CLIENTE_NOVO, rotulo: 'Novo cliente', criar: 'cadastros.cliente.editar' },
+  cadastro: { api: API_CLIENTES, formularioNovo: CLIENTE.novo, excluir: { titulo: tituloExcluir('o cliente', 'razao_social') } },
 });
 export const NOVO_CLIENTE = CLIENTE.novo;
 export const EDITAR_CLIENTE = CLIENTE.editar;
@@ -156,25 +137,6 @@ export const EDITAR_CLIENTE = CLIENTE.editar;
 export const LISTA_PRODUTOS = listaDe(paginaProdutos, {
   rotuloBusca: 'Código, descrição ou EAN', tipos: { custo_centavos: 'dinheiro', inativo: 'status' }, rota: ROTA_PRODUTO, rotuloLinha: 'Abrir produto', campoRotulo: 'descricao',
   novo: { rota: ROTA_PRODUTO_NOVO, rotulo: 'Novo produto', criar: 'cadastros.produto.editar' },
-});
-export const LISTA_FILIAIS = listaDe(paginaFiliais, {
-  rotuloBusca: 'Razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
-  novo: { rota: ROTA_FILIAL_NOVA, rotulo: 'Nova filial', criar: 'cadastros.filial.editar' },
-  cadastro: cadastroDe({ rota: ROTA_FILIAL, novo: ROTA_FILIAL_NOVA, api: API_FILIAIS, editar: 'cadastros.filial.editar', duplicar: true, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } }),
-});
-export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
-  rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
-  novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
-  cadastro: cadastroDe({
-    rota: ROTA_TABELA_PRECO, novo: ROTA_TABELA_PRECO_NOVA, api: API_TABELAS_PRECO, editar: 'cadastros.preco.editar', duplicar: true,
-    excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
-  }),
-});
-
-const PRODUTO = formularios({
-  api: API_PRODUTOS, voltar: ROTA_PRODUTOS, salvar: 'Salvar', campos: camposDoProduto, validar: validarProduto, criar: corpoCriarProduto,
-  abrir: (c) => { const p = paginaProdutos.item.parse(c); return { valores: valoresDoProduto(p), original: p }; },
-  patch: corpoAlterarProduto,
 });
 const FILIAL = formularios({
   api: API_FILIAIS, voltar: ROTA_FILIAIS, salvar: 'Salvar', campos: camposDaFilial, validar: validarFilialTela, criar: (v) => corpoCriarFilial(v),
@@ -190,6 +152,25 @@ const TABELA = formularios({
   copiaEmBranco: ['padrao'], // só uma tabela é a padrão
 });
 
+export const LISTA_FILIAIS = listaDe(paginaFiliais, {
+  rotuloBusca: 'Razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
+  novo: { rota: ROTA_FILIAL_NOVA, rotulo: 'Nova filial', criar: 'cadastros.filial.editar' },
+  cadastro: { api: API_FILIAIS, formularioNovo: FILIAL.novo, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } },
+});
+export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
+  rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
+  novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
+  cadastro: {
+    api: API_TABELAS_PRECO, formularioNovo: TABELA.novo,
+    excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
+  },
+});
+
+const PRODUTO = formularios({
+  api: API_PRODUTOS, voltar: ROTA_PRODUTOS, salvar: 'Salvar', campos: camposDoProduto, validar: validarProduto, criar: corpoCriarProduto,
+  abrir: (c) => { const p = paginaProdutos.item.parse(c); return { valores: valoresDoProduto(p), original: p }; },
+  patch: corpoAlterarProduto,
+});
 export const NOVO_PRODUTO = PRODUTO.novo;
 export const EDITAR_PRODUTO = PRODUTO.editar;
 export const NOVA_FILIAL = FILIAL.novo;

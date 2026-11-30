@@ -335,11 +335,12 @@ export interface TelaFormulario {
     montarPatch: (valores: ValoresFormulario, original: unknown, perfil: Perfil) => unknown | null;
   };
   /**
-   * Pré-preenchimento pela URL `?de=<id>` (Duplicar, T-0147; ou a origem da transferência): lê o registro de origem em `ler` e `abrir` o
-   * converte nos valores do formulário. `emBranco` são os campos únicos ou fiscais que NUNCA se copiam; `id` e `external_id` também não.
-   * Só a leitura; a criação segue pelo POST de sempre.
+   * Duplicar (T-0147), pela URL `?de=<id>`: lê o registro de origem em `ler` e `abrir` o converte nos valores do formulário. `emBranco` são
+   * os campos únicos ou fiscais que NUNCA se copiam; `id` e `external_id` também não. Só a leitura; a criação segue pelo POST de sempre.
    */
   copia?: { ler: (id: string) => string; abrir: (corpo: unknown) => ValoresFormulario; emBranco: readonly string[] };
+  /** Campo que recebe o `?de=<id>` (UUID válido) como valor inicial, sem ler nada (ex.: a origem da transferência de carteira). */
+  deNoCampo?: string;
   /** POST de criação. */
   api: string;
   /** Campo da resposta do POST que vale uma vez só (senha provisória): a tela o mostra antes de seguir. */

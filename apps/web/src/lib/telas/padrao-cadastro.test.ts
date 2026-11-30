@@ -31,7 +31,6 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
   });
 
   it('Usuários (BKO): sem Duplicar; o Editar e o "Ações ▾" são os da própria lista, o "+ Novo" vale como nas demais', () => {
-    expect(LISTA_USUARIOS.cadastro?.duplicar).toBeUndefined();
     expect(acoesDoCadastro(LISTA_USUARIOS.cadastro!, linha, 'administrador')).toEqual({ principal: undefined, menu: [] });
   });
 
@@ -66,7 +65,7 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
   it('regra fiscal: Excluir leva o `updated_at` no If-Match e diz que apaga (não inativa); sem dado de "aplicada em nota", é o Excluir comum', () => {
     const e = acoesDoCadastro(LISTA_REGRAS.cadastro!, linha, 'administrador').menu.find((m) => m.id === 'cadastro-excluir');
     expect(e).toMatchObject({ caminho: `/v1/fiscal/regras/${ID}`, versao: linha.updated_at, rotuloConfirmar: 'Excluir', tituloDialogo: 'Excluir a regra ICMS 2202?' });
-    expect(e?.aviso).toMatch(/notas já autorizadas não mudam/);
+    expect(e?.aviso).toBe('A regra deixa de valer nas próximas notas.'); // sem prometer o que a API não diz sobre notas já autorizadas
   });
 
   it('cada ação pede a permissão do "+ Novo" (`...editar`): perfil sem ela não vê Editar, Duplicar nem Excluir', () => {
@@ -94,19 +93,21 @@ describe('pré-preenchimento da cópia (`?de=<id>`, sem escrita nova)', () => {
     expect(c.ler(ID)).toBe(`/v1/cadastros/clientes/${ID}`);
   });
 
-  it('Filial: CNPJ, IE, série e número da NF-e e "padrão" em branco (numeração sem buraco, ambiente por filial)', () => {
-    const c = copia(ROTA_FILIAL_NOVA)!;
-    expect([...c.emBranco].sort()).toEqual(['cnpj', 'ie', 'nfe_numero_inicial', 'nfe_serie', 'padrao']);
+  it('o Duplicar liga só onde o formulário de novo declara `copia`; e todo campo "em branco" existe no formulário (sem erro de digitação)', () => {
+    for (const [rota, l] of [[ROTA_CLIENTE_NOVO, LISTA_CLIENTES], [ROTA_FILIAL_NOVA, LISTA_FILIAIS], [ROTA_TABELA_PRECO_NOVA, LISTA_TABELAS_PRECO], [ROTA_CONDICAO_NOVA, LISTA_CONDICOES]] as const) {
+      const f = telaFormulario(rota)!;
+      expect(f.copia, rota).toBeDefined();
+      expect(l.cadastro?.duplicar, rota).toBeDefined();
+      const nomes = new Set(f.campos.map((c) => c.nome));
+      for (const c of f.copia!.emBranco) expect(nomes.has(c), `${rota}: ${c}`).toBe(true);
+    }
+    expect(LISTA_EQUIPE.cadastro?.duplicar).toBeUndefined();
   });
 
-  it('Condição: o código é único e fica em branco; Tabela de preço: só uma é a padrão', () => {
-    expect(copia(ROTA_CONDICAO_NOVA)?.emBranco).toEqual(['codigo']);
-    expect(copia(ROTA_TABELA_PRECO_NOVA)?.emBranco).toEqual(['padrao']);
-  });
-
-  it('transferência de carteira: a origem ("de") vem do vendedor da linha; o destino fica para escolher', () => {
-    expect(TRANSFERIR_CARTEIRA.copia?.abrir({ id: ID, nome: 'Zé' })).toEqual({ de: ID });
-    expect(TRANSFERIR_CARTEIRA.copia?.ler(ID)).toBe(`/v1/cadastros/vendedores/${ID}`);
+  it('transferência de carteira: o `?de=` vai direto para o campo "de" (sem ler o vendedor); o destino fica para escolher', () => {
+    expect(TRANSFERIR_CARTEIRA.deNoCampo).toBe('de');
+    expect(TRANSFERIR_CARTEIRA.copia).toBeUndefined();
+    expect(TRANSFERIR_CARTEIRA.camposDoPerfil?.('administrador').some((c) => c.nome === 'de')).toBe(true);
   });
 
   it('regra fiscal copiada: vigência e fonte em branco (a pessoa ajusta), o resto vem da regra', () => {

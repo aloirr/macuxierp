@@ -10,7 +10,8 @@ import {
 } from '@macuxierp/cadastros/web';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { FiltroTela, TelaFormulario } from '../../descritor/tipos';
-import { FILTRO_INATIVOS, cadastroDe, formularios, listaDe, tituloExcluir } from '../cadastros';
+import { tituloExcluir } from '../../descritor/cadastro';
+import { FILTRO_INATIVOS, formularios, listaDe } from '../cadastros';
 import { novaChave } from '../comum';
 
 export const ROTA_CONDICAO_NOVA = `${ROTA_CONDICOES}/novo`;
@@ -63,7 +64,7 @@ const CONDICAO = formularios({
 export const LISTA_CONDICOES = listaDe(paginaCondicoes, {
   rotuloBusca: 'Código ou descrição', tipos: { inativo: 'status', prazo_medio_dias: 'numero' }, rota: ROTA_CONDICAO, rotuloLinha: 'Abrir condição', campoRotulo: 'descricao',
   novo: { rota: ROTA_CONDICAO_NOVA, rotulo: 'Nova condição', criar: 'cadastros.condicao_pagamento.editar' },
-  cadastro: cadastroDe({ rota: ROTA_CONDICAO, novo: ROTA_CONDICAO_NOVA, api: API_CONDICOES, editar: 'cadastros.condicao_pagamento.editar', duplicar: true, excluir: { titulo: tituloExcluir('a condição', 'descricao') } }),
+  cadastro: { api: API_CONDICOES, formularioNovo: CONDICAO.novo, excluir: { titulo: tituloExcluir('a condição', 'descricao') } },
 });
 export const NOVA_CONDICAO = CONDICAO.novo;
 export const EDITAR_CONDICAO = CONDICAO.editar;
@@ -88,10 +89,10 @@ export const LISTA_EQUIPE = listaDe(paginaEquipe, {
   rotuloBusca: 'Código ou nome', filtros: FILTROS_EQUIPE, tipos: { inativo: 'status' }, rota: ROTA_VENDEDOR, rotuloLinha: 'Abrir vendedor', campoRotulo: 'nome',
   novo: { rota: ROTA_VENDEDOR_NOVO, rotulo: 'Novo vendedor', criar: 'cadastros.vendedor.editar' },
   // Vendedor é pessoa, com código e carteira: sem Duplicar. "Transferir carteira" sai do rodapé e vem para o menu, com a origem já escolhida.
-  cadastro: cadastroDe({
-    rota: ROTA_VENDEDOR, novo: ROTA_VENDEDOR_NOVO, api: API_VENDEDORES, editar: 'cadastros.vendedor.editar', excluir: { titulo: tituloExcluir('o vendedor', 'nome') },
+  cadastro: {
+    api: API_VENDEDORES, excluir: { titulo: tituloExcluir('o vendedor', 'nome') },
     outras: [{ id: 'transferir-carteira', rotulo: 'Transferir carteira', rota: (l) => `${ROTA_TRANSFERIR_CARTEIRA}?de=${encodeURIComponent(String(l.id))}`, permissao: 'cadastros.carteira.transferir' }],
-  }),
+  },
 });
 export const NOVO_VENDEDOR = VENDEDOR.novo;
 export const EDITAR_VENDEDOR = VENDEDOR.editar;
@@ -101,8 +102,8 @@ export const TRANSFERIR_CARTEIRA: TelaFormulario = {
   tipo: 'formulario', api: API_TRANSFERIR_CARTEIRA, depois: () => ROTA_EQUIPE, voltar: ROTA_EQUIPE, novaChave, enviar: 'Transferir carteira',
   campos: camposDaTransferencia(MENOS_PRIVILEGIADO).map((c) => ({ nome: c.nome, rotulo: c.rotulo, tipo: c.tipo === 'booleano' || c.tipo === 'dinheiro' ? 'texto' : c.tipo, obrigatorio: true, ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.colunas ? { colunas: c.colunas } : {}) })),
   camposDoPerfil: (perfil) => camposDaTransferencia(perfil).map((c) => ({ nome: c.nome, rotulo: c.rotulo, tipo: c.tipo === 'booleano' || c.tipo === 'dinheiro' ? 'texto' : c.tipo, obrigatorio: true, ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.colunas ? { colunas: c.colunas } : {}) })),
-  // `?de=<id>` (menu da linha da equipe): a origem já vem escolhida; o destino, a pessoa escolhe.
-  copia: { ler: (id) => `${API_VENDEDORES}/${encodeURIComponent(id)}`, abrir: (c) => ({ de: String((c as { id?: unknown }).id ?? '') }), emBranco: [] },
+  // `?de=<id>` (menu da linha da equipe): a origem já vem escolhida, sem ler o vendedor; o destino, a pessoa escolhe.
+  deNoCampo: 'de',
   validar: (v, _i, perfil) => ({ ...validarTransferencia(v, perfil ?? MENOS_PRIVILEGIADO) }),
   montar: (v) => {
     const corpo = corpoTransferencia(v);

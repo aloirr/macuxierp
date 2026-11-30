@@ -4,7 +4,7 @@
  */
 import { pode, type Acao, type Perfil } from '@macuxierp/platform-sdk';
 import { novaChave } from '../telas/comum';
-import type { AcaoVista,CadastroDaLista, EntradaAcao, ExecutorDeAcoes, Linha, ResultadoAcao } from './tipos';
+import type { AcaoVista, CadastroDaLista, EntradaAcao, ExecutorDeAcoes, Linha, ResultadoAcao, TelaFormulario } from './tipos';
 
 /** Rótulo único do botão do rodapé em toda tela de cadastro (o nome da tela fica no título). */
 export const ROTULO_NOVO = '+ Novo';
@@ -43,13 +43,39 @@ export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil
 }
 
 /** Campos que nunca se copiam, em toda tela: a identidade do registro de origem e a chave de integração. */
-export const NUNCA_COPIA: readonly string[] = ['id', 'external_id'];
+const NUNCA_COPIA: readonly string[] = ['id', 'external_id'];
 
 /** Valores do formulário de "novo" pré-preenchidos com o registro de origem (Duplicar): sem `id`, `external_id` e os campos únicos da tela. */
 export function valoresDaCopia(origem: Readonly<Record<string, string>>, emBranco: readonly string[]): Record<string, string> {
   const fora = new Set([...NUNCA_COPIA, ...emBranco]);
   return Object.fromEntries(Object.entries(origem).filter(([k]) => !fora.has(k)));
 }
+
+/** O que o chamador declara de um cadastro: a lista já sabe `rota` (do editar) e `novo` (do "+ Novo"), então `listaDe` os completa. */
+export interface CadastroDeclarado {
+  rota: string; novo: string; api: string; editar?: Acao;
+  /** Formulário de "novo" da tela: o Duplicar liga só quando ele declara `copia` (uma fonte só); sem ele, ou sem `copia`, não há Duplicar. */
+  formularioNovo?: Pick<TelaFormulario, 'copia'>;
+  outras?: CadastroDaLista['outras']; excluir?: Partial<NonNullable<CadastroDaLista['excluir']>>;
+}
+
+/**
+ * Padrão de cadastro da lista (T-0147): Editar à vista e, no menu "Ações ▾", Duplicar (só onde o formulário de novo declara `copia`) e Excluir
+ * (que a API de cadastros inativa, RN-CAD-08). Todas as ações pedem a permissão `editar` da tela, a mesma do "+ Novo"; a API revalida.
+ */
+export function cadastroDe(o: CadastroDeclarado): CadastroDaLista {
+  const id = (l: Linha) => encodeURIComponent(String(l.id));
+  return {
+    editar: (l) => o.rota.replace(':id', id(l)),
+    ...(o.formularioNovo?.copia ? { duplicar: (l: Linha) => `${o.novo}?de=${id(l)}` } : {}),
+    ...(o.outras ? { outras: o.outras } : {}),
+    excluir: { caminho: `${o.api}/:id`, ...o.excluir },
+    permissoes: { editar: o.editar, duplicar: o.editar, excluir: o.editar },
+  };
+}
+
+/** Título do diálogo de exclusão: "Excluir o cliente Bar do Zé?" (sem o nome, "Excluir o cliente?"). */
+export const tituloExcluir = (artigoENome: string, campo: string) => (l: Linha): string => `Excluir ${[artigoENome, String(l[campo] ?? '')].filter((x) => x !== '').join(' ')}?`;
 
 const ok = (): ResultadoAcao => ({ ok: true });
 
