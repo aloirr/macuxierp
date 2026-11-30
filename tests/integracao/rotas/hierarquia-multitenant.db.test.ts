@@ -8,9 +8,8 @@
  *      com a troca no `historico-superior`;
  *    - RN-CORE-47: o resumo do administrador traz a equipe do tenant inteira e nada do outro.
  * 2. Carteira (RN-CAD-21, RN-CORE-47) com a PORTA REAL do core (`criarPortaHierarquia` sobre o `RepositorioCoreSql`) ligada ao
- *    plugin do cadastros no mesmo banco: o apps/api ainda não liga a porta (as rotas da carteira dão 503 na API de produção,
- *    defeito em recado ao engenheiro-software; ver `PENDENTES_PORTA_HIERARQUIA` em fumaca-telas.db.test.ts). Aqui a ligação é a
- *    que o apps/api terá: o vendedor de outro tenant nunca é destino de transferência, e nada se move.
+ *    plugin do cadastros no mesmo banco, a mesma ligação que o apps/api faz em `dependenciasCadastros` (a fumaça das telas confere
+ *    que a API de produção não dá 503 na carteira, T-0152): o vendedor de outro tenant nunca é destino de transferência, e nada se move.
  * Dados fictícios. Sem Postgres, pula; com MACUXI_PG_EXIGIR=1, falha.
  */
 import { randomUUID } from 'node:crypto';

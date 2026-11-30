@@ -400,6 +400,16 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
     expect(ehRotaInexistente(cfg.statusCode, cfg.body), cfg.body).toBe(true);
   });
 
+  // T-0152 (Parâmetros › Carteira): as leituras da carteira dependem da PortaHierarquia do core (RN-CAD-21, RN-CORE-47), que a API de
+  // produção liga em `dependenciasCadastros` (apps/api/src/modulos.ts). Sem ela voltam 503 "Hierarquia indisponível" e a página não abre;
+  // o caso geral abaixo já recusa 5xx, este nomeia o defeito. Caminhos do contrato (ROTAS_CARTEIRA), não da página.
+  it.each(['listar', 'resumo', 'historico'] as const)('T-0152: a porta da hierarquia está ligada (GET ROTAS_CARTEIRA.%s sem 503)', async (k) => {
+    const r = await get(ROTAS_CARTEIRA[k].replace(':usuario_id', UUID_FICTICIO));
+    expect(r.body).not.toMatch(/Hierarquia de usuários/);
+    expect(r.statusCode, r.body).toBeLessThan(500);
+    expect(ehRotaInexistente(r.statusCode, r.body), r.body).toBe(false);
+  });
+
   const LISTAS_DE_ORIGEM = [...new Set(ROTAS_DO_JSON.flatMap((r) => (r.origem?.tipo === 'lista' ? [r.origem.de.slice('GET '.length)] : [])))];
   it.each(LISTAS_DE_ORIGEM)('pendência 4: a lista de origem GET %s devolve `itens[]`', async (lista) => {
     const r = await get(lista);
