@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import { criarPluginCadastros } from './index';
 import { criarAmbiente, semearVendedor, sessaoDe } from './apoio-teste';
@@ -17,6 +18,7 @@ function hierarquiaFalsa(): PortaHierarquia {
   return {
     async hierarquiaDe(id) { return perfis[id] ? { usuario_id: id, perfil: perfis[id] as never, superior_id: null, supervisor_id: null, gerente_id: null } : null; },
     async subordinados(id) { return id === GERENTE ? [U.ana, U.beto, U.sup] : id === U.sup ? [U.caio] : []; },
+    async escopoDe(a) { const e = escopoDoPerfil(a.perfil); return e === 'tudo' ? { tipo: 'tudo' } : e === 'propria' ? { tipo: 'propria', id: a.id } : { tipo: 'equipe', ids: await this.subordinados(a.id) }; },
     async resumos(ids) { return ids.filter((i) => nomes[i]).map((i) => ({ id: i, nome: nomes[i] as string, external_id: null })); },
     async garantirVendedorSemAcesso() {},
   };

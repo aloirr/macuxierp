@@ -23,6 +23,7 @@ function hierarquiaDuble() {
     hierarquiaDe: async (id) => por.get(id) ?? null,
     subordinados: async (id) => equipes.get(id) ?? [],
     resumos: async () => [],
+    escopoDe: async (a) => (a.perfil === 'gerente' || a.perfil === 'supervisor' ? { tipo: 'equipe', ids: equipes.get(a.id) ?? [] } : a.perfil === 'vendedor' ? { tipo: 'propria', id: a.id } : { tipo: 'tudo' }),
     garantirVendedorSemAcesso: async () => undefined,
   };
   const define = (usuario: string, supervisor: string, gerente: string) =>

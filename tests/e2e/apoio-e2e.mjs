@@ -210,7 +210,8 @@ const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : ehDoPortal(url
 /**
  * Lista das telas do web, sem lista à mão (X-6 e T-0099): todo `page.tsx` de apps/web/src/app vira uma URL; o
  * `[modulo]/[...pagina]` do shell abre cada rota de `PAGINAS_REGISTRADAS`; `<PORTAL>/empresas/[id]` abre a empresa de teste
- * (as abas saem de `abasDaEmpresa`); `<PORTAL>/acesso/[id]` abre o superadmin do e2e (`membroEquipe`). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
+ * (as abas saem de `abasDaEmpresa`); `<PORTAL>/acesso/[id]` abre o superadmin do e2e (`membroEquipe`); `/acesso/[...pagina]` e
+ * `/empresa/[...pagina]` abrem cada URL pública de `ROTAS_BKO` (`rotasBko`) e `/parametros/[secao]` cada seção (`secoesParametros`, T-0152). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
  * `api-render-telas.ts`.
  */
 /** UUID fictício de membro da equipe, se o JSON não trouxer o superadmin (`membroEquipe`): a tela abre com "Usuário não encontrado". */
@@ -226,6 +227,15 @@ export function urlsDasTelas(dados) {
       urls.push({ url: `${PORTAL}/empresas/${dados.empresa.id}`, origem: `page.tsx ${molde}`, abas: true });
     } else if (molde === `${PORTAL}/acesso/[id]`) {
       urls.push({ url: `${PORTAL}/acesso/${dados.membroEquipe?.id ?? MEMBRO_FICTICIO}`, origem: `page.tsx ${molde}` });
+    } else if (molde === '/acesso/[...pagina]' || molde === '/empresa/[...pagina]') {
+      const base = `/${segs[0]}/`;
+      const publicas = (dados.rotasBko ?? []).filter((r) => r.startsWith(base));
+      if (publicas.length === 0) throw new Error(`page.tsx ${molde} sem rota pública de ROTAS_BKO no JSON do e2e (rotasBko)`);
+      for (const r of publicas) urls.push({ url: r, origem: `ROTAS_BKO ${molde}` });
+    } else if (molde === '/parametros/[secao]') {
+      const secoes = dados.secoesParametros ?? [];
+      if (secoes.length === 0) throw new Error(`page.tsx ${molde} sem seção de SECOES_PARAMETROS no JSON do e2e (secoesParametros)`);
+      for (const s of secoes) urls.push({ url: `/parametros/${s}`, origem: `SECOES_PARAMETROS ${molde}` });
     } else if (segs.some((s) => s.startsWith('['))) {
       throw new Error(`page.tsx com segmento dinâmico sem valor no e2e: ${molde} (ensine o tests/e2e/apoio-e2e.mjs a abrir esta tela)`);
     } else urls.push({ url: molde, origem: `page.tsx ${molde}` });

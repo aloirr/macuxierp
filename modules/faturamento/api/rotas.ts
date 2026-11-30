@@ -2,9 +2,10 @@
  * Rotas `/v1/faturamento` (RF-FAT-01, RF-FAT-08). Perfil, tenant e licença do módulo `faturamento` são checados pela API antes do
  * `executar` (RN-CORE-02; sem licença, 403 `MODULO_INATIVO`); aqui entram as regras do domain (a API sempre revalida), a auditoria e
  * o enfileiramento. A SEFAZ NUNCA é chamada daqui e o A1 não é lido: o worker assina e transmite (`transmissor.ts`, ADR 0005 item 4).
- * `vendedor` não acessa as notas na v1 (a carteira por vendedor entra com o BKO): 403.
+ * Notas (RN-CORE-47): o vendedor lê só a própria carteira, gerente e supervisor a equipe, os demais tudo; sem `deps.escopo` ligado, vendedor = 403.
  */
 import { csvDaLista, definirRota, ErroApi, erros, fusoDaRota, type ContextoRota, type RespostaRota, type RotaModulo } from '@macuxierp/platform-sdk';
+import { escopoDoPerfil, restritoA } from '@macuxierp/core/contracts';
 import type { ColunaLista } from '@macuxierp/platform-sdk/listas';
 import {
   AbrirContingenciaEntrada, BaixarTituloEntrada, CancelarNotaEntrada, ConfigurarFilialEntrada, ConfiguracaoFilialResposta, CartaCorrecaoEntrada, EmitirNotaEntrada, FiltroEpecPendentes, FiltroNotas, FiltroPedidosAFaturar, FiltroRejeicoes, FiltroTitulos, InutilizarEntrada, TransmitirEpecPendentesEntrada, TRABALHO_CONSULTAR_NOTA, TRABALHO_PROCESSAR_EVENTO,
@@ -16,7 +17,7 @@ import { lerAssinaturaDaMarca, MENSAGEM_ATIVO_AUSENTE, type ResultadoAtivosDanfe
 import { renderizarDanfe } from './danfe-pdf';
 import { EPEC_LIGADA, modalidadeDaUf, alertaPrazoEpec, podeBaixarTitulo, prazoEpec, situacaoPrazoEpec, validarEntradaContingencia } from '../domain';
 import { paginaNoFuso, paginaEpecPendentes, paginaNotas, paginaPedidosAFaturar, paginaRejeicoes, paginaTitulos } from '../web/paginas';
-import type { ConfiguracaoFaturamento, EventoRegistro, RepositorioContingencia, PortaDanfe, RepositorioTitulos } from './portas';
+import type { ConfiguracaoFaturamento, EscopoDeNotas, EscopoLeituraNotas, EventoRegistro, RepositorioContingencia, PortaDanfe, RepositorioTitulos } from './portas';
 import { rotasDeParametros } from './parametros';
 import { criarServicoTitulos } from './titulos';
 import { criarServicoEmissao, MENSAGEM_SVC_INDISPONIVEL, type DepsEmissao } from './emissao';
@@ -62,7 +63,7 @@ const SOMENTE_ADMINISTRADOR = (c: ContextoRota): void => {
 };
 
 /** Emissão mais os eventos: a API só grava o pedido e confere o A1 pelos metadados (`temA1Ativo`); nunca lê o A1 decifrado nos eventos (ADR 0005 item 4). */
-export type DepsRotas = DepsEmissao & Pick<DepsEventos, 'eventos'> & { titulos: RepositorioTitulos; configuracao: ConfiguracaoFaturamento; contingencia?: RepositorioContingencia; danfe?: PortaDanfe; ativosDanfe?: ResultadoAtivosDanfe };
+export type DepsRotas = DepsEmissao & Pick<DepsEventos, 'eventos'> & { titulos: RepositorioTitulos; configuracao: ConfiguracaoFaturamento; escopo?: EscopoLeituraNotas; contingencia?: RepositorioContingencia; danfe?: PortaDanfe; ativosDanfe?: ResultadoAtivosDanfe };
 
 /** Baixa e estorno só para administrador, gerente e faturista (RN-FAT-06). A rota usa `faturamento.ver` (licença e tenant) e confere o perfil aqui, até existir ação própria no platform-sdk. */
 const SO_QUEM_BAIXA = (c: ContextoRota): void => {
@@ -93,6 +94,36 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     const itens = todas.slice(depois, depois + f.limite);
     return { itens, proximo_cursor: depois + f.limite < todas.length ? (itens.at(-1)?.id ?? null) : null };
   };
+  /**
+   * RN-CORE-47: o recorte de leitura das notas. `null` = sem restrição; senão, os `cadastros.vendedor` visíveis (vazio = nada).
+   * Vendedor = a própria carteira; gerente e supervisor = os vendedores abaixo deles na hierarquia; administrador e perfis sem equipe = tudo.
+   * Sem as portas ligadas (apps/api), o comportamento é o anterior: vendedor 403, gerente e supervisor veem tudo.
+   */
+  const escopoDeNotas = async (c: ContextoRota): Promise<EscopoDeNotas | null> => {
+    const e = escopoDoPerfil(c.sessao.perfil);
+    if (e === 'tudo') return null;
+    const p = deps.escopo;
+    if (e === 'propria') {
+      if (!p?.vendedorDoUsuario) throw erros.perfilSemPermissao();
+      const v = await p.vendedorDoUsuario(c.tx, c.sessao.usuario_id);
+      return { vendedor_ids: v === null ? [] : [v] };
+    }
+    if (!p?.hierarquia || !p.vendedoresDosUsuarios) return null;
+    const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
+    const dele = p.hierarquia.escopoDe ? await p.hierarquia.escopoDe(ator) : { tipo: 'equipe' as const, ids: await p.hierarquia.subordinados(ator.id) };
+    const usuarios = restritoA(dele);
+    if (usuarios === undefined) return null;
+    return { vendedor_ids: usuarios.length === 0 ? [] : await p.vendedoresDosUsuarios(c.tx, usuarios) };
+  };
+  /** Nota fora do escopo = 404, como se não existisse. */
+  const notaVisivel = async (c: ContextoRota, nota_id: string): Promise<void> => {
+    const escopo = await escopoDeNotas(c);
+    if (!escopo) return;
+    const n = await deps.notas.obter(c.tx, nota_id);
+    if (!n || n.vendedor_id === null || !escopo.vendedor_ids.includes(n.vendedor_id)) throw erros.naoEncontrado('Nota');
+  };
+  const vazia = { itens: [], proximo_cursor: null };
+
   const servico = criarServicoEmissao(deps);
   const eventosSvc = criarServicoEventos({ eventos: deps.eventos, cadastros: deps.cadastros, ambiente: deps.ambiente, certificado: deps.certificado, agora: deps.agora });
   const notas = deps.notas;
@@ -145,15 +176,15 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/notas/exportar', acao: 'faturamento.ver', consulta: FiltroNotas,
       async executar(c, e) {
-        SEM_VENDEDOR(c);
-        return csvNoFuso(c, paginaNotas, (fuso) => todasAsLinhas((f) => notas.listar(c.tx, f, fuso), e.consulta));
+        const escopo = await escopoDeNotas(c);
+        return csvNoFuso(c, paginaNotas, (fuso) => (escopo?.vendedor_ids.length === 0 ? Promise.resolve([]) : todasAsLinhas((f) => notas.listar(c.tx, f, fuso, escopo ?? undefined), e.consulta)));
       },
     }),
     definirRota({
       metodo: 'GET', caminho: '/rejeicoes/exportar', acao: 'faturamento.ver', consulta: FiltroRejeicoes,
       async executar(c, e) {
-        SEM_VENDEDOR(c);
-        return csvNoFuso(c, paginaRejeicoes, () => todasAsLinhas((f) => notas.listarRejeicoes(c.tx, f), e.consulta));
+        const escopo = await escopoDeNotas(c);
+        return csvNoFuso(c, paginaRejeicoes, () => (escopo?.vendedor_ids.length === 0 ? Promise.resolve([]) : todasAsLinhas((f) => notas.listarRejeicoes(c.tx, f, escopo ?? undefined), e.consulta)));
       },
     }),
     definirRota({
@@ -166,22 +197,24 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/notas', acao: 'faturamento.ver', consulta: FiltroNotas,
       async executar(c, e) {
-        SEM_VENDEDOR(c);
-        return { corpo: await notas.listar(c.tx, e.consulta, fusoDaRota(c)) };
+        const escopo = await escopoDeNotas(c);
+        if (escopo?.vendedor_ids.length === 0) return { corpo: vazia };
+        return { corpo: await notas.listar(c.tx, e.consulta, fusoDaRota(c), escopo ?? undefined) };
       },
     }),
     // RF-FAT-08: painel de rejeições. Caminho fixo antes de `/notas/:id`.
     definirRota({
       metodo: 'GET', caminho: '/rejeicoes', acao: 'faturamento.ver', consulta: FiltroRejeicoes,
       async executar(c, e) {
-        SEM_VENDEDOR(c);
-        return { corpo: await notas.listarRejeicoes(c.tx, e.consulta) };
+        const escopo = await escopoDeNotas(c);
+        if (escopo?.vendedor_ids.length === 0) return { corpo: vazia };
+        return { corpo: await notas.listarRejeicoes(c.tx, e.consulta, escopo ?? undefined) };
       },
     }),
     definirRota({
       metodo: 'GET', caminho: '/notas/:id', acao: 'faturamento.ver',
       async executar(c, e) {
-        SEM_VENDEDOR(c);
+        await notaVisivel(c, idDe(e.params));
         const n = await notas.detalhar(c.tx, idDe(e.params));
         if (!n) throw erros.naoEncontrado('Nota');
         return { corpo: n };
@@ -191,6 +224,7 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/notas/:id/xml', acao: 'faturamento.nota.emitir',
       async executar(c, e) {
+        await notaVisivel(c, idDe(e.params));
         const xml = await notas.lerXmlAutorizado(c.tx, idDe(e.params));
         if (!xml) throw erros.naoEncontrado('XML autorizado');
         return {
@@ -203,7 +237,7 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/notas/:id/danfe', acao: 'faturamento.ver',
       async executar(c, e) {
-        SEM_VENDEDOR(c);
+        await notaVisivel(c, idDe(e.params));
         const nota = await notas.obter(c.tx, idDe(e.params));
         if (!nota) throw erros.naoEncontrado('Nota');
         // RN-FAT-08: a EPEC com o evento registrado (emitida_contingencia, ou em_autorizacao/rejeitada na volta) imprime o DANFE da <NFe> assinada, com o protocolo do EVENTO; ainda sem protNFe.
@@ -482,8 +516,8 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     definirRota({
       metodo: 'GET', caminho: '/notas/:id/eventos', acao: 'faturamento.ver',
       async executar(c, e) {
-        SEM_VENDEDOR(c);
         const id = idDe(e.params);
+        await notaVisivel(c, id);
         if (!(await notas.obter(c.tx, id))) throw erros.naoEncontrado('Nota');
         return { corpo: { itens: (await deps.eventos.listarEventos(c.tx, id)).map(semDhEvento) } };
       },

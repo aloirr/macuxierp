@@ -165,9 +165,10 @@ export function repoFake() {
       eventos.push({ nome: e.nome, payload: e.payload, agregado_id: e.agregado_id });
       log.push(`evento:${e.nome}`);
     },
-    async listar(_t, f) {
+    async listar(_t, f, _fuso, escopo) {
       const linhas = [...notas.values()]
         .filter((n) => (!f.status || n.status === f.status) && (!f.pedido_id || n.pedido_id === f.pedido_id))
+        .filter((n) => !escopo || (n.vendedor_id !== null && escopo.vendedor_ids.includes(n.vendedor_id)))
         .map((n) => ({ id: n.id, filial_id: n.filial_id, cliente_id: n.cliente_id, pedido_id: n.pedido_id, ambiente: n.ambiente, serie: n.serie, numero: n.numero, chave_acesso: n.chave_acesso, status: n.status, emitida_em: n.emitida_em, total_centavos: n.total_centavos, protocolo: n.protocolo, c_stat: null, x_motivo: null }));
       return paginar(linhas, f.limite);
     },
@@ -182,9 +183,10 @@ export function repoFake() {
       const n = notas.get(id);
       return x && n ? { xml: x.conteudo, protocolo: x.protocolo, chave_acesso: n.chave_acesso } : null;
     },
-    async listarRejeicoes(_t, f) {
+    async listarRejeicoes(_t, f, escopo) {
       const linhas = [...notas.values()]
         .filter((n) => n.status === 'rejeitada')
+        .filter((n) => !escopo || (n.vendedor_id !== null && escopo.vendedor_ids.includes(n.vendedor_id)))
         .map((n) => ({ id: n.id, filial_id: n.filial_id, pedido_id: n.pedido_id, ambiente: n.ambiente, serie: n.serie, numero: n.numero, codigo: '778', mensagem: 'Rejeicao: NCM inexistente', rejeitada_em: n.emitida_em, acao_sugerida: interpretarRetorno('778', '').acao }));
       return paginar(linhas, f.limite);
     },
