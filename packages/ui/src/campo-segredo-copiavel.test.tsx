@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CampoSegredoCopiavel, executarCopia, MASCARA_SEGREDO } from './CampoSegredoCopiavel.js';
+import { ROTULOS_OLHO_SENHA } from '@macuxierp/platform-sdk';
+import { CampoSegredoCopiavel, executarCopia, MASCARA_SEGREDO, rotuloAcessivelCopiar, rotulosOlho } from './CampoSegredoCopiavel.js';
 import { avisoCopiado, TEXTOS_COPIA } from './textosCopia.js';
 
 type Props = Parameters<typeof CampoSegredoCopiavel>[0];
@@ -22,9 +23,26 @@ describe('CampoSegredoCopiavel (T-0143)', () => {
   it('botão secundário "Copiar" com a classe do design system; olho só com aoAlternar', () => {
     const h = campo();
     expect(h).toMatch(/<button[^>]*class="mx-botao-secundario"[^>]*>Copiar<\/button>/);
-    expect(h).not.toContain('aria-label="Mostrar senha"');
-    expect(campo({ aoAlternar: () => {} })).toContain('aria-label="Mostrar senha"');
-    expect(campo({ aoAlternar: () => {}, visivel: true })).toContain('aria-label="Ocultar senha"');
+    expect(h).not.toContain('aria-label="Mostrar chave"');
+    expect(campo({ aoAlternar: () => {} })).toContain('aria-label="Mostrar chave"');
+    expect(campo({ aoAlternar: () => {}, visivel: true })).toContain('aria-label="Ocultar chave"');
+  });
+
+  it('nome acessível derivado de objeto: chave (padrão) e senha; texto visível segue "Copiar"', () => {
+    expect(campo()).toMatch(/aria-label="Copiar chave"[^>]*>Copiar<\/button>/);
+    const s = campo({ objeto: 'senha', aoAlternar: () => {} });
+    expect(s).toMatch(/aria-label="Copiar senha"[^>]*>Copiar<\/button>/);
+    expect(s).toContain('aria-label="Mostrar senha"');
+    expect(campo({ objeto: 'senha', aoAlternar: () => {}, visivel: true })).toContain('aria-label="Ocultar senha"');
+    expect(rotuloAcessivelCopiar('chave')).toBe('Copiar chave');
+    expect(rotulosOlho('senha', false)).toBe(ROTULOS_OLHO_SENHA.mostrar);
+  });
+
+  it('rótulo no estilo dos outros campos: rotuloDestaque em caixa-alta, sem negrito de valor', () => {
+    const h = campo();
+    expect(h).toMatch(/id="chave-rotulo"[^>]*text-transform:uppercase/);
+    expect(h).toMatch(/id="chave-rotulo"[^>]*letter-spacing:var\(--mx-letras-caixa-alta\)/);
+    expect(h).toMatch(/id="chave-rotulo"[^>]*color:/);
   });
 
   it('aviso em região viva polida, sempre montada e vazia em repouso', () => {
