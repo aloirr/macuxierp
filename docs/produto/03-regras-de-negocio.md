@@ -41,6 +41,7 @@
 - **RN-CORE-47** Escopo da equipe (v0.3.38, T-0151; Alexandre, 30/11/2026, ~15h26, literal: "H4 só a equipe dele"). Clientes, pedidos, notas e, quando existirem, metas são vistos assim:
   - o vendedor vê só os da própria carteira;
   - o supervisor e o gerente veem os dos vendedores e supervisores abaixo deles na hierarquia, diretos e indiretos;
+  - o gerente também vê os clientes sem vendedor; o supervisor, não (Alexandre, 30/11/2026, ~16h25, "H6 = b");
   - o administrador e os perfis sem equipe (faturista, fiscal, administrativo e leitura) veem tudo.
 
   A API aplica o escopo em toda leitura e revalida na escrita.
