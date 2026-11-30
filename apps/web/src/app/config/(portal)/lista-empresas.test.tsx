@@ -16,9 +16,14 @@ describe('ListaEmpresas (T-0134)', () => {
     expect(sem).toContain('selo-inativo">Não<');
     expect(renderToStaticMarkup(<ListaEmpresas empresas={[{ ...base, tem_fdv: true } as EmpresaPlataforma]} vazio="v" />)).toContain('selo-ativo">Sim<');
   });
-  it('menu Ações por linha; encerrada sem ações fica sem menu', () => {
-    expect(renderToStaticMarkup(<ListaEmpresas empresas={[base]} vazio="v" />)).toContain('Ações de Comércio Fictício');
-    expect(renderToStaticMarkup(<ListaEmpresas empresas={[{ ...base, situacao: 'encerrado' } as EmpresaPlataforma]} vazio="v" />)).not.toContain('Ações de');
+  it('menu Ações por linha, com "Editar" à vista antes dele; encerrada sem ações no menu fica só com o Editar (T-0147)', () => {
+    const h = renderToStaticMarkup(<ListaEmpresas empresas={[base]} vazio="v" />);
+    expect(h).toContain('Ações de Comércio Fictício');
+    expect(h).toContain('>Editar</button>');
+    expect(h.indexOf('>Editar</button>')).toBeLessThan(h.indexOf('aria-haspopup="menu"'));
+    const e = renderToStaticMarkup(<ListaEmpresas empresas={[{ ...base, situacao: 'encerrado' } as EmpresaPlataforma]} vazio="v" />);
+    expect(e).toContain('>Editar</button>');
+    expect(e).not.toContain('Ações de');
   });
   it('busca por código ou nome', () => {
     expect(renderToStaticMarkup(<ListaEmpresas empresas={[]} vazio="v" />)).toContain('placeholder="Buscar por código ou nome"');

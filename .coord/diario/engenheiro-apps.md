@@ -76,3 +76,4 @@
 2026-11-28 — T-0140 — Marca R1 a R3: nomes da carga em Envios ao FDV, código sem fonte de código, Registros por lote em 2 colunas
 2026-11-28 — T-0140 — Item do menu e título passam a "Integração" (Integração · Macuxi FDV)
 2026-11-30 — T-0140-B — rodada de correção da web (RD-2457 a 2467, MC-A/B/C/E, W1 a W3)
+2026-11-30 — T-0147 — padrão de cadastro na lista genérica: TelaLista.cadastro (Editar + Ações ▾ com Duplicar e Excluir/Inativar), "+ Novo" no rodapé, /config (empresas e equipe) no mesmo padrão

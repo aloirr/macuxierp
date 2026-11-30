@@ -18,11 +18,11 @@ vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn(), 
 vi.mock('@/lib/listas', () => ({ buscarPagina: async () => ({ itens: [cliente(0), cliente(1), cliente(2, { inativo: true })], proximo_cursor: null }) }));
 
 describe('Clientes no renderizador genérico', () => {
-  it('lista: colunas, três clientes, selo de situação, Novo cliente e CSV; o gerente vê o limite, o vendedor não', async () => {
+  it('lista: colunas, três clientes, selo de situação, +Novo e CSV; o gerente vê o limite, o vendedor não', async () => {
     const tela = telaDaRota(ROTA_CLIENTES) as TelaLista;
     const render = async (perfil: 'gerente' | 'vendedor') => renderToStaticMarkup(await ListaGenerica({ tela, rotaDaPagina: ROTA_CLIENTES, rota: ROTA_CLIENTES, busca: new URLSearchParams(), perfil, acesso: 't', fuso: 'America/Manaus' }));
     const h = await render('gerente');
-    for (const t of ['CNPJ/CPF', 'Razão social', 'Contribuinte ICMS', 'Limite', 'Situação', 'Bar do Zé Ltda', 'Mercadinho Tarumã ME', '11.222.333/0001-81', 'Novo cliente', 'Exportar CSV', 'Só ativos']) expect(h).toContain(t);
+    for (const t of ['CNPJ/CPF', 'Razão social', 'Contribuinte ICMS', 'Limite', 'Situação', 'Bar do Zé Ltda', 'Mercadinho Tarumã ME', '11.222.333/0001-81', '+ Novo', 'Exportar CSV', 'Só ativos']) expect(h).toContain(t);
     expect(h).toContain('Inativo');
     expect(h).toContain('aria-label="Abrir cliente Bar do Zé Ltda"'); // a linha abre o registro (destino /cadastros/clientes/:id)
     expect(h).not.toMatch(/Disponível em breve|undefined|NaN/);

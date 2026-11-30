@@ -78,6 +78,25 @@ export interface AcaoDaLinha extends ExecutorDeAcoes {
 /** Arquivo para baixar pelo proxy do shell (XML e DANFE): `href` é caminho da API; `desabilitado` traz o motivo. */
 export type DownloadVista = { rotulo: string; href: string; desabilitado?: string; principal?: boolean };
 
+/**
+ * Padrão de cadastro (decisão de 30/11/2026, T-0147): a lista é a primeira tela do cadastro. Cada linha traz "Editar" à vista no fim
+ * da linha e o menu "Ações ▾" com "Duplicar" (só se declarado) e, por último, "Excluir" (perigo, depois do separador). O "+ Novo"
+ * fica no rodapé da página. Cada ação só aparece com a permissão de `permissoes` (sem ela, vale para todo perfil; a API revalida).
+ */
+export interface CadastroDaLista {
+  /** Rota do formulário de edição da linha. */
+  editar: (linha: Linha) => string;
+  /** Rota do formulário de novo, já preenchido com a linha (não escreve nada): sem esta função o item "Duplicar" não existe. */
+  duplicar?: (linha: Linha) => string;
+  /**
+   * Exclusão: `DELETE` em `caminho` (com `:id` onde entra o UUID da linha). A API de cadastros inativa em vez de apagar (RN-CAD-08);
+   * o diálogo explica isso e o botão é "Inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?").
+   */
+  excluir?: { caminho: string; titulo?: (linha: Linha) => string; aviso?: string };
+  /** Permissão por ação; a ação sem permissão declarada aparece para todo perfil. */
+  permissoes?: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
+}
+
 export interface TelaLista {
   tipo: 'lista';
   pagina: PaginaLista;
@@ -86,7 +105,7 @@ export interface TelaLista {
   colunas: (perfil: Perfil, fuso: string) => readonly { id: string; rotulo: string; tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; largura?: string }[];
   /** Linha pronta para exibir (texto por id de coluna), no fuso do tenant. */
   linha: (item: Linha, fuso: string) => Readonly<Record<string, string>>;
-  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. */
+  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o rótulo na tela é sempre "+ Novo" (`rotulo` vira o nome acessível). */
   novo?: { rota: string; rotulo: string; criar?: Acao };
   /** Rota do detalhe de uma linha. */
   rotaDaLinha?: (linha: Linha) => string;
@@ -100,6 +119,8 @@ export interface TelaLista {
   acaoDaBarra?: AcaoDaBarra;
   /** Ação por linha. */
   acaoDaLinha?: AcaoDaLinha;
+  /** Padrão de cadastro: "Editar", "Ações ▾" (Duplicar, Excluir) em cada linha e "+ Novo" no rodapé. */
+  cadastro?: CadastroDaLista;
 }
 
 /** `linhaInteira`: o campo ocupa a linha toda da grade (valores longos, como a chave de acesso); `numerico`: números tabulares. */
