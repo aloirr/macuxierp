@@ -191,11 +191,11 @@ const rotasDaApi = () => readFileSync(dados.rotas, 'utf8').split('\n').filter(Bo
 const itemDesabilitado = async (item) => (await item.getAttribute('aria-disabled')) === 'true';
 const fecharMenu = (p) => p.keyboard.press('Escape');
 
-/** Liga ou desliga Produtos; `esperado` é a Situação da linha depois (T-0145a: Em dia / Com falha / Enviando… / Desligado). */
-async function ligarOuDesligar(acao, esperado) {
-  await (await itemDoMenu(ROTULO, acao)).click();
+/** Liga ou desliga o cadastro `rotulo` (Produtos por padrão); `esperado` é a Situação da linha depois (T-0145a: Em dia / Com falha / Enviando… / Desligado). */
+async function ligarOuDesligar(acao, esperado, rotulo = ROTULO) {
+  await (await itemDoMenu(rotulo, acao)).click();
   const dialogo = portal.getByRole('dialog');
-  await dialogo.getByRole('heading', { name: `${acao} ${ROTULO}?` }).waitFor();
+  await dialogo.getByRole('heading', { name: `${acao} ${rotulo}?` }).waitFor();
   await dialogo.getByRole('button', { name: acao, exact: true }).click();
   await portal.getByRole('status').filter({ hasText: acao === 'Ligar' ? 'Cadastro ligado.' : 'Cadastro desligado.' }).waitFor();
   // a função é reinstalada a cada volta: o router.refresh pode trocar a página
@@ -208,7 +208,7 @@ async function ligarOuDesligar(acao, esperado) {
       };
       return [...document.querySelectorAll(`${sel} tbody tr`)].some((tr) => tr.textContent?.trim().startsWith(r) && situacao(tr) === e);
     },
-    [ROTULO, esperado, SEL_CADASTROS],
+    [rotulo, esperado, SEL_CADASTROS],
   );
 }
 
@@ -309,14 +309,14 @@ const ROTULO_CLIENTE = 'Clientes';
 const LOTES = {};
 /** Os códigos de registro dos erros do lote P2 de Produtos e como a tela tem de mostrá-los (documento mascarado na API, 0097). */
 const REGISTROS_P2 = [
-  { gravado: '12345678901', tela: '***8901', codigo: 'campo_invalido', campo: 'nome' }, // CPF fictício
-  { gravado: '11.222.333/0001-81', tela: '***0181', codigo: 'referencia_ausente', campo: null }, // CNPJ fictício formatado
-  { gravado: 'PROD-0042', tela: 'PROD-0042', codigo: 'campo_obrigatorio', campo: 'preco' }, // código interno: sai como está
+  { gravado: '12345678901', tela: '***8901', codigo: 'campo_invalido', campo: 'nome', telaCampo: 'Nome', telaErro: 'Campo inválido' }, // CPF fictício
+  { gravado: '11.222.333/0001-81', tela: '***0181', codigo: 'referencia_ausente', campo: null, telaCampo: '—', telaErro: 'Referência ausente' }, // CNPJ fictício formatado
+  { gravado: 'PROD-0042', tela: 'PROD-0042', codigo: 'campo_obrigatorio', campo: 'preco', telaCampo: 'Preço', telaErro: 'Campo obrigatório' }, // código interno: sai como está
 ];
 /** O que nunca pode aparecer na janela: o documento inteiro, em qualquer formato. */
 const DOCUMENTOS_INTEIROS = ['12345678901', '123.456.789-01', '11.222.333/0001-81', '11222333000181'];
-/** O rótulo em português que a tela dá ao código e ao campo (`rotuloDoCodigoErro`/`rotuloDoCampoErro`, apps/web/src/lib/config/operacao-fdv.ts). */
-const legivel = (t) => (t === null ? '—' : ((x) => (x === '' ? t : x.charAt(0).toUpperCase() + x.slice(1)))(t.replace(/[_.[\]]+/g, ' ').trim()));
+// O rótulo em português de código e campo (`rotuloDoCodigoErro`/`rotuloDoCampoErro`, apps/web/src/lib/config/operacao-fdv.ts) é
+// conferido contra o texto escrito à mão na massa (`telaCampo`/`telaErro`, com acento e sigla), não contra uma cópia da função.
 
 let cookiePortal = null;
 /** GET de uma rota do portal na API, com a sessão do superadmin (uma por execução). */
@@ -521,7 +521,7 @@ async function conferirVerErros(janela, rotulo, lote, erros, imprimir) {
   erros.forEach((e, i) => {
     const [registro, campo, erro] = tela[i];
     exigir(registro === e.tela && corpo.erros[i].registro === e.tela, `erro ${i + 1}: Registro "${registro}" (API "${corpo.erros[i].registro}"), esperado "${e.tela}"`);
-    exigir(campo === legivel(e.campo) && erro === legivel(e.codigo), `erro ${i + 1}: Campo "${campo}", Erro "${erro}"`);
+    exigir(campo === e.telaCampo && erro === e.telaErro, `erro ${i + 1}: Campo "${campo}", Erro "${erro}" (esperado "${e.telaCampo}", "${e.telaErro}")`);
     exigir(!/_/.test(erro) && !/_/.test(campo), `erro ${i + 1}: código cru na tela (${campo} | ${erro})`);
   });
   const html = await janela.innerHTML();
@@ -758,8 +758,8 @@ try {
       { lote: 'C0', registros: 30, comErro: 0 },
     ]));
     await conferirVerErros(janela, ROTULO_CLIENTE, LOTES.C1, [
-      { tela: 'CLI-0007', codigo: 'campo_invalido', campo: 'cnpj' },
-      { tela: '***2100', codigo: 'referencia_ausente', campo: 'vendedor' },
+      { tela: 'CLI-0007', codigo: 'campo_invalido', campo: 'cnpj', telaCampo: 'CNPJ', telaErro: 'Campo inválido' },
+      { tela: '***2100', codigo: 'referencia_ausente', campo: 'vendedor', telaCampo: 'Vendedor', telaErro: 'Referência ausente' },
     ]);
     await fecharJanela(janela);
     await semEnviosAoFdv();
@@ -768,6 +768,16 @@ try {
   await passo('(p) T-0145a: prints 1366 e 390 (tela, Visualizar log e Ver erros) sem texto proibido nem rolagem horizontal', async () => {
     // Em 390 o menu lateral vira gaveta: a tela é aberta pela URL da empresa (já conferida pelo menu em abrirFdv), sem o menu.
     // O print sai antes da conferência (o defeito fica no print); os defeitos se juntam e o passo cai no fim, com o que transborda.
+    // Os 4 estados no print da tela (massa fictícia): Produtos "Com falha" (P2), Vendedores "Em dia" (lote limpo), Estoque "Enviando…"
+    // (lote em voo) e o resto "Desligado". Vendedores e Estoque são desligados no fim, para os passos seguintes seguirem como antes.
+    await gravarLote('V1', 'vendedor', 25, 8, 0);
+    await gravarLote('E1', 'estoque', 0, 40, 0, 'enviando');
+    await portal.reload();
+    await abrirFdv();
+    await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
+    await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
+    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com falha', linhas: '47 de 50', lotes: '1 lote' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote' } });
+    for (const s of ['Em dia', 'Com falha', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
     const defeitos = [];
     const conferir = async (onde) => {
       try {
@@ -807,6 +817,10 @@ try {
     } finally {
       await portal.setViewportSize(opcoes.viewport);
     }
+    await portal.reload();
+    await abrirFdv();
+    await ligarOuDesligar('Desligar', 'Desligado', 'Vendedores');
+    await ligarOuDesligar('Desligar', 'Desligado', 'Estoque');
     exigir(defeitos.length === 0, defeitos.join(' ; '));
   });
 
