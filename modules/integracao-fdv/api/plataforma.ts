@@ -18,7 +18,9 @@ import {
   ConfigurarIntegracaoPlataformaEntrada,
   DefinirCredencialPlataformaEntrada,
   EntidadeEnvioFdv,
+  ChaveIntegracaoCopiada,
   ErroApi,
+  ErroCifra,
   IntegracaoFdvPlataforma,
   LogCadastroFdvPlataforma,
   MENSAGEM_SEM_CREDENCIAL_FDV,
@@ -27,6 +29,8 @@ import {
   RespostaReprocessarFdv,
   UltimoSinalFdv,
   cifrarCampo,
+  decifrarCampo,
+  erroChaveSemCopia,
   definirPluginPlataforma,
   definirRotaPlataforma,
   erros,
@@ -168,9 +172,18 @@ export interface RepositorioPortalIntegracaoFdv {
   log(tx: Transacao, p: { tenant: string; entidade: EntidadeEnvioFdv }): Promise<InsumosLogPortal>;
   /** T-0131: só leitura, sem auditoria; os números da ligação ERP → Macuxi FDV, sem a situação do Contato. */
   ligacoes(tx: Transacao, tenant: string): Promise<InsumosLigacoesPortal>;
+  /** T-0143 (ADR 0024 §5.8, RN-CORE-42): a função audita a cópia (sem o valor) e devolve o cifrado da credencial ativa; sem ativa, `MXI01` (409). */
+  copiar(tx: Transacao, p: { tenant: string; request_id: string }): Promise<CifradoCopiavel>;
   /** T-0086 §3: marca para envio só falha e pendente; com lote em voo a função recusa (`MXI03`, 409). Audita. */
   reprocessar(tx: Transacao, p: { tenant: string; entidade: EntidadeEnvioFdv; request_id: string }): Promise<{ falhas: number; pendentes: number; pedido_em: Date | string }>;
 }
+
+/** O que a `portal_credencial_copiar` (0095) devolve: o cifrado (a chave mestra crua, versão em `chave_mestra_versao`) e nada mais. */
+export const CifradoCopiavel = z.object({ credencial_id: Uuid, chave_cifrada: z.instanceof(Buffer).nullable(), chave_mestra_versao: z.number().int().min(1) });
+export type CifradoCopiavel = z.infer<typeof CifradoCopiavel>;
+
+/** Caminho da rota de copiar (ADR 0024 §1; relativo a `/v1/plataforma`). Local até o SDK declarar `CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.copiar`. */
+export const CAMINHO_COPIAR_CREDENCIAL_FDV = '/empresas/:id/integracao-fdv/credencial/copiar';
 
 async function funcao<L>(tx: Transacao, sql: string, parametros: readonly unknown[]): Promise<L> {
   const [l] = await tx.consultar<{ r: L }>(sql, parametros);
@@ -224,6 +237,14 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
   },
   async ligacoes(tx, tenant) {
     return InsumosLigacoesPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_ligacoes($1::uuid) AS r', [tenant]));
+  },
+  async copiar(tx, p) {
+    const [l] = await tx.consultar<Record<string, unknown>>(
+      'SELECT credencial_id, chave_cifrada, chave_mestra_versao FROM integracao_fdv.portal_credencial_copiar($1::uuid, $2)',
+      [p.tenant, p.request_id],
+    );
+    if (!l) throw new Error('função do portal sem retorno');
+    return CifradoCopiavel.parse(l);
   },
   async reprocessar(tx, p) {
     return ResultadoReprocessarPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_reprocessar($1::uuid, $2, $3) AS r', [p.tenant, p.entidade, p.request_id]));
@@ -411,6 +432,31 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
           return { corpo: nada };
         }
         return { corpo: await repo.retomar(c.tx, { tenant, entidade, request_id: c.request_id }) };
+      },
+    }),
+    // ---- T-0143: copiar a chave (ADR 0024, RN-CORE-42). A apps/api confere sessão, perfil, senha e limite antes daqui. ----
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: CAMINHO_COPIAR_CREDENCIAL_FDV,
+      acao: 'plataforma.integracao_fdv.configurar',
+      confirmarSenha: true,
+      corpo: z.object({}).strict(),
+      async executar(c, { params }) {
+        const tenant = idDaRota(params);
+        if (!chaveIntegracao) throw CHAVE_AUSENTE();
+        exigirCredencial(await lerLicenciado(c.tx, tenant)); // licença (RN-CORE-02) e credencial ativa (409) antes do banco auditar
+        const r = await repo.copiar(c.tx, { tenant, request_id: c.request_id });
+        if (r.chave_cifrada === null) throw erroChaveSemCopia();
+        // a chave do FDV segue cifrada com a mestra crua (ADR 0024 §2.4); AAD = a empresa ALVO. Nunca vai a log nem a erro.
+        if (r.chave_mestra_versao !== versaoDaChave) throw CHAVE_AUSENTE();
+        let claro: string;
+        try {
+          claro = decifrarCampo({ chave: chaveIntegracao, tenantId: tenant, cifrado: r.chave_cifrada }).toString('utf8');
+        } catch (e) {
+          if (e instanceof ErroCifra) throw CHAVE_AUSENTE();
+          throw e;
+        }
+        return { corpo: ChaveIntegracaoCopiada.parse({ chave: claro }) };
       },
     }),
     // ---- T-0086: operação nas telas (Monitor, Log, Reprocessar) ----

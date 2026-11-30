@@ -2,10 +2,10 @@
  * Plugin de plataforma da Integração FDV (ADR 0013; T-0056) com o repositório dublê: as regras do domain, a cifra com a
  * empresa alvo no AAD, os erros do banco e a chave que nunca sai. O banco de verdade fica em `plataforma.db.test.ts`.
  */
-import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, MENSAGEM_SEM_CREDENCIAL_FDV, ENTIDADES_ENVIO_FDV, decifrarCampo, type ContextoPlataforma, type PluginPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, MENSAGEM_SEM_CREDENCIAL_FDV, ENTIDADES_ENVIO_FDV, cifrarCampo, decifrarCampo, type ContextoPlataforma, type PluginPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { MSG_SEM_LICENCA } from '../contracts';
-import { criarPluginPlataformaIntegracaoFdv, type EstadoPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
+import { CAMINHO_COPIAR_CREDENCIAL_FDV, criarPluginPlataformaIntegracaoFdv, type CifradoCopiavel, type EstadoPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const CRED = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +37,8 @@ const ligacoesBruto = (o: Partial<InsumosLigacoesPortal['contato']> = {}): Insum
 let ligacoesLido: InsumosLigacoesPortal = ligacoesBruto();
 let logBruto: InsumosLogPortal = { envios: [], erros: [], total_erros: 0, pausada_motivo: null };
 
+let copiavel: CifradoCopiavel | Error = { credencial_id: CRED, chave_cifrada: cifrarCampo({ chave: MESTRA, tenantId: TENANT, claro: CHAVE }), chave_mestra_versao: 1 };
+
 function dubleDoRepo(lido: EstadoPortal) {
   const chamadas: { fn: string; p: Record<string, unknown> }[] = [];
   const repo: RepositorioPortalIntegracaoFdv = {
@@ -49,6 +51,7 @@ function dubleDoRepo(lido: EstadoPortal) {
     async monitor() { chamadas.push({ fn: 'monitor', p: {} }); return monitorBruto; },
     async ligacoes(_tx, tenant) { chamadas.push({ fn: 'ligacoes', p: { tenant } }); return ligacoesLido; },
     async log(_tx, p) { chamadas.push({ fn: 'log', p }); return logBruto; },
+    async copiar(_tx, p) { chamadas.push({ fn: 'copiar', p }); if (copiavel instanceof Error) throw copiavel; return copiavel; },
     async reprocessar(_tx, p) { chamadas.push({ fn: 'reprocessar', p }); return { falhas: 2, pendentes: 3, pedido_em: new Date(AGORA) }; },
   };
   return { repo, chamadas, escritas: () => chamadas.filter((c) => c.fn !== 'ler') };
@@ -68,7 +71,7 @@ const LIGACOES = '/empresas/:id/integracao-fdv/ligacoes';
 const ENTRADA = { conector_id: 'erp-1', chave: CHAVE, ambiente: 'teste' };
 
 describe('plugin de plataforma da Integração FDV (T-0056)', () => {
-  it('ADR 0013 seção 2: declara as 10 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações)', () => {
+  it('ADR 0013 seção 2: declara as 11 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações)', () => {
     const p = criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: dubleDoRepo(estado()).repo });
     expect(p.rotas.map((r) => `${r.metodo} ${r.caminho} ${r.acao} ${r.idempotencia ?? '-'}`).sort()).toEqual([
       `GET ${C.ler} plataforma.integracao_fdv.ver -`,
@@ -81,6 +84,7 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       `GET ${C.log} plataforma.integracao_fdv.ver -`,
       `POST ${C.reprocessar} plataforma.integracao_fdv.operar obrigatoria`,
       `GET ${LIGACOES} plataforma.integracao_fdv.ver -`,
+      `POST ${CAMINHO_COPIAR_CREDENCIAL_FDV} plataforma.integracao_fdv.configurar -`,
     ].sort());
   });
 
@@ -371,5 +375,67 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       await expect(chamar(sem.p, 'GET', LIGACOES)).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02' });
       expect(sem.d.chamadas.map((c) => c.fn)).toEqual(['ler']);
     });
+  });
+});
+
+describe('copiar a chave do FDV (T-0143, ADR 0024, RN-CORE-42)', () => {
+  const COPIAR = CAMINHO_COPIAR_CREDENCIAL_FDV;
+  const plugin = (d = dubleDoRepo(estado()), mestra: Buffer | null = MESTRA) => ({ d, p: criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: mestra, repo: d.repo }) });
+  const original = copiavel;
+
+  it('RN-CORE-42: declara confirmarSenha, sem Idempotency-Key, na ação configurar (o perfil Consulta cai na apps/api)', () => {
+    const r = plugin().p.rotas.find((x) => x.caminho === COPIAR)!;
+    expect(r).toMatchObject({ metodo: 'POST', acao: 'plataforma.integracao_fdv.configurar', confirmarSenha: true });
+    expect(r.idempotencia).toBeUndefined();
+    expect(r.corpo!.safeParse({ senha: 'x' }).success).toBe(false); // a senha já saiu do corpo antes daqui
+  });
+
+  it('critério 8: decifra a chave guardada, com o AAD da empresa alvo, igual à original, e audita pela função do banco', async () => {
+    copiavel = original;
+    const { d, p } = plugin();
+    const r = await chamar(p, 'POST', COPIAR, { corpo: {} });
+    expect(r.corpo).toEqual({ chave: CHAVE });
+    expect(d.chamadas.find((c) => c.fn === 'copiar')!.p).toEqual({ tenant: TENANT, request_id: 'req-1' });
+  });
+
+  it('RN-CORE-42: cifrado nulo = 422 com "Troque uma vez para poder copiar depois."', async () => {
+    copiavel = { credencial_id: CRED, chave_cifrada: null, chave_mestra_versao: 1 };
+    await expect(chamar(plugin().p, 'POST', COPIAR, { corpo: {} })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-42', message: 'Troque uma vez para poder copiar depois.' });
+    copiavel = original;
+  });
+
+  it('ADR 0024 §2.5: sem chave mestra = 503 e o banco nem é chamado (nada auditado)', async () => {
+    const { d, p } = plugin(dubleDoRepo(estado()), null);
+    await expect(chamar(p, 'POST', COPIAR, { corpo: {} })).rejects.toMatchObject({ status: 503, codigo: 'CHAVE_INTEGRACAO_AUSENTE' });
+    expect(d.chamadas).toHaveLength(0);
+  });
+
+  it('RN-CORE-02: módulo não licenciado = 422 e a função que audita não é chamada', async () => {
+    const { d, p } = plugin(dubleDoRepo(estado({ modulo_licenciado: false })));
+    await expect(chamar(p, 'POST', COPIAR, { corpo: {} })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02', message: MSG_SEM_LICENCA });
+    expect(d.chamadas.some((c) => c.fn === 'copiar')).toBe(false);
+  });
+
+  it('sem credencial ativa = 409 (MENSAGEM_SEM_CREDENCIAL_FDV) e nada é copiado nem auditado', async () => {
+    const { d, p } = plugin(dubleDoRepo(estado({}, false)));
+    await expect(chamar(p, 'POST', COPIAR, { corpo: {} })).rejects.toMatchObject({ status: 409, message: MENSAGEM_SEM_CREDENCIAL_FDV });
+    expect(d.chamadas.some((c) => c.fn === 'copiar')).toBe(false);
+  });
+
+  it('erro do banco sobe cru (MXS13, MXI01) para o mapa da apps/api, sem ecoar a chave', async () => {
+    copiavel = Object.assign(new Error('MXI01'), { code: 'MXI01' });
+    await expect(chamar(plugin().p, 'POST', COPIAR, { corpo: {} })).rejects.toMatchObject({ code: 'MXI01' });
+    copiavel = original;
+  });
+
+  it('cifrado de outra empresa (AAD errado) ou versão de chave desconhecida = 503, sem a chave na mensagem', async () => {
+    copiavel = { credencial_id: CRED, chave_cifrada: cifrarCampo({ chave: MESTRA, tenantId: '33333333-3333-4333-8333-333333333333', claro: CHAVE }), chave_mestra_versao: 1 };
+    const e1 = await chamar(plugin().p, 'POST', COPIAR, { corpo: {} }).catch((e: unknown) => e);
+    expect(e1).toMatchObject({ status: 503 });
+    copiavel = { ...original as CifradoCopiavel, chave_mestra_versao: 2 };
+    const e2 = await chamar(plugin().p, 'POST', COPIAR, { corpo: {} }).catch((e: unknown) => e);
+    expect(e2).toMatchObject({ status: 503 });
+    expect(JSON.stringify([e1, e2])).not.toContain(CHAVE);
+    copiavel = original;
   });
 });
