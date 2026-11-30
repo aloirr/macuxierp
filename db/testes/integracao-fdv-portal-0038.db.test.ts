@@ -334,9 +334,9 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
       /evento de carga inicial/,
     );
     for (const [extra, padrao] of [
-      [`, ARRAY['titulo']`, /fora da F2 ou repetidas/],
-      [`, ARRAY['filial','filial']`, /fora da F2 ou repetidas/],
-      [`, ARRAY[NULL]::text[]`, /fora da F2 ou repetidas/],
+      [`, ARRAY['titulo']`, /fora da F2, repetidas ou nulas/],
+      [`, ARRAY['filial','filial']`, /fora da F2, repetidas ou nulas/],
+      [`, ARRAY[NULL]::text[]`, /fora da F2, repetidas ou nulas/],
       [`, ARRAY['filial'], 0`, /fora de 1 a 5000/],
       [`, ARRAY['filial'], 5001`, /fora de 1 a 5000/],
       [`, ARRAY['filial'], NULL`, /fora de 1 a 5000/],
@@ -461,10 +461,10 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     });
     const n = nAuditoria(A.id);
     for (const [args, padrao] of [
-      [`ARRAY['filial','filial'], 10`, /fora da F2 ou repetidas/],
-      [`ARRAY['titulo'], 10`, /fora da F2 ou repetidas/],
-      [`ARRAY['nao_existe'], 10`, /fora da F2 ou repetidas/],
-      [`NULL, 10`, /fora da F2 ou repetidas/],
+      [`ARRAY['filial','filial'], 10`, /fora da F2, repetidas ou nulas/],
+      [`ARRAY['titulo'], 10`, /fora da F2, repetidas ou nulas/],
+      [`ARRAY['nao_existe'], 10`, /fora da F2, repetidas ou nulas/],
+      [`NULL, 10`, /fora da F2, repetidas ou nulas/],
       [`ARRAY['filial'], 0`, /fora de 1 a 5000/],
       [`ARRAY['filial'], 5001`, /fora de 1 a 5000/],
     ] as const) {

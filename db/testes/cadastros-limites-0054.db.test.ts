@@ -18,7 +18,14 @@ import {
   rodarScript,
   verboso,
 } from './apoio.ts';
-import { fixtureEntrada, fixtureEntradaForma, fixtureModulos, fixturePlataforma, novoTenant } from './fixture.ts';
+import {
+  fixtureCatalogo,
+  fixtureEntrada,
+  fixtureEntradaForma,
+  fixtureModulos,
+  fixturePlataforma,
+  novoTenant,
+} from './fixture.ts';
 
 const MIGRACAO = '0054_cadastros_limites_hub.sql';
 const A = novoTenant('limites-0054');
@@ -29,6 +36,7 @@ const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 const ALARGADAS: readonly (readonly [string, string, number])[] = [
   ...[
     'carga_portal',
+    'catalogo_no', // 0096 (T-0146): nasce com 200
     'cest',
     'cest_ncm',
     'cfop',
@@ -52,6 +60,8 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'municipio',
     'ncm',
     'produto',
+    'produto_oferece_junto', // 0096 (T-0146): nasce com 200
+    'produto_referencia', // 0096 (T-0146): nasce com 200
     'produto_unidade',
     'tabela_oficial_versao',
     'tabela_preco',
@@ -104,7 +114,7 @@ UPDATE cadastros.condicao_pagamento SET forma_external_id = repeat('f', 64), for
     );
     // A 0054 e a carga das tabelas oficiais (cest, ncm, municipio... ganham linhas para o teste de cada tabela).
     expect(migrar(banco.conexao, { oficiais: true })).toContain(MIGRACAO);
-    executar(banco.conexao, fixtureEntrada(A) + fixtureEntradaForma(A));
+    executar(banco.conexao, fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A));
   }, 300_000);
 
   afterAll(() => {
