@@ -62,6 +62,8 @@ describe('rotas /v1/faturamento', () => {
       'GET /notas/:id/eventos faturamento.ver',
       'GET /notas/:id/xml faturamento.nota.emitir',
       'GET /notas/exportar faturamento.ver',
+      'GET /parametros/faturamento-e-nfe faturamento.parametro.gerir',
+      'GET /parametros/fiscal faturamento.parametro.gerir',
       'GET /pedidos-a-faturar faturamento.ver',
       'GET /pedidos-a-faturar/:id faturamento.ver',
       'GET /pedidos-a-faturar/exportar faturamento.ver',
@@ -82,6 +84,8 @@ describe('rotas /v1/faturamento', () => {
       'POST /titulos/:id/baixas faturamento.ver',
       'POST /titulos/:id/baixas/:baixa_id/estornar faturamento.ver',
       'PUT /filiais/:id/configuracao faturamento.ver',
+      'PUT /parametros/faturamento-e-nfe faturamento.parametro.gerir',
+      'PUT /parametros/fiscal faturamento.parametro.gerir',
     ]);
     expect(pode('leitura', 'faturamento.nota.emitir')).toBe(false);
     expect(pode('faturista', 'faturamento.nota.emitir')).toBe(true);

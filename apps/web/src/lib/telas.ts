@@ -73,11 +73,22 @@ export function segredoDeclarado(metodo: string, caminho: string, telas: readonl
 
 /** A leitura (GET) é a que algum descritor declarou para o diálogo de uma ação; devolve o schema que valida a resposta. */
 export function leituraDeclarada(caminho: string, telas: readonly TelaDescrita[] = Object.values(TELAS)): Leitura | undefined {
+  const { base, consulta } = partirConsulta(caminho);
   for (const t of telas) {
     for (const e of executoresDa(t)) {
-      const l = e.leituras?.find((x) => padraoDe(x.caminho).test(caminho));
+      // A consulta (`?busca=&cursor=`) só vale na leitura que a declara (`comConsulta`) e com os caracteres da lista fechada.
+      const l = e.leituras?.find((x) => padraoDe(x.caminho).test(base) && (consulta === '' || (x.comConsulta === true && CONSULTA_VALIDA.test(consulta))));
       if (l) return l;
     }
   }
   return undefined;
+}
+
+/** Querystring de leitura: letras, números e `_=&%.+-`, até 300 caracteres (sem `?`, `#`, `/` nem espaço). */
+export const CONSULTA_VALIDA = /^[A-Za-z0-9_=&%.+-]{0,300}$/;
+
+/** Separa o caminho da consulta (`/v1/x?y=1` → `/v1/x` e `y=1`); sem `?`, a consulta é vazia. */
+export function partirConsulta(caminho: string): { base: string; consulta: string } {
+  const i = caminho.indexOf('?');
+  return i < 0 ? { base: caminho, consulta: '' } : { base: caminho.slice(0, i), consulta: caminho.slice(i + 1) };
 }

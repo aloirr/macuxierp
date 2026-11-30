@@ -176,6 +176,12 @@ export interface RepoPedidos {
   travarCliente(chave: bigint): Promise<void>;
   /** `UPDATE numeracao SET proximo = proximo + 1 RETURNING` (T-0013 §4.4). */
   proximoNumero(): Promise<number>;
+  /** Contador atual (último usado + 1; 1 sem pedido). RN-PED-08: o número inicial novo não fica abaixo dele. */
+  contadorAtual(): Promise<number>;
+  /** Valores gravados da seção Vendas e pedido (`pedido.parametro`), por campo; o que falta é o padrão do contrato. */
+  lerParametrosVendas(): Promise<Record<string, unknown>>;
+  /** Grava só os campos que mudaram, no mesmo tenant da transação. */
+  gravarParametrosVendas(mudados: Readonly<Record<string, unknown>>): Promise<void>;
   /** Cria em `recebido`; `false` = o `external_id` já existia (RN-PED-01). */
   inserir(id: string, numero: number, p: NovoPedido): Promise<boolean>;
   porExternalId(externalId: string): Promise<PedidoGravado | null>;

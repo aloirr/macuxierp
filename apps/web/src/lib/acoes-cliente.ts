@@ -10,6 +10,7 @@ import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/config/senha/ac
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
 import { lerLogFdv as lerLogFdvBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv';
+import { buscarOpcoes as buscarOpcoesBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-busca';
 import { pedirEsqueciAction as pedirEsqueciBruta } from '@/app/login/esqueci';
 import { trocarSenhaBkoAction as trocarSenhaBkoBruta } from '@/app/senha/acoes';
 
@@ -22,6 +23,7 @@ export const pedirEsqueciAction = comVersao(() => pedirEsqueciBruta);
 export const lerLogFdv = comVersao(() => lerLogFdvBruta);
 export const ler = comVersao(() => lerBruta);
 export const escrever = comVersao(() => escreverBruta);
+export const buscarOpcoes = comVersao(() => buscarOpcoesBruta);
 export const entrarConfigAction = comVersao(() => entrarConfigBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);

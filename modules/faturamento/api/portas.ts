@@ -429,6 +429,20 @@ export interface ConfiguracaoFaturamento {
   definir(tx: Transacao, filial_id: string, ligada: boolean, usuario_id: string): Promise<void>;
   /** Leitura que NUNCA lança (tabela ainda inexistente, por exemplo): vale false e chama `avisar(motivo)`. O adaptador SQL usa SAVEPOINT para não abortar a transação. */
   lerBandeiraSegura(tx: Transacao, filial_id: string, avisar: (motivo: string) => void): Promise<boolean>;
+  /** Filiais com linha em `configuracao_filial` e o valor da bandeira (a parte `filiais` da seção `faturamento-e-nfe` dos Parâmetros, T-0152); filial sem linha vale desligada. */
+  listarBandeiras(tx: Transacao): Promise<{ filial_id: string; nfe_simulada: boolean }[]>;
+  /**
+   * Parâmetros por seção (ADR 0026): valores gravados em `faturamento.parametro` (chave `<seção>.<campo>`), por campo, sem o prefixo da seção. Campo sem linha viva fica de fora (= padrão do contrato).
+   * Só o que o administrador gravou; a regra de negócio e o padrão são do `domain`.
+   */
+  lerParametros(tx: Transacao, secao: string): Promise<Record<string, unknown>>;
+  /** Grava (upsert, uma linha viva por tenant e chave) os campos da seção; o mesmo valor não muda nada além do `updated_at`. */
+  gravarParametros(tx: Transacao, secao: string, campos: Readonly<Record<string, unknown>>): Promise<void>;
+  /**
+   * Os dois parâmetros que a emissão lê na hora do uso, crus: `faturamento-e-nfe.natureza_operacao` e `fiscal.cst_pis_cofins_simples`. Leitura que NUNCA lança (tabela ainda inexistente,
+   * por exemplo): devolve `{}` (= padrões de hoje) e chama `avisar(motivo)`. O adaptador SQL usa SAVEPOINT para não abortar a transação.
+   */
+  lerParametrosDaEmissaoSegura(tx: Transacao, avisar: (motivo: string) => void): Promise<{ natureza_operacao?: unknown; cst_pis_cofins_simples?: unknown }>;
 }
 
 /**

@@ -47,7 +47,9 @@ export function chaveIntegracaoDoAmbiente(env: Readonly<Record<string, string | 
  * muda depois de haver dado cifrado com ele (mudar = `@v2` e recifrar). A credencial do FDV (0007,
  * `integracao_fdv.credencial.chave_cifrada`) é anterior à regra e segue na chave mestra crua (versão 1), como o worker a abre.
  */
-export const FINALIDADES_SUBCHAVE = Object.freeze(['entrada.credencial.copia@v1'] as const);
+/** Finalidade do cifrado da chave da `/entrada` para o "Copiar chave" (ADR 0024 §2.3). */
+export const FINALIDADE_COPIA_ENTRADA = 'entrada.credencial.copia@v1';
+export const FINALIDADES_SUBCHAVE = Object.freeze([FINALIDADE_COPIA_ENTRADA] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 
 /** Sal fixo e público do HKDF: separa as subchaves do Macuxi ERP de qualquer outro uso da mesma chave. */

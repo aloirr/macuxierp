@@ -71,7 +71,8 @@ class RepoTabela<E extends { id: string }, D> implements RepoSimples<E, D> {
     const p: unknown[] = [];
     const w: string[] = [];
     const par = (v: unknown) => `$${p.push(v)}`;
-    if (!q.inativos) w.push('deleted_at IS NULL');
+    if (!q.inativos && !q.ids) w.push('deleted_at IS NULL'); // T-0150: com `ids` o inativo também volta
+    if (q.ids) w.push(`id = ANY(${par([...q.ids])}::uuid[])`);
     if (q.busca) w.push(`(${this.m.busca.map((c) => `${c} ILIKE ${par(`%${q.busca}%`)}`).join(' OR ')})`);
     if (q.filial_id && this.m.filtros?.filial) w.push(`filial_id = ${par(q.filial_id)}`);
     if (q.vendedor_id && this.m.filtros?.vendedor) w.push(`vendedor_id = ${par(q.vendedor_id)}`);
@@ -447,6 +448,11 @@ export function repositoriosSql(tx: Transacao): Repositorios {
           `SELECT tabela_preco_id, filial_id, produto_id, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE tabela_preco_id = $1 AND produto_id = ANY($2::uuid[]) AND filial_id = ANY($3::uuid[]) AND deleted_at IS NULL`,
           [tabelaId, [...produtoIds], [...filialIds]],
         ),
+      /** A tabela marcada como padrão, vigente ou não (parâmetro Vendas e pedido). */
+      async padrao() {
+        const r = await executar<TabelaPreco>(tx, `SELECT ${selecionar(colunasTabelaPreco)} FROM cadastros.tabela_preco WHERE padrao AND deleted_at IS NULL`);
+        return r[0] ?? null;
+      },
       /** No máximo uma por tenant: índice `tabela_preco_uma_padrao`. */
       async padraoEm(data: string) {
         const r = await executar<TabelaPreco>(
@@ -592,7 +598,25 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     },
   };
 
+  const parametros: Repositorios['parametros'] = {
+    async ler(secao) {
+      const l = await executar<{ campo: string; valor: unknown }>(
+        tx, `SELECT split_part(chave, '.', 2) AS campo, valor FROM cadastros.parametro WHERE split_part(chave, '.', 1) = $1 AND deleted_at IS NULL`, [secao],
+      );
+      return Object.fromEntries(l.map((x) => [x.campo, x.valor]));
+    },
+    async gravar(secao, campo, valor) {
+      await executar(
+        tx,
+        `INSERT INTO cadastros.parametro (tenant_id, chave, valor) VALUES (plataforma.tenant_atual(), $1, $2::jsonb)
+         ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO UPDATE SET valor = EXCLUDED.valor, updated_at = now()`,
+        [`${secao}.${campo}`, JSON.stringify(valor)],
+      );
+    },
+  };
+
   return {
+    parametros,
     filiais: Object.assign(tabela(mapaFilial), {
       async padrao() {
         const r = await executar(tx, `SELECT ${selecionar(mapaFilial)} FROM cadastros.filial WHERE padrao AND deleted_at IS NULL`);

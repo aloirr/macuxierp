@@ -1,7 +1,8 @@
 /**
  * "Copiar chave" da `/entrada/v1` no portal `/config` (T-0143, ADR 0024, RN-CORE-42, migração 0095) contra o PostgreSQL
  * migrado, com as dependências de produção (`appPgDeTeste`): gera → copia com a senha → autentica com a chave copiada
- * (critério 8); a ordem 401 → 403 → 400 → 429; o cifrado com a subchave da finalidade; trocar e revogar anulam a cópia;
+ * (critério 8); a senha errada (400; a ordem e o limite estão em confirmar-senha.test.ts); o `:id` em maiúsculas; o
+ * cifrado com a subchave da finalidade; trocar e revogar anulam a cópia (pelo HTTP);
  * chave sem cópia = 422 `RN-CORE-42`; sem chave mestra = 503. A chave e a senha nunca vão a log nem a auditoria.
  * Pepper e chave mestra gerados a cada execução (nenhum segredo fixo). Dados fictícios. Sem Postgres pula; com
  * MACUXI_PG_EXIGIR=1 falha.
@@ -16,7 +17,7 @@ import {
   CredencialEntradaCriada,
   decifrarCampo,
   derivarSubchave,
-  LIMITE_CONFIRMAR_SENHA,
+  FINALIDADE_COPIA_ENTRADA,
   MENSAGEM_SENHA_NAO_CONFERE,
   MENSAGEM_TROQUE_PARA_COPIAR,
   PREFIXO_ENTRADA,
@@ -45,12 +46,12 @@ describe.skipIf(!PG_DISPONIVEL)('copiar a chave da /entrada/v1 pelo /config (T-0
   let seq = 0;
 
   /** Superadmin novo por cenário: o limite de confirmação é por superadmin e por processo. */
-  async function entrarComo(perfil: 'superadmin' | 'consulta_equipe', a: FastifyInstance = app): Promise<{ id: string; token: string }> {
+  async function entrar(a: FastifyInstance = app): Promise<{ id: string; token: string }> {
     seq += 1;
     const email = `sa-copiar-${seq}@exemplo.invalid`;
     const r = await b.admin.query<{ id: string }>(
-      'INSERT INTO plataforma.superadmin (email, nome, senha_hash, deve_trocar_senha, ativo, perfil) VALUES ($1, $2, $3, false, true, $4) RETURNING id',
-      [email, `Equipe ${seq}`, await gerarHashSenha(SENHA, ARGON2_RAPIDO), perfil],
+      "INSERT INTO plataforma.superadmin (email, nome, senha_hash, deve_trocar_senha, ativo, perfil) VALUES ($1, $2, $3, false, true, 'superadmin') RETURNING id",
+      [email, `Equipe ${seq}`, await gerarHashSenha(SENHA, ARGON2_RAPIDO)],
     );
     const login = await a.inject({ method: 'POST', url: '/v1/plataforma/auth/entrar', remoteAddress: `10.9.1.${seq}`, headers: CSRF, payload: { email, senha: SENHA } });
     expect(login.statusCode, login.body).toBe(200);
@@ -69,8 +70,8 @@ describe.skipIf(!PG_DISPONIVEL)('copiar a chave da /entrada/v1 pelo /config (T-0
     app.inject({ method: 'GET', url: `${PREFIXO_ENTRADA}/cursores/vendedor`, headers: { authorization: `Bearer ${chave}`, [CABECALHO_CONECTOR_ID_ENTRADA]: conector } });
   const linhas = async (conector: string) =>
     (
-      await b.admin.query<{ cifrado: Buffer | null; versao: number; ativa: boolean }>(
-        'SELECT chave_cifrada AS cifrado, chave_mestra_versao AS versao, (substituida_em IS NULL AND revogada_em IS NULL) AS ativa FROM cadastros.entrada_credencial WHERE tenant_id = $1 AND conector_id = $2 ORDER BY created_at',
+      await b.admin.query<{ cifrado: Buffer | null; versao: number }>(
+        'SELECT chave_cifrada AS cifrado, chave_mestra_versao AS versao FROM cadastros.entrada_credencial WHERE tenant_id = $1 AND conector_id = $2 ORDER BY created_at',
         [A, conector],
       )
     ).rows;
@@ -91,13 +92,13 @@ describe.skipIf(!PG_DISPONIVEL)('copiar a chave da /entrada/v1 pelo /config (T-0
   });
 
   it('critério 8: gera → copia com a senha (no-store, auditada sem o valor) → autentica com a chave copiada', async () => {
-    const { id, token } = await entrarComo('superadmin');
+    const { id, token } = await entrar();
     const cred = await criarChave(app, token, 'erp-copiar-ponta');
 
     // o cifrado é da subchave da finalidade (AAD = tenant): abre com ela e não abre com a chave mestra crua
     const [linha] = await linhas('erp-copiar-ponta');
     expect(linha!.versao).toBe(1);
-    expect(decifrarCampo({ chave: derivarSubchave(MESTRA, 'entrada.credencial.copia@v1'), tenantId: A, cifrado: linha!.cifrado! }).toString('utf8')).toBe(cred.chave);
+    expect(decifrarCampo({ chave: derivarSubchave(MESTRA, FINALIDADE_COPIA_ENTRADA), tenantId: A, cifrado: linha!.cifrado! }).toString('utf8')).toBe(cred.chave);
     expect(() => decifrarCampo({ chave: MESTRA, tenantId: A, cifrado: linha!.cifrado! })).toThrow();
 
     const r = await copiar(app, token, 'erp-copiar-ponta', SENHA);
@@ -117,56 +118,41 @@ describe.skipIf(!PG_DISPONIVEL)('copiar a chave da /entrada/v1 pelo /config (T-0
     expect(auditoria[0]).not.toContain(cred.prefixo);
   });
 
-  it('ordem: 401 sem sessão → 403 Consulta (não gasta o limite) → 400 senha ausente (não conta) → 400 senha errada (não é falha de login) → 429 na 6ª, mesmo com a certa', async () => {
-    const adm = await entrarComo('superadmin');
-    await criarChave(app, adm.token, 'erp-copiar-ordem');
-    const cons = await entrarComo('consulta_equipe');
-
-    const semSessao = await copiar(app, null, 'erp-copiar-ordem', SENHA);
-    expect([semSessao.statusCode, semSessao.json().codigo]).toEqual([401, 'NAO_AUTENTICADO']);
-    const consulta = await copiar(app, cons.token, 'erp-copiar-ordem', SENHA);
-    expect([consulta.statusCode, consulta.json().codigo]).toEqual([403, 'PERFIL_SEM_PERMISSAO']);
-
-    // a Consulta não gastou o limite: o administrador ainda tem as 5 tentativas
-    for (const senha of [undefined, '']) {
-      const r = await copiar(app, adm.token, 'erp-copiar-ordem', senha);
-      expect([r.statusCode, r.json().codigo, r.json().campos]).toEqual([400, 'VALIDACAO', { senha: MENSAGEM_SENHA_NAO_CONFERE }]);
-    }
-    for (let i = 0; i < LIMITE_CONFIRMAR_SENHA.maximo - 1; i += 1) {
-      const r = await copiar(app, adm.token, 'erp-copiar-ordem', 'senha-errada-de-teste');
-      expect([r.statusCode, r.json().codigo, r.json().campos]).toEqual([400, 'VALIDACAO', { senha: MENSAGEM_SENHA_NAO_CONFERE }]);
-    }
-    const certa = await copiar(app, adm.token, 'erp-copiar-ordem', SENHA);
-    expect(certa.statusCode, certa.body).toBe(200);
-    const sexta = await copiar(app, adm.token, 'erp-copiar-ordem', SENHA);
-    expect([sexta.statusCode, sexta.json().codigo]).toEqual([429, 'MUITAS_TENTATIVAS']);
-    expect(Number(sexta.headers['retry-after'])).toBeGreaterThan(0);
-
-    // a senha errada não é falha de login: a conta não sobe a contagem nem trava
-    const [conta] = (await b.admin.query<{ falhas_login: number; bloqueado_ate: Date | null }>('SELECT falhas_login, bloqueado_ate FROM plataforma.superadmin WHERE id = $1', [adm.id])).rows;
-    expect(conta).toEqual({ falhas_login: 0, bloqueado_ate: null });
+  it('senha errada na rota real: 400 VALIDACAO em campos.senha, sem a chave e sem a senha no log (a ordem e o limite estão em confirmar-senha.test.ts)', async () => {
+    const { token } = await entrar();
+    await criarChave(app, token, 'erp-copiar-senha');
+    const r = await copiar(app, token, 'erp-copiar-senha', 'senha-errada-de-teste');
+    expect([r.statusCode, r.json().codigo, r.json().campos]).toEqual([400, 'VALIDACAO', { senha: MENSAGEM_SENHA_NAO_CONFERE }]);
     for (const l of logs) expect(l).not.toContain('senha-errada-de-teste');
   });
 
-  it('trocar anula a cópia da anterior e copia a nova; revogar anula; sem a ativa = 404', async () => {
-    const { token } = await entrarComo('superadmin');
+  it('o :id da rota em maiúsculas: cria e copia nos dois formatos (AAD com o tenant em minúsculas)', async () => {
+    const { token } = await entrar();
+    const r = await portal(app, token, 'POST', url(C.credencial, A.toUpperCase()), { conector_id: 'erp-copiar-maiusculas' });
+    expect(r.statusCode, r.body).toBe(201);
+    const { chave } = CredencialEntradaCriada.parse(r.json());
+    const [linha] = await linhas('erp-copiar-maiusculas');
+    expect(decifrarCampo({ chave: derivarSubchave(MESTRA, FINALIDADE_COPIA_ENTRADA), tenantId: A.toLowerCase(), cifrado: linha!.cifrado! }).toString('utf8')).toBe(chave);
+    for (const id of [A.toLowerCase(), A.toUpperCase()]) {
+      const c = await portal(app, token, 'POST', url(C.copiar, id), { conector_id: 'erp-copiar-maiusculas', senha: SENHA });
+      expect([c.statusCode, c.json().chave], c.body).toEqual([200, chave]);
+    }
+  });
+
+  it('trocar: a cópia devolve a nova; revogar: sem a ativa = 404', async () => {
+    const { token } = await entrar();
     const velha = await criarChave(app, token, 'erp-copiar-troca');
     const nova = await criarChave(app, token, 'erp-copiar-troca');
-    expect((await linhas('erp-copiar-troca')).map((l) => [l.ativa, l.cifrado === null])).toEqual([
-      [false, true],
-      [true, false],
-    ]);
     const r = await copiar(app, token, 'erp-copiar-troca', SENHA);
     expect([r.statusCode, r.json().chave]).toEqual([200, nova.chave]);
     expect(r.json().chave).not.toBe(velha.chave);
 
     expect((await portal(app, token, 'DELETE', `${url(C.credencial, A)}?conector_id=erp-copiar-troca`)).statusCode).toBe(200);
-    expect((await linhas('erp-copiar-troca')).every((l) => l.cifrado === null)).toBe(true);
     expect((await copiar(app, token, 'erp-copiar-troca', SENHA)).statusCode).toBe(404);
   });
 
   it('chave criada sem a chave mestra: 422 RN-CORE-42 sem auditoria; o servidor sem a chave mestra responde 503 ao copiar', async () => {
-    const { token } = await entrarComo('superadmin', semMestra);
+    const { token } = await entrar(semMestra);
     await criarChave(semMestra, token, 'erp-copiar-sem-copia');
     expect((await linhas('erp-copiar-sem-copia'))[0]!.cifrado).toBeNull();
     const antes = (await auditoriasCopia()).length;

@@ -24,3 +24,4 @@ export {
   type ModalidadeContingencia, type TabelaSvc, type EntradaContingencia, type ContingenciaDaNota, type NotaNaVolta, type TpEmisContingencia, type SituacaoPrazoEpec,
 } from './contingencia';
 export * from './nfe-producao';
+export * from './parametros';

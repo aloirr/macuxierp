@@ -15,7 +15,7 @@ import { TelaGenerica } from './tela-generica';
  */
 export async function JanelaDoCadastro({ tela, menu, rota, busca, perfil, acesso, fuso }: { tela: TelaLista; menu: readonly GrupoMenu[]; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   const cadastro = tela.cadastro;
-  if (!cadastro?.janela) return null;
+  if (!cadastro?.janela || cadastro.janelaPropria) return null;
   const alvo = alvoDaUrl(busca);
   if (!alvo) return null;
   // Permissão: quem não vê "+ Novo" nem Editar na lista também não abre a janela pela URL (a API revalida de qualquer jeito).
