@@ -1,0 +1,60 @@
+/**
+ * Rotas do sino na Plataforma (T-0153, RN-CORE-49): só superadministrador, pelo mesmo plugin de `/v1/plataforma/empresas*`
+ * (a ordem de checagem é a da apps/api; as funções `plataforma.notificacao_*` da 0101 gravam a auditoria com o
+ * `superadmin_id`, por isso nenhuma rota chama `auditar`). A API revalida com o domain antes de chamar o banco; a
+ * mensagem de recusa nunca repete o texto digitado. Nenhuma rota loga título, texto nem link.
+ */
+import { definirRotaPlataforma, erros, uuidDaRota, type RotaPlataforma } from '@macuxierp/platform-sdk';
+import { NotificacaoPublicar, PublicacoesConsulta } from '../contracts';
+import { avaliarPublicacao } from '../domain';
+import type { RepositorioPlataforma } from './plataforma';
+
+/**
+ * Ações da Plataforma para o sino. Pedido ao engenheiro-software (T-0153): `plataforma.notificacao.ver` e
+ * `plataforma.notificacao.publicar` em `ACOES_PLATAFORMA`. Enquanto isso, valem as ações de empresa (só superadmin).
+ */
+export const ACAO_PLATAFORMA_NOTIFICACAO_VER = 'plataforma.empresa.ver' as const;
+export const ACAO_PLATAFORMA_NOTIFICACAO_PUBLICAR = 'plataforma.empresa.criar' as const;
+
+export function rotasPlataformaNotificacoes(repo: RepositorioPlataforma): RotaPlataforma[] {
+  return [
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: '/notificacoes',
+      acao: ACAO_PLATAFORMA_NOTIFICACAO_VER,
+      consulta: PublicacoesConsulta,
+      async executar(c, { consulta }) {
+        return { corpo: await repo.listarNotificacoes(c.tx, { cursor: consulta.cursor, limite: consulta.limite }) };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: '/notificacoes',
+      acao: ACAO_PLATAFORMA_NOTIFICACAO_PUBLICAR,
+      corpo: NotificacaoPublicar,
+      idempotencia: 'obrigatoria',
+      async executar(c, { corpo }) {
+        const r = avaliarPublicacao(corpo);
+        if (!r.ok) {
+          const [primeira] = r.violacoes;
+          const campos = Object.fromEntries(r.violacoes.map((v) => [v.campo, v.mensagem]));
+          throw erros.regra(primeira?.rn ?? 'RN-CORE-49', primeira?.mensagem ?? 'Comunicado inválido', campos);
+        }
+        const empresas = await repo.publicarNotificacao(c.tx, { ...corpo, titulo: corpo.titulo.trim(), request_id: c.request_id });
+        // 0 empresa = a publicação já existia (idempotência pelo `publicacao_id`): nada mudou.
+        return { status: empresas > 0 ? 201 : 200, corpo: { publicacao_id: corpo.publicacao_id, empresas, repetida: empresas === 0 } };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'DELETE',
+      caminho: '/notificacoes/:publicacao_id',
+      acao: ACAO_PLATAFORMA_NOTIFICACAO_PUBLICAR,
+      async executar(c, { params }) {
+        const publicacao_id = uuidDaRota(params, 'publicacao_id');
+        const retiradas = await repo.retirarNotificacao(c.tx, { publicacao_id, request_id: c.request_id });
+        if (retiradas === 0) throw erros.naoEncontrado('Comunicado');
+        return { corpo: { publicacao_id, retiradas } };
+      },
+    }),
+  ];
+}

@@ -10,6 +10,7 @@
  * E-mail do 1º admin: mascarado no GET (pelo banco); o completo só no POST .../primeiro-admin/email, com no-store e sem idempotência (nada a guardar).
  */
 import { randomBytes } from 'node:crypto';
+import { rotasPlataformaNotificacoes } from './notificacoes-plataforma';
 import {
   AlterarModulosEntrada,
   CABECALHOS_SENHA_PROVISORIA,
@@ -39,6 +40,8 @@ import {
   EdicaoFicha,
   Id,
   MENSAGENS_BLOQUEIO_CNPJ,
+  type NotificacaoPublicar,
+  type NotificacaoPublicacao,
   PREFIXO_ROTAS_PLATAFORMA,
   ROTAS_FICHA,
   type MotivoBloqueioCnpj,
@@ -132,6 +135,15 @@ export interface RepositorioPlataforma {
   redefinirSenhaUsuario(tx: Transacao, p: { id: string; usuario: string; senha_hash: string; request_id: string }): Promise<ItemUsuarioBanco>;
   /** Inativar (reversível), Reativar e Excluir (deleted_at); no excluir, `situacao` = 'excluido'. */
   mudarSituacaoUsuario(tx: Transacao, p: { id: string; usuario: string; acao: AcaoSituacaoUsuario; request_id: string }): Promise<ItemUsuarioBanco | UsuarioExcluido>;
+  /**
+   * T-0153 (0101): `plataforma.notificacao_publicar` grava uma linha por empresa ativa (ou uma só) com o mesmo
+   * `publicacao_id` e devolve quantas empresas receberam; repetir o `publicacao_id` devolve 0 e não duplica.
+   */
+  publicarNotificacao(tx: Transacao, p: NotificacaoPublicar & { request_id: string }): Promise<number>;
+  /** `plataforma.notificacao_retirar`: marca `deleted_at` em todas as linhas da publicação; devolve quantas. 0 = não existe ou já retirada. */
+  retirarNotificacao(tx: Transacao, p: { publicacao_id: string; request_id: string }): Promise<number>;
+  /** `plataforma.notificacoes_listar`: uma linha por publicação, da mais nova para a mais antiga; o cursor é texto do banco. */
+  listarNotificacoes(tx: Transacao, p: { cursor?: string; limite: number }): Promise<{ itens: NotificacaoPublicacao[]; proximo_cursor: string | null }>;
 }
 
 /** Porta de consulta de CNPJ dos cadastros (`ConsultaCnpjParaCore`, RF-CAD-02), declarada de forma estrutural: a apps/api liga uma na outra. */
@@ -545,6 +557,7 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
     rotaSituacaoUsuario('inativar'),
     rotaSituacaoUsuario('reativar'),
     rotaSituacaoUsuario('excluir'),
+    ...rotasPlataformaNotificacoes(repo),
   ]);
 
   /** RN-CORE-40: ao menos uma filial, e só filiais vivas desta empresa (a lista da 0086 já filtra tenant e excluídas). */

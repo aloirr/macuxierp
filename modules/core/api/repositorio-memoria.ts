@@ -13,8 +13,10 @@ import type {
   PatchUsuario,
   NovoCertificado,
   NovoUsuario,
+  LinhaNotificacao,
   RepositorioCore,
 } from './portas';
+import { paginarNotificacoes } from '../domain/notificacoes';
 
 export class RepositorioCoreMemoria implements RepositorioCore {
   empresaLinha: LinhaEmpresa | null = null;
@@ -28,6 +30,10 @@ export class RepositorioCoreMemoria implements RepositorioCore {
   emailsEmOutrasContas = new Set<string>();
   arquivos = new Map<string, string>();
   parametrosLinhas = new Map<string, unknown>();
+  /** T-0153: `leituras` = `${usuario_id}:${notificacao_id}`. */
+  notificacoesLinhas: Omit<LinhaNotificacao, 'lida'>[] = [];
+  notificacoesRetiradas = new Set<string>();
+  leituras = new Set<string>();
 
   async empresa(): Promise<LinhaEmpresa | null> {
     return this.empresaLinha;
@@ -165,5 +171,26 @@ export class RepositorioCoreMemoria implements RepositorioCore {
   async gravarParametro(_tx: Transacao, chave: string, valor: unknown): Promise<string> {
     this.parametrosLinhas.set(chave, valor);
     return `00000000-0000-4000-8000-${String(this.parametrosLinhas.size).padStart(12, '0')}`;
+  }
+
+  private notificacoesVivas() {
+    return this.notificacoesLinhas.filter((n) => !this.notificacoesRetiradas.has(n.id));
+  }
+  async notificacoes(_tx: Transacao, f: { usuario_id: string; cursor: { publicado_em: Date; id: string } | null; limite: number }): Promise<LinhaNotificacao[]> {
+    const linhas = this.notificacoesVivas().map((n) => ({ ...n, lida: this.leituras.has(`${f.usuario_id}:${n.id}`) }));
+    return paginarNotificacoes(linhas, f.cursor, f.limite).itens;
+  }
+  async contarNotificacoesNaoLidas(_tx: Transacao, usuarioId: string): Promise<number> {
+    return this.notificacoesVivas().filter((n) => !this.leituras.has(`${usuarioId}:${n.id}`)).length;
+  }
+  async marcarNotificacaoLida(_tx: Transacao, p: { id: string; usuario_id: string }): Promise<boolean> {
+    if (!this.notificacoesVivas().some((n) => n.id === p.id)) return false;
+    this.leituras.add(`${p.usuario_id}:${p.id}`);
+    return true;
+  }
+  async marcarNotificacoesLidas(_tx: Transacao, p: { usuario_id: string }): Promise<number> {
+    const novas = this.notificacoesVivas().filter((n) => !this.leituras.has(`${p.usuario_id}:${n.id}`));
+    for (const n of novas) this.leituras.add(`${p.usuario_id}:${n.id}`);
+    return novas.length;
   }
 }
