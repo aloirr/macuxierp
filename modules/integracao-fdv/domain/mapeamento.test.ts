@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { VendedorHub } from '../contracts';
+import { HUB_VENDEDOR_HIERARQUIA } from './bandeiras';
 import {
   quantidade4,
   filiaisComCodigoRepetido,
@@ -103,6 +105,39 @@ describe('A-04 sigla da medida (RN-CORE-19 do FDV)', () => {
       expect(validarRegistro(produto, () => true)).toEqual({ external_id: produto.external_id, codigo: 'campo_invalido', campo: 'unidade' });
       expect(validarRegistro(unidades[0]!, () => true)).toEqual({ external_id: U(3), codigo: 'campo_invalido', campo: 'unidade' });
     }
+  });
+});
+
+describe('T-0151 ADR 0025 §5.5: supervisor e gerente do vendedor no Hub (bandeira desligada por padrão)', () => {
+  const base = { id: U(5), codigo: 'V1', nome: 'Ana', filial_id: U(1), usuario_id: U(9), inativo: false };
+  const hier = { supervisor: { id: U(30), nome: 'Sol', external_id: 'SUP-1' }, gerente: { id: U(31), nome: 'Gil', external_id: null } };
+  const ligada = { hierarquia: true };
+
+  it('RN-CAD-21: a bandeira HUB_VENDEDOR_HIERARQUIA nasce desligada', () => {
+    expect(HUB_VENDEDOR_HIERARQUIA).toBe(false);
+  });
+
+  it('RN-CAD-21: desligada, a linha é idêntica à de hoje (com ou sem hierarquia no evento)', () => {
+    const hoje = { external_id: U(5), ativo: true, nome: 'Ana', filial_external_id: U(1) };
+    expect(mapearVendedor({ ...base, ...hier }, EM).payload).toEqual(hoje);
+    expect(mapearVendedor({ ...base, ...hier }, EM, { hierarquia: false }).payload).toEqual(hoje);
+    expect(mapearVendedor({ ...base, ...hier }, EM, { hierarquia: false }).hash).toBe(mapearVendedor(base, EM).hash);
+  });
+
+  it('RN-CAD-21: ligada, leva a chave do Hub do usuário (external_id ?? id) e o nome', () => {
+    const r = mapearVendedor({ ...base, ...hier }, EM, ligada);
+    expect(r.payload).toMatchObject({ supervisor: { external_id: 'SUP-1', nome: 'Sol' }, gerente: { external_id: U(31), nome: 'Gil' } });
+    expect(validarRegistro(r, () => true)).toBeNull();
+  });
+
+  it('RN-CAD-21: ligada e sem superior, os campos saem omitidos', () => {
+    const r = mapearVendedor({ ...base, supervisor: null, gerente: null }, EM, ligada);
+    expect(r.payload).toEqual({ external_id: U(5), ativo: true, nome: 'Ana', filial_external_id: U(1) });
+  });
+
+  it('o contrato VendedorHub aceita os campos como opcionais e a linha antiga continua válida', () => {
+    expect(VendedorHub.safeParse({ external_id: 'V', ativo: true, nome: 'Ana' }).success).toBe(true);
+    expect(VendedorHub.safeParse({ external_id: 'V', ativo: true, nome: 'Ana', supervisor: { external_id: 'S', nome: 'Sol' } }).success).toBe(true);
   });
 });
 
