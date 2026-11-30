@@ -1,6 +1,19 @@
 /** Apoio comum dos e2e (`bko-cadastro.mjs`, `portal-integracao.mjs`, `render-telas.mjs`, `menu-acoes.mjs`) e dos servidores que eles usam (`api-real.ts`, `apoio-api.ts`). */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+/**
+ * Base do portal da plataforma (superadmin) no web: ÚNICO ponto de troca dos e2e e dos testes estáticos de `tests/`.
+ * Até a T-0152 o portal mora em `apps/web/src/app/config` (URL `/config/*`); o PR do engenheiro-apps da T-0152 o move para
+ * `apps/web/src/app/plataforma` (URL `/plataforma/*`, cookie `mx_config` com `Path=/plataforma`, 308 de `/config/*`).
+ * O valor sai da pasta que existir no checkout (vale antes e depois daquele PR, sem edição); `MACUXI_E2E_PORTAL=/plataforma`
+ * (ou `/config`) força o prefixo, por exemplo num ensaio contra um web publicado. Quando a pasta antiga sumir de vez,
+ * troque a detecção por `'/plataforma'` aqui.
+ */
+export const PORTAL =
+  process.env.MACUXI_E2E_PORTAL || (existsSync(new URL('../../apps/web/src/app/plataforma', import.meta.url)) ? '/plataforma' : '/config');
+/** Pasta do portal relativa à raiz do repositório (`apps/web/src/app/config` ou `apps/web/src/app/plataforma`). */
+export const PASTA_DO_PORTAL = `apps/web/src/app${PORTAL}`;
 
 /**
  * Página do BKO lida do descritor do módulo (`modules/<modulo>/web/paginas.ts`), pelo `id`: devolve `{ menu, titulo, rota }`.
@@ -168,14 +181,15 @@ export async function abrirItemDoMenu(pagina, href) {
   await link.click();
 }
 
-/** Contexto de cada URL: sem sessão (telas de entrada), BKO (administrador do tenant) ou portal /config (superadmin). */
+/** Contexto de cada URL: sem sessão (telas de entrada), BKO (administrador do tenant) ou portal `PORTAL` (superadmin). */
 const SEM_SESSAO = new Set(['/login', '/config/entrar']);
-const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : url.startsWith('/config') ? 'portal' : 'bko');
+const ehDoPortal = (url) => url === PORTAL || url.startsWith(`${PORTAL}/`);
+const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : ehDoPortal(url) ? 'portal' : 'bko');
 
 /**
  * Lista das telas do web, sem lista à mão (X-6 e T-0099): todo `page.tsx` de apps/web/src/app vira uma URL; o
- * `[modulo]/[...pagina]` do shell abre cada rota de `PAGINAS_REGISTRADAS`; `/config/empresas/[id]` abre a empresa de teste
- * (as abas saem de `abasDaEmpresa`); `/config/acesso/[id]` abre o superadmin do e2e (`membroEquipe`). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
+ * `[modulo]/[...pagina]` do shell abre cada rota de `PAGINAS_REGISTRADAS`; `<PORTAL>/empresas/[id]` abre a empresa de teste
+ * (as abas saem de `abasDaEmpresa`); `<PORTAL>/acesso/[id]` abre o superadmin do e2e (`membroEquipe`). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
  * `api-render-telas.ts`.
  */
 /** UUID fictício de membro da equipe, se o JSON não trouxer o superadmin (`membroEquipe`): a tela abre com "Usuário não encontrado". */
@@ -187,10 +201,10 @@ export function urlsDasTelas(dados) {
     const molde = `/${segs.join('/')}`;
     if (molde === '/[modulo]/[...pagina]') {
       for (const t of dados.telas) urls.push({ url: t.url, origem: `PAGINAS_REGISTRADAS ${t.rota}`, comParametro: t.comParametro });
-    } else if (molde === '/config/empresas/[id]') {
-      urls.push({ url: `/config/empresas/${dados.empresa.id}`, origem: 'page.tsx /config/empresas/[id]', abas: true });
-    } else if (molde === '/config/acesso/[id]') {
-      urls.push({ url: `/config/acesso/${dados.membroEquipe?.id ?? MEMBRO_FICTICIO}`, origem: 'page.tsx /config/acesso/[id]' });
+    } else if (molde === `${PORTAL}/empresas/[id]`) {
+      urls.push({ url: `${PORTAL}/empresas/${dados.empresa.id}`, origem: `page.tsx ${molde}`, abas: true });
+    } else if (molde === `${PORTAL}/acesso/[id]`) {
+      urls.push({ url: `${PORTAL}/acesso/${dados.membroEquipe?.id ?? MEMBRO_FICTICIO}`, origem: `page.tsx ${molde}` });
     } else if (segs.some((s) => s.startsWith('['))) {
       throw new Error(`page.tsx com segmento dinâmico sem valor no e2e: ${molde} (ensine o tests/e2e/apoio-e2e.mjs a abrir esta tela)`);
     } else urls.push({ url: molde, origem: `page.tsx ${molde}` });
