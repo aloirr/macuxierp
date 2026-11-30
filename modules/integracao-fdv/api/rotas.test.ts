@@ -7,7 +7,7 @@ describe('plugin de rotas do integracao-fdv (BKO só leitura, ADR 0013 seção 6
   const plugin = criarPluginIntegracaoFdv();
   const rotas = plugin.rotas.map((r) => `${r.metodo} ${r.caminho} ${r.acao}`);
 
-  it('RN-CORE-02: declara só as rotas de leitura, todas com a ação integracao-fdv.ver', () => {
+  it('RN-CORE-02: declara as rotas de leitura (integracao-fdv.ver) e os parâmetros por seção (integracao-fdv.parametro.gerir, T-0152)', () => {
     expect(rotas.sort()).toEqual(
       [
         'GET /monitor integracao-fdv.ver',
@@ -22,6 +22,11 @@ describe('plugin de rotas do integracao-fdv (BKO só leitura, ADR 0013 seção 6
         // T-0086: Log por cadastro (completo, do administrador da empresa) e o CSV dos erros
         'GET /entidades/:entidade/log integracao-fdv.ver',
         'GET /entidades/:entidade/log.csv integracao-fdv.ver',
+        // T-0152 (ADR 0026): Parâmetros › Integração e Fiscal, só do administrador
+        'GET /parametros/integracao integracao-fdv.parametro.gerir',
+        'PUT /parametros/integracao integracao-fdv.parametro.gerir',
+        'GET /parametros/fiscal integracao-fdv.parametro.gerir',
+        'PUT /parametros/fiscal integracao-fdv.parametro.gerir',
       ].sort(),
     );
   });
@@ -30,7 +35,11 @@ describe('plugin de rotas do integracao-fdv (BKO só leitura, ADR 0013 seção 6
     for (const escrita of ['PUT /credencial', 'POST /credencial/testar', 'PUT /configuracao', 'POST /entidades/:entidade/carga-completa', 'POST /entidades/:entidade/retomar']) {
       expect(plugin.rotas.some((r) => `${r.metodo} ${r.caminho}` === escrita), escrita).toBe(false);
     }
-    expect(plugin.rotas.every((r) => r.metodo === 'GET')).toBe(true);
+    // a única escrita do tenant são os dois PUT dos parâmetros (T-0152), com a ação própria
+    expect(plugin.rotas.filter((r) => r.metodo !== 'GET').map((r) => `${r.metodo} ${r.caminho} ${r.acao}`).sort()).toEqual([
+      'PUT /parametros/fiscal integracao-fdv.parametro.gerir',
+      'PUT /parametros/integracao integracao-fdv.parametro.gerir',
+    ]);
   });
 });
 
