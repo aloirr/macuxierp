@@ -156,8 +156,8 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     )) {
       lote[r.chave] = r.id;
     }
-    // Erros do lote a4 (A): CPF, CNPJ formatado, código interno, 12 dígitos (não é documento), sem registro, excluído e
-    // resolvido. 205 erros no a1 (limite de 200). Um erro no b1 (B).
+    // Erros do lote a4 (A): CPF, CNPJ formatado, código interno, 12 dígitos (mascarado também), sem registro, excluído e
+    // resolvido. Bordas da máscara no a8 (RD-2800). 205 erros no a1 (limite de 200). Um erro no b1 (B).
     executar(
       banco.conexao,
       `INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo, resolvido_em, deleted_at) VALUES
@@ -168,6 +168,15 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
   ('${A.id}', '${lote.a4}', 1, 'hub', 'produto', '12.345.678/0001-99', 'referencia_ausente', NULL, NULL, NULL),
   ('${A.id}', '${lote.a4}', 4, 'hub', 'produto', '98765432100', 'campo_invalido', 'nome', NULL, now()),
   ('${A.id}', '${lote.a4}', 5, 'hub', 'produto', '11222333000181', 'campo_invalido', 'nome', now(), NULL);
+INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo) VALUES
+  ('${A.id}', '${lote.a8}', 0, 'hub', 'cliente', '2345678901', 'campo_invalido', 'cpf'),
+  ('${A.id}', '${lote.a8}', 1, 'hub', 'cliente', '1222333000181', 'campo_invalido', 'cnpj'),
+  ('${A.id}', '${lote.a8}', 2, 'hub', 'cliente', 'CPF 12345678901', 'campo_invalido', 'cpf'),
+  ('${A.id}', '${lote.a8}', 3, 'hub', 'cliente', '11222333000181-matriz', 'campo_invalido', 'cnpj'),
+  ('${A.id}', '${lote.a8}', 4, 'hub', 'cliente', '123.456.789-01', 'campo_invalido', 'cpf'),
+  ('${A.id}', '${lote.a8}', 5, 'hub', 'cliente', 'P-0001', 'campo_invalido', 'nome'),
+  ('${A.id}', '${lote.a8}', 6, 'hub', 'cliente', 'C-12345678', 'campo_invalido', 'nome'),
+  ('${A.id}', '${lote.a8}', 7, 'hub', 'cliente', 'C-123456789', 'campo_invalido', 'nome');
 INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo)
   SELECT '${A.id}', '${lote.a1}', i, 'hub', 'produto', 'P-' || i, 'campo_invalido', 'nome' FROM generate_series(0, 204) i;
 INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo)
@@ -251,12 +260,30 @@ INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, 
       { registro: '***8901', codigo: 'campo_invalido', campo: 'nome' },
       { registro: '***0199', codigo: 'referencia_ausente', campo: null },
       { registro: 'SKU-001', codigo: 'campo_obrigatorio', campo: 'sku' },
-      { registro: '900000000012', codigo: 'campo_invalido', campo: 'preco' },
+      { registro: '***0012', codigo: 'campo_invalido', campo: 'preco' },
       { registro: null, codigo: 'lote_invalido', campo: null },
       { registro: '***0181', codigo: 'campo_invalido', campo: 'nome' },
     ]);
     const texto = JSON.stringify(r);
-    for (const p of ['12345678901', '0001-99', '98765432100', '11222333000181', 'registro_external_id', 'payload']) {
+    for (const p of ['12345678901', '0001-99', '98765432100', '11222333000181', '900000000012', 'registro_external_id', 'payload']) {
+      expect({ p, achou: texto.includes(p) }).toEqual({ p, achou: false });
+    }
+  });
+
+  it('(f2) portal_lote_erros: 9 ou mais dígitos no total = *** + 4 últimos, com prefixo, sufixo ou máscara; até 8 sai como está (RD-2800)', () => {
+    const r = loteErros(A.id, lote.a8 ?? '');
+    expect(r.erros.map((e) => e.registro)).toEqual([
+      '***8901', // CPF de 10 dígitos (zero à esquerda perdido)
+      '***0181', // CNPJ de 13 dígitos
+      '***8901', // "CPF 12345678901"
+      '***0181', // sufixo "-matriz"
+      '***8901', // formatado 123.456.789-01
+      'P-0001', // código curto
+      'C-12345678', // 8 dígitos: o limite, sai como está
+      '***6789', // 9 dígitos: mascarado
+    ]);
+    const texto = JSON.stringify(r);
+    for (const p of ['2345678901', '1222333000181', 'CPF', 'matriz', '123.456', '123456789']) {
       expect({ p, achou: texto.includes(p) }).toEqual({ p, achou: false });
     }
   });

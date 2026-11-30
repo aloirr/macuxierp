@@ -17,10 +17,11 @@
 -- - portal_lote_erros(uuid, uuid): o detalhe de UM lote da empresa ("Ver erros" do Visualizar log): {lote {id, entidade,
 --   em, registros, com_erro} (registros e com_erro como no portal_log), total_erros, erros [até 200, por indice e origem:
 --   {registro, codigo, campo}]}, só lote_erro não excluído (resolvido ou não). Lote de outra empresa, excluído ou
---   inexistente = P0002 (não diz se existe). O registro é o registro_external_id MASCARADO aqui mesmo: valor só de dígitos
---   (aceita . - / e espaço da máscara) com 11 ou 14 dígitos (CPF ou CNPJ) vira '***' || os 4 últimos dígitos; o resto
---   (código interno) sai como está. Emenda à ADR 0013 (T-0145a): o código do registro só neste detalhe; nunca nome, valor
---   de campo, payload nem fonte_refs. Só leitura, sem trava nem auditoria.
+--   inexistente = P0002 (não diz se existe). O registro é o registro_external_id MASCARADO aqui mesmo: conta-se os dígitos
+--   do valor inteiro (fora . - / espaço e qualquer prefixo ou sufixo); com 9 ou mais dígitos (CPF, CNPJ, mesmo sem o
+--   zero à esquerda, ou com "CPF " na frente) vira '***' || os 4 últimos dígitos, nunca o texto original; com até 8
+--   dígitos (código interno curto, ex.: P-0001) sai como está (RD-2800). Emenda à ADR 0013 (T-0145a): o código do
+--   registro só neste detalhe; nunca nome, valor de campo, payload nem fonte_refs. Só leitura, sem trava nem auditoria.
 -- Barreiras da 0055: sem sessão de superadmin MXS01 (exigir_superadmin); empresa inexistente P0002 (portal_empresa, que
 -- vale para qualquer empresa visível na leitura).
 
@@ -165,8 +166,7 @@ BEGIN
       SELECT coalesce(jsonb_agg(jsonb_build_object('registro', x.registro, 'codigo', x.codigo, 'campo', x.campo)
                ORDER BY x.indice, x.origem), '[]'::jsonb)
         FROM (SELECT e.indice, e.origem, e.codigo::text AS codigo, e.campo,
-                     CASE WHEN e.registro_external_id ~ '^[0-9][0-9./ -]*$'
-                           AND length(regexp_replace(e.registro_external_id, '[^0-9]', '', 'g')) IN (11, 14)
+                     CASE WHEN length(regexp_replace(e.registro_external_id, '[^0-9]', '', 'g')) >= 9
                           THEN '***' || right(regexp_replace(e.registro_external_id, '[^0-9]', '', 'g'), 4)
                           ELSE e.registro_external_id END AS registro
                 FROM integracao_fdv.lote_erro e
@@ -176,7 +176,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION integracao_fdv.portal_lote_erros(uuid, uuid) IS
-  'Portal /config (0097): o "Ver erros" de um lote da empresa visível (lote de outra empresa, excluído ou inexistente = P0002, sem dizer se existe): {lote {id, entidade, em ISO UTC, registros, com_erro}, total_erros, erros [até 200 por indice: {registro, codigo, campo}]}, só lote_erro não excluído. O registro é o registro_external_id mascarado na função: só dígitos (com . - / e espaço) com 11 ou 14 dígitos = *** + 4 últimos; nunca nome, valor de campo, payload nem fonte_refs (emenda à ADR 0013, T-0145a). O motivo em português sai do catálogo (código e campo) na tela. Sem trava nem auditoria. Só macuxierp_config. T-0145a.';
+  'Portal /config (0097): o "Ver erros" de um lote da empresa visível (lote de outra empresa, excluído ou inexistente = P0002, sem dizer se existe): {lote {id, entidade, em ISO UTC, registros, com_erro}, total_erros, erros [até 200 por indice: {registro, codigo, campo}]}, só lote_erro não excluído. O registro é o registro_external_id mascarado na função: valor com 9 ou mais dígitos no total (fora . - / espaço, prefixo e sufixo) = *** + 4 últimos dígitos, nunca o texto original; até 8 dígitos (código curto) sai como está; nunca nome, valor de campo, payload nem fonte_refs (emenda à ADR 0013, T-0145a). O motivo em português sai do catálogo (código e campo) na tela. Sem trava nem auditoria. Só macuxierp_config. T-0145a.';
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Privilégios: nada para PUBLIC; só macuxierp_config (o GRANT USAGE no schema é da 0038).
