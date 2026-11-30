@@ -72,7 +72,7 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     expect(seguir(antiga)).toBe(nova);
   });
   it('o que não mudou de lugar não redireciona (pedido, cadastros e o /config do time)', () => {
-    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/cadastros/equipe', '/config', '/config/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
+    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/cadastros/equipe', '/plataforma', '/plataforma/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
   });
 });
 

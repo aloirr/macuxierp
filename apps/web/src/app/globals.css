@@ -79,7 +79,7 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tabela-rolavel { overflow-x: auto; max-width: 100%; }
 /* Sinal de rolagem horizontal (T-0050): sombra nas bordas que ainda têm conteúdo escondido; some quando a tabela cabe. */
-.tabela-rolavel.com-sinal-rolagem { background: linear-gradient(to right, var(--mx-cor-branco) 30%, transparent) left center / 24px 100% no-repeat local, linear-gradient(to left, var(--mx-cor-branco) 30%, transparent) right center / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.22), transparent) left center / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.22), transparent) right center / 10px 100% no-repeat scroll; }
+.tabela-rolavel.com-sinal-rolagem { background: linear-gradient(to right, var(--mx-cor-branco) 30%, transparent) left center / 24px 100% no-repeat local, linear-gradient(to left, var(--mx-cor-branco) 30%, transparent) right center / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--mx-cor-sinal-rolagem), transparent) left center / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--mx-cor-sinal-rolagem), transparent) right center / 10px 100% no-repeat scroll; }
 /* Se a tabela ainda não couber, a coluna de ações (ex.: "Emitir nota") fica fixa à direita, com fundo e divisória por token; nenhuma coluna é cortada. */
 .tabela-rolavel.com-acoes th:last-child, .tabela-rolavel.com-acoes td:last-child { position: sticky; right: 0; background: var(--mx-cor-branco); border-left: 1px solid var(--mx-cor-borda-tabela); }
 .tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-nevoa); }
@@ -271,6 +271,13 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .casca > .lateral { display: none; }
   .casca[data-menu-aberto] > .lateral { display: block; }
   .conta-menu { display: block; }
+}
+/* T-0152 (SIM-MENU, 390 px): o menu abre numa gaveta sob o topo (52 px), por cima da página, com o véu do packages/ui em volta; itens de 44 px.
+   Fixa e rolável por dentro; o véu começa abaixo do topo (o topo nunca escurece). Fecha pelo botão, por Esc e ao navegar (botao-menu.tsx). */
+@media (max-width: 800px) {
+  .casca > .topo { height: 52px; padding-block: 4px; box-sizing: border-box; }
+  .casca[data-menu-aberto] > .lateral { position: fixed; top: var(--altura-topo, 52px); bottom: 0; left: 0; z-index: 40; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--mx-sombra-flutuante); }
+  .casca[data-menu-aberto]::after { content: ''; position: fixed; inset: var(--altura-topo, 52px) 0 0 0; z-index: 30; background: var(--mx-cor-veu); }
 }
 
 /* Tabelas da Integração FDV (T-0056): a coluna Falha (4ª) não espreme; a tabela rola dentro do contêiner, com a sombra de rolagem. */
@@ -548,7 +555,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .menu-usuario .identidade > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-usuario .detalhe { font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-borda-cinza); }
 .menu-usuario .seta { flex: none; }
-.menu-usuario-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 100%; width: max-content; padding: 6px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
+.menu-usuario-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 100%; width: max-content; padding: 6px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; box-shadow: var(--mx-sombra-flutuante); }
 .menu-usuario-lista[hidden] { display: none; }
 .menu-usuario-lista form { margin: 4px 0 0; border-top: 1px solid var(--mx-cor-borda-tabela); padding-top: 4px; }
 .menu-usuario-lista [role='menuitem'], .topo .menu-usuario-lista [role='menuitem'] { display: block; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; font: inherit; color: var(--mx-cor-grafite); text-decoration: none; text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer; }
@@ -557,3 +564,22 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* T-0141: texto do aviso de sessão sem margem própria (o espaçamento é do Dialogo); a contagem em número tabular. */
 .texto-aviso-sessao { margin: 0; }
 .contagem-sessao { font-weight: var(--mx-peso-titulo); font-variant-numeric: var(--mx-fonte-numeros); }
+
+/* T-0152: Parâmetros (SIM-MENU, telas 12 a 14). Painéis lado a lado na grade de 12 colunas (4 + 4 + 4 em 1366 px; 6 + 6 até 1100 px; um por linha até 800 px),
+   cada um com o título (e o selo "a confirmar") e os campos curtos na grade do formulário. Tamanhos e cores só por token; Descartar · Salvar no rodapé da página. */
+.paineis-parametros { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; margin: 0 0 16px; }
+.painel-parametros { grid-column: span 4; min-width: 0; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-cartao); }
+.painel-parametros.painel-col-6 { grid-column: span 6; }
+.painel-parametros.painel-col-12 { grid-column: 1 / -1; }
+.painel-parametros > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+.painel-parametros > header h2 { margin: 0; border: 0; padding: 0; font-size: var(--mx-tamanho-titulo-cartao); font-weight: var(--mx-peso-titulo); text-transform: uppercase; letter-spacing: .04em; color: var(--mx-cor-azul-noite); }
+.painel-parametros > .formulario { margin: 0; padding: 16px; }
+.painel-parametros > .formulario > .campo { margin: 0; }
+.painel-parametros > .apoio { margin: 0; padding: 16px; }
+.painel-parametros .campo-caixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.painel-parametros .campo-caixa > span { margin: 0; font-size: var(--mx-tamanho-texto); }
+.painel-parametros .campo-caixa > small, .painel-parametros .campo-caixa > .erro-campo { flex-basis: 100%; }
+@media (max-width: 1100px) { .painel-parametros, .painel-parametros.painel-col-6 { grid-column: span 6; } .painel-parametros.painel-col-12 { grid-column: 1 / -1; } }
+@media (max-width: 800px) { .painel-parametros, .painel-parametros.painel-col-6, .painel-parametros.painel-col-12 { grid-column: 1 / -1; } }
+.rodape-pagina.rodape-acoes-fim { justify-content: flex-end; }
+.rodape-acoes-fim .rodape-estado { margin-right: auto; }

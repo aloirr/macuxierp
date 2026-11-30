@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * T-0152: capturas do menu único (Empresa, Parâmetros e Acesso) em 1366 e 390 px, para comparar com a simulação aprovada
+ * T-0152: capturas do menu único (Empresa, Parâmetros e Acesso) em 1366, 1920 e 390 px, para comparar com a simulação aprovada
  * (docs/design/simulacoes/menu-empresa-acesso). Shell em `next dev` com a API falsa e todos os módulos licenciados:
  *   MACUXIERP_FALSO_TODOS=1 MACUXI_E2E=1 pnpm --dir apps/web exec next dev -p 3142
  *   node apps/web/e2e/prints-t0152.mjs --base http://localhost:3142 --saida apps/web/prints/T-0152
+ * Os prints dos painéis de Parâmetros (12 e 12b) foram tirados com um descritor falso de três painéis no registro e valores fixos na leitura (só no local,
+ * nunca commitado): com o registro vazio, a seção mostra a faixa "em montagem" até o PR de cada módulo dono registrar o descritor.
  * Confere o grupo aberto, o item ativo, os redirecionamentos 308 e a gaveta a 390 px (menu fechado, abre ao tocar).
  */
 import { mkdirSync } from 'node:fs';
@@ -30,7 +32,7 @@ const REDIRECIONAMENTOS = [
   ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
 ];
 const browser = await chromium.launch();
-for (const [largura, altura] of [[1366, 800], [390, 844]]) {
+for (const [largura, altura] of [[1366, 800], [1920, 1000], [390, 844]]) {
   const ctx = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Manaus' });
   await ctx.addCookies([{ name: 'mx_acesso', value: 'token-falso', url: BASE, httpOnly: true }, { name: 'mx_refresh', value: 'mx=falso', url: BASE, httpOnly: true }, { name: 'mx_filial', value: '00000000-0000-4000-8000-0000000000f1', url: BASE, httpOnly: true }]);
   const p = await ctx.newPage();

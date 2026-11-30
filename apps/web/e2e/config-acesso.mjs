@@ -150,7 +150,7 @@ try {
     reiniciar();
     const p = await pagina('tok-admin', l, a);
     // --- Administrador: lista
-    await abrir(p, '/config/acesso');
+    await abrir(p, '/plataforma/acesso');
     const cab = await p.locator('th').allInnerTexts();
     confere(cab.map((t) => t.trim().toLowerCase()).join('|') === 'nome|e-mail|perfil|situação|último acesso', `${l}: colunas Nome, E-mail, Perfil, Situação e Último acesso (${cab.join(', ')})`);
     confere((await p.getByRole('link', { name: 'Novo usuário' }).count()) === 1, `${l}: "Novo usuário" no rodapé, para o Administrador`);
@@ -162,7 +162,7 @@ try {
     await p.getByPlaceholder('Buscar por nome ou e-mail').fill('');
 
     // --- Cadastro: e-mail repetido, depois sucesso com senha provisória uma vez
-    await abrir(p, '/config/acesso/novo');
+    await abrir(p, '/plataforma/acesso/novo');
     await semSobra(p, `${l} cadastro`);
     await p.getByLabel('Nome', { exact: true }).fill('Nilda Exemplo');
     await p.getByLabel('E-mail', { exact: true }).fill('  HELENA@example.com ');
@@ -187,7 +187,7 @@ try {
     confere(!guardado.includes(SENHA) && !(await p.content()).includes(SENHA) && !p.consoleDoNavegador.join('\n').includes(SENHA), `${l}: a senha não está em storage, URL, console nem na página recarregada`);
 
     // --- Edição: e-mail fixo (texto), perfil, último administrador
-    await abrir(p, `/config/acesso/${ID.luana}`);
+    await abrir(p, `/plataforma/acesso/${ID.luana}`);
     confere((await p.locator('input[type="email"]').count()) === 0 && (await p.getByText('luana@example.com').count()) === 1, `${l}: edição mostra o e-mail só como texto`);
     await semSobra(p, `${l} edição`);
     await foto(p, 'editar-luana', l, a);
@@ -199,29 +199,29 @@ try {
     confere(equipe.find((u) => u.id === ID.luana).perfil === 'superadmin', `${l}: perfil alterado e aviso de nova autenticação`);
     // rebaixar o único administrador é recusado; o cadastro continua aberto
     equipe.find((u) => u.id === ID.luana).perfil = 'consulta_equipe';
-    await abrir(p, `/config/acesso/${ID.helena}`);
+    await abrir(p, `/plataforma/acesso/${ID.helena}`);
     await p.getByLabel('Perfil').selectOption('consulta_equipe');
     await p.getByRole('button', { name: 'Salvar' }).click();
     await p.getByText(MENSAGEM_ULTIMO_ADMIN_EQUIPE).waitFor();
-    confere(new URL(p.url()).pathname === `/config/acesso/${ID.helena}` && equipe[0].perfil === 'superadmin', `${l}: último administrador (409): mensagem do contrato, cadastro mantido, nada gravado`);
+    confere(new URL(p.url()).pathname === `/plataforma/acesso/${ID.helena}` && equipe[0].perfil === 'superadmin', `${l}: último administrador (409): mensagem do contrato, cadastro mantido, nada gravado`);
     await foto(p, 'ultimo-admin', l, a);
     await p.getByRole('button', { name: 'Inativar usuário' }).click();
     await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
     await p.getByText(MENSAGEM_ULTIMO_ADMIN_EQUIPE).waitFor();
     confere(equipe[0].situacao === 'ativo', `${l}: inativar o último administrador também é recusado`);
     // inativar e reativar uma consulta
-    await abrir(p, `/config/acesso/${ID.marco}`);
+    await abrir(p, `/plataforma/acesso/${ID.marco}`);
     await p.getByRole('button', { name: 'Inativar usuário' }).click();
     await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
     await p.waitForURL('**/config/acesso?aviso=inativado');
     confere(equipe.find((u) => u.id === ID.marco).situacao === 'inativo', `${l}: inativar leva à lista com o aviso`);
-    await abrir(p, `/config/acesso/${ID.marco}`);
+    await abrir(p, `/plataforma/acesso/${ID.marco}`);
     await p.getByRole('button', { name: 'Reativar usuário' }).click();
     await p.waitForURL('**/config/acesso?aviso=reativado');
     confere(equipe.find((u) => u.id === ID.marco).situacao === 'ativo', `${l}: reativar leva à lista com o aviso`);
 
     // --- Auditoria
-    await abrir(p, '/config/acesso/auditoria');
+    await abrir(p, '/plataforma/acesso/auditoria');
     if ((await p.locator('tbody tr').count()) !== 3) console.log(`pagina: ${new URL(p.url()).pathname} :: ${(await p.locator('body').innerText()).slice(0, 200).replace(/\s+/g, ' ')}`);
     confere((await p.locator('tbody tr').count()) === 3 && (await p.getByText('Inativou usuário').count()) === 1, `${l}: auditoria com os eventos da API`);
     await semSobra(p, `${l} auditoria`);
@@ -231,23 +231,23 @@ try {
     // --- Consulta de equipe
     reiniciar();
     const c = await pagina('tok-consulta', l, a);
-    await abrir(c, '/config/acesso');
+    await abrir(c, '/plataforma/acesso');
     const cabC = await c.locator('th').allInnerTexts();
     confere(cabC.map((t) => t.trim().toLowerCase()).join('|') === 'nome|e-mail|situação|último acesso', `${l}: Consulta vê Nome, E-mail, Situação e Último acesso (${cabC.join(', ')})`);
     confere((await c.getByRole('link', { name: 'Novo usuário' }).count()) === 0 && (await c.locator('tbody a, tbody button').count()) === 0, `${l}: Consulta sem "Novo usuário" e sem link de edição`);
     confere((await c.getByRole('link', { name: 'Auditoria' }).count()) === 0 && (await c.getByText('Empresas').count()) === 0 && (await c.getByText('Integrações').count()) === 0, `${l}: Consulta sem Empresas, Integrações e Auditoria no menu`);
     await foto(c, 'consulta', l, a);
-    await abrir(c, '/config');
-    confere(new URL(c.url()).pathname === '/config/acesso', `${l}: Consulta em /config volta ao Acesso`);
-    await abrir(c, '/config/acesso/novo');
-    confere(new URL(c.url()).pathname === '/config/acesso', `${l}: Consulta em Novo usuário volta à lista`);
-    await abrir(c, '/config/acesso/auditoria');
-    confere(new URL(c.url()).pathname === '/config/acesso', `${l}: Consulta em Auditoria volta à lista`);
+    await abrir(c, '/plataforma');
+    confere(new URL(c.url()).pathname === '/plataforma/acesso', `${l}: Consulta em /config volta ao Acesso`);
+    await abrir(c, '/plataforma/acesso/novo');
+    confere(new URL(c.url()).pathname === '/plataforma/acesso', `${l}: Consulta em Novo usuário volta à lista`);
+    await abrir(c, '/plataforma/acesso/auditoria');
+    confere(new URL(c.url()).pathname === '/plataforma/acesso', `${l}: Consulta em Auditoria volta à lista`);
     await c.context().close();
 
     // --- Identidade de empresa sem vínculo
     const e = await pagina('tok-empresa', l, a);
-    await abrir(e, '/config/acesso');
+    await abrir(e, '/plataforma/acesso');
     confere((await e.getByRole('heading', { name: 'Acesso indisponível' }).count()) === 1 && (await e.locator('nav, table').count()) === 0, `${l}: membro de empresa vê "Acesso indisponível", sem menu nem lista`);
     await foto(e, 'sem-acesso', l, a);
     await e.context().close();

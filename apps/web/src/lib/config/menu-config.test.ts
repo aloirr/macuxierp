@@ -19,27 +19,27 @@ describe('alternarGrupo (RD-2450: um grupo aberto por vez, como no BKO)', () => 
 
 describe('menu da Config (T-0140)', () => {
   it('Empresas (lista, ficha e nova) marca "Empresas"; a Integração do FDV e o Acesso marcam o próprio item', () => {
-    expect(ativoConfig('/config')).toBe('/config');
-    expect(ativoConfig('/config/empresas/abc')).toBe('/config');
-    expect(ativoConfig('/config/empresas/nova')).toBe('/config');
-    expect(ativoConfig('/config/integracoes/fdv')).toBe('/config/integracoes/fdv');
-    expect(ativoConfig('/config/acesso')).toBe('/config/acesso');
-    expect(ativoConfig('/config/acesso/novo')).toBe('/config/acesso'); // cadastro e edição pertencem a "Usuários"
-    expect(ativoConfig('/config/acesso/11111111-1111-4111-8111-111111111111')).toBe('/config/acesso');
-    expect(ativoConfig('/config/acesso/auditoria')).toBe('/config/acesso/auditoria');
-    expect(ativoConfig('/config/perfil')).toBeUndefined(); // Meu perfil não marca nenhum item
+    expect(ativoConfig('/plataforma')).toBe('/plataforma');
+    expect(ativoConfig('/plataforma/empresas/abc')).toBe('/plataforma');
+    expect(ativoConfig('/plataforma/empresas/nova')).toBe('/plataforma');
+    expect(ativoConfig('/plataforma/integracoes/fdv')).toBe('/plataforma/integracoes/fdv');
+    expect(ativoConfig('/plataforma/acesso')).toBe('/plataforma/acesso');
+    expect(ativoConfig('/plataforma/acesso/novo')).toBe('/plataforma/acesso'); // cadastro e edição pertencem a "Usuários"
+    expect(ativoConfig('/plataforma/acesso/11111111-1111-4111-8111-111111111111')).toBe('/plataforma/acesso');
+    expect(ativoConfig('/plataforma/acesso/auditoria')).toBe('/plataforma/acesso/auditoria');
+    expect(ativoConfig('/plataforma/perfil')).toBeUndefined(); // Meu perfil não marca nenhum item
   });
   it('só o grupo da tela atual abre sozinho: Integrações e o subgrupo Macuxi FDV; Acesso abre o próprio grupo', () => {
-    expect(abertosDoAtivo('/config')).toEqual([]);
-    expect(abertosDoAtivo('/config/integracoes/fdv')).toEqual(['integracoes', 'fdv']);
-    expect(abertosDoAtivo('/config/acesso')).toEqual(['acesso']);
-    expect(abertosDoAtivo('/config/acesso/auditoria')).toEqual(['acesso']);
+    expect(abertosDoAtivo('/plataforma')).toEqual([]);
+    expect(abertosDoAtivo('/plataforma/integracoes/fdv')).toEqual(['integracoes', 'fdv']);
+    expect(abertosDoAtivo('/plataforma/acesso')).toEqual(['acesso']);
+    expect(abertosDoAtivo('/plataforma/acesso/auditoria')).toEqual(['acesso']);
   });
   it('todo href do menu tem tela (sem item órfão), com Acesso depois de Empresas e Integrações', () => {
-    expect(hrefsConfig()).toEqual(['/config', '/config/integracoes/fdv', '/config/acesso', '/config/acesso/auditoria']);
+    expect(hrefsConfig()).toEqual(['/plataforma', '/plataforma/integracoes/fdv', '/plataforma/acesso', '/plataforma/acesso/auditoria']);
     expect(GRUPOS_CONFIG[0]!.subgrupos[0]!.rotulo).toBe('Macuxi FDV');
     expect(GRUPO_ACESSO.itens).toEqual([ITEM_USUARIOS, ITEM_AUDITORIA]);
-    expect(ITEM_USUARIOS).toEqual({ rotulo: 'Usuários', href: '/config/acesso' });
+    expect(ITEM_USUARIOS).toEqual({ rotulo: 'Usuários', href: '/plataforma/acesso' });
   });
   it('Acesso aparece pela permissão plataforma.acesso; sem o campo permissoes, aparece para todo superadmin', () => {
     expect(mostraAcesso(undefined)).toBe(true);
