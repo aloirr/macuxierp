@@ -45,12 +45,29 @@ beforeAll(async () => {
 
 const pg = (code: string, message: string) => Object.assign(new Error(message), { code });
 
-/** Dublê mínimo: sessão por token (com perfil), hash da senha da sessão e registro das funções chamadas. */
+interface Recusa {
+  params: readonly unknown[];
+  /** Nº da transação de plataforma em que a 0105 rodou (1, 2, ...). */
+  transacao: number;
+  superadmin_id: string | null;
+}
+
+/**
+ * Dublê mínimo: sessão por token (com perfil), hash da senha da sessão, registro das funções chamadas e a 0105 com
+ * commit/rollback (a recusa só fica em `recusas` se a transação em que rodou terminou sem erro).
+ */
 class BancoDuble implements BancoPlataformaComLogin {
   readonly chamadas: string[] = [];
   readonly perfis: Record<string, PerfilPlataforma> = { [ADM]: 'superadmin', [ADM2]: 'superadmin', [CONSULTA]: 'consulta_equipe' };
   trocaPendente = false;
+  /** Faz a 0105 falhar (SQLSTATE dado), para provar que a resposta sai igual. */
+  falharRecusa: string | null = null;
+  readonly recusas: Recusa[] = [];
+  /** Transação de plataforma em que a senha foi conferida (a da rota). */
+  readonly conferidaEm: number[] = [];
   private ator: string | null = null;
+  private transacoes = 0;
+  private pendentes: Recusa[] = [];
 
   private readonly tx: Transacao = {
     consultar: async <L,>(sql: string, p: readonly unknown[] = []): Promise<L[]> => {
@@ -64,7 +81,13 @@ class BancoDuble implements BancoPlataformaComLogin {
         }
         case 'superadmin_senha_atual':
           if (!this.ator) throw pg('MXS01', 'sessão de superadmin inválida');
+          this.conferidaEm.push(this.transacoes);
           return [{ h: HASH }] as L[];
+        case 'superadmin_confirmar_senha_recusada':
+          if (!this.ator) throw pg('MXS01', 'sessão de superadmin inválida');
+          if (this.falharRecusa) throw pg(this.falharRecusa, `falha simulada com ${SENHA}`);
+          this.pendentes.push({ params: [...p], transacao: this.transacoes, superadmin_id: this.ator });
+          return [{}] as L[];
         default:
           throw new Error(`dublê: função não esperada (${funcao})`);
       }
@@ -77,9 +100,14 @@ class BancoDuble implements BancoPlataformaComLogin {
   }
   async comPlataforma<R>(s: { superadmin_id: string }, fn: (tx: Transacao) => Promise<R>): Promise<R> {
     this.ator = s.superadmin_id;
+    this.transacoes += 1;
+    this.pendentes = [];
     try {
-      return await fn(this.tx);
+      const r = await fn(this.tx);
+      this.recusas.push(...this.pendentes); // commit
+      return r;
     } finally {
+      this.pendentes = []; // rollback do que não foi confirmado
       this.ator = null;
     }
   }
@@ -203,6 +231,62 @@ describe('confirmarSenha (T-0143, ADR 0024 §3, RN-CORE-42)', () => {
     expect((await m.copiar(ADM2, { conector_id: 'erp-1', senha: SENHA })).statusCode).toBe(200);
     m.relogio.avancar(LIMITE_CONFIRMAR_SENHA.janela_s * 1000);
     expect((await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA })).statusCode).toBe(200);
+  });
+
+  it('recusa motivo senha (0105): gravada numa transação própria, depois do rollback da rota, sem a senha nos parâmetros', async () => {
+    const m = await montar();
+    const errada = await m.copiar(ADM, { conector_id: 'erp-1', senha: 'Senha-errada-1!' });
+    expect(errada.statusCode).toBe(400);
+    expect(m.banco.recusas).toHaveLength(1);
+    const [r] = m.banco.recusas;
+    expect(r!.params).toEqual(['senha', 'plataforma.cadastros.entrada', expect.any(String)]);
+    expect(r!.params[2]).not.toBe('');
+    expect(r!.superadmin_id).toBe(ADM);
+    expect(m.banco.conferidaEm).toHaveLength(1);
+    expect(r!.transacao).toBeGreaterThan(m.banco.conferidaEm[0]!);
+    expect(JSON.stringify(r!.params)).not.toContain('Senha-errada-1!');
+    expect(JSON.stringify(r!.params)).not.toContain(HASH);
+  });
+
+  it('senha certa, senha ausente e corpo inválido não gravam recusa', async () => {
+    const m = await montar();
+    expect((await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA })).statusCode).toBe(200);
+    expect((await m.copiar(ADM, { conector_id: 'erp-1' })).statusCode).toBe(400);
+    expect((await m.copiar(ADM, { senha: SENHA, outro: 1 })).statusCode).toBe(400);
+    expect(m.banco.recusas).toEqual([]);
+    expect(m.banco.chamadas).not.toContain('superadmin_confirmar_senha_recusada');
+  });
+
+  it('recusa motivo limite (0105): a 6ª tentativa grava limite sem conferir a senha e a senha não vai nos parâmetros', async () => {
+    const m = await montar();
+    for (let i = 0; i < LIMITE_CONFIRMAR_SENHA.maximo; i += 1) await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA });
+    const conferidas = m.banco.conferidaEm.length;
+    const sexta = await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA });
+    expect(sexta.statusCode).toBe(429);
+    expect(m.banco.conferidaEm).toHaveLength(conferidas);
+    expect(m.banco.recusas.map((r) => r.params.slice(0, 2))).toEqual([['limite', 'plataforma.cadastros.entrada']]);
+    expect(JSON.stringify(m.banco.recusas)).not.toContain(SENHA);
+  });
+
+  it('gravação da recusa falha: 400 e 429 saem iguais, com warn sem senha nem mensagem do banco', async () => {
+    const m = await montar();
+    m.banco.falharRecusa = '40001';
+    const errada = await m.copiar(ADM, { conector_id: 'erp-1', senha: 'Senha-errada-1!' });
+    expect(errada.statusCode).toBe(400);
+    expect(errada.json()).toMatchObject({ codigo: 'VALIDACAO', campos: { senha: MENSAGEM_SENHA_NAO_CONFERE } });
+    for (let i = 1; i < LIMITE_CONFIRMAR_SENHA.maximo; i += 1) await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA });
+    const sexta = await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA });
+    expect([sexta.statusCode, sexta.headers['retry-after']]).toEqual([429, '900']);
+    expect(m.banco.recusas).toEqual([]);
+    const avisos = m.logs.filter((l) => l.includes('confirmar_senha_recusada_sem_auditoria')).map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(avisos.map((a) => [a.level, a.motivo, a.acao, a.codigo])).toEqual([
+      [40, 'senha', 'plataforma.cadastros.entrada', '40001'],
+      [40, 'limite', 'plataforma.cadastros.entrada', '40001'],
+    ]);
+    const tudo = m.logs.join('\n');
+    expect(tudo).not.toContain('Senha-errada-1!');
+    expect(tudo).not.toContain(SENHA);
+    expect(tudo).not.toContain('falha simulada');
   });
 
   it('🟡3: plugin montado sem o definirPluginPlataforma com rota por etapa e confirmarSenha: a API não sobe (a senha seria pulada)', async () => {
