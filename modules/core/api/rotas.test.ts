@@ -705,7 +705,7 @@ describe('T-0087 (RF-CORE-02/03/05): telas de usuários, perfis, licenças e aud
     expect(csv).toContain('Maria Teste');
     expect(csv).not.toContain('admin@piloto.test');
     expect(csv).not.toContain('senha');
-    expect(csv).toContain(';Leitura;Ativo;');
+    expect(csv).toContain(';Leitura;;;sim;Ativo;');
     expect(String((await t.chamar('GET', '/licencas/exportar')).corpo)).toContain('Cadastros;sim;Sem prazo');
   });
 });
