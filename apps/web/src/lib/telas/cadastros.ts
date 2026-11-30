@@ -142,14 +142,15 @@ const FILIAL = formularios({
   api: API_FILIAIS, voltar: ROTA_FILIAIS, salvar: 'Salvar', campos: camposDaFilial, validar: validarFilialTela, criar: (v) => corpoCriarFilial(v),
   abrir: (c) => { const f = paginaFiliais.item.parse(c); return { valores: valoresDaFilial(f), original: f }; },
   patch: (v, o) => corpoAlterarFilial(v, o),
-  // Numeração sem buraco e ambiente por filial (regra 7): CNPJ, IE, série e número da NF-e nascem em branco; só uma filial é a padrão.
-  copiaEmBranco: ['cnpj', 'ie', 'nfe_serie', 'nfe_numero_inicial', 'padrao'],
+  // CNPJ e IE são únicos por filial e nascem em branco. Padrão, emissão, série e número da NF-e saíram do formulário (T-0152, ADR 0026):
+  // vivem nos Parâmetros e a cópia não os leva (regra 7, numeração sem buraco).
+  copiaEmBranco: ['cnpj', 'ie'],
 });
 const TABELA = formularios({
   api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPreco, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
   abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
   patch: (v, o) => corpoAlterarTabelaPreco(v, o),
-  copiaEmBranco: ['padrao'], // só uma tabela é a padrão
+  copiaEmBranco: [], // a tabela padrão saiu do formulário (T-0152, ADR 0026): é parâmetro; a cópia não a leva
 });
 
 export const LISTA_FILIAIS = listaDe(paginaFiliais, {
