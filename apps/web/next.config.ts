@@ -27,13 +27,24 @@ function idDoBuild(): string {
   }
 }
 
+/** Versão do ERP exibida no rodapé (sem o "v"): `MACUXI_VERSAO` (o deploy), senão a tag mais recente do git, senão vazio (o rodapé mostra só o nome do produto). */
+function versaoDoErp(): string {
+  const dada = process.env.MACUXI_VERSAO?.trim().replace(/^v/i, '');
+  if (dada) return dada;
+  try {
+    return execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().replace(/^v/i, '');
+  } catch {
+    return '';
+  }
+}
+
 /** Páginas: tudo menos `/_next/static`, `/_next/image`, `/favicon.ico` e caminhos com extensão de arquivo. */
 export const REGRA_SEM_CACHE = '/((?!_next/static|_next/image|favicon\\.ico|.*\\.[a-zA-Z0-9]+$).*)';
 
 export const ROTAS_ANTIGAS_DO_LOGIN = ['/login', '/config/entrar'];
 
 const config: NextConfig = {
-  env: { NEXT_PUBLIC_BUILD_ID: idDoBuild() },
+  env: { NEXT_PUBLIC_BUILD_ID: idDoBuild(), NEXT_PUBLIC_VERSAO: versaoDoErp() },
   turbopack: { resolveAlias: aliasUi },
   output: 'standalone',
   /** Só no e2e (prints de evidência): sem o indicador de desenvolvimento do Next. Em produção ele nem existe. */

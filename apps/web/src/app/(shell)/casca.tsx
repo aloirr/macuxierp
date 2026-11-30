@@ -14,6 +14,7 @@ import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { nomeDoTopo } from '@/lib/nome-topo';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { AvisoSessao } from '@/components/sessao/aviso-sessao';
+import { SinoTopo } from '@/components/sino-topo';
 import { RelogioTopo } from '@/components/relogio-topo';
 import { TrilhaTela } from '@/components/trilha-tela';
 import { telasForaDoMenu } from '@/lib/trilha-dados';
@@ -42,6 +43,7 @@ export async function Casca({ children }: { children: ReactNode }) {
         </div>
         {eu.filiais.length > 1 && <a className="so-largo" href="/filial">Trocar filial</a>}
         <span className="espaco" />
+        <SinoTopo fuso={eu.empresa.fuso} />
         <MenuUsuario nome={eu.usuario.nome} empresa={nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
       <NavLateral grupos={grupos} acessoConfig={eu.acesso_config === true} trocarFilial={eu.filiais.length > 1} />
