@@ -7,15 +7,8 @@ import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { NIVEL_HIERARQUIA, PERFIS_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type PerfilHierarquia, type ResumoUsuario } from '../contracts';
 import { superioresAceitos } from '../domain/hierarquia';
 
-/** Rótulo de todos os perfis, com os dois novos do ADR 0025 (Supervisor e Administrativo). */
-export const ROTULOS_PERFIL_HIERARQUIA: Readonly<Record<PerfilHierarquia, string>> = Object.freeze({
-  ...ROTULOS_PERFIL,
-  supervisor: 'Supervisor',
-  administrativo: 'Administrativo',
-});
-
-/** Rótulo do perfil para pessoas; o perfil desconhecido sai como veio (nunca quebra a lista). */
-export const rotuloPerfil = (perfil: string): string => (ROTULOS_PERFIL_HIERARQUIA as Readonly<Record<string, string>>)[perfil] ?? perfil;
+/** Rótulo do perfil para pessoas, sempre do `ROTULOS_PERFIL` do SDK (fonte única, inclui supervisor e administrativo); o perfil desconhecido sai como veio (nunca quebra a lista). */
+export const rotuloPerfil = (perfil: string): string => (ROTULOS_PERFIL as Readonly<Record<string, string>>)[perfil] ?? perfil;
 
 const ehPerfil = (perfil: string): perfil is PerfilHierarquia => (PERFIS_HIERARQUIA as readonly string[]).includes(perfil);
 

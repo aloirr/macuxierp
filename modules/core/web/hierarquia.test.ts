@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
 import { COLUNAS_USUARIOS, linhaUsuario, paginaUsuarios } from './listas';
 import {
-  ROTULOS_PERFIL_HIERARQUIA,
   TEXTOS_DADOS_CADASTRAIS,
   TEXTOS_TRANSFERIR_CARTEIRA,
   acessaOSistema,
@@ -43,7 +43,8 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     expect(rotuloPerfil('administrativo')).toBe('Administrativo');
     expect(rotuloPerfil('vendedor')).toBe('Vendedor');
     expect(rotuloPerfil('desconhecido')).toBe('desconhecido');
-    for (const p of PERFIS_HIERARQUIA) expect(ROTULOS_PERFIL_HIERARQUIA[p].length).toBeGreaterThan(2);
+    for (const p of PERFIS_HIERARQUIA) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
+    expect(rotuloPerfil('analista_implantacao')).toBe('Analista de implantação');
     expect(opcoesDePerfilHierarquia().map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo']));
   });
 
