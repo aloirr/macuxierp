@@ -84,7 +84,7 @@ describe('adaptador do cadastros: Clientes (v0.3.28)', () => {
     expect(escritaDeclarada('PATCH', `/v1/cadastros/clientes/${ID}`)).toBe(true);
     expect(escritaDeclarada('PATCH', '/v1/cadastros/clientes')).toBe(false);
     expect(escritaDeclarada('DELETE', `/v1/cadastros/clientes/${ID}`)).toBe(true); // Excluir do padrão de cadastro (inativa, RN-CAD-08)
-    expect(escritaDeclarada('DELETE', `/v1/cadastros/produtos/${ID}`)).toBe(false); // Produtos é da T-0146
+    expect(escritaDeclarada('DELETE', `/v1/cadastros/produtos/${ID}`)).toBe(true); // Produtos entrou no padrão (T-0155)
   });
 
   it('regra 6: a página só aparece com a licença do cadastros e com o perfil (ver do descritor)', () => {

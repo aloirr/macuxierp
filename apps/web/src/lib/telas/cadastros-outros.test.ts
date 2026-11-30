@@ -25,7 +25,7 @@ describe('adaptador do cadastros: Produtos (v0.3.28)', () => {
     expect(escritaDeclarada('POST', '/v1/cadastros/produtos')).toBe(true);
     expect(escritaDeclarada('PATCH', `/v1/cadastros/produtos/${ID}`)).toBe(true);
     expect(escritaDeclarada('PATCH', '/v1/cadastros/produtos')).toBe(false);
-    expect(escritaDeclarada('DELETE', `/v1/cadastros/produtos/${ID}`)).toBe(false);
+    expect(escritaDeclarada('DELETE', `/v1/cadastros/produtos/${ID}`)).toBe(true);
   });
 
   it('lista: colunas do descritor (custo só a quem edita produto), selo de situação e rota do registro', () => {
