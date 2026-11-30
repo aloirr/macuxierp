@@ -3,7 +3,7 @@
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  * JSON em snake_case, igual às colunas (desenho T-0002, seção 3).
  */
-import { Cnpj, ConsultaLista, EmailUsuario, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
+import { Cnpj, ConsultaLista, EmailUsuario, FUSO_PADRAO, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { FORMATO_FICHA } from './ficha-receita';
 import { MENSAGEM_FILIAL_DO_USUARIO, SituacaoUsuario } from './usuarios-config';
@@ -58,17 +58,18 @@ export const Empresa = z.object({
   nome_fantasia: z.string().max(FORMATO_FICHA.max.razao).nullable(),
   cnpj: Cnpj,
   ie: z.string().max(14).nullable(),
-  fuso: z.string().default('America/Manaus'),
   updated_at: Instante,
 });
 export type Empresa = z.infer<typeof Empresa>;
 
-/** O CNPJ da empresa não muda por aqui: ele amarra a raiz do A1 (D4). `updated_at` é o token de concorrência. */
+/**
+ * O CNPJ da empresa não muda por aqui: ele amarra a raiz do A1 (D4). `updated_at` é o token de concorrência. O fuso não é da
+ * empresa: é do tenant e se edita em Parâmetros › Geral (RN-CORE-52, T-0152).
+ */
 export const EmpresaEditar = z.object({
   razao_social: z.string().trim().min(2).max(FORMATO_FICHA.max.razao),
   nome_fantasia: z.string().trim().max(FORMATO_FICHA.max.razao).nullable(),
   ie: z.string().trim().max(14).nullable(),
-  fuso: z.string().min(3).max(60),
   updated_at: Instante.optional(),
 });
 export type EmpresaEditar = z.infer<typeof EmpresaEditar>;
@@ -239,11 +240,12 @@ export type Exportacao = z.infer<typeof Exportacao>;
 /** Tipo do trabalho que o worker executa (`plataforma.trabalho`); payload `{ exportacao_id }`. */
 export const TRABALHO_EXPORTAR = 'core.exportar_dados' as const;
 
-// Parâmetros do tenant
-export const ParametroChave = z.string().regex(/^[a-z][a-z0-9_.]{1,79}$/);
-export const Parametro = z.object({ chave: ParametroChave, valor: z.unknown() });
-export type Parametro = z.infer<typeof Parametro>;
-export const ParametroGravar = z.object({ valor: z.unknown().refine((v) => v !== undefined, 'valor obrigatório') });
+// Parâmetros › Geral (T-0152, ADR 0026): `GET/PUT /v1/core/parametros/geral`. O padrão de cada campo é o comportamento de hoje.
+export const ParametrosGeral = z.object({
+  /** RN-CORE-52: fuso IANA único do tenant (`plataforma.tenant.fuso`), lido por todos na hora do uso. */
+  fuso: z.string().trim().min(3).max(60).default(FUSO_PADRAO),
+});
+export type ParametrosGeral = z.infer<typeof ParametrosGeral>;
 
 // Eventos publicados (payload completo, `.coord/contratos/eventos.md`; nunca nome, e-mail, .pfx nem senha)
 export const EVENTO_EMPRESA = 'core.empresa.alterada@1' as const;
@@ -251,7 +253,12 @@ export const EVENTO_USUARIO = 'core.usuario.alterado@1' as const;
 export const EVENTO_CERTIFICADO = 'core.certificado.alterado@1' as const;
 export const EVENTO_AMBIENTE = 'core.ambiente_fiscal.alterado@1' as const;
 
-export const EventoEmpresaAlterada = Empresa;
+/**
+ * `fuso` continua no payload do @1 (tirar o campo seria mudança incompatível, regra 3): vem do fuso do tenant
+ * (`plataforma.tenant.fuso`, RN-CORE-52), não mais da empresa. Sem valor, o padrão de hoje.
+ */
+export const EventoEmpresaAlterada = Empresa.extend({ fuso: z.string().default(FUSO_PADRAO) });
+export type EventoEmpresaAlterada = z.infer<typeof EventoEmpresaAlterada>;
 export const EventoUsuarioAlterado = z.object({
   id: Id,
   perfil: Perfil,

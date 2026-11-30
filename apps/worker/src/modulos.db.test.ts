@@ -3,9 +3,9 @@
  * o alerta do A1 grava o aviso e, na segunda rodada do dia, não duplica; a exportação LGPD fecha com o catálogo real.
  * Sem Postgres o teste pula (falha com `MACUXI_PG_EXIGIR=1`).
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { TRABALHO_EXPORTAR } from '@macuxierp/core/contracts';
-import { ArmazenamentoMemoria } from '@macuxierp/platform-sdk';
+import { ArmazenamentoMemoria, TRABALHO_ENTRADA_LOTE } from '@macuxierp/platform-sdk';
 import { CatalogoArquivosPg, type BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { pino } from 'pino';
@@ -60,5 +60,46 @@ describe.skipIf(!PG_DISPONIVEL)('worker montado com os adaptadores do core (Post
     const zip = Buffer.from(armazenamento.objetos.get(rows[0]!.chave_s3)!.corpo).toString('latin1');
     expect(zip).toContain('core.json');
     expect(zip).toContain('pedido.json'); // T-0016: o exportador do pedido roda com o papel do worker
+  });
+
+  it('RN-CORE-46 (ADR 0025 §5.3): o vendedor da /entrada/v1 vira usuário sem acesso com o mesmo UUID, sem repetir no reenvio', async () => {
+    const E = await criarTenant(b.admin, 'worker-entrada', ['cadastros']);
+    await b.admin.query(
+      `INSERT INTO cadastros.filial (tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf, cep, padrao)
+       VALUES ($1, '12345678000195', 'Filial', '3', 'Rua A', '1', 'Centro', '1302603', 'AM', '69000000', true)`,
+      [E],
+    );
+    const credencial = (await b.admin.query<{ id: string }>(
+      `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo) VALUES ($1, 'conector-w', decode($2, 'hex'), 'abcd1234') RETURNING id`,
+      [E, 'ab'.repeat(32)],
+    )).rows[0]!.id;
+    const entrada = montarExecutores({ banco: worker, log, armazenamento: new ArmazenamentoMemoria(), catalogo: new CatalogoArquivosPg(), agora: () => agora })
+      .find((e) => e.tipo === TRABALHO_ENTRADA_LOTE)!;
+    const enviar = async (chave: string, alterado_em: string, nome: string) => {
+      const corpo = {
+        versao_contrato: 'v1', entidade: 'vendedor', modo: 'delta', enviado_em: alterado_em, cursor: null,
+        registros: [{ external_id: 'VW1', alterado_em, ativo: true, nome }], linhas_invalidas: [], linhas_invalidas_omitidas: 0,
+      };
+      const lote = (await b.admin.query<{ id: string }>(
+        `INSERT INTO cadastros.entrada_lote (tenant_id, credencial_id, conector_id, entidade, modo, idempotency_key, hash_corpo, corpo, recebidos)
+         VALUES ($1, $2, 'conector-w', 'vendedor', 'delta', $3, $4, $5::jsonb, 1) RETURNING id`,
+        [E, credencial, chave, createHash('sha256').update(JSON.stringify(corpo)).digest('hex'), JSON.stringify(corpo)],
+      )).rows[0]!.id;
+      const trabalho = { id: randomUUID(), tipo: TRABALHO_ENTRADA_LOTE, tenant_id: E, payload: { lote_id: lote }, tentativas: 0 };
+      expect(await worker.comTenant(E, (tx) => entrada.executar(trabalho, tx))).toEqual({ processados: 1 });
+    };
+    const usuarios = async () => (await b.admin.query(
+      `SELECT u.id, u.perfil, u.acessa_sistema, u.email, u.external_id, v.id AS vendedor_id
+         FROM plataforma.usuario u JOIN cadastros.vendedor v ON v.usuario_id = u.id WHERE u.tenant_id = $1`,
+      [E],
+    )).rows;
+
+    await enviar('chave-w-0001', new Date(agora.getTime() - 2 * DIA_MS).toISOString(), 'Vendedor Ficticio');
+    const [u] = await usuarios();
+    expect(u).toMatchObject({ perfil: 'vendedor', acessa_sistema: false, email: null, external_id: 'VW1' });
+    expect(u!.vendedor_id).toBe(u!.id);
+
+    await enviar('chave-w-0002', new Date(agora.getTime() - DIA_MS).toISOString(), 'Vendedor Ficticio Dois');
+    expect(await usuarios()).toEqual([u]);
   });
 });

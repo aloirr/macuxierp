@@ -104,15 +104,15 @@ describe('Nova filial: endereço em 12 colunas (marca, v0.3.30/v0.3.31)', () => 
   const SPAN: Record<string, number> = { ' campo-curto': 2, ' campo-medio': 4, ' campo-3': 3, ' campo-8': 8 };
   const todos = NOVA_FILIAL.camposDoPerfil?.('gerente') ?? NOVA_FILIAL.campos;
   const endereco = todos.filter((c) => c.nome.startsWith('end_'));
-  const span = (c: (typeof todos)[number]) => {
-    const l = larguraDoCampo(c).replace(' campo-inicio-linha', '');
+  const span = (c: (typeof todos)[number], v?: Record<string, string>) => {
+    const l = larguraDoCampo(c, v).replace(' campo-inicio-linha', '');
     return /campo-col-(\d+)/.exec(l)?.[1] ? Number(/campo-col-(\d+)/.exec(l)![1]) : (SPAN[l] ?? 0);
   };
   /** Fluxo da grade: nova linha quando o campo não cabe ou pede `campo-inicio-linha`. */
-  const linhas = (campos: readonly (typeof todos)[number][]) => {
+  const linhas = (campos: readonly (typeof todos)[number][], v?: Record<string, string>) => {
     const rows: number[][] = [];
     for (const c of campos) {
-      const w = span(c);
+      const w = span(c, v);
       const atual = rows[rows.length - 1];
       if (!atual || larguraDoCampo(c).includes('campo-inicio-linha') || atual.reduce((x, y) => x + y, 0) + w > 12) rows.push([w]);
       else atual.push(w);
@@ -134,9 +134,17 @@ describe('Nova filial: endereço em 12 colunas (marca, v0.3.30/v0.3.31)', () => 
     expect(larguraDoCampo(endereco[0]!)).toContain('campo-inicio-linha');
   });
 
-  it('a linha da NF-e cabe em 12 colunas (Emite NF-e + Série + Número inicial)', () => {
-    const soma = ['emissora', 'nfe_serie', 'nfe_numero_inicial'].map((n) => span(todos.find((c) => c.nome === n)!));
-    expect(soma.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(12);
+  it('a filial não tem mais Emite NF-e, Série, Número inicial, Padrão nem Industrial (T-0152, ADR 0026): são dos Parâmetros', () => {
+    const nomes = todos.map((c) => c.nome);
+    for (const saiu of ['emissora', 'nfe_serie', 'nfe_numero_inicial', 'padrao', 'industrial_ipi']) expect(nomes).not.toContain(saiu);
+  });
+
+  it('o que ficou (CNPJ, razão, fantasia, IE, CRT, PIS/COFINS e endereço) fecha 12 colunas por linha, sem sobra', () => {
+    for (const crt of ['3', '1']) {
+      const valores = { crt };
+      const rows = linhas(todos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)), valores);
+      for (const r of rows) expect(r.reduce((x, y) => x + y, 0), `crt ${crt}: ${JSON.stringify(rows)}`).toBe(12);
+    }
   });
 });
 
