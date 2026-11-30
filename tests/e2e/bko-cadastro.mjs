@@ -117,6 +117,70 @@ async function escolher(campo, rotulo) {
   exigir(valor, `opção "${rotulo}" ausente em ${campo}`);
   await p.locator(`#campo-${campo}`).selectOption(valor);
 }
+/** T-0150: a PA1 da massa (tabela de preço com itens de produtos fora dos 200 primeiros da lista) e o rótulo "código · descrição". */
+const PRECOS = dados.precos;
+const rotuloProduto = (x) => `${x.codigo} · ${x.descricao}`;
+/** Centavos no texto da grade ("12,50"); os preços da massa ficam abaixo de R$ 1.000, sem milhar. */
+const reais = (c) => (c / 100).toFixed(2).replace('.', ',');
+const comboProduto = (n) => p.getByRole('combobox', { name: `Produto, linha ${n}`, exact: true });
+async function abrirItensPa1() {
+  await p.goto(`${BASE}/cadastros/tabelas-preco/${PRECOS.tabela.id}/itens`);
+  await comboProduto(1).waitFor();
+  await p.waitForLoadState('networkidle').catch(() => undefined);
+}
+/** Linhas da grade de preços: filial (texto da opção escolhida), produto (texto do combobox) e preço (texto do campo). */
+const linhasDaGrade = () =>
+  p.locator('main tbody tr').evaluateAll((trs) =>
+    trs.map((tr) => {
+      const sel = tr.querySelector('select');
+      return {
+        filial: sel ? (sel.selectedOptions[0]?.textContent ?? '').trim() : '',
+        produto: tr.querySelector('input[role="combobox"]')?.value ?? '',
+        preco: tr.querySelector('input[aria-label^="Preço em reais"]')?.value ?? '',
+      };
+    }),
+  );
+/** Nenhum UUID no texto da página nem no valor visível dos campos (o campo oculto do filtro leva o id por desenho, fica de fora). */
+async function semUuidNaTela(onde) {
+  const texto = await p.locator('main').innerText();
+  exigir(!UUID.test(texto), `${onde}: UUID no texto da página`);
+  const valores = await p.locator('main').evaluate((m) => [
+    ...[...m.querySelectorAll('input:not([type="hidden"]), textarea')].map((e) => e.value),
+    ...[...m.querySelectorAll('select')].map((s) => s.selectedOptions[0]?.textContent ?? ''),
+  ]);
+  const comUuid = valores.filter((v) => UUID.test(v));
+  exigir(comUuid.length === 0, `${onde}: campo mostrando UUID: ${JSON.stringify(comUuid)}`);
+}
+/** Busca no combobox e escolhe pelo teclado (seta + Enter) a opção com o rótulo esperado; o campo passa a mostrar o rótulo. */
+async function escolherNaBusca(campo, texto, rotulo) {
+  await campo.click();
+  await campo.fill(texto);
+  const lista = p.locator(`[id="${await campo.getAttribute('aria-controls')}"]`);
+  const alvo = lista.getByRole('option', typeof rotulo === 'string' ? { name: rotulo, exact: true } : { name: rotulo });
+  await alvo.first().waitFor();
+  const opcoes = (await lista.getByRole('option').allInnerTexts()).map((t) => t.trim());
+  const i = opcoes.findIndex((o) => (typeof rotulo === 'string' ? o === rotulo : rotulo.test(o)));
+  exigir(i >= 0 && opcoes.length <= 20, `busca "${texto}": ${JSON.stringify(opcoes)}`);
+  // a 1ª opção já vem ativa; cada seta para baixo anda uma
+  for (let k = 0; k < i; k++) await campo.press('ArrowDown');
+  await campo.press('Enter');
+  await lista.waitFor({ state: 'detached' });
+  const mostrado = await campo.inputValue();
+  exigir(typeof rotulo === 'string' ? mostrado === rotulo : rotulo.test(mostrado), `depois de escolher, o campo mostra "${mostrado}"`);
+}
+let tokenApi = null;
+/** GET na API real com o administrador de A (confere o que a tela gravou, sem dublê). */
+async function getApi(caminho) {
+  if (!tokenApi) {
+    const r = await fetch(`${dados.url}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: ADM_A.email, senha: ADM_A.senha }) });
+    exigir(r.status === 200, `login do administrador de A na API: ${r.status}`);
+    tokenApi = (await r.json()).token_acesso;
+    exigir(tokenApi, 'login na API sem token_acesso');
+  }
+  const r = await fetch(`${dados.url}${caminho}`, { headers: { authorization: `Bearer ${tokenApi}` } });
+  exigir(r.status === 200, `GET ${caminho}: ${r.status}`);
+  return r.json();
+}
 /** Envia o formulário e espera voltar à lista (o formulário genérico volta à lista depois do 201 ou do 200). */
 async function salvarEVoltar(botao, lista) {
   await p.getByRole('button', { name: botao, exact: true }).click();
@@ -241,9 +305,13 @@ try {
     await p.getByRole('heading', { level: 1, name: 'Estoque' }).waitFor();
     await p.locator('main tbody tr').first().waitFor();
     let linhas = await linhasDaLista();
-    exigir(linhas.length === 1, `esperava 1 saldo: ${JSON.stringify(linhas)}`);
-    exigir(linhas[0].includes('Matriz Manaus') && linhas[0].includes(PRODUTO_ESTOQUE) && linhas[0].includes('1.250'), `linha do saldo: ${linhas[0]}`);
-    exigir(!UUID.test(linhas[0]), `UUID na linha (filial ou produto sem nome): ${linhas[0]}`);
+    // T-0150: dois saldos em A (o do Refrigerante e o de um produto fora dos 200 primeiros da lista de produtos).
+    exigir(linhas.length === 2, `esperava 2 saldos: ${JSON.stringify(linhas)}`);
+    const refri = linhas.find((l) => l.includes(PRODUTO_ESTOQUE)) ?? '';
+    exigir(refri.includes('Matriz Manaus') && refri.includes('1.250'), `linha do saldo: ${refri}`);
+    const doAlvo = linhas.find((l) => l.includes(PRECOS.estoque.descricao)) ?? '';
+    exigir(doAlvo.includes('Matriz Manaus') && / 40( |$)/.test(doAlvo), `linha do saldo do produto ${PRECOS.estoque.codigo}: ${doAlvo}`);
+    for (const l of linhas) exigir(!UUID.test(l), `UUID na linha (filial ou produto sem nome): ${l}`);
     exigir(!/Novo|Exportar CSV/.test(await textoMain()), 'lista só de leitura com botão de escrita ou CSV');
     await print(p, '04c-estoque-tenant-a.png');
     await filtrar('busca', 'sem-saldo-e2e');
@@ -253,7 +321,125 @@ try {
     exigir((await textoMain()).includes('Nenhum saldo com estes filtros.'), `filtro da filial Parintins: ${JSON.stringify(await linhasDaLista())}`);
     await filtrar('filial_id', await valorDaOpcao('filial_id', 'Matriz Manaus'));
     linhas = await linhasDaLista();
-    exigir(linhas.length === 1 && linhas[0].includes(PRODUTO_ESTOQUE), `filtro da Matriz: ${JSON.stringify(linhas)}`);
+    exigir(linhas.length === 2 && linhas.some((l) => l.includes(PRODUTO_ESTOQUE)) && linhas.some((l) => l.includes(PRECOS.estoque.descricao)), `filtro da Matriz: ${JSON.stringify(linhas)}`);
+  });
+
+  await passo('tenant A: Estoque, o filtro Produto é busca (T-0150): 1 caractere não sugere, a escolha filtra na API pelo produto_id, recarregar mostra o nome e apagar tira o filtro', async () => {
+    const campo = p.locator('main form[role="search"]').getByRole('combobox', { name: 'Produto', exact: true });
+    await campo.waitFor();
+    exigir((await campoFiltro('produto_id').getAttribute('type')) === 'hidden', 'o filtro de produto não leva o valor no campo oculto produto_id');
+    exigir((await p.locator('main form[role="search"] select[name="produto_id"]').count()) === 0, 'o filtro de produto ainda é um <select>');
+    await escolherNaBusca(campo, PRECOS.estoque.codigo, rotuloProduto(PRECOS.estoque));
+    await p.waitForURL((u) => new URL(u).searchParams.get('produto_id') === PRECOS.estoque.id);
+    await p.waitForLoadState('networkidle').catch(() => undefined);
+    await p.locator('main tbody tr').filter({ hasText: PRECOS.estoque.descricao }).first().waitFor();
+    let linhas = await linhasDaLista();
+    exigir(linhas.length === 1 && linhas[0].includes(PRECOS.estoque.descricao) && !linhas[0].includes(PRODUTO_ESTOQUE), `filtro do produto ${PRECOS.estoque.codigo}: ${JSON.stringify(linhas)}`);
+    exigir(new URL(p.url()).searchParams.get('filial_id') !== null, 'a escolha do produto perdeu o filtro da filial');
+    await p.reload();
+    await campo.waitFor();
+    await p.waitForFunction(() => document.querySelector('main form[role="search"] input[role="combobox"]')?.value !== '', null, { timeout: 30_000 }).catch(() => undefined);
+    const texto = await campo.inputValue();
+    exigir(texto === rotuloProduto(PRECOS.estoque), `depois de recarregar o filtro mostra "${texto}"`);
+    await campo.fill('');
+    await p.waitForURL((u) => !new URL(u).searchParams.has('produto_id'));
+    await p.waitForLoadState('networkidle').catch(() => undefined);
+    await p.locator('main tbody tr').nth(1).waitFor();
+    linhas = await linhasDaLista();
+    exigir(linhas.length === 2, `sem o filtro de produto: ${JSON.stringify(linhas)}`);
+  });
+
+  await passo(`tenant A: Itens de preço da PA1 (T-0150), base com mais de 250 produtos: cada linha mostra "código · descrição" do próprio produto (o inativado também), nenhum UUID`, async () => {
+    await abrirItensPa1();
+    const linhas = await linhasDaGrade();
+    exigir(linhas.length === PRECOS.itens.length, `esperava ${PRECOS.itens.length} linhas: ${JSON.stringify(linhas)}`);
+    for (const item of PRECOS.itens) {
+      const l = linhas.find((x) => x.preco === reais(item.preco_centavos));
+      exigir(l, `sem a linha do preço ${reais(item.preco_centavos)}: ${JSON.stringify(linhas)}`);
+      const esperado = rotuloProduto(item);
+      exigir(l.produto === esperado, `linha de ${reais(item.preco_centavos)}: Produto "${l.produto}", esperado "${esperado}"`);
+      exigir(l.filial.startsWith('Matriz Manaus'), `linha de ${reais(item.preco_centavos)}: Filial "${l.filial}"`);
+    }
+    await semUuidNaTela('Itens de preço da PA1');
+    await print(p, '04j-itens-preco-pa1.png');
+  });
+
+  await passo('tenant A: Itens de preço, o campo Produto é combobox: 1 caractere não sugere; 2 ou mais mostram no máximo 20 opções sem UUID; setas mudam a opção ativa; Esc fecha e volta ao nome gravado', async () => {
+    const campo = comboProduto(1);
+    const original = await campo.inputValue();
+    exigir((await campo.getAttribute('aria-autocomplete')) === 'list' && (await campo.getAttribute('aria-expanded')) === 'false', 'combobox sem aria-autocomplete=list ou aberto antes de digitar');
+    await campo.click();
+    await campo.fill('P');
+    const lista = p.getByRole('listbox', { name: 'Sugestões: Produto, linha 1' });
+    await lista.waitFor();
+    await p.waitForTimeout(900); // mais que os 300 ms da espera da busca: se fosse consultar, já teria consultado
+    exigir((await lista.getByRole('option').count()) === 0, 'com 1 caractere a lista trouxe sugestões');
+    exigir(((await lista.textContent()) ?? '').includes('Digite 2 ou mais caracteres'), `aviso de 1 caractere: ${await lista.textContent()}`);
+    await campo.fill('P0');
+    await lista.getByRole('option').first().waitFor();
+    const opcoes = (await lista.getByRole('option').allInnerTexts()).map((t) => t.trim());
+    exigir(opcoes.length === 20, `"P0" casa com 260 produtos e a lista mostrou ${opcoes.length} (máximo 20)`);
+    for (const o of opcoes) exigir(/^P\d{3,4} · \S/.test(o) && !UUID.test(o), `opção fora do "código · descrição": ${o}`);
+    exigir((await campo.getAttribute('aria-expanded')) === 'true', 'lista aberta sem aria-expanded=true');
+    const ativa = async () => (await lista.locator('[role="option"][aria-selected="true"]').allInnerTexts()).map((t) => t.trim());
+    exigir(JSON.stringify(await ativa()) === JSON.stringify([opcoes[0]]), `opção ativa ao abrir: ${JSON.stringify(await ativa())}`);
+    await campo.press('ArrowDown');
+    await campo.press('ArrowDown');
+    exigir(JSON.stringify(await ativa()) === JSON.stringify([opcoes[2]]), `depois de 2 setas para baixo: ${JSON.stringify(await ativa())}`);
+    const desc = await campo.getAttribute('aria-activedescendant');
+    exigir(desc && (await lista.locator(`[id="${desc}"]`).innerText()).trim() === opcoes[2], `aria-activedescendant não aponta a opção ativa: ${desc}`);
+    await campo.press('ArrowUp');
+    exigir(JSON.stringify(await ativa()) === JSON.stringify([opcoes[1]]), `depois da seta para cima: ${JSON.stringify(await ativa())}`);
+    await print(p, '04k-itens-preco-sugestoes.png');
+    await campo.press('Escape');
+    await lista.waitFor({ state: 'detached' });
+    exigir((await campo.getAttribute('aria-expanded')) === 'false', 'Esc não fechou (aria-expanded)');
+    exigir((await campo.inputValue()) === original, `Esc não voltou ao nome gravado: "${await campo.inputValue()}" (era "${original}")`);
+  });
+
+  await passo('tenant A: Itens de preço, setas + Enter trocam o produto da linha 1; Salvar grava o produto escolhido (conferido na API) e recarregar mostra o nome', async () => {
+    const linhas = await linhasDaGrade();
+    const l1 = linhas[0];
+    const antes = PRECOS.itens.find((i) => reais(i.preco_centavos) === l1.preco);
+    exigir(antes, `linha 1 inesperada: ${JSON.stringify(l1)}`);
+    const campo = comboProduto(1);
+    await campo.click();
+    await campo.fill(PRECOS.troca.codigo);
+    const lista = p.getByRole('listbox', { name: 'Sugestões: Produto, linha 1' });
+    await lista.getByRole('option', { name: rotuloProduto(PRECOS.troca), exact: true }).waitFor();
+    const opcoes = (await lista.getByRole('option').allInnerTexts()).map((t) => t.trim());
+    exigir(opcoes.length === 1, `a busca pelo código ${PRECOS.troca.codigo} trouxe ${JSON.stringify(opcoes)}`);
+    await campo.press('ArrowDown');
+    await campo.press('Enter');
+    await lista.waitFor({ state: 'detached' });
+    exigir((await campo.inputValue()) === rotuloProduto(PRECOS.troca), `depois do Enter o campo mostra "${await campo.inputValue()}"`);
+    exigir(new URL(p.url()).pathname.endsWith('/itens'), `o Enter enviou o formulário ou saiu da página: ${p.url()}`);
+    await p.getByRole('button', { name: 'Salvar itens', exact: true }).click();
+    await p.locator('main [data-resultado-acao="sucesso"]').waitFor({ timeout: 30_000 }).catch(async () => {
+      throw new Error(`Salvar sem sucesso: ${((await p.locator('main').innerText()) ?? '').replace(/\s+/g, ' ').slice(-300)}`);
+    });
+    const itens = (await getApi(`/v1/cadastros/tabelas-preco/${PRECOS.tabela.id}/itens?limite=100`)).itens;
+    const gravado = itens.find((i) => i.produto_id === PRECOS.troca.id);
+    exigir(gravado && gravado.preco_centavos === antes.preco_centavos, `a API não tem o item do produto ${PRECOS.troca.codigo} com ${l1.preco}: ${JSON.stringify(itens.map((i) => [i.produto_id === PRECOS.troca.id ? 'TROCA' : '', i.preco_centavos]))}`);
+    await p.reload();
+    await comboProduto(1).waitFor();
+    const depois = await linhasDaGrade();
+    exigir(depois.some((x) => x.produto === rotuloProduto(PRECOS.troca) && x.preco === l1.preco), `depois de recarregar, sem a linha de ${PRECOS.troca.codigo}: ${JSON.stringify(depois)}`);
+    await semUuidNaTela('Itens de preço da PA1 depois de salvar');
+  });
+
+  await passo('tenant A: Novo pedido (T-0150), Cliente e Produto do item são busca: a escolha mostra "código · descrição" / razão social, nunca UUID', async () => {
+    await p.goto(`${BASE}/pedido/pedidos/novo`);
+    const cliente = p.getByRole('combobox', { name: 'Cliente', exact: true });
+    await cliente.waitFor();
+    exigir((await p.locator('main select#campo-cliente_id').count()) === 0, 'Cliente ainda é um <select>');
+    await escolherNaBusca(cliente, 'Mercado Sol', /^Mercado Sol Ltda/);
+    exigir(/^Mercado Sol Ltda/.test(await cliente.inputValue()), `Cliente escolhido: "${await cliente.inputValue()}"`);
+    const produto = p.getByRole('combobox', { name: /^Produto do item/ }).first();
+    await produto.waitFor();
+    await escolherNaBusca(produto, PRECOS.itens[1].codigo, rotuloProduto(PRECOS.itens[1]));
+    exigir((await produto.inputValue()) === rotuloProduto(PRECOS.itens[1]), `Produto do item: "${await produto.inputValue()}"`);
+    await semUuidNaTela('Novo pedido');
   });
 
   await passo('tenant A: Tabelas oficiais (T-0123) abre no NCM vigente; a busca pelo código acha 2202.10.00; só leitura', async () => {
