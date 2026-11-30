@@ -10,7 +10,9 @@ import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, textoTodos } from '@
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { acoesDoCadastro, ROTULO_NOVO } from '@/lib/descritor/cadastro';
+import { urlDaJanela, type AlvoDaJanela } from '@/lib/descritor/janela';
 import { AcoesDetalhe } from './acoes-detalhe';
+import { AvisoCadastroSalvo } from './janela-cadastro';
 import { TabelaVista } from './ui-cliente';
 import { FiltrosLista } from './filtros-lista';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
@@ -29,10 +31,10 @@ async function opcoesDoFiltro(f: FiltroTela, acesso: string, perfil: Perfil): Pr
  * Ações da linha: as do módulo (`acaoDaLinha`) e, no padrão de cadastro (T-0147), "Editar" como principal e o menu "Ações ▾" com
  * Duplicar e Excluir por último. Com `cadastro`, o Editar é a principal; a principal do módulo, se houver, vai ao menu.
  */
-function acoesDaLinha(tela: TelaLista, item: Record<string, unknown>, perfil: Perfil): { acao?: AcaoVista | undefined; maisAcoes?: readonly AcaoVista[] } {
+function acoesDaLinha(tela: TelaLista, item: Record<string, unknown>, perfil: Perfil, janela: (alvo: AlvoDaJanela) => string): { acao?: AcaoVista | undefined; maisAcoes?: readonly AcaoVista[] } {
   const modulo = tela.acaoDaLinha ? { acao: tela.acaoDaLinha.acao(item, perfil) ?? undefined, mais: tela.acaoDaLinha.maisAcoes?.(item, perfil) ?? [] } : undefined;
   if (!tela.cadastro) return modulo ? { acao: modulo.acao, maisAcoes: modulo.mais } : {};
-  const { principal, menu } = acoesDoCadastro(tela.cadastro, item, perfil);
+  const { principal, menu } = acoesDoCadastro(tela.cadastro, item, perfil, janela);
   // O Editar do cadastro é a principal; sem ele (ex.: usuários, em diálogo) vale a principal do módulo. As outras do módulo vêm antes do menu padrão.
   const deModulo = modulo ? [...(principal && modulo.acao ? [modulo.acao] : []), ...modulo.mais] : [];
   return { acao: principal ?? modulo?.acao, maisAcoes: [...deModulo, ...menu] };
@@ -74,6 +76,10 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   const novo = tela.novo && (!tela.novo.criar || pode(perfil, tela.novo.criar)) ? tela.novo : null;
   // T-0147: toda tela de cadastro tem o botão "+ Novo" (o nome da tela fica no título; o nome longo vira o nome acessível).
   const ehCadastro = tela.cadastro !== undefined;
+  // Janela (T-0147): com `cadastro.janela`, Editar, Duplicar e "+ Novo" levam à própria lista com `?editar=`/`?novo=1`, filtros preservados.
+  const naJanela = tela.cadastro?.janela !== undefined;
+  const daJanela = (alvo: AlvoDaJanela) => urlDaJanela(rota, filtros, alvo);
+  const rotaDoNovo = novo ? (naJanela ? daJanela({ novo: true }) : novo.rota) : '';
   const csv = tela.pagina.csv ? `/exportar-csv?${new URLSearchParams({ rota, ...filtros }).toString()}` : null;
   return (
     <section>
@@ -112,17 +118,18 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
             ...(selos ? { selos } : {}),
             chave: typeof item.id === 'string' ? item.id : String(i),
             celulas: Object.fromEntries(colunas.map((c) => [c.id, rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))])),
-            ...acoesDaLinha(tela, item, perfil),
+            ...acoesDaLinha(tela, item, perfil, daJanela),
             ...(nome ? { nomeMenu: nome } : {}),
             ...(tela.rotaDaLinha ? { destino: tela.rotaDaLinha(item), rotulo: tela.rotuloDaLinha?.(item) ?? 'Abrir' } : {}),
           };
         })}
       />
       </div>
+      {naJanela && <div data-aviso-cadastro=""><AvisoCadastroSalvo /></div>}
       {/* RD-2381: uma barra só, no rodapé da página, com as ações da lista e a paginação juntas. */}
       {(novo || csv || barra || proxima || outrasSecoes.length > 0) && (
         <div className="barra-acoes barra-rodape-lista">
-          {novo && <Link className="mx-botao" href={novo.rota}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
+          {novo && <Link className="mx-botao" href={rotaDoNovo}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
           {csv && <a className="mx-botao-secundario" href={csv}>Exportar CSV</a>}
           {outrasSecoes.map((o) => <Link key={o.rota} className="mx-botao-secundario" href={o.rota}>{o.titulo}</Link>)}
           {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}

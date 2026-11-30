@@ -4,6 +4,7 @@
  */
 import { pode, type Acao, type Perfil } from '@macuxierp/platform-sdk';
 import { novaChave } from '../telas/comum';
+import type { AlvoDaJanela } from './janela';
 import type { AcaoVista, CadastroDaLista, EntradaAcao, ExecutorDeAcoes, Linha, ResultadoAcao, TelaFormulario } from './tipos';
 
 /** Rótulo único do botão do rodapé em toda tela de cadastro (o nome da tela fica no título). */
@@ -16,18 +17,20 @@ export const ROTULO_EXCLUIR_OU_INATIVAR = 'Excluir ou inativar';
 const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined || pode(perfil, acao);
 
 /** Ações da linha: `principal` = Editar (à vista); `menu` = Duplicar (se declarado) e Excluir (por último). */
-export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil): { principal: AcaoVista | undefined; menu: AcaoVista[] } {
+export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil, janela?: (alvo: AlvoDaJanela) => string): { principal: AcaoVista | undefined; menu: AcaoVista[] } {
   const id = String(linha.id);
+  // Com `janela` declarada no cadastro e a URL da lista pronta, Editar e Duplicar abrem a janela sobre a lista (`?editar=`, `?novo=1&de=`).
+  const comJanela = c.janela && janela ? janela : undefined;
   const p = c.permissoes;
   const principal: AcaoVista | undefined = c.editar && liberada(perfil, p.editar)
-    ? { id: 'cadastro-editar', rotulo: 'Editar', metodo: 'PATCH', caminho: '', entrada: 'nenhum', rota: c.editar(linha) }
+    ? { id: 'cadastro-editar', rotulo: 'Editar', metodo: 'PATCH', caminho: '', entrada: 'nenhum', rota: comJanela ? comJanela({ editar: id }) : c.editar(linha) }
     : undefined;
   const menu: AcaoVista[] = [];
   for (const o of c.outras ?? []) {
     if (liberada(perfil, o.permissao)) menu.push({ id: `cadastro-${o.id}`, rotulo: o.rotulo, metodo: 'POST', caminho: '', entrada: 'nenhum', rota: o.rota(linha) });
   }
   if (c.duplicar && liberada(perfil, p.duplicar)) {
-    menu.push({ id: 'cadastro-duplicar', rotulo: 'Duplicar', metodo: 'POST', caminho: '', entrada: 'nenhum', rota: c.duplicar(linha) });
+    menu.push({ id: 'cadastro-duplicar', rotulo: 'Duplicar', metodo: 'POST', caminho: '', entrada: 'nenhum', rota: comJanela ? comJanela({ novo: true, de: id }) : c.duplicar(linha) });
   }
   if (c.excluir && liberada(perfil, p.excluir)) {
     const e = c.excluir;
@@ -57,6 +60,8 @@ export interface CadastroDeclarado {
   /** Formulário de "novo" da tela: o Duplicar liga só quando ele declara `copia` (uma fonte só); sem ele, ou sem `copia`, não há Duplicar. */
   formularioNovo?: Pick<TelaFormulario, 'copia'>;
   outras?: CadastroDaLista['outras']; excluir?: Partial<NonNullable<CadastroDaLista['excluir']>>;
+  /** Editar, "+ Novo" e Duplicar abrem a janela sobre a lista (opt-in; ver `CadastroDaLista.janela`). */
+  janela?: CadastroDaLista['janela'];
 }
 
 /**
@@ -69,6 +74,7 @@ export function cadastroDe(o: CadastroDeclarado): CadastroDaLista {
     editar: (l) => o.rota.replace(':id', id(l)),
     ...(o.formularioNovo?.copia ? { duplicar: (l: Linha) => `${o.novo}?de=${id(l)}` } : {}),
     ...(o.outras ? { outras: o.outras } : {}),
+    ...(o.janela ? { janela: o.janela } : {}),
     excluir: { caminho: `${o.api}/:id`, ...o.excluir },
     permissoes: { editar: o.editar, duplicar: o.editar, excluir: o.editar },
   };

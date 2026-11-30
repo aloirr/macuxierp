@@ -17,7 +17,7 @@ const cadastro: CadastroDaLista = {
   permissoes: { editar: 'cadastros.cliente.editar', duplicar: 'cadastros.cliente.editar', excluir: 'cadastros.cliente.editar' },
 };
 const tela = (c: CadastroDaLista = cadastro): TelaLista => ({ ...LISTA_CLIENTES, cadastro: c });
-const render = async (t: TelaLista, perfil: 'gerente' | 'leitura' = 'gerente') => renderToStaticMarkup(await ListaGenerica({ tela: t, rota: '/cadastros/clientes', rotaDaPagina: '/cadastros/clientes', busca: new URLSearchParams(), perfil, acesso: 't', fuso: 'America/Manaus' }));
+const render = async (t: TelaLista, perfil: 'gerente' | 'leitura' = 'gerente', busca = '') => renderToStaticMarkup(await ListaGenerica({ tela: t, rota: '/cadastros/clientes', rotaDaPagina: '/cadastros/clientes', busca: new URLSearchParams(busca), perfil, acesso: 't', fuso: 'America/Manaus' }));
 
 describe('lista no padrão de cadastro (T-0147)', () => {
   it('Editar à vista no fim da linha e o menu "Ações" (fechado) na mesma célula', async () => {
@@ -65,5 +65,33 @@ describe('lista no padrão de cadastro (T-0147)', () => {
     expect(escritaDeclarada('PUT', `/v1/cadastros/clientes/${ID}`, [t])).toBe(false);
     expect(executorDaTela(t, 'linha')?.escritas).toEqual([{ metodo: 'DELETE', caminho: '/v1/cadastros/clientes/:id' }]);
     expect(executorDaTela({ ...LISTA_CLIENTES, cadastro: undefined }, 'linha')).toBeUndefined();
+  });
+});
+
+describe('lista com janela (T-0147): "+ Novo" abre a janela sobre a própria lista', () => {
+  const comJanela = (): TelaLista => tela({ ...cadastro, janela: { nome: 'cliente', salvo: 'Cliente salvo.' } });
+
+  it('o "+ Novo" vai a `?novo=1` na mesma lista; a rota antiga da página continua válida (só não é o caminho principal)', async () => {
+    const h = await render(comJanela());
+    expect(h).toMatch(/<a class="mx-botao" href="\/cadastros\/clientes\?novo=1">\+ Novo<\/a>/);
+    expect(LISTA_CLIENTES.novo?.rota).toBe('/cadastros/clientes/novo'); // a página de novo segue declarada
+  });
+
+  it('os filtros da lista ficam no "+ Novo" (fechar volta a eles)', async () => {
+    const h = await render(comJanela(), 'gerente', 'busca=bar&inativos=true');
+    expect(h).toContain('href="/cadastros/clientes?busca=bar&amp;inativos=true&amp;novo=1"');
+  });
+
+  it('a lista leva a região do aviso "<Cadastro> salvo." antes da barra do rodapé', async () => {
+    const h = await render(comJanela());
+    expect(h.indexOf('data-aviso-cadastro')).toBeGreaterThan(h.indexOf('</table>'));
+    expect(h.indexOf('data-aviso-cadastro')).toBeLessThan(h.indexOf('barra-rodape-lista'));
+  });
+
+  it('sem `janela` no cadastro (documentos, config, Equipe): o "+ Novo" segue indo à página e não há região de aviso', async () => {
+    const h = await render(tela());
+    expect(h).toContain('href="/cadastros/clientes/novo"');
+    expect(h).not.toContain('data-aviso-cadastro');
+    expect(h).not.toContain('novo=1');
   });
 });

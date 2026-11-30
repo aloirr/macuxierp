@@ -127,7 +127,7 @@ export const LISTA_CLIENTES: TelaLista = listaDe(paginaClientes, {
   rotuloBusca: 'Razão social, fantasia ou CNPJ/CPF', filtros: FILTROS_CLIENTES, rota: ROTA_CLIENTE, rotuloLinha: 'Abrir cliente', campoRotulo: 'razao_social',
   tipos: { prazo_medio_dias: 'numero', limite_credito_centavos: 'dinheiro', inativo: 'status' },
   novo: { rota: ROTA_CLIENTE_NOVO, rotulo: 'Novo cliente', criar: 'cadastros.cliente.editar' },
-  cadastro: { api: API_CLIENTES, formularioNovo: CLIENTE.novo, excluir: { titulo: tituloExcluir('o cliente', 'razao_social') } },
+  cadastro: { api: API_CLIENTES, formularioNovo: CLIENTE.novo, janela: { nome: 'cliente', salvo: 'Cliente salvo.' }, excluir: { titulo: tituloExcluir('o cliente', 'razao_social') } },
 });
 export const NOVO_CLIENTE = CLIENTE.novo;
 export const EDITAR_CLIENTE = CLIENTE.editar;
@@ -155,12 +155,13 @@ const TABELA = formularios({
 export const LISTA_FILIAIS = listaDe(paginaFiliais, {
   rotuloBusca: 'Razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
   novo: { rota: ROTA_FILIAL_NOVA, rotulo: 'Nova filial', criar: 'cadastros.filial.editar' },
-  cadastro: { api: API_FILIAIS, formularioNovo: FILIAL.novo, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } },
+  cadastro: { api: API_FILIAIS, formularioNovo: FILIAL.novo, janela: { nome: 'filial', salvo: 'Filial salva.' }, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } },
 });
 export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
   rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
   novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
   cadastro: {
+    // Sem `janela`: a página da tabela leva o botão "Itens de preço" (a grade), que a janela não traz; fica na página até haver o lugar dele.
     api: API_TABELAS_PRECO, formularioNovo: TABELA.novo,
     excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
   },
