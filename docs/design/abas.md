@@ -19,7 +19,7 @@ import { Abas } from '@macuxierp/ui';   // e o shell importa '@macuxierp/ui/boto
 Sem `ativa`, o componente guarda a escolha e abre na primeira aba. `ativa` com id inexistente cai na primeira. Sem abas, nada é renderizado.
 
 ## Quando usar
-Regra de uso (quantos grupos, aba quase vazia, painel na grade, botões no rodapé): [padrao-cadastro.md §6 "Quando usar"](padrao-cadastro.md).
+Regra de uso (quantos grupos, aba quase vazia, painel na grade, botões no rodapé): [padrao-cadastro.md, regra 6](padrao-cadastro.md).
 
 ## Comportamento
 - Todos os painéis ficam montados; o inativo só ganha `hidden`. O que foi digitado não se perde ao trocar de aba e o submit do `<form>` leva os campos de todas as abas. Os botões das abas são `type="button"` (não enviam o formulário).
