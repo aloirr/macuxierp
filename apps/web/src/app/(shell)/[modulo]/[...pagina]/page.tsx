@@ -8,6 +8,7 @@ import { paginasDoMenu } from '@/lib/paginas';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
 import { telaDaRota } from '@/lib/telas';
 import { TelaGenerica } from '@/components/descritor/tela-generica';
+import { JanelaDoCadastro } from '@/components/descritor/janela-do-cadastro';
 import { Selo } from '@/components/descritor/ui-cliente';
 import { paginaEditavel } from '@macuxierp/platform-sdk';
 import { TelaIntegracaoFdv } from './tela-integracao-fdv';
@@ -72,6 +73,8 @@ export default async function PaginaDoModulo({ params, searchParams }: { params:
       {tela && declarada && (
         <TelaGenerica somenteLeitura={tela.tipo === 'formulario' && !paginaEditavel(declarada, perfil)} outrasSecoes={outrasSecoes} titulo={titulo} tela={tela} rotaDaPagina={declarada.rota} rota={rota} params={resolvida.params ?? {}} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />
       )}
+      {/* Janela do cadastro (T-0147): `?editar=<id>` e `?novo=1` abrem o formulário sobre a lista (só onde a lista declara `cadastro.janela`). */}
+      {tela?.tipo === 'lista' && <JanelaDoCadastro tela={tela} menu={menu} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Quadros com componente próprio (T-0087, T-0088): só leitura, exceto a bandeira (Ligar/Desligar do administrador, pelo executor do quadro). */}
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}

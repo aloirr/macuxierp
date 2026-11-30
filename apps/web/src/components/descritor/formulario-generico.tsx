@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
@@ -11,6 +13,7 @@ import { telaFormulario } from '@/lib/telas';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { CampoFormulario, ErrosFormulario, ItemFormulario, TelaFormulario, ValoresFormulario } from '@/lib/descritor/tipos';
 import { PainelSegredo } from './painel-segredo';
+import { useJanela } from './janela-cadastro';
 import { escrever } from '@/lib/acoes-cliente';
 
 /** Endereço em duas linhas de 12 colunas (padrão de mercado): CEP 2 + Logradouro 8 + Número 2; Complemento 3 + Bairro 3 + Município 4 + UF 2. Única fonte da largura dos campos end_*: a regex de larguraDoCampo não decide o endereço. */
@@ -62,8 +65,26 @@ export function FormularioGenerico({ rota, opcoes, produtos, errosIniciais, perf
 /** Registro aberto na edição: valores iniciais, o original (para o diff do PATCH) e o id. */
 export interface Aberto { valores: ValoresFormulario; original: unknown; id: string; /** `If-Match` do PUT. */ versao?: string; itens?: readonly ItemFormulario[] }
 
+/**
+ * Barra de botões do formulário: uma só, no rodapé (regra 12). Dentro da janela do cadastro (T-0147) vai para o rodapé da janela, que fica sempre à vista
+ * fora da rolagem; antes de montar e sem JavaScript, fica no fim do formulário, como na página.
+ */
+function BarraDoFormulario({ children }: { children: ReactNode }) {
+  const rodape = useJanela()?.rodape;
+  return rodape ? createPortal(children, rodape) : <div className="barra-acoes">{children}</div>;
+}
+
+/** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha pelo mesmo caminho do X e do Esc; na página, o destino do formulário. */
+function SairDoFormulario({ rotulo, destino }: { rotulo: string; destino: string }) {
+  const janela = useJanela();
+  if (!janela) return <Link className="mx-botao-secundario" href={destino}>{rotulo}</Link>;
+  return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{rotulo}</Link>;
+}
+
 function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
+  const janela = useJanela();
+  const idForm = useId();
   const [valores, setValores] = useState<ValoresFormulario>(aberto?.valores ?? copia ?? {});
   const [itens, setItens] = useState<ItemLinha[]>(() => {
     const t = tela.itens;
@@ -81,6 +102,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
   // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
   const orfaos = errosForaDoFormulario(erros, nomesVisiveis(campos, valores), Boolean(tela.itens));
   const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
+  const destinoAoSair = aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar;
   const trocar = (nome: string, v: string) => setValores((x) => ({ ...x, [nome]: v }));
 
   async function enviar(ev: React.FormEvent) {
@@ -104,6 +126,7 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
     setOcupado(false);
     // Senha provisória (RN-CORE-10): aparece uma vez; a tela só segue depois que a pessoa a anotar.
     if (r.ok && r.segredo) return setSegredo({ valor: r.segredo, destino: r.id ? tela.depois(r.id) : tela.voltar });
+    if (r.ok && janela) return janela.salvou(); // dentro da janela: fecha, atualiza a lista e avisa (não vai a outra página)
     if (r.ok && r.id) return router.push(tela.depois(r.id));
     if (r.ok) return router.push(tela.voltar);
     setErros(r.campos ?? {});
@@ -127,15 +150,15 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
           {visiveis.map((c) => <div key={c.nome} className={c.tipo === 'area' ? 'dado-linha-inteira' : undefined}><dt>{c.rotulo}</dt><dd>{texto(c) || '—'}</dd></div>)}
         </dl>
         {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
-        <div className="barra-acoes">
-          <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Voltar</Link>
-        </div>
+        <BarraDoFormulario>
+          <SairDoFormulario rotulo={janela ? 'Fechar' : 'Voltar'} destino={destinoAoSair} />
+        </BarraDoFormulario>
       </div>
     );
   }
 
   return (
-    <form className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
+    <form id={idForm} className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       {!tela.itens && <RegiaoErros temErro={temErros(erros) || resultado !== null} />}
       {orfaos.length > 0 && <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultadoErro(orfaos.join(' '))} chave={chaveResultado} /></div>}
       {campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => {
@@ -155,11 +178,11 @@ function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, abe
       })}
       {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
       {tela.itens?.totalTexto && <p className="total-pedido" aria-live="polite">Total do pedido: <span data-testid="total-pedido">{tela.itens.totalTexto(itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' }))}</span></p>}
-      <div className="barra-acoes">
-        <button className="mx-botao" type="submit" disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
+      <BarraDoFormulario>
+        <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
         {recarregar && <button className="mx-botao-secundario" type="button" onClick={() => router.refresh()}>{tela.edicao?.rotuloRecarregar ?? 'Recarregar'}</button>}
-        <Link className="mx-botao-secundario" href={aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar}>Cancelar</Link>
-      </div>
+        <SairDoFormulario rotulo="Cancelar" destino={destinoAoSair} />
+      </BarraDoFormulario>
       {/* 36 A: o retorno do envio fica logo abaixo da fila do botão Enviar */}
       <ResultadoAcao resultado={resultadoSemDuplicar(resultado, orfaos)} chave={chaveResultado} />
       {segredo && <PainelSegredo titulo="Senha provisória" rotulo="Entregue esta senha à pessoa:" valor={segredo.valor} aviso={tela.avisoSegredo ?? ''} aoFechar={() => { const d = segredo.destino; setSegredo(null); router.push(d); }} />}
