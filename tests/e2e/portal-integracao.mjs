@@ -307,7 +307,7 @@ const doTenant = (rota, tenant = dados.empresa.id) => rota.replace(':id', tenant
 const ROTULO_CLIENTE = 'Clientes';
 /** Lotes da empresa do e2e, por chave curta (gravados em `semearLotes`). */
 const LOTES = {};
-/** Os códigos de registro dos erros do lote P2 de Produtos e como a tela tem de mostrá-los (documento mascarado na API, 0097). */
+/** Os códigos de registro dos erros do lote P2 de Produtos e como a tela tem de mostrá-los (documento mascarado na API, 0103). */
 const REGISTROS_P2 = [
   { gravado: '12345678901', tela: '***8901', codigo: 'campo_invalido', campo: 'nome', telaCampo: 'Nome', telaErro: 'Campo inválido' }, // CPF fictício
   { gravado: '11.222.333/0001-81', tela: '***0181', codigo: 'referencia_ausente', campo: null, telaCampo: '—', telaErro: 'Referência ausente' }, // CNPJ fictício formatado
