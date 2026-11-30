@@ -41,6 +41,23 @@ export const ENTIDADES_ENVIO_FDV = [
   'cliente_endereco',
 ] as const;
 export const EntidadeEnvioFdv = z.enum(ENTIDADES_ENVIO_FDV);
+/**
+ * Provisório até a contração da T-0146: a ordem de carga do FDV (40f5752) com o `catalogo_no` depois do `vendedor`. Fica fora do
+ * `ENTIDADES_ENVIO_FDV` para não quebrar os tipos exaustivos dos módulos; na contração, entra nele e esta some.
+ */
+export const ENTIDADES_ENVIO_FDV_CATALOGO = [
+  'filial',
+  'vendedor',
+  'catalogo_no',
+  'forma_pagamento',
+  'prazo_pagamento',
+  'produto',
+  'produto_unidade',
+  'preco',
+  'estoque',
+  'cliente',
+  'cliente_endereco',
+] as const satisfies readonly (EntidadeEnvioFdv | 'catalogo_no')[];
 export type EntidadeEnvioFdv = z.infer<typeof EntidadeEnvioFdv>;
 
 /** Teto de registros por lote do Hub (doc 06). O `LIMITE_REGISTROS_LOTE` do módulo passa a ser reexport deste valor. */
