@@ -28,7 +28,7 @@ Editar e "+ Novo" abrem o formulário numa janela sobre a lista. A marca guarda 
 3. **Título** em `azulNoite` #1E3350, **peso 700**: "Editar <registro> · <nome>" (por exemplo, "Editar usuário · Fulano de Tal") ou "Novo <registro>".
 4. **Abas** como na regra 7 (§2): sublinhado Sol laranja, peso 600, texto azul-noite. **Aba desabilitada** (por exemplo, "Carteira" de um usuário novo): texto em `textoApoio` #5B6673 **puro, sem opacidade**, com um cadeado pequeno e a dica **"Disponível depois de salvar"**. Ela não some: mostra o que vem depois.
 5. **Botões.** No rodapé da janela, uma barra só: **"Salvar"** (botão principal, azul-noite) **à esquerda** e **"Cancelar"** (secundário) ao lado. **X** no canto do título. A 390 px, **"← Voltar"** no lugar do X. Alvos de toque de **44 px**, também no "Salvar" e no "Cancelar" do rodapé da janela no celular (MC-0217, designer-ux). Aba que grava na própria ação troca o rodapé pelas ações da aba, numa barra só (por exemplo, Carteira: Transferir selecionados · Acrescentar cliente · Retirar selecionados), sem "Fechar".
-6. **Anel de foco** em `azulMedio` #5B7FA6, com contraste de 3:1 ou mais com o fundo onde aparece (tabela da §5).
+6. **Anel de foco** em `azulNoite` #1E3350 (2 px, com afastamento), com contraste de 3:1 ou mais com o fundo onde aparece (tabela da §5).
 7. **Linha salva.** Ao salvar, a janela fecha e a linha atualizada ganha realce em `nevoa` #ECEEF1 **com filete lateral de 3 px em `azulMedio`**: o realce nunca depende só da cor.
 8. **Aviso "<Registro> salvo."** (por exemplo, "Usuário salvo."): texto `verdeSucesso` #1D6B4F sobre `ativoFundo` #E2F1EA, borda `verdeSucesso`, com **✓ e o texto** (nunca só o ícone ou só a cor), `role="status"`, ancorado na área do conteúdo, acima do rodapé da página, com a sombra `--mx-sombra-flutuante`.
 9. **"Ações ▾"** no padrão do [botao-acoes.md](botao-acoes.md): Editar à vista; o perigo por último, em `erroTexto` #A8261B, depois do traço. Dentro da janela não abre outra janela: a lista interna (por exemplo, os clientes da aba Carteira) tem só a caixa de seleção e o nome.
@@ -60,9 +60,9 @@ Calculado pela fórmula WCAG com os valores de `packages/ui/src/tokens.css` e da
 | "Salvar" | `branco` | `azulNoite` | 12,77:1 | 4,5 | sim |
 | Sublinhado da aba ativa | `solLaranja` #C2540A | `branco` | 4,60:1 | 3 | sim |
 | Aba desabilitada (texto e cadeado) | `textoApoio` #5B6673 | `branco` | 5,84:1 | 4,5 | sim |
-| Anel de foco | `azulMedio` #5B7FA6 | `branco` | 4,17:1 | 3 | sim |
-| Anel de foco na linha realçada | `azulMedio` | `nevoa` #ECEEF1 | 3,59:1 | 3 | sim |
-| Anel de foco no "Salvar" | `azulMedio` | `azulNoite` | 3,06:1 | 3 | sim (no limite; o anel fica fora do botão, com afastamento, e encosta no branco: 4,17:1) |
+| Anel de foco | `azulNoite` #1E3350 | `branco` | 12,77:1 | 3 | sim |
+| Anel de foco na linha realçada | `azulNoite` | `nevoa` #ECEEF1 | 10,99:1 | 3 | sim |
+| Anel de foco no "Salvar" | `azulNoite` | `branco` (afastamento de 2 px fora do botão) | 12,77:1 | 3 | sim (o anel fica fora do botão, separado dele pelo branco) |
 | Filete da linha salva | `azulMedio` | `nevoa` | 3,59:1 | 3 | sim |
 | Texto da linha salva ou marcada | `grafite` | `nevoa` | 14,18:1 | 4,5 | sim |
 | Aviso "<Registro> salvo." | `verdeSucesso` #1D6B4F | `ativoFundo` #E2F1EA | 5,51:1 | 4,5 | sim |
