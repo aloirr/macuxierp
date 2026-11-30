@@ -73,7 +73,7 @@ describe('executarIdempotente', () => {
     await executarIdempotente(repo, tx, chave, async () => ({ corpo: null }));
     await expect(
       executarIdempotente(repo, tx, { ...chave, hash_corpo: 'b'.repeat(64) }, async () => ({})),
-    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO', detalhes: { codigo: 'idempotencia_outro_pedido' } });
     const outra = { ...chave, chave: 'chave-0002' };
     await repo.reservar(tx, { ...outra, expira_em: new Date(AGORA.getTime() + 1000) });
     await expect(executarIdempotente(repo, tx, outra, async () => ({}))).rejects.toMatchObject({

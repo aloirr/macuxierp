@@ -44,6 +44,32 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(sdk.vePerfilDaEquipe('consulta_equipe')).toBe(false);
   });
 
+  it('RD-2459: "é Administrador" e "vê auditoria" derivam de permiteAcaoPlataforma (fonte única da API e da web)', () => {
+    for (const perfil of ['superadmin', 'consulta_equipe'] as const) {
+      const todasEscritas = sdk.ACOES_MUTACAO_EQUIPE.every((a) => permiteAcaoPlataforma(perfil, a));
+      expect(sdk.gereEquipePlataforma(perfil)).toBe(todasEscritas);
+      expect(sdk.vePerfilDaEquipe(perfil)).toBe(todasEscritas);
+      expect(sdk.veAuditoriaEquipe(perfil)).toBe(permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria'));
+    }
+    expect([sdk.gereEquipePlataforma('superadmin'), sdk.veAuditoriaEquipe('superadmin')]).toEqual([true, true]);
+    expect([sdk.gereEquipePlataforma('consulta_equipe'), sdk.veAuditoriaEquipe('consulta_equipe')]).toEqual([false, false]);
+  });
+
+  it('W2: e-mail em uso na equipe e reenvio da Idempotency-Key têm códigos próprios (detalhes.codigo), exportados pelo SDK', () => {
+    expect(sdk.CODIGO_EMAIL_EQUIPE_EM_USO).toBe('email_equipe_em_uso');
+    expect(new Set([sdk.CODIGO_EMAIL_EQUIPE_EM_USO, sdk.CODIGO_EMAIL_EM_USO, ...Object.values(sdk.CODIGOS_IDEMPOTENCIA)]).size).toBe(5);
+    expect(sdk.corpoErroApi(sdk.erroIdempotencia('jaAtendido'))).toEqual({
+      codigo: 'CONFLITO',
+      mensagem: sdk.MENSAGENS_IDEMPOTENCIA.jaAtendido,
+      detalhes: { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido },
+    });
+    expect(sdk.ehConflitoIdempotencia(409, { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido })).toBe(true);
+    expect(sdk.ehConflitoIdempotencia(409, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(false);
+    expect(sdk.ehEmailEquipeEmUso(409, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(true);
+    expect(sdk.ehEmailEquipeEmUso(409, { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido })).toBe(false);
+    expect(sdk.ehEmailEquipeEmUso(422, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(false);
+  });
+
   it('caminhos da gestão (T-0140-B) relativos a /v1/plataforma, com o :id preenchido', () => {
     expect({ ...CAMINHOS_EQUIPE_PLATAFORMA }).toEqual({
       listar: '/equipe',
