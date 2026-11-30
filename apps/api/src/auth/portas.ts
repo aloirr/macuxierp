@@ -63,6 +63,22 @@ export interface SessaoRefresh {
   refresh_hash: string;
   expira_em: Date;
   revogada_em: Date | null;
+  /** O login que abriu a família (0094, RN-CORE-41): o giro copia. */
+  iniciada_em: Date;
+  /** O último uso real da família (0094): o giro copia; só a `tocarSessao` com uso renova. */
+  ultimo_uso_em: Date;
+}
+
+/**
+ * Linha da `plataforma.sessao_tocar` (0094, RN-CORE-41): `limite` e `inatividade` já revogaram a família na transação
+ * (quem chama faz o commit antes do 401); `revogada` = sem linha viva (datas nulas).
+ */
+export interface ToqueSessao {
+  estado: 'ativa' | 'inatividade' | 'limite' | 'revogada';
+  iniciada_em: Date | null;
+  ultimo_uso_em: Date | null;
+  /** O `now()` do banco: a web corrige o relógio do navegador com ele. */
+  agora: Date;
 }
 
 export interface RepositorioAuth {
@@ -87,6 +103,12 @@ export interface RepositorioAuth {
   consumirTemporaria(tx: Transacao, usuarioId: string): Promise<boolean>;
   /** Grava o hash novo e zera `deve_trocar_senha` e a senha temporária (troca pelo próprio usuário, T-0052, T-0076). */
   trocarSenha(tx: Transacao, usuarioId: string, senhaHash: string): Promise<void>;
+  /**
+   * Confere e toca a família da sessão (`plataforma.sessao_tocar`, 0094): sem linha viva = `revogada`; no máximo ou na
+   * ociosidade revoga a família; ativa com `contarUso` grava o último uso (no máximo a cada 30 s). `agora` só vale no
+   * dublê: no banco, o relógio é o `now()`.
+   */
+  tocarSessao(tx: Transacao, familia: string, contarUso: boolean, limites: { ociosidadeMs: number; maximoMs: number }, agora: Date): Promise<ToqueSessao>;
   /** Revoga as sessões abertas do usuário, menos as da família `exceto` (`null` = todas); devolve quantas caíram. */
   revogarOutrasSessoes(tx: Transacao, usuarioId: string, exceto: string | null, agora: Date): Promise<number>;
 }

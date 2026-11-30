@@ -22,10 +22,12 @@ const Claims = z.object({
   mtv: z.literal('temporaria').optional(),
   /** Fim das 72 h da temporária consumida (T-0076, segundos UTC): o `expira_em` do 403 `TROCAR_SENHA`. Só com `mtv`. */
   tex: z.number().int().optional(),
+  /** Família do refresh (T-0141, ADR 0023): a API confere a inatividade por ela a cada pedido. Ausente = token de antes da v0.3.35. */
+  sid: z.string().uuid().optional(),
 });
 
 /** Sessão do JWT de acesso do tenant: a `Sessao` do SDK e, só quando ligada, a troca obrigatória da senha (T-0052, T-0076). */
-export type SessaoAcesso = Sessao & { deve_trocar_senha?: true } & TrocaPendente;
+export type SessaoAcesso = Sessao & { deve_trocar_senha?: true; sessao_id?: string } & TrocaPendente;
 
 const assinar = (dados: string, segredo: string) => createHmac('sha256', segredo).update(dados).digest('base64url');
 
@@ -35,7 +37,7 @@ export function emitirTokenAcesso(sessao: SessaoAcesso, segredo: string, agora: 
     sessao.deve_trocar_senha && sessao.motivo_troca
       ? { mtv: sessao.motivo_troca, ...(sessao.temporaria_expira_em ? { tex: Math.floor(sessao.temporaria_expira_em.getTime() / 1000) } : {}) }
       : {};
-  const claims = { sub: sessao.usuario_id, tid: sessao.tenant_id, perfil: sessao.perfil, fil: [...sessao.filial_ids], iat, exp: iat + segundos, ...(sessao.deve_trocar_senha ? { dts: true } : {}), ...temporaria };
+  const claims = { sub: sessao.usuario_id, tid: sessao.tenant_id, perfil: sessao.perfil, fil: [...sessao.filial_ids], iat, exp: iat + segundos, ...(sessao.sessao_id ? { sid: sessao.sessao_id } : {}), ...(sessao.deve_trocar_senha ? { dts: true } : {}), ...temporaria };
   const corpo = `${CABECALHO}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}`;
   return { token: `${corpo}.${assinar(corpo, segredo)}`, expira_em: new Date(claims.exp * 1000) };
 }
@@ -55,7 +57,7 @@ export function lerTokenAcesso(token: string, segredo: string, agora: Date): Ses
   }
   const c = Claims.safeParse(bruto);
   if (!c.success || c.data.exp * 1000 <= agora.getTime()) return null;
-  const sessao: Sessao = { usuario_id: c.data.sub, tenant_id: c.data.tid, perfil: c.data.perfil, filial_ids: c.data.fil };
+  const sessao: Sessao & { sessao_id?: string } = { usuario_id: c.data.sub, tenant_id: c.data.tid, perfil: c.data.perfil, filial_ids: c.data.fil, ...(c.data.sid ? { sessao_id: c.data.sid } : {}) };
   if (!c.data.dts) return sessao;
   if (!c.data.mtv) return { ...sessao, deve_trocar_senha: true };
   return { ...sessao, deve_trocar_senha: true, motivo_troca: c.data.mtv, ...(c.data.tex !== undefined ? { temporaria_expira_em: new Date(c.data.tex * 1000) } : {}) };

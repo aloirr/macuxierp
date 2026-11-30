@@ -1,7 +1,8 @@
 /** `RepositorioAuth` em memória, para os testes de unidade (no banco: `RepositorioAuthPg`). */
 import { tenantDaTx } from '@macuxierp/platform-sdk/testes';
 import type { Transacao } from '@macuxierp/platform-sdk';
-import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, UsuarioAuth } from './portas';
+import { SESSAO_TOQUE_MS } from '@macuxierp/platform-sdk';
+import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, ToqueSessao, UsuarioAuth } from './portas';
 
 export class RepositorioAuthMemoria implements RepositorioAuth {
   readonly tenants: TenantAuth[] = [];
@@ -80,6 +81,26 @@ export class RepositorioAuthMemoria implements RepositorioAuth {
   async trocarSenha(tx: Transacao, usuarioId: string, senhaHash: string) {
     Object.assign(this.usuario(tx, usuarioId), { senha_hash: senhaHash, deve_trocar_senha: false, senha_temporaria_hash: null, senha_temporaria_expira_em: null });
   }
+  /** Como a `sessao_tocar` da 0094, com o `agora` da API no lugar do `now()` do banco. */
+  async tocarSessao(tx: Transacao, familia: string, contarUso: boolean, limites: { ociosidadeMs: number; maximoMs: number }, agora: Date): Promise<ToqueSessao> {
+    const t = agora.getTime();
+    const familiaToda = this.visivel(tx, this.sessoes).filter((s) => s.familia === familia);
+    const vivas = familiaToda.filter((s) => !s.revogada_em && s.expira_em.getTime() > t);
+    if (vivas.length === 0) return { estado: 'revogada', iniciada_em: null, ultimo_uso_em: null, agora };
+    const inicio = new Date(Math.min(...familiaToda.map((s) => s.iniciada_em.getTime())));
+    let uso = new Date(Math.max(...familiaToda.map((s) => s.ultimo_uso_em.getTime())));
+    const estado = inicio.getTime() <= t - limites.maximoMs ? 'limite' : uso.getTime() <= t - limites.ociosidadeMs ? 'inatividade' : 'ativa';
+    if (estado !== 'ativa') {
+      for (const s of vivas) s.revogada_em = agora;
+      return { estado, iniciada_em: inicio, ultimo_uso_em: uso, agora };
+    }
+    if (contarUso && uso.getTime() < t - SESSAO_TOQUE_MS) {
+      for (const s of vivas) s.ultimo_uso_em = agora;
+      uso = agora;
+    }
+    return { estado, iniciada_em: inicio, ultimo_uso_em: uso, agora };
+  }
+
   async revogarOutrasSessoes(tx: Transacao, usuarioId: string, exceto: string | null, agora: Date) {
     let n = 0;
     for (const s of this.visivel(tx, this.sessoes)) {
