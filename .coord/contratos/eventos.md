@@ -4,11 +4,11 @@
 
 | Módulo | Publica | Consome |
 |---|---|---|
-| `cadastros` | `cadastros.cliente.alterado@1`, `cadastros.produto.alterado@1`, `cadastros.preco.alterado@1`, `cadastros.estoque.alterado@1`, `cadastros.filial.alterada@1`, `cadastros.vendedor.alterado@1`, `cadastros.carteira.alterada@1`, `cadastros.condicao_pagamento.alterada@1`, `cadastros.tabela_preco.alterada@1` | `core.usuario.alterado@1` (liga vendedor a usuário), `integracao-fdv.carga_inicial.solicitada@1` (leitor tolerante, T-0034) |
+| `cadastros` | `cadastros.cliente.alterado@1`, `cadastros.produto.alterado@1`, `cadastros.preco.alterado@1`, `cadastros.estoque.alterado@1`, `cadastros.filial.alterada@1`, `cadastros.vendedor.alterado@1`, `cadastros.carteira.alterada@1` (sai na versão seguinte à v0.3.38, ADR 0025), `cadastros.carteira.alterada@2` (ADR 0025), `cadastros.condicao_pagamento.alterada@1`, `cadastros.tabela_preco.alterada@1` | `core.usuario.alterado@1` (liga vendedor a usuário), `integracao-fdv.carga_inicial.solicitada@1` (leitor tolerante, T-0034) |
 | `core` | `core.empresa.alterada@1`, `core.usuario.alterado@1`, `core.certificado.alterado@1`, `core.ambiente_fiscal.alterado@1` | `cadastros.filial.alterada@1` (cria a `core.empresa` da primeira filial padrão, T-0100) |
 | `faturamento` | `faturamento.nota.autorizada@1`, `faturamento.nota.cancelada@1`, `faturamento.nota.rejeitada@1`, `faturamento.titulo.gerado@1`, `faturamento.titulo.baixado@1` | `pedido.pedido.aprovado@1`, `core.certificado.alterado@1`, `core.ambiente_fiscal.alterado@1` (F4, a confirmar na T-0018) |
 | `fiscal` | `fiscal.regra.alterada@1` | — |
-| `integracao-fdv` | `integracao-fdv.lote.enviado@1`, `integracao-fdv.lote.falhou@1`, `integracao-fdv.carga_inicial.solicitada@1` | `cadastros.cliente.alterado@1`, `cadastros.produto.alterado@1`, `cadastros.preco.alterado@1`, `cadastros.estoque.alterado@1`, `cadastros.filial.alterada@1`, `cadastros.vendedor.alterado@1`, `cadastros.carteira.alterada@1` (só registro, T-0009), `cadastros.condicao_pagamento.alterada@1`, `cadastros.tabela_preco.alterada@1`, `pedido.pedido.recebido@1`, `pedido.pedido.cancelado@1`, `pedido.pedido.faturado@1` (F4), `faturamento.nota.autorizada@1`, `faturamento.nota.cancelada@1`, `faturamento.titulo.gerado@1`, `faturamento.titulo.baixado@1` (sem `pedido.pedido.aprovado@1` nem `pedido.pedido.recusado@1`: RN-PED-01, ADR 0007 e emenda, T-0013 §6.1) |
+| `integracao-fdv` | `integracao-fdv.lote.enviado@1`, `integracao-fdv.lote.falhou@1`, `integracao-fdv.carga_inicial.solicitada@1` | `cadastros.cliente.alterado@1`, `cadastros.produto.alterado@1`, `cadastros.preco.alterado@1`, `cadastros.estoque.alterado@1`, `cadastros.filial.alterada@1`, `cadastros.vendedor.alterado@1`, `cadastros.carteira.alterada@1` (só registro, T-0009), `cadastros.carteira.alterada@2` (ADR 0025; troca o `@1` na v0.3.38), `cadastros.condicao_pagamento.alterada@1`, `cadastros.tabela_preco.alterada@1`, `pedido.pedido.recebido@1`, `pedido.pedido.cancelado@1`, `pedido.pedido.faturado@1` (F4), `faturamento.nota.autorizada@1`, `faturamento.nota.cancelada@1`, `faturamento.titulo.gerado@1`, `faturamento.titulo.baixado@1` (sem `pedido.pedido.aprovado@1` nem `pedido.pedido.recusado@1`: RN-PED-01, ADR 0007 e emenda, T-0013 §6.1) |
 | `pedido` | `pedido.pedido.recebido@1`, `pedido.pedido.aprovado@1`, `pedido.pedido.recusado@1`, `pedido.pedido.cancelado@1`, `pedido.pedido.faturado@1` (F4); payloads em `docs/desenho/T-0013.md` §8 (ADR 0007) | `faturamento.nota.autorizada@1`, `faturamento.nota.cancelada@1` |
 
 ## Envelope (platform-sdk)
@@ -68,6 +68,18 @@ Formas e prazos com prazo médio digitado (`docs/desenho/T-0085.md`). Publica: `
 | `cadastros.cliente.alterado@1` | `prazo_medio_dias`: inteiro de 0 a 999 (RN-CAD-16). Nulo = sem limite de prazo |
 
 O `prazos_dias` continua a lista de parcelas em dias (à vista `[0]`). O `parcelas_cartao` fica como legado. Envio ao Hub: ADR 0020, item 7.
+
+### Hierarquia de usuários (ADR 0025, T-0151)
+**Versão nova:** `cadastros.carteira.alterada@2`, `agregado_id` = o lote (`lote_id`), payload `{ lote_id: Uuid, movimento: 'transferir' | 'acrescentar' | 'retirar', para: Uuid | null, itens: [{ cliente_id: Uuid, de: Uuid | null }] }` (ids de `cadastros.vendedor`, iguais aos de `plataforma.usuario` no vendedor novo ou migrado). É `@2` porque o `@1` exige `para` (o retirar deixa nulo) e um `de` só. Durante a v0.3.38 o cadastros publica os dois (o `@1` só quando há `de` e `para` únicos); o `@1` sai na versão seguinte, depois que o `integracao-fdv` consumir o `@2`. A troca do cliente continua indo ao FDV pelo `cadastros.cliente.alterado@1`.
+
+**Aditivos** (opcionais e anuláveis; o leitor que não os conhece segue igual, por isso ficam no `@1`; nunca nome, e-mail nem telefone fora do `ResumoUsuario`):
+
+| Evento | Campo aditivo |
+|---|---|
+| `core.usuario.alterado@1` | `acessa_sistema: boolean`, `superior_id: Uuid \| null`; o `perfil` aceita `supervisor` e `administrativo` (enum maior, mesmo SDK em todo o monorepo) |
+| `cadastros.vendedor.alterado@1` | `supervisor` e `gerente`: `ResumoUsuario \| null` (`id`, `nome`, `external_id`); sai também quando só a hierarquia acima muda |
+| `pedido.pedido.*@1` | `supervisor_id`, `gerente_id`: `Uuid \| null` (retrato do momento, RN-CAD-22) |
+| `faturamento.nota.*@1` (`BaseEventoNota`) | `supervisor_id`, `gerente_id`: `Uuid \| null`, copiados do pedido na emissão |
 
 ## Payloads de faturamento (v1)
 Zod em `modules/faturamento/contracts/index.ts` (fonte da verdade); regras em `docs/modulos/faturamento/README.md`, "Eventos publicados".
