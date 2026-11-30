@@ -26,6 +26,8 @@ export interface OpcoesControle {
   agora?: () => number;
   /** 2 min antes do fim (ou menos): mostrar o aviso. */
   aoAvisar: (a: AvaliacaoSessao) => void;
+  /** O servidor mostrou a sessão renovada (outra aba) com o fim além da janela: fechar o aviso aberto. */
+  aoFecharAviso?: () => void;
   /** Atividade local com mais de `TOQUE_ATIVIDADE_MS` desde o último toque: avisar o servidor (POST que conta uso). */
   aoTocar?: () => void;
   /**
@@ -74,6 +76,10 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
         o.aoExpirar(r.motivo);
       } else if (r.tipo === 'marcos') {
         marcos = r.marcos;
+        if (avisando && !avaliar().avisar) { // outra aba renovou: o fim ficou além da janela, o diálogo fecha
+          avisando = false;
+          o.aoFecharAviso?.();
+        }
         agendar(true);
       } else {
         const a = avaliar();

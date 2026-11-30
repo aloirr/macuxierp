@@ -182,6 +182,23 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
       expect(aoExpirar).not.toHaveBeenCalled(); // o 401 da próxima requisição leva ao login
     });
 
+    it('duas abas: o aviso aberto fecha quando a outra aba renova e o fim passa da janela', async () => {
+      let servidor: ResultadoConferencia = { tipo: 'falha' };
+      const aoAvisar = vi.fn();
+      const aoFecharAviso = vi.fn();
+      const aoExpirar = vi.fn();
+      criarControleSessao({ marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoFecharAviso, aoExpirar, conferir: async () => servidor });
+      await vi.advanceTimersByTimeAsync(58 * MIN);
+      expect(aoAvisar).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(MIN); // a outra aba trabalha e renova
+      servidor = { tipo: 'marcos', marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(Date.now()) } };
+      await vi.advanceTimersByTimeAsync(MIN + 1000); // o fim local chega: confere e vê a renovação
+      expect(aoFecharAviso).toHaveBeenCalledTimes(1);
+      expect(aoExpirar).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(57 * MIN);
+      expect(aoAvisar).toHaveBeenCalledTimes(2); // reagendou: novo aviso no ciclo seguinte
+    });
+
     it('limite: com o servidor de acordo, sem "Continuar" e o motivo limite ao fim', async () => {
       const inicio = new Date(T0 - (12 * 60 - 30) * MIN);
       const aoAvisar = vi.fn();

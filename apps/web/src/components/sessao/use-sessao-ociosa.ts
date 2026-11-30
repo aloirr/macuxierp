@@ -35,6 +35,7 @@ export function useSessaoOciosa({ marcos, maximoMs, aoExpirar, aoTocar, conferir
       marcos,
       maximoMs,
       aoAvisar: setAviso,
+      aoFecharAviso: () => setAviso(null),
       aoTocar: () => tocar.current?.(),
       conferir: () => conf.current?.() ?? Promise.resolve({ tipo: 'falha' as const }),
       aoExpirar: (m) => { setAviso(null); sair.current(m); },
