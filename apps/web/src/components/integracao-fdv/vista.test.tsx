@@ -83,7 +83,7 @@ describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
 describe('BKO: perfil e licença', () => {
   beforeEach(() => { estado.falha = null; estado.status = status; });
   it('menu: só perfis com integracao-fdv.ver e só com o módulo licenciado', () => {
-    const com = [{ id: 'integracao-fdv' as const, menus: ['Integração FDV'] }];
+    const com = [{ id: 'integracao-fdv' as const, menus: [...(MANIFESTOS.find((m) => m.id === 'integracao-fdv')?.web?.menus ?? [])] }];
     expect(montarMenu(com, MANIFESTOS, 'administrador').map((g) => g.modulo)).toContain('integracao-fdv');
     expect(montarMenu(com, MANIFESTOS, 'faturista').map((g) => g.modulo)).not.toContain('integracao-fdv');
     expect(montarMenu([{ id: 'core' as const, menus: [] }], MANIFESTOS, 'administrador').map((g) => g.modulo)).not.toContain('integracao-fdv');
