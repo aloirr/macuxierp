@@ -5,8 +5,9 @@
  * Origem: na API real, criar, editar, excluir e "Aplicar" do catálogo em /v1/fiscal/regras davam 500 (o evento
  * `fiscal.regra.alterada` publicado sem o `@1`), e nenhum teste passava pela escrita real. Cobre, pelas telas:
  *  1. o menu "Regras fiscais" abre a lista;
- *  2. criar: "Nova regra", preenche e "Salvar regra" → a lista mostra a regra (POST /v1/fiscal/regras, RN-FIS-04);
- *  3. editar: abre a linha, troca a alíquota e "Salvar alterações" → a lista mostra a alíquota nova (PUT com If-Match);
+ *  2. criar: "+ Novo" (barra do rodapé da lista, padrão de cadastro da T-0147), preenche e "Salvar regra" → a lista mostra a regra
+ *     (POST /v1/fiscal/regras, RN-FIS-04);
+ *  3. editar: "Editar" da linha, troca a alíquota e "Salvar alterações" → a lista mostra a alíquota nova (PUT com If-Match);
  *  4. excluir com If-Match: a regra aberta numa aba velha (If-Match vencido) é recusada com o aviso de "mudou depois de
  *     aberta" e a regra continua; aberta de novo, "Excluir regra" a tira da lista (DELETE com If-Match);
  *  5. aplicar do catálogo: "Aplicar" no modelo fictício, confirma → a regra aplicada aparece na lista (POST .../aplicar).
@@ -78,8 +79,9 @@ async function salvarEVoltar(pg, rotulo) {
     throw new Error(`"${rotulo}" não voltou à lista; a tela mostra: ${(await avisoNaTela(pg)) || '(nada)'}`);
   }
 }
+/** Abre a regra pelo "Editar" à vista na linha (padrão de cadastro da T-0147; a regra fiscal segue como página, sem janela). */
 async function abrirRegra(pg, texto) {
-  await linhaCom(texto, pg).first().click();
+  await linhaCom(texto, pg).first().getByRole('button', { name: 'Editar', exact: true }).click();
   await pg.waitForURL((u) => DETALHE.test(new URL(u).pathname));
   await pg.locator('#campo-aliquota_icms').waitFor();
   await pg.waitForLoadState('networkidle').catch(() => undefined);
@@ -95,10 +97,11 @@ try {
     await esperarLista();
   });
 
-  await passo('criar (RN-FIS-04): "Nova regra", preenche o ICMS fictício e "Salvar regra" → a regra aparece na lista (POST /v1/fiscal/regras)', async () => {
+  await passo('criar (RN-FIS-04): "+ Novo", preenche o ICMS fictício e "Salvar regra" → a regra aparece na lista (POST /v1/fiscal/regras)', async () => {
     await p.goto(`${BASE}${LISTA}`);
     await esperarLista();
-    await p.getByRole('link', { name: 'Nova regra' }).first().click();
+    // T-0147: "+ Novo" com esse texto exato, na barra do rodapé da lista (o nome da tela fica no título).
+    await p.locator('main').getByRole('link', { name: '+ Novo', exact: true }).click();
     await p.waitForURL((u) => new URL(u).pathname === `${LISTA}/nova`);
     await p.locator('#campo-tributo').waitFor();
     await p.waitForLoadState('networkidle').catch(() => undefined);

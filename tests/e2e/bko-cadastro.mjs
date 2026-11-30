@@ -125,6 +125,35 @@ async function salvarEVoltar(botao, lista) {
   });
   await p.locator('main table').first().waitFor();
 }
+/** UUID inteiro (o `?editar=<id>` e o `?de=<id>` da URL). */
+const UUID_INTEIRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * Janela do cadastro (T-0147): abre sobre a lista, na mesma rota, com o estado na URL; o título é o nome acessível do diálogo.
+ * Devolve o diálogo, para os campos e os botões serem procurados dentro dele (a lista continua ao fundo).
+ */
+async function esperarJanela(titulo, alvoNaUrl) {
+  const lista = new URL(p.url()).pathname;
+  await p.waitForURL((u) => new URL(u).pathname === lista && alvoNaUrl(new URL(u)), { timeout: 30_000 }).catch(() => {
+    throw new Error(`a janela "${titulo}" não abriu na URL da lista: ${p.url()}`);
+  });
+  const janela = p.getByRole('dialog', { name: titulo, exact: true });
+  await janela.waitFor();
+  exigir((await janela.getAttribute('aria-modal')) === 'true', `a janela "${titulo}" não é modal`);
+  await p.locator('main table').first().waitFor(); // a lista fica ao fundo
+  return janela;
+}
+/** Salvar da janela (rodapé dela): a janela fecha, a URL volta à lista sem o alvo e a lista avisa "<Cadastro> salvo.". */
+async function salvarNaJanela(janela, botao, lista, aviso) {
+  await janela.getByRole('button', { name: botao, exact: true }).click();
+  await janela.waitFor({ state: 'detached', timeout: 30_000 }).catch(async () => {
+    throw new Error(`a janela não fechou depois de "${botao}": ${((await janela.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 200)}`);
+  });
+  await p.waitForURL((u) => new URL(u).pathname === lista && !new URL(u).searchParams.has('novo') && !new URL(u).searchParams.has('editar'), { timeout: 30_000 }).catch(() => {
+    throw new Error(`depois de "${botao}" a URL não voltou à lista: ${p.url()}`);
+  });
+  await p.locator('main').getByText(aviso).first().waitFor();
+  await p.locator('main table').first().waitFor();
+}
 /** Menu lateral em acordeão (T-0138): abre o grupo (um por vez) se estiver fechado; o da tela atual já abre sozinho. */
 async function abrirGrupo(nome) {
   const botao = nav().getByRole('button', { name: nome });
@@ -280,30 +309,34 @@ try {
   await passo('tenant A: Condições de pagamento (T-0123, lote B) cria a condição Boleto 30/60/90 pela tela; a lista mostra as parcelas e o prazo médio 60', async () => {
     await p.goto(`${BASE}/cadastros/condicoes-pagamento`);
     await p.getByRole('heading', { level: 1, name: 'Condições de pagamento' }).waitFor();
-    await p.locator('main').getByRole('link', { name: 'Nova condição', exact: true }).click();
-    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/condicoes-pagamento/novo');
-    await p.locator('#campo-codigo').fill('B306090');
-    await p.locator('#campo-descricao').fill('Boleto 30/60/90 e2e');
-    await p.locator('#campo-forma_tpag').selectOption('15');
-    await p.locator('#campo-parcelas').fill('30/60/90');
+    // T-0147 (padrão de cadastro, janela): "+ Novo" no rodapé abre a janela sobre a lista (?novo=1), sem trocar de página.
+    await p.locator('main').getByRole('link', { name: '+ Novo', exact: true }).click();
+    const janela = await esperarJanela('Nova condição', (u) => u.searchParams.get('novo') === '1');
+    await janela.locator('#campo-codigo').fill('B306090');
+    await janela.locator('#campo-descricao').fill('Boleto 30/60/90 e2e');
+    await janela.locator('#campo-forma_tpag').selectOption('15');
+    await janela.locator('#campo-parcelas').fill('30/60/90');
     await print(p, '04f-condicao-nova.png');
-    await salvarEVoltar('Salvar condição', '/cadastros/condicoes-pagamento');
+    await salvarNaJanela(janela, 'Salvar condição', '/cadastros/condicoes-pagamento', 'Condição salva.');
     const linha = await textoDaLinha('B306090');
     // Prazo médio de 30/60/90 = 60 dias (RN-CAD-15), calculado pela API e mostrado na lista.
     exigir(linha.includes('Boleto 30/60/90 e2e') && / 30\/60\/90 60( |$)/.test(linha), `linha da condição: ${linha}`);
   });
 
   await passo('tenant A: Condições de pagamento, a edição abre com "30/60/90" e grava a parcela de 120 dias e a descrição nova (PATCH)', async () => {
-    await linhaCom('B306090').first().click();
-    await p.waitForURL((u) => /^\/cadastros\/condicoes-pagamento\/[0-9a-f-]{36}$/.test(new URL(u).pathname));
-    await p.locator('#campo-parcelas').waitFor();
-    const parcelas = await p.locator('#campo-parcelas').inputValue();
+    // T-0147: "Editar" à vista na linha abre a janela sobre a lista (?editar=<id>).
+    await linhaCom('B306090').first().getByRole('button', { name: 'Editar', exact: true }).click();
+    const janela = await esperarJanela('Editar condição', (u) => UUID_INTEIRO.test(u.searchParams.get('editar') ?? ''));
+    await janela.locator('#campo-parcelas').waitFor();
+    // o formulário lê a condição da API depois de abrir: espera o valor chegar antes de conferir
+    await p.waitForFunction(() => document.querySelector('[role="dialog"] #campo-codigo')?.value === 'B306090', null, { timeout: 30_000 }).catch(() => undefined);
+    const parcelas = await janela.locator('#campo-parcelas').inputValue();
     exigir(parcelas === '30/60/90', `parcelas na edição: ${parcelas}`);
-    exigir((await p.locator('#campo-codigo').inputValue()) === 'B306090', 'código não veio na edição');
-    await p.locator('#campo-descricao').fill('Boleto 30/60/90/120 e2e');
-    await p.locator('#campo-parcelas').fill('30/60/90/120');
-    await p.locator('#campo-prazo_medio_dias').fill('');
-    await salvarEVoltar('Salvar alterações', '/cadastros/condicoes-pagamento');
+    exigir((await janela.locator('#campo-codigo').inputValue()) === 'B306090', 'código não veio na edição');
+    await janela.locator('#campo-descricao').fill('Boleto 30/60/90/120 e2e');
+    await janela.locator('#campo-parcelas').fill('30/60/90/120');
+    await janela.locator('#campo-prazo_medio_dias').fill('');
+    await salvarNaJanela(janela, 'Salvar alterações', '/cadastros/condicoes-pagamento', 'Condição salva.');
     const linha = await textoDaLinha('B306090');
     // Prazo médio vazio na edição = recalculado pelas parcelas: (30 + 60 + 90 + 120) / 4 = 75 dias.
     exigir(linha.includes('Boleto 30/60/90/120 e2e') && / 30\/60\/90\/120 75( |$)/.test(linha), `linha depois da edição: ${linha}`);
@@ -314,7 +347,8 @@ try {
     await p.goto(`${BASE}/cadastros/equipe`);
     await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
     await linhaCom(VENDEDOR_ORIGEM).first().waitFor();
-    await p.locator('main').getByRole('link', { name: 'Novo vendedor', exact: true }).click();
+    // T-0147: "+ Novo" com esse texto exato no rodapé; a equipe segue como página (sem janela).
+    await p.locator('main').getByRole('link', { name: '+ Novo', exact: true }).click();
     await p.waitForURL((u) => new URL(u).pathname === '/cadastros/equipe/novo');
     await p.locator('#campo-codigo').fill('V02');
     await p.locator('#campo-nome').fill('Vendedora Parintins');
@@ -325,7 +359,7 @@ try {
   });
 
   await passo('tenant A: Equipe e carteira, a edição da V02 grava o nome novo (PATCH) e o filtro da filial vai à API', async () => {
-    await linhaCom('V02').first().click();
+    await linhaCom('V02').first().getByRole('button', { name: 'Editar', exact: true }).click(); // "Editar" à vista na linha (T-0147)
     await p.waitForURL((u) => /^\/cadastros\/equipe\/[0-9a-f-]{36}$/.test(new URL(u).pathname));
     await p.locator('#campo-nome').waitFor();
     exigir((await p.locator('#campo-nome').inputValue()) === 'Vendedora Parintins', 'nome não veio na edição');
@@ -341,8 +375,14 @@ try {
   await passo('tenant A: Transferir carteira (D7) leva o cliente da V01 para a V02; a segunda transferência acusa a carteira vazia', async () => {
     await p.goto(`${BASE}/cadastros/equipe`);
     await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
-    await p.locator('main').getByRole('link', { name: 'Transferir carteira', exact: true }).first().click();
-    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/equipe/transferir');
+    // T-0147: "Transferir carteira" saiu do rodapé para o "Ações ▾" da linha do vendedor de origem, que já vem escolhido (?de=<id>).
+    await linhaCom(VENDEDOR_ORIGEM).first().getByRole('button', { name: /^Ações/ }).click();
+    const item = p.getByRole('menuitem', { name: 'Transferir carteira', exact: true });
+    await item.waitFor({ timeout: 30_000 }).catch(() => {
+      throw new Error(`o "Ações ▾" da linha não abriu o menu com "Transferir carteira"; a página foi para ${p.url()}`);
+    });
+    await item.click();
+    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/equipe/transferir' && UUID_INTEIRO.test(new URL(u).searchParams.get('de') ?? ''));
     await p.locator('#campo-de').waitFor();
     const transferir = async () => {
       await escolher('de', VENDEDOR_ORIGEM);
