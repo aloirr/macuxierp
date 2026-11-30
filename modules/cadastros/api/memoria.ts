@@ -199,6 +199,10 @@ export function repositoriosEmMemoria() {
     async itensDosProdutos(tabelaId: string, produtoIds: readonly string[], filialIds: readonly string[]) {
       return itensPreco.filter((i) => i.tabela_preco_id === tabelaId && produtoIds.includes(i.produto_id) && filialIds.includes(i.filial_id));
     },
+    async padrao() {
+      const t = tabelasPreco.linhas.find((l) => l.padrao === true && !l.inativo);
+      return t ? (structuredClone(t) as unknown as { id: string }) : null;
+    },
     async padraoEm(data: string) {
       const t = tabelasPreco.linhas.find((l) => l.padrao === true && tabelaVigente({ vigencia_inicio: String(l.vigencia_inicio), vigencia_fim: l.vigencia_fim == null ? null : String(l.vigencia_fim), inativa: l.inativo === true }, data));
       return t ? (structuredClone(t) as unknown as { id: string }) : null;
@@ -476,7 +480,18 @@ export function repositoriosEmMemoria() {
       return (itensPreco as Item[]).filter((i) => ids.includes(i.id)).map((i) => ({ tabela_preco_id: i.tabela_preco_id, filial_id: i.filial_id, produto_id: i.produto_id, external_id: i.external_id, preco_centavos: i.preco_centavos, desconto_maximo_bp: i.desconto_maximo_bp }));
     },
   };
-  const repos = { chaves, catalogo, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, carteira, consultaExterna, oficiais };
+  /** Dublê do `cadastros.parametro`: um tenant por dublê, então a chave é só `<seção>.<campo>`. */
+  const gravadosParametros = new Map<string, unknown>();
+  const parametros = {
+    gravados: gravadosParametros,
+    async ler(secao: string) {
+      return Object.fromEntries([...gravadosParametros].filter(([k]) => k.startsWith(`${secao}.`)).map(([k, v]) => [k.slice(secao.length + 1), structuredClone(v)]));
+    },
+    async gravar(secao: string, campo: string, valor: unknown) {
+      gravadosParametros.set(`${secao}.${campo}`, structuredClone(valor));
+    },
+  };
+  const repos = { parametros, chaves, catalogo, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, carteira, consultaExterna, oficiais };
   return repos as unknown as Repositorios & typeof repos;
 }
 

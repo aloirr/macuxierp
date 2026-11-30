@@ -12,6 +12,7 @@ import { ResumoUsuario } from '@macuxierp/core/contracts';
 import { z } from 'zod';
 
 export { validarFracaoDaQuantidade } from './fracao';
+export * from './parametros';
 
 export const MODULO = 'cadastros' as const;
 

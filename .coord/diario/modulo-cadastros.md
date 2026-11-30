@@ -37,3 +37,4 @@
 2026-11-30 — T-0146 — backend do catálogo MVP: contratos, domínio RN-CAD-18/19/20, /v1/entrada com catalogo_no e campos novos do produto, eventos (sem CRUD da API, CSV e telas)
 2026-11-30 — T-0145b — RN-CAD-04 × RN-FIS-02: normalização do regime PIS/COFINS pelo CRT no domain e na rota manual; testes dos três caminhos
 2026-11-30 — T-0151 — lote 2: API da carteira (listar, resumo, histórico, transferir, acrescentar, retirar), projeção do vendedor, portas do pedido e porta da hierarquia na carga e na entrada
+2026-11-30 — T-0152 — parâmetros do cadastros (ADR 0026): GET|PUT /v1/cadastros/parametros/vendas-e-pedido (tabela e filial padrão na mesma transação; condição e limite do cliente novo lidos pelo POST /clientes), faturamento-e-nfe (colunas da filial) e cadastros (RN-CAD-14, lida pelo POST/PATCH de cliente e produto); descritor dos painéis; campos saem dos formulários da tabela de preço e da filial
