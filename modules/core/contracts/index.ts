@@ -21,9 +21,6 @@ const Instante = z.string().datetime();
 export const Perfil = z.enum(PERFIS);
 export type Perfil = z.infer<typeof Perfil>;
 
-/** @deprecated use Perfil (cadastros e pedido migram no passo seguinte da T-0151). */
-export type PerfilHierarquia = Perfil;
-
 /** RN-CORE-43 (ADR 0025): nível 1 = vendedor e demais, 2 = supervisor, 3 = gerente, null = sem superior. */
 export const NIVEL_HIERARQUIA: Readonly<Record<Perfil, 1 | 2 | 3 | null>> = {
   vendedor: 1, administrativo: 1, faturista: 1, fiscal: 1, leitura: 1, supervisor: 2, gerente: 3, administrador: null, analista_implantacao: null,
