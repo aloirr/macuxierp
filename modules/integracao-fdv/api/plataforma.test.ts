@@ -428,13 +428,13 @@ describe('copiar a chave do FDV (T-0143, ADR 0024, RN-CORE-42)', () => {
     copiavel = original;
   });
 
-  it('cifrado de outra empresa (AAD errado) ou versão de chave desconhecida = 503, sem a chave na mensagem', async () => {
+  it('cifrado de outra empresa (AAD errado) ou versão de chave desconhecida = 422 RN-CORE-42, sem a chave na mensagem', async () => {
     copiavel = { credencial_id: CRED, chave_cifrada: cifrarCampo({ chave: MESTRA, tenantId: '33333333-3333-4333-8333-333333333333', claro: CHAVE }), chave_mestra_versao: 1 };
     const e1 = await chamar(plugin().p, 'POST', COPIAR, { corpo: {} }).catch((e: unknown) => e);
-    expect(e1).toMatchObject({ status: 503 });
+    expect(e1).toMatchObject({ status: 422, codigo: 'RN-CORE-42' });
     copiavel = { ...original as CifradoCopiavel, chave_mestra_versao: 2 };
     const e2 = await chamar(plugin().p, 'POST', COPIAR, { corpo: {} }).catch((e: unknown) => e);
-    expect(e2).toMatchObject({ status: 503 });
+    expect(e2).toMatchObject({ status: 422, codigo: 'RN-CORE-42' });
     expect(JSON.stringify([e1, e2])).not.toContain(CHAVE);
     copiavel = original;
   });

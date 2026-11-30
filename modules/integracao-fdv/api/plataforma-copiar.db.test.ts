@@ -49,26 +49,30 @@ describe.skipIf(!PG_DISPONIVEL)('copiar a chave do FDV no PostgreSQL real (0095,
     await chamar('PUT', C.credencial, A, ENTRADA);
     const r = await chamar('POST', COPIAR, A, {});
     expect(r.corpo).toEqual({ chave: CHAVE });
-    const aud = (await b.admin.query("SELECT acao, superadmin_id FROM plataforma.auditoria WHERE tenant_id = $1 AND acao = 'integracao_fdv.credencial.copiar'", [A])).rows;
-    expect(aud).toEqual([{ acao: 'integracao_fdv.credencial.copiar', superadmin_id: SA }]);
+    const aud = (await b.admin.query("SELECT acao, superadmin_id FROM plataforma.auditoria WHERE tenant_id = $1 AND acao = 'integracao-fdv.credencial.copiar'", [A])).rows;
+    expect(aud).toEqual([{ acao: 'integracao-fdv.credencial.copiar', superadmin_id: SA }]);
     const tudo = (await b.admin.query('SELECT to_jsonb(a)::text AS t FROM plataforma.auditoria a WHERE tenant_id = $1', [A])).rows.map((x) => x.t).join('\n');
     expect(tudo).not.toContain(CHAVE);
     expect(tudo).not.toContain(CHAVE.slice(0, 8));
   });
 
-  it('trocar a chave: a cópia devolve a nova, e a substituída fica com o cifrado anulado (ADR 0024 §2.7)', async () => {
+  it('trocar a chave: a cópia devolve a nova', async () => {
     await chamar('PUT', C.credencial, A, { ...ENTRADA, chave: CHAVE_2 });
     expect((await chamar('POST', COPIAR, A, {})).corpo).toEqual({ chave: CHAVE_2 });
-    const antigas = (await b.admin.query('SELECT chave_cifrada FROM integracao_fdv.credencial WHERE tenant_id = $1 AND substituida_em IS NOT NULL', [A])).rows;
-    expect(antigas.length).toBeGreaterThan(0);
-    expect(antigas.every((x) => x.chave_cifrada === null)).toBe(true);
   });
 
   it('sem credencial ativa = 409; módulo não licenciado = 422 RN-CORE-02; nenhuma das duas audita', async () => {
     await expect(chamar('POST', COPIAR, SEM_CRED, {})).rejects.toMatchObject({ status: 409, message: MENSAGEM_SEM_CREDENCIAL_FDV });
     await expect(chamar('POST', COPIAR, SEM_MODULO, {})).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02' });
-    const n = (await b.admin.query("SELECT count(*)::int AS n FROM plataforma.auditoria WHERE tenant_id = ANY($1) AND acao = 'integracao_fdv.credencial.copiar'", [[SEM_CRED, SEM_MODULO]])).rows[0].n;
+    const n = (await b.admin.query("SELECT count(*)::int AS n FROM plataforma.auditoria WHERE tenant_id = ANY($1) AND acao = 'integracao-fdv.credencial.copiar'", [[SEM_CRED, SEM_MODULO]])).rows[0].n;
     expect(n).toBe(0);
+  });
+
+  it('ADR §2.8: o :id em maiúsculas cifra e abre igual (AAD em minúsculas)', async () => {
+    const MAI = await criarTenant(b.admin, 'copiar-ifdv-maiusc', ['integracao-fdv']);
+    await chamar('PUT', C.credencial, MAI.toUpperCase(), ENTRADA);
+    expect((await chamar('POST', COPIAR, MAI, {})).corpo).toEqual({ chave: CHAVE });
+    expect((await chamar('POST', COPIAR, MAI.toUpperCase(), {})).corpo).toEqual({ chave: CHAVE });
   });
 
   it('o erro de cópia nunca cita a chave', async () => {

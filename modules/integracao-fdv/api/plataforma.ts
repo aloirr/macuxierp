@@ -18,9 +18,7 @@ import {
   ConfigurarIntegracaoPlataformaEntrada,
   DefinirCredencialPlataformaEntrada,
   EntidadeEnvioFdv,
-  ChaveIntegracaoCopiada,
   ErroApi,
-  ErroCifra,
   IntegracaoFdvPlataforma,
   LogCadastroFdvPlataforma,
   MENSAGEM_SEM_CREDENCIAL_FDV,
@@ -28,9 +26,10 @@ import {
   OrigemEnvioFdv,
   RespostaReprocessarFdv,
   UltimoSinalFdv,
+  CHAVE_MESTRA_CRUA,
+  aadDoTenant,
+  abrirChaveCopiada,
   cifrarCampo,
-  decifrarCampo,
-  erroChaveSemCopia,
   definirPluginPlataforma,
   definirRotaPlataforma,
   erros,
@@ -344,7 +343,7 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
           { conector_id: corpo.conector_id, ambiente: corpo.ambiente },
         );
         // AAD = a empresa ALVO (`:id`), nunca o tenant de referência da sessão de plataforma
-        const chave_cifrada = cifrarCampo({ chave: chaveIntegracao, tenantId: tenant, claro: corpo.chave });
+        const chave_cifrada = cifrarCampo({ chave: chaveIntegracao, tenantId: aadDoTenant(tenant), claro: corpo.chave });
         const ligadas = plano.zerarEspelho ? entidadesParaCargaInicial([], atual.entidades_habilitadas) : null;
         const evento = ligadas ? EVENTOS[EVENTO_CARGA_INICIAL].parse({ entidades: ligadas }) : null;
         const estado = await repo.definirCredencial(c.tx, {
@@ -446,17 +445,10 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
         if (!chaveIntegracao) throw CHAVE_AUSENTE();
         exigirCredencial(await lerLicenciado(c.tx, tenant)); // licença (RN-CORE-02) e credencial ativa (409) antes do banco auditar
         const r = await repo.copiar(c.tx, { tenant, request_id: c.request_id });
-        if (r.chave_cifrada === null) throw erroChaveSemCopia();
-        // a chave do FDV segue cifrada com a mestra crua (ADR 0024 §2.4); AAD = a empresa ALVO. Nunca vai a log nem a erro.
-        if (r.chave_mestra_versao !== versaoDaChave) throw CHAVE_AUSENTE();
-        let claro: string;
-        try {
-          claro = decifrarCampo({ chave: chaveIntegracao, tenantId: tenant, cifrado: r.chave_cifrada }).toString('utf8');
-        } catch (e) {
-          if (e instanceof ErroCifra) throw CHAVE_AUSENTE();
-          throw e;
-        }
-        return { corpo: ChaveIntegracaoCopiada.parse({ chave: claro }) };
+        // a chave do FDV segue cifrada com a mestra crua (ADR 0024 §2.4); AAD = a empresa ALVO. Ilegível ou de outra versão = 422 RN-CORE-42.
+        return {
+          corpo: abrirChaveCopiada({ chave: chaveIntegracao, finalidade: CHAVE_MESTRA_CRUA, tenantId: tenant, linha: r, versao: versaoDaChave, ctx: c }),
+        };
       },
     }),
     // ---- T-0086: operação nas telas (Monitor, Log, Reprocessar) ----
