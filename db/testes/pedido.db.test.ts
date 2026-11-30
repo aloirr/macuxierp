@@ -50,18 +50,28 @@ const PRIVILEGIOS: Record<TabelaPedido, Record<(typeof PAPEIS_APP)[number], stri
 
 const CABECALHO = [
   'a_vista',
+  'acrescimo_cabecalho_centavos', // 0106 (T-0158): ajuste do cabeçalho (RN-PED-09/10)
+  'acrescimo_pct_bp', // 0106
+  'acrescimo_valor_centavos', // 0106
+  'ajuste_em', // 0106
   'cliente_id',
   'cliente_retrato',
   'condicao_pagamento_id',
   'deleted_at',
+  'desconto_cabecalho_centavos', // 0106
+  'desconto_pct_bp', // 0106
+  'desconto_valor_centavos', // 0106
   'endereco_entrega',
   'filial_id',
+  'financeiro_info_centavos', // 0106
+  'financeiro_pct_bp', // 0106
   'frete',
   'gerente_id', // 0099 (T-0151): retrato da hierarquia (RN-CAD-22)
   'hierarquia_em', // 0099
   'observacao',
   'pendencias',
   'status',
+  'subtotal_itens_centavos', // 0106
   'supervisor_id', // 0099
   'tabela_preco_id',
   'total_centavos',
@@ -69,10 +79,12 @@ const CABECALHO = [
   'vendedor_id',
 ];
 const ITEM = [
+  'acrescimo_rateado_centavos', // 0106 (T-0158): rateio do ajuste do cabeçalho (RN-PED-10)
   'aplicacao',
   'deleted_at',
   'desconto_centavos',
   'desconto_maximo_bp',
+  'desconto_rateado_centavos', // 0106
   'fator_venda',
   'preco_tabela_centavos',
   'preco_unitario_centavos',

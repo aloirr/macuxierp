@@ -254,11 +254,16 @@ export function ratearItens(e: EntradaItens): ResultadoItens {
 
   const brutos: number[] = escolhidos.map(({ item, quantidade }) => valorItem(quantidade, item.preco_unitario_centavos));
   // Pelo acumulado (RN-CORE-03): arred(v × (faturada + q) / qtd) − arred(v × faturada / qtd). A soma das notas parciais bate com o pedido.
-  const descontos: number[] = escolhidos.map(({ item, quantidade }) => {
+  // T-0158: o desconto do cabeçalho do pedido (já rateado nos itens) soma ao desconto do próprio item no vDesc; o acréscimo rateado vai ao vOutro.
+  const acumulaItem = (item: ItemPedidoAprovado, total: number, quantidade: number): number => {
     const antes = faturadaDe.get(item.sequencia) ?? 0;
-    const acumulado = (q: number): bigint => divArred(BigInt(item.desconto_centavos) * BigInt(q), BigInt(item.quantidade));
+    const acumulado = (q: number): bigint => divArred(BigInt(total) * BigInt(q), BigInt(item.quantidade));
     return Number(acumulado(antes + quantidade) - acumulado(antes));
-  });
+  };
+  const descontos: number[] = escolhidos.map(
+    ({ item, quantidade }) => acumulaItem(item, item.desconto_centavos, quantidade) + acumulaItem(item, item.desconto_rateado_centavos ?? 0, quantidade),
+  );
+  const acrescimos: number[] = escolhidos.map(({ item, quantidade }) => acumulaItem(item, item.acrescimo_rateado_centavos ?? 0, quantidade));
   descontos.forEach((d, i) => {
     const bruto = brutos[i] ?? 0;
     const seq = escolhidos[i]?.item.sequencia ?? 0;
@@ -280,7 +285,7 @@ export function ratearItens(e: EntradaItens): ResultadoItens {
   const freteAcum = (b: number): bigint => divArred(BigInt(frete) * BigInt(b), BigInt(brutoPedido));
   const freteNota = brutoPedido === 0 ? 0 : Number(freteAcum(brutoDepois) - freteAcum(brutoAntes));
   const fretes = ratearProporcional(freteNota, brutos);
-  const outras = ratearProporcional(e.outras_centavos ?? 0, brutos);
+  const outrasManual = ratearProporcional(e.outras_centavos ?? 0, brutos);
 
   return {
     ok: true,
@@ -298,7 +303,7 @@ export function ratearItens(e: EntradaItens): ResultadoItens {
       valor_produto_centavos: brutos[i] ?? 0,
       desconto_centavos: descontos[i] ?? 0,
       frete_centavos: fretes[i] ?? 0,
-      outras_centavos: outras[i] ?? 0,
+      outras_centavos: (acrescimos[i] ?? 0) + (outrasManual[i] ?? 0),
     })),
   };
 }

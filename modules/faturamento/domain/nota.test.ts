@@ -184,3 +184,66 @@ describe('montar nota a partir do pedido aprovado', () => {
     expect(r.ok && r.nota.itens.map((i) => i.origem)).toEqual(['0', '0']);
   });
 });
+
+describe('T-0158: desconto e acréscimo do cabeçalho do pedido rateados nos itens', () => {
+  const comAjuste = (seq: number, preco: number, desc: number, acr: number, descItem = 0) => ({
+    ...itemPedido(seq, 10_000, preco, descItem),
+    desconto_rateado_centavos: desc,
+    acrescimo_rateado_centavos: acr,
+    total_centavos: preco - descItem - desc + acr,
+  });
+  const sit = (n: number, fat: number[] = []) => ({
+    status: 'aprovado' as const,
+    itens: Array.from({ length: n }, (_, k) => ({ sequencia: k + 1, quantidade: 10_000, quantidade_faturada: fat[k] ?? 0 })),
+  });
+  const montar = (itens: ReturnType<typeof comAjuste>[], extra: Record<string, unknown> = {}) =>
+    montarNota({ pedido: pedidoAprovado(itens), situacao: sit(itens.length), ambiente: 'producao', calculo: itens.map((i) => calc(i.sequencia)), ...extra });
+
+  it('RN-PED-10: itens 489,60 e 510,00 com desconto do pedido 49,98 rateado: vDesc soma 49,98 e vNF 949,62; vUnCom segue o preço base', () => {
+    const r = montar([comAjuste(1, 48_960, 2_448, 0), comAjuste(2, 51_000, 2_550, 0)]);
+    if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
+    expect(r.nota.itens.map((i) => [i.preco_unitario_centavos, i.valor_produto_centavos, i.desconto_centavos])).toEqual([[48_960, 48_960, 2_448], [51_000, 51_000, 2_550]]);
+    expect(r.nota.totais).toMatchObject({ vProd: 99_960, vDesc: 4_998, vOutro: 0, vFrete: 0, vNF: 94_962 });
+  });
+  it('RN-PED-10: o desconto do item e o rateado do cabeçalho somam no vDesc do item', () => {
+    const r = montar([comAjuste(1, 10_000, 300, 0, 200)]);
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.nota.itens[0]?.desconto_centavos).toBe(500);
+    expect(r.nota.totais.vNF).toBe(9_500);
+  });
+  it('RN-PED-10: o acréscimo rateado vai ao vOutro do item (e soma ao outras manual) e entra no vNF', () => {
+    const r = montar([comAjuste(1, 10_000, 0, 120), comAjuste(2, 20_000, 0, 80)]);
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.nota.itens.map((i) => i.outras_centavos)).toEqual([120, 80]);
+    expect(r.nota.totais).toMatchObject({ vOutro: 200, vDesc: 0, vNF: 30_200 });
+    const m = montar([comAjuste(1, 10_000, 0, 120), comAjuste(2, 20_000, 0, 80)], { outras_centavos: 30 });
+    if (!m.ok) throw new Error('esperava ok');
+    expect(m.nota.totais.vOutro).toBe(230);
+  });
+  it('RN-CORE-03: o centavo do rateio fica no último item e a soma bate com o pedido', () => {
+    const itens = [comAjuste(1, 10_000, 3_333, 1), comAjuste(2, 10_000, 3_333, 1), comAjuste(3, 10_000, 3_334, 2)];
+    const r = montar(itens);
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.nota.itens.map((i) => i.desconto_centavos)).toEqual([3_333, 3_333, 3_334]);
+    expect(r.nota.totais).toMatchObject({ vDesc: 10_000, vOutro: 4, vNF: 30_000 - 10_000 + 4 });
+  });
+  it('RN-CORE-03: notas parciais pelo acumulado somam o desconto e o acréscimo rateados do pedido', () => {
+    const itens = [comAjuste(1, 10_001, 1_001, 7)];
+    let desc = 0;
+    let out = 0;
+    let fat = 0;
+    for (const q of [3_333, 3_333, 3_334]) {
+      const r = montarNota({ pedido: pedidoAprovado(itens), situacao: { ...sit(1, [fat]), status: 'faturado_parcial' }, ambiente: 'producao', calculo: [calc(1)], itens: [{ sequencia: 1, quantidade: q }] });
+      if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
+      desc += r.nota.totais.vDesc;
+      out += r.nota.totais.vOutro;
+      fat += q;
+    }
+    expect([desc, out]).toEqual([1_001, 7]);
+  });
+  it('RF-FAT-01: desconto (item + cabeçalho) acima do valor do item é recusado', () => {
+    const r = montar([comAjuste(1, 1_000, 900, 0, 200)]);
+    expect(!r.ok && r.violacoes[0]).toMatchObject({ rn: 'RF-FAT-01', campo: 'itens.1.desconto' });
+  });
+});
+

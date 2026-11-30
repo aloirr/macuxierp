@@ -19,7 +19,7 @@ import { SEM_PERMISSAO_LEITURA } from './util';
 
 type Dict = Record<string, unknown>;
 /** Colunas da condição de pagamento (inclui a forma, D12): o repositório e a leitura da carga usam as mesmas. */
-const COLUNAS_CONDICAO = ['codigo', 'descricao', 'forma_tpag', 'prazos_dias', 'prazo_medio_dias', 'prazo_medio_calculado', 'parcelas_cartao', 'forma_external_id', 'forma_codigo', 'forma_nome'];
+const COLUNAS_CONDICAO = ['codigo', 'descricao', 'forma_tpag', 'prazos_dias', 'prazo_medio_dias', 'prazo_medio_calculado', 'parcelas_cartao', 'ajuste_pct_bp', 'forma_external_id', 'forma_codigo', 'forma_nome'];
 const DATA = (c: string) => `to_char(${c}, 'YYYY-MM-DD') AS ${c}`;
 const N = (c: string) => `${c}::float8 AS ${c}`;
 

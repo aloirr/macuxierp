@@ -525,6 +525,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     validar: async (_r, c, parcial, _agora, antes) => (parcial !== null && Object.keys(parcial).length === 0 ? [] : validarCondicaoPagamento({
       forma_tpag: c.forma_tpag as string, prazos_dias: c.prazos_dias as number[], parcelas_cartao: (c.parcelas_cartao ?? null) as number | null,
       prazo_medio_dias: (c.prazo_medio_dias ?? null) as number | null, descricao: c.descricao as string,
+      ajuste_pct_bp: (c.ajuste_pct_bp ?? 0) as number, // RN-VEN-45 (T-0158)
       // RN-CAD-15: faixaSeAplica
       semFaixa: antes !== undefined && !faixaSeAplica({ gravada: antes, nova: parcial ?? {} }),
     })),
