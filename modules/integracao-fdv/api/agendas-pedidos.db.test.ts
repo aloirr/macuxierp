@@ -95,6 +95,30 @@ describe.skipIf(!PG_DISPONIVEL)('agendas de pedidos do FDV no PostgreSQL real', 
       expect((await adm('SELECT ultimo_uso_em FROM integracao_fdv.credencial WHERE tenant_id = $1', [t]))[0]!.ultimo_uso_em).not.toBeNull();
     });
 
+    it('RN da frequência de busca (T-0152): o conector lê o parâmetro do tenant a cada busca; o outro tenant segue em 60 s; sem valor válido vale 60 s', async () => {
+      const a = await cenario('bp-freq-a', { busca: depois(-5) });
+      const b = await cenario('bp-freq-b', { busca: depois(-5) });
+      await adm(`INSERT INTO integracao_fdv.parametro (tenant_id, chave, valor) VALUES ($1, 'integracao.frequencia_busca_s', '120'::jsonb)`, [a.t]);
+      const vazio = () => hubDuble({ 'GET /pedidos/pendentes?limite=50': [ok({ pedidos: [] })] });
+      await ciclo(banco, busca(), vazio(), AGORA, [a.t, b.t]);
+      expect((await sinal(a.t)).proxima_busca_pedidos_em.getTime()).toBe(depois(120).getTime());
+      expect((await sinal(b.t)).proxima_busca_pedidos_em.getTime()).toBe(depois(60).getTime());
+      // lido na hora, sem cache: mudar o valor vale na busca seguinte; valor corrompido na tabela cai no padrão
+      await adm('UPDATE integracao_fdv.sinal SET proxima_busca_pedidos_em = $2 WHERE tenant_id = $1', [a.t, depois(-1)]);
+      await adm(`UPDATE integracao_fdv.parametro SET valor = '30'::jsonb WHERE tenant_id = $1`, [a.t]);
+      await ciclo(banco, busca(), vazio(), AGORA, [a.t]);
+      expect((await sinal(a.t)).proxima_busca_pedidos_em.getTime()).toBe(depois(30).getTime());
+      await adm('UPDATE integracao_fdv.sinal SET proxima_busca_pedidos_em = $2 WHERE tenant_id = $1', [a.t, depois(-1)]);
+      await adm(`UPDATE integracao_fdv.parametro SET valor = '"abc"'::jsonb WHERE tenant_id = $1`, [a.t]);
+      await ciclo(banco, busca(), vazio(), AGORA, [a.t]);
+      expect((await sinal(a.t)).proxima_busca_pedidos_em.getTime()).toBe(depois(60).getTime());
+      // erro do Hub: espera o maior entre a frequência e o atraso da retentativa
+      await adm('UPDATE integracao_fdv.sinal SET proxima_busca_pedidos_em = $2 WHERE tenant_id = $1', [a.t, depois(-1)]);
+      await adm(`UPDATE integracao_fdv.parametro SET valor = '900'::jsonb WHERE tenant_id = $1`, [a.t]);
+      await ciclo(banco, busca(), hubDuble({ 'GET /pedidos/pendentes?limite=50': [retentavel(503)] }), AGORA, [a.t]);
+      expect((await sinal(a.t)).proxima_busca_pedidos_em.getTime()).toBe(depois(900).getTime());
+    });
+
     it('RN-PED-01: lote cheio (50) busca de novo já; lista vazia espera o intervalo', async () => {
       const { t } = await cenario('bp-cheio', { busca: depois(-5) });
       const cheio = Array.from({ length: 50 }, () => pedidoDoHub(U()));

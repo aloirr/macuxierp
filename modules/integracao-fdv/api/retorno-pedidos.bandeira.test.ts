@@ -13,7 +13,7 @@ const corpo: RetornoErp = {
 
 describe('retorno-pedidos: bandeira de ST e IPI (T-0132)', () => {
   it('T-0132: desligada (padrão), o payload sai sem os dois campos, igual ao de hoje', () => {
-    const c = corpoComBandeira('t1', corpo);
+    const c = corpoComBandeira('t1', corpo, () => false);
     expect(JSON.stringify(c)).not.toMatch(/v_icms_st_cents|v_ipi_cents/);
     expect(c.nota?.total_cents).toBe(1000);
   });

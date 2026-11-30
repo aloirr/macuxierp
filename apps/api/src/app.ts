@@ -66,6 +66,7 @@ import {
   type Transacao,
 } from '@macuxierp/platform-sdk';
 import type { RepositorioCore } from '@macuxierp/core/api';
+import { naTransacao } from '@macuxierp/platform-sdk/transacao-corrente';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import { ConferenciaInatividade, confereInatividade, registrarExpiracao, situacaoDaSessao } from './auth/inatividade';
@@ -499,10 +500,13 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
         enfileirar: enfileirarDoModulo(modulo, d.trabalhos, tx, sessao.tenant_id),
       };
       const e = entradaDaChamada(req, rota, entrada);
+      // ADR 0025 §5: as portas sem `tx` (hierarquia do core, projeção do vendedor) rodam nesta transação.
+      const corrente = { tx, tenant_id: sessao.tenant_id, ator: sessao.usuario_id, request_id: req.id, agora, outbox: d.outbox };
+      const executar = () => naTransacao(corrente, () => rota.executar(ctx, e));
       const chave = rota.idempotencia ? chaveDoPedido(e.cabecalhos, rota.idempotencia) : null;
-      if (!chave) return { resposta: await rota.executar(ctx, e), repetida: false };
+      if (!chave) return { resposta: await executar(), repetida: false };
       const pedido = { tenant_id: sessao.tenant_id, chave, rota: `${rota.metodo} /v1/${modulo}${rota.caminho}`, hash_corpo: hashDoPedido(e), agora };
-      return executarIdempotente(d.idempotencia!, tx, pedido, () => rota.executar(ctx, e));
+      return executarIdempotente(d.idempotencia!, tx, pedido, executar);
     },
   });
   return responder(reply, resultado.resposta, resultado.repetida);
