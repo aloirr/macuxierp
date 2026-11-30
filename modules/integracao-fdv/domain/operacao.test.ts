@@ -125,6 +125,16 @@ describe('Log (T-0086 §4; ADR 0013)', () => {
     expect(LogCadastroFdvPlataforma.safeParse(log).success).toBe(true);
   });
 
+  it('RN-INF-14 (T-0145a): o Log do /config repassa o id do lote e os aceitos (RN-INF-13), com aceitos nunca acima dos registros; o Log do BKO segue sem eles', () => {
+    const ID = '33333333-3333-4333-8333-333333333333';
+    const log = montarLogPlataforma({ ...base, envios: [envio({ id: ID, aceitos: 1 }), envio({ id: ID, aceitos: 99, em: new Date('2026-11-24T18:00:00.000Z') }), envio({ id: ID, aceitos: null, em: new Date('2026-11-24T17:00:00.000Z') })], erros: [] });
+    expect(log.envios.map((e) => [e.id, e.aceitos])).toEqual([[ID, 1], [ID, 3], [ID, null]]);
+    const semId = montarLogPlataforma({ ...base, envios: [envio()], erros: [] });
+    expect('id' in semId.envios[0]!).toBe(false);
+    expect('aceitos' in semId.envios[0]!).toBe(false);
+    expect('id' in montarLogTenant({ ...base, envios: [envio()], erros: [] }).envios[0]!).toBe(false);
+  });
+
   it('o log do /config agrupa por código e campo e conta', () => {
     const log = montarLogPlataforma({
       ...base,

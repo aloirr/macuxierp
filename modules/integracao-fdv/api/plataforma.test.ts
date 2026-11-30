@@ -5,7 +5,7 @@
 import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, MENSAGEM_SEM_CREDENCIAL_FDV, ENTIDADES_ENVIO_FDV, decifrarCampo, type ContextoPlataforma, type PluginPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { MSG_SEM_LICENCA } from '../contracts';
-import { criarPluginPlataformaIntegracaoFdv, type EstadoPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
+import { criarPluginPlataformaIntegracaoFdv, type EstadoPortal, type InsumosCadastrosPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosLoteErrosPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const CRED = '22222222-2222-4222-8222-222222222222';
@@ -35,6 +35,18 @@ const ligacoesBruto = (o: Partial<InsumosLigacoesPortal['contato']> = {}): Insum
   envios_cortados: false,
 });
 let ligacoesLido: InsumosLigacoesPortal = ligacoesBruto();
+const LOTE = '44444444-4444-4444-8444-444444444444';
+const cadastrosBruto = (): InsumosCadastrosPortal => ({
+  lido_em: AGORA,
+  cadastros: ENTIDADES_ENVIO_FDV.map((entidade) => ({ entidade, ultima_carga_em: entidade === 'produto' ? AGORA : null, lotes: entidade === 'produto' ? 3 : 0, registros: entidade === 'produto' ? 1200 : 0, aceitos: entidade === 'produto' ? 1180 : 0, com_erro: entidade === 'produto' ? 20 : 0, enviando: false })),
+});
+const loteErrosBruto = (): InsumosLoteErrosPortal => ({
+  lote: { id: LOTE, entidade: 'cliente', em: AGORA, registros: 40, com_erro: 2 },
+  total_erros: 2,
+  erros: [{ registro: '***9195', codigo: 'campo_invalido', campo: 'cnpj' }, { registro: 'C000124', codigo: 'campo_invalido', campo: null }],
+});
+let cadastrosLido: InsumosCadastrosPortal = cadastrosBruto();
+let loteErrosLido: InsumosLoteErrosPortal = loteErrosBruto();
 let logBruto: InsumosLogPortal = { envios: [], erros: [], total_erros: 0, pausada_motivo: null };
 
 function dubleDoRepo(lido: EstadoPortal) {
@@ -49,6 +61,8 @@ function dubleDoRepo(lido: EstadoPortal) {
     async monitor() { chamadas.push({ fn: 'monitor', p: {} }); return monitorBruto; },
     async ligacoes(_tx, tenant) { chamadas.push({ fn: 'ligacoes', p: { tenant } }); return ligacoesLido; },
     async log(_tx, p) { chamadas.push({ fn: 'log', p }); return logBruto; },
+    async cadastros(_tx, tenant) { chamadas.push({ fn: 'cadastros', p: { tenant } }); return cadastrosLido; },
+    async loteErros(_tx, p) { chamadas.push({ fn: 'loteErros', p }); return loteErrosLido; },
     async reprocessar(_tx, p) { chamadas.push({ fn: 'reprocessar', p }); return { falhas: 2, pendentes: 3, pedido_em: new Date(AGORA) }; },
   };
   return { repo, chamadas, escritas: () => chamadas.filter((c) => c.fn !== 'ler') };
@@ -68,7 +82,7 @@ const LIGACOES = '/empresas/:id/integracao-fdv/ligacoes';
 const ENTRADA = { conector_id: 'erp-1', chave: CHAVE, ambiente: 'teste' };
 
 describe('plugin de plataforma da Integração FDV (T-0056)', () => {
-  it('ADR 0013 seção 2: declara as 10 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações)', () => {
+  it('ADR 0013 seção 2: declara as 12 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações; T-0145a: cadastros e erros do lote)', () => {
     const p = criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: dubleDoRepo(estado()).repo });
     expect(p.rotas.map((r) => `${r.metodo} ${r.caminho} ${r.acao} ${r.idempotencia ?? '-'}`).sort()).toEqual([
       `GET ${C.ler} plataforma.integracao_fdv.ver -`,
@@ -81,6 +95,8 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       `GET ${C.log} plataforma.integracao_fdv.ver -`,
       `POST ${C.reprocessar} plataforma.integracao_fdv.operar obrigatoria`,
       `GET ${LIGACOES} plataforma.integracao_fdv.ver -`,
+      `GET ${C.cadastros} plataforma.integracao_fdv.ver -`,
+      `GET ${C.loteErros} plataforma.integracao_fdv.ver -`,
     ].sort());
   });
 
@@ -334,6 +350,91 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       const sem = plugin(estado({}, false));
       await expect(chamar(sem.p, 'POST', C.reprocessar, { params: { entidade: 'produto' } })).rejects.toMatchObject({ status: 409 });
       expect(sem.d.escritas()).toHaveLength(0);
+    });
+  });
+
+  describe('T-0145a: tabela por cadastro e Ver erros do lote no /config (RN-INF-14)', () => {
+    const plugin = (lido = estado()) => {
+      const d = dubleDoRepo(lido);
+      return { d, p: criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: d.repo }) };
+    };
+    const erroPg = (code: string, message: string) => Object.assign(new Error(message), { code });
+
+    it('perfil: as duas rotas pedem a ação `ver` (a apps/api confere o perfil vigente antes) e não pedem Idempotency-Key', () => {
+      const { p } = plugin();
+      for (const c of [C.cadastros, C.loteErros]) {
+        const r = p.rotas.find((x) => x.caminho === c)!;
+        expect([r.metodo, r.acao, r.idempotencia]).toEqual(['GET', 'plataforma.integracao_fdv.ver', undefined]);
+      }
+    });
+
+    it('licença: sem o módulo, as duas rotas dão 422 RN-CORE-02 e nada é lido além do estado', async () => {
+      const { d, p } = plugin(estado({ modulo_licenciado: false }));
+      for (const t of [chamar(p, 'GET', C.cadastros), chamar(p, 'GET', C.loteErros, { params: { lote: LOTE } })]) {
+        await expect(t).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02', detalhes: { codigo: 'modulo_desligado' } });
+      }
+      expect(d.chamadas.map((c) => c.fn)).toEqual(['ler', 'ler']);
+    });
+
+    it('tenant: as funções recebem a empresa ALVO da rota; :id ou :lote inválido é 400 sem ler nada', async () => {
+      const { d, p } = plugin();
+      await chamar(p, 'GET', C.cadastros);
+      await chamar(p, 'GET', C.loteErros, { params: { lote: LOTE } });
+      expect(d.chamadas.filter((c) => c.fn === 'cadastros' || c.fn === 'loteErros').map((c) => c.p)).toEqual([{ tenant: TENANT }, { tenant: TENANT, lote: LOTE }]);
+      const n = d.chamadas.length;
+      await expect(chamar(p, 'GET', C.cadastros, { params: { id: 'nao-uuid' } })).rejects.toMatchObject({ status: 400 });
+      await expect(chamar(p, 'GET', C.loteErros, { params: { id: 'nao-uuid', lote: LOTE } })).rejects.toMatchObject({ status: 400 });
+      await expect(chamar(p, 'GET', C.loteErros, { params: { lote: 'nao-uuid' } })).rejects.toMatchObject({ status: 400, campos: { lote: 'UUID inválido' } });
+      expect(d.chamadas).toHaveLength(n);
+    });
+
+    it('Cadastros: devolve o resumo da última carga pelo Zod do SDK, sem chave a mais', async () => {
+      cadastrosLido = { ...cadastrosBruto(), chave_cifrada: 'segredo', external_id: 'C1' } as never;
+      const { p } = plugin();
+      const r = await chamar(p, 'GET', C.cadastros);
+      cadastrosLido = cadastrosBruto();
+      const corpo = r.corpo as { lido_em: string; cadastros: { entidade: string }[] };
+      expect(corpo.lido_em).toBe(AGORA);
+      expect(corpo.cadastros).toHaveLength(ENTIDADES_ENVIO_FDV.length);
+      expect(corpo.cadastros.find((c) => c.entidade === 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: AGORA, lotes: 3, registros: 1200, aceitos: 1180, com_erro: 20, enviando: false });
+      expect(Object.keys(corpo).sort()).toEqual(['cadastros', 'lido_em']);
+      expect(JSON.stringify(corpo)).not.toMatch(/segredo|external_id|chave_cifrada/);
+    });
+
+    it('Ver erros: lote, total e erros pelo Zod do SDK; nome, valor de campo e payload que vazarem somem', async () => {
+      loteErrosLido = {
+        ...loteErrosBruto(),
+        erros: [{ registro: '***9195', codigo: 'campo_invalido', campo: 'cnpj', nome_curto: 'Mercado Silva LTDA', payload: { cnpj: '12345678000195' }, valor: '12345678000195' } as never],
+        total_erros: 1,
+      };
+      const { p } = plugin();
+      const r = await chamar(p, 'GET', C.loteErros, { params: { lote: LOTE } });
+      loteErrosLido = loteErrosBruto();
+      expect(r.corpo).toEqual({ lote_id: LOTE, entidade: 'cliente', em: AGORA, registros: 40, com_erro: 2, total_erros: 1, erros: [{ registro: '***9195', codigo: 'campo_invalido', campo: 'cnpj' }] });
+      expect(JSON.stringify(r.corpo)).not.toMatch(/Mercado Silva|12345678000195|payload|nome_curto/);
+    });
+
+    it('Ver erros: P0002 do banco (lote de outra empresa, excluído ou inexistente) é 404 em português, igual nos três casos', async () => {
+      const { d, p } = plugin();
+      d.repo.loteErros = async () => { throw erroPg('P0002', 'lote não encontrado'); };
+      const e = await chamar(p, 'GET', C.loteErros, { params: { lote: LOTE } }).then(() => null, (x: unknown) => x);
+      expect(e).toMatchObject({ status: 404, codigo: 'NAO_ENCONTRADO', message: 'Lote não encontrado' });
+      expect(JSON.stringify(e)).not.toContain(LOTE);
+    });
+
+    it('Ver erros: erro que não é P0002 sobe cru (sessão MXS01 e demais)', async () => {
+      const { d, p } = plugin();
+      const x = erroPg('MXS01', 'sessão inválida');
+      d.repo.loteErros = async () => { throw x; };
+      await expect(chamar(p, 'GET', C.loteErros, { params: { lote: LOTE } })).rejects.toBe(x);
+    });
+
+    it('Log: repassa o id do lote e os aceitos (RN-INF-13) para o Ver erros e a coluna Linhas', async () => {
+      logBruto = { envios: [{ id: LOTE, em: AGORA, estado: 'concluido_com_erros', registros: 50, aceitos: 45, com_erro: 5, origem: 'ciclo' }, { id: CRED, em: '2026-11-23T09:00:00.000Z', estado: 'enviando', registros: 10, aceitos: null, com_erro: 0, origem: 'ciclo' }], erros: [], total_erros: 0, pausada_motivo: null };
+      const { p } = plugin();
+      const r = await chamar(p, 'GET', C.log, { params: { entidade: 'produto' } });
+      logBruto = { envios: [], erros: [], total_erros: 0, pausada_motivo: null };
+      expect((r.corpo as { envios: unknown[] }).envios).toMatchObject([{ id: LOTE, aceitos: 45, registros: 50, com_erro: 5 }, { id: CRED, aceitos: null }]);
     });
   });
 

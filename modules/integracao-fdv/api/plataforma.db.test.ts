@@ -5,7 +5,7 @@
  * (`bash db/scripts/pg-local.sh`; migrações em `MACUXI_DB_MIGRACOES`).
  */
 import { randomUUID } from 'node:crypto';
-import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, decifrarCampo, ErroApi, type Transacao } from '@macuxierp/platform-sdk';
+import { ACOES_PLATAFORMA, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, ENTIDADES_ENVIO_FDV, decifrarCampo, ErroApi, permiteAcaoPlataforma, ResumoCadastrosFdv, ErrosLoteFdvPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { comoConfigTx, criarBancoEfemero, criarTenant, semearSessaoSuperadmin, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { lerLigacoes } from './ligacoes';
@@ -149,6 +149,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
     expect(await chamar('POST', C.cargaCompleta, { params: { id: A, entidade: 'produto' } })).toMatchObject({ status: 202, corpo: { aceito: true } });
     await expect(chamar('POST', C.cargaCompleta, { params: { id: A, entidade: 'cliente' } })).rejects.toMatchObject({ status: 422, codigo: 'RN-INF-02' });
     expect(await chamar('POST', C.retomar, { params: { id: A, entidade: 'produto' } })).toEqual({ corpo: { retomada: false } });
+    // hora-fixa-ok: a pausa só precisa existir; nenhum instante dela é comparado
     await b.admin.query("UPDATE integracao_fdv.cursor_entidade SET pausada_motivo = 'envelope', pausada_em = now() WHERE tenant_id = $1 AND entidade = 'produto'", [A]);
     expect(await chamar('POST', C.retomar, { params: { id: A, entidade: 'produto' } })).toEqual({ corpo: { retomada: true } });
     const acoes = (await b.admin.query("SELECT acao FROM plataforma.auditoria WHERE tenant_id = $1 AND acao LIKE 'integracao-fdv.%'", [A])).rows.map((x) => x.acao);
@@ -240,6 +241,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       );
     }
     const portal = await chamar('GET', LIG, { params: { id: T } });
+    // hora-fixa-ok: o relógio só alimenta a situação do Contato, comparada entre as duas leituras
     const bko = await lerLigacoes({ consultar: async (sql: string, p?: readonly unknown[]) => (await b.admin.query(sql, p as unknown[])).rows } as Transacao, T, new Date());
     expect(portal.corpo).toEqual(bko);
     expect((portal.corpo as { saida: { contadores: unknown } }).saida.contadores).toEqual({ enviados: 180, aceitos: 155 });
@@ -250,5 +252,159 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
     await expect(chamar('GET', LIG, { params: { id: SEM } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02' });
     await expect(chamar('GET', LIG, { params: { id: randomUUID() } })).rejects.toMatchObject({ code: 'P0002' });
     await expect(chamar('GET', LIG, { params: { id: T }, sessao: randomUUID() })).rejects.toMatchObject({ code: 'MXS01' });
+  });
+
+  describe('T-0145a: tabela por cadastro, log com id e aceitos e Ver erros do lote (0097; RN-INF-13, RN-INF-14)', () => {
+    const BASE = new Date('2026-11-30T15:00:00.000Z');
+    const antes = (min: number, seg = 0) => new Date(BASE.getTime() - min * 60_000 - seg * 1000);
+    const hex64 = () => randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+    let T: string;
+    let OUTRA: string;
+    let credT: string;
+    let credOutra: string;
+    let loteFilial: string;
+    let loteOutra: string;
+    let loteApagado: string;
+    let loteL1: string;
+
+    async function lote(t: string, cred: string, entidade: string, estado: string, o: { em?: Date; repetido?: boolean; contagens?: object; apagado?: boolean } = {}): Promise<string> {
+      const adm = admSql(b);
+      const emVoo = ['montado', 'enviando', 'aceito'].includes(estado);
+      const em = o.em ?? BASE;
+      const [l] = await adm(
+        `INSERT INTO integracao_fdv.lote_envio (tenant_id, entidade, credencial_id, modo, chave_idempotencia, estado, repetido, enviado_em, contagens, created_at, corpo, hub_lote_id, concluido_em, ultimo_erro_codigo, deleted_at)
+         VALUES ($1, $2, $3, 'delta', $4, $5, $6, $7, $8::jsonb, $7, $9::jsonb, $10, $11, $12, $13) RETURNING id`,
+        [
+          t, entidade, cred, hex64(), estado, o.repetido ?? false, em, JSON.stringify(o.contagens ?? {}), emVoo ? '{}' : null,
+          ['aceito', 'concluido', 'concluido_com_erros'].includes(estado) ? randomUUID() : null, emVoo ? null : em, estado === 'falhou' ? 'rede' : null, o.apagado ? em : null,
+        ],
+      );
+      return l!.id as string;
+    }
+    const erro = (t: string, l: string, indice: number, entidade: string, registro: string | null, codigo: string, campo: string | null, apagado = false) =>
+      admSql(b)(
+        `INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo, deleted_at) VALUES ($1, $2, $3, 'hub', $4, $5, $6, $7, $8)`,
+        [t, l, indice, entidade, registro, codigo, campo, apagado ? BASE : null],
+      );
+
+    beforeAll(async () => {
+      T = await criarTenant(b.admin, 'portal-ifdv-cad', ['integracao-fdv']);
+      OUTRA = await criarTenant(b.admin, 'portal-ifdv-cad-outra', ['integracao-fdv']);
+      credT = await criarCredencial(b.admin, T, { entidades: ['produto', 'cliente', 'filial'] });
+      credOutra = await criarCredencial(b.admin, OUTRA, { entidades: ['produto', 'filial'] });
+      // produto: a carga = lotes até 10 min antes do mais recente (a borda de 10 min entra; 10 min e 1 s não)
+      loteL1 = await lote(T, credT, 'produto', 'concluido', { em: BASE, contagens: { registros: 100, hub: { recebidas: 100, com_erro: 0 } } });
+      await lote(T, credT, 'produto', 'concluido_com_erros', { em: antes(5), contagens: { registros: 50, hub: { recebidas: 50, com_erro: 5 } } });
+      await lote(T, credT, 'produto', 'concluido', { em: antes(10), contagens: { registros: 30, hub: { recebidas: 30, com_erro: 0 } } });
+      await lote(T, credT, 'produto', 'concluido', { em: antes(10, 1), contagens: { registros: 999, hub: { recebidas: 999, com_erro: 0 } } });
+      await lote(T, credT, 'produto', 'concluido', { em: BASE, repetido: true, contagens: { registros: 777, hub: { recebidas: 777, com_erro: 0 } } });
+      await lote(T, credT, 'produto', 'falhou', { em: BASE, contagens: { registros: 555 } });
+      await lote(T, credT, 'cliente', 'enviando', { em: antes(1), contagens: { registros: 20 } });
+      await lote(OUTRA, credOutra, 'produto', 'concluido', { em: BASE, contagens: { registros: 4242, hub: { recebidas: 4242, com_erro: 0 } } });
+      // lote com erros por linha (filial)
+      loteFilial = await lote(T, credT, 'filial', 'concluido_com_erros', { em: antes(3), contagens: { registros: 6, hub: { recebidas: 6, com_erro: 4 } } });
+      await erro(T, loteFilial, 0, 'filial', '12345678000195', 'campo_invalido', 'cnpj');
+      await erro(T, loteFilial, 1, 'filial', '123.456.789-09', 'campo_invalido', 'cpf');
+      await erro(T, loteFilial, 2, 'filial', 'F-001', 'campo_invalido', null);
+      await erro(T, loteFilial, 3, 'filial', '9999999999', 'referencia_ausente', 'filial_id');
+      await erro(T, loteFilial, 4, 'filial', '98765432000100', 'campo_invalido', 'cnpj', true);
+      loteOutra = await lote(OUTRA, credOutra, 'filial', 'concluido_com_erros', { em: antes(3), contagens: { registros: 2, hub: { recebidas: 2, com_erro: 1 } } });
+      await erro(OUTRA, loteOutra, 0, 'filial', '11222333000181', 'campo_invalido', 'cnpj');
+      loteApagado = await lote(T, credT, 'filial', 'concluido_com_erros', { em: antes(40), apagado: true, contagens: { registros: 1, hub: { recebidas: 1, com_erro: 1 } } });
+      await erro(T, loteApagado, 0, 'filial', 'APAGADO', 'campo_invalido', null);
+    }, 60_000);
+
+    it('RN-INF-14: Cadastros traz uma linha por cadastro da F2, na ordem de carga, pelo contrato do SDK', async () => {
+      const r = await chamar('GET', C.cadastros, { params: { id: T } });
+      const corpo = ResumoCadastrosFdv.parse(r.corpo);
+      expect(Object.keys(r.corpo as object).sort()).toEqual(['cadastros', 'lido_em']);
+      expect(corpo.cadastros.map((c) => c.entidade)).toEqual([...ENTIDADES_ENVIO_FDV]);
+      for (const c of (r.corpo as { cadastros: object[] }).cadastros) expect(Object.keys(c).sort()).toEqual(['aceitos', 'com_erro', 'entidade', 'enviando', 'lotes', 'registros', 'ultima_carga_em']);
+    });
+
+    it('RN-INF-14 e RN-INF-13: a última carga soma os lotes até 10 min antes do último (sem repetido, falhou nem o de 10 min e 1 s), com aceitos = recebidas - com_erro', async () => {
+      const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: T } })).corpo);
+      expect(cadastros.find((c) => c.entidade === 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: BASE.toISOString(), lotes: 3, registros: 180, aceitos: 175, com_erro: 5, enviando: false });
+      expect(cadastros.find((c) => c.entidade === 'cliente')).toMatchObject({ lotes: 1, registros: 20, aceitos: 0, com_erro: 0, enviando: true, ultima_carga_em: antes(1).toISOString() });
+      expect(cadastros.find((c) => c.entidade === 'preco')).toEqual({ entidade: 'preco', ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false });
+    });
+
+    it('multi-tenant: Cadastros de uma empresa nunca soma lote de outra', async () => {
+      const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: OUTRA } })).corpo);
+      expect(cadastros.find((c) => c.entidade === 'produto')).toMatchObject({ lotes: 1, registros: 4242, aceitos: 4242 });
+      expect(cadastros.find((c) => c.entidade === 'cliente')).toMatchObject({ lotes: 0, enviando: false });
+    });
+
+    it('RN-CORE-02, empresa e sessão: sem o módulo 422; empresa inexistente P0002; sessão inválida MXS01 (as duas rotas)', async () => {
+      await expect(chamar('GET', C.cadastros, { params: { id: SEM } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02', message: MSG_SEM_LICENCA });
+      await expect(chamar('GET', C.loteErros, { params: { id: SEM, lote: loteFilial } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-02', message: MSG_SEM_LICENCA });
+      await expect(chamar('GET', C.cadastros, { params: { id: randomUUID() } })).rejects.toMatchObject({ code: 'P0002' });
+      await expect(chamar('GET', C.loteErros, { params: { id: randomUUID(), lote: loteFilial } })).rejects.toMatchObject({ code: 'P0002' });
+      await expect(chamar('GET', C.cadastros, { params: { id: T }, sessao: randomUUID() })).rejects.toMatchObject({ code: 'MXS01' });
+      await expect(chamar('GET', C.loteErros, { params: { id: T, lote: loteFilial }, sessao: randomUUID() })).rejects.toMatchObject({ code: 'MXS01' });
+    });
+
+    it('perfil: as duas rotas pedem `plataforma.integracao_fdv.ver`, que só o superadmin tem (a consulta da equipe recebe 403 na apps/api)', () => {
+      for (const caminho of [C.cadastros, C.loteErros]) {
+        const rota = plugin.rotas.find((x) => x.caminho === caminho)!;
+        expect(rota.acao).toBe('plataforma.integracao_fdv.ver');
+        expect(ACOES_PLATAFORMA).toContain(rota.acao);
+        expect(permiteAcaoPlataforma('superadmin', rota.acao)).toBe(true);
+        expect(permiteAcaoPlataforma('consulta_equipe', rota.acao)).toBe(false);
+      }
+    });
+
+    it('RN-INF-14: Ver erros mostra o código do registro com o documento mascarado (11 ou 14 dígitos = *** + 4 últimos), sem o apagado', async () => {
+      const r = await chamar('GET', C.loteErros, { params: { id: T, lote: loteFilial } });
+      const corpo = ErrosLoteFdvPlataforma.parse(r.corpo);
+      expect(Object.keys(r.corpo as object).sort()).toEqual(['com_erro', 'em', 'entidade', 'erros', 'lote_id', 'registros', 'total_erros']);
+      expect(corpo).toMatchObject({ lote_id: loteFilial, entidade: 'filial', em: antes(3).toISOString(), registros: 6, com_erro: 4, total_erros: 4 });
+      expect(corpo.erros).toEqual([
+        { registro: '***0195', codigo: 'campo_invalido', campo: 'cnpj' },
+        { registro: '***8909', codigo: 'campo_invalido', campo: 'cpf' },
+        { registro: 'F-001', codigo: 'campo_invalido', campo: null },
+        { registro: '9999999999', codigo: 'referencia_ausente', campo: 'filial_id' },
+      ]);
+      for (const erroItem of corpo.erros) expect(Object.keys(erroItem).sort()).toEqual(['campo', 'codigo', 'registro']);
+      const texto = JSON.stringify(r.corpo);
+      for (const proibido of ['12345678000195', '123.456.789-09', '98765432000100', 'APAGADO', 'payload', 'nome']) expect(texto, proibido).not.toContain(proibido);
+    });
+
+    it('multi-tenant: o lote de outra empresa, o apagado e o inexistente dão o mesmo 404 em português (não vaza existência)', async () => {
+      const tentativas = [loteOutra, loteApagado, randomUUID()];
+      const respostasErro = [];
+      for (const l of tentativas) {
+        const e = await chamar('GET', C.loteErros, { params: { id: T, lote: l } }).then(() => null, (x: unknown) => x as ErroApi);
+        expect(e, l).toBeInstanceOf(ErroApi);
+        expect(e).toMatchObject({ status: 404, codigo: 'NAO_ENCONTRADO', message: 'Lote não encontrado' });
+        respostasErro.push(JSON.stringify({ status: e!.status, codigo: e!.codigo, message: e!.message }));
+      }
+      expect(new Set(respostasErro).size).toBe(1);
+      // e a empresa dona enxerga o seu (a trava é do :id, não do lote)
+      expect((await chamar('GET', C.loteErros, { params: { id: OUTRA, lote: loteOutra } })).corpo).toMatchObject({ lote_id: loteOutra, total_erros: 1, erros: [{ registro: '***0181', codigo: 'campo_invalido', campo: 'cnpj' }] });
+    });
+
+    it('RN-INF-13: o Log traz o id do lote e os aceitos (recebidas - com_erro), sem o código do registro', async () => {
+      const r = await chamar('GET', C.log, { params: { id: T, entidade: 'produto' } });
+      const envios = (r.corpo as { envios: { id?: string; aceitos?: number | null; registros: number; situacao: string }[] }).envios;
+      const l1 = envios.find((e) => e.id === loteL1);
+      expect(l1).toMatchObject({ aceitos: 100, registros: 100, situacao: 'concluido' });
+      expect(envios.every((e) => typeof e.id === 'string')).toBe(true);
+      const filial = await chamar('GET', C.log, { params: { id: T, entidade: 'filial' } });
+      expect((filial.corpo as { envios: unknown[] }).envios).toMatchObject([{ id: loteFilial, aceitos: 2, registros: 6, com_erro: 4 }]);
+      expect(JSON.stringify(filial.corpo)).not.toMatch(/registro_external_id|\*\*\*0195|12345678000195|F-001/);
+    });
+
+    it('privilégios: as três funções só têm EXECUTE para o macuxierp_config (nada para PUBLIC)', async () => {
+      const r = await admSql(b)(
+        `SELECT p.proname, p.proacl::text AS acl FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'integracao_fdv' AND p.proname IN ('portal_cadastros', 'portal_log', 'portal_lote_erros') ORDER BY p.proname`,
+      );
+      expect(r.map((x) => x.proname)).toEqual(['portal_cadastros', 'portal_log', 'portal_lote_erros']);
+      for (const x of r) {
+        expect(x.acl, x.proname).toContain('macuxierp_config=X');
+        expect(x.acl, x.proname).not.toMatch(/[{,]=X/); // PUBLIC (grantee vazio)
+      }
+    });
   });
 });
