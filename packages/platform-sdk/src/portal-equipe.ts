@@ -14,13 +14,31 @@ const NomeEquipe = z.string().trim().min(2).max(80);
 
 /** Caminhos relativos a `/v1/plataforma` (fonte única para a apps/api, a apps/web e os testes). */
 export const CAMINHOS_EQUIPE_PLATAFORMA = Object.freeze({
-  /** `GET`: `EquipeMacuxi`, com `cache-control: no-store`. */
+  /** `GET`: `EquipeMacuxi`, com `cache-control: no-store` (os dois perfis; o `perfil` de cada membro só para o superadmin). */
   listar: '/equipe',
+  /**
+   * `POST` (T-0140-B): `CriarUsuarioEquipeEntrada` → 201 `CriarUsuarioEquipeResposta`, `Idempotency-Key` obrigatória e
+   * `CABECALHOS_SENHA_PROVISORIA`; o reenvio com a mesma chave é 409 (não cria outra conta nem reexibe a senha).
+   */
+  criar: '/equipe',
+  /** `PATCH` (T-0140-B): `EditarUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil, no-store. O e-mail é fixo. */
+  editar: '/equipe/:id',
+  /** `POST` (T-0140-B): `SituacaoUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil, no-store. */
+  situacao: '/equipe/:id/situacao',
+  /** `GET` (T-0140-B, só superadmin): `AuditoriaEquipe`, os `LIMITE_AUDITORIA_EQUIPE` eventos mais recentes, no-store. */
+  auditoria: '/equipe/auditoria',
 });
+
+/** Caminho com o `:id` preenchido (apps/web e testes). */
+export function caminhoEquipeComId(caminho: '/equipe/:id' | '/equipe/:id/situacao', id: string): string {
+  return caminho.replace(':id', encodeURIComponent(id));
+}
 
 export const ACOES_MUTACAO_EQUIPE = ['plataforma.equipe.criar', 'plataforma.equipe.editar', 'plataforma.equipe.situacao'] as const;
 export const CODIGO_ULTIMO_ADMIN_EQUIPE = 'ULTIMO_ADMIN_EQUIPE';
 export const MENSAGEM_ULTIMO_ADMIN_EQUIPE = 'Mantenha pelo menos um administrador ativo na equipe.';
+/** 409 do e-mail (normalizado: trim + minúsculas) já usado por outra conta de plataforma; `detalhes.codigo` = `CODIGO_EMAIL_EM_USO`. */
+export const MENSAGEM_EMAIL_EQUIPE_EM_USO = 'Este e-mail já está em uso na equipe. Use outro e-mail.';
 
 /**
  * Situação na lista, calculada pela `plataforma.equipe_listar()` (0092) no vocabulário da `usuario_situacao` (0078), com
@@ -54,8 +72,13 @@ export const UsuarioEquipe = z.object({
 });
 export type UsuarioEquipe = z.infer<typeof UsuarioEquipe>;
 
-/** Regra da API anterior à T-0140-B, preservada durante a atualização do SDK. */
+/** Matriz aprovada (R-20261128-205823): os dois perfis de plataforma leem o e-mail da equipe; perfil desconhecido, não. */
 export function veEmailDaEquipe(perfil: string): boolean {
+  return PerfilPlataforma.safeParse(perfil).success;
+}
+
+/** O `perfil` de cada membro na lista só para quem pode gerir a equipe (o superadmin). */
+export function vePerfilDaEquipe(perfil: PerfilPlataforma): boolean {
   return perfil === 'superadmin';
 }
 
@@ -69,7 +92,8 @@ export interface LinhaEquipeBanco {
   email: string;
   situacao: string;
   ultimo_acesso: Date | string | null;
-  perfil?: PerfilPlataforma;
+  /** 0093: preenchido só quando o ator é superadmin (nulo para `consulta_equipe`). */
+  perfil?: PerfilPlataforma | null;
 }
 
 /** E-mail gravado fora do `EmailUsuario` (cadastro antigo) sai omitido só naquela linha, sem derrubar a lista (como o /eu). */
@@ -91,7 +115,7 @@ export function usuarioEquipeDaLinha(
     nome: l.nome,
     ...(o.verEmail ? emailDaLinha(l.email) : {}),
     situacao: l.situacao,
-    ...(o.verPerfil && l.perfil !== undefined ? { perfil: l.perfil } : {}),
+    ...(o.verPerfil && l.perfil !== undefined && l.perfil !== null ? { perfil: l.perfil } : {}),
     ultimo_acesso_em: l.ultimo_acesso === null ? null : new Date(l.ultimo_acesso).toISOString(),
   };
 }

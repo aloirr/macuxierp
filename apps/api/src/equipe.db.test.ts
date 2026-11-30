@@ -62,7 +62,7 @@ describe.skipIf(!PG_DISPONIVEL)('v0.3.33 (T-0140): GET /v1/plataforma/equipe no 
     ]);
     expect(usuarios[0]!.ultimo_acesso_em === null || !Number.isNaN(Date.parse(usuarios[0]!.ultimo_acesso_em))).toBe(true);
     expect(usuarios[1]!.ultimo_acesso_em).toBeNull();
-    for (const u of usuarios) expect(Object.keys(u).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
+    for (const u of usuarios) expect(Object.keys(u).sort()).toEqual(['email', 'id', 'nome', 'perfil', 'situacao', 'ultimo_acesso_em']);
     for (const proibido of ['senha_hash', 'senha_temporaria', 'totp', 'mfa', 'segredo', '$argon2']) expect(r.body).not.toContain(proibido);
 
     const eu = await app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cfg } });
@@ -79,7 +79,7 @@ describe.skipIf(!PG_DISPONIVEL)('v0.3.33 (T-0140): GET /v1/plataforma/equipe no 
     const comAntigo = await app.inject({ url: '/v1/plataforma/equipe', cookies: { [COOKIE_CONFIG]: cfg } });
     expect(comAntigo.statusCode, comAntigo.body).toBe(200);
     const linhas = comAntigo.json<EquipeMacuxi>().usuarios;
-    expect(linhas.find((u) => u.id === antigo)).toEqual({ id: antigo, nome: 'Davi Antigo', situacao: 'ativo', ultimo_acesso_em: null });
+    expect(linhas.find((u) => u.id === antigo)).toEqual({ id: antigo, nome: 'Davi Antigo', situacao: 'ativo', perfil: 'superadmin', ultimo_acesso_em: null });
     expect(linhas.find((u) => u.id === sa)?.email).toBe(EMAIL_SA);
 
     const tudo = logs.join('\n');

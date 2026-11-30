@@ -35,10 +35,25 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(Object.keys(ROTULO_SITUACAO_EQUIPE)).toEqual([...SITUACOES_EQUIPE]);
   });
 
-  it('preserva a regra de e-mail da API anterior à T-0140-B', () => {
+  it('matriz da T-0140-B: os dois perfis veem o e-mail; só o superadmin vê o perfil dos membros', () => {
     expect(sdk.veEmailDaEquipe).toBe(veEmailDaEquipe);
     expect(veEmailDaEquipe('superadmin')).toBe(true);
-    expect(veEmailDaEquipe('consulta_equipe')).toBe(false);
+    expect(veEmailDaEquipe('consulta_equipe')).toBe(true);
+    expect(veEmailDaEquipe('administrador')).toBe(false);
+    expect(sdk.vePerfilDaEquipe('superadmin')).toBe(true);
+    expect(sdk.vePerfilDaEquipe('consulta_equipe')).toBe(false);
+  });
+
+  it('caminhos da gestão (T-0140-B) relativos a /v1/plataforma, com o :id preenchido', () => {
+    expect({ ...CAMINHOS_EQUIPE_PLATAFORMA }).toEqual({
+      listar: '/equipe',
+      criar: '/equipe',
+      editar: '/equipe/:id',
+      situacao: '/equipe/:id/situacao',
+      auditoria: '/equipe/auditoria',
+    });
+    const id = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
+    expect(sdk.caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.situacao, id)).toBe(`/equipe/${id}/situacao`);
   });
 
   it('UsuarioEquipe: e-mail normalizado, último acesso nulo = nunca entrou, campo a mais (hash) não passa', () => {
