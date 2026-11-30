@@ -1,5 +1,5 @@
 /** Rótulos da lista genérica (parte pura). Filtros e links vêm do SDK e de `lib/listas-url.ts`. */
-import { UUID_COMPLETO } from '@/lib/uuid';
+import { UUID_COMPLETO } from '../uuid';
 import { rotuloDoValor } from './busca';
 
 /** Troca o valor da célula pelo rótulo da opção quando a coluna tem o mesmo id de um filtro de cadastro (filial, vendedor): o UUID não aparece na tela. */
