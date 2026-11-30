@@ -1,4 +1,4 @@
-import { formatarDataHora, FUSO_PADRAO, PerfilPlataforma, ROTULO_PERFIL_PLATAFORMA, type SituacaoEquipe, type UsuarioEquipe } from '@macuxierp/platform-sdk';
+import { formatarDataHora, FUSO_PADRAO, gereEquipePlataforma, PerfilPlataforma, ROTULO_PERFIL_PLATAFORMA, type SituacaoEquipe, type UsuarioEquipe } from '@macuxierp/platform-sdk';
 
 export { ROTULO_PERFIL_PLATAFORMA, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, UsuarioEquipe } from '@macuxierp/platform-sdk';
 export { PerfilPlataforma };
@@ -20,7 +20,7 @@ export const ultimoAcessoTexto = (iso: string | null): string => (iso === null ?
 export const PERFIS_EQUIPE: readonly PerfilPlataforma[] = PerfilPlataforma.options;
 
 /** Só o Administrador da plataforma gere a equipe; sem `perfil` (API anterior), a tela segue só leitura. */
-export const ehAdministrador = (perfil: PerfilPlataforma | undefined): boolean => perfil === 'superadmin';
+export const ehAdministrador = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && gereEquipePlataforma(perfil);
 export const rotuloPerfilEquipe = (perfil: PerfilPlataforma | undefined): string => (perfil === undefined ? '—' : ROTULO_PERFIL_PLATAFORMA[perfil]);
 
 /** Busca da lista: nome ou e-mail, sem acento nem caixa. */

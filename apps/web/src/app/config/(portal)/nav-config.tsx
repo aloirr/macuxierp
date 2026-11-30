@@ -1,4 +1,5 @@
 'use client';
+import type { PerfilPlataforma } from '@macuxierp/platform-sdk';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -22,7 +23,7 @@ import {
  * sozinho e o subgrupo "Macuxi FDV" abre e fecha dentro de Integrações. Sem JS (CSS `scripting: none`) tudo fica à mostra.
  * Os itens seguem `permissoes` do /auth/eu (a Consulta de equipe só tem Acesso) e a Auditoria o perfil Administrador.
  */
-export function NavConfig({ permissoes, perfil }: { permissoes?: readonly string[]; perfil?: string }) {
+export function NavConfig({ permissoes, perfil }: { permissoes?: readonly string[]; perfil?: PerfilPlataforma }) {
   const atual = usePathname();
   const ativo = ativoConfig(atual);
   const doAtivo = abertosDoAtivo(ativo).join(',');

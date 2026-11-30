@@ -14,6 +14,8 @@ import {
   type CriarUsuarioEquipeEntrada,
   type EditarUsuarioEquipeEntrada,
   type SituacaoUsuarioEquipeEntrada,
+  CAMINHOS_EQUIPE_PLATAFORMA,
+  caminhoEquipeComId,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   EquipeMacuxi,
   IntegracaoFdvPlataforma,
@@ -32,7 +34,6 @@ import {
   type SituacaoEmpresaEntrada,
   type TrocarSenhaEntrada,
 } from '@macuxierp/platform-sdk';
-import { CAMINHOS_EQUIPE } from './equipe-caminhos';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import {
   ListaFiliaisConfig,
@@ -133,28 +134,28 @@ export async function euPlataforma(token: string): Promise<EuPlataforma> {
   return validado(await chamar('GET', '/auth/eu', { token }), EuPlataforma);
 }
 
-/** Acesso (T-0140-B): a equipe da Macuxi ERP. Os caminhos vêm de um lugar só (`equipe-caminhos.ts`). */
+/** Acesso (T-0140-B): a equipe da Macuxi ERP. Os caminhos vêm do SDK (`CAMINHOS_EQUIPE_PLATAFORMA`); o UUID é conferido na ação. */
 export async function listarEquipe(token: string): Promise<EquipeMacuxi> {
-  return validado(await chamar('GET', CAMINHOS_EQUIPE.listar, { token }), EquipeMacuxi);
+  return validado(await chamar('GET', CAMINHOS_EQUIPE_PLATAFORMA.listar, { token }), EquipeMacuxi);
 }
 
 /** Criar leva Idempotency-Key e devolve a senha provisória, que só passa pela resposta (nunca em log nem em estado persistente). */
 export async function criarUsuarioEquipe(token: string, corpo: CriarUsuarioEquipeEntrada, chave: string): Promise<CriarUsuarioEquipeResposta> {
-  return validado(await chamar('POST', CAMINHOS_EQUIPE.criar, { token, corpo, chave }), CriarUsuarioEquipeResposta);
+  return validado(await chamar('POST', CAMINHOS_EQUIPE_PLATAFORMA.criar, { token, corpo, chave }), CriarUsuarioEquipeResposta);
 }
 
 export async function editarUsuarioEquipe(token: string, id: string, corpo: EditarUsuarioEquipeEntrada): Promise<void> {
-  const r = await chamar('PATCH', CAMINHOS_EQUIPE.editar(id), { token, corpo });
+  const r = await chamar('PATCH', caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.editar, id), { token, corpo });
   if (!r.ok) await recusar(r);
 }
 
 export async function situacaoUsuarioEquipe(token: string, id: string, corpo: SituacaoUsuarioEquipeEntrada): Promise<void> {
-  const r = await chamar('POST', CAMINHOS_EQUIPE.situacao(id), { token, corpo });
+  const r = await chamar('POST', caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.situacao, id), { token, corpo });
   if (!r.ok) await recusar(r);
 }
 
 export async function auditoriaEquipe(token: string): Promise<AuditoriaEquipe> {
-  return validado(await chamar('GET', CAMINHOS_EQUIPE.auditoria, { token }), AuditoriaEquipe);
+  return validado(await chamar('GET', CAMINHOS_EQUIPE_PLATAFORMA.auditoria, { token }), AuditoriaEquipe);
 }
 
 export async function sairPlataforma(token: string): Promise<void> {
