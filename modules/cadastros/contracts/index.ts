@@ -279,6 +279,9 @@ export const SaldoEstoque = z.object({ filial_id: Uuid, produto_id: Uuid, quanti
 export type SaldoEstoque = z.infer<typeof SaldoEstoque>;
 
 // ---- Condição de pagamento (RF-CAD-09) ----
+/** T-0158: faixa do ajuste financeiro do prazo, em pontos-base (-100% a +100%). */
+export const AJUSTE_PCT_BP_MIN = -10_000;
+export const AJUSTE_PCT_BP_MAX = 10_000;
 export const CondicaoPagamentoDados = z.object({
   codigo: Texto(20),
   descricao: Texto(60),
@@ -293,6 +296,8 @@ export const CondicaoPagamentoDados = z.object({
   forma_external_id: IdExterno,
   forma_codigo: z.string().max(LIMITE_CODIGO_FORMA_PAGAMENTO).nullable().default(null),
   forma_nome: z.string().max(60).nullable().default(null),
+  /** T-0158, RN-VEN-45 (espelho do `prazo_percentual_ajuste` do FDV): "Desc./Acrésc. (%)" em pontos-base com sinal (positivo = acréscimo, negativo = desconto). Aditivo, padrão 0; `@1` continua valendo. */
+  ajuste_pct_bp: z.number().int().min(AJUSTE_PCT_BP_MIN).max(AJUSTE_PCT_BP_MAX).default(0),
   external_id: IdExterno,
 });
 export type CondicaoPagamentoDados = z.infer<typeof CondicaoPagamentoDados>;
