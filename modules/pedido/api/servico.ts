@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { erros, type DadosAuditoria, type Perfil, type Transacao } from '@macuxierp/platform-sdk';
-import type { CondicaoPagamento } from '@macuxierp/cadastros/contracts';
+import type { CondicaoPagamento, PrecoVigente } from '@macuxierp/cadastros/contracts';
 import {
   ClienteRetrato, ParametrosVendasEPedido, Pedido, ProdutoRetrato,
   type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type PedidoFdvEntrada,
@@ -14,11 +14,11 @@ import {
   type StatusPedido,
 } from '../contracts';
 import {
-  avaliarPedidoDetalhado, avaliarPrazo, regravarRetratoHierarquia, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, totalPedido, TEXTO_PRAZO, travaCliente,
-  validarTransicao, verificarFracaoDosItens, verificarItens, violacao, type Violacao,
+  avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, divergenciaDoTotal, precoBase, regravarRetratoHierarquia, resumoDosItens, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, TEXTO_PRAZO, travaCliente,
+  validarTransicao, verificarFracaoDosItens, verificarItens, violacao, type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
-import type { Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
+import type { AjusteGravado, Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
 import { dataNoFuso, erroTransicao, exigir } from './util';
 
 type Ator = { tipo: 'usuario'; id: string; perfil: Perfil } | { tipo: 'sistema' };
@@ -66,7 +66,44 @@ interface ItemParaAvaliar {
   quantidade: number;
   preco_unitario_centavos: number;
   desconto_centavos: number;
+  desconto_rateado_centavos?: number;
+  acrescimo_rateado_centavos?: number;
 }
+
+/** Tabela e preços vigentes já lidos (o pedido manual resolve o preço dos itens antes de avaliar). */
+interface PrecosLidos {
+  tabela_preco_id: string | null;
+  precos: readonly PrecoVigente[];
+}
+
+/** RN-PED-10 (1): o financeiro do prazo (`ajuste_pct_bp` do cadastros, aditivo no @1; ausente = 0). */
+const financeiroDaCondicao = (c: CondicaoPagamento | null): number => (c as (CondicaoPagamento & { ajuste_pct_bp?: number }) | null)?.ajuste_pct_bp ?? 0;
+
+type AjusteDaEntrada = Partial<Pick<AjusteCabecalho, 'desconto_pct_bp' | 'acrescimo_pct_bp' | 'desconto_valor_centavos' | 'acrescimo_valor_centavos' | 'ajuste_em'>>;
+
+/** O ajuste do cabeçalho com o neutro nos campos ausentes (pedido do FDV antigo). */
+const ajusteDaEntrada = (e: AjusteDaEntrada, financeiro: number): AjusteCabecalho => ({
+  desconto_pct_bp: e.desconto_pct_bp ?? 0,
+  acrescimo_pct_bp: e.acrescimo_pct_bp ?? 0,
+  desconto_valor_centavos: e.desconto_valor_centavos ?? 0,
+  acrescimo_valor_centavos: e.acrescimo_valor_centavos ?? 0,
+  ajuste_em: e.ajuste_em ?? null,
+  financeiro_pct_bp: financeiro,
+});
+
+/** O que se grava no cabeçalho: o digitado, o `ajuste_em` derivado quando nulo e o resumo calculado (RN-PED-10). */
+const ajusteGravado = (a: AjusteCabecalho, t: TotalPedido): AjusteGravado => ({
+  desconto_pct_bp: a.desconto_pct_bp,
+  acrescimo_pct_bp: a.acrescimo_pct_bp,
+  desconto_valor_centavos: a.desconto_valor_centavos,
+  acrescimo_valor_centavos: a.acrescimo_valor_centavos,
+  ajuste_em: a.ajuste_em ?? (a.desconto_pct_bp + a.acrescimo_pct_bp > 0 ? 'pct' : a.desconto_valor_centavos + a.acrescimo_valor_centavos > 0 ? 'valor' : null),
+  financeiro_pct_bp: a.financeiro_pct_bp,
+  subtotal_itens_centavos: t.subtotal_itens_centavos,
+  desconto_cabecalho_centavos: t.desconto_cabecalho_centavos,
+  acrescimo_cabecalho_centavos: t.acrescimo_cabecalho_centavos,
+  financeiro_info_centavos: t.financeiro_info_centavos,
+});
 
 export function criarServico(deps: Dependencias) {
   const { cadastros, titulos, notas } = deps;
@@ -107,12 +144,13 @@ export function criarServico(deps: Dependencias) {
     tx: Transacao,
     repo: RepoPedidos,
     cad: Cadastros & { cliente: ClienteParaPedido; filial: NonNullable<Cadastros['filial']> },
-    d: { pedido_id: string | null; emitido_em: string; filial_id: string; cliente_id: string; condicao_pagamento_id: string | null; itens: readonly ItemParaAvaliar[] },
+    d: { pedido_id: string | null; emitido_em: string; filial_id: string; cliente_id: string; condicao_pagamento_id: string | null; itens: readonly ItemParaAvaliar[]; financeiro_pct_bp?: number },
+    lidos?: PrecosLidos,
   ) => {
     const data = dataNoFuso(d.emitido_em);
-    const tabela = cad.cliente.tabela_preco_id ?? (await cadastros.tabelaPadrao(tx, data));
+    const tabela = lidos ? lidos.tabela_preco_id : (cad.cliente.tabela_preco_id ?? (await cadastros.tabelaPadrao(tx, data)));
     const produtoIds = [...new Set(d.itens.map((i) => i.produto_id))];
-    const precos = tabela ? await cadastros.precosVigentes(tx, { tabela_preco_id: tabela, filial_id: d.filial_id, produto_ids: produtoIds, data }) : [];
+    const precos = lidos ? lidos.precos : tabela ? await cadastros.precosVigentes(tx, { tabela_preco_id: tabela, filial_id: d.filial_id, produto_ids: produtoIds, data }) : [];
     const [saldos, estoque, credito, abertos] = await Promise.all([
       cadastros.saldos(tx, d.filial_id, produtoIds),
       repo.compromissoEstoque(d.filial_id, produtoIds, d.pedido_id),
@@ -131,6 +169,7 @@ export function criarServico(deps: Dependencias) {
       compromisso_estoque: estoque,
       titulos_abertos_centavos: abertos,
       compromisso_credito_centavos: credito,
+      financeiro_pct_bp: d.financeiro_pct_bp ?? 0,
     });
     return { detalhadas, condicao: cad.condicao, tabela_preco_id: tabela, precos: new Map(precos.map((p) => [p.produto_id, p])) };
   };
@@ -139,7 +178,7 @@ export function criarServico(deps: Dependencias) {
   const reavaliar = async (tx: Transacao, repo: RepoPedidos, p: PedidoGravado) => {
     const cad = await carregar(tx, { cliente_id: p.cliente_id, filial_id: p.filial_id, condicao_pagamento_id: p.condicao_pagamento_id, produto_ids: p.itens.map((i) => i.produto_id) });
     if (!cad.cliente || !cad.filial) return null;
-    return avaliar(tx, repo, { ...cad, cliente: cad.cliente, filial: cad.filial }, { ...p, pedido_id: p.id, itens: p.itens.map((i) => ({ ...i })) });
+    return avaliar(tx, repo, { ...cad, cliente: cad.cliente, filial: cad.filial }, { ...p, pedido_id: p.id, itens: p.itens.map((i) => ({ ...i })), financeiro_pct_bp: p.financeiro_pct_bp ?? 0 });
   };
 
   const exigirTransicao = (de: StatusPedido, para: StatusPedido): void => {
@@ -179,8 +218,18 @@ export function criarServico(deps: Dependencias) {
       return { ...x, esperado: v?.esperado ?? null, informado: v?.informado ?? null };
     });
     const { prefixo } = ParametrosVendasEPedido.pick({ prefixo: true }).catch({ prefixo: '' }).parse(await repo.lerParametrosVendas());
+    // RN-PED-10/11 (T-0158): o resumo da lista e a divergência do total do FDV, derivados na leitura.
+    const resumo = resumoDosItens(p.itens, { desconto_cabecalho_centavos: p.desconto_cabecalho_centavos ?? 0, acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0 });
     return Pedido.parse({
       ...p,
+      subtotal_itens_centavos: p.subtotal_itens_centavos ?? undefined,
+      valor_tabela_centavos: resumo.valor_tabela_centavos,
+      financeiro_info_centavos: resumo.financeiro_info_centavos,
+      desconto_centavos: resumo.desconto_centavos,
+      desconto_efetivo_pct_bp: resumo.desconto_pct_bp,
+      acrescimo_centavos: resumo.acrescimo_centavos,
+      acrescimo_efetivo_pct_bp: resumo.acrescimo_pct_bp,
+      divergencia_total_centavos: p.origem === 'fdv' ? divergenciaDoTotal(p.total_informado_centavos, p.total_centavos) : null,
       // RN-PED-08: o prefixo só enfeita a exibição; sem prefixo gravado o campo nem sai (resposta de hoje).
       ...(prefixo ? { numero_exibicao: numeroParaExibicao(p.numero, prefixo) } : {}),
       pedido_uuid: p.origem === 'fdv' ? p.external_id : null,
@@ -242,14 +291,16 @@ export function criarServico(deps: Dependencias) {
     return p;
   };
 
-  /** Pedido manual: os itens do corpo, numerados, com preço de tabela e desconto máximo da avaliação. */
+  /** Pedido manual: os itens já com o preço resolvido, numerados, com preço de tabela, desconto máximo e rateio do cabeçalho. */
   const itensManuais = (
-    entrada: PedidoManualEntrada,
+    itens: readonly (ItemAjuste & { produto_id: string })[],
+    total: TotalPedido,
     cad: Cadastros,
     precos: ReadonlyMap<string, { preco_centavos: number; desconto_maximo_bp: number }>,
   ): NovoItem[] =>
-    entrada.itens.map((i, n) => {
+    itens.map((i, n) => {
       const preco = precos.get(i.produto_id);
+      const rateado = total.itens[n];
       return {
         sequencia: n + 1,
         produto_id: i.produto_id,
@@ -262,9 +313,11 @@ export function criarServico(deps: Dependencias) {
         preco_tabela_centavos: preco?.preco_centavos ?? null,
         desconto_maximo_bp: preco?.desconto_maximo_bp ?? null,
         desconto_centavos: i.desconto_centavos,
-        total_centavos: totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, n),
+        total_centavos: rateado?.total_centavos ?? 0,
         total_informado_centavos: null,
         aplicacao: null,
+        desconto_rateado_centavos: rateado?.desconto_rateado_centavos ?? 0,
+        acrescimo_rateado_centavos: rateado?.acrescimo_rateado_centavos ?? 0,
       };
     });
 
@@ -282,18 +335,41 @@ export function criarServico(deps: Dependencias) {
     (e.vendedor_id === null || e.vendedor_id === g.vendedor_id) &&
     g.condicao_pagamento_id === e.condicao_pagamento_id &&
     g.observacao === e.observacao &&
+    (g.desconto_pct_bp ?? 0) === e.desconto_pct_bp && (g.acrescimo_pct_bp ?? 0) === e.acrescimo_pct_bp &&
+    (g.desconto_valor_centavos ?? 0) === e.desconto_valor_centavos && (g.acrescimo_valor_centavos ?? 0) === e.acrescimo_valor_centavos &&
     g.itens.length === e.itens.length &&
     g.itens.every((i, n) => {
       const x = e.itens[n];
-      return x !== undefined && i.produto_id === x.produto_id && i.quantidade === x.quantidade && i.preco_unitario_centavos === x.preco_unitario_centavos && i.desconto_centavos === x.desconto_centavos;
+      return x !== undefined && i.produto_id === x.produto_id && i.quantidade === x.quantidade && (x.preco_unitario_centavos === null || i.preco_unitario_centavos === x.preco_unitario_centavos) && i.desconto_centavos === x.desconto_centavos;
     });
 
-  /** Passo comum do lançamento e da edição: carrega o cadastro, valida referências, itens e endereço (400/422). */
-  const prepararManual = async (tx: Transacao, entrada: PedidoManualEntrada) => {
-    const itens = entrada.itens.map((i, n) => ({ sequencia: n + 1, ...i }));
-    const carregado = await carregar(tx, { cliente_id: entrada.cliente_id, filial_id: entrada.filial_id, condicao_pagamento_id: entrada.condicao_pagamento_id, produto_ids: itens.map((i) => i.produto_id) });
-    exigir(violacoesDeReferencia(carregado, { condicao_pagamento_id: entrada.condicao_pagamento_id, itens }));
+  /** Modalidade do frete (RN-PED-10 (4)): a informada ou a padrão do tenant (`CIF` se não configurada). */
+  const modalidadeDoFrete = async (repo: RepoPedidos, informada: 'CIF' | 'FOB' | null | undefined): Promise<'CIF' | 'FOB'> =>
+    informada ?? ParametrosVendasEPedido.shape.frete_modalidade_padrao.catch('CIF').parse((await repo.lerParametrosVendas()).frete_modalidade_padrao);
+
+  /**
+   * Passo comum do lançamento e da edição: carrega o cadastro, valida referências, resolve o preço dos itens (preço base da
+   * tabela quando o item vem sem preço, RN-PED-10 (1)), confere itens, endereço e ajuste (400/422) e calcula o total.
+   */
+  const prepararManual = async (tx: Transacao, entrada: PedidoManualEntrada, emitidoEm: string) => {
+    const brutos = entrada.itens.map((i, n) => ({ sequencia: n + 1, ...i }));
+    const carregado = await carregar(tx, { cliente_id: entrada.cliente_id, filial_id: entrada.filial_id, condicao_pagamento_id: entrada.condicao_pagamento_id, produto_ids: brutos.map((i) => i.produto_id) });
+    exigir(violacoesDeReferencia(carregado, { condicao_pagamento_id: entrada.condicao_pagamento_id, itens: brutos }));
     const cad = carregado as Cadastros & { cliente: ClienteParaPedido; filial: NonNullable<Cadastros['filial']> };
+    const data = dataNoFuso(emitidoEm);
+    const tabela = entrada.tabela_preco_id ?? cad.cliente.tabela_preco_id ?? (await cadastros.tabelaPadrao(tx, data));
+    const produtoIds = [...new Set(brutos.map((i) => i.produto_id))];
+    const precosLidos = tabela ? await cadastros.precosVigentes(tx, { tabela_preco_id: tabela, filial_id: entrada.filial_id, produto_ids: produtoIds, data }) : [];
+    const doProduto = new Map(precosLidos.map((p) => [p.produto_id, p]));
+    const financeiro = financeiroDaCondicao(cad.condicao);
+    const semPreco: Violacao[] = [];
+    const itens = brutos.map((i, n): ItemAjuste & { produto_id: string } => {
+      const daTabela = doProduto.get(i.produto_id)?.preco_centavos ?? null;
+      const preco = i.preco_unitario_centavos ?? (daTabela === null ? null : precoBase(daTabela, financeiro));
+      if (preco === null) semPreco.push(violacao('RN-PED-03', `itens[${n}].preco_unitario_centavos`, 'Informe o preço: o produto não tem preço na tabela'));
+      return { sequencia: i.sequencia, produto_id: i.produto_id, quantidade: i.quantidade, preco_unitario_centavos: preco ?? 0, desconto_centavos: i.desconto_centavos, preco_tabela_centavos: daTabela };
+    });
+    exigir(semPreco);
     exigir(verificarItens(itens));
     // RN-CAD-17: fração só em KG e M (422 `RN-CAD-17` em `itens[N].quantidade`), no lançamento e na edição, antes de gravar.
     exigir(verificarFracaoDosItens(itens, (id) => cad.produtos.get(id)?.unidade_comercial));
@@ -301,13 +377,26 @@ export function criarServico(deps: Dependencias) {
     exigir(violacoesDePrazo(cad.condicao, cad.cliente));
     const entrega = enderecoDeEntrega(cad.cliente, entrada.endereco_entrega_id);
     exigir(entrega.v);
-    return { itens, cad, entrega: entrega.entrega };
+    // RN-PED-09/10: exclusões do ajuste (422 `RN-PED-09` no campo) e total recalculado pelos itens.
+    const ajuste = ajusteDaEntrada(entrada, financeiro);
+    const calculo = calcularAjustePedido(itens, ajuste);
+    if (!calculo.ok) exigir(calculo.violacoes);
+    const total = (calculo as { ok: true; total: TotalPedido }).total;
+    return { itens, cad, entrega: entrega.entrega, lidos: { tabela_preco_id: tabela, precos: precosLidos } satisfies PrecosLidos, ajuste, total };
   };
 
   const repetido = async (tx: Transacao, repo: RepoPedidos, g: PedidoGravado, e: PedidoManualEntrada): Promise<ResultadoLancamento> => ({
     http: mesmoConteudo(g, e) ? 200 : 409,
     pedido: await detalhar(tx, repo, g),
   });
+
+  /** Os itens da avaliação com o rateio do cabeçalho (RN-PED-10 (2)): a pendência de desconto mede o líquido. */
+  const itensComRateio = (itens: readonly ItemAjuste[], total: TotalPedido): ItemParaAvaliar[] =>
+    itens.map((i, n) => ({
+      ...(i as ItemAjuste & { produto_id: string }),
+      desconto_rateado_centavos: total.itens[n]?.desconto_rateado_centavos ?? 0,
+      acrescimo_rateado_centavos: total.itens[n]?.acrescimo_rateado_centavos ?? 0,
+    }));
 
   // ---- Lançamento manual (RF-PED-02) ----
   async function lancar(tx: Transacao, fx: Efeitos, entrada: PedidoManualEntrada): Promise<ResultadoLancamento> {
@@ -318,7 +407,8 @@ export function criarServico(deps: Dependencias) {
       if (existente?.origem === 'bko') return repetido(tx, repo, existente, entrada);
       if (existente) throw erros.conflito('O external_id já pertence a um pedido do FDV');
     }
-    const { itens, cad, entrega } = await prepararManual(tx, entrada);
+    const emitido = fx.agora.toISOString();
+    const { itens, cad, entrega, lidos, ajuste, total } = await prepararManual(tx, entrada, emitido);
     const { cliente } = cad;
 
     await repo.travarCliente(travaCliente(fx.tenant_id, entrada.cliente_id));
@@ -327,8 +417,7 @@ export function criarServico(deps: Dependencias) {
       if (aposTrava?.origem === 'bko') return repetido(tx, repo, aposTrava, entrada);
       if (aposTrava) throw erros.conflito('O external_id já pertence a um pedido do FDV');
     }
-    const emitido = fx.agora.toISOString();
-    const av = await avaliar(tx, repo, cad, { pedido_id: null, emitido_em: emitido, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens });
+    const av = await avaliar(tx, repo, cad, { pedido_id: null, emitido_em: emitido, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens: itensComRateio(itens, total), financeiro_pct_bp: ajuste.financeiro_pct_bp }, lidos);
     const id = randomUUID();
     const numero = await repo.proximoNumero();
     const vendedorManual = entrada.vendedor_id ?? cliente.vendedor_id;
@@ -346,16 +435,17 @@ export function criarServico(deps: Dependencias) {
       tabela_preco_id: av.tabela_preco_id,
       cliente_retrato: retratoDoCliente(cliente),
       endereco_entrega: entrega,
-      frete: null,
+      frete: { modalidade: await modalidadeDoFrete(repo, entrada.frete_modalidade), transportadora: null },
       emitido_em: emitido,
       aprovado_origem_em: null,
       observacao: entrada.observacao,
-      total_centavos: totalPedido(itens),
+      total_centavos: total.total_centavos,
       total_informado_centavos: null,
       pendencias: [],
       validado_em: null,
       criado_por: fx.ator.id,
-      itens: itensManuais(entrada, cad, av.precos),
+      ...ajusteGravado(ajuste, total),
+      itens: itensManuais(itens, total, cad, av.precos),
     };
     if (!(await repo.inserir(id, numero, novo))) {
       // Corrida no índice único do external_id (RN-PED-01): o outro lançamento confirmou primeiro.
@@ -384,10 +474,10 @@ export function criarServico(deps: Dependencias) {
     if (p.updated_at !== ifMatch) throw erros.conflito('O pedido foi alterado por outra pessoa: recarregue e tente de novo');
     if (p.status !== 'em_analise') throw erroTransicao(possiveis(p.status), 'Só o pedido em análise pode ser editado');
 
-    const { itens, cad, entrega } = await prepararManual(tx, entrada);
+    const { itens, cad, entrega, lidos, ajuste, total } = await prepararManual(tx, entrada, p.emitido_em);
     const { cliente } = cad;
 
-    const av = await avaliar(tx, repo, cad, { pedido_id: id, emitido_em: p.emitido_em, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens });
+    const av = await avaliar(tx, repo, cad, { pedido_id: id, emitido_em: p.emitido_em, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens: itensComRateio(itens, total), financeiro_pct_bp: ajuste.financeiro_pct_bp }, lidos);
     const vendedorNovo = entrada.vendedor_id ?? cliente.vendedor_id;
     const trocou = regravarRetratoHierarquia({ momento: 'troca_vendedor', vendedor_anterior: p.vendedor_id, vendedor_novo: vendedorNovo });
     await repo.atualizarCabecalho(id, {
@@ -401,9 +491,11 @@ export function criarServico(deps: Dependencias) {
       cliente_retrato: retratoDoCliente(cliente),
       endereco_entrega: entrega,
       observacao: entrada.observacao,
-      total_centavos: totalPedido(itens),
+      total_centavos: total.total_centavos,
+      frete: { modalidade: await modalidadeDoFrete(repo, entrada.frete_modalidade ?? p.frete?.modalidade), transportadora: p.frete?.transportadora ?? null },
+      ...ajusteGravado(ajuste, total),
     });
-    await repo.substituirItens(id, itensManuais(entrada, cad, av.precos));
+    await repo.substituirItens(id, itensManuais(itens, total, cad, av.precos));
     const pendencias = semValores(av.detalhadas);
     const atual = await obterOu404(repo, id);
     if (pendencias.length === 0) await aprovarSozinho(repo, fx, atual, av.condicao);
@@ -524,6 +616,19 @@ export function criarServico(deps: Dependencias) {
     if (decisao.resultado === 'recusado') return { resultado: 'recusado', codigo: decisao.codigo, ...(decisao.motivo ? { motivo: decisao.motivo } : {}) };
     const cliente = cad.cliente as ClienteParaPedido;
 
+    // RN-PED-10/11: financeiro do FDV (vale o do vendedor) ou o da condição; preço de tabela só informativo (resumo da lista).
+    const financeiro = entrada.financeiro_pct_bp ?? financeiroDaCondicao(cad.condicao);
+    const ajuste = ajusteDaEntrada(entrada, financeiro);
+    const dataFdv = dataNoFuso(entrada.emitido_em);
+    const precosTabela = entrada.tabela_preco_id
+      ? new Map((await cadastros.precosVigentes(tx, { tabela_preco_id: entrada.tabela_preco_id, filial_id: entrada.filial_id, produto_ids: [...new Set(itens.map((i) => i.produto_id))], data: dataFdv })).map((p) => [p.produto_id, p]))
+      : new Map<string, PrecoVigente>();
+    const calculo = calcularAjustePedido(itens.map((i) => ({ ...i, preco_tabela_centavos: precosTabela.get(i.produto_id)?.preco_centavos ?? null })), ajuste);
+    // Ajuste incoerente é entrada incoerente (RN-PED-09): recusa como `item_incoerente`, com o motivo da regra.
+    if (!calculo.ok) return { resultado: 'recusado', codigo: 'item_incoerente', motivo: `RN-PED-09: ${calculo.violacoes[0]?.mensagem ?? 'ajuste do cabeçalho incoerente'}` };
+    const total = calculo.total;
+    const modalidade = await modalidadeDoFrete(repo, entrada.frete?.modalidade);
+
     await repo.travarCliente(travaCliente(fx.tenant_id, entrada.cliente_id));
     // Duas entregas do mesmo pedido do mesmo cliente se enfileiram no lock: a segunda enxerga a primeira, sem gastar número.
     const aposTrava = await jaExiste();
@@ -542,18 +647,21 @@ export function criarServico(deps: Dependencias) {
       ...retratoFdv,
       condicao_pagamento_id: entrada.condicao_pagamento_id,
       a_vista: foraDoCredito(cad.condicao),
-      tabela_preco_id: null,
+      tabela_preco_id: entrada.tabela_preco_id ?? null,
       cliente_retrato: retratoDoCliente(cliente),
       endereco_entrega: entrada.endereco_entrega,
-      frete: entrada.frete,
+      // RN-PED-10 (4): só a modalidade; o valor do frete do FDV é ignorado (fora do total).
+      frete: { modalidade, transportadora: entrada.frete?.transportadora ?? null },
       emitido_em: entrada.emitido_em,
       aprovado_origem_em: entrada.aprovado_origem_em,
       observacao: entrada.observacao,
-      total_centavos: totalPedido(itens),
+      // RN-PED-11: o total é o recalculado pelos itens; o do FDV só confere (a divergência sai na leitura).
+      total_centavos: total.total_centavos,
       total_informado_centavos: entrada.total_informado_centavos,
       pendencias: [],
       validado_em: null,
       criado_por: null,
+      ...ajusteGravado(ajuste, total),
       itens: entrada.itens.map(
         (i, n): NovoItem => ({
           sequencia: i.sequencia,
@@ -564,12 +672,14 @@ export function criarServico(deps: Dependencias) {
           fator_venda: i.fator_venda,
           quantidade_venda: i.quantidade_venda,
           preco_unitario_centavos: i.preco_unitario_centavos,
-          preco_tabela_centavos: null,
-          desconto_maximo_bp: null,
+          preco_tabela_centavos: precosTabela.get(i.produto_id)?.preco_centavos ?? null,
+          desconto_maximo_bp: precosTabela.get(i.produto_id)?.desconto_maximo_bp ?? null,
           desconto_centavos: i.desconto_centavos,
-          total_centavos: totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, n),
+          total_centavos: total.itens[n]?.total_centavos ?? totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, n),
           total_informado_centavos: i.total_informado_centavos,
           aplicacao: i.aplicacao,
+          desconto_rateado_centavos: total.itens[n]?.desconto_rateado_centavos ?? 0,
+          acrescimo_rateado_centavos: total.itens[n]?.acrescimo_rateado_centavos ?? 0,
         }),
       ),
     };

@@ -7,7 +7,7 @@
  * (só nomes de status; o `DETAIL` cru nunca vai a log nem a resposta).
  */
 import { ErroApi, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
-import { STATUS_COMPROMETEM, proximaNumeracao } from '../domain';
+import { STATUS_COMPROMETEM, proximaNumeracao, resumoDaLista } from '../domain';
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
@@ -29,6 +29,10 @@ const COLUNAS_PEDIDO = [
   `${ISO('aprovado_origem_em')} AS aprovado_origem_em`, 'observacao', `${N('total_centavos')} AS total_centavos`,
   `${N('total_informado_centavos')} AS total_informado_centavos`, `${N('valor_faturado_centavos')} AS valor_faturado_centavos`,
   'pendencias', `${ISO('validado_em')} AS validado_em`, 'criado_por', `${ISO('updated_at')} AS updated_at`,
+  // T-0158 (0106): o ajuste do cabeçalho e o resumo gravado.
+  'desconto_pct_bp', 'acrescimo_pct_bp', `${N('desconto_valor_centavos')} AS desconto_valor_centavos`, `${N('acrescimo_valor_centavos')} AS acrescimo_valor_centavos`,
+  'ajuste_em', 'financeiro_pct_bp', `${N('subtotal_itens_centavos')} AS subtotal_itens_centavos`, `${N('desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos`,
+  `${N('acrescimo_cabecalho_centavos')} AS acrescimo_cabecalho_centavos`, `${N('financeiro_info_centavos')} AS financeiro_info_centavos`,
 ].join(', ');
 
 const COLUNAS_ITEM = [
@@ -37,6 +41,7 @@ const COLUNAS_ITEM = [
   `${N('preco_tabela_centavos')} AS preco_tabela_centavos`, 'desconto_maximo_bp', `${N('desconto_centavos')} AS desconto_centavos`,
   `${N('total_centavos')} AS total_centavos`, `${N('total_informado_centavos')} AS total_informado_centavos`,
   `${N('quantidade_faturada')} AS quantidade_faturada`, 'aplicacao',
+  `${N('desconto_rateado_centavos')} AS desconto_rateado_centavos`, `${N('acrescimo_rateado_centavos')} AS acrescimo_rateado_centavos`,
 ].join(', ');
 
 const json = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
@@ -116,13 +121,18 @@ class RepoPedidosSql implements RepoPedidos {
       this.tx,
       `INSERT INTO pedido.pedido (id, tenant_id, numero, origem, filial_id, cliente_id, vendedor_id, condicao_pagamento_id, tabela_preco_id,
          cliente_retrato, endereco_entrega, frete, emitido_em, aprovado_origem_em, observacao, total_centavos, total_informado_centavos,
-         pendencias, validado_em, criado_por, external_id, a_vista, supervisor_id, gerente_id, hierarquia_em)
-       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20, $21, $22, $23, $24)
+         pendencias, validado_em, criado_por, external_id, a_vista, supervisor_id, gerente_id, hierarquia_em,
+         desconto_pct_bp, acrescimo_pct_bp, desconto_valor_centavos, acrescimo_valor_centavos, ajuste_em, financeiro_pct_bp,
+         subtotal_itens_centavos, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, financeiro_info_centavos)
+       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20, $21, $22, $23, $24,
+         $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
        ON CONFLICT (tenant_id, external_id) WHERE external_id IS NOT NULL DO NOTHING
        RETURNING id`,
       [id, numero, p.origem, p.filial_id, p.cliente_id, p.vendedor_id, p.condicao_pagamento_id, p.tabela_preco_id, json(p.cliente_retrato), json(p.endereco_entrega), json(p.frete),
         p.emitido_em, p.aprovado_origem_em, p.observacao, p.total_centavos, p.total_informado_centavos, json(p.pendencias), p.validado_em, p.criado_por, p.external_id, p.a_vista,
-        p.supervisor_id ?? null, p.gerente_id ?? null, p.hierarquia_em ?? null],
+        p.supervisor_id ?? null, p.gerente_id ?? null, p.hierarquia_em ?? null,
+        p.desconto_pct_bp ?? 0, p.acrescimo_pct_bp ?? 0, p.desconto_valor_centavos ?? 0, p.acrescimo_valor_centavos ?? 0, p.ajuste_em ?? null, p.financeiro_pct_bp ?? 0,
+        p.subtotal_itens_centavos ?? null, p.desconto_cabecalho_centavos ?? 0, p.acrescimo_cabecalho_centavos ?? 0, p.financeiro_info_centavos ?? 0],
     );
     if (r.length === 0) return false; // external_id repetido (RN-PED-01)
     await this.inserirItens(id, p.itens);
@@ -134,14 +144,16 @@ class RepoPedidosSql implements RepoPedidos {
     const p: unknown[] = [pedidoId];
     const linhas = itens.map((i) => {
       const valores = [i.sequencia, i.produto_id, json(i.produto_retrato), i.quantidade, i.unidade_venda, i.fator_venda, i.quantidade_venda, i.preco_unitario_centavos, i.preco_tabela_centavos,
-        i.desconto_maximo_bp, i.desconto_centavos, i.total_centavos, i.total_informado_centavos, i.aplicacao];
+        i.desconto_maximo_bp, i.desconto_centavos, i.total_centavos, i.total_informado_centavos, i.aplicacao,
+        i.desconto_rateado_centavos ?? 0, i.acrescimo_rateado_centavos ?? 0];
       const marcas = valores.map((v, n) => `$${p.push(v)}${n === 2 ? '::jsonb' : ''}`);
       return `(plataforma.tenant_atual(), $1, ${marcas.join(', ')})`;
     });
     await executar(
       this.tx,
       `INSERT INTO pedido.pedido_item (tenant_id, pedido_id, sequencia, produto_id, produto_retrato, quantidade, unidade_venda, fator_venda, quantidade_venda,
-         preco_unitario_centavos, preco_tabela_centavos, desconto_maximo_bp, desconto_centavos, total_centavos, total_informado_centavos, aplicacao)
+         preco_unitario_centavos, preco_tabela_centavos, desconto_maximo_bp, desconto_centavos, total_centavos, total_informado_centavos, aplicacao,
+         desconto_rateado_centavos, acrescimo_rateado_centavos)
        VALUES ${linhas.join(', ')}`,
       p,
     );
@@ -178,12 +190,33 @@ class RepoPedidosSql implements RepoPedidos {
 
   async atualizarCabecalho(id: string, d: DadosCabecalho): Promise<void> {
     const r = d.retrato_hierarquia;
+    const p: unknown[] = [id, d.filial_id, d.cliente_id, d.vendedor_id, d.condicao_pagamento_id, d.tabela_preco_id, json(d.cliente_retrato), json(d.endereco_entrega), d.observacao, d.total_centavos, d.a_vista];
+    const extra: string[] = [];
+    const par = (coluna: string, valor: unknown, tipo = '') => extra.push(`${coluna} = $${p.push(valor)}${tipo}`);
+    if (r) {
+      par('supervisor_id', r.supervisor_id);
+      par('gerente_id', r.gerente_id);
+      par('hierarquia_em', r.hierarquia_em);
+    }
+    if (d.frete !== undefined) par('frete', json(d.frete), '::jsonb');
+    // T-0158: o ajuste do cabeçalho vai inteiro ou não vai.
+    if (d.desconto_pct_bp !== undefined) {
+      par('desconto_pct_bp', d.desconto_pct_bp);
+      par('acrescimo_pct_bp', d.acrescimo_pct_bp);
+      par('desconto_valor_centavos', d.desconto_valor_centavos);
+      par('acrescimo_valor_centavos', d.acrescimo_valor_centavos);
+      par('ajuste_em', d.ajuste_em ?? null);
+      par('financeiro_pct_bp', d.financeiro_pct_bp);
+      par('subtotal_itens_centavos', d.subtotal_itens_centavos);
+      par('desconto_cabecalho_centavos', d.desconto_cabecalho_centavos);
+      par('acrescimo_cabecalho_centavos', d.acrescimo_cabecalho_centavos);
+      par('financeiro_info_centavos', d.financeiro_info_centavos);
+    }
     await executar(
       this.tx,
       `UPDATE pedido.pedido SET filial_id = $2, cliente_id = $3, vendedor_id = $4, condicao_pagamento_id = $5, tabela_preco_id = $6,
-         cliente_retrato = $7::jsonb, endereco_entrega = $8::jsonb, observacao = $9, total_centavos = $10, a_vista = $11${r ? ', supervisor_id = $12, gerente_id = $13, hierarquia_em = $14' : ''} WHERE id = $1`,
-      [id, d.filial_id, d.cliente_id, d.vendedor_id, d.condicao_pagamento_id, d.tabela_preco_id, json(d.cliente_retrato), json(d.endereco_entrega), d.observacao, d.total_centavos, d.a_vista,
-        ...(r ? [r.supervisor_id, r.gerente_id, r.hierarquia_em] : [])],
+         cliente_retrato = $7::jsonb, endereco_entrega = $8::jsonb, observacao = $9, total_centavos = $10, a_vista = $11${extra.map((e) => `, ${e}`).join('')} WHERE id = $1`,
+      p,
     );
   }
 
@@ -201,8 +234,9 @@ class RepoPedidosSql implements RepoPedidos {
       await executar(
         this.tx,
         `UPDATE pedido.pedido_item SET quantidade = $2, preco_unitario_centavos = $3, preco_tabela_centavos = $4, desconto_maximo_bp = $5,
-           desconto_centavos = $6, total_centavos = $7 WHERE id = $1`,
-        [(achado as { id: string }).id, i.quantidade, i.preco_unitario_centavos, i.preco_tabela_centavos, i.desconto_maximo_bp, i.desconto_centavos, i.total_centavos],
+           desconto_centavos = $6, total_centavos = $7, desconto_rateado_centavos = $8, acrescimo_rateado_centavos = $9 WHERE id = $1`,
+        [(achado as { id: string }).id, i.quantidade, i.preco_unitario_centavos, i.preco_tabela_centavos, i.desconto_maximo_bp, i.desconto_centavos, i.total_centavos,
+          i.desconto_rateado_centavos ?? 0, i.acrescimo_rateado_centavos ?? 0],
       );
     }
     for (const r of livres) await executar(this.tx, 'UPDATE pedido.pedido_item SET deleted_at = now() WHERE id = $1', [r.id]);
@@ -321,26 +355,47 @@ class RepoPedidosSql implements RepoPedidos {
   private selecaoLista(comDocumento: boolean): string {
     return `p.id, ${N('p.numero')} AS numero, p.origem, p.status, p.filial_id, p.cliente_id, p.cliente_retrato->>'razao_social' AS cliente_razao_social,
       p.vendedor_id, ${ISO('p.emitido_em')} AS emitido_em, ${N('p.total_centavos')} AS total_centavos, jsonb_array_length(p.pendencias) AS pendencias,
-      ${comDocumento ? "p.cliente_retrato->>'documento'" : 'NULL::text'} AS cliente_documento`;
+      ${comDocumento ? "p.cliente_retrato->>'documento'" : 'NULL::text'} AS cliente_documento, p.condicao_pagamento_id, p.financeiro_pct_bp,
+      ${N('p.desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos, ${N('p.acrescimo_cabecalho_centavos')} AS acrescimo_cabecalho_centavos,
+      a.valor_tabela AS agg_valor_tabela, a.valor_itens AS agg_valor_itens, a.desconto_itens AS agg_desconto_itens`;
+  }
+
+  /** RN-PED-10 (T-0158): agregados dos itens por pedido, com o arredondamento do `valorItem` (meio para cima). */
+  private static readonly AGREGADOS_ITENS = `LEFT JOIN LATERAL (
+      SELECT coalesce(sum(round(i.quantidade::numeric * coalesce(i.preco_tabela_centavos, i.preco_unitario_centavos) / 10000)), 0)::float8 AS valor_tabela,
+             coalesce(sum(round(i.quantidade::numeric * i.preco_unitario_centavos / 10000)), 0)::float8 AS valor_itens,
+             coalesce(sum(i.desconto_centavos), 0)::float8 AS desconto_itens
+        FROM pedido.pedido_item i WHERE i.pedido_id = p.id AND i.deleted_at IS NULL) a ON true`;
+
+  /** A linha crua do SELECT vira a da lista: os agregados saem e entra o resumo da função pura do domain. */
+  private static paraLinha(l: Dict): LinhaLista {
+    const { agg_valor_tabela, agg_valor_itens, agg_desconto_itens, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, ...resto } = l as Record<string, number>;
+    const r = resumoDaLista({
+      valor_tabela_centavos: agg_valor_tabela as number, valor_itens_centavos: agg_valor_itens as number, desconto_itens_centavos: agg_desconto_itens as number,
+      desconto_cabecalho_centavos: desconto_cabecalho_centavos as number, acrescimo_cabecalho_centavos: acrescimo_cabecalho_centavos as number,
+    });
+    // O total da lista é o gravado (igual ao recalculado, salvo pedido antigo).
+    return { ...resto, ...r, total_centavos: resto.total_centavos } as unknown as LinhaLista;
   }
 
   async listar(f: FiltroPedidos): Promise<Pagina<LinhaLista>> {
     const p: unknown[] = [];
     const w = this.filtros(f, p);
-    let de = 'pedido.pedido p';
+    let de = `pedido.pedido p ${RepoPedidosSql.AGREGADOS_ITENS}`;
     if (f.cursor) {
       // Ordem da lista: emitido_em DESC, id; o cursor é o id do último item (contrato de listas).
       de += `, (SELECT emitido_em, id FROM pedido.pedido WHERE id = $${p.push(f.cursor)}) c`;
       w.push('(p.emitido_em < c.emitido_em OR (p.emitido_em = c.emitido_em AND p.id > c.id))');
     }
     const linhas = await executar(this.tx, `SELECT ${this.selecaoLista(f.comDocumento === true)} FROM ${de} WHERE ${w.join(' AND ')} ORDER BY p.emitido_em DESC, p.id LIMIT $${p.push(f.limite + 1)}`, p);
-    return paginar(linhas as unknown as LinhaLista[], f.limite);
+    return paginar(linhas.map(RepoPedidosSql.paraLinha), f.limite);
   }
 
   async listarTodos(f: Omit<FiltroPedidos, 'limite' | 'cursor'>, maximo: number): Promise<LinhaLista[]> {
     const p: unknown[] = [];
     const w = this.filtros(f, p);
-    return (await executar(this.tx, `SELECT ${this.selecaoLista(f.comDocumento === true)} FROM pedido.pedido p WHERE ${w.join(' AND ')} ORDER BY p.emitido_em DESC, p.id LIMIT $${p.push(maximo)}`, p)) as unknown as LinhaLista[];
+    const linhas = await executar(this.tx, `SELECT ${this.selecaoLista(f.comDocumento === true)} FROM pedido.pedido p ${RepoPedidosSql.AGREGADOS_ITENS} WHERE ${w.join(' AND ')} ORDER BY p.emitido_em DESC, p.id LIMIT $${p.push(maximo)}`, p);
+    return linhas.map(RepoPedidosSql.paraLinha);
   }
 
   /** P5: total não faturado dos pedidos aprovados e parcialmente faturados do cliente, só dos pedidos com `NOT a_vista` (valor gravado). */

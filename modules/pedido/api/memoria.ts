@@ -4,7 +4,7 @@ import { paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, type ClienteParaPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia, type ProdutoParaPedido } from '../contracts';
 import { erroTransicao } from './util';
-import { STATUS_COMPROMETEM, possiveis, proximaNumeracao, validarTransicao } from '../domain';
+import { STATUS_COMPROMETEM, possiveis, proximaNumeracao, resumoDosItens, validarTransicao } from '../domain';
 import type {
   ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroPedidos, ItemGravado, LinhaLista, LogPedido,
   NotaEmAberto, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
@@ -184,8 +184,10 @@ class RepoMemoria implements RepoPedidos {
         (!f.busca || (/^\d+$/.test(f.busca) ? p.numero === Number(f.busca) : p.cliente_retrato.razao_social.toLowerCase().includes(f.busca.toLowerCase()))))
       .sort((x, y) => (x.emitido_em < y.emitido_em ? 1 : x.emitido_em > y.emitido_em ? -1 : x.id < y.id ? -1 : 1))
       .map((p) => ({
+        ...resumoDosItens(p.itens, { desconto_cabecalho_centavos: p.desconto_cabecalho_centavos ?? 0, acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0 }),
         id: p.id, numero: p.numero, origem: p.origem, status: p.status, filial_id: p.filial_id, cliente_id: p.cliente_id, cliente_razao_social: p.cliente_retrato.razao_social,
         vendedor_id: p.vendedor_id, emitido_em: p.emitido_em, total_centavos: p.total_centavos, pendencias: p.pendencias.length, cliente_documento: comDocumento ? p.cliente_retrato.documento : null,
+        condicao_pagamento_id: p.condicao_pagamento_id, financeiro_pct_bp: p.financeiro_pct_bp ?? 0,
       }));
   }
   async listar(f: FiltroPedidos): Promise<Pagina<LinhaLista>> {
