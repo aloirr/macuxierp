@@ -12,7 +12,7 @@ import type { ImpostoCalculado, RegraAplicada } from '@macuxierp/fiscal/contract
 import { criarEvento, erros, FUSO_PADRAO, paginar, type Outbox, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
 import type { PedidoAFaturarDetalhe, FiltroNotas, FiltroPedidosAFaturar, FiltroRejeicoes, PedidoAFaturarResumo, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota } from '../contracts';
-import { calcularTotais, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
+import { calcularTotais, cstPisCofinsSimplesDe, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
 import type {
   AmbienteFiscalDaFilial, EventoRegistro, InutilizacaoRegistro, NotaEmAberto, NotaNumeradaNaoEnviada, NotaRegistro, PedidosAprovados, RepositorioEventos, RepositorioNotas, RepositorioTitulos, ConfiguracaoFaturamento, RepositorioContingencia,
 } from './portas';
@@ -96,7 +96,8 @@ function paramsTotais(itens: readonly NotaItemMontado[]): number[] {
   return [t.vProd, t.vDesc, t.vFrete, t.vOutro, t.vBC, t.vICMS, t.vBCST, t.vST, t.vIPI, t.vPIS, t.vCOFINS, t.vIBS, t.vCBS, t.vIS, t.vNF];
 }
 
-const transporteDe = (c: ConteudoNota, revisao = 1): Dict => ({ mod_frete: c.modFrete, inf_cpl: c.infCpl, itens_solicitados: c.itensSolicitados, revisao });
+/** `cst_pis_cofins_simples` (T-0152): o CST do parâmetro usado na emissão, só quando difere do padrão 99; `null` apaga o de uma emissão anterior no reenvio (o `||` do UPDATE só troca as chaves enviadas). */
+const transporteDe = (c: ConteudoNota, revisao = 1): Dict => ({ mod_frete: c.modFrete, inf_cpl: c.infCpl, itens_solicitados: c.itensSolicitados, revisao, cst_pis_cofins_simples: c.cstPisCofinsSimples ?? null });
 const pagamentoDe = (c: ConteudoNota): Dict => ({ pagamentos: c.pagamentos, cobranca: c.cobranca, prazos_dias: c.prazos_dias ?? null, conta_como_real: c.conta_como_real === true });
 
 async function gravarItens(tx: Transacao, notaId: string, itens: readonly NotaItemMontado[]): Promise<void> {
@@ -199,6 +200,7 @@ export function repositorioNotasSql(deps: DependenciasSql): RepositorioNotas {
         modFrete: (n.transporte.mod_frete as ConteudoNota['modFrete']) ?? 9,
         infCpl: (n.transporte.inf_cpl as string | null) ?? null,
         itensSolicitados: (n.transporte.itens_solicitados as ConteudoNota['itensSolicitados']) ?? null,
+        ...(typeof n.transporte.cst_pis_cofins_simples === 'string' ? { cstPisCofinsSimples: cstPisCofinsSimplesDe(n.transporte.cst_pis_cofins_simples) } : {}),
         pagamentos: (n.pagamento.pagamentos as ConteudoNota['pagamentos']) ?? [],
         cobranca: (n.pagamento.cobranca as ConteudoNota['cobranca']) ?? null,
         prazos_dias: (n.pagamento.prazos_dias as number[] | null | undefined) ?? null,
