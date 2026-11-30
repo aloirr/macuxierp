@@ -6,6 +6,7 @@ import type { Perfil } from '@macuxierp/platform-sdk';
 import { buscarRegistro } from '@/lib/api';
 import { falhaDaTela } from '@/lib/falha-tela';
 import { buscarPagina } from '@/lib/listas';
+import { opcoesDoMapa } from '@/lib/descritor/busca';
 import { opcoesComUsados, rotulosPorIds } from '@/lib/descritor/opcoes-servidor';
 import { urlProxima } from '@/lib/listas-url';
 import { UUID_COMPLETO } from '@/lib/uuid';
@@ -36,7 +37,7 @@ export async function TelaItensPreco({ id, rota, busca, perfil, acesso }: { id: 
         <p className="apoio">{tabela.nome}: preço por filial e produto. Salvar envia só o que foi alterado ou incluído.</p>
         <GradeItensPreco
           key={iniciais.map((l) => `${l.chave}:${l.preco_centavos}:${l.desconto_maximo_bp}`).join('|')}
-          tabelaId={id} iniciais={iniciais} filiais={filiais.opcoes} produtos={[...produtos.rotulos].map(([valor, rotulo]) => ({ valor, rotulo }))} falhou={{ filiais: filiais.falhou, produtos: produtos.falhou }} perfil={perfil} rota={rota}
+          tabelaId={id} iniciais={iniciais} filiais={filiais.opcoes} produtos={opcoesDoMapa(produtos.rotulos)} falhou={{ filiais: filiais.falhou, produtos: produtos.falhou }} perfil={perfil} rota={rota}
           voltar={rotaDaTabela(id)} proxima={urlProxima(rota, {}, pagina.proximo_cursor)}
         />
       </>

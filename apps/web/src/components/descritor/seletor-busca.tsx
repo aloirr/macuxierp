@@ -1,6 +1,6 @@
 'use client';
 /**
- * Seletor com busca e sugestões (T-0150) para entidade grande (produto, cliente, vendedor): o campo mostra "código · descrição" do valor escolhido,
+ * Seletor com busca e sugestões (T-0150) para entidade grande (produto e cliente): o campo mostra "código · descrição" do valor escolhido,
  * escrever 2 ou mais caracteres busca no servidor (no máximo 20 sugestões, 300 ms depois da última tecla) e a escolha vira o valor. Padrão ARIA
  * "combobox com lista" (1.2): setas, Enter, Esc, Tab; a contagem de sugestões vai a uma região `aria-live`. Nunca mostra UUID: o rótulo vem de quem usa.
  * As sugestões abrem em `position: fixed` (a grade de preços rola na horizontal e cortaria uma lista absoluta). `nome` leva o valor num campo oculto
@@ -9,12 +9,14 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BUSCA, textoDaBusca } from '@/lib/descritor/busca';
 import type { Opcao } from '@/lib/descritor/fontes';
+import { posicaoDaLista, type PosicaoDaLista } from '@/lib/descritor/posicao-lista';
 import { buscarOpcoes } from '@/lib/acoes-cliente';
+import { BUSCA_FALHOU } from '@/lib/textos';
 import './seletor-busca.css';
 
-export type Buscar = (fonte: string, texto: string) => Promise<{ ok: true; opcoes: readonly Opcao[] } | { ok: false; mensagem: string }>;
+type Buscar = (fonte: string, texto: string) => Promise<{ ok: true; opcoes: readonly Opcao[] } | { ok: false; mensagem: string }>;
 
-export interface SeletorBuscaProps {
+interface SeletorBuscaProps {
   fonte: string;
   /** Valor gravado (id) e o rótulo dele já resolvido por quem usa. */
   valor: string;
@@ -44,7 +46,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
   const [ativo, setAtivo] = useState(-1);
   const [estado, setEstado] = useState<'ocioso' | 'carregando' | 'pronto' | 'erro'>('ocioso');
   const [mensagemErro, setMensagemErro] = useState('');
-  const [posicao, setPosicao] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [posicao, setPosicao] = useState<PosicaoDaLista | null>(null);
   const campo = useRef<HTMLInputElement>(null);
   const pedido = useRef(0);
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -55,7 +57,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
 
   const medir = useCallback(() => {
     const r = campo.current?.getBoundingClientRect();
-    if (r) setPosicao({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 240) });
+    if (r) setPosicao(posicaoDaLista(r, { largura: document.documentElement.clientWidth, altura: window.innerHeight }));
   }, []);
   useLayoutEffect(() => {
     if (!aberto) return;
@@ -78,7 +80,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
   async function consultar(t: string) {
     const n = ++pedido.current;
     setEstado('carregando');
-    const r = await buscar(fonte, t).catch(() => ({ ok: false as const, mensagem: 'Não foi possível buscar agora.' }));
+    const r = await buscar(fonte, t).catch(() => ({ ok: false as const, mensagem: BUSCA_FALHOU }));
     if (n !== pedido.current) return; // chegou depois de uma busca mais nova
     if (r.ok) { setSugestoes(r.opcoes.slice(0, BUSCA.limite)); setEstado('pronto'); setAtivo(r.opcoes.length > 0 ? 0 : -1); }
     else { setSugestoes([]); setMensagemErro(r.mensagem); setEstado('erro'); setAtivo(-1); }
