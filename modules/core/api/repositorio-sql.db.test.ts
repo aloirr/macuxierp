@@ -100,7 +100,7 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     const lida = await repo.empresa(leitura);
     await leitura.confirmar();
     const token = new Date(lida?.updated_at as unknown as string);
-    const dados = { razao_social: 'Primeira LTDA', nome_fantasia: null, ie: null, fuso: 'America/Manaus' };
+    const dados = { razao_social: 'Primeira LTDA', nome_fantasia: null, ie: null };
 
     const t1 = await abrir();
     const t2 = await abrir();
@@ -113,6 +113,35 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     const fim = await abrir();
     expect((await repo.empresa(fim))?.razao_social).toBe('Primeira LTDA');
     await fim.confirmar();
+  });
+
+  it('RN-CORE-52: o fuso grava em plataforma.tenant pela gravar_fuso, só no tenant da sessão: o de outro tenant não muda', async () => {
+    const sa = await abrir(T);
+    expect(await repo.fusoDoTenant(sa)).toBe('America/Manaus');
+    await expect(repo.gravarFusoDoTenant(sa, 'America/Sao_Paulo')).resolves.toBe('America/Manaus');
+    expect(await repo.fusoDoTenant(sa)).toBe('America/Sao_Paulo');
+    await sa.confirmar();
+    const sb = await abrir(T2);
+    expect(await repo.fusoDoTenant(sb)).toBe('America/Manaus');
+    await sb.confirmar();
+    const sc = await abrir(T);
+    expect(await repo.fusoDoTenant(sc)).toBe('America/Sao_Paulo');
+    await sc.confirmar();
+    const { rows } = await b.admin.query('SELECT fuso FROM core.empresa WHERE tenant_id = $1', [T]);
+    expect((rows as { fuso: string }[])[0]?.fuso).toBe('America/Manaus'); // a coluna da empresa não é mais lida nem gravada
+  });
+
+  it('RN-CORE-52: fuso fora do catálogo do banco (22023) vira 400 e nada muda; mesmo valor não regrava', async () => {
+    const s = await abrir(T2);
+    await expect(repo.gravarFusoDoTenant(s, 'America/Lugar_Nenhum')).rejects.toMatchObject({ status: 400 });
+    await s.descartar();
+    const u = await abrir(T2);
+    const [antes] = (await b.admin.query('SELECT updated_at FROM plataforma.tenant WHERE id = $1', [T2])).rows as { updated_at: Date }[];
+    await repo.gravarFusoDoTenant(u, 'America/Manaus'); // mesmo valor
+    await u.confirmar();
+    const [depois] = (await b.admin.query('SELECT updated_at, fuso FROM plataforma.tenant WHERE id = $1', [T2])).rows as { updated_at: Date; fuso: string }[];
+    expect(depois?.fuso).toBe('America/Manaus');
+    expect(depois?.updated_at).toEqual(antes?.updated_at);
   });
 
   it('RF-CORE-01: duas gravações do usuário com o mesmo token de updated_at: a primeira vence e a segunda recebe null (409)', async () => {

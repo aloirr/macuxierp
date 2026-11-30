@@ -4,9 +4,10 @@
  * licença, auditoria, arquivo). O certificado: o app nunca lê `pfx_cifrado` nem `senha_cifrada` (ADR 0005), então o
  * SELECT de resumo lista as colunas uma a uma.
  */
-import { erros, type Transacao } from '@macuxierp/platform-sdk';
+import { erros, FUSO_PADRAO, type Transacao } from '@macuxierp/platform-sdk';
 import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
+import { MENSAGEM_FUSO_INVALIDO } from '../domain/parametros-geral';
 import { ehEmailEmUso, ehExternalIdEmUso, sqlstate } from './erro-pg';
 import type {
   CandidatoSuperiorLinha,
@@ -31,7 +32,7 @@ export const MENSAGEM_EXTERNAL_ID_EM_USO = 'O identificador externo já pertence
 
 const COLUNAS_USUARIO = 'id, nome, email::text AS email, perfil, filial_ids, ativo, external_id, acessa_sistema, telefone, superior_id, ultimo_acesso_em, bloqueado_ate, updated_at';
 const COLUNAS_CERTIFICADO = 'id, filial_id, titular, cnpj::text AS cnpj, valido_de, valido_ate, impressao_digital::text AS impressao_digital, ativo, origem';
-const COLUNAS_EMPRESA = 'id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, fuso, updated_at';
+const COLUNAS_EMPRESA = 'id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, updated_at';
 
 /**
  * Concorrência otimista atômica: o token é o `updated_at` lido, com precisão de ms (o ISO do JS); o `updated_at` do banco
@@ -49,10 +50,10 @@ export class RepositorioCoreSql implements RepositorioCore {
     return e ?? null;
   }
 
-  async atualizarEmpresa(tx: Transacao, d: Omit<LinhaEmpresa, 'id' | 'cnpj' | 'updated_at'>, _agora?: Date, token?: Date): Promise<LinhaEmpresa | null> {
+  async atualizarEmpresa(tx: Transacao, d: Pick<LinhaEmpresa, 'razao_social' | 'nome_fantasia' | 'ie'>, _agora?: Date, token?: Date): Promise<LinhaEmpresa | null> {
     const [e] = await tx.consultar<LinhaEmpresa>(
-      `UPDATE core.empresa SET razao_social = $1, nome_fantasia = $2, ie = $3, fuso = $4 WHERE deleted_at IS NULL AND ($5::timestamptz IS NULL OR ${igualToken(5)}) RETURNING ${COLUNAS_EMPRESA}`,
-      [d.razao_social, d.nome_fantasia, d.ie, d.fuso, token ?? null],
+      `UPDATE core.empresa SET razao_social = $1, nome_fantasia = $2, ie = $3 WHERE deleted_at IS NULL AND ($4::timestamptz IS NULL OR ${igualToken(4)}) RETURNING ${COLUNAS_EMPRESA}`,
+      [d.razao_social, d.nome_fantasia, d.ie, token ?? null],
     );
     return e ?? null;
   }
@@ -330,18 +331,20 @@ export class RepositorioCoreSql implements RepositorioCore {
     return a?.chave_s3 ?? null;
   }
 
-  async parametros(tx: Transacao): Promise<{ chave: string; valor: unknown }[]> {
-    return tx.consultar('SELECT chave, valor FROM core.parametro WHERE deleted_at IS NULL ORDER BY chave');
+  async fusoDoTenant(tx: Transacao): Promise<string> {
+    const [t] = await tx.consultar<{ fuso: string | null }>('SELECT fuso FROM plataforma.tenant WHERE id = plataforma.tenant_atual()');
+    return t?.fuso ?? FUSO_PADRAO;
   }
 
-  async gravarParametro(tx: Transacao, chave: string, valor: unknown): Promise<string> {
-    const [p] = await tx.consultar<{ id: string }>(
-      `INSERT INTO core.parametro (tenant_id, chave, valor) VALUES (plataforma.tenant_atual(), $1, $2::jsonb)
-       ON CONFLICT (tenant_id, chave) DO UPDATE SET valor = EXCLUDED.valor, deleted_at = NULL RETURNING id`,
-      [chave, JSON.stringify(valor)],
-    );
-    if (!p) throw new Error('core.parametro: upsert sem retorno');
-    return p.id;
+  async gravarFusoDoTenant(tx: Transacao, fuso: string): Promise<string> {
+    try {
+      const [r] = await tx.consultar<{ antes: string }>('SELECT plataforma.gravar_fuso($1) AS antes', [fuso]);
+      return r?.antes ?? FUSO_PADRAO;
+    } catch (e) {
+      // 22023 = fuso fora do catálogo IANA do servidor (0100). O texto do banco não é repassado.
+      if (sqlstate(e) === '22023') throw erros.validacao({ fuso: MENSAGEM_FUSO_INVALIDO });
+      throw e;
+    }
   }
 
   /** T-0153 (0101): a RLS limita à empresa; a leitura é por usuário. O cursor é texto opaco `<micros>.<id>`, montado e comparado no SQL em microssegundos exatos (sem Date do JS). */
