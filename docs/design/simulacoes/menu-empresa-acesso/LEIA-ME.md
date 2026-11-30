@@ -1,6 +1,6 @@
 # Simulação do menu Empresa e Acesso (ERP e FDV)
 
-Simulação estática (HTML + PNG), sem código de produção. Feita pelo `designer-ux` em 30/11/2026 (Manaus), com os pareceres do `corretor-redundancias` e do `design-de-marca` já acatados (ver seção 6). **Aguarda o "aprovo" do Alexandre.**
+Simulação estática (HTML + PNG), sem código de produção. Feita pelo `designer-ux` em 30/11/2026 (Manaus), com os pareceres do `corretor-redundancias` e do `design-de-marca` já acatados (ver seção 6). **Aguarda o "aprovo" do Alexandre.** Última rodada: seção 15 (Editar e + Novo abrem janela).
 
 ## 1. Pedido literal do Alexandre (30/11/2026, ~11h05, Manaus)
 
@@ -10,9 +10,9 @@ Simulação estática (HTML + PNG), sem código de produção. Feita pelo `desig
 
 ## 2. Arquivos
 
-Telas (sequência atual): 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cadastrais · 3 Empresa › Licenças · 4 Empresa › Integração › API · 5 Empresa › Integração › Conector · 6 Acesso › Usuários · 7 Plataforma (time Macuxi) · 8 Usuário › Dados cadastrais (com a hierarquia embaixo) · 9 Usuário › Carteira · 10 Parâmetros › Carteira · 11 Parâmetros › Carteira › Transferir selecionados (janela) · 12, 13 e 14 seções de Parâmetros (ERP: Vendas e pedido, Faturamento e NF-e, Integração; FDV: Clientes, Pesquisa, Integração).
+Telas (sequência atual): 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cadastrais · 3 Empresa › Licenças · 4 Empresa › Integração › API · 5 Empresa › Integração › Conector · 6 Acesso › Usuários · 7 Plataforma (time Macuxi) · 8 Editar usuário › Dados cadastrais (janela sobre a lista, com a hierarquia embaixo) · 9 Editar usuário › Carteira (janela) · 10 Parâmetros › Carteira · 11 Parâmetros › Carteira › Transferir selecionados (janela) · 12, 13 e 14 seções de Parâmetros (ERP: Vendas e pedido, Faturamento e NF-e, Integração; FDV: Clientes, Pesquisa, Integração) · 15 Novo usuário (janela) · 16 Usuário salvo (lista com realce e aviso) · 17 Editar cliente (janela com abas) · 18 Nova condição de pagamento (janela média).
 
-**Substituído por (seção 10, ajuste de 30/11 ~11h40):** as antigas telas `8-usuario-dados-acesso`, `9-usuario-hierarquia` e `10-usuario-carteira` (acréscimo da seção 9) deixaram de existir. A 8 virou `8-usuario-dados-cadastrais` (Dados e acesso + Hierarquia numa aba só), a 10 antiga virou `9-usuario-carteira`, e o número 10 passou a ser `10-parametros-carteira`.
+**Substituído por (seção 10, ajuste de 30/11 ~11h40):** as antigas telas `8-usuario-dados-acesso`, `9-usuario-hierarquia` e `10-usuario-carteira` (acréscimo da seção 9) deixaram de existir. A 8 virou `8-usuario-dados-cadastrais` (Dados e acesso + Hierarquia numa aba só), a 10 antiga virou `9-usuario-carteira`, e o número 10 passou a ser `10-parametros-carteira`. **Depois, no ajuste de 30/11 ~12h (seção 15), `8-usuario-dados-cadastrais` e `9-usuario-carteira` foram substituídos por `8-usuario-editar` / `9-usuario-editar-carteira` (a edição agora é uma janela sobre a lista).**
 
 | Tela | ERP 1366 | ERP 1920 | FDV 1366 | FDV 390 | HTML (4 formatos) |
 |---|---|---|---|---|---|
@@ -23,15 +23,19 @@ Telas (sequência atual): 1 menu (com o mapa "Para onde foi cada item") · 2 Emp
 | 5 Integração › Conector | `erp-1366-5-integracao-conector.png` | `erp-1920-5-…` | `fdv-1366-5-…` | `fdv-390-5-…` | `html/<formato>-5-integracao-conector.html` |
 | 6 Acesso › Usuários | `erp-1366-6-acesso-usuarios.png` | `erp-1920-6-…` | `fdv-1366-6-…` | `fdv-390-6-…` | `html/<formato>-6-acesso-usuarios.html` |
 | 7 Plataforma | `erp-1366-7-plataforma-time-macuxi.png` | `erp-1920-7-…` | `fdv-1366-7-…` | `fdv-390-7-…` | `html/<formato>-7-plataforma-time-macuxi.html` |
-| 8 Usuário › Dados cadastrais (hierarquia embaixo) | `erp-1366-8-usuario-dados-cadastrais.png` | `erp-1920-8-…` | `fdv-1366-8-…` | `fdv-390-8-…` | `html/<formato>-8-usuario-dados-cadastrais.html` |
-| 9 Usuário › Carteira | `erp-1366-9-usuario-carteira.png` | `erp-1920-9-…` | `fdv-1366-9-…` | `fdv-390-9-…` | `html/<formato>-9-usuario-carteira.html` |
+| 8 Editar usuário › Dados cadastrais (janela; hierarquia embaixo) | `erp-1366-8-usuario-editar.png` | `erp-1920-8-…` | `fdv-1366-8-…` | `fdv-390-8-…` | `html/<formato>-8-usuario-editar.html` |
+| 9 Editar usuário › Carteira (janela) | `erp-1366-9-usuario-editar-carteira.png` | `erp-1920-9-…` | `fdv-1366-9-…` | `fdv-390-9-…` | `html/<formato>-9-usuario-editar-carteira.html` |
 | 10 Parâmetros › Carteira | `erp-1366-10-parametros-carteira.png` | `erp-1920-10-…` | `fdv-1366-10-…` | `fdv-390-10-…` | `html/<formato>-10-parametros-carteira.html` |
 | 11 Parâmetros › Carteira › Transferir | `erp-1366-11-parametros-carteira-transferir.png` | `erp-1920-11-…` | `fdv-1366-11-…` | `fdv-390-11-…` | `html/<formato>-11-parametros-carteira-transferir.html` |
 | 12 ERP: Vendas e pedido · FDV: Clientes | `erp-1366-12-parametros-vendas-pedido.png` | `erp-1920-12-…` | `fdv-1366-12-parametros-clientes.png` | `fdv-390-12-…` | `html/<formato>-12-parametros-<seção>.html` |
 | 13 ERP: Faturamento e NF-e · FDV: Pesquisa (bloqueada) | `erp-1366-13-parametros-faturamento-nfe.png` | `erp-1920-13-…` | `fdv-1366-13-parametros-pesquisa.png` | `fdv-390-13-…` | `html/<formato>-13-parametros-<seção>.html` |
 | 14 Parâmetros › Integração | `erp-1366-14-parametros-integracao.png` | `erp-1920-14-…` | `fdv-1366-14-parametros-integracao.png` | `fdv-390-14-…` | `html/<formato>-14-parametros-integracao.html` |
+| 15 Novo usuário (janela) | `erp-1366-15-usuario-novo.png` | `erp-1920-15-…` | `fdv-1366-15-…` | `fdv-390-15-…` | `html/<formato>-15-usuario-novo.html` |
+| 16 Usuário salvo (lista com realce e aviso) | `erp-1366-16-usuario-salvo.png` | `erp-1920-16-…` | `fdv-1366-16-…` | `fdv-390-16-…` | `html/<formato>-16-usuario-salvo.html` |
+| 17 Editar cliente (janela com abas) | `erp-1366-17-cliente-editar.png` | `erp-1920-17-…` | `fdv-1366-17-…` | `fdv-390-17-…` | `html/<formato>-17-cliente-editar.html` |
+| 18 Nova condição de pagamento (janela média) | `erp-1366-18-condicao-nova.png` | `erp-1920-18-…` | `fdv-1366-18-…` | `fdv-390-18-…` | `html/<formato>-18-condicao-nova.html` |
 
-56 PNGs (14 telas × 4 formatos). `gerar.mjs` gera tudo (`node gerar.mjs`, nesta pasta; usa o Playwright do repositório e os tokens de `packages/ui/src/tokens.css`). A conferência é em 1366 e 1920 px (computador) e em 390 px (celular, só o FDV).
+72 PNGs (18 telas × 4 formatos) e 72 HTMLs. `gerar.mjs` gera tudo (`node gerar.mjs`, nesta pasta; usa o Playwright do repositório e os tokens de `packages/ui/src/tokens.css`). A conferência é em 1366 e 1920 px (computador) e em 390 px (celular, só o FDV).
 
 ## 3. Mapa antes → depois do menu
 
@@ -174,9 +178,9 @@ Decisão: **H1 a / H2 sim**. Modelo aprovado (H1 a):
 ### 9.2 O que mostram as telas
 
 - **6 Usuários**: lista com Nome · Perfil · Superior · Gerente · Acessa o sistema · Situação; Transferir carteira no menu Ações ▾. O vendedor vindo da integração aparece como "Não" em Acessa o sistema.
-- **8 Dados e acesso** (hoje `8-usuario-dados-cadastrais`, aba Dados cadastrais): Nome e E-mail; Perfil, Telefone, Acessa o sistema (ajuda "Usa 1 licença.") e Situação, sem título de bloco (repetiria a aba). *Substituído por: a hierarquia entrou nesta mesma aba (seção 10).*
+- **8 Dados e acesso** (hoje `8-usuario-dados-cadastrais`, substituído por `8-usuario-editar` / `9-usuario-editar-carteira`; aba Dados cadastrais): Nome e E-mail; Perfil, Telefone, Acessa o sistema (ajuda "Usa 1 licença.") e Situação, sem título de bloco (repetiria a aba). *Substituído por: a hierarquia entrou nesta mesma aba (seção 10).*
 - **9 Hierarquia** (tela `9-usuario-hierarquia`, não existe mais como tela): Superior imediato (lista) e Gerente (texto, só leitura) lado a lado; histórico com "Superior (de → para)" e quem alterou. *Substituído por: o bloco Hierarquia e o Histórico embaixo da aba Dados cadastrais (tela 8).*
-- **10 Carteira** (tela `10-usuario-carteira`, hoje `9-usuario-carteira`): bloco "Clientes" com busca, selo só na exceção ("Bloqueado", ao lado do nome), faixa "6 de 14" e a barra do bloco (Transferir selecionados · Acrescentar cliente · Retirar selecionados); histórico com a coluna Movimento ("Recebeu de…", "Passou para…") e a quantidade de clientes. *A "Transferir carteira" única foi substituída por Transferir selecionados, em lote (seção 10); a aba Carteira não tem rodapé de página.*
+- **10 Carteira** (tela `10-usuario-carteira`, hoje `9-usuario-carteira`, substituído por `8-usuario-editar` / `9-usuario-editar-carteira`): bloco "Clientes" com busca, selo só na exceção ("Bloqueado", ao lado do nome), faixa "6 de 14" e a barra do bloco (Transferir selecionados · Acrescentar cliente · Retirar selecionados); histórico com a coluna Movimento ("Recebeu de…", "Passou para…") e a quantidade de clientes. *A "Transferir carteira" única foi substituída por Transferir selecionados, em lote (seção 10); a aba Carteira não tem rodapé de página.*
 
 ### 9.3 Premissas
 
@@ -398,3 +402,106 @@ Somas conferidas: ERP 150+120+90+300+180+60+60+120+240+90+180+25+20 = 1.635 e 17
 7. **Parâmetros "a confirmar"** (cortar ou aprovar): condição de pagamento padrão, numeração do pedido (prefixo e número inicial), limite de crédito padrão do cliente novo, natureza da operação padrão, CST padrão do Simples, frequência de busca de pedidos, alerta do vencimento do A1 e obrigatoriedade de campos (RN-CAD-14).
 8. **Editar** na tabela de filiais abre uma janela ou edita direto na linha (RD-2486)? Hoje fica "Editar" no padrão e o Salvar do rodapé grava a seção.
 9. **Carteira em Parâmetros**, embora seja ferramenta de edição de cadastro e não parâmetro: mantém (como pedido) ou o atalho fica só em Acesso › Usuários › aba Carteira?
+
+## 15. Ajuste de 30/11 ~12h: Editar e + Novo abrem janela (padrão de cadastro)
+
+### 15.1 Pedido literal do Alexandre (30/11/2026, ~12h, Manaus)
+
+> "Pois é, mas como volta pra lista? não vi isso na tela do usuario. Editar o +Novo deve abrir um popup com os dados. acredito que fica mais clean e acessível. vamos tornar isso um padrão para todas as telas de cadastros que tem a lista. e acho que o padrão para todo o erp também. simule e me mande aqui"
+
+### 15.2 O que mudou nas telas
+
+- **8 Editar usuário › Dados cadastrais** e **9 Editar usuário › Carteira**: não são mais páginas; abrem numa **janela grande (960 px) sobre a lista de Usuários**, com véu. Título "Editar usuário · Fulano de Tal", abas Dados cadastrais · Carteira dentro da janela, X no canto e rodapé próprio. Na aba Dados cadastrais: campos direto no corpo (sem cartão com moldura), Hierarquia e Histórico lado a lado só com o título. Na aba Carteira: o rodapé da janela traz as ações da aba (Transferir selecionados · Acrescentar cliente · Retirar selecionados), uma barra só, sem "Fechar" (X, Esc e ← Voltar fecham); a linha da lista tem só a caixa de seleção e o nome, para não abrir janela sobre janela; o bloco de clientes não tem título e o "Histórico" fica.
+- **11 Transferir selecionados**: janela média (640 px) com um campo "Para".
+- **15 Novo usuário**: o "+ Novo" abre a mesma janela com os campos vazios; a aba Carteira fica desabilitada (cadeado, `aria-disabled="true"`, dica "Disponível depois de salvar"); o Gerente só aparece depois de escolher o superior.
+- **16 Usuário salvo**: a janela fechou; a lista mostra a linha atualizada (realce `nevoa` com filete lateral), o foco volta ao botão Editar da linha e o aviso "Usuário salvo." fica ancorado na área do conteúdo, acima do rodapé da página.
+- **17 Editar cliente**: janela grande com abas Dados cadastrais · Endereço · Comercial (a primeira aba tem o mesmo nome do usuário).
+- **18 Nova condição de pagamento**: janela média, campos Descrição, Tipo, Parcelas, Prazo (dias) e Situação (mesmos rótulos da coluna da lista).
+- As páginas `8-usuario-dados-cadastrais` e `9-usuario-carteira` foram substituídas por `8-usuario-editar` / `9-usuario-editar-carteira`.
+- Em 390 px a janela vira tela cheia, abaixo do topo de 52 px (o logo fica à vista), com "← Voltar" no lugar do X.
+- Com a janela aberta, o véu cobre também o rodapé da página: a barra aparece escurecida, sem o "+ Novo" à vista.
+
+### 15.3 A regra (rascunho `padrao-cadastro-proposta.md`; `docs/design/padrao-cadastro.md` não foi alterado)
+
+- **Janela sobre a lista, com véu**; título "Editar <registro> · <nome>" ou "Novo <registro>"; abas dentro, só com mais de 2 grupos de campos; **X** no canto; **rodapé com Salvar à esquerda e Cancelar** (aba que grava na própria ação troca o rodapé pelas ações da aba).
+- **Foco** preso na janela e devolvido ao botão de origem (foco inicial no 1º campo); **Esc** fecha.
+- **Ao salvar**, a janela fecha, a lista mostra a linha atualizada e o aviso "<Registro> salvo.".
+- **Tamanhos**: média 640 px e grande 960 px; altura máxima 88vh; rolagem só no corpo, com o rodapé sempre à vista. No **390 px**, tela cheia abaixo do topo, com "← Voltar".
+- **Endereço direto**: `?editar=<id>` e `?novo=1` abrem a janela por cima da lista; Voltar do navegador fecha a janela.
+- Corpo sem moldura dupla; dentro da janela não abre outra janela.
+
+### 15.4 Premissas (a confirmar)
+
+a. O Alexandre disse "**acho** que o padrão para todo o erp também": a extensão a toda tela do ERP e ao FDV é **premissa** (mesmo padrão comum, decisão anterior).
+b. **Lista de documentos** (Pedidos, Notas fiscais) e telas que **não são cadastro** (Dados cadastrais da empresa, Parâmetros) ficam **fora**; Parâmetros › Carteira só reaproveita a janela (Transferir).
+c. **Tokens propostos** para o `packages/ui` (só declarados na simulação; a publicação é pedido do `designer-ux`, depois do "aprovo"): `--mx-cor-veu` (grafite a 45%), `--mx-sombra-janela`, `--mx-sombra-flutuante`, `--mx-sombra-rodape`, `--mx-janela-media` (640px), `--mx-janela-grande` (960px) e `--mx-medida-canto-controle` (6px).
+d. A **tela 18 no FDV** usa um item de menu (Condições de pagamento) que o FDV não tem: é ilustrativa.
+e. O registro da regra em `docs/marca/padrao-cadastro.md` é da marca, num PR à parte, **só depois do "aprovo"** do Alexandre; `docs/design/padrao-cadastro.md` só muda depois do aprovado (rascunho: `padrao-cadastro-proposta.md`).
+f. O **comportamento** (foco, Esc, rota direta, devolução do foco) está só **descrito**, pois as telas são HTML estático.
+g. Na aba Carteira da janela, a linha mostra só a caixa e o nome (Código e Cidade/UF ficam só em Parâmetros › Carteira), conforme o parecer RD-2496.
+
+### 15.5 Pareceres desta rodada
+
+**Marca (`design-de-marca`): liberado com ajustes, todos aplicados**
+
+| Achado | Decisão | O que foi feito |
+|---|---|---|
+| 🔴 Regra 2 do rascunho (ações da linha) | Acatado | "Editar à vista + Ações ▾ (Duplicar; traço; Excluir/Inativar em `erroTexto` `#A8261B` por último)" |
+| 🟡 Aba desabilitada (tela 15, "Carteira") | Acatado | Sem opacidade, com `textoApoio` puro e um cadeado pequeno `aria-hidden`; mantidos o `title` "Disponível depois de salvar" e `aria-disabled` |
+| 🟡 Topo no 390 | Acatado | A tela cheia da janela começa abaixo do topo de 52 px (logo sempre visível) |
+| 🟡 Aviso "Usuário salvo." | Acatado | Ancorado na área do conteúdo (main), não em posição fixa à esquerda |
+| 🟡 Tokens | Acatado (só declarados) | Os sete tokens da premissa (c); as cores soltas e os 6 px da simulação passam a usá-los |
+
+**Corretor (`corretor-redundancias`): RD-2495 a RD-2507**
+
+| Achado | Decisão | Motivo / o que foi feito |
+|---|---|---|
+| RD-2495 (tela 9: "Fechar" e barra dupla) | Acatado | Sem "Fechar"; as ações da aba ficam numa barra só, no rodapé da janela; regras 5 e 7 do rascunho: "troca o rodapé pelas ações da aba" |
+| RD-2496 (linha da aba Carteira na janela) | Acatado | Só a caixa e o nome; em Parâmetros › Carteira (tela 10) a linha continua com Editar + Ações ▾ |
+| RD-2497 (véu e rodapé da página) | Acatado | O véu cobre o rodapé; sem "+ Novo" à vista |
+| RD-2498 (cartão com moldura no corpo da janela) | Acatado | Campos direto no corpo; Hierarquia e Histórico lado a lado só com título |
+| RD-2499 (título "CLIENTES" na tela 9) | Acatado | Tirado; o "Histórico" fica |
+| RD-2500 (rótulo da tela 11) | Acatado | "Para" |
+| RD-2501 (Gerente na tela 15) | Acatado | Só aparece depois de escolher o superior |
+| RD-2502 (rótulos iguais) | Acatado | "Situação" (não "Ativa Sim/Não") e "Prazo (dias)" na tela 18; primeira aba "Dados cadastrais" também no cliente (decisão do Alexandre para o usuário) |
+| RD-2503 | Sem registro | O número não veio no parecer recebido nesta rodada; conferir no catálogo |
+| RD-2504 (tirar o aviso "Usuário salvo.", mantendo só o realce) | **Não acatado** | Manter aviso e realce: o aviso serve ao leitor de tela |
+| RD-2505 (regra 2 do rascunho) | Acatado | Ver o parecer da marca (🔴) |
+| RD-2506 (regra 7 repete a 5; frase do PR; "Alcance") | Acatado | A regra 7 não repete a 5 (abas: ver regra 5; rodapé só na 7); a frase do PR à parte da marca só uma vez, no fim; um só "Alcance" |
+| RD-2507 (foco) | Acatado | "Preso na janela e devolvido ao botão de origem; foco inicial no 1º campo", sem explicar WCAG e sem a nota de Graphify |
+
+### 15.6 Estimativa desta rodada (separada das anteriores; tempo do dono + 15%)
+
+**ERP**
+
+| Dono | Escopo | Dono → com 15% (min) |
+|---|---|---|
+| designer-ux | Componente Janela de cadastro em `packages/ui` (tamanhos, foco preso, abas, 390, tokens) e parecer | 120 → 138 |
+| engenheiro-apps | Lista genérica: Editar e + Novo abrem a janela, rotas `?editar`/`?novo`, aviso, devolução do foco | 240 → 276 |
+| modulo-cadastros | Formulários de clientes, produtos, tabelas, filiais e condições para a janela e para as abas | 180 → 207 |
+| modulo-core | Usuários e perfis | 60 → 69 |
+| modulo-fiscal | Regras fiscais | 40 → 46 |
+| modulo-faturamento | Cadastros do módulo, se houver | 40 → 46 |
+| testes | Foco, Esc, 390, rota direta e e2e | 150 → 173 |
+| corretor-redundancias | Revisão | 20 → 23 |
+| design-de-marca | Registro em `docs/marca/padrao-cadastro.md` e parecer | 20 → 23 |
+| engenheiro-software | Contrato do descritor e revisão | 40 → 46 |
+| **Total ERP** | | **910 → 1.047 min (≈ 17h27)** |
+
+**FDV** (só por pedido do dono do produto)
+
+| Escopo | Dono → com 15% (min) |
+|---|---|
+| Integração web | 240 → 276 |
+| Testes | 80 → 92 |
+| Padronização | 60 → 69 |
+| **Total FDV** | **380 → 437 min (≈ 7h17)** |
+
+Somas conferidas: ERP 120+240+180+60+40+40+150+20+20+40 = 910 e 138+276+207+69+46+46+173+23+23+46 = 1.047 (17h27); FDV 240+80+60 = 380 e 276+92+69 = 437 (7h17). Valores com 15% arredondados para o minuto inteiro (172,5 → 173).
+
+### 15.7 Decisões pendentes para o Alexandre (somam-se às das seções 8, 9.6 e 14)
+
+10. **Estender a regra a todo o ERP e ao FDV** (premissa a) e se os **documentos** (Pedidos, Notas fiscais) ficam fora.
+11. **Tamanhos** das janelas: média 640 px e grande 960 px.
+12. **Rota direta** `?editar=<id>` e `?novo=1` (link e Voltar do navegador).
+13. **"Fechar" × X** na aba Carteira: hoje o X, o Esc e o "← Voltar" fecham e o rodapé traz só as ações da aba (RD-2495); o "Fechar" voltaria se o Alexandre preferir.

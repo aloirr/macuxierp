@@ -16,6 +16,7 @@ const LOGO = {
 };
 
 const CSS = `
+:root{--mx-cor-veu:rgba(22,32,42,.45);--mx-sombra-janela:0 12px 40px rgba(22,32,42,.35);--mx-sombra-flutuante:0 6px 16px rgba(22,32,42,.18);--mx-sombra-rodape:0 -4px 12px rgba(22,32,42,.06);--mx-janela-media:640px;--mx-janela-grande:960px;--mx-medida-canto-controle:6px}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{font-family:var(--mx-fonte-texto);font-size:var(--mx-tamanho-texto);color:var(--mx-cor-grafite);background:var(--mx-cor-perola);min-height:100vh;display:flex;flex-direction:column;position:relative}
@@ -28,7 +29,7 @@ body{font-family:var(--mx-fonte-texto);font-size:var(--mx-tamanho-texto);color:v
 .m .topo{height:52px}
 .hamb{width:44px;height:44px;margin-left:-12px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;color:var(--mx-cor-branco)}
 .sw{position:relative}
-.seletor{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--mx-cor-azul-claro);border-radius:6px;color:var(--mx-cor-branco);font-size:var(--mx-tamanho-micro);white-space:nowrap}
+.seletor{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--mx-cor-azul-claro);border-radius:var(--mx-medida-canto-controle);color:var(--mx-cor-branco);font-size:var(--mx-tamanho-micro);white-space:nowrap}
 .seletor b{font-weight:600}.seletor small{color:var(--mx-cor-borda-cinza);font-size:var(--mx-tamanho-micro)}
 .selo-plat{display:inline-block;border:1px solid var(--mx-cor-azul-claro);color:var(--mx-cor-branco);border-radius:10px;padding:1px 7px;font-size:var(--mx-tamanho-micro);font-weight:600}
 .casca{display:flex;flex:1;min-height:0}
@@ -40,8 +41,8 @@ body{font-family:var(--mx-fonte-texto);font-size:var(--mx-tamanho-texto);color:v
 .menu .item{display:flex;align-items:center;min-height:32px;padding:4px 20px;color:var(--mx-cor-branco);font-weight:var(--mx-peso-medio)}
 .menu .item.ativo{margin:0 8px;padding:4px 12px 4px 16px;border-radius:8px;background:linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat,var(--mx-cor-grafite-menu)}
 .m .menu{width:100%}.m .menu h2 .gb,.m .menu .item{min-height:44px}
-.gaveta{position:fixed;left:0;top:52px;bottom:0;width:86%;max-width:340px;z-index:20;overflow:auto;box-shadow:12px 0 32px rgba(22,32,42,.35);background:var(--mx-cor-grafite)}
-.veu{position:fixed;inset:52px 0 0 0;background:rgba(22,32,42,.45);z-index:10}
+.gaveta{position:fixed;left:0;top:52px;bottom:0;width:86%;max-width:340px;z-index:20;overflow:auto;box-shadow:var(--mx-sombra-flutuante);background:var(--mx-cor-grafite)}
+.veu{position:fixed;inset:52px 0 0 0;background:var(--mx-cor-veu);z-index:10}
 main{flex:1;min-width:0;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
 .m main{padding:16px 14px;gap:14px}
 h1{font-size:var(--mx-tamanho-h1);margin:0;line-height:1.2;font-weight:var(--mx-peso-titulo);color:var(--mx-cor-azul-noite)}
@@ -60,7 +61,7 @@ h1{font-size:var(--mx-tamanho-h1);margin:0;line-height:1.2;font-weight:var(--mx-
 .bloco>h3 .selo{text-transform:none;letter-spacing:0}
 .corpo{padding:14px 16px}
 .campo label{display:block;font-size:var(--mx-tamanho-rotulo-dado);font-weight:var(--mx-peso-rotulo-campo);color:var(--mx-cor-rotulo-destaque);margin-bottom:4px}
-.campo .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:6px;padding:0 10px;display:flex;align-items:center;background:var(--mx-cor-branco);white-space:nowrap;overflow:hidden}
+.campo .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-controle);padding:0 10px;display:flex;align-items:center;background:var(--mx-cor-branco);white-space:nowrap;overflow:hidden}
 .m .campo .in{height:44px}
 .campo .in.sel{justify-content:space-between}
 .campos{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
@@ -76,7 +77,7 @@ td.fim,th.fim{text-align:right;width:1%}
 .erro-n{color:var(--mx-cor-erro-texto);font-weight:700}
 .selo{display:inline-block;border-radius:999px;padding:2px 10px;font-size:var(--mx-tamanho-selo);font-weight:600;white-space:nowrap}
 .selo-ok{background:var(--mx-cor-ativo-fundo);color:var(--mx-cor-verde-sucesso)}.selo-erro{background:var(--mx-cor-erro-fundo);color:var(--mx-cor-erro-texto)}.selo-aviso{background:var(--mx-cor-aviso-fundo);color:var(--mx-cor-aviso-texto)}.selo-neutro{background:var(--mx-cor-nevoa);color:var(--mx-cor-texto-secundario)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--mx-medida-altura-campo);padding:0 14px;border-radius:6px;font:inherit;font-weight:var(--mx-peso-botao-principal);border:1px solid var(--mx-cor-borda-campo);background:var(--mx-cor-branco);color:var(--mx-cor-grafite);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--mx-medida-altura-campo);padding:0 14px;border-radius:var(--mx-medida-canto-controle);font:inherit;font-weight:var(--mx-peso-botao-principal);border:1px solid var(--mx-cor-borda-campo);background:var(--mx-cor-branco);color:var(--mx-cor-grafite);white-space:nowrap}
 .btn.prin{background:var(--mx-cor-azul-noite);border-color:var(--mx-cor-azul-noite);color:var(--mx-cor-branco)}
 .btn.perigo{border-color:var(--mx-cor-erro-texto);color:var(--mx-cor-erro-texto)}
 .btn.peq{height:26px;padding:0 10px;font-size:var(--mx-tamanho-micro)}
@@ -85,18 +86,18 @@ td.fim,th.fim{text-align:right;width:1%}
 .barra{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--mx-cor-borda-tabela);flex-wrap:wrap}
 .barra .dir{margin-left:auto}
 .m .barra .btn{flex:1 1 40%}.m .barra .dir{margin-left:0}
-.rodape{min-height:64px;position:sticky;bottom:0;z-index:5;background:var(--mx-cor-branco);border-top:1px solid var(--mx-cor-borda-cinza);padding:10px 24px;display:flex;align-items:center;gap:8px;flex:none;box-shadow:0 -4px 12px rgba(22,32,42,.06)}
+.rodape{min-height:64px;position:sticky;bottom:0;z-index:5;background:var(--mx-cor-branco);border-top:1px solid var(--mx-cor-borda-cinza);padding:10px 24px;display:flex;align-items:center;gap:8px;flex:none;box-shadow:var(--mx-sombra-rodape)}
 .rodape .estado{color:var(--mx-cor-texto-apoio);margin-right:auto}
 .m .rodape{padding:10px 14px;flex-wrap:wrap}.m .rodape .estado{width:100%}.m .rodape .btn{flex:1 1 30%}.m .rodape .btn.larga{flex:1 1 100%}
 .acoes{position:relative;display:inline-block}
-.menu-acoes{position:absolute;right:0;top:30px;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-tabela);border-radius:8px;box-shadow:0 6px 16px rgba(22,32,42,.18);min-width:200px;z-index:6;padding:4px 0;text-align:left}
+.menu-acoes{position:absolute;right:0;top:30px;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-tabela);border-radius:8px;box-shadow:var(--mx-sombra-flutuante);min-width:200px;z-index:6;padding:4px 0;text-align:left}
 .m .menu-acoes{top:48px}
 .menu-acoes div{padding:8px 14px;white-space:nowrap;font-weight:400}.menu-acoes div.foco{background:var(--mx-cor-nevoa);color:var(--mx-cor-grafite)}
 .menu-acoes hr{border:0;border-top:1px solid var(--mx-cor-borda-tabela);margin:4px 0}.menu-acoes .perigo{color:var(--mx-cor-erro-texto)}
 .m .bloco>h3{height:auto;min-height:38px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px;gap:2px 10px}
 .m .menu-acoes div{padding:0 14px;height:44px;display:flex;align-items:center}
 .busca{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--mx-cor-borda-tabela)}
-.busca .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:6px;padding:0 10px;display:flex;align-items:center;color:var(--mx-cor-texto-apoio);width:320px}
+.busca .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-controle);padding:0 10px;display:flex;align-items:center;color:var(--mx-cor-texto-apoio);width:320px}
 .m .busca .in{width:100%;height:44px}
 .cartoes{display:flex;flex-direction:column}
 .cartao{padding:12px 14px;border-bottom:1px solid var(--mx-cor-borda-tabela);display:flex;flex-direction:column;gap:6px;position:relative}
@@ -115,8 +116,8 @@ td:has(.sub){padding:6px 12px;line-height:1.3}
 .sub{display:block;color:var(--mx-cor-texto-apoio);font-size:var(--mx-tamanho-micro)}
 .mapa{border-left:3px solid var(--mx-cor-rotulo-destaque);padding:2px 0 2px 12px;color:var(--mx-cor-texto-secundario);line-height:1.5}
 .mapa b{color:var(--mx-cor-azul-noite)}
-.dropsel{position:absolute;z-index:30;background:var(--mx-cor-branco);color:var(--mx-cor-grafite);border:1px solid var(--mx-cor-borda-cinza);border-radius:8px;box-shadow:0 8px 24px rgba(22,32,42,.28);width:360px;padding:8px 0;font-size:var(--mx-tamanho-texto);top:38px;left:0}
-.dropsel .bus{margin:0 10px 8px;height:34px;border:1px solid var(--mx-cor-borda-campo);border-radius:6px;padding:0 10px;display:flex;align-items:center;color:var(--mx-cor-texto-apoio)}
+.dropsel{position:absolute;z-index:30;background:var(--mx-cor-branco);color:var(--mx-cor-grafite);border:1px solid var(--mx-cor-borda-cinza);border-radius:8px;box-shadow:var(--mx-sombra-flutuante);width:360px;padding:8px 0;font-size:var(--mx-tamanho-texto);top:38px;left:0}
+.dropsel .bus{margin:0 10px 8px;height:34px;border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-controle);padding:0 10px;display:flex;align-items:center;color:var(--mx-cor-texto-apoio)}
 .dropsel .e{display:flex;justify-content:space-between;align-items:center;padding:0 14px;height:36px}
 .dropsel .e.at{background:var(--mx-cor-nevoa);font-weight:600;color:var(--mx-cor-azul-noite)}
 .dropsel .e small{color:var(--mx-cor-texto-apoio);font-weight:400}
@@ -138,22 +139,58 @@ tr.sel td{background:var(--mx-cor-nevoa)}.cartao.sel{background:var(--mx-cor-nev
 .vsel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .campo .in.vend{justify-content:space-between;gap:8px}
 .m .campo .in.vend{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}.m .vsel{white-space:normal}
-.veu-d{position:absolute;inset:48px 0 0 0;background:rgba(22,32,42,.45);z-index:40}.m .veu-d{top:52px}
-.dialogo{position:absolute;z-index:41;top:140px;left:50%;transform:translateX(-50%);width:520px;max-width:calc(100% - 28px);background:var(--mx-cor-branco);border-radius:var(--mx-medida-canto-cartao);box-shadow:0 12px 40px rgba(22,32,42,.35)}
-.dialogo h2{margin:0;padding:14px 16px;font-size:var(--mx-tamanho-titulo-cartao);font-weight:var(--mx-peso-titulo);color:var(--mx-cor-rotulo-destaque);border-bottom:1px solid var(--mx-cor-borda-tabela)}
-.dialogo .barra{justify-content:flex-end}
+/* Janela (modal) sobre a lista. TOKENS PROPOSTOS (só declarados aqui; ainda não existem em packages/ui): o designer-ux publica depois do "aprovo". */
+html.com-janela body{height:100vh;overflow:hidden}
+html.com-janela main{overflow:hidden}
+.veu-j{position:fixed;inset:48px 0 0 0;background:var(--mx-cor-veu);z-index:40;display:flex;align-items:center;justify-content:center;padding:0 16px}
+.janela{width:var(--mx-janela-grande);max-width:100%;max-height:88vh;display:flex;flex-direction:column;background:var(--mx-cor-branco);border-radius:var(--mx-medida-canto-cartao);box-shadow:var(--mx-sombra-janela);overflow:hidden}
+.janela.media{width:var(--mx-janela-media)}
+.j-cab{display:flex;align-items:center;gap:12px;padding:0 12px 0 20px;min-height:56px;flex:none;border-bottom:1px solid var(--mx-cor-borda-tabela)}
+.j-cab h2{margin:0;flex:1;min-width:0;font-size:var(--mx-tamanho-titulo-dialogo);font-weight:var(--mx-peso-titulo);color:var(--mx-cor-azul-noite);line-height:1.25}
+.j-x,.j-volta{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--mx-cor-grafite);font:inherit;flex:none}
+.j-x{width:36px;height:36px;border-radius:var(--mx-medida-canto-controle);font-size:18px}
+.j-volta{display:none}
+.j-abas{display:flex;gap:4px;padding:0 20px;flex:none;border-bottom:1px solid var(--mx-cor-borda-tabela);background:var(--mx-cor-branco);overflow-x:auto}
+.j-abas span{padding:0 16px;height:40px;line-height:40px;color:var(--mx-cor-texto-secundario);white-space:nowrap;flex:none}
+.j-abas span.ativa{color:var(--mx-cor-azul-noite);font-weight:var(--mx-peso-aba-ativa);border-bottom:3px solid var(--mx-cor-sol-laranja);margin-bottom:-1px}
+.j-abas span.dis{display:inline-flex;align-items:center;gap:6px;color:var(--mx-cor-texto-apoio);cursor:not-allowed}
+.j-abas span.dis svg{width:12px;height:12px;flex:none}
+.j-corpo{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:var(--mx-cor-branco);padding:16px 20px;display:flex;flex-direction:column;gap:20px}
+/* Seção sem moldura dentro da janela (a janela já é o cartão): só o título e o conteúdo. */
+.sec>h3{margin:0 0 8px;padding:0 0 6px;font-size:var(--mx-tamanho-titulo-cartao);text-transform:uppercase;letter-spacing:var(--mx-letras-caixa-alta);color:var(--mx-cor-rotulo-destaque);font-weight:var(--mx-peso-titulo);border-bottom:1px solid var(--mx-cor-borda-tabela)}
+.sec .busca{padding:0 0 10px;border-bottom:0}
+.sec .faixa-sel{border:1px solid var(--mx-cor-borda-tabela);border-bottom:0}
+html.com-janela .rodape>*{visibility:hidden}
+.j-rod{display:flex;align-items:center;gap:8px;padding:12px 20px;flex:none;border-top:1px solid var(--mx-cor-borda-cinza);background:var(--mx-cor-branco);box-shadow:var(--mx-sombra-rodape)}
+.campo.foco .in{outline:2px solid var(--mx-cor-azul-medio);outline-offset:1px;border-color:var(--mx-cor-azul-medio)}
+.in .ph{color:var(--mx-cor-texto-apoio)}
+.btn.foco{outline:2px solid var(--mx-cor-azul-medio);outline-offset:2px}
+tr.real td{background:var(--mx-cor-nevoa)}tr.real td:first-child{box-shadow:inset 3px 0 0 var(--mx-cor-azul-medio)}
+.cartao.real{background:var(--mx-cor-nevoa);box-shadow:inset 3px 0 0 var(--mx-cor-azul-medio)}
+.aviso-ancora{position:sticky;bottom:72px;height:0;margin-top:auto;z-index:30}
+.aviso-salvo{position:absolute;left:0;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid var(--mx-cor-verde-sucesso);border-radius:var(--mx-medida-canto-cartao);background:var(--mx-cor-ativo-fundo);color:var(--mx-cor-verde-sucesso);font-weight:600;box-shadow:var(--mx-sombra-flutuante)}
+.m .veu-j{inset:52px 0 0 0;padding:0;display:block;background:var(--mx-cor-branco)}
+.m .janela,.m .janela.media{width:100%;max-height:none;height:100%;border-radius:0;box-shadow:none}
+.m .j-cab{padding:0 8px 0 4px;min-height:56px;gap:4px;flex-wrap:nowrap}
+.m .j-x{display:none}
+.m .j-volta{display:inline-flex;height:44px;padding:0 12px;gap:6px;font-weight:var(--mx-peso-botao-principal);color:var(--mx-cor-azul-noite);white-space:nowrap}
+.m .j-cab h2{font-size:var(--mx-tamanho-medio);padding:8px 0}
+.m .j-abas{padding:0 8px;gap:0}.m .j-abas span{height:44px;line-height:44px;padding:0 14px;flex:1 0 auto;text-align:center}
+.m .j-corpo{padding:14px}
+.m .j-rod{padding:10px 14px;flex-wrap:wrap}.m .j-rod .btn{flex:1 1 40%}
+.m .aviso-salvo{right:0}
 .campo label.ac{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
 .campo label .selo{font-weight:600}
 .campos.fim{align-items:end}
 .dis .in{background:var(--mx-cor-nevoa);border-color:var(--mx-cor-borda-cinza);color:var(--mx-cor-texto-apoio)}
 .cxgrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 12px}
 .m .cxgrade{grid-template-columns:1fr}
-.cxi{display:flex;align-items:center;gap:10px;min-height:var(--mx-medida-altura-campo);padding:4px 12px;border:1px solid var(--mx-cor-borda-tabela);border-radius:6px;background:var(--mx-cor-branco)}
+.cxi{display:flex;align-items:center;gap:10px;min-height:var(--mx-medida-altura-campo);padding:4px 12px;border:1px solid var(--mx-cor-borda-tabela);border-radius:var(--mx-medida-canto-controle);background:var(--mx-cor-branco)}
 .m .cxi{min-height:44px}
 .faixa-aviso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--mx-cor-aviso-texto);border-radius:var(--mx-medida-canto-cartao);background:var(--mx-cor-aviso-fundo);color:var(--mx-cor-aviso-texto)}
 .farol{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.m .farol{grid-template-columns:1fr}
 .linha-f{display:flex;align-items:center;gap:10px;min-height:var(--mx-medida-altura-campo)}.m .linha-f{min-height:44px}
-.linha-f .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:6px;padding:0 10px;display:flex;align-items:center;width:96px;background:var(--mx-cor-branco)}.m .linha-f .in{height:44px}
+.linha-f .in{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-controle);padding:0 10px;display:flex;align-items:center;width:96px;background:var(--mx-cor-branco)}.m .linha-f .in{height:44px}
 .linha-f .selo{min-width:84px;text-align:center}
 .compacta th,.compacta td{padding:0 8px}
 .compacta td.fim{padding-right:12px}
@@ -228,7 +265,7 @@ const GRUPOS_CONFIG = {
 };
 
 // ---------------------------------------------------------------- peças
-function menuHtml(prod, { aberto, ativo, plat, todosAbertos, semNegocio }) {
+function menuHtml(prod, { aberto, ativo, plat, todosAbertos, semNegocio, itemExtra }) {
   const p = P[prod];
   let h = '';
   const grupo = (nome, itens, ab) => {
@@ -238,7 +275,7 @@ function menuHtml(prod, { aberto, ativo, plat, todosAbertos, semNegocio }) {
   if (!semNegocio) {
     for (const g of p.negocio) {
       if (!g.i) h += `<div class="gm"><span class="item">${g.n}</span></div>`;
-      else grupo(g.n, g.i, aberto === g.n);
+      else grupo(g.n, itemExtra && g.n === 'Cadastros' ? [...g.i, itemExtra] : g.i, aberto === g.n);
     }
   }
   for (const [nome, itens] of GRUPOS_CONFIG[prod]) grupo(nome, itens, aberto === nome);
@@ -264,8 +301,22 @@ const ACONF = '<span class="selo selo-neutro">a confirmar</span>';
 // o.ac: selo "a confirmar" no título do painel (um por painel); o.linhas: ocupa N linhas da grade.
 const painel = (tit, span, inner, semCorpo = false, o = {}) => `<section class="bloco" style="grid-column:span ${span}${o.linhas ? `;grid-row:span ${o.linhas}` : ''}"><h3>${tit}${o.ac ? ACONF : ''}</h3>${semCorpo ? inner : `<div class="corpo">${inner}</div>`}</section>`;
 const camposFim = (inner) => `<div class="campos fim">${inner}</div>`;
-const campo = (rot, val, span, o = {}) => `<div class="campo ${o.m6 ? 'm6' : ''} ${o.o1 ? 'o1' : ''} ${o.dis ? 'dis' : ''}" style="grid-column:span ${span}"><label${o.ac || o.ap ? ' class="ac"' : ''}>${rot}${o.ap ? `<span class="apoio" style="font-weight:400">${o.ap}</span>` : ''}${o.ac ? ACONF : ''}</label>${o.txt ? `<div class="txt">${val}</div>` : `<div class="in ${o.sel ? 'sel' : ''}">${val}${o.sel ? '<span>▾</span>' : ''}</div>`}${o.aj ? `<div class="ajuda">${o.aj}</div>` : ''}</div>`;
+const campo = (rot, val, span, o = {}) => `<div class="campo ${o.m6 ? 'm6' : ''} ${o.o1 ? 'o1' : ''} ${o.dis ? 'dis' : ''} ${o.foco ? 'foco' : ''}" style="grid-column:span ${span}"><label${o.ac || o.ap ? ' class="ac"' : ''}>${rot}${o.ap ? `<span class="apoio" style="font-weight:400">${o.ap}</span>` : ''}${o.ac ? ACONF : ''}</label>${o.txt ? `<div class="txt">${val}</div>` : `<div class="in ${o.sel ? 'sel' : ''}">${val}${o.sel ? '<span>▾</span>' : ''}</div>`}${o.aj ? `<div class="ajuda">${o.aj}</div>` : ''}</div>`;
 const rodape = (estado, botoes) => `<footer class="rodape"><span class="estado">${estado}</span>${botoes.join('')}</footer>`;
+
+const ph = (t) => `<span class="ph">${t}</span>`;
+// Janela (modal) sobre a lista: título, X (no celular, "← Voltar"), abas dentro, corpo com rolagem e rodapé próprio sempre à vista.
+// o.tam: 'grande' (960 px) ou 'media' (640 px, tokens propostos --mx-janela-grande e --mx-janela-media).
+// abas: [{ t, ativa, dis }]; botoes: HTML do rodapé (Salvar à esquerda, Cancelar ao lado).
+const CADEADO = '<svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M3.75 5.5V3.75a2.25 2.25 0 0 1 4.5 0V5.5"/></svg>';
+function janela({ id, titulo, tam, abas, corpo, botoes }) {
+  const ab = abas ? `<div class="j-abas" role="tablist">${abas.map((a) => `<span role="tab" aria-selected="${a.ativa ? 'true' : 'false'}"${a.dis ? ' aria-disabled="true" title="Disponível depois de salvar"' : ''} class="${a.ativa ? 'ativa' : ''} ${a.dis ? 'dis' : ''}">${a.dis ? CADEADO : ''}${a.t}</span>`).join('')}</div>` : '';
+  return `<div class="veu-j"><div class="janela ${tam === 'media' ? 'media' : ''}" role="dialog" aria-modal="true" aria-labelledby="${id}"><header class="j-cab"><button class="j-volta" aria-label="Voltar para a lista">← Voltar</button><h2 id="${id}">${titulo}</h2><button class="j-x" aria-label="Fechar">✕</button></header>${ab}<div class="j-corpo">${corpo}</div><footer class="j-rod">${botoes}</footer></div></div>`;
+}
+const botoesSalvar = '<button class="btn prin">Salvar</button><button class="btn">Cancelar</button>';
+// Ancorado no fim da área do main (acima do rodapé da página), não em posição fixa da janela.
+const avisoSalvo = (txt) => `<div class="aviso-ancora"><div class="aviso-salvo" role="status"><span aria-hidden="true">✓</span>${txt}</div></div>`;
+const buscaLista = (txt) => `<div class="busca"><div class="in">${txt}</div></div>`;
 
 function tabelaStatus(m, titulo, sub, linhas, endpPref, opts) {
   const menuHtml_ = () => `<div class="menu-acoes">${opts.acoes.map((a) => (a === '---' ? '<hr>' : a.startsWith('!') ? `<div class="perigo">${a.slice(1)}</div>` : `<div class="${a === 'Visualizar log' ? 'foco' : ''}">${a}</div>`)).join('')}</div>`;
@@ -293,15 +344,17 @@ const VEND_DESTINO = 'Paula Nogueira · Vendedor · Supervisor Marta Lima';
 // Campo de busca de vendedor com uma escolha já feita.
 const campoVendedor = (rot, valor, span) => `<div class="campo" style="grid-column:span ${span}"><label>${rot}</label><div class="in vend"><span class="vsel">${valor}</span><span aria-label="Limpar">✕</span></div></div>`;
 
-function historicoCarteira(m) {
+function historicoCarteira(m, janela = false) {
   const tab = m
     ? `<div class="cartoes">${HIST_CART.map((h) => `<div class="cartao"><div class="l1"><span>${h[1]}</span></div><div class="l2"><span>${h[0]}</span><span>${h[2]} clientes</span></div></div>`).join('')}</div>`
     : `<table class="quebra"><thead><tr><th>Quando</th><th>Movimento</th><th class="n">Clientes</th></tr></thead><tbody>${HIST_CART.map((h) => `<tr><td>${h[0]}</td><td>${h[1]}</td><td class="n">${h[2]}</td></tr>`).join('')}</tbody></table>`;
-  return `<section class="bloco" style="grid-column:span 4"><h3>Histórico</h3>${tab}</section>`;
+  return janela ? `<section class="sec" style="grid-column:span 4"><h3>Histórico</h3>${tab}</section>` : `<section class="bloco" style="grid-column:span 4"><h3>Histórico</h3>${tab}</section>`;
 }
 
+// As três ações da carteira: no bloco da página (tela 10) e no rodapé da janela (tela 9).
+const botoesCarteira = (sel) => `<button class="btn${sel.length ? '' : ' off'}">Transferir selecionados</button><button class="btn">Acrescentar cliente</button><button class="btn perigo${sel.length ? '' : ' off'}">Retirar selecionados</button>`;
 // opts: vendedor (mostra a busca de vendedor no topo), busca (busca de cliente), sel (linhas marcadas), menuAberto (linha com Ações aberto)
-function blocoCarteira(m, { vendedor = false, busca = false, sel = [], menuAberto = -1 }) {
+function blocoCarteira(m, { vendedor = false, busca = false, sel = [], menuAberto = -1, janela = false }) {
   const C = CLIENTES_CART;
   const marcada = (i) => sel.includes(i);
   const seloC = (k) => (k === 'par' ? '<span class="selo selo-neutro">Bloqueado</span>' : '');
@@ -314,8 +367,14 @@ function blocoCarteira(m, { vendedor = false, busca = false, sel = [], menuAbert
   const tab = m
     ? `<div class="cartoes">${C.map((c, i) => `<div class="cartao ${marcada(i) ? 'sel' : ''}"><div class="l1"><span class="cxa">${caixa(i)}</span><span style="flex:1">${c[1]}</span>${seloC(c[3])}</div><div class="l2"><span class="mono">${c[0]}</span><span>${c[2]}</span></div><div class="l3"><button class="btn peq">Editar</button>${acoes(i)}</div></div>`).join('')}</div>`
     : `<table class="quebra"><thead><tr><th class="cb"><span class="cx ${sel.length ? 'on' : ''}">${sel.length ? '–' : ''}</span></th><th>Código</th><th>Cliente</th><th>Cidade/UF</th><th class="fim">Ações</th></tr></thead><tbody>${C.map((c, i) => `<tr class="${marcada(i) ? 'sel' : ''}"><td class="cb">${caixa(i)}</td><td class="mono">${c[0]}</td><td>${c[1]} ${seloC(c[3])}</td><td>${c[2]}</td><td class="fim"><button class="btn peq">Editar</button> ${acoes(i)}</td></tr>`).join('')}</tbody></table>`;
-  const off = sel.length ? '' : ' off';
-  const barra = `<div class="barra"><button class="btn${off}">Transferir selecionados</button><button class="btn">Acrescentar cliente</button><button class="btn perigo${off}">Retirar selecionados</button></div>`;
+  const barra = `<div class="barra">${botoesCarteira(sel)}</div>`;
+  if (janela) {
+    // Dentro da janela: linha só com a caixa e o nome (sem Editar e sem Ações ▾, para não abrir janela sobre janela); a barra é o rodapé da janela.
+    const tabJ = m
+      ? `<div class="cartoes">${C.map((c, i) => `<div class="cartao ${marcada(i) ? 'sel' : ''}"><div class="l1"><span class="cxa">${caixa(i)}</span><span style="flex:1">${c[1]}</span>${seloC(c[3])}</div></div>`).join('')}</div>`
+      : `<table class="quebra"><thead><tr><th class="cb"><span class="cx ${sel.length ? 'on' : ''}">${sel.length ? '–' : ''}</span></th><th>Cliente</th></tr></thead><tbody>${C.map((c, i) => `<tr class="${marcada(i) ? 'sel' : ''}"><td class="cb">${caixa(i)}</td><td>${c[1]} ${seloC(c[3])}</td></tr>`).join('')}</tbody></table>`;
+    return `<section class="sec" style="grid-column:span 8">${buscaC}${faixa}${tabJ}</section>`;
+  }
   return `<section class="bloco" style="grid-column:span 8"><h3>Clientes</h3>${topoV}${buscaC}${faixa}${tab}${barra}</section>`;
 }
 
@@ -389,7 +448,10 @@ function pagina(prod, vp, tela) {
     corpo = `<div class="cab"><h1>Integração</h1></div>${abas}${ficha}${tabela}`;
   }
 
-  if (tela === 'usuarios') {
+  // Telas com janela sobre a lista (modo "janela": véu, página parada atrás, rolagem só dentro da janela).
+  let janelaOn = false;
+  const TELAS_USU = ['usuarios', 'usuario-editar', 'usuario-editar-cart', 'usuario-novo', 'usuario-salvo'];
+  if (TELAS_USU.includes(tela)) {
     cfg = { aberto: 'Acesso', ativo: 'Usuários' };
     // [nome, perfil, superior, gerente, acessa, situação, observação]
     const U = [
@@ -403,39 +465,50 @@ function pagina(prod, vp, tela) {
       ['Rui Almeida', 'Vendedor', 'Marta Lima', 'Renato Campos', false, 'ok', ''],
     ];
     const FOCO = 4;
+    const abertaTela6 = tela === 'usuarios';
+    const salvo = tela === 'usuario-salvo';
     const sitU = { ok: ['Ativo', 'selo-ok'], par: ['Convite enviado', 'selo-aviso'], bl: ['Bloqueado', 'selo-neutro'] };
     const menuAcoes = '<div class="menu-acoes"><div class="foco">Duplicar</div><div>Redefinir senha</div><div>Transferir carteira</div><hr><div class="perigo">Bloquear</div><div class="perigo">Excluir</div></div>';
-    const busca = '<div class="busca"><div class="in">Buscar por nome, perfil ou superior…</div></div>';
+    const busca = buscaLista('Buscar por nome, perfil ou superior…');
     const sim = (v) => (v ? 'Sim' : '<span class="apoio">Não</span>');
+    // O foco volta ao botão "Editar" que abriu a janela (tela 16).
+    const editar = (i) => `<button class="btn peq ${salvo && i === FOCO ? 'foco' : ''}">Editar</button>`;
     const lista = m
-      ? `<section class="bloco">${busca}<div class="cartoes">${U.map((u, i) => `<div class="cartao"><div class="l1"><span>${u[0]}</span><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></div><div class="l2"><span>Perfil</span><span>${u[1]}</span></div><div class="l2"><span>Superior</span><span>${u[2]}</span></div><div class="l2"><span>Gerente</span><span>${u[3]}</span></div><div class="l2"><span>Acessa o sistema</span><span>${sim(u[4])}</span></div>${u[6] ? `<div class="l2"><span>${u[6]}</span></div>` : ''}<div class="l3"><button class="btn peq">Editar</button><span class="acoes"><button class="btn peq">Ações ▾</button>${i === FOCO ? menuAcoes : ''}</span></div></div>`).join('')}</div></section>`
-      : `<section class="bloco">${busca}<table><thead><tr><th>Nome</th><th>Perfil</th><th>Superior</th><th>Gerente</th><th>Acessa o sistema</th><th>Situação</th><th class="fim">Ações</th></tr></thead><tbody>${U.map((u, i) => `<tr><td>${u[0]}${u[6] ? `<span class="sub">${u[6]}</span>` : ''}</td><td>${u[1]}</td><td>${u[2]}</td><td>${u[3]}</td><td>${sim(u[4])}</td><td><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></td><td class="fim"><button class="btn peq">Editar</button> <span class="acoes"><button class="btn peq">Ações ▾</button>${i === FOCO ? menuAcoes : ''}</span></td></tr>`).join('')}</tbody></table></section>`;
+      ? `<section class="bloco">${busca}<div class="cartoes">${U.map((u, i) => `<div class="cartao ${salvo && i === FOCO ? 'real' : ''}"><div class="l1"><span>${u[0]}</span><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></div><div class="l2"><span>Perfil</span><span>${u[1]}</span></div><div class="l2"><span>Superior</span><span>${u[2]}</span></div><div class="l2"><span>Gerente</span><span>${u[3]}</span></div><div class="l2"><span>Acessa o sistema</span><span>${sim(u[4])}</span></div>${u[6] ? `<div class="l2"><span>${u[6]}</span></div>` : ''}<div class="l3">${editar(i)}<span class="acoes"><button class="btn peq">Ações ▾</button>${abertaTela6 && i === FOCO ? menuAcoes : ''}</span></div></div>`).join('')}</div></section>`
+      : `<section class="bloco">${busca}<table><thead><tr><th>Nome</th><th>Perfil</th><th>Superior</th><th>Gerente</th><th>Acessa o sistema</th><th>Situação</th><th class="fim">Ações</th></tr></thead><tbody>${U.map((u, i) => `<tr class="${salvo && i === FOCO ? 'real' : ''}"><td>${u[0]}${u[6] ? `<span class="sub">${u[6]}</span>` : ''}</td><td>${u[1]}</td><td>${u[2]}</td><td>${u[3]}</td><td>${sim(u[4])}</td><td><span class="selo ${sitU[u[5]][1]}">${sitU[u[5]][0]}</span></td><td class="fim">${editar(i)} <span class="acoes"><button class="btn peq">Ações ▾</button>${abertaTela6 && i === FOCO ? menuAcoes : ''}</span></td></tr>`).join('')}</tbody></table></section>`;
     corpo = `<div class="cab"><h1>Usuários</h1></div>${lista}`;
     foot = rodape('', ['<button class="btn prin">+ Novo</button>']);
-  }
-
-  if (tela.startsWith('usuario-')) {
-    cfg = { aberto: 'Acesso', ativo: 'Usuários' };
-    const aba = tela === 'usuario-dados' ? 0 : 1;
-    const abas = `<div class="abas" role="tablist">${['Dados cadastrais', 'Carteira'].map((t, i) => `<span class="${i === aba ? 'ativa' : ''}">${t}</span>`).join('')}</div>`;
-    let conteudo = '';
-    if (aba === 0) {
-      const r1 = campo('Nome', 'Fulano de Tal', 6) + campo('E-mail', 'fulano@exemplo.com.br', 6);
-      const r2 = campo('Perfil', 'Vendedor', 5, { sel: true, m6: true }) + campo('Telefone', '(92) 99100-0000', 3, { m6: true }) + campo('Acessa o sistema', 'Sim', 2, { sel: true, m6: true, aj: 'Usa 1 licença.' }) + campo('Situação', 'Ativo', 2, { sel: true, m6: true });
-      const dados = `<section class="bloco"><div class="corpo"><div class="campos">${r1}${r2}</div></div></section>`;
-      const H = [['12/10/2026', 'Marta Lima → Carlos Pereira', 'Ana Souza'], ['18/05/2026', '— → Marta Lima', 'Ana Souza'], ['18/05/2026', 'Criado (Vendedor)', 'Ana Souza']];
-      const hier = `<section class="bloco" style="grid-column:span 5"><h3>Hierarquia</h3><div class="corpo"><div class="campos">${campo('Superior imediato', 'Carlos Pereira', 7, { sel: true })}${campo('Gerente', 'Renato Campos', 5, { txt: true })}</div></div></section>`;
-      const tab = m
-        ? `<div class="cartoes">${H.map((h) => `<div class="cartao"><div class="l1"><span>${h[1]}</span></div><div class="l2"><span>${h[0]}</span><span>${h[2]}</span></div></div>`).join('')}</div>`
-        : `<table class="quebra"><thead><tr><th>Quando</th><th>Superior (de → para)</th><th>Quem alterou</th></tr></thead><tbody>${H.map((h) => `<tr><td>${h[0]}</td><td>${h[1]}</td><td>${h[2]}</td></tr>`).join('')}</tbody></table>`;
-      conteudo = `${dados}<div class="grade">${hier}<section class="bloco" style="grid-column:span 7"><h3>Histórico</h3>${tab}</section></div>`;
+    if (salvo) corpo += avisoSalvo('Usuário salvo.');
+    if (tela === 'usuario-editar' || tela === 'usuario-editar-cart') {
+      janelaOn = true;
+      const cart = tela === 'usuario-editar-cart';
+      const abas = [{ t: 'Dados cadastrais', ativa: !cart }, { t: 'Carteira', ativa: cart }];
+      let conteudo = '';
+      if (!cart) {
+        const r1 = campo('Nome', 'Fulano de Tal', 6, { foco: true }) + campo('E-mail', 'fulano@exemplo.com.br', 6);
+        const r2 = campo('Perfil', 'Vendedor', 5, { sel: true, m6: true }) + campo('Telefone', '(92) 99100-0000', 3, { m6: true }) + campo('Acessa o sistema', 'Sim', 2, { sel: true, m6: true, aj: 'Usa 1 licença.' }) + campo('Situação', 'Ativo', 2, { sel: true, m6: true });
+        const H = [['12/10/2026', 'Marta Lima → Carlos Pereira', 'Ana Souza'], ['18/05/2026', '— → Marta Lima', 'Ana Souza'], ['18/05/2026', 'Criado (Vendedor)', 'Ana Souza']];
+        const hier = `<section class="sec" style="grid-column:span 5"><h3>Hierarquia</h3><div class="campos">${campo('Superior imediato', 'Carlos Pereira', 7, { sel: true })}${campo('Gerente', 'Renato Campos', 5, { txt: true })}</div></section>`;
+        const tab = m
+          ? `<div class="cartoes">${H.map((h) => `<div class="cartao"><div class="l1"><span>${h[1]}</span></div><div class="l2"><span>${h[0]}</span><span>${h[2]}</span></div></div>`).join('')}</div>`
+          : `<table class="quebra"><thead><tr><th>Quando</th><th>Superior (de → para)</th><th>Quem alterou</th></tr></thead><tbody>${H.map((h) => `<tr><td>${h[0]}</td><td>${h[1]}</td><td>${h[2]}</td></tr>`).join('')}</tbody></table>`;
+        conteudo = `<div class="campos">${r1}${r2}</div><div class="grade">${hier}<section class="sec" style="grid-column:span 7"><h3>Histórico</h3>${tab}</section></div>`;
+      } else {
+        conteudo = `<div class="grade">${blocoCarteira(m, { busca: true, janela: true })}${historicoCarteira(m, true)}</div>`;
+      }
+      // A carteira grava na própria ação: nesta aba o rodapé da janela troca Salvar · Cancelar pelas ações da aba (uma barra só); X, Esc e ← Voltar fecham.
+      extra = janela({ id: 'jt-usuario', titulo: 'Editar usuário · Fulano de Tal', tam: 'grande', abas, corpo: conteudo, botoes: cart ? botoesCarteira([]) : botoesSalvar });
     }
-    if (aba === 1) {
-      conteudo = `<div class="grade">${blocoCarteira(m, { busca: true })}${historicoCarteira(m)}</div>`;
+    if (tela === 'usuario-novo') {
+      janelaOn = true;
+      const abas = [{ t: 'Dados cadastrais', ativa: true }, { t: 'Carteira', dis: true }];
+      const r1 = campo('Nome', ph('Nome completo'), 6, { foco: true }) + campo('E-mail', ph('nome@empresa.com.br'), 6);
+      const r2 = campo('Perfil', ph('Selecione'), 5, { sel: true, m6: true }) + campo('Telefone', ph('(00) 00000-0000'), 4, { m6: true }) + campo('Acessa o sistema', 'Sim', 3, { sel: true, m6: true, aj: 'Usa 1 licença.' });
+      // O Gerente só aparece depois de escolher o superior (herdado dele).
+      const hier = `<section class="sec" style="grid-column:span 12"><h3>Hierarquia</h3><div class="campos">${campo('Superior imediato', ph('Selecione'), 6, { sel: true })}</div></section>`;
+      const conteudo = `<div class="campos">${r1}${r2}</div><div class="grade">${hier}</div>`;
+      extra = janela({ id: 'jt-usuario', titulo: 'Novo usuário', tam: 'grande', abas, corpo: conteudo, botoes: botoesSalvar });
     }
-    corpo = `<div class="cab"><h1>Fulano de Tal</h1></div>${abas}${conteudo}`;
-    // A carteira grava na própria ação (Transferir, Acrescentar, Retirar), não pelo Salvar da página: a aba Carteira não tem rodapé.
-    if (aba === 0) foot = rodape('', ['<button class="btn">Descartar</button>', '<button class="btn prin">Salvar</button>']);
   }
 
   if (tela === 'parametros' || tela === 'parametros-transf') {
@@ -443,7 +516,49 @@ function pagina(prod, vp, tela) {
     const aberta = tela === 'parametros-transf';
     corpo = `<div class="cab"><h1>Carteira</h1></div><div class="grade">${blocoCarteira(m, { vendedor: true, sel: [0, 2, 3], menuAberto: aberta ? -1 : 1 })}${historicoCarteira(m)}</div>`;
     if (aberta) {
-      extra = `<div class="veu-d"></div><div class="dialogo" role="dialog" aria-label="Transferir selecionados"><h2>Transferir 3 clientes de Fulano de Tal para</h2><div class="corpo"><div class="campos">${campoVendedor('Buscar vendedor…', VEND_DESTINO, 12)}</div></div><div class="barra"><button class="btn">Cancelar</button><button class="btn prin">Transferir</button></div></div>`;
+      janelaOn = true;
+      extra = janela({ id: 'jt-transferir', titulo: 'Transferir 3 clientes de Fulano de Tal', tam: 'media', corpo: `<div class="campos">${campoVendedor('Para', VEND_DESTINO, 12).replace('class="campo"', 'class="campo foco"')}</div>`, botoes: '<button class="btn prin">Transferir</button><button class="btn">Cancelar</button>' });
+    }
+  }
+
+  // ---- Cadastros com lista + janela (clientes e condições de pagamento): mesmo molde da tela de usuários.
+  if (tela === 'cliente-editar' || tela === 'condicao-nova') {
+    janelaOn = true;
+    const cliente = tela === 'cliente-editar';
+    cfg = { aberto: 'Cadastros', ativo: cliente ? 'Clientes' : 'Condições de pagamento' };
+    if (!cliente && prod === 'fdv') cfg.itemExtra = 'Condições de pagamento';
+    const traco = '<span class="apoio">—</span>';
+    const sitC = { ok: ['Ativo', 'selo-ok'], bl: ['Bloqueado', 'selo-neutro'], in: ['Inativa', 'selo-neutro'] };
+    const acoesBtn = '<button class="btn peq">Editar</button> <span class="acoes"><button class="btn peq">Ações ▾</button></span>';
+    let cab; let cols; let linhas; let titulo;
+    if (cliente) {
+      titulo = 'Clientes';
+      // [código, cliente, CNPJ, cidade/UF, vendedor, situação]
+      const C = [['10231', 'Mercadinho Boa Esperança', '11.222.333/0001-81', 'Manaus/AM', 'Fulano de Tal', 'ok'], ['10244', 'Supermercado Rio Negro', '22.333.444/0001-72', 'Manaus/AM', 'João Ribeiro', 'ok'], ['10298', 'Padaria Pão Dourado', '33.444.555/0001-63', 'Manaus/AM', 'Fulano de Tal', 'ok'], ['10317', 'Mini Box Compensa', '44.555.666/0001-54', 'Manaus/AM', 'Paula Nogueira', 'bl'], ['10352', 'Atacadão Amazonas Norte', '55.666.777/0001-45', 'Manacapuru/AM', 'João Ribeiro', 'ok'], ['10389', 'Bar do Zé', '66.777.888/0001-36', 'Iranduba/AM', 'Fulano de Tal', 'ok'], ['10412', 'Mercado Rio Branco Ltda', '23.456.789/0001-01', 'Manaus/AM', 'Fulano de Tal', 'ok'], ['10437', 'Distribuidora Tapajós', '77.888.999/0001-27', 'Itacoatiara/AM', 'Paula Nogueira', 'ok']];
+      cols = ['Código', 'Cliente', 'CNPJ', 'Cidade/UF', 'Vendedor', 'Situação'];
+      linhas = C.map((c) => [c[0], c[1], c[2], c[3], c[4], sitC[c[5]]]);
+      cab = buscaLista('Buscar por código, nome ou CNPJ…');
+    } else {
+      titulo = 'Condições de pagamento';
+      // [descrição, tipo, parcelas, prazo, situação]
+      const D = [['À vista', 'À vista', '1', '0', 'ok'], ['30 dias', 'Boleto', '1', '30', 'ok'], ['30/60 dias', 'Boleto', '2', '30/60', 'ok'], ['30/60/90 dias', 'Boleto', '3', '30/60/90', 'ok'], ['Cartão em 2x', 'Cartão', '2', '30/60', 'ok'], ['28 dias', 'Boleto', '1', '28', 'ok'], ['45 dias', 'Boleto', '1', '45', 'in']];
+      cols = ['Descrição', 'Tipo', 'Parcelas', 'Prazo (dias)', 'Situação'];
+      linhas = D.map((d) => [d[0], d[1], d[2], d[3], d[4] === 'ok' ? ['Ativa', 'selo-ok'] : sitC.in]);
+      cab = buscaLista('Buscar por descrição…');
+    }
+    const lista = m
+      ? `<section class="bloco">${cab}<div class="cartoes">${linhas.map((l) => `<div class="cartao"><div class="l1"><span>${l[cliente ? 1 : 0]}</span><span class="selo ${l[l.length - 1][1]}">${l[l.length - 1][0]}</span></div>${cols.slice(cliente ? 2 : 1, -1).map((c, i) => `<div class="l2"><span>${c}</span><span>${l[i + (cliente ? 2 : 1)]}</span></div>`).join('')}<div class="l3"><button class="btn peq">Editar</button><span class="acoes"><button class="btn peq">Ações ▾</button></span></div></div>`).join('')}</div></section>`
+      : `<section class="bloco">${cab}<table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}<th class="fim">Ações</th></tr></thead><tbody>${linhas.map((l) => `<tr>${l.slice(0, -1).map((v, i) => `<td${i === 0 && cliente ? ' class="mono"' : ''}>${v}</td>`).join('')}<td><span class="selo ${l[l.length - 1][1]}">${l[l.length - 1][0]}</span></td><td class="fim">${acoesBtn}</td></tr>`).join('')}</tbody></table></section>`;
+    corpo = `<div class="cab"><h1>${titulo}</h1></div>${lista}`;
+    foot = rodape('', ['<button class="btn prin">+ Novo</button>']);
+    if (cliente) {
+      const dados = campo('CNPJ', '23.456.789/0001-01', 3, { foco: true, m6: true }) + campo('Inscrição estadual', '04.234.567-8', 3, { m6: true }) + campo('Razão social', 'Mercado Rio Branco Ltda', 6)
+        + campo('Nome fantasia', 'Mercado Rio Branco', 4) + campo('E-mail', 'compras@mercadoriobranco.com.br', 5) + campo('Telefone', '(92) 3234-5678', 3, { m6: true });
+      const conteudo = `<div class="campos">${dados}</div>`;
+      extra = janela({ id: 'jt-cliente', titulo: 'Editar cliente · Mercado Rio Branco Ltda', tam: 'grande', abas: [{ t: 'Dados cadastrais', ativa: true }, { t: 'Endereço' }, { t: 'Comercial' }], corpo: conteudo, botoes: botoesSalvar });
+    } else {
+      const f = campo('Descrição', ph('Ex.: 30/60 dias'), 12, { foco: true }) + campo('Tipo', ph('Selecione'), 5, { sel: true }) + campo('Parcelas', '1', 2, { m6: true }) + campo('Prazo (dias)', ph('Ex.: 30'), 3, { m6: true }) + campo('Situação', 'Ativa', 2, { sel: true, m6: true });
+      extra = janela({ id: 'jt-condicao', titulo: 'Nova condição de pagamento', tam: 'media', corpo: `<div class="campos">${f}</div>`, botoes: botoesSalvar });
     }
   }
 
@@ -528,11 +643,11 @@ function pagina(prod, vp, tela) {
   const menu = menuHtml(prod, cfg);
   const gav = tela === 'menu' && m;
   const lateral = m ? (gav ? `<div class="veu"></div><div class="gaveta">${menu}</div>` : '') : menu;
-  return `<!doctype html><html lang="pt-BR" class="${m ? 'm' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${p.nome} — simulação ${tela}</title><style>${TOKENS}\n${CSS}</style></head><body>${topo(prod, { m, plat })}<div class="casca">${m ? '' : lateral}<main>${corpo}</main></div>${m ? lateral : ''}${foot}${extra}</body></html>`;
+  return `<!doctype html><html lang="pt-BR" class="${m ? 'm' : ''} ${janelaOn ? 'com-janela' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${p.nome} — simulação ${tela}</title><style>${TOKENS}\n${CSS}</style></head><body>${topo(prod, { m, plat })}<div class="casca">${m ? '' : lateral}<main>${corpo}</main></div>${m ? lateral : ''}${foot}${extra}</body></html>`;
 }
 
 // ---------------------------------------------------------------- execução
-const TELAS = [['menu', '1-menu'], ['dados', '2-dados-cadastrais'], ['licencas', '3-licencas'], ['api', '4-integracao-api'], ['conector', '5-integracao-conector'], ['usuarios', '6-acesso-usuarios'], ['plataforma', '7-plataforma-time-macuxi'], ['usuario-dados', '8-usuario-dados-cadastrais'], ['usuario-cart', '9-usuario-carteira'], ['parametros', '10-parametros-carteira'], ['parametros-transf', '11-parametros-carteira-transferir']];
+const TELAS = [['menu', '1-menu'], ['dados', '2-dados-cadastrais'], ['licencas', '3-licencas'], ['api', '4-integracao-api'], ['conector', '5-integracao-conector'], ['usuarios', '6-acesso-usuarios'], ['plataforma', '7-plataforma-time-macuxi'], ['usuario-editar', '8-usuario-editar'], ['usuario-editar-cart', '9-usuario-editar-carteira'], ['parametros', '10-parametros-carteira'], ['parametros-transf', '11-parametros-carteira-transferir'], ['usuario-novo', '15-usuario-novo'], ['usuario-salvo', '16-usuario-salvo'], ['cliente-editar', '17-cliente-editar'], ['condicao-nova', '18-condicao-nova']];
 // Telas 12 a 14: seções de Parâmetros, por produto (as do FDV são ilustrativas).
 const TELAS_PROD = {
   erp: [['par-vendas', '12-parametros-vendas-pedido'], ['par-fat', '13-parametros-faturamento-nfe'], ['par-integ', '14-parametros-integracao']],
