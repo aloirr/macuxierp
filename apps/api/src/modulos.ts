@@ -350,6 +350,6 @@ export function pluginsPlataforma(
     // reenvio do FDV e descarta o a_faturar na mesma transação do zerar (critério 3, docs/desenho/T-0093.md; ADR 0013 A3)
     criarPluginPlataformaPedidoZerar({ faturamento: criarUsosPedidosFaturamento(), aposZerar: criarAposZerarPedidosSql() }),
     // T-0057 E3: credencial da /entrada/v1 (a chave nasce na API; o banco guarda só o HMAC com o pepper)
-    criarPluginPlataformaEntrada({ pepper: dependencias.pepperEntrada ?? null }),
+    criarPluginPlataformaEntrada({ pepper: dependencias.pepperEntrada ?? null, chaveIntegracao: dependencias.chaveIntegracao }),
   ];
 }

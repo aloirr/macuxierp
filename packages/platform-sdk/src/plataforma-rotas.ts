@@ -142,10 +142,17 @@ export interface BancoPlataformaComLogin extends BancoPlataforma {
  */
 export type BancoTenantPlataforma = Pick<Banco, 'comTenant'>;
 
+/** A parte do pino que a rota de plataforma usa (sem o SDK importar o pino). Nunca segredo, chave, senha nem dado pessoal. */
+export interface LogPlataforma {
+  warn(campos: Record<string, unknown>, msg: string): void;
+}
+
 interface ContextoPlataformaBase {
   sessao: SessaoPlataforma;
   request_id: string;
   agora: Date;
+  /** Log do pedido (a apps/api sempre injeta, já com `modulo` e o id do pedido); opcional para os testes de plugin. */
+  log?: LogPlataforma;
 }
 
 /** Contexto da rota de plataforma comum: tudo numa transação só, no papel de plataforma. */
