@@ -76,7 +76,7 @@ class RepoTabela<E extends { id: string }, D> implements RepoSimples<E, D> {
     if (q.busca) w.push(`(${this.m.busca.map((c) => `${c} ILIKE ${par(`%${q.busca}%`)}`).join(' OR ')})`);
     if (q.filial_id && this.m.filtros?.filial) w.push(`filial_id = ${par(q.filial_id)}`);
     if (q.vendedor_id && this.m.filtros?.vendedor) w.push(`vendedor_id = ${par(q.vendedor_id)}`);
-    if (q.vendedor_ids && this.m.filtros?.vendedor) w.push(`vendedor_id = ANY(${par([...q.vendedor_ids])}::uuid[])`);
+    if (q.vendedor_ids && this.m.filtros?.vendedor) w.push(q.incluir_sem_vendedor ? `(vendedor_id = ANY(${par([...q.vendedor_ids])}::uuid[]) OR vendedor_id IS NULL)` : `vendedor_id = ANY(${par([...q.vendedor_ids])}::uuid[])`);
     if (q.cursor) w.push(`id > ${par(q.cursor)}`);
     const onde = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const linhas = await executar(

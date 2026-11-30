@@ -20,12 +20,15 @@
 import { criarConsumidorCargaInicial, criarConsumidorCnpjEmpresa, criarConsumidorEstoqueNota, criarExecutorCargaInicial, criarExecutorEntradaLote, criarExecutorExpurgoEntrada, entradaSql, exportadorCadastros, repositoriosSql } from '@macuxierp/cadastros/api';
 import {
   criarConsumidorEmpresaDaFilial,
+  criarPortaHierarquia,
   destinoAvisosSql,
   exportadorCore,
   fonteCertificadosSql,
   fonteTenantsSql,
   registroExportacoesSql,
+  RepositorioCoreSql,
 } from '@macuxierp/core/api';
+import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import {
   criarAgendaConector,
   criarAgendasClientesFdv,
@@ -50,6 +53,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { consumidoresDoPedido, exportadorPedido } from '@macuxierp/pedido/api';
 import { AuditoriaPg, FilaDeTrabalhosPg, LicencasPg, OutboxPg, TodosTenantsPg } from '@macuxierp/platform-sdk/pg';
+import { naTransacao, noTenantCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
 import type { Logger } from 'pino';
 import { criarRotinaAlertaA1 } from './alerta-a1';
 import type { EstadoEnvioFdv } from './envio-fdv';
@@ -106,13 +110,36 @@ export interface DependenciasModulosWorker {
   faturamento?: MontagemFaturamentoWorker;
 }
 
+/**
+ * O executor roda com a transação do trabalho como corrente (ADR 0025 §5): as portas sem `tx` (a `PortaHierarquia` do core)
+ * gravam nela, com autor `sistema` e o id do trabalho como `request_id`. Nenhum ouvinte do core roda aqui (a projeção do
+ * vendedor é só da apps/api): o `garantirVendedorSemAcesso` não chama ouvintes (RN-CORE-46).
+ */
+export function naTransacaoDoTrabalho(e: ExecutorTrabalho, o: { outbox: Outbox; agora: () => Date }): ExecutorTrabalho {
+  return {
+    ...e,
+    executar: (trabalho, tx) =>
+      naTransacao({ tx, tenant_id: trabalho.tenant_id, ator: 'sistema', request_id: trabalho.id, agora: o.agora(), outbox: o.outbox }, () => e.executar(trabalho, tx)),
+  };
+}
+
+/** `PortaHierarquia` do core na transação corrente do trabalho (ADR 0025 §5.3): o vendedor da integração vira usuário sem acesso. */
+export function hierarquiaDoWorker(): PortaHierarquia {
+  return criarPortaHierarquia({ repo: new RepositorioCoreSql(), noTenant: noTenantCorrente });
+}
+
 /** Executores da fila de trabalhos, com os adaptadores reais. */
 export function montarExecutores(d: DependenciasModulosWorker): readonly ExecutorTrabalho[] {
+  const outbox = d.outbox ?? new OutboxPg();
   return registrarExecutores([
     criarExecutorExportacao({ registro: registroExportacoesSql, exportadores: EXPORTADORES, armazenamento: d.armazenamento, catalogo: d.catalogo, agora: d.agora }),
     criarExecutorCargaInicial({ repositorios: repositoriosSql, fila: d.fila ?? new FilaDeTrabalhosPg(), outbox: d.outbox ?? new OutboxPg(), agora: d.agora }),
     // Lote da /entrada/v1 (T-0057, C3): aplica o delta do conector do cliente nos cadastros.
-    criarExecutorEntradaLote({ repositorios: repositoriosSql, entrada: entradaSql, outbox: d.outbox ?? new OutboxPg(), auditoria: new AuditoriaPg(), fila: d.fila ?? new FilaDeTrabalhosPg(), agora: d.agora }),
+    // RN-CORE-46 (ADR 0025 §5.3): o vendedor novo vira `plataforma.usuario` sem acesso, com o mesmo UUID, na transação do trabalho.
+    naTransacaoDoTrabalho(
+      criarExecutorEntradaLote({ repositorios: repositoriosSql, entrada: entradaSql, outbox, auditoria: new AuditoriaPg(), fila: d.fila ?? new FilaDeTrabalhosPg(), agora: d.agora, hierarquia: hierarquiaDoWorker() }),
+      { outbox, agora: d.agora },
+    ),
     // Expurgo de 24 h do corpo do lote da entrada (T-0057, LGPD; cadastros #775), agendado de hora em hora pelo montarPeriodicas.
     criarExecutorExpurgoEntrada({ entrada: entradaSql, agora: d.agora }),
     ...(d.faturamento?.executores ?? []),
