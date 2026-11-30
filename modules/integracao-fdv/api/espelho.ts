@@ -92,13 +92,14 @@ export async function gravarRegistro(tx: Transacao, tenantId: string, r: Registr
 }
 
 /** Atualiza o conteúdo de um registro já existente (recomposição e inativação), sem mexer no `fonte_ocorrido_em`. */
-async function atualizarConteudo(tx: Transacao, tenantId: string, l: LinhaRegistro, novo: RegistroEspelho, ocorridoEm: Date): Promise<boolean> {
+async function atualizarConteudo(tx: Transacao, tenantId: string, l: LinhaRegistro, novo: RegistroEspelho, ocorridoEm: Date, gravarRefs = false): Promise<boolean> {
   const pendente = l.hash_confirmado !== novo.hash;
   await tx.consultar(
     `UPDATE integracao_fdv.registro_publicado
-        SET payload = $3::jsonb, hash = $4, alterado_em = greatest(alterado_em, $5), ativo = $6, pendente = $7
+        SET payload = $3::jsonb, hash = $4, alterado_em = greatest(alterado_em, $5), ativo = $6, pendente = $7,
+            fonte_refs = CASE WHEN $8 THEN $9::jsonb ELSE fonte_refs END
       WHERE tenant_id = $1 AND id = $2`,
-    [tenantId, l.id, JSON.stringify(novo.payload), novo.hash, ocorridoEm, novo.ativo, pendente],
+    [tenantId, l.id, JSON.stringify(novo.payload), novo.hash, ocorridoEm, novo.ativo, pendente, gravarRefs, JSON.stringify(novo.fonte_refs)],
   );
   return pendente;
 }
@@ -308,10 +309,7 @@ export async function aplicarCarteira(tx: Transacao, tenantId: string, clienteId
     const novo = recomporRegistro(regs[i]!, fontes);
     const refsMudou = (l.fonte_refs.vendedor_id ?? null) !== vendedorId;
     if (novo.hash === l.hash && !refsMudou) continue;
-    if (await atualizarConteudo(tx, tenantId, l, novo, ocorridoEm)) pendentes.add('cliente');
-    if (refsMudou) {
-      await tx.consultar(`UPDATE integracao_fdv.registro_publicado SET fonte_refs = $3::jsonb WHERE tenant_id = $1 AND id = $2`, [tenantId, l.id, JSON.stringify(novo.fonte_refs)]);
-    }
+    if (await atualizarConteudo(tx, tenantId, l, novo, ocorridoEm, refsMudou)) pendentes.add('cliente');
   }
   return pendentes;
 }
