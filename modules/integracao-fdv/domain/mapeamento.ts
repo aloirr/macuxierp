@@ -15,13 +15,13 @@ import { chaveHub } from './chave';
 import { lerParcelasDias, normalizarPrazo, parcelasDiasParaHub } from './parcelas';
 import { CODIGO_QUANTIDADE_FRACIONARIA, FATOR_MAXIMO_HUB, fatorAceitoNoHub } from './quantidade-hub';
 import { LIMITES_CATALOGO_HUB, cnpjValido, limitarCatalogoDoProduto, type AvisoCatalogoProduto } from '@macuxierp/platform-sdk';
-import type { CamposCatalogoEvento, EventoCatalogoNo } from './catalogo-evento';
 
 type Evento<N extends keyof typeof EVENTOS> = z.infer<(typeof EVENTOS)[N]>;
 export type EventoFilial = Evento<'cadastros.filial.alterada@1'>;
 export type EventoVendedor = Evento<'cadastros.vendedor.alterado@1'>;
 export type EventoCondicao = Evento<'cadastros.condicao_pagamento.alterada@1'>;
 export type EventoProduto = Evento<'cadastros.produto.alterado@1'>;
+export type EventoCatalogoNo = Evento<'cadastros.catalogo_no.alterado@1'>;
 export type EventoPreco = Evento<'cadastros.preco.alterado@1'>;
 export type EventoEstoque = Evento<'cadastros.estoque.alterado@1'>;
 export type EventoCliente = Evento<'cadastros.cliente.alterado@1'>;
@@ -222,7 +222,7 @@ export function mapearCatalogoNo(ev: EventoCatalogoNo, ocorridoEm: string): Regi
  * consumidor com `inativarRegistro` sobre o espelho.
  */
 export function mapearProduto(
-  ev: EventoProduto & CamposCatalogoEvento,
+  ev: EventoProduto,
   ocorridoEm: string,
 ): { produto: RegistroEspelho; unidades: RegistroEspelho[]; avisos: AvisoCatalogoProduto[] } {
   const ean = ev.ean && ev.ean !== 'SEM GTIN' ? ev.ean : undefined;

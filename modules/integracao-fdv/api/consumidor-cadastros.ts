@@ -17,9 +17,6 @@ import {
   CHAVE_FONTE_REFS,
   assinaturaDaReferenciaTabela,
   assinaturaDeDerivados,
-  CamposCatalogoEventoSchema,
-  EVENTO_CATALOGO_NO,
-  EventoCatalogoNoSchema,
   chaveHub,
   decidirTrocaDeChave,
   ehConflitoDeChave,
@@ -45,8 +42,7 @@ export const CONSUMIDOR_PUBLICAR_CADASTROS = 'integracao-fdv.publicar-cadastros'
 export const EVENTOS_CADASTROS_PUBLICADOS = [
   'cadastros.filial.alterada@1',
   'cadastros.vendedor.alterado@1',
-  // T-0146: o evento do cadastros ainda não está no `EVENTOS` de lá; o schema é local (`domain/catalogo-evento.ts`)
-  EVENTO_CATALOGO_NO,
+  'cadastros.catalogo_no.alterado@1',
   'cadastros.condicao_pagamento.alterada@1',
   'cadastros.produto.alterado@1',
   'cadastros.tabela_preco.alterada@1',
@@ -207,9 +203,7 @@ async function tratarEvento(tx: Transacao, evento: EnvelopeEvento, t: string, em
     case 'cadastros.produto.alterado@1': {
       const p = EVENTOS['cadastros.produto.alterado@1'].safeParse(evento.payload);
       if (!p.success) return;
-      // T-0146: os campos de catálogo são aditivos e o `EVENTOS` do cadastros ainda não os tem; lidos à parte (schema local)
-      const catalogo = CamposCatalogoEventoSchema.safeParse(evento.payload);
-      const { produto, unidades, avisos } = mapearProduto({ ...p.data, ...(catalogo.success ? catalogo.data : {}) }, emIso);
+      const { produto, unidades, avisos } = mapearProduto(p.data, emIso);
       // só código e campo, nunca o valor: sem dado pessoal em log
       for (const a of avisos) console.warn(`[integracao-fdv] produto: ${a.codigo} em ${a.campo}`);
       if (!(await conferirChave(tx, t, 'produto', p.data.id, produto.external_id, p.data.external_id_anterior, em))) return;
@@ -217,8 +211,8 @@ async function tratarEvento(tx: Transacao, evento: EnvelopeEvento, t: string, em
       await gravarFilhos(tx, t, em, pendentes, unidades, { entidade: 'produto_unidade', chaveRef: 'produto_id', erpId: p.data.id });
       return;
     }
-    case EVENTO_CATALOGO_NO: {
-      const p = EventoCatalogoNoSchema.safeParse(evento.payload);
+    case 'cadastros.catalogo_no.alterado@1': {
+      const p = EVENTOS['cadastros.catalogo_no.alterado@1'].safeParse(evento.payload);
       if (!p.success) return;
       const no = mapearCatalogoNo(p.data, emIso);
       if (!(await conferirChave(tx, t, 'catalogo_no', p.data.id, no.external_id, undefined, em))) return;

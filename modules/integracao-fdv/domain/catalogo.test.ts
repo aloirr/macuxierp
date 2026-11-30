@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapearCatalogoNo, mapearProduto, validarRegistro, type EventoProduto } from './mapeamento';
-import type { EventoCatalogoNo } from './catalogo-evento';
+import type { EventoCatalogoNo } from './mapeamento';
 import { entidadesEfetivas } from './configuracao';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
