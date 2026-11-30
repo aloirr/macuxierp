@@ -36,7 +36,7 @@ describe('Log do BKO (T-0086 D-4)', () => {
     expect(l[1]).toMatchObject({ nome: '', campo: '' });
   });
   it('mostra os envios recentes no horário de Manaus, com origem e situação em português', () => {
-    expect(linhasDeEnviosLog(log())[0]).toEqual({ quando: expect.stringContaining('15:00'), origem: 'Reprocessar', situacao: 'Com erro', tom: 'aviso', registros: 10, comErro: 2 });
+    expect(linhasDeEnviosLog(log())[0]).toEqual({ quando: expect.stringContaining('15:00'), origem: 'Reprocessar', situacao: 'Com erro', tom: 'erro', registros: 10, comErro: 2 });
   });
   it('o Baixar erros (.csv) aponta para a rota log.csv do SDK, com a entidade', () => {
     expect(caminhoDoLogCsv('cliente')).toBe('/v1/integracao-fdv/entidades/cliente/log.csv');

@@ -18,7 +18,7 @@ export interface EntradaSituacaoCadastro {
   enviando: boolean;
 }
 
-/** Desligado > Com falha (falha atual ou erro na última carga) > Enviando… > Em dia. */
+/** Desligado > Com erro (falha atual ou erro na última carga) > Enviando… > Em dia. */
 export function situacaoDoCadastro(e: EntradaSituacaoCadastro): SituacaoCadastro {
   if (!e.ligada) return 'desligado';
   if (e.falhaAtual || e.comErro > 0) return 'com_falha';

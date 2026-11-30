@@ -9,16 +9,16 @@ describe('situacaoDoCadastro (RN-INF-14, RN-INF-13)', () => {
     expect(situacaoDoCadastro({ ...base, ligada: false })).toBe('desligado');
   });
 
-  it('RN-INF-14: falha atual (pausa ou erro do cadastro) é Com falha', () => {
+  it('RN-INF-14: falha atual (pausa ou erro do cadastro) é Com erro', () => {
     expect(situacaoDoCadastro({ ...base, falhaAtual: true })).toBe('com_falha');
   });
 
-  it('RN-INF-13 e RN-INF-14: erro na última carga (linhas recusadas pelo Hub) é Com falha', () => {
+  it('RN-INF-13 e RN-INF-14: erro na última carga (linhas recusadas pelo Hub) é Com erro', () => {
     expect(situacaoDoCadastro({ ...base, comErro: 1 })).toBe('com_falha');
     expect(situacaoDoCadastro({ ...base, comErro: 250 })).toBe('com_falha');
   });
 
-  it('RN-INF-14: Com falha vem na frente do Enviando…', () => {
+  it('RN-INF-14: Com erro vem na frente do Enviando…', () => {
     expect(situacaoDoCadastro({ ...base, falhaAtual: true, enviando: true })).toBe('com_falha');
     expect(situacaoDoCadastro({ ...base, comErro: 2, enviando: true })).toBe('com_falha');
   });
@@ -36,7 +36,7 @@ describe('situacaoDoCadastro (RN-INF-14, RN-INF-13)', () => {
     expect(situacaoDoCadastro({ ...base, comErro: -1 })).toBe('em_dia');
   });
 
-  it('RN-INF-14: as quatro situações e a ordem fixa (Em dia, Com falha, Enviando…, Desligado)', () => {
+  it('RN-INF-14: as quatro situações e a ordem fixa (Em dia, Com erro, Enviando…, Desligado)', () => {
     expect([...SITUACOES_CADASTRO]).toEqual(['em_dia', 'com_falha', 'enviando', 'desligado']);
   });
 });

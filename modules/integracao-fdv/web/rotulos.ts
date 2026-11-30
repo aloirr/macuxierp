@@ -64,11 +64,11 @@ export const hora = (fuso: string, vazio = '') => (iso: string | null | undefine
 
 /**
  * Situação do cadastro na tabela por cadastro do /config (T-0145a, RN-INF-14): texto e tom do selo. O tom acompanha o texto
- * (o estado nunca vai só por cor): erro só em "Com falha"; "Enviando…" e "Desligado" neutros.
+ * (o estado nunca vai só por cor): erro só em "Com erro"; "Enviando…" e "Desligado" neutros.
  */
 export const ROTULO_SITUACAO_CADASTRO: Readonly<Record<SituacaoCadastro, { texto: string; tom: TomSelo }>> = {
   em_dia: { texto: 'Em dia', tom: 'ok' },
-  com_falha: { texto: 'Com falha', tom: 'erro' },
+  com_falha: { texto: 'Com erro', tom: 'erro' },
   enviando: { texto: 'Enviando…', tom: 'neutro' },
   desligado: { texto: 'Desligado', tom: 'neutro' },
 };

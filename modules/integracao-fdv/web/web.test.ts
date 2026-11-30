@@ -159,10 +159,10 @@ describe('rótulos dos cadastros (mesmos nomes da /config)', () => {
 });
 
 describe('rótulos da situação do cadastro no /config (T-0145a, RN-INF-14)', () => {
-  it('RN-INF-14: quatro situações em português, com o tom acompanhando o texto (erro só em Com falha)', () => {
+  it('RN-INF-14: quatro situações em português, com o tom acompanhando o texto (erro só em Com erro)', () => {
     expect(ROTULO_SITUACAO_CADASTRO).toEqual({
       em_dia: { texto: 'Em dia', tom: 'ok' },
-      com_falha: { texto: 'Com falha', tom: 'erro' },
+      com_falha: { texto: 'Com erro', tom: 'erro' },
       enviando: { texto: 'Enviando…', tom: 'neutro' },
       desligado: { texto: 'Desligado', tom: 'neutro' },
     });
