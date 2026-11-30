@@ -118,11 +118,20 @@ export const CAMINHOS_ENTRADA_PLATAFORMA = Object.freeze({
   ler: '/empresas/:id/entrada',
   /** POST: cria (ou troca) a chave de um conector; DELETE `?conector_id=`: revoga. */
   credencial: '/empresas/:id/entrada/credencial',
+  /** POST `{ conector_id, senha }`: copia a chave ativa, com a senha do superadmin (ADR 0024, RN-CORE-42). */
+  copiar: '/empresas/:id/entrada/credencial/copiar',
 });
 
 /** Corpo do POST de criar ou trocar a chave. */
 export const CriarCredencialEntrada = z.object({ conector_id: ConectorIdEntrada }).strict();
 export type CriarCredencialEntrada = z.infer<typeof CriarCredencialEntrada>;
+
+/**
+ * Corpo do POST de copiar a chave ativa (ADR 0024 §1), já SEM a senha: a apps/api a separa antes (`separarSenhaDoCorpo`).
+ * Resposta: `ChaveIntegracaoCopiada` (`copiar-chave.ts`).
+ */
+export const CopiarCredencialEntrada = z.object({ conector_id: ConectorIdEntrada }).strict();
+export type CopiarCredencialEntrada = z.infer<typeof CopiarCredencialEntrada>;
 
 /** Resposta da criação: a única vez em que a chave aparece. */
 export const CredencialEntradaCriada = z
