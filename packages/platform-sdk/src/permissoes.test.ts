@@ -60,10 +60,10 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     expect(quem('cadastros.ver')).toEqual([...PERFIS]);
   });
 
-  it('RN-CORE-09: perfil fora dos 6 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
+  it('RN-CORE-09: perfil fora dos 6 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: comunicados (RN-CORE-50) e consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
     const V1: readonly Perfil[] = PERFIS_V1;
     const EXPLICITAS: Partial<Record<Perfil, readonly Acao[]>> = {
-      analista_implantacao: ['cadastros.ver'],
+      analista_implantacao: ['core.notificacao.ver', 'cadastros.ver'],
     };
     const fora = PERFIS.filter((p) => !V1.includes(p));
     expect(fora.length).toBeGreaterThan(0);
@@ -72,6 +72,11 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
       expect(EXPLICITAS[p], `perfil ${p} sem lista explícita de ações neste teste`).toBeDefined();
       expect(acoes).toEqual(EXPLICITAS[p]);
     }
+  });
+
+  it('RN-CORE-50 (T-0153): ver os comunicados da empresa e marcar como lido vale para todos os perfis, inclusive o analista de implantação', () => {
+    expect(quem('core.notificacao.ver')).toEqual([...PERFIS]);
+    expect(moduloDaAcao('core.notificacao.ver')).toBe('core');
   });
 
   it('RN-CORE-01: todo perfil tem rótulo para pessoas', () => {
