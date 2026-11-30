@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
+import { BotoesDoBloco } from './rodape-da-pagina';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -83,7 +84,7 @@ export interface Aberto { valores: ValoresFormulario; original: unknown; id: str
  */
 function BarraDoFormulario({ children }: { children: ReactNode }) {
   const rodape = useJanela()?.rodape;
-  return rodape ? createPortal(children, rodape) : <div className="barra-acoes">{children}</div>;
+  return rodape ? createPortal(children, rodape) : <BotoesDoBloco>{children}</BotoesDoBloco>;
 }
 
 /** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha pelo mesmo caminho do X e do Esc; na página, o destino do formulário. */

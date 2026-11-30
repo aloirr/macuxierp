@@ -43,8 +43,10 @@ export function TabelaVista({ colunas, linhas, vazio, acoes }: { colunas: readon
   }
   const temAcoes = cols.some((c) => c.id === '__acoes');
   const clicavel = linhas.some((l) => l.destino);
+  // Celular: a 1ª coluna e a coluna Código (quando não é a 1ª) ficam fixas; a posição do Código vai no atributo e o CSS único (globals.css) fixa a coluna.
+  const iCodigo = colunas.findIndex((c) => c.id === 'codigo' || c.id.endsWith('__codigo'));
   return (
-    <div className={temAcoes ? 'tabela-rolavel com-acoes cabeca-acoes-so-leitor' : 'tabela-rolavel'}>
+    <div className={temAcoes ? 'tabela-rolavel com-acoes cabeca-acoes-so-leitor' : 'tabela-rolavel'} {...(iCodigo > 0 ? { 'data-codigo-col': iCodigo + 1 } : {})}>
     <TabelaDensa
       colunas={cols}
       linhas={[...linhas]}
