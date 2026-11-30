@@ -186,7 +186,9 @@ describe('nota parcial e tabelas com ações (T-0021)', () => {
   });
   it('a célula de ações que contém o diálogo sobe acima das demais fixas (a cortina cobre toda a coluna)', () => {
     const css = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
-    expect(css).toMatch(/\.tabela-rolavel\.com-acoes td:last-child:has\(\.dialogo-fundo\) \{ z-index: 20; \}/);
+    expect(css).toMatch(/\.tabela-rolavel\.com-acoes td:last-child:has\(\.dialogo-fundo\)[^{]*\{ z-index: 20; \}/);
+    // T-0147 (#1132): o menu "Ações ▾" aberto sobe junto, senão a célula fixa da linha de baixo intercepta o clique
+    expect(css).toMatch(/\.tabela-rolavel\.com-acoes td:last-child:has\(\[role="menu"\]\) \{ z-index: 20; \}/);
     expect(css).toMatch(/\.dialogo-fundo \{[^}]*z-index: 10/);
   });
   it('o diálogo de itens mostra a linha de ambiente e mantém o confirmar desligado até carregar', () => {
