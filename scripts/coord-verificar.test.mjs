@@ -824,6 +824,32 @@ test('--por-commit: sem invasão → 0; commit de merge é ignorado', () => {
   assert.match(r.saida, /Resultado: OK — 2 commit\(s\) conferido\(s\), nenhuma violação/);
 });
 
+test('--por-commit: SHA exato em "donos_por_commit" da lista retroativa (no topo) é regularizado; outro SHA não', () => {
+  const dir = criarRepo();
+  const inicio = git(dir, 'rev-parse', 'HEAD').trim();
+  escrever(dir, 'modules/core/a.ts', 'varios donos\n');
+  escrever(dir, 'apps/api/x.ts', 'varios donos\n');
+  commitar(dir, 'T-0009: squash de exceção\n\nAgente: modulo-core, engenheiro-software');
+  const ruim = git(dir, 'rev-parse', 'HEAD').trim();
+  const antes = rodar(dir, ['verificar', '--por-commit', `${inicio}..HEAD`]);
+  assert.equal(antes.codigo, 2, antes.tudo);
+  const item = (sha) => ({ sha, pr: 9, motivo: 'exceção de 2 donos', autorizacao: `autorizo regularizar só o commit ${sha} do PR #9` });
+  escrever(dir, '.coord/donos.json', JSON.stringify({ ...DONOS, regras: [{ padrao: '.github/**', dono: 'alexandre' }, ...DONOS.regras] }, null, 2));
+  escrever(dir, '.github/governanca-retroativa.json', JSON.stringify({ autorizacoes: [], donos_por_commit: [item(ruim)] }));
+  commitarComo(dir, 'alexandre', 'governança: regulariza o squash');
+  const depois = rodar(dir, ['verificar', '--por-commit', `${inicio}..HEAD`]);
+  assert.equal(depois.codigo, 0, depois.tudo);
+  assert.match(blocoDoCommit(depois.saida, ruim.slice(0, 7)), /regularizado: autorização retroativa do Alexandre \(PR #9\)/);
+  const outro = 'f'.repeat(40);
+  escrever(dir, '.github/governanca-retroativa.json', JSON.stringify({ autorizacoes: [], donos_por_commit: [item(outro), { ...item(ruim), autorizacao: 'sem frase' }] }));
+  commitarComo(dir, 'alexandre', 'governança: lista sem o SHA válido');
+  const errado = rodar(dir, ['verificar', '--por-commit', `${inicio}..HEAD`]);
+  assert.equal(errado.codigo, 2, errado.tudo);
+  escrever(dir, '.github/governanca-retroativa.json', '{ quebrado');
+  commitarComo(dir, 'alexandre', 'governança: JSON quebrado');
+  assert.equal(rodar(dir, ['verificar', '--por-commit', `${inicio}..HEAD`]).codigo, 2);
+});
+
 test('--por-commit: commit sem trailer (ou agente desconhecido/ambíguo) → código 2 com a lista', () => {
   const dir = criarRepo();
   const inicio = git(dir, 'rev-parse', 'HEAD').trim();
