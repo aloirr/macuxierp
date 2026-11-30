@@ -21,6 +21,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { BancoMemoria, AuditoriaMemoria, FilaDeTrabalhosMemoria, OutboxMemoria } from '@macuxierp/platform-sdk/testes';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { EventoEmpresaAlterada } from '../contracts';
 import { abrirColunasA1 } from './colunas-a1';
 import { lerChaveA1 } from './index';
 import { LeitorPfxTls } from './leitor-pfx';
@@ -77,6 +78,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
       tx,
       request_id: 'req-1',
       agora,
+      fuso: repo.fusoTenant,
       publicar: async (e) => {
         const ev = criarEvento({ ...e, tenant_id: TENANT, ator: ADM_ID, request_id: 'req-1' }, agora);
         await outbox.gravar(tx, ev);
@@ -115,7 +117,7 @@ const corpoEmailEmUso = (): object => {
 describe('permissões por ação (RN-CORE-02, matriz do doc 03)', () => {
   it('RN-CORE-02: só o administrador edita empresa, gere usuários e troca ambiente; fiscal e faturista só veem o ambiente', async () => {
     const t = montar();
-    await expect(t.chamar('PATCH', '/empresa', { perfil: 'gerente', corpo: { razao_social: 'X Y', nome_fantasia: null, ie: null, fuso: 'America/Manaus' } })).rejects.toMatchObject({ codigo: 'PERFIL_SEM_PERMISSAO' });
+    await expect(t.chamar('PATCH', '/empresa', { perfil: 'gerente', corpo: { razao_social: 'X Y', nome_fantasia: null, ie: null } })).rejects.toMatchObject({ codigo: 'PERFIL_SEM_PERMISSAO' });
     await expect(t.chamar('GET', '/usuarios', { perfil: 'vendedor' })).rejects.toMatchObject({ status: 403 });
     await expect(t.chamar('PUT', '/ambientes-fiscais/:filial_id', { perfil: 'fiscal', params: { filial_id: FILIAL }, corpo: { ambiente: 'homologacao' } })).rejects.toMatchObject({ status: 403 });
     await expect(t.chamar('GET', '/ambientes-fiscais', { perfil: 'fiscal' })).resolves.toBeTruthy();
@@ -157,16 +159,29 @@ describe('RF-CORE-01: empresa', () => {
     const lido = (await t.chamar('GET', '/empresa')).cabecalhos?.ETag;
     expect(lido).toBe(AGORA.toISOString());
     const dep = new Date('2026-11-21T16:00:00Z');
-    const r = await t.chamar('PATCH', '/empresa', { agora: dep, corpo: { razao_social: 'Empresa Nova LTDA', nome_fantasia: 'Nova', ie: '123', fuso: 'America/Manaus', updated_at: lido } });
+    const r = await t.chamar('PATCH', '/empresa', { agora: dep, corpo: { razao_social: 'Empresa Nova LTDA', nome_fantasia: 'Nova', ie: '123', updated_at: lido } });
     expect((r.corpo as { razao_social: string }).razao_social).toBe('Empresa Nova LTDA');
     expect(t.auditoria.registros[0]).toMatchObject({ acao: 'core.empresa.alterada', entidade: 'empresa' });
     expect(t.outbox.eventos[0]).toMatchObject({ nome: 'core.empresa.alterada@1', agregado_id: TENANT });
-    await expect(t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Outra', nome_fantasia: null, ie: null, fuso: 'America/Manaus', updated_at: lido } })).rejects.toMatchObject({ status: 409 });
+    await expect(t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Outra', nome_fantasia: null, ie: null, updated_at: lido } })).rejects.toMatchObject({ status: 409 });
   });
 
-  it('RF-CORE-01: fuso inexistente é 400', async () => {
+  it('RN-CORE-52: a ficha da empresa não tem fuso: o PATCH ignora o campo e não mexe no fuso do tenant', async () => {
     const t = montar();
-    await expect(t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa X', nome_fantasia: null, ie: null, fuso: 'Marte/Olimpo' } })).rejects.toMatchObject({ status: 400 });
+    const r = await t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa X', nome_fantasia: null, ie: null, fuso: 'America/Sao_Paulo' } });
+    expect(r.corpo).not.toHaveProperty('fuso');
+    expect((await t.chamar('GET', '/empresa')).corpo).not.toHaveProperty('fuso');
+    expect(t.repo.fusoTenant).toBe('America/Manaus');
+  });
+
+  it('RN-CORE-52: o core.empresa.alterada@1 mantém o fuso no payload (sem quebra do @1), vindo do tenant, e o payload cumpre o contrato', async () => {
+    const t = montar();
+    t.repo.fusoTenant = 'America/Sao_Paulo';
+    t.repo.empresaLinha = { ...t.repo.empresaLinha!, fuso: 'Asia/Tokyo' };
+    await t.chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa X', nome_fantasia: null, ie: null } });
+    const payload = t.outbox.eventos[0]?.payload;
+    expect(payload).toMatchObject({ fuso: 'America/Sao_Paulo' });
+    expect(EventoEmpresaAlterada.safeParse(payload).success).toBe(true);
   });
 });
 
@@ -455,6 +470,15 @@ describe('RF-CORE-04: certificado A1 (ADR 0005)', () => {
     expect(JSON.stringify((await t.chamar('GET', '/certificados', {})).corpo)).toContain('"origem":"teste"');
   });
 
+  it('RN-CORE-52, RN-CORE-06: a data da mensagem sai no fuso do tenant, não no da coluna core.empresa.fuso', async () => {
+    const leitor = new LeitorFalso();
+    leitor.dados = dados({ valido_ate: new Date('2026-11-01T03:00:00Z') }); // 31/10 23h em Manaus, 01/11 12h em Tóquio
+    const t = montar(leitor);
+    t.repo.empresaLinha = { ...t.repo.empresaLinha!, fuso: 'Asia/Tokyo' };
+    const e = await regra(t.chamar('POST', '/certificados', envio(randomBytes(100))), 'RN-CORE-06');
+    expect(e.message).toBe('Certificado vencido em 31/10/2026: envie o novo');
+  });
+
   it('RN-CORE-06: vencido é 422 com "Certificado vencido em DD/MM/AAAA: envie o novo"', async () => {
     const leitor = new LeitorFalso();
     leitor.dados = dados({ valido_ate: new Date('2026-11-01T03:00:00Z') });
@@ -634,13 +658,71 @@ describe('RF-CORE-05 e RF-CORE-06: auditoria, exportação e parâmetros', () =>
     await expect(t.chamar('GET', '/auditoria', { perfil: 'gerente' })).rejects.toMatchObject({ status: 403 });
   });
 
-  it('RF-CORE-01: parâmetro grava, audita antes e depois e recusa chave inválida', async () => {
+  it('T-0152: as rotas genéricas de parâmetros saíram; só a seção Geral existe', () => {
     const t = montar();
-    await t.chamar('PUT', '/parametros/:chave', { params: { chave: 'fuso.padrao' }, corpo: { valor: 'America/Manaus' } });
-    await t.chamar('PUT', '/parametros/:chave', { params: { chave: 'fuso.padrao' }, corpo: { valor: 'America/Sao_Paulo' } });
-    expect(t.auditoria.registros[1]).toMatchObject({ antes: 'America/Manaus', depois: 'America/Sao_Paulo' });
-    expect((await t.chamar('GET', '/parametros')).corpo).toEqual({ itens: [{ chave: 'fuso.padrao', valor: 'America/Sao_Paulo' }] });
-    await expect(t.chamar('PUT', '/parametros/:chave', { params: { chave: 'Chave Ruim' }, corpo: { valor: 1 } })).rejects.toMatchObject({ status: 400 });
+    expect(t.plugin.rotas.filter((r) => r.caminho.startsWith('/parametros')).map((r) => `${r.metodo} ${r.caminho} ${r.acao}`).sort()).toEqual([
+      'GET /parametros/geral core.parametro.gerir',
+      'PUT /parametros/geral core.parametro.gerir',
+    ]);
+  });
+});
+
+describe('RN-CORE-52: Parâmetros › Geral (fuso do tenant)', () => {
+  it('RN-CORE-52: GET devolve o fuso do tenant e, sem valor gravado, o padrão de hoje', async () => {
+    const t = montar();
+    expect((await t.chamar('GET', '/parametros/geral')).corpo).toEqual({ valores: { fuso: 'America/Manaus' }, padroes: [] });
+  });
+
+  it('RN-CORE-52: PUT grava pela função do banco só no tenant, audita só o que mudou e o GET seguinte devolve o novo fuso', async () => {
+    const t = montar();
+    const r = await t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } });
+    expect(r.corpo).toEqual({ valores: { fuso: 'America/Sao_Paulo' }, padroes: [] });
+    expect(t.repo.fusoTenant).toBe('America/Sao_Paulo');
+    expect(t.auditoria.registros).toHaveLength(1);
+    expect(t.auditoria.registros[0]).toMatchObject({ acao: 'core.parametro.alterado', entidade: 'parametro', antes: { fuso: 'America/Manaus' }, depois: { fuso: 'America/Sao_Paulo' } });
+    expect((await t.chamar('GET', '/parametros/geral')).corpo).toMatchObject({ valores: { fuso: 'America/Sao_Paulo' } });
+  });
+
+  it('RN-CORE-52: PUT idêntico não grava nem audita', async () => {
+    const t = montar();
+    await t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Manaus' } });
+    expect(t.repo.gravacoesDeFuso).toBe(0);
+    expect(t.auditoria.registros).toHaveLength(0);
+  });
+
+  it('RN-CORE-52: fuso inválido é 400 e nada é gravado; campo de outro dono também', async () => {
+    const t = montar();
+    for (const fuso of ['Marte/Olimpo', 'BRT', 'GMT-4', 'america/manaus']) {
+      await expect(t.chamar('PUT', '/parametros/geral', { corpo: { fuso } })).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo', lote: 10 } })).rejects.toBeTruthy();
+    expect(t.repo.gravacoesDeFuso).toBe(0);
+    expect(t.auditoria.registros).toHaveLength(0);
+  });
+
+  it('RN-CORE-52: o fuso que o banco recusa (22023, fora do catálogo) vira 400, não 500', async () => {
+    const t = montar();
+    t.repo.fusoRecusadoPeloBanco = true;
+    await expect(t.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } })).rejects.toMatchObject({ status: 400 });
+    expect(t.auditoria.registros).toHaveLength(0);
+  });
+
+  it('RN-CORE-02, RN-CORE-52: só o administrador lê e grava; os outros perfis levam 403', async () => {
+    const t = montar();
+    for (const perfil of PERFIS.filter((p) => p !== 'administrador')) {
+      await expect(t.chamar('GET', '/parametros/geral', { perfil })).rejects.toMatchObject({ status: 403 });
+      await expect(t.chamar('PUT', '/parametros/geral', { perfil, corpo: { fuso: 'America/Sao_Paulo' } })).rejects.toMatchObject({ status: 403 });
+    }
+    expect(t.repo.gravacoesDeFuso).toBe(0);
+  });
+
+  it('RN-CORE-52: o fuso de um tenant não muda o de outro (a função do banco só enxerga o tenant da sessão)', async () => {
+    const a = montar();
+    const b = montar();
+    await a.chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Sao_Paulo' } });
+    expect(a.repo.fusoTenant).toBe('America/Sao_Paulo');
+    expect(b.repo.fusoTenant).toBe('America/Manaus');
+    expect((await b.chamar('GET', '/parametros/geral')).corpo).toMatchObject({ valores: { fuso: 'America/Manaus' } });
   });
 });
 
@@ -657,7 +739,7 @@ describe('T-0087 (RF-CORE-02/03/05): telas de usuários, perfis, licenças e aud
   const ROTAS_DA_TELA = [
     ['GET', '/usuarios'], ['GET', '/usuarios/exportar'], ['POST', '/usuarios'], ['PATCH', '/usuarios/:id'], ['DELETE', '/usuarios/:id'],
     ['POST', '/usuarios/:id/redefinir-senha'], ['GET', '/perfis'], ['GET', '/licencas'], ['GET', '/licencas/exportar'],
-    ['GET', '/auditoria'], ['GET', '/auditoria/exportar'],
+    ['GET', '/auditoria'], ['GET', '/auditoria/exportar'], ['GET', '/parametros/geral'], ['PUT', '/parametros/geral'],
   ] as const;
   const SESSAO = (perfil: Perfil, tenant = TENANT) => ({ usuario_id: ADM_ID, tenant_id: tenant, perfil, filial_ids: [FILIAL] });
 

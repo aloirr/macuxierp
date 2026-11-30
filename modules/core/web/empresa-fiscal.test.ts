@@ -4,7 +4,7 @@ import { criarClienteCore } from './cliente';
 import { formatarCnpj, quadroEmpresaFiscal } from './empresa-fiscal';
 import { PAGINAS_CORE, TEXTO_AMBIENTE_HOMOLOGACAO, paginasVisiveis } from './paginas';
 
-const EMPRESA = { id: '3f2c2d8e-5a64-4f0d-9c53-0a6d7d2b1e11', razao_social: 'Comercial Rio Negro LTDA', nome_fantasia: 'Rio Negro', cnpj: '11222333000181', ie: '041234567', fuso: 'America/Manaus', updated_at: '2026-11-24T10:00:00.000Z' };
+const EMPRESA = { id: '3f2c2d8e-5a64-4f0d-9c53-0a6d7d2b1e11', razao_social: 'Comercial Rio Negro LTDA', nome_fantasia: 'Rio Negro', cnpj: '11222333000181', ie: '041234567', updated_at: '2026-11-24T10:00:00.000Z' };
 const F1 = '22222222-2222-4222-8222-222222222222';
 const F2 = '33333333-3333-4333-8333-333333333333';
 
@@ -48,7 +48,8 @@ describe('T-0088: quadro de empresa e ambiente fiscal na tela ambiente (só exib
       ['Filial Parintins', 'Produção', 'producao'],
       ['Matriz Manaus', 'Homologação', 'homologacao'],
     ]);
-    expect(q.empresa).toMatchObject({ cnpj: '11.222.333/0001-81', razao_social: 'Comercial Rio Negro LTDA', fuso: 'America/Manaus' });
+    expect(q.empresa).toMatchObject({ cnpj: '11.222.333/0001-81', razao_social: 'Comercial Rio Negro LTDA' });
+    expect(q.empresa).not.toHaveProperty('fuso'); // RN-CORE-52: o fuso é do tenant, em Parâmetros › Geral
     expect(q.texto_homologacao).toBe(TEXTO_AMBIENTE_HOMOLOGACAO);
     const so = quadroEmpresaFiscal(EMPRESA as never, [{ filial_id: F2, ambiente: 'producao', recado_aprovacao: 'R-1' }]);
     expect(so.texto_homologacao).toBeNull();
