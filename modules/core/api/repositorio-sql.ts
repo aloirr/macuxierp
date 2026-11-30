@@ -145,9 +145,9 @@ export class RepositorioCoreSql implements RepositorioCore {
    * em `plataforma.usuario`). Idempotente. MXU21 (formato) vira 422; MXU20 (sem tenant) e MXU22 (id de outro tenant)
    * viram erro interno com texto fixo: nem nome, nem external_id, nem id saem na mensagem.
    */
-  async garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void> {
+  async garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo?: boolean }): Promise<void> {
     try {
-      await tx.consultar('SELECT plataforma.garantir_vendedor_sem_acesso($1, $2, $3, $4)', [d.id, d.nome, d.filial_id, d.external_id]);
+      await tx.consultar('SELECT plataforma.garantir_vendedor_sem_acesso($1, $2, $3, $4, $5)', [d.id, d.nome, d.filial_id, d.external_id, d.ativo ?? true]);
     } catch (e) {
       const detalhe = (e as { detail?: unknown } | null)?.detail;
       if (sqlstate(e) === '23514' && detalhe === 'MXU21') throw erros.regra('RN-CORE-46', 'Os dados do vendedor foram recusados', { vendedor: 'Dados inválidos' });
