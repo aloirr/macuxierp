@@ -50,6 +50,7 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'cadastros.carteira.transferir': 'Carteira de clientes transferida',
   'cadastros.cliente.editar': 'Cliente editado',
   'cadastros.entrada_lote.processar': 'Lote de entrada processado',
+  'cadastros.entrada.credencial.copiar': 'Chave da entrada copiada',
   'cadastros.entrada.credencial.revogar': 'Credencial de entrada revogada',
   'cadastros.estoque.movimentar': 'Estoque movimentado',
   'cadastros.external_id.trocar': 'Identificador externo trocado',
@@ -84,6 +85,8 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'faturamento.filial.configurar': 'Filial configurada para emitir',
   'faturamento.titulo.baixar': 'Título baixado',
   'faturamento.titulo.estornar': 'Título estornado',
+  'integracao-fdv.credencial.copiar': 'Chave do Macuxi FDV copiada',
+  'plataforma.superadmin.confirmar_senha_recusada': 'Confirmação de senha recusada',
 };
 export const ROTULO_ACAO_AUDITORIA_GENERICO = 'Alteração registrada';
 export const rotuloAcaoAuditoria = (acao: string): string => ROTULO_ACAO_AUDITORIA[acao] ?? ROTULO_ACAO_AUDITORIA_GENERICO;
