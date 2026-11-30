@@ -71,8 +71,9 @@ const comCredencial = {
 };
 
 describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', () => {
-  it('as entidades e o teto do lote são os do Hub na F2 (RN-INF-02): 10 cadastros, 5.000 por lote', () => {
-    expect(ENTIDADES_ENVIO_FDV).toHaveLength(10);
+  it('as entidades e o teto do lote são os do Hub na F2 (RN-INF-02): 11 cadastros com o catalogo_no depois do vendedor (T-0146), 5.000 por lote', () => {
+    expect(ENTIDADES_ENVIO_FDV).toHaveLength(11);
+    expect(ENTIDADES_ENVIO_FDV.slice(0, 3)).toEqual(['filial', 'vendedor', 'catalogo_no']);
     expect(ENTIDADES_ENVIO_FDV).not.toContain('titulo');
     expect(ENTIDADES_ENVIO_FDV).not.toContain('nota');
     expect(LIMITE_REGISTROS_LOTE_FDV).toBe(5000);
@@ -177,7 +178,7 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
       const errado = comCredencial.cadastros.map((c, i) => (i === 0 ? { ...c, lote_em_voo: 'sim' } : c));
       expect(IntegracaoFdvPlataforma.safeParse({ ...comCredencial, cadastros: errado }).success).toBe(false);
     });
-    it('cadastros: os 10 da F2, um por linha, na ordem de carga', () => {
+    it('cadastros: um por entidade da F2, um por linha, na ordem de carga', () => {
       expect(IntegracaoFdvPlataforma.safeParse({ ...semCredencial, cadastros: cadastrosPortal([]).slice(1) }).success).toBe(false);
       expect(IntegracaoFdvPlataforma.safeParse({ ...semCredencial, cadastros: cadastrosPortal([]).reverse() }).success).toBe(false);
     });
@@ -222,7 +223,7 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
       ultimo_sinal: comCredencial.ultimo_sinal,
     };
     it('aceita com e sem credencial; sem credencial tudo desligado', () => {
-      expect(StatusIntegracaoFdvTenant.parse(status).cadastros).toHaveLength(10);
+      expect(StatusIntegracaoFdvTenant.parse(status).cadastros).toHaveLength(ENTIDADES_ENVIO_FDV.length);
       const sem = { conector_id: null, ambiente: null, chave_prefixo: null, cadastros: cadastros([]), ultimo_sinal: null };
       expect(StatusIntegracaoFdvTenant.safeParse(sem).success).toBe(true);
       expect(StatusIntegracaoFdvTenant.safeParse({ ...sem, cadastros: cadastros(['filial']) }).success).toBe(false);

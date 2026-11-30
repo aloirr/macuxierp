@@ -242,6 +242,8 @@ export const CAMINHOS_INTEGRACAO_FDV_TENANT = Object.freeze({
 export const CADASTRO_ZERAR_POR_ENTIDADE_FDV = Object.freeze({
   filial: 'filial',
   vendedor: 'vendedor',
+  /** T-0146: a árvore do catálogo é dado de cadastro do produto no ERP; zera com ele. */
+  catalogo_no: 'produto',
   forma_pagamento: 'condicao_pagamento',
   prazo_pagamento: 'condicao_pagamento',
   produto: 'produto',

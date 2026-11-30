@@ -43,14 +43,15 @@ export const CABECALHO_IDEMPOTENCIA_ENTRADA = CABECALHO_IDEMPOTENCIA;
 /** Trabalho do worker que processa o lote recebido (apps/worker → cadastros). */
 export const TRABALHO_ENTRADA_LOTE = 'cadastros.entrada_lote';
 
-/** As 10 entidades da F2 do Hub (sem título e nota, que só saem do ERP). */
+/** As entidades da F2 do Hub, com o `catalogo_no` (T-0146), sem título e nota, que só saem do ERP. */
 export const ENTIDADES_ENTRADA = ENTIDADES_HUB_F2;
 export const EntidadeEntrada = z.enum(ENTIDADES_ENTRADA as unknown as [EntidadeHub, ...EntidadeHub[]]);
 
 /**
  * Payloads da entrada (T-0057, ADR 0014): os do Hub, com campos fiscais adicionais e opcionais.
  * Cadastros valida a obrigatoriedade de cada campo conforme a filial ou o produto.
- * O `hub-v1.ts` (cópia do contrato do FDV) não muda.
+ * O `hub-v1.ts` (cópia do contrato do FDV) não muda. O `catalogo_no` e os campos de catálogo do produto (T-0146) vêm do Hub
+ * com os mesmos nomes e tetos; o corte pelos tetos de negócio é o `limitarCatalogoDoProduto` (`./catalogo-produto`).
  */
 /** CRT da filial como texto (`FilialDados.crt` do cadastros): fonte única para a entrada e o cadastros (RD do corretor, D1). */
 export const CrtFilial = z.enum(['1', '2', '3', '4']);

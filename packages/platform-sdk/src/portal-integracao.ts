@@ -26,11 +26,13 @@ const Instante = z.string().datetime();
 /**
  * Entidades que o conector envia nesta fase (F2), na ordem de carga (RN-INF-02). O módulo reexporta
  * (`ENTIDADES_HUB` de `modules/integracao-fdv/contracts/hub.ts` = `[...ENTIDADES_ENVIO_FDV, ...demais]`; domínio
- * `integracao_fdv.entidade_hub` no banco).
+ * `integracao_fdv.entidade_hub` no banco). A ordem é a do `ORDEM_CARGA_ENTIDADES` do Hub do FDV: o `catalogo_no` (T-0146,
+ * FDV 40f5752) vem depois do vendedor e antes do produto, que o referencia.
  */
 export const ENTIDADES_ENVIO_FDV = [
   'filial',
   'vendedor',
+  'catalogo_no',
   'forma_pagamento',
   'prazo_pagamento',
   'produto',
@@ -207,11 +209,11 @@ export function ehMotivoSondavelFdv(motivo: string | null | undefined): boolean 
   return motivo != null && MOTIVOS_COM_SONDAGEM_FDV.has(motivo);
 }
 
-/** Os 10 cadastros da F2, um por linha, na ordem de `ENTIDADES_ENVIO_FDV` (a tela não precisa ordenar nem completar). */
+/** Um cadastro por linha para cada entidade de `ENTIDADES_ENVIO_FDV`, na mesma ordem (a tela não precisa ordenar nem completar). */
 function conferirCadastros(cadastros: readonly CadastroIntegracaoFdv[], ctx: z.RefinementCtx, ligadaEsperada?: (e: EntidadeEnvioFdv) => boolean): void {
   const ordem = cadastros.map((c) => c.entidade).join(',');
   if (ordem !== ENTIDADES_ENVIO_FDV.join(',')) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cadastros'], message: 'Um item por cadastro da F2, na ordem de carga' });
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cadastros'], message: 'Um item por cadastro de ENTIDADES_ENVIO_FDV, na ordem de carga' });
     return;
   }
   cadastros.forEach((c, i) => {
