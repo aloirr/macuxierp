@@ -406,6 +406,9 @@ export const CarteiraResultado = z.object({ lote_id: Uuid, quantidade: z.number(
 export type CarteiraResultado = z.infer<typeof CarteiraResultado>;
 export const MOVIMENTOS_CARTEIRA = ['transferir', 'acrescentar', 'retirar', 'cadastro'] as const;
 export type MovimentoDaCarteira = (typeof MOVIMENTOS_CARTEIRA)[number];
+export const ORIGENS_CARTEIRA = ['bko', 'carga', 'integracao', 'migracao'] as const;
+export const OrigemCarteira = z.enum(ORIGENS_CARTEIRA);
+export type OrigemCarteira = z.infer<typeof OrigemCarteira>;
 export const MovimentoCarteira = z.object({
   /** = `lote_id`; sem lote (carga, integração, edição do cliente), o id da linha. */
   id: Uuid,
@@ -416,7 +419,7 @@ export const MovimentoCarteira = z.object({
   para: ResumoUsuario.nullable(),
   quantidade: z.number().int().positive(),
   autor_nome: z.string().nullable(),
-  origem: z.enum(['bko', 'carga', 'integracao', 'migracao']),
+  origem: OrigemCarteira,
 });
 export type MovimentoCarteira = z.infer<typeof MovimentoCarteira>;
 export const ListaMovimentosCarteira = paginaDe(MovimentoCarteira);

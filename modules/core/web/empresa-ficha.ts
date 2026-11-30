@@ -6,10 +6,10 @@ import type { AmbienteFiscal, Empresa } from '../contracts';
 import { formatarCnpj, quadroEmpresaFiscal } from './empresa-fiscal';
 
 export interface CampoFicha {
-  nome: 'razao_social' | 'nome_fantasia' | 'cnpj' | 'ie' | 'fuso';
+  nome: 'razao_social' | 'nome_fantasia' | 'cnpj' | 'ie';
   rotulo: string;
   /** Largura na grade de 12 colunas; o campo curto (IE) fica em 1 a 2. */
-  colunas: 1 | 2 | 3 | 4;
+  colunas: 1 | 2 | 3 | 4 | 5;
   valor: string;
 }
 
@@ -21,16 +21,15 @@ export interface BlocoFicha {
 
 export function fichaEmpresa(empresa: Empresa, ambientes: readonly Pick<AmbienteFiscal, 'filial_id' | 'ambiente'>[], nomesFiliais: Readonly<Record<string, string>> = {}) {
   const quadro = quadroEmpresaFiscal(empresa, ambientes as AmbienteFiscal[], nomesFiliais);
-  // Uma linha só: 4 + 3 + 2 + 1 + 2 = 12 colunas.
+  // Uma linha só: 5 + 4 + 2 + 1 = 12 colunas. Sem o fuso: ele é do tenant e se edita em Parâmetros › Geral (RN-CORE-52, T-0152).
   const dados: BlocoFicha = {
     id: 'dados',
     titulo: 'Dados da empresa',
     campos: [
-      { nome: 'razao_social', rotulo: 'Razão social', colunas: 4, valor: empresa.razao_social },
-      { nome: 'nome_fantasia', rotulo: 'Nome fantasia', colunas: 3, valor: empresa.nome_fantasia ?? '' },
+      { nome: 'razao_social', rotulo: 'Razão social', colunas: 5, valor: empresa.razao_social },
+      { nome: 'nome_fantasia', rotulo: 'Nome fantasia', colunas: 4, valor: empresa.nome_fantasia ?? '' },
       { nome: 'cnpj', rotulo: 'CNPJ', colunas: 2, valor: formatarCnpj(empresa.cnpj) },
       { nome: 'ie', rotulo: 'IE', colunas: 1, valor: empresa.ie ?? '' },
-      { nome: 'fuso', rotulo: 'Fuso horário', colunas: 2, valor: empresa.fuso },
     ],
   };
   return {

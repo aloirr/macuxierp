@@ -1,33 +1,4 @@
-import type { Perfil } from '@macuxierp/platform-sdk';
 import { violacao, type Violacao } from './violacao';
-
-export type EscopoCarteira = { todos: true } | { todos: false; vendedor_ids: readonly string[] };
-
-/**
- * D7 (desenho T-0002): o perfil `vendedor` vê só a própria carteira (`vendedor.usuario_id = usuário`); os outros veem
- * tudo. `vendedor_ids` são os vendedores ligados ao usuário (vazio = não vê cliente nenhum).
- */
-export function escopoDaCarteira(perfil: Perfil, vendedorIdsDoUsuario: readonly string[]): EscopoCarteira {
-  return perfil === 'vendedor' ? { todos: false, vendedor_ids: vendedorIdsDoUsuario } : { todos: true };
-}
-
-export type PlanoTransferencia = { ok: true; cliente_ids: string[] } | { ok: false; violacao: Violacao };
-
-/** D7: transferência de carteira `de` → `para`, da carteira inteira ou de clientes escolhidos (que sejam de `de`). */
-export function planejarTransferencia(p: {
-  de: string;
-  para: string;
-  cliente_ids: readonly string[] | undefined;
-  carteira_de: readonly string[];
-}): PlanoTransferencia {
-  const erro = (campo: string, m: string): PlanoTransferencia => ({ ok: false, violacao: violacao('D7', campo, m) });
-  if (p.de === p.para) return erro('para', 'Origem e destino são o mesmo vendedor');
-  const ids = p.cliente_ids ? [...new Set(p.cliente_ids)] : [...p.carteira_de];
-  if (ids.length === 0) return erro('cliente_ids', 'Nenhum cliente para transferir.');
-  const dele = new Set(p.carteira_de);
-  if (ids.some((id) => !dele.has(id))) return erro('cliente_ids', 'Há cliente que não está na carteira de origem');
-  return { ok: true, cliente_ids: ids };
-}
 
 /** O que o espelho do vendedor no integracao-fdv responde sobre o `vendedor_external_id` do pré-cadastro. */
 export interface ConferenciaVendedorFdv {
@@ -90,15 +61,6 @@ export function podeMexerNaCarteira(
   return [vendedorOrigem, vendedorDestino].every((v) => v === null || equipeDoAtor.has(v));
 }
 
-export type EscopoDeLeitura = 'tudo' | 'carteira_propria' | 'equipe';
-
-/** RN-CORE-47: vendedor vê a própria carteira; gerente e supervisor, a equipe; administrador e perfis sem equipe, tudo. */
-export function escopoDeLeitura(ator: AtorCarteira): EscopoDeLeitura {
-  if (ator.perfil === 'vendedor') return 'carteira_propria';
-  if (ator.perfil === 'gerente' || ator.perfil === 'supervisor') return 'equipe';
-  return 'tudo';
-}
-
 export type MovimentoDeTroca = 'transferir' | 'acrescentar' | 'retirar';
 export type ResultadoMovimentoCarteira = { ok: true; movimento: MovimentoDeTroca } | { ok: false; violacao: Violacao };
 
@@ -126,6 +88,17 @@ export function avaliarTrocaDePerfilComCarteira(p: {
     return { ok: false, violacao: violacao('RN-CAD-21', 'perfil', 'Transfira a carteira antes de trocar o perfil.') };
   }
   return { ok: true };
+}
+
+/**
+ * RN-CAD-21: excluir ou inativar (pela projeção do usuário) um vendedor com clientes na carteira é recusado (422);
+ * a carteira é transferida antes. `excluido` escolhe o texto: exclusão ou inativação.
+ */
+export function avaliarSaidaDoVendedorComCarteira(p: { excluido: boolean; clientes_na_carteira: number }): AvaliacaoTrocaDePerfil {
+  if (p.clientes_na_carteira === 0) return { ok: true };
+  return p.excluido
+    ? { ok: false, violacao: violacao('RN-CAD-21', 'excluido', 'Transfira a carteira antes de excluir o vendedor.') }
+    : { ok: false, violacao: violacao('RN-CAD-21', 'ativo', 'Transfira a carteira antes de inativar o vendedor.') };
 }
 
 export interface ItemDeMovimento {

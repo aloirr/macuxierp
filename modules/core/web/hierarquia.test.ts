@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
+import { PERFIS, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
-import { COLUNAS_USUARIOS, linhaUsuario, paginaUsuarios } from './listas';
+import { COLUNAS_USUARIOS, VAZIO_COLUNA, gerenteDaColuna, linhaUsuario, opcoesDePerfil, opcoesDePerfilHierarquia, paginaUsuarios } from './listas';
 import {
   TEXTOS_DADOS_CADASTRAIS,
   TEXTOS_TRANSFERIR_CARTEIRA,
   acessaOSistema,
   obrigatoriosDoUsuario,
-  opcoesDePerfilHierarquia,
   opcoesDeSuperior,
   perfilPodeFicarSemAcesso,
   rotuloPerfil,
@@ -15,7 +14,7 @@ import {
   tituloTransferirCarteira,
 } from './hierarquia';
 import { superioresAceitos } from '../domain/hierarquia';
-import { PERFIS_HIERARQUIA, type PerfilHierarquia, type Usuario } from '../contracts';
+import { type Perfil, type Usuario } from '../contracts';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const SUP = { id: '22222222-2222-4222-8222-222222222222', nome: 'Sara Supervisora', external_id: null };
@@ -43,16 +42,18 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     expect(rotuloPerfil('administrativo')).toBe('Administrativo');
     expect(rotuloPerfil('vendedor')).toBe('Vendedor');
     expect(rotuloPerfil('desconhecido')).toBe('desconhecido');
-    for (const p of PERFIS_HIERARQUIA) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
+    for (const p of PERFIS) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
     expect(rotuloPerfil('analista_implantacao')).toBe('Analista de implantação');
-    expect(opcoesDePerfilHierarquia().map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo']));
+    expect(opcoesDePerfil().map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo']));
+    // Fonte única: o nome antigo é só alias da mesma função.
+    expect(opcoesDePerfilHierarquia).toBe(opcoesDePerfil);
   });
 
   it('RN-CORE-43: opcoesDeSuperior segue o domain (vendedor aceita supervisor e gerente; supervisor, gerente; os demais, nenhum)', () => {
     expect(opcoesDeSuperior('vendedor').map((o) => o.valor)).toEqual(['supervisor', 'gerente']);
     expect(opcoesDeSuperior('vendedor').map((o) => o.rotulo)).toEqual(['Supervisor', 'Gerente']);
     expect(opcoesDeSuperior('supervisor').map((o) => o.valor)).toEqual(['gerente']);
-    for (const p of PERFIS_HIERARQUIA) expect(opcoesDeSuperior(p).map((o) => o.valor)).toEqual(superioresAceitos(p as PerfilHierarquia));
+    for (const p of PERFIS) expect(opcoesDeSuperior(p).map((o) => o.valor)).toEqual(superioresAceitos(p as Perfil));
     expect(opcoesDeSuperior('gerente')).toEqual([]);
     expect(opcoesDeSuperior('administrador')).toEqual([]);
     expect(opcoesDeSuperior('perfil_que_nao_existe')).toEqual([]);
@@ -83,9 +84,14 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(linhaUsuario(vendedor, 'America/Manaus')).toMatchObject({ perfil: 'Vendedor', superior: 'Sara Supervisora', gerente: 'Gil Gerente', acessa_sistema: 'não', email: '' });
     const sup = { ...vendedor, perfil: 'supervisor', acessa_sistema: undefined, superior: GER, gerente: GER } as unknown as Usuario;
-    expect(linhaUsuario(sup, 'America/Manaus')).toMatchObject({ perfil: 'Supervisor', superior: 'Gil Gerente', acessa_sistema: 'sim' });
+    // RN-CORE-45: o gerente que já é o superior não se repete na coluna Gerente; vazio num formato só.
+    expect(linhaUsuario(sup, 'America/Manaus')).toMatchObject({ perfil: 'Supervisor', superior: 'Gil Gerente', gerente: VAZIO_COLUNA, acessa_sistema: 'sim' });
+    expect(gerenteDaColuna({ superior: SUP, gerente: GER })).toBe('Gil Gerente');
+    expect(gerenteDaColuna({ superior: null, gerente: GER })).toBe('Gil Gerente');
+    expect(gerenteDaColuna({ superior: GER, gerente: null })).toBe(VAZIO_COLUNA);
+    expect(gerenteDaColuna({})).toBe(VAZIO_COLUNA);
     const antigo = { ...vendedor, perfil: 'administrador', acessa_sistema: undefined, superior: undefined, gerente: undefined } as unknown as Usuario;
-    expect(linhaUsuario(antigo, 'America/Manaus')).toMatchObject({ superior: '', gerente: '', acessa_sistema: 'sim' });
+    expect(linhaUsuario(antigo, 'America/Manaus')).toMatchObject({ superior: VAZIO_COLUNA, gerente: VAZIO_COLUNA, acessa_sistema: 'sim' });
     expect(paraCsv(paginaUsuarios.colunas, [vendedor])).toContain('Acessa o sistema');
   });
 
@@ -100,7 +106,7 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
   it('RN-CAD-21: textos da janela Transferir carteira (destino e clientes) e do título com a quantidade', () => {
     expect(TEXTOS_TRANSFERIR_CARTEIRA.acao).toBe('Transferir carteira');
     expect(TEXTOS_TRANSFERIR_CARTEIRA.destino).toBe('Para');
-    expect(TEXTOS_TRANSFERIR_CARTEIRA.clientes).toBe('Clientes');
+    expect(Object.keys(TEXTOS_TRANSFERIR_CARTEIRA).sort()).toEqual(['acao', 'cancelar', 'confirmar', 'destino', 'destinoPlaceholder']);
     expect(tituloTransferirCarteira({ quantidade: 3, origem: 'Fulano de Tal' })).toBe('Transferir 3 clientes de Fulano de Tal para');
     expect(tituloTransferirCarteira({ quantidade: 1, origem: 'Fulano de Tal' })).toBe('Transferir 1 cliente de Fulano de Tal para');
     expect(TEXTOS_DADOS_CADASTRAIS.superior).toBe('Superior imediato');

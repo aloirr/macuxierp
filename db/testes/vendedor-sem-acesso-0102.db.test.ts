@@ -24,7 +24,11 @@ import {
 import { fixtureModulos, fixturePlataforma, novoTenant, type Tenant } from './fixture.ts';
 
 const MIGRACAO = fileURLToPath(new URL('../migrations/0102_plataforma_vendedor_sem_acesso.sql', import.meta.url));
-const ASSINATURA = 'plataforma.garantir_vendedor_sem_acesso(uuid, text, uuid, text)';
+const MIGRACAO_0104 = fileURLToPath(
+  new URL('../migrations/0104_plataforma_vendedor_sem_acesso_ativo.sql', import.meta.url),
+);
+// A 0104 troca a assinatura (acrescenta p_ativo boolean DEFAULT true); a chamada de 4 argumentos continua valendo.
+const ASSINATURA = 'plataforma.garantir_vendedor_sem_acesso(uuid, text, uuid, text, boolean)';
 const A = novoTenant('vend-0102-a');
 const B = novoTenant('vend-0102-b');
 const WORKER = (t: Tenant) => ({ papel: 'macuxierp_worker', tenant: t.id });
@@ -168,8 +172,9 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — vendedor sem acesso pela in
     );
   });
 
-  it('a 0102 roda de novo sem erro e sem ampliar nada', () => {
+  it('a 0102 (seguida da 0104) roda de novo sem erro e sem ampliar nada', () => {
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0104, 'utf8'), { transacao: true });
     const [p] = consultar<Record<string, boolean>>(
       banco.conexao,
       `SELECT has_function_privilege('macuxierp_leitura', '${ASSINATURA}', 'EXECUTE') AS leitura,

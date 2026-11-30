@@ -7,11 +7,11 @@
  */
 import { definirPaginaLista, type ColunaLista, type ValorCsv } from '@macuxierp/platform-sdk/listas';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
-import { ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { PERFIS, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { acessaOSistema, rotuloPerfil } from './hierarquia';
 import { z } from 'zod';
 import { TEXTO_SEM_PRAZO } from './textos-licenca';
-import { AuditoriaItemLista, Id, Licenca, PerfilHierarquia, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
+import { AuditoriaItemLista, Id, Licenca, Perfil, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
 
 const Instante = z.string().datetime();
 
@@ -43,6 +43,7 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'core.ambiente.trocado': 'Ambiente fiscal trocado',
   'core.exportacao.pedida': 'Exportação pedida',
   'core.parametro.gravado': 'Parâmetro gravado',
+  'core.parametro.alterado': 'Parâmetro alterado',
   'cadastros.carga.iniciar': 'Carga de dados iniciada',
   'cadastros.carga.concluir': 'Carga de dados concluída',
   'cadastros.carga.executar': 'Carga de dados executada',
@@ -122,6 +123,13 @@ export const rotuloEntidadeAuditoria = (entidade: string): string => ROTULO_ENTI
 
 const sim = (b: boolean) => (b ? 'sim' : 'não');
 
+/** Vazio das colunas Superior e Gerente da lista de usuários: texto vazio (RN-CORE-45), igual na tabela e no CSV. */
+export const VAZIO_COLUNA = '';
+
+/** RN-CORE-45: o gerente da coluna; vazio quando não há ou quando o gerente já é o superior (a mesma pessoa não aparece nas duas colunas). */
+export const gerenteDaColuna = (u: Pick<Usuario, 'superior' | 'gerente'>): string =>
+  !u.gerente || u.gerente.id === u.superior?.id ? VAZIO_COLUNA : u.gerente.nome;
+
 /**
  * Coluna do core com o tipo da `TabelaDensa` (o `ColunaLista` do sdk ainda não tem `tipo`). MC-0201: `data` = instante ISO
  * exibido no fuso do tenant (`linhaDe`); o texto fixo da coluna ("Nunca entrou") sai como veio.
@@ -132,10 +140,11 @@ export const COLUNAS_USUARIOS: readonly ColunaCore<Usuario>[] = [
   { id: 'nome', titulo: 'Nome', valor: (u) => u.nome },
   { id: 'email', titulo: 'E-mail', valor: (u) => u.email },
   { id: 'perfil', titulo: 'Perfil', valor: (u) => rotuloPerfil(u.perfil) },
-  // RN-CORE-43/45: superior imediato e gerente herdado (só leitura); vazio quando não há, sem texto de enchimento.
-  { id: 'superior', titulo: 'Superior', valor: (u) => u.superior?.nome ?? '' },
-  { id: 'gerente', titulo: 'Gerente', valor: (u) => u.gerente?.nome ?? '' },
-  // RN-CORE-46: ausente = acessa.
+  // RN-CORE-43/45: superior imediato e gerente herdado (só leitura). Um formato só para o vazio (VAZIO_COLUNA, sem texto de
+  // enchimento); o gerente que já é o superior não se repete na coluna Gerente.
+  { id: 'superior', titulo: 'Superior', valor: (u) => u.superior?.nome ?? VAZIO_COLUNA },
+  { id: 'gerente', titulo: 'Gerente', valor: (u) => gerenteDaColuna(u) },
+  // RN-CORE-46: ausente = acessa; a coluna nunca fica vazia (sim ou não).
   { id: 'acessa_sistema', titulo: 'Acessa o sistema', valor: (u) => sim(acessaOSistema(u)) },
   { id: 'situacao', titulo: 'Situação', tipo: 'status', valor: (u) => ROTULOS_SITUACAO_USUARIO[u.situacao] },
   { id: 'ultimo_acesso_em', titulo: 'Último acesso', tipo: 'data', valor: (u) => u.ultimo_acesso_em ?? 'Nunca entrou' },
@@ -169,7 +178,7 @@ export const paginaUsuarios = definirPaginaLista({
   busca: true,
   inativos: true,
   // ADR 0025: os mesmos filtros que a consulta da API aceita (`ListaUsuariosConsulta`); na URL, `acessa_sistema` é "true" ou "false".
-  filtros: { perfil: PerfilHierarquia.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
+  filtros: { perfil: Perfil.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
   colunas: COLUNAS_USUARIOS,
   csv: { arquivo: 'usuarios.csv' },
   vazio: { semFiltro: 'Nenhum usuário cadastrado.', comFiltro: 'Nenhum usuário com estes filtros.' },
@@ -204,9 +213,12 @@ export const linhaUsuario = (u: Usuario, fuso: string) => linhaDe(COLUNAS_USUARI
 export const linhaLicenca = (l: Licenca, fuso: string) => linhaDe(COLUNAS_LICENCAS, l, fuso);
 export const linhaAuditoria = (a: AuditoriaItemLista, fuso: string) => linhaDe(COLUNAS_AUDITORIA, a, fuso);
 
-/** Opções do seletor de perfil do formulário de usuário (a validação é a do contrato `UsuarioCriar`/`UsuarioEditar`). */
-export const opcoesDePerfil = (perfis: readonly Perfil[]): readonly { valor: Perfil; rotulo: string }[] =>
+/** Opções do seletor de perfil do formulário de usuário (a validação é a do contrato `UsuarioCriar`/`UsuarioEditar`); sem argumento, os perfis da hierarquia. Fonte única. */
+export const opcoesDePerfil = (perfis: readonly Perfil[] = PERFIS): readonly { valor: Perfil; rotulo: string }[] =>
   perfis.map((valor) => ({ valor, rotulo: ROTULOS_PERFIL[valor] ?? valor }));
+
+/** Alias de `opcoesDePerfil` para o `apps/web` (`lib/telas/usuario-janela.ts` ainda importa este nome); sai quando o apps/web trocar o import. */
+export const opcoesDePerfilHierarquia = opcoesDePerfil;
 
 /** RN-CORE-10: a senha provisória (criar e redefinir) aparece uma única vez e obriga a troca no primeiro acesso. */
 export const AVISO_SENHA_PROVISORIA = 'Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.';

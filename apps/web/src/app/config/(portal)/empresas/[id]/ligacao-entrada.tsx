@@ -8,7 +8,9 @@ import { LIGACAO_ENTRADA, fichaEntrada } from '@/lib/config/ligacoes';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 import * as T from '@/lib/config/entrada-textos';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
-import { gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
+import { copiarChaveEntradaAcao, gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
+import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
+import { CopiarChave } from './copiar-chave';
 
 /**
  * Ligação "Sistema do cliente → ERP" da aba Integração (v0.3.24, docs/design/integracao-duas-ligacoes; era o bloco "Integração via
@@ -16,7 +18,7 @@ import { gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-clie
  * Trocar chave / Revogar chave. Os lotes recebidos foram para a aba Dados ("Cadastros recebidos", RD-1103).
  * A chave nova só vive no estado do diálogo (`EstadoChave`): sem URL, armazenamento nem log; fechar a descarta.
  */
-export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** A tabela "Cadastros recebidos", entre a ficha e a barra. */ corpo?: ReactNode }) {
+export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null, podeCopiar = false }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean; /** A tabela "Cadastros recebidos", entre a ficha e a barra. */ corpo?: ReactNode }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [chave, despachar] = useReducer(reduzirChave, undefined, estadoDaChave);
@@ -64,7 +66,10 @@ export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null }: { empre
   return (
     <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha}>
       {ficha ? (
-        <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} />
+        <>
+          <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} />
+          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} />}
+        </>
       ) : (
         <form id={`${idCodigo}-form`} noValidate className="formulario" onSubmit={(ev) => { ev.preventDefault(); gerar(); }}>
           <label className="campo campo-curto">

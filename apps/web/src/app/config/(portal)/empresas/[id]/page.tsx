@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { codigoExibido, destinoErroEmpresa, lerApoio, textoCriadaEm } from '@/lib/config/empresa';
 import { lerEmpresa, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
+import { ehAdministrador } from '@/lib/config/acesso';
 import { lerCargas } from '@/lib/config/cargas-api';
 import { lerEntrada } from '@/lib/config/entrada-api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
@@ -22,7 +23,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   // Config v4: duas abas, Empresa e Integrações. 'dados' e 'cargas' (nomes antigos) abrem Integrações, que agora traz os cadastros.
   const naIntegracao = aba === 'integracao' || aba === 'dados' || aba === 'cargas';
   const token = await exigirTokenConfig();
-  await exigirPermissaoConfig('plataforma.empresas', token);
+  const eu = await exigirPermissaoConfig('plataforma.empresas', token);
   let empresa;
   try {
     empresa = await lerEmpresa(token, id);
@@ -71,7 +72,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         <a href={`${base}?aba=integracao`} aria-current={naIntegracao ? 'page' : undefined}>Integrações</a>
       </nav>
       {naIntegracao ? (
-        <AbaIntegracao empresaId={empresa.id} fuso={empresa.fuso} entrada={entrada} cargas={cargas} />
+        <AbaIntegracao empresaId={empresa.id} fuso={empresa.fuso} entrada={entrada} cargas={cargas} podeCopiar={ehAdministrador(eu.superadmin.perfil)} />
       ) : (
         <PainelEmpresa
           empresa={empresa}

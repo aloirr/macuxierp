@@ -27,6 +27,7 @@ import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../a
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
 import { ROTAS_NOTIFICACOES, ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
+import { ROTAS_CARTEIRA } from '../../../modules/cadastros/contracts/index';
 import { API_REGRA } from '../../../apps/web/src/lib/telas/fiscal';
 import { PAGINAS_REGISTRADAS } from '../../../apps/web/src/lib/paginas';
 import { telaDaRota } from '../../../apps/web/src/lib/telas';
@@ -147,10 +148,12 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/components/descritor/lista-generica.tsx :: tela.pagina.api': 'lista da tela (TelaLista.pagina.api)',
   // T-0150: as fontes dos filtros, dos formulários e da grade de preços saíram de lista-generica, tela-generica e itens-preco para o
   // opcoes-servidor (lista curta até 200 e rótulos por `?ids=`); produto e cliente passam a ser buscados pela Server Action acoes-busca.
-  'apps/web/src/lib/descritor/opcoes-servidor.ts :: urlDaFonte(fonte)': 'fontes dos filtros, dos formulários e da grade de preços (TelaLista.filtrosTela[].fonte, campos[].fonte, itens.fonte; T-0150; urlDaFonte desde a T-0151)',
+  // T-0151: urlDaFonte aceita o `?perfil=` do resumo de usuários do core (fonte do Superior).
+  'apps/web/src/lib/descritor/opcoes-servidor.ts :: urlDaFonte(fonte)': 'fontes dos filtros, dos formulários e da grade de preços (TelaLista.filtrosTela[].fonte, campos[].fonte, itens.fonte; T-0150, urlDaFonte T-0151)',
   'apps/web/src/lib/descritor/opcoes-servidor.ts :: caminho': 'rótulos por id das fontes (`<fonte>?ids=a,b&limite=N`, caminhosPorIds; T-0150)',
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/acoes-busca.ts :: caminho': 'sugestões do seletor com busca (`<fonte>?busca=<texto>&limite=20`, caminhoDaBusca, só produtos e clientes; T-0150)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.api(id)': 'detalhe (TelaDetalhe.api)',
+  'apps/web/src/components/usuarios/janela-do-usuario.tsx :: urlDaFonte(fonte)': 'fontes da janela do usuário (campos[].fonte: Superior pelo resumo de usuários, T-0151)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.edicao.ler(id)': 'registro da edição (TelaFormulario.edicao.ler, v0.3.28)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.motivosApi': 'catálogo de motivos (TelaDetalhe.motivosApi)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.eventosApi(id)': 'histórico (TelaDetalhe.eventosApi)',
@@ -240,18 +243,36 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `log da carga na aba Integração (${e})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log.replace(':entidade', e)}` })),
   { origem: 'aba Cargas do /config', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.situacao}` },
   ...ENTIDADES_CARGA_PORTAL.map((c) => ({ origem: `modelo da carga (${c})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_CARGAS_PLATAFORMA.modelo.replace(':cadastro', c)}` })),
+  // T-0151 (ADR 0025): as leituras da hierarquia e da carteira que a aba Carteira, o "Transferir carteira" e o cadastro do usuário
+  // chamam. Entram aqui pelo contrato (ROTAS_CARTEIRA do cadastros) antes da tela, para a lista não depender do PR do web.
+  { origem: 'carteira do usuário (ROTAS_CARTEIRA.listar, T-0151)', caminho: ROTAS_CARTEIRA.listar },
+  { origem: 'resumo da carteira (ROTAS_CARTEIRA.resumo, T-0151)', caminho: ROTAS_CARTEIRA.resumo },
+  { origem: 'histórico da carteira (ROTAS_CARTEIRA.historico, T-0151)', caminho: ROTAS_CARTEIRA.historico },
+  // O core não exporta constante destas três (modules/core/api/rotas.ts, #1172): o caminho segue o da rota, com o prefixo do módulo.
+  { origem: 'seletor de vendedor (GET /v1/core/usuarios/resumo, RN-CORE-47, T-0151)', caminho: '/v1/core/usuarios/resumo' },
+  { origem: 'usuário aberto na janela (GET /v1/core/usuarios/:id, T-0151)', caminho: '/v1/core/usuarios/:id' },
+  { origem: 'superiores válidos do usuário (RN-CORE-43, T-0151)', caminho: '/v1/core/usuarios/:id/superiores-validos' },
+  { origem: 'histórico do superior do usuário (RN-CORE-43, T-0151)', caminho: '/v1/core/usuarios/:id/historico-superior' },
   // T-0153: o sino do BKO e a tela Notificações do /config leem do contrato (a API já está no main). Vêm daqui, e não só da
   // varredura, para o fumaca-rotas.json ser o mesmo antes e depois do PR do shell (engenheiro-apps).
   { origem: 'sino e lista de notificações do BKO (ROTAS_NOTIFICACOES.listar, T-0153)', caminho: ROTAS_NOTIFICACOES.listar.caminho },
   { origem: 'publicações de notificação do /config (ROTAS_NOTIFICACOES.publicacoes, T-0153)', caminho: ROTAS_NOTIFICACOES.publicacoes.caminho },
 ];
 
+/**
+ * T-0151: a tela "Equipe e carteira" (`/cadastros/equipe`) sai do web e o fim-equipe do cadastros tira as rotas dela. Os GETs
+ * que só ela chama ficam OPCIONAIS: saem do JSON da fumaça de produção nos dois estados (com e sem a tela) e, enquanto o web
+ * ainda os chamar, continuam na fumaça da API real abaixo (a lista `CASOS` vem da varredura de agora).
+ */
+const OPCIONAIS_EQUIPE: ReadonlySet<string> = new Set(['/v1/cadastros/vendedores', '/v1/cadastros/vendedores/:id', '/v1/cadastros/vendedores/exportar']);
+
 // ---------------------------------------------------------------- 3. a lista
 
 const VARREDURA = varrer();
 const GETS = new Map<string, string>();
 for (const g of [...VARREDURA.literais, ...GETS_ESTRUTURADOS()]) {
-  const c = g.caminho.split(ID_DA_TELA).join(ID).replace(/:[a-z_]*id\b/g, ID);
+  // A consulta (`?perfil=supervisor` da fonte do Superior, T-0151) não é rota: a fumaça chama o caminho.
+  const c = g.caminho.split('?')[0]!.split(ID_DA_TELA).join(ID).replace(/:[a-z_]*id\b/g, ID);
   if (!GETS.has(c)) GETS.set(c, g.origem);
 }
 const CASOS = [...GETS].sort(([a], [b]) => a.localeCompare(b)).map(([caminho, origem]) => ({ caminho, origem }));
@@ -284,7 +305,7 @@ function origemDe(caminho: string): Origem | undefined {
   if (CAMINHOS.has(lista)) return { tipo: 'lista', de: `GET ${lista}`, campo: 'itens[0].id' };
   return { tipo: 'ficticio' };
 }
-const ROTAS_DO_JSON = CASOS.map(({ caminho }) => {
+const ROTAS_DO_JSON = CASOS.filter(({ caminho }) => !OPCIONAIS_EQUIPE.has(caminho)).map(({ caminho }) => {
   const origem = origemDe(caminho);
   return {
     metodo: 'GET',
@@ -319,7 +340,7 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
     const entraNaT0140B = 'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria';
     // T-0152: os parâmetros por seção entram com o PR do engenheiro-apps (apps/web/src/lib/parametros-bloco.ts); até o merge dele, o fonte não os chama.
     const entraNaT0152 = 'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)';
-    const opcionais = new Set([entraNaT0140B, entraNaT0152]);
+    const opcionais = new Set<string>([entraNaT0140B, entraNaT0152]);
     const dinamicas = [...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110);
     const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => !opcionais.has(c) || dinamicas.includes(c));
     expect(dinamicas.sort()).toEqual(classificadas.sort());

@@ -3,7 +3,7 @@
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  * JSON em snake_case, igual às colunas (desenho T-0002, seção 3).
  */
-import { Cnpj, ConsultaLista, EmailUsuario, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
+import { Cnpj, ConsultaLista, EmailUsuario, FUSO_PADRAO, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { FORMATO_FICHA } from './ficha-receita';
 import { MENSAGEM_FILIAL_DO_USUARIO, SituacaoUsuario } from './usuarios-config';
@@ -21,16 +21,11 @@ const Instante = z.string().datetime();
 export const Perfil = z.enum(PERFIS);
 export type Perfil = z.infer<typeof Perfil>;
 
-/**
- * ADR 0025 (T-0151): perfis com os dois novos. // T-0151: trocar por PERFIS_V1 quando o SDK entrar
- * (então `Perfil` já os traz e este enum vira alias).
- */
-export const PERFIS_HIERARQUIA = ['administrador', 'gerente', 'supervisor', 'faturista', 'fiscal', 'vendedor', 'administrativo', 'leitura', 'analista_implantacao'] as const;
-export const PerfilHierarquia = z.enum(PERFIS_HIERARQUIA);
-export type PerfilHierarquia = z.infer<typeof PerfilHierarquia>;
+/** @deprecated use Perfil (cadastros e pedido migram no passo seguinte da T-0151). */
+export type PerfilHierarquia = Perfil;
 
 /** RN-CORE-43 (ADR 0025): nível 1 = vendedor e demais, 2 = supervisor, 3 = gerente, null = sem superior. */
-export const NIVEL_HIERARQUIA: Readonly<Record<PerfilHierarquia, 1 | 2 | 3 | null>> = {
+export const NIVEL_HIERARQUIA: Readonly<Record<Perfil, 1 | 2 | 3 | null>> = {
   vendedor: 1, administrativo: 1, faturista: 1, fiscal: 1, leitura: 1, supervisor: 2, gerente: 3, administrador: null, analista_implantacao: null,
 };
 /** RN-CORE-46: só estes perfis podem ficar sem acesso ao sistema. */
@@ -58,23 +53,25 @@ export const Empresa = z.object({
   nome_fantasia: z.string().max(FORMATO_FICHA.max.razao).nullable(),
   cnpj: Cnpj,
   ie: z.string().max(14).nullable(),
-  fuso: z.string().default('America/Manaus'),
   updated_at: Instante,
 });
 export type Empresa = z.infer<typeof Empresa>;
 
-/** O CNPJ da empresa não muda por aqui: ele amarra a raiz do A1 (D4). `updated_at` é o token de concorrência. */
+/**
+ * O CNPJ da empresa não muda por aqui: ele amarra a raiz do A1 (D4). `updated_at` é o token de concorrência. O fuso não é da
+ * empresa: é do tenant e se edita em Parâmetros › Geral (RN-CORE-52, T-0152).
+ */
 export const EmpresaEditar = z.object({
   razao_social: z.string().trim().min(2).max(FORMATO_FICHA.max.razao),
   nome_fantasia: z.string().trim().max(FORMATO_FICHA.max.razao).nullable(),
   ie: z.string().trim().max(14).nullable(),
-  fuso: z.string().min(3).max(60),
   updated_at: Instante.optional(),
 });
 export type EmpresaEditar = z.infer<typeof EmpresaEditar>;
 
 export * from './ficha-receita';
 export * from './usuarios-config';
+export * from './escopo-hierarquia';
 
 // Usuários (RF-CORE-02)
 export const Usuario = z.object({
@@ -82,7 +79,7 @@ export const Usuario = z.object({
   nome: z.string().min(2).max(80),
   /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
   email: z.string().email().nullable(),
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
   /** ADR 0025, RN-CORE-46: ausente = acessa (resposta antiga). */
@@ -107,7 +104,7 @@ export type Usuario = z.infer<typeof Usuario>;
 export const UsuarioCriarCorpo = z.object({
   nome: z.string().trim().min(2).max(80),
   email: EmailUsuario.optional(),
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   filial_ids: z.array(Id).default([]),
   external_id: z.string().max(64).optional(),
   /** ADR 0025: ausente = acessa e sem superior (aditivo, sem quebrar o cliente de hoje); o domain recusa acessa_sistema sem e-mail (RN-CORE-46). */
@@ -120,7 +117,7 @@ export type UsuarioCriar = z.infer<typeof UsuarioCriar>;
 
 const camposUsuarioEditar = {
   nome: z.string().trim().min(2).max(80),
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
   acessa_sistema: z.boolean(),
@@ -145,7 +142,7 @@ export type SenhaProvisoria = z.infer<typeof SenhaProvisoria>;
 
 /** ADR 0025: a lista aceita `perfil`, `superior_id` e `acessa_sistema` além da consulta padrão do SDK (T-0152 lista vendedores). */
 export const ListaUsuariosConsulta = ListaConsulta.extend({
-  perfil: PerfilHierarquia.optional(),
+  perfil: Perfil.optional(),
   superior_id: Id.optional(),
   acessa_sistema: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });
@@ -239,11 +236,12 @@ export type Exportacao = z.infer<typeof Exportacao>;
 /** Tipo do trabalho que o worker executa (`plataforma.trabalho`); payload `{ exportacao_id }`. */
 export const TRABALHO_EXPORTAR = 'core.exportar_dados' as const;
 
-// Parâmetros do tenant
-export const ParametroChave = z.string().regex(/^[a-z][a-z0-9_.]{1,79}$/);
-export const Parametro = z.object({ chave: ParametroChave, valor: z.unknown() });
-export type Parametro = z.infer<typeof Parametro>;
-export const ParametroGravar = z.object({ valor: z.unknown().refine((v) => v !== undefined, 'valor obrigatório') });
+// Parâmetros › Geral (T-0152, ADR 0026): `GET/PUT /v1/core/parametros/geral`. O padrão de cada campo é o comportamento de hoje.
+export const ParametrosGeral = z.object({
+  /** RN-CORE-52: fuso IANA único do tenant (`plataforma.tenant.fuso`), lido por todos na hora do uso. */
+  fuso: z.string().trim().min(3).max(60).default(FUSO_PADRAO),
+});
+export type ParametrosGeral = z.infer<typeof ParametrosGeral>;
 
 // Eventos publicados (payload completo, `.coord/contratos/eventos.md`; nunca nome, e-mail, .pfx nem senha)
 export const EVENTO_EMPRESA = 'core.empresa.alterada@1' as const;
@@ -251,7 +249,12 @@ export const EVENTO_USUARIO = 'core.usuario.alterado@1' as const;
 export const EVENTO_CERTIFICADO = 'core.certificado.alterado@1' as const;
 export const EVENTO_AMBIENTE = 'core.ambiente_fiscal.alterado@1' as const;
 
-export const EventoEmpresaAlterada = Empresa;
+/**
+ * `fuso` continua no payload do @1 (tirar o campo seria mudança incompatível, regra 3): vem do fuso do tenant
+ * (`plataforma.tenant.fuso`, RN-CORE-52), não mais da empresa. Sem valor, o padrão de hoje.
+ */
+export const EventoEmpresaAlterada = Empresa.extend({ fuso: z.string().default(FUSO_PADRAO) });
+export type EventoEmpresaAlterada = z.infer<typeof EventoEmpresaAlterada>;
 export const EventoUsuarioAlterado = z.object({
   id: Id,
   perfil: Perfil,
@@ -267,7 +270,7 @@ export const HistoricoSuperiorItem = z.object({
   id: Id,
   superior_de: ResumoUsuario.nullable(),
   superior_para: ResumoUsuario.nullable(),
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   alterado_em: Instante,
   alterado_por_nome: z.string().nullable(),
 });
@@ -279,7 +282,7 @@ export type ListaHistoricoSuperior = z.infer<typeof ListaHistoricoSuperior>;
 export const UsuarioResumoItem = z.object({
   id: Id,
   nome: z.string(),
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   acessa_sistema: z.boolean(),
   situacao: SituacaoUsuario,
 });
@@ -287,20 +290,20 @@ export type UsuarioResumoItem = z.infer<typeof UsuarioResumoItem>;
 export const ListaUsuariosResumo = paginaDe(UsuarioResumoItem);
 export type ListaUsuariosResumo = z.infer<typeof ListaUsuariosResumo>;
 export const UsuariosResumoConsulta = ListaConsulta.pick({ limite: true, cursor: true, busca: true }).extend({
-  perfil: PerfilHierarquia.optional(),
+  perfil: Perfil.optional(),
   acessa_sistema: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });
 export type UsuariosResumoConsulta = z.infer<typeof UsuariosResumoConsulta>;
 /** `perfil` opcional: o perfil que o formulário está prestes a gravar (senão, o do usuário). */
-export const SuperioresValidosConsulta = z.object({ perfil: PerfilHierarquia.optional() });
+export const SuperioresValidosConsulta = z.object({ perfil: Perfil.optional() });
 
 /** Superiores que o seletor pode oferecer para o usuário (RN-CORE-43). */
-export const ListaSuperioresValidos = z.object({ itens: z.array(ResumoUsuario.extend({ perfil: PerfilHierarquia })) });
+export const ListaSuperioresValidos = z.object({ itens: z.array(ResumoUsuario.extend({ perfil: Perfil })) });
 export type ListaSuperioresValidos = z.infer<typeof ListaSuperioresValidos>;
 
 export const HierarquiaDoUsuario = z.object({
   usuario_id: Id,
-  perfil: PerfilHierarquia,
+  perfil: Perfil,
   superior_id: Id.nullable(),
   supervisor_id: Id.nullable(),
   gerente_id: Id.nullable(),
@@ -314,11 +317,11 @@ export type EscopoDaEquipe = { tipo: 'tudo' } | { tipo: 'equipe'; ids: string[] 
 export interface PortaHierarquia {
   hierarquiaDe(usuario_id: string): Promise<HierarquiaDoUsuario | null>;
   /** Ids vivos abaixo do usuário (diretos e indiretos); filtro opcional por perfil. Escopo do supervisor. */
-  subordinados(usuario_id: string, perfil?: PerfilHierarquia): Promise<string[]>;
+  subordinados(usuario_id: string, perfil?: Perfil): Promise<string[]>;
   resumos(ids: readonly string[]): Promise<ResumoUsuario[]>;
   /** RN-CORE-47: o escopo do ator (administrador e perfis sem equipe = tudo; gerente e supervisor = a equipe; vendedor = própria). */
   // T-0151: obrigatório depois que pedido e cadastros consumirem
-  escopoDe?(ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe>;
+  escopoDe?(ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe>;
   /** RN-CORE-46: cria (ou devolve) o usuário vendedor sem acesso com o id dado (= id do vendedor). Idempotente. */
   garantirVendedorSemAcesso(dados: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
 }
@@ -326,8 +329,8 @@ export interface PortaHierarquia {
 /** Ouvinte síncrono, na mesma transação, de todo usuário gravado (a projeção do vendedor no cadastros). */
 export const UsuarioGravado = z.object({
   id: Id,
-  perfil: PerfilHierarquia,
-  perfil_anterior: PerfilHierarquia.nullable(),
+  perfil: Perfil,
+  perfil_anterior: Perfil.nullable(),
   nome: z.string(),
   filial_ids: z.array(Id),
   ativo: z.boolean(),

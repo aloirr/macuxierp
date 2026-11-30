@@ -10,7 +10,7 @@ import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import {
   ClienteDados, CondicaoPagamentoDados, classeForma, EnderecoCliente, FilialDados, ProdutoDados, TabelaPrecoDados, UnidadeDados, VendedorDados,
   type CondicaoPagamento, type EntidadeCarga, type LinhaCliente, type LinhaCondicaoPagamento, type LinhaEstoque, type LinhaFilial,
-  type LinhaCatalogoNo, type LinhaPreco, type LinhaProduto, type LinhaProdutoUnidade, type LinhaVendedor, type LinhasCarga,
+  type LinhaCatalogoNo, type OrigemCarteira, type LinhaPreco, type LinhaProduto, type LinhaProdutoUnidade, type LinhaVendedor, type LinhasCarga,
 } from '../contracts';
 import {
   ajusteDeCarga, bloqueiosDeInativacao, dadosDaForma as dadosFormaDoLote, descontoNaCargaDoPreco, completarParcelasCartao, completarPrazoMedio, derivarParcelasCartao, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_SO_ADMINISTRADOR, camposAlterados, erroDeViolacao, erroLinha, errosDeZod, prepararCriacao, prepararEnderecoNovo, somarSaldos, validarDocumentoCliente,
@@ -69,7 +69,7 @@ export interface Estado {
   /** ADR 0025 §5.3: o vendedor novo vira usuário sem acesso (RN-CORE-46) pela porta do core, antes de gravar. Ausente = como antes. */
   hierarquia?: PortaHierarquia;
   /** Origem do histórico da carteira (`app.carteira_origem`): a carga de CSV é `carga`; a entrada do Hub (0071) é `integracao`. */
-  origemCarteira?: 'carga' | 'integracao';
+  origemCarteira?: OrigemCarteira;
 }
 
 export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'> & Partial<Pick<Estado, 'hierarquia' | 'origemCarteira'>>): Estado => ({

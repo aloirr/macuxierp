@@ -36,7 +36,7 @@ describe('menu da Config (T-0140)', () => {
     expect(abertosDoAtivo('/config/acesso/auditoria')).toEqual(['acesso']);
   });
   it('todo href do menu tem tela (sem item órfão), com Acesso depois de Empresas e Integrações', () => {
-    expect(hrefsConfig()).toEqual(['/config', '/config/integracoes/fdv', '/config/acesso', '/config/acesso/auditoria']);
+    expect(hrefsConfig()).toEqual(['/config', '/config/notificacoes', '/config/integracoes/fdv', '/config/acesso', '/config/acesso/auditoria']);
     expect(GRUPOS_CONFIG[0]!.subgrupos[0]!.rotulo).toBe('Macuxi FDV');
     expect(GRUPO_ACESSO.itens).toEqual([ITEM_USUARIOS, ITEM_AUDITORIA]);
     expect(ITEM_USUARIOS).toEqual({ rotulo: 'Usuários', href: '/config/acesso' });

@@ -1,36 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  avaliarTrocaDePerfilComCarteira, escopoDaCarteira, escopoDeLeitura, movimentoDaTroca, planejarMovimentoCarteira, podeMexerNaCarteira, planejarTransferencia, vendedorExternoFdv, vincularVendedorFdv,
+  avaliarTrocaDePerfilComCarteira, avaliarSaidaDoVendedorComCarteira, movimentoDaTroca, planejarMovimentoCarteira, podeMexerNaCarteira, vendedorExternoFdv, vincularVendedorFdv,
 } from './carteira';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C1 = '00000000-0000-4000-8000-0000000000c1';
 const C2 = '00000000-0000-4000-8000-0000000000c2';
-
-describe('carteira', () => {
-  it('D7: o vendedor vê só a própria carteira; sem cadastro de vendedor não vê ninguém', () => {
-    expect(escopoDaCarteira('vendedor', [A])).toEqual({ todos: false, vendedor_ids: [A] });
-    expect(escopoDaCarteira('vendedor', [])).toEqual({ todos: false, vendedor_ids: [] });
-  });
-  it('D7: os demais perfis veem a carteira toda', () => {
-    for (const p of ['administrador', 'gerente', 'faturista', 'fiscal', 'leitura'] as const) {
-      expect(escopoDaCarteira(p, [])).toEqual({ todos: true });
-    }
-  });
-  it('D7: transfere a carteira inteira quando não há lista', () => {
-    expect(planejarTransferencia({ de: A, para: B, cliente_ids: undefined, carteira_de: [C1, C2] })).toEqual({ ok: true, cliente_ids: [C1, C2] });
-  });
-  it('D7: transfere só os clientes pedidos, se estiverem na carteira de origem', () => {
-    expect(planejarTransferencia({ de: A, para: B, cliente_ids: [C2], carteira_de: [C1, C2] })).toEqual({ ok: true, cliente_ids: [C2] });
-    const r = planejarTransferencia({ de: A, para: B, cliente_ids: [C1], carteira_de: [C2] });
-    expect(r.ok).toBe(false);
-  });
-  it('D7: origem igual ao destino ou carteira vazia é recusado', () => {
-    expect(planejarTransferencia({ de: A, para: A, cliente_ids: undefined, carteira_de: [C1] }).ok).toBe(false);
-    expect(planejarTransferencia({ de: A, para: B, cliente_ids: undefined, carteira_de: [] }).ok).toBe(false);
-  });
-});
 
 describe('carteira do cliente vindo do FDV (T-0105 item 2)', () => {
   const ativo = { inativo: false };
@@ -84,14 +60,6 @@ describe('hierarquia da carteira (ADR 0025)', () => {
     for (const perfil of ['vendedor', 'faturista', 'fiscal', 'administrativo', 'leitura']) {
       expect(podeMexerNaCarteira({ id: 'x', perfil }, equipe, A, B)).toBe(false);
     }
-  });
-  it('RN-CORE-47: administrador e perfis sem equipe veem tudo; vendedor, a própria carteira; gerente e supervisor, a equipe', () => {
-    for (const perfil of ['administrador', 'faturista', 'fiscal', 'administrativo', 'leitura']) {
-      expect(escopoDeLeitura({ id: 'x', perfil })).toBe('tudo');
-    }
-    expect(escopoDeLeitura({ id: 'x', perfil: 'vendedor' })).toBe('carteira_propria');
-    expect(escopoDeLeitura(ger)).toBe('equipe');
-    expect(escopoDeLeitura(sup)).toBe('equipe');
   });
   it('RN-CAD-21: o movimento sai de (de, para): acrescentar, retirar ou transferir; de igual a para é recusado', () => {
     expect(movimentoDaTroca(null, B)).toEqual({ ok: true, movimento: 'acrescentar' });
@@ -148,5 +116,20 @@ describe('plano do movimento da carteira (ADR 0025 §5.3.1, RN-CAD-21)', () => {
   });
   it('RN-CAD-21: acrescentar cliente inexistente é recusado', () => {
     expect(planejarMovimentoCarteira({ ...base, movimento: 'acrescentar', cliente_ids: ['nao-existe'] })).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'cliente_ids' } });
+  });
+});
+
+describe('RN-CAD-21: excluir ou inativar vendedor com carteira', () => {
+  it('RN-CAD-21: excluir vendedor com clientes na carteira é recusado com a mensagem de exclusão', () => {
+    const r = avaliarSaidaDoVendedorComCarteira({ excluido: true, clientes_na_carteira: 2 });
+    expect(r).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'excluido', mensagem: 'Transfira a carteira antes de excluir o vendedor.' } });
+  });
+  it('RN-CAD-21: inativar vendedor com clientes na carteira é recusado', () => {
+    const r = avaliarSaidaDoVendedorComCarteira({ excluido: false, clientes_na_carteira: 1 });
+    expect(r).toMatchObject({ ok: false, violacao: { rn: 'RN-CAD-21', campo: 'ativo', mensagem: 'Transfira a carteira antes de inativar o vendedor.' } });
+  });
+  it('RN-CAD-21: sem clientes na carteira, excluir e inativar passam', () => {
+    expect(avaliarSaidaDoVendedorComCarteira({ excluido: true, clientes_na_carteira: 0 }).ok).toBe(true);
+    expect(avaliarSaidaDoVendedorComCarteira({ excluido: false, clientes_na_carteira: 0 }).ok).toBe(true);
   });
 });

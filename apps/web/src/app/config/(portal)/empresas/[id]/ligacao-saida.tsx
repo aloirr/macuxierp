@@ -10,7 +10,9 @@ import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { LIGACAO_SAIDA, ROTULO_DESTINO_FDV, contadoresDaSaida, fichaSaida } from '@/lib/config/ligacoes';
 import { RETORNOS_FDV, ROTULOS_FDV, textoDaFalha } from '@/lib/config/operacao-fdv';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
-import { salvarCredencialFdvAcao, testarConexaoFdvAcao } from '@/lib/acoes-cliente';
+import { copiarChaveFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from '@/lib/acoes-cliente';
+import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
+import { CopiarChave } from './copiar-chave';
 import { AVISO_TROCAR } from '@/lib/config/entrada-textos';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 
@@ -27,7 +29,7 @@ const ROTULO_FICHA_FDV = `Chave do ${ROTULO_DESTINO_FDV}`;
  * "Trocar chave" (diálogo com Nova chave e Ambiente; o código fica fixo) e "Testar conexão". A chave fica só no campo até o
  * envio: sem estado, URL, armazenamento nem log; depois de salvar, o campo é limpo.
  */
-export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null }: { empresaId: string; dados: IntegracaoFdvPlataforma; monitor: MonitorConectorFdv | null; fuso: string; /** Contadores e cabeçalho do Contato (T-0131); ausente = a ficha de antes, sem contadores. */ lida?: LigacaoSaidaLida | null }) {
+export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, podeCopiar = false }: { empresaId: string; dados: IntegracaoFdvPlataforma; monitor: MonitorConectorFdv | null; fuso: string; /** Contadores e cabeçalho do Contato (T-0131); ausente = a ficha de antes, sem contadores. */ lida?: LigacaoSaidaLida | null; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [rChave, kChave, mostrarChave, limparChave] = useResultado();
@@ -67,7 +69,8 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null }: {
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">{MSG_SEM_LICENCA}</p>}
       {ficha ? (
         <>
-          <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} />
+          <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} semChave={podeCopiar} />
+          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveFdvAcao(empresaId, senha)} />}
           {lida && (
             <dl className="contadores" aria-label="Contadores da ligação">
               {contadoresDaSaida(lida).map((c) => <div key={c.id} className="contador"><dt>{c.rotulo}</dt><dd>{c.valor}</dd></div>)}

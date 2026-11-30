@@ -36,6 +36,7 @@ import {
   type SituacaoEmpresaEntrada,
   type TrocarSenhaEntrada,
 } from '@macuxierp/platform-sdk';
+import { ListaPublicacoes, type NotificacaoPublicar } from '@macuxierp/core/contracts';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import {
   ListaFiliaisConfig,
@@ -175,6 +176,21 @@ export async function listarEmpresas(token: string, q: { busca?: string; cursor?
   if (q.cursor) qs.set('cursor', q.cursor);
   const s = qs.toString();
   return validado(await chamar('GET', `/empresas${s ? `?${s}` : ''}`, { token }), ListaEmpresas);
+}
+
+/** T-0153 (RN-CORE-49): comunicados do sino, só superadministrador (a API revalida). O `publicacao_id` é a chave de idempotência. */
+export async function listarPublicacoes(token: string, cursor?: string): Promise<ListaPublicacoes> {
+  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return validado(await chamar('GET', `/notificacoes${qs}`, { token }), ListaPublicacoes);
+}
+
+export async function publicarNotificacao(token: string, corpo: NotificacaoPublicar): Promise<{ publicacao_id: string; empresas: number; repetida: boolean }> {
+  return validado(await chamar('POST', '/notificacoes', { token, corpo, chave: corpo.publicacao_id }), z.object({ publicacao_id: z.string().uuid(), empresas: z.number().int().min(0), repetida: z.boolean() }));
+}
+
+export async function retirarNotificacao(token: string, publicacaoId: string): Promise<void> {
+  const r = await chamar('DELETE', `/notificacoes/${idEmpresa(publicacaoId)}`, { token });
+  if (!r.ok) await recusar(r);
 }
 
 /** Detalhe da empresa com a ficha da Receita MASCARADA (T-0101); ficha ausente ou fora do contrato vira `null`, sem derrubar a tela. */

@@ -112,6 +112,14 @@ const formChave = portal.getByRole('form', { name: 'Chave do Macuxi FDV' });
 const fichaChave = portal.locator('dl.ficha[aria-label="Chave do Macuxi FDV"]');
 /** O bloco "Chave da API e status" da tela Integração · Macuxi FDV: a ficha (ou o formulário) da chave, os contadores e Testar/Trocar. */
 const blocoChave = portal.locator('section[aria-labelledby="h-ligacao-saida"]');
+/**
+ * #1044: o começo da chave aparece como "Começa com <prefixo>". Sem "Copiar chave", na linha Chave da ficha; com ele (T-0143, só a
+ * Administração), a linha sai da ficha e o começo vai para o rótulo do campo "Chave de integração (começa com <prefixo>)".
+ */
+async function mostraPrefixo(prefixo) {
+  if (((await fichaChave.textContent()) ?? '').includes(`Começa com ${prefixo}`)) return true;
+  return (await blocoChave.getByLabel(`Chave de integração (começa com ${prefixo})`, { exact: true }).count()) > 0;
+}
 /** O bloco "Cadastros" (T-0145a): Registros por lote, a tabela por cadastro (legenda "Cadastros") e a barra do bloco. */
 const SEL_CADASTROS = 'section[aria-labelledby="h-cadastros-fdv"]';
 const enviados = portal.locator(SEL_CADASTROS);
@@ -285,8 +293,7 @@ async function conferirLigacoes() {
   await semEnviosAoFdv();
   exigir(api.saida.contato.conector_id === CONECTOR && api.saida.contato.ambiente === 'teste', `Contato na API: ${JSON.stringify({ c: api.saida.contato.conector_id, a: api.saida.contato.ambiente })}`);
   exigir((await fichaChave.locator('input, select, textarea').count()) === 0, 'o Contato tem campo editável');
-  // #1044: a ficha mostra "Começa com <prefixo>" (antes, "<prefixo>…")
-  exigir(((await fichaChave.textContent()) ?? '').includes(`Começa com ${api.saida.contato.chave_prefixo}`), 'a ficha não mostra o prefixo do Contato');
+  exigir(await mostraPrefixo(api.saida.contato.chave_prefixo), 'a ficha não mostra o prefixo do Contato');
   exigir(rotasDaApi().some((l) => /^GET \S*\/integracao-fdv\/ligacoes 200$/.test(l)), 'a tela não chamou o GET das ligações na API');
 }
 async function passoT0131(nome, fn) {
@@ -638,7 +645,7 @@ try {
     const api = await apiPortal();
     exigir(api.credencial_id && api.conector_id === CONECTOR && api.ambiente === 'teste', `API do portal: ${JSON.stringify({ c: api.conector_id, a: api.ambiente })}`);
     const ficha = (await fichaChave.textContent()) ?? '';
-    exigir(ficha.includes(`Começa com ${api.chave_prefixo}`), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
+    exigir(await mostraPrefixo(api.chave_prefixo), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
     await portal.reload();
     await fichaChave.waitFor();
     exigir((await portal.locator('input[name="chave"]').count()) === 0, 'um campo de chave voltou depois de recarregar');

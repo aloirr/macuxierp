@@ -194,11 +194,6 @@
     },
     {
       "metodo": "GET",
-      "caminho": "/v1/cadastros/vendedores",
-      "area": "bko"
-    },
-    {
-      "metodo": "GET",
       "caminho": "/v1/core/ambientes-fiscais",
       "area": "bko"
     },
@@ -298,11 +293,6 @@
     {
       "metodo": "GET",
       "caminho": "/v1/core/usuarios/resumo",
-      "area": "bko"
-    },
-    {
-      "metodo": "GET",
-      "caminho": "/v1/core/usuarios/resumo?perfil=supervisor",
       "area": "bko"
     },
     {

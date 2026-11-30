@@ -19,3 +19,7 @@
 2026-11-30 — T-0153 — ajuste no branch nuvem/T-0153-modulo-core-notificacoes-b (commit único que substitui o anterior): ações core.notificacao.ver e plataforma.notificacao.ver/publicar, rótulo compatível com os dois SDKs
 2026-11-30 — T-0153 — branch nuvem/T-0153-modulo-core-notificacoes-c (substitui o -b): cursor opaco <microssegundos>.<id> nas duas listas (plataforma repassa a coluna cursor da 0101; empresa monta e compara em SQL, sem Date do JS)
 2026-11-30 — T-0151 — core/web: colunas Superior, Gerente e Acessa o sistema, filtros perfil, superior_id e acessa_sistema, rótulos Supervisor e Administrativo, opcoesDeSuperior, textoGerenteHerdado, obrigatoriosDoUsuario e textos da janela Transferir carteira (RN-CORE-43/45/46)
+2026-11-30 — T-0151 — limpeza 🟡 do core/web: opcoesDePerfil única (alias para o apps/web), textos órfãos de Transferir carteira e Histórico removidos, coluna Gerente vazia quando já é o superior, VAZIO_COLUNA único (RN-CORE-45/46)
+2026-11-30 — T-0152 — Parâmetros › Geral (GET/PUT /v1/core/parametros/geral, fuso do tenant via gravar_fuso, RN-CORE-52), Dados cadastrais sem fuso, saída das rotas genéricas /parametros
+2026-11-30 — T-0152 — correções do sênior: fuso único passa a RN-CORE-52 (era 48, da T-0153); core.empresa.alterada@1 mantém o fuso no payload (do tenant), sem quebra do @1
+2026-11-30 — T-0151 — lote 🟡/🟢: escopoDoPerfil/veClienteSemVendedor/restritoA em contracts (RN-CORE-47), Perfil único (PerfilHierarquia vira alias), ciclo RN-CORE-44 por subordinados, constante da mensagem 422.

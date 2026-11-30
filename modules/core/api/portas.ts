@@ -4,7 +4,7 @@
  */
 import type { Armazenamento, Transacao } from '@macuxierp/platform-sdk';
 import type { OrigemCertificado } from '@macuxierp/platform-sdk/certificado-origem';
-import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, PerfilHierarquia, ResumoUsuario } from '../contracts';
+import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, Perfil, ResumoUsuario } from '../contracts';
 
 /** Colunas cifradas do A1 em `core.certificado`; o formato (cifrado, tag, nonce) está em `colunas-a1.ts`. */
 export interface A1Cifrado {
@@ -20,7 +20,8 @@ export interface LinhaEmpresa {
   nome_fantasia: string | null;
   cnpj: string;
   ie: string | null;
-  fuso: string;
+  /** @deprecated RN-CORE-52: o fuso é do tenant (`plataforma.tenant.fuso`); a coluna `core.empresa.fuso` não é mais lida nem editada. */
+  fuso?: string;
   updated_at: Date;
 }
 
@@ -29,7 +30,7 @@ export interface LinhaUsuario {
   nome: string;
   /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
   email: string | null;
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
   filial_ids: string[];
   ativo: boolean;
   external_id: string | null;
@@ -73,13 +74,13 @@ export interface LinhaHistoricoSuperior {
   id: string;
   superior_de: ResumoUsuario | null;
   superior_para: ResumoUsuario | null;
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
   alterado_em: Date;
   alterado_por_nome: string | null;
 }
 
 export interface CandidatoSuperiorLinha extends ResumoUsuario {
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
 }
 
 export interface LinhaLicenca {
@@ -149,7 +150,7 @@ export interface LinhaNotificacao {
 export interface RepositorioCore {
   empresa(tx: Transacao): Promise<LinhaEmpresa | null>;
   /** token: 0 linhas = null */
-  atualizarEmpresa(tx: Transacao, dados: Omit<LinhaEmpresa, 'id' | 'cnpj' | 'updated_at'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null>;
+  atualizarEmpresa(tx: Transacao, dados: Pick<LinhaEmpresa, 'razao_social' | 'nome_fantasia' | 'ie'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null>;
 
   listarUsuarios(tx: Transacao, f: FiltroUsuarios): Promise<LinhaUsuario[]>;
   /** ADR 0025: trio do momento (`plataforma.hierarquia_do_usuario`); lote = uma consulta. Sem linha = usuário fora do tenant. */
@@ -206,9 +207,6 @@ export interface RepositorioCore {
   exportacao(tx: Transacao, id: string): Promise<LinhaExportacao | null>;
   chaveDoArquivo(tx: Transacao, arquivoId: string): Promise<string | null>;
 
-  parametros(tx: Transacao): Promise<{ chave: string; valor: unknown }[]>;
-  gravarParametro(tx: Transacao, chave: string, valor: unknown, agora: Date): Promise<string>;
-
   /** T-0153: vivas da empresa, da mais nova para a mais antiga, a partir do cursor opaco (exclusivo); a rota pede `limite + 1`. */
   notificacoes(tx: Transacao, f: { usuario_id: string; cursor: string | null; limite: number }): Promise<LinhaNotificacao[]>;
   /** RN-CORE-50: vivas ainda não lidas pelo usuário (a retirada não conta). */
@@ -217,6 +215,17 @@ export interface RepositorioCore {
   marcarNotificacaoLida(tx: Transacao, p: { id: string; usuario_id: string; agora: Date }): Promise<boolean>;
   /** RN-CORE-50: só as do próprio usuário; devolve quantas passaram a lidas. */
   marcarNotificacoesLidas(tx: Transacao, p: { usuario_id: string; agora: Date }): Promise<number>;
+
+  /**
+   * RN-CORE-52: fuso do tenant (`plataforma.tenant.fuso`), lido na hora do uso, na transação do tenant. Sem linha visível = `FUSO_PADRAO`.
+   * Quem tem `c.fuso` (rota) usa ele; esta leitura é para a porta pública, que não tem o contexto da rota.
+   */
+  fusoDoTenant(tx: Transacao): Promise<string>;
+  /**
+   * RN-CORE-52: grava o fuso do tenant da sessão pela `plataforma.gravar_fuso` (0100, SECURITY DEFINER; não recebe tenant).
+   * Devolve o fuso anterior. Fuso fora do catálogo IANA do banco = `erros.validacao` (400).
+   */
+  gravarFusoDoTenant(tx: Transacao, fuso: string): Promise<string>;
 }
 
 export interface DadosPfx {
