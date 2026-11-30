@@ -29,3 +29,7 @@ export function novoContexto<C>(navegador: { newContext(o?: object): Promise<C> 
 export function assercaoLigada(nome: 'carregadoSoComData' | 'singularRegistroCarregado'): boolean;
 export function exigirQuandoLigada(nome: 'carregadoSoComData' | 'singularRegistroCarregado', cond: unknown, msg: string): boolean;
 export function carregadoSemData(pagina: unknown, onde: string): Promise<{ lidas: number; manuais: number; defeito: string }>;
+/** Base do portal da plataforma (`/config` até a T-0152, `/plataforma` depois): único ponto de troca, ver apoio-e2e.mjs. */
+export const PORTAL: string;
+/** Pasta do portal relativa à raiz (`apps/web/src/app` + `PORTAL`). */
+export const PASTA_DO_PORTAL: string;

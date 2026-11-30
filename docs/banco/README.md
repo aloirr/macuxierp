@@ -396,7 +396,7 @@ Migração: `db/migrations/0060_cadastros_cliente_worker.sql`; testes: `db/teste
 - RLS, grants (por tabela, 0004: as colunas novas entram sozinhas) e gatilhos não mudam. **Funções do portal (0040 a 0058) sem mudança:** a carga e o zerar só listam `id`, `cliente_id` e `external_id` do endereço; quem grava os dados na carga é a tx2 do app.
 - Aditiva e reexecutável (`ADD COLUMN IF NOT EXISTS`, CHECKs conferidos em `pg_constraint`, `lock_timeout` de 5 s). Teste: `db/testes/endereco-lat-long-0061.db.test.ts`.
 
-## Expurgo do pré-cadastro sem decisão (T-0098, migração 0062)
+## Expurgo do pré-cadastro sem decisão (T-0100, migração 0062)
 RN-INF-06, decisão do Alexandre (R-20261124-214227, opção A): o pré-cadastro em `recebido` ou `reenviado` também é expurgado 180 dias depois, com o tratamento do recusado.
 - **Função nova** `expurgar_pre_cadastro(p_corte)`: cobre o recusado (a mesma regra da 0057) e o sem-decisão numa passada e devolve e audita as contagens por situação. A `expurgar_pre_cadastro_recusado` ficou como estava, porque o worker do `main` a chamava; saiu na 0067.
 - **Prazo do sem-decisão:** conta da chegada da própria revisão (no reenviado, a última); exige o `recebido_em` do FDV e o `chegou_em` do ERP antes do corte, para que um pré-cadastro parado no Hub não saia no dia em que chega.
@@ -624,3 +624,45 @@ v0.3.38, T-0151, ADR 0025 (seções 1.1 a 1.5, 2 e 7; RN-CORE-43 a 46, RN-CAD-21
 - **Rollback**: comandos no fim de cada migração; a 0099 e a 0098 saem antes da 0097, com a API anterior no ar e sem usuário sem acesso.
 
 Testes: `db/testes/hierarquia-0097.db.test.ts` (massa gravada antes da 0097): migração de dados (mesmo UUID, vendedor ligado ao administrador intacto, NOT NULL, índice dos vivos, histórico inicial, linha "Criado"), reexecução 2× sem efeito, perfis novos e CHECKs de acesso, perfil sem acesso, telefone, FK do superior, ciclo MXU10, hierarquia e subordinados sob RLS, login sem o sem acesso, revogação ao desligar o acesso, histórico de superior (autor do app, autor inválido, superadmin), carteira por gatilho (transferir, retirar, acrescentar, cadastro, lote e origem), vendedor sem usuário depois da 0098 (o gatilho só preenche; a 0098 reexecutada cria o usuário), trio no pedido e na nota (e a nota autorizada recusando), RLS por tenant e só INSERT nas duas tabelas novas.
+
+## Parâmetros por seção (0100)
+T-0152 (v0.3.38), ADR 0026 e desenho da T-0152 (seções 3.1, 3.2 e 5, PR 3). Base: a decisão do Alexandre de 30/11/2026 ("N7 a", "N8 a": o parâmetro novo entra com o padrão de hoje). Aditiva e reexecutável; a API anterior não lê nada disso.
+- **`<schema>.parametro`** em `cadastros`, `pedido`, `faturamento` e `integracao_fdv`: o molde do `core.parametro` (0003), com as colunas padrão, `chave` e `valor jsonb NOT NULL`. As quatro saem de um laço só na migração, com a mesma forma.
+  - A chave é `<seção>.<campo>` (`parametro_chave_ck`): a seção tem letras minúsculas, dígitos e hífen (`vendas-e-pedido`, `faturamento-e-nfe`); o campo tem letras minúsculas, dígitos e `_`.
+  - Há uma linha viva por `(tenant_id, chave)` (`parametro_chave_uq`, parcial em `deleted_at IS NULL`). Para excluir, grave `deleted_at`, o que libera a chave.
+  - Sem linha, vale o padrão do contrato (`.default()` do Zod): a tabela só guarda o que o ADM mudou.
+  - `external_id` vai até 200 no `cadastros` (como o resto do schema desde a 0054) e até 64 nos demais.
+  - RLS `isolamento_tenant` pela `controle.preparar_tabela`, sem FORCE. SELECT, INSERT e UPDATE ao `macuxierp_app`; SELECT ao `macuxierp_worker` (que lê na hora do uso, como a frequência de busca do conector) e ao `macuxierp_leitura`; sem DELETE.
+  - Cada módulo lê e grava só a tabela do próprio schema (regra 1). O que já tem coluna no domínio continua lá (ADR 0026, item 3).
+- **`plataforma.gravar_fuso(p_fuso text) → text`**: grava `plataforma.tenant.fuso` (o que a API já lê em `c.fuso` e o worker no `lerComFuso`) e devolve o fuso anterior. É SECURITY DEFINER, com `search_path` fixo e EXECUTE só do `macuxierp_app`.
+  - Não recebe tenant: grava só o `plataforma.tenant_atual()`, então um tenant não muda o fuso de outro. O app continua sem UPDATE em `plataforma.tenant`.
+  - Aceita o fuso IANA "Área/Local" (ou `UTC`) que esteja no `pg_timezone_names` do servidor; abreviação (`BRT`), deslocamento (`-04`, `UTC+4`) e `posixrules` ficam fora. Erros: 22023 (fuso inválido ou nulo), 42501 (sem tenant na sessão) e P0002 (tenant inexistente, excluído ou de referência).
+  - Mesmo valor não grava, e o `updated_at` não muda. A auditoria (`core.parametro.alterado`, antes e depois) é da API do core.
+- **Carga de `fiscal.envia_st_ipi`** (Parâmetros › Fiscal, dono `integracao-fdv`): grava `true` em `integracao_fdv.parametro` para os tenants de `TENANTS_ENVIA_ST_IPI` (`modules/integracao-fdv/domain/bandeiras.ts`). Usa `ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO NOTHING`, só com tenant existente, e não mexe em quem já tem a chave viva (nem no `false` gravado pelo ADM).
+  - No `origin/main` 7ea19203 (30/11/2026), a lista está vazia, então a carga não grava nada e o padrão é `false`. O PR 9 da T-0152 (modulo-integracao-fdv) apaga a constante.
+  - Se um tenant entrar na lista antes desse PR, a carga vira migração nova com a lista dele, porque a 0100 aplicada não se edita.
+  - O bloco fica entre `-- carga:envia_st_ipi:inicio` e `-- carga:envia_st_ipi:fim`; o teste roda esse bloco com uma lista de teste.
+- **Massa**: a `fixtureParametro` (`db/testes/fixture.ts`) põe uma linha por schema nas massas comuns (`fixtureModulos`, `fixturePedido`, `fixtureFaturamento`, `fixtureIntegracao`), só quando a tabela existe, para o teste de vazamento. As listas fechadas de tabelas do `pedido.db.test.ts`, do `integracao-fdv.db.test.ts` e do `cadastros-limites-0054.db.test.ts` ganham o `parametro`.
+- **Rollback**, numa transação, depois de tirar os PRs 5 a 9 da T-0152: `DROP FUNCTION plataforma.gravar_fuso(text)` e `DROP TABLE` das quatro `parametro`. O fuso já gravado fica em `plataforma.tenant.fuso`, a coluna de antes. Os comandos estão no fim da migração.
+
+Testes: `db/testes/parametros-0100.db.test.ts`, que também roda no passo sem superusuário. Ele cobre:
+- as colunas padrão, a RLS sem FORCE, a política com `USING` e `WITH CHECK`, os grants e o limite do `external_id`;
+- a leitura de cada papel só no próprio tenant, e nada sem tenant;
+- o app sem gravar nem mover linha para outro tenant e sem DELETE;
+- a chave e a linha viva única;
+- a `gravar_fuso` só no tenant da sessão, com o mesmo valor sem gravar, os três SQLSTATE e o EXECUTE só do app;
+- a carga com a lista vazia sem gravar e com uma lista de teste rodada duas vezes sem duplicar (o `false` existente fica e o tenant inexistente é ignorado);
+- a reexecução do arquivo duas vezes.
+
+O `verificarVazamento` das quatro tabelas roda nos testes de cada schema (`modulos`, `pedido`, `faturamento` e `integracao-fdv`), com a massa da `fixtureParametro`.
+
+## Sino de notificações (0101)
+v0.3.38, T-0153 (RN-CORE-48 a 50). Comunicados do time Macuxi (`lancamento`, `versao`, `aviso`) no sino do BKO. Sem exceção à regra 5: "todas as empresas" grava **uma linha por empresa ativa** com o mesmo `publicacao_id`; empresa criada depois não recebe comunicado antigo.
+- **`core.notificacao`**: colunas da regra 5, `publicacao_id`, `tipo` (`notificacao_tipo_ck`), `titulo` 1..80, `texto` até 280 (padrão `''`), `link` nulo, `/...` ou `https://` (`notificacao_link_ck`), `publicado_em`; `notificacao_publicacao_uq (tenant_id, publicacao_id)`; índices `(tenant_id, publicado_em DESC, id DESC) WHERE deleted_at IS NULL` e `(publicacao_id)`. RLS de `controle.preparar_tabela` (sem FORCE, como as demais: as funções SECURITY DEFINER, donas, gravam entre empresas). App, worker e leitura só leem. O gatilho `notificacao_sem_edicao` recusa (23514) toda mudança no publicado, salvo a retirada (`deleted_at` de nulo para um instante, uma vez) e o `updated_at`.
+- **`core.notificacao_leitura`** (RN-CORE-50): colunas da regra 5, `notificacao_id` e `usuario_id` com FKs compostas pelo `tenant_id` (`notificacao_leitura_notificacao_fk` para `core.notificacao`, `notificacao_leitura_usuario_fk` para `plataforma.usuario`; outra empresa = 23503), `lida_em`, `notificacao_leitura_uq (notificacao_id, usuario_id)`. O app faz SELECT e `INSERT ... ON CONFLICT DO NOTHING`; sem UPDATE nem DELETE.
+- **Funções do /config** (lista fechada da ADR 0012 §4; SECURITY DEFINER, `search_path` fixo, `exigir_superadmin()`, EXECUTE só do `macuxierp_config`, auditoria no tenant de referência sem título nem texto): `notificacao_publicar(publicacao_id, tipo, titulo, texto, link, tenant_id, request_id) → integer` (tenant nulo = todas as ativas; com tenant, `empresa_alvo(id, true)`: ativa ou suspensa; trim no título e no texto; trava por `publicacao_id`; repetição devolve o total de linhas já gravadas, sem gravar nem auditar, mesmo com outro conteúdo; ação `plataforma.notificacao.publicar` com `{tipo, tenant_id, empresas}`); `notificacao_retirar(publicacao_id, request_id) → integer` (`deleted_at` nas vivas; repetição = 0 sem auditar; inexistente = P0002; ação `plataforma.notificacao.retirar` com `{empresas}`); `notificacoes_listar(cursor text, limite) → (publicacao_id, tipo, titulo, texto, link, publicado_em, empresas, retirada, cursor)`, uma linha por publicação, mais nova primeiro por `(publicado_em, publicacao_id)`; `empresas` conta só as não retiradas; `cursor` (acréscimo ao contrato) é `<microssegundos desde 1970>.<publicacao_id>`, o da última linha abre a próxima página; fora do formato = 23514; limite 1..201.
+- **Exceção registrada**: as três funções do /config citam `core.notificacao` (a outra é a `empresa_json`, emenda da ADR 0012 §4); a escrita entre empresas só existe no papel da plataforma. Nomes combinados com o `modulo-core` na T-0153.
+- **Massa comum**: `fixtureModulos` grava uma notificação e a leitura do administrador por tenant só quando a tabela existe (os testes que param antes da 0101 usam a mesma massa), para o `db/testes/vazamento.ts` e o `tests/integracao/banco/rls-core-cadastros.db.test.ts`.
+- **Rollback**: comandos no fim da migração.
+
+Testes: `db/testes/notificacoes-0101.db.test.ts`: estrutura e privilégios, funções só do config, publicar em todas (a suspensa e a de referência fora) e numa empresa, idempotência, validações (23514), não superadmin (MXS13, MXS01) e app sem EXECUTE, app sem INSERT/UPDATE/DELETE e publicado não editado, isolamento entre empresas (RLS e FK composta), lida por usuário, retirada fora da contagem e listagem com cursor estável.

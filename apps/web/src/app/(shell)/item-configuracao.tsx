@@ -5,7 +5,8 @@ import { resultadoErro } from '@/lib/resultado-acao';
 import { entrarConfigAction } from '@/lib/acoes-cliente';
 import type { EstadoEntrarConfig } from './entrar-config';
 
-export const ROTULO_CONFIGURACAO = 'Configuração';
+/** Item do grupo Plataforma (time Macuxi, T-0152): abre o portal `/config` até as telas irem para `/plataforma/*`. */
+export const ROTULO_CONFIGURACAO = 'Empresas';
 
 /** Parte visual pura. Um botão (POST com CSRF, nunca um link GET): a sessão do /config sai da sessão do BKO. */
 export function VisaoItemConfiguracao({ acao, erro, pendente = false }: { acao?: (f: FormData) => void; erro?: string | undefined; pendente?: boolean }) {

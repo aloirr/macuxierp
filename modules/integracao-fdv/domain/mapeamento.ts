@@ -11,6 +11,7 @@ import type { z } from 'zod';
 import { prazoCompleto, type EVENTOS } from '@macuxierp/cadastros/contracts';
 import { PAYLOADS_HUB, PrazoPagamentoHubV2, type EntidadeHub, type LinhaInvalida } from '../contracts';
 import { externalIdForma, hashRegistro } from './canonico';
+import { HUB_VENDEDOR_HIERARQUIA } from './bandeiras';
 import { chaveHub } from './chave';
 import { lerParcelasDias, normalizarPrazo, parcelasDiasParaHub } from './parcelas';
 import { CODIGO_QUANTIDADE_FRACIONARIA, FATOR_MAXIMO_HUB, fatorAceitoNoHub } from './quantidade-hub';
@@ -153,8 +154,30 @@ export function mapearTabelaPreco(ev: EventoTabelaPreco, ocorridoEm: string): Re
 }
 
 // ---- 2.2 vendedor ----
-export function mapearVendedor(ev: EventoVendedor, ocorridoEm: string): RegistroEspelho {
-  return registro('vendedor', ocorridoEm, { external_id: chaveHub(ev), ativo: !ev.inativo, nome: ev.nome, filial_external_id: ev.filial_id }, ev.id, { filial_id: ev.filial_id });
+/** T-0151 (ADR 0025 §5.5): superior no formato do Hub; a chave é `external_id ?? id` (ADR 0010). */
+function superiorHub(u: { id: string; nome: string; external_id: string | null } | null | undefined): { external_id: string; nome: string } | undefined {
+  return u ? { external_id: chaveHub(u), nome: u.nome } : undefined;
+}
+
+/**
+ * `opcoes.hierarquia` (padrão `HUB_VENDEDOR_HIERARQUIA`, desligada): só ligada o payload leva `supervisor` e `gerente`; desligada a
+ * linha é idêntica à de antes do ADR 0025 (RN-CAD-21).
+ */
+export function mapearVendedor(ev: EventoVendedor, ocorridoEm: string, opcoes: { hierarquia?: boolean } = {}): RegistroEspelho {
+  const hierarquia = opcoes.hierarquia ?? HUB_VENDEDOR_HIERARQUIA;
+  return registro(
+    'vendedor',
+    ocorridoEm,
+    {
+      external_id: chaveHub(ev),
+      ativo: !ev.inativo,
+      nome: ev.nome,
+      filial_external_id: ev.filial_id,
+      ...(hierarquia ? { supervisor: superiorHub(ev.supervisor), gerente: superiorHub(ev.gerente) } : {}),
+    },
+    ev.id,
+    { filial_id: ev.filial_id },
+  );
 }
 
 // ---- 2.3 forma_pagamento e prazo_pagamento ----

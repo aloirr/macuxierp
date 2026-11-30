@@ -62,14 +62,23 @@ export const Ncm = z.string().regex(/^\d{8}$/);
 export const RegimePisCofinsFilial = z.enum(['cumulativo', 'nao_cumulativo']);
 /** CEST com 7 dígitos, inclusive o zero à esquerda (RN-CAD-04). */
 export const CodigoCest = z.string().regex(/^\d{7}$/);
+/**
+ * Limpeza da máscara de NCM e CEST (RN-CAD-04; T-0145b, decisão C2 do Alexandre de 30/11): tira ponto, hífen e espaço, a mesma
+ * regra da carga do cadastros (`modules/cadastros/domain/carga/mapear.ts`). Outro caractere fica, e o `Ncm`/`CodigoCest` recusa.
+ */
+export const limparCodigoFiscal = (valor: string): string => valor.replace(/[.\-\s]/g, '');
+/** NCM da entrada: com ou sem máscara (`2106.90.30`); sai só com os 8 dígitos. */
+export const NcmEntrada = z.string().transform(limparCodigoFiscal).pipe(Ncm);
+/** CEST da entrada: com ou sem máscara (`21.069.00`); sai com os 7 dígitos, o zero à esquerda preservado. */
+export const CodigoCestEntrada = z.string().transform(limparCodigoFiscal).pipe(CodigoCest);
 export const FilialEntrada = FilialHub.extend({
   crt: CrtFilial.optional(),
   regime_pis_cofins: RegimePisCofinsFilial.optional(),
 });
 export type FilialEntrada = z.infer<typeof FilialEntrada>;
 export const ProdutoEntrada = ProdutoHub.extend({
-  ncm: Ncm.optional(),
-  cest: CodigoCest.optional(),
+  ncm: NcmEntrada.optional(),
+  cest: CodigoCestEntrada.optional(),
 });
 export type ProdutoEntrada = z.infer<typeof ProdutoEntrada>;
 export const PAYLOADS_ENTRADA = { ...PAYLOADS_HUB, filial: FilialEntrada, produto: ProdutoEntrada } as const;

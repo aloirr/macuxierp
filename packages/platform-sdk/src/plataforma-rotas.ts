@@ -73,6 +73,9 @@ export const ACOES_PLATAFORMA = [
   'plataforma.equipe.ver',
   ...ACOES_MUTACAO_EQUIPE,
   'plataforma.equipe.auditoria',
+  // T-0153 (RN-CORE-49): comunicados do sino; só o superadministrador lê a lista e publica
+  'plataforma.notificacao.ver',
+  'plataforma.notificacao.publicar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 

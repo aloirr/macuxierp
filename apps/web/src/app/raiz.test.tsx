@@ -36,6 +36,7 @@ describe('"/" é o login sem sessão e o BKO com sessão (v0.3.27, decisão 42 =
   });
   it('/login e /config/entrar redirecionam em 308 (permanent) para "/"', async () => {
     expect(ROTAS_ANTIGAS_DO_LOGIN).toEqual(['/login', '/config/entrar']);
-    expect(await config.redirects!()).toEqual([{ source: '/login', destination: '/', permanent: true }, { source: '/config/entrar', destination: '/', permanent: true }]);
+    // Os dois primeiros são do login; o resto é do menu único (T-0152, `redirects.test.ts`).
+    expect((await config.redirects!()).slice(0, 2)).toEqual([{ source: '/login', destination: '/', permanent: true }, { source: '/config/entrar', destination: '/', permanent: true }]);
   });
 });

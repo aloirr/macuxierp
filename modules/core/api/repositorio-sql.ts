@@ -5,9 +5,13 @@
  * SELECT de resumo lista as colunas uma a uma.
  */
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
+import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
 import { ehEmailEmUso, ehExternalIdEmUso } from './erro-pg';
 import type {
+  CandidatoSuperiorLinha,
+  FiltroUsuarios,
+  LinhaHistoricoSuperior,
   LinhaAmbiente,
   LinhaAuditoria,
   LinhaCertificado,
@@ -18,13 +22,14 @@ import type {
   PatchUsuario,
   NovoCertificado,
   NovoUsuario,
+  LinhaNotificacao,
   RepositorioCore,
 } from './portas';
 
 /** RN-CORE-05: texto fixo, sem eco do external_id. */
 export const MENSAGEM_EXTERNAL_ID_EM_USO = 'O identificador externo já pertence a um usuário desta empresa (inclusive excluído)';
 
-const COLUNAS_USUARIO = 'id, nome, email::text AS email, perfil, filial_ids, ativo, external_id, ultimo_acesso_em, bloqueado_ate, updated_at';
+const COLUNAS_USUARIO = 'id, nome, email::text AS email, perfil, filial_ids, ativo, external_id, acessa_sistema, telefone, superior_id, ultimo_acesso_em, bloqueado_ate, updated_at';
 const COLUNAS_CERTIFICADO = 'id, filial_id, titular, cnpj::text AS cnpj, valido_de, valido_ate, impressao_digital::text AS impressao_digital, ativo, origem';
 const COLUNAS_EMPRESA = 'id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, fuso, updated_at';
 
@@ -52,14 +57,94 @@ export class RepositorioCoreSql implements RepositorioCore {
     return e ?? null;
   }
 
-  async listarUsuarios(tx: Transacao, f: { limite: number; cursor?: string; busca?: string; inativos: boolean }): Promise<LinhaUsuario[]> {
+  async listarUsuarios(tx: Transacao, f: FiltroUsuarios): Promise<LinhaUsuario[]> {
     return tx.consultar<LinhaUsuario>(
       `SELECT ${COLUNAS_USUARIO} FROM plataforma.usuario
         WHERE deleted_at IS NULL AND ($1::boolean OR ativo)
           AND ($2::uuid IS NULL OR id > $2::uuid)
           AND ($3::text IS NULL OR nome ILIKE '%' || $3 || '%' OR email::text ILIKE '%' || $3 || '%')
+          AND ($5::text IS NULL OR perfil = $5)
+          AND ($6::uuid IS NULL OR superior_id = $6::uuid)
+          AND ($7::boolean IS NULL OR acessa_sistema = $7)
+          AND ($8::uuid[] IS NULL OR id = ANY($8::uuid[]))
         ORDER BY id LIMIT $4`,
-      [f.inativos, f.cursor ?? null, f.busca ? likeSeguro(f.busca) : null, f.limite],
+      [f.inativos, f.cursor ?? null, f.busca ? likeSeguro(f.busca) : null, f.limite, f.perfil ?? null, f.superior_id ?? null, f.acessa_sistema ?? null, f.restrito_a ?? null],
+    );
+  }
+
+  async hierarquias(tx: Transacao, ids: readonly string[]): Promise<HierarquiaDoUsuario[]> {
+    if (ids.length === 0) return [];
+    return tx.consultar<HierarquiaDoUsuario>(
+      'SELECT h.usuario_id, h.perfil, h.superior_id, h.supervisor_id, h.gerente_id FROM unnest($1::uuid[]) AS i(id), LATERAL plataforma.hierarquia_do_usuario(i.id) AS h',
+      [ids],
+    );
+  }
+
+  async subordinados(tx: Transacao, usuarioId: string, perfil?: string): Promise<string[]> {
+    const linhas = await tx.consultar<{ id: string }>(
+      `SELECT s AS id FROM plataforma.subordinados($1::uuid) AS s
+        WHERE $2::text IS NULL OR EXISTS (SELECT 1 FROM plataforma.usuario u WHERE u.id = s AND u.perfil = $2)`,
+      [usuarioId, perfil ?? null],
+    );
+    return linhas.map((l) => l.id);
+  }
+
+  async contarSubordinadosDiretos(tx: Transacao, usuarioId: string): Promise<number> {
+    const [r] = await tx.consultar<{ n: string }>('SELECT count(*)::text AS n FROM plataforma.usuario WHERE superior_id = $1 AND deleted_at IS NULL', [usuarioId]);
+    return Number(r?.n ?? 0);
+  }
+
+  async resumos(tx: Transacao, ids: readonly string[]): Promise<ResumoUsuario[]> {
+    if (ids.length === 0) return [];
+    return tx.consultar<ResumoUsuario>('SELECT id, nome, external_id FROM plataforma.usuario WHERE id = ANY($1::uuid[])', [ids]);
+  }
+
+  async candidatosSuperior(tx: Transacao, perfis: readonly string[]): Promise<CandidatoSuperiorLinha[]> {
+    if (perfis.length === 0) return [];
+    return tx.consultar<CandidatoSuperiorLinha>(
+      'SELECT id, nome, external_id, perfil FROM plataforma.usuario WHERE deleted_at IS NULL AND ativo AND perfil = ANY($1::text[]) ORDER BY nome, id',
+      [perfis],
+    );
+  }
+
+  async historicoSuperior(tx: Transacao, usuarioId: string, f: { limite: number; cursor?: string }): Promise<LinhaHistoricoSuperior[]> {
+    // Só ids na tabela; o nome sai aqui, na leitura (ADR 0025 §8). Ordem: mais recente primeiro; cursor = id da última linha (uuid, como as outras listas).
+    const linhas = await tx.consultar<{
+      id: string; perfil: LinhaHistoricoSuperior['perfil']; alterado_em: Date; autor: string | null;
+      de_id: string | null; de_nome: string | null; de_ext: string | null; para_id: string | null; para_nome: string | null; para_ext: string | null;
+    }>(
+      `SELECT h.id, h.perfil, h.alterado_em, a.nome AS autor,
+              d.id AS de_id, d.nome AS de_nome, d.external_id AS de_ext, p.id AS para_id, p.nome AS para_nome, p.external_id AS para_ext
+         FROM plataforma.usuario_superior_historico h
+         LEFT JOIN plataforma.usuario a ON a.id = h.alterado_por
+         LEFT JOIN plataforma.usuario d ON d.id = h.superior_de
+         LEFT JOIN plataforma.usuario p ON p.id = h.superior_para
+        WHERE h.usuario_id = $1 AND h.deleted_at IS NULL
+          AND ($2::uuid IS NULL OR (h.alterado_em, h.id) < (SELECT c.alterado_em, c.id FROM plataforma.usuario_superior_historico c WHERE c.id = $2::uuid))
+        ORDER BY h.alterado_em DESC, h.id DESC LIMIT $3`,
+      [usuarioId, f.cursor ?? null, f.limite],
+    );
+    const resumo = (id: string | null, nome: string | null, ext: string | null): ResumoUsuario | null => (id ? { id, nome: nome ?? '', external_id: ext } : null);
+    return linhas.map((l) => ({
+      id: l.id,
+      perfil: l.perfil,
+      alterado_em: l.alterado_em,
+      alterado_por_nome: l.autor,
+      superior_de: resumo(l.de_id, l.de_nome, l.de_ext),
+      superior_para: resumo(l.para_id, l.para_nome, l.para_ext),
+    }));
+  }
+
+  async definirAutor(tx: Transacao, usuarioId: string): Promise<void> {
+    await tx.consultar("SELECT set_config('app.usuario_id', $1, true)", [usuarioId]);
+  }
+
+  async garantirVendedorSemAcesso(tx: Transacao, d: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void> {
+    await tx.consultar(
+      `INSERT INTO plataforma.usuario (id, tenant_id, nome, perfil, filial_ids, ativo, external_id, acessa_sistema, email, senha_hash)
+       VALUES ($1, plataforma.tenant_atual(), $2, 'vendedor', ARRAY[$3]::uuid[], $4, $5, false, NULL, NULL)
+       ON CONFLICT (id) DO NOTHING`,
+      [d.id, d.nome, d.filial_id, d.ativo, d.external_id],
     );
   }
 
@@ -87,9 +172,9 @@ export class RepositorioCoreSql implements RepositorioCore {
     const [linha] = await tx
       .consultar<LinhaUsuario>(
       // T-0052: a senha inicial é provisória, então o primeiro acesso exige a troca.
-      `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, external_id, deve_trocar_senha)
-       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6::uuid[], $7, $8, true) RETURNING ${COLUNAS_USUARIO}`,
-      [u.id, u.email, u.nome, u.senha_hash, u.perfil, u.filial_ids, u.ativo, u.external_id],
+      `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, external_id, deve_trocar_senha, acessa_sistema, telefone, superior_id)
+       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6::uuid[], $7, $8, $4::text IS NOT NULL, $9, $10, $11) RETURNING ${COLUNAS_USUARIO}`,
+      [u.id, u.email, u.nome, u.senha_hash, u.perfil, u.filial_ids, u.ativo, u.external_id, u.acessa_sistema ?? true, u.telefone ?? null, u.superior_id ?? null],
     )
       .catch((e: unknown) => {
         // RN-CORE-18 (0079): o índice global pega o e-mail de outra empresa, que a RLS esconde da busca da rota.
@@ -103,13 +188,21 @@ export class RepositorioCoreSql implements RepositorioCore {
   }
 
   async atualizarUsuario(tx: Transacao, id: string, p: PatchUsuario, _agora?: Date, token?: Date): Promise<LinhaUsuario | null> {
+    // Nulos explícitos (limpar telefone, tirar o superior) vão por "tem a chave?" + valor; o resto segue o COALESCE.
     const [linha] = await tx.consultar<LinhaUsuario>(
       `UPDATE plataforma.usuario SET
          nome = COALESCE($2, nome), perfil = COALESCE($3, perfil), filial_ids = COALESCE($4::uuid[], filial_ids),
-         ativo = COALESCE($5, ativo)
-       WHERE id = $1 AND deleted_at IS NULL AND ($6::timestamptz IS NULL OR ${igualToken(6)}) RETURNING ${COLUNAS_USUARIO}`,
-      [id, p.nome ?? null, p.perfil ?? null, p.filial_ids ?? null, p.ativo ?? null, token ?? null],
-    );
+         ativo = COALESCE($5, ativo), email = COALESCE($6, email), acessa_sistema = COALESCE($7, acessa_sistema),
+         telefone = CASE WHEN $8::boolean THEN $9 ELSE telefone END,
+         superior_id = CASE WHEN $10::boolean THEN $11::uuid ELSE superior_id END,
+         senha_hash = COALESCE($12, senha_hash), deve_trocar_senha = CASE WHEN $12::text IS NOT NULL THEN true ELSE deve_trocar_senha END
+       WHERE id = $1 AND deleted_at IS NULL AND ($13::timestamptz IS NULL OR ${igualToken(13)}) RETURNING ${COLUNAS_USUARIO}`,
+      [id, p.nome ?? null, p.perfil ?? null, p.filial_ids ?? null, p.ativo ?? null, p.email ?? null, p.acessa_sistema ?? null,
+        p.telefone !== undefined, p.telefone ?? null, p.superior_id !== undefined, p.superior_id ?? null, p.senha_hash ?? null, token ?? null],
+    ).catch((e: unknown) => {
+      if (ehEmailEmUso(e)) throw erros.emailEmUso();
+      throw e;
+    });
     return linha ?? null;
   }
 
@@ -242,5 +335,53 @@ export class RepositorioCoreSql implements RepositorioCore {
     );
     if (!p) throw new Error('core.parametro: upsert sem retorno');
     return p.id;
+  }
+
+  /** T-0153 (0101): a RLS limita à empresa; a leitura é por usuário. O cursor é texto opaco `<micros>.<id>`, montado e comparado no SQL em microssegundos exatos (sem Date do JS). */
+  async notificacoes(tx: Transacao, f: { usuario_id: string; cursor: string | null; limite: number }): Promise<LinhaNotificacao[]> {
+    return tx.consultar<LinhaNotificacao>(
+      `SELECT n.id, n.tipo, n.titulo, n.texto, n.link, n.publicado_em, (l.notificacao_id IS NOT NULL) AS lida,
+              ((extract(epoch FROM n.publicado_em - to_timestamp(0)) * 1000000)::bigint)::text || '.' || n.id::text AS cursor
+         FROM core.notificacao n
+         LEFT JOIN core.notificacao_leitura l ON l.notificacao_id = n.id AND l.usuario_id = $1::uuid
+        WHERE n.deleted_at IS NULL
+          AND ($2::text IS NULL OR (n.publicado_em, n.id) <
+               (to_timestamp(0) + split_part($2::text, '.', 1)::bigint * interval '1 microsecond', split_part($2::text, '.', 2)::uuid))
+        ORDER BY n.publicado_em DESC, n.id DESC
+        LIMIT $3`,
+      [f.usuario_id, f.cursor, f.limite],
+    );
+  }
+
+  async contarNotificacoesNaoLidas(tx: Transacao, usuarioId: string): Promise<number> {
+    const [l] = await tx.consultar<{ n: number }>(
+      `SELECT count(*)::int AS n FROM core.notificacao n
+        WHERE n.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM core.notificacao_leitura l WHERE l.notificacao_id = n.id AND l.usuario_id = $1::uuid)`,
+      [usuarioId],
+    );
+    return l?.n ?? 0;
+  }
+
+  async marcarNotificacaoLida(tx: Transacao, p: { id: string; usuario_id: string; agora: Date }): Promise<boolean> {
+    const [l] = await tx.consultar<{ achou: number }>(
+      `WITH alvo AS (SELECT id FROM core.notificacao WHERE id = $1::uuid AND deleted_at IS NULL),
+            ins AS (INSERT INTO core.notificacao_leitura (tenant_id, notificacao_id, usuario_id, lida_em)
+                    SELECT plataforma.tenant_atual(), id, $2::uuid, $3::timestamptz FROM alvo
+                    ON CONFLICT DO NOTHING RETURNING 1)
+       SELECT count(*)::int AS achou FROM alvo`,
+      [p.id, p.usuario_id, p.agora],
+    );
+    return (l?.achou ?? 0) > 0;
+  }
+
+  async marcarNotificacoesLidas(tx: Transacao, p: { usuario_id: string; agora: Date }): Promise<number> {
+    const linhas = await tx.consultar<{ id: string }>(
+      `INSERT INTO core.notificacao_leitura (tenant_id, notificacao_id, usuario_id, lida_em)
+       SELECT plataforma.tenant_atual(), n.id, $1::uuid, $2::timestamptz FROM core.notificacao n WHERE n.deleted_at IS NULL
+       ON CONFLICT DO NOTHING RETURNING notificacao_id AS id`,
+      [p.usuario_id, p.agora],
+    );
+    return linhas.length;
   }
 }

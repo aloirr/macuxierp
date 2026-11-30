@@ -9,6 +9,8 @@ import type { LinhaUsuario, PatchUsuario, RepositorioCore } from './portas';
 export interface OpcoesAlterarUsuario {
   token?: Date;
   somenteSeAtivo?: boolean;
+  /** Só o superior mudou (o ouvinte republica o vendedor ao FDV; ADR 0025 §5.2). */
+  soHierarquia?: boolean;
 }
 
 export type ResultadoAlterarUsuario =

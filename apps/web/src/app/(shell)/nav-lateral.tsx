@@ -2,26 +2,25 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { hrefAtivo, type GrupoMenu } from '@/lib/menu';
-import { agruparMenu } from '@/lib/grupos-menu';
+import { hrefAtivo } from '@/lib/menu';
+import type { GrupoVisual } from '@/lib/grupos-menu';
 import { ItemConfiguracao } from './item-configuracao';
 
 /**
- * `acessoConfig` (C1, 45 A): só com `EuResposta.acesso_config === true`; ausente, o item não aparece.
+ * `acessoConfig` (C1, 45 A): só com `EuResposta.acesso_config === true`; ausente, o grupo Plataforma (time Macuxi) não aparece.
  * `trocarFilial` (MC-0209): o link mora aqui no celular (≤ 800 px, CSS); no desktop fica no topo. A empresa não repete aqui: está no menu do avatar.
  */
-export function NavLateral({ menu, acessoConfig = false, trocarFilial = false }: { menu: GrupoMenu[]; acessoConfig?: boolean; trocarFilial?: boolean }) {
+export function NavLateral({ grupos, acessoConfig = false, trocarFilial = false }: { grupos: GrupoVisual[]; acessoConfig?: boolean; trocarFilial?: boolean }) {
   const atual = usePathname();
-  const grupos = agruparMenu(menu);
   // O detalhe (`notas/:id`, `titulos/:id`) deixa marcado o item da lista de origem.
-  const ativo = hrefAtivo(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href)), '/licencas']);
+  const ativo = hrefAtivo(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
   const item = (href: string, rotulo: string) => (
     <li key={href}>
       <Link href={href} aria-current={ativo === href ? 'page' : undefined}>{rotulo}</Link>
     </li>
   );
   // Acordeão: um grupo aberto por vez; o da tela atual abre sozinho (T-0138). Sem JS (CSS `scripting: none`) tudo fica à mostra.
-  const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? (ativo === '/licencas' ? 'conta' : null);
+  const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? null;
   const [aberto, setAberto] = useState<string | null>(grupoDoAtivo);
   useEffect(() => { setAberto(grupoDoAtivo); }, [grupoDoAtivo]);
   const grupo = (id: string, nome: string, filhos: ReactNode) => {
@@ -48,7 +47,7 @@ export function NavLateral({ menu, acessoConfig = false, trocarFilial = false }:
       )}
       <ul>{item('/', 'Início')}</ul>
       {grupos.map((g) => grupo(g.id, g.nome, g.itens.map((i) => item(i.href, i.rotulo))))}
-      {grupo('conta', 'Conta', <>{item('/licencas', 'Licenças')}{acessoConfig && <ItemConfiguracao />}</>)}
+      {acessoConfig && grupo('plataforma', 'Plataforma', <ItemConfiguracao />)}
     </nav>
   );
 }

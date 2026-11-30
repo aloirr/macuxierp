@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MENSAGEM_EMPRESA_SUSPENSA, MENSAGEM_ESQUECI_NEUTRA } from '../../packages/platform-sdk/src/index';
-import { abrirNavegador, entrar, novoContexto } from './apoio-e2e.mjs';
+import { abrirNavegador, entrar, novoContexto, PASTA_DO_PORTAL, PORTAL } from './apoio-e2e.mjs';
 
 const RAIZ = join(__dirname, '../..');
 
@@ -27,7 +27,7 @@ const FORMULARIOS_DE_ACESSO = [
   'apps/web/src/components/esqueci-senha.tsx', // esqueci a senha
   'apps/web/src/app/senha', // troca de senha e primeiro acesso do BKO
   'apps/web/src/components/formulario-troca-senha.tsx',
-  'apps/web/src/app/config/senha', // troca de senha do superadmin (o /config/entrar saiu na v0.3.27: 308 para a raiz)
+  `${PASTA_DO_PORTAL}/senha`, // troca de senha do superadmin (app/config até a T-0152, app/plataforma depois; o /config/entrar saiu na v0.3.27: 308 para a raiz)
 ];
 
 function fontes(caminho: string): string[] {
@@ -168,11 +168,11 @@ describe.runIf(BASE !== '' && DADOS !== '')('T-0133: as telas do login sem empre
     await p.context().close();
   }, 180_000);
 
-  it('o e-mail só de superadmin: só e-mail e senha, e a tela abre o /config', async () => {
+  it(`o e-mail só de superadmin: só e-mail e senha, e a tela abre o ${PORTAL}`, async () => {
     const p = await novaPagina();
     await entrar(p, BASE, dados.superadmin);
-    await p.waitForURL((u) => u.pathname.startsWith('/config'), { timeout: 60_000 });
-    expect(caminho(p).startsWith('/config')).toBe(true);
+    await p.waitForURL((u) => u.pathname.startsWith(PORTAL), { timeout: 60_000 });
+    expect(caminho(p).startsWith(PORTAL)).toBe(true);
     await p.context().close();
   }, 180_000);
 

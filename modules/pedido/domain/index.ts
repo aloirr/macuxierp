@@ -2,6 +2,7 @@ export * from './aprovacao';
 export * from './edicao';
 export * from './faturamento';
 export * from './fracao';
+export * from './hierarquia';
 export * from './motivos';
 export * from './transicao';
 export * from './trava';
