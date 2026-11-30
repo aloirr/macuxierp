@@ -1,6 +1,7 @@
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu } from './menu';
 import { PAGINAS_REGISTRADAS, ROTAS_SEM_TELA, paginaVisivel, type PaginaRegistrada } from './paginas';
+import { paraPublica, ROTA_LICENCAS_DO_MODULO } from './rotas-bko';
 import type { TelaForaDoMenu } from './trilha';
 
 /**
@@ -11,8 +12,10 @@ import type { TelaForaDoMenu } from './trilha';
  */
 export function telasForaDoMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS): TelaForaDoMenu[] {
   return paginas.flatMap((p): TelaForaDoMenu[] => {
-    if (ROTAS_SEM_TELA.has(p.rota) || !paginaVisivel(p, perfil)) return [];
+    // Licenças é do shell (`/empresa/licencas`, item do menu): a rota do módulo só redireciona.
+    if (ROTAS_SEM_TELA.has(p.rota) || p.rota === ROTA_LICENCAS_DO_MODULO || !paginaVisivel(p, perfil)) return [];
     const item = menu.find((g) => g.modulo === p.modulo)?.itens.find((i) => i.rotulo === p.menu);
-    return item && item.href !== p.rota ? [{ rota: p.rota, titulo: p.titulo, origem: item.href }] : [];
+    // A trilha lê a URL que o cliente vê (`/acesso/usuarios`, não `/core/usuarios`): rota da tela e item de origem vão na forma pública.
+    return item && item.href !== p.rota ? [{ rota: paraPublica(p.rota), titulo: p.titulo, origem: paraPublica(item.href) }] : [];
   });
 }
