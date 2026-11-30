@@ -80,9 +80,9 @@ describe('páginas do BKO do Integração FDV (RF-INF-04)', () => {
 });
 
 describe('monitor por entidade', () => {
-  it('RF-INF-04: mostra as 10 entidades com nome em português, horário de Manaus e situação por cadastro', () => {
+  it('RF-INF-04: mostra as 11 entidades com nome em português, horário de Manaus e situação por cadastro', () => {
     const l = linhasDoMonitor(pausado, 'America/Manaus');
-    expect(l).toHaveLength(10);
+    expect(l).toHaveLength(11);
     const p = l.find((x) => x.entidade === 'produto')!;
     expect(p).toMatchObject({ rotulo: 'Produtos', situacao: 'Pausada', tom: 'aviso', pendentes: '1.200', erros: 2, motivoPausa: 'Credencial recusada pelo FDV.' });
     expect(p.ultimoEnvio).toBe('22/11/2026 10:00');
@@ -128,7 +128,7 @@ describe('cliente da API (só leitura)', () => {
         return resposta(200, base());
       },
     });
-    expect((await cli.monitor()).entidades).toHaveLength(10);
+    expect((await cli.monitor()).entidades).toHaveLength(11);
     expect(chamadas.map((c) => `${c.method} ${c.url.replace('https://erp.exemplo', '')}`)).toEqual(['GET /v1/integracao-fdv/monitor']);
     expect(chamadas.every((c) => c.auth === 'Bearer t0k')).toBe(true);
     expect(cli.caminhoDoCsv({ entidade: 'produto' })).toBe('/v1/integracao-fdv/lotes/exportar?entidade=produto');

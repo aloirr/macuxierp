@@ -5,6 +5,7 @@ import { ESTADOS_COM_ERRO_LOTE, type AmbienteHub, type EntidadeHub, type EstadoL
 export const ROTULO_ENTIDADE: Readonly<Record<EntidadeHub, string>> = {
   filial: 'Filiais',
   vendedor: 'Vendedores',
+  catalogo_no: 'Árvore do catálogo',
   forma_pagamento: 'Formas de pagamento',
   prazo_pagamento: 'Condições de pagamento',
   produto: 'Produtos',
