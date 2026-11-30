@@ -1,6 +1,6 @@
 /**
  * RN-CORE-47: o escopo do ator (quem vê e mexe em quê), num lugar só para os clientes (`rotas.ts`) e a carteira (`carteira.ts`).
- * O perfil decide a abrangência (`escopoDoPerfil`, do core); a equipe vem da `PortaHierarquia` (`escopoDe`, com fallback para `subordinados`).
+ * O perfil decide a abrangência (`escopoDoPerfil`, do core); a equipe vem da `PortaHierarquia` (`escopoDe`, caminho único).
  */
 import { erros, type Sessao } from '@macuxierp/platform-sdk';
 import { escopoDoPerfil, type PortaHierarquia } from '@macuxierp/core/contracts';
@@ -24,9 +24,9 @@ export async function escopoDoAtor(deps: Pick<Dependencias, 'hierarquia'>, r: Re
     usuarios.length === 0 ? [] : [...(await r.vendedores.vendedoresDosUsuarios(usuarios, { soAtivos })).values()];
   if (escopo === 'propria') return { tipo: 'propria', usuarios: [s.usuario_id], vendedores: deUsuarios([s.usuario_id], true) };
   const h = exigirHierarquia(deps);
-  // `escopoDe` é opcional na porta por enquanto: sem ele, cai em `subordinados`.
-  const dele = h.escopoDe ? await h.escopoDe({ id: s.usuario_id, perfil: s.perfil }) : null;
-  if (dele?.tipo === 'tudo') return { tipo: 'tudo' };
-  const usuarios = dele?.tipo === 'equipe' ? dele.ids : await h.subordinados(s.usuario_id);
+  if (!h.escopoDe) throw erros.indisponivel('Escopo da hierarquia');
+  const dele = await h.escopoDe({ id: s.usuario_id, perfil: s.perfil });
+  if (dele.tipo === 'tudo') return { tipo: 'tudo' };
+  const usuarios = dele.tipo === 'equipe' ? dele.ids : [s.usuario_id];
   return { tipo: 'equipe', usuarios, vendedores: deUsuarios(usuarios, false) };
 }

@@ -10,6 +10,7 @@ import { TRABALHO_CARGA_INICIAL, type PayloadCargaInicial } from '../contracts';
 import { externalDoTrabalho } from './carga-inicial';
 import { FilaDeTrabalhosPg } from '@macuxierp/platform-sdk/pg';
 import type { Transacao } from '@macuxierp/platform-sdk';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
@@ -35,6 +36,7 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
   const hierarquia: PortaHierarquia = {
     async hierarquiaDe(id) { return { usuario_id: id, perfil: 'vendedor', superior_id: null, supervisor_id: null, gerente_id: null }; },
     async subordinados() { return []; },
+    async escopoDe(a) { const e = escopoDoPerfil(a.perfil); return e === 'tudo' ? { tipo: 'tudo' } : e === 'propria' ? { tipo: 'propria', id: a.id } : { tipo: 'equipe', ids: await this.subordinados(a.id) }; },
     async resumos() { return []; },
     async garantirVendedorSemAcesso() {},
   };
