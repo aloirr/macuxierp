@@ -98,6 +98,17 @@ describe.skipIf(!PG_DISPONIVEL)('hierarquia de usuários no PostgreSQL real (009
     });
   });
 
+  it('RN-CORE-46: vendedor inativo vira usuário inativo; ativo omitido = ativo', async () => {
+    await noTenant(T, async (tx) => {
+      const inativo = randomUUID();
+      const omitido = randomUUID();
+      await repo.garantirVendedorSemAcesso(tx, { id: inativo, nome: 'Vendedor Inativo', filial_id: FILIAL, external_id: 'V-I1', ativo: false });
+      await repo.garantirVendedorSemAcesso(tx, { id: omitido, nome: 'Vendedor Omitido', filial_id: FILIAL, external_id: 'V-I2' });
+      expect(await repo.usuarioPorId(tx, inativo)).toMatchObject({ ativo: false, acessa_sistema: false });
+      expect(await repo.usuarioPorId(tx, omitido)).toMatchObject({ ativo: true, acessa_sistema: false });
+    });
+  });
+
   it('RN-CORE-46: o papel worker (sem INSERT em plataforma.usuario) garante o vendedor pela função, e repetir não duplica', async () => {
     const id = randomUUID();
     const d = { id, nome: 'Vendedor do Worker', filial_id: FILIAL, external_id: 'V-W1', ativo: true };

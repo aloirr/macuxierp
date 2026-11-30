@@ -19,6 +19,8 @@ describe('C1 (45 A) e T-0152: item do grupo Plataforma no menu do BKO', () => {
     expect(com).toMatch(new RegExp(`<button class="item-menu" type="submit"[^>]*>${ROTULO}</button>`));
     expect(com).toMatch(/<span>Plataforma<\/span>/);
     expect(com).not.toContain('Configuração');
+    for (const rotulo of ['Empresas', 'Integrações FDV', 'Equipe Macuxi', 'Auditoria']) expect(com).toContain(`>${rotulo}</button>`);
+    expect([...com.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['empresas', 'integracoes', 'equipe', 'auditoria']); // só a chave da lista fechada, nunca URL
     expect(com).not.toContain('>Conta<');
     const sem = renderToStaticMarkup(<NavLateral grupos={[]} />);
     expect(sem).not.toContain(ROTULO);

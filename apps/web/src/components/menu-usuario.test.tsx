@@ -44,7 +44,7 @@ describe('T-0139: botão do usuário no topo', () => {
     expect(html).not.toContain('Trocar senha');
   });
   it('/config não leva destino', () => {
-    expect(hrefAlterarSenha('/config/senha', '/config', false)).toBe('/config/senha');
+    expect(hrefAlterarSenha('/plataforma/senha', '/plataforma', false)).toBe('/plataforma/senha');
     expect(hrefAlterarSenha('/senha', '/', true)).toBe('/senha');
   });
 });

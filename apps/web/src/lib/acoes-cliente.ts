@@ -1,12 +1,12 @@
 import { comVersao } from './acao-versao';
-import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/config/(portal)/empresas/acoes';
-import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/config/(portal)/empresas/acoes-usuarios';
-import { gerarChaveEntradaAcao as gerarChaveBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/config/(portal)/empresas/acoes-entrada';
-import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/config/(portal)/empresas/acoes-copiar-chave';
-import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/config/(portal)/empresas/acoes-ficha';
-import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/config/(portal)/empresas/acoes-integracao-fdv';
-import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/config/(portal)/acesso/acoes';
-import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/config/senha/acoes';
+import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
+import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
+import { gerarChaveEntradaAcao as gerarChaveBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
+import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
+import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/plataforma/(portal)/empresas/acoes-ficha';
+import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/plataforma/(portal)/empresas/acoes-integracao-fdv';
+import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/plataforma/(portal)/acesso/acoes';
+import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/plataforma/senha/acoes';
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
 import { lerLogFdv as lerLogFdvBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv';
@@ -14,7 +14,9 @@ import { buscarOpcoes as buscarOpcoesBruta } from '@/app/(shell)/[modulo]/[...pa
 import { pedirEsqueciAction as pedirEsqueciBruta } from '@/app/login/esqueci';
 import { trocarSenhaBkoAction as trocarSenhaBkoBruta } from '@/app/senha/acoes';
 import { listarNotificacoesAcao as listarNotificacoesBruta, marcarLidaAcao as marcarLidaBruta, marcarTodasLidasAcao as marcarTodasLidasBruta } from '@/app/(shell)/notificacoes-acoes';
-import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/config/(portal)/notificacoes/acoes';
+import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/plataforma/(portal)/notificacoes/acoes';
+import { salvarParametros as salvarParametrosBruta } from '@/app/(shell)/parametros/[secao]/acoes';
+import { lerClientesDaCarteira as lerClientesCarteiraBruta, lerClientesParaAcrescentar as lerClientesAcrescentarBruta, lerHistoricoDaCarteira as lerHistoricoBruta, lerResumoDaCarteira as lerResumoBruta, lerVendedores as lerVendedoresBruta, mexerNaCarteira as mexerNaCarteiraBruta } from '@/app/(shell)/parametros/carteira/acoes';
 
 /**
  * ÚNICA porta das Server Actions chamadas por componente de cliente (BKO e /config): cada uma passa por `comVersao`
@@ -27,6 +29,13 @@ export const ler = comVersao(() => lerBruta);
 export const escrever = comVersao(() => escreverBruta);
 export const buscarOpcoes = comVersao(() => buscarOpcoesBruta);
 export const entrarConfigAction = comVersao(() => entrarConfigBruta);
+export const salvarParametros = comVersao(() => salvarParametrosBruta);
+export const lerVendedores = comVersao(() => lerVendedoresBruta);
+export const lerClientesDaCarteira = comVersao(() => lerClientesCarteiraBruta);
+export const lerClientesParaAcrescentar = comVersao(() => lerClientesAcrescentarBruta);
+export const lerResumoDaCarteira = comVersao(() => lerResumoBruta);
+export const lerHistoricoDaCarteira = comVersao(() => lerHistoricoBruta);
+export const mexerNaCarteira = comVersao(() => mexerNaCarteiraBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
 

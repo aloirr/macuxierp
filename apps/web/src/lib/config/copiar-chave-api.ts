@@ -1,4 +1,4 @@
-import { CAMINHOS_ENTRADA_PLATAFORMA, ChaveIntegracaoCopiada } from '@macuxierp/platform-sdk';
+import { CAMINHOS_ENTRADA_PLATAFORMA, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, ChaveIntegracaoCopiada } from '@macuxierp/platform-sdk';
 import { chamar, idEmpresa, validado } from './api';
 import { ErroPlataforma } from './erros';
 
@@ -7,9 +7,6 @@ import { ErroPlataforma } from './erros';
  * URL), a chave volta só na resposta da ação: nada é logado nem guardado. Sem `Idempotency-Key` (a resposta guardada levaria a chave).
  * O 429 traz o `Retry-After` (segundos), que sai em `mensagem` do erro para o texto de espera.
  */
-
-/** Rota do FDV: o SDK ainda não a declara (`CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.copiar`); literal igual ao do módulo. */
-export const CAMINHO_COPIAR_FDV = '/empresas/:id/integracao-fdv/credencial/copiar';
 
 async function copiar(token: string, caminho: string, corpo: Record<string, string>): Promise<ChaveIntegracaoCopiada> {
   const r = await chamar('POST', caminho, { token, corpo });
@@ -25,4 +22,4 @@ export const copiarChaveEntrada = (token: string, id: string, conectorId: string
   copiar(token, CAMINHOS_ENTRADA_PLATAFORMA.copiar.replace(':id', idEmpresa(id)), { conector_id: conectorId, senha });
 
 /** ERP → Macuxi FDV: só a senha no corpo. */
-export const copiarChaveFdv = (token: string, id: string, senha: string) => copiar(token, CAMINHO_COPIAR_FDV.replace(':id', idEmpresa(id)), { senha });
+export const copiarChaveFdv = (token: string, id: string, senha: string) => copiar(token, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.copiar.replace(':id', idEmpresa(id)), { senha });

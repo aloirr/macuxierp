@@ -173,7 +173,7 @@ describe('route handlers da aba Cargas (T-0058)', () => {
     resposta = () => json({ codigo: 'TROCAR_SENHA', mensagem: 'x' }, 403);
     const r = await tratarCarga(await comTamanho(multipart()), EMP, 'produto', 'validar');
     expect(r.status).toBe(403);
-    expect(await r.json()).toMatchObject({ ok: false, redirecionar: '/config/senha' });
+    expect(await r.json()).toMatchObject({ ok: false, redirecionar: '/plataforma/senha' });
   });
   it('o content-length mente: o corpo real passa do limite e o stream é cortado com 413, sem chamar a API', async () => {
     const bloco = new Uint8Array(1024 * 1024);

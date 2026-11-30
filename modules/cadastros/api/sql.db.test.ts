@@ -16,7 +16,7 @@ import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarPluginCadastros, exportadorCadastros } from './index';
 import { TABELAS_EXPORTADAS } from './exportador';
-import { criarAmbiente, sessaoDe, transacaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedorSql, sessaoDe, transacaoDe } from './apoio-teste';
 import { CNPJ_A, CNPJ_B, clienteValido, filialValida, produtoValido } from './fixtures-teste';
 import { fontesHttp } from './fontes-http';
 import { repositoriosSql } from './sql';
@@ -59,7 +59,7 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     expect(f.status).toBe(201);
     expect(f.corpo).toMatchObject({ cnpj: CNPJ_A, padrao: true, endereco: { municipio_ibge: '1302603' }, nfe_serie: 1 });
     expect((await a.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ padrao: false }) })).status).toBe(409); // índice único do banco
-    const vend = await a.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: f.corpo.id, usuario_id: adm.usuario_id } });
+    const vend = await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: f.corpo.id, usuario_id: adm.usuario_id });
     expect(vend.status).toBe(201);
     const cli = await a.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f.corpo.id, { limite_credito_centavos: 2_500_000_000, vendedor_id: vend.corpo.id }) });
     expect(cli.status).toBe(201);
@@ -117,8 +117,9 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     expect([...pg1.itens, ...pg2.itens].every((i: { descricao?: string }) => !/<\/?[a-z]/i.test(i.descricao ?? ''))).toBe(true);
 
     // carteira e inativação
-    const v2 = await a.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: f.corpo.id } });
-    expect((await a.chamar('POST', '/carteira/transferir', { sessao: adm, corpo: { de: vend.corpo.id, para: v2.corpo.id } })).corpo.total).toBe(1);
+    // T-0151: a transferência antiga saiu; o cliente muda de carteira pelo próprio cadastro (a carteira por usuário: carteira.db.test.ts)
+    const v2 = await semearVendedorSql(app, A, { codigo: 'V2', nome: 'Beto', filial_id: f.corpo.id });
+    expect((await a.chamar('PATCH', `/clientes/${cli.corpo.id}`, { sessao: adm, corpo: { vendedor_id: v2.corpo.id } })).status).toBe(200);
     expect((await a.chamar('GET', '/clientes', { sessao: sessaoDe('vendedor', adm.usuario_id) })).corpo.itens).toHaveLength(0);
     const del = await a.chamar('DELETE', `/clientes/${cli.corpo.id}`, { sessao: adm });
     expect(del.corpo.inativo).toBe(true);
@@ -266,8 +267,8 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     // 101 ids = 400 no campo ids (nunca chega ao SQL)
     expect(await d.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: Array.from({ length: 101 }, () => randomUUID()).join(',') } })).toMatchObject({ status: 400, corpo: { campos: { ids: expect.any(Array) } } });
     // RF-CAD-07: clientes e vendedores; o vendedor só enxerga os clientes da carteira dele
-    const vA = (await d.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'IV1', nome: 'Ana', filial_id: f, usuario_id: adm.usuario_id } })).corpo.id as string;
-    const vB = (await d.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'IV2', nome: 'Beto', filial_id: f } })).corpo.id as string;
+    const vA = (await semearVendedorSql(app, D, { codigo: 'IV1', nome: 'Ana', filial_id: f, usuario_id: adm.usuario_id })).corpo.id as string;
+    const vB = (await semearVendedorSql(app, D, { codigo: 'IV2', nome: 'Beto', filial_id: f })).corpo.id as string;
     const cA = (await d.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { vendedor_id: vA }) })).corpo.id as string;
     const cB = (await d.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: CNPJ_A, vendedor_id: vB, razao_social: 'Outro Cliente' }) })).corpo.id as string;
     const cli = async (sessao: typeof adm, i: string) =>

@@ -194,6 +194,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/cadastros/vendedores",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/ambientes-fiscais",
       "area": "bko"
     },

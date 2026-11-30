@@ -82,7 +82,7 @@ let consulta;
 try {
   // ------------------------------------------------------------------ Consulta de equipe
   consulta = await novaPagina();
-  await passo('(C1) a Consulta entra pela raiz e cai no Acesso: só a lista, sem coluna Perfil, sem "Novo usuário" nem link de edição', async () => {
+  await passo('(C1) a Consulta entra pela raiz e cai no Acesso: só a lista, sem coluna Perfil, sem "+ Novo" nem link de edição', async () => {
     await entrarPelaRaiz(consulta, luana);
     await consulta.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
     await abrir(consulta, PORTAL);
@@ -90,7 +90,8 @@ try {
     const cab = (await consulta.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
     exigir(cab.join('|') === 'nome|e-mail|situação|último acesso', `colunas: ${cab.join(', ')}`);
     exigir((await consulta.locator('tbody tr').count()) === 3, `linhas: ${await consulta.locator('tbody tr').count()} (esperado 3)`);
-    exigir((await consulta.getByRole('link', { name: 'Novo usuário' }).count()) === 0, 'Consulta vê "Novo usuário"');
+    // T-0147: o "+ Novo" (antes "Novo usuário") fica na barra do rodapé; a Consulta não vê nenhum link para a criação.
+    exigir((await consulta.locator(`a[href="${PORTAL}/acesso/novo"]`).count()) === 0, 'Consulta vê o "+ Novo"');
     exigir((await consulta.locator('tbody a, tbody button').count()) === 0, 'Consulta vê link ou botão nas linhas');
     exigir(!(await consulta.content()).includes(adm.email), 'a lista traz o e-mail da empresa (dado de tenant)');
     await print(consulta, 'consulta-lista-1366.png');
@@ -116,13 +117,17 @@ try {
 
   // ------------------------------------------------------------------ Administradora
   const p = await novaPagina();
-  await passo('(A1) a Administradora entra e vê a lista com Perfil, "Novo usuário" e Auditoria', async () => {
+  await passo('(A1) a Administradora entra e vê a lista com Perfil, "Ações" por linha, "+ Novo" no rodapé e Auditoria', async () => {
     await entrarPelaRaiz(p, helena);
     await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
     await abrir(p, `${PORTAL}/acesso`);
     const cab = (await p.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
-    exigir(cab.join('|') === 'nome|e-mail|perfil|situação|último acesso', `colunas: ${cab.join(', ')}`);
-    exigir((await p.getByRole('link', { name: 'Novo usuário' }).count()) === 1, 'sem "Novo usuário"');
+    // T-0140-B: a coluna "Ações" (cabeçalho só para o leitor de tela) com "Editar" e "Ações de <usuário>" em cada linha.
+    exigir(cab.join('|') === 'nome|e-mail|perfil|situação|último acesso|ações', `colunas: ${cab.join(', ')}`);
+    const linhas = await p.locator('tbody tr').count();
+    exigir(linhas > 0 && (await p.locator('tbody').getByRole('button', { name: /^Ações de / }).count()) === linhas, `linhas sem "Ações de <usuário>": ${linhas}`);
+    const novo = p.locator('.barra-rodape-lista').getByRole('link', { name: '+ Novo', exact: true });
+    exigir((await novo.count()) === 1 && (await novo.getAttribute('href')) === `${PORTAL}/acesso/novo`, 'sem o "+ Novo" no rodapé da lista');
     exigir((await p.getByRole('link', { name: 'Auditoria' }).count()) === 1, 'sem Auditoria no menu');
     await print(p, 'admin-lista-1366.png');
   });

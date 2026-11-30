@@ -50,7 +50,13 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'cadastros.carteira.transferir': 'Carteira de clientes transferida',
   'cadastros.cliente.editar': 'Cliente editado',
   'cadastros.entrada_lote.processar': 'Lote de entrada processado',
+  'cadastros.entrada.credencial.copiar': 'Chave da entrada copiada',
   'cadastros.entrada.credencial.revogar': 'Credencial de entrada revogada',
+  'cadastros.entrada.credencial.criar': 'Chave da entrada criada',
+  'cadastros.entrada.credencial.trocar': 'Chave da entrada trocada',
+  'integracao-fdv.credencial.criar': 'Chave do Macuxi FDV criada',
+  'integracao-fdv.credencial.trocar': 'Chave do Macuxi FDV trocada',
+  'integracao-fdv.credencial.testar': 'Conexão com o Macuxi FDV testada',
   'cadastros.estoque.movimentar': 'Estoque movimentado',
   'cadastros.external_id.trocar': 'Identificador externo trocado',
   'cadastros.preco.editar': 'Preço editado',
@@ -84,6 +90,8 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'faturamento.filial.configurar': 'Filial configurada para emitir',
   'faturamento.titulo.baixar': 'Título baixado',
   'faturamento.titulo.estornar': 'Título estornado',
+  'integracao-fdv.credencial.copiar': 'Chave do Macuxi FDV copiada',
+  'plataforma.superadmin.confirmar_senha_recusada': 'Confirmação de senha recusada',
 };
 export const ROTULO_ACAO_AUDITORIA_GENERICO = 'Alteração registrada';
 export const rotuloAcaoAuditoria = (acao: string): string => ROTULO_ACAO_AUDITORIA[acao] ?? ROTULO_ACAO_AUDITORIA_GENERICO;
@@ -216,9 +224,6 @@ export const linhaAuditoria = (a: AuditoriaItemLista, fuso: string) => linhaDe(C
 /** Opções do seletor de perfil do formulário de usuário (a validação é a do contrato `UsuarioCriar`/`UsuarioEditar`); sem argumento, os perfis da hierarquia. Fonte única. */
 export const opcoesDePerfil = (perfis: readonly Perfil[] = PERFIS): readonly { valor: Perfil; rotulo: string }[] =>
   perfis.map((valor) => ({ valor, rotulo: ROTULOS_PERFIL[valor] ?? valor }));
-
-/** Alias de `opcoesDePerfil` para o `apps/web` (`lib/telas/usuario-janela.ts` ainda importa este nome); sai quando o apps/web trocar o import. */
-export const opcoesDePerfilHierarquia = opcoesDePerfil;
 
 /** RN-CORE-10: a senha provisória (criar e redefinir) aparece uma única vez e obriga a troca no primeiro acesso. */
 export const AVISO_SENHA_PROVISORIA = 'Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.';

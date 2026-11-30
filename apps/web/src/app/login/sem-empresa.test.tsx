@@ -28,7 +28,7 @@ describe('ADR 0021: nenhum formulário de acesso pede a empresa', () => {
     SEM_EMPRESA(renderToStaticMarkup(<FormularioTrocaSenha acao={async () => ({})} semSenhaAtual />));
   });
   it('as telas de senha do BKO e do /config e a entrada não leem nem gravam código da empresa', () => {
-    for (const f of ['./formulario.tsx', './entrar.ts', './esqueci.ts', '../senha/page.tsx', '../config/senha/page.tsx', '../../lib/login-regras.ts', '../../lib/rota-login.ts', '../../lib/login-unico.ts']) {
+    for (const f of ['./formulario.tsx', './entrar.ts', './esqueci.ts', '../senha/page.tsx', '../plataforma/senha/page.tsx', '../../lib/login-regras.ts', '../../lib/rota-login.ts', '../../lib/login-unico.ts']) {
       expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toMatch(/#codigo|mx\.codigo_empresa|CodigoEmpresaLogin|codigo-salvo|MACUXI\b|CODIGO_SUPERADMIN_LOGIN|["']empresa["']/);
     }
     expect(existsSync(new URL('../../lib/codigo-salvo.ts', import.meta.url))).toBe(false);

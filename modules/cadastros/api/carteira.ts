@@ -26,7 +26,7 @@ export interface ResultadoMexer {
   cliente_ids: string[];
 }
 
-/** O serviço único das escritas da carteira (transferir, acrescentar, retirar), das rotas novas e da antiga `POST /carteira/transferir`. */
+/** O serviço único das escritas da carteira (transferir, acrescentar, retirar). */
 export function criarServicoCarteira(deps: Dependencias) {
   /** Corpo comum das três ações de escrita: valida o escopo, planeja no domain, grava, publica e audita numa transação só. */
   return async function mexer(c: ContextoRota, usuarioId: string, movimento: MovimentoDeTroca, corpo: { para_usuario_id?: string; cliente_ids?: readonly string[] }): Promise<ResultadoMexer> {

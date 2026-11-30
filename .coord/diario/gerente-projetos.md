@@ -34,3 +34,4 @@
 2026-11-30 — T-0150 — tarefa criada e no quadro (v0.3.37); entrega: #1160 (ids), #1161 (apps) e #1191 (testes)
 2026-11-30 — T-0153 — RN-CORE-48 a 51 no doc 03; tarefa em teste; quadro com os PRs no main e o lote de 🟡
 2026-11-30 — T-0143 e T-0145b — em teste: T-0143 no main (#1179, #1208, #1214, #1198, #1227, #1229) e T-0145b (#1149, #1162, #1163, #1181); C1 conferido sem correção; lote: constante copiar no SDK
+2026-11-30 — T-0151 — fechamento: tarefa em teste com H6, PRs por dono e pendências; linha no quadro

@@ -342,7 +342,6 @@ export const VendedorDados = z.object({
   external_id: IdExterno,
 });
 export type VendedorDados = z.infer<typeof VendedorDados>;
-export const VendedorAtualizacao = VendedorDados.partial();
 /** ADR 0025 (5.3): `supervisor` e `gerente` vêm da hierarquia do core (aditivo). */
 export const Vendedor = VendedorDados.extend({
   id: Uuid,
@@ -351,13 +350,6 @@ export const Vendedor = VendedorDados.extend({
   gerente: ResumoUsuario.nullable().optional(),
 });
 export type Vendedor = z.infer<typeof Vendedor>;
-export const TransferenciaCarteira = z.object({
-  de: Uuid,
-  para: Uuid,
-  /** Sem a lista, transfere a carteira inteira de `de`. */
-  cliente_ids: z.array(Uuid).min(1).max(5000).optional(),
-});
-export type TransferenciaCarteira = z.infer<typeof TransferenciaCarteira>;
 
 // ---- Carteira por usuário (ADR 0025 §5.3.1, RN-CAD-21, RN-CORE-47) ----
 /** Rotas da carteira; a carteira é chaveada pelo usuário vendedor (`:usuario_id`). */

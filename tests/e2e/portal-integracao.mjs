@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T-0056 (E3): e2e da Integração FDV com as TELAS REAIS (portal /config do superadmin e BKO do tenant, next dev) e a API
+ * T-0056 (E3): e2e da Integração FDV com as TELAS REAIS (portal /plataforma do superadmin, antes /config, e BKO do tenant, next dev) e a API
  * REAL (`tests/e2e/api-portal-integracao.ts`: plugins de produção, Postgres local, RLS). Só dados fictícios. Molde:
  * `tests/e2e/bko-cadastro.mjs` (Playwright global por require('playwright'), Chromium já instalado, sem trace).
  * Sem Hub: nenhum worker de pé e o "Testar conexão" não é clicado (nada sai para o FDV).
@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo, PORTAL, semDefeitoVisivel } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, PORTAL, semDefeitoVisivel, telaDoBko } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -81,7 +81,7 @@ bko.setDefaultTimeout(90_000);
 
 const linha = (p, rotulo) => p.getByRole('row').filter({ hasText: new RegExp(`^\\s*${rotulo}`) });
 /**
- * Situação da linha: a célula da coluna "Situação" da tabela (T-0145a: no /config o selo é o `Chip` da ui, sem a classe `.selo`);
+ * Situação da linha: a célula da coluna "Situação" da tabela (T-0145a: no portal o selo é o `Chip` da ui, sem a classe `.selo`);
  * sem essa coluna, o `.selo` da linha (BKO). Instalada no navegador por `instalarSituacao` (window.__situacao), antes de cada leitura.
  */
 async function instalarSituacao(p) {
@@ -103,7 +103,7 @@ const htmlSemChave = async (p, onde) => exigir(!(await p.content()).includes(CHA
 // T-0145a (RN-INF-14): o cartão virou dois blocos, "Chave da API e status" (h-ligacao-saida, só a chave, a ficha e os contadores) e
 // "Cadastros" (h-cadastros-fdv: Registros por lote, a tabela por cadastro e a barra Salvar/Atualizar/Zerar pedidos).
 // T-0140 (#1044, v0.3.33): o FDV saiu da ficha da empresa. A ligação "ERP → Macuxi FDV" (#952; a seta é só visual: o leitor
-// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (/config/integracoes/fdv?empresa=<id>, título
+// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (<PORTAL>/integracoes/fdv?empresa=<id>, T-0152: /plataforma, título
 // "Integração · Macuxi FDV"), com o formulário ou a ficha "Chave do Macuxi FDV" e, no mesmo cartão (`CartaoLigacao` da saída,
 // envio-fdv.tsx), a tabela "Cadastros enviados" com Ligar/Desligar no "Ações ▾" de cada linha. A aba Integrações da empresa
 // (abas "Empresa" e "Integrações") ficou só com "Sistema do cliente → ERP", a tabela dos recebidos.
@@ -225,7 +225,7 @@ const selos = async (p) => {
   await instalarSituacao(p);
   return p.locator('tbody tr').evaluateAll((trs) =>
     trs.filter((tr) => window.__situacao(tr) !== '').map((tr) => {
-      // T-0145a: o /config põe a carga (.carga-sob-nome, era o "Último envio" .envio-sob-nome) e a falha atual (.falha-sob-nome) na
+      // T-0145a: o portal põe a carga (.carga-sob-nome, era o "Último envio" .envio-sob-nome) e a falha atual (.falha-sob-nome) na
       // 1ª célula; o rótulo é lido sem elas.
       const celula = tr.querySelector('td,th')?.cloneNode(true);
       celula?.querySelectorAll('.carga-sob-nome, .falha-sob-nome, .envio-sob-nome').forEach((el) => el.remove());
@@ -649,7 +649,7 @@ try {
     await portal.reload();
     await fichaChave.waitFor();
     exigir((await portal.locator('input[name="chave"]').count()) === 0, 'um campo de chave voltou depois de recarregar');
-    await htmlSemChave(portal, '/config depois de salvar e recarregar');
+    await htmlSemChave(portal, `${PORTAL} depois de salvar e recarregar`);
     await abrirFdv();
     // "Ligar um por um" (R-20261123-150400, 0042): a primeira chave nasce sem cadastro ligado e sem carga inicial;
     // os 10 da tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
@@ -709,7 +709,7 @@ try {
     exigir(api.cadastros.filter((c) => c.ligada).length === 1, `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
     await portal.reload();
     exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'depois de recarregar, Produtos não está "Com erro"');
-    await htmlSemChave(portal, '/config depois de ligar');
+    await htmlSemChave(portal, `${PORTAL} depois de ligar`);
     await print(portal, '03-portal-produtos-ligado.png');
   });
 
@@ -748,7 +748,7 @@ try {
     for (let i = 0; i < 20 && novas.length === 0; i++, await portal.waitForTimeout(250)) novas = rotasDaApi().slice(antes).filter((l) => l.startsWith(`POST ${dados.portal.cargaCompleta} `));
     exigir(novas.length === 1 && /\s2\d\d$/.test(novas[0]), `POST ${dados.portal.cargaCompleta} na API: ${novas.join(' ; ') || 'nenhum'}`);
     exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'Produtos deixou de estar "Com erro" depois do reenvio');
-    await htmlSemChave(portal, '/config depois do reenvio');
+    await htmlSemChave(portal, `${PORTAL} depois do reenvio`);
     await print(portal, '03c-portal-reenvio-pedido.png');
   });
 
@@ -872,7 +872,8 @@ try {
     await entrar(bko, BASE, dados.administrador);
     await bko.waitForURL((u) => new URL(u).pathname === '/');
     // Pelo href e pelo título do descritor do módulo, não pelo texto de tela (T-0142 troca o rótulo para "Macuxi FDV").
-    const monitor = paginaDoModulo('integracao-fdv', 'monitor');
+    // T-0152: a tela mora em Empresa › Integração (`/empresa/integracao`), com o título do shell; rota e título lidos do código.
+    const monitor = telaDoBko('integracao-fdv', 'monitor');
     await abrirItemDoMenu(bko, monitor.rota); // o grupo do módulo abre antes (acordeão, T-0142)
     await bko.getByRole('heading', { level: 1, name: monitor.titulo, exact: true }).waitFor();
     await bkoConfere('Ligado');
@@ -885,7 +886,7 @@ try {
     exigir(!api.entidades_habilitadas.includes(ENTIDADE), `habilitadas: ${api.entidades_habilitadas.join(',')}`);
     exigir(ligadaNa(api) === false, `API do portal: ${ENTIDADE} ligada=${ligadaNa(api)}`);
     exigir(api.cadastros.every((c) => !c.ligada), `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
-    await htmlSemChave(portal, '/config depois de desligar');
+    await htmlSemChave(portal, `${PORTAL} depois de desligar`);
     await print(portal, '05-portal-produtos-desligado.png');
   });
 

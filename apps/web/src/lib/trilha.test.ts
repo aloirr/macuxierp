@@ -153,3 +153,31 @@ describe('T-0152: trilha com o descritor real e as rotas públicas', () => {
     for (const rota of ROTAS_SEM_TELA) expect(rotasAdmin.has(paraPublica(rota))).toBe(false);
   });
 });
+
+describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () => {
+  const menu = montarMenu(EU_FALSO_TODOS.modulos, MANIFESTOS, 'administrador');
+  it('só com acesso_config o grupo existe, por último, com os quatro destinos', () => {
+    expect(agruparMenu(menu, 'administrador').map((g) => g.id)).not.toContain('plataforma');
+    const g = agruparMenu(menu, 'administrador', undefined, true);
+    expect(g.at(-1)).toEqual({
+      id: 'plataforma', nome: 'Plataforma',
+      itens: [
+        { rotulo: 'Empresas', href: '/plataforma' },
+        { rotulo: 'Integrações FDV', href: '/plataforma/integracoes/fdv' },
+        { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso' },
+        { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
+      ],
+    });
+  });
+  it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
+    const grupos = agruparMenu(menu, 'administrador', undefined, true);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integrações FDV' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi' }]);
+    // O detalhe de uma empresa (/plataforma/empresas/<id>) fica no item mais próximo: Empresas.
+    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
+  });
+  it('sem acesso_config a trilha não conhece /plataforma', () => {
+    expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);
+  });
+});

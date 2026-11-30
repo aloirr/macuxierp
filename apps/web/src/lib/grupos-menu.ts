@@ -2,13 +2,15 @@ import type { ModuloId, Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu, ItemMenu } from './menu';
 import { PAGINAS_REGISTRADAS, paginaDaRota, paginaVisivel, type PaginaRegistrada } from './paginas';
 import { PERFIL_DOS_PARAMETROS, SECOES_PARAMETROS, rotaParametros } from './parametros';
+import { CHAVES_DESTINO_PLATAFORMA, DESTINOS_PLATAFORMA } from './plataforma-menu';
 import { ROTA_LICENCAS, paraPublica } from './rotas-bko';
 
 /**
  * Grupos do menu lateral único do BKO (T-0152, SIM-MENU aprovada), na ordem de exibição: os de negócio, depois Empresa, Parâmetros e Acesso.
- * "Plataforma" (só o time Macuxi) o NavLateral monta à parte, no fim. O grupo "Conta" e o item "Configuração" saíram.
+ * "Plataforma" (só o time Macuxi, `acesso_config`) vem por último e só quando o `agruparMenu` recebe `acessoConfig`: o NavLateral
+ * desenha os itens dela como botões (POST), e a trilha lê o mesmo grupo (Plataforma › item). O grupo "Conta" e o item "Configuração" saíram.
  */
-export const GRUPOS_MENU = ['cadastros', 'vendas', 'faturamento', 'empresa', 'parametros', 'acesso'] as const;
+export const GRUPOS_MENU = ['cadastros', 'vendas', 'faturamento', 'empresa', 'parametros', 'acesso', 'plataforma'] as const;
 export type GrupoMenuId = (typeof GRUPOS_MENU)[number];
 
 export const NOMES_GRUPOS_MENU: Record<GrupoMenuId, string> = {
@@ -18,6 +20,7 @@ export const NOMES_GRUPOS_MENU: Record<GrupoMenuId, string> = {
   empresa: 'Empresa',
   parametros: 'Parâmetros',
   acesso: 'Acesso',
+  plataforma: 'Plataforma',
 };
 
 /**
@@ -48,8 +51,9 @@ export interface GrupoVisual {
 /**
  * Junta os módulos do menu (já filtrado por licença e perfil, `montarMenu`) nos grupos visuais; grupo sem item não existe. Todo item fica dentro de
  * um grupo e o `href` é o que o cliente vê (`/acesso/usuarios`, não `/core/usuarios`). Item só com perfil e licença do módulo (RN-CORE-02); a API revalida.
+ * `acessoConfig` (`EuResposta.acesso_config === true`) acrescenta o grupo Plataforma, com os destinos de `/plataforma/*`; sem ele, o grupo não existe.
  */
-export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS): GrupoVisual[] {
+export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS, acessoConfig = false): GrupoVisual[] {
   const noMenu = (m: ModuloId) => menu.some((g) => g.modulo === m);
   const deConta = (rotulo: string): ItemMenu[] =>
     ITENS_DE_CONTA.filter((i) => i.rotulo === rotulo && noMenu(i.modulo)).flatMap((i) => {
@@ -62,6 +66,7 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
   const itens: Record<GrupoMenuId, ItemMenu[]> = {
     cadastros: [], vendas: [], faturamento: [],
     empresa, parametros, acesso: [...deConta('Usuários'), ...deConta('Auditoria')],
+    plataforma: acessoConfig ? CHAVES_DESTINO_PLATAFORMA.map((c) => ({ rotulo: DESTINOS_PLATAFORMA[c].rotulo, href: DESTINOS_PLATAFORMA[c].rota })) : [],
   };
   for (const g of menu) {
     const grupo = GRUPO_DO_MODULO[g.modulo];

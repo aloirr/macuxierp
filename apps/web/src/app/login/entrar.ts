@@ -44,7 +44,7 @@ async function trocaPendente(s: SessaoAberta): Promise<boolean> {
 
 /**
  * Login único (T-0076): uma ação para empresa e superadmin, só com e-mail e senha (ADR 0021). Quem decide o destino é a API (`bko` ou `config`); o web só navega.
- * Troca pendente (lida no `eu` do destino) leva a `/senha` no BKO ou `/config/senha` no config. Nada de senha em log.
+ * Troca pendente (lida no `eu` do destino) leva a `/senha` no BKO ou `/plataforma/senha` no config. Nada de senha em log.
  */
 export async function entrarAction(dados: FormData): Promise<EstadoLogin> {
   try {
@@ -71,5 +71,5 @@ async function entrar(dados: FormData): Promise<EstadoLogin> {
   await gravarSessao(r.sessao);
   const destino = r.sessao.destino;
   if (await trocaPendente(r.sessao)) return { entrou: { destino, para: destino === 'config' ? ROTA_SENHA_CONFIG : ROTA_SENHA } };
-  return { entrou: { destino, para: destino === 'config' ? '/config' : '/' } };
+  return { entrou: { destino, para: destino === 'config' ? '/plataforma' : '/' } };
 }

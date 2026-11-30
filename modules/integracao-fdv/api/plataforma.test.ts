@@ -5,7 +5,7 @@
 import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, MENSAGEM_SEM_CREDENCIAL_FDV, ENTIDADES_ENVIO_FDV, cifrarCampo, decifrarCampo, type ContextoPlataforma, type PluginPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { MSG_SEM_LICENCA } from '../contracts';
-import { CAMINHO_COPIAR_CREDENCIAL_FDV, criarPluginPlataformaIntegracaoFdv, type CifradoCopiavel, type EstadoPortal, type InsumosCadastrosPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosLoteErrosPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
+import { criarPluginPlataformaIntegracaoFdv, type CifradoCopiavel, type EstadoPortal, type InsumosCadastrosPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosLoteErrosPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const CRED = '22222222-2222-4222-8222-222222222222';
@@ -100,7 +100,7 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       `GET ${LIGACOES} plataforma.integracao_fdv.ver -`,
       `GET ${C.cadastros} plataforma.integracao_fdv.ver -`,
       `GET ${C.loteErros} plataforma.integracao_fdv.ver -`,
-      `POST ${CAMINHO_COPIAR_CREDENCIAL_FDV} plataforma.integracao_fdv.configurar -`,
+      `POST ${C.copiar} plataforma.integracao_fdv.configurar -`,
     ].sort());
   });
 
@@ -480,7 +480,7 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
 });
 
 describe('copiar a chave do FDV (T-0143, ADR 0024, RN-CORE-42)', () => {
-  const COPIAR = CAMINHO_COPIAR_CREDENCIAL_FDV;
+  const COPIAR = C.copiar;
   const plugin = (d = dubleDoRepo(estado()), mestra: Buffer | null = MESTRA) => ({ d, p: criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: mestra, repo: d.repo }) });
   const original = copiavel;
 
