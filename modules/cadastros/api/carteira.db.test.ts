@@ -8,7 +8,7 @@ import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { criarAmbiente, sessaoDe, transacaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedorSql, sessaoDe, transacaoDe } from './apoio-teste';
 import { CNPJ_A, CNPJ_B, clienteValido, filialValida } from './fixtures-teste';
 import { fontesHttp } from './fontes-http';
 import { criarPluginCadastros } from './index';
@@ -52,9 +52,9 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
       return r.corpo as { id: string };
     };
     ids.filial = (await post('/filiais', filialValida())).id;
-    ids.vAna = (await post('/vendedores', { codigo: 'V1', nome: 'Ana', filial_id: ids.filial, usuario_id: UA })).id;
-    ids.vBeto = (await post('/vendedores', { codigo: 'V2', nome: 'Beto', filial_id: ids.filial, usuario_id: UB })).id;
-    ids.vCaio = (await post('/vendedores', { codigo: 'V3', nome: 'Caio', filial_id: ids.filial, usuario_id: UC })).id;
+    ids.vAna = (await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: ids.filial, usuario_id: UA })).corpo.id;
+    ids.vBeto = (await semearVendedorSql(app, A, { codigo: 'V2', nome: 'Beto', filial_id: ids.filial, usuario_id: UB })).corpo.id;
+    ids.vCaio = (await semearVendedorSql(app, A, { codigo: 'V3', nome: 'Caio', filial_id: ids.filial, usuario_id: UC })).corpo.id;
     ids.c1 = (await post('/clientes', clienteValido(ids.filial, { documento: CNPJ_A, razao_social: 'Mercado Um', vendedor_id: ids.vAna }))).id;
     ids.c2 = (await post('/clientes', clienteValido(ids.filial, { documento: CNPJ_B, razao_social: 'Padaria Dois', vendedor_id: ids.vAna }))).id;
     ids.c3 = (await post('/clientes', clienteValido(ids.filial, { documento: '21333444000119', razao_social: 'Bar Tres', vendedor_id: ids.vBeto }))).id;
@@ -152,7 +152,7 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
     // outro tenant: a mesma equipe (mesmos usuários) não traz cliente do tenant A, e o cliente do A é 404 no B
     const b = criarAmbiente(plugin, new Date('2026-11-30T15:00:00Z'), transacaoDe(app, B));
     const fB = (await b.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida() })).corpo.id as string;
-    const vB = (await b.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'V1', nome: 'Ana B', filial_id: fB, usuario_id: UA } })).corpo.id as string;
+    const vB = (await semearVendedorSql(app, B, { codigo: 'V1', nome: 'Ana B', filial_id: fB, usuario_id: UA })).corpo.id as string;
     const cB = (await b.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(fB, { documento: CNPJ_A, razao_social: 'Cliente do B', vendedor_id: vB }) })).corpo.id as string;
     const listaB = (await ver(B, '/clientes')).corpo.itens as { id: string }[];
     expect(listaB.map((c) => c.id)).toEqual([cB]);

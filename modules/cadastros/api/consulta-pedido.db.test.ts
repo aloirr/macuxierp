@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { criarAmbiente, sessaoDe, transacaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedorSql, sessaoDe, transacaoDe } from './apoio-teste';
 import { criarConsultaParaPedido } from './consulta-pedido';
 import { CNPJ_B, clienteValido, filialValida, produtoValido } from './fixtures-teste';
 import { fontesHttp } from './fontes-http';
@@ -37,7 +37,7 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
     };
     ids.filialPadrao = (await post('/filiais', filialValida())).id;
     ids.filialOutra = (await post('/filiais', filialValida({ cnpj: CNPJ_B, padrao: false, emissora: false }))).id;
-    ids.vendedor = (await post('/vendedores', { codigo: 'V1', nome: 'Ana', filial_id: ids.filialPadrao, usuario_id: adm.usuario_id }, gerente)).id;
+    ids.vendedor = (await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: ids.filialPadrao, usuario_id: adm.usuario_id })).corpo.id;
     ids.condicao = (await post('/condicoes-pagamento', { codigo: '30D', descricao: '30 dias', forma_tpag: '15', prazos_dias: [30], prazo_medio_dias: 30 }, gerente)).id;
     ids.cliente = (await post('/clientes', clienteValido(ids.filialPadrao, { limite_credito_centavos: 500_000, vendedor_id: ids.vendedor, condicao_pagamento_id: ids.condicao, prazo_medio_dias: 30 }))).id;
     ids.p1 = (await post('/produtos', produtoValido({ cest: '0300700', ean: '7891000100103' }))).id;

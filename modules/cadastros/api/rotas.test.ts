@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import { MOTIVO_PRAZO_MEDIO_FAIXA } from '../domain';
 import { criarPluginCadastros } from './index';
-import { criarAmbiente, sessaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedor, sessaoDe } from './apoio-teste';
 import { CNPJ_A, CNPJ_B, ENDERECO_AM, clienteValido, filialValida, produtoValido } from './fixtures-teste';
 import { dependenciasEmMemoria } from './memoria';
 
@@ -225,7 +225,7 @@ describe('clientes (RF-CAD-01)', () => {
   it('limite de crédito: só administrador e gerente (faturista edita o cliente, mas não o limite)', async () => {
     const t = montar({ hierarquia: equipeDoGerente([U_EQ]) });
     const f = await comFilial(t);
-    const vEq = (await t.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'VE', nome: 'Eq', filial_id: f, usuario_id: U_EQ } })).corpo.id as string;
+    const vEq = (await semearVendedor(t, { codigo: 'VE', nome: 'Eq', filial_id: f, usuario_id: U_EQ })).corpo.id as string;
     const cria = await t.chamar('POST', '/clientes', { sessao: faturista, corpo: clienteValido(f, { limite_credito_centavos: 100_000 }) });
     expect(cria.status).toBe(403);
     const ok = await t.chamar('POST', '/clientes', { sessao: gerente, corpo: clienteValido(f, { limite_credito_centavos: 100_000, vendedor_id: vEq }) });
@@ -239,7 +239,7 @@ describe('clientes (RF-CAD-01)', () => {
   it('limite de crédito (A): a troca do limite é auditada, com só o campo; outra alteração do cliente não', async () => {
     const t = montar({ hierarquia: equipeDoGerente([U_EQ]) });
     const f = await comFilial(t);
-    const vEq = (await t.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'VE', nome: 'Eq', filial_id: f, usuario_id: U_EQ } })).corpo.id as string;
+    const vEq = (await semearVendedor(t, { codigo: 'VE', nome: 'Eq', filial_id: f, usuario_id: U_EQ })).corpo.id as string;
     const ok = await t.chamar('POST', '/clientes', { sessao: gerente, corpo: clienteValido(f, { limite_credito_centavos: 100_000, vendedor_id: vEq }) });
     expect(t.auditoria.map((a) => a.acao)).toContain('cliente.limite_credito_centavos.alterar');
     t.auditoria.length = 0;
@@ -363,8 +363,8 @@ describe('carteira do vendedor (D7)', () => {
     const uB = '44444444-4444-4444-8444-444444444444';
     const t = montar({ hierarquia: equipeDoGerente([uA, uB]) });
     const f = await comFilial(t);
-    const vA = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: f, usuario_id: uA } })).corpo.id as string;
-    const vB = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: f, usuario_id: uB } })).corpo.id as string;
+    const vA = (await semearVendedor(t, { codigo: 'V1', nome: 'Ana', filial_id: f, usuario_id: uA })).corpo.id as string;
+    const vB = (await semearVendedor(t, { codigo: 'V2', nome: 'Beto', filial_id: f, usuario_id: uB })).corpo.id as string;
     const cA = (await t.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { vendedor_id: vA }) })).corpo.id as string;
     const cB = (await t.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: CNPJ_A, vendedor_id: vB, razao_social: 'Outro Cliente' }) })).corpo.id as string;
     const semDono = (await t.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: '21333444000119', razao_social: 'Sem Dono' }) })).corpo.id as string;
@@ -418,23 +418,14 @@ describe('carteira do vendedor (D7)', () => {
     expect((await t.chamar('GET', '/clientes', { sessao: adm, consulta: { limite: '201' } })).status).toBe(400);
     expect((await t.chamar('GET', '/clientes', { sessao: adm, consulta: { cursor: 'abc' } })).status).toBe(400);
   });
-  it('D7: transferir carteira move os clientes, publica carteira e cliente, e audita', async () => {
-    const { t, vA, vB, cA } = await cenario();
-    const r = await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vB } });
-    expect(r.status).toBe(200);
-    expect(r.corpo).toMatchObject({ de: vA, para: vB, total: 1, cliente_ids: [cA] });
-    expect((await t.chamar('GET', `/clientes/${cA}`, { sessao: gerente })).corpo.vendedor_id).toBe(vB);
-    // o mesmo serviço da carteira por usuário: o cliente, o lote (@2) e o @1 de cada origem
-    expect(t.eventos.map((e) => e.nome)).toEqual(['cadastros.cliente.alterado@1', 'cadastros.carteira.alterada@2', 'cadastros.carteira.alterada@1']);
-    expect(t.eventos[0]?.payload.vendedor_id).toBe(vB);
-    expect(t.eventos[2]).toMatchObject({ agregado_id: vB, payload: { de: vA, para: vB, cliente_ids: [cA] } });
-    expect(t.auditoria[0]).toMatchObject({ acao: 'carteira.transferir', entidade: 'vendedor', entidade_id: vA });
-  });
-  it('D7: transferir exige adm ou gerente; origem igual ao destino é recusada (422, RN-CAD-21); cliente fora da carteira também', async () => {
-    const { t, vA, vB, cB } = await cenario();
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: faturista, corpo: { de: vA, para: vB } })).status).toBe(403);
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vA } })).status).toBe(422);
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vB, cliente_ids: [cB] } })).status).toBe(422);
+  it('T-0151: as escritas de vendedor (POST, PATCH, DELETE) e a transferência antiga não existem mais; o GET fica', async () => {
+    const { t, vA, vB } = await cenario();
+    expect((await t.chamar('GET', '/vendedores', { sessao: gerente })).status).toBe(200);
+    // o apoio de teste lança "sem rota" quando nenhuma rota casa
+    await expect(t.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'V9', nome: 'X', filial_id: vA } })).rejects.toThrow(/sem rota/);
+    await expect(t.chamar('PATCH', `/vendedores/${vA}`, { sessao: adm, corpo: { nome: 'Y' } })).rejects.toThrow(/sem rota/);
+    await expect(t.chamar('DELETE', `/vendedores/${vA}`, { sessao: adm })).rejects.toThrow(/sem rota/);
+    await expect(t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vB } })).rejects.toThrow(/sem rota/);
   });
 });
 
@@ -896,8 +887,8 @@ describe('T-0150: filtro ids nas listas (RF-CAD-01, RF-CAD-04, RF-CAD-07)', () =
   it('vendedores: ids traz só os pedidos', async () => {
     const t = montar();
     const f = await comFilial(t);
-    const v1 = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: f } })).corpo.id as string;
-    const v2 = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: f } })).corpo.id as string;
+    const v1 = (await semearVendedor(t, { codigo: 'V1', nome: 'Ana', filial_id: f })).corpo.id as string;
+    const v2 = (await semearVendedor(t, { codigo: 'V2', nome: 'Beto', filial_id: f })).corpo.id as string;
     expect(idsDe(await t.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: v2 } }))).toEqual([v2]);
     expect(idsDe(await t.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: `${v1},${v2}` } }))).toEqual([v1, v2].sort());
   });
@@ -905,8 +896,8 @@ describe('T-0150: filtro ids nas listas (RF-CAD-01, RF-CAD-04, RF-CAD-07)', () =
     const f = montar();
     const filial = await comFilial(f);
     const uA = '33333333-3333-4333-8333-333333333333';
-    const vA = (await f.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: filial, usuario_id: uA } })).corpo.id as string;
-    const vB = (await f.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: filial } })).corpo.id as string;
+    const vA = (await semearVendedor(f, { codigo: 'V1', nome: 'Ana', filial_id: filial, usuario_id: uA })).corpo.id as string;
+    const vB = (await semearVendedor(f, { codigo: 'V2', nome: 'Beto', filial_id: filial })).corpo.id as string;
     const cA = (await f.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(filial, { vendedor_id: vA }) })).corpo.id as string;
     const cB = (await f.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(filial, { documento: CNPJ_A, vendedor_id: vB, razao_social: 'Outro Cliente' }) })).corpo.id as string;
     const eu = sessaoDe('vendedor', uA);

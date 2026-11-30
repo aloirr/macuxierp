@@ -13,7 +13,7 @@ import {
   ClienteAtualizacao, ClienteDados, type Cliente, CondicaoPagamentoAtualizacao, CondicaoPagamentoDados, Contato, ConsultaIeEntrada,
   EnderecoCliente, EstoqueConsulta, FilialAtualizacao, type OficialLinha, FilialDados, ListaConsulta, MovimentoEstoque, PrecoItemConsulta, TrocaExternalId,
   OficialConsulta, PrecoLote, PrecoVigenteConsulta, type RegimePisCofins, ProdutoAtualizacao, ProdutoDados, TABELAS_OFICIAIS, TRABALHO_CONSULTAR_IE,
-  TabelaPrecoAtualizacao, TabelaPrecoDados, TransferenciaCarteira, UnidadeDados, VendedorAtualizacao, VendedorDados,
+  TabelaPrecoAtualizacao, TabelaPrecoDados, UnidadeDados, VendedorDados,
 } from '../contracts';
 import {
   aplicarMovimento, bloqueiosDeInativacao,
@@ -21,7 +21,7 @@ import {
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
-import { criarServicoCarteira, rotasCarteira } from './carteira';
+import { rotasCarteira } from './carteira';
 import { escopoDoAtor } from './escopo';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
 import { comExternalIdAnterior, eventoDoVendedor, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
@@ -540,28 +540,13 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
-  // ---- Vendedores (RF-CAD-07) e transferência de carteira (D7) ----
+  // ---- Vendedores (RF-CAD-07): só leitura (T-0151, ADR 0025) ----
+  // O vendedor nasce como usuário (projeção do core) ou pela carga/integração; as escritas POST/PATCH/DELETE saíram. O GET alimenta o campo vendedor do cliente.
   rotas.push(...rotasCrud(deps, {
-    tabela: 'vendedor', caminho: '/vendedores', editar: 'cadastros.vendedor.editar', dados: VendedorDados, atualizacao: VendedorAtualizacao,
+    tabela: 'vendedor', caminho: '/vendedores', editar: 'cadastros.vendedor.editar', dados: VendedorDados, atualizacao: VendedorDados.partial(),
     entidade: 'vendedor', auditado: false, repo: (r) => r.vendedores, emitir: emitirCom((_r, x: Entidade) => eventoDoVendedor(deps.hierarquia, x)),
     validar: async (r, v) => requisitoFilial(r, v.filial_id as string, 'filial_id'),
-  }));
-  // Rota antiga (`@1` publicado): converte vendedor_id em usuario_id e usa o mesmo serviço das rotas por usuário.
-  const mexerNaCarteira = criarServicoCarteira(deps);
-  rotas.push(definirRota({
-    metodo: 'POST', caminho: '/carteira/transferir', acao: 'cadastros.carteira.transferir', ...semPermissaoDe('cadastros.carteira.transferir'), corpo: TransferenciaCarteira,
-    async executar(c, e) {
-      const r = R(c);
-      const { de, para } = e.corpo;
-      for (const [campo, id] of [['de', de], ['para', para]] as const) {
-        const v = await r.vendedores.obter(id);
-        if (!v || v.inativo) throw erros.validacao({ [campo]: 'Vendedor inexistente ou inativo' });
-      }
-      const usuarios = await r.vendedores.usuariosDosVendedores([de, para]);
-      const feito = await mexerNaCarteira(c, usuarios.get(de) ?? de, 'transferir', { para_usuario_id: usuarios.get(para) ?? para, cliente_ids: e.corpo.cliente_ids });
-      return { corpo: { de, para, total: feito.resultado.quantidade, cliente_ids: feito.cliente_ids } };
-    },
-  }));
+  }).filter((x) => !((x.metodo === 'POST' && x.caminho === '/vendedores') || (['PATCH', 'DELETE'].includes(x.metodo) && x.caminho === '/vendedores/:id'))));
 
   // ---- Consultas externas (RF-CAD-02/03, RN-CAD-05): só sugestão, nunca gravam cadastro ----
   rotas.push(
