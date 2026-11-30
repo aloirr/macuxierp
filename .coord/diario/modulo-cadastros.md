@@ -38,5 +38,6 @@
 2026-11-30 — T-0145b — RN-CAD-04 × RN-FIS-02: normalização do regime PIS/COFINS pelo CRT no domain e na rota manual; testes dos três caminhos
 2026-11-30 — T-0151 — fim da tela Equipe e carteira no web do cadastros: removidos paginaEquipe, campos/validação/corpo de vendedor e de transferência de carteira, a rota /cadastros/equipe, o item de menu e a página do descritor; testes ajustados.
 2026-11-30 — T-0151 — lote 2: API da carteira (listar, resumo, histórico, transferir, acrescentar, retirar), projeção do vendedor, portas do pedido e porta da hierarquia na carga e na entrada
+2026-11-30 — T-0151 — complemento: RN-CORE-47 na leitura de clientes, RN-CAD-21 na exclusão/inativação do vendedor, equipe na rota antiga de transferência
 2026-11-30 — T-0152 — parâmetros do cadastros (ADR 0026): GET|PUT /v1/cadastros/parametros/vendas-e-pedido (tabela e filial padrão na mesma transação; condição e limite do cliente novo lidos pelo POST /clientes), faturamento-e-nfe (colunas da filial) e cadastros (RN-CAD-14, lida pelo POST/PATCH de cliente e produto); descritor dos painéis; campos saem dos formulários da tabela de preço e da filial
 2026-11-30 — T-0150 — filtro opcional ?ids= (até 100 UUID) nas listas de cadastro: contrato, memória, Postgres, testes e README

@@ -137,6 +137,30 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
     expect(rl.itens).toEqual([]);
   });
 
+  it('RN-CORE-47: a lista e o detalhe de clientes do gerente são só da equipe, e cada tenant lê só o seu', async () => {
+    const ver = (tenant: string, caminho: string) => chamar(tenant, 'GET', caminho, { sessao: gerente });
+    const caio = await chamar(A, 'POST', '/clientes', { corpo: clienteValido(ids.filial as string, { documento: '45997418000153', razao_social: 'Loja do Caio', vendedor_id: ids.vCaio }) });
+    expect(caio.status).toBe(201);
+    const lista = await ver(A, '/clientes');
+    expect(lista.status).toBe(200);
+    const doGerente = (lista.corpo.itens as { id: string }[]).map((c) => c.id);
+    expect(doGerente).toEqual(expect.arrayContaining([ids.c1, ids.c3]));
+    expect(doGerente).not.toContain(caio.corpo.id);
+    expect(doGerente).toContain(ids.livre); // H6: o gerente vê o cliente sem vendedor (vendedor_id IS NULL)
+    expect((await ver(A, `/clientes/${ids.livre}`)).status).toBe(200);
+    expect((await ver(A, `/clientes/${caio.corpo.id}`)).status).toBe(404);
+    // outro tenant: a mesma equipe (mesmos usuários) não traz cliente do tenant A, e o cliente do A é 404 no B
+    const b = criarAmbiente(plugin, new Date('2026-11-30T15:00:00Z'), transacaoDe(app, B));
+    const fB = (await b.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida() })).corpo.id as string;
+    const vB = (await b.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'V1', nome: 'Ana B', filial_id: fB, usuario_id: UA } })).corpo.id as string;
+    const cB = (await b.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(fB, { documento: CNPJ_A, razao_social: 'Cliente do B', vendedor_id: vB }) })).corpo.id as string;
+    const listaB = (await ver(B, '/clientes')).corpo.itens as { id: string }[];
+    expect(listaB.map((c) => c.id)).toEqual([cB]);
+    expect((await ver(B, `/clientes/${ids.c1}`)).status).toBe(404);
+    expect((await ver(B, `/clientes/${ids.livre}`)).status).toBe(404); // o sem vendedor do tenant A não vaza para o B
+    expect(((await ver(A, '/clientes')).corpo.itens as { id: string }[]).map((c) => c.id)).not.toContain(cB);
+  });
+
   it('ADR 0025 §1.4: a carga e a integração marcam a origem e não levam o autor da sessão anterior', async () => {
     await app.comTenant(A, async (tx) => {
       const r = repositoriosSql(tx);
@@ -177,6 +201,18 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
       expect((await admin('SELECT deleted_at FROM cadastros.vendedor WHERE id = $1', [u.id]))[0]?.deleted_at).toBeNull();
       await admin('UPDATE cadastros.cliente SET vendedor_id = NULL WHERE id = $1', [ids.livre]);
       await projetar(A, (o) => o.usuarioGravado({ ...u, perfil: 'gerente', perfil_anterior: 'vendedor' }));
+      expect((await admin('SELECT deleted_at FROM cadastros.vendedor WHERE id = $1', [u.id]))[0]?.deleted_at).not.toBeNull();
+    });
+
+    it('RN-CAD-21: excluir ou inativar o usuário vendedor com carteira é 422 e o vendedor continua', async () => {
+      const u = usuario({ nome: 'Hugo' });
+      await projetar(A, (o) => o.usuarioGravado(u));
+      await admin('UPDATE cadastros.cliente SET vendedor_id = $1 WHERE id = $2', [u.id, ids.livre]);
+      await expect(projetar(A, (o) => o.usuarioGravado({ ...u, excluido: true }))).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-21' });
+      await expect(projetar(A, (o) => o.usuarioGravado({ ...u, ativo: false }))).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-21' });
+      expect((await admin('SELECT deleted_at FROM cadastros.vendedor WHERE id = $1', [u.id]))[0]?.deleted_at).toBeNull();
+      await admin('UPDATE cadastros.cliente SET vendedor_id = NULL WHERE id = $1', [ids.livre]);
+      await projetar(A, (o) => o.usuarioGravado({ ...u, excluido: true }));
       expect((await admin('SELECT deleted_at FROM cadastros.vendedor WHERE id = $1', [u.id]))[0]?.deleted_at).not.toBeNull();
     });
   });

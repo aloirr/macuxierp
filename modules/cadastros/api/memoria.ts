@@ -33,7 +33,7 @@ export class ColecaoMemoria<E extends { id: string }, D extends Record<string, u
     if (busca) l = l.filter((x) => (this.opcoes.texto ?? []).some((c) => String(x[c] ?? '').toLowerCase().includes(busca)));
     if (q.filial_id) l = l.filter((x) => x.filial_id === q.filial_id);
     if (q.vendedor_id) l = l.filter((x) => x.vendedor_id === q.vendedor_id);
-    if (q.vendedor_ids) l = l.filter((x) => typeof x.vendedor_id === 'string' && q.vendedor_ids?.includes(x.vendedor_id));
+    if (q.vendedor_ids) l = l.filter((x) => (typeof x.vendedor_id === 'string' && q.vendedor_ids?.includes(x.vendedor_id)) || (q.incluir_sem_vendedor === true && (x.vendedor_id ?? null) === null));
     const pagina = paginar(depoisDoCursor(l, q.cursor), q.limite);
     return { itens: pagina.itens.map((x) => this.ler(x)), proximo_cursor: pagina.proximo_cursor };
   }
