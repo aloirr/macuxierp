@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { casarRota, paginaDaRota, paginasDoMenu } from '../paginas';
 import { telaDaRota } from '../telas';
+import { manifest as manifestoFdv } from '@macuxierp/integracao-fdv/manifest';
 import { LISTA_LOTES } from './integracao-fdv';
+
+/** O rótulo do menu vem do manifesto do módulo, não de texto fixo no teste. */
+const MENU_FDV = manifestoFdv.web?.menus[0] ?? '';
 
 const LOTE = {
   id: '00000000-0000-4000-8000-000000000001', entidade: 'produto', modo: 'completo', geracao: 1, estado: 'concluido_com_erros', repetido: false, registros: 10, aceitos: 8, com_erro: 2,
@@ -14,7 +18,7 @@ describe('Integração FDV no shell (T-0011)', () => {
     expect(opcoes.filter((o) => o.rotulo === 'Com erro')).toEqual([{ valor: 'com_erro', rotulo: 'Com erro' }]);
   });
   it('o monitor é o item de menu; os envios abrem pela URL e ficam fora do menu', () => {
-    expect(paginasDoMenu('integracao-fdv', 'Integração FDV').map((p) => p.rota)).toEqual(['/integracao-fdv/integracao-fdv']);
+    expect(paginasDoMenu('integracao-fdv', MENU_FDV).map((p) => p.rota)).toEqual(['/integracao-fdv/integracao-fdv']);
     expect(paginaDaRota('/integracao-fdv/integracao-fdv/lotes')?.ocultaNoMenu).toBe(true);
     expect(casarRota('/integracao-fdv/integracao-fdv/lotes')?.pagina.rota).toBe('/integracao-fdv/integracao-fdv/lotes');
   });

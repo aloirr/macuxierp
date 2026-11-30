@@ -5,7 +5,7 @@ import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_PROVA_BFF, CODIG
 import { registrarFalha } from './falha-log';
 import { TrocarSenhaPendente } from './troca-pendente';
 import { idDaRequisicao } from './request-id';
-import { EU_FALSO, EU_FALSO_MEI, REFRESH_FALSO, TOKEN_FALSO } from './falso';
+import { EU_FALSO, EU_FALSO_MEI, EU_FALSO_TODOS, REFRESH_FALSO, TOKEN_FALSO } from './falso';
 
 const URL_API = process.env.MACUXIERP_API_URL;
 
@@ -178,6 +178,7 @@ export async function getValidado<S extends z.ZodTypeAny>(
 export async function buscarEu(acesso: string): Promise<EuResposta> {
   if (usaApiFalsa) {
     if (acesso !== TOKEN_FALSO) throw new NaoAutenticado();
+    if (process.env.MACUXIERP_FALSO_TODOS === '1') return EU_FALSO_TODOS;
     return process.env.MACUXIERP_FALSO_MEI === '1' ? EU_FALSO_MEI : EU_FALSO;
   }
   return getValidado('/v1/auth/eu', EuResposta, acesso, 'eu');

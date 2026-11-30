@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { hrefAtivo, type GrupoMenu } from '@/lib/menu';
-import { NOMES_MODULOS } from '@/lib/nomes-modulos';
+import { agruparMenu } from '@/lib/grupos-menu';
 import { ItemConfiguracao } from './item-configuracao';
 
 /** `acessoConfig` (C1, 45 A): só com `EuResposta.acesso_config === true`; ausente, o item não aparece. */
@@ -12,15 +12,16 @@ export interface ContaMenu { empresa: string; trocarFilial: boolean }
 /** `conta` (MC-0209): empresa e "Trocar filial" moram aqui no celular (≤ 800 px, CSS); no desktop ficam no topo. */
 export function NavLateral({ menu, acessoConfig = false, conta }: { menu: GrupoMenu[]; acessoConfig?: boolean; conta?: ContaMenu }) {
   const atual = usePathname();
+  const grupos = agruparMenu(menu);
   // O detalhe (`notas/:id`, `titulos/:id`) deixa marcado o item da lista de origem.
-  const ativo = hrefAtivo(atual, ['/', ...menu.flatMap((g) => g.itens.map((i) => i.href)), '/licencas']);
+  const ativo = hrefAtivo(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href)), '/licencas']);
   const item = (href: string, rotulo: string) => (
     <li key={href}>
       <Link href={href} aria-current={ativo === href ? 'page' : undefined}>{rotulo}</Link>
     </li>
   );
   // Acordeão: um grupo aberto por vez; o da tela atual abre sozinho (T-0138). Sem JS (CSS `scripting: none`) tudo fica à mostra.
-  const grupoDoAtivo = menu.find((g) => g.itens.length > 1 && g.itens.some((i) => i.href === ativo))?.modulo ?? (ativo === '/licencas' ? 'conta' : null);
+  const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? (ativo === '/licencas' ? 'conta' : null);
   const [aberto, setAberto] = useState<string | null>(grupoDoAtivo);
   useEffect(() => { setAberto(grupoDoAtivo); }, [grupoDoAtivo]);
   const grupo = (id: string, nome: string, filhos: ReactNode) => {
@@ -47,11 +48,7 @@ export function NavLateral({ menu, acessoConfig = false, conta }: { menu: GrupoM
         </section>
       )}
       <ul>{item('/', 'Início')}</ul>
-      {menu.map((g) => {
-        // RD-2379: seção de um item só vira item solto, sem cabeçalho.
-        if (g.itens.length === 1) return <ul key={g.modulo}>{item(g.itens[0]!.href, g.itens[0]!.rotulo)}</ul>;
-        return grupo(g.modulo, NOMES_MODULOS[g.modulo], g.itens.map((i) => item(i.href, i.rotulo)));
-      })}
+      {grupos.map((g) => grupo(g.id, g.nome, g.itens.map((i) => item(i.href, i.rotulo))))}
       {grupo('conta', 'Conta', <>{item('/licencas', 'Licenças')}{acessoConfig && <ItemConfiguracao />}</>)}
     </nav>
   );
