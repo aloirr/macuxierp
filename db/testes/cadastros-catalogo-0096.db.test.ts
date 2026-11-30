@@ -187,7 +187,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — catálogo do produto (T-014
   });
 
   it('catalogo_no: código e external_id únicos por tenant entre os não excluídos; o outro tenant repete', () => {
-    recusa(no('N1', 1), '23505', 'catalogo_no_codigo_uq');
+    // Desde a 0108 (T-0162) o código é único entre irmãos: duas raízes N1 recusam pelo índice novo.
+    recusa(no('N1', 1), '23505', 'catalogo_no_pai_codigo_uq');
     executar(
       banco.conexao,
       `UPDATE cadastros.catalogo_no SET external_id = 'cat-1' WHERE codigo = 'N1';`,
