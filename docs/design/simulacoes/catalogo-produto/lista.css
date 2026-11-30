@@ -1,0 +1,17 @@
+/* v3: abas, lista com ações no fim da linha. Só tokens do packages/ui; soma-se a base.css. */
+.c10{grid-column:span 10}
+.abas{display:flex;gap:4px;border-bottom:1px solid var(--mx-cor-borda-cinza);margin-bottom:16px}
+.abas a{padding:9px 16px;font-weight:600;color:var(--mx-cor-texto-secundario);border-bottom:3px solid transparent;margin-bottom:-1px}
+.abas a.at{color:var(--mx-cor-azul-noite);border-bottom-color:var(--mx-cor-sol-laranja)}
+.acoes{white-space:nowrap;text-align:right;width:1%}
+.acoes a{color:var(--mx-cor-azul-medio);font-weight:600}
+.acoes a+a:before{content:"·";color:var(--mx-cor-texto-apoio);margin:0 8px;font-weight:400}
+.acoes a.d{color:var(--mx-cor-erro-texto)}
+.lin2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.cx{display:flex;flex-direction:column;gap:8px}
+.topo{display:flex;gap:16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.topo .busca{margin:0;flex:0 0 360px}
+.topo small{color:var(--mx-cor-texto-apoio);font-size:var(--mx-tamanho-micro)}
+td.cod,td .cod{font-family:var(--mx-fonte-codigo);font-size:var(--mx-tamanho-pequeno)}
+td.pos{color:var(--mx-cor-texto-secundario)}
+label{display:flex;align-items:center;gap:6px;min-height:22px}
