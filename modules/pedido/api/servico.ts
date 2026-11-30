@@ -389,7 +389,7 @@ export function criarServico(deps: Dependencias) {
 
     const av = await avaliar(tx, repo, cad, { pedido_id: id, emitido_em: p.emitido_em, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens });
     const vendedorNovo = entrada.vendedor_id ?? cliente.vendedor_id;
-    const trocou = regravarRetratoHierarquia({ momento: 'troca_vendedor', status: p.status, vendedor_anterior: p.vendedor_id, vendedor_novo: vendedorNovo });
+    const trocou = regravarRetratoHierarquia({ momento: 'troca_vendedor', vendedor_anterior: p.vendedor_id, vendedor_novo: vendedorNovo });
     await repo.atualizarCabecalho(id, {
       filial_id: entrada.filial_id,
       cliente_id: entrada.cliente_id,
