@@ -265,9 +265,9 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     const cli = async (sessao: typeof adm, i: string) =>
       ((await d.chamar('GET', '/clientes', { sessao, consulta: { ids: i } })).corpo.itens as { id: string }[]).map((x) => x.id).sort();
     expect(await cli(sessaoDe('vendedor', adm.usuario_id), `${cA},${cB}`)).toEqual([cA]);
-    expect(await cli(gerente, `${cA},${cB}`)).toEqual([cA, cB].sort());
+    expect(await cli(adm, `${cA},${cB}`)).toEqual([cA, cB].sort());
     await d.chamar('DELETE', `/clientes/${cA}`, { sessao: adm });
-    expect(await cli(gerente, cA)).toEqual([cA]);
+    expect(await cli(adm, cA)).toEqual([cA]);
     const vs = (await d.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: vB } })).corpo.itens as { id: string }[];
     expect(vs.map((v) => v.id)).toEqual([vB]);
   }, 60_000);

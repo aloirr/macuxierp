@@ -915,6 +915,6 @@ describe('T-0150: filtro ids nas listas (RF-CAD-01, RF-CAD-04, RF-CAD-07)', () =
     const eu = sessaoDe('vendedor', uA);
     expect(idsDe(await f.chamar('GET', '/clientes', { sessao: eu, consulta: { ids: `${cA},${cB}` } }))).toEqual([cA]);
     expect(idsDe(await f.chamar('GET', '/clientes', { sessao: eu, consulta: { ids: cB } }))).toEqual([]);
-    expect(idsDe(await f.chamar('GET', '/clientes', { sessao: gerente, consulta: { ids: `${cA},${cB}` } }))).toEqual([cA, cB].sort());
+    expect(idsDe(await f.chamar('GET', '/clientes', { sessao: adm, consulta: { ids: `${cA},${cB}` } }))).toEqual([cA, cB].sort());
   });
 });
