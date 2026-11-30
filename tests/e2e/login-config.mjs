@@ -129,7 +129,8 @@ try {
     const tabela = portal.locator('table');
     // textContent: o cabeçalho sai em caixa alta só pelo CSS
     const titulos = (await tabela.locator('thead th').allTextContents()).map((t) => t.trim());
-    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso']), `colunas: ${titulos.join(' | ')}`);
+    // T-0147 (padrão de cadastro): a coluna de ações fecha a linha, com o cabeçalho "Ações" só para o leitor de tela.
+    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso', 'Ações']), `colunas: ${titulos.join(' | ')}`);
     const linhas = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').trim())));
     const minha = linhas.find((l) => l[1] === sa.email);
     exigir(minha, `o superadmin da sessão não está na lista (${linhas.length} linha(s))`);
