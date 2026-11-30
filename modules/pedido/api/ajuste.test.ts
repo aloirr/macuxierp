@@ -120,6 +120,17 @@ describe('pedido do FDV (RN-PED-10 e RN-PED-11)', () => {
     expect(visao.corpo.divergencia_total_centavos).toBeNull();
   });
 
+  it('RN-PED-11: a lista devolve a divergência do total só do pedido do FDV (bate -> ausente)', async () => {
+    const t = montar();
+    await t.recebedor.receber(tx, pedidoFdv({ desconto_pct_bp: 1000, ajuste_em: 'pct' }));
+    const lista = await t.chamar('GET', '/pedidos', { sessao: adm });
+    expect((lista.corpo.itens as { divergencia_total_centavos: number | null }[])[0]?.divergencia_total_centavos).toBe(200);
+    const t2 = montar();
+    await t2.recebedor.receber(tx, pedidoFdv());
+    const lista2 = await t2.chamar('GET', '/pedidos', { sessao: adm });
+    expect((lista2.corpo.itens as { divergencia_total_centavos: number | null }[])[0]?.divergencia_total_centavos ?? null).toBeNull();
+  });
+
   it('RN-PED-10: financeiro do FDV vale como veio; a tabela resolvida mostra o financeiro como informação, sem somar de novo', async () => {
     const t = montar();
     // Preço do item já é o base (R$ 10,20 = tabela R$ 10,00 + 2%).

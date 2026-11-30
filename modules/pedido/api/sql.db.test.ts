@@ -677,6 +677,24 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
     expect(visao).toMatchObject({ total_centavos: 2200, total_informado_centavos: 2000, divergencia_total_centavos: -200, acrescimo_cabecalho_centavos: 200, acrescimo_efetivo_pct_bp: 1000, frete: { modalidade: 'FOB' } });
   });
 
+  it('RN-PED-11 (T-0158): a lista traz a divergência do total só no pedido do FDV (diferente -> valor; igual -> ausente; manual -> ausente)', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-lista-divergencia', ['pedido']);
+    const fx = (tx: Transacao) => ({ ...efeitos(tx, T), ator: { tipo: 'sistema' as const } });
+    const r = await app.comTenant(T, (tx) => servico.receberFdv(tx, fx(tx), pedidoFdv({ acrescimo_pct_bp: 1000, ajuste_em: 'pct', frete: { modalidade: 'FOB', transportadora: null, valor_centavos: 900 } })));
+    const idFdv = (r as { pedido_id: string }).pedido_id;
+    const manual = await lancar(T);
+    const ler = async () => (await app.comTenant(T, (tx) => repositorioSql(tx).listar({ limite: 10 }))).itens;
+    let itens = await ler();
+    expect(itens.find((i) => i.id === idFdv)).toMatchObject({ total_centavos: 2200, divergencia_total_centavos: -200 });
+    expect(itens.find((i) => i.id === manual.pedido.id)?.divergencia_total_centavos ?? null).toBeNull();
+    await admin('UPDATE pedido.pedido SET total_informado_centavos = total_centavos WHERE id = $1', [idFdv]);
+    itens = await ler();
+    expect(itens.find((i) => i.id === idFdv)?.divergencia_total_centavos ?? null).toBeNull();
+    // a exportação traz o mesmo campo
+    const todos = await app.comTenant(T, (tx) => repositorioSql(tx).listarTodos({ origem: 'fdv' }, 10));
+    expect(todos).toHaveLength(1);
+  });
+
   it('T-0158 (0106): pedido antigo (colunas novas no padrão) lê neutro, com o resumo igual ao total', async () => {
     const T = await criarTenant(efemero.admin, 'empresa-ajuste-antigo', ['pedido']);
     const r = await lancar(T);
