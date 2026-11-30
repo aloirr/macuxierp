@@ -1,7 +1,7 @@
 /** Duplicar (T-0147, lote 2): `?de=<id>` pré-preenche o "novo" com o registro de origem, sem os campos únicos e sem escrita nova. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ROTA_CONDICAO_NOVA, ROTA_TRANSFERIR_CARTEIRA } from '@/lib/telas/cadastros-outros/condicoes-equipe';
+import { ROTA_CONDICAO_NOVA } from '@/lib/telas/cadastros-outros/condicoes';
 import { ROTA_FILIAL_NOVA } from '@/lib/telas/cadastros';
 import { FormularioGenerico } from './formulario-generico';
 import { TelaGenerica } from './tela-generica';
@@ -58,13 +58,6 @@ describe('formulário de novo com `?de=<id>`', () => {
     expect(h).not.toContain('11.222.333/0001-81');
     expect(h).not.toContain('123456789');
     expect(h).not.toContain('value="77"');
-  });
-
-  it('Transferir carteira: o `?de=` vira o valor do campo "de" sem ler o vendedor', async () => {
-    api.get.mockResolvedValue({ itens: [{ id: ID, codigo: '7', nome: 'Zé Vendedor' }], proximo_cursor: null });
-    const h = await tela(ROTA_TRANSFERIR_CARTEIRA, `de=${ID}`);
-    expect(api.registro).not.toHaveBeenCalled();
-    expect(h).toMatch(new RegExp(`<option value="${ID}" selected`));
   });
 
   it('trocar de `?de=A` para `?de=B` remonta o formulário: a `key` leva o id da origem', () => {

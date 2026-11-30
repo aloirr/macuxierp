@@ -15,6 +15,9 @@
  *   gerente), "Vendedor Rio Negro" e "Vendedora Centro" (vendedores do supervisor); o V01 e o V03 do cadastro levam o usuario_id
  *   deles, e a V03 tem o cliente "Padaria Lua Ltda" (origem do "Transferir carteira" da lista de usuários). Sem a rota do cadastro de
  *   vendedores (fim da Equipe e carteira), os vendedores ficam só como usuários e os clientes sem vendedor.
+ * - base grande (T-0150): em A, mais 260 produtos P0001..P0260 e a tabela "PA1" com 4 itens de produtos fora dos 200 primeiros
+ *   da lista (um deles inativado), mais o saldo de 40 UN de um deles na Matriz (2 saldos em A).
+ * O JSON de pronto leva `precos` (tabela, itens e produtos) para o roteiro conferir a tela contra a API.
  */
 import { writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -74,6 +77,49 @@ for (const [razao_social, documento, vendedor_id] of [['Mercado Sol Ltda', undef
   if (cli.statusCode !== 201) throw new Error(`cliente ${razao_social}: ${cli.statusCode} ${cli.body}`);
 }
 
+// Base grande de produtos (T-0150): 260 produtos P0001..P0260 ("Produto e2e 0001"...), mais que a lista curta de 200 do BKO.
+// A lista da API ordena por id (UUID), não por código: os "alvos" são os produtos que NÃO estão entre os 200 primeiros da lista
+// (GET ?limite=200), conferidos aqui, para a tela provar que rotula por id e não pela lista curta.
+const PRODUTOS_BASE = 260;
+const codigoBase = (n: number) => `P${String(n).padStart(4, '0')}`;
+type ProdutoBase = { id: string; codigo: string; descricao: string };
+const produtosBase: ProdutoBase[] = [];
+for (let n = 1; n <= PRODUTOS_BASE; n++) {
+  const codigo = codigoBase(n);
+  const descricao = `Produto e2e ${String(n).padStart(4, '0')}`;
+  const r = await api.chamar('A', 'POST', '/v1/cadastros/produtos', produtoValido({ codigo, descricao, cest: '0300700' }));
+  if (r.statusCode !== 201) throw new Error(`produto ${codigo}: ${r.statusCode} ${r.body}`);
+  produtosBase.push({ id: r.json().id as string, codigo, descricao });
+}
+const primeiros = await api.chamar('A', 'GET', '/v1/cadastros/produtos?limite=200');
+if (primeiros.statusCode !== 200) throw new Error(`lista de produtos: ${primeiros.statusCode} ${primeiros.body}`);
+const nosPrimeiros = new Set((primeiros.json().itens as { id: string }[]).map((i) => i.id));
+if (nosPrimeiros.size !== 200) throw new Error(`a lista curta devia ter 200 produtos: ${nosPrimeiros.size}`);
+// Fora dos 200, do maior código para o menor: alvos com código alto sempre que a ordem por id deixar.
+const foraDos200 = produtosBase.filter((x) => !nosPrimeiros.has(x.id)).sort((a, b) => b.codigo.localeCompare(a.codigo));
+if (foraDos200.length < 5) throw new Error(`poucos produtos fora dos 200: ${foraDos200.length}`);
+const [alvo1, alvo2, alvo3, inativado, troca] = foraDos200 as [ProdutoBase, ProdutoBase, ProdutoBase, ProdutoBase, ProdutoBase];
+// Tabela "PA1" com 4 itens na Matriz Manaus apontando para produtos fora dos 200: três ativos e um inativado (DELETE, RN-CAD-08:
+// continua com nome, o `?ids=` traz o inativo). "Produto removido" não tem como acontecer com a API real: inativar é o único
+// "apagar" (deleted_at) e a FK (tenant_id, produto_id) do item de preço impede apagar o produto de fato; fica no unitário do web
+// (apps/web/src/components/cadastros-outros/itens-preco.test.tsx).
+const tab = await api.chamar('A', 'POST', '/v1/cadastros/tabelas-preco', { nome: 'PA1', vigencia_inicio: '2026-01-01' });
+if (tab.statusCode !== 201) throw new Error(`tabela PA1: ${tab.statusCode} ${tab.body}`);
+const tabelaPa1 = tab.json().id as string;
+const itensPa1 = [
+  { p: alvo1, preco: 1250 },
+  { p: alvo2, preco: 990 },
+  { p: alvo3, preco: 4500 },
+  { p: inativado, preco: 300 },
+];
+const put = await api.chamar('A', 'PUT', `/v1/cadastros/tabelas-preco/${tabelaPa1}/itens`, { itens: itensPa1.map((i) => ({ filial_id: fA1, produto_id: i.p.id, preco_centavos: i.preco })) });
+if (put.statusCode !== 200) throw new Error(`itens da PA1: ${put.statusCode} ${put.body}`);
+const ina = await api.chamar('A', 'DELETE', `/v1/cadastros/produtos/${inativado.id}`);
+if (ina.statusCode !== 200) throw new Error(`inativar ${inativado.codigo}: ${ina.statusCode} ${ina.body}`);
+// Saldo do alvo 1 na Matriz: o filtro de produto (busca) da lista do Estoque tem duas linhas para separar.
+const mov2 = await api.chamar('A', 'POST', '/v1/cadastros/estoque/movimentos', { filial_id: fA1, produto_id: alvo1.id, tipo: 'entrada', quantidade: 40_0000, motivo: 'Saldo e2e T-0150' });
+if (mov2.statusCode !== 201) throw new Error(`movimento do alvo: ${mov2.statusCode} ${mov2.body}`);
+
 const senha = `e2e-${randomUUID()}`;
 const hash = await gerarHashSenha(senha);
 const usuarios = [
@@ -86,7 +132,14 @@ for (const u of usuarios) {
 }
 
 await api.app.listen({ port: PORTA, host: '127.0.0.1' });
-const pronto = { url: `http://127.0.0.1:${PORTA}`, senha, empresas: EMPRESAS, usuarios: usuarios.map((u) => ({ empresa: EMPRESAS[u.k].slug, email: u.email, perfil: u.perfil })) };
+const pronto = {
+  url: `http://127.0.0.1:${PORTA}`, senha, empresas: EMPRESAS, usuarios: usuarios.map((u) => ({ empresa: EMPRESAS[u.k].slug, email: u.email, perfil: u.perfil })),
+  // T-0150: a PA1 e os produtos dela (ids deste banco efêmero), para o roteiro conferir a tela e a gravação pela API.
+  precos: {
+    tabela: { id: tabelaPa1, nome: 'PA1' }, total_produtos: PRODUTOS_BASE + 1,
+    itens: itensPa1.map((i) => ({ ...i.p, preco_centavos: i.preco })), inativado, troca, estoque: alvo1,
+  },
+};
 if (PRONTO) writeFileSync(PRONTO, JSON.stringify(pronto));
 console.error(`[api-real] ouvindo em ${pronto.url} (banco ${api.b.nome})`);
 

@@ -96,6 +96,7 @@ describe('nomeCurto e corrigirHref', () => {
   });
   it('corrigir_href é a lista do cadastro no BKO; nulo se o registro foi apagado (Zerar)', () => {
     expect(corrigirHref('produto', 'SKU 1', {})).toBe('/cadastros/produtos?busca=SKU%201');
+    expect(corrigirHref('vendedor', 'V01', {})).toBe('/acesso/usuarios?busca=V01');
     expect(corrigirHref('prazo_pagamento', 'P1', {})).toBe('/cadastros/condicoes-pagamento?busca=P1');
     expect(corrigirHref('produto', 'SKU1', { [MARCA_REENVIO.zerar.chave]: MARCA_REENVIO.zerar.valor })).toBeNull();
   });

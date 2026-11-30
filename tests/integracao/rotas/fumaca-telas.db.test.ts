@@ -22,7 +22,8 @@ import {
   PREFIXO_PLATAFORMA,
 } from '../../../packages/platform-sdk/src/index';
 import { PG_DISPONIVEL } from '../../../packages/platform-sdk/src/pg-testes';
-import { filialValida } from '../../../modules/cadastros/api/fixtures-teste';
+import { clienteValido, filialValida, produtoValido } from '../../../modules/cadastros/api/fixtures-teste';
+import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
 import { ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
@@ -144,14 +145,14 @@ function varrer(): Varredura {
  * Chamada nova com caminho não literal: classifique aqui e garanta que a fonte dela entra em `GETS_ESTRUTURADOS`.
  */
 const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
-  'apps/web/src/components/descritor/lista-generica.tsx :: `${caminhoDaFonte(f.fonte)}?limite=200`': 'fonte dos filtros da lista (TelaLista.filtrosTela[].fonte)',
   'apps/web/src/components/descritor/lista-generica.tsx :: tela.pagina.api': 'lista da tela (TelaLista.pagina.api)',
-  'apps/web/src/components/descritor/tela-generica.tsx :: `${caminhoDaFonte(fonte)}?limite=200`': 'fontes do formulário (campos[].fonte e itens.fonte)',
+  // T-0150: as fontes dos filtros, dos formulários e da grade de preços saíram de lista-generica, tela-generica e itens-preco para o
+  // opcoes-servidor (lista curta até 200 e rótulos por `?ids=`); produto e cliente passam a ser buscados pela Server Action acoes-busca.
+  // T-0151: urlDaFonte aceita o `?perfil=` do resumo de usuários do core (fonte do Superior).
+  'apps/web/src/lib/descritor/opcoes-servidor.ts :: urlDaFonte(fonte)': 'fontes dos filtros, dos formulários e da grade de preços (TelaLista.filtrosTela[].fonte, campos[].fonte, itens.fonte; T-0150, urlDaFonte T-0151)',
+  'apps/web/src/lib/descritor/opcoes-servidor.ts :: caminho': 'rótulos por id das fontes (`<fonte>?ids=a,b&limite=N`, caminhosPorIds; T-0150)',
+  'apps/web/src/app/(shell)/[modulo]/[...pagina]/acoes-busca.ts :: caminho': 'sugestões do seletor com busca (`<fonte>?busca=<texto>&limite=20`, caminhoDaBusca, só produtos e clientes; T-0150)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.api(id)': 'detalhe (TelaDetalhe.api)',
-  // T-0151 (PR das telas do engenheiro-apps): as fontes passam a `urlDaFonte` (aceita `?perfil=` do resumo de usuários do core), e a
-  // janela do usuário lê as fontes dela. Até o merge vale a forma antiga (`caminhoDaFonte`); o teste aceita uma ou outra (FORMAS_DA_FONTE).
-  'apps/web/src/components/descritor/lista-generica.tsx :: urlDaFonte(f.fonte)': 'fonte dos filtros da lista (TelaLista.filtrosTela[].fonte, urlDaFonte, T-0151)',
-  'apps/web/src/components/descritor/tela-generica.tsx :: urlDaFonte(fonte)': 'fontes do formulário (campos[].fonte e itens.fonte, urlDaFonte, T-0151)',
   'apps/web/src/components/usuarios/janela-do-usuario.tsx :: urlDaFonte(fonte)': 'fontes da janela do usuário (campos[].fonte: Superior pelo resumo de usuários, T-0151)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.edicao.ler(id)': 'registro da edição (TelaFormulario.edicao.ler, v0.3.28)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.motivosApi': 'catálogo de motivos (TelaDetalhe.motivosApi)',
@@ -175,7 +176,6 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv.ts :: `/v1/integracao-fdv/entidades/${encodeURIComponent(e)}/log`':
     'Log do BKO por cadastro (CAMINHOS_INTEGRACAO_FDV_TENANT.log, por ENTIDADES_ENVIO_FDV)',
   "apps/web/src/app/(shell)/[modulo]/[...pagina]/tela-fiscal.tsx :: API_REGRA.replace(':id', id)": 'detalhe da regra fiscal (API_REGRA de lib/telas/fiscal, T-0127)',
-  'apps/web/src/components/cadastros-outros/itens-preco.tsx :: `${fonte}?limite=200`': 'fontes da grade de itens da tabela de preço (filiais e produtos, literais na chamada; T-0123 lote C)',
   'apps/web/src/components/cadastros-outros/itens-preco.tsx :: apiItensPreco(id)': 'itens da tabela de preço (apiItensPreco do cadastros; T-0123 lote C)',
   "modules/integracao-fdv/web/cliente.ts :: CAMINHOS_INTEGRACAO_FDV_TENANT.log.replace('/integracao-fdv', '').replace(':entidade', encodeURIComponent(entidade))":
     'Log do BKO por cadastro (CAMINHOS_INTEGRACAO_FDV_TENANT.log, por ENTIDADES_ENVIO_FDV)',
@@ -343,18 +343,10 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
     const entraNaT0140B = 'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria';
     // T-0152: os parâmetros por seção entram com o PR do engenheiro-apps (apps/web/src/lib/parametros-bloco.ts); até o merge dele, o fonte não os chama.
     const entraNaT0152 = 'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)';
-    // T-0151: as fontes mudam de `caminhoDaFonte` para `urlDaFonte` no PR das telas (e a janela do usuário entra com ele): cada par vale
-    // numa forma ou na outra, nunca em nenhuma.
-    const FORMAS_DA_FONTE = [
-      ['apps/web/src/components/descritor/lista-generica.tsx :: `${caminhoDaFonte(f.fonte)}?limite=200`', 'apps/web/src/components/descritor/lista-generica.tsx :: urlDaFonte(f.fonte)'],
-      ['apps/web/src/components/descritor/tela-generica.tsx :: `${caminhoDaFonte(fonte)}?limite=200`', 'apps/web/src/components/descritor/tela-generica.tsx :: urlDaFonte(fonte)'],
-    ] as const;
-    const daT0151 = 'apps/web/src/components/usuarios/janela-do-usuario.tsx :: urlDaFonte(fonte)';
-    const opcionais = new Set<string>([entraNaT0140B, entraNaT0152, daT0151, ...FORMAS_DA_FONTE.flat()]);
+    const opcionais = new Set<string>([entraNaT0140B, entraNaT0152]);
     const dinamicas = [...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110);
     const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => !opcionais.has(c) || dinamicas.includes(c));
     expect(dinamicas.sort()).toEqual(classificadas.sort());
-    for (const par of FORMAS_DA_FONTE) expect(par.some((c) => dinamicas.includes(c)), par.join(' | ')).toBe(true);
   });
   it('v0.3.28: os GETs de edição de Clientes, Produtos, Filiais e Tabelas de preço estão na lista (TelaFormulario.edicao.ler)', () => {
     for (const c of ['clientes', 'produtos', 'filiais', 'tabelas-preco']) expect(CAMINHOS.has(`/v1/cadastros/${c}/${ID}`), c).toBe(true);
@@ -423,6 +415,45 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
   });
 
   const desligadas: string[] = [];
+  /**
+   * T-0150: o seletor com busca e o rótulo por id mandam query que a lista sem query não prova (`?busca=&limite=20` e `?ids=a,b&limite=N`).
+   * As URLs saem das funções do próprio web (caminhoDaBusca, caminhosPorIds), sobre as fontes com busca das telas: a referência é o
+   * que o web manda, não uma cópia escrita aqui. 400 de validação aqui seria a tela sem nomes (o web trata como "não carregou").
+   */
+  const FONTES_COM_BUSCA = [...new Set(GETS_ESTRUTURADOS().map((g) => g.caminho).filter(fonteComBusca))].sort();
+  it('T-0150: as telas têm fonte com busca (produtos e clientes)', () => {
+    expect(FONTES_COM_BUSCA).toEqual(['/v1/cadastros/clientes', '/v1/cadastros/produtos']);
+  });
+  it.each(FONTES_COM_BUSCA)('T-0150: %s aceita a busca do seletor (até 20 sugestões) e os rótulos por id em blocos do web', async (fonte) => {
+    const criado = fonte.endsWith('/produtos')
+      ? await api.chamar('E', 'POST', fonte, produtoValido({ codigo: 'BUSCA150', descricao: 'Produto busca T-0150', cest: '0300700' }))
+      : await api.chamar('E', 'POST', fonte, clienteValido(filial, { razao_social: 'Cliente busca T-0150 Ltda' }));
+    expect(criado.statusCode, criado.body).toBe(201);
+    const id = criado.json<{ id: string }>().id;
+    const busca = await get(caminhoDaBusca(fonte, 'busca T-0150')!);
+    expect(busca.statusCode, busca.body).toBe(200);
+    const achados = busca.json<{ itens: { id: string }[] }>().itens;
+    expect(achados.length).toBeLessThanOrEqual(BUSCA.limite);
+    expect(achados.map((i) => i.id)).toContain(id);
+    // Um id real e o resto fictício, no tamanho de bloco que o web usa: o real volta, os fictícios não, e o bloco cheio não é recusado.
+    // O tamanho do bloco sai do próprio caminhosPorIds (o `limite` do primeiro bloco cheio), não de uma constante copiada aqui.
+    const ficticio = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const amostra = caminhosPorIds(fonte, Array.from({ length: 1000 }, (_, i) => ficticio(i)));
+    const tamanhoDoBloco = Number(new URLSearchParams(amostra[0]!.split('?')[1]).get('limite'));
+    expect(amostra.length).toBeGreaterThan(1);
+    expect(tamanhoDoBloco).toBeGreaterThan(1);
+    const ficticios = Array.from({ length: tamanhoDoBloco }, (_, i) => ficticio(i));
+    const blocos = caminhosPorIds(fonte, [id, ...ficticios]);
+    expect(blocos).toHaveLength(2);
+    const devolvidos: string[] = [];
+    for (const b of blocos) {
+      const r = await get(b);
+      expect(r.statusCode, `GET ${b.slice(0, 80)}…: ${r.body}`).toBe(200);
+      devolvidos.push(...r.json<{ itens: { id: string }[] }>().itens.map((i) => i.id));
+    }
+    expect(devolvidos).toEqual([id]);
+  });
+
   it.each(CASOS)('GET $caminho ($origem)', async ({ caminho }) => {
     const url = preencher(caminho);
     const r = await get(url);
