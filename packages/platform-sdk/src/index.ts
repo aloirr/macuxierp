@@ -35,3 +35,4 @@ export * from './plataforma-rotas';
 export * from './esqueci-senha';
 export * from './entrada';
 export * from './login';
+export * from './sessao-inatividade';
