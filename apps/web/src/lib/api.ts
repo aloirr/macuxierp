@@ -30,6 +30,10 @@ export class DadosInvalidos extends Error {
 }
 export class NaoAutenticado extends Error {
   override readonly name = 'NaoAutenticado' as const;
+  /** 401 `SESSAO_EXPIRADA` numa rota comum (T-0141): o motivo leva direto ao login com a mensagem, sem passar pelo refresh. */
+  constructor(readonly expirou?: MotivoExpiracaoSessao) {
+    super();
+  }
 }
 /** Falha que a tela resolve com redirect (renovar a sessão ou trocar a senha provisória): não vira mensagem nem valor de reserva. */
 export function ehFalhaDeSessao(e: unknown): boolean {
@@ -175,7 +179,7 @@ export async function getValidado<S extends z.ZodTypeAny>(
   statusDistintos = false,
 ): Promise<z.infer<S>> {
   const r = await chamarAutenticado(caminho, { headers: { authorization: `Bearer ${acesso}` } });
-  if (r.status === 401) throw new NaoAutenticado();
+  if (r.status === 401) throw new NaoAutenticado(motivoDoCorpo(await r.json().catch(() => null)) ?? undefined);
   if (statusDistintos && r.status === 403) throw await semPermissaoDe(r);
   if (statusDistintos && r.status === 400) throw new DadosInvalidos(`${rotulo}: VALIDACAO`);
   if (!r.ok) throw new ApiIndisponivel(`${rotulo}: HTTP ${r.status}`, await idDaRequisicao(r));
