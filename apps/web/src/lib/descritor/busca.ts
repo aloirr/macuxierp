@@ -3,7 +3,7 @@
  * carrega a lista inteira. Parte pura (sem React e sem rede): os caminhos da API, o limite de sugestões e o rótulo de quem não existe mais.
  * Nunca mostra UUID: o registro que a API não devolve vira "Produto removido".
  */
-import { UUID_COMPLETO } from '@/lib/uuid';
+import { UUID_COMPLETO } from '../uuid';
 import { FONTE_VALIDA, type Opcao } from './fontes';
 
 /** Busca com sugestões: a partir de 2 caracteres, no máximo 20 sugestões, 300 ms depois da última tecla; a API aceita até 80 caracteres em `busca`. */
