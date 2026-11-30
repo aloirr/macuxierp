@@ -151,7 +151,7 @@ describe('FormularioItens', () => {
     expect(textoParaQuantidade('-1')).toBeNull();
   });
   it('index exporta só componentes', () => {
-    const permitidos = ['acaoTeclaGatilho', 'acaoTeclaMenu', 'aliasCores', 'avisoCopiado', 'cliqueFora', 'cores', 'escala', 'executarCopia', 'fontes', 'grade', 'letras', 'medidas', 'papeis', 'pesos', 'proximoItemMenu', 'useResultado'];
+    const permitidos = ['acaoTeclaGatilho', 'acaoTeclaMenu', 'aliasCores', 'avisoCopiado', 'camadas', 'cliqueFora', 'cores', 'escala', 'executarCopia', 'fontes', 'grade', 'janela', 'letras', 'medidas', 'papeis', 'pesos', 'proximoItemMenu', 'useResultado'];
     expect(Object.keys(indice).filter((k) => /^[a-z]/.test(k) && !permitidos.includes(k))).toEqual([]);
   });
   it('renderiza linhas, seletor injetado, total formatado pelo chamador e ações', () => {

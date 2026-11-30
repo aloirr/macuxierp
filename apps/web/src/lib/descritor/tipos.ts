@@ -102,6 +102,12 @@ export interface CadastroDaLista {
   };
   /** Permissão por ação (obrigatório: declare `{}` só quando a lista não tem nenhuma das três ações, como Usuários). */
   permissoes: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
+  /**
+   * Janela (decisão de 30/11/2026, T-0147): Editar, "+ Novo" e Duplicar abrem o formulário numa janela sobre a lista (`?editar=<id>`, `?novo=1`,
+   * `?novo=1&de=<id>`), em vez de ir a outra página. Opt-in: ausente = as ações vão à página do formulário, como antes. `nome` fecha o título
+   * ("Editar cliente"); `salvo` é o aviso inteiro, com o gênero certo ("Cliente salvo.", "Filial salva.").
+   */
+  janela?: { nome: string; salvo: string };
 }
 
 export interface TelaLista {

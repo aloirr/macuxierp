@@ -5,15 +5,19 @@
  * `titulo` e `nota` são da F4 (T-0016) e ainda não têm contrato aqui.
  */
 import { z } from 'zod';
-import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV } from '@macuxierp/platform-sdk';
-import { ExternalId, LIMITE_CODIGO_FORMA_PAGAMENTO } from '@macuxierp/platform-sdk/hub-v1';
+import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV_CATALOGO, LIMITE_REGISTROS_LOTE_FDV } from '@macuxierp/platform-sdk';
+import { CatalogoNoHub, ExternalId, LIMITE_CODIGO_FORMA_PAGAMENTO, ProdutoHub as ProdutoHubSdk } from '@macuxierp/platform-sdk/hub-v1';
 
-/** As 12 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 10 da F2 vêm do SDK (ADR 0013), título e nota são da F4. */
-export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV, 'titulo', 'nota'] as const;
+/**
+ * As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (ADR 0013), título e nota são da F4.
+ * T-0146: a lista é a provisória `ENTIDADES_ENVIO_FDV_CATALOGO` (com `catalogo_no` depois do vendedor); o enum oficial do SDK segue com 10
+ * até a contração, e o módulo já envia o `catalogo_no`.
+ */
+export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV_CATALOGO, 'titulo', 'nota'] as const;
 export const EntidadeHub = z.enum(ENTIDADES_HUB);
 export type EntidadeHub = z.infer<typeof EntidadeHub>;
-/** Entidades com contrato nesta fase (F2). */
-export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, 10) as readonly EntidadeHub[];
+/** Entidades com contrato nesta fase (F2): as da lista do SDK, sem título e nota. */
+export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, ENTIDADES_ENVIO_FDV_CATALOGO.length) as readonly EntidadeHub[];
 
 /** Registros por lote do Hub (limite do contrato, doc 06): `CorpoLote`, a credencial (`ConfiguracaoEntrada`) e o `domain/lote` usam só esta constante. */
 export const LIMITE_REGISTROS_LOTE = LIMITE_REGISTROS_LOTE_FDV;
@@ -131,6 +135,8 @@ export const ProdutoHub = Base.extend({
   unidade: SiglaMedida,
   ean: z.string().optional(),
   marca: Texto(60).optional(),
+  // T-0146 (catálogo publicado ao FDV, 40f5752): aditivos; ausente = não altera, `null` ou `[]` = limpa. Tetos de negócio: `limitarCatalogoDoProduto`.
+  ...ProdutoHubSdk.pick({ marca_codigo: true, categoria: true, catalogo_no_external_id: true, aplicacao: true, referencias: true, oferece_junto: true }).shape,
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
 
@@ -203,9 +209,12 @@ export const ClienteEnderecoHub = Base.extend({
 });
 export type ClienteEnderecoHub = z.infer<typeof ClienteEnderecoHub>;
 
+export { CatalogoNoHub };
+
 export const PAYLOADS_HUB = {
   filial: FilialHub,
   vendedor: VendedorHub,
+  catalogo_no: CatalogoNoHub,
   forma_pagamento: FormaPagamentoHub,
   prazo_pagamento: PrazoPagamentoHub,
   produto: ProdutoHub,

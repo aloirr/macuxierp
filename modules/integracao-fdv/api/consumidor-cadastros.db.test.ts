@@ -67,6 +67,22 @@ describe.skipIf(!PG_DISPONIVEL)('consumidor publicar-cadastros no PostgreSQL rea
     expect(linhas[0]!.proxima_busca_pedidos_em.toISOString()).toBe('2026-11-22T10:00:30.000Z');
   });
 
+  it('T-0146: nó do catálogo grava o espelho (raiz e filho) e acorda o envio; produto leva os campos de catálogo', async () => {
+    const t = await criarTenant(efemero.admin, 'cons-catalogo', ['integracao-fdv']);
+    const raiz = U();
+    const filho = U();
+    await tratar(t, evento(t, 'cadastros.catalogo_no.alterado@1', raiz, { id: raiz, external_id: 'NO-1', codigo: 'AUTO', nome: 'Autopeças', pai_id: null, pai_external_id: null, nivel: 1, ordem: 0, inativo: false }, '2026-11-30T15:00:00.000Z'));
+    await tratar(t, evento(t, 'cadastros.catalogo_no.alterado@1', filho, { id: filho, external_id: 'NO-2', codigo: 'FREIO', nome: 'Freios', pai_id: raiz, pai_external_id: 'NO-1', nivel: 2, ordem: 1, inativo: false }, '2026-11-30T15:00:01.000Z'));
+    expect((await reg(t, 'catalogo_no', 'NO-1'))!.payload).toEqual({ external_id: 'NO-1', ativo: true, codigo: 'AUTO', nome: 'Autopeças', nivel: 1, ordem: 0 });
+    expect(await reg(t, 'catalogo_no', 'NO-2')).toMatchObject({ erp_id: filho, pendente: true, fonte_refs: { pai_id: raiz }, payload: { pai_external_id: 'NO-1', nivel: 2 } });
+    expect((await cursor(t, 'catalogo_no'))!.proximo_em.getTime()).toBe(AGORA.getTime());
+    const p = U();
+    await tratar(t, evento(t, 'cadastros.produto.alterado@1', p, cadProduto(p, [{ id: U(), unidade: 'CX', fator: 10_000, ean: null }], { catalogo_no_external_id: 'NO-2', categoria: 'Autopeças', aplicacao: 'Gol', oferece_junto: ['P-9'] }), '2026-11-30T15:00:02.000Z'));
+    const r = await reg(t, 'produto', p);
+    expect(r!.payload).toMatchObject({ catalogo_no_external_id: 'NO-2', categoria: 'Autopeças', aplicacao: 'Gol', oferece_junto: ['P-9'] });
+    expect(JSON.stringify(r!.payload)).not.toMatch(/custo|7771777/);
+  });
+
   it('M9: sem licença do módulo nada é gravado (e o consumo segue sem erro)', async () => {
     const f = U();
     await tratar(SEM, evento(SEM, 'cadastros.filial.alterada@1', f, cadFilial(f), '2026-11-22T09:00:00.000Z'), semLicenca);

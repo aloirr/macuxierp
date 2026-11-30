@@ -45,6 +45,7 @@ import {
   codigoDoHub,
   decidirEnvioLote,
   dividirAoMeio,
+  entidadesEfetivas,
   chaveVencedoraDaForma,
   ehErroDeDependenciaDoHub,
   ehLinhaRetida,
@@ -206,7 +207,7 @@ export async function executarEnvio(item: ItemAgenda, ctx: ContextoAgenda, deps:
     );
     // entidade desabilitada na credencial (0015): a reserva não filtra (credencial com RLS); aqui não monta lote novo, não pausa
     // e adia 1 h. Lote já em voo termina (consulta e envio), para não deixar o Hub com lote aceito sem resposta.
-    if (!lote && !credencial.entidades_habilitadas.includes(entidade.data)) {
+    if (!lote && !entidadesEfetivas(credencial.entidades_habilitadas).includes(entidade.data)) {
       await adiarPresoAPosse(tx, tenant, { entidade: entidade.data }, ctx.posseAte, mais(agora, UMA_HORA_S));
       return null;
     }

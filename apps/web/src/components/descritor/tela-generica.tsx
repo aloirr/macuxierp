@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { DetalheGenerico } from './detalhe-generico';
 import { FormularioGenerico, type Aberto } from './formulario-generico';
 import { ListaGenerica } from './lista-generica';
+import { RegistroNaoEncontrado } from './janela-cadastro';
 import { TEXTO_SEM_PERMISSAO } from '@/lib/telas/comum';
 import { FalhaIndisponivel } from '@/components/falha-indisponivel';
 
@@ -30,7 +31,7 @@ async function opcoes(fonte: string, acesso: string, perfil: Perfil): Promise<re
 }
 
 /** Escolhe lista, detalhe ou formulário pelo descritor. Erros da API viram mensagem fixa, sem dado do registro. */
-export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, busca, perfil, acesso, fuso, outrasSecoes, somenteLeitura = false }: { /** `paginaEditavel` falso (T-0129): o formulário abre só leitura. */ somenteLeitura?: boolean; outrasSecoes?: readonly { rota: string; titulo: string }[]; tela: TelaDescrita; titulo: string; rotaDaPagina: string; rota: string; params: Readonly<Record<string, string>>; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
+export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, busca, perfil, acesso, fuso, outrasSecoes, somenteLeitura = false, emJanela = false }: { /** Dentro da janela do cadastro (T-0147): registro que não existe não vira a página 404, a janela fecha e a lista avisa. */ emJanela?: boolean; /** `paginaEditavel` falso (T-0129): o formulário abre só leitura. */ somenteLeitura?: boolean; outrasSecoes?: readonly { rota: string; titulo: string }[]; tela: TelaDescrita; titulo: string; rotaDaPagina: string; rota: string; params: Readonly<Record<string, string>>; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   try {
     if (tela.tipo === 'quadro') return null; // quadros têm componente próprio, escolhido pela página (page.tsx)
     if (tela.tipo === 'lista') return <ListaGenerica outrasSecoes={outrasSecoes} tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
@@ -67,7 +68,10 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
       const id = params.id ?? '';
       if (!UUID.safeParse(id).success) notFound();
       const dados = await buscarRegistro(tela.edicao.ler(id), z.unknown(), acesso, 'detalhe');
-      if (dados === null) notFound();
+      if (dados === null) {
+        if (emJanela) return <RegistroNaoEncontrado />;
+        notFound();
+      }
       try {
         aberto = { ...tela.edicao.abrir(dados), id };
       } catch {

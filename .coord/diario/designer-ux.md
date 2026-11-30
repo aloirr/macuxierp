@@ -46,3 +46,5 @@
 2026-11-30 — T-0143 — CampoSegredoCopiavel e catálogo de textos de cópia no packages/ui, com doc e testes
 2026-11-30 — T-0147 — folha antes/depois das listas do ERP (1366 e 1920) e docs/design/padrao-cadastro.md (regra aprovada)
 2026-11-30 — T-0147 — componente Abas (packages/ui), CSS .mx-aba em botoes.css, docs/design/abas.md; solLaranja documentado como sublinhado da aba ativa
+2026-11-30 — padrão de design do ERP aprovado (menu, janela, navegação) + RECADO-FDV
+2026-11-30 — T-0147 — Janela de cadastro: tokens (veu, sombras, janela media/grande, canto controle), Dialogo com tamanho, testes e docs/design/janela-cadastro.md
