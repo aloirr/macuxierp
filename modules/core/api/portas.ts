@@ -19,7 +19,8 @@ export interface LinhaEmpresa {
   nome_fantasia: string | null;
   cnpj: string;
   ie: string | null;
-  fuso: string;
+  /** @deprecated RN-CORE-48: o fuso é do tenant (`plataforma.tenant.fuso`); a coluna `core.empresa.fuso` não é mais lida nem editada. */
+  fuso?: string;
   updated_at: Date;
 }
 
@@ -97,7 +98,7 @@ export interface LinhaExportacao {
 export interface RepositorioCore {
   empresa(tx: Transacao): Promise<LinhaEmpresa | null>;
   /** token: 0 linhas = null */
-  atualizarEmpresa(tx: Transacao, dados: Omit<LinhaEmpresa, 'id' | 'cnpj' | 'updated_at'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null>;
+  atualizarEmpresa(tx: Transacao, dados: Pick<LinhaEmpresa, 'razao_social' | 'nome_fantasia' | 'ie'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null>;
 
   listarUsuarios(tx: Transacao, f: { limite: number; cursor?: string; busca?: string; inativos: boolean }): Promise<LinhaUsuario[]>;
   usuarioPorId(tx: Transacao, id: string): Promise<LinhaUsuario | null>;
@@ -140,8 +141,16 @@ export interface RepositorioCore {
   exportacao(tx: Transacao, id: string): Promise<LinhaExportacao | null>;
   chaveDoArquivo(tx: Transacao, arquivoId: string): Promise<string | null>;
 
-  parametros(tx: Transacao): Promise<{ chave: string; valor: unknown }[]>;
-  gravarParametro(tx: Transacao, chave: string, valor: unknown, agora: Date): Promise<string>;
+  /**
+   * RN-CORE-48: fuso do tenant (`plataforma.tenant.fuso`), lido na hora do uso, na transação do tenant. Sem linha visível = `FUSO_PADRAO`.
+   * Quem tem `c.fuso` (rota) usa ele; esta leitura é para a porta pública, que não tem o contexto da rota.
+   */
+  fusoDoTenant(tx: Transacao): Promise<string>;
+  /**
+   * RN-CORE-48: grava o fuso do tenant da sessão pela `plataforma.gravar_fuso` (0100, SECURITY DEFINER; não recebe tenant).
+   * Devolve o fuso anterior. Fuso fora do catálogo IANA do banco = `erros.validacao` (400).
+   */
+  gravarFusoDoTenant(tx: Transacao, fuso: string): Promise<string>;
 }
 
 export interface DadosPfx {

@@ -46,9 +46,8 @@ describe('repositório SQL do core', () => {
     await r.substituirCertificado(tx, { id: 'c', filial_id: 'f', titular: 't', cnpj: '1', valido_de: agora, valido_ate: agora, impressao_digital: 'a', pfx_cifrado: Buffer.alloc(1), pfx_nonce: Buffer.alloc(12), senha_cifrada: Buffer.alloc(1), senha_nonce: Buffer.alloc(12), chave_versao: 1 }, agora);
     await r.gravarAmbiente(tx, { filial_id: 'f', ambiente: 'homologacao', recado_aprovacao: null, alterado_por: 'u' });
     await r.criarExportacao(tx, 'e', 'u');
-    await r.gravarParametro(tx, 'a.b', { x: 1 });
     const inserts = chamadas.filter((c) => /INSERT INTO/.test(c.sql));
-    expect(inserts).toHaveLength(5);
+    expect(inserts).toHaveLength(4);
     for (const i of inserts) expect(i.sql).toContain('plataforma.tenant_atual()');
   });
 
@@ -64,7 +63,7 @@ describe('repositório SQL do core', () => {
     const agora = new Date('2026-11-21T15:00:00Z');
     const r = new RepositorioCoreSql();
     await expect(r.atualizarUsuario(tx, 'u', { nome: 'N' }, agora, token)).resolves.toBeNull();
-    await expect(r.atualizarEmpresa(tx, { razao_social: 'R', nome_fantasia: null, ie: null, fuso: 'America/Manaus' }, agora, token)).resolves.toBeNull();
+    await expect(r.atualizarEmpresa(tx, { razao_social: 'R', nome_fantasia: null, ie: null }, agora, token)).resolves.toBeNull();
     for (const c of chamadas) {
       expect(c.sql).toMatch(/UPDATE[\s\S]*WHERE[\s\S]*date_trunc\('milliseconds', updated_at\) = date_trunc\('milliseconds', \$\d::timestamptz\)/);
       expect(c.params.at(-1)).toBe(token);

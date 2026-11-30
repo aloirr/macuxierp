@@ -6,6 +6,12 @@ import { PAGINAS_CORE, paginasVisiveis } from './paginas';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
+describe('RN-CORE-48: a auditoria do Parâmetros › Geral aparece em português', () => {
+  it('RN-CORE-48: core.parametro.alterado vira "Parâmetro alterado", nunca o código', () => {
+    expect(rotuloAcaoAuditoria('core.parametro.alterado')).toBe('Parâmetro alterado');
+  });
+});
+
 describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
   it('RN-CORE-09: só o administrador vê Usuários, Perfis, Licenças e Auditoria; o menu some para os outros perfis', () => {
     const gestao = ['usuarios', 'perfis', 'licencas', 'auditoria'];

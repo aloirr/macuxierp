@@ -42,6 +42,7 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'core.ambiente.trocado': 'Ambiente fiscal trocado',
   'core.exportacao.pedida': 'Exportação pedida',
   'core.parametro.gravado': 'Parâmetro gravado',
+  'core.parametro.alterado': 'Parâmetro alterado',
   'cadastros.carga.iniciar': 'Carga de dados iniciada',
   'cadastros.carga.concluir': 'Carga de dados concluída',
   'cadastros.carga.executar': 'Carga de dados executada',

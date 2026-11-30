@@ -1,5 +1,6 @@
 /** Repositório em memória para os testes de rota (o `BancoMemoria` do SDK não executa SQL). Não entra em produção. */
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
+import { MENSAGEM_FUSO_INVALIDO } from '../domain/parametros-geral';
 import { MENSAGEM_EXTERNAL_ID_EM_USO } from './repositorio-sql';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
 import type {
@@ -27,12 +28,17 @@ export class RepositorioCoreMemoria implements RepositorioCore {
   /** RN-CORE-18: e-mails vivos de usuários de outras empresas (simula a visão global do banco). */
   emailsEmOutrasContas = new Set<string>();
   arquivos = new Map<string, string>();
-  parametrosLinhas = new Map<string, unknown>();
+  /** `plataforma.tenant.fuso` do tenant do teste (RN-CORE-48). */
+  fusoTenant = 'America/Manaus';
+  /** Quantas vezes a `plataforma.gravar_fuso` gravou (o PUT idêntico não chega aqui). */
+  gravacoesDeFuso = 0;
+  /** Simula o banco recusando o fuso (22023, fora do catálogo do servidor). */
+  fusoRecusadoPeloBanco = false;
 
   async empresa(): Promise<LinhaEmpresa | null> {
     return this.empresaLinha;
   }
-  async atualizarEmpresa(_tx: Transacao, dados: Omit<LinhaEmpresa, 'id' | 'cnpj' | 'updated_at'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null> {
+  async atualizarEmpresa(_tx: Transacao, dados: Pick<LinhaEmpresa, 'razao_social' | 'nome_fantasia' | 'ie'>, agora: Date, token?: Date): Promise<LinhaEmpresa | null> {
     if (!this.empresaLinha) throw new Error('sem empresa');
     if (token && token.getTime() !== this.empresaLinha.updated_at.getTime()) return null;
     this.empresaLinha = { ...this.empresaLinha, ...dados, updated_at: agora };
@@ -159,11 +165,15 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     return this.arquivos.get(arquivoId) ?? null;
   }
 
-  async parametros(): Promise<{ chave: string; valor: unknown }[]> {
-    return [...this.parametrosLinhas].map(([chave, valor]) => ({ chave, valor }));
+  async fusoDoTenant(): Promise<string> {
+    return this.fusoTenant;
   }
-  async gravarParametro(_tx: Transacao, chave: string, valor: unknown): Promise<string> {
-    this.parametrosLinhas.set(chave, valor);
-    return `00000000-0000-4000-8000-${String(this.parametrosLinhas.size).padStart(12, '0')}`;
+  async gravarFusoDoTenant(_tx: Transacao, fuso: string): Promise<string> {
+    // Imita a `plataforma.gravar_fuso` (0100): fora do catálogo = 22023, que o adaptador SQL traduz para 400.
+    if (this.fusoRecusadoPeloBanco) throw erros.validacao({ fuso: MENSAGEM_FUSO_INVALIDO });
+    this.gravacoesDeFuso += 1;
+    const antes = this.fusoTenant;
+    this.fusoTenant = fuso;
+    return antes;
   }
 }

@@ -4,7 +4,7 @@
  * - Leitor tolerante (Zod local, só os campos de `FilialParaEmpresa` e o `id`), sem importar o cadastros. Payload inválido é ignorado.
  * - Idempotência: `INSERT ... ON CONFLICT (tenant_id) DO NOTHING` (UNIQUE da 0003, que não olha `deleted_at`: empresa
  *   excluída continua bloqueando). Auditoria e `core.empresa.alterada@1` só saem quando a linha foi de fato criada.
- * - `fuso`: o padrão da coluna (o consumidor não recebe o fuso do tenant).
+ * - fuso: não é da empresa (RN-CORE-48, T-0152): vale o do tenant, em Parâmetros › Geral; a coluna `core.empresa.fuso` fica no padrão.
  */
 import { auditar, criarEvento, type ConsumidorEvento, type DestinoAuditoria, type Outbox } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
@@ -30,7 +30,6 @@ interface LinhaCriada {
   nome_fantasia: string | null;
   cnpj: string;
   ie: string | null;
-  fuso: string;
   updated_at: Date;
 }
 
@@ -49,14 +48,14 @@ export function criarConsumidorEmpresaDaFilial(deps: { outbox: Outbox; auditoria
         `INSERT INTO core.empresa (tenant_id, razao_social, nome_fantasia, cnpj, ie)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (tenant_id) DO NOTHING
-         RETURNING id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, fuso, updated_at`,
+         RETURNING id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, updated_at`,
         [evento.tenant_id, dados.razao_social, dados.nome_fantasia, dados.cnpj, dados.ie],
       );
       if (!criada) return; // corrida com o backfill ou com outro evento: nada a fazer
       const agora = (deps.agora ?? (() => new Date()))();
       const depois = {
         id: criada.id, razao_social: criada.razao_social, nome_fantasia: criada.nome_fantasia,
-        cnpj: criada.cnpj, ie: criada.ie, fuso: criada.fuso, updated_at: criada.updated_at.toISOString(),
+        cnpj: criada.cnpj, ie: criada.ie, updated_at: criada.updated_at.toISOString(),
       };
       await auditar(
         deps.auditoria, tx,

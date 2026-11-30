@@ -14,3 +14,4 @@
 2026-11-28 — T-0130 — rota GET /v1/plataforma/empresas/:id/filiais (0086)
 2026-11-30 — T-0151 — modulo-core lote 1: contratos da hierarquia (ADR 0025) e domínio hierarquia.ts (RN-CORE-43 a 46)
 2026-11-30 — T-0152 — rótulos das 4 ações *.parametro.gerir em textos-permissoes (mapa tipado Acao + união prevista), entra antes do SDK
+2026-11-30 — T-0152 — Parâmetros › Geral (GET/PUT /v1/core/parametros/geral, fuso do tenant via gravar_fuso, RN-CORE-48), Dados cadastrais sem fuso, saída das rotas genéricas /parametros
