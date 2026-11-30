@@ -9,9 +9,11 @@ import {
   definirPlugin,
   ErroCertificado,
   csvDaLista,
+  definirParametros,
   definirRota,
   armazenamentoIndisponivel,
   erros,
+  fusoDaRota,
   paginar,
   PERFIS,
   PERMISSOES,
@@ -31,8 +33,7 @@ import {
   EVENTO_EMPRESA,
   EVENTO_USUARIO,
   Id,
-  ParametroChave,
-  ParametroGravar,
+  ParametrosGeral,
   PFX_TAMANHO_MAXIMO,
   TRABALHO_EXPORTAR,
   ListaConsulta,
@@ -60,7 +61,7 @@ import {
   MENSAGEM_CICLO,
   MENSAGEM_USUARIO_SEM_ACESSO,
 } from '../domain';
-import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
+import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
 import { rotasNotificacoes } from './notificacoes';
@@ -92,7 +93,7 @@ function idDoParam(params: Record<string, string>, nome: string): string {
 const AMBIENTE_PADRAO = 'homologacao' as const;
 
 function empresaDto(e: LinhaEmpresa): Empresa {
-  return { id: e.id, razao_social: e.razao_social, nome_fantasia: e.nome_fantasia, cnpj: e.cnpj, ie: e.ie, fuso: e.fuso, updated_at: e.updated_at.toISOString() };
+  return { id: e.id, razao_social: e.razao_social, nome_fantasia: e.nome_fantasia, cnpj: e.cnpj, ie: e.ie, updated_at: e.updated_at.toISOString() };
 }
 
 /** `agora` decide a situação (trava vigente = bloqueado, RN-CORE-17). */
@@ -311,14 +312,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       corpo: EmpresaEditar,
       async executar(c, { corpo }) {
         const atual = await empresaOuErro(c);
-        try {
-          new Intl.DateTimeFormat('pt-BR', { timeZone: corpo.fuso });
-        } catch {
-          throw erros.validacao({ fuso: 'Fuso horário inválido' });
-        }
-        const nova = ou409(await repo.atualizarEmpresa(c.tx, { razao_social: corpo.razao_social, nome_fantasia: corpo.nome_fantasia, ie: corpo.ie, fuso: corpo.fuso }, c.agora, converterToken(corpo.updated_at)));
+        const nova = ou409(await repo.atualizarEmpresa(c.tx, { razao_social: corpo.razao_social, nome_fantasia: corpo.nome_fantasia, ie: corpo.ie }, c.agora, converterToken(corpo.updated_at)));
         await c.auditar({ acao: 'core.empresa.alterada', entidade: 'empresa', entidade_id: nova.id, antes: empresaDto(atual), depois: empresaDto(nova) });
-        await publicar(c, EVENTO_EMPRESA, c.sessao.tenant_id, empresaDto(nova));
+        await publicar(c, EVENTO_EMPRESA, c.sessao.tenant_id, { ...empresaDto(nova), fuso: fusoDaRota(c) }); // o @1 mantém o `fuso`, agora o do tenant (RN-CORE-52)
         return { corpo: empresaDto(nova), cabecalhos: { ETag: nova.updated_at.toISOString() } };
       },
     }),
@@ -621,7 +617,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           if (e instanceof ErroCertificado) throw erros.regra('RN-CORE-06', e.message);
           throw e;
         }
-        const av = avaliarCertificado({ cnpjEmpresa: empresa.cnpj, cnpjCertificado: dados.cnpj, validoDe: dados.valido_de, validoAte: dados.valido_ate, agora: c.agora, fuso: empresa.fuso });
+        const av = avaliarCertificado({ cnpjEmpresa: empresa.cnpj, cnpjCertificado: dados.cnpj, validoDe: dados.valido_de, validoAte: dados.valido_ate, agora: c.agora, fuso: fusoDaRota(c) });
         if (!av.ok) throw erros.regra('RN-CORE-06', av.mensagem);
         const id = novoId();
         const cifrado = cifrarColunasA1({ chave: deps.chaveA1, tenantId: c.sessao.tenant_id, pfx, senha: corpo.senha });
@@ -739,27 +735,21 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       },
     }),
 
-    // Parâmetros do tenant
-    definirRota({
-      metodo: 'GET',
-      caminho: '/parametros',
+    // Parâmetros › Geral (T-0152, ADR 0026): `GET/PUT /parametros/geral`, ação `core.parametro.gerir` (administrador, licença do core).
+    // O fuso é do tenant (RN-CORE-52): lê-se o `c.fuso` da requisição e grava-se pela `plataforma.gravar_fuso`.
+    ...definirParametros({
+      secao: 'geral',
+      esquema: ParametrosGeral,
       acao: 'core.parametro.gerir',
-      async executar(c) {
-        return { corpo: { itens: await repo.parametros(c.tx) } };
+      async ler(c) {
+        return { fuso: fusoDaRota(c) };
       },
-    }),
-    definirRota({
-      metodo: 'PUT',
-      caminho: '/parametros/:chave',
-      acao: 'core.parametro.gerir',
-      corpo: ParametroGravar,
-      async executar(c, { corpo, params }) {
-        const chave = ParametroChave.safeParse(params.chave);
-        if (!chave.success) throw erros.validacao({ chave: 'Chave inválida' });
-        const antes = (await repo.parametros(c.tx)).find((p) => p.chave === chave.data)?.valor ?? null;
-        const parametroId = await repo.gravarParametro(c.tx, chave.data, corpo.valor, c.agora);
-        await c.auditar({ acao: 'core.parametro.gravado', entidade: 'parametro', entidade_id: parametroId, antes, depois: corpo.valor });
-        return { corpo: { chave: chave.data, valor: corpo.valor } };
+      async validar(_c, novos) {
+        const fuso = avaliarFusoDoTenant(novos.fuso);
+        if (!fuso.ok) throw erros.validacao({ fuso: fuso.mensagem });
+      },
+      async gravar(c, mudados) {
+        if (mudados.fuso !== undefined) await repo.gravarFusoDoTenant(c.tx, mudados.fuso);
       },
     }),
 

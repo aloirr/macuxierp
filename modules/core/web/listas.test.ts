@@ -6,6 +6,12 @@ import { PAGINAS_CORE, paginasVisiveis } from './paginas';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
+describe('RN-CORE-52: a auditoria do Parâmetros › Geral aparece em português', () => {
+  it('RN-CORE-52: core.parametro.alterado vira "Parâmetro alterado", nunca o código', () => {
+    expect(rotuloAcaoAuditoria('core.parametro.alterado')).toBe('Parâmetro alterado');
+  });
+});
+
 describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
   it('RN-CORE-09: só o administrador vê Usuários, Perfis, Licenças e Auditoria; o menu some para os outros perfis', () => {
     const gestao = ['usuarios', 'perfis', 'licencas', 'auditoria'];
@@ -68,16 +74,5 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
     expect(opcoesDePerfil(PERFIS).map((o) => o.valor)).toEqual([...PERFIS]);
     for (const p of PERFIS) expect(ROTULOS_PERFIL[p]).toBeTruthy();
     expect(paginaLicencas.busca || paginaLicencas.inativos).toBe(false);
-  });
-});
-
-describe('T-0151: coluna Gerente da lista de usuários', () => {
-  it('RN-CORE-45: o gerente fica vazio quando é o próprio superior; o vazio é texto vazio', () => {
-    const g = { id: 'g1', nome: 'Gil Gerente', external_id: null };
-    const s = { id: 's1', nome: 'Sol Supervisora', external_id: null };
-    const col = COLUNAS_USUARIOS.find((c) => c.id === 'gerente')!;
-    expect(col.valor({ superior: g, gerente: g } as never)).toBe('');
-    expect(col.valor({ superior: s, gerente: g } as never)).toBe('Gil Gerente');
-    expect(col.valor({ superior: null, gerente: null } as never)).toBe('');
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Hierarquia de usuários no BKO (T-0151, ADR 0025): rótulos dos perfis novos, textos da aba "Dados cadastrais" e da
- * janela "Transferir carteira" (RN-CAD-21) e funções puras que o `apps/web` consome. Sem regra nova: a regra é a de
+ * janela "Transferir carteira" (RN-CAD-21, só os textos que o `apps/web` importa; o resto da tela é dele) e funções puras que o `apps/web` consome. Sem regra nova: a regra é a de
  * `../domain/hierarquia` (RN-CORE-43/45/46); a API revalida e o banco defende.
  */
 import { PERFIS, ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
@@ -11,10 +11,6 @@ import { superioresAceitos } from '../domain/hierarquia';
 export const rotuloPerfil = (perfil: string): string => (ROTULOS_PERFIL as Readonly<Record<string, string>>)[perfil] ?? perfil;
 
 const ehPerfil = (perfil: string): perfil is Perfil => (PERFIS as readonly string[]).includes(perfil);
-
-/** @deprecated use opcoesDePerfil (listas.ts); sai quando apps/web trocar o uso em lib/telas/usuario-janela.ts (recado ao engenheiro-apps, T-0151). */
-export const opcoesDePerfilHierarquia = (perfis: readonly string[] = PERFIS): readonly { valor: string; rotulo: string }[] =>
-  perfis.map((valor) => ({ valor, rotulo: rotuloPerfil(valor) }));
 
 /**
  * RN-CORE-43: perfis aceitos como superior imediato do perfil dado, do menor para o maior nível (a regra é a do domain:
@@ -37,7 +33,6 @@ export const TEXTOS_DADOS_CADASTRAIS = Object.freeze({
   acessaOSistema: 'Acessa o sistema',
   /** Ajuda curta do campo (RN-CORE-46: quem não acessa não usa licença). */
   acessaOSistemaAjuda: 'Usa 1 licença.',
-  historico: 'Histórico',
 });
 
 /** RN-CORE-45: texto do gerente herdado, só leitura, calculado pelo superior; nunca digitado. */
@@ -60,7 +55,7 @@ export const perfilPodeFicarSemAcesso = (perfil: string): boolean => (PERFIS_SEM
  * com acesso (ou ausente), exige os dois. Nome e perfil são sempre obrigatórios.
  */
 export function obrigatoriosDoUsuario(acessa_sistema?: boolean): { nome: true; perfil: true; email: boolean; senha: boolean } {
-  const acessa = acessaOSistema({ acessa_sistema });
+  const acessa = acessa_sistema !== false;
   return { nome: true, perfil: true, email: acessa, senha: acessa };
 }
 
@@ -69,10 +64,8 @@ export const TEXTOS_TRANSFERIR_CARTEIRA = Object.freeze({
   acao: 'Transferir carteira',
   destino: 'Para',
   destinoPlaceholder: 'Buscar vendedor',
-  clientes: 'Clientes',
   confirmar: 'Transferir',
   cancelar: 'Cancelar',
-  semClientes: 'Este vendedor não tem clientes na carteira.',
 });
 
 /** Título da janela: "Transferir 3 clientes de Fulano de Tal para" (o campo "Para" fica ao lado). */

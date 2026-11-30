@@ -8,6 +8,9 @@
  *   `permiteAcaoPlataforma(perfil, rota.acao)` com o perfil VIGENTE lido do banco junto com a sessão (0093; 403
  *   `PERFIL_SEM_PERMISSAO`, T-0140-B) → arquivo → `executarPlataforma` (papel de plataforma só na transação) → corpo e
  *   Idempotency-Key → função SECURITY DEFINER, que revalida a sessão e o perfil (MXS13). Sem licença de tenant.
+ * - Rota com `confirmarSenha` (ADR 0024 §3, `confirmar-senha.ts`): depois do perfil, a senha sai do corpo (400) e conta
+ *   no limite do superadmin (429); é conferida na transação, antes do corpo da rota (400, sem contar como falha de
+ *   login); a resposta sai `no-store`.
  * - Idempotency-Key pelas funções `idem_plataforma_reservar`/`concluir` (tenant de referência). Resposta `no-store`
  *   (senha provisória) conclui a chave sem corpo (SQL NULL) e o reenvio é 409: a senha nunca sai duas vezes.
  * - SQLSTATE → HTTP com mensagem fixa (`erroDaPlataforma`). Log com `superadmin_id`, nunca e-mail, senha, token ou nome.
@@ -22,6 +25,7 @@
  */
 import {
   CABECALHO_CSRF_CONFIG,
+  CABECALHOS_CONFIRMAR_SENHA,
   CAMINHO_ENTRAR_PELO_BKO,
   chaveDoPedido,
   COOKIE_CONFIG,
@@ -66,6 +70,7 @@ import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
+import { ConfirmacaoSenha } from './confirmar-senha';
 import { comRetentativaEmDeadlock } from './retentativa';
 import { ServicoPlataforma, type LoginPlataforma, type SessaoPlataformaLida } from './servico';
 
@@ -83,10 +88,13 @@ export interface DependenciasPlataformaApi {
   limiteLogin?: LimitePorChave;
   /** `MACUXIERP_SEGREDO_BFF` (T-0050); ausente = a prova do BFF nunca vale (`ipDoCliente`). */
   segredoBff: string | null;
+  /** Rotas com `confirmarSenha` (ADR 0024 §3). Padrão: uma por processo, com o `LIMITE_CONFIRMAR_SENHA` do SDK. */
+  confirmacaoSenha?: ConfirmacaoSenha;
 }
 
 interface Contexto {
   servico: ServicoPlataforma;
+  confirmacao: ConfirmacaoSenha;
   banco: BancoPlataformaComLogin;
   bancoTenant: BancoTenantPlataforma | undefined;
   relogio: Relogio;
@@ -139,7 +147,7 @@ export function montarPlataforma(
 ): ServicoPlataforma {
   // O serviço (sair, troca de senha) loga pelo log da app; as rotas dos plugins, pelo do pedido (request_id, superadmin_id).
   const servico = new ServicoPlataforma(comRetentativaEmDeadlock(d.banco, app.log), o.auth, o.relogio);
-  const c: Contexto = { servico, banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro };
+  const c: Contexto = { servico, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro };
   const limite = d.limiteLogin ?? new LimitePorChave();
   const caminhoCookie = PREFIXO_PLATAFORMA;
 
@@ -248,6 +256,9 @@ export function montarPlataforma(
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
+      // ADR 0024 §3: a senha é conferida só na transação única; a rota por etapa a pularia (o plugin montado sem o
+      // `definirPluginPlataforma` não passa pela validação do SDK, então a API recusa de novo aqui)
+      if (rota.confirmarSenha && rota.transacoes === 'por_etapa') throw new Error(`plataforma: rota por etapa ${id} com confirmarSenha`);
       if (rota.transacoes === 'por_etapa' && !d.bancoTenant) throw new Error(`plataforma: rota por etapa ${id} sem o bancoTenant na API`);
       vistas.add(id);
       app.route({ method: rota.metodo, url: `${PREFIXO_PLATAFORMA}${rota.caminho}`, handler: (req, reply) => traduzido(() => executarRotaPlataforma(req, reply, rota, c)) });
@@ -283,8 +294,19 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
   // O multipart só é lido com sessão (não aceita bytes de quem não entrou) e antes de qualquer transação (não segura
   // conexão enquanto o arquivo sobe), como no BKO.
   if (rota.multipart && !sessao) throw erros.naoAutenticado();
-  const lido: Lido = rota.multipart ? await lerMultipart(req, rota.multipart) : { corpo: req.body, todosArquivos: {} };
   const agora = c.relogio.agora();
+  // ADR 0024 §3 (T-0143): depois da sessão e do perfil, a senha sai do corpo (400 sem ela) e a tentativa conta no
+  // limite do superadmin (429); ela é conferida já na transação da rota, antes do corpo da rota e do `executar`.
+  let senha: string | null = null;
+  let lido: Lido;
+  if (rota.confirmarSenha) {
+    if (!sessao) throw erros.naoAutenticado();
+    const p = c.confirmacao.preparar(req.body, sessao.superadmin_id, agora.getTime());
+    senha = p.senha;
+    lido = { corpo: p.corpo, todosArquivos: {} };
+  } else {
+    lido = rota.multipart ? await lerMultipart(req, rota.multipart) : { corpo: req.body, todosArquivos: {} };
+  }
   if (rota.transacoes === 'por_etapa') return executarPorEtapa(req, reply, rota, c, { sessao, lido, agora, inicio });
   const resultado = await executarPlataforma({
     sessao,
@@ -295,17 +317,20 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
         tx,
         request_id: req.id,
         agora,
+        log: req.log,
         // A 0033 grava a auditoria do portal dentro de cada função (autor = superadmin_id); o papel de plataforma não
         // tem INSERT em plataforma.auditoria. Rota que precisar auditar à parte pede função nova na lista fechada (ADR).
         auditar: () => Promise.reject(new Error('plataforma: a auditoria do portal é gravada pelas funções da 0033')),
       };
+      if (senha !== null) await c.confirmacao.conferir(tx, senha);
       const e = entradaDaChamada(req, rota, lido);
       const chave = rota.idempotencia ? chaveDoPedido(e.cabecalhos, rota.idempotencia) : null;
       if (!chave) return { resposta: await rota.executar(ctx, e), repetida: false };
       return executarIdempotentePlataforma(tx, { chave, rota: `${rota.metodo} ${PREFIXO_PLATAFORMA}${rota.caminho}`, hash_corpo: hashDoPedido(e) }, () => rota.executar(ctx, e));
     },
   });
-  return responder(reply, resultado.resposta, resultado.repetida);
+  const resposta = rota.confirmarSenha ? { ...resultado.resposta, cabecalhos: { ...resultado.resposta.cabecalhos, ...CABECALHOS_CONFIRMAR_SENHA } } : resultado.resposta;
+  return responder(reply, resposta, resultado.repetida);
 }
 
 /**
