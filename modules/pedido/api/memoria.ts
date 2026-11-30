@@ -90,7 +90,8 @@ class RepoMemoria implements RepoPedidos {
   }
   async atualizarCabecalho(id: string, d: DadosCabecalho) {
     const p = this.achar(id) as PedidoGravado;
-    Object.assign(p, structuredClone(d));
+    const { retrato_hierarquia: r, ...cab } = structuredClone(d);
+    Object.assign(p, cab, r ?? {});
     this.tocar(p);
   }
   async substituirItens(pedidoId: string, itens: readonly NovoItem[]) {
@@ -164,7 +165,7 @@ class RepoMemoria implements RepoPedidos {
   }
   private filtrar(f: Omit<FiltroPedidos, 'limite' | 'cursor'>, comDocumento: boolean): LinhaLista[] {
     return this.a.pedidos
-      .filter((p) => (!f.status || p.status === f.status) && (!f.cliente_id || p.cliente_id === f.cliente_id) && (!f.vendedor_id || p.vendedor_id === f.vendedor_id) &&
+      .filter((p) => (!f.status || p.status === f.status) && (!f.cliente_id || p.cliente_id === f.cliente_id) && (!f.vendedor_id || p.vendedor_id === f.vendedor_id) && (!f.vendedor_ids || (p.vendedor_id !== null && f.vendedor_ids.includes(p.vendedor_id))) &&
         (!f.filial_id || p.filial_id === f.filial_id) && (!f.origem || p.origem === f.origem) &&
         (!f.busca || (/^\d+$/.test(f.busca) ? p.numero === Number(f.busca) : p.cliente_retrato.razao_social.toLowerCase().includes(f.busca.toLowerCase()))))
       .sort((x, y) => (x.emitido_em < y.emitido_em ? 1 : x.emitido_em > y.emitido_em ? -1 : x.id < y.id ? -1 : 1))
@@ -239,6 +240,12 @@ export class CadastrosMemoria implements ConsultaCadastrosPedido {
   }
   async vendedorDoUsuario(_tx: Transacao, usuario: string) {
     return this.vendedores.get(usuario) ?? null;
+  }
+  async usuarioDoVendedor(_tx: Transacao, vendedor: string) {
+    return [...this.vendedores].find(([, v]) => v === vendedor)?.[0] ?? null;
+  }
+  async vendedoresDosUsuarios(_tx: Transacao, usuarios: readonly string[]) {
+    return usuarios.flatMap((u) => this.vendedores.get(u) ?? []);
   }
 }
 

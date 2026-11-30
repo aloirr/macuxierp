@@ -195,6 +195,59 @@ function cssJanela(): string {
   );
 }
 
+/**
+ * Sino, painel de notificações e rodapé legal (T-0153; componentes.md §5.4 do FDV, simulação aprovada de 30/11).
+ * No CSS (e não inline) porque a folha do celular e o rodapé em 2 linhas dependem de media query.
+ */
+function cssSinoERodape(): string {
+  const indentar = (blocos: string[]) =>
+    blocos
+      .join('')
+      .trimEnd()
+      .split('\n')
+      .map((l) => `  ${l}`)
+      .join('\n');
+  const celular = indentar([
+    regraCss('.mx-notif-painel', { position: 'fixed', top: 'auto', right: 0, bottom: 0, left: 0, width: 'auto', maxWidth: 'none', maxHeight: '80vh', borderRadius: '12px 12px 0 0' }),
+    regraCss('.mx-notif-item, .mx-notif-rodape .mx-botao-secundario', { minHeight: 44 }),
+    regraCss('.mx-rodape', { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }),
+    regraCss('.mx-rodape-sep-grupo, .mx-rodape-sep-link', { display: 'none' }),
+    regraCss('.mx-rodape-links', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: espaco.lg }),
+    regraCss('.mx-rodape-link', { display: 'inline-flex', alignItems: 'center', minHeight: 44 }),
+  ]);
+  const celularAlto = indentar([regraCss('.mx-notif-painel', { maxHeight: '80dvh' })]);
+  return (
+    regraCss('.mx-sino-caixa', { position: 'relative', display: 'inline-flex' }) +
+    regraCss('.mx-sino', { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 48, height: 48, padding: 0, boxSizing: 'border-box', background: 'transparent', color: cor('branco'), border: '1px solid transparent', borderRadius: 12, cursor: 'pointer' }) +
+    regraCss('.mx-sino:hover', { borderColor: cor('azulClaro') }) +
+    regraCss('.mx-sino:focus-visible', { outline: `2px solid ${cor('solClaro')}`, outlineOffset: '2px' }) +
+    regraCss('.mx-sino-ponto', { position: 'absolute', top: 8, right: 8, width: 12, height: 12, boxSizing: 'border-box', borderRadius: '50%', background: cor('solClaro'), border: `2px solid ${cor('azulNoite')}` }) +
+    regraCss('.mx-notif-painel', { ...texto('texto'), position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 50, width: 380, maxWidth: '92vw', maxHeight: '70vh', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', background: cor('branco'), border: `1px solid ${cor('bordaTabela')}`, borderRadius: 'var(--mx-medida-canto-cartao)', boxShadow: 'var(--mx-sombra-flutuante)', overflow: 'hidden' }) +
+    regraCss('.mx-notif-painel:focus-visible', focoOlho) +
+    regraCss('.mx-notif-cab', { ...texto('rotulo-dado', 'rotulo-dado'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', margin: 0, padding: `${espaco.md}px ${espaco.lg}px`, flex: 'none', borderBottom: `2px solid ${cor('azulNoite')}` }) +
+    regraCss('.mx-notif-lista', { flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }) +
+    regraCss('.mx-notif-ul', { listStyle: 'none', margin: 0, padding: 0 }) +
+    regraCss('.mx-notif-item', { ...texto('texto'), display: 'flex', alignItems: 'flex-start', gap: espaco.md, width: '100%', boxSizing: 'border-box', padding: `${espaco.md}px ${espaco.lg}px`, background: 'transparent', border: 0, borderBottom: `1px solid ${cor('linhaSuave')}`, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' }) +
+    regraCss('.mx-notif-item:hover', { background: cor('nevoa') }) +
+    regraCss('.mx-notif-item:focus-visible', focoOlho) +
+    regraCss('.mx-notif-icone', { display: 'inline-flex', flex: 'none', color: cor('azulNoite') }) +
+    regraCss('.mx-notif-corpo', { display: 'grid', gap: espaco.xs, minWidth: 0 }) +
+    regraCss('.mx-notif-titulo', { display: 'flex', alignItems: 'center', gap: espaco.sm, fontWeight: 'var(--mx-peso-normal)', color: cor('grafite') }) +
+    regraCss('.mx-notif-titulo[data-lida="nao"]', { fontWeight: 'var(--mx-peso-titulo)' }) +
+    regraCss('.mx-notif-ponto', { flex: 'none', width: 8, height: 8, borderRadius: '50%', background: cor('solLaranja') }) +
+    regraCss('.mx-notif-texto', { ...texto('pequeno'), color: cor('textoSecundario'), overflowWrap: 'anywhere' }) +
+    regraCss('.mx-notif-quando', { ...texto('micro'), ...tabular, color: cor('textoApoio') }) +
+    regraCss('.mx-notif-estado', { ...texto('texto'), margin: 0, padding: espaco.xl, textAlign: 'center', color: cor('textoSecundario') }) +
+    regraCss('.mx-notif-rodape', { display: 'flex', gap: espaco.sm, padding: `${espaco.md}px ${espaco.lg}px`, flex: 'none', borderTop: `1px solid ${cor('bordaCinza')}`, background: cor('branco') }) +
+    regraCss('.mx-rodape', { ...texto('pequeno'), display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, color: cor('textoSecundario'), padding: `${espaco.md}px ${espaco.lg}px` }) +
+    regraCss('.mx-rodape-link', { color: cor('azulNoite'), textDecoration: 'underline' }) +
+    regraCss('.mx-rodape-link:hover', { color: cor('grafite') }) +
+    regraCss('.mx-rodape-link:focus-visible', focoVisivel) +
+    `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n` +
+    `@supports (height: 100dvh) {\n  @media (max-width: ${LARGURA_CELULAR}px) {\n${celularAlto.replace(/^/gm, '  ')}\n  }\n}\n`
+  );
+}
+
 /** Conteúdo de `botoes.css` (classes `.mx-botao` e `.mx-botao-secundario` para o shell), dos mesmos objetos acima. */
 export function gerarCssBotoes(): string {
   return (
@@ -219,7 +272,8 @@ export function gerarCssBotoes(): string {
     regraCss('.mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled, .mx-botao[aria-disabled="true"], .mx-botao-secundario[aria-disabled="true"], .mx-botao-destrutivo[aria-disabled="true"]', desabilitadoEstilo(true)) +
     regraCss('.mx-checkbox:disabled, .mx-radio:disabled', desabilitadoEstilo(true)) +
     cssMenuAcoes() +
-    cssJanela()
+    cssJanela() +
+    cssSinoERodape()
   );
 }
 

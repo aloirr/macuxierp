@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, exigir, LARGURAS_PRINT, novoContexto, paginaDoModulo, semDefeitoVisivel } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, criarRoteiro, exigir, LARGURAS_PRINT, novoContexto, paginaDoModulo, semDefeitoVisivel, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -45,7 +45,7 @@ for (const larg of LARGURAS_PRINT) {
   const bko = await (await novoContexto(navegador, opcoes)).newPage();
   portal.setDefaultTimeout(90_000);
   bko.setDefaultTimeout(90_000);
-  const base = `${BASE}/config/empresas/${encodeURIComponent(dados.empresa.id)}`;
+  const base = `${BASE}${PORTAL}/empresas/${encodeURIComponent(dados.empresa.id)}`;
   /** Menu do BKO: no celular fica atrás do botão; a navegação vai direto pela rota (o menu é conferido no 1280). */
   const irBko = async (rota, titulo) => {
     await bko.goto(`${BASE}${rota}`);
@@ -68,7 +68,7 @@ for (const larg of LARGURAS_PRINT) {
   // ------------------------------------------------------------------ I-9: /config
   await r9.passo(`[${larg.nome}] superadmin entra pelo login único e abre a aba Integração da empresa fictícia`, async () => {
     await entrar(portal, 'macuxi', dados.superadmin.email, dados.superadmin.senha);
-    await portal.waitForURL((u) => new URL(u).pathname === '/config');
+    await portal.waitForURL((u) => new URL(u).pathname === PORTAL);
     await portal.goto(`${base}?aba=integracao`);
     await portal.getByRole('heading', { name: 'Monitor' }).waitFor();
     await portal.getByTestId('monitor-indisponivel').waitFor({ state: 'detached', timeout: 1000 }).catch(() => {

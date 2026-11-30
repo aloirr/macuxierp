@@ -16,7 +16,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, carregadoSemData, criarRoteiro, entrar, exigir, exigirQuandoLigada, LARGURAS_PRINT, novoContexto, semDefeitoVisivel } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, carregadoSemData, criarRoteiro, entrar, exigir, exigirQuandoLigada, LARGURAS_PRINT, novoContexto, semDefeitoVisivel, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -44,7 +44,7 @@ for (const larg of LARGURAS_PRINT) {
   const sufixo = `-${larg.nome}.png`;
   const p = await (await novoContexto(navegador, { viewport: larg.viewport, deviceScaleFactor: 2 })).newPage();
   p.setDefaultTimeout(90_000);
-  const empresa = (id) => `${BASE}/config/empresas/${encodeURIComponent(id)}`;
+  const empresa = (id) => `${BASE}${PORTAL}/empresas/${encodeURIComponent(id)}`;
   const rolarAte = (loc) => loc.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const dialogo = () => p.getByRole('dialog').last();
   /** Clique que só vale depois da hidratação do next dev: repete até o efeito esperado aparecer. */
@@ -67,7 +67,7 @@ for (const larg of LARGURAS_PRINT) {
 
   await r.passo(`[${larg.nome}] superadmin entra no /config`, async () => {
     await entrar(p, BASE, { empresa: 'macuxi', email: dados.superadmin.email, senha: dados.superadmin.senha });
-    await p.waitForURL((u) => new URL(u).pathname === '/config');
+    await p.waitForURL((u) => new URL(u).pathname === PORTAL);
   });
 
   // Desde a ficha editável (#853, v0.3.24) a ficha consultada mostra "Consultada em <data>" no cabeçalho, com ou sem dados; a

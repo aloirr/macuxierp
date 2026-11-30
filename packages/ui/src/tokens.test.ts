@@ -100,6 +100,18 @@ describe('tokens da marca', () => {
       expect(css).toContain(`${nome}: ${v[nome]};`);
     }
   });
+  it('sinal de rolagem (T-0152): grafite a 22%, no lugar do preto solto da sombra lateral da tabela', () => {
+    const v = variaveisCss();
+    expect(v['--mx-cor-sinal-rolagem']).toBe('rgba(22,32,42,0.22)');
+    expect(camadas.sinalRolagem).toBe(v['--mx-cor-sinal-rolagem']);
+    expect(css).toContain(`--mx-cor-sinal-rolagem: ${v['--mx-cor-sinal-rolagem']};`);
+  });
+  it('véu e sombras: um literal por cor (a do grafite) e nenhum fora de tokens.ts/tokens.css', () => {
+    const v = variaveisCss();
+    const camada = ['--mx-cor-veu', '--mx-cor-sinal-rolagem', '--mx-sombra-janela', '--mx-sombra-flutuante', '--mx-sombra-rodape'];
+    for (const nome of camada) expect(v[nome], nome).toContain('rgba(22,32,42,');
+    expect(camada.length).toBe(Object.keys(camadas).length);
+  });
   it('tokens.css é exatamente o gerado do TS', () => {
     expect(css).toBe(gerarCss());
   });
