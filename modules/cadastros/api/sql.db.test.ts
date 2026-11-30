@@ -10,6 +10,7 @@ import { TRABALHO_CARGA_INICIAL, type PayloadCargaInicial } from '../contracts';
 import { externalDoTrabalho } from './carga-inicial';
 import { FilaDeTrabalhosPg } from '@macuxierp/platform-sdk/pg';
 import type { Transacao } from '@macuxierp/platform-sdk';
+import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -30,7 +31,14 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
   const adm = sessaoDe('administrador');
   const gerente = sessaoDe('gerente');
   const certificados = { filialTemA1Valido: async () => true };
-  const montar = (tx: Transacao) => criarAmbiente(criarPluginCadastros({ repositorios: repositoriosSql, fontes: fontesHttp(), certificados }), new Date('2026-11-21T15:00:00Z'), tx);
+  /** Dublê da porta do core: todo usuário é vendedor sem superior (a carteira antiga usa o serviço novo, que consulta o perfil do destino). */
+  const hierarquia: PortaHierarquia = {
+    async hierarquiaDe(id) { return { usuario_id: id, perfil: 'vendedor', superior_id: null, supervisor_id: null, gerente_id: null }; },
+    async subordinados() { return []; },
+    async resumos() { return []; },
+    async garantirVendedorSemAcesso() {},
+  };
+  const montar = (tx: Transacao) => criarAmbiente(criarPluginCadastros({ repositorios: repositoriosSql, fontes: fontesHttp(), certificados, hierarquia }), new Date('2026-11-21T15:00:00Z'), tx);
   /** Comando ou consulta do admin (fora da RLS): massa de teste e conferências. Devolve as linhas. */
   const admin = async (sql: string, p: unknown[] = []): Promise<Record<string, any>[]> => (await efemero.admin.query(sql, p)).rows; // eslint-disable-line @typescript-eslint/no-explicit-any
 

@@ -5,7 +5,7 @@
 import type { ConsultaPaginada, Pagina, Transacao } from '@macuxierp/platform-sdk';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type {
-  CarteiraConsulta, CarteiraResumo, CatalogoNo, CatalogoNoDados, Cliente, ClienteDaCarteira, ClienteDados, Contato, ContatoItem, CondicaoPagamento, CondicaoPagamentoDados, EnderecoCliente,
+  CarteiraConsulta, CarteiraResumo, MovimentoDaCarteira, OrigemCarteira, CatalogoNo, CatalogoNoDados, Cliente, ClienteDaCarteira, ClienteDados, Contato, ContatoItem, CondicaoPagamento, CondicaoPagamentoDados, EnderecoCliente,
   EnderecoClienteItem, Filial, FilialDados, ListaConsulta, MovimentoEstoque, OficialConsulta, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto,
   ProdutoDados, SaldoEstoque, SaldoEstoqueItem, EstoqueConsulta, TabelaPreco, TabelaPrecoDados, UnidadeDados, UnidadeItem, Vendedor, VendedorDados,
 } from '../contracts';
@@ -55,13 +55,10 @@ export interface RepoFiliais extends RepoSimples<Filial, FilialDados> {
 export interface RepoClientes extends RepoSimples<Cliente, ClienteDados> {
   enderecos: RepoFilho<EnderecoClienteItem, EnderecoCliente>;
   contatos: RepoFilho<ContatoItem, Contato>;
-  idsDaCarteira(vendedorId: string): Promise<string[]>;
   /** Em lote, com endereços, inclusive inativos (a carteira republica o cliente de cada troca). */
   porIds(ids: readonly string[]): Promise<Cliente[]>;
   /** Endereço principal do cliente para a nota, inclusive o inativado (Substituir tudo, RN-CAD-10): o ativo, ou o mais recente. `null` sem principal. */
   principalParaNota(clienteId: string): Promise<EnderecoClienteItem | null>;
-  /** Move os clientes para o vendedor de destino (D7). */
-  transferir(para: string, clienteIds: readonly string[]): Promise<void>;
 }
 
 export interface RepoProdutos extends RepoSimples<Produto, ProdutoDados> {
@@ -136,13 +133,12 @@ export interface RepoEstoque {
 }
 
 export interface RepoVendedores extends RepoSimples<Vendedor, VendedorDados> {
-  idsDoUsuario(usuarioId: string): Promise<string[]>;
   /** O vendedor do usuário (`usuario_id` ou o mesmo UUID), ativo de preferência; traz também o inativo. `null` = o usuário nunca foi vendedor. */
   porUsuario(usuarioId: string): Promise<Vendedor | null>;
   /** vendedor_id → usuario_id, inclusive inativos (a porta do pedido e o histórico da carteira). */
   usuariosDosVendedores(vendedorIds: readonly string[]): Promise<Map<string, string>>;
-  /** usuario_id → vendedor_id, inclusive inativos (escopo da equipe no pedido). */
-  vendedoresDosUsuarios(usuarioIds: readonly string[]): Promise<Map<string, string>>;
+  /** usuario_id → vendedor_id (o vivo vence); inclusive inativos, salvo com `soAtivos` (escopo da equipe, a carteira própria e o pedido). */
+  vendedoresDosUsuarios(usuarioIds: readonly string[], opcoes?: { soAtivos?: boolean }): Promise<Map<string, string>>;
   /** Próximo `codigo` livre do tenant (maior só de dígitos + 1), sob `pg_advisory_xact_lock` do tenant (ADR 0025 §1.3). */
   proximoCodigo(): Promise<string>;
   /** A projeção cria o vendedor com o MESMO UUID do usuário (`id` = `usuario_id`). */
@@ -154,12 +150,12 @@ export interface LinhaMovimentoCarteira {
   id: string;
   lote_id: string | null;
   ocorrido_em: string;
-  movimento: 'transferir' | 'acrescentar' | 'retirar' | 'cadastro';
+  movimento: MovimentoDaCarteira;
   vendedor_de: string | null;
   vendedor_para: string | null;
   quantidade: number;
   autor_id: string | null;
-  origem: 'bko' | 'carga' | 'integracao' | 'migracao';
+  origem: OrigemCarteira;
 }
 
 /** A carteira (clientes de um vendedor) e o histórico dela (0098). Tudo em ids de VENDEDOR, na transação do tenant. */
@@ -174,7 +170,7 @@ export interface RepoCarteira {
   /** Move os clientes para `para` (`null` = sem vendedor) só onde muda; devolve os ids que mudaram. O gatilho da 0098 grava o histórico. */
   mover(para: string | null, clienteIds: readonly string[]): Promise<string[]>;
   /** `set_config(..., true)` da transação: lote, autor e origem que o gatilho da 0098 lê. */
-  posicionar(p: { lote?: string; autor?: string; origem: 'bko' | 'carga' | 'integracao' }): Promise<void>;
+  posicionar(p: { lote?: string; autor?: string; origem: OrigemCarteira }): Promise<void>;
 }
 
 export type TipoConsulta = 'cnpj' | 'cep' | 'ie';

@@ -75,7 +75,7 @@ export function criarConsultaParaPedido(repositorios: (tx: Transacao) => Reposit
     saldos: (tx, filial_id, produto_ids) => repositorios(tx).estoque.saldosDe(filial_id, unicos(produto_ids)),
     condicao: async (tx, id) => (await repositorios(tx).condicoesPagamento.obter(id)) ?? null,
     async vendedorDoUsuario(tx, usuario_id) {
-      return (await repositorios(tx).vendedores.idsDoUsuario(usuario_id))[0] ?? null;
+      return (await repositorios(tx).vendedores.vendedoresDosUsuarios([usuario_id], { soAtivos: true })).get(usuario_id) ?? null;
     },
     async usuarioDoVendedor(tx, vendedor_id) {
       return (await repositorios(tx).vendedores.usuariosDosVendedores([vendedor_id])).get(vendedor_id) ?? null;

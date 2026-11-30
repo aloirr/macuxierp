@@ -10,7 +10,7 @@
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
 import type { OuvinteUsuarioGravado, PortaHierarquia, UsuarioGravado } from '@macuxierp/core/contracts';
 import { avaliarSaidaDoVendedorComCarteira, avaliarTrocaDePerfilComCarteira } from '../domain';
-import { eventoVendedor } from './eventos';
+import { eventoDoVendedor } from './eventos';
 import type { Repositorios } from './portas';
 import { erroDeViolacoes } from './util';
 
@@ -33,10 +33,7 @@ export function criarProjecaoVendedor(d: DependenciasProjecaoVendedor): OuvinteU
   async function publicar(ctx: ContextoDaGravacao, r: Repositorios, id: string): Promise<void> {
     const v = await r.vendedores.obter(id);
     if (!v) return;
-    const h = await d.hierarquia.hierarquiaDe(id);
-    const ids = [h?.supervisor_id, h?.gerente_id].filter((x): x is string => typeof x === 'string');
-    const resumos = new Map((ids.length === 0 ? [] : await d.hierarquia.resumos(ids)).map((u) => [u.id, u]));
-    const ev = eventoVendedor(v, { supervisor: resumos.get(h?.supervisor_id ?? '') ?? null, gerente: resumos.get(h?.gerente_id ?? '') ?? null });
+    const ev = await eventoDoVendedor(d.hierarquia, v);
     await ctx.publicar({ nome: ev.nome, agregado_id: ev.agregado_id, payload: ev.payload });
   }
 

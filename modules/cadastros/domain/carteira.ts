@@ -1,23 +1,5 @@
 import { violacao, type Violacao } from './violacao';
 
-export type PlanoTransferencia = { ok: true; cliente_ids: string[] } | { ok: false; violacao: Violacao };
-
-/** D7: transferência de carteira `de` → `para`, da carteira inteira ou de clientes escolhidos (que sejam de `de`). */
-export function planejarTransferencia(p: {
-  de: string;
-  para: string;
-  cliente_ids: readonly string[] | undefined;
-  carteira_de: readonly string[];
-}): PlanoTransferencia {
-  const erro = (campo: string, m: string): PlanoTransferencia => ({ ok: false, violacao: violacao('D7', campo, m) });
-  if (p.de === p.para) return erro('para', 'Origem e destino são o mesmo vendedor');
-  const ids = p.cliente_ids ? [...new Set(p.cliente_ids)] : [...p.carteira_de];
-  if (ids.length === 0) return erro('cliente_ids', 'Nenhum cliente para transferir.');
-  const dele = new Set(p.carteira_de);
-  if (ids.some((id) => !dele.has(id))) return erro('cliente_ids', 'Há cliente que não está na carteira de origem');
-  return { ok: true, cliente_ids: ids };
-}
-
 /** O que o espelho do vendedor no integracao-fdv responde sobre o `vendedor_external_id` do pré-cadastro. */
 export interface ConferenciaVendedorFdv {
   /** Id do vendedor no ERP; ausente ou `null` = o espelho não o liga a um vendedor do ERP (não encontrado). */
@@ -77,20 +59,6 @@ export function podeMexerNaCarteira(
   if (ator.perfil === 'administrador') return true;
   if (ator.perfil !== 'gerente' && ator.perfil !== 'supervisor') return false;
   return [vendedorOrigem, vendedorDestino].every((v) => v === null || equipeDoAtor.has(v));
-}
-
-export type EscopoDeLeitura = 'tudo' | 'carteira_propria' | 'equipe';
-
-/** RN-CORE-47: vendedor vê a própria carteira; gerente e supervisor, a equipe; administrador e perfis sem equipe, tudo. */
-export function escopoDeLeitura(ator: AtorCarteira): EscopoDeLeitura {
-  if (ator.perfil === 'vendedor') return 'carteira_propria';
-  if (ator.perfil === 'gerente' || ator.perfil === 'supervisor') return 'equipe';
-  return 'tudo';
-}
-
-/** RN-CORE-47 (H6): cliente sem vendedor aparece para quem vê tudo e para o gerente; supervisor e vendedor não o veem. */
-export function veClienteSemVendedor(ator: AtorCarteira): boolean {
-  return escopoDeLeitura(ator) === 'tudo' || ator.perfil === 'gerente';
 }
 
 export type MovimentoDeTroca = 'transferir' | 'acrescentar' | 'retirar';

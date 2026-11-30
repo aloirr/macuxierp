@@ -263,12 +263,6 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
     const l = await executar(this.tx, `SELECT ${selecionar(mapaCliente)} FROM cadastros.cliente WHERE id = ANY($1::uuid[]) ORDER BY id`, [[...ids]]);
     return this.hidratar(l.map((x) => mapaCliente.deLinha(x)));
   }
-  async idsDaCarteira(vendedorId: string) {
-    return (await executar<{ id: string }>(this.tx, 'SELECT id FROM cadastros.cliente WHERE vendedor_id = $1 AND deleted_at IS NULL', [vendedorId])).map((r) => r.id);
-  }
-  async transferir(para: string, ids: readonly string[]) {
-    await executar(this.tx, 'UPDATE cadastros.cliente SET vendedor_id = $1 WHERE id = ANY($2::uuid[])', [para, [...ids]]);
-  }
 }
 
 const colunasTabelaPreco = { colunas: ['nome', 'padrao'], expressoes: [DATA('vigencia_inicio'), DATA('vigencia_fim')] };
@@ -540,13 +534,11 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     },
   };
 
-  const vendedoresBase = simples('cadastros.vendedor', ['codigo', 'nome', 'filial_id', 'usuario_id'], ['codigo', 'nome'], [], { filial: true });
+  const colunasVendedor = ['codigo', 'nome', 'filial_id', 'usuario_id'];
+  const vendedoresBase = simples('cadastros.vendedor', colunasVendedor, ['codigo', 'nome'], [], { filial: true });
   const vendedores = Object.assign(vendedoresBase, {
-    async idsDoUsuario(usuarioId: string) {
-      return (await executar<{ id: string }>(tx, 'SELECT id FROM cadastros.vendedor WHERE usuario_id = $1 AND deleted_at IS NULL', [usuarioId])).map((r) => r.id);
-    },
     async porUsuario(usuarioId: string) {
-      const l = await executar(tx, `SELECT ${selecionar({ colunas: ['codigo', 'nome', 'filial_id', 'usuario_id'] })} FROM cadastros.vendedor WHERE usuario_id = $1 OR id = $1 ORDER BY (deleted_at IS NULL) DESC, created_at LIMIT 1`, [usuarioId]);
+      const l = await executar(tx, `SELECT ${selecionar({ colunas: colunasVendedor })} FROM cadastros.vendedor WHERE usuario_id = $1 OR id = $1 ORDER BY (deleted_at IS NULL) DESC, created_at LIMIT 1`, [usuarioId]);
       return (l[0] ?? null) as unknown;
     },
     async usuariosDosVendedores(ids: readonly string[]) {
@@ -554,9 +546,9 @@ export function repositoriosSql(tx: Transacao): Repositorios {
       const l = await executar<{ id: string; usuario_id: string }>(tx, 'SELECT id, usuario_id FROM cadastros.vendedor WHERE id = ANY($1::uuid[])', [[...ids]]);
       return new Map(l.map((r) => [r.id, r.usuario_id]));
     },
-    async vendedoresDosUsuarios(ids: readonly string[]) {
+    async vendedoresDosUsuarios(ids: readonly string[], opcoes?: { soAtivos?: boolean }) {
       if (ids.length === 0) return new Map<string, string>();
-      const l = await executar<{ id: string; usuario_id: string }>(tx, 'SELECT id, usuario_id FROM cadastros.vendedor WHERE usuario_id = ANY($1::uuid[]) ORDER BY (deleted_at IS NULL), created_at DESC', [[...ids]]);
+      const l = await executar<{ id: string; usuario_id: string }>(tx, `SELECT id, usuario_id FROM cadastros.vendedor WHERE usuario_id = ANY($1::uuid[])${opcoes?.soAtivos ? ' AND deleted_at IS NULL' : ''} ORDER BY (deleted_at IS NULL), created_at DESC`, [[...ids]]);
       // o vivo vence: a consulta lista o inativo antes, e o último `set` de cada usuário é o vivo
       return new Map(l.map((r) => [r.usuario_id, r.id]));
     },

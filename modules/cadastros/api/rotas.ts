@@ -2,8 +2,7 @@
  * Rotas `/v1/cadastros` (desenho T-0002, seção 4). Perfil, tenant e licença são checados pela API antes do `executar`
  * (RN-CORE-02); aqui entram as regras do domain (a API sempre revalida), a auditoria das ações (A) e os eventos da outbox.
  */
-import { randomUUID } from 'node:crypto';
-import type { PerfilHierarquia } from '@macuxierp/core/contracts';
+import { veClienteSemVendedor } from '@macuxierp/core/contracts';
 import {
   ErroApi, cpfValido, csvDaLista, definirRota, erros, pode,
   type Acao, type ContextoRota, type RotaModulo, type Sessao,
@@ -12,20 +11,20 @@ import { z } from 'zod';
 import { paginaCest, paginaCfop, paginaEstoque, paginaIbge, paginaNcm } from '../web/auxiliares';
 import {
   ClienteAtualizacao, ClienteDados, type Cliente, CondicaoPagamentoAtualizacao, CondicaoPagamentoDados, Contato, ConsultaIeEntrada,
-  EVENTOS, EnderecoCliente, EstoqueConsulta, FilialAtualizacao, type OficialLinha, FilialDados, ListaConsulta, MovimentoEstoque, PrecoItemConsulta, TrocaExternalId,
+  EnderecoCliente, EstoqueConsulta, FilialAtualizacao, type OficialLinha, FilialDados, ListaConsulta, MovimentoEstoque, PrecoItemConsulta, TrocaExternalId,
   OficialConsulta, PrecoLote, PrecoVigenteConsulta, type RegimePisCofins, ProdutoAtualizacao, ProdutoDados, TABELAS_OFICIAIS, TRABALHO_CONSULTAR_IE,
   TabelaPrecoAtualizacao, TabelaPrecoDados, TransferenciaCarteira, UnidadeDados, VendedorAtualizacao, VendedorDados,
-  type NomeEventoCadastros,
 } from '../contracts';
 import {
-  aplicarMovimento, bloqueiosDeInativacao, escopoDeLeitura, planejarTransferencia, podeMexerNaCarteira, veClienteSemVendedor,
+  aplicarMovimento, bloqueiosDeInativacao,
   validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
-import { rotasCarteira } from './carteira';
+import { criarServicoCarteira, rotasCarteira } from './carteira';
+import { escopoDoAtor } from './escopo';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
-import { comExternalIdAnterior, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
+import { comExternalIdAnterior, eventoDoVendedor, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
 import { agregadoEstoque } from './uuid';
 import { consultarCnpj, sugestaoCep, sugestaoComCache } from './consultas';
 import { lerObrigatorios, lerPadroesClienteNovo, rotasParametros } from './parametros';
@@ -39,11 +38,6 @@ type Dict = Record<string, unknown>;
 const extDe = (x: unknown): string | null => ((x as Dict).external_id as string | null | undefined) ?? null;
 type Entidade = { id: string; inativo: boolean };
 
-async function publicar(c: ContextoRota, nome: NomeEventoCadastros, agregadoId: string, payload: unknown): Promise<void> {
-  const dados = EVENTOS[nome].parse(payload) as Dict;
-  await c.publicar({ nome, agregado_id: agregadoId, versao: 1, // @deprecated no SDK, ignorada (T-0034), mas ainda exigida pelo tipo
-    payload: dados });
-}
 
 /** Emissor de um cadastro: monta o evento pronto (de `eventos.ts`) e publica; serve de `emitir` do CRUD e de `aoGravar` do filho. */
 const emitirCom =
@@ -332,21 +326,13 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
    * o vendedor, os dele; gerente e supervisor, os dos vendedores da equipe (`PortaHierarquia.subordinados`); H6: o gerente vê ainda os sem vendedor. Sem a porta, 503.
    */
   const vendedoresVisiveis = async (r: Repositorios, s: Sessao): Promise<readonly string[] | null> => {
-    const ator = { id: s.usuario_id, perfil: s.perfil };
-    const escopo = escopoDeLeitura(ator);
-    if (escopo === 'tudo') return null;
-    if (escopo === 'carteira_propria') return r.vendedores.idsDoUsuario(s.usuario_id);
-    if (!deps.hierarquia) throw erros.indisponivel('Hierarquia de usuários');
-    // `escopoDe` é opcional na porta por enquanto: sem ele, cai em `subordinados`.
-    const dele = deps.hierarquia.escopoDe ? await deps.hierarquia.escopoDe({ id: s.usuario_id, perfil: s.perfil as PerfilHierarquia }) : null;
-    const equipe = dele?.tipo === 'equipe' ? dele.ids : dele?.tipo === 'tudo' ? null : await deps.hierarquia.subordinados(s.usuario_id);
-    if (equipe === null) return null;
-    return equipe.length === 0 ? [] : [...(await r.vendedores.vendedoresDosUsuarios(equipe)).values()];
+    const escopo = await escopoDoAtor(deps, r, s);
+    return escopo.tipo === 'tudo' ? null : escopo.vendedores();
   };
   const clienteVisivel = async (r: Repositorios, s: Sessao, cli: Cliente): Promise<boolean> => {
     const ids = await vendedoresVisiveis(r, s);
     if (ids === null) return true;
-    if (cli.vendedor_id === null) return veClienteSemVendedor({ id: s.usuario_id, perfil: s.perfil });
+    if (cli.vendedor_id === null) return veClienteSemVendedor(s.perfil);
     return ids.includes(cli.vendedor_id);
   };
   rotas.push(...rotasCrud(deps, {
@@ -359,7 +345,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     async escopo(r, s) {
       const ids = await vendedoresVisiveis(r, s);
       // H6: o gerente vê também os clientes sem vendedor; o supervisor, só a equipe
-      return ids === null ? {} : { vendedor_ids: ids, incluir_sem_vendedor: veClienteSemVendedor({ id: s.usuario_id, perfil: s.perfil }) };
+      return ids === null ? {} : { vendedor_ids: ids, incluir_sem_vendedor: veClienteSemVendedor(s.perfil) };
     },
     visivel: clienteVisivel,
     validar: (r, cli, parcial) => validarCliente(r, cli, parcial),
@@ -557,9 +543,11 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
   // ---- Vendedores (RF-CAD-07) e transferência de carteira (D7) ----
   rotas.push(...rotasCrud(deps, {
     tabela: 'vendedor', caminho: '/vendedores', editar: 'cadastros.vendedor.editar', dados: VendedorDados, atualizacao: VendedorAtualizacao,
-    entidade: 'vendedor', auditado: false, repo: (r) => r.vendedores, emitir: emitirCom((_r, x: Entidade) => eventoSimples('cadastros.vendedor.alterado@1', x)),
+    entidade: 'vendedor', auditado: false, repo: (r) => r.vendedores, emitir: emitirCom((_r, x: Entidade) => eventoDoVendedor(deps.hierarquia, x)),
     validar: async (r, v) => requisitoFilial(r, v.filial_id as string, 'filial_id'),
   }));
+  // Rota antiga (`@1` publicado): converte vendedor_id em usuario_id e usa o mesmo serviço das rotas por usuário.
+  const mexerNaCarteira = criarServicoCarteira(deps);
   rotas.push(definirRota({
     metodo: 'POST', caminho: '/carteira/transferir', acao: 'cadastros.carteira.transferir', ...semPermissaoDe('cadastros.carteira.transferir'), corpo: TransferenciaCarteira,
     async executar(c, e) {
@@ -569,24 +557,9 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
         const v = await r.vendedores.obter(id);
         if (!v || v.inativo) throw erros.validacao({ [campo]: 'Vendedor inexistente ou inativo' });
       }
-      const plano = planejarTransferencia({ de, para, cliente_ids: e.corpo.cliente_ids, carteira_de: await r.clientes.idsDaCarteira(de) });
-      if (!plano.ok) throw erroDeViolacoes([plano.violacao]);
-      // RN-CORE-47 e RN-CAD-21: gerente e supervisor só mexem na carteira de vendedor da própria equipe (o administrador, em qualquer uma).
-      const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
-      if (escopoDeLeitura(ator) === 'equipe' && !deps.hierarquia) throw erros.indisponivel('Hierarquia de usuários');
-      const equipe = new Set(escopoDeLeitura(ator) === 'equipe' && deps.hierarquia ? await deps.hierarquia.subordinados(ator.id) : []);
       const usuarios = await r.vendedores.usuariosDosVendedores([de, para]);
-      if (!podeMexerNaCarteira(ator, equipe, usuarios.get(de) ?? de, usuarios.get(para) ?? para)) throw erros.perfilSemPermissao('Este vendedor não é da sua equipe.');
-      // lote, autor e origem para o gatilho gravar o histórico da carteira (igual às rotas novas)
-      await r.carteira.posicionar({ lote: randomUUID(), autor: c.sessao.usuario_id, origem: 'bko' });
-      await r.clientes.transferir(para, plano.cliente_ids);
-      for (const id of plano.cliente_ids) {
-        const cli = await r.clientes.obter(id);
-        if (cli) await emitirCom(eventoCliente)(c, r, cli);
-      }
-      await publicar(c, 'cadastros.carteira.alterada@1', para, { de, para, cliente_ids: plano.cliente_ids });
-      await c.auditar({ acao: 'carteira.transferir', entidade: 'vendedor', entidade_id: para, depois: { de, para, total: plano.cliente_ids.length } });
-      return { corpo: { de, para, total: plano.cliente_ids.length, cliente_ids: plano.cliente_ids } };
+      const feito = await mexerNaCarteira(c, usuarios.get(de) ?? de, 'transferir', { para_usuario_id: usuarios.get(para) ?? para, cliente_ids: e.corpo.cliente_ids });
+      return { corpo: { de, para, total: feito.resultado.quantidade, cliente_ids: feito.cliente_ids } };
     },
   }));
 

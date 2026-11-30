@@ -14,7 +14,7 @@ function montar(opcoes: Parameters<typeof dependenciasEmMemoria>[0] = {}) {
 }
 /** Dublê da porta do core: o gerente da sessão de teste tem como equipe os usuários dados (RN-CORE-47). */
 const equipeDoGerente = (equipe: readonly string[]): PortaHierarquia => ({
-  async hierarquiaDe() { return null; },
+  async hierarquiaDe(id) { return equipe.includes(id) ? { usuario_id: id, perfil: 'vendedor', superior_id: null, supervisor_id: null, gerente_id: null } : null; },
   async subordinados(id) { return id === sessaoDe('gerente').usuario_id ? [...equipe] : []; },
   async resumos() { return []; },
   async garantirVendedorSemAcesso() {},
@@ -396,10 +396,6 @@ describe('carteira do vendedor (D7)', () => {
     const r = await t.chamar('GET', '/clientes', { sessao: sessaoDe('vendedor', '55555555-5555-4555-8555-555555555555') });
     expect(r.corpo.itens).toEqual([]);
   });
-  it('RF-CAD-07: o administrador vê a carteira inteira (o gerente, só a equipe: RN-CORE-47 em carteira.test.ts)', async () => {
-    const { t } = await cenario();
-    expect((await t.chamar('GET', '/clientes', { sessao: adm })).corpo.itens).toHaveLength(3);
-  });
   it('RN-CORE-47 (H6): o gerente vê o cliente sem vendedor além da equipe; o supervisor não; o administrador vê; o vendedor não', async () => {
     const { t, cA, cB, semDono } = await cenario();
     const ids = async (sessao: typeof gerente) => ((await t.chamar('GET', '/clientes', { sessao })).corpo.itens as { id: string }[]).map((c) => c.id).sort();
@@ -428,16 +424,17 @@ describe('carteira do vendedor (D7)', () => {
     expect(r.status).toBe(200);
     expect(r.corpo).toMatchObject({ de: vA, para: vB, total: 1, cliente_ids: [cA] });
     expect((await t.chamar('GET', `/clientes/${cA}`, { sessao: gerente })).corpo.vendedor_id).toBe(vB);
-    expect(t.eventos.map((e) => e.nome)).toEqual(['cadastros.cliente.alterado@1', 'cadastros.carteira.alterada@1']);
+    // o mesmo serviço da carteira por usuário: o cliente, o lote (@2) e o @1 de cada origem
+    expect(t.eventos.map((e) => e.nome)).toEqual(['cadastros.cliente.alterado@1', 'cadastros.carteira.alterada@2', 'cadastros.carteira.alterada@1']);
     expect(t.eventos[0]?.payload.vendedor_id).toBe(vB);
-    expect(t.eventos[1]).toMatchObject({ agregado_id: vB, payload: { de: vA, para: vB, cliente_ids: [cA] } });
-    expect(t.auditoria[0]).toMatchObject({ acao: 'carteira.transferir', entidade: 'vendedor', entidade_id: vB });
+    expect(t.eventos[2]).toMatchObject({ agregado_id: vB, payload: { de: vA, para: vB, cliente_ids: [cA] } });
+    expect(t.auditoria[0]).toMatchObject({ acao: 'carteira.transferir', entidade: 'vendedor', entidade_id: vA });
   });
-  it('D7: transferir exige adm ou gerente; origem igual ao destino é recusada; cliente fora da carteira também', async () => {
+  it('D7: transferir exige adm ou gerente; origem igual ao destino é recusada (422, RN-CAD-21); cliente fora da carteira também', async () => {
     const { t, vA, vB, cB } = await cenario();
     expect((await t.chamar('POST', '/carteira/transferir', { sessao: faturista, corpo: { de: vA, para: vB } })).status).toBe(403);
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vA } })).status).toBe(400);
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vB, cliente_ids: [cB] } })).status).toBe(400);
+    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vA } })).status).toBe(422);
+    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vA, para: vB, cliente_ids: [cB] } })).status).toBe(422);
   });
 });
 
