@@ -206,6 +206,8 @@ export function mapearCondicaoOpcional(ev: EventoCondicao, ocorridoEm: string, c
       parcelas_dias: parcelasDiasParaHub(ev.prazos_dias),
       descricao: ev.descricao,
       prazo_medio_dias: ev.prazo_medio_dias as number,
+      // T-0158 (RN-VEN-45): bp -> % decimal com sinal; omitido quando 0 (ausente = sem ajuste)
+      ...(ev.ajuste_pct_bp ? { percentual_ajuste: ev.ajuste_pct_bp / 100 } : {}),
     },
     ev.id,
   );

@@ -43,6 +43,19 @@ const ItemPedidoParaErpLido = z
     aplicacao: z.string().max(1000).nullish(),
   })
   .passthrough();
+/** T-0158: campos de ajuste do `PedidoPush` do FDV; lidos no topo e, se ausentes, em `pagamento.*` (P-2 do desenho). % em decimal (2,5 = 2,5%). */
+const AjusteLido = {
+  discount_pct: DecimalLido.nullish(),
+  acrescimo_pct: DecimalLido.nullish(),
+  desconto_valor_cents: CentavosLido.nullish(),
+  acrescimo_valor_cents: CentavosLido.nullish(),
+  ajuste_em: z.enum(['pct', 'valor']).nullish(),
+  /** RN-VEN-45: o financeiro do prazo, com sinal (positivo = acréscimo, negativo = desconto). */
+  prazo_percentual_ajuste: DecimalLido.nullish(),
+  /** `external_id` da tabela de preço (o `price_table_id` do FDV vale como sinônimo). */
+  tabela_external_id: ChaveHubLida.nullish(),
+  price_table_id: ChaveHubLida.nullish(),
+};
 export const PedidoParaErpLido = z
   .object({
     pedido_uuid: UuidLido,
@@ -50,7 +63,7 @@ export const PedidoParaErpLido = z
     vendedor_external_id: ChaveHubLida,
     filial: z.object({ external_id: ChaveHubLida.nullish() }).passthrough().nullish(),
     pagamento: z
-      .object({ prazo_external_id: ChaveHubLida.nullish() })
+      .object({ prazo_external_id: ChaveHubLida.nullish(), ...AjusteLido })
       .passthrough()
       .nullish(),
     criado_em: z.string().datetime({ offset: true }),
@@ -60,6 +73,7 @@ export const PedidoParaErpLido = z
     endereco_entrega: z.record(z.unknown()).nullish(),
     itens: z.array(ItemPedidoParaErpLido).min(1).max(500),
     total_cents: CentavosLido,
+    ...AjusteLido,
     versao_contrato: z.string().max(20).nullish(),
     tentativa: z.number().int().nullish(),
   })
@@ -67,7 +81,7 @@ export const PedidoParaErpLido = z
 export type PedidoParaErpLido = z.infer<typeof PedidoParaErpLido>;
 
 /** Entidades do Hub cujas chaves o ERP resolve para UUID pela porta `ResolvedorChaveErp` (ADR 0010, item 2). */
-export type EntidadeChaveErp = Extract<EntidadeHub, 'cliente' | 'vendedor' | 'filial' | 'produto' | 'prazo_pagamento' | 'cliente_endereco'>;
+export type EntidadeChaveErp = Extract<EntidadeHub, 'cliente' | 'vendedor' | 'filial' | 'produto' | 'prazo_pagamento' | 'cliente_endereco'> | 'tabela_preco';
 
 /** Status aceitos pelo Hub no retorno do pedido (doc 06; `retorno_enviado.status`). */
 export const StatusRetornoHub = z.enum(['integrado', 'rejeitado_erp', 'faturado_parcial', 'faturado_total', 'cancelado']);

@@ -30,7 +30,7 @@ describe.skipIf(!PG_DISPONIVEL)('pedidos do FDV no PostgreSQL real', () => {
 
   /** Dublê da porta do `cadastros/api` (ADR 0010, item 2): chave do Hub (kit ou UUID do ERP) -> UUID do ERP, por entidade. */
   const tabela: Record<EntidadeChaveErp, Map<string, string>> = {
-    cliente: new Map(), vendedor: new Map(), filial: new Map(), produto: new Map(), prazo_pagamento: new Map(), cliente_endereco: new Map(),
+    cliente: new Map(), vendedor: new Map(), filial: new Map(), produto: new Map(), prazo_pagamento: new Map(), cliente_endereco: new Map(), tabela_preco: new Map(),
   };
   // Inativo também resolve (a porta não filtra situação).
   const consultas: Array<[string, readonly string[]]> = [];

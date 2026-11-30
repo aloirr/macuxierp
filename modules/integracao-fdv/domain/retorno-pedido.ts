@@ -44,6 +44,7 @@ const TEXTO_DA_REJEICAO: Readonly<Record<CodigoRejeicao, string>> = {
   condicao_inexistente: 'Condição de pagamento não cadastrada no ERP',
   condicao_inativa: 'Condição de pagamento inativa no ERP',
   item_incoerente: 'Item com desconto maior que o valor do item',
+  ajuste_incoerente: 'Desconto e acréscimo incoerentes entre si',
   falha_interna: 'Falha interna do ERP ao receber o pedido',
 };
 
