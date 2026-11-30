@@ -18,7 +18,7 @@ const colunas = (h: string) => [...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m
 describe('Acesso > Usuários para o Administrador (T-0140-B)', () => {
   const h = renderToStaticMarkup(<ListaEquipe usuarios={equipe} gerir />);
   it('colunas Nome, E-mail, Perfil, Situação e Último acesso; título com a contagem e a busca no título; tabela na largura toda', () => {
-    expect(colunas(h)).toEqual(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso', '']); // a última é a coluna Ações, sem título
+    expect(colunas(h)).toEqual(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso', 'Ações']); // a última é a coluna Ações (oculta à vista, só para o leitor de tela)
     expect(h).toContain('<h1>Usuários <span class="contagem">· 4</span></h1>');
     expect(h.indexOf('type="search"')).toBeLessThan(h.indexOf('<table'));
     expect(h.match(/type="search"/g)).toHaveLength(1);
@@ -26,9 +26,9 @@ describe('Acesso > Usuários para o Administrador (T-0140-B)', () => {
     expect(h).toContain('Administrador da plataforma');
     expect(h).toContain('Consulta de equipe');
   });
-  it('o nome abre a edição; "+ Novo" fica na barra do rodapé, abaixo da tabela, com o nome acessível "Novo usuário"', () => {
-    expect(h).toMatch(/<a [^>]*href="\/config\/acesso\/11111111-1111-4111-8111-111111111111"[^>]*>Ana Souza<\/a>/);
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" aria-label="Novo usuário" title="Novo usuário" href="\/config\/acesso\/novo">\+ Novo<\/a><\/div>/);
+  it('o nome é texto simples (o Editar abre a ficha); "+ Novo" fica na barra do rodapé, abaixo da tabela', () => {
+    expect(h).not.toMatch(/<a [^>]*href="\/config\/acesso\/11111111-1111-4111-8111-111111111111"/);
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/config\/acesso\/novo">\+ Novo<\/a><\/div>/);
     expect(h.indexOf('+ Novo')).toBeGreaterThan(h.indexOf('</table>'));
   });
   it('T-0147: cada linha traz "Editar" à vista e o "Ações" do menu (Inativar ou Reativar); nenhum outro botão solto', () => {

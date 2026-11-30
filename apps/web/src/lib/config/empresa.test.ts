@@ -56,7 +56,8 @@ describe('lista de empresas (T-0134)', () => {
     expect(temFdv({ tem_fdv: true })).toBe(true);
   });
   it('itensAcaoEmpresa: Suspender ou Reativar pela situação; senha só com 1º administrador; encerrada sem itens', () => {
-    expect(itensAcaoEmpresa({ situacao: 'ativo', primeiro_admin: adm }).map((i) => i.rotulo)).toEqual(['Suspender', 'Redefinir senha do administrador']);
+    expect(itensAcaoEmpresa({ situacao: 'ativo', primeiro_admin: adm }).map((i) => i.rotulo)).toEqual(['Redefinir senha do administrador', 'Suspender']);
+    expect(itensAcaoEmpresa({ situacao: 'ativo', primeiro_admin: adm }).at(-1)?.perigo).toBe(true); // o perigo por último
     expect(itensAcaoEmpresa({ situacao: 'suspenso', primeiro_admin: adm }).map((i) => i.rotulo)).toEqual(['Reativar', 'Redefinir senha do administrador']);
     expect(itensAcaoEmpresa({ situacao: 'ativo', primeiro_admin: null }).map((i) => i.chave)).toEqual(['suspender']);
     expect(itensAcaoEmpresa({ situacao: 'encerrado', primeiro_admin: adm })).toEqual([]);

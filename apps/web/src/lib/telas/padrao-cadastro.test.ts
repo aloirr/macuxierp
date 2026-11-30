@@ -51,9 +51,9 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
     expect(rotas(LISTA_REGRAS).principal?.rota).toBe(`/fiscal/regras-fiscais/${ID}`);
   });
 
-  it('Excluir é o DELETE do registro (a API inativa, RN-CAD-08); o título diz o que é; o botão é "Inativar"', () => {
+  it('Excluir é o DELETE do registro (a API inativa, RN-CAD-08); o título diz o que é; o botão cobre apagar e inativar', () => {
     const e = acoesDoCadastro(LISTA_CLIENTES.cadastro!, linha, 'administrador').menu.find((m) => m.id === 'cadastro-excluir');
-    expect(e).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/clientes/${ID}`, destrutivo: true, tituloDialogo: 'Excluir o cliente Bar do Zé Ltda?', rotuloConfirmar: 'Inativar' });
+    expect(e).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/clientes/${ID}`, destrutivo: true, tituloDialogo: 'Excluir o cliente Bar do Zé Ltda?', rotuloConfirmar: 'Excluir ou inativar' });
     expect(e?.versao).toBeUndefined();
   });
 
@@ -113,5 +113,13 @@ describe('pré-preenchimento da cópia (`?de=<id>`, sem escrita nova)', () => {
     const v = valoresDaCopiaDaRegra({ tributo: 'icms', ncm_prefixo: '2202', vigencia_inicio: '2026-01-01', vigencia_fim: '2026-12-31', fonte: { tipo: 'convenio', referencia: '142/2018' }, aliquota_icms: 18 } as never);
     expect(v).toMatchObject({ tributo: 'icms', ncm_prefixo: '2202' });
     for (const c of ['vigencia_inicio', 'vigencia_fim', 'fonte_tipo', 'fonte_referencia']) expect(v, c).not.toHaveProperty(c);
+  });
+});
+
+describe('nome do registro no menu da linha (RD-2448)', () => {
+  it('o menu diz "Ações de <nome do registro>", não o rótulo de abrir', () => {
+    expect(LISTA_CLIENTES.nomeDoRegistro?.(linha)).toBe('Bar do Zé Ltda');
+    expect(LISTA_TABELAS_PRECO.nomeDoRegistro?.(linha)).toBe('Tabela A');
+    expect(LISTA_REGRAS.nomeDoRegistro?.(linha)).toBe('ICMS 2202');
   });
 });

@@ -76,6 +76,7 @@ export const LISTA_REGRAS: TelaLista = lista(paginaRegras, FILTROS_REGRAS, {
     },
   }),
   rotuloDaLinha: (l) => `Abrir regra ${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? 'de todos os NCM')}`.trim(),
+  nomeDoRegistro: (l) => `${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? 'de todos os NCM')}`.trim(),
 });
 
 /**

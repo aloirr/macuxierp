@@ -3,12 +3,15 @@
  * menu "Ações ▾", o perigo por último, regra docs/marca/botao-acoes.md) e no executor da escrita DELETE. Parte pura.
  */
 import { pode, type Acao, type Perfil } from '@macuxierp/platform-sdk';
-import type { AcaoVista, CadastroDaLista, EntradaAcao, ExecutorDeAcoes, Linha, ResultadoAcao } from './tipos';
+import { novaChave } from '../telas/comum';
+import type { AcaoVista,CadastroDaLista, EntradaAcao, ExecutorDeAcoes, Linha, ResultadoAcao } from './tipos';
 
 /** Rótulo único do botão do rodapé em toda tela de cadastro (o nome da tela fica no título). */
 export const ROTULO_NOVO = '+ Novo';
 
-export const AVISO_EXCLUIR = 'Se o registro tiver pedidos ou notas, será inativado, não apagado: o histórico continua e ele deixa de aparecer nas listas.';
+/** A linha não diz se o registro tem movimento: o aviso e o botão cobrem os dois desfechos (apagar ou inativar, RN-CAD-08). */
+export const AVISO_EXCLUIR = 'Tem pedidos ou notas: será inativado, não apagado.';
+export const ROTULO_EXCLUIR_OU_INATIVAR = 'Excluir ou inativar';
 
 const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined || pode(perfil, acao);
 
@@ -16,23 +19,23 @@ const liberada = (perfil: Perfil, acao: Acao | undefined) => acao === undefined 
 export function acoesDoCadastro(c: CadastroDaLista, linha: Linha, perfil: Perfil): { principal: AcaoVista | undefined; menu: AcaoVista[] } {
   const id = String(linha.id);
   const p = c.permissoes;
-  const principal: AcaoVista | undefined = c.editar && liberada(perfil, p?.editar)
+  const principal: AcaoVista | undefined = c.editar && liberada(perfil, p.editar)
     ? { id: 'cadastro-editar', rotulo: 'Editar', metodo: 'PATCH', caminho: '', entrada: 'nenhum', rota: c.editar(linha) }
     : undefined;
   const menu: AcaoVista[] = [];
   for (const o of c.outras ?? []) {
     if (liberada(perfil, o.permissao)) menu.push({ id: `cadastro-${o.id}`, rotulo: o.rotulo, metodo: 'POST', caminho: '', entrada: 'nenhum', rota: o.rota(linha) });
   }
-  if (c.duplicar && liberada(perfil, p?.duplicar)) {
+  if (c.duplicar && liberada(perfil, p.duplicar)) {
     menu.push({ id: 'cadastro-duplicar', rotulo: 'Duplicar', metodo: 'POST', caminho: '', entrada: 'nenhum', rota: c.duplicar(linha) });
   }
-  if (c.excluir && liberada(perfil, p?.excluir)) {
+  if (c.excluir && liberada(perfil, p.excluir)) {
     const e = c.excluir;
     const versao = e.versao?.(linha);
     const motivo = e.desabilitada?.(linha);
     menu.push({
       id: 'cadastro-excluir', rotulo: 'Excluir', metodo: 'DELETE', caminho: e.caminho.replace(':id', id), entrada: 'confirmar', destrutivo: true,
-      tituloDialogo: e.titulo?.(linha) ?? 'Excluir este registro?', aviso: e.aviso ?? AVISO_EXCLUIR, rotuloConfirmar: e.rotuloConfirmar ?? 'Inativar', textoCarregando: e.textoCarregando ?? 'Inativando…',
+      tituloDialogo: e.titulo?.(linha) ?? 'Excluir este registro?', aviso: e.aviso ?? AVISO_EXCLUIR, rotuloConfirmar: e.rotuloConfirmar ?? ROTULO_EXCLUIR_OU_INATIVAR, textoCarregando: e.textoCarregando ?? 'Processando…',
       ...(versao ? { versao } : {}), ...(motivo ? { desabilitada: motivo } : {}),
     });
   }
@@ -55,7 +58,7 @@ export function executorDoCadastro(c: CadastroDaLista): ExecutorDeAcoes {
   return {
     validarAcao: ok,
     escritas: c.excluir ? [{ metodo: 'DELETE', caminho: c.excluir.caminho }] : [],
-    novaChave: () => globalThis.crypto.randomUUID(),
+    novaChave,
   };
 }
 

@@ -98,11 +98,11 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     { id: 'criada', titulo: 'Criada em', celula: (e) => <span className="sem-quebra">{dataCriacao(e)}</span> },
     {
       id: 'acoes',
-      titulo: '', // o botão da linha já diz "Ações de <empresa>" ao leitor de tela
+      titulo: 'Ações', // só para o leitor de tela (.cabeca-acoes-so-leitor); o botão da linha diz "Ações de <empresa>"
       celula: (e) => {
         const itens = itensAcaoEmpresa(e).map((i) => ({ chave: i.chave, rotulo: i.rotulo, perigo: i.perigo, desabilitado: pendente, aoAcionar: () => { limpar(); setPedido({ chave: i.chave, empresa: e }); } }));
         // o clique no menu não abre a ficha da linha
-        // T-0147: "Editar" à vista (abre a ficha da empresa) e o "Ações ▾" com o resto; o perigo (Suspender) fica por último.
+        // T-0147: "Editar" à vista (abre a ficha da empresa) e o "Ações ▾" com o resto; Suspender (perigo) vem por último (`itensAcaoEmpresa`).
         return <span onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}><MenuAcoes rotuloLinha={e.nome} principal={{ rotulo: 'Editar', aoAcionar: () => router.push(`/config/empresas/${e.id}`) }} acoes={itens} /></span>;
       },
     },
@@ -126,7 +126,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
       </form>
     </div>
     <div className="cartao-tabela">
-    <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
+    <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor">
       <TabelaDensa
         colunas={colunas}
         linhas={visiveis}
@@ -143,7 +143,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     </div>
     <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     <div className="barra-acoes barra-rodape-lista">
-      <Link className="mx-botao" href="/config/empresas/nova" aria-label="Criar empresa" title="Criar empresa">{ROTULO_NOVO}</Link>
+      <Link className="mx-botao" href="/config/empresas/nova">{ROTULO_NOVO}</Link>
     </div>
     {pedido && pedido.chave === 'redefinir_senha' && (
       <DialogoMotivo

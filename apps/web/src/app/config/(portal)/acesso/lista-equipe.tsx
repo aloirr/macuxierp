@@ -12,7 +12,7 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 /**
  * Acesso > Usuários (T-0140-B, simulação aprovada): a equipe da Macuxi ERP na largura toda, com a busca no título (nome ou e-mail,
  * filtra ao digitar). O Administrador vê o perfil e, no fim de cada linha, "Editar" e "Ações ▾" (Reativar, ou Inativar em vermelho
- * por último, com confirmação); o nome também abre o usuário. O "+ Novo" fica no rodapé (padrão de cadastro, T-0147). A Consulta de
+ * por último, com confirmação); o nome é texto simples e o "Editar" é o único caminho para a ficha (RD-2446). O "+ Novo" fica no rodapé (padrão de cadastro, T-0147). A Consulta de
  * equipe vê só a lista, sem link nem botão. A coluna E-mail e a coluna Perfil só existem quando a API as manda.
  */
 export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuarios: UsuarioEquipe[]; gerir?: boolean; aviso?: string | null }) {
@@ -36,14 +36,14 @@ export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuario
   const comEmail = usuarios.length === 0 || usuarios.some((u) => u.email !== undefined);
   const comPerfil = usuarios.some((u) => u.perfil !== undefined);
   const colunas: ColunaTabela<UsuarioEquipe>[] = [
-    { id: 'nome', titulo: 'Nome', celula: (u) => (gerir ? <Link href={rotaUsuarioEquipe(u.id)} className="link-nome">{u.nome}</Link> : u.nome) },
+    { id: 'nome', titulo: 'Nome', celula: (u) => u.nome },
     ...(comEmail ? [{ id: 'email', titulo: 'E-mail', celula: (u: UsuarioEquipe) => u.email ?? '—' }] : []),
     ...(comPerfil ? [{ id: 'perfil', titulo: 'Perfil', celula: (u: UsuarioEquipe) => rotuloPerfilEquipe(u.perfil) }] : []),
     { id: 'situacao', titulo: 'Situação', celula: (u) => <span className={`selo ${TOM_SITUACAO_EQUIPE[u.situacao]}`}>{ROTULO_SITUACAO_EQUIPE[u.situacao]}</span> },
     { id: 'ultimo', titulo: 'Último acesso', celula: (u) => <span className="sem-quebra">{ultimoAcessoTexto(u.ultimo_acesso_em)}</span> },
     ...(gerir ? [{
       id: 'acoes',
-      titulo: '', // o botão da linha já diz "Ações de <usuário>" ao leitor de tela
+      titulo: 'Ações', // só para o leitor de tela (.cabeca-acoes-so-leitor); o botão da linha diz "Ações de <usuário>"
       celula: (u: UsuarioEquipe) => (
         <MenuAcoes
           rotuloLinha={u.nome}
@@ -64,7 +64,7 @@ export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuario
         </form>
       </div>
       <div className="cartao-tabela">
-        <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
+        <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor">
           <TabelaDensa
             colunas={colunas}
             linhas={visiveis}
@@ -77,7 +77,7 @@ export function ListaEquipe({ usuarios, gerir = false, aviso = null }: { usuario
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       {gerir && (
         <div className="barra-acoes barra-rodape-lista">
-          <Link className="mx-botao" href={ROTA_NOVO_USUARIO} aria-label="Novo usuário" title="Novo usuário">{ROTULO_NOVO}</Link>
+          <Link className="mx-botao" href={ROTA_NOVO_USUARIO}>{ROTULO_NOVO}</Link>
         </div>
       )}
       {inativando && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CadastroDaLista } from './tipos';
-import { acoesDoCadastro, executorDoCadastro, ROTULO_NOVO, unirExecutores } from './cadastro';
+import { acoesDoCadastro, executorDoCadastro, unirExecutores } from './cadastro';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 const linha = { id: ID, razao_social: 'Bar do Zé Ltda' };
@@ -18,7 +18,7 @@ describe('padrão de cadastro: Editar + Ações (T-0147)', () => {
     expect(menu.map((a) => a.rotulo)).toEqual(['Duplicar', 'Excluir']);
     expect(menu[0]).toMatchObject({ rota: `/cadastros/clientes/novo?copiar=${ID}` });
     expect(menu[0]?.destrutivo).toBeFalsy();
-    expect(menu[1]).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/clientes/${ID}`, destrutivo: true, entrada: 'confirmar', rotuloConfirmar: 'Inativar' });
+    expect(menu[1]).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/clientes/${ID}`, destrutivo: true, entrada: 'confirmar', rotuloConfirmar: 'Excluir ou inativar' });
   });
 
   it('sem Duplicar declarado, o item some (não fica desabilitado)', () => {
@@ -28,12 +28,12 @@ describe('padrão de cadastro: Editar + Ações (T-0147)', () => {
     expect(menu.some((a) => a.desabilitada)).toBe(false);
   });
 
-  it('o diálogo do Excluir explica que o registro com movimento é inativado, não apagado, e o botão é "Inativar"', () => {
+  it('o diálogo do Excluir explica que o registro com movimento é inativado, não apagado; a linha não diz se tem movimento, então o botão cobre os dois desfechos', () => {
     const excluir = acoesDoCadastro(completo, linha, 'gerente').menu.at(-1)!;
     expect(excluir.aviso).toMatch(/pedidos ou notas/);
-    expect(excluir.aviso).toMatch(/inativado, não apagado/);
-    expect(excluir.rotuloConfirmar).toBe('Inativar');
-    expect(excluir.textoCarregando).toBe('Inativando…');
+    expect(excluir.aviso).toBe('Tem pedidos ou notas: será inativado, não apagado.');
+    expect(excluir.rotuloConfirmar).toBe('Excluir ou inativar');
+    expect(excluir.textoCarregando).toBe('Processando…');
   });
 
   it('o título do diálogo pode vir do módulo, com o nome da linha', () => {
@@ -54,11 +54,10 @@ describe('padrão de cadastro: Editar + Ações (T-0147)', () => {
     expect(semEditar.menu.map((a) => a.rotulo)).toEqual(['Duplicar', 'Excluir']);
   });
 
-  it('sem `permissoes`, as ações aparecem para todo perfil (a API revalida)', () => {
-    const { permissoes: _, ...livre } = completo;
-    const { principal, menu } = acoesDoCadastro(livre, linha, 'leitura');
-    expect(principal?.rotulo).toBe('Editar');
-    expect(menu).toHaveLength(2);
+  it('o Excluir pode vir desligado, com o motivo escrito (ex.: tabela padrão); sem motivo, vem ligado', () => {
+    const c = (motivo: string | undefined): CadastroDaLista => ({ ...completo, excluir: { caminho: '/v1/cadastros/clientes/:id', desabilitada: () => motivo } });
+    expect(acoesDoCadastro(c('A tabela padrão não se exclui.'), linha, 'gerente').menu.at(-1)).toMatchObject({ id: 'cadastro-excluir', desabilitada: 'A tabela padrão não se exclui.' });
+    expect(acoesDoCadastro(c(undefined), linha, 'gerente').menu.at(-1)?.desabilitada).toBeUndefined();
   });
 
   it('o executor declara só a escrita DELETE da exclusão, valida sem corpo e gera uma chave por chamada', () => {
@@ -76,9 +75,5 @@ describe('padrão de cadastro: Editar + Ações (T-0147)', () => {
     expect(u.escritas).toHaveLength(2);
     expect(u.validarAcao({ id: 'cadastro-excluir' } as never, { texto: '' })).toEqual({ ok: true });
     expect(u.validarAcao({ id: 'outra' } as never, { texto: '' })).toEqual({ ok: false, erro: 'x' });
-  });
-
-  it('o rótulo único do botão do rodapé é "+ Novo"', () => {
-    expect(ROTULO_NOVO).toBe('+ Novo');
   });
 });

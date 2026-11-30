@@ -86,6 +86,7 @@ export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtro
     novo: o.novo,
     rotaDaLinha: (l) => o.rota.replace(':id', String(l.id)),
     rotuloDaLinha: (l) => `${o.rotuloLinha} ${String(l[o.campoRotulo] ?? '')}`.trim(),
+    nomeDoRegistro: (l) => String(l[o.campoRotulo] ?? ''),
     ...(o.cadastro ? { cadastro: o.cadastro } : {}),
   };
 }

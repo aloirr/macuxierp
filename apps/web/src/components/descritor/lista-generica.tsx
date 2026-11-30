@@ -73,7 +73,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   const barra = acaoBarra && acaoBarra.entrada === 'faixa' ? { ...acaoBarra, filiais: iFilial >= 0 ? (opcoes[iFilial] ?? []) : [] } : acaoBarra;
   const novo = tela.novo && (!tela.novo.criar || pode(perfil, tela.novo.criar)) ? tela.novo : null;
   // T-0147: toda tela de cadastro tem o botão "+ Novo" (o nome da tela fica no título; o nome longo vira o nome acessível).
-  const ehCadastro = tela.cadastro !== undefined || tela.pagina.api.startsWith('/v1/cadastros/');
+  const ehCadastro = tela.cadastro !== undefined;
   const csv = tela.pagina.csv ? `/exportar-csv?${new URLSearchParams({ rota, ...filtros }).toString()}` : null;
   return (
     <section>
@@ -107,11 +107,13 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
           const item = l as Record<string, unknown>;
           const texto = tela.linha(item, fuso);
           const selos = tela.selos?.(item, fuso);
+          const nome = tela.nomeDoRegistro?.(item);
           return {
             ...(selos ? { selos } : {}),
             chave: typeof item.id === 'string' ? item.id : String(i),
             celulas: Object.fromEntries(colunas.map((c) => [c.id, rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))])),
             ...acoesDaLinha(tela, item, perfil),
+            ...(nome ? { nomeMenu: nome } : {}),
             ...(tela.rotaDaLinha ? { destino: tela.rotaDaLinha(item), rotulo: tela.rotuloDaLinha?.(item) ?? 'Abrir' } : {}),
           };
         })}
@@ -120,7 +122,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
       {/* RD-2381: uma barra só, no rodapé da página, com as ações da lista e a paginação juntas. */}
       {(novo || csv || barra || proxima || outrasSecoes.length > 0) && (
         <div className="barra-acoes barra-rodape-lista">
-          {novo && <Link className="mx-botao" href={novo.rota} {...(ehCadastro ? { 'aria-label': novo.rotulo, title: novo.rotulo } : {})}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
+          {novo && <Link className="mx-botao" href={novo.rota}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
           {csv && <a className="mx-botao-secundario" href={csv}>Exportar CSV</a>}
           {outrasSecoes.map((o) => <Link key={o.rota} className="mx-botao-secundario" href={o.rota}>{o.titulo}</Link>)}
           {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}

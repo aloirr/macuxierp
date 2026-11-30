@@ -148,6 +148,7 @@ export const LISTA_USUARIOS: TelaLista = {
     return { situacao: [{ texto: ROTULOS_SITUACAO_USUARIO[u.situacao], tom: tomAmarelo(TOM_SITUACAO_USUARIO[u.situacao]) }] };
   },
   novo: { rota: ROTA_USUARIO_NOVO, rotulo: 'Novo usuário', criar: GERIR },
+  nomeDoRegistro: (l) => String(l.nome ?? ''),
   acaoDaLinha: {
     // T-0147: "Editar" à vista e o "Ações ▾" com o resto (Reativar ou Redefinir senha e Inativar, e Excluir por último). Sem Duplicar: usuário é pessoa.
     acao: (l, perfil) => acoesDoUsuario(l, perfil).find((a) => a.id === 'editar') ?? null,
@@ -157,7 +158,7 @@ export const LISTA_USUARIOS: TelaLista = {
     novaChave,
   },
   // Padrão de cadastro (T-0147): o rótulo do rodapé é "+ Novo"; Editar e o menu vêm da `acaoDaLinha` (diálogo), sem rota de edição, sem Duplicar.
-  cadastro: {},
+  cadastro: { permissoes: {} },
 };
 
 // ---- Licenças e auditoria (só leitura, com CSV) ----

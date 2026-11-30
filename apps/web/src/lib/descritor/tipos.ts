@@ -81,7 +81,7 @@ export type DownloadVista = { rotulo: string; href: string; desabilitado?: strin
 /**
  * Padrão de cadastro (decisão de 30/11/2026, T-0147): a lista é a primeira tela do cadastro. Cada linha traz "Editar" à vista no fim
  * da linha e o menu "Ações ▾" com "Duplicar" (só se declarado) e, por último, "Excluir" (perigo, depois do separador). O "+ Novo"
- * fica no rodapé da página. Cada ação só aparece com a permissão de `permissoes` (sem ela, vale para todo perfil; a API revalida).
+ * fica no rodapé da página. Cada ação só aparece com a permissão de `permissoes` (obrigatório; ação sem permissão declarada vale para todo perfil, e a API revalida).
  */
 export interface CadastroDaLista {
   /** Rota do formulário de edição da linha. Ausente quando o módulo já traz o "Editar" na própria `acaoDaLinha` (ex.: usuários, em diálogo). */
@@ -91,8 +91,8 @@ export interface CadastroDaLista {
   /** Outras ações que só navegam (ex.: "Transferir carteira" com a origem já escolhida), no menu antes de Duplicar e Excluir. */
   outras?: readonly { id: string; rotulo: string; rota: (linha: Linha) => string; permissao?: Acao }[];
   /**
-   * Exclusão: `DELETE` em `caminho` (com `:id` onde entra o UUID da linha). A API de cadastros inativa em vez de apagar (RN-CAD-08);
-   * o diálogo explica isso e o botão é "Inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?"); `versao`
+   * Exclusão: `DELETE` em `caminho` (com `:id` onde entra o UUID da linha). A API de cadastros apaga ou inativa conforme o movimento (RN-CAD-08) e a linha
+   * não diz qual: o diálogo avisa e o botão é "Excluir ou inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?"); `versao`
    * leva o `If-Match` quando a API o exige (regra fiscal); `desabilitada` devolve o motivo quando a linha não pode ser excluída (ex.: tabela
    * padrão). `rotuloConfirmar` e `textoCarregando` valem quando o DELETE apaga de fato (sem inativar).
    */
@@ -100,8 +100,8 @@ export interface CadastroDaLista {
     caminho: string; titulo?: (linha: Linha) => string; aviso?: string; versao?: (linha: Linha) => string | undefined;
     desabilitada?: (linha: Linha) => string | undefined; rotuloConfirmar?: string; textoCarregando?: string;
   };
-  /** Permissão por ação; a ação sem permissão declarada aparece para todo perfil. */
-  permissoes?: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
+  /** Permissão por ação (obrigatório: declare `{}` só quando a lista não tem nenhuma das três ações, como Usuários). */
+  permissoes: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
 }
 
 export interface TelaLista {
@@ -112,12 +112,14 @@ export interface TelaLista {
   colunas: (perfil: Perfil, fuso: string) => readonly { id: string; rotulo: string; tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; largura?: string }[];
   /** Linha pronta para exibir (texto por id de coluna), no fuso do tenant. */
   linha: (item: Linha, fuso: string) => Readonly<Record<string, string>>;
-  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o rótulo na tela é sempre "+ Novo" (`rotulo` vira o nome acessível). */
+  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o botão é sempre "+ Novo" (o nome visível é o nome acessível; `rotulo` só vale fora do cadastro). */
   novo?: { rota: string; rotulo: string; criar?: Acao };
   /** Rota do detalhe de uma linha. */
   rotaDaLinha?: (linha: Linha) => string;
   /** Rótulo acessível da linha clicável (ex.: "Abrir pedido 123"). */
   rotuloDaLinha?: (linha: Linha) => string;
+  /** Nome do registro para o menu da linha: "Ações de <nome>" (sem ele, vale `rotuloDaLinha`). */
+  nomeDoRegistro?: (linha: Linha) => string;
   /** Rótulo do campo `busca` (a página aceita `busca`). */
   rotuloBusca?: string;
   /** Selos por coluna (ex.: ambiente de homologação); a coluna sem selo mostra o texto de `linha`. */

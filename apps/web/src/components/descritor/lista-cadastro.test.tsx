@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CadastroDaLista, TelaLista } from '@/lib/descritor/tipos';
 import { executorDaTela, escritaDeclarada } from '@/lib/telas';
 import { LISTA_CLIENTES } from '@/lib/telas/cadastros';
-import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
 import { ListaGenerica } from './lista-generica';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -25,30 +24,27 @@ describe('lista no padrão de cadastro (T-0147)', () => {
     const h = await render(tela());
     expect(h).toContain('>Editar</button>');
     expect(h).toContain('aria-haspopup="menu"');
-    expect(h).toContain('aria-label="Ações de Abrir cliente Bar do Zé Ltda"');
+    expect(h).toContain('aria-label="Ações de Bar do Zé Ltda"'); // o nome do registro, não o rótulo de abrir
     expect(h.indexOf('>Editar</button>')).toBeLessThan(h.indexOf('aria-haspopup="menu"'));
     expect(h.indexOf('>Editar</button>')).toBeGreaterThan(h.indexOf('Bar do Zé Ltda'));
     expect(h).not.toContain('>Duplicar<'); // dentro do menu fechado
   });
 
-  it('"+ Novo" é o primeiro botão da barra do rodapé da lista; o nome longo fica no nome acessível', async () => {
+  it('"+ Novo" é o primeiro botão da barra do rodapé da lista, sem nome acessível próprio (o nome visível é o acessível)', async () => {
     const h = await render(tela());
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista">.*<a class="mx-botao" aria-label="Novo cliente" title="Novo cliente" href="\/cadastros\/clientes\/novo">\+ Novo<\/a>/);
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista">.*<a class="mx-botao" href="\/cadastros\/clientes\/novo">\+ Novo<\/a>/);
     expect(h).not.toContain('>Novo cliente<');
     expect(h.indexOf('+ Novo')).toBeGreaterThan(h.indexOf('</table>'));
   });
 
-  it('o rótulo "+ Novo" vale para as listas do cadastros mesmo sem declarar `cadastro`; as de outros módulos mantêm o nome', async () => {
+  it('sem `cadastro` (ex.: Produtos) a lista mantém o rótulo do módulo e não tem a coluna Ações', async () => {
     const h = await render({ ...LISTA_CLIENTES, cadastro: undefined });
-    expect(h).toContain('>+ Novo</a>');
-    expect(h).not.toContain('>Editar</button>'); // sem `cadastro` não há coluna Ações
-    expect(LISTA_PEDIDOS.novo?.rotulo).toBe('Novo pedido');
+    expect(h).toContain('>Novo cliente</a>');
+    expect(h).not.toContain('>Editar</button>');
   });
 
-  it('sem permissão nenhuma ação (e sem "+ Novo" para quem não cria), a coluna Ações não existe', async () => {
-    const h = await render(tela(), 'leitura');
-    expect(h).not.toMatch(/>Editar<|aria-haspopup|>Ações</);
-    expect(h).not.toContain('+ Novo');
+  it('quem não pode criar não vê o "+ Novo" (a permissão de cada ação é testada em cadastro.test.ts)', async () => {
+    expect(await render(tela(), 'leitura')).not.toContain('+ Novo');
   });
 
   it('com Editar e sem Duplicar nem Excluir, só o botão Editar (sem menu)', async () => {

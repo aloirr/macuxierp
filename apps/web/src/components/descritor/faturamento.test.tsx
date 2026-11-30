@@ -197,6 +197,6 @@ describe('nota parcial e tabelas com ações (T-0021)', () => {
   it('a tabela com coluna de ações ganha a classe que fixa a última coluna', () => {
     const acao = { id: 'emitir', rotulo: 'Emitir nota', metodo: 'POST' as const, caminho: '/v1/faturamento/notas', entrada: 'confirmar' as const };
     const h = renderToStaticMarkup(<TabelaVista colunas={[{ id: 'a', rotulo: 'A' }]} vazio="x" acoes={{ rota: '/r', rotaDaPagina: '/r' }} linhas={[{ chave: '1', celulas: { a: '1' }, acao }]} />);
-    expect(h).toContain('class="tabela-rolavel com-acoes"');
+    expect(h).toContain('class="tabela-rolavel com-acoes cabeca-acoes-so-leitor"');
   });
 });

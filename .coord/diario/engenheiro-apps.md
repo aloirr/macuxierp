@@ -78,3 +78,4 @@
 2026-11-30 — T-0140-B — rodada de correção da web (RD-2457 a 2467, MC-A/B/C/E, W1 a W3)
 2026-11-30 — T-0147 — padrão de cadastro na lista genérica: TelaLista.cadastro (Editar + Ações ▾ com Duplicar e Excluir/Inativar), "+ Novo" no rodapé, /config (empresas e equipe) no mesmo padrão
 2026-11-30 — T-0147 (lote 2) — padrão de cadastro nas listas de Clientes, Tabelas de preço, Filiais, Condições, Equipe, Usuários e Regras fiscais (Editar, Ações ▾, Duplicar só nas aprovadas) e pré-preenchimento por ?de=<id> no formulário de novo; Transferir carteira passa ao menu da linha da Equipe
+2026-11-30 — T-0147 — correções da rodada 1 do corretor (RD-2445/46/48/49/50/51/54/55/56) e encaminhamentos ao testes (diálogo Excluir, permissoes obrigatório, Suspender por último)
