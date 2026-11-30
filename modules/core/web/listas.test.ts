@@ -64,6 +64,11 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
 
   it('RD-2419: ação e entidade de auditoria saem em português; o desconhecido vira texto genérico, nunca o código', () => {
     expect(rotuloAcaoAuditoria('cadastros.carga.iniciar')).toBe('Carga de dados iniciada');
+    expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.criar')).toBe('Chave da entrada criada');
+    expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.trocar')).toBe('Chave da entrada trocada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.criar')).toBe('Chave do Macuxi FDV criada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.trocar')).toBe('Chave do Macuxi FDV trocada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.testar')).toBe('Conexão com o Macuxi FDV testada');
     expect(rotuloEntidadeAuditoria('carga_portal')).toBe('Carga de dados');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.copiar')).toBe('Chave da entrada copiada');
     expect(rotuloAcaoAuditoria('integracao-fdv.credencial.copiar')).toBe('Chave do Macuxi FDV copiada');
