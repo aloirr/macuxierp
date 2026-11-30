@@ -226,7 +226,8 @@ describe('perfis da matriz (RN-CORE-01 e RN-CORE-02)', () => {
     expect(PERFIS).toContain('analista_implantacao');
   });
 
-  it('RN-CORE-09: com o analista_implantacao, só cadastros.ver fica liberado a todos', () => {
-    expect(livres).toEqual(['cadastros.ver']);
+  // T-0153 (RN-CORE-50, #1169): os comunicados do sino (`core.notificacao.ver`) valem para todo perfil, inclusive o analista.
+  it('RN-CORE-09: com o analista_implantacao, só cadastros.ver e core.notificacao.ver (RN-CORE-50) ficam liberados a todos', () => {
+    expect(livres).toEqual(['cadastros.ver', 'core.notificacao.ver']);
   });
 });

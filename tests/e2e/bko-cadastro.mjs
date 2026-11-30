@@ -12,6 +12,10 @@
  * estão provados contra a API em tests/integracao/web/listas-bko.db.test.ts; aqui fica o que a tela mostra de cada tenant:
  * empresa, filiais, menu, usuários e licenças, e o "não encontrada" por licença e por perfil.
  *
+ * T-0151 (ADR 0025): a tela "Equipe e carteira" sai do web e o item sai do menu. Até os PRs entrarem, o e2e aceita os dois estados:
+ * com o item, os passos da equipe rodam; sem ele, cada passo da equipe é pulado com a mensagem "[e2e] pulado" (nunca se o menu não
+ * foi lido: aí o passo roda e falha pelo que for). O "Transferir carteira" do Ações ▾ da lista de usuários roda quando o item está lá.
+ *
  * Uso (pg-local.sh de pé): `bash tests/e2e/rodar-bko-cadastro.sh [pasta dos prints]` (sobe a API e o next dev), ou à mão:
  *   node tests/e2e/bko-cadastro.mjs --base http://localhost:3100 --dados <dados.json> --saida <pasta dos prints>
  * Prints em PNG do viewport, deviceScaleFactor 2. Sai 0 se todos os passos passaram; 1 se algum falhou (lista no fim).
@@ -41,9 +45,23 @@ const ADM_B = usuario('loja-b', 'administrador');
 const EMPRESA_A = dados.empresas.A.nome;
 const EMPRESA_B = dados.empresas.B.nome;
 /** Ordem do manifesto do cadastros (`web.menus`), sem os ocultos. */
-const MENU_CADASTROS = ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Equipe e carteira', 'Filiais', 'Tabelas oficiais'];
+/** T-0151: o menu do cadastros sem "Equipe e carteira"; com o item (antes do fim da equipe), ele vem logo depois de Condições. */
+const MENU_CADASTROS = ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Filiais', 'Tabelas oficiais'];
+const EQUIPE = 'Equipe e carteira';
+/** Lido no passo do menu: true/false; null = o menu não foi lido (os passos da equipe rodam e falham pelo que for). */
+let equipeNoMenu = null;
+const comEquipe = () => {
+  const i = MENU_CADASTROS.indexOf('Condições de pagamento') + 1;
+  return [...MENU_CADASTROS.slice(0, i), EQUIPE, ...MENU_CADASTROS.slice(i)];
+};
 /** Itens cujo título da página é o próprio rótulo do menu (Tabelas oficiais abre na seção NCM, passo próprio). */
-const LISTAS_DO_MENU = MENU_CADASTROS.filter((r) => r !== 'Tabelas oficiais');
+const listasDoMenu = () => (equipeNoMenu ? comEquipe() : MENU_CADASTROS).filter((r) => r !== 'Tabelas oficiais');
+/** Passo da equipe: pula, com a mensagem, só quando o menu foi lido e não tem o item. */
+const pularSemEquipe = (passo) => {
+  if (equipeNoMenu !== false) return false;
+  console.error(`[e2e] pulado (T-0151, sem "${EQUIPE}" no menu): ${passo}`);
+  return true;
+};
 /** Decisão do PO (v0.3.28): sem tela pronta, fora do menu. Na T-0123 (lotes A e B) todos os itens do cadastros ganharam tela. */
 const OCULTOS_CADASTROS = [];
 /** Massa do api-real.ts: saldo de 1.250 UN do produto "Refrigerante 2L" na Matriz Manaus do tenant A. */
@@ -210,7 +228,9 @@ try {
     exigir(!t.includes(EMPRESA_B) && !t.includes('Boa Vista'), 'vazou o tenant B no topo');
     await abrirGrupo('Cadastros');
     const itens = (await nav().getByRole('region', { name: 'Cadastros' }).getByRole('link').allTextContents()).map((s) => s.trim());
-    exigir(JSON.stringify(itens) === JSON.stringify(MENU_CADASTROS), `itens: ${JSON.stringify(itens)}`);
+    equipeNoMenu = itens.includes(EQUIPE);
+    const esperado = equipeNoMenu ? comEquipe() : MENU_CADASTROS;
+    exigir(JSON.stringify(itens) === JSON.stringify(esperado), `itens: ${JSON.stringify(itens)}`);
     for (const oculto of OCULTOS_CADASTROS) exigir(!itens.includes(oculto), `item sem tela no menu: ${oculto}`);
     const menu = (await nav().textContent()) ?? '';
     exigir(menu.includes('Pedidos') && menu.includes('Notas fiscais'), 'faltou módulo licenciado de A');
@@ -220,7 +240,7 @@ try {
     await print(p, '04-inicio-tenant-a.png');
   });
 
-  for (const rotulo of LISTAS_DO_MENU) {
+  for (const rotulo of listasDoMenu()) {
     await passo(`tenant A: Cadastros > ${rotulo} abre a lista com o título e marca o item atual, sem aviso de falha nem "Disponível em breve"`, async () => {
       await abrirGrupo('Cadastros');
       await nav().getByRole('link', { name: rotulo, exact: true }).click();
@@ -343,7 +363,38 @@ try {
     await print(p, '04g-condicoes-lista.png');
   });
 
+  await passo('tenant A: Transferir carteira (T-0151) no Ações ▾ da lista de usuários leva a carteira da Vendedora Centro para o Vendedor Rio Negro', async () => {
+    await p.goto(`${BASE}/core/usuarios`);
+    await p.getByRole('heading', { level: 1, name: 'Usuários' }).waitFor();
+    await linhaCom('Vendedora Centro').first().waitFor();
+    await linhaCom('Vendedora Centro').first().getByRole('button', { name: /^Ações/ }).click();
+    const item = p.getByRole('menuitem', { name: 'Transferir carteira', exact: true });
+    // O Ações ▾ abriu (há algum item); sem "Transferir carteira" nele, a tela da T-0151 ainda não entrou: pula, com a mensagem.
+    await p.getByRole('menuitem').first().waitFor({ timeout: 30_000 });
+    if ((await item.count()) === 0) {
+      await p.keyboard.press('Escape');
+      console.error('[e2e] pulado (T-0151): o Ações ▾ da lista de usuários ainda não tem "Transferir carteira"');
+      return;
+    }
+    await item.click();
+    await p.waitForURL((u) => UUID_INTEIRO.test(new URL(u).searchParams.get('transferir') ?? ''));
+    const janela = p.getByRole('dialog');
+    await janela.waitFor();
+    const para = janela.getByLabel(/^Para/);
+    await para.locator('option', { hasText: 'Vendedor Rio Negro' }).first().waitFor({ state: 'attached', timeout: 30_000 });
+    exigir((await para.locator('option', { hasText: 'Vendedora Centro' }).count()) === 0, 'a origem aparece como destino');
+    await para.selectOption({ label: 'Vendedor Rio Negro' });
+    await print(p, '04g2-transferir-carteira-usuario.png');
+    await janela.getByRole('button', { name: 'Transferir', exact: true }).click();
+    await janela.waitFor({ state: 'detached', timeout: 30_000 }).catch(async () => {
+      throw new Error(`a janela não fechou: ${(await janela.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+    });
+    exigir(!new URL(p.url()).searchParams.has('transferir'), `a URL manteve a janela: ${p.url()}`);
+    exigir((await textoMain()).includes('Carteira transferida.'), 'sem o aviso "Carteira transferida."');
+  });
+
   await passo('tenant A: Equipe e carteira (lote B) cria a vendedora V02 na Filial Parintins; a lista mostra a filial pelo nome', async () => {
+    if (pularSemEquipe('cria a vendedora V02')) return;
     await p.goto(`${BASE}/cadastros/equipe`);
     await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
     await linhaCom(VENDEDOR_ORIGEM).first().waitFor();
@@ -359,6 +410,7 @@ try {
   });
 
   await passo('tenant A: Equipe e carteira, a edição da V02 grava o nome novo (PATCH) e o filtro da filial vai à API', async () => {
+    if (pularSemEquipe('edição da V02')) return;
     await linhaCom('V02').first().getByRole('button', { name: 'Editar', exact: true }).click(); // "Editar" à vista na linha (T-0147)
     await p.waitForURL((u) => /^\/cadastros\/equipe\/[0-9a-f-]{36}$/.test(new URL(u).pathname));
     await p.locator('#campo-nome').waitFor();
@@ -373,6 +425,7 @@ try {
   });
 
   await passo('tenant A: Transferir carteira (D7) leva o cliente da V01 para a V02; a segunda transferência acusa a carteira vazia', async () => {
+    if (pularSemEquipe('Transferir carteira da Equipe (D7)')) return;
     await p.goto(`${BASE}/cadastros/equipe`);
     await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
     // T-0147: "Transferir carteira" saiu do rodapé para o "Ações ▾" da linha do vendedor de origem, que já vem escolhido (?de=<id>).
