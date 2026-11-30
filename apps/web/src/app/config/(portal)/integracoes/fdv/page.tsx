@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { lerEmpresa, lerIntegracaoFdv, lerLigacoesFdv, lerMonitorFdv, listarEmpresas } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
+import { ehAdministrador } from '@/lib/config/acesso';
 import { lerApoio } from '@/lib/config/empresa';
 import { UUID_COMPLETO } from '@/lib/uuid';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
@@ -23,7 +24,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
   const pedida = um(sp.empresa);
   const escolhida = pedida && UUID_COMPLETO.test(pedida) ? pedida : '';
   const token = await exigirTokenConfig();
-  await exigirPermissaoConfig('plataforma.integracoes', token);
+  const eu = await exigirPermissaoConfig('plataforma.integracoes', token);
   let empresas;
   try {
     empresas = (await listarEmpresas(token)).itens;
@@ -54,7 +55,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
         <SeletorEmpresa empresas={empresas} escolhida={empresa ? escolhida : ''} />
       </div>
       {escolhida && !empresa && <p className="erro" role="alert">Não foi possível abrir a empresa escolhida.</p>}
-      {empresa && lida?.valor && <PainelFdv key={escolhida} empresaId={empresa.id} dados={lida.valor} fuso={empresa.fuso} monitor={monitor} ligacoes={ligacoes} />}
+      {empresa && lida?.valor && <PainelFdv key={escolhida} empresaId={empresa.id} dados={lida.valor} fuso={empresa.fuso} monitor={monitor} ligacoes={ligacoes} podeCopiar={ehAdministrador(eu.superadmin.perfil)} />}
       {empresa && !lida?.valor && (
         <>
           <p className="erro" role="alert">Não foi possível carregar a integração.</p>

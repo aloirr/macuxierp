@@ -2,6 +2,7 @@ import { comVersao } from './acao-versao';
 import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/config/(portal)/empresas/acoes';
 import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/config/(portal)/empresas/acoes-usuarios';
 import { gerarChaveEntradaAcao as gerarChaveBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/config/(portal)/empresas/acoes-entrada';
+import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/config/(portal)/empresas/acoes-copiar-chave';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/config/(portal)/empresas/acoes-ficha';
 import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/config/(portal)/empresas/acoes-integracao-fdv';
 import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/config/(portal)/acesso/acoes';
@@ -24,6 +25,9 @@ export const escrever = comVersao(() => escreverBruta);
 export const entrarConfigAction = comVersao(() => entrarConfigBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
+
+export const copiarChaveEntradaAcao = comVersao(() => copiarChaveEntradaBruta);
+export const copiarChaveFdvAcao = comVersao(() => copiarChaveFdvBruta);
 
 export const criarEquipeAcao = comVersao(() => criarEquipeBruta);
 export const editarEquipeAcao = comVersao(() => editarEquipeBruta);

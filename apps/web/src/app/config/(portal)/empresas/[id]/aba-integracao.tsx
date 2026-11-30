@@ -10,11 +10,11 @@ import { LigacaoEntrada } from './ligacao-entrada';
  * cadastros recebidos e "Envios do sistema do cliente ao ERP", com o "Atualizar" na barra do bloco. O lado do FDV vive só em
  * Integrações > Macuxi FDV (`painel-fdv.tsx`).
  */
-export function AbaIntegracao({ empresaId, fuso, entrada = null, cargas = null }: { empresaId: string; fuso: string; entrada?: PortalEntradaLeitura | null; cargas?: SituacaoCargasPlataforma | null }) {
+export function AbaIntegracao({ empresaId, fuso, entrada = null, cargas = null, podeCopiar = false }: { empresaId: string; fuso: string; podeCopiar?: boolean; entrada?: PortalEntradaLeitura | null; cargas?: SituacaoCargasPlataforma | null }) {
   const router = useRouter();
   return (
     <div className="integracoes">
-      <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} corpo={<AbaDados empresaId={empresaId} dados={cargas} fuso={fuso} entrada={entrada} />} />
+      <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} podeCopiar={podeCopiar} corpo={<AbaDados empresaId={empresaId} dados={cargas} fuso={fuso} entrada={entrada} />} />
       <EnviosRecentes lotes={entrada?.lotes ?? []} fuso={fuso} barra={<button type="button" className="mx-botao-secundario" onClick={() => router.refresh()}>Atualizar</button>} />
     </div>
   );
