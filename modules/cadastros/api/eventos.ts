@@ -2,11 +2,12 @@
  * Montagem dos payloads dos eventos `cadastros.*` (validados contra `EVENTOS`). Usada pelas rotas (que publicam pelo
  * `ContextoRota`) e pela carga inicial (que grava na outbox pelo worker): o mesmo evento nos dois caminhos.
  */
+import type { PortaHierarquia, ResumoUsuario } from '@macuxierp/core/contracts';
 import { criarEvento, type ContextoRota, type EnvelopeEvento, type Outbox, type Transacao } from '@macuxierp/platform-sdk';
 import {
   EVENTOS, type CatalogoNo, type Cliente, type Filial, type PrecoItemComChave, type Produto, type TabelaPreco, type NomeEventoCadastros,
 } from '../contracts';
-import { categoriaDoProduto } from '../domain';
+import { categoriaDoProduto, type MovimentoDeTroca } from '../domain';
 import type { Repositorios } from './portas';
 import { comNomeMunicipio } from './enderecos';
 import { agregadoPreco } from './uuid';
@@ -68,7 +69,7 @@ export const eventoPreco = (i: PrecoItemComChave, t: TabelaPreco): EventoPronto 
   });
 
 /** Evento "simples": o próprio cadastro mais `inativo`. */
-export const eventoSimples = (nome: NomeEventoCadastros, e: { id: string; inativo: boolean }): EventoPronto => pronto(nome, e.id, { ...e, inativo: e.inativo });
+export const eventoSimples = (nome: NomeEventoCadastros, e: { id: string; inativo: boolean }): EventoPronto => pronto(nome, e.id, { ...e });
 
 export const eventoEstoque = (agregado_id: string, s: { filial_id: string; produto_id: string; quantidade: number }): EventoPronto =>
   pronto('cadastros.estoque.alterado@1', agregado_id, s);
@@ -97,16 +98,23 @@ export async function republicarItensDaTabela(c: ContextoRota, r: Repositorios, 
   } while (cursor);
 }
 
-type ResumoDeUsuario = { id: string; nome: string; external_id: string | null };
-
 /** ADR 0025 (§5.3): o vendedor sai com o supervisor e o gerente do momento (`null` = sem superior), para o FDV receber a hierarquia. */
-export const eventoVendedor = (v: { id: string; inativo: boolean }, h: { supervisor: ResumoDeUsuario | null; gerente: ResumoDeUsuario | null }): EventoPronto =>
-  pronto('cadastros.vendedor.alterado@1', v.id, { ...v, inativo: v.inativo, supervisor: h.supervisor, gerente: h.gerente });
+export const eventoVendedor = (v: { id: string; inativo: boolean }, h: { supervisor: ResumoUsuario | null; gerente: ResumoUsuario | null }): EventoPronto =>
+  pronto('cadastros.vendedor.alterado@1', v.id, { ...v, supervisor: h.supervisor, gerente: h.gerente });
+
+/** A fonte única do `cadastros.vendedor.alterado@1` (projeção do usuário e CRUD): com a porta ligada, o supervisor e o gerente do momento; sem ela, sem a hierarquia. */
+export async function eventoDoVendedor(hierarquia: PortaHierarquia | undefined, v: { id: string; inativo: boolean }): Promise<EventoPronto> {
+  if (!hierarquia) return eventoSimples('cadastros.vendedor.alterado@1', v);
+  const h = await hierarquia.hierarquiaDe(v.id);
+  const ids = [h?.supervisor_id, h?.gerente_id].filter((x): x is string => typeof x === 'string');
+  const resumos = new Map((ids.length === 0 ? [] : await hierarquia.resumos(ids)).map((u) => [u.id, u]));
+  return eventoVendedor(v, { supervisor: resumos.get(h?.supervisor_id ?? '') ?? null, gerente: resumos.get(h?.gerente_id ?? '') ?? null });
+}
 
 /** `cadastros.carteira.alterada@2` (`agregado_id` = lote) e, só para `de` e `para` existentes, o `@1` de cada vendedor de origem. */
 export function eventosCarteira(p: {
   lote_id: string;
-  movimento: 'transferir' | 'acrescentar' | 'retirar';
+  movimento: MovimentoDeTroca;
   para: string | null;
   itens: readonly { cliente_id: string; de: string | null }[];
 }): EventoPronto[] {

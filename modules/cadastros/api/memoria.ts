@@ -152,12 +152,6 @@ export function repositoriosEmMemoria() {
       const achados = await Promise.all(baseCliente.linhas.filter((l) => ids.includes(l.id)).sort((a, b) => (a.id < b.id ? -1 : 1)).map((l) => baseCliente.obter(l.id)));
       return achados as never[];
     },
-    async idsDaCarteira(vendedorId: string) {
-      return baseCliente.linhas.filter((l) => l.vendedor_id === vendedorId && !l.inativo).map((l) => l.id);
-    },
-    async transferir(para: string, ids: readonly string[]) {
-      for (const l of baseCliente.linhas) if (ids.includes(l.id)) l.vendedor_id = para;
-    },
   });
   const produtosBase = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['codigo'], texto: ['descricao', 'codigo'], padroes: { producao_propria: false } });
   const produtos = Object.assign(produtosBase, {
@@ -279,9 +273,6 @@ export function repositoriosEmMemoria() {
   };
   const condicoesPagamento = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['codigo'], texto: ['descricao', 'codigo'] });
   const vendedores = Object.assign(new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['codigo'], texto: ['nome', 'codigo'] }), {
-    async idsDoUsuario(usuarioId: string) {
-      return vendedores.linhas.filter((l) => l.usuario_id === usuarioId && !l.inativo).map((l) => l.id);
-    },
     async porUsuario(usuarioId: string) {
       const l = vendedores.linhas.filter((v) => v.usuario_id === usuarioId || v.id === usuarioId);
       const v = l.find((x) => !x.inativo) ?? l[0];
@@ -290,8 +281,8 @@ export function repositoriosEmMemoria() {
     async usuariosDosVendedores(ids: readonly string[]) {
       return new Map(vendedores.linhas.filter((v) => ids.includes(v.id)).map((v) => [v.id, v.usuario_id as string]));
     },
-    async vendedoresDosUsuarios(ids: readonly string[]) {
-      return new Map(vendedores.linhas.filter((v) => ids.includes(v.usuario_id as string)).sort((a, b) => Number(b.inativo) - Number(a.inativo)).map((v) => [v.usuario_id as string, v.id]));
+    async vendedoresDosUsuarios(ids: readonly string[], opcoes?: { soAtivos?: boolean }) {
+      return new Map(vendedores.linhas.filter((v) => ids.includes(v.usuario_id as string) && !(opcoes?.soAtivos && v.inativo)).sort((a, b) => Number(b.inativo) - Number(a.inativo)).map((v) => [v.usuario_id as string, v.id]));
     },
     async proximoCodigo() {
       const n = vendedores.linhas.map((v) => (/^\d{1,15}$/.test(String(v.codigo)) ? Number(v.codigo) : 0));

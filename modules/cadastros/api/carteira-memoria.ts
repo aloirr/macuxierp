@@ -1,15 +1,14 @@
 /** Carteira em memória: dublê do `RepoCarteira` e do histórico (o gatilho da 0098 no banco) para os testes de rota. Não entra em produção. */
 import { randomUUID } from 'node:crypto';
 import { paginar, type ConsultaPaginada } from '@macuxierp/platform-sdk';
-import type { CarteiraConsulta } from '../contracts';
+import type { CarteiraConsulta, OrigemCarteira } from '../contracts';
 import type { LinhaMovimentoCarteira, RepoCarteira } from './portas';
 
 type Reg = { id: string; inativo: boolean; external_id?: string | null } & Record<string, unknown>;
-type Origem = 'bko' | 'carga' | 'integracao';
 
 export function carteiraEmMemoria(clientes: Reg[], enderecos: Reg[]) {
   const movimentos: (Omit<LinhaMovimentoCarteira, 'quantidade'> & { cliente_id: string })[] = [];
-  let ajuste: { lote?: string; autor?: string; origem: Origem } = { origem: 'bko' };
+  let ajuste: { lote?: string; autor?: string; origem: OrigemCarteira } = { origem: 'bko' };
   let relogio = 0;
 
   const filtrar = (vendedorId: string, q: CarteiraConsulta) => {
