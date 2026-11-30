@@ -28,18 +28,27 @@ const MODULOS = readdirSync(join(RAIZ, 'modules'), { withFileTypes: true })
   .filter((d) => existsSync(d));
 const TELAS = [join(RAIZ, 'apps/web/src'), ...MODULOS].flatMap(fontes).map((f) => ({ arquivo: relative(RAIZ, f), texto: readFileSync(f, 'utf8') }));
 
-/** Linhas (arquivo:linha: trecho) em que `re` casa, fora de comentário de linha. */
-function achados(re: RegExp, arquivos = TELAS): string[] {
+/** Linhas (arquivo:linha: trecho) em que `re` casa, fora de comentário de linha; `limpar` tira da linha o que não conta. */
+function achados(re: RegExp, arquivos = TELAS, limpar: (l: string) => string = (l) => l): string[] {
   const r: string[] = [];
   for (const { arquivo, texto } of arquivos)
     texto.split('\n').forEach((l, i) => {
       if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
-      if (re.test(l)) r.push(`${arquivo}:${i + 1}: ${l.trim().slice(0, 120)}`);
+      if (re.test(limpar(l))) r.push(`${arquivo}:${i + 1}: ${l.trim().slice(0, 120)}`);
     });
   return r;
 }
 
 const MENU_PROPRIO = /role=["{']+menu(item)?["}']+|aria-haspopup=["{']+(menu|true)["}']+/;
+/**
+ * Seletor só de leitura não declara menu: o texto literal passado a `closest`, `querySelector`, `querySelectorAll` ou
+ * `matches` (ex.: `alvo.closest('[role="menu"], [role="dialog"]')` da janela de cadastro, T-0147) sai da linha antes da
+ * busca. O `role="menu"` declarado em JSX ou em atributo continua contando.
+ */
+const SELETOR_LEITURA = /\.(closest|querySelectorAll|querySelector|matches)\(\s*(['"`])(?:(?!\2)[^\\]|\\.)*\2/g;
+const semSeletorLeitura = (l: string): string => l.replace(SELETOR_LEITURA, '.$1(');
+/** Menu próprio declarado (fora de seletor só de leitura). */
+const menusProprios = (arquivos = TELAS): string[] => achados(MENU_PROPRIO, arquivos, semSeletorLeitura);
 /**
  * Exceção nominal à regra do menu próprio: o menu do botão do usuário no topo (T-0139, decisão 139 A, aprovado pela marca e
  * pelo PO) é um menu ARIA legítimo, não o "Ações" de linha. Só este arquivo; qualquer outro com role="menu" segue recusado.
@@ -65,19 +74,31 @@ describe('T-0099 A-6: botão "Ações" único, sem "⋯" nas telas (estático)',
   it('nenhum menu próprio nas telas: role="menu", role="menuitem" e aria-haspopup="menu" só no MenuAcoes', () => {
     const fora = TELAS.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo));
     expect(fora.length).toBe(TELAS.length - MENUS_PROPRIOS_APROVADOS.size); // cada exceção existe no disco
-    expect(achados(MENU_PROPRIO, fora)).toEqual([]);
+    expect(menusProprios(fora)).toEqual([]);
   });
 
   it('exceção nominal só para o menu do botão do usuário (T-0139, decisão 139 A); outro arquivo com role="menu" segue recusado', () => {
     const usuario = TELAS.filter((t) => t.arquivo === MENU_USUARIO);
     // A exceção é viva: o menu do usuário casa a regra (sem isso, a exceção sobraria calada).
-    const noUsuario = achados(MENU_PROPRIO, usuario);
+    const noUsuario = menusProprios(usuario);
     expect(noUsuario.length).toBeGreaterThan(0);
     // O mesmo código em outro arquivo cai na regra, com os mesmos achados.
     const copia = usuario.map((t) => ({ ...t, arquivo: 'apps/web/src/components/menu-outro.tsx' }));
-    expect(achados(MENU_PROPRIO, copia.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo)))).toHaveLength(noUsuario.length);
-    expect(achados(MENU_PROPRIO, [{ arquivo: 'apps/web/src/components/outro.tsx', texto: '<div role="menu" aria-label="Outro">' }])).toHaveLength(1);
+    expect(menusProprios(copia.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo)))).toHaveLength(noUsuario.length);
+    expect(menusProprios([{ arquivo: 'apps/web/src/components/outro.tsx', texto: '<div role="menu" aria-label="Outro">' }])).toHaveLength(1);
     expect([...MENUS_PROPRIOS_APROVADOS]).toEqual([MENU_USUARIO]);
+  });
+
+  it('regra de busca: seletor só de leitura (closest, querySelector, querySelectorAll, matches) não conta; menu declarado conta (T-0147)', () => {
+    const t = (texto: string) => menusProprios([{ arquivo: 'apps/web/src/components/x.tsx', texto }]);
+    expect(t(`if (!alvo || alvo.closest('[role="menu"], [role="dialog"]')) return null;`)).toEqual([]);
+    expect(t(`const m = document.querySelector('[role="menuitem"]');`)).toEqual([]);
+    expect(t('const ms = raiz.querySelectorAll(`[aria-haspopup="menu"]`);')).toEqual([]);
+    expect(t(`if (el.matches("[role='menu']")) fechar();`)).toEqual([]);
+    expect(t('<div role="menu" aria-label="Outro">')).toHaveLength(1);
+    expect(t(`<li role='menuitem'>Abrir</li>`)).toHaveLength(1);
+    expect(t('<button aria-haspopup="menu">Mais</button>')).toHaveLength(1);
+    expect(t(`if (alvo.closest('[role="dialog"]')) return; return <div role="menu" />;`)).toHaveLength(1);
   });
 
   it('nenhuma cópia local do componente (função ou const MenuAcoes fora de packages/ui)', () => {
