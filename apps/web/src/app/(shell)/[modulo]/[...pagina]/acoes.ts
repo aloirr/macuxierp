@@ -9,7 +9,7 @@ import { SEM_PERMISSAO_DADOS, SEM_RESPOSTA } from '@/lib/textos';
 import { SESSAO_EXPIRADA, escritaPermitida, leituraPermitida, resultadoDaResposta, type ResultadoEscrita } from '@/lib/descritor/escrita';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { recarregarValido } from '@/lib/recarregar';
-import { escritaDeclarada, leituraDeclarada, segredoDeclarado } from '@/lib/telas';
+import { escritaDeclarada, leituraDeclarada, partirConsulta, segredoDeclarado } from '@/lib/telas';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
 
 export interface PedidoEscrita {
@@ -24,6 +24,8 @@ export interface PedidoEscrita {
 
 /** Caminho de API vindo do cliente: texto de até 200 caracteres (a forma `/v1/<modulo>/...` é checada pela barreira). */
 const CAMINHO = z.string().max(200);
+/** A leitura com consulta (carteira, resumo de usuários) leva busca e cursor: cabe mais. */
+const CAMINHO_LEITURA = z.string().max(520);
 
 /** Barreira comum da escrita e da leitura: sessão do contexto, licença e perfil (`permitido`) e o token do cookie httpOnly. */
 async function barreira(permitido: (eu: Awaited<ReturnType<typeof contexto>>['eu']) => unknown, recusa: string): Promise<{ ok: true; acesso: string } | { ok: false; mensagem: string }> {
@@ -69,9 +71,10 @@ export type ResultadoLeitura = { ok: true; dados: unknown } | { ok: false; mensa
  * barreira de sessão, licença e perfil da escrita; a resposta é validada pelo schema do descritor. A API revalida tudo.
  */
 export async function ler(caminho: string): Promise<ResultadoLeitura> {
-  const leitura = CAMINHO.safeParse(caminho).success ? leituraDeclarada(caminho) : undefined;
+  const leitura = CAMINHO_LEITURA.safeParse(caminho).success ? leituraDeclarada(caminho) : undefined;
   if (!leitura) return { ok: false, mensagem: 'Leitura não reconhecida.' };
-  const barra = await barreira((eu) => leituraPermitida(caminho, eu, MANIFESTOS), 'Seu perfil ou a licença da empresa não permitem esta leitura.');
+  // A barreira de módulo e perfil confere o caminho sem a consulta (a consulta já passou pela lista fechada de `leituraDeclarada`).
+  const barra = await barreira((eu) => leituraPermitida(partirConsulta(caminho).base, eu, MANIFESTOS), 'Seu perfil ou a licença da empresa não permitem esta leitura.');
   if (!barra.ok) return barra;
   const acesso = barra.acesso;
   try {
