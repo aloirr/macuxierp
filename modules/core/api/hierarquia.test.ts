@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { armazenamentoIndisponivel, auditar, criarEvento, ErroApi, type ContextoRota, type RespostaRota } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, FilaDeTrabalhosMemoria, OutboxMemoria } from '@macuxierp/platform-sdk/testes';
 import { describe, expect, it } from 'vitest';
-import type { OuvinteUsuarioGravado, PerfilHierarquia, UsuarioGravado } from '../contracts';
+import type { OuvinteUsuarioGravado, Perfil, UsuarioGravado } from '../contracts';
 import { lerChaveA1 } from './index';
 import { criarPortaHierarquia } from './porta-hierarquia';
 import { RepositorioCoreMemoria } from './repositorio-memoria';
@@ -21,7 +21,7 @@ const VEN2 = ID(5);
 const FORA = ID(6); // vendedor de outra equipe
 
 type Linha = Parameters<RepositorioCoreMemoria['usuarios']['push']>[0];
-const linha = (id: string, nome: string, perfil: PerfilHierarquia, extra: Partial<Linha> = {}): Linha => ({
+const linha = (id: string, nome: string, perfil: Perfil, extra: Partial<Linha> = {}): Linha => ({
   id, nome, email: `${nome.toLowerCase().replace(/\W/g, '')}@piloto.test`, perfil, filial_ids: [FILIAL], ativo: true, external_id: null,
   acessa_sistema: true, telefone: '92999990000', superior_id: null, ultimo_acesso_em: null, updated_at: AGORA, senha_hash: 'h', ...extra,
 });
@@ -51,7 +51,7 @@ function montar() {
     novoId: () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`,
     ouvintesUsuario: [ouvinte],
   });
-  async function chamar(metodo: string, caminho: string, o: { ator?: string; perfil?: PerfilHierarquia; corpo?: unknown; consulta?: unknown; params?: Record<string, string> } = {}): Promise<RespostaRota> {
+  async function chamar(metodo: string, caminho: string, o: { ator?: string; perfil?: Perfil; corpo?: unknown; consulta?: unknown; params?: Record<string, string> } = {}): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
     const tx = { consultar: async () => [] };
@@ -342,12 +342,9 @@ describe('criarPortaHierarquia (RN-CORE-45 a 47, RN-CORE-46)', () => {
     expect(await p.resumos([VEN])).toEqual([{ id: VEN, nome: 'Vendedor Um', external_id: null }]);
   });
 
-  it('RN-CORE-47: escopoDe por perfil', async () => {
+  it('RN-CORE-47: escopoDe do supervisor busca a equipe na porta (a regra por perfil está no domain e nos contracts)', async () => {
     const { p } = porta();
-    expect(await p.escopoDe!({ id: ADM, perfil: 'administrador' })).toEqual({ tipo: 'tudo' });
-    expect(await p.escopoDe!({ id: ID(60), perfil: 'faturista' })).toEqual({ tipo: 'tudo' });
     expect(await p.escopoDe!({ id: SUP, perfil: 'supervisor' })).toEqual({ tipo: 'equipe', ids: [VEN] });
-    expect(await p.escopoDe!({ id: VEN, perfil: 'vendedor' })).toEqual({ tipo: 'propria', id: VEN });
   });
 
   it('RN-CORE-46: garantirVendedorSemAcesso cria com o id do vendedor e é idempotente', async () => {

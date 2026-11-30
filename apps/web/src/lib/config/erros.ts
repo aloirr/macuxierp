@@ -4,6 +4,7 @@ import { erroEmailEmUso } from '../email-em-uso';
 import { ehRespostaDefinitiva } from '../descritor/idempotencia';
 import { TEXTOS_BLOQUEIO } from '../login-regras';
 import { FALHA, SESSAO_EXPIRADA } from '../textos';
+import { ERRO_FALHA, ERRO_INDISPONIVEL, ERRO_SEM_COPIA, ERRO_SENHA_ERRADA, textoEspera } from './copiar-chave-textos';
 import { ERRO_CODIGO_EM_USO, ERRO_CODIGO_REGRA, ERRO_GERAR_INCERTO, ERRO_PEPPER_AUSENTE, ERRO_REVOGAR } from './entrada-textos';
 
 /** Erros do portal /config. Mensagens fixas: nada de corpo de erro cru, e-mail, nome de empresa ou senha (LGPD, ADR 0012). */
@@ -40,7 +41,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -79,6 +80,18 @@ export interface MensagemErro {
 export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   const base = { campos: {}, expirou: false, chaveNova: false };
   if (e instanceof ConfigNaoAutenticado) return { ...base, texto: SESSAO_EXPIRADA, expirou: true };
+  // Copiar chave (T-0143, ADR 0024): 400 senha errada (no campo), 422 RN-CORE-42, 429 com o tempo (`mensagem` = segundos), 503. Nunca a mensagem da API.
+  if (ctx === 'copiar_chave') {
+    if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };
+    if (e instanceof ConfigIndisponivel) return { ...base, texto: ERRO_INDISPONIVEL };
+    if (e instanceof ErroPlataforma) {
+      if (e.status === 400) return { ...base, texto: '', campos: { senha: ERRO_SENHA_ERRADA } };
+      if (e.status === 422) return { ...base, texto: ERRO_SEM_COPIA };
+      if (e.status === 429) return { ...base, texto: textoEspera(e.mensagem ? Number(e.mensagem) : null) };
+      if (e.status === 503) return { ...base, texto: ERRO_INDISPONIVEL };
+    }
+    return { ...base, texto: ERRO_FALHA };
+  }
   if (e instanceof ConfigMuitasTentativas) return { ...base, texto: 'Muitas tentativas. Aguarde 15 minutos e tente de novo.' };
   if (e instanceof ConfigContaBloqueada) return { ...base, texto: `${TEXTOS_BLOQUEIO.titulo}. ${TEXTOS_BLOQUEIO.texto}` };
   if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };

@@ -1,10 +1,10 @@
 /** Usuários do ERP (RF-CORE-02, RN-CORE-01). */
 import { gerarSenhaTemporaria, type Sortear } from '@macuxierp/platform-sdk';
-import { MENSAGEM_ULTIMO_ADMIN, type PerfilHierarquia } from '../contracts';
+import { MENSAGEM_ULTIMO_ADMIN, type Perfil } from '../contracts';
 
 export interface UsuarioAtual {
   id: string;
-  perfil: PerfilHierarquia;
+  perfil: Perfil;
   ativo: boolean;
 }
 
@@ -16,7 +16,7 @@ export type AvaliacaoUsuario = { ok: true } | { ok: false; mensagem: string };
  */
 export function avaliarAlteracaoUsuario(p: {
   atual: UsuarioAtual;
-  alteracao: { perfil?: PerfilHierarquia; ativo?: boolean };
+  alteracao: { perfil?: Perfil; ativo?: boolean };
   outrosAdministradoresAtivos: number;
 }): AvaliacaoUsuario {
   const eraAdminAtivo = p.atual.perfil === 'administrador' && p.atual.ativo;

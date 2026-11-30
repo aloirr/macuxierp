@@ -16,24 +16,24 @@ const vivo = { ativo: true, excluido: false };
 
 describe('RN-CORE-43: superior com o perfil certo (ADR 0025)', () => {
   it('RN-CORE-43: superior é opcional', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: null, cadeia: [] })).toEqual({ ok: true });
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: null, abaixo: [] })).toEqual({ ok: true });
   });
 
   it('RN-CORE-43: vendedor aceita supervisor ou gerente', () => {
     for (const perfil of ['supervisor', 'gerente'] as const) {
-      expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil, ...vivo }, cadeia: [] })).toEqual({ ok: true });
+      expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil, ...vivo }, abaixo: [] })).toEqual({ ok: true });
     }
   });
 
   it('RN-CORE-43: administrativo, faturista, fiscal e leitura aceitam supervisor ou gerente', () => {
     for (const perfil of ['administrativo', 'faturista', 'fiscal', 'leitura'] as const) {
-      expect(avaliarSuperior({ usuario: { id: U, perfil }, superior: { id: S, perfil: 'gerente', ...vivo }, cadeia: [] }).ok).toBe(true);
+      expect(avaliarSuperior({ usuario: { id: U, perfil }, superior: { id: S, perfil: 'gerente', ...vivo }, abaixo: [] }).ok).toBe(true);
     }
   });
 
   it('RN-CORE-43: supervisor aceita só gerente, com a mensagem exata', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: S, perfil: 'gerente', ...vivo }, cadeia: [] }).ok).toBe(true);
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: S, perfil: 'supervisor', ...vivo }, cadeia: [] })).toMatchObject({
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: S, perfil: 'gerente', ...vivo }, abaixo: [] }).ok).toBe(true);
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: S, perfil: 'supervisor', ...vivo }, abaixo: [] })).toMatchObject({
       ok: false,
       status: 422,
       mensagem: 'Escolha um superior com perfil gerente.',
@@ -41,7 +41,7 @@ describe('RN-CORE-43: superior com o perfil certo (ADR 0025)', () => {
   });
 
   it('RN-CORE-43: vendedor com superior vendedor é recusado com a mensagem exata', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil: 'vendedor', ...vivo }, cadeia: [] })).toEqual({
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil: 'vendedor', ...vivo }, abaixo: [] })).toEqual({
       ok: false,
       status: 422,
       mensagem: 'Escolha um superior com perfil supervisor ou gerente.',
@@ -51,14 +51,14 @@ describe('RN-CORE-43: superior com o perfil certo (ADR 0025)', () => {
   it('RN-CORE-43: gerente, administrador e analista de implantação não têm superior', () => {
     for (const perfil of ['gerente', 'administrador', 'analista_implantacao'] as const) {
       expect(superioresAceitos(perfil)).toEqual([]);
-      expect(avaliarSuperior({ usuario: { id: U, perfil }, superior: { id: S, perfil: 'gerente', ...vivo }, cadeia: [] }).ok).toBe(false);
+      expect(avaliarSuperior({ usuario: { id: U, perfil }, superior: { id: S, perfil: 'gerente', ...vivo }, abaixo: [] }).ok).toBe(false);
     }
   });
 
   it('RN-CORE-43: superior inativo ou excluído é recusado', () => {
     const u = { id: U, perfil: 'vendedor' } as const;
-    expect(avaliarSuperior({ usuario: u, superior: { id: S, perfil: 'gerente', ativo: false, excluido: false }, cadeia: [] }).ok).toBe(false);
-    expect(avaliarSuperior({ usuario: u, superior: { id: S, perfil: 'gerente', ativo: true, excluido: true }, cadeia: [] }).ok).toBe(false);
+    expect(avaliarSuperior({ usuario: u, superior: { id: S, perfil: 'gerente', ativo: false, excluido: false }, abaixo: [] }).ok).toBe(false);
+    expect(avaliarSuperior({ usuario: u, superior: { id: S, perfil: 'gerente', ativo: true, excluido: true }, abaixo: [] }).ok).toBe(false);
   });
 
   it('RN-CORE-43: a lista de aceitos segue o nível do perfil', () => {
@@ -80,22 +80,22 @@ describe('RN-CORE-43: superior com o perfil certo (ADR 0025)', () => {
 
 describe('RN-CORE-44: sem ciclo', () => {
   it('RN-CORE-44: ninguém é superior de si mesmo', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: U, perfil: 'gerente', ...vivo }, cadeia: [] })).toEqual({
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'supervisor' }, superior: { id: U, perfil: 'gerente', ...vivo }, abaixo: [] })).toEqual({
       ok: false,
       status: 422,
       mensagem: 'Esse superior criaria um ciclo na hierarquia.',
     });
   });
 
-  it('RN-CORE-44: recusa quando o usuário já está acima do superior pela cadeia', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'gerente' }, superior: { id: S, perfil: 'gerente', ...vivo }, cadeia: [G, U] })).toMatchObject({
+  it('RN-CORE-44: recusa quando o usuário já está acima do superior pelos subordinados (superior abaixo dele)', () => {
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'gerente' }, superior: { id: S, perfil: 'gerente', ...vivo }, abaixo: [G, S] })).toMatchObject({
       ok: false,
       mensagem: 'Esse superior criaria um ciclo na hierarquia.',
     });
   });
 
-  it('RN-CORE-44: cadeia sem o usuário não é ciclo', () => {
-    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil: 'supervisor', ...vivo }, cadeia: [G] }).ok).toBe(true);
+  it('RN-CORE-44: superior fora dos subordinados não é ciclo', () => {
+    expect(avaliarSuperior({ usuario: { id: U, perfil: 'vendedor' }, superior: { id: S, perfil: 'supervisor', ...vivo }, abaixo: [G] }).ok).toBe(true);
   });
 });
 
