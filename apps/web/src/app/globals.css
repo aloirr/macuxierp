@@ -618,3 +618,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .janela-linha { grid-template-columns: 1fr; }
 }
 .janela-barra { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+
+/* T-0143 (regra 11): o campo da chave de integração ocupa 8 das 12 colunas, com o olho e o Copiar logo depois; até 640 px, a linha toda. */
+.copiar-chave { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; }
+.copiar-chave > * { grid-column: span 8; }
+@media (max-width: 640px) { .copiar-chave > * { grid-column: span 12; } }
