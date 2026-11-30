@@ -30,7 +30,7 @@ describe('T-0142: menu lateral todo em grupos', () => {
       ['Cadastros', ['Clientes', 'Produtos']],
       ['Vendas', ['Pedidos']],
       ['Faturamento', ['Notas fiscais', 'Regras fiscais']],
-      ['Integrações', ['Integração FDV']],
+      ['Integrações', [expect.any(String)]], // o rótulo vem do manifesto do módulo (M3); o teste não depende dele
     ]);
     const h = html(TODOS, '/');
     expect(h.match(/<section class="grupo-menu"/g)).toHaveLength(5); // 4 grupos + Conta

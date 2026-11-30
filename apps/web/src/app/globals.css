@@ -31,22 +31,22 @@ a { color: var(--mx-cor-azul-noite); }
 .topo .espaco { flex: 1; }
 .topo .nome-topo { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topo a { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
-.lateral { background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
+.lateral { --menu-item-altura: 32px; /* padrão do FDV; sem token no packages/ui (pedido ao designer-ux), 44 px só no celular */ background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
 .lateral h2 { font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: .06em; color: var(--mx-cor-sol-claro); margin: 0 20px 4px; }
 .lateral ul { list-style: none; margin: 0; padding: 0; }
-.lateral a, .lateral button.item-menu { display: block; padding: 8px 20px; color: var(--mx-cor-branco); font-weight: var(--mx-peso-medio); text-decoration: none; }
+.lateral a, .lateral button.item-menu { display: flex; align-items: center; box-sizing: border-box; min-height: var(--menu-item-altura); padding: 4px 20px; color: var(--mx-cor-branco); font-weight: var(--mx-peso-medio); text-decoration: none; }
 /* C1: o item "Configuração" é um botão (POST) com a cara dos links; `font: inherit` zera o peso, que volta aqui. */
 .lateral button.item-menu { width: 100%; text-align: left; background: none; border: 0; font: inherit; font-weight: var(--mx-peso-medio); cursor: pointer; }
 .lateral li > [data-resultado-acao] { padding: 0 20px; }
 .lateral a:hover, .lateral button.item-menu:hover:not(:disabled) { background: var(--mx-cor-grafite-menu); }
-.lateral a[aria-current='page'] { margin: 0 8px; padding: 8px 12px 8px 16px; border-radius: 8px; background: linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat, var(--mx-cor-grafite-menu); } /* pílula com barra laranja, como no FDV */
+.lateral a[aria-current='page'] { margin: 0 8px; padding: 4px 12px 4px 16px; border-radius: 8px; background: linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat, var(--mx-cor-grafite-menu); } /* pílula com barra laranja, como no FDV */
 /* T-0138: grupos em acordeão; seta › fechado, ⌄ aberto. O botão ocupa o cabeçalho inteiro (alvo de 44 px). */
 .lateral .grupo-menu > h2 { margin: 0; }
-.lateral .grupo-menu > h2 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 44px; padding: 4px 20px; background: none; border: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; text-align: left; }
+.lateral .grupo-menu > h2 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--menu-item-altura); padding: 4px 20px; background: none; border: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; text-align: left; }
 .lateral .grupo-menu > h2 > button:hover { background: var(--mx-cor-grafite-menu); }
 /* T-0140: subgrupo (Config > Integrações > Macuxi FDV), um nível abaixo, sem caixa-alta. */
 .lateral .grupo-menu > h3 { margin: 0; font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-medio); color: var(--mx-cor-branco); }
-.lateral .grupo-menu > h3 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 44px; padding: 4px 20px 4px 32px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.lateral .grupo-menu > h3 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--menu-item-altura); padding: 4px 20px 4px 32px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .lateral .grupo-menu > h3 > button:hover { background: var(--mx-cor-grafite-menu); }
 .lateral .subgrupo-menu a { padding-left: 44px; }
 .lateral .grupo-menu .seta { font-size: 1.25em; line-height: 1; }
@@ -261,6 +261,7 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
   .casca > .topo .nome-topo, .casca > .topo .so-largo, .casca > .topo .espaco { display: none; }
   .casca > .topo form { margin-left: auto; }
   .topo button.link { min-height: 44px; }
+  .lateral { --menu-item-altura: 44px; }
   .casca > .lateral { display: none; }
   .casca[data-menu-aberto] > .lateral { display: block; }
   .conta-menu { display: block; }
