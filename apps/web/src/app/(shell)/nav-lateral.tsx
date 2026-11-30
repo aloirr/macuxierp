@@ -46,7 +46,8 @@ export function NavLateral({ grupos, acessoConfig = false, trocarFilial = false 
         </section>
       )}
       <ul>{item('/', 'Início')}</ul>
-      {grupos.map((g) => grupo(g.id, g.nome, g.itens.map((i) => item(i.href, i.rotulo))))}
+      {/* Plataforma (botões POST) vem no fim, por `acessoConfig`; o mesmo grupo alimenta a trilha. */}
+      {grupos.filter((g) => g.id !== 'plataforma').map((g) => grupo(g.id, g.nome, g.itens.map((i) => item(i.href, i.rotulo))))}
       {acessoConfig && grupo('plataforma', 'Plataforma', <ItemConfiguracao />)}
     </nav>
   );

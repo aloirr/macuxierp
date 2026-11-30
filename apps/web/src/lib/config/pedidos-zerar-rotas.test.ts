@@ -68,7 +68,7 @@ describe('chamadas do navegador ao Zerar pedidos', () => {
     const vistos: { url: string; init: RequestInit }[] = [];
     const r = await pedirPreviaZerarPedidos(EMP, async (url, init) => { vistos.push({ url, init }); return json({ ok: true, previa: zeragem({ simulado: true }) }); });
     expect(r.ok && r.valor.mantidos).toHaveLength(2);
-    expect(vistos[0]?.url).toBe(`/config/empresas/${EMP}/pedidos/zerar/previa`);
+    expect(vistos[0]?.url).toBe(`/plataforma/empresas/${EMP}/pedidos/zerar/previa`);
     expect(vistos[0]?.init.body).toBeUndefined();
   });
   it('zerar: envia {frase} com a Idempotency-Key e devolve apagados e mantidos', async () => {

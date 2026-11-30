@@ -68,8 +68,8 @@ describe('linhas da aba Cargas (T-0058)', () => {
     expect(situacaoCarga({ ativos: 5, erros: 0 })).toBe('manual');
   });
   it('o endereço do modelo passa pelo portal, com a empresa', () => {
-    expect(baseCargas(EMP)).toBe(`/config/empresas/${EMP}/cargas`);
-    expect(enderecoModelo(EMP, 'preco')).toBe(`/config/empresas/${EMP}/cargas/preco/modelo`);
+    expect(baseCargas(EMP)).toBe(`/plataforma/empresas/${EMP}/cargas`);
+    expect(enderecoModelo(EMP, 'preco')).toBe(`/plataforma/empresas/${EMP}/cargas/preco/modelo`);
   });
 });
 
@@ -108,7 +108,7 @@ describe('conferência automática ao escolher o arquivo', () => {
     const r = await conferirArquivoEscolhido(EMP, 'produto', csv(), enviar);
     expect(enviar).toHaveBeenCalledTimes(1);
     const [url, init] = enviar.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`/config/empresas/${EMP}/cargas/produto/validar?modo=adicionar`);
+    expect(url).toBe(`/plataforma/empresas/${EMP}/cargas/produto/validar?modo=adicionar`);
     expect(init.method).toBe('POST');
     expect((init.body as FormData).get('arquivo')).toBeInstanceOf(File);
     expect(r.ok && r.valor.prontas).toBe(44);
@@ -140,7 +140,7 @@ describe('efeito do Substituir tudo: pedido só na confirmação', () => {
   it('pedirConferencia em substituir_tudo vai com ?modo=substituir_tudo e traz o efeito', async () => {
     const enviar = vi.fn(async () => json({ ok: true, conferencia: comEfeito }));
     const r = await pedirConferencia(EMP, 'produto', csv(), 'substituir_tudo', enviar);
-    expect((enviar.mock.calls[0] as unknown as [string])[0]).toBe(`/config/empresas/${EMP}/cargas/produto/validar?modo=substituir_tudo`);
+    expect((enviar.mock.calls[0] as unknown as [string])[0]).toBe(`/plataforma/empresas/${EMP}/cargas/produto/validar?modo=substituir_tudo`);
     expect(r.ok && r.valor.efeito?.a_inativar).toBe(120);
   });
   it('diz quantos serão inativados e o percentual; acima de 30% vem o aviso do FDV', () => {
@@ -157,7 +157,7 @@ describe('gravar', () => {
     const enviar = vi.fn(async () => json({ ok: true, gravacao: gravada }));
     const r = await pedirGravacao(EMP, 'produto', csv(), CHAVE, 'adicionar', 'lixo', enviar);
     const [url, init] = enviar.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`/config/empresas/${EMP}/cargas/produto/gravar?modo=adicionar`);
+    expect(url).toBe(`/plataforma/empresas/${EMP}/cargas/produto/gravar?modo=adicionar`);
     expect((init.body as FormData).has('frase')).toBe(false);
     expect((init.headers as Record<string, string>)['idempotency-key']).toBe(CHAVE);
     expect(r.ok && r.valor.gravadas).toBe(44);
@@ -181,7 +181,7 @@ describe('baixar erros', () => {
     const enviar = vi.fn(async () => new Response('linha;motivo\r\n', { headers: { 'content-type': 'text/csv' } }));
     const r = await pedirErros(EMP, 'produto', csv(), enviar);
     const [url, init] = enviar.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`/config/empresas/${EMP}/cargas/produto/erros`);
+    expect(url).toBe(`/plataforma/empresas/${EMP}/cargas/produto/erros`);
     expect(init.method).toBe('POST');
     expect(r.ok && (await r.valor.text())).toContain('linha;motivo');
     expect(await pedirErros(EMP, 'produto', csv(), async () => json({ ok: false, erro: 'Sem permissão.' }, 403))).toMatchObject({ ok: false, erro: 'Sem permissão.' });
@@ -207,7 +207,7 @@ describe('zerar dados', () => {
     const ctl = new AbortController();
     const r = await pedirPreviaZerar(EMP, ['produto', 'cliente'], enviar, ctl.signal);
     const [url, init] = enviar.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`/config/empresas/${EMP}/cargas/zerar/previa`);
+    expect(url).toBe(`/plataforma/empresas/${EMP}/cargas/zerar/previa`);
     expect(init.method).toBe('POST');
     expect(init.signal).toBe(ctl.signal);
     expect(JSON.parse(init.body as string)).toEqual({ cadastros: ['produto', 'cliente'] });
@@ -222,7 +222,7 @@ describe('zerar dados', () => {
     const enviar = vi.fn(async () => json({ ok: true }));
     const r = await pedirZerar(EMP, ['produto'], ` ${FRASE_ZERAR_DADOS} `, CHAVE, enviar);
     const [url, init] = enviar.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`/config/empresas/${EMP}/cargas/zerar`);
+    expect(url).toBe(`/plataforma/empresas/${EMP}/cargas/zerar`);
     expect(JSON.parse(init.body as string)).toEqual({ cadastros: ['produto'], frase: FRASE_ZERAR_DADOS });
     expect((init.headers as Record<string, string>)['idempotency-key']).toBe(CHAVE);
     expect(r.ok).toBe(true);

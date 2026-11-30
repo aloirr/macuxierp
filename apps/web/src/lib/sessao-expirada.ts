@@ -20,10 +20,10 @@ export function motivoDoCorpo(corpo: unknown): MotivoExpiracaoSessao | null {
   return r.success ? r.data.detalhes.motivo : null;
 }
 
-/** Rotas da web do aviso. O /config fica sob `/config` por causa do path do cookie do portal. */
+/** Rotas da web do aviso. O portal (`app: config`) fica sob `/plataforma` por causa do path do cookie do portal. */
 export const ROTAS_SESSAO_WEB: Readonly<Record<AppSessao, { situacao: string; expirou: string }>> = {
   bko: { situacao: '/sessao/situacao', expirou: '/sessao/expirou' },
-  config: { situacao: '/config/sessao/situacao', expirou: '/config/sessao/expirou' },
+  config: { situacao: '/plataforma/sessao/situacao', expirou: '/plataforma/sessao/expirou' },
 };
 
 export function urlExpirou(app: AppSessao, motivo: MotivoExpiracaoSessao): string {

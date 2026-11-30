@@ -10,13 +10,13 @@ export interface SubgrupoConfig { id: string; rotulo: string; itens: ItemConfig[
 export interface GrupoConfig { id: string; rotulo: string; itens: ItemConfig[]; subgrupos: SubgrupoConfig[] }
 
 /** Empresas é item solto (um item só não leva cabeçalho, como no BKO); Integrações abre o subgrupo do Macuxi FDV. */
-export const ITEM_EMPRESAS: ItemConfig = { rotulo: 'Empresas', href: '/config' };
+export const ITEM_EMPRESAS: ItemConfig = { rotulo: 'Empresas', href: '/plataforma' };
 export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
   {
     id: 'integracoes',
     rotulo: 'Integrações',
     itens: [],
-    subgrupos: [{ id: 'fdv', rotulo: 'Macuxi FDV', itens: [{ rotulo: 'Integração', href: '/config/integracoes/fdv' }] }],
+    subgrupos: [{ id: 'fdv', rotulo: 'Macuxi FDV', itens: [{ rotulo: 'Integração', href: '/plataforma/integracoes/fdv' }] }],
   },
 ];
 
@@ -25,7 +25,7 @@ export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
  * O grupo existe para os dois perfis (a Consulta de equipe vê só Usuários).
  */
 /** Rotas do Acesso, escritas aqui uma vez. */
-export const ROTA_ACESSO = '/config/acesso';
+export const ROTA_ACESSO = '/plataforma/acesso';
 export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}/novo`;
 export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}/${id}`;
 export const ROTA_AUDITORIA = `${ROTA_ACESSO}/auditoria`;
@@ -34,7 +34,7 @@ export const ITEM_AUDITORIA: ItemConfig = { rotulo: 'Auditoria', href: ROTA_AUDI
 export const GRUPO_ACESSO: GrupoConfig = { id: 'acesso', rotulo: 'Acesso', itens: [ITEM_USUARIOS, ITEM_AUDITORIA], subgrupos: [] };
 
 /** T-0153: publicação de comunicados do sino (RN-CORE-49), item solto depois do Acesso; só o Administrador da plataforma (a API revalida). */
-export const ROTA_NOTIFICACOES_CONFIG = '/config/notificacoes';
+export const ROTA_NOTIFICACOES_CONFIG = '/plataforma/notificacoes';
 export const ITEM_NOTIFICACOES: ItemConfig = { rotulo: 'Notificações', href: ROTA_NOTIFICACOES_CONFIG };
 export const mostraNotificacoes = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && veAuditoriaEquipe(perfil);
 
@@ -54,11 +54,11 @@ export function hrefsConfig(): string[] {
   return [ITEM_EMPRESAS.href, ITEM_NOTIFICACOES.href, ...TODOS_GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href))];
 }
 
-/** Item ativo pela rota atual; `/config/empresas/...` (ficha, nova) pertence a "Empresas". */
+/** Item ativo pela rota atual; `/plataforma/empresas/...` (ficha, nova) pertence a "Empresas". */
 export function ativoConfig(caminho: string): string | undefined {
   const c = caminho.split('?')[0] ?? caminho;
-  if (c === ITEM_EMPRESAS.href || c.startsWith('/config/empresas')) return ITEM_EMPRESAS.href;
-  // Meu perfil e as demais telas sem item no menu não marcam nenhum (o prefixo "/config" não vale como "Empresas")
+  if (c === ITEM_EMPRESAS.href || c.startsWith('/plataforma/empresas')) return ITEM_EMPRESAS.href;
+  // Meu perfil e as demais telas sem item no menu não marcam nenhum (o prefixo "/plataforma" não vale como "Empresas")
   return hrefAtivo(c, hrefsConfig().filter((h) => h !== ITEM_EMPRESAS.href));
 }
 

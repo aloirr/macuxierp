@@ -7,7 +7,7 @@ import { chamarPortal, somaMantidos, textosMantidosCom, type Enviar, type Retorn
  * `Idempotency-Key` seguem o Zerar por cadastro; os tipos vêm do contrato do pedido (Zod). Só contagens, nada de dado do pedido.
  */
 
-const basePedidos = (empresaId: string) => `/config/empresas/${encodeURIComponent(empresaId)}/pedidos/zerar`;
+const basePedidos = (empresaId: string) => `/plataforma/empresas/${encodeURIComponent(empresaId)}/pedidos/zerar`;
 
 type Mantido = ZeragemPedidosResposta['mantidos'][number];
 const MOTIVO: Record<(typeof MOTIVOS_MANTER_PEDIDO)[number], string> = { nota: 'com nota', titulo: 'com título' };

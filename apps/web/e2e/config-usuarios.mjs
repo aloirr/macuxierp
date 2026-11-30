@@ -175,7 +175,7 @@ try {
   const p = await ctx.newPage();
   const consoleDoNavegador = []; // regra 9: a senha provisória nunca passa pelo console
   p.on('console', (m) => consoleDoNavegador.push(m.text()));
-  await abrir(p, `/config/empresas/${EMP}`);
+  await abrir(p, `/plataforma/empresas/${EMP}`);
   if ((await p.locator('#h-usuarios').count()) === 0) console.log(`pagina: ${new URL(p.url()).pathname} sem o bloco Usuários`); // sem o corpo da página no log
   confere((await p.locator('#h-usuarios').count()) === 1, 'a aba Empresa mostra o bloco Usuários');
   confere((await p.getByText('último administrador').count()) === 1, 'a etiqueta "último administrador" aparece uma vez (Ana)');
@@ -255,10 +255,10 @@ try {
   await p.keyboard.press('Escape');
 
   // Integrações e rodapé
-  await abrir(p, `/config/empresas/${EMP}?aba=integracao`);
+  await abrir(p, `/plataforma/empresas/${EMP}?aba=integracao`);
   confere((await p.getByRole('link', { name: 'Integrações' }).count()) === 1 && (await p.getByRole('link', { name: 'Dados' }).count()) === 0, 'duas abas: Empresa e Integrações (sem a aba Dados)');
   if (PRINTS) await p.screenshot({ path: join(PRINTS, 'integracoes-1366.png'), fullPage: true });
-  await abrir(p, `/config/empresas/${EMP}`);
+  await abrir(p, `/plataforma/empresas/${EMP}`);
   const rodape = await p.locator('.rodape-pagina').boundingBox();
   confere(rodape !== null && Math.abs(rodape.y + rodape.height - 900) < 2, 'o rodapé da página fica fixo na base da janela');
   confere((await p.locator('.rodape-pagina').getByRole('button').allInnerTexts()).join('|').includes('Suspender'), 'o rodapé tem "Suspender"');
@@ -278,14 +278,14 @@ try {
       const c = await contexto(largura, 900);
       const q = await c.newPage();
       reiniciar();
-      await abrir(q, `/config/empresas/${EMP}`);
+      await abrir(q, `/plataforma/empresas/${EMP}`);
       await q.screenshot({ path: join(PRINTS, `empresa-${largura}.png`), fullPage: true });
-      await abrir(q, `/config/empresas/${EMP}?aba=integracao`);
+      await abrir(q, `/plataforma/empresas/${EMP}?aba=integracao`);
       await q.screenshot({ path: join(PRINTS, `integracoes-${largura}.png`), fullPage: true });
       await q.locator('section.ligacao[aria-labelledby="h-ligacao-saida"]').screenshot({ path: join(PRINTS, `ligacao-saida-${largura}.png`) });
       await q.locator('section.ligacao[aria-labelledby="h-ligacao-entrada"]').screenshot({ path: join(PRINTS, `ligacao-entrada-${largura}.png`) });
       await q.locator('.envio-fdv').screenshot({ path: join(PRINTS, `dados-enviados-fdv-${largura}.png`) });
-      await abrir(q, '/config/empresas/nova');
+      await abrir(q, '/plataforma/empresas/nova');
       await q.screenshot({ path: join(PRINTS, `empresa-nova-${largura}.png`), fullPage: true });
       await c.close();
     }
@@ -296,9 +296,9 @@ try {
     const celular = await contexto(390, 844);
     const m = await celular.newPage();
     reiniciar();
-    await abrir(m, `/config/empresas/${EMP}`);
+    await abrir(m, `/plataforma/empresas/${EMP}`);
     await m.screenshot({ path: join(PRINTS, 'empresa-390.png'), fullPage: true });
-    await abrir(m, `/config/empresas/${EMP}?aba=integracao`);
+    await abrir(m, `/plataforma/empresas/${EMP}?aba=integracao`);
     await m.screenshot({ path: join(PRINTS, 'integracoes-390.png'), fullPage: true });
     await abrir(m, '/core/usuarios');
     await m.screenshot({ path: join(PRINTS, 'bko-usuarios-390.png'), fullPage: true });

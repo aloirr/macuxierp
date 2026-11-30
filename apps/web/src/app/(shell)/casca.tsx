@@ -27,7 +27,7 @@ export async function Casca({ children }: { children: ReactNode }) {
   const nome = nomeDoTopo(eu.empresa.razao_social, filial.nome);
   const menu = montarMenu(eu.modulos, MANIFESTOS, eu.usuario.perfil);
   // A trilha é do cliente (o layout não renderiza de novo na navegação): o servidor só entrega o menu do perfil e as telas fora dele.
-  const grupos = agruparMenu(menu, eu.usuario.perfil);
+  const grupos = agruparMenu(menu, eu.usuario.perfil, undefined, eu.acesso_config === true);
   const fora = telasForaDoMenu(menu, eu.usuario.perfil);
 
   return (

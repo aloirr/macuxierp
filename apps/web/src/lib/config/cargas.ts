@@ -100,7 +100,7 @@ export function problemaDoArquivo(arquivo: { name: string; size: number }): stri
   return null;
 }
 
-export const baseCargas = (empresaId: string) => `/config/empresas/${encodeURIComponent(empresaId)}/cargas`;
+export const baseCargas = (empresaId: string) => `/plataforma/empresas/${encodeURIComponent(empresaId)}/cargas`;
 export const enderecoModelo = (empresaId: string, c: CadastroCargaPortal) => `${baseCargas(empresaId)}/${c}/modelo`;
 
 export type Enviar = (url: string, init: RequestInit) => Promise<Response>;

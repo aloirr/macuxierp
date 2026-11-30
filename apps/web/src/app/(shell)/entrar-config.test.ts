@@ -19,12 +19,29 @@ beforeAll(async () => { acao = (await import('./entrar-config')).entrarConfigAct
 beforeEach(() => { m.set.mockClear(); m.redirect.mockClear(); m.chamada.mockClear(); m.refresh = 'macuxierp_refresh=r1'; });
 
 describe('C1 (45 A): ação "Configuração" do menu', () => {
-  it('ok: grava o mx_config (Path=/config, prazo da API) e vai ao /config', async () => {
+  it('ok: grava o mx_config (Path=/plataforma, prazo da API) e vai ao /plataforma', async () => {
     m.r = { tipo: 'ok', token: 'tk1', expira_em: new Date(Date.now() + 3_600_000).toISOString() };
-    await expect(acao({})).rejects.toThrow('redirect:/config');
+    await expect(acao({})).rejects.toThrow(/^redirect:\/plataforma$/);
     expect(m.chamada).toHaveBeenCalledWith('macuxierp_refresh=r1');
-    expect(m.set).toHaveBeenCalledWith('mx_config', 'tk1', expect.objectContaining({ path: '/config', httpOnly: true, sameSite: 'strict' }));
+    expect(m.set).toHaveBeenCalledWith('mx_config', 'tk1', expect.objectContaining({ path: '/plataforma', httpOnly: true, sameSite: 'strict' }));
     expect(m.set.mock.calls[0]![2].maxAge).toBeLessThanOrEqual(3600);
+  });
+  it.each([
+    ['empresas', '/plataforma'],
+    ['integracoes', '/plataforma/integracoes/fdv'],
+    ['equipe', '/plataforma/acesso'],
+    ['auditoria', '/plataforma/acesso/auditoria'],
+  ])('destino "%s" (lista fechada) vai a %s', async (chave, rota) => {
+    m.r = { tipo: 'ok', token: 'tk1', expira_em: new Date(Date.now() + 3_600_000).toISOString() };
+    const f = new FormData();
+    f.set('destino', chave);
+    await expect(acao({}, f)).rejects.toThrow(`redirect:${rota}`);
+  });
+  it.each(['https://evil.com/x', '//evil.com', '/config', '/plataforma/empresas/1', '../x', 'constructor', ''])('destino fora da lista (%j) cai em Empresas, nunca na URL recebida', async (valor) => {
+    m.r = { tipo: 'ok', token: 'tk1', expira_em: new Date(Date.now() + 3_600_000).toISOString() };
+    const f = new FormData();
+    f.set('destino', valor);
+    await expect(acao({}, f)).rejects.toThrow(/^redirect:\/plataforma$/);
   });
   it('401 volta ao login; troca pendente vai à troca de senha', async () => {
     m.r = { tipo: 'sessao' };
@@ -35,7 +52,7 @@ describe('C1 (45 A): ação "Configuração" do menu', () => {
   });
   it('sem acesso (403 SEM_ACESSO_CONFIG) leva à página "Acesso indisponível"; indisponível, a FALHA', async () => {
     m.r = { tipo: 'sem_acesso', texto: MENSAGEM_SEM_ACESSO_CONFIG };
-    await expect(acao({})).rejects.toThrow('redirect:/config/acesso-indisponivel');
+    await expect(acao({})).rejects.toThrow('redirect:/plataforma/acesso-indisponivel');
     m.r = { tipo: 'indisponivel' };
     expect((await acao({})).erro).toBe(FALHA);
     expect(m.set).not.toHaveBeenCalled();
