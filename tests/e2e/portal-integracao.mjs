@@ -5,7 +5,7 @@
  * `tests/e2e/bko-cadastro.mjs` (Playwright global por require('playwright'), Chromium já instalado, sem trace).
  * Sem Hub: nenhum worker de pé e o "Testar conexão" não é clicado (nada sai para o FDV).
  * T-0145a (RN-INF-14): a tela tem dois blocos, "Chave da API e status" e "Cadastros" (uma tabela por cadastro: Última carga, Situação
- * Em dia / Com falha / Enviando… / Desligado, Linhas); o histórico de envios mora no "Visualizar log" de cada cadastro, com o "Ver erros"
+ * Em dia / Com erro / Enviando… / Desligado, Linhas); o histórico de envios mora no "Visualizar log" de cada cadastro, com o "Ver erros"
  * por lote na mesma janela. Os lotes fictícios são gravados no banco efêmero da API (`dados.banco`) depois de salvar a chave.
  *
  * Uso: `bash tests/e2e/rodar-portal-integracao.sh [pasta dos prints]` (sobe a API e o next dev), ou à mão:
@@ -191,7 +191,7 @@ const rotasDaApi = () => readFileSync(dados.rotas, 'utf8').split('\n').filter(Bo
 const itemDesabilitado = async (item) => (await item.getAttribute('aria-disabled')) === 'true';
 const fecharMenu = (p) => p.keyboard.press('Escape');
 
-/** Liga ou desliga o cadastro `rotulo` (Produtos por padrão); `esperado` é a Situação da linha depois (T-0145a: Em dia / Com falha / Enviando… / Desligado). */
+/** Liga ou desliga o cadastro `rotulo` (Produtos por padrão); `esperado` é a Situação da linha depois (T-0145a: Em dia / Com erro / Enviando… / Desligado). */
 async function ligarOuDesligar(acao, esperado, rotulo = ROTULO) {
   await (await itemDoMenu(rotulo, acao)).click();
   const dialogo = portal.getByRole('dialog');
@@ -237,7 +237,7 @@ async function bkoConfere(esperado) {
   const selo = await seloDe(bko, ROTULO);
   exigir(selo === esperado, `BKO mostra ${ROTULO} "${selo}", esperado "${esperado}"`);
   const noBko = await selos(bko);
-  // T-0145a: o portal mostra a Situação do cadastro (Em dia / Com falha / Enviando… / Desligado); o BKO segue com Ligado/Desligado.
+  // T-0145a: o portal mostra a Situação do cadastro (Em dia / Com erro / Enviando… / Desligado); o BKO segue com Ligado/Desligado.
   // Só "Desligado" é desligado: qualquer outra Situação do portal é "Ligado" no BKO.
   const noPortal = (await selos(enviados)).map(([r, s]) => [r, s === 'Desligado' ? 'Desligado' : 'Ligado']);
   exigir(noBko.length === 10 && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
@@ -406,10 +406,10 @@ async function semEnviosAoFdv() {
   exigir(!(await portal.locator('body').innerText()).includes('Envios ao Macuxi FDV'), 'sobrou "Envios ao Macuxi FDV" na tela');
 }
 
-/** Situação esperada pela RN-INF-14 (precedência do desenho): Desligado > Com falha (falha atual ou carga com erro) > Enviando… > Em dia. */
+/** Situação esperada pela RN-INF-14 (precedência do desenho): Desligado > Com erro (falha atual ou carga com erro) > Enviando… > Em dia. */
 function situacaoEsperada(ficha, resumo) {
   if (!ficha.ligada) return 'Desligado';
-  if (ficha.falha !== null || (resumo?.com_erro ?? 0) > 0) return 'Com falha';
+  if (ficha.falha !== null || (resumo?.com_erro ?? 0) > 0) return 'Com erro';
   if (ficha.lote_em_voo || resumo?.enviando) return 'Enviando…';
   return 'Em dia';
 }
@@ -453,6 +453,14 @@ async function conferirCadastros(fixos = {}) {
   exigir(rotasDaApi().some((l) => l === `GET ${R.cadastros} 200`), 'a tela não chamou o GET dos cadastros na API');
   return tela;
 }
+
+/** Texto, classes, cor e fundo (calculados) do selo na célula `coluna` da linha `tr` (MC-0219: o tom de erro é o mesmo no cadastro e no log). */
+const estiloDoSelo = (tr, coluna) =>
+  tr.evaluate((el, i) => {
+    const selo = el.children[i]?.querySelector('span') ?? null;
+    const s = selo ? getComputedStyle(selo) : null;
+    return { texto: selo?.textContent?.trim() ?? '', classes: selo?.className ?? '', cor: s?.color ?? null, fundo: s?.backgroundColor ?? null };
+  }, coluna);
 
 /** Abre o "Visualizar log" (primeiro item do "Ações") do cadastro `rotulo` e devolve a janela. */
 async function abrirLog(rotulo) {
@@ -686,14 +694,14 @@ try {
     await print(portal, '02c-portal-cadastros-com-lotes.png');
   });
 
-  await passo('(d1) liga Produtos com confirmação: tela "Com falha" (a última carga tem erro, RN-INF-14) e API só com o produto habilitado e ligado', async () => {
-    await ligarOuDesligar('Ligar', 'Com falha');
+  await passo('(d1) liga Produtos com confirmação: tela "Com erro" (a última carga tem erro, RN-INF-14) e API só com o produto habilitado e ligado', async () => {
+    await ligarOuDesligar('Ligar', 'Com erro');
     const api = await apiPortal();
     exigir(api.entidades_habilitadas.join(',') === ENTIDADE, `habilitadas: ${api.entidades_habilitadas.join(',')}`);
     exigir(ligadaNa(api) === true, `API do portal: ${ENTIDADE} ligada=${ligadaNa(api)}`);
     exigir(api.cadastros.filter((c) => c.ligada).length === 1, `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
     await portal.reload();
-    exigir((await seloDe(enviados, ROTULO)) === 'Com falha', 'depois de recarregar, Produtos não está "Com falha"');
+    exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'depois de recarregar, Produtos não está "Com erro"');
     await htmlSemChave(portal, '/config depois de ligar');
     await print(portal, '03-portal-produtos-ligado.png');
   });
@@ -732,7 +740,7 @@ try {
     let novas = [];
     for (let i = 0; i < 20 && novas.length === 0; i++, await portal.waitForTimeout(250)) novas = rotasDaApi().slice(antes).filter((l) => l.startsWith(`POST ${dados.portal.cargaCompleta} `));
     exigir(novas.length === 1 && /\s2\d\d$/.test(novas[0]), `POST ${dados.portal.cargaCompleta} na API: ${novas.join(' ; ') || 'nenhum'}`);
-    exigir((await seloDe(enviados, ROTULO)) === 'Com falha', 'Produtos deixou de estar "Com falha" depois do reenvio');
+    exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'Produtos deixou de estar "Com erro" depois do reenvio');
     await htmlSemChave(portal, '/config depois do reenvio');
     await print(portal, '03c-portal-reenvio-pedido.png');
   });
@@ -745,11 +753,20 @@ try {
   await passo('(d1d) T-0145a: "Visualizar log" é o 1º item do Ações; o log de Produtos e o de Clientes têm os lotes da API e da massa, "Ver erros" só no lote com erro, que troca a mesma janela para Registro · Campo · Erro (documento mascarado) e volta ao log', async () => {
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Com falha', linhas: '47 de 50', lotes: '1 lote' } });
+    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' } });
+    // MC-0219: o "Com erro" do cadastro e o do log são o mesmo selo de erro (classe e cor); o com_erro > 0 do log, no vermelho do erro.
+    const seloCadastro = await estiloDoSelo(enviados.getByRole('table', { name: 'Cadastros', exact: true }).locator('tbody tr').filter({ hasText: ROTULO }).first(), 2);
     let { janela } = await conferirLog(ROTULO, ENTIDADE, [
       { lote: 'P2', registros: 50, comErro: 3 },
       { lote: 'P1', registros: 120, comErro: 0 },
     ]);
+    const linhasDoLog = janela.getByRole('table', { name: 'Envios recentes' }).locator('tbody tr');
+    const seloLog = await estiloDoSelo(linhasDoLog.first(), 1);
+    exigir(seloCadastro.texto === 'Com erro' && seloLog.texto === 'Com erro', `textos dos selos: cadastro "${seloCadastro.texto}", log "${seloLog.texto}"`);
+    exigir(seloCadastro.classes.includes('selo-erro') && seloLog.classes.includes('selo-erro'), `classe do selo "Com erro": cadastro "${seloCadastro.classes}", log "${seloLog.classes}"`);
+    exigir(seloCadastro.cor === seloLog.cor && seloCadastro.fundo === seloLog.fundo, `cor do selo "Com erro": cadastro ${seloCadastro.cor}/${seloCadastro.fundo} × log ${seloLog.cor}/${seloLog.fundo}`);
+    const numeros = await linhasDoLog.evaluateAll((trs) => trs.map((tr) => { const el = tr.children[4]?.querySelector('.erro-numero'); return el ? getComputedStyle(el).color : null; }));
+    exigir(numeros[0] === seloLog.cor && numeros[1] === null, `com_erro do log: P2 ${numeros[0]} (esperado ${seloLog.cor}, vermelho do erro), P1 ${numeros[1]} (esperado sem destaque)`);
     await print(portal, '03d-portal-visualizar-log.png');
     await conferirVerErros(janela, ROTULO, LOTES.P2, REGISTROS_P2, () => print(portal, '03e-portal-ver-erros.png'));
     await fecharJanela(janela);
@@ -768,7 +785,7 @@ try {
   await passo('(p) T-0145a: prints 1366 e 390 (tela, Visualizar log e Ver erros) sem texto proibido nem rolagem horizontal', async () => {
     // Em 390 o menu lateral vira gaveta: a tela é aberta pela URL da empresa (já conferida pelo menu em abrirFdv), sem o menu.
     // O print sai antes da conferência (o defeito fica no print); os defeitos se juntam e o passo cai no fim, com o que transborda.
-    // Os 4 estados no print da tela (massa fictícia): Produtos "Com falha" (P2), Vendedores "Em dia" (lote limpo), Estoque "Enviando…"
+    // Os 4 estados no print da tela (massa fictícia): Produtos "Com erro" (P2), Vendedores "Em dia" (lote limpo), Estoque "Enviando…"
     // (lote em voo) e o resto "Desligado". Vendedores e Estoque são desligados no fim, para os passos seguintes seguirem como antes.
     await gravarLote('V1', 'vendedor', 25, 8, 0);
     await gravarLote('E1', 'estoque', 0, 40, 0, 'enviando');
@@ -776,8 +793,8 @@ try {
     await abrirFdv();
     await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
     await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
-    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com falha', linhas: '47 de 50', lotes: '1 lote' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote' } });
-    for (const s of ['Em dia', 'Com falha', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
+    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote' } });
+    for (const s of ['Em dia', 'Com erro', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
     const defeitos = [];
     const conferir = async (onde) => {
       try {
@@ -825,7 +842,7 @@ try {
   });
 
   await passo('(d1e) T-0145a: carga nova sem erro deixa Produtos "Em dia"; um lote em voo, "Enviando…"; concluído, "Em dia" com os dois lotes na carga', async () => {
-    // A carga nova corrigiu os registros do P2: os erros dele ficam resolvidos (erro aberto é falha atual e mantém "Com falha").
+    // A carga nova corrigiu os registros do P2: os erros dele ficam resolvidos (erro aberto é falha atual e mantém "Com erro").
     await noBanco(`UPDATE integracao_fdv.lote_erro SET resolvido_em = now(), resolvido_no_lote_envio_id = $2 WHERE lote_envio_id = $1`, [LOTES.P2, await gravarLote('P3', 'produto', 0, 10, 0)]);
     await portal.reload();
     await abrirFdv();
