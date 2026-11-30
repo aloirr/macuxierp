@@ -1,5 +1,5 @@
 /**
- * Rotas `/v1/integracao-fdv`, só leitura (RF-INF-04; ADR 0013 seção 6). Perfil, tenant e licença do módulo são checados pela API
+ * Rotas `/v1/integracao-fdv`, de leitura (RF-INF-04; ADR 0013 seção 6) e os parâmetros por seção (T-0152, `parametros.ts`). Perfil, tenant e licença do módulo são checados pela API
  * antes do `executar` (RN-CORE-02; sem licença, 403 `MODULO_INATIVO`). Sempre `tenant_id` explícito, sem `SELECT *`; a `credencial`
  * nunca lê `chave_cifrada`.
  *
@@ -19,6 +19,7 @@ import { MAXIMO_LINHAS_CSV, contarClientesRecebidos, lerLinhasClientesRecebidos,
 import { entidadeDaRota, lerInsumosLog } from './operacao';
 import { lerLigacoes } from './ligacoes';
 import { lerMonitor,listarErrosDoLote, listarLotes, loteExiste } from './monitor';
+import { criarRotasParametros } from './parametros';
 import { lerStatus } from './status';
 
 const Uuid = z.string().uuid();
@@ -142,5 +143,7 @@ export function criarRotas(): RotaModulo[] {
         return { corpo: await listarErrosDoLote(c.tx, tenant(c), id, e.consulta as { cursor?: string; limite: number }) };
       },
     }),
+    // T-0152 (ADR 0026): `GET|PUT /parametros/integracao` e `/parametros/fiscal`, só do administrador (`integracao-fdv.parametro.gerir`).
+    ...criarRotasParametros(),
   ];
 }

@@ -159,11 +159,17 @@ describe.skipIf(!PG_DISPONIVEL)('T-0151: hierarquia e carteira entre tenants (RN
 
     beforeAll(async () => {
       for (const k of ['A', 'B'] as const) ambiente[k] = criarAmbiente(plugin(k).p, new Date('2026-11-30T15:00:00Z'), transacaoDe(plugin(k).banco, api.t[k]));
-      // A projeção do vendedor (o cadastros.vendedor do usuário) ainda não é ligada pelo apps/api: grava pelo cadastro, com o usuario_id.
+      // O vendedor do cadastros do usuário: com a projeção ligada no apps/api (#1202, ADR 0025 §5.2) ele já existe desde a gravação
+      // do usuário e o POST dá 409; sem ela, grava pelo cadastro, com o usuario_id. Nos dois casos, o id sai do cadastro real.
       const vend = async (k: T, codigo: string, nome: string, usuario_id: string) => {
         const r = await ambiente[k].chamar('POST', '/vendedores', { sessao: sessaoDe('administrador'), corpo: { codigo, nome, filial_id: filial[k], usuario_id } });
-        expect(r.status, JSON.stringify(r.corpo)).toBe(201);
-        return (r.corpo as { id: string }).id;
+        if (r.status === 201) return (r.corpo as { id: string }).id;
+        expect(r.status, JSON.stringify(r.corpo)).toBe(409);
+        const l = await ambiente[k].chamar('GET', '/vendedores', { sessao: sessaoDe('administrador'), consulta: { limite: '200' } });
+        expect(l.status, JSON.stringify(l.corpo)).toBe(200);
+        const achado = (l.corpo as { itens: { id: string; usuario_id: string | null }[] }).itens.find((i) => i.usuario_id === usuario_id);
+        expect(achado, `vendedor projetado do usuário ${usuario_id}`).toBeDefined();
+        return achado!.id;
       };
       const vV = await vend('A', 'V1', 'Vendedor Rio Negro ficticio', u.V);
       await vend('A', 'V2', 'Vendedora Parintins ficticia', u.V2);

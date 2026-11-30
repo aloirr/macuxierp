@@ -8,13 +8,13 @@ import { randomUUID } from 'node:crypto';
 import { erros, type DadosAuditoria, type Perfil, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento } from '@macuxierp/cadastros/contracts';
 import {
-  ClienteRetrato, Pedido, ProdutoRetrato,
+  ClienteRetrato, ParametrosVendasEPedido, Pedido, ProdutoRetrato,
   type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type PedidoFdvEntrada,
   type PedidoManualEntrada, type Pendencia, type PendenciaDetalhada, type ProdutoParaPedido, type RecusarEntrada, type ResultadoRecebimentoFdv,
   type StatusPedido,
 } from '../contracts';
 import {
-  avaliarPedidoDetalhado, avaliarPrazo, regravarRetratoHierarquia, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, possiveis, totalItem, totalPedido, TEXTO_PRAZO, travaCliente,
+  avaliarPedidoDetalhado, avaliarPrazo, regravarRetratoHierarquia, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, totalPedido, TEXTO_PRAZO, travaCliente,
   validarTransicao, verificarFracaoDosItens, verificarItens, violacao, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
@@ -178,8 +178,11 @@ export function criarServico(deps: Dependencias) {
       const v = valores.get(chavePendencia(x));
       return { ...x, esperado: v?.esperado ?? null, informado: v?.informado ?? null };
     });
+    const { prefixo } = ParametrosVendasEPedido.pick({ prefixo: true }).catch({ prefixo: '' }).parse(await repo.lerParametrosVendas());
     return Pedido.parse({
       ...p,
+      // RN-PED-08: o prefixo só enfeita a exibição; sem prefixo gravado o campo nem sai (resposta de hoje).
+      ...(prefixo ? { numero_exibicao: numeroParaExibicao(p.numero, prefixo) } : {}),
       pedido_uuid: p.origem === 'fdv' ? p.external_id : null,
       itens: p.itens,
       pendencias,

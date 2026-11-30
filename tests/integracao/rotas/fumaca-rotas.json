@@ -11,6 +11,30 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id/historico",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id/resumo",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/cadastros/clientes",
       "area": "bko"
     },
@@ -214,6 +238,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/core/licencas/exportar",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/core/notificacoes",
       "area": "bko"
     },
     {
@@ -822,6 +851,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/equipe/auditoria",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/notificacoes",
       "area": "plataforma"
     }
   ]

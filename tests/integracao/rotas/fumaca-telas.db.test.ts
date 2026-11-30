@@ -26,7 +26,7 @@ import { clienteValido, filialValida, produtoValido } from '../../../modules/cad
 import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
 import { urlDaConfiguracaoDaFilial, urlDoDanfe, urlDoXml } from '../../../modules/faturamento/web/index';
 import { apiItensPreco } from '../../../modules/cadastros/web/index';
-import { ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
+import { ROTAS_NOTIFICACOES, ROTAS_USUARIOS_CONFIG } from '../../../modules/core/contracts/index';
 import { ROTAS_CARTEIRA } from '../../../modules/cadastros/contracts/index';
 import { API_REGRA } from '../../../apps/web/src/lib/telas/fiscal';
 import { PAGINAS_REGISTRADAS } from '../../../apps/web/src/lib/paginas';
@@ -249,6 +249,10 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'usuário aberto na janela (GET /v1/core/usuarios/:id, T-0151)', caminho: '/v1/core/usuarios/:id' },
   { origem: 'superiores válidos do usuário (RN-CORE-43, T-0151)', caminho: '/v1/core/usuarios/:id/superiores-validos' },
   { origem: 'histórico do superior do usuário (RN-CORE-43, T-0151)', caminho: '/v1/core/usuarios/:id/historico-superior' },
+  // T-0153: o sino do BKO e a tela Notificações do /config leem do contrato (a API já está no main). Vêm daqui, e não só da
+  // varredura, para o fumaca-rotas.json ser o mesmo antes e depois do PR do shell (engenheiro-apps).
+  { origem: 'sino e lista de notificações do BKO (ROTAS_NOTIFICACOES.listar, T-0153)', caminho: ROTAS_NOTIFICACOES.listar.caminho },
+  { origem: 'publicações de notificação do /config (ROTAS_NOTIFICACOES.publicacoes, T-0153)', caminho: ROTAS_NOTIFICACOES.publicacoes.caminho },
 ];
 
 /**
@@ -257,17 +261,6 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
  * ainda os chamar, continuam na fumaça da API real abaixo (a lista `CASOS` vem da varredura de agora).
  */
 const OPCIONAIS_EQUIPE: ReadonlySet<string> = new Set(['/v1/cadastros/vendedores', '/v1/cadastros/vendedores/:id', '/v1/cadastros/vendedores/exportar']);
-
-/**
- * T-0151, DEFEITO ABERTO (recado ao engenheiro-software): o `montarModulos` do apps/api (apps/api/src/modulos.ts,
- * `dependenciasCadastros`) não liga a `PortaHierarquia` do core ao cadastros, e as rotas da carteira respondem 503
- * `INDISPONIVEL` "Hierarquia de usuários" na API de produção (modules/cadastros/api/carteira.ts). A rota EXISTE (não é o 404
- * genérico); só este 503, com esta mensagem e nestas rotas, é aceito aqui, e as rotas ficam fora do JSON da fumaça de produção
- * até a porta ser ligada. Ligada a porta, tire as rotas deste conjunto (o teste `porta da hierarquia` abaixo avisa).
- */
-const PENDENTES_PORTA_HIERARQUIA: ReadonlySet<string> = new Set([ROTAS_CARTEIRA.listar, ROTAS_CARTEIRA.resumo, ROTAS_CARTEIRA.historico].map((c) => c.replace(/:[a-z_]*id\b/g, ':id')));
-const ehPortaDaHierarquiaDesligada = (status: number, corpo: string): boolean =>
-  status === 503 && /"codigo":"INDISPONIVEL"/.test(corpo) && corpo.includes('Hierarquia de usuários');
 
 // ---------------------------------------------------------------- 3. a lista
 
@@ -308,7 +301,7 @@ function origemDe(caminho: string): Origem | undefined {
   if (CAMINHOS.has(lista)) return { tipo: 'lista', de: `GET ${lista}`, campo: 'itens[0].id' };
   return { tipo: 'ficticio' };
 }
-const ROTAS_DO_JSON = CASOS.filter(({ caminho }) => !OPCIONAIS_EQUIPE.has(caminho) && !PENDENTES_PORTA_HIERARQUIA.has(caminho)).map(({ caminho }) => {
+const ROTAS_DO_JSON = CASOS.filter(({ caminho }) => !OPCIONAIS_EQUIPE.has(caminho)).map(({ caminho }) => {
   const origem = origemDe(caminho);
   return {
     metodo: 'GET',
@@ -414,7 +407,6 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
     expect(Array.isArray(r.json<{ itens: unknown }>().itens), r.body).toBe(true);
   });
 
-  const desligadas: string[] = [];
   /**
    * T-0150: o seletor com busca e o rótulo por id mandam query que a lista sem query não prova (`?busca=&limite=20` e `?ids=a,b&limite=N`).
    * As URLs saem das funções do próprio web (caminhoDaBusca, caminhosPorIds), sobre as fontes com busca das telas: a referência é o
@@ -458,14 +450,6 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
     const url = preencher(caminho);
     const r = await get(url);
     expect(ehRotaInexistente(r.statusCode, r.body), `GET ${url}: rota inexistente na API (${r.body})`).toBe(false);
-    if (PENDENTES_PORTA_HIERARQUIA.has(caminho) && ehPortaDaHierarquiaDesligada(r.statusCode, r.body)) {
-      desligadas.push(caminho);
-      return;
-    }
     expect(r.statusCode, `GET ${url}: ${r.body}`).toBeLessThan(500);
-  });
-  it('T-0151: porta da hierarquia no apps/api (pendente: só as rotas da carteira podem dar o 503 dela; ligada, o conjunto esvazia)', () => {
-    for (const c of desligadas) expect(PENDENTES_PORTA_HIERARQUIA.has(c), c).toBe(true);
-    if (desligadas.length === 0) console.warn('[T-0151] a porta da hierarquia está ligada: tire as rotas de PENDENTES_PORTA_HIERARQUIA e regenere o JSON.');
   });
 });

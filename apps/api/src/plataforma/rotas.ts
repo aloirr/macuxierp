@@ -54,6 +54,7 @@ import {
   type Transacao,
   transacaoComPrazo,
 } from '@macuxierp/platform-sdk';
+import { bancoComTransacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ConfigAuth } from '../auth/servico';
 import { opcoesCookieSessao } from '../auth/apoio-login';
@@ -328,7 +329,8 @@ async function executarPorEtapa(
     sessao: p.sessao,
     banco: comRetentativaEmDeadlock(c.banco, req.log),
     // Montagem garante o bancoTenant quando há rota por etapa.
-    bancoTenant: c.bancoTenant!,
+    // A etapa de tenant vira a transação corrente (ADR 0025 §5: a porta da hierarquia na carga do portal).
+    bancoTenant: bancoComTransacaoCorrente(c.bancoTenant!, { request_id: req.id, agora: p.agora }),
     tenantDaRota: e.params.id ?? '',
     request_id: req.id,
     agora: p.agora,

@@ -352,7 +352,8 @@ describe.skipIf(!PG_DISPONIVEL)('pedidos do FDV no PostgreSQL real', () => {
         return evento(A, 'pedido.pedido.faturado@1', uuid, real);
       };
       const corpoDe = async (uuid: string) => (await adm(`SELECT corpo FROM integracao_fdv.retorno_enviado WHERE tenant_id = $1 AND pedido_uuid = $2 AND status = 'faturado_total'`, [A, uuid])).map((l) => l.corpo);
-      const ligado = criarConsumidorRetornoPedido({ log: d.log, relogio, bandeiraStIpi: () => true });
+      // T-0152: a bandeira é o parâmetro `fiscal.envia_st_ipi` (Parâmetros › Fiscal), lido na hora, por tenant; sem linha = desligado.
+      const ligarStIpi = (tenant: string) => adm(`INSERT INTO integracao_fdv.parametro (tenant_id, chave, valor) VALUES ($1, 'fiscal.envia_st_ipi', 'true'::jsonb)`, [tenant]);
 
       const desl = await pedidoEntregue(A);
       await aplicar(A, evento(A, 'pedido.pedido.recebido@1', desl));
@@ -362,8 +363,9 @@ describe.skipIf(!PG_DISPONIVEL)('pedidos do FDV no PostgreSQL real', () => {
 
       const lig = await pedidoEntregue(A);
       await aplicar(A, evento(A, 'pedido.pedido.recebido@1', lig));
-      await banco.comTenant(A, (tx) => ligado.tratar(fat(lig, true), tx));
-      await banco.comTenant(A, (tx) => ligado.tratar(fat(lig, true), tx)); // reenvio do mesmo evento
+      await ligarStIpi(A);
+      await aplicar(A, fat(lig, true));
+      await aplicar(A, fat(lig, true)); // reenvio do mesmo evento
       const c1 = await corpoDe(lig);
       expect(c1).toHaveLength(1);
       expect(c1[0].itens_faturados[0]).toMatchObject({ v_icms_st_cents: 360, v_ipi_cents: 500 });
@@ -372,9 +374,17 @@ describe.skipIf(!PG_DISPONIVEL)('pedidos do FDV no PostgreSQL real', () => {
       // reenvio sem os dados antigos, ligada: campo omitido (nunca 0); o hash difere do corpo com dados, sem colisão
       const sem = await pedidoEntregue(A);
       await aplicar(A, evento(A, 'pedido.pedido.recebido@1', sem));
-      await banco.comTenant(A, (tx) => ligado.tratar(fat(sem, false), tx));
+      await aplicar(A, fat(sem, false));
       const [c2] = await corpoDe(sem);
       expect(JSON.stringify(c2)).not.toMatch(/v_icms_st_cents|v_ipi_cents/);
+
+      // Desligar o parâmetro volta ao padrão no retorno seguinte (sem cache entre pedidos).
+      await adm(`UPDATE integracao_fdv.parametro SET valor = 'false'::jsonb WHERE tenant_id = $1 AND chave = 'fiscal.envia_st_ipi'`, [A]);
+      const desligado = await pedidoEntregue(A);
+      await aplicar(A, evento(A, 'pedido.pedido.recebido@1', desligado));
+      await aplicar(A, fat(desligado, true));
+      expect(JSON.stringify((await corpoDe(desligado))[0])).not.toMatch(/v_icms_st_cents|v_ipi_cents/);
+      await adm(`DELETE FROM integracao_fdv.parametro WHERE tenant_id = $1`, [A]);
     });
 
     it('RN-FAT-04/M7: faturado@1 de homologação com conta_como_real true (nota simulada) grava o retorno com número e série', async () => {
