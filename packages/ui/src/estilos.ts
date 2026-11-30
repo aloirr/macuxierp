@@ -148,6 +148,53 @@ function cssMenuAcoes(): string {
   );
 }
 
+/**
+ * Janela de cadastro (T-0147, "SIM-JANELA aprovado"; docs/design/janela-cadastro.md): classes `.mx-janela-*` usadas pelo `Dialogo` com `tamanho`.
+ * Está no CSS (e não inline) porque a tela cheia no celular depende de media query. O véu começa abaixo do topo do shell (48 px; 52 px no celular).
+ */
+function cssJanela(): string {
+  const raiz = { ...texto('texto'), boxSizing: 'border-box', background: cor('branco'), display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', maxWidth: '100%', maxHeight: '88vh', borderRadius: 'var(--mx-medida-canto-cartao)', boxShadow: 'var(--mx-sombra-janela)' } as CSSProperties;
+  const veu = { position: 'fixed', top: 48, right: 0, bottom: 0, left: 0, zIndex: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 16px', boxSizing: 'border-box', background: 'var(--mx-cor-veu)' } as CSSProperties;
+  const cab = { display: 'flex', alignItems: 'center', gap: espaco.md, padding: '0 12px 0 20px', minHeight: 56, flex: 'none', borderBottom: `1px solid ${cor('bordaTabela')}` } as CSSProperties;
+  const titulo = { ...texto('titulo-dialogo', 'titulo'), color: cor('azulNoite'), margin: 0, flex: 1, minWidth: 0, lineHeight: 1.25 } as CSSProperties;
+  const controle = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent', color: cor('grafite'), font: 'inherit', flex: 'none', cursor: 'pointer', borderRadius: 'var(--mx-medida-canto-controle)' } as CSSProperties;
+  const corpo = { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '16px 20px', display: 'grid', gap: espaco.lg, alignContent: 'start' } as CSSProperties;
+  const rodape = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: espaco.sm, padding: '12px 20px', flex: 'none', borderTop: `1px solid ${cor('bordaCinza')}`, background: cor('branco'), boxShadow: 'var(--mx-sombra-rodape)' } as CSSProperties;
+  const celular = [
+    regraCss('.mx-janela-veu', { top: 52, display: 'block', padding: 0, background: cor('branco') }),
+    regraCss('.mx-janela, .mx-janela-media, .mx-janela-grande', { width: '100%', height: '100%', maxHeight: 'none', borderRadius: 0, boxShadow: 'none' }),
+    regraCss('.mx-janela-cab', { padding: '0 8px 0 4px', gap: 4 }),
+    regraCss('.mx-janela-x', { display: 'none' }),
+    regraCss('.mx-janela-voltar', { display: 'inline-flex', minHeight: 44, padding: '0 12px' }),
+    regraCss('.mx-janela-corpo', { padding: '16px' }),
+    regraCss('.mx-janela-rodape', { padding: '12px 16px' }),
+    // MC-0217: os botões do rodapé também têm alvo de 44 px no celular (min-height vence a altura de 34 px).
+    regraCss('.mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo', { minHeight: 44 }),
+  ]
+    .join('')
+    .trimEnd()
+    .split('\n')
+    .map((l) => `  ${l}`)
+    .join('\n');
+  return (
+    regraCss('.mx-janela-veu', veu) +
+    regraCss('.mx-janela', raiz) +
+    regraCss('.mx-janela-media', { width: 'var(--mx-janela-media)' }) +
+    regraCss('.mx-janela-grande', { width: 'var(--mx-janela-grande)' }) +
+    `@supports (height: 100dvh) {\n${regraCss('.mx-janela', { maxHeight: '88dvh' }).trimEnd().split('\n').map((l) => `  ${l}`).join('\n')}\n}\n` +
+    regraCss('.mx-janela-cab', cab) +
+    regraCss('.mx-janela-titulo', titulo) +
+    regraCss('.mx-janela-x, .mx-janela-voltar', controle) +
+    regraCss('.mx-janela-x', { width: 36, height: 36, fontSize: 18 }) +
+    regraCss('.mx-janela-voltar', { ...texto('texto', 'medio'), display: 'none', padding: '0 8px' }) +
+    regraCss('.mx-janela-x:hover, .mx-janela-voltar:hover', { background: cor('nevoa') }) +
+    regraCss('.mx-janela-x:focus-visible, .mx-janela-voltar:focus-visible', focoVisivel) +
+    regraCss('.mx-janela-corpo', corpo) +
+    regraCss('.mx-janela-rodape', rodape) +
+    `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n`
+  );
+}
+
 /** Conteúdo de `botoes.css` (classes `.mx-botao` e `.mx-botao-secundario` para o shell), dos mesmos objetos acima. */
 export function gerarCssBotoes(): string {
   return (
@@ -171,7 +218,8 @@ export function gerarCssBotoes(): string {
     regraCss('h1', { color: cor('azulNoite') }) +
     regraCss('.mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled, .mx-botao[aria-disabled="true"], .mx-botao-secundario[aria-disabled="true"], .mx-botao-destrutivo[aria-disabled="true"]', desabilitadoEstilo(true)) +
     regraCss('.mx-checkbox:disabled, .mx-radio:disabled', desabilitadoEstilo(true)) +
-    cssMenuAcoes()
+    cssMenuAcoes() +
+    cssJanela()
   );
 }
 

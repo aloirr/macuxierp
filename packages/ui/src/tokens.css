@@ -59,5 +59,12 @@
   --mx-medida-altura-campo: 34px;
   --mx-medida-altura-linha-tabela: 36px;
   --mx-medida-canto-cartao: 8px;
+  --mx-medida-canto-controle: 6px;
   --mx-letras-caixa-alta: .04em;
+  --mx-janela-media: 640px;
+  --mx-janela-grande: 960px;
+  --mx-cor-veu: rgba(22,32,42,0.45);
+  --mx-sombra-janela: 0 12px 40px rgba(22,32,42,0.35);
+  --mx-sombra-flutuante: 0 6px 16px rgba(22,32,42,0.18);
+  --mx-sombra-rodape: 0 -4px 12px rgba(22,32,42,0.06);
 }
