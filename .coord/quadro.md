@@ -2,6 +2,7 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada). Horários de Manaus.
 > Fase atual: **v0.3.33 em produção** desde 13h13 de 28/11 (Manaus): liberar run 46167655975 verde na 1ª tentativa (suíte e os 7 e2e), aprovar runs 46168811853 e 46168833585, publicar run 46168869560, SHA 13fb1c8. Suíte completa da sessão no mesmo SHA: pacotes 6470/0, tests/ 2045/0, scripts 366/0, render 63/0, db sem superusuário 757/0; os 7 e2e da sessão verdes. Fila prevista para a v0.3.34 no fechamento de 28/11: T-0140-B e as RD da seção "28/11 — v0.3.33".
+> **30/11, 11h09 (Manaus): v0.3.35 em fechamento** com T-0140-B, T-0141 e T-0142 (ver "30/11 — v0.3.35" em Próximos lotes). A fila da v0.3.34 (T-0140-B) sai junto, na v0.3.35. Fila da v0.3.36: T-0143 e T-0145, depois a T-0144. v0.3.37: T-0146, urgente.
 > Empresa piloto: **thathyany** (R-20261120-231848-gerente-projetos). Biblioteca NF-e: ADR 0002 opção A (R-20261120-231934-gerente-projetos).
 
 | Tarefa | Título | Fase | Dono | Status | Onde |
@@ -64,7 +65,7 @@
 | [T-0058](tarefas/T-0058.md) | Carga de cadastros no /config (v0.3.5) e zerar dados por cadastro (RN-CAD-10, v0.3.6) | v0.3.5 / v0.3.6 | engenheiro-software | em_andamento | aba Cargas aprovada pelo Alexandre (R-20261123-145001 e 145123, recados anexos/T-0058); #396 → 1eb4f60 (contrato), #401 → e1cdaf4 (componentes ui), #402 → d3ffc97 (Zod do zerar); carga síncrona (3 tx); v0.3.5: banco 0040, API do engenheiro, cadastros e apps; v0.3.6: banco-b 0041–0043, cadastros-b (zerar + desconto), integracao-fdv (ligar um por um), apps (zerar) |
 | [T-0057](tarefas/T-0057.md) | Cenário B: entrada de dados (API /entrada/v1 + Conector) e VM de teste | v0.3.11 | engenheiro-software | em_andamento | desenho na ADR 0014 (#400 → 1767f33; versões #403 → 71fb8f8; emenda #436 → 5c67376); roteiro da VM #387 e #398 → 04537c9 (Claude Code com Remote Control, MERGE, Express); migração 0045 reservada; hub-v1 no SDK em revisão; PR de governança listado na ADR §10; "cenário B = v0.3.11" entrou na ADR 0014 pelo #480 |
 | [T-0059](tarefas/T-0059.md) | Pré-cadastro de cliente FDV → ERP (validação, recusa no BKO, retorno ao FDV) | v0.3.12 | modulo-integracao-fdv | em_revisao | itens 4–6 respondidos pelo FDV (recados 28dcd4b); itens 1–3 no FDV v1.0.29 |
-| [T-0060](tarefas/T-0060.md) | Produto genérico: núcleo, relações, atributos, embalagem (RN-CAD-12), obrigatoriedade (RN-CAD-14) e carga BAP | depois da v0.3.9 | modulo-cadastros | aberta | revista 23/11 à tarde; lado ERP da T-0055 entra aqui; CEST só com ST (ADR 0015) junto |
+| [T-0060](tarefas/T-0060.md) | Produto genérico: núcleo, relações, atributos, embalagem (RN-CAD-12), obrigatoriedade (RN-CAD-14) e carga BAP | depois da v0.3.9 | modulo-cadastros | aberta | revista 23/11 à tarde; lado ERP da T-0055 entra aqui; CEST só com ST (ADR 0015) junto; a fatia do catálogo (catalogo_no, referência, oferece junto) passou para a T-0146 em 30/11/2026 |
 | [T-0061](tarefas/T-0061.md) | Carga completa em andamento: a parte final vazia não pode ir ao Hub | v0.3.6 | modulo-integracao-fdv | aberta | 🟡 do #391; reenviar o último registro ativo como parte final |
 | T-0062 | Cadastro bloqueado em todos os cadastros (RN-CAD-13), pedido do FDV em análise com o consumidor de desbloqueio | depois do pré-cadastro (número a confirmar) | engenheiro-software | aberta | Alexandre R-20261123-145514 e 150400; ADR 0016; ~22h40 de trabalho, caminho crítico ~17h |
 | T-0073 | Timeout "onTaskUpdate" do vitest no pacote db (cede o event loop depois de cada teste) | v0.3.8 | banco-dados | concluida | #467 → 47e6cad; publicada na v0.3.8 (23/11 22h33); causa raiz do spawnSync segue para a v0.4 |
@@ -132,6 +133,13 @@
 | T-0138 | Menu lateral em acordeão, igual ao do FDV: grupos com > fechado e ⌄ aberto e o grupo da tela atual aberto, no BKO e na Config; esconder a barra inteira é opcional | v0.3.32 | engenheiro-apps | pronta (no main, 28/11) | #998 (decisão 138 A) |
 | T-0139 | Botão do perfil do usuário no topo, à direita | v0.3.32 | engenheiro-apps | pronta (no main, 28/11) | #1010 (decisão 139 A); e-mail no Meu perfil fica para a v0.3.33 |
 | T-0140 | /config no formato padrão do ERP: menu lateral por perfil; Empresas com a aba "Integração" só com o Sistema do cliente → ERP; Integrações > Macuxi FDV > Integração com todo o lado FDV; Acesso com Usuários, Perfis e Auditoria da equipe Macuxi ERP. Absorve o "menu que some no /config" (133 B) | v0.3.33 | engenheiro-apps | backlog | decisão 141 B; desenho no #987; absorve os 🟡 da v0.3.32 (lista em .coord/quadro.md, 28/11) |
+| T-0140-B | /config > Acesso: gestão da equipe Macuxi ERP (perfis, criar, editar, situação e auditoria), com plataforma.acesso na rota e na página | v0.3.35 | engenheiro-software | concluida | #1084 (0093), #1090 (API), #1091 (tela), #1092 (testes integrados e e2e); 🟡 para o lote seguinte em "30/11 — v0.3.35" e em docs/backlog.md |
+| [T-0141](tarefas/T-0141.md) | Sessão expira por inatividade no BKO e no /config: 1 h sem uso; máximo de 12 h no BKO e 8 h no /config; aviso 2 min antes com "Continuar" (RN-CORE-41, ADR 0023) | v0.3.35 | engenheiro-software | pronta (no main, 30/11) | #1094 (SDK e ADR 0023), #1095 (banco 0094), #1097 (API), #1098 (testes de rotas), #1096 (tela) e #1103 (testes de caminhos, `nuvem/T-0141-testes-caminhos-sessao`) |
+| [T-0142](tarefas/T-0142.md) | Menu lateral do BKO todo em grupos, Empresa no topo e "Macuxi FDV" no menu e no título (M1 a, M2 sim, M3 sim) | v0.3.35 | engenheiro-apps | concluida | #1088, #1089 |
+| [T-0143](tarefas/T-0143.md) | "Copiar chave" nas chaves de integração do /config, com confirmação de senha e chave guardada cifrada (K1 sim, K2 a; RN-CORE-42, ADR 0024, migração 0095) | v0.3.36 (V1 b) | engenheiro-software | aberta | componente #1093 já no main; ~724 min (dono + 15%) |
+| [T-0144](tarefas/T-0144.md) | Escala visual do FDV no ERP (P1 a), com tabelas compactas; regra 12 no FDV aos poucos (P2 sim) | v0.3.36, depois da T-0143 | designer-ux | aberta | P3 (@macuxi/comum) no backlog |
+| [T-0145](tarefas/T-0145.md) | Log da integração (SIM-LOG aprovado, L2 a) e correção RN-CAD-04 (NCM/CEST) × RN-FIS-02 (PIS/COFINS) | v0.3.36 | modulo-integracao-fdv | aberta | ~536 min (dono + 15%) |
+| [T-0146](tarefas/T-0146.md) | Catálogo no cadastro de produto até o FDV (árvore, aplicação, referência cruzada, oferece junto) | v0.3.37 (urgente) | modulo-cadastros | em_andamento | C1 a / C2 a / C3 a; no main: #1101 (SDK) e #1102 (simulação); migração 0096; RN-CAD-18 a 20 |
 | [T-0055](tarefas/T-0055.md) | Catálogo: atributos por empresa e compatibilidade por veículo (FDV e ERP; nova versão de produto no Hub + ADR) | backlog | engenheiro-software | backlog | "BACKLOG" do Alexandre (23/11 ~12h20, pelo PO); sem data, depois da v0.3.4 e da T-0054; o lado do FDV vai ao PO do FDV |
 | T-0079 | Cadeia ICP-Brasil obrigatória para o A1 em produção | backlog | engenheiro-software | backlog | "BACKLOG" do Alexandre (23/11 22h17, pelo PO); proposta (C) da brecha do A1 autoassinado aceito no upload |
 | T-0113 | API pública e documentada de saída do ERP para qualquer força de vendas (lê cadastros, envia pedidos) | backlog | engenheiro-software | backlog | "49) A backlog" do Alexandre (27/11 ~10h22, pelo PO); docs/backlog.md |
@@ -153,6 +161,7 @@ Gerente ativo: session_019xHEXorMcUM7hAvrbsGwJd. PO: session_019xHEXqMSs1piLUgLS
 | T-0023 (session_019xHEXsi68pkRSBNcRmrmW9) | `docs/marca/` (PR #5) |
 
 ## Reservas
+- **30/11, 11h09 (Manaus):** conferido no origin/main (0cff8ec) que T-0141 a T-0146 não colidem: a última tarefa com arquivo era a T-0120, e a linha "Próxima livre: T-0141" de 28/11 vale. T-0141 a T-0146 usadas; a **T-0147** já está em uso no main (componente Abas #1104 e padrão de tela de cadastro #1105, sem linha no quadro nem arquivo de tarefa: a registrar); próxima livre **T-0148**. ADR **0023** usada (T-0141, #1094); ADR **0024** reservada à T-0143. Migrações: **0093** (T-0140-B, #1084) e **0094** (T-0141, #1095) no main; **0095** reservada à T-0143 e **0096** à T-0146 (conferir livre no main na hora do PR final, regra de 24/11). RN: **RN-CORE-41** (T-0141, no doc 03); **RN-CORE-42** reservada à T-0143 (o texto entra no doc 03 com a ADR 0024); **RN-CAD-18 a 20** da T-0146.
 - **25/11, 16h29 (Manaus):** T-0106 (CNAE), T-0107 (virada de contrato), T-0108 (prazo médio calculado, v0.3.16) e T-0109 ("não enviado ao FDV") criadas; próxima livre **T-0110**. Migrações: **0066** = CNAE (#695), **0067** = DROP do expurgo antigo (#693), **0068** = coluna `prazo_medio_calculado` e GRANT do worker (T-0108, v0.3.16); próxima livre **0069**. RN nova: **RN-INF-09** (recusa do vendedor inválido; o recado e o #698 a chamaram de "RN-INT-23", mas RN-INT é a numeração do FDV). RD usados: core 2150–2158, apps 2180–2189, integração 2130–2142, banco 2123–2137, ux/marca 2203–2207; próxima livre fora das faixas **RD-2210**.
 - **25/11, 05h15 (Manaus):** T-0105 criada; próxima livre **T-0106**. Migrações: **0063** = ficha (#636), **0064** = zerar (#651), **0065** = critério 3 (#663); próxima livre **0066**. RD usados: banco até RD-2014; integração RD-2060–2067 (próxima RD-2068); apps RD-2028–2047; cadastros RD-2052–2059; testes RD-2021–2027.
 - **25/11, 04h23 (Manaus):** migrações da v0.3.14 na ordem 0061 (#624) → 0062 (#622) → #628 → 0063 (#636, ficha) → 0064 (#651, zerar) → a seguinte (funções do critério 3 da T-0093). Faixas de RD novas: banco RD-1985–2014; testes RD-2018–2027; apps RD-2028–2047; cadastros RD-2015–2017; gerente RD-2048–2051 usados; próxima livre fora das faixas **RD-2052**.
@@ -495,6 +504,27 @@ Retomada às 14h52 (R-20261125-145235): no máximo 6 sessões, 1 subagente por v
 3. Pendentes de fora: A1 do roteiro replanejado (secrets, .env, VM, DNS), frases de deploy, carga da thathyany no ERP e as decisões a, b e c do roteiro; credenciamento e A1 da thathyany (T-0046).
 4. Depois da F3 e da T-0024: T-0027.
 
+
+### 30/11 — v0.3.35 (em fechamento)
+- **Escopo:** T-0140-B, T-0141 e T-0142, todos os PRs no main. Conferido no `git log origin/main` (0cff8ec, 11h09).
+  - **T-0140-B** (Acesso da equipe no /config): #1084 banco 0093 (825ac43), #1090 API (9a96056), #1091 tela (d2cbafa) e #1092 testes integrados e e2e (f4b38b7). Concluída.
+  - **T-0142** (menu em grupos): #1088 (1eafca6) e #1089 "Macuxi FDV" no menu e no título (4744a87). Concluída.
+  - **T-0141** (sessão por inatividade): no main, #1094 SDK e ADR 0023 (77c1773), #1095 banco 0094 (4bfe6de), #1097 API (549b931) e #1098 testes de rotas na matriz (846d4f9), #1096 tela (ed13dcf) e #1103 testes de caminhos, branch `nuvem/T-0141-testes-caminhos-sessao` (0cfcd00). Pronta.
+- **Decisões do Alexandre de 30/11 (literais, hora de Manaus; sem hora = manhã de 30/11, hora exata a conferir nos recados):**
+  - antes das 09h26 (hora do desenho), T-0141: "L1 sim / L2 sim / coloque 1 hora sem uso para eles, e ai desloga".
+  - ~09h30, T-0141: "S2 sim" (no limite de 12 h ou 8 h, "Sua sessão chegou ao limite de tempo. Entre novamente.", sem "Continuar") e "S3 A" (sessões abertas há mais de 12 h caem no primeiro refresh depois da publicação). ADR 0023 e RN-CORE-41 aprovadas.
+  - ~09h57, T-0143: "K2 a / V1 b" (cifra com a MACUXIERP_CHAVE_INTEGRACAO e subchave derivada por finalidade; T-0143 na v0.3.36, com o componente #1093 já no main). Antes: "K1 sim".
+  - T-0142: "M1 a" (menu), "M2 sim" (Empresa no topo) e "M3 sim" (Macuxi FDV).
+  - T-0144: "P1 a" (escala visual do FDV), "P2 sim" (regra 12 no FDV aos poucos) e "P3 backlog" (@macuxi/comum, em docs/backlog.md).
+  - T-0145: SIM-LOG aprovado, "L2 a".
+  - ~10h20, T-0146: "C1 a / C2 a preciso disso logo. como vou testar o fdv sem a integração do catalogo funcionando. / C3 a".
+- **M8 mantido:** custo e preço de venda continuam sem ir ao FDV.
+- **Modo das sessões (M1 a / M2 sim):** M1 a: Opus 5.5 com esforço médio para regra, segurança, fiscal, números e arquitetura; Sonnet 5.5 com esforço alto para docs, simulação, diagnóstico, tela guiada e ajuste de teste. M2 sim: uma tarefa por sessão, arquivada ao fim do merge, com no máximo 2 subagentes.
+- **T-0060:** a fatia do catálogo (catalogo_no, referência, oferece junto) passou para a T-0146 em 30/11/2026.
+- **🟡 para o lote seguinte (da T-0140-B):** request_id do x-request-id (API); ADR 0012:362 email_em_uso; comentário "sem deadlock" da 0093; aviso no rollback sobre reativar ex-Consulta; acoes-cliente.ts:32; RD-2462, RD-2464, RD-2465, RD-2472, RD-2473 e RD-2474; entrada-rotas do cadastros sem detalhes.codigo; tolerância entraNaT0140B do fumaca-telas. A mesma lista está em docs/backlog.md.
+- **Fila:** v0.3.36 = T-0143 (~724 min) e T-0145 (~536 min), depois a T-0144. v0.3.37 = T-0146, urgente (sessão session_019xHEXoYanYbsQfHJpqy6Ua).
+- **Já no main fora do escopo da v0.3.35:** #1093 (T-0143), #1101 e #1102 (T-0146), #1104 e #1105 (T-0147). Entram no SHA da versão sem efeito na tela publicada; o liberar decide no SHA final.
+- **Falta para liberar a v0.3.35:** revisão final do engenheiro sem 🔴; suíte completa na sessão, no SHA final; "aprovo deploy v0.3.35" do Alexandre.
 
 ### 28/11 — v0.3.33
 - **No ar às 13h13 (Manaus).** Publicar run 46168869560 com todos os passos verdes; o "aprovado v0.3.33" e a delegação do PO estão na issue #1067. Tag v0.3.33 = 13fb1c8.
