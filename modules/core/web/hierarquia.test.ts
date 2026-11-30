@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PERFIS, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
-import { COLUNAS_USUARIOS, VAZIO_COLUNA, gerenteDaColuna, linhaUsuario, opcoesDePerfil, opcoesDePerfilHierarquia, paginaUsuarios } from './listas';
+import { COLUNAS_USUARIOS, VAZIO_COLUNA, gerenteDaColuna, linhaUsuario, opcoesDePerfil, paginaUsuarios } from './listas';
 import {
   TEXTOS_DADOS_CADASTRAIS,
   TEXTOS_TRANSFERIR_CARTEIRA,
@@ -45,8 +45,6 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     for (const p of PERFIS) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
     expect(rotuloPerfil('analista_implantacao')).toBe('Analista de implantação');
     expect(opcoesDePerfil().map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo']));
-    // Fonte única: o nome antigo é só alias da mesma função.
-    expect(opcoesDePerfilHierarquia).toBe(opcoesDePerfil);
   });
 
   it('RN-CORE-43: opcoesDeSuperior segue o domain (vendedor aceita supervisor e gerente; supervisor, gerente; os demais, nenhum)', () => {

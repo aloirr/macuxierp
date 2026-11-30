@@ -337,4 +337,6 @@ export const CAMINHOS_INTEGRACAO_FDV_PLATAFORMA = Object.freeze({
   log: '/empresas/:id/integracao-fdv/entidades/:entidade/log',
   /** T-0131 (RN-INF-13): a ligação ERP → Macuxi FDV no /config, pela `integracao_fdv.portal_ligacoes` (0088); resposta `LigacoesResposta`. */
   ligacoes: '/empresas/:id/integracao-fdv/ligacoes',
+  /** T-0143 (ADR 0024 §1.2, RN-CORE-42): copiar a chave ERP → Macuxi FDV no /config, só Administração e com a senha confirmada. */
+  copiar: '/empresas/:id/integracao-fdv/credencial/copiar',
 });

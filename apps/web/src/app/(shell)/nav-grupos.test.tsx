@@ -57,6 +57,15 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(com).not.toContain('<p>');
     expect(html(TODOS, '/')).not.toContain('conta-menu');
   });
+  it('Plataforma (acesso_config): o grupo sai do agruparMenu, mas o NavLateral o desenha uma vez só, com botões (POST) em vez de links', () => {
+    rota = '/';
+    const grupos = agruparMenu(montarMenu(TODOS, MANIFESTOS, 'administrador'), 'administrador', undefined, true);
+    expect(grupos.at(-1)?.nome).toBe('Plataforma');
+    const h = renderToStaticMarkup(<NavLateral grupos={grupos} acessoConfig />);
+    expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
+    expect(h).not.toContain('href="/plataforma');
+    expect(h.match(/<button class="item-menu"/g)).toHaveLength(4);
+  });
   it('item sem licença some, e grupo sem item também (RN-CORE-02)', () => {
     const sem = TODOS.filter((m) => m.id !== 'fiscal' && m.id !== 'pedido' && m.id !== 'integracao-fdv');
     const h = html(sem, '/');

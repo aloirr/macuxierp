@@ -181,8 +181,6 @@ export interface RepositorioPortalIntegracaoFdv {
 export const CifradoCopiavel = z.object({ credencial_id: Uuid, chave_cifrada: z.instanceof(Buffer).nullable(), chave_mestra_versao: z.number().int().min(1) });
 export type CifradoCopiavel = z.infer<typeof CifradoCopiavel>;
 
-/** Caminho da rota de copiar (ADR 0024 §1; relativo a `/v1/plataforma`). Local até o SDK declarar `CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.copiar`. */
-export const CAMINHO_COPIAR_CREDENCIAL_FDV = '/empresas/:id/integracao-fdv/credencial/copiar';
 
 async function funcao<L>(tx: Transacao, sql: string, parametros: readonly unknown[]): Promise<L> {
   const [l] = await tx.consultar<{ r: L }>(sql, parametros);
@@ -436,7 +434,7 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
     // ---- T-0143: copiar a chave (ADR 0024, RN-CORE-42). A apps/api confere sessão, perfil, senha e limite antes daqui. ----
     definirRotaPlataforma({
       metodo: 'POST',
-      caminho: CAMINHO_COPIAR_CREDENCIAL_FDV,
+      caminho: C.copiar,
       acao: 'plataforma.integracao_fdv.configurar',
       confirmarSenha: true,
       corpo: z.object({}).strict(),

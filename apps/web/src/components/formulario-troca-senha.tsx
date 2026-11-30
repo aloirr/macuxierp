@@ -13,7 +13,7 @@ export interface EstadoTrocaSenha {
   campos?: { senha_atual?: string; senha_nova?: string; confirmacao?: string };
 }
 
-/** Formulário único de troca de senha (BKO `/senha` e portal `/config/senha`): atual, nova e confirmação, regras e envio bloqueado até tudo conferir. */
+/** Formulário único de troca de senha (BKO `/senha` e portal `/plataforma/senha`): atual, nova e confirmação, regras e envio bloqueado até tudo conferir. */
 export function FormularioTrocaSenha({ acao: acaoServidor, destino, rotuloAtual = 'Senha atual', rotuloBotao = 'Trocar senha', semSenhaAtual = false }: {
   acao: (estado: EstadoTrocaSenha, dados: FormData) => Promise<EstadoTrocaSenha>;
   destino?: string;

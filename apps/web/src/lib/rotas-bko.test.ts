@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PAGINAS_REGISTRADAS, paginaDaRota } from './paginas';
 import { ROTAS_BKO, ROTA_LICENCAS, paraInterna, paraPublica, redirecionamentosBko, tituloBko } from './rotas-bko';
 import { abaDaUrl, urlDaAba } from './abas-integracao';
-import { SECOES_PARAMETROS, rotaParametros, secaoDeParametros } from './parametros';
+import { SECOES_PARAMETROS, redirecionamentosParametros, rotaParametros, secaoDeParametros } from './parametros';
 
 /** Resolve a rota antiga como o Next: primeiro `source` que casa (`:resto*` = zero ou mais segmentos). */
 function seguir(caminho: string): string | undefined {
@@ -39,7 +39,7 @@ describe('T-0152: rotas do BKO (pública × interna)', () => {
 
   it('rota fora da tabela volta igual; prefixo parcial de segmento não casa', () => {
     expect(paraPublica('/pedido/pedidos')).toBe('/pedido/pedidos');
-    expect(paraInterna('/cadastros/equipe')).toBe('/cadastros/equipe');
+    expect(paraInterna('/cadastros/clientes')).toBe('/cadastros/clientes');
     expect(paraPublica('/core/empresas-x')).toBe('/core/empresas-x');
   });
 
@@ -68,11 +68,17 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     ['/core/auditoria', '/acesso/auditoria'],
     ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
     ['/integracao-fdv/integracao-fdv/lotes', '/empresa/integracao/lotes'],
+    ['/cadastros/equipe', '/parametros/carteira'],
   ])('%s -> %s', (antiga, nova) => {
     expect(seguir(antiga)).toBe(nova);
   });
+  it('Equipe e carteira (saiu na T-0151): a rota antiga e as filhas vão à Carteira de Parâmetros em 308', () => {
+    const r = redirecionamentosBko();
+    expect(r.find((x) => x.source === '/cadastros/equipe')).toEqual({ source: '/cadastros/equipe', destination: '/parametros/carteira', permanent: true });
+    expect(r.find((x) => x.source === '/cadastros/equipe/:resto+')).toEqual({ source: '/cadastros/equipe/:resto+', destination: '/parametros/carteira', permanent: true });
+  });
   it('o que não mudou de lugar não redireciona (pedido, cadastros e o /config do time)', () => {
-    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/cadastros/equipe', '/config', '/config/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
+    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/plataforma', '/plataforma/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
   });
 });
 
@@ -90,5 +96,13 @@ describe('T-0152: abas da Integração e seções de Parâmetros', () => {
     expect(rotaParametros('carteira')).toBe('/parametros/carteira');
     expect(secaoDeParametros('carteira')?.modulo).toBe('cadastros');
     expect(secaoDeParametros('nao-existe')).toBeUndefined();
+  });
+  it('slugs canônicos do desenho; os da primeira entrega redirecionam em 308 (o `?` acompanha)', () => {
+    expect(SECOES_PARAMETROS.map((s) => s.slug)).toEqual(['geral', 'vendas-e-pedido', 'faturamento-e-nfe', 'fiscal', 'integracao', 'cadastros', 'carteira']);
+    expect(redirecionamentosParametros()).toEqual([
+      { source: '/parametros/vendas-pedido', destination: '/parametros/vendas-e-pedido', permanent: true },
+      { source: '/parametros/faturamento-nfe', destination: '/parametros/faturamento-e-nfe', permanent: true },
+    ]);
+    expect(secaoDeParametros('vendas-pedido')).toBeUndefined();
   });
 });

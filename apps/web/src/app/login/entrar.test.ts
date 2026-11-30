@@ -28,7 +28,7 @@ describe('login único: navegação pelo destino que a API devolve', () => {
   });
   it('destino config vai a /config e grava só o cookie do superadmin', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
-    await expect(entrarAction(form({ ...ok, destino: '/pedido' }))).resolves.toEqual({ entrou: { destino: 'config', para: '/config' } });
+    await expect(entrarAction(form({ ...ok, destino: '/pedido' }))).resolves.toEqual({ entrou: { destino: 'config', para: '/plataforma' } });
     expect(set.mock.calls.map((c) => c[0])).toEqual(['mx_config']);
   });
   it('troca pendente no eu do BKO (provisória ou temporária): vai a /senha, sem ?motivo na URL', async () => {
@@ -40,10 +40,10 @@ describe('login único: navegação pelo destino que a API devolve', () => {
     expect(buscarEu).toHaveBeenCalledWith('a');
     expect(set.mock.calls.map((c) => c[0])).toContain('mx_refresh');
   });
-  it('troca pendente no eu da plataforma: vai a /config/senha, sem ?motivo na URL', async () => {
+  it('troca pendente no eu da plataforma: vai a /plataforma/senha, sem ?motivo na URL', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
     euPlataforma.mockResolvedValue({ deve_trocar_senha: true, motivo_troca: 'temporaria' });
-    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/config/senha' } });
+    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/plataforma/senha' } });
     expect(euPlataforma).toHaveBeenCalledWith('tok');
     expect(buscarEu).not.toHaveBeenCalled();
   });
@@ -52,7 +52,7 @@ describe('login único: navegação pelo destino que a API devolve', () => {
     buscarEu.mockRejectedValue(new Error('fora'));
     await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'bko', para: '/' } });
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
-    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/config' } });
+    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/plataforma' } });
   });
   it('401 neutro, sem dizer qual campo', async () => {
     loginUnico.mockResolvedValue({ tipo: 'credencial' });

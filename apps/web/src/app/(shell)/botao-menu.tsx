@@ -9,7 +9,7 @@ export function BotaoMenu() {
   const caminho = usePathname();
   useEffect(() => { setAberto(false); }, [caminho]); // navegar fecha o menu
   useEffect(() => {
-    const casca = botao.current?.closest('.casca');
+    const casca = botao.current?.closest<HTMLElement>('.casca');
     if (!casca) return;
     if (aberto) casca.setAttribute('data-menu-aberto', ''); else casca.removeAttribute('data-menu-aberto');
     if (!aberto) return;
@@ -18,8 +18,11 @@ export function BotaoMenu() {
       setAberto(false);
       botao.current?.focus();
     };
+    // O véu da gaveta (390 px) é o `::after` da casca: o clique nele tem a própria casca como alvo.
+    const aoClicarNoVeu = (e: MouseEvent) => { if (e.target === casca) setAberto(false); };
     document.addEventListener('keydown', aoTeclar);
-    return () => document.removeEventListener('keydown', aoTeclar);
+    casca.addEventListener('click', aoClicarNoVeu);
+    return () => { document.removeEventListener('keydown', aoTeclar); casca.removeEventListener('click', aoClicarNoVeu); };
   }, [aberto]);
   return (
     <button ref={botao} type="button" className="botao-menu" aria-expanded={aberto} aria-controls="menu-principal" onClick={() => setAberto((v) => !v)}>
