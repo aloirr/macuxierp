@@ -12,9 +12,9 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
+import { CODIGO_EMAIL_EQUIPE_EM_USO, CODIGOS_IDEMPOTENCIA, CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
 import { auditoriaEquipe, criarUsuarioEquipe, editarUsuarioEquipe, listarEquipe, situacaoUsuarioEquipe } from '@/lib/config/api';
-import { EQUIPE_EMAIL_EM_USO, EQUIPE_NAO_ENCONTRADA } from '@/lib/config/erros';
+import { EQUIPE_NAO_ENCONTRADA, EQUIPE_PEDIDO_ATENDIDO } from '@/lib/config/erros';
 import { criarEquipeAcao, editarEquipeAcao, situacaoEquipeAcao } from './acoes';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -65,10 +65,10 @@ describe('cliente do Acesso (T-0140-B): caminhos do contrato fixado', () => {
     expect(chamadas[2]!.corpo).toBe('{"nome":"Luana E."}');
     expect(chamadas[3]!.corpo).toBe('{"ativo":false}');
   });
-  it('só UUID entra no caminho', async () => {
+  it('o id só entra codificado no caminho do SDK (o UUID é conferido na ação, abaixo)', async () => {
     resposta = () => json({});
-    await expect(editarUsuarioEquipe('tok', '../empresas', { nome: 'Ana' })).rejects.toThrow();
-    expect(chamadas).toHaveLength(0);
+    await editarUsuarioEquipe('tok', '../empresas', { nome: 'Ana' });
+    expect(chamadas[0]!.caminho).toBe('/equipe/..%2Fempresas');
   });
 });
 
@@ -84,10 +84,15 @@ describe('ações do Acesso', () => {
     expect(JSON.parse(chamadas[0]!.corpo)).toEqual({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'consulta_equipe' });
     expect(chamadas[0]!.headers['idempotency-key']).toBe('k');
   });
-  it('e-mail repetido (409): mensagem junto do campo e chave nova; o cadastro continua aberto', async () => {
-    resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x' }, 409);
+  it('e-mail repetido (409 email_equipe_em_uso): texto do SDK junto do campo e chave nova; o cadastro continua aberto', async () => {
+    resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: CODIGO_EMAIL_EQUIPE_EM_USO } }, 409);
     const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'helena@example.com', perfil: 'superadmin' }, 'k');
-    expect(r).toMatchObject({ ok: false, campos: { email: EQUIPE_EMAIL_EM_USO }, chaveNova: true });
+    expect(r).toMatchObject({ ok: false, campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, chaveNova: true });
+  });
+  it('reenvio da mesma chave (409 jaAtendido): o pedido já foi atendido, sem o texto de e-mail em uso', async () => {
+    resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: CODIGOS_IDEMPOTENCIA.jaAtendido } }, 409);
+    const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'superadmin' }, 'k');
+    expect(r).toMatchObject({ ok: false, erro: EQUIPE_PEDIDO_ATENDIDO, campos: {} });
   });
   it('último administrador (409 ULTIMO_ADMIN_EQUIPE) ao editar o perfil e ao inativar: a mensagem do SDK', async () => {
     resposta = () => json({ codigo: CODIGO_ULTIMO_ADMIN_EQUIPE, mensagem: 'qualquer' }, 409);

@@ -1,3 +1,4 @@
+import { veAuditoriaEquipe, type PerfilPlataforma } from '@macuxierp/platform-sdk';
 import { hrefAtivo } from '@/lib/menu';
 
 /**
@@ -41,7 +42,7 @@ export const mostraEmpresas = (permissoes: readonly string[] | undefined): boole
 export const mostraIntegracoes = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.integracoes');
 export const mostraAcesso = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.acesso');
 /** Auditoria só para o Administrador da plataforma (a API informa o perfil; sem ele, não aparece). */
-export const mostraAuditoria = (perfil: string | undefined): boolean => perfil === 'superadmin';
+export const mostraAuditoria = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && veAuditoriaEquipe(perfil);
 
 /** Todos os hrefs do menu: serve ao `hrefAtivo`. */
 export function hrefsConfig(): string[] {

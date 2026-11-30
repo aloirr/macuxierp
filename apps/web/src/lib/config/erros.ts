@@ -1,5 +1,5 @@
 import { MENSAGEM_ULTIMO_ADMIN } from '@macuxierp/core/contracts';
-import { CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
+import { CODIGO_ULTIMO_ADMIN_EQUIPE, ehConflitoIdempotencia, ehEmailEquipeEmUso, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
 import { erroEmailEmUso } from '../email-em-uso';
 import { ehRespostaDefinitiva } from '../descritor/idempotencia';
 import { TEXTOS_BLOQUEIO } from '../login-regras';
@@ -60,8 +60,9 @@ export const USUARIO_NAO_ENCONTRADO = 'Usuário não encontrado nesta empresa. A
 /** 409 dos Usuários que não é o e-mail em uso nem a senha: o pedido já foi feito ou o usuário mudou. */
 export const USUARIO_CONFLITO = 'O pedido já foi feito ou o usuário mudou. Atualize a lista e tente de novo.';
 export const USUARIO_DADO_RECUSADO = 'Confira os dados e tente de novo.';
-/** Acesso da equipe (T-0140-B): 409 que não é o último administrador. */
-export const EQUIPE_EMAIL_EM_USO = 'Este e-mail já está em uso na equipe. Use outro e-mail.';
+/** Reenvio da Idempotency-Key do cadastro (409 jaAtendido, sem repetir a senha): o pedido já foi atendido. */
+export const EQUIPE_PEDIDO_ATENDIDO = 'O pedido já foi atendido. Confira a lista de usuários.';
+/** Acesso da equipe (T-0140-B). */
 export const EQUIPE_NAO_ENCONTRADA = 'Usuário não encontrado. Volte à lista.';
 
 export interface MensagemErro {
@@ -96,7 +97,9 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     // Acesso da equipe (T-0140-B): o último administrador mantém o cadastro (409 ULTIMO_ADMIN_EQUIPE, texto do SDK); e-mail repetido (409) fica no campo.
     if (ctx === 'equipe' || ctx === 'equipe_criar') {
       if (e.status === 409 && e.codigo === CODIGO_ULTIMO_ADMIN_EQUIPE) return { ...base, texto: MENSAGEM_ULTIMO_ADMIN_EQUIPE };
-      if (e.status === 409) return ctx === 'equipe_criar' ? { ...base, texto: '', campos: { email: EQUIPE_EMAIL_EM_USO }, chaveNova: true } : { ...base, texto: USUARIO_CONFLITO };
+      if (ehEmailEquipeEmUso(e.status, e.detalhes)) return { ...base, texto: '', campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, chaveNova: true };
+      if (ehConflitoIdempotencia(e.status, e.detalhes)) return { ...base, texto: ctx === 'equipe_criar' ? EQUIPE_PEDIDO_ATENDIDO : USUARIO_CONFLITO, chaveNova: true };
+      if (e.status === 409) return { ...base, texto: USUARIO_CONFLITO };
       if (e.status === 404) return { ...base, texto: EQUIPE_NAO_ENCONTRADA };
       if (e.status === 400 || e.status === 422) return { ...base, texto: USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }

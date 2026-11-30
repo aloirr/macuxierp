@@ -26,7 +26,7 @@ const falhas = [];
 const confere = (ok, texto) => { console.log(`${ok ? 'ok ' : 'FALHOU'} ${texto}`); if (!ok) falhas.push(texto); };
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// texto do contrato (MENSAGEM_ULTIMO_ADMIN_EQUIPE do SDK; o teste de ações o compara com a constante). O SDK não tem subcaminho para ele.
+// textos e códigos do contrato (MENSAGEM_ULTIMO_ADMIN_EQUIPE, CODIGO_EMAIL_EQUIPE_EM_USO e CODIGOS_IDEMPOTENCIA do SDK; o teste de ações os compara com as constantes). O SDK não tem subcaminho para eles (RD-2472, pedido ao engenheiro-software).
 const MENSAGEM_ULTIMO_ADMIN_EQUIPE = 'Mantenha pelo menos um administrador ativo na equipe.';
 
 // ---- dados fictícios ----
@@ -55,7 +55,7 @@ const ehAdmin = (u) => u.perfil === 'superadmin' && u.situacao !== 'inativo';
 
 // ---- API falsa: a identidade vem do valor do cookie (tok-admin, tok-consulta, tok-empresa) ----
 const enviar = (res, status, corpo) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(corpo)); };
-const erro = (res, status, codigo, mensagem = codigo) => enviar(res, status, { codigo, mensagem });
+const erro = (res, status, codigo, mensagem = codigo, detalhes = undefined) => enviar(res, status, { codigo, mensagem, ...(detalhes ? { detalhes } : {}) });
 const api = createServer((req, res) => {
   let corpo = '';
   req.on('data', (d) => { corpo += d; });
@@ -74,10 +74,10 @@ const api = createServer((req, res) => {
     if (!admin && caminho.startsWith('/equipe')) return erro(res, 403, 'SEM_PERMISSAO');
     if (caminho === '/equipe/auditoria') return enviar(res, 200, { eventos });
     if (caminho === '/equipe' && req.method === 'POST') {
-      if (!chave || usadas.has(chave)) return erro(res, 409, 'CONFLITO', 'Requisição já concluída');
+      if (!chave || usadas.has(chave)) return erro(res, 409, 'CONFLITO', 'Requisição já concluída', { codigo: 'idempotencia_ja_atendido' });
       usadas.add(chave);
       const c = JSON.parse(corpo || '{}');
-      if (equipe.some((u) => u.email === c.email.trim().toLowerCase())) return erro(res, 409, 'CONFLITO', 'e-mail repetido');
+      if (equipe.some((u) => u.email === c.email.trim().toLowerCase())) return erro(res, 409, 'CONFLITO', 'e-mail repetido', { codigo: 'email_equipe_em_uso' });
       novos += 1;
       const u = { id: `7d8e9f0a-4b52-4d6e-9f0a-3b4c5d6e7f${String(novos).padStart(2, '0')}`, nome: c.nome, email: c.email.trim().toLowerCase(), perfil: c.perfil, situacao: 'troca_de_senha', ultimo_acesso_em: null };
       equipe.push(u);
