@@ -15,6 +15,8 @@ import {
   executar,
   falhaDetalhada,
   linhas,
+  type PastaDeMigracoes,
+  pastaComMigracoesAntesDe,
   PG_DISPONIVEL,
   permitirSetRole,
   rodarComo,
@@ -77,6 +79,8 @@ interface Membro {
 
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — equipe do /config (0092)', () => {
   let banco: BancoDeTeste;
+  // A 0093 troca o retorno (perfil no fim): aqui vale a 0092 como foi aplicada; a 0093 tem o próprio teste.
+  let anteriores: PastaDeMigracoes;
 
   const listar = (sessao: string | null = SESSAO): Membro[] =>
     linhas(
@@ -87,7 +91,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — equipe do /config (0092)', 
 
   beforeAll(() => {
     banco = criarBancoDeTeste();
-    migrar(banco.conexao, { oficiais: false });
+    anteriores = pastaComMigracoesAntesDe('0093');
+    migrar(banco.conexao, { pasta: anteriores.pasta, oficiais: false });
     permitirSetRole(banco.conexao);
     const ins = (
       k: keyof typeof SA,
@@ -120,7 +125,10 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     );
   });
 
-  afterAll(() => banco?.remover());
+  afterAll(() => {
+    anteriores?.remover();
+    banco?.remover();
+  });
 
   it('o superadmin vê a equipe por nome, com situação e último acesso; o excluído fica fora', () => {
     const lista = listar();
