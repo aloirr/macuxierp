@@ -13,7 +13,7 @@
  *   A marca da temporária (`marcaTemporaria`) vai no começo do próprio token; `superadmin_trocar_senha` zera a temporária.
  */
 import { randomBytes } from 'node:crypto';
-import { erros, sha256Hex, type LinhaEquipeBanco, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
+import { erros, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
@@ -22,6 +22,7 @@ import { chaveEmail, TravaContaMemoria } from './limite-ip';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from '../auth/apoio-login';
 import { gerarHashSenha } from '../auth/senha';
 import { erroEntrarPeloBko } from './erros';
+import { SQL_EQUIPE_LISTAR } from './equipe';
 import { erroSenhaAtualIncorreta, erroSenhaNova, exigirSenhaAtual, type ConfigAuth } from '../auth/servico';
 
 /** 32 bytes em base64url, sem preenchimento; com `<marcaTemporaria>.` na frente = sessão aberta pela temporária (T-0076). */
@@ -40,6 +41,8 @@ export const FOLGA_RELOGIO_SESSAO_MS = 60_000;
 /** A sessão lida; a `TrocaPendente` (T-0076) só com a troca ainda pendente. */
 export interface SessaoPlataformaLida extends SessaoPlataforma, TrocaPendente {
   nome: string;
+  /** Perfil vigente (0093), lido do banco a cada pedido: a autorização das rotas de plataforma sai dele (T-0140-B). */
+  perfil: PerfilPlataforma;
   deve_trocar_senha: boolean;
   expira_em: Date;
 }
@@ -176,11 +179,12 @@ export class ServicoPlataforma {
     if (!token || !formato) return null;
     const [l] = await this.banco.antesDaSessao((tx) =>
       tx.consultar<SessaoPlataformaLida>(
-        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em FROM plataforma.superadmin_sessao_por_token($1)',
+        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em, perfil FROM plataforma.superadmin_sessao_por_token($1)',
         [hashToken(token)],
       ),
     );
-    if (!l) return null;
+    // T-0140-B: perfil fora da lista (o CHECK da 0093 não deixa) = sem sessão, nunca um acesso a mais.
+    if (!l || !PerfilPlataforma.safeParse(l.perfil).success) return null;
     return l.deve_trocar_senha ? { ...l, ...lerMarcaTemporaria(formato[1]) } : l;
   }
 
@@ -193,14 +197,12 @@ export class ServicoPlataforma {
   }
 
   /**
-   * Menu "Acesso" (v0.3.33, T-0140): a equipe Macuxi ERP pela `plataforma.equipe_listar()` (0092, banco-dados; SECURITY
-   * DEFINER, só `macuxierp_config`, sessão de superadmin exigida no banco, com a situação já calculada), na ordem do banco. Só leitura; nome e e-mail
-   * nunca vão para log.
+   * Menu "Acesso" (T-0140, T-0140-B): a equipe pela `plataforma.equipe_listar()` (0092/0093, SECURITY DEFINER, só
+   * `macuxierp_config`, sessão dos dois perfis exigida no banco; o `perfil` dos membros só vem para o superadmin), na
+   * ordem do banco. Só leitura; nome e e-mail nunca vão para log.
    */
   async equipeListar(sessao: SessaoPlataforma): Promise<LinhaEquipeBanco[]> {
-    return this.banco.comPlataforma(sessao, (tx) =>
-      tx.consultar<LinhaEquipeBanco>('SELECT id, nome, email, situacao, ultimo_acesso FROM plataforma.equipe_listar()'),
-    );
+    return this.banco.comPlataforma(sessao, (tx) => tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR));
   }
 
   /**

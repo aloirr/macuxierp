@@ -4,8 +4,10 @@
  * - Sessão só pelo cookie `COOKIE_CONFIG` (Path=/v1/plataforma); o JWT do tenant nunca vale em `/v1/plataforma`, e o
  *   cookie de plataforma nunca vale em `/v1/<modulo>` nem em `/v1/auth/*` (cada prefixo lê só a própria credencial).
  * - Anti-CSRF: toda escrita (inclusive o login) exige `CABECALHO_CSRF_CONFIG: 1`, além do SameSite=Strict.
- * - Ordem: anti-CSRF (403) → sessão (401) → troca de senha pendente (403 `TROCAR_SENHA`) → `executarPlataforma` (papel
- *   de plataforma só na transação) → função SECURITY DEFINER da 0033, que revalida a sessão. Sem perfil e sem licença.
+ * - Ordem: anti-CSRF (403) → sessão (401) → troca de senha pendente (403 `TROCAR_SENHA`) →
+ *   `permiteAcaoPlataforma(perfil, rota.acao)` com o perfil VIGENTE lido do banco junto com a sessão (0093; 403
+ *   `PERFIL_SEM_PERMISSAO`, T-0140-B) → arquivo → `executarPlataforma` (papel de plataforma só na transação) → corpo e
+ *   Idempotency-Key → função SECURITY DEFINER, que revalida a sessão e o perfil (MXS13). Sem licença de tenant.
  * - Idempotency-Key pelas funções `idem_plataforma_reservar`/`concluir` (tenant de referência). Resposta `no-store`
  *   (senha provisória) conclui a chave sem corpo (SQL NULL) e o reenvio é 409: a senha nunca sai duas vezes.
  * - SQLSTATE → HTTP com mensagem fixa (`erroDaPlataforma`). Log com `superadmin_id`, nunca e-mail, senha, token ou nome.
@@ -30,15 +32,16 @@ import {
   EmailUsuario,
   EquipeMacuxi,
   EuPlataforma,
-  PERMISSOES_SUPERADMIN,
+  permissoesDoPerfilPlataforma,
   usuarioEquipeDaLinha,
   veEmailDaEquipe,
+  vePerfilDaEquipe,
   executarPlataforma,
   executarPlataformaPorEtapa,
   CAMINHOS_ESQUECI_SENHA,
   PedirSenhaTemporariaPlataformaEntrada,
   hashDoPedido,
-  MENSAGENS_IDEMPOTENCIA,
+  erroIdempotencia,
   PREFIXO_PLATAFORMA,
   type ArquivoRecebido,
   type BancoPlataformaComLogin,
@@ -58,6 +61,7 @@ import { envioAposResposta, erroMuitasTentativas, limitarEsqueciPorIp, type Esqu
 import { CorpoTrocaSenha, corpoTrocarSenha } from '../auth/troca-senha';
 import { entradaDaChamada, responder } from '../execucao-rota';
 import { lerMultipart } from '../multipart';
+import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
@@ -190,10 +194,10 @@ export function montarPlataforma(
         return null;
       });
       const lido = EmailUsuario.safeParse(email);
+      // T-0140-B: o perfil vigente (lido do banco com a sessão, a cada pedido) e as permissões de navegação dele.
       const eu: EuPlataforma = {
-        superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}) },
-        // v0.3.33: todo superadmin tem as três (sem perfil até a emenda da ADR 0012); a apps/web filtra o menu.
-        permissoes: [...PERMISSOES_SUPERADMIN],
+        superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}), perfil: s.perfil },
+        permissoes: [...permissoesDoPerfilPlataforma(s.perfil)],
         deve_trocar_senha: s.deve_trocar_senha,
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),
@@ -202,9 +206,9 @@ export function montarPlataforma(
     }),
   );
 
-  // Menu "Acesso" (v0.3.33, T-0140): a equipe Macuxi ERP, só leitura. Na apps/api, como o /auth/eu: o superadmin é
+  // Menu "Acesso" (v0.3.33, T-0140; perfis da T-0140-B): a equipe Macuxi ERP, só leitura. Na apps/api, como o /auth/eu: o superadmin é
   // identidade de plataforma, sem módulo no meio (ADR 0012 §1). Mesma ordem das rotas dos plugins: sessão (401), troca
-  // de senha pendente (403 TROCAR_SENHA), transação de plataforma. A saída passa pelo contrato (dado fora dele = 500,
+  // de senha pendente (403 TROCAR_SENHA), perfil (403), transação de plataforma. A saída passa pelo contrato (dado fora dele = 500,
   // com só os caminhos na mensagem, nunca o nome nem o e-mail). no-store: a lista tem dado pessoal.
   app.get(`${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}`, async (req, reply) =>
     traduzido(async () => {
@@ -213,10 +217,12 @@ export function montarPlataforma(
       if (!lida) throw erros.naoAutenticado();
       if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
       const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
-      // O e-mail só para o perfil superadmin (PO, 11h10); sem perfil da equipe até a v0.3.34, toda sessão daqui é superadmin.
-      const verEmail = veEmailDaEquipe('superadmin');
+      // Matriz da T-0140-B: `plataforma.equipe.ver` (os dois perfis); ambos veem o e-mail e só o superadmin vê o perfil
+      // dos membros (a 0093 nem o devolve à consulta).
+      exigirAcaoPlataforma(lida.perfil, 'plataforma.equipe.ver');
       const linhas = await c.servico.equipeListar(sessao);
-      const r = EquipeMacuxi.safeParse({ usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, { verEmail })) });
+      const vista = { verEmail: veEmailDaEquipe(lida.perfil), verPerfil: vePerfilDaEquipe(lida.perfil) };
+      const r = EquipeMacuxi.safeParse({ usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, vista)) });
       if (!r.success) throw new Error(`GET ${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar} fora do contrato EquipeMacuxi: ${r.error.issues.map((i) => i.path.join('.')).join(', ')}`);
       return reply.header('cache-control', 'no-store').send(r.data);
     }),
@@ -235,7 +241,8 @@ export function montarPlataforma(
   );
 
   const vistas = new Set<string>();
-  for (const plugin of d.plugins) {
+  // A gestão da equipe (T-0140-B) é da apps/api, como a lista: o superadmin não é dado de módulo (ADR 0012 §1).
+  for (const plugin of [...d.plugins, pluginEquipePlataforma({ argon2: o.auth.argon2 })]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
@@ -267,6 +274,9 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
   exigirCsrf(req);
   const lida = await sessaoDoPedido(req, reply, c);
   if (lida?.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
+  // T-0140-B: o perfil vigente (lido com a sessão, neste pedido) autoriza a ação antes do arquivo, do corpo, da
+  // Idempotency-Key e de qualquer transação; a função SQL revalida (MXS13).
+  if (lida) exigirAcaoPlataforma(lida.perfil, rota.acao);
   const sessao = lida && { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
   // O multipart só é lido com sessão (não aceita bytes de quem não entrou) e antes de qualquer transação (não segura
   // conexão enquanto o arquivo sobe), como no BKO.
@@ -348,12 +358,12 @@ async function executarIdempotentePlataforma(
     case 'nova':
       break;
     case 'concluida':
-      if (r.sem_corpo || r.status === null) throw erros.conflito('Pedido já atendido com esta Idempotency-Key: a resposta não se repete');
+      if (r.sem_corpo || r.status === null) throw erroIdempotencia('jaAtendido');
       return { resposta: { status: r.status, corpo: r.resposta }, repetida: true };
     case 'conflito':
-      throw erros.conflito(MENSAGENS_IDEMPOTENCIA.outroPedido);
+      throw erroIdempotencia('outroPedido');
     default:
-      throw erros.conflito(MENSAGENS_IDEMPOTENCIA.emAndamento);
+      throw erroIdempotencia('emAndamento');
   }
   const resposta = await executar();
   // Corpo JSON (jsonb; `undefined` vira o JSON null, que repete); resposta no-store fica SQL NULL (nunca guarda senha).

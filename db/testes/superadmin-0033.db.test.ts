@@ -26,10 +26,15 @@ import {
 import { fixturePlataforma, novoTenant } from './fixture.ts';
 
 const MIGRACAO = fileURLToPath(new URL('../migrations/0033_plataforma_superadmin.sql', import.meta.url));
-const MIGRACAO_0037 = fileURLToPath(new URL('../migrations/0037_plataforma_slug_codigo_fdv.sql', import.meta.url));
+const MIGRACAO_0037 = fileURLToPath(
+  new URL('../migrations/0037_plataforma_slug_codigo_fdv.sql', import.meta.url),
+);
 const MIGRACAO_0048 = fileURLToPath(new URL('../migrations/0048_senha_temporaria.sql', import.meta.url));
 const MIGRACAO_0050 = fileURLToPath(
   new URL('../migrations/0050_superadmin_cancelar_temporaria.sql', import.meta.url),
+);
+const MIGRACAO_0093 = fileURLToPath(
+  new URL('../migrations/0093_plataforma_equipe_gestao.sql', import.meta.url),
 );
 const CONFIG = 'macuxierp_config';
 const PAPEIS = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'] as const;
@@ -380,7 +385,10 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
         `SELECT falhas_login, bloqueado_ate > now() + interval '14 minutes' AS de_pe FROM plataforma.superadmin WHERE id = '${SA}'`,
       );
     expect(trava()).toEqual({ falhas_login: 5, de_pe: true });
-    comoConfig(null, `SELECT plataforma.superadmin_registrar_falha('${SA}', 0, now() + interval '1 minute');`);
+    comoConfig(
+      null,
+      `SELECT plataforma.superadmin_registrar_falha('${SA}', 0, now() + interval '1 minute');`,
+    );
     expect(trava()).toEqual({ falhas_login: 6, de_pe: true });
     comoConfig(null, `SELECT plataforma.superadmin_registrar_falha('${SA}', 2, NULL);`);
     expect(trava()).toEqual({ falhas_login: 7, de_pe: true });
@@ -801,13 +809,20 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     const h2 = 'b'.repeat(64);
     const reservar = (c: string, r: string, h: string): string =>
       `SELECT row_to_json(x)::text FROM plataforma.idem_plataforma_reservar('${c}', '${r}', '${h}') x;`;
-    expect(jsonConfig(sessao, reservar(chave, rota, h1))).toEqual({ situacao: 'nova', status: null, resposta: null });
+    expect(jsonConfig(sessao, reservar(chave, rota, h1))).toEqual({
+      situacao: 'nova',
+      status: null,
+      resposta: null,
+    });
     expect(jsonConfig(sessao, reservar(chave, rota, h1))).toEqual({
       situacao: 'em_andamento',
       status: null,
       resposta: null,
     });
-    comoConfig(sessao, `SELECT plataforma.idem_plataforma_concluir('${chave}', '${rota}', 201, '{"id": "x"}'::jsonb);`);
+    comoConfig(
+      sessao,
+      `SELECT plataforma.idem_plataforma_concluir('${chave}', '${rota}', 201, '{"id": "x"}'::jsonb);`,
+    );
     expect(jsonConfig(sessao, reservar(chave, rota, h1))).toEqual({
       situacao: 'concluida',
       status: 201,
@@ -815,8 +830,15 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     });
     // Concluída não é regravada.
     comoConfig(sessao, `SELECT plataforma.idem_plataforma_concluir('${chave}', '${rota}', 500, NULL);`);
-    expect(jsonConfig(sessao, reservar(chave, rota, h1))).toMatchObject({ situacao: 'concluida', status: 201 });
-    expect(jsonConfig(sessao, reservar(chave, rota, h2))).toEqual({ situacao: 'conflito', status: null, resposta: null });
+    expect(jsonConfig(sessao, reservar(chave, rota, h1))).toMatchObject({
+      situacao: 'concluida',
+      status: 201,
+    });
+    expect(jsonConfig(sessao, reservar(chave, rota, h2))).toEqual({
+      situacao: 'conflito',
+      status: null,
+      resposta: null,
+    });
     // Resposta NULL (senha provisória grava só o status, ADR 0012 §5).
     const rotaSenha = 'POST /v1/plataforma/empresas/x/admin/senha';
     expect(jsonConfig(sessao, reservar(chave, rotaSenha, h1))).toMatchObject({ situacao: 'nova' });
@@ -857,13 +879,19 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     );
     // As linhas ficam no tenant de referência; o app com o tenant A não as vê.
     expect(
-      um(`SELECT count(*)::int AS n, bool_and(tenant_id = '${REFERENCIA}') AS ref FROM plataforma.idempotencia WHERE chave = '${chave}'`),
+      um(
+        `SELECT count(*)::int AS n, bool_and(tenant_id = '${REFERENCIA}') AS ref FROM plataforma.idempotencia WHERE chave = '${chave}'`,
+      ),
     ).toEqual({ n: 2, ref: true });
     expect(
-      consultar(banco.conexao, `SELECT count(*)::int AS n FROM plataforma.idempotencia WHERE chave = '${chave}'`, {
-        papel: 'macuxierp_app',
-        tenant: A.id,
-      }),
+      consultar(
+        banco.conexao,
+        `SELECT count(*)::int AS n FROM plataforma.idempotencia WHERE chave = '${chave}'`,
+        {
+          papel: 'macuxierp_app',
+          tenant: A.id,
+        },
+      ),
     ).toEqual([{ n: 0 }]);
   });
 
@@ -880,9 +908,15 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
         `SELECT count(*)::int AS n FROM plataforma.sessao_superadmin WHERE expira_em < now() - interval '30 days'`,
       ).n;
     expect(velhas()).toBe(502);
-    comoConfig(null, `SELECT plataforma.superadmin_abrir_sessao('${SA}', repeat('8', 64), now() + interval '1 hour');`);
+    comoConfig(
+      null,
+      `SELECT plataforma.superadmin_abrir_sessao('${SA}', repeat('8', 64), now() + interval '1 hour');`,
+    );
     expect(velhas()).toBe(2);
-    comoConfig(null, `SELECT plataforma.superadmin_abrir_sessao('${SA}', repeat('9', 64), now() + interval '1 hour');`);
+    comoConfig(
+      null,
+      `SELECT plataforma.superadmin_abrir_sessao('${SA}', repeat('9', 64), now() + interval '1 hour');`,
+    );
     expect(velhas()).toBe(0);
   });
 
@@ -898,12 +932,16 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     // retorno, então a reexecução parte da versão da 0033 e a 0048 e a 0050 reaplicadas (a ordem do deploy) devolvem a
     // da 0050 (a 0048 mais o email).
     executar(banco.conexao, 'DROP FUNCTION plataforma.superadmin_para_login(text);');
+    // A 0093 deu perfil ao retorno de superadmin_sessao_por_token (DROP + CREATE): mesmo caminho; a 0093 reaplicada
+    // no fim devolve a versão dela (e a exigir_superadmin com o perfil).
+    executar(banco.conexao, 'DROP FUNCTION plataforma.superadmin_sessao_por_token(plataforma.sha256_hex);');
     rodarScript(banco.conexao, sql, { transacao: true });
     rodarScript(banco.conexao, sql, { transacao: true });
     // A 0033 recria a empresa_criar de 4 argumentos; reaplicar a 0037 (a ordem do deploy) a tira e fica uma só.
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0037, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0048, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0050, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0093, 'utf8'), { transacao: true });
     expect(
       um(
         `SELECT pg_get_function_result('plataforma.superadmin_para_login(text)'::regprocedure) LIKE

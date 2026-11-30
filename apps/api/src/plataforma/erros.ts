@@ -5,12 +5,16 @@
  */
 import {
   CODIGO_EMAIL_EM_USO,
+  CODIGO_ULTIMO_ADMIN_EQUIPE,
   CODIGO_SEM_ACESSO_CONFIG,
   CODIGO_TROCAR_SENHA,
   CODIGOS_ESTADO_MUDOU_ZERAR,
   ErroApi,
   erros,
+  CODIGO_EMAIL_EQUIPE_EM_USO,
+  MENSAGEM_EMAIL_EQUIPE_EM_USO,
   MENSAGEM_SEM_ACESSO_CONFIG,
+  MENSAGEM_ULTIMO_ADMIN_EQUIPE,
   MENSAGEM_SEM_CREDENCIAL_FDV,
   MENSAGENS_CARGA_PORTAL,
   SQLSTATES_CARGA_PORTAL,
@@ -40,6 +44,18 @@ export function erroEntrarPeloBko(e: unknown): ErroApi | null {
   if (code === SQLSTATE_SEM_ACESSO_CONFIG) return new ErroApi(403, CODIGO_SEM_ACESSO_CONFIG, MENSAGEM_SEM_ACESSO_CONFIG);
   return null;
 }
+
+/**
+ * SQLSTATE próprios da 0093 (T-0140-B, banco-dados): o ator `consulta_equipe` numa função só de Administrador (MXS13,
+ * também nas funções de Empresas e Integrações), o último administrador ativo (MXS14) e o e-mail (normalizado) já usado
+ * por outra conta de plataforma (MXS15).
+ */
+export const SQLSTATES_EQUIPE = Object.freeze({ semPermissao: 'MXS13', ultimoAdmin: 'MXS14', emailEmUso: 'MXS15' });
+/** Índice único do e-mail da equipe (0033): `email WHERE deleted_at IS NULL`, numa corrida da criação. */
+const INDICE_EMAIL_EQUIPE = 'superadmin_email_uq';
+
+const erroEmailEquipe = () =>
+  new ErroApi(409, 'CONFLITO', MENSAGEM_EMAIL_EQUIPE_EM_USO, { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, { codigo: CODIGO_EMAIL_EQUIPE_EM_USO });
 
 /** Índice único do e-mail no sistema todo (0079, ADR 0021 §8.2): `lower(btrim(email)) WHERE deleted_at IS NULL`. */
 const INDICE_EMAIL_GLOBAL = 'usuario_email_global_uq';
@@ -106,11 +122,19 @@ export function erroDaPlataforma(e: unknown): unknown {
       return new ErroApi(409, 'CONFLITO', MENSAGENS_CARGA_PORTAL.estadoMudouZerar, undefined, codigoDoDetalhe(e, CODIGOS_ZERAR_ESTADO_MUDOU));
     case SQLSTATES_CARGA_PORTAL.semLicenca:
       return new ErroApi(422, 'RN-CORE-02', MENSAGENS_CARGA_PORTAL.semLicenca, undefined, codigoDoDetalhe(e, CODIGOS_SEM_LICENCA));
+    // Gestão da equipe (0093, T-0140-B): mensagens fixas do SDK, nunca o texto do banco.
+    case SQLSTATES_EQUIPE.ultimoAdmin:
+      return new ErroApi(409, CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_ULTIMO_ADMIN_EQUIPE);
+    case SQLSTATES_EQUIPE.emailEmUso:
+      return erroEmailEquipe();
+    case SQLSTATES_EQUIPE.semPermissao:
+      return erros.perfilSemPermissao();
     case 'P0002': // no_data_found: empresa ou administrador inexistente
       return erros.naoEncontrado('Registro');
     case '23505': // unique_violation: empresa que já tem administrador, slug ou e-mail em uso
       // ADR 0021 §1 e §8.4: o e-mail repetido em qualquer empresa (o índice da 0079, numa corrida) tem o texto do SDK
       if (emailEmUso(e)) return erros.emailEmUso();
+      if ((e as { constraint?: unknown }).constraint === INDICE_EMAIL_EQUIPE) return erroEmailEquipe();
       return erros.conflito('Conflito com um registro existente');
     // check_violation: slug reservado, fuso, situação, motivo, módulos, core desligado, senha que mudou (0033); na 0038,
     // cadastro fora da F2 ou repetido, limite fora de 1 a 5.000, chave cifrada ausente e evento de carga inicial fora do
