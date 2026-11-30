@@ -24,7 +24,7 @@ const TELAS = [
   { rota: '/empresa/integracao?aba=conector', nome: '5-integracao-conector', grupo: 'Empresa', ativo: 'Integração', aba: 'Conector' },
   { rota: '/acesso/usuarios', nome: '6-acesso-usuarios', grupo: 'Acesso', ativo: 'Usuários' },
   { rota: '/acesso/auditoria', nome: '6b-acesso-auditoria', grupo: 'Acesso', ativo: 'Auditoria' },
-  { rota: '/parametros/vendas-pedido', nome: '12-parametros-vendas-pedido', grupo: 'Parâmetros', ativo: 'Vendas e pedido' },
+  { rota: '/parametros/vendas-e-pedido', nome: '12-parametros-vendas-pedido', grupo: 'Parâmetros', ativo: 'Vendas e pedido' },
 ];
 const REDIRECIONAMENTOS = [
   ['/licencas', '/empresa/licencas'], ['/core/licencas', '/empresa/licencas'], ['/core/empresa', '/empresa/dados-cadastrais'],

@@ -22,8 +22,8 @@ vi.mock('@/lib/parametros-descritor', async (orig) => ({ ...(await orig<typeof i
 import { ApiIndisponivel } from '@/lib/api';
 import { salvarParametros } from './acoes';
 
-const descritor: DescritorParametros = { modulo: 'pedido', secao: 'vendas-pedido', paineis: [{ id: 'p', titulo: 'Pedido', campos: [{ chave: 'prefixo', rotulo: 'Prefixo', tipo: 'texto' }, { chave: 'numero_inicial', rotulo: 'Número', tipo: 'numero', min: 1 }] }] };
-const pedido = (corpo: unknown = { numero_inicial: 20 }) => ({ secao: 'vendas-pedido', modulo: 'pedido', corpo, idempotencia: 'chave-de-teste-1' });
+const descritor: DescritorParametros = { modulo: 'pedido', secao: 'vendas-e-pedido', paineis: [{ id: 'p', titulo: 'Pedido', campos: [{ chave: 'prefixo', rotulo: 'Prefixo', tipo: 'texto' }, { chave: 'numero_inicial', rotulo: 'Número', tipo: 'numero', min: 1 }] }] };
+const pedido = (corpo: unknown = { numero_inicial: 20 }) => ({ secao: 'vendas-e-pedido', modulo: 'pedido', corpo, idempotencia: 'chave-de-teste-1' });
 
 beforeEach(() => {
   m.perfil = 'administrador';
@@ -38,8 +38,8 @@ describe('T-0152: salvar Parâmetros (PUT parcial pelo shell)', () => {
   it('grava só o corpo recebido em PUT /v1/<módulo>/parametros/<seção>, com a Idempotency-Key, e recarrega a página', async () => {
     const r = await salvarParametros(pedido());
     expect(r.ok).toBe(true);
-    expect(m.escrever).toHaveBeenCalledWith('PUT', '/v1/pedido/parametros/vendas-pedido', { numero_inicial: 20 }, 'token', { idempotencia: 'chave-de-teste-1' });
-    expect(m.revalidar).toHaveBeenCalledWith('/parametros/vendas-pedido');
+    expect(m.escrever).toHaveBeenCalledWith('PUT', '/v1/pedido/parametros/vendas-e-pedido', { numero_inicial: 20 }, 'token', { idempotencia: 'chave-de-teste-1' });
+    expect(m.revalidar).toHaveBeenCalledWith('/parametros/vendas-e-pedido');
   });
 
   it('o caminho sai do descritor, nunca do cliente: módulo ou seção sem descritor não chama a API', async () => {

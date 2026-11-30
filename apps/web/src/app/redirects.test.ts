@@ -81,4 +81,12 @@ describe('menu único (T-0152): rotas antigas no next.config', () => {
       expect(por(antiga)?.permanent, antiga).toBe(true);
     }
   });
+  it('os slugs antigos de Parâmetros vão aos canônicos em 308', async () => {
+    const r = await config.redirects!();
+    for (const [antiga, nova] of [['/parametros/vendas-pedido', '/parametros/vendas-e-pedido'], ['/parametros/faturamento-nfe', '/parametros/faturamento-e-nfe']] as const) {
+      const x = r.find((y) => y.source === antiga);
+      expect(x?.destination, antiga).toBe(nova);
+      expect(x?.permanent, antiga).toBe(true);
+    }
+  });
 });

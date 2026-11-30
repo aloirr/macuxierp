@@ -18,7 +18,7 @@ const prefixo: CampoParametro = { chave: 'prefixo', rotulo: 'Prefixo', tipo: 'te
 const numero: CampoParametro = { chave: 'numero_inicial', rotulo: 'Número inicial', tipo: 'numero', min: 1, max: 999999 };
 const filial: CampoParametro = { chave: 'filial', rotulo: 'Filial', tipo: 'selecao', opcoes: [{ valor: 'a', rotulo: 'Matriz' }, { valor: 'b', rotulo: 'Filial 2' }] };
 const emite: CampoParametro = { chave: 'emite', rotulo: 'Emite NF-e', tipo: 'booleano' };
-const descritor: DescritorParametros = { modulo: 'pedido', secao: 'vendas-pedido', paineis: [{ id: 'pedido', titulo: 'Pedido', aConfirmar: true, campos: [prefixo, numero, filial, emite] }] };
+const descritor: DescritorParametros = { modulo: 'pedido', secao: 'vendas-e-pedido', paineis: [{ id: 'pedido', titulo: 'Pedido', aConfirmar: true, campos: [prefixo, numero, filial, emite] }] };
 
 describe('T-0152: descritor de Parâmetros (tipo mínimo do shell)', () => {
   it('o registro entra vazio: cada módulo dono acrescenta o seu no PR dele (sem painel sem consumidor)', () => {
@@ -27,8 +27,8 @@ describe('T-0152: descritor de Parâmetros (tipo mínimo do shell)', () => {
   });
 
   it('caminho da API e seleção dos descritores por seção', () => {
-    expect(caminhoDosParametros('pedido', 'vendas-pedido')).toBe('/v1/pedido/parametros/vendas-pedido');
-    expect(descritoresDaSecao('vendas-pedido', [descritor, { ...descritor, secao: 'fiscal' }])).toEqual([descritor]);
+    expect(caminhoDosParametros('pedido', 'vendas-e-pedido')).toBe('/v1/pedido/parametros/vendas-e-pedido');
+    expect(descritoresDaSecao('vendas-e-pedido', [descritor, { ...descritor, secao: 'fiscal' }])).toEqual([descritor]);
   });
 
   it('valores da API viram texto da tela; o ausente cai em vazio (texto) ou "false" (caixa)', () => {

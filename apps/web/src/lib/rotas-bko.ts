@@ -24,6 +24,8 @@ export const ROTAS_BKO: readonly RotaBko[] = [
 
 /** Rota da página de Licenças do shell (antes `/licencas`; `/core/licencas` também vem para cá). */
 export const ROTA_LICENCAS = '/empresa/licencas';
+/** A tela de Licenças do módulo core que o shell substituiu: só redireciona (308) para `ROTA_LICENCAS`. */
+export const ROTA_LICENCAS_DO_MODULO = '/core/licencas';
 
 const casaPrefixo = (caminho: string, base: string): boolean => caminho === base || caminho.startsWith(`${base}/`);
 const separar = (r: string): { caminho: string; resto: string } => {
@@ -49,7 +51,7 @@ export const tituloBko = (rotaInterna: string): string | undefined => ROTAS_BKO.
 export function redirecionamentosBko(): { source: string; destination: string; permanent: true }[] {
   return [
     { source: '/licencas', destination: ROTA_LICENCAS, permanent: true },
-    { source: '/core/licencas', destination: ROTA_LICENCAS, permanent: true },
+    { source: ROTA_LICENCAS_DO_MODULO, destination: ROTA_LICENCAS, permanent: true },
     ...ROTAS_BKO.map((r) => ({ source: `${r.interna}/:resto*`, destination: `${r.publica}/:resto*`, permanent: true as const })),
   ];
 }

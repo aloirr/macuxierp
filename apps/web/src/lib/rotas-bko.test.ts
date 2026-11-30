@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PAGINAS_REGISTRADAS, paginaDaRota } from './paginas';
 import { ROTAS_BKO, ROTA_LICENCAS, paraInterna, paraPublica, redirecionamentosBko, tituloBko } from './rotas-bko';
 import { abaDaUrl, urlDaAba } from './abas-integracao';
-import { SECOES_PARAMETROS, rotaParametros, secaoDeParametros } from './parametros';
+import { SECOES_PARAMETROS, redirecionamentosParametros, rotaParametros, secaoDeParametros } from './parametros';
 
 /** Resolve a rota antiga como o Next: primeiro `source` que casa (`:resto*` = zero ou mais segmentos). */
 function seguir(caminho: string): string | undefined {
@@ -90,5 +90,13 @@ describe('T-0152: abas da Integração e seções de Parâmetros', () => {
     expect(rotaParametros('carteira')).toBe('/parametros/carteira');
     expect(secaoDeParametros('carteira')?.modulo).toBe('cadastros');
     expect(secaoDeParametros('nao-existe')).toBeUndefined();
+  });
+  it('slugs canônicos do desenho; os da primeira entrega redirecionam em 308 (o `?` acompanha)', () => {
+    expect(SECOES_PARAMETROS.map((s) => s.slug)).toEqual(['geral', 'vendas-e-pedido', 'faturamento-e-nfe', 'fiscal', 'integracao', 'cadastros', 'carteira']);
+    expect(redirecionamentosParametros()).toEqual([
+      { source: '/parametros/vendas-pedido', destination: '/parametros/vendas-e-pedido', permanent: true },
+      { source: '/parametros/faturamento-nfe', destination: '/parametros/faturamento-e-nfe', permanent: true },
+    ]);
+    expect(secaoDeParametros('vendas-pedido')).toBeUndefined();
   });
 });

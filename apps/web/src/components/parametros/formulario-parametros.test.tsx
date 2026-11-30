@@ -9,7 +9,7 @@ import { FormularioParametros } from './formulario-parametros';
 const base = {
   modulo: 'pedido' as const,
   nome: 'Pedidos',
-  secao: 'vendas-pedido',
+  secao: 'vendas-e-pedido',
   paineis: [
     { id: 'pedido', titulo: 'Pedido', aConfirmar: true, campos: [{ chave: 'prefixo', rotulo: 'Prefixo da numeração', tipo: 'texto' as const, colunas: 3 }, { chave: 'numero_inicial', rotulo: 'Próximo número', tipo: 'numero' as const, colunas: 3 }] },
     { id: 'padroes', titulo: 'Padrões', campos: [{ chave: 'filial', rotulo: 'Filial padrão', tipo: 'selecao' as const, opcoes: [{ valor: 'a', rotulo: 'Matriz Manaus' }] }, { chave: 'emite', rotulo: 'Emite NF-e', tipo: 'booleano' as const }] },

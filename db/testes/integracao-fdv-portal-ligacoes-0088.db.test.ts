@@ -31,7 +31,8 @@ const B = novoTenant('ifdv-0088-b');
 const D = novoTenant('ifdv-0088-d');
 const SA = '5a000000-0000-4000-8000-000000000881';
 const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
-const CIFRADA = `decode(repeat('ab', 40), 'hex')`;
+const MARCADOR = 'ZZ-marcador-chave';
+const CIFRADA = `convert_to(rpad('${MARCADOR}', 40, '.'), 'UTF8')`;
 // hora-fixa-ok: instante só gravado e devolvido em ISO, nunca comparado ao relógio
 const BASE = Date.parse('2026-11-20T10:00:00.000Z');
 const EM_VOO = ['montado', 'enviando', 'aceito'];
@@ -259,6 +260,6 @@ UPDATE integracao_fdv.sinal SET ultimo_aceito_em = '2026-11-28T11:00:00.123Z' WH
     const a = idsDe(A.id);
     expect([...idsDe(B.id)].some((id) => a.has(id))).toBe(false);
     const texto = JSON.stringify([ligacoes(A.id), ligacoes(B.id)]);
-    for (const proibido of ['chave_cifrada', 'corpo', 'external_id', 'payload', 'abab']) expect(texto).not.toContain(proibido);
+    for (const proibido of ['chave_cifrada', 'corpo', 'external_id', 'payload', MARCADOR, Buffer.from(MARCADOR).toString('hex')]) expect(texto).not.toContain(proibido);
   });
 });

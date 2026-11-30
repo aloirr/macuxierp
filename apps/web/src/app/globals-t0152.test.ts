@@ -11,8 +11,8 @@ describe('T-0152: globals.css (pedido do designer-ux e menu em gaveta)', () => {
     expect(regra('.tabela-rolavel.com-sinal-rolagem')).not.toMatch(/rgb\(/);
   });
 
-  it('o véu da janela (.dialogo-cortina) não foi tocado', () => {
-    expect(regra('.dialogo-cortina')).toBe('.dialogo-cortina { position: absolute; inset: 0; background: var(--mx-cor-grafite); opacity: .55; }');
+  it('o véu do diálogo simples (.dialogo-cortina) é o token --mx-cor-veu, sem opacity solta (um véu só)', () => {
+    expect(regra('.dialogo-cortina')).toBe('.dialogo-cortina { position: absolute; inset: 0; background: var(--mx-cor-veu); }');
   });
 
   it('390 px: o menu abre numa gaveta fixa sob o topo, com o véu do token, e os itens têm 44 px', () => {
