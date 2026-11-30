@@ -10,9 +10,8 @@
  * tela e voltaram ao menu; na T-0125 (#984) a Empresa abre na própria página, com o Ambiente fiscal dentro. As Regras fiscais
  * ganharam tela na T-0127 (#1018) e voltaram ao menu, soltas, sem grupo, como "Pedidos" (decisão do PO, 28/11 09h03; a seção de
  * um item só vira item solto, RD-2379). `ROTAS_SEM_TELA` fica só com o certificado e a exportação da Empresa.
- * T-0151 (ADR 0025): a tela "Equipe e carteira" sai do web e o item sai do manifesto do cadastros (a carteira passa ao usuário).
- * Enquanto os dois PRs não entram, o teste aceita os dois estados: com o item, ele tem rota, página e abre pela URL; sem o item,
- * nenhum link nem página aponta para `/cadastros/equipe` e o resto do menu segue igual.
+ * T-0151 (ADR 0025, #1210): a tela "Equipe e carteira" saiu do web e o item saiu do manifesto do cadastros (a carteira passa ao
+ * usuário). O teste afirma que o item não está no manifesto, no menu nem nas páginas, e que `/cadastros/equipe` não abre a equipe.
  */
 import { describe, expect, it } from 'vitest';
 import { montarMenu, resolverPagina } from '../../../apps/web/src/lib/menu';
@@ -43,23 +42,19 @@ const ITENS_T0123 = {
   'Tabelas oficiais': '/cadastros/oficiais',
   'Condições de pagamento': '/cadastros/condicoes-pagamento',
 } as const;
-/** T-0151: o item que sai (opcional nos dois estados) e a rota dele. */
-const EQUIPE = { rotulo: 'Equipe e carteira', rota: '/cadastros/equipe' } as const;
-const equipeNoMenu = hrefs.some((h) => h.rotulo === EQUIPE.rotulo);
-const semEquipe = (rotulos: readonly string[]) => rotulos.filter((r) => r !== EQUIPE.rotulo);
+/** T-0151: o item que saiu e a rota dele (como `string`: o literal já não existe no tipo do manifesto). */
+const EQUIPE: { rotulo: string; rota: string } = { rotulo: 'Equipe e carteira', rota: '/cadastros/equipe' };
 
 describe('menu do shell × páginas dos módulos (D-02, v0.3.28)', () => {
   it('o menu do administrador tem os itens dos manifests, na ordem, sem os itens ocultos, cada um com uma página declarada', () => {
-    // T-0151: com a tela fora do web e o item ainda no manifesto (PR das telas antes do fim-equipe), o shell esconde o item.
-    const esperado = manifestos.flatMap((m) => m.web?.menus ?? []).filter((r) => !ITENS_OCULTOS.includes(r) && (r !== EQUIPE.rotulo || equipeNoMenu));
+    const esperado = manifestos.flatMap((m) => m.web?.menus ?? []).filter((r) => !ITENS_OCULTOS.includes(r));
     expect(hrefs.map((h) => h.rotulo)).toEqual(esperado);
-    // T-0151: com ou sem "Equipe e carteira", o resto do menu é o mesmo, na mesma ordem (e o item, se existe, fica depois de Condições).
-    expect(semEquipe(esperado)).toEqual([
+    // T-0151: sem "Equipe e carteira" (saiu do manifesto no #1210).
+    expect(esperado).toEqual([
       'Empresa', 'Usuários e perfis',
       'Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Filiais', 'Tabelas oficiais',
       'Regras fiscais',
     ]);
-    if (equipeNoMenu) expect(esperado.indexOf(EQUIPE.rotulo)).toBe(esperado.indexOf('Condições de pagamento') + 1);
     for (const { rotulo } of hrefs) expect(paginas.some((p) => p.menu === rotulo), rotulo).toBe(true);
     // T-0127 (decisão do PO, 09h03): o grupo fiscal tem um item só, as Regras fiscais, que o shell mostra solto (sem cabeçalho,
     // como "Pedidos"; nav-lateral.tsx, RD-2379), abrindo na lista de regras.
@@ -80,7 +75,7 @@ describe('menu do shell × páginas dos módulos (D-02, v0.3.28)', () => {
     }
     for (const rota of ROTAS_SEM_TELA) expect(hrefs.map((h) => h.href), rota).not.toContain(rota);
     // A lista é a da decisão, inteira: nenhuma rota do cadastros fica sem tela (T-0123, lotes A e B). T-0151: a rota da equipe pode
-    // entrar aqui (o PR das telas a esconde até o redirecionamento da T-0152); fora ela, a lista é a mesma.
+    // estar aqui (o shell a esconde até o redirecionamento da T-0152); fora ela, a lista é a mesma.
     expect([...ROTAS_SEM_TELA].filter((r) => r !== EQUIPE.rota).sort()).toEqual([...ROTAS_OCULTAS].sort());
   });
 
@@ -96,27 +91,13 @@ describe('menu do shell × páginas dos módulos (D-02, v0.3.28)', () => {
     }
   });
 
-  it('T-0151: "Equipe e carteira" é opcional; se existe, tem rota, página e licença do cadastros; se não, nada aponta para /cadastros/equipe', () => {
-    const doCadastros = menu.find((g) => g.modulo === 'cadastros')?.itens.map((i) => i.rotulo) ?? [];
-    if (equipeNoMenu) {
-      // o item é do módulo licenciado dele (o cadastros), com a página declarada e a transferência abrindo por ele
-      expect(doCadastros).toContain(EQUIPE.rotulo);
-      expect(cadastros.web?.menus).toContain(EQUIPE.rotulo);
-      expect(hrefs.find((h) => h.rotulo === EQUIPE.rotulo)?.href).toBe(EQUIPE.rota);
-      expect(ROTAS_SEM_TELA.has(EQUIPE.rota)).toBe(false);
-      expect(paginas.some((p) => p.menu === EQUIPE.rotulo && p.rota === EQUIPE.rota)).toBe(true);
-      for (const rota of [EQUIPE.rota, `${EQUIPE.rota}/transferir`]) expect(resolverPagina(menu, rota, 'administrador')?.rotulo, rota).toBe(EQUIPE.rotulo);
-    } else {
-      // sem o item: nenhum link aponta para a rota dele e a URL não abre a equipe. Se o manifesto ainda o declara (PR das telas antes
-      // do fim-equipe), a rota está em ROTAS_SEM_TELA (o shell a esconde); depois do fim-equipe, nem manifesto nem página o declaram.
-      expect(hrefs.some((h) => h.href === EQUIPE.rota || h.href.startsWith(`${EQUIPE.rota}/`))).toBe(false);
-      expect(resolverPagina(menu, EQUIPE.rota, 'administrador')?.rotulo).not.toBe(EQUIPE.rotulo);
-      if (cadastros.web?.menus.includes(EQUIPE.rotulo)) expect(ROTAS_SEM_TELA.has(EQUIPE.rota)).toBe(true);
-      else expect(paginas.some((p) => p.menu === EQUIPE.rotulo)).toBe(false);
-    }
-    // nos dois estados, sem licença do cadastros o item não aparece (RN da licença do módulo no menu)
-    const semCadastros = montarMenu([core, fiscal].map((m) => ({ id: m.id, menus: [...(m.web?.menus ?? [])] })), [core, fiscal], 'administrador');
-    expect(semCadastros.flatMap((g) => g.itens.map((i) => i.rotulo))).not.toContain(EQUIPE.rotulo);
+  it('T-0151: "Equipe e carteira" não está no manifesto, no menu nem nas páginas, e /cadastros/equipe não abre a equipe', () => {
+    const menusCadastros: readonly string[] = cadastros.web?.menus ?? [];
+    expect(menusCadastros).not.toContain(EQUIPE.rotulo);
+    expect(hrefs.map((h) => h.rotulo)).not.toContain(EQUIPE.rotulo);
+    expect(paginas.some((p) => p.menu === EQUIPE.rotulo)).toBe(false);
+    expect(hrefs.some((h) => h.href === EQUIPE.rota || h.href.startsWith(`${EQUIPE.rota}/`))).toBe(false);
+    for (const rota of [EQUIPE.rota, `${EQUIPE.rota}/transferir`]) expect(resolverPagina(menu, rota, 'administrador')?.rotulo, rota).not.toBe(EQUIPE.rotulo);
   });
 
   it('[D-02] o href de cada item é a rota da primeira página visível que o módulo declara para o rótulo; Empresa abre na página Empresa (T-0125)', () => {

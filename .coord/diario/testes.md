@@ -25,3 +25,4 @@
 2026-11-30 — T-0152 — rn-core sem fuso na Empresa (RN-CORE-52); fixture fuso do api-memoria marcado como sobra
 2026-11-30 — T-0153 — fumaça das rotas: GET /v1/core/notificacoes e /v1/plataforma/notificacoes em GETS_ESTRUTURADOS (ROTAS_NOTIFICACOES), fumaca-rotas.json com 2 rotas a mais; verde no main e com o PR do shell (42b0ba29) mesclado; T-0150 já estava classificada e verde no main.
 2026-11-30 — T-0151 — 16h54 de Manaus: junta o main (#1187, #1191, #1197, #1200, #1202); com a porta da hierarquia ligada (#1202) a carteira sai da tolerância do 503 e entra no JSON da fumaça de produção; hierarquia-multitenant aceita o vendedor já projetado do usuário (409 no POST, id lido do cadastro).
+2026-11-30 — T-0151 — merge do main (fim-equipe #1210) no PR #1212: menu-paginas e e2e bko-cadastro afirmam que "Equipe e carteira" saiu (sem os dois estados); typecheck:tests verde.
