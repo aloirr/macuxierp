@@ -75,3 +75,4 @@
 2026-11-28 — T-0140 — Correção da marca: aba da empresa só com Cliente → ERP; FDV em Integrações > Macuxi FDV > Integração e acesso (empresa escolhida); nomes iguais, Salvar principal, rótulos em caixa-alta, chave sem fonte de código
 2026-11-28 — T-0140 — Marca R1 a R3: nomes da carga em Envios ao FDV, código sem fonte de código, Registros por lote em 2 colunas
 2026-11-28 — T-0140 — Item do menu e título passam a "Integração" (Integração · Macuxi FDV)
+2026-11-30 — T-0140-B — rodada de correção da web (RD-2457 a 2467, MC-A/B/C/E, W1 a W3)

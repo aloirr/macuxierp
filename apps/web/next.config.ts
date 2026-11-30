@@ -35,6 +35,8 @@ const config: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_ID: idDoBuild() },
   turbopack: { resolveAlias: aliasUi },
   output: 'standalone',
+  /** Só no e2e (prints de evidência): sem o indicador de desenvolvimento do Next. Em produção ele nem existe. */
+  ...(process.env.MACUXI_E2E === '1' ? { devIndicators: false as const } : {}),
   poweredByHeader: false,
   // Os manifestos dos módulos e os pacotes do workspace são TypeScript puro.
   transpilePackages: doWorkspace,

@@ -2,7 +2,7 @@
 import { ROTA_LOGIN } from '@/lib/rota-login';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { PATH_CONFIG } from '@/lib/config/constantes';
+import { PATH_CONFIG, ROTA_ACESSO_INDISPONIVEL } from '@/lib/config/constantes';
 import { COOKIE_CONFIG_WEB, opcoesConfig } from '@/lib/config/sessao';
 import { entrarConfigPeloBko } from '@/lib/entrar-config';
 import { COOKIE_REFRESH } from '@/lib/sessao';
@@ -21,5 +21,6 @@ export async function entrarConfigAction(_: EstadoEntrarConfig): Promise<EstadoE
   }
   if (r.tipo === 'sessao') redirect(ROTA_LOGIN);
   if (r.tipo === 'trocar_senha') redirect(ROTA_SENHA);
-  return { erro: r.tipo === 'sem_acesso' ? r.texto : FALHA };
+  if (r.tipo === 'sem_acesso') redirect(ROTA_ACESSO_INDISPONIVEL); // 403 SEM_ACESSO_CONFIG: a página "Acesso indisponível" da simulação
+  return { erro: FALHA };
 }

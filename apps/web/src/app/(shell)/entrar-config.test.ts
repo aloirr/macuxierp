@@ -33,9 +33,9 @@ describe('C1 (45 A): ação "Configuração" do menu', () => {
     await expect(acao({})).rejects.toThrow(/redirect:\/senha/);
     expect(m.set).not.toHaveBeenCalled();
   });
-  it('sem acesso mostra a mensagem do contrato; indisponível, a FALHA', async () => {
+  it('sem acesso (403 SEM_ACESSO_CONFIG) leva à página "Acesso indisponível"; indisponível, a FALHA', async () => {
     m.r = { tipo: 'sem_acesso', texto: MENSAGEM_SEM_ACESSO_CONFIG };
-    expect(await acao({})).toEqual({ erro: MENSAGEM_SEM_ACESSO_CONFIG });
+    await expect(acao({})).rejects.toThrow('redirect:/config/acesso-indisponivel');
     m.r = { tipo: 'indisponivel' };
     expect((await acao({})).erro).toBe(FALHA);
     expect(m.set).not.toHaveBeenCalled();

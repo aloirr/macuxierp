@@ -7,6 +7,7 @@ import { lerCargas } from '@/lib/config/cargas-api';
 import { lerEntrada } from '@/lib/config/entrada-api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigNaoAutenticado } from '@/lib/config/erros';
+import { exigirPermissaoConfig } from '@/lib/config/permissao';
 import { exigirTokenConfig, ROTA_ENCERRAR, ROTA_SENHA } from '@/lib/config/sessao';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { SeloSituacao } from '../../selo-situacao';
@@ -21,6 +22,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   // Config v4: duas abas, Empresa e Integrações. 'dados' e 'cargas' (nomes antigos) abrem Integrações, que agora traz os cadastros.
   const naIntegracao = aba === 'integracao' || aba === 'dados' || aba === 'cargas';
   const token = await exigirTokenConfig();
+  await exigirPermissaoConfig('plataforma.empresas', token);
   let empresa;
   try {
     empresa = await lerEmpresa(token, id);

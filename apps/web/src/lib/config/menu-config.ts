@@ -1,8 +1,9 @@
+import { veAuditoriaEquipe, type PerfilPlataforma } from '@macuxierp/platform-sdk';
 import { hrefAtivo } from '@/lib/menu';
 
 /**
- * Menu lateral do /config (T-0140, docs/design/config-erp/README.md §1). "Acesso" (lista da equipe, só leitura) segue
- * `EuPlataforma.permissoes`; sem o campo, todo superadmin vê os itens que têm tela.
+ * Menu lateral do /config (T-0140, docs/design/config-erp/README.md §1). Os itens seguem `EuPlataforma.permissoes`
+ * (Empresas, Integrações e Acesso) e o perfil (Auditoria); sem o campo, todo superadmin vê os itens que têm tela.
  */
 export interface ItemConfig { rotulo: string; href: string }
 export interface SubgrupoConfig { id: string; rotulo: string; itens: ItemConfig[] }
@@ -19,17 +20,33 @@ export const GRUPOS_CONFIG: readonly GrupoConfig[] = [
   },
 ];
 
-/** Acesso (v0.3.33, decisão 144 B): item de primeiro nível depois de Integrações; a lista da equipe, só leitura. */
-export const ITEM_ACESSO: ItemConfig = { rotulo: 'Acesso', href: '/config/acesso' };
+/**
+ * Acesso (T-0140-B): grupo depois de Integrações, com Usuários e Auditoria (a Auditoria só para o Administrador da plataforma).
+ * O grupo existe para os dois perfis (a Consulta de equipe vê só Usuários).
+ */
+/** Rotas do Acesso, escritas aqui uma vez. */
+export const ROTA_ACESSO = '/config/acesso';
+export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}/novo`;
+export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}/${id}`;
+export const ROTA_AUDITORIA = `${ROTA_ACESSO}/auditoria`;
+export const ITEM_USUARIOS: ItemConfig = { rotulo: 'Usuários', href: ROTA_ACESSO };
+export const ITEM_AUDITORIA: ItemConfig = { rotulo: 'Auditoria', href: ROTA_AUDITORIA };
+export const GRUPO_ACESSO: GrupoConfig = { id: 'acesso', rotulo: 'Acesso', itens: [ITEM_USUARIOS, ITEM_AUDITORIA], subgrupos: [] };
 
-/** Menu "Acesso" pela permissão `plataforma.acesso` de `EuPlataforma.permissoes`; sem o campo (API anterior), todo superadmin vê. */
-export function mostraAcesso(permissoes: readonly string[] | undefined): boolean {
-  return permissoes === undefined || permissoes.includes('plataforma.acesso');
-}
+/** Todos os grupos na ordem do menu, depois de Empresas. */
+export const TODOS_GRUPOS_CONFIG: readonly GrupoConfig[] = [...GRUPOS_CONFIG, GRUPO_ACESSO];
+
+const tem = (permissoes: readonly string[] | undefined, p: string): boolean => permissoes === undefined || permissoes.includes(p);
+/** Itens do menu pela permissão de navegação de `EuPlataforma.permissoes`; sem o campo (API anterior), todo superadmin vê o que tem tela. */
+export const mostraEmpresas = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.empresas');
+export const mostraIntegracoes = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.integracoes');
+export const mostraAcesso = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.acesso');
+/** Auditoria só para o Administrador da plataforma (a API informa o perfil; sem ele, não aparece). */
+export const mostraAuditoria = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && veAuditoriaEquipe(perfil);
 
 /** Todos os hrefs do menu: serve ao `hrefAtivo`. */
 export function hrefsConfig(): string[] {
-  return [ITEM_EMPRESAS.href, ...GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href)), ITEM_ACESSO.href];
+  return [ITEM_EMPRESAS.href, ...TODOS_GRUPOS_CONFIG.flatMap((g) => [...g.itens, ...g.subgrupos.flatMap((s) => s.itens)].map((i) => i.href))];
 }
 
 /** Item ativo pela rota atual; `/config/empresas/...` (ficha, nova) pertence a "Empresas". */
@@ -50,7 +67,7 @@ export function alternarGrupo(abertos: string[], id: string, pai?: string): stri
 /** Ids dos grupos e subgrupos que contêm o item ativo: abrem sozinhos. */
 export function abertosDoAtivo(ativo: string | undefined): string[] {
   const ids: string[] = [];
-  for (const g of GRUPOS_CONFIG) {
+  for (const g of TODOS_GRUPOS_CONFIG) {
     if (g.itens.some((i) => i.href === ativo)) ids.push(g.id);
     for (const s of g.subgrupos) if (s.itens.some((i) => i.href === ativo)) ids.push(g.id, s.id);
   }

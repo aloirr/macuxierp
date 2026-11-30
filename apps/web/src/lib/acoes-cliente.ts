@@ -4,6 +4,7 @@ import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuar
 import { gerarChaveEntradaAcao as gerarChaveBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/config/(portal)/empresas/acoes-entrada';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/config/(portal)/empresas/acoes-ficha';
 import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/config/(portal)/empresas/acoes-integracao-fdv';
+import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/config/(portal)/acesso/acoes';
 import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/config/senha/acoes';
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
@@ -24,7 +25,11 @@ export const entrarConfigAction = comVersao(() => entrarConfigBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
 
-export const criarEmpresaAcao = comVersao(() => criarEmpresaBruta);
+export const criarEquipeAcao = comVersao(() => criarEquipeBruta);
+export const editarEquipeAcao = comVersao(() => editarEquipeBruta);
+export const situacaoEquipeAcao = comVersao(() => situacaoEquipeBruta);
+
+export const criarEmpresaAcao =comVersao(() => criarEmpresaBruta);
 export const alterarModulosAcao = comVersao(() => alterarModulosBruta);
 export const situacaoAcao = comVersao(() => situacaoBruta);
 export const redefinirSenhaAdminAcao = comVersao(() => redefinirSenhaAdminBruta);
