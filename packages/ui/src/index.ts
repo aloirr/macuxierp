@@ -25,3 +25,7 @@ export type { AcaoMenu, AcaoPrincipal, AcaoTeclaGatilho, Desabilitado, MenuAcoes
 export { acaoTeclaGatilho, acaoTeclaMenu, cliqueFora, proximoItemMenu } from './MenuAcoes.js';
 export { ResultadoAcao, useResultado } from './ResultadoAcao.js';
 export type { Resultado, ResultadoAcaoProps, TomResultado } from './ResultadoAcao.js';
+export { CampoSegredoCopiavel, executarCopia, MASCARA_SEGREDO } from './CampoSegredoCopiavel.js';
+export type { CampoSegredoCopiavelProps, ResultadoCopia } from './CampoSegredoCopiavel.js';
+export { avisoCopiado, TEXTOS_COPIA } from './textosCopia.js';
+export type { ObjetoCopia } from './textosCopia.js';
