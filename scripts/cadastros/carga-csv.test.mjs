@@ -117,7 +117,8 @@ describe('carga-csv.mjs: argumentos', () => {
       'http://localhost:3000',
     );
     assert.throws(() => lerArgumentos(base.slice(0, 6)), /--pasta/);
-    assert.throws(() => lerArgumentos([...base, '--entidade', 'catalogo_no']), ErroUso);
+    assert.throws(() => lerArgumentos([...base, '--entidade', 'tabela_escalonada']), ErroUso);
+    assert.deepEqual(lerArgumentos([...base, '--entidade', 'catalogo_no']).entidades, ['catalogo_no']);
     assert.deepEqual(lerArgumentos([...base, '--entidade', 'Cliente']).entidades, ['cliente']);
   });
 });
@@ -320,13 +321,22 @@ describe('carga-csv.mjs: sincronia com o SDK e o contrato de cadastros', () => {
     assert.match(fonte, /headers\.get\('idempotency-replayed'\)/);
   });
 
-  it('SDK: ORDEM_CARGA é a ordem de CADASTROS_CARGA_PORTAL, com os 8 cadastros', () => {
+  // T-0146: `catalogo_no` (catálogo do produto) é carga da CLI e do contrato, antes de `produto`, mas ainda não é passo do portal.
+  it('SDK: ORDEM_CARGA sem catalogo_no é a ordem de CADASTROS_CARGA_PORTAL, com os 8 cadastros', () => {
     const portal = ler('packages/platform-sdk/src/portal-cargas.ts');
     const bloco = /export const CADASTROS_CARGA_PORTAL = Object\.freeze\(\[([\s\S]*?)\]\s*as const\)/.exec(portal);
     assert.ok(bloco, 'CADASTROS_CARGA_PORTAL não encontrado no SDK');
     const doSdk = [...bloco[1].matchAll(/cadastro: '([^']+)'/g)].map((x) => x[1]);
     assert.equal(doSdk.length, 8);
-    assert.deepEqual(ORDEM_CARGA, doSdk);
+    assert.deepEqual(
+      ORDEM_CARGA.filter((e) => e !== 'catalogo_no'),
+      doSdk,
+    );
+  });
+
+  it('contrato de cadastros: ORDEM_CARGA é ENTIDADES_CARGA (catalogo_no antes de produto)', () => {
+    assert.deepEqual(ORDEM_CARGA, lista(contrato, 'ENTIDADES_CARGA'));
+    assert.ok(ORDEM_CARGA.indexOf('catalogo_no') < ORDEM_CARGA.indexOf('produto'));
   });
 
   it('contrato de cadastros: limites, máximo de arquivos e entidades ignoradas', (t) => {

@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const ORDEM_CARGA = [
   'filial',
   'vendedor',
+  'catalogo_no',
   'condicao_pagamento',
   'produto',
   'produto_unidade',
@@ -36,7 +37,7 @@ export const OBSOLETOS = {
   prazo_pagamento: 'condicao_pagamento',
   cliente_endereco: 'cliente',
 };
-export const IGNORADAS = ['catalogo_no', 'tabela_escalonada', 'transportadora', 'rota', 'titulo', 'nota'];
+export const IGNORADAS = ['tabela_escalonada', 'transportadora', 'rota', 'titulo', 'nota'];
 export const MAX_BYTES_LOTE = 10 * 1024 * 1024;
 export const MAX_LINHAS_LOTE = 20_000;
 export const MAX_ARQUIVOS_POR_POST = 16;
