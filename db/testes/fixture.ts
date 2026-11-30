@@ -125,6 +125,13 @@ BEGIN
 ${fixtureEntradaForma(t)}
   END IF;
 END $forma$;
+-- 0096: ver fixtureCatalogo
+DO $catalogo$
+BEGIN
+  IF to_regclass('cadastros.catalogo_no') IS NOT NULL THEN
+${fixtureCatalogo(t)}
+  END IF;
+END $catalogo$;
 `;
 }
 
@@ -568,6 +575,17 @@ export function fixtureEntradaForma(t: Tenant): string {
   return `
 INSERT INTO cadastros.entrada_forma (tenant_id, conector_id, external_id, codigo, nome, tpag)
   VALUES ('${t.id}', 'entrada-${t.slug}', 'FP-${t.slug}', 'PIX', 'Pix', '17');
+`;
+}
+
+/** Massa da 0096 (T-0146): um nó do catálogo, uma referência e um oferece junto do produto da massa. */
+export function fixtureCatalogo(t: Tenant): string {
+  return `
+INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, nivel) VALUES ('${t.id}', 'BEB', 'Bebidas', 1);
+INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_nome, codigo)
+  VALUES ('${t.id}', '${t.produto}', 1, 'Marca X', 'REF-1');
+INSERT INTO cadastros.produto_oferece_junto (tenant_id, produto_id, ordem, item_external_id)
+  VALUES ('${t.id}', '${t.produto}', 1, 'fdv-sugerido-1');
 `;
 }
 
