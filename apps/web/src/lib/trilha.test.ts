@@ -23,14 +23,21 @@ const FORA: TelaForaDoMenu[] = [
 describe('T-0149: trilha da tela atual', () => {
   it('grupo › item: o grupo é link para o 1º item e o último é a tela atual, sem link', () => {
     expect(montarTrilha('/core/usuarios', GRUPOS, FORA)).toEqual([{ rotulo: 'Empresa', href: '/core/empresa' }, { rotulo: 'Usuários e perfis' }]);
-    expect(montarTrilha('/faturamento/notas', GRUPOS, FORA)).toEqual([{ rotulo: 'Faturamento', href: '/faturamento/notas' }, { rotulo: 'Notas fiscais' }]);
   });
-  it('só o último nível fica sem link', () => {
-    for (const caminho of ['/core/usuarios', '/faturamento/notas/abc', '/pedido/pedidos/novo', '/licencas']) {
+  it('nível que levaria à própria tela fica sem link: o grupo no 1º item dele', () => {
+    expect(montarTrilha('/faturamento/notas', GRUPOS, FORA)).toEqual([{ rotulo: 'Faturamento' }, { rotulo: 'Notas fiscais' }]);
+    expect(montarTrilha('/pedido/pedidos', GRUPOS, FORA)).toEqual([{ rotulo: 'Vendas' }, { rotulo: 'Pedidos' }]);
+  });
+  it('grupo com o nome do item sai: /core/empresa não vira "Empresa › Empresa"', () => {
+    expect(montarTrilha('/core/empresa', GRUPOS, FORA)).toEqual([{ rotulo: 'Empresa' }]);
+  });
+  it('só o último nível fica sem link, e nenhum nível leva à própria tela', () => {
+    for (const caminho of ['/core/usuarios', '/faturamento/notas/abc', '/pedido/pedidos/novo', '/core/usuarios/novo']) {
       const t = montarTrilha(caminho, GRUPOS, FORA);
       expect(t.length).toBeGreaterThanOrEqual(2);
       expect(t.slice(0, -1).every((m) => m.href)).toBe(true);
       expect(t.at(-1)?.href).toBeUndefined();
+      expect(t.some((m) => m.href === caminho)).toBe(false);
     }
   });
   it('detalhe: grupo › item da lista (link) › título da página (atual)', () => {
@@ -66,7 +73,7 @@ describe('T-0149: trilha da tela atual', () => {
   });
   it('início e Conta › Licenças', () => {
     expect(montarTrilha('/', GRUPOS, FORA)).toEqual([{ rotulo: 'Início' }]);
-    expect(montarTrilha('/licencas', GRUPOS, FORA)).toEqual([{ rotulo: 'Conta', href: '/licencas' }, { rotulo: 'Licenças' }]);
+    expect(montarTrilha('/licencas', GRUPOS, FORA)).toEqual([{ rotulo: 'Conta' }, { rotulo: 'Licenças' }]);
   });
   it('ignora a query, o hash e a barra final', () => {
     expect(montarTrilha('/core/usuarios/?busca=ana#x', GRUPOS, FORA)).toEqual(montarTrilha('/core/usuarios', GRUPOS, FORA));
@@ -74,7 +81,7 @@ describe('T-0149: trilha da tela atual', () => {
   it('perfil que não vê o grupo não ganha trilha dele', () => {
     const soVendas = GRUPOS.filter((g) => g.nome === 'Vendas');
     expect(montarTrilha('/core/usuarios', soVendas, FORA)).toEqual([]);
-    expect(montarTrilha('/pedido/pedidos', soVendas, FORA)).toEqual([{ rotulo: 'Vendas', href: '/pedido/pedidos' }, { rotulo: 'Pedidos' }]);
+    expect(montarTrilha('/pedido/pedidos', soVendas, FORA)).toEqual([{ rotulo: 'Vendas' }, { rotulo: 'Pedidos' }]);
   });
 });
 
@@ -94,16 +101,18 @@ describe('T-0149: trilha com o descritor real (sem lista por tela)', () => {
     expect(montarTrilha('/core/usuarios/novo', grupos, fora).map((m) => m.rotulo)).toEqual(['Empresa', 'Usuários e perfis', 'Novo usuário']);
     expect(montarTrilha('/faturamento/notas/00000000-0000-4000-8000-000000000001', grupos, fora).map((m) => m.rotulo)).toEqual(['Faturamento', 'Notas fiscais', 'Nota fiscal']);
   });
-  it('toda tela que o administrador abre tem trilha, e o último nível é o título da página ou o rótulo do item', () => {
+  it('toda tela que o administrador abre tem trilha, sem nível repetido nem link para a própria tela, e o último nível é o título da página ou o rótulo do item', () => {
     const itens = new Set(grupos.flatMap((g) => g.itens.map((i) => i.rotulo)));
     for (const p of PAGINAS_REGISTRADAS) {
       if (ROTAS_SEM_TELA.has(p.rota) || !paginaVisivel(p, 'administrador')) continue;
       const caminho = p.rota.replace(/:[a-z_]+/g, 'abc-123');
       const t = montarTrilha(caminho, grupos, fora);
-      expect(t.length, `${p.rota} sem trilha`).toBeGreaterThanOrEqual(2);
+      expect(t.length, `${p.rota} sem trilha`).toBeGreaterThanOrEqual(1);
       const ultimo = t.at(-1)!;
       expect(ultimo.href, p.rota).toBeUndefined();
-      expect(itens.has(t[1]!.rotulo), p.rota).toBe(true);
+      expect(t.some((m) => m.href === caminho), p.rota).toBe(false);
+      expect(new Set(t.map((m) => m.rotulo)).size, p.rota).toBe(t.length);
+      expect(t.some((m) => itens.has(m.rotulo)), p.rota).toBe(true);
       expect([p.titulo, p.menu], p.rota).toContain(ultimo.rotulo);
     }
   });

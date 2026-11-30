@@ -44,7 +44,7 @@ export async function Casca({ children }: { children: ReactNode }) {
         <span className="espaco" />
         <MenuUsuario nome={eu.usuario.nome} empresa={nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
-      <NavLateral menu={menu} acessoConfig={eu.acesso_config === true} conta={{ empresa: nome, trocarFilial: eu.filiais.length > 1 }} />
+      <NavLateral menu={menu} acessoConfig={eu.acesso_config === true} trocarFilial={eu.filiais.length > 1} />
       <main id="conteudo" className="conteudo"><div id="avisos-conteudo" /><Suspense fallback={null}><AvisoSenhaTrocada /></Suspense>{children}</main>
       <AvisoSessao app="bko" />
     </div>

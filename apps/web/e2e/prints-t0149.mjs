@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T-0149: capturas do novo cabeçalho do BKO (assinatura cobrindo a faixa, data e hora, trilha e perfil de 3 linhas) em 1366 e 390 px,
+ * T-0149: capturas do novo cabeçalho do BKO (assinatura A a 28 px na faixa de 64 px, data e hora, trilha e perfil de 3 linhas) em 1366 e 390 px,
  * das telas Usuários e perfis e Clientes, contra a API real do `tests/e2e/api-real.ts` (banco efêmero). deviceScaleFactor 1.
  * Autônomo (sem importar de fora do pacote). Uso: com o pg-local de pé, `source tests/e2e/apoio-e2e.sh; rodar_roteiro_dev tests/e2e/api-real.ts apps/web/e2e/prints-t0149.mjs 3210 3110 <pasta>`.
  */
@@ -28,8 +28,8 @@ async function entrar(pagina, base, u) {
 let falhou = 0;
 const confere = (ok, msg) => { console.log(`${ok ? 'ok    ' : 'FALHOU'} ${msg}`); if (!ok) falhou++; };
 const TELAS = [
-  { rota: '/core/usuarios', nome: 'usuarios-e-perfis', trilha: ['Empresa', 'Usuários e perfis'] },
-  { rota: '/cadastros/clientes', nome: 'clientes', trilha: ['Cadastros', 'Clientes'] },
+  { rota: '/core/usuarios', nome: 'usuarios-e-perfis', trilha: ['Empresa', 'Usuários e perfis'], links: 1 },
+  { rota: '/cadastros/clientes', nome: 'clientes', trilha: ['Cadastros', 'Clientes'], links: 0 /* o grupo leva ao 1º item, que é a própria tela: sem link */ },
 ];
 
 for (const [largura, altura] of [[1366, 800], [390, 844]]) {
@@ -47,13 +47,17 @@ for (const [largura, altura] of [[1366, 800], [390, 844]]) {
     const trilha = p.getByRole('navigation', { name: 'Você está em' });
     const itens = (await trilha.locator('li').allInnerTexts()).map((s) => s.replace('›', '').trim());
     confere(JSON.stringify(itens) === JSON.stringify(t.trilha), `${largura} ${t.rota}: trilha ${JSON.stringify(itens)}`);
-    confere((await trilha.locator('a').count()) === 1 && (await trilha.locator('[aria-current="page"]').count()) === 1, `${largura} ${t.rota}: grupo é link e o último é a página atual`);
+    confere((await trilha.locator('a').count()) === t.links && (await trilha.locator('[aria-current="page"]').count()) === 1, `${largura} ${t.rota}: ${t.links} link(s) na trilha e só o último é a página atual`);
+    if (largura <= 800 && t.links > 0) {
+      const alturas = await trilha.locator('a').evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
+      confere(alturas.length > 0 && alturas.every((h) => h >= 44), `${largura} ${t.rota}: link da trilha com ${alturas.map((h) => Math.round(h))} px de toque (mín. 44)`);
+    }
     const dataVisivel = (await p.locator(largura > 600 ? '.data-longa' : '.data-curta').innerText()).trim();
     confere(/^(Segunda|Seg\.), 30 (de novembro de|nov\.) 2026 - \d\d:\d\d$/.test(dataVisivel), `${largura} ${t.rota}: data "${dataVisivel}"`);
     const caixa = await topo.boundingBox();
     const logo = await p.locator(largura > 800 ? '.marca-desktop img' : '.marca-celular img').boundingBox();
     if (largura > 800) {
-      confere(Math.round(caixa.height) === 64 && Math.round(logo.height) === 64 && logo.x <= 8, `${largura}: faixa ${caixa.height} px, logo ${logo.height} px a ${logo.x} px da borda`);
+      confere(Math.round(caixa.height) === 64 && Math.round(logo.height) === 28 && Math.round(logo.x) === 18, `${largura}: faixa ${caixa.height} px, logo A de ${logo.height} px a ${logo.x} px da borda`);
       const linhas = await p.locator('.menu-usuario .identidade > span').allInnerTexts();
       confere(linhas.length === 3 && linhas[1].includes('Comercial') && linhas[2] === 'Administrador' && !linhas.join('').includes('@'), `${largura}: perfil em 3 linhas ${JSON.stringify(linhas)}`);
     } else {

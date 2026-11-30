@@ -5,7 +5,7 @@ import { montarTrilha, type GrupoTrilha, type TelaForaDoMenu } from '../lib/tril
 
 /**
  * T-0149: onde a tela está, "Empresa › Usuários e perfis", com cada nível clicável para voltar. Cliente porque o layout não
- * renderiza de novo na navegação. O último nível é a tela atual (`aria-current="page"`, sem link).
+ * renderiza de novo na navegação. Só o último nível é a tela atual (`aria-current="page"`); nível sem `href` não é link.
  */
 export function TrilhaTela({ grupos, fora }: { grupos: readonly GrupoTrilha[]; fora: readonly TelaForaDoMenu[] }) {
   const migalhas = montarTrilha(usePathname(), grupos, fora);
@@ -16,7 +16,7 @@ export function TrilhaTela({ grupos, fora }: { grupos: readonly GrupoTrilha[]; f
         {migalhas.map((m, i) => (
           <li key={`${i}-${m.rotulo}`}>
             {i > 0 && <span className="separador" aria-hidden="true">›</span>}
-            {m.href && i < migalhas.length - 1 ? <Link href={m.href}>{m.rotulo}</Link> : <span aria-current="page">{m.rotulo}</span>}
+            {m.href ? <Link href={m.href}>{m.rotulo}</Link> : <span aria-current={i === migalhas.length - 1 ? 'page' : undefined}>{m.rotulo}</span>}
           </li>
         ))}
       </ol>

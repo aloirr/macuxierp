@@ -24,6 +24,21 @@ describe('T-0149: trilha no topo', () => {
     expect(h).not.toContain('<a href="/core/usuarios"');
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
   });
+  it('nível que levaria à própria tela vira texto, sem link e sem aria-current; só o último é a página atual', () => {
+    nav.caminho = '/faturamento/notas';
+    const h = html();
+    expect(h).toContain('<span>Faturamento</span>');
+    expect(h).toContain('<span aria-current="page">Notas fiscais</span>');
+    expect(h).not.toContain('<a ');
+    expect(h.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+  it('grupo com o nome do item não repete: /core/empresa mostra só "Empresa"', () => {
+    nav.caminho = '/core/empresa';
+    const h = html();
+    expect(h).toContain('<span aria-current="page">Empresa</span>');
+    expect(h.match(/Empresa/g)).toHaveLength(1);
+    expect(h).not.toContain('›');
+  });
   it('o separador › é decorativo (aria-hidden)', () => {
     expect(html()).toContain('<span class="separador" aria-hidden="true">›</span>');
   });

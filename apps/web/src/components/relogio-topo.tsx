@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { agendarVirada, dataCurta, dataLonga, fusoValido, horaDoTopo } from '../lib/data-topo';
+import { agendarVirada, dataEHoraCurta, dataEHoraLonga, fusoValido } from '../lib/data-topo';
 
 /**
  * T-0149: data e hora do topo do BKO ("Segunda, 30 de novembro de 2026 - 14:47"), no fuso do tenant.
@@ -14,12 +14,11 @@ export function RelogioTopo({ inicio, fuso }: { inicio: string; fuso: string }) 
     setAgora(new Date());
     return agendarVirada(setAgora);
   }, []);
-  const hora = horaDoTopo(agora, zona);
   return (
     // O ICU do navegador pode abreviar diferente do Node (ex.: "set." × "set"): o aviso de hidratação não se aplica ao texto da data.
     <time className="relogio-topo" dateTime={agora.toISOString()} suppressHydrationWarning>
-      <span className="data-longa" suppressHydrationWarning>{`${dataLonga(agora, zona)} - ${hora}`}</span>
-      <span className="data-curta" suppressHydrationWarning>{`${dataCurta(agora, zona)} - ${hora}`}</span>
+      <span className="data-longa" suppressHydrationWarning>{dataEHoraLonga(agora, zona)}</span>
+      <span className="data-curta" suppressHydrationWarning>{dataEHoraCurta(agora, zona)}</span>
     </time>
   );
 }

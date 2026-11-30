@@ -2,7 +2,7 @@
  * T-0149: data e hora do topo do BKO, no fuso do tenant. Funções puras: o instante entra por parâmetro (regra 4: datas em UTC,
  * exibição no fuso do tenant). "Segunda, 30 de novembro de 2026 - 14:47" no desktop e "Seg., 30 nov. 2026 - 14:47" no celular.
  */
-export const FUSO_PADRAO = 'America/Manaus';
+import { FUSO_PADRAO } from '@macuxierp/platform-sdk';
 
 /** O fuso IANA do tenant, ou o padrão (America/Manaus) quando vier vazio ou inválido. */
 export function fusoValido(fuso: string | null | undefined): string {

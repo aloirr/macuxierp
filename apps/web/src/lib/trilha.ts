@@ -6,7 +6,7 @@ export interface GrupoTrilha {
   itens: readonly ItemMenu[];
 }
 
-/** Um nível da trilha: com `href` é link; sem `href` é a tela atual. */
+/** Um nível da trilha: com `href` é link; sem `href` não é link (a tela atual, ou um nível que levaria à própria tela). */
 export interface Migalha {
   rotulo: string;
   href?: string;
@@ -43,7 +43,8 @@ function casa(molde: string, caminho: string): boolean {
 }
 
 /**
- * Trilha da tela atual (T-0149): "Empresa › Usuários e perfis". Cada nível é link, menos o último. O grupo leva ao 1º item dele.
+ * Trilha da tela atual (T-0149): "Empresa › Usuários e perfis". Cada nível é link, menos o último e o que levaria à própria tela. O grupo leva ao 1º item dele
+ * e sai quando tem o mesmo nome do item (/core/empresa é só "Empresa").
  * Tela fora do menu: grupo › item da lista de origem (link) › título da página, só quando o título difere do rótulo do item.
  * Sem tela conhecida, devolve [] (o topo mostra só a data). `grupos` é o menu que o perfil vê (`agruparMenu`).
  */
@@ -61,21 +62,25 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
     }
     return undefined;
   };
-  const nivelGrupo = (g: GrupoTrilha): Migalha => {
+  /** O nível do grupo (link para o 1º item), ou nenhum quando o nome do grupo é o rótulo do item da tela. */
+  const nivelGrupo = (g: GrupoTrilha, item: ItemMenu): Migalha[] => {
+    if (g.nome === item.rotulo) return [];
     const primeiro = g.itens[0];
-    return primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome };
+    return [primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome }];
   };
+  /** Nível que levaria à própria tela atual fica sem link (só o último é a página atual, `aria-current`). */
+  const semLinkParaSi = (niveis: Migalha[]): Migalha[] => niveis.map((m) => (m.href !== undefined && semBarraFinal(m.href) === caminho ? { rotulo: m.rotulo } : m));
 
   // Detalhe e "novo": a rota exata vence a com parâmetro.
   const tela = fora.find((t) => t.rota === caminho) ?? fora.find((t) => casa(t.rota, caminho));
   const origem = tela ? doItem(tela.origem) : undefined;
   if (tela && origem) {
     const { grupo, item } = origem;
-    if (caminho === item.href || tela.titulo === item.rotulo) return [nivelGrupo(grupo), { rotulo: item.rotulo }];
-    return [nivelGrupo(grupo), { rotulo: item.rotulo, href: item.href }, { rotulo: tela.titulo }];
+    if (caminho === item.href || tela.titulo === item.rotulo) return semLinkParaSi([...nivelGrupo(grupo, item), { rotulo: item.rotulo }]);
+    return semLinkParaSi([...nivelGrupo(grupo, item), { rotulo: item.rotulo, href: item.href }, { rotulo: tela.titulo }]);
   }
 
   const ativo = hrefAtivo(caminho, todos.flatMap((g) => g.itens.map((i) => i.href)));
   const achado = ativo ? doItem(ativo) : undefined;
-  return achado ? [nivelGrupo(achado.grupo), { rotulo: achado.item.rotulo }] : [];
+  return achado ? semLinkParaSi([...nivelGrupo(achado.grupo, achado.item), { rotulo: achado.item.rotulo }]) : [];
 }

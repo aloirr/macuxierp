@@ -29,9 +29,10 @@ a { color: var(--mx-cor-azul-noite); }
 .casca { display: grid; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
 .topo { grid-column: 1 / -1; background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: flex; gap: 16px; align-items: center; padding: 15px 20px; /* área de proteção da assinatura: ~62% de 24 px */ flex-wrap: wrap; }
 .topo .espaco { flex: 1; }
-/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts) e sem folga vertical: a assinatura C cobre a faixa azul
-   e encosta à esquerda (8 px). No meio, data e hora em cima e a trilha da tela embaixo; à direita, o perfil (nome, empresa e função). */
-.topo.topo-bko { height: var(--altura-topo); padding: 0 20px 0 8px; flex-wrap: nowrap; gap: 16px; }
+/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (28 px) fica centrada
+   na faixa, com a folga esquerda de 18 px (área de proteção do manual: 62% da altura da A). No meio, data e hora em cima e a trilha da tela
+   embaixo; à direita, o perfil (nome, empresa e função). */
+.topo.topo-bko { height: var(--altura-topo); padding: 0 20px 0 18px; flex-wrap: nowrap; }
 .topo-bko .marca { display: flex; flex: none; }
 .topo-bko .marca-celular { display: none; }
 .topo-contexto { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; font-size: var(--mx-tamanho-pequeno); line-height: 1.25; }
@@ -271,10 +272,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 /* MC-0210: "Sair" é um link sublinhado em bordaCinza no BKO e no /config. */
 .topo button.link { color: var(--mx-cor-borda-cinza); }
 /* MC-0209: no celular o menu lateral recolhe num botão "☰ Menu" e o topo fica numa linha (Menu, assinatura, Sair);
-   empresa, usuário, "Trocar filial" e "Trocar senha" vão para dentro do menu (.conta-menu). */
+   "Trocar filial" vai para dentro do menu (.conta-menu); a empresa fica no cabeçalho do menu do avatar. */
 .botao-menu, .conta-menu { display: none; }
 .botao-menu { align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; font: inherit; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 6px; cursor: pointer; }
-.conta-menu p { margin: 0 20px 4px; color: var(--mx-cor-borda-cinza); font-size: var(--mx-tamanho-pequeno); overflow-wrap: anywhere; }
 @media (max-width: 800px) {
   .botao-menu { display: inline-flex; }
   .casca > .topo { flex-wrap: nowrap; gap: 16px; }
@@ -284,6 +284,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .topo-bko .marca-desktop { display: none; }
   .topo-bko .marca-celular { display: flex; }
   .topo-bko .topo-contexto { order: 3; flex: 1 0 100%; }
+  /* Área de toque mínima de 44 px nos links da trilha; a faixa cresce o necessário. */
+  .trilha-tela ol { align-items: center; }
+  .trilha-tela a { display: inline-flex; align-items: center; min-height: 44px; }
   .casca > .topo form { margin-left: auto; }
   .topo button.link { min-height: 44px; }
   .lateral { --menu-item-altura: 44px; }
