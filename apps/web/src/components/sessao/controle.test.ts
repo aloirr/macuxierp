@@ -87,4 +87,47 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
     vi.advanceTimersByTime(59 * MIN);
     expect(aoAvisar).not.toHaveBeenCalled();
   });
+
+  describe('toque de atividade no servidor (POST de Continuar)', () => {
+    function comToque() {
+      const aoTocar = vi.fn();
+      const aoAvisar = vi.fn();
+      const aoExpirar = vi.fn();
+      const c = criarControleSessao({ marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar, aoTocar });
+      return { c, aoTocar, aoAvisar, aoExpirar };
+    }
+
+    it('quem digita sem navegar não expira e o toque sai a cada 5 min', () => {
+      const { c, aoTocar, aoAvisar, aoExpirar } = comToque();
+      for (let m = 0; m < 180; m++) {
+        c.atividade();
+        vi.advanceTimersByTime(MIN);
+      }
+      expect(aoExpirar).not.toHaveBeenCalled();
+      expect(aoAvisar).not.toHaveBeenCalled();
+      expect(aoTocar).toHaveBeenCalledTimes(36); // 3 h / 5 min
+    });
+
+    it('rajada de atividade dentro de 5 min gera um toque só', () => {
+      const { c, aoTocar } = comToque();
+      for (let i = 0; i < 50; i++) { c.atividade(); vi.advanceTimersByTime(5000); }
+      expect(aoTocar).toHaveBeenCalledTimes(1);
+    });
+
+    it('sem atividade o aviso sai aos 58 min e nada toca o servidor', () => {
+      const { aoTocar, aoAvisar } = comToque();
+      vi.advanceTimersByTime(57 * MIN);
+      expect(aoAvisar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(MIN);
+      expect(aoAvisar).toHaveBeenCalledTimes(1);
+      expect(aoTocar).not.toHaveBeenCalled();
+    });
+
+    it('com o aviso aberto, a atividade não toca (só o Continuar)', () => {
+      const { c, aoTocar } = comToque();
+      vi.advanceTimersByTime(58 * MIN);
+      c.atividade();
+      expect(aoTocar).not.toHaveBeenCalled();
+    });
+  });
 });

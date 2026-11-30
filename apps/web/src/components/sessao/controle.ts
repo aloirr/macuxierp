@@ -3,6 +3,12 @@ import { avaliarSessao, SESSAO_AVISO_ANTES_MS, type AvaliacaoSessao, type Marcos
 /** Atividades que adiam a ociosidade e a pausa mínima entre duas (evita reagendar a cada rolagem). */
 export const EVENTOS_ATIVIDADE = ['keydown', 'click', 'scroll', 'focus'] as const;
 export const PAUSA_ATIVIDADE_MS = 1000;
+/**
+ * Intervalo máximo entre dois "toques" (POST de `CAMINHOS_SESSAO.continuar`, que conta uso) enquanto houver atividade local.
+ * Mantém o relógio do servidor junto com o do navegador (T-0141). Constante local num lugar só; pendente de subir ao SDK
+ * (`sessao-inatividade.ts`, do engenheiro-software); deve ficar bem abaixo de `SESSAO_OCIOSA_MAX_MS - SESSAO_AVISO_ANTES_MS`.
+ */
+export const TOQUE_ATIVIDADE_MS = 5 * 60 * 1000;
 
 export interface OpcoesControle {
   marcos: MarcosSessao;
@@ -12,6 +18,8 @@ export interface OpcoesControle {
   agora?: () => number;
   /** 2 min antes do fim (ou menos): mostrar o aviso. */
   aoAvisar: (a: AvaliacaoSessao) => void;
+  /** Atividade local com mais de `TOQUE_ATIVIDADE_MS` desde o último toque: avisar o servidor (POST que conta uso). */
+  aoTocar?: () => void;
   /** O fim chegou: sair da sessão. Chamado uma vez. */
   aoExpirar: (motivo: MotivoExpiracaoSessao) => void;
 }
@@ -36,6 +44,7 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
   let avisando = false;
   let expirou = false;
   let ultimaAtividade = Number.NEGATIVE_INFINITY;
+  let ultimoToque = Number.NEGATIVE_INFINITY;
 
   const avaliar = () => avaliarSessao(marcos, new Date(agora()), o.maximoMs);
 
@@ -67,6 +76,10 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
       ultimaAtividade = t;
       marcos = { ...marcos, ultimo_uso_em: new Date(t) };
       agendar();
+      if (o.aoTocar && t - ultimoToque >= TOQUE_ATIVIDADE_MS) {
+        ultimoToque = t;
+        o.aoTocar();
+      }
     },
     renovar(novos) {
       if (expirou) return;

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialogo } from '@macuxierp/ui';
 import {
   MENSAGEM_SESSAO_LIMITE,
@@ -12,7 +12,7 @@ import {
   type MarcosSessao,
 } from '@macuxierp/platform-sdk';
 import { ROTAS_SESSAO_WEB, urlExpirou } from '@/lib/sessao-expirada';
-import { continuarSessaoAction } from './acoes';
+import { continuarSessaoAction, type ResultadoContinuar } from './acoes';
 import { useSessaoOciosa } from './use-sessao-ociosa';
 
 /** mm:ss do tempo que falta. */
@@ -25,6 +25,12 @@ export function formatarRestante(ms: number): string {
 export function marcosLocais(s: SituacaoSessaoResposta, agoraLocal: number = Date.now()): MarcosSessao {
   const desvio = Date.parse(s.agora) - agoraLocal;
   return { iniciada_em: new Date(Date.parse(s.iniciada_em) - desvio), ultimo_uso_em: new Date(Date.parse(s.ultimo_uso_em) - desvio) };
+}
+
+/** Resultado do POST de "Continuar" (botão do aviso ou toque de atividade): marcos novos, ou login com a mensagem; falha não faz nada. */
+export function aplicarContinuar(r: ResultadoContinuar, renovar: (m: MarcosSessao) => void, sair: (m: MotivoExpiracaoSessao) => void): void {
+  if (r.tipo === 'ok') renovar(marcosLocais(r.situacao));
+  else if (r.tipo === 'expirou') sair(r.motivo);
 }
 
 /** Parte visual pura (testável sem DOM). Um botão só, no rodapé do bloco (regra 12): "Continuar" ou, no limite, "Fechar". */
@@ -59,7 +65,13 @@ export function AvisoSessao({ app }: { app: AppSessao }) {
   const [pendente, setPendente] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
   const sair = (motivo: MotivoExpiracaoSessao) => window.location.assign(urlExpirou(app, motivo));
-  const { aviso, renovar } = useSessaoOciosa({ marcos, maximoMs: SESSAO_MAXIMA_MS[app], aoExpirar: sair });
+  // Toque de atividade (T-0141): o servidor só conta requisição; o POST de "Continuar" sai no máximo a cada 5 min com atividade.
+  // O servidor manda os marcos; 401 `SESSAO_EXPIRADA` leva ao login com a mensagem; falha de rede não derruba nada.
+  const tocarRef = useRef<(() => void) | null>(null);
+  const { aviso, renovar } = useSessaoOciosa({ marcos, maximoMs: SESSAO_MAXIMA_MS[app], aoExpirar: sair, aoTocar: () => tocarRef.current?.() });
+  tocarRef.current = () => {
+    void continuarSessaoAction(app).then((r) => aplicarContinuar(r, renovar, sair));
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -95,8 +107,7 @@ export function AvisoSessao({ app }: { app: AppSessao }) {
     setPendente(true);
     const r = await continuarSessaoAction(app);
     setPendente(false);
-    if (r.tipo === 'ok') renovar(marcosLocais(r.situacao));
-    else if (r.tipo === 'expirou') sair(r.motivo);
+    aplicarContinuar(r, renovar, sair);
   };
 
   return <VisaoAvisoSessao restanteMs={restanteMs} podeContinuar={aviso.pode_continuar} pendente={pendente} aoContinuar={continuar} aoFechar={() => setDispensado(true)} />;

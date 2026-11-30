@@ -4,7 +4,7 @@ import { MENSAGEM_SESSAO_LIMITE, ROTULO_CONTINUAR_SESSAO, TITULO_AVISO_SESSAO } 
 
 vi.mock('./acoes', () => ({ continuarSessaoAction: vi.fn() }));
 
-import { formatarRestante, marcosLocais, VisaoAvisoSessao } from './aviso-sessao';
+import { aplicarContinuar, formatarRestante, marcosLocais, VisaoAvisoSessao } from './aviso-sessao';
 
 describe('T-0141: aviso da sessão', () => {
   it('com "Continuar": título, contagem e um botão só, no rodapé; sem a mensagem do limite', () => {
@@ -36,5 +36,25 @@ describe('T-0141: aviso da sessão', () => {
     }, local);
     expect(m.ultimo_uso_em.toISOString()).toBe('2026-11-30T11:25:00.000Z');
     expect(m.iniciada_em.toISOString()).toBe('2026-11-30T07:55:00.000Z');
+  });
+});
+
+describe('T-0141: resposta do toque de atividade', () => {
+  it('401 SESSAO_EXPIRADA no toque leva ao login com o motivo', () => {
+    const renovar = vi.fn();
+    const sair = vi.fn();
+    aplicarContinuar({ tipo: 'expirou', motivo: 'limite' }, renovar, sair);
+    expect(sair).toHaveBeenCalledWith('limite');
+    expect(renovar).not.toHaveBeenCalled();
+  });
+  it('falha de rede não derruba a sessão; ok renova pelos marcos do servidor', () => {
+    const renovar = vi.fn();
+    const sair = vi.fn();
+    aplicarContinuar({ tipo: 'falha' }, renovar, sair);
+    expect(renovar).not.toHaveBeenCalled();
+    expect(sair).not.toHaveBeenCalled();
+    const s = { iniciada_em: '2026-11-30T12:00:00.000Z', ultimo_uso_em: '2026-11-30T12:05:00.000Z', agora: '2026-11-30T12:05:00.000Z' } as never;
+    aplicarContinuar({ tipo: 'ok', situacao: s }, renovar, sair);
+    expect(renovar).toHaveBeenCalledTimes(1);
   });
 });
