@@ -6,6 +6,9 @@
  *   `CABECALHO_CSRF_CONFIG`); a resposta diz o `destino`; o 401 é o mesmo nos dois lados e o limite por IP também.
  *   "Esqueci a senha": `POST /v1/auth/esqueci` (a conta também sai do e-mail) e `GET /v1/auth/esqueci/situacao`
  *   (`auth/esqueci.ts`);
+ * - sessão por inatividade (RN-CORE-41, ADR 0023, T-0141): o pedido com o JWT do BKO confere a família (`sid`) na
+ *   `sessao_tocar` antes da rota (`auth/inatividade.ts`); 60 min sem uso ou 12 h = 401 `SESSAO_EXPIRADA` com o motivo.
+ *   Situação e "Continuar" em `CAMINHOS_SESSAO` (BKO aqui; /config em `plataforma/sessao-situacao.ts`);
  * - senha provisória (T-0052): com `deve_trocar_senha` no JWT, toda rota do tenant é 403 `TROCAR_SENHA`, menos
  *   `GET /v1/auth/eu`, `POST /v1/auth/sair` e `POST /v1/auth/senha` (`auth/troca-senha.ts`);
  * - cada módulo em `/v1/<modulo>`, montado pelas rotas declaradas no plugin (`definirPlugin` do SDK), com a ordem
@@ -23,7 +26,10 @@ import {
   auditar,
   chaveDoPedido,
   CABECALHO_CSRF_CONFIG,
+  CABECALHO_SEGUNDO_PLANO,
   CAMINHOS_ESQUECI_SENHA,
+  CAMINHOS_SESSAO,
+  SESSAO_MAXIMA_BKO_MS,
   LoginEntrada,
   type LoginResposta,
   PedirSenhaTemporariaEntrada,
@@ -62,6 +68,7 @@ import {
 import type { RepositorioCore } from '@macuxierp/core/api';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
+import { ConferenciaInatividade, confereInatividade, registrarExpiracao, situacaoDaSessao } from './auth/inatividade';
 import { lerTokenAcesso, type SessaoAcesso } from './auth/jwt';
 import type { RepositorioAuth } from './auth/portas';
 import { DESVIO_SUPERADMIN, ServicoAuth, type ConfigAuth, type ResultadoLogin } from './auth/servico';
@@ -79,6 +86,7 @@ import { montarEntrada, type DependenciasEntrada } from './entrada/montar';
 import { LimitePorChave, novosLimitesEsqueci, type LimitesEsqueci } from './plataforma/limite-ip';
 import { montarPlataforma, responderLoginPlataforma, traduzido, type DependenciasPlataformaApi } from './plataforma/rotas';
 import type { ServicoPlataforma } from './plataforma/servico';
+import { montarSessaoPlataforma } from './plataforma/sessao-situacao';
 
 export const COOKIE_REFRESH = 'macuxierp_refresh';
 const CAMINHO_COOKIE = '/v1/auth';
@@ -177,6 +185,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   // Antes de tudo: o hook dos cabeçalhos do dreno vale para todas as rotas (main.ts liga o SIGUSR2; dreno.ts).
   app.decorate('dreno', instalarDreno(app));
   const servico = new ServicoAuth(d.banco, d.repoAuth, d.auth, d.relogio);
+  const inatividade = new ConferenciaInatividade(d.banco, d.repoAuth, d.relogio);
 
   await app.register(cookie);
   // Tetos globais do multipart; o limite de cada arquivo, a quantidade e o total são os da rota (`lerMultipart`).
@@ -192,6 +201,14 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     req.sessao = h?.startsWith('Bearer ') ? lerTokenAcesso(h.slice(7), d.auth.jwtSegredo, d.relogio.agora()) : null;
     // O log de "request completed" sai pelo reply.log: os dois recebem o tenant e o usuário.
     if (req.sessao) req.log = reply.log = req.log.child({ tenant_id: req.sessao.tenant_id, usuario_id: req.sessao.usuario_id });
+    // RN-CORE-41: antes da rota e da troca de senha; a revogação já está gravada quando o 401 sai.
+    if (req.sessao && confereInatividade(req.method, req.routeOptions.url)) {
+      const expirou = await inatividade.conferir(req.sessao, req.method, req.headers[CABECALHO_SEGUNDO_PLANO], req.log);
+      if (expirou) {
+        req.sessao = null;
+        return reply.status(expirou.status).header('cache-control', 'no-store').send(corpoErroApi(expirou));
+      }
+    }
     // 403 `SenhaATrocarResposta` com o motivo da sessão (e, na temporária, o fim dela), não o corpo genérico do ErroApi.
     if (req.sessao && bloqueiaPorTrocaDeSenha(req.method, req.routeOptions.url, req.sessao.deve_trocar_senha === true)) {
       return reply.status(403).send(corpoTrocarSenha(req.sessao));
@@ -240,6 +257,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   const plataforma = d.plataforma
     ? montarPlataforma(app, d.plataforma, { auth: d.auth, relogio: d.relogio, cookieSeguro: d.cookieSeguro, ...(d.cronometro ? { cronometro: d.cronometro } : {}), esqueci, cookieRefreshBko: COOKIE_REFRESH })
     : undefined;
+  if (plataforma) montarSessaoPlataforma(app, plataforma);
   const segredoBff = d.plataforma?.segredoBff ?? null;
   const limiteLogin = d.limiteLogin ?? new LimitePorChave();
 
@@ -301,7 +319,20 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     return apos.responder(req, reply, await traduzido(() => plataforma.esqueci(entrada.email, req.log)));
   });
 
-  app.post('/v1/auth/refresh', async (req, reply) => respostaLogin(reply, await servico.renovar(req.cookies[COOKIE_REFRESH])));
+  // RN-CORE-41: o giro não conta uso; a família ociosa ou no limite cai aqui com o 401 `SESSAO_EXPIRADA`.
+  const aoExpirar = (req: FastifyRequest) => (dados: Parameters<typeof registrarExpiracao>[1]) => registrarExpiracao(req.log, dados);
+  app.post('/v1/auth/refresh', async (req, reply) => respostaLogin(reply, await servico.renovar(req.cookies[COOKIE_REFRESH], aoExpirar(req))));
+
+  // Situação (sem contar uso) e "Continuar" (conta uso) da sessão do BKO, pelo cookie de refresh: funcionam com o JWT
+  // vencido e não giram o refresh. 200 `SituacaoSessaoResposta`; expirada = 401 `SESSAO_EXPIRADA`.
+  const responderSituacao = async (req: FastifyRequest, reply: FastifyReply, contarUso: boolean) => {
+    reply.header('cache-control', 'no-store');
+    const s = await servico.situacao(req.cookies[COOKIE_REFRESH], contarUso, aoExpirar(req));
+    if (contarUso) inatividade.esquecer(s.familia);
+    return reply.send(situacaoDaSessao(s, new Date(s.iniciada_em.getTime() + SESSAO_MAXIMA_BKO_MS)));
+  };
+  app.get(CAMINHOS_SESSAO.bko.situacao, (req, reply) => responderSituacao(req, reply, false));
+  app.post(CAMINHOS_SESSAO.bko.continuar, (req, reply) => responderSituacao(req, reply, true));
 
   app.post('/v1/auth/sair', async (req, reply) => {
     await servico.sair(req.cookies[COOKIE_REFRESH]);

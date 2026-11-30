@@ -104,7 +104,8 @@ export async function traduzido<R>(fn: () => Promise<R>): Promise<R> {
   }
 }
 
-function exigirCsrf(req: FastifyRequest): void {
+/** 403 `ORIGEM_RECUSADA` da escrita do portal sem o `CABECALHO_CSRF_CONFIG` (também no "Continuar", `sessao-situacao.ts`). */
+export function exigirCsrf(req: FastifyRequest): void {
   if (ESCRITAS.has(req.method) && req.headers[CABECALHO_CSRF_CONFIG] !== '1') {
     throw new ErroApi(403, 'ORIGEM_RECUSADA', `Escrita do portal sem o cabeçalho ${CABECALHO_CSRF_CONFIG}`);
   }

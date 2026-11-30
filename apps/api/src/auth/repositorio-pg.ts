@@ -4,11 +4,11 @@
  * resto passa pela RLS do tenant (`app.tenant_id`). O e-mail chega normalizado (minúsculas, sem espaços), como a tabela guarda.
  */
 import type { Transacao } from '@macuxierp/platform-sdk';
-import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, UsuarioAuth } from './portas';
+import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, ToqueSessao, UsuarioAuth } from './portas';
 
 const USUARIO = `id, tenant_id, nome, email, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, deve_trocar_senha,
   senha_temporaria_hash, senha_temporaria_expira_em`;
-const SESSAO = 'id, tenant_id, usuario_id, familia, refresh_hash, expira_em, revogada_em';
+const SESSAO = 'id, tenant_id, usuario_id, familia, refresh_hash, expira_em, revogada_em, iniciada_em, ultimo_uso_em';
 
 /** Linha crua da `plataforma.conta_por_email` (0079): `suspensa` boolean ou, conforme a versão da função, `situacao_tenant`. */
 export interface LinhaContaPorEmail {
@@ -73,8 +73,8 @@ export class RepositorioAuthPg implements RepositorioAuth {
 
   async criarSessao(tx: Transacao, s: SessaoRefresh) {
     await tx.consultar(
-      `INSERT INTO plataforma.sessao (${SESSAO}) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [s.id, s.tenant_id, s.usuario_id, s.familia, s.refresh_hash, s.expira_em, s.revogada_em],
+      `INSERT INTO plataforma.sessao (${SESSAO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [s.id, s.tenant_id, s.usuario_id, s.familia, s.refresh_hash, s.expira_em, s.revogada_em, s.iniciada_em, s.ultimo_uso_em],
     );
   }
 
@@ -110,6 +110,17 @@ export class RepositorioAuthPg implements RepositorioAuth {
       'UPDATE plataforma.usuario SET senha_hash = $2, deve_trocar_senha = false, senha_temporaria_hash = NULL, senha_temporaria_expira_em = NULL WHERE id = $1',
       [usuarioId, senhaHash],
     );
+  }
+
+  /** `plataforma.sessao_tocar` (0094; SECURITY INVOKER, RLS do tenant): sempre uma linha; os intervalos vêm do SDK. */
+  async tocarSessao(tx: Transacao, familia: string, contarUso: boolean, limites: { ociosidadeMs: number; maximoMs: number }) {
+    const [l] = await tx.consultar<ToqueSessao>(
+      `SELECT estado, iniciada_em, ultimo_uso_em, agora
+         FROM plataforma.sessao_tocar($1::uuid, $2, make_interval(secs => $3::double precision), make_interval(secs => $4::double precision))`,
+      [familia, contarUso, limites.ociosidadeMs / 1000, limites.maximoMs / 1000],
+    );
+    if (!l) throw new Error('sessao_tocar sem linha');
+    return l;
   }
 
   async revogarOutrasSessoes(tx: Transacao, usuarioId: string, exceto: string | null, agora: Date) {

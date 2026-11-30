@@ -47,6 +47,15 @@ export interface SessaoPlataformaLida extends SessaoPlataforma, TrocaPendente {
   expira_em: Date;
 }
 
+/** Linha da `plataforma.superadmin_sessao_situacao` (0094, RN-CORE-41): datas nulas quando `revogada`. */
+export interface SituacaoSessaoConfigLida {
+  estado: 'ativa' | 'inatividade' | 'limite' | 'revogada';
+  iniciada_em: Date | null;
+  ultimo_uso_em: Date | null;
+  expira_em: Date | null;
+  agora: Date;
+}
+
 export interface LoginPlataforma {
   token: string;
   expira_em: Date;
@@ -186,6 +195,18 @@ export class ServicoPlataforma {
     // T-0140-B: perfil fora da lista (o CHECK da 0093 não deixa) = sem sessão, nunca um acesso a mais.
     if (!l || !PerfilPlataforma.safeParse(l.perfil).success) return null;
     return l.deve_trocar_senha ? { ...l, ...lerMarcaTemporaria(formato[1]) } : l;
+  }
+
+  /**
+   * Situação da sessão do token do cookie, SEM renovar o uso (`superadmin_sessao_situacao`, 0094; o aviso de inatividade
+   * e o motivo depois de um 401). Token ausente ou fora do formato = `null` (o 401 `NAO_AUTENTICADO`).
+   */
+  async situacaoDoToken(token: string | undefined): Promise<SituacaoSessaoConfigLida | null> {
+    if (!token || !PADRAO_TOKEN.test(token)) return null;
+    const [l] = await this.banco.antesDaSessao((tx) =>
+      tx.consultar<SituacaoSessaoConfigLida>('SELECT estado, iniciada_em, ultimo_uso_em, expira_em, agora FROM plataforma.superadmin_sessao_situacao($1)', [hashToken(token)]),
+    );
+    return l ?? null;
   }
 
   /**

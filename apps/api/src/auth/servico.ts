@@ -26,6 +26,8 @@ import {
   ErroApi,
   erroSenhaForaDaRegra,
   erros,
+  erroSessaoExpirada,
+  type MotivoExpiracaoSessao,
   MENSAGEM_SENHA_ATUAL_INCORRETA,
   MENSAGEM_SENHA_IGUAL,
   PADRAO_UUID,
@@ -37,6 +39,7 @@ import {
 import { avaliarPedidoSenhaEsquecida, type RepositorioCore } from '@macuxierp/core/api';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from './apoio-login';
 import { registrarSemEnvio, type LogEsqueci } from './esqueci-log';
+import { LIMITES_SESSAO_BKO, marcosOuErro, type MarcosAtivos } from './inatividade';
 import { emitirTokenAcesso, type SessaoAcesso } from './jwt';
 import type { RepositorioAuth, SessaoRefresh, UsuarioAuth } from './portas';
 import { ARGON2_PADRAO, conferirSenha, gerarHashSenha, type ParametrosArgon2 } from './senha';
@@ -221,7 +224,12 @@ export class ServicoAuth {
     return custoTemporariaDescartada(this.cfg.argon2);
   }
 
-  async renovar(refresh: string | undefined): Promise<ResultadoLogin> {
+  /**
+   * Giro do refresh. Antes, a família passa pela `sessao_tocar` sem contar uso (RN-CORE-41: o refresh não é uso): 60 min
+   * sem uso ou 12 h desde o login = a família revogada (gravada antes do 401) e 401 `SESSAO_EXPIRADA` com o motivo
+   * (`aoExpirar` registra o log). A linha nova copia o início e o último uso da família.
+   */
+  async renovar(refresh: string | undefined, aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void): Promise<ResultadoLogin> {
     const tenantId = refresh ? tenantDoRefresh(refresh) : null;
     if (!refresh || !tenantId) throw erros.naoAutenticado();
     const agora = this.relogio.agora();
@@ -234,6 +242,11 @@ export class ServicoAuth {
         return 'reuso' as const;
       }
       if (atual.expira_em.getTime() <= agora.getTime()) return null;
+      // Expirada: devolvida, não lançada, para a revogação da `sessao_tocar` ser gravada.
+      const toque = await this.repo.tocarSessao(tx, atual.familia, false, LIMITES_SESSAO_BKO, agora);
+      if (toque.estado === 'inatividade' || toque.estado === 'limite') return { expirou: toque.estado, usuario_id: atual.usuario_id };
+      const marcos = marcosOuErro(toque);
+      if (marcos instanceof ErroApi) return null;
       const usuario = await this.repo.usuarioPorId(tx, atual.usuario_id);
       if (!usuario || !usuario.ativo) {
         await this.repo.revogarFamilia(tx, atual.familia, agora);
@@ -241,10 +254,34 @@ export class ServicoAuth {
       }
       await this.repo.revogarSessao(tx, atual.id, agora);
       // O motivo 'temporaria' segue enquanto a troca obrigatória estiver pendente.
-      return this.abrirSessao(tx, usuario, atual.familia, agora, usuario.deve_trocar_senha ? lerMarcaTemporaria(refresh.split('.')[2]) : {});
+      return this.abrirSessao(tx, usuario, atual.familia, agora, usuario.deve_trocar_senha ? lerMarcaTemporaria(refresh.split('.')[2]) : {}, marcos);
     });
     if (!resultado || resultado === 'reuso') throw erros.naoAutenticado();
+    if ('expirou' in resultado) {
+      aoExpirar?.({ tenant_id: tenantId, usuario_id: resultado.usuario_id, motivo: resultado.expirou });
+      throw erroSessaoExpirada(resultado.expirou);
+    }
     return resultado;
+  }
+
+  /**
+   * Situação da sessão do BKO pelo cookie de refresh (`CAMINHOS_SESSAO.bko`, RN-CORE-41), sem girar: `contarUso` falso na
+   * situação (o aviso) e verdadeiro no "Continuar". Não reabre sessão expirada: 60 min sem uso ou 12 h = família
+   * revogada (gravada) e 401 `SESSAO_EXPIRADA`; refresh ausente, revogado ou vencido = 401 `NAO_AUTENTICADO`.
+   */
+  async situacao(refresh: string | undefined, contarUso: boolean, aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void): Promise<MarcosAtivos & { familia: string }> {
+    const tenantId = refresh ? tenantDoRefresh(refresh) : null;
+    if (!refresh || !tenantId) throw erros.naoAutenticado();
+    const agora = this.relogio.agora();
+    const r = await this.banco.comTenant(tenantId, async (tx) => {
+      const atual = await this.repo.sessaoPorHash(tx, hashRefresh(refresh));
+      if (!atual || atual.revogada_em || atual.expira_em.getTime() <= agora.getTime()) return null;
+      return { atual, toque: await this.repo.tocarSessao(tx, atual.familia, contarUso, LIMITES_SESSAO_BKO, agora) };
+    });
+    const marcos = marcosOuErro(r?.toque ?? null);
+    if (!(marcos instanceof ErroApi)) return { ...marcos, familia: r!.atual.familia };
+    if (r && (r.toque.estado === 'inatividade' || r.toque.estado === 'limite')) aoExpirar?.({ tenant_id: tenantId, usuario_id: r.atual.usuario_id, motivo: r.toque.estado });
+    throw marcos;
   }
 
   /** Revoga a família do refresh (idempotente: sem cookie ou já revogado não é erro). */
@@ -286,9 +323,18 @@ export class ServicoAuth {
     });
   }
 
-  private async abrirSessao(tx: Transacao, u: UsuarioAuth, familia: string, agora: Date, troca: TrocaPendente = {}): Promise<ResultadoLogin> {
+  /** `marcos` = o início e o último uso da família (o giro copia); o login começa os dois em `agora`. */
+  private async abrirSessao(
+    tx: Transacao,
+    u: UsuarioAuth,
+    familia: string,
+    agora: Date,
+    troca: TrocaPendente = {},
+    marcos: Pick<MarcosAtivos, 'iniciada_em' | 'ultimo_uso_em'> = { iniciada_em: agora, ultimo_uso_em: agora },
+  ): Promise<ResultadoLogin> {
     const sessao: SessaoAcesso = {
       usuario_id: u.id,
+      sessao_id: familia,
       tenant_id: u.tenant_id,
       perfil: u.perfil,
       filial_ids: u.filial_ids,
@@ -304,6 +350,8 @@ export class ServicoAuth {
       refresh_hash: hashRefresh(refresh),
       expira_em: new Date(agora.getTime() + this.cfg.refreshDias * 86_400_000),
       revogada_em: null,
+      iniciada_em: marcos.iniciada_em,
+      ultimo_uso_em: marcos.ultimo_uso_em,
     };
     await this.repo.criarSessao(tx, linha);
     const acesso = emitirTokenAcesso(sessao, this.cfg.jwtSegredo, agora, this.cfg.acessoSegundos);
