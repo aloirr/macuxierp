@@ -45,8 +45,7 @@
   - o administrador e os perfis sem equipe (faturista, fiscal, administrativo e leitura) veem tudo.
 
   A API aplica o escopo em toda leitura e revalida na escrita.
-- **RN-CORE-48** Fuso único do tenant (v0.3.38, T-0152; decisão SIM-MENU, 30/11/2026, ~12h15). O fuso horário do tenant é **um só**, o `plataforma.tenant.fuso`, que a API e o worker leem em toda rota para exibir datas e horas. Edita-se em Parâmetros › Geral (só o administrador; fuso IANA válido, senão 400) e não aparece mais em Dados cadastrais. `core.empresa.fuso` fica no banco sem leitura até a limpeza. Datas continuam em UTC no banco.
-- **RN-CORE-49** Alerta de vencimento do certificado A1 (v0.3.38, T-0152; reservada, sem texto). Hoje fixo em 30 dias (RF-CORE-04); só vira parâmetro (Parâmetros › Geral, "a confirmar", padrão 30) no PR em que a rotina do worker passar a ler o valor.
+- **RN-CORE-52** Fuso único do tenant (v0.3.38, T-0152; decisão SIM-MENU, 30/11/2026, ~12h15). O fuso horário do tenant é **um só**, o `plataforma.tenant.fuso`, que a API e o worker leem em toda rota para exibir datas e horas. Edita-se em Parâmetros › Geral (só o administrador; fuso IANA válido, senão 400) e não aparece mais em Dados cadastrais. `core.empresa.fuso` fica no banco sem leitura até a limpeza. Datas continuam em UTC no banco.
 
 ## Cadastros (RN-CAD)
 - **RN-CAD-01** CNPJ e CPF validados pelo dígito verificador; CNPJ alfanumérico (a partir de 2026) aceito conforme a regra da Receita.
