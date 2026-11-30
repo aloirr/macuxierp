@@ -130,7 +130,7 @@ export type ColunaCore<L> = ColunaLista<L> & { tipo?: 'data' | 'status' };
 export const COLUNAS_USUARIOS: readonly ColunaCore<Usuario>[] = [
   { id: 'nome', titulo: 'Nome', valor: (u) => u.nome },
   { id: 'email', titulo: 'E-mail', valor: (u) => u.email },
-  { id: 'perfil', titulo: 'Perfil', valor: (u) => ROTULOS_PERFIL[u.perfil] ?? u.perfil },
+  { id: 'perfil', titulo: 'Perfil', valor: (u) => (ROTULOS_PERFIL as Readonly<Record<string, string>>)[u.perfil] ?? u.perfil },
   { id: 'situacao', titulo: 'Situação', tipo: 'status', valor: (u) => ROTULOS_SITUACAO_USUARIO[u.situacao] },
   { id: 'ultimo_acesso_em', titulo: 'Último acesso', tipo: 'data', valor: (u) => u.ultimo_acesso_em ?? 'Nunca entrou' },
 ];
