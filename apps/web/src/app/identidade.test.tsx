@@ -16,7 +16,8 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
   });
   it('o topo do shell usa a AssinaturaErp (sem texto de assinatura) e o layout importa botoes.css', () => {
     const casca = fonte('(shell)/casca.tsx');
-    expect(casca).toContain('<AssinaturaErp />');
+    expect(casca).toContain('<AssinaturaErp {...MARCA_TOPO.desktop} />');
+    expect(casca).toContain('<AssinaturaErp {...MARCA_TOPO.celular} />');
     expect(casca).not.toContain('NOME_PRODUTO');
     expect(fonte('layout.tsx')).toContain("@macuxierp/ui/botoes.css");
   });
@@ -26,7 +27,7 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
     expect(css).toMatch(/\.entrada[^{]*\{[^}]*borda-campo/);
   });
   it('o foco no topo, no menu e no cartão é branco pela .mx-fundo-escuro do ui', () => {
-    expect(fonte('(shell)/casca.tsx')).toMatch(/<header className="topo mx-fundo-escuro">/);
+    expect(fonte('(shell)/casca.tsx')).toMatch(/<header className="topo topo-bko mx-fundo-escuro"/);
     expect(renderToStaticMarkup(<CabecalhoCartao titulo="X" />)).toContain('<header class="mx-fundo-escuro">');
     expect(css).not.toMatch(/\.topo[^{]*:focus-visible/);
     expect(css).not.toMatch(/\.lateral[^{]*:focus-visible/);
@@ -40,7 +41,21 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
   });
 });
 
-describe('assinatura no topo', () => {
+describe('assinatura no topo (T-0149)', () => {
+  it('a faixa tem a altura da C: a assinatura de desktop cobre a faixa e encosta à esquerda (até 8 px)', async () => {
+    const { ALTURA_TOPO, MARCA_TOPO } = await import('@/lib/marca-topo');
+    expect(MARCA_TOPO.desktop).toEqual({ variante: 'C', altura: ALTURA_TOPO });
+    expect(MARCA_TOPO.celular.variante).toBe('A');
+    expect(css).toMatch(/\.topo\.topo-bko \{[^}]*height: var\(--altura-topo\);[^}]*padding: 0 20px 0 8px/);
+    const h = renderToStaticMarkup(<AssinaturaErp {...MARCA_TOPO.desktop} />);
+    expect(h).toContain(`height="${ALTURA_TOPO}"`);
+  });
+  it('no celular (800 px) a C sai e entra a A, e a faixa passa a quebrar em duas linhas', () => {
+    expect(css).toMatch(/\.topo-bko \.marca-celular \{ display: none; \}/);
+    expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo\.topo-bko \{ height: auto; flex-wrap: wrap/);
+    expect(css).toMatch(/\.topo-bko \.marca-desktop \{ display: none; \}\n\s*\.topo-bko \.marca-celular \{ display: flex; \}/);
+  });
+
   it('renderiza a imagem "Macuxi ERP" da ui', () => {
     const h = renderToStaticMarkup(<AssinaturaErp />);
     expect(h).toContain('alt="Macuxi ERP"');
