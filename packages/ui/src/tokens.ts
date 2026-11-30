@@ -120,6 +120,31 @@ export const medidas = {
   alturaLinhaTabela: 36,
   /** Cartão e diálogo. O espaço de 12 px é `espaco.md` (estilos.ts). */
   cantoCartao: 8,
+  /** Botão, campo e controle pequeno (igual ao `canto` de estilos.ts), T-0147. */
+  cantoControle: 6,
+} as const;
+
+/** Janela de cadastro (T-0147, "SIM-JANELA aprovado"): largura, em px, da média (formulário curto) e da grande (com abas). */
+export const janela = {
+  media: 640,
+  grande: 960,
+} as const;
+
+/** Grafite (`cores.grafite`) a uma opacidade: o véu e as sombras saem da mesma cor, sem segundo literal. */
+const grafiteA = (alfa: number): string => {
+  const n = parseInt(cores.grafite.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alfa})`;
+};
+
+/** Camadas de sobreposição (T-0147): `veu` fica sobre a lista atrás da janela; as sombras são só do que flutua ou fixa no rodapé. */
+export const camadas = {
+  /** Véu atrás da janela: grafite a 45%, começa abaixo do topo do shell. */
+  veu: grafiteA(0.45),
+  sombraJanela: `0 12px 40px ${grafiteA(0.35)}`,
+  /** Menu, seletor e aviso que flutuam. */
+  sombraFlutuante: `0 6px 16px ${grafiteA(0.18)}`,
+  /** Rodapé fixo (da página e da janela). */
+  sombraRodape: `0 -4px 12px ${grafiteA(0.06)}`,
 } as const;
 
 /** Espaçamento de letra único da caixa-alta (MC-0211, auditoria de 27/11): th, rótulo em caixa-alta e título de bloco. */
@@ -141,6 +166,11 @@ export function variaveisCss(): Record<string, string> {
   for (const [k, x] of Object.entries(grade)) v[`--mx-grade-${kebab(k)}`] = `${x}px`;
   for (const [k, x] of Object.entries(medidas)) v[`--mx-medida-${kebab(k)}`] = `${x}px`;
   for (const [k, x] of Object.entries(letras)) v[`--mx-letras-${kebab(k)}`] = x;
+  for (const [k, x] of Object.entries(janela)) v[`--mx-janela-${kebab(k)}`] = `${x}px`;
+  v['--mx-cor-veu'] = camadas.veu;
+  v['--mx-sombra-janela'] = camadas.sombraJanela;
+  v['--mx-sombra-flutuante'] = camadas.sombraFlutuante;
+  v['--mx-sombra-rodape'] = camadas.sombraRodape;
   return v;
 }
 

@@ -147,3 +147,151 @@ h1 {
     min-height: 44px;
   }
 }
+.mx-janela-veu {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  box-sizing: border-box;
+  background: var(--mx-cor-veu);
+}
+.mx-janela {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-texto);
+  color: var(--mx-cor-grafite);
+  box-sizing: border-box;
+  background: var(--mx-cor-branco);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  max-width: 100%;
+  max-height: 88vh;
+  border-radius: var(--mx-medida-canto-cartao);
+  box-shadow: var(--mx-sombra-janela);
+}
+.mx-janela-media {
+  width: var(--mx-janela-media);
+}
+.mx-janela-grande {
+  width: var(--mx-janela-grande);
+}
+@supports (height: 100dvh) {
+  .mx-janela {
+    max-height: 88dvh;
+  }
+}
+.mx-janela-cab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 20px;
+  min-height: 56px;
+  flex: none;
+  border-bottom: 1px solid var(--mx-cor-borda-tabela);
+}
+.mx-janela-titulo {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-titulo-dialogo);
+  font-weight: var(--mx-peso-titulo);
+  color: var(--mx-cor-azul-noite);
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.mx-janela-x, .mx-janela-voltar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--mx-cor-grafite);
+  font: inherit;
+  flex: none;
+  cursor: pointer;
+  border-radius: var(--mx-medida-canto-controle);
+}
+.mx-janela-x {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+}
+.mx-janela-voltar {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-texto);
+  font-weight: var(--mx-peso-medio);
+  color: var(--mx-cor-grafite);
+  display: none;
+  padding: 0 8px;
+}
+.mx-janela-x:hover, .mx-janela-voltar:hover {
+  background: var(--mx-cor-nevoa);
+}
+.mx-janela-x:focus-visible, .mx-janela-voltar:focus-visible {
+  outline: 2px solid var(--mx-cor-azul-noite);
+  outline-offset: 2px;
+}
+.mx-janela-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 20px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.mx-janela-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 20px;
+  flex: none;
+  border-top: 1px solid var(--mx-cor-borda-cinza);
+  background: var(--mx-cor-branco);
+  box-shadow: var(--mx-sombra-rodape);
+}
+@media (max-width: 640px) {
+  .mx-janela-veu {
+    top: 52px;
+    display: block;
+    padding: 0;
+    background: var(--mx-cor-branco);
+  }
+  .mx-janela, .mx-janela-media, .mx-janela-grande {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .mx-janela-cab {
+    padding: 0 8px 0 4px;
+    gap: 4px;
+  }
+  .mx-janela-x {
+    display: none;
+  }
+  .mx-janela-voltar {
+    display: inline-flex;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .mx-janela-corpo {
+    padding: 16px;
+  }
+  .mx-janela-rodape {
+    padding: 12px 16px;
+  }
+  .mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo {
+    min-height: 44px;
+  }
+}

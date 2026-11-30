@@ -14,10 +14,10 @@
 1. **Toda tela de cadastro abre na lista.** Nunca no formulário vazio. Tabela com as colunas que identificam o registro, mais a busca (filtros na URL) acima da tabela.
 2. **Ações no fim da linha**, numa coluna só de ações (cabeçalho visualmente vazio, "Ações" só para leitor de tela): **Editar** à vista (a principal do `MenuAcoes`) e **Ações ▾** (Duplicar, onde fizer sentido; traço; **Excluir** ou **Inativar** em `erroTexto` `#A8261B`, por último). O destrutivo é sempre o último e em vermelho, e o rótulo diz "Excluir" ou "Inativar" (nunca só a cor). Nada de segundo botão solto na linha. Cadastros com ações próprias (por exemplo, a árvore: Incluir filho, Mover) as põem no Ações ▾ e mantêm o destrutivo por último. O nome do registro deixa de ser link sublinhado; o clique na linha segue como atalho do Editar (já existe no `TabelaDensa`).
 3. **"+ Novo"** na barra do rodapé da página (fixa; regra 12 do CLAUDE.md), com **esse texto exato** em todas as telas (some "Novo cliente", "Nova filial", "Criar empresa"; a tela diz o que é pelo título). Ele **não troca de página**: abre a janela do formulário vazio sobre a lista (regra 7). Fora do rodapé só ficam a busca e os links de linha.
-4. **Excluir de registro com movimento vira inativar** (RN-CAD-08). O diálogo explica o motivo ("tem pedidos ou notas; será inativado, não apagado"), o botão confirma "Inativar" e o registro sai das buscas novas. Sem movimento, "Excluir" apaga de verdade com `deleted_at`, respeitando o prazo fiscal de guarda. Os dois ficam no **Ações ▾** da linha e confirmam num diálogo próprio, pequeno (520 px). Item que não pode (por exemplo, a tabela de preço padrão) vem desligado, com o motivo escrito (`desabilitado: 'texto'` do `MenuAcoes`).
+4. **Excluir de registro com movimento vira inativar** (RN-CAD-08). A linha da lista não traz se o registro tem movimento; por isso, **hoje** o diálogo do Excluir tem o botão **"Excluir ou inativar"** e o aviso **"Tem pedidos ou notas: será inativado, não apagado."**. A API decide: sem movimento, apaga com `deleted_at`, respeitando o prazo fiscal de guarda; com movimento, inativa, e o registro sai das buscas novas. **"Inativar" e "Excluir" separados, por movimento, só valem quando a API trouxer o dado** (campo de movimento na linha); até lá, vale o texto acima. Os dois ficam no **Ações ▾** da linha e confirmam num diálogo próprio, pequeno (520 px). Item que não pode (por exemplo, a tabela de preço padrão) vem desligado, com o motivo escrito (`desabilitado: 'texto'` do `MenuAcoes`).
 5. **Duplicar só onde faz sentido.** Abre a janela de novo, pré-preenchida, sem escrita nova na API. Campo único (código, CNPJ, e-mail) e campo fiscal de numeração ou ambiente nascem em branco. Onde não faz sentido, o item não aparece no menu e o motivo fica na tabela abaixo.
 6. **Abas dentro da janela, quando houver mais de 2 grupos de campos.** Até 2 grupos, a janela não tem abas. As abas ficam logo abaixo do título da janela. Cada aba preenche a largura da janela (grade de 12 colunas); aba com menos de 6 campos junta-se à vizinha. A primeira aba se chama **"Dados cadastrais"** em todos os cadastros. Aba ativa com sublinhado `solLaranja` de 3 px e `pesoAbaAtiva` 600 (não depende só da cor). Aba que ainda não pode ser usada (por exemplo, Carteira de um usuário novo) fica desabilitada: texto em `textoApoio` (sem opacidade), cadeado pequeno com `aria-hidden`, `aria-disabled="true"` e a dica "Disponível depois de salvar". Aba que grava na própria ação (por exemplo, Carteira) troca o rodapé pelas ações da aba (regra 7).
-7. **Editar e + Novo abrem janela sobre a lista.**
+7. **Editar e + Novo abrem janela sobre a lista** (uso do componente e medidas: [janela-cadastro.md](janela-cadastro.md)).
    - **Lista ao fundo, com véu.** A lista continua visível atrás, escurecida por um véu que começa abaixo do topo (o logo e o topo nunca são escurecidos) e cobre também o rodapé da página, sem botão à vista. A página atrás não rola.
    - **Título.** "Editar <registro> · <nome>" (por exemplo, "Editar usuário · Fulano de Tal") ou "Novo <registro>". A janela tem `role="dialog"`, `aria-modal="true"` e `aria-labelledby` apontando para o título.
    - **Corpo sem moldura.** A janela já é o cartão: grupo único, campos direto no corpo; mais de um grupo, seções lado a lado só com o título (caixa-alta, `rotuloDestaque`), sem cartão dentro de cartão.
@@ -32,7 +32,7 @@
    - **No celular (390 px)** a janela vira **tela cheia abaixo do topo de 52 px** (o logo fica sempre à vista): "← Voltar" no lugar do X, o título, as abas (rolam na horizontal se não couberem) e os botões no rodapé, Salvar à esquerda e Cancelar. Alvos de toque de 44 px.
    - **Endereço direto.** `?editar=<id>` e `?novo=1` abrem a janela por cima da lista, de modo que o link e o botão Voltar do navegador funcionam: abrir a janela acrescenta uma entrada ao histórico, e Voltar fecha a janela e devolve o foco ao botão de origem.
    - **Alcance e exceções.** Vale para toda tela de cadastro com lista, no ERP e no FDV. Ficam **como página** (sem janela): as **listas de documentos** (Pedidos, Notas fiscais, Rejeições, Títulos a receber) e as **telas de configuração** (Dados cadastrais da empresa, Licenças, Integração, Parâmetros e as páginas de seção). **Parâmetros › Carteira** reaproveita a janela só no "Transferir".
-8. **Tokens da janela: decididos; os valores entram no `packages/ui` na implementação** (designer-ux publica, o `design-de-marca` valida a cor): `--mx-cor-veu` (grafite a 45%), `--mx-sombra-janela`, `--mx-sombra-flutuante`, `--mx-sombra-rodape`, `--mx-janela-media` (640px), `--mx-janela-grande` (960px) e `--mx-medida-canto-controle` (6px). Até a publicação, a simulação os declara no `gerar.mjs`; nenhuma tela de produção usa cor, sombra ou medida solta no lugar deles.
+8. **Tokens da janela: publicados no `packages/ui`** (`tokens.ts` e `tokens.css`; #1118): `--mx-cor-veu` (grafite a 45%), `--mx-sombra-janela`, `--mx-sombra-flutuante`, `--mx-sombra-rodape`, `--mx-janela-media` (640px), `--mx-janela-grande` (960px) e `--mx-medida-canto-controle` (6px). O componente é o `Dialogo` com `tamanho`; uso e medidas: [janela-cadastro.md](janela-cadastro.md). Nenhuma tela de produção usa cor, sombra ou medida solta no lugar deles.
 9. Tamanhos, grade e redundância: regra 11 do CLAUDE.md (MENOS É MAIS); tokens do `packages/ui`.
 10. **Vale para o ERP e para o FDV.** O padrão é comum; o FDV aplica no BKO dele e a decisão de cada tela do FDV é do dono do produto.
 
@@ -41,10 +41,10 @@ Formato: **janela** = Editar e + Novo abrem a janela (regra 7); **página** = fi
 
 | Tela | Rota | Formato | Duplicar | Observação |
 |---|---|---|---|---|
-| Clientes | `/cadastros/clientes` | janela grande, abas Dados cadastrais · Endereço · Comercial | **sim** | Excluir com pedido vira Inativar |
+| Clientes | `/cadastros/clientes` | janela grande, abas Dados cadastrais · Endereço · Comercial | **sim** | Excluir com pedido é inativado (diálogo "Excluir ou inativar", regra 4) |
 | Produtos, Árvore do catálogo | `/cadastros/produtos` e a criar | janela grande com abas (3 grupos ou mais) | sim | nascem no padrão (simulação do catálogo, T-0146) |
 | Tabelas de preço | `/cadastros/tabelas-preco` | janela média ou grande, conforme os grupos | **sim** | copia os itens; a tabela padrão não se exclui (item desligado com o motivo) |
-| Filiais | `/cadastros/filiais` | janela grande com abas (mais de 2 grupos) | **sim, campos limpos** | CNPJ, IE, série NF-e e ambiente fiscal em branco (numeração sem buraco; homologação e produção por filial); com nota, Inativar |
+| Filiais | `/cadastros/filiais` | janela grande com abas (mais de 2 grupos) | **sim, campos limpos** | CNPJ, IE, série NF-e e ambiente fiscal em branco (numeração sem buraco; homologação e produção por filial); com nota, é inativada (diálogo "Excluir ou inativar", regra 4) |
 | Condições de pagamento | `/cadastros/condicoes-pagamento` | janela média | **sim** | código nasce vazio (único); sem "+ Novo" nem ações de linha no descritor hoje |
 | Usuários (BKO) | `/core/usuarios` (Acesso › Usuários) | janela grande, abas Dados cadastrais · Carteira | **sim** (como na tela 6 da simulação aprovada; a regra de 30/11 ~10h50 dizia "não", a confirmar com o modulo-core) | pessoa: e-mail único e perfil próprios; Duplicar nasce sem e-mail e sem senha; menu: Redefinir senha, Bloquear, Excluir (RN-CORE-17); inclui os vendedores (usuários sem acesso, N3) |
 | Regras fiscais | `/fiscal/regras-fiscais` | janela, conforme os grupos | **sim (proposta ao modulo-fiscal)** | tributo muda por vigência: copiar e ajustar vigência, alíquota e fonte é o uso real; a cópia pede fonte e vigência (RN-FIS-04). Excluir de regra já aplicada em nota vira "Encerrar vigência"; nota autorizada nunca muda (regra 7 do CLAUDE.md) |
@@ -56,6 +56,8 @@ Formato: **janela** = Editar e + Novo abrem a janela (regra 7); **página** = fi
 | Estoque, Tabelas oficiais | `/cadastros/estoque`, `/cadastros/oficiais` | **fora** | n/a | só consulta; não são cadastro editável |
 
 Permissão e licença do módulo valem em cada item (a ação some sem a permissão; a API revalida, regra 6).
+
+Notas anteriores fechadas (30/11/2026): "Equipe e carteira" deixa de existir (vira Acesso › Usuários, aba Carteira) e as telas do `/config` passam à Plataforma; as linhas da tabela acima já refletem isso.
 
 ## Telas atuais que ainda não seguem o padrão
 Levantamento pelos descritores (`modules/*/web/paginas.ts`, `apps/web/src/lib/telas/*.ts`) e pelos componentes `apps/web/src/components/descritor/*`; conferir no navegador antes de abrir as tarefas. Toda tela de cadastro com lista ganha também o "formulário em janela".
@@ -81,7 +83,7 @@ Levantamento pelos descritores (`modules/*/web/paginas.ts`, `apps/web/src/lib/te
 
 ## Para virar tarefa
 - **engenheiro-apps**: lista genérica (coluna de ações, "+ Novo", janela, rotas, aviso, foco) e shell.
-- **designer-ux**: componente de janela e publicação dos tokens da regra 8 no `packages/ui`.
+- **designer-ux**: componente de janela e tokens da regra 8: **feito** no `packages/ui` (#1118).
 - **modulo-cadastros, modulo-core, modulo-fiscal, modulo-faturamento**: descritores e formulários dos seus cadastros para a janela e as abas.
 - **testes** (foco, Esc, 390, rota direta, e2e), **corretor-redundancias** e **engenheiro-software** (contrato do descritor e revisão final).
 - **design-de-marca**: valida o sublinhado laranja da aba ativa, o véu e o realce da linha salva, e registra a regra em `docs/marca/padrao-cadastro.md` num PR à parte.
