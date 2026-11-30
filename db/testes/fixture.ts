@@ -132,7 +132,7 @@ BEGIN
 ${fixtureCatalogo(t)}
   END IF;
 END $catalogo$;
-`;
+${fixtureParametro(t, 'cadastros')}`;
 }
 
 /**
@@ -189,7 +189,7 @@ WITH pre AS (
 )
 INSERT INTO integracao_fdv.cliente_retorno (tenant_id, cliente_uuid, revisao, status, corpo, hash)
   SELECT '${id}', pre.cliente_uuid, pre.revisao, 'rejeitado_erp', '{"status": "rejeitado_erp"}', repeat('b', 64) FROM pre;
-`;
+${fixtureParametro(t, 'integracao_fdv')}`;
 }
 
 /**
@@ -229,7 +229,7 @@ INSERT INTO pedido.pedido_evento (tenant_id, pedido_id, de, para, ator_tipo, ato
     ('${id}', '${t.pedidoBko}', 'recebido', 'aprovado', 'sistema', NULL, '[]');
 INSERT INTO pedido.aprovacao (tenant_id, pedido_id, decisao, automatica)
   VALUES ('${id}', '${t.pedidoBko}', 'aprovado', true);
-`;
+${fixtureParametro(t, 'pedido')}`;
 }
 
 /** Retrato mínimo que passa no pedido_retrato_endereco_objeto (0016); valores fictícios. */
@@ -263,7 +263,11 @@ export function sqlDePedido(tenant: string, primeiroNumero: number) {
     VALUES ('${p.id ?? randomUUID()}', '${p.tenant ?? tenant}', ${proximoNumero++}, '${p.origem ?? 'bko'}',
       gen_random_uuid(), gen_random_uuid(), '${p.retrato ?? RETRATO}', now(), ${p.total ?? 1000}, ${ext}${valStatus}${valPend});`;
   };
-  const itemSql = (pedido: string, sequencia: number, extra: { retrato?: string; faturada?: number } = {}): string =>
+  const itemSql = (
+    pedido: string,
+    sequencia: number,
+    extra: { retrato?: string; faturada?: number } = {},
+  ): string =>
     `INSERT INTO pedido.pedido_item (tenant_id, pedido_id, sequencia, produto_id, produto_retrato, quantidade,
       preco_unitario_centavos, total_centavos, quantidade_faturada)
     VALUES ('${tenant}', '${pedido}', ${sequencia}, gen_random_uuid(), '${extra.retrato ?? '{"codigo": "P1"}'}', 10000,
@@ -318,7 +322,9 @@ export const hashSql = (texto: string): string => `encode(sha256(convert_to('${t
 export function fixtureFaturamento(t: Tenant, antes0026 = false, antes0032 = antes0026): string {
   const id = t.id;
   const [colReal, valReal] = antes0026 ? ['', ''] : [', conta_como_real', ', false'];
-  const [colPor, valPor] = antes0032 ? ['', ''] : [', ligada_por, desligada_por', `, '${t.usuario}', '${t.usuario}'`];
+  const [colPor, valPor] = antes0032
+    ? ['', '']
+    : [', ligada_por, desligada_por', `, '${t.usuario}', '${t.usuario}'`];
   const cnf = cnfDoTenant(t);
   const chave = chaveAcesso(1, 1, cnf);
   const xml = `<nfeProc><NFe>massa ${t.slug}</NFe></nfeProc>`;
@@ -370,7 +376,7 @@ INSERT INTO faturamento.inutilizacao (tenant_id, filial_id, serie, ano, numero_i
 INSERT INTO faturamento.nota_xml (tenant_id, tipo, inutilizacao_id, protocolo, xml, sha256)
   SELECT '${id}', 'inutilizacao', i.id, '113260000000003', '${inut}', ${hashSql(inut)}
   FROM faturamento.inutilizacao i WHERE i.tenant_id = '${id}';
-`;
+${fixtureParametro(t, 'faturamento')}`;
 }
 
 /**
@@ -513,7 +519,9 @@ export interface IdsZeraveis {
 export function cadastrosZeraveis(t: Tenant, x: IdsZeraveis, opcoes: { externalId?: boolean } = {}): string {
   const ext = (v: string): string => (opcoes.externalId ? `, '${v}'` : '');
   const colExt = opcoes.externalId ? ', external_id' : '';
-  const vendedor2 = x.vendedor2 ? `,\n         ('${x.vendedor2}', '${t.id}', 'V3', 'Vendedor novo', '${t.filial}'${ext('V3')})` : '';
+  const vendedor2 = x.vendedor2
+    ? `,\n         ('${x.vendedor2}', '${t.id}', 'V3', 'Vendedor novo', '${t.filial}'${ext('V3')})`
+    : '';
   const cliente2 = x.cliente2
     ? `INSERT INTO cadastros.cliente (id, tenant_id, tipo_pessoa, documento, ind_ie_dest, razao_social, condicao_pagamento_id,
   tabela_preco_id, filial_id, vendedor_id, limite_credito_centavos)
@@ -586,6 +594,24 @@ INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_no
   VALUES ('${t.id}', '${t.produto}', 1, 'Marca X', 'REF-1');
 INSERT INTO cadastros.produto_oferece_junto (tenant_id, produto_id, ordem, item_external_id)
   VALUES ('${t.id}', '${t.produto}', 1, 'fdv-sugerido-1');
+`;
+}
+
+/** Esquemas com `<schema>.parametro` (0098, T-0152). */
+export const ESQUEMAS_PARAMETRO = ['cadastros', 'pedido', 'faturamento', 'integracao_fdv'] as const;
+
+/**
+ * Massa da 0098 (T-0152): um parâmetro do tenant no schema, para o teste de vazamento. Só quando a tabela existe
+ * (os testes que migram até antes da 0098 usam a mesma massa).
+ */
+export function fixtureParametro(t: Tenant, esquema: (typeof ESQUEMAS_PARAMETRO)[number]): string {
+  return `-- 0098: ver fixtureParametro
+DO $parametro$
+BEGIN
+  IF to_regclass('${esquema}.parametro') IS NOT NULL THEN
+    INSERT INTO ${esquema}.parametro (tenant_id, chave, valor) VALUES ('${t.id}', 'geral.massa', '"${t.slug}"');
+  END IF;
+END $parametro$;
 `;
 }
 

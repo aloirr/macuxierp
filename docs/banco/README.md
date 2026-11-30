@@ -608,3 +608,34 @@ T-0146, decisão de 30/11/2026: o ERP passa a ser a fonte do catálogo publicado
 - **Portal /config**: `portal_conferir_config` (0038, do PUT /credencial e do PUT /configuracao) e `portal_conferir_entidades` (0043, do estado das entidades e do espelho zerado) aceitam `catalogo_no` (`portal_entidades_f2() || 'catalogo_no'`, espelho de `ENTIDADES_ENVIO_FDV_CATALOGO`); mesma assinatura e ACL. A lista é conferida só na `portal_conferir_entidades`: a `portal_conferir_config` a chama e confere só o limite, então a recusa da lista passa a dizer "entidades fora da F2, repetidas ou nulas" nos dois caminhos (o teste da 0038 acompanha). **Nada liga sozinho**: o padrão de `credencial.entidades_habilitadas` segue `'{}'` (0042, que trocou o da 0015), o DEFAULT de `p_entidades` do `portal_credencial_definir` e a `portal_entidades_f2()` (espelho de `ENTIDADES_ENVIO_FDV`, travada pelo teste da 0038) não mudam; por isso o `portal_ler` ainda lista só os 10 cadastros (o `catalogo_no` habilitado aparece em `entidades_habilitadas`, sem linha própria), a ordem do `portal_inativar_espelho` (0053) não o conta e a carga completa e o retomar (0055, 0058) ainda o recusam. Na contração da T-0146, o `catalogo_no` entra na `portal_entidades_f2()` e o `||` sai.
 - **Zerar do portal**: fica como está. O produto sai, as filhas vão pela cascata e a árvore `catalogo_no` fica (decisão do gerente na T-0146, 30/11/2026).
 - Teste: `db/testes/cadastros-catalogo-0096.db.test.ts` (inclui o lote e o cursor da entrada com `catalogo_no`, as 10 entidades antigas, as conferências do portal e o padrão vazio da credencial); a massa comum (`fixtureModulos`) ganha uma linha em cada tabela nova, para o teste de vazamento.
+
+## Parâmetros por seção (0098)
+T-0152 (v0.3.38), ADR 0026 e desenho da T-0152 (seções 3.1, 3.2 e 5, PR 3). Base: a decisão do Alexandre de 30/11/2026 ("N7 a", "N8 a": o parâmetro novo entra com o padrão de hoje). Aditiva e reexecutável; a API anterior não lê nada disso.
+- **`<schema>.parametro`** em `cadastros`, `pedido`, `faturamento` e `integracao_fdv`: o molde do `core.parametro` (0003), com as colunas padrão, `chave` e `valor jsonb NOT NULL`. As quatro saem de um laço só na migração, com a mesma forma.
+  - A chave é `<seção>.<campo>` (`parametro_chave_ck`): a seção tem letras minúsculas, dígitos e hífen (`vendas-e-pedido`, `faturamento-e-nfe`); o campo tem letras minúsculas, dígitos e `_`.
+  - Há uma linha viva por `(tenant_id, chave)` (`parametro_chave_uq`, parcial em `deleted_at IS NULL`). Para excluir, grave `deleted_at`, o que libera a chave.
+  - Sem linha, vale o padrão do contrato (`.default()` do Zod): a tabela só guarda o que o ADM mudou.
+  - `external_id` vai até 200 no `cadastros` (como o resto do schema desde a 0054) e até 64 nos demais.
+  - RLS `isolamento_tenant` pela `controle.preparar_tabela`, sem FORCE. SELECT, INSERT e UPDATE ao `macuxierp_app`; SELECT ao `macuxierp_worker` (que lê na hora do uso, como a frequência de busca do conector) e ao `macuxierp_leitura`; sem DELETE.
+  - Cada módulo lê e grava só a tabela do próprio schema (regra 1). O que já tem coluna no domínio continua lá (ADR 0026, item 3).
+- **`plataforma.gravar_fuso(p_fuso text) → text`**: grava `plataforma.tenant.fuso` (o que a API já lê em `c.fuso` e o worker no `lerComFuso`) e devolve o fuso anterior. É SECURITY DEFINER, com `search_path` fixo e EXECUTE só do `macuxierp_app`.
+  - Não recebe tenant: grava só o `plataforma.tenant_atual()`, então um tenant não muda o fuso de outro. O app continua sem UPDATE em `plataforma.tenant`.
+  - Aceita o fuso IANA "Área/Local" (ou `UTC`) que esteja no `pg_timezone_names` do servidor; abreviação (`BRT`), deslocamento (`-04`, `UTC+4`) e `posixrules` ficam fora. Erros: 22023 (fuso inválido ou nulo), 42501 (sem tenant na sessão) e P0002 (tenant inexistente, excluído ou de referência).
+  - Mesmo valor não grava, e o `updated_at` não muda. A auditoria (`core.parametro.alterado`, antes e depois) é da API do core.
+- **Carga de `fiscal.envia_st_ipi`** (Parâmetros › Fiscal, dono `integracao-fdv`): grava `true` em `integracao_fdv.parametro` para os tenants de `TENANTS_ENVIA_ST_IPI` (`modules/integracao-fdv/domain/bandeiras.ts`). Usa `ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO NOTHING`, só com tenant existente, e não mexe em quem já tem a chave viva (nem no `false` gravado pelo ADM).
+  - No `origin/main` 7ea19203 (30/11/2026), a lista está vazia, então a carga não grava nada e o padrão é `false`. O PR 9 da T-0152 (modulo-integracao-fdv) apaga a constante.
+  - Se um tenant entrar na lista antes desse PR, a carga vira migração nova com a lista dele, porque a 0098 aplicada não se edita.
+  - O bloco fica entre `-- carga:envia_st_ipi:inicio` e `-- carga:envia_st_ipi:fim`; o teste roda esse bloco com uma lista de teste.
+- **Massa**: a `fixtureParametro` (`db/testes/fixture.ts`) põe uma linha por schema nas massas comuns (`fixtureModulos`, `fixturePedido`, `fixtureFaturamento`, `fixtureIntegracao`), só quando a tabela existe, para o teste de vazamento. As listas fechadas de tabelas do `pedido.db.test.ts`, do `integracao-fdv.db.test.ts` e do `cadastros-limites-0054.db.test.ts` ganham o `parametro`.
+- **Rollback**, numa transação, depois de tirar os PRs 5 a 9 da T-0152: `DROP FUNCTION plataforma.gravar_fuso(text)` e `DROP TABLE` das quatro `parametro`. O fuso já gravado fica em `plataforma.tenant.fuso`, a coluna de antes. Os comandos estão no fim da migração.
+
+Testes: `db/testes/parametros-0098.db.test.ts`, que também roda no passo sem superusuário. Ele cobre:
+- as colunas padrão, a RLS sem FORCE, a política com `USING` e `WITH CHECK`, os grants e o limite do `external_id`;
+- a leitura de cada papel só no próprio tenant, e nada sem tenant;
+- o app sem gravar nem mover linha para outro tenant e sem DELETE;
+- a chave e a linha viva única;
+- a `gravar_fuso` só no tenant da sessão, com o mesmo valor sem gravar, os três SQLSTATE e o EXECUTE só do app;
+- a carga com a lista vazia sem gravar e com uma lista de teste rodada duas vezes sem duplicar (o `false` existente fica e o tenant inexistente é ignorado);
+- a reexecução do arquivo duas vezes.
+
+O `verificarVazamento` das quatro tabelas roda nos testes de cada schema (`modulos`, `pedido`, `faturamento` e `integracao-fdv`), com a massa da `fixtureParametro`.
