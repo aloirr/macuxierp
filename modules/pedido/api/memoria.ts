@@ -2,9 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
-import type { ClienteParaPedido, DecisaoPedido, HistoricoPedido, Pendencia, ProdutoParaPedido } from '../contracts';
+import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, type ClienteParaPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia, type ProdutoParaPedido } from '../contracts';
 import { erroTransicao } from './util';
-import { STATUS_COMPROMETEM, possiveis, validarTransicao } from '../domain';
+import { STATUS_COMPROMETEM, possiveis, proximaNumeracao, validarTransicao } from '../domain';
 import type {
   ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroPedidos, ItemGravado, LinhaLista, LogPedido,
   NotaEmAberto, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
@@ -20,6 +20,8 @@ class ArmazemMemoria {
   eventos: (NovoEvento & { id: string })[] = [];
   aprovacoes: NovaAprovacao[] = [];
   proximo = 1;
+  /** `pedido.parametro` da seção Vendas e pedido, por campo. */
+  parametros: Record<string, unknown> = {};
   relogio = { agora: new Date('2026-11-21T15:00:00Z') };
   travas: bigint[] = [];
   /** Marca o `updated_at` crescente por linha (migração 0006). */
@@ -41,7 +43,19 @@ class RepoMemoria implements RepoPedidos {
     this.a.travas.push(chave);
   }
   async proximoNumero() {
-    return this.a.proximo++;
+    const lido = ParametrosVendasEPedido.shape.numero_inicial.safeParse(this.a.parametros.numero_inicial);
+    const { numero, proximo_depois } = proximaNumeracao({ proximo: this.a.proximo, numero_inicial: lido.success ? lido.data : NUMERO_INICIAL_PADRAO });
+    this.a.proximo = proximo_depois;
+    return numero;
+  }
+  async contadorAtual() {
+    return this.a.proximo;
+  }
+  async lerParametrosVendas() {
+    return structuredClone(this.a.parametros);
+  }
+  async gravarParametrosVendas(mudados: Readonly<Record<string, unknown>>) {
+    Object.assign(this.a.parametros, structuredClone(mudados));
   }
   async inserir(id: string, numero: number, p: NovoPedido): Promise<boolean> {
     if (p.external_id !== null && this.a.pedidos.some((x) => x.external_id === p.external_id)) return false;

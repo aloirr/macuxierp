@@ -329,6 +329,8 @@ export type DecisaoPedido = z.infer<typeof DecisaoPedido>;
 export const PedidoLista = z.object({
   id: Uuid,
   numero: z.number().int().positive(),
+  /** Prefixo + número (RN-PED-08, T-0152): como as pessoas veem. Sem prefixo gravado, igual ao número. */
+  numero_exibicao: z.string().optional(),
   origem: OrigemPedido,
   status: StatusPedido,
   filial_id: Uuid,
@@ -346,6 +348,8 @@ export const Pedido = PedidoAprovado.omit({ itens: true }).extend({
   cliente_retrato: ClienteRetrato.extend({ documento: z.string().nullable() }),
   id: Uuid,
   numero: z.number().int(),
+  /** Prefixo + número (RN-PED-08, T-0152): como as pessoas veem. Sem prefixo gravado, igual ao número. */
+  numero_exibicao: z.string().optional(),
   origem: OrigemPedido,
   pedido_uuid: Uuid.nullable(),
   external_id: z.string().nullable(),
@@ -460,3 +464,22 @@ export const SituacaoPedidoParaFaturar = z.object({
   itens: z.array(z.object({ sequencia: z.number().int().min(1), quantidade: Qtd4, quantidade_faturada: Qtd4 })),
 });
 export type SituacaoPedidoParaFaturar = z.infer<typeof SituacaoPedidoParaFaturar>;
+
+// ---- Parâmetros › Vendas e pedido, parte do pedido (T-0152, ADR 0026; RN-PED-08) ----
+/** Padrão de hoje: o número inicial não reserva nada (o contador de hoje manda). */
+export const NUMERO_INICIAL_PADRAO = 1;
+/** Teto: cabe sem perda no número de JavaScript e na coluna `bigint`. */
+export const NUMERO_INICIAL_MAXIMO = 999_999_999_999;
+/** Prefixo: até 10 caracteres entre letras, dígitos e hífen. */
+export const PREFIXO_MAXIMO = 10;
+
+/**
+ * Seção Vendas e pedido, parte do pedido (`GET|PUT /v1/pedido/parametros/vendas-e-pedido`). `.default()` em todo campo: o
+ * padrão é o comportamento de hoje. `numero_inicial` é o piso do próximo número do ERP (o contador nunca volta, RN-PED-08);
+ * o `prefixo` só enfeita a exibição. O pedido do FDV mantém a numeração do FDV.
+ */
+export const ParametrosVendasEPedido = z.object({
+  prefixo: z.string().max(PREFIXO_MAXIMO).regex(/^[A-Za-z0-9-]*$/, 'Use só letras, dígitos e hífen').default(''),
+  numero_inicial: z.number().int().min(1).max(NUMERO_INICIAL_MAXIMO).default(NUMERO_INICIAL_PADRAO),
+});
+export type ParametrosVendasEPedido = z.infer<typeof ParametrosVendasEPedido>;

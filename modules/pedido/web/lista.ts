@@ -26,7 +26,7 @@ export function colunasDaTela(perfil: Perfil): ColunaLista<ItemListaPedido>[] {
 /** Linha para exibir: dinheiro em R$, data no fuso do tenant e rótulos em português. A chave é o `id` da coluna. */
 export function linhaDaTela(p: ItemListaPedido, fuso: string): Record<string, string> {
   return {
-    numero: String(p.numero),
+    numero: p.numero_exibicao ?? String(p.numero),
     origem: ROTULO_ORIGEM[p.origem],
     status: ROTULO_STATUS[p.status],
     emitido_em: formatarDataHora(p.emitido_em, fuso),
