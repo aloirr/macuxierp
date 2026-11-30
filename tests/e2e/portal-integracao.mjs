@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo, PORTAL } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, PORTAL, telaDoBko } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -88,6 +88,16 @@ const fichaChave = portal.locator('dl.ficha[aria-label="Chave do Macuxi FDV"]');
 /** O cartão "ERP → Macuxi FDV" da tela Integração · Macuxi FDV: a chave e a tabela "Cadastros enviados". */
 const SEL_ENVIADOS = 'section[aria-labelledby="h-ligacao-saida"]';
 const enviados = portal.locator(SEL_ENVIADOS);
+/**
+ * T-0143 (#1214): para a Administração, o começo da chave sai da ficha e vai para o rótulo do campo "Copiar chave"
+ * ("Chave de integração (começa com X)", `rotuloComInicio`). Confere os dois: a ficha sem a linha Chave e o rótulo com o prefixo.
+ */
+async function mostraInicioDaChave(prefixo) {
+  const ficha = (await fichaChave.textContent()) ?? '';
+  const campo = enviados.locator('.copiar-chave [id$="-rotulo"]');
+  const rotulo = (await campo.count()) === 1 ? ((await campo.textContent()) ?? '').trim() : '';
+  return !ficha.includes('Chave') && !ficha.includes('Começa com') && rotulo === `Chave de integração (começa com ${prefixo})`;
+}
 /** O cartão "Sistema do cliente → ERP" da aba Integrações da empresa: a tabela dos cadastros recebidos (Modelo e Importar). */
 const recebidos = portal.locator('section[aria-labelledby="h-ligacao-entrada"]');
 // T-0137 (RD-2422): o reenvio de tudo saiu da tabela dos recebidos ("Carga completa") para o "Ações" dos enviados.
@@ -248,8 +258,8 @@ async function conferirLigacoes() {
   else exigir(linhas === api.saida.envios.length, `histórico: ${linhas} linhas na tela, ${api.saida.envios.length} na API`);
   exigir(api.saida.contato.conector_id === CONECTOR && api.saida.contato.ambiente === 'teste', `Contato na API: ${JSON.stringify({ c: api.saida.contato.conector_id, a: api.saida.contato.ambiente })}`);
   exigir((await fichaChave.locator('input, select, textarea').count()) === 0, 'o Contato tem campo editável');
-  // #1044: a ficha mostra "Começa com <prefixo>" (antes, "<prefixo>…")
-  exigir(((await fichaChave.textContent()) ?? '').includes(`Começa com ${api.saida.contato.chave_prefixo}`), 'a ficha não mostra o prefixo do Contato');
+  // #1044 e T-0143: o começo da chave ("começa com <prefixo>") no rótulo do "Copiar chave", fora da ficha
+  exigir(await mostraInicioDaChave(api.saida.contato.chave_prefixo), 'o cartão não mostra o prefixo do Contato');
   exigir(rotasDaApi().some((l) => /^GET \S*\/integracao-fdv\/ligacoes 200$/.test(l)), 'a tela não chamou o GET das ligações na API');
 }
 async function passoT0131(nome, fn) {
@@ -339,7 +349,7 @@ try {
     const api = await apiPortal();
     exigir(api.credencial_id && api.conector_id === CONECTOR && api.ambiente === 'teste', `API do portal: ${JSON.stringify({ c: api.conector_id, a: api.ambiente })}`);
     const ficha = (await fichaChave.textContent()) ?? '';
-    exigir(ficha.includes(`Começa com ${api.chave_prefixo}`), `a ficha não mostra o prefixo: ${ficha.replaceAll(CHAVE, '<chave>')}`);
+    exigir(await mostraInicioDaChave(api.chave_prefixo), `o cartão não mostra o prefixo no "Copiar chave": ${ficha.replaceAll(CHAVE, '<chave>')}`);
     await portal.reload();
     await fichaChave.waitFor();
     exigir((await portal.locator('input[name="chave"]').count()) === 0, 'um campo de chave voltou depois de recarregar');
@@ -423,7 +433,8 @@ try {
     await entrar(bko, BASE, dados.administrador);
     await bko.waitForURL((u) => new URL(u).pathname === '/');
     // Pelo href e pelo título do descritor do módulo, não pelo texto de tela (T-0142 troca o rótulo para "Macuxi FDV").
-    const monitor = paginaDoModulo('integracao-fdv', 'monitor');
+    // T-0152: a tela mora em Empresa › Integração (`/empresa/integracao`), com o título do shell; rota e título lidos do código.
+    const monitor = telaDoBko('integracao-fdv', 'monitor');
     await abrirItemDoMenu(bko, monitor.rota); // o grupo do módulo abre antes (acordeão, T-0142)
     await bko.getByRole('heading', { level: 1, name: monitor.titulo, exact: true }).waitFor();
     await bkoConfere('Ligado');

@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, exigir, LARGURAS_PRINT, novoContexto, paginaDoModulo, semDefeitoVisivel, PORTAL } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, criarRoteiro, exigir, LARGURAS_PRINT, novoContexto, semDefeitoVisivel, PORTAL, telaDoBko } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -147,8 +147,8 @@ for (const larg of LARGURAS_PRINT) {
       await bko.getByRole('button', { name: /Continuar|Entrar|Selecionar/ }).click();
       await bko.waitForURL((u) => new URL(u).pathname === '/');
     }
-    // Rota e título do descritor do módulo, não o texto de tela (T-0142 troca o título para "Macuxi FDV").
-    const monitor = paginaDoModulo('integracao-fdv', 'monitor');
+    // Rota e título do descritor do módulo, não o texto de tela (T-0152: Empresa › Integração, com o título do shell).
+    const monitor = telaDoBko('integracao-fdv', 'monitor');
     await irBko(monitor.rota, monitor.titulo);
     await bko.getByTestId('sinal').waitFor();
     // Print antes da conferência: se a tela tiver defeito, o print fica como prova dele.
