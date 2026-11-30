@@ -148,7 +148,7 @@ describe('Condições de pagamento (T-0123, lote B) e o fim da Equipe e carteira
     expect(LISTA_CONDICOES.novo).toMatchObject({ criar: 'cadastros.condicao_pagamento.editar' });
   });
 
-  it('T-0151: a tela Equipe e carteira saiu; a rota fica oculta do menu até o redirecionamento da T-0152 (/cadastros/equipe → /parametros/carteira)', () => {
+  it('T-0151: a tela Equipe e carteira saiu; a rota fica oculta do menu e redireciona 308 para /parametros/carteira (rotas-bko, T-0152)', () => {
     expect(telaDaRota('/cadastros/equipe')).toBeUndefined();
     expect(telaDaRota('/cadastros/equipe/transferir')).toBeUndefined();
     expect(telaDaRota('/cadastros/equipe/:id')).toBeUndefined();

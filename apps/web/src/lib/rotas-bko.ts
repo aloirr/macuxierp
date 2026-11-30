@@ -47,10 +47,16 @@ export const paraInterna = (rota: string): string => trocar(rota, 'publica', 'in
 /** Título que o shell dá à página (rota interna exata); `undefined` mantém o do módulo. */
 export const tituloBko = (rotaInterna: string): string | undefined => ROTAS_BKO.find((r) => r.interna === rotaInterna)?.titulo;
 
+/** A tela "Equipe e carteira" saiu na T-0151 (ADR 0025: vendedor é usuário): a rota antiga e as filhas (`/transferir`, `/:id`) vão à Carteira de Parâmetros. */
+export const ROTA_EQUIPE_ANTIGA = '/cadastros/equipe';
+export const ROTA_CARTEIRA = '/parametros/carteira';
+
 /** Redirecionamentos 308 das rotas antigas do cliente (o `?` de filtro acompanha; o fragmento o navegador mantém). Entram no `next.config.ts`. */
 export function redirecionamentosBko(): { source: string; destination: string; permanent: true }[] {
   return [
     { source: '/licencas', destination: ROTA_LICENCAS, permanent: true },
+    { source: ROTA_EQUIPE_ANTIGA, destination: ROTA_CARTEIRA, permanent: true },
+    { source: `${ROTA_EQUIPE_ANTIGA}/:resto+`, destination: ROTA_CARTEIRA, permanent: true },
     { source: ROTA_LICENCAS_DO_MODULO, destination: ROTA_LICENCAS, permanent: true },
     ...ROTAS_BKO.map((r) => ({ source: `${r.interna}/:resto*`, destination: `${r.publica}/:resto*`, permanent: true as const })),
   ];
