@@ -7,6 +7,7 @@
  */
 import {
   CAMINHOS_ESQUECI_SENHA,
+  CAMINHOS_SESSAO,
   CODIGO_TROCAR_SENHA,
   PREFIXO_PLATAFORMA,
   SENHA_MAXIMA,
@@ -30,11 +31,13 @@ export const CorpoTrocaSenha = TrocarSenhaEntrada.extend({ senha_atual: SenhaInf
 
 /** Rotas do tenant liberadas com a senha provisória (o BKO mostra a tela de troca e deixa sair). */
 const LIVRES = new Set(['GET /v1/auth/eu', 'POST /v1/auth/sair', 'POST /v1/auth/senha']);
-/** Rotas que não leem o JWT de acesso do tenant. */
+/** Rotas que não leem o JWT de acesso do tenant (a situação e o "Continuar" da sessão provam pelo cookie de refresh). */
 const SEM_SESSAO_DO_TENANT = new Set([
   'GET /v1/saude',
   'POST /v1/auth/login',
   'POST /v1/auth/refresh',
+  `GET ${CAMINHOS_SESSAO.bko.situacao}`,
+  `POST ${CAMINHOS_SESSAO.bko.continuar}`,
   `POST ${CAMINHOS_ESQUECI_SENHA.tenant}`,
   `GET ${CAMINHOS_ESQUECI_SENHA.situacao}`,
 ]);
@@ -45,9 +48,18 @@ const SEM_SESSAO_DO_TENANT = new Set([
  */
 export function bloqueiaPorTrocaDeSenha(metodo: string, rota: string | undefined, deveTrocarSenha: boolean): boolean {
   if (!deveTrocarSenha || rota === undefined) return false;
+  return leSessaoDoTenant(metodo, rota) && !LIVRES.has(idRota(metodo, rota));
+}
+
+const idRota = (metodo: string, rota: string) => `${metodo.toUpperCase() === 'HEAD' ? 'GET' : metodo.toUpperCase()} ${rota}`;
+
+/**
+ * A rota lê o JWT de acesso do tenant? Fora: o portal `/v1/plataforma` (credencial própria) e a lista fechada das rotas
+ * sem sessão do tenant. Vale para o bloqueio da troca de senha e para a conferência da inatividade (`auth/inatividade.ts`).
+ */
+export function leSessaoDoTenant(metodo: string, rota: string): boolean {
   if (rota === PREFIXO_PLATAFORMA || rota.startsWith(`${PREFIXO_PLATAFORMA}/`)) return false;
-  const id = `${metodo.toUpperCase() === 'HEAD' ? 'GET' : metodo.toUpperCase()} ${rota}`;
-  return !LIVRES.has(id) && !SEM_SESSAO_DO_TENANT.has(id);
+  return !SEM_SESSAO_DO_TENANT.has(idRota(metodo, rota));
 }
 
 /** Mensagem do 403 da troca pendente quando a sessão nasceu da senha temporária do "esqueci" (T-0076). */
