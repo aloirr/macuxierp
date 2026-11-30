@@ -1,0 +1,25 @@
+/* v4: abas, lista com ações no fim da linha. Só tokens do packages/ui; soma-se a base.css. */
+.c10{grid-column:span 10}.c5{grid-column:span 5}.c9{grid-column:span 9}
+.abas{display:flex;gap:4px;border-bottom:1px solid var(--mx-cor-borda-cinza);margin-bottom:16px}
+.abas a{padding:var(--mx-medida-canto-cartao) 16px;font-weight:var(--mx-peso-aba-ativa);color:var(--mx-cor-texto-secundario);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.abas a.at{color:var(--mx-cor-azul-noite);border-bottom-color:var(--mx-cor-sol-laranja)}
+.acoes{white-space:nowrap;text-align:right;width:1%}
+td.acoes{position:relative}
+.acoes a{font-weight:var(--mx-peso-rotulo-dado)}
+.acoes a+a:before{content:"·";display:inline-block;color:var(--mx-cor-texto-apoio);margin:0 8px;font-weight:var(--mx-peso-normal);text-decoration:none}
+.acoes a.d{color:var(--mx-cor-erro-texto)}
+.acoes .gp{display:inline-flex;gap:var(--mx-medida-canto-cartao);align-items:center;justify-content:flex-end}
+.acoes a.b2:before{content:none}
+.b2{height:var(--mx-medida-altura-campo);padding:0 var(--mx-medida-canto-cartao);border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-cartao);background:var(--mx-cor-branco);color:var(--mx-cor-grafite);font-weight:var(--mx-peso-medio);display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.menu{position:absolute;right:8px;top:calc(100% - 2px);z-index:5;min-width:160px;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-tabela);border-radius:var(--mx-medida-canto-cartao);box-shadow:0 4px 12px rgba(22,32,42,.15);text-align:left;padding:4px 0}
+.menu span{display:block;padding:var(--mx-medida-canto-cartao) 16px;color:var(--mx-cor-grafite);white-space:nowrap}
+.menu span.d{color:var(--mx-cor-erro-texto)}
+.menu hr{border:0;border-top:1px solid var(--mx-cor-borda-tabela);margin:4px 0}
+.lin2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.cx{display:flex;flex-direction:column;gap:8px}
+.topo{display:flex;gap:16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.topo .busca{margin:0;flex:0 0 360px}
+.topo small{color:var(--mx-cor-texto-apoio);font-size:var(--mx-tamanho-micro)}
+td.cod,td .cod{font-family:var(--mx-fonte-codigo);font-size:var(--mx-tamanho-pequeno)}
+td.pos{color:var(--mx-cor-texto-secundario)}
+label{display:flex;align-items:center;gap:6px;min-height:22px}
