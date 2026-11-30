@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { montarMenu, resolverPagina } from '@/lib/menu';
@@ -18,7 +18,8 @@ import { paraInterna, paraPublica, tituloBko } from '@/lib/rotas-bko';
 import { AbasIntegracao } from './abas-integracao';
 import { ROTA_AMBIENTE_FISCAL, ROTA_EMPRESA, ROTA_PERFIS, ROTA_USUARIOS } from '@/lib/telas/core';
 import { JanelaDoUsuario } from '@/components/usuarios/janela-do-usuario';
-import { ROTA_ITENS_PRECO, rotaDosItens } from '@/lib/telas/cadastros-outros/itens-preco';
+import { RodapeUnico } from '@/components/descritor/rodape-da-pagina';
+import { ROTA_ITENS_PRECO, rotaDaTabela } from '@/lib/telas/cadastros-outros/itens-preco';
 import { ROTA_TABELA_PRECO } from '@macuxierp/cadastros/web';
 import { TelaItensPreco } from '@/components/cadastros-outros/itens-preco';
 import { TelaAmbienteFiscal, TelaBandeira, TelaEmpresa, TelaPerfis } from './telas-quadro';
@@ -52,6 +53,8 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
   const resolvida = resolverPagina(menu, interna, perfil);
   if (!resolvida) notFound();
   const declarada = resolvida.pagina;
+  // A rota antiga dos itens de preço só leva à página da tabela, onde a grade vive (T-0155).
+  if (declarada?.rota === ROTA_ITENS_PRECO && resolvida.params?.id) redirect(paraPublica(rotaDaTabela(resolvida.params.id)));
   const tela = declarada ? telaDaRota(declarada.rota) : undefined;
   const busca = new URLSearchParams();
   for (const [k, v] of Object.entries(await searchParams)) if (typeof v === 'string') busca.set(k, v);
@@ -76,9 +79,15 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {declarada?.aviso && <p className="faixa-aviso" role="status">{declarada.aviso}</p>}
       {/* Empresa > Integração (T-0152): duas abas, `?aba=api|conector`. O conteúdo vem da T-0145a (API e Conector); até lá o Conector mostra o monitor do FDV e a API, o ponto de encaixe. */}
       {monitor && declarada?.rota === monitor.rota && <AbasIntegracao rota={rota} ativa={busca.get('aba')} conector={<TelaIntegracaoFdv acesso={acesso} fuso={eu.empresa.fuso} perfil={perfil} />} />}
-      {tela && declarada && (
+      {/* Tabela de preço (T-0155, TST-0005): a grade dos itens fica na própria página, abaixo do cabeçalho; as duas partes dividem a barra do rodapé. */}
+      {tela && declarada && (declarada.rota === ROTA_TABELA_PRECO && resolvida.params?.id ? (
+        <RodapeUnico>
+          <TelaGenerica somenteLeitura={tela.tipo === 'formulario' && !paginaEditavel(declarada, perfil)} outrasSecoes={outrasSecoes} titulo={titulo} tela={tela} rotaDaPagina={declarada.rota} rota={rota} params={resolvida.params ?? {}} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />
+          <TelaItensPreco id={resolvida.params.id} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />
+        </RodapeUnico>
+      ) : (
         <TelaGenerica somenteLeitura={tela.tipo === 'formulario' && !paginaEditavel(declarada, perfil)} outrasSecoes={outrasSecoes} titulo={titulo} tela={tela} rotaDaPagina={declarada.rota} rota={rota} params={resolvida.params ?? {}} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />
-      )}
+      ))}
       {/* Janela do cadastro (T-0147): `?editar=<id>` e `?novo=1` abrem o formulário sobre a lista (só onde a lista declara `cadastro.janela`). */}
       {tela?.tipo === 'lista' && <JanelaDoCadastro tela={tela} menu={menu} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Usuários (T-0151): janela em abas (Dados cadastrais e Carteira) por `?editar=`/`?novo=1` e "Transferir carteira" por `?transferir=<id>`. */}
@@ -87,9 +96,6 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
-      {declarada?.rota === ROTA_ITENS_PRECO && <TelaItensPreco id={resolvida.params?.id ?? ''} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
-      {/* Itens de preço (T-0123, lote C): a barra do rodapé da tabela leva à grade (a ação fica junto das demais da página). */}
-      {declarada?.rota === ROTA_TABELA_PRECO && resolvida.params?.id && <div className="barra-acoes"><Link className="mx-botao-secundario" href={rotaDosItens(resolvida.params.id)}>Itens de preço</Link></div>}
       {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}
       {/* Fiscal (T-0127): "qual regra vale" abaixo da lista; nova regra e regra aberta têm formulário próprio, com a barra única no rodapé. */}
       {declarada?.rota === ROTA_REGRAS_FISCAIS && <QualRegraVale acesso={acesso} rota={rota} busca={busca} />}

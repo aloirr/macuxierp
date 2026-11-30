@@ -8,7 +8,7 @@ import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busc
 import { completarComIds, opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
-import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, rotuloDaCelulaDeCadastro, textoTodos } from '@/lib/descritor/lista';
+import { SUFIXO_CODIGO, SUFIXO_DOCUMENTO, celulasDeCadastro, colunasDosFiltros, expandirColunasDeCadastro, filtrosParaApi, mapaDePartes, rotuloDaCelula, textoTodos } from '@/lib/descritor/lista';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { acoesDoCadastro, liberada, ROTULO_NOVO } from '@/lib/descritor/cadastro';
@@ -79,6 +79,10 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   const rotulos = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDeOpcoes(opcoes[i] ?? [])] as const] : [])));
   /** Filtro de cadastro por chave: a coluna de mesmo id mostra o nome do cadastro (UUID sem nome vira "removido", nunca o UUID). */
   const cadastros = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' && f.fonte ? [[f.chave, { fonte: f.fonte, falhou: completas[i]?.falhou ?? false }] as const] : [])));
+  // T-0157: cada campo do cadastro numa coluna própria (Código | nome | CNPJ/CPF), nunca "código · descrição" numa célula só.
+  const partes = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDePartes(completas[i]?.opcoes ?? [])] as const] : [])));
+  const comDocumento = new Set([...cadastros.keys()].filter((id) => pagina.itens.some((l) => partes.get(id)?.get(String((l as Record<string, unknown>)[id] ?? ''))?.documento)));
+  const colunasDaTabela = expandirColunasDeCadastro(colunas, cadastros, comDocumento);
   /** Só filtro real acende o link "Limpar filtros" ao lado dos filtros: cursor e limite são paginação. */
   const filtrada = Object.keys(filtros).some((k) => k !== 'cursor' && k !== 'limite');
   const aoLimpar = urlDaLista(rota, filtros.limite ? { limite: filtros.limite } : {});
@@ -124,7 +128,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
       </FiltrosLista>
       <div className="cartao-tabela">
       <TabelaVista
-        colunas={colunas.map((c) => ({ id: c.id, rotulo: c.rotulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.largura ? { largura: c.largura } : {}) }))}
+        colunas={colunasDaTabela.map((c) => ({ id: c.id, rotulo: c.rotulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.largura ? { largura: c.largura } : {}) }))}
         vazio={textoVazio}
         acoes={tela.acaoDaLinha || tela.cadastro ? { rota, rotaDaPagina } : undefined}
         linhas={pagina.itens.map((l, i) => {
@@ -135,9 +139,11 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
           return {
             ...(selos ? { selos } : {}),
             chave: typeof item.id === 'string' ? item.id : String(i),
-            celulas: Object.fromEntries(colunas.map((c) => {
+            celulas: Object.fromEntries(colunas.flatMap((c) => {
               const cad = cadastros.get(c.id);
-              return [c.id, cad ? rotuloDaCelulaDeCadastro(cad.fonte, texto[c.id] ?? '', rotulos.get(c.id), cad.falhou) : rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))];
+              if (!cad) return [[c.id, rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))]];
+              const x = celulasDeCadastro(cad.fonte, texto[c.id] ?? '', rotulos.get(c.id), partes.get(c.id), cad.falhou);
+              return [[c.id + SUFIXO_CODIGO, x.codigo], [c.id, x.nome], [c.id + SUFIXO_DOCUMENTO, x.documento]];
             })),
             ...acoesDaLinha(tela, item, perfil, daJanela),
             ...(nome ? { nomeMenu: nome } : {}),

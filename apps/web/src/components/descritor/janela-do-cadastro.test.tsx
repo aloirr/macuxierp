@@ -78,6 +78,7 @@ describe('janela do cadastro: abre direto pela URL', () => {
   it('o tamanho vem do formulário: Condição média; Filial (mais de 6 campos) grande', async () => {
     expect(await condicoes('novo=1')).toContain('data-janela="media"');
     expect(await janela(LISTA_FILIAIS, '/cadastros/filiais', 'novo=1')).toContain('data-janela="grande"');
+    expect(await janela(LISTA_PRODUTOS, '/cadastros/produtos', 'novo=1')).toContain('data-janela="grande"'); // Produtos na janela (T-0155)
   });
 });
 
@@ -93,13 +94,11 @@ describe('janela do cadastro: quando não abre', () => {
     expect(api.registro).not.toHaveBeenCalled();
   });
 
-  it('listas sem `cadastro.janela` ficam inalteradas, mesmo com `?editar=`/`?novo=1`: documentos (Pedidos), Produtos e Usuários (janela própria, T-0151)', async () => {
+  it('listas sem `cadastro.janela` ficam inalteradas, mesmo com `?editar=`/`?novo=1`: documentos (Pedidos) e Usuários (janela própria, T-0151)', async () => {
     expect(LISTA_PEDIDOS.cadastro?.janela).toBeUndefined();
     expect(LISTA_USUARIOS.cadastro?.janelaPropria).toBe(true); // a janela do usuário é a `JanelaDoUsuario`, não o formulário do descritor
-    expect(LISTA_PRODUTOS.cadastro?.janela).toBeUndefined();
     expect(await janela(LISTA_PEDIDOS, '/pedido/pedidos', 'novo=1')).toBe('');
     expect(await janela(LISTA_USUARIOS, '/core/usuarios', `editar=${ID}`)).toBe('');
-    expect(await janela(LISTA_PRODUTOS, '/cadastros/produtos', 'novo=1')).toBe('');
     expect(api.registro).not.toHaveBeenCalled();
   });
 });

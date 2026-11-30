@@ -114,6 +114,12 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .tabela-rolavel.com-acoes th:last-child, .tabela-rolavel.com-acoes td:last-child { position: sticky; right: 0; background: var(--mx-cor-branco); border-left: 1px solid var(--mx-cor-borda-tabela); }
 .tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-nevoa); }
 .tabela-rolavel.com-acoes tbody tr:nth-child(even) td:last-child { background: var(--mx-cor-linha-alternada); }
+/* Celular (T-0157): a tabela rola na horizontal e a 1ª coluna (o código, onde há) fica fixa à esquerda, com fundo e divisória por token. Uma solução só, para toda lista. */
+@media (max-width: 800px) {
+  .cartao-tabela > .tabela-rolavel th:first-child, .cartao-tabela > .tabela-rolavel td:first-child { position: sticky; left: 0; z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); }
+  .cartao-tabela > .tabela-rolavel th:first-child { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel tbody tr:nth-child(even) td:first-child { background: var(--mx-cor-linha-alternada); }
+}
 /* O diálogo e o menu "Ações ▾" nascem dentro da célula de ações (sticky, com contexto de empilhamento próprio): a célula que os contém sobe acima das demais, senão as células fixas das linhas seguintes ficam por cima (da cortina e dos itens do menu, que não recebem o clique). */
 .tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */

@@ -30,7 +30,9 @@ beforeEach(() => { estado.pedidos.length = 0; estado.produtos = [{ id: uid(250),
 describe('lista de estoque: coluna Produto', () => {
   it('produto fora dos 200: a célula traz o nome por id; o que não existe mais vira "Produto removido"; nunca o UUID', async () => {
     const h = await render();
-    expect(h).toContain('P250 · Água 500 ml');
+    expect(h).toContain('>P250<');
+    expect(h).toContain('>Água 500 ml<');
+    expect(h).not.toContain(' · ');
     expect(h).toContain('Produto removido');
     expect(h).not.toContain(uid(250));
     expect(h).not.toContain(uid(8));

@@ -10,7 +10,7 @@ import { opcoesDoMapa } from '@/lib/descritor/busca';
 import { opcoesComUsados, rotulosPorIds } from '@/lib/descritor/opcoes-servidor';
 import { urlProxima } from '@/lib/listas-url';
 import { UUID_COMPLETO } from '@/lib/uuid';
-import { linhaDoItem, rotaDaTabela } from '@/lib/telas/cadastros-outros/itens-preco';
+import { linhaDoItem } from '@/lib/telas/cadastros-outros/itens-preco';
 import { GradeItensPreco } from './grade-itens-preco';
 
 const Tabela = z.object({ nome: z.string() }).passthrough();
@@ -34,11 +34,11 @@ export async function TelaItensPreco({ id, rota, busca, perfil, acesso }: { id: 
     ]);
     return (
       <>
-        <p className="apoio">{tabela.nome}: preço por filial e produto. Salvar envia só o que foi alterado ou incluído.</p>
+        <h2>Itens de preço</h2>
         <GradeItensPreco
           key={iniciais.map((l) => `${l.chave}:${l.preco_centavos}:${l.desconto_maximo_bp}`).join('|')}
-          tabelaId={id} iniciais={iniciais} filiais={filiais.opcoes} produtos={opcoesDoMapa(produtos.rotulos)} falhou={{ filiais: filiais.falhou, produtos: produtos.falhou }} perfil={perfil} rota={rota}
-          voltar={rotaDaTabela(id)} proxima={urlProxima(rota, {}, pagina.proximo_cursor)}
+          tabelaId={id} iniciais={iniciais} filiais={filiais.opcoes} produtos={opcoesDoMapa(produtos.rotulos, produtos.partes)} falhou={{ filiais: filiais.falhou, produtos: produtos.falhou }} perfil={perfil} rota={rota}
+          proxima={urlProxima(rota, {}, pagina.proximo_cursor)}
         />
       </>
     );

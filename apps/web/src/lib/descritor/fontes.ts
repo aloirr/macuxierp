@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { rotuloDoCliente } from '@macuxierp/pedido/web';
+import { formatarDocumento } from '@macuxierp/platform-sdk/formatar';
 import type { FonteOpcoes } from './tipos';
 
 /**
@@ -20,7 +21,12 @@ export function urlDaFonte(fonte: FonteOpcoes): string {
   return `${caminho}${caminho.includes('?') ? '&' : '?'}limite=200`;
 }
 
-export interface Opcao { valor: string; rotulo: string }
+/**
+ * Partes do registro para as LISTAS (T-0157): cada campo numa coluna própria, nunca "código · descrição" numa célula só. O rótulo único
+ * (`rotulo`) continua nos seletores e filtros. `documento` só vem preenchido para quem pode ver (LGPD), já formatado com a máscara.
+ */
+export interface PartesDoRegistro { codigo: string; nome: string; documento: string }
+export interface Opcao { valor: string; rotulo: string; partes?: PartesDoRegistro }
 
 const Registro = z.object({ id: z.string().uuid() }).passthrough();
 export const RespostaFonte = z.object({ itens: z.array(Registro), proximo_cursor: z.string().nullable().optional() });
@@ -40,6 +46,23 @@ export function rotuloDaOpcao(fonte: FonteOpcoes, r: Readonly<Record<string, unk
   }
 }
 
+/** Partes do registro (código, nome e documento) por fonte, para as colunas das listas. Documento só para o perfil que já o vê no rótulo. */
+export function partesDaOpcao(fonte: FonteOpcoes, r: Readonly<Record<string, unknown>>, perfil: Perfil): PartesDoRegistro {
+  const recurso = fonte.split('/').pop() ?? '';
+  const t = (k: string) => (typeof r[k] === 'string' ? (r[k] as string) : '');
+  switch (recurso) {
+    case 'clientes': {
+      const nome = t('nome_fantasia') || t('razao_social');
+      const veDocumento = rotuloDoCliente({ razao_social: nome, documento: t('documento') || null }, perfil) !== nome;
+      return { codigo: '', nome, documento: veDocumento ? formatarDocumento(t('documento')) : '' };
+    }
+    case 'produtos': case 'condicoes-pagamento': return { codigo: t('codigo'), nome: t('descricao'), documento: '' };
+    case 'vendedores': return { codigo: t('codigo'), nome: t('nome'), documento: '' };
+    case 'filiais': return { codigo: '', nome: t('nome') || t('razao_social'), documento: '' };
+    default: return { codigo: '', nome: t('nome') || t('descricao') || t('codigo'), documento: '' };
+  }
+}
+
 export function opcoesDaResposta(fonte: FonteOpcoes, corpo: z.infer<typeof RespostaFonte>, perfil: Perfil): Opcao[] {
-  return corpo.itens.map((r) => ({ valor: r.id, rotulo: rotuloDaOpcao(fonte, r, perfil) || r.id }));
+  return corpo.itens.map((r) => ({ valor: r.id, rotulo: rotuloDaOpcao(fonte, r, perfil) || r.id, partes: partesDaOpcao(fonte, r, perfil) }));
 }
