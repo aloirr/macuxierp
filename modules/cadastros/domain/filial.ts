@@ -20,6 +20,15 @@ export interface FatosFilial {
 }
 
 /**
+ * RN-FIS-02, a mesma normalização nos três caminhos (rota manual, carga e /v1/entrada): trocar o CRT para um diferente de 3 sem dizer o
+ * regime zera o regime (ele só existe no CRT 3, e um regime antigo não pode travar a troca); regime informado com valor fora do CRT 3
+ * continua recusado por `validarFilial`. `undefined` = não altera.
+ */
+export function normalizarRegimePisCofins<R extends RegimePisCofins | null | undefined>(crt: FilialDados['crt'] | undefined, regime: R): R | null | undefined {
+  return regime === undefined && crt !== undefined && crt !== '3' ? null : regime;
+}
+
+/**
  * RF-CAD-08: município e UF coerentes (RN-CAD-03), IE pela UF (RN-CAD-02; a filial é contribuinte, então "ISENTO" não vale)
  * e a configuração inicial da NF-e (D8): série e número inicial juntos, obrigatórios na filial emissora. A numeração
  * corrente é do faturamento (RN-FAT-01), não daqui.

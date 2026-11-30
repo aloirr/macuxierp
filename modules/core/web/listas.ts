@@ -8,9 +8,10 @@
 import { definirPaginaLista, type ColunaLista, type ValorCsv } from '@macuxierp/platform-sdk/listas';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { acessaOSistema, rotuloPerfil } from './hierarquia';
 import { z } from 'zod';
 import { TEXTO_SEM_PRAZO } from './textos-licenca';
-import { AuditoriaItemLista, Id, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
+import { AuditoriaItemLista, Id, Licenca, PerfilHierarquia, ROTULOS_SITUACAO_USUARIO, Usuario, type SituacaoUsuario } from '../contracts';
 
 const Instante = z.string().datetime();
 
@@ -130,7 +131,12 @@ export type ColunaCore<L> = ColunaLista<L> & { tipo?: 'data' | 'status' };
 export const COLUNAS_USUARIOS: readonly ColunaCore<Usuario>[] = [
   { id: 'nome', titulo: 'Nome', valor: (u) => u.nome },
   { id: 'email', titulo: 'E-mail', valor: (u) => u.email },
-  { id: 'perfil', titulo: 'Perfil', valor: (u) => ROTULOS_PERFIL[u.perfil] ?? u.perfil },
+  { id: 'perfil', titulo: 'Perfil', valor: (u) => rotuloPerfil(u.perfil) },
+  // RN-CORE-43/45: superior imediato e gerente herdado (só leitura); vazio quando não há, sem texto de enchimento.
+  { id: 'superior', titulo: 'Superior', valor: (u) => u.superior?.nome ?? '' },
+  { id: 'gerente', titulo: 'Gerente', valor: (u) => u.gerente?.nome ?? '' },
+  // RN-CORE-46: ausente = acessa.
+  { id: 'acessa_sistema', titulo: 'Acessa o sistema', valor: (u) => sim(acessaOSistema(u)) },
   { id: 'situacao', titulo: 'Situação', tipo: 'status', valor: (u) => ROTULOS_SITUACAO_USUARIO[u.situacao] },
   { id: 'ultimo_acesso_em', titulo: 'Último acesso', tipo: 'data', valor: (u) => u.ultimo_acesso_em ?? 'Nunca entrou' },
 ];
@@ -162,6 +168,8 @@ export const paginaUsuarios = definirPaginaLista({
   item: Usuario,
   busca: true,
   inativos: true,
+  // ADR 0025: os mesmos filtros que a consulta da API aceita (`ListaUsuariosConsulta`); na URL, `acessa_sistema` é "true" ou "false".
+  filtros: { perfil: PerfilHierarquia.optional(), superior_id: Id.optional(), acessa_sistema: z.enum(['true', 'false']).optional() },
   colunas: COLUNAS_USUARIOS,
   csv: { arquivo: 'usuarios.csv' },
   vazio: { semFiltro: 'Nenhum usuário cadastrado.', comFiltro: 'Nenhum usuário com estes filtros.' },

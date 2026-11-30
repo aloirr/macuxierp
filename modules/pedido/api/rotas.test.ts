@@ -555,7 +555,7 @@ describe('leitura: lista, detalhe e carteira (RF-PED-04)', () => {
     const meu = (await lancar(t, pedidoManual({ vendedor_id: IDS.vendedor }))).corpo;
     const alheio = (await lancar(t, pedidoManual({ vendedor_id: IDS.outroVendedor }))).corpo;
     expect((await t.chamar('GET', '/pedidos', { sessao: vendedorA })).corpo.itens.map((i: { id: string }) => i.id)).toEqual([meu.id]);
-    expect((await t.chamar('GET', '/pedidos', { sessao: vendedorA, consulta: { vendedor_id: IDS.outroVendedor } })).corpo.itens.map((i: { id: string }) => i.id)).toEqual([meu.id]);
+    expect((await t.chamar('GET', '/pedidos', { sessao: vendedorA, consulta: { vendedor_id: IDS.outroVendedor } })).corpo.itens).toEqual([]); // o filtro da URL só restringe, nunca amplia o escopo (RN-CORE-47)
     expect((await t.chamar('GET', `/pedidos/${meu.id}`, { sessao: vendedorA })).status).toBe(200);
     expect(await t.chamar('GET', `/pedidos/${alheio.id}`, { sessao: vendedorA })).toMatchObject({ status: 404, corpo: { codigo: 'NAO_ENCONTRADO' } });
     expect((await t.chamar('GET', '/pedidos', { sessao: sessaoDe('vendedor', '88888888-8888-4888-8888-888888888888') })).corpo).toEqual({ itens: [], proximo_cursor: null });

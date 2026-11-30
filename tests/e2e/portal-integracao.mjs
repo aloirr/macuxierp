@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -110,11 +110,11 @@ async function abrirAba(nome, aba) {
 }
 
 const MENU = portal.getByRole('navigation', { name: 'Menu da Config' });
-const CAMINHO_FDV = '/config/integracoes/fdv';
+const CAMINHO_FDV = `${PORTAL}/integracoes/fdv`;
 const TITULO_FDV = /^Integração\s*·\s*Macuxi FDV$/;
 // o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
 const SELETOR_EMPRESA = portal.getByRole('combobox', { name: /^Empresa\b/ });
-const URL_EMPRESA = `/config/empresas/${dados.empresa.id}`;
+const URL_EMPRESA = `${PORTAL}/empresas/${dados.empresa.id}`;
 const naTelaFdv = () => {
   const u = new URL(portal.url());
   return u.pathname === CAMINHO_FDV && u.searchParams.get('empresa') === dados.empresa.id;
@@ -278,7 +278,7 @@ try {
       await portal.waitForTimeout(500);
     }
     await definir.click();
-    await portal.waitForURL((u) => new URL(u).pathname === '/config');
+    await portal.waitForURL((u) => new URL(u).pathname === PORTAL);
     await portal.getByRole('row').filter({ hasText: dados.empresa.nome }).first().waitFor();
   });
 

@@ -86,6 +86,8 @@ const DA_0053 = ['integracao_fdv.portal_inativar_espelho(uuid, text[], jsonb)', 
 const DA_0065 = ['integracao_fdv.portal_liberar_reenvio_pedidos(uuid, uuid[])'] as const;
 /** Teste próprio em integracao-fdv-portal-ligacoes-0088.db.test.ts (T-0131). */
 const DA_0088 = ['integracao_fdv.portal_ligacoes(uuid)'] as const;
+/** Teste próprio em entrada-copiar-0095.db.test.ts (T-0143). */
+const DA_0095 = ['integracao_fdv.portal_credencial_copiar(uuid, text)'] as const;
 const CHAVES_TOPO = ['cadastros', 'credencial', 'empresa_id', 'entidades_habilitadas', 'limite_registros_lote', 'modulo_licenciado', 'sinal'];
 const CHAVES_CREDENCIAL = ['ambiente', 'chave_prefixo', 'conector_id', 'criada_em', 'id', 'ultimo_uso_em'];
 const CHAVES_CADASTRO = ['entidade', 'erros_abertos', 'habilitada', 'ligada', 'lote_em_voo', 'pausada_em', 'pausada_motivo', 'ultimo_envio_em', 'ultimo_lote']; // pausada_em: 0073
@@ -361,9 +363,10 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     // na troca valem as da ativa (p_entidades e p_limite só na primeira)
     expect(r).toMatchObject({ entidades_habilitadas: ['filial', 'cliente'], limite_registros_lote: 300 });
     expect(r.cadastros.filter((x) => x.ligada).map((x) => x.entidade)).toEqual(['filial', 'cliente']);
+    // desde a 0095 (T-0143), a substituída perde o cifrado na mesma transação (gatilho credencial_anula_ao_sair)
     expect(um(`SELECT substituida_em IS NOT NULL AS sub, chave_cifrada IS NOT NULL AS chave FROM integracao_fdv.credencial WHERE id = '${anterior}'`)).toEqual({
       sub: true,
-      chave: true,
+      chave: false,
     });
     recusaDetalhada(banco.conexao, `UPDATE integracao_fdv.credencial SET chave_cifrada = decode(repeat('cd', 40), 'hex') WHERE id = '${anterior}';`, '42501', /só pode ser anulada/);
     executar(banco.conexao, `UPDATE integracao_fdv.credencial SET chave_cifrada = NULL WHERE id = '${anterior}';`);
@@ -605,7 +608,7 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     expect(
       um(`SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname = 'integracao_fdv' AND p.proname LIKE 'portal\\_%'`),
-    ).toEqual({ n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length });
+    ).toEqual({ n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length + DA_0095.length });
     for (const f of PORTAL) {
       expect({ f, ok: um<{ ok: boolean }>(`SELECT has_function_privilege('${CONFIG}', '${f}'::regprocedure, 'EXECUTE') AS ok`).ok }).toEqual({ f, ok: true });
     }

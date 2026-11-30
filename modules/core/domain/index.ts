@@ -11,3 +11,4 @@ export * from './ficha-editavel';
 export * from './email-unico';
 export * from './usuarios-filiais';
 export * from './hierarquia';
+export * from './notificacoes';

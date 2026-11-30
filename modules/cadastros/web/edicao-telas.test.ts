@@ -82,6 +82,10 @@ describe('telas de edição do cadastros (T-0088)', () => {
   it('produto: formato de NCM, CEST e EAN conferido na tela; vigência e ST ficam com a API (RN-CAD-04)', () => {
     const v = { codigo: 'P1', descricao: 'Café 500 g', ncm: '0901.21.00', cest: '', unidade_comercial: 'UN', ean: '', marca: '', origem: '0', grupo_tributacao: 'G1', producao_propria: 'false', custo_centavos: '12,50' };
     expect(validarProduto(v, 'criar', 'gerente')).toEqual({});
+    expect(validarProduto({ ...v, ncm: '2106.90.30', cest: '21.069.00' }, 'criar', 'gerente')).toEqual({});
+    expect(corpoCriarProduto({ ...v, ncm: '2106.90.30', cest: '21.069.00' }, 'gerente')).toMatchObject({ ncm: '21069030', cest: '2106900' });
+    expect(validarProduto({ ...v, ncm: '2106/90/30' }, 'criar', 'gerente').ncm).toBeTruthy();
+    expect(validarProduto({ ...v, cest: '21/069/00' }, 'criar', 'gerente').cest).toBeTruthy();
     expect(validarProduto({ ...v, ncm: '123' }, 'criar', 'gerente').ncm).toBeTruthy();
     expect(validarProduto({ ...v, cest: '12' }, 'criar', 'gerente').cest).toBeTruthy();
     expect(validarProduto({ ...v, ean: '12' }, 'criar', 'gerente').ean).toBeTruthy();

@@ -11,7 +11,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, LARGURAS_PRINT, novoContexto } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, LARGURAS_PRINT, novoContexto, PORTAL } from './apoio-e2e.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = argumento('base', 'http://localhost:3103');
@@ -36,12 +36,12 @@ for (const { nome: larg, viewport } of LARGURAS_PRINT) {
   p.setDefaultTimeout(60_000);
   await r.passo(`[${larg}] superadmin entra no /config`, async () => {
     await entrar(p, BASE, dados.superadmin);
-    await p.waitForURL(/\/config/);
+    await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL));
   });
   const titulo = p.getByRole('heading', { name: 'Ficha da Receita' });
   const ficha = () => p.locator('section, div').filter({ has: titulo }).last();
   const atualizar = async (caso) => {
-    await p.goto(`${BASE}/config/empresas/${dados.empresas[caso]}`);
+    await p.goto(`${BASE}${PORTAL}/empresas/${dados.empresas[caso]}`);
     await titulo.waitFor();
     const antes = await ficha().innerText();
     await p.getByRole('button', { name: 'Atualizar', exact: true }).click();
