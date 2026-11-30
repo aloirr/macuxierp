@@ -4,8 +4,8 @@ import type { Perfil } from '@macuxierp/platform-sdk';
 import { buscarPagina } from '@/lib/listas';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, textoSemPermissao } from '@/lib/api';
-import { fonteComBusca, idsFaltantes, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
-import { opcoesDaFonte, rotulosPorIds } from '@/lib/descritor/opcoes-servidor';
+import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
+import { completarComIds, opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
 import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, rotuloDaCelulaDeCadastro, textoTodos } from '@/lib/descritor/lista';
@@ -34,10 +34,7 @@ async function opcoesDoFiltro(f: FiltroTela, acesso: string, perfil: Perfil): Pr
 async function opcoesDaTela(f: FiltroTela, base: readonly Opcao[], itens: readonly unknown[], valor: string | undefined, acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
   if (f.tipo !== 'cadastro' || !f.fonte) return { opcoes: base, falhou: false };
   const usados = [...itens.map((l) => (l as Record<string, unknown>)[f.chave]).filter((v): v is string => typeof v === 'string'), ...(valor ? [valor] : [])];
-  const faltam = idsFaltantes(usados, base);
-  if (faltam.length === 0) return { opcoes: base, falhou: false };
-  const r = await rotulosPorIds(f.fonte, faltam, acesso, perfil);
-  return { opcoes: [...base, ...[...r.rotulos].map(([v, rotulo]) => ({ valor: v, rotulo }))], falhou: r.falhou };
+  return completarComIds(f.fonte, base, usados, acesso, perfil);
 }
 
 /**

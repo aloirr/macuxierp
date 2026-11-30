@@ -1,6 +1,6 @@
 'use client';
 /**
- * Seletor com busca e sugestões (T-0150) para entidade grande (produto, cliente, vendedor): o campo mostra "código · descrição" do valor escolhido,
+ * Seletor com busca e sugestões (T-0150) para entidade grande (produto e cliente): o campo mostra "código · descrição" do valor escolhido,
  * escrever 2 ou mais caracteres busca no servidor (no máximo 20 sugestões, 300 ms depois da última tecla) e a escolha vira o valor. Padrão ARIA
  * "combobox com lista" (1.2): setas, Enter, Esc, Tab; a contagem de sugestões vai a uma região `aria-live`. Nunca mostra UUID: o rótulo vem de quem usa.
  * As sugestões abrem em `position: fixed` (a grade de preços rola na horizontal e cortaria uma lista absoluta). `nome` leva o valor num campo oculto
@@ -10,11 +10,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { BUSCA, textoDaBusca } from '@/lib/descritor/busca';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { buscarOpcoes } from '@/lib/acoes-cliente';
+import { BUSCA_FALHOU } from '@/lib/textos';
 import './seletor-busca.css';
 
-export type Buscar = (fonte: string, texto: string) => Promise<{ ok: true; opcoes: readonly Opcao[] } | { ok: false; mensagem: string }>;
+type Buscar = (fonte: string, texto: string) => Promise<{ ok: true; opcoes: readonly Opcao[] } | { ok: false; mensagem: string }>;
 
-export interface SeletorBuscaProps {
+interface SeletorBuscaProps {
   fonte: string;
   /** Valor gravado (id) e o rótulo dele já resolvido por quem usa. */
   valor: string;
@@ -78,7 +79,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
   async function consultar(t: string) {
     const n = ++pedido.current;
     setEstado('carregando');
-    const r = await buscar(fonte, t).catch(() => ({ ok: false as const, mensagem: 'Não foi possível buscar agora.' }));
+    const r = await buscar(fonte, t).catch(() => ({ ok: false as const, mensagem: BUSCA_FALHOU }));
     if (n !== pedido.current) return; // chegou depois de uma busca mais nova
     if (r.ok) { setSugestoes(r.opcoes.slice(0, BUSCA.limite)); setEstado('pronto'); setAtivo(r.opcoes.length > 0 ? 0 : -1); }
     else { setSugestoes([]); setMensagemErro(r.mensagem); setEstado('erro'); setAtivo(-1); }

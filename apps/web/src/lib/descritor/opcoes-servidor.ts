@@ -2,7 +2,7 @@
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { ehFalhaDeSessao, getValidado } from '@/lib/api';
 import { RespostaFonte, caminhoDaFonte, opcoesDaResposta, type Opcao } from './fontes';
-import { caminhosPorIds, idsFaltantes, type RotulosPorId } from './busca';
+import { caminhosPorIds, idsFaltantes, opcoesDoMapa, type RotulosPorId } from './busca';
 
 /** Primeiras opções da fonte (até 200) para o seletor fechado; falha da fonte (que não é de sessão) deixa o seletor vazio e a tela abre. */
 export async function opcoesDaFonte(fonte: string, acesso: string, perfil: Perfil): Promise<readonly Opcao[]> {
@@ -29,11 +29,15 @@ export async function rotulosPorIds(fonte: string, ids: Iterable<string>, acesso
   return { rotulos, falhou };
 }
 
-/** Opções da lista curta mais as dos `usados` que ficaram de fora (o valor gravado sempre tem rótulo); os que não existem mais ficam de fora e a tela mostra "removido". */
-export async function opcoesComUsados(fonte: string, usados: Iterable<string>, acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
-  const base = await opcoesDaFonte(fonte, acesso, perfil);
+/** As opções de `base` mais as dos `usados` que ela não traz, por id (o valor gravado sempre tem rótulo); os que não existem mais ficam de fora e a tela mostra "removido". */
+export async function completarComIds(fonte: string, base: readonly Opcao[], usados: Iterable<string>, acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
   const faltam = idsFaltantes(usados, base);
   if (faltam.length === 0) return { opcoes: base, falhou: false };
   const { rotulos, falhou } = await rotulosPorIds(fonte, faltam, acesso, perfil);
-  return { opcoes: [...base, ...[...rotulos].map(([valor, rotulo]) => ({ valor, rotulo }))], falhou };
+  return { opcoes: [...base, ...opcoesDoMapa(rotulos)], falhou };
+}
+
+/** Opções da lista curta mais as dos `usados` que ficaram de fora. */
+export async function opcoesComUsados(fonte: string, usados: Iterable<string>, acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
+  return completarComIds(fonte, await opcoesDaFonte(fonte, acesso, perfil), usados, acesso, perfil);
 }

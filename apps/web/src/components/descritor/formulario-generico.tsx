@@ -164,7 +164,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         <dl className="dados">
           {visiveis.map((c) => <div key={c.nome} className={c.tipo === 'area' ? 'dado-linha-inteira' : undefined}><dt>{c.rotulo}</dt><dd>{texto(c) || '—'}</dd></div>)}
         </dl>
-        {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
+        {tela.itens && <Itens tela={tela.itens} itens={itens} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={{}} temErroExterno={false} desabilitado />}
         <BarraDoFormulario>
           <SairDoFormulario rotulo={janela ? 'Fechar' : 'Voltar'} destino={destinoAoSair} />
         </BarraDoFormulario>
@@ -191,7 +191,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
           </label>
         );
       })}
-      {tela.itens && <Itens tela={tela.itens} itens={itens} produtos={produtos} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
+      {tela.itens && <Itens tela={tela.itens} itens={itens} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
       {tela.itens?.totalTexto && <p className="total-pedido" aria-live="polite">Total do pedido: <span data-testid="total-pedido">{tela.itens.totalTexto(itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' }))}</span></p>}
       <BarraDoFormulario>
         <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
@@ -206,7 +206,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
 }
 
 /** Itens do pedido na `FormularioItens` da ui: erros do módulo (`itens.N.campo`) viram mensagem da linha. */
-function Itens({ tela, itens, produtos: _produtos, rotulos, lembrar, falhou, onChange, erros, temErroExterno, desabilitado = false }: { rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean; desabilitado?: boolean; tela: NonNullable<TelaFormulario['itens']>; itens: ItemLinha[]; produtos: readonly Opcao[]; onChange: (i: ItemLinha[]) => void; erros: ErrosFormulario; temErroExterno: boolean }) {
+function Itens({ tela, itens, rotulos, lembrar, falhou, onChange, erros, temErroExterno, desabilitado = false }: { rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean; desabilitado?: boolean; tela: NonNullable<TelaFormulario['itens']>; itens: ItemLinha[]; onChange: (i: ItemLinha[]) => void; erros: ErrosFormulario; temErroExterno: boolean }) {
   const porLinha: Record<string, string> = {};
   for (const [k, m] of Object.entries(erros)) {
     const n = /^itens\.(\d+)\./.exec(k)?.[1];

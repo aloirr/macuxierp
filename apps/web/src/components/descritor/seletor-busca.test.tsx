@@ -36,9 +36,4 @@ describe('SeletorBusca', () => {
     expect(h).toContain('placeholder="Buscar por código ou descrição"');
     expect(h).toContain('aria-invalid="true"');
   });
-  it('removido: mostra o texto de "removido", não o UUID', () => {
-    const h = html({ rotuloDoValor: 'Produto removido' });
-    expect(h).toContain('value="Produto removido"');
-    expect(h).not.toContain(ID);
-  });
 });

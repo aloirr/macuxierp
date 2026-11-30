@@ -2,8 +2,8 @@ import { notFound, redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, ehFalhaDeSessao, buscarRegistro, textoSemPermissao } from '@/lib/api';
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { caminhoDaFonte, type Opcao } from '@/lib/descritor/fontes';
-import { fonteComBusca } from '@/lib/descritor/busca';
+import type { Opcao } from '@/lib/descritor/fontes';
+import { fonteComBusca, opcoesDoMapa } from '@/lib/descritor/busca';
 import { opcoesComUsados, rotulosPorIds } from '@/lib/descritor/opcoes-servidor';
 import { recomecarLista } from '@macuxierp/platform-sdk/listas';
 import type { TelaDescrita, ValoresFormulario } from '@/lib/descritor/tipos';
@@ -29,10 +29,10 @@ function Falha({ texto, titulo }: { texto: string; titulo?: string }) {
  */
 async function opcoes(fonte: string, usados: readonly string[], acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
   if (fonteComBusca(fonte)) {
-    const r = await rotulosPorIds(caminhoDaFonte(fonte), usados, acesso, perfil);
-    return { opcoes: [...r.rotulos].map(([valor, rotulo]) => ({ valor, rotulo })), falhou: r.falhou };
+    const r = await rotulosPorIds(fonte, usados, acesso, perfil);
+    return { opcoes: opcoesDoMapa(r.rotulos), falhou: r.falhou };
   }
-  return opcoesComUsados(caminhoDaFonte(fonte), usados, acesso, perfil);
+  return opcoesComUsados(fonte, usados, acesso, perfil);
 }
 
 /** Escolhe lista, detalhe ou formulário pelo descritor. Erros da API viram mensagem fixa, sem dado do registro. */
@@ -104,7 +104,7 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
       Promise.all(campos.map((c) => opcoes(c.fonte ?? '', gravado(c.nome), acesso, perfil))),
       tela.itens ? rotulosPorIds(tela.itens.fonte, (aberto?.itens ?? []).map((i) => i.produto_id), acesso, perfil) : Promise.resolve({ rotulos: new Map<string, string>(), falhou: false }),
     ]);
-    const produtos: Opcao[] = [...produtosUsados.rotulos].map(([valor, rotulo]) => ({ valor, rotulo }));
+    const produtos = opcoesDoMapa(produtosUsados.rotulos);
     const falhou = produtosUsados.falhou || listas.some((l) => l.falhou);
     return <FormularioGenerico rota={rotaDaPagina} falhou={falhou} opcoes={Object.fromEntries(campos.map((c, i) => [c.nome, listas[i]?.opcoes ?? []]))} produtos={produtos} perfil={perfil} campos={todos.map(({ mostrarSe: _m, colunasSe: _c, ...c }) => c)} aberto={aberto} copia={copia} de={de} somenteLeitura={somenteLeitura} />;
   } catch (e) {
