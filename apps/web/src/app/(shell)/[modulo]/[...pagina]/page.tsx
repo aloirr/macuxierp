@@ -14,7 +14,8 @@ import { paginaEditavel } from '@macuxierp/platform-sdk';
 import { TelaIntegracaoFdv } from './tela-integracao-fdv';
 import { PAGINAS_INTEGRACAO_FDV } from '@macuxierp/integracao-fdv/web';
 import { ROTA_BANDEIRA } from '@/lib/telas/bandeira';
-import { ROTA_AMBIENTE_FISCAL, ROTA_EMPRESA, ROTA_PERFIS } from '@/lib/telas/core';
+import { ROTA_AMBIENTE_FISCAL, ROTA_EMPRESA, ROTA_PERFIS, ROTA_USUARIOS } from '@/lib/telas/core';
+import { JanelaDoUsuario } from '@/components/usuarios/janela-do-usuario';
 import { ROTA_ITENS_PRECO, rotaDosItens } from '@/lib/telas/cadastros-outros/itens-preco';
 import { ROTA_TABELA_PRECO } from '@macuxierp/cadastros/web';
 import { TelaItensPreco } from '@/components/cadastros-outros/itens-preco';
@@ -75,6 +76,8 @@ export default async function PaginaDoModulo({ params, searchParams }: { params:
       )}
       {/* Janela do cadastro (T-0147): `?editar=<id>` e `?novo=1` abrem o formulário sobre a lista (só onde a lista declara `cadastro.janela`). */}
       {tela?.tipo === 'lista' && <JanelaDoCadastro tela={tela} menu={menu} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
+      {/* Usuários (T-0151): janela em abas (Dados cadastrais e Carteira) por `?editar=`/`?novo=1` e "Transferir carteira" por `?transferir=<id>`. */}
+      {tela?.tipo === 'lista' && declarada?.rota === ROTA_USUARIOS && <JanelaDoUsuario tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Quadros com componente próprio (T-0087, T-0088): só leitura, exceto a bandeira (Ligar/Desligar do administrador, pelo executor do quadro). */}
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}

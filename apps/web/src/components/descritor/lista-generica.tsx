@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { buscarPagina } from '@/lib/listas';
-import { RespostaFonte, opcoesDaResposta, caminhoDaFonte, type Opcao } from '@/lib/descritor/fontes';
+import { RespostaFonte, opcoesDaResposta, urlDaFonte, type Opcao } from '@/lib/descritor/fontes';
 import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, getValidado, textoSemPermissao } from '@/lib/api';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
@@ -21,7 +21,7 @@ async function opcoesDoFiltro(f: FiltroTela, acesso: string, perfil: Perfil): Pr
   if (f.tipo === 'selecao') return f.opcoes ?? [];
   if (f.tipo !== 'cadastro' || !f.fonte) return [];
   try {
-    return opcoesDaResposta(f.fonte, await getValidado(`${caminhoDaFonte(f.fonte)}?limite=200`, RespostaFonte, acesso, 'fonte', true), perfil);
+    return opcoesDaResposta(f.fonte, await getValidado(urlDaFonte(f.fonte), RespostaFonte, acesso, 'fonte', true), perfil);
   } catch {
     return []; // o seletor fica vazio; a lista continua (a falha da fonte não derruba a tela)
   }

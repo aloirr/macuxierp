@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { NaoAutenticado } from '@/lib/api';
 import { PAGINAS_REGISTRADAS } from '@/lib/paginas';
-import { ROTA_TRANSFERIR_CARTEIRA } from '@/lib/telas/cadastros-outros';
 import { idDaOrigem, lerOrigem } from './origem';
 
 const api = vi.hoisted(() => ({ registro: vi.fn() }));
@@ -35,8 +34,7 @@ describe('lerOrigem', () => {
 });
 
 describe('página fora do rodapé (RD-2467)', () => {
-  it('a própria página declara que sai do rodapé; o shell não conhece a rota', () => {
-    expect(PAGINAS_REGISTRADAS.find((p) => p.rota === ROTA_TRANSFERIR_CARTEIRA)?.foraDoRodape).toBe(true);
-    expect(PAGINAS_REGISTRADAS.filter((p) => p.foraDoRodape)).toHaveLength(1);
+  it('a própria página declara que sai do rodapé; o shell não conhece a rota (T-0151: a Transferir carteira virou janela, nenhuma página usa hoje)', () => {
+    expect(PAGINAS_REGISTRADAS.filter((p) => p.foraDoRodape)).toHaveLength(0);
   });
 });
