@@ -803,6 +803,11 @@
       "metodo": "GET",
       "caminho": "/v1/plataforma/equipe",
       "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/equipe/auditoria",
+      "area": "plataforma"
     }
   ]
 }

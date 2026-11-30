@@ -220,6 +220,7 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'monitor do conector na aba Integração', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor}` },
   { origem: 'ligações da aba Integrações (T-0131)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes}` },
   { origem: 'equipe na tela Acesso do /config (#1055)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}` },
+  { origem: 'auditoria da equipe na tela Acesso do /config (T-0140-B)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.auditoria}` },
   { origem: 'filiais da empresa no cadastro de usuário do /config (#1011)', caminho: ROTAS_USUARIOS_CONFIG.filiais.caminho },
   { origem: 'detalhe da regra fiscal (T-0127)', caminho: API_REGRA },
   ...ENTIDADES_ENVIO_FDV.map((e) => ({ origem: `log da carga na aba Integração (${e})`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log.replace(':entidade', e)}` })),
