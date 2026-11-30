@@ -1,7 +1,7 @@
 /** Cifra de campo genérica (ADR 0005): AES-256-GCM com o tenant como dado associado. */
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { chaveIntegracaoDoAmbiente, cifrarCampo, decifrarCampo, ErroCifra, lerChaveMestra } from './cifra';
+import { chaveIntegracaoDoAmbiente, cifrarCampo, decifrarCampo, derivarSubchave, ErroCifra, FINALIDADE_COPIA_ENTRADA, FINALIDADES_SUBCHAVE, lerChaveMestra } from './cifra';
 
 const T1 = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
 const T2 = '7a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c';
@@ -96,5 +96,52 @@ describe('cifrarCampo / decifrarCampo', () => {
       expect(texto).toMatch(/^cifra: /);
       for (const proibido of [SEGREDO, T1, T2, CHAVE.toString('hex'), c.toString('hex')]) expect(texto).not.toContain(proibido);
     }
+  });
+});
+
+describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CHAVE_INTEGRACAO)', () => {
+  const MESTRA_FIXA = Buffer.alloc(32, 7);
+  const FIN = FINALIDADE_COPIA_ENTRADA;
+
+  /** HKDF-SHA256 da RFC 5869 escrito à mão (extract + expand de um bloco), para não depender só do `hkdfSync`. */
+  function hkdfManual(ikm: Buffer, sal: string, info: string): Buffer {
+    const prk = createHmac('sha256', Buffer.from(sal, 'utf8')).update(ikm).digest();
+    return createHmac('sha256', prk).update(Buffer.concat([Buffer.from(info, 'utf8'), Buffer.from([1])])).digest();
+  }
+
+  it('HKDF-SHA256 com o sal "macuxierp/subchave" e a finalidade como info; valor fixado (mudar = cifrados perdidos)', () => {
+    const sub = derivarSubchave(MESTRA_FIXA, FIN);
+    expect(sub).toHaveLength(32);
+    expect(sub.equals(hkdfManual(MESTRA_FIXA, 'macuxierp/subchave', FIN))).toBe(true);
+    expect(sub.toString('hex')).toBe('f87abb5b6d7ccabaac1749ce505a8888529aeb0c299e2a28a0684b21ce0b01f5');
+  });
+
+  it('determinística, diferente da mestra e de outra mestra', () => {
+    const a = derivarSubchave(CHAVE, FIN);
+    expect(a.equals(derivarSubchave(CHAVE, FIN))).toBe(true);
+    expect(a.equals(CHAVE)).toBe(false);
+    expect(a.equals(derivarSubchave(randomBytes(32), FIN))).toBe(false);
+  });
+
+  it('o cifrado da subchave não abre com a chave mestra crua (nem o contrário)', () => {
+    const sub = derivarSubchave(CHAVE, FIN);
+    const c = cifrarCampo({ chave: sub, tenantId: T1, claro: SEGREDO });
+    expect(decifrarCampo({ chave: sub, tenantId: T1, cifrado: c }).toString('utf8')).toBe(SEGREDO);
+    expect(() => decifrarCampo({ chave: CHAVE, tenantId: T1, cifrado: c })).toThrow(ErroCifra);
+    const crua = cifrarCampo({ chave: CHAVE, tenantId: T1, claro: SEGREDO });
+    expect(() => decifrarCampo({ chave: sub, tenantId: T1, cifrado: crua })).toThrow(ErroCifra);
+  });
+
+  it('a lista de finalidades é fechada e congelada', () => {
+    // texto fixado aqui de propósito: mudar a finalidade perde os cifrados (ADR 0024 §2.1)
+    expect(FINALIDADE_COPIA_ENTRADA).toBe('entrada.credencial.copia@v1');
+    expect(FINALIDADES_SUBCHAVE).toEqual([FINALIDADE_COPIA_ENTRADA]);
+    expect(Object.isFrozen(FINALIDADES_SUBCHAVE)).toBe(true);
+  });
+
+  it('finalidade fora da lista ou chave inválida: ErroCifra de mensagem fixa, sem ecoar a chave', () => {
+    expect(() => derivarSubchave(CHAVE, 'outra@v1' as never)).toThrow(new ErroCifra('cifra: finalidade de subchave desconhecida'));
+    expect(() => derivarSubchave(Buffer.alloc(16), FIN)).toThrow(new ErroCifra('cifra: chave inválida'));
+    expect(() => derivarSubchave('x'.repeat(32) as never, FIN)).toThrow(new ErroCifra('cifra: chave inválida'));
   });
 });
