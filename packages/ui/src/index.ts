@@ -17,6 +17,7 @@ export { DialogoMotivo } from './DialogoMotivo.js';
 export type { DialogoMotivoProps, MotivoOpcao, ResultadoMotivo } from './DialogoMotivo.js';
 export { FormularioItens } from './FormularioItens.js';
 export type { ErrosItem, FormularioItensProps, ItemLinha, SeletorProdutoProps } from './FormularioItens.js';
+export { IconeOlho } from './IconeOlho.js';
 export { CampoSenha } from './CampoSenha.js';
 export type { CampoSenhaProps } from './CampoSenha.js';
 export { SeloPlataforma } from './SeloPlataforma.js';
@@ -25,3 +26,7 @@ export type { AcaoMenu, AcaoPrincipal, AcaoTeclaGatilho, Desabilitado, MenuAcoes
 export { acaoTeclaGatilho, acaoTeclaMenu, cliqueFora, proximoItemMenu } from './MenuAcoes.js';
 export { ResultadoAcao, useResultado } from './ResultadoAcao.js';
 export type { Resultado, ResultadoAcaoProps, TomResultado } from './ResultadoAcao.js';
+export { CampoSegredoCopiavel, executarCopia, MASCARA_SEGREDO } from './CampoSegredoCopiavel.js';
+export type { CampoSegredoCopiavelProps, ResultadoCopia } from './CampoSegredoCopiavel.js';
+export { avisoCopiado, TEXTOS_COPIA } from './textosCopia.js';
+export type { ObjetoCopia } from './textosCopia.js';
