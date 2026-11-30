@@ -46,7 +46,7 @@ Toda cor de camada é o grafite (`#16202A`) a uma opacidade, gerada de `cores.gr
 
 | Token | Valor | Onde |
 |---|---|---|
-| `--mx-cor-veu` | grafite a 45% | atrás da janela de cadastro (`Dialogo` com `tamanho`); começa abaixo do topo |
+| `--mx-cor-veu` | grafite a 45% | atrás de **todo** `Dialogo`: a janela de cadastro (`tamanho`; começa abaixo do topo) e o diálogo simples de 480 px (cobre a tela toda). Um véu só: o antigo grafite a 55% do diálogo simples saiu |
 | `--mx-sombra-janela` | `0 12px 40px`, grafite a 35% | a janela |
 | `--mx-sombra-flutuante` | `0 6px 16px`, grafite a 18% | menu de ações, menu do usuário, seletor e aviso que flutuam |
 | `--mx-sombra-rodape` | `0 -4px 12px`, grafite a 6% | rodapé fixo da página e da janela |
