@@ -1,7 +1,8 @@
 /**
  * Contrato do Hub `/integracao/v1` do Macuxi FDV em Zod (ADR 0014 §2), único para os dois lados do ERP: o envio ao Hub
  * (`modules/integracao-fdv`, que passa a reexportar daqui), a futura `/entrada/v1` do cadastros e o `apps/conector`.
- * Conferido contra aloirr/macuxifdv@c460e92 (modules/integracao/contracts e apps/conector/src/hub, Conector 1.5.0).
+ * Conferido contra aloirr/macuxifdv@c460e92 (modules/integracao/contracts e apps/conector/src/hub, Conector 1.5.0); o catálogo
+ * (`catalogo_no` e os campos de catálogo do produto, T-0146) contra aloirr/macuxifdv@40f5752 (`modules/integracao/contracts/entidades.ts`).
  *
  * - Dinheiro em centavos inteiros, sufixo `_cents` (nunca float).
  * - Data-hora ISO 8601 em UTC, sempre com `Z` (`2026-11-23T14:00:00.000Z`); data civil `AAAA-MM-DD`.
@@ -106,13 +107,50 @@ export const PrazoPagamentoHub = Base.extend({
 });
 export type PrazoPagamentoHub = z.infer<typeof PrazoPagamentoHub>;
 
-/** Sem custo e sem preço de venda, por construção (M8). */
+/**
+ * Nó da árvore do catálogo (`CatalogoNoPayload` do FDV 40f5752, T-0146): o ERP é a fonte do cadastro do catálogo publicado ao
+ * FDV (decisão de 30/11). `pai_external_id` ausente = raiz; é referência fraca (pai ausente no Hub gera aviso).
+ */
+export const CatalogoNoHub = Base.extend({
+  codigo: Texto(60),
+  nome: Texto(120),
+  pai_external_id: ExternalId.nullish(),
+  nivel: z.number().int().min(1).max(8),
+  ordem: z.number().int().default(0),
+});
+export type CatalogoNoHub = z.infer<typeof CatalogoNoHub>;
+
+/**
+ * Referência cruzada (o código do produto em outra marca). Os limites de negócio (`LIMITES_REFERENCIA`, `./catalogo-produto`)
+ * ficam fora do shape, como no FDV: o Hub descarta só a referência, com aviso, sem derrubar a linha.
+ */
+export const ReferenciaCruzada = z.object({
+  marca_external_id: z.string().nullish(),
+  marca_nome: z.string().nullish(),
+  codigo: z.string(),
+});
+export type ReferenciaCruzada = z.infer<typeof ReferenciaCruzada>;
+
+/**
+ * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752) são aditivos e opcionais:
+ * ausente = não altera; `null` ou `[]` = limpa. Os tetos aqui são só de proteção; os de negócio (`LIMITES_CATALOGO_HUB` e
+ * `LIMITES_CATALOGO_ERP`) são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`). Fotos e
+ * argumentos (ficam no FDV), `desconto_maximo_pct`, `etiquetas` e compatibilidade por veículo (T-0055) ficam fora.
+ * O `marca` segue `Texto(60)`, sem `null`, até a contração da T-0146 (mudar agora quebraria o cadastros).
+ */
 export const ProdutoHub = Base.extend({
   sku: Texto(60),
   nome: Texto(120),
   unidade: SiglaMedida,
   ean: z.string().optional(),
   marca: Texto(60).optional(),
+  marca_codigo: z.string().max(30).nullish(),
+  categoria: z.string().max(80).nullish(),
+  /** Referência fraca: nó ausente no Hub gera aviso `referencia_fraca_ausente` e o produto entra sem nó. */
+  catalogo_no_external_id: ExternalId.nullish(),
+  aplicacao: z.string().max(20000).nullish(),
+  referencias: z.array(ReferenciaCruzada).max(10).nullish(),
+  oferece_junto: z.array(ExternalId).max(20).nullish(),
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
 
@@ -198,6 +236,12 @@ export const PAYLOADS_HUB = {
   cliente: ClienteHub,
   cliente_endereco: ClienteEnderecoHub,
 } as const;
+
+/**
+ * Provisório até a contração da T-0146: os payloads com o `catalogo_no` (a ordem é a de `ENTIDADES_ENVIO_FDV_CATALOGO`). Fica fora
+ * do `PAYLOADS_HUB` para não quebrar os `Record<EntidadeHub, ...>` dos módulos; na contração, entra nele e este some.
+ */
+export const PAYLOADS_HUB_CATALOGO = { ...PAYLOADS_HUB, catalogo_no: CatalogoNoHub } as const;
 
 /** Registro como vai em `registros` do lote: o payload canônico + `alterado_em` (UTC, ms). */
 export const RegistroLote = z.object({ external_id: ExternalId, alterado_em: Instante, ativo: z.boolean() }).passthrough();
