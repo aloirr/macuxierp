@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, ehFalhaDeSessao, buscarRegistro, getValidado, textoSemPermissao } from '@/lib/api';
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { RespostaFonte, caminhoDaFonte, opcoesDaResposta, type Opcao } from '@/lib/descritor/fontes';
+import { RespostaFonte, urlDaFonte, opcoesDaResposta, type Opcao } from '@/lib/descritor/fontes';
 import { recomecarLista } from '@macuxierp/platform-sdk/listas';
 import type { TelaDescrita, ValoresFormulario } from '@/lib/descritor/tipos';
 import { valoresDaCopia } from '@/lib/descritor/cadastro';
@@ -23,7 +23,7 @@ function Falha({ texto, titulo }: { texto: string; titulo?: string }) {
 
 async function opcoes(fonte: string, acesso: string, perfil: Perfil): Promise<readonly Opcao[]> {
   try {
-    return opcoesDaResposta(fonte, await getValidado(`${caminhoDaFonte(fonte)}?limite=200`, RespostaFonte, acesso, 'fonte', true), perfil);
+    return opcoesDaResposta(fonte, await getValidado(urlDaFonte(fonte), RespostaFonte, acesso, 'fonte', true), perfil);
   } catch (e) {
     if (ehFalhaDeSessao(e)) throw e;
     return [];
