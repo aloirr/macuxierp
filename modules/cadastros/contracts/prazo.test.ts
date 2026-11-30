@@ -69,9 +69,9 @@ describe('RN-CAD-15 e regra 3 do CLAUDE.md: legado até o CHECK da 0052 na entid
     expect(e.safeParse(999).success).toBe(true);
     expect(e.safeParse(1000).success).toBe(false);
   });
-  it('RN-VEN-45: ajuste_pct_bp é aditivo (padrão 0), com sinal, de -10000 a 10000, e viaja na entidade e no evento', () => {
+  it('RN-VEN-45: ajuste_pct_bp é aditivo (opcional, ausente = 0), com sinal, de -10000 a 10000, e viaja na entidade e no evento', () => {
     const base = { codigo: 'B30', descricao: 'Boleto 30', forma_tpag: '15', prazos_dias: [30], external_id: 'c-1' };
-    expect(CondicaoPagamentoDados.parse(base).ajuste_pct_bp).toBe(0);
+    expect(CondicaoPagamentoDados.parse(base).ajuste_pct_bp ?? 0).toBe(0);
     for (const a of [-10_000, -250, 250, 10_000]) expect(CondicaoPagamentoDados.parse({ ...base, ajuste_pct_bp: a }).ajuste_pct_bp).toBe(a);
     for (const a of [10_001, -10_001, 1.5]) expect(CondicaoPagamentoDados.safeParse({ ...base, ajuste_pct_bp: a }).success).toBe(false);
     expect(CondicaoPagamento.shape.ajuste_pct_bp).toBe(CondicaoPagamentoDados.shape.ajuste_pct_bp);

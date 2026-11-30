@@ -296,8 +296,8 @@ export const CondicaoPagamentoDados = z.object({
   forma_external_id: IdExterno,
   forma_codigo: z.string().max(LIMITE_CODIGO_FORMA_PAGAMENTO).nullable().default(null),
   forma_nome: z.string().max(60).nullable().default(null),
-  /** T-0158, RN-VEN-45 (espelho do `prazo_percentual_ajuste` do FDV): "Desc./Acrésc. (%)" em pontos-base com sinal (positivo = acréscimo, negativo = desconto). Aditivo, padrão 0; `@1` continua valendo. */
-  ajuste_pct_bp: z.number().int().min(AJUSTE_PCT_BP_MIN).max(AJUSTE_PCT_BP_MAX).default(0),
+  /** T-0158, RN-VEN-45 (espelho do `prazo_percentual_ajuste` do FDV): "Desc./Acrésc. (%)" em pontos-base com sinal (positivo = acréscimo, negativo = desconto). Aditivo e opcional (ausente = 0, o padrão da coluna), para não quebrar quem monta a condição sem ele; `@1` continua valendo. */
+  ajuste_pct_bp: z.number().int().min(AJUSTE_PCT_BP_MIN).max(AJUSTE_PCT_BP_MAX).optional(),
   external_id: IdExterno,
 });
 export type CondicaoPagamentoDados = z.infer<typeof CondicaoPagamentoDados>;
