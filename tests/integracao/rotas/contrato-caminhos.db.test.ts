@@ -50,6 +50,7 @@ const ORIGENS: { origem: string; exportado: Record<string, unknown> }[] = [
 ];
 
 /**
+ * Valor objeto (um nível, por app) desce para as folhas, com a chave `app.chave` (T-0141, CAMINHOS_SESSAO).
  * Caminho completo: `/v1/...` vale como está; nas constantes `*_PLATAFORMA`, relativo ao `PREFIXO_PLATAFORMA`; nas
  * `*_TENANT` (rotas do BKO do tenant, ex.: CAMINHOS_INTEGRACAO_FDV_TENANT), relativo a `/v1`, como o web as monta. Na
  * constante de módulo sem um desses sufixos (ex.: `CAMINHOS_ZERAR_PEDIDOS`), o caminho vale no portal
@@ -66,7 +67,11 @@ function casos(): { casos: Caso[]; semClasse: string[] } {
       continue;
     }
     const { origem } = achadas[0]!;
-    for (const [chave, v] of Object.entries(valor)) {
+    // Um nível de aninhamento por app (T-0141: CAMINHOS_SESSAO = { bko: {situacao, continuar}, config: {...} }): a chave vira `bko.situacao`.
+    const folhas = Object.entries(valor).flatMap(([chave, v]): [string, unknown][] =>
+      v && typeof v === 'object' ? Object.entries(v).map(([sub, w]): [string, unknown] => [`${chave}.${sub}`, w]) : [[chave, v]],
+    );
+    for (const [chave, v] of folhas) {
       if (typeof v !== 'string') semClasse.push(`${constante}.${chave}: não é texto`);
       else if (v.startsWith('/v1/')) r.push({ constante, chave, caminhos: [v] });
       else if (constante.endsWith('_PLATAFORMA') && v.startsWith('/')) r.push({ constante, chave, caminhos: [`${sdk.PREFIXO_PLATAFORMA}${v}`] });
