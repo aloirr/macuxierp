@@ -80,6 +80,8 @@ interface Superadmin {
   deve_trocar_senha: boolean;
   senha_temporaria_hash: string | null;
   senha_temporaria_expira_em: Date | null;
+  /** T-0140-B (0093): ausente = 'superadmin' (o DEFAULT da coluna). */
+  perfil?: 'superadmin' | 'consulta_equipe';
 }
 
 /** Dublê das funções do superadmin (0033 + 0048), pelo nome da função no SQL. */
@@ -140,12 +142,15 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
           if (!s) return [];
           const sa = this.conta(s.superadmin_id);
           this.sessaoAtual = s.superadmin_id;
-          return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em }] as L[];
+          // 0093: o perfil vigente sai com a sessão
+          return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em, perfil: sa.perfil ?? 'superadmin' }] as L[];
         }
-        case 'equipe_listar':
+        case 'equipe_listar': {
           // 0092 (v0.3.33, mockada até entrar no main): exige a sessão de superadmin, como no banco.
           if (!this.sessaoAtual) throw Object.assign(new Error('sessão de superadmin inválida'), { code: 'MXS01' });
           if (this.equipeFalha) throw Object.assign(new Error('função inexistente'), { code: '42883' });
+          // 0093: o perfil dos membros só vem quando o ator é superadmin
+          const admin = (this.conta(this.sessaoAtual).perfil ?? 'superadmin') === 'superadmin';
           return [...this.contas]
             .sort((a, b) => a.nome.localeCompare(b.nome))
             .map((c) => ({
@@ -155,7 +160,9 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
               // a mesma ordem do CASE da 0092
               situacao: !c.ativo ? 'inativo' : c.bloqueado_ate && c.bloqueado_ate > this.relogio.agora() ? 'bloqueado' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo',
               ultimo_acesso: this.ultimoAcesso.get(c.id) ?? null,
+              perfil: admin ? (c.perfil ?? 'superadmin') : null,
               senha_hash: c.senha_hash, senha_temporaria_hash: c.senha_temporaria_hash, totp_segredo: 'segredo-do-dublê', mfa_ativo: true })) as L[];
+        }
         case 'superadmin_senha_atual':
           return [{ h: this.conta(this.sessaoAtual).senha_hash }] as L[];
         case 'superadmin_email_da_sessao':
@@ -636,7 +643,7 @@ describe('T-0076: tela única com o e-mail de superadmin (ADR 0021 §5)', () => 
     m.plataforma.semFuncaoEmail = true;
     const falha = await lerEu();
     expect(falha.statusCode).toBe(200);
-    expect(falha.json().superadmin).toEqual({ id: SA, nome: m.sa.nome });
+    expect(falha.json().superadmin).toEqual({ id: SA, nome: m.sa.nome, perfil: 'superadmin' });
     const warn = m.logs.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.msg === 'email do superadmin: leitura falhou; campo omitido');
     expect(warn).toHaveLength(1);
     expect(warn[0]).toMatchObject({ err_code: '42883' });
@@ -925,8 +932,8 @@ describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permiss�
     expect(EquipeMacuxi.parse(r.json())).toEqual(r.json());
     expect(r.json()).toEqual({
       usuarios: [
-        { id: SA, nome: 'Operação', email: EMAIL_SA, situacao: 'bloqueado', ultimo_acesso_em: '2026-11-23T14:00:00.000Z' },
-        { id: SA_INATIVO, nome: 'Operação', email: 'antigo@exemplo.com', situacao: 'inativo', ultimo_acesso_em: null },
+        { id: SA, nome: 'Operação', email: EMAIL_SA, situacao: 'bloqueado', perfil: 'superadmin', ultimo_acesso_em: '2026-11-23T14:00:00.000Z' },
+        { id: SA_INATIVO, nome: 'Operação', email: 'antigo@exemplo.com', situacao: 'inativo', perfil: 'superadmin', ultimo_acesso_em: null },
       ],
     });
     for (const proibido of ['senha_hash', 'senha_temporaria', 'totp', 'mfa', 'segredo', 'em_breve']) expect(r.body).not.toContain(proibido);
@@ -955,11 +962,34 @@ describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permiss�
     for (const proibido of [EMAIL_SA, 'antigo@exemplo.com', 'Operação']) expect(tudo).not.toContain(proibido);
   });
 
-  it('o /auth/eu do superadmin traz as três permissões (PERMISSOES_SUPERADMIN), no contrato EuPlataforma', async () => {
+  it('o /auth/eu do superadmin traz o perfil e as três permissões (PERMISSOES_SUPERADMIN), no contrato EuPlataforma', async () => {
     const m = await montar();
     const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
     const eu = (await m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cfg } })).json();
     expect(eu.permissoes).toEqual([...PERMISSOES_SUPERADMIN]);
+    expect(eu.superadmin.perfil).toBe('superadmin');
     expect(EuPlataforma.parse(eu)).toEqual(eu);
+  });
+
+  it('T-0140-B: consulta_equipe lê a lista com e-mail e sem o perfil dos membros; o /eu traz só plataforma.acesso; o perfil vale na próxima chamada', async () => {
+    const m = await montar();
+    m.sa.perfil = 'consulta_equipe';
+    const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
+    const r = await lerEquipe(m, cfg);
+    expect(r.statusCode, r.body).toBe(200);
+    for (const u of r.json<EquipeMacuxi>().usuarios) {
+      expect(u).not.toHaveProperty('perfil');
+      expect(u.email).toBeDefined();
+    }
+    const eu = (await m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cfg } })).json();
+    expect(eu.superadmin.perfil).toBe('consulta_equipe');
+    expect(eu.permissoes).toEqual(['plataforma.acesso']);
+    // A rota de Empresas (plugin de plataforma) recusa a consulta: 403, sem executar.
+    const empresas = await m.app.inject({ url: ROTA_PORTAL, cookies: { [COOKIE_CONFIG]: cfg } });
+    expect(empresas.statusCode).toBe(403);
+    expect(empresas.json().codigo).toBe('PERFIL_SEM_PERMISSAO');
+    // Promovida no banco: a mesma sessão (aqui, o dublê não revoga) passa na próxima chamada, sem cache do perfil.
+    m.sa.perfil = 'superadmin';
+    expect((await m.app.inject({ url: ROTA_PORTAL, cookies: { [COOKIE_CONFIG]: cfg } })).statusCode).toBe(200);
   });
 });
