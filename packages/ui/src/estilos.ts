@@ -134,7 +134,7 @@ export const checkboxMarcado: CSSProperties = {
 /** MenuAcoes (T-0099): largura máxima do celular, onde gatilho, ação principal e itens ganham alvo de 44 px. */
 const LARGURA_CELULAR = 640;
 function cssMenuAcoes(): string {
-  const alvo = (regraCss('.mx-acoes-alvo', { minHeight: 44 }) + regraCss('.mx-aba', { minHeight: 44 }))
+  const alvo = regraCss('.mx-acoes-alvo, .mx-aba', { minHeight: 44 })
     .trimEnd()
     .split('\n')
     .map((l) => `  ${l}`)
@@ -142,8 +142,7 @@ function cssMenuAcoes(): string {
   return (
     regraCss('.mx-acoes-item:hover:not([aria-disabled="true"]):not(.mx-acoes-perigo)', { background: cor('nevoa') }) +
     regraCss('.mx-acoes-item.mx-acoes-perigo:hover:not([aria-disabled="true"])', { background: cor('erroFundo'), color: cor('erroTexto') }) +
-    regraCss('.mx-acoes-item:focus-visible, .mx-acoes-gatilho:focus-visible', focoOlho) +
-    regraCss('.mx-aba:focus-visible', focoOlho) +
+    regraCss('.mx-acoes-item:focus-visible, .mx-acoes-gatilho:focus-visible, .mx-aba:focus-visible', focoOlho) +
     regraCss('.mx-aba[aria-selected="false"]:hover', { background: cor('nevoa') }) +
     `@media (max-width: ${LARGURA_CELULAR}px) {\n${alvo}\n}\n`
   );
