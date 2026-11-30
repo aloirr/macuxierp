@@ -93,6 +93,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
       reprocessar: 'POST',
       log: 'GET',
       ligacoes: 'GET', // T-0131 (RN-INF-13): a ligação ERP → Macuxi FDV no /config
+      cadastros: 'GET', // T-0145a (RN-INF-14): a tabela por cadastro da tela da integração
+      loteErros: 'GET', // T-0145a (RN-INF-14): o Ver erros de um lote, no Visualizar log
     };
     // A rota da Ligação já está montada no plugin (#1000, literal em modules/integracao-fdv/api/plataforma.ts) e a chave do SDK
     // vem no #989. Até lá o caminho dela vem daqui; com o #989, o do SDK tem de ser igual a este.
@@ -106,7 +108,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     expect(Object.keys(METODO).filter((k) => !chaves.includes(k))).toEqual([]);
     const esperadas = chaves.map((k) => `${METODO[k]} ${caminho(k)}`).sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(Object.values(C).length);
-    expect(chaves).toEqual(expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes']));
+    expect(chaves).toEqual(expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'cadastros', 'loteErros']));
     const declaradas = pluginsPlataforma(modulos).flatMap((pl) => pl.rotas.map((r) => `${r.metodo} ${r.caminho}`));
     expect(declaradas.filter((d) => d.includes('/integracao-fdv')).sort()).toEqual(esperadas);
     // cada uma está na matriz (rotasPortal), que alimenta os casos de JWT do tenant, CSRF e troca pendente abaixo
