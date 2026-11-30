@@ -17,7 +17,7 @@ import {
 } from '../contracts';
 import {
   aplicarMovimento, bloqueiosDeInativacao, escopoDaCarteira, planejarTransferencia,
-  validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, validarLotePreco, validarVigenciaTabela,
+  validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
@@ -300,6 +300,11 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     tabela: 'filial', caminho: '/filiais', editar: 'cadastros.filial.editar', dados: FilialDados, atualizacao: FilialAtualizacao,
     entidade: 'filial', auditado: true, repo: (r) => r.filiais, emitir: emitirCom(eventoFilial),
     inativavel: 'filial', padrao: (r) => r.filiais,
+    // RN-FIS-02: trocar o CRT para um diferente de 3 sem dizer o regime zera o regime, como na carga e na /v1/entrada.
+    completar(corpo) {
+      const regime = normalizarRegimePisCofins(corpo.crt as FilialDados['crt'] | undefined, corpo.regime_pis_cofins as RegimePisCofins | null | undefined);
+      return regime === undefined ? corpo : { ...corpo, regime_pis_cofins: regime };
+    },
     async validar(_r, f) {
       const end = f.endereco as FilialDados['endereco'];
       return validarFilial({
