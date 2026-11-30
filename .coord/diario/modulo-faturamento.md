@@ -5,3 +5,4 @@
 2026-11-27 — T-0101 — ConsultaNfeProducao do core (RN-CORE-16): criarConsultaNfeProducao lê faturamento.nota (5 status, só produção, RLS); corretor numa rodada (RD-a..d aplicados); 558 testes do módulo verdes com Postgres.
 2026-11-28 — T-0132 — ST/IPI por regra (63 A) nos eventos de nota e na consulta; coluna Situação (T-0135)
 2026-11-30 — T-0151 — nota copia do pedido o trio vendedor, supervisor e gerente (RN-CAD-22, colunas da 0099): domain/hierarquia.ts, consumidor e fila levam supervisor/gerente da carga bruta (pedido/contracts do main ainda não os declara), gravarNota grava o trio uma vez; teste de banco com RLS e autorizada imutável; 594 testes do módulo verdes.
+2026-11-30 — T-0151 — merge do main e trio pelo contrato do pedido (PedidoFaturavel = PedidoAprovadoV1, sem hierarquiaDoPayload); supervisor_id e gerente_id opcionais em BaseEventoNota e gravados nos eventos nota.*@1 (ADR 0025, 5.4); 596 testes do módulo verdes.
