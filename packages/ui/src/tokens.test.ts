@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { aliasCores, cores, escala, fontes, gerarCss, grade, letras, medidas, papeis, pesos, variaveisCss } from './tokens.js';
+import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, papeis, pesos, variaveisCss } from './tokens.js';
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 
@@ -74,7 +74,7 @@ describe('tokens da marca', () => {
     expect(pesos.rotuloDado).toBeGreaterThan(pesos.normal);
   });
   it('menos é mais (decisões 40, 44 A e 45): medidas únicas, zebra e papéis', () => {
-    expect(medidas).toEqual({ alturaCampo: 34, alturaLinhaTabela: 36, cantoCartao: 8 });
+    expect(medidas).toEqual({ alturaCampo: 34, alturaLinhaTabela: 36, cantoCartao: 8, cantoControle: 6 });
     expect(cores.linhaAlternada).toBe('#FBFAF8');
     expect(papeis).toMatchObject({ h1: 'grande', tituloCartao: 'pequeno', texto: 'pequeno', rotuloDado: 'micro', tituloDialogo: 'grande' });
     expect(pesos.cabecalhoTabela).toBe(700);
@@ -83,6 +83,22 @@ describe('tokens da marca', () => {
     expect(v['--mx-cor-linha-alternada']).toBe('#FBFAF8');
     expect(letras.caixaAlta).toBe('.04em');
     expect(v['--mx-letras-caixa-alta']).toBe('.04em');
+  });
+  it('janela de cadastro (T-0147): tamanhos, véu e sombras, com os nomes da simulação', () => {
+    expect(janela).toEqual({ media: 640, grande: 960 });
+    const v = variaveisCss();
+    expect(v['--mx-janela-media']).toBe('640px');
+    expect(v['--mx-janela-grande']).toBe('960px');
+    expect(v['--mx-medida-canto-controle']).toBe('6px');
+    // grafite #16202A = rgb(22,32,42): o véu e as sombras saem da mesma cor
+    expect(v['--mx-cor-veu']).toBe('rgba(22,32,42,0.45)');
+    expect(v['--mx-sombra-janela']).toBe('0 12px 40px rgba(22,32,42,0.35)');
+    expect(v['--mx-sombra-flutuante']).toBe('0 6px 16px rgba(22,32,42,0.18)');
+    expect(v['--mx-sombra-rodape']).toBe('0 -4px 12px rgba(22,32,42,0.06)');
+    expect(camadas.veu).toBe(v['--mx-cor-veu']);
+    for (const nome of ['--mx-cor-veu', '--mx-sombra-janela', '--mx-sombra-flutuante', '--mx-sombra-rodape', '--mx-janela-media', '--mx-janela-grande', '--mx-medida-canto-controle']) {
+      expect(css).toContain(`${nome}: ${v[nome]};`);
+    }
   });
   it('tokens.css é exatamente o gerado do TS', () => {
     expect(css).toBe(gerarCss());
