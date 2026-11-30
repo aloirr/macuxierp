@@ -1,3 +1,5 @@
+import type { Perfil } from '@macuxierp/platform-sdk';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import { violacao, type Violacao } from './violacao';
 
 /** O que o espelho do vendedor no integracao-fdv responde sobre o `vendedor_external_id` do pré-cadastro. */
@@ -39,16 +41,16 @@ export function vincularVendedorFdv(
 }
 
 // ---- Hierarquia e carteira por usuário (ADR 0025; RN-CAD-21, RN-CORE-47) ----
-/** Ator da ação: `perfil` em texto porque o perfil `supervisor` e o `administrativo` entram com a T-0151. */
+/** Ator da ação. */
 export interface AtorCarteira {
   id: string;
-  perfil: string;
+  perfil: Perfil;
 }
 
 /**
- * RN-CAD-21: o administrador mexe em qualquer carteira; o gerente e o supervisor, só quando todo vendedor envolvido
- * (origem e destino; `null` = sem vendedor, ex.: acrescentar ou retirar) está na própria equipe (RN-CORE-47). Os demais, não.
- * `equipeDoAtor` = ids dos vendedores abaixo dele, diretos e indiretos. Falso = 403.
+ * RN-CAD-21 e RN-CORE-47: pelo escopo do perfil, `tudo` mexe em qualquer carteira; `equipe`, só quando todo vendedor envolvido
+ * (origem e destino; `null` = sem vendedor, ex.: acrescentar ou retirar) está na própria equipe; `propria`, não mexe.
+ * QUEM pode mexer é a permissão `cadastros.carteira.transferir`, checada na rota. `equipeDoAtor` = ids abaixo dele. Falso = 403.
  */
 export function podeMexerNaCarteira(
   ator: AtorCarteira,
@@ -56,8 +58,9 @@ export function podeMexerNaCarteira(
   vendedorOrigem: string | null,
   vendedorDestino: string | null,
 ): boolean {
-  if (ator.perfil === 'administrador') return true;
-  if (ator.perfil !== 'gerente' && ator.perfil !== 'supervisor') return false;
+  const escopo = escopoDoPerfil(ator.perfil);
+  if (escopo === 'tudo') return true;
+  if (escopo === 'propria') return false;
   return [vendedorOrigem, vendedorDestino].every((v) => v === null || equipeDoAtor.has(v));
 }
 

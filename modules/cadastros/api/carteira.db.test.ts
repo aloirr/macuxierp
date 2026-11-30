@@ -4,6 +4,7 @@
  * Mesmo banco efêmero do `sql.db.test.ts` (todas as migrações, inclusive a 0098).
  */
 import { randomUUID } from 'node:crypto';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
@@ -32,6 +33,7 @@ describe.skipIf(!PG_DISPONIVEL)('carteira e projeção do vendedor (PostgreSQL r
   const hierarquia: PortaHierarquia = {
     async hierarquiaDe(id) { return { usuario_id: id, perfil: 'vendedor', superior_id: null, supervisor_id: null, gerente_id: null }; },
     async subordinados(id) { return id === GERENTE ? [UA, UB] : []; },
+    async escopoDe(a) { const e = escopoDoPerfil(a.perfil); return e === 'tudo' ? { tipo: 'tudo' } : e === 'propria' ? { tipo: 'propria', id: a.id } : { tipo: 'equipe', ids: await this.subordinados(a.id) }; },
     async resumos(i) { return i.map((x) => ({ id: x, nome: ({ [UA]: 'Ana', [UB]: 'Beto', [GERENTE]: 'Gerente' } as Record<string, string>)[x] ?? 'Outro', external_id: null })); },
     async garantirVendedorSemAcesso() {},
   };
