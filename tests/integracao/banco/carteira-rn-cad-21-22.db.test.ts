@@ -167,20 +167,31 @@ describe.skipIf(!PG_DISPONIVEL)('T-0151: carteira e retrato da hierarquia no ban
     expect(mudou).toBe(0);
   });
 
-  it('RN-CAD-22: o pedido guarda o trio do momento; mudar a hierarquia depois não altera o pedido gravado', async () => {
-    const em = '2026-11-30T15:00:00.000Z';
-    await como(APP, A.id, (c) =>
-      c.query('UPDATE pedido.pedido SET vendedor_id = $1, supervisor_id = h.supervisor_id, gerente_id = h.gerente_id, hierarquia_em = $2 FROM plataforma.hierarquia_do_usuario($1) h WHERE pedido.pedido.id = $3', [v1, em, A.pedidoBko]),
-    );
-    // O worker (pedido recebido do FDV) grava o mesmo retrato.
-    await como(WORKER, A.id, (c) => c.query('UPDATE pedido.pedido SET vendedor_id = $1, supervisor_id = $2, gerente_id = $3, hierarquia_em = $4 WHERE id = $5', [v1, sup, ger, em, A.pedido]));
-    // Depois do retrato, o supervisor troca de gerente.
-    await como(APP, A.id, (c) => c.query('UPDATE plataforma.usuario SET superior_id = $1 WHERE id = $2', [ger2, sup]), { 'app.usuario_id': A.usuario });
-    const pedidos = (
-      await b.admin.query('SELECT id, vendedor_id, supervisor_id, gerente_id, hierarquia_em FROM pedido.pedido WHERE id = ANY($1::uuid[]) ORDER BY id', [[A.pedidoBko, A.pedido]])
-    ).rows;
-    expect(pedidos).toHaveLength(2);
-    for (const p of pedidos) expect({ ...p, hierarquia_em: (p.hierarquia_em as Date).toISOString() }).toEqual({ id: p.id, vendedor_id: v1, supervisor_id: sup, gerente_id: ger, hierarquia_em: em });
+  /** RN-CAD-22: o retrato do trio é o mesmo para o pedido do BKO (app, pela função da hierarquia) e o do FDV (worker). */
+  const em = '2026-11-30T15:00:00.000Z';
+  it.each([
+    {
+      origem: 'BKO (app)',
+      papel: APP,
+      pedido: A.pedidoBko,
+      retrato: (c: ClientePg, pedido: string) =>
+        c.query('UPDATE pedido.pedido SET vendedor_id = $1, supervisor_id = h.supervisor_id, gerente_id = h.gerente_id, hierarquia_em = $2 FROM plataforma.hierarquia_do_usuario($1) h WHERE pedido.pedido.id = $3', [v1, em, pedido]),
+    },
+    {
+      origem: 'FDV (worker)',
+      papel: WORKER,
+      pedido: A.pedido,
+      retrato: (c: ClientePg, pedido: string) =>
+        c.query('UPDATE pedido.pedido SET vendedor_id = $1, supervisor_id = $2, gerente_id = $3, hierarquia_em = $4 WHERE id = $5', [v1, sup, ger, em, pedido]),
+    },
+  ])('RN-CAD-22: o pedido do $origem guarda o trio do momento; mudar a hierarquia depois não altera o pedido gravado', async ({ papel, pedido: id, retrato }) => {
+    const superior = (para: string) =>
+      como(APP, A.id, (c) => c.query('UPDATE plataforma.usuario SET superior_id = $1 WHERE id = $2 AND superior_id IS DISTINCT FROM $1', [para, sup]), { 'app.usuario_id': A.usuario });
+    await superior(ger); // o trio do momento: v1 → sup → ger
+    await como(papel, A.id, (c) => retrato(c, id));
+    await superior(ger2); // depois do retrato, o supervisor troca de gerente
+    const p = (await b.admin.query('SELECT id, vendedor_id, supervisor_id, gerente_id, hierarquia_em FROM pedido.pedido WHERE id = $1', [id])).rows[0];
+    expect({ ...p, hierarquia_em: (p.hierarquia_em as Date).toISOString() }).toEqual({ id, vendedor_id: v1, supervisor_id: sup, gerente_id: ger, hierarquia_em: em });
     const agora = await como(APP, A.id, async (c) => (await c.query('SELECT gerente_id FROM plataforma.hierarquia_do_usuario($1)', [v1])).rows[0].gerente_id);
     expect(agora).toBe(ger2);
   });

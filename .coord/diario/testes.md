@@ -23,3 +23,4 @@
 2026-11-30 — T-0153 — autorizacao-rotas aceita core.notificacao.ver (RN-CORE-50) junto de cadastros.ver como ações livres a todos os perfis; rotas: 1216 verdes.
 2026-11-30 — T-0152 — rn-core sem fuso na Empresa (RN-CORE-52); fixture fuso do api-memoria marcado como sobra
 2026-11-30 — T-0153 — fumaça das rotas: GET /v1/core/notificacoes e /v1/plataforma/notificacoes em GETS_ESTRUTURADOS (ROTAS_NOTIFICACOES), fumaca-rotas.json com 2 rotas a mais; verde no main e com o PR do shell (42b0ba29) mesclado; T-0150 já estava classificada e verde no main.
+2026-11-30 — T-0151 — limpeza dos 🟡 do corretor: RN-CAD-22 (pedido do BKO e do FDV) num it.each em carteira-rn-cad-21-22.db.test.ts; rn-core.test.ts sem lista literal de perfis (PERFIS_V1 do SDK)
