@@ -36,6 +36,9 @@ const MIGRACAO_0050 = fileURLToPath(
 const MIGRACAO_0093 = fileURLToPath(
   new URL('../migrations/0093_plataforma_equipe_gestao.sql', import.meta.url),
 );
+const MIGRACAO_0094 = fileURLToPath(
+  new URL('../migrations/0094_plataforma_sessao_inatividade.sql', import.meta.url),
+);
 const CONFIG = 'macuxierp_config';
 const PAPEIS = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'] as const;
 const REFERENCIA = '00000000-0000-0000-0000-000000000000';
@@ -321,7 +324,7 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     recusaConfig(
       novaSessao(
         SA,
-        "UPDATE plataforma.sessao_superadmin SET ultimo_uso_em = now() - interval '31 minutes' WHERE id = :id;",
+        "UPDATE plataforma.sessao_superadmin SET ultimo_uso_em = now() - interval '61 minutes' WHERE id = :id;",
       ),
       ler,
       'MXS01',
@@ -341,7 +344,7 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     // Sessão válida: passa e renova o ultimo_uso_em.
     const ok = novaSessao(
       SA,
-      "UPDATE plataforma.sessao_superadmin SET ultimo_uso_em = now() - interval '29 minutes' WHERE id = :id;",
+      "UPDATE plataforma.sessao_superadmin SET ultimo_uso_em = now() - interval '59 minutes' WHERE id = :id;",
     );
     expect(jsonConfig<Empresa>(ok, ler).id).toBe(A.id);
     expect(
@@ -942,6 +945,8 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0048, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0050, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0093, 'utf8'), { transacao: true });
+    // A 0033 volta a sessao_superadmin_valida para 30 min; a 0094 reaplicada devolve os 60 min (RN-CORE-41).
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0094, 'utf8'), { transacao: true });
     expect(
       um(
         `SELECT pg_get_function_result('plataforma.superadmin_para_login(text)'::regprocedure) LIKE
