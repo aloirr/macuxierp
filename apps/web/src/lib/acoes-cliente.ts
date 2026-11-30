@@ -16,6 +16,7 @@ import { trocarSenhaBkoAction as trocarSenhaBkoBruta } from '@/app/senha/acoes';
 import { listarNotificacoesAcao as listarNotificacoesBruta, marcarLidaAcao as marcarLidaBruta, marcarTodasLidasAcao as marcarTodasLidasBruta } from '@/app/(shell)/notificacoes-acoes';
 import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/plataforma/(portal)/notificacoes/acoes';
 import { salvarParametros as salvarParametrosBruta } from '@/app/(shell)/parametros/[secao]/acoes';
+import { lerClientesDaCarteira as lerClientesCarteiraBruta, lerClientesParaAcrescentar as lerClientesAcrescentarBruta, lerHistoricoDaCarteira as lerHistoricoBruta, lerResumoDaCarteira as lerResumoBruta, lerVendedores as lerVendedoresBruta, mexerNaCarteira as mexerNaCarteiraBruta } from '@/app/(shell)/parametros/carteira/acoes';
 
 /**
  * ÚNICA porta das Server Actions chamadas por componente de cliente (BKO e /config): cada uma passa por `comVersao`
@@ -29,6 +30,12 @@ export const escrever = comVersao(() => escreverBruta);
 export const buscarOpcoes = comVersao(() => buscarOpcoesBruta);
 export const entrarConfigAction = comVersao(() => entrarConfigBruta);
 export const salvarParametros = comVersao(() => salvarParametrosBruta);
+export const lerVendedores = comVersao(() => lerVendedoresBruta);
+export const lerClientesDaCarteira = comVersao(() => lerClientesCarteiraBruta);
+export const lerClientesParaAcrescentar = comVersao(() => lerClientesAcrescentarBruta);
+export const lerResumoDaCarteira = comVersao(() => lerResumoBruta);
+export const lerHistoricoDaCarteira = comVersao(() => lerHistoricoBruta);
+export const mexerNaCarteira = comVersao(() => mexerNaCarteiraBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
 

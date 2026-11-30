@@ -649,3 +649,45 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 @media (max-width: 800px) { .painel-parametros, .painel-parametros.painel-col-6, .painel-parametros.painel-col-12 { grid-column: 1 / -1; } }
 .rodape-pagina.rodape-acoes-fim { justify-content: flex-end; }
 .rodape-acoes-fim .rodape-estado { margin-right: auto; }
+
+/* T-0152 (PR 10b): Parâmetros › Carteira. Clientes (8 de 12 colunas) e Histórico (4) lado a lado; só tokens do packages/ui. */
+.paineis-carteira .painel-carteira-clientes { grid-column: span 8; }
+.paineis-carteira .painel-carteira-historico { grid-column: span 4; }
+@media (max-width: 1100px) { .paineis-carteira .painel-carteira-clientes, .paineis-carteira .painel-carteira-historico { grid-column: 1 / -1; } }
+.carteira-topo { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: end; padding: 16px; }
+.carteira-topo > .seletor-vendedor { grid-column: span 8; }
+.carteira-topo > .carteira-busca { grid-column: span 4; margin: 0; }
+@media (max-width: 800px) { .carteira-topo > .seletor-vendedor, .carteira-topo > .carteira-busca { grid-column: 1 / -1; } }
+.carteira-vazio { margin: 0; padding: 16px; }
+.carteira-erro { margin: 0 16px 16px; }
+.carteira-faixa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; padding: 8px 16px; background: var(--mx-cor-nevoa); border-top: 1px solid var(--mx-cor-borda-tabela); font-size: var(--mx-tamanho-texto); }
+.painel-carteira-clientes .col-marca { width: 40px; padding-right: 0; }
+.painel-carteira-clientes .col-acoes { text-align: right; }
+.painel-carteira-clientes .acoes-linha { display: inline-flex; align-items: center; gap: 8px; }
+.painel-carteira-clientes tr.linha-marcada td { background: var(--mx-cor-nevoa); }
+.painel-carteira-historico .col-numero { text-align: right; }
+.carteira-mais { margin: 0; padding: 8px 16px; }
+.link-linha { background: none; border: 0; padding: 0; font: inherit; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-azul-noite); text-decoration: underline; cursor: pointer; }
+.painel-carteira-clientes .rodape-bloco { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--mx-cor-borda-tabela); }
+/* Botão de seleção sem nada marcado: cinza chapado, sem opacidade (simulação 10, LEIA-ME 10.2). */
+.barra-carteira .mx-botao-secundario:disabled, .barra-carteira .mx-botao-destrutivo:disabled { opacity: 1; background: var(--mx-cor-nevoa); border-color: var(--mx-cor-borda-tabela); color: var(--mx-cor-texto-secundario); }
+/* Seletor de vendedor (combobox): caixa com a escolha e o X, ou campo de busca com a lista logo abaixo. */
+.seletor-vendedor { position: relative; min-width: 0; }
+.seletor-rotulo { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.seletor-vendedor > input { width: 100%; height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); }
+.seletor-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--mx-medida-altura-campo); padding: 0 8px 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); font-size: var(--mx-tamanho-texto); }
+.seletor-limpar { border: 0; background: none; font: inherit; font-size: var(--mx-tamanho-medio); line-height: 1; padding: 4px 8px; cursor: pointer; color: var(--mx-cor-grafite); }
+.seletor-lista { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px 0; list-style: none; max-height: 240px; overflow-y: auto; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); box-shadow: var(--mx-sombra-flutuante); }
+.seletor-opcao, .seletor-aviso { padding: 8px 12px; font-size: var(--mx-tamanho-texto); }
+.seletor-aviso { color: var(--mx-cor-texto-secundario); }
+.seletor-opcao { cursor: pointer; }
+.seletor-opcao:hover, .seletor-opcao-ativa { background: var(--mx-cor-nevoa); }
+.lista-marcaveis { list-style: none; margin: 0 0 8px; padding: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); }
+.lista-marcaveis li + li { border-top: 1px solid var(--mx-cor-borda-tabela); }
+.lista-marcaveis label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; cursor: pointer; font-size: var(--mx-tamanho-texto); }
+/* Caixa do cabeçalho com parte da lista marcada: traço branco no azul-noite (o packages/ui só desenha o marcado). */
+.painel-carteira-clientes .mx-checkbox:indeterminate { border-color: var(--mx-cor-azul-noite); background-color: var(--mx-cor-azul-noite); background-image: linear-gradient(var(--mx-cor-branco), var(--mx-cor-branco)); background-size: 8px 2px; background-repeat: no-repeat; background-position: center; }
+/* Retirar selecionados: contorno vermelho, como na simulação 10 (a janela de confirmação usa o vermelho cheio). */
+.barra-carteira .mx-botao-destrutivo { background: var(--mx-cor-branco); color: var(--mx-cor-erro-texto); border-color: var(--mx-cor-erro-texto); }
+.barra-carteira .mx-botao-destrutivo:hover:not(:disabled) { background: var(--mx-cor-erro-fundo); }
+.painel-carteira-clientes .tabela-rolavel.com-acoes tbody tr.linha-marcada td { background: var(--mx-cor-nevoa); }

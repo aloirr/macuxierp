@@ -76,7 +76,7 @@ describe('menu único (T-0152): rotas antigas no next.config', () => {
     const r = await config.redirects!();
     const por = (source: string) => r.find((x) => x.source === source);
     expect(por('/login')?.destination).toBe('/');
-    for (const [antiga, nova] of [['/licencas', '/empresa/licencas'], ['/core/licencas', '/empresa/licencas'], ['/core/empresa/:resto*', '/empresa/dados-cadastrais/:resto*'], ['/core/usuarios/:resto*', '/acesso/usuarios/:resto*'], ['/core/auditoria/:resto*', '/acesso/auditoria/:resto*'], ['/integracao-fdv/integracao-fdv/:resto*', '/empresa/integracao/:resto*']] as const) {
+    for (const [antiga, nova] of [['/licencas', '/empresa/licencas'], ['/core/licencas', '/empresa/licencas'], ['/core/empresa/:resto*', '/empresa/dados-cadastrais/:resto*'], ['/core/usuarios/:resto*', '/acesso/usuarios/:resto*'], ['/core/auditoria/:resto*', '/acesso/auditoria/:resto*'], ['/integracao-fdv/integracao-fdv/:resto*', '/empresa/integracao/:resto*'], ['/cadastros/equipe', '/parametros/carteira'], ['/cadastros/equipe/:resto+', '/parametros/carteira']] as const) {
       expect(por(antiga)?.destination, antiga).toBe(nova);
       expect(por(antiga)?.permanent, antiga).toBe(true);
     }

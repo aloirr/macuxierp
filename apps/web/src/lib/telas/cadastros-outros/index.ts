@@ -1,5 +1,5 @@
 /**
- * Cadastros fora do núcleo (T-0123): Estoque e Tabelas oficiais (lote A). Condições e itens de preço entram no lote B. A Equipe e carteira saiu na T-0151 (a rota `/cadastros/equipe` fica para o redirecionamento da T-0152).
+ * Cadastros fora do núcleo (T-0123): Estoque e Tabelas oficiais (lote A). Condições e itens de preço entram no lote B. A Equipe e carteira saiu na T-0151 (a rota `/cadastros/equipe` redireciona (308) para `/parametros/carteira`, em `rotas-bko.ts`).
  * Daqui saem as telas (por rota) e as páginas do menu; `lib/telas.ts` e `lib/paginas.ts` só somam estes mapas.
  */
 import type { PaginaBase } from '@macuxierp/platform-sdk';

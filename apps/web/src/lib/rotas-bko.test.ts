@@ -39,7 +39,7 @@ describe('T-0152: rotas do BKO (pública × interna)', () => {
 
   it('rota fora da tabela volta igual; prefixo parcial de segmento não casa', () => {
     expect(paraPublica('/pedido/pedidos')).toBe('/pedido/pedidos');
-    expect(paraInterna('/cadastros/equipe')).toBe('/cadastros/equipe');
+    expect(paraInterna('/cadastros/clientes')).toBe('/cadastros/clientes');
     expect(paraPublica('/core/empresas-x')).toBe('/core/empresas-x');
   });
 
@@ -68,11 +68,17 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     ['/core/auditoria', '/acesso/auditoria'],
     ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
     ['/integracao-fdv/integracao-fdv/lotes', '/empresa/integracao/lotes'],
+    ['/cadastros/equipe', '/parametros/carteira'],
   ])('%s -> %s', (antiga, nova) => {
     expect(seguir(antiga)).toBe(nova);
   });
+  it('Equipe e carteira (saiu na T-0151): a rota antiga e as filhas vão à Carteira de Parâmetros em 308', () => {
+    const r = redirecionamentosBko();
+    expect(r.find((x) => x.source === '/cadastros/equipe')).toEqual({ source: '/cadastros/equipe', destination: '/parametros/carteira', permanent: true });
+    expect(r.find((x) => x.source === '/cadastros/equipe/:resto+')).toEqual({ source: '/cadastros/equipe/:resto+', destination: '/parametros/carteira', permanent: true });
+  });
   it('o que não mudou de lugar não redireciona (pedido, cadastros e o /config do time)', () => {
-    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/cadastros/equipe', '/plataforma', '/plataforma/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
+    for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/plataforma', '/plataforma/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();
   });
 });
 
