@@ -1,0 +1,170 @@
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { gerarCssBotoes } from './estilos.js';
+import * as pacote from './index.js';
+import { PainelNotificacoes, Sino, estadoPainel, ligarFechamento, linkExterno, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
+import { RodapeLegal } from './RodapeLegal.js';
+
+const item = (id: string, extra: Partial<ItemNotificacao> = {}): ItemNotificacao => ({ id, tipo: 'aviso', titulo: `Título ${id}`, texto: `Texto ${id}`, link: null, publicado_em: '2026-11-30T12:00:00Z', lida: false, quando: 'há 2 h', ...extra });
+const nada = () => {};
+const sino = (p: Partial<Parameters<typeof Sino>[0]> = {}) => renderToStaticMarkup(<Sino naoLidas={3} aberto={false} aoAbrir={nada} aoFechar={nada} itens={[item('a')]} hrefVerTodas="/notificacoes" {...p} />);
+
+describe('Sino (T-0153): rótulo e ponto', () => {
+  it('aria-label com singular, plural e zero', () => {
+    expect(rotuloSino(3)).toBe('Notificações, 3 não lidas');
+    expect(rotuloSino(1)).toBe('Notificações, 1 não lida');
+    expect(rotuloSino(0)).toBe('Notificações, nenhuma não lida');
+    expect(rotuloSino(-2)).toBe('Notificações, nenhuma não lida');
+    expect(sino({ naoLidas: 1 })).toContain('aria-label="Notificações, 1 não lida"');
+  });
+  it('ponto só com não lidas, sem número visível', () => {
+    const h = sino();
+    expect(h).toContain('mx-sino-ponto');
+    expect(h).not.toMatch(/>\s*3\s*</);
+    expect(sino({ naoLidas: 0 })).not.toContain('mx-sino-ponto');
+  });
+  it('fechado: sem painel, aria-expanded false e haspopup dialog', () => {
+    const h = sino();
+    expect(h).toContain('aria-expanded="false"');
+    expect(h).toContain('aria-haspopup="dialog"');
+    expect(h).not.toContain('role="dialog"');
+  });
+  it('aberto: painel role=dialog com aria-labelledby apontando para o título, sem abas', () => {
+    const h = sino({ aberto: true });
+    const alvo = /aria-labelledby="([^"]+)"/.exec(h)?.[1];
+    expect(h).toContain('role="dialog"');
+    expect(h).toContain(`id="${alvo}"`);
+    expect(h).not.toContain('role="tab"');
+    expect(h).toContain('aria-expanded="true"');
+  });
+});
+
+describe('Painel: itens, estados e rodapé', () => {
+  const painel = (p: Partial<Parameters<typeof PainelNotificacoes>[0]> = {}) => renderToStaticMarkup(<PainelNotificacoes itens={[]} hrefVerTodas="/notificacoes" {...p} />);
+  it('não lida: ponto e título em negrito (data-lida="nao"); lida: sem ponto', () => {
+    const h = painel({ itens: [item('a'), item('b', { lida: true })] });
+    expect(h.match(/mx-notif-ponto/g)?.length).toBe(1);
+    expect(h).toContain('data-lida="nao"');
+    expect(h).toContain('data-lida="sim"');
+    expect(h).toContain('(não lida)');
+    expect(gerarCssBotoes()).toMatch(/\.mx-notif-titulo\[data-lida="nao"\] \{\n {2}font-weight: var\(--mx-peso-titulo\);/);
+  });
+  it('mostra título, texto e data pronta; ícone de linha por tipo (svg), sem emoji', () => {
+    const h = painel({ itens: (['lancamento', 'versao', 'aviso'] as const).map((t, i) => item(String(i), { tipo: t })) });
+    expect(h).toContain('Título 0');
+    expect(h).toContain('Texto 1');
+    expect(h).toContain('há 2 h');
+    expect(h.match(/<svg/g)?.length).toBe(3);
+    expect(h).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+  it('item com link vira <a>; https abre em nova aba com rel=noopener; interno não', () => {
+    const h = painel({ itens: [item('a', { link: '/apps' }), item('b', { link: 'https://x.com/v' }), item('c')] });
+    expect(h).toMatch(/<a class="mx-notif-item" href="\/apps">/);
+    expect(h).toMatch(/href="https:\/\/x\.com\/v" target="_blank" rel="noopener"/);
+    expect(h.match(/<button type="button" class="mx-notif-item"/g)?.length).toBe(1);
+    expect(linkExterno('https://a.b')).toBe(true);
+    expect(linkExterno('/a')).toBe(false);
+    expect(linkExterno(null)).toBe(false);
+  });
+  it('estados: vazio, carregando e lista', () => {
+    expect(painel()).toContain('Nenhuma notificação');
+    expect(painel({ carregando: true, itens: [item('a')] })).toContain('Carregando…');
+    expect(estadoPainel(true, 0)).toBe('carregando');
+    expect(estadoPainel(false, 0)).toBe('vazio');
+    expect(estadoPainel(undefined, 2)).toBe('lista');
+  });
+  it('rodapé do painel: "Ver todas" e "Marcar todas como lidas" juntos, na mesma barra', () => {
+    const h = painel({ itens: [item('a')], aoMarcarTodas: nada });
+    const barra = /<div class="mx-notif-rodape">([\s\S]*)<\/div>$/.exec(h)?.[1] ?? '';
+    expect(barra).toContain('href="/notificacoes"');
+    expect(barra).toContain('Ver todas');
+    expect(barra).toContain('Marcar todas como lidas');
+    expect(barra).not.toContain('disabled');
+  });
+  it('"Marcar todas" desligado sem não lidas ou sem callback', () => {
+    expect(painel({ itens: [item('a', { lida: true })], aoMarcarTodas: nada })).toContain('disabled');
+    expect(painel({ itens: [item('a')] })).toContain('disabled');
+  });
+});
+
+describe('Foco, Esc e clique fora', () => {
+  const alvoFalso = () => {
+    const ouvintes = new Map<string, (e: { key?: string; target?: unknown }) => void>();
+    return {
+      addEventListener: vi.fn((t: string, f: (e: { key?: string; target?: unknown }) => void) => void ouvintes.set(t, f)),
+      removeEventListener: vi.fn((t: string) => void ouvintes.delete(t)),
+      dispara: (t: string, e: { key?: string; target?: unknown }) => ouvintes.get(t)?.(e),
+      ouvintes,
+    };
+  };
+  it('foco entra no painel ao abrir e volta ao sino ao fechar; na carga fechada não toma o foco', () => {
+    const painel = { focus: vi.fn() };
+    const botao = { focus: vi.fn() };
+    expect(moverFoco(false, false, painel, botao)).toBe(false);
+    expect(botao.focus).not.toHaveBeenCalled();
+    expect(moverFoco(true, false, painel, botao)).toBe(true);
+    expect(painel.focus).toHaveBeenCalledTimes(1);
+    expect(moverFoco(false, true, painel, botao)).toBe(false);
+    expect(botao.focus).toHaveBeenCalledTimes(1);
+  });
+  it('Esc fecha; outra tecla não', () => {
+    const doc = alvoFalso();
+    const fechar = vi.fn();
+    ligarFechamento(doc, { contains: () => true }, fechar);
+    doc.dispara('keydown', { key: 'Tab' });
+    expect(fechar).not.toHaveBeenCalled();
+    doc.dispara('keydown', { key: 'Escape' });
+    expect(fechar).toHaveBeenCalledTimes(1);
+  });
+  it('clique fora fecha; clique dentro (sino ou painel) não; desligar remove os ouvintes', () => {
+    const doc = alvoFalso();
+    const fechar = vi.fn();
+    const dentro = { x: 1 };
+    const desligar = ligarFechamento(doc, { contains: (n) => n === dentro }, fechar);
+    doc.dispara('mousedown', { target: dentro });
+    expect(fechar).not.toHaveBeenCalled();
+    doc.dispara('mousedown', { target: { x: 2 } });
+    expect(fechar).toHaveBeenCalledTimes(1);
+    desligar();
+    expect(doc.ouvintes.size).toBe(0);
+  });
+});
+
+describe('RodapeLegal (T-0153)', () => {
+  const rodape = (p: Partial<Parameters<typeof RodapeLegal>[0]> = {}) => renderToStaticMarkup(<RodapeLegal urlTermos="https://macuxi.com.br/termos" urlPrivacidade="/privacidade" ano={2026} produto="Macuxi ERP" versao="0.3.38" {...p} />);
+  it('landmark único e os 4 itens, na ordem', () => {
+    const h = rodape();
+    expect(h).toMatch(/^<footer role="contentinfo"/);
+    const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 Macuxi · Macuxi ERP v0.3.38');
+  });
+  it('links corretos; externo em nova aba com rel=noopener, interno não', () => {
+    const h = rodape();
+    expect(h).toMatch(/href="https:\/\/macuxi\.com\.br\/termos" target="_blank" rel="noopener"/);
+    expect(h).toMatch(/<a class="mx-rodape-link" href="\/privacidade">/);
+  });
+  it('separadores aria-hidden', () => {
+    const h = rodape();
+    expect(h.match(/mx-rodape-sep[^>]*aria-hidden="true"/g)?.length).toBe(3);
+  });
+});
+
+describe('CSS e pacote', () => {
+  const css = gerarCssBotoes();
+  it('botoes.css igual ao gerado, com sino 48×48 raio 12, ponto de 12 px, folha de 80 vh e rodapé em 2 linhas no celular', () => {
+    expect(readFileSync(new URL('./botoes.css', import.meta.url), 'utf8')).toBe(css);
+    expect(css).toMatch(/\.mx-sino \{[^}]*width: 48px;\s*height: 48px;[^}]*border-radius: 12px;/);
+    expect(css).toMatch(/\.mx-sino-ponto \{[^}]*width: 12px;\s*height: 12px;[^}]*var\(--mx-cor-sol-claro\)/);
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*\.mx-notif-painel \{[^}]*position: fixed;[^}]*max-height: 80vh;/);
+    expect(css).toMatch(/\.mx-rodape-link \{\n\s+display: inline-flex;[^}]*min-height: 44px;/);
+  });
+  it('sem cor literal nas regras novas', () => {
+    expect(css.slice(css.indexOf('.mx-sino-caixa'))).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
+  });
+  it('exportado pelo index', () => {
+    expect(pacote.Sino).toBe(Sino);
+    expect(pacote.PainelNotificacoes).toBe(PainelNotificacoes);
+    expect(pacote.RodapeLegal).toBe(RodapeLegal);
+  });
+});
