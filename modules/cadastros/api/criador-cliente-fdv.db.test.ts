@@ -175,7 +175,6 @@ describe.skipIf(!PG_DISPONIVEL)('CriadorClienteFdv (PostgreSQL real)', () => {
     let vendedorId: string;
     let vendedorInativoId: string;
     beforeAll(async () => {
-      const g = sessaoDe('gerente');
       const v = async (codigo: string) => {
         const r = await semearVendedorSql(app, A, { codigo, nome: codigo, filial_id: filialA, usuario_id: null });
         expect(r.status).toBe(201);
