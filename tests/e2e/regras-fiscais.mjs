@@ -16,7 +16,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -91,7 +91,7 @@ try {
     // Uma filial só: o login cai direto no BKO (na raiz), com o menu principal.
     const menu = p.getByRole('navigation', { name: 'Menu principal' });
     await menu.waitFor({ timeout: 60_000 });
-    await menu.getByRole('link', { name: 'Regras fiscais' }).first().click();
+    await abrirItemDoMenu(p, LISTA); // o grupo do fiscal abre antes (acordeão, T-0142)
     await esperarLista();
   });
 

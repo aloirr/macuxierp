@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -115,15 +115,6 @@ const TITULO_FDV = /^Integração\s*·\s*Macuxi FDV$/;
 // o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
 const SELETOR_EMPRESA = portal.getByRole('combobox', { name: /^Empresa\b/ });
 const URL_EMPRESA = `/config/empresas/${dados.empresa.id}`;
-/** Abre o grupo `nome` do menu da Config (acordeão; no next dev o 1º clique pode chegar antes da hidratação). Aberto, não clica. */
-async function abrirGrupoDoMenu(nome) {
-  const botao = MENU.getByRole('button', { name: nome, exact: true });
-  for (let i = 0; i < 20 && (await botao.getAttribute('aria-expanded')) !== 'true'; i++) {
-    await botao.click();
-    await portal.waitForTimeout(250);
-  }
-  exigir((await botao.getAttribute('aria-expanded')) === 'true', `o grupo "${nome}" do menu não abriu`);
-}
 const naTelaFdv = () => {
   const u = new URL(portal.url());
   return u.pathname === CAMINHO_FDV && u.searchParams.get('empresa') === dados.empresa.id;
@@ -134,9 +125,7 @@ const naTelaFdv = () => {
  */
 async function abrirFdv() {
   if (!naTelaFdv()) {
-    await abrirGrupoDoMenu('Integrações');
-    await abrirGrupoDoMenu('Macuxi FDV');
-    await MENU.getByRole('link', { name: 'Integração', exact: true }).click();
+    await abrirItemDoMenu(portal, CAMINHO_FDV);
     await portal.waitForURL((u) => new URL(u).pathname === CAMINHO_FDV);
     await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
     // seletor controlado pelo React (router.push no onChange): antes da hidratação a troca não navega; tenta de novo
@@ -435,7 +424,7 @@ try {
     await bko.waitForURL((u) => new URL(u).pathname === '/');
     // Pelo href e pelo título do descritor do módulo, não pelo texto de tela (T-0142 troca o rótulo para "Macuxi FDV").
     const monitor = paginaDoModulo('integracao-fdv', 'monitor');
-    await bko.getByRole('navigation', { name: 'Menu principal' }).locator(`a[href="${monitor.rota}"]`).click();
+    await abrirItemDoMenu(bko, monitor.rota); // o grupo do módulo abre antes (acordeão, T-0142)
     await bko.getByRole('heading', { level: 1, name: monitor.titulo, exact: true }).waitFor();
     await bkoConfere('Ligado');
     await print(bko, '04-bko-produtos-ligado.png');
