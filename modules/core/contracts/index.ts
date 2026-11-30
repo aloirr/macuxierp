@@ -317,7 +317,8 @@ export interface PortaHierarquia {
   subordinados(usuario_id: string, perfil?: PerfilHierarquia): Promise<string[]>;
   resumos(ids: readonly string[]): Promise<ResumoUsuario[]>;
   /** RN-CORE-47: o escopo do ator (administrador e perfis sem equipe = tudo; gerente e supervisor = a equipe; vendedor = própria). */
-  escopoDe(ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe>;
+  // T-0151: obrigatório depois que pedido e cadastros consumirem
+  escopoDe?(ator: { id: string; perfil: PerfilHierarquia }): Promise<EscopoDaEquipe>;
   /** RN-CORE-46: cria (ou devolve) o usuário vendedor sem acesso com o id dado (= id do vendedor). Idempotente. */
   garantirVendedorSemAcesso(dados: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
 }
@@ -360,3 +361,4 @@ export type A1ValidoDaFilial = z.infer<typeof A1ValidoDaFilial>;
 export interface PortaA1 {
   a1ValidoDaFilial(filial_id: string): Promise<A1ValidoDaFilial>;
 }
+export * from './notificacoes';

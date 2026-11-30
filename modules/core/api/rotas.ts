@@ -61,6 +61,7 @@ import {
 import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
+import { rotasNotificacoes } from './notificacoes';
 import { sqlstate } from './erro-pg';
 import { escopoDoAtor } from './porta-hierarquia';
 import {
@@ -770,6 +771,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return { corpo: { chave: chave.data, valor: corpo.valor } };
       },
     }),
+
+    // Sino de notificações (T-0153, RN-CORE-48 a 50)
+    ...rotasNotificacoes(repo),
   ];
 
   function exportacaoDto(e: LinhaExportacao, url: string | null = null): Exportacao {

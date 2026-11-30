@@ -344,10 +344,10 @@ describe('criarPortaHierarquia (RN-CORE-45 a 47, RN-CORE-46)', () => {
 
   it('RN-CORE-47: escopoDe por perfil', async () => {
     const { p } = porta();
-    expect(await p.escopoDe({ id: ADM, perfil: 'administrador' })).toEqual({ tipo: 'tudo' });
-    expect(await p.escopoDe({ id: ID(60), perfil: 'faturista' })).toEqual({ tipo: 'tudo' });
-    expect(await p.escopoDe({ id: SUP, perfil: 'supervisor' })).toEqual({ tipo: 'equipe', ids: [VEN] });
-    expect(await p.escopoDe({ id: VEN, perfil: 'vendedor' })).toEqual({ tipo: 'propria', id: VEN });
+    expect(await p.escopoDe!({ id: ADM, perfil: 'administrador' })).toEqual({ tipo: 'tudo' });
+    expect(await p.escopoDe!({ id: ID(60), perfil: 'faturista' })).toEqual({ tipo: 'tudo' });
+    expect(await p.escopoDe!({ id: SUP, perfil: 'supervisor' })).toEqual({ tipo: 'equipe', ids: [VEN] });
+    expect(await p.escopoDe!({ id: VEN, perfil: 'vendedor' })).toEqual({ tipo: 'propria', id: VEN });
   });
 
   it('RN-CORE-46: garantirVendedorSemAcesso cria com o id do vendedor e é idempotente', async () => {

@@ -15,3 +15,6 @@
 2026-11-30 — T-0151 — modulo-core lote 1: contratos da hierarquia (ADR 0025) e domínio hierarquia.ts (RN-CORE-43 a 46)
 2026-11-30 — T-0152 — rótulos das 4 ações *.parametro.gerir em textos-permissoes (mapa tipado Acao + união prevista), entra antes do SDK
 2026-11-30 — T-0151 — modulo-core lote 2: API da hierarquia (usuários com superior/acessa_sistema/telefone, resumo, histórico, superiores válidos, criarPortaHierarquia, escopoDaEquipe RN-CORE-47)
+2026-11-30 — T-0153 — sino de notificações: contrato core.notificacao@v1, domain RN-CORE-48 a 50, rotas /v1/core e /v1/plataforma, descritores web e clientes
+2026-11-30 — T-0153 — ajuste no branch nuvem/T-0153-modulo-core-notificacoes-b (commit único que substitui o anterior): ações core.notificacao.ver e plataforma.notificacao.ver/publicar, rótulo compatível com os dois SDKs
+2026-11-30 — T-0153 — branch nuvem/T-0153-modulo-core-notificacoes-c (substitui o -b): cursor opaco <microssegundos>.<id> nas duas listas (plataforma repassa a coluna cursor da 0101; empresa monta e compara em SQL, sem Date do JS)
