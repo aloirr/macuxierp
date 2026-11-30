@@ -22,6 +22,28 @@
 - **RN-CORE-18** E-mail único entre as empresas (v0.3.30, T-0133, ADR 0021; #915, #916, #917, #919). O e-mail do usuário é único entre os usuários de todas as empresas, normalizado em minúsculas e sem espaços, contando só as contas vivas (conta excluída libera o e-mail). O superadmin da Plataforma fica fora da unicidade (decisão 45 A: o /config abre pelo BKO com o mesmo e-mail). O cadastro recusa o e-mail que já existe em outra empresa com 409 CONFLITO, `detalhes.codigo = 'email_em_uso'`, e a mensagem "Este e-mail já está em uso em outra empresa. Use outro e-mail.". O login passa a ser só com e-mail e senha, sem o código da empresa (ADR 0021).
 - **RN-CORE-40** Filiais do usuário (v0.3.32, T-0130; PO 28/11 08h36, Manaus; #1011 e #1015). O usuário de uma empresa fica com ao menos uma filial: criar com a lista vazia (ou sem o campo) ou editar para a lista vazia é recusado com 422 "Escolha ao menos uma filial."; editar sem o campo mantém as filiais atuais. No /config, cada filial tem de ser viva e da própria empresa (lista da 0086), senão 422 "Escolha só filiais desta empresa.". A tela recusa antes de enviar, com o mesmo texto, e a API revalida. No BKO a mesma regra vale desde a v0.3.32 (PO 28/11 10h04, 🔴 da revisão do engenheiro): o POST e o PATCH conferem as filiais pela `plataforma.filiais_do_tenant` (migração 0090; o tenant vem só da sessão), com o mesmo 422.
 - **RN-CORE-41** Sessão expira por inatividade (v0.3.35, T-0141, ADR 0023; Alexandre, 30/11/2026, literal: "L1 sim / L2 sim / coloque 1 hora sem uso para eles, e ai desloga", "S2 sim" e "S3 A"). No BKO e no /config, a sessão termina depois de **1 h sem uso** e, mesmo em uso, no máximo **12 h** depois do login no BKO e **8 h** no /config. A regra vale no servidor: a sessão guarda o início e o último uso, e só o relógio do banco (UTC) decide. Uso é uma requisição feita pela pessoa (navegar, salvar, baixar, "Continuar"). Não contam: o refresh, a consulta da situação da sessão, o sair e o GET em segundo plano (cabeçalho `x-macuxi-segundo-plano: 1`); numa escrita, o cabeçalho é ignorado e a requisição conta. A renovação em segundo plano não conta como uso. A atividade local na tela (tecla, clique, rolagem, foco) toca o servidor no máximo a cada **5 min**, pelo mesmo "Continuar", e só assim vira uso. **2 min antes** do fim aparece "Sua sessão vai expirar", com o botão "Continuar", que conta como uso e não reabre sessão já expirada. No limite de 12 h ou 8 h, o aviso sai sem "Continuar". Ao expirar, a sessão é revogada na mesma transação, a API responde 401 `SESSAO_EXPIRADA` (`detalhes.motivo`: `inatividade` ou `limite`) e a pessoa volta ao login com "Sua sessão expirou por inatividade." ou, no limite, "Sua sessão chegou ao limite de tempo. Entre novamente.". Abrir o /config pelo BKO exige a sessão do BKO ativa, e o /config aberto assim termina no menor entre as 8 h e o fim das 12 h do BKO. Na publicação (S3 A), a sessão aberta há mais de 12 h cai no primeiro refresh; as outras ganham 1 h. Logs só com ids e o motivo, sem e-mail, token nem IP.
+- **RN-CORE-43** Superior com o perfil certo (v0.3.38, T-0151, ADR 0025; decisão do Alexandre de 30/11/2026, ~11h20, "H1 a / H2 sim"). O superior imediato é opcional. Quando preenchido, é um usuário vivo e ativo da mesma empresa e de nível maior que o do usuário. Níveis: 1 = vendedor, administrativo, faturista, fiscal e leitura; 2 = supervisor; 3 = gerente. Superiores aceitos por perfil:
+  - vendedor: supervisor ou gerente;
+  - supervisor: só gerente;
+  - administrativo, faturista, fiscal e leitura: supervisor ou gerente;
+  - gerente, administrador e analista de implantação: não têm superior.
+
+  Fora disso, 422 "Escolha um superior com perfil {perfis aceitos}.". Trocar o perfil, inativar ou excluir quem tem subordinados vivos é recusado com 422 "Troque o superior dos {n} subordinados antes.". A tela oferece só os superiores válidos, e a API revalida. Toda troca de superior vai ao histórico, só de inclusão: de, para, quando e quem.
+- **RN-CORE-44** Sem ciclo (v0.3.38, T-0151, ADR 0025). Ninguém é superior de si mesmo nem de quem está acima dele na cadeia. A API confere a cadeia e recusa com 422 "Esse superior criaria um ciclo na hierarquia."; o banco recusa como defesa.
+- **RN-CORE-45** Gerente herdado (v0.3.38, T-0151, ADR 0025). O gerente do usuário é calculado, nunca digitado: é o superior, se ele for gerente; senão, o superior do superior, se for gerente; senão, nenhum. O supervisor do momento segue a mesma regra, com o perfil supervisor. Na tela, o Gerente é texto só de leitura. Trocar o gerente de um supervisor muda na hora o gerente de todos os vendedores dele.
+- **RN-CORE-46** Usuário sem acesso (v0.3.38, T-0151, ADR 0025). "Acessa o sistema: não" vale só para vendedor, supervisor, gerente e administrativo. O usuário sem acesso:
+  - não tem senha e não precisa de e-mail;
+  - não entra no BKO nem no /config; o login responde como credencial inválida;
+  - **não conta licença** (ADR 0022 §2);
+  - continua valendo para carteira, hierarquia, pedido e nota.
+
+  Desligar o acesso apaga a senha e encerra as sessões, na mesma transação. Ligar o acesso exige e-mail (único global, ADR 0021) e passa pela trava do limite de usuários. O vendedor que chega pela carga ou pela integração entra sem acesso, e os vendedores da antiga tela "Equipe e carteira" foram migrados assim.
+- **RN-CORE-47** Escopo da equipe (v0.3.38, T-0151; Alexandre, 30/11/2026, ~16h00, literal: "H4 só a equipe dele"). Clientes, pedidos, notas e, quando existirem, metas são vistos assim:
+  - o vendedor vê só os da própria carteira;
+  - o supervisor e o gerente veem os dos vendedores e supervisores abaixo deles na hierarquia, diretos e indiretos;
+  - o administrador e os perfis sem equipe (faturista, fiscal, administrativo e leitura) veem tudo.
+
+  A API aplica o escopo em toda leitura e revalida na escrita.
 
 ## Cadastros (RN-CAD)
 - **RN-CAD-01** CNPJ e CPF validados pelo dígito verificador; CNPJ alfanumérico (a partir de 2026) aceito conforme a regra da Receita.
@@ -55,6 +77,13 @@
 - **RN-CAD-15** Prazo de pagamento completo (v0.3.12, T-0085, ADR 0020; Alexandre, R-20261124-110213, R-20261124-111025 e R-20261124-111329). O prazo tem código, descrição, parcelas em dias (cadastradas uma a uma com "+ Parcela"; à vista = `[0]`) e prazo médio digitado (0 a 365; emenda de 24/11 21h07, R-20261124-210726), todos obrigatórios. Na forma à vista (tPag 01, 04 e 17), o prazo médio é 0. O prazo legado sem prazo médio fica "incompleto": não vai ao FDV e não entra em pedido até ser completado. **Emendas da v0.3.16 (T-0108 e T-0112):** prazo médio vazio = média simples das parcelas, meio para cima (30/45 → 38; à vista → 0), com a marca `prazo_medio_calculado`: recalcula quando as parcelas mudam, o digitado vale e tira a marca, o apagado recalcula e, na carga, vazio = calcular (decisões 14 A, 15 A, 16 A e 17 B, R-20261125-154127 e R-20261125-155145). O prazo médio fica **entre a menor e a maior parcela** (decisão 24 A, R-20261126-184513; ADR 0072 do FDV): a API, a carga e a importação recusam com 422 `RN-CAD-15` e a mensagem "O prazo médio precisa ficar entre a menor e a maior parcela."; inativar passa mesmo fora da faixa, e reativar fora da faixa é recusado; nada muda sozinho nas condições já gravadas.
 - **RN-CAD-16** Prazo médio do cliente (v0.3.12, T-0085, ADR 0020; Alexandre, R-20261124-111329). O cadastro do cliente tem só o campo prazo médio (0 a 365 dias, opcional; emenda de 24/11 21h07, R-20261124-210726). O cliente usa só os prazos completos (RN-CAD-15) com prazo médio menor ou igual ao dele. Sem prazo médio, não há limite. No envio ao FDV, o valor vai em `prazo_medio_max_dias`. **Exceção (Alexandre, 24/11 ~18h14, via PO):** a forma Cartão de crédito (tPag 03) fica fora do limite do prazo médio: o prazo completo do cartão vale para qualquer cliente.
 - **RN-CAD-17** Quantidade fracionária por unidade (Alexandre, 24/11 21h15, R-20261124-211517; valida a partir da v0.3.13, T-0097). Só as unidades KG e M aceitam quantidade fracionária, com até 4 casas; as outras aceitam só inteiros, no cadastro da unidade (fator), no pedido manual, no pedido vindo do FDV e na carga. O total do item é preço × quantidade, arredondado pela RN-CORE-03. Até o FDV aceitar decimal (ADR 0076 do FDV, v1.0.35/36), o envio ao FDV segue a RN-INF-07.
+- **RN-CAD-21** Carteira (v0.3.38, T-0151, ADR 0025; Alexandre, 30/11/2026, ~16h00, literal: "H5 sim, só na equipe dele"). A carteira de um vendedor é o conjunto de clientes com ele no campo Vendedor. Só usuário de perfil vendedor recebe cliente.
+  - Transferir (os selecionados ou a carteira inteira), acrescentar e retirar gravam, por cliente, o histórico datado: de, para, quando, quem e origem (BKO, carga ou integração). O histórico não se edita nem se apaga.
+  - Quem pode: o administrador, em qualquer carteira; o gerente e o supervisor, só entre os vendedores da própria equipe (RN-CORE-47). Fora da equipe, 403.
+  - Trocar o perfil de um vendedor com carteira é recusado com 422 "Transfira a carteira antes de trocar o perfil.".
+  - Inativar o vendedor não esvazia a carteira.
+  - A tela "Equipe e carteira" deixa de existir: a carteira fica no usuário (aba Carteira e Ações ▾ "Transferir carteira") e em Parâmetros › Carteira.
+- **RN-CAD-22** Retrato da hierarquia (v0.3.38, T-0151, ADR 0025; Alexandre, 30/11/2026, ~16h00, literal: "H3 copia do pedido"). O pedido grava o vendedor, o supervisor e o gerente do momento em que entra no ERP, criado no BKO ou recebido do FDV. Grava de novo só quando o vendedor do pedido muda antes da aprovação. Na emissão, a nota copia o trio do pedido. Mudar a hierarquia ou a carteira depois não altera pedido nem nota já gravados. A meta, quando existir, segue a mesma regra.
 
 ## Pedido (RN-PED)
 - **RN-PED-01** Pedido do FDV é idempotente pelo UUID do FDV: reenvio não duplica. O pedido do FDV chega aprovado pelo vendedor e entra no ERP **já aprovado**, sem nova aprovação nem análise de crédito. Problema de cadastro (cliente, produto, filial ou condição inexistente ou inativa, item incoerente) ou **pedido sem condição de pagamento** recusa o recebimento (todos esses casos, opção A da decisão de 22/11, 00h30) e volta ao FDV como `rejeitado_erp` com motivo (decisões do Alexandre, 21/11, 23h10 e 23h55).
@@ -103,20 +132,21 @@
 - **RN-INF-13** Ligação ERP → Macuxi FDV na tela (v0.3.32, T-0131; PO 28/11 07h05 e 08h47, Manaus; #1000, #1001 e #1009). A aba Integrações mostra, lado a lado, os contadores Enviados e Aceitos, somando todos os envios; o histórico "Envios ao Macuxi FDV" mostra até 50 envios, do mais novo ao mais antigo, com o aviso "Mostrando os 50 envios mais recentes." quando corta; o Contato é só leitura. Não há "Gravados". O erro de um envio aparece só no histórico (selo "Concluído com erros"), não na tabela de cadastros. O /config e o BKO leem a mesma ligação, sem chave nem dado pessoal; empresa sem o módulo dá 422.
 
 ## Permissões (matriz da v1)
-| Ação | administrador | gerente | faturista | fiscal | vendedor | leitura | analista de implantação |
-|---|---|---|---|---|---|---|---|
-| Empresa, filiais, usuários, ver licenças, A1 | ✔ | | | | | | |
-| Clientes e produtos (editar) | ✔ | ✔ | ✔ | | | | |
-| Preços e crédito | ✔ | ✔ | | | | | |
-| Carga de cadastros (`cadastros.carga.executar`; cada arquivo confere também a edição da entidade, D8 do T-0026, salvo o analista: RN-CORE-09) | ✔ | ✔ | | | | | ✔ |
-| Regras fiscais | ✔ | | | ✔ | | | |
-| Lançar pedido manual (criar, editar, revalidar) | ✔ | ✔ | ✔ | | | | |
-| Aprovar pedido | ✔ | ✔ | | | | | |
-| Emitir, cancelar, CC-e, inutilizar | ✔ | | ✔ | ✔ | | | |
-| Abrir e encerrar a contingência da NF-e na filial (RN-FAT-05) | ✔ | | | | | | |
-| Integração FDV: ver o monitor, os envios e os erros (`integracao-fdv.ver`) | ✔ | ✔ | | | | ✔ | |
-| Integração FDV: chave do Conector, configuração, carga completa e retomar (`integracao-fdv.configurar`) | ✔ | | | | | | |
-| Baixar título (`faturamento.titulo.baixar`) | ✔ | ✔ | ✔ | | | | |
-| Faturamento real com NF-e simulada na filial (bandeira, com auditoria) | ✔ | | | | | | |
-| Trocar ambiente fiscal | só com o "aprovo produção fiscal" do Alexandre | | | | | | |
-| Ver tudo | ✔ | ✔ | ✔ | ✔ | própria carteira | ✔ | só os cadastros |
+| Ação | administrador | gerente | supervisor | faturista | fiscal | vendedor | administrativo | leitura | analista de implantação |
+|---|---|---|---|---|---|---|---|---|---|
+| Empresa, filiais, usuários, ver licenças, A1 | ✔ | | | | | | | | |
+| Clientes e produtos (editar) | ✔ | ✔ | | ✔ | | | ✔ | | |
+| Preços e crédito | ✔ | ✔ | | | | | | | |
+| Carga de cadastros (`cadastros.carga.executar`; cada arquivo confere também a edição da entidade, D8 do T-0026, salvo o analista: RN-CORE-09) | ✔ | ✔ | | | | | | | ✔ |
+| Regras fiscais | ✔ | | | | ✔ | | | | |
+| Lançar pedido manual (criar, editar, revalidar) | ✔ | ✔ | | ✔ | | | ✔ | | |
+| Aprovar pedido | ✔ | ✔ | | | | | | | |
+| Emitir, cancelar, CC-e, inutilizar | ✔ | | | ✔ | ✔ | | | | |
+| Abrir e encerrar a contingência da NF-e na filial (RN-FAT-05) | ✔ | | | | | | | | |
+| Integração FDV: ver o monitor, os envios e os erros (`integracao-fdv.ver`) | ✔ | ✔ | | | | | | ✔ | |
+| Integração FDV: chave do Conector, configuração, carga completa e retomar (`integracao-fdv.configurar`) | ✔ | | | | | | | | |
+| Baixar título (`faturamento.titulo.baixar`) | ✔ | ✔ | | ✔ | | | ✔ | | |
+| Faturamento real com NF-e simulada na filial (bandeira, com auditoria) | ✔ | | | | | | | | |
+| Trocar ambiente fiscal | só com o "aprovo produção fiscal" do Alexandre | | | | | | | | |
+| Ver tudo | ✔ | própria equipe (RN-CORE-47) | própria equipe (RN-CORE-47) | ✔ | ✔ | própria carteira | ✔ | ✔ | só os cadastros |
+| Transferir carteira (`cadastros.carteira.transferir`, RN-CAD-21) | ✔ | própria equipe | própria equipe | | | | | | |

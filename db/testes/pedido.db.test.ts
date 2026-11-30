@@ -57,9 +57,12 @@ const CABECALHO = [
   'endereco_entrega',
   'filial_id',
   'frete',
+  'gerente_id', // 0099 (T-0151): retrato da hierarquia (RN-CAD-22)
+  'hierarquia_em', // 0099
   'observacao',
   'pendencias',
   'status',
+  'supervisor_id', // 0099
   'tabela_preco_id',
   'total_centavos',
   'validado_em',

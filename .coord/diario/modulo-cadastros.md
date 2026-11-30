@@ -35,3 +35,4 @@
 2026-11-28 — v0.3.32 RD — filial: número inicial 2 colunas, IPI fecha a linha sem CRT 3 (colunasSe); dica da IE do cliente mais curta
 2026-11-28 — T-0123 — descritores tipados do web (estoque, condições, equipe e carteira, oficiais, itens de preço) para o shell
 2026-11-30 — T-0146 — backend do catálogo MVP: contratos, domínio RN-CAD-18/19/20, /v1/entrada com catalogo_no e campos novos do produto, eventos (sem CRUD da API, CSV e telas)
+2026-11-30 — T-0145b — RN-CAD-04 × RN-FIS-02: normalização do regime PIS/COFINS pelo CRT no domain e na rota manual; testes dos três caminhos

@@ -40,3 +40,15 @@ Altura máxima **88vh**; só o corpo rola. Em tela larga a janela mantém o tama
 - **Documentos**: Pedidos e Notas fiscais.
 - **Telas de configuração**: Dados cadastrais da empresa, Parâmetros, Licenças, Integração.
 - Diálogos de confirmação (Excluir, Inativar, motivo): seguem o `Dialogo`/`DialogoMotivo` pequeno, sem `tamanho`.
+
+## Véu e sombras: onde cada token vale (T-0152)
+Toda cor de camada é o grafite (`#16202A`) a uma opacidade, gerada de `cores.grafite` em `tokens.ts`. Nenhum componente do `packages/ui` nem tela usa `rgba`, `rgb()`, `color-mix` ou preto solto.
+
+| Token | Valor | Onde |
+|---|---|---|
+| `--mx-cor-veu` | grafite a 45% | atrás de **todo** `Dialogo`: a janela de cadastro (`tamanho`; começa abaixo do topo) e o diálogo simples de 480 px (cobre a tela toda). Um véu só: o antigo grafite a 55% do diálogo simples saiu |
+| `--mx-sombra-janela` | `0 12px 40px`, grafite a 35% | a janela |
+| `--mx-sombra-flutuante` | `0 6px 16px`, grafite a 18% | menu de ações, menu do usuário, seletor e aviso que flutuam |
+| `--mx-sombra-rodape` | `0 -4px 12px`, grafite a 6% | rodapé fixo da página e da janela |
+| `--mx-cor-sinal-rolagem` | grafite a 22% | sombra lateral que mostra que a tabela rola |
+
