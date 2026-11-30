@@ -85,12 +85,12 @@ for (const [largura, altura] of [[1366, 800], [390, 844]]) {
     const q = await c2.newPage();
     q.setDefaultTimeout(60_000);
     await entrar(q, { ...dados.superadmin, senha: dados.superadmin.senha ?? dados.senha });
-    await q.waitForURL((u) => new URL(u).pathname.startsWith('/config'));
-    await q.goto(`${BASE}/config/notificacoes`, { waitUntil: 'networkidle' });
+    await q.waitForURL((u) => new URL(u).pathname.startsWith('/plataforma'));
+    await q.goto(`${BASE}/plataforma/notificacoes`, { waitUntil: 'networkidle' });
     await semIndicador(q);
-    confere(await q.getByRole('button', { name: 'Publicar' }).isVisible() && await q.getByRole('button', { name: 'Retirar' }).isVisible(), `${largura} /config/notificacoes: Publicar e Retirar na mesma barra do rodapé do bloco`);
-    confere((await q.locator('.barra-bloco').count()) === 1, `${largura} /config/notificacoes: uma barra de botões só`);
-    confere(await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), `${largura} /config/notificacoes: sem rolagem horizontal da página (a tabela rola dentro do bloco; os 2 px do menu do usuário no celular já existem em /config/acesso)`);
+    confere(await q.getByRole('button', { name: 'Publicar' }).isVisible() && await q.getByRole('button', { name: 'Retirar' }).isVisible(), `${largura} /plataforma/notificacoes: Publicar e Retirar na mesma barra do rodapé do bloco`);
+    confere((await q.locator('.barra-bloco').count()) === 1, `${largura} /plataforma/notificacoes: uma barra de botões só`);
+    confere(await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), `${largura} /plataforma/notificacoes: sem rolagem horizontal da página (a tabela rola dentro do bloco; os 2 px do menu do usuário no celular já existem em /config/acesso)`);
     await foto(q, 'publicacao', largura, altura, true);
     await c2.close();
   }

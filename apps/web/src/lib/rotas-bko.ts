@@ -1,5 +1,5 @@
 /**
- * Rotas do BKO que o cliente vê (T-0152, SIM-MENU): Empresa, Parâmetros e Acesso moram no menu lateral, sem `/config` separado.
+ * Rotas do BKO que o cliente vê (T-0152, SIM-MENU): Empresa, Parâmetros e Acesso moram no menu lateral, sem `/plataforma` separado.
  * As telas continuam sendo as dos módulos (rota "interna", `/core/usuarios`, a que o descritor e a API conhecem); o shell só as
  * serve numa URL "pública" e redireciona (308) a antiga. Uma tabela só: o menu, a rota, o redirecionamento, o CSV e o
  * `revalidatePath` leem daqui.

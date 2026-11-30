@@ -19,7 +19,7 @@ describe('T-0141: mensagem da sessão expirada no login', () => {
   });
   it('o /config sai por uma rota sob /config (path do cookie)', () => {
     expect(urlExpirou('bko', 'limite')).toBe('/sessao/expirou?motivo=limite');
-    expect(urlExpirou('config', 'inatividade')).toBe('/config/sessao/expirou?motivo=inatividade');
+    expect(urlExpirou('config', 'inatividade')).toBe('/plataforma/sessao/expirou?motivo=inatividade');
   });
 });
 

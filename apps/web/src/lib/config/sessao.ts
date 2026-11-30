@@ -9,7 +9,7 @@ import { consultarSessao } from '../sessao-situacao';
 /**
  * Sessão do superadmin no shell (ADR 0012, seção 2): cookie PRÓPRIO, com nome e path distintos do BKO (`mx_acesso`, `mx_refresh`,
  * path `/`). O valor é o token opaco da API (o cookie `macuxierp_config` dela, `Path=/v1/plataforma`), guardado httpOnly aqui.
- * Path `/config`: o navegador nunca o manda ao BKO; e este código nunca lê os cookies do BKO. Sem refresh: venceu, entra de novo.
+ * Path `/plataforma`: o navegador nunca o manda ao BKO; e este código nunca lê os cookies do BKO. Sem refresh: venceu, entra de novo.
  */
 export { COOKIE_CONFIG_WEB, PATH_CONFIG, ROTA_ENCERRAR, ROTA_SENHA } from './constantes';
 

@@ -30,7 +30,7 @@ describe('sessão de superadmin separada do BKO (ADR 0012)', () => {
     expect(COOKIE_CONFIG_WEB).not.toBe('macuxierp_config'); // o da API tem outro nome e outro path
   });
   it('opções: httpOnly, strict, path /config e secure só em produção', () => {
-    expect(opcoesConfig()).toMatchObject({ httpOnly: true, sameSite: 'strict', path: '/config', secure: false });
+    expect(opcoesConfig()).toMatchObject({ httpOnly: true, sameSite: 'strict', path: '/plataforma', secure: false });
     vi.stubEnv('NODE_ENV', 'production');
     expect(opcoesConfig().secure).toBe(true);
     vi.unstubAllEnvs();
@@ -56,13 +56,13 @@ describe('sessão de superadmin separada do BKO (ADR 0012)', () => {
   });
   it('sessão terminada apaga só o cookie do /config e volta ao login', async () => {
     await expect(encerrarEVoltar()).rejects.toThrow('REDIRECT /');
-    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/config' }]);
+    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/plataforma' }]);
   });
   it('ação de servidor com 401 SESSAO_EXPIRADA leva ao login com a mensagem do motivo', async () => {
     jar.valores = { [COOKIE_CONFIG_WEB]: 'tok' };
     situacao.r = { tipo: 'expirou', motivo: 'inatividade' };
     await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-expirada');
-    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/config' }]);
+    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/plataforma' }]);
     situacao.r = { tipo: 'expirou', motivo: 'limite' };
     await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-limite');
   });

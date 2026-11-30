@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import type { NextConfig } from 'next';
+import { redirecionamentosParametros } from './src/lib/parametros';
+import { redirecionamentoPlataforma } from './src/lib/plataforma-menu';
 import { redirecionamentosBko } from './src/lib/rotas-bko';
 
 const pacote = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { dependencies: Record<string, string> };
@@ -58,6 +60,10 @@ const config: NextConfig = {
       ...ROTAS_ANTIGAS_DO_LOGIN.map((source) => ({ source, destination: '/', permanent: true })),
       // Menu único (T-0152): as rotas antigas do cliente (Licenças, Empresa, Usuários e perfis, Auditoria, Macuxi FDV) vão às novas, com o `?` de filtro.
       ...redirecionamentosBko(),
+      // Parâmetros: os slugs da primeira entrega (`vendas-pedido`, `faturamento-nfe`) passam aos canônicos do desenho.
+      ...redirecionamentosParametros(),
+      // Plataforma (T-0152, desenho 1.2): o portal `/config` agora é `/plataforma`; o 308 mantém o método (as cargas e o "zerar" são POST) e o `?`. Depois de `/config/entrar` (login antigo, acima).
+      redirecionamentoPlataforma(),
     ];
   },
   async headers() {

@@ -125,7 +125,7 @@ try {
     await p.goto(`${BASE}/`, { waitUntil: 'networkidle' });
     await p.getByLabel('E-mail').fill('sa@exemplo.invalid');
     await p.getByLabel('Senha', { exact: true }).fill('senha-do-teste-123');
-    const foiAoConfig = p.waitForRequest((r) => new URL(r.url()).pathname === '/config', { timeout: 15000 }).then(() => true, () => false);
+    const foiAoConfig = p.waitForRequest((r) => new URL(r.url()).pathname === '/plataforma', { timeout: 15000 }).then(() => true, () => false);
     await p.getByRole('button', { name: 'Entrar', exact: true }).click();
     confere(await foiAoConfig, 'login do superadmin: navegou para /config');
     await p.context().close();
