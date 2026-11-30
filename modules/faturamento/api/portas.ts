@@ -6,11 +6,27 @@
 import type { CalculoSaida, ErroFiscal, ImpostoCalculado, RegraAplicada } from '@macuxierp/fiscal/contracts';
 import type { CertificadoA1EmMemoria } from '@macuxierp/nfe-emissor';
 import type { CredencialA1EmMemoria } from '@macuxierp/nfe-sefaz';
-import type { A1ValidoDaFilial } from '@macuxierp/core/contracts';
+import type { A1ValidoDaFilial, PortaHierarquia } from '@macuxierp/core/contracts';
 import type { SituacaoPedidoParaFaturar } from '@macuxierp/pedido/contracts';
 import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
 import type { Ambiente, ContingenciaResumo, ModalidadeContingencia, PedidoAFaturarDetalhe, BaixaTituloResumo, FiltroTitulos, TituloDetalhe, TituloResumo, EventoNotaResumo, FiltroNotas, FiltroPedidosAFaturar, PedidoAFaturarResumo, InutilizacaoResumo, FiltroRejeicoes, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota, TipoEmissao } from '../contracts';
 import type { StatusFilaFaturar, ParcelaGerada, ConteudoNota, Crt, EnderecoNota, IndIeDest, NotaNaFaixa, PedidoFaturavel } from '../domain';
+
+/** Recorte da leitura de notas pelo escopo do ator (RN-CORE-47): ids de `cadastros.vendedor` (o `vendedor_id` da nota). */
+export interface EscopoDeNotas {
+  vendedor_ids: readonly string[];
+}
+
+/**
+ * Escopo de leitura das notas (RN-CORE-47). Tudo opcional: sem `hierarquia` e sem a tradução usuário -> vendedor o comportamento é o
+ * anterior (vendedor 403; gerente e supervisor veem tudo). O apps/api liga `hierarquia` (core) e `vendedorDoUsuario` /
+ * `vendedoresDosUsuarios` (a consulta do cadastros para o pedido, mesma assinatura).
+ */
+export interface EscopoLeituraNotas {
+  hierarquia?: PortaHierarquia;
+  vendedorDoUsuario?(tx: Transacao, usuario_id: string): Promise<string | null>;
+  vendedoresDosUsuarios?(tx: Transacao, usuario_ids: readonly string[]): Promise<string[]>;
+}
 
 /** Implementada pelo `criarConsultaParaFaturar` de `@macuxierp/pedido/api` (liga o apps/api e o apps/worker). Lê com `FOR SHARE`. */
 export interface SituacaoPedidoDoPedido {
@@ -288,11 +304,12 @@ export interface RepositorioNotas {
 
   // Leituras das rotas e do worker
   /** `fuso` (IANA do tenant, `fusoDaRota(c)`): onde os filtros `de`/`ate` (datas civis) começam e terminam. Obrigatório na porta; o padrão `FUSO_PADRAO` fica só no adaptador SQL e no dublê. */
-  listar(tx: Transacao, filtro: FiltroNotas, fuso: string): Promise<Pagina<NotaResumo>>;
+  /** `escopo.vendedor_ids` (RN-CORE-47): só as notas desses vendedores (`cadastros.vendedor`); ausente = todas; lista vazia = nenhuma. */
+  listar(tx: Transacao, filtro: FiltroNotas, fuso: string, escopo?: EscopoDeNotas): Promise<Pagina<NotaResumo>>;
   detalhar(tx: Transacao, nota_id: string): Promise<NotaDetalhe | null>;
   /** XML autorizado guardado (nulo se a nota ainda não o tem). */
   lerXmlAutorizado(tx: Transacao, nota_id: string): Promise<{ xml: string; protocolo: string; chave_acesso: string } | null>;
-  listarRejeicoes(tx: Transacao, filtro: FiltroRejeicoes): Promise<Pagina<RejeicaoNota>>;
+  listarRejeicoes(tx: Transacao, filtro: FiltroRejeicoes, escopo?: EscopoDeNotas): Promise<Pagina<RejeicaoNota>>;
   /**
    * Notas `em_autorizacao` e `autorizada_guarda_pendente` mais antigas primeiro (varredura do worker), só as com `updated_at` mais
    * antigo que `paradasHaMinutos`: a nota que outra transmissão acabou de tocar fica de fora. Entram também as em `rascunho` sem

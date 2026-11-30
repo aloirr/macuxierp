@@ -298,6 +298,25 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do faturamento (PostgreSQL real, 
     expect((await admin('SELECT supervisor_id::text FROM faturamento.nota WHERE id = $1', [r.nota.id]))[0]).toEqual({ supervisor_id: trio.supervisor_id });
   });
 
+  it('RN-CORE-47: listar e listarRejeicoes recortam por vendedor_ids (da nota ou, sem trio, da fila) e o outro tenant não vê nada (RLS)', async () => {
+    const modelo = pedidoAprovado([itemPedido(1, 20_000, 1000), itemPedido(2, 10_000, 2500)], { vendedor_id: uuid(71), supervisor_id: uuid(72), gerente_id: uuid(73) });
+    modelo.pedido.condicao_pagamento_id = uuid(77);
+    const pedidoId = await app.comTenant(A, (tx) => pedidoNovoNaFila(tx, pedidosAprovadosSql.gravar, modelo));
+    const r = await app.comTenant(A, (tx) => servico().svc.emitirNota(tx, A, { pedido_id: pedidoId, idempotencia: 'idem-db-escopo-1' }));
+    if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
+    const lista = async (tenant: typeof A, vendedores?: string[], base: { limite: number } = { limite: 50 }) =>
+      (await app.comTenant(tenant, (tx) => repos.notas.listar(tx, base, MANAUS, vendedores ? { vendedor_ids: vendedores } : undefined))).itens.map((i) => i.id);
+    expect(await lista(A, [uuid(71)])).toEqual([r.nota.id]);
+    expect(await lista(A, [uuid(71), uuid(99)])).toEqual([r.nota.id]);
+    expect(await lista(A, [uuid(99)])).toEqual([]);
+    expect(await lista(A, [])).toEqual([]);
+    expect(await lista(A)).toContain(r.nota.id);
+    expect(await lista(B, [uuid(71)])).toEqual([]);
+    const rej = async (tenant: typeof A, v?: string[]) => (await app.comTenant(tenant, (tx) => repos.notas.listarRejeicoes(tx, { limite: 50 }, v ? { vendedor_ids: v } : undefined))).itens.map((i) => i.id);
+    expect(await rej(B, [uuid(71)])).toEqual([]);
+    expect(await rej(A, [uuid(99)])).toEqual([]);
+  });
+
   it('RN-FAT-03: o worker transmite, guarda o nfeProc (gatilho leva a autorizada), publica nota.autorizada@1 e a nota autorizada nunca é editada', async () => {
     const s = servico();
     const r = await emitir(A, 'idem-db-0003', s);
