@@ -98,7 +98,8 @@ export const ItemPedidoEntrada = z.object({
   produto_id: Uuid,
   /** Qtd4 (× 10^4), na unidade comercial do produto. */
   quantidade: Qtd4.positive(),
-  preco_unitario_centavos: Centavos,
+  /** T-0158: nulo = o preço base da tabela (preço da tabela com o financeiro do prazo, RN-PED-10); informado vale como está. */
+  preco_unitario_centavos: Centavos.nullable().default(null),
   desconto_centavos: Centavos.default(0),
 });
 export type ItemPedidoEntrada = z.infer<typeof ItemPedidoEntrada>;
@@ -392,6 +393,15 @@ export const PedidoLista = z.object({
   emitido_em: z.string().datetime(),
   total_centavos: Centavos,
   pendencias: z.number().int().min(0),
+  /** T-0158 (RN-PED-10), aditivos: os valores da lista. Tabela = Σ qtd × preço da tabela puro; Financ. e Desc./Acrésc. em R$ e em pontos-base. */
+  valor_tabela_centavos: Centavos.optional(),
+  financeiro_pct_bp: FinanceiroBp.optional(),
+  financeiro_info_centavos: z.number().int().optional(),
+  desconto_centavos: Centavos.optional(),
+  desconto_pct_bp: z.number().int().min(0).optional(),
+  acrescimo_centavos: Centavos.optional(),
+  acrescimo_pct_bp: z.number().int().min(0).optional(),
+  condicao_pagamento_id: Uuid.nullable().optional(),
 });
 export type PedidoLista = z.infer<typeof PedidoLista>;
 
@@ -415,6 +425,12 @@ export const Pedido = PedidoAprovado.omit({ itens: true }).extend({
   total_informado_centavos: Centavos.nullable(),
   /** RN-PED-11: `total_informado − total` quando diferente de 0 (pedido do FDV); nulo no manual e quando bate. */
   divergencia_total_centavos: z.number().int().nullable().optional(),
+  /** T-0158: valores efetivos do resumo (RN-PED-10). `desconto_pct_bp`/`acrescimo_pct_bp` acima são o digitado; estes, o resultado sobre tabela + financeiro. */
+  valor_tabela_centavos: Centavos.optional(),
+  desconto_centavos: Centavos.optional(),
+  desconto_efetivo_pct_bp: z.number().int().min(0).optional(),
+  acrescimo_centavos: Centavos.optional(),
+  acrescimo_efetivo_pct_bp: z.number().int().min(0).optional(),
   valor_faturado_centavos: Centavos,
   aprovado_origem_em: z.string().datetime().nullable(),
   itens: z.array(ItemPedido),
