@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EU_FALSO, EU_FALSO_MEI, RAZAO_MEI_FALSA } from '@/lib/falso';
 import { nomeDoTopo } from '@/lib/nome-topo';
 
@@ -10,7 +10,6 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/' })
 vi.mock('./(shell)/nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./(shell)/botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./(shell)/botao-sair', () => ({ BotaoSair: () => null }));
-vi.mock('@/components/menu-usuario', () => ({ MenuUsuario: () => null }));
 vi.mock('./(shell)/aviso-senha-trocada', () => ({ AvisoSenhaTrocada: () => null }));
 
 // O layout é importado uma única vez (o mock de sessão lê ctx.valor a cada chamada), sem vi.resetModules.
@@ -19,30 +18,57 @@ beforeAll(async () => {
   Casca = (await import('./(shell)/casca')).Casca as typeof Casca;
 }, 30_000);
 
-async function topo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
+async function paginaTopo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
   ctx.valor = { eu, filial };
-  const h = renderToStaticMarkup(await Casca({ children: null }));
-  return /<span class="nome-topo"[^>]*>.*?<\/span>/.exec(h)?.[0] ?? '';
+  return renderToStaticMarkup(await Casca({ children: null }));
+}
+/** A linha da empresa dentro do botão do perfil (o nome da empresa saiu do meio do topo, T-0149). */
+async function empresaDoPerfil(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
+  return /<span class="empresa"[^>]*>.*?<\/span>/.exec(await paginaTopo(eu, filial))?.[0] ?? '';
 }
 
-describe('topo do BKO (A0)', () => {
+// 30/11/2026 14:47 em Manaus (UTC-4) = 18:47 UTC; só o Date é falso, para o await da Casca seguir normal.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-30T18:47:10Z')); });
+afterAll(() => { vi.useRealTimers(); });
+
+describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
   it('empresa = filial mostra um nome só', async () => {
     const f = { ...EU_FALSO.filiais[0]!, nome: EU_FALSO.empresa.razao_social };
-    const h = await topo(EU_FALSO, f);
+    const h = await empresaDoPerfil(EU_FALSO, f);
     expect(h).toContain('>Empresa de Demonstração Ltda</span>');
     expect(h).not.toContain('·');
   });
   it('nomes diferentes mostram os dois', async () => {
-    const h = await topo(EU_FALSO, EU_FALSO.filiais[0]!);
+    const h = await empresaDoPerfil(EU_FALSO, EU_FALSO.filiais[0]!);
     expect(h).toContain('>Empresa de Demonstração Ltda · Matriz Manaus</span>');
   });
   it('MEI longo (> 60 caracteres, com acento): um nome, title completo e reticências no CSS', async () => {
     expect(RAZAO_MEI_FALSA.length).toBeGreaterThan(60);
-    const h = await topo(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
-    expect(h).toBe(`<span class="nome-topo" title="${RAZAO_MEI_FALSA}">${RAZAO_MEI_FALSA}</span>`);
+    const h = await empresaDoPerfil(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
+    expect(h).toBe(`<span class="empresa" title="${RAZAO_MEI_FALSA}">${RAZAO_MEI_FALSA}</span>`);
     const { readFileSync } = await import('node:fs');
-    expect(readFileSync(`${__dirname}/globals.css`, 'utf8')).toMatch(/\.topo \.nome-topo \{[^}]*text-overflow: ellipsis/);
-    expect(readFileSync(`${__dirname}/globals.css`, 'utf8')).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
+    const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
+    expect(css).toMatch(/\.menu-usuario \.identidade > span \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
+  });
+  it('o meio do topo não repete o nome da empresa: traz a data e a hora e a trilha', async () => {
+    const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
+    expect(h).not.toContain('nome-topo');
+    const meio = /<div class="topo-contexto">.*?<\/div>/.exec(h)?.[0] ?? '';
+    expect(meio).not.toContain('Empresa de Demonstração');
+    expect(meio).toContain('Segunda, 30 de novembro de 2026 - 14:47');
+    expect(meio).toContain('Seg., 30 nov. 2026 - 14:47');
+    expect(meio).toContain('<nav class="trilha-tela" aria-label="Você está em">');
+    expect(meio).toContain('<span aria-current="page">Início</span>');
+  });
+  it('o perfil leva nome, empresa e função, sem e-mail', async () => {
+    const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
+    expect(h).toMatch(/<span class="nome">Usuária de demonstração<\/span><span class="empresa"[^>]*>Empresa de Demonstração Ltda · Matriz Manaus<\/span><span class="detalhe">Administrador<\/span>/);
+    expect(h).not.toContain('@');
+  });
+  it('a hora segue o fuso do tenant', async () => {
+    const h = await paginaTopo({ ...EU_FALSO, empresa: { ...EU_FALSO.empresa, fuso: 'Asia/Tokyo' } }, EU_FALSO.filiais[0]!);
+    expect(h).toContain('Terça, 1 de dezembro de 2026 - 03:47');
   });
   it('comparação: aparada, espaços colapsados e sem caixa; acento diferente conta como outro nome', () => {
     expect(nomeDoTopo('  Açaí   Ltda ', 'açaí ltda')).toBe('Açaí Ltda');

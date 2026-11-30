@@ -85,6 +85,9 @@ const BaseEventoNota = z.object({
   nota: NotaEvento,
   itens: z.array(ItemNotaEvento).min(1),
   vendedor_id: Uuid.nullable(),
+  /** RN-CAD-22 (aditivo no @1, ADR 0025): supervisor e gerente copiados do pedido na emissão (ids de usuário, opacos); ausente = nota anterior ao retrato. */
+  supervisor_id: Uuid.nullable().optional(),
+  gerente_id: Uuid.nullable().optional(),
   quantidade_itens: z.number().int().min(1),
   /** RN-FIS-05 (aditivo no @1): total de ST e de IPI da nota; cada um só se TODOS os itens têm regra; sem nenhum, `totais` é omitido. */
   totais: z.object({ calc_st: TotalImpostoCalculado.optional(), calc_ipi: TotalImpostoCalculado.optional() }).optional(),

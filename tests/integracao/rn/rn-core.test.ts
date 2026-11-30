@@ -10,7 +10,8 @@ import { PERFIS } from '../../../packages/platform-sdk/src/index';
 import { FILIAL_A, usarApiMemoria } from '../../apoio/api-memoria';
 
 const api = usarApiMemoria();
-const SEIS = ['administrador', 'gerente', 'faturista', 'fiscal', 'vendedor', 'leitura'];
+/** Os 8 perfis da v1 na ordem do SDK (`PERFIS_V1`): supervisor e administrativo entram na T-0151 (ADR 0025). */
+const OITO = ['administrador', 'gerente', 'supervisor', 'faturista', 'fiscal', 'administrativo', 'vendedor', 'leitura'];
 
 describe('RN-CORE-01: perfis da v1', () => {
   /** GET /v1/core/perfis é da ação core.usuario.gerir (RN-CORE-09): só o administrador lê. */
@@ -20,14 +21,14 @@ describe('RN-CORE-01: perfis da v1', () => {
     expect(r.statusCode).toBe(200);
     return r.json().itens.map((p: { perfil: string }) => p.perfil) as string[];
   };
-  it('RN-CORE-01: GET /v1/core/perfis lista exatamente os PERFIS do SDK, com os 6 da v1 primeiro, na ordem do doc 03', async () => {
+  it('RN-CORE-01: GET /v1/core/perfis lista exatamente os PERFIS do SDK, com os 8 da v1 primeiro (supervisor e administrativo, T-0151)', async () => {
     const perfis = await listar();
     expect(perfis).toEqual([...PERFIS]);
-    expect(perfis.slice(0, 6)).toEqual(SEIS);
+    expect(perfis.slice(0, 8)).toEqual(OITO);
   });
-  it('RN-CORE-09: com o analista_implantacao, são 7 perfis e ele fica no fim', async () => {
+  it('RN-CORE-09: com o analista_implantacao, são 9 perfis e ele fica no fim', async () => {
     const perfis = await listar();
-    expect(perfis).toEqual([...SEIS, 'analista_implantacao']);
+    expect(perfis).toEqual([...OITO, 'analista_implantacao']);
   });
 });
 

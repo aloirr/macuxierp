@@ -4,6 +4,7 @@ import { ErroApi, paginar, type Pagina } from '@macuxierp/platform-sdk';
 import { classeForma, type EstoqueConsulta, type PrecoItem, type PrecoItemComChave, type PrecoItemConsulta, type SaldoEstoqueItem } from '../contracts';
 import { tabelaVigente } from '../domain';
 import { agregadoPreco } from './uuid';
+import { carteiraEmMemoria } from './carteira-memoria';
 import type {
   ConsultaGravada, Dependencias, RepoChaves, TabelaChave, TabelaSubstituivel, FiltroLista, MovimentoGravado, PortaCertificados, RepoFilho, RepoSimples, Repositorios, TipoConsulta,
 } from './portas';
@@ -21,7 +22,7 @@ export class ColecaoMemoria<E extends { id: string }, D extends Record<string, u
   ) {}
 
   protected criar(dados: D): Reg {
-    return { ...this.opcoes.padroes, ...dados, id: randomUUID(), inativo: false } as unknown as Reg;
+    return { ...this.opcoes.padroes, ...dados, id: (dados as { id?: string }).id ?? randomUUID(), inativo: false } as unknown as Reg;
   }
 
   async listar(q: FiltroLista): Promise<Pagina<E>> {
@@ -146,6 +147,10 @@ export function repositoriosEmMemoria() {
       const p = enderecos.linhas.filter((e) => e.pai === clienteId && e.tipo === 'principal');
       const e = p.find((x) => !x.inativo) ?? p[p.length - 1];
       return e ? (structuredClone(e) as never) : null;
+    },
+    async porIds(ids: readonly string[]) {
+      const achados = await Promise.all(baseCliente.linhas.filter((l) => ids.includes(l.id)).sort((a, b) => (a.id < b.id ? -1 : 1)).map((l) => baseCliente.obter(l.id)));
+      return achados as never[];
     },
     async idsDaCarteira(vendedorId: string) {
       return baseCliente.linhas.filter((l) => l.vendedor_id === vendedorId && !l.inativo).map((l) => l.id);
@@ -273,7 +278,27 @@ export function repositoriosEmMemoria() {
     async idsDoUsuario(usuarioId: string) {
       return vendedores.linhas.filter((l) => l.usuario_id === usuarioId && !l.inativo).map((l) => l.id);
     },
+    async porUsuario(usuarioId: string) {
+      const l = vendedores.linhas.filter((v) => v.usuario_id === usuarioId || v.id === usuarioId);
+      const v = l.find((x) => !x.inativo) ?? l[0];
+      return v ? (structuredClone(v) as unknown as { id: string }) : null;
+    },
+    async usuariosDosVendedores(ids: readonly string[]) {
+      return new Map(vendedores.linhas.filter((v) => ids.includes(v.id)).map((v) => [v.id, v.usuario_id as string]));
+    },
+    async vendedoresDosUsuarios(ids: readonly string[]) {
+      return new Map(vendedores.linhas.filter((v) => ids.includes(v.usuario_id as string)).sort((a, b) => Number(b.inativo) - Number(a.inativo)).map((v) => [v.usuario_id as string, v.id]));
+    },
+    async proximoCodigo() {
+      const n = vendedores.linhas.map((v) => (/^\d{1,15}$/.test(String(v.codigo)) ? Number(v.codigo) : 0));
+      return String(Math.max(0, ...n) + 1);
+    },
+    async inserirDaProjecao(d: { id: string; codigo: string; nome: string; filial_id: string; external_id: string | null }) {
+      vendedores.linhas.push({ ...d, usuario_id: d.id, inativo: false } as never);
+      return structuredClone(vendedores.linhas[vendedores.linhas.length - 1]) as unknown as { id: string };
+    },
   });
+  const carteira = carteiraEmMemoria(baseCliente.linhas as never, enderecos.linhas as never);
   const consultas: ConsultaGravada[] = [];
   const consultaExterna = {
     consultas,
@@ -453,11 +478,11 @@ export function repositoriosEmMemoria() {
       return (itensPreco as Item[]).filter((i) => ids.includes(i.id)).map((i) => ({ tabela_preco_id: i.tabela_preco_id, filial_id: i.filial_id, produto_id: i.produto_id, external_id: i.external_id, preco_centavos: i.preco_centavos, desconto_maximo_bp: i.desconto_maximo_bp }));
     },
   };
-  const repos = { chaves, catalogo, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, consultaExterna, oficiais };
+  const repos = { chaves, catalogo, carga, substituicao, filiais, clientes: clientesRepo, produtos, tabelasPreco, estoque: repoEstoque, condicoesPagamento, vendedores, carteira, consultaExterna, oficiais };
   return repos as unknown as Repositorios & typeof repos;
 }
 
-export function dependenciasEmMemoria(p: Partial<Pick<Dependencias, 'fontes'>> & { certificado?: boolean } = {}) {
+export function dependenciasEmMemoria(p: Partial<Pick<Dependencias, 'fontes' | 'hierarquia'>> & { certificado?: boolean } = {}) {
   const repos = repositoriosEmMemoria();
   const certificados: PortaCertificados & { chamadas: string[] } = {
     chamadas: [],
@@ -466,6 +491,6 @@ export function dependenciasEmMemoria(p: Partial<Pick<Dependencias, 'fontes'>> &
       return p.certificado ?? false;
     },
   };
-  const deps: Dependencias = { repositorios: () => repos, fontes: p.fontes ?? { cnpj: [], cep: [] }, certificados };
+  const deps: Dependencias = { repositorios: () => repos, fontes: p.fontes ?? { cnpj: [], cep: [] }, certificados, hierarquia: p.hierarquia };
   return { deps, repos, certificados };
 }

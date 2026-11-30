@@ -12,7 +12,9 @@ export function hrefAlterarSenha(base: string, caminho: string | null, comDestin
 
 interface Props {
   nome: string;
-  /** Segunda linha do botão (perfil por extenso; vazio no /config). */
+  /** Segunda linha do botão, embaixo do nome: a empresa (vazia no /config, que não tem empresa). */
+  empresa?: string;
+  /** Terceira linha: a função da pessoa (perfil por extenso; vazia no /config). */
   detalhe?: string;
   hrefPerfil: string;
   hrefSenha: string;
@@ -25,9 +27,10 @@ const iniciais = (nome: string) => nome.trim().split(/\s+/).filter(Boolean).slic
 
 /**
  * T-0139: botão do usuário no topo, à direita (BKO e /config). Substitui "Nome · Trocar senha · Sair". Itens: Ver perfil, Alterar senha, Sair
- * (sem Ajuda). Teclado: Enter/Espaço/↓ abrem com o foco no 1º item; ↑↓, Home e End andam; Esc e Tab fecham e devolvem o foco ao botão; clique fora fecha.
+ * (sem Ajuda). T-0149: o botão mostra nome, empresa e função (sem e-mail e sem cargo), um embaixo do outro; no celular só o avatar, e a
+ * empresa e a função passam a um cabeçalho informativo no topo da lista. Teclado: Enter/Espaço/↓ abrem com o foco no 1º item; ↑↓, Home e End andam; Esc e Tab fecham e devolvem o foco ao botão; clique fora fecha.
  */
-export function MenuUsuario({ nome, detalhe, hrefPerfil, hrefSenha, comDestino = false, sair }: Props) {
+export function MenuUsuario({ nome, empresa, detalhe, hrefPerfil, hrefSenha, comDestino = false, sair }: Props) {
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
   const lista = useRef<HTMLDivElement>(null);
@@ -65,18 +68,26 @@ export function MenuUsuario({ nome, detalhe, hrefPerfil, hrefSenha, comDestino =
         aria-haspopup="menu"
         aria-expanded={aberto}
         aria-controls={id}
-        aria-label={`Menu do usuário: ${[nome, detalhe].filter(Boolean).join(', ')}`}
+        aria-label={`Menu do usuário: ${[nome, empresa, detalhe].filter(Boolean).join(', ')}`}
         onClick={() => setAberto((v) => !v)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && acaoTeclaGatilho(e.key, aberto) === 'abrir-primeiro') { e.preventDefault(); setAberto(true); } }}
       >
         <span className="avatar" aria-hidden="true">{iniciais(nome)}</span>
         <span className="identidade">
           <span className="nome">{nome}</span>
+          {empresa && <span className="empresa" title={empresa}>{empresa}</span>}
           {detalhe && <span className="detalhe">{detalhe}</span>}
         </span>
         <span className="seta" aria-hidden="true">{aberto ? '⌃' : '⌄'}</span>
       </button>
       <div id={id} ref={lista} role="menu" aria-label="Usuário" className="menu-usuario-lista" hidden={!aberto} onKeyDown={teclasLista}>
+        {(empresa || detalhe) && (
+          <div role="group" aria-label="Sua conta" className="menu-usuario-cabecalho">
+            <span className="nome">{nome}</span>
+            {empresa && <span>{empresa}</span>}
+            {detalhe && <span>{detalhe}</span>}
+          </div>
+        )}
         <a role="menuitem" className="mx-acoes-item" href={hrefPerfil}>{ROTULOS_MENU_USUARIO.ver}</a>
         <a role="menuitem" className="mx-acoes-item" href={hrefAlterarSenha(hrefSenha, caminho, comDestino)}>{ROTULOS_MENU_USUARIO.senha}</a>
         <form action={sair}><button role="menuitem" type="submit" className="mx-acoes-item mx-acoes-perigo">{ROTULOS_MENU_USUARIO.sair}</button></form>

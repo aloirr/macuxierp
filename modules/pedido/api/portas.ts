@@ -4,6 +4,7 @@
  * `pedido`; o dublê em memória (`memoria.ts`) serve aos testes de rota.
  */
 import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
+import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { z } from 'zod';
 import type { MotivoSistema } from '../domain';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
@@ -26,6 +27,10 @@ export interface ConsultaCadastrosPedido {
   condicao(tx: Transacao, id: string): Promise<CondicaoPagamento | null>;
   /** Filtro "própria carteira" do vendedor: o vendedor ligado ao usuário. */
   vendedorDoUsuario(tx: Transacao, usuario_id: string): Promise<string | null>;
+  /** Inverso (ADR 0025 §5.4): o usuário do vendedor (`cadastros.vendedor.usuario_id`), para achar o trio na hierarquia. Opcional até o cadastros implementar. */
+  usuarioDoVendedor?(tx: Transacao, vendedor_id: string): Promise<string | null>;
+  /** Escopo da equipe (RN-CORE-47): os vendedores ligados a estes usuários. Opcional até o cadastros implementar. */
+  vendedoresDosUsuarios?(tx: Transacao, usuario_ids: readonly string[]): Promise<string[]>;
 }
 
 /** P4: saldo de títulos abertos do cliente. F3 = 0; o faturamento entrega na F4. */
@@ -76,6 +81,10 @@ export interface PedidoGravado {
   filial_id: string;
   cliente_id: string;
   vendedor_id: string | null;
+  /** RN-CAD-22: retrato da hierarquia do momento (ids de usuário); nulo quando a porta da hierarquia não está ligada. */
+  supervisor_id?: string | null;
+  gerente_id?: string | null;
+  hierarquia_em?: string | null;
   condicao_pagamento_id: string | null;
   /** Pedido fora do crédito do cliente (`foraDoCredito`, RN-PED-04), gravado na criação e na aprovação. */
   a_vista: boolean;
@@ -101,10 +110,19 @@ export interface PedidoGravado {
 export type NovoItem = Omit<ItemGravado, 'id' | 'quantidade_faturada'>;
 export type NovoPedido = Omit<PedidoGravado, 'numero' | 'status' | 'updated_at' | 'itens' | 'valor_faturado_centavos'> & { itens: NovoItem[] };
 
+/** RN-CAD-22: supervisor e gerente do vendedor (ids de usuário) no momento `hierarquia_em`. */
+export interface RetratoHierarquia {
+  supervisor_id: string | null;
+  gerente_id: string | null;
+  hierarquia_em: string | null;
+}
+
 export interface DadosCabecalho {
   filial_id: string;
   cliente_id: string;
   vendedor_id: string | null;
+  /** Só quando o vendedor troca antes da aprovação (RN-CAD-22); ausente = não mexe no retrato. */
+  retrato_hierarquia?: RetratoHierarquia;
   condicao_pagamento_id: string | null;
   a_vista: boolean;
   tabela_preco_id: string | null;
@@ -141,7 +159,12 @@ export interface NovaAprovacao {
 }
 
 /** Filtros da lista: o que o descritor `paginaPedidos` aceita na URL, mais o documento (só o CSV de quem pode vê-lo). */
-export type FiltroPedidos = Partial<z.output<typeof paginaPedidos.consulta>> & { limite: number; comDocumento?: boolean };
+export type FiltroPedidos = Partial<z.output<typeof paginaPedidos.consulta>> & {
+  limite: number;
+  comDocumento?: boolean;
+  /** Escopo de leitura (RN-CORE-47): só pedidos destes vendedores. Lista vazia = nenhum pedido. */
+  vendedor_ids?: readonly string[];
+};
 
 /** Linha da lista e do CSV: a do descritor (`cliente_documento` só vem para quem pode ver o documento). */
 export type LinhaLista = ItemListaPedido;
@@ -198,6 +221,8 @@ export interface Dependencias {
   cadastros: ConsultaCadastrosPedido;
   titulos: ConsultaTitulosPedido;
   notas: NotaEmAberto;
+  /** Porta pública do core (ADR 0025): retrato da hierarquia e escopo da equipe. Ausente = sem retrato e sem escopo de equipe. */
+  hierarquia?: PortaHierarquia;
   log?: LogPedido;
 }
 
