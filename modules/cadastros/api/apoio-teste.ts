@@ -7,6 +7,7 @@ import {
   ArquivoRecebido, ErroApi, chaveDoPedido, erros, executarIdempotente, hashDoPedido, tamanhoMaximoTotal, type EnvelopeEvento, type MetodoHttp, type PluginModulo, type Sessao, type Perfil, pode, type DadosAuditoria, type PedidoTrabalho, type Transacao,
 } from '@macuxierp/platform-sdk';
 import { IdempotenciaMemoria } from '@macuxierp/platform-sdk/testes';
+import { repositoriosSql } from './sql';
 
 /** Transação do tenant sobre o banco real (RLS), para os testes de banco. */
 export const transacaoDe = (banco: { comTenant<R>(tenant: string, f: (tx: Transacao) => Promise<R>): Promise<R> }, tenant: string): Transacao => ({ consultar: <L>(sql: string, p: readonly unknown[] = []) => banco.comTenant(tenant, (tx) => tx.consultar<L>(sql, p)) });
@@ -82,4 +83,20 @@ export function criarAmbiente(plugin: PluginModulo, agora = new Date('2026-11-21
     throw new Error(`sem rota ${metodo} ${caminho}`);
   }
   return { chamar, idempotencia, eventos, auditoria, trabalhos, relogio };
+}
+
+/** T-0151: o `POST /vendedores` saiu (o vendedor nasce como usuário ou pela carga); o teste em memória semeia o vendedor direto no repositório. */
+export async function semearVendedor(
+  t: { repos: { vendedores: { inserir(d: never): Promise<{ id: string }> } } },
+  dados: { codigo: string; nome: string; filial_id: string; usuario_id?: string | null; external_id?: string | null },
+): Promise<Resposta> {
+  return { status: 201, corpo: await t.repos.vendedores.inserir({ usuario_id: null, external_id: null, ...dados } as never) };
+}
+
+/** T-0151: igual ao `semearVendedor`, para os testes de banco (repositório SQL na transação do tenant, com RLS). */
+export async function semearVendedorSql(
+  banco: Parameters<typeof transacaoDe>[0], tenant: string,
+  dados: { codigo: string; nome: string; filial_id: string; usuario_id?: string | null; external_id?: string | null },
+): Promise<Resposta> {
+  return { status: 201, corpo: await repositoriosSql(transacaoDe(banco, tenant)).vendedores.inserir({ usuario_id: null, external_id: null, ...dados } as never) };
 }

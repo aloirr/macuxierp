@@ -8,7 +8,7 @@ import { AuditoriaPg, OutboxPg, type BancoPg } from '@macuxierp/platform-sdk/pg'
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MENSAGENS_PRE_CADASTRO_FDV, type CodigoPreCadastroFdv } from '../domain';
-import { criarAmbiente, sessaoDe, transacaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedorSql, sessaoDe, transacaoDe } from './apoio-teste';
 import { criarCriadorClienteFdv } from './criador-cliente-fdv';
 import { CNPJ_A, CNPJ_B, filialValida } from './fixtures-teste';
 import { fontesHttp } from './fontes-http';
@@ -175,15 +175,14 @@ describe.skipIf(!PG_DISPONIVEL)('CriadorClienteFdv (PostgreSQL real)', () => {
     let vendedorId: string;
     let vendedorInativoId: string;
     beforeAll(async () => {
-      const g = sessaoDe('gerente');
       const v = async (codigo: string) => {
-        const r = await amb(A).chamar('POST', '/vendedores', { sessao: g, corpo: { codigo, nome: codigo, filial_id: filialA, usuario_id: null } });
+        const r = await semearVendedorSql(app, A, { codigo, nome: codigo, filial_id: filialA, usuario_id: null });
         expect(r.status).toBe(201);
         return (r.corpo as { id: string }).id;
       };
       vendedorId = await v('VF1');
       vendedorInativoId = await v('VF2');
-      expect((await amb(A).chamar('DELETE', `/vendedores/${vendedorInativoId}`, { sessao: g })).status).toBeLessThan(300);
+      await repositoriosSql(transacaoDe(app, A)).vendedores.inativar(vendedorInativoId);
       espelho['V-ATIVO'] = { vendedor_id: vendedorId, ativo: true };
       espelho['V-INATIVO'] = { vendedor_id: vendedorInativoId, ativo: true }; // o espelho acha ativo, mas o ERP já inativou: vale o ERP
       espelho['V-ESPELHO-INATIVO'] = { vendedor_id: vendedorId, ativo: false };

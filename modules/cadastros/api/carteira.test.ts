@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import { criarPluginCadastros } from './index';
-import { criarAmbiente, sessaoDe } from './apoio-teste';
+import { criarAmbiente, semearVendedor, sessaoDe } from './apoio-teste';
 import { CNPJ_A, CNPJ_B, filialValida, clienteValido } from './fixtures-teste';
 import { dependenciasEmMemoria } from './memoria';
 
@@ -28,7 +28,7 @@ async function cenario(opcoes: { hierarquia?: PortaHierarquia } = { hierarquia: 
   const t = { ...m, ...amb };
   const f = (await t.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida() })).corpo.id as string;
   const vend = async (codigo: string, nome: string, usuario_id: string) =>
-    (await t.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo, nome, filial_id: f, usuario_id } })).corpo.id as string;
+    (await semearVendedor(t, { codigo, nome, filial_id: f, usuario_id })).corpo.id as string;
   const vAna = await vend('V1', 'Ana', U.ana);
   const vBeto = await vend('V2', 'Beto', U.beto);
   const vCaio = await vend('V3', 'Caio', U.caio);
@@ -220,31 +220,10 @@ describe('clientes: escopo de leitura (RN-CORE-47)', () => {
   it('RN-CORE-47: multi-tenant, o escopo vale por tenant (o vendedor do outro tenant não aparece na equipe)', async () => {
     const { t, gerente, f, c1 } = await cenario();
     // O vendedor de um segundo tenant tem outro usuário e não está na equipe do gerente: o cliente dele não entra na lista deste.
-    const alheio = await t.chamar('POST', '/vendedores', { sessao: adm, corpo: { codigo: 'V9', nome: 'Zeca', filial_id: f, usuario_id: '99999999-9999-4999-8999-999999999999' } });
+    const alheio = await semearVendedor(t, { codigo: 'V9', nome: 'Zeca', filial_id: f, usuario_id: '99999999-9999-4999-8999-999999999999' });
     await t.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f, { documento: '13244555000112', razao_social: 'Alheio', vendedor_id: alheio.corpo.id }) });
     const l = ids(await t.chamar('GET', '/clientes', { sessao: gerente }));
     expect(l).toContain(c1);
     expect(l).toHaveLength(4); // equipe (3) + o sem vendedor (H6); o do outro tenant fica fora
-  });
-});
-
-describe('carteira antiga POST /carteira/transferir: equipe e lote (RN-CORE-47, RN-CAD-21)', () => {
-  it('RN-CORE-47: o gerente transfere entre vendedores da equipe, com lote, autor e origem bko', async () => {
-    const { t, vAna, vBeto, gerente } = await cenario();
-    const r = await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vAna, para: vBeto } });
-    expect(r.status).toBe(200);
-    expect(t.repos.carteira.ajusteAtual()).toMatchObject({ autor: GERENTE, origem: 'bko' });
-    expect(t.repos.carteira.ajusteAtual()?.lote).toEqual(expect.any(String));
-  });
-  it('RN-CORE-47: vendedor de fora da equipe, na origem ou no destino, é 403 e nada muda', async () => {
-    const { t, vAna, vCaio, gerente, c4 } = await cenario();
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vCaio, para: vAna } })).status).toBe(403);
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: gerente, corpo: { de: vAna, para: vCaio } })).status).toBe(403);
-    expect((await t.chamar('GET', `/clientes/${c4}`, { sessao: adm })).corpo.vendedor_id).toBe(vCaio);
-    expect(t.eventos).toHaveLength(0);
-  });
-  it('RN-CORE-47: o administrador transfere entre quaisquer vendedores', async () => {
-    const { t, vAna, vCaio } = await cenario();
-    expect((await t.chamar('POST', '/carteira/transferir', { sessao: adm, corpo: { de: vCaio, para: vAna } })).status).toBe(200);
   });
 });
