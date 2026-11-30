@@ -21,7 +21,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -88,7 +88,7 @@ try {
 
   const portal = await novaPagina();
   await passo('(3) /config sem sessão do portal: volta a "/" sem fragmento, com e-mail e senha vazios, sem campo Empresa nem destino', async () => {
-    await portal.goto(`${BASE}/config`);
+    await portal.goto(`${BASE}${PORTAL}`);
     await portal.waitForURL((u) => new URL(u).pathname === '/');
     const v = await camposDoLogin(portal);
     exigir(v.email === '' && v.senha === '', 'e-mail e senha não vêm preenchidos');
@@ -102,15 +102,15 @@ try {
     await campo(portal, 'email').fill(sa.email);
     await portal.getByLabel('Senha', { exact: true }).fill(sa.senha);
     await portal.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await portal.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
+    await portal.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
     await portal.waitForLoadState('networkidle').catch(() => undefined);
-    exigir(caminho(portal).startsWith('/config'), `abriu ${caminho(portal)}`);
+    exigir(caminho(portal).startsWith(PORTAL), `abriu ${caminho(portal)}`);
     exigir((await portal.getByText('Boas-vindas ao Macuxi ERP').count()) === 0, 'abriu a tela do BKO');
     await print(portal, '02-portal-config-aberto.png');
   });
 
   await passo('(4a) Meu perfil do /config mostra o nome e o e-mail do superadmin da sessão (migração 0091, #1042)', async () => {
-    await portal.goto(`${BASE}/config/perfil`);
+    await portal.goto(`${BASE}${PORTAL}/perfil`);
     await portal.getByRole('heading', { name: 'Meu perfil', level: 1 }).waitFor({ timeout: 30_000 });
     const bloco = portal.getByRole('region', { name: 'Dados cadastrais' });
     const valorDe = async (rotulo) => (await bloco.locator('div', { has: portal.locator('dt', { hasText: new RegExp(`^${rotulo}$`) }) }).locator('dd').innerText()).trim();
@@ -121,9 +121,9 @@ try {
   });
 
   await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Situação "Ativo" e Último acesso preenchido', async () => {
-    await portal.goto(`${BASE}/config`);
-    await abrirItemDoMenu(portal, '/config/acesso'); // grupo Acesso > Usuários (acordeão, T-0140-B)
-    await portal.waitForURL((u) => new URL(u).pathname === '/config/acesso', { timeout: 30_000 });
+    await portal.goto(`${BASE}${PORTAL}`);
+    await abrirItemDoMenu(portal, `${PORTAL}/acesso`); // grupo Acesso > Usuários (acordeão, T-0140-B)
+    await portal.waitForURL((u) => new URL(u).pathname === `${PORTAL}/acesso`, { timeout: 30_000 });
     await portal.getByRole('heading', { name: /^Usuários/, level: 1 }).waitFor({ timeout: 30_000 }); // título da tela desde o #1091 (T-0140-B)
     exigir((await portal.getByText('Não foi possível carregar a equipe.').count()) === 0, 'a tela Acesso mostrou o erro de carga');
     const tabela = portal.locator('table');
