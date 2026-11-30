@@ -29,3 +29,4 @@
 2026-11-30 — T-0147 — padrão de cadastro: Editar + Ações ▾ + + Novo + Duplicar (#1109), janela (#1118, #1119) e marca (#1117, #1121); corretor rodadas 1 a 3; quadro e status atualizados
 2026-11-30 — T-0151 — tarefa criada (texto literal do Alexandre, RN-CORE-43..46 e RN-CAD-21..22 reservadas, ordem por dono); desenho com o engenheiro-software
 2026-11-30 — T-0151 — H3/H4/H5 registradas na tarefa e no doc 03 (RN-CORE-43 a 47, RN-CAD-21 e 22, matriz com supervisor e administrativo)
+2026-11-30 — T-0153 — tarefa aberta (sino e rodapé legal), item tirado do backlog, quadro atualizado
