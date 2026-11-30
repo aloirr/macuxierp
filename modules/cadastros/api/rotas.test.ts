@@ -823,3 +823,92 @@ describe('RN-CAD-09 nas rotas: classe da forma', () => {
   });
 });
 
+
+describe('T-0150: filtro ids nas listas (RF-CAD-01, RF-CAD-04, RF-CAD-07)', () => {
+  async function produtos(t: ReturnType<typeof montar>, n: number) {
+    t.repos.oficiais.ncms.add('22021000');
+    const ids: string[] = [];
+    for (let i = 1; i <= n; i += 1) {
+      const r = await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido({ codigo: `P${i}`, descricao: `Produto ${i}` }) });
+      expect(r.status).toBe(201);
+      ids.push(r.corpo.id as string);
+    }
+    return ids;
+  }
+  const idsDe = (r: { corpo: { itens: { id: string }[] } }) => r.corpo.itens.map((i) => i.id).sort();
+
+  it('produtos: ids traz só os pedidos, inclusive o inativo, e ignora o que não existe', async () => {
+    const t = montar();
+    const [a, b, c] = await produtos(t, 3);
+    await t.chamar('DELETE', `/produtos/${b}`, { sessao: adm });
+    const inexistente = randomUUID();
+    const r = await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: `${a},${b},${inexistente}`, limite: '100' } });
+    expect(r.status).toBe(200);
+    expect(idsDe(r)).toEqual([a, b].sort());
+    expect(r.corpo.itens.find((p: { id: string }) => p.id === b)).toMatchObject({ inativo: true, descricao: 'Produto 2' });
+    expect(r.corpo.itens.map((p: { id: string }) => p.id)).not.toContain(c);
+    // sem ids, o comportamento de antes: o inativo fica de fora
+    expect(idsDe(await t.chamar('GET', '/produtos', { sessao: adm }))).toEqual([a, c].sort());
+  });
+  it('produtos: ids repetido é deduplicado; inativos=false não esconde o inativo pedido por id', async () => {
+    const t = montar();
+    const [a, b] = await produtos(t, 2);
+    await t.chamar('DELETE', `/produtos/${a}`, { sessao: adm });
+    const r = await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: `${a},${String(a).toUpperCase()},${b}`, inativos: 'false' } });
+    expect(r.corpo.itens).toHaveLength(2);
+    expect(idsDe(r)).toEqual([a, b].sort());
+  });
+  it('produtos: ids combina com busca por E', async () => {
+    const t = montar();
+    const [a, b, c] = await produtos(t, 3);
+    const r = await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: `${a},${b}`, busca: 'Produto 2' } });
+    expect(idsDe(r)).toEqual([b]);
+    expect(c).toBeDefined();
+  });
+  it('produtos: ids com paginação por cursor', async () => {
+    const t = montar();
+    const todos = (await produtos(t, 3)).sort();
+    const p1 = await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: todos.join(','), limite: '2' } });
+    expect(p1.corpo.itens.map((i: { id: string }) => i.id)).toEqual(todos.slice(0, 2));
+    const p2 = await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: todos.join(','), limite: '2', cursor: p1.corpo.proximo_cursor } });
+    expect(p2.corpo).toMatchObject({ itens: [{ id: todos[2] }], proximo_cursor: null });
+  });
+  it('produtos: o custo continua oculto ao perfil sem edição, também no filtro ids', async () => {
+    const t = montar();
+    const a = (await produtos(t, 1))[0] as string;
+    const r = await t.chamar('GET', '/produtos', { sessao: sessaoDe('leitura'), consulta: { ids: a } });
+    expect(r.corpo.itens[0]).toMatchObject({ id: a, custo_centavos: null });
+  });
+  it('ids inválido, vazio ou acima de 100 é 400 VALIDACAO com o campo ids, em qualquer lista de cadastro', async () => {
+    const t = montar();
+    const cem1 = Array.from({ length: 101 }, () => randomUUID()).join(',');
+    for (const rota of ['/produtos', '/clientes', '/vendedores', '/filiais', '/tabelas-preco', '/condicoes-pagamento']) {
+      for (const ids of ['nao-e-uuid', `${randomUUID()},xyz`, '', cem1]) {
+        const r = await t.chamar('GET', rota, { sessao: adm, consulta: { ids } });
+        expect(r, `${rota} ids=${ids.slice(0, 12)}`).toMatchObject({ status: 400, corpo: { codigo: 'VALIDACAO', campos: { ids: expect.any(Array) } } });
+      }
+    }
+    expect((await t.chamar('GET', '/produtos', { sessao: adm, consulta: { ids: Array.from({ length: 100 }, () => randomUUID()).join(',') } })).status).toBe(200);
+  });
+  it('vendedores: ids traz só os pedidos', async () => {
+    const t = montar();
+    const f = await comFilial(t);
+    const v1 = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: f } })).corpo.id as string;
+    const v2 = (await t.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: f } })).corpo.id as string;
+    expect(idsDe(await t.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: v2 } }))).toEqual([v2]);
+    expect(idsDe(await t.chamar('GET', '/vendedores', { sessao: gerente, consulta: { ids: `${v1},${v2}` } }))).toEqual([v1, v2].sort());
+  });
+  it('RF-CAD-07: clientes com ids respeita a carteira do vendedor (cliente de outro vendedor não volta)', async () => {
+    const f = montar();
+    const filial = await comFilial(f);
+    const uA = '33333333-3333-4333-8333-333333333333';
+    const vA = (await f.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V1', nome: 'Ana', filial_id: filial, usuario_id: uA } })).corpo.id as string;
+    const vB = (await f.chamar('POST', '/vendedores', { sessao: gerente, corpo: { codigo: 'V2', nome: 'Beto', filial_id: filial } })).corpo.id as string;
+    const cA = (await f.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(filial, { vendedor_id: vA }) })).corpo.id as string;
+    const cB = (await f.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(filial, { documento: CNPJ_A, vendedor_id: vB, razao_social: 'Outro Cliente' }) })).corpo.id as string;
+    const eu = sessaoDe('vendedor', uA);
+    expect(idsDe(await f.chamar('GET', '/clientes', { sessao: eu, consulta: { ids: `${cA},${cB}` } }))).toEqual([cA]);
+    expect(idsDe(await f.chamar('GET', '/clientes', { sessao: eu, consulta: { ids: cB } }))).toEqual([]);
+    expect(idsDe(await f.chamar('GET', '/clientes', { sessao: gerente, consulta: { ids: `${cA},${cB}` } }))).toEqual([cA, cB].sort());
+  });
+});
