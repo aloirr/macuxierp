@@ -39,6 +39,18 @@ export const PAINEIS_PARAMETROS_PEDIDO: readonly DescritorPainel[] = [
         passo: 1,
         valorPadrao: 'o contador atual',
       },
+      {
+        chave: 'frete_modalidade_padrao',
+        tipo: 'selecao',
+        rotulo: 'Frete padrão',
+        ajuda: 'Modalidade do frete quando o pedido não informa (RN-PED-10). Só a modalidade; o frete não entra no total.',
+        colunas: 6,
+        opcoes: [
+          { valor: 'CIF', rotulo: 'CIF (por conta do emitente)' },
+          { valor: 'FOB', rotulo: 'FOB (por conta do destinatário)' },
+        ],
+        valorPadrao: 'CIF',
+      },
     ],
   },
 ];

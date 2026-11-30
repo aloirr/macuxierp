@@ -69,6 +69,13 @@ export const pedidoManual = (sobre: Partial<PedidoManualEntrada> = {}): PedidoMa
   endereco_entrega_id: null,
   observacao: null,
   itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }],
+  tabela_preco_id: null,
+  frete_modalidade: null,
+  desconto_pct_bp: 0,
+  acrescimo_pct_bp: 0,
+  desconto_valor_centavos: 0,
+  acrescimo_valor_centavos: 0,
+  ajuste_em: null,
   ...sobre,
 });
 

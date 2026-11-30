@@ -13,6 +13,6 @@ describe('painel de parâmetros do pedido (T-0152, RN-PED-08)', () => {
     expect(painel?.campos.map((c) => c.chave).sort()).toEqual(Object.keys(ParametrosVendasEPedido.shape).sort());
   });
   it('o padrão do contrato é o comportamento de hoje: sem prefixo e número inicial 1 (o contador manda)', () => {
-    expect(ParametrosVendasEPedido.parse({})).toEqual({ prefixo: '', numero_inicial: 1 });
+    expect(ParametrosVendasEPedido.parse({})).toEqual({ prefixo: '', numero_inicial: 1, frete_modalidade_padrao: 'CIF' });
   });
 });
