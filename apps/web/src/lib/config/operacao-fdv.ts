@@ -43,10 +43,20 @@ export const tomDoMotivoDoLog = (motivo: LogCadastroFdvPlataforma['motivo']): 'e
 
 // ---- Rótulos em português dos erros por linha (o CSV leva os códigos crus: `csvErrosLog`) ----
 
-/** Código e campo humanizados de forma genérica (sublinhado vira espaço, inicial maiúscula), sem dicionário: o rótulo curto por código virá dos contracts. */
+/** Palavras que o humanizado deve acentuar (os códigos e campos do Hub vêm sem acento) ou escrever em sigla; o resto cai no humanizado. */
+const PALAVRAS: Readonly<Record<string, string>> = {
+  invalido: 'inválido', invalida: 'inválida', obrigatorio: 'obrigatório', obrigatoria: 'obrigatória', referencia: 'referência', preco: 'preço', precos: 'preços',
+  razao: 'razão', descricao: 'descrição', codigo: 'código', endereco: 'endereço', enderecos: 'endereços', numero: 'número', municipio: 'município',
+  condicao: 'condição', condicoes: 'condições', inscricao: 'inscrição', nao: 'não', unico: 'único', duplicado: 'duplicado', negativo: 'negativo',
+  cnpj: 'CNPJ', cpf: 'CPF', ncm: 'NCM', cest: 'CEST', cfop: 'CFOP', cep: 'CEP', uf: 'UF', ie: 'IE', ean: 'EAN', gtin: 'GTIN',
+};
+
+/** Código e campo humanizados (sublinhado vira espaço, inicial maiúscula) com as palavras acentuadas por `PALAVRAS`. */
 const legivel = (t: string): string => {
   const x = t.replace(/[_.[\]]+/g, ' ').trim();
-  return x === '' ? t : x.charAt(0).toUpperCase() + x.slice(1);
+  if (x === '') return t;
+  const palavras = x.split(/\s+/).map((p) => PALAVRAS[p.toLowerCase()] ?? p).join(' ');
+  return palavras.charAt(0).toUpperCase() + palavras.slice(1);
 };
 export const rotuloDoCodigoErro = (codigo: string): string => legivel(codigo);
 export const rotuloDoCampoErro = (campo: string | null): string => (campo === null ? '—' : legivel(campo));

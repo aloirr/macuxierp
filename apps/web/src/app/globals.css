@@ -341,8 +341,26 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .corpo-log .selo, .corpo-log td span { white-space: normal; }
 }
 .resumo-log { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.rodape-log { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; }
+/* O rodapé da janela (ui) é um flex que junta os filhos; a barra do log ocupa a largura toda para o "Voltar ao log" ficar à esquerda e o Fechar à direita. */
+.rodape-log { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; }
 .rodape-log .botao-esquerda { margin-right: auto; }
+.rodape-log .botao-direita { margin-left: auto; }
+@media (max-width: 640px) {
+  /* celular: os botões dividem a linha; o que não cabe desce inteiro, sem Fechar sozinho e torto */
+  .rodape-log > * { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  /* um cartão por envio, com o "Ver erros" dentro: a tabela de lotes não rola nem corta a coluna Ações (a ordem das colunas está presa por log-cadastro.test.tsx) */
+  .corpo-log .tabela-lotes-log { overflow: visible; background: none; }
+  .corpo-log .tabela-lotes-log table, .corpo-log .tabela-lotes-log tbody { display: block; width: 100%; min-width: 0; }
+  .corpo-log .tabela-lotes-log thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .corpo-log .tabela-lotes-log tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; margin: 0 0 8px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; background: var(--mx-cor-branco) !important; }
+  .corpo-log .tabela-lotes-log td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: var(--mx-tamanho-texto) !important; background: none !important; }
+  .corpo-log .tabela-lotes-log td::before { display: block; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
+  .corpo-log .tabela-lotes-log td:nth-child(3)::before { content: 'Registros'; }
+  .corpo-log .tabela-lotes-log td:nth-child(4)::before { content: 'Aceitos'; }
+  .corpo-log .tabela-lotes-log td:nth-child(5)::before { content: 'Com erro'; }
+  .corpo-log .tabela-lotes-log td:nth-child(6) { grid-column: 1 / -1; }
+  .corpo-log .tabela-lotes-log td:nth-child(6):empty { display: none; }
+}
 
 /* Aba Cargas do /config (T-0058): só tokens. Linha = número, nome, situação, Modelo, Importar. */
 .lista-cargas { list-style: none; margin: 0; padding: 0; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 10px; }
@@ -544,7 +562,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .cartao-ligacao .tabela-dados th:nth-child(3), .cartao-ligacao .tabela-dados td:nth-child(3) { display: none; }
 .cartao-ligacao .tabela-dados .carga-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); font-weight: var(--mx-peso-normal); margin-top: 2px; }
 .cartao-ligacao .tabela-dados table { min-width: 0; }
-.casca-plataforma .bloco.ligacao, .casca-plataforma .bloco.envios-recentes { border: 0; padding: 0; background: none; }
+.casca-plataforma .bloco.ligacao, .casca-plataforma .bloco.envios-recentes, .casca-plataforma .bloco.cadastros-fdv { border: 0; padding: 0; background: none; }
 
 /* Regras fiscais (T-0127): cartões da consulta "Qual regra vale" abaixo da lista; o espaço entre rótulo e campo é o do `.campo span` (o mesmo dos filtros). */
 .cartao-consulta { margin: 16px 0 0; padding: 12px 16px 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; background: var(--mx-cor-branco); }

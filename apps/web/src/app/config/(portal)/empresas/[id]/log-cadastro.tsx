@@ -48,7 +48,7 @@ export function CorpoLog({ log, fuso, entidade, aoVerErros }: { log: LogCadastro
         ? <p className="faixa-erro" role="alert">{TEXTO_MOTIVO_FDV[log.motivo]}</p>
         : <p className="faixa-aviso" role="status">{TEXTO_MOTIVO_FDV[log.motivo]}</p>)}
       <h3>Envios recentes</h3>
-      {log.envios.length === 0 ? <p className="apoio">Nenhum envio ainda.</p> : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colEnvios} linhas={log.envios} chaveLinha={(e) => e.id ?? `${e.em}|${e.origem}`} legenda="Envios recentes" /></div>}
+      {log.envios.length === 0 ? <p className="apoio">Nenhum envio ainda.</p> : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log"><TabelaDensa colunas={colEnvios} linhas={log.envios} chaveLinha={(e) => e.id ?? `${e.em}|${e.origem}`} legenda="Envios recentes" /></div>}
       <h3>Erros abertos: {log.total_erros}</h3>
       {log.erros.length === 0 ? (log.total_erros === 0 ? <p className="apoio">Nenhum erro aberto.</p> : null) : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colErros} linhas={log.erros} chaveLinha={(e) => `${e.codigo}|${e.campo ?? ''}`} legenda="Erros por código e campo" /></div>}
       {naoListados > 0 && <p className="apoio">Mais {naoListados} {naoListados === 1 ? 'erro não aparece' : 'erros não aparecem'} aqui.</p>}
@@ -90,7 +90,7 @@ export function RodapeLog({ log, entidade, aoFechar }: { log: LogCadastroFdvPlat
     <div className="rodape-log">
       <a className="mx-botao-secundario" href={CAMINHO_BKO_INTEGRACAO_FDV}>Abrir no BKO da empresa</a>
       {log && log.erros.length > 0 && <button type="button" className="mx-botao-secundario" onClick={() => salvarCsv(csvErrosLog(log), nomeCsvErrosFdv(entidade))}>Baixar erros (.csv)</button>}
-      <button type="button" className="mx-botao" onClick={aoFechar}>Fechar</button>
+      <button type="button" className="mx-botao botao-direita" onClick={aoFechar}>Fechar</button>
     </div>
   );
 }
@@ -100,7 +100,7 @@ export function RodapeErrosLote({ aoVoltar, aoFechar }: { aoVoltar: () => void; 
   return (
     <div className="rodape-log">
       <button type="button" className="mx-botao-secundario botao-esquerda" onClick={aoVoltar}>← Voltar ao log</button>
-      <button type="button" className="mx-botao" onClick={aoFechar}>Fechar</button>
+      <button type="button" className="mx-botao botao-direita" onClick={aoFechar}>Fechar</button>
     </div>
   );
 }

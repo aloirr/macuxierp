@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrosLoteFdvPlataforma, LogCadastroFdvPlataforma } from '@macuxierp/platform-sdk';
@@ -44,9 +46,9 @@ describe('Visualizar log do /config (T-0086, T-0145a)', () => {
   });
   it('código e campo humanizados de forma genérica; os códigos crus (cnpj_invalido, razao_social) ficam só no CSV', () => {
     const h = renderToStaticMarkup(<CorpoLog log={log({ erros: [{ codigo: 'cnpj_invalido', campo: 'documento', quantidade: 3 }, { codigo: 'campo_obrigatorio', campo: 'razao_social', quantidade: 1 }] })} fuso="America/Manaus" entidade="cliente" />);
-    expect(h).toContain('Cnpj invalido');
+    expect(h).toContain('CNPJ inválido');
     expect(h).toContain('Documento');
-    expect(h).toContain('Razao social');
+    expect(h).toContain('Razão social');
     expect(h).not.toContain('cnpj_invalido');
     expect(h).not.toContain('razao_social');
     expect(h).not.toContain('class="codigo"');
@@ -54,10 +56,18 @@ describe('Visualizar log do /config (T-0086, T-0145a)', () => {
     expect(csv).toContain('cnpj_invalido;documento;3');
   });
   it('código e campo aparecem legíveis, sem sublinhado', () => {
-    expect(rotuloDoCodigoErro('ncm_ausente')).toBe('Ncm ausente');
+    expect(rotuloDoCodigoErro('ncm_ausente')).toBe('NCM ausente');
     expect(rotuloDoCodigoErro('limite_estourado')).toBe('Limite estourado');
     expect(rotuloDoCampoErro(null)).toBe('—');
-    expect(rotuloDoCampoErro('itens[0].ncm')).toBe('Itens 0 ncm');
+    expect(rotuloDoCampoErro('itens[0].ncm')).toBe('Itens 0 NCM');
+  });
+  it('os rótulos saem acentuados (campo inválido, campo obrigatório, referência ausente, preço) e o que não está no mapa cai no humanizado', () => {
+    expect(rotuloDoCodigoErro('campo_invalido')).toBe('Campo inválido');
+    expect(rotuloDoCodigoErro('campo_obrigatorio')).toBe('Campo obrigatório');
+    expect(rotuloDoCodigoErro('referencia_ausente')).toBe('Referência ausente');
+    expect(rotuloDoCampoErro('preco')).toBe('Preço');
+    expect(rotuloDoCampoErro('descricao')).toBe('Descrição');
+    expect(rotuloDoCodigoErro('algo_novo_do_hub')).toBe('Algo novo do hub');
   });
   it('só contagens e rótulos; envios com origem e situação em texto', () => {
     const h = renderToStaticMarkup(<CorpoLog log={log()} fuso="America/Manaus" entidade="cliente" />);
@@ -131,7 +141,7 @@ describe('"Ver erros" na mesma janela (T-0145a)', () => {
     expect(h).toContain('Lote de 24/11/2026 15:00');
     expect(h).toContain('100 registros · 4 com erro');
     expect([...h.matchAll(/<th [^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['Registro', 'Campo', 'Erro']);
-    for (const t of ['***1234', 'CLI-0007', 'Documento', 'Razao social', 'Cnpj invalido', 'Campo obrigatorio']) expect(h).toContain(t);
+    for (const t of ['***1234', 'CLI-0007', 'Documento', 'Razão social', 'CNPJ inválido', 'Campo obrigatório']) expect(h).toContain(t);
     expect(h).not.toContain('cnpj_invalido');
     expect(h).not.toContain('razao_social');
     expect(h).toContain('class="tabela-rolavel');
@@ -154,6 +164,14 @@ describe('"Ver erros" na mesma janela (T-0145a)', () => {
     const h = renderToStaticMarkup(<RodapeErrosLote aoVoltar={() => undefined} aoFechar={() => undefined} />);
     expect(h).toMatch(/<div class="rodape-log"><button[^>]*botao-esquerda[^>]*>← Voltar ao log<\/button><button[^>]*>Fechar<\/button><\/div>/);
     expect(h).not.toMatch(/Baixar|BKO/);
+  });
+  it('CSS: o rodapé ocupa a largura (Voltar à esquerda, Fechar à direita) e no celular cada envio vira um cartão com o "Ver erros" dentro', () => {
+    const css = readFileSync(join(__dirname, '../../../../globals.css'), 'utf8');
+    expect(css).toMatch(/\.rodape-log \{[^}]*flex: 1 1 100%;/);
+    expect(css).toMatch(/\.rodape-log \.botao-direita \{ margin-left: auto; \}/);
+    expect(css).toMatch(/\.tabela-lotes-log tr \{ display: grid;/);
+    expect(css).toMatch(/\.tabela-lotes-log td:nth-child\(6\) \{ grid-column: 1 \/ -1; \}/);
+    expect(css).toMatch(/\.casca-plataforma \.bloco\.cadastros-fdv \{ border: 0;/);
   });
   it('o contrato recusa nome e valor de campo: só registro, código e campo', () => {
     expect(Object.keys(erros().erros[0]!).sort()).toEqual(['campo', 'codigo', 'registro']);
