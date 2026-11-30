@@ -12,7 +12,7 @@
 1. **Toda tela de cadastro abre na lista.** Nunca no formulário vazio. Tabela com as colunas que identificam o registro; busca (filtros na URL) acima da tabela.
 2. **No fim da linha**, uma coluna só de ações (cabeçalho visualmente vazio, "Ações" só para leitor de tela): **"Editar"** à vista (a principal do `MenuAcoes`) e **"Ações ▾"** com **Duplicar** e **Excluir**. Excluir por último, depois do traço, em `erroTexto` (o rótulo diz "Excluir": não depende só da cor). Nada de segundo botão solto na linha. Cadastro com ações próprias (a árvore: `Incluir filho · Editar · Mover · Inativar/Excluir`) mantém o destrutivo por último e em `erroTexto`. O nome do registro deixa de ser link sublinhado; o clique na linha segue como atalho do Editar (já existe no `TabelaDensa`).
 3. **"+ Novo"** na barra do rodapé da página (fixa; regra 12 do CLAUDE.md), com **esse texto** em todas as telas (some "Novo cliente", "Nova filial", "Criar empresa"). A tela diz o que é pelo título. Fora do rodapé só ficam a busca e os links de linha.
-4. **Excluir de registro com movimento vira inativar** (RN-CAD-08). O diálogo explica ("tem pedidos ou notas; será inativado, não apagado"), o botão confirma "Inativar" e o registro sai das buscas novas. Sem movimento, apaga com `deleted_at`, respeitando o prazo fiscal de guarda. Item que não pode (ex.: tabela de preço padrão) vem desligado, com o motivo escrito (`desabilitado: 'texto'` do `MenuAcoes`).
+4. **Excluir de registro com movimento vira inativar** (RN-CAD-08). A linha da lista não traz se o registro tem movimento; por isso, **hoje** o diálogo do Excluir tem o botão **"Excluir ou inativar"** e o aviso **"Tem pedidos ou notas: será inativado, não apagado."**. A API decide: sem movimento, apaga com `deleted_at`, respeitando o prazo fiscal de guarda; com movimento, inativa, e o registro sai das buscas novas. **"Inativar" e "Excluir" separados, por movimento, só valem quando a API trouxer o dado** (campo de movimento na linha); até lá, vale o texto acima. Item que não pode (ex.: tabela de preço padrão) vem desligado, com o motivo escrito (`desabilitado: 'texto'` do `MenuAcoes`).
 5. **Duplicar só onde faz sentido.** Abre o formulário de novo, pré-preenchido, sem escrita nova na API. Campo único (código, CNPJ, e-mail) e campo fiscal de numeração ou ambiente nascem em branco. Onde não faz sentido, o item não aparece no menu e o motivo fica na tabela abaixo.
 6. **Formulário em abas** quando houver mais de 2 grupos de campos; até 2 grupos, uma página só, na grade de 12 colunas. Cada aba preenche a largura; aba com menos de 6 campos junta-se à vizinha. Aba ativa com sublinhado `solLaranja` de 3 px e `pesoAbaAtiva` 600 (não depende só da cor). Ações da página (Cancelar, Salvar) no rodapé, iguais em todas as abas.
 7. Tamanhos, grade e redundância: regra 11 do CLAUDE.md (MENOS É MAIS); tokens do `packages/ui`.
@@ -21,9 +21,9 @@
 ## Telas do ERP
 | Tela | Rota | Atingida | Duplicar | Observação |
 |---|---|---|---|---|
-| Clientes | `/cadastros/clientes` | sim | **sim** | Excluir com pedido vira Inativar |
+| Clientes | `/cadastros/clientes` | sim | **sim** | Excluir com pedido é inativado (diálogo "Excluir ou inativar", regra 4) |
 | Tabelas de preço | `/cadastros/tabelas-preco` | sim | **sim** | copia os itens; a tabela padrão não se exclui (item desligado com o motivo) |
-| Filiais | `/cadastros/filiais` | sim | **sim, campos limpos** | CNPJ, IE, série NF-e e ambiente fiscal em branco (numeração sem buraco; homologação e produção por filial); com nota, Inativar |
+| Filiais | `/cadastros/filiais` | sim | **sim, campos limpos** | CNPJ, IE, série NF-e e ambiente fiscal em branco (numeração sem buraco; homologação e produção por filial); com nota, é inativada (diálogo "Excluir ou inativar", regra 4) |
 | Condições de pagamento | `/cadastros/condicoes-pagamento` | sim | **sim** | código nasce vazio (único) |
 | Equipe e carteira | `/cadastros/equipe` | sim | **não** | vendedor é pessoa, com código e carteira; no menu entra "Transferir carteira" (origem já escolhida) em vez de Duplicar, e sai do rodapé (**proposta ao modulo-cadastros**, a confirmar) |
 | Usuários (BKO) | `/core/usuarios` | sim | **não** | pessoa: e-mail único, senha provisória e perfil próprios; Editar passa de dentro do menu para à vista; menu: Redefinir senha, Inativar/Reativar, Excluir (RN-CORE-17) |
@@ -46,3 +46,7 @@ Permissão e licença do módulo valem em cada item (a ação some sem a permiss
 
 ## Para virar tarefa
 Ordem da T-0147: engenheiro-apps (lista genérica e `/config`), modulo-cadastros, modulo-core, modulo-fiscal (descritores e testes), testes, corretor-redundancias, engenheiro-software. A marca (`design-de-marca`) valida o sublinhado laranja da aba ativa.
+
+## Notas em andamento (30/11/2026, sem reescrever a tabela)
+- **Equipe e carteira** (`/cadastros/equipe`): decisão do Alexandre em curso para virar **Acesso > Usuários, com a aba Carteira**. Sem investir mais nessa tela; a linha da tabela acima fica como está até a decisão fechar.
+- **/config**: a tela muda de lugar (simulação em curso). As linhas "Empresas (/config)" e "Usuários (/config)" valem como estão e serão revistas depois da simulação.
