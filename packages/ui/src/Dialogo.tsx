@@ -119,7 +119,7 @@ export function Dialogo({ titulo, aoFechar, rodape, children, descricaoId, aviso
 
   return (
     <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center' }} data-fundo-dialogo>
-      <div aria-hidden="true" onClick={aoFechar} style={{ position: 'absolute', inset: 0, background: cor('grafite'), opacity: 0.55 }} />
+      <div aria-hidden="true" onClick={aoFechar} style={{ position: 'absolute', inset: 0, background: 'var(--mx-cor-veu)' }} />
       <div
         ref={raiz}
         role="dialog"

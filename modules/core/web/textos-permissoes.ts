@@ -1,7 +1,10 @@
 /** Nome em português de cada ação da matriz de permissões (RN-CORE-09); a tela nunca mostra o código cru (`carga.executar`). */
 import type { Acao } from '@macuxierp/platform-sdk';
 
-export const ROTULO_ACAO: Readonly<Record<Acao, string>> = {
+/** Ações de parâmetros por seção (ADR 0026, T-0152) que o SDK passa a ter; o rótulo entra antes para o mapa não quebrar quando a matriz crescer. Some da união quando o SDK as declarar (a união deduplica). */
+type AcaoDeParametroPrevista = 'cadastros.parametro.gerir' | 'pedido.parametro.gerir' | 'faturamento.parametro.gerir' | 'integracao-fdv.parametro.gerir';
+
+export const ROTULO_ACAO: Readonly<Record<Acao | AcaoDeParametroPrevista, string>> = {
   'core.empresa.ver': 'Ver a empresa',
   'core.empresa.editar': 'Editar a empresa',
   'core.usuario.gerir': 'Gerir usuários',
@@ -39,6 +42,10 @@ export const ROTULO_ACAO: Readonly<Record<Acao, string>> = {
   'faturamento.titulo.baixar': 'Baixar títulos',
   'faturamento.configurar': 'Configurar o faturamento da filial',
   'integracao-fdv.ver': 'Ver a integração com o FDV',
+  'cadastros.parametro.gerir': 'Gerir parâmetros de cadastros',
+  'pedido.parametro.gerir': 'Gerir parâmetros do pedido',
+  'faturamento.parametro.gerir': 'Gerir parâmetros do faturamento',
+  'integracao-fdv.parametro.gerir': 'Gerir parâmetros da integração',
 };
 
 /** Nome da ação; a desconhecida (módulo novo ainda sem texto) sai como veio. */

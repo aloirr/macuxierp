@@ -79,9 +79,18 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     expect(ROTULOS_PERFIL.analista_implantacao).toBe('Analista de implantação');
   });
 
-  it('integração FDV (T-0011, T-0056): no BKO só ver (administrador, gerente e leitura); a escrita é do portal (ADR 0013)', () => {
+  it('integração FDV (T-0011, T-0056): no BKO ver (administrador, gerente e leitura) e os parâmetros do tenant (ADR 0026); o resto da escrita é do portal (ADR 0013)', () => {
     expect(quem('integracao-fdv.ver')).toEqual(['administrador', 'gerente', 'leitura']);
-    expect(Object.keys(PERMISSOES).filter((a) => a.startsWith('integracao-fdv.'))).toEqual(['integracao-fdv.ver']);
+    expect(Object.keys(PERMISSOES).filter((a) => a.startsWith('integracao-fdv.'))).toEqual(['integracao-fdv.ver', 'integracao-fdv.parametro.gerir']);
+  });
+
+  it('parâmetros por seção (ADR 0026, T-0152): uma ação `<módulo>.parametro.gerir` por módulo dono, só o administrador', () => {
+    const acoes = ['core.parametro.gerir', 'cadastros.parametro.gerir', 'pedido.parametro.gerir', 'faturamento.parametro.gerir', 'integracao-fdv.parametro.gerir'] as const;
+    expect((Object.keys(PERMISSOES) as Acao[]).filter((a) => a.endsWith('.parametro.gerir')).sort()).toEqual([...acoes].sort());
+    for (const a of acoes) {
+      expect(quem(a), a).toEqual(['administrador']);
+      expect(`${moduloDaAcao(a)}.parametro.gerir`).toBe(a);
+    }
   });
 
   it('toda ação começa com um módulo conhecido e só lista perfis da RN-CORE-01', () => {

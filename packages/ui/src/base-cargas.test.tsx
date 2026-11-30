@@ -57,9 +57,16 @@ describe('Dialogo', () => {
     expect(h).toContain('aria-describedby="desc"');
     expect(h).toContain('<h2');
     expect(h).toContain('Importar');
-    expect(h).toContain('opacity:0.55');
     expect(h).toContain('justify-content:flex-end');
     expect(h).toContain('Fechar');
+  });
+  it('véu do diálogo simples é o token único --mx-cor-veu (grafite a 45%), sem opacidade própria (T-0152)', () => {
+    const h = renderToStaticMarkup(<Dialogo titulo="T" aoFechar={() => {}}>x</Dialogo>);
+    const veu = /<div aria-hidden="true" style="([^"]*)"/.exec(h)?.[1] ?? '';
+    expect(veu).toContain('background:var(--mx-cor-veu)');
+    expect(veu).not.toContain('opacity');
+    expect(h).not.toContain('opacity:0.55');
+    expect(h).not.toMatch(/background:var\(--mx-cor-grafite\)/);
   });
   it('painel com o canto do cartão (8 px, medidas.cantoCartao)', () => {
     const h = renderToStaticMarkup(<Dialogo titulo="T" aoFechar={() => {}}>x</Dialogo>);
