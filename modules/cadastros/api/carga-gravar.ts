@@ -68,6 +68,8 @@ export async function aplicarIrmasDaForma(f: FormaDoLote, st: Estado): Promise<{
  */
 export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], rel: DestinoErros): Promise<void> {
   const { c, r } = st;
+  // ADR 0025 §1.4: o gatilho da 0098 grava a origem da troca de vendedor do cliente (carga de CSV ou entrada do Hub); só a carga leva o autor.
+  if (st.gravar && st.origemCarteira) await r.carteira.posicionar({ origem: st.origemCarteira, autor: st.origemCarteira === 'carga' ? c.sessao.usuario_id : undefined });
   for (const entidade of ENTIDADES_CARGA) {
     const a = itens.find((x) => x.entidade === entidade);
     if (!a) continue;

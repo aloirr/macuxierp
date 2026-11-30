@@ -2,6 +2,7 @@ export * from './violacao';
 export * from './fuso';
 export * from './estados';
 export * from './nota';
+export * from './hierarquia';
 export * from './itens-emissao';
 export * from './retorno';
 export * from './destinatario';

@@ -38,6 +38,7 @@ const TABELAS = [
   'cursor_entidade',
   'lote_envio',
   'lote_erro',
+  'parametro', // 0100 (T-0152)
   'pedido_recebido',
   'reconciliacao',
   'referencia',
@@ -57,6 +58,7 @@ const PRIVILEGIOS: Record<TabelaIntegracao, Record<(typeof PAPEIS_APP)[number], 
   cursor_entidade: { macuxierp_app: 'SI', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
   lote_envio: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
   lote_erro: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
+  parametro: { macuxierp_app: 'SIU', macuxierp_worker: 'S', macuxierp_leitura: 'S' }, // 0100 (T-0152)
   pedido_recebido: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
   reconciliacao: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
   referencia: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
@@ -103,7 +105,12 @@ const LEITURA_CLIENTE_RECEBIDO = [
 
 const COLUNAS: { papel: string; tabela: TabelaIntegracao; acao: string; colunas: string[] }[] = [
   { papel: 'macuxierp_app', tabela: 'cliente_recebido', acao: 'SELECT', colunas: LEITURA_CLIENTE_RECEBIDO },
-  { papel: 'macuxierp_leitura', tabela: 'cliente_recebido', acao: 'SELECT', colunas: LEITURA_CLIENTE_RECEBIDO },
+  {
+    papel: 'macuxierp_leitura',
+    tabela: 'cliente_recebido',
+    acao: 'SELECT',
+    colunas: LEITURA_CLIENTE_RECEBIDO,
+  },
   {
     papel: 'macuxierp_worker',
     tabela: 'cliente_recebido',
@@ -221,7 +228,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — integracao_fdv (T-0010)', (
 
   afterAll(() => banco?.remover());
 
-  it('tem exatamente as treze tabelas (dez da 0007, conflito_chave da 0015, cliente_recebido e cliente_retorno da 0057)', () => {
+  it('tem exatamente as catorze tabelas (dez da 0007, conflito_chave da 0015, cliente_recebido e cliente_retorno da 0057, parametro da 0100)', () => {
     const linhas = consultar<{ t: string }>(
       banco.conexao,
       `SELECT k.relname AS t FROM pg_class k JOIN pg_namespace n ON n.oid = k.relnamespace
@@ -327,13 +334,14 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — integracao_fdv (T-0010)', (
       ).map((l) => l.c);
       expect({ papel, tabela, acao, colunas: obtidas }).toEqual({ papel, tabela, acao, colunas });
     }
-    // Nenhuma outra coluna gravável pelo app fora da matriz (referencia, lote, erro, pedido, retorno, etc.).
+    // Nenhuma outra coluna gravável pelo app fora da matriz (referencia, lote, erro, pedido, retorno, etc.); o parametro
+    // (0100) é gravável inteiro pelo app, como nos outros schemas.
     const [r] = consultar<{ n: number }>(
       banco.conexao,
       `SELECT count(*)::int AS n FROM pg_attribute a JOIN pg_class k ON k.oid = a.attrelid
          JOIN pg_namespace n ON n.oid = k.relnamespace
        WHERE n.nspname = 'integracao_fdv' AND k.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
-         AND k.relname NOT IN ('conflito_chave', 'credencial', 'cursor_entidade', 'registro_publicado', 'sinal')
+         AND k.relname NOT IN ('conflito_chave', 'credencial', 'cursor_entidade', 'parametro', 'registro_publicado', 'sinal')
          AND has_column_privilege('macuxierp_app', a.attrelid, a.attnum, 'UPDATE')`,
     );
     expect(r?.n).toBe(0);

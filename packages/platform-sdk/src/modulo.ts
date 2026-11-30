@@ -11,9 +11,10 @@ export type ModuloId = (typeof MODULOS)[number];
 /**
  * Perfis do ERP (docs/produto/03, RN-CORE-01). `analista_implantacao` (RN-CORE-09, v0.3.0): só a consulta dos
  * cadastros (a carga saiu na T-0058, decisão do PO). O CHECK de `plataforma.usuario.perfil` só aceita o valor depois
- * da migração 0033 (ADR 0012).
+ * da migração 0033 (ADR 0012). `supervisor` e `administrativo` (ADR 0025, T-0151): o CHECK do banco só os aceita depois
+ * da migração da hierarquia (banco-dados).
  */
-export const PERFIS_V1 = ['administrador', 'gerente', 'faturista', 'fiscal', 'vendedor', 'leitura'] as const;
+export const PERFIS_V1 = ['administrador', 'gerente', 'supervisor', 'faturista', 'fiscal', 'administrativo', 'vendedor', 'leitura'] as const;
 export const PERFIS = [...PERFIS_V1, 'analista_implantacao'] as const;
 export type Perfil = (typeof PERFIS)[number];
 
@@ -21,8 +22,10 @@ export type Perfil = (typeof PERFIS)[number];
 export const ROTULOS_PERFIL: Readonly<Record<Perfil, string>> = Object.freeze({
   administrador: 'Administrador',
   gerente: 'Gerente',
+  supervisor: 'Supervisor',
   faturista: 'Faturista',
   fiscal: 'Fiscal',
+  administrativo: 'Administrativo',
   vendedor: 'Vendedor',
   leitura: 'Leitura',
   analista_implantacao: 'Analista de implantação',

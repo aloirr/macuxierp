@@ -104,6 +104,28 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
     expect((await admin('SELECT acao FROM plataforma.auditoria WHERE entidade_id = $1', [id]))).toEqual([{ acao: 'pedido.lancar' }]);
   });
 
+  it('RN-CAD-22: o retrato supervisor/gerente/hierarquia_em é gravado na criação e regravado só na troca de vendedor em análise (0099)', async () => {
+    const SUP = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    const GER = 'aaaaaaaa-0000-4000-8000-00000000000b';
+    const SUP2 = 'bbbbbbbb-0000-4000-8000-00000000000a';
+    const GER2 = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const trio = new Map<string, string[]>([[IDS.usuarioVendedor, [SUP, GER]], [IDS.usuarioOutroVendedor, [SUP2, GER2]]]);
+    const sv = criarServico({
+      ...deps,
+      hierarquia: {
+        hierarquiaDe: async (u) => ({ usuario_id: u, perfil: 'vendedor', superior_id: trio.get(u)?.[0] ?? null, supervisor_id: trio.get(u)?.[0] ?? null, gerente_id: trio.get(u)?.[1] ?? null }),
+        subordinados: async () => [], resumos: async () => [], garantirVendedorSemAcesso: async () => undefined,
+      },
+    });
+    const sobre = { condicao_pagamento_id: null, vendedor_id: IDS.vendedor };
+    const C = await criarTenant(efemero.admin, 'empresa-hierarquia', ['pedido']); // tenant próprio: não gasta número dos outros testes
+    const r = await lancar(C, pedidoManual(sobre), sv);
+    expect((await admin('SELECT supervisor_id, gerente_id, hierarquia_em IS NOT NULL AS em FROM pedido.pedido WHERE id = $1', [r.pedido.id]))[0]).toEqual({ supervisor_id: SUP, gerente_id: GER, em: true });
+    expect(r.pedido).toMatchObject({ supervisor_id: SUP, gerente_id: GER });
+    const e = await app.comTenant(C, (tx) => sv.editar(tx, efeitos(tx, C), r.pedido.id, pedidoManual({ ...sobre, vendedor_id: IDS.outroVendedor }), r.pedido.updated_at));
+    expect(e).toMatchObject({ vendedor_id: IDS.outroVendedor, supervisor_id: SUP2, gerente_id: GER2 });
+  });
+
   it('T-0013 §9.1, item 2: o número começa em 1 em cada tenant e cresce de 1 em 1', async () => {
     expect((await lancar(B)).pedido.numero).toBe(1);
     expect((await lancar(A)).pedido.numero).toBe(2);

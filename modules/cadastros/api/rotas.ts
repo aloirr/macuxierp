@@ -17,10 +17,11 @@ import {
 } from '../contracts';
 import {
   aplicarMovimento, bloqueiosDeInativacao, escopoDaCarteira, planejarTransferencia,
-  validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, validarLotePreco, validarVigenciaTabela,
+  validarCondicaoPagamento, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
+import { rotasCarteira } from './carteira';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
 import { comExternalIdAnterior, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
 import { agregadoEstoque } from './uuid';
@@ -300,6 +301,11 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     tabela: 'filial', caminho: '/filiais', editar: 'cadastros.filial.editar', dados: FilialDados, atualizacao: FilialAtualizacao,
     entidade: 'filial', auditado: true, repo: (r) => r.filiais, emitir: emitirCom(eventoFilial),
     inativavel: 'filial', padrao: (r) => r.filiais,
+    // RN-FIS-02: `normalizarRegimePisCofins`.
+    completar(corpo) {
+      const regime = normalizarRegimePisCofins(corpo.crt as FilialDados['crt'] | undefined, corpo.regime_pis_cofins as RegimePisCofins | null | undefined);
+      return regime === undefined ? corpo : { ...corpo, regime_pis_cofins: regime };
+    },
     async validar(_r, f) {
       const end = f.endereco as FilialDados['endereco'];
       return validarFilial({
@@ -617,6 +623,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
+  rotas.push(...rotasCarteira(deps));
   rotas.push(rotaCarga(deps), rotaModeloCarga());
 
   return rotas;

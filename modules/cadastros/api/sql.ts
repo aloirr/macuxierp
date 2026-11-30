@@ -14,6 +14,7 @@ import { limparDescricaoOficial } from '../domain/oficial';
 import type {
   RepoCatalogo, CatalogoNoComProdutos, FilhoGravado, RepoChaves, TabelaChave, ItemPrecoGravado, RepoCarga, RepoSubstituicao, TabelaSubstituivel, TabelaFilha, ConsultaGravada, FiltroLista, MovimentoGravado, RepoFilho, RepoOficiais, RepoSimples, Repositorios, TipoConsulta,
 } from './portas';
+import { carteiraSql } from './carteira-sql';
 import { SEM_PERMISSAO_LEITURA } from './util';
 
 type Dict = Record<string, unknown>;
@@ -255,6 +256,11 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
       [clienteId],
     );
     return l.length ? mapaEndereco.deLinha(l[0]!) : null;
+  }
+  async porIds(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    const l = await executar(this.tx, `SELECT ${selecionar(mapaCliente)} FROM cadastros.cliente WHERE id = ANY($1::uuid[]) ORDER BY id`, [[...ids]]);
+    return this.hidratar(l.map((x) => mapaCliente.deLinha(x)));
   }
   async idsDaCarteira(vendedorId: string) {
     return (await executar<{ id: string }>(this.tx, 'SELECT id FROM cadastros.cliente WHERE vendedor_id = $1 AND deleted_at IS NULL', [vendedorId])).map((r) => r.id);
@@ -528,9 +534,38 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     },
   };
 
-  const vendedores = Object.assign(simples('cadastros.vendedor', ['codigo', 'nome', 'filial_id', 'usuario_id'], ['codigo', 'nome'], [], { filial: true }), {
+  const vendedoresBase = simples('cadastros.vendedor', ['codigo', 'nome', 'filial_id', 'usuario_id'], ['codigo', 'nome'], [], { filial: true });
+  const vendedores = Object.assign(vendedoresBase, {
     async idsDoUsuario(usuarioId: string) {
       return (await executar<{ id: string }>(tx, 'SELECT id FROM cadastros.vendedor WHERE usuario_id = $1 AND deleted_at IS NULL', [usuarioId])).map((r) => r.id);
+    },
+    async porUsuario(usuarioId: string) {
+      const l = await executar(tx, `SELECT ${selecionar({ colunas: ['codigo', 'nome', 'filial_id', 'usuario_id'] })} FROM cadastros.vendedor WHERE usuario_id = $1 OR id = $1 ORDER BY (deleted_at IS NULL) DESC, created_at LIMIT 1`, [usuarioId]);
+      return (l[0] ?? null) as unknown;
+    },
+    async usuariosDosVendedores(ids: readonly string[]) {
+      if (ids.length === 0) return new Map<string, string>();
+      const l = await executar<{ id: string; usuario_id: string }>(tx, 'SELECT id, usuario_id FROM cadastros.vendedor WHERE id = ANY($1::uuid[])', [[...ids]]);
+      return new Map(l.map((r) => [r.id, r.usuario_id]));
+    },
+    async vendedoresDosUsuarios(ids: readonly string[]) {
+      if (ids.length === 0) return new Map<string, string>();
+      const l = await executar<{ id: string; usuario_id: string }>(tx, 'SELECT id, usuario_id FROM cadastros.vendedor WHERE usuario_id = ANY($1::uuid[]) ORDER BY (deleted_at IS NULL), created_at DESC', [[...ids]]);
+      // o vivo vence: a consulta lista o inativo antes, e o último `set` de cada usuário é o vivo
+      return new Map(l.map((r) => [r.usuario_id, r.id]));
+    },
+    async proximoCodigo() {
+      await executar(tx, `SELECT pg_advisory_xact_lock(hashtextextended('cadastros.vendedor.codigo:' || plataforma.tenant_atual()::text, 0))`);
+      const [r] = await executar<{ n: string }>(tx, `SELECT (coalesce(max(codigo::numeric) FILTER (WHERE codigo ~ '^[0-9]{1,17}$'), 0) + 1)::text AS n FROM cadastros.vendedor`);
+      return r?.n ?? '1';
+    },
+    async inserirDaProjecao(d: { id: string; codigo: string; nome: string; filial_id: string; external_id: string | null }) {
+      await executar(
+        tx,
+        'INSERT INTO cadastros.vendedor (id, tenant_id, codigo, nome, filial_id, usuario_id, external_id) VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $1, $5)',
+        [d.id, d.codigo, d.nome, d.filial_id, d.external_id],
+      );
+      return (await vendedoresBase.obter(d.id)) as unknown;
     },
   });
 
@@ -571,6 +606,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     estoque,
     condicoesPagamento: condicoesPagamentoRepo,
     vendedores: vendedores as unknown as Repositorios['vendedores'],
+    carteira: carteiraSql(tx),
     consultaExterna,
     oficiais: oficiaisSql(tx),
     carga: cargaSql(tx),

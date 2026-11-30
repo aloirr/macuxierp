@@ -19,6 +19,9 @@ export const baseEventoDaNota = (n: NotaRegistro, protocolo: string | null, como
   },
   itens: n.itens.map((i) => ({ sequencia: i.sequencia, quantidade: i.quantidade, valor_centavos: i.valor_centavos, ...(i.regra_aplicada ? { regra_aplicada: i.regra_aplicada } : {}), ...(i.calc_st ? { calc_st: i.calc_st } : {}), ...(i.calc_ipi ? { calc_ipi: i.calc_ipi } : {}), ...(i.produto_id ? { produto_id: i.produto_id, filial_id: n.filial_id } : {}) })),
   vendedor_id: n.vendedor_id,
+  // RN-CAD-22 (ADR 0025, 5.4): o trio gravado na nota, só quando existe (nota anterior ao retrato sai sem as chaves).
+  ...(n.supervisor_id ? { supervisor_id: n.supervisor_id } : {}),
+  ...(n.gerente_id ? { gerente_id: n.gerente_id } : {}),
   quantidade_itens: n.itens.length,
   ...(totais ? { totais } : {}),
   ...(comoReal ? { conta_como_real: true } : {}),

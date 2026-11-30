@@ -35,13 +35,14 @@ const APP_A = { papel: 'macuxierp_app', tenant: A.id };
 const WORKER_A = { papel: 'macuxierp_worker', tenant: A.id };
 const WORKER_B = { papel: 'macuxierp_worker', tenant: B.id };
 
-const TABELAS = ['aprovacao', 'numeracao', 'pedido', 'pedido_evento', 'pedido_item'] as const;
+const TABELAS = ['aprovacao', 'numeracao', 'parametro', 'pedido', 'pedido_evento', 'pedido_item'] as const;
 type TabelaPedido = (typeof TABELAS)[number];
 
 /** Privilégios de tabela (S, I, U, D, T; "-" = nenhum). UPDATE é só por coluna (teste próprio). */
 const PRIVILEGIOS: Record<TabelaPedido, Record<(typeof PAPEIS_APP)[number], string>> = {
   aprovacao: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   numeracao: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
+  parametro: { macuxierp_app: 'SIU', macuxierp_worker: 'S', macuxierp_leitura: 'S' }, // 0100 (T-0152)
   pedido: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   pedido_evento: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   pedido_item: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
@@ -56,9 +57,12 @@ const CABECALHO = [
   'endereco_entrega',
   'filial_id',
   'frete',
+  'gerente_id', // 0099 (T-0151): retrato da hierarquia (RN-CAD-22)
+  'hierarquia_em', // 0099
   'observacao',
   'pendencias',
   'status',
+  'supervisor_id', // 0099
   'tabela_preco_id',
   'total_centavos',
   'validado_em',
@@ -129,7 +133,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — pedido (T-0014)', () => {
 
   afterAll(() => banco?.remover());
 
-  it('tem exatamente as cinco tabelas da seção 7', () => {
+  it('tem exatamente as seis tabelas (as cinco da seção 7 e parametro da 0100)', () => {
     const linhas = consultar<{ t: string }>(
       banco.conexao,
       `SELECT k.relname AS t FROM pg_class k JOIN pg_namespace n ON n.oid = k.relnamespace
