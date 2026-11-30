@@ -1,5 +1,6 @@
 /** Registro das telas por rota da página (mesma chave de `PaginaRegistrada.rota`). Módulo novo soma o adaptador dele aqui. */
-import type { AcaoVista, ExecutorDeAcoes, Leitura, TelaDescrita, TelaDetalhe, TelaFormulario } from './descritor/tipos';
+import type { AcaoVista, ExecutorDeAcoes, Leitura, TelaDescrita, TelaDetalhe, TelaFormulario, TelaLista } from './descritor/tipos';
+import { executorDoCadastro, unirExecutores } from './descritor/cadastro';
 import { UUID_PADRAO } from './uuid';
 import { TELAS_BANDEIRA } from './telas/bandeira';
 import { TELAS_CADASTROS } from './telas/cadastros';
@@ -34,13 +35,16 @@ export const executorDeAcoes = (rotaDaPagina: string, origem: OrigemDasAcoes = '
 
 /** Todos os executores de ações de uma tela (detalhe, barra e linha da lista). */
 function executoresDa(t: TelaDescrita): ExecutorDeAcoes[] {
-  const execs: (ExecutorDeAcoes | undefined)[] = t.tipo === 'detalhe' || t.tipo === 'quadro' ? [t] : t.tipo === 'lista' ? [t.acaoDaLinha, t.acaoDaBarra] : [];
+  const execs: (ExecutorDeAcoes | undefined)[] = t.tipo === 'detalhe' || t.tipo === 'quadro' ? [t] : t.tipo === 'lista' ? [executorDaLinha(t), t.acaoDaBarra] : [];
   return execs.filter((e): e is ExecutorDeAcoes => e !== undefined);
 }
 
+/** Executor da linha da lista: o `acaoDaLinha` do módulo e, no padrão de cadastro (T-0147), o DELETE da exclusão. */
+const executorDaLinha = (t: TelaLista): ExecutorDeAcoes | undefined => (t.cadastro ? unirExecutores(executorDoCadastro(t.cadastro), t.acaoDaLinha) : t.acaoDaLinha);
+
 export function executorDaTela(t: TelaDescrita | undefined, origem: OrigemDasAcoes): ExecutorDeAcoes | undefined {
   if (t?.tipo === 'detalhe' || t?.tipo === 'quadro') return origem === 'detalhe' ? t : undefined;
-  if (t?.tipo === 'lista') return origem === 'linha' ? t.acaoDaLinha : origem === 'barra' ? t.acaoDaBarra : undefined;
+  if (t?.tipo === 'lista') return origem === 'linha' ? executorDaLinha(t) : origem === 'barra' ? t.acaoDaBarra : undefined;
   return undefined;
 }
 

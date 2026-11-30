@@ -25,12 +25,12 @@ describe('403 da lista de usuários para quem não é administrador (RN-CORE-09)
     expect(h).not.toContain('<table');
     expect(h).not.toContain('Novo usuário');
   });
-  it('administrador: lista vazia com o texto do módulo, botão Novo usuário e Exportar CSV', async () => {
+  it('administrador: lista vazia com o texto do módulo, "+ Novo" e Exportar CSV', async () => {
     estado.falha = null;
     const tela = telaDaRota(ROTA_USUARIOS) as TelaLista;
     const h = renderToStaticMarkup(await ListaGenerica({ tela, rotaDaPagina: ROTA_USUARIOS, rota: ROTA_USUARIOS, busca: new URLSearchParams(), perfil: 'administrador', acesso: 't', fuso: 'America/Manaus' }));
     expect(h).toContain('Nenhum usuário cadastrado.');
-    expect(h).toContain('Novo usuário');
+    expect(h).toContain('>+ Novo</a>');
     expect(h).toContain('Exportar CSV');
     expect(h).toContain('Só ativos');
   });

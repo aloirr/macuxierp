@@ -13,6 +13,7 @@ import {
 } from '@macuxierp/cadastros/web';
 import { colunasDoPerfil } from '@macuxierp/platform-sdk/listas';
 import type { Perfil } from '@macuxierp/platform-sdk';
+import { cadastroDe, tituloExcluir, type CadastroDeclarado } from '../descritor/cadastro';
 import type { CampoFormulario, ColunasCampo, FiltroTela, TelaDescrita, TelaFormulario, TelaLista } from '../descritor/tipos';
 import { colunasDoModulo, novaChave } from './comum';
 
@@ -20,7 +21,6 @@ export {
   ROTA_CLIENTES, ROTA_CLIENTE_NOVO, ROTA_CLIENTE, ROTA_PRODUTOS, ROTA_PRODUTO_NOVO, ROTA_PRODUTO, ROTA_FILIAIS, ROTA_FILIAL_NOVA, ROTA_FILIAL, ROTA_TABELAS_PRECO, ROTA_TABELA_PRECO_NOVA, ROTA_TABELA_PRECO,
 };
 
-const EDITAR = 'cadastros.cliente.editar' as const;
 /** Sem o perfil (nunca acontece no shell, que sempre o passa) vale o de menos privilégio. */
 const MENOS_PRIVILEGIADO: Perfil = 'vendedor';
 
@@ -55,7 +55,7 @@ const camposDe = (campos: (perfil: Perfil, modo: Modo) => CampoEdicao[], modo: M
 interface PaginaDoModulo { colunas: readonly { id: string; valor: unknown }[] }
 
 /** Lista do cadastros a partir da página do módulo: colunas, busca e CSV vêm do descritor; o shell liga a rota, o selo de situação e o botão "Novo". */
-export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string }): TelaLista {
+export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string; /** Padrão de cadastro (T-0147); Produtos não o recebe (T-0146). A rota e a permissão vêm de `rota` e `novo`. */ cadastro?: Omit<CadastroDeclarado, 'rota' | 'novo' | 'editar'> }): TelaLista {
   return {
     tipo: 'lista',
     pagina: pagina as unknown as TelaLista['pagina'],
@@ -68,6 +68,8 @@ export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtro
     novo: o.novo,
     rotaDaLinha: (l) => o.rota.replace(':id', String(l.id)),
     rotuloDaLinha: (l) => `${o.rotuloLinha} ${String(l[o.campoRotulo] ?? '')}`.trim(),
+    nomeDoRegistro: (l) => String(l[o.campoRotulo] ?? ''),
+    ...(o.cadastro ? { cadastro: cadastroDe({ ...o.cadastro, rota: o.rota, novo: o.novo.rota, ...(o.novo.criar ? { editar: o.novo.criar } : {}) }) } : {}),
   };
 }
 
@@ -78,6 +80,8 @@ interface Cadastro<R> {
   criar: (v: Valores, perfil: Perfil) => unknown;
   abrir: (corpo: unknown) => { valores: Valores; original: R };
   patch: (v: Valores, original: R, perfil: Perfil) => unknown;
+  /** Duplicar (T-0147): campos únicos ou fiscais que nascem em branco na cópia (`?de=<id>`); ausente = a tela não tem cópia (Produtos). */
+  copiaEmBranco?: readonly string[];
 }
 
 /** Novo (POST) e edição (PATCH só do que mudou, em `api/:id`; a rota é declarada em `escritaDeclarada`) do mesmo cadastro. */
@@ -92,6 +96,7 @@ export function formularios<R>(f: Cadastro<R>): { novo: TelaFormulario; editar: 
       if (!corpo) throw new Error('formulário inválido');
       return corpo;
     },
+    ...(f.copiaEmBranco ? { copia: { ler: (id: string) => `${f.api}/${encodeURIComponent(id)}`, abrir: (c: unknown) => ({ ...f.abrir(c).valores }), emBranco: f.copiaEmBranco } } : {}),
   };
   const editar: TelaFormulario = {
     tipo: 'formulario', ...base, enviar: 'Salvar alterações',
@@ -112,16 +117,17 @@ const FILTROS_CLIENTES: readonly FiltroTela[] = [
   FILTRO_INATIVOS,
 ];
 
-export const LISTA_CLIENTES: TelaLista = listaDe(paginaClientes, {
-  rotuloBusca: 'Razão social, fantasia ou CNPJ/CPF', filtros: FILTROS_CLIENTES, rota: ROTA_CLIENTE, rotuloLinha: 'Abrir cliente', campoRotulo: 'razao_social',
-  tipos: { prazo_medio_dias: 'numero', limite_credito_centavos: 'dinheiro', inativo: 'status' },
-  novo: { rota: ROTA_CLIENTE_NOVO, rotulo: 'Novo cliente', criar: EDITAR },
-});
-
 const CLIENTE = formularios({
   api: API_CLIENTES, voltar: ROTA_CLIENTES, salvar: 'Salvar', campos: camposDoCliente, validar: validarCliente, criar: corpoCriarCliente,
   abrir: (c) => { const r = ClienteResumo.parse(c); return { valores: valoresDoCliente(r), original: r }; },
   patch: corpoAlterarCliente,
+  copiaEmBranco: ['documento'], // CNPJ/CPF é único; `external_id` nunca se copia (NUNCA_COPIA)
+});
+export const LISTA_CLIENTES: TelaLista = listaDe(paginaClientes, {
+  rotuloBusca: 'Razão social, fantasia ou CNPJ/CPF', filtros: FILTROS_CLIENTES, rota: ROTA_CLIENTE, rotuloLinha: 'Abrir cliente', campoRotulo: 'razao_social',
+  tipos: { prazo_medio_dias: 'numero', limite_credito_centavos: 'dinheiro', inativo: 'status' },
+  novo: { rota: ROTA_CLIENTE_NOVO, rotulo: 'Novo cliente', criar: 'cadastros.cliente.editar' },
+  cadastro: { api: API_CLIENTES, formularioNovo: CLIENTE.novo, excluir: { titulo: tituloExcluir('o cliente', 'razao_social') } },
 });
 export const NOVO_CLIENTE = CLIENTE.novo;
 export const EDITAR_CLIENTE = CLIENTE.editar;
@@ -132,13 +138,32 @@ export const LISTA_PRODUTOS = listaDe(paginaProdutos, {
   rotuloBusca: 'Código, descrição ou EAN', tipos: { custo_centavos: 'dinheiro', inativo: 'status' }, rota: ROTA_PRODUTO, rotuloLinha: 'Abrir produto', campoRotulo: 'descricao',
   novo: { rota: ROTA_PRODUTO_NOVO, rotulo: 'Novo produto', criar: 'cadastros.produto.editar' },
 });
+const FILIAL = formularios({
+  api: API_FILIAIS, voltar: ROTA_FILIAIS, salvar: 'Salvar', campos: camposDaFilial, validar: validarFilialTela, criar: (v) => corpoCriarFilial(v),
+  abrir: (c) => { const f = paginaFiliais.item.parse(c); return { valores: valoresDaFilial(f), original: f }; },
+  patch: (v, o) => corpoAlterarFilial(v, o),
+  // Numeração sem buraco e ambiente por filial (regra 7): CNPJ, IE, série e número da NF-e nascem em branco; só uma filial é a padrão.
+  copiaEmBranco: ['cnpj', 'ie', 'nfe_serie', 'nfe_numero_inicial', 'padrao'],
+});
+const TABELA = formularios({
+  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPreco, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
+  abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
+  patch: (v, o) => corpoAlterarTabelaPreco(v, o),
+  copiaEmBranco: ['padrao'], // só uma tabela é a padrão
+});
+
 export const LISTA_FILIAIS = listaDe(paginaFiliais, {
   rotuloBusca: 'Razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
   novo: { rota: ROTA_FILIAL_NOVA, rotulo: 'Nova filial', criar: 'cadastros.filial.editar' },
+  cadastro: { api: API_FILIAIS, formularioNovo: FILIAL.novo, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } },
 });
 export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
   rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
   novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
+  cadastro: {
+    api: API_TABELAS_PRECO, formularioNovo: TABELA.novo,
+    excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
+  },
 });
 
 const PRODUTO = formularios({
@@ -146,17 +171,6 @@ const PRODUTO = formularios({
   abrir: (c) => { const p = paginaProdutos.item.parse(c); return { valores: valoresDoProduto(p), original: p }; },
   patch: corpoAlterarProduto,
 });
-const FILIAL = formularios({
-  api: API_FILIAIS, voltar: ROTA_FILIAIS, salvar: 'Salvar', campos: camposDaFilial, validar: validarFilialTela, criar: (v) => corpoCriarFilial(v),
-  abrir: (c) => { const f = paginaFiliais.item.parse(c); return { valores: valoresDaFilial(f), original: f }; },
-  patch: (v, o) => corpoAlterarFilial(v, o),
-});
-const TABELA = formularios({
-  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPreco, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
-  abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
-  patch: (v, o) => corpoAlterarTabelaPreco(v, o),
-});
-
 export const NOVO_PRODUTO = PRODUTO.novo;
 export const EDITAR_PRODUTO = PRODUTO.editar;
 export const NOVA_FILIAL = FILIAL.novo;

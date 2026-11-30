@@ -119,6 +119,16 @@ export function acoesDoUsuario(l: Linha, perfil: Perfil): readonly AcaoVista[] {
   ];
 }
 
+/** `acao` e `maisAcoes` leem a mesma linha: monta as ações uma vez por linha e perfil (a lista chama as duas em seguida). */
+const ACOES_POR_LINHA = new WeakMap<Linha, { perfil: Perfil; acoes: readonly AcaoVista[] }>();
+function acoesDaLinha(l: Linha, perfil: Perfil): readonly AcaoVista[] {
+  const guardada = ACOES_POR_LINHA.get(l);
+  if (guardada?.perfil === perfil) return guardada.acoes;
+  const acoes = acoesDoUsuario(l, perfil);
+  ACOES_POR_LINHA.set(l, { perfil, acoes });
+  return acoes;
+}
+
 /** Validação do diálogo pela regra do contrato `UsuarioEditar`; só os campos que mudaram vão no PATCH (com o token `updated_at`). */
 export function validarAcaoUsuario(a: AcaoVista, e: EntradaAcao): ResultadoAcao {
   if (a.id === 'editar') {
@@ -148,14 +158,17 @@ export const LISTA_USUARIOS: TelaLista = {
     return { situacao: [{ texto: ROTULOS_SITUACAO_USUARIO[u.situacao], tom: tomAmarelo(TOM_SITUACAO_USUARIO[u.situacao]) }] };
   },
   novo: { rota: ROTA_USUARIO_NOVO, rotulo: 'Novo usuário', criar: GERIR },
+  nomeDoRegistro: (l) => String(l.nome ?? ''),
   acaoDaLinha: {
-    // Um botão só por linha: o "Ações ▾" leva todas as ações, o Editar entre elas (T-0135, regra 12).
-    acao: () => null,
-    maisAcoes: (l, perfil) => acoesDoUsuario(l, perfil),
+    // T-0147: "Editar" à vista e o "Ações ▾" com o resto (Reativar ou Redefinir senha e Inativar, e Excluir por último). Sem Duplicar: usuário é pessoa.
+    acao: (l, perfil) => acoesDaLinha(l, perfil).find((a) => a.id === 'editar') ?? null,
+    maisAcoes: (l, perfil) => acoesDaLinha(l, perfil).filter((a) => a.id !== 'editar'),
     validarAcao: validarAcaoUsuario,
     escritas: ESCRITAS_USUARIO,
     novaChave,
   },
+  // Padrão de cadastro (T-0147): o rótulo do rodapé é "+ Novo"; Editar e o menu vêm da `acaoDaLinha` (diálogo), sem rota de edição, sem Duplicar.
+  cadastro: { permissoes: {} },
 };
 
 // ---- Licenças e auditoria (só leitura, com CSV) ----

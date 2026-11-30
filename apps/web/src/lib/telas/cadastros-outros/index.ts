@@ -31,14 +31,14 @@ export const TELAS_CADASTROS_OUTROS: Readonly<Record<string, TelaDescrita>> = {
 };
 
 /** Páginas do menu do cadastros que o shell registra a partir deste adaptador. Só leitura: `cadastros.ver`. */
-export const PAGINAS_CADASTROS_OUTROS: readonly PaginaBase[] = [
+export const PAGINAS_CADASTROS_OUTROS: readonly (PaginaBase & { foraDoRodape?: boolean })[] = [
   { menu: 'Estoque', titulo: 'Estoque', rota: ROTA_ESTOQUE, ver: 'cadastros.ver' },
   { menu: 'Tabelas de preço', titulo: 'Itens de preço', rota: ROTA_ITENS_PRECO, ver: 'cadastros.ver', ocultaNoMenu: true },
   { menu: 'Condições de pagamento', titulo: 'Condições de pagamento', rota: ROTA_CONDICOES, ver: 'cadastros.ver' },
   { menu: 'Condições de pagamento', titulo: 'Nova condição', rota: ROTA_CONDICAO_NOVA, ver: 'cadastros.condicao_pagamento.editar', ocultaNoMenu: true },
   { menu: 'Condições de pagamento', titulo: 'Condição de pagamento', rota: ROTA_CONDICAO, ver: 'cadastros.ver', ocultaNoMenu: true },
   { menu: 'Equipe e carteira', titulo: 'Equipe e carteira', rota: ROTA_EQUIPE, ver: 'cadastros.ver' },
-  { menu: 'Equipe e carteira', titulo: 'Transferir carteira', rota: ROTA_TRANSFERIR_CARTEIRA, ver: 'cadastros.carteira.transferir' },
+  { menu: 'Equipe e carteira', titulo: 'Transferir carteira', rota: ROTA_TRANSFERIR_CARTEIRA, ver: 'cadastros.carteira.transferir', foraDoRodape: true },
   { menu: 'Equipe e carteira', titulo: 'Novo vendedor', rota: ROTA_VENDEDOR_NOVO, ver: 'cadastros.vendedor.editar', ocultaNoMenu: true },
   { menu: 'Equipe e carteira', titulo: 'Vendedor', rota: ROTA_VENDEDOR, ver: 'cadastros.ver', ocultaNoMenu: true },
   ...TABELAS_OFICIAIS_TELA.map((t) => ({ menu: t.menu, titulo: t.titulo, rota: t.rota, ver: 'cadastros.ver' as const })),

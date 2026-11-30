@@ -61,13 +61,13 @@ export type ChaveAcaoEmpresa = 'suspender' | 'reativar' | 'redefinir_senha';
 export interface ItemAcaoEmpresa { chave: ChaveAcaoEmpresa; rotulo: string; perigo?: boolean }
 
 /**
- * "Ações ▾" da linha da lista (T-0134; sem "Abrir": o nome já é o link). Suspender ou Reativar pela situação (encerrada não muda);
- * Redefinir senha do administrador só com 1º administrador. Lista vazia: a linha fica sem o menu.
+ * "Ações ▾" da linha da lista (T-0134; o "Editar" à vista abre a ficha). Reativar ou Redefinir senha do administrador (só com 1º
+ * administrador) primeiro; Suspender, com `perigo`, sempre por último (T-0147). Encerrada não muda. Lista vazia: a linha fica sem o menu.
  */
 export function itensAcaoEmpresa(e: Pick<EmpresaPlataforma, 'situacao' | 'primeiro_admin'>): ItemAcaoEmpresa[] {
   const itens: ItemAcaoEmpresa[] = [];
-  if (e.situacao === 'ativo') itens.push({ chave: 'suspender', rotulo: 'Suspender' });
   if (e.situacao === 'suspenso') itens.push({ chave: 'reativar', rotulo: 'Reativar' });
   if (e.situacao !== 'encerrado' && e.primeiro_admin) itens.push({ chave: 'redefinir_senha', rotulo: 'Redefinir senha do administrador' });
+  if (e.situacao === 'ativo') itens.push({ chave: 'suspender', rotulo: 'Suspender', perigo: true });
   return itens;
 }
