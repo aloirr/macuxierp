@@ -13,12 +13,14 @@ import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
 
 export const metadata: Metadata = { title: 'Licenças' };
 
+type Situacao = 'ativa' | 'inativa' | 'vencida';
+
 /**
- * Mesmo vocabulário e mesma regra da lista do core (RN-CORE-02):
- * a situação sai de `GET /v1/core/licencas` (traz a vencida). Quem não tem `core.licenca.ver` ou com a API fora cai no `eu.modulos`, que traz só as
- * vigentes: o que falta aparece como Inativa.
+ * Mesmo vocabulário e mesma regra da lista do core (RN-CORE-02): a situação sai de `GET /v1/core/licencas` (traz a vencida).
+ * Quem não tem `core.licenca.ver` ou com a API fora cai no `eu.modulos`, que traz só as vigentes (todas como Ativa).
+ * Só aparece módulo com registro de licença; o core não é módulo licenciável.
  */
-async function situacoes(): Promise<Map<string, { sit: 'ativa' | 'inativa' | 'vencida'; ate: string | null }> | null> {
+async function situacoes(): Promise<Map<string, { sit: Situacao; ate: string | null | undefined }> | null> {
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value;
   if (!acesso) return null;
   try {
@@ -33,8 +35,12 @@ async function situacoes(): Promise<Map<string, { sit: 'ativa' | 'inativa' | 've
 /** Somente leitura (D12): a licença muda pelo operador da Macuxi, com auditoria. A situação vem de `situacoes()` (RN-CORE-02). */
 export default async function Licencas() {
   const { eu } = await contexto();
-  const ativos = new Set(eu.modulos.map((m) => m.id));
   const lidas = await situacoes();
+  const vigentes = new Set(eu.modulos.map((m) => m.id));
+  const linhas = MANIFESTOS.filter((m) => m.id !== 'core').flatMap((m) => {
+    const l = lidas ? lidas.get(m.id) : vigentes.has(m.id) ? { sit: 'ativa' as const, ate: undefined } : undefined;
+    return l ? [{ id: m.id, ...l }] : [];
+  });
   return (
     <>
       <h1>Licenças</h1>
@@ -43,17 +49,13 @@ export default async function Licencas() {
         <caption className="pular">Módulos e situação da licença</caption>
         <thead><tr><th scope="col">Módulo</th><th scope="col">Situação</th><th scope="col">Válido até</th></tr></thead>
         <tbody>
-          {MANIFESTOS.map((m) => {
-            const l = lidas?.get(m.id);
-            const sit = l?.sit ?? (ativos.has(m.id) ? 'ativa' : 'inativa');
-            return (
-              <tr key={m.id}>
-                <th scope="row">{NOMES_MODULOS[m.id]}</th>
-                <td><Selo selo={{ texto: ROTULO_SITUACAO_LICENCA[sit], tom: tomAmarelo(tomDaLicenca(sit)) }} /></td>
-                <td>{l ? (l.ate ? formatarDataHora(l.ate, eu.empresa.fuso) : TEXTO_SEM_PRAZO) : '—'}</td>
-              </tr>
-            );
-          })}
+          {linhas.map((l) => (
+            <tr key={l.id}>
+              <th scope="row">{NOMES_MODULOS[l.id]}</th>
+              <td><Selo selo={{ texto: ROTULO_SITUACAO_LICENCA[l.sit], tom: tomAmarelo(tomDaLicenca(l.sit)) }} /></td>
+              <td>{l.ate === undefined ? '—' : l.ate ? formatarDataHora(l.ate, eu.empresa.fuso) : TEXTO_SEM_PRAZO}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </>
