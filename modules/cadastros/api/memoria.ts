@@ -26,7 +26,9 @@ export class ColecaoMemoria<E extends { id: string }, D extends Record<string, u
 
   async listar(q: FiltroLista): Promise<Pagina<E>> {
     const busca = q.busca?.toLowerCase();
-    let l = this.linhas.filter((x) => q.inativos || !x.inativo);
+    // T-0150: com `ids` o inativo também volta (a tela rotula a linha mesmo do cadastro desativado)
+    let l = this.linhas.filter((x) => q.inativos || q.ids || !x.inativo);
+    if (q.ids) l = l.filter((x) => q.ids?.includes(x.id));
     if (busca) l = l.filter((x) => (this.opcoes.texto ?? []).some((c) => String(x[c] ?? '').toLowerCase().includes(busca)));
     if (q.filial_id) l = l.filter((x) => x.filial_id === q.filial_id);
     if (q.vendedor_id) l = l.filter((x) => x.vendedor_id === q.vendedor_id);
