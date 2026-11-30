@@ -7,9 +7,10 @@ import { randomUUID } from 'node:crypto';
 import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, ErroApi, MENSAGEM_SEM_CREDENCIAL_FDV, type Transacao } from '@macuxierp/platform-sdk';
 import { comoConfigTx, criarBancoEfemero, criarTenant, semearSessaoSuperadmin, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CAMINHO_COPIAR_CREDENCIAL_FDV as COPIAR, criarPluginPlataformaIntegracaoFdv } from './plataforma';
+import { criarPluginPlataformaIntegracaoFdv } from './plataforma';
 
 const MESTRA = Buffer.alloc(32, 11);
+const COPIAR = C.copiar;
 const CHAVE = 'chave-do-conector-copiar-0123456789abcdef-NAO-VAZAR';
 const CHAVE_2 = 'segunda-chave-do-conector-copiar-0123456789abcdef-NAO-VAZAR';
 const ENTRADA = { conector_id: 'erp-copiar', chave: CHAVE, ambiente: 'teste' };
