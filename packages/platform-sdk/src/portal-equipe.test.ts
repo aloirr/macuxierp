@@ -35,10 +35,51 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(Object.keys(ROTULO_SITUACAO_EQUIPE)).toEqual([...SITUACOES_EQUIPE]);
   });
 
-  it('preserva a regra de e-mail da API anterior à T-0140-B', () => {
+  it('matriz da T-0140-B: os dois perfis veem o e-mail; só o superadmin vê o perfil dos membros', () => {
     expect(sdk.veEmailDaEquipe).toBe(veEmailDaEquipe);
     expect(veEmailDaEquipe('superadmin')).toBe(true);
-    expect(veEmailDaEquipe('consulta_equipe')).toBe(false);
+    expect(veEmailDaEquipe('consulta_equipe')).toBe(true);
+    expect(veEmailDaEquipe('administrador')).toBe(false);
+    expect(sdk.vePerfilDaEquipe('superadmin')).toBe(true);
+    expect(sdk.vePerfilDaEquipe('consulta_equipe')).toBe(false);
+  });
+
+  it('RD-2459: "é Administrador" e "vê auditoria" derivam de permiteAcaoPlataforma (fonte única da API e da web)', () => {
+    for (const perfil of ['superadmin', 'consulta_equipe'] as const) {
+      const todasEscritas = sdk.ACOES_MUTACAO_EQUIPE.every((a) => permiteAcaoPlataforma(perfil, a));
+      expect(sdk.gereEquipePlataforma(perfil)).toBe(todasEscritas);
+      expect(sdk.vePerfilDaEquipe(perfil)).toBe(todasEscritas);
+      expect(sdk.veAuditoriaEquipe(perfil)).toBe(permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria'));
+    }
+    expect([sdk.gereEquipePlataforma('superadmin'), sdk.veAuditoriaEquipe('superadmin')]).toEqual([true, true]);
+    expect([sdk.gereEquipePlataforma('consulta_equipe'), sdk.veAuditoriaEquipe('consulta_equipe')]).toEqual([false, false]);
+  });
+
+  it('W2: e-mail em uso na equipe e reenvio da Idempotency-Key têm códigos próprios (detalhes.codigo), exportados pelo SDK', () => {
+    expect(sdk.CODIGO_EMAIL_EQUIPE_EM_USO).toBe('email_equipe_em_uso');
+    expect(new Set([sdk.CODIGO_EMAIL_EQUIPE_EM_USO, sdk.CODIGO_EMAIL_EM_USO, ...Object.values(sdk.CODIGOS_IDEMPOTENCIA)]).size).toBe(5);
+    expect(sdk.corpoErroApi(sdk.erroIdempotencia('jaAtendido'))).toEqual({
+      codigo: 'CONFLITO',
+      mensagem: sdk.MENSAGENS_IDEMPOTENCIA.jaAtendido,
+      detalhes: { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido },
+    });
+    expect(sdk.ehConflitoIdempotencia(409, { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido })).toBe(true);
+    expect(sdk.ehConflitoIdempotencia(409, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(false);
+    expect(sdk.ehEmailEquipeEmUso(409, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(true);
+    expect(sdk.ehEmailEquipeEmUso(409, { codigo: sdk.CODIGOS_IDEMPOTENCIA.jaAtendido })).toBe(false);
+    expect(sdk.ehEmailEquipeEmUso(422, { codigo: sdk.CODIGO_EMAIL_EQUIPE_EM_USO })).toBe(false);
+  });
+
+  it('caminhos da gestão (T-0140-B) relativos a /v1/plataforma, com o :id preenchido', () => {
+    expect({ ...CAMINHOS_EQUIPE_PLATAFORMA }).toEqual({
+      listar: '/equipe',
+      criar: '/equipe',
+      editar: '/equipe/:id',
+      situacao: '/equipe/:id/situacao',
+      auditoria: '/equipe/auditoria',
+    });
+    const id = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
+    expect(sdk.caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.situacao, id)).toBe(`/equipe/${id}/situacao`);
   });
 
   it('UsuarioEquipe: e-mail normalizado, último acesso nulo = nunca entrou, campo a mais (hash) não passa', () => {

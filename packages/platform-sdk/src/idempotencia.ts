@@ -6,7 +6,7 @@
  */
 import { sha256Hex } from './arquivos';
 import type { Transacao } from './banco';
-import { erros } from './erros';
+import { ErroApi, erros } from './erros';
 import type { ArquivoRecebido, RespostaRota } from './rotas';
 
 export const CABECALHO_IDEMPOTENCIA = 'idempotency-key';
@@ -19,7 +19,30 @@ export const PADRAO_CHAVE_IDEMPOTENCIA = /^[A-Za-z0-9_.:-]{8,128}$/;
 export const MENSAGENS_IDEMPOTENCIA = {
   outroPedido: 'Idempotency-Key já usada com outro pedido',
   emAndamento: 'Pedido com esta Idempotency-Key ainda em andamento',
+  /** Portal `/config`: a 1ª resposta era `no-store` (senha provisória) e não se guarda, então o reenvio não a repete. */
+  jaAtendido: 'Pedido já atendido com esta Idempotency-Key: a resposta não se repete',
 } as const;
+export type CasoIdempotencia = keyof typeof MENSAGENS_IDEMPOTENCIA;
+
+/**
+ * `detalhes.codigo` do 409 `CONFLITO` da Idempotency-Key (T-0140-B, W2): separa o reenvio de outro conflito (ex.: o
+ * e-mail em uso) sem comparar mensagem. A apps/web importa daqui; nenhum literal na tela.
+ */
+export const CODIGOS_IDEMPOTENCIA: Readonly<Record<CasoIdempotencia, string>> = Object.freeze({
+  outroPedido: 'idempotencia_outro_pedido',
+  emAndamento: 'idempotencia_em_andamento',
+  jaAtendido: 'idempotencia_ja_atendido',
+});
+
+/** 409 `CONFLITO` da Idempotency-Key, com a mensagem fixa e o `detalhes.codigo` do caso (tenant e portal `/config`). */
+export function erroIdempotencia(caso: CasoIdempotencia): ErroApi {
+  return new ErroApi(409, 'CONFLITO', MENSAGENS_IDEMPOTENCIA[caso], undefined, { codigo: CODIGOS_IDEMPOTENCIA[caso] });
+}
+
+/** O erro (corpo `{ status, detalhes }`) é um 409 da Idempotency-Key? Para a apps/web tratar o reenvio sem literal. */
+export function ehConflitoIdempotencia(status: number, detalhes: { codigo?: unknown } | undefined): boolean {
+  return status === 409 && Object.values(CODIGOS_IDEMPOTENCIA).includes(detalhes?.codigo as string);
+}
 
 /** Registro guardado. `status` nulo = reserva de um pedido ainda em andamento. */
 export interface RegistroIdempotencia {
@@ -111,9 +134,8 @@ export async function executarIdempotente(
     expira_em: new Date(p.agora.getTime() + VALIDADE_IDEMPOTENCIA_MS),
   });
   if (existente) {
-    if (existente.hash_corpo !== p.hash_corpo)
-      throw erros.conflito(MENSAGENS_IDEMPOTENCIA.outroPedido);
-    if (existente.status === null) throw erros.conflito(MENSAGENS_IDEMPOTENCIA.emAndamento);
+    if (existente.hash_corpo !== p.hash_corpo) throw erroIdempotencia('outroPedido');
+    if (existente.status === null) throw erroIdempotencia('emAndamento');
     return { resposta: { status: existente.status, corpo: existente.resposta }, repetida: true };
   }
   const resposta = await executar();
