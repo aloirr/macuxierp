@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialogo } from '@macuxierp/ui';
 import {
-  MENSAGEM_SESSAO_LIMITE,
   ROTULO_CONTINUAR_SESSAO,
   SESSAO_MAXIMA_MS,
   SituacaoSessaoResposta,
@@ -13,7 +12,30 @@ import {
 } from '@macuxierp/platform-sdk';
 import { ROTAS_SESSAO_WEB, urlExpirou } from '@/lib/sessao-expirada';
 import { continuarSessaoAction, type ResultadoContinuar } from './acoes';
+import type { ResultadoConferencia } from './controle';
 import { useSessaoOciosa } from './use-sessao-ociosa';
+
+/**
+ * Texto do aviso do limite de 12 h/8 h (premissa do gerente, vai como aviso ao dono do produto). Constante local; pendente de
+ * subir ao SDK (`sessao-inatividade.ts`, do engenheiro-software). `MENSAGEM_SESSAO_LIMITE` fica só no login, depois da expiração.
+ */
+export const TEXTO_AVISO_LIMITE_SESSAO = 'Sua sessão vai chegar ao limite de tempo. Salve o que estiver fazendo.';
+export const ROTULO_TEMPO_RESTANTE = 'Tempo restante';
+
+/** Situação no servidor, em segundo plano e sem contar uso: marcos, expirou (401 com o motivo) ou falha (rede, API fora). */
+export async function buscarSituacao(app: AppSessao): Promise<ResultadoConferencia> {
+  try {
+    const r = await fetch(ROTAS_SESSAO_WEB[app].situacao, { cache: 'no-store', credentials: 'same-origin' });
+    if (r.status === 401) {
+      const m = MotivoExpiracaoSessao.safeParse(((await r.json().catch(() => null)) as { expirou?: unknown } | null)?.expirou);
+      return m.success ? { tipo: 'expirou', motivo: m.data } : { tipo: 'falha' };
+    }
+    const dados = SituacaoSessaoResposta.safeParse(await r.json().catch(() => null));
+    return r.ok && dados.success ? { tipo: 'marcos', marcos: marcosLocais(dados.data) } : { tipo: 'falha' };
+  } catch {
+    return { tipo: 'falha' };
+  }
+}
 
 /** mm:ss do tempo que falta. */
 export function formatarRestante(ms: number): string {
@@ -49,8 +71,10 @@ export function VisaoAvisoSessao({ restanteMs, podeContinuar, pendente = false, 
         ? <button type="button" className="mx-botao" disabled={pendente} onClick={aoContinuar}>{ROTULO_CONTINUAR_SESSAO}</button>
         : <button type="button" className="mx-botao-secundario" onClick={aoFechar}>Fechar</button>}
     >
-      {!podeContinuar && <p role="status" style={{ margin: 0 }}>{MENSAGEM_SESSAO_LIMITE}</p>}
-      <p role="timer" aria-live="off" className="contagem-sessao" style={{ margin: 0 }}>{formatarRestante(restanteMs)}</p>
+      {!podeContinuar && <p role="status" className="texto-aviso-sessao">{TEXTO_AVISO_LIMITE_SESSAO}</p>}
+      <p className="texto-aviso-sessao">
+        {ROTULO_TEMPO_RESTANTE}: <span role="timer" aria-live="off" className="contagem-sessao">{formatarRestante(restanteMs)}</span>
+      </p>
     </Dialogo>
   );
 }
@@ -68,28 +92,19 @@ export function AvisoSessao({ app }: { app: AppSessao }) {
   // Toque de atividade (T-0141): o servidor só conta requisição; o POST de "Continuar" sai no máximo a cada 5 min com atividade.
   // O servidor manda os marcos; 401 `SESSAO_EXPIRADA` leva ao login com a mensagem; falha de rede não derruba nada.
   const tocarRef = useRef<(() => void) | null>(null);
-  const { aviso, renovar } = useSessaoOciosa({ marcos, maximoMs: SESSAO_MAXIMA_MS[app], aoExpirar: sair, aoTocar: () => tocarRef.current?.() });
+  const { aviso, renovar } = useSessaoOciosa({ marcos, maximoMs: SESSAO_MAXIMA_MS[app], aoExpirar: sair, aoTocar: () => tocarRef.current?.(), conferir: () => buscarSituacao(app) });
   tocarRef.current = () => {
     void continuarSessaoAction(app).then((r) => aplicarContinuar(r, renovar, sair));
   };
 
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      try {
-        const r = await fetch(ROTAS_SESSAO_WEB[app].situacao, { cache: 'no-store', credentials: 'same-origin' });
-        if (!vivo) return;
-        if (r.status === 401) {
-          const m = MotivoExpiracaoSessao.safeParse(((await r.json().catch(() => null)) as { expirou?: unknown } | null)?.expirou);
-          if (m.success) sair(m.data);
-          return;
-        }
-        const dados = SituacaoSessaoResposta.safeParse(await r.json().catch(() => null));
-        if (r.ok && dados.success) setMarcos(marcosLocais(dados.data));
-      } catch {
-        /* API fora: sem aviso; o 401 da próxima requisição leva ao login com a mensagem */
-      }
-    })();
+    void buscarSituacao(app).then((r) => {
+      if (!vivo) return;
+      if (r.tipo === 'marcos') setMarcos(r.marcos);
+      else if (r.tipo === 'expirou') sair(r.motivo);
+      // falha (API fora): sem aviso; o 401 da próxima requisição leva ao login com a mensagem
+    });
     return () => { vivo = false; };
   }, [app]);
 

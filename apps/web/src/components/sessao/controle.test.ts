@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSAO_MAXIMA_BKO_MS } from '@macuxierp/platform-sdk';
-import { criarControleSessao } from './controle';
+import { criarControleSessao, type ResultadoConferencia } from './controle';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-30T12:00:00Z');
@@ -9,10 +9,14 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(T0); });
   afterEach(() => { vi.useRealTimers(); });
 
-  function montar(inicio = new Date(T0), uso = new Date(T0)) {
+  function montar(inicio = new Date(T0), uso = new Date(T0), servidor = false) {
     const aoAvisar = vi.fn();
     const aoExpirar = vi.fn();
-    const c = criarControleSessao({ marcos: { iniciada_em: inicio, ultimo_uso_em: uso }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar });
+    // `servidor`: o toque de atividade volta com os marcos do servidor (último uso = agora), como o POST de Continuar.
+    const c: ReturnType<typeof criarControleSessao> = criarControleSessao({
+      marcos: { iniciada_em: inicio, ultimo_uso_em: uso }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar,
+      aoTocar: servidor ? () => c.renovar({ iniciada_em: inicio, ultimo_uso_em: new Date(Date.now()) }) : undefined,
+    });
     return { c, aoAvisar, aoExpirar };
   }
 
@@ -35,8 +39,8 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
     expect(aoExpirar).toHaveBeenCalledTimes(1);
   });
 
-  it('atividade adia o aviso e o fim', () => {
-    const { c, aoAvisar, aoExpirar } = montar();
+  it('atividade adia o aviso e o fim, pelo último uso que o servidor devolveu', () => {
+    const { c, aoAvisar, aoExpirar } = montar(new Date(T0), new Date(T0), true);
     vi.advanceTimersByTime(50 * MIN);
     c.atividade();
     vi.advanceTimersByTime(57 * MIN);
@@ -90,10 +94,10 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
 
   describe('toque de atividade no servidor (POST de Continuar)', () => {
     function comToque() {
-      const aoTocar = vi.fn();
       const aoAvisar = vi.fn();
       const aoExpirar = vi.fn();
-      const c = criarControleSessao({ marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar, aoTocar });
+      const aoTocar = vi.fn(() => c.renovar({ iniciada_em: new Date(T0), ultimo_uso_em: new Date(Date.now()) }));
+      const c: ReturnType<typeof criarControleSessao> = criarControleSessao({ marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar, aoTocar });
       return { c, aoTocar, aoAvisar, aoExpirar };
     }
 
@@ -128,6 +132,66 @@ describe('T-0141: controle da sessão ociosa (relógio falso)', () => {
       vi.advanceTimersByTime(58 * MIN);
       c.atividade();
       expect(aoTocar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('conferência com o servidor antes de avisar e de expirar (duas abas)', () => {
+    function comConferencia(resp: () => ResultadoConferencia) {
+      const aoAvisar = vi.fn();
+      const aoExpirar = vi.fn();
+      const conferir = vi.fn(async () => resp());
+      const c = criarControleSessao({ marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) }, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar, conferir });
+      return { c, aoAvisar, aoExpirar, conferir };
+    }
+
+    it('aba parada: o servidor diz que a sessão segue ativa (outra aba trabalhou); sem aviso e sem logout', async () => {
+      const { aoAvisar, aoExpirar, conferir } = comConferencia(() => ({ tipo: 'marcos', marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(Date.now() - MIN) } }));
+      await vi.advanceTimersByTimeAsync(58 * MIN);
+      expect(conferir).toHaveBeenCalledTimes(1);
+      expect(aoAvisar).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(58 * MIN);
+      expect(aoExpirar).not.toHaveBeenCalled();
+      expect(conferir).toHaveBeenCalledTimes(2); // reagendou pelos marcos do servidor e conferiu de novo no aviso seguinte
+    });
+
+    it('o aviso nunca sai depois do fim do servidor: o último uso que vale é o dele', async () => {
+      // servidor: último uso em T0; a atividade local sem toque não adianta o marco da tela
+      const { c, aoAvisar, aoExpirar } = comConferencia(() => ({ tipo: 'marcos', marcos: { iniciada_em: new Date(T0), ultimo_uso_em: new Date(T0) } }));
+      await vi.advanceTimersByTimeAsync(4 * MIN);
+      c.atividade();
+      await vi.advanceTimersByTimeAsync(54 * MIN);
+      expect(aoAvisar).toHaveBeenCalledTimes(1); // 58 min do T0 (servidor), não 62 min
+      expect(aoAvisar.mock.calls[0]![0].restante_ms).toBe(2 * MIN);
+      await vi.advanceTimersByTimeAsync(2 * MIN);
+      expect(aoExpirar).toHaveBeenCalledWith('inatividade');
+    });
+
+    it('só expira se o servidor disser; o motivo é o dele', async () => {
+      const { aoExpirar, conferir } = comConferencia(() => ({ tipo: 'expirou', motivo: 'limite' }));
+      await vi.advanceTimersByTimeAsync(58 * MIN);
+      expect(conferir).toHaveBeenCalledTimes(1);
+      expect(aoExpirar).toHaveBeenCalledWith('limite');
+      expect(aoExpirar).toHaveBeenCalledTimes(1);
+    });
+
+    it('servidor fora do ar: o aviso sai, mas nunca expira sozinho', async () => {
+      const { aoAvisar, aoExpirar } = comConferencia(() => ({ tipo: 'falha' }));
+      await vi.advanceTimersByTimeAsync(58 * MIN);
+      expect(aoAvisar).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5 * MIN);
+      expect(aoExpirar).not.toHaveBeenCalled(); // o 401 da próxima requisição leva ao login
+    });
+
+    it('limite: com o servidor de acordo, sem "Continuar" e o motivo limite ao fim', async () => {
+      const inicio = new Date(T0 - (12 * 60 - 30) * MIN);
+      const aoAvisar = vi.fn();
+      const aoExpirar = vi.fn();
+      const marcos = { iniciada_em: inicio, ultimo_uso_em: new Date(T0) };
+      criarControleSessao({ marcos, maximoMs: SESSAO_MAXIMA_BKO_MS, aoAvisar, aoExpirar, conferir: async () => ({ tipo: 'marcos', marcos }) });
+      await vi.advanceTimersByTimeAsync(28 * MIN);
+      expect(aoAvisar.mock.calls[0]![0]).toMatchObject({ pode_continuar: false, motivo_fim: 'limite' });
+      await vi.advanceTimersByTimeAsync(2 * MIN);
+      expect(aoExpirar).toHaveBeenCalledWith('limite');
     });
   });
 });

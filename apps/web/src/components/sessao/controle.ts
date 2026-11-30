@@ -8,7 +8,15 @@ export const PAUSA_ATIVIDADE_MS = 1000;
  * Mantém o relógio do servidor junto com o do navegador (T-0141). Constante local num lugar só; pendente de subir ao SDK
  * (`sessao-inatividade.ts`, do engenheiro-software); deve ficar bem abaixo de `SESSAO_OCIOSA_MAX_MS - SESSAO_AVISO_ANTES_MS`.
  */
+/** Espera para conferir de novo quando o servidor não respondeu. */
+export const REPETE_CONFERENCIA_MS = 30 * 1000;
 export const TOQUE_ATIVIDADE_MS = 5 * 60 * 1000;
+
+/** Resposta da conferência com o servidor (`/sessao/situacao`, em segundo plano, sem contar uso). */
+export type ResultadoConferencia =
+  | { tipo: 'marcos'; marcos: MarcosSessao }
+  | { tipo: 'expirou'; motivo: MotivoExpiracaoSessao }
+  | { tipo: 'falha' };
 
 export interface OpcoesControle {
   marcos: MarcosSessao;
@@ -20,6 +28,11 @@ export interface OpcoesControle {
   aoAvisar: (a: AvaliacaoSessao) => void;
   /** Atividade local com mais de `TOQUE_ATIVIDADE_MS` desde o último toque: avisar o servidor (POST que conta uso). */
   aoTocar?: () => void;
+  /**
+   * Conferência com o servidor, chamada antes de avisar e antes de expirar (duas abas: a parada não derruba a em uso).
+   * Só o servidor decide: `expirou` sai; `marcos` reagenda por eles; `falha` mostra o aviso mas não expira (tenta de novo).
+   */
+  conferir?: () => Promise<ResultadoConferencia>;
   /** O fim chegou: sair da sessão. Chamado uma vez. */
   aoExpirar: (motivo: MotivoExpiracaoSessao) => void;
 }
@@ -48,10 +61,34 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
 
   const avaliar = () => avaliarSessao(marcos, new Date(agora()), o.maximoMs);
 
-  const agendar = () => {
+  let conferindo = false;
+
+  const conferirAntes = (): boolean => {
+    if (!o.conferir || conferindo) return conferindo;
+    conferindo = true;
+    void o.conferir().then((r) => {
+      conferindo = false;
+      if (expirou) return;
+      if (r.tipo === 'expirou') {
+        expirou = true;
+        o.aoExpirar(r.motivo);
+      } else if (r.tipo === 'marcos') {
+        marcos = r.marcos;
+        agendar(true);
+      } else {
+        const a = avaliar();
+        if (a.estado === 'ativa') agendar(true); // sem resposta: o aviso sai, mas nunca expira sozinho
+        else temporizador = setTimeout(() => agendar(false), REPETE_CONFERENCIA_MS);
+      }
+    });
+    return true;
+  };
+
+  const agendar = (conferido = false) => {
     clearTimeout(temporizador);
     if (expirou) return;
     const a = avaliar();
+    if (!conferido && (a.estado !== 'ativa' || (a.avisar && !avisando)) && conferirAntes()) return;
     if (a.estado !== 'ativa') {
       expirou = true;
       o.aoExpirar(a.estado);
@@ -65,17 +102,16 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
     temporizador = setTimeout(agendar, Math.max(0, espera));
   };
 
-  agendar();
+  agendar(true);
 
   return {
     atividade() {
       if (expirou) return;
       const t = agora();
-      if (avaliar().estado !== 'ativa') return agendar(); // venceu enquanto a aba dormia: não adia, expira
+      if (avaliar().estado !== 'ativa') return agendar(); // venceu enquanto a aba dormia: confere com o servidor
       if (avisando || t - ultimaAtividade < PAUSA_ATIVIDADE_MS) return;
       ultimaAtividade = t;
-      marcos = { ...marcos, ultimo_uso_em: new Date(t) };
-      agendar();
+      // O último uso que vale é o do servidor (volta pelo toque): a atividade local não adianta o marco da tela.
       if (o.aoTocar && t - ultimoToque >= TOQUE_ATIVIDADE_MS) {
         ultimoToque = t;
         o.aoTocar();
@@ -85,7 +121,7 @@ export function criarControleSessao(o: OpcoesControle): ControleSessao {
       if (expirou) return;
       marcos = novos;
       avisando = false;
-      agendar();
+      agendar(true);
     },
     avaliar,
     parar() {

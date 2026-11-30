@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AvaliacaoSessao, MarcosSessao, MotivoExpiracaoSessao } from '@macuxierp/platform-sdk';
-import { criarControleSessao, EVENTOS_ATIVIDADE, type ControleSessao } from './controle';
+import { criarControleSessao, EVENTOS_ATIVIDADE, type ControleSessao, type ResultadoConferencia } from './controle';
 
 export interface OpcoesSessaoOciosa {
   /** Marcos na hora do navegador; `null` enquanto a situação não chegou (sem aviso, sem temporizador). */
@@ -11,19 +11,23 @@ export interface OpcoesSessaoOciosa {
   aoExpirar: (motivo: MotivoExpiracaoSessao) => void;
   /** Atividade local, no máximo a cada `TOQUE_ATIVIDADE_MS`: o POST de "Continuar" que mantém o servidor junto. */
   aoTocar?: () => void;
+  /** Consulta a situação no servidor antes de avisar e de expirar; só ele diz que acabou. */
+  conferir?: () => Promise<ResultadoConferencia>;
 }
 
 /**
  * Hook único da sessão ociosa (T-0141; o FDV usa o mesmo contrato na T-0211). Atividade é tecla, clique, rolagem ou foco;
  * o aviso sai 2 min antes do fim; ao vencer, `aoExpirar`. Devolve o aviso (ou `null`) e `renovar` para o "Continuar".
  */
-export function useSessaoOciosa({ marcos, maximoMs, aoExpirar, aoTocar }: OpcoesSessaoOciosa) {
+export function useSessaoOciosa({ marcos, maximoMs, aoExpirar, aoTocar, conferir }: OpcoesSessaoOciosa) {
   const [aviso, setAviso] = useState<AvaliacaoSessao | null>(null);
   const controle = useRef<ControleSessao | null>(null);
   const sair = useRef(aoExpirar);
   sair.current = aoExpirar;
   const tocar = useRef(aoTocar);
   tocar.current = aoTocar;
+  const conf = useRef(conferir);
+  conf.current = conferir;
 
   useEffect(() => {
     if (!marcos) return undefined;
@@ -32,6 +36,7 @@ export function useSessaoOciosa({ marcos, maximoMs, aoExpirar, aoTocar }: Opcoes
       maximoMs,
       aoAvisar: setAviso,
       aoTocar: () => tocar.current?.(),
+      conferir: () => conf.current?.() ?? Promise.resolve({ tipo: 'falha' as const }),
       aoExpirar: (m) => { setAviso(null); sair.current(m); },
     });
     controle.current = c;

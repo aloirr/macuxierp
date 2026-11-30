@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { MENSAGEM_SESSAO_LIMITE, ROTULO_CONTINUAR_SESSAO, TITULO_AVISO_SESSAO } from '@macuxierp/platform-sdk';
+import { ROTULO_CONTINUAR_SESSAO, TITULO_AVISO_SESSAO } from '@macuxierp/platform-sdk';
 
 vi.mock('./acoes', () => ({ continuarSessaoAction: vi.fn() }));
 
-import { aplicarContinuar, formatarRestante, marcosLocais, VisaoAvisoSessao } from './aviso-sessao';
+import { TEXTO_AVISO_LIMITE_SESSAO, aplicarContinuar, formatarRestante, marcosLocais, VisaoAvisoSessao } from './aviso-sessao';
 
 describe('T-0141: aviso da sessão', () => {
   it('com "Continuar": título, contagem e um botão só, no rodapé; sem a mensagem do limite', () => {
@@ -12,13 +12,13 @@ describe('T-0141: aviso da sessão', () => {
     expect(h).toContain(TITULO_AVISO_SESSAO);
     expect(h).toContain('01:59');
     expect(h).toContain(`>${ROTULO_CONTINUAR_SESSAO}<`);
-    expect(h).not.toContain(MENSAGEM_SESSAO_LIMITE);
+    expect(h).not.toContain(TEXTO_AVISO_LIMITE_SESSAO);
     expect(h.match(/<button/g)).toHaveLength(1);
     expect(h).toContain('role="dialog"');
   });
   it('no limite: mensagem do SDK, sem "Continuar", só "Fechar"', () => {
     const h = renderToStaticMarkup(<VisaoAvisoSessao restanteMs={90_000} podeContinuar={false} />);
-    expect(h).toContain(MENSAGEM_SESSAO_LIMITE);
+    expect(h).toContain(TEXTO_AVISO_LIMITE_SESSAO);
     expect(h).not.toContain(`>${ROTULO_CONTINUAR_SESSAO}<`);
     expect(h).toContain('>Fechar<');
     expect(h.match(/<button/g)).toHaveLength(1);
@@ -36,6 +36,22 @@ describe('T-0141: aviso da sessão', () => {
     }, local);
     expect(m.ultimo_uso_em.toISOString()).toBe('2026-11-30T11:25:00.000Z');
     expect(m.iniciada_em.toISOString()).toBe('2026-11-30T07:55:00.000Z');
+  });
+});
+
+describe('T-0141: texto do aviso (marca)', () => {
+  it('no limite: título do SDK, texto novo, rótulo "Tempo restante" e sem o texto do login', () => {
+    const h = renderToStaticMarkup(<VisaoAvisoSessao restanteMs={90_000} podeContinuar={false} />);
+    expect(h).toContain(TITULO_AVISO_SESSAO);
+    expect(h).toContain('Sua sessão vai chegar ao limite de tempo. Salve o que estiver fazendo.');
+    expect(h).toContain('Tempo restante');
+    expect(h).not.toContain('Entre novamente');
+    expect(h).not.toContain('style="margin');
+  });
+  it('com "Continuar": rótulo "Tempo restante" e sem o texto do limite', () => {
+    const h = renderToStaticMarkup(<VisaoAvisoSessao restanteMs={119_000} podeContinuar />);
+    expect(h).toContain('Tempo restante');
+    expect(h).not.toContain('limite de tempo');
   });
 });
 
