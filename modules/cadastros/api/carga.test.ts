@@ -148,7 +148,7 @@ describe('carga de CSV (T-0026): POST /v1/cadastros/cargas', () => {
     const chamadas: { id: string; nome: string; external_id: string | null; ativo: boolean }[] = [];
     const m = dependenciasEmMemoria({
       hierarquia: {
-        async hierarquiaDe() { return null; }, async subordinados() { return []; }, async resumos() { return []; },
+        async hierarquiaDe() { return null; }, async subordinados() { return []; }, async escopoDe() { return { tipo: 'tudo' }; }, async resumos() { return []; },
         async garantirVendedorSemAcesso(d) { chamadas.push({ id: d.id, nome: d.nome, external_id: d.external_id, ativo: d.ativo }); },
       },
     });

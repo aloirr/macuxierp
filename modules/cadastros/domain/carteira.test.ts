@@ -36,9 +36,9 @@ describe('carteira do cliente vindo do FDV (T-0105 item 2)', () => {
 });
 
 describe('hierarquia da carteira (ADR 0025)', () => {
-  const adm = { id: 'u-adm', perfil: 'administrador' };
-  const ger = { id: 'u-ger', perfil: 'gerente' };
-  const sup = { id: 'u-sup', perfil: 'supervisor' };
+  const adm = { id: 'u-adm', perfil: 'administrador' as const };
+  const ger = { id: 'u-ger', perfil: 'gerente' as const };
+  const sup = { id: 'u-sup', perfil: 'supervisor' as const };
   const equipe = new Set([A, B]);
   const fora = '00000000-0000-4000-8000-0000000000ff';
 
@@ -56,9 +56,12 @@ describe('hierarquia da carteira (ADR 0025)', () => {
       expect(podeMexerNaCarteira(ator, equipe, null, fora)).toBe(false);
     }
   });
-  it('RN-CAD-21: os demais perfis não mexem na carteira', () => {
-    for (const perfil of ['vendedor', 'faturista', 'fiscal', 'administrativo', 'leitura']) {
-      expect(podeMexerNaCarteira({ id: 'x', perfil }, equipe, A, B)).toBe(false);
+  it('RN-CAD-21: o vendedor (escopo própria) não mexe na carteira', () => {
+    expect(podeMexerNaCarteira({ id: 'x', perfil: 'vendedor' }, equipe, A, B)).toBe(false);
+  });
+  it('RN-CORE-47: perfil de escopo tudo mexe em qualquer carteira; quem pode é a permissão cadastros.carteira.transferir, checada na rota', () => {
+    for (const perfil of ['faturista', 'fiscal', 'administrativo', 'leitura'] as const) {
+      expect(podeMexerNaCarteira({ id: 'x', perfil }, new Set(), A, fora)).toBe(true);
     }
   });
   it('RN-CAD-21: o movimento sai de (de, para): acrescentar, retirar ou transferir; de igual a para é recusado', () => {

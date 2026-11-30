@@ -4,7 +4,7 @@
  * a carteira do vendedor, a auditoria (A) e os eventos, tudo pelo serviço, na transação do tenant.
  */
 import { csvDaLista, definirParametros, definirRota, erros, fusoDaRota, type ContextoRota, type RotaModulo } from '@macuxierp/platform-sdk';
-import { escopoDoPerfil } from '@macuxierp/core/contracts';
+import { escopoDoPerfil, restritoA } from '@macuxierp/core/contracts';
 import { AprovarEntrada, CancelarEntrada, ParametrosVendasEPedido, PedidoManualEntrada, RecusarEntrada } from '../contracts';
 import { buscaSemPrefixo, CATALOGO_MOTIVOS, numeroParaExibicao, ocultarDocumento, podeVerDocumentoCliente, validarNumeroInicial } from '../domain';
 import { MotivoCancelamento, MotivoRecusa } from '../contracts';
@@ -47,8 +47,13 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       const v = await deps.cadastros.vendedorDoUsuario(c.tx, c.sessao.usuario_id);
       return v === null ? [] : [v];
     }
-    if (!deps.hierarquia || !deps.cadastros.vendedoresDosUsuarios) return null;
-    const abaixo = await deps.hierarquia.subordinados(c.sessao.usuario_id);
+    if (!deps.hierarquia) return null;
+    // A equipe vem da porta do core (`escopoDe`); enquanto ela for opcional no core, cai nos subordinados (mesmo resultado).
+    const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
+    const abaixo = deps.hierarquia.escopoDe
+      ? restritoA(await deps.hierarquia.escopoDe(ator))
+      : await deps.hierarquia.subordinados(c.sessao.usuario_id);
+    if (abaixo === undefined) return null;
     return abaixo.length === 0 ? [] : deps.cadastros.vendedoresDosUsuarios(c.tx, abaixo);
   };
 

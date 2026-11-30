@@ -7,7 +7,7 @@ import type { ImpostoCalculado, ItemResultado, RegraAplicada, TotalImpostoCalcul
 import type { PedidoAprovadoV1, SituacaoPedidoParaFaturar } from '@macuxierp/pedido/contracts';
 import type { Ambiente, ItemEmissao } from '../contracts';
 import { violacao, type Violacao } from './violacao';
-import { trioDoPedido } from './hierarquia';
+import { trioDoPedido, type TrioHierarquia } from './hierarquia';
 
 /** Pedido aprovado como o evento `pedido.pedido.aprovado@1` o entrega (contrato real, T-0013 §8.1): identificação + `pedido` inteiro. */
 /** RN-CAD-22: o trio vendedor, supervisor e gerente (opcionais no contrato; pedido antigo sem trio segue valendo, com nulos) é copiado do pedido na montagem da nota e nunca recalculado. */
@@ -146,14 +146,11 @@ export interface TotaisNota {
   vNF: number;
 }
 
-export interface NotaMontada {
+/** RN-CAD-22: o trio vendedor, supervisor e gerente é copiado do pedido, nunca recalculado. */
+export interface NotaMontada extends TrioHierarquia {
   pedido_id: string;
   filial_id: string;
   cliente_id: string;
-  vendedor_id: string | null;
-  /** RN-CAD-22: copiados do pedido, nunca recalculados. */
-  supervisor_id: string | null;
-  gerente_id: string | null;
   ambiente: Ambiente;
   /** RN-FAT-04: nota de homologação nunca vai ao FDV como faturamento. */
   vai_ao_fdv: boolean;

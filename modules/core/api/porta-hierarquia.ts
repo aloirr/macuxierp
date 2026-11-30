@@ -15,7 +15,7 @@ export interface OpcoesPortaHierarquia {
 }
 
 /** RN-CORE-47 dentro de uma transação já aberta (as rotas do core usam esta, sem abrir outra). */
-export async function escopoDoAtor(repo: Pick<RepositorioCore, 'subordinados'>, tx: Transacao, ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe> {
+export async function escopoNaTransacao(repo: Pick<RepositorioCore, 'subordinados'>, tx: Transacao, ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe> {
   const comEquipe = escopoDoPerfil(ator.perfil) === 'equipe';
   return escopoDaEquipe(ator, comEquipe ? await repo.subordinados(tx, ator.id) : []);
 }
@@ -36,7 +36,7 @@ export function criarPortaHierarquia(o: OpcoesPortaHierarquia): PortaHierarquia 
       return o.noTenant((tx) => repo.resumos(tx, validos));
     },
     async escopoDe(ator: { id: string; perfil: Perfil }): Promise<EscopoDaEquipe> {
-      return o.noTenant((tx) => escopoDoAtor(repo, tx, { id: Id.parse(ator.id), perfil: ator.perfil }));
+      return o.noTenant((tx) => escopoNaTransacao(repo, tx, { id: Id.parse(ator.id), perfil: ator.perfil }));
     },
     /**
      * RN-CORE-46: o cadastros chama ao receber vendedor de carga ou integração. Não chama os ouvintes: o vendedor já

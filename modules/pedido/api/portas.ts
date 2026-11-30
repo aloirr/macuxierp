@@ -27,10 +27,10 @@ export interface ConsultaCadastrosPedido {
   condicao(tx: Transacao, id: string): Promise<CondicaoPagamento | null>;
   /** Filtro "própria carteira" do vendedor: o vendedor ligado ao usuário. */
   vendedorDoUsuario(tx: Transacao, usuario_id: string): Promise<string | null>;
-  /** Inverso (ADR 0025 §5.4): o usuário do vendedor (`cadastros.vendedor.usuario_id`), para achar o trio na hierarquia. Opcional até o cadastros implementar. */
-  usuarioDoVendedor?(tx: Transacao, vendedor_id: string): Promise<string | null>;
-  /** Escopo da equipe (RN-CORE-47): os vendedores ligados a estes usuários. Opcional até o cadastros implementar. */
-  vendedoresDosUsuarios?(tx: Transacao, usuario_ids: readonly string[]): Promise<string[]>;
+  /** Inverso (ADR 0025 §5.4): o usuário do vendedor (`cadastros.vendedor.usuario_id`), para achar o trio na hierarquia. */
+  usuarioDoVendedor(tx: Transacao, vendedor_id: string): Promise<string | null>;
+  /** Escopo da equipe (RN-CORE-47): os vendedores ligados a estes usuários. */
+  vendedoresDosUsuarios(tx: Transacao, usuario_ids: readonly string[]): Promise<string[]>;
 }
 
 /** P4: saldo de títulos abertos do cliente. F3 = 0; o faturamento entrega na F4. */

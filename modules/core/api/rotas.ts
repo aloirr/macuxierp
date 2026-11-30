@@ -66,7 +66,7 @@ import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuar
 import { cifrarColunasA1 } from './colunas-a1';
 import { rotasNotificacoes } from './notificacoes';
 import { sqlstate } from './erro-pg';
-import { escopoDoAtor } from './porta-hierarquia';
+import { escopoNaTransacao } from './porta-hierarquia';
 import {
   PfxInvalido,
   type DependenciasCore,
@@ -349,7 +349,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.perfil.ver',
       consulta: UsuariosResumoConsulta,
       async executar(c, { consulta }) {
-        const escopo = await escopoDoAtor(repo, c.tx, { id: c.sessao.usuario_id, perfil: c.sessao.perfil as Perfil });
+        const escopo = await escopoNaTransacao(repo, c.tx, { id: c.sessao.usuario_id, perfil: c.sessao.perfil as Perfil });
         const restrito_a = restritoA(escopo);
         const linhas = await repo.listarUsuarios(c.tx, { ...consulta, inativos: true, restrito_a, limite: consulta.limite + 1 });
         const p = paginar(linhas, consulta.limite);

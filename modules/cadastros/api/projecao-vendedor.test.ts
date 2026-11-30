@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import type { PortaHierarquia, UsuarioGravado } from '@macuxierp/core/contracts';
 import { ErroApi } from '@macuxierp/platform-sdk';
 import { dependenciasEmMemoria } from './memoria';
@@ -16,6 +17,7 @@ function montar(hierarquia: { supervisor?: string | null; gerente?: string | nul
   const porta: PortaHierarquia = {
     async hierarquiaDe(id) { return { usuario_id: id, perfil: 'vendedor', superior_id: hierarquia.supervisor ?? null, supervisor_id: hierarquia.supervisor ?? null, gerente_id: hierarquia.gerente ?? null }; },
     async subordinados() { return []; },
+    async escopoDe(a) { const e = escopoDoPerfil(a.perfil); return e === 'tudo' ? { tipo: 'tudo' } : e === 'propria' ? { tipo: 'propria', id: a.id } : { tipo: 'equipe', ids: await this.subordinados(a.id) }; },
     async resumos(ids) { return ids.map((i) => ({ id: i, nome: i === SUP ? 'Sara Supervisora' : 'Gil Gerente', external_id: null })); },
     async garantirVendedorSemAcesso() {},
   };
