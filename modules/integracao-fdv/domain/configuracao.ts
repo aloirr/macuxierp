@@ -88,3 +88,12 @@ export type DecisaoRetomar = { acao: 'retomar' } | { acao: 'nada' };
 export function decidirRetomar(motivo: MotivoPausa | null): DecisaoRetomar {
   return motivo ? { acao: 'retomar' } : { acao: 'nada' };
 }
+
+/**
+ * RN provisória T-0146: a árvore acompanha o produto. Enquanto o `catalogo_no` não está na lista oficial do SDK (nem no
+ * `entidades_habilitadas` da credencial), ele é enviado sempre que `produto` está habilitado. Pura, sem repetir. Na contração, a
+ * habilitação vira explícita (coluna "Enviar" do Conector, N6) e esta função some.
+ */
+export function entidadesEfetivas(habilitadas: readonly string[]): string[] {
+  return habilitadas.includes('produto') && !habilitadas.includes('catalogo_no') ? [...habilitadas, 'catalogo_no'] : [...habilitadas];
+}

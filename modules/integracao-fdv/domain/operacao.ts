@@ -110,9 +110,11 @@ export function nomeCurto(payload: Record<string, unknown> | null | undefined): 
   return null;
 }
 
-const ROTA_CADASTRO: Readonly<Record<EntidadeEnvioFdv, string>> = {
+const ROTA_CADASTRO: Readonly<Record<EntidadeEnvioFdv | 'catalogo_no', string>> = {
   filial: '/cadastros/filiais',
   vendedor: '/cadastros/equipe',
+  // T-0146: o cadastros ainda não tem tela própria da árvore; o link leva aos produtos
+  catalogo_no: '/cadastros/produtos',
   forma_pagamento: '/cadastros/condicoes-pagamento',
   prazo_pagamento: '/cadastros/condicoes-pagamento',
   produto: '/cadastros/produtos',
@@ -124,7 +126,7 @@ const ROTA_CADASTRO: Readonly<Record<EntidadeEnvioFdv, string>> = {
 };
 
 /** Tela do cadastro no BKO, filtrada pelo código do registro. Nulo quando o registro foi apagado pelo Zerar. */
-export function corrigirHref(entidade: EntidadeEnvioFdv, registroExternalId: string, refs: Refs): string | null {
+export function corrigirHref(entidade: EntidadeEnvioFdv | 'catalogo_no', registroExternalId: string, refs: Refs): string | null {
   if (temMarca(refs, MARCA_REENVIO.zerar)) return null;
   return `${ROTA_CADASTRO[entidade]}?busca=${encodeURIComponent(registroExternalId)}`;
 }

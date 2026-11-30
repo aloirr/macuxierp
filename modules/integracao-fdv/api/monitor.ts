@@ -20,7 +20,7 @@ import {
   ESTADOS_COM_ERRO_LOTE,
   mensagemDaPausa,
 } from '../contracts';
-import { mensagemDoErro, proximaTentativaEm } from '../domain';
+import { entidadesEfetivas, mensagemDoErro, proximaTentativaEm } from '../domain';
 
 const ERROS_POR_ENTIDADE_NO_MONITOR = 20;
 
@@ -87,7 +87,7 @@ const COLUNAS_ERRO = 'id, lote_envio_id, indice, origem, entidade::text AS entid
 
 export async function lerMonitor(tx: Transacao, tenantId: string): Promise<MonitorResposta> {
   const credencial = await lerCredencialResumo(tx, tenantId);
-  const habilitadas = new Set<string>(credencial?.entidades_habilitadas ?? []);
+  const habilitadas = new Set<string>(entidadesEfetivas(credencial?.entidades_habilitadas ?? []));
   const cursores = await tx.consultar<{ entidade: EntidadeHub; ultimo_envio_em: Date | null; ultimo_sucesso_em: Date | null; pausada_motivo: MotivoPausa | null; pausada_em: Date | null }>(
     `SELECT entidade::text AS entidade, ultimo_envio_em, ultimo_sucesso_em, pausada_motivo, pausada_em
        FROM integracao_fdv.cursor_entidade WHERE tenant_id = $1 AND deleted_at IS NULL`,

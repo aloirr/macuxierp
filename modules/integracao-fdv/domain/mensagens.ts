@@ -30,7 +30,7 @@ export const CATALOGO_ERRO: Readonly<Record<string, TextoErro>> = {
 };
 
 const NOME_DO_ALVO: Readonly<Record<string, string>> = {
-  filial: 'filial', forma_pagamento: 'forma de pagamento', produto: 'produto', vendedor: 'vendedor', cliente: 'cliente',
+  filial: 'filial', forma_pagamento: 'forma de pagamento', produto: 'produto', vendedor: 'vendedor', cliente: 'cliente', catalogo_no: 'nó do catálogo',
 };
 
 /** Campo da referência → nome do cadastro aguardado: o alvo vem de `REFERENCIAS_HUB`; a tabela de preço é o campo composto do preço. */
