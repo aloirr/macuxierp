@@ -6,12 +6,10 @@
  * (RN-CORE-03), em packages/platform-sdk/src/dinheiro.test.ts (ver docs/testes/T-0008.md).
  */
 import { describe, expect, it } from 'vitest';
-import { PERFIS } from '../../../packages/platform-sdk/src/index';
+import { PERFIS, PERFIS_V1 } from '../../../packages/platform-sdk/src/index';
 import { FILIAL_A, usarApiMemoria } from '../../apoio/api-memoria';
 
 const api = usarApiMemoria();
-/** Os 8 perfis da v1 na ordem do SDK (`PERFIS_V1`): supervisor e administrativo entram na T-0151 (ADR 0025). */
-const OITO = ['administrador', 'gerente', 'supervisor', 'faturista', 'fiscal', 'administrativo', 'vendedor', 'leitura'];
 
 describe('RN-CORE-01: perfis da v1', () => {
   /** GET /v1/core/perfis é da ação core.usuario.gerir (RN-CORE-09): só o administrador lê. */
@@ -24,11 +22,13 @@ describe('RN-CORE-01: perfis da v1', () => {
   it('RN-CORE-01: GET /v1/core/perfis lista exatamente os PERFIS do SDK, com os 8 da v1 primeiro (supervisor e administrativo, T-0151)', async () => {
     const perfis = await listar();
     expect(perfis).toEqual([...PERFIS]);
-    expect(perfis.slice(0, 8)).toEqual(OITO);
+    expect(PERFIS_V1).toHaveLength(8);
+    expect(perfis.slice(0, PERFIS_V1.length)).toEqual([...PERFIS_V1]);
+    for (const novo of ['supervisor', 'administrativo']) expect(PERFIS_V1).toContain(novo); // ADR 0025
   });
   it('RN-CORE-09: com o analista_implantacao, são 9 perfis e ele fica no fim', async () => {
     const perfis = await listar();
-    expect(perfis).toEqual([...OITO, 'analista_implantacao']);
+    expect(perfis).toEqual([...PERFIS_V1, 'analista_implantacao']);
   });
 });
 
