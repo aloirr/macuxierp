@@ -33,6 +33,8 @@ export const PERMISSOES = {
   'core.auditoria.ver': ADM,
   'core.exportacao.pedir': ADM,
   'core.parametro.gerir': ADM,
+  // T-0153 (RN-CORE-50): todo usuário ativo vê os comunicados da própria empresa e marca como lido, inclusive o analista de implantação
+  'core.notificacao.ver': PERFIS,
   // cadastros (T-0007)
   'cadastros.ver': VER_CADASTROS,
   'cadastros.filial.editar': ADM,
