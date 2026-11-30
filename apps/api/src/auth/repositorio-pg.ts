@@ -49,8 +49,12 @@ export class RepositorioAuthPg implements RepositorioAuth {
     );
   }
 
+  /**
+   * RN-CORE-46 (ADR 0025 §7): o usuário sem acesso ao sistema não entra nem recebe senha temporária; para o login e o
+   * "Esqueci a senha" ele não existe, com a mesma resposta da credencial inválida (a 0097 já filtra a `conta_por_email`).
+   */
   usuarioPorEmail(tx: Transacao, email: string) {
-    return primeira(tx.consultar<UsuarioAuth>(`SELECT ${USUARIO} FROM plataforma.usuario WHERE email = $1 AND deleted_at IS NULL`, [email]));
+    return primeira(tx.consultar<UsuarioAuth>(`SELECT ${USUARIO} FROM plataforma.usuario WHERE email = $1 AND acessa_sistema AND deleted_at IS NULL`, [email]));
   }
 
   usuarioPorId(tx: Transacao, id: string) {

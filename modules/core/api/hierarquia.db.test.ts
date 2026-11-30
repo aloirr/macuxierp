@@ -21,11 +21,11 @@ describe.skipIf(!PG_DISPONIVEL)('hierarquia de usuários no PostgreSQL real (009
   const [ADM, GER, SUP, VEN, VEN2] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 
   /** Transação do app no tenant; sempre desfaz (nada vaza entre os testes). */
-  async function noTenant<R>(tenant: string, fn: (tx: Transacao) => Promise<R>): Promise<R> {
+  async function noTenant<R>(tenant: string, fn: (tx: Transacao) => Promise<R>, papel: 'macuxierp_app' | 'macuxierp_worker' = 'macuxierp_app'): Promise<R> {
     const c = await b.admin.connect();
     try {
       await c.query('BEGIN');
-      await c.query('SET LOCAL ROLE macuxierp_app');
+      await c.query(`SET LOCAL ROLE ${papel}`);
       await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
       const tx: Transacao = { consultar: async <L>(sql: string, p: readonly unknown[] = []) => (await c.query(sql, p as unknown[])).rows as L[] };
       return await fn(tx);
@@ -95,6 +95,40 @@ describe.skipIf(!PG_DISPONIVEL)('hierarquia de usuários no PostgreSQL real (009
       await repo.garantirVendedorSemAcesso(tx, { ...d, nome: 'Outro Nome' });
       const u = await repo.usuarioPorId(tx, id);
       expect(u).toMatchObject({ nome: 'Vendedor da Carga', perfil: 'vendedor', acessa_sistema: false, email: null });
+    });
+  });
+
+  it('RN-CORE-46: o papel worker (sem INSERT em plataforma.usuario) garante o vendedor pela função, e repetir não duplica', async () => {
+    const id = randomUUID();
+    const d = { id, nome: 'Vendedor do Worker', filial_id: FILIAL, external_id: 'V-W1', ativo: true };
+    await noTenant(
+      T,
+      async (tx) => {
+        await repo.garantirVendedorSemAcesso(tx, d);
+        await repo.garantirVendedorSemAcesso(tx, { ...d, nome: 'Outro Nome' });
+        const [r] = await tx.consultar<{ n: string }>('SELECT count(*)::text AS n FROM plataforma.usuario WHERE id = $1', [id]);
+        expect(r?.n).toBe('1');
+        expect(await repo.usuarioPorId(tx, id)).toMatchObject({ nome: 'Vendedor do Worker', perfil: 'vendedor', acessa_sistema: false, email: null });
+      },
+      'macuxierp_worker',
+    );
+  });
+
+  it('RN-CORE-46: nome fora do formato vira 422 (MXU21) e o id de outro tenant vira erro interno sem dado pessoal (MXU22)', async () => {
+    const outro = randomUUID();
+    const T3 = await criarTenant(b.admin, 'dono-do-id-hier'); // tenant só deste teste: o histórico do usuário é só de inserção
+    await b.admin.query(
+      `INSERT INTO plataforma.usuario (id, tenant_id, nome, perfil, acessa_sistema, email, senha_hash) VALUES ($1, $2, 'Alheio Secreto', 'vendedor', false, NULL, NULL)`,
+      [outro, T3],
+    );
+    await noTenant(T, async (tx) => {
+      await expect(repo.garantirVendedorSemAcesso(tx, { id: randomUUID(), nome: 'X', filial_id: FILIAL, external_id: null, ativo: true })).rejects.toMatchObject({ status: 422 });
+    });
+    await noTenant(T, async (tx) => {
+      const falha = await repo.garantirVendedorSemAcesso(tx, { id: outro, nome: 'Vendedor Tentativa', filial_id: FILIAL, external_id: 'V-X', ativo: true }).catch((e: Error) => e);
+      expect(falha).toBeInstanceOf(Error);
+      expect((falha as Error).message).toContain('MXU22');
+      expect((falha as Error).message).not.toMatch(/Tentativa|V-X|Alheio/);
     });
   });
 

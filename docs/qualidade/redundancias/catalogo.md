@@ -183,3 +183,17 @@ Os achados RD-0001 a RD-0019 foram registrados em rodadas anteriores (PRs #7, #1
 | RD-2442 | 28/11/2026 | v0.3.32 (lote) | Campo somenteLeitura sem uso (empresa-ficha.ts:15) | código | baixa | modulo-core | aberto (v0.3.33) | 2026-11-28-lote-v0332.md |
 | RD-2443 | 28/11/2026 | v0.3.32 (lote) | /config Integrações: "tudo" três vezes e "ao FDV" duas no diálogo do reenvio | texto | média | engenheiro-apps | aberto (v0.3.33) | 2026-11-28-lote-v0332.md |
 | RD-2444 | 28/11/2026 | v0.3.32 (lote) | Testes fiscais duplicados (web.test.ts:43 × :92; :11 × telas/fiscal.test.ts:23) | teste | baixa | modulo-fiscal + testes | aberto (v0.3.33) | 2026-11-28-lote-v0332.md |
+| RD-2508 | 30/11/2026 | T-0153 | /config Notificações: h2 "Comunicados para o sino das empresas" (A0) | texto | alta | modulo-core + engenheiro-apps | aberto | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2509 | 30/11/2026 | T-0153 | Ver todas: "Não lida" no h1, no negrito e em selo em toda linha | texto | média | modulo-core + engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2510 | 30/11/2026 | T-0153 | Diálogo Retirar: mesmo fato no título e no aviso | texto | média | modulo-core + engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2511 | 30/11/2026 | T-0153 | rodape-pagina.tsx:13 refaz o markup do RodapeLegal sem versão | código | média | designer-ux + engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2512 | 30/11/2026 | T-0153 | core/web: descritor, linhaNotificacao, 2 clientes e rotuloDoSino sem uso; shell refaz | código | média | modulo-core + engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2513 | 30/11/2026 | T-0153 | globals.css: 3ª regra de .campo textarea | código | média | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2514 | 30/11/2026 | T-0153 | /config Notificações: "Mais antigas" fora da barra, string solta | layout | média | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2515 | 30/11/2026 | T-0153 | globals.css:17 repete declarações do botoes.css | código | baixa | designer-ux + engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2516 | 30/11/2026 | T-0153 | globals.css: px soltos fora dos tokens | layout | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2517 | 30/11/2026 | T-0153 | Cursor, limites e caminhos do contrato reescritos no shell | código | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2518 | 30/11/2026 | T-0153 | linkExterno refeito, tom do selo recalculado, apelido e import duplo | código | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2519 | 30/11/2026 | T-0153 | "v" da versão tirado em 2 lugares | código | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2520 | 30/11/2026 | T-0153 | Estado vazio e mensagem do link com 2 textos | texto | baixa | modulo-core | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+| RD-2521 | 30/11/2026 | T-0153 | Testes e comentários sobrepostos (cursor, rodapé, polling) | teste | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
