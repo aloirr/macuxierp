@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { linkExterno } from './link-externo.js';
+import { linkExterno } from './linkExterno.js';
 
 export interface RodapeLegalProps {
   /** Opcional: sem URL (ou string vazia) o link "Termos de uso" não aparece. */

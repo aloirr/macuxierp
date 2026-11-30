@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { IconeSino, IconeTipoNotificacao } from './IconesNotificacao.js';
 import type { TipoNotificacao } from './IconesNotificacao.js';
 import { soLeitor } from './estilos.js';
-import { linkExterno } from './link-externo.js';
+import { linkExterno } from './linkExterno.js';
 
 export type { TipoNotificacao } from './IconesNotificacao.js';
 

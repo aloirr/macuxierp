@@ -5,7 +5,7 @@ import { gerarCssBotoes } from './estilos.js';
 import * as pacote from './index.js';
 import { PainelNotificacoes, Sino, estadoPainel, ligarFechamento, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
 import { RodapeLegal } from './RodapeLegal.js';
-import { linkExterno } from './link-externo.js';
+import { linkExterno } from './linkExterno.js';
 
 const item = (id: string, extra: Partial<ItemNotificacao> = {}): ItemNotificacao => ({ id, tipo: 'aviso', titulo: `Título ${id}`, texto: `Texto ${id}`, link: null, publicado_em: '2026-11-30T12:00:00Z', lida: false, quando: 'há 2 h', ...extra });
 const nada = () => {};
@@ -152,7 +152,7 @@ describe('RodapeLegal (T-0153)', () => {
     }
   });
   it('renderiza no servidor: não importa arquivo "use client" (500 com URLs legais)', () => {
-    for (const arq of ['RodapeLegal.tsx', 'link-externo.ts']) {
+    for (const arq of ['RodapeLegal.tsx', 'linkExterno.ts']) {
       const fonte = readFileSync(new URL(`./${arq}`, import.meta.url), 'utf8');
       expect(fonte).not.toMatch(/^['"]use client['"]/m);
       for (const [, de] of fonte.matchAll(/from\s+'(\.[^']+)'/g)) {
