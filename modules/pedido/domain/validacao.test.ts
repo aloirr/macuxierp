@@ -76,6 +76,30 @@ describe('avaliação do pedido', () => {
     expect(codigos(base({ itens: item(101) }))).toEqual(['desconto_acima_maximo']);
   });
 
+  it('RN-PED-10: o desconto é medido contra o preço base (tabela com o financeiro do prazo)', () => {
+    const item1 = (preco: number) => [{ sequencia: 1, produto_id: P1, quantidade: 20_000, preco_unitario_centavos: preco, desconto_centavos: 0 }];
+    // +3%: base 10,30; vender a 10,30 não é desconto, a 9,70 é 5,83%
+    expect(codigos(base({ financeiro_pct_bp: 300, itens: item1(1030) }))).toEqual([]);
+    expect(codigos(base({ financeiro_pct_bp: 300, itens: item1(970) }))).toEqual(['desconto_acima_maximo']);
+    // sem financeiro, 9,70 é 3% e passa: o prazo não esconde nem inventa desconto
+    expect(codigos(base({ itens: item1(970) }))).toEqual([]);
+    // −2,5%: base 9,75; vender a 9,75 não é desconto falso
+    expect(codigos(base({ financeiro_pct_bp: -250, itens: item1(975) }))).toEqual([]);
+  });
+
+  it('RN-PED-10: o desconto rateado do cabeçalho conta no desconto do vendedor; o acréscimo rateado não', () => {
+    const comRateio = (d: number, a: number) => [{ ...item(), desconto_rateado_centavos: d, acrescimo_rateado_centavos: a }];
+    // 2 × 10,00 = 2000; 5% = 100
+    expect(codigos(base({ itens: comRateio(100, 0) }))).toEqual([]);
+    expect(codigos(base({ itens: comRateio(101, 0) }))).toEqual(['desconto_acima_maximo']);
+    expect(codigos(base({ itens: comRateio(0, 500) }))).toEqual([]);
+  });
+
+  it('RN-PED-04: o crédito usa o total com o ajuste do cabeçalho', () => {
+    const e = base({ cliente: { inativo: false, limite_credito_centavos: 2100 }, itens: [{ ...item(), acrescimo_rateado_centavos: 200 }] });
+    expect(codigos(e)).toEqual(['credito_excedido']); // 2000 + 200 > 2100
+  });
+
   it('RN-PED-03: preço de venda abaixo da tabela conta como desconto; acima da tabela não gera pendência', () => {
     const item = (preco: number) => [{ sequencia: 1, produto_id: P1, quantidade: 20_000, preco_unitario_centavos: preco, desconto_centavos: 0 }];
     expect(codigos(base({ itens: item(900) }))).toEqual(['desconto_acima_maximo']); // 10%

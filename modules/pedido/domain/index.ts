@@ -1,3 +1,4 @@
+export * from './ajuste';
 export * from './aprovacao';
 export * from './edicao';
 export * from './faturamento';

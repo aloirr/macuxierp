@@ -32,7 +32,7 @@ describe('RN-PED-08: padrão = comportamento de hoje', () => {
   it('RN-PED-08: sem nada gravado, o GET traz prefixo vazio e o contador de hoje, e a numeração segue 1, 2, 3', async () => {
     const t = montar();
     const r = await t.chamar('GET', CAMINHO);
-    expect(r).toMatchObject({ status: 200, corpo: { valores: { prefixo: '', numero_inicial: 1 }, padroes: ['prefixo'] } }); // o número inicial mostrado já é o piso de hoje (o contador)
+    expect(r).toMatchObject({ status: 200, corpo: { valores: { prefixo: '', numero_inicial: 1, frete_modalidade_padrao: 'CIF' }, padroes: ['prefixo', 'frete_modalidade_padrao'] } }); // o número inicial mostrado já é o piso de hoje (o contador)
     expect(await numerosDeLancamentos(t, 3)).toEqual([1, 2, 3]);
     const depois = await t.chamar('GET', CAMINHO);
     expect(depois.corpo.valores.numero_inicial).toBe(4); // o padrão acompanha o contador
@@ -162,7 +162,7 @@ describe('idempotência, auditoria e multi-tenant', () => {
     const b = montar();
     await a.chamar('PUT', CAMINHO, { corpo: { prefixo: 'A-', numero_inicial: 900 } });
     expect(await numerosDeLancamentos(a, 1)).toEqual([900]);
-    expect((await b.chamar('GET', CAMINHO)).corpo.valores).toEqual({ prefixo: '', numero_inicial: 1 });
+    expect((await b.chamar('GET', CAMINHO)).corpo.valores).toEqual({ prefixo: '', numero_inicial: 1, frete_modalidade_padrao: 'CIF' });
     expect(await numerosDeLancamentos(b, 1)).toEqual([1]);
     expect((await b.chamar('GET', '/pedidos')).corpo.itens[0]).not.toHaveProperty('numero_exibicao');
   });

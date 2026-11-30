@@ -1,10 +1,14 @@
 import { classeForma, prazoCompleto, prazoPermitidoAoCliente, type CondicaoPagamento } from '@macuxierp/cadastros/contracts';
 import { CodigoPendencia, type CodigoRecusaRecebimento, type Pendencia, type PendenciaDetalhada } from '../contracts';
+import { precoBase } from './ajuste';
 import { verificarFracaoDosItens } from './fracao';
 import { totalItem, valorItem, verificarItens, type ItemValor } from './valores';
 
 export interface ItemAvaliacao extends ItemValor {
   produto_id: string;
+  /** RN-PED-10 (2): parte do desconto/acréscimo do cabeçalho rateada no item (T-0158); ausente = 0. */
+  desconto_rateado_centavos?: number;
+  acrescimo_rateado_centavos?: number;
 }
 
 /** A condição inteira: a RN-PED-07 precisa do código, da descrição, das parcelas, do prazo médio e da forma (exceção do cartão). */
@@ -31,6 +35,8 @@ export interface EntradaAvaliacao {
   titulos_abertos_centavos: number;
   /** Total não faturado dos outros pedidos aprovados do cliente (P5). Sem o próprio pedido. */
   compromisso_credito_centavos: number;
+  /** RN-PED-10 (1): financeiro do prazo em pontos-base, com sinal; ausente = 0. A tabela é medida pelo preço base. */
+  financeiro_pct_bp?: number;
 }
 
 /**
@@ -107,7 +113,11 @@ export function avaliarPedido(e: EntradaAvaliacao): Pendencia[] {
  */
 export function avaliarPedidoDetalhado(e: EntradaAvaliacao): PendenciaDetalhada[] {
   const r: PendenciaDetalhada[] = [];
-  const itens = e.itens.map((i, indice) => ({ ...i, total: totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, indice) }));
+  // RN-PED-10: o total do item inclui o rateio do cabeçalho (− desconto + acréscimo); `liquido` é o do desconto medido.
+  const itens = e.itens.map((i, indice) => {
+    const liquido = totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, indice) - (i.desconto_rateado_centavos ?? 0);
+    return { ...i, liquido, total: liquido + (i.acrescimo_rateado_centavos ?? 0) };
+  });
   const total = itens.reduce((s, i) => s + i.total, 0);
 
   if (e.cliente.inativo) r.push(pend('cliente_inativo', true));
@@ -124,9 +134,10 @@ export function avaliarPedidoDetalhado(e: EntradaAvaliacao): PendenciaDetalhada[
       r.push(pend('preco_sem_tabela', false, i.sequencia, i.produto_id));
       continue;
     }
-    // RN-PED-03: desconto = max(0, valor de tabela − total do item); pendência se desconto/valor > máximo (em pontos-base).
-    const valorTabela = valorItem(i.quantidade, preco.preco_centavos);
-    const desconto = Math.max(0, valorTabela - i.total);
+    // RN-PED-03/10: desconto = max(0, valor do preço base − líquido do item, já com o desconto rateado do cabeçalho);
+    // o financeiro do prazo fica fora (não é desconto do vendedor); pendência se desconto/valor > máximo (em pontos-base).
+    const valorTabela = valorItem(i.quantidade, precoBase(preco.preco_centavos, e.financeiro_pct_bp ?? 0));
+    const desconto = Math.max(0, valorTabela - i.liquido);
     if (BigInt(desconto) * 10_000n > BigInt(valorTabela) * BigInt(preco.desconto_maximo_bp)) {
       const aplicadoBp = Number((BigInt(desconto) * 10_000n) / BigInt(valorTabela));
       r.push(pend('desconto_acima_maximo', false, i.sequencia, i.produto_id, preco.desconto_maximo_bp, aplicadoBp));

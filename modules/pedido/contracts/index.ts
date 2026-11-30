@@ -103,6 +103,33 @@ export const ItemPedidoEntrada = z.object({
 });
 export type ItemPedidoEntrada = z.infer<typeof ItemPedidoEntrada>;
 
+/** RN-PED-09/10 (T-0158): cabeçalho de ajuste, o mesmo do FDV. Percentuais em pontos-base (10 000 = 100%), valores em centavos. */
+export const PctBp = z.number().int().min(0).max(10_000);
+export const AjusteEm = z.enum(['pct', 'valor']);
+export const AjusteCabecalhoEntrada = z.object({
+  desconto_pct_bp: PctBp.default(0),
+  acrescimo_pct_bp: PctBp.default(0),
+  desconto_valor_centavos: Centavos.default(0),
+  acrescimo_valor_centavos: Centavos.default(0),
+  ajuste_em: AjusteEm.nullable().default(null),
+});
+export type AjusteCabecalhoEntrada = z.infer<typeof AjusteCabecalhoEntrada>;
+/**
+ * Os mesmos campos, opcionais no tipo (ausente = neutro: 0 e nulo). Para o pedido do FDV e o `aprovado@1`: quem monta esses
+ * objetos hoje (integracao-fdv, faturamento) compila sem mudar até a etapa deles; quem lê usa `?? 0`.
+ */
+const AjusteCabecalhoOpcional = z.object({
+  desconto_pct_bp: PctBp.optional(),
+  acrescimo_pct_bp: PctBp.optional(),
+  desconto_valor_centavos: Centavos.optional(),
+  acrescimo_valor_centavos: Centavos.optional(),
+  ajuste_em: AjusteEm.nullable().optional(),
+});
+/** Modalidade do frete (RN-PED-10 (4)): só CIF/FOB, sem valor e fora do total. */
+export const ModalidadeFrete = z.enum(['CIF', 'FOB']);
+/** Financeiro do prazo em pontos-base, com sinal (positivo = acréscimo, negativo = desconto). */
+export const FinanceiroBp = z.number().int().min(-10_000).max(10_000);
+
 /** RF-PED-02: pedido lançado no BKO. */
 export const PedidoManualEntrada = z.object({
   filial_id: Uuid,
@@ -113,7 +140,11 @@ export const PedidoManualEntrada = z.object({
   observacao: z.string().max(500).nullable().default(null),
   itens: z.array(ItemPedidoEntrada).min(1).max(500),
   external_id: z.string().min(1).max(64).optional(),
-});
+  /** T-0158: nulo = a tabela do cliente. */
+  tabela_preco_id: Uuid.nullable().default(null),
+  /** T-0158: nulo = padrão do tenant (`frete_modalidade_padrao`). */
+  frete_modalidade: ModalidadeFrete.nullable().default(null),
+}).merge(AjusteCabecalhoEntrada);
 export type PedidoManualEntrada = z.infer<typeof PedidoManualEntrada>;
 
 export const Frete = z.object({
@@ -162,7 +193,11 @@ export const PedidoFdvEntrada = z.object({
   endereco_entrega: EnderecoEntrega.nullable().default(null),
   total_informado_centavos: Centavos,
   itens: z.array(ItemPedidoFdvEntrada).min(1).max(500),
-});
+  /** T-0158: tabela do FDV já resolvida; nulo = sem chave conhecida (o preço vem do item). */
+  tabela_preco_id: Uuid.nullable().optional(),
+  /** T-0158: nulo = o financeiro da condição; informado vale o do FDV (RN-PED-10). */
+  financeiro_pct_bp: FinanceiroBp.nullable().optional(),
+}).merge(AjusteCabecalhoOpcional);
 export type PedidoFdvEntrada = z.infer<typeof PedidoFdvEntrada>;
 
 /** Recusa do recebimento do FDV (decisão de 21/11/2026, 23h10): problema de cadastro; a T-0016 devolve `rejeitado_erp`. */
@@ -269,6 +304,10 @@ const ItemAprovado = z.object({
   quantidade: Qtd4,
   preco_unitario_centavos: Centavos,
   desconto_centavos: Centavos,
+  /** RN-PED-10 (2): parte do desconto/acréscimo do cabeçalho rateada no item (aditivo no @1, T-0158; ausente = 0). */
+  desconto_rateado_centavos: Centavos.optional(),
+  acrescimo_rateado_centavos: Centavos.optional(),
+  /** = valorItem(qtd, preço) − desconto − desconto_rateado + acrescimo_rateado. */
   total_centavos: Centavos,
 });
 
@@ -287,7 +326,20 @@ export const PedidoAprovado = z.object({
   endereco_entrega: EnderecoEntrega.nullable(),
   frete: Frete.nullable(),
   itens: z.array(ItemAprovado).min(1),
+  /** RN-PED-10: = subtotal_itens − desconto_cabecalho + acrescimo_cabecalho (sem financeiro e sem frete). */
   total_centavos: Centavos,
+  /** T-0158, aditivo no @1: o cabeçalho de ajuste (padrão neutro = evento antigo). */
+  desconto_pct_bp: PctBp.optional(),
+  acrescimo_pct_bp: PctBp.optional(),
+  desconto_valor_centavos: Centavos.optional(),
+  acrescimo_valor_centavos: Centavos.optional(),
+  ajuste_em: AjusteEm.nullable().optional(),
+  financeiro_pct_bp: FinanceiroBp.optional(),
+  subtotal_itens_centavos: Centavos.optional(),
+  desconto_cabecalho_centavos: Centavos.optional(),
+  acrescimo_cabecalho_centavos: Centavos.optional(),
+  /** Com sinal, só informação: já está nos preços dos itens e não soma no total. */
+  financeiro_info_centavos: z.number().int().optional(),
 });
 export type PedidoAprovado = z.infer<typeof PedidoAprovado>;
 
@@ -361,6 +413,8 @@ export const Pedido = PedidoAprovado.omit({ itens: true }).extend({
   supervisor_id: Uuid.nullable().optional(),
   gerente_id: Uuid.nullable().optional(),
   total_informado_centavos: Centavos.nullable(),
+  /** RN-PED-11: `total_informado − total` quando diferente de 0 (pedido do FDV); nulo no manual e quando bate. */
+  divergencia_total_centavos: z.number().int().nullable().optional(),
   valor_faturado_centavos: Centavos,
   aprovado_origem_em: z.string().datetime().nullable(),
   itens: z.array(ItemPedido),
@@ -481,5 +535,7 @@ export const PREFIXO_MAXIMO = 10;
 export const ParametrosVendasEPedido = z.object({
   prefixo: z.string().max(PREFIXO_MAXIMO).regex(/^[A-Za-z0-9-]*$/, 'Use só letras, dígitos e hífen').default(''),
   numero_inicial: z.number().int().min(1).max(NUMERO_INICIAL_MAXIMO).default(NUMERO_INICIAL_PADRAO),
+  /** T-0158 (RN-PED-10 (4)): modalidade do frete quando o pedido não informa. */
+  frete_modalidade_padrao: ModalidadeFrete.default('CIF'),
 });
 export type ParametrosVendasEPedido = z.infer<typeof ParametrosVendasEPedido>;
