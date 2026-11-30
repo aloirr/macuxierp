@@ -12,3 +12,4 @@ export { textoCentavos, textoQuantidade } from './texto';
 export { calcularTotal, type ItemParaTotal } from './total';
 export { FONTE_CLIENTE, FONTE_CONDICAO, FONTE_FILIAL, FONTE_PRODUTO, FONTE_VENDEDOR, caminhoDaConsulta, caminhoDosEnderecos, opcoesDeEndereco, rotuloDoCliente, type FonteComBusca, type FonteDoSeletor, type OpcaoEndereco } from './fontes';
 export { ROTULO_STATUS } from './paginas';
+export { PAINEIS_PARAMETROS_PEDIDO } from './parametros';
