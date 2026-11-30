@@ -9,7 +9,8 @@ import {
   CABECALHO_CSRF_CONFIG,
   caminhoEquipeComId,
   CAMINHOS_EQUIPE_PLATAFORMA,
-  CODIGO_EMAIL_EM_USO,
+  CODIGO_EMAIL_EQUIPE_EM_USO,
+  CODIGOS_IDEMPOTENCIA,
   CODIGO_ULTIMO_ADMIN_EQUIPE,
   COOKIE_CONFIG,
   CriarUsuarioEquipeResposta,
@@ -72,6 +73,8 @@ const pg = (code: string, message: string) => Object.assign(new Error(message), 
 class BancoEquipeDuble implements BancoPlataformaComLogin {
   estado: Estado;
   readonly chamadas: string[] = [];
+  /** D1: roda uma vez antes da próxima função (a outra requisição que ganhou a corrida entre a checagem e a leitura). */
+  antesDaProxima: (() => void) | null = null;
   private ator: string | null = null;
   private seq = 0;
 
@@ -122,6 +125,11 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
     consultar: async <L,>(sql: string, p: readonly unknown[] = []): Promise<L[]> => {
       const funcao = /plataforma\.(\w+)\(/.exec(sql)?.[1] ?? sql;
       this.chamadas.push(funcao);
+      if (funcao.startsWith('equipe_') && this.antesDaProxima) {
+        const corrida = this.antesDaProxima;
+        this.antesDaProxima = null;
+        corrida();
+      }
       const e = this.estado;
       switch (funcao) {
         case 'superadmin_sessao_por_token': {
@@ -277,6 +285,8 @@ describe('T-0140-B: POST /v1/plataforma/equipe (criar)', () => {
 
     const repetido = await criar(m, TOKEN_ADM);
     expect(repetido.statusCode).toBe(409);
+    // W2: o reenvio tem código próprio, distinto do e-mail em uso (CODIGO_EMAIL_EQUIPE_EM_USO)
+    expect(repetido.json()).toMatchObject({ codigo: 'CONFLITO', detalhes: { codigo: CODIGOS_IDEMPOTENCIA.jaAtendido } });
     expect(repetido.body).not.toContain(corpo.senha_provisoria);
     expect(m.plataforma.estado.contas).toHaveLength(3);
     expect(m.plataforma.estado.eventos.map((e) => e.acao)).toEqual(['plataforma.equipe.criar']);
@@ -290,7 +300,7 @@ describe('T-0140-B: POST /v1/plataforma/equipe (criar)', () => {
     expect(sem.statusCode).toBe(400);
     const r = await criar(m, TOKEN_ADM, 'chave-0002', { ...novo, email: ' CAIO@exemplo.COM' });
     expect(r.statusCode).toBe(409);
-    expect(r.json()).toMatchObject({ codigo: 'CONFLITO', mensagem: MENSAGEM_EMAIL_EQUIPE_EM_USO, detalhes: { codigo: CODIGO_EMAIL_EM_USO } });
+    expect(r.json()).toMatchObject({ codigo: 'CONFLITO', mensagem: MENSAGEM_EMAIL_EQUIPE_EM_USO, detalhes: { codigo: CODIGO_EMAIL_EQUIPE_EM_USO } });
     expect(r.body).not.toContain('caio@exemplo.com');
     expect(m.plataforma.estado.contas).toHaveLength(2);
     expect(m.plataforma.estado.idem).toEqual({});
@@ -373,6 +383,23 @@ describe('T-0140-B: PATCH /equipe/:id e POST /equipe/:id/situacao', () => {
     expect(inativar.json()).toMatchObject({ id: ADM, situacao: 'inativo', perfil: 'superadmin' });
     expect(m.plataforma.conta(ADM)!.ativo).toBe(false);
     expect((await m.chamar(TOKEN_ADM, { method: 'GET', url: URL(C.listar) })).statusCode).toBe(401);
+  });
+
+  it('D1: o ator rebaixado (ou inativado) pela outra requisição entre a checagem da rota e a leitura recebe 403 (ou 401), nunca 500, sem gravar', async () => {
+    for (const corrida of ['rebaixado', 'inativado'] as const) {
+      const m = await montar();
+      m.plataforma.conta(CONSULTA)!.perfil = 'superadmin';
+      m.plataforma.antesDaProxima = () => {
+        const ana = m.plataforma.conta(ADM)!;
+        if (corrida === 'rebaixado') ana.perfil = 'consulta_equipe';
+        else ana.ativo = false;
+      };
+      const r = await m.chamar(TOKEN_ADM, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, CONSULTA)), payload: { perfil: 'consulta_equipe' } });
+      if (corrida === 'rebaixado') expect([r.statusCode, r.json<{ codigo: string }>().codigo], r.body).toEqual([403, 'PERFIL_SEM_PERMISSAO']);
+      else expect(r.statusCode, r.body).toBe(401);
+      expect(m.plataforma.conta(CONSULTA)!.perfil).toBe('superadmin');
+      expect(m.plataforma.estado.eventos).toEqual([]);
+    }
   });
 
   it('o perfil reduzido vale na próxima chamada da mesma sessão (lido do banco, sem cache)', async () => {

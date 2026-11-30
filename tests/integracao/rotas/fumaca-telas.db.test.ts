@@ -159,6 +159,7 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log, id, entidade)': 'log da carga por cadastro na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.log)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, id)': 'contadores e histórico da ligação ERP → Macuxi FDV na aba Integrações (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes, T-0131)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.listar': 'lista da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.listar, #1055)',
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria': 'auditoria da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.auditoria, T-0140-B)',
   'apps/web/src/lib/config/api.ts :: caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id)': 'filiais da empresa no cadastro de usuário do /config (ROTAS_USUARIOS_CONFIG.filiais, #1011)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('situacao', id)": 'aba Cargas do /config (CAMINHOS_CARGAS_PLATAFORMA.situacao)',
   "apps/web/src/lib/config/cargas-api.ts :: caminho('modelo', id, cadastro)": 'modelo da carga (CAMINHOS_CARGAS_PLATAFORMA.modelo, por cadastro)',
@@ -297,7 +298,11 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
     const saiNaT0110 = 'apps/web/src/app/(shell)/[modulo]/[...pagina]/tela-integracao-fdv.tsx :: caminhoApiClientesRecebidos(consulta)';
     // A mesma chamada em dois pontos do arquivo (ex.: API_REGRA no detalhe e no "Qual regra vale" da tela-fiscal, #1021) é uma
     // classificação só: compara o conjunto.
-    expect([...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110).sort()).toEqual(Object.keys(NAO_EXTRAIVEIS).sort());
+    // T-0140-B: a auditoria da equipe entra com o PR da tela (engenheiro-apps); até o merge dele, o fonte ainda não a chama.
+    const entraNaT0140B = 'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria';
+    const dinamicas = [...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110);
+    const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => c !== entraNaT0140B || dinamicas.includes(c));
+    expect(dinamicas.sort()).toEqual(classificadas.sort());
   });
   it('v0.3.28: os GETs de edição de Clientes, Produtos, Filiais e Tabelas de preço estão na lista (TelaFormulario.edicao.ler)', () => {
     for (const c of ['clientes', 'produtos', 'filiais', 'tabelas-preco']) expect(CAMINHOS.has(`/v1/cadastros/${c}/${ID}`), c).toBe(true);

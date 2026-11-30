@@ -136,7 +136,7 @@ try {
     await p.getByTestId('senha-provisoria').waitFor();
     senhaProvisoria = (await p.getByTestId('senha-provisoria').innerText()).trim();
     exigir(senhaProvisoria.length >= 12, 'senha provisória curta ou vazia');
-    exigir((await p.getByText('canal protegido').count()) >= 1, 'sem o aviso do canal protegido');
+    exigir((await p.getByText('canal seguro').count()) >= 1, 'sem o aviso do canal seguro');
     await p.getByRole('button', { name: 'Já entreguei' }).click();
     await p.waitForURL('**/config/acesso?aviso=criado');
     await p.reload({ waitUntil: 'networkidle' });

@@ -567,7 +567,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — gestão da equipe do /confi
     });
 
     it('rebaixado por uma escrita concorrente: a escrita dele, que esperava a trava, recebe MXS13', async () => {
-      const { a, b, sa, sb } = dois();
+      const { b, sa, sb } = dois();
       const r = await corrida(
         sa,
         editarSql(b, null, 'consulta_equipe'),
@@ -581,7 +581,6 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — gestão da equipe do /confi
         ).n,
       ).toBe(0);
       expect(adminsAtivos()).toBe(1);
-      void a;
     });
 
     it('o mesmo e-mail criado ao mesmo tempo por dois administradores: um cria, o outro recebe MXS15', async () => {

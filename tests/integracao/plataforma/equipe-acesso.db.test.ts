@@ -6,31 +6,34 @@
  * - matriz pelo CONTRATO do SDK (`CAMINHOS_EQUIPE_PLATAFORMA`, todas as chaves e métodos) para Administrador, Consulta,
  *   JWT real de tenant, cookie de refresh do tenant e sem sessão; e a Consulta em TODA rota de plataforma montada pelo
  *   plugin real (Empresas, Integrações, Cargas, Usuários): 403 `PERFIL_SEM_PERMISSAO`, nada muda;
- * - os caminhos literais do web (`apps/web/src/lib/config/equipe-caminhos.ts`) iguais aos do SDK;
+ * - o web usa os caminhos do SDK (`CAMINHOS_EQUIPE_PLATAFORMA` em `apps/web/src/lib/config/api.ts`, W1): coberto, chave a
+ *   chave e em todo método, por `tests/integracao/rotas/contrato-caminhos.db.test.ts`;
  * - isolamento: o cookie da Consulta não abre rota de módulo (`/v1/<modulo>`) e a lista não traz dado de tenant;
  * - concorrência: rebaixar × rebaixar e rebaixar × inativar em paralelo nunca deixam zero administradores; a mesma
  *   Idempotency-Key em paralelo cria uma conta só e mostra a senha uma vez;
  * - revogação pela entrada do BKO (`POST /v1/auth/config`) ao promover e ao inativar, pela HTTP (a 0093 testa no SQL);
  * - LGPD: nenhum nome, e-mail, senha ou hash em log (nível debug), na auditoria da equipe nem em `plataforma.auditoria`;
- * - reenvio da Idempotency-Key × e-mail repetido: os dois são 409 `CONFLITO` e só a mensagem os separa (divergência
- *   registrada para a tela, que mostra "e-mail em uso" nos dois casos).
+ * - reenvio da Idempotency-Key × e-mail repetido: os dois são 409 `CONFLITO`, separados pelo `detalhes.codigo` do SDK
+ *   (`CODIGOS_IDEMPOTENCIA.jaAtendido` × `CODIGO_EMAIL_EQUIPE_EM_USO`, com `ehConflitoIdempotencia`/`ehEmailEquipeEmUso`).
  * Dados fictícios (exemplo.com). Sem Postgres pula; com MACUXI_PG_EXIGIR=1 falha.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AuditoriaEquipe,
   CAMINHO_ENTRAR_PELO_BKO,
   CAMINHOS_EQUIPE_PLATAFORMA,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
+  CODIGO_EMAIL_EQUIPE_EM_USO,
   CODIGO_SEM_ACESSO_CONFIG,
+  CODIGOS_IDEMPOTENCIA,
   CODIGO_ULTIMO_ADMIN_EQUIPE,
   COOKIE_CONFIG,
   CriarUsuarioEquipeResposta,
+  ehConflitoIdempotencia,
+  ehEmailEquipeEmUso,
   EquipeMacuxi,
+  MENSAGEM_EMAIL_EQUIPE_EM_USO,
   MENSAGEM_ULTIMO_ADMIN_EQUIPE,
   PREFIXO_PLATAFORMA,
   type PluginModulo,
@@ -50,18 +53,7 @@ const CHAVES = Object.keys(METODO) as Chave[];
 const ESCRITAS = new Set<MetodoPortal>(['POST', 'PUT', 'PATCH', 'DELETE']);
 const urlEquipe = (k: Chave, id: string = randomUUID()) => `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA[k].replace(':id', id)}`;
 const urlDe = (prefixo: string, caminho: string) => `${prefixo}${caminho.replace(/:[A-Za-z_]+/g, () => randomUUID())}`;
-/** Os caminhos do web (PR #1083, engenheiro-apps). Import dinâmico: o branch da API ainda não tem o arquivo; o teste pula sem ele. */
-const ARQUIVO_CAMINHOS_WEB = join(__dirname, '..', '..', '..', 'apps', 'web', 'src', 'lib', 'config', 'equipe-caminhos.ts');
-interface CaminhosDoWeb {
-  listar: string;
-  criar: string;
-  editar: (id: string) => string;
-  situacao: (id: string) => string;
-  auditoria: string;
-}
 const PARECE_HASH = /\$argon2/;
-/** Defeito D1 (ver o teste de concorrência): depois da correção do engenheiro-software, troque por `true` (ensaio antes: MX_LIGAR=equipe500). */
-const D1_LIGADA = (process.env.MX_LIGAR ?? '').split(',').includes('equipe500');
 
 describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrado (API de produção + PostgreSQL 0093)', () => {
   let b: BancoEfemero;
@@ -138,20 +130,6 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
   afterAll(async () => {
     await app?.close();
     await b?.remover();
-  });
-
-  it.skipIf(!existsSync(ARQUIVO_CAMINHOS_WEB))('os caminhos literais do web (equipe-caminhos.ts) são os do contrato do SDK, chave a chave', async () => {
-    const CAMINHOS_DO_WEB = ((await import(pathToFileURL(ARQUIVO_CAMINHOS_WEB).href)) as { CAMINHOS_EQUIPE: CaminhosDoWeb }).CAMINHOS_EQUIPE;
-    const id = randomUUID();
-    const doWeb: Record<Chave, string> = {
-      listar: CAMINHOS_DO_WEB.listar,
-      criar: CAMINHOS_DO_WEB.criar,
-      editar: CAMINHOS_DO_WEB.editar(id),
-      situacao: CAMINHOS_DO_WEB.situacao(id),
-      auditoria: CAMINHOS_DO_WEB.auditoria,
-    };
-    for (const k of CHAVES) expect(doWeb[k], k).toBe(CAMINHOS_EQUIPE_PLATAFORMA[k].replace(':id', id));
-    expect(Object.keys(CAMINHOS_DO_WEB).sort()).toEqual([...CHAVES].sort());
   });
 
   it('matriz pelo contrato do SDK: Administrador tudo; Consulta só a lista; JWT de tenant, refresh do tenant e sem sessão são 401; nada muda fora do Administrador', async () => {
@@ -239,13 +217,11 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
       ]);
       const status = [x.statusCode, y.statusCode];
       expect(status.filter((s) => s === 200), `${modo}: ${x.body} | ${y.body}`).toHaveLength(1);
-      // o perdedor: 409 do último administrador (com a mensagem do contrato) ou 401/403 (a sessão ou o perfil dele já caiu)
+      // o perdedor (D1, corrigido em apps/api/src/plataforma/equipe.ts `membro`): rebaixado pela outra requisição, 403
+      // `PERFIL_SEM_PERMISSAO`; inativado, 401 (a sessão caiu); senão, 409 do último administrador. Nunca 500.
       const perdedor = x.statusCode === 200 ? y : x;
-      // Defeito D1 (engenheiro-software, apps/api/src/plataforma/equipe.ts `escreverMembro` → `membro`): o ator rebaixado pela
-      // outra requisição relê a lista sem `perfil` e o `noContrato` vira 500 ERRO_INTERNO, em vez de 403. Asserção pronta e
-      // desligada até a correção (padrão da T-0135): desligada, só avisa; ligada (`MX_LIGAR=equipe500`), reprova.
-      if (perdedor.statusCode === 500 && !D1_LIGADA) console.warn(`[pendente D1] ${modo}: o perdedor recebeu 500 (esperado 401/403/409)`);
-      else expect([401, 403, 409], `${modo}: ${perdedor.body}`).toContain(perdedor.statusCode);
+      expect([401, 403, 409], `${modo}: ${perdedor.body}`).toContain(perdedor.statusCode);
+      if (perdedor.statusCode === 403) expect(perdedor.json<{ codigo: string }>().codigo, modo).toBe('PERFIL_SEM_PERMISSAO');
       if (perdedor.statusCode === 409) expect(perdedor.json()).toMatchObject({ codigo: CODIGO_ULTIMO_ADMIN_EQUIPE, mensagem: MENSAGEM_ULTIMO_ADMIN_EQUIPE });
       expect(await adminsAtivos(), modo).toBe(1);
       // a auditoria tem exatamente um evento por mudança gravada
@@ -268,7 +244,9 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     const senha = CriarUsuarioEquipeResposta.parse(ok[0]!.json()).senha_provisoria;
     pessoais.add(senha);
     const outro = rs.find((r) => r !== ok[0])!;
-    expect([outro.statusCode, outro.json<{ codigo: string }>().codigo]).toEqual([409, 'CONFLITO']);
+    const corpoOutro = outro.json<{ codigo: string; detalhes?: { codigo?: unknown } }>();
+    expect([outro.statusCode, corpoOutro.codigo]).toEqual([409, 'CONFLITO']);
+    expect(ehConflitoIdempotencia(outro.statusCode, corpoOutro.detalhes), outro.body).toBe(true);
     expect(outro.body).not.toContain(senha);
     expect(await contas()).toBe(n + 1);
     // e o terceiro envio, depois, também não reexibe
@@ -276,7 +254,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     expect([depois.statusCode, depois.body.includes(senha)]).toEqual([409, false]);
   });
 
-  it('reenvio da chave × e-mail repetido: ambos 409 CONFLITO; só a mensagem separa (a tela trata os dois como "e-mail em uso")', async () => {
+  it('reenvio da chave × e-mail repetido: ambos 409 CONFLITO, separados pelo detalhes.codigo do SDK (jaAtendido × e-mail da equipe em uso)', async () => {
     const adm = await inserir('superadmin');
     const tAdm = await sessao(adm.email);
     const corpo = { nome: 'Conta Reenvio Ficticia', email: 'reenvio@exemplo.com', perfil: 'consulta_equipe' };
@@ -287,11 +265,15 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     pessoais.add(CriarUsuarioEquipeResposta.parse(primeiro.json()).senha_provisoria);
     const reenvio = await p.pedir('POST', urlEquipe('criar'), { token: tAdm, chave, corpo });
     const repetido = await p.pedir('POST', urlEquipe('criar'), { token: tAdm, chave: randomUUID(), corpo: { ...corpo, email: ' REENVIO@exemplo.com' } });
-    const r1 = reenvio.json<{ codigo: string; mensagem: string }>();
-    const r2 = repetido.json<{ codigo: string; mensagem: string }>();
-    expect([reenvio.statusCode, r1.codigo]).toEqual([409, 'CONFLITO']);
-    expect([repetido.statusCode, r2.codigo]).toEqual([409, 'CONFLITO']);
-    expect(r1.mensagem).not.toBe(r2.mensagem);
+    type Corpo409 = { codigo: string; mensagem: string; campos?: Record<string, string>; detalhes?: { codigo?: unknown } };
+    const r1 = reenvio.json<Corpo409>();
+    const r2 = repetido.json<Corpo409>();
+    expect([reenvio.statusCode, r1.codigo, r1.detalhes?.codigo]).toEqual([409, 'CONFLITO', CODIGOS_IDEMPOTENCIA.jaAtendido]);
+    expect([repetido.statusCode, r2.codigo, r2.detalhes?.codigo]).toEqual([409, 'CONFLITO', CODIGO_EMAIL_EQUIPE_EM_USO]);
+    expect(r2).toMatchObject({ mensagem: MENSAGEM_EMAIL_EQUIPE_EM_USO, campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO } });
+    // os classificadores que a tela usa separam os dois sem literal
+    expect([ehConflitoIdempotencia(reenvio.statusCode, r1.detalhes), ehEmailEquipeEmUso(reenvio.statusCode, r1.detalhes)]).toEqual([true, false]);
+    expect([ehConflitoIdempotencia(repetido.statusCode, r2.detalhes), ehEmailEquipeEmUso(repetido.statusCode, r2.detalhes)]).toEqual([false, true]);
     expect(reenvio.body + repetido.body).not.toContain(corpo.email);
   });
 
