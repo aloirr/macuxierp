@@ -11,6 +11,10 @@
  * - loja-b "Distribuidora Monte Roraima Ltda": só cadastros; filial "Loja Boa Vista"; administrador;
  * - estoque (T-0123): em A, o produto "Refrigerante 2L" com saldo 1.250 UN na Matriz Manaus (entrada pela API); B sem saldo;
  * - equipe e carteira (T-0123, lote B): em A, o vendedor "V01 Vendedor Rio Negro" (Matriz) com o cliente "Mercado Sol Ltda" na carteira;
+ * - hierarquia (T-0151, ADR 0025): em A, os usuários sem acesso "Gerente Norte" (gerente), "Supervisor Centro" (supervisor do
+ *   gerente), "Vendedor Rio Negro" e "Vendedora Centro" (vendedores do supervisor); o V01 e o V03 do cadastro levam o usuario_id
+ *   deles, e a V03 tem o cliente "Padaria Lua Ltda" (origem do "Transferir carteira" da lista de usuários). Sem a rota do cadastro de
+ *   vendedores (fim da Equipe e carteira), os vendedores ficam só como usuários e os clientes sem vendedor.
  * - base grande (T-0150): em A, mais 260 produtos P0001..P0260 e a tabela "PA1" com 4 itens de produtos fora dos 200 primeiros
  *   da lista (um deles inativado), mais o saldo de 40 UN de um deles na Matriz (2 saldos em A).
  * O JSON de pronto leva `precos` (tabela, itens e produtos) para o roteiro conferir a tela contra a API.
@@ -44,11 +48,34 @@ if (prod.statusCode !== 201) throw new Error(`produto: ${prod.statusCode} ${prod
 const mov = await api.chamar('A', 'POST', '/v1/cadastros/estoque/movimentos', { filial_id: fA1, produto_id: prod.json().id, tipo: 'entrada', quantidade: 1250_0000, motivo: 'Saldo inicial e2e' });
 if (mov.statusCode !== 201) throw new Error(`movimento de estoque: ${mov.statusCode} ${mov.body}`);
 
-// Equipe e carteira (T-0123, lote B): a carteira de origem precisa de um cliente para a transferência pela tela (D7).
-const vend = await api.chamar('A', 'POST', '/v1/cadastros/vendedores', { codigo: 'V01', nome: 'Vendedor Rio Negro', filial_id: fA1 });
-if (vend.statusCode !== 201) throw new Error(`vendedor: ${vend.statusCode} ${vend.body}`);
-const cli = await api.chamar('A', 'POST', '/v1/cadastros/clientes', clienteValido(fA1, { razao_social: 'Mercado Sol Ltda', vendedor_id: vend.json().id }));
-if (cli.statusCode !== 201) throw new Error(`cliente: ${cli.statusCode} ${cli.body}`);
+// Hierarquia (T-0151): gerente → supervisor → vendedores, todos usuários sem acesso (RN-CORE-46), pela API do core.
+async function usuarioSemAcesso(nome: string, perfil: string, superior_id: string | null): Promise<string> {
+  const r = await api.chamar('A', 'POST', '/v1/core/usuarios', { nome, perfil, acessa_sistema: false, filial_ids: [fA1], superior_id });
+  if (r.statusCode !== 201) throw new Error(`usuário ${nome}: ${r.statusCode} ${r.body}`);
+  return r.json().id as string;
+}
+const gerente = await usuarioSemAcesso('Gerente Norte', 'gerente', null);
+const supervisor = await usuarioSemAcesso('Supervisor Centro', 'supervisor', gerente);
+const uRioNegro = await usuarioSemAcesso('Vendedor Rio Negro', 'vendedor', supervisor);
+const uCentro = await usuarioSemAcesso('Vendedora Centro', 'vendedor', supervisor);
+
+// Equipe e carteira (T-0123, lote B): a carteira de origem precisa de um cliente para a transferência pela tela (D7). O vendedor do
+// cadastro leva o usuario_id (ADR 0025). Sem a rota (404 genérico, fim da Equipe e carteira), o cliente fica sem vendedor.
+async function vendedor(codigo: string, nome: string, usuario_id: string): Promise<string | null> {
+  const r = await api.chamar('A', 'POST', '/v1/cadastros/vendedores', { codigo, nome, filial_id: fA1, usuario_id });
+  if (r.statusCode === 404 && r.json<{ codigo?: string }>().codigo === 'NAO_ENCONTRADO' && r.body.includes('Rota não encontrada')) {
+    console.error(`[api-real] sem POST /v1/cadastros/vendedores: ${nome} fica só como usuário`);
+    return null;
+  }
+  if (r.statusCode !== 201) throw new Error(`vendedor ${codigo}: ${r.statusCode} ${r.body}`);
+  return r.json().id as string;
+}
+const vend = await vendedor('V01', 'Vendedor Rio Negro', uRioNegro);
+const vendCentro = await vendedor('V03', 'Vendedora Centro', uCentro);
+for (const [razao_social, documento, vendedor_id] of [['Mercado Sol Ltda', undefined, vend], ['Padaria Lua Ltda', '21333444000119', vendCentro]] as const) {
+  const cli = await api.chamar('A', 'POST', '/v1/cadastros/clientes', clienteValido(fA1, { razao_social, ...(documento ? { documento } : {}), ...(vendedor_id ? { vendedor_id } : {}) }));
+  if (cli.statusCode !== 201) throw new Error(`cliente ${razao_social}: ${cli.statusCode} ${cli.body}`);
+}
 
 // Base grande de produtos (T-0150): 260 produtos P0001..P0260 ("Produto e2e 0001"...), mais que a lista curta de 200 do BKO.
 // A lista da API ordena por id (UUID), não por código: os "alvos" são os produtos que NÃO estão entre os 200 primeiros da lista

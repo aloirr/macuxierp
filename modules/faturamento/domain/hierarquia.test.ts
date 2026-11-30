@@ -10,15 +10,13 @@ const GER = '00000000-0000-4000-8000-0000000000a3';
 const situacao = { status: 'aprovado' as const, itens: [{ sequencia: 1, quantidade: 10_000, quantidade_faturada: 0 }] };
 
 describe('RN-CAD-22: a nota copia do pedido o trio vendedor, supervisor e gerente do momento', () => {
-  it('RN-CAD-22: copia o trio do pedido como está', () => {
-    expect(trioDoPedido({ vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER })).toEqual({ vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER });
-  });
-  it('RN-CAD-22: pedido antigo (sem supervisor e gerente) segue funcionando: o trio sai nulo, o vendedor se mantém', () => {
-    expect(trioDoPedido({ vendedor_id: VEND })).toEqual({ vendedor_id: VEND, supervisor_id: null, gerente_id: null });
-    expect(trioDoPedido({ vendedor_id: null })).toEqual({ vendedor_id: null, supervisor_id: null, gerente_id: null });
-  });
-  it('RN-CAD-22: vendedor sem supervisor (sem hierarquia) não inventa gerente', () => {
-    expect(trioDoPedido({ vendedor_id: VEND, supervisor_id: null, gerente_id: null })).toEqual({ vendedor_id: VEND, supervisor_id: null, gerente_id: null });
+  it.each([
+    ['copia o trio do pedido como está', { vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER }, { vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER }],
+    ['pedido antigo (sem supervisor e gerente): o trio sai nulo, o vendedor se mantém', { vendedor_id: VEND }, { vendedor_id: VEND, supervisor_id: null, gerente_id: null }],
+    ['pedido antigo sem vendedor: tudo nulo', { vendedor_id: null }, { vendedor_id: null, supervisor_id: null, gerente_id: null }],
+    ['vendedor sem supervisor (sem hierarquia) não inventa gerente', { vendedor_id: VEND, supervisor_id: null, gerente_id: null }, { vendedor_id: VEND, supervisor_id: null, gerente_id: null }],
+  ])('RN-CAD-22: %s', (_caso, pedido, esperado) => {
+    expect(trioDoPedido(pedido)).toEqual(esperado);
   });
   it('RN-CAD-22: a cópia é do que o pedido trouxe: nada é recalculado a partir de outra fonte', () => {
     const pedido = { vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER };

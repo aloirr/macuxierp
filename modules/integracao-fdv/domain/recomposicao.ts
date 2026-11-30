@@ -85,9 +85,9 @@ export function recomporRegistro(r: RegistroEspelho, f: FontesRecomposicao): Reg
     }
     case 'cliente': {
       poe('filial_external_id', chave('filial', refs.filial_id));
-      poe('vendedor_external_id', chave('vendedor', refs.vendedor_id));
       // T-0151 (RN-CAD-21): carteira retirada = sem `vendedor_id` na referência; o campo sai do payload
-      if (!refs.vendedor_id) delete p.vendedor_external_id;
+      if (refs.vendedor_id) poe('vendedor_external_id', chave('vendedor', refs.vendedor_id));
+      else delete p.vendedor_external_id;
       break;
     }
     default:
