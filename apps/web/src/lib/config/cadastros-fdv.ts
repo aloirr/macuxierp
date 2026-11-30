@@ -4,28 +4,23 @@
  */
 import { plural, type ResumoCadastroFdv, type ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
+import { ROTULO_SITUACAO_CADASTRO, situacaoDoCadastro } from '@macuxierp/integracao-fdv/web';
 import type { LinhaCadastroFdv } from './integracao-fdv';
 import type { Tom } from './operacao-fdv';
 
 export const TEXTO_SEM_CARGA = '—';
 
-export type SituacaoCadastroFdv = 'Em dia' | 'Com falha' | 'Enviando…' | 'Desligado';
-
-/** Texto e tom do selo; o estado nunca vai só por cor. */
-export const SELO_SITUACAO_CADASTRO: Readonly<Record<SituacaoCadastroFdv, Tom>> = {
-  'Em dia': 'sucesso',
-  'Com falha': 'erro',
-  'Enviando…': 'neutro',
-  Desligado: 'neutro',
-};
+/** Tom do módulo (`ok`) para o selo do ERP (`sucesso`); os demais seguem iguais. */
+const TOM_DO_SELO: Readonly<Record<(typeof ROTULO_SITUACAO_CADASTRO)[keyof typeof ROTULO_SITUACAO_CADASTRO]['tom'], Tom>> = { ok: 'sucesso', aviso: 'aviso', erro: 'erro', neutro: 'neutro' };
 
 /**
- * Situação do cadastro (RN-INF-14): sem a ligação, Desligado; com falha atual (pausa ou erro) ou erro na última carga, Com falha;
- * lote em voo, Enviando…; senão Em dia. Sem o resumo (leitura indisponível) vale só o que a ficha da integração diz.
+ * Situação do cadastro (RN-INF-14): a regra de precedência é do módulo (`situacaoDoCadastro`); aqui só se monta a entrada a
+ * partir da ficha e do resumo e se traduz o rótulo para o selo. Sem o resumo (leitura indisponível) vale só a ficha.
  */
-export function situacaoDoCadastro(l: Pick<LinhaCadastroFdv, 'ligada' | 'falha' | 'loteEmVoo'>, r: ResumoCadastroFdv | undefined): { texto: SituacaoCadastroFdv; tom: Tom } {
-  const texto: SituacaoCadastroFdv = !l.ligada ? 'Desligado' : l.falha !== null || (r?.com_erro ?? 0) > 0 ? 'Com falha' : l.loteEmVoo || r?.enviando === true ? 'Enviando…' : 'Em dia';
-  return { texto, tom: SELO_SITUACAO_CADASTRO[texto] };
+export function situacaoDoCadastroLinha(l: Pick<LinhaCadastroFdv, 'ligada' | 'falha' | 'loteEmVoo'>, r: ResumoCadastroFdv | undefined): { texto: string; tom: Tom } {
+  const s = situacaoDoCadastro({ ligada: l.ligada, falhaAtual: l.falha !== null, comErro: r?.com_erro ?? 0, enviando: l.loteEmVoo || r?.enviando === true });
+  const { texto, tom } = ROTULO_SITUACAO_CADASTRO[s];
+  return { texto, tom: TOM_DO_SELO[tom] };
 }
 
 /** "24/11/2026 15:00 · 3 lotes" no fuso da empresa; "—" sem carga. */
@@ -43,7 +38,7 @@ export function textoLinhas(r: ResumoCadastroFdv | undefined): string {
 
 export interface LinhaTabelaCadastroFdv extends LinhaCadastroFdv {
   ultimaCarga: string;
-  situacao: { texto: SituacaoCadastroFdv; tom: Tom };
+  situacao: { texto: string; tom: Tom };
   linhas: string;
 }
 
@@ -52,6 +47,6 @@ export function linhasDaTabelaCadastros(linhas: readonly LinhaCadastroFdv[], res
   const por = new Map((resumo?.cadastros ?? []).map((r) => [r.entidade, r]));
   return linhas.map((l) => {
     const r = por.get(l.entidade);
-    return { ...l, ultimaCarga: textoUltimaCarga(r, fuso), situacao: situacaoDoCadastro(l, r), linhas: textoLinhas(r) };
+    return { ...l, ultimaCarga: textoUltimaCarga(r, fuso), situacao: situacaoDoCadastroLinha(l, r), linhas: textoLinhas(r) };
   });
 }

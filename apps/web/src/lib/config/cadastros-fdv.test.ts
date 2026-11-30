@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ENTIDADES_ENVIO_FDV, ResumoCadastroFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
-import { SELO_SITUACAO_CADASTRO, linhasDaTabelaCadastros, situacaoDoCadastro, textoLinhas, textoUltimaCarga } from './cadastros-fdv';
+import { linhasDaTabelaCadastros, situacaoDoCadastroLinha, textoLinhas, textoUltimaCarga } from './cadastros-fdv';
 import type { LinhaCadastroFdv } from './integracao-fdv';
 
 const FUSO = 'America/Manaus';
@@ -33,25 +33,27 @@ describe('T-0145a: Linhas ("aceitas de total", RN-INF-13)', () => {
 describe('T-0145a: Situação (RN-INF-14)', () => {
   const falha = { motivo: 'credencial', acao: 'corrigir_credencial' };
   it('sem a ligação: Desligado, mesmo com falha antiga, erro ou lote em voo', () => {
-    expect(situacaoDoCadastro(l({ ligada: false, falha, loteEmVoo: true }), r({ com_erro: 3, enviando: true })).texto).toBe('Desligado');
+    expect(situacaoDoCadastroLinha(l({ ligada: false, falha, loteEmVoo: true }), r({ com_erro: 3, enviando: true })).texto).toBe('Desligado');
   });
   it('falha atual (pausa ou erro) ou erro na última carga: Com falha, na frente do Enviando…', () => {
-    expect(situacaoDoCadastro(l({ falha }), r()).texto).toBe('Com falha');
-    expect(situacaoDoCadastro(l(), r({ com_erro: 2 })).texto).toBe('Com falha');
-    expect(situacaoDoCadastro(l({ falha }), r({ enviando: true })).texto).toBe('Com falha');
+    expect(situacaoDoCadastroLinha(l({ falha }), r()).texto).toBe('Com falha');
+    expect(situacaoDoCadastroLinha(l(), r({ com_erro: 2 })).texto).toBe('Com falha');
+    expect(situacaoDoCadastroLinha(l({ falha }), r({ enviando: true })).texto).toBe('Com falha');
   });
   it('lote em voo (da ficha ou do resumo): Enviando…', () => {
-    expect(situacaoDoCadastro(l({ loteEmVoo: true }), r()).texto).toBe('Enviando…');
-    expect(situacaoDoCadastro(l(), r({ enviando: true })).texto).toBe('Enviando…');
+    expect(situacaoDoCadastroLinha(l({ loteEmVoo: true }), r()).texto).toBe('Enviando…');
+    expect(situacaoDoCadastroLinha(l(), r({ enviando: true })).texto).toBe('Enviando…');
   });
   it('senão, Em dia (com ou sem carga, com ou sem o resumo)', () => {
-    expect(situacaoDoCadastro(l(), r()).texto).toBe('Em dia');
-    expect(situacaoDoCadastro(l(), r({ ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0 })).texto).toBe('Em dia');
-    expect(situacaoDoCadastro(l(), undefined).texto).toBe('Em dia');
+    expect(situacaoDoCadastroLinha(l(), r()).texto).toBe('Em dia');
+    expect(situacaoDoCadastroLinha(l(), r({ ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0 })).texto).toBe('Em dia');
+    expect(situacaoDoCadastroLinha(l(), undefined).texto).toBe('Em dia');
   });
   it('o tom acompanha o texto (erro só na falha; o estado nunca vai só por cor)', () => {
-    expect(SELO_SITUACAO_CADASTRO).toEqual({ 'Em dia': 'sucesso', 'Com falha': 'erro', 'Enviando…': 'neutro', Desligado: 'neutro' });
-    expect(situacaoDoCadastro(l({ falha }), r()).tom).toBe('erro');
+    expect(situacaoDoCadastroLinha(l(), r()).tom).toBe('sucesso');
+    expect(situacaoDoCadastroLinha(l({ loteEmVoo: true }), r()).tom).toBe('neutro');
+    expect(situacaoDoCadastroLinha(l({ ligada: false }), r()).tom).toBe('neutro');
+    expect(situacaoDoCadastroLinha(l({ falha }), r()).tom).toBe('erro');
   });
 });
 
