@@ -1,0 +1,9 @@
+/* Seletor com busca (T-0150): o campo herda o estilo de .campo/.entrada; a lista é fixa para não ser cortada pela rolagem da grade.
+   Faltam tokens de raio, espaço e camada (z-index) no packages/ui: os valores fixos abaixo seguem até o designer-ux criá-los (pedido ao designer-ux, T-0150). */
+.seletor-busca { position: relative; display: block; min-width: 0; }
+.campo .seletor-busca input[role='combobox'], .seletor-busca input[role='combobox'] { width: 100%; }
+.seletor-busca-lista { position: fixed; z-index: 60; margin: 0; padding: 4px 0; list-style: none; max-height: 18rem; overflow-y: auto; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; box-shadow: var(--mx-sombra-flutuante); font-size: var(--mx-tamanho-texto); color: var(--mx-cor-grafite); }
+.seletor-busca-lista li { display: block; margin: 0; padding: 8px 12px; cursor: pointer; line-height: 1.3; overflow-wrap: anywhere; }
+.seletor-busca-lista li[role='option'].ativa { background: var(--mx-cor-nevoa); outline: 2px solid transparent; }
+.seletor-busca-lista li[role='option'][aria-selected='true'] { box-shadow: inset 3px 0 0 var(--mx-cor-grafite); }
+.seletor-busca-lista li.aviso { cursor: default; color: var(--mx-cor-texto-secundario, var(--mx-cor-grafite)); }

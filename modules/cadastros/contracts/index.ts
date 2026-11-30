@@ -423,10 +423,29 @@ export const ListaMovimentosCarteira = paginaDe(MovimentoCarteira);
 export type ListaMovimentosCarteira = z.infer<typeof ListaMovimentosCarteira>;
 
 // ---- Listas ----
+/** T-0150: no máximo de ids por consulta (`?ids=`). */
+export const MAXIMO_IDS_LISTA = 100;
+/**
+ * Filtro `?ids=<uuid>,<uuid>` das listas de cadastro (produtos, clientes, vendedores, filiais, tabelas de preço e condições):
+ * traz só os cadastros com esses ids, para a tela rotular as linhas da página sem baixar a lista inteira.
+ * Aceita também o parâmetro repetido (`ids=a&ids=b`). Repetidos (maiúsculas ou minúsculas) são deduplicados e o limite de
+ * `MAXIMO_IDS_LISTA` vale depois disso. Vazio, UUID inválido ou lista maior: 400 `VALIDACAO` com `campos.ids`, como todo
+ * parâmetro inválido de lista (`.coord/contratos/listas.md`); a mensagem não repete o valor recebido.
+ * Com `ids`, o cadastro INATIVO também volta (a linha precisa do rótulo mesmo do produto desativado) e `inativos` não restringe:
+ * `ids` escolhe os registros pelo id. `busca`, `filial_id` e `vendedor_id` continuam combinando por E; apagado ou inexistente
+ * não volta, e o escopo da carteira (RN-CAD, D7) e o RLS valem como sempre.
+ */
+const IdsDaLista = z
+  .preprocess((v) => (Array.isArray(v) ? v.join(',') : v), z.string())
+  .transform((s) => s.split(',').map((x) => x.trim().toLowerCase()))
+  .pipe(z.array(z.string().uuid('Use UUIDs separados por vírgula')).min(1, 'Informe ao menos um id'))
+  .transform((l) => [...new Set(l)])
+  .pipe(z.array(z.string()).max(MAXIMO_IDS_LISTA, `No máximo ${MAXIMO_IDS_LISTA} ids por consulta`));
 /** Paginação por cursor do SDK (`.coord/contratos/listas.md`): `limite`, `cursor`, `busca` e `inativos`, mais os filtros do módulo. */
 export const ListaConsulta = ConsultaLista.extend({
   filial_id: Uuid.optional(),
   vendedor_id: Uuid.optional(),
+  ids: IdsDaLista.optional(),
 });
 export type ListaConsulta = z.infer<typeof ListaConsulta>;
 /** Lista do estoque no contrato de listas do SDK (D-05): `busca` (código ou descrição do produto, razão social ou fantasia da filial), `cursor` e `limite`. */
