@@ -145,6 +145,22 @@ describe('adaptador SQL da plataforma: salvar ficha e trocar CNPJ (RN-CORE-16)',
     expect(chamadas).toHaveLength(2);
   });
 
+  it('T-0153: listarNotificacoes repassa o cursor opaco do banco (coluna cursor da linha limite - 1), sem decodificar', async () => {
+    const linha = (i: number) => ({
+      publicacao_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, tipo: 'aviso', titulo: 'T', texto: '', link: null,
+      publicado_em: new Date('2030-01-01T12:00:00.123Z'), empresas: 1, retirada: false, cursor: `1893499200123${100 + i}.00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    });
+    const chamadas: unknown[][] = [];
+    const tx: Transacao = { consultar: (async (_s: string, p: unknown[]) => (chamadas.push(p), [linha(3), linha(2), linha(1)])) as never };
+    const r = await repo.listarNotificacoes(tx, { cursor: '189349920012300.00000000-0000-4000-8000-000000000009', limite: 2 });
+    expect(chamadas[0]).toEqual(['189349920012300.00000000-0000-4000-8000-000000000009', 3]);
+    expect(r.itens.map((i) => i.publicacao_id.slice(-1))).toEqual(['3', '2']);
+    expect(r.itens[0]).not.toHaveProperty('cursor');
+    expect(r.proximo_cursor).toBe(linha(2).cursor);
+    const fim = await repo.listarNotificacoes({ consultar: (async () => [linha(1)]) as never }, { limite: 2 });
+    expect(fim.proximo_cursor).toBeNull();
+  });
+
   it('salvarFicha manda a ficha direta (sem campos_alterados) e devolve alterados do banco', async () => {
     const chamadas: unknown[][] = [];
     const tx: Transacao = { consultar: (async (_s: string, p: unknown[]) => (chamadas.push(p), [{ r: { ficha: null, alterados: ['bairro'] } }])) as never };

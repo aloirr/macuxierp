@@ -2,9 +2,10 @@
 import type { Acao } from '@macuxierp/platform-sdk';
 
 /** Ações de parâmetros por seção (ADR 0026, T-0152) que o SDK passa a ter; o rótulo entra antes para o mapa não quebrar quando a matriz crescer. Some da união quando o SDK as declarar (a união deduplica). */
-type AcaoDeParametroPrevista = 'cadastros.parametro.gerir' | 'pedido.parametro.gerir' | 'faturamento.parametro.gerir' | 'integracao-fdv.parametro.gerir';
+type AcaoDeParametroPrevista = 'cadastros.parametro.gerir' | 'pedido.parametro.gerir' | 'faturamento.parametro.gerir' | 'integracao-fdv.parametro.gerir' | 'core.notificacao.ver';
 
 export const ROTULO_ACAO: Readonly<Record<Acao | AcaoDeParametroPrevista, string>> = {
+  'core.notificacao.ver': 'Ver notificações',
   'core.empresa.ver': 'Ver a empresa',
   'core.empresa.editar': 'Editar a empresa',
   'core.usuario.gerir': 'Gerir usuários',
