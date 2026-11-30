@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BUSCA, textoDaBusca } from '@/lib/descritor/busca';
 import type { Opcao } from '@/lib/descritor/fontes';
+import { posicaoDaLista, type PosicaoDaLista } from '@/lib/descritor/posicao-lista';
 import { buscarOpcoes } from '@/lib/acoes-cliente';
 import { BUSCA_FALHOU } from '@/lib/textos';
 import './seletor-busca.css';
@@ -45,7 +46,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
   const [ativo, setAtivo] = useState(-1);
   const [estado, setEstado] = useState<'ocioso' | 'carregando' | 'pronto' | 'erro'>('ocioso');
   const [mensagemErro, setMensagemErro] = useState('');
-  const [posicao, setPosicao] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [posicao, setPosicao] = useState<PosicaoDaLista | null>(null);
   const campo = useRef<HTMLInputElement>(null);
   const pedido = useRef(0);
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,7 +57,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
 
   const medir = useCallback(() => {
     const r = campo.current?.getBoundingClientRect();
-    if (r) setPosicao({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 240) });
+    if (r) setPosicao(posicaoDaLista(r, { largura: document.documentElement.clientWidth, altura: window.innerHeight }));
   }, []);
   useLayoutEffect(() => {
     if (!aberto) return;

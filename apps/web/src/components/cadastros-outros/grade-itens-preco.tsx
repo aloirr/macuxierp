@@ -13,6 +13,7 @@ import { apiItensPreco } from '@macuxierp/cadastros/web';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { rotuloDoValor, mapaDeOpcoes } from '@/lib/descritor/busca';
 import { SeletorBusca } from '@/components/descritor/seletor-busca';
+import './grade-itens-preco.css';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { escrever } from '@/lib/acoes-cliente';
@@ -89,7 +90,7 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
     </>
   );
   const seletorProduto = (l: LinhaPreco) => (
-    <>
+    <div className="grade-preco-produto">
       <SeletorBusca
         fonte={FONTE_PRODUTOS} rotulo={`Produto, linha ${linhas.indexOf(l) + 1}`} valor={l.produto_id}
         rotuloDoValor={rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos)}
@@ -97,7 +98,7 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
         invalido={Boolean(celulaErro(l, 'produto_id'))}
       />
       {erroDe(l, 'produto_id')}
-    </>
+    </div>
   );
   const colunas: ColunaTabela<LinhaPreco>[] = [
     { id: 'filial_id', titulo: 'Filial', celula: seletorFilial },
