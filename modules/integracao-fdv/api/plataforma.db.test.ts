@@ -302,12 +302,14 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       await lote(T, credT, 'cliente', 'enviando', { em: antes(1), contagens: { registros: 20 } });
       await lote(OUTRA, credOutra, 'produto', 'concluido', { em: BASE, contagens: { registros: 4242, hub: { recebidas: 4242, com_erro: 0 } } });
       // lote com erros por linha (filial)
-      loteFilial = await lote(T, credT, 'filial', 'concluido_com_erros', { em: antes(3), contagens: { registros: 6, hub: { recebidas: 6, com_erro: 4 } } });
+      loteFilial = await lote(T, credT, 'filial', 'concluido_com_erros', { em: antes(3), contagens: { registros: 8, hub: { recebidas: 8, com_erro: 6 } } });
       await erro(T, loteFilial, 0, 'filial', '12345678000195', 'campo_invalido', 'cnpj');
       await erro(T, loteFilial, 1, 'filial', '123.456.789-09', 'campo_invalido', 'cpf');
       await erro(T, loteFilial, 2, 'filial', 'F-001', 'campo_invalido', null);
       await erro(T, loteFilial, 3, 'filial', '9999999999', 'referencia_ausente', 'filial_id');
       await erro(T, loteFilial, 4, 'filial', '98765432000100', 'campo_invalido', 'cnpj', true);
+      await erro(T, loteFilial, 5, 'filial', '1234567890', 'campo_invalido', 'cpf');
+      await erro(T, loteFilial, 6, 'filial', 'P-0001', 'referencia_ausente', 'produto_id');
       loteOutra = await lote(OUTRA, credOutra, 'filial', 'concluido_com_erros', { em: antes(3), contagens: { registros: 2, hub: { recebidas: 2, com_erro: 1 } } });
       await erro(OUTRA, loteOutra, 0, 'filial', '11222333000181', 'campo_invalido', 'cnpj');
       loteApagado = await lote(T, credT, 'filial', 'concluido_com_erros', { em: antes(40), apagado: true, contagens: { registros: 1, hub: { recebidas: 1, com_erro: 1 } } });
@@ -354,20 +356,22 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       }
     });
 
-    it('RN-INF-14: Ver erros mostra o código do registro com o documento mascarado (11 ou 14 dígitos = *** + 4 últimos), sem o apagado', async () => {
+    it('RN-INF-14: Ver erros mostra o código do registro com o documento mascarado (9 ou mais dígitos = *** + 4 últimos; código curto legível), sem o apagado', async () => {
       const r = await chamar('GET', C.loteErros, { params: { id: T, lote: loteFilial } });
       const corpo = ErrosLoteFdvPlataforma.parse(r.corpo);
       expect(Object.keys(r.corpo as object).sort()).toEqual(['com_erro', 'em', 'entidade', 'erros', 'lote_id', 'registros', 'total_erros']);
-      expect(corpo).toMatchObject({ lote_id: loteFilial, entidade: 'filial', em: antes(3).toISOString(), registros: 6, com_erro: 4, total_erros: 4 });
+      expect(corpo).toMatchObject({ lote_id: loteFilial, entidade: 'filial', em: antes(3).toISOString(), registros: 8, com_erro: 6, total_erros: 6 });
       expect(corpo.erros).toEqual([
         { registro: '***0195', codigo: 'campo_invalido', campo: 'cnpj' },
         { registro: '***8909', codigo: 'campo_invalido', campo: 'cpf' },
         { registro: 'F-001', codigo: 'campo_invalido', campo: null },
-        { registro: '9999999999', codigo: 'referencia_ausente', campo: 'filial_id' },
+        { registro: '***9999', codigo: 'referencia_ausente', campo: 'filial_id' },
+        { registro: '***7890', codigo: 'campo_invalido', campo: 'cpf' },
+        { registro: 'P-0001', codigo: 'referencia_ausente', campo: 'produto_id' },
       ]);
       for (const erroItem of corpo.erros) expect(Object.keys(erroItem).sort()).toEqual(['campo', 'codigo', 'registro']);
       const texto = JSON.stringify(r.corpo);
-      for (const proibido of ['12345678000195', '123.456.789-09', '98765432000100', 'APAGADO', 'payload', 'nome']) expect(texto, proibido).not.toContain(proibido);
+      for (const proibido of ['12345678000195', '123.456.789-09', '98765432000100', '1234567890', '9999999999', 'APAGADO', 'payload', 'nome']) expect(texto, proibido).not.toContain(proibido);
     });
 
     it('multi-tenant: o lote de outra empresa, o apagado e o inexistente dão o mesmo 404 em português (não vaza existência)', async () => {
@@ -391,7 +395,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       expect(l1).toMatchObject({ aceitos: 100, registros: 100, situacao: 'concluido' });
       expect(envios.every((e) => typeof e.id === 'string')).toBe(true);
       const filial = await chamar('GET', C.log, { params: { id: T, entidade: 'filial' } });
-      expect((filial.corpo as { envios: unknown[] }).envios).toMatchObject([{ id: loteFilial, aceitos: 2, registros: 6, com_erro: 4 }]);
+      expect((filial.corpo as { envios: unknown[] }).envios).toMatchObject([{ id: loteFilial, aceitos: 2, registros: 8, com_erro: 6 }]);
       expect(JSON.stringify(filial.corpo)).not.toMatch(/registro_external_id|\*\*\*0195|12345678000195|F-001/);
     });
 
