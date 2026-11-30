@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAS_A_VISTA, MAX_DIAS } from '../contracts';
 import {
-  MOTIVO_A_VISTA, MOTIVO_BOLETO, MOTIVO_CARTAO_PRAZOS, MOTIVO_DESCRICAO, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_PRAZO_MEDIO, MOTIVO_PRAZO_MEDIO_FAIXA, completarPrazoMedio, decidirPrazoMedioGravado, derivarParcelasCartao, faixaClientesAfetados, faixaSeAplica, prazoMedioForaDaFaixa, prazoMedioEfetivo, validarCondicaoPagamento as v,
+  MOTIVO_AJUSTE_PCT, MOTIVO_A_VISTA, MOTIVO_BOLETO, MOTIVO_CARTAO_PRAZOS, MOTIVO_DESCRICAO, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_PRAZO_MEDIO, MOTIVO_PRAZO_MEDIO_FAIXA, completarPrazoMedio, decidirPrazoMedioGravado, derivarParcelasCartao, faixaClientesAfetados, faixaSeAplica, prazoMedioForaDaFaixa, prazoMedioEfetivo, validarCondicaoPagamento as v,
 } from './condicao';
 
 const rn = (m: string, campo: string, r = 'RN-CAD-09') => [{ rn: r, campo, mensagem: m }];
 
 describe('condição de pagamento', () => {
+  it('RN-VEN-45: Desc./Acrésc. (%) em pontos-base aceita -10000 a 10000, com sinal, e vazio vale 0', () => {
+    for (const a of [0, 250, -250, 10_000, -10_000, null, undefined]) expect(v({ forma_tpag: '15', prazos_dias: [30], ajuste_pct_bp: a })).toEqual([]);
+  });
+  it('RN-VEN-45: ajuste fora da faixa ou não inteiro é recusado no campo ajuste_pct_bp', () => {
+    for (const a of [10_001, -10_001, 1.5, Number.NaN]) expect(v({ forma_tpag: '15', prazos_dias: [30], ajuste_pct_bp: a })).toEqual(rn(MOTIVO_AJUSTE_PCT, 'ajuste_pct_bp', 'RN-VEN-45'));
+  });
   it('RN-CAD-15: à vista (01, 17, 04) aceita só as parcelas [0] e o prazo médio 0', () => {
     for (const f of FORMAS_A_VISTA) expect(v({ forma_tpag: f, prazos_dias: [0], prazo_medio_dias: 0 })).toEqual([]);
     expect(v({ forma_tpag: '04', prazos_dias: [0], parcelas_cartao: null, prazo_medio_dias: 0 })).toEqual([]);
