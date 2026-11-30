@@ -110,7 +110,9 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
     }
     if (!p?.hierarquia || !p.vendedoresDosUsuarios) return null;
     const ator = { id: c.sessao.usuario_id, perfil: c.sessao.perfil };
-    const dele = p.hierarquia.escopoDe ? await p.hierarquia.escopoDe(ator) : { tipo: 'equipe' as const, ids: await p.hierarquia.subordinados(ator.id) };
+    // `escopoDe` é o caminho único (sem fallback para `subordinados`); some o guard quando o core o tornar obrigatório.
+    if (!p.hierarquia.escopoDe) throw erros.perfilSemPermissao();
+    const dele = await p.hierarquia.escopoDe(ator);
     const usuarios = restritoA(dele);
     if (usuarios === undefined) return null;
     return { vendedor_ids: usuarios.length === 0 ? [] : await p.vendedoresDosUsuarios(c.tx, usuarios) };
