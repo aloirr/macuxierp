@@ -129,14 +129,16 @@ try {
     const tabela = portal.locator('table');
     // textContent: o cabeçalho sai em caixa alta só pelo CSS
     const titulos = (await tabela.locator('thead th').allTextContents()).map((t) => t.trim());
-    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Situação', 'Último acesso']), `colunas: ${titulos.join(' | ')}`);
+    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso']), `colunas: ${titulos.join(' | ')}`);
     const linhas = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').trim())));
     const minha = linhas.find((l) => l[1] === sa.email);
     exigir(minha, `o superadmin da sessão não está na lista (${linhas.length} linha(s))`);
     exigir(minha[0] !== '' && minha[0] !== '—', 'Nome vazio');
-    exigir(minha[2] === 'Ativo', `Situação "${minha[2]}"`);
+    // T-0140-B: o superadmin vê a coluna Perfil (Administrador da plataforma)
+    exigir(minha[2] === 'Administrador da plataforma', `Perfil "${minha[2]}"`);
+    exigir(minha[3] === 'Ativo', `Situação "${minha[3]}"`);
     // o login do passo (4) gravou ultimo_acesso_em: "dd/mm/aaaa hh:mm" no fuso de Manaus, nunca "—"
-    exigir(/^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}$/.test(minha[3]), `Último acesso "${minha[3]}"`);
+    exigir(/^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}$/.test(minha[4]), `Último acesso "${minha[4]}"`);
     await print(portal, '05-config-acesso.png');
   });
 
@@ -151,7 +153,7 @@ try {
     exigir((equipe.headers.get('cache-control') ?? '').includes('no-store'), 'GET /v1/plataforma/equipe sem cache-control no-store');
     const corpo = await equipe.json();
     const chaves = [...new Set(corpo.usuarios.flatMap((u) => Object.keys(u)))].sort();
-    exigir(JSON.stringify(chaves) === JSON.stringify(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']), `campos da equipe: ${chaves.join(', ')}`);
+    exigir(JSON.stringify(chaves) === JSON.stringify(['email', 'id', 'nome', 'perfil', 'situacao', 'ultimo_acesso_em']), `campos da equipe: ${chaves.join(', ')}`);
     exigir(!Object.keys(corpo).some((k) => proibido.test(k)), 'a raiz da resposta da equipe tem campo de segredo');
     exigir(corpo.usuarios.some((u) => u.email === sa.email && u.situacao === 'ativo' && u.ultimo_acesso_em), 'a API não devolve o superadmin ativo com último acesso');
     const eu = await (await fetch(`${dados.url}/v1/plataforma/auth/eu`, { headers: { cookie } })).json();

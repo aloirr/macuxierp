@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, paginaDoModulo } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -433,8 +433,10 @@ try {
   await passo('(e1) administrador entra no BKO; Integração FDV mostra Produtos Ligado, igual ao portal e à API, sem chave nem escrita', async () => {
     await entrar(bko, BASE, dados.administrador);
     await bko.waitForURL((u) => new URL(u).pathname === '/');
-    await bko.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Integração FDV' }).click();
-    await bko.getByRole('heading', { level: 1, name: 'Integração FDV' }).waitFor();
+    // Pelo href e pelo título do descritor do módulo, não pelo texto de tela (T-0142 troca o rótulo para "Macuxi FDV").
+    const monitor = paginaDoModulo('integracao-fdv', 'monitor');
+    await bko.getByRole('navigation', { name: 'Menu principal' }).locator(`a[href="${monitor.rota}"]`).click();
+    await bko.getByRole('heading', { level: 1, name: monitor.titulo, exact: true }).waitFor();
     await bkoConfere('Ligado');
     await print(bko, '04-bko-produtos-ligado.png');
   });
