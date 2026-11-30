@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { ContextoRota } from '@macuxierp/platform-sdk';
 import { pode } from '@macuxierp/platform-sdk';
+import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import {
   ClienteDados, CondicaoPagamentoDados, classeForma, EnderecoCliente, FilialDados, ProdutoDados, TabelaPrecoDados, UnidadeDados, VendedorDados,
   type CondicaoPagamento, type EntidadeCarga, type LinhaCliente, type LinhaCondicaoPagamento, type LinhaEstoque, type LinhaFilial,
@@ -65,9 +66,13 @@ export interface Estado {
   filialPadrao: { carregada: boolean; id: string | null };
   fatos: Map<string, Promise<boolean>>;
   conhecidos: IdsConhecidos;
+  /** ADR 0025 §5.3: o vendedor novo vira usuário sem acesso (RN-CORE-46) pela porta do core, antes de gravar. Ausente = como antes. */
+  hierarquia?: PortaHierarquia;
+  /** Origem do histórico da carteira (`app.carteira_origem`): a carga de CSV é `carga`; a entrada do Hub (0071) é `integracao`. */
+  origemCarteira?: 'carga' | 'integracao';
 }
 
-export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'>): Estado => ({
+export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'> & Partial<Pick<Estado, 'hierarquia' | 'origemCarteira'>>): Estado => ({
   ...p,
   ids: { catalogo_no: new Map(), filial: new Map(), vendedor: new Map(), condicao_pagamento: new Map(), produto: new Map(), tabela_preco: new Map(), cliente: new Map() },
   formas: new Map(), descontos: new Map(), precosSemDesconto: 0, unidadeDoProduto: new Map(),
@@ -227,7 +232,10 @@ async function vendedor(l: LinhaVendedor, st: Estado): Promise<Saida> {
   return {
     efeito: 'inserida',
     async aplicar() {
-      const criado = await repo.inserir({ ...r.data, filial_id: fil.id });
+      // ADR 0025 §5.3 e RN-CORE-46: o vendedor é a projeção de um usuário com o MESMO UUID; a porta do core cria o usuário sem acesso antes.
+      const id = randomUUID();
+      await st.hierarquia?.garantirVendedorSemAcesso({ id, nome: r.data.nome, filial_id: fil.id, external_id: l.external_id, ativo: l.ativo !== false });
+      const criado = await repo.inserir({ ...r.data, id, usuario_id: id, filial_id: fil.id } as never);
       await concluirEscrita(st, repo, criado.id, l.ativo, false, EVENTO_VENDEDOR);
       return criado.id;
     },

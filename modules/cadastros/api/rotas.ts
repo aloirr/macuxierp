@@ -21,6 +21,7 @@ import {
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
+import { rotasCarteira } from './carteira';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
 import { comExternalIdAnterior, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
 import { agregadoEstoque } from './uuid';
@@ -622,6 +623,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
+  rotas.push(...rotasCarteira(deps));
   rotas.push(rotaCarga(deps), rotaModeloCarga());
 
   return rotas;

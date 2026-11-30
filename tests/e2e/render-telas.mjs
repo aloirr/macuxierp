@@ -7,7 +7,7 @@
  * (`tests/integracao/rotas/fumaca-telas.db.test.ts`) só chama a API e os testes de unidade usam renderToString: nenhum pegou.
  *
  * Lista de telas, sem lista à mão: todo `page.tsx` de apps/web/src/app vira uma URL; o `[modulo]/[...pagina]` do shell abre
- * cada rota de `PAGINAS_REGISTRADAS` (as duas listas vêm no JSON da API); `/config/empresas/[id]` abre a empresa de teste e
+ * cada rota de `PAGINAS_REGISTRADAS` (as duas listas vêm no JSON da API); `<PORTAL>/empresas/[id]` abre a empresa de teste e
  * cada aba que a própria tela lista. Segmento dinâmico novo, sem valor aqui, derruba o e2e (a tela nova não fica fora calada).
  * Critérios de falha: X-6 de docs/testes/plano-v0.3.12.md.
  *
@@ -18,7 +18,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { abasDaEmpresa, abrirNavegador, argumento, carregadoSemData, ehNaoEncontrada, entrar, exigirQuandoLigada, novoContexto, urlsDasTelas } from './apoio-e2e.mjs';
+import { abasDaEmpresa, abrirNavegador, argumento, carregadoSemData, ehNaoEncontrada, entrar, exigirQuandoLigada, novoContexto, urlsDasTelas, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -216,7 +216,7 @@ try {
   for (const item of URLS.filter((u) => u.contexto === 'bko')) await abrir(bko, vBko, item);
 
   const portal = await sessao(dados.superadmin, 'superadmin', (p) =>
-    p.waitForURL((x) => new URL(x).pathname === '/config'),
+    p.waitForURL((x) => new URL(x).pathname === PORTAL),
   );
   const vPortal = vigiar(portal);
   for (const item of URLS.filter((u) => u.contexto === 'portal')) {

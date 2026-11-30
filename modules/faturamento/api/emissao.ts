@@ -430,6 +430,8 @@ export function criarServicoEmissao(deps: DepsEmissao) {
         filial_id: id.filial_id,
         cliente_id: id.cliente_id,
         vendedor_id: id.vendedor_id,
+        supervisor_id: p.nota.supervisor_id, // RN-CAD-22: cópia do pedido, gravada uma vez
+        gerente_id: p.nota.gerente_id,
         ambiente: id.ambiente,
         serie,
         numero,

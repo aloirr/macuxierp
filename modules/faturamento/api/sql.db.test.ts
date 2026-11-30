@@ -246,6 +246,31 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do faturamento (PostgreSQL real, 
     expect(detCom?.filial_nome).toBe('Matriz Manaus');
   });
 
+  it('RN-CAD-22: a nota copia do pedido o trio vendedor, supervisor e gerente (RLS por tenant); pedido antigo emite sem trio; autorizada não muda o trio (0099)', async () => {
+    const trio = { vendedor_id: uuid(61), supervisor_id: uuid(62), gerente_id: uuid(63) };
+    const modelo = pedidoAprovado([itemPedido(1, 20_000, 1000), itemPedido(2, 10_000, 2500)], trio);
+    modelo.pedido.condicao_pagamento_id = uuid(77);
+    const pedidoId = await app.comTenant(A, (tx) => pedidoNovoNaFila(tx, pedidosAprovadosSql.gravar, modelo));
+    // A fila guarda o trio (o Zod do pedido o descartaria na leitura) e a nota o copia na emissão.
+    expect((await app.comTenant(A, (tx) => pedidosAprovadosSql.obter(tx, pedidoId)))?.pedido).toMatchObject(trio);
+    const s = servico();
+    const r = await app.comTenant(A, (tx) => s.svc.emitirNota(tx, A, { pedido_id: pedidoId, idempotencia: 'idem-db-trio-1' }));
+    if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
+    expect(await admin('SELECT vendedor_id::text, supervisor_id::text, gerente_id::text FROM faturamento.nota WHERE id = $1', [r.nota.id])).toEqual([trio]);
+    const lida = await app.comTenant(A, (tx) => repos.notas.obter(tx, r.nota.id));
+    expect(lida).toMatchObject(trio);
+    expect(await app.comTenant(B, (tx) => repos.notas.obter(tx, r.nota.id))).toBeNull(); // RLS: o outro tenant não vê nota nem trio
+    // Pedido anterior ao retrato: emite normalmente, trio nulo (o vendedor segue pela fila).
+    const antigo = await emitir(A, 'idem-db-trio-antigo');
+    if (!antigo.ok) throw new Error(JSON.stringify(antigo.violacoes));
+    expect(await admin('SELECT supervisor_id, gerente_id FROM faturamento.nota WHERE id = $1', [antigo.nota.id])).toEqual([{ supervisor_id: null, gerente_id: null }]);
+    // Autorizada: o trio não muda (gatilho da nota, regra 7); nem mesmo por quem tem acesso à tabela.
+    const { tr } = transmissor(s);
+    expect((await tr.transmitirNota(A, r.nota.id)).resultado).toBe('autorizada');
+    await expect(app.comTenant(A, (tx) => tx.consultar('UPDATE faturamento.nota SET supervisor_id = $2 WHERE id = $1', [r.nota.id, uuid(99)]))).rejects.toThrow();
+    expect((await admin('SELECT supervisor_id::text FROM faturamento.nota WHERE id = $1', [r.nota.id]))[0]).toEqual({ supervisor_id: trio.supervisor_id });
+  });
+
   it('RN-FAT-03: o worker transmite, guarda o nfeProc (gatilho leva a autorizada), publica nota.autorizada@1 e a nota autorizada nunca é editada', async () => {
     const s = servico();
     const r = await emitir(A, 'idem-db-0003', s);

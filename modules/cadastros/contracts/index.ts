@@ -358,49 +358,62 @@ export const TransferenciaCarteira = z.object({
 });
 export type TransferenciaCarteira = z.infer<typeof TransferenciaCarteira>;
 
-// ---- Carteira por usuário (ADR 0025, RN-CAD-21, RN-CORE-47) ----
+// ---- Carteira por usuário (ADR 0025 §5.3.1, RN-CAD-21, RN-CORE-47) ----
 /** Rotas da carteira; a carteira é chaveada pelo usuário vendedor (`:usuario_id`). */
 export const ROTAS_CARTEIRA = {
   listar: '/v1/cadastros/carteira/:usuario_id',
   historico: '/v1/cadastros/carteira/:usuario_id/historico',
+  resumo: '/v1/cadastros/carteira/:usuario_id/resumo',
   transferir: '/v1/cadastros/carteira/:usuario_id/transferir',
   acrescentar: '/v1/cadastros/carteira/:usuario_id/acrescentar',
   retirar: '/v1/cadastros/carteira/:usuario_id/retirar',
 } as const;
+/** `busca`: nome, código ou CNPJ (só dígitos, por prefixo); `inativos=true` traz também os clientes inativos. */
 export const CarteiraConsulta = ConsultaLista.extend({ filial_id: Uuid.optional() });
 export type CarteiraConsulta = z.infer<typeof CarteiraConsulta>;
-/** `documento` só de PJ (CNPJ); PF vem `null` (LGPD). */
+/** `documento` só de PJ (CNPJ de 14 dígitos); PF vem `null` (CPF não sai, LGPD). */
 export const ClienteDaCarteira = z.object({
   id: Uuid,
   nome: z.string(),
-  codigo: z.string(),
-  documento: z.string().nullable(),
+  codigo: z.string().nullable(),
+  documento: z.string().regex(/^\d{14}$/).nullable(),
   cidade: z.string().nullable(),
-  uf: z.string().nullable(),
+  uf: z.string().length(2).nullable(),
   bloqueado: z.boolean(),
+  inativo: z.boolean(),
 });
 export type ClienteDaCarteira = z.infer<typeof ClienteDaCarteira>;
-/** `total` = clientes da carteira que passam na busca (para "6 de 14"). */
-export const ListaCarteira = paginaDe(ClienteDaCarteira).extend({ total: z.number().int().nonnegative() });
+/** Sem `total` (RD-0003): a contagem ("6 de 14") vem da rota `resumo`. */
+export const ListaCarteira = paginaDe(ClienteDaCarteira);
 export type ListaCarteira = z.infer<typeof ListaCarteira>;
+export const CarteiraResumo = z.object({
+  /** Clientes vivos da carteira, sem filtro. */
+  total: z.number().int().nonnegative(),
+  /** Com busca, filial e inativos aplicados. */
+  encontrados: z.number().int().nonnegative(),
+  bloqueados: z.number().int().nonnegative(),
+});
+export type CarteiraResumo = z.infer<typeof CarteiraResumo>;
 const ClienteIdsCarteira = z.array(Uuid).min(1).max(5000);
-export const CarteiraTransferir = z.object({ para_usuario_id: Uuid, cliente_ids: ClienteIdsCarteira.optional() });
+export const CarteiraTransferir = z.object({ para_usuario_id: Uuid, cliente_ids: ClienteIdsCarteira.optional() }).strict();
 export type CarteiraTransferir = z.infer<typeof CarteiraTransferir>;
-export const CarteiraAcrescentar = z.object({ cliente_ids: ClienteIdsCarteira });
+export const CarteiraAcrescentar = z.object({ cliente_ids: ClienteIdsCarteira }).strict();
 export type CarteiraAcrescentar = z.infer<typeof CarteiraAcrescentar>;
-export const CarteiraRetirar = z.object({ cliente_ids: ClienteIdsCarteira });
+export const CarteiraRetirar = z.object({ cliente_ids: ClienteIdsCarteira }).strict();
 export type CarteiraRetirar = z.infer<typeof CarteiraRetirar>;
 export const CarteiraResultado = z.object({ lote_id: Uuid, quantidade: z.number().int().nonnegative() });
 export type CarteiraResultado = z.infer<typeof CarteiraResultado>;
 export const MOVIMENTOS_CARTEIRA = ['transferir', 'acrescentar', 'retirar', 'cadastro'] as const;
 export type MovimentoDaCarteira = (typeof MOVIMENTOS_CARTEIRA)[number];
 export const MovimentoCarteira = z.object({
-  lote_id: Uuid,
+  /** = `lote_id`; sem lote (carga, integração, edição do cliente), o id da linha. */
+  id: Uuid,
+  lote_id: Uuid.nullable(),
   ocorrido_em: z.string(),
   movimento: z.enum(MOVIMENTOS_CARTEIRA),
   de: ResumoUsuario.nullable(),
   para: ResumoUsuario.nullable(),
-  quantidade: z.number().int().nonnegative(),
+  quantidade: z.number().int().positive(),
   autor_nome: z.string().nullable(),
   origem: z.enum(['bko', 'carga', 'integracao', 'migracao']),
 });

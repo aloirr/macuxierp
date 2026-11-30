@@ -158,6 +158,9 @@ export interface NotaRegistro {
   filial_id: string;
   cliente_id: string;
   vendedor_id: string | null;
+  /** RN-CAD-22: supervisor e gerente copiados do pedido na emissão; imutáveis depois. Ausente/nulo = pedido sem o retrato da hierarquia. */
+  supervisor_id?: string | null;
+  gerente_id?: string | null;
   ambiente: Ambiente;
   /** RN-FAT-04: só produção vira faturamento no FDV (derivado do ambiente). */
   vai_ao_fdv: boolean;
