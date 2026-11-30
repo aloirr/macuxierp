@@ -200,7 +200,7 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
       else l.erros.push(erroDeViolacao(l.linha, r.violacao, 'ie'));
     }
     const crt = l.cel('crt');
-    // RN-FIS-02: CRT diferente de 3 com a célula do regime vazia zera o regime (`normalizarRegimePisCofins`, a mesma regra da rota manual).
+    // RN-FIS-02: `normalizarRegimePisCofins`.
     const regime = normalizarRegimePisCofins(crt as FilialDados['crt'] | undefined, l.cel('regime_pis_cofins')?.toLowerCase() as RegimePisCofins | undefined);
     return fechar<'filial'>(l, LinhaFilial, {
       external_id: l.id('external_id'),

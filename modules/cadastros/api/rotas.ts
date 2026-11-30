@@ -300,7 +300,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     tabela: 'filial', caminho: '/filiais', editar: 'cadastros.filial.editar', dados: FilialDados, atualizacao: FilialAtualizacao,
     entidade: 'filial', auditado: true, repo: (r) => r.filiais, emitir: emitirCom(eventoFilial),
     inativavel: 'filial', padrao: (r) => r.filiais,
-    // RN-FIS-02: trocar o CRT para um diferente de 3 sem dizer o regime zera o regime, como na carga e na /v1/entrada.
+    // RN-FIS-02: `normalizarRegimePisCofins`.
     completar(corpo) {
       const regime = normalizarRegimePisCofins(corpo.crt as FilialDados['crt'] | undefined, corpo.regime_pis_cofins as RegimePisCofins | null | undefined);
       return regime === undefined ? corpo : { ...corpo, regime_pis_cofins: regime };

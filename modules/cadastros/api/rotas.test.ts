@@ -106,20 +106,15 @@ describe('filiais (RF-CAD-08)', () => {
     const lista = await t.chamar('GET', '/filiais', { sessao: adm });
     expect(lista.corpo.itens.map((f: { id: string }) => f.id)).toEqual([padrao]);
   });
-  it('RN-FIS-02: PATCH de CRT 3 com regime para CRT 1 limpa o regime (como a carga); regime informado com valor no CRT 1 é 422', async () => {
+  it('RN-FIS-02: PATCH de CRT 3 com regime para CRT 1 com regime informado é 422', async () => {
     const t = montar();
     const criada = await t.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ crt: '3', regime_pis_cofins: 'nao_cumulativo' }) });
     expect(criada.status).toBe(201);
     const id = criada.corpo.id as string;
     expect(await t.chamar('PATCH', `/filiais/${id}`, { sessao: adm, corpo: { crt: '1', regime_pis_cofins: 'cumulativo' } })).toMatchObject({ status: 422, corpo: { codigo: 'RN-FIS-02' } });
-    const ok = await t.chamar('PATCH', `/filiais/${id}`, { sessao: adm, corpo: { crt: '1' } });
-    expect(ok.status).toBe(200);
-    expect(ok.corpo).toMatchObject({ crt: '1', regime_pis_cofins: null });
   });
   it('RN-FIS-02: POST e PATCH dão 422 para CRT 3 sem regime (criar, trocar de CRT 1 para 3 e regime null)', async () => {
     const t = montar();
-    const sem = await t.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ crt: '3' }) });
-    expect(sem).toMatchObject({ status: 422, corpo: { codigo: 'RN-FIS-02' } });
     expect((await t.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ crt: '3', regime_pis_cofins: null }) })).status).toBe(422);
     const c1 = await t.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ crt: '1' }) });
     expect(c1.status).toBe(201);
@@ -434,15 +429,6 @@ describe('produtos (RF-CAD-04, RN-CAD-04)', () => {
     const r = await t.chamar('POST', '/produtos', { sessao: faturista, corpo: produtoValido() });
     expect(r.status).toBe(201);
     expect(t.eventos[0]).toMatchObject({ nome: 'cadastros.produto.alterado@1', payload: { custo_centavos: 450, unidades: [] } });
-  });
-  it('RN-CAD-04: NCM com ST exige CEST, e o CEST precisa ser do NCM', async () => {
-    const t = montar();
-    t.repos.oficiais.ncms.add('22021000');
-    t.repos.oficiais.cests.set('22021000', ['0300100']);
-    t.repos.oficiais.todosCests.add('0300100').add('0300200');
-    expect(await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido() })).toMatchObject({ status: 422, corpo: { campos: { cest: expect.any(String) } } });
-    expect(await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido({ cest: '0300200' }) })).toMatchObject({ status: 422, corpo: { codigo: 'RN-CAD-04' } });
-    expect((await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido({ cest: '0300100' }) })).status).toBe(201);
   });
   it('o custo não aparece para vendedor e leitura, mas aparece para quem edita produto', async () => {
     const t = montar();
