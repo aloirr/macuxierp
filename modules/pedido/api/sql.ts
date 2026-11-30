@@ -7,14 +7,17 @@
  * (só nomes de status; o `DETAIL` cru nunca vai a log nem a resposta).
  */
 import { ErroApi, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
-import { STATUS_COMPROMETEM } from '../domain';
+import { STATUS_COMPROMETEM, proximaNumeracao } from '../domain';
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
-import { StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
+import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
   DadosCabecalho, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
 type Dict = Record<string, unknown>;
+
+/** Seção da tela e prefixo das chaves em `pedido.parametro` (`vendas-e-pedido.prefixo`, `vendas-e-pedido.numero_inicial`). */
+export const SECAO_VENDAS = 'vendas-e-pedido';
 
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const COMPROMETEM = STATUS_COMPROMETEM.map((s) => `'${s}'`).join(', ');
@@ -73,8 +76,39 @@ class RepoPedidosSql implements RepoPedidos {
 
   async proximoNumero(): Promise<number> {
     await executar(this.tx, 'INSERT INTO pedido.numeracao (tenant_id) VALUES (plataforma.tenant_atual()) ON CONFLICT (tenant_id) DO NOTHING');
-    const [l] = await executar<{ numero: number }>(this.tx, 'UPDATE pedido.numeracao SET proximo = proximo + 1 RETURNING (proximo - 1)::float8 AS numero');
-    return (l as { numero: number }).numero;
+    // FOR UPDATE: duas criações do mesmo tenant se enfileiram na linha do contador (RN-PED-08).
+    const [atual] = await executar<{ proximo: number }>(this.tx, 'SELECT proximo::float8 AS proximo FROM pedido.numeracao FOR UPDATE');
+    // Valor gravado fora do contrato não derruba a criação do pedido: vale o padrão de hoje.
+    const lido = ParametrosVendasEPedido.shape.numero_inicial.safeParse((await this.lerParametrosVendas()).numero_inicial);
+    const numero_inicial = lido.success ? lido.data : NUMERO_INICIAL_PADRAO;
+    const { numero, proximo_depois } = proximaNumeracao({ proximo: (atual as { proximo: number }).proximo, numero_inicial });
+    await executar(this.tx, 'UPDATE pedido.numeracao SET proximo = $1::bigint', [proximo_depois]);
+    return numero;
+  }
+
+  async contadorAtual(): Promise<number> {
+    const [l] = await executar<{ proximo: number }>(this.tx, 'SELECT proximo::float8 AS proximo FROM pedido.numeracao');
+    return l?.proximo ?? 1;
+  }
+
+  async lerParametrosVendas(): Promise<Record<string, unknown>> {
+    const linhas = await executar<{ campo: string; valor: unknown }>(
+      this.tx,
+      `SELECT substr(chave, length($1::text) + 1) AS campo, valor FROM pedido.parametro WHERE chave LIKE $1::text || '%' AND deleted_at IS NULL`,
+      [`${SECAO_VENDAS}.`],
+    );
+    return Object.fromEntries(linhas.map((l) => [l.campo, l.valor]));
+  }
+
+  async gravarParametrosVendas(mudados: Readonly<Record<string, unknown>>): Promise<void> {
+    for (const [campo, valor] of Object.entries(mudados)) {
+      await executar(
+        this.tx,
+        `INSERT INTO pedido.parametro (tenant_id, chave, valor) VALUES (plataforma.tenant_atual(), $1, $2::jsonb)
+         ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO UPDATE SET valor = EXCLUDED.valor, updated_at = now()`,
+        [`${SECAO_VENDAS}.${campo}`, JSON.stringify(valor)],
+      );
+    }
   }
 
   async inserir(id: string, numero: number, p: NovoPedido): Promise<boolean> {
