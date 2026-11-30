@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ApiIndisponivel, NaoAutenticado, SemPermissao, buscarRegistro, escreverJson } from '@/lib/api';
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { SEM_RESPOSTA } from '@/lib/textos';
+import { SEM_PERMISSAO_DADOS, SEM_RESPOSTA } from '@/lib/textos';
 import { SESSAO_EXPIRADA, escritaPermitida, leituraPermitida, resultadoDaResposta, type ResultadoEscrita } from '@/lib/descritor/escrita';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { recarregarValido } from '@/lib/recarregar';
@@ -81,7 +81,7 @@ export async function ler(caminho: string): Promise<ResultadoLeitura> {
     const dados = await buscarRegistro(caminho, leitura.schema, acesso, 'leitura do diálogo');
     return dados === null ? { ok: false, mensagem: 'Registro não encontrado.' } : { ok: true, dados };
   } catch (e) {
-    if (e instanceof SemPermissao) return { ok: false, mensagem: 'Seu perfil não pode ver estes dados.' };
+    if (e instanceof SemPermissao) return { ok: false, mensagem: SEM_PERMISSAO_DADOS };
     return falhaDaApi(e) ?? { ok: false, mensagem: 'Não foi possível carregar agora.' };
   }
 }

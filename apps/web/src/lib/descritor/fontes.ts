@@ -6,9 +6,9 @@ import type { FonteOpcoes } from './tipos';
 
 /**
  * Só lê do cadastros (`/v1/cadastros/<recurso>`) e, desde a T-0151, o resumo de usuários do core (`/v1/core/usuarios/resumo?perfil=<perfil>`, o filtro
- * "Superior"); qualquer outro caminho é erro de programação do descritor.
+ * "Superior"); qualquer outro caminho é erro de programação do descritor. O grupo 1 é o recurso do cadastros (vazio na fonte do core).
  */
-const FONTE_VALIDA = /^\/v1\/(cadastros\/[a-z][a-z0-9-]*|core\/usuarios\/resumo(\?perfil=[a-z_]+)?)$/;
+export const FONTE_VALIDA = /^\/v1\/(?:cadastros\/([a-z][a-z0-9-]*)|core\/usuarios\/resumo(?:\?perfil=[a-z_]+)?)$/;
 export function caminhoDaFonte(fonte: FonteOpcoes): string {
   if (!FONTE_VALIDA.test(fonte)) throw new Error('fonte de opções deve ser /v1/cadastros/<recurso> ou /v1/core/usuarios/resumo');
   return fonte;

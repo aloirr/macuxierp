@@ -2,11 +2,13 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { buscarPagina } from '@/lib/listas';
-import { RespostaFonte, opcoesDaResposta, urlDaFonte, type Opcao } from '@/lib/descritor/fontes';
-import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, getValidado, textoSemPermissao } from '@/lib/api';
+import type { Opcao } from '@/lib/descritor/fontes';
+import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, textoSemPermissao } from '@/lib/api';
+import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
+import { completarComIds, opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
-import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, textoTodos } from '@/lib/descritor/lista';
+import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, rotuloDaCelulaDeCadastro, textoTodos } from '@/lib/descritor/lista';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { acoesDoCadastro, liberada, ROTULO_NOVO } from '@/lib/descritor/cadastro';
@@ -15,16 +17,24 @@ import { AcoesDetalhe } from './acoes-detalhe';
 import { AvisoCadastroSalvo } from './janela-cadastro';
 import { TabelaVista } from './ui-cliente';
 import { FiltrosLista } from './filtros-lista';
+import { FiltroBusca } from './filtro-busca';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
 
+/** Opções do filtro: lista curta (até 200) para selos pequenos; fonte com busca (produto, cliente) não carrega lista, o campo busca no servidor (T-0150). */
 async function opcoesDoFiltro(f: FiltroTela, acesso: string, perfil: Perfil): Promise<readonly Opcao[]> {
   if (f.tipo === 'selecao') return f.opcoes ?? [];
-  if (f.tipo !== 'cadastro' || !f.fonte) return [];
-  try {
-    return opcoesDaResposta(f.fonte, await getValidado(urlDaFonte(f.fonte), RespostaFonte, acesso, 'fonte', true), perfil);
-  } catch {
-    return []; // o seletor fica vazio; a lista continua (a falha da fonte não derruba a tela)
-  }
+  if (f.tipo !== 'cadastro' || !f.fonte || fonteComBusca(f.fonte)) return [];
+  return opcoesDaFonte(f.fonte, acesso, perfil);
+}
+
+/**
+ * Completa o filtro de cadastro com o que a tela usa e a lista curta não traz: os registros das linhas da página e o valor filtrado, por id.
+ * Assim a célula e o filtro mostram o nome, nunca o UUID; o que a API não devolve (apagado) vira "<Cadastro> removido".
+ */
+async function opcoesDaTela(f: FiltroTela, base: readonly Opcao[], itens: readonly unknown[], valor: string | undefined, acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
+  if (f.tipo !== 'cadastro' || !f.fonte) return { opcoes: base, falhou: false };
+  const usados = [...itens.map((l) => (l as Record<string, unknown>)[f.chave]).filter((v): v is string => typeof v === 'string'), ...(valor ? [valor] : [])];
+  return completarComIds(f.fonte, base, usados, acesso, perfil);
 }
 
 /**
@@ -46,10 +56,12 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   const todasColunas = tela.colunas(perfil, fuso);
   let resultado;
   try {
-    resultado = await Promise.all([
+    const [pagina, base] = await Promise.all([
       buscarPagina(tela.pagina.api, filtrosParaApi(tela.filtrosTela, filtros, fuso), tela.pagina.item, acesso),
       Promise.all(tela.filtrosTela.map((f) => opcoesDoFiltro(f, acesso, perfil))),
     ]);
+    const completas = await Promise.all(tela.filtrosTela.map((f, i) => opcoesDaTela(f, base[i] ?? [], pagina.itens, filtros[f.chave], acesso, perfil)));
+    resultado = [pagina, completas] as const;
   } catch (e) {
     // A lista renderiza fora do try da TelaGenerica: sessão vencida ou senha provisória resolvem aqui, como lá.
     if (ehFalhaDeSessao(e)) redirect(e instanceof NaoAutenticado ? '/sessao/renovar' : ROTA_SENHA);
@@ -57,13 +69,16 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
     if (e instanceof SemPermissao) return <p className="erro" role="alert">{textoSemPermissao(e, TEXTO_SEM_PERMISSAO)}</p>;
     throw e;
   }
-  const [pagina, opcoes] = resultado;
+  const [pagina, completas] = resultado;
+  const opcoes = completas.map((c) => c.opcoes);
   // RD-2383: coluna sem nenhum valor nem selo nas linhas (ex.: pendências, selo) não ocupa lugar; sem linhas, todas ficam.
   const textos = pagina.itens.map((l) => ({ t: tela.linha(l as Record<string, unknown>, fuso), s: tela.selos?.(l as Record<string, unknown>, fuso) }));
   const colunas = textos.length === 0 ? todasColunas : todasColunas.filter((c) => textos.some((x) => (x.t[c.id] ?? '') !== '' || (x.s?.[c.id]?.length ?? 0) > 0));
   const largura = colunasDosFiltros([...(tela.pagina.busca ? [{ tipo: 'busca' as const }] : []), ...tela.filtrosTela.map((f) => ({ tipo: f.tipo, chave: f.chave, ...(f.colunas ? { colunas: f.colunas } : {}) }))]);
   const col = (n: number) => `campo filtro-col-${largura[n] ?? 4}`;
-  const rotulos = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, new Map((opcoes[i] ?? []).map((o) => [o.valor, o.rotulo] as const))] as const] : [])));
+  const rotulos = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDeOpcoes(opcoes[i] ?? [])] as const] : [])));
+  /** Filtro de cadastro por chave: a coluna de mesmo id mostra o nome do cadastro (UUID sem nome vira "removido", nunca o UUID). */
+  const cadastros = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' && f.fonte ? [[f.chave, { fonte: f.fonte, falhou: completas[i]?.falhou ?? false }] as const] : [])));
   /** Só filtro real acende o link "Limpar filtros" ao lado dos filtros: cursor e limite são paginação. */
   const filtrada = Object.keys(filtros).some((k) => k !== 'cursor' && k !== 'limite');
   const aoLimpar = urlDaLista(rota, filtros.limite ? { limite: filtros.limite } : {});
@@ -92,7 +107,10 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
             <span>{f.rotulo}</span>
             {f.tipo === 'texto' && <input name={f.chave} defaultValue={filtros[f.chave] ?? ''} maxLength={80} />}
             {f.tipo === 'data' && <input type="date" lang="pt-BR" name={f.chave} defaultValue={filtros[f.chave] ?? ''} />}
-            {(f.tipo === 'selecao' || f.tipo === 'cadastro') && (
+            {f.tipo === 'cadastro' && f.fonte && fonteComBusca(f.fonte) && (
+              <FiltroBusca nome={f.chave} fonte={f.fonte} rotulo={f.rotulo} valorInicial={filtros[f.chave] ?? ''} rotuloInicial={rotuloDoValor(f.fonte, filtros[f.chave] ?? '', rotulos.get(f.chave) ?? new Map(), cadastros.get(f.chave)?.falhou)} />
+            )}
+            {(f.tipo === 'selecao' || (f.tipo === 'cadastro' && !(f.fonte && fonteComBusca(f.fonte)))) && (
               <select name={f.chave} defaultValue={filtros[f.chave] ?? ''}>
                 <option value="">{f.vazio ?? textoTodos(f.rotulo)}</option>
                 {(opcoes[i] ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
@@ -117,7 +135,10 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
           return {
             ...(selos ? { selos } : {}),
             chave: typeof item.id === 'string' ? item.id : String(i),
-            celulas: Object.fromEntries(colunas.map((c) => [c.id, rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))])),
+            celulas: Object.fromEntries(colunas.map((c) => {
+              const cad = cadastros.get(c.id);
+              return [c.id, cad ? rotuloDaCelulaDeCadastro(cad.fonte, texto[c.id] ?? '', rotulos.get(c.id), cad.falhou) : rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))];
+            })),
             ...acoesDaLinha(tela, item, perfil, daJanela),
             ...(nome ? { nomeMenu: nome } : {}),
             ...(tela.rotaDaLinha ? { destino: tela.rotaDaLinha(item), rotulo: tela.rotuloDaLinha?.(item) ?? 'Abrir' } : {}),

@@ -1,8 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
-import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, ehFalhaDeSessao, buscarRegistro, getValidado, textoSemPermissao } from '@/lib/api';
+import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, ehFalhaDeSessao, buscarRegistro, textoSemPermissao } from '@/lib/api';
 import { ROTA_SENHA, TrocarSenhaPendente } from '@/lib/troca-pendente';
-import { RespostaFonte, urlDaFonte, opcoesDaResposta, type Opcao } from '@/lib/descritor/fontes';
+import type { Opcao } from '@/lib/descritor/fontes';
+import { fonteComBusca, opcoesDoMapa } from '@/lib/descritor/busca';
+import { opcoesComUsados, rotulosPorIds } from '@/lib/descritor/opcoes-servidor';
 import { recomecarLista } from '@macuxierp/platform-sdk/listas';
 import type { TelaDescrita, ValoresFormulario } from '@/lib/descritor/tipos';
 import { valoresDaCopia } from '@/lib/descritor/cadastro';
@@ -21,13 +23,16 @@ function Falha({ texto, titulo }: { texto: string; titulo?: string }) {
   return <>{titulo && <h1>{titulo}</h1>}<p className="erro" role="alert">{texto}</p></>;
 }
 
-async function opcoes(fonte: string, acesso: string, perfil: Perfil): Promise<readonly Opcao[]> {
-  try {
-    return opcoesDaResposta(fonte, await getValidado(urlDaFonte(fonte), RespostaFonte, acesso, 'fonte', true), perfil);
-  } catch (e) {
-    if (ehFalhaDeSessao(e)) throw e;
-    return [];
+/**
+ * Opções de um campo de cadastro (T-0150). Fonte pequena: a lista (até 200) mais o valor gravado, por id, se a lista não o traz. Fonte grande (produto, cliente):
+ * sem lista, o campo busca no servidor; aqui só vem o registro do valor gravado, para o campo mostrar o nome. `falhou`: a consulta por id falhou.
+ */
+async function opcoes(fonte: string, usados: readonly string[], acesso: string, perfil: Perfil): Promise<{ opcoes: readonly Opcao[]; falhou: boolean }> {
+  if (fonteComBusca(fonte)) {
+    const r = await rotulosPorIds(fonte, usados, acesso, perfil);
+    return { opcoes: opcoesDoMapa(r.rotulos), falhou: r.falhou };
   }
+  return opcoesComUsados(fonte, usados, acesso, perfil);
 }
 
 /** Escolhe lista, detalhe ou formulário pelo descritor. Erros da API viram mensagem fixa, sem dado do registro. */
@@ -93,11 +98,15 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
         }
       }
     }
-    const [listas, produtos] = await Promise.all([
-      Promise.all(campos.map((c) => opcoes(c.fonte ?? '', acesso, perfil))),
-      tela.itens ? opcoes(tela.itens.fonte, acesso, perfil) : Promise.resolve([]),
+    // O valor gravado (edição) ou copiado (Duplicar) sempre chega com nome: o que a lista de 200 não traz vem por id.
+    const gravado = (nome: string): string[] => [aberto?.valores[nome], copia?.[nome]].filter((v): v is string => typeof v === 'string' && v !== '');
+    const [listas, produtosUsados] = await Promise.all([
+      Promise.all(campos.map((c) => opcoes(c.fonte ?? '', gravado(c.nome), acesso, perfil))),
+      tela.itens ? rotulosPorIds(tela.itens.fonte, (aberto?.itens ?? []).map((i) => i.produto_id), acesso, perfil) : Promise.resolve({ rotulos: new Map<string, string>(), falhou: false }),
     ]);
-    return <FormularioGenerico rota={rotaDaPagina} opcoes={Object.fromEntries(campos.map((c, i) => [c.nome, listas[i] ?? []]))} produtos={produtos} perfil={perfil} campos={todos.map(({ mostrarSe: _m, colunasSe: _c, ...c }) => c)} aberto={aberto} copia={copia} de={de} somenteLeitura={somenteLeitura} />;
+    const produtos = opcoesDoMapa(produtosUsados.rotulos);
+    const falhou = produtosUsados.falhou || listas.some((l) => l.falhou);
+    return <FormularioGenerico rota={rotaDaPagina} falhou={falhou} opcoes={Object.fromEntries(campos.map((c, i) => [c.nome, listas[i]?.opcoes ?? []]))} produtos={produtos} perfil={perfil} campos={todos.map(({ mostrarSe: _m, colunasSe: _c, ...c }) => c)} aberto={aberto} copia={copia} de={de} somenteLeitura={somenteLeitura} />;
   } catch (e) {
     if (e instanceof NaoAutenticado) redirect('/sessao/renovar');
     if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);
