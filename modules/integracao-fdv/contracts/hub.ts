@@ -105,6 +105,8 @@ export const PrazoPagamentoHub = Base.extend({
   /** T-0085 lote 2: o prazo só sai completo (RN-CAD-15): descrição e prazo médio são obrigatórios. */
   descricao: Texto(60),
   prazo_medio_dias: PrazoMedioDiasHub,
+  /** T-0158 (RN-VEN-45): "Desc./Acrésc. (%)" do prazo em decimal com sinal (2,5 = 2,5%); omitido quando 0. */
+  percentual_ajuste: z.number().finite().optional(),
 });
 export type PrazoPagamentoHub = z.infer<typeof PrazoPagamentoHub>;
 
