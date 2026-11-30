@@ -9,3 +9,15 @@ Só simulação (HTML + tokens do `packages/ui`); a tela não foi implementada. 
 - **Detalhe:** dados só de leitura viram texto; situação vira selo; "Total conferido" (selo) compara com o total do FDV (RN-PED-11).
 - **Botões (regra 12):** "Adicionar item" no rodapé do bloco Itens; "Cancelar pedido" no rodapé do bloco; ações da página (Cancelar / Lançar pedido; Voltar à lista / Faturar) na barra do rodapé da página.
 - **390 px:** uma coluna, campos curtos em pares, itens em lista, botões do rodapé em largura dividida.
+
+## Lista de pedidos
+
+Imagens `lista-1366.png` e `lista-390.png` (2x). Fonte: `lista.html`, `lista.css` (soma-se a `base.css` e `pedido.css`).
+
+- **Colunas (1366, todas cabem, sem rolagem):** Número, Data, Cód. cliente, Cliente, Cód. vendedor, Vendedor, Filial, Tabela, Condição, Desc., Total, Situação e Ações. Cada campo tem coluna própria; textos longos quebram em duas linhas em vez de cortar.
+- **Filtros no topo (12 colunas):** De e Até em 2 colunas cada, Filial em 2, Situação e Vendedor em 3; seletores em ordem alfabética.
+- **Linha:** Editar à vista e Ações ▾ no fim (Duplicar, Faturar, Cancelar pedido). Ordem por data, a mais nova primeiro.
+- **Situação:** selo (Em análise, Aprovado, Aguardando faturamento, Faturado, Cancelado). Divergência de total do FDV (RN-PED-11): selo "⚠ Total" ao lado da situação.
+- **Desconto/Acréscimo:** "−5,00%", "+R$ 20,00" ou "—".
+- **Rodapé da página:** só "+ Novo pedido" (regra 12).
+- **390 px:** Número e Cliente fixos à esquerda; as demais colunas rolam para o lado (a imagem mostra o começo da rolagem).
