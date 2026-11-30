@@ -639,6 +639,54 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
     });
   });
 
+  it('RN-PED-09/10 (T-0158, 0106): o ajuste do cabeçalho e o rateio por item são gravados e relidos; a lista traz o resumo e o invariante fecha ao centavo', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-ajuste', ['pedido']);
+    cad.condicoes.set(IDS.condicao30, { ...cad.condicoes.get(IDS.condicao30)!, ajuste_pct_bp: 200 } as never);
+    try {
+      const r = await lancar(T, pedidoManual({
+        desconto_pct_bp: 500, frete_modalidade: 'FOB',
+        itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_centavos: null, desconto_centavos: 0 }, { produto_id: IDS.produto2, quantidade: 20_000, preco_unitario_centavos: null, desconto_centavos: 0 }],
+      }));
+      // preço base 10,20; subtotal 30,60; 5% = 1,53 (1,53 = 0,51 + 1,02); total 29,07
+      expect(r.pedido).toMatchObject({ total_centavos: 2907, financeiro_pct_bp: 200, subtotal_itens_centavos: 3060, desconto_cabecalho_centavos: 153, financeiro_info_centavos: 60, ajuste_em: 'pct', frete: { modalidade: 'FOB' } });
+      expect(r.pedido.itens.map((i) => [i.preco_unitario_centavos, i.desconto_rateado_centavos, i.total_centavos])).toEqual([[1020, 51, 969], [1020, 102, 1938]]);
+      const [g] = await admin('SELECT desconto_pct_bp, acrescimo_pct_bp, desconto_valor_centavos, ajuste_em, financeiro_pct_bp, subtotal_itens_centavos, total_centavos FROM pedido.pedido WHERE id = $1', [r.pedido.id]);
+      expect(g).toMatchObject({ desconto_pct_bp: 500, acrescimo_pct_bp: 0, desconto_valor_centavos: '0', ajuste_em: 'pct', financeiro_pct_bp: 200, subtotal_itens_centavos: '3060', total_centavos: '2907' });
+      const [linha] = (await app.comTenant(T, (tx) => repositorioSql(tx).listar({ limite: 10 }))).itens;
+      expect(linha).toMatchObject({ valor_tabela_centavos: 3000, financeiro_pct_bp: 200, financeiro_info_centavos: 60, desconto_centavos: 153, desconto_pct_bp: 500, acrescimo_centavos: 0, acrescimo_pct_bp: 0, total_centavos: 2907, condicao_pagamento_id: IDS.condicao30 });
+      expect((linha?.valor_tabela_centavos ?? 0) + (linha?.financeiro_info_centavos ?? 0) - (linha?.desconto_centavos ?? 0) + (linha?.acrescimo_centavos ?? 0)).toBe(linha?.total_centavos);
+      const todos = await app.comTenant(T, (tx) => repositorioSql(tx).listarTodos({}, 10));
+      expect(todos[0]).toMatchObject({ valor_tabela_centavos: 3000, desconto_pct_bp: 500 });
+      // a edição regrava o ajuste, o frete e o rateio por item
+      const emAnalise = await lancar(T, pedidoManual({ condicao_pagamento_id: null, itens: [{ produto_id: IDS.produto1, quantidade: 20_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }] }));
+      const e = await app.comTenant(T, (tx) => servico.editar(tx, efeitos(tx, T), emAnalise.pedido.id, pedidoManual({ condicao_pagamento_id: null, acrescimo_valor_centavos: 200, itens: [{ produto_id: IDS.produto1, quantidade: 20_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }] }), emAnalise.pedido.updated_at));
+      expect(e).toMatchObject({ total_centavos: 2200, acrescimo_cabecalho_centavos: 200, ajuste_em: 'valor' });
+      expect(e.itens[0]).toMatchObject({ acrescimo_rateado_centavos: 200, total_centavos: 2200 });
+    } finally {
+      cad.condicoes.set(IDS.condicao30, { ...cad.condicoes.get(IDS.condicao30)!, ajuste_pct_bp: 0 } as never);
+    }
+  });
+
+  it('RN-PED-11 (T-0158, 0106): o pedido do FDV grava o ajuste, recalcula o total e a visão traz a divergência, sem recusa', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-ajuste-fdv', ['pedido']);
+    const fx = (tx: Transacao) => ({ ...efeitos(tx, T), ator: { tipo: 'sistema' as const } });
+    const r = await app.comTenant(T, (tx) => servico.receberFdv(tx, fx(tx), pedidoFdv({ acrescimo_pct_bp: 1000, ajuste_em: 'pct', frete: { modalidade: 'FOB', transportadora: null, valor_centavos: 900 } })));
+    expect(r).toMatchObject({ resultado: 'criado' });
+    const id = (r as { pedido_id: string }).pedido_id;
+    const visao = await app.comTenant(T, async (tx) => { const repo = repositorioSql(tx); return servico.detalhar(tx, repo, (await repo.obter(id))!); });
+    expect(visao).toMatchObject({ total_centavos: 2200, total_informado_centavos: 2000, divergencia_total_centavos: -200, acrescimo_cabecalho_centavos: 200, acrescimo_efetivo_pct_bp: 1000, frete: { modalidade: 'FOB' } });
+  });
+
+  it('T-0158 (0106): pedido antigo (colunas novas no padrão) lê neutro, com o resumo igual ao total', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-ajuste-antigo', ['pedido']);
+    const r = await lancar(T);
+    await admin(`UPDATE pedido.pedido SET subtotal_itens_centavos = NULL, financeiro_pct_bp = 0 WHERE id = $1`, [r.pedido.id]);
+    const [linha] = (await app.comTenant(T, (tx) => repositorioSql(tx).listar({ limite: 10 }))).itens;
+    expect(linha).toMatchObject({ valor_tabela_centavos: 1000, financeiro_info_centavos: 0, desconto_centavos: 0, acrescimo_centavos: 0, total_centavos: 1000 });
+    const visao = await app.comTenant(T, async (tx) => { const repo = repositorioSql(tx); return servico.detalhar(tx, repo, (await repo.obter(r.pedido.id))!); });
+    expect(visao.divergencia_total_centavos).toBeNull();
+  });
+
   it('RN-CORE-07: a exportação LGPD traz as 5 tabelas do schema pedido, só do tenant, com o item retirado e o retrato do cliente', async () => {
     const saida = await worker.comTenant(A, (tx) => exportadorPedido.exportar(tx));
     expect(Object.keys(saida)).toEqual(['numeracao', 'pedido', 'pedido_item', 'pedido_evento', 'aprovacao']);

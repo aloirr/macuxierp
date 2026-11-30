@@ -119,7 +119,8 @@ describe('lançamento manual (RF-PED-02, RN-PED-03)', () => {
     expect(pedido).toMatchObject({ forma_tpag: '15', forma_codigo: 'BOL', forma_nome: 'Boleto' });
     expect(pedido.cliente_retrato.endereco.municipio_nome).toBe('Manaus');
     expect(pedido.itens[0]?.produto_retrato.origem).toBe('2');
-    expect(pedido.frete).toBeNull();
+    // T-0158 (RN-PED-10 (4)): só a modalidade, a padrão do tenant (CIF), sem valor.
+    expect(pedido.frete).toEqual({ modalidade: 'CIF', transportadora: null });
   });
   it('T-0021: sem condição de pagamento, forma_tpag, forma_codigo e forma_nome saem nulos no aprovado@1', async () => {
     const t = montar();
