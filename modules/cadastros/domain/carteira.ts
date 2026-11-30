@@ -66,3 +66,64 @@ export function vincularVendedorFdv(
   if (!conferencia.ativo || vendedorErp.inativo) return { resultado: 'recusa', codigo: 'vendedor_fdv_inativo' };
   return { resultado: 'vinculo', vendedor_id: conferencia.vendedor_id };
 }
+
+// ---- Hierarquia e carteira por usuário (ADR 0025; RN-CAD-21, RN-CORE-47) ----
+/** Ator da ação: `perfil` em texto porque o perfil `supervisor` e o `administrativo` entram com a T-0151. */
+export interface AtorCarteira {
+  id: string;
+  perfil: string;
+}
+
+/**
+ * RN-CAD-21: o administrador mexe em qualquer carteira; o gerente e o supervisor, só quando todo vendedor envolvido
+ * (origem e destino; `null` = sem vendedor, ex.: acrescentar ou retirar) está na própria equipe (RN-CORE-47). Os demais, não.
+ * `equipeDoAtor` = ids dos vendedores abaixo dele, diretos e indiretos. Falso = 403.
+ */
+export function podeMexerNaCarteira(
+  ator: AtorCarteira,
+  equipeDoAtor: ReadonlySet<string>,
+  vendedorOrigem: string | null,
+  vendedorDestino: string | null,
+): boolean {
+  if (ator.perfil === 'administrador') return true;
+  if (ator.perfil !== 'gerente' && ator.perfil !== 'supervisor') return false;
+  return [vendedorOrigem, vendedorDestino].every((v) => v === null || equipeDoAtor.has(v));
+}
+
+export type EscopoDeLeitura = 'tudo' | 'carteira_propria' | 'equipe';
+
+/** RN-CORE-47: vendedor vê a própria carteira; gerente e supervisor, a equipe; administrador e perfis sem equipe, tudo. */
+export function escopoDeLeitura(ator: AtorCarteira): EscopoDeLeitura {
+  if (ator.perfil === 'vendedor') return 'carteira_propria';
+  if (ator.perfil === 'gerente' || ator.perfil === 'supervisor') return 'equipe';
+  return 'tudo';
+}
+
+export type MovimentoDeTroca = 'transferir' | 'acrescentar' | 'retirar';
+export type ResultadoMovimentoCarteira = { ok: true; movimento: MovimentoDeTroca } | { ok: false; violacao: Violacao };
+
+/**
+ * RN-CAD-21: `de` nulo = acrescentar; `para` nulo = retirar; os dois = transferir. `de` igual a `para` e troca sem
+ * ninguém são recusados. `perfilDoDestino` (quando informado) precisa ser `vendedor`: só vendedor recebe cliente.
+ */
+export function movimentoDaTroca(de: string | null, para: string | null, perfilDoDestino?: string): ResultadoMovimentoCarteira {
+  const erro = (campo: string, m: string): ResultadoMovimentoCarteira => ({ ok: false, violacao: violacao('RN-CAD-21', campo, m) });
+  if (de === null && para === null) return erro('para', 'Informe o vendedor de origem ou o de destino.');
+  if (de !== null && de === para) return erro('para', 'Origem e destino são o mesmo vendedor.');
+  if (para !== null && perfilDoDestino !== undefined && perfilDoDestino !== 'vendedor') return erro('para', 'Só usuário de perfil vendedor recebe cliente.');
+  return { ok: true, movimento: de === null ? 'acrescentar' : para === null ? 'retirar' : 'transferir' };
+}
+
+export type AvaliacaoTrocaDePerfil = { ok: true } | { ok: false; violacao: Violacao };
+
+/** RN-CAD-21: sair do perfil vendedor com clientes na carteira é recusado (422); a carteira é transferida antes. */
+export function avaliarTrocaDePerfilComCarteira(p: {
+  perfil_atual: string;
+  perfil_novo: string;
+  clientes_na_carteira: number;
+}): AvaliacaoTrocaDePerfil {
+  if (p.perfil_atual === 'vendedor' && p.perfil_novo !== 'vendedor' && p.clientes_na_carteira > 0) {
+    return { ok: false, violacao: violacao('RN-CAD-21', 'perfil', 'Transfira a carteira antes de trocar o perfil.') };
+  }
+  return { ok: true };
+}

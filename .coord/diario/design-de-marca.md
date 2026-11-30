@@ -8,3 +8,4 @@
 - 2026-11-27 — T-0101 — v0.3.24: regra das telas horizontais e do destaque nos cabeçalhos no manual (docs/marca/README.md) e registro em docs/marca/decisoes.md (R-20261127-110345-alexandre, parecer R-20261127-125548); corretor numa rodada (3 de 4 achados aplicados; a observação dos espaçamentos .06/.03/.04em ficou, a pedido do gerente).
 - 2026-11-27 — T-0101 — auditoria da marca no padrão do FDV (PR #878), aprovada (decisões 51 a 54); recados ao gerente e ao designer-ux
 - 2026-11-30 — padrão de cadastro com janela e 7 tokens registrados (SIM-JANELA / SIM-MENU)
+2026-11-30 — T-0152 — parecer liberado (véu 45% único, sinal de rolagem grafite 22%, MenuAcoes na sombra flutuante); pendência do globals.css com o engenheiro-apps

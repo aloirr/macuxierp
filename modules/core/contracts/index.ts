@@ -21,6 +21,27 @@ const Instante = z.string().datetime();
 export const Perfil = z.enum(PERFIS);
 export type Perfil = z.infer<typeof Perfil>;
 
+/**
+ * ADR 0025 (T-0151): perfis com os dois novos. // T-0151: trocar por PERFIS_V1 quando o SDK entrar
+ * (então `Perfil` já os traz e este enum vira alias).
+ */
+export const PERFIS_HIERARQUIA = ['administrador', 'gerente', 'supervisor', 'faturista', 'fiscal', 'vendedor', 'administrativo', 'leitura', 'analista_implantacao'] as const;
+export const PerfilHierarquia = z.enum(PERFIS_HIERARQUIA);
+export type PerfilHierarquia = z.infer<typeof PerfilHierarquia>;
+
+/** RN-CORE-43 (ADR 0025): nível 1 = vendedor e demais, 2 = supervisor, 3 = gerente, null = sem superior. */
+export const NIVEL_HIERARQUIA: Readonly<Record<PerfilHierarquia, 1 | 2 | 3 | null>> = {
+  vendedor: 1, administrativo: 1, faturista: 1, fiscal: 1, leitura: 1, supervisor: 2, gerente: 3, administrador: null, analista_implantacao: null,
+};
+/** RN-CORE-46: só estes perfis podem ficar sem acesso ao sistema. */
+export const PERFIS_SEM_ACESSO_PERMITIDO = ['vendedor', 'supervisor', 'gerente', 'administrativo'] as const;
+
+/** ADR 0025: usuário resumido (superior, gerente herdado), só leitura. */
+export const ResumoUsuario = z.object({ id: Id, nome: z.string(), external_id: z.string().max(64).nullable() });
+export type ResumoUsuario = z.infer<typeof ResumoUsuario>;
+
+const Telefone = z.string().regex(/^\d{10,11}$/, 'Telefone com DDD, 10 ou 11 dígitos.');
+
 /** ADR 0005: tamanho máximo do `.pfx` enviado. */
 export const PFX_TAMANHO_MAXIMO = 50 * 1024;
 /** RF-CORE-04: o aviso de vencimento do A1 começa a 30 dias ou menos. */
@@ -59,10 +80,17 @@ export * from './usuarios-config';
 export const Usuario = z.object({
   id: Id,
   nome: z.string().min(2).max(80),
-  email: z.string().email(),
+  /** ADR 0025: nulo no usuário sem acesso (RN-CORE-46). */
+  email: z.string().email().nullable(),
   perfil: Perfil,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
+  /** ADR 0025, RN-CORE-46: ausente = acessa (resposta antiga). */
+  acessa_sistema: z.boolean().optional(),
+  telefone: Telefone.nullable().optional(),
+  /** RN-CORE-43: superior imediato; RN-CORE-45: gerente herdado, só leitura. */
+  superior: ResumoUsuario.nullable().optional(),
+  gerente: ResumoUsuario.nullable().optional(),
   /** RN-CORE-17 (v0.3.28): ativo, bloqueado (trava do login vigente) ou inativo. */
   situacao: SituacaoUsuario,
   external_id: z.string().max(64).nullable(),
@@ -78,10 +106,14 @@ export type Usuario = z.infer<typeof Usuario>;
  */
 export const UsuarioCriarCorpo = z.object({
   nome: z.string().trim().min(2).max(80),
-  email: EmailUsuario,
+  email: EmailUsuario.optional(),
   perfil: Perfil,
   filial_ids: z.array(Id).default([]),
   external_id: z.string().max(64).optional(),
+  /** ADR 0025: ausente = acessa e sem superior (aditivo, sem quebrar o cliente de hoje); o domain recusa acessa_sistema sem e-mail (RN-CORE-46). */
+  acessa_sistema: z.boolean().optional(),
+  telefone: Telefone.optional(),
+  superior_id: Id.nullable().optional(),
 });
 export const UsuarioCriar = UsuarioCriarCorpo.extend({ filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO) });
 export type UsuarioCriar = z.infer<typeof UsuarioCriar>;
@@ -91,6 +123,10 @@ const camposUsuarioEditar = {
   perfil: Perfil,
   filial_ids: z.array(Id),
   ativo: z.boolean(),
+  acessa_sistema: z.boolean(),
+  email: EmailUsuario,
+  telefone: Telefone.nullable(),
+  superior_id: Id.nullable(),
   updated_at: Instante,
 };
 const algoParaAlterar = (v: Record<string, unknown>) => Object.keys(v).some((k) => k !== 'updated_at');
@@ -106,6 +142,14 @@ export const UsuarioComSenhaProvisoria = Usuario.extend({ senha_provisoria: z.st
 export type UsuarioComSenhaProvisoria = z.infer<typeof UsuarioComSenhaProvisoria>;
 export const SenhaProvisoria = z.object({ senha_provisoria: z.string() });
 export type SenhaProvisoria = z.infer<typeof SenhaProvisoria>;
+
+/** ADR 0025: a lista aceita `perfil`, `superior_id` e `acessa_sistema` além da consulta padrão do SDK (T-0152 lista vendedores). */
+export const ListaUsuariosConsulta = ListaConsulta.extend({
+  perfil: PerfilHierarquia.optional(),
+  superior_id: Id.optional(),
+  acessa_sistema: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+});
+export type ListaUsuariosConsulta = z.infer<typeof ListaUsuariosConsulta>;
 
 export const ListaUsuarios = paginaDe(Usuario);
 export type ListaUsuarios = z.infer<typeof ListaUsuarios>;
@@ -208,7 +252,69 @@ export const EVENTO_CERTIFICADO = 'core.certificado.alterado@1' as const;
 export const EVENTO_AMBIENTE = 'core.ambiente_fiscal.alterado@1' as const;
 
 export const EventoEmpresaAlterada = Empresa;
-export const EventoUsuarioAlterado = z.object({ id: Id, perfil: Perfil, filial_ids: z.array(Id), ativo: z.boolean() });
+export const EventoUsuarioAlterado = z.object({
+  id: Id,
+  perfil: Perfil,
+  filial_ids: z.array(Id),
+  ativo: z.boolean(),
+  /** ADR 0025, aditivo no @1: nunca nome, e-mail nem telefone. */
+  acessa_sistema: z.boolean().optional(),
+  superior_id: Id.nullable().optional(),
+});
+
+// Hierarquia (ADR 0025, RN-CORE-43 a 46)
+export const HistoricoSuperiorItem = z.object({
+  id: Id,
+  superior_de: ResumoUsuario.nullable(),
+  superior_para: ResumoUsuario.nullable(),
+  perfil: PerfilHierarquia,
+  alterado_em: Instante,
+  alterado_por_nome: z.string().nullable(),
+});
+export type HistoricoSuperiorItem = z.infer<typeof HistoricoSuperiorItem>;
+export const ListaHistoricoSuperior = paginaDe(HistoricoSuperiorItem);
+export type ListaHistoricoSuperior = z.infer<typeof ListaHistoricoSuperior>;
+
+/** Superiores que o seletor pode oferecer para o usuário (RN-CORE-43). */
+export const ListaSuperioresValidos = z.object({ itens: z.array(ResumoUsuario.extend({ perfil: PerfilHierarquia })) });
+export type ListaSuperioresValidos = z.infer<typeof ListaSuperioresValidos>;
+
+export const HierarquiaDoUsuario = z.object({
+  usuario_id: Id,
+  perfil: PerfilHierarquia,
+  superior_id: Id.nullable(),
+  supervisor_id: Id.nullable(),
+  gerente_id: Id.nullable(),
+});
+export type HierarquiaDoUsuario = z.infer<typeof HierarquiaDoUsuario>;
+
+/** Porta pública da hierarquia (RN-CORE-45): cadastros, pedido e faturamento consultam sem ler o schema plataforma. */
+export interface PortaHierarquia {
+  hierarquiaDe(usuario_id: string): Promise<HierarquiaDoUsuario | null>;
+  /** Ids vivos abaixo do usuário (diretos e indiretos); filtro opcional por perfil. Escopo do supervisor. */
+  subordinados(usuario_id: string, perfil?: PerfilHierarquia): Promise<string[]>;
+  resumos(ids: readonly string[]): Promise<ResumoUsuario[]>;
+  /** RN-CORE-46: cria (ou devolve) o usuário vendedor sem acesso com o id dado (= id do vendedor). Idempotente. */
+  garantirVendedorSemAcesso(dados: { id: string; nome: string; filial_id: string; external_id: string | null; ativo: boolean }): Promise<void>;
+}
+
+/** Ouvinte síncrono, na mesma transação, de todo usuário gravado (a projeção do vendedor no cadastros). */
+export const UsuarioGravado = z.object({
+  id: Id,
+  perfil: PerfilHierarquia,
+  perfil_anterior: PerfilHierarquia.nullable(),
+  nome: z.string(),
+  filial_ids: z.array(Id),
+  ativo: z.boolean(),
+  excluido: z.boolean(),
+  external_id: z.string().max(64).nullable(),
+  /** true quando só a hierarquia acima mudou (republicar o vendedor ao FDV). */
+  so_hierarquia: z.boolean(),
+});
+export type UsuarioGravado = z.infer<typeof UsuarioGravado>;
+export interface OuvinteUsuarioGravado {
+  usuarioGravado(u: UsuarioGravado): Promise<void>;
+}
 export const EventoCertificadoAlterado = z.object({
   id: Id,
   filial_id: Id,
