@@ -138,10 +138,11 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 /* Aba Integração do /config (v0.3.24, docs/design/integracao-duas-ligacoes): duas ligações lado a lado; uma embaixo da outra só no celular (R-20261127-110345). */
 .ligacoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 @media (max-width: 767px) { .ligacoes { grid-template-columns: minmax(0, 1fr); } }
-.contadores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
-.contador { border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; padding: 8px 12px; background: var(--mx-cor-branco); }
-.contador dt { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: 0.04em; }
-.contador dd { margin: 0; font-size: 1.25rem; font-weight: var(--mx-peso-titulo); font-variant-numeric: tabular-nums; }
+/* T-0145a: Enviados e Aceitos são itens simples da ficha (rótulo + valor, sem moldura), na mesma grade e no mesmo estilo de Código e Ambiente. */
+.contadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 24px; margin: 0; }
+@media (min-width: 768px) { .contadores { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.contador dt { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 2px; }
+.contador dd { margin: 0; font-size: var(--mx-tamanho-base); font-weight: var(--mx-peso-normal); color: var(--mx-cor-grafite); font-variant-numeric: tabular-nums; }
 .ligacao .ficha { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .ligacao h2 .seta, .direcao h2 .seta { color: var(--mx-cor-texto-secundario); font-weight: 400; }
 .apoio-situacao { display: block; margin-top: 4px; }
@@ -346,8 +347,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .rodape-log .botao-esquerda { margin-right: auto; }
 .rodape-log .botao-direita { margin-left: auto; }
 @media (max-width: 640px) {
-  /* celular: os botões dividem a linha; o que não cabe desce inteiro, sem Fechar sozinho e torto */
-  .rodape-log > * { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  /* celular (T-0145a): uma barra só, em coluna cheia (ações em cima, Fechar por último), sem Fechar sozinho e torto numa segunda linha */
+  .rodape-log { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .rodape-log > * { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; text-align: center; margin: 0 !important; }
   /* um cartão por envio, com o "Ver erros" dentro: a tabela de lotes não rola nem corta a coluna Ações (a ordem das colunas está presa por log-cadastro.test.tsx) */
   .corpo-log .tabela-lotes-log { overflow: visible; background: none; }
   .corpo-log .tabela-lotes-log table, .corpo-log .tabela-lotes-log tbody { display: block; width: 100%; min-width: 0; }

@@ -124,7 +124,8 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, r
         <span>
           {l.rotulo}
           {l.ultimaCarga !== '—' && <span className="carga-sob-nome">{`${l.ultimaCarga} · ${l.linhas} linhas`}</span>}
-          {l.falha && <span className="falha-sob-nome">{`${l.falha.motivo} ${l.falha.acao}`.trim()}{l.proximaTentativa && <span className="apoio bloco-proxima">{l.proximaTentativa}</span>}</span>}
+          {/* Desligado manda: a falha só aparece com o cadastro ligado. */}
+          {l.falha && l.ligada && <span className="falha-sob-nome">{`${l.falha.motivo} ${l.falha.acao}`.trim()}{l.proximaTentativa && <span className="apoio bloco-proxima">{l.proximaTentativa}</span>}</span>}
         </span>
       ),
     },

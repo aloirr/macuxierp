@@ -163,6 +163,13 @@ describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · 
     expect(h).toMatch(/<span class="falha-sob-nome">[^<]*Use &quot;Trocar chave&quot;\./);
     expect(h).toContain('Desligado');
   });
+  it('cadastro Desligado não mostra a frase da falha sob o nome (a situação manda); ligado, a falha continua visível', () => {
+    const base = dados();
+    const falha = { motivo: 'erros_por_linha', acao: 'corrigir_cadastros' } as const;
+    const com = (ligada: boolean) => IntegracaoFdvPlataforma.parse({ ...base, entidades_habilitadas: ligada ? ['produto'] : [], cadastros: base.cadastros.map((c) => (c.entidade === 'produto' ? { ...c, ligada, falha } : { ...c, ligada: false, falha: null })) });
+    expect(tabela(render(com(false), r))).not.toContain('Há registros com erro neste cadastro.');
+    expect(tabela(render(com(true), r))).toContain('Há registros com erro neste cadastro.');
+  });
   it('lote em voo: "Enviando…" no selo; sem o resumo (leitura indisponível) a tabela segue com traços', () => {
     const voo = IntegracaoFdvPlataforma.parse({ ...dados(), cadastros: dados().cadastros.map((c) => (c.entidade === 'produto' ? { ...c, lote_em_voo: true } : c)) });
     expect(tabela(render(voo, null))).toContain('>Enviando…<');
