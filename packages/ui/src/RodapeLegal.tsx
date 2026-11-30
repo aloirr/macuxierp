@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { linkExterno } from './Sino.js';
+import { linkExterno } from './link-externo.js';
 
 export interface RodapeLegalProps {
   /** Opcional: sem URL (ou string vazia) o link "Termos de uso" não aparece. */
@@ -10,8 +10,8 @@ export interface RodapeLegalProps {
   ano: number;
   /** Nome do produto, ex.: "Macuxi ERP". */
   produto: string;
-  /** Versão do build, sem o "v" (ex.: "0.3.38"). */
-  versao: string;
+  /** Versão do build, sem o "v" (ex.: "0.3.38"). Sem versão (ou vazia), mostra só o produto. */
+  versao?: string | undefined;
 }
 
 const ligacao = (url: string) => (linkExterno(url) ? { target: '_blank', rel: 'noopener' } : {});
@@ -63,7 +63,7 @@ export function RodapeLegal({ urlTermos, urlPrivacidade, ano, produto, versao }:
         <span>© {ano} Macuxi</span>
         {sep}
         <span>
-          {produto} v{versao}
+          {versao ? `${produto} v${versao}` : produto}
         </span>
       </span>
     </footer>

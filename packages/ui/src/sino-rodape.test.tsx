@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { gerarCssBotoes } from './estilos.js';
 import * as pacote from './index.js';
-import { PainelNotificacoes, Sino, estadoPainel, ligarFechamento, linkExterno, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
+import { PainelNotificacoes, Sino, estadoPainel, ligarFechamento, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
 import { RodapeLegal } from './RodapeLegal.js';
+import { linkExterno } from './link-externo.js';
 
 const item = (id: string, extra: Partial<ItemNotificacao> = {}): ItemNotificacao => ({ id, tipo: 'aviso', titulo: `Título ${id}`, texto: `Texto ${id}`, link: null, publicado_em: '2026-11-30T12:00:00Z', lida: false, quando: 'há 2 h', ...extra });
 const nada = () => {};
@@ -143,6 +144,24 @@ describe('RodapeLegal (T-0153)', () => {
     const h = rodape();
     expect(h).toMatch(/href="https:\/\/macuxi\.com\.br\/termos" target="_blank" rel="noopener"/);
     expect(h).toMatch(/<a class="mx-rodape-link" href="\/privacidade">/);
+  });
+  it('sem versão mostra só o produto, nunca "v" solto (Y5)', () => {
+    for (const versao of [undefined, '']) {
+      const texto = rodape({ versao }).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+      expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 Macuxi · Macuxi ERP');
+    }
+  });
+  it('renderiza no servidor: não importa arquivo "use client" (500 com URLs legais)', () => {
+    for (const arq of ['RodapeLegal.tsx', 'link-externo.ts']) {
+      const fonte = readFileSync(new URL(`./${arq}`, import.meta.url), 'utf8');
+      expect(fonte).not.toMatch(/^['"]use client['"]/m);
+      for (const [, de] of fonte.matchAll(/from\s+'(\.[^']+)'/g)) {
+        const alvo = (de ?? '').replace(/\.js$/, '');
+        const ts = ['.tsx', '.ts'].map((e) => new URL(`${alvo}${e}`, new URL('./' + arq, import.meta.url))).find((u) => { try { readFileSync(u); return true; } catch { return false; } });
+        if (ts) expect(readFileSync(ts, 'utf8')).not.toMatch(/^['"]use client['"]/m);
+      }
+    }
+    expect(readFileSync(new URL('./RodapeLegal.tsx', import.meta.url), 'utf8')).not.toMatch(/from '\.\/Sino/);
   });
   it('só termos: sem separador interno nem link de privacidade', () => {
     const h = rodape({ urlPrivacidade: undefined });
