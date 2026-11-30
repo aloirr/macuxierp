@@ -18,7 +18,7 @@ const ERRO_ATUALIZAR = 'Não foi possível atualizar. Tente de novo.';
  * cadastros enviados e a barra única) e "Envios ao Macuxi FDV", com o único "Atualizar" (relê o Monitor e a ficha). O conteúdo do
  * FDV mora só aqui; a aba da empresa ficou só com "Sistema do cliente → ERP".
  */
-export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = null, ligacoes = null }: { empresaId: string; dados: IntegracaoFdvPlataforma; fuso: string; monitor?: MonitorConectorFdv | null; ligacoes?: LigacoesResposta | null }) {
+export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = null, ligacoes = null, podeCopiar = false }: { empresaId: string; podeCopiar?: boolean; dados: IntegracaoFdvPlataforma; fuso: string; monitor?: MonitorConectorFdv | null; ligacoes?: LigacoesResposta | null }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [rAtualizar, kAtualizar, mostrarAtualizar, limparAtualizar] = useResultado();
@@ -42,7 +42,7 @@ export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = nu
   );
   return (
     <div className="integracoes">
-      <LigacaoSaida empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} corpo={(b) => <SecaoEnvioFdv empresaId={empresaId} dados={dados} fuso={fuso} barra={b} />} />
+      <LigacaoSaida podeCopiar={podeCopiar} empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} corpo={(b) => <SecaoEnvioFdv empresaId={empresaId} dados={dados} fuso={fuso} barra={b} />} />
       {ligacoes && <EnviosSaida saida={ligacoes.saida} fuso={fuso} barra={barra} retorno={<ResultadoAcao resultado={rAtualizar} chave={kAtualizar} />} />}
     </div>
   );
