@@ -26,6 +26,8 @@ interface LinhaDados {
   /** Rota ao clicar na linha (lista); ausente = linha sem clique. */
   destino?: string;
   rotulo?: string;
+  /** Nome do registro no menu da linha: "Ações de <nome>" (sem ele, vale `rotulo`). */
+  nomeMenu?: string;
   /** Ação da linha (ex.: "Emitir nota"); a coluna "Ações" só existe se alguma linha tem. */
   acao?: AcaoVista;
   /** Outras ações da linha, depois de `acao`. */
@@ -37,12 +39,12 @@ export function TabelaVista({ colunas, linhas, vazio, acoes }: { colunas: readon
   const router = useRouter();
   const cols: ColunaTabela<LinhaDados>[] = colunas.map((c) => ({ id: c.id, titulo: c.rotulo, tipo: c.tipo ?? (c.numerica ? 'numero' : 'texto'), ...(c.largura ? { largura: c.largura } : {}), celula: (l) => { const x = l.selos?.[c.id]; return x && x.length > 0 ? <span className="selos">{x.map((v) => <Selo key={v.texto} selo={v} />)}</span> : (c.tipo === 'dinheiro' || c.tipo === 'numero' || c.tipo === 'data' ? <span className="sem-quebra">{l.celulas[c.id] ?? ''}</span> : (l.celulas[c.id] ?? '')); } }));
   if (acoes && linhas.some((l) => l.acao || l.maisAcoes?.length)) {
-    cols.push({ id: '__acoes', titulo: 'Ações', celula: (l) => { const todas = [...(l.acao ? [l.acao] : []), ...(l.maisAcoes ?? [])]; return todas.length > 0 ? <AcoesDetalhe acoes={todas} rota={acoes.rota} rotaDaPagina={acoes.rotaDaPagina} origem="linha" menu comPrincipal={Boolean(l.acao)} {...(l.rotulo ? { rotuloLinha: l.rotulo } : {})} /> : null; } });
+    cols.push({ id: '__acoes', titulo: 'Ações', celula: (l) => { const todas = [...(l.acao ? [l.acao] : []), ...(l.maisAcoes ?? [])]; return todas.length > 0 ? <AcoesDetalhe acoes={todas} rota={acoes.rota} rotaDaPagina={acoes.rotaDaPagina} origem="linha" menu comPrincipal={Boolean(l.acao)} {...((l.nomeMenu ?? l.rotulo) ? { rotuloLinha: (l.nomeMenu ?? l.rotulo)! } : {})} /> : null; } });
   }
   const temAcoes = cols.some((c) => c.id === '__acoes');
   const clicavel = linhas.some((l) => l.destino);
   return (
-    <div className={temAcoes ? 'tabela-rolavel com-acoes' : 'tabela-rolavel'}>
+    <div className={temAcoes ? 'tabela-rolavel com-acoes cabeca-acoes-so-leitor' : 'tabela-rolavel'}>
     <TabelaDensa
       colunas={cols}
       linhas={[...linhas]}

@@ -19,6 +19,8 @@ export interface UrlTela {
   comParametro?: boolean;
   abas?: boolean;
 }
+/** Abre o grupo do menu lateral (BKO ou /config) que contém `href` e clica no item. */
+export function abrirItemDoMenu(pagina: unknown, href: string): Promise<void>;
 export function urlsDasTelas(dados: unknown): UrlTela[];
 export function abasDaEmpresa(pagina: unknown, base: string, url: string): Promise<string[]>;
 export const CONTEXTO_PT_BR: Readonly<{ locale: 'pt-BR'; timezoneId: 'America/Manaus' }>;

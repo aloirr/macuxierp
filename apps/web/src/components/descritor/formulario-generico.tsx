@@ -54,17 +54,17 @@ function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro
 }
 
 /** Formulário genérico: campos do descritor, seletores lidos do cadastros (opções vêm do servidor) e itens. A API revalida. */
-export function FormularioGenerico({ rota, opcoes, produtos, errosIniciais, perfil, campos, aberto, somenteLeitura = false }: { somenteLeitura?: boolean; rota: string; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos?: readonly CampoFormulario[]; aberto?: Aberto }) {
+export function FormularioGenerico({ rota, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, de, somenteLeitura = false }: { /** Valores do registro de origem (Duplicar, `?de=`), já sem os campos únicos; `de` é o id da origem e entra na `key`: trocar de origem remonta o formulário. */ copia?: ValoresFormulario; de?: string; somenteLeitura?: boolean; rota: string; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos?: readonly CampoFormulario[]; aberto?: Aberto }) {
   const tela = telaFormulario(rota);
-  return tela ? <Formulario key={aberto?.versao ?? 'novo'} tela={tela} opcoes={opcoes} produtos={produtos} errosIniciais={errosIniciais} perfil={perfil} campos={perfil && tela.camposDoPerfil ? tela.camposDoPerfil(perfil) : (campos ?? tela.campos)} aberto={aberto} somenteLeitura={somenteLeitura} /> : <p className="erro" role="alert">Formulário não encontrado.</p>;
+  return tela ? <Formulario key={aberto?.versao ?? (de ? `de-${de}` : 'novo')} tela={tela} opcoes={opcoes} produtos={produtos} errosIniciais={errosIniciais} perfil={perfil} campos={perfil && tela.camposDoPerfil ? tela.camposDoPerfil(perfil) : (campos ?? tela.campos)} aberto={aberto} copia={copia} somenteLeitura={somenteLeitura} /> : <p className="erro" role="alert">Formulário não encontrado.</p>;
 }
 
 /** Registro aberto na edição: valores iniciais, o original (para o diff do PATCH) e o id. */
 export interface Aberto { valores: ValoresFormulario; original: unknown; id: string; /** `If-Match` do PUT. */ versao?: string; itens?: readonly ItemFormulario[] }
 
-function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, aberto, somenteLeitura }: { somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
+function Formulario({ tela, opcoes, produtos, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
-  const [valores, setValores] = useState<ValoresFormulario>(aberto?.valores ?? {});
+  const [valores, setValores] = useState<ValoresFormulario>(aberto?.valores ?? copia ?? {});
   const [itens, setItens] = useState<ItemLinha[]>(() => {
     const t = tela.itens;
     if (!t) return [];

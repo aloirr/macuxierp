@@ -4,11 +4,12 @@
  * A escrita (nova, salvar, excluir e aplicar do catálogo) só aparece com `fiscal.regra.editar`. Sem dado pessoal em log.
  */
 import {
-  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_COLUNA, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, type ColunaFiscal,
+  PAGINAS_FISCAL, ROTA_REGRAS, ROTULO_COLUNA, ROTULO_CRT, ROTULO_SITUACAO, ROTULO_TRIBUTO, paginaCatalogo, paginaRegras, valoresDaRegra, type ColunaFiscal,
 } from '@macuxierp/fiscal/web';
-import { SituacaoRegra, TributoRegra } from '@macuxierp/fiscal/contracts';
+import { RegraDetalhe, SituacaoRegra, TributoRegra } from '@macuxierp/fiscal/contracts';
 import { UFS as SIGLAS_UF, pode, type Perfil } from '@macuxierp/platform-sdk';
-import type { AcaoVista, EntradaAcao, Escrita, FiltroTela, Linha, ResultadoAcao, TelaDescrita, TelaLista, TelaQuadro } from '../descritor/tipos';
+import type { AcaoVista, EntradaAcao, Escrita, FiltroTela, Linha, ResultadoAcao, TelaDescrita, TelaFormulario, TelaLista, TelaQuadro } from '../descritor/tipos';
+import { cadastroDe, valoresDaCopia } from '../descritor/cadastro';
 import { novaChave } from './comum';
 
 const rotaDe = (id: string): string => PAGINAS_FISCAL.find((p) => p.id === id)?.rota ?? `${ROTA_REGRAS}/${id}`;
@@ -59,11 +60,37 @@ function lista(pagina: Pagina, filtrosTela: readonly FiltroTela[], extra: Partia
   };
 }
 
+/** Nome da regra no diálogo e no menu da linha: "ICMS 2202" (sem NCM, "ICMS de todos os NCM"). */
+const nomeDaRegra = (l: Linha): string => `${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? 'de todos os NCM')}`.trim();
+
+/**
+ * Duplicar a regra (`?de=<id>`): a vigência e a fonte nascem em branco, porque a cópia é para ajustar a vigência, a alíquota e a fonte
+ * (RN-FIS-04); `id` e `external_id` nunca vão. O "novo" é o formulário próprio da regra, que lê a origem por esta declaração.
+ */
+const EM_BRANCO_NA_COPIA_DA_REGRA = ['vigencia_inicio', 'vigencia_fim', 'fonte_tipo', 'fonte_referencia'] as const;
+export const COPIA_DA_REGRA: NonNullable<TelaFormulario['copia']> = {
+  ler: (id) => API_REGRA.replace(':id', id), abrir: (c) => valoresDaRegra(RegraDetalhe.parse(c)), emBranco: EM_BRANCO_NA_COPIA_DA_REGRA,
+};
+export function valoresDaCopiaDaRegra(origem: Parameters<typeof valoresDaRegra>[0]): Record<string, string> {
+  return valoresDaCopia(valoresDaRegra(origem), COPIA_DA_REGRA.emBranco);
+}
+
 export const LISTA_REGRAS: TelaLista = lista(paginaRegras, FILTROS_REGRAS, {
   rotuloBusca: 'NCM ou CFOP',
   novo: { rota: ROTA_REGRA_NOVA, rotulo: 'Nova regra', criar: 'fiscal.regra.editar' },
   rotaDaLinha: (l) => ROTA_REGRA.replace(':id', String(l.id)),
-  rotuloDaLinha: (l) => `Abrir regra ${String(l.tributo ?? '').toUpperCase()} ${String(l.ncm_prefixo ?? 'de todos os NCM')}`.trim(),
+  // T-0147: Editar, Duplicar (copia e a pessoa ajusta vigência, alíquota e fonte) e Excluir. Todas pedem `fiscal.regra.editar`. O DELETE leva o `updated_at` no
+  // If-Match. A linha não diz se a regra já foi aplicada em nota: "Encerrar vigência" no lugar de Excluir fica para quando a API trouxer esse dado.
+  cadastro: cadastroDe({
+    rota: ROTA_REGRA, novo: ROTA_REGRA_NOVA, api: API_REGRAS, editar: 'fiscal.regra.editar', formularioNovo: { copia: COPIA_DA_REGRA },
+    excluir: {
+      caminho: API_REGRA, versao: (l) => (typeof l.updated_at === 'string' ? l.updated_at : undefined), rotuloConfirmar: 'Excluir', textoCarregando: 'Excluindo…',
+      titulo: (l) => `Excluir a regra ${nomeDaRegra(l)}?`,
+      aviso: 'A regra deixa de valer nas próximas notas.',
+    },
+  }),
+  rotuloDaLinha: (l) => `Abrir regra ${nomeDaRegra(l)}`,
+  nomeDoRegistro: nomeDaRegra,
 });
 
 /** "Aplicar" do catálogo: só quem edita regra e só o modelo aplicável (a API recusa o resto); confirma e envia `{ confirmo: true }`. */

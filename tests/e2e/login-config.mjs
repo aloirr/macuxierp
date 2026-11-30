@@ -21,7 +21,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
+import { abrirItemDoMenu, abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -122,9 +122,9 @@ try {
 
   await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Situação "Ativo" e Último acesso preenchido', async () => {
     await portal.goto(`${BASE}/config`);
-    await portal.getByRole('link', { name: 'Acesso', exact: true }).click();
+    await abrirItemDoMenu(portal, '/config/acesso'); // grupo Acesso > Usuários (acordeão, T-0140-B)
     await portal.waitForURL((u) => new URL(u).pathname === '/config/acesso', { timeout: 30_000 });
-    await portal.getByRole('heading', { name: /^Acesso/, level: 1 }).waitFor({ timeout: 30_000 });
+    await portal.getByRole('heading', { name: /^Usuários/, level: 1 }).waitFor({ timeout: 30_000 }); // título da tela desde o #1091 (T-0140-B)
     exigir((await portal.getByText('Não foi possível carregar a equipe.').count()) === 0, 'a tela Acesso mostrou o erro de carga');
     const tabela = portal.locator('table');
     // textContent: o cabeçalho sai em caixa alta só pelo CSS

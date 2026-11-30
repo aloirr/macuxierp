@@ -14,11 +14,13 @@ export interface PaginaRegistrada extends PaginaBase {
   modulo: ModuloId;
   /** Fora do menu (detalhe `/:id` e "novo"): resolve a rota, mas não vira link nem escolhe o destino do item de menu. */
   ocultaNoMenu?: boolean;
+  /** Fica no menu e nas seções, mas não vira botão no rodapé da página principal: a ação vive no menu "Ações ▾" da linha (T-0147). */
+  foraDoRodape?: boolean;
 }
 
 /** Fonte única de rota e menu: o menu e a rota `[modulo]/[...pagina]` leem daqui. Módulo novo registra as páginas aqui. */
 /** Só o que o menu e a rota precisam do descritor do módulo (a lista, colunas e API ficam no módulo). */
-function registrar(modulo: ModuloId, p: PaginaBase, extra: { ocultaNoMenu?: boolean } = {}): PaginaRegistrada {
+function registrar(modulo: ModuloId, p: PaginaBase, extra: { ocultaNoMenu?: boolean; foraDoRodape?: boolean } = {}): PaginaRegistrada {
   return { modulo, menu: p.menu, titulo: p.titulo, rota: p.rota, ...(p.ver ? { ver: p.ver } : {}), ...(p.editar ? { editar: p.editar } : {}), ...(p.aviso ? { aviso: p.aviso } : {}), ...(p.ocultaNoMenu !== undefined ? { ocultaNoMenu: p.ocultaNoMenu } : {}), ...extra };
 }
 
@@ -43,7 +45,7 @@ export const PAGINAS_REGISTRADAS: readonly PaginaRegistrada[] = [
   registrar('core', { menu: 'Usuários e perfis', titulo: 'Novo usuário', rota: ROTA_USUARIO_NOVO, ver: 'core.usuario.gerir' }, { ocultaNoMenu: true }),
   ...PAGINAS.filter((p) => !ROTAS_DO_ADAPTADOR.has(p.rota)).map((p) => registrar('cadastros', p, semTela(p) ? { ocultaNoMenu: true } : {})),
   // Estoque e Tabelas oficiais (T-0123, lote A): só leitura; o adaptador em lib/telas/cadastros-outros declara as páginas (Oficiais tem 4 seções).
-  ...PAGINAS_CADASTROS_OUTROS.map((p) => registrar('cadastros', p)),
+  ...PAGINAS_CADASTROS_OUTROS.map(({ foraDoRodape, ...p }) => registrar('cadastros', p, foraDoRodape ? { foraDoRodape } : {})),
   // Regras fiscais (T-0127): lista, catálogo base, nova e detalhe vêm do módulo (`ocultaNoMenu` em nova e detalhe).
   ...PAGINAS_FISCAL.map((p) => registrar('fiscal', p)),
   // Clientes, Produtos, Filiais e Tabelas de preço (v0.3.28): novo e edição ligados; as demais telas de edição do cadastros entram com a T-0123 (v0.3.29).

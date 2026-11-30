@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MENSAGEM_SESSAO_INATIVIDADE, MENSAGEM_SESSAO_LIMITE } from '@macuxierp/platform-sdk';
+import { mensagemDoAvisoSessao, motivoDoCorpo, urlExpirou } from './sessao-expirada';
+
+describe('T-0141: mensagem da sessão expirada no login', () => {
+  it('?aviso= vira a mensagem do SDK; outro valor não mostra nada', () => {
+    expect(mensagemDoAvisoSessao('sessao-expirada')).toBe(MENSAGEM_SESSAO_INATIVIDADE);
+    expect(mensagemDoAvisoSessao('sessao-limite')).toBe(MENSAGEM_SESSAO_LIMITE);
+    expect(mensagemDoAvisoSessao(['sessao-limite'])).toBe(MENSAGEM_SESSAO_LIMITE);
+    expect(mensagemDoAvisoSessao('senha-trocada')).toBeUndefined();
+    expect(mensagemDoAvisoSessao(undefined)).toBeUndefined();
+  });
+  it('motivo do corpo 401 SESSAO_EXPIRADA, e só dele', () => {
+    const corpo = (motivo: string) => ({ codigo: 'SESSAO_EXPIRADA', mensagem: 'x', detalhes: { motivo } });
+    expect(motivoDoCorpo(corpo('limite'))).toBe('limite');
+    expect(motivoDoCorpo(corpo('inatividade'))).toBe('inatividade');
+    expect(motivoDoCorpo({ codigo: 'NAO_AUTENTICADO', mensagem: 'x' })).toBeNull();
+    expect(motivoDoCorpo(null)).toBeNull();
+  });
+  it('o /config sai por uma rota sob /config (path do cookie)', () => {
+    expect(urlExpirou('bko', 'limite')).toBe('/sessao/expirou?motivo=limite');
+    expect(urlExpirou('config', 'inatividade')).toBe('/config/sessao/expirou?motivo=inatividade');
+  });
+});
+
+describe('T-0141: refresh e redirecionamento', () => {
+  const enviados: { url: string; headers: Record<string, string> }[] = [];
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.doUnmock('next/headers'); enviados.length = 0; });
+
+  async function carregar(status: number, corpo: unknown) {
+    vi.resetModules();
+    vi.stubEnv('MACUXIERP_API_URL', 'https://api.exemplo.invalid');
+    vi.doMock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
+    vi.stubGlobal('fetch', async (url: string, init: { headers: Record<string, string> }) => {
+      enviados.push({ url, headers: init.headers });
+      return new Response(JSON.stringify(corpo), { status });
+    });
+    return import('./api');
+  }
+  const expirada = (motivo: string) => ({ codigo: 'SESSAO_EXPIRADA', mensagem: 'x', detalhes: { motivo } });
+
+  it('o refresh manda o cabeçalho de segundo plano (não conta como uso)', async () => {
+    const { renovarComMotivo } = await carregar(401, expirada('inatividade'));
+    await renovarComMotivo('macuxierp_refresh=t');
+    expect(enviados[0]!.headers['x-macuxi-segundo-plano']).toBe('1');
+  });
+  it('401 SESSAO_EXPIRADA devolve o motivo; 401 comum devolve null; renovar() segue null nos dois', async () => {
+    let m = await carregar(401, expirada('limite'));
+    expect(await m.renovarComMotivo('r')).toEqual({ expirou: 'limite' });
+    expect(await m.renovar('r')).toBeNull();
+    m = await carregar(401, { codigo: 'NAO_AUTENTICADO', mensagem: 'x' });
+    expect(await m.renovarComMotivo('r')).toBeNull();
+  });
+
+  it('a rota /sessao/renovar leva ao login com o aviso do motivo e apaga os cookies', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/api', () => ({ ApiIndisponivel: class extends Error {}, buscarEu: vi.fn(), renovarComMotivo: vi.fn(async () => ({ expirou: 'inatividade' })) }));
+    const { GET } = await import('../app/sessao/renovar/route');
+    const r = await GET({ cookies: { get: () => ({ value: 'macuxierp_refresh=t' }) } } as never);
+    expect(r.headers.get('location')).toBe('/?aviso=sessao-expirada');
+    expect(r.headers.getSetCookie().join(' ')).toContain('mx_refresh=;');
+    vi.doUnmock('@/lib/api');
+  });
+  it('a rota /sessao/expirou usa o motivo; sem motivo válido, inatividade', async () => {
+    vi.resetModules();
+    const { GET } = await import('../app/sessao/expirou/route');
+    const com = (q: string) => GET({ nextUrl: new URL(`http://x/sessao/expirou${q}`) } as never);
+    expect((await com('?motivo=limite')).headers.get('location')).toBe('/?aviso=sessao-limite');
+    expect((await com('?motivo=qualquer')).headers.get('location')).toBe('/?aviso=sessao-expirada');
+  });
+});

@@ -55,7 +55,8 @@ export default async function PaginaDoModulo({ params, searchParams }: { params:
   const titulo = declarada?.titulo ?? resolvida.rotulo;
   // RD-2389: se a 1ª seção tem o nome do próprio item de menu, a aba só repetiria o menu e o h1; as demais seções viram links no rodapé da página principal.
   const principalRepete = secoes.length > 1 && secoes[0]?.titulo === declarada?.menu;
-  const outrasSecoes = principalRepete && declarada?.rota === secoes[0]?.rota ? secoes.slice(1) : [];
+  // T-0147: a página que vive no menu "Ações ▾" da linha (ex.: Transferir carteira) se declara `foraDoRodape`.
+  const outrasSecoes = principalRepete && declarada?.rota === secoes[0]?.rota ? secoes.slice(1).filter((p) => !p.foraDoRodape) : [];
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value ?? '';
   return (
     <>
@@ -81,7 +82,7 @@ export default async function PaginaDoModulo({ params, searchParams }: { params:
       {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}
       {/* Fiscal (T-0127): "qual regra vale" abaixo da lista; nova regra e regra aberta têm formulário próprio, com a barra única no rodapé. */}
       {declarada?.rota === ROTA_REGRAS_FISCAIS && <QualRegraVale acesso={acesso} rota={rota} busca={busca} />}
-      {declarada?.rota === ROTA_REGRA_NOVA && <TelaRegraNova perfil={perfil} />}
+      {declarada?.rota === ROTA_REGRA_NOVA && <TelaRegraNova perfil={perfil} acesso={acesso} de={busca.get('de')} />}
       {declarada?.rota === ROTA_REGRA && <TelaRegraDetalhe acesso={acesso} perfil={perfil} id={resolvida.params?.id ?? ''} />}
       {outrasSecoes.length > 0 && tela?.tipo !== 'lista' && <div className="barra-acoes">{outrasSecoes.map((p) => <Link key={p.rota} className="mx-botao-secundario" href={p.rota}>{p.titulo}</Link>)}</div>}
       {!tela && !declarada?.aviso && declarada?.rota !== monitor?.rota && !QUADROS.has(declarada?.rota ?? '') && <p className="apoio">Disponível em breve.</p>}

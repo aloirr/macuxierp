@@ -21,7 +21,7 @@ export async function executarConfig<T>(ctx: ContextoErro, fn: (token: string) =
     falhou = e;
   }
   const m = mensagemDoErro(falhou, ctx);
-  if (m.expirou) return encerrarEVoltar();
+  if (m.expirou) return encerrarEVoltar(true);
   if (falhou instanceof ErroPlataforma && falhou.status === 403 && falhou.codigo === CODIGO_TROCAR_SENHA) redirect(ROTA_SENHA);
   return { ok: false, erro: m.texto, campos: m.campos, chaveNova: m.chaveNova };
 }

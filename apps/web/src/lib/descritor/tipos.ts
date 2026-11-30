@@ -78,6 +78,32 @@ export interface AcaoDaLinha extends ExecutorDeAcoes {
 /** Arquivo para baixar pelo proxy do shell (XML e DANFE): `href` é caminho da API; `desabilitado` traz o motivo. */
 export type DownloadVista = { rotulo: string; href: string; desabilitado?: string; principal?: boolean };
 
+/**
+ * Padrão de cadastro (decisão de 30/11/2026, T-0147): a lista é a primeira tela do cadastro. Cada linha traz "Editar" à vista no fim
+ * da linha e o menu "Ações ▾" com "Duplicar" (só se declarado) e, por último, "Excluir" (perigo, depois do separador). O "+ Novo"
+ * fica no rodapé da página. Cada ação só aparece com a permissão de `permissoes` (obrigatório; ação sem permissão declarada vale para todo perfil, e a API revalida).
+ */
+export interface CadastroDaLista {
+  /** Rota do formulário de edição da linha. Ausente quando o módulo já traz o "Editar" na própria `acaoDaLinha` (ex.: usuários, em diálogo). */
+  editar?: (linha: Linha) => string;
+  /** Rota do formulário de novo, já preenchido com a linha (`?de=<id>`; não escreve nada): sem esta função o item "Duplicar" não existe. */
+  duplicar?: (linha: Linha) => string;
+  /** Outras ações que só navegam (ex.: "Transferir carteira" com a origem já escolhida), no menu antes de Duplicar e Excluir. */
+  outras?: readonly { id: string; rotulo: string; rota: (linha: Linha) => string; permissao?: Acao }[];
+  /**
+   * Exclusão: `DELETE` em `caminho` (com `:id` onde entra o UUID da linha). A API de cadastros apaga ou inativa conforme o movimento (RN-CAD-08) e a linha
+   * não diz qual: o diálogo avisa e o botão é "Excluir ou inativar". `titulo` troca o título do diálogo (ex.: "Excluir o cliente Bar do Zé?"); `versao`
+   * leva o `If-Match` quando a API o exige (regra fiscal); `desabilitada` devolve o motivo quando a linha não pode ser excluída (ex.: tabela
+   * padrão). `rotuloConfirmar` e `textoCarregando` valem quando o DELETE apaga de fato (sem inativar).
+   */
+  excluir?: {
+    caminho: string; titulo?: (linha: Linha) => string; aviso?: string; versao?: (linha: Linha) => string | undefined;
+    desabilitada?: (linha: Linha) => string | undefined; rotuloConfirmar?: string; textoCarregando?: string;
+  };
+  /** Permissão por ação (obrigatório: declare `{}` só quando a lista não tem nenhuma das três ações, como Usuários). */
+  permissoes: { editar?: Acao; duplicar?: Acao; excluir?: Acao };
+}
+
 export interface TelaLista {
   tipo: 'lista';
   pagina: PaginaLista;
@@ -86,12 +112,14 @@ export interface TelaLista {
   colunas: (perfil: Perfil, fuso: string) => readonly { id: string; rotulo: string; tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; largura?: string }[];
   /** Linha pronta para exibir (texto por id de coluna), no fuso do tenant. */
   linha: (item: Linha, fuso: string) => Readonly<Record<string, string>>;
-  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. */
+  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o botão é sempre "+ Novo" (o nome visível é o nome acessível; `rotulo` só vale fora do cadastro). */
   novo?: { rota: string; rotulo: string; criar?: Acao };
   /** Rota do detalhe de uma linha. */
   rotaDaLinha?: (linha: Linha) => string;
   /** Rótulo acessível da linha clicável (ex.: "Abrir pedido 123"). */
   rotuloDaLinha?: (linha: Linha) => string;
+  /** Nome do registro para o menu da linha: "Ações de <nome>" (sem ele, vale `rotuloDaLinha`). */
+  nomeDoRegistro?: (linha: Linha) => string;
   /** Rótulo do campo `busca` (a página aceita `busca`). */
   rotuloBusca?: string;
   /** Selos por coluna (ex.: ambiente de homologação); a coluna sem selo mostra o texto de `linha`. */
@@ -100,6 +128,8 @@ export interface TelaLista {
   acaoDaBarra?: AcaoDaBarra;
   /** Ação por linha. */
   acaoDaLinha?: AcaoDaLinha;
+  /** Padrão de cadastro: "Editar", "Ações ▾" (Duplicar, Excluir) em cada linha e "+ Novo" no rodapé. */
+  cadastro?: CadastroDaLista;
 }
 
 /** `linhaInteira`: o campo ocupa a linha toda da grade (valores longos, como a chave de acesso); `numerico`: números tabulares. */
@@ -304,6 +334,13 @@ export interface TelaFormulario {
     /** Corpo do PATCH com só o que mudou; `null` = nada mudou (nada a enviar). */
     montarPatch: (valores: ValoresFormulario, original: unknown, perfil: Perfil) => unknown | null;
   };
+  /**
+   * Duplicar (T-0147), pela URL `?de=<id>`: lê o registro de origem em `ler` e `abrir` o converte nos valores do formulário. `emBranco` são
+   * os campos únicos ou fiscais que NUNCA se copiam; `id` e `external_id` também não. Só a leitura; a criação segue pelo POST de sempre.
+   */
+  copia?: { ler: (id: string) => string; abrir: (corpo: unknown) => ValoresFormulario; emBranco: readonly string[] };
+  /** Campo que recebe o `?de=<id>` (UUID válido) como valor inicial, sem ler nada (ex.: a origem da transferência de carteira). */
+  deNoCampo?: string;
   /** POST de criação. */
   api: string;
   /** Campo da resposta do POST que vale uma vez só (senha provisória): a tela o mostra antes de seguir. */

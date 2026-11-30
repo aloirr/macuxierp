@@ -13,6 +13,7 @@ import { modulosLigados, nomeModulo, resumoModulos } from '@/lib/config/modulos'
 import { maisEmpresasAcao, redefinirSenhaAdminAcao, situacaoAcao } from '@/lib/acoes-cliente';
 import { resultadoSucesso } from '@/lib/resultado-acao';
 import { DialogoSenha } from './empresas/[id]/usuarios';
+import { ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import { SeloSituacao } from './selo-situacao';
 
 /** Acima de 480 px a lista completa; abaixo, "N módulos" (CSS em globals.css). A lista completa fica no title e no aria-label. */
@@ -35,7 +36,7 @@ type SenhaMostrada = { nome: string; senha: string };
 /**
  * Lista de Empresas do /config (simulação aprovada 124 A; RD-2360 a RD-2363): um título só, com a contagem, e a busca única na
  * mesma linha (colunas 1 a 8 e 9 a 12), que filtra ao digitar pelo código ou pelo nome; a tabela na largura toda e, logo abaixo,
- * a barra com "Nova empresa". O Enter manda a busca ao servidor (`?busca=`, por nome e código; 0080). T-0134: coluna "Macuxi FDV"
+ * a barra com "+ Novo" (nome acessível "Criar empresa"). O Enter manda a busca ao servidor (`?busca=`, por nome e código; 0080). T-0134: coluna "Macuxi FDV"
  * (`tem_fdv`, ausente = Não) e "Ações ▾" por linha (Suspender ou Reativar; Redefinir senha do administrador), sem "Abrir".
  */
 export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: { empresas: EmpresaPlataforma[]; vazio: string; proximo?: string | null; busca?: string }) {
@@ -97,11 +98,12 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     { id: 'criada', titulo: 'Criada em', celula: (e) => <span className="sem-quebra">{dataCriacao(e)}</span> },
     {
       id: 'acoes',
-      titulo: '', // o botão da linha já diz "Ações de <empresa>" ao leitor de tela
+      titulo: 'Ações', // só para o leitor de tela (.cabeca-acoes-so-leitor); o botão da linha diz "Ações de <empresa>"
       celula: (e) => {
         const itens = itensAcaoEmpresa(e).map((i) => ({ chave: i.chave, rotulo: i.rotulo, perigo: i.perigo, desabilitado: pendente, aoAcionar: () => { limpar(); setPedido({ chave: i.chave, empresa: e }); } }));
         // o clique no menu não abre a ficha da linha
-        return itens.length > 0 ? <span onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}><MenuAcoes rotuloLinha={e.nome} acoes={itens} /></span> : null;
+        // T-0147: "Editar" à vista (abre a ficha da empresa) e o "Ações ▾" com o resto; Suspender (perigo) vem por último (`itensAcaoEmpresa`).
+        return <span onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}><MenuAcoes rotuloLinha={e.nome} principal={{ rotulo: 'Editar', aoAcionar: () => router.push(`/config/empresas/${e.id}`) }} acoes={itens} /></span>;
       },
     },
   ];
@@ -124,7 +126,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
       </form>
     </div>
     <div className="cartao-tabela">
-    <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
+    <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor">
       <TabelaDensa
         colunas={colunas}
         linhas={visiveis}
@@ -141,7 +143,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     </div>
     <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     <div className="barra-acoes barra-rodape-lista">
-      <Link className="mx-botao" href="/config/empresas/nova">Criar empresa</Link>
+      <Link className="mx-botao" href="/config/empresas/nova">{ROTULO_NOVO}</Link>
     </div>
     {pedido && pedido.chave === 'redefinir_senha' && (
       <DialogoMotivo

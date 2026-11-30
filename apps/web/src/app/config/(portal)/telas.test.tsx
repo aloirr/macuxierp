@@ -26,7 +26,7 @@ const chaves = { situacao: 'k3' };
 describe('lista de empresas', () => {
   const h = renderToStaticMarkup(<ListaEmpresas empresas={[acme, beta]} vazio="Nenhuma empresa ainda. Crie a primeira." />);
   it('colunas como a simulação 124 A (Empresa, Código, CNPJ, Situação, Macuxi FDV, Módulos, Criada em, Ações), linha com rótulo "Abrir empresa <código>"', () => {
-    expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Empresa', 'Código', 'CNPJ', 'Situação', 'Macuxi FDV', 'Módulos', 'Criada em', '']);
+    expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Empresa', 'Código', 'CNPJ', 'Situação', 'Macuxi FDV', 'Módulos', 'Criada em', 'Ações']);
     expect(h).toContain('AM2808'); expect(h).not.toContain('class="codigo"'); // o código é texto; o link é o nome
     expect(h).toContain('Abrir empresa AM2808');
     expect(h).toMatch(/<a [^>]*href="\/config\/empresas\/11111111-1111-4111-8111-111111111111"[^>]*>Acme Ltda<\/a>/);
@@ -47,15 +47,15 @@ describe('lista de empresas', () => {
     expect(readFileSync(join(__dirname, '../../globals.css'), 'utf8')).toMatch(/@media \(max-width: 480px\) \{ \.modulos-lista \{ display: none; \} \.modulos-resumo \{ display: inline; \} \}/);
     expect(h).not.toContain('referencia');
   });
-  it('124 A e RD-2360 a RD-2363: um título só com a contagem, a busca única na mesma linha, sem botão, e "Criar empresa" abaixo da tabela', () => {
+  it('124 A e RD-2360 a RD-2363: um título só com a contagem, a busca única na mesma linha, sem botão, e "+ Novo" (sem nome acessível próprio) abaixo da tabela', () => {
     expect(h.match(/<h1>/g)).toHaveLength(1);
     expect(h).toContain('<h1>Empresas <span class="contagem">· 2</span></h1>');
     expect(h.indexOf('class="busca-lista"')).toBeLessThan(h.indexOf('<table'));
     expect(h.match(/type="search"/g)).toHaveLength(1);
     expect(h).toContain('placeholder="Buscar por código ou nome"');
     expect(h).not.toMatch(/>Buscar<\/button>|Nova empresa|Buscar por código</);
-    expect(h.indexOf('>Criar empresa</a>')).toBeGreaterThan(h.indexOf('</table>'));
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/config\/empresas\/nova">Criar empresa<\/a><\/div>/);
+    expect(h.indexOf('>+ Novo</a>')).toBeGreaterThan(h.indexOf('</table>'));
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/config\/empresas\/nova">\+ Novo<\/a><\/div>/);
     const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
     expect(css).toContain('.titulo-lista h1 { grid-column: span 8;');
     expect(css).toContain('.titulo-lista .busca-lista { grid-column: span 4;');

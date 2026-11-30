@@ -28,13 +28,18 @@ const telas = PAGINAS_REGISTRADAS.filter((p) => !ROTAS_SEM_TELA.has(p.rota)).map
   comParametro: p.rota.includes(':'),
 }));
 
+const SA = 'sa-e2e-render@exemplo.invalid';
 await subirApiE2e({
   slug: 'e2e-render',
   nome: 'Comercial Tarumã Fictício Ltda',
   modulos: MANIFESTOS.map((m) => m.id),
-  sa: { email: 'sa-e2e-render@exemplo.invalid' },
+  sa: { email: SA },
   adm: 'adm-e2e-render@exemplo.invalid',
   versao: 'api-render-telas',
   porta: '3202',
-  extra: () => ({ paginasDoApp, telas }),
+  // `/config/acesso/[id]` (T-0140-B) abre a edição do superadmin do e2e, um membro real (fictício) da equipe Macuxi.
+  extra: async ({ b }) => {
+    const { rows } = await b.admin.query<{ id: string }>('SELECT id FROM plataforma.superadmin WHERE email = $1', [SA]);
+    return { paginasDoApp, telas, membroEquipe: { id: rows[0]!.id } };
+  },
 });

@@ -114,13 +114,13 @@ describe('Condições de pagamento e Equipe e carteira (T-0123, lote B)', () => 
   const ID2 = '9a1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c71';
   const cond = { id: ID, codigo: 'C30', descricao: 'Boleto 30/60', forma_tpag: '15', prazos_dias: [30, 60], prazo_medio_dias: 45, inativo: false };
 
-  it('registra lista, novo e edição; POST e PATCH declarados, DELETE não', () => {
+  it('registra lista, novo e edição; POST, PATCH e o DELETE do Excluir (inativa) declarados', () => {
     expect(telaDaRota('/cadastros/condicoes-pagamento')).toBe(LISTA_CONDICOES);
     expect(telaFormulario('/cadastros/condicoes-pagamento/novo')).toBe(NOVA_CONDICAO);
     expect(telaFormulario('/cadastros/condicoes-pagamento/:id')).toBe(EDITAR_CONDICAO);
     expect(escritaDeclarada('POST', '/v1/cadastros/condicoes-pagamento')).toBe(true);
     expect(escritaDeclarada('PATCH', `/v1/cadastros/condicoes-pagamento/${ID}`)).toBe(true);
-    expect(escritaDeclarada('DELETE', `/v1/cadastros/condicoes-pagamento/${ID}`)).toBe(false);
+    expect(escritaDeclarada('DELETE', `/v1/cadastros/condicoes-pagamento/${ID}`)).toBe(true);
     expect(escritaDeclarada('POST', '/v1/cadastros/carteira/transferir')).toBe(true);
     expect(escritaDeclarada('POST', '/v1/cadastros/vendedores')).toBe(true);
   });

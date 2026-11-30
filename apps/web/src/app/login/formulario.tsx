@@ -15,7 +15,9 @@ export interface ValoresLogin { email: string; senha: string }
 const CAMPOS: readonly CampoLogin[] = ['email', 'senha'];
 
 /** Parte visual pura (testável sem DOM). E-mail e senha só no estado do formulário: nunca em URL nem storage. */
-export function VisaoLogin({ valores, erros = {}, resultado, chave = 0, bloqueada = false, aoRecuperar, pendente = false, senhaVisivel = false, aoAlternarSenha = () => undefined, aoMudar, aoEnviar }: {
+export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, bloqueada = false, aoRecuperar, pendente = false, senhaVisivel = false, aoAlternarSenha = () => undefined, aoMudar, aoEnviar }: {
+  /** Mensagem de sessão expirada (T-0141), vinda de `?aviso=` e do SDK. */
+  aviso?: string | undefined;
   valores: ValoresLogin;
   erros?: ErrosLogin;
   /** Retorno do Entrar (erro de login), de `useResultado()`. */
@@ -49,6 +51,7 @@ export function VisaoLogin({ valores, erros = {}, resultado, chave = 0, bloquead
   );
   return (
     <form noValidate aria-busy={pendente} onSubmit={(e) => { e.preventDefault(); aoEnviar?.(e.currentTarget); }}>
+      {aviso && <div className="faixa-aviso" role="status">{aviso}</div>}
       {bloqueada && (
         <>
           <div className="faixa-aviso" role="alert">
@@ -67,7 +70,7 @@ export function VisaoLogin({ valores, erros = {}, resultado, chave = 0, bloquead
   );
 }
 
-export function FormularioLogin({ esqueciDisponivel = false }: { esqueciDisponivel?: boolean }) {
+export function FormularioLogin({ esqueciDisponivel = false, aviso }: { esqueciDisponivel?: boolean; aviso?: string | undefined }) {
   const [valores, setValores] = useState<ValoresLogin>({ email: '', senha: '' });
   const [erros, setErros] = useState<ErrosLogin>({});
   const [resultado, chave, mostrar, limpar] = useResultado();
@@ -127,7 +130,7 @@ export function FormularioLogin({ esqueciDisponivel = false }: { esqueciDisponiv
     <div ref={raiz}>
       <ComEsqueciSenha disponivel={esqueciDisponivel} ocultarLink={bloqueada} emailInicial={valores.email} cabecalho={(aberto) => <CabecalhoCartao titulo={aberto ? TEXTOS_ESQUECI.tituloPainel : TEXTOS_LOGIN_TITULO} />}>
         {(abrir) => (
-          <VisaoLogin valores={valores} erros={erros} resultado={resultado} chave={chave} bloqueada={bloqueada} aoRecuperar={esqueciDisponivel ? abrir : undefined} pendente={pendente} senhaVisivel={senhaVisivel} aoAlternarSenha={() => setSenhaVisivel((v) => !v)} aoMudar={(c, v) => { if (c !== 'senha') setBloqueada(false); setValores((x) => ({ ...x, [c]: v })); }} aoEnviar={enviar} />
+          <VisaoLogin aviso={aviso} valores={valores} erros={erros} resultado={resultado} chave={chave} bloqueada={bloqueada} aoRecuperar={esqueciDisponivel ? abrir : undefined} pendente={pendente} senhaVisivel={senhaVisivel} aoAlternarSenha={() => setSenhaVisivel((v) => !v)} aoMudar={(c, v) => { if (c !== 'senha') setBloqueada(false); setValores((x) => ({ ...x, [c]: v })); }} aoEnviar={enviar} />
         )}
       </ComEsqueciSenha>
     </div>

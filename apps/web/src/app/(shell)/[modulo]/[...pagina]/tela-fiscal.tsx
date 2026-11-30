@@ -8,11 +8,17 @@ import { falhaDaTela } from '@/lib/falha-tela';
 import { UUID_COMPLETO } from '@/lib/uuid';
 import { FormularioRegra } from '@/components/fiscal/formulario-regra';
 import { Selo } from '@/components/descritor/ui-cliente';
-import { API_REGRA } from '@/lib/telas/fiscal';
+import { idDaOrigem, lerOrigem } from '@/lib/descritor/origem';
+import { API_REGRA, COPIA_DA_REGRA, valoresDaCopiaDaRegra } from '@/lib/telas/fiscal';
 
-/** Nova regra (T-0127): formulário vazio, com os padrões do módulo. A API revalida e só aceita quem tem `fiscal.regra.editar`. */
-export function TelaRegraNova({ perfil }: { perfil: Perfil }) {
-  return <FormularioRegra modo="criar" perfil={perfil} valores={valoresDaRegra()} />;
+/**
+ * Nova regra (T-0127): formulário vazio, com os padrões do módulo. Com `?de=<id>` (Duplicar, T-0147) abre preenchido com a regra de origem,
+ * sem vigência nem fonte, para a pessoa ajustar; falha na leitura abre em branco. A API revalida e só aceita quem tem `fiscal.regra.editar`.
+ */
+export async function TelaRegraNova({ perfil, acesso, de }: { perfil: Perfil; acesso: string; de?: string | null }) {
+  const origem = await lerOrigem(de, COPIA_DA_REGRA.ler, RegraDetalhe, acesso);
+  const valores = origem ? valoresDaCopiaDaRegra(origem) : valoresDaRegra();
+  return <FormularioRegra key={idDaOrigem(de) ?? 'nova'} modo="criar" perfil={perfil} valores={valores} />;
 }
 
 /** Regra aberta para editar: o `updated_at` viaja como If-Match; quem só vê abre com os campos desligados e sem a barra de escrita. */
