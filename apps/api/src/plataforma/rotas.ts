@@ -255,6 +255,9 @@ export function montarPlataforma(
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
+      // ADR 0024 §3: a senha é conferida só na transação única; a rota por etapa a pularia (o plugin montado sem o
+      // `definirPluginPlataforma` não passa pela validação do SDK, então a API recusa de novo aqui)
+      if (rota.confirmarSenha && rota.transacoes === 'por_etapa') throw new Error(`plataforma: rota por etapa ${id} com confirmarSenha`);
       if (rota.transacoes === 'por_etapa' && !d.bancoTenant) throw new Error(`plataforma: rota por etapa ${id} sem o bancoTenant na API`);
       vistas.add(id);
       app.route({ method: rota.metodo, url: `${PREFIXO_PLATAFORMA}${rota.caminho}`, handler: (req, reply) => traduzido(() => executarRotaPlataforma(req, reply, rota, c)) });
@@ -313,6 +316,7 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
         tx,
         request_id: req.id,
         agora,
+        log: req.log,
         // A 0033 grava a auditoria do portal dentro de cada função (autor = superadmin_id); o papel de plataforma não
         // tem INSERT em plataforma.auditoria. Rota que precisar auditar à parte pede função nova na lista fechada (ADR).
         auditar: () => Promise.reject(new Error('plataforma: a auditoria do portal é gravada pelas funções da 0033')),

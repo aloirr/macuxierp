@@ -1,7 +1,7 @@
 /** Cifra de campo genérica (ADR 0005): AES-256-GCM com o tenant como dado associado. */
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { chaveIntegracaoDoAmbiente, cifrarCampo, decifrarCampo, derivarSubchave, ErroCifra, FINALIDADES_SUBCHAVE, lerChaveMestra } from './cifra';
+import { chaveIntegracaoDoAmbiente, cifrarCampo, decifrarCampo, derivarSubchave, ErroCifra, FINALIDADE_COPIA_ENTRADA, FINALIDADES_SUBCHAVE, lerChaveMestra } from './cifra';
 
 const T1 = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
 const T2 = '7a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c';
@@ -101,7 +101,7 @@ describe('cifrarCampo / decifrarCampo', () => {
 
 describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CHAVE_INTEGRACAO)', () => {
   const MESTRA_FIXA = Buffer.alloc(32, 7);
-  const FIN = 'entrada.credencial.copia@v1' as const;
+  const FIN = FINALIDADE_COPIA_ENTRADA;
 
   /** HKDF-SHA256 da RFC 5869 escrito à mão (extract + expand de um bloco), para não depender só do `hkdfSync`. */
   function hkdfManual(ikm: Buffer, sal: string, info: string): Buffer {
@@ -133,7 +133,9 @@ describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CH
   });
 
   it('a lista de finalidades é fechada e congelada', () => {
-    expect(FINALIDADES_SUBCHAVE).toEqual(['entrada.credencial.copia@v1']);
+    // texto fixado aqui de propósito: mudar a finalidade perde os cifrados (ADR 0024 §2.1)
+    expect(FINALIDADE_COPIA_ENTRADA).toBe('entrada.credencial.copia@v1');
+    expect(FINALIDADES_SUBCHAVE).toEqual([FINALIDADE_COPIA_ENTRADA]);
     expect(Object.isFrozen(FINALIDADES_SUBCHAVE)).toBe(true);
   });
 

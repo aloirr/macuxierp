@@ -16,6 +16,7 @@ import {
   sha256Hex,
   type BancoPlataformaComLogin,
   type PerfilPlataforma,
+  type PluginPlataforma,
   type Transacao,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, BancoMemoria, FilaDeTrabalhosMemoria, OutboxMemoria, RelogioFixo } from '@macuxierp/platform-sdk/testes';
@@ -89,7 +90,7 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((a) => a.close()));
 });
 
-async function montar() {
+async function montar(outros?: readonly PluginPlataforma[]) {
   const banco = new BancoDuble();
   const relogio = new RelogioFixo(INICIO);
   const logs: string[] = [];
@@ -119,7 +120,7 @@ async function montar() {
     trabalhos: new FilaDeTrabalhosMemoria(),
     relogio,
     modulos: [],
-    plataforma: { banco, plugins: [plugin], segredoBff: null },
+    plataforma: { banco, plugins: outros ?? [plugin], segredoBff: null, bancoTenant: { comTenant: () => Promise.reject(new Error('dublê: sem tenant')) } },
     logger: { level: 'trace', stream: new Writable({ write: (c, _e, cb) => (logs.push(String(c)), cb()) }) },
   });
   apps.push(app);
@@ -202,5 +203,12 @@ describe('confirmarSenha (T-0143, ADR 0024 §3, RN-CORE-42)', () => {
     expect((await m.copiar(ADM2, { conector_id: 'erp-1', senha: SENHA })).statusCode).toBe(200);
     m.relogio.avancar(LIMITE_CONFIRMAR_SENHA.janela_s * 1000);
     expect((await m.copiar(ADM, { conector_id: 'erp-1', senha: SENHA })).statusCode).toBe(200);
+  });
+
+  it('🟡3: plugin montado sem o definirPluginPlataforma com rota por etapa e confirmarSenha: a API não sobe (a senha seria pulada)', async () => {
+    const cru = {
+      rotas: [{ metodo: 'POST', caminho: '/empresas/:id/teste/etapa', acao: 'plataforma.cadastros.carga', transacoes: 'por_etapa', confirmarSenha: true, executar: async () => ({}) }],
+    } as unknown as PluginPlataforma;
+    await expect(montar([cru])).rejects.toThrow('plataforma: rota por etapa POST /empresas/:id/teste/etapa com confirmarSenha');
   });
 });
