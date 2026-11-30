@@ -125,6 +125,13 @@ BEGIN
 ${fixtureEntradaForma(t)}
   END IF;
 END $forma$;
+-- 0096: ver fixtureCatalogo
+DO $catalogo$
+BEGIN
+  IF to_regclass('cadastros.catalogo_no') IS NOT NULL THEN
+${fixtureCatalogo(t)}
+  END IF;
+END $catalogo$;
 `;
 }
 
@@ -256,7 +263,11 @@ export function sqlDePedido(tenant: string, primeiroNumero: number) {
     VALUES ('${p.id ?? randomUUID()}', '${p.tenant ?? tenant}', ${proximoNumero++}, '${p.origem ?? 'bko'}',
       gen_random_uuid(), gen_random_uuid(), '${p.retrato ?? RETRATO}', now(), ${p.total ?? 1000}, ${ext}${valStatus}${valPend});`;
   };
-  const itemSql = (pedido: string, sequencia: number, extra: { retrato?: string; faturada?: number } = {}): string =>
+  const itemSql = (
+    pedido: string,
+    sequencia: number,
+    extra: { retrato?: string; faturada?: number } = {},
+  ): string =>
     `INSERT INTO pedido.pedido_item (tenant_id, pedido_id, sequencia, produto_id, produto_retrato, quantidade,
       preco_unitario_centavos, total_centavos, quantidade_faturada)
     VALUES ('${tenant}', '${pedido}', ${sequencia}, gen_random_uuid(), '${extra.retrato ?? '{"codigo": "P1"}'}', 10000,
@@ -311,7 +322,9 @@ export const hashSql = (texto: string): string => `encode(sha256(convert_to('${t
 export function fixtureFaturamento(t: Tenant, antes0026 = false, antes0032 = antes0026): string {
   const id = t.id;
   const [colReal, valReal] = antes0026 ? ['', ''] : [', conta_como_real', ', false'];
-  const [colPor, valPor] = antes0032 ? ['', ''] : [', ligada_por, desligada_por', `, '${t.usuario}', '${t.usuario}'`];
+  const [colPor, valPor] = antes0032
+    ? ['', '']
+    : [', ligada_por, desligada_por', `, '${t.usuario}', '${t.usuario}'`];
   const cnf = cnfDoTenant(t);
   const chave = chaveAcesso(1, 1, cnf);
   const xml = `<nfeProc><NFe>massa ${t.slug}</NFe></nfeProc>`;
@@ -506,7 +519,9 @@ export interface IdsZeraveis {
 export function cadastrosZeraveis(t: Tenant, x: IdsZeraveis, opcoes: { externalId?: boolean } = {}): string {
   const ext = (v: string): string => (opcoes.externalId ? `, '${v}'` : '');
   const colExt = opcoes.externalId ? ', external_id' : '';
-  const vendedor2 = x.vendedor2 ? `,\n         ('${x.vendedor2}', '${t.id}', 'V3', 'Vendedor novo', '${t.filial}'${ext('V3')})` : '';
+  const vendedor2 = x.vendedor2
+    ? `,\n         ('${x.vendedor2}', '${t.id}', 'V3', 'Vendedor novo', '${t.filial}'${ext('V3')})`
+    : '';
   const cliente2 = x.cliente2
     ? `INSERT INTO cadastros.cliente (id, tenant_id, tipo_pessoa, documento, ind_ie_dest, razao_social, condicao_pagamento_id,
   tabela_preco_id, filial_id, vendedor_id, limite_credito_centavos)
@@ -568,6 +583,17 @@ export function fixtureEntradaForma(t: Tenant): string {
   return `
 INSERT INTO cadastros.entrada_forma (tenant_id, conector_id, external_id, codigo, nome, tpag)
   VALUES ('${t.id}', 'entrada-${t.slug}', 'FP-${t.slug}', 'PIX', 'Pix', '17');
+`;
+}
+
+/** Massa da 0096 (T-0146): um nó do catálogo, uma referência e um oferece junto do produto da massa. */
+export function fixtureCatalogo(t: Tenant): string {
+  return `
+INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, nivel) VALUES ('${t.id}', 'BEB', 'Bebidas', 1);
+INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_nome, codigo)
+  VALUES ('${t.id}', '${t.produto}', 1, 'Marca X', 'REF-1');
+INSERT INTO cadastros.produto_oferece_junto (tenant_id, produto_id, ordem, item_external_id)
+  VALUES ('${t.id}', '${t.produto}', 1, 'fdv-sugerido-1');
 `;
 }
 
