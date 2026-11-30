@@ -21,7 +21,7 @@ type Valores = Readonly<Record<string, string>>;
 
 const PARCELAS: CampoEdicao = { nome: 'parcelas', rotulo: 'Dias das parcelas', tipo: 'texto', obrigatorio: true, colunas: 2, ajuda: 'Separe por /, ex.: 30/60/90.' };
 /** Campos do módulo na grade de 12 colunas, com as parcelas num campo só depois da forma. */
-const larguras: Readonly<Record<string, CampoEdicao['colunas']>> = { codigo: 2, descricao: 3, forma_tpag: 3, prazo_medio_dias: 2, ajuste_pct: 2 };
+const larguras: Readonly<Record<string, CampoEdicao['colunas']>> = { codigo: 2, descricao: 2, forma_tpag: 2, prazo_medio_dias: 2, ajuste_pct: 2 };
 const camposCondicao = (perfil: Perfil, modo: Modo): CampoEdicao[] =>
   camposDaCondicao(perfil, modo).flatMap((c) => {
     const campo = { ...c, ...(larguras[c.nome] ? { colunas: larguras[c.nome] } : {}) } as CampoEdicao;
