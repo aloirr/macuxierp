@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calc, itemPedido, pedidoAprovado } from './fixtures';
-import { hierarquiaDoPayload, trioDoPedido } from './hierarquia';
+import { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
+import { trioDoPedido } from './hierarquia';
 import { montarNota } from './nota';
 
 const VEND = '00000000-0000-4000-8000-0000000000a1';
@@ -25,11 +26,12 @@ describe('RN-CAD-22: a nota copia do pedido o trio vendedor, supervisor e gerent
     expect(t).not.toBe(pedido);
     expect(trioDoPedido(pedido)).toEqual(t);
   });
-  it('RN-CAD-22: lê supervisor e gerente do payload do pedido e ignora valor que não é UUID', () => {
-    expect(hierarquiaDoPayload({ supervisor_id: SUP, gerente_id: GER, outro: 1 })).toEqual({ supervisor_id: SUP, gerente_id: GER });
-    expect(hierarquiaDoPayload({ supervisor_id: 'x', gerente_id: 7 })).toEqual({ supervisor_id: null, gerente_id: null });
-    expect(hierarquiaDoPayload({})).toEqual({ supervisor_id: null, gerente_id: null });
-    expect(hierarquiaDoPayload(null)).toEqual({ supervisor_id: null, gerente_id: null });
+  it('RN-CAD-22: o contrato do pedido traz supervisor e gerente; pedido antigo sem o trio segue passando e valor que não é UUID é recusado', () => {
+    const base = pedidoAprovado([itemPedido(1, 10_000, 1000)], { vendedor_id: VEND });
+    const com = PedidoAprovadoV1.parse({ ...base, supervisor_id: SUP, gerente_id: GER });
+    expect(trioDoPedido(com)).toEqual({ vendedor_id: VEND, supervisor_id: SUP, gerente_id: GER });
+    expect(trioDoPedido(PedidoAprovadoV1.parse(base))).toEqual({ vendedor_id: VEND, supervisor_id: null, gerente_id: null });
+    expect(() => PedidoAprovadoV1.parse({ ...base, supervisor_id: 'x' })).toThrow();
   });
   it('RN-CAD-22: a nota montada leva o trio do pedido; sem trio, segue com nulos', () => {
     const item = [itemPedido(1, 10_000, 1000)];

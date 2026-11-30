@@ -21,15 +21,3 @@ export interface HierarquiaDoPedido {
 export function trioDoPedido(p: HierarquiaDoPedido): TrioHierarquia {
   return { vendedor_id: p.vendedor_id ?? null, supervisor_id: p.supervisor_id ?? null, gerente_id: p.gerente_id ?? null };
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const uuidOuNulo = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v : null);
-
-/**
- * Supervisor e gerente do payload de `pedido.pedido.aprovado@1`, lidos sem depender de o `PedidoAprovadoV1` já declará-los
- * (o parse do Zod descarta chave desconhecida). Valor que não é UUID vira nulo: a nota nunca grava lixo no retrato.
- */
-export function hierarquiaDoPayload(payload: unknown): { supervisor_id: string | null; gerente_id: string | null } {
-  const o = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
-  return { supervisor_id: uuidOuNulo(o.supervisor_id), gerente_id: uuidOuNulo(o.gerente_id) };
-}

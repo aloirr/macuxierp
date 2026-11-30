@@ -514,7 +514,7 @@ describe('consumidor de pedido.pedido.aprovado@1', () => {
   };
   const evento = () => ({ id: uuid(1), nome: EVENTO_PEDIDO_APROVADO, tenant_id: TENANT, agregado_id: IDS.pedido, versao: 1, ocorrido_em: '2026-11-21T14:00:00.000Z', ator: 'sistema' as const, request_id: 'r', payload: pedidoAprovado([itemPedido(1, 10_000, 1000)]) as unknown as Record<string, unknown> });
 
-  it('RN-CAD-22: o consumidor leva supervisor e gerente do evento para a fila (o Zod os descartaria); evento sem eles segue sem o trio', async () => {
+  it('RN-CAD-22: o consumidor leva supervisor e gerente do evento (contrato do pedido) para a fila; evento sem eles segue sem o trio; id que não é UUID é recusado', async () => {
     const gravados: Record<string, unknown>[] = [];
     const c = criarConsumidorPedidoAprovado({
       situacao: { situacao: async () => ({ status: 'aprovado', itens: [{ sequencia: 1, quantidade: 10_000, quantidade_faturada: 0 }] }) },
@@ -522,11 +522,11 @@ describe('consumidor de pedido.pedido.aprovado@1', () => {
     });
     const base = evento();
     await c.tratar({ ...base, payload: { ...base.payload, supervisor_id: uuid(7), gerente_id: uuid(8) } }, tx);
-    await c.tratar({ ...base, payload: { ...base.payload, supervisor_id: 'nao-e-uuid' } }, tx);
+    await expect(c.tratar({ ...base, payload: { ...base.payload, supervisor_id: 'nao-e-uuid' } }, tx)).rejects.toThrow();
     await c.tratar(base, tx);
+    expect(gravados).toHaveLength(2);
     expect(gravados[0]).toMatchObject({ supervisor_id: uuid(7), gerente_id: uuid(8) });
-    expect(gravados[1]).not.toHaveProperty('supervisor_id');
-    expect(gravados[2]).not.toHaveProperty('gerente_id');
+    expect(gravados[1]).not.toHaveProperty('gerente_id');
   });
 
   it('RF-FAT-01: grava o pedido aprovado na fila a faturar, idempotente', async () => {

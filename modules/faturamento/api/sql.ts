@@ -12,7 +12,7 @@ import type { ImpostoCalculado, RegraAplicada } from '@macuxierp/fiscal/contract
 import { criarEvento, erros, FUSO_PADRAO, paginar, type Outbox, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
 import type { PedidoAFaturarDetalhe, FiltroNotas, FiltroPedidosAFaturar, FiltroRejeicoes, PedidoAFaturarResumo, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota } from '../contracts';
-import { calcularTotais, hierarquiaDoPayload, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
+import { calcularTotais, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
 import type {
   AmbienteFiscalDaFilial, EventoRegistro, InutilizacaoRegistro, NotaEmAberto, NotaNumeradaNaoEnviada, NotaRegistro, PedidosAprovados, RepositorioEventos, RepositorioNotas, RepositorioTitulos, ConfiguracaoFaturamento, RepositorioContingencia,
 } from './portas';
@@ -592,9 +592,8 @@ export const pedidosAprovadosSql: PedidosAprovados = {
   async obter(tx, pedido_id) {
     const [l] = await tx.consultar<{ payload: unknown; status: StatusFilaFaturar }>('SELECT payload, status FROM faturamento.pedido_a_faturar WHERE pedido_id = $1 AND deleted_at IS NULL', [pedido_id]);
     if (!l) return null;
-    // RN-CAD-22: o parse do Zod descarta supervisor e gerente (ainda fora do contrato do pedido no main); voltam da carga bruta da fila.
-    const { supervisor_id, gerente_id } = hierarquiaDoPayload(l.payload);
-    return { pedido: { ...PedidoAprovadoV1.parse(l.payload), ...(supervisor_id ? { supervisor_id } : {}), ...(gerente_id ? { gerente_id } : {}) }, status: l.status };
+    // RN-CAD-22: o trio vem pelo contrato do pedido; linha antiga da fila (sem o trio) segue lendo, com nulos.
+    return { pedido: PedidoAprovadoV1.parse(l.payload), status: l.status };
   },
   // Idempotente: repetir não muda nada; só um status DIFERENTE (situação atual do pedido, RF-FAT-01) atualiza a linha existente.
   async gravar(tx, pedido, status = 'a_faturar') {

@@ -11,7 +11,8 @@ import { trioDoPedido } from './hierarquia';
 
 /** Pedido aprovado como o evento `pedido.pedido.aprovado@1` o entrega (contrato real, T-0013 §8.1): identificação + `pedido` inteiro. */
 /** RN-CAD-22: supervisor e gerente (retrato do pedido) ainda não estão no PedidoEventoBase do main; opcionais e aditivos aqui: o contrato do pedido, ao declará-los igual, não muda nada. */
-export type PedidoFaturavel = PedidoAprovadoV1 & { supervisor_id?: string | null; gerente_id?: string | null };
+/** RN-CAD-22: o trio (supervisor_id e gerente_id, opcionais) já vem no contrato do pedido (`PedidoAprovadoV1`); pedido antigo sem trio segue valendo. */
+export type PedidoFaturavel = PedidoAprovadoV1;
 export type ItemPedidoAprovado = PedidoFaturavel['pedido']['itens'][number];
 
 /** Contrato real da porta do pedido (`criarConsultaParaFaturar` do `pedido/api`): status e saldo por item, lidos com `FOR SHARE`. */
