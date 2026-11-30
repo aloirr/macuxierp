@@ -31,6 +31,27 @@ export function paginaDoModulo(modulo, id) {
 }
 
 /**
+ * Tela do BKO como o cliente a vê (T-0152, SIM-MENU): a página do descritor (`paginaDoModulo`) passada pela tabela
+ * `ROTAS_BKO` de `apps/web/src/lib/rotas-bko.ts`, que serve Empresa e Acesso numa URL "pública" (ex.: `/integracao-fdv/integracao-fdv`
+ * -> `/empresa/integracao`, título "Integração"). Devolve `{ menu, titulo, rota }` com a rota e o título do shell; rota fora da
+ * tabela volta igual à do módulo. Lido do fonte, como o descritor: o e2e não copia a URL nem o texto da tela.
+ */
+export function telaDoBko(modulo, id) {
+  const pagina = paginaDoModulo(modulo, id);
+  const fonte = readFileSync(new URL('../../apps/web/src/lib/rotas-bko.ts', import.meta.url), 'utf8');
+  const tabela = fonte.split('\n').flatMap((l) => {
+    const interna = l.match(/\binterna: '([^']*)'/)?.[1];
+    const publica = l.match(/\bpublica: '([^']*)'/)?.[1];
+    return interna && publica ? [{ interna, publica, titulo: l.match(/\btitulo: '([^']*)'/)?.[1] }] : [];
+  });
+  if (tabela.length === 0) throw new Error('ROTAS_BKO não achada em apps/web/src/lib/rotas-bko.ts');
+  const casa = tabela.filter((r) => pagina.rota === r.interna || pagina.rota.startsWith(`${r.interna}/`)).sort((x, y) => y.interna.length - x.interna.length)[0];
+  if (!casa) return pagina;
+  const exata = pagina.rota === casa.interna;
+  return { ...pagina, rota: `${casa.publica}${pagina.rota.slice(casa.interna.length)}`, titulo: exata && casa.titulo ? casa.titulo : pagina.titulo };
+}
+
+/**
  * T-0135: o navegador de todo e2e sai em pt-BR e no fuso de Manaus. Sem isso a data que a tela formata no navegador vem
  * em mm/dd/yyyy (o Chromium headless cai no en-US). Receita do quadro (28/11): o Chromium completo com `--lang=pt-BR` e
  * LANGUAGE/LANG, mais `locale` e `timezoneId` em todo contexto (`novoContexto`, que sobrepõe o que o roteiro passar).

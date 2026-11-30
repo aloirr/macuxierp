@@ -72,6 +72,14 @@ p.setDefaultTimeout(60_000);
 
 const nav = () => p.getByRole('navigation', { name: 'Menu principal' });
 const topo = async () => (await p.locator('header.topo').textContent()) ?? '';
+/** T-0149: a trilha do topo ("Cadastros › Clientes"), nível por nível: rótulo, href (só os clicáveis) e aria-current. */
+const trilha = () => p.locator('header.topo').getByRole('navigation', { name: 'Você está em' });
+const niveisDaTrilha = () =>
+  trilha().locator('li').evaluateAll((lis) => lis.map((li) => {
+    const a = li.querySelector('a');
+    const alvo = a ?? li.querySelector('span:not(.separador)');
+    return { rotulo: (alvo?.textContent ?? '').trim(), href: a?.getAttribute('href') ?? null, atual: alvo?.getAttribute('aria-current') ?? null };
+  }));
 const entrar = (u) => entrarNoLogin(p, BASE, u);
 /**
  * RN-CORE-02: a tela sem licença ou sem permissão é "não encontrada". O 404 do HTTP é o esperado; com o streaming do Next
@@ -263,6 +271,15 @@ try {
     const t = await topo();
     exigir(t.includes(EMPRESA_A) && t.includes('Matriz Manaus'), `topo sem empresa/filial: ${t}`);
     exigir(!t.includes(EMPRESA_B) && !t.includes('Boa Vista'), 'vazou o tenant B no topo');
+    // T-0149: data e hora no topo (instante válido), trilha "Início" como tela atual e o perfil sem cargo nem e-mail no menu do usuário.
+    const quando = await p.locator('header.topo time.relogio-topo').getAttribute('datetime');
+    exigir(quando !== null && !Number.isNaN(Date.parse(quando)), `relógio do topo sem data: ${quando}`);
+    exigir(/\d{2}:\d{2}/.test((await p.locator('header.topo time.relogio-topo').textContent()) ?? ''), 'relógio do topo sem a hora');
+    const inicio = await niveisDaTrilha();
+    exigir(JSON.stringify(inicio) === JSON.stringify([{ rotulo: 'Início', href: null, atual: 'page' }]), `trilha do início: ${JSON.stringify(inicio)}`);
+    const usuario = await p.locator('header.topo').getByRole('button', { name: /^Menu do usuário/ }).getAttribute('aria-label');
+    exigir(usuario === `Menu do usuário: Administração A, ${EMPRESA_A} · Matriz Manaus, Administrador`, `menu do usuário: ${usuario}`);
+    exigir(!t.includes('@') && !/cargo/i.test(t), `topo com e-mail ou cargo: ${t}`);
     await abrirGrupo('Cadastros');
     const itens = (await nav().getByRole('region', { name: 'Cadastros' }).getByRole('link').allTextContents()).map((s) => s.trim());
     exigir(JSON.stringify(itens) === JSON.stringify(MENU_CADASTROS), `itens: ${JSON.stringify(itens)}`);
@@ -283,10 +300,20 @@ try {
       await p.getByRole('heading', { level: 1, name: rotulo }).waitFor();
       const atual = await p.getByRole('link', { name: rotulo, exact: true }).getAttribute('aria-current');
       exigir(atual === 'page', `aria-current=${atual}`);
+      // T-0149: trilha "Cadastros › <lista>"; o grupo leva ao 1º item (não é link na própria 1ª lista) e a lista é a tela atual.
+      const niveis = await niveisDaTrilha();
+      const grupo = rotulo === MENU_CADASTROS[0] ? null : (await nav().getByRole('link', { name: MENU_CADASTROS[0], exact: true }).getAttribute('href'));
+      const esperado = [{ rotulo: 'Cadastros', href: grupo, atual: null }, { rotulo, href: null, atual: 'page' }];
+      exigir(JSON.stringify(niveis) === JSON.stringify(esperado), `trilha: ${JSON.stringify(niveis)}`);
       const main = (await p.locator('main').textContent()) ?? '';
       exigir(!/Não foi possível carregar/.test(main), `aviso de falha: ${main.slice(0, 120)}`);
       exigir(!main.includes('Disponível em breve'), `a página ainda é "Disponível em breve": ${main.slice(0, 120)}`);
       await p.locator('main table').first().waitFor();
+      if (rotulo === LISTAS_DO_MENU.at(-1)) {
+        // T-0149: a trilha é clicável; "Cadastros" volta ao 1º item do grupo.
+        await trilha().getByRole('link', { name: 'Cadastros', exact: true }).click();
+        await p.getByRole('heading', { level: 1, name: MENU_CADASTROS[0] }).waitFor();
+      }
     });
   }
 
@@ -547,7 +574,8 @@ try {
 
   await passo('tenant A: "Equipe e carteira" saiu (T-0151): /cadastros/equipe não abre a tela da equipe', async () => {
     await p.goto(`${BASE}${ROTA_EQUIPE}`);
-    await p.locator('main').waitFor();
+    // `.first()`: a página "não encontrada" (app/not-found.tsx) tem o próprio <main> e, na transição do next dev, os dois coexistem.
+    await p.locator('main').first().waitFor();
     // O T-0152 pode redirecionar a rota (para /parametros/carteira); em qualquer caso, a tela da equipe não volta.
     await p.waitForTimeout(1_000);
     const titulos = (await p.getByRole('heading', { level: 1 }).allTextContents()).map((t) => t.trim());
