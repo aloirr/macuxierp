@@ -9,6 +9,7 @@ O Macuxi ERP usa **a mesma marca Macuxi do FDV**. A fonte única é o manual da 
 - **REGRA derivada (25/11/2026):** frase de confirmação digitada, em [frase-confirmacao.md](frase-confirmacao.md). T-0101. Dono da aplicação: engenheiro-apps.
 - **REGRA (27/11/2026):** telas horizontais e destaque nos cabeçalhos, na seção abaixo. Pedido do Alexandre, R-20261127-110345. T-0101, v0.3.24. Registro em [decisoes.md](decisoes.md). Detalhe de aplicação em [docs/design/telas-horizontais.md](../design/telas-horizontais.md). Dono da aplicação: designer-ux (tokens e regra de UX) e engenheiro-apps (shell).
 - **REGRA (30/11/2026):** padrão de tela de cadastro no ERP e no FDV (lista primeiro, "Editar" + "Ações ▾", "+ Novo" no rodapé, abas), em [padrao-cadastro.md](padrao-cadastro.md). T-0147, aprovação "SIM-CAT aprovado A1 a A2 a A3 a". Dono da aplicação: designer-ux, engenheiro-apps e módulos.
+- **REGRA (30/11/2026, SIM-JANELA):** Editar e "+ Novo" abrem janela sobre a lista (véu abaixo do topo, "Salvar" e "Cancelar" no rodapé da janela, linha salva com realce e filete) e 7 tokens de janela, véu e sombra, no ERP e no FDV, em [padrao-cadastro.md](padrao-cadastro.md) §3 e §5. Junto, a SIM-MENU (Empresa, Parâmetros, Acesso e Plataforma nos dois produtos). Registro em [decisoes.md](decisoes.md). Dono da aplicação: designer-ux, engenheiro-apps e módulos.
 
 ## Telas horizontais e destaque nos cabeçalhos (REGRA, 27/11/2026)
 
