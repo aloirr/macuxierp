@@ -46,6 +46,15 @@ export async function executarCopia(
   }
 }
 
+/** Nome acessível do botão "Copiar" (texto visível não muda): "Copiar chave" ou "Copiar senha". */
+export const rotuloAcessivelCopiar = (objeto: ObjetoCopia): string => `${TEXTOS_COPIA.copiar} ${objeto}`;
+
+/** Nome acessível do olho: "Mostrar/Ocultar chave"; para senha, o catálogo único do SDK. */
+export function rotulosOlho(objeto: ObjetoCopia, visivel: boolean): string {
+  if (objeto === 'senha') return visivel ? ROTULOS_OLHO_SENHA.ocultar : ROTULOS_OLHO_SENHA.mostrar;
+  return `${visivel ? 'Ocultar' : 'Mostrar'} ${objeto}`;
+}
+
 export const MASCARA_SEGREDO = '•'.repeat(12);
 
 /** Valor do segredo, mascarado ou em claro, com botão "Copiar"; ver docs/design/campo-segredo-copiavel/README.md. */
@@ -63,12 +72,13 @@ export function CampoSegredoCopiavel({ id, rotulo, objeto = 'chave', valor, visi
   }
 
   const mostrando = visivel && valor !== undefined;
-  const rotuloOlho = visivel ? ROTULOS_OLHO_SENHA.ocultar : ROTULOS_OLHO_SENHA.mostrar;
+  const rotuloOlho = rotulosOlho(objeto, visivel);
+  const rotuloCopiar = rotuloAcessivelCopiar(objeto);
   const aviso = estado === 'copiada' ? avisoCopiado(objeto) : estado === 'falhou' ? TEXTOS_COPIA.falha : '';
 
   return (
     <div style={{ ...texto('texto') }}>
-      <span id={`${id}-rotulo`} style={{ ...texto('rotulo-dado', 'rotulo-campo'), display: 'block', marginBottom: espaco.xs }}>{rotulo}</span>
+      <span id={`${id}-rotulo`} style={{ ...texto('rotulo-dado', 'rotulo-dado'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', display: 'block', marginBottom: espaco.xs }}>{rotulo}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: espaco.sm }}>
         <output
           id={`${id}-valor`}
@@ -96,7 +106,7 @@ export function CampoSegredoCopiavel({ id, rotulo, objeto = 'chave', valor, visi
           </button>
         )}
         {recuperavel && (
-          <button type="button" className="mx-botao-secundario" onClick={() => void copiar()} disabled={desabilitado}>
+          <button type="button" className="mx-botao-secundario" onClick={() => void copiar()} aria-label={rotuloCopiar} disabled={desabilitado}>
             {estado === 'copiada' ? TEXTOS_COPIA.copiada : TEXTOS_COPIA.copiar}
           </button>
         )}
