@@ -82,3 +82,4 @@
 2026-11-30 — T-0147 — corretor rodada 2 (lote 2): RD-2459 a RD-2467 e a key do formulário por origem (?de=); merge do origin/main sem conflito
 2026-11-30 — T-0147 — janela do cadastro (lote v0.3.37): Editar, + Novo e Duplicar abrem o formulário numa janela sobre a lista (?editar=, ?novo=1, &de=), só em Clientes, Filiais e Condições; Tabelas de preço, regras fiscais, Equipe e Usuários seguem na página
 2026-11-30 — T-0147 — janela, rodada 3 do corretor: RD-2468 a 2473 (Cancelar é link, fechar com back, tamanho por campos, um nome por cadastro, liberada única, testes), registro inexistente fecha com aviso, foco devolvido ao abridor
+2026-11-30 — T-0152 — menu único do BKO: grupos Empresa, Parâmetros e Acesso (Plataforma para o time), rotas /empresa, /acesso e /parametros sobre as telas dos módulos (lib/rotas-bko), abas API | Conector em Empresa › Integração (?aba=), redirecionamentos 308 das rotas antigas e casca de Parâmetros; Conta e Configuração saíram

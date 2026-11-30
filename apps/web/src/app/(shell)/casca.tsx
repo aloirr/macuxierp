@@ -5,6 +5,7 @@ import { MANIFESTOS } from '@/lib/manifestos';
 import { montarMenu } from '@/lib/menu';
 import { contexto } from '@/lib/sessao';
 import { BotaoMenu } from './botao-menu';
+import { agruparMenu } from '@/lib/grupos-menu';
 import { NavLateral } from './nav-lateral';
 import { MenuUsuario } from '@/components/menu-usuario';
 import { sairAction } from './sair';
@@ -32,7 +33,7 @@ export async function Casca({ children }: { children: ReactNode }) {
         <span className="espaco" />
         <MenuUsuario nome={eu.usuario.nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
-      <NavLateral menu={menu} acessoConfig={eu.acesso_config === true} conta={{ empresa: nome, trocarFilial: eu.filiais.length > 1 }} />
+      <NavLateral grupos={agruparMenu(menu, eu.usuario.perfil)} acessoConfig={eu.acesso_config === true} conta={{ empresa: nome, trocarFilial: eu.filiais.length > 1 }} />
       <main id="conteudo" className="conteudo"><div id="avisos-conteudo" /><Suspense fallback={null}><AvisoSenhaTrocada /></Suspense>{children}</main>
       <AvisoSessao app="bko" />
     </div>
