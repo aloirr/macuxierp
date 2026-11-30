@@ -15,3 +15,4 @@
 2026-11-28 — v0.3.33 — e-mail do próprio usuário no EuResposta.usuario e no EuPlataforma.superadmin (opcional, sem log; /config depende da plataforma.superadmin_email_da_sessao() do banco-dados); ADR 0012 com a lista fechada de leitura de cadastros.filial (0086, 0090); ADR 0003 com a volta atrás para a v0.3.31 depois do ajustar_mva nulo (0082).
 2026-11-28 — T-0140 — ROTULO_SITUACAO_ENVIO_FDV: "Com erro" no com_erros e no falhou (PO), o tom separa aviso de erro; o teste do apps/web (log-cadastro.test.tsx:59) e as cópias do modules/integracao-fdv/web ficam com os donos.
 2026-11-28 — v0.3.33 — revisão: /v1/auth/eu com cache-control no-store (também no 401) e, na lista da equipe, e-mail fora do EmailUsuario omitido só na linha (sem 500), com teste de banco.
+2026-11-30 — T-0153 — ações do sino: core.notificacao.ver (todos os PERFIS, RN-CORE-50) e plataforma.notificacao.ver/publicar (só superadmin, RN-CORE-49) no platform-sdk, com testes da matriz

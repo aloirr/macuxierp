@@ -61,10 +61,10 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     expect(quem('cadastros.ver')).toEqual([...PERFIS]);
   });
 
-  it('RN-CORE-09: perfil fora dos 8 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
+  it('RN-CORE-09: perfil fora dos 8 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: comunicados (RN-CORE-50) e consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
     const V1: readonly Perfil[] = PERFIS_V1;
     const EXPLICITAS: Partial<Record<Perfil, readonly Acao[]>> = {
-      analista_implantacao: ['cadastros.ver'],
+      analista_implantacao: ['core.notificacao.ver', 'cadastros.ver'],
     };
     const fora = PERFIS.filter((p) => !V1.includes(p));
     expect(fora.length).toBeGreaterThan(0);
@@ -75,6 +75,11 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     }
   });
 
+  it('RN-CORE-50 (T-0153): ver os comunicados da empresa e marcar como lido vale para todos os perfis, inclusive o analista de implantação', () => {
+    expect(quem('core.notificacao.ver')).toEqual([...PERFIS]);
+    expect(moduloDaAcao('core.notificacao.ver')).toBe('core');
+  });
+
   it('RN-CAD-21 (ADR 0025 §10, H5): transferir carteira com administrador, gerente e supervisor; o escopo da equipe (RN-CORE-47) é do módulo', () => {
     expect(quem('cadastros.carteira.transferir')).toEqual(['administrador', 'gerente', 'supervisor']);
     for (const p of ['faturista', 'fiscal', 'vendedor', 'administrativo', 'leitura', 'analista_implantacao'] as const) expect(pode(p, 'cadastros.carteira.transferir')).toBe(false);
@@ -82,9 +87,9 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
 
   it('ADR 0025 §4 (RN-CORE-01, RN-CORE-47): supervisor vê (escopo da equipe no módulo) e transfere carteira na equipe; administrativo vê e opera cadastro, pedido manual e título', () => {
     const acoesDe = (p: Perfil) => (Object.keys(PERMISSOES) as Acao[]).filter((a) => pode(p, a));
-    expect(acoesDe('supervisor')).toEqual(['core.empresa.ver', 'core.perfil.ver', 'cadastros.ver', 'cadastros.carteira.transferir', 'pedido.ver', 'fiscal.ver', 'faturamento.ver']);
+    expect(acoesDe('supervisor')).toEqual(['core.empresa.ver', 'core.perfil.ver', 'core.notificacao.ver', 'cadastros.ver', 'cadastros.carteira.transferir', 'pedido.ver', 'fiscal.ver', 'faturamento.ver']);
     expect(acoesDe('administrativo')).toEqual([
-      'core.empresa.ver', 'core.perfil.ver', 'cadastros.ver', 'cadastros.cliente.editar', 'cadastros.produto.editar', 'cadastros.estoque.movimentar',
+      'core.empresa.ver', 'core.perfil.ver', 'core.notificacao.ver', 'cadastros.ver', 'cadastros.cliente.editar', 'cadastros.produto.editar', 'cadastros.estoque.movimentar',
       'pedido.ver', 'pedido.pedido.lancar', 'fiscal.ver', 'faturamento.ver', 'faturamento.titulo.baixar',
     ]);
     expect(ROTULOS_PERFIL.supervisor).toBe('Supervisor');
