@@ -3,6 +3,7 @@ import {
   avaliarAcesso,
   avaliarSuperior,
   avaliarTrocaComSubordinados,
+  escopoDaEquipe,
   gerenteHerdado,
   superioresAceitos,
   supervisorDoMomento,
@@ -138,5 +139,28 @@ describe('RN-CORE-46: usuário sem acesso', () => {
     });
     expect(avaliarAcesso({ perfil: 'vendedor', acessa_sistema: true, email: '  ' }).ok).toBe(false);
     expect(avaliarAcesso({ perfil: 'vendedor', acessa_sistema: true, email: 'a@x.test' })).toEqual({ ok: true });
+  });
+});
+
+describe('RN-CORE-47: escopo da equipe', () => {
+  const sub = [S, G];
+  it('RN-CORE-47: gerente e supervisor veem só a equipe (subordinados diretos e indiretos)', () => {
+    for (const perfil of ['gerente', 'supervisor'] as const) {
+      expect(escopoDaEquipe({ id: U, perfil }, sub)).toEqual({ tipo: 'equipe', ids: sub });
+    }
+  });
+
+  it('RN-CORE-47: gerente sem subordinados vê uma equipe vazia, nunca tudo', () => {
+    expect(escopoDaEquipe({ id: U, perfil: 'gerente' }, [])).toEqual({ tipo: 'equipe', ids: [] });
+  });
+
+  it('RN-CORE-47: vendedor vê só a própria carteira', () => {
+    expect(escopoDaEquipe({ id: U, perfil: 'vendedor' }, sub)).toEqual({ tipo: 'propria', id: U });
+  });
+
+  it('RN-CORE-47: administrador, faturista, fiscal, administrativo, leitura e analista veem tudo', () => {
+    for (const perfil of ['administrador', 'faturista', 'fiscal', 'administrativo', 'leitura', 'analista_implantacao'] as const) {
+      expect(escopoDaEquipe({ id: U, perfil }, sub)).toEqual({ tipo: 'tudo' });
+    }
   });
 });

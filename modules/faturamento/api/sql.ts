@@ -12,7 +12,7 @@ import type { ImpostoCalculado, RegraAplicada } from '@macuxierp/fiscal/contract
 import { criarEvento, erros, FUSO_PADRAO, paginar, type Outbox, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
 import type { PedidoAFaturarDetalhe, FiltroNotas, FiltroPedidosAFaturar, FiltroRejeicoes, PedidoAFaturarResumo, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota } from '../contracts';
-import { calcularTotais, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
+import { calcularTotais, cstPisCofinsSimplesDe, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
 import type {
   AmbienteFiscalDaFilial, EventoRegistro, InutilizacaoRegistro, NotaEmAberto, NotaNumeradaNaoEnviada, NotaRegistro, PedidosAprovados, RepositorioEventos, RepositorioNotas, RepositorioTitulos, ConfiguracaoFaturamento, RepositorioContingencia,
 } from './portas';
@@ -36,7 +36,7 @@ export function traduzirErroBanco(e: unknown): never {
 }
 
 const COLUNAS_NOTA = `n.id, n.tenant_id, n.pedido_id, p.payload->>'pedido_uuid' AS pedido_uuid, n.filial_id, n.cliente_id,
-  p.payload->>'vendedor_id' AS vendedor_id, n.ambiente, n.serie::int AS serie, n.numero, n.c_nf AS cnf, n.chave_acesso,
+  COALESCE(n.vendedor_id::text, p.payload->>'vendedor_id') AS vendedor_id, n.supervisor_id::text AS supervisor_id, n.gerente_id::text AS gerente_id, n.ambiente, n.serie::int AS serie, n.numero, n.c_nf AS cnf, n.chave_acesso,
   n.tipo_emissao::int AS tp_emis, n.status, ${ISO('n.emitida_em')} AS emitida_em, n.total_nota_centavos::float8 AS total_centavos,
   n.protocolo, ${ISO('n.autorizada_em')} AS autorizada_em, n.recibo, n.idempotencia_chave AS idempotencia, n.transporte->'itens_solicitados' AS itens_solicitados,
   COALESCE((n.transporte->>'revisao')::int, 1) AS revisao,
@@ -96,7 +96,8 @@ function paramsTotais(itens: readonly NotaItemMontado[]): number[] {
   return [t.vProd, t.vDesc, t.vFrete, t.vOutro, t.vBC, t.vICMS, t.vBCST, t.vST, t.vIPI, t.vPIS, t.vCOFINS, t.vIBS, t.vCBS, t.vIS, t.vNF];
 }
 
-const transporteDe = (c: ConteudoNota, revisao = 1): Dict => ({ mod_frete: c.modFrete, inf_cpl: c.infCpl, itens_solicitados: c.itensSolicitados, revisao });
+/** `cst_pis_cofins_simples` (T-0152): o CST do parâmetro usado na emissão, só quando difere do padrão 99; `null` apaga o de uma emissão anterior no reenvio (o `||` do UPDATE só troca as chaves enviadas). */
+const transporteDe = (c: ConteudoNota, revisao = 1): Dict => ({ mod_frete: c.modFrete, inf_cpl: c.infCpl, itens_solicitados: c.itensSolicitados, revisao, cst_pis_cofins_simples: c.cstPisCofinsSimples ?? null });
 const pagamentoDe = (c: ConteudoNota): Dict => ({ pagamentos: c.pagamentos, cobranca: c.cobranca, prazos_dias: c.prazos_dias ?? null, conta_como_real: c.conta_como_real === true });
 
 async function gravarItens(tx: Transacao, notaId: string, itens: readonly NotaItemMontado[]): Promise<void> {
@@ -199,6 +200,7 @@ export function repositorioNotasSql(deps: DependenciasSql): RepositorioNotas {
         modFrete: (n.transporte.mod_frete as ConteudoNota['modFrete']) ?? 9,
         infCpl: (n.transporte.inf_cpl as string | null) ?? null,
         itensSolicitados: (n.transporte.itens_solicitados as ConteudoNota['itensSolicitados']) ?? null,
+        ...(typeof n.transporte.cst_pis_cofins_simples === 'string' ? { cstPisCofinsSimples: cstPisCofinsSimplesDe(n.transporte.cst_pis_cofins_simples) } : {}),
         pagamentos: (n.pagamento.pagamentos as ConteudoNota['pagamentos']) ?? [],
         cobranca: (n.pagamento.cobranca as ConteudoNota['cobranca']) ?? null,
         prazos_dias: (n.pagamento.prazos_dias as number[] | null | undefined) ?? null,
@@ -218,12 +220,15 @@ export function repositorioNotasSql(deps: DependenciasSql): RepositorioNotas {
     async gravarNota(tx, nota, conteudo) {
       const [criada] = await tx.consultar<{ id: string }>(
         `INSERT INTO faturamento.nota (tenant_id, filial_id, pedido_id, cliente_id, ambiente, serie, numero, chave_acesso, c_nf, tipo_emissao, emitida_em,
-            natureza_operacao, emitente_retrato, destinatario_retrato, transporte, pagamento, idempotencia_chave, contingencia_em, contingencia_justificativa)
-         VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17::timestamptz, $18)
+            natureza_operacao, emitente_retrato, destinatario_retrato, transporte, pagamento, idempotencia_chave, contingencia_em, contingencia_justificativa,
+            vendedor_id, supervisor_id, gerente_id)
+         VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17::timestamptz, $18,
+            $19::uuid, $20::uuid, $21::uuid)
          RETURNING id`,
         [nota.filial_id, nota.pedido_id, nota.cliente_id, nota.ambiente, nota.serie, nota.numero, nota.chave_acesso, nota.cnf, nota.tp_emis, nota.emitida_em,
           conteudo.natOp, json(conteudo.emitente), json(conteudo.destinatario), json(transporteDe(conteudo)), json(pagamentoDe(conteudo)), nota.idempotencia,
-          conteudo.contingencia?.dhCont ?? null, conteudo.contingencia?.xJust ?? null],
+          conteudo.contingencia?.dhCont ?? null, conteudo.contingencia?.xJust ?? null,
+          nota.vendedor_id, nota.supervisor_id ?? null, nota.gerente_id ?? null], // RN-CAD-22: o trio do pedido, gravado uma vez
       );
       if (!criada) throw new Error('RN-FAT-01: a nota não foi gravada');
       await tx.consultar(`UPDATE faturamento.nota SET ${COLUNAS_TOTAIS} WHERE id = $1`, [criada.id, ...paramsTotais(conteudo.itens)]);
@@ -588,7 +593,9 @@ type LinhaPedidoResumo = Omit<PedidoAFaturarResumo, 'total_centavos'> & { total_
 export const pedidosAprovadosSql: PedidosAprovados = {
   async obter(tx, pedido_id) {
     const [l] = await tx.consultar<{ payload: unknown; status: StatusFilaFaturar }>('SELECT payload, status FROM faturamento.pedido_a_faturar WHERE pedido_id = $1 AND deleted_at IS NULL', [pedido_id]);
-    return l ? { pedido: PedidoAprovadoV1.parse(l.payload), status: l.status } : null;
+    if (!l) return null;
+    // RN-CAD-22: o trio vem pelo contrato do pedido; linha antiga da fila (sem o trio) segue lendo, com nulos.
+    return { pedido: PedidoAprovadoV1.parse(l.payload), status: l.status };
   },
   // Idempotente: repetir não muda nada; só um status DIFERENTE (situação atual do pedido, RF-FAT-01) atualiza a linha existente.
   async gravar(tx, pedido, status = 'a_faturar') {

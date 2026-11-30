@@ -6,6 +6,7 @@
  */
 import type { IcmsItem, ItemResultado } from '@macuxierp/fiscal/contracts';
 import type { NotaParaEmissaoEntrada } from '@macuxierp/nfe-emissor';
+import { CST_PIS_COFINS_SIMPLES_PADRAO } from '../contracts';
 import { ipiPorRegra, pisCofinsComValor, type NotaItemMontado } from './nota';
 import { violacao, type Violacao } from './violacao';
 
@@ -74,14 +75,19 @@ function icmsDe(c: IcmsItem, campo: string, v: Violacao[]): Icms | null {
 }
 
 type PisCofins = Imposto['PIS'];
-function pisCofinsDe(nome: 'pis' | 'cofins', rotulo: string, g: ItemResultado['pis'], campo: (f: string) => string, v: Violacao[]): PisCofins | null {
+/** Item sem grupo PIS/COFINS no cálculo (MEI e Simples): zerado, no CST do parâmetro (T-0152; padrão 99). NT (04 a 09) não leva valor; Outr (49 e 99) leva base, alíquota e valor zerados. */
+function pisCofinsSemGrupo(cst: string): PisCofins {
+  return CST_PIS_NT.test(cst) ? { CST: cst as '04' } : { CST: cst as '99', vBC: 0, aliquota: '0', valor: 0 };
+}
+
+function pisCofinsDe(nome: 'pis' | 'cofins', rotulo: string, g: ItemResultado['pis'], campo: (f: string) => string, v: Violacao[], cstSemGrupo: string): PisCofins | null {
   const valor = g?.v_valor ?? 0;
   if (!g?.cst) {
     if (valor > 0) {
       v.push(violacao('RF-FAT-01', campo(nome), `${rotulo} com valor exige cst (fiscal.calculo@1).`));
       return null;
     }
-    return { CST: '99', vBC: 0, aliquota: '0', valor: 0 }; // sem grupo: Outr 99 zerado (MEI e Simples)
+    return pisCofinsSemGrupo(cstSemGrupo); // sem grupo: zerado, no CST do parâmetro (Outr 99 por padrão: MEI e Simples)
   }
   const cst = g.cst;
   if (CST_PIS_NT.test(cst)) {
@@ -178,15 +184,21 @@ function ipiDe(r: ItemResultado, campo: string, v: Violacao[]): Imposto['IPI'] |
 
 export type ResultadoItemEmissao = { ok: true; item: ItemEmissao } | { ok: false; violacoes: Violacao[] };
 
-export function itemParaEmissao(i: NotaItemMontado): ResultadoItemEmissao {
+/** `cstPisCofinsSimples`: parâmetro `fiscal.cst_pis_cofins_simples` (T-0152), só para o item sem grupo PIS/COFINS no cálculo; ausente = 99, como antes. */
+export interface OpcoesItemEmissao {
+  cstPisCofinsSimples?: string;
+}
+
+export function itemParaEmissao(i: NotaItemMontado, opcoes: OpcoesItemEmissao = {}): ResultadoItemEmissao {
   const v: Violacao[] = [];
   const r = i.calculo.resultado;
   const campo = (f: string): string => `itens.${i.sequencia}.${f}`;
   if (!/^\d{4}$/.test(i.calculo.cfop)) v.push(violacao('RF-FAT-01', campo('cfop'), 'CFOP ausente ou inválido.'));
   const IPI = ipiDe(r, campo('ipi'), v);
   const ICMS = icmsDe(r.icms, campo('icms'), v);
-  const PIS = pisCofinsDe('pis', 'PIS', r.pis, campo, v);
-  const COFINS = pisCofinsDe('cofins', 'COFINS', r.cofins, campo, v);
+  const cstSemGrupo = opcoes.cstPisCofinsSimples ?? CST_PIS_COFINS_SIMPLES_PADRAO;
+  const PIS = pisCofinsDe('pis', 'PIS', r.pis, campo, v, cstSemGrupo);
+  const COFINS = pisCofinsDe('cofins', 'COFINS', r.cofins, campo, v, cstSemGrupo);
   const rtc = rtcDe(r, campo, v);
   if (v.length > 0 || !ICMS || !PIS || !COFINS) return { ok: false, violacoes: v };
   return {

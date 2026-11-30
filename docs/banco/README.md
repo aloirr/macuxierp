@@ -396,7 +396,7 @@ Migração: `db/migrations/0060_cadastros_cliente_worker.sql`; testes: `db/teste
 - RLS, grants (por tabela, 0004: as colunas novas entram sozinhas) e gatilhos não mudam. **Funções do portal (0040 a 0058) sem mudança:** a carga e o zerar só listam `id`, `cliente_id` e `external_id` do endereço; quem grava os dados na carga é a tx2 do app.
 - Aditiva e reexecutável (`ADD COLUMN IF NOT EXISTS`, CHECKs conferidos em `pg_constraint`, `lock_timeout` de 5 s). Teste: `db/testes/endereco-lat-long-0061.db.test.ts`.
 
-## Expurgo do pré-cadastro sem decisão (T-0098, migração 0062)
+## Expurgo do pré-cadastro sem decisão (T-0100, migração 0062)
 RN-INF-06, decisão do Alexandre (R-20261124-214227, opção A): o pré-cadastro em `recebido` ou `reenviado` também é expurgado 180 dias depois, com o tratamento do recusado.
 - **Função nova** `expurgar_pre_cadastro(p_corte)`: cobre o recusado (a mesma regra da 0057) e o sem-decisão numa passada e devolve e audita as contagens por situação. A `expurgar_pre_cadastro_recusado` ficou como estava, porque o worker do `main` a chamava; saiu na 0067.
 - **Prazo do sem-decisão:** conta da chegada da própria revisão (no reenviado, a última); exige o `recebido_em` do FDV e o `chegou_em` do ERP antes do corte, para que um pré-cadastro parado no Hub não saia no dia em que chega.
@@ -594,6 +594,21 @@ v0.3.35, T-0141, RN-CORE-41 e ADR 0023. Base: a decisão do Alexandre de 30/11/2
 
 Testes: `db/testes/sessao-inatividade-0094.db.test.ts`, que também roda no passo sem superusuário. Ele cobre o backfill sobre linhas gravadas antes da 0094 (sessão de 13 h cai, a de 2 h segue), 59 e 61 min, 12 h exatas e 11h59, as 8 h, o toque sem uso que não muda nada, o limite de 30 s, a revogação da família, o RLS de outro tenant e sem tenant, o 23514, o 42501, a situação do /config sem tocar o uso, a entrada pelo BKO, a reexecução e os tempos da `sessao_tempos` iguais às constantes do SDK, sem outro intervalo fixo na 0094. O `superadmin-0033.db.test.ts` passa a usar 59 e 61 min e reaplica a 0094 no fim.
 
+## Copiar chave de integração (0095)
+v0.3.39, T-0143, RN-CORE-42 e ADR 0024 §5 (decisões de 30/11/2026, "K1 sim" e "K2 a / V1 b"). Nomes e assinaturas da ADR, sem mudança. Aditiva e reexecutável.
+- **`/entrada`.** A `cadastros.entrada_credencial` ganha `chave_cifrada bytea NULL` (`entrada_credencial_chave_cifrada_check`: nula ou mais de 28 bytes) e `chave_mestra_versao integer NOT NULL DEFAULT 1` (`>= 1`), mais a CHECK `entrada_credencial_cifrada_so_da_ativa` (o cifrado só existe na credencial ativa). O cifrado é o AES-256-GCM da chave com a subchave `entrada.credencial.copia@v1` (AAD = `tenant_id`), feito pela API; a chave mestra fica no secret do servidor. A autenticação continua só pelo HMAC. As linhas de antes ficam com o cifrado nulo: a cópia responde 422 `RN-CORE-42` até a próxima troca.
+- **Gatilhos.** `entrada_cifrada_so_anula` (`BEFORE UPDATE OF chave_cifrada`, 42501 para valor novo não nulo: o cifrado nasce no INSERT) e `entrada_cifrada_anula_ao_sair` (`BEFORE UPDATE OF substituida_em, revogada_em, deleted_at`: anula o cifrado na mesma transação, em todo caminho). No FDV, `integracao_fdv.credencial_anula_ao_sair` (`BEFORE UPDATE OF substituida_em`) faz o mesmo na troca, e o ajuste único anula o cifrado das substituídas que ainda o guardavam (antes o worker anulava depois de 7 dias; o worker só lê a ativa).
+- **Funções** (SECURITY DEFINER, `search_path` fixo, EXECUTE só do `macuxierp_config`):
+  - `cadastros.portal_entrada_credencial_definir(uuid, text, bytea, text, bytea, integer, text)`: a da 0071 mais o cifrado (nulo = servidor sem chave mestra; 28 bytes ou menos = 23514 `cifrado_invalido`) e a versão (nula = 1);
+  - a assinatura de 5 argumentos da 0071 vira **invólucro** da nova, com o cifrado nulo e a versão 1: a API anterior roda sobre a 0095 (rollback da API sem desfazer a migração);
+  - `cadastros.portal_entrada_credencial_copiar(p_tenant, p_conector_id, p_request_id) → TABLE (conector_id, chave_cifrada, chave_mestra_versao)`: empresa licenciada (MXC04), ativa com `FOR SHARE` (P0002 sem ela); com o cifrado, audita `cadastros.entrada.credencial.copiar` (depois `{conector_id}`); com o cifrado nulo, devolve a linha e não audita;
+  - `integracao_fdv.portal_credencial_copiar(p_tenant, p_request_id) → TABLE (credencial_id, chave_cifrada, chave_mestra_versao)`: empresa visível (`portal_empresa(p_tenant, false)`), ativa com `FOR SHARE` (MXI01 sem ela); audita `integracao-fdv.credencial.copiar` (depois `{conector_id, ambiente}`).
+  A auditoria nunca leva o valor, o cifrado nem o prefixo. MXS01 sem sessão, MXS13 para o perfil Consulta.
+- **Privilégios.** Nenhum papel lê o cifrado direto da tabela: o `macuxierp_config` não tem privilégio nas duas tabelas, o SELECT de coluna do `macuxierp_app` na `entrada_credencial` não ganha as colunas novas, e o worker segue sem a `entrada_credencial` (e com o que já tinha na `integracao_fdv.credencial`, que é como ele fala com o Hub).
+- **Rollback**, numa transação, depois de tirar a API da T-0143 (os comandos estão no fim da migração): DROP das duas `..._copiar`; reaplicar o corpo da 0071 no `definir` de 5 argumentos; DROP do de 7. Gatilhos, colunas e CHECK podem ficar.
+
+Testes: `db/testes/entrada-copiar-0095.db.test.ts`, com as linhas "antes da regra" gravadas pelas migrações anteriores à 0095. Ele cobre as CHECKs, `has_column_privilege` e `has_any_column_privilege` dos quatro papéis, o SELECT direto recusado (42501), `has_function_privilege` (só o `macuxierp_config`; gatilhos sem EXECUTE), a chave de antes com o cifrado nulo e sem auditoria, a cópia auditada sem o valor, a troca e a revogação anulando na mesma transação, a exclusão, o 42501 do UPDATE, o invólucro de 5 argumentos, o `cifrado_invalido`, MXS01, MXS13, MXC04, P0002 e MXI01 sem auditoria, o ajuste do FDV e a reexecução. O teste da 0038 passa a esperar a substituída do FDV sem o cifrado e conta a nova função do portal.
+
 ## Catálogo do produto (0096)
 T-0146, decisão de 30/11/2026: o ERP passa a ser a fonte do catálogo publicado ao Hub do Macuxi FDV. Nomes e tetos do contrato do Hub (`entidades.ts` do FDV, main 40f5752). Aditiva e reexecutável.
 - **`cadastros.catalogo_no`**: árvore com `codigo` (1 a 60, único por tenant entre os não excluídos), `nome` (1 a 120), `pai_id` (FK composta para a própria tabela, então o pai é do mesmo tenant), `nivel` 1 a 8, `ordem` (padrão 0) e `ativo` (padrão true). CHECKs `catalogo_no_pai_ck` (`pai_id <> id`) e `catalogo_no_raiz_ck` (raiz ⇔ nível 1). O `catalogo_no_pai_ck` é redundante com o gatilho de nível, mas fica de propósito: recusa o nó pai de si mesmo na hora, sem esperar o fim da transação. O nível do filho = nível do pai + 1 é conferido no banco pelo gatilho de restrição **adiado** `catalogo_no_nivel` (23514): ele relê o nó e os filhos no fim da transação, então mover uma subárvore inteira numa transação passa e deixar nível errado falha. Com o nível estrito e limitado a 8, não há ciclo. Índice `(tenant_id, pai_id)`.
@@ -624,6 +639,37 @@ v0.3.38, T-0151, ADR 0025 (seções 1.1 a 1.5, 2 e 7; RN-CORE-43 a 46, RN-CAD-21
 - **Rollback**: comandos no fim de cada migração; a 0099 e a 0098 saem antes da 0097, com a API anterior no ar e sem usuário sem acesso.
 
 Testes: `db/testes/hierarquia-0097.db.test.ts` (massa gravada antes da 0097): migração de dados (mesmo UUID, vendedor ligado ao administrador intacto, NOT NULL, índice dos vivos, histórico inicial, linha "Criado"), reexecução 2× sem efeito, perfis novos e CHECKs de acesso, perfil sem acesso, telefone, FK do superior, ciclo MXU10, hierarquia e subordinados sob RLS, login sem o sem acesso, revogação ao desligar o acesso, histórico de superior (autor do app, autor inválido, superadmin), carteira por gatilho (transferir, retirar, acrescentar, cadastro, lote e origem), vendedor sem usuário depois da 0098 (o gatilho só preenche; a 0098 reexecutada cria o usuário), trio no pedido e na nota (e a nota autorizada recusando), RLS por tenant e só INSERT nas duas tabelas novas.
+
+## Parâmetros por seção (0100)
+T-0152 (v0.3.38), ADR 0026 e desenho da T-0152 (seções 3.1, 3.2 e 5, PR 3). Base: a decisão do Alexandre de 30/11/2026 ("N7 a", "N8 a": o parâmetro novo entra com o padrão de hoje). Aditiva e reexecutável; a API anterior não lê nada disso.
+- **`<schema>.parametro`** em `cadastros`, `pedido`, `faturamento` e `integracao_fdv`: o molde do `core.parametro` (0003), com as colunas padrão, `chave` e `valor jsonb NOT NULL`. As quatro saem de um laço só na migração, com a mesma forma.
+  - A chave é `<seção>.<campo>` (`parametro_chave_ck`): a seção tem letras minúsculas, dígitos e hífen (`vendas-e-pedido`, `faturamento-e-nfe`); o campo tem letras minúsculas, dígitos e `_`.
+  - Há uma linha viva por `(tenant_id, chave)` (`parametro_chave_uq`, parcial em `deleted_at IS NULL`). Para excluir, grave `deleted_at`, o que libera a chave.
+  - Sem linha, vale o padrão do contrato (`.default()` do Zod): a tabela só guarda o que o ADM mudou.
+  - `external_id` vai até 200 no `cadastros` (como o resto do schema desde a 0054) e até 64 nos demais.
+  - RLS `isolamento_tenant` pela `controle.preparar_tabela`, sem FORCE. SELECT, INSERT e UPDATE ao `macuxierp_app`; SELECT ao `macuxierp_worker` (que lê na hora do uso, como a frequência de busca do conector) e ao `macuxierp_leitura`; sem DELETE.
+  - Cada módulo lê e grava só a tabela do próprio schema (regra 1). O que já tem coluna no domínio continua lá (ADR 0026, item 3).
+- **`plataforma.gravar_fuso(p_fuso text) → text`**: grava `plataforma.tenant.fuso` (o que a API já lê em `c.fuso` e o worker no `lerComFuso`) e devolve o fuso anterior. É SECURITY DEFINER, com `search_path` fixo e EXECUTE só do `macuxierp_app`.
+  - Não recebe tenant: grava só o `plataforma.tenant_atual()`, então um tenant não muda o fuso de outro. O app continua sem UPDATE em `plataforma.tenant`.
+  - Aceita o fuso IANA "Área/Local" (ou `UTC`) que esteja no `pg_timezone_names` do servidor; abreviação (`BRT`), deslocamento (`-04`, `UTC+4`) e `posixrules` ficam fora. Erros: 22023 (fuso inválido ou nulo), 42501 (sem tenant na sessão) e P0002 (tenant inexistente, excluído ou de referência).
+  - Mesmo valor não grava, e o `updated_at` não muda. A auditoria (`core.parametro.alterado`, antes e depois) é da API do core.
+- **Carga de `fiscal.envia_st_ipi`** (Parâmetros › Fiscal, dono `integracao-fdv`): grava `true` em `integracao_fdv.parametro` para os tenants de `TENANTS_ENVIA_ST_IPI` (`modules/integracao-fdv/domain/bandeiras.ts`). Usa `ON CONFLICT (tenant_id, chave) WHERE deleted_at IS NULL DO NOTHING`, só com tenant existente, e não mexe em quem já tem a chave viva (nem no `false` gravado pelo ADM).
+  - No `origin/main` 7ea19203 (30/11/2026), a lista está vazia, então a carga não grava nada e o padrão é `false`. O PR 9 da T-0152 (modulo-integracao-fdv) apaga a constante.
+  - Se um tenant entrar na lista antes desse PR, a carga vira migração nova com a lista dele, porque a 0100 aplicada não se edita.
+  - O bloco fica entre `-- carga:envia_st_ipi:inicio` e `-- carga:envia_st_ipi:fim`; o teste roda esse bloco com uma lista de teste.
+- **Massa**: a `fixtureParametro` (`db/testes/fixture.ts`) põe uma linha por schema nas massas comuns (`fixtureModulos`, `fixturePedido`, `fixtureFaturamento`, `fixtureIntegracao`), só quando a tabela existe, para o teste de vazamento. As listas fechadas de tabelas do `pedido.db.test.ts`, do `integracao-fdv.db.test.ts` e do `cadastros-limites-0054.db.test.ts` ganham o `parametro`.
+- **Rollback**, numa transação, depois de tirar os PRs 5 a 9 da T-0152: `DROP FUNCTION plataforma.gravar_fuso(text)` e `DROP TABLE` das quatro `parametro`. O fuso já gravado fica em `plataforma.tenant.fuso`, a coluna de antes. Os comandos estão no fim da migração.
+
+Testes: `db/testes/parametros-0100.db.test.ts`, que também roda no passo sem superusuário. Ele cobre:
+- as colunas padrão, a RLS sem FORCE, a política com `USING` e `WITH CHECK`, os grants e o limite do `external_id`;
+- a leitura de cada papel só no próprio tenant, e nada sem tenant;
+- o app sem gravar nem mover linha para outro tenant e sem DELETE;
+- a chave e a linha viva única;
+- a `gravar_fuso` só no tenant da sessão, com o mesmo valor sem gravar, os três SQLSTATE e o EXECUTE só do app;
+- a carga com a lista vazia sem gravar e com uma lista de teste rodada duas vezes sem duplicar (o `false` existente fica e o tenant inexistente é ignorado);
+- a reexecução do arquivo duas vezes.
+
+O `verificarVazamento` das quatro tabelas roda nos testes de cada schema (`modulos`, `pedido`, `faturamento` e `integracao-fdv`), com a massa da `fixtureParametro`.
 
 ## Sino de notificações (0101)
 v0.3.38, T-0153 (RN-CORE-48 a 50). Comunicados do time Macuxi (`lancamento`, `versao`, `aviso`) no sino do BKO. Sem exceção à regra 5: "todas as empresas" grava **uma linha por empresa ativa** com o mesmo `publicacao_id`; empresa criada depois não recebe comunicado antigo.

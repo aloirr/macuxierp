@@ -2,7 +2,7 @@
  * Hierarquia de usuários (ADR 0025, T-0151): superior imediato, gerente herdado e usuário sem acesso.
  * Funções puras; a API revalida e o banco defende (gatilho `usuario_sem_ciclo`, CHECKs de acesso).
  */
-import { NIVEL_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type PerfilHierarquia } from '../contracts';
+import { NIVEL_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type EscopoDaEquipe, type PerfilHierarquia } from '../contracts';
 
 export type RecusaHierarquia = { ok: false; status: 422; mensagem: string };
 export type AvaliacaoHierarquia = { ok: true } | RecusaHierarquia;
@@ -90,4 +90,14 @@ export function avaliarAcesso(p: { perfil: PerfilHierarquia; acessa_sistema: boo
     return (PERFIS_SEM_ACESSO_PERMITIDO as readonly string[]).includes(p.perfil) ? { ok: true } : recusa(MENSAGEM_SEM_ACESSO_NAO_PERMITIDO);
   }
   return p.email && p.email.trim() !== '' ? { ok: true } : recusa(MENSAGEM_EMAIL_DO_ACESSO);
+}
+
+/**
+ * RN-CORE-47: quem vê o quê. Gerente e supervisor veem só a equipe (subordinados diretos e indiretos, `ids` vindos da
+ * porta); vendedor, só a própria carteira; os demais perfis, tudo.
+ */
+export function escopoDaEquipe(ator: { id: string; perfil: PerfilHierarquia }, subordinados: readonly string[]): EscopoDaEquipe {
+  if (ator.perfil === 'gerente' || ator.perfil === 'supervisor') return { tipo: 'equipe', ids: [...subordinados] };
+  if (ator.perfil === 'vendedor') return { tipo: 'propria', id: ator.id };
+  return { tipo: 'tudo' };
 }

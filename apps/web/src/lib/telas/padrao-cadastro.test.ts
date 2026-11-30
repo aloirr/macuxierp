@@ -4,7 +4,7 @@ import { acoesDoCadastro, valoresDaCopia } from '../descritor/cadastro';
 import type { TelaLista } from '../descritor/tipos';
 import { telaFormulario } from '../telas';
 import { LISTA_CLIENTES, LISTA_FILIAIS, LISTA_PRODUTOS, LISTA_TABELAS_PRECO, ROTA_CLIENTE_NOVO, ROTA_FILIAL_NOVA, ROTA_TABELA_PRECO_NOVA } from './cadastros';
-import { LISTA_CONDICOES, LISTA_EQUIPE, ROTA_CONDICAO_NOVA, ROTA_TRANSFERIR_CARTEIRA, TRANSFERIR_CARTEIRA } from './cadastros-outros/condicoes-equipe';
+import { LISTA_CONDICOES, ROTA_CONDICAO_NOVA } from './cadastros-outros/condicoes';
 import { LISTA_USUARIOS } from './core';
 import { LISTA_REGRAS, ROTA_REGRA_NOVA, valoresDaCopiaDaRegra } from './fiscal';
 
@@ -23,15 +23,12 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
     }
   });
 
-  it('Equipe e carteira: Editar e Excluir, sem Duplicar; "Transferir carteira" no menu, antes do Excluir, com a origem já escolhida', () => {
-    expect(ids(LISTA_EQUIPE)).toEqual({ principal: 'cadastro-editar', menu: ['cadastro-transferir-carteira', 'cadastro-excluir'] });
-    const t = acoesDoCadastro(LISTA_EQUIPE.cadastro!, linha, 'administrador').menu[0];
-    expect(t).toMatchObject({ rotulo: 'Transferir carteira', rota: `${ROTA_TRANSFERIR_CARTEIRA}?de=${ID}` });
-    expect(LISTA_EQUIPE.cadastro?.duplicar).toBeUndefined();
-  });
-
-  it('Usuários (BKO): sem Duplicar; o Editar e o "Ações ▾" são os da própria lista, o "+ Novo" vale como nas demais', () => {
-    expect(acoesDoCadastro(LISTA_USUARIOS.cadastro!, linha, 'administrador')).toEqual({ principal: undefined, menu: [] });
+  it('Usuários (BKO, T-0151): Editar abre a janela própria (`?editar=`), sem Duplicar nem Excluir do padrão (o Excluir é da própria lista, no "Ações ▾")', () => {
+    const r = acoesDoCadastro(LISTA_USUARIOS.cadastro!, linha, 'administrador', (alvo) => `/core/usuarios?editar=${'editar' in alvo ? alvo.editar : ''}`);
+    expect(r.principal).toMatchObject({ id: 'cadastro-editar', rota: `/core/usuarios?editar=${ID}` });
+    expect(r.menu).toEqual([]);
+    expect(LISTA_USUARIOS.cadastro).toMatchObject({ janelaPropria: true, janela: { nome: 'usuário' } });
+    expect(ids(LISTA_USUARIOS, 'leitura')).toEqual({ principal: undefined, menu: [] });
   });
 
   it('Produtos não muda: sem `cadastro` (é da T-0146)', () => {
@@ -73,8 +70,6 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
       expect(l.cadastro?.permissoes).toEqual({ editar: l.novo?.criar, duplicar: l.novo?.criar, excluir: l.novo?.criar });
       expect(ids(l, 'leitura')).toEqual({ principal: undefined, menu: [] });
     }
-    expect(LISTA_EQUIPE.cadastro?.permissoes).toEqual({ editar: LISTA_EQUIPE.novo?.criar, duplicar: LISTA_EQUIPE.novo?.criar, excluir: LISTA_EQUIPE.novo?.criar });
-    expect(ids(LISTA_EQUIPE, 'leitura')).toEqual({ principal: undefined, menu: [] });
   });
 });
 
@@ -101,13 +96,6 @@ describe('pré-preenchimento da cópia (`?de=<id>`, sem escrita nova)', () => {
       const nomes = new Set(f.campos.map((c) => c.nome));
       for (const c of f.copia!.emBranco) expect(nomes.has(c), `${rota}: ${c}`).toBe(true);
     }
-    expect(LISTA_EQUIPE.cadastro?.duplicar).toBeUndefined();
-  });
-
-  it('transferência de carteira: o `?de=` vai direto para o campo "de" (sem ler o vendedor); o destino fica para escolher', () => {
-    expect(TRANSFERIR_CARTEIRA.deNoCampo).toBe('de');
-    expect(TRANSFERIR_CARTEIRA.copia).toBeUndefined();
-    expect(TRANSFERIR_CARTEIRA.camposDoPerfil?.('administrador').some((c) => c.nome === 'de')).toBe(true);
   });
 
   it('regra fiscal copiada: vigência e fonte em branco (a pessoa ajusta), o resto vem da regra', () => {

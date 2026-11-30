@@ -23,6 +23,7 @@ export {
 export {
   CAMPOS_TABELA_PRECO, ROTA_TABELA_PRECO, ROTA_TABELA_PRECO_NOVA, ROTA_TABELAS_PRECO, API_TABELAS_PRECO, camposDaTabelaPreco, corpoAlterarTabelaPreco, corpoCriarTabelaPreco, paginaTabelasPreco, validarTabelaPreco, valoresDaTabelaPreco, type TabelaPrecoResumo,
 } from './precos';
+export { PARAMETROS_CADASTROS } from './parametros';
 export {
   AGRUPAR_PRAZOS_POR, CAMPO_PRAZO_MEDIO_DO_CLIENTE, FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, adicionarParcela, agruparPrazosPorForma, corpoDoPatchDoPrazo, formularioDoPrazo, formularioPrazoVazio, maxParcelasDaForma, montarPrazo, podeAdicionarParcela, podeRemoverParcela,
   prazoMedioDoCliente, prazoMedioNaLista, removerParcela, rotuloDaForma, rotulosDasParcelas, trocarForma, type ErrosDoPrazo, type FormularioPrazo, type GrupoDePrazos, type PrazoNaLista,

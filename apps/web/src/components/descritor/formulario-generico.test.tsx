@@ -87,8 +87,8 @@ describe('grade de 12 colunas do formulário (T-0121, regra 11)', () => {
 });
 
 describe('erro de campo que não está no formulário (v0.3.32)', () => {
-  it('cliente_ids (transferência de carteira) sobe ao topo do formulário, em alerta, no lugar de "Dados inválidos"', () => {
-    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={{ cliente_ids: 'Nenhum cliente para transferir' }} />);
+  it('cliente_ids (campo que o formulário não tem) sobe ao topo do formulário, em alerta, no lugar de "Dados inválidos"', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/condicoes-pagamento/novo" opcoes={{}} produtos={[]} errosIniciais={{ cliente_ids: 'Nenhum cliente para transferir' }} />);
     expect(h).toMatch(/role="alert"[^]*Nenhum cliente para transferir/);
     expect(h).not.toContain('Dados inválidos');
     expect(h).not.toContain('erro-campo');
@@ -111,18 +111,18 @@ describe('erro de campo que não está no formulário (v0.3.32)', () => {
   });
 });
 
-describe('transferência de carteira com resultado do envio (v0.3.33)', () => {
+describe('erro órfão com resultado do envio (v0.3.33)', () => {
   const erros = { cliente_ids: 'Nenhum cliente para transferir.' };
   const conta = (h: string, t: string) => h.split(t).length - 1;
   it('órfão + 422 genérico "Dados inválidos": um erro só, o do topo', () => {
     envio.resultado = { tom: 'erro', texto: 'Dados inválidos' };
-    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={erros} />);
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/condicoes-pagamento/novo" opcoes={{}} produtos={[]} errosIniciais={erros} />);
     expect(conta(h, 'Nenhum cliente para transferir.')).toBe(1);
     expect(h).not.toContain('Dados inválidos');
   });
   it('órfão + mensagem geral específica: as duas aparecem', () => {
     envio.resultado = { tom: 'erro', texto: 'Outra pessoa alterou o registro.' };
-    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/equipe/transferir" opcoes={{}} produtos={[]} errosIniciais={erros} />);
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/condicoes-pagamento/novo" opcoes={{}} produtos={[]} errosIniciais={erros} />);
     expect(h).toContain('Nenhum cliente para transferir.');
     expect(h).toContain('Outra pessoa alterou o registro.');
     envio.resultado = null;

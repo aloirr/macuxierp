@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
 /** Espera depois da última tecla antes de aplicar a busca (RD-2382). */
@@ -13,7 +13,12 @@ export function urlDosFiltros(rota: string, dados: Iterable<[string, FormDataEnt
   return q ? `${rota}?${q}` : rota;
 }
 
-const ehTexto = (el: EventTarget): el is HTMLInputElement => el instanceof HTMLInputElement && (el.type === 'text' || el.type === 'search');
+/** Texto livre do filtro (busca, texto). O campo do seletor com busca (`role=combobox`) fica de fora: ele aplica ao escolher (`FiltroBusca`), não a cada tecla. */
+const ehTexto = (el: EventTarget): el is HTMLInputElement => el instanceof HTMLInputElement && (el.type === 'text' || el.type === 'search') && el.getAttribute('role') !== 'combobox';
+const ehBuscaDeEntidade = (el: EventTarget): boolean => el instanceof HTMLInputElement && el.getAttribute('role') === 'combobox';
+
+/** Aplica os filtros do formulário (usado pelo filtro com busca depois da escolha). */
+export const AplicarFiltros = createContext<() => void>(() => undefined);
 
 /**
  * Filtros da lista sem o botão "Filtrar" (RD-2382): o texto se aplica ao digitar (com espera) ou com Enter; os seletores e as datas,
@@ -47,17 +52,18 @@ export function FiltrosLista({ rota, children }: { rota: string; children: React
       }}
       onKeyDown={(e) => {
         // Enter aplica já: com o botão oculto, nem todo navegador faz o envio implícito.
-        if (e.key !== 'Enter' || !ehTexto(e.target)) return;
+        if (e.key !== 'Enter' || e.defaultPrevented || !ehTexto(e.target)) return;
         e.preventDefault();
         aplicar();
       }}
       onChange={(e) => {
+        if (ehBuscaDeEntidade(e.target)) return; // digitar na busca não filtra: a escolha filtra
         if (!ehTexto(e.target)) return aplicar();
         cancelar();
         espera.current = setTimeout(aplicar, ESPERA_BUSCA_MS);
       }}
     >
-      {children}
+      <AplicarFiltros.Provider value={aplicar}>{children}</AplicarFiltros.Provider>
     </form>
   );
 }

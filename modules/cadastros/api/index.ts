@@ -11,6 +11,7 @@ export { criarConsultaParaFaturamento } from './consulta-faturamento';
 export type { ConsultaCadastrosParaFaturamento } from './consulta-faturamento';
 export { criarConsultaParaFiscal } from './consulta-fiscal';
 export type { ConsultaCadastrosParaFiscal, EmitenteParaFiscal } from './consulta-fiscal';
+export { criarProjecaoVendedor, type ContextoDaGravacao, type DependenciasProjecaoVendedor } from './projecao-vendedor';
 export { criarConsultaParaPedido } from './consulta-pedido';
 export type { ConsultaCadastrosParaPedido } from './consulta-pedido';
 export { criarExecutorConsultaIe, type PortaConsultaCadastro } from './executor-ie';

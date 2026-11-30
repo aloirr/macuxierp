@@ -85,6 +85,9 @@ const BaseEventoNota = z.object({
   nota: NotaEvento,
   itens: z.array(ItemNotaEvento).min(1),
   vendedor_id: Uuid.nullable(),
+  /** RN-CAD-22 (aditivo no @1, ADR 0025): supervisor e gerente copiados do pedido na emissão (ids de usuário, opacos); ausente = nota anterior ao retrato. */
+  supervisor_id: Uuid.nullable().optional(),
+  gerente_id: Uuid.nullable().optional(),
   quantidade_itens: z.number().int().min(1),
   /** RN-FIS-05 (aditivo no @1): total de ST e de IPI da nota; cada um só se TODOS os itens têm regra; sem nenhum, `totais` é omitido. */
   totais: z.object({ calc_st: TotalImpostoCalculado.optional(), calc_ipi: TotalImpostoCalculado.optional() }).optional(),
@@ -552,3 +555,26 @@ export const PedidosComUsoFaturamento = z.object({
   comTitulo: z.array(Uuid),
 });
 export type PedidosComUsoFaturamento = z.infer<typeof PedidosComUsoFaturamento>;
+
+// ---- Parâmetros por seção (ADR 0026; desenho T-0152, seções 3.1 e 3.2). `GET` e `PUT /v1/faturamento/parametros/<seção>`, ação `faturamento.parametro.gerir` (administrador). ----
+/** Natureza da operação padrão da NF-e (`ide/natOp`): o texto de hoje; vale quando o administrador não gravou outro (N8 a). */
+export const NATUREZA_OPERACAO_PADRAO = 'VENDA DE MERCADORIA';
+/** CST do PIS/COFINS (Outr) do item sem grupo no cálculo (MEI e Simples): o de hoje. */
+export const CST_PIS_COFINS_SIMPLES_PADRAO = '99';
+
+/**
+ * Seção `faturamento-e-nfe`, parte do faturamento. `filiais`: a bandeira "Faturamento real com NF-e simulada" (RN-FAT-04) das filiais que têm linha em
+ * `faturamento.configuracao_filial`; filial ausente vale desligada. O PUT manda só as filiais que mudam. `natureza_operacao`: "a confirmar" (RN nova).
+ * A regra de negócio (1 a 60 caracteres, sem espaço repetido) é do `domain` (`validarParametrosFaturamento`, 422); aqui só o tipo.
+ */
+export const ParametrosFaturamentoENfe = z.object({
+  filiais: z.array(z.object({ filial_id: Uuid, nfe_simulada: z.boolean() }).strict()).max(500).default([]),
+  natureza_operacao: z.string().max(200).default(NATUREZA_OPERACAO_PADRAO),
+});
+export type ParametrosFaturamentoENfe = z.infer<typeof ParametrosFaturamentoENfe>;
+
+/** Seção `fiscal`, parte do faturamento: o CST do PIS/COFINS do item sem grupo no cálculo. "A confirmar" (RN nova); o CST válido é do `domain` (RN-FIS-02, 422). */
+export const ParametrosFiscalFaturamento = z.object({
+  cst_pis_cofins_simples: z.string().max(3).default(CST_PIS_COFINS_SIMPLES_PADRAO),
+});
+export type ParametrosFiscalFaturamento = z.infer<typeof ParametrosFiscalFaturamento>;

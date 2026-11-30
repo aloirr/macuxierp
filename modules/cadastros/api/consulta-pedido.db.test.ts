@@ -130,6 +130,13 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
     expect(await consulta.vendedorDoUsuario(txA(), randomUUID())).toBeNull();
   });
 
+  it('ADR 0025 §5.4: usuarioDoVendedor e vendedoresDosUsuarios (a equipe, RN-CORE-47) são o inverso uma da outra', async () => {
+    expect(await consulta.usuarioDoVendedor(txA(), ids.vendedor as string)).toBe(adm.usuario_id);
+    expect(await consulta.usuarioDoVendedor(txA(), randomUUID())).toBeNull();
+    expect(await consulta.vendedoresDosUsuarios(txA(), [adm.usuario_id, adm.usuario_id, randomUUID()])).toEqual([ids.vendedor]);
+    expect(await consulta.vendedoresDosUsuarios(txA(), [])).toEqual([]);
+  });
+
   it('RLS: o tenant B não enxerga cliente, filial, produto, preço, saldo, condição, tabela padrão nem vendedor do A', async () => {
     const tx = txB();
     expect(await consulta.cliente(tx, ids.cliente as string)).toBeNull();
@@ -141,5 +148,7 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
     expect(await consulta.saldos(tx, ids.filialPadrao as string, [ids.p1 as string])).toEqual([]);
     expect(await consulta.condicao(tx, ids.condicao as string)).toBeNull();
     expect(await consulta.vendedorDoUsuario(tx, adm.usuario_id)).toBeNull();
+    expect(await consulta.usuarioDoVendedor(tx, ids.vendedor as string)).toBeNull();
+    expect(await consulta.vendedoresDosUsuarios(tx, [adm.usuario_id])).toEqual([]);
   });
 });

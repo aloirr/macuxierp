@@ -17,6 +17,7 @@ import { renderizarDanfe } from './danfe-pdf';
 import { EPEC_LIGADA, modalidadeDaUf, alertaPrazoEpec, podeBaixarTitulo, prazoEpec, situacaoPrazoEpec, validarEntradaContingencia } from '../domain';
 import { paginaNoFuso, paginaEpecPendentes, paginaNotas, paginaPedidosAFaturar, paginaRejeicoes, paginaTitulos } from '../web/paginas';
 import type { ConfiguracaoFaturamento, EventoRegistro, RepositorioContingencia, PortaDanfe, RepositorioTitulos } from './portas';
+import { rotasDeParametros } from './parametros';
 import { criarServicoTitulos } from './titulos';
 import { criarServicoEmissao, MENSAGEM_SVC_INDISPONIVEL, type DepsEmissao } from './emissao';
 import { criarServicoEventos, type DepsEventos } from './eventos';
@@ -487,5 +488,7 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
         return { corpo: { itens: (await deps.eventos.listarEventos(c.tx, id)).map(semDhEvento) } };
       },
     }),
+    // Parâmetros por seção (ADR 0026, T-0152): `/parametros/faturamento-e-nfe` e `/parametros/fiscal`, ação `faturamento.parametro.gerir`.
+    ...rotasDeParametros(deps),
   ];
 }

@@ -28,7 +28,11 @@ function duble<T extends object>(nome: string, preparado: Partial<T>): T {
   }) as T;
 }
 
-export const repoCoreDuble = (preparado: Partial<RepositorioCore> = {}): RepositorioCore => duble('RepositorioCore', preparado);
+// T-0152: `fusoDoTenant` (fuso do tenant, RN-CORE-52) já vem preparado; o método ainda não existe no tipo do main (o cast evita o
+// erro de propriedade extra) e é inofensivo antes do core passar a chamá-lo. O teste que quiser outro fuso o sobrescreve.
+const PADRAO_DO_DUBLE = { fusoDoTenant: async () => 'America/Manaus' };
+export const repoCoreDuble = (preparado: Partial<RepositorioCore> = {}): RepositorioCore =>
+  duble('RepositorioCore', { ...PADRAO_DO_DUBLE, ...preparado } as Partial<RepositorioCore>);
 
 export function dependenciasCoreDeTeste(repo: RepositorioCore = repoCoreDuble()): DependenciasCore {
   return {

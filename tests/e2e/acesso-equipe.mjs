@@ -17,7 +17,7 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { abrirNavegador, argumento, criarRoteiro, exigir, novoContexto } from './apoio-e2e.mjs';
+import { abrirNavegador, argumento, criarRoteiro, exigir, novoContexto, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -84,9 +84,9 @@ try {
   consulta = await novaPagina();
   await passo('(C1) a Consulta entra pela raiz e cai no Acesso: só a lista, sem coluna Perfil, sem "Novo usuário" nem link de edição', async () => {
     await entrarPelaRaiz(consulta, luana);
-    await consulta.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
-    await abrir(consulta, '/config');
-    exigir(caminho(consulta) === '/config/acesso', `/config levou a ${caminho(consulta)}`);
+    await consulta.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
+    await abrir(consulta, PORTAL);
+    exigir(caminho(consulta) === `${PORTAL}/acesso`, `/config levou a ${caminho(consulta)}`);
     const cab = (await consulta.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
     exigir(cab.join('|') === 'nome|e-mail|situação|último acesso', `colunas: ${cab.join(', ')}`);
     exigir((await consulta.locator('tbody tr').count()) === 3, `linhas: ${await consulta.locator('tbody tr').count()} (esperado 3)`);
@@ -98,11 +98,11 @@ try {
   await passo('(C2) a Consulta não vê Empresas, Integrações nem Auditoria no menu; as telas de escrita, auditoria e Empresas não abrem', async () => {
     const nav = (await consulta.locator('nav').allInnerTexts()).join(' ');
     exigir(!/Empresas|Integra|Auditoria/.test(nav), `menu: ${nav.replace(/\s+/g, ' ')}`);
-    for (const c of ['/config/acesso/novo', '/config/acesso/auditoria', `/config/acesso/${marco.id}`]) {
+    for (const c of [`${PORTAL}/acesso/novo`, `${PORTAL}/acesso/auditoria`, `${PORTAL}/acesso/${marco.id}`]) {
       await abrir(consulta, c);
-      exigir(caminho(consulta) === '/config/acesso', `${c} ficou em ${caminho(consulta)}`);
+      exigir(caminho(consulta) === `${PORTAL}/acesso`, `${c} ficou em ${caminho(consulta)}`);
     }
-    for (const c of ['/config/empresas', '/config/integracoes/fdv']) {
+    for (const c of [`${PORTAL}/empresas`, `${PORTAL}/integracoes/fdv`]) {
       await abrir(consulta, c);
       const html = await consulta.content();
       const ficou = caminho(consulta);
@@ -118,8 +118,8 @@ try {
   const p = await novaPagina();
   await passo('(A1) a Administradora entra e vê a lista com Perfil, "Novo usuário" e Auditoria', async () => {
     await entrarPelaRaiz(p, helena);
-    await p.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
-    await abrir(p, '/config/acesso');
+    await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
+    await abrir(p, `${PORTAL}/acesso`);
     const cab = (await p.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
     exigir(cab.join('|') === 'nome|e-mail|perfil|situação|último acesso', `colunas: ${cab.join(', ')}`);
     exigir((await p.getByRole('link', { name: 'Novo usuário' }).count()) === 1, 'sem "Novo usuário"');
@@ -128,7 +128,7 @@ try {
   });
 
   await passo('(A2) cria a Nilda: senha provisória uma vez, no diálogo; depois some da página, do storage, da URL e do console', async () => {
-    await abrir(p, '/config/acesso/novo');
+    await abrir(p, `${PORTAL}/acesso/novo`);
     await p.getByLabel('Nome', { exact: true }).fill(NOVA.nome);
     await p.getByLabel('E-mail', { exact: true }).fill(`  ${NOVA.email.toUpperCase()} `);
     await p.getByLabel('Perfil').selectOption('consulta_equipe');
@@ -138,7 +138,7 @@ try {
     exigir(senhaProvisoria.length >= 12, 'senha provisória curta ou vazia');
     exigir((await p.getByText('canal seguro').count()) >= 1, 'sem o aviso do canal seguro');
     await p.getByRole('button', { name: 'Já entreguei' }).click();
-    await p.waitForURL('**/config/acesso?aviso=criado');
+    await p.waitForURL(`**${PORTAL}/acesso?aviso=criado`);
     await p.reload({ waitUntil: 'networkidle' });
     const guardado = await p.evaluate(() => JSON.stringify({ s: { ...sessionStorage }, l: { ...localStorage }, u: location.href }));
     exigir(!guardado.includes(senhaProvisoria) && !(await p.content()).includes(senhaProvisoria) && !p.consoleDoNavegador.join('\n').includes(senhaProvisoria), 'a senha ficou na página, storage, URL ou console');
@@ -149,21 +149,21 @@ try {
 
   await passo('(A3) e-mail repetido (caixa e espaços): o erro fica no campo e nada é criado', async () => {
     const antes = (await api('/equipe')).usuarios.length;
-    await abrir(p, '/config/acesso/novo');
+    await abrir(p, `${PORTAL}/acesso/novo`);
     await p.getByLabel('Nome', { exact: true }).fill('Outra Exemplo');
     await p.getByLabel('E-mail', { exact: true }).fill(` ${luana.email.toUpperCase()}`);
     await p.getByRole('button', { name: 'Criar usuário' }).click();
     await p.getByText('Este e-mail já está em uso na equipe').waitFor();
-    exigir(caminho(p) === '/config/acesso/novo', `saiu para ${caminho(p)}`);
+    exigir(caminho(p) === `${PORTAL}/acesso/novo`, `saiu para ${caminho(p)}`);
     exigir((await api('/equipe')).usuarios.length === antes, 'criou outra conta');
   });
 
   await passo('(A4) a única Administradora tenta inativar a si mesma: recusa com a mensagem do contrato, nada gravado', async () => {
-    await abrir(p, `/config/acesso/${helena.id}`);
+    await abrir(p, `${PORTAL}/acesso/${helena.id}`);
     await p.getByRole('button', { name: 'Inativar usuário' }).click();
     await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
     await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
-    exigir(caminho(p) === `/config/acesso/${helena.id}`, `saiu para ${caminho(p)}`);
+    exigir(caminho(p) === `${PORTAL}/acesso/${helena.id}`, `saiu para ${caminho(p)}`);
     const h = await membro(helena.id);
     exigir(h.situacao === 'ativo' && h.perfil === 'superadmin', `no banco: ${h.situacao}/${h.perfil}`);
     exigir(rotasDaApi().includes('POST /v1/plataforma/equipe/:id/situacao 409'), 'a API não registrou o 409 da situação');
@@ -171,7 +171,7 @@ try {
   });
 
   await passo('(A5) e tenta rebaixar a si mesma a Consulta: recusa, perfil mantido', async () => {
-    await abrir(p, `/config/acesso/${helena.id}`);
+    await abrir(p, `${PORTAL}/acesso/${helena.id}`);
     await p.getByLabel('Perfil').selectOption('consulta_equipe');
     await p.getByRole('button', { name: 'Salvar' }).click();
     await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
@@ -180,26 +180,26 @@ try {
   });
 
   await passo('(A6) promove a Luana a Administradora: aviso de nova autenticação; a sessão aberta da Luana cai (volta ao login)', async () => {
-    await abrir(p, `/config/acesso/${luana.id}`);
+    await abrir(p, `${PORTAL}/acesso/${luana.id}`);
     exigir((await p.locator('input[type="email"]').count()) === 0 && (await p.getByText(luana.email).count()) >= 1, 'o e-mail não está fixo (só texto)');
     await p.getByLabel('Perfil').selectOption('superadmin');
     await p.getByRole('button', { name: 'Salvar' }).click();
     await p.getByText('precisa entrar novamente').waitFor();
     exigir((await membro(luana.id)).perfil === 'superadmin', 'perfil não mudou no banco');
-    await abrir(consulta, '/config/acesso');
-    exigir(!caminho(consulta).startsWith('/config'), `a sessão da Luana seguiu aberta em ${caminho(consulta)}`);
+    await abrir(consulta, `${PORTAL}/acesso`);
+    exigir(!caminho(consulta).startsWith(PORTAL), `a sessão da Luana seguiu aberta em ${caminho(consulta)}`);
   });
 
   await passo('(A7) inativa o Marco: volta à lista com o aviso e a situação "inativo" no banco', async () => {
-    await abrir(p, `/config/acesso/${marco.id}`);
+    await abrir(p, `${PORTAL}/acesso/${marco.id}`);
     await p.getByRole('button', { name: 'Inativar usuário' }).click();
     await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
-    await p.waitForURL('**/config/acesso?aviso=inativado');
+    await p.waitForURL(`**${PORTAL}/acesso?aviso=inativado`);
     exigir((await membro(marco.id)).situacao === 'inativo', 'Marco segue ativo no banco');
   });
 
   await passo('(A8) a auditoria mostra criar, editar e inativar, sem nome nem e-mail no corpo da API', async () => {
-    await abrir(p, '/config/acesso/auditoria');
+    await abrir(p, `${PORTAL}/acesso/auditoria`);
     const n = await p.locator('tbody tr').count();
     exigir(n >= 3, `linhas da auditoria: ${n}`);
     for (const t of ['Criou usuário', 'Alterou perfil', 'Inativou usuário']) exigir((await p.getByText(t).count()) >= 1, `sem "${t}"`);
@@ -211,7 +211,7 @@ try {
   await passo('(A9) a Nilda entra com a senha provisória e cai na troca obrigatória de senha', async () => {
     const n = await novaPagina();
     await entrarPelaRaiz(n, { email: NOVA.email, senha: senhaProvisoria });
-    await n.waitForURL((u) => new URL(u).pathname.startsWith('/config'), { timeout: 30_000 });
+    await n.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
     await n.waitForLoadState('networkidle').catch(() => undefined);
     exigir(/senha/.test(caminho(n)), `a Nilda caiu em ${caminho(n)}`);
     await n.context().close();
@@ -234,13 +234,13 @@ try {
     // a raiz é também o login: espera o BKO (o título "Início"), não só o caminho
     await e.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
     exigir((await e.getByText('Configuração', { exact: true }).count()) === 0, 'o BKO oferece a Configuração a quem não tem identidade de plataforma');
-    await abrir(e, '/config/acesso');
+    await abrir(e, `${PORTAL}/acesso`);
     const ficou = caminho(e);
     const html = await e.content();
     exigir(!html.includes(helena.email) && !html.includes('Helena Exemplo'), 'a identidade de empresa viu a equipe');
     const indisponivel = (await e.getByRole('heading', { name: 'Acesso indisponível' }).count()) === 1;
     if (!indisponivel) divergencias.push(`identidade de empresa em /config/acesso: a tela real leva a "${ficou}" (sem sessão do /config), não à página "Acesso indisponível" da simulação`);
-    exigir(indisponivel || !ficou.startsWith('/config/acesso'), `ficou em ${ficou} sem a página de acesso indisponível`);
+    exigir(indisponivel || !ficou.startsWith(`${PORTAL}/acesso`), `ficou em ${ficou} sem a página de acesso indisponível`);
     await print(e, 'empresa-sem-acesso-1366.png');
     await e.context().close();
   });

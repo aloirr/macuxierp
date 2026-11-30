@@ -20,6 +20,7 @@ import {
 } from './apoio.ts';
 import {
   fixtureCatalogo,
+  fixtureParametro,
   fixtureEntrada,
   fixtureEntradaForma,
   fixtureModulos,
@@ -60,6 +61,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'filial',
     'municipio',
     'ncm',
+    'parametro', // 0100 (T-0152): nasce com 200
     'produto',
     'produto_oferece_junto', // 0096 (T-0146): nasce com 200
     'produto_referencia', // 0096 (T-0146): nasce com 200
@@ -117,7 +119,10 @@ UPDATE cadastros.condicao_pagamento SET forma_external_id = repeat('f', 64), for
     );
     // A 0054 e a carga das tabelas oficiais (cest, ncm, municipio... ganham linhas para o teste de cada tabela).
     expect(migrar(banco.conexao, { oficiais: true })).toContain(MIGRACAO);
-    executar(banco.conexao, fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A));
+    executar(
+      banco.conexao,
+      fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A) + fixtureParametro(A, 'cadastros'),
+    );
   }, 300_000);
 
   afterAll(() => {
