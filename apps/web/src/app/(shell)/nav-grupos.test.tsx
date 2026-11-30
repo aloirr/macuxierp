@@ -41,6 +41,13 @@ describe('T-0142: menu lateral todo em grupos', () => {
     expect(abertos(html(TODOS, '/fiscal/regras-fiscais'))).toEqual(['Faturamento']);
     expect(abertos(html(TODOS, '/'))).toEqual([]);
   });
+  it('bloco Conta do celular: só "Trocar filial" (a empresa fica no menu do avatar) e só com mais de uma filial', () => {
+    rota = '/';
+    const com = renderToStaticMarkup(<NavLateral menu={menuDe(TODOS)} trocarFilial />);
+    expect(com).toContain('<section class="conta-menu" aria-label="Sua conta"><ul><li><a href="/filial">Trocar filial</a></li></ul></section>');
+    expect(com).not.toContain('<p>');
+    expect(html(TODOS, '/')).not.toContain('conta-menu');
+  });
   it('item sem licença some, e grupo sem item também', () => {
     const sem = TODOS.filter((m) => m.id !== 'fiscal' && m.id !== 'pedido');
     const h = html(sem, '/');
