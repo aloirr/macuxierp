@@ -24,7 +24,6 @@ export async function escopoDoAtor(deps: Pick<Dependencias, 'hierarquia'>, r: Re
     usuarios.length === 0 ? [] : [...(await r.vendedores.vendedoresDosUsuarios(usuarios, { soAtivos })).values()];
   if (escopo === 'propria') return { tipo: 'propria', usuarios: [s.usuario_id], vendedores: deUsuarios([s.usuario_id], true) };
   const h = exigirHierarquia(deps);
-  if (!h.escopoDe) throw erros.indisponivel('Escopo da hierarquia');
   const dele = await h.escopoDe({ id: s.usuario_id, perfil: s.perfil });
   if (dele.tipo === 'tudo') return { tipo: 'tudo' };
   const usuarios = dele.tipo === 'equipe' ? dele.ids : [s.usuario_id];
