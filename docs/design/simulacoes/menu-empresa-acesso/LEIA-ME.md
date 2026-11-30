@@ -10,7 +10,9 @@ Simulação estática (HTML + PNG), sem código de produção. Feita pelo `desig
 
 ## 2. Arquivos
 
-Telas: 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cadastrais · 3 Empresa › Licenças · 4 Empresa › Integração › API · 5 Empresa › Integração › Conector · 6 Acesso › Usuários · 7 Plataforma (time Macuxi) · 8 Usuário › Dados e acesso · 9 Usuário › Hierarquia · 10 Usuário › Carteira (as telas 8 a 10 e a hierarquia na tela 6 vieram no acréscimo da seção 9).
+Telas (sequência atual): 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cadastrais · 3 Empresa › Licenças · 4 Empresa › Integração › API · 5 Empresa › Integração › Conector · 6 Acesso › Usuários · 7 Plataforma (time Macuxi) · 8 Usuário › Dados cadastrais (com a hierarquia embaixo) · 9 Usuário › Carteira · 10 Parâmetros › Carteira · 11 Parâmetros › Carteira › Transferir selecionados (janela) · 12, 13 e 14 seções de Parâmetros (ERP: Vendas e pedido, Faturamento e NF-e, Integração; FDV: Clientes, Pesquisa, Integração).
+
+**Substituído por (seção 10, ajuste de 30/11 ~11h40):** as antigas telas `8-usuario-dados-acesso`, `9-usuario-hierarquia` e `10-usuario-carteira` (acréscimo da seção 9) deixaram de existir. A 8 virou `8-usuario-dados-cadastrais` (Dados e acesso + Hierarquia numa aba só), a 10 antiga virou `9-usuario-carteira`, e o número 10 passou a ser `10-parametros-carteira`.
 
 | Tela | ERP 1366 | ERP 1920 | FDV 1366 | FDV 390 | HTML (4 formatos) |
 |---|---|---|---|---|---|
@@ -21,11 +23,15 @@ Telas: 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cada
 | 5 Integração › Conector | `erp-1366-5-integracao-conector.png` | `erp-1920-5-…` | `fdv-1366-5-…` | `fdv-390-5-…` | `html/<formato>-5-integracao-conector.html` |
 | 6 Acesso › Usuários | `erp-1366-6-acesso-usuarios.png` | `erp-1920-6-…` | `fdv-1366-6-…` | `fdv-390-6-…` | `html/<formato>-6-acesso-usuarios.html` |
 | 7 Plataforma | `erp-1366-7-plataforma-time-macuxi.png` | `erp-1920-7-…` | `fdv-1366-7-…` | `fdv-390-7-…` | `html/<formato>-7-plataforma-time-macuxi.html` |
-| 8 Usuário › Dados e acesso | `erp-1366-8-usuario-dados-acesso.png` | `erp-1920-8-…` | `fdv-1366-8-…` | `fdv-390-8-…` | `html/<formato>-8-usuario-dados-acesso.html` |
-| 9 Usuário › Hierarquia | `erp-1366-9-usuario-hierarquia.png` | `erp-1920-9-…` | `fdv-1366-9-…` | `fdv-390-9-…` | `html/<formato>-9-usuario-hierarquia.html` |
-| 10 Usuário › Carteira | `erp-1366-10-usuario-carteira.png` | `erp-1920-10-…` | `fdv-1366-10-…` | `fdv-390-10-…` | `html/<formato>-10-usuario-carteira.html` |
+| 8 Usuário › Dados cadastrais (hierarquia embaixo) | `erp-1366-8-usuario-dados-cadastrais.png` | `erp-1920-8-…` | `fdv-1366-8-…` | `fdv-390-8-…` | `html/<formato>-8-usuario-dados-cadastrais.html` |
+| 9 Usuário › Carteira | `erp-1366-9-usuario-carteira.png` | `erp-1920-9-…` | `fdv-1366-9-…` | `fdv-390-9-…` | `html/<formato>-9-usuario-carteira.html` |
+| 10 Parâmetros › Carteira | `erp-1366-10-parametros-carteira.png` | `erp-1920-10-…` | `fdv-1366-10-…` | `fdv-390-10-…` | `html/<formato>-10-parametros-carteira.html` |
+| 11 Parâmetros › Carteira › Transferir | `erp-1366-11-parametros-carteira-transferir.png` | `erp-1920-11-…` | `fdv-1366-11-…` | `fdv-390-11-…` | `html/<formato>-11-parametros-carteira-transferir.html` |
+| 12 ERP: Vendas e pedido · FDV: Clientes | `erp-1366-12-parametros-vendas-pedido.png` | `erp-1920-12-…` | `fdv-1366-12-parametros-clientes.png` | `fdv-390-12-…` | `html/<formato>-12-parametros-<seção>.html` |
+| 13 ERP: Faturamento e NF-e · FDV: Pesquisa (bloqueada) | `erp-1366-13-parametros-faturamento-nfe.png` | `erp-1920-13-…` | `fdv-1366-13-parametros-pesquisa.png` | `fdv-390-13-…` | `html/<formato>-13-parametros-<seção>.html` |
+| 14 Parâmetros › Integração | `erp-1366-14-parametros-integracao.png` | `erp-1920-14-…` | `fdv-1366-14-parametros-integracao.png` | `fdv-390-14-…` | `html/<formato>-14-parametros-integracao.html` |
 
-40 PNGs (10 telas × 4 formatos). `gerar.mjs` gera tudo (`node gerar.mjs`, nesta pasta; usa o Playwright do repositório e os tokens de `packages/ui/src/tokens.css`). A conferência é em 1366 e 1920 px (computador) e em 390 px (celular, só o FDV).
+56 PNGs (14 telas × 4 formatos). `gerar.mjs` gera tudo (`node gerar.mjs`, nesta pasta; usa o Playwright do repositório e os tokens de `packages/ui/src/tokens.css`). A conferência é em 1366 e 1920 px (computador) e em 390 px (celular, só o FDV).
 
 ## 3. Mapa antes → depois do menu
 
@@ -38,8 +44,9 @@ Telas: 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cada
 | Integrações › Macuxi FDV | Empresa › Integração › aba Conector |
 | Sistema do cliente → ERP | Empresa › Integração › aba API |
 | Usuários e perfis | Acesso › Usuários |
-| Equipe e carteira | Acesso › Usuários (perfil, superior e aba Carteira) |
+| Equipe e carteira | Acesso › Usuários (perfil, superior e aba Carteira) e Parâmetros › Carteira (qualquer vendedor) |
 | grupo Integrações e portal `/config` | saem |
+| Fuso, série/número da NF-e, ambiente fiscal, lote e cadastros enviados | Parâmetros (seção 11) |
 
 **FDV**
 
@@ -50,14 +57,14 @@ Telas: 1 menu (com o mapa "Para onde foi cada item") · 2 Empresa › Dados cada
 | `/config` › Integração via Conector | Empresa › Integração › aba Conector |
 | `/config` › Integração via API | Empresa › Integração › aba API |
 | `/config` › Acesso | Acesso › Usuários |
-| Equipe › Vendedores e Promotores | Acesso › Usuários (perfil, superior e aba Carteira) |
+| Equipe › Vendedores e Promotores | Acesso › Usuários (perfil, superior e aba Carteira) e Parâmetros › Carteira (qualquer vendedor) |
 
 O menu passa a ser **único** para a empresa: os grupos de negócio, depois **Empresa** (Dados cadastrais, Licenças, Integração) e **Acesso** (Usuários). O visual do menu é o do shell atual (`apps/web/src/app/globals.css`): títulos de grupo em caixa-alta `solClaro`, item ativo em pílula com barra laranja, divisória única entre seções, seta › / ⌄ no acordeão.
 
 ## 4. O que cada tela mostra
 
 1. **Menu**: todos os grupos abertos (só nesta imagem) e o quadro "Para onde foi cada item". No 390 o menu abre numa gaveta sob o topo.
-2. **Dados cadastrais**: dois cartões lado a lado na grade de 12 colunas (Identificação, Endereço). Rodapé da página: texto "2 alterações não salvas" (só aparece com alteração; aqui, para ilustrar) e a barra **Trazer dados da Receita Federal · Descartar · Salvar**, tudo junto.
+2. **Dados cadastrais**: dois cartões na grade de 12 colunas (Identificação, Endereço); sem o campo Fuso horário (vai para Parâmetros › Geral, nos dois produtos; E-mail 8 colunas e Telefone 4). Rodapé da página: texto "2 alterações não salvas" (só aparece com alteração; aqui, para ilustrar) e a barra **Trazer dados da Receita Federal · Descartar · Salvar**, tudo junto.
 3. **Licenças**: tabela única (Módulo, Situação, Desde, Usuários), sem título de bloco, sem linha "Core", célula de limite vazia quando não há limite. Só leitura: sem barra de rodapé.
 4. **Integração › API** e 5. **Integração › Conector**: duas abas; cabeçalho simples "Chave e status" (Código, Situação "Ativa", Último contato, Chave começa com; barra Trocar chave · Copiar chave · em breve · Revogar chave) e a tabela "Cadastros" com o status de cada endpoint (Cadastro, Endpoint, Situação, Último envio, Com erro, Ações); o menu "Ações ▾" abre com Visualizar log e as ações da linha. O sentido fica no subtítulo curto do bloco.
 6. **Acesso › Usuários**: busca, tabela, Editar e Ações ▾ (Duplicar · Redefinir senha · traço · Bloquear · Excluir, os dois últimos em `erroTexto`); **+ Novo** na barra do rodapé.
@@ -167,9 +174,9 @@ Decisão: **H1 a / H2 sim**. Modelo aprovado (H1 a):
 ### 9.2 O que mostram as telas
 
 - **6 Usuários**: lista com Nome · Perfil · Superior · Gerente · Acessa o sistema · Situação; Transferir carteira no menu Ações ▾. O vendedor vindo da integração aparece como "Não" em Acessa o sistema.
-- **8 Dados e acesso**: Nome e E-mail; Perfil, Telefone, Acessa o sistema (ajuda "Usa 1 licença.") e Situação, sem título de bloco (repetiria a aba).
-- **9 Hierarquia**: Superior imediato (lista) e Gerente (texto, só leitura) lado a lado; histórico com "Superior (de → para)" e quem alterou.
-- **10 Carteira**: bloco "Clientes (14)" com busca, selo só na exceção ("Bloqueado"), rodapé "6 de 14" e **Transferir carteira**; histórico com a coluna Movimento ("Recebeu de…", "Passou para…") e a quantidade de clientes.
+- **8 Dados e acesso** (hoje `8-usuario-dados-cadastrais`, aba Dados cadastrais): Nome e E-mail; Perfil, Telefone, Acessa o sistema (ajuda "Usa 1 licença.") e Situação, sem título de bloco (repetiria a aba). *Substituído por: a hierarquia entrou nesta mesma aba (seção 10).*
+- **9 Hierarquia** (tela `9-usuario-hierarquia`, não existe mais como tela): Superior imediato (lista) e Gerente (texto, só leitura) lado a lado; histórico com "Superior (de → para)" e quem alterou. *Substituído por: o bloco Hierarquia e o Histórico embaixo da aba Dados cadastrais (tela 8).*
+- **10 Carteira** (tela `10-usuario-carteira`, hoje `9-usuario-carteira`): bloco "Clientes" com busca, selo só na exceção ("Bloqueado", ao lado do nome), faixa "6 de 14" e a barra do bloco (Transferir selecionados · Acrescentar cliente · Retirar selecionados); histórico com a coluna Movimento ("Recebeu de…", "Passou para…") e a quantidade de clientes. *A "Transferir carteira" única foi substituída por Transferir selecionados, em lote (seção 10); a aba Carteira não tem rodapé de página.*
 
 ### 9.3 Premissas
 
@@ -238,3 +245,156 @@ Somas conferidas: ERP 60+90+240+150+45+45+60+150+60+120+20 = 1.040 e 69+104+276+
 
 4. Os perfis **"supervisor" e "administrativo"** (e **"promotor"** no FDV) entram como perfis novos?
 5. O que fazer com os **vendedores já existentes** na tabela Equipe e carteira (migração)?
+
+As decisões das seções 10 a 14 (ajuste de 30/11 ~11h40) somam-se a estas: ver a seção 14.
+
+## 10. Ajuste de 30/11 ~11h40: usuário em duas abas e menu Parâmetros
+
+### 10.1 Pedido literal do Alexandre (30/11/2026, ~11h40, Manaus)
+
+> "Dados e acessos mude para Dados cadastrais. hierarquia vem ai pra dentro. Carteira voce pode manter, mas também deve ter um sub menu carteira dentro do menu parametros para poder editar a carteira do vendedor que eu quiser. aproveite e revise no ERP os campos editaveis que são parametros, assim como fizemos no fdv. simule e me mande aqui"
+
+### 10.2 O que mudou
+
+- **Usuário em duas abas: Dados cadastrais · Carteira** (telas 8 e 9). A aba "Dados e acesso" virou **Dados cadastrais** e a aba Hierarquia foi para dentro dela: o bloco Hierarquia (Superior imediato, Gerente em texto simples) e o Histórico ficam embaixo dos dados. A aba Dados cadastrais tem a barra Descartar · Salvar no rodapé da página; a aba Carteira **não tem** rodapé (a carteira grava pela própria ação: Transferir, Acrescentar ou Retirar).
+- **Menu Parâmetros** (novo grupo, entre Empresa e Acesso): Geral · Vendas e pedido · Faturamento e NF-e · Fiscal · Integração · Cadastros · Carteira no ERP; Geral · Clientes · Metas e RV · Pesquisa · Alertas do gestor · Integração · Carteira no FDV (as do FDV são ilustrativas).
+- **Parâmetros › Carteira** (telas 10 e 11): busca de **vendedor** no topo do bloco (qualquer vendedor, não só o aberto), tabela de clientes com **seleção** (caixa por linha e no cabeçalho, faixa "3 selecionados · 6 de 14"), selo "Bloqueado" ao lado do nome, Editar + Ações ▾ por linha, e a barra do bloco **Transferir selecionados** (abre a janela "Transferir 3 clientes de Fulano de Tal para", com a busca do vendedor de destino, Cancelar · Transferir) · **Acrescentar cliente** · **Retirar selecionados**, mais o **Histórico** (Quando, Movimento, Clientes). Os dois botões de seleção ficam em cinza (desabilitado, sem opacidade) enquanto nada estiver marcado.
+- A tela de Parâmetros dos dois produtos segue o padrão: título da página, painéis lado a lado na grade de 12 colunas, **Descartar · Salvar** na barra do rodapé; um selo "a confirmar" por painel, no título, só onde o parâmetro ainda não existe.
+
+## 11. Revisão dos PARÂMETROS do ERP (menu Parâmetros)
+
+Pedido do Alexandre (30/11/2026, ~11h40 de Manaus): "aproveite e revise no ERP os campos editaveis que são parametros, assim como fizemos no fdv". O FDV tem o menu Parâmetros com seções por assunto e painéis ("Clientes" › Farol; "Metas e RV" › Plano de RV; "Pesquisa", bloqueada sem licença; desconto máximo padrão do produto no Core; alertas do Gestor), cada seção gravando só os parâmetros do próprio módulo (ADR 0059 §8, ADR 0060, `/parametros/<seção>`). O repositório do FDV não está acessível a esta sessão (HTTP 403): as seções do FDV desta simulação seguem só a descrição do Alexandre e são ilustrativas.
+
+### 11.1 O que existe hoje (levantamento no código, repositório macuxierp, HEAD 5146cac3)
+- **Não existe tela nem menu de Parâmetros.** O único mecanismo genérico é `core.parametro` (chave/valor jsonb, migração 0003), com `GET/PUT /v1/core/parametros` (ação `core.parametro.gerir`, só administrador). Nenhum código lê qualquer chave e não há tela.
+- Quase tudo é constante no código ou está espalhado em cadastros e no portal /config. A RN-CAD-14 ("Parâmetros › Cadastros", obrigatoriedade de campos por cadastro) pede esta tela e não tem tela, tabela nem consumidor.
+- O Graphify estava desatualizado (HEAD diferente do relatório); o levantamento usou busca e leitura de trechos nos contratos, domain, migrações, portal /config e shell.
+
+### 11.2 Seções propostas do menu Parâmetros (ERP)
+Geral · Vendas e pedido · Faturamento e NF-e · Fiscal · Integração · Cadastros · Carteira. Cada seção é uma página com painéis (cartões lado a lado), grava só os parâmetros do módulo dono (módulo sem licença: seção bloqueada, como a Pesquisa do FDV, que mostra só o título e a faixa "Módulo Pesquisa não licenciado · Fale com a Macuxi") e tem Descartar · Salvar na barra do rodapé. Quem edita: administrador (produção fiscal continua só com "aprovo produção fiscal <empresa>" do Alexandre).
+
+### 11.3 Tabela: de onde cada parâmetro sai e para onde vai
+Legenda: **existe** = já há dado/regra hoje; **proposto** = não existe e precisa de decisão do PO (RN nova); ADM = administrador do tenant; SA = superadmin (portal /config).
+
+| Seção | Parâmetro | Hoje (onde está / quem edita) | Vai para | O que sai de lá | Situação |
+|---|---|---|---|---|---|
+| Geral | Fuso do tenant | `core.empresa.fuso` (Dados cadastrais), `plataforma.tenant.fuso` (SA, só na criação) e constantes no pedido, no faturamento e no SDK; a API lê o `tenant.fuso`, não o da empresa | Parâmetros › Geral (um só campo, lido por todos) | sai de Empresa › Dados cadastrais (ERP e FDV, já feito nas telas 2); sobram as constantes a trocar pela leitura do parâmetro | existe, duplicado em 5 lugares |
+| Geral | Alerta de vencimento do certificado A1 (30 dias) e horário | fixo no código (RF-CORE-04) | Parâmetros › Geral | — | proposto (hoje fixo; a confirmar) |
+| Vendas e pedido | Tabela de preço padrão | flag `padrao` no cadastro da tabela de preço (1 por tenant) | Parâmetros › Vendas e pedido (escolhe a tabela) | sai do formulário da tabela de preço | existe |
+| Vendas e pedido | Filial padrão | flag `padrao` no cadastro da filial | Parâmetros › Vendas e pedido | sai do formulário da filial | existe |
+| Vendas e pedido | Condição de pagamento padrão do tenant (cliente novo) | só por cliente | Parâmetros › Vendas e pedido, painel "Cliente novo" | — (o cliente continua podendo ter a sua) | proposto (a confirmar) |
+| Vendas e pedido | Numeração do pedido (prefixo e número inicial) | contador por tenant, sem prefixo nem número inicial | Parâmetros › Vendas e pedido, painel "Pedido" | — | proposto (a confirmar) |
+| Vendas e pedido | Limite de crédito padrão do cliente novo | só por cliente; nenhuma RN pede padrão do tenant | Parâmetros › Vendas e pedido, painel "Cliente novo" | continua no cadastro do cliente | proposto (a confirmar; PO decide se é preciso) |
+| Faturamento e NF-e | Ambiente fiscal por filial | `core.ambiente_fiscal`, tela Empresa › ambiente fiscal (ADM só volta para homologação; produção só com "aprovo produção fiscal") | Parâmetros › Faturamento e NF-e (tabela por filial; o ambiente é só o selo, e o Ações ▾ da linha de produção tem só "Voltar para homologação") | sai da tela de empresa | existe |
+| Faturamento e NF-e | Filial emite NF-e · Série · Número inicial | cadastro da filial (`emissora`, `nfe_serie`, `nfe_numero_inicial`); o contador real fica em `faturamento.serie_numeracao` | Parâmetros › Faturamento e NF-e (tabela por filial emissora) | saem do formulário da filial | existe |
+| Faturamento e NF-e | Regime PIS/COFINS (CRT 3) · Estabelecimento industrial (IPI) | cadastro da filial | colunas da **mesma tabela de filiais** de Faturamento e NF-e (uma só tabela, RD-2488); a tela simulada mostra só as colunas de faturamento, as fiscais entram na implementação | saem do formulário da filial; **CRT, CNPJ, IE e endereço ficam na filial** (cadastro legal) | existe |
+| Faturamento e NF-e | Faturamento real com NF-e simulada (bandeira) | tela da bandeira do faturamento, por filial | Parâmetros › Faturamento e NF-e (coluna da tabela) | sai da tela própria | existe |
+| Faturamento e NF-e | Natureza da operação padrão | fixo "VENDA DE MERCADORIA" | Parâmetros › Faturamento e NF-e, painel "Padrões" | — | proposto (a confirmar) |
+| Fiscal | Enviar ST e IPI no retorno ao FDV | lista de tenants no código (`TENANTS_ENVIA_ST_IPI`), só por PR | Parâmetros › Fiscal | sai do código | existe (hoje no código) |
+| Fiscal | CST padrão do Simples no PIS/COFINS | fixo '99' | Parâmetros › Fiscal | — | proposto (a confirmar) |
+| Integração | Registros por lote | `credencial.limite_registros_lote` (1–5000; só SA no /config) | Parâmetros › Integração, painel "Envio ao FDV" (ADM, dentro do teto 5000) | sai de /config › empresa › Integrações › Macuxi FDV | existe |
+| Integração | Cadastros enviados ao FDV (liga/desliga) | `credencial.entidades_habilitadas` (só SA) | Parâmetros › Integração, painel "Cadastros enviados" com **11 caixas**: Filiais, Clientes, Produtos, Preços, Estoque, Vendedores, Carteira, Títulos, Condições de pagamento, Status de pedido, Status de nota (sem "Pedidos": o pedido do FDV sempre chega ao ERP) | sai do mesmo bloco do /config | existe |
+| Integração | Frequência de busca de pedidos do FDV (60 s) | fixa no código | Parâmetros › Integração, painel "Pedidos do FDV" (campo "Frequência de busca", em segundos) | — | proposto (a confirmar) |
+| Cadastros | Obrigatoriedade de campos por cadastro | não existe (RN-CAD-14, T-0060) | Parâmetros › Cadastros | — | proposto (RN existe, sem tela) |
+| Carteira | Editar a carteira de qualquer vendedor (transferir em lote, acrescentar, retirar, histórico) | tela "Equipe e carteira" (sai) | Parâmetros › Carteira (telas 10 e 11) | a tela Equipe e carteira deixa de existir | decisão do Alexandre |
+
+"Desconto máximo geral" (do tenant) **saiu** do que era proposto em Vendas e pedido (RD-2489): só volta com RN própria; hoje o desconto máximo continua por produto e tabela (RN-CAD-11) e por cliente.
+
+### 11.4 O que FICA onde está
+- **Cadastros** (não são parâmetros): cliente (limite de crédito, condição, tabela, prazo médio, filial, vendedor), produto (desconto máximo, produção própria, grupo de tributação), condições de pagamento, regras tributárias (Fiscal › Regras fiscais), tabelas oficiais, e na filial: CNPJ, IE, razão social, endereço e CRT.
+- **Empresa › Integração › Conector/API**: código, chave, situação e ambiente do Hub; Trocar/Revogar chave; "Zerar pedidos…" (destrutivo) e a tabela de status. Não são parâmetros.
+- **Empresa › Licenças e o ambiente de produção fiscal**: licenças só o SA altera; produção fiscal só com "aprovo produção fiscal <empresa>".
+- **Fixo por norma ou por RN** (não vira parâmetro; fica no código): prazo de cancelamento 24 h, justificativas 15–255, carta de correção até 20, inutilização, janelas de contingência (limites da NT/SEFAZ e RN-FAT-02/05/09); regras de validação do pedido (RN-PED-03/04/07); limites da condição de pagamento (RN-CAD-09); quantidade fracionária (RN-CAD-17); senhas, sessão e tentativas (RN-CORE-10/13/15/41); retenção LGPD (180 d, 24 h, 7 d, 400 d); limites técnicos do conector (15 lotes/min, 120 chamadas/min, 4 MiB); horários das rotinas do worker e interruptores `MACUXIERP_*` (só o operador, globais).
+- **Estoque negativo** continua por perfil (permissão `cadastros.estoque.negativo`), não por tenant.
+- **SMTP e remetente** do e-mail transacional: só o operador, global (RF-FAT-03, e-mail da NF-e ao cliente, não tem envio nem parâmetro hoje: lacuna).
+
+### 11.5 Duplicidades e lacunas que a revisão aponta
+- **Fuso** em 5 lugares (tenant, empresa, parâmetro genérico, constantes): editar o fuso na empresa não muda o que a API usa. Um só parâmetro resolve (Parâmetros › Geral; sai de Dados cadastrais no ERP e no FDV).
+- **"Ambiente"** com 3 sentidos (fiscal por filial, cópia em `serie_numeracao.ambiente`, ambiente do Hub): na tela, "Ambiente fiscal" e "Ambiente do Hub" ficam com nomes distintos.
+- **Série e número inicial**: cadastro da filial (uma série só) × `faturamento.serie_numeracao` (várias): a tabela por filial passa a ser a única entrada.
+- **Duas tabelas de filiais** (Faturamento e Fiscal) seriam redundantes: uma só tabela, em Faturamento e NF-e, com as colunas fiscais; Fiscal fica só com "Enviar ST e IPI no retorno ao FDV" e "CST padrão do Simples" (RD-2488; a tela de Fiscal não foi simulada).
+- **Tabela e filial padrão**: as RN-CAD-06/11 falam em "padrão da filial", o banco tem uma por tenant. Decisão: por tenant (como está).
+- **5000 registros por lote** repetido em 5 constantes além do parâmetro por tenant; **60 s** solto em 3 arquivos do conector; `MAXIMO_LINHAS_CSV` repetido em 6 rotas.
+- **Lacunas**: RN-CAD-14 sem tela; limite de tentativas de contingência (RN-FAT-05) sem valor nem chamada; e-mail da NF-e (RF-FAT-03); logo do emitente no DANFE por tenant; planos e tetos (ADR 0022, migração 0083 inexistente); retenção e horário de carga por tenant.
+
+### 11.6 Premissas e decisões pendentes
+- A seção "Geral" recebe o fuso (sai de Dados cadastrais, nos dois produtos). "Carteira" fica em Parâmetros por pedido do Alexandre, embora seja ferramenta de edição de cadastro e não parâmetro.
+- Parâmetros marcados "proposto" dependem do PO (RN nova); a simulação mostra um selo "a confirmar" por painel, no título, onde o painel tem parâmetro novo, para o Alexandre aprovar ou cortar.
+- **Telas simuladas**: 3 do ERP (Vendas e pedido, Faturamento e NF-e, Integração) e 3 do FDV (Clientes › Farol, Pesquisa bloqueada, Integração); as demais seções (Geral, Fiscal, Cadastros; no FDV Metas e RV, Alertas do gestor) só aparecem no menu.
+- **Integração, três painéis** (ERP): "Envio ao FDV" (Registros por lote, máx. 5.000), "Cadastros enviados" (11 caixas) e "Pedidos do FDV" (Frequência de busca, em segundos, a confirmar). No FDV, painéis equivalentes com as entidades do FDV, também sem "Pedidos" em "Cadastros enviados" ("Envio de cadastros", "Cadastros enviados", "Pedidos para o ERP"; nomes ilustrativos).
+- As seções do FDV desta simulação e os valores são ilustrativos: o time do FDV confirma.
+- Quem edita é o administrador; o SA continua com licenças, credencial e produção fiscal. Os testes de tenant, licença do módulo e permissão valem para cada seção (`/parametros/<seção>`, só os parâmetros do módulo dono).
+- **Cores soltas (sombras e véu)**: o véu e as sombras da simulação usam `rgba` solto; na implementação a cor vem de token do `packages/ui` (pedido ao `designer-ux`, dono dos tokens; o `design-de-marca` valida a cor).
+
+## 12. Pareceres desta rodada (ajuste de 30/11 ~11h40)
+
+### 12.1 Marca (`design-de-marca`): liberado com ajustes (2 🔴, 2 🟡), todos aplicados
+
+| Achado | Decisão | O que foi feito |
+|---|---|---|
+| 🔴 Véu da janela (tela 11) escurecendo o topo | Acatado | O véu começa abaixo do topo (48 px; 52 px no 390): o topo nunca escurece |
+| 🔴 Desabilitado com opacidade | Acatado | Botão desabilitado em `névoa`, borda `bordaCinza`, texto `textoApoio`; campo desabilitado com fundo `névoa`, valor `textoApoio` e rótulo `rotuloDestaque`; sem opacidade |
+| 🟡 Selo "a confirmar" fora da linha do rótulo | Acatado | Vira um selo por painel, no título (ver RD-2490) |
+| 🟡 Sombras e véu com `rgba` solto | Registrado | Só na simulação; na implementação a cor vem de token do `packages/ui` (seção 11.6) |
+
+### 12.2 Corretor (`corretor-redundancias`): RD-2480 a RD-2494
+
+| Achado | Decisão | Motivo / o que foi feito |
+|---|---|---|
+| RD-2480 (item "Alterar para produção…" no Ações ▾ da filial) | Acatado | Tirado: o ambiente é só o selo; o menu da linha de produção tem só "Voltar para homologação" |
+| RD-2481 (FDV Pesquisa bloqueada) | Acatado | Sem cartão nem campos; só o título e a faixa "Módulo Pesquisa não licenciado · Fale com a Macuxi", sem rodapé |
+| RD-2482 (tirar Ações ▾ da linha da carteira) | **Não acatado** | O Alexandre pediu "Ações no padrão (barra no rodapé, Editar + Ações ▾ na linha)" |
+| RD-2483 (carteira: título e faixa) | Acatado | Título "CLIENTES"; faixa "3 selecionados · 6 de 14" (o 14 só uma vez) |
+| RD-2484 (aba Carteira do usuário) | Acatado | Sem Descartar · Salvar e sem barra de rodapé (a carteira não grava pelo Salvar da página) |
+| RD-2485 (tirar a coluna "Emite NF-e") | **Não acatado** | É o próprio parâmetro (liga a emissão da filial) |
+| RD-2486 (edição direta no lugar de Editar) | **Não acatado** | Fica "Editar" no padrão; o Salvar do rodapé grava a seção. Decisão aberta: Editar abre janela ou edita na tabela (seção 14) |
+| RD-2487 (liga/desliga dos cadastros enviados na tabela do Conector) | **Não acatado** | O painel fica em Parâmetros; a tabela do Conector tem as colunas aprovadas na SIM-LOG. Decisão do Alexandre: prefere a coluna "Enviar" no Conector? (seção 14) |
+| RD-2488 (uma só tabela de filiais; Fiscal fica com ST/IPI e CST) | Acatado (no texto) | Uma tabela em Faturamento e NF-e; a tela de Fiscal não foi simulada (seção 11.3 e 11.5) |
+| RD-2489 ("Desconto máximo geral") | Acatado | Tirado de Vendas e pedido; fica "Limite de crédito padrão do cliente novo", a confirmar |
+| RD-2490 (selo "a confirmar" por campo) | Acatado | Um selo por painel, no título |
+| RD-2491 (Limite de crédito ocupando o cartão inteiro) | Acatado | Painel "Cliente novo": Condição de pagamento (7 colunas) e Limite de crédito (5 colunas) lado a lado |
+| RD-2492 (coluna Situação da carteira) | Acatado | Coluna tirada; selo "Bloqueado" ao lado do nome do cliente nos 4 formatos |
+| RD-2493 ("Herdado do supervisor.") | Acatado | Tirado; Gerente em texto simples |
+| RD-2494 (cartão "O que muda") | **Não acatado** | Anotação só da simulação; não vai ao produto |
+
+Consistência desta rodada: o campo "Fuso horário" saiu também da tela 2 (Dados cadastrais) do FDV, como no ERP; E-mail 8 colunas e Telefone 4. Decisão do `designer-ux` para o rótulo e o sentido (aviso do corretor ao `testes`): na seção Integração, três painéis ("Envio ao FDV", "Cadastros enviados" com 11 caixas e "Pedidos do FDV") em vez de um painel misturando lote, frequência e a caixa "Pedidos".
+
+## 13. Estimativa desta rodada (separada das anteriores; tempo do dono + 15%)
+
+**ERP**
+
+| Dono | Escopo | Dono → com 15% (min) |
+|---|---|---|
+| engenheiro-software | ADR de parâmetros `/parametros/<seção>` nos moldes dos ADR 0059/0060 do FDV, leitura única do fuso, contratos, revisão final | 150 → 173 |
+| banco-dados | Tabelas de parâmetros por módulo, migração dos campos que saem da Filial, da tabela de preço e do /config, histórico de carteira em lote | 120 → 138 |
+| modulo-core | Parâmetros › Geral, fuso único, tirar o fuso da empresa, usuário em duas abas | 90 → 104 |
+| modulo-cadastros | Parâmetros › Carteira com transferência em lote, Vendas e pedido, Cadastros (RN-CAD-14), tirar flags e série da Filial e da tabela de preço | 300 → 345 |
+| modulo-faturamento | Parâmetros › Faturamento e NF-e | 180 → 207 |
+| modulo-fiscal | Parâmetros › Fiscal | 60 → 69 |
+| modulo-pedido | Ler os padrões do pedido (numeração, tabela, filial, condição) | 60 → 69 |
+| modulo-integracao-fdv | Integração editável pelo administrador; sai do /config | 120 → 138 |
+| engenheiro-apps | Menu Parâmetros, páginas de seção, painel, carteira | 240 → 276 |
+| designer-ux | Painéis, tabela de filiais, carteira, janela, revisão | 90 → 104 |
+| testes | Tenant, licença do módulo, permissão por seção, carteira em lote | 180 → 207 |
+| corretor-redundancias | Revisão | 25 → 29 |
+| design-de-marca | Validação | 20 → 23 |
+| **Total ERP** | | **1.635 → 1.882 min (≈ 31h22)** |
+
+**FDV** (só por pedido do dono do produto)
+
+| Escopo | Dono → com 15% (min) |
+|---|---|
+| Integração web: menu Parâmetros, seções, carteira | 360 → 414 |
+| Integração Hub: parâmetros e carteira por API | 150 → 173 |
+| Padronização | 60 → 69 |
+| Testes | 120 → 138 |
+| **Total FDV** | **690 → 794 min (≈ 13h14)** |
+
+Somas conferidas: ERP 150+120+90+300+180+60+60+120+240+90+180+25+20 = 1.635 e 173+138+104+345+207+69+69+138+276+104+207+29+23 = 1.882 (31h22); FDV 360+150+60+120 = 690 e 414+173+69+138 = 794 (13h14). Os valores com 15% são arredondados para o minuto inteiro (172,5 → 173; 103,5 → 104; 28,75 → 29). As somas estavam certas; nada foi corrigido.
+
+## 14. Decisões pendentes para o Alexandre (somam-se às das seções 8 e 9.6)
+
+6. **Onde fica o liga/desliga dos cadastros enviados**: painel em Parâmetros › Integração (como está) ou coluna "Enviar" na tabela do Conector (RD-2487, não acatado).
+7. **Parâmetros "a confirmar"** (cortar ou aprovar): condição de pagamento padrão, numeração do pedido (prefixo e número inicial), limite de crédito padrão do cliente novo, natureza da operação padrão, CST padrão do Simples, frequência de busca de pedidos, alerta do vencimento do A1 e obrigatoriedade de campos (RN-CAD-14).
+8. **Editar** na tabela de filiais abre uma janela ou edita direto na linha (RD-2486)? Hoje fica "Editar" no padrão e o Salvar do rodapé grava a seção.
+9. **Carteira em Parâmetros**, embora seja ferramenta de edição de cadastro e não parâmetro: mantém (como pedido) ou o atalho fica só em Acesso › Usuários › aba Carteira?

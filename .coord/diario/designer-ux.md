@@ -46,3 +46,4 @@
 2026-11-30 — T-0143 — CampoSegredoCopiavel e catálogo de textos de cópia no packages/ui, com doc e testes
 2026-11-30 — simulação menu Empresa/Acesso (ERP e FDV) — 7 telas × 4 formatos (28 PNGs), pareceres do corretor e da marca acatados, LEIA-ME com premissas, pareceres e estimativa; aguarda o aprovo do Alexandre
 2026-11-30 — acréscimo hierarquia de usuários (H1 a / H2 sim) na simulação do menu
+2026-11-30 — usuário em duas abas e menu Parâmetros (carteira e revisão de parâmetros) na simulação do menu
