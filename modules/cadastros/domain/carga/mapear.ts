@@ -1,5 +1,5 @@
 import {
-  celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, normalizarDocumento, type CelulaConvertida,
+  celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, limparCodigoFiscal, normalizarDocumento, type CelulaConvertida,
 } from '@macuxierp/platform-sdk';
 import {
   LinhaCliente, LinhaCondicaoPagamento, LinhaEstoque, LinhaFilial, LinhaPreco,
@@ -255,8 +255,10 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
       return r.ok && (r.valor ?? 0) > 10_000 ? { ok: false as const, motivo: 'Desconto de 0 a 100' } : r;
     });
     const unidade = l.texto('unidade', LIMITES.unidade6)?.toUpperCase();
-    const ncm = l.cel('ncm')?.replace(/[.\-\s]/g, '');
-    const cest = l.cel('cest')?.replace(/[.\-\s]/g, '');
+    const ncmCel = l.cel('ncm');
+    const ncm = ncmCel === undefined ? undefined : limparCodigoFiscal(ncmCel);
+    const cestCel = l.cel('cest');
+    const cest = cestCel === undefined ? undefined : limparCodigoFiscal(cestCel);
     return fechar<'produto'>(l, LinhaProduto, {
       external_id: l.id('external_id'),
       ativo: l.ativo(),

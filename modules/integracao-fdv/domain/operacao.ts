@@ -112,7 +112,7 @@ export function nomeCurto(payload: Record<string, unknown> | null | undefined): 
 
 const ROTA_CADASTRO: Readonly<Record<EntidadeEnvioFdv | 'catalogo_no', string>> = {
   filial: '/cadastros/filiais',
-  vendedor: '/cadastros/equipe',
+  vendedor: '/acesso/usuarios',
   // T-0146: o cadastros ainda não tem tela própria da árvore; o link leva aos produtos
   catalogo_no: '/cadastros/produtos',
   forma_pagamento: '/cadastros/condicoes-pagamento',

@@ -90,7 +90,7 @@ describe.each(ROTAS)('$nome', ({ modulo, r }) => {
     expect(a.banco.aberturas).toEqual([]);
   });
 
-  // Ação liberada a todos os perfis (só leitura, conferido no fim do arquivo): não há perfil que leve 403.
+  // Ação liberada a todos os perfis (leitura, ou escrita só do próprio usuário pela RN-CORE-50; conferido no fim do arquivo): não há perfil que leve 403.
   const perfil = semPermissao(r);
   if (perfil !== undefined) it(`RN-CORE-02: perfil sem a ação ${r.acao} = 403 PERFIL_SEM_PERMISSAO, antes do tenant`, async () => {
     const a = await api();
@@ -226,7 +226,7 @@ describe('perfis da matriz (RN-CORE-01 e RN-CORE-02)', () => {
     expect(PERFIS).toContain('analista_implantacao');
   });
 
-  it('RN-CORE-09: com o analista_implantacao, só cadastros.ver fica liberado a todos', () => {
-    expect(livres).toEqual(['cadastros.ver']);
+  it('RN-CORE-09 e RN-CORE-50: com o analista_implantacao, só cadastros.ver e core.notificacao.ver ficam liberados a todos', () => {
+    expect(livres).toEqual(['cadastros.ver', 'core.notificacao.ver']);
   });
 });

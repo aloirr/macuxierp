@@ -1,8 +1,17 @@
 /** Rótulos da lista genérica (parte pura). Filtros e links vêm do SDK e de `lib/listas-url.ts`. */
+import { UUID_COMPLETO } from '../uuid';
+import { rotuloDoValor } from './busca';
 
 /** Troca o valor da célula pelo rótulo da opção quando a coluna tem o mesmo id de um filtro de cadastro (filial, vendedor): o UUID não aparece na tela. */
 export function rotuloDaCelula(texto: string, opcoes: ReadonlyMap<string, string> | undefined): string {
   return opcoes?.get(texto) ?? texto;
+}
+
+/** Célula de coluna de cadastro (T-0150): o nome do registro; UUID sem nome nunca aparece ("Produto removido", ou "não foi possível carregar" se a consulta falhou). Texto que não é UUID segue como veio. */
+export function rotuloDaCelulaDeCadastro(fonte: string, texto: string, opcoes: ReadonlyMap<string, string> | undefined, falhou = false): string {
+  const nome = opcoes?.get(texto);
+  if (nome !== undefined) return nome;
+  return UUID_COMPLETO.test(texto) ? rotuloDoValor(fonte, texto, opcoes ?? new Map(), falhou) : texto;
 }
 
 /** Diferença (ms) entre o relógio de parede do fuso e o UTC no instante dado. */

@@ -1,0 +1,3 @@
+/* Grade de itens de preço (T-0150): a coluna Produto tem largura mínima legível ("P0241 · Descrição do produto"). Em telas estreitas a grade rola na
+   horizontal dentro de .tabela-rolavel; onde a tabela preenche a largura (1366 px), a coluna já passa disso e nada muda. */
+.grade-preco-produto { min-width: 16rem; }

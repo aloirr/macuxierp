@@ -284,6 +284,39 @@ export async function recomporDependentes(tx: Transacao, tenantId: string, chave
 }
 
 /**
+ * T-0151 (ADR 0025, RN-CAD-21): carteira alterada. Cada cliente já no espelho passa a apontar para o vendedor novo (`para`), ou
+ * para nenhum (retirar: o `vendedor_external_id` sai da linha). Idempotente: sem mudança de hash nada fica pendente. Evento mais
+ * velho que o `fonte_ocorrido_em` do cliente é ignorado (o cadastro do cliente já traz a carteira mais nova).
+ */
+export async function aplicarCarteira(tx: Transacao, tenantId: string, clienteIds: readonly string[], vendedorId: string | null, ocorridoEm: Date): Promise<Set<EntidadeHub>> {
+  const pendentes = new Set<EntidadeHub>();
+  if (clienteIds.length === 0) return pendentes;
+  const linhas = await tx.consultar<LinhaRegistro>(
+    `SELECT ${COLUNAS} FROM integracao_fdv.registro_publicado
+      WHERE tenant_id = $1 AND entidade = 'cliente' AND erp_id = ANY($2::uuid[]) AND deleted_at IS NULL AND payload IS NOT NULL
+      ORDER BY id`,
+    [tenantId, [...new Set(clienteIds)]],
+  );
+  const vivas = linhas.filter((l) => l.fonte_ocorrido_em.getTime() <= ocorridoEm.getTime());
+  if (vivas.length === 0) return pendentes;
+  const regs = vivas.map((l) => {
+    const { vendedor_id: _antigo, ...refs } = l.fonte_refs;
+    return { ...paraRegistro(l), fonte_refs: vendedorId ? { ...refs, vendedor_id: vendedorId } : refs };
+  });
+  const fontes = await carregarFontes(tx, tenantId, regs);
+  for (const [i, l] of vivas.entries()) {
+    const novo = recomporRegistro(regs[i]!, fontes);
+    const refsMudou = (l.fonte_refs.vendedor_id ?? null) !== vendedorId;
+    if (novo.hash === l.hash && !refsMudou) continue;
+    if (await atualizarConteudo(tx, tenantId, l, novo, ocorridoEm)) pendentes.add('cliente');
+    if (refsMudou) {
+      await tx.consultar(`UPDATE integracao_fdv.registro_publicado SET fonte_refs = $3::jsonb WHERE tenant_id = $1 AND id = $2`, [tenantId, l.id, JSON.stringify(novo.fonte_refs)]);
+    }
+  }
+  return pendentes;
+}
+
+/**
  * Troca controlada (ADR 0010, item 3): a linha antiga do `erp_id` fica viva, com o mesmo `erp_id`, `ativo = false` e
  * pendente até o Hub confirmar a inativação; o `finalizar` do lote a tira (`deleted_at`) só depois (RN-CAD-08). Exceção: a que
  * nunca foi ao Hub e não está em lote aberto recebe `deleted_at` na hora.

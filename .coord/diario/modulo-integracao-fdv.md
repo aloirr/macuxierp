@@ -3,3 +3,4 @@
 2026-11-27 — v0.3.24 — teste de ida da filial padrão com o CNPJ novo (RN-CORE-16, filial-cnpj-novo.db.test.ts)
 2026-11-28 — T-0131 — GET /ligacoes: contadores Enviados/Aceitos, histórico de envios e Contato (RN-INF-13); sem migração
 2026-11-30 — T-0143 — rota copiar chave do FDV (etapa 4)
+2026-11-30 — T-0151 — vendedor do corrigirHref aponta para /acesso/usuarios (a tela Equipe e carteira saiu)

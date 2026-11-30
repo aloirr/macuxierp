@@ -12,6 +12,7 @@ import { ResumoUsuario } from '@macuxierp/core/contracts';
 import { z } from 'zod';
 
 export { validarFracaoDaQuantidade } from './fracao';
+export * from './parametros';
 
 export const MODULO = 'cadastros' as const;
 
@@ -358,49 +359,62 @@ export const TransferenciaCarteira = z.object({
 });
 export type TransferenciaCarteira = z.infer<typeof TransferenciaCarteira>;
 
-// ---- Carteira por usuário (ADR 0025, RN-CAD-21, RN-CORE-47) ----
+// ---- Carteira por usuário (ADR 0025 §5.3.1, RN-CAD-21, RN-CORE-47) ----
 /** Rotas da carteira; a carteira é chaveada pelo usuário vendedor (`:usuario_id`). */
 export const ROTAS_CARTEIRA = {
   listar: '/v1/cadastros/carteira/:usuario_id',
   historico: '/v1/cadastros/carteira/:usuario_id/historico',
+  resumo: '/v1/cadastros/carteira/:usuario_id/resumo',
   transferir: '/v1/cadastros/carteira/:usuario_id/transferir',
   acrescentar: '/v1/cadastros/carteira/:usuario_id/acrescentar',
   retirar: '/v1/cadastros/carteira/:usuario_id/retirar',
 } as const;
+/** `busca`: nome, código ou CNPJ (só dígitos, por prefixo); `inativos=true` traz também os clientes inativos. */
 export const CarteiraConsulta = ConsultaLista.extend({ filial_id: Uuid.optional() });
 export type CarteiraConsulta = z.infer<typeof CarteiraConsulta>;
-/** `documento` só de PJ (CNPJ); PF vem `null` (LGPD). */
+/** `documento` só de PJ (CNPJ de 14 dígitos); PF vem `null` (CPF não sai, LGPD). */
 export const ClienteDaCarteira = z.object({
   id: Uuid,
   nome: z.string(),
-  codigo: z.string(),
-  documento: z.string().nullable(),
+  codigo: z.string().nullable(),
+  documento: z.string().regex(/^\d{14}$/).nullable(),
   cidade: z.string().nullable(),
-  uf: z.string().nullable(),
+  uf: z.string().length(2).nullable(),
   bloqueado: z.boolean(),
+  inativo: z.boolean(),
 });
 export type ClienteDaCarteira = z.infer<typeof ClienteDaCarteira>;
-/** `total` = clientes da carteira que passam na busca (para "6 de 14"). */
-export const ListaCarteira = paginaDe(ClienteDaCarteira).extend({ total: z.number().int().nonnegative() });
+/** Sem `total` (RD-0003): a contagem ("6 de 14") vem da rota `resumo`. */
+export const ListaCarteira = paginaDe(ClienteDaCarteira);
 export type ListaCarteira = z.infer<typeof ListaCarteira>;
+export const CarteiraResumo = z.object({
+  /** Clientes vivos da carteira, sem filtro. */
+  total: z.number().int().nonnegative(),
+  /** Com busca, filial e inativos aplicados. */
+  encontrados: z.number().int().nonnegative(),
+  bloqueados: z.number().int().nonnegative(),
+});
+export type CarteiraResumo = z.infer<typeof CarteiraResumo>;
 const ClienteIdsCarteira = z.array(Uuid).min(1).max(5000);
-export const CarteiraTransferir = z.object({ para_usuario_id: Uuid, cliente_ids: ClienteIdsCarteira.optional() });
+export const CarteiraTransferir = z.object({ para_usuario_id: Uuid, cliente_ids: ClienteIdsCarteira.optional() }).strict();
 export type CarteiraTransferir = z.infer<typeof CarteiraTransferir>;
-export const CarteiraAcrescentar = z.object({ cliente_ids: ClienteIdsCarteira });
+export const CarteiraAcrescentar = z.object({ cliente_ids: ClienteIdsCarteira }).strict();
 export type CarteiraAcrescentar = z.infer<typeof CarteiraAcrescentar>;
-export const CarteiraRetirar = z.object({ cliente_ids: ClienteIdsCarteira });
+export const CarteiraRetirar = z.object({ cliente_ids: ClienteIdsCarteira }).strict();
 export type CarteiraRetirar = z.infer<typeof CarteiraRetirar>;
 export const CarteiraResultado = z.object({ lote_id: Uuid, quantidade: z.number().int().nonnegative() });
 export type CarteiraResultado = z.infer<typeof CarteiraResultado>;
 export const MOVIMENTOS_CARTEIRA = ['transferir', 'acrescentar', 'retirar', 'cadastro'] as const;
 export type MovimentoDaCarteira = (typeof MOVIMENTOS_CARTEIRA)[number];
 export const MovimentoCarteira = z.object({
-  lote_id: Uuid,
+  /** = `lote_id`; sem lote (carga, integração, edição do cliente), o id da linha. */
+  id: Uuid,
+  lote_id: Uuid.nullable(),
   ocorrido_em: z.string(),
   movimento: z.enum(MOVIMENTOS_CARTEIRA),
   de: ResumoUsuario.nullable(),
   para: ResumoUsuario.nullable(),
-  quantidade: z.number().int().nonnegative(),
+  quantidade: z.number().int().positive(),
   autor_nome: z.string().nullable(),
   origem: z.enum(['bko', 'carga', 'integracao', 'migracao']),
 });
@@ -409,10 +423,29 @@ export const ListaMovimentosCarteira = paginaDe(MovimentoCarteira);
 export type ListaMovimentosCarteira = z.infer<typeof ListaMovimentosCarteira>;
 
 // ---- Listas ----
+/** T-0150: no máximo de ids por consulta (`?ids=`). */
+export const MAXIMO_IDS_LISTA = 100;
+/**
+ * Filtro `?ids=<uuid>,<uuid>` das listas de cadastro (produtos, clientes, vendedores, filiais, tabelas de preço e condições):
+ * traz só os cadastros com esses ids, para a tela rotular as linhas da página sem baixar a lista inteira.
+ * Aceita também o parâmetro repetido (`ids=a&ids=b`). Repetidos (maiúsculas ou minúsculas) são deduplicados e o limite de
+ * `MAXIMO_IDS_LISTA` vale depois disso. Vazio, UUID inválido ou lista maior: 400 `VALIDACAO` com `campos.ids`, como todo
+ * parâmetro inválido de lista (`.coord/contratos/listas.md`); a mensagem não repete o valor recebido.
+ * Com `ids`, o cadastro INATIVO também volta (a linha precisa do rótulo mesmo do produto desativado) e `inativos` não restringe:
+ * `ids` escolhe os registros pelo id. `busca`, `filial_id` e `vendedor_id` continuam combinando por E; apagado ou inexistente
+ * não volta, e o escopo da carteira (RN-CAD, D7) e o RLS valem como sempre.
+ */
+const IdsDaLista = z
+  .preprocess((v) => (Array.isArray(v) ? v.join(',') : v), z.string())
+  .transform((s) => s.split(',').map((x) => x.trim().toLowerCase()))
+  .pipe(z.array(z.string().uuid('Use UUIDs separados por vírgula')).min(1, 'Informe ao menos um id'))
+  .transform((l) => [...new Set(l)])
+  .pipe(z.array(z.string()).max(MAXIMO_IDS_LISTA, `No máximo ${MAXIMO_IDS_LISTA} ids por consulta`));
 /** Paginação por cursor do SDK (`.coord/contratos/listas.md`): `limite`, `cursor`, `busca` e `inativos`, mais os filtros do módulo. */
 export const ListaConsulta = ConsultaLista.extend({
   filial_id: Uuid.optional(),
   vendedor_id: Uuid.optional(),
+  ids: IdsDaLista.optional(),
 });
 export type ListaConsulta = z.infer<typeof ListaConsulta>;
 /** Lista do estoque no contrato de listas do SDK (D-05): `busca` (código ou descrição do produto, razão social ou fantasia da filial), `cursor` e `limite`. */

@@ -23,3 +23,17 @@ describe('ST e IPI nos eventos da nota (RN-FIS-05, @1 compatível)', () => {
     expect(Object.keys(baseEventoDaNota(nota([{ sequencia: 1, quantidade: 1, valor_centavos: 1 }]), null))).not.toContain('totais');
   });
 });
+
+describe('RN-CAD-22: o trio da nota nos eventos nota.*@1 (aditivo, ADR 0025)', () => {
+  const itens = [{ sequencia: 1, quantidade: 10_000, valor_centavos: 10_000 }];
+  it('RN-CAD-22: a nota com o retrato leva supervisor_id e gerente_id no evento', () => {
+    const p = valido({ ...nota(itens), supervisor_id: U(7), gerente_id: U(8) });
+    expect(p).toMatchObject({ supervisor_id: U(7), gerente_id: U(8) });
+  });
+  it('RN-CAD-22: a nota anterior ao retrato sai sem as chaves e o payload antigo segue válido', () => {
+    const base = baseEventoDaNota(nota(itens), null);
+    expect(base).not.toHaveProperty('supervisor_id');
+    expect(base).not.toHaveProperty('gerente_id');
+    expect(valido(nota(itens))).not.toHaveProperty('gerente_id');
+  });
+});

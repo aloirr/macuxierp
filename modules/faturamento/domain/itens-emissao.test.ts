@@ -77,6 +77,24 @@ describe('item da nota no formato da NotaParaEmissao', () => {
     const r = item({ icms: { orig: '0', csosn: '102' }, pis: undefined, cofins: undefined });
     expect(r.ok && r.item.imposto).toMatchObject({ ICMS: { CSOSN: '102' }, PIS: { CST: '99', vBC: 0, valor: 0 }, COFINS: { CST: '99' } });
   });
+  it('RN-FIS-02: o CST do PIS/COFINS sem grupo no cálculo vem do parâmetro (T-0152): 49 sai Outr zerado, 07 sai NT; sem parâmetro continua 99', () => {
+    const r = montarNota({ pedido: pedidoBase(), situacao: { status: 'aprovado', itens: [{ sequencia: 1, quantidade: 20_000, quantidade_faturada: 0 }] }, ambiente: 'homologacao', calculo: [calc(1, { icms: { orig: '0', csosn: '102' }, pis: undefined, cofins: undefined })] });
+    if (!r.ok) throw new Error('nota');
+    const it1 = r.nota.itens[0]!;
+    const sem = itemParaEmissao(it1);
+    expect(sem).toEqual(itemParaEmissao(it1, {}));
+    expect(sem.ok && [sem.item.imposto.PIS, sem.item.imposto.COFINS]).toEqual([{ CST: '99', vBC: 0, aliquota: '0', valor: 0 }, { CST: '99', vBC: 0, aliquota: '0', valor: 0 }]);
+    const outr = itemParaEmissao(it1, { cstPisCofinsSimples: '49' });
+    expect(outr.ok && [outr.item.imposto.PIS, outr.item.imposto.COFINS]).toEqual([{ CST: '49', vBC: 0, aliquota: '0', valor: 0 }, { CST: '49', vBC: 0, aliquota: '0', valor: 0 }]);
+    const nt = itemParaEmissao(it1, { cstPisCofinsSimples: '07' });
+    expect(nt.ok && [nt.item.imposto.PIS, nt.item.imposto.COFINS]).toEqual([{ CST: '07' }, { CST: '07' }]);
+  });
+  it('RN-FIS-02: o parâmetro vale só para item sem grupo PIS/COFINS: o grupo do cálculo (CST 04) não é trocado', () => {
+    const r = montarNota({ pedido: pedidoBase(), situacao: { status: 'aprovado', itens: [{ sequencia: 1, quantidade: 20_000, quantidade_faturada: 0 }] }, ambiente: 'homologacao', calculo: [calc(1, { pis: { cst: '04' }, cofins: { cst: '04' } })] });
+    if (!r.ok) throw new Error('nota');
+    const x = itemParaEmissao(r.nota.itens[0]!, { cstPisCofinsSimples: '49' });
+    expect(x.ok && [x.item.imposto.PIS, x.item.imposto.COFINS]).toEqual([{ CST: '04' }, { CST: '04' }]);
+  });
   it('RF-FAT-01: PIS CST 03 (por quantidade) é violação; PIS CST 04 passa sem valor', () => {
     expect(campos(item({ pis: { cst: '03' } }))).toEqual(['itens.1.pis']);
     expect(item({ pis: { cst: '04' } }).ok).toBe(true);

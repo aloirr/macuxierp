@@ -387,7 +387,7 @@ describe('pedido a faturar: emitir nota parcial (RF-FAT-01)', () => {
     expect(mais('administrador')[0]!.ambiente).toEqual({ texto: 'Ambiente: Homologação, sem valor fiscal', tom: 'neutro' });
     expect(leituraDeclarada(`/v1/faturamento/pedidos-a-faturar/${ID}`)).toBeDefined();
     expect(leituraDeclarada(`/v1/faturamento/pedidos-a-faturar/${ID}/x`)).toBeUndefined();
-    expect(leituraDeclarada('/v1/cadastros/clientes')).toBeUndefined();
+    expect(leituraDeclarada('/v1/cadastros/produtos')).toBeUndefined();
   });
   it('os itens do diálogo trazem descrição (ou "Item n"), saldo em qtd4 e o texto pt-BR', () => {
     const detalhe = { id: ID, pedido_id: P, numero: 7, status: 'a_faturar', ambiente: 'homologacao', itens: [

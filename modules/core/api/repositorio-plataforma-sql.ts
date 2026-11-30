@@ -14,6 +14,8 @@ import {
   type FilialConfig,
   type FichaReceitaPlanaMascarada,
   type MotivoBloqueioCnpj,
+  type NotificacaoPublicar,
+  type NotificacaoPublicacao,
   type UsuarioConfigEditar,
   type UsuarioExcluido,
 } from '../contracts';
@@ -299,5 +301,39 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     // Lista fechada: a ação escolhe uma de três funções fixas (nada de SQL montado com o valor).
     const funcao = { inativar: 'empresa_usuario_inativar', reativar: 'empresa_usuario_reativar', excluir: 'empresa_usuario_excluir' }[p.acao];
     return usuario(tx, `SELECT plataforma.${funcao}($1::uuid, $2::uuid, $3) u`, [p.id, p.usuario, p.request_id]);
+  }
+
+  /** 0101: o banco conta as empresas que receberam; P0002 (empresa de destino inexistente) = 404. */
+  async publicarNotificacao(tx: Transacao, p: NotificacaoPublicar & { request_id: string }): Promise<number> {
+    try {
+      const l = await primeiraLinha<{ n: number }>(
+        tx,
+        'SELECT plataforma.notificacao_publicar($1::uuid, $2, $3, $4, $5, $6::uuid, $7) n',
+        [p.publicacao_id, p.tipo, p.titulo, p.texto, p.link, p.tenant_id, p.request_id],
+      );
+      return l.n;
+    } catch (e) {
+      throw sqlstate(e) === 'P0002' ? erros.naoEncontrado('Empresa') : e;
+    }
+  }
+
+  async retirarNotificacao(tx: Transacao, p: { publicacao_id: string; request_id: string }): Promise<number> {
+    const l = await primeiraLinha<{ n: number }>(tx, 'SELECT plataforma.notificacao_retirar($1::uuid, $2) n', [p.publicacao_id, p.request_id]);
+    return l.n;
+  }
+
+  /**
+   * `notificacoes_listar(p_cursor, p_limite)`: pede uma linha a mais para saber se há próxima página. O cursor é o texto opaco da coluna
+   * `cursor` do banco (0101, `<micros>.<publicacao_id>`): o próximo é o da linha de índice limite - 1, repassado sem decodificar.
+   */
+  async listarNotificacoes(tx: Transacao, p: { cursor?: string; limite: number }): Promise<{ itens: NotificacaoPublicacao[]; proximo_cursor: string | null }> {
+    const linhas = await tx.consultar<Omit<NotificacaoPublicacao, 'publicado_em'> & { publicado_em: Date; cursor: string }>(
+      `SELECT publicacao_id, tipo, titulo, texto, link, publicado_em, empresas::int AS empresas, retirada, cursor
+         FROM plataforma.notificacoes_listar($1, $2)`,
+      [p.cursor ?? null, p.limite + 1],
+    );
+    const itens = linhas.slice(0, p.limite).map(({ cursor: _c, ...l }) => ({ ...l, publicado_em: l.publicado_em.toISOString() }));
+    const proximo = linhas.length > p.limite ? (linhas[p.limite - 1]?.cursor ?? null) : null;
+    return { itens, proximo_cursor: proximo };
   }
 }

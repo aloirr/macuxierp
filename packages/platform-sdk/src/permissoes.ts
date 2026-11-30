@@ -6,14 +6,16 @@
 import { PERFIS, PERFIS_V1, type ModuloId, type Perfil } from './modulo';
 
 /**
- * Os 6 perfis da empresa na v1, em lista EXPLÍCITA (RN-CORE-09): um perfil novo em `PERFIS` não herda nenhum `.ver`
+ * Os 8 perfis da empresa na v1, em lista EXPLÍCITA (RN-CORE-09): um perfil novo em `PERFIS` não herda nenhum `.ver`
  * por padrão; cada ação dele entra aqui linha a linha. O analista de implantação fica fora (só consulta os cadastros).
  */
 const TODOS = PERFIS_V1;
 const ADM = ['administrador'] as const;
 const ADM_GERENTE = ['administrador', 'gerente'] as const;
 const CADASTRO = ['administrador', 'gerente', 'faturista'] as const;
-/** "Ver tudo" do doc 03: o vendedor vê só a própria carteira (filtro no módulo, testado lá). */
+/** ADR 0025 §4: o administrativo edita clientes e produtos, movimenta estoque, lança pedido manual e baixa título. */
+const CADASTRO_ADMINISTRATIVO = [...CADASTRO, 'administrativo'] as const;
+/** "Ver tudo" do doc 03: o vendedor vê só a própria carteira; supervisor e gerente, a própria equipe (RN-CORE-47; filtro no módulo). */
 const VER = TODOS;
 /** Consulta dos cadastros: "ver tudo" mais o analista de implantação (RN-CORE-09, "só os cadastros"). */
 const VER_CADASTROS = PERFIS;
@@ -31,19 +33,22 @@ export const PERMISSOES = {
   'core.auditoria.ver': ADM,
   'core.exportacao.pedir': ADM,
   'core.parametro.gerir': ADM,
+  // T-0153 (RN-CORE-50): todo usuário ativo vê os comunicados da própria empresa e marca como lido, inclusive o analista de implantação
+  'core.notificacao.ver': PERFIS,
   // cadastros (T-0007)
   'cadastros.ver': VER_CADASTROS,
   'cadastros.filial.editar': ADM,
-  'cadastros.cliente.editar': CADASTRO,
+  'cadastros.cliente.editar': CADASTRO_ADMINISTRATIVO,
   'cadastros.cliente.credito': ADM_GERENTE,
-  'cadastros.produto.editar': CADASTRO,
+  'cadastros.produto.editar': CADASTRO_ADMINISTRATIVO,
   'cadastros.preco.editar': ADM_GERENTE,
-  'cadastros.estoque.movimentar': CADASTRO,
+  'cadastros.estoque.movimentar': CADASTRO_ADMINISTRATIVO,
   'cadastros.estoque.negativo': ADM_GERENTE, // RN-CAD-07
   'cadastros.condicao_pagamento.editar': ADM_GERENTE,
   'cadastros.condicao_pagamento.desativar_recusadas': ADM, // RN-CAD-09
   'cadastros.vendedor.editar': ADM_GERENTE,
-  'cadastros.carteira.transferir': ADM_GERENTE,
+  // RN-CAD-21 (ADR 0025 §10, H5): supervisor e gerente só na própria equipe (RN-CORE-47, escopo no domain/API; fora, 403).
+  'cadastros.carteira.transferir': ['administrador', 'gerente', 'supervisor'],
   'cadastros.consulta.externa': CADASTRO,
   // ADR 0010, item 3 (RN-CORE-05): troca controlada do external_id
   'cadastros.external_id.trocar': ADM,
@@ -53,13 +58,13 @@ export const PERMISSOES = {
   // pedido, fiscal, faturamento e integração (F2 a F4; a matriz do doc 03 já fixa)
   'pedido.ver': VER,
   'pedido.pedido.aprovar': ADM_GERENTE,
-  'pedido.pedido.lancar': CADASTRO, // T-0013 §4.1: criar, editar e revalidar o pedido manual
+  'pedido.pedido.lancar': CADASTRO_ADMINISTRATIVO, // T-0013 §4.1: criar, editar e revalidar o pedido manual
   'pedido.pedido.cancelar': ADM_GERENTE, // T-0013 §4.1
   'fiscal.ver': VER,
   'fiscal.regra.editar': ['administrador', 'fiscal'],
   'faturamento.ver': VER,
   'faturamento.nota.emitir': ['administrador', 'faturista', 'fiscal'], // emitir, cancelar, CC-e, inutilizar
-  'faturamento.titulo.baixar': CADASTRO, // doc 03, matriz: administrador, gerente e faturista (RN-FAT-06)
+  'faturamento.titulo.baixar': CADASTRO_ADMINISTRATIVO, // doc 03, matriz: administrador, gerente e faturista (RN-FAT-06); administrativo pela ADR 0025 §4
   'faturamento.configurar': ADM, // bandeira da filial "faturamento real com NF-e simulada" (PUT /filiais/:id/configuracao; titulos.md): só o administrador
   'integracao-fdv.ver': ['administrador', 'gerente', 'leitura'], // T-0011: os perfis do manifesto do módulo; o monitor não é "ver tudo"
   // Parâmetros por seção, gravados pelo módulo dono (ADR 0026, T-0152): GET e PUT /v1/<módulo>/parametros/<seção>.

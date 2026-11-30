@@ -138,7 +138,7 @@ export interface RetornoDoLancamento {
 }
 
 /** O que mostrar depois do `POST /pedidos`: aprovado na hora, ou em análise com as pendências (RN-PED-03). */
-export function retornoDoLancamento(p: Pick<Pedido, 'numero' | 'status' | 'pendencias'>): RetornoDoLancamento {
-  if (p.status === 'aprovado') return { status: 'aprovado', titulo: `Pedido ${p.numero} aprovado`, pendencias: [] };
-  return { status: 'em_analise', titulo: `Pedido ${p.numero} em análise: há pendências para aprovar`, pendencias: linhasDePendencias(p.pendencias) };
+export function retornoDoLancamento(p: Pick<Pedido, 'numero' | 'numero_exibicao' | 'status' | 'pendencias'>): RetornoDoLancamento {
+  if (p.status === 'aprovado') return { status: 'aprovado', titulo: `Pedido ${p.numero_exibicao ?? p.numero} aprovado`, pendencias: [] };
+  return { status: 'em_analise', titulo: `Pedido ${p.numero_exibicao ?? p.numero} em análise: há pendências para aprovar`, pendencias: linhasDePendencias(p.pendencias) };
 }

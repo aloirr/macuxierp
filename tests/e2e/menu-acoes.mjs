@@ -21,7 +21,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { abasDaEmpresa, abrirNavegador, argumento, entrar, LARGURAS_PRINT, novoContexto, urlsDasTelas } from './apoio-e2e.mjs';
+import { abasDaEmpresa, abrirNavegador, argumento, entrar, LARGURAS_PRINT, novoContexto, urlsDasTelas, PORTAL } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -341,7 +341,7 @@ try {
         await p.waitForURL((x) => chegou(new URL(x).pathname));
         return p;
       };
-      const paginas = { bko: await sessao(dados.administrador, (c) => !c.startsWith('/login')), portal: await sessao(dados.superadmin, (c) => c === '/config') };
+      const paginas = { bko: await sessao(dados.administrador, (c) => !c.startsWith('/login')), portal: await sessao(dados.superadmin, (c) => c === PORTAL) };
       const visitar = async (p, url) => {
         await p.goto(`${BASE}${url}`, { waitUntil: 'load' });
         await p.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});

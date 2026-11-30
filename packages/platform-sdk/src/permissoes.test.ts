@@ -11,9 +11,10 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     }
   });
 
-  it('clientes e produtos: administrador, gerente e faturista; preços e crédito: administrador e gerente', () => {
-    expect(quem('cadastros.cliente.editar')).toEqual(['administrador', 'gerente', 'faturista']);
-    expect(quem('cadastros.produto.editar')).toEqual(['administrador', 'gerente', 'faturista']);
+  it('clientes e produtos: administrador, gerente, faturista e administrativo (ADR 0025 §4); preços e crédito: administrador e gerente', () => {
+    expect(quem('cadastros.cliente.editar')).toEqual(['administrador', 'gerente', 'faturista', 'administrativo']);
+    expect(quem('cadastros.produto.editar')).toEqual(['administrador', 'gerente', 'faturista', 'administrativo']);
+    expect(quem('cadastros.estoque.movimentar')).toEqual(['administrador', 'gerente', 'faturista', 'administrativo']);
     expect(quem('cadastros.preco.editar')).toEqual(['administrador', 'gerente']);
     expect(quem('cadastros.cliente.credito')).toEqual(['administrador', 'gerente']);
   });
@@ -21,7 +22,7 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
   it('carga de CSV (T-0026, D8; T-0058): administrador e gerente; o arquivo de filial ainda pede cadastros.filial.editar', () => {
     expect(quem('cadastros.carga.executar')).toEqual(['administrador', 'gerente']);
     expect(pode('gerente', 'cadastros.carga.executar') && !pode('gerente', 'cadastros.filial.editar')).toBe(true);
-    for (const p of ['analista_implantacao', 'faturista', 'fiscal', 'vendedor', 'leitura'] as const) expect(pode(p, 'cadastros.carga.executar')).toBe(false);
+    for (const p of ['analista_implantacao', 'supervisor', 'faturista', 'fiscal', 'administrativo', 'vendedor', 'leitura'] as const) expect(pode(p, 'cadastros.carga.executar')).toBe(false);
   });
 
   it('RN-CAD-07: saldo negativo só administrador e gerente', () => {
@@ -34,13 +35,13 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     expect(quem('faturamento.nota.emitir')).toEqual(['administrador', 'faturista', 'fiscal']);
   });
 
-  it('pedido manual (T-0013 §4.1): lançar com administrador, gerente e faturista; cancelar com administrador e gerente', () => {
-    expect(quem('pedido.pedido.lancar')).toEqual(['administrador', 'gerente', 'faturista']);
+  it('pedido manual (T-0013 §4.1, ADR 0025 §4): lançar com administrador, gerente, faturista e administrativo; cancelar com administrador e gerente', () => {
+    expect(quem('pedido.pedido.lancar')).toEqual(['administrador', 'gerente', 'faturista', 'administrativo']);
     expect(quem('pedido.pedido.cancelar')).toEqual(['administrador', 'gerente']);
   });
 
-  it('RN-FAT-06: baixar título com administrador, gerente e faturista (matriz do doc 03); fiscal, vendedor e leitura não', () => {
-    expect(quem('faturamento.titulo.baixar')).toEqual(['administrador', 'gerente', 'faturista']);
+  it('RN-FAT-06: baixar título com administrador, gerente, faturista e administrativo (matriz do doc 03, ADR 0025 §4); supervisor, fiscal, vendedor e leitura não', () => {
+    expect(quem('faturamento.titulo.baixar')).toEqual(['administrador', 'gerente', 'faturista', 'administrativo']);
     expect(moduloDaAcao('faturamento.titulo.baixar')).toBe('faturamento');
   });
 
@@ -60,10 +61,10 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
     expect(quem('cadastros.ver')).toEqual([...PERFIS]);
   });
 
-  it('RN-CORE-09: perfil fora dos 6 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
+  it('RN-CORE-09: perfil fora dos 8 da v1 (hoje só o analista de implantação) só tem as ações listadas para ele: comunicados (RN-CORE-50) e consulta dos cadastros (a carga saiu na T-0058); nada herdado de "ver tudo"', () => {
     const V1: readonly Perfil[] = PERFIS_V1;
     const EXPLICITAS: Partial<Record<Perfil, readonly Acao[]>> = {
-      analista_implantacao: ['cadastros.ver'],
+      analista_implantacao: ['core.notificacao.ver', 'cadastros.ver'],
     };
     const fora = PERFIS.filter((p) => !V1.includes(p));
     expect(fora.length).toBeGreaterThan(0);
@@ -72,6 +73,27 @@ describe('PERMISSOES (matriz do doc 03, D3)', () => {
       expect(EXPLICITAS[p], `perfil ${p} sem lista explícita de ações neste teste`).toBeDefined();
       expect(acoes).toEqual(EXPLICITAS[p]);
     }
+  });
+
+  it('RN-CORE-50 (T-0153): ver os comunicados da empresa e marcar como lido vale para todos os perfis, inclusive o analista de implantação', () => {
+    expect(quem('core.notificacao.ver')).toEqual([...PERFIS]);
+    expect(moduloDaAcao('core.notificacao.ver')).toBe('core');
+  });
+
+  it('RN-CAD-21 (ADR 0025 §10, H5): transferir carteira com administrador, gerente e supervisor; o escopo da equipe (RN-CORE-47) é do módulo', () => {
+    expect(quem('cadastros.carteira.transferir')).toEqual(['administrador', 'gerente', 'supervisor']);
+    for (const p of ['faturista', 'fiscal', 'vendedor', 'administrativo', 'leitura', 'analista_implantacao'] as const) expect(pode(p, 'cadastros.carteira.transferir')).toBe(false);
+  });
+
+  it('ADR 0025 §4 (RN-CORE-01, RN-CORE-47): supervisor vê (escopo da equipe no módulo) e transfere carteira na equipe; administrativo vê e opera cadastro, pedido manual e título', () => {
+    const acoesDe = (p: Perfil) => (Object.keys(PERMISSOES) as Acao[]).filter((a) => pode(p, a));
+    expect(acoesDe('supervisor')).toEqual(['core.empresa.ver', 'core.perfil.ver', 'core.notificacao.ver', 'cadastros.ver', 'cadastros.carteira.transferir', 'pedido.ver', 'fiscal.ver', 'faturamento.ver']);
+    expect(acoesDe('administrativo')).toEqual([
+      'core.empresa.ver', 'core.perfil.ver', 'core.notificacao.ver', 'cadastros.ver', 'cadastros.cliente.editar', 'cadastros.produto.editar', 'cadastros.estoque.movimentar',
+      'pedido.ver', 'pedido.pedido.lancar', 'fiscal.ver', 'faturamento.ver', 'faturamento.titulo.baixar',
+    ]);
+    expect(ROTULOS_PERFIL.supervisor).toBe('Supervisor');
+    expect(ROTULOS_PERFIL.administrativo).toBe('Administrativo');
   });
 
   it('RN-CORE-01: todo perfil tem rótulo para pessoas', () => {

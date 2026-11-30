@@ -8,17 +8,17 @@ import { randomUUID } from 'node:crypto';
 import { erros, type DadosAuditoria, type Perfil, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento } from '@macuxierp/cadastros/contracts';
 import {
-  ClienteRetrato, Pedido, ProdutoRetrato,
+  ClienteRetrato, ParametrosVendasEPedido, Pedido, ProdutoRetrato,
   type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type PedidoFdvEntrada,
   type PedidoManualEntrada, type Pendencia, type PendenciaDetalhada, type ProdutoParaPedido, type RecusarEntrada, type ResultadoRecebimentoFdv,
   type StatusPedido,
 } from '../contracts';
 import {
-  avaliarPedidoDetalhado, avaliarPrazo, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, possiveis, totalItem, totalPedido, TEXTO_PRAZO, travaCliente,
+  avaliarPedidoDetalhado, avaliarPrazo, regravarRetratoHierarquia, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, totalPedido, TEXTO_PRAZO, travaCliente,
   validarTransicao, verificarFracaoDosItens, verificarItens, violacao, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
-import type { Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos } from './portas';
+import type { Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
 import { dataNoFuso, erroTransicao, exigir } from './util';
 
 type Ator = { tipo: 'usuario'; id: string; perfil: Perfil } | { tipo: 'sistema' };
@@ -154,6 +154,19 @@ export function criarServico(deps: Dependencias) {
     numero: p.numero, origem: p.origem, status: p.status, filial_id: p.filial_id, cliente_id: p.cliente_id, total_centavos: p.total_centavos, itens: p.itens.length,
   });
 
+  /**
+   * RN-CAD-22: supervisor e gerente do vendedor no momento (`agora`), pela porta do core. O pedido guarda o id do
+   * `cadastros.vendedor`; a hierarquia é do usuário dele. Sem a porta ligada, sem vendedor ou sem usuário: trio nulo.
+   */
+  const retratoDaHierarquia = async (tx: Transacao, fx: Efeitos, vendedorId: string | null): Promise<RetratoHierarquia> => {
+    const vazio: RetratoHierarquia = { supervisor_id: null, gerente_id: null, hierarquia_em: null };
+    if (!deps.hierarquia || vendedorId === null || !deps.cadastros.usuarioDoVendedor) return vazio;
+    const usuarioId = await deps.cadastros.usuarioDoVendedor(tx, vendedorId);
+    if (usuarioId === null) return vazio;
+    const h = await deps.hierarquia.hierarquiaDe(usuarioId);
+    return { supervisor_id: h?.supervisor_id ?? null, gerente_id: h?.gerente_id ?? null, hierarquia_em: fx.agora.toISOString() };
+  };
+
   const detalhar = async (tx: Transacao, repo: RepoPedidos, p: PedidoGravado): Promise<Pedido> => {
     const [historico, decisao] = await Promise.all([repo.historico(p.id), repo.decisao(p.id)]);
     // Os valores esperado e informado não são gravados: no pedido em análise, a tela os recebe da avaliação de agora,
@@ -165,8 +178,11 @@ export function criarServico(deps: Dependencias) {
       const v = valores.get(chavePendencia(x));
       return { ...x, esperado: v?.esperado ?? null, informado: v?.informado ?? null };
     });
+    const { prefixo } = ParametrosVendasEPedido.pick({ prefixo: true }).catch({ prefixo: '' }).parse(await repo.lerParametrosVendas());
     return Pedido.parse({
       ...p,
+      // RN-PED-08: o prefixo só enfeita a exibição; sem prefixo gravado o campo nem sai (resposta de hoje).
+      ...(prefixo ? { numero_exibicao: numeroParaExibicao(p.numero, prefixo) } : {}),
       pedido_uuid: p.origem === 'fdv' ? p.external_id : null,
       itens: p.itens,
       pendencias,
@@ -315,13 +331,16 @@ export function criarServico(deps: Dependencias) {
     const av = await avaliar(tx, repo, cad, { pedido_id: null, emitido_em: emitido, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens });
     const id = randomUUID();
     const numero = await repo.proximoNumero();
+    const vendedorManual = entrada.vendedor_id ?? cliente.vendedor_id;
+    const retrato = regravarRetratoHierarquia({ momento: 'criacao' }) ? await retratoDaHierarquia(tx, fx, vendedorManual) : null;
     const novo: NovoPedido = {
       id,
       origem: 'bko',
       external_id: entrada.external_id ?? null,
       filial_id: entrada.filial_id,
       cliente_id: entrada.cliente_id,
-      vendedor_id: entrada.vendedor_id ?? cliente.vendedor_id,
+      vendedor_id: vendedorManual,
+      ...retrato,
       condicao_pagamento_id: entrada.condicao_pagamento_id,
       a_vista: foraDoCredito(cad.condicao),
       tabela_preco_id: av.tabela_preco_id,
@@ -369,10 +388,13 @@ export function criarServico(deps: Dependencias) {
     const { cliente } = cad;
 
     const av = await avaliar(tx, repo, cad, { pedido_id: id, emitido_em: p.emitido_em, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens });
+    const vendedorNovo = entrada.vendedor_id ?? cliente.vendedor_id;
+    const trocou = regravarRetratoHierarquia({ momento: 'troca_vendedor', status: p.status, vendedor_anterior: p.vendedor_id, vendedor_novo: vendedorNovo });
     await repo.atualizarCabecalho(id, {
       filial_id: entrada.filial_id,
       cliente_id: entrada.cliente_id,
-      vendedor_id: entrada.vendedor_id ?? cliente.vendedor_id,
+      vendedor_id: vendedorNovo,
+      ...(trocou ? { retrato_hierarquia: await retratoDaHierarquia(tx, fx, vendedorNovo) } : {}),
       condicao_pagamento_id: entrada.condicao_pagamento_id,
       a_vista: foraDoCredito(cad.condicao),
       tabela_preco_id: av.tabela_preco_id,
@@ -508,6 +530,8 @@ export function criarServico(deps: Dependencias) {
     if (aposTrava) return aposTrava;
     const id = randomUUID();
     const numero = await repo.proximoNumero();
+    // RN-CAD-22: o "momento" do FDV é a chegada ao ERP (`fx.agora`), não a emissão no aparelho.
+    const retratoFdv = regravarRetratoHierarquia({ momento: 'recebimento_fdv' }) ? await retratoDaHierarquia(tx, fx, entrada.vendedor_id) : null;
     const novo: NovoPedido = {
       id,
       origem: 'fdv',
@@ -515,6 +539,7 @@ export function criarServico(deps: Dependencias) {
       filial_id: entrada.filial_id,
       cliente_id: entrada.cliente_id,
       vendedor_id: entrada.vendedor_id,
+      ...retratoFdv,
       condicao_pagamento_id: entrada.condicao_pagamento_id,
       a_vista: foraDoCredito(cad.condicao),
       tabela_preco_id: null,
