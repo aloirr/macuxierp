@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
+import { PERFIS, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
 import { COLUNAS_USUARIOS, VAZIO_COLUNA, gerenteDaColuna, linhaUsuario, opcoesDePerfil, opcoesDePerfilHierarquia, paginaUsuarios } from './listas';
 import {
@@ -14,7 +14,7 @@ import {
   tituloTransferirCarteira,
 } from './hierarquia';
 import { superioresAceitos } from '../domain/hierarquia';
-import { PERFIS_HIERARQUIA, type PerfilHierarquia, type Usuario } from '../contracts';
+import { type Perfil, type Usuario } from '../contracts';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const SUP = { id: '22222222-2222-4222-8222-222222222222', nome: 'Sara Supervisora', external_id: null };
@@ -42,7 +42,7 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     expect(rotuloPerfil('administrativo')).toBe('Administrativo');
     expect(rotuloPerfil('vendedor')).toBe('Vendedor');
     expect(rotuloPerfil('desconhecido')).toBe('desconhecido');
-    for (const p of PERFIS_HIERARQUIA) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
+    for (const p of PERFIS) expect(rotuloPerfil(p)).toBe(ROTULOS_PERFIL[p]);
     expect(rotuloPerfil('analista_implantacao')).toBe('Analista de implantação');
     expect(opcoesDePerfil().map((o) => o.rotulo)).toEqual(expect.arrayContaining(['Supervisor', 'Administrativo']));
     // Fonte única: o nome antigo é só alias da mesma função.
@@ -53,7 +53,7 @@ describe('T-0151: hierarquia de usuários no BKO (ADR 0025)', () => {
     expect(opcoesDeSuperior('vendedor').map((o) => o.valor)).toEqual(['supervisor', 'gerente']);
     expect(opcoesDeSuperior('vendedor').map((o) => o.rotulo)).toEqual(['Supervisor', 'Gerente']);
     expect(opcoesDeSuperior('supervisor').map((o) => o.valor)).toEqual(['gerente']);
-    for (const p of PERFIS_HIERARQUIA) expect(opcoesDeSuperior(p).map((o) => o.valor)).toEqual(superioresAceitos(p as PerfilHierarquia));
+    for (const p of PERFIS) expect(opcoesDeSuperior(p).map((o) => o.valor)).toEqual(superioresAceitos(p as Perfil));
     expect(opcoesDeSuperior('gerente')).toEqual([]);
     expect(opcoesDeSuperior('administrador')).toEqual([]);
     expect(opcoesDeSuperior('perfil_que_nao_existe')).toEqual([]);

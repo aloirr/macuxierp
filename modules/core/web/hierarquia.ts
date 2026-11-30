@@ -3,21 +3,21 @@
  * janela "Transferir carteira" (RN-CAD-21, só os textos que o `apps/web` importa; o resto da tela é dele) e funções puras que o `apps/web` consome. Sem regra nova: a regra é a de
  * `../domain/hierarquia` (RN-CORE-43/45/46); a API revalida e o banco defende.
  */
-import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
-import { NIVEL_HIERARQUIA, PERFIS_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type PerfilHierarquia, type ResumoUsuario } from '../contracts';
+import { PERFIS, ROTULOS_PERFIL, type Perfil } from '@macuxierp/platform-sdk';
+import { NIVEL_HIERARQUIA, PERFIS_SEM_ACESSO_PERMITIDO, type ResumoUsuario } from '../contracts';
 import { superioresAceitos } from '../domain/hierarquia';
 
 /** Rótulo do perfil para pessoas, sempre do `ROTULOS_PERFIL` do SDK (fonte única, inclui supervisor e administrativo); o perfil desconhecido sai como veio (nunca quebra a lista). */
 export const rotuloPerfil = (perfil: string): string => (ROTULOS_PERFIL as Readonly<Record<string, string>>)[perfil] ?? perfil;
 
-const ehPerfil = (perfil: string): perfil is PerfilHierarquia => (PERFIS_HIERARQUIA as readonly string[]).includes(perfil);
+const ehPerfil = (perfil: string): perfil is Perfil => (PERFIS as readonly string[]).includes(perfil);
 
 /**
  * RN-CORE-43: perfis aceitos como superior imediato do perfil dado, do menor para o maior nível (a regra é a do domain:
  * vendedor aceita supervisor ou gerente; supervisor aceita gerente; os demais não têm superior).
  * A tela filtra a lista de candidatos por estes perfis (`GET /v1/core/usuarios?perfil=`); a API revalida.
  */
-export function opcoesDeSuperior(perfil: string): readonly { valor: PerfilHierarquia; rotulo: string }[] {
+export function opcoesDeSuperior(perfil: string): readonly { valor: Perfil; rotulo: string }[] {
   if (!ehPerfil(perfil)) return [];
   return superioresAceitos(perfil).map((valor) => ({ valor, rotulo: rotuloPerfil(valor) }));
 }
