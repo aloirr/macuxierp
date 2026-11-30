@@ -35,3 +35,4 @@
 2026-11-30 — T-0153 — RN-CORE-48 a 51 no doc 03; tarefa em teste; quadro com os PRs no main e o lote de 🟡
 2026-11-30 — T-0143 e T-0145b — em teste: T-0143 no main (#1179, #1208, #1214, #1198, #1227, #1229) e T-0145b (#1149, #1162, #1163, #1181); C1 conferido sem correção; lote: constante copiar no SDK
 2026-11-30 — T-0151 — fechamento: tarefa em teste com H6, PRs por dono e pendências; linha no quadro
+2026-11-30 — T-0143 — lote do fim do dia no main (#1235, #1240, #1242, #1246, #1247, #1248, #1254, #1261): caminho copiar no SDK, rótulos da auditoria e confirmação de senha recusada auditada (0105)
