@@ -143,9 +143,11 @@ function varrer(): Varredura {
  * Chamada nova com caminho não literal: classifique aqui e garanta que a fonte dela entra em `GETS_ESTRUTURADOS`.
  */
 const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
-  'apps/web/src/components/descritor/lista-generica.tsx :: `${caminhoDaFonte(f.fonte)}?limite=200`': 'fonte dos filtros da lista (TelaLista.filtrosTela[].fonte)',
+  // T-0151: as fontes passam por urlDaFonte (lib/descritor/fontes.ts: caminhoDaFonte + `limite`, aceita consulta como `?perfil=`).
+  'apps/web/src/components/descritor/lista-generica.tsx :: urlDaFonte(f.fonte)': 'fonte dos filtros da lista (TelaLista.filtrosTela[].fonte)',
   'apps/web/src/components/descritor/lista-generica.tsx :: tela.pagina.api': 'lista da tela (TelaLista.pagina.api)',
-  'apps/web/src/components/descritor/tela-generica.tsx :: `${caminhoDaFonte(fonte)}?limite=200`': 'fontes do formulário (campos[].fonte e itens.fonte)',
+  'apps/web/src/components/descritor/tela-generica.tsx :: urlDaFonte(fonte)': 'fontes do formulário (campos[].fonte e itens.fonte)',
+  'apps/web/src/components/usuarios/janela-do-usuario.tsx :: urlDaFonte(fonte)': 'fontes da janela do usuário (campos[].fonte do formulário de usuário, T-0151)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.api(id)': 'detalhe (TelaDetalhe.api)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.edicao.ler(id)': 'registro da edição (TelaFormulario.edicao.ler, v0.3.28)',
   'apps/web/src/components/descritor/tela-generica.tsx :: tela.motivosApi': 'catálogo de motivos (TelaDetalhe.motivosApi)',

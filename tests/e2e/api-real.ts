@@ -10,7 +10,8 @@
  *   administrador nas duas filiais e vendedor só na Matriz;
  * - loja-b "Distribuidora Monte Roraima Ltda": só cadastros; filial "Loja Boa Vista"; administrador;
  * - estoque (T-0123): em A, o produto "Refrigerante 2L" com saldo 1.250 UN na Matriz Manaus (entrada pela API); B sem saldo;
- * - equipe e carteira (T-0123, lote B): em A, o vendedor "V01 Vendedor Rio Negro" (Matriz) com o cliente "Mercado Sol Ltda" na carteira.
+ * - hierarquia e carteira (T-0151, ADR 0025): em A, os usuários sem acesso "Gerente Rio Negro" ← "Supervisor Rio Negro" ←
+ *   "Vendedor Rio Negro" (Matriz, com o cliente "Mercado Sol Ltda" na carteira) e "Vendedora Parintins" (Filial Parintins, sem clientes).
  */
 import { writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -41,10 +42,20 @@ if (prod.statusCode !== 201) throw new Error(`produto: ${prod.statusCode} ${prod
 const mov = await api.chamar('A', 'POST', '/v1/cadastros/estoque/movimentos', { filial_id: fA1, produto_id: prod.json().id, tipo: 'entrada', quantidade: 1250_0000, motivo: 'Saldo inicial e2e' });
 if (mov.statusCode !== 201) throw new Error(`movimento de estoque: ${mov.statusCode} ${mov.body}`);
 
-// Equipe e carteira (T-0123, lote B): a carteira de origem precisa de um cliente para a transferência pela tela (D7).
-const vend = await api.chamar('A', 'POST', '/v1/cadastros/vendedores', { codigo: 'V01', nome: 'Vendedor Rio Negro', filial_id: fA1 });
-if (vend.statusCode !== 201) throw new Error(`vendedor: ${vend.statusCode} ${vend.body}`);
-const cli = await api.chamar('A', 'POST', '/v1/cadastros/clientes', clienteValido(fA1, { razao_social: 'Mercado Sol Ltda', vendedor_id: vend.json().id }));
+// Hierarquia e carteira (T-0151, ADR 0025): vendedor, supervisor e gerente são usuários sem acesso (RN-CORE-46), ligados pelo
+// superior (RN-CORE-43); o vendedor de origem tem um cliente para a transferência pela janela do usuário (RN-CAD-21).
+const HIERARQUIA = { gerente: 'Gerente Rio Negro', supervisor: 'Supervisor Rio Negro', vendedor: 'Vendedor Rio Negro', vendedora: 'Vendedora Parintins', cliente: 'Mercado Sol Ltda' };
+async function usuarioSemAcesso(nome: string, perfil: 'gerente' | 'supervisor' | 'vendedor', superior_id: string | null, filial: string): Promise<string> {
+  const r = await api.chamar('A', 'POST', '/v1/core/usuarios', { nome, perfil, filial_ids: [filial], acessa_sistema: false, superior_id });
+  if (r.statusCode !== 201) throw new Error(`usuário ${perfil}: ${r.statusCode} ${r.body}`);
+  return r.json().id as string;
+}
+const gerenteId = await usuarioSemAcesso(HIERARQUIA.gerente, 'gerente', null, fA1);
+const supervisorId = await usuarioSemAcesso(HIERARQUIA.supervisor, 'supervisor', gerenteId, fA1);
+const vendedorId = await usuarioSemAcesso(HIERARQUIA.vendedor, 'vendedor', supervisorId, fA1);
+const vendedoraId = await usuarioSemAcesso(HIERARQUIA.vendedora, 'vendedor', supervisorId, fA2);
+// O vendedor do cliente é o usuário vendedor (a projeção do cadastros tem o mesmo UUID, ADR 0025 §1.3).
+const cli = await api.chamar('A', 'POST', '/v1/cadastros/clientes', clienteValido(fA1, { razao_social: HIERARQUIA.cliente, nome_fantasia: HIERARQUIA.cliente, vendedor_id: vendedorId }));
 if (cli.statusCode !== 201) throw new Error(`cliente: ${cli.statusCode} ${cli.body}`);
 
 const senha = `e2e-${randomUUID()}`;
@@ -59,7 +70,10 @@ for (const u of usuarios) {
 }
 
 await api.app.listen({ port: PORTA, host: '127.0.0.1' });
-const pronto = { url: `http://127.0.0.1:${PORTA}`, senha, empresas: EMPRESAS, usuarios: usuarios.map((u) => ({ empresa: EMPRESAS[u.k].slug, email: u.email, perfil: u.perfil })) };
+const pronto = {
+  url: `http://127.0.0.1:${PORTA}`, senha, empresas: EMPRESAS, usuarios: usuarios.map((u) => ({ empresa: EMPRESAS[u.k].slug, email: u.email, perfil: u.perfil })),
+  hierarquia: { ...HIERARQUIA, vendedorId, vendedoraId },
+};
 if (PRONTO) writeFileSync(PRONTO, JSON.stringify(pronto));
 console.error(`[api-real] ouvindo em ${pronto.url} (banco ${api.b.nome})`);
 

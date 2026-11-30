@@ -7,8 +7,10 @@
  *
  * v0.3.28: o login fica na raiz ("/" sem sessão, #886); o menu de Cadastros tem só as telas prontas. v0.3.32 (T-0123, lote A):
  * Estoque e Tabelas oficiais (NCM, CEST, CFOP e Municípios do IBGE) entram no menu, só leitura, com a lista, a busca e os filtros
- * (UF no IBGE) provados contra a API real. Lote B: Condições de pagamento (lista, nova e edição com as parcelas "30/60/90") e Equipe e
- * carteira (lista, novo e edição de vendedor, transferência da carteira) também entram; nenhum item do cadastros fica oculto. A lista de Usuários mostra só os usuários do tenant, com o botão "Ações" em cada linha. Colunas, filtros, CSV e custo por perfil das listas
+ * (UF no IBGE) provados contra a API real. Lote B: Condições de pagamento (lista, nova e edição com as parcelas "30/60/90") também entra.
+ * T-0151 (ADR 0025): a tela "Equipe e carteira" saiu do menu; o vendedor é usuário (Acesso › Usuários) com o supervisor como superior e
+ * o gerente herdado, a carteira fica na aba Carteira da janela do usuário e o "Transferir carteira" no Ações ▾ da linha do vendedor
+ * (RN-CORE-43, RN-CORE-45, RN-CAD-21). A lista de Usuários mostra só os usuários do tenant, com o botão "Ações" em cada linha. Colunas, filtros, CSV e custo por perfil das listas
  * estão provados contra a API em tests/integracao/web/listas-bko.db.test.ts; aqui fica o que a tela mostra de cada tenant:
  * empresa, filiais, menu, usuários e licenças, e o "não encontrada" por licença e por perfil.
  *
@@ -41,15 +43,19 @@ const ADM_B = usuario('loja-b', 'administrador');
 const EMPRESA_A = dados.empresas.A.nome;
 const EMPRESA_B = dados.empresas.B.nome;
 /** Ordem do manifesto do cadastros (`web.menus`), sem os ocultos. */
-const MENU_CADASTROS = ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Equipe e carteira', 'Filiais', 'Tabelas oficiais'];
+const MENU_CADASTROS = ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Filiais', 'Tabelas oficiais'];
 /** Itens cujo título da página é o próprio rótulo do menu (Tabelas oficiais abre na seção NCM, passo próprio). */
 const LISTAS_DO_MENU = MENU_CADASTROS.filter((r) => r !== 'Tabelas oficiais');
-/** Decisão do PO (v0.3.28): sem tela pronta, fora do menu. Na T-0123 (lotes A e B) todos os itens do cadastros ganharam tela. */
-const OCULTOS_CADASTROS = [];
+/** Fora do menu: a "Equipe e carteira" deixou de existir na T-0151 (ADR 0025; a carteira vive na janela do usuário). */
+const OCULTOS_CADASTROS = ['Equipe e carteira'];
 /** Massa do api-real.ts: saldo de 1.250 UN do produto "Refrigerante 2L" na Matriz Manaus do tenant A. */
 const PRODUTO_ESTOQUE = 'Refrigerante 2L';
-/** Massa do api-real.ts: vendedor V01 com o cliente "Mercado Sol Ltda" na carteira (Matriz Manaus do tenant A). */
-const VENDEDOR_ORIGEM = 'Vendedor Rio Negro';
+/** Massa do api-real.ts (T-0151): hierarquia do tenant A, todos usuários sem acesso ao sistema (RN-CORE-46). */
+const HIERARQUIA = dados.hierarquia;
+/** O vendedor de origem tem o cliente "Mercado Sol Ltda" na carteira; a vendedora de destino começa sem clientes. */
+const VENDEDOR_ORIGEM = HIERARQUIA.vendedor;
+const VENDEDORA_DESTINO = HIERARQUIA.vendedora;
+const CLIENTE_DA_CARTEIRA = HIERARQUIA.cliente;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 /** A tela de login (na raiz desde a v0.3.27) está na tela: URL "/" e o botão Entrar. */
 async function exigirLogin() {
@@ -111,21 +117,7 @@ async function abrirSecao(titulo, caminho) {
 const linhaCom = (texto) => p.locator('main tbody tr', { hasText: texto });
 /** Texto visível da linha, com as células separadas por espaço. */
 const textoDaLinha = async (texto) => (await linhaCom(texto).first().innerText()).replace(/\s+/g, ' ').trim();
-/** Escolhe a opção de um seletor do formulário pelo rótulo (cadastro lido da API: filial, vendedor). */
-async function escolher(campo, rotulo) {
-  const valor = await p.locator(`#campo-${campo} option`, { hasText: rotulo }).first().getAttribute('value');
-  exigir(valor, `opção "${rotulo}" ausente em ${campo}`);
-  await p.locator(`#campo-${campo}`).selectOption(valor);
-}
-/** Envia o formulário e espera voltar à lista (o formulário genérico volta à lista depois do 201 ou do 200). */
-async function salvarEVoltar(botao, lista) {
-  await p.getByRole('button', { name: botao, exact: true }).click();
-  await p.waitForURL((u) => new URL(u).pathname === lista, { timeout: 30_000 }).catch(async () => {
-    throw new Error(`não voltou à lista: ${(await textoMain()).slice(0, 200)}`);
-  });
-  await p.locator('main table').first().waitFor();
-}
-/** UUID inteiro (o `?editar=<id>` e o `?de=<id>` da URL). */
+/** UUID inteiro (o `?editar=<id>` da URL). */
 const UUID_INTEIRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
  * Janela do cadastro (T-0147): abre sobre a lista, na mesma rota, com o estado na URL; o título é o nome acessível do diálogo.
@@ -343,63 +335,73 @@ try {
     await print(p, '04g-condicoes-lista.png');
   });
 
-  await passo('tenant A: Equipe e carteira (lote B) cria a vendedora V02 na Filial Parintins; a lista mostra a filial pelo nome', async () => {
-    await p.goto(`${BASE}/cadastros/equipe`);
-    await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
+  await passo('tenant A (T-0151): a lista de Usuários mostra o vendedor sem acesso com o supervisor e o gerente herdado (RN-CORE-43, 45, 46)', async () => {
+    await p.goto(`${BASE}/core/usuarios`);
+    await p.getByRole('heading', { level: 1, name: 'Usuários' }).waitFor();
     await linhaCom(VENDEDOR_ORIGEM).first().waitFor();
-    // T-0147: "+ Novo" com esse texto exato no rodapé; a equipe segue como página (sem janela).
-    await p.locator('main').getByRole('link', { name: '+ Novo', exact: true }).click();
-    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/equipe/novo');
-    await p.locator('#campo-codigo').fill('V02');
-    await p.locator('#campo-nome').fill('Vendedora Parintins');
-    await escolher('filial_id', 'Filial Parintins');
-    await salvarEVoltar('Salvar vendedor', '/cadastros/equipe');
-    const linha = await textoDaLinha('V02');
-    exigir(linha.includes('Vendedora Parintins') && linha.includes('Filial Parintins') && !UUID.test(linha), `linha da vendedora: ${linha}`);
+    const linha = await textoDaLinha(VENDEDOR_ORIGEM);
+    exigir(linha.includes(HIERARQUIA.supervisor) && linha.includes(HIERARQUIA.gerente) && !UUID.test(linha), `linha do vendedor: ${linha}`);
+    const sup = await textoDaLinha(HIERARQUIA.supervisor);
+    exigir(sup.includes(HIERARQUIA.gerente), `linha do supervisor: ${sup}`);
+    await print(p, '04h-usuarios-hierarquia.png');
   });
 
-  await passo('tenant A: Equipe e carteira, a edição da V02 grava o nome novo (PATCH) e o filtro da filial vai à API', async () => {
-    await linhaCom('V02').first().getByRole('button', { name: 'Editar', exact: true }).click(); // "Editar" à vista na linha (T-0147)
-    await p.waitForURL((u) => /^\/cadastros\/equipe\/[0-9a-f-]{36}$/.test(new URL(u).pathname));
-    await p.locator('#campo-nome').waitFor();
-    exigir((await p.locator('#campo-nome').inputValue()) === 'Vendedora Parintins', 'nome não veio na edição');
-    await p.locator('#campo-nome').fill('Vendedora Parintins Centro');
-    await salvarEVoltar('Salvar alterações', '/cadastros/equipe');
-    exigir((await textoDaLinha('V02')).includes('Vendedora Parintins Centro'), 'o nome editado não voltou na lista');
-    await filtrar('filial_id', await valorDaOpcao('filial_id', 'Filial Parintins'));
-    const linhas = await linhasDaLista();
-    exigir(linhas.length === 1 && linhas[0].includes('V02'), `filtro da Filial Parintins: ${JSON.stringify(linhas)}`);
-    await print(p, '04h-equipe-lista.png');
+  await passo('tenant A (T-0151): a janela do vendedor mostra o superior e o gerente herdado (só leitura) e a aba Carteira traz o cliente', async () => {
+    await p.goto(`${BASE}/core/usuarios?editar=${HIERARQUIA.vendedorId}`);
+    const janela = await esperarJanela(`Editar usuário · ${VENDEDOR_ORIGEM}`, (u) => u.searchParams.get('editar') === HIERARQUIA.vendedorId);
+    const superior = janela.locator('#campo-superior_id');
+    await superior.waitFor();
+    // os candidatos a superior chegam da API depois de abrir: espera o valor antes de conferir
+    await p.waitForFunction(() => document.querySelector('[role="dialog"] #campo-superior_id')?.value, null, { timeout: 30_000 }).catch(() => undefined);
+    const escolhido = await superior.evaluate((el) => el.selectedOptions[0]?.textContent ?? '');
+    exigir(escolhido.includes(HIERARQUIA.supervisor), `superior na janela: ${escolhido}`);
+    const gerente = ((await janela.getByTestId('gerente-herdado').textContent()) ?? '').trim();
+    exigir(gerente.includes(HIERARQUIA.gerente), `gerente herdado na janela: ${gerente}`);
+    await janela.getByRole('tab', { name: 'Carteira', exact: true }).click();
+    await janela.getByRole('region', { name: 'Clientes' }).getByText(CLIENTE_DA_CARTEIRA).first().waitFor({ timeout: 30_000 });
+    await print(p, '04i-usuario-carteira.png');
   });
 
-  await passo('tenant A: Transferir carteira (D7) leva o cliente da V01 para a V02; a segunda transferência acusa a carteira vazia', async () => {
-    await p.goto(`${BASE}/cadastros/equipe`);
-    await p.getByRole('heading', { level: 1, name: 'Equipe e carteira' }).waitFor();
-    // T-0147: "Transferir carteira" saiu do rodapé para o "Ações ▾" da linha do vendedor de origem, que já vem escolhido (?de=<id>).
+  await passo('tenant A (T-0151): "Transferir carteira" no Ações ▾ do vendedor leva o cliente para a vendedora da mesma equipe (RN-CAD-21)', async () => {
+    await p.goto(`${BASE}/core/usuarios`);
+    await p.getByRole('heading', { level: 1, name: 'Usuários' }).waitFor();
     await linhaCom(VENDEDOR_ORIGEM).first().getByRole('button', { name: /^Ações/ }).click();
     const item = p.getByRole('menuitem', { name: 'Transferir carteira', exact: true });
     await item.waitFor({ timeout: 30_000 }).catch(() => {
       throw new Error(`o "Ações ▾" da linha não abriu o menu com "Transferir carteira"; a página foi para ${p.url()}`);
     });
     await item.click();
-    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/equipe/transferir' && UUID_INTEIRO.test(new URL(u).searchParams.get('de') ?? ''));
-    await p.locator('#campo-de').waitFor();
-    const transferir = async () => {
-      await escolher('de', VENDEDOR_ORIGEM);
-      await escolher('para', 'Vendedora Parintins Centro');
-    };
-    await transferir();
-    await print(p, '04i-transferir-carteira.png');
-    await salvarEVoltar('Transferir carteira', '/cadastros/equipe');
-    await p.goto(`${BASE}/cadastros/equipe/transferir`);
-    await p.locator('#campo-de').waitFor();
-    await transferir();
-    await p.getByRole('button', { name: 'Transferir carteira', exact: true }).click();
-    const erro = p.locator('main [data-resultado-acao="erro"]');
-    await erro.waitFor({ timeout: 30_000 });
-    exigir(new URL(p.url()).pathname === '/cadastros/equipe/transferir', `saiu do formulário: ${p.url()}`);
-    const texto = (await erro.innerText()).replace(/\s+/g, ' ').trim();
-    exigir(texto.includes('Nenhum cliente para transferir'), `mensagem da carteira vazia: ${texto}`);
+    await p.waitForURL((u) => new URL(u).pathname === '/core/usuarios' && new URL(u).searchParams.get('transferir') === HIERARQUIA.vendedorId);
+    const janela = p.getByRole('dialog', { name: new RegExp(`^Transferir .*${VENDEDOR_ORIGEM}`) });
+    await janela.waitFor();
+    const destino = janela.locator('select[id$="-vendedor"]');
+    const opcao = destino.locator('option', { hasText: VENDEDORA_DESTINO }).first();
+    await opcao.waitFor({ state: 'attached', timeout: 30_000 });
+    const valor = await opcao.getAttribute('value');
+    exigir(valor, `opção "${VENDEDORA_DESTINO}" ausente no destino`);
+    await destino.selectOption(valor);
+    await print(p, '04j-transferir-carteira.png');
+    await janela.getByRole('button', { name: 'Transferir', exact: true }).click();
+    await janela.waitFor({ state: 'detached', timeout: 30_000 }).catch(async () => {
+      throw new Error(`a janela não fechou depois de "Transferir": ${((await janela.textContent()) ?? '').replace(/\s+/g, ' ').slice(0, 200)}`);
+    });
+    await p.locator('main').getByText('Carteira transferida.').first().waitFor();
+    // a carteira mudou de dono: a aba Carteira da vendedora traz o cliente; a do vendedor de origem fica sem ele
+    await p.goto(`${BASE}/core/usuarios?editar=${HIERARQUIA.vendedoraId}`);
+    const dela = await esperarJanela(`Editar usuário · ${VENDEDORA_DESTINO}`, (u) => u.searchParams.get('editar') === HIERARQUIA.vendedoraId);
+    await dela.getByRole('tab', { name: 'Carteira', exact: true }).click();
+    await dela.getByRole('region', { name: 'Clientes' }).getByText(CLIENTE_DA_CARTEIRA).first().waitFor({ timeout: 30_000 });
+    await p.goto(`${BASE}/core/usuarios?editar=${HIERARQUIA.vendedorId}`);
+    const dele = await esperarJanela(`Editar usuário · ${VENDEDOR_ORIGEM}`, (u) => u.searchParams.get('editar') === HIERARQUIA.vendedorId);
+    await dele.getByRole('tab', { name: 'Carteira', exact: true }).click();
+    const clientes = dele.getByRole('region', { name: 'Clientes' });
+    await clientes.locator('tbody tr').first().waitFor();
+    await p.waitForLoadState('networkidle').catch(() => undefined);
+    exigir(!((await clientes.textContent()) ?? '').includes(CLIENTE_DA_CARTEIRA), 'o cliente continuou na carteira de origem');
+  });
+
+  await passo('T-0151: a rota da antiga "Equipe e carteira" é "não encontrada"', async () => {
+    await exigirNaoEncontrada(await p.goto(`${BASE}/cadastros/equipe`));
   });
 
   await passo('tenant A: Usuários lista só os usuários de A (RLS na lista), cada linha com o botão "Ações" (T-0099), nada de B', async () => {

@@ -11,6 +11,30 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id/historico",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/cadastros/carteira/:id/resumo",
+      "area": "bko",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/cadastros/clientes",
       "area": "bko"
     },
@@ -175,21 +199,6 @@
     },
     {
       "metodo": "GET",
-      "caminho": "/v1/cadastros/vendedores/:id",
-      "area": "bko",
-      "origem": {
-        "tipo": "lista",
-        "de": "GET /v1/cadastros/vendedores",
-        "campo": "itens[0].id"
-      }
-    },
-    {
-      "metodo": "GET",
-      "caminho": "/v1/cadastros/vendedores/exportar",
-      "area": "bko"
-    },
-    {
-      "metodo": "GET",
       "caminho": "/v1/core/ambientes-fiscais",
       "area": "bko"
     },
@@ -248,7 +257,47 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/usuarios/:id",
+      "area": "bko",
+      "origem": {
+        "tipo": "lista",
+        "de": "GET /v1/core/usuarios",
+        "campo": "itens[0].id"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/core/usuarios/:id/historico-superior",
+      "area": "bko",
+      "origem": {
+        "tipo": "lista",
+        "de": "GET /v1/core/usuarios",
+        "campo": "itens[0].id"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/core/usuarios/:id/superiores-validos",
+      "area": "bko",
+      "origem": {
+        "tipo": "lista",
+        "de": "GET /v1/core/usuarios",
+        "campo": "itens[0].id"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/usuarios/exportar",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/core/usuarios/resumo",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/core/usuarios/resumo?perfil=supervisor",
       "area": "bko"
     },
     {
