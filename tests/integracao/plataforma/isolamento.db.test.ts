@@ -78,8 +78,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
   });
 
   it('T-0056/T-0086 (ADR 0013 §2): toda rota de CAMINHOS_INTEGRACAO_FDV_PLATAFORMA (Monitor, Reprocessar e Log inclusos) entra sozinha na matriz, pelo plugin real', () => {
-    // Caminhos e número lidos do SDK; o método de cada chave é o contrato do portal. O mapa aceita chave que o SDK ainda não
-    // tem (`ligacoes`, T-0131, entra com o #989), para compilar antes e depois; em troca, a execução cai se uma chave do SDK
+    // Caminhos e número lidos do SDK; o método de cada chave é o contrato do portal. A execução cai se uma chave do SDK
     // ficar sem método aqui, então nenhuma rota nova fica fora da matriz.
     const C = CAMINHOS_INTEGRACAO_FDV_PLATAFORMA;
     const METODO: Readonly<Record<string, MetodoPortal>> = {
@@ -95,28 +94,17 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
       ligacoes: 'GET', // T-0131 (RN-INF-13): a ligação ERP → Macuxi FDV no /config
       copiar: 'POST', // T-0143 (ADR 0024 §1.2): copiar a credencial do Macuxi FDV
     };
-    // Rota montada no plugin com caminho literal antes de a chave entrar no SDK: o caminho vem daqui e, quando a chave
-    // chegar, o do SDK tem de ser igual a este. `ligacoes` (T-0131) já está no SDK (#989). `copiar` (T-0143, ADR 0024 §1.2)
-    // entra pelo modules/integracao-fdv antes da chave `CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.copiar`; a pendente só conta
-    // quando o SDK a tem ou o plugin real a declara, para o teste ficar verde antes e depois do merge da rota.
-    const PENDENTE_NO_SDK: Readonly<Record<string, string>> = {
-      ligacoes: '/empresas/:id/integracao-fdv/ligacoes',
-      copiar: '/empresas/:id/integracao-fdv/credencial/copiar',
-    };
+    // `ligacoes` (T-0131, #989) e `copiar` (T-0143, ADR 0024 §1.2, #1235) já estão no SDK: chave e caminho vêm só dele.
     const doSdk = C as Readonly<Record<string, string>>;
-    for (const [k, c] of Object.entries(PENDENTE_NO_SDK)) if (k in doSdk) expect(doSdk[k], k).toBe(c);
     const declaradas = pluginsPlataforma(modulos).flatMap((pl) => pl.rotas.map((r) => `${r.metodo} ${r.caminho}`));
-    const pendentesMontadas = Object.entries(PENDENTE_NO_SDK)
-      .filter(([k, c]) => k in doSdk || declaradas.includes(`${METODO[k]} ${c}`))
-      .map(([k]) => k);
-    const chaves = [...new Set([...Object.keys(C), ...pendentesMontadas])];
-    const caminho = (k: string): string => doSdk[k] ?? PENDENTE_NO_SDK[k]!;
+    const chaves = Object.keys(C);
+    const caminho = (k: string): string => doSdk[k]!;
     expect(chaves.filter((k) => METODO[k] === undefined), 'chave do SDK sem método no mapa').toEqual([]);
-    // Chave do mapa fora do SDK só a pendente (montada ou não); qualquer outra é erro de digitação.
-    expect(Object.keys(METODO).filter((k) => !chaves.includes(k) && !(k in PENDENTE_NO_SDK))).toEqual([]);
+    // Chave do mapa fora do SDK é erro de digitação.
+    expect(Object.keys(METODO).filter((k) => !chaves.includes(k))).toEqual([]);
     const esperadas = chaves.map((k) => `${METODO[k]} ${caminho(k)}`).sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(Object.values(C).length);
-    expect(chaves).toEqual(expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes']));
+    expect(chaves).toEqual(expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'copiar']));
     expect(declaradas.filter((d) => d.includes('/integracao-fdv')).sort()).toEqual(esperadas);
     // cada uma está na matriz (rotasPortal), que alimenta os casos de JWT do tenant, CSRF e troca pendente abaixo
     const padrao = (c: string) => new RegExp(`^${PREFIXO_PLATAFORMA}${c.replace(/:[A-Za-z_]+/g, '[0-9a-f-]{36}')}$`);
