@@ -100,6 +100,8 @@ export interface RepoCatalogo {
 
 export interface RepoTabelasPreco extends RepoSimples<TabelaPreco, TabelaPrecoDados> {
   desmarcarPadrao(exceto: string | null): Promise<void>;
+  /** A tabela marcada como padrão (no máximo uma ativa por tenant), vigente ou não. */
+  padrao(): Promise<TabelaPreco | null>;
   itens(tabelaId: string, q: PrecoItemConsulta): Promise<Pagina<PrecoItemLista>>;
   /** Itens da tabela dos produtos nas filiais pedidas (preço vigente, RN-CAD-06). */
   itensDosProdutos(tabelaId: string, produtoIds: readonly string[], filialIds: readonly string[]): Promise<PrecoItem[]>;
@@ -292,7 +294,19 @@ export interface RepoChaves {
   existeId(tabela: TabelaChave, id: string): Promise<boolean>;
 }
 
+/**
+ * `cadastros.parametro` (0100, ADR 0026): valores gravados dos parâmetros novos, chave `<seção>.<campo>`, valor jsonb.
+ * Sem linha = o padrão do contrato (`.default()`); quem lê aplica o padrão.
+ */
+export interface RepoParametros {
+  /** Valores gravados da seção, por campo (sem o prefixo da seção). */
+  ler(secao: string): Promise<Record<string, unknown>>;
+  /** Grava o valor do campo (uma linha viva por chave: troca o valor se já existe). */
+  gravar(secao: string, campo: string, valor: unknown): Promise<void>;
+}
+
 export interface Repositorios {
+  parametros: RepoParametros;
   chaves: RepoChaves;
   filiais: RepoFiliais;
   clientes: RepoClientes;
