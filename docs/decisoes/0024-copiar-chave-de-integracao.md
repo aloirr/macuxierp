@@ -3,8 +3,8 @@
 - **Status:** Proposta (30/11/2026). Decisões do Alexandre já tomadas; vira Aceita com a RN-CORE-42 no doc 03.
 - **Data:** 30/11/2026, 15h40 (Manaus)
 - **Dono:** engenheiro-software
-- **Tarefa:** T-0143 (v0.3.36). Banco: migração 0095 (banco-dados). API: etapa 3 (`/entrada`) e etapa 4 (FDV).
-- **Origem:** decisões do Alexandre (30/11/2026, literais): "K1 sim"; por volta de 09h57, "K2 a / V1 b". K2 a = cifrar com a `MACUXIERP_CHAVE_INTEGRACAO` que já existe, com subchave por finalidade, sem segredo novo e sem mexer no `.env`. V1 b = entra na v0.3.36.
+- **Tarefa:** T-0143 (v0.3.39). Banco: migração 0095 (banco-dados). API: etapa 3 (`/entrada`) e etapa 4 (FDV).
+- **Origem:** decisões do Alexandre (30/11/2026, literais): "K1 sim"; por volta de 09h57, "K2 a / V1 b". K2 a = cifrar com a `MACUXIERP_CHAVE_INTEGRACAO` que já existe, com subchave por finalidade, sem segredo novo e sem mexer no `.env`. V1 b = entrava na v0.3.36; por ordem de 30/11, por volta de 15h15, a T-0143 passou para a v0.3.39.
 - **Altera:** a ADR 0014 §4 (a chave da `/entrada` deixa de ficar só como HMAC: ganha também o cifrado para a cópia) e a ADR 0013 §2 (a chave do FDV, já cifrada, passa a ser legível pelo portal, só pela função de copiar).
 - **Relacionadas:** ADR 0005 (cifra de campo), ADR 0012 (portal /config, perfis da T-0140-B), ADR 0003 (uma API por VM).
 
@@ -30,7 +30,7 @@ Há duas chaves:
 3. **`/entrada`:** coluna nova `chave_cifrada` em `cadastros.entrada_credencial`, cifrada com a subchave `entrada.credencial.copia@v1`. O HMAC continua sendo a única forma de autenticar; o cifrado serve só para a cópia.
 4. **FDV:** reaproveita a `integracao_fdv.credencial.chave_cifrada` que já existe, **sem coluna nova e sem recifrar**. Ela segue com a chave mestra crua (versão 1), porque o worker a abre assim (`apps/worker/src/credencial.ts`). Mover o FDV para a subchave exigiria recifrar todas as credenciais e mudar o worker na mesma versão; fica fora desta ADR.
 5. **Sem chave mestra no servidor** (`MACUXIERP_CHAVE_INTEGRACAO` ausente): copiar responde 503 `INDISPONIVEL`. Criar ou trocar a chave da `/entrada` continua funcionando (só com o pepper, como hoje), mas grava o cifrado nulo. Essa chave cai no 422 abaixo até a próxima troca com a chave mestra presente.
-6. **Chave criada antes da regra** (cifrado nulo): 422 `RN-CORE-42` com "Troque uma vez para poder copiar depois." (`erroChaveSemCopia` do SDK). Só acontece na `/entrada`; a credencial ativa do FDV sempre tem o cifrado.
+6. **Chave criada antes da regra** (cifrado nulo): 422 `RN-CORE-42` com "Troque uma vez para poder copiar depois." (`erroChaveSemCopia` do SDK). Só acontece na `/entrada`; a credencial ativa do FDV sempre tem o cifrado. O mesmo 422 vale para o cifrado que não abre com a chave mestra atual (a do servidor mudou) ou com versão de chave mestra desconhecida: só trocar resolve, e a transação desfaz a auditoria.
 7. **Trocar e revogar anulam o cifrado na mesma transação.** Na `/entrada`, trocar, revogar ou excluir (`deleted_at`) anulam. No FDV, trocar (`substituida_em`) anula. Antes, a substituída ficava com o cifrado; ninguém o lia (o worker só lê a ativa). A anulação é feita por gatilho na própria linha, para valer em todo caminho, inclusive no invólucro do rollback.
 
 ### 3. Confirmação da senha: a bandeira `confirmarSenha`
@@ -94,7 +94,7 @@ Tudo reexecutável, no padrão da 0071. Nomes e assinaturas fixos; o corpo é do
     - o invólucro de 5 argumentos grava com o cifrado nulo.
 
 ### 6. RN-CORE-42 (texto proposto para o doc 03, o gerente-projetos registra)
-> **RN-CORE-42** Copiar chave de integração (v0.3.36, T-0143, ADR 0024; Alexandre, 30/11/2026, literal: "K1 sim" e "K2 a / V1 b"). No /config, toda chave de integração (Sistema do cliente → ERP e ERP → Macuxi FDV) tem o botão "Copiar chave". Só o perfil Administração copia, e só depois de confirmar a própria senha. A senha errada não conta como falha de login. São no máximo 5 tentativas por pessoa a cada 15 min; passou disso, "Muitas tentativas" com o tempo de espera. A chave fica guardada cifrada com a chave do servidor, nunca aparece em log, endereço ou resposta guardada, e cada cópia fica na auditoria com quem e quando, sem o valor. Trocar ou revogar a chave apaga a cópia guardada da anterior na hora. Chave criada antes desta regra não tem cópia: "Troque uma vez para poder copiar depois.".
+> **RN-CORE-42** Copiar chave de integração (v0.3.39, T-0143, ADR 0024; Alexandre, 30/11/2026, literal: "K1 sim" e "K2 a / V1 b"). No /config, toda chave de integração (Sistema do cliente → ERP e ERP → Macuxi FDV) tem o botão "Copiar chave". Só o perfil Administração copia, e só depois de confirmar a própria senha. A senha errada não conta como falha de login. São no máximo 5 tentativas por pessoa a cada 15 min; passou disso, "Muitas tentativas" com o tempo de espera. A chave fica guardada cifrada com a chave do servidor, nunca aparece em log, endereço ou resposta guardada, e cada cópia fica na auditoria com quem e quando, sem o valor. Trocar ou revogar a chave apaga a cópia guardada da anterior na hora. Chave criada antes desta regra não tem cópia: "Troque uma vez para poder copiar depois.".
 
 ## Consequências
 - A chave da `/entrada` passa a existir em forma recuperável no banco, cifrada. Quem vazar o banco sem o secret do servidor não abre nada. Quem tiver os dois abre (o FDV já era assim desde a 0007). A subchave por finalidade impede que um cifrado da `/entrada` abra como credencial do FDV, e o contrário.

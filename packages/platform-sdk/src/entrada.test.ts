@@ -5,6 +5,7 @@ import {
   CAMINHOS_ENTRADA_PLATAFORMA,
   ChaveEntrada,
   ConectorIdEntrada,
+  CopiarCredencialEntrada,
   CriarCredencialEntrada,
   CredencialEntradaCriada,
   CredencialEntradaResumo,
@@ -30,6 +31,13 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
     expect(PREFIXOS_ENTRADA).toEqual(['/v1/entrada', '/entrada/v1']);
     expect(Object.isFrozen(CAMINHOS_ENTRADA)).toBe(true);
     expect(Object.isFrozen(CAMINHOS_ENTRADA_PLATAFORMA)).toBe(true);
+  });
+
+  it('ADR 0024 §1 (RN-CORE-42): copiar é POST sob a credencial e o corpo da rota não aceita a senha nem campo a mais', () => {
+    expect(CAMINHOS_ENTRADA_PLATAFORMA.copiar).toBe(`${CAMINHOS_ENTRADA_PLATAFORMA.credencial}/copiar`);
+    expect(CopiarCredencialEntrada.safeParse({ conector_id: 'erp-cliente' }).success).toBe(true);
+    expect(CopiarCredencialEntrada.safeParse({ conector_id: 'erp-cliente', senha: 'x' }).success).toBe(false);
+    expect(CopiarCredencialEntrada.safeParse({}).success).toBe(false);
   });
 
   it('conector_id e Idempotency-Key: formato fechado, sem espaço nem controle', () => {
