@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ redirect: (d: string) => { throw new Error(`
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { ENTIDADES_ENVIO_FDV } from '@macuxierp/platform-sdk';
-import { cargaCompletaFdvAcao, configurarFdvAcao, lerLogFdvAcao, lerMonitorFdvAcao, reprocessarFdvAcao, retomarFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from './acoes-integracao-fdv';
+import { cargaCompletaFdvAcao, configurarFdvAcao, lerErrosLoteFdvAcao, lerLogFdvAcao, lerMonitorFdvAcao, reprocessarFdvAcao, retomarFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from './acoes-integracao-fdv';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const CHAVE = 'chave-secreta-do-conector-0123456789abcdef';
@@ -117,6 +117,22 @@ describe('ações da aba Integração (T-0056)', () => {
     expect((await lerLogFdvAcao(ID, '../x')).ok).toBe(false);
     resposta = () => json({ ...l, erros: [{ codigo: 'cnpj_invalido', campo: 'documento', quantidade: 9 }] });
     expect((await lerLogFdvAcao(ID, 'cliente')).ok).toBe(false);
+  });
+  it('Ver erros (T-0145a): GET do lote, só registro mascarado, código e campo; lote que não é UUID não sai e resposta fora do contrato é recusada', async () => {
+    const LOTE = '22222222-2222-4222-8222-222222222222';
+    const e = { lote_id: LOTE, entidade: 'cliente', em: '2026-11-24T19:00:00.000Z', registros: 100, com_erro: 4, total_erros: 1, erros: [{ registro: '***1234', codigo: 'cnpj_invalido', campo: 'documento' }] };
+    resposta = () => json(e);
+    const r = await lerErrosLoteFdvAcao(ID, LOTE);
+    expect(r).toMatchObject({ ok: true, valor: { total_erros: 1, erros: [{ registro: '***1234', codigo: 'cnpj_invalido', campo: 'documento' }] } });
+    expect(chamadas[0]).toMatchObject({ metodo: 'GET' });
+    expect(chamadas[0]?.url).toContain(`/v1/plataforma/empresas/${ID}/integracao-fdv/lotes/${LOTE}/erros`);
+    expect(chamadas[0]?.h['idempotency-key']).toBeUndefined();
+    for (const ruim of ['../x', '', 'não-é-uuid']) expect((await lerErrosLoteFdvAcao(ID, ruim)).ok).toBe(false);
+    expect(chamadas).toHaveLength(1);
+    resposta = () => json({ ...e, erros: [{ registro: '***1234', codigo: 'cnpj_invalido', campo: 'documento' }, { registro: 'x', codigo: 'cnpj_invalido', campo: 'documento' }] });
+    expect((await lerErrosLoteFdvAcao(ID, LOTE)).ok).toBe(false); // mais itens do que o total
+    resposta = () => json({}, 404);
+    expect(await lerErrosLoteFdvAcao(ID, LOTE)).toMatchObject({ ok: false });
   });
   it('retomar: POST /retomar e devolve se havia pausa', async () => {
     resposta = () => json({ retomada: true });

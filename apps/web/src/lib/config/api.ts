@@ -23,6 +23,8 @@ import {
   MonitorConectorFdv,
   RespostaReprocessarFdv,
   LogCadastroFdvPlataforma,
+  ResumoCadastrosFdv,
+  ErrosLoteFdvPlataforma,
   RespostaRetomadaFdv,
   RespostaTestarPlataforma,
   EntidadeEnvioFdv,
@@ -332,4 +334,15 @@ export async function reativarUsuario(token: string, id: string, usuario: string
 
 export async function excluirUsuario(token: string, id: string, usuario: string): Promise<UsuarioExcluido> {
   return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.excluir.caminho, id, usuario), { token }), UsuarioExcluido);
+}
+
+/** Tabela por cadastro (T-0145a, RN-INF-14): `GET .../integracao-fdv/cadastros`, só leitura. */
+export async function lerCadastrosFdv(token: string, id: string): Promise<ResumoCadastrosFdv> {
+  return validado(await chamar('GET', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.cadastros, id), { token }), ResumoCadastrosFdv);
+}
+
+/** "Ver erros" de um lote (T-0145a): `GET .../integracao-fdv/lotes/:lote/erros`; o lote só entra no caminho como UUID. */
+export async function lerErrosLoteFdv(token: string, id: string, lote: string): Promise<ErrosLoteFdvPlataforma> {
+  if (!PADRAO_UUID.test(lote)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('GET', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros, id).replace(':lote', lote), { token }), ErrosLoteFdvPlataforma);
 }

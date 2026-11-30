@@ -1,5 +1,5 @@
 'use client';
-import type { IntegracaoFdvPlataforma, MonitorConectorFdv } from '@macuxierp/platform-sdk';
+import type { IntegracaoFdvPlataforma, MonitorConectorFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { ResultadoAcao, useResultado } from '@macuxierp/ui';
 import type { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import { useRouter } from 'next/navigation';
@@ -8,17 +8,17 @@ import { maisRecente, textoAtualizado } from '@/lib/config/operacao-fdv';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { lerMonitorFdvAcao } from '@/lib/acoes-cliente';
 import { SecaoEnvioFdv } from './envio-fdv';
-import { EnviosSaida } from './envios-saida';
 import { LigacaoSaida } from './ligacao-saida';
 
 const ERRO_ATUALIZAR = 'Não foi possível atualizar. Tente de novo.';
 
 /**
- * Integrações > Macuxi FDV > Integração (T-0140, README §2.3): a ligação "ERP → Macuxi FDV" da empresa escolhida (ficha,
- * cadastros enviados e a barra única) e "Envios ao Macuxi FDV", com o único "Atualizar" (relê o Monitor e a ficha). O conteúdo do
- * FDV mora só aqui; a aba da empresa ficou só com "Sistema do cliente → ERP".
+ * Integrações > Macuxi FDV > Integração (T-0145a, RN-INF-14): dois blocos da empresa escolhida, "Chave da API e status" (a ficha e a
+ * chave) e "Cadastros" (Registros por lote e uma tabela por cadastro), com o único "Atualizar" (relê o Monitor e os cadastros) na
+ * barra do bloco Cadastros. O histórico de envios mora no "Visualizar log" de cada cadastro. O conteúdo do FDV mora só aqui; a aba
+ * da empresa ficou só com "Sistema do cliente → ERP".
  */
-export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = null, ligacoes = null }: { empresaId: string; dados: IntegracaoFdvPlataforma; fuso: string; monitor?: MonitorConectorFdv | null; ligacoes?: LigacoesResposta | null }) {
+export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = null, ligacoes = null, cadastros = null }: { empresaId: string; dados: IntegracaoFdvPlataforma; fuso: string; monitor?: MonitorConectorFdv | null; ligacoes?: LigacoesResposta | null; /** Última carga, Situação e Linhas por cadastro (T-0145a); nulo = leitura indisponível. */ cadastros?: ResumoCadastrosFdv | null }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [rAtualizar, kAtualizar, mostrarAtualizar, limparAtualizar] = useResultado();
@@ -34,16 +34,17 @@ export function PainelFdv({ empresaId, dados, fuso, monitor: monitorInicial = nu
       router.refresh();
     });
 
-  const barra = (
+  const lidoEm = monitor?.lido_em ?? cadastros?.lido_em ?? null;
+  const botoes = (
     <>
       <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={atualizar}>Atualizar</button>
-      {monitor && <span className="apoio" data-testid="atualizado-as" aria-live="polite">{textoAtualizado(monitor.lido_em, fuso)}</span>}
+      {lidoEm && <span className="apoio" data-testid="atualizado-as" aria-live="polite">{textoAtualizado(lidoEm, fuso)}</span>}
     </>
   );
   return (
     <div className="integracoes">
-      <LigacaoSaida empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} corpo={(b) => <SecaoEnvioFdv empresaId={empresaId} dados={dados} fuso={fuso} barra={b} />} />
-      {ligacoes && <EnviosSaida saida={ligacoes.saida} fuso={fuso} barra={barra} retorno={<ResultadoAcao resultado={rAtualizar} chave={kAtualizar} />} />}
+      <LigacaoSaida empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} />
+      <SecaoEnvioFdv empresaId={empresaId} dados={dados} fuso={fuso} resumo={cadastros} botoes={botoes} retorno={<ResultadoAcao resultado={rAtualizar} chave={kAtualizar} />} />
     </div>
   );
 }

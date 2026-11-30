@@ -301,6 +301,18 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .tabela-fdv-config .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
   .tabela-fdv-config td:last-child > span, .tabela-dados td:last-child > span { flex-direction: column; align-items: stretch; }
 }
+/* T-0145a: tabela "Cadastros" (Cadastro, Última carga, Situação, Linhas, Ações). Em tela estreita a carga e as linhas sobem para sob o nome (colunas 2 e 4 somem) e ficam Cadastro, Situação e Ações. */
+.tabela-cadastros-fdv table { min-width: 0; }
+.tabela-cadastros-fdv .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
+@media (max-width: 640px) {
+  .tabela-cadastros-fdv th:nth-child(2), .tabela-cadastros-fdv td:nth-child(2), .tabela-cadastros-fdv th:nth-child(4), .tabela-cadastros-fdv td:nth-child(4) { display: none; }
+  .tabela-cadastros-fdv th, .tabela-cadastros-fdv td { padding: 6px 4px !important; }
+  .tabela-cadastros-fdv .carga-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); font-weight: var(--mx-peso-normal); margin-top: 2px; }
+  .tabela-cadastros-fdv td:last-child > span { flex-direction: column; align-items: stretch; }
+}
+/* Link de linha (regra 12): "Ver erros" no Visualizar log; é texto clicável, não um botão solto. */
+.link-linha { background: none; border: 0; padding: 0; font: inherit; color: var(--mx-cor-azul-noite); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.link-linha:hover { color: var(--mx-cor-grafite); }
 /* Abas da ficha da empresa: texto sublinhado (molde do FDV), não botões. */
 .abas-texto { display: flex; gap: 20px; flex-wrap: wrap; margin: 0 0 16px; border-bottom: 1px solid var(--mx-cor-borda-cinza); }
 .abas-texto a { padding: 6px 0; color: inherit; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -318,7 +330,8 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 [role="dialog"]:has(.corpo-log-bko) { width: min(1080px, 94vw) !important; }
 .corpo-log-bko td:first-child { white-space: nowrap !important; }
 @media (max-width: 640px) {
-  [role="dialog"]:has(.corpo-log) { padding: 16px !important; width: 96vw !important; }
+  /* T-0145a: no celular a janela do Visualizar log ocupa a tela toda */
+  [role="dialog"]:has(.corpo-log) { padding: 16px !important; width: 100vw !important; max-width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important; }
   .corpo-log th, .corpo-log td { padding: 6px 3px !important; font-size: var(--mx-tamanho-micro) !important; white-space: normal !important; }
   .corpo-log .selo { padding-inline: 6px; }
   /* Aba Dados no celular (#840): ficam Cadastro (com a última carga sob o nome), Situação e Ações, com Importar e "Ações" um sobre o outro;
@@ -329,6 +342,7 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 }
 .resumo-log { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rodape-log { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; }
+.rodape-log .botao-esquerda { margin-right: auto; }
 
 /* Aba Cargas do /config (T-0058): só tokens. Linha = número, nome, situação, Modelo, Importar. */
 .lista-cargas { list-style: none; margin: 0; padding: 0; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 10px; }
@@ -497,9 +511,9 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* Aba Integrações: dois cartões em 6 colunas cada (um embaixo do outro até 767 px); o selo da situação fica à direita do título; UMA barra por cartão, destrutivos à direita. */
 .integracoes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .cabeca-ligacao { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 8px; min-height: var(--mx-medida-altura-campo); }
-.cabeca-ligacao h2, .envios-recentes > h2 { margin: 0; border: 0; padding: 0; font-size: var(--mx-tamanho-pequeno); text-transform: uppercase; letter-spacing: 0.04em; color: var(--mx-cor-rotulo-destaque); }
-.casca-plataforma .bloco.ligacao > .cabeca-ligacao, .casca-plataforma .bloco.envios-recentes > h2 { border: 0; padding-bottom: 0; }
-.envios-recentes > h2 { margin-bottom: 8px; min-height: var(--mx-medida-altura-campo); display: flex; align-items: center; }
+.cabeca-ligacao h2, .envios-recentes > h2, .cadastros-fdv > h2 { margin: 0; border: 0; padding: 0; font-size: var(--mx-tamanho-pequeno); text-transform: uppercase; letter-spacing: 0.04em; color: var(--mx-cor-rotulo-destaque); }
+.casca-plataforma .bloco.ligacao > .cabeca-ligacao, .casca-plataforma .bloco.envios-recentes > h2, .casca-plataforma .bloco.cadastros-fdv > h2 { border: 0; padding-bottom: 0; }
+.envios-recentes > h2, .cadastros-fdv > h2 { margin-bottom: 8px; min-height: var(--mx-medida-altura-campo); display: flex; align-items: center; }
 .cartao-ligacao { background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
 .cartao-ligacao > * { margin: 0; min-width: 0; }
 .cartao-ligacao .ficha { margin: 0; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }

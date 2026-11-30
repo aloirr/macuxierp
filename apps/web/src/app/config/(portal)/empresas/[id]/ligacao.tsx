@@ -38,12 +38,12 @@ export function SeloDaLigacao({ ficha }: { ficha: FichaLigacao | null }) {
 }
 
 /** Cartão de uma ligação: título e selo numa linha, depois o cartão com a ficha, a tabela e UMA barra de botões (regra 12). */
-export function CartaoLigacao({ ligacao, ficha = null, children }: { ligacao: Ligacao; ficha?: FichaLigacao | null; children: ReactNode }) {
+export function CartaoLigacao({ ligacao, ficha = null, titulo, children }: { ligacao: Ligacao; ficha?: FichaLigacao | null; /** Título próprio no lugar de "De → Para" (a tela do FDV usa "Chave da API e status"). */ titulo?: string; children: ReactNode }) {
   const id = `h-ligacao-${ligacao.id}`;
   return (
     <section className="bloco ligacao" aria-labelledby={id}>
       <div className="cabeca-ligacao">
-        <TituloLigacao ligacao={ligacao} id={id} />
+        {titulo ? <h2 id={id}>{titulo}</h2> : <TituloLigacao ligacao={ligacao} id={id} />}
         <SeloDaLigacao ficha={ficha} />
       </div>
       <div className="cartao-ligacao">{children}</div>

@@ -50,6 +50,8 @@ export const avisoLigar = (ligar: boolean) => (ligar ? 'O conector passa a envia
 export const avisoCarga = 'Pode demorar e inativar cadastros no FDV.';
 /** Botão do diálogo de reenvio (RD-2443): o título já diz o que e para onde; o item de menu segue "Reenviar tudo ao FDV". */
 export const ROTULO_CONFIRMAR_REENVIO = 'Reenviar';
+/** Item do menu Ações da linha e título da janela do histórico de envios do cadastro (T-0145a). */
+export const ROTULO_VISUALIZAR_LOG = 'Visualizar log';
 export const ROTULO_REENVIAR_TUDO = 'Reenviar tudo ao FDV';
 
 /** Cadastro (chave da aba Dados) -> entidades do conector que o "Reenviar tudo ao FDV" reenvia (condição de pagamento junta forma e prazo; cliente absorve o endereço). */
@@ -110,8 +112,8 @@ export function menuDaLinha(a: AcoesDaLinha, fazer: Readonly<Record<string, () =
 }
 
 /**
- * Ações da linha de um cadastro na aba Integração (regra da marca, docs/marca/botao-acoes.md): a principal muda pela situação
- * (pausada → Tentar de novo; com falha → Reprocessar; senão Log); as outras vão ao menu; Zerar (perigo) por último.
+ * Ações da linha de um cadastro na tela da Integração (regra da marca, docs/marca/botao-acoes.md): "Visualizar log" é sempre o primeiro
+ * item (T-0145a: o histórico de envios mora nele); as outras vão em seguida e Zerar (perigo) por último.
  */
 export function acoesDaLinhaFdv(l: LinhaCadastroFdv, o: { bloqueado: boolean; semCredencial: boolean; licenciado: boolean; reenvio?: EstadoCargaCompleta }): AcoesDaLinha {
   // "Reenviar tudo ao FDV" (T-0137, era a Carga completa da aba Dados): só com todas as entidades do cadastro ligadas; lote em voo em QUALQUER uma desliga o item.
@@ -121,11 +123,10 @@ export function acoesDaLinhaFdv(l: LinhaCadastroFdv, o: { bloqueado: boolean; se
     { chave: 'retomar', rotulo: ROTULOS_FDV.tentarDeNovo, oculto: !l.pausada, desabilitado: o.bloqueado },
     { chave: 'reprocessar', rotulo: rotuloComLote(l.loteEmVoo, 'Reprocessar'), desabilitado: o.bloqueado || o.semCredencial || l.loteEmVoo },
     { chave: 'reenviar-tudo', rotulo: rotuloComLote(reenvio?.loteEmVoo ?? false, ROTULO_REENVIAR_TUDO), oculto: !reenvio?.visivel, desabilitado: o.bloqueado || o.semCredencial || (reenvio?.loteEmVoo ?? false) },
-    { chave: 'log', rotulo: 'Log', desabilitado: !o.licenciado },
+    { chave: 'log', rotulo: ROTULO_VISUALIZAR_LOG, desabilitado: !o.licenciado },
     { chave: 'zerar', rotulo: 'Zerar', perigo: true, desabilitado: o.bloqueado },
   ];
-  const chave = l.pausada ? 'retomar' : l.falha ? 'reprocessar' : 'log';
-  return { principal: todas.find((x) => x.chave === chave)!, menu: todas.filter((x) => x.chave !== chave) };
+  return { principal: todas.find((x) => x.chave === 'log')!, menu: todas.filter((x) => x.chave !== 'log') };
 }
 
 /** Ações da linha da aba Dados (sistema do cliente -> ERP): Importar à vista; o Modelo no menu. O reenvio ao FDV é da outra tabela (T-0137). */

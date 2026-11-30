@@ -1,7 +1,7 @@
 'use server';
-import { ConfigurarIntegracaoPlataformaEntrada, DefinirCredencialPlataformaEntrada, EntidadeEnvioFdv, type IntegracaoFdvPlataforma, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type RespostaReprocessarFdv } from '@macuxierp/platform-sdk';
+import { ConfigurarIntegracaoPlataformaEntrada, DefinirCredencialPlataformaEntrada, EntidadeEnvioFdv, PADRAO_UUID, type IntegracaoFdvPlataforma, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type RespostaReprocessarFdv } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
-import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerLogFdv, lerMonitorFdv, reprocessarFdv, retomarFdv, testarConexaoFdv } from '@/lib/config/api';
+import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerErrosLoteFdv, lerLogFdv, lerMonitorFdv, reprocessarFdv, retomarFdv, testarConexaoFdv } from '@/lib/config/api';
 import { ERRO_CHAVE_VAZIA } from '@/lib/config/entrada-textos';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
@@ -69,6 +69,12 @@ export async function lerMonitorFdvAcao(id: string): Promise<Resultado<MonitorCo
 export async function lerLogFdvAcao(id: string, entidade: string): Promise<Resultado<LogCadastroFdvPlataforma>> {
   if (!EntidadeEnvioFdv.safeParse(entidade).success) return falha('Cadastro desconhecido.');
   return executarConfig('integracao_fdv', (t) => lerLogFdv(t, id, entidade));
+}
+
+/** "Ver erros" de um lote (T-0145a): o código do registro já vem mascarado da API; nenhum nome nem valor de campo. */
+export async function lerErrosLoteFdvAcao(id: string, lote: string): Promise<Resultado<ErrosLoteFdvPlataforma>> {
+  if (!PADRAO_UUID.test(lote)) return falha('Lote desconhecido.');
+  return executarConfig('integracao_fdv', (t) => lerErrosLoteFdv(t, id, lote));
 }
 
 export async function retomarFdvAcao(id: string, entidade: string, chave: string): Promise<Resultado<{ retomada: boolean }>> {

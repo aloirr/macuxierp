@@ -2,7 +2,7 @@ import { RESPOSTA_CONTA_BLOQUEADA } from '@macuxierp/core/web';
 import { CODIGO_TROCAR_SENHA } from '@macuxierp/platform-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigContaBloqueada, ConfigIndisponivel, ConfigMuitasTentativas, ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma, mensagemDoErro } from './erros';
-import { alterarSituacao, criarPrimeiroAdmin, listarEmpresas, redefinirSenhaPrimeiroAdmin } from './api';
+import { alterarSituacao, criarPrimeiroAdmin, lerCadastrosFdv, lerErrosLoteFdv, listarEmpresas, redefinirSenhaPrimeiroAdmin } from './api';
 import { FALHA } from '../textos';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -40,6 +40,22 @@ describe('cliente da plataforma', () => {
       ['POST', 'chave-2', '1'],
     ]);
     expect(chamadas[1]?.url).toMatch(/\/primeiro-admin\/senha$/);
+  });
+  it('T-0145a: cadastros e erros do lote são GET com o cookie da plataforma, validados pelo contrato; o lote só entra como UUID', async () => {
+    const LOTE = '22222222-2222-4222-8222-222222222222';
+    resposta = () => json({ lido_em: '2026-11-30T18:00:00.000Z', cadastros: [{ entidade: 'produto', ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false }] });
+    expect((await lerCadastrosFdv('tok', ID)).cadastros[0]?.entidade).toBe('produto');
+    expect(chamadas[0]?.url).toMatch(new RegExp(`/v1/plataforma/empresas/${ID}/integracao-fdv/cadastros$`));
+    expect(chamadas[0]?.init.headers.cookie).toBe('macuxierp_config=tok');
+    resposta = () => json({ lido_em: '2026-11-30T18:00:00.000Z', cadastros: [{ entidade: 'produto', ultima_carga_em: null, lotes: 0, registros: 1, aceitos: 2, com_erro: 0, enviando: false }] });
+    await expect(lerCadastrosFdv('tok', ID)).rejects.toBeInstanceOf(Error); // aceitos não passam dos registros
+    resposta = () => json({ lote_id: LOTE, entidade: 'cliente', em: '2026-11-30T18:00:00.000Z', registros: 3, com_erro: 1, total_erros: 1, erros: [{ registro: '***1234', codigo: 'cnpj_invalido', campo: 'documento' }] });
+    expect((await lerErrosLoteFdv('tok', ID, LOTE)).erros).toHaveLength(1);
+    expect(chamadas.at(-1)?.url).toMatch(new RegExp(`/integracao-fdv/lotes/${LOTE}/erros$`));
+    const antes = chamadas.length;
+    await expect(lerErrosLoteFdv('tok', ID, '../x')).rejects.toBeInstanceOf(ErroPlataforma);
+    await expect(lerErrosLoteFdv('tok', '../x', LOTE)).rejects.toBeInstanceOf(ErroPlataforma);
+    expect(chamadas).toHaveLength(antes);
   });
   it('id fora do formato nunca chega ao caminho', async () => {
     await expect(alterarSituacao('tok', '../x', { situacao: 'suspenso', motivo: 'abc' }, 'k')).rejects.toBeInstanceOf(ErroPlataforma);
