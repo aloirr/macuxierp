@@ -428,3 +428,14 @@ describe('T-0097: fator fracionário só em KG e M, até 4 casas; acima do limit
     }
   });
 });
+
+describe('T-0158 RN-VEN-45: percentual_ajuste do prazo', () => {
+  const ev = { id: U(6), codigo: '28', descricao: '28 dias', forma_tpag: '15', prazos_dias: [28], prazo_medio_dias: 28, inativo: false, forma_codigo: null, forma_nome: null };
+  it('ajuste_pct_bp / 100 com sinal; omitido quando 0 ou ausente', () => {
+    const p = (a?: number) => mapearCondicao({ ...ev, ...(a === undefined ? {} : { ajuste_pct_bp: a }) }, EM, { tenantId: U(100), formaAtiva: true }).prazo!.payload;
+    expect(p(250).percentual_ajuste).toBe(2.5);
+    expect(p(-300).percentual_ajuste).toBe(-3);
+    expect('percentual_ajuste' in p(0)).toBe(false);
+    expect('percentual_ajuste' in p()).toBe(false);
+  });
+});

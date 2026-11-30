@@ -54,7 +54,7 @@ async function resolverChaves(tx: Transacao, d: DepsRecebimento, tenantId: strin
   const por = async (e: EntidadeChaveErp): Promise<Map<string, string>> =>
     pedidas[e].length ? d.resolvedor.resolver(tx, e, pedidas[e]) : new Map();
   // Uma chamada por entidade e por pedido; a filial padrão só é lida quando o pedido não traz filial.
-  const [cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco] = [await por('cliente'), await por('vendedor'), await por('filial'), await por('produto'), await por('prazo_pagamento'), await por('cliente_endereco')];
+  const [cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco, tabela_preco] = [await por('cliente'), await por('vendedor'), await por('filial'), await por('produto'), await por('prazo_pagamento'), await por('cliente_endereco'), await por('tabela_preco')];
   let filialPadraoId: string | null = null;
   if (!p.filial?.external_id) {
     const padrao = await tx.consultar<{ erp_id: string }>(
@@ -63,7 +63,7 @@ async function resolverChaves(tx: Transacao, d: DepsRecebimento, tenantId: strin
     );
     filialPadraoId = padrao[0]?.erp_id ?? null;
   }
-  return { cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco, filialPadraoId };
+  return { cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco, tabela_preco, filialPadraoId };
 }
 
 async function rejeitar(tx: Transacao, d: DepsRecebimento, tenantId: string, uuid: string, codigo: CodigoRejeicao, detalhe?: string, motivoDaRecusa?: string): Promise<void> {
