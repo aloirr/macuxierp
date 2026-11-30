@@ -1,4 +1,4 @@
-# ADR 0025 — Parâmetros por seção, gravados pelo módulo dono
+# ADR 0026 — Parâmetros por seção, gravados pelo módulo dono
 
 - **Status:** Aceita (30/11/2026).
 - **Data:** 30/11/2026, 15h45 (Manaus)
@@ -43,7 +43,7 @@ lê só um (`plataforma.tenant.fuso`, em `c.fuso`).
   banco (CHECK, UNIQUE) que hoje protegem série, número e ambiente.
 
 ## Consequências
-- Migração única do banco-dados com `cadastros.parametro`, `pedido.parametro`, `faturamento.parametro`,
+- Migração única do banco-dados (`0098`, reservada à T-0152) com `cadastros.parametro`, `pedido.parametro`, `faturamento.parametro`,
   `integracao_fdv.parametro` e a `plataforma.gravar_fuso`.
 - A lista `TENANTS_ENVIA_ST_IPI` sai do código: a migração grava o valor dos tenants dela e o padrão passa a `false`.
 - Cada seção testa multi-tenant, permissão e licença no módulo dono.
