@@ -130,6 +130,40 @@ No [ERP #1076](https://github.com/aloirr/macuxierp/pull/1076), o [CI do head `f5
 ## Deploy
 `producao-liberar` → issue de aprovação → comentário "aprovado vX.Y.Z" → `producao-aprovar` → `producao-publicar`. Nenhuma tag `v*` e nenhum run de publicação sem o recado do Alexandre **"aprovo deploy vX.Y.Z"**; o gerente cita o id do recado na tag. Uma publicação por vez na VM, também entre FDV e ERP (ADR 0003).
 
+## Particularidades do CI, do merge e do deploy (vale para Claude e Codex)
+Lições de 30/11/2026, a pedido do Alexandre: "Anote todas essas particularidades nos projeto para o codex pegar tambem". Valem para qualquer ferramenta que toque o repositório.
+
+**Branch e trailer**
+- `agente/T-nnnn-<x>` exige que `<x>` seja o nome exato do agente dono (`agente/T-0146-modulo-cadastros`). Com outro sufixo (`agente/T-0146-simulacao-...`), o CI recusa. Para assunto livre, use `nuvem/<assunto>`: o agente vem do trailer `Agente: <dono>` dos commits.
+- O trailer `Agente:` leva **um nome só**. Uma lista ("Agente: a, b, c") vira "sem agente identificável" e deixa vermelho o CI de push ao `main`.
+- **PR com commits de donos diferentes** cai em "agente ambíguo" no passo "verificar donos do PR". Ou separe um PR por dono (cherry-pick ou checkout dos arquivos sobre o `main` atual, num branch novo; feche o antigo), ou peça a exceção do próximo item.
+
+**Mudança entre donos que depende uma da outra** (ex.: contrato do cadastros + consumidor da integracao-fdv + CLI `scripts/cadastros/carga-csv.mjs` + `tests/`)
+- Se nenhuma ordem de PRs separados fica verde, faça tudo no **mesmo branch, um commit por dono**, cada um com o próprio trailer. Junte o `main` por merge, sem rebase.
+- Confira com `node scripts/coord.mjs verificar --por-commit origin/main..HEAD` (0 violações) e rode `pnpm typecheck`, `pnpm typecheck:tests` e o `rodar-antes-do-push.sh`.
+- O merge só sai com a frase do Alexandre: "autorizo o merge do PR #N no commit <sha> com o verificar vermelho", com o SHA completo e exato. Confira o SHA, caractere por caractere, antes de pedir e antes de fazer o merge.
+- No squash desse PR, o trailer leva só o dono principal (`Agente: modulo-cadastros`); os outros donos e a frase de autorização ficam no corpo.
+
+**Armadilhas de CI conhecidas**
+- PR em rascunho não roda CI: abra pronto (`[PRONTO PARA MERGE]`).
+- O `ci-ok` pode ter execuções `skipped`. Ao acompanhar, filtre: `[.check_runs[]|select(.conclusion!="skipped")]|sort_by(.id)|last`.
+- `pnpm typecheck:tests` (raiz, `tests/tsconfig.json`) não resolve o alias `@/` dentro de `apps/web/src/lib/**`. Lá, use caminho relativo.
+- Rota dinâmica nova no BKO (ex.: `lib/descritor/origem.ts :: caminho(id)`) precisa entrar em `NAO_EXTRAIVEIS` de `tests/integracao/rotas/fumaca-telas.db.test.ts`. Esse teste só roda na suíte completa (liberar), então o PR fica verde e o liberar fica vermelho.
+- Entidade nova na carga do cadastros: a lista `IGNORADAS`/`OBSOLETOS` da CLI `scripts/cadastros/carga-csv.mjs` tem de bater com `ENTIDADES_IGNORADAS` do contrato (teste `carga-csv.test.mjs`). Para rodar: `node --test scripts/cadastros/*.test.mjs`; sem o glob, nada roda no Node 22.
+- Dois PRs que passam sozinhos podem quebrar juntos (ex.: #1120 + #1123). Depois do merge de um, o outro precisa de CI de novo sobre o `main` novo: junte o `main` no branch antes do merge final.
+- Branch antigo, de vários dias atrás do `main`: junte o `main` (merge commit) para o CI rodar de novo com o código atual.
+
+**Liberar e deploy**
+- O `producao-liberar` só aceita SHA do `main` com **CI de push verde nesse SHA** (`producao-conferir.mjs commit`). Se um commit do `main` ficou vermelho só por governança (ex.: trailer), libere num commit seguinte com CI verde (um PR pequeno de docs do gerente resolve).
+- Disparo: `gh api -X POST repos/aloirr/macuxierp/actions/workflows/producao-liberar.yml/dispatches -f ref=main -f "inputs[versao]=vX.Y.Z" -f "inputs[sha]=<40 caracteres>"`.
+- Falha de infraestrutura conhecida na suíte: timeout de RPC do worker do vitest. Cabe o rerun único (`.../actions/runs/<id>/rerun-failed-jobs`).
+- O liberar verde abre a issue "Aprovar deploy vX.Y.Z". Com o "aprovo deploy vX.Y.Z" do Alexandre, a ponte comenta na issue exatamente `aprovado vX.Y.Z`, com a conta do Alexandre (ADR 0046). Isso dispara o `producao-aprovar` e o `producao-publicar`.
+- A previsão realista do liberar ao ar é de 40 a 50 min: 25 a 30 de suíte, mais aprovar e publicar.
+
+**Sessões da nuvem**
+- Sessão aberta no ambiente "Default" pode não ter `send_message` para responder ao gerente. Nesse caso, leia o branch, o `.coord/tarefas/T-nnnn.md` e os eventos da sessão, e abra o PR pela gerência.
+- O classificador de permissões pode negar `amend` + `push` no mesmo comando: rode os dois separados. Push de exclusão de branch remota é negado ao agente: peça à gerência ou ao Alexandre, e não contorne.
+
 ## Fiscal: produção só com aprovação
 A troca de uma empresa de homologação para produção fiscal exige o recado do Alexandre **"aprovo produção fiscal <empresa>"**. O id do recado fica na auditoria da troca (RN-CORE-08).
 
