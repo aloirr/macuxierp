@@ -26,3 +26,6 @@
  .itens-card{display:block}
  .dl4{grid-template-columns:auto 1fr}
 }
+.tot .i{font-weight:400;color:var(--mx-cor-texto-apoio);text-transform:none;letter-spacing:0}
+@media (max-width:767px){.g>.m1{grid-column:span 1}}
+.tot{column-gap:0}.tot dt{padding-right:12px}
