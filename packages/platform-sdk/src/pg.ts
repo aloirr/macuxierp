@@ -21,6 +21,7 @@ import type { BancoPlataformaComLogin, SessaoPlataforma } from './plataforma-rot
 import { erros } from './erros';
 import type { EnvelopeEvento, Outbox } from './eventos';
 import type { ConclusaoIdempotencia, RegistroIdempotencia, RepositorioIdempotencia, ReservaIdempotencia } from './idempotencia';
+import { FUSO_PADRAO } from './rotas';
 import type { FilaDeTrabalhos, PedidoTrabalho } from './trabalhos';
 
 const PAPEL = /^[a-z_][a-z0-9_]*$/;
@@ -270,6 +271,16 @@ export class LicencasPg implements FonteLicencasComFuso {
     const licencas = linhas.flatMap((l) => (l.modulo === null ? [] : [{ modulo: l.modulo, ativo: l.ativo === true, valido_ate: l.valido_ate }]));
     return { licencas, fuso: linhas[0]?.fuso ?? null };
   }
+}
+
+/**
+ * Fuso IANA do tenant (`plataforma.tenant.fuso`) para o worker (desenho T-0152, seção 3.2; RN do fuso a numerar pelo PO):
+ * lido na hora do uso, na transação do tenant (a RLS só mostra a linha dele), sem cache entre trabalhos. Tenant invisível
+ * ou sem fuso cai em `FUSO_PADRAO`, como o `fusoDaRota` da API.
+ */
+export async function fusoDoTenant(tx: Transacao, tenantId: string): Promise<string> {
+  const [linha] = await tx.consultar<{ fuso: string | null }>('SELECT fuso FROM plataforma.tenant WHERE id = $1', [tenantId]);
+  return linha?.fuso ?? FUSO_PADRAO;
 }
 
 /**
