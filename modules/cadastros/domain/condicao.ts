@@ -1,4 +1,4 @@
-import { MAX_DIAS, MAX_PARCELAS, MAX_PARCELAS_CARTAO, classeForma, type ClasseForma } from '../contracts';
+import { AJUSTE_PCT_BP_MAX, AJUSTE_PCT_BP_MIN, MAX_DIAS, MAX_PARCELAS, MAX_PARCELAS_CARTAO, classeForma, type ClasseForma } from '../contracts';
 import { camposAlterados } from './carga/diferenca';
 import { violacao, type Violacao } from './violacao';
 
@@ -15,6 +15,8 @@ export const MOTIVO_BOLETO = `boleto: 1 a ${MAX_PARCELAS} parcelas de 0 a ${MAX_
 export const MOTIVO_PRAZO_MEDIO = `Prazo médio: inteiro de 0 a ${MAX_DIAS} dias`;
 /** RN-CAD-15: faixa das parcelas. */
 export const MOTIVO_PRAZO_MEDIO_FAIXA = 'O prazo médio precisa ficar entre a menor e a maior parcela.';
+/** RN-VEN-45 (T-0158) */
+export const MOTIVO_AJUSTE_PCT = `Desc./Acrésc. (%): entre ${AJUSTE_PCT_BP_MIN / 100}% e ${AJUSTE_PCT_BP_MAX / 100}%`;
 export const MOTIVO_DESCRICAO = 'descrição obrigatória';
 
 /** RN-CAD-09: máximo de parcelas por classe da forma (à vista 1, cartão 12, boleto 24). */
@@ -29,6 +31,8 @@ export interface EntradaCondicao {
   prazo_medio_dias?: number | null;
   /** RN-CAD-15 (v0.3.18): a linha não altera parcelas nem prazo médio (muda só a forma, p.ex.): a faixa não é conferida. */
   semFaixa?: boolean;
+  /** T-0158, RN-VEN-45: ajuste financeiro em pontos-base com sinal; vazio = 0. Inteiro entre -10000 e 10000. */
+  ajuste_pct_bp?: number | null;
   /** Só confere quando vem (o PATCH parcial pode não trazer). */
   descricao?: string | null;
   /** T-0112: a linha deixa a condição inativa (carga com `ativo = não`); a faixa do prazo médio não se aplica, as demais regras seguem. */
@@ -87,6 +91,8 @@ export function validarCondicaoPagamento(c: EntradaCondicao): Violacao[] {
   if (c.descricao !== undefined && (c.descricao === null || c.descricao.trim() === '')) erros.push(violacao('RN-CAD-15', 'descricao', MOTIVO_DESCRICAO));
   const medio = c.prazo_medio_dias;
   if (medio !== undefined && medio !== null && !diasValidos(medio)) erros.push(violacao('RN-CAD-15', 'prazo_medio_dias', MOTIVO_PRAZO_MEDIO));
+  const ajuste = c.ajuste_pct_bp;
+  if (ajuste !== undefined && ajuste !== null && !(Number.isInteger(ajuste) && ajuste >= AJUSTE_PCT_BP_MIN && ajuste <= AJUSTE_PCT_BP_MAX)) erros.push(violacao('RN-VEN-45', 'ajuste_pct_bp', MOTIVO_AJUSTE_PCT));
   switch (classe) {
     case 'a_vista':
       if (parcelas !== null || prazos.length !== 1 || prazos[0] !== 0) erros.push(violacao('RN-CAD-15', 'prazos_dias', MOTIVO_A_VISTA));
