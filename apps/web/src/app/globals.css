@@ -66,17 +66,12 @@ a { color: var(--mx-cor-azul-noite); }
 /* O item "Configuração" é um botão (POST) com a cara dos links; `font: inherit` zera o peso, que volta aqui. */
 .lateral button.item-menu { width: 100%; text-align: left; background: none; border: 0; font: inherit; font-weight: var(--mx-peso-medio); cursor: pointer; }
 .lateral li > [data-resultado-acao] { padding: 0 20px; }
-/* T-0159: hover dos itens, grupos e subgrupos: fundo e decoração vêm dos tokens do packages/ui. */
-.lateral a:hover, .lateral button.item-menu:hover:not(:disabled), .lateral .grupo-menu > h2 > button:hover, .lateral .grupo-menu > h3 > button:hover { background: var(--mx-cor-menu-hover); text-decoration: var(--mx-menu-hover-decoracao); text-underline-offset: 3px; }
+/* T-0159: hover dos itens e grupos: fundo e decoração vêm dos tokens do packages/ui. */
+.lateral a:hover, .lateral button.item-menu:hover:not(:disabled), .lateral .grupo-menu > h2 > button:hover { background: var(--mx-cor-menu-hover); text-decoration: var(--mx-menu-hover-decoracao); text-underline-offset: 3px; }
 .lateral a[aria-current='page'], .lateral a[aria-current='page']:hover { text-decoration: none; margin: 0 8px; padding: 4px 12px 4px 16px; border-radius: 8px; background: linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat, var(--mx-cor-grafite-menu); } /* pílula com barra laranja, como no FDV */
 /* T-0138: grupos em acordeão; seta › fechado, ⌄ aberto. O botão ocupa o cabeçalho inteiro (alvo de 44 px). */
 .lateral .grupo-menu > h2 { margin: 0; }
 .lateral .grupo-menu > h2 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--menu-item-altura); padding: 4px 20px; background: none; border: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; text-align: left; }
-/* T-0159: subgrupo (Plataforma > Equipe Macuxi), um nível abaixo, sem caixa-alta e do MESMO tamanho dos itens. */
-.lateral .grupo-menu > h3 { margin: 0; font-size: inherit; font-weight: var(--mx-peso-medio); color: var(--mx-cor-branco); }
-.lateral .grupo-menu > h3 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--menu-item-altura); padding: 4px 20px; background: none; border: 0; font: inherit; font-weight: var(--mx-peso-medio); color: inherit; cursor: pointer; text-align: left; }
-.lateral .subgrupo-menu a, .lateral .subgrupo-menu button.item-menu { padding-left: 36px; }
-.lateral .subgrupo-menu a[aria-current='page'] { padding-left: 32px; }
 .lateral .grupo-menu .seta { font-size: 1.25em; line-height: 1; }
 @media (scripting: none) { .lateral .grupo-menu ul[hidden] { display: block; } }
 /* Divisória única: toda seção após o Início tem 1px, 8px de margem acima e 8px de respiro abaixo da linha. */

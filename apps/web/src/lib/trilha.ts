@@ -4,8 +4,6 @@ import { ativoDoMenu, type ItemMenu } from './menu';
 export interface GrupoTrilha {
   nome: string;
   itens: readonly ItemMenu[];
-  /** Só na Plataforma: a mesma árvore do menu (`GrupoVisual.entradas`); o subgrupo (Equipe Macuxi) vira um nível da trilha, sem segunda lista. */
-  entradas?: readonly { tipo: 'item' | 'sub'; rotulo: string; itens?: readonly ItemMenu[] }[];
 }
 
 /** Um nível da trilha: com `href` é link; sem `href` não é link (a tela atual, ou um nível que levaria à própria tela). */
@@ -65,13 +63,7 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   const nivelGrupo = (g: GrupoTrilha, item: ItemMenu): Migalha[] => {
     if (g.nome === item.rotulo) return [];
     const primeiro = g.itens[0];
-    return [primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome }, ...nivelSub(g, item)];
-  };
-  /** Subgrupo do menu que contém o item (Plataforma › Equipe Macuxi › Usuários): link para o 1º item dele. */
-  const nivelSub = (g: GrupoTrilha, item: ItemMenu): Migalha[] => {
-    const sub = g.entradas?.find((e) => e.tipo === 'sub' && e.itens?.some((i) => i.href === item.href));
-    const primeiro = sub?.itens?.[0];
-    return sub && primeiro ? [{ rotulo: sub.rotulo, href: primeiro.href }] : [];
+    return [primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome }];
   };
   /** Nível que levaria à própria tela atual fica sem link (só o último é a página atual, `aria-current`). */
   const semLinkParaSi = (niveis: Migalha[]): Migalha[] => niveis.map((m) => (m.href !== undefined && semBarraFinal(m.href) === caminho ? { rotulo: m.rotulo } : m));
@@ -92,4 +84,23 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   const ativo = ativoDoMenu(caminho, todos.flatMap((g) => g.itens.map((i) => i.href)));
   const achado = ativo ? doItem(ativo) : undefined;
   return achado ? semLinkParaSi([...nivelGrupo(achado.grupo, achado.item), { rotulo: achado.item.rotulo }]) : [];
+}
+
+/** Parâmetros que só abrem a janela do cadastro: não fazem parte do estado da lista, então não voltam com ela. */
+const PARAMETROS_DE_JANELA = ['editar', 'novo', 'de', 'aviso'];
+
+/** A query da lista a guardar (T-0159): a da URL sem os parâmetros da janela; vazia quando só havia a janela. */
+export function queryDaLista(busca: string): string {
+  const p = new URLSearchParams(busca);
+  for (const chave of PARAMETROS_DE_JANELA) p.delete(chave);
+  const texto = p.toString();
+  return texto ? `?${texto}` : '';
+}
+
+/** Cada nível anterior que é link volta com a query que a lista tinha (`guardadas`: caminho → query); o último nível, sem link, não muda. */
+export function comQueryGuardada(migalhas: readonly Migalha[], guardadas: Readonly<Record<string, string>>): Migalha[] {
+  return migalhas.map((m) => {
+    const q = m.href === undefined ? undefined : guardadas[semBarraFinal(m.href)];
+    return m.href !== undefined && q ? { ...m, href: `${m.href}${q}` } : m;
+  });
 }

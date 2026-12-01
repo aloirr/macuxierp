@@ -2,7 +2,7 @@ import type { ModuloId, Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu, ItemMenu } from './menu';
 import { PAGINAS_REGISTRADAS, paginaDaRota, paginaVisivel, type PaginaRegistrada } from './paginas';
 import { PERFIL_DOS_PARAMETROS, SECOES_PARAMETROS, rotaParametros } from './parametros';
-import { entradasPlataforma, folhasPlataforma, type EntradaPlataforma, type FiltroPlataforma } from './config/menu-config';
+import { entradasPlataforma, type FiltroPlataforma, type ItemPlataforma } from './config/menu-config';
 import { compararTexto, ordenarPorRotulo } from './ordem';
 import { ROTA_LICENCAS, paraPublica } from './rotas-bko';
 
@@ -55,8 +55,8 @@ export interface GrupoVisual {
   nome: string;
   /** Folhas do grupo, na ordem do menu (o ativo e a trilha leem esta lista). */
   itens: ItemMenu[];
-  /** Só na Plataforma: itens e subgrupo (Equipe Macuxi) como se desenham. */
-  entradas?: EntradaPlataforma[];
+  /** Só na Plataforma: os itens com a chave do destino (o BKO desenha botões POST). */
+  entradas?: ItemPlataforma[];
 }
 
 /**
@@ -92,7 +92,7 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
   }
   // TST-0013: grupos e itens em ordem alfabética (pt-BR); o "Início" é fixo no topo e fica fora dos grupos.
   return GRUPOS_MENU.map((id): GrupoVisual => id === 'plataforma'
-    ? { id, nome: NOMES_GRUPOS_MENU[id], itens: folhasPlataforma(entradas).map((f) => ({ rotulo: f.rotulo, href: f.href })), entradas }
+    ? { id, nome: NOMES_GRUPOS_MENU[id], itens: entradas.map((f) => ({ rotulo: f.rotulo, href: f.href })), entradas }
     : { id, nome: NOMES_GRUPOS_MENU[id], itens: ordenarPorRotulo(itens[id]) })
     .filter((g) => g.itens.length > 0)
     .sort((a, b) => compararTexto(a.nome, b.nome));

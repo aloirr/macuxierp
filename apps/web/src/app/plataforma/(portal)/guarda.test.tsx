@@ -127,14 +127,14 @@ describe('páginas do portal têm guarda própria', () => {
     const { default: Empresas } = await import('./page');
     await expect(Empresas({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT /plataforma/acesso');
   });
-  it('Novo usuário e Auditoria só abrem para o Administrador; a Consulta volta à lista', async () => {
+  it('Auditoria só abre para o Administrador; os endereços antigos de Novo e Editar usuário levam à lista com a janela', async () => {
     estado.jar = { mx_config: 'tok' };
     estado.eu = { ...EU, superadmin: { ...EU.superadmin, perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'] };
     const { default: Novo } = await import('./acesso/novo/page');
-    await expect(Novo()).rejects.toThrow('REDIRECT /plataforma/acesso');
+    expect(() => Novo()).toThrow('REDIRECT /plataforma/acesso?novo=1'); // T-0159: abre a janela sobre a lista, que confere o perfil
     const { default: Auditoria } = await import('./acesso/auditoria/page');
     await expect(Auditoria()).rejects.toThrow('REDIRECT /plataforma/acesso');
     const { default: Editar } = await import('./acesso/[id]/page');
-    await expect(Editar({ params: Promise.resolve({ id: '11111111-1111-4111-8111-111111111111' }) })).rejects.toThrow('REDIRECT /plataforma/acesso');
+    await expect(Editar({ params: Promise.resolve({ id: '11111111-1111-4111-8111-111111111111' }) })).rejects.toThrow('REDIRECT /plataforma/acesso?editar=11111111-1111-4111-8111-111111111111');
   });
 });
