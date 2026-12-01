@@ -45,7 +45,6 @@ export async function Casca({ children, portal }: { children: ReactNode; portal?
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
-        <LogoInicio celular />
         {portal && <SeloPlataforma />}
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso={eu.empresa.fuso} />

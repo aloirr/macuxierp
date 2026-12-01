@@ -82,12 +82,12 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }:
   return (
     <nav id="menu-principal" className="lateral mx-fundo-escuro" aria-label="Menu principal">
       {topo}
+      <ul>{link('/', 'Início')}</ul>
       {trocarFilial && (
         <section className="conta-menu" aria-label="Sua conta">
           <ul><li><a href="/filial">Trocar filial</a></li></ul>
         </section>
       )}
-      <ul>{link('/', 'Início')}</ul>
       {grupos.map(grupo)}
     </nav>
   );

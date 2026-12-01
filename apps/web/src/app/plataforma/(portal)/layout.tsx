@@ -6,7 +6,7 @@ import { AvisoSessao } from '@/components/sessao/aviso-sessao';
 import { euPlataforma } from '@/lib/config/api';
 import { ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma } from '@/lib/config/erros';
 import { ROTA_ENCERRAR, ROTA_SENHA, exigirTokenConfig } from '@/lib/config/sessao';
-import { temSessaoBko } from '@/lib/sessao';
+import { contexto, temSessaoBko } from '@/lib/sessao';
 import { AcessoIndisponivel } from './acesso-indisponivel';
 import { SessaoVencida } from './sessao-vencida';
 
@@ -33,6 +33,11 @@ export default async function CascaPlataforma({ children }: { children: ReactNod
     throw e;
   }
   if (eu.deve_trocar_senha) redirect(ROTA_SENHA);
+  // §2-A.1 do ADR 0012: mesma pessoa nas duas sessões; vale a permissão mais restrita (e-mail normalizado igual e `acesso_config` do BKO).
+  const { eu: bko } = await contexto();
+  const normal = (e?: string) => e?.trim().toLowerCase();
+  const outraPessoa = eu.superadmin.email !== undefined && bko.usuario.email !== undefined && normal(eu.superadmin.email) !== normal(bko.usuario.email);
+  if (outraPessoa || bko.acesso_config !== true) redirect(ROTA_ENCERRAR);
   return (
     <Casca portal={{ nome: eu.superadmin.nome, filtro: { permissoes: eu.permissoes, perfil: eu.superadmin.perfil } }}>
       {children}
