@@ -23,13 +23,12 @@ export const ROTULOS_SITUACAO_USUARIO: Readonly<Record<SituacaoUsuario, string>>
 };
 
 /** Itens do menu "Ações ▾" de cada linha (52 A), na ordem do menu. */
-export const ACOES_USUARIO = ['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar', 'reativar', 'excluir'] as const;
+export const ACOES_USUARIO = ['editar', 'redefinir_senha', 'inativar', 'reativar', 'excluir'] as const;
 export const AcaoUsuario = z.enum(ACOES_USUARIO);
 export type AcaoUsuario = z.infer<typeof AcaoUsuario>;
 
 export const ROTULOS_ACAO_USUARIO: Readonly<Record<AcaoUsuario, string>> = {
   editar: 'Editar',
-  enviar_senha_temporaria: 'Enviar senha temporária',
   redefinir_senha: 'Redefinir senha',
   inativar: 'Inativar',
   reativar: 'Reativar',

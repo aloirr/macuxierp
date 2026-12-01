@@ -32,6 +32,8 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'core.usuario.reativado': 'Usuário reativado',
   'core.usuario.excluido': 'Usuário excluído',
   'core.usuario.senha_redefinida': 'Senha redefinida',
+  'core.usuario.senha_temporaria_enviada': 'Senha temporária enviada',
+  'core.usuario.email_alterado': 'E-mail alterado',
   'core.usuario.senha_esquecida': 'Senha esquecida',
   'core.usuario.senha_trocada': 'Senha trocada',
   'core.empresa.criada': 'Empresa criada',

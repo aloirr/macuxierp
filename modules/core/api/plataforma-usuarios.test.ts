@@ -128,8 +128,8 @@ describe('v0.3.28: Usuários da empresa na Config (0078, RN-CORE-01, RN-CORE-17)
     expect(r.cabecalhos).toMatchObject(SEM_CACHE);
     const itens = (r.corpo as { itens: unknown[] }).itens.map((i) => UsuarioConfig.parse(i));
     expect(itens.map((i) => [i.id, i.acoes])).toEqual([
-      [ADM, ['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar']],
-      [FAT, ['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar', 'excluir']],
+      [ADM, ['editar', 'redefinir_senha', 'inativar']],
+      [FAT, ['editar', 'redefinir_senha', 'inativar', 'excluir']],
       [INATIVO, ['editar', 'reativar', 'excluir']],
     ]);
     expect(itens[0]).toMatchObject({ email_mascarado: 'pe****@exemplo.test', ultimo_admin_ativo: true });
