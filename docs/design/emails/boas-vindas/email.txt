@@ -1,6 +1,6 @@
 Boas-vindas ao Macuxi ERP
 
-Seu acesso está pronto. Entre com a senha temporária abaixo e, no primeiro acesso, escolha uma senha sua.
+Seu acesso está pronto. Use a senha temporária abaixo para entrar.
 
 E-mail: {{email}}
 Senha temporária: {{senha_temporaria}}

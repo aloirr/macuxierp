@@ -5,7 +5,7 @@
 ## Textos exatos
 - Assunto: `Boas-vindas ao Macuxi ERP`
 - Título: `Boas-vindas ao Macuxi ERP`
-- Abertura: `Seu acesso está pronto. Entre com a senha temporária abaixo e, no primeiro acesso, escolha uma senha sua.`
+- Abertura: `Seu acesso está pronto. Use a senha temporária abaixo para entrar.`
 - Aviso: `Vale por 24 horas e serve para entrar uma vez só. No primeiro acesso, você troca por uma senha sua.`
 - Botão: `Abrir o Macuxi ERP` → `https://erp.macuxifdv.com.br/login#email=<e-mail codificado>` (RN-CORE-13). A senha nunca vai no link.
 - Assinatura: `Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br`
