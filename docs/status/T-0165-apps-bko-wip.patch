@@ -1,0 +1,87 @@
+diff --git a/apps/web/src/app/plataforma/(portal)/empresas/[id]/usuarios.tsx b/apps/web/src/app/plataforma/(portal)/empresas/[id]/usuarios.tsx
+index 53bed259..58b9c718 100644
+--- a/apps/web/src/app/plataforma/(portal)/empresas/[id]/usuarios.tsx
++++ b/apps/web/src/app/plataforma/(portal)/empresas/[id]/usuarios.tsx
+@@ -20,7 +20,6 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
+ type Formulario = { tipo: 'criar' } | { tipo: 'editar'; usuario: UsuarioConfig };
+ type AcaoConfirmada = Exclude<AcaoUsuario, 'editar'> | 'enviar_senha_temporaria';
+ type Confirmacao = { acao: AcaoConfirmada; usuario: UsuarioConfig };
+-type SenhaMostrada = { nome: string; senha: string };
+ 
+ const TEXTOS_CONFIRMACAO: Readonly<Record<Confirmacao['acao'], { titulo: (n: string) => string; aviso: string; botao: string; fechar: string; sucesso?: string; destrutivo?: boolean }>> = {
+   redefinir_senha: { titulo: (n) => `Redefinir a senha de ${n}?`, aviso: 'A senha atual deixa de valer e a pessoa recebe uma temporária por e-mail.', botao: 'Redefinir senha', fechar: 'Cancelar', sucesso: AVISO_SENHA_ENVIADA },
+diff --git a/apps/web/src/app/plataforma/(portal)/empresas/acoes-usuarios.test.ts b/apps/web/src/app/plataforma/(portal)/empresas/acoes-usuarios.test.ts
+index 4dc201c4..58f0f2aa 100644
+--- a/apps/web/src/app/plataforma/(portal)/empresas/acoes-usuarios.test.ts
++++ b/apps/web/src/app/plataforma/(portal)/empresas/acoes-usuarios.test.ts
+@@ -65,7 +65,7 @@ function apiFalsa(url: string, init: { method: string; body?: string; headers: R
+     return json({ usuario: u, email_enviado: true }, 201);
+   }
+   if (alvo && init.method === 'PATCH') {
+-    const e = JSON.parse(init.body ?? '{}') as Partial<UsuarioConfig>;
++    const e = JSON.parse(init.body ?? '{}') as Partial<UsuarioConfig> & { email?: string };
+     if (e.perfil && e.perfil !== 'administrador' && alvo.ultimo_admin_ativo) return erro(422, 'RN-CORE-01', MENSAGEM_ULTIMO_ADMIN);
+     if (e.email !== undefined && !(e as { senha_confirmacao?: string }).senha_confirmacao) return json({ codigo: 'VALIDACAO', mensagem: 'x', campos: { senha_confirmacao: 'qualquer' } }, 400);
+     Object.assign(alvo, e);
+diff --git a/apps/web/src/app/plataforma/(portal)/perfis/perfis.test.tsx b/apps/web/src/app/plataforma/(portal)/perfis/perfis.test.tsx
+index 71d0c064..3b0f7262 100644
+--- a/apps/web/src/app/plataforma/(portal)/perfis/perfis.test.tsx
++++ b/apps/web/src/app/plataforma/(portal)/perfis/perfis.test.tsx
+@@ -61,7 +61,7 @@ describe('janela da matriz (T-0165)', () => {
+   it('assunto × verbo, em ordem alfabética, com "—", os pares fixos desabilitados e os selos "Só o Master" e "Fixo"', () => {
+     expect([...h.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Assunto', 'Ver', 'Criar', 'Editar', 'Inativar']);
+     expect([...h.matchAll(/<th scope="row">([^<]*)</g)].map((m) => m[1])).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários da plataforma', 'Usuários dos clientes']);
+-    expect(h.match(/nao-se-aplica/g)).toHaveLength(7); // 3 de Auditoria + 2 de Integração + 2 de Notificações
++    expect(h.match(/nao-se-aplica/g)).toHaveLength(6); // 3 de Auditoria + 2 de Integração + 1 de Notificações (Inativar; Criar = publicar tem caixa)
+     expect(h).toContain('<span class="selo-matriz">Só o Master</span>');
+     expect(h).toContain('<span class="selo-matriz">Fixo</span>');
+     expect(h.match(/ disabled=""/g)).toHaveLength(8); // Perfis (4) + Usuários da plataforma (4)
+@@ -74,6 +74,6 @@ describe('janela da matriz (T-0165)', () => {
+   });
+   it('o Administrador tem tudo marcado, menos Perfis', () => {
+     const a = renderToStaticMarkup(<JanelaPerfil perfil={admin} />);
+-    expect(a.match(/checked=""/g)).toHaveLength(17); // Auditoria 1, Empresas 4, Integração 2, Notificações 2, Usuários da plataforma 4, dos clientes 4
++    expect(a.match(/checked=""/g)).toHaveLength(18); // Auditoria 1, Empresas 4, Integração 2, Notificações 3 (ver, criar = publicar, editar), Usuários da plataforma 4, dos clientes 4
+   });
+ });
+diff --git a/apps/web/src/lib/config/perfis.test.ts b/apps/web/src/lib/config/perfis.test.ts
+index 4688029c..04533315 100644
+--- a/apps/web/src/lib/config/perfis.test.ts
++++ b/apps/web/src/lib/config/perfis.test.ts
+@@ -13,9 +13,10 @@ describe('tela Perfis (T-0165, RN-CORE-55)', () => {
+   it('as linhas seguem a ordem alfabética do menu, com "Perfis" no meio', () => {
+     expect(LINHAS_MATRIZ.map((l) => l.rotulo)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários da plataforma', 'Usuários dos clientes']);
+   });
+-  it('"—" onde o verbo não se aplica (Auditoria só ver; Integração e Notificações sem criar e inativar)', () => {
++  it('"—" onde o verbo não se aplica (Auditoria só ver; Integração sem criar e inativar; Notificações só sem inativar, porque publicar mapeia para criar no SDK)', () => {
+     expect(['ver', 'criar', 'editar', 'inativar'].map((v) => verboSeAplica('auditoria', v as 'ver'))).toEqual([true, false, false, false]);
+     expect(['ver', 'criar', 'editar', 'inativar'].map((v) => verboSeAplica('integracao', v as 'ver'))).toEqual([true, false, true, false]);
++    expect(['ver', 'criar', 'editar', 'inativar'].map((v) => verboSeAplica('notificacoes', v as 'ver'))).toEqual([true, true, true, false]);
+     expect(['ver', 'criar', 'editar', 'inativar'].map((v) => verboSeAplica('empresas', v as 'ver'))).toEqual([true, true, true, true]);
+   });
+   it('pares fixos: os travados do Analista (D3) e o "ver" de Usuários da plataforma; só essa linha leva o selo "Fixo"', () => {
+@@ -36,4 +37,11 @@ describe('tela Perfis (T-0165, RN-CORE-55)', () => {
+     nova.auditoria.editar = true; // não se aplica: ignorado
+     expect(diferencaMatriz(analista, nova)).toEqual({ perfil: 'consulta_equipe', permissoes: { empresas: { criar: true }, usuarios_clientes: { inativar: false } } });
+   });
++  it('Notificações × Criar (publicar) é par comum: o SDK não o trava e o Master pode restringir, então vai no PUT (decisão do gerente sênior)', () => {
++    expect(parFixo(analista, 'notificacoes', 'criar')).toBe(false);
++    expect(parFixo(admin, 'notificacoes', 'criar')).toBe(false);
++    const nova = structuredClone(admin.permissoes);
++    nova.notificacoes.criar = false;
++    expect(diferencaMatriz(admin, nova)).toEqual({ perfil: 'administrador', permissoes: { notificacoes: { criar: false } } });
++  });
+ });
+diff --git a/apps/web/src/lib/config/perfis.ts b/apps/web/src/lib/config/perfis.ts
+index d9f4fa69..2172ca06 100644
+--- a/apps/web/src/lib/config/perfis.ts
++++ b/apps/web/src/lib/config/perfis.ts
+@@ -25,7 +25,7 @@ const NAO_SE_APLICA: Readonly<Record<AssuntoPlataforma, readonly VerboPlataforma
+   auditoria: ['criar', 'editar', 'inativar'],
+   empresas: [],
+   integracao: ['criar', 'inativar'],
+-  notificacoes: ['criar', 'inativar'],
++  notificacoes: ['inativar'], // publicar = criar (SDK: plataforma.notificacao.publicar); retirar = inativar não tem caixa na tela
+   usuarios_plataforma: [],
+   usuarios_clientes: [],
+ };
