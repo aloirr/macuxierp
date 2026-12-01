@@ -7,7 +7,7 @@
  * (só nomes de status; o `DETAIL` cru nunca vai a log nem a resposta).
  */
 import { ErroApi, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
-import { STATUS_COMPROMETEM, proximaNumeracao, resumoDaLista } from '../domain';
+import { STATUS_COMPROMETEM, divergenciaDoTotal, proximaNumeracao, resumoDaLista } from '../domain';
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
@@ -354,7 +354,7 @@ class RepoPedidosSql implements RepoPedidos {
 
   private selecaoLista(comDocumento: boolean): string {
     return `p.id, ${N('p.numero')} AS numero, p.origem, p.status, p.filial_id, p.cliente_id, p.cliente_retrato->>'razao_social' AS cliente_razao_social,
-      p.vendedor_id, ${ISO('p.emitido_em')} AS emitido_em, ${N('p.total_centavos')} AS total_centavos, jsonb_array_length(p.pendencias) AS pendencias,
+      p.vendedor_id, ${ISO('p.emitido_em')} AS emitido_em, ${N('p.total_centavos')} AS total_centavos, ${N('p.total_informado_centavos')} AS total_informado_centavos, jsonb_array_length(p.pendencias) AS pendencias,
       ${comDocumento ? "p.cliente_retrato->>'documento'" : 'NULL::text'} AS cliente_documento, p.condicao_pagamento_id, p.financeiro_pct_bp,
       ${N('p.desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos, ${N('p.acrescimo_cabecalho_centavos')} AS acrescimo_cabecalho_centavos,
       a.valor_tabela AS agg_valor_tabela, a.valor_itens AS agg_valor_itens, a.desconto_itens AS agg_desconto_itens`;
@@ -369,13 +369,16 @@ class RepoPedidosSql implements RepoPedidos {
 
   /** A linha crua do SELECT vira a da lista: os agregados saem e entra o resumo da função pura do domain. */
   private static paraLinha(l: Dict): LinhaLista {
-    const { agg_valor_tabela, agg_valor_itens, agg_desconto_itens, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, ...resto } = l as Record<string, number>;
+    const { total_informado_centavos, agg_valor_tabela, agg_valor_itens, agg_desconto_itens, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, ...resto } = l as Record<string, number>;
     const r = resumoDaLista({
       valor_tabela_centavos: agg_valor_tabela as number, valor_itens_centavos: agg_valor_itens as number, desconto_itens_centavos: agg_desconto_itens as number,
       desconto_cabecalho_centavos: desconto_cabecalho_centavos as number, acrescimo_cabecalho_centavos: acrescimo_cabecalho_centavos as number,
     });
     // O total da lista é o gravado (igual ao recalculado, salvo pedido antigo).
-    return { ...resto, ...r, total_centavos: resto.total_centavos } as unknown as LinhaLista;
+    // RN-PED-11: a divergência só existe no pedido do FDV; no manual fica nula.
+    const informado = (total_informado_centavos as number | null) ?? null;
+    const divergencia = (l as { origem: string }).origem === 'fdv' ? divergenciaDoTotal(informado, resto.total_centavos as number) : null;
+    return { ...resto, ...r, total_centavos: resto.total_centavos, divergencia_total_centavos: divergencia } as unknown as LinhaLista;
   }
 
   async listar(f: FiltroPedidos): Promise<Pagina<LinhaLista>> {
