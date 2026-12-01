@@ -9,6 +9,7 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 | `nova-*` | Janela Nova integração: Tipo, Identificador (4 colunas), Nome (8), entidades em caixas de marcar; "Gerar integração" e Cancelar juntos. |
 | `chave-gerada-*` | Chave mostrada uma única vez, com Copiar e aviso de que não aparece de novo. |
 | `teste-ok-*` / `teste-falhou-*` | Resultado do teste no próprio bloco: "Conexão funcionando. Resposta às 06:57." (verde, Último contato atualizado) ou "Falhou: …" (vermelho, com "Tentar de novo" discreto na própria mensagem, ícone ✕ na mesma linha, e selo "Sem resposta"). |
+| `zerar-*` / `zerar-digitado-*` | Janela "Zerar Filiais" limpa (confirmação destrutiva de mercado), sobre a Integração escurecida: título, uma frase, uma linha de exceção ("1 filial com nota fiscal fica."), campo "Digite ZERAR para confirmar" e rodapé com Cancelar à esquerda e Zerar (vermelho) à direita, desligado até digitar. Saíram as caixas amarelas (vão para o Log), o conselho de exportar e a caixa vermelha. Gerado por `gerar-zerar.mjs`. |
 
 ## Decisões
 - Menu Plataforma num nível só (Auditoria, Empresas, Integração, Notificações, Usuários), sem "Equipe Macuxi"; trilha "Plataforma › Integração" com o nível anterior clicável.
