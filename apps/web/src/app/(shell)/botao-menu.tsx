@@ -2,7 +2,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-/** Só no celular (CSS, ≤ 800 px): recolhe o menu lateral num botão "☰ Menu" (MC-0209). Abre e fecha o menu pelo atributo da casca; Esc fecha e devolve o foco ao botão. */
+/** Só no celular (CSS, ≤ 800 px): recolhe o menu lateral num botão só com o ícone ☰ (BM1, T-0159) (MC-0209). Abre e fecha o menu pelo atributo da casca; Esc fecha e devolve o foco ao botão. */
 export function BotaoMenu() {
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
@@ -25,8 +25,8 @@ export function BotaoMenu() {
     return () => { document.removeEventListener('keydown', aoTeclar); casca.removeEventListener('click', aoClicarNoVeu); };
   }, [aberto]);
   return (
-    <button ref={botao} type="button" className="botao-menu" aria-expanded={aberto} aria-controls="menu-principal" onClick={() => setAberto((v) => !v)}>
-      <span aria-hidden="true">☰</span>Menu
+    <button ref={botao} type="button" className="botao-menu" aria-expanded={aberto} aria-controls="menu-principal" aria-label={aberto ? 'Fechar menu' : 'Abrir menu'} onClick={() => setAberto((v) => !v)}>
+      <span aria-hidden="true">☰</span>
     </button>
   );
 }
