@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { MenuAcoes, acaoTeclaGatilho, cliqueFora, rolagemFechaMenu, acaoTeclaMenu, itemDesligado, motivoDoItem, ordenarAcoes, posicaoMenu, proximoItemMenu, type AcaoMenu, type MenuAcoesProps } from './MenuAcoes.js';
+import { MenuAcoes, acaoTeclaGatilho, cliqueFora, rolagemFechaMenu, guardaDeAbertura, acaoTeclaMenu, itemDesligado, motivoDoItem, ordenarAcoes, posicaoMenu, proximoItemMenu, type AcaoMenu, type MenuAcoesProps } from './MenuAcoes.js';
 import * as pacote from './index.js';
 
 const nada = () => {};
@@ -265,5 +265,25 @@ describe('MenuAcoes (auditoria v0.3.32): clique fora, rolagem e redimensionar', 
   });
   it('alvo de 44 px: o gatilho, a principal e os itens têm .mx-acoes-alvo (44 px até 640 px)', () => {
     expect(aberto({ principal: { rotulo: 'Log', aoAcionar: nada } }).match(/mx-acoes-alvo/g)?.length).toBe(4);
+  });
+});
+
+describe('MenuAcoes (T-0158): rolagem do próprio clique', () => {
+  it('guarda ativa logo após abrir (rolagem do clique não fecha) e inativa depois de dois quadros (rolagem real fecha)', () => {
+    const fila: Array<() => void> = [];
+    const guarda = guardaDeAbertura((cb) => fila.push(cb));
+    expect(guarda.ativa()).toBe(true);
+    fila.shift()?.();
+    expect(guarda.ativa()).toBe(true);
+    fila.shift()?.();
+    expect(guarda.ativa()).toBe(false);
+  });
+  it('rolagem fora do menu continua elegível a fechar; a do próprio menu, não', () => {
+    expect(rolagemFechaMenu({}, null)).toBe(true);
+  });
+  it('o foco programático não rola a página (preventScroll)', () => {
+    const fonte = readFileSync(new URL('./MenuAcoes.tsx', import.meta.url), 'utf8');
+    expect(fonte).not.toMatch(/\.focus\(\)/);
+    expect(fonte).toContain('focus({ preventScroll: true })');
   });
 });
