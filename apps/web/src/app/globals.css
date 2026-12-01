@@ -728,6 +728,23 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .painel-carteira-clientes .col-acoes { text-align: right; }
 .painel-carteira-clientes tr.linha-marcada td { background: var(--mx-cor-nevoa); }
 .painel-carteira-historico .col-numero { text-align: right; }
+/* T-0159: no celular a linha da carteira vira cartão: nome inteiro (quebra de linha), código e cidade/UF abaixo, Editar e Ações ▾ no fim da linha. A 1366 nada muda. */
+@media (max-width: 640px) {
+  .painel-carteira-clientes .tabela-rolavel { overflow: visible; }
+  .painel-carteira-clientes table, .painel-carteira-clientes tbody { display: block; width: 100%; min-width: 0; }
+  .painel-carteira-clientes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .painel-carteira-clientes tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; padding: 12px 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+  .painel-carteira-clientes tbody td { display: block; padding: 0; border: 0; min-width: 0; background: none; white-space: normal; overflow-wrap: anywhere; }
+  .painel-carteira-clientes td.col-marca { grid-column: 1; grid-row: 1 / span 4; width: auto; padding-top: 2px; }
+  .painel-carteira-clientes td.col-cliente { grid-column: 2; grid-row: 1; font-weight: var(--mx-peso-medio); }
+  .painel-carteira-clientes td.col-codigo { grid-column: 2; grid-row: 2; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
+  .painel-carteira-clientes td.col-codigo::before { content: attr(data-rotulo) ' '; }
+  .painel-carteira-clientes td.col-cidade { grid-column: 2; grid-row: 3; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
+  .painel-carteira-clientes td.col-acoes { grid-column: 2 / -1; grid-row: 4; margin-top: 6px; position: relative; text-align: right; }
+  .painel-carteira-clientes .tabela-rolavel.com-acoes td:last-child, .painel-carteira-clientes .tabela-rolavel.com-acoes tbody tr:nth-child(even) td:last-child { position: relative; right: auto; background: none; border-left: 0; }
+  .painel-carteira-clientes tbody tr.linha-marcada, .painel-carteira-clientes .tabela-rolavel.com-acoes tbody tr.linha-marcada td { background: var(--mx-cor-nevoa); }
+  .painel-carteira-clientes tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
+}
 .carteira-mais { margin: 0; padding: 8px 16px; }
 .link-linha { background: none; border: 0; padding: 0; font: inherit; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-azul-noite); text-decoration: underline; cursor: pointer; }
 .painel-carteira-clientes .rodape-bloco { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--mx-cor-borda-tabela); }

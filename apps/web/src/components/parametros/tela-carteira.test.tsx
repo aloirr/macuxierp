@@ -170,6 +170,18 @@ describe('T-0152 PR 10b: janelas da carteira', () => {
 });
 
 describe('T-0152 PR 10b: seletor de vendedor', () => {
+  it('T-0159: no celular a linha vira cartão (nome inteiro, código e cidade/UF abaixo, ações no fim); a tabela de 1366 segue com as mesmas colunas', () => {
+    const h = html();
+    expect(h).toContain('<td class="col-cliente">Mercadinho Boa Esperança');
+    expect(h).toContain('class="num col-codigo"');
+    expect(h).toContain('<td class="col-cidade">Manaus/AM</td>');
+    expect(h).toContain('class="col-acoes"');
+    expect(h.indexOf('col-codigo')).toBeLessThan(h.indexOf('col-cliente'));
+    expect(h.indexOf('col-cliente')).toBeLessThan(h.indexOf('col-cidade'));
+    expect(h.indexOf('col-cidade')).toBeLessThan(h.indexOf('<td class="col-acoes"'));
+    expect([...h.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1]).slice(0, 4)).toEqual(['Código', 'Cliente', 'Cidade/UF', 'Ações']);
+  });
+
   it('combobox acessível: rótulo ligado ao campo, lista com role=listbox e opções com o perfil', () => {
     const h = renderToStaticMarkup(
       <SeletorVendedor rotulo="Buscar vendedor" valor={null} aoEscolher={() => undefined} buscar={async () => ({ ok: true, dados: [] })} abertoInicial
