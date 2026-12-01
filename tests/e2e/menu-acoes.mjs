@@ -14,7 +14,8 @@
  *       solto em célula de tabela fora do "Ações" (T-0159 A2; na bancada, uma tabela de controle prova a regra).
  *
  * Critérios (falha = linha no relatório): abre com Enter e com Espaço; setas, Home e End levam o foco aos itens habilitados;
- * Esc fecha e devolve o foco ao "Ações"; clique fora e rolagem fecham; o menu fica inteiro dentro da janela; rótulo sem
+ * Esc fecha e devolve o foco ao "Ações"; clique fora fecha; rolagem dentro da guarda de abertura (2 rAF depois de abrir,
+ * T-0158) não fecha e depois dela fecha; o menu fica inteiro dentro da janela; rótulo sem
  * corte nem reticências; perigo por último, depois do traço, em #A8261B; gatilho, principal e itens com 44 px no 390.
  * Sai 0 sem falha; 1 com falha (lista no fim). Playwright global, sem trace. Só dados fictícios.
  */
@@ -105,6 +106,30 @@ async function estado(g) {
 async function trazerParaVista(pagina, g) {
   await g.scrollIntoViewIfNeeded();
   await pagina.waitForTimeout(150);
+}
+
+/**
+ * Rola o quadro do gatilho, se tiver rolagem, senão a página; sem nada rolável, dispara o evento de rolagem. Vai inteira
+ * para o `evaluate` do gatilho (sem fecho) e devolve o que rolou, para o relatório.
+ */
+function rolarDoGatilho(el) {
+  let p = el.parentElement;
+  while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+  if (p) {
+    p.scrollTop += p.scrollTop > 0 ? -20 : 20;
+    return 'quadro';
+  }
+  if (document.scrollingElement && document.scrollingElement.scrollHeight > window.innerHeight) {
+    window.scrollBy(0, window.scrollY > 0 ? -20 : 20);
+    return 'página';
+  }
+  document.dispatchEvent(new Event('scroll'));
+  return 'evento';
+}
+
+/** Espera a guarda de abertura do `MenuAcoes` (2 `requestAnimationFrame`) acabar, com um quadro de folga. */
+async function esperarGuarda(pagina) {
+  await pagina.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => ok())))));
 }
 
 const fechado = async (g) => (await g.getAttribute('aria-expanded')) !== 'true';
@@ -238,21 +263,42 @@ async function conferirMenu(pagina, g, onde, larg, arquivoPrint) {
     await pagina.keyboard.press('Escape');
   }
 
-  // Rolagem fecha: rola o quadro do gatilho, se tiver rolagem, senão a página; sem nada rolável, o evento de rolagem.
+  // T-0158: guarda de abertura do `MenuAcoes` (`guardaDeAbertura`, packages/ui). Por 2 `requestAnimationFrame` depois de
+  // abrir, a rolagem é a do próprio clique (o navegador traz o gatilho à vista) e só reposiciona o menu; depois, rolagem real
+  // fecha (regra 6). (b) Rolar DENTRO da guarda (no mesmo quadro do clique) deixa o menu aberto: prova da correção de raiz.
+  // Clique e rolagem na mesma tarefa do navegador (`rolarDoGatilho` vai como texto, sem fecho): a rolagem cai, com certeza,
+  // antes dos 2 quadros da guarda (no clique, evento discreto, o React aplica a abertura e os efeitos sem esperar quadro).
   await trazerParaVista(pagina, g);
-  await g.click();
+  await pagina.evaluate(`window.__mxRolarDoGatilho = ${rolarDoGatilho.toString()}`);
+  const como = await g.evaluate(async (el) => {
+    el.click();
+    // O React 18 aplica a atualização do clique numa microtarefa; algumas voltas bastam, sem passar de quadro.
+    for (let i = 0; i < 10 && el.getAttribute('aria-expanded') !== 'true'; i++) await Promise.resolve();
+    if (el.getAttribute('aria-expanded') !== 'true') return null;
+    return window.__mxRolarDoGatilho(el);
+  });
+  if (como === null) falhar(w, 'o clique no "Ações" não abriu o menu (antes da rolagem dentro da guarda)');
+  else {
+    await esperarGuarda(pagina);
+    if (await fechado(g)) falhar(w, `a rolagem dentro da guarda de abertura (${como}) fechou o menu (esperado: só reposicionar)`);
+    else {
+      const e2 = await estado(g);
+      const c = e2.caixa;
+      if (c && (c.top < 0 || c.bottom > e2.janela.h + 0.5)) falhar(w, `rolagem dentro da guarda (${como}): o menu saiu da janela (não acompanhou o gatilho)`);
+    }
+  }
+  // (a) Rolagem real, depois da guarda, fecha. Reabre se a etapa anterior não deixou o menu aberto.
+  if (await fechado(g)) {
+    await trazerParaVista(pagina, g);
+    await g.click();
+    await esperarGuarda(pagina);
+  }
   if (await fechado(g)) falhar(w, 'o clique no "Ações" não abriu o menu (antes da rolagem)');
   else {
-    await g.evaluate((el) => {
-      let p = el.parentElement;
-      while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
-      if (p) p.scrollTop += p.scrollTop > 0 ? -20 : 20;
-      else if (document.scrollingElement && document.scrollingElement.scrollHeight > window.innerHeight) window.scrollBy(0, window.scrollY > 0 ? -20 : 20);
-      else document.dispatchEvent(new Event('scroll'));
-    });
+    await g.evaluate(rolarDoGatilho);
     await pagina.waitForTimeout(100);
     if (!(await fechado(g))) {
-      falhar(w, 'a rolagem não fechou o menu');
+      falhar(w, 'a rolagem depois da guarda de abertura não fechou o menu');
       await pagina.keyboard.press('Escape');
     }
   }
