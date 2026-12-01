@@ -13,6 +13,8 @@
  * - com --confirmar: a senha impressa entra no portal, com `deve_trocar_senha` (só eu/senha/sair até trocar);
  * - repetir não duplica nem troca a senha (senha_hash igual) nem imprime senha nova;
  * - desativar derruba a sessão aberta e o login; reativar devolve o login; destravar zera falhas e trava da §6;
+ * - o último Master ativo não se desativa (RN-CORE-53, T-0165): a simulação e o --confirmar recusam, nada muda nem é
+ *   auditado e a sessão segue; com outro Master ativo, o --desativar passa;
  * - auditoria no tenant de referência e nada de e-mail na auditoria, na saída do operador.sh nem no log pino da API.
  * Precisa do Node >= 24.7 (crypto.argon2, como a imagem da API). Dados fictícios (exemplo.invalid).
  * Sem Postgres pula; com MACUXI_PG_EXIGIR=1 falha.
@@ -24,9 +26,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TAMANHO_SENHA_TEMPORARIA } from '../../../packages/platform-sdk/src/index';
 import { criarBancoEfemero, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { appPgDeTeste, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
+import { appPgDeTeste, ARGON2_RAPIDO, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
 import { envPsqlAdmin } from '../../../apps/api/src/apoio-operador-teste';
-import { ARGON2_PADRAO, conferirSenha } from '../../../apps/api/src/auth/senha';
+import { ARGON2_PADRAO, conferirSenha, gerarHashSenha } from '../../../apps/api/src/auth/senha';
 import { criarPsqlPassagem, rodarOperador, type VmOperador } from '../../apoio/operador-falso';
 import { atalhosPortal, type AppPortal } from '../../apoio/portal-pg';
 import { esperarContaBloqueada, esperarRecusaUnica } from '../../apoio/portal-pg-expect';
@@ -37,6 +39,8 @@ const EMAIL = 'sa-e6-operador@exemplo.invalid';
 const NOME = 'Pessoa Superadmin Operador E6';
 const SENHA_NOVA = 'senha-nova-do-superadmin-e6';
 const SENHA_ERRADA = 'senha-errada-e6-operador';
+/** O segundo Master (RN-CORE-53): gravado direto, só para o primeiro deixar de ser o último ativo. */
+const EMAIL_OUTRO_MASTER = 'sa-e6-outro-master@exemplo.invalid';
 const TEM_ARGON2_NATIVO = Number(process.versions.node.split('.')[0]) * 100 + Number(process.versions.node.split('.')[1]) >= 2407;
 
 interface Linha {
@@ -182,7 +186,26 @@ describe.skipIf(!PG_DISPONIVEL)('operador.sh criar-superadmin e superadmin, pont
     await recusaUnica(senhaImpressa);
   });
 
-  it('superadmin --desativar: a simulação (READ ONLY) não mexe; com --confirmar derruba a sessão aberta e o login', async () => {
+  it('superadmin --desativar do último Master ativo (RN-CORE-53): a simulação e o --confirmar recusam; nada muda, nada é auditado e a sessão segue', async () => {
+    const masters = await um<{ n: string }>("SELECT count(*) AS n FROM plataforma.superadmin WHERE perfil = 'superadmin' AND ativo AND deleted_at IS NULL");
+    expect(Number(masters[0]!.n), 'o do operador é o único Master ativo').toBe(1);
+    const antes = await linhas();
+    const totalAud = (await auditoria()).length;
+    for (const confirmar of [false, true]) {
+      const r = acao('desativar', confirmar);
+      expect(r.status, `--desativar${confirmar ? ' --confirmar' : ''} do último Master`).not.toBe(0);
+      psqlSemSegredo(r.psql);
+      expect(await linhas()).toEqual(antes);
+      expect(await auditoria()).toHaveLength(totalAud);
+      expect((await p.pedir('GET', '/v1/plataforma/auth/eu', { token: sessaoAberta })).statusCode).toBe(200);
+    }
+  });
+
+  it('superadmin --desativar com outro Master ativo: a simulação (READ ONLY) não mexe; com --confirmar derruba a sessão aberta e o login', async () => {
+    await b.admin.query("INSERT INTO plataforma.superadmin (email, nome, senha_hash, deve_trocar_senha, ativo, perfil) VALUES ($1, 'Outro Master Ficticio', $2, false, true, 'superadmin')", [
+      EMAIL_OUTRO_MASTER,
+      await gerarHashSenha('senha-do-outro-master-e6', ARGON2_RAPIDO),
+    ]);
     const sim = acao('desativar', false);
     expect(sim.status).toBe(0);
     expect(sim.sql).toMatch(/^BEGIN READ ONLY;$/m);
@@ -246,7 +269,7 @@ describe.skipIf(!PG_DISPONIVEL)('operador.sh criar-superadmin e superadmin, pont
     expect(aud.every((a) => a.tenant_id === ref)).toBe(true);
     const hash = (await linhas())[0]!.senha_hash;
     const textoAud = JSON.stringify((await auditoriaToda()).map((a) => [a.antes, a.depois]));
-    for (const x of [EMAIL, NOME, senhaImpressa, SENHA_NOVA, hash, '@', '$argon2id$']) expect(textoAud).not.toContain(x);
+    for (const x of [EMAIL, EMAIL_OUTRO_MASTER, NOME, senhaImpressa, SENHA_NOVA, hash, '@', '$argon2id$']) expect(textoAud).not.toContain(x);
     const log = logs.join('\n');
     expect(log).toContain('/v1/plataforma/auth/entrar');
     for (const x of [EMAIL, 'sa-e6-operador', senhaImpressa, SENHA_NOVA, SENHA_ERRADA]) expect(log).not.toContain(x);

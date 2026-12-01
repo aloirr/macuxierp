@@ -1,20 +1,14 @@
 /**
- * T-0050 (E6.5): a senha provisória do 1º administrador no portal `/config` (ADR 0012 §2 e §5), de ponta a ponta na API
- * real sobre o PostgreSQL efêmero: o portal cria ou redefine, e o administrador entra (ou não) pelo login do TENANT.
- * - POST /v1/plataforma/empresas/:id/primeiro-admin e .../primeiro-admin/senha: a senha aparece só na resposta, com
- *   CABECALHOS_SENHA_PROVISORIA (no-store e no-cache); nunca no banco em claro (idempotência sem corpo, auditoria sem
- *   senha nem hash) nem no log pino; o reenvio com a mesma Idempotency-Key é 409 sem senha e não gera outra;
- * - redefinir zera falhas_login e bloqueado_ate do administrador e revoga as sessões (refresh) dele; a senha antiga
- *   deixa de valer e a nova entra.
- * O apps/api/src/plataforma.db.test.ts já confere o 201/409 do 1º admin pela API; aqui entram a redefinição, o login
- * do tenant com a senha entregue e os vazamentos (banco, auditoria e log). Dados fictícios (exemplo.invalid).
- * Sem Postgres pula; com MACUXI_PG_EXIGIR=1 falha.
+ * RN-CORE-58: o primeiro administrador recebe a temporária por e-mail. O portal devolve o
+ * recibo de envio; senha e hash ficam fora de HTTP, auditoria, idempotência e logs.
+ * O reenvio não altera a senha primária, destrava a conta ou derruba sessões no momento do envio.
  */
+import { RepositorioCoreSql } from '../../../modules/core/api/index';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CABECALHOS_SENHA_PROVISORIA, COOKIE_CONFIG } from '../../../packages/platform-sdk/src/index';
 import { criarBancoEfemero, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { appPgDeTeste, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
+import { EnvioEmailMemoria, appPgDeTeste, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
 import { COOKIE_REFRESH } from '../../../apps/api/src/app';
 import { conferirSenha } from '../../../apps/api/src/auth/senha';
 import { atalhosPortal, inserirSuperadmin, novoIp, SENHA_SA, type AppPortal, type RespostaPortal } from '../../apoio/portal-pg';
@@ -26,6 +20,7 @@ const EMAIL_ADM = 'adm-e6-primeiro@exemplo.invalid';
 const NOME_ADM = 'Pessoa Administradora Fictícia';
 
 describe.skipIf(!PG_DISPONIVEL)('portal /config: senha provisória do 1º administrador (T-0050 E6.5, ADR 0012 §2 e §5)', () => {
+  const envio = new EnvioEmailMemoria();
   let b: BancoEfemero;
   let app: AppPortal;
   let p: ReturnType<typeof atalhosPortal>;
@@ -40,8 +35,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: senha provisória do 1º admini
   const refreshDe = (r: { cookies: { name: string; value: string }[] }) => r.cookies.find((c) => c.name === COOKIE_REFRESH)!.value;
   const adm = async () =>
     (
-      await b.admin.query<{ senha_hash: string; falhas_login: number; bloqueado_ate: Date | null }>(
-        'SELECT senha_hash, falhas_login, bloqueado_ate FROM plataforma.usuario WHERE id = $1',
+      await b.admin.query<{ senha_hash: string; senha_temporaria_hash: string; falhas_login: number; bloqueado_ate: Date | null }>(
+        'SELECT senha_hash, senha_temporaria_hash, falhas_login, bloqueado_ate FROM plataforma.usuario WHERE id = $1',
         [usuario],
       )
     ).rows[0]!;
@@ -60,7 +55,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: senha provisória do 1º admini
   beforeAll(async () => {
     b = await criarBancoEfemero();
     await inserirSuperadmin(b, EMAIL_SA);
-    ({ app } = await appPgDeTeste({ b, modulos: 'producao', logger: { level: 'info', stream: destinoDeLogs(logs) } }));
+    ({ app } = await appPgDeTeste({ b, esqueci: { envio, repoCore: new RepositorioCoreSql() }, modulos: 'producao', logger: { level: 'info', stream: destinoDeLogs(logs) } }));
     p = atalhosPortal(app);
     token = await p.sessao(EMAIL_SA);
     const criada = await p.pedir('POST', '/v1/plataforma/empresas', { token, corpo: { slug: SLUG, nome: NOME_EMPRESA }, chave: randomUUID() });
@@ -72,81 +67,76 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: senha provisória do 1º admini
     await b?.remover();
   });
 
-  it('1º admin: a senha vem só na resposta (no-store), confere com o hash e entra no login do tenant; nada dela no banco', async () => {
+  async function temporariaRecebida(quantidade: number) {
+    await envio.esperar();
+    const mensagens = envio.enviados.filter((m) => m.para === EMAIL_ADM);
+    expect(mensagens).toHaveLength(quantidade);
+    const senha = /Senha temporária: (\S+)/.exec(mensagens[quantidade - 1]!.texto)?.[1] ?? '';
+    expect(senha.length).toBeGreaterThanOrEqual(16);
+    return senha;
+  }
+
+  let refreshInicial = '';
+  it('criar envia a temporária uma única vez e devolve só o recibo', async () => {
     const chave = randomUUID();
-    const r = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin`, { token, corpo: { email: EMAIL_ADM, nome: NOME_ADM }, chave });
+    const url = `/v1/plataforma/empresas/${empresa}/primeiro-admin`;
+    const pedido = { token, corpo: { email: EMAIL_ADM, nome: NOME_ADM }, chave };
+    const r = await p.pedir('POST', url, pedido);
     expect(r.statusCode).toBe(201);
     semCacheDaSenha(r);
-    const corpo = r.json<{ usuario_id: string; senha_provisoria: string }>();
-    expect(Object.keys(corpo).sort()).toEqual(['senha_provisoria', 'usuario_id']);
-    usuario = corpo.usuario_id;
-    senhas.push(corpo.senha_provisoria);
-    expect(corpo.senha_provisoria.length).toBeGreaterThanOrEqual(16);
-
-    const { senha_hash } = await adm();
-    expect(senha_hash).toMatch(/^\$argon2id\$/);
-    expect(await conferirSenha(corpo.senha_provisoria, senha_hash)).toBe(true);
+    expect(r.json()).toEqual({ email_enviado: true });
+    const senha = await temporariaRecebida(1);
+    senhas.push(senha);
+    usuario = (await b.admin.query('SELECT id FROM plataforma.usuario WHERE tenant_id = $1 AND email = $2', [empresa, EMAIL_ADM])).rows[0].id;
+    const { senha_hash, senha_temporaria_hash } = await adm();
+    expect(await conferirSenha(senha, senha_temporaria_hash)).toBe(true);
+    expect(await conferirSenha(senha, senha_hash)).toBe(false);
     const banco = await textoDoBanco();
-    for (const x of [corpo.senha_provisoria, senha_hash, EMAIL_ADM, NOME_ADM]) expect(banco).not.toContain(x);
-
-    // o reenvio da mesma chave: 409, sem senha, e o hash não muda (clique duplo não gera duas senhas)
-    const de_novo = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin`, { token, corpo: { email: EMAIL_ADM, nome: NOME_ADM }, chave });
-    expect(de_novo.statusCode).toBe(409);
-    expect(de_novo.body).not.toContain('senha_provisoria');
-    expect((await adm()).senha_hash).toBe(senha_hash);
-
-    const login = await entrarTenant(corpo.senha_provisoria);
+    for (const valor of [senha, senha_hash, senha_temporaria_hash, EMAIL_ADM, NOME_ADM]) expect(banco.includes(valor)).toBe(false);
+    const repetido = await p.pedir('POST', url, pedido);
+    expect(repetido.statusCode).toBe(409);
+    expect(repetido.body.includes(senha)).toBe(false);
+    await temporariaRecebida(1);
+    expect((await adm()).senha_temporaria_hash).toBe(senha_temporaria_hash);
+    const login = await entrarTenant(senha);
     expect(login.statusCode).toBe(200);
+    refreshInicial = refreshDe(login);
+    expect((await entrarTenant(senha)).statusCode).toBe(401);
   });
 
-  it('redefinir: 200 no-store com senha nova; zera falhas e trava, revoga as sessões do admin; a antiga deixa de valer', async () => {
-    // duas sessões abertas (refresh) do admin e a conta travada pela RN-CORE-07
-    const r1 = refreshDe(await entrarTenant(senhas[0]!));
-    const r2 = refreshDe(await entrarTenant(senhas[0]!));
-    expect(await sessoesAbertas()).toBeGreaterThanOrEqual(2);
+  it('novo envio preserva hash primário, bloqueio e sessões; a temporária só destrava a conta no uso', async () => {
     const abertas = await sessoesAbertas();
+    expect(abertas).toBeGreaterThan(0);
     await b.admin.query("UPDATE plataforma.usuario SET falhas_login = 5, bloqueado_ate = now() + interval '15 minutes' WHERE id = $1", [usuario]);
-    expect((await entrarTenant(senhas[0]!)).statusCode).not.toBe(200);
-    const hashAntes = (await adm()).senha_hash;
-
+    const antes = await adm();
     const chave = randomUUID();
-    const r = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin/senha`, { token, chave });
+    const url = `/v1/plataforma/empresas/${empresa}/primeiro-admin/senha`;
+    const r = await p.pedir('POST', url, { token, chave });
     expect(r.statusCode).toBe(200);
     semCacheDaSenha(r);
-    const corpo = r.json<{ usuario_id: string; senha_provisoria: string }>();
-    expect(corpo.usuario_id).toBe(usuario);
-    expect(corpo.senha_provisoria).not.toBe(senhas[0]);
-    senhas.push(corpo.senha_provisoria);
-
+    expect(r.json()).toEqual({ email_enviado: true });
+    const senha = await temporariaRecebida(2);
+    expect(senha === senhas[0]).toBe(false);
+    senhas.push(senha);
     const depois = await adm();
-    expect(depois).toMatchObject({ falhas_login: 0, bloqueado_ate: null });
-    expect(depois.senha_hash).not.toBe(hashAntes);
-    expect(await conferirSenha(corpo.senha_provisoria, depois.senha_hash)).toBe(true);
-    expect(await sessoesAbertas()).toBe(0);
-    for (const refresh of [r1, r2]) {
-      const renovar = await app.inject({ method: 'POST', url: '/v1/auth/refresh', cookies: { [COOKIE_REFRESH]: refresh } });
-      expect(renovar.statusCode).toBe(401);
-    }
-    const aud = await b.admin.query("SELECT tenant_id, superadmin_id, depois FROM plataforma.auditoria WHERE acao = 'plataforma.admin.redefinir_senha'");
-    expect(aud.rows).toHaveLength(1);
-    expect(aud.rows[0]).toMatchObject({ tenant_id: empresa, depois: { sessoes_revogadas: abertas } });
-    expect(aud.rows[0].superadmin_id).not.toBeNull();
-
-    // a senha antiga não entra; a nova entra (e a conta não está mais travada)
-    expect((await entrarTenant(senhas[0]!)).statusCode).toBe(401);
-    expect((await entrarTenant(corpo.senha_provisoria)).statusCode).toBe(200);
-
-    // reenvio da mesma chave: 409 sem senha; o hash não muda. Sem chave: 400 e nada muda.
-    const hash = (await adm()).senha_hash;
-    const de_novo = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin/senha`, { token, chave });
-    expect(de_novo.statusCode).toBe(409);
-    expect(de_novo.body).not.toContain('senha_provisoria');
-    expect(de_novo.body).not.toContain(corpo.senha_provisoria);
-    expect((await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin/senha`, { token })).statusCode).toBe(400);
-    expect((await adm()).senha_hash).toBe(hash);
-
+    expect(depois.falhas_login).toBe(antes.falhas_login);
+    expect(depois.bloqueado_ate).toEqual(antes.bloqueado_ate);
+    expect(depois.senha_hash === antes.senha_hash).toBe(true);
+    expect(await conferirSenha(senha, depois.senha_temporaria_hash)).toBe(true);
+    expect(await sessoesAbertas()).toBe(abertas);
+    const renovar = await app.inject({ method: 'POST', url: '/v1/auth/refresh', cookies: { [COOKIE_REFRESH]: refreshInicial } });
+    expect(renovar.statusCode).toBe(200);
+    const repetido = await p.pedir('POST', url, { token, chave });
+    expect(repetido.statusCode).toBe(409);
+    expect(repetido.body.includes(senha)).toBe(false);
+    expect((await p.pedir('POST', url, { token })).statusCode).toBe(400);
+    await temporariaRecebida(2);
+    expect((await adm()).senha_temporaria_hash === depois.senha_temporaria_hash).toBe(true);
+    expect((await entrarTenant(senha)).statusCode).toBe(200);
+    expect((await adm()).bloqueado_ate).toBeNull();
+    expect((await entrarTenant(senha)).statusCode).toBe(401);
     const banco = await textoDoBanco();
-    for (const x of [...senhas, hash, hashAntes]) expect(banco).not.toContain(x);
+    for (const valor of [...senhas, antes.senha_hash, depois.senha_temporaria_hash]) expect(banco.includes(valor)).toBe(false);
   });
 
   it('empresa sem administrador: redefinir não gera senha (422 RN-CORE-01, sem senha no corpo)', async () => {

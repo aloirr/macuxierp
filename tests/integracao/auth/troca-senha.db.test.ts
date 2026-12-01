@@ -4,6 +4,7 @@
  * NÃO se repete: o guard puro, a troca certa com auditoria e a senha atual errada (apps/api/src/troca-senha.db.test.ts),
  * a 0036 (db/testes/deve-trocar-senha-0036.db.test.ts), o gerador e o empresa.mjs (apps/api/src/operador-*.test.ts).
  */
+import { RepositorioCoreSql } from '../../../modules/core/api/index';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -21,7 +22,7 @@ import {
   type RegraSenhaId,
 } from '../../../packages/platform-sdk/src/index';
 import { criarBancoEfemero, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { appPgDeTeste, ARGON2_RAPIDO } from '../../../apps/api/src/apoio-teste';
+import { EnvioEmailMemoria, appPgDeTeste, ARGON2_RAPIDO } from '../../../apps/api/src/apoio-teste';
 import { envPsqlAdmin } from '../../../apps/api/src/apoio-operador-teste';
 import { COOKIE_REFRESH } from '../../../apps/api/src/app';
 import { gerarHashSenha } from '../../../apps/api/src/auth/senha';
@@ -53,6 +54,7 @@ const OITO = 'abcdef1!';
 const OITO_ACENTO = 'çãõéÁ1@x';
 
 describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra única de senha, ponta a ponta no PostgreSQL', () => {
+  const envio = new EnvioEmailMemoria();
   let b: BancoEfemero;
   let app: AppPortal;
   let p: ReturnType<typeof atalhosPortal>;
@@ -78,7 +80,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra
   beforeAll(async () => {
     b = await criarBancoEfemero();
     await inserirSuperadmin(b, EMAIL_SA);
-    ({ app } = await appPgDeTeste({ b, modulos: 'producao' }));
+    ({ app } = await appPgDeTeste({ b, esqueci: { envio, repoCore: new RepositorioCoreSql() }, modulos: 'producao' }));
     p = atalhosPortal(app);
     tokenSa = await p.sessao(EMAIL_SA);
     const criada = await p.pedir('POST', '/v1/plataforma/empresas', { token: tokenSa, corpo: { slug: SLUG, nome: 'Empresa Fictícia T-0052' }, chave: randomUUID() });
@@ -91,11 +93,16 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra
   });
 
   describe('portal: 1º administrador com a senha provisória', () => {
-    it('POST /primeiro-admin grava deve_trocar_senha = true; a senha entregue segue o formato da temporária e entra no login', async () => {
-      const r = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin`, { token: tokenSa, corpo: { email: EMAIL_ADM, nome: 'Pessoa Fictícia T-0052' }, chave: randomUUID() });
-      expect(r.statusCode).toBe(201);
-      ({ usuario_id: usuario, senha_provisoria: provisoria } = r.json<{ usuario_id: string; senha_provisoria: string }>());
-      expect(senhaTemporariaNoFormato(provisoria)).toBe(true); // 44 B: 18 caracteres, sem os ambíguos, isenta do "especial"
+    it('uma credencial primária legada marcada para troca ainda entra com restrição', async () => {
+      // Conta preexistente, para exercitar o caminho legado de troca obrigatória. A emissão
+      // atual por e-mail e seu uso único são cobertos por primeiro-admin-senha.db.test.ts.
+      usuario = randomUUID();
+      provisoria = randomUUID();
+      await b.admin.query(
+        `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, deve_trocar_senha)
+         VALUES ($1, $2, $3, 'Pessoa Fictícia T-0052', $4, 'administrador', '{}', true)`,
+        [usuario, empresa, EMAIL_ADM, await gerarHashSenha(provisoria, ARGON2_RAPIDO)],
+      );
       expect(await flag(usuario)).toBe(true);
       expect((await entrar(provisoria)).statusCode).toBe(200);
     });
@@ -177,18 +184,25 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra
   });
 
   describe('portal: redefinir a senha do 1º administrador religa a troca', () => {
-    it('POST /primeiro-admin/senha: deve_trocar_senha volta a true; o login cai em TROCAR_SENHA até trocar de novo', async () => {
+    it('o envio mantém a primária vigente e o uso da temporária exige a troca', async () => {
       expect(await flag(usuario)).toBe(false);
       const r = await p.pedir('POST', `/v1/plataforma/empresas/${empresa}/primeiro-admin/senha`, { token: tokenSa, chave: randomUUID() });
       expect(r.statusCode).toBe(200);
-      const nova = r.json<{ senha_provisoria: string }>().senha_provisoria;
+      expect(r.json()).toEqual({ email_enviado: true });
+      await envio.esperar();
+      const mensagens = envio.enviados.filter((m) => m.para === EMAIL_ADM);
+      expect(mensagens).toHaveLength(1);
+      const nova = /Senha temporária: (\S+)/.exec(mensagens[0]!.texto)?.[1] ?? '';
       expect(senhaTemporariaNoFormato(nova)).toBe(true);
-      expect(await flag(usuario)).toBe(true);
+      expect(await flag(usuario)).toBe(false);
+      expect((await entrar(OITO_ACENTO)).statusCode).toBe(200);
 
       const login = await entrar(nova);
       expect(login.statusCode).toBe(200);
-      bloqueada(await get(acesso(login), ROTA_MODULO));
-      expect((await trocar(acesso(login), { senha_atual: nova, senha_nova: 'Outra-senha-2' }, refreshDe(login))).statusCode).toBe(204);
+      const restrita = await get(acesso(login), ROTA_MODULO);
+      expect(restrita.statusCode).toBe(403);
+      conferir403TrocarSenha(restrita.json(), 'temporaria');
+      expect((await trocar(acesso(login), { senha_nova: 'Outra-senha-2' }, refreshDe(login))).statusCode).toBe(204);
       expect((await get(acesso(await renovar(refreshDe(login))), ROTA_MODULO)).statusCode).toBe(200);
     });
   });

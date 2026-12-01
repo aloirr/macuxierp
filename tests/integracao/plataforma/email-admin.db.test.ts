@@ -13,10 +13,11 @@
  * aqui entra a costura com a API.
  * Dados fictícios (exemplo.invalid; município 1302603 de uma tabela oficial de teste). Sem Postgres pula.
  */
+import { RepositorioCoreSql } from '../../../modules/core/api/index';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoEfemero, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { appPgDeTeste, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
+import { EnvioEmailMemoria, appPgDeTeste, destinoDeLogs } from '../../../apps/api/src/apoio-teste';
 import { CABECALHOS_SENHA_PROVISORIA, EmailPrimeiroAdminResposta } from '../../../packages/platform-sdk/src/index';
 import { atalhosPortal, erroComoPapel, inserirSuperadmin, PAPEL_CONFIG, semearMunicipioManaus, SENHA_SA, sha256, type AppPortal } from '../../apoio/portal-pg';
 
@@ -39,6 +40,7 @@ interface Empresa {
 }
 
 describe.skipIf(!PG_DISPONIVEL)('portal /config: dados da empresa e e-mail do 1º admin (T-0050 E6.5, migração 0035)', () => {
+  const envio = new EnvioEmailMemoria();
   let b: BancoEfemero;
   let app: AppPortal;
   let p: ReturnType<typeof atalhosPortal>;
@@ -64,7 +66,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: dados da empresa e e-mail do 1�
     b = await criarBancoEfemero();
     superadmin = await inserirSuperadmin(b, EMAIL_SA);
     await inserirSuperadmin(b, EMAIL_SA_TROCA, { deveTrocar: true });
-    ({ app } = await appPgDeTeste({ b, modulos: 'producao', logger: { level: 'info', stream: destinoDeLogs(logs) } }));
+    ({ app } = await appPgDeTeste({ b, esqueci: { envio, repoCore: new RepositorioCoreSql() }, modulos: 'producao', logger: { level: 'info', stream: destinoDeLogs(logs) } }));
     p = atalhosPortal(app);
     token = await p.sessao(EMAIL_SA);
     const criada = await p.pedir('POST', '/v1/plataforma/empresas', { token, corpo: { slug: SLUG, nome: 'Empresa Fictícia E-mail E6' }, chave: randomUUID() });

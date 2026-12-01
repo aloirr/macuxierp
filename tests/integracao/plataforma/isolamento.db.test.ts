@@ -14,7 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CAMINHOS_CARGAS_PLATAFORMA, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, COOKIE_CONFIG, PREFIXO_PLATAFORMA, type PluginModulo } from '../../../packages/platform-sdk/src/index';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { appPgDeTeste, inserirAdministradorDeTeste, SENHA_DE_TESTE } from '../../../apps/api/src/apoio-teste';
+import { RepositorioCoreSql } from '../../../modules/core/api/index';
+import { EnvioEmailMemoria, appPgDeTeste, inserirAdministradorDeTeste, SENHA_DE_TESTE } from '../../../apps/api/src/apoio-teste';
 import { COOKIE_REFRESH } from '../../../apps/api/src/app';
 import { pluginsPlataforma } from '../../../apps/api/src/modulos';
 import { atalhosPortal, inserirSuperadmin, SENHA_SA, type AppPortal, type MetodoPortal, type RespostaPortal } from '../../apoio/portal-pg';
@@ -53,7 +54,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     b = await criarBancoEfemero();
     await inserirSuperadmin(b, EMAIL_SA);
     await inserirSuperadmin(b, EMAIL_TROCA, { deveTrocar: true });
-    ({ app, modulos } = await appPgDeTeste({ b, modulos: 'producao' }));
+    ({ app, modulos } = await appPgDeTeste({ b, modulos: 'producao', esqueci: { envio: new EnvioEmailMemoria(), repoCore: new RepositorioCoreSql() } }));
     p = atalhosPortal(app);
     rotasPortal = pluginsPlataforma(modulos).flatMap((pl) => pl.rotas.map((r) => ({ metodo: r.metodo as MetodoPortal, url: urlDe(PREFIXO_PLATAFORMA, r.caminho) })));
     rotasModulos = modulos.flatMap((m) => m.rotas.map((r) => ({ metodo: r.metodo as MetodoPortal, url: urlDe(`/v1/${m.manifesto.id}`, r.caminho) })));
