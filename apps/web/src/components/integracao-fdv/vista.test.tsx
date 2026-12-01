@@ -106,10 +106,12 @@ describe('BKO: perfil e licença', () => {
 describe('BKO: botão Log por cadastro (T-0086, D-4)', () => {
   it('um botão por cadastro com a permissão; nenhum sem ela', () => {
     const com = renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(status, 'America/Manaus')} podeVerLog />);
-    expect(com.match(/>Log<\/button>/g)).toHaveLength(ENTIDADES_ENVIO_FDV.length);
-    expect(com).toMatch(/<th[^>]*>Log</); // TST-0011: a coluna Log tem o próprio título
+    expect(com.match(/aria-haspopup="menu"/g)).toHaveLength(ENTIDADES_ENVIO_FDV.length); // T-0159 A2: "Ações ▾" por linha, com "Visualizar log" dentro
+    expect(com).toContain('aria-label="Ações de Clientes"');
+    expect(com).not.toMatch(/>Log<\/button>/);
+    expect(com).toMatch(/<th[^>]*>Ações</);
     const sem = renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(status, 'America/Manaus')} podeVerLog={false} />);
-    expect(sem).not.toContain('>Log<');
+    expect(sem).not.toContain('aria-haspopup');
   });
 });
 

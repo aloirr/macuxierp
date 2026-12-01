@@ -3,10 +3,10 @@ import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import { SELO_SEM_CONECTOR, colunasStatusFdv, textoAlertaFalha, type LinhaStatusFdv, type VistaStatusFdv } from '@/lib/integracao-fdv';
 import { BotaoLog } from './log';
 
-/** Status da Integração FDV no BKO (T-0056) e Log por cadastro (T-0086, D-4): a tela só lê; o botão "Log" abre o Log do cadastro. Credencial e ações são do /config. */
+/** Status da Integração FDV no BKO (T-0056) e Log por cadastro (T-0086, D-4): a tela só lê; o "Ações ▾" da linha abre o Log do cadastro. Credencial e ações são do /config. */
 export function VistaIntegracaoFdv({ vista, podeVerLog = false, fuso = 'America/Manaus' }: { vista: VistaStatusFdv; podeVerLog?: boolean; fuso?: string }) {
   const colunas: ColunaTabela<LinhaStatusFdv>[] = colunasStatusFdv<LinhaStatusFdv>();
-  if (podeVerLog) colunas.push({ id: 'log', titulo: 'Log', celula: (l) => <BotaoLog entidade={l.entidade} fuso={fuso} /> });
+  if (podeVerLog) colunas.push({ id: 'log', titulo: 'Ações', celula: (l) => <BotaoLog entidade={l.entidade} fuso={fuso} /> });
   // RD-2394: sem conector, o mesmo fato não se repete em 10 linhas "Desligado — —"; fica uma frase só, como selo.
   if (vista.semConector) return <p role="status" data-testid="sinal"><span className="selo selo-aviso">{SELO_SEM_CONECTOR}</span></p>;
   return (
@@ -19,7 +19,7 @@ export function VistaIntegracaoFdv({ vista, podeVerLog = false, fuso = 'America/
         <h2 id="h-ent">Cadastros enviados ao Macuxi FDV</h2>
         {/* Cartão como nas listas: no celular a coluna Cadastro fica fixa (a regra única do globals.css). */}
         <div className="cartao-tabela">
-          <div className="tabela-rolavel com-sinal-rolagem tabela-fdv tabela-fdv-bko">
+          <div className="tabela-rolavel com-sinal-rolagem tabela-fdv tabela-fdv-bko cabeca-acoes-so-leitor">
             <TabelaDensa colunas={colunas} linhas={vista.linhas} chaveLinha={(l) => l.entidade} textoVazio="Nenhum cadastro configurado ainda." legenda="Situação do envio por cadastro" />
           </div>
         </div>

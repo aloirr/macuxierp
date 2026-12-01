@@ -42,8 +42,8 @@ describe('T-0161: cada valor do cartão (celular) sai com o rótulo da própria 
 describe('T-0161: "Ver erros" no log da entrada', () => {
   it('o link só aparece no lote com erro', () => {
     const h = renderToStaticMarkup(<CorpoLogEntrada lotes={[lote(L1, 50, 3), lote(L2, 10, 0)]} fuso="America/Manaus" aoVerErros={() => undefined} />);
-    expect(h.match(/class="link-linha"/g)).toHaveLength(1);
-    expect(h).toContain('>Ver erros</button>');
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(1); // "Ações ▾" (T-0159 A2), com o "Ver erros" dentro
+    expect(h).not.toContain('class="link-linha"');
   });
   const resp = ErrosLoteEntradaPlataforma.parse({ lote_id: L1, entidade: 'produto', em: '2026-11-27T14:00:00.000Z', registros: 50, com_erro: 3, total_erros: 5, erros: [{ registro: '***1234', codigo: 'ncm_invalido', campo: 'ncm' }, { registro: null, codigo: 'campo_estranho_x', campo: null }] });
   it('a tabela Registro, Campo, Erro com rótulos em português, o código cru como reserva e o aviso dos não listados', () => {

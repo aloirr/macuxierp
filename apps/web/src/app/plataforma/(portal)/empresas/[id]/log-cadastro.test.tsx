@@ -34,13 +34,13 @@ describe('Visualizar log do /config (T-0086, T-0145a)', () => {
   });
   it('"Ver erros" só na linha com erro (e com o id do lote); o botão leva o nome do lote para o leitor de tela', () => {
     const h = renderToStaticMarkup(<CorpoLog log={log()} fuso="America/Manaus" entidade="cliente" aoVerErros={() => undefined} />);
-    expect(h.match(/>Ver erros<\/button>/g)).toHaveLength(1);
-    expect(h).toContain('aria-label="Ver erros do lote de 24/11/2026 15:00"');
-    expect(h).toContain('class="link-linha"'); // link de linha, não botão solto (regra 12)
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(1); // "Ações ▾" só na linha com erro (T-0159 A2); o "Ver erros" mora no menu
+    expect(h).toContain('aria-label="Ações de lote de 24/11/2026 15:00"');
+    expect(h).not.toContain('class="link-linha"'); // nada de botão solto (regra 12)
     const semId = log({ envios: [{ em: '2026-11-24T19:00:00.000Z', origem: 'ciclo', situacao: 'com_erros', registros: 100, com_erro: 4 }] });
-    expect(renderToStaticMarkup(<CorpoLog log={semId} fuso="America/Manaus" entidade="cliente" aoVerErros={() => undefined} />)).not.toContain('Ver erros');
+    expect(renderToStaticMarkup(<CorpoLog log={semId} fuso="America/Manaus" entidade="cliente" aoVerErros={() => undefined} />)).not.toContain('aria-haspopup');
     const semErro = log({ envios: [{ em: '2026-11-24T19:00:00.000Z', origem: 'ciclo', situacao: 'concluido', registros: 100, com_erro: 0, id: LOTE, aceitos: 100 }] });
-    expect(renderToStaticMarkup(<CorpoLog log={semErro} fuso="America/Manaus" entidade="cliente" aoVerErros={() => undefined} />)).not.toContain('Ver erros');
+    expect(renderToStaticMarkup(<CorpoLog log={semErro} fuso="America/Manaus" entidade="cliente" aoVerErros={() => undefined} />)).not.toContain('aria-haspopup');
     expect(temVerErros(log().envios[0]!)).toBe(true);
     expect(temVerErros(log().envios[1]!)).toBe(false);
   });

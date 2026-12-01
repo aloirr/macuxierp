@@ -33,7 +33,7 @@
 .dados-3 dt { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
 .dados-3 dd { margin: 0; font-weight: var(--mx-peso-medio); overflow-wrap: anywhere; }
 .itens-pedido { display: grid; }
-.item-pedido { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--mx-cor-linha-suave); }
+.item-pedido { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)) minmax(5.5rem, max-content); gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--mx-cor-linha-suave); }
 .item-pedido > .i-1 { grid-column: span 1; }
 .item-pedido > .i-2 { grid-column: span 2; }
 .item-pedido > .i-3 { grid-column: span 3; }
