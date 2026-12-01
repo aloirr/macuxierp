@@ -85,3 +85,22 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   const achado = ativo ? doItem(ativo) : undefined;
   return achado ? semLinkParaSi([...nivelGrupo(achado.grupo, achado.item), { rotulo: achado.item.rotulo }]) : [];
 }
+
+/** Parâmetros que só abrem a janela do cadastro: não fazem parte do estado da lista, então não voltam com ela. */
+const PARAMETROS_DE_JANELA = ['editar', 'novo', 'de', 'aviso'];
+
+/** A query da lista a guardar (T-0159): a da URL sem os parâmetros da janela; vazia quando só havia a janela. */
+export function queryDaLista(busca: string): string {
+  const p = new URLSearchParams(busca);
+  for (const chave of PARAMETROS_DE_JANELA) p.delete(chave);
+  const texto = p.toString();
+  return texto ? `?${texto}` : '';
+}
+
+/** Cada nível anterior que é link volta com a query que a lista tinha (`guardadas`: caminho → query); o último nível, sem link, não muda. */
+export function comQueryGuardada(migalhas: readonly Migalha[], guardadas: Readonly<Record<string, string>>): Migalha[] {
+  return migalhas.map((m) => {
+    const q = m.href === undefined ? undefined : guardadas[semBarraFinal(m.href)];
+    return m.href !== undefined && q ? { ...m, href: `${m.href}${q}` } : m;
+  });
+}

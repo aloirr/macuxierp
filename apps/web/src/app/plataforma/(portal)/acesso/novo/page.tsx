@@ -1,15 +1,7 @@
-import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { ehAdministrador } from '@/lib/config/acesso';
-import { exigirPermissaoConfig, ROTA_ACESSO } from '@/lib/config/permissao';
-import { exigirTokenConfig } from '@/lib/config/sessao';
-import { FormularioEquipe } from '../formulario-equipe';
+import { ROTA_NOVO_USUARIO } from '@/lib/config/menu-config';
 
-export const metadata: Metadata = { title: 'Novo usuário' };
-
-export default async function NovoUsuario() {
-  const token = await exigirTokenConfig();
-  const eu = await exigirPermissaoConfig('plataforma.acesso', token);
-  if (!ehAdministrador(eu.superadmin.perfil)) redirect(ROTA_ACESSO); // só o Administrador cadastra (a API revalida)
-  return <FormularioEquipe />;
+/** T-0159: o cadastro abre em janela sobre a lista (padrão SIM-JANELA); o endereço antigo só leva para lá. A lista confere o perfil (e a API revalida). */
+export default function NovoUsuario(): never {
+  return redirect(ROTA_NOVO_USUARIO);
 }

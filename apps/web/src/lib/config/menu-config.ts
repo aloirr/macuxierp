@@ -13,8 +13,9 @@ export interface FiltroPlataforma { permissoes?: readonly string[] | undefined; 
 
 /** Rotas do Acesso da equipe, escritas aqui uma vez. */
 export const ROTA_ACESSO = DESTINOS_PLATAFORMA.usuarios.rota;
-export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}/novo`;
-export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}/${id}`;
+/** T-0159: "+ Novo" e "Editar" abrem a janela sobre a lista (`?novo=1`, `?editar=<id>`), como no cadastro do cliente. */
+export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}?novo=1`;
+export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}?editar=${encodeURIComponent(id)}`;
 export const ROTA_AUDITORIA = DESTINOS_PLATAFORMA.auditoria.rota;
 /** T-0153: publicação de comunicados do sino (RN-CORE-49); só o Administrador da plataforma (a API revalida). */
 export const ROTA_NOTIFICACOES_CONFIG = DESTINOS_PLATAFORMA.notificacoes.rota;
