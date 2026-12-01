@@ -177,12 +177,18 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
     expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integração' }]);
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
     expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
     expect(montarTrilha('/plataforma/perfil', grupos, [])).toEqual([]);
+  });
+  it('T-0159: Equipe Macuxi é um nível da trilha (link para o 1º item dela), em Usuários e em Auditoria', () => {
+    const grupos = agruparMenu(menu, 'administrador', undefined, true);
+    const base = [{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }];
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([...base, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([base[0], { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);

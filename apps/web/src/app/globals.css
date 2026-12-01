@@ -55,6 +55,7 @@ a { color: var(--mx-cor-azul-noite); }
 .trilha-tela li { display: flex; gap: 6px; min-width: 0; white-space: nowrap; }
 .trilha-tela li:last-child { overflow: hidden; }
 .trilha-tela .separador { color: var(--mx-cor-borda-cinza); }
+.trilha-tela a { text-decoration: underline; } /* um só padrão (BKO e Plataforma): ancestral é link, a tela atual é texto */
 .trilha-tela [aria-current='page'] { overflow: hidden; text-overflow: ellipsis; font-weight: var(--mx-peso-medio); }
 /* T-0163: o painel do sino (vidro, dentro do topo) não herda o link do topo: cor e sublinhado vêm do packages/ui. */
 .topo a:not(.mx-notif-painel a) { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
@@ -322,7 +323,8 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 /* MC-0209: no celular o menu lateral recolhe num botão "☰ Menu" e o topo fica numa linha (Menu, assinatura, Sair);
    "Trocar filial" vai para dentro do menu (.conta-menu); a empresa fica no cabeçalho do menu do avatar. */
 .botao-menu, .conta-menu { display: none; }
-.botao-menu { align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; font: inherit; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 6px; cursor: pointer; }
+.botao-menu:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; }
+.botao-menu { align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 1.25rem; line-height: 1; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 6px; cursor: pointer; }
 @media (max-width: 800px) {
   .botao-menu { display: inline-flex; }
   .casca > .topo { flex-wrap: nowrap; gap: 16px; }
@@ -331,7 +333,7 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .casca > .topo.topo-bko { flex-wrap: nowrap; gap: 12px; padding: 4px 12px 4px 8px; }
   .topo-bko .topo-contexto { display: none; }
   /* Área de toque mínima de 44 px nos links da trilha; a faixa cresce o necessário. */
-  .trilha-tela ol { align-items: center; }
+  .trilha-tela ol, .trilha-tela li { align-items: center; }
   .trilha-tela a { display: inline-flex; align-items: center; min-height: 44px; }
   .casca > .topo form { margin-left: auto; }
   .topo button.link { min-height: 44px; }
