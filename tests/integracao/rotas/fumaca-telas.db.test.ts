@@ -162,6 +162,10 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/app/exportar-csv/route.ts :: `${tela.pagina.api}/exportar${paraQuery(filtros)}`': 'CSV da lista (`<TelaLista.pagina.api>/exportar`)',
   'apps/web/src/lib/proxy-download.ts :: caminho': 'XML e DANFE da nota (urlDoXml/urlDoDanfe, lista fechada de lib/arquivos.ts) e CSV do Log FDV (caminhoDoLogCsv)',
   'apps/web/src/lib/descritor/origem.ts :: caminho(id)': 'registro de origem do Duplicar (`?de=<id>`; TelaFormulario.copia.ler e COPIA_DA_REGRA, T-0147)',
+  // T-0158 (#1311): telas próprias do pedido; os caminhos reais (/v1/pedido/pedidos e as listas do cadastros) já estão no JSON por outras telas.
+  'apps/web/src/components/pedido/lista-pedidos.tsx :: tela.pagina.api': 'lista de pedidos (LISTA_PEDIDOS.pagina.api = /v1/pedido/pedidos, T-0158)',
+  'apps/web/src/components/pedido/novo-pedido.tsx :: urlDaFonte(`${CADASTROS}/condicoes-pagamento`)': 'condições com o financeiro do prazo no Novo pedido (fonte /v1/cadastros/condicoes-pagamento, T-0158)',
+  'apps/web/src/lib/pedido-refs.ts :: caminho': 'nomes e códigos por id da lista de pedidos (`<fonte do cadastros>?ids=`: filiais, vendedores, clientes e condições, caminhosPorIds; T-0158)',
   'apps/web/src/lib/listas.ts :: urlDaLista(caminhoApi, filtros)': 'miolo do buscarPagina (mesma lista de TelaLista.pagina.api)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler, id)': 'aba Integração do /config (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ler)',
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor, id)': 'monitor do conector na aba Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.monitor)',
