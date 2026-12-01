@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
     throw new Error(`REDIRECT ${d}`);
   },
 }));
-const bko = vi.hoisted(() => ({ eu: { usuario: { email: 'a@macuxi.com' }, acesso_config: true } as Record<string, unknown> }));
+const bko = vi.hoisted(() => ({ eu: { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'macuxifdv' }, acesso_config: true } as Record<string, unknown> }));
 vi.mock('@/lib/sessao', () => ({ contexto: async () => ({ eu: bko.eu }), temSessaoBko: async () => Boolean(estado.jar.mx_refresh) }));
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: async () => {
@@ -32,7 +32,7 @@ beforeEach(() => {
   estado.jar = {};
   estado.eu = EU;
   estado.falha = undefined;
-  bko.eu = { usuario: { email: 'a@macuxi.com' }, acesso_config: true };
+  bko.eu = { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'macuxifdv' }, acesso_config: true };
 });
 
 describe('guarda do grupo /config (layout)', () => {
@@ -65,7 +65,12 @@ describe('guarda do grupo /config (layout)', () => {
   });
   it('usuário do BKO sem acesso_config: encerra o portal (vale a permissão mais restrita)', async () => {
     estado.jar = { mx_config: 'tok' };
-    bko.eu = { usuario: { email: 'a@macuxi.com' } };
+    bko.eu = { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'macuxifdv' } };
+    await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
+  });
+  it('usuário de cliente (empresa que não é a da equipe) com acesso_config e mx_config: encerra o portal (§2-B.2)', async () => {
+    estado.jar = { mx_config: 'tok' };
+    bko.eu = { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'acme' }, acesso_config: true };
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
   it('senha provisória do operador ainda não trocada: só a tela de troca', async () => {
