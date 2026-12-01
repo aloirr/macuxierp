@@ -57,6 +57,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     const com = renderToStaticMarkup(<NavLateral grupos={gruposDe(TODOS)} trocarFilial />);
     expect(com).toContain('<section class="conta-menu" aria-label="Sua conta"><ul><li><a href="/filial">Trocar filial</a></li></ul></section>');
     expect(com).not.toContain('<p>');
+    expect(com.indexOf('>Início<')).toBeLessThan(com.indexOf('Trocar filial')); // depois de Início (S4)
     expect(html(TODOS, '/')).not.toContain('conta-menu');
   });
   const comPlataforma = (filtro: Parameters<typeof agruparMenu>[3] = true) => agruparMenu(montarMenu(TODOS, MANIFESTOS, 'administrador'), 'administrador', undefined, filtro);

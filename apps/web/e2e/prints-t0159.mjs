@@ -19,7 +19,7 @@ const TELAS = [
   { rota: '/plataforma', nome: '1-plataforma-empresas', grupo: 'Plataforma', ativo: 'Empresas', sub: null },
   { rota: '/plataforma/acesso', nome: '2-plataforma-equipe-usuarios', grupo: 'Plataforma', ativo: 'Usuários', sub: 'Equipe Macuxi' },
   { rota: '/plataforma/acesso/auditoria', nome: '3-plataforma-equipe-auditoria', grupo: 'Plataforma', ativo: 'Auditoria', sub: 'Equipe Macuxi' },
-  { rota: '/cadastros/produtos', nome: '4-cadastros-produtos', grupo: 'Cadastros', ativo: 'Produtos', sub: null },
+  { rota: '/cadastros/clientes', nome: '4-cadastros-clientes', grupo: 'Cadastros', ativo: 'Clientes', sub: null },
 ];
 const browser = await chromium.launch();
 for (const [largura, altura] of [[1366, 800], [390, 844]]) {

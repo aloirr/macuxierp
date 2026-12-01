@@ -17,7 +17,8 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
   it('o topo do shell usa a AssinaturaErp (sem texto de assinatura) e o layout importa botoes.css', () => {
     const casca = fonte('(shell)/casca.tsx');
     expect(fonte('(shell)/logo-inicio.tsx')).toContain('<AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura}'); // T-0159: o logo é link para o Início
-    expect(casca).toContain('<LogoInicio celular />');
+    expect(casca).toContain('topo={<LogoInicio empresa={nome} />}'); // S4: o logo mora na gaveta/menu, não na barra
+    expect(casca).not.toContain('<LogoInicio celular');
     expect(casca).not.toContain('NOME_PRODUTO');
     expect(fonte('layout.tsx')).toContain("@macuxierp/ui/botoes.css");
   });
@@ -51,11 +52,10 @@ describe('assinatura no topo (T-0149)', () => {
     const h = renderToStaticMarkup(<AssinaturaErp {...MARCA_TOPO.desktop} />);
     expect(h).toContain('height="32"');
   });
-  it('no celular (800 px) a faixa passa a quebrar em duas linhas e os links da trilha têm 44 px de toque', () => {
+  it('no celular (800 px) a faixa é de uma linha (Menu, selo, avatar), o logo mora na gaveta e os links da trilha têm 44 px de toque', () => {
     expect(css).toMatch(/max-width: 800px\) \{[^@]*\.trilha-tela a \{ display: inline-flex; align-items: center; min-height: 44px; \}/);
-    expect(css).toMatch(/\.topo a\.logo-celular \{ display: none;/); // T-0159: o logo vive no menu lateral; o do cabeçalho só no celular
-    expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo\.topo-bko \{ height: auto; flex-wrap: wrap/);
-    expect(css).toMatch(/\.topo a\.logo-celular \{ display: flex;[^}]*\}\n\s*\.lateral a\.logo-inicio \{ display: none; \}/);
+    expect(css).not.toContain('logo-celular');
+    expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo\.topo-bko \{ flex-wrap: nowrap/);
   });
 
   it('renderiza a imagem "Macuxi ERP" da ui', () => {

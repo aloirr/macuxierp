@@ -89,7 +89,6 @@ a { color: var(--mx-cor-azul-noite); }
 .lateral a.logo-inicio:hover { background: none; text-decoration: none; }
 .logo-inicio:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; border-radius: 4px; }
 .logo-empresa { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-normal); color: var(--mx-cor-borda-cinza); }
-.topo a.logo-celular { display: none; text-decoration: none; }
 @media (min-width: 801px) {
   .casca-menu-unico { grid-template-areas: 'lateral topo' 'lateral conteudo'; }
   .casca-menu-unico > .topo { grid-area: topo; }
@@ -328,11 +327,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .botao-menu { display: inline-flex; }
   .casca > .topo { flex-wrap: nowrap; gap: 16px; }
   .casca > .topo .so-largo, .casca > .topo .espaco { display: none; }
-  /* T-0149: no celular a faixa cresce e quebra em duas linhas (Menu, assinatura A e avatar; embaixo, data e trilha). */
-  .casca > .topo.topo-bko { height: auto; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px 8px 8px; }
-  .topo a.logo-celular { display: flex; flex: none; }
-  .lateral a.logo-inicio { display: none; } /* a gaveta não repete o logo: o cabeçalho já o mostra */
-  .topo-bko .topo-contexto { order: 3; flex: 1 0 100%; }
+  /* T-0159 (S4): no celular a faixa é de uma linha só (Menu, selo e avatar); o logo e a empresa moram no topo da gaveta. */
+  .casca > .topo.topo-bko { flex-wrap: nowrap; gap: 12px; padding: 4px 12px 4px 8px; }
+  .topo-bko .topo-contexto { display: none; }
   /* Área de toque mínima de 44 px nos links da trilha; a faixa cresce o necessário. */
   .trilha-tela ol { align-items: center; }
   .trilha-tela a { display: inline-flex; align-items: center; min-height: 44px; }

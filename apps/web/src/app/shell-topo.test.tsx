@@ -71,7 +71,7 @@ describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
     expect(portal).toContain('class="topo topo-bko mx-fundo-escuro"'); // a mesma barra do BKO
     expect(portal).toContain('casca-plataforma');
     expect(portal).toContain('Operadora');
-    expect(portal.match(/aria-label="Ir para o Início"/g)).toHaveLength(1); // o do cabeçalho (celular); o do topo do menu é do NavLateral (mock aqui)
+    expect(portal).not.toContain('aria-label="Ir para o Início"'); // o cabeçalho não tem logo (T-0159, S4): o logo mora no topo do menu/gaveta
   });
   it('o perfil leva nome, empresa e função, sem e-mail', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
@@ -85,6 +85,28 @@ describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
   it('comparação: aparada, espaços colapsados e sem caixa; acento diferente conta como outro nome', () => {
     expect(nomeDoTopo('  Açaí   Ltda ', 'açaí ltda')).toBe('Açaí Ltda');
     expect(nomeDoTopo('Acai Ltda', 'Açaí Ltda')).toBe('Acai Ltda · Açaí Ltda');
+  });
+});
+
+describe('celular 390 (S4): logo e empresa no topo da gaveta, nunca na barra', () => {
+  it('o NavLateral recebe o logo com a linha da empresa; a barra tem só Menu, selo e avatar', async () => {
+    ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
+    const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
+    const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+    const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
+    const gaveta = renderToStaticMarkup(nav!.props.topo!);
+    expect(gaveta).toContain('aria-label="Ir para o Início"');
+    expect(gaveta).toContain('class="logo-empresa"');
+    expect(gaveta).toContain('Empresa de Demonstração Ltda');
+    const barra = /<header.*?<\/header>/.exec(renderToStaticMarkup(await Casca({ children: null })))?.[0] ?? '';
+    expect(barra).not.toContain('logo-inicio');
+    expect(barra).not.toContain('logo-celular');
+  });
+  it('o CSS do celular não esconde o logo da gaveta nem mantém o logo da barra', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
+    expect(css).not.toContain('logo-celular');
+    expect(css).not.toMatch(/\.lateral a\.logo-inicio \{ display: none/);
   });
 });
 
