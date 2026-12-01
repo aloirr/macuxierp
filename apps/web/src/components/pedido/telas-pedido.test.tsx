@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pedido } from '@macuxierp/pedido/contracts';
 import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
-import { itensParaEnvio, precoBaseDaTabela, precoDoItem } from '@/lib/preco-base';
+import { precoBase } from '@macuxierp/pedido/web';
+import { itensParaEnvio, precoDoItem } from '@/lib/preco-do-item';
 import { LISTA_PEDIDOS, acoesDoMenuDaLinha } from '@/lib/telas/pedido';
 import { buscarPagina } from '@/lib/listas';
 import { registrosPorIds } from '@/lib/pedido-refs';
@@ -120,11 +121,11 @@ describe('novo pedido (T-0158)', () => {
 
 describe('preço base do item (RN-PED-10, T-0158)', () => {
   it('preço da tabela × (1 + financeiro), meio para cima: 48,00 e 125,00 com +2% viram 48,96 e 127,50', () => {
-    expect(precoBaseDaTabela(4800, 200)).toBe(4896);
-    expect(precoBaseDaTabela(12500, 200)).toBe(12750);
-    expect(precoBaseDaTabela(4800, 0)).toBe(4800);
-    expect(precoBaseDaTabela(4800, -200)).toBe(4704);
-    expect(precoBaseDaTabela(333, 150)).toBe(338); // 337,995 arredonda para cima
+    expect(precoBase(4800, 200)).toBe(4896);
+    expect(precoBase(12500, 200)).toBe(12750);
+    expect(precoBase(4800, 0)).toBe(4800);
+    expect(precoBase(4800, -200)).toBe(4704);
+    expect(precoBase(333, 150)).toBe(338); // 337,995 arredonda para cima
   });
   it('itens 10 × 48,96 + 4 × 127,50 = 999,60; desconto de 5% = 49,98; total 949,62', async () => {
     const { linhasDoResumo, AJUSTE_VAZIO } = await import('@macuxierp/pedido/web');

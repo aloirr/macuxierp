@@ -14,7 +14,7 @@ import {
   AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, linhasDoResumo, opcoesDeEndereco, totalDoFormulario, validarFormulario,
   type AjusteTexto, type CampoAjuste, type LinhaItemFormulario,
 } from '@macuxierp/pedido/web';
-import { itensParaEnvio, precoDoItem } from '@/lib/preco-base';
+import { itensParaEnvio, precoDoItem } from '@/lib/preco-do-item';
 import { telaFormulario } from '@/lib/telas';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
