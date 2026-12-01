@@ -5,7 +5,7 @@
 - **Dono:** engenheiro-software
 - **Tarefa:** T-0050, etapa E1 da v0.3.0 (caminho crítico): libera o banco-dados (E2, migração 0033) e o modulo-core (E3)
 - **Base:** decisões do PO e do Alexandre de 22 e 23/11/2026 retransmitidas pelo gerente-projetos (portal em `/config` no mesmo domínio, com login, sessão e cookie próprios; superadmin como identidade de plataforma, fora dos tenants, sem impersonação; MFA/TOTP na versão seguinte; 1º superadmin pelo `operador.sh`); `CLAUDE.md` (regras 1, 3, 5, 6, 8 e 9); RN-CORE-01, RN-CORE-02 e RN-CORE-09 (`docs/produto/03`); RF-CAD-11 (`docs/produto/02`); desenho T-0002 (D1, D2, D12); `db/migrations/0002_plataforma.sql` (`plataforma.tenant`, `tenant_modulo`, `usuario`, `sessao`, `auditoria`, `tenant_por_slug`); `scripts/deploy/producao/operador.sh` e `empresa.mjs` (`criar-empresa`, T-0024); `scripts/plataforma/licenca.mjs` (D12).
-- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090), 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B) e 01/12 (§2-A: menu único, o portal dentro da casca do BKO, T-0159).
+- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090), 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B), 01/12 (§2-A: menu único, o portal dentro da casca do BKO, T-0159), 01/12 (§2-B: avatar e perfil do BKO, T-0159) e 01/12 (§2-C: portal sem sessão do BKO, T-0159, regressão v0.3.40).
 - **Muda:** o D12 da T-0002 (licença só pelo script do operador) ganha um segundo caminho, o portal, com a mesma auditoria. O script continua valendo.
 
 ## Contexto
@@ -459,3 +459,11 @@ Até a variável existir, o `/config` funciona como hoje (decisão 130 A). O cri
 - Sessão do portal inalterada: `lib/config/sessao.test.ts` e os testes de `tests/` do ADR 0012 (8 h, ociosidade de 30 min) seguem verdes sem mudança.
 - Fumaça em 1366 e 1920 px: o avatar mostra o mesmo nome no Início e em `/plataforma/acesso`.
 - **Quem faz:** engenheiro-apps (apps/web, ~60 min), testes (fumaça), engenheiro-software (revisão final).
+
+## Emenda §2-C (01/12/2026, 04h06, Manaus): portal sem sessão do BKO (T-0159, regressão v0.3.40)
+
+O login único com destino `config` grava só o cookie do portal (`mx_config`, path `/plataforma`). Sem cookie do BKO (`mx_acesso`/`mx_refresh`), o layout de `/plataforma/(portal)` não chama `contexto()`: a mesma Casca abre só com o grupo Plataforma e com o MenuUsuario do superadmin do portal ('Ver perfil' → `/plataforma/perfil`, 'Alterar senha' → `/plataforma/senha`, 'Sair' revoga na API e apaga `mx_config`). Com qualquer cookie do BKO presente, a §2-A.1 continua valendo sem mudança, e `/plataforma/perfil` → `/perfil`.
+
+A autorização do portal é sempre o token do portal (8 h de teto, 30 min de inatividade), conferido em toda página, ação e rota, e revalidado pela API. A conferência §2-A.1 serve só para impedir que duas pessoas misturem sessões no mesmo navegador. Não é um segundo fator, e a ausência do BKO não amplia permissão.
+
+Corrige a premissa da T-0159 'entrada no portal só pela sessão do BKO'. Ressalva conhecida: com cookie do BKO vencido, `contexto()` manda ao login do BKO até a pessoa entrar ou sair do BKO.
