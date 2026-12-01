@@ -14,6 +14,7 @@ import {
   type Banco,
   type ConectorAutenticado,
   type PortaCredencialEntrada,
+  type Transacao,
 } from '@macuxierp/platform-sdk';
 import { LimitePorChave } from '../plataforma/limite-ip';
 
@@ -43,6 +44,11 @@ export class AutenticadorEntrada {
     private readonly pepper: Buffer | null,
     private readonly limite = new LimitePorChave(LIMITE_FALHAS_ENTRADA.maximo, LIMITE_FALHAS_ENTRADA.janelaMs),
   ) {}
+
+  /** T-0166 (IN2): o `ultimo_uso_em` do conector já autenticado, na transação do tenant (pela porta; o dublê não grava). */
+  async registrarUso(tx: Transacao, conector: ConectorAutenticado, agora: Date): Promise<void> {
+    await this.porta.registrarUso?.(tx, conector.credencial_id, agora);
+  }
 
   /**
    * Confere os cabeçalhos; devolve o conector ou lança 503 (sem pepper), 429 (limite) ou 401 (o mesmo corpo para chave

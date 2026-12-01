@@ -14,6 +14,7 @@ import {
   EfeitoSubstituir,
   FRASE_SUBSTITUIR_TUDO,
   FRASE_ZERAR_DADOS,
+  fraseConfere,
   GravarCargaPlataformaEntrada,
   GravarCargaPlataformaResposta,
   LIMITE_INATIVACAO_FDV_PCT,
@@ -99,13 +100,15 @@ describe('frases (Alexandre, R-20261123-145123; RN-CAD-10)', () => {
     for (const f of ['autorizo substituir tudo', 'autorizo substituir tudo.', 'AUTORIZO SUBSTITUIR TUDO', '  Autorizo   substituir\ttudo .  ', 'autorizo substituir tudo...']) {
       expect(normalizarFrase(f)).toBe(FRASE_SUBSTITUIR_TUDO);
     }
-    expect(normalizarFrase('Autorizo zerar os dados.')).toBe(FRASE_ZERAR_DADOS);
+    expect(fraseConfere('Zerar.', FRASE_ZERAR_DADOS)).toBe(true);
+    expect(FRASE_ZERAR_DADOS).toBe('ZERAR');
+    expect(MENSAGEM_FRASE_ZERAR).toBe('Digite ZERAR para confirmar');
   });
 
   it('não aceita frase diferente, ponto no meio nem a outra frase', () => {
     expect(normalizarFrase('autorizo substituir')).not.toBe(FRASE_SUBSTITUIR_TUDO);
     expect(normalizarFrase('autorizo. substituir tudo')).not.toBe(FRASE_SUBSTITUIR_TUDO);
-    expect(normalizarFrase(FRASE_ZERAR_DADOS)).not.toBe(FRASE_SUBSTITUIR_TUDO);
+    expect(fraseConfere(FRASE_ZERAR_DADOS, FRASE_SUBSTITUIR_TUDO)).toBe(false);
   });
 });
 
@@ -393,13 +396,13 @@ describe('PreviaZerarPlataformaEntrada e ZerarDadosPlataformaEntrada (RN-CAD-10,
   });
 
   it('aceita a frase com e sem ponto, em maiúsculas e com espaços', () => {
-    for (const frase of ['autorizo zerar os dados', 'autorizo zerar os dados.', 'AUTORIZO ZERAR OS DADOS', ' autorizo   zerar os dados. ']) {
+    for (const frase of ['ZERAR', 'zerar', 'Zerar.', ' ZERAR. ']) {
       expect(ZerarDadosPlataformaEntrada.safeParse({ cadastros, frase }).success).toBe(true);
     }
   });
 
   it('recusa frase errada, o código da empresa (regra antiga), a outra frase e a falta de cadastros', () => {
-    for (const frase of ['autorizo zerar', 'AM2808', FRASE_SUBSTITUIR_TUDO]) {
+    for (const frase of ['autorizo zerar os dados', 'zera', 'AM2808', FRASE_SUBSTITUIR_TUDO]) {
       const r = ZerarDadosPlataformaEntrada.safeParse({ cadastros, frase });
       expect(r.success).toBe(false);
       if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ['frase'], message: MENSAGEM_FRASE_ZERAR });

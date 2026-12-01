@@ -26,8 +26,8 @@ describe('uuidDaRota (RD-1820)', () => {
 
 describe('FraseZerarDados (RD-1824)', () => {
   it('aceita a frase sem diferenciar maiúsculas e ponto final; recusa outra com a mensagem do Zerar', () => {
-    expect(FraseZerarDados.safeParse(` ${FRASE_ZERAR_DADOS.toUpperCase()}. `).success).toBe(true);
-    const r = FraseZerarDados.safeParse('zerar');
+    expect(FraseZerarDados.safeParse(` ${FRASE_ZERAR_DADOS.toLowerCase()}. `).success).toBe(true);
+    const r = FraseZerarDados.safeParse('autorizo zerar os dados');
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toBe(MENSAGEM_FRASE_ZERAR);
   });
