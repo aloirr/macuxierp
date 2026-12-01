@@ -10,6 +10,7 @@ import {
   type CredencialResumo,
   type EntidadeHub,
   type EstadoLote,
+  type FilialComMesmaOrdem,
   type LoteEnvioResumo,
   type LoteErroLinha,
   type ModoLote,
@@ -83,6 +84,34 @@ function erroDaLinha(l: LinhaErro): LoteErroLinha {
   };
 }
 
+const MAXIMO_FILIAIS_REPETIDAS = 10;
+
+/**
+ * TST-0017: no `filial_codigo_repetido`, junta as OUTRAS filiais ativas do espelho (`registro_publicado`, mesmo `payload.codigo`) com a
+ * chave e o nome. Uma consulta só para todos os erros; sem o CNPJ; sem migração.
+ */
+export async function juntarFiliaisRepetidas(tx: Transacao, tenantId: string, erros: readonly LoteErroLinha[]): Promise<LoteErroLinha[]> {
+  const alvos = [...new Set(erros.filter((e) => e.codigo === 'filial_codigo_repetido' && e.registro_external_id !== '').map((e) => e.registro_external_id))];
+  if (alvos.length === 0) return [...erros];
+  const outras = await tx.consultar<{ ref: string; chave: string; nome: string | null }>(
+    `SELECT a.registro_external_id AS ref, b.registro_external_id AS chave, b.payload->>'nome' AS nome
+       FROM integracao_fdv.registro_publicado a
+       JOIN integracao_fdv.registro_publicado b
+         ON b.tenant_id = a.tenant_id AND b.entidade = 'filial' AND b.ativo AND b.deleted_at IS NULL
+        AND b.payload->>'codigo' = a.payload->>'codigo' AND b.registro_external_id <> a.registro_external_id
+      WHERE a.tenant_id = $1 AND a.entidade = 'filial' AND a.deleted_at IS NULL AND a.registro_external_id = ANY($2::text[])
+      ORDER BY a.registro_external_id, b.registro_external_id COLLATE "C"`,
+    [tenantId, alvos],
+  );
+  const por = new Map<string, FilialComMesmaOrdem[]>();
+  for (const o of outras) {
+    const l = por.get(o.ref) ?? [];
+    if (l.length < MAXIMO_FILIAIS_REPETIDAS) l.push({ chave: o.chave, nome: (o.nome ?? '').slice(0, 60) });
+    por.set(o.ref, l);
+  }
+  return erros.map((e) => (e.codigo === 'filial_codigo_repetido' ? { ...e, filiais_com_mesma_ordem: por.get(e.registro_external_id) ?? [] } : e));
+}
+
 const COLUNAS_ERRO = 'id, lote_envio_id, indice, origem, entidade::text AS entidade, registro_external_id, codigo, campo, reprocessavel, resolvido_em';
 
 export async function lerMonitor(tx: Transacao, tenantId: string): Promise<MonitorResposta> {
@@ -138,7 +167,7 @@ export async function lerMonitor(tx: Transacao, tenantId: string): Promise<Monit
     configuracao: credencial ? { entidades_habilitadas: credencial.entidades_habilitadas, limite_registros_lote: credencial.limite_registros_lote } : null,
     sinal: await lerSinal(tx, tenantId),
     entidades,
-    erros: erros.map(erroDaLinha),
+    erros: await juntarFiliaisRepetidas(tx, tenantId, erros.map(erroDaLinha)),
     conflitos: conflitos.map((x) => ({ id: x.id, entidade: x.entidade, erp_id: x.erp_id, chave: x.chave, codigo: x.codigo, mensagem: mensagemDoErro(x.codigo), detectado_em: x.detectado_em.toISOString() })),
   };
 }
@@ -205,6 +234,6 @@ export async function listarErrosDoLote(tx: Transacao, tenantId: string, loteId:
       ORDER BY e.indice, e.origem, e.id LIMIT $4`,
     [tenantId, loteId, f.cursor ?? null, f.limite + 1],
   );
-  const itens = linhas.slice(0, f.limite).map(erroDaLinha);
+  const itens = await juntarFiliaisRepetidas(tx, tenantId, linhas.slice(0, f.limite).map(erroDaLinha));
   return { itens, proximo_cursor: linhas.length > f.limite ? (itens.at(-1)?.id ?? null) : null };
 }

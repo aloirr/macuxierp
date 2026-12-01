@@ -19,6 +19,7 @@ export * from './ligacoes';
 export * from './monitor';
 export * from './parametros';
 export * from './pausa';
+export * from './plataforma-fase1';
 
 /**
  * Cópia local, tolerante, do `PedidoParaErp` do Hub do FDV (T-0013 §5.2; nomes a conferir na T-0011/T-0017, P-1).

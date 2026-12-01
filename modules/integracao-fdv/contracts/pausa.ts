@@ -26,3 +26,12 @@ export function mensagemDaPausa(motivo: string | null | undefined): string {
   if (!motivo) return '';
   return MENSAGENS_PAUSA[motivo] ?? MENSAGEM_ERRO_DESCONHECIDO;
 }
+
+/**
+ * `envio_parado_motivo` do `portal_ler` (0109, EP1, RN-INF-14): a pausa do cadastro ou o último lote recusado/falhou. Nunca erro por
+ * linha (esse é o "Com erro"). Fonte única do selo "Envio parado" no domain e na API.
+ */
+export const MOTIVOS_ENVIO_PARADO = Object.freeze([
+  'credencial', 'licenca_fdv', 'licenca_erp', 'versao', 'envelope', 'idempotencia', 'topologia', 'lote_recusado', 'lote_falhou',
+] as const);
+export type MotivoEnvioParado = (typeof MOTIVOS_ENVIO_PARADO)[number];
