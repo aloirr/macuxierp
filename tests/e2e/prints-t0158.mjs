@@ -5,12 +5,13 @@
  *  (a) lista: TabelaFixa com o pedido de exemplo (Vlr. tabela 980,00, Financ. R$ +19,60, Desc. R$ 49,98, Total 949,62), sem rolagem
  *      da página; o menu "Ações ▾" da linha abre por clique de MOUSE (sem navegar para o detalhe) → final-lista-<largura>.png;
  *  (b) Novo pedido: cliente, condição "30 dias" (+2%) e tabela; os itens sem preço digitado mostram o preço base 48,96 e 127,50;
- *      desconto 5% → Total 949,62 no Resumo → final-novo-<largura>.png;
+ *      desconto 5% → Total 949,62 no Resumo → final-novo-<largura>.png (página inteira, do topo);
  *  (c) detalhe do pedido de exemplo e (d) formulário da condição com "Financ. (%)" (fumaça: abre sem defeito visível).
  * Uso: `bash tests/e2e/rodar-prints.sh t0158 <pasta>`. Sai 0 se todos os passos passaram; 1 se algum falhou (lista no fim).
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { abrirNavegador, argumento, criarRoteiro, entrar, exigir, novoContexto, semDefeitoVisivel } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
@@ -139,7 +140,12 @@ try {
       const resumo = (await p.locator('section', { hasText: 'Resumo' }).last().innerText()).replace(/\s+/g, ' ');
       for (const v of ['999,60', '49,98', '+2,00%', '949,62']) exigir(resumo.includes(v), `Resumo sem "${v}": ${resumo}`);
       await semDefeitoVisivel(p, `novo pedido ${larg.nome}`);
-      await r.print(p, `final-novo-${larg.nome}.png`);
+      // Página inteira, do topo (sem rolagem prévia), até a barra de botões do rodapé (Cancelar | Lançar pedido).
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await p.getByRole('button', { name: 'Lançar pedido' }).waitFor();
+      await p.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+      await p.screenshot({ path: join(SAIDA, `final-novo-${larg.nome}.png`), fullPage: true });
+      r.prints.push(`final-novo-${larg.nome}.png`);
     });
 
     await r.passo(`${larg.nome}: (c) detalhe do pedido de exemplo (Itens, Desconto 5%, Financeiro +2,00% e Total)`, async () => {
