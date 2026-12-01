@@ -1,11 +1,11 @@
 /** Plugin "Zerar dados" (RN-CAD-10, T-0058) com tx e portas falsas. */
-import { CAMINHOS_CARGAS_PLATAFORMA, CODIGO_ZERAGEM_BLOQUEADA, ErroApi, MENSAGEM_FRASE_ZERAR, ZeragemPlataformaResposta, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { CAMINHOS_CARGAS_PLATAFORMA, CODIGO_ZERAGEM_BLOQUEADA, ErroApi, FRASE_ZERAR_DADOS, MENSAGEM_FRASE_ZERAR, ZeragemPlataformaResposta, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { criarPluginPlataformaCadastrosZerar } from './zeragem';
 import type { EstadoEntidadeIntegracao } from './zeragem-portas';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const FRASE = 'autorizo zerar os dados';
+const FRASE = FRASE_ZERAR_DADOS;
 
 interface Opcoes {
   emVoo?: string[];

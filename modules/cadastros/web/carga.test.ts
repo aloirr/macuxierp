@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RelatorioCarga } from '../contracts';
 import { manifest } from '../manifest';
 import {
-  PAGINA_CARGA, acoesDaCarga, csvDosErros, csvDoResumo, errosPorArquivo, montarFormulario, problemasDaSelecao, resumoDoRelatorio, textoDeConfirmacao, totaisDoRelatorio,
+  PAGINA_CARGA, ROTULOS_ENTIDADE, acoesDaCarga, csvDosErros, csvDoResumo, errosPorArquivo, montarFormulario, problemasDaSelecao, resumoDoRelatorio, textoDeConfirmacao, totaisDoRelatorio,
 } from './carga';
 
 const resultado = (entidade: RelatorioCarga['entidades'][number]['entidade'], o: Partial<RelatorioCarga['entidades'][number]> = {}) => ({
@@ -49,5 +49,10 @@ describe('página de carga do BKO', () => {
     expect(csv).toContain('cliente.csv');
     expect(csv).toContain('RN-CAD-01');
     expect(csvDoResumo(rel)).toContain('Filiais');
+  });
+
+  it('RN-CAD-18 (T-0146/CT1): a árvore do catálogo tem linha própria no resumo, com o nome "Árvore do catálogo"', () => {
+    expect(ROTULOS_ENTIDADE.catalogo_no).toBe('Árvore do catálogo');
+    expect(csvDoResumo({ ...rel, entidades: [resultado('catalogo_no')] })).toContain('Árvore do catálogo');
   });
 });
