@@ -11,6 +11,7 @@ O Macuxi ERP usa **a mesma marca Macuxi do FDV**. A fonte única é o manual da 
 - **REGRA (30/11/2026):** padrão de tela de cadastro no ERP e no FDV (lista primeiro, "Editar" + "Ações ▾", "+ Novo" no rodapé, abas), em [padrao-cadastro.md](padrao-cadastro.md). T-0147, aprovação "SIM-CAT aprovado A1 a A2 a A3 a". Dono da aplicação: designer-ux, engenheiro-apps e módulos.
 - **REGRA (30/11/2026, SIM-JANELA):** Editar e "+ Novo" abrem janela sobre a lista (véu abaixo do topo, "Salvar" e "Cancelar" no rodapé da janela, linha salva com realce e filete) e 7 tokens de janela, véu e sombra, no ERP e no FDV, em [padrao-cadastro.md](padrao-cadastro.md) §3 e §5. Junto, a SIM-MENU (Empresa, Parâmetros, Acesso e Plataforma nos dois produtos). Registro em [decisoes.md](decisoes.md). Dono da aplicação: designer-ux, engenheiro-apps e módulos.
 - **REGRA (30/11/2026):** ENXUTO E CONFORTÁVEL, complemento do MENOS É MAIS (regra 11 do CLAUDE.md), na seção abaixo. T-0155. Registro em [decisoes.md](decisoes.md). Detalhe de componentes em docs/design (designer-ux). Dono da aplicação: designer-ux, engenheiro-apps e módulos.
+- **REGRA (30/11/2026):** botão "Ações ▾" em toda tabela com ação, no ERP e no FDV, na seção abaixo. T-0155. Complementa [botao-acoes.md](botao-acoes.md). Registro em [decisoes.md](decisoes.md). Detalhe de componente em docs/design (designer-ux). Dono da aplicação: designer-ux, engenheiro-apps e módulos.
 
 ## Telas horizontais e destaque nos cabeçalhos (REGRA, 27/11/2026)
 
@@ -42,5 +43,15 @@ Complemento do MENOS É MAIS (regra 11 do CLAUDE.md) e das telas horizontais aci
 7. **Sem poluir.** Sem rótulo redundante (o título do bloco não se repete no campo), sem borda dentro de borda e sem cartão dentro de cartão.
 
 **Critério de revisão:** o design-de-marca e o designer-ux reprovam a tela com faixa meio vazia ou bloco mais alto que o conteúdo. Conferência no print em 1366 e 1920 px. Detalhe de componentes em docs/design (designer-ux).
+
+## Botão Ações em toda tabela com ação (REGRA, 30/11/2026)
+
+Vale para o ERP e o FDV. Complementa [botao-acoes.md](botao-acoes.md) (menu, perigo por último, teclado e toque).
+
+1. **Toda tabela com ação mostra o botão "Ações ▾"**, com texto, sempre visível, na última coluna, de cabeçalho "Ações".
+2. **Nada de "⋯", "⋮" ou ícone sozinho** no lugar do botão.
+3. **Nada de ação só no clique da linha**: a ação sempre está também no botão "Ações ▾".
+
+**Critério de revisão:** o design-de-marca e o designer-ux reprovam a tabela com ação sem o botão "Ações ▾". Detalhe de componente em docs/design (designer-ux).
 
 - **AUDITORIA (27/11/2026, simulação para aprovação):** marca no padrão do FDV em todas as telas, em [auditorias/2026-11-27-padrao-fdv/](auditorias/2026-11-27-padrao-fdv/README.md). MC-0201 a MC-0213. Nada aplicado até o "aprovado" do Alexandre.
