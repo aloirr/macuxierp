@@ -44,7 +44,7 @@ a { color: var(--mx-cor-azul-noite); }
 .casca { display: grid; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
 .topo { grid-column: 1 / -1; background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: flex; gap: 16px; align-items: center; padding: 15px 20px; /* área de proteção da assinatura: ~62% de 24 px */ flex-wrap: wrap; }
 .topo .espaco { flex: 1; }
-/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (28 px) fica centrada
+/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (32 px) fica centrada
    na faixa, com a folga esquerda de 18 px (área de proteção do manual: 62% da altura da A). No meio, data e hora em cima e a trilha da tela
    embaixo; à direita, o perfil (nome, empresa e função). */
 .topo.topo-bko { height: var(--altura-topo); padding: 0 20px 0 18px; flex-wrap: nowrap; }
@@ -114,6 +114,20 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .tabela-rolavel.com-acoes th:last-child, .tabela-rolavel.com-acoes td:last-child { position: sticky; right: 0; background: var(--mx-cor-branco); border-left: 1px solid var(--mx-cor-borda-tabela); }
 .tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-nevoa); }
 .tabela-rolavel.com-acoes tbody tr:nth-child(even) td:last-child { background: var(--mx-cor-linha-alternada); }
+/* Celular (T-0157, T-0160): a tabela rola na horizontal e ficam fixas à esquerda a 1ª coluna e a coluna Código (onde ela não é a 1ª), com fundo e divisória por token.
+   Uma regra só, para toda lista: a 1ª coluna tem largura única (--mx-largura-coluna-fixa) e o Código gruda logo depois dela (a posição do Código vem em data-codigo-col). */
+@media (max-width: 800px) {
+  .cartao-tabela > .tabela-rolavel { --mx-largura-coluna-fixa: 8rem; }
+  /* Ao soltar o dedo, a rolagem encosta a borda de uma coluna na coluna fixa: nenhuma palavra fica cortada ao meio sob ela. */
+  .cartao-tabela > .tabela-rolavel { scroll-snap-type: x proximity; scroll-padding-left: var(--mx-largura-coluna-fixa); }
+  .cartao-tabela > .tabela-rolavel th { scroll-snap-align: start; } /* valor de reserva; a tabela da lista define a largura pelo conteúdo (ui-cliente.tsx) */
+  .cartao-tabela > .tabela-rolavel th:first-child, .cartao-tabela > .tabela-rolavel td:first-child { position: sticky; left: 0; z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); width: var(--mx-largura-coluna-fixa); min-width: var(--mx-largura-coluna-fixa); max-width: var(--mx-largura-coluna-fixa); box-sizing: border-box; text-align: left !important; white-space: normal; overflow-wrap: anywhere; }
+  .cartao-tabela > .tabela-rolavel th:first-child { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel tbody tr:nth-child(even) td:first-child { background: var(--mx-cor-linha-alternada); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] td:nth-child(8), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { position: sticky; left: var(--mx-largura-coluna-fixa); z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] tbody tr:nth-child(even) td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] tbody tr:nth-child(even) td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] tbody tr:nth-child(even) td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] tbody tr:nth-child(even) td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] tbody tr:nth-child(even) td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] tbody tr:nth-child(even) td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] tbody tr:nth-child(even) td:nth-child(8) { background: var(--mx-cor-linha-alternada); }
+}
 /* O diálogo e o menu "Ações ▾" nascem dentro da célula de ações (sticky, com contexto de empilhamento próprio): a célula que os contém sobe acima das demais, senão as células fixas das linhas seguintes ficam por cima (da cortina e dos itens do menu, que não recebem o clique). */
 .tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */
@@ -133,7 +147,8 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .filtros input[type="search"]::-webkit-search-cancel-button { display: none; }
 @media (scripting: none) { .filtros-enviar { display: inline-flex; grid-column: span 2; justify-self: start; } }
 .filtros-limpar { grid-column: span 4; align-self: end; padding-bottom: 8px; white-space: nowrap; color: inherit; }
-@media (max-width: 640px) { .filtros .campo, .filtros .campo[class*='filtro-col-'], .filtros-limpar { grid-column: span 12; } }
+/* T-0160 (regra 11): no celular cada filtro ocupa a largura cheia da grade de 24 colunas (antes span 12 = meia largura). */
+@media (max-width: 640px) { .filtros .campo, .filtros .campo[class*='filtro-col-'], .filtros-limpar { grid-column: 1 / -1; } }
 /* O U+00A0 do "R$ 1.234,56" não quebra, mas a célula estreita sim: dinheiro e número ficam numa linha só. */
 .sem-quebra { white-space: nowrap; }
 .total-pedido { margin: 12px 0 0; text-align: right; font-weight: var(--mx-peso-titulo); font-variant-numeric: var(--mx-fonte-numeros); white-space: nowrap; }
@@ -328,13 +343,8 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { min-width: 260px; }
 /* /config, tela larga: respiro entre a ação principal (Log, Reprocessar…) e o "Ações" (+8 px sobre o gap de 8 px do MenuAcoes, que é estilo em linha do packages/ui). Em 390 nada muda. */
 @media (min-width: 801px) { .tabela-fdv td:last-child .mx-acoes-gatilho { margin-inline-start: 8px; } }
-/* BKO: a falha sobe para uma linha sob o nome do cadastro em tela estreita; a coluna Falha some (sem leitura dupla: só um dos dois aparece). */
+/* /config: a falha sobe para uma linha sob o nome do cadastro (o BKO não faz mais isso: TST-0011, cada campo na sua coluna). */
 .falha-sob-nome { display: none; }
-@media (max-width: 640px) {
-  .tabela-fdv-bko table { min-width: 0; }
-  .tabela-fdv-bko th:nth-child(4), .tabela-fdv-bko td:nth-child(4) { display: none; }
-  .tabela-fdv-bko .falha-sob-nome { display: block; font-size: 13px; color: var(--mx-cor-grafite); font-weight: normal; }
-}
 /* T-0131: no /config a tabela da ligação não tem coluna de erro; o motivo da falha de um cadastro fica sempre sob o nome. */
 .tabela-fdv-config .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
 /* /config, abas Dados e ERP → Força de vendas em 390 (#840): nada cortado. A tabela cabe na largura (sem min-width), o último envio,

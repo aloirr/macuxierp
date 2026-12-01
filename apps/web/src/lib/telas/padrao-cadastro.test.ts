@@ -31,9 +31,13 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
     expect(ids(LISTA_USUARIOS, 'leitura')).toEqual({ principal: undefined, menu: [] });
   });
 
-  it('Produtos não muda: sem `cadastro` (é da T-0146)', () => {
-    expect(LISTA_PRODUTOS.cadastro).toBeUndefined();
-    expect(telaFormulario('/cadastros/produtos/novo')?.copia).toBeUndefined();
+  it('Produtos (T-0155): Editar à vista, Ações ▾ com Duplicar e Excluir, janela, e a cópia nasce sem código e EAN', () => {
+    expect(ids(LISTA_PRODUTOS)).toEqual({ principal: 'cadastro-editar', menu: ['cadastro-duplicar', 'cadastro-excluir'] });
+    expect(ids(LISTA_PRODUTOS, 'leitura')).toEqual({ principal: undefined, menu: [] });
+    expect(LISTA_PRODUTOS.cadastro?.janela).toMatchObject({ nome: 'produto' });
+    expect(telaFormulario('/cadastros/produtos/novo')?.copia?.emBranco).toEqual(['codigo', 'ean']);
+    const e = acoesDoCadastro(LISTA_PRODUTOS.cadastro!, linha, 'administrador').menu.find((m) => m.id === 'cadastro-excluir');
+    expect(e).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/produtos/${ID}`, destrutivo: true });
   });
 
   it('as rotas: Editar abre o registro, Duplicar abre o "novo" com `?de=<id>`', () => {

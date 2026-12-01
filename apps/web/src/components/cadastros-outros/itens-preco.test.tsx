@@ -60,14 +60,14 @@ describe('Itens da tabela de preço: rótulo do produto de cada linha (T-0150)',
     expect(produtosPedidos[0]).toContain('ids=');
     expect(decodeURIComponent(produtosPedidos[0]!)).toContain(`${uid(250)},${uid(251)}`); // sem repetir
     expect(produtosPedidos[0]).not.toContain('limite=200');
-    expect(h).toContain('value="P250 · Produto 250"');
-    expect(h).toContain('value="P251 · Produto 251"');
+    expect(h).toContain('value="Produto 250"');
+    expect(h).toContain('value="Produto 251"');
     expect(h).not.toContain(uid(250));
     expect(h).not.toContain(uid(251));
   });
   it('produto removido: "Produto removido" no lugar do UUID', async () => {
     const h = await tela([item(1, 7), item(2, 8)], [prod(7)]);
-    expect(h).toContain('value="P7 · Produto 7"');
+    expect(h).toContain('value="Produto 7"');
     expect(h).toContain('value="Produto removido"');
     expect(h).not.toContain(uid(8));
   });

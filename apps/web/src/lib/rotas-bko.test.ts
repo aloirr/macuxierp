@@ -17,10 +17,10 @@ function seguir(caminho: string): string | undefined {
 }
 
 describe('T-0152: rotas do BKO (pública × interna)', () => {
-  it('cada rota interna é de uma página registrada, e a pública vai para Empresa ou Acesso', () => {
+  it('cada rota interna é de uma página registrada, e a pública vai para Empresa, Acesso ou Parâmetros (Códigos fiscais)', () => {
     for (const r of ROTAS_BKO) {
       expect(paginaDaRota(r.interna), r.interna).toBeDefined();
-      expect(r.publica).toMatch(/^\/(empresa|acesso)\//);
+      expect(r.publica).toMatch(/^\/(empresa|acesso|parametros)\//);
     }
     expect(PAGINAS_REGISTRADAS.length).toBeGreaterThan(0);
   });
@@ -69,6 +69,9 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
     ['/integracao-fdv/integracao-fdv/lotes', '/empresa/integracao/lotes'],
     ['/cadastros/equipe', '/parametros/carteira'],
+    ['/cadastros/oficiais', '/parametros/codigos-fiscais'],
+    ['/cadastros/oficiais/cest', '/parametros/codigos-fiscais/cest'],
+    ['/cadastros/oficiais/ibge', '/parametros/codigos-fiscais/ibge'],
   ])('%s -> %s', (antiga, nova) => {
     expect(seguir(antiga)).toBe(nova);
   });
@@ -76,6 +79,13 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     const r = redirecionamentosBko();
     expect(r.find((x) => x.source === '/cadastros/equipe')).toEqual({ source: '/cadastros/equipe', destination: '/parametros/carteira', permanent: true });
     expect(r.find((x) => x.source === '/cadastros/equipe/:resto+')).toEqual({ source: '/cadastros/equipe/:resto+', destination: '/parametros/carteira', permanent: true });
+  });
+  it('TST-0014: Tabelas oficiais virou Códigos fiscais (308), com o título nas quatro seções', () => {
+    expect(redirecionamentosBko().find((x) => x.source === '/cadastros/oficiais/:resto*')).toEqual({ source: '/cadastros/oficiais/:resto*', destination: '/parametros/codigos-fiscais/:resto*', permanent: true });
+    expect(paraPublica('/cadastros/oficiais/cfop?data=2026-11-01')).toBe('/parametros/codigos-fiscais/cfop?data=2026-11-01');
+    expect(paraInterna('/parametros/codigos-fiscais/ibge')).toBe('/cadastros/oficiais/ibge');
+    for (const r of ['/cadastros/oficiais', '/cadastros/oficiais/cest', '/cadastros/oficiais/cfop', '/cadastros/oficiais/ibge']) expect(tituloBko(r), r).toBe('Códigos fiscais');
+    expect(tituloBko('/cadastros/oficiaisx')).toBeUndefined();
   });
   it('o que não mudou de lugar não redireciona (pedido, cadastros e o /config do time)', () => {
     for (const r of ['/pedido/pedidos', '/cadastros/clientes', '/plataforma', '/plataforma/empresas', '/empresa/licencas']) expect(seguir(r), r).toBeUndefined();

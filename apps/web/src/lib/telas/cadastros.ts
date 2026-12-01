@@ -55,7 +55,7 @@ const camposDe = (campos: (perfil: Perfil, modo: Modo) => CampoEdicao[], modo: M
 interface PaginaDoModulo { colunas: readonly { id: string; valor: unknown }[] }
 
 /** Lista do cadastros a partir da página do módulo: colunas, busca e CSV vêm do descritor; o shell liga a rota, o selo de situação e o botão "Novo". */
-export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string; /** Padrão de cadastro (T-0147); Produtos não o recebe (T-0146). A rota e a permissão vêm de `rota` e `novo`. */ cadastro?: Omit<CadastroDeclarado, 'rota' | 'novo' | 'editar'> }): TelaLista {
+export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtros?: readonly FiltroTela[]; tipos: Readonly<Record<string, Tipo>>; novo: NonNullable<TelaLista['novo']>; rota: string; rotuloLinha: string; campoRotulo: string; /** Padrão de cadastro (T-0147). A rota e a permissão vêm de `rota` e `novo`. */ cadastro?: Omit<CadastroDeclarado, 'rota' | 'novo' | 'editar'> }): TelaLista {
   return {
     tipo: 'lista',
     pagina: pagina as unknown as TelaLista['pagina'],
@@ -138,9 +138,17 @@ export const EDITAR_CLIENTE = CLIENTE.editar;
 
 // ---- Produtos, Filiais e Tabelas de preço ----
 
+const PRODUTO = formularios({
+  api: API_PRODUTOS, voltar: ROTA_PRODUTOS, salvar: 'Salvar', campos: camposDoProduto, validar: validarProduto, criar: corpoCriarProduto,
+  abrir: (c) => { const p = paginaProdutos.item.parse(c); return { valores: valoresDoProduto(p), original: p }; },
+  patch: corpoAlterarProduto,
+  copiaEmBranco: ['codigo', 'ean'], // código e EAN são únicos; `external_id` nunca se copia (NUNCA_COPIA)
+});
+
 export const LISTA_PRODUTOS = listaDe(paginaProdutos, {
   rotuloBusca: 'Código, descrição ou EAN', tipos: { custo_centavos: 'dinheiro', inativo: 'status' }, rota: ROTA_PRODUTO, rotuloLinha: 'Abrir produto', campoRotulo: 'descricao',
   novo: { rota: ROTA_PRODUTO_NOVO, rotulo: 'Novo produto', criar: 'cadastros.produto.editar' },
+  cadastro: { api: API_PRODUTOS, formularioNovo: PRODUTO.novo, janela: { nome: 'produto', salvo: 'Produto salvo.' }, excluir: { titulo: tituloExcluir('o produto', 'descricao') } },
 });
 const FILIAL = formularios({
   api: API_FILIAIS, voltar: ROTA_FILIAIS, salvar: 'Salvar', campos: camposDaFilial, validar: validarFilialTela, criar: (v) => corpoCriarFilial(v),
@@ -150,8 +158,11 @@ const FILIAL = formularios({
   // vivem nos Parâmetros e a cópia não os leva (regra 7, numeração sem buraco).
   copiaEmBranco: ['cnpj', 'ie'],
 });
+/** Cabeçalho da tabela de preço na grade de 12 colunas (v0.3.39): Nome em 6 e Início e Fim da vigência lado a lado, 2 colunas cada. */
+const COLUNAS_TABELA_PRECO: Readonly<Record<string, 2 | 6>> = { nome: 6, vigencia_inicio: 2, vigencia_fim: 2 };
+const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map((c) => (c.nome in COLUNAS_TABELA_PRECO ? { ...c, colunas: COLUNAS_TABELA_PRECO[c.nome]! } : c));
 const TABELA = formularios({
-  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPreco, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
+  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPrecoNaGrade, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
   abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
   patch: (v, o) => corpoAlterarTabelaPreco(v, o),
   copiaEmBranco: [], // a tabela padrão saiu do formulário (T-0152, ADR 0026): é parâmetro; a cópia não a leva
@@ -166,17 +177,12 @@ export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
   rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
   novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
   cadastro: {
-    // Sem `janela`: a página da tabela leva o botão "Itens de preço" (a grade), que a janela não traz; fica na página até haver o lugar dele.
+    // Sem `janela`: a página da tabela leva a grade dos itens de preço abaixo do cabeçalho (T-0155), que a janela não traz.
     api: API_TABELAS_PRECO, formularioNovo: TABELA.novo,
     excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
   },
 });
 
-const PRODUTO = formularios({
-  api: API_PRODUTOS, voltar: ROTA_PRODUTOS, salvar: 'Salvar', campos: camposDoProduto, validar: validarProduto, criar: corpoCriarProduto,
-  abrir: (c) => { const p = paginaProdutos.item.parse(c); return { valores: valoresDoProduto(p), original: p }; },
-  patch: corpoAlterarProduto,
-});
 export const NOVO_PRODUTO = PRODUTO.novo;
 export const EDITAR_PRODUTO = PRODUTO.editar;
 export const NOVA_FILIAL = FILIAL.novo;
