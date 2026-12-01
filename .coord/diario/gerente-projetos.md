@@ -37,3 +37,4 @@
 2026-11-30 — T-0151 — fechamento: tarefa em teste com H6, PRs por dono e pendências; linha no quadro
 2026-11-30 — T-0143 — lote do fim do dia no main (#1235, #1240, #1242, #1246, #1247, #1248, #1254, #1261): caminho copiar no SDK, rótulos da auditoria e confirmação de senha recusada auditada (0105)
 2026-11-30 — T-0154 — tarefa criada, quadro e textos legais do ERP em docs/legal (cópia literal do FDV T-0220)
+2026-11-30 — T-0155, T-0156, T-0157, T-0159 e T-0160 — lote da v0.3.39 (sino, datas, Produtos, tabela de preço, colunas próprias, ordem alfabética, Códigos fiscais, logo 32 px, regras ENXUTO e Ações) e desenho e simulação do menu único/padrão (v0.3.40)
