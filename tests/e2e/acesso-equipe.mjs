@@ -10,6 +10,8 @@
  *   Marco, vê a auditoria; o novo usuário entra com a provisória e cai na troca de senha;
  * - identidade de empresa sem vínculo de plataforma: não chega ao Acesso.
  * Confere também, pelo registro da API (`dados.rotas`), que a tela chamou as rotas do contrato do SDK.
+ * T-0159 (SIM-JANELA): "+ Novo" e "Editar" abrem a JANELA sobre a lista (`?novo=1`, `?editar=<id>`); salvar fecha a janela e a
+ * lista atualiza; `/acesso/novo` e `/acesso/<id>` só redirecionam para a lista com a janela (a Consulta fica só na lista).
  *
  * Uso: `bash tests/e2e/rodar-acesso-equipe.sh [pasta dos prints]`, ou à mão:
  *   node tests/e2e/acesso-equipe.mjs --base http://localhost:3114 --dados <json da API> --saida <pasta dos prints>
@@ -52,6 +54,22 @@ const novaPagina = async () => {
   return p;
 };
 const caminho = (p) => new URL(p.url()).pathname;
+/** Caminho com a query (a janela vive na query da lista). */
+const endereco = (p) => { const u = new URL(p.url()); return `${u.pathname}${u.search}`; };
+const ROTA_LISTA = `${PORTAL}/acesso`;
+const ROTA_NOVO = `${ROTA_LISTA}?novo=1`;
+const rotaEditar = (id) => `${ROTA_LISTA}?editar=${id}`;
+/** A janela de cadastro sobre a lista (Dialogo do packages/ui, role="dialog" com o título). */
+const janela = (p, titulo) => p.getByRole('dialog', { name: titulo });
+/** Abre a janela de edição pelo "Editar" da linha (o caminho da tela, não a URL). */
+async function editarPelaLinha(p, u) {
+  await abrir(p, ROTA_LISTA);
+  await p.locator('tbody tr', { hasText: u.email }).getByText('Editar', { exact: true }).click();
+  await janela(p, 'Editar usuário').waitFor();
+  exigir(endereco(p) === rotaEditar(u.id), `o "Editar" levou a ${endereco(p)} (esperado ${rotaEditar(u.id)})`);
+}
+/** Confirma no diálogo "Inativar <nome>?" (por cima da janela; o botão de mesmo nome da janela fica inerte por baixo). */
+const confirmarInativar = (p) => p.getByRole('dialog', { name: /^Inativar / }).getByRole('button', { name: 'Inativar usuário' }).click();
 const abrir = (p, c) => p.goto(`${BASE}${c}`, { waitUntil: 'networkidle' });
 
 /** Entra pela raiz (login único) só com e-mail e senha. */
@@ -91,17 +109,19 @@ try {
     exigir(cab.join('|') === 'nome|e-mail|situação|último acesso', `colunas: ${cab.join(', ')}`);
     exigir((await consulta.locator('tbody tr').count()) === 3, `linhas: ${await consulta.locator('tbody tr').count()} (esperado 3)`);
     // T-0147: o "+ Novo" (antes "Novo usuário") fica na barra do rodapé; a Consulta não vê nenhum link para a criação.
-    exigir((await consulta.locator(`a[href="${PORTAL}/acesso/novo"]`).count()) === 0, 'Consulta vê o "+ Novo"');
+    exigir((await consulta.locator(`a[href="${ROTA_NOVO}"], a[href="${PORTAL}/acesso/novo"]`).count()) === 0, 'Consulta vê o "+ Novo"');
     exigir((await consulta.locator('tbody a, tbody button').count()) === 0, 'Consulta vê link ou botão nas linhas');
     exigir(!(await consulta.content()).includes(adm.email), 'a lista traz o e-mail da empresa (dado de tenant)');
     await print(consulta, 'consulta-lista-1366.png');
   });
-  await passo('(C2) a Consulta não vê Empresas, Integrações nem Auditoria no menu; as telas de escrita, auditoria e Empresas não abrem', async () => {
+  await passo('(C2) a Consulta não vê Empresas, Integrações, Auditoria nem "Equipe Macuxi" no menu; as telas e janelas de escrita, auditoria e Empresas não abrem', async () => {
     const nav = (await consulta.locator('nav').allInnerTexts()).join(' ');
-    exigir(!/Empresas|Integra|Auditoria/.test(nav), `menu: ${nav.replace(/\s+/g, ' ')}`);
-    for (const c of [`${PORTAL}/acesso/novo`, `${PORTAL}/acesso/auditoria`, `${PORTAL}/acesso/${marco.id}`]) {
+    exigir(!/Empresas|Integra|Auditoria|Equipe Macuxi/.test(nav), `menu: ${nav.replace(/\s+/g, ' ')}`);
+    // T-0159: as rotas antigas e a query da janela levam à lista, sem janela para a Consulta.
+    for (const c of [`${PORTAL}/acesso/novo`, `${PORTAL}/acesso/auditoria`, `${PORTAL}/acesso/${marco.id}`, ROTA_NOVO, rotaEditar(marco.id)]) {
       await abrir(consulta, c);
-      exigir(caminho(consulta) === `${PORTAL}/acesso`, `${c} ficou em ${caminho(consulta)}`);
+      exigir(caminho(consulta) === ROTA_LISTA, `${c} ficou em ${caminho(consulta)}`);
+      exigir((await consulta.getByRole('dialog').count()) === 0, `${c} abriu janela para a Consulta`);
     }
     for (const c of [`${PORTAL}/empresas`, `${PORTAL}/integracoes/fdv`]) {
       await abrir(consulta, c);
@@ -117,7 +137,7 @@ try {
 
   // ------------------------------------------------------------------ Administradora
   const p = await novaPagina();
-  await passo('(A1) a Administradora entra e vê a lista com Perfil, "Ações" por linha, "+ Novo" no rodapé e Auditoria', async () => {
+  await passo('(A1) a Administradora entra e vê a lista com Perfil, "Ações" por linha, "+ Novo" (janela) no rodapé e Auditoria; o menu da Plataforma tem um nível só', async () => {
     await entrarPelaRaiz(p, helena);
     await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
     await abrir(p, `${PORTAL}/acesso`);
@@ -127,23 +147,34 @@ try {
     const linhas = await p.locator('tbody tr').count();
     exigir(linhas > 0 && (await p.locator('tbody').getByRole('button', { name: /^Ações de / }).count()) === linhas, `linhas sem "Ações de <usuário>": ${linhas}`);
     const novo = p.locator('.barra-rodape-lista').getByRole('link', { name: '+ Novo', exact: true });
-    exigir((await novo.count()) === 1 && (await novo.getAttribute('href')) === `${PORTAL}/acesso/novo`, 'sem o "+ Novo" no rodapé da lista');
+    exigir((await novo.count()) === 1 && (await novo.getAttribute('href')) === ROTA_NOVO, `"+ Novo" do rodapé: ${await novo.getAttribute('href').catch(() => 'ausente')} (esperado ${ROTA_NOVO})`);
     exigir((await p.getByRole('link', { name: 'Auditoria' }).count()) === 1, 'sem Auditoria no menu');
+    // T-0159: Plataforma num nível só, sem o grupo "Equipe Macuxi".
+    exigir(!(await p.locator('nav').allInnerTexts()).join(' ').includes('Equipe Macuxi'), 'o menu ainda traz "Equipe Macuxi"');
     await print(p, 'admin-lista-1366.png');
   });
 
-  await passo('(A2) cria a Nilda: senha provisória uma vez, no diálogo; depois some da página, do storage, da URL e do console', async () => {
-    await abrir(p, `${PORTAL}/acesso/novo`);
-    await p.getByLabel('Nome', { exact: true }).fill(NOVA.nome);
-    await p.getByLabel('E-mail', { exact: true }).fill(`  ${NOVA.email.toUpperCase()} `);
-    await p.getByLabel('Perfil').selectOption('consulta_equipe');
-    await p.getByRole('button', { name: 'Criar usuário' }).click();
+  await passo('(A2) "+ Novo" abre a janela sobre a lista; cria a Nilda: senha provisória uma vez; a janela fecha e a lista traz a Nilda; a senha some da página, do storage, da URL e do console', async () => {
+    await abrir(p, ROTA_LISTA);
+    await p.locator('.barra-rodape-lista').getByRole('link', { name: '+ Novo', exact: true }).click();
+    const j = janela(p, 'Novo usuário');
+    await j.waitFor();
+    exigir(endereco(p) === ROTA_NOVO, `o "+ Novo" levou a ${endereco(p)}`);
+    exigir((await p.locator('tbody tr').count()) > 0, 'a lista não ficou por baixo da janela');
+    await print(p, 'admin-janela-novo-1366.png');
+    await j.getByLabel('Nome', { exact: true }).fill(NOVA.nome);
+    await j.getByLabel('E-mail', { exact: true }).fill(`  ${NOVA.email.toUpperCase()} `);
+    await j.getByLabel('Perfil').selectOption('consulta_equipe');
+    await j.getByRole('button', { name: 'Criar usuário' }).click();
     await p.getByTestId('senha-provisoria').waitFor();
     senhaProvisoria = (await p.getByTestId('senha-provisoria').innerText()).trim();
     exigir(senhaProvisoria.length >= 12, 'senha provisória curta ou vazia');
     exigir((await p.getByText('canal seguro').count()) >= 1, 'sem o aviso do canal seguro');
     await p.getByRole('button', { name: 'Já entreguei' }).click();
     await p.waitForURL(`**${PORTAL}/acesso?aviso=criado`);
+    await j.waitFor({ state: 'detached' });
+    await p.locator('tbody tr', { hasText: NOVA.nome }).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+    exigir((await p.locator('tbody tr', { hasText: NOVA.nome }).count()) === 1, 'a lista não trouxe a Nilda depois de salvar');
     await p.reload({ waitUntil: 'networkidle' });
     const guardado = await p.evaluate(() => JSON.stringify({ s: { ...sessionStorage }, l: { ...localStorage }, u: location.href }));
     exigir(!guardado.includes(senhaProvisoria) && !(await p.content()).includes(senhaProvisoria) && !p.consoleDoNavegador.join('\n').includes(senhaProvisoria), 'a senha ficou na página, storage, URL ou console');
@@ -152,55 +183,76 @@ try {
     exigir(rotasDaApi().includes('POST /v1/plataforma/equipe 201'), 'a API não registrou POST /v1/plataforma/equipe 201');
   });
 
-  await passo('(A3) e-mail repetido (caixa e espaços): o erro fica no campo e nada é criado', async () => {
+  await passo('(A3) a rota antiga /acesso/novo leva à janela; e-mail repetido (caixa e espaços): o erro fica no campo, a janela segue aberta e nada é criado; Cancelar fecha', async () => {
     const antes = (await api('/equipe')).usuarios.length;
     await abrir(p, `${PORTAL}/acesso/novo`);
-    await p.getByLabel('Nome', { exact: true }).fill('Outra Exemplo');
-    await p.getByLabel('E-mail', { exact: true }).fill(` ${luana.email.toUpperCase()}`);
-    await p.getByRole('button', { name: 'Criar usuário' }).click();
-    await p.getByText('Este e-mail já está em uso na equipe').waitFor();
-    exigir(caminho(p) === `${PORTAL}/acesso/novo`, `saiu para ${caminho(p)}`);
+    exigir(endereco(p) === ROTA_NOVO, `/acesso/novo levou a ${endereco(p)} (esperado ${ROTA_NOVO})`);
+    const j = janela(p, 'Novo usuário');
+    await j.waitFor();
+    await j.getByLabel('Nome', { exact: true }).fill('Outra Exemplo');
+    await j.getByLabel('E-mail', { exact: true }).fill(` ${luana.email.toUpperCase()}`);
+    await j.getByRole('button', { name: 'Criar usuário' }).click();
+    await j.getByText('Este e-mail já está em uso na equipe').waitFor();
+    exigir(endereco(p) === ROTA_NOVO, `saiu para ${endereco(p)}`);
     exigir((await api('/equipe')).usuarios.length === antes, 'criou outra conta');
+    await j.getByRole('link', { name: 'Cancelar', exact: true }).click();
+    await j.waitFor({ state: 'detached' });
+    exigir(endereco(p) === ROTA_LISTA, `Cancelar levou a ${endereco(p)}`);
   });
 
-  await passo('(A4) a única Administradora tenta inativar a si mesma: recusa com a mensagem do contrato, nada gravado', async () => {
-    await abrir(p, `${PORTAL}/acesso/${helena.id}`);
-    await p.getByRole('button', { name: 'Inativar usuário' }).click();
-    await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
+  await passo('(A4) "Editar" da linha abre a janela; a única Administradora tenta inativar a si mesma: recusa com a mensagem do contrato, nada gravado', async () => {
+    await editarPelaLinha(p, helena);
+    await print(p, 'admin-janela-editar-1366.png');
+    await janela(p, 'Editar usuário').getByRole('button', { name: 'Inativar usuário' }).click();
+    await confirmarInativar(p);
     await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
-    exigir(caminho(p) === `${PORTAL}/acesso/${helena.id}`, `saiu para ${caminho(p)}`);
+    exigir(endereco(p) === rotaEditar(helena.id), `saiu para ${endereco(p)}`);
     const h = await membro(helena.id);
     exigir(h.situacao === 'ativo' && h.perfil === 'superadmin', `no banco: ${h.situacao}/${h.perfil}`);
     exigir(rotasDaApi().includes('POST /v1/plataforma/equipe/:id/situacao 409'), 'a API não registrou o 409 da situação');
     await print(p, 'admin-ultimo-admin-1366.png');
   });
 
-  await passo('(A5) e tenta rebaixar a si mesma a Consulta: recusa, perfil mantido', async () => {
+  await passo('(A5) a rota antiga /acesso/<id> leva à janela; tenta rebaixar a si mesma a Consulta: recusa, perfil mantido; Descartar fecha', async () => {
     await abrir(p, `${PORTAL}/acesso/${helena.id}`);
-    await p.getByLabel('Perfil').selectOption('consulta_equipe');
-    await p.getByRole('button', { name: 'Salvar' }).click();
-    await p.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
+    exigir(endereco(p) === rotaEditar(helena.id), `/acesso/<id> levou a ${endereco(p)} (esperado ${rotaEditar(helena.id)})`);
+    const j = janela(p, 'Editar usuário');
+    await j.waitFor();
+    await j.getByLabel('Perfil').selectOption('consulta_equipe');
+    await j.getByRole('button', { name: 'Salvar' }).click();
+    await j.getByText(MENSAGEM_ULTIMO_ADMIN).waitFor();
     exigir((await membro(helena.id)).perfil === 'superadmin', 'perfil mudou');
     exigir(rotasDaApi().includes('PATCH /v1/plataforma/equipe/:id 409'), 'a API não registrou o 409 da edição');
+    await j.getByRole('link', { name: 'Descartar', exact: true }).click();
+    await j.waitFor({ state: 'detached' });
+    exigir(endereco(p) === ROTA_LISTA, `Descartar levou a ${endereco(p)}`);
   });
 
-  await passo('(A6) promove a Luana a Administradora: aviso de nova autenticação; a sessão aberta da Luana cai (volta ao login)', async () => {
-    await abrir(p, `${PORTAL}/acesso/${luana.id}`);
-    exigir((await p.locator('input[type="email"]').count()) === 0 && (await p.getByText(luana.email).count()) >= 1, 'o e-mail não está fixo (só texto)');
-    await p.getByLabel('Perfil').selectOption('superadmin');
-    await p.getByRole('button', { name: 'Salvar' }).click();
+  await passo('(A6) promove a Luana a Administradora pela janela: a janela fecha, a lista mostra o aviso e o perfil novo; a sessão aberta da Luana cai (volta ao login)', async () => {
+    await editarPelaLinha(p, luana);
+    const j = janela(p, 'Editar usuário');
+    exigir((await j.locator('input[type="email"]').count()) === 0 && (await j.getByText(luana.email).count()) >= 1, 'o e-mail não está fixo (só texto)');
+    await j.getByLabel('Perfil').selectOption('superadmin');
+    await j.getByRole('button', { name: 'Salvar' }).click();
     await p.getByText('precisa entrar novamente').waitFor();
+    await j.waitFor({ state: 'detached' });
+    exigir(caminho(p) === ROTA_LISTA && !new URL(p.url()).searchParams.has('editar'), `depois de salvar ficou em ${endereco(p)}`);
     exigir((await membro(luana.id)).perfil === 'superadmin', 'perfil não mudou no banco');
+    const linha = (await p.locator('tbody tr', { hasText: luana.email }).innerText()).replace(/\s+/g, ' ');
+    exigir(/Administrador/.test(linha), `a lista não atualizou o perfil da Luana: ${linha}`);
     await abrir(consulta, `${PORTAL}/acesso`);
     exigir(!caminho(consulta).startsWith(PORTAL), `a sessão da Luana seguiu aberta em ${caminho(consulta)}`);
   });
 
-  await passo('(A7) inativa o Marco: volta à lista com o aviso e a situação "inativo" no banco', async () => {
-    await abrir(p, `${PORTAL}/acesso/${marco.id}`);
-    await p.getByRole('button', { name: 'Inativar usuário' }).click();
-    await p.getByRole('button', { name: 'Inativar usuário' }).last().click();
+  await passo('(A7) inativa o Marco pela janela: a janela fecha, a lista mostra o aviso e "inativo"; "inativo" no banco', async () => {
+    await editarPelaLinha(p, marco);
+    await janela(p, 'Editar usuário').getByRole('button', { name: 'Inativar usuário' }).click();
+    await confirmarInativar(p);
     await p.waitForURL(`**${PORTAL}/acesso?aviso=inativado`);
+    await janela(p, 'Editar usuário').waitFor({ state: 'detached' });
     exigir((await membro(marco.id)).situacao === 'inativo', 'Marco segue ativo no banco');
+    const linha = (await p.locator('tbody tr', { hasText: marco.email }).innerText()).replace(/\s+/g, ' ');
+    exigir(/inativ/i.test(linha), `a lista não atualizou a situação do Marco: ${linha}`);
   });
 
   await passo('(A8) a auditoria mostra criar, editar e inativar, sem nome nem e-mail no corpo da API', async () => {
