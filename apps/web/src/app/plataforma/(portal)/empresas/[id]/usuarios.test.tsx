@@ -52,7 +52,7 @@ describe('Bloco Usuários da aba Empresa (Config v4, MC-0212)', () => {
   });
   it('menu da linha: acoes[] na ordem, com Excluir por último; ativo tem Inativar, inativo tem Reativar', () => {
     const h = aberto(BRUNO);
-    const pos = ['Editar', 'Redefinir senha', 'Inativar', 'Excluir'].map((t) => h.indexOf(`>${t}<`));
+    const pos = ['Editar', 'Redefinir senha', 'Enviar senha temporária', 'Inativar', 'Excluir'].map((t) => h.indexOf(`>${t}<`));
     expect(pos.every((p) => p > 0)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
     expect(aberto(ELISA)).toContain('>Reativar<');
@@ -76,10 +76,11 @@ describe('Senha provisória: mostrada uma vez e nunca guardada (regra 9, LGPD)',
     expect(h).toContain('Esta senha não volta a aparecer');
     expect(h).toContain('role="dialog"');
   });
-  it('o código do bloco não grava a senha em armazenamento, URL, cookie nem log; ela vive só no estado do componente', () => {
+  it('o bloco não mostra nem guarda senha (RN-CORE-58): sem painel de senha; a "Sua senha" do e-mail fica só no estado e é limpa depois do envio', () => {
     const fonte = readFileSync(join(__dirname, 'usuarios.tsx'), 'utf8');
     expect(fonte).not.toMatch(/localStorage|sessionStorage|console\.|document\.cookie|history\.|router\.(push|replace)/);
-    expect(fonte).toContain('setSenha(null)');
+    expect(fonte).not.toMatch(/<DialogoSenha|senha_provisoria/);
+    expect(fonte).toContain("setSenha('')");
   });
 });
 
@@ -88,8 +89,18 @@ describe('Campo Filiais do formulário de usuário (T-0130)', () => {
   const NORTE = '55555555-5555-4555-8555-555555555555';
   const filiais: FilialConfig[] = [{ id: MATRIZ, nome: 'Matriz', padrao: true }, { id: NORTE, nome: 'Filial Norte', padrao: false }];
   const form = (f: FilialConfig[] | null, formulario: Parameters<typeof FormularioUsuario>[0]['formulario'] = { tipo: 'criar' }) =>
-    renderToStaticMarkup(<FormularioUsuario empresaId={EMP} filiais={f} formulario={formulario} primeiro={false} chaves={new ChavesIdempotencia()} aoFechar={() => undefined} aoSalvar={() => undefined} />);
+    renderToStaticMarkup(<FormularioUsuario empresaId={EMP} filiais={f} formulario={formulario} primeiro={false} chaves={new ChavesIdempotencia()} aoFechar={() => undefined} aoSalvar={() => undefined} aoEnviarSenha={() => undefined} />);
   const marcada = (h: string, nome: string) => new RegExp(`<input type="checkbox"[^>]*checked=""[^>]*/><span>${nome}`).test(h);
+  it('editar: o E-mail é campo (em branco = manter), "Sua senha" só aparece com e-mail novo, e "Enviar senha temporária" fica na barra do rodapé (RN-CORE-56, RN-CORE-57)', () => {
+    const usuario = u(ANA.id, { acoes: ['editar', 'redefinir_senha', 'inativar'] });
+    const h = form(filiais, { tipo: 'editar', usuario });
+    expect(h).toContain('<span>E-mail</span>');
+    expect(h).toContain('Deixe em branco para manter an****@exemplo.com.');
+    expect(h).not.toContain('Sua senha');
+    expect(h).toContain('>Enviar senha temporária</button>');
+    expect(h.indexOf('>Enviar senha temporária<')).toBeGreaterThan(h.indexOf('>Cancelar<'));
+    expect(form(filiais, { tipo: 'editar', usuario: u(ANA.id, { acoes: ['editar', 'reativar', 'excluir'] }) })).not.toContain('Enviar senha temporária');
+  });
   it('usuário novo: campo Filiais com a padrão já marcada e a outra livre; campos curtos na grade de 12 colunas', () => {
     const h = form(filiais);
     expect(h).toContain('<legend>Filiais</legend>');

@@ -36,6 +36,12 @@ describe('acoesDaJanela', () => {
     expect(a.emitir).toHaveBeenCalledWith({ tom: 'sucesso', texto: 'Cliente salvo.' });
   });
 
+  it('salvar com aviso próprio (ex.: "Senha temporária enviada.") emite esse texto no lugar do salvo', () => {
+    const a = montar(true);
+    a.salvou('Senha temporária enviada.');
+    expect(a.emitir).toHaveBeenCalledWith({ tom: 'sucesso', texto: 'Senha temporária enviada.' });
+  });
+
   it('registro que não existe: fecha pela URL e avisa "Registro não encontrado." (aviso, não erro de página)', () => {
     const a = montar(true);
     a.naoEncontrado();

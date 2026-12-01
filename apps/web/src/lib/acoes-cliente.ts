@@ -1,6 +1,6 @@
 import { comVersao } from './acao-versao';
 import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
-import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
+import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta, enviarSenhaTemporariaUsuarioAcao as enviarSenhaTemporariaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
 import { gerarChaveEntradaAcao as gerarChaveBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/plataforma/(portal)/empresas/acoes-ficha';
@@ -65,6 +65,7 @@ export const maisEmpresasAcao = comVersao(() => maisEmpresasBruta);
 export const criarUsuarioAcao = comVersao(() => criarUsuarioBruta);
 export const editarUsuarioAcao = comVersao(() => editarUsuarioBruta);
 export const redefinirSenhaUsuarioAcao = comVersao(() => redefinirSenhaUsuarioBruta);
+export const enviarSenhaTemporariaUsuarioAcao = comVersao(() => enviarSenhaTemporariaUsuarioBruta);
 export const inativarUsuarioAcao = comVersao(() => inativarUsuarioBruta);
 export const reativarUsuarioAcao = comVersao(() => reativarUsuarioBruta);
 export const excluirUsuarioAcao = comVersao(() => excluirUsuarioBruta);

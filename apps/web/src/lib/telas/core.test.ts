@@ -56,7 +56,7 @@ describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => 
     const a = LISTA_USUARIOS.acaoDaLinha!;
     expect(a.acao(usuario() as never, 'administrador')).toBeNull(); // o Editar à vista vem do `cadastro`
     expect(LISTA_USUARIOS.cadastro?.editar?.(usuario() as never)).toBe(`/core/usuarios?editar=${ID}`);
-    expect(a.maisAcoes?.(usuario() as never, 'administrador').map((x) => x.id)).toEqual(['redefinir-senha', 'inativar', 'excluir']);
+    expect(a.maisAcoes?.(usuario() as never, 'administrador').map((x) => x.id)).toEqual(['enviar-senha-temporaria', 'redefinir-senha', 'inativar', 'excluir']);
     expect(a.maisAcoes?.(usuario() as never, 'leitura')).toEqual([]);
     expect(LISTA_USUARIOS.cadastro?.duplicar).toBeUndefined();
   });
@@ -122,7 +122,7 @@ describe('usuários: hierarquia na lista (T-0151, ADR 0025; RN-CORE-43, RN-CORE-
     const vendedor = (extra: Record<string, unknown> = {}) => usuario({ perfil: 'vendedor', ...extra });
     it('aparece só no vendedor ativo, para o administrador, e leva à janela por `?transferir=<id>`', () => {
       const as = acoesDoUsuario(vendedor(), 'administrador');
-      expect(ids(as)).toEqual(['transferir-carteira', 'redefinir-senha', 'inativar', 'excluir']);
+      expect(ids(as)).toEqual(['transferir-carteira', 'enviar-senha-temporaria', 'redefinir-senha', 'inativar', 'excluir']);
       expect(as[0]).toMatchObject({ rotulo: 'Transferir carteira', rota: `/core/usuarios?transferir=${ID}`, entrada: 'nenhum' });
       expect(ids(acoesDoUsuario(usuario({ perfil: 'supervisor' }), 'administrador'))).not.toContain('transferir-carteira'); // a carteira é do vendedor
       expect(ids(acoesDoUsuario(vendedor({ ativo: false, situacao: 'inativo' }), 'administrador'))).not.toContain('transferir-carteira');
@@ -134,17 +134,22 @@ describe('usuários: hierarquia na lista (T-0151, ADR 0025; RN-CORE-43, RN-CORE-
 });
 
 describe('usuários: ações por linha (RN-CORE-10)', () => {
-  it('ativo: redefinir senha, inativar e excluir (no fim, em perigo), cada um na sua rota (o Editar é a janela); a senha provisória é segredo de uso único', () => {
+  it('ativo: enviar senha temporária, redefinir senha, inativar e excluir (no fim, em perigo), cada um na sua rota; nenhuma senha vem na resposta (RN-CORE-58)', () => {
     const as = acoesDoUsuario(usuario(), 'administrador');
-    expect(ids(as)).toEqual(['redefinir-senha', 'inativar', 'excluir']);
+    expect(ids(as)).toEqual(['enviar-senha-temporaria', 'redefinir-senha', 'inativar', 'excluir']);
     expect(as.map((a) => [a.metodo, a.caminho])).toEqual([
-      ['POST', `/v1/core/usuarios/${ID}/redefinir-senha`], ['POST', `/v1/core/usuarios/${ID}/inativar`], ['POST', `/v1/core/usuarios/${ID}/excluir`],
+      ['POST', `/v1/core/usuarios/${ID}/senha-temporaria`], ['POST', `/v1/core/usuarios/${ID}/redefinir-senha`], ['POST', `/v1/core/usuarios/${ID}/inativar`], ['POST', `/v1/core/usuarios/${ID}/excluir`],
     ]);
-    expect(as.map((a) => Boolean(a.destrutivo))).toEqual([false, false, true]);
+    expect(as.map((a) => Boolean(a.destrutivo))).toEqual([false, false, false, true]);
     for (const a of as) expect(escritaDeclarada(a.metodo, a.caminho), a.id).toBe(true);
-    expect(segredoDeclarado('POST', `/v1/core/usuarios/${ID}/redefinir-senha`)).toBe('senha_provisoria');
-    expect(segredoDeclarado('PATCH', `/v1/core/usuarios/${ID}`)).toBeUndefined();
-    expect(as[0]?.avisoSegredo).toBe('Anote esta senha agora: ela aparece uma única vez. A pessoa troca no primeiro acesso.');
+    expect(segredoDeclarado('POST', `/v1/core/usuarios/${ID}/redefinir-senha`)).toBeUndefined();
+    expect(segredoDeclarado('POST', `/v1/core/usuarios/${ID}/senha-temporaria`)).toBeUndefined();
+    expect(as[0]).toMatchObject({ aviso: 'Enviar para m***@exemplo.com.br? Vale 24 horas, serve uma vez e a pessoa troca no primeiro acesso.', avisoSucesso: 'Senha temporária enviada.' });
+    expect(as[1]?.avisoSucesso).toBe('Senha temporária enviada.');
+  });
+  it('sem acesso ao sistema ou sem e-mail, "Enviar senha temporária" não aparece (RN-CORE-46)', () => {
+    expect(ids(acoesDoUsuario(usuario({ acessa_sistema: false }), 'administrador'))).not.toContain('enviar-senha-temporaria');
+    expect(ids(acoesDoUsuario(usuario({ email: null }), 'administrador'))).not.toContain('enviar-senha-temporaria');
   });
   it('inativo: reativar (POST /reativar) e excluir; sem inativar nem redefinir; o DELETE antigo não é mais usado', () => {
     const as = acoesDoUsuario(usuario({ ativo: false, situacao: 'inativo' }), 'administrador');
@@ -154,7 +159,8 @@ describe('usuários: ações por linha (RN-CORE-10)', () => {
     expect(escritaDeclarada('DELETE', `/v1/core/usuarios/${ID}`)).toBe(false);
   });
   it('inativar, excluir e redefinir senha confirmam sem corpo; só o excluir é destrutivo', () => {
-    const [redefinir, inativar, excluir] = acoesDoUsuario(usuario(), 'administrador') as [AcaoVista, AcaoVista, AcaoVista];
+    const [enviar, redefinir, inativar, excluir] = acoesDoUsuario(usuario(), 'administrador') as [AcaoVista, AcaoVista, AcaoVista, AcaoVista];
+    expect(validarAcaoUsuario(enviar, { texto: '' })).toEqual({ ok: true });
     expect(validarAcaoUsuario(redefinir, { texto: '' })).toEqual({ ok: true });
     expect(validarAcaoUsuario(inativar, { texto: '' })).toEqual({ ok: true });
     expect(validarAcaoUsuario(excluir, { texto: '' })).toEqual({ ok: true });
@@ -176,13 +182,31 @@ describe('usuário novo (RF-CORE-02, RN-CORE-10)', () => {
     expect(NOVO_USUARIO.montar(ok, [])).toEqual({ nome: 'João Lima', email: 'joao@exemplo.com.br', perfil: 'gerente', filial_ids: [FILIAL] });
     expect(() => NOVO_USUARIO.montar({}, [])).toThrow();
   });
-  it('POST em /v1/core/usuarios com a senha provisória como segredo de uso único e o aviso do módulo', () => {
+  it('POST em /v1/core/usuarios sem segredo: a senha temporária vai por e-mail (RN-CORE-58)', () => {
     expect(NOVO_USUARIO.api).toBe('/v1/core/usuarios');
     expect(escritaDeclarada('POST', '/v1/core/usuarios')).toBe(true);
-    expect(segredoDeclarado('POST', '/v1/core/usuarios')).toBe('senha_provisoria');
-    expect(NOVO_USUARIO.avisoSegredo).toContain('aparece uma única vez');
+    expect(segredoDeclarado('POST', '/v1/core/usuarios')).toBeUndefined();
+    expect(NOVO_USUARIO.avisoSegredo).toBeUndefined();
     expect(NOVO_USUARIO.campos.find((c) => c.nome === 'filial_id')).toMatchObject({ tipo: 'cadastro', fonte: '/v1/cadastros/filiais' });
     expect(new Set([NOVO_USUARIO.novaChave(), NOVO_USUARIO.novaChave()]).size).toBe(2);
+  });
+  it('a resposta com `email_enviado` vira o aviso; erro nunca leva segredo nem e-mail enviado (RN-CORE-58)', () => {
+    expect(resultadoDaResposta(201, true, { id: ID, email_enviado: true })).toEqual({ ok: true, mensagem: 'Feito.', id: ID, emailEnviado: true });
+    expect(resultadoDaResposta(200, true, { email_enviado: true })).toEqual({ ok: true, mensagem: 'Feito.', emailEnviado: true });
+    expect(resultadoDaResposta(409, false, { email_enviado: true, mensagem: 'x' }).emailEnviado).toBeUndefined();
+  });
+  it('403 HIERARQUIA diz o motivo e 429 diz o tempo de espera; 409 email_em_uso e 400 senha_confirmacao ficam no campo', () => {
+    const h = (motivo: string) => resultadoDaResposta(403, false, { codigo: 'HIERARQUIA', mensagem: 'Você não pode agir sobre este usuário.', detalhes: { motivo } }).mensagem;
+    expect(h('nivel_acima')).toBe('Este usuário tem um perfil acima do seu. Peça a quem tem perfil maior.');
+    expect(h('perfil_acima')).toBe('Você não pode dar a ninguém um perfil acima do seu.');
+    expect(h('ultimo_administrador')).toBe('Este é o último administrador ativo da empresa. Promova outro antes.');
+    expect(h('propria_conta')).toBe('Você não pode fazer isso na própria conta. Peça a outro administrador.');
+    expect(h('motivo_novo')).toBe('Você não pode agir sobre este usuário.');
+    expect(resultadoDaResposta(403, false, { codigo: 'SEM_PERMISSAO', mensagem: 'Sem permissão.' }).mensagem).toBe('Sem permissão.');
+    expect(resultadoDaResposta(429, false, { codigo: 'MUITAS_TENTATIVAS', mensagem: 'x', detalhes: { retry_after_s: 45 } }).mensagem).toBe('Muitas tentativas. Tente de novo em 45 segundos.');
+    expect(resultadoDaResposta(429, false, { codigo: 'MUITAS_TENTATIVAS', mensagem: 'x', detalhes: { retry_after_s: 600 } }).mensagem).toBe('Muitas tentativas. Tente de novo em 10 minutos.');
+    expect(resultadoDaResposta(409, false, { codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: 'email_em_uso' } })).toMatchObject({ status: 409, campos: { email: expect.any(String) } });
+    expect(resultadoDaResposta(400, false, { codigo: 'VALIDACAO', mensagem: 'x', campos: { senha_confirmacao: 'Senha incorreta.' } }).campos).toEqual({ senha_confirmacao: 'Senha incorreta.' });
   });
   it('a resposta da escrita leva a senha só quando a escrita a declara; erro nunca a leva', () => {
     expect(resultadoDaResposta(201, true, { id: ID, senha_provisoria: 'Abc-1234' }, 'senha_provisoria')).toEqual({ ok: true, mensagem: 'Feito.', id: ID, segredo: 'Abc-1234' });

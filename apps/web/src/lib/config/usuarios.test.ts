@@ -1,7 +1,7 @@
 import { MENSAGEM_ULTIMO_ADMIN, type FilialConfig, type UsuarioConfig } from '@macuxierp/core/contracts';
 import { CODIGO_EMAIL_EM_USO, MENSAGEM_EMAIL_EM_USO } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { ErroPlataforma, SENHA_JA_EXIBIDA, USUARIO_CONFLITO, USUARIO_NAO_ENCONTRADO, mensagemDoErro } from './erros';
+import { ConfigMuitasTentativas, ErroPlataforma, SENHA_JA_EXIBIDA, USUARIO_CONFLITO, USUARIO_NAO_ENCONTRADO, mensagemDoErro } from './erros';
 import { MENSAGEM_ESCOLHA_FILIAL, alternarFilial, montarEnvioUsuario, etiquetaUltimoAdmin, filiaisIniciais, filtrarUsuarios, mesmasFiliais, itensDoMenuUsuario, seloDoUsuario, textoUltimoAcesso } from './usuarios';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -13,7 +13,7 @@ const u = (extra: Partial<UsuarioConfig> = {}): UsuarioConfig => ({
 describe('Usuários da Config: a tela usa acoes[] e ultimo_admin_ativo, sem recalcular regra (RN-CORE-01, RN-CORE-17)', () => {
   it('o menu é acoes[] na ordem da API, com rótulos do contrato; só o Excluir é perigo', () => {
     expect(itensDoMenuUsuario(u()).map((i) => [i.chave, i.rotulo, i.perigo])).toEqual([
-      ['editar', 'Editar', false], ['redefinir_senha', 'Redefinir senha', false], ['inativar', 'Inativar', false], ['excluir', 'Excluir', true],
+      ['editar', 'Editar', false], ['redefinir_senha', 'Redefinir senha', false], ['enviar_senha_temporaria', 'Enviar senha temporária', false], ['inativar', 'Inativar', false], ['excluir', 'Excluir', true],
     ]);
     expect(itensDoMenuUsuario(u({ situacao: 'inativo', acoes: ['editar', 'reativar', 'excluir'] })).map((i) => i.rotulo)).toEqual(['Editar', 'Reativar', 'Excluir']);
   });
@@ -52,7 +52,15 @@ describe('Usuários da Config: mensagens de erro (ctx "usuario")', () => {
     expect(erro(422, 'RN-CORE-17', 'Dado recusado pelo cadastro')).toMatchObject({ texto: 'Dado recusado pelo cadastro' });
     expect(erro(422, 'RN-CORE-17').texto).toBe('Confira os dados e tente de novo.');
   });
-  it('409 email_em_uso (ADR 0021) → o texto do SDK no campo e-mail; outro 409 (chave repetida) → senha já exibida, com chave nova', () => {
+  it('403 HIERARQUIA → o texto do motivo (inclui propria_conta); 400 em senha_confirmacao → no campo; 429 → o tempo de espera (T-0165)', () => {
+    const h = (motivo: string) => mensagemDoErro(new ErroPlataforma(403, 'HIERARQUIA', {}, 'x', { motivo }), 'usuario').texto;
+    expect(h('nivel_acima')).toBe('Este usuário tem um perfil acima do seu. Peça a quem tem perfil maior.');
+    expect(h('propria_conta')).toBe('Você não pode fazer isso na própria conta. Peça a outro administrador.');
+    expect(mensagemDoErro(new ErroPlataforma(400, 'VALIDACAO', { senha_confirmacao: 'qualquer' }), 'usuario')).toMatchObject({ texto: '', campos: { senha_confirmacao: 'Senha incorreta. Confira e tente de novo.' } });
+    expect(mensagemDoErro(new ConfigMuitasTentativas(45), 'usuario_senha').texto).toBe('Muitas tentativas. Tente de novo em 45 segundos.');
+    expect(mensagemDoErro(new ConfigMuitasTentativas(), 'usuario_senha').texto).toBe('Muitas tentativas. Aguarde 15 minutos e tente de novo.');
+  });
+  it('409 email_em_uso (ADR 0021) → o texto do SDK no campo e-mail; outro 409 (chave repetida) → pedido já atendido, com chave nova', () => {
     expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO', {}, 'outro texto', { codigo: CODIGO_EMAIL_EM_USO }), 'usuario')).toMatchObject({ texto: MENSAGEM_EMAIL_EM_USO, campos: { email: MENSAGEM_EMAIL_EM_USO } });
     // "a senha já foi exibida" só no Redefinir senha; no Criar e nas outras ações, o conflito genérico
     expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO', {}, 'Requisição já concluída'), 'usuario_senha')).toMatchObject({ texto: SENHA_JA_EXIBIDA, chaveNova: true });
@@ -103,7 +111,10 @@ describe('Ao menos uma filial (T-0130)', () => {
     expect(montarEnvioUsuario({ ...dados, marcadas: [] }, filiais, edicao)).toEqual({ tipo: 'recusado', campos: { filial_ids: 'Escolha ao menos uma filial.' } });
   });
   it('editar trocando de filial: envia só o que mudou', () => {
-    expect(montarEnvioUsuario({ ...dados, marcadas: [A] }, filiais, edicao)).toEqual({ tipo: 'editar', corpo: { filial_ids: [A] } });
+    expect(montarEnvioUsuario({ ...dados, email: '', marcadas: [A] }, filiais, edicao)).toEqual({ tipo: 'editar', corpo: { filial_ids: [A] } });
+  });
+  it('editar com o campo E-mail preenchido: envia o e-mail (a senha de quem edita vai à parte, RN-CORE-56); em branco, mantém', () => {
+    expect(montarEnvioUsuario({ ...dados, email: ' novo@exemplo.com ', marcadas: [B] }, filiais, edicao)).toEqual({ tipo: 'editar', corpo: { email: 'novo@exemplo.com' } });
   });
   it('sem lista de filiais (falha ou empresa sem filial) a regra não barra', () => {
     expect(montarEnvioUsuario({ ...dados, marcadas: [] }, null, null).tipo).toBe('criar');

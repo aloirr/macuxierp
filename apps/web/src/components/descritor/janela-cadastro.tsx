@@ -16,7 +16,7 @@ import { resultadoSucesso } from '@/lib/resultado-acao';
 export interface JanelaAberta {
   urlDaLista: string;
   fechar: () => void;
-  salvou: () => void;
+  salvou: (aviso?: string) => void;
   naoEncontrado: () => void;
   rodape: HTMLElement | null;
 }
@@ -35,15 +35,15 @@ export const TEXTO_NAO_ENCONTRADO = 'Registro não encontrado.';
  * Voltar do navegador e o Cancelar andam juntos, sem entrada repetida); aberta por URL direta não há lista antes, então troca a URL (`replace`).
  * Salvar sempre troca a URL, atualiza os dados da lista e emite o aviso; registro que não existe fecha e avisa.
  */
-export function acoesDaJanela(o: { urlDaLista: string; veioDaLista: boolean; aviso: string; navegador: Navegador; emitir: (r: Resultado) => void }): { fechar: () => void; salvou: () => void; naoEncontrado: () => void } {
+export function acoesDaJanela(o: { urlDaLista: string; veioDaLista: boolean; aviso: string; navegador: Navegador; emitir: (r: Resultado) => void }): { fechar: () => void; salvou: (aviso?: string) => void; naoEncontrado: () => void } {
   const trocar = () => o.navegador.replace(o.urlDaLista, { scroll: false });
   const fechar = () => (o.veioDaLista ? o.navegador.back() : trocar());
   return {
     fechar,
-    salvou: () => {
+    salvou: (aviso) => {
       trocar();
       o.navegador.refresh();
-      o.emitir(resultadoSucesso(o.aviso));
+      o.emitir(resultadoSucesso(aviso ?? o.aviso));
     },
     naoEncontrado: () => {
       trocar();

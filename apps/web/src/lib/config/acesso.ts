@@ -10,6 +10,7 @@ import {
   type SituacaoEquipe,
   type UsuarioEquipe,
 } from '@macuxierp/platform-sdk';
+import { mascararEmail } from '../usuarios-textos';
 
 export { ROTULO_PERFIL_PLATAFORMA, ROTULO_SITUACAO_EQUIPE, SITUACOES_EQUIPE, UsuarioEquipe } from '@macuxierp/platform-sdk';
 export { PerfilPlataforma };
@@ -51,10 +52,7 @@ export function permissoesEquipe(perfil: PerfilPlataforma | undefined, matriz?: 
 export const ehMaster = (u: Pick<UsuarioEquipe, 'perfil'>): boolean => u.perfil === 'superadmin';
 
 /** "c***@exemplo.com.br": a confirmação do envio nunca mostra o e-mail inteiro. */
-export function emailMascarado(email: string): string {
-  const arroba = email.indexOf('@');
-  return arroba <= 0 ? '***' : `${email[0]}***${email.slice(arroba)}`;
-}
+export const emailMascarado = mascararEmail;
 
 /** Avisos de sucesso depois de voltar à lista (`?aviso=`): só estas chaves valem, qualquer outra é ignorada. */
 export const AVISOS_EQUIPE = Object.freeze({

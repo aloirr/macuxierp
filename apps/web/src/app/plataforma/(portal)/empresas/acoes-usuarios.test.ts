@@ -15,7 +15,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { MENSAGEM_ULTIMO_ADMIN, type UsuarioConfig } from '@macuxierp/core/contracts';
 import { CODIGO_EMAIL_EM_USO, MENSAGEM_EMAIL_EM_USO } from '@macuxierp/platform-sdk';
-import { criarUsuarioAcao, editarUsuarioAcao, excluirUsuarioAcao, inativarUsuarioAcao, reativarUsuarioAcao, redefinirSenhaUsuarioAcao } from './acoes-usuarios';
+import { criarUsuarioAcao, editarUsuarioAcao, enviarSenhaTemporariaUsuarioAcao, excluirUsuarioAcao, inativarUsuarioAcao, reativarUsuarioAcao, redefinirSenhaUsuarioAcao } from './acoes-usuarios';
 import { listarUsuarios } from '@/lib/config/api';
 import { ErroPlataforma, mensagemDoErro } from '@/lib/config/erros';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -48,7 +48,7 @@ function apiFalsa(url: string, init: { method: string; body?: string; headers: R
   const caminho = new URL(url).pathname.replace('/v1/plataforma', '');
   const chave = init.headers['idempotency-key'];
   chamadas.push({ metodo: init.method, caminho, corpo: init.body ?? '', ...(chave ? { chave } : {}) });
-  const m = /^\/empresas\/([^/]+)\/usuarios(?:\/([^/]+)(?:\/(senha|inativar|reativar|excluir))?)?$/.exec(caminho);
+  const m = /^\/empresas\/([^/]+)\/usuarios(?:\/([^/]+)(?:\/(senha|senha-temporaria|inativar|reativar|excluir))?)?$/.exec(caminho);
   if (!m || m[1] !== EMP) return erro(404, 'NAO_ENCONTRADO', 'não encontrado');
   const [, , id, sub] = m;
   const alvo = id ? lista.find((u) => u.id === id) : undefined;
@@ -62,11 +62,12 @@ function apiFalsa(url: string, init: { method: string; body?: string; headers: R
     const u = novo('9b3c5d7e-2f40-4b6c-8d8e-1f2a3b4c5d6e', c.nome, c.perfil);
     lista.push(u);
     recalcular();
-    return json({ usuario: u, senha_provisoria: SENHA }, 201);
+    return json({ usuario: u, email_enviado: true }, 201);
   }
   if (alvo && init.method === 'PATCH') {
     const e = JSON.parse(init.body ?? '{}') as Partial<UsuarioConfig>;
     if (e.perfil && e.perfil !== 'administrador' && alvo.ultimo_admin_ativo) return erro(422, 'RN-CORE-01', MENSAGEM_ULTIMO_ADMIN);
+    if (e.email !== undefined && !(e as { senha_confirmacao?: string }).senha_confirmacao) return json({ codigo: 'VALIDACAO', mensagem: 'x', campos: { senha_confirmacao: 'qualquer' } }, 400);
     Object.assign(alvo, e);
     recalcular();
     return json(alvo);
@@ -74,7 +75,11 @@ function apiFalsa(url: string, init: { method: string; body?: string; headers: R
   if (alvo && sub === 'senha') {
     if (!chave || chavesUsadas.has(chave)) return erro(409, 'CONFLITO', 'Requisição já concluída');
     chavesUsadas.add(chave);
-    return json({ usuario: alvo, senha_provisoria: SENHA });
+    return json({ usuario: alvo, email_enviado: true });
+  }
+  if (alvo && sub === 'senha-temporaria') {
+    if (alvo.ultimo_admin_ativo && alvo.id === 'proprio') return json({ codigo: 'HIERARQUIA', mensagem: 'x', detalhes: { motivo: 'propria_conta' } }, 403);
+    return json({ usuario: alvo, email_enviado: true });
   }
   if (alvo && (sub === 'inativar' || sub === 'excluir')) {
     if (alvo.ultimo_admin_ativo) return erro(422, 'RN-CORE-01', MENSAGEM_ULTIMO_ADMIN);
@@ -107,17 +112,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Usuários da Config: fluxo completo contra a API falsa (criar → senha → inativar → reativar → excluir)', () => {
-  it('cada passo chama a rota certa, a senha provisória só vem na resposta e a lista segue as acoes da API', async () => {
+  it('cada passo chama a rota certa, nenhuma resposta traz senha (`email_enviado`) e a lista segue as acoes da API', async () => {
     const log = vi.spyOn(console, 'log');
     const criado = await criarUsuarioAcao(EMP, { nome: 'Bruno Exemplo', email: ' bruno@exemplo.com ', perfil: 'faturista' }, 'k-criar');
-    expect(criado).toMatchObject({ ok: true, valor: { senha_provisoria: SENHA, usuario: { nome: 'Bruno Exemplo' } } });
+    expect(criado).toMatchObject({ ok: true, valor: { email_enviado: true, usuario: { nome: 'Bruno Exemplo' } } });
+    expect(JSON.stringify(criado)).not.toContain('senha_provisoria');
     const BRUNO = criado.ok ? criado.valor.usuario.id : '';
     expect(chamadas[0]).toMatchObject({ metodo: 'POST', caminho: `/empresas/${EMP}/usuarios`, chave: 'k-criar' });
     expect(JSON.parse(chamadas[0]!.corpo)).toEqual({ nome: 'Bruno Exemplo', email: 'bruno@exemplo.com', perfil: 'faturista', filial_ids: [] });
 
     const senha = await redefinirSenhaUsuarioAcao(EMP, BRUNO, 'k-senha');
-    expect(senha).toMatchObject({ ok: true, valor: { senha_provisoria: SENHA } });
+    expect(senha).toMatchObject({ ok: true, valor: { email_enviado: true } });
     expect(chamadas[1]).toMatchObject({ metodo: 'POST', caminho: `/empresas/${EMP}/usuarios/${BRUNO}/senha`, chave: 'k-senha' });
+    const temporaria = await enviarSenhaTemporariaUsuarioAcao(EMP, BRUNO);
+    expect(temporaria).toMatchObject({ ok: true, valor: { email_enviado: true } });
+    expect(chamadas[2]).toMatchObject({ metodo: 'POST', caminho: `/empresas/${EMP}/usuarios/${BRUNO}/senha-temporaria`, corpo: '' });
 
     const inativo = await inativarUsuarioAcao(EMP, BRUNO);
     expect(inativo).toMatchObject({ ok: true, valor: { situacao: 'inativo', acoes: ['editar', 'reativar', 'excluir'] } });
@@ -125,13 +134,25 @@ describe('Usuários da Config: fluxo completo contra a API falsa (criar → senh
     expect(reativo).toMatchObject({ ok: true, valor: { situacao: 'ativo', acoes: ['editar', 'redefinir_senha', 'inativar', 'excluir'] } });
     const fora = await excluirUsuarioAcao(EMP, BRUNO);
     expect(fora).toEqual({ ok: true, valor: { id: BRUNO, situacao: 'excluido' } });
-    expect(chamadas.slice(2).map((c) => [c.metodo, c.caminho.split('/').pop()])).toEqual([['POST', 'inativar'], ['POST', 'reativar'], ['POST', 'excluir']]);
+    expect(chamadas.slice(3).map((c) => [c.metodo, c.caminho.split('/').pop()])).toEqual([['POST', 'inativar'], ['POST', 'reativar'], ['POST', 'excluir']]);
 
     const final = await listarUsuarios('tok', EMP);
     expect(final.itens.map((u) => u.nome)).toEqual(['Ana Exemplo']);
     expect(final.itens[0]).toMatchObject({ ultimo_admin_ativo: true, acoes: ['editar', 'redefinir_senha', 'inativar'] });
     expect(log).not.toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  it('trocar o e-mail: vai com `senha_confirmacao` (RN-CORE-56); sem a senha nem chama a API; a senha de quem edita não vaza', async () => {
+    const espias = (['log', 'warn', 'error', 'info'] as const).map((m) => vi.spyOn(console, m));
+    expect(await editarUsuarioAcao(EMP, ADM, { email: 'ana.nova@exemplo.com' })).toMatchObject({ ok: false, campos: { senha_confirmacao: 'Informe sua senha para trocar o e-mail.' } });
+    expect(chamadas).toHaveLength(0);
+    const r = await editarUsuarioAcao(EMP, ADM, { email: ' ana.nova@exemplo.com ', senha_confirmacao: SENHA });
+    expect(r.ok).toBe(true);
+    expect(JSON.parse(chamadas[0]!.corpo)).toEqual({ email: 'ana.nova@exemplo.com', senha_confirmacao: SENHA });
+    expect(JSON.stringify(r)).not.toContain(SENHA);
+    expect(JSON.stringify(espias.map((e) => e.mock.calls))).not.toContain(SENHA);
+    for (const e of espias) e.mockRestore();
   });
 
   it('editar manda só o que mudou (corpo estrito); nome curto é recusado antes da API', async () => {
@@ -158,10 +179,10 @@ describe('Usuários da Config: fluxo completo contra a API falsa (criar → senh
     expect(chamadas).toHaveLength(0);
   });
 
-  it('repetir a Idempotency-Key da senha dá 409 com mensagem própria e pede chave nova; a senha não aparece na resposta de erro', async () => {
+  it('repetir a Idempotency-Key da senha dá 409 com mensagem própria e pede chave nova', async () => {
     await redefinirSenhaUsuarioAcao(EMP, ADM, 'k-igual');
     const r = await redefinirSenhaUsuarioAcao(EMP, ADM, 'k-igual');
-    expect(r).toMatchObject({ ok: false, erro: 'A senha já foi exibida. Redefina para gerar outra.', chaveNova: true });
+    expect(r).toMatchObject({ ok: false, erro: 'Este pedido já foi atendido: a senha temporária saiu por e-mail. Para mandar outra, use Enviar senha temporária.', chaveNova: true });
     expect(JSON.stringify(r)).not.toContain(SENHA);
   });
 
@@ -180,14 +201,14 @@ describe('Usuários da Config: fluxo completo contra a API falsa (criar → senh
   });
 });
 
-describe('regra 9 (LGPD): a senha provisória conhecida não vaza no fluxo de Usuários (criar e redefinir senha)', () => {
+describe('regra 9 (LGPD): a senha conhecida não vaza no fluxo de Usuários (criar e redefinir senha)', () => {
   it('nem no texto de erro (erros.ts), nem no HTML depois de fechar o diálogo, nem em nenhum console.*', async () => {
     const espias = (['log', 'warn', 'error', 'info'] as const).map((m) => vi.spyOn(console, m));
     const criado = await criarUsuarioAcao(EMP, { nome: 'Bruno Exemplo', email: 'bruno@exemplo.com', perfil: 'faturista' }, 'k-criar');
-    expect(criado).toMatchObject({ ok: true, valor: { senha_provisoria: SENHA } });
+    expect(criado).toMatchObject({ ok: true, valor: { email_enviado: true } });
     const BRUNO = criado.ok ? criado.valor.usuario.id : '';
     const redefinida = await redefinirSenhaUsuarioAcao(EMP, BRUNO, 'k-senha');
-    expect(redefinida).toMatchObject({ ok: true, valor: { senha_provisoria: SENHA } });
+    expect(redefinida).toMatchObject({ ok: true, valor: { email_enviado: true } });
     // a repetição das duas chaves volta erro: o texto devolvido não traz a senha
     const repetidas = [await criarUsuarioAcao(EMP, { nome: 'Bruno Exemplo', email: 'bruno@exemplo.com', perfil: 'faturista' }, 'k-criar'), await redefinirSenhaUsuarioAcao(EMP, BRUNO, 'k-senha')];
     for (const r of repetidas) {

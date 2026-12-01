@@ -5,6 +5,7 @@ import { ehRespostaDefinitiva } from '../descritor/idempotencia';
 import { TEXTOS_BLOQUEIO } from '../login-regras';
 import { FALHA, SESSAO_EXPIRADA } from '../textos';
 import { ERRO_FALHA, ERRO_INDISPONIVEL, ERRO_SEM_COPIA, ERRO_SENHA_ERRADA, textoEspera } from './copiar-chave-textos';
+import { SENHA_CONFIRMACAO_ERRADA, textoEsperaEnvio, textoHierarquia } from '../usuarios-textos';
 import { ERRO_CODIGO_EM_USO, ERRO_CODIGO_REGRA, ERRO_GERAR_INCERTO, ERRO_PEPPER_AUSENTE, ERRO_REVOGAR } from './entrada-textos';
 
 /** Erros do portal /config. Mensagens fixas: nada de corpo de erro cru, e-mail, nome de empresa ou senha (LGPD, ADR 0012). */
@@ -23,6 +24,10 @@ export class ConfigIndisponivel extends Error {
 }
 export class ConfigMuitasTentativas extends Error {
   override readonly name = 'ConfigMuitasTentativas' as const;
+  /** Segundos de espera do `Retry-After` (429 com prazo, RN-CORE-57); ausente = sem tempo na mensagem. */
+  constructor(readonly esperaS?: number) {
+    super();
+  }
 }
 /** Conta bloqueada por tentativas erradas (423 ou `CONTA_BLOQUEADA`, RN-CORE-15): resultado próprio, distinto do limite por IP (429). */
 export class ConfigContaBloqueada extends Error {
@@ -31,6 +36,8 @@ export class ConfigContaBloqueada extends Error {
 /** `detalhes` do corpo de erro da API, só o que a tela usa: o código e, no 422 do zerar, os bloqueios (`cadastro:motivo`). */
 export interface DetalhesErro {
   codigo?: string;
+  /** 403 HIERARQUIA (RN-CORE-54): por que a ação sobre o usuário foi recusada (`nivel_acima`, `propria_conta`...). */
+  motivo?: string;
   bloqueios?: string[];
 }
 /** 400, 403 `TROCAR_SENHA`, 404, 409 e 422 da API, com o código e os campos (a mensagem da API não vai à tela, salvo o 409/422/503 da integracao_fdv, o 409/422 da receita e a carga, já filtrados). */
@@ -56,7 +63,7 @@ export const EMPRESA_NAO_ENCONTRADA = 'Empresa não encontrada. Volte à lista.'
 export const CREDENCIAL_INVALIDA = MENSAGEM_LOGIN_INVALIDO;
 export const SEM_PERMISSAO = 'Você não tem permissão para esta ação.';
 export const SENHA_ATUAL_INCORRETA = 'Senha provisória atual incorreta. Confira e tente de novo.';
-export const SENHA_JA_EXIBIDA = 'A senha já foi exibida. Redefina para gerar outra.';
+export const SENHA_JA_EXIBIDA = 'Este pedido já foi atendido: a senha temporária saiu por e-mail. Para mandar outra, use Enviar senha temporária.';
 export const USUARIO_NAO_ENCONTRADO = 'Usuário não encontrado nesta empresa. Atualize a lista.';
 /** 409 dos Usuários que não é o e-mail em uso nem a senha: o pedido já foi feito ou o usuário mudou. */
 export const USUARIO_CONFLITO = 'O pedido já foi feito ou o usuário mudou. Atualize a lista e tente de novo.';
@@ -97,6 +104,7 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   }
   // T-0165 (RN-CORE-57): limite de envios da senha temporária (429): o texto diz o que fazer.
   if (e instanceof ConfigMuitasTentativas && ctx === 'equipe_senha') return { ...base, texto: ENVIO_SENHA_LIMITE };
+  if (e instanceof ConfigMuitasTentativas && e.esperaS !== undefined && (ctx === 'usuario' || ctx === 'usuario_senha')) return { ...base, texto: textoEsperaEnvio(e.esperaS) };
   if (e instanceof ConfigMuitasTentativas) return { ...base, texto: 'Muitas tentativas. Aguarde 15 minutos e tente de novo.' };
   if (e instanceof ConfigContaBloqueada) return { ...base, texto: `${TEXTOS_BLOQUEIO.titulo}. ${TEXTOS_BLOQUEIO.texto}` };
   if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };
@@ -142,6 +150,9 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     // (409 email_em_uso) já saiu acima (ADR 0021). Outro 409 é a repetição da Idempotency-Key: só no Redefinir senha ('usuario_senha')
     // ele quer dizer "a senha já foi exibida"; nas outras ações, o texto genérico de conflito. A próxima tentativa usa chave nova.
     if (ctx === 'usuario' || ctx === 'usuario_senha') {
+      // T-0165: 403 HIERARQUIA com o motivo (inclui `propria_conta`) e 400 em `senha_confirmacao` junto do campo (RN-CORE-54 e RN-CORE-56).
+      if (e.status === 403 && e.codigo === CODIGO_HIERARQUIA) return { ...base, texto: textoHierarquia(e.detalhes.motivo) };
+      if (e.status === 400 && e.campos[CAMPO_SENHA_CONFIRMACAO] !== undefined) return { ...base, texto: '', campos: { [CAMPO_SENHA_CONFIRMACAO]: SENHA_CONFIRMACAO_ERRADA } };
       if (e.status === 404) return { ...base, texto: USUARIO_NAO_ENCONTRADO };
       if (e.status === 422) return { ...base, texto: e.codigo === 'RN-CORE-01' ? MENSAGEM_ULTIMO_ADMIN : e.mensagem || USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: true };
       if (e.status === 409) return { ...base, texto: ctx === 'usuario_senha' ? SENHA_JA_EXIBIDA : USUARIO_CONFLITO, chaveNova: true };

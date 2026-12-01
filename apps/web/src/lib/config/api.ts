@@ -49,10 +49,10 @@ import {
   ListaUsuariosConfig,
   ROTAS_USUARIOS_CONFIG,
   UsuarioConfig,
-  UsuarioConfigComSenha,
+  UsuarioConfigEnvioEmail,
   UsuarioExcluido,
   type UsuarioConfigCriar,
-  type UsuarioConfigEditar,
+  type UsuarioConfigEditarEnvio,
   ContatoRevelado,
   FichaReceitaPlanaMascarada,
   PreviaReceita,
@@ -100,9 +100,9 @@ export async function chamar(metodo: string, caminho: string, p: Pedido = {}): P
 /** Mapeia o status de erro; nunca repassa o corpo cru. */
 export async function recusar(r: Response): Promise<never> {
   if (r.status === 401) throw new ConfigNaoAutenticado();
-  if (r.status === 429) throw new ConfigMuitasTentativas();
+  if (r.status === 429) throw new ConfigMuitasTentativas(Number(r.headers.get('retry-after')) || undefined); // o tempo de espera vem do Retry-After (segundos)
   const requestId = await idDaRequisicao(r); // clona: o corpo segue legível abaixo
-  let corpo: { codigo?: unknown; mensagem?: unknown; campos?: Record<string, unknown>; detalhes?: { codigo?: unknown; bloqueios?: unknown } } = {};
+  let corpo: { codigo?: unknown; mensagem?: unknown; campos?: Record<string, unknown>; detalhes?: { codigo?: unknown; motivo?: unknown; bloqueios?: unknown } } = {};
   try {
     corpo = (await r.json()) as typeof corpo;
   } catch {
@@ -121,6 +121,7 @@ export async function recusar(r: Response): Promise<never> {
     const d = corpo.detalhes;
     const detalhes: DetalhesErro = {};
     if (typeof d?.codigo === 'string' && d.codigo.length <= 60) detalhes.codigo = d.codigo;
+    if (typeof d?.motivo === 'string' && /^[a-z_]{1,40}$/.test(d.motivo)) detalhes.motivo = d.motivo;
     if (Array.isArray(d?.bloqueios)) detalhes.bloqueios = d.bloqueios.filter((b): b is string => typeof b === 'string' && /^[a-z_]{1,40}:[a-z_]{1,40}$/.test(b));
     throw new ErroPlataforma(r.status, codigo, campos, m, detalhes);
   }
@@ -335,7 +336,7 @@ export async function lerLogFdv(token: string, id: string, entidade: string): Pr
 
 /**
  * Usuários da empresa (v0.3.29, `ROTAS_USUARIOS_CONFIG`, no-store): a tela não recalcula regra, usa `acoes` e `ultimo_admin_ativo` de cada linha.
- * Criar e Redefinir senha trazem a senha provisória, que só passa pela resposta: quem chama a mostra uma vez, sem guardar nem logar.
+ * RN-CORE-58: Criar, Redefinir senha e Enviar senha temporária não trazem senha (`email_enviado`): a temporária vai só por e-mail.
  */
 const caminhoUsuario = (modelo: string, id: string, usuario?: string): string => {
   if (usuario !== undefined && !PADRAO_UUID.test(usuario)) throw new ErroPlataforma(404, 'NAO_ENCONTRADO');
@@ -350,16 +351,21 @@ export async function listarFiliais(token: string, id: string): Promise<ListaFil
   return validado(await chamar('GET', caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id), { token }), ListaFiliaisConfig);
 }
 
-export async function criarUsuario(token: string, id: string, corpo: UsuarioConfigCriar, chave: string): Promise<UsuarioConfigComSenha> {
-  return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.criar.caminho, id), { token, corpo, chave }), UsuarioConfigComSenha);
+export async function criarUsuario(token: string, id: string, corpo: UsuarioConfigCriar, chave: string): Promise<UsuarioConfigEnvioEmail> {
+  return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.criar.caminho, id), { token, corpo, chave }), UsuarioConfigEnvioEmail);
 }
 
-export async function editarUsuario(token: string, id: string, usuario: string, corpo: UsuarioConfigEditar): Promise<UsuarioConfig> {
+export async function editarUsuario(token: string, id: string, usuario: string, corpo: UsuarioConfigEditarEnvio): Promise<UsuarioConfig> {
   return validado(await chamar('PATCH', caminhoUsuario(ROTAS_USUARIOS_CONFIG.editar.caminho, id, usuario), { token, corpo }), UsuarioConfig);
 }
 
-export async function redefinirSenhaUsuario(token: string, id: string, usuario: string, chave: string): Promise<UsuarioConfigComSenha> {
-  return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.redefinirSenha.caminho, id, usuario), { token, chave }), UsuarioConfigComSenha);
+export async function redefinirSenhaUsuario(token: string, id: string, usuario: string, chave: string): Promise<UsuarioConfigEnvioEmail> {
+  return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.redefinirSenha.caminho, id, usuario), { token, chave }), UsuarioConfigEnvioEmail);
+}
+
+/** T-0165 (RN-CORE-57): a temporária de 24 h vai por e-mail ao titular, em paralelo à senha atual; sem corpo, e a resposta não traz senha. */
+export async function enviarSenhaTemporariaUsuario(token: string, id: string, usuario: string): Promise<UsuarioConfigEnvioEmail> {
+  return validado(await chamar('POST', caminhoUsuario(ROTAS_USUARIOS_CONFIG.enviarSenhaTemporaria.caminho, id, usuario), { token }), UsuarioConfigEnvioEmail);
 }
 
 export async function inativarUsuario(token: string, id: string, usuario: string): Promise<UsuarioConfig> {
