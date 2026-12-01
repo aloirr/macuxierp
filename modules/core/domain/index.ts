@@ -13,3 +13,4 @@ export * from './usuarios-filiais';
 export * from './hierarquia';
 export * from './notificacoes';
 export * from './parametros-geral';
+export * from './acao-sobre-usuario';
