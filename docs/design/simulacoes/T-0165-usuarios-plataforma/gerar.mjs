@@ -62,7 +62,15 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 .lista-op span{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:var(--mx-medida-canto-controle)}
 .confirma .mx-janela-corpo{display:block}
 .confirma .mx-janela{width:min(480px,100%)}
+.matriz th,.matriz td{text-align:center;padding:0 8px}.matriz th:first-child,.matriz td:first-child{text-align:left}
+.matriz td{height:44px}.matriz tr:nth-child(even) td{background:transparent}
+.matriz{width:100%;min-width:0}.cx{vertical-align:middle;display:inline-flex;width:20px;height:20px;border:1px solid var(--mx-cor-borda-campo);border-radius:4px;background:var(--mx-cor-branco);align-items:center;justify-content:center;color:var(--mx-cor-branco);font-size:14px;line-height:1}
+.cx.on{background:var(--mx-cor-azul-noite);border-color:var(--mx-cor-azul-noite)}.cx.trava{background:var(--mx-cor-nevoa);border-color:var(--mx-cor-nevoa)}
+.matriz .nao{color:var(--mx-cor-texto-apoio)}
+.jan-perfil .mx-janela-corpo{display:block}.jan-perfil .mx-janela{width:min(640px,100%)}
 @media (max-width:800px){
+ .matriz th,.matriz td{padding:0 2px;white-space:normal;letter-spacing:0}.matriz th{font-size:10px}.matriz td:first-child{width:40%}.matriz .selo{white-space:nowrap;display:table;margin-top:2px;padding:1px 8px}.matriz th:first-child,.matriz td:first-child{padding-left:4px}
+ .col-ac{white-space:normal}td{white-space:normal}td small{margin-top:2px}.col-ac .leitura{white-space:normal;display:inline-block;max-width:90px;text-align:right}
  .casca{grid-template-columns:1fr;grid-template-rows:52px 1fr}
  .topo{grid-column:1;padding:0 8px;gap:8px}.usr .id{display:none}.hamb{display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center}
  .lateral{display:none}
@@ -80,9 +88,9 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 
 const li = (n, ativo) => `<li><a href="#${n.toLowerCase()}"${ativo ? ' aria-current="page"' : ''}>${n}</a></li>`;
 const GRUPOS = ['Acesso', 'Cadastros', 'Empresa', 'Faturamento', 'Parâmetros', 'Plataforma', 'Vendas'];
-const menu = () => `<nav class="lateral mx-fundo-escuro" aria-label="Menu principal"><div class="marca-lat"><img src="${LOGO}" alt="Macuxi ERP"><span class="empresa-lat">${EMPRESA}</span></div><ul>${li('Início')}</ul>${GRUPOS.map((g) => {
+const menu = (master, atual) => `<nav class="lateral mx-fundo-escuro" aria-label="Menu principal"><div class="marca-lat"><img src="${LOGO}" alt="Macuxi ERP"><span class="empresa-lat">${EMPRESA}</span></div><ul>${li('Início')}</ul>${GRUPOS.map((g) => {
   const ab = g === 'Plataforma';
-  const filhos = ab ? ['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários'].map((n) => li(n, n === 'Usuários')).join('') : '';
+  const filhos = ab ? ['Auditoria', 'Empresas', 'Integração', 'Notificações', ...(master ? ['Perfis'] : []), 'Usuários'].map((n) => li(n, n === atual)).join('') : '';
   return `<section class="grupo-menu"><h2><button type="button" aria-expanded="${ab}"><span>${g}</span><span class="seta">${ab ? '⌄' : '›'}</span></button></h2><ul${ab ? '' : ' hidden'}>${filhos}</ul></section>`;
 }).join('')}</nav>`;
 const topo = (u) => `<header class="topo"><span class="hamb">☰</span><span class="selo-plat">Plataforma</span><span class="esp"></span><span class="usr"><span class="av">${u.ini}</span><span class="id">${u.nome}<small>${u.perfil}</small></span></span></header>`;
@@ -96,6 +104,7 @@ const USUARIOS = [
   { n: 'Daniel Reis', e: 'daniel.reis@exemplo.com.br', p: 'Administrador', s: 'Ativo' },
   { n: 'Elisa Prado', e: 'elisa.prado@exemplo.com.br', p: 'Analista', s: 'Inativo' },
 ];
+const MASTER = { ini: 'RA', nome: 'Ricardo Alves', perfil: 'Master' };
 const ADMIN = { ini: 'AS', nome: 'Ana Souza', perfil: 'Administrador' };
 const ANALISTA = { ini: 'BL', nome: 'Bruno Lima', perfil: 'Analista' };
 const mascara = (e) => e[0] + '***' + e.slice(e.indexOf('@'));
@@ -135,16 +144,36 @@ ${campo('Nome', 'Fernanda Melo', 'c6')}${campo('E-mail', 'fernanda.melo@exemplo.
 const CONFIRMA = janela('Enviar senha temporária', `<p style="margin:0">Enviar senha temporária para <b>${mascara('carla.dias@exemplo.com.br')}</b>? Vale 24 h, uso único, troca no primeiro acesso.</p>`,
   '<span class="mx-botao">Enviar</span><span class="mx-botao-secundario">Cancelar</span>', 'confirma');
 
+
+// Perfis (só Master)
+const PERFIS = [
+  { n: 'Master', d: 'Tudo, sempre', q: 1, ro: true },
+  { n: 'Administrador', d: 'Gere a plataforma, menos perfis', q: 2 },
+  { n: 'Analista', d: 'Consulta; cuida dos usuários dos clientes', q: 3 },
+];
+const listaPerfis = () => `<span class="trilha"><a href="#inicio">Início</a> › <a href="#plataforma">Plataforma</a> › Perfis</span><h1>Perfis</h1>
+<div class="cartao"><table><thead><tr><th>Nome</th><th class="esconde-m">Descrição</th><th class="esconde-m">Usuários</th><th class="col-ac">Ações</th></tr></thead><tbody>${PERFIS.map((p) => `<tr><td>${p.n}<small>${p.d} · ${p.q} usuário${p.q > 1 ? 's' : ''}</small></td><td class="esconde-m">${p.d}</td><td class="esconde-m">${p.q}</td><td class="col-ac">${p.ro ? '<span class="leitura">Somente leitura</span>' : '<span class="acoes-linha"><span class="mx-botao-secundario">Editar</span></span>'}</td></tr>`).join('')}</tbody></table></div>`;
+// null = a ação não se aplica ("—"); 1/0 = marcada/desmarcada (padrão do Analista)
+const ASSUNTOS = [
+  ['Auditoria', [1, null, null, null]], ['Empresas', [1, 0, 0, 0]], ['Integração', [1, null, 0, null]], ['Notificações', [1, null, 0, null]],
+  ['Perfis', 'trava'], ['Usuários da plataforma', [1, 0, 0, 0]], ['Usuários dos clientes', [1, 1, 1, 1]],
+];
+const cx = (v, t) => `<span class="cx${t ? ' trava' : v ? ' on' : ''}" aria-checked="${!!v}">${v ? '✓' : ''}</span>`;
+const matriz = `<table class="matriz"><thead><tr><th>Assunto</th><th>Ver</th><th>Criar</th><th>Editar</th><th>Inativar</th></tr></thead><tbody>${ASSUNTOS.map(([a, v]) => `<tr><td>${a}${v === 'trava' ? ' <span class="selo neu">Só o Master</span>' : ''}</td>${[0, 1, 2, 3].map((i) => `<td>${v === 'trava' ? cx(0, 1) : v[i] === null ? '<span class="nao">—</span>' : cx(v[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const EDITAR_PERFIL = janela('Editar perfil: Analista', `<p class="dica" style="margin:0 0 12px">Marque o que o perfil pode fazer em cada assunto.</p><div style="width:100%">${matriz}</div>`, '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span>', 'jan-perfil');
+
 const TELAS = {
-  '1-lista-administrador': { u: ADMIN, main: lista({ pode: true, menuAberto: true }) },
+  '1-lista-administrador': { u: MASTER, main: lista({ pode: true, menuAberto: true }) },
   '2-editar-email-alterado': { u: ADMIN, main: lista({ pode: true }), jan: EDITAR },
   '3-novo-perfil-aberto': { u: ADMIN, main: lista({ pode: true }), jan: NOVO },
   '4a-confirmar-envio': { u: ADMIN, main: lista({ pode: true }), jan: CONFIRMA },
   '4b-senha-enviada': { u: ADMIN, main: lista({ pode: true, realce: true }) },
+  '6-perfis-lista-master': { u: MASTER, atual: 'Perfis', main: listaPerfis() },
+  '7-perfis-editar-analista': { u: MASTER, atual: 'Perfis', main: listaPerfis(), jan: EDITAR_PERFIL },
   '5-lista-analista': { u: ANALISTA, main: lista({ pode: false }) },
 };
 const pagina = (t) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>T-0165</title><style>${TOKENS}\n${GLOBAIS}\n${CSS}</style>
-<body><div class="casca">${topo(t.u)}${menu()}<main>${t.main}</main>${t.jan ?? ''}</div></body></html>`;
+<body><div class="casca">${topo(t.u)}${menu(t.u === MASTER, t.atual ?? 'Usuários')}<main>${t.main}</main>${t.jan ?? ''}</div></body></html>`;
 
 const nav = await chromium.launch();
 for (const [nome, t] of Object.entries(TELAS)) {
