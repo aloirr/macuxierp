@@ -415,3 +415,47 @@ Até a variável existir, o `/config` funciona como hoje (decisão 130 A). O cri
 - Os testes do ADR 0012 em `tests/` continuam verdes.
 - Fumaça em 1366 e 1920 px.
 - **Quem faz:** engenheiro-apps (apps/web), designer-ux (token de hover), design-de-marca (layout), testes (fumaça) e engenheiro-software (revisão final).
+
+## Emenda §2-B (01/12/2026, 03h00, Manaus): avatar e perfil sempre do BKO; menu por perfil × empresa numa função só (T-0159, v0.3.41, TST-0016)
+
+**Base:** pedido literal do Alexandre (01/12/2026, ~03h25, Manaus, TST-0016), em `.coord/tarefas/T-0159.md`: "Ao clicar em macuxi equipe vai para outra tela e o menu muda. [...] até mesmo o perfil no canto mudou. Da pra ver que e uma pagina nova, desnecessaria. Caso essa pagina seja do administrador da empresa macuxifdv, deve abrir a mesma pagina do cliente, so que com os menus ocultos [...] A definicao dos menus se dara conforme perfil e empresa, mas sempre usando a mesma pagina de referencia". Critérios 8 a 10 da T-0159.
+
+**Substitui** na §2-A.4 a frase "no portal, também 'Meu perfil' da plataforma (`/plataforma/perfil`) e 'Sair da Plataforma'". O resto da §2-A segue valendo, inclusive a §2-A.2 (sessão do portal: cookie, 8 h, ociosidade de 30 min, checagem em toda página e ação, "Entrar de novo" por POST).
+
+### 1. Avatar e perfil: sempre do BKO
+- A `Casca` (`apps/web/src/app/(shell)/casca.tsx`) monta **um** `MenuUsuario`, igual nas duas áreas: `nome={eu.usuario.nome}`, `detalhe={ROTULOS_PERFIL[eu.usuario.perfil]}`, `hrefPerfil="/perfil"`, `hrefSenha="/senha"`, `comDestino`, `sair={sairAction}`. Nada do `EuPlataforma` chega ao cabeçalho.
+- A prop `portal` da `Casca` perde o `nome`: passa a ser `plataforma?: { filtro: FiltroPlataforma }` (só o filtro do grupo Plataforma). `DadosPortal.nome` sai. A única diferença visível entre as áreas continua sendo o selo "Plataforma" (§2-A.4) e os itens do grupo Plataforma como link (§2-A.3).
+- **Sai "Sair da Plataforma" do avatar.** O "Sair" do BKO já encerra as duas sessões (§2-A.1). A `sairConfigAcao` (`(portal)/sair.ts`) deixa de ser importada pela casca; se não sobrar outro uso, sai com o teste dela.
+- **`/plataforma/perfil` deixa de ser página.** Saem `(portal)/perfil/dados-perfil.tsx` e o teste dele; `(portal)/perfil/page.tsx` vira só `redirect('/perfil')` (o perfil do BKO, na mesma casca). Link antigo ou favorito cai no perfil do BKO, sem 404.
+- **Senha:** "Alterar senha" do avatar é sempre a do BKO (`/senha`). A `/plataforma/senha` fica só para a troca **obrigatória** da credencial de plataforma (403 `TROCAR_SENHA` do portal, §2-A.1 passo 2), fora da casca, como hoje.
+
+### 2. Função única do menu: `montarMenuCasca` (`apps/web/src/lib/menu-casca.ts`)
+- Assinatura (pura, sem I/O; o nome evita colidir com o `montarMenu` de `lib/menu.ts`, que vira detalhe interno dela):
+  `montarMenuCasca({ perfil, empresa, modulos, acessoConfig, filtroPlataforma, manifestos = MANIFESTOS, paginas = PAGINAS_REGISTRADAS }): { grupos: GrupoVisual[]; fora: TelaForaDoMenu[] }`
+  - `perfil` = `eu.usuario.perfil`; `empresa` = `eu.empresa` (usa só o `slug`); `modulos` = `eu.modulos`; `acessoConfig` = `eu.acesso_config === true`; `filtroPlataforma` = o filtro do `EuPlataforma` no portal, `undefined` no BKO.
+- Ela chama `montarMenu`, `agruparMenu` e `telasForaDoMenu` e aplica a regra abaixo. **A `Casca` é a única chamadora** e não chama mais `agruparMenu` nem `telasForaDoMenu` direto. A trilha e o item ativo usam o `grupos` que ela devolve.
+- **Regra perfil × empresa (a mesma página de referência, só muda o que aparece):**
+  1. `ehEmpresaEquipe` = `empresa.slug` normalizado (`trim().toLowerCase()`) igual a `SLUG_EMPRESA_EQUIPE` (`'macuxifdv'`, constante exportada do mesmo arquivo).
+  2. **Equipe com perfil de plataforma** (`ehEmpresaEquipe && acessoConfig`): os grupos devolvidos são **só** o grupo Plataforma (filtrado por `filtroPlataforma` no portal; no BKO, os itens POST da §2-A.3). Os demais grupos ficam ocultos. "Início" continua pelo logo (§2-A.4).
+  3. **Equipe sem perfil de plataforma** (`ehEmpresaEquipe && !acessoConfig`): menu normal do perfil do BKO, sem Plataforma.
+  4. **Cliente** (`!ehEmpresaEquipe`): menu normal do perfil do BKO e **nunca** o grupo Plataforma, mesmo com `acesso_config`.
+  - Ocultar é só menu: a API continua revalidando perfil, tenant e licença do módulo em toda rota (regra 6), e o portal continua exigindo o `mx_config` (§2-A.1).
+- **Guarda do portal coerente com o menu:** o layout de `/plataforma/(portal)` passa a exigir também `ehEmpresaEquipe` (além de `acesso_config` e do mesmo e-mail). Cliente com `mx_config` vai a `ROTA_ENCERRAR`. O POST de entrada pela casca do BKO só existe quando o grupo aparece.
+
+### 3. Como se identifica a "empresa macuxifdv" (premissa)
+- Não há marca explícita no banco: o slug `macuxi` é reservado ao login do superadmin e nunca vira empresa (0049, `SLUGS_RESERVADOS`), e nenhum seed cria a empresa da equipe. A 0049 registra que `macuxifdv` continua livre.
+- **Premissa:** a equipe Macuxi usa no BKO uma empresa com o código (slug) `macuxifdv`. A comparação é pelo `EuResposta.empresa.slug` (único e normalizado no banco), sem ler tabela nem mudar contrato. **Antes do deploy da v0.3.41, o Alexandre confirma o código da empresa da equipe em produção**; se for outro, muda só a constante `SLUG_EMPRESA_EQUIPE`.
+- Evolução fora desta emenda: uma marca no tenant (`plataforma.tenant.equipe_macuxi`) exposta como `EuResposta.empresa.equipe` (opcional, expand), só com pedido novo ao banco-dados e emenda desta ADR.
+
+### 4. Testes (critério de pronto)
+- `lib/menu-casca.test.ts` (tabela perfil × empresa):
+  - empresa `macuxifdv` + `acesso_config`: só o grupo `plataforma`, no BKO e no portal (com o filtro do `EuPlataforma`: `consulta_equipe` vê só Equipe Macuxi > Usuários);
+  - empresa `macuxifdv` sem `acesso_config`: grupos do perfil, sem `plataforma`;
+  - cliente com e sem `acesso_config`: nunca o grupo `plataforma`;
+  - slug com espaços e maiúsculas (`' MacuxiFDV '`) conta como equipe.
+- `(shell)/casca-unica.test.tsx` (falha se a Plataforma divergir do BKO): renderiza a `Casca` com o mesmo `EuResposta` nos dois modos e confere que o `MenuUsuario` recebe as **mesmas** props (nome e perfil do BKO, `/perfil`, `/senha`, `sairAction`), que o cabeçalho só difere pelo selo "Plataforma" e que a prop `plataforma` não tem `nome`.
+- Guarda estática no mesmo teste: em `apps/web/src/app/**`, `MenuUsuario` aparece só na `casca.tsx`, e `agruparMenu`/`telasForaDoMenu` só dentro de `montarMenuCasca`; não existe `(portal)/perfil/dados-perfil.tsx`; `(portal)/perfil/page.tsx` só redireciona para `/perfil`.
+- Layout do portal: cliente (slug diferente) com `mx_config` vai a `ROTA_ENCERRAR`; os testes da §2-A.5 continuam verdes (sem `mx_config`, 401, `TROCAR_SENHA`, e-mails diferentes, um `aria-current` por rota).
+- Sessão do portal inalterada: `lib/config/sessao.test.ts` e os testes de `tests/` do ADR 0012 (8 h, ociosidade de 30 min) seguem verdes sem mudança.
+- Fumaça em 1366 e 1920 px: o avatar mostra o mesmo nome no Início e em `/plataforma/acesso`.
+- **Quem faz:** engenheiro-apps (apps/web, ~60 min), testes (fumaça), engenheiro-software (revisão final).
