@@ -42,3 +42,4 @@
 2026-12-01 — T-0159 — v0.3.40: inventário do A2, donos em paralelo (ADR §2-A, menu padrão, menu, A2, guarda do Ações); TST-0016 registrada com os critérios 8 a 10 para a v0.3.41
 2026-12-01 — T-0159 — EQ1 (macuxifdv) registrada; v0.3.40 com menu único, perfil único e A2; 🟡 listados para a v0.3.41
 2026-12-01 — T-0164 — Termos e Privacidade do ERP sem [PREENCHER] ("Deixar em branco"); pendências em docs/legal/pendentes.md
+2026-12-01 — T-0166 — simulação, viabilidade, fases e previsão; fase 1 em execução (banco 0c35365d, cadastros fb7ddf90 e apps lote a 4c4911a3 enviados; engenheiro e integracao-fdv em curso); diário dos donos fica com eles (guardião)
