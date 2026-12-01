@@ -129,6 +129,39 @@ describe('traduzirPedido: ajuste do pedido (T-0158, RN-PED-09 a 11)', () => {
     expect(ok({ discount_pct: 2.5 })).toMatchObject({ desconto_pct_bp: 250, acrescimo_pct_bp: 0, ajuste_em: null });
     expect(ok({ acrescimo_pct: '1.25', ajuste_em: 'pct' })).toMatchObject({ acrescimo_pct_bp: 125, ajuste_em: 'pct' });
   });
+  it('RN-CORE-03: paraBp arredonda meio para cima sem erro de float (3 casas)', () => {
+    expect(paraBp(1.005)).toBe(101);
+    expect(paraBp(2.675)).toBe(268);
+    expect(paraBp(0.285)).toBe(29);
+    expect(paraBp(10.125)).toBe(1013);
+    expect(paraBp('1.005')).toBe(101);
+    expect(paraBp('1.0049')).toBe(100);
+    expect(paraBp('1.0051')).toBe(101);
+  });
+  it('RN-CORE-03: paraBp em negativos arredonda em módulo, e inteiros/zeros/sinal', () => {
+    expect(paraBp(-1.005)).toBe(-101);
+    expect(paraBp('-2.675')).toBe(-268);
+    expect(paraBp(-0.004)).toBe(0);
+    expect(Object.is(paraBp('-0.001'), 0)).toBe(true);
+    expect(paraBp(5)).toBe(500);
+    expect(paraBp('100')).toBe(10_000);
+    expect(paraBp('+0.5')).toBe(50);
+    expect(paraBp('.5')).toBe(50);
+    expect(paraBp(0)).toBe(0);
+    expect(paraBp(1e-7)).toBe(0);
+  });
+  it('RN-CORE-03: paraBp devolve null para inválido, vírgula, exponente e não seguro', () => {
+    expect(paraBp('1,5')).toBeNull();
+    expect(paraBp('')).toBeNull();
+    expect(paraBp('.')).toBeNull();
+    expect(paraBp('1e2')).toBeNull();
+    expect(paraBp(NaN)).toBeNull();
+    expect(paraBp(Infinity)).toBeNull();
+    expect(paraBp(1e21)).toBeNull();
+    expect(paraBp('90071992547409.92')).toBeNull();
+    expect(paraBp('90071992547409.90')).toBe(9_007_199_254_740_990);
+    expect(paraBp('90071992547408.00')).toBe(9_007_199_254_740_800);
+  });
   it('RN-PED-10: valor em centavos e ajuste_em = valor passam como vêm; ausente = 0', () => {
     expect(ok({ desconto_valor_cents: 500, ajuste_em: 'valor' })).toMatchObject({ desconto_valor_centavos: 500, acrescimo_valor_centavos: 0, ajuste_em: 'valor' });
     expect(ok({})).toMatchObject({ desconto_pct_bp: 0, desconto_valor_centavos: 0, financeiro_pct_bp: null, tabela_preco_id: null });

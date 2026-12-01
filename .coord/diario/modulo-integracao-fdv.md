@@ -5,3 +5,4 @@
 2026-11-30 — T-0143 — rota copiar chave do FDV (etapa 4)
 2026-11-30 — T-0151 — vendedor do corrigirHref aponta para /acesso/usuarios (a tela Equipe e carteira saiu)
 2026-11-30 — T-0158 — etapa 4b: traduzirPedido mapeia ajuste, tabela e financeiro; ajuste_incoerente; percentual_ajuste no export do prazo
+2026-12-01 — T-0158 — paraBp sem float (parse decimal exato, meio para cima RN-CORE-03), testes 3 casas/negativos/limites
