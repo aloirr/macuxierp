@@ -5,7 +5,7 @@
 - **Dono:** engenheiro-software
 - **Tarefa:** T-0050, etapa E1 da v0.3.0 (caminho crítico): libera o banco-dados (E2, migração 0033) e o modulo-core (E3)
 - **Base:** decisões do PO e do Alexandre de 22 e 23/11/2026 retransmitidas pelo gerente-projetos (portal em `/config` no mesmo domínio, com login, sessão e cookie próprios; superadmin como identidade de plataforma, fora dos tenants, sem impersonação; MFA/TOTP na versão seguinte; 1º superadmin pelo `operador.sh`); `CLAUDE.md` (regras 1, 3, 5, 6, 8 e 9); RN-CORE-01, RN-CORE-02 e RN-CORE-09 (`docs/produto/03`); RF-CAD-11 (`docs/produto/02`); desenho T-0002 (D1, D2, D12); `db/migrations/0002_plataforma.sql` (`plataforma.tenant`, `tenant_modulo`, `usuario`, `sessao`, `auditoria`, `tenant_por_slug`); `scripts/deploy/producao/operador.sh` e `empresa.mjs` (`criar-empresa`, T-0024); `scripts/plataforma/licenca.mjs` (D12).
-- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090) e 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B).
+- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090), 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B) e 01/12 (§2-A: menu único, o portal dentro da casca do BKO, T-0159).
 - **Muda:** o D12 da T-0002 (licença só pelo script do operador) ganha um segundo caminho, o portal, com a mesma auditoria. O script continua valendo.
 
 ## Contexto
@@ -362,3 +362,56 @@ Até a variável existir, o `/config` funciona como hoje (decisão 130 A). O cri
 - **Funções da lista fechada (§4, 0093):** `equipe_criar`, `equipe_editar`, `equipe_situacao`, `equipe_auditoria` e a `equipe_listar` com o perfil. Todas tomam a trava da equipe, revalidam a sessão e o perfil e gravam a auditoria na mesma transação (`plataforma.equipe.criar|editar|situacao`, no tenant de referência, só com ator, alvo, `request_id` e `{perfil, ativo}`; nunca nome, e-mail, senha ou hash). Erros: `MXS14` (tirar o último administrador ativo) → 409 `ULTIMO_ADMIN_EQUIPE`; `MXS15` (e-mail normalizado de outra conta de plataforma) → 409 `CONFLITO` com `detalhes.codigo` `email_em_uso`.
 - **Vigência:** inativar revoga as sessões do alvo; conceder `superadmin` a uma Consulta revoga as sessões dela (nova autenticação, inclusive na entrada pelo BKO); reduzir o perfil vale na próxima chamada.
 - **§5 e "Fora desta decisão":** o primeiro administrador e a recuperação de emergência (destravar, zerar TOTP, redefinir senha de outra conta) continuam só pelo `operador.sh`. A rotina da equipe (criar, editar nome e perfil, inativar e reativar, consultar a auditoria) passa ao menu Acesso.
+
+## Emenda §2-A (01/12/2026, 02h20, Manaus): menu único, o portal abre dentro da casca do BKO (T-0159, v0.3.40)
+
+**Base:** pedidos e decisões literais do Alexandre de 30/11/2026 (Manaus), em `.coord/tarefas/T-0159.md`: "Erro ao clicar em equipe macuxi. Nao deveria mudar o menu lateral" (TST-0012); "M1 v0.3.40"; "S3 aprovado / L1 sim"; "Tire o sub menu macuxi fdv/erp e deixe os sub menu deles atrelado direto ao menu plataforma"; "quando eu entrar em algum sub menu nao pode sair os menus lateriais"; "S4 aprovado" (logo e linha da empresa no topo do menu lateral; barra azul só com o selo, a data e o usuário; item "Integração"); "Clicar no icone macuxi sempre volta pra tela inicial". Padrão comum ERP e FDV: `docs/design/menu-padrao.md`.
+
+**Muda:** na §2, sai "com shell próprio, sem o menu do BKO". O resto da §2 e as §1-A, §1-B e §7-A seguem valendo: identidade de plataforma fora dos tenants, sem impersonação, cookie e prefixo da API próprios, CSRF e autorização pelo perfil vigente.
+
+### 1. Composição (layout de `/plataforma/(portal)`)
+- O layout (`apps/web/src/app/plataforma/(portal)/layout.tsx`) faz a guarda do portal **antes** de compor a casca, nesta ordem, com os mesmos redirects de hoje:
+  1. `exigirTokenConfig()`: sem `mx_config`, vai a `ROTA_LOGIN`;
+  2. `euPlataforma(token)`: 401 vai a `ROTA_ENCERRAR`; 403 `TROCAR_SENHA` ou `deve_trocar_senha` vai a `ROTA_SENHA`; `ConfigSemPermissao` mostra o `AcessoIndisponivel`;
+  3. só então a casca do BKO (`apps/web/src/app/(shell)/casca.tsx`), que faz a própria guarda pelo `contexto()` (sem sessão do BKO, login; troca de senha do BKO, `/senha`; sem filial, `/filial`).
+- **Uma casca só.** A `Casca` ganha uma entrada opcional de modo portal (por exemplo, `plataforma={ eu: EuPlataforma }`), sem segunda cópia de topo, nav ou aviso. Saem `(portal)/nav-config.tsx` e `(portal)/topo-plataforma.tsx`, com os testes deles. A troca vai num PR só; nenhuma rota fica sem guarda no meio.
+- **Fora da casca:** `/plataforma/sessao/*` (encerrar, expirou, situação), `/plataforma/senha` e `/plataforma/acesso-indisponivel`, além do `AcessoIndisponivel` do passo 2. Essas telas não dependem de sessão válida do portal e não montam o menu.
+- **As duas sessões ficam separadas.** A casca usa só a sessão do BKO (`mx_acesso` e `mx_refresh`, path `/`) para o `EuResposta`. As páginas e ações do portal usam só o `mx_config` (path `/plataforma`) contra `/v1/plataforma/*`. Nenhum token atravessa para o outro prefixo da API (§2).
+- **Mesma pessoa nas duas sessões.** No portal, o layout confere que o e-mail normalizado do `EuPlataforma.superadmin` e o do `EuResposta.usuario` são iguais, quando os dois vêm. Se forem diferentes, a sessão do portal é encerrada pelo `ROTA_ENCERRAR`. O "Sair" do BKO também revoga a sessão do portal, pelo `POST /v1/plataforma/auth/sair`, sem esperar a resposta, e apaga o `mx_config`. Isso fecha, na apps/web, a ressalva da §1-A ("sair do BKO não derruba o `/config`"). A API não muda.
+- O `acesso_config` do BKO continua decidindo se o grupo Plataforma aparece. No portal, os itens seguem o `EuPlataforma` (`permissoes` e `perfil` vigentes, §1-B). Se as duas fontes divergirem, vale a mais restrita.
+
+### 2. Sessão do portal: nada afrouxa
+- Ficam iguais o cookie (`mx_config`, `HttpOnly`, `Secure`, `SameSite=Strict`, path `/plataforma`), o teto de 8 h (ou o fim da sessão do BKO, §1-A), a ociosidade de 30 min, a sessão sem refresh e a checagem em toda página (layout e página) e em toda ação (`exigirTokenConfig` e a API, que sempre revalida).
+- **Sessão vencida:** o 401 de página continua indo ao `ROTA_ENCERRAR` (que nunca desloga por GET). O 401 de ação continua no `encerrarEVoltar`. Com a sessão do BKO válida, o destino mostra um aviso na casca ("A sessão da Plataforma terminou"), com o botão "Entrar de novo". O botão é um POST (server action) que reabre a sessão pelo `POST /v1/auth/config` (§1-A, com `CABECALHO_CSRF_CONFIG`) e volta à tela de antes. Nenhum GET abre sessão. O mesmo vale para o vencimento visto pelo `AvisoSessao app="config"` durante o uso.
+
+### 3. Fonte única do grupo Plataforma (`apps/web/src/lib/config/menu-config.ts`)
+- **Uma lista só.** Ela alimenta o menu lateral, a trilha e o cálculo do item ativo, no portal e nas telas do BKO:
+  - Empresas (`/plataforma`, inclui `/plataforma/empresas/*`);
+  - Equipe Macuxi, com Auditoria (`/plataforma/acesso/auditoria`) e Usuários (`/plataforma/acesso`);
+  - Integração (`/plataforma/integracoes/fdv`);
+  - Notificações (`/plataforma/notificacoes`).
+- **Ordem alfabética pt-BR** (`localeCompare('pt-BR')`), garantida por teste, nos itens e dentro de Equipe Macuxi. Os subitens de Equipe Macuxi têm o mesmo tamanho dos outros itens.
+- **Sem nível intermediário "Macuxi ERP" ou "Macuxi FDV"** e sem "Integrações > Macuxi FDV". Saem o `GRUPOS_CONFIG` de hoje e o subgrupo `fdv`. Item novo do FDV (Log, Chave e outros) entra direto em Plataforma, na ordem alfabética.
+- **Visibilidade** pelos predicados de hoje (`mostraEmpresas`, `mostraIntegracoes`, `mostraAcesso`, `mostraAuditoria`, `mostraNotificacoes`). A API revalida tudo (§1-B).
+- **Dois jeitos de abrir o mesmo item:**
+  - **no portal** (sessão `mx_config` válida), o item é um link (`<a href>`);
+  - **nas telas do BKO**, o item é um botão POST (server action) que entra pelo BKO (`POST /v1/auth/config`, com CSRF) e redireciona ao `href` do item. O destino só pode ser um `href` dessa lista, para não abrir redirect para fora. 403 `SEM_ACESSO_CONFIG` vai a `ROTA_ACESSO_INDISPONIVEL`. Um GET nunca abre sessão do portal.
+- **Item ativo:** um cálculo só (o `ativoConfig` junta com o `hrefAtivo` do BKO) e exatamente um `aria-current="page"` por rota. No portal, o grupo Plataforma fica aberto e marcado. O hover é diferente da pílula do item ativo, pelo token do designer-ux.
+
+### 4. Menu lateral e topo (S4)
+- **Nenhum submenu troca o menu lateral.** Toda tela de `/plataforma/(portal)` mostra o mesmo menu lateral do BKO, com os módulos do tenant e o grupo Plataforma. O acordeão abre e fecha grupos, mas nunca troca a lista.
+- **Logo Macuxi no topo do menu lateral,** com a linha da empresa logo abaixo. É um link para Início (`/`) em qualquer tela (BKO e portal), com `aria-label="Ir para o Início"` e foco visível. Voltar ao Início não encerra a sessão do portal.
+- **Barra azul do topo** só com o selo, a data e o usuário. No portal, o selo é "Plataforma", sem trocar a cor do cabeçalho. O menu do usuário mostra o usuário do BKO e, no portal, também "Meu perfil" da plataforma (`/plataforma/perfil`) e "Sair da Plataforma" (POST, `(portal)/sair.ts`), que encerra só a sessão do portal e volta ao Início.
+
+### 5. Testes (critério de pronto)
+- Layout sem `mx_config` redireciona a `ROTA_LOGIN`.
+- 401 vai a `ROTA_ENCERRAR`; `TROCAR_SENHA` vai a `ROTA_SENHA`; sem vínculo mostra o `AcessoIndisponivel`, sem menu.
+- E-mails diferentes nas duas sessões encerram o portal.
+- Sem `acesso_config` não há grupo Plataforma.
+- Nas telas do BKO, os itens da Plataforma são só formulários POST, sem `<a>`. O destino fora da lista é recusado.
+- Ordem alfabética e nenhum rótulo "Macuxi FDV" ou "Macuxi ERP" no grupo.
+- Exatamente um `aria-current` por rota.
+- O logo tem `href="/"` e `aria-label="Ir para o Início"` nas duas cascas.
+- Os testes do ADR 0012 em `tests/` continuam verdes.
+- Fumaça em 1366 e 1920 px.
+- **Quem faz:** engenheiro-apps (apps/web), designer-ux (token de hover), design-de-marca (layout), testes (fumaça) e engenheiro-software (revisão final).
