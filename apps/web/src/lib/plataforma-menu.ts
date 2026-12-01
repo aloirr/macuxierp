@@ -1,7 +1,7 @@
 /**
  * Plataforma (T-0152, desenho 1.2): o portal que era `/config` é todo do time Macuxi e agora mora em `/plataforma/*`, com a
  * mesma sessão própria (`mx_config`, ADR 0012) e o mesmo prefixo da API (`/v1/plataforma`). No menu do BKO o grupo "Plataforma" só
- * aparece com `acesso_config`; no BKO cada item é um POST (CSRF) que abre a sessão do portal e vai ao destino escolhido aqui; dentro do portal (T-0159) são links na mesma casca. A árvore do menu (ordem, Equipe Macuxi) é de `lib/config/menu-config.ts`.
+ * aparece com `acesso_config`; no BKO cada item é um POST (CSRF) que abre a sessão do portal e vai ao destino escolhido aqui; dentro do portal (T-0159) são links na mesma casca. A árvore do menu (um nível, ordem alfabética) é de `lib/config/menu-config.ts`.
  */
 export const BASE_PLATAFORMA = '/plataforma';
 

@@ -69,8 +69,8 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
     expect(h).not.toContain('href="/plataforma');
     expect(h.match(/<button class="item-menu"/g)).toHaveLength(5);
-    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['empresas', 'auditoria', 'usuarios', 'integracao', 'notificacoes']);
-    expect(h).toContain('<span>Equipe Macuxi</span>');
+    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['auditoria', 'empresas', 'integracao', 'notificacoes', 'usuarios']);
+    expect(h).not.toContain('Equipe Macuxi');
     expect(h).not.toMatch(/Macuxi FDV|Macuxi ERP/);
   });
   it('sem acesso_config não há grupo Plataforma', () => {
@@ -79,13 +79,13 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h).not.toContain('Plataforma');
     expect(h).not.toContain('Equipe Macuxi');
   });
-  it('Plataforma no portal: links na mesma casca (sem botão POST), grupo e subgrupo abertos no item atual e exatamente um aria-current', () => {
+  it('Plataforma no portal: links na mesma casca (sem botão POST), só o grupo aberto no item atual e exatamente um aria-current', () => {
     rota = '/plataforma/acesso/auditoria';
     const h = renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />);
     expect(h).not.toContain('name="destino"');
     expect(h).toMatch(/<a aria-current="page" href="\/plataforma\/acesso\/auditoria">Auditoria<\/a>/);
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(abertos(h)).toEqual(['Plataforma', 'Equipe Macuxi']);
+    expect(abertos(h)).toEqual(['Plataforma']);
     for (const href of ['/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes/fdv', '/plataforma/notificacoes']) {
       rota = href;
       expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />).match(/aria-current="page"/g), href).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
   it('hover diferente da pílula do ativo e foco visível no logo (CSS)', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
-    expect(css).toMatch(/\.lateral a:hover, \.lateral button\.item-menu:hover:not\(:disabled\), \.lateral \.grupo-menu > h2 > button:hover, \.lateral \.grupo-menu > h3 > button:hover \{ background: var\(--mx-cor-menu-hover\); text-decoration: var\(--mx-menu-hover-decoracao\);/);
+    expect(css).toMatch(/\.lateral a:hover, \.lateral button\.item-menu:hover:not\(:disabled\), \.lateral \.grupo-menu > h2 > button:hover \{ background: var\(--mx-cor-menu-hover\); text-decoration: var\(--mx-menu-hover-decoracao\);/);
     expect(css).toMatch(/\.logo-inicio:focus-visible \{ outline:/);
   });
   it('item sem licença some, e grupo sem item também (RN-CORE-02)', () => {
