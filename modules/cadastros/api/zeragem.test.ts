@@ -88,7 +88,7 @@ describe('plugin de plataforma "Zerar dados" (RN-CAD-10)', () => {
 
   it('RN-CAD-10 (T-0093): frase errada é 422 de regra frase_nao_confere, sem tocar o banco', async () => {
     const m = montar();
-    const e = await m.chamar(C.zerar, { cadastros: ['vendedor'], frase: 'zerar' }).catch((x: unknown) => x);
+    const e = await m.chamar(C.zerar, { cadastros: ['vendedor'], frase: 'autorizo zerar os dados' }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErroApi);
     expect((e as ErroApi).status).toBe(422);
     expect(corpoErroApi(e as ErroApi)).toEqual({ codigo: 'RN-CAD-10', mensagem: MENSAGEM_FRASE_ZERAR, detalhes: { codigo: 'frase_nao_confere' } });
