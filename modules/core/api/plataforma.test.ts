@@ -114,6 +114,8 @@ function repoMemoria(inicial: Partial<EmpresaPlataforma> = {}, op: OpcoesFicha =
     criarUsuario: () => Promise.reject(new Error('não usado aqui')),
     editarUsuario: () => Promise.reject(new Error('não usado aqui')),
     redefinirSenhaUsuario: () => Promise.reject(new Error('não usado aqui')),
+    emailDoUsuario: () => Promise.reject(new Error('não usado aqui')),
+    enviarSenhaTemporariaUsuario: () => Promise.reject(new Error('não usado aqui')),
     mudarSituacaoUsuario: () => Promise.reject(new Error('não usado aqui')),
     // Sino (T-0153): coberto em notificacoes-plataforma.test.ts.
     publicarNotificacao: () => Promise.reject(new Error('não usado aqui')),
@@ -174,7 +176,7 @@ const LIGADOS_ATE_PEDIDO = [
 ] as const;
 
 describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
-  it('monta as 25 rotas (22 de empresa: 14 + 7 de usuários, 0078, + filiais, 0086; e 3 do sino, T-0153), nenhuma em /auth', () => {
+  it('monta as 26 rotas (23 de empresa: 14 + 7 de usuários, 0078, + filiais, 0086; e 3 do sino, T-0153), nenhuma em /auth', () => {
     const { plugin } = montar();
     expect(plugin.rotas.map((r) => `${r.metodo} ${r.caminho}`).sort()).toEqual([
       'DELETE /notificacoes/:publicacao_id',
@@ -198,6 +200,7 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
       'POST /empresas/:id/usuarios/:usuario/inativar',
       'POST /empresas/:id/usuarios/:usuario/reativar',
       'POST /empresas/:id/usuarios/:usuario/senha',
+      'POST /empresas/:id/usuarios/:usuario/senha-temporaria',
       'POST /notificacoes',
       'PUT /empresas/:id/ficha',
       'PUT /empresas/:id/modulos',

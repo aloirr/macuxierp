@@ -23,12 +23,13 @@ export const ROTULOS_SITUACAO_USUARIO: Readonly<Record<SituacaoUsuario, string>>
 };
 
 /** Itens do menu "Ações ▾" de cada linha (52 A), na ordem do menu. */
-export const ACOES_USUARIO = ['editar', 'redefinir_senha', 'inativar', 'reativar', 'excluir'] as const;
+export const ACOES_USUARIO = ['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar', 'reativar', 'excluir'] as const;
 export const AcaoUsuario = z.enum(ACOES_USUARIO);
 export type AcaoUsuario = z.infer<typeof AcaoUsuario>;
 
 export const ROTULOS_ACAO_USUARIO: Readonly<Record<AcaoUsuario, string>> = {
   editar: 'Editar',
+  enviar_senha_temporaria: 'Enviar senha temporária',
   redefinir_senha: 'Redefinir senha',
   inativar: 'Inativar',
   reativar: 'Reativar',
@@ -72,18 +73,34 @@ export const UsuarioConfigCriar = z.object({
 });
 export type UsuarioConfigCriar = z.infer<typeof UsuarioConfigCriar>;
 
+/** Campos do editar; `email` (T-0165, RN-CORE-56) exige a senha de quem edita em `senha_confirmacao` (a API a separa do corpo). */
+const camposUsuarioConfigEditar = {
+  nome: z.string().trim().min(2).max(80),
+  perfil: PerfilUsuario,
+  filial_ids: z.array(Uuid),
+  email: EmailUsuario,
+};
 export const UsuarioConfigEditar = z
-  .object({
-    nome: z.string().trim().min(2).max(80),
-    perfil: PerfilUsuario,
-    filial_ids: z.array(Uuid),
-  })
+  .object(camposUsuarioConfigEditar)
   .partial()
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nada para alterar' });
 export type UsuarioConfigEditar = z.infer<typeof UsuarioConfigEditar>;
 
-/** Criar e Redefinir senha: a senha provisória aparece só nesta resposta (no-store), uma vez. */
+/** O que a tela envia no PATCH: o editar mais a senha de quem edita, obrigatória só com `email` (RN-CORE-56). */
+export const UsuarioConfigEditarEnvio = z
+  .object({ ...camposUsuarioConfigEditar, senha_confirmacao: z.string().min(1).max(128) })
+  .partial();
+export type UsuarioConfigEditarEnvio = z.infer<typeof UsuarioConfigEditarEnvio>;
+
+/**
+ * RN-CORE-58 (T-0165): Criar, Redefinir senha e Enviar senha temporária não devolvem senha; a temporária (24 h, uso único)
+ * vai só por e-mail ao titular. A resposta traz a linha e `email_enviado: true` (o e-mail sai depois do COMMIT).
+ */
+export const UsuarioConfigEnvioEmail = z.object({ usuario: UsuarioConfig, email_enviado: z.literal(true) });
+export type UsuarioConfigEnvioEmail = z.infer<typeof UsuarioConfigEnvioEmail>;
+
+/** @deprecated RN-CORE-58: nenhuma resposta devolve senha de terceiro. Fica só até a apps/web migrar para `UsuarioConfigEnvioEmail`. */
 export const UsuarioConfigComSenha = z.object({ usuario: UsuarioConfig, senha_provisoria: z.string() });
 export type UsuarioConfigComSenha = z.infer<typeof UsuarioConfigComSenha>;
 
@@ -99,13 +116,14 @@ export type FilialConfig = z.infer<typeof FilialConfig>;
 export const ListaFiliaisConfig = z.object({ itens: z.array(FilialConfig) });
 export type ListaFiliaisConfig = z.infer<typeof ListaFiliaisConfig>;
 
-/** Rotas do portal (com o prefixo `/v1/plataforma`). Criar e Redefinir senha exigem Idempotency-Key. */
+/** Rotas do portal (com o prefixo `/v1/plataforma`). Criar e Redefinir senha exigem Idempotency-Key; o Editar com `email` exige `senha_confirmacao`. */
 export const ROTAS_USUARIOS_CONFIG = {
   listar: { metodo: 'GET', caminho: '/v1/plataforma/empresas/:id/usuarios' },
   filiais: { metodo: 'GET', caminho: '/v1/plataforma/empresas/:id/filiais' },
   criar: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios' },
   editar: { metodo: 'PATCH', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario' },
   redefinirSenha: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario/senha' },
+  enviarSenhaTemporaria: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario/senha-temporaria' },
   inativar: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario/inativar' },
   reativar: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario/reativar' },
   excluir: { metodo: 'POST', caminho: '/v1/plataforma/empresas/:id/usuarios/:usuario/excluir' },

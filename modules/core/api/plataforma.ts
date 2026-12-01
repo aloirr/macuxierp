@@ -27,6 +27,7 @@ import {
   type DependenciasModulo,
   type EmailPrimeiroAdminResposta,
   type EmpresaPlataforma,
+  type ContasPlataforma,
   type Licenca,
   type LicencaModuloPlataforma,
   type PluginPlataforma,
@@ -60,7 +61,7 @@ import {
   type ListaFiliaisConfig,
   type ListaUsuariosConfig,
   type UsuarioConfig,
-  type UsuarioConfigComSenha,
+  type UsuarioConfigEnvioEmail,
   type UsuarioExcluido,
 } from '../contracts';
 import {
@@ -68,6 +69,7 @@ import {
   avaliarAlteracaoUsuario,
   avaliarFiliaisDoUsuario,
   avaliarPrimeiroAdmin,
+  normalizarEmailUsuario,
   avaliarRedefinirSenhaPrimeiroAdmin,
   aplicarEdicao,
   avaliarSituacaoEmpresa,
@@ -131,7 +133,12 @@ export interface RepositorioPlataforma {
   /** `empresa_filiais_listar` (0086, T-0130): as filiais não excluídas ({id, nome, padrao}), a padrão primeiro; sem CNPJ nem endereço. P0002 = 404. */
   listarFiliais(tx: Transacao, id: string): Promise<FilialConfig[]>;
   criarUsuario(tx: Transacao, p: { id: string; email: string; nome: string; perfil: string; senha_hash: string; filial_ids: readonly string[]; request_id: string }): Promise<ItemUsuarioBanco>;
-  editarUsuario(tx: Transacao, p: { id: string; usuario: string; patch: UsuarioConfigEditar; request_id: string }): Promise<ItemUsuarioBanco>;
+  /** 0110: `email_atual`, `hmac_de` e `hmac_para` só quando o patch traz `email` (RN-CORE-56); sem e-mail, NULL. */
+  editarUsuario(tx: Transacao, p: { id: string; usuario: string; patch: UsuarioConfigEditar; email_atual?: string; hmac_de?: string; hmac_para?: string; request_id: string }): Promise<ItemUsuarioBanco>;
+  /** 0110 `empresa_usuario_email`: o e-mail completo (audita `revelar_email` sem o valor); só para o HMAC de, o aviso e o envio. */
+  emailDoUsuario(tx: Transacao, p: { id: string; usuario: string }): Promise<string>;
+  /** 0110 `usuario_enviar_senha_temporaria`: grava o hash argon2id da temporária (24 h, uso único); devolve o fim da validade. */
+  enviarSenhaTemporariaUsuario(tx: Transacao, p: { id: string; usuario: string; temporaria_hash: string; request_id: string }): Promise<Date>;
   redefinirSenhaUsuario(tx: Transacao, p: { id: string; usuario: string; senha_hash: string; request_id: string }): Promise<ItemUsuarioBanco>;
   /** Inativar (reversível), Reativar e Excluir (deleted_at); no excluir, `situacao` = 'excluido'. */
   mudarSituacaoUsuario(tx: Transacao, p: { id: string; usuario: string; acao: AcaoSituacaoUsuario; request_id: string }): Promise<ItemUsuarioBanco | UsuarioExcluido>;
@@ -199,6 +206,15 @@ export const semPrefixoPortal = (r: { caminho: string }) => r.caminho.slice(PREF
 
 /** A linha da Config: o item do banco com as ações do menu (52 A), calculadas pelo domain (RN-CORE-01, RN-CORE-17). */
 const linhaUsuarioConfig = (u: ItemUsuarioBanco): UsuarioConfig => ({ ...u, acoes: acoesDoUsuario(u) });
+
+/** RN-CORE-58: a resposta de criar, redefinir e enviar a temporária não leva senha: só a linha e `email_enviado`. */
+const envioEmail = (u: ItemUsuarioBanco): UsuarioConfigEnvioEmail => ({ usuario: linhaUsuarioConfig(u), email_enviado: true });
+
+/** A porta das contas (T-0165) é da apps/api, que sempre a injeta; sem ela a rota que envia e-mail responde 503. */
+function contasOuErro(c: { contas?: ContasPlataforma }): ContasPlataforma {
+  if (!c.contas) throw erros.indisponivel('Envio de e-mail');
+  return c.contas;
+}
 
 /** Resposta de dado da empresa (ficha e contato): nunca em cache do navegador nem de proxy. */
 const semCache = <T>(corpo: T) => ({ corpo, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } });
@@ -521,26 +537,51 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
       corpo: UsuarioConfigCriar,
       async executar(c, { corpo, params }) {
         const id = idDoParam(params);
+        const contas = contasOuErro(c);
         await exigirFiliaisDoUsuario(c.tx, id, 'criar', corpo.filial_ids);
-        const { senha, senha_hash } = await senhaProvisoria();
-        const u = await repo.criarUsuario(c.tx, { id, email: corpo.email, nome: corpo.nome, perfil: corpo.perfil, senha_hash, filial_ids: corpo.filial_ids, request_id: c.request_id });
-        const resposta: UsuarioConfigComSenha = { usuario: linhaUsuarioConfig(u), senha_provisoria: senha };
-        return { status: 201, ...semCache(resposta) };
+        // RN-CORE-58: a conta nasce com um hash que ninguém conhece; a temporária (24 h) vai por e-mail no modelo boas-vindas.
+        const u = await repo.criarUsuario(c.tx, { id, email: corpo.email, nome: corpo.nome, perfil: corpo.perfil, senha_hash: await contas.hashDescartado(), filial_ids: corpo.filial_ids, request_id: c.request_id });
+        const { hash } = await contas.senhaTemporaria({ para: corpo.email, modelo: 'boas_vindas' });
+        await repo.enviarSenhaTemporariaUsuario(c.tx, { id, usuario: u.id, temporaria_hash: hash, request_id: c.request_id });
+        return { status: 201, ...semCache(envioEmail(u)) };
       },
     }),
     definirRotaPlataforma({
       metodo: ROTAS_USUARIOS_CONFIG.editar.metodo,
       caminho: semPrefixoPortal(ROTAS_USUARIOS_CONFIG.editar),
       acao: 'plataforma.usuario.editar',
+      // RN-CORE-56: com `email` no corpo, a apps/api exige a senha de quem edita (`senha_confirmacao`) antes do `executar`.
+      confirmarSenhaAoTrocarEmail: true,
       corpo: UsuarioConfigEditar,
       async executar(c, { corpo, params }) {
         const id = idDoParam(params);
         const alvo = await usuarioOuErro(c.tx, id, params);
         if (corpo.perfil) exigirOutroAdmin(alvo, { perfil: corpo.perfil });
         await exigirFiliaisDoUsuario(c.tx, id, 'editar', corpo.filial_ids);
-        return semCache(linhaUsuarioConfig(await repo.editarUsuario(c.tx, { id, usuario: alvo.id, patch: corpo, request_id: c.request_id })));
+        const { email: novo, ...resto } = corpo;
+        if (novo === undefined) return semCache(linhaUsuarioConfig(await repo.editarUsuario(c.tx, { id, usuario: alvo.id, patch: corpo, request_id: c.request_id })));
+        const contas = contasOuErro(c);
+        const atual = await repo.emailDoUsuario(c.tx, { id, usuario: alvo.id });
+        const novoNormalizado = normalizarEmailUsuario(novo);
+        if (novoNormalizado === normalizarEmailUsuario(atual)) {
+          // O mesmo e-mail não é troca: nada de HMAC, de aviso nem de auditoria de e-mail.
+          if (Object.keys(resto).length === 0) return semCache(linhaUsuarioConfig(alvo));
+          return semCache(linhaUsuarioConfig(await repo.editarUsuario(c.tx, { id, usuario: alvo.id, patch: resto, request_id: c.request_id })));
+        }
+        const u = await repo.editarUsuario(c.tx, {
+          id,
+          usuario: alvo.id,
+          patch: { ...resto, email: novoNormalizado },
+          email_atual: atual,
+          hmac_de: contas.hmacEmail(atual),
+          hmac_para: contas.hmacEmail(novoNormalizado),
+          request_id: c.request_id,
+        });
+        contas.avisarEmailAlterado(atual); // ao e-mail ANTIGO, sem citar o novo; sai depois do COMMIT
+        return semCache(linhaUsuarioConfig(u));
       },
     }),
+    // RN-CORE-58: redefinir mata a senha atual (hash descartado) e manda a temporária por e-mail; ninguém vê a senha.
     definirRotaPlataforma({
       metodo: ROTAS_USUARIOS_CONFIG.redefinirSenha.metodo,
       caminho: semPrefixoPortal(ROTAS_USUARIOS_CONFIG.redefinirSenha),
@@ -548,10 +589,29 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
       idempotencia: 'obrigatoria',
       async executar(c, { params }) {
         const id = idDoParam(params);
-        const { senha, senha_hash } = await senhaProvisoria();
-        const u = await repo.redefinirSenhaUsuario(c.tx, { id, usuario: uuidDaRota(params, 'usuario'), senha_hash, request_id: c.request_id });
-        const resposta: UsuarioConfigComSenha = { usuario: linhaUsuarioConfig(u), senha_provisoria: senha };
-        return semCache(resposta);
+        const contas = contasOuErro(c);
+        const usuario = uuidDaRota(params, 'usuario');
+        const para = await repo.emailDoUsuario(c.tx, { id, usuario });
+        const { hash } = await contas.senhaTemporaria({ alvo_id: usuario, para, modelo: 'senha_temporaria_equipe' });
+        const u = await repo.redefinirSenhaUsuario(c.tx, { id, usuario, senha_hash: await contas.hashDescartado(), request_id: c.request_id });
+        await repo.enviarSenhaTemporariaUsuario(c.tx, { id, usuario, temporaria_hash: hash, request_id: c.request_id });
+        return semCache(envioEmail(u));
+      },
+    }),
+    // RN-CORE-57: a temporária de 24 h, uso único, em paralelo à senha atual (que segue valendo); sem idempotência de chave:
+    // o limite de 1 a cada 60 s por alvo (429) é o que segura o clique duplo.
+    definirRotaPlataforma({
+      metodo: ROTAS_USUARIOS_CONFIG.enviarSenhaTemporaria.metodo,
+      caminho: semPrefixoPortal(ROTAS_USUARIOS_CONFIG.enviarSenhaTemporaria),
+      acao: 'plataforma.usuario.editar',
+      async executar(c, { params }) {
+        const id = idDoParam(params);
+        const contas = contasOuErro(c);
+        const alvo = await usuarioOuErro(c.tx, id, params);
+        const para = await repo.emailDoUsuario(c.tx, { id, usuario: alvo.id });
+        const { hash } = await contas.senhaTemporaria({ alvo_id: alvo.id, para, modelo: 'senha_temporaria_equipe' });
+        await repo.enviarSenhaTemporariaUsuario(c.tx, { id, usuario: alvo.id, temporaria_hash: hash, request_id: c.request_id });
+        return semCache(envioEmail(alvo));
       },
     }),
     rotaSituacaoUsuario('inativar'),

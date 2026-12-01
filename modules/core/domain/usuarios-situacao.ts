@@ -17,7 +17,7 @@ export function situacaoDoUsuario(u: { ativo: boolean; bloqueado_ate: Date | nul
  * administrador ativo o Excluir some; o Inativar fica no menu e a API recusa (MXU01, 422), com a etiqueta (46 A) na linha.
  */
 export function acoesDoUsuario(u: { situacao: SituacaoUsuario; ultimo_admin_ativo: boolean }): AcaoUsuario[] {
-  const acoes: AcaoUsuario[] = u.situacao === 'inativo' ? ['editar', 'reativar'] : ['editar', 'redefinir_senha', 'inativar'];
+  const acoes: AcaoUsuario[] = u.situacao === 'inativo' ? ['editar', 'reativar'] : ['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar'];
   if (!u.ultimo_admin_ativo) acoes.push('excluir');
   return acoes;
 }

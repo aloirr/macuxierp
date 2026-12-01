@@ -289,8 +289,21 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     ]);
   }
 
-  editarUsuario(tx: Transacao, p: { id: string; usuario: string; patch: UsuarioConfigEditar; request_id: string }): Promise<ItemUsuarioBanco> {
-    return usuario(tx, 'SELECT plataforma.empresa_usuario_editar($1::uuid, $2::uuid, $3::jsonb, $4) u', [p.id, p.usuario, JSON.stringify(p.patch), p.request_id]);
+  editarUsuario(tx: Transacao, p: { id: string; usuario: string; patch: UsuarioConfigEditar; email_atual?: string; hmac_de?: string; hmac_para?: string; request_id: string }): Promise<ItemUsuarioBanco> {
+    // 0110: a de 7 argumentos; sem troca de e-mail os três vão NULL (o banco só os exige com `email` no patch).
+    return usuario(tx, 'SELECT plataforma.empresa_usuario_editar($1::uuid, $2::uuid, $3::jsonb, $4, $5, $6, $7) u', [
+      p.id, p.usuario, JSON.stringify(p.patch), p.email_atual ?? null, p.hmac_de ?? null, p.hmac_para ?? null, p.request_id,
+    ]);
+  }
+
+  emailDoUsuario(tx: Transacao, p: { id: string; usuario: string }): Promise<string> {
+    return comErrosDeUsuario(async () => (await primeiraLinha<{ e: string }>(tx, 'SELECT plataforma.empresa_usuario_email($1::uuid, $2::uuid) e', [p.id, p.usuario])).e);
+  }
+
+  enviarSenhaTemporariaUsuario(tx: Transacao, p: { id: string; usuario: string; temporaria_hash: string; request_id: string }): Promise<Date> {
+    return comErrosDeUsuario(async () =>
+      (await primeiraLinha<{ e: Date }>(tx, 'SELECT plataforma.usuario_enviar_senha_temporaria($1::uuid, $2::uuid, $3, $4) e', [p.id, p.usuario, p.temporaria_hash, p.request_id])).e,
+    );
   }
 
   redefinirSenhaUsuario(tx: Transacao, p: { id: string; usuario: string; senha_hash: string; request_id: string }): Promise<ItemUsuarioBanco> {

@@ -15,14 +15,14 @@ describe('RN-CORE-17: situação do usuário', () => {
 
 describe('RN-CORE-01 e RN-CORE-17: ações do menu "Ações ▾" (52 A)', () => {
   it('ativo e bloqueado: Editar, Redefinir senha, Inativar e Excluir', () => {
-    expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: false })).toEqual(['editar', 'redefinir_senha', 'inativar', 'excluir']);
-    expect(acoesDoUsuario({ situacao: 'bloqueado', ultimo_admin_ativo: false })).toEqual(['editar', 'redefinir_senha', 'inativar', 'excluir']);
+    expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: false })).toEqual(['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar', 'excluir']);
+    expect(acoesDoUsuario({ situacao: 'bloqueado', ultimo_admin_ativo: false })).toEqual(['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar', 'excluir']);
   });
   it('inativo: Editar, Reativar e Excluir (Inativar é reversível)', () => {
     expect(acoesDoUsuario({ situacao: 'inativo', ultimo_admin_ativo: false })).toEqual(['editar', 'reativar', 'excluir']);
   });
   it('último administrador ativo: o Excluir some do menu; o Inativar fica e a API recusa', () => {
-    expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: true })).toEqual(['editar', 'redefinir_senha', 'inativar']);
+    expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: true })).toEqual(['editar', 'enviar_senha_temporaria', 'redefinir_senha', 'inativar']);
   });
 });
 
