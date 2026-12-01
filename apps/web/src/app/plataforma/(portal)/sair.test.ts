@@ -21,7 +21,8 @@ vi.mock('@/lib/config/api', () => ({
 import { GET as encerrar } from '../sessao/encerrar/route';
 import { sairConfigAcao } from './sair';
 import { ROTA_LOGIN } from '@/lib/rota-login';
-import { TopoPlataforma } from './topo-plataforma';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 beforeEach(() => Object.assign(estado, { cookie: 'tok', apagados: [], chamadas: [] }));
 
@@ -32,10 +33,10 @@ describe('Sair é POST (server action), nunca GET', () => {
     expect(estado.apagados).toEqual([{ name: 'mx_config', path: '/plataforma' }]);
   });
   it('o topo liga o Sair do botão do usuário à ação de servidor (sem link)', () => {
-    const el = TopoPlataforma({ nome: 'Operadora' });
-    const json = JSON.stringify(el, (_, v) => (typeof v === 'function' ? `fn:${v.name}` : v));
-    expect(json).toContain('"sair":"fn:sairConfigAcao"');
-    expect(json).not.toContain('sessao/encerrar');
+    // T-0159: o cabeçalho é o da casca única; no portal o "Sair" do usuário é a ação de servidor do portal.
+    const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
+    expect(casca).toContain('sair={sairConfigAcao}');
+    expect(casca).not.toContain('sessao/encerrar');
   });
 });
 

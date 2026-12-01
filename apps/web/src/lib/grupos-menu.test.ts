@@ -16,7 +16,12 @@ describe('TST-0013: menu lateral em ordem alfabética (pt-BR)', () => {
       for (const acessoConfig of [false, true]) {
         const g = grupos(perfil, acessoConfig);
         expect(g.map((x) => x.nome), `${perfil} grupos`).toEqual(alfabetica(g.map((x) => x.nome)));
-        for (const x of g) expect(x.itens.map((i) => i.rotulo), `${perfil} ${x.nome}`).toEqual(alfabetica(x.itens.map((i) => i.rotulo)));
+        for (const x of g) {
+          // Plataforma: a ordem alfabética vale para as entradas (itens e o subgrupo "Equipe Macuxi") e, dentro do subgrupo, para os itens.
+          const nomes = x.entradas ? x.entradas.map((e) => e.rotulo) : x.itens.map((i) => i.rotulo);
+          expect(nomes, `${perfil} ${x.nome}`).toEqual(alfabetica(nomes));
+          for (const e of x.entradas ?? []) if (e.tipo === 'sub') expect(e.itens.map((i) => i.rotulo)).toEqual(alfabetica(e.itens.map((i) => i.rotulo)));
+        }
       }
     }
   });

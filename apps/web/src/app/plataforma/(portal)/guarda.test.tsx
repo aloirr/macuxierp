@@ -41,6 +41,18 @@ describe('guarda do grupo /config (layout)', () => {
     estado.falha = new ConfigNaoAutenticado();
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
+  it('token do portal vencido com a sessão do BKO viva: a casca abre com o aviso "Entrar de novo" (POST), sem redirecionar (T-0159)', async () => {
+    estado.jar = { mx_config: 'velho', mx_refresh: 'r' };
+    estado.falha = new ConfigNaoAutenticado();
+    const el = (await abrir()) as { type: unknown; props: { children: { type: { name: string } } } };
+    expect(el.props.children.type.name).toBe('SessaoVencida');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { VisaoSessaoVencida } = await import('./sessao-vencida');
+    const h = renderToStaticMarkup(<VisaoSessaoVencida acao={() => undefined} />);
+    expect(h).toContain('Entrar de novo');
+    expect(h).toContain('type="submit"');
+    expect(h).toContain('name="destino" value="empresas"');
+  });
   it('senha provisória do operador ainda não trocada: só a tela de troca', async () => {
     estado.jar = { mx_config: 'tok' };
     estado.eu = { ...EU, deve_trocar_senha: true };

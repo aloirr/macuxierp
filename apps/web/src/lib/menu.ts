@@ -1,5 +1,6 @@
 import type { EuResposta, ManifestoModulo, ModuloId, Perfil } from '@macuxierp/platform-sdk';
 import { casarRota, paginasDoMenu, paginaVisivel, type PaginaRegistrada, PAGINAS_REGISTRADAS, ROTAS_SEM_TELA } from './paginas';
+import { BASE_PLATAFORMA } from './plataforma-menu';
 
 export interface ItemMenu {
   rotulo: string;
@@ -88,4 +89,17 @@ export function hrefAtivo(atual: string, hrefs: readonly string[]): string | und
     if (h === '/' ? caminho === '/' : caminho === h || caminho.startsWith(`${h}/`)) if (!melhor || h.length > melhor.length) melhor = h;
   }
   return melhor;
+}
+
+/**
+ * Item ativo do menu único: UM cálculo só, usado pelo NavLateral e pela trilha (T-0159; exatamente um `aria-current` por rota).
+ * A raiz do portal ("Empresas", `/plataforma`) vale só para ela mesma e para `/plataforma/empresas/*`: o prefixo não marca "Empresas" em Meu perfil e afins.
+ */
+export function ativoDoMenu(atual: string, hrefs: readonly string[]): string | undefined {
+  const c = atual.split('?')[0]?.split('#')[0] ?? atual;
+  if (hrefs.includes(BASE_PLATAFORMA)) {
+    if (c === BASE_PLATAFORMA || c === `${BASE_PLATAFORMA}/empresas` || c.startsWith(`${BASE_PLATAFORMA}/empresas/`)) return BASE_PLATAFORMA;
+    return hrefAtivo(c, hrefs.filter((h) => h !== BASE_PLATAFORMA));
+  }
+  return hrefAtivo(c, hrefs);
 }

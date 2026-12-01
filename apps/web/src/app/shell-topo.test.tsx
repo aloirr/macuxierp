@@ -51,15 +51,27 @@ describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
     expect(css).toMatch(/\.menu-usuario \.identidade > span \{[^}]*text-overflow: ellipsis/);
     expect(css).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
-  it('o meio do topo não repete o nome da empresa: traz a data e a hora e a trilha', async () => {
+  it('o meio do topo não repete o nome da empresa: traz só a data e a hora; a trilha desceu para o conteúdo (T-0159, S4)', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
     expect(h).not.toContain('nome-topo');
     const meio = /<div class="topo-contexto">.*?<\/div>/.exec(h)?.[0] ?? '';
     expect(meio).not.toContain('Empresa de Demonstração');
     expect(meio).toContain('Segunda, 30 de novembro de 2026 - 14:47');
     expect(meio).toContain('Seg., 30 nov. 2026 - 14:47');
-    expect(meio).toContain('<nav class="trilha-tela" aria-label="Você está em">');
-    expect(meio).toContain('<span aria-current="page">Início</span>');
+    expect(meio).not.toContain('trilha-tela');
+    expect(/<main id="conteudo"[^>]*>(?:<nav class="trilha-tela" aria-label="Você está em">)/.test(h)).toBe(true);
+    expect(h).toContain('<span aria-current="page">Início</span>');
+  });
+  it('o selo "Plataforma" só aparece nas telas do portal, na mesma casca e sem trocar a cor do cabeçalho (T-0159)', async () => {
+    ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
+    const bko = renderToStaticMarkup(await Casca({ children: null }));
+    expect(bko).not.toContain('>Plataforma<');
+    const portal = renderToStaticMarkup(await (Casca as unknown as (p: { children: null; portal: { nome: string; filtro: object } }) => Promise<React.ReactElement>)({ children: null, portal: { nome: 'Operadora', filtro: {} } }));
+    expect(portal).toContain('>Plataforma<');
+    expect(portal).toContain('class="topo topo-bko mx-fundo-escuro"'); // a mesma barra do BKO
+    expect(portal).toContain('casca-plataforma');
+    expect(portal).toContain('Operadora');
+    expect(portal.match(/aria-label="Ir para o Início"/g)).toHaveLength(1); // o do cabeçalho (celular); o do topo do menu é do NavLateral (mock aqui)
   });
   it('o perfil leva nome, empresa e função, sem e-mail', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);

@@ -2,14 +2,14 @@ import type { ModuloId, Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu, ItemMenu } from './menu';
 import { PAGINAS_REGISTRADAS, paginaDaRota, paginaVisivel, type PaginaRegistrada } from './paginas';
 import { PERFIL_DOS_PARAMETROS, SECOES_PARAMETROS, rotaParametros } from './parametros';
-import { CHAVES_DESTINO_PLATAFORMA, DESTINOS_PLATAFORMA } from './plataforma-menu';
+import { entradasPlataforma, folhasPlataforma, type EntradaPlataforma, type FiltroPlataforma } from './config/menu-config';
 import { compararTexto, ordenarPorRotulo } from './ordem';
 import { ROTA_LICENCAS, paraPublica } from './rotas-bko';
 
 /**
  * Grupos do menu lateral único do BKO (T-0152, SIM-MENU aprovada), em ordem alfabética (pt-BR, TST-0013); o "Início" fica fixo acima deles.
- * "Plataforma" (só o time Macuxi, `acesso_config`) vem por último e só quando o `agruparMenu` recebe `acessoConfig`: o NavLateral
- * desenha os itens dela como botões (POST), e a trilha lê o mesmo grupo (Plataforma › item). O grupo "Conta" e o item "Configuração" saíram.
+ * "Plataforma" (só o time Macuxi, `acesso_config`) entra na ordem alfabética e só quando o `agruparMenu` recebe `acessoConfig`: a árvore dela
+ * é de `lib/config/menu-config.ts` (T-0159); o NavLateral desenha botões (POST) no BKO e links no portal, e a trilha lê o mesmo grupo.
  */
 export const GRUPOS_MENU = ['cadastros', 'vendas', 'faturamento', 'empresa', 'parametros', 'acesso', 'plataforma'] as const;
 export type GrupoMenuId = (typeof GRUPOS_MENU)[number];
@@ -53,15 +53,19 @@ const ITENS_DE_CONTA: readonly { rotulo: string; modulo: ModuloId; rota: string 
 export interface GrupoVisual {
   id: GrupoMenuId;
   nome: string;
+  /** Folhas do grupo, na ordem do menu (o ativo e a trilha leem esta lista). */
   itens: ItemMenu[];
+  /** Só na Plataforma: itens e subgrupo (Equipe Macuxi) como se desenham. */
+  entradas?: EntradaPlataforma[];
 }
 
 /**
  * Junta os módulos do menu (já filtrado por licença e perfil, `montarMenu`) nos grupos visuais; grupo sem item não existe. Todo item fica dentro de
  * um grupo e o `href` é o que o cliente vê (`/acesso/usuarios`, não `/core/usuarios`). Item só com perfil e licença do módulo (RN-CORE-02); a API revalida.
  * `acessoConfig` (`EuResposta.acesso_config === true`) acrescenta o grupo Plataforma, com os destinos de `/plataforma/*`; sem ele, o grupo não existe.
+ * No portal vai o filtro (permissões e perfil da plataforma) no lugar do `true`.
  */
-export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS, acessoConfig = false): GrupoVisual[] {
+export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS, acessoConfig: boolean | FiltroPlataforma = false): GrupoVisual[] {
   const noMenu = (m: ModuloId) => menu.some((g) => g.modulo === m);
   const deConta = (rotulo: string): ItemMenu[] =>
     ITENS_DE_CONTA.filter((i) => i.rotulo === rotulo && noMenu(i.modulo)).flatMap((i) => {
@@ -74,8 +78,9 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
   const itens: Record<GrupoMenuId, ItemMenu[]> = {
     cadastros: [], vendas: [], faturamento: [],
     empresa, parametros, acesso: [...deConta('Usuários'), ...deConta('Auditoria')],
-    plataforma: acessoConfig ? CHAVES_DESTINO_PLATAFORMA.map((c) => ({ rotulo: DESTINOS_PLATAFORMA[c].rotulo, href: DESTINOS_PLATAFORMA[c].rota })) : [],
+    plataforma: [],
   };
+  const entradas = acessoConfig === false ? [] : entradasPlataforma(acessoConfig === true ? undefined : acessoConfig);
   for (const g of menu) {
     const grupo = GRUPO_DO_MODULO[g.modulo];
     if (!grupo) continue;
@@ -86,7 +91,9 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
     }
   }
   // TST-0013: grupos e itens em ordem alfabética (pt-BR); o "Início" é fixo no topo e fica fora dos grupos.
-  return GRUPOS_MENU.map((id) => ({ id, nome: NOMES_GRUPOS_MENU[id], itens: ordenarPorRotulo(itens[id]) }))
+  return GRUPOS_MENU.map((id): GrupoVisual => id === 'plataforma'
+    ? { id, nome: NOMES_GRUPOS_MENU[id], itens: folhasPlataforma(entradas).map((f) => ({ rotulo: f.rotulo, href: f.href })), entradas }
+    : { id, nome: NOMES_GRUPOS_MENU[id], itens: ordenarPorRotulo(itens[id]) })
     .filter((g) => g.itens.length > 0)
     .sort((a, b) => compararTexto(a.nome, b.nome));
 }

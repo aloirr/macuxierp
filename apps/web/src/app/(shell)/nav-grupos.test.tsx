@@ -59,14 +59,61 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(com).not.toContain('<p>');
     expect(html(TODOS, '/')).not.toContain('conta-menu');
   });
-  it('Plataforma (acesso_config): o grupo sai do agruparMenu, mas o NavLateral o desenha uma vez só, com botões (POST) em vez de links', () => {
+  const comPlataforma = (filtro: Parameters<typeof agruparMenu>[3] = true) => agruparMenu(montarMenu(TODOS, MANIFESTOS, 'administrador'), 'administrador', undefined, filtro);
+  it('Plataforma no BKO (acesso_config): uma vez só, em ordem alfabética entre Parâmetros e Vendas, só com botões POST (nenhum link /plataforma) e só a chave da lista fechada', () => {
     rota = '/';
-    const grupos = agruparMenu(montarMenu(TODOS, MANIFESTOS, 'administrador'), 'administrador', undefined, true);
-    expect(grupos.map((g) => g.nome)).toContain('Plataforma');
-    const h = renderToStaticMarkup(<NavLateral grupos={grupos} acessoConfig />);
+    const grupos = comPlataforma();
+    expect(grupos.map((g) => g.nome)).toEqual(['Acesso', 'Cadastros', 'Empresa', 'Faturamento', 'Parâmetros', 'Plataforma', 'Vendas']);
+    const h = renderToStaticMarkup(<NavLateral grupos={grupos} modo="bko" />);
     expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
     expect(h).not.toContain('href="/plataforma');
-    expect(h.match(/<button class="item-menu"/g)).toHaveLength(4);
+    expect(h.match(/<button class="item-menu"/g)).toHaveLength(5);
+    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['empresas', 'auditoria', 'usuarios', 'integracao', 'notificacoes']);
+    expect(h).toContain('<span>Equipe Macuxi</span>');
+    expect(h).not.toMatch(/Macuxi FDV|Macuxi ERP/);
+  });
+  it('sem acesso_config não há grupo Plataforma', () => {
+    rota = '/';
+    const h = renderToStaticMarkup(<NavLateral grupos={comPlataforma(false)} />);
+    expect(h).not.toContain('Plataforma');
+    expect(h).not.toContain('Equipe Macuxi');
+  });
+  it('Plataforma no portal: links na mesma casca (sem botão POST), grupo e subgrupo abertos no item atual e exatamente um aria-current', () => {
+    rota = '/plataforma/acesso/auditoria';
+    const h = renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />);
+    expect(h).not.toContain('name="destino"');
+    expect(h).toMatch(/<a aria-current="page" href="\/plataforma\/acesso\/auditoria">Auditoria<\/a>/);
+    expect(h.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(abertos(h)).toEqual(['Plataforma', 'Equipe Macuxi']);
+    for (const href of ['/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes/fdv', '/plataforma/notificacoes']) {
+      rota = href;
+      expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />).match(/aria-current="page"/g), href).toHaveLength(1);
+    }
+    rota = '/plataforma/perfil'; // tela sem item: nenhum ativo
+    expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />)).not.toContain('aria-current');
+  });
+  it('exatamente um aria-current por rota do menu do BKO (Início incluso)', () => {
+    for (const r of ['/', '/cadastros/produtos', '/acesso/usuarios', '/acesso/usuarios/novo', '/empresa/licencas', '/parametros/geral']) {
+      expect(html(TODOS, r).match(/aria-current="page"/g), r).toHaveLength(1);
+    }
+  });
+  it('o logo do topo (Início) é link para "/" com aria-label e a linha da empresa embaixo', async () => {
+    const { LogoInicio } = await import('./logo-inicio');
+    const h = renderToStaticMarkup(<LogoInicio empresa="Distribuidora Exemplo Ltda" />);
+    expect(h).toMatch(/<a [^>]*href="\/"/);
+    expect(h).toContain('aria-label="Ir para o Início"');
+    expect(h).toMatch(/<img[^>]*alt="Macuxi ERP"/);
+    expect(h.indexOf('<img')).toBeLessThan(h.indexOf('Distribuidora Exemplo Ltda'));
+    rota = '/';
+    const nav = renderToStaticMarkup(<NavLateral grupos={[]} topo={<LogoInicio empresa="Distribuidora Exemplo Ltda" />} />);
+    expect(nav.indexOf('logo-inicio')).toBeLessThan(nav.indexOf('Início</a>'));
+  });
+  it('hover diferente da pílula do ativo e foco visível no logo (CSS)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
+    expect(css).toMatch(/\.lateral a:hover, \.lateral button\.item-menu:hover:not\(:disabled\) \{ background: var\(--menu-hover\); text-decoration: underline;/);
+    expect(css).toMatch(/--menu-hover: color-mix\(in srgb, var\(--mx-cor-grafite-menu\) 45%, transparent\)/);
+    expect(css).toMatch(/\.logo-inicio:focus-visible \{ outline:/);
   });
   it('item sem licença some, e grupo sem item também (RN-CORE-02)', () => {
     const sem = TODOS.filter((m) => m.id !== 'fiscal' && m.id !== 'pedido' && m.id !== 'integracao-fdv');
