@@ -5,7 +5,7 @@
 import { formatarValorCentavos, interpretarCentavos } from '@macuxierp/platform-sdk/formatar';
 import { dividirArredondando } from '@macuxierp/platform-sdk/dinheiro';
 import { ModalidadeFrete, PedidoManualEntrada } from '../contracts';
-import { calcularAjustePedido } from '../domain/ajuste';
+import { calcularAjustePedido, precoDaTabelaDoBase } from '../domain/ajuste';
 import { itensValidosDoFormulario, totalDoFormulario, type LinhaItemFormulario } from './formulario';
 import { VAZIO, reais } from './numeros';
 
@@ -92,7 +92,12 @@ export interface LinhaDoResumo {
 }
 
 /** Pontos-base com sinal e o "%": 200 → "+2,00%". */
-export const textoFinanceiro = (bp: number): string => (bp === 0 ? VAZIO : `${bp > 0 ? '+' : ''}${formatarValorCentavos(bp)}%`);
+export const textoFinanceiro = (bp: number, centavos?: number): string => {
+  if (bp === 0) return VAZIO;
+  const pct = `${bp > 0 ? '+' : ''}${formatarValorCentavos(bp)}%`;
+  if (centavos === undefined) return pct;
+  return `${pct} · ${centavos < 0 ? '−' : '+'}${reais(Math.abs(centavos))}`;
+};
 
 /** valor × bp ÷ divisor (10 000 por padrão), meio para cima, como o domain (Manual da NF-e). */
 const sobre = (valor: number, bp: number, divisor = 10_000): number => Number(dividirArredondando(BigInt(valor) * BigInt(bp), BigInt(divisor)));
@@ -109,12 +114,13 @@ export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: Aj
   const lido = ajusteDoTexto(ajuste);
   const cab = lido.ok ? lido.ajuste : AJUSTE_ZERO;
   const calculo = calcularAjustePedido(
-    itensValidosDoFormulario(itens).map((i, n) => ({ ...i, sequencia: n + 1, preco_tabela_centavos: null })),
+    itensValidosDoFormulario(itens).map((i, n) => ({ ...i, sequencia: n + 1, preco_tabela_centavos: precoDaTabelaDoBase(i.preco_unitario_centavos, financeiroBp) })),
     { ...cab, financeiro_pct_bp: 0 },
   );
   const erro = !lido.ok ? 'Confira o desconto e o acréscimo.' : calculo.ok ? null : (calculo.violacoes[0]?.mensagem ?? 'Ajuste incoerente.');
   const desconto = calculo.ok ? calculo.total.desconto_cabecalho_centavos : 0;
   const acrescimo = calculo.ok ? calculo.total.acrescimo_cabecalho_centavos : 0;
+  const financeiro = calculo.ok ? calculo.total.financeiro_info_centavos : 0;
   const total = calculo.ok && !erro ? calculo.total.total_centavos : subtotal;
   return {
     erro,
@@ -123,7 +129,7 @@ export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: Aj
       { rotulo: 'Itens', valor: reais(subtotal), tipo: 'normal' },
       { rotulo: comPercentual('Desconto', desconto, subtotal), valor: desconto > 0 ? `−\u00a0${reais(desconto)}` : reais(0), tipo: 'normal' },
       { rotulo: comPercentual('Acréscimo', acrescimo, subtotal), valor: reais(acrescimo), tipo: 'normal' },
-      { rotulo: 'Financeiro', valor: textoFinanceiro(financeiroBp), tipo: 'informativo' },
+      { rotulo: 'Financeiro', valor: textoFinanceiro(financeiroBp, financeiro), tipo: 'informativo' },
       { rotulo: 'Total', valor: reais(total), tipo: 'total' },
     ],
   };
