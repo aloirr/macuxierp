@@ -39,3 +39,4 @@
 2026-11-30 — T-0154 — tarefa criada, quadro e textos legais do ERP em docs/legal (cópia literal do FDV T-0220)
 2026-11-30 — T-0155, T-0156, T-0157, T-0159 e T-0160 — lote da v0.3.39 (sino, datas, Produtos, tabela de preço, colunas próprias, ordem alfabética, Códigos fiscais, logo 32 px, regras ENXUTO e Ações) e desenho e simulação do menu único/padrão (v0.3.40)
 2026-11-30 — T-0158 — pedido com os campos do FDV: 16 PRs no main, corretor (2 🔴 corrigidos) e revisão sem 🔴; RN-PED-09 a 11 e RN-CAD-23 em docs/produto/03; entra na v0.3.39 ("V39 sim")
+2026-12-01 — T-0159 — v0.3.40: inventário do A2, donos em paralelo (ADR §2-A, menu padrão, menu, A2, guarda do Ações); TST-0016 registrada com os critérios 8 a 10 para a v0.3.41
