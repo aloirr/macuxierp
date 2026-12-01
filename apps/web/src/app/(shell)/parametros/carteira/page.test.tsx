@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ perfil: 'administrador' as string, modulos: [{ id: 'core' }, { id: 'cadastros' }] as { id: string }[] }));
 class NaoEncontrado extends Error {}
-vi.mock('next/navigation', () => ({ notFound: () => { throw new NaoEncontrado('404'); } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), notFound: () => { throw new NaoEncontrado('404'); } }));
 vi.mock('@/lib/acoes-cliente', () => ({
   lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(),
 }));

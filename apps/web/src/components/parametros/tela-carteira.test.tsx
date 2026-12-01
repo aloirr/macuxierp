@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClienteDaCarteira, MovimentoCarteira } from '@macuxierp/cadastros/contracts';
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/acoes-cliente', () => ({
   lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(), ler: vi.fn(), escrever: vi.fn(),
 }));
@@ -52,10 +53,10 @@ describe('T-0152 PR 10b: Parâmetros › Carteira', () => {
     expect(h).toMatch(/<th[^>]*>Código<\/th>/);
   });
 
-  it('cada linha tem Editar (link para o cliente) e Ações ▾ com o nome da linha', () => {
+  it('cada linha tem Editar à vista (principal do Ações ▾) e Ações ▾ com o nome da linha', () => {
     const h = html();
-    expect(h.match(/>Editar<\/a>/g)).toHaveLength(4);
-    expect(h).toContain(`href="/cadastros/clientes?editar=${clientes[0]!.id}"`);
+    expect(h.match(/>Editar<\/button>/g)).toHaveLength(4);
+    expect(h).not.toContain('class="mx-botao-secundario" href=');
     expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(4);
     expect(h).toContain('aria-label="Ações de Mercadinho Boa Esperança"');
   });
@@ -69,7 +70,7 @@ describe('T-0152 PR 10b: Parâmetros › Carteira', () => {
     expect(h.indexOf('</table>')).toBeLessThan(h.indexOf('barra-carteira'));
     // fora da barra só os botões das linhas (Ações ▾) e o X do vendedor; nenhum botão solto no cabeçalho do bloco
     const antes = h.slice(0, h.indexOf('class="rodape-bloco'));
-    expect(botoes(antes).filter((b) => b !== 'Ações' && b !== '×')).toEqual([]);
+    expect(botoes(antes).filter((b) => b !== 'Ações' && b !== 'Editar' && b !== '×')).toEqual([]);
   });
 
   it('sem nada marcado, os botões de seleção ficam desabilitados e o Acrescentar continua ativo; com marca, ativos', () => {
@@ -93,7 +94,7 @@ describe('T-0152 PR 10b: Parâmetros › Carteira', () => {
     expect(h).not.toContain('barra-carteira');
     expect(h).toContain('Mercadinho Boa Esperança');
     expect(h).toContain('4 de 14');
-    expect(h.match(/>Editar<\/a>/g)).toHaveLength(4);
+    expect(h.match(/>Editar<\/button>/g)).toHaveLength(4);
   });
 
   it('sem permissão de editar cliente, a linha não mostra Editar', () => {

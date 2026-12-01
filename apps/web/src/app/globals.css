@@ -143,6 +143,9 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */
 .cabeca-acoes-so-leitor th:last-child { font-size: 0; }
+/* Logs (portal e integração): o cabeçalho "Ações" aparece, à direita como na Carteira; no celular a coluna sobe para a 2ª (corrigirEmSegundo). */
+.acoes-direita th:last-child, .acoes-direita td:last-child { text-align: right; }
+.acoes-direita-2a th:nth-child(2), .acoes-direita-2a td:nth-child(2) { text-align: right; }
 .entrada[aria-invalid="true"], .campo input[aria-invalid="true"] { border-color: var(--mx-cor-erro-texto); }
 .itens-parcial .entrada { width: 7rem; text-align: right; }
 .itens-parcial td, .itens-parcial th { padding: 6px 8px; }
@@ -723,7 +726,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .carteira-faixa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; padding: 8px 16px; background: var(--mx-cor-nevoa); border-top: 1px solid var(--mx-cor-borda-tabela); font-size: var(--mx-tamanho-texto); }
 .painel-carteira-clientes .col-marca { width: 40px; padding-right: 0; }
 .painel-carteira-clientes .col-acoes { text-align: right; }
-.painel-carteira-clientes .acoes-linha { display: inline-flex; align-items: center; gap: 8px; }
 .painel-carteira-clientes tr.linha-marcada td { background: var(--mx-cor-nevoa); }
 .painel-carteira-historico .col-numero { text-align: right; }
 .carteira-mais { margin: 0; padding: 8px 16px; }
