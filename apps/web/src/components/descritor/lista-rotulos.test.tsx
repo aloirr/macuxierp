@@ -41,18 +41,17 @@ describe('lista de estoque: coluna Produto', () => {
     expect(porId[0]).toContain('ids=');
     expect(porId[0]).not.toContain('limite=200'); // nunca a lista inteira de produtos
   });
-  it('o filtro de produto é uma busca com sugestões (combobox + campo oculto), não um select de 200', async () => {
+  it('v0.3.40: um filtro só, "Buscar produto ou filial", ao lado da Filial; o filtro de produto não desenha campo', async () => {
     const h = await render();
-    expect(h).toContain('role="combobox"');
-    expect(h).toContain('aria-label="Produto"');
-    expect(h).toContain('<input type="hidden" name="produto_id" value=""/>');
-    expect(h).not.toMatch(/<select name="produto_id"/);
+    expect(h).toContain('placeholder="Buscar produto ou filial"');
+    expect(h).not.toContain('aria-label="Produto"');
+    expect(h).not.toContain('name="produto_id"');
     expect(h).toMatch(/<select name="filial_id"/); // filial é lista curta
   });
-  it('filtro aplicado mostra o nome do produto escolhido no campo, não o UUID', async () => {
+  it('link com produto_id: a coluna segue mostrando o nome do produto, não o UUID', async () => {
     const h = await render(`produto_id=${uid(250)}`);
-    expect(h).toContain('value="P250 · Água 500 ml"');
-    expect(h).toContain(`<input type="hidden" name="produto_id" value="${uid(250)}"/>`);
+    expect(h).toContain('Água 500 ml');
+    expect(h).not.toContain(uid(250));
   });
   it('consulta por id que falhou: "Não foi possível carregar o nome" em vez de afirmar remoção', async () => {
     estado.falha = true;

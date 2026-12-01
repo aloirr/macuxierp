@@ -75,7 +75,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   // RD-2383: coluna sem nenhum valor nem selo nas linhas (ex.: pendências, selo) não ocupa lugar; sem linhas, todas ficam.
   const textos = pagina.itens.map((l) => ({ t: tela.linha(l as Record<string, unknown>, fuso), s: tela.selos?.(l as Record<string, unknown>, fuso) }));
   const colunas = textos.length === 0 ? todasColunas : todasColunas.filter((c) => textos.some((x) => (x.t[c.id] ?? '') !== '' || (x.s?.[c.id]?.length ?? 0) > 0));
-  const largura = colunasDosFiltros([...(tela.pagina.busca ? [{ tipo: 'busca' as const }] : []), ...tela.filtrosTela.map((f) => ({ tipo: f.tipo, chave: f.chave, ...(f.colunas ? { colunas: f.colunas } : {}) }))]);
+  const largura = colunasDosFiltros([...(tela.pagina.busca ? [{ tipo: 'busca' as const, ...(tela.colunasBusca ? { colunas: tela.colunasBusca } : {}) }] : []), ...tela.filtrosTela.filter((f) => !f.oculto).map((f) => ({ tipo: f.tipo, chave: f.chave, ...(f.colunas ? { colunas: f.colunas } : {}) }))]);
   const col = (n: number) => `campo filtro-col-${largura[n] ?? 4}`;
   const rotulos = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDeOpcoes(opcoes[i] ?? [])] as const] : [])));
   /** Filtro de cadastro por chave: a coluna de mesmo id mostra o nome do cadastro (UUID sem nome vira "removido", nunca o UUID). */
@@ -109,8 +109,8 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
         {tela.pagina.busca && (
           <label className={col(0)}><span>Buscar</span><input type="search" name="busca" defaultValue={filtros.busca ?? ''} maxLength={80} {...(tela.rotuloBusca ? { placeholder: tela.rotuloBusca } : {})} /></label>
         )}
-        {tela.filtrosTela.map((f, i) => (
-          <label key={f.chave} className={col(i + (tela.pagina.busca ? 1 : 0))}>
+        {tela.filtrosTela.map((f, i) => f.oculto ? null : (
+          <label key={f.chave} className={col(tela.filtrosTela.slice(0, i).filter((x) => !x.oculto).length + (tela.pagina.busca ? 1 : 0))}>
             <span>{f.rotulo}</span>
             {f.tipo === 'texto' && <input name={f.chave} defaultValue={filtros[f.chave] ?? ''} maxLength={80} />}
             {f.tipo === 'data' && <input type="date" lang="pt-BR" name={f.chave} defaultValue={filtros[f.chave] ?? ''} />}
