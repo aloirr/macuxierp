@@ -15,6 +15,7 @@
 .grade-12 > .c-4 { grid-column: span 4; }
 .grade-12 > .c-5 { grid-column: span 5; }
 .grade-12 > .c-7 { grid-column: span 7; }
+.grade-12 > .c-8 { grid-column: span 8; }
 .grade-12 > .c-12 { grid-column: span 12; }
 .grade-12 .campo label span, .grade-12 > .campo > span:not(.seletor-busca):not(.erro-campo) { white-space: nowrap; display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
 .grade-12 .campo input, .grade-12 .campo select { width: 100%; padding: 0 12px; height: var(--mx-medida-altura-campo); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); box-sizing: border-box; text-overflow: ellipsis; }
@@ -59,6 +60,7 @@
 @media (max-width: 640px) {
   .grade-12 > .campo { grid-column: 1 / -1; }
   .grade-12 > .c-2 { grid-column: span 6; }
+  .grade-12 > .c-2:has(#pedido-condicao) { grid-column: 1 / -1; }
   .dados-3 { grid-template-columns: minmax(0, 1fr); }
   .item-cabeca { display: none; }
   .item-pedido { grid-template-columns: repeat(6, minmax(0, 1fr)); }

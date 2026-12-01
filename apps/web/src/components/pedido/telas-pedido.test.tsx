@@ -108,12 +108,15 @@ describe('novo pedido (T-0158)', () => {
     expect(h.indexOf('+ Adicionar item')).toBeGreaterThan(h.indexOf('item-pedido'));
     expect(h.lastIndexOf('barra-acoes')).toBeGreaterThan(h.indexOf('+ Adicionar item'));
   });
-  it('campos na ordem aprovada, frete com o padrão do tenant, Financeiro como texto e Resumo sempre calculado', () => {
+  it('campos na ordem aprovada, frete com o padrão do tenant, sem Financeiro no bloco (só no Resumo) e Resumo sempre calculado', () => {
     const h = semEspacoDuro(render());
     const rotulos = [...h.matchAll(/<label for="pedido-[a-z_]+"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
     expect(rotulos).toEqual(['Cliente *', 'Filial *', 'Vendedor', 'Condição', 'Tabela de preço', 'Desconto %', 'Desconto R$', 'Acréscimo %', 'Acréscimo R$', 'Entrega', 'Frete', 'Observação']);
     expect(h).toMatch(/<option value="FOB" selected="">FOB<\/option>/);
-    expect(h).toContain('<p class="dado-leitura">—</p>');
+    expect(h).not.toContain('Financeiro</span>');
+    expect(h).toContain('<dt>Financeiro</dt>');
+    expect(h).toMatch(/c-8"><label for="pedido-entrega"/);
+    expect(h).toMatch(/c-4"><label for="pedido-frete"/);
     expect(h).toContain('R$ 0,00');
     expect(h).toContain('Código</span>');
     expect(h).toContain('Descrição</span>');
