@@ -62,19 +62,22 @@ export function rotuloCadastroCarga(cadastro: CadastroCargaPortal): string {
 
 /** Confirmação do "Substituir tudo" (Alexandre, R-20261123-145123). */
 export const FRASE_SUBSTITUIR_TUDO = 'autorizo substituir tudo';
-/** Confirmação do "Zerar dados" (RN-CAD-10 ajustada: no lugar do código da empresa). */
-export const FRASE_ZERAR_DADOS = 'autorizo zerar os dados';
+/**
+ * Confirmação do "Zerar dados" (RN-CAD-10; T-0166, "Zerar limpo" aprovado: "Digite ZERAR para confirmar").
+ * Exibida como está; a comparação normaliza os dois lados (`fraseConfere`).
+ */
+export const FRASE_ZERAR_DADOS = 'ZERAR';
 
 /**
  * Normaliza a frase digitada: NFC, sem espaços nas pontas, espaços internos viram um só, minúsculas e sem o ponto final
- * (um ou mais). A tela liga o botão só quando `normalizarFrase(digitado) === FRASE_*`, e a API revalida pelo Zod.
+ * (um ou mais). A tela liga o botão só quando `fraseConfere(digitado, FRASE_*)`, e a API revalida pelo Zod.
  */
 export function normalizarFrase(frase: string): string {
   return frase.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase().replace(/\s*\.+$/, '');
 }
 
-/** A frase confere com a esperada (pela normalização acima). */
-export const fraseConfere = (digitada: string, esperada: string): boolean => normalizarFrase(digitada) === esperada;
+/** A frase confere com a esperada (as duas pela normalização acima; a esperada pode vir em maiúsculas, como `FRASE_ZERAR_DADOS`). */
+export const fraseConfere = (digitada: string, esperada: string): boolean => normalizarFrase(digitada) === normalizarFrase(esperada);
 
 const Frase = z.string().max(200, 'Frase longa demais');
 
@@ -332,7 +335,7 @@ export type ValidarCargaPlataformaResposta = z.infer<typeof ValidarCargaPlatafor
 // ---- Gravar ----
 
 export const MENSAGEM_FRASE_SUBSTITUIR = `Digite "${FRASE_SUBSTITUIR_TUDO}" para confirmar`;
-export const MENSAGEM_FRASE_ZERAR = `Digite "${FRASE_ZERAR_DADOS}" para confirmar`;
+export const MENSAGEM_FRASE_ZERAR = `Digite ${FRASE_ZERAR_DADOS} para confirmar`;
 
 /**
  * `POST .../cargas/:cadastro/gravar?modo=...` (multipart: `arquivo` de novo e `frase?`; sem `Idempotency-Key` (rota por etapa,

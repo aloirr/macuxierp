@@ -31,6 +31,10 @@ const CASOS: Record<keyof typeof PAYLOADS_HUB, { valido: Record<string, unknown>
     valido: { external_id: 'V1', ativo: true, nome: 'Vendedor 1', filial_external_id: 'F1' },
     invalido: { external_id: '', ativo: true, nome: 'Vendedor 1' },
   },
+  catalogo_no: {
+    valido: { external_id: 'N1', ativo: true, codigo: 'MOTOR', nome: 'Motor', nivel: 1 },
+    invalido: { external_id: 'N1', ativo: true, codigo: 'MOTOR', nome: 'Motor', nivel: 9 },
+  },
   forma_pagamento: {
     valido: { external_id: 'FP1', ativo: true, codigo: 'BOL', nome: 'Boleto' },
     invalido: { external_id: 'FP1', ativo: true, codigo: 'BOL' },
@@ -87,7 +91,7 @@ const corpo = {
 const registro = (i: number) => ({ external_id: `P${i}`, alterado_em: EM, ativo: true, sku: `S${i}` });
 
 describe('hub-v1: envelope e payloads (ADR 0014 §2)', () => {
-  it('PAYLOADS_HUB tem as 10 entidades do ENTIDADES_ENVIO_FDV, na mesma ordem', () => {
+  it('PAYLOADS_HUB tem as 11 entidades do ENTIDADES_ENVIO_FDV, na mesma ordem', () => {
     expect(Object.keys(PAYLOADS_HUB)).toEqual([...ENTIDADES_ENVIO_FDV]);
     expect(ENTIDADES_HUB).toEqual([...ENTIDADES_ENVIO_FDV, 'titulo', 'nota']);
   });

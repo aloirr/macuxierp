@@ -9,9 +9,10 @@
  * - O banco guarda só o HMAC da chave com o pepper; log e auditoria levam só o prefixo.
  */
 import { z } from 'zod';
-import { CatalogoNoHub, ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
+import { ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
 import type { Transacao } from './banco';
 import { CABECALHO_IDEMPOTENCIA, PADRAO_CHAVE_IDEMPOTENCIA } from './idempotencia';
+import { NomeIntegracao } from './portal-integracao';
 import type { ContextoRota, EntradaRota, RespostaRota, RotaModulo } from './rotas';
 
 /**
@@ -82,8 +83,8 @@ export const ProdutoEntrada = ProdutoHub.extend({
 });
 export type ProdutoEntrada = z.infer<typeof ProdutoEntrada>;
 export const PAYLOADS_ENTRADA = { ...PAYLOADS_HUB, filial: FilialEntrada, produto: ProdutoEntrada } as const;
-/** Provisório até a contração da T-0146: a entrada com o `catalogo_no`; na contração, entra no `PAYLOADS_ENTRADA` e este some. */
-export const PAYLOADS_ENTRADA_CATALOGO = { ...PAYLOADS_ENTRADA, catalogo_no: CatalogoNoHub } as const;
+/** @deprecated Contraído na T-0166: use `PAYLOADS_ENTRADA` (o `catalogo_no` vem do `PAYLOADS_HUB`). Alias por uma versão; sai na seguinte. */
+export const PAYLOADS_ENTRADA_CATALOGO = PAYLOADS_ENTRADA;
 
 /**
  * Convenção dos códigos (achado da testes no E2): o `codigo` do envelope de erro (`ErroApi`) é sempre UPPER_SNAKE
@@ -120,11 +121,29 @@ export const CAMINHOS_ENTRADA_PLATAFORMA = Object.freeze({
   credencial: '/empresas/:id/entrada/credencial',
   /** POST `{ conector_id, senha }`: copia a chave ativa, com a senha do superadmin (ADR 0024, RN-CORE-42). */
   copiar: '/empresas/:id/entrada/credencial/copiar',
+  /** T-0166: PUT `{ conector_id, nome }` renomeia a integração (`RenomearCredencialEntrada` → `CredencialEntradaRenomeada`). */
+  nome: '/empresas/:id/entrada/credencial/nome',
+  /** T-0166: GET `?conector_id=` a janela Entidades da integração (`EntidadesEntradaPlataforma`). */
+  entidades: '/empresas/:id/entrada/entidades',
+  /** T-0166: GET `?conector_id=` o Visualizar log de uma entidade (`LogEntradaPlataforma`); o Ver erros é o `.../entrada/lotes/:lote/erros` da T-0161. */
+  log: '/empresas/:id/entrada/entidades/:entidade/log',
 });
 
-/** Corpo do POST de criar ou trocar a chave. */
-export const CriarCredencialEntrada = z.object({ conector_id: ConectorIdEntrada }).strict();
+/**
+ * Corpo do POST de criar ou trocar a chave. `nome` (T-0166, opcional): criar já com nome = definir e renomear na mesma
+ * transação; ausente = a troca herda o nome do mesmo `conector_id` (0113).
+ */
+export const CriarCredencialEntrada = z.object({ conector_id: ConectorIdEntrada, nome: NomeIntegracao.optional() }).strict();
 export type CriarCredencialEntrada = z.infer<typeof CriarCredencialEntrada>;
+
+/**
+ * T-0166 (nome editável): `PUT .../entrada/credencial/nome`, pela `cadastros.portal_entrada_credencial_renomear` (0113).
+ * Sem a ativa do `conector_id` na empresa = 404; nome fora da regra = 400; mesmo nome = nada muda nem audita.
+ */
+export const RenomearCredencialEntrada = z.object({ conector_id: ConectorIdEntrada, nome: NomeIntegracao }).strict();
+export type RenomearCredencialEntrada = z.infer<typeof RenomearCredencialEntrada>;
+export const CredencialEntradaRenomeada = z.object({ conector_id: ConectorIdEntrada, nome: NomeIntegracao }).strict();
+export type CredencialEntradaRenomeada = z.infer<typeof CredencialEntradaRenomeada>;
 
 /**
  * Corpo do POST de copiar a chave ativa (ADR 0024 §1), já SEM a senha: a apps/api a separa antes (`separarSenhaDoCorpo`).
@@ -145,9 +164,20 @@ export type RevogarCredencialEntrada = z.infer<typeof RevogarCredencialEntrada>;
 export const CredencialEntradaRevogada = z.object({ conector_id: ConectorIdEntrada, revogada_em: Instante }).strict();
 export type CredencialEntradaRevogada = z.infer<typeof CredencialEntradaRevogada>;
 
-/** Credencial na leitura do portal: sem chave e sem hash; sem "último uso" (a tela mostra o último sinal, RD-2319). */
+/**
+ * Credencial na leitura do portal: sem chave e sem hash. T-0166: `nome` (nulo = nome padrão da tela) e, de volta,
+ * `ultimo_uso_em` (decisão IN2: o "Testar conexão" da entrada mostra a última chamada autenticada do conector; revê o
+ * RD-2319). Os dois são opcionais na entrada do Zod só para as telas antigas compilarem; a API sempre manda.
+ */
 export const CredencialEntradaResumo = z
-  .object({ conector_id: ConectorIdEntrada, prefixo: Prefixo, criada_em: Instante, revogada_em: Instante.nullable() })
+  .object({
+    conector_id: ConectorIdEntrada,
+    prefixo: Prefixo,
+    nome: NomeIntegracao.nullable().optional(),
+    criada_em: Instante,
+    revogada_em: Instante.nullable(),
+    ultimo_uso_em: Instante.nullable().optional(),
+  })
   .strict();
 export type CredencialEntradaResumo = z.infer<typeof CredencialEntradaResumo>;
 
@@ -178,6 +208,72 @@ export const PortalEntradaLeitura = z
   })
   .strict();
 export type PortalEntradaLeitura = z.infer<typeof PortalEntradaLeitura>;
+
+// ---- Janela Entidades e Visualizar log da integração "Sistema do cliente → ERP" (T-0166, simulação T66) ----
+
+const Contagem = z.number().int().nonnegative();
+/** O `erro_codigo` do lote (CHECK da `cadastros.entrada_lote`, 0071): só o código, nunca a mensagem. */
+const CodigoErroLoteEntrada = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/);
+/** Consulta das rotas da janela: o conector (a integração) da empresa. */
+export const ConsultaConectorEntrada = z.object({ conector_id: ConectorIdEntrada }).strict();
+export type ConsultaConectorEntrada = z.infer<typeof ConsultaConectorEntrada>;
+
+/**
+ * Uma linha da janela Entidades da entrada, pela `cadastros.portal_entrada_entidades` (0114), no molde do
+ * `ResumoCadastroFdv`: a carga = os lotes até `JANELA_CARGA_MINUTOS` antes do mais recente; `registros` = recebidos,
+ * `com_erro` = linhas recusadas, `aceitos` só dos concluídos; `recebendo` = lote em `recebido` ou `processando`. A
+ * Situação fica no domain de quem exibe. Nunca o corpo, `external_id` nem dado pessoal.
+ */
+export const EntidadeEntradaResumo = z
+  .object({
+    entidade: EntidadeEntrada,
+    ultima_carga_em: Instante.nullable(),
+    lotes: Contagem,
+    registros: Contagem,
+    aceitos: Contagem,
+    com_erro: Contagem,
+    recebendo: z.boolean(),
+    ultimo_lote: z
+      .object({ id: z.string().uuid(), estado: EstadoLoteHub, erro_codigo: CodigoErroLoteEntrada.nullable(), em: Instante })
+      .strict()
+      .nullable(),
+  })
+  .strict()
+  .refine((r) => r.aceitos <= r.registros, { path: ['aceitos'], message: 'Aceitos não passam dos registros' });
+export type EntidadeEntradaResumo = z.infer<typeof EntidadeEntradaResumo>;
+
+/** `GET .../entrada/entidades?conector_id=`: as entidades da entrada, uma por linha, na ordem de carga. */
+export const EntidadesEntradaPlataforma = z
+  .object({
+    lido_em: Instante,
+    conector_id: ConectorIdEntrada,
+    /** `false` = a credencial do conector foi revogada (a janela segue com o histórico). */
+    credencial_ativa: z.boolean(),
+    entidades: z.array(EntidadeEntradaResumo).max(ENTIDADES_ENTRADA.length),
+  })
+  .strict();
+export type EntidadesEntradaPlataforma = z.infer<typeof EntidadesEntradaPlataforma>;
+
+export const LIMITE_ENVIOS_LOG_ENTRADA = 20;
+/** Um lote no Visualizar log da entrada. `aceitos` nulo fora dos concluídos (o recebido e o processando ainda não contam). */
+export const EnvioLogEntrada = z
+  .object({
+    id: z.string().uuid(),
+    em: Instante,
+    estado: EstadoLoteHub,
+    registros: Contagem,
+    aceitos: Contagem.nullable(),
+    com_erro: Contagem,
+    erro_codigo: CodigoErroLoteEntrada.nullable(),
+    concluido_em: Instante.nullable(),
+  })
+  .strict()
+  .refine((e) => e.aceitos === null || e.aceitos <= e.registros, { path: ['aceitos'], message: 'Aceitos não passam dos registros' });
+export type EnvioLogEntrada = z.infer<typeof EnvioLogEntrada>;
+
+/** `GET .../entrada/entidades/:entidade/log?conector_id=`: os 20 lotes mais novos, do mais novo para o mais antigo. */
+export const LogEntradaPlataforma = z.object({ envios: z.array(EnvioLogEntrada).max(LIMITE_ENVIOS_LOG_ENTRADA) }).strict();
+export type LogEntradaPlataforma = z.infer<typeof LogEntradaPlataforma>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Rotas da `/v1/entrada` (E2): o módulo dono (cadastros) declara as rotas; a apps/api autentica a máquina e abre a
@@ -247,4 +343,12 @@ export interface CredencialEntradaArmazenada {
 /** Porta da autenticação: credencial ativa (não revogada) do `conector_id`, ou `null`. */
 export interface PortaCredencialEntrada {
   buscar(tx: Transacao, conectorId: string): Promise<CredencialEntradaArmazenada | null>;
+  /**
+   * T-0166 (IN2): grava o `ultimo_uso_em` da credencial na transação do tenant (a chamada que falha desfaz junto), no
+   * máximo uma vez por `INTERVALO_ULTIMO_USO_ENTRADA_S`. Opcional: o dublê de teste sem banco não grava.
+   */
+  registrarUso?(tx: Transacao, credencialId: string, agora: Date): Promise<void>;
 }
+
+/** Intervalo mínimo entre duas gravações do `ultimo_uso_em` da mesma credencial (rajada de lotes = uma escrita por minuto). */
+export const INTERVALO_ULTIMO_USO_ENTRADA_S = 60;

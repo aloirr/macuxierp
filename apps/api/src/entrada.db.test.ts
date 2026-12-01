@@ -13,6 +13,9 @@ import {
   CODIGO_EMPRESA_INATIVA_ENTRADA,
   COOKIE_CONFIG,
   CredencialEntradaCriada,
+  ENTIDADES_ENTRADA,
+  EntidadesEntradaPlataforma,
+  LogEntradaPlataforma,
   PortalEntradaLeitura,
   PREFIXO_ENTRADA,
   PREFIXOS_ENTRADA,
@@ -47,7 +50,7 @@ describe.skipIf(!PG_DISPONIVEL)('/v1/entrada (e o legado /entrada/v1) de ponta a
   let OUTRA: string;
   const logs: string[] = [];
 
-  const portal = (a: FastifyInstance, method: 'GET' | 'POST' | 'DELETE', u: string, payload?: Record<string, unknown>) =>
+  const portal = (a: FastifyInstance, method: 'GET' | 'POST' | 'PUT' | 'DELETE', u: string, payload?: Record<string, unknown>) =>
     a.inject({ method, url: u, cookies: { [COOKIE_CONFIG]: token }, headers: CSRF, ...(payload ? { payload } : {}) });
   const entrada = (a: FastifyInstance, method: 'GET' | 'POST', u: string, conector: string, chave: string, payload?: Record<string, unknown>, idem?: string, prefixo = PREFIXO_ENTRADA) =>
     a.inject({
@@ -102,7 +105,10 @@ describe.skipIf(!PG_DISPONIVEL)('/v1/entrada (e o legado /entrada/v1) de ponta a
     const leitura = await portal(app, 'GET', url(C.ler, A));
     expect(leitura.statusCode, leitura.body).toBe(200);
     const corpo = PortalEntradaLeitura.parse(leitura.json());
-    expect(corpo.credenciais).toEqual([{ conector_id: 'erp-entrada-a', prefixo: cred.prefixo, criada_em: cred.criada_em, revogada_em: null }]);
+    // T-0166 (IN2): o ultimo_uso_em volta (o conector acabou de chamar); sem nome = nulo (nome padrão da tela)
+    expect(corpo.credenciais).toEqual([
+      { conector_id: 'erp-entrada-a', prefixo: cred.prefixo, nome: null, criada_em: cred.criada_em, revogada_em: null, ultimo_uso_em: expect.any(String) },
+    ]);
     expect(corpo.lotes).toEqual([expect.objectContaining({ entidade: 'vendedor', modo: 'delta', status: 'recebido', recebidos: 2 })]);
 
     const rev = await portal(app, 'DELETE', `${url(C.credencial, A)}?conector_id=erp-entrada-a`);
@@ -134,6 +140,48 @@ describe.skipIf(!PG_DISPONIVEL)('/v1/entrada (e o legado /entrada/v1) de ponta a
     } finally {
       await b.admin.query("UPDATE plataforma.tenant SET situacao = 'ativo' WHERE id = $1", [OUTRA]);
     }
+  });
+
+  it('T-0166: criar com nome, renomear, a janela Entidades e o Visualizar log por conector (0113, 0114)', async () => {
+    const r = await portal(app, 'POST', url(C.credencial, A), { conector_id: 'erp-entrada-nome', nome: '  ERP da Matriz ' });
+    expect(r.statusCode, r.body).toBe(201);
+    const cred = CredencialEntradaCriada.parse(r.json());
+    const nomeLido = async () => PortalEntradaLeitura.parse((await portal(app, 'GET', url(C.ler, A))).json()).credenciais.find((x) => x.conector_id === 'erp-entrada-nome')?.nome;
+    expect(await nomeLido()).toBe('ERP da Matriz');
+
+    const ren = await portal(app, 'PUT', url(C.nome, A), { conector_id: 'erp-entrada-nome', nome: 'Sistema da loja' });
+    expect([ren.statusCode, ren.json()], ren.body).toEqual([200, { conector_id: 'erp-entrada-nome', nome: 'Sistema da loja' }]);
+    expect(await nomeLido()).toBe('Sistema da loja');
+    // a troca de chave herda o nome (0113)
+    await criarChave(A, 'erp-entrada-nome');
+    expect(await nomeLido()).toBe('Sistema da loja');
+    expect((await portal(app, 'PUT', url(C.nome, A), { conector_id: 'erp-entrada-nome', nome: 'x'.repeat(81) })).statusCode).toBe(400);
+    expect((await portal(app, 'PUT', url(C.nome, A), { conector_id: 'erp-nao-existe', nome: 'Outro' })).statusCode).toBe(404);
+    expect((await portal(app, 'PUT', url(C.nome, OUTRA), { conector_id: 'erp-entrada-nome', nome: 'Outro' })).statusCode).toBe(404);
+
+    const atual = await criarChave(A, 'erp-entrada-nome');
+    const aceito = await entrada(app, 'POST', '/lotes', atual.conector_id, atual.chave, LOTE, 'lote-t0166-0001');
+    expect(aceito.statusCode, aceito.body).toBe(202);
+    expect(cred.chave).not.toBe(atual.chave);
+
+    const ent = await portal(app, 'GET', `${url(C.entidades, A)}?conector_id=erp-entrada-nome`);
+    expect(ent.statusCode, ent.body).toBe(200);
+    const janela = EntidadesEntradaPlataforma.parse(ent.json());
+    expect(janela).toMatchObject({ conector_id: 'erp-entrada-nome', credencial_ativa: true });
+    expect(janela.entidades.map((e) => e.entidade)).toEqual([...ENTIDADES_ENTRADA]);
+    expect(janela.entidades.find((e) => e.entidade === 'vendedor')).toMatchObject({ lotes: 1, registros: 2, aceitos: 0, com_erro: 0, recebendo: true });
+    expect(janela.entidades.find((e) => e.entidade === 'catalogo_no')).toMatchObject({ ultima_carga_em: null, lotes: 0, ultimo_lote: null });
+
+    const log = await portal(app, 'GET', `${url(C.log, A).replace(':entidade', 'vendedor')}?conector_id=erp-entrada-nome`);
+    expect(log.statusCode, log.body).toBe(200);
+    expect(LogEntradaPlataforma.parse(log.json()).envios).toEqual([expect.objectContaining({ id: aceito.json().lote_id, estado: 'recebido', registros: 2, aceitos: null })]);
+
+    // entidade fora da entrada = 400; conector de outra empresa ou sem consulta = 404 / 400
+    expect((await portal(app, 'GET', `${url(C.log, A).replace(':entidade', 'titulo')}?conector_id=erp-entrada-nome`)).statusCode).toBe(400);
+    expect((await portal(app, 'GET', `${url(C.entidades, OUTRA)}?conector_id=erp-entrada-nome`)).statusCode).toBe(404);
+    expect((await portal(app, 'GET', url(C.entidades, A))).statusCode).toBe(400);
+    // o nome e as janelas nunca levam a chave
+    for (const l of [ent.body, log.body, ...logs]) expect(l).not.toContain(atual.chave);
   });
 
   it('sem o pepper: criar a chave e a /entrada/v1 respondem 503; ler segue', async () => {

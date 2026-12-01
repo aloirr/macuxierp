@@ -9,20 +9,29 @@ import {
   CopiarCredencialEntrada,
   CriarCredencialEntrada,
   CredencialEntradaCriada,
+  CredencialEntradaRenomeada,
   CredencialEntradaResumo,
+  ConsultaConectorEntrada,
+  EntidadeEntradaResumo,
+  EntidadesEntradaPlataforma,
+  EnvioLogEntrada,
   IdempotencyKeyEntrada,
+  LIMITE_ENVIOS_LOG_ENTRADA,
   LIMITE_LOTES_PORTAL_ENTRADA,
   limparCodigoFiscal,
+  LogEntradaPlataforma,
   LoteEntradaResumo,
   Ncm,
   PAYLOADS_ENTRADA,
   PortalEntradaLeitura,
+  RenomearCredencialEntrada,
   PREFIXO_ENTRADA,
   PREFIXOS_ENTRADA,
   prefixoChaveEntrada,
   truncarIpEntrada,
 } from './entrada';
 import { PAYLOADS_HUB } from './hub-v1';
+import { NomeIntegracao } from './portal-integracao';
 
 const T = '2026-11-27T01:00:00.000Z';
 const LOTE = '7c2e9a14-5d3b-4e86-9f01-3a8b64d2c7e5';
@@ -70,8 +79,39 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
     expect(CredencialEntradaResumo.parse(resumo)).toEqual(resumo);
     expect(CredencialEntradaResumo.safeParse({ ...resumo, chave: CHAVE }).success).toBe(false);
     expect(CredencialEntradaResumo.safeParse({ ...resumo, chave_hmac: 'x' }).success).toBe(false);
-    // RD-2319 (36 A): o "Último uso" saiu da tela; a tela mostra o último sinal.
-    expect(CredencialEntradaResumo.safeParse({ ...resumo, ultimo_uso_em: null }).success).toBe(false);
+    // T-0166 (IN2): o ultimo_uso_em volta (o "Testar conexão" o mostra) e o nome é editável; nulos valem
+    const novo = { ...resumo, nome: 'ERP do cliente', ultimo_uso_em: T };
+    expect(CredencialEntradaResumo.parse(novo)).toEqual(novo);
+    expect(CredencialEntradaResumo.parse({ ...resumo, nome: null, ultimo_uso_em: null })).toMatchObject({ nome: null, ultimo_uso_em: null });
+    expect(CredencialEntradaResumo.safeParse({ ...resumo, ultimo_uso_em: 'ontem' }).success).toBe(false);
+  });
+
+  it('T-0166: nome da integração (1 a 80, sem espaço nas pontas nem caractere de controle), no criar e no renomear', () => {
+    expect(NomeIntegracao.parse('  ERP Matriz  ')).toBe('ERP Matriz');
+    expect(NomeIntegracao.parse('x'.repeat(80))).toHaveLength(80);
+    for (const nome of ['', '   ', 'x'.repeat(81), 'a\nb', 'a\tb', 'a\u007fb']) expect(NomeIntegracao.safeParse(nome).success).toBe(false);
+    expect(CriarCredencialEntrada.parse({ conector_id: 'abc' })).toEqual({ conector_id: 'abc' });
+    expect(CriarCredencialEntrada.parse({ conector_id: 'abc', nome: ' Loja ' })).toEqual({ conector_id: 'abc', nome: 'Loja' });
+    expect(RenomearCredencialEntrada.safeParse({ conector_id: 'abc' }).success).toBe(false);
+    expect(RenomearCredencialEntrada.safeParse({ conector_id: 'abc', nome: 'Loja', outro: 1 }).success).toBe(false);
+    expect(CredencialEntradaRenomeada.parse({ conector_id: 'abc', nome: 'Loja' })).toEqual({ conector_id: 'abc', nome: 'Loja' });
+  });
+
+  it('T-0166: janela Entidades e Visualizar log da entrada, só contagens e códigos', () => {
+    const linha = { entidade: 'catalogo_no', ultima_carga_em: T, lotes: 2, registros: 10, aceitos: 8, com_erro: 2, recebendo: false, ultimo_lote: { id: LOTE, estado: 'concluido_com_erros', erro_codigo: null, em: T } };
+    const janela = { lido_em: T, conector_id: 'abc', credencial_ativa: true, entidades: [linha, { ...linha, entidade: 'produto', ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, ultimo_lote: null }] };
+    expect(EntidadesEntradaPlataforma.parse(janela)).toEqual(janela);
+    expect(EntidadeEntradaResumo.safeParse({ ...linha, aceitos: 11 }).success).toBe(false);
+    expect(EntidadeEntradaResumo.safeParse({ ...linha, entidade: 'titulo' }).success).toBe(false);
+    expect(EntidadeEntradaResumo.safeParse({ ...linha, ultimo_lote: { ...linha.ultimo_lote, erro_codigo: 'Mensagem livre' } }).success).toBe(false);
+    expect(EntidadesEntradaPlataforma.safeParse({ ...janela, entidades: Array(12).fill(linha) }).success).toBe(false);
+    const envio = { id: LOTE, em: T, estado: 'processando', registros: 5, aceitos: null, com_erro: 0, erro_codigo: null, concluido_em: null };
+    expect(LogEntradaPlataforma.parse({ envios: [envio] })).toEqual({ envios: [envio] });
+    expect(EnvioLogEntrada.safeParse({ ...envio, aceitos: 6 }).success).toBe(false);
+    expect(EnvioLogEntrada.safeParse({ ...envio, external_id: 'x' }).success).toBe(false);
+    expect(LogEntradaPlataforma.safeParse({ envios: Array(LIMITE_ENVIOS_LOG_ENTRADA + 1).fill(envio) }).success).toBe(false);
+    expect(ConsultaConectorEntrada.safeParse({}).success).toBe(false);
+    expect(CAMINHOS_ENTRADA_PLATAFORMA).toMatchObject({ nome: '/empresas/:id/entrada/credencial/nome', entidades: '/empresas/:id/entrada/entidades', log: '/empresas/:id/entrada/entidades/:entidade/log' });
   });
 
   it('leitura do portal: credenciais, último sinal e até 50 lotes recentes, só contagens', () => {

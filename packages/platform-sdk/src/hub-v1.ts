@@ -16,12 +16,12 @@
 import { z } from 'zod';
 import { ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV } from './portal-integracao';
 
-/** As 12 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 10 da F2 vêm do SDK (ADR 0013), título e nota são da F4. */
+/** As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (ADR 0013), título e nota são da F4. */
 export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV, 'titulo', 'nota'] as const;
 export const EntidadeHub = z.enum(ENTIDADES_HUB);
 export type EntidadeHub = z.infer<typeof EntidadeHub>;
-/** Entidades com contrato nesta fase (F2). */
-export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, 10) as readonly EntidadeHub[];
+/** Entidades com contrato nesta fase (F2): as do `ENTIDADES_ENVIO_FDV` (com o `catalogo_no` desde a T-0166). */
+export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, ENTIDADES_ENVIO_FDV.length) as readonly EntidadeHub[];
 
 /** Registros por lote do Hub (limite do contrato, doc 06): `CorpoLote`, a credencial (`ConfiguracaoEntrada`) e o `domain/lote` usam só esta constante. */
 export const LIMITE_REGISTROS_LOTE = LIMITE_REGISTROS_LOTE_FDV;
@@ -227,6 +227,7 @@ export type ClienteEnderecoHub = z.infer<typeof ClienteEnderecoHub>;
 export const PAYLOADS_HUB = {
   filial: FilialHub,
   vendedor: VendedorHub,
+  catalogo_no: CatalogoNoHub,
   forma_pagamento: FormaPagamentoHub,
   prazo_pagamento: PrazoPagamentoHub,
   produto: ProdutoHub,
@@ -237,11 +238,8 @@ export const PAYLOADS_HUB = {
   cliente_endereco: ClienteEnderecoHub,
 } as const;
 
-/**
- * Provisório até a contração da T-0146: os payloads com o `catalogo_no` (a ordem é a de `ENTIDADES_ENVIO_FDV_CATALOGO`). Fica fora
- * do `PAYLOADS_HUB` para não quebrar os `Record<EntidadeHub, ...>` dos módulos; na contração, entra nele e este some.
- */
-export const PAYLOADS_HUB_CATALOGO = { ...PAYLOADS_HUB, catalogo_no: CatalogoNoHub } as const;
+/** @deprecated Contraído na T-0166: use `PAYLOADS_HUB`, que já traz o `catalogo_no`. Alias por uma versão; sai na seguinte. */
+export const PAYLOADS_HUB_CATALOGO = PAYLOADS_HUB;
 
 /** Registro como vai em `registros` do lote: o payload canônico + `alterado_em` (UTC, ms). */
 export const RegistroLote = z.object({ external_id: ExternalId, alterado_em: Instante, ativo: z.boolean() }).passthrough();

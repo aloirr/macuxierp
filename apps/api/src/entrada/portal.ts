@@ -10,6 +10,11 @@
  *   sem a chave mestra o cifrado vai nulo e a criação segue. O `POST .../copiar` declara `confirmarSenha` (senha no
  *   corpo, 401 → 403 → 400 → 429, `no-store`, ver `plataforma/confirmar-senha.ts`) e lê o cifrado só pela
  *   `cadastros.portal_entrada_credencial_copiar`, que confere superadmin, empresa e licença e audita sem o valor.
+ * - T-0166 (simulação T66): nome editável (`portal_entrada_credencial_renomear`; criar com nome = definir e renomear na
+ *   mesma transação), `nome` e `ultimo_uso_em` na leitura (IN2) e a janela Entidades e o Visualizar log por conector
+ *   (`portal_entrada_entidades` e `portal_entrada_log`, 0114). O Ver erros do lote segue a rota da T-0161 do cadastros.
+ * - Perfil (IN3): as leituras são `GET` (Entidades, Visualizar log, Atualizar e o Testar conexão, que relê a leitura);
+ *   as escritas são `POST`/`PUT`/`DELETE`. A matriz por verbo da T-0165 libera ao Analista só os `GET`.
  */
 import { randomBytes } from 'node:crypto';
 import {
@@ -17,18 +22,25 @@ import {
   abrirChaveCopiada,
   CAMINHOS_ENTRADA_PLATAFORMA as C,
   cifrarCampo,
+  ConsultaConectorEntrada,
   CopiarCredencialEntrada,
   derivarSubchave,
+  EntidadeEntrada,
+  EntidadesEntradaPlataforma,
   FINALIDADE_COPIA_ENTRADA,
   CredencialEntradaCriada,
+  CredencialEntradaRenomeada,
   CredencialEntradaRevogada,
   CriarCredencialEntrada,
   definirPluginPlataforma,
   definirRotaPlataforma,
   erros,
+  LogEntradaPlataforma,
   PortalEntradaLeitura,
   prefixoChaveEntrada,
+  RenomearCredencialEntrada,
   RevogarCredencialEntrada,
+  type Transacao,
   uuidDaRota,
   type LinhaChaveCopiavel,
   type PluginPlataforma,
@@ -42,9 +54,20 @@ const VERSAO_CHAVE_MESTRA = 1;
 const conectorEmUso = (e: unknown) => (e as { code?: unknown }).code === '23514' && (e as { detail?: unknown }).detail === 'conector_em_uso';
 
 interface LinhaLeitura {
-  credenciais: { conector_id: string; prefixo: string; criada_em: string; revogada_em: string | null }[];
+  credenciais: { conector_id: string; prefixo: string; nome: string | null; criada_em: string; revogada_em: string | null; ultimo_uso_em: string | null }[];
   ultimo_sinal: unknown;
   lotes: unknown[];
+}
+
+/** `portal_entrada_credencial_renomear` (0113): a mesma chamada no criar com nome e no `PUT .../nome`. */
+async function renomear(tx: Transacao, p: { tenant: string; conector_id: string; nome: string; request_id: string }): Promise<CredencialEntradaRenomeada> {
+  const [linha] = await tx.consultar<{ r: unknown }>('SELECT cadastros.portal_entrada_credencial_renomear($1::uuid, $2, $3, $4) AS r', [
+    p.tenant,
+    p.conector_id,
+    p.nome,
+    p.request_id,
+  ]);
+  return CredencialEntradaRenomeada.parse(linha!.r);
 }
 
 /**
@@ -61,10 +84,17 @@ export function criarPluginPlataformaEntrada(d: { pepper: Buffer | null; chaveIn
       async executar(c, { params }) {
         const [linha] = await c.tx.consultar<{ r: LinhaLeitura }>('SELECT cadastros.portal_entrada_ler($1::uuid) AS r', [uuidDaRota(params)]);
         const r = linha!.r;
-        // campo a campo: o que a função devolver a mais (o ultimo_uso_em da 0071, RD-2319) não sai na resposta
+        // campo a campo: o que a função devolver a mais não sai na resposta (o ultimo_uso_em volta na T-0166, IN2)
         return {
           corpo: PortalEntradaLeitura.parse({
-            credenciais: r.credenciais.map((x) => ({ conector_id: x.conector_id, prefixo: x.prefixo, criada_em: x.criada_em, revogada_em: x.revogada_em })),
+            credenciais: r.credenciais.map((x) => ({
+              conector_id: x.conector_id,
+              prefixo: x.prefixo,
+              nome: x.nome,
+              criada_em: x.criada_em,
+              revogada_em: x.revogada_em,
+              ultimo_uso_em: x.ultimo_uso_em,
+            })),
             ultimo_sinal: r.ultimo_sinal,
             lotes: r.lotes,
           }),
@@ -89,6 +119,8 @@ export function criarPluginPlataformaEntrada(d: { pepper: Buffer | null; chaveIn
             'SELECT cadastros.portal_entrada_credencial_definir($1::uuid, $2, $3::bytea, $4, $5::bytea, $6::integer, $7) AS r',
             [tenant, corpo.conector_id, hmac, prefixoChaveEntrada(chave), cifrado, VERSAO_CHAVE_MESTRA, c.request_id],
           );
+          // criar já com nome (T-0166): mesma transação; sem nome, a troca herda o do conector (0113)
+          if (corpo.nome !== undefined) await renomear(c.tx, { tenant, conector_id: corpo.conector_id, nome: corpo.nome, request_id: c.request_id });
           return { status: 201, corpo: CredencialEntradaCriada.parse({ ...linha!.r, chave }) };
         } catch (e) {
           if (conectorEmUso(e)) throw erros.conflito('Este código de conector já é usado por outra empresa.');
@@ -108,6 +140,42 @@ export function criarPluginPlataformaEntrada(d: { pepper: Buffer | null; chaveIn
           c.request_id,
         ]);
         return { corpo: CredencialEntradaRevogada.parse(linha!.r) };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'PUT',
+      caminho: C.nome,
+      acao: 'plataforma.cadastros.entrada',
+      corpo: RenomearCredencialEntrada,
+      async executar(c, { params, corpo }) {
+        // sem a ativa do conector na empresa: P0002 (404), sem dizer se o conector existe em outra
+        return { corpo: await renomear(c.tx, { tenant: uuidDaRota(params), conector_id: corpo.conector_id, nome: corpo.nome, request_id: c.request_id }) };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: C.entidades,
+      acao: 'plataforma.cadastros.entrada',
+      consulta: ConsultaConectorEntrada,
+      async executar(c, { params, consulta }) {
+        const [linha] = await c.tx.consultar<{ r: unknown }>('SELECT cadastros.portal_entrada_entidades($1::uuid, $2) AS r', [uuidDaRota(params), consulta.conector_id]);
+        return { corpo: EntidadesEntradaPlataforma.parse(linha!.r) };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: C.log,
+      acao: 'plataforma.cadastros.entrada',
+      consulta: ConsultaConectorEntrada,
+      async executar(c, { params, consulta }) {
+        const entidade = EntidadeEntrada.safeParse(params.entidade);
+        if (!entidade.success) throw erros.validacao({ entidade: 'Entidade fora da entrada' });
+        const [linha] = await c.tx.consultar<{ r: unknown }>('SELECT cadastros.portal_entrada_log($1::uuid, $2, $3) AS r', [
+          uuidDaRota(params),
+          consulta.conector_id,
+          entidade.data,
+        ]);
+        return { corpo: LogEntradaPlataforma.parse(linha!.r) };
       },
     }),
     definirRotaPlataforma({
