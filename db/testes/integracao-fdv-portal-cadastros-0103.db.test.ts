@@ -27,6 +27,8 @@ import {
 import { fixturePlataforma, novoTenant } from './fixture.ts';
 
 const MIGRACAO = fileURLToPath(new URL('../migrations/0103_integracao_fdv_portal_cadastros.sql', import.meta.url));
+/** A 0109 (T-0166) troca o portal_cadastros depois da 0103: volta o estado final depois de reexecutar a 0103. */
+const MIGRACAO_0109 = fileURLToPath(new URL('../migrations/0109_integracao_fdv_com_erro_envio_parado.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const FUNCOES = [
   'integracao_fdv.portal_cadastros(uuid)',
@@ -222,11 +224,13 @@ INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, 
     const f2 = um<{ f: string[] }>(`SELECT integracao_fdv.portal_entidades_f2() AS f`).f;
     expect(r.cadastros.map((c) => c.entidade)).toEqual(f2);
     for (const c of r.cadastros) expect(Object.keys(c).sort()).toEqual(['aceitos', 'com_erro', 'entidade', 'enviando', 'lotes', 'registros', 'ultima_carga_em']);
-    // a4 + a2 (borda de 10 min exatos); fora: a3 (1 ms antes), a1, o repetido, o excluído e o falhou
-    expect(doCadastro(A.id, 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: iso(0), lotes: 2, registros: 70, aceitos: 63, com_erro: 7, enviando: false });
-    expect(doCadastro(A.id, 'cliente')).toEqual({ entidade: 'cliente', ultima_carga_em: iso(-5 * MIN), lotes: 1, registros: 5, aceitos: 0, com_erro: 0, enviando: true });
+    // a4 + a2 (borda de 10 min exatos); fora: a3 (1 ms antes), a1, o repetido, o excluído e o falhou.
+    // com_erro desde a 0109 (T-0166, EP1): os erros por linha abertos de qualquer lote (= total_erros do portal_log):
+    // 4 do a4 (sem o excluído, o resolvido e o sem registro) + 205 do a1 = 209; 8 do a8 no cliente; nenhum na filial
+    expect(doCadastro(A.id, 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: iso(0), lotes: 2, registros: 70, aceitos: 63, com_erro: 209, enviando: false });
+    expect(doCadastro(A.id, 'cliente')).toEqual({ entidade: 'cliente', ultima_carga_em: iso(-5 * MIN), lotes: 1, registros: 5, aceitos: 0, com_erro: 8, enviando: true });
     // a9 sem enviado_em usa o created_at; recebidas 9 acima dos registros: o teto é o total (4); o texto não entra na soma
-    expect(doCadastro(A.id, 'filial')).toEqual({ entidade: 'filial', ultima_carga_em: iso(-3 * MIN), lotes: 2, registros: 4, aceitos: 4, com_erro: 1, enviando: false });
+    expect(doCadastro(A.id, 'filial')).toEqual({ entidade: 'filial', ultima_carga_em: iso(-3 * MIN), lotes: 2, registros: 4, aceitos: 4, com_erro: 0, enviando: false });
     for (const c of r.cadastros.filter((x) => !['produto', 'cliente', 'filial'].includes(x.entidade))) {
       expect(c).toEqual({ entidade: c.entidade, ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false });
     }
@@ -310,6 +314,7 @@ INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, 
     const contar = (): unknown => um(`SELECT (SELECT count(*) FROM integracao_fdv.lote_envio)::int AS l, (SELECT count(*) FROM integracao_fdv.lote_erro)::int AS e`);
     const antes = { p: privilegios(), n: contar(), c: cadastros(A.id).cadastros, e: loteErros(A.id, lote.a4 ?? '') };
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0109, 'utf8'), { transacao: true });
     expect({ p: privilegios(), n: contar(), c: cadastros(A.id).cadastros, e: loteErros(A.id, lote.a4 ?? '') }).toEqual(antes);
   });
 });

@@ -450,11 +450,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — catálogo do produto (T-014
       recusa(`SELECT integracao_fdv.portal_conferir_entidades(${lista});`, '23514', 'fora da F2', {});
     }
     recusa(`SELECT integracao_fdv.portal_conferir_config(ARRAY['catalogo_no'], 0);`, '23514', 'limite', {});
-    // a lista da F2 (espelho de ENTIDADES_ENVIO_FDV, linhas do portal_ler) não muda
+    // a lista oficial (espelho de ENTIDADES_ENVIO_FDV, linhas do portal_ler): na contração da 0110 (T-0166) o catalogo_no
+    // entra nela, depois do vendedor, e o caso provisório da conferência sai
     expect(um(`SELECT integracao_fdv.portal_entidades_f2() AS f2`, {})).toEqual({
       f2: [
         'filial',
         'vendedor',
+        'catalogo_no',
         'forma_pagamento',
         'prazo_pagamento',
         'produto',

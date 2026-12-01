@@ -146,6 +146,8 @@ const COLUNAS: { papel: string; tabela: TabelaIntegracao; acao: string; colunas:
       'external_id',
       'id',
       'limite_registros_lote',
+      'nome', // 0111 (T-0166)
+      'revogada_em', // 0111 (T-0166)
       'substituida_em',
       'tenant_id',
       'ultimo_uso_em',
