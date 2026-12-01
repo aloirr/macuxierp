@@ -11,9 +11,10 @@ import { z } from 'zod';
 import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import {
-  AJUSTE_VAZIO, OPCOES_FRETE, ajusteDoTexto, camposDesabilitados, entradaCompleta, linhasDoResumo, opcoesDeEndereco, totalDoFormulario, validarFormulario,
+  AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, linhasDoResumo, opcoesDeEndereco, totalDoFormulario, validarFormulario,
   type AjusteTexto, type CampoAjuste, type LinhaItemFormulario,
 } from '@macuxierp/pedido/web';
+import { itensParaEnvio, precoDoItem } from '@/lib/preco-base';
 import { telaFormulario } from '@/lib/telas';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
@@ -24,13 +25,15 @@ import './pedido.css';
 export interface OpcaoPedido { valor: string; rotulo: string }
 export interface OpcaoCondicao extends OpcaoPedido { financeiroBp: number }
 
-interface Item extends LinhaItemFormulario { chave: string; codigo: string; descricao: string }
+/** `editado`: o usuário digitou o preço (vale como está); sem edição o preço é o base da tabela (RN-PED-10) e a API o calcula quando vem nulo. */
+interface Item extends LinhaItemFormulario { chave: string; codigo: string; descricao: string; editado: boolean }
 
 const FONTE_CLIENTE = '/v1/cadastros/clientes';
 const FONTE_PRODUTO = '/v1/cadastros/produtos';
+const PrecoVigenteResposta = z.object({ preco_centavos: z.number().int().nonnegative() }).passthrough();
 const Enderecos = z.object({ itens: z.array(z.object({ id: z.string(), logradouro: z.string(), numero: z.string(), bairro: z.string(), uf: z.string(), tipo: z.string().optional(), municipio_nome: z.string().nullish() }).passthrough()) });
 
-const vazio = (n: number): Item => ({ chave: `item-${n}`, produto_id: '', codigo: '', descricao: '', quantidade: '', preco: '', desconto: '' });
+const vazio = (n: number): Item => ({ chave: `item-${n}`, produto_id: '', codigo: '', descricao: '', quantidade: '', preco: '', desconto: '', editado: false });
 const reais = (c: number): string => `R$\u00a0${formatarValorCentavos(c)}`;
 
 const ROTULO_AJUSTE: Readonly<Record<CampoAjuste, string>> = { desconto_pct: 'Desconto %', desconto_valor: 'Desconto R$', acrescimo_pct: 'Acréscimo %', acrescimo_valor: 'Acréscimo R$' };
@@ -63,6 +66,9 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const [frete, setFrete] = useState<'CIF' | 'FOB'>(fretePadrao);
   const [observacao, setObservacao] = useState('');
   const [itens, setItens] = useState<Item[]>([vazio(1)]);
+  /** Preço vigente da tabela (centavos) por tabela, filial e produto; ausente = ainda não lido ou sem preço na tabela. */
+  const [precosTabela, setPrecosTabela] = useState<Readonly<Record<string, number>>>({});
+  const pedidos = useRef(new Set<string>());
   const proxima = useRef(2);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
@@ -86,15 +92,33 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
     return () => { atual = false; };
   }, [cliente.id]);
 
+  // Preço vigente da tabela escolhida, por produto (API de preços do cadastros); sem tabela escolhida o preço é digitado.
+  const produtos = itens.map((i) => i.produto_id).join(',');
+  useEffect(() => {
+    if (!tabela || !filial) return;
+    for (const produto of new Set(produtos.split(',').filter(Boolean))) {
+      const k = `${tabela}|${filial}|${produto}`;
+      if (pedidos.current.has(k)) continue;
+      pedidos.current.add(k);
+      void ler(`/v1/cadastros/precos/vigente?${new URLSearchParams({ produto_id: produto, filial_id: filial, tabela_preco_id: tabela })}`).then((r) => {
+        const lido = r.ok ? PrecoVigenteResposta.safeParse(r.dados) : null;
+        if (lido?.success) setPrecosTabela((m) => ({ ...m, [k]: lido.data.preco_centavos }));
+        else pedidos.current.delete(k);
+      });
+    }
+  }, [tabela, filial, produtos]);
+
   const desligado = camposDesabilitados(ajuste);
   const financeiroBp = condicoes.find((c) => c.valor === condicao)?.financeiroBp ?? 0;
-  const resumo = linhasDoResumo(itens, ajuste, financeiroBp);
+  /** Linhas com o preço que a tela mostra: o digitado ou, sem edição, o preço base = tabela × (1 ± financeiro). */
+  const linhas = itens.map((i) => precoDoItem(i, i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined, tabela !== '', financeiroBp, textoCentavos));
+  const resumo = linhasDoResumo(linhas, ajuste, financeiroBp);
 
   const mudaAjuste = (c: CampoAjuste, v: string) => setAjuste((a) => ({ ...a, [c]: v }));
   const mudaItem = (chaveItem: string, p: Partial<Item>) => setItens((l) => l.map((i) => (i.chave === chaveItem ? { ...i, ...p } : i)));
   const escolherProduto = (chaveItem: string, v: string, r: string) => {
     const [codigo, ...resto] = r.split(' · ');
-    mudaItem(chaveItem, { produto_id: v, codigo: resto.length > 0 ? (codigo ?? '') : '', descricao: resto.length > 0 ? resto.join(' · ') : r });
+    mudaItem(chaveItem, { produto_id: v, editado: false, preco: '', codigo: resto.length > 0 ? (codigo ?? '') : '', descricao: resto.length > 0 ? resto.join(' · ') : r });
   };
   const remover = (chaveItem: string) => setItens((l) => (l.length === 1 ? [vazio(proxima.current++)] : l.filter((i) => i.chave !== chaveItem)));
 
@@ -102,7 +126,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
     ev.preventDefault();
     if (!tela) return;
     limpar();
-    const base = validarFormulario({ filial_id: filial, cliente_id: cliente.id, condicao_pagamento_id: condicao, endereco_entrega_id: entrega, observacao, itens: itens.map(({ produto_id, quantidade, preco, desconto }) => ({ produto_id, quantidade, preco, desconto })) });
+    const base = validarFormulario({ filial_id: filial, cliente_id: cliente.id, condicao_pagamento_id: condicao, endereco_entrega_id: entrega, observacao, itens: linhas.map(({ produto_id, quantidade, preco, desconto }) => ({ produto_id, quantidade, preco, desconto })) });
     const lido = ajusteDoTexto(ajuste);
     const e: Record<string, string> = { ...(base.ok ? {} : base.erros), ...(lido.ok ? {} : lido.erros) };
     setErros(e);
@@ -112,7 +136,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
     }
     let corpo;
     try {
-      corpo = entradaCompleta(base.entrada, { vendedor_id: vendedor, tabela_preco_id: tabela, frete_modalidade: frete === fretePadrao ? null : frete, ajuste: lido.ajuste });
+      corpo = entradaCompleta({ ...base.entrada, itens: itensParaEnvio(base.entrada.itens, linhas) }, { vendedor_id: vendedor, tabela_preco_id: tabela, frete_modalidade: frete === fretePadrao ? null : frete, ajuste: lido.ajuste });
     } catch {
       return mostrar(resultadoErro('Confira os dados do pedido e tente de novo.'));
     }
@@ -211,7 +235,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
               <span className="i-1" role="columnheader">Código</span><span className="i-3" role="columnheader">Descrição</span><span className="i-1 num" role="columnheader">Qtd</span>
               <span className="i-2 num" role="columnheader">Preço unit.</span><span className="i-2 num" role="columnheader">Desc. item</span><span className="i-2 num" role="columnheader">Subtotal</span><span className="i-1" role="columnheader"><span className="sr-only">Remover</span></span>
             </div>
-            {itens.map((i, n) => {
+            {linhas.map((i, n) => {
               const erroLinha = [erros[`itens.${n}.produto_id`], erros[`itens.${n}.quantidade`], erros[`itens.${n}.preco`], erros[`itens.${n}.desconto`]].filter(Boolean).join(' ');
               return (
                 <div key={i.chave} className="item-pedido" role="row">
@@ -220,7 +244,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
                     <SeletorBusca fonte={FONTE_PRODUTO} rotulo={`Produto do item ${n + 1}`} valor={i.produto_id} rotuloDoValor={i.descricao} placeholder="Buscar produto" aoEscolher={(v, r) => (v === '' ? mudaItem(i.chave, { produto_id: '', codigo: '', descricao: '' }) : escolherProduto(i.chave, v, r))} />
                   </span>
                   <span className="i-1" data-rotulo="Qtd" role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Quantidade do item ${n + 1}`} value={i.quantidade} onChange={(e) => mudaItem(i.chave, { quantidade: e.target.value })} aria-invalid={erros[`itens.${n}.quantidade`] ? true : undefined} /></span>
-                  <span className="i-2" data-rotulo="Preço unit." role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Preço unitário do item ${n + 1}`} value={i.preco} onChange={(e) => mudaItem(i.chave, { preco: e.target.value })} aria-invalid={erros[`itens.${n}.preco`] ? true : undefined} /></span>
+                  <span className="i-2" data-rotulo="Preço unit." role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Preço unitário do item ${n + 1}`} value={i.preco} onChange={(e) => mudaItem(i.chave, { preco: e.target.value, editado: true })} aria-invalid={erros[`itens.${n}.preco`] ? true : undefined} /></span>
                   <span className="i-2" data-rotulo="Desc. item" role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Desconto do item ${n + 1}`} value={i.desconto} placeholder="0,00" onChange={(e) => mudaItem(i.chave, { desconto: e.target.value })} aria-invalid={erros[`itens.${n}.desconto`] ? true : undefined} /></span>
                   <span className="i-2 num" data-rotulo="Subtotal" role="cell">{reais(totalDoFormulario([i]).centavos)}</span>
                   <span className="i-1 i-rem num" role="cell"><button type="button" className="link-linha" onClick={() => remover(i.chave)} aria-label={`Remover o item ${n + 1}`}>Remover</button></span>
