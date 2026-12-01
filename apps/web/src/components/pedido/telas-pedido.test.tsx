@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pedido } from '@macuxierp/pedido/contracts';
@@ -191,5 +193,15 @@ describe('detalhe do pedido (T-0158)', () => {
     expect(render(pedido({ origem: 'fdv', total_informado_centavos: 94962 }))).toContain('Total conferido');
     expect(render(pedido({ origem: 'fdv', total_informado_centavos: 95000, divergencia_total_centavos: 38 } as never))).toContain('⚠ Total');
     expect(render(pedido())).not.toMatch(/Total conferido|⚠ Total/);
+  });
+});
+
+describe('CSS do pedido: caixa alta só no rótulo (T-0161)', () => {
+  it('a regra de caixa alta não pega o seletor de busca nem a mensagem de erro', () => {
+    const css = readFileSync(join(__dirname, 'pedido.css'), 'utf8');
+    const regra = css.split('\n').find((l) => l.includes('text-transform: uppercase') && l.includes('.grade-12'));
+    expect(regra).toBeDefined();
+    expect(regra).toContain('.grade-12 > .campo > span:not(.seletor-busca):not(.erro-campo)');
+    expect(regra).not.toMatch(/\.grade-12 > \.campo > span\s*[,{]/);
   });
 });
