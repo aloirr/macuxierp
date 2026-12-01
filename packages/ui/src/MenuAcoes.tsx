@@ -250,7 +250,7 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
       e.preventDefault();
       const itens = itensDom();
       const i = proximoItemMenu(desabilitados, itens.indexOf(document.activeElement as HTMLElement), e.key);
-      if (i >= 0) itens[i]?.focus();
+      if (i >= 0) itens[i]?.focus({ preventScroll: true });
     }
   };
 
