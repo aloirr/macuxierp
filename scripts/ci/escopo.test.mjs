@@ -74,9 +74,23 @@ test('documentação: .coord/**, docs/** e *.md da raiz; fora dela, as pastas qu
   assert.equal(classificar(['', '  '], LIDOS), 'codigo');
 });
 
-test('no repositório real nenhum código lê documentação (a lista cresce com os inputs $TURBO_ROOT$/docs/ do turbo.json)', () => {
+test('no repositório real o código lê só as pastas de documentação permitidas (inputs $TURBO_ROOT$/docs/ do turbo.json)', () => {
+  // Lista fechada: pasta nova só com decisão do engenheiro-software (recado) e linha aqui.
   // T-0024 (#219): o DANFE lê o ativo da marca, declarado em $TURBO_ROOT$/docs/marca/ativos/** no turbo.json.
-  assert.deepEqual(lidosPeloCodigo(lerWorkspace(RAIZ).turbo), ['docs/marca/ativos/']);
+  // T-0154: o web lê docs/legal/** (fonte única de /termos e /privacidade), nos inputs de web#test e web#build.
+  assert.deepEqual(lidosPeloCodigo(lerWorkspace(RAIZ).turbo), ['docs/legal/', 'docs/marca/ativos/']);
+});
+
+test('no repositório real, mudança só em docs/legal é código: dispara o teste e o build do web; os outros docs não', () => {
+  const ws = lerWorkspace(RAIZ);
+  const lidos = lidosPeloCodigo(ws.turbo);
+  assert.equal(classificar(['docs/legal/erp-termos-de-uso.md'], lidos), 'codigo');
+  const d = decidir({ evento: 'pull_request', arquivos: ['docs/legal/erp-termos-de-uso.md'], workspace: ws });
+  assert.equal(d.escopo, 'codigo');
+  assert.match(d.filtro_test, /--filter=web\b/);
+  assert.equal(d.build, 'true');
+  for (const doc of ['docs/produto/01-visao.md', 'docs/decisoes/0001-x.md', 'docs/status/x.md', 'docs/legalidade.md'])
+    assert.equal(classificar([doc], lidos), 'documentacao', doc);
 });
 
 test('afetados: o pacote alterado e os dependentes declarados, em cadeia; inputs do turbo.json valem só para a tarefa deles', () => {

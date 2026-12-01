@@ -255,6 +255,9 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .formulario > .campo.campo-curto { grid-column: span 2; }
 .formulario > .campo.campo-medio { grid-column: span 4; }
 .formulario > .campo.campo-largo { grid-column: 1 / -1; }
+/* Só com `alinharBase` no descritor: rótulo que quebra em 2 linhas não empurra o input, que fica no pé do campo. */
+.formulario--alinhar-base > .campo { align-self: stretch; display: flex; flex-direction: column; }
+.formulario--alinhar-base > .campo > input, .formulario--alinhar-base > .campo > select { margin-top: auto; }
 .formulario > .campo.campo-8 { grid-column: span 8; }
 .formulario > .campo.campo-3 { grid-column: span 3; }
 .formulario > .campo.campo-curto.campo-inicio-linha { grid-column: 1 / span 2; }
@@ -735,3 +738,44 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .barra-carteira .mx-botao-destrutivo { background: var(--mx-cor-branco); color: var(--mx-cor-erro-texto); border-color: var(--mx-cor-erro-texto); }
 .barra-carteira .mx-botao-destrutivo:hover:not(:disabled) { background: var(--mx-cor-erro-fundo); }
 .painel-carteira-clientes .tabela-rolavel.com-acoes tbody tr.linha-marcada td { background: var(--mx-cor-nevoa); }
+
+/* T-0154: páginas legais públicas (/termos e /privacidade). Só tokens do packages/ui. Texto na medida de leitura (72ch); índice à esquerda no desktop; "Nesta página" recolhido no celular. */
+.topo.topo-claro { background: var(--mx-cor-branco); color: var(--mx-cor-azul-noite); border-bottom: 1px solid var(--mx-cor-borda-cinza); height: auto; min-height: var(--altura-topo); padding: 8px 20px 8px 18px; }
+.topo .legal-nav { display: flex; gap: 20px; }
+.topo .legal-nav a { color: var(--mx-cor-azul-noite); text-decoration: none; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; border-bottom: 2px solid transparent; }
+@media (max-width: 480px) { .topo .legal-nav { gap: 8px; } .topo-claro .legal-topo-miolo { gap: 8px; } .topo.topo-claro { padding-inline: 16px; } .topo-claro .legal-topo-miolo .marca img { height: 24px !important; } }
+.topo .legal-nav a[aria-current='page'] { border-bottom-color: var(--mx-cor-sol-laranja); }
+.legal { flex: 1 0 auto; display: grid; grid-template-columns: minmax(220px, 18rem) minmax(0, 72ch); justify-content: center; gap: 0 48px; padding: 24px 20px; background: var(--mx-cor-perola); }
+.legal-indice { grid-column: 1; align-self: start; position: sticky; top: 16px; }
+.legal-indice summary { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); color: var(--mx-cor-texto-secundario); padding: 8px 0; cursor: default; list-style: none; }
+.legal-indice summary::-webkit-details-marker { display: none; }
+.legal-indice ul { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mx-cor-borda-cinza); }
+.legal-indice a { display: flex; align-items: center; min-height: 44px; padding: 4px 12px; color: var(--mx-cor-azul-noite); font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); text-decoration: none; }
+.legal-indice a:hover, .legal-indice a:focus-visible { color: var(--mx-cor-azul-noite); background: var(--mx-cor-nevoa); }
+.legal-texto { grid-column: 2; min-width: 0; color: var(--mx-cor-grafite); font-size: var(--mx-tamanho-base); line-height: 1.6; }
+.legal-texto h1 { margin: 0 0 8px; font-size: var(--mx-tamanho-titulo); color: var(--mx-cor-azul-noite); }
+.legal-texto h2 { margin: 32px 0 8px; font-size: var(--mx-tamanho-grande); color: var(--mx-cor-azul-noite); scroll-margin-top: 16px; }
+.legal-texto p, .legal-texto ul { margin: 0 0 12px; }
+.legal-texto ul ul { margin: 4px 0 0; }
+.legal-aviso { padding: 8px 12px; border-left: 3px solid var(--mx-cor-sol-laranja); background: var(--mx-cor-branco); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
+.legal-preencher { background: var(--mx-cor-aviso-fundo); color: var(--mx-cor-aviso-texto); font-weight: var(--mx-peso-rotulo-campo); padding: 0 4px; border-radius: var(--mx-medida-canto-controle); }
+.legal-tabela { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); }
+.legal-tabela table { border-collapse: collapse; width: 100%; font-size: var(--mx-tamanho-pequeno); line-height: 1.4; }
+.legal-tabela th, .legal-tabela td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+.legal-tabela th { background: var(--mx-cor-nevoa); font-weight: var(--mx-peso-cabecalho-tabela); }
+@media (max-width: 960px) {
+  .legal { display: block; padding: 16px; }
+  .legal-indice { position: static; margin-bottom: 16px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-cartao); padding: 0 12px; }
+  .legal-indice summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); text-transform: none; letter-spacing: 0; color: var(--mx-cor-azul-noite); }
+  .legal-indice summary::before { content: '▸'; margin-right: 8px; }
+  .legal-indice[open] summary::before { content: '▾'; }
+}
+/* Desktop: o índice fica sempre aberto (a mesma lista do celular), sem o resumo clicável. */
+@media (min-width: 961px) {
+  .legal-indice::details-content { content-visibility: visible; display: block; }
+  .legal-indice summary { pointer-events: none; }
+}
+/* T-0154: o miolo do topo legal tem a mesma largura central do conteúdo (índice + gap + texto), como na simulação T1. */
+.topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(18rem + 48px + 72ch); margin: 0 auto; }
+.topo-claro .legal-topo-miolo .espaco { flex: 1; }
+.legal-texto a { color: var(--mx-cor-azul-noite); text-decoration: underline; }

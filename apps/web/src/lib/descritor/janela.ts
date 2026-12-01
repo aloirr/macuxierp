@@ -38,8 +38,13 @@ export function rotaDoFormulario(c: CadastroDaLista, rotaNovo: string | undefine
 export const CAMPOS_NA_JANELA_MEDIA = 6;
 
 /** Tamanho da janela pelo formulário que o perfil vê: média até 6 campos, grande com mais. (Nenhum formulário tem abas ainda; quando tiver, declara-as aqui.) */
-export function tamanhoDaJanela(tela: Pick<TelaFormulario, 'campos' | 'camposDoPerfil'>, perfil: Perfil): 'media' | 'grande' {
-  return (tela.camposDoPerfil?.(perfil) ?? tela.campos).length > CAMPOS_NA_JANELA_MEDIA ? 'grande' : 'media';
+/** Classes do `<form>` em grade: `formulario`, mais `formulario--alinhar-base` só quando o descritor pede. */
+export function classeDoFormulario(tela: Pick<TelaFormulario, 'alinharBase'>): string {
+  return tela.alinharBase ? 'formulario formulario--alinhar-base' : 'formulario';
+}
+
+export function tamanhoDaJanela(tela: Pick<TelaFormulario, 'campos' | 'camposDoPerfil' | 'tamanho'>, perfil: Perfil): 'media' | 'grande' {
+  return tela.tamanho === 'grande' || (tela.camposDoPerfil?.(perfil) ?? tela.campos).length > CAMPOS_NA_JANELA_MEDIA ? 'grande' : 'media';
 }
 
 /** Título da janela: "Editar cliente" ou, no novo, o rótulo da lista ("Novo cliente", "Nova filial"). */

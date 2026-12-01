@@ -52,3 +52,4 @@
 2026-11-30 — T-0152 — Dialogo simples (480 px) passa a usar --mx-cor-veu (grafite 45%), um véu só; teste e docs/design/janela-cadastro.md atualizados; pedido ao engenheiro-apps: .dialogo-cortina do globals.css
 2026-11-30 — T-0153 — Sino + PainelNotificacoes e RodapeLegal no packages/ui (CSS em botoes.css, testes, docs/design/sino-rodape.md); branch -b: urlTermos e urlPrivacidade opcionais no RodapeLegal
 2026-11-30 — T-0153 — RodapeLegal sem import de módulo client: linkExterno movido para link-externo.ts; versao opcional (Y5); 278 testes ui verdes
+2026-11-30 — T-0156/T-0155/T-0157 — lote final: regras ENXUTO E CONFORTÁVEL e botão Ações (docs/design/regras-de-tela.md), prints reais da v0.3.39 e revisão

@@ -99,3 +99,5 @@
 2026-11-30 — T-0155/T-0157/T-0160 (rodada 3) — ordem alfabética (menu, seletores, tabelas), Códigos fiscais em Parâmetros, Conector com colunas próprias, Código fixo e filtros de data em largura cheia no celular
 2026-11-30 — T-0155 (lote C) — logo do topo a 32 px (faixa 20–32 do manual); 1ª coluna fixa do celular pelo conteúdo (máx. 8rem, reticências, à esquerda) com encaixe de rolagem na borda da coluna
 2026-11-30 — T-0155 — lote D: tabela de preço (cabeçalho 6+2+2, duas barras, Ações, campos do sistema, 390 com Produto) e 1ª coluna fixa com quebra de linha
+2026-11-30 — T-0158 — grade do formulário da condição: 6 campos em 12 colunas (2+2+2+2+2+2), sem campo sozinho na 2ª linha; teste da soma e prints 1366/390 refeitos
+2026-11-30 — T-0158 — condição: Código 2, Descrição 3, Forma 2, Dias 2, Prazo 2, Financ. (%) 1; janela grande só por tamanho: 'grande' do descritor (regra global revertida); input alinhado no pé do campo
