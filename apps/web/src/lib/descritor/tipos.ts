@@ -286,6 +286,8 @@ export interface CampoFormulario {
   fonte?: FonteOpcoes;
   opcoes?: readonly { valor: string; rotulo: string }[];
   ajuda?: string;
+  /** Exemplo dentro do campo vazio (placeholder), no lugar de dica embaixo (ENXUTO). */
+  marcador?: string;
   /** Largura do campo na grade de 12 colunas do formulário (regra 11). Ausente = a heurística de larguraDoCampo. */
   colunas?: ColunasCampo;
   /** Largura que depende do que foi digitado (ex.: IPI da Filial ocupa 6 com CRT ≠ 3, quando o vizinho some); sem ela vale `colunas`. Roda no navegador a cada digitação. */

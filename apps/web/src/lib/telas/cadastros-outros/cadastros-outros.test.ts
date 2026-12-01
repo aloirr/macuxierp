@@ -142,10 +142,17 @@ describe('Condições de pagamento (T-0123, lote B) e o fim da Equipe e carteira
     expect(EDITAR_CONDICAO.edicao!.montarPatch({ ...valores, descricao: 'Boleto 30/60 dias' }, original, 'gerente')).toEqual({ descricao: 'Boleto 30/60 dias' });
   });
 
-  it('T-0158: Desc./Acrésc. (%) em 2 colunas; % vira bp no POST e no PATCH; erro na chave ajuste_pct; coluna numérica na lista', () => {
+  it('T-0158: Desc./Acrésc. (%) em 1 coluna; % vira bp no POST e no PATCH; erro na chave ajuste_pct; coluna numérica na lista', () => {
     const v = { codigo: 'C30', descricao: 'Boleto 30/60', forma_tpag: '15', parcelas: '30/60', prazo_medio_dias: '' };
-    expect(NOVA_CONDICAO.campos.find((c) => c.nome === 'ajuste_pct')).toMatchObject({ colunas: 2 });
-    // os 6 campos fecham uma linha de 12 colunas (regra 11)
+    expect(NOVA_CONDICAO.campos.find((c) => c.nome === 'ajuste_pct')).toMatchObject({ colunas: 1 });
+    // os 6 campos fecham uma linha de 12 colunas (regra 11): 1+4+2+2+2+1
+    const larg = (n: string) => NOVA_CONDICAO.campos.find((c) => c.nome === n);
+    expect([larg('codigo')?.colunas, larg('descricao')?.colunas, larg('forma_tpag')?.colunas, larg('parcelas')?.colunas, larg('prazo_medio_dias')?.colunas]).toEqual([1, 4, 2, 2, 2]);
+    // dicas embaixo viram marcador dentro do campo
+    expect(larg('parcelas')).toMatchObject({ marcador: '30/60/90' });
+    expect(larg('prazo_medio_dias')).toMatchObject({ marcador: 'Automático' });
+    expect(larg('parcelas')?.ajuda).toBeUndefined();
+    expect(larg('prazo_medio_dias')?.ajuda).toBeUndefined();
     const seis = ['codigo', 'descricao', 'forma_tpag', 'parcelas', 'prazo_medio_dias', 'ajuste_pct'];
     expect(NOVA_CONDICAO.campos.filter((c) => seis.includes(c.nome)).reduce((s, c) => s + Number(c.colunas ?? 0), 0)).toBe(12);
     expect(NOVA_CONDICAO.montar({ ...v, ajuste_pct: '+2,00' }, [], 'gerente')).toMatchObject({ ajuste_pct_bp: 200 });

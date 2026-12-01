@@ -19,12 +19,14 @@ type Valores = Readonly<Record<string, string>>;
 
 // ---- Condições de pagamento ----
 
-const PARCELAS: CampoEdicao = { nome: 'parcelas', rotulo: 'Dias das parcelas', tipo: 'texto', obrigatorio: true, colunas: 2, ajuda: 'Separe por /, ex.: 30/60/90.' };
+const PARCELAS = { nome: 'parcelas', rotulo: 'Dias das parcelas', tipo: 'texto', obrigatorio: true, colunas: 2, marcador: '30/60/90' } as CampoEdicao;
 /** Campos do módulo na grade de 12 colunas, com as parcelas num campo só depois da forma. */
-const larguras: Readonly<Record<string, CampoEdicao['colunas']>> = { codigo: 2, descricao: 2, forma_tpag: 2, prazo_medio_dias: 2, ajuste_pct: 2 };
+const larguras: Readonly<Record<string, CampoEdicao['colunas']>> = { codigo: 1, descricao: 4, forma_tpag: 2, prazo_medio_dias: 2, ajuste_pct: 1 };
 const camposCondicao = (perfil: Perfil, modo: Modo): CampoEdicao[] =>
   camposDaCondicao(perfil, modo).flatMap((c) => {
-    const campo = { ...c, ...(larguras[c.nome] ? { colunas: larguras[c.nome] } : {}) } as CampoEdicao;
+    // ENXUTO: a dica do módulo ("Vazio = calculado…") vira marcador dentro do campo, não texto embaixo.
+    const { ajuda: _ajuda, ...base } = c;
+    const campo = { ...base, ...(larguras[c.nome] ? { colunas: larguras[c.nome] } : {}), ...(c.nome === 'prazo_medio_dias' ? { marcador: 'Automático' } : {}) } as CampoEdicao;
     return c.nome === 'forma_tpag' ? [campo, PARCELAS] : [campo];
   });
 
