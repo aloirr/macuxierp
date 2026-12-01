@@ -37,3 +37,9 @@ Simulação aprovada: `docs/design/simulacoes/T-0159-menu-unico/` (`lado-a-lado-
 ## Premissas sobre o FDV
 - A simulação usa a assinatura "Macuxi Força de Vendas" de `docs/marca/ativos/fdv-2026-11-12-v1/` na mesma composição do ERP.
 - Os grupos próprios do FDV aparecem fechados, com os nomes do pedido; nenhum item foi inventado.
+
+## Regras do celular e da trilha (Alexandre, 01/12/2026 ~05h35 Manaus: "BM1 só ☰")
+9. **Botão do menu no celular (≤ 800 px)**: mostra só o ícone ☰, sem a palavra "Menu". Nome acessível por `aria-label`: "Abrir menu" com o menu fechado e "Fechar menu" com ele aberto; `aria-expanded` e `aria-controls="menu-principal"` continuam. Área de toque de 44 px (token de alvo do celular) e foco visível (anel padrão do `packages/ui`). Esc fecha e devolve o foco ao botão. Vale para o ERP e para o FDV.
+10. **Trilha da Plataforma**: mostra o nível intermediário do menu, por exemplo "Plataforma › Equipe Macuxi › Usuários". Sem o nível, a trilha não bate com a árvore do menu.
+
+Conferência do código atual (`apps/web/src/app/(shell)/botao-menu.tsx`): hoje o botão mostra "☰ Menu" com o texto visível, `aria-label` fixo ausente e só `aria-expanded` alternando; o rótulo não alterna. Pedido de ajuste ao `engenheiro-apps` (ver recado desta tarefa): trocar o texto por `aria-label={aberto ? 'Fechar menu' : 'Abrir menu'}`, manter o ☰ com `aria-hidden`, alvo de 44 px e foco visível; o CSS do `.botao-menu` é da casca.
