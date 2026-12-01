@@ -39,7 +39,7 @@ const INICIO = new Date(Math.ceil(Date.now() / HORA) * HORA + HORA);
 const NEUTRO = { codigo: 'NAO_AUTENTICADO', mensagem: 'Credencial de conector inválida' };
 
 describe('T-0057 — a massa fictícia da /entrada/v1 passa no contrato hub-v1 do SDK (sem banco)', () => {
-  it('os 10 cadastros da F2 têm registro, e cada um passa no payload do Hub e no envelope delta', () => {
+  it(`os ${ENTIDADES_F2.length} cadastros da F2 têm registro, e cada um passa no payload do Hub e no envelope delta`, () => {
     const { registros } = massaEntrada(INICIO);
     expect(Object.keys(registros).sort()).toEqual([...ENTIDADES_F2].sort());
     for (const e of ENTIDADES_F2) {
@@ -230,7 +230,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
     });
   });
 
-  describe('os 10 cadastros da F2 (ADR 0014 §2): lote delta → worker → resultado → cursor → cadastro → Hub', () => {
+  describe(`os ${ENTIDADES_F2.length} cadastros da F2 (ADR 0014 §2): lote delta → worker → resultado → cursor → cadastro → Hub`, () => {
     /**
      * Filial e produto já cadastrados pelo BKO (a entrada atualiza sem crt e sem ncm: D1/D2). A forma de pagamento é gravada em
      * `cadastros.entrada_forma` (0074, #793) e conta como nova. Os outros 7 também são novos.
@@ -342,7 +342,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
       expect((await irmas()).rows).toEqual(antes);
     });
 
-    it('os 10 gravados saem ao dublê do Hub pelo espelho e pela agenda do integracao-fdv (o cadastro da entrada é o do BKO)', async () => {
+    it(`os ${ENTIDADES_F2.length} gravados saem ao dublê do Hub pelo espelho e pela agenda do integracao-fdv (o cadastro da entrada é o do BKO)`, async () => {
       await m.assentarNoHub();
       for (const e of ENTIDADES_F2) expect(m.duble.contar('fdv-a', e), e).toBeGreaterThanOrEqual(1);
     });

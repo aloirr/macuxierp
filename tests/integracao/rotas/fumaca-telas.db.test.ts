@@ -19,6 +19,7 @@ import {
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   CAMINHOS_INTEGRACAO_FDV_TENANT,
   ENTIDADES_CARGA_PORTAL,
+  ENTIDADES_ENTRADA,
   ENTIDADES_ENVIO_FDV,
   PREFIXO_PLATAFORMA,
 } from '../../../packages/platform-sdk/src/index';
@@ -176,6 +177,11 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   // T-0161: dois parâmetros (empresa e lote); o lote entra como o UUID fictício em GETS_ESTRUTURADOS (formato 1, um parâmetro só).
   "apps/web/src/lib/config/entrada-api.ts :: rota(CAMINHO_LOTE_ERROS_ENTRADA, id).replace(':lote', lote)":
     'Ver erros do lote da entrada no Visualizar log (T-0161)',
+  // T-0166: a janela Entidades e o Visualizar log da entrada levam `?conector_id=` (e o log, a entidade); fonte em GETS_ESTRUTURADOS.
+  "apps/web/src/lib/config/entrada-api.ts :: `${rota(CAMINHOS_ENTRADA_PLATAFORMA.entidades, id)}?conector_id=${encodeURIComponent(conectorId)}`":
+    'janela Entidades da entrada (CAMINHOS_ENTRADA_PLATAFORMA.entidades, T-0166)',
+  "apps/web/src/lib/config/entrada-api.ts :: `${rota(CAMINHOS_ENTRADA_PLATAFORMA.log, id).replace(':entidade', e.data)}?conector_id=${encodeURIComponent(conectorId)}`":
+    'Visualizar log da entrada por entidade (CAMINHOS_ENTRADA_PLATAFORMA.log, por ENTIDADES_ENTRADA, T-0166)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.listar': 'lista da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.listar, #1055)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria': 'auditoria da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.auditoria, T-0140-B)',
   'apps/web/src/lib/config/api.ts :: caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id)': 'filiais da empresa no cadastro de usuário do /config (ROTAS_USUARIOS_CONFIG.filiais, #1011)',
@@ -245,6 +251,8 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'tabela por cadastro da tela Integração (T-0145a)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.cadastros}` },
   { origem: 'Ver erros do lote na tela Integração (T-0145a; o lote é o UUID fictício: formato 1, um parâmetro só)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros.replace(':lote', UUID_FICTICIO)}` },
   { origem: 'Ver erros do lote da entrada (T-0161; o lote é o UUID fictício: formato 1, um parâmetro só)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.ler}/lotes/${UUID_FICTICIO}/erros` },
+  { origem: 'janela Entidades da entrada (T-0166)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.entidades}` },
+  ...ENTIDADES_ENTRADA.map((e) => ({ origem: `Visualizar log da entrada (${e}, T-0166)`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.log.replace(':entidade', e)}` })),
   { origem: 'equipe na tela Acesso do /config (#1055)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}` },
   { origem: 'auditoria da equipe na tela Acesso do /config (T-0140-B)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.auditoria}` },
   { origem: 'filiais da empresa no cadastro de usuário do /config (#1011)', caminho: ROTAS_USUARIOS_CONFIG.filiais.caminho },
@@ -342,7 +350,9 @@ describe('fumaça das telas: a lista de GETs do web (T-0065)', () => {
     const entraNaT0140B = 'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria';
     // T-0152: os parâmetros por seção entram com o PR do engenheiro-apps (apps/web/src/lib/parametros-bloco.ts); até o merge dele, o fonte não os chama.
     const entraNaT0152 = 'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)';
-    const opcionais = new Set<string>([entraNaT0140B, entraNaT0152]);
+    // T-0166: a janela Entidades e o log da entrada entram com o PR do engenheiro-apps (entrada-api.ts); até o merge dele, o fonte não as chama.
+    const entraNaT0166 = Object.keys(NAO_EXTRAIVEIS).filter((c) => c.includes('CAMINHOS_ENTRADA_PLATAFORMA.entidades') || c.includes('CAMINHOS_ENTRADA_PLATAFORMA.log'));
+    const opcionais = new Set<string>([entraNaT0140B, entraNaT0152, ...entraNaT0166]);
     const dinamicas = [...new Set(VARREDURA.dinamicas)].filter((c) => c !== saiNaT0110);
     const classificadas = Object.keys(NAO_EXTRAIVEIS).filter((c) => !opcionais.has(c) || dinamicas.includes(c));
     expect(dinamicas.sort()).toEqual(classificadas.sort());

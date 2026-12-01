@@ -53,7 +53,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     b = await criarBancoEfemero();
     await inserirSuperadmin(b, EMAIL_SA);
     await inserirSuperadmin(b, EMAIL_TROCA, { deveTrocar: true });
-    ({ app, modulos } = await appPgDeTeste({ b, modulos: 'producao' }));
+    // chave da integração fictícia: o PUT da credencial do FDV (T-0166, isolamento do Revogar e do nome) precisa dela
+    ({ app, modulos } = await appPgDeTeste({ b, modulos: 'producao', chaveIntegracao: Buffer.alloc(32, 7) }));
     p = atalhosPortal(app);
     rotasPortal = pluginsPlataforma(modulos).flatMap((pl) => pl.rotas.map((r) => ({ metodo: r.metodo as MetodoPortal, url: urlDe(PREFIXO_PLATAFORMA, r.caminho) })));
     rotasModulos = modulos.flatMap((m) => m.rotas.map((r) => ({ metodo: r.metodo as MetodoPortal, url: urlDe(`/v1/${m.manifesto.id}`, r.caminho) })));
@@ -95,6 +96,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
       cadastros: 'GET', // T-0145a (RN-INF-14): a tabela por cadastro da tela da integração
       loteErros: 'GET', // T-0145a (RN-INF-14): o Ver erros de um lote, no Visualizar log
       copiar: 'POST', // T-0143 (ADR 0024 §1.2): copiar a credencial do Macuxi FDV
+      revogar: 'POST', // T-0166 (RN-INF-05): Revogar do FDV, corpo { credencial_id }
+      nome: 'PUT', // T-0166 (RN-INF-05): renomear a integração, corpo { credencial_id, nome }
     };
     // `ligacoes` (T-0131, #989) e `copiar` (T-0143, ADR 0024 §1.2, #1235) já estão no SDK: chave e caminho vêm só dele.
     const doSdk = C as Readonly<Record<string, string>>;
@@ -107,12 +110,51 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     const esperadas = chaves.map((k) => `${METODO[k]} ${caminho(k)}`).sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(Object.values(C).length);
     expect(chaves).toEqual(
-      expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'cadastros', 'loteErros', 'copiar']),
+      expect.arrayContaining(['monitor', 'reprocessar', 'log', 'ligacoes', 'cadastros', 'loteErros', 'copiar', 'revogar', 'nome']),
     );
     expect(declaradas.filter((d) => d.includes('/integracao-fdv')).sort()).toEqual(esperadas);
     // cada uma está na matriz (rotasPortal), que alimenta os casos de JWT do tenant, CSRF e troca pendente abaixo
     const padrao = (c: string) => new RegExp(`^${PREFIXO_PLATAFORMA}${c.replace(/:[A-Za-z_]+/g, '[0-9a-f-]{36}')}$`);
     for (const k of chaves) expect(rotasPortal.some((r) => r.metodo === METODO[k] && padrao(caminho(k)).test(r.url)), `${METODO[k]} ${caminho(k)}`).toBe(true);
+  });
+
+  it('T-0166 (RN-INF-05): Revogar e renomear do FDV não atravessam empresas: a credencial de B pela URL de A é 409 e B fica intacta', async () => {
+    const token = await p.sessao(EMAIL_SA);
+    const C = CAMINHOS_INTEGRACAO_FDV_PLATAFORMA;
+    const url = (modelo: string, t: string) => `${PREFIXO_PLATAFORMA}${modelo.replace(':id', t)}`;
+    const ENTRADA = { conector_id: 'erp-iso', chave: 'chave-iso-0123456789abcdef-NAO-VAZAR-x', ambiente: 'teste' };
+    type Ler = { credencial_id: string | null; nome: string | null };
+    const ler = async (t: string): Promise<Ler> => {
+      const r = await p.pedir('GET', url(C.ler, t), { token });
+      expect(r.statusCode, `GET ${t}`).toBe(200);
+      return r.json<Ler>();
+    };
+    const nova = async (slug: string) => {
+      const t = await criarTenant(b.admin, slug, ['integracao-fdv']);
+      const r = await p.pedir('PUT', url(C.credencial, t), { token, corpo: ENTRADA });
+      expect(r.statusCode, `PUT credencial ${slug}: ${r.body}`).toBeLessThan(300);
+      return t;
+    };
+    const a = await nova('iso-fdv-a');
+    const bb = await nova('iso-fdv-b');
+    const credA = (await ler(a)).credencial_id!;
+    const credB = (await ler(bb)).credencial_id!;
+    expect(credA).not.toBe(credB);
+
+    // a credencial de B pela URL de A: 409, sem mudar B
+    expect((await p.pedir('PUT', url(C.nome, a), { token, corpo: { credencial_id: credB, nome: 'Invasão' } })).statusCode).toBe(409);
+    expect((await p.pedir('POST', url(C.revogar, a), { token, corpo: { credencial_id: credB } })).statusCode).toBe(409);
+    expect(await ler(bb)).toMatchObject({ credencial_id: credB, nome: null });
+    expect(await ler(a)).toMatchObject({ credencial_id: credA, nome: null });
+
+    // a própria credencial muda só a própria empresa
+    expect((await p.pedir('PUT', url(C.nome, a), { token, corpo: { credencial_id: credA, nome: 'FDV da A' } })).statusCode).toBe(200);
+    expect((await ler(bb)).nome).toBeNull();
+    expect((await p.pedir('POST', url(C.revogar, a), { token, corpo: { credencial_id: credA } })).statusCode).toBe(200);
+    expect((await ler(a)).credencial_id).toBeNull();
+    expect((await ler(bb)).credencial_id).toBe(credB);
+    const revogadas = (await b.admin.query<{ tenant_id: string }>('SELECT tenant_id FROM integracao_fdv.credencial WHERE revogada_em IS NOT NULL AND tenant_id = ANY($1::uuid[])', [[a, bb]])).rows;
+    expect(revogadas.map((r) => r.tenant_id)).toEqual([a]);
   });
 
   it('T-0058/T-0060 (ADR 0013, adendo de 23/11/2026): as rotas da carga de cadastros do portal (CAMINHOS_CARGAS_PLATAFORMA) entram sozinhas na matriz, pelo plugin real', () => {

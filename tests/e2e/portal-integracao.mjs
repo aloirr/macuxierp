@@ -39,6 +39,12 @@ const SENHA_NOVA = `Nova-${randomBytes(12).toString('base64url')}-9`;
 const CHAVE = `mxc_${randomBytes(32).toString('base64url')}`;
 const CONECTOR = 'erp-e2e-t0056';
 const ROTULO = 'Produtos';
+/** Linhas da tabela Cadastros: as do `ENTIDADES_ENVIO_FDV` do SDK, que o arnês passa nos dados (RD-2834: nunca um número fixo). */
+const TOTAL_CADASTROS = dados.entidadesEnvioFdv?.length ?? 0;
+if (TOTAL_CADASTROS === 0) {
+  console.error('dados sem entidadesEnvioFdv: rode o arnês tests/e2e/api-portal-integracao.ts desta versão');
+  process.exit(2);
+}
 const ENTIDADE = 'produto';
 
 // A mensagem de erro nunca leva a chave: se vier nela, sai mascarada.
@@ -253,7 +259,7 @@ async function bkoConfere(esperado) {
   // T-0145a: o portal mostra a Situação do cadastro (Em dia / Com erro / Enviando… / Desligado); o BKO segue com Ligado/Desligado.
   // Só "Desligado" é desligado: qualquer outra Situação do portal é "Ligado" no BKO.
   const noPortal = (await selos(enviados)).map(([r, s]) => [r, s === 'Desligado' ? 'Desligado' : 'Ligado']);
-  exigir(noBko.length === 10 && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
+  exigir(noBko.length === TOTAL_CADASTROS && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
   await htmlSemChave(bko, 'BKO');
   exigir((await bko.locator('main form, main input').count()) === 0, 'a tela do BKO tem formulário ou campo');
   exigir((await bko.locator('main').getByRole('button', { name: /Ligar|Desligar|chave|Testar|Carga|Reenviar/ }).count()) === 0, 'a tela do BKO tem botão de escrita');
@@ -454,7 +460,7 @@ async function conferirCadastros(fixos = {}) {
       return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, situacao: tds[1]?.textContent?.trim() ?? '', carga: tds[2]?.textContent?.trim() ?? '', linhas: tds[3]?.textContent?.trim() ?? '', comErro: tds[4]?.textContent?.trim() ?? '' };
     }),
   );
-  exigir(tela.length === ficha.cadastros.length && tela.length === 10, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
+  exigir(tela.length === ficha.cadastros.length && tela.length === TOTAL_CADASTROS, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
   const por = new Map(resumo.cadastros.map((r) => [r.entidade, r]));
   ficha.cadastros.forEach((c, i) => {
     const t = tela[i];
@@ -652,7 +658,7 @@ try {
     // O "Desligado" que a tabela mostrava antes segue conferido na fonte: sem chave, a API do portal não tem credencial nem cadastro ligado.
     const api = await apiPortal();
     exigir(api.credencial_id === null, 'API do portal: credencial antes de salvar a chave');
-    exigir(api.cadastros.length === 10 && api.cadastros.every((c) => !c.ligada), `API do portal sem chave: ${api.cadastros.filter((c) => c.ligada).length} de ${api.cadastros.length} ligados`);
+    exigir(api.cadastros.length === TOTAL_CADASTROS && api.cadastros.every((c) => !c.ligada), `API do portal sem chave: ${api.cadastros.filter((c) => c.ligada).length} de ${api.cadastros.length} ligados`);
     exigir(api.entidades_habilitadas.length === 0, `habilitadas sem chave: ${api.entidades_habilitadas.join(',')}`);
   });
 
@@ -687,9 +693,9 @@ try {
     await htmlSemChave(portal, `${PORTAL} depois de salvar e recarregar`);
     await abrirFdv();
     // "Ligar um por um" (R-20261123-150400, 0042): a primeira chave nasce sem cadastro ligado e sem carga inicial;
-    // os 10 da tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
+    // todos os de ENTIDADES_ENVIO_FDV na tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
     const tela = await selos(enviados);
-    exigir(tela.length === 10 && tela.every(([, s]) => s === 'Desligado'), `selos depois de salvar a chave: ${textoSelos(tela)}`);
+    exigir(tela.length === TOTAL_CADASTROS && tela.every(([, s]) => s === 'Desligado'), `selos depois de salvar a chave: ${textoSelos(tela)}`);
     exigir(api.entidades_habilitadas.length === 0, `habilitadas depois de salvar a chave: ${api.entidades_habilitadas.join(',')}`);
     exigir(api.cadastros.every((c) => !c.ligada), 'API do portal: algum cadastro ligado depois de salvar a chave');
     exigir(!(await itemDesabilitado(await itemDoMenu(ROTULO, 'Ligar'))), 'Ligar desabilitado com chave');
