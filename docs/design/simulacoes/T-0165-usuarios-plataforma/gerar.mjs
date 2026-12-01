@@ -43,7 +43,8 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 .selo{display:inline-block;border-radius:999px;padding:2px 10px;font-size:var(--mx-tamanho-selo);font-weight:600}
 .ok{background:var(--mx-cor-ativo-fundo);color:var(--mx-cor-verde-sucesso)}.neu{background:var(--mx-cor-nevoa);color:var(--mx-cor-texto-secundario)}
 .rodape{margin-top:auto;display:flex;gap:8px;padding:12px 0 0;border-top:1px solid var(--mx-cor-borda-cinza)}
-.col-ac{text-align:right;width:1%}.acoes-linha{display:inline-flex;gap:8px;align-items:center;white-space:nowrap;position:relative}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.col-ac{text-align:right;width:1%}.leitura{white-space:nowrap}td{vertical-align:middle}.acoes-linha{display:inline-flex;gap:8px;align-items:center;white-space:nowrap;position:relative}
 .acoes-linha .mx-botao-secundario{min-height:32px;height:32px;padding:0 12px;gap:4px}.acoes-linha small{display:inline;font-size:var(--mx-tamanho-micro)}
 .menu-ac{position:absolute;right:0;top:36px;z-index:5;min-width:240px;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-cinza);border-radius:var(--mx-medida-canto-controle);box-shadow:var(--mx-sombra-flutuante);padding:4px;text-align:left}
 .menu-ac span{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:var(--mx-medida-canto-controle);font-weight:var(--mx-peso-medio)}
@@ -58,7 +59,7 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 .entrada{height:var(--mx-medida-altura-campo);border:1px solid var(--mx-cor-borda-campo);border-radius:var(--mx-medida-canto-controle);padding:0 10px;display:flex;align-items:center;justify-content:space-between;background:var(--mx-cor-branco);min-width:0;overflow:hidden;white-space:nowrap}
 .entrada.mudou{border-color:var(--mx-cor-azul-noite);box-shadow:0 0 0 1px var(--mx-cor-azul-noite)}
 .dica{font-size:var(--mx-tamanho-micro);color:var(--mx-cor-texto-apoio)}
-.lista-op{position:absolute;top:100%;left:0;right:0;z-index:5;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-cinza);border-radius:var(--mx-medida-canto-controle);box-shadow:var(--mx-sombra-flutuante);padding:4px}
+.lista-op{margin-top:4px;background:var(--mx-cor-branco);border:1px solid var(--mx-cor-borda-cinza);border-radius:var(--mx-medida-canto-controle);box-shadow:var(--mx-sombra-flutuante);padding:4px}
 .lista-op span{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:var(--mx-medida-canto-controle)}
 .confirma .mx-janela-corpo{display:block}
 .confirma .mx-janela{width:min(480px,100%)}
@@ -70,7 +71,8 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 .jan-perfil .mx-janela-corpo{display:block}.jan-perfil .mx-janela{width:min(640px,100%)}
 @media (max-width:800px){
  .matriz th,.matriz td{padding:0 2px;white-space:normal;letter-spacing:0}.matriz th{font-size:10px}.matriz td:first-child{width:40%}.matriz .selo{white-space:nowrap;display:table;margin-top:2px;padding:1px 8px}.matriz th:first-child,.matriz td:first-child{padding-left:4px}
- .col-ac{white-space:normal}td{white-space:normal}td small{margin-top:2px}.col-ac .leitura{white-space:normal;display:inline-block;max-width:90px;text-align:right}
+ .col-ac{white-space:nowrap}td{white-space:normal;height:auto;padding:8px 12px}td small{margin-top:2px}.matriz td{padding-top:8px;padding-bottom:8px}.menu-ac{top:48px}
+ td small .selo{margin-left:6px;padding:0 8px;vertical-align:baseline}
  .casca{grid-template-columns:1fr;grid-template-rows:52px 1fr}
  .topo{grid-column:1;padding:0 8px;gap:8px}.usr .id{display:none}.hamb{display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center}
  .lateral{display:none}
@@ -81,7 +83,7 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
  .entrada{height:44px}
  .confirma.mx-janela-veu{display:flex;align-items:center;justify-content:center;padding:0 16px;background:var(--mx-cor-veu)}
  .confirma .mx-janela{height:auto;border-radius:var(--mx-medida-canto-cartao);box-shadow:var(--mx-sombra-janela)}
-.confirma .mx-janela-cab{padding-left:20px}
+.confirma .mx-janela-cab{padding-left:16px}
  .confirma .mx-janela-x{display:inline-flex}.confirma .mx-janela-voltar{display:none}
 }
 `;
@@ -117,11 +119,11 @@ function lista({ pode, menuAberto, realce }) {
       ac = u.p === 'Master' ? '<span class="leitura">Somente leitura</span>'
         : `<span class="acoes-linha"><span class="mx-botao-secundario">Editar</span><span class="mx-botao-secundario">Ações <small>▾</small></span>${menuAberto && u.menu ? '<span class="menu-ac" role="menu"><span>Enviar senha temporária</span><span class="perigo">Desativar</span></span>' : ''}</span>`;
     }
-    return `<tr${realce && u.menu ? ' class="realce"' : ''}><td>${u.n}<small>${u.p}</small></td><td class="esconde-m">${u.e}</td><td class="esconde-m">${u.p}</td><td class="esconde-m">${sel}</td>${pode ? `<td class="col-ac">${ac}</td>` : ''}</tr>`;
+    return `<tr${realce && u.menu ? ' class="realce"' : ''}><td>${u.n}<small>${u.p} ${sel}</small></td><td class="esconde-m">${u.e}</td><td class="esconde-m">${u.p}</td><td class="esconde-m">${sel}</td>${pode ? `<td class="col-ac">${ac}</td>` : ''}</tr>`;
   }).join('');
   return `<span class="trilha"><a href="#inicio">Início</a> › <a href="#plataforma">Plataforma</a> › Usuários</span><h1>Usuários</h1>
 ${realce ? `<div class="aviso" role="status">Senha temporária enviada para ${mascara('carla.dias@exemplo.com.br')}.</div>` : ''}
-<div class="cartao" style="overflow:${menuAberto ? 'visible' : 'hidden'}"><table><thead><tr><th>Nome</th><th class="esconde-m">E-mail</th><th class="esconde-m">Perfil</th><th class="esconde-m">Situação</th>${pode ? '<th class="col-ac">Ações</th>' : ''}</tr></thead><tbody>${linhas}</tbody></table></div>
+<div class="cartao" style="overflow:${menuAberto ? 'visible' : 'hidden'}"><table><thead><tr><th>Nome</th><th class="esconde-m">E-mail</th><th class="esconde-m">Perfil</th><th class="esconde-m">Situação</th>${pode ? '<th class="col-ac"><span class="so-leitor">Ações</span></th>' : ''}</tr></thead><tbody>${linhas}</tbody></table></div>
 ${pode ? '<div class="rodape"><span class="mx-botao">+ Novo</span></div>' : ''}`;
 }
 
@@ -129,16 +131,16 @@ const janela = (titulo, corpo, rodape, extra = '') => `<div class="mx-janela-veu
 const campo = (rot, val, cls, { mudou, sel } = {}) => `<div class="campo ${cls}"><label>${rot}</label><div class="entrada${mudou ? ' mudou' : ''}"><span>${val}</span>${sel ? '<span>▾</span>' : ''}</div></div>`;
 
 const EDITAR = janela('Editar usuário', `<div class="form">
-${campo('Nome', 'Carla Dias', 'c6')}${campo('E-mail', 'carla.dias@novodominio.com.br', 'c6', { mudou: true })}
+${campo('Nome', 'Carla Dias', 'c6')}${campo('E-mail', 'carla.dias@novodominio.com.br', 'c6')}
 ${campo('Perfil', 'Analista', 'c4', { sel: true })}${campo('Situação', 'Ativo', 'c4', { sel: true })}
 <div class="campo c4"><label>Sua senha</label><div class="entrada mudou"><span>••••••••••</span></div></div>
-<span class="dica c12">Trocar o e-mail pede a sua senha. A de Carla não aparece para ninguém.</span></div>`,
+<span class="dica c12">Trocar o e-mail pede a sua senha. A senha de Carla não é mostrada.</span></div>`,
   '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span><span class="mx-botao-secundario">Enviar senha temporária</span>');
 
-const NOVO = janela('Novo usuário', `<div class="form" style="padding-bottom:112px">
+const NOVO = janela('Novo usuário', `<div class="form">
 ${campo('Nome', 'Fernanda Melo', 'c6')}${campo('E-mail', 'fernanda.melo@exemplo.com.br', 'c6')}
 <div class="campo c6"><label>Perfil</label><div class="entrada mudou"><span>Selecione</span><span>▴</span></div><div class="lista-op"><span>Administrador</span><span>Analista</span></div></div>
-<span class="dica c6" style="align-self:end;padding-bottom:8px">A senha temporária chega no e-mail informado.</span></div>`,
+<span class="dica c12">A senha temporária chega no e-mail informado.</span></div>`,
   '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span>');
 
 const CONFIRMA = janela('Enviar senha temporária', `<p style="margin:0">Enviar senha temporária para <b>${mascara('carla.dias@exemplo.com.br')}</b>? Vale 24 h, uso único, troca no primeiro acesso.</p>`,
@@ -152,7 +154,7 @@ const PERFIS = [
   { n: 'Analista', d: 'Consulta; cuida dos usuários dos clientes', q: 3 },
 ];
 const listaPerfis = () => `<span class="trilha"><a href="#inicio">Início</a> › <a href="#plataforma">Plataforma</a> › Perfis</span><h1>Perfis</h1>
-<div class="cartao"><table><thead><tr><th>Nome</th><th class="esconde-m">Descrição</th><th class="esconde-m">Usuários</th><th class="col-ac">Ações</th></tr></thead><tbody>${PERFIS.map((p) => `<tr><td>${p.n}<small>${p.d} · ${p.q} usuário${p.q > 1 ? 's' : ''}</small></td><td class="esconde-m">${p.d}</td><td class="esconde-m">${p.q}</td><td class="col-ac">${p.ro ? '<span class="leitura">Somente leitura</span>' : '<span class="acoes-linha"><span class="mx-botao-secundario">Editar</span></span>'}</td></tr>`).join('')}</tbody></table></div>`;
+<div class="cartao"><table><thead><tr><th>Nome</th><th class="esconde-m">Descrição</th><th class="esconde-m">Usuários</th><th class="col-ac"><span class="so-leitor">Ações</span></th></tr></thead><tbody>${PERFIS.map((p) => `<tr><td>${p.n}<small>${p.d}<br>${p.q}&nbsp;usuário${p.q > 1 ? 's' : ''}</small></td><td class="esconde-m">${p.d}</td><td class="esconde-m">${p.q}</td><td class="col-ac">${p.ro ? '<span class="leitura">Somente leitura</span>' : '<span class="acoes-linha"><span class="mx-botao-secundario">Editar</span><span class="mx-botao-secundario">Ações <small>▾</small></span></span>'}</td></tr>`).join('')}</tbody></table></div>`;
 // null = a ação não se aplica ("—"); 1/0 = marcada/desmarcada (padrão do Analista)
 const ASSUNTOS = [
   ['Auditoria', [1, null, null, null]], ['Empresas', [1, 0, 0, 0]], ['Integração', [1, null, 0, null]], ['Notificações', [1, null, 0, null]],
