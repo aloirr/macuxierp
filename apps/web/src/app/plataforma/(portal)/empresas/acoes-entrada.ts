@@ -1,8 +1,8 @@
 'use server';
-import { CriarCredencialEntrada, PADRAO_UUID, type CredencialEntradaCriada } from '@macuxierp/platform-sdk';
+import { CriarCredencialEntrada, PADRAO_UUID, type CredencialEntradaCriada, type PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import type { ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
 import { revalidatePath } from 'next/cache';
-import { criarCredencialEntrada, lerErrosLoteEntrada, revogarCredencialEntrada } from '@/lib/config/entrada-api';
+import { criarCredencialEntrada, lerEntrada, lerErrosLoteEntrada, revogarCredencialEntrada } from '@/lib/config/entrada-api';
 import { ERRO_CODIGO_REGRA, ERRO_REVOGAR } from '@/lib/config/entrada-textos';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
@@ -32,4 +32,9 @@ export async function revogarChaveEntradaAcao(id: string, conectorId: string): P
 export async function lerErrosLoteEntradaAcao(id: string, lote: string): Promise<Resultado<ErrosLoteEntradaPlataforma>> {
   if (!PADRAO_UUID.test(lote)) return falha('Lote desconhecido.');
   return executarConfig('carregar', (t) => lerErrosLoteEntrada(t, id, lote));
+}
+
+/** Relê a entrada (credenciais, último sinal e lotes): o Testar conexão da entrada mostra o último uso da chave (IN2, T-0166). Só leitura. */
+export async function lerEntradaAcao(id: string): Promise<Resultado<PortalEntradaLeitura>> {
+  return executarConfig('carregar', (t) => lerEntrada(t, id));
 }

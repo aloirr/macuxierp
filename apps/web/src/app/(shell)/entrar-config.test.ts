@@ -28,7 +28,7 @@ describe('C1 (45 A): ação "Configuração" do menu', () => {
   });
   it.each([
     ['empresas', '/plataforma'],
-    ['integracao', '/plataforma/integracoes/fdv'],
+    ['integracao', '/plataforma/integracoes'],
     ['notificacoes', '/plataforma/notificacoes'],
     ['usuarios', '/plataforma/acesso'],
     ['auditoria', '/plataforma/acesso/auditoria'],

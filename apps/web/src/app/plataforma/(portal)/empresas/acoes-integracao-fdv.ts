@@ -1,7 +1,8 @@
 'use server';
 import { ConfigurarIntegracaoPlataformaEntrada, DefinirCredencialPlataformaEntrada, EntidadeEnvioFdv, PADRAO_UUID, type IntegracaoFdvPlataforma, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type RespostaReprocessarFdv } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
-import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerErrosLoteFdv, lerLogFdv, lerMonitorFdv, reprocessarFdv, retomarFdv, testarConexaoFdv } from '@/lib/config/api';
+import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerErrosLoteFdv, lerLigacoesFdv, lerLogFdv, lerMonitorFdv, reprocessarFdv, retomarFdv, testarConexaoFdv } from '@/lib/config/api';
+import type { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import { ERRO_CHAVE_VAZIA } from '@/lib/config/entrada-textos';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
@@ -82,4 +83,9 @@ export async function retomarFdvAcao(id: string, entidade: string, chave: string
   const r = await executarConfig('integracao_fdv', (t) => retomarFdv(t, id, entidade, chave));
   if (r.ok) atualizar(id);
   return r;
+}
+
+/** Relê o sinal do FDV (`ligacoes`): o Testar conexão da tela única reconsulta até o sinal passar do `pedido_em` (T-0166). Só leitura. */
+export async function lerLigacoesFdvAcao(id: string): Promise<Resultado<LigacoesResposta>> {
+  return executarConfig('integracao_fdv', (t) => lerLigacoesFdv(t, id));
 }

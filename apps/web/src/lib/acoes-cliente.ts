@@ -1,10 +1,10 @@
 import { comVersao } from './acao-versao';
 import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
 import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
-import { gerarChaveEntradaAcao as gerarChaveBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
+import { gerarChaveEntradaAcao as gerarChaveBruta, lerEntradaAcao as lerEntradaBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/plataforma/(portal)/empresas/acoes-ficha';
-import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/plataforma/(portal)/empresas/acoes-integracao-fdv';
+import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLigacoesFdvAcao as lerLigacoesBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/plataforma/(portal)/empresas/acoes-integracao-fdv';
 import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/plataforma/(portal)/acesso/acoes';
 import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/plataforma/senha/acoes';
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
@@ -84,3 +84,5 @@ export const lerMonitorFdvAcao = comVersao(() => lerMonitorBruta);
 export const lerLogFdvAcao = comVersao(() => lerLogFdvAcaoBruta);
 export const lerErrosLoteFdvAcao = comVersao(() => lerErrosLoteBruta);
 export const retomarFdvAcao = comVersao(() => retomarBruta);
+export const lerLigacoesFdvAcao = comVersao(() => lerLigacoesBruta);
+export const lerEntradaAcao = comVersao(() => lerEntradaBruta);

@@ -9,7 +9,7 @@ export const BASE_PLATAFORMA = '/plataforma';
 export const DESTINOS_PLATAFORMA = {
   auditoria: { rotulo: 'Auditoria', rota: `${BASE_PLATAFORMA}/acesso/auditoria` },
   empresas: { rotulo: 'Empresas', rota: BASE_PLATAFORMA },
-  integracao: { rotulo: 'Integração', rota: `${BASE_PLATAFORMA}/integracoes/fdv` },
+  integracao: { rotulo: 'Integração', rota: `${BASE_PLATAFORMA}/integracoes` },
   notificacoes: { rotulo: 'Notificações', rota: `${BASE_PLATAFORMA}/notificacoes` },
   usuarios: { rotulo: 'Usuários', rota: `${BASE_PLATAFORMA}/acesso` },
 } as const;

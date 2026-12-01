@@ -372,7 +372,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .tabela-fdv-config td:last-child > span { flex-direction: column; align-items: stretch; }
 }
 /* T-0145a/T-0161: tabela "Cadastros" do FDV, as mesmas colunas da entrada (usa também `.tabela-dados`: no celular o Cadastro fica fixo e o resto rola). */
-.tabela-cadastros-fdv table { min-width: 0; }
+.tabela-cadastros-fdv table, .tabela-entidades table { min-width: 0; }
+.tabela-entidades .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; white-space: normal; }
+.formulario .valor-leitura { margin: 0; min-height: var(--mx-medida-altura-campo); display: flex; align-items: center; }
 .tabela-cadastros-fdv .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; white-space: normal; }
 /* Link de linha (regra 12): "Ver erros" no Visualizar log; é texto clicável, não um botão solto. */
 .link-linha { background: none; border: 0; padding: 0; font: inherit; color: var(--mx-cor-azul-noite); text-decoration: underline; cursor: pointer; white-space: nowrap; }
@@ -603,6 +605,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .cartao-ligacao > * { margin: 0; min-width: 0; }
 .cartao-ligacao .ficha, .ligacao .ficha { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 768px) { .cartao-ligacao .ficha, .ligacao .ficha { grid-template-columns: repeat(6, minmax(0, 1fr)); } } /* T-0161: uma linha só, na largura toda */
+@media (min-width: 768px) { .integracoes .cartao-ligacao .ficha { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 16px; } } /* T-0166: 7 itens (com Enviados e Aceitos) na mesma linha, sem descer o último */
 .ficha dd.numero { font-variant-numeric: tabular-nums; }
 .cartao-ligacao .formulario { margin: 0; }
 .cartao-ligacao .formulario > .campo { grid-column: span 6; }
@@ -817,3 +820,21 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(18rem + 48px + 72ch); margin: 0 auto; }
 .topo-claro .legal-topo-miolo .espaco { flex: 1; }
 .legal-texto a { color: var(--mx-cor-azul-noite); text-decoration: underline; }
+
+/* T-0166: janela Entidades no celular, um cartão por entidade (Entidade e Ações na linha do título; o resto em grade) em vez de tabela que rola e corta colunas. A ordem das colunas está presa por integracoes.test.tsx. */
+@media (max-width: 640px) {
+  .tabela-entidades { overflow: visible !important; background: none !important; }
+  .tabela-entidades table, .tabela-entidades tbody { display: block; width: 100%; min-width: 0 !important; }
+  .tabela-entidades thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-entidades tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; align-items: start; padding: 12px; margin: 0 0 8px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; background: var(--mx-cor-branco) !important; }
+  .tabela-entidades td { display: block; position: static !important; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: var(--mx-tamanho-texto) !important; white-space: normal !important; background: none !important; }
+  .tabela-entidades td::before { display: block; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
+  .tabela-entidades td:nth-child(1) { grid-column: 1 / 3; grid-row: 1; font-weight: var(--mx-peso-rotulo-campo); }
+  .tabela-entidades td:nth-child(7) { grid-column: 3; grid-row: 1; justify-self: end; }
+  .tabela-entidades td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .tabela-entidades td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  .tabela-entidades td:nth-child(3)::before { content: 'Última carga'; }
+  .tabela-entidades td:nth-child(4)::before { content: 'Lotes'; }
+  .tabela-entidades td:nth-child(5)::before { content: 'Registros'; }
+  .tabela-entidades td:nth-child(6)::before { content: 'Com erro'; }
+}
