@@ -1,4 +1,6 @@
-import { CAMINHOS_ENTRADA_PLATAFORMA, CredencialEntradaCriada, PortalEntradaLeitura, type CriarCredencialEntrada } from '@macuxierp/platform-sdk';
+import { ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
+import { CAMINHOS_ENTRADA_PLATAFORMA, CredencialEntradaCriada, PADRAO_UUID, PortalEntradaLeitura, type CriarCredencialEntrada } from '@macuxierp/platform-sdk';
+import { ErroPlataforma } from './erros';
 import { chamar, idEmpresa, recusar, validado } from './api';
 
 /**
@@ -25,4 +27,10 @@ export async function criarCredencialEntrada(token: string, id: string, corpo: C
 export async function revogarCredencialEntrada(token: string, id: string, conectorId: string): Promise<void> {
   const r = await chamar('DELETE', `${rota(CAMINHOS_ENTRADA_PLATAFORMA.credencial, id)}?conector_id=${encodeURIComponent(conectorId)}`, { token });
   if (!r.ok) return recusar(r);
+}
+
+/** "Ver erros" de um lote da entrada (T-0161): `GET .../entrada/lotes/:lote/erros`; o registro já vem mascarado da API. O lote só entra no caminho como UUID. */
+export async function lerErrosLoteEntrada(token: string, id: string, lote: string): Promise<ErrosLoteEntradaPlataforma> {
+  if (!PADRAO_UUID.test(lote)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('GET', `/empresas/${idEmpresa(id)}/entrada/lotes/${lote}/erros`, { token }), ErrosLoteEntradaPlataforma);
 }

@@ -72,13 +72,13 @@ describe('aba Dados (T-0058, T-0086)', () => {
   });
   it('T-0161: "Visualizar log" do cadastro na janela da T-0145a: Quando, Registros e Com erro, do mais novo ao mais antigo', () => {
     const lote = (recebido_em: string, recebidos: number, com_erro: number) => ({ lote_id: EMP, entidade: 'produto', modo: 'delta', status: 'concluido', recebidos, com_erro, recebido_em, concluido_em: null }) as const;
-    const h = renderToStaticMarkup(<LogEntrada lotes={[lote('2026-11-27T14:00:00.000Z', 40, 2), lote('2026-11-26T14:00:00.000Z', 10, 0)]} rotulo="Produtos" fuso="America/Manaus" aoFechar={() => undefined} />);
+    const h = renderToStaticMarkup(<LogEntrada empresaId={EMP} lotes={[lote('2026-11-27T14:00:00.000Z', 40, 2), lote('2026-11-26T14:00:00.000Z', 10, 0)]} rotulo="Produtos" fuso="America/Manaus" aoFechar={() => undefined} />);
     expect(h).toContain('Visualizar log: Produtos');
     const cabecalho = [...h.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim());
-    expect(cabecalho).toEqual(['Quando', 'Registros', 'Com erro']);
+    expect(cabecalho).toEqual(['Quando', 'Registros', 'Com erro', 'Ações']);
     expect(h).toContain('<strong class="erro-numero">2</strong>');
     expect(h.indexOf('27/11/2026 10:00')).toBeLessThan(h.indexOf('26/11/2026 10:00'));
-    expect(renderToStaticMarkup(<LogEntrada lotes={[]} rotulo="Produtos" fuso="America/Manaus" aoFechar={() => undefined} />)).toContain('Nenhum envio ainda.');
+    expect(renderToStaticMarkup(<LogEntrada empresaId={EMP} lotes={[]} rotulo="Produtos" fuso="America/Manaus" aoFechar={() => undefined} />)).toContain('Nenhum envio ainda.');
   });
   it('sem dados da API: erro com o link "Recarregar" para a aba Dados (RD-2317)', () => {
     const h = aba(null);

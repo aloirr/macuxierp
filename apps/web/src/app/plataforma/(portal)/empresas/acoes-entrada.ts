@@ -1,7 +1,8 @@
 'use server';
-import { CriarCredencialEntrada, type CredencialEntradaCriada } from '@macuxierp/platform-sdk';
+import { CriarCredencialEntrada, PADRAO_UUID, type CredencialEntradaCriada } from '@macuxierp/platform-sdk';
+import type { ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
 import { revalidatePath } from 'next/cache';
-import { criarCredencialEntrada, revogarCredencialEntrada } from '@/lib/config/entrada-api';
+import { criarCredencialEntrada, lerErrosLoteEntrada, revogarCredencialEntrada } from '@/lib/config/entrada-api';
 import { ERRO_CODIGO_REGRA, ERRO_REVOGAR } from '@/lib/config/entrada-textos';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
@@ -25,4 +26,10 @@ export async function revogarChaveEntradaAcao(id: string, conectorId: string): P
   const r = await executarConfig('entrada_revogar', (t) => revogarCredencialEntrada(t, id, p.data.conector_id));
   if (r.ok) atualizar(id);
   return r.ok ? { ok: true, valor: null } : r;
+}
+
+/** "Ver erros" de um lote da entrada (T-0161): registro já mascarado pela API; nenhum nome nem valor de campo. */
+export async function lerErrosLoteEntradaAcao(id: string, lote: string): Promise<Resultado<ErrosLoteEntradaPlataforma>> {
+  if (!PADRAO_UUID.test(lote)) return falha('Lote desconhecido.');
+  return executarConfig('carregar', (t) => lerErrosLoteEntrada(t, id, lote));
 }

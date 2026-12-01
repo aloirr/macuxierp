@@ -1,6 +1,7 @@
 'use client';
 import { ROTULO_ORIGEM_ENVIO_FDV, ROTULO_SITUACAO_ENVIO_FDV, plural, type EntidadeEnvioFdv, type LoteEntradaResumo, type ErroLoteFdv, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
+import type { ErroLoteEntrada, ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
 import { Dialogo, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import { SeloTom } from '@/components/selo-tom';
 import { useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import { CAMINHO_BKO_INTEGRACAO_FDV, csvErrosLog, errosNaoListados, nomeCsvErros
 import { ROTULO_VISUALIZAR_LOG } from '@/lib/config/integracao-fdv';
 import { salvarCsv } from '@/lib/baixar-csv';
 import type { Resultado } from '@/lib/config/executar';
-import { lerErrosLoteFdvAcao, lerLogFdvAcao } from '@/lib/acoes-cliente';
+import { lerErrosLoteEntradaAcao, lerErrosLoteFdvAcao, lerLogFdvAcao } from '@/lib/acoes-cliente';
 
 type Envio = LogCadastroFdvPlataforma['envios'][number];
 type Erro = LogCadastroFdvPlataforma['erros'][number];
@@ -62,12 +63,12 @@ export function CorpoLog({ log, fuso, entidade, aoVerErros }: { log: LogCadastro
  * "Ver erros" (T-0145a): o lote e a tabela Registro, Campo, Erro, na MESMA janela do log. O registro já vem mascarado da API (nunca nome
  * nem valor de campo); o motivo em português sai do catálogo pelo código e pelo campo. `r` é o resultado da leitura (nulo = carregando).
  */
-export function CorpoErrosLote({ r, fuso, entidade }: { r: Resultado<ErrosLoteFdvPlataforma> | null; fuso: string; entidade: EntidadeEnvioFdv }) {
+export function CorpoErrosLote({ r, fuso, entidade }: { r: Resultado<ErrosLoteFdvPlataforma | ErrosLoteEntradaPlataforma> | null; fuso: string; entidade: string }) {
   if (!r) return <div className="corpo-log" data-entidade={entidade}><p className="apoio" role="status">Carregando…</p></div>;
   if (!r.ok) return <div className="corpo-log" data-entidade={entidade}><p className="erro" role="alert">{r.erro || TEXTO_FALHA_ERROS_LOTE}</p></div>;
   const l = r.valor;
   const naoListados = Math.max(0, l.total_erros - l.erros.length);
-  const colunas: ColunaTabela<ErroLoteFdv>[] = [
+  const colunas: ColunaTabela<ErroLoteFdv | ErroLoteEntrada>[] = [
     { id: 'registro', titulo: 'Registro', celula: (e) => e.registro ?? '—' },
     { id: 'campo', titulo: 'Campo', celula: (e) => rotuloDoCampoErro(e.campo) },
     { id: 'erro', titulo: 'Erro', celula: (e) => rotuloDoCodigoErro(e.codigo) },
@@ -145,21 +146,47 @@ export function LogCadastro({ empresaId, entidade, rotulo, fuso, aoFechar }: { e
 /**
  * T-0161: "Visualizar log" de um cadastro recebido do sistema do cliente, na mesma janela da T-0145a (título, tabela e rodapé), com os
  * lotes que a leitura da entrada já traz (só contagens, nunca o dado): Quando, Registros e Com erro, do mais novo para o mais antigo.
+ * O "Ver erros" (só no lote com erro) troca o conteúdo pelos erros do lote na mesma janela, como no log do FDV.
  */
-export function LogEntrada({ lotes, rotulo, fuso, aoFechar }: { lotes: LoteEntradaResumo[]; rotulo: string; fuso: string; aoFechar: () => void }) {
+export function LogEntrada({ empresaId, lotes, rotulo, fuso, aoFechar }: { empresaId: string; lotes: LoteEntradaResumo[]; rotulo: string; fuso: string; aoFechar: () => void }) {
+  const [lote, setLote] = useState<LoteEntradaResumo | null>(null);
+  const [erros, setErros] = useState<Resultado<ErrosLoteEntradaPlataforma> | null>(null);
+  const loteId = lote?.lote_id;
+  useEffect(() => {
+    if (!loteId) return;
+    let vivo = true;
+    setErros(null);
+    void lerErrosLoteEntradaAcao(empresaId, loteId).then((x) => vivo && setErros(x));
+    return () => { vivo = false; };
+  }, [empresaId, loteId]);
+  if (lote) {
+    return (
+      <Dialogo titulo={`Erros do lote: ${rotulo}`} aoFechar={aoFechar} rodape={<RodapeErrosLote aoVoltar={() => setLote(null)} aoFechar={aoFechar} />}>
+        <CorpoErrosLote r={erros} fuso={fuso} entidade={lote.entidade} />
+      </Dialogo>
+    );
+  }
+  return (
+    <Dialogo titulo={`${ROTULO_VISUALIZAR_LOG}: ${rotulo}`} aoFechar={aoFechar} rodape={<div className="rodape-log"><button type="button" className="mx-botao botao-direita" onClick={aoFechar}>Fechar</button></div>}>
+      <CorpoLogEntrada lotes={lotes} fuso={fuso} aoVerErros={setLote} />
+    </Dialogo>
+  );
+}
+
+/** Corpo do log da entrada (puro): a tabela vira um cartão por lote no celular, rotulado pelas colunas dela (`tabela-lotes-entrada`). */
+export function CorpoLogEntrada({ lotes, fuso, aoVerErros }: { lotes: LoteEntradaResumo[]; fuso: string; aoVerErros?: (lote: LoteEntradaResumo) => void }) {
   const colunas: ColunaTabela<LoteEntradaResumo>[] = [
     { id: 'quando', titulo: 'Quando', tipo: 'data', celula: (l) => formatarDataHora(l.recebido_em, fuso) },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => l.recebidos },
     { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (l) => celulaComErro(l.com_erro) },
+    { id: 'acoes', titulo: 'Ações', celula: (l) => (l.com_erro > 0 && aoVerErros ? <button type="button" className="link-linha" aria-label={`Ver erros do lote de ${formatarDataHora(l.recebido_em, fuso)}`} onClick={() => aoVerErros(l)}>Ver erros</button> : null) },
   ];
   return (
-    <Dialogo titulo={`${ROTULO_VISUALIZAR_LOG}: ${rotulo}`} aoFechar={aoFechar} rodape={<div className="rodape-log"><button type="button" className="mx-botao botao-direita" onClick={aoFechar}>Fechar</button></div>}>
-      <div className="corpo-log">
-        <h3>Envios recentes</h3>
-        {lotes.length === 0
-          ? <p className="apoio">Nenhum envio ainda.</p>
-          : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log"><TabelaDensa colunas={colunas} linhas={lotes} chaveLinha={(l) => l.lote_id} legenda="Envios recentes" /></div>}
-      </div>
-    </Dialogo>
+    <div className="corpo-log">
+      <h3>Envios recentes</h3>
+      {lotes.length === 0
+        ? <p className="apoio">Nenhum envio ainda.</p>
+        : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log tabela-lotes-entrada"><TabelaDensa colunas={colunas} linhas={lotes} chaveLinha={(l) => l.lote_id} legenda="Envios recentes" /></div>}
+    </div>
   );
 }

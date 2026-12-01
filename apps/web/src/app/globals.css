@@ -402,6 +402,12 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .corpo-log .tabela-lotes-log td:nth-child(5)::before { content: 'Com erro'; }
   .corpo-log .tabela-lotes-log td:nth-child(6) { grid-column: 1 / -1; }
   .corpo-log .tabela-lotes-log td:nth-child(6):empty { display: none; }
+  /* entrada (T-0161): Quando, Registros, Com erro, Ações; os rótulos seguem as colunas dela (o FDV tem Situação e Aceitos a mais, por isso o nth-child do FDV rotulava o Com erro como Registros) */
+  .corpo-log .tabela-lotes-entrada td:nth-child(1)::before, .corpo-log .tabela-lotes-entrada td:nth-child(4)::before { content: none; }
+  .corpo-log .tabela-lotes-entrada td:nth-child(2)::before { content: 'Registros'; }
+  .corpo-log .tabela-lotes-entrada td:nth-child(3)::before { content: 'Com erro'; }
+  .corpo-log .tabela-lotes-entrada td:nth-child(4) { grid-column: 1 / -1; }
+  .corpo-log .tabela-lotes-entrada td:nth-child(4):empty { display: none; }
 }
 
 /* Aba Cargas do /config (T-0058): só tokens. Linha = número, nome, situação, Modelo, Importar. */

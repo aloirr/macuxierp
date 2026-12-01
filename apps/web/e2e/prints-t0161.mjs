@@ -57,13 +57,13 @@ await noBanco(
 await p.goto(`${BASE}${EMP}?aba=integracao`, { waitUntil: 'networkidle' });
 await p.getByRole('button', { name: 'Trocar chave' }).waitFor();
 // lotes fictícios da entrada
-const lote = (ent, min, rec, err) => noBanco(
-  `INSERT INTO cadastros.entrada_lote (tenant_id, credencial_id, conector_id, entidade, idempotency_key, hash_corpo, corpo, recebidos, com_erro, estado, concluido_em, created_at)
-   SELECT tenant_id, id, conector_id, $2::cadastros.entrada_entidade, $3, repeat('a', 64), NULL, $4, $5, $6, now() - make_interval(mins => $1), now() - make_interval(mins => $1)
+const lote = (ent, min, rec, err, erros = []) => noBanco(
+  `INSERT INTO cadastros.entrada_lote (tenant_id, credencial_id, conector_id, entidade, idempotency_key, hash_corpo, corpo, recebidos, com_erro, estado, concluido_em, created_at, erros, contagens)
+   SELECT tenant_id, id, conector_id, $2::cadastros.entrada_entidade, $3, repeat('a', 64), NULL, $4, $5, $6, now() - make_interval(mins => $1), now() - make_interval(mins => $1), $8::jsonb, jsonb_build_object('erros_total', $9::int)
    FROM cadastros.entrada_credencial WHERE tenant_id = $7 AND substituida_em IS NULL AND revogada_em IS NULL`,
-  [min, ent, randomBytes(8).toString('hex'), rec, err, err ? 'concluido_com_erros' : 'concluido', dados.empresa.id]);
+  [min, ent, randomBytes(8).toString('hex'), rec, err, err ? 'concluido_com_erros' : 'concluido', dados.empresa.id, JSON.stringify(erros), erros.length]);
 await lote('produto', 90, 120, 0);
-await lote('produto', 30, 50, 3);
+await lote('produto', 30, 50, 3, [{ indice: 4, external_id: 'SKU-0007', campo: 'ncm', codigo: 'ncm_invalido' }, { indice: 9, external_id: '12345678000199', campo: 'unidade', codigo: 'unidade_obrigatoria' }, { indice: 17, external_id: 'SKU-0031', campo: 'preco_centavos', codigo: 'preco_negativo' }]);
 await lote('cliente', 20, 40, 2);
 
 // chave do FDV
@@ -90,6 +90,10 @@ for (const [w, h] of [[1366, 800], [390, 844]]) {
   await p.getByText('Visualizar log', { exact: true }).first().click({ timeout: 5000 });
   await p.getByRole('dialog').waitFor();
   await p.screenshot({ path: `${SAIDA}/visualizar-log-${w}.png` });
+  await p.getByRole('button', { name: /^Ver erros/ }).first().click();
+  await p.getByRole('button', { name: '← Voltar ao log' }).waitFor();
+  await p.getByText('SKU-0007').or(p.getByText('***')).first().waitFor();
+  await p.screenshot({ path: `${SAIDA}/ver-erros-${w}.png` });
   await p.keyboard.press('Escape');
   await p.goto(`${BASE}/plataforma/integracoes/fdv?empresa=${dados.empresa.id}`, { waitUntil: 'networkidle' });
   await semIndicador(p);

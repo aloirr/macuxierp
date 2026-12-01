@@ -84,7 +84,7 @@ export function AbaDados({ empresaId, dados, fuso, entrada = null }: { empresaId
         </div>
         <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       </div>
-      {log && <LogEntrada lotes={lotes.get(log.cadastro) ?? []} rotulo={log.rotulo} fuso={fuso} aoFechar={() => setLog(null)} />}
+      {log && <LogEntrada empresaId={empresaId} lotes={lotes.get(log.cadastro) ?? []} rotulo={log.rotulo} fuso={fuso} aoFechar={() => setLog(null)} />}
       {importar && (
         <ImportarCarga
           empresaId={empresaId}
