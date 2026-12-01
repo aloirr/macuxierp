@@ -5,14 +5,13 @@
  * (banco efêmero, dados fictícios). Os lotes de entrada são gravados direto no banco efêmero. Autônomo.
  * Uso: com o pg-local de pé, `source tests/e2e/apoio-e2e.sh; rodar_roteiro_dev tests/e2e/api-portal-integracao.ts apps/web/e2e/prints-t0161.mjs 3201 3101 <saida>`.
  */
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const pg = createRequire(fileURLToPath(new URL('../../../packages/platform-sdk/package.json', import.meta.url)))('pg');
 const argumento = (n, p) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : p; };
 const BASE = argumento('base', 'http://localhost:3101');
 const SAIDA = argumento('saida', 'apps/web/prints/T-0161');
@@ -21,10 +20,12 @@ mkdirSync(SAIDA, { recursive: true });
 const SENHA_NOVA = `Nova-${randomBytes(12).toString('base64url')}-9`;
 const CHAVE = `mxc_${randomBytes(32).toString('base64url')}`;
 
+/** SQL no banco efêmero pelo `psql` (sem ler arquivo de outro pacote); os valores são só os fictícios deste roteiro e entram como literais. */
 async function noBanco(sql, params = []) {
-  const c = new pg.Client({ host: process.env.MACUXI_PG_HOST ?? '127.0.0.1', port: Number(process.env.MACUXI_PG_PORTA ?? 5432), user: process.env.MACUXI_PG_ADMIN_USUARIO ?? 'postgres', password: process.env.MACUXI_PG_ADMIN_SENHA, database: dados.banco });
-  await c.connect();
-  try { return (await c.query(sql, params)).rows; } finally { await c.end(); }
+  const literal = (v) => (typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
+  const texto = params.reduceRight((t, v, i) => t.replaceAll(`$${i + 1}`, () => literal(v)), sql);
+  execFileSync('psql', ['-q', '-v', 'ON_ERROR_STOP=1', '-h', process.env.MACUXI_PG_HOST ?? '127.0.0.1', '-p', String(process.env.MACUXI_PG_PORTA ?? 5432), '-U', process.env.MACUXI_PG_ADMIN_USUARIO ?? 'postgres', '-d', dados.banco, '-c', texto], { env: { ...process.env, PGPASSWORD: process.env.MACUXI_PG_ADMIN_SENHA ?? '' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  return [];
 }
 const semIndicador = (p) => p.addStyleTag({ content: 'nextjs-portal, [data-nextjs-toast], #__next-build-watcher { display: none !important; }' });
 const navegador = await chromium.launch({ channel: 'chromium', args: ['--lang=pt-BR'] });
@@ -86,7 +87,6 @@ for (const [w, h] of [[1366, 800], [390, 844]]) {
   await linha.getByRole('button', { name: /^Ações/ }).click();
   await p.waitForTimeout(800);
   if (!(await p.getByRole('menu').count())) await linha.getByRole('button', { name: /^Ações/ }).click();
-  await p.screenshot({ path: '/tmp/claude-0/-home-user-macuxierp/003cdfb6-fea0-5dfd-893b-d6ea99007a1f/scratchpad/dep2.png' });
   await p.getByText('Visualizar log', { exact: true }).first().click({ timeout: 5000 });
   await p.getByRole('dialog').waitFor();
   await p.screenshot({ path: `${SAIDA}/visualizar-log-${w}.png` });

@@ -346,15 +346,9 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
   .tabela-fdv-config .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
   .tabela-fdv-config td:last-child > span { flex-direction: column; align-items: stretch; }
 }
-/* T-0145a: tabela "Cadastros" (Cadastro, Última carga, Situação, Linhas, Ações). Em tela estreita a carga e as linhas sobem para sob o nome (colunas 2 e 4 somem) e ficam Cadastro, Situação e Ações. */
+/* T-0145a/T-0161: tabela "Cadastros" do FDV, as mesmas colunas da entrada (usa também `.tabela-dados`: no celular o Cadastro fica fixo e o resto rola). */
 .tabela-cadastros-fdv table { min-width: 0; }
-.tabela-cadastros-fdv .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
-@media (max-width: 640px) {
-  .tabela-cadastros-fdv th:nth-child(2), .tabela-cadastros-fdv td:nth-child(2), .tabela-cadastros-fdv th:nth-child(4), .tabela-cadastros-fdv td:nth-child(4) { display: none; }
-  .tabela-cadastros-fdv th, .tabela-cadastros-fdv td { padding: 6px 4px !important; }
-  .tabela-cadastros-fdv .carga-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); font-weight: var(--mx-peso-normal); margin-top: 2px; }
-  .tabela-cadastros-fdv td:last-child > span { flex-direction: column; align-items: stretch; }
-}
+.tabela-cadastros-fdv .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; white-space: normal; }
 /* Link de linha (regra 12): "Ver erros" no Visualizar log; é texto clicável, não um botão solto. */
 .link-linha { background: none; border: 0; padding: 0; font: inherit; color: var(--mx-cor-azul-noite); text-decoration: underline; cursor: pointer; white-space: nowrap; }
 .link-linha:hover { color: var(--mx-cor-grafite); }
@@ -670,6 +664,10 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* T-0143 (regra 11): o campo da chave de integração ocupa 8 das 12 colunas, com o olho e o Copiar logo depois; até 640 px, a linha toda. */
 .copiar-chave { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; width: fit-content; max-width: 100%; margin: 0; } /* T-0161: campo do tamanho da chave, Ver e Copiar colados */
 .copiar-chave > * { min-width: 0; }
+/* T-0161: Código, Último contato e Chave (campo mascarado, Ver e Copiar) numa linha só; no celular a chave desce. */
+.ficha-linha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 24px; align-items: end; }
+.ficha-linha .copiar-chave { width: auto; }
+@media (min-width: 768px) { .ficha-linha { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .cartao-ligacao .ficha-linha .ficha { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* T-0152: Parâmetros (SIM-MENU, telas 12 a 14). Painéis lado a lado na grade de 12 colunas (4 + 4 + 4 em 1366 px; 6 + 6 até 1100 px; um por linha até 800 px),
    cada um com o título (e o selo "a confirmar") e os campos curtos na grade do formulário. Tamanhos e cores só por token; Descartar · Salvar no rodapé da página. */
@@ -734,3 +732,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 
 /* T-0161: o retorno vazio das ações não ocupa linha (nem o espaço entre os blocos do cartão) até haver mensagem. */
 .cartao-ligacao > [data-resultado-acao]:not(:has([role="alert"]:not(:empty), [role="status"]:not(:empty))) { display: none; }
+/* T-0161: campo curto na barra do rodapé do bloco (Registros por lote, 2 de 12 colunas), ao lado do Salvar. */
+.barra-bloco .campo-na-barra { flex: 0 1 calc(100% / 6); min-width: 9rem; margin: 0; }
+.barra-bloco .campo-na-barra .campo { margin: 0; }
+.barra-bloco:has(.campo-na-barra) { align-items: end; }

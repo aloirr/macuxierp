@@ -48,10 +48,10 @@ describe('T-0145a: bloco "Cadastros" da Integração com o Macuxi FDV (uma tabel
     expect(h).toMatch(/<section class="bloco cadastros-fdv" aria-labelledby="h-cadastros-fdv"><h2 id="h-cadastros-fdv">Cadastros<\/h2>/);
     expect(h.match(/<h2/g)).toHaveLength(1);
     // regra 11: o campo é curto na grade de 12; regra 12: o Salvar e o Zerar pedidos ficam numa barra só, no pé do bloco
-    expect(h).toMatch(/<form[^>]*class="formulario"[^>]*><label class="campo campo-2"><span>Registros por lote<\/span>/);
+    expect(h).toMatch(/<div class="barra-acoes barra-bloco"><form[^>]*class="campo-na-barra"[^>]*><label class="campo campo-2"><span>Registros por lote<\/span>/);
     expect(h).not.toMatch(/campo-com-botao|form-lote/);
     expect(h.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
-    expect(h).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Salvar<\/button><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
+    expect(h).toMatch(/<div class="barra-acoes barra-bloco"><form[^>]*>.*?<\/form><button[^>]*>Salvar<\/button><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
     expect(h).toMatch(/<caption[^>]*>Cadastros<\/caption>/);
     expect(h).not.toContain('Cadastros enviados');
     expect(h).not.toContain('Envio por cadastro');
@@ -62,7 +62,7 @@ describe('T-0145a: bloco "Cadastros" da Integração com o Macuxi FDV (uma tabel
     const campo = (x: string) => /<input[^>]*name="limite_registros_lote"[^>]*>/.exec(x)?.[0] ?? '';
     expect(campo(render())).toContain('max="5000"');
     expect(campo(render())).toContain('value="500"');
-    expect(campo(render(dados({}, false)))).toContain('value="5000"');
+    expect(campo(render(dados({}, false)))).toBe(''); // sem chave salva o campo e o Salvar não aparecem
   });
   it('36 A + regra 12: retornos junto do que os causa; uma barra só no pé', () => {
     const h = render();
@@ -136,16 +136,16 @@ describe('T-0145a: bloco "Cadastros" da Integração com o Macuxi FDV (uma tabel
   });
 });
 
-describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · Ações, no padrão do monitor do FDV', () => {
+describe('T-0145a: colunas Cadastro · Situação · Última carga · Registros · Com erro · Ações, no padrão do monitor do FDV', () => {
   const r = resumo([
     { entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 3, registros: 1200, aceitos: 1180, com_erro: 0 },
     { entidade: 'cliente', ultima_carga_em: '2026-11-30T17:00:00.000Z', lotes: 1, registros: 10, aceitos: 10 },
   ]);
   const tabela = (h: string) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
   const ths = (h: string) => [...tabela(h).matchAll(/<th [^>]*>([^<]*)</g)].map((m) => m[1]);
-  it('cinco colunas, na ordem; Registros por lote fica no mesmo bloco; nenhuma tabela de envios', () => {
+  it('seis colunas, na ordem da entrada; Registros por lote fica no mesmo bloco; nenhuma tabela de envios', () => {
     const h = render(dados(), r);
-    expect(ths(h)).toEqual(['Cadastro', 'Última carga', 'Situação', 'Linhas', 'Ações']);
+    expect(ths(h)).toEqual(['Cadastro', 'Situação', 'Última carga', 'Registros', 'Com erro', 'Ações']);
     expect(h.match(/<table/g)).toHaveLength(1);
     expect(h).not.toContain('Envios ao Macuxi FDV');
   });
@@ -159,7 +159,7 @@ describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · 
   });
   it('a situação sai do resumo e da ficha: falha atual mantém o motivo sob o nome; erro na última carga também é "Com erro"', () => {
     const h = tabela(render(dados(), resumo([{ entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 1, registros: 5, aceitos: 3, com_erro: 2 }])));
-    expect(h.match(/>Com erro</g)).toHaveLength(2); // produto (erro na carga) e cliente (falha atual da ficha)
+    expect(h.match(/<span[^>]*>Com erro</g)).toHaveLength(2); // produto (erro na carga) e cliente (falha atual da ficha)
     expect(h).toMatch(/<span class="falha-sob-nome">[^<]*Use &quot;Trocar chave&quot;\./);
     expect(h).toContain('Desligado');
   });
@@ -178,9 +178,11 @@ describe('T-0145a: colunas Cadastro · Última carga · Situação · Linhas · 
     expect(sem).toContain('Produtos');
     expect(sem).not.toContain(' de 1');
   });
-  it('em tela estreita a carga e as linhas sobem para sob o nome (só quando há carga)', () => {
-    expect(tabela(render(dados(), r))).toContain('<span class="carga-sob-nome">30/11/2026 14:00 · 3 lotes · 1.180 de 1.200 linhas</span>');
-    expect(render(dados(), null)).not.toContain('carga-sob-nome');
+  it('Com erro por cadastro vem do resumo; sem carga ou sem resumo, "—"; a carga não se repete sob o nome', () => {
+    const h = tabela(render(dados(), resumo([{ entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 1, registros: 5, aceitos: 3, com_erro: 2 }])));
+    expect(h).toMatch(/Produtos.*?<td[^>]*>2<\/td>/s);
+    expect(h).not.toContain('carga-sob-nome');
+    expect(tabela(render(dados(), null))).not.toContain('carga-sob-nome');
   });
 });
 

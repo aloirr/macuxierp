@@ -36,10 +36,18 @@ export function textoLinhas(r: ResumoCadastroFdv | undefined): string {
   return `${n(r.aceitos)} de ${n(r.registros)}`;
 }
 
+/** Registros com erro do cadastro, como na entrada; "—" sem carga. */
+export function textoComErro(r: ResumoCadastroFdv | undefined): string {
+  if (!r || r.ultima_carga_em === null) return TEXTO_SEM_CARGA;
+  return r.com_erro.toLocaleString('pt-BR');
+}
+
 export interface LinhaTabelaCadastroFdv extends LinhaCadastroFdv {
   ultimaCarga: string;
   situacao: { texto: string; tom: Tom };
   linhas: string;
+  /** Lotes com erro do cadastro (T-0161); "—" sem o resumo ou sem carga. */
+  comErro: string;
 }
 
 /** Junta a linha da ficha (nome, ligada, falha, lote em voo) ao resumo do cadastro, pela entidade. */
@@ -47,6 +55,6 @@ export function linhasDaTabelaCadastros(linhas: readonly LinhaCadastroFdv[], res
   const por = new Map((resumo?.cadastros ?? []).map((r) => [r.entidade, r]));
   return linhas.map((l) => {
     const r = por.get(l.entidade);
-    return { ...l, ultimaCarga: textoUltimaCarga(r, fuso), situacao: situacaoDoCadastroLinha(l, r), linhas: textoLinhas(r) };
+    return { ...l, ultimaCarga: textoUltimaCarga(r, fuso), situacao: situacaoDoCadastroLinha(l, r), linhas: textoLinhas(r), comErro: textoComErro(r) };
   });
 }

@@ -17,9 +17,10 @@ export function TituloLigacao({ ligacao, id, nivel = 'h2' }: { ligacao: Ligacao;
  * A ficha da ligação na grade da simulação aprovada (445e459): Código, Ambiente (só na saída), Último contato e Chave, lado a lado; o
  * destino da saída ("Macuxi FDV") entra como valor. A Situação vai para o selo na linha do título (`SeloDaLigacao`); o apoio fica abaixo.
  */
-export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [] }: { ficha: FichaLigacao; rotulo: string; /** Itens a mais na mesma linha (Enviados e Aceitos da saída). */ extras?: readonly { id: string; rotulo: string; valor: string }[]; /** A Chave sai da ficha quando o campo "Copiar chave" a mostra (com o começo no rótulo). */ semChave?: boolean }) {
+export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [], aoLado }: { ficha: FichaLigacao; rotulo: string; /** Itens a mais na mesma linha (Enviados e Aceitos da saída). */ extras?: readonly { id: string; rotulo: string; valor: string }[]; /** A Chave sai da ficha quando o campo "Copiar chave" a mostra (com o começo no rótulo). */ semChave?: boolean; /** Campo que entra na mesma linha da ficha (a chave, com Ver e Copiar). */ aoLado?: ReactNode }) {
   return (
     <>
+      <div className={aoLado ? 'ficha-linha' : undefined}>
       <dl className="ficha" aria-label={rotulo}>
         <div><dt>Código</dt><dd className="sem-quebra">{ficha.codigo}</dd></div>
         {ficha.ambiente && <div><dt>Ambiente</dt><dd>{ficha.ambiente}</dd></div>}
@@ -28,6 +29,8 @@ export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [] }:
         {!semChave && <div><dt>Chave</dt><dd>{ficha.chave}</dd></div>}
         {extras.map((c) => <div key={c.id}><dt>{c.rotulo}</dt><dd className="numero">{c.valor}</dd></div>)}
       </dl>
+      {aoLado}
+      </div>
       {ficha.apoio.map((a) => <p key={a} className="apoio apoio-situacao">{a}</p>)}
     </>
   );

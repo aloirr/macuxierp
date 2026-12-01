@@ -29,8 +29,11 @@ export async function revogarCredencialEntrada(token: string, id: string, conect
   if (!r.ok) return recusar(r);
 }
 
+/** Modelo da rota (T-0161; o SDK ainda não a nomeia): dois parâmetros, o `:id` da empresa e o `:lote` (UUID). */
+const CAMINHO_LOTE_ERROS_ENTRADA = '/empresas/:id/entrada/lotes/:lote/erros';
+
 /** "Ver erros" de um lote da entrada (T-0161): `GET .../entrada/lotes/:lote/erros`; o registro já vem mascarado da API. O lote só entra no caminho como UUID. */
 export async function lerErrosLoteEntrada(token: string, id: string, lote: string): Promise<ErrosLoteEntradaPlataforma> {
   if (!PADRAO_UUID.test(lote)) throw new ErroPlataforma(400, 'VALIDACAO');
-  return validado(await chamar('GET', `/empresas/${idEmpresa(id)}/entrada/lotes/${lote}/erros`, { token }), ErrosLoteEntradaPlataforma);
+  return validado(await chamar('GET', rota(CAMINHO_LOTE_ERROS_ENTRADA, id).replace(':lote', lote), { token }), ErrosLoteEntradaPlataforma);
 }
