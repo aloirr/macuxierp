@@ -16,8 +16,10 @@ export interface LinhaCarga {
   situacao: SituacaoCarga;
   /** Chip: o estado nunca vai só por cor, o texto vai junto. */
   chip: { tom: 'sucesso' | 'aviso' | 'neutro'; texto: string };
-  /** "23/11/2026 14:39 · 44 registros", ou null sem carga anterior. */
+  /** Data e hora da última carga por planilha ("23/11/2026 14:39"), ou null sem carga anterior (T-0161: uma coluna por campo). */
   ultima: string | null;
+  /** Registros da última carga por planilha, ou null sem carga anterior. */
+  registros: number | null;
   /** Instante da última carga por planilha (para a Origem: a mais recente entre planilha e lote automático). */
   ultimaEm: string | null;
   /** Registros com erro hoje: o mesmo dado do chip (o total de registros fica só na "Última carga", RD-2422). */
@@ -38,8 +40,8 @@ export function linhasCargas(dados: SituacaoCargasPlataforma | null, fuso: strin
       : situacao === 'manual' ? { tom: 'neutro', texto: 'Cadastro manual' }
       : { tom: 'neutro', texto: 'Não carregado' };
     const u = l?.ultima_carga;
-    const ultima = u ? `${formatarDataHora(u.em, fuso)} · ${plural(u.quantidade, 'registro', 'registros')}` : null;
-    return { cadastro: def.cadastro, numero: def.numero, rotulo: rotuloCadastroCarga(def.cadastro), situacao, chip, ultima, ultimaEm: u?.em ?? null, erros: situacao === 'com_erro' ? (l?.erros ?? 0) : null };
+    const ultima = u ? formatarDataHora(u.em, fuso) : null;
+    return { cadastro: def.cadastro, numero: def.numero, rotulo: rotuloCadastroCarga(def.cadastro), situacao, chip, ultima, registros: u?.quantidade ?? null, ultimaEm: u?.em ?? null, erros: situacao === 'com_erro' ? (l?.erros ?? 0) : null };
   });
 }
 

@@ -129,10 +129,13 @@ export function acoesDaLinhaFdv(l: LinhaCadastroFdv, o: { bloqueado: boolean; se
   return { principal: todas.find((x) => x.chave === 'log')!, menu: todas.filter((x) => x.chave !== 'log') };
 }
 
-/** Ações da linha da aba Dados (sistema do cliente -> ERP): Importar à vista; o Modelo no menu. O reenvio ao FDV é da outra tabela (T-0137). */
+/**
+ * Ações da linha dos cadastros recebidos (sistema do cliente -> ERP), no padrão da T-0145a (T-0161): "Visualizar log" é o primeiro item;
+ * Importar e Modelo em seguida. O reenvio ao FDV é da outra tela (T-0137).
+ */
 export function acoesDaCarga(): AcoesDaLinha {
   return {
-    principal: { chave: 'importar', rotulo: 'Importar' },
-    menu: [{ chave: 'modelo', rotulo: 'Modelo' }],
+    principal: { chave: 'log', rotulo: ROTULO_VISUALIZAR_LOG },
+    menu: [{ chave: 'importar', rotulo: 'Importar' }, { chave: 'modelo', rotulo: 'Modelo' }],
   };
 }

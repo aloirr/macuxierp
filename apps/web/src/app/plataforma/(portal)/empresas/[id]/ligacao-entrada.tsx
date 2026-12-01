@@ -2,7 +2,7 @@
 import type { PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import { Dialogo, DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useReducer, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useId, useReducer, useRef, useState, useTransition } from 'react';
 import { botaoDaChave, ehGeracaoIncerta, estadoDaChave, reduzirChave, validarConectorId, codigoSugerido, type AcaoChave, type EstadoChave } from '@/lib/config/entrada';
 import { LIGACAO_ENTRADA, fichaEntrada } from '@/lib/config/ligacoes';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
@@ -11,14 +11,15 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { copiarChaveEntradaAcao, gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
 import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
 import { CopiarChave } from './copiar-chave';
+import { TITULO_BLOCO_CHAVE } from './ligacao-saida';
 
 /**
- * Ligação "Sistema do cliente → ERP" da aba Integração (v0.3.24, docs/design/integracao-duas-ligacoes; era o bloco "Integração via
- * API", T-0057 A1). Sem chave: só o formulário (Código e Gerar chave). Com chave: a ficha (Situação, Último contato, Código, Chave) e
- * Trocar chave / Revogar chave. Os lotes recebidos foram para a aba Dados ("Cadastros recebidos", RD-1103).
+ * Bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (T-0161: o mesmo padrão do bloco do FDV, T-0145a). Sem chave: só o
+ * formulário (Código e Gerar chave). Com chave: a ficha (Situação, Último contato, Código, Chave) e uma barra no rodapé do bloco
+ * (regra 12) com Trocar chave à esquerda e Revogar chave à direita. Os cadastros recebidos são o bloco seguinte (`AbaDados`).
  * A chave nova só vive no estado do diálogo (`EstadoChave`): sem URL, armazenamento nem log; fechar a descarta.
  */
-export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null, podeCopiar = false }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean; /** A tabela "Cadastros recebidos", entre a ficha e a barra. */ corpo?: ReactNode }) {
+export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [chave, despachar] = useReducer(reduzirChave, undefined, estadoDaChave);
@@ -64,7 +65,7 @@ export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null, podeCopia
   };
 
   return (
-    <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha}>
+    <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
       {ficha ? (
         <>
           <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} />
@@ -89,7 +90,6 @@ export function LigacaoEntrada({ empresaId, dados, fuso, corpo = null, podeCopia
           {erroCodigo && <p id={`${idCodigo}-erro`} className="erro-campo" role="alert">{erroCodigo}</p>}
         </form>
       )}
-      {corpo}
       <div className="barra-acoes barra-bloco">
         {ficha ? (
           <>

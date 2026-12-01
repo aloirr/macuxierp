@@ -28,12 +28,14 @@ describe('linhas da aba Cargas (T-0058)', () => {
   it('carregado: chip verde, data no fuso e quantidade no singular', () => {
     const l = linhas[0]!;
     expect(l.chip).toEqual({ tom: 'sucesso', texto: 'Carregado' });
-    expect(l.ultima).toBe('23/11/2026 14:39 · 1 registro');
+    expect(l.ultima).toBe('23/11/2026 14:39');
+    expect(l.registros).toBe(1);
   });
   it('com erro: chip laranja "N com erro" e quantidade no plural', () => {
     const l = linhas.find((x) => x.cadastro === 'produto')!;
     expect(l.chip).toEqual({ tom: 'aviso', texto: '2 com erro' });
-    expect(l.ultima).toBe('23/11/2026 14:39 · 44 registros');
+    expect(l.ultima).toBe('23/11/2026 14:39');
+    expect(l.registros).toBe(44);
   });
   it('não carregado: chip cinza, sem data; sem dados da API tudo vale não carregado', () => {
     const l = linhas.find((x) => x.cadastro === 'vendedor')!;

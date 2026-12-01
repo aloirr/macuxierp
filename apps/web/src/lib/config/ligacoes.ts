@@ -1,5 +1,5 @@
 import type { CadastroCargaPortal, IntegracaoFdvPlataforma, LoteEntradaResumo, MonitorConectorFdv, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
-import { plural, rotuloCadastroCarga } from '@macuxierp/platform-sdk';
+import { plural } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import type { LigacaoSaida as LigacaoSaidaLida } from '@macuxierp/integracao-fdv/contracts';
 import { AMBIENTES_FDV } from './integracao-fdv';
@@ -100,16 +100,25 @@ const ENTIDADES_DO_CADASTRO: Readonly<Record<CadastroCargaPortal, readonly strin
   cliente: ['cliente', 'cliente_endereco'],
 };
 
-/** O último lote recebido pela entrada para o cadastro, ou null. */
-export function ultimoLoteDoCadastro(lotes: readonly LoteEntradaResumo[], cadastro: CadastroCargaPortal): LoteEntradaResumo | null {
+/** T-0161: os lotes recebidos de um cadastro, do mais novo para o mais antigo (o "Visualizar log" da linha). */
+export function lotesDoCadastro(lotes: readonly LoteEntradaResumo[], cadastro: CadastroCargaPortal): LoteEntradaResumo[] {
   const ents = ENTIDADES_DO_CADASTRO[cadastro];
-  return maisRecentePor(lotes.filter((l) => ents.includes(l.entidade)), 'recebido_em');
+  return lotes.filter((l) => ents.includes(l.entidade)).sort((a, b) => Date.parse(b.recebido_em) - Date.parse(a.recebido_em));
 }
 
-/** "Cadastro" de um lote recebido (Envios recentes): o rótulo da carga a que a entidade pertence; sem correspondência, a entidade como veio. */
-export function rotuloDoLote(entidade: string): string {
-  const par = (Object.entries(ENTIDADES_DO_CADASTRO) as [CadastroCargaPortal, readonly string[]][]).find(([, e]) => e.includes(entidade));
-  return par ? rotuloCadastroCarga(par[0]) : entidade;
+/**
+ * T-0161 (regra T-0157, uma coluna por campo): Última carga e Registros vêm da carga mais recente entre a planilha e o último lote da
+ * API; "Com erro" é a do último lote e, sem lote, a da própria carga (a mesma do selo).
+ */
+export function cargaDaLinhaEntrada(
+  l: { ultima: string | null; ultimaEm: string | null; registros: number | null; erros: number | null },
+  lote: LoteEntradaResumo | null,
+  fuso: string,
+): { ultima: string | null; registros: number | null; comErro: number | null; /** A carga mais recente é um lote da API (o selo da linha acompanha o lote). */ doLote: boolean } {
+  const doLote = lote !== null && (l.ultimaEm === null || Date.parse(lote.recebido_em) >= Date.parse(l.ultimaEm));
+  return doLote
+    ? { ultima: formatarDataHora(lote.recebido_em, fuso), registros: lote.recebidos, comErro: lote.com_erro, doLote: true }
+    : { ultima: l.ultima, registros: l.registros, comErro: lote?.com_erro ?? l.erros, doLote: false };
 }
 
 // ---- T-0131: contadores e histórico de envios da ERP → Macuxi FDV (só contagens; nenhum dado de cadastro) ----

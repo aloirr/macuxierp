@@ -1,5 +1,5 @@
 'use client';
-import { ROTULO_ORIGEM_ENVIO_FDV, ROTULO_SITUACAO_ENVIO_FDV, plural, type EntidadeEnvioFdv, type ErroLoteFdv, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma } from '@macuxierp/platform-sdk';
+import { ROTULO_ORIGEM_ENVIO_FDV, ROTULO_SITUACAO_ENVIO_FDV, plural, type EntidadeEnvioFdv, type LoteEntradaResumo, type ErroLoteFdv, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { Dialogo, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import { SeloTom } from '@/components/selo-tom';
@@ -17,6 +17,8 @@ type Erro = LogCadastroFdvPlataforma['erros'][number];
 export const TEXTO_FALHA_LOG = 'Não foi possível carregar o Log. Tente de novo.';
 export const TEXTO_FALHA_ERROS_LOTE = 'Não foi possível carregar os erros do lote. Tente de novo.';
 const nulo = (n: number | null | undefined) => (n == null ? '—' : n);
+/** Coluna "Com erro" dos dois logs: o número em destaque quando há erro. */
+const celulaComErro = (n: number) => (n ? <strong className="erro-numero">{n}</strong> : n);
 
 /** Só o lote com erro por linha e com o código do lote (o portal dá o `id`) tem o "Ver erros". */
 export const temVerErros = (e: Envio): boolean => e.com_erro > 0 && e.id !== undefined;
@@ -33,7 +35,7 @@ export function CorpoLog({ log, fuso, entidade, aoVerErros }: { log: LogCadastro
     { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (e) => <SeloTom tom={ROTULO_SITUACAO_ENVIO_FDV[e.situacao].tom}>{ROTULO_SITUACAO_ENVIO_FDV[e.situacao].texto}</SeloTom> },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (e) => e.registros },
     { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', celula: (e) => nulo(e.aceitos) },
-    { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (e) => (e.com_erro ? <strong className="erro-numero">{e.com_erro}</strong> : e.com_erro) },
+    { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (e) => celulaComErro(e.com_erro) },
     { id: 'acoes', titulo: 'Ações', celula: (e) => (temVerErros(e) && aoVerErros ? <button type="button" className="link-linha" aria-label={`Ver erros do lote de ${formatarDataHora(e.em, fuso)}`} onClick={() => aoVerErros(e)}>Ver erros</button> : null) },
   ];
   const colErros: ColunaTabela<Erro>[] = [
@@ -136,6 +138,28 @@ export function LogCadastro({ empresaId, entidade, rotulo, fuso, aoFechar }: { e
       {!r && <p className="apoio" role="status">Carregando…</p>}
       {r && !r.ok && <p className="erro" role="alert">{r.erro || TEXTO_FALHA_LOG}</p>}
       {log && <CorpoLog log={log} fuso={fuso} entidade={entidade} aoVerErros={setLote} />}
+    </Dialogo>
+  );
+}
+
+/**
+ * T-0161: "Visualizar log" de um cadastro recebido do sistema do cliente, na mesma janela da T-0145a (título, tabela e rodapé), com os
+ * lotes que a leitura da entrada já traz (só contagens, nunca o dado): Quando, Registros e Com erro, do mais novo para o mais antigo.
+ */
+export function LogEntrada({ lotes, rotulo, fuso, aoFechar }: { lotes: LoteEntradaResumo[]; rotulo: string; fuso: string; aoFechar: () => void }) {
+  const colunas: ColunaTabela<LoteEntradaResumo>[] = [
+    { id: 'quando', titulo: 'Quando', tipo: 'data', celula: (l) => formatarDataHora(l.recebido_em, fuso) },
+    { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => l.recebidos },
+    { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (l) => celulaComErro(l.com_erro) },
+  ];
+  return (
+    <Dialogo titulo={`${ROTULO_VISUALIZAR_LOG}: ${rotulo}`} aoFechar={aoFechar} rodape={<div className="rodape-log"><button type="button" className="mx-botao botao-direita" onClick={aoFechar}>Fechar</button></div>}>
+      <div className="corpo-log">
+        <h3>Envios recentes</h3>
+        {lotes.length === 0
+          ? <p className="apoio">Nenhum envio ainda.</p>
+          : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log"><TabelaDensa colunas={colunas} linhas={lotes} chaveLinha={(l) => l.lote_id} legenda="Envios recentes" /></div>}
+      </div>
     </Dialogo>
   );
 }

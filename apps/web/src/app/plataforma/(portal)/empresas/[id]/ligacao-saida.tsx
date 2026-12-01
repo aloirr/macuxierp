@@ -69,13 +69,8 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, pod
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">{MSG_SEM_LICENCA}</p>}
       {ficha ? (
         <>
-          <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} semChave={podeCopiar} />
+          <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} semChave={podeCopiar} extras={lida ? contadoresDaSaida(lida) : []} />
           {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveFdvAcao(empresaId, senha)} />}
-          {lida && (
-            <dl className="contadores" aria-label="Contadores da ligação">
-              {contadoresDaSaida(lida).map((c) => <div key={c.id} className="contador"><dt>{c.rotulo}</dt><dd>{c.valor}</dd></div>)}
-            </dl>
-          )}
         </>
       ) : (
         <form id={idForm} noValidate aria-label={ROTULO_FICHA_FDV} onSubmit={(ev) => { ev.preventDefault(); salvar(ev.currentTarget); }}>

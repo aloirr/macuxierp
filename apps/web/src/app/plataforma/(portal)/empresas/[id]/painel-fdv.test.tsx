@@ -173,8 +173,8 @@ describe('T-0131 (C-6) e T-0145a: contadores, cabeçalho do Contato e Atualizar 
   });
   it('Enviados e Aceitos lado a lado, em número pt-BR, e nenhum "Gravados"', () => {
     const h = renderLida(lida());
-    expect(h).toMatch(/<dt>Enviados<\/dt><dd>12\.345<\/dd>/);
-    expect(h).toMatch(/<dt>Aceitos<\/dt><dd>12\.000<\/dd>/);
+    expect(h).toMatch(/<dt>Enviados<\/dt><dd class="numero">12\.345<\/dd>/);
+    expect(h).toMatch(/<dt>Aceitos<\/dt><dd class="numero">12\.000<\/dd>/);
     expect(h).not.toContain('Gravados');
   });
   it('o cabeçalho do Contato vem da leitura, em texto (sem caixa de campo)', () => {
