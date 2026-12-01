@@ -75,7 +75,7 @@ describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => 
     expect(portal).toContain('class="topo topo-bko mx-fundo-escuro"'); // a mesma barra do BKO
     expect(portal).toContain('casca-plataforma');
     expect(portal).toContain('Usuária de demonstração'); // o avatar é o do BKO (ADR 0012 §2-B)
-    expect(portal).not.toContain('aria-label="Ir para o Início"'); // o cabeçalho não tem logo (T-0159, S4): o logo mora no topo do menu/gaveta
+    expect(portal.match(/<header.*?<\/header>/)?.[0]).not.toContain('logo-empresa'); // a barra leva só o símbolo compacto (T-0159); o logo com a empresa mora no topo do menu/gaveta
   });
   it('o perfil leva nome e função, sem empresa (ela está sob o logo) e sem e-mail', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
@@ -93,8 +93,8 @@ describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => 
   });
 });
 
-describe('celular 390 (S4): logo e empresa no topo da gaveta, nunca na barra', () => {
-  it('o NavLateral recebe o logo com a linha da empresa; a barra tem só Menu, selo e avatar', async () => {
+describe('celular 390 (S4): logo com a empresa no topo da gaveta; na barra só o símbolo compacto', () => {
+  it('o NavLateral recebe o logo com a linha da empresa; a barra tem Menu, símbolo, selo e avatar', async () => {
     ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
     const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
     const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
@@ -104,7 +104,8 @@ describe('celular 390 (S4): logo e empresa no topo da gaveta, nunca na barra', (
     expect(gaveta).toContain('class="logo-empresa"');
     expect(gaveta).toContain('Empresa de Demonstração Ltda');
     const barra = /<header.*?<\/header>/.exec(renderToStaticMarkup(await Casca({ children: null })))?.[0] ?? '';
-    expect(barra).not.toContain('logo-inicio');
+    expect(barra).toContain('logo-inicio-compacto'); // T-0159: só o símbolo, sem a empresa (a empresa fica no topo da gaveta)
+    expect(barra).not.toContain('logo-empresa');
     expect(barra).not.toContain('logo-celular');
   });
   it('o CSS do celular não esconde o logo da gaveta nem mantém o logo da barra', async () => {
