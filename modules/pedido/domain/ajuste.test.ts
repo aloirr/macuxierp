@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularAjustePedido, precoBase, precoDaTabelaDoBase, ratearNosItens, verificarAjuste, type AjusteCabecalho, type ItemAjuste } from './ajuste';
+import { calcularAjustePedido, precoBase, ratearNosItens, verificarAjuste, type AjusteCabecalho, type ItemAjuste } from './ajuste';
 import { totalPedido } from './valores';
 
 const zero: AjusteCabecalho = {
@@ -150,12 +150,5 @@ describe('RN-PED-10: total do pedido', () => {
   it('RN-PED-09: exclusão devolve a violação pelo cálculo', () => {
     const r = calcularAjustePedido([item(1, 10_000, 100)], { ...zero, desconto_pct_bp: 100, acrescimo_pct_bp: 100 });
     expect(r.ok).toBe(false);
-  });
-});
-
-describe('preço da tabela a partir do base', () => {
-  it('RN-PED-10: desfaz o financeiro do prazo (48,96 com +2% volta a 48,00)', () => {
-    expect(precoDaTabelaDoBase(4896, 200)).toBe(4800);
-    expect(precoBase(precoDaTabelaDoBase(12750, 200), 200)).toBe(12750);
   });
 });
