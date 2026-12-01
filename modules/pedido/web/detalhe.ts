@@ -3,6 +3,7 @@
  * formatados para a tela (R$, quantidade, data no fuso do tenant, português). Funções puras sobre o contrato `Pedido`.
  */
 import { textoMotivo, textoMotivoSistema } from '../domain/motivos';
+import { descontoLiquidoItem } from '../domain/valores';
 import { TEXTO_PRAZO } from '../domain/validacao';
 import { MotivoCodigo, type CodigoPendencia, type HistoricoPedido, Pedido, PendenciaDetalhada } from '../contracts';
 import { formatarCentavos, formatarDataHora, formatarDocumento, formatarPontosBase, formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
@@ -76,7 +77,7 @@ export function linhasDeItens(p: Pick<Pedido, 'itens'>) {
     unidade: i.produto_retrato.unidade_comercial,
     quantidade: formatarQuantidade(i.quantidade),
     preco: formatarCentavos(i.preco_unitario_centavos),
-    desconto: textoDescontoLinha(i.desconto_liquido_centavos),
+    desconto: textoDescontoLinha(i.desconto_liquido_centavos ?? descontoLiquidoItem(i)),
     total: formatarCentavos(i.total_centavos),
     faturado: formatarQuantidade(i.quantidade_faturada),
   }));
