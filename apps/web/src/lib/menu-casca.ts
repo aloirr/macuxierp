@@ -1,0 +1,44 @@
+import type { EuResposta, Perfil } from '@macuxierp/platform-sdk';
+import { agruparMenu, type GrupoVisual } from './grupos-menu';
+import { MANIFESTOS } from './manifestos';
+import { montarMenu } from './menu';
+import { PAGINAS_REGISTRADAS } from './paginas';
+import { telasForaDoMenu } from './trilha-dados';
+import type { TelaForaDoMenu } from './trilha';
+import type { FiltroPlataforma } from './config/menu-config';
+
+/**
+ * Código (slug) da empresa da equipe Macuxi no BKO (ADR 0012 §2-B.3, T-0159). PREMISSA a confirmar pelo Alexandre antes do deploy da v0.3.41:
+ * se a empresa da equipe tiver outro código em produção, muda só esta constante.
+ */
+export const SLUG_EMPRESA_EQUIPE = 'macuxifdv';
+
+/** A empresa é a da equipe Macuxi quando o slug, aparado e em minúsculas, é o `SLUG_EMPRESA_EQUIPE`. */
+export const ehEmpresaEquipe = (empresa: Pick<EuResposta['empresa'], 'slug'>): boolean => empresa.slug.trim().toLowerCase() === SLUG_EMPRESA_EQUIPE;
+
+export interface EntradaMenuCasca {
+  perfil: Perfil;
+  empresa: Pick<EuResposta['empresa'], 'slug'>;
+  modulos: EuResposta['modulos'];
+  /** `EuResposta.acesso_config === true`. */
+  acessoConfig: boolean;
+  /** Filtro do `EuPlataforma` no portal; `undefined` no BKO (todos os itens, pelo POST). */
+  filtroPlataforma?: FiltroPlataforma | undefined;
+  manifestos?: Parameters<typeof montarMenu>[1];
+  paginas?: Parameters<typeof montarMenu>[3];
+}
+
+/**
+ * Função ÚNICA do menu da casca (ADR 0012 §2-B, T-0159): mesma página de referência, o que aparece muda por perfil × empresa.
+ * Equipe com `acesso_config`: só o grupo Plataforma. Equipe sem ele: menu do perfil, sem Plataforma. Cliente: menu do perfil, nunca Plataforma.
+ * Ocultar é só menu: a API revalida perfil, tenant e licença do módulo em toda rota. A `Casca` é a única chamadora.
+ */
+export function montarMenuCasca(e: EntradaMenuCasca): { grupos: GrupoVisual[]; fora: TelaForaDoMenu[] } {
+  const manifestos = e.manifestos ?? MANIFESTOS;
+  const paginas = e.paginas ?? PAGINAS_REGISTRADAS;
+  const menu = montarMenu(e.modulos, manifestos, e.perfil, paginas);
+  const comPlataforma = ehEmpresaEquipe(e.empresa) && e.acessoConfig;
+  const todos = agruparMenu(menu, e.perfil, paginas, comPlataforma ? (e.filtroPlataforma ?? true) : false);
+  const grupos = comPlataforma ? todos.filter((g) => g.id === 'plataforma') : todos;
+  return { grupos, fora: telasForaDoMenu(menu, e.perfil, paginas) };
+}

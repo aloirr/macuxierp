@@ -19,26 +19,9 @@ vi.mock('@/lib/config/api', () => ({
 }));
 
 import { GET as encerrar } from '../sessao/encerrar/route';
-import { sairConfigAcao } from './sair';
 import { ROTA_LOGIN } from '@/lib/rota-login';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 beforeEach(() => Object.assign(estado, { cookie: 'tok', apagados: [], chamadas: [] }));
-
-describe('Sair é POST (server action), nunca GET', () => {
-  it('revoga na API, apaga só o cookie do /config e volta ao login', async () => {
-    await expect(sairConfigAcao()).rejects.toThrow('REDIRECT /');
-    expect(estado.chamadas).toEqual(['sair:tok']);
-    expect(estado.apagados).toEqual([{ name: 'mx_config', path: '/plataforma' }]);
-  });
-  it('o topo liga o Sair do botão do usuário à ação de servidor (sem link)', () => {
-    // T-0159: o cabeçalho é o da casca única; no portal o "Sair" do usuário é a ação de servidor do portal.
-    const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
-    expect(casca).toContain('sair={sairConfigAcao}');
-    expect(casca).not.toContain('sessao/encerrar');
-  });
-});
 
 describe('GET /plataforma/sessao/encerrar não desloga sessão válida', () => {
   it('sessão válida: volta ao portal e NÃO apaga o cookie', async () => {

@@ -69,12 +69,12 @@ describe('portal na casca única (T-0159)', () => {
   const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
   const layout = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
   it('o layout do portal compõe a casca do BKO e mantém a guarda; NavConfig e TopoPlataforma saíram', () => {
-    expect(layout).toContain('<Casca portal=');
+    expect(layout).toContain('<Casca plataforma=');
     expect(layout).toMatch(/exigirTokenConfig[\s\S]*euPlataforma/);
     expect(layout).not.toMatch(/NavConfig|TopoPlataforma/);
   });
   it('o selo "Plataforma" só aparece no portal (sem trocar a cor do cabeçalho)', () => {
-    expect(casca).toContain('{portal && <SeloPlataforma />}');
+    expect(casca).toContain('{plataforma && <SeloPlataforma />}');
     expect(casca).not.toContain('topo-plataforma');
   });
 });
