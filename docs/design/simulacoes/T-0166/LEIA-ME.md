@@ -5,11 +5,11 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 | PNG | O que mostra |
 |---|---|
 | `integracao-*` | Tela: trilha clicável, seletor de Empresa, um bloco por integração (ficha, chave mascarada com 👁 e Copiar, barra no rodapé do bloco: Entidades, Testar conexão, Trocar chave, Revogar à direita) e "+ Nova integração" no rodapé da página. |
-| `entidades-*` | Janela das entidades da integração: Entidade, Situação, Última carga, Registros, Com erro, Ações ▾ (aberto: Baixar documentação (JSON modelo), Visualizar log, Reprocessar, Reenviar tudo, Desligar/Ligar). Cabeçalho "AÇÕES" visível na coluna do Ações ▾ (também nos cartões de 390). Janela só com a altura do conteúdo. Rodapé: Fechar, "↻ Atualizar" e "Atualizado às 08:15". `entidades-enviando-*`: mesma janela sem menu, com a linha Enviando. |
+| `entidades-*` | Janela das entidades da integração: Entidade, Situação, Última carga, Registros, Com erro, Ações ▾ (aberto: Baixar documentação (JSON modelo), Visualizar log, Reprocessar, Reenviar tudo, Desligar/Ligar). Cabeçalho "AÇÕES" visível na coluna do Ações ▾ (também nos cartões de 390). Janela só com a altura do conteúdo. Rodapé: Fechar, "↻ Atualizar" e "Atualizado às 06:58". Sem "‹ Voltar" em 390 (a saída é o Fechar). Na linha com erro, o "12" é número simples (o selo "Com erro" fica na Situação). Em 390 o botão "Ações ▾" fica na linha do título do cartão, sem o rótulo "AÇÕES". `entidades-enviando-*`: mesma janela sem menu, com a linha Enviando. |
 | `nova-*` | Janela Nova integração: Tipo, Identificador (4 colunas), Nome (8), entidades em caixas de marcar; "Gerar integração" e Cancelar juntos. |
 | `chave-gerada-*` | Chave mostrada uma única vez, com Copiar e aviso de que não aparece de novo. |
-| `teste-ok-*` / `teste-falhou-*` | Resultado do teste no próprio bloco: "Conexão funcionando. Resposta às 06:57." (verde, Último contato atualizado) ou "Falhou: …" (vermelho, com "Tentar de novo" discreto na própria mensagem, ícone ✕ na mesma linha, e selo "Sem resposta"). |
-| `zerar-*` / `zerar-digitado-*` | Janela "Zerar Filiais" limpa (confirmação destrutiva de mercado), sobre a Integração escurecida: título, uma frase, uma linha de exceção ("1 filial com nota fiscal fica."), campo "Digite ZERAR para confirmar" e rodapé com Cancelar à esquerda e Zerar (vermelho) à direita, desligado até digitar. Saíram as caixas amarelas (vão para o Log), o conselho de exportar e a caixa vermelha. Gerado por `gerar-zerar.mjs`. |
+| `teste-ok-*` / `teste-falhou-*` | Resultado do teste no próprio bloco: "Conexão funcionando. Resposta às 06:57." (verde, Último contato atualizado) ou "Falhou: …" (vermelho, numa faixa só (ícone ✕ e a frase, sem "Tentar de novo": o "Testar conexão" da barra já repete o teste) e selo "Sem resposta"). |
+| `zerar-*` / `zerar-digitado-*` | Janela "Zerar Filiais" limpa (confirmação destrutiva de mercado), sobre a Integração escurecida: título sem ✕ (a saída é o Cancelar), uma frase ("Apaga filiais, vendedores, tabelas de preço, estoque e clientes no ERP e inativa no Macuxi FDV."), uma linha de exceção ("1 filial com nota fiscal fica."), campo "Digite ZERAR para confirmar" e rodapé com Cancelar à esquerda e Zerar (vermelho) à direita, desligado até digitar. Saíram as caixas amarelas (vão para o Log), o conselho de exportar e a caixa vermelha. Gerado por `gerar-zerar.mjs`. |
 
 ## Decisões
 - Menu Plataforma num nível só (Auditoria, Empresas, Integração, Notificações, Usuários), sem "Equipe Macuxi"; trilha "Plataforma › Integração" com o nível anterior clicável.
@@ -24,3 +24,5 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 
 ## Premissas
 Dados fictícios. Rota sugerida `/plataforma/integracoes`. Teste mostra resultado só na tela (sem tela de log nova). O estado "Ligar" aparece no menu da entidade desligada (Condições de pagamento).
+
+- Bloco ERP → Macuxi FDV: Tipo "API do Hub" e Ligado a "Conta FDV 0042" (fictícia; não repete "Macuxi FDV").
