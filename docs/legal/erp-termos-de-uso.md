@@ -2,8 +2,6 @@
 
 **Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
 
-> Modelo de mercado (SaaS B2B, Brasil). Só vale depois da revisão jurídica do dono do produto. Todo **[PREENCHER]** é dado que ainda falta.
-
 ## 1. Partes e aceite
 
 Estes Termos regem o uso do **Macuxi ERP** (sistema de gestão na web: cadastros, pedidos, faturamento, documentos fiscais e integração com o Macuxi FDV), fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi"), à pessoa jurídica que o contrata ("Cliente") e aos usuários que ela autoriza ("Usuários").
