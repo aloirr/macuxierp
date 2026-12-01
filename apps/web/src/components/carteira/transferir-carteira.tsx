@@ -16,6 +16,7 @@ import {
 } from '@/lib/telas/transferir-carteira';
 import { escrever, ler } from '@/lib/acoes-cliente';
 import { novaChave } from '@/lib/telas/comum';
+import { compararTexto } from '@/lib/ordem';
 
 interface Vendedor { id: string; nome: string }
 
@@ -93,7 +94,7 @@ export function FormularioTransferirCarteira({ entrada, rodape, aoCancelar, aoTo
         <span>{TEXTOS_TRANSFERIR_CARTEIRA.destino} *</span>
         <select id={`${id}-vendedor`} value={destino} onChange={(e) => { setDestino(e.target.value); setErro(null); }} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}>
           <option value="">Selecione</option>
-          {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
+          {[...vendedores].sort((a, b) => compararTexto(a.nome, b.nome)).map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
         </select>
         {erro && <span id={`${id}-erro`} className="erro-campo" role="alert">{erro}</span>}
       </label>

@@ -1,5 +1,5 @@
 /**
- * Tabelas oficiais no BKO (T-0123, v0.3.32): NCM, CEST, CFOP e municípios do IBGE, só leitura (RF-CAD-10). A busca, o filtro de vigência e a
+ * Códigos fiscais (antes "Tabelas oficiais", TST-0014) no BKO (T-0123, v0.3.32): NCM, CEST, CFOP e municípios do IBGE, só leitura (RF-CAD-10). A busca, o filtro de vigência e a
  * paginação por cursor são do servidor (`/v1/cadastros/oficiais/:tabela`); a API devolve o que está vigente na data (padrão: hoje).
  * Quatro seções do mesmo item de menu. Nenhuma regra de negócio aqui.
  */
@@ -15,7 +15,9 @@ export const ROTA_OFICIAIS_NCM = ROTA_OFICIAIS;
 export const ROTA_OFICIAIS_CEST = '/cadastros/oficiais/cest';
 export const ROTA_OFICIAIS_CFOP = '/cadastros/oficiais/cfop';
 export const ROTA_OFICIAIS_IBGE = '/cadastros/oficiais/ibge';
-const MENU_OFICIAIS = 'Tabelas oficiais';
+const MENU_OFICIAIS = 'Tabelas oficiais'; // rótulo do manifesto do cadastros; o shell o exibe como "Códigos fiscais" (TST-0014)
+/** Linha discreta abaixo do título de Códigos fiscais (TST-0014). A data é a da última carga das tabelas do Siscomex. */
+export const TEXTO_FONTE_CODIGOS_FISCAIS = 'Somente leitura · Fonte: Siscomex · carga de 20/09/2026';
 
 /** NCM em 8 dígitos vira 0000.00.00 e CEST em 7 vira 00.000.00 (só apresentação). Fora do formato volta como está. */
 export const formatarNcm = (c: string): string => (/^\d{8}$/.test(c) ? `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}` : c);

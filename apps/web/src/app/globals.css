@@ -44,7 +44,7 @@ a { color: var(--mx-cor-azul-noite); }
 .casca { display: grid; grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
 .topo { grid-column: 1 / -1; background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: flex; gap: 16px; align-items: center; padding: 15px 20px; /* área de proteção da assinatura: ~62% de 24 px */ flex-wrap: wrap; }
 .topo .espaco { flex: 1; }
-/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (28 px) fica centrada
+/* T-0149: topo do BKO. Faixa de altura fixa (--altura-topo, vinda de lib/marca-topo.ts), sem folga vertical: a assinatura A (32 px) fica centrada
    na faixa, com a folga esquerda de 18 px (área de proteção do manual: 62% da altura da A). No meio, data e hora em cima e a trilha da tela
    embaixo; à direita, o perfil (nome, empresa e função). */
 .topo.topo-bko { height: var(--altura-topo); padding: 0 20px 0 18px; flex-wrap: nowrap; }
@@ -114,6 +114,20 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .tabela-rolavel.com-acoes th:last-child, .tabela-rolavel.com-acoes td:last-child { position: sticky; right: 0; background: var(--mx-cor-branco); border-left: 1px solid var(--mx-cor-borda-tabela); }
 .tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-nevoa); }
 .tabela-rolavel.com-acoes tbody tr:nth-child(even) td:last-child { background: var(--mx-cor-linha-alternada); }
+/* Celular (T-0157, T-0160): a tabela rola na horizontal e ficam fixas à esquerda a 1ª coluna e a coluna Código (onde ela não é a 1ª), com fundo e divisória por token.
+   Uma regra só, para toda lista: a 1ª coluna tem largura única (--mx-largura-coluna-fixa) e o Código gruda logo depois dela (a posição do Código vem em data-codigo-col). */
+@media (max-width: 800px) {
+  .cartao-tabela > .tabela-rolavel { --mx-largura-coluna-fixa: 8rem; }
+  /* Ao soltar o dedo, a rolagem encosta a borda de uma coluna na coluna fixa: nenhuma palavra fica cortada ao meio sob ela. */
+  .cartao-tabela > .tabela-rolavel { scroll-snap-type: x proximity; scroll-padding-left: var(--mx-largura-coluna-fixa); }
+  .cartao-tabela > .tabela-rolavel th { scroll-snap-align: start; } /* valor de reserva; a tabela da lista define a largura pelo conteúdo (ui-cliente.tsx) */
+  .cartao-tabela > .tabela-rolavel th:first-child, .cartao-tabela > .tabela-rolavel td:first-child { position: sticky; left: 0; z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); width: var(--mx-largura-coluna-fixa); min-width: var(--mx-largura-coluna-fixa); max-width: var(--mx-largura-coluna-fixa); box-sizing: border-box; text-align: left !important; white-space: normal; overflow-wrap: anywhere; }
+  .cartao-tabela > .tabela-rolavel th:first-child { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel tbody tr:nth-child(even) td:first-child { background: var(--mx-cor-linha-alternada); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] td:nth-child(8), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { position: sticky; left: var(--mx-largura-coluna-fixa); z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] tbody tr:nth-child(even) td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] tbody tr:nth-child(even) td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] tbody tr:nth-child(even) td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] tbody tr:nth-child(even) td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] tbody tr:nth-child(even) td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] tbody tr:nth-child(even) td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] tbody tr:nth-child(even) td:nth-child(8) { background: var(--mx-cor-linha-alternada); }
+}
 /* O diálogo e o menu "Ações ▾" nascem dentro da célula de ações (sticky, com contexto de empilhamento próprio): a célula que os contém sobe acima das demais, senão as células fixas das linhas seguintes ficam por cima (da cortina e dos itens do menu, que não recebem o clique). */
 .tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */
@@ -133,7 +147,8 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .filtros input[type="search"]::-webkit-search-cancel-button { display: none; }
 @media (scripting: none) { .filtros-enviar { display: inline-flex; grid-column: span 2; justify-self: start; } }
 .filtros-limpar { grid-column: span 4; align-self: end; padding-bottom: 8px; white-space: nowrap; color: inherit; }
-@media (max-width: 640px) { .filtros .campo, .filtros .campo[class*='filtro-col-'], .filtros-limpar { grid-column: span 12; } }
+/* T-0160 (regra 11): no celular cada filtro ocupa a largura cheia da grade de 24 colunas (antes span 12 = meia largura). */
+@media (max-width: 640px) { .filtros .campo, .filtros .campo[class*='filtro-col-'], .filtros-limpar { grid-column: 1 / -1; } }
 /* O U+00A0 do "R$ 1.234,56" não quebra, mas a célula estreita sim: dinheiro e número ficam numa linha só. */
 .sem-quebra { white-space: nowrap; }
 .total-pedido { margin: 12px 0 0; text-align: right; font-weight: var(--mx-peso-titulo); font-variant-numeric: var(--mx-fonte-numeros); white-space: nowrap; }
@@ -240,6 +255,9 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .formulario > .campo.campo-curto { grid-column: span 2; }
 .formulario > .campo.campo-medio { grid-column: span 4; }
 .formulario > .campo.campo-largo { grid-column: 1 / -1; }
+/* Só com `alinharBase` no descritor: rótulo que quebra em 2 linhas não empurra o input, que fica no pé do campo. */
+.formulario--alinhar-base > .campo { align-self: stretch; display: flex; flex-direction: column; }
+.formulario--alinhar-base > .campo > input, .formulario--alinhar-base > .campo > select { margin-top: auto; }
 .formulario > .campo.campo-8 { grid-column: span 8; }
 .formulario > .campo.campo-3 { grid-column: span 3; }
 .formulario > .campo.campo-curto.campo-inicio-linha { grid-column: 1 / span 2; }
@@ -325,13 +343,8 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { min-width: 260px; }
 /* /config, tela larga: respiro entre a ação principal (Log, Reprocessar…) e o "Ações" (+8 px sobre o gap de 8 px do MenuAcoes, que é estilo em linha do packages/ui). Em 390 nada muda. */
 @media (min-width: 801px) { .tabela-fdv td:last-child .mx-acoes-gatilho { margin-inline-start: 8px; } }
-/* BKO: a falha sobe para uma linha sob o nome do cadastro em tela estreita; a coluna Falha some (sem leitura dupla: só um dos dois aparece). */
+/* /config: a falha sobe para uma linha sob o nome do cadastro (o BKO não faz mais isso: TST-0011, cada campo na sua coluna). */
 .falha-sob-nome { display: none; }
-@media (max-width: 640px) {
-  .tabela-fdv-bko table { min-width: 0; }
-  .tabela-fdv-bko th:nth-child(4), .tabela-fdv-bko td:nth-child(4) { display: none; }
-  .tabela-fdv-bko .falha-sob-nome { display: block; font-size: 13px; color: var(--mx-cor-grafite); font-weight: normal; }
-}
 /* T-0131: no /config a tabela da ligação não tem coluna de erro; o motivo da falha de um cadastro fica sempre sob o nome. */
 .tabela-fdv-config .falha-sob-nome { display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); margin-top: 2px; }
 /* /config, abas Dados e ERP → Força de vendas em 390 (#840): nada cortado. A tabela cabe na largura (sem min-width), o último envio,
@@ -736,3 +749,44 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .barra-bloco .campo-na-barra { flex: 0 1 calc(100% / 6); min-width: 9rem; margin: 0; }
 .barra-bloco .campo-na-barra .campo { margin: 0; }
 .barra-bloco:has(.campo-na-barra) { align-items: end; }
+
+/* T-0154: páginas legais públicas (/termos e /privacidade). Só tokens do packages/ui. Texto na medida de leitura (72ch); índice à esquerda no desktop; "Nesta página" recolhido no celular. */
+.topo.topo-claro { background: var(--mx-cor-branco); color: var(--mx-cor-azul-noite); border-bottom: 1px solid var(--mx-cor-borda-cinza); height: auto; min-height: var(--altura-topo); padding: 8px 20px 8px 18px; }
+.topo .legal-nav { display: flex; gap: 20px; }
+.topo .legal-nav a { color: var(--mx-cor-azul-noite); text-decoration: none; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; border-bottom: 2px solid transparent; }
+@media (max-width: 480px) { .topo .legal-nav { gap: 8px; } .topo-claro .legal-topo-miolo { gap: 8px; } .topo.topo-claro { padding-inline: 16px; } .topo-claro .legal-topo-miolo .marca img { height: 24px !important; } }
+.topo .legal-nav a[aria-current='page'] { border-bottom-color: var(--mx-cor-sol-laranja); }
+.legal { flex: 1 0 auto; display: grid; grid-template-columns: minmax(220px, 18rem) minmax(0, 72ch); justify-content: center; gap: 0 48px; padding: 24px 20px; background: var(--mx-cor-perola); }
+.legal-indice { grid-column: 1; align-self: start; position: sticky; top: 16px; }
+.legal-indice summary { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); color: var(--mx-cor-texto-secundario); padding: 8px 0; cursor: default; list-style: none; }
+.legal-indice summary::-webkit-details-marker { display: none; }
+.legal-indice ul { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mx-cor-borda-cinza); }
+.legal-indice a { display: flex; align-items: center; min-height: 44px; padding: 4px 12px; color: var(--mx-cor-azul-noite); font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); text-decoration: none; }
+.legal-indice a:hover, .legal-indice a:focus-visible { color: var(--mx-cor-azul-noite); background: var(--mx-cor-nevoa); }
+.legal-texto { grid-column: 2; min-width: 0; color: var(--mx-cor-grafite); font-size: var(--mx-tamanho-base); line-height: 1.6; }
+.legal-texto h1 { margin: 0 0 8px; font-size: var(--mx-tamanho-titulo); color: var(--mx-cor-azul-noite); }
+.legal-texto h2 { margin: 32px 0 8px; font-size: var(--mx-tamanho-grande); color: var(--mx-cor-azul-noite); scroll-margin-top: 16px; }
+.legal-texto p, .legal-texto ul { margin: 0 0 12px; }
+.legal-texto ul ul { margin: 4px 0 0; }
+.legal-aviso { padding: 8px 12px; border-left: 3px solid var(--mx-cor-sol-laranja); background: var(--mx-cor-branco); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
+.legal-preencher { background: var(--mx-cor-aviso-fundo); color: var(--mx-cor-aviso-texto); font-weight: var(--mx-peso-rotulo-campo); padding: 0 4px; border-radius: var(--mx-medida-canto-controle); }
+.legal-tabela { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); }
+.legal-tabela table { border-collapse: collapse; width: 100%; font-size: var(--mx-tamanho-pequeno); line-height: 1.4; }
+.legal-tabela th, .legal-tabela td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+.legal-tabela th { background: var(--mx-cor-nevoa); font-weight: var(--mx-peso-cabecalho-tabela); }
+@media (max-width: 960px) {
+  .legal { display: block; padding: 16px; }
+  .legal-indice { position: static; margin-bottom: 16px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-cartao); padding: 0 12px; }
+  .legal-indice summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); text-transform: none; letter-spacing: 0; color: var(--mx-cor-azul-noite); }
+  .legal-indice summary::before { content: '▸'; margin-right: 8px; }
+  .legal-indice[open] summary::before { content: '▾'; }
+}
+/* Desktop: o índice fica sempre aberto (a mesma lista do celular), sem o resumo clicável. */
+@media (min-width: 961px) {
+  .legal-indice::details-content { content-visibility: visible; display: block; }
+  .legal-indice summary { pointer-events: none; }
+}
+/* T-0154: o miolo do topo legal tem a mesma largura central do conteúdo (índice + gap + texto), como na simulação T1. */
+.topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(18rem + 48px + 72ch); margin: 0 auto; }
+.topo-claro .legal-topo-miolo .espaco { flex: 1; }
+.legal-texto a { color: var(--mx-cor-azul-noite); text-decoration: underline; }

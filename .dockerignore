@@ -23,5 +23,8 @@ graphify-out
 docs
 # exceção: ativos da marca do DANFE (apps/api/Dockerfile, T-0045 lote A); só a versão vigente
 !docs/marca/ativos/2026-11-22-v1
+# exceção: textos legais lidos em execução por /termos e /privacidade do apps/web (T-0154; outputFileTracingIncludes do next.config.ts
+# leva docs/legal/*.md ao standalone, em /app/docs/legal, que é o ../../docs/legal do server.js em /app/apps/web)
+!docs/legal
 tests
 compose.yml

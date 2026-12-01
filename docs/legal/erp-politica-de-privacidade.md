@@ -1,8 +1,6 @@
-# Política de Privacidade — Macuxi ERP
+# Política de privacidade — Macuxi ERP
 
 **Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
-
-> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Todo **[PREENCHER]** é dado que ainda falta.
 
 ## 1. Quem somos
 

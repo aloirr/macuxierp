@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T-0153: e2e do sino de notificações e do rodapé legal do BKO (RN-CORE-48 a 51), em duas rodadas: sem os links legais
-# configurados (decisão vigente: o rodapé mostra só "© <ano> Macuxi · Macuxi ERP v<versão>") e com MACUXI_URL_TERMOS_USO e
+# configurados (T-0154: os links apontam para /termos e /privacidade, as páginas públicas do BKO) e com MACUXI_URL_TERMOS_USO e
 # MACUXI_URL_PRIVACIDADE (os dois links, com o endereço da configuração). O next dev herda o ambiente de cada rodada;
 # MACUXI_VERSAO fixa a versão do rodapé (apps/web/next.config.ts), para não depender das tags do clone.
 # Pré-requisito: Postgres local de pé (`eval "$(bash db/scripts/pg-local.sh --subir)"`). Sem Docker, sem rede.

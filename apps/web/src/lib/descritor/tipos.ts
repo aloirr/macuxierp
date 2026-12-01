@@ -23,6 +23,8 @@ export interface FiltroTela {
   fonte?: FonteOpcoes;
   /** `data` que a API recebe como instante (ISO completo): o dia civil vira o início ou o fim do dia no fuso do tenant (ex.: `de` e `ate` da auditoria). */
   instante?: 'inicio' | 'fim';
+  /** Não desenha o campo na linha de filtros (a busca única o cobre), mas segue valendo na URL, na API e no nome da coluna de cadastro. */
+  oculto?: boolean;
   /** `selecao`: texto da opção em branco, quando "Todos" não serve (ex.: "Só ativos"). */
   vazio?: string;
 }
@@ -135,6 +137,8 @@ export interface TelaLista {
   nomeDoRegistro?: (linha: Linha) => string;
   /** Rótulo do campo `busca` (a página aceita `busca`). */
   rotuloBusca?: string;
+  /** Largura da busca na linha de filtros, em colunas da grade de 12 (opcional; sem ela o shell reparte a linha). */
+  colunasBusca?: number;
   /** Selos por coluna (ex.: ambiente de homologação); a coluna sem selo mostra o texto de `linha`. */
   selos?: (item: Linha, fuso: string) => Readonly<Record<string, readonly SeloVista[]>>;
   /** Ação na barra da lista, ao lado do "Exportar CSV". */
@@ -286,6 +290,8 @@ export interface CampoFormulario {
   fonte?: FonteOpcoes;
   opcoes?: readonly { valor: string; rotulo: string }[];
   ajuda?: string;
+  /** Exemplo dentro do campo vazio (placeholder), no lugar de dica embaixo (ENXUTO). */
+  marcador?: string;
   /** Largura do campo na grade de 12 colunas do formulário (regra 11). Ausente = a heurística de larguraDoCampo. */
   colunas?: ColunasCampo;
   /** Largura que depende do que foi digitado (ex.: IPI da Filial ocupa 6 com CRT ≠ 3, quando o vizinho some); sem ela vale `colunas`. Roda no navegador a cada digitação. */
@@ -321,6 +327,10 @@ export interface TelaFormulario {
     /** Total do pedido já formatado, pela regra do módulo, mostrado acima do botão de envio. */
     totalTexto?: (itens: readonly ItemFormulario[]) => string;
   };
+  /** Janela do cadastro: 'grande' força a janela grande (960 px) mesmo com até 6 campos; ausente = pelo número de campos. */
+  tamanho?: 'grande';
+  /** Opção aditiva: o input fica no pé do campo (classe `formulario--alinhar-base`); ausente = formulário como sempre. Só a condição de pagamento usa. */
+  alinharBase?: true;
   /** Campos que dependem do perfil (ex.: limite de crédito só a quem tem a ação): quando presente, vale no lugar de `campos`. A API revalida. */
   camposDoPerfil?: (perfil: Perfil) => readonly CampoFormulario[];
   /** Validação local (a API sempre revalida). Devolve erros por campo (`itens` = erro geral dos itens). `perfil` vem do shell. */

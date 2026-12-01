@@ -154,10 +154,10 @@ describe('pedido do FDV (RN-PED-10 e RN-PED-11)', () => {
     expect(t.armazem.pedidos[0]?.total_centavos).toBe(2000);
   });
 
-  it('RN-PED-09: ajuste incoerente do FDV é recusado como item_incoerente com o motivo da regra, sem gravar', async () => {
+  it('RN-PED-09: ajuste incoerente do FDV é recusado como ajuste_incoerente com o motivo da regra, sem gravar', async () => {
     const t = montar();
     const r = await t.recebedor.receber(tx, pedidoFdv({ desconto_pct_bp: 100, acrescimo_pct_bp: 100 }));
-    expect(r).toMatchObject({ resultado: 'recusado', codigo: 'item_incoerente', motivo: expect.stringContaining('RN-PED-09') });
+    expect(r).toMatchObject({ resultado: 'recusado', codigo: 'ajuste_incoerente', motivo: expect.stringContaining('RN-PED-09') });
     expect(t.armazem.pedidos).toHaveLength(0);
   });
 

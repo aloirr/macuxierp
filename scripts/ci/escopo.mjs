@@ -73,7 +73,8 @@ export function classificar(arquivos, lidos = []) {
 
 // ---------- grafo do workspace ----------
 
-const TAREFAS = ['lint', 'typecheck', 'test'];
+// 'build' entra pelos inputs (ex.: web#build lê docs/legal/**, T-0154): a pasta lida dispara o build do pacote.
+const TAREFAS = ['lint', 'typecheck', 'test', 'build'];
 
 /** Pacotes do workspace (apps/*, packages/*, modules/*, db) com as dependências do workspace declaradas, e o turbo.json. */
 export function lerWorkspace(raiz) {
@@ -210,7 +211,7 @@ export function decidir({
     filtro_lint: af.todos ? '' : filtro(sel('lint'), true),
     filtro_typecheck: af.todos ? '' : filtro(sel('typecheck'), true),
     filtro_test: af.todos ? '' : filtro(testes, false),
-    build: String(af.todos || estatico.has('web') || estatico.has('mobile')),
+    build: String(af.todos || ['web', 'mobile'].some((n) => estatico.has(n) || sel('build').has(n))),
     // ADR 0014 do cenário B (T-0057): o build do Conector (apps/conector) só se a pasta existe e foi afetada. Pela pasta,
     // não pelo nome: sem o apps/conector no workspace, sempre 'false' (o pnpm --filter falharia sem pacote).
     build_conector: String(Boolean(conector) && (af.todos || estatico.has(conector.nome))),

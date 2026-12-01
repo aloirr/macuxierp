@@ -42,14 +42,14 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
 });
 
 describe('assinatura no topo (T-0149)', () => {
-  it('a faixa é de 64 px e a assinatura é a A negativa a 28 px (manual §4/§5), com folga esquerda de 18 px', async () => {
+  it('a faixa é de 64 px e a assinatura é a A negativa a 32 px (manual §4/§5), com folga esquerda de 18 px', async () => {
     const { ALTURA_TOPO, MARCA_TOPO } = await import('@/lib/marca-topo');
     expect(ALTURA_TOPO).toBe(64);
-    expect(MARCA_TOPO.desktop).toEqual({ variante: 'A', altura: 28 });
-    expect(MARCA_TOPO.celular).toEqual({ variante: 'A', altura: 28 });
+    expect(MARCA_TOPO.desktop).toEqual({ variante: 'A', altura: 32 });
+    expect(MARCA_TOPO.celular).toEqual({ variante: 'A', altura: 32 });
     expect(css).toMatch(/\.topo\.topo-bko \{[^}]*height: var\(--altura-topo\);[^}]*padding: 0 20px 0 18px/);
     const h = renderToStaticMarkup(<AssinaturaErp {...MARCA_TOPO.desktop} />);
-    expect(h).toContain('height="28"');
+    expect(h).toContain('height="32"');
   });
   it('no celular (800 px) a faixa passa a quebrar em duas linhas e os links da trilha têm 44 px de toque', () => {
     expect(css).toMatch(/max-width: 800px\) \{[^@]*\.trilha-tela a \{ display: inline-flex; align-items: center; min-height: 44px; \}/);
