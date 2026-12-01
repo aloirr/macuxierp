@@ -2,7 +2,9 @@
 import { DialogoMotivo } from '@macuxierp/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
+import { useJanela } from '@/components/descritor/janela-cadastro';
 import { criarEquipeAcao, editarEquipeAcao, situacaoEquipeAcao } from '@/lib/acoes-cliente';
 import {
   PERFIS_EQUIPE,
@@ -30,6 +32,8 @@ const voltar = (aviso: ChaveAvisoEquipe) => `${VOLTAR}?aviso=${aviso}`;
  */
 export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
   const router = useRouter();
+  const janela = useJanela();
+  const idForm = useId();
   const [nome, setNome] = useState(usuario?.nome ?? '');
   const [email, setEmail] = useState('');
   const [perfil, setPerfil] = useState<PerfilPlataforma>(usuario?.perfil ?? 'consulta_equipe');
@@ -77,10 +81,22 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
     });
   };
 
+  // Regra 12: uma barra só. Na janela ela vai para o rodapé dela (o submit liga ao formulário pelo `form`); na página fica no rodapé da página.
+  const barra = (
+    <>
+      {janela
+        ? <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{usuario ? 'Descartar' : 'Cancelar'}</a>
+        : <Link className="mx-botao-secundario" href={VOLTAR}>{usuario ? 'Descartar' : 'Cancelar'}</Link>}
+      <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>{pendente ? 'Salvando…' : usuario ? 'Salvar' : 'Criar usuário'}</button>
+      {usuario && inativo && <button className="mx-botao-secundario" type="button" disabled={pendente} onClick={() => mudarSituacao(true)}>Reativar usuário</button>}
+      {usuario && !inativo && <button className="mx-botao-destrutivo rodape-destrutivo" type="button" disabled={pendente} onClick={() => setConfirmando(true)}>Inativar usuário</button>}
+    </>
+  );
+
   return (
     <>
-      <h1>{usuario ? 'Editar usuário' : 'Novo usuário'}</h1>
-      <form noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+      {!janela && <h1>{usuario ? 'Editar usuário' : 'Novo usuário'}</h1>}
+      <form id={idForm} noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
         <p ref={alvo} className="erro erro-pagina" role="alert" tabIndex={-1} hidden={!erro}>{erro}</p>
         <section className="bloco" aria-labelledby="h-dados-usuario">
           <div className="cabecalho-bloco">
@@ -93,7 +109,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
             )}
           </div>
           <div className="formulario">
-            <label className="campo campo-col-5">
+            <label className={`campo ${janela ? 'campo-col-4' : 'campo-col-5'}`}>
               <span>Nome</span>
               <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" required aria-invalid={campos.nome ? true : undefined} />
               {campos.nome && <span className="erro-campo">{campos.nome}</span>}
@@ -110,7 +126,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
                 {campos.email && <span className="erro-campo">{campos.email}</span>}
               </label>
             )}
-            <label className="campo campo-col-3">
+            <label className={`campo ${janela ? 'campo-col-4' : 'campo-col-3'}`}>
               <span>Perfil</span>
               <select value={perfil} onChange={(e) => setPerfil(e.target.value as PerfilPlataforma)} aria-invalid={campos.perfil ? true : undefined}>
                 {PERFIS_EQUIPE.map((p) => <option key={p} value={p}>{ROTULO_PERFIL_PLATAFORMA[p]}</option>)}
@@ -119,12 +135,7 @@ export function FormularioEquipe({ usuario }: { usuario?: UsuarioEquipe }) {
             </label>
           </div>
         </section>
-        <div className="rodape-pagina">
-          <Link className="mx-botao-secundario" href={VOLTAR}>{usuario ? 'Descartar' : 'Cancelar'}</Link>
-          <button className="mx-botao" type="submit" disabled={pendente}>{pendente ? 'Salvando…' : usuario ? 'Salvar' : 'Criar usuário'}</button>
-          {usuario && inativo && <button className="mx-botao-secundario" type="button" disabled={pendente} onClick={() => mudarSituacao(true)}>Reativar usuário</button>}
-          {usuario && !inativo && <button className="mx-botao-destrutivo rodape-destrutivo" type="button" disabled={pendente} onClick={() => setConfirmando(true)}>Inativar usuário</button>}
-        </div>
+        {barra && (janela ? janela.rodape && createPortal(barra, janela.rodape) : <div className="rodape-pagina">{barra}</div>)}
       </form>
       {confirmando && usuario && (
         <DialogoMotivo

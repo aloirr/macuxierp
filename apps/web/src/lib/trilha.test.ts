@@ -4,7 +4,7 @@ import { agruparMenu } from './grupos-menu';
 import { MANIFESTOS } from './manifestos';
 import { montarMenu } from './menu';
 import { PAGINAS_REGISTRADAS, ROTAS_SEM_TELA, paginaVisivel } from './paginas';
-import { montarTrilha, TELAS_AVULSAS, type GrupoTrilha, type TelaForaDoMenu } from './trilha';
+import { comQueryGuardada, montarTrilha, queryDaLista, TELAS_AVULSAS, type GrupoTrilha, type TelaForaDoMenu } from './trilha';
 import { rotaParametros, SECOES_PARAMETROS } from './parametros';
 import { paraPublica, ROTA_LICENCAS_DO_MODULO, tituloBko } from './rotas-bko';
 import { telasForaDoMenu } from './trilha-dados';
@@ -193,5 +193,25 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);
+  });
+});
+
+describe('T-0159: nível anterior é link e volta com a query da lista', () => {
+  it('queryDaLista tira os parâmetros da janela e fica só com os filtros', () => {
+    expect(queryDaLista('?status=aberto&editar=abc&aviso=editado')).toBe('?status=aberto');
+    expect(queryDaLista('novo=1&de=x')).toBe('');
+    expect(queryDaLista('')).toBe('');
+  });
+  it('detalhe: Vendas e Pedidos são link, só a tela atual é texto; a query da lista volta nos links', () => {
+    const grupos = [{ nome: 'Vendas', itens: [{ rotulo: 'Pedidos', href: '/pedido/pedidos' }] }];
+    const fora = [{ rota: '/pedido/pedidos/:id', titulo: 'Pedido 123', origem: '/pedido/pedidos' }];
+    const m = montarTrilha('/pedido/pedidos/abc', grupos, fora);
+    expect(m).toEqual([{ rotulo: 'Vendas', href: '/pedido/pedidos' }, { rotulo: 'Pedidos', href: '/pedido/pedidos' }, { rotulo: 'Pedido 123' }]);
+    expect(comQueryGuardada(m, { '/pedido/pedidos': '?status=aberto' })).toEqual([
+      { rotulo: 'Vendas', href: '/pedido/pedidos?status=aberto' }, { rotulo: 'Pedidos', href: '/pedido/pedidos?status=aberto' }, { rotulo: 'Pedido 123' },
+    ]);
+  });
+  it('sem query guardada o link fica como está', () => {
+    expect(comQueryGuardada([{ rotulo: 'A', href: '/a' }, { rotulo: 'B' }], {})).toEqual([{ rotulo: 'A', href: '/a' }, { rotulo: 'B' }]);
   });
 });

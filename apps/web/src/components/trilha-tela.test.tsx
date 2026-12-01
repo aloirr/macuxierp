@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ caminho: '/core/usuarios' }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.caminho }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.caminho, useSearchParams: () => new URLSearchParams() }));
 
 import type { GrupoTrilha, TelaForaDoMenu } from '../lib/trilha';
 import { TrilhaTela } from './trilha-tela';
