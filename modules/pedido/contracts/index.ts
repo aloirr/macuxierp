@@ -341,7 +341,7 @@ export const PedidoAprovado = z.object({
   desconto_cabecalho_centavos: Centavos.optional(),
   acrescimo_cabecalho_centavos: Centavos.optional(),
   /** Com sinal, só informação: já está nos preços dos itens e não soma no total. */
-  financeiro_info_centavos: z.number().int().optional(),
+  financeiro_info_centavos: z.number().int().optional(), // valor gravado ao gravar/ajustar (RN-PED-10 (1)); fonte única de lista, detalhe e evento
 });
 export type PedidoAprovado = z.infer<typeof PedidoAprovado>;
 
@@ -353,6 +353,8 @@ const ItemPedido = ItemAprovado.extend({
   total_informado_centavos: Centavos.nullable(),
   quantidade_faturada: Qtd4,
   aplicacao: z.string().nullable(),
+  /** RN-PED-10 (2): = descontoLiquidoItem (desconto do item + rateado − acréscimo rateado); negativo = acréscimo líquido. */
+  desconto_liquido_centavos: z.number().int(),
 });
 export type ItemPedido = z.infer<typeof ItemPedido>;
 
@@ -397,7 +399,7 @@ export const PedidoLista = z.object({
   /** T-0158 (RN-PED-10), aditivos: os valores da lista. Tabela = Σ qtd × preço da tabela puro; Financ. e Desc./Acrésc. em R$ e em pontos-base. */
   valor_tabela_centavos: Centavos.optional(),
   financeiro_pct_bp: FinanceiroBp.optional(),
-  financeiro_info_centavos: z.number().int().optional(),
+  financeiro_info_centavos: z.number().int().optional(), // valor gravado ao gravar/ajustar (RN-PED-10 (1))
   desconto_centavos: Centavos.optional(),
   desconto_pct_bp: z.number().int().min(0).optional(),
   acrescimo_centavos: Centavos.optional(),
