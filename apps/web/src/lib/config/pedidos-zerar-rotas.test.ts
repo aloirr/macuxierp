@@ -4,12 +4,13 @@ const estado = vi.hoisted(() => ({ cookie: 'tok-config' as string | null }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (n: string) => (n === 'mx_config' && estado.cookie ? { value: estado.cookie } : undefined), delete: vi.fn() }) }));
 vi.mock('next/navigation', () => ({ redirect: (d: string) => { throw new Error(`REDIRECT ${d}`); } }));
 
+import { FRASE_ZERAR_DADOS } from '@macuxierp/platform-sdk';
 import { pedirPreviaZerarPedidos, pedirZerarPedidos, textoPedidosZerados } from './pedidos-zerar';
 import { tratarPreviaZerarPedidos, tratarZerarPedidos } from './pedidos-zerar-rotas';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
 const CHAVE = '33333333-3333-4333-8333-333333333333';
-const FRASE = 'autorizo zerar os dados';
+const FRASE = FRASE_ZERAR_DADOS;
 const chamadas: { url: string; h: Record<string, string>; corpo: unknown }[] = [];
 let resposta: () => Response;
 const json = (c: unknown, s = 200) => new Response(JSON.stringify(c), { status: s, headers: { 'content-type': 'application/json' } });
@@ -42,12 +43,12 @@ describe('rotas do Zerar pedidos não faturados (T-0093)', () => {
     expect((await tratarPreviaZerarPedidos(new Request('http://portal.invalid/x', { method: 'GET' }), EMP)).status).toBe(405);
   });
   it('zerar: leva só a frase, a Idempotency-Key e o CSRF', async () => {
-    const r = await tratarZerarPedidos(req({ frase: 'AUTORIZO ZERAR OS DADOS.' }), EMP);
+    const r = await tratarZerarPedidos(req({ frase: 'ZERAR.' }), EMP);
     expect(await r.json()).toMatchObject({ ok: true, zeragem: { apagados_fdv: 2 } });
     expect(chamadas[0]?.url).toContain(`/v1/plataforma/empresas/${EMP}/pedidos/zerar`);
     expect(chamadas[0]?.h['idempotency-key']).toBe(CHAVE);
     expect(chamadas[0]?.h['x-macuxierp-config']).toBe('1');
-    expect(JSON.parse(chamadas[0]?.corpo as string)).toEqual({ frase: 'AUTORIZO ZERAR OS DADOS.' });
+    expect(JSON.parse(chamadas[0]?.corpo as string)).toEqual({ frase: 'ZERAR.' });
   });
   it('frase errada, vazia ou sem chave: 400 e nada chega à API', async () => {
     expect((await tratarZerarPedidos(req({ frase: 'ERRADO' }), EMP)).status).toBe(400);

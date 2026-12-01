@@ -174,14 +174,6 @@ export async function pedirErros(empresaId: string, cadastro: CadastroCargaPorta
 /** Rótulos da lista de escolha: o `nome` da carga no SDK (`condicao_pagamento` vale para forma e prazo juntos). */
 export const ROTULO_ZERAR = Object.freeze(Object.fromEntries(CADASTROS_CARGA_PORTAL.map((c) => [c.cadastro, c.nome]))) as Readonly<Record<CadastroZerarPortal, string>>;
 
-const lista = (xs: readonly string[]): string => xs.join(', ');
-
-/** "Leva junto: Unidades, Estoque.": o que a prévia zera além do escolhido (efetivos menos escolhidos), na ordem da API. Vazio = sem linha. */
-export function textoLevaJunto(efetivos: readonly CadastroZerarPortal[], escolhidos: readonly CadastroZerarPortal[]): string | null {
-  const extra = efetivos.filter((c) => !escolhidos.includes(c)).map((c) => ROTULO_ZERAR[c]);
-  return extra.length > 0 ? `Leva junto: ${lista(extra)}.` : null;
-}
-
 type Mantido = ZeragemPlataformaResposta['mantidos'][number];
 const MOTIVO_EM_USO: Record<(typeof MOTIVOS_USO)[number], string> = { pedido: 'em pedidos', titulo: 'em títulos', nota: 'em notas', fiscal: 'em filial com dado fiscal' };
 
@@ -233,13 +225,5 @@ export function pedirZerar(empresaId: string, cadastros: readonly CadastroZerarP
   return chamarPortal(`${baseCargas(empresaId)}/zerar`, { method: 'POST', body: JSON.stringify({ cadastros, frase: frase.trim() }), headers: { 'content-type': 'application/json', 'idempotency-key': chave } }, enviar, (c) => (typeof c.mantidos === 'number' && c.mantidos > 0 ? Math.floor(c.mantidos) : 0));
 }
 
-/** Aviso do zerar quando há registros enviados ao FDV sem código de origem (`sem_chave` > 0). */
-export function textoSemChave(n: number): string {
-  return `${plural(n, 'registro foi', 'registros foram')} ao FDV sem código de origem. Depois de zerar e carregar de novo, o FDV vai inativar ${n === 1 ? 'o antigo e criar o novo' : 'os antigos e criar novos'}.`;
-}
-
-/** Uma frase só para o Zerar do cadastro e o dos pedidos (RD-2331). */
-export const TEXTO_ANTES_DE_ZERAR = 'Antes de zerar, exporte pelo BKO da empresa.';
-export const AVISO_ZERAR = 'Apaga os registros e não tem volta.';
 /** "Zerado: Produtos." ou, com mantidos, "Zerado: Produtos. Mantidos: 5." (RD-2328: sem explicação interna). */
 export const textoZerado = (cadastro: string, mantidos: number): string => `Zerado: ${cadastro}.${mantidos > 0 ? ` Mantidos: ${mantidos}.` : ''}`;

@@ -37,7 +37,7 @@ describe('v0.3.24: ligação "Sistema do cliente → ERP" (era "Integração via
     expect(h).not.toContain('Nenhuma chave gerada');
     expect(h).not.toMatch(/erro-campo|aria-invalid/);
   });
-  it('com chave: ficha única (Último contato, Código, Chave; a Situação é o selo do título), Trocar e Revogar à direita em vermelho; sem Versão, Criada em nem a chave inteira', () => {
+  it('com chave: ficha única (Último contato, Código, Chave; a Situação é o selo do título), Trocar chave (o Revogar é do bloco da tela Integração); sem Versão, Criada em nem a chave inteira', () => {
     const h = bloco(leitura());
     for (const dt of ['Último contato', 'Código', 'Chave']) expect(h).toContain(`<dt>${dt}</dt>`);
     expect(h).toContain('Começa com AbCdEfGh');
@@ -45,12 +45,12 @@ describe('v0.3.24: ligação "Sistema do cliente → ERP" (era "Integração via
     expect(h).toMatch(/Sem envio|Recebendo/);
     for (const fora of ['Versão', 'Criada em', 'Último sinal', 'readonly', '<input']) expect(h.toLowerCase()).not.toContain(fora.toLowerCase());
     expect(h).toContain('>Trocar chave</button>');
-    expect(h).toContain('>Revogar chave</button>');
+    expect(h).not.toContain('Revogar');
     expect(h).not.toContain('role="dialog"');
   });
   it('36 A: o resultado fica logo depois da fila de botões', () => {
     const h = bloco(leitura());
-    const fila = h.indexOf('>Revogar chave</button></div>');
+    const fila = h.indexOf('>Trocar chave</button></div>');
     expect(fila).toBeGreaterThan(0);
     expect(h.indexOf('data-resultado-acao', fila)).toBeGreaterThan(fila);
     expect(h).not.toMatch(/class="(faixa-aviso|erro)"/);

@@ -7,8 +7,8 @@ import { botaoDaChave, ehGeracaoIncerta, estadoDaChave, reduzirChave, validarCon
 import { LIGACAO_ENTRADA, fichaEntrada } from '@/lib/config/ligacoes';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 import * as T from '@/lib/config/entrada-textos';
-import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
-import { copiarChaveEntradaAcao, gerarChaveEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
+import { resultadoErro } from '@/lib/resultado-acao';
+import { copiarChaveEntradaAcao, gerarChaveEntradaAcao } from '@/lib/acoes-cliente';
 import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
 import { CopiarChave } from './copiar-chave';
 import { TITULO_BLOCO_CHAVE } from './ligacao-saida';
@@ -16,20 +16,17 @@ import { TITULO_BLOCO_CHAVE } from './ligacao-saida';
 /**
  * Bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (T-0161: o mesmo padrão do bloco do FDV, T-0145a). Sem chave: só o
  * formulário (Código e Gerar chave). Com chave: a ficha (Situação, Último contato, Código, Chave) e uma barra no rodapé do bloco
- * (regra 12) com Trocar chave à esquerda e Revogar chave à direita. Os cadastros recebidos são o bloco seguinte (`AbaDados`).
+ * (regra 12) com Trocar chave; o Revogar da chave fica no bloco da tela Integração. Os cadastros recebidos são o bloco seguinte (`AbaDados`).
  * A chave nova só vive no estado do diálogo (`EstadoChave`): sem URL, armazenamento nem log; fechar a descarta.
  */
 export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [chave, despachar] = useReducer(reduzirChave, undefined, estadoDaChave);
-  // 36 A: o retorno de Gerar/Trocar e o de Revogar ficam abaixo da fila de botões, um por botão.
   const [rGerar, kGerar, mostrarGerar, limparGerar] = useResultado();
-  const [rRevogar, kRevogar, mostrarRevogar, limparRevogar] = useResultado();
   const [erroCodigo, setErroCodigo] = useState('');
   const [incerta, setIncerta] = useState(false);
   const [pedirTroca, setPedirTroca] = useState(false);
-  const [pedirRevogar, setPedirRevogar] = useState(false);
   const idCodigo = useId();
   const campo = useRef<HTMLInputElement>(null);
   const ficha = fichaEntrada(dados, fuso);
@@ -54,16 +51,6 @@ export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: {
       }
     });
   };
-  const revogar = () => {
-    setPedirRevogar(false);
-    limparRevogar();
-    iniciar(async () => {
-      const r = await revogarChaveEntradaAcao(empresaId, ficha?.codigo ?? '');
-      mostrarRevogar(r.ok ? resultadoSucesso(T.RETORNO_REVOGADA) : resultadoErro(r.erro));
-      if (r.ok) router.refresh();
-    });
-  };
-
   return (
     <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
       {ficha ? (
@@ -89,22 +76,15 @@ export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: {
       )}
       <div className="barra-acoes barra-bloco">
         {ficha ? (
-          <>
-            <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => (botao.pedeConfirmacao ? setPedirTroca(true) : gerar())}>{botao.rotulo}</button>
-            <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={pendente} onClick={() => setPedirRevogar(true)}>{T.ROTULOS_ENTRADA.revogar}</button>
-          </>
+          <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => (botao.pedeConfirmacao ? setPedirTroca(true) : gerar())}>{botao.rotulo}</button>
         ) : (
           <button type="submit" form={`${idCodigo}-form`} className="mx-botao" disabled={pendente}>{T.ROTULOS_ENTRADA.gerar}</button>
         )}
       </div>
       <ResultadoAcao resultado={rGerar} chave={kGerar} />
-      <ResultadoAcao resultado={rRevogar} chave={kRevogar} />
       {chave.chave && <DialogoChave estado={chave} aoAcionar={despachar} />}
       {pedirTroca && (
         <DialogoMotivo titulo={T.TITULO_TROCAR} aviso={T.AVISO_TROCAR} semTexto destrutivo rotuloConfirmar={T.ROTULOS_ENTRADA.trocar} aoConfirmar={gerar} aoCancelar={() => setPedirTroca(false)} />
-      )}
-      {pedirRevogar && (
-        <DialogoMotivo titulo={T.TITULO_REVOGAR} aviso={T.AVISO_REVOGAR} semTexto destrutivo rotuloConfirmar={T.ROTULOS_ENTRADA.revogar} aoConfirmar={revogar} aoCancelar={() => setPedirRevogar(false)} />
       )}
     </CartaoLigacao>
   );

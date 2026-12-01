@@ -2,7 +2,7 @@ import { RESPOSTA_CONTA_BLOQUEADA } from '@macuxierp/core/web';
 import { CODIGO_TROCAR_SENHA } from '@macuxierp/platform-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigContaBloqueada, ConfigIndisponivel, ConfigMuitasTentativas, ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma, mensagemDoErro } from './erros';
-import { alterarSituacao, criarPrimeiroAdmin, lerCadastrosFdv, lerErrosLoteFdv, listarEmpresas, redefinirSenhaPrimeiroAdmin } from './api';
+import { alterarSituacao, criarPrimeiroAdmin, lerCadastrosFdv, lerErrosLoteFdv, listarEmpresas, redefinirSenhaPrimeiroAdmin, renomearIntegracaoFdv, revogarIntegracaoFdv } from './api';
 import { FALHA } from '../textos';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -97,5 +97,23 @@ describe('mensagens', () => {
     expect(mensagemDoErro(new ConfigIndisponivel('x'), 'situacao')).toMatchObject({ texto: FALHA, chaveNova: false });
     expect(mensagemDoErro(new ErroPlataforma(404, 'NAO_ENCONTRADO'), 'email').texto).toBe('A empresa ainda não tem 1º administrador.');
     expect(mensagemDoErro(new ErroPlataforma(404, 'NAO_ENCONTRADO'), 'carregar').texto).toBe('Empresa não encontrada. Volte à lista.');
+  });
+});
+
+describe('rotas da fase 1 do FDV (T-0166)', () => {
+  it('PUT do nome: credencial_id e nome no corpo', async () => {
+    resposta = () => json({ id: ID, nome: 'Conta matriz' });
+    expect(await renomearIntegracaoFdv('tok', ID, { credencial_id: ID, nome: 'Conta matriz' })).toEqual({ id: ID, nome: 'Conta matriz' });
+    expect(chamadas[0]?.url).toMatch(/\/integracao-fdv\/credencial\/nome$/);
+    expect(chamadas[0]?.init.method).toBe('PUT');
+    expect(JSON.parse(String(chamadas[0]?.init.body))).toEqual({ credencial_id: ID, nome: 'Conta matriz' });
+  });
+  it('POST do revogar: sem licença, só a credencial; 409 sem credencial ativa vira erro da plataforma', async () => {
+    resposta = () => json({ id: ID, revogada_em: '2026-12-01T10:58:00.000Z' });
+    await revogarIntegracaoFdv('tok', ID, { credencial_id: ID });
+    expect(chamadas[0]?.url).toMatch(/\/integracao-fdv\/credencial\/revogar$/);
+    expect(chamadas[0]?.init.method).toBe('POST');
+    resposta = () => json({ codigo: 'CONFLITO' }, 409);
+    await expect(revogarIntegracaoFdv('tok', ID, { credencial_id: ID })).rejects.toBeInstanceOf(ErroPlataforma);
   });
 });

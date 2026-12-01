@@ -168,7 +168,7 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
     expect(p.itens).toEqual([
       { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
       { rotulo: 'Empresas', href: '/plataforma' },
-      { rotulo: 'Integração', href: '/plataforma/integracoes/fdv' },
+      { rotulo: 'Integração', href: '/plataforma/integracoes' },
       { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
       { rotulo: 'Usuários', href: '/plataforma/acesso' },
     ]);
@@ -178,7 +178,7 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
     expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integração' }]);
+    expect(montarTrilha('/plataforma/integracoes', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integração' }]);
     expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
     expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);

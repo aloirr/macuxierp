@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ZeragemPedidosResposta } from '@macuxierp/pedido/contracts';
+import { FRASE_ZERAR_DADOS } from '@macuxierp/platform-sdk';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), redirect: vi.fn() }));
 
-import { AVISO_ZERAR } from '@/lib/config/cargas';
 import { ZerarPedidos } from './zerar-pedidos';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
@@ -15,41 +15,35 @@ const previa = (extra: Record<string, unknown> = {}) => ZeragemPedidosResposta.p
 const tela = (p: ZeragemPedidosResposta | null) =>
   renderToStaticMarkup(<ZerarPedidos empresaId={EMP} aoFechar={() => undefined} aoZerar={() => undefined} previaInicial={p} />);
 
-describe('Zerar Pedidos não faturados (T-0093)', () => {
-  it('a prévia mostra o que apaga e "Mantidos: N" com uma linha por motivo (nota e título)', () => {
+describe('Zerar pedidos, janela limpa (T-0093, T-0166)', () => {
+  it('título "Zerar pedidos", uma frase, o campo "Digite ZERAR para confirmar" e Zerar desligado até digitar', () => {
     const h = tela(previa());
-    expect(h).toContain('Zerar pedidos não faturados?');
-    expect(h).toMatch(/<button[^>]*>Zerar<\/button>/); // o botão do título já diz "pedidos"
-    expect(h).not.toContain('Zerar pedidos</button>');
-    expect(h).toContain('Vai apagar 7 pedidos.');
-    expect(h).toContain('Mantidos: 4');
-    expect(h).toContain('3 pedidos com nota.');
-    expect(h).toContain('1 pedido com título.');
-    expect(h).toContain(AVISO_ZERAR);
+    expect(h).toContain('Zerar pedidos<');
+    expect(h).not.toContain('não faturados?');
+    expect(h).toContain('Apaga 7 pedidos não faturados no ERP.');
+    expect(h).toContain(`Digite <strong class="frase-confirmar">${FRASE_ZERAR_DADOS}</strong> para confirmar`);
+    expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Zerar<\/button>/);
   });
-  it('só avisa que o pedido do FDV volta pelo reenvio do FDV quando há pedido do FDV', () => {
-    expect(tela(previa())).toContain('4 vieram do Macuxi FDV e só voltam se o FDV reenviar.');
-    expect(tela(previa({ apagados_fdv: 1 }))).toContain('1 veio do Macuxi FDV e só volta se o FDV reenviar.');
-    expect(tela(previa({ apagados_fdv: 0 }))).not.toContain('Macuxi FDV');
+  it('no máximo uma linha de exceção: "Mantidos: N" com um item por motivo; sem mantidos, nenhuma', () => {
+    const h = tela(previa());
+    expect(h).toContain('Mantidos: 4. 3 pedidos com nota. 1 pedido com título.');
+    expect(h.match(/data-testid="excecao-zerar"/g)).toHaveLength(1);
+    expect(tela(previa({ mantidos: [] }))).not.toContain('excecao-zerar');
   });
-  it('RD-2332: "Pedidos faturados e notas não são apagados." só quando não há mantidos (senão o Mantidos já diz)', () => {
-    expect(tela(previa())).not.toContain('Pedidos faturados e notas não são apagados.');
-    expect(tela(previa({ mantidos: [] }))).toContain('Pedidos faturados e notas não são apagados.');
+  it('sem faixa, sem ✕ e sem as frases antigas', () => {
+    const h = tela(previa());
+    for (const antigo of ['faixa-aviso', 'faixa-erro', '✕', 'Antes de zerar', 'não tem volta', 'Macuxi FDV', 'faturados e notas não são apagados']) expect(h).not.toContain(antigo);
   });
-  it('sem mantidos não mostra a linha; sem o que apagar diz isso uma vez só', () => {
-    const h = tela(previa({ mantidos: [], apagados: [{ tabela: 'pedido', quantidade: 0 }], apagados_fdv: 0 }));
-    expect(h).not.toContain('Mantidos');
-    expect(h.split('não faturados para apagar').length - 1).toBe(1);
-    expect(h).toContain('Não há pedidos não faturados para apagar.');
+  it('Cancelar fica à esquerda e Zerar (vermelho) à direita', () => {
+    const h = tela(previa());
+    expect(h.indexOf('>Cancelar<')).toBeLessThan(h.indexOf('mx-botao-destrutivo'));
   });
-  it('com N = 0: sem frase e sem botão de perigo, só o texto e "Fechar"', () => {
+  it('sem nada a apagar: diz isso uma vez só, sem frase e sem botão de perigo, só "Fechar"', () => {
     const h = tela(previa({ mantidos: [{ motivo: 'nota', quantidade: 2 }], apagados: [{ tabela: 'pedido', quantidade: 0 }], apagados_fdv: 0 }));
-    expect(h).toContain('Não há pedidos não faturados para apagar.');
+    expect(h.split('não faturados para apagar').length - 1).toBe(1);
     expect(h).toContain('>Fechar</button>');
     expect(h).not.toMatch(/>Zerar<\/button>/);
-    expect(h).not.toContain('data-destrutivo');
-    expect(h).not.toContain('autorizo zerar');
+    expect(h).not.toContain('Digite');
     expect(h).not.toContain('Cancelar');
-    expect(h).not.toContain('Antes de zerar');
   });
 });

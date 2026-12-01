@@ -86,7 +86,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h).toMatch(/<a aria-current="page" href="\/plataforma\/acesso\/auditoria">Auditoria<\/a>/);
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
     expect(abertos(h)).toEqual(['Plataforma']);
-    for (const href of ['/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes/fdv', '/plataforma/notificacoes']) {
+    for (const href of ['/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes', '/plataforma/notificacoes']) {
       rota = href;
       expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />).match(/aria-current="page"/g), href).toHaveLength(1);
     }

@@ -1,5 +1,5 @@
 import { ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
-import { CAMINHOS_ENTRADA_PLATAFORMA, CredencialEntradaCriada, PADRAO_UUID, PortalEntradaLeitura, type CriarCredencialEntrada } from '@macuxierp/platform-sdk';
+import { CAMINHOS_ENTRADA_PLATAFORMA, CredencialEntradaCriada, CredencialEntradaRenomeada, EntidadeEntrada, EntidadesEntradaPlataforma, LogEntradaPlataforma, PADRAO_UUID, PortalEntradaLeitura, type CriarCredencialEntrada, type RenomearCredencialEntrada } from '@macuxierp/platform-sdk';
 import { ErroPlataforma } from './erros';
 import { chamar, idEmpresa, recusar, validado } from './api';
 
@@ -36,4 +36,21 @@ const CAMINHO_LOTE_ERROS_ENTRADA = '/empresas/:id/entrada/lotes/:lote/erros';
 export async function lerErrosLoteEntrada(token: string, id: string, lote: string): Promise<ErrosLoteEntradaPlataforma> {
   if (!PADRAO_UUID.test(lote)) throw new ErroPlataforma(400, 'VALIDACAO');
   return validado(await chamar('GET', rota(CAMINHO_LOTE_ERROS_ENTRADA, id).replace(':lote', lote), { token }), ErrosLoteEntradaPlataforma);
+}
+
+/** `PUT .../entrada/credencial/nome` (T-0166): renomeia a integração; sem credencial ativa do conector, 404. */
+export async function renomearCredencialEntrada(token: string, id: string, corpo: RenomearCredencialEntrada): Promise<CredencialEntradaRenomeada> {
+  return validado(await chamar('PUT', rota(CAMINHOS_ENTRADA_PLATAFORMA.nome, id), { token, corpo }), CredencialEntradaRenomeada);
+}
+
+/** `GET .../entrada/entidades?conector_id=` (T-0166): a janela Entidades da entrada, uma linha por entidade. */
+export async function lerEntidadesEntrada(token: string, id: string, conectorId: string): Promise<EntidadesEntradaPlataforma> {
+  return validado(await chamar('GET', `${rota(CAMINHOS_ENTRADA_PLATAFORMA.entidades, id)}?conector_id=${encodeURIComponent(conectorId)}`, { token }), EntidadesEntradaPlataforma);
+}
+
+/** `GET .../entrada/entidades/:entidade/log?conector_id=` (T-0166): os 20 lotes mais novos da entidade, só contagens. */
+export async function lerLogEntrada(token: string, id: string, conectorId: string, entidade: string): Promise<LogEntradaPlataforma> {
+  const e = EntidadeEntrada.safeParse(entidade);
+  if (!e.success) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('GET', `${rota(CAMINHOS_ENTRADA_PLATAFORMA.log, id).replace(':entidade', e.data)}?conector_id=${encodeURIComponent(conectorId)}`, { token }), LogEntradaPlataforma);
 }
