@@ -33,9 +33,7 @@ export type CodigoRejeicaoPedido =
   | 'condicao_inexistente'
   | 'sequencia_repetida'
   | 'quantidade_invalida'
-  | 'pedido_fora_do_contrato'
-  /** RN-PED-09: desconto e acréscimo que se excluem vieram juntos, ou `ajuste_em` não bate com o preenchido. */
-  | 'ajuste_incoerente';
+  | 'pedido_fora_do_contrato';
 
 /** Todo código que vira `rejeitado_erp`: recusa da porta, tradução local ou falha interna. */
 export type CodigoRejeicao = CodigoRejeicaoPedido | CodigoRecusaRecebimento | 'falha_interna';
@@ -107,7 +105,7 @@ function traduzirFrete(frete: Record<string, unknown> | null | undefined): Pedid
 
 type Ajuste = Pick<PedidoFdvEntrada, 'desconto_pct_bp' | 'acrescimo_pct_bp' | 'desconto_valor_centavos' | 'acrescimo_valor_centavos' | 'ajuste_em' | 'financeiro_pct_bp'>;
 
-/** Ajuste do cabeçalho (T-0158, RN-PED-09/10): % decimal vira bp; fora de 0..10 000 (financeiro: -10 000..10 000) = fora do contrato. */
+/** Ajuste do cabeçalho (T-0158, RN-PED-10): % decimal vira bp; fora de 0..10 000 (financeiro: -10 000..10 000) = fora do contrato (validação de faixa; a coerência é do pedido). */
 function traduzirAjuste(p: PedidoParaErpLido): { ok: true; ajuste: Ajuste } | { ok: false; codigo: CodigoRejeicaoPedido } {
   const pct = (v: number | string | null): number | 'fora' => {
     if (v === null) return 0;
@@ -122,12 +120,7 @@ function traduzirAjuste(p: PedidoParaErpLido): { ok: true; ajuste: Ajuste } | { 
   const descVal = ajusteDe(p, 'desconto_valor_cents') ?? 0;
   const acrVal = ajusteDe(p, 'acrescimo_valor_cents') ?? 0;
   const em = ajusteDe(p, 'ajuste_em');
-  // RN-PED-09: % se excluem; R$ se excluem entre si e com qualquer %; `ajuste_em` tem de bater com o preenchido.
-  const temPct = descPct > 0 || acrPct > 0;
-  const temVal = descVal > 0 || acrVal > 0;
-  if ((descPct > 0 && acrPct > 0) || (descVal > 0 && acrVal > 0) || (temPct && temVal) || (em === 'pct' && temVal) || (em === 'valor' && temPct)) {
-    return { ok: false, codigo: 'ajuste_incoerente' };
-  }
+  // A exclusão entre desconto, acréscimo e `ajuste_em` (RN-PED-09) é do recebedor do pedido (`ajuste_incoerente`); aqui só se traduz.
   return {
     ok: true,
     ajuste: {
