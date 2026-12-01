@@ -20,7 +20,7 @@ export default async function Notificacoes({ searchParams }: { searchParams: Pro
   const token = await exigirTokenConfig();
   try {
     const eu = await euPlataforma(token);
-    if (!ehAdministrador(eu.superadmin.perfil)) redirect(ROTA_ACESSO);
+    if (!ehAdministrador(eu.superadmin.perfil, eu.matriz)) redirect(ROTA_ACESSO);
     const [lista, empresas] = await Promise.all([listarPublicacoes(token, cursor), listarEmpresas(token)]);
     return (
       <>

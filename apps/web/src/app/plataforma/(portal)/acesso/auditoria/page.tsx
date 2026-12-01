@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
-import { ehAdministrador } from '@/lib/config/acesso';
+import { veAuditoriaEquipe } from '@macuxierp/platform-sdk';
 import { auditoriaEquipe, euPlataforma, listarEquipe } from '@/lib/config/api';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
 import { ROTA_ACESSO } from '@/lib/config/permissao';
@@ -24,13 +24,13 @@ function Falha({ e }: { e: unknown }) {
 /** Auditoria da equipe (T-0140-B): só o Administrador da plataforma; a Consulta de equipe volta ao Acesso (a API também recusa). */
 export default async function Auditoria() {
   const token = await exigirTokenConfig();
-  let perfil;
+  let eu;
   try {
-    perfil = (await euPlataforma(token)).superadmin.perfil;
+    eu = await euPlataforma(token);
   } catch (e) {
     return <Falha e={e} />;
   }
-  if (!ehAdministrador(perfil)) redirect(ROTA_ACESSO);
+  if (eu.superadmin.perfil === undefined || !veAuditoriaEquipe(eu.superadmin.perfil, eu.matriz)) redirect(ROTA_ACESSO);
   try {
     const [auditoria, equipe] = await Promise.all([auditoriaEquipe(token), listarEquipe(token)]);
     // os nomes vêm da lista que o Administrador já vê; a API da auditoria manda só identificadores

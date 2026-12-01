@@ -12,10 +12,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { CODIGO_EMAIL_EQUIPE_EM_USO, CODIGOS_IDEMPOTENCIA, CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
+import { CODIGO_EMAIL_ATUAL_DIVERGENTE, CODIGO_EMAIL_EQUIPE_EM_USO, CODIGO_HIERARQUIA, CODIGOS_IDEMPOTENCIA, CODIGO_ULTIMO_ADMIN_EQUIPE, MENSAGEM_EMAIL_ATUAL_DIVERGENTE, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_HIERARQUIA, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
 import { auditoriaEquipe, criarUsuarioEquipe, editarUsuarioEquipe, listarEquipe, situacaoUsuarioEquipe } from '@/lib/config/api';
-import { EQUIPE_NAO_ENCONTRADA, EQUIPE_PEDIDO_ATENDIDO } from '@/lib/config/erros';
-import { criarEquipeAcao, editarEquipeAcao, situacaoEquipeAcao } from './acoes';
+import { ENVIO_SENHA_ALVO_INATIVO, ENVIO_SENHA_LIMITE, EQUIPE_NAO_ENCONTRADA, EQUIPE_PEDIDO_ATENDIDO } from '@/lib/config/erros';
+import { criarEquipeAcao, editarEquipeAcao, enviarSenhaTemporariaAcao, situacaoEquipeAcao } from './acoes';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 const SENHA = 'Zq7-provisoria-XYZ99';
@@ -42,12 +42,13 @@ describe('cliente do Acesso (T-0140-B): caminhos do contrato fixado', () => {
     resposta = ({ metodo, caminho }) => {
       if (metodo === 'GET' && caminho === '/equipe') return json({ usuarios: [usuario] });
       if (metodo === 'GET' && caminho === '/equipe/auditoria') return json({ eventos: [] });
-      if (metodo === 'POST' && caminho === '/equipe') return json({ usuario, senha_provisoria: SENHA }, 201);
+      if (metodo === 'POST' && caminho === '/equipe') return json({ usuario, email_enviado: true }, 201);
       return json({}, 200);
     };
     expect((await listarEquipe('tok')).usuarios).toHaveLength(1);
     const criada = await criarUsuarioEquipe('tok', { nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'consulta_equipe' }, 'chave-1');
-    expect(criada.senha_provisoria).toBe(SENHA);
+    expect(criada.email_enviado).toBe(true);
+    expect(JSON.stringify(criada)).not.toMatch(/senha_provisoria|"senha"/);
     await editarUsuarioEquipe('tok', ID, { nome: 'Luana E.' });
     await situacaoUsuarioEquipe('tok', ID, { ativo: false });
     expect(await auditoriaEquipe('tok')).toEqual({ eventos: [] });
@@ -73,25 +74,25 @@ describe('cliente do Acesso (T-0140-B): caminhos do contrato fixado', () => {
 });
 
 describe('ações do Acesso', () => {
-  it('criar: valida o contrato antes de chamar (e-mail ruim e nome curto não saem) e traz a senha só no valor', async () => {
-    resposta = () => json({ usuario, senha_provisoria: SENHA }, 201);
+  it('criar: valida o contrato antes de chamar (e-mail ruim e nome curto não saem) e a resposta só diz que o e-mail foi enviado (sem senha)', async () => {
+    resposta = () => json({ usuario, email_enviado: true }, 201);
     const ruim = await criarEquipeAcao({ nome: 'A', email: 'sem-arroba', perfil: 'consulta_equipe' }, 'k');
     expect(ruim.ok).toBe(false);
     if (!ruim.ok) expect(Object.keys(ruim.campos).sort()).toEqual(['email', 'nome']);
     expect(chamadas).toHaveLength(0);
     const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: '  luana@example.com ', perfil: 'consulta_equipe' }, 'k');
-    expect(r.ok && r.valor.senha_provisoria).toBe(SENHA);
+    expect(r.ok && r.valor.email_enviado).toBe(true);
     expect(JSON.parse(chamadas[0]!.corpo)).toEqual({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'consulta_equipe' });
     expect(chamadas[0]!.headers['idempotency-key']).toBe('k');
   });
   it('e-mail repetido (409 email_equipe_em_uso): texto do SDK junto do campo e chave nova; o cadastro continua aberto', async () => {
     resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: CODIGO_EMAIL_EQUIPE_EM_USO } }, 409);
-    const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'helena@example.com', perfil: 'superadmin' }, 'k');
+    const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'helena@example.com', perfil: 'administrador' }, 'k');
     expect(r).toMatchObject({ ok: false, campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, chaveNova: true });
   });
   it('reenvio da mesma chave (409 jaAtendido): o pedido já foi atendido, sem o texto de e-mail em uso', async () => {
     resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: CODIGOS_IDEMPOTENCIA.jaAtendido } }, 409);
-    const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'superadmin' }, 'k');
+    const r = await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'administrador' }, 'k');
     expect(r).toMatchObject({ ok: false, erro: EQUIPE_PEDIDO_ATENDIDO, campos: {} });
   });
   it('último administrador (409 ULTIMO_ADMIN_EQUIPE) ao editar o perfil e ao inativar: a mensagem do SDK', async () => {
@@ -112,11 +113,40 @@ describe('ações do Acesso', () => {
     resposta = () => json({ codigo: 'NAO_AUTENTICADO' }, 401);
     await expect(situacaoEquipeAcao(ID, true)).rejects.toThrow('REDIRECT');
   });
-  it('a senha provisória não vai a log nem a console durante a criação', async () => {
+  it('a resposta da criação não traz senha e nada vai a log nem a console', async () => {
     const espioes = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
-    resposta = () => json({ usuario, senha_provisoria: SENHA }, 201);
+    resposta = () => json({ usuario, email_enviado: true }, 201);
     await criarEquipeAcao({ nome: 'Luana Exemplo', email: 'luana@example.com', perfil: 'consulta_equipe' }, 'k');
     for (const e of espioes) expect(JSON.stringify(e.mock.calls)).not.toContain(SENHA);
     for (const e of espioes) e.mockRestore();
+  });
+  it('T-0165: editar com troca de e-mail leva a senha_confirmacao no corpo; sem e-mail, a senha nem passa', async () => {
+    resposta = () => json(usuario);
+    expect((await editarEquipeAcao(ID, { email: 'novo@example.com' })).ok).toBe(false); // sem a senha, o contrato recusa
+    expect(chamadas).toHaveLength(0);
+    expect((await editarEquipeAcao(ID, { email: ' novo@example.com ', senha_confirmacao: 'MinhaSenha#1' })).ok).toBe(true);
+    expect(JSON.parse(chamadas[0]!.corpo)).toEqual({ email: 'novo@example.com', senha_confirmacao: 'MinhaSenha#1' });
+  });
+  it('T-0165: 403 HIERARQUIA vira a mensagem do SDK (não a de falta de permissão)', async () => {
+    resposta = () => json({ codigo: CODIGO_HIERARQUIA, mensagem: 'x' }, 403);
+    expect(await situacaoEquipeAcao(ID, false)).toMatchObject({ ok: false, erro: MENSAGEM_HIERARQUIA });
+    expect(await enviarSenhaTemporariaAcao(ID)).toMatchObject({ ok: false, erro: MENSAGEM_HIERARQUIA });
+  });
+  it('T-0165: 409 email_atual_divergente pede para recarregar; senha de confirmação errada fica no campo', async () => {
+    resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: CODIGO_EMAIL_ATUAL_DIVERGENTE } }, 409);
+    expect(await editarEquipeAcao(ID, { nome: 'Luana E.' })).toMatchObject({ ok: false, erro: MENSAGEM_EMAIL_ATUAL_DIVERGENTE });
+    resposta = () => json({ codigo: 'VALIDACAO', mensagem: 'x', campos: { senha_confirmacao: 'Senha incorreta.' } }, 400);
+    expect(await editarEquipeAcao(ID, { email: 'novo@example.com', senha_confirmacao: 'MinhaSenha#1' })).toMatchObject({ ok: false, campos: { senha_confirmacao: 'Senha incorreta.' } });
+  });
+  it('T-0165: enviar senha temporária (POST sem corpo; email_enviado), com 429 e 422 alvo_inativo explicados', async () => {
+    resposta = () => json({ email_enviado: true });
+    const r = await enviarSenhaTemporariaAcao(ID);
+    expect(r).toMatchObject({ ok: true, valor: { email_enviado: true } });
+    expect(chamadas[0]).toMatchObject({ metodo: 'POST', caminho: `/equipe/${ID}/senha-temporaria`, corpo: '' });
+    resposta = () => json({ codigo: 'LIMITE' }, 429);
+    expect(await enviarSenhaTemporariaAcao(ID)).toMatchObject({ ok: false, erro: ENVIO_SENHA_LIMITE });
+    resposta = () => json({ codigo: 'REGRA_PLATAFORMA', mensagem: 'x', detalhes: { codigo: 'alvo_inativo' } }, 422);
+    expect(await enviarSenhaTemporariaAcao(ID)).toMatchObject({ ok: false, erro: ENVIO_SENHA_ALVO_INATIVO });
+    expect(await enviarSenhaTemporariaAcao('x')).toMatchObject({ ok: false, erro: EQUIPE_NAO_ENCONTRADA });
   });
 });

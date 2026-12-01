@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { agruparMenu } from '../grupos-menu';
 import { ativoDoMenu } from '../menu';
 import { compararTexto } from '../ordem';
-import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes } from './menu-config';
+import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes, mostraPerfis } from './menu-config';
 
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
@@ -19,18 +19,21 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
       '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes/fdv', '/plataforma/notificacoes', '/plataforma/acesso',
     ]);
   });
-  it('a Consulta de equipe só vê Usuários; o superadmin vê tudo; sem permissões (API anterior) vê o que tem tela, sem Auditoria e Notificações', () => {
+  it('o Analista só vê Usuários; o Master vê tudo, com Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(rotulos(consulta)).toEqual(['Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Usuários']);
   });
-  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria e Notificações só para o Administrador', () => {
+  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações e Perfis pela permissão (Perfis só o Master)', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
     expect([mostraEmpresas(undefined), mostraIntegracoes(undefined), mostraAcesso(undefined)]).toEqual([true, true, true]);
-    expect(mostraAuditoria('superadmin')).toBe(true);
-    expect(mostraAuditoria('consulta_equipe')).toBe(false);
-    expect(mostraAuditoria(undefined)).toBe(false);
+    expect(mostraAuditoria(['plataforma.auditoria'])).toBe(true);
+    expect(mostraPerfis(['plataforma.acesso', 'plataforma.auditoria'])).toBe(false);
+    expect(mostraPerfis(['plataforma.perfis'])).toBe(true);
+    expect(mostraPerfis(undefined)).toBe(false);
+    expect(mostraAuditoria(['plataforma.acesso'])).toBe(false);
   });
   it('sem acesso_config não há grupo Plataforma; com ele, o grupo entra em ordem alfabética (entre Parâmetros e Vendas) e o filtro do portal vale no lugar do true', () => {
     expect(agruparMenu([], 'administrador').map((g) => g.id)).not.toContain('plataforma');

@@ -10,7 +10,13 @@ import {
   paginaDe,
   CODIGO_TROCAR_SENHA,
   AuditoriaEquipe,
-  CriarUsuarioEquipeResposta,
+  CriarUsuarioEquipeEnviada,
+  EmailEnviadoResposta,
+  PerfilPlataformaMatriz,
+  PerfisPlataformaResposta,
+  CAMINHOS_PERFIS_PLATAFORMA,
+  CODIGO_HIERARQUIA,
+  type EditarPerfilPlataformaEntrada,
   type CriarUsuarioEquipeEntrada,
   type EditarUsuarioEquipeEntrada,
   type SituacaoUsuarioEquipeEntrada,
@@ -104,7 +110,8 @@ export async function recusar(r: Response): Promise<never> {
   }
   const codigo = typeof corpo.codigo === 'string' ? corpo.codigo : '';
   if (sinalDeBloqueioNaResposta(r.status, corpo)) throw new ConfigContaBloqueada();
-  if (r.status === 403 && codigo !== CODIGO_TROCAR_SENHA) throw new ConfigSemPermissao();
+  // T-0165: a hierarquia (403 HIERARQUIA) tem mensagem própria; qualquer outro 403 é falta de permissão.
+  if (r.status === 403 && codigo !== CODIGO_TROCAR_SENHA && codigo !== CODIGO_HIERARQUIA) throw new ConfigSemPermissao();
   // 503 com código (ex.: CHAVE_INTEGRACAO_AUSENTE, ADR 0013 §3) é erro da plataforma, com mensagem própria; 5xx sem código segue indisponível.
   if ((r.status >= 400 && r.status < 500) || (r.status === 503 && codigo)) {
     const campos = Object.fromEntries(Object.entries(corpo.campos ?? {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
@@ -143,8 +150,8 @@ export async function listarEquipe(token: string): Promise<EquipeMacuxi> {
 }
 
 /** Criar leva Idempotency-Key e devolve a senha provisória, que só passa pela resposta (nunca em log nem em estado persistente). */
-export async function criarUsuarioEquipe(token: string, corpo: CriarUsuarioEquipeEntrada, chave: string): Promise<CriarUsuarioEquipeResposta> {
-  return validado(await chamar('POST', CAMINHOS_EQUIPE_PLATAFORMA.criar, { token, corpo, chave }), CriarUsuarioEquipeResposta);
+export async function criarUsuarioEquipe(token: string, corpo: CriarUsuarioEquipeEntrada, chave: string): Promise<CriarUsuarioEquipeEnviada> {
+  return validado(await chamar('POST', CAMINHOS_EQUIPE_PLATAFORMA.criar, { token, corpo, chave }), CriarUsuarioEquipeEnviada);
 }
 
 export async function editarUsuarioEquipe(token: string, id: string, corpo: EditarUsuarioEquipeEntrada): Promise<void> {
@@ -155,6 +162,21 @@ export async function editarUsuarioEquipe(token: string, id: string, corpo: Edit
 export async function situacaoUsuarioEquipe(token: string, id: string, corpo: SituacaoUsuarioEquipeEntrada): Promise<void> {
   const r = await chamar('POST', caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.situacao, id), { token, corpo });
   if (!r.ok) await recusar(r);
+}
+
+/** T-0165 (RN-CORE-57): manda ao titular uma senha temporária de 24 h; sem corpo, e a resposta não traz a senha. */
+export async function enviarSenhaTemporariaEquipe(token: string, id: string): Promise<EmailEnviadoResposta> {
+  return validado(await chamar('POST', caminhoEquipeComId(CAMINHOS_EQUIPE_PLATAFORMA.senhaTemporaria, id), { token }), EmailEnviadoResposta);
+}
+
+/** T-0165 (RN-CORE-55): a matriz vigente de Administrador e Analista; só o Master (403 para os demais). */
+export async function lerPerfis(token: string): Promise<PerfisPlataformaResposta> {
+  return validado(await chamar('GET', CAMINHOS_PERFIS_PLATAFORMA.ler, { token }), PerfisPlataformaResposta);
+}
+
+/** `PUT /perfis` com Idempotency-Key: os pares que mudam; devolve a matriz vigente do perfil. */
+export async function editarPerfil(token: string, corpo: EditarPerfilPlataformaEntrada, chave: string): Promise<PerfilPlataformaMatriz> {
+  return validado(await chamar('PUT', CAMINHOS_PERFIS_PLATAFORMA.editar, { token, corpo, chave }), PerfilPlataformaMatriz);
 }
 
 export async function auditoriaEquipe(token: string): Promise<AuditoriaEquipe> {

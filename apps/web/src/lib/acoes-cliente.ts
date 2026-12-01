@@ -5,7 +5,8 @@ import { gerarChaveEntradaAcao as gerarChaveBruta, lerErrosLoteEntradaAcao as le
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/plataforma/(portal)/empresas/acoes-ficha';
 import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/plataforma/(portal)/empresas/acoes-integracao-fdv';
-import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/plataforma/(portal)/acesso/acoes';
+import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, enviarSenhaTemporariaAcao as enviarSenhaTemporariaBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/plataforma/(portal)/acesso/acoes';
+import { editarPerfilAcao as editarPerfilBruta } from '@/app/plataforma/(portal)/perfis/acoes';
 import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/plataforma/senha/acoes';
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
@@ -52,6 +53,8 @@ export const retirarNotificacaoAcao = comVersao(() => retirarNotificacaoBruta);
 export const criarEquipeAcao = comVersao(() => criarEquipeBruta);
 export const editarEquipeAcao = comVersao(() => editarEquipeBruta);
 export const situacaoEquipeAcao = comVersao(() => situacaoEquipeBruta);
+export const enviarSenhaTemporariaAcao = comVersao(() => enviarSenhaTemporariaBruta);
+export const editarPerfilAcao = comVersao(() => editarPerfilBruta);
 
 export const criarEmpresaAcao =comVersao(() => criarEmpresaBruta);
 export const alterarModulosAcao = comVersao(() => alterarModulosBruta);
