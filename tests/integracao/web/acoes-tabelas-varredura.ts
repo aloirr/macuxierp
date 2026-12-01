@@ -11,7 +11,8 @@
  *   - a função `celula: (linha) => ...` das colunas do `TabelaDensa`/`ColunaTabela`.
  * Ação solta na célula (depois de tirar o `MenuAcoes` e o `AcoesDetalhe` com `menu`; sem `menu`, o AcoesDetalhe é a fileira
  * de botões `barra-acoes` e conta como ação solta):
- *   - `<button`, ou componente `<Botao...` (ex.: `BotaoLog`);
+ *   - `<button`, ou componente próprio que desenha botão sem o MenuAcoes (olhando o corpo dele, um nível; sem o corpo à
+ *     vista, o nome `Botao...` basta);
  *   - `<a`/`<Link` com classe `mx-botao*`, ou cujo texto não é dado da linha (literal ou constante, ex.: "Corrigir").
  * O link do registro (`<Link href=...>{c.nome}</Link>`, texto só com dado da linha) não é ação. A posição dele (1ª coluna)
  * só o e2e confere (`tests/e2e/menu-acoes.mjs`).
@@ -134,10 +135,39 @@ export function soDadoDaLinha(conteudo: string): boolean {
   return /^\{\s*[a-z]\w*(\??\.\w+)+(\s*(\?\?|\|\|)\s*(['"][^'"]*['"]|[a-z]\w*(\??\.\w+)+))?\s*\}$/.test(t);
 }
 
-const INTERATIVO = /<(button|a|Link|Botao\w*)(?=[\s>/])/g;
+const INTERATIVO = /<(button|a|Link|[A-Z]\w*)(?=[\s>/])/g;
 
-/** Ações soltas nas células de tabela de um arquivo .tsx (vazio = conforme). */
-export function celulasComAcaoSolta(texto: string): AchadoAcaoSolta[] {
+/**
+ * Corpo de cada componente declarado no arquivo (`function Nome(...) {...}` ou `const Nome = (...) => ...`), para a célula
+ * que usa um componente próprio (ex.: `<BotaoLog>`): a varredura olha o que ele desenha, um nível só.
+ */
+export function corposDeComponentes(texto: string): Map<string, string> {
+  const r = new Map<string, string>();
+  for (const m of texto.matchAll(/(?:^|\n)\s*(?:export\s+)?(?:function\s+([A-Z]\w*)\s*(?:<[^>]*>)?\s*\(|const\s+([A-Z]\w*)\s*=\s*(?:\([^)]*\)|\w+)\s*=>\s*)/g)) {
+    const nome = (m[1] ?? m[2])!;
+    let j = m.index + m[0].length;
+    if (m[1]) j = fimDoBloco(texto, j - 1) + 1; // pula os parâmetros
+    const ini = texto.slice(j).search(/[{(<]/);
+    if (ini < 0) continue;
+    const a = j + ini;
+    const fim = texto[a] === '<' ? elemento(texto, a).fim : fimDoBloco(texto, a) + 1;
+    r.set(nome, texto.slice(a, fim));
+  }
+  return r;
+}
+
+/** Componente próprio é de ações quando desenha o MenuAcoes (ou o AcoesDetalhe com `menu`); é ação solta quando desenha botão. */
+function classificarComponente(corpo: string): 'acoes' | 'acao' | 'neutro' {
+  if (/<MenuAcoes(?=[\s>/])/.test(corpo) || /<AcoesDetalhe[^>]*\smenu(?=[\s/>])/.test(corpo)) return 'acoes';
+  if (/<button(?=[\s>/])/.test(corpo) || /<(a|Link)\b[^>]*className=["{'`][^"'`}]*\bmx-botao/.test(corpo)) return 'acao';
+  return 'neutro';
+}
+
+/**
+ * Ações soltas nas células de tabela de um arquivo .tsx (vazio = conforme). `componentes`: corpos dos componentes próprios
+ * (de `corposDeComponentes` sobre todas as telas); sem o corpo, só o nome `Botao...` conta como ação.
+ */
+export function celulasComAcaoSolta(texto: string, componentes: ReadonlyMap<string, string> = corposDeComponentes(texto)): AchadoAcaoSolta[] {
   const vistos = new Set<number>();
   const r: AchadoAcaoSolta[] = [];
   const linhaDe = (i: number) => texto.slice(0, i).split('\n').length;
@@ -159,6 +189,11 @@ export function celulasComAcaoSolta(texto: string): AchadoAcaoSolta[] {
       if (vistos.has(pos)) continue;
       const e = elemento(cel, m.index);
       const nome = m[1]!;
+      if (/^[A-Z]/.test(nome) && nome !== 'Link') {
+        const corpo = componentes.get(nome);
+        const tipo = corpo === undefined ? (/^Botao/.test(nome) ? 'acao' : 'neutro') : classificarComponente(corpo);
+        if (tipo !== 'acao') continue;
+      }
       const ehLink = nome === 'a' || nome === 'Link';
       const comCaraDeBotao = /className=["{'`][^"'`}]*\bmx-botao/.test(e.abertura);
       if (ehLink && !comCaraDeBotao && soDadoDaLinha(e.conteudo)) continue; // link do registro
