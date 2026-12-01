@@ -29,6 +29,7 @@ import {
   CAMPO_ARQUIVO_CARGA_PORTAL,
   COOKIE_CONFIG,
   FRASE_SUBSTITUIR_TUDO,
+  FRASE_ZERAR_DADOS,
   MENSAGENS_CARGA_PORTAL,
 } from '../../../packages/platform-sdk/src/index';
 import type { BancoPg } from '../../../packages/platform-sdk/src/pg';
@@ -370,7 +371,7 @@ describe.skipIf(!PG_DISPONIVEL)(
           'RN-CAD-10',
           'frase',
         ],
-        ['filial', { modo: 'substituir_tudo', frase: 'autorizo zerar os dados' }, 422, 'RN-CAD-10', 'frase'],
+        ['filial', { modo: 'substituir_tudo', frase: FRASE_ZERAR_DADOS }, 422, 'RN-CAD-10', 'frase'],
         ['filial', { modo: 'adicionar', frase: FRASE_SUBSTITUIR_TUDO }, 400, 'VALIDACAO', 'frase'],
         ['estoque', { modo: 'substituir_tudo', frase: FRASE_SUBSTITUIR_TUDO }, 400, 'VALIDACAO', 'modo'],
       ];

@@ -4,9 +4,9 @@
  * REAL (`tests/e2e/api-portal-integracao.ts`: plugins de produção, Postgres local, RLS). Só dados fictícios. Molde:
  * `tests/e2e/bko-cadastro.mjs` (Playwright global por require('playwright'), Chromium já instalado, sem trace).
  * Sem Hub: nenhum worker de pé e o "Testar conexão" não é clicado (nada sai para o FDV).
- * T-0145a (RN-INF-14): a tela tem dois blocos, "Chave da API e status" e "Cadastros" (uma tabela por cadastro: Última carga, Situação
- * Em dia / Com erro / Enviando… / Desligado, Linhas); o histórico de envios mora no "Visualizar log" de cada cadastro, com o "Ver erros"
- * por lote na mesma janela. Os lotes fictícios são gravados no banco efêmero da API (`dados.banco`) depois de salvar a chave.
+ * T-0166 (RN-INF-14): as duas ligações abrem a janela Entidades; o roteiro confere suas sete colunas, os selos,
+ * a projeção de Títulos e Notas e das três entidades ainda sem integração. A ficha, os logs e o histórico usam
+ * a API e o banco efêmeros da empresa do e2e. O BKO conserva o contrato dos cadastros enviados.
  *
  * Uso: `bash tests/e2e/rodar-portal-integracao.sh [pasta dos prints]` (sobe a API e o next dev), ou à mão:
  *   node tests/e2e/portal-integracao.mjs --base http://localhost:3101 --dados <json da API> --saida <pasta dos prints>
@@ -39,26 +39,19 @@ const SENHA_NOVA = `Nova-${randomBytes(12).toString('base64url')}-9`;
 const CHAVE = `mxc_${randomBytes(32).toString('base64url')}`;
 const CONECTOR = 'erp-e2e-t0056';
 const ROTULO = 'Produtos';
+/** Linhas da tabela Cadastros: as do `ENTIDADES_ENVIO_FDV` do SDK, que o arnês passa nos dados (RD-2834: nunca um número fixo). */
+const TOTAL_CADASTROS = dados.entidadesEnvioFdv?.length ?? 0;
+if (TOTAL_CADASTROS === 0) {
+  console.error('dados sem entidadesEnvioFdv: rode o arnês tests/e2e/api-portal-integracao.ts desta versão');
+  process.exit(2);
+}
 const ENTIDADE = 'produto';
 
 // A mensagem de erro nunca leva a chave: se vier nela, sai mascarada.
 const { resultados, prints, passo, print } = criarRoteiro(SAIDA, (s) => s.replaceAll(CHAVE, '<chave>'));
 
 // ---- API direta (conferência do estado; os mesmos caminhos que o BFF usa) ----
-async function apiPortal() {
-  const r = await fetch(`${API}${dados.portal.prefixo}/auth/entrar`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', [dados.portal.csrf]: '1' },
-    body: JSON.stringify({ email: dados.superadmin.email, senha: SENHA_NOVA }),
-  });
-  exigir(r.status === 200, `login do portal na API: ${r.status}`);
-  const cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${dados.portal.cookie}=`));
-  exigir(cookie, 'login do portal sem cookie');
-  const l = await fetch(`${API}${dados.portal.ler}`, { headers: { cookie } });
-  const corpo = await l.text();
-  exigir(l.status === 200, `GET integração do portal: ${l.status}`);
-  return JSON.parse(corpo);
-}
+const apiPortal = () => getPortalOk(dados.portal.ler);
 async function apiStatusTenant() {
   const a = dados.administrador;
   const r = await fetch(`${API}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ empresa: a.empresa, email: a.email, senha: a.senha }) });
@@ -100,29 +93,48 @@ const seloDe = async (p, rotulo) => {
 };
 const htmlSemChave = async (p, onde) => exigir(!(await p.content()).includes(CHAVE), `a chave aparece no HTML de ${onde}`);
 
-// T-0145a (RN-INF-14): o cartão virou dois blocos, "Chave da API e status" (h-ligacao-saida, só a chave, a ficha e os contadores) e
-// "Cadastros" (h-cadastros-fdv: Registros por lote, a tabela por cadastro e a barra Salvar/Atualizar/Zerar pedidos).
-// T-0140 (#1044, v0.3.33): o FDV saiu da ficha da empresa. A ligação "ERP → Macuxi FDV" (#952; a seta é só visual: o leitor
-// ouve "ERP para o Macuxi FDV") mora em Integrações > Macuxi FDV > Integração (<PORTAL>/integracoes/fdv?empresa=<id>, T-0152: /plataforma, título
-// "Integração · Macuxi FDV"), com o formulário ou a ficha "Chave do Macuxi FDV" e, no mesmo cartão (`CartaoLigacao` da saída,
-// envio-fdv.tsx), a tabela "Cadastros enviados" com Ligar/Desligar no "Ações ▾" de cada linha. A aba Integrações da empresa
-// (abas "Empresa" e "Integrações") ficou só com "Sistema do cliente → ERP", a tabela dos recebidos.
+// A ficha antiga da empresa e a tela única da plataforma têm contratos distintos.
 const TITULO_CHAVE = 'Chave da API e status';
 const formChave = portal.getByRole('form', { name: 'Chave do Macuxi FDV' });
-const fichaChave = portal.locator('dl.ficha[aria-label="Chave do Macuxi FDV"]');
+const fichaChave = portal.locator('dl.ficha[aria-label="ERP → Macuxi FDV"]');
 /** O bloco "Chave da API e status" da tela Integração · Macuxi FDV: a ficha (ou o formulário) da chave, os contadores e Testar/Trocar. */
 const blocoChave = portal.locator('section[aria-labelledby="h-ligacao-saida"]');
-/**
- * #1044: o começo da chave aparece como "Começa com <prefixo>". Sem "Copiar chave", na linha Chave da ficha; com ele (T-0143, só a
- * Administração), a linha sai da ficha e o começo vai para o rótulo do campo "Chave de integração (começa com <prefixo>)".
- */
 async function mostraPrefixo(prefixo) {
-  if (((await fichaChave.textContent()) ?? '').includes(`Começa com ${prefixo}`)) return true;
-  return (await blocoChave.getByLabel(`Chave de integração (começa com ${prefixo})`, { exact: true }).count()) > 0;
+  exigir((await blocoChave.getByRole('button', { name: /Ver chave|Copiar chave/ }).count()) === 0, 'a saída oferece a chave inteira');
+  return (await fichaChave.textContent()).includes(`Começa com ${prefixo}`);
 }
-/** O bloco "Cadastros" (T-0145a): Registros por lote, a tabela por cadastro (legenda "Cadastros") e a barra do bloco. */
-const SEL_CADASTROS = 'section[aria-labelledby="h-cadastros-fdv"]';
-const enviados = portal.locator(SEL_CADASTROS);
+const TITULO_SAIDA = 'Entidades · ERP → Macuxi FDV';
+const TITULO_ENTRADA = 'Entidades · Sistema do cliente → ERP';
+const SEL_CADASTROS = '[role="dialog"]';
+const enviados = portal.getByRole('dialog', { name: TITULO_SAIDA, exact: true });
+const janelaEntrada = portal.getByRole('dialog', { name: TITULO_ENTRADA, exact: true });
+const tabelaSaida = enviados.getByRole('table', { name: TITULO_SAIDA, exact: true });
+const COLUNAS_ENTIDADES = 'Entidade|Situação|Última carga|Lotes|Registros|Com erro|Ações';
+const TS2 = ['Tabela escalonada', 'Transportadoras', 'Rotas'];
+const TS3 = ['Títulos', 'Notas'];
+
+async function abrirEntidades(bloco = blocoChave, janela = enviados) {
+  if (!(await janela.isVisible())) await bloco.getByRole('button', { name: 'Entidades', exact: true }).click();
+  await janela.waitFor();
+  return janela;
+}
+
+async function conferirProjecao(janela) {
+  const tabela = janela.getByRole('table');
+  const cabecalho = await tabela.getByRole('columnheader').allTextContents();
+  exigir(cabecalho.join('|') === COLUNAS_ENTIDADES, `colunas: ${cabecalho.join('|')}`);
+  const nomes = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.cells[0].textContent.trim()));
+  exigir(nomes.slice(-5).join('|') === [...TS2, ...TS3].join('|'), `ordem das linhas adicionais: ${nomes.slice(-5).join('|')}`);
+  for (const nome of [...TS2, ...TS3]) {
+    const tr = linha(tabela, nome);
+    const texto = TS2.includes(nome) ? 'Ainda não integrado' : 'Aguardando 1ª nota';
+    const selo = tr.getByText(texto, { exact: true });
+    const neutro = await selo.evaluate(el => el.style.background === 'var(--mx-cor-inativo-fundo)' && el.style.color === 'var(--mx-cor-texto-secundario)');
+    exigir(neutro, `${nome}: estado ${texto} em tom neutro`);
+    exigir(await tr.getByRole('button').count() === 0, `${nome} oferece ação sem rota no contrato`);
+  }
+  exigir(await janela.getByRole('button', { name: /Atualizar/ }).isVisible(), 'a janela não oferece Atualizar');
+}
 /** T-0161: o bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (aba Integrações da empresa): a chave, Trocar e Revogar. */
 const recebidos = portal.locator('section[aria-labelledby="h-ligacao-entrada"]');
 /** T-0161: o bloco "Cadastros" da mesma aba: a tabela dos cadastros recebidos (legenda "Cadastros recebidos"), com Visualizar log, Importar e Modelo. */
@@ -134,7 +146,6 @@ const REENVIAR = 'Reenviar tudo ao FDV';
 /** Botão do diálogo de reenvio (ROTULO_CONFIRMAR_REENVIO, apps/web/src/lib/config/integracao-fdv.ts). */
 const CONFIRMAR_REENVIO = 'Reenviar';
 /** #973 (RD-2423): o texto que fica no lugar da tabela "Cadastros" enquanto não há chave salva (envio-fdv.tsx). */
-const TEXTO_SEM_CHAVE = 'Salve a chave para enviar os cadastros ao Macuxi FDV.';
 const ABAS = portal.getByRole('navigation', { name: 'Abas da empresa' });
 /**
  * Abre a aba da empresa pelo link e espera o `?aba=` dela. Se a aba já é a atual (`aria-current="page"`), não clica de novo
@@ -150,8 +161,8 @@ async function abrirAba(nome, aba) {
 
 // T-0159 (menu único, #1327/#1329): o portal usa o mesmo menu lateral do BKO ("Menu principal"), com o grupo Plataforma.
 const MENU = portal.getByRole('navigation', { name: 'Menu principal' });
-const CAMINHO_FDV = `${PORTAL}/integracoes/fdv`;
-const TITULO_FDV = /^Integração\s*·\s*Macuxi FDV$/;
+const CAMINHO_FDV = `${PORTAL}/integracoes`;
+const TITULO_FDV = 'Integração';
 // o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
 const SELETOR_EMPRESA = portal.getByRole('combobox', { name: /^Empresa\b/ });
 const URL_EMPRESA = `${PORTAL}/empresas/${dados.empresa.id}`;
@@ -177,7 +188,6 @@ async function abrirFdv() {
   }
   await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
   await blocoChave.waitFor();
-  await enviados.waitFor();
   exigir((await MENU.getByRole('link', { name: 'Integração', exact: true }).getAttribute('aria-current')) === 'page', 'o item Integração do menu não está marcado');
   exigir((await SELETOR_EMPRESA.inputValue()) === dados.empresa.id, 'o seletor não mostra a empresa escolhida');
 }
@@ -188,6 +198,7 @@ async function abrirFdv() {
  */
 async function itemDoMenu(rotulo, acao, onde = enviados) {
   // A tabela dos recebidos também tem "Ações de <cadastro>": o gatilho é o da tabela `onde` (por padrão, a dos enviados).
+  if (onde === enviados) await abrirEntidades();
   const gatilho = onde.getByRole('button', { name: `Ações de ${rotulo}`, exact: true });
   // No next dev o primeiro clique pode chegar antes da hidratação e não abrir: tenta de novo até o menu abrir.
   for (let i = 0; i < 20 && (await gatilho.getAttribute('aria-expanded')) !== 'true'; i++) {
@@ -207,7 +218,7 @@ const fecharMenu = (p) => p.keyboard.press('Escape');
 /** Liga ou desliga o cadastro `rotulo` (Produtos por padrão); `esperado` é a Situação da linha depois (T-0145a: Em dia / Com erro / Enviando… / Desligado). */
 async function ligarOuDesligar(acao, esperado, rotulo = ROTULO) {
   await (await itemDoMenu(rotulo, acao)).click();
-  const dialogo = portal.getByRole('dialog');
+  const dialogo = portal.getByRole('dialog', { name: `${acao} ${rotulo}?` });
   await dialogo.getByRole('heading', { name: `${acao} ${rotulo}?` }).waitFor();
   await dialogo.getByRole('button', { name: acao, exact: true }).click();
   await portal.getByRole('status').filter({ hasText: acao === 'Ligar' ? 'Cadastro ligado.' : 'Cadastro desligado.' }).waitFor();
@@ -252,8 +263,9 @@ async function bkoConfere(esperado) {
   const noBko = await selos(bko);
   // T-0145a: o portal mostra a Situação do cadastro (Em dia / Com erro / Enviando… / Desligado); o BKO segue com Ligado/Desligado.
   // Só "Desligado" é desligado: qualquer outra Situação do portal é "Ligado" no BKO.
-  const noPortal = (await selos(enviados)).map(([r, s]) => [r, s === 'Desligado' ? 'Desligado' : 'Ligado']);
-  exigir(noBko.length === 10 && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
+  await abrirEntidades();
+  const noPortal = (await selos(enviados)).filter(([r]) => !TS2.includes(r) && !TS3.includes(r)).map(([r, s]) => [r, s === 'Desligado' ? 'Desligado' : 'Ligado']);
+  exigir(noBko.length === TOTAL_CADASTROS && textoSelos(noBko) === textoSelos(noPortal), `BKO × portal: ${textoSelos(noBko)} || ${textoSelos(noPortal)}`);
   await htmlSemChave(bko, 'BKO');
   exigir((await bko.locator('main form, main input').count()) === 0, 'a tela do BKO tem formulário ou campo');
   exigir((await bko.locator('main').getByRole('button', { name: /Ligar|Desligar|chave|Testar|Carga|Reenviar/ }).count()) === 0, 'a tela do BKO tem botão de escrita');
@@ -270,18 +282,7 @@ const LIGADA_T0131 = true;
 const LIGAR_T0131 = LIGADA_T0131 || (process.env.MX_LIGAR ?? '').split(',').map((s) => s.trim()).includes('ligacoesT0131');
 exigir(dados.ligacoes, 'o api-portal-integracao.ts não passou a rota das ligações (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes)');
 const ROTA_LIGACOES = dados.ligacoes;
-async function apiLigacoes() {
-  const r = await fetch(`${API}${dados.portal.prefixo}/auth/entrar`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', [dados.portal.csrf]: '1' },
-    body: JSON.stringify({ email: dados.superadmin.email, senha: SENHA_NOVA }),
-  });
-  const cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${dados.portal.cookie}=`));
-  exigir(cookie, 'login do portal sem cookie (ligações)');
-  const l = await fetch(`${API}${ROTA_LIGACOES}`, { headers: { cookie } });
-  exigir(l.status === 200, `GET ligações do portal: ${l.status}`);
-  return JSON.parse(await l.text());
-}
+const apiLigacoes = () => getPortalOk(ROTA_LIGACOES);
 /**
  * Na tela Integração · Macuxi FDV aberta: os contadores "Enviados" e "Aceitos" do bloco "Chave da API e status" batem com a API; a tabela
  * "Envios ao Macuxi FDV" saiu (T-0145a: o histórico mora no "Visualizar log" de cada cadastro, conferido em `conferirLog`); o Contato é
@@ -334,17 +335,21 @@ const DOCUMENTOS_INTEIROS = ['12345678901', '123.456.789-01', '11.222.333/0001-8
 
 let cookiePortal = null;
 /** GET de uma rota do portal na API, com a sessão do superadmin (uma por execução). */
-async function getPortal(caminho) {
+async function autenticarPortal() {
   if (!cookiePortal) {
     const r = await fetch(`${API}${dados.portal.prefixo}/auth/entrar`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [dados.portal.csrf]: '1' },
       body: JSON.stringify({ email: dados.superadmin.email, senha: SENHA_NOVA }),
     });
+    exigir(r.status === 200, `login do portal na API: ${r.status}`);
     cookiePortal = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${dados.portal.cookie}=`));
     exigir(cookiePortal, 'login do portal sem cookie (T-0145a)');
   }
-  const r = await fetch(`${API}${caminho}`, { headers: { cookie: cookiePortal } });
+  return cookiePortal;
+}
+async function getPortal(caminho) {
+  const r = await fetch(`${API}${caminho}`, { headers: { cookie: await autenticarPortal() } });
   return { status: r.status, corpo: await r.text() };
 }
 async function getPortalOk(caminho) {
@@ -423,50 +428,53 @@ async function semEnviosAoFdv() {
 /** Situação esperada pela RN-INF-14 (precedência do desenho): Desligado > Com erro (falha atual ou carga com erro) > Enviando… > Em dia. */
 function situacaoEsperada(ficha, resumo) {
   if (!ficha.ligada) return 'Desligado';
-  if (ficha.falha !== null || (resumo?.com_erro ?? 0) > 0) return 'Com erro';
+  if ((resumo?.com_erro ?? 0) > 0) return 'Com erro';
+  if (resumo?.envio_parado_motivo || (!resumo && ficha.falha)) return 'Envio parado';
   if (ficha.lote_em_voo || resumo?.enviando) return 'Enviando…';
   return 'Em dia';
 }
-/** "dd/mm/aaaa hh:mm · n lote(s)" (fuso da empresa) ou "—" sem carga; o "n" é o da API. */
-const cargaEsperada = (r) => (r?.ultima_carga_em ? new RegExp(`^\\d{2}/\\d{2}/\\d{4},? \\d{2}:\\d{2} · ${r.lotes} ${r.lotes === 1 ? 'lote' : 'lotes'}$`) : /^—$/);
+/** Última carga no fuso da empresa; a quantidade de lotes tem coluna própria. */
+const cargaEsperada = (r, fuso) => r?.ultima_carga_em
+  ? new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(r.ultima_carga_em)).replace(', ', ' ')
+  : '—';
 const linhasEsperadas = (r) => (r?.ultima_carga_em ? `${r.aceitos.toLocaleString('pt-BR')} de ${r.registros.toLocaleString('pt-BR')}` : '—');
 /** T-0161: "Com erro" do cadastro = o `com_erro` da API; "—" sem carga. */
 const comErroEsperado = (r) => (r?.ultima_carga_em ? r.com_erro.toLocaleString('pt-BR') : '—');
 
-/**
- * A tabela "Cadastros" (legenda "Cadastros") contra a API: colunas Cadastro, Situação, Última carga, Registros, Com erro, Ações (T-0161,
- * as mesmas da entrada); uma linha por cadastro da ficha (`ler`), na ordem dela; Situação, Última carga, Registros e Com erro de cada uma
- * iguais ao `GET .../cadastros` e à regra. `fixos` fixa o valor de algumas linhas pela massa (valor × regra, não só tela × API). Devolve
- * as linhas da tela.
- */
+/** Confere as sete colunas da janela, a ordem das projeções e cada contagem das entidades do contrato contra a API e a massa. */
 async function conferirCadastros(fixos = {}) {
-  const [ficha, resumo] = [await apiPortal(), await apiCadastros()];
+  const [ficha, resumo, [empresa]] = await Promise.all([
+    apiPortal(), apiCadastros(), noBanco('SELECT fuso FROM plataforma.tenant WHERE id = $1', [dados.empresa.id]),
+  ]);
   exigir(resumo.cadastros.every((c) => c.aceitos <= c.registros), 'API: mais aceitos que registros');
-  const tabela = enviados.getByRole('table', { name: 'Cadastros', exact: true });
+  await abrirEntidades();
+  await conferirProjecao(enviados);
+  const tabela = tabelaSaida;
   await tabela.waitFor();
   const cab = await tabela.getByRole('columnheader').evaluateAll((ths) => ths.map((th) => th.textContent?.trim()));
-  exigir(cab.join('|') === COLUNAS_CADASTROS, `colunas da tabela Cadastros: ${cab.join('|')}`);
+  exigir(cab.join('|') === COLUNAS_ENTIDADES, `colunas da tabela Cadastros: ${cab.join('|')}`);
   const tela = await tabela.locator('tbody tr').evaluateAll((trs) =>
     trs.map((tr) => {
       const tds = [...tr.querySelectorAll('td,th')];
       const nome = tds[0]?.cloneNode(true);
       nome?.querySelectorAll('.carga-sob-nome, .falha-sob-nome').forEach((el) => el.remove());
-      return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, situacao: tds[1]?.textContent?.trim() ?? '', carga: tds[2]?.textContent?.trim() ?? '', linhas: tds[3]?.textContent?.trim() ?? '', comErro: tds[4]?.textContent?.trim() ?? '' };
+      return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, situacao: tds[1]?.textContent?.trim() ?? '', carga: tds[2]?.textContent?.trim() ?? '', lotes: tds[3]?.textContent?.trim() ?? '', linhas: tds[4]?.textContent?.trim() ?? '', comErro: tds[5]?.textContent?.trim() ?? '' };
     }),
   );
-  exigir(tela.length === ficha.cadastros.length && tela.length === 10, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
+  exigir(ficha.cadastros.length === TOTAL_CADASTROS && tela.length === TOTAL_CADASTROS + TS2.length + TS3.length, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
   const por = new Map(resumo.cadastros.map((r) => [r.entidade, r]));
   ficha.cadastros.forEach((c, i) => {
     const t = tela[i];
     const r = por.get(c.entidade);
-    exigir(cargaEsperada(r).test(t.carga), `${t.rotulo}: Última carga "${t.carga}" × API ${JSON.stringify(r && { em: r.ultima_carga_em, lotes: r.lotes })}`);
+    exigir(t.carga === cargaEsperada(r, empresa.fuso), `${t.rotulo}: Última carga "${t.carga}" × API ${JSON.stringify(r && { em: r.ultima_carga_em, lotes: r.lotes })}`);
+    exigir(t.lotes === (r?.ultima_carga_em ? String(r.lotes) : '—'), `${t.rotulo}: Lotes ${t.lotes}`);
     exigir(t.linhas === linhasEsperadas(r), `${t.rotulo}: Registros "${t.linhas}" × API "${linhasEsperadas(r)}"`);
     exigir(t.comErro === comErroEsperado(r), `${t.rotulo}: Com erro "${t.comErro}" × API "${comErroEsperado(r)}"`);
     exigir(t.situacao === situacaoEsperada(c, r), `${t.rotulo}: Situação "${t.situacao}" × regra "${situacaoEsperada(c, r)}"`);
     // T-0161: cada campo na sua coluna; a carga não se repete sob o nome (no celular o Cadastro fica fixo e a tabela rola)
     exigir(t.sob === null, `${t.rotulo}: carga sob o nome "${t.sob}" (T-0161: uma coluna por campo)`);
     const f = fixos[t.rotulo];
-    if (f) exigir(t.situacao === f.situacao && t.linhas === f.linhas && t.carga.endsWith(` · ${f.lotes}`) && (f.comErro === undefined || t.comErro === f.comErro), `${t.rotulo} × massa: ${JSON.stringify(t)} || ${JSON.stringify(f)}`);
+    if (f) exigir(t.situacao === f.situacao && t.linhas === f.linhas && t.lotes === String(f.lotes) && (f.comErro === undefined || t.comErro === f.comErro), `${t.rotulo} × massa: ${JSON.stringify(t)} || ${JSON.stringify(f)}`);
   });
   exigir(rotasDaApi().some((l) => l === `GET ${R.cadastros} 200`), 'a tela não chamou o GET dos cadastros na API');
   return tela;
@@ -480,11 +488,11 @@ const estiloDoSelo = (tr, coluna) =>
     return { texto: selo?.textContent?.trim() ?? '', classes: selo?.className ?? '', cor: s?.color ?? null, fundo: s?.backgroundColor ?? null };
   }, coluna);
 
-/** Abre o "Visualizar log" (primeiro item do "Ações") do cadastro `rotulo` e devolve a janela. */
+/** Abre o log da entidade e verifica a ordem das ações de leitura. */
 async function abrirLog(rotulo) {
   const item = await itemDoMenu(rotulo, 'Visualizar log');
   const itens = (await menuAberto(rotulo).getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
-  exigir(itens[0] === 'Visualizar log', `o primeiro item do "Ações de ${rotulo}" é "${itens[0]}" (${itens.join('|')})`);
+  exigir(itens[0] === 'Baixar documentação (JSON modelo)' && itens[1] === 'Visualizar log', `ordem das ações de leitura de ${rotulo}: ${itens.join('|')}`);
   exigir(!itens.includes('Log'), `o menu de ${rotulo} ainda tem o item "Log"`);
   await item.click();
   const janela = portal.getByRole('dialog');
@@ -581,8 +589,9 @@ async function conferirVerErros(janela, rotulo, lote, erros, imprimir) {
   exigir((await portal.getByRole('dialog').count()) === 1 && (await antes.evaluate((el) => el.isConnected)), 'o "Voltar ao log" não voltou na mesma janela');
 }
 const fecharJanela = async (janela) => {
-  await janela.getByRole('button', { name: 'Fechar', exact: true }).click();
-  await janela.waitFor({ state: 'detached' });
+  const titulo = await janela.getByRole('heading').first().elementHandle();
+  await janela.getByRole('button', { name: 'Fechar', exact: true }).last().click();
+  if (titulo) await titulo.waitForElementState('hidden');
 };
 
 /** Prints da T-0145a (1366 e 390): a tela inteira, o Visualizar log de Produtos e o Ver erros do lote com erro. Pasta: `MX_PRINTS_T0145A`. */
@@ -624,35 +633,35 @@ try {
     exigir(blocos.map((t) => t.trim()).join('|') === `${TITULO_CHAVE}|Cadastros`, `blocos da aba Integrações: ${blocos.join('|')}`);
     exigir(!/Envios do sistema do cliente ao ERP/.test(await portal.locator('main').innerText()), 'a tabela "Envios do sistema do cliente ao ERP" voltou (T-0161)');
     exigir((await portal.locator('main').getByRole('button', { name: 'Atualizar', exact: true }).count()) === 0, 'o botão Atualizar solto voltou à aba Integrações (T-0161)');
-    exigir((await enviados.count()) === 0, 'a aba Integrações da empresa mostra o cartão "ERP → Macuxi FDV"');
+    exigir((await blocoChave.count()) === 0, 'a aba Integrações da empresa mostra o cartão "ERP → Macuxi FDV"');
     exigir((await formChave.count()) + (await fichaChave.count()) === 0, 'a aba Integrações da empresa mostra a chave do Macuxi FDV');
     exigir((await portal.locator('section[aria-labelledby="h-envios-saida"]').count()) === 0, 'a aba Integrações da empresa mostra "Envios ao Macuxi FDV"');
-    exigir((await portal.getByRole('button', { name: /Testar conexão|Salvar chave|Trocar chave/ }).count()) === 0, 'a aba Integrações da empresa tem botão da chave do FDV');
+    exigir((await portal.getByRole('button', { name: /Testar conexão|Salvar chave/ }).count()) === 0, 'a aba Integrações da empresa tem botão da chave do FDV');
     const main = await portal.locator('main').innerText();
     exigir(!/Macuxi FDV|Cadastros enviados|Reenviar tudo ao FDV/.test(main), `a aba Integrações da empresa fala do FDV: ${main.match(/.{0,40}(Macuxi FDV|Cadastros enviados|Reenviar tudo ao FDV).{0,20}/)?.[0]}`);
     await print(portal, '00-empresa-integracoes-sem-fdv.png');
   });
 
-  await passo('(b) Integrações > Macuxi FDV > Integração, com a empresa no seletor: sem chave, o formulário da chave e sem Testar; no bloco Cadastros, o aviso de salvar a chave; na API, nenhum cadastro ligado', async () => {
+  await passo('(b) a empresa selecionada abre as integrações; sem chave de saída, só o formulário; sem entidades habilitadas na API', async () => {
+    await noBanco(
+      'INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo) VALUES ($1, $2, $3, $4)',
+      [dados.empresa.id, 'cliente-e2e', randomBytes(32), 'testeE2E'],
+    );
     await abrirFdv();
-    await blocoChave.getByRole('heading', { level: 2, name: TITULO_CHAVE, exact: true }).waitFor();
-    await enviados.getByRole('heading', { level: 2, name: 'Cadastros', exact: true }).waitFor();
     await formChave.waitFor();
-    exigir((await blocoChave.locator('form[aria-label="Chave do Macuxi FDV"]').count()) === 1, 'o formulário da chave não está no bloco "Chave da API e status"');
-    // T-0145a: sem chave o único Salvar é o "Salvar chave"; o "Zerar pedidos…" fica na barra do bloco Cadastros.
-    exigir((await enviados.getByRole('button', { name: 'Salvar', exact: true }).count()) === 0, 'o Salvar do bloco Cadastros aparece sem chave');
-    exigir((await enviados.locator('.barra-bloco').getByRole('button', { name: 'Zerar pedidos…', exact: true }).count()) === 1, 'o "Zerar pedidos…" não está na barra do bloco Cadastros');
-    exigir((await portal.getByRole('button', { name: 'Testar conexão' }).count()) === 0, 'Testar conexão aparece sem chave');
-    // #973 (RD-2423): sem chave salva nada é enviado; no lugar da tabela "Cadastros enviados" (10 linhas "Desligado"), uma frase só.
-    await enviados.getByRole('status').filter({ hasText: new RegExp(`^${TEXTO_SEM_CHAVE.replaceAll('.', '\\.')}$`) }).waitFor();
-    exigir((await enviados.locator('table').count()) === 0, 'a tabela "Cadastros" aparece sem chave');
-    exigir((await enviados.getByRole('button', { name: /Ligar|Ações de/ }).count()) === 0, 'botão de ligar cadastro (ou "Ações de" de linha) nos enviados sem chave');
-    exigir((await selos(enviados)).length === 0, 'há linha com selo nos enviados sem chave');
+    exigir(await blocoChave.getByRole('button', { name: 'Salvar chave' }).isVisible(), 'a primeira chave não pode ser salva');
+    exigir(await blocoChave.getByRole('button', { name: 'Entidades' }).count() === 0, 'há entidades de saída antes da primeira chave');
+    await abrirEntidades(recebidos, janelaEntrada);
+    await conferirProjecao(janelaEntrada);
+    const acoes = await itemDoMenu(ROTULO, 'Visualizar log', janelaEntrada);
+    exigir(await acoes.isVisible(), 'log de entrada indisponível');
+    exigir((await menuAberto(ROTULO).getByRole('menuitem').allTextContents()).map(t => t.trim()).join('|') === 'Baixar documentação (JSON modelo)|Visualizar log', 'ações de entrada incompatíveis com uma integração que recebe');
+    await fecharMenu(portal);
+    await fecharJanela(janelaEntrada);
     await print(portal, '01-portal-integracao-sem-chave.png');
-    // O "Desligado" que a tabela mostrava antes segue conferido na fonte: sem chave, a API do portal não tem credencial nem cadastro ligado.
     const api = await apiPortal();
     exigir(api.credencial_id === null, 'API do portal: credencial antes de salvar a chave');
-    exigir(api.cadastros.length === 10 && api.cadastros.every((c) => !c.ligada), `API do portal sem chave: ${api.cadastros.filter((c) => c.ligada).length} de ${api.cadastros.length} ligados`);
+    exigir(api.cadastros.length === TOTAL_CADASTROS && api.cadastros.every((c) => !c.ligada), `API do portal sem chave: ${api.cadastros.filter((c) => c.ligada).length} de ${api.cadastros.length} ligados`);
     exigir(api.entidades_habilitadas.length === 0, `habilitadas sem chave: ${api.entidades_habilitadas.join(',')}`);
   });
 
@@ -665,7 +674,7 @@ try {
     const salvarChave = blocoChave.getByRole('button', { name: 'Salvar chave', exact: true });
     exigir((await salvarChave.getAttribute('form')) === (await formChave.getAttribute('id')), 'o "Salvar chave" não envia o formulário da chave');
     await salvarChave.click();
-    await portal.getByRole('status').filter({ hasText: 'Chave salva.' }).waitFor();
+
     // Salva, o formulário dá lugar à ficha da ligação (a chave sai da tela) e ao "Trocar chave".
     await fichaChave.waitFor();
     exigir((await formChave.count()) === 0, 'o formulário da chave ficou depois de salvar');
@@ -687,27 +696,25 @@ try {
     await htmlSemChave(portal, `${PORTAL} depois de salvar e recarregar`);
     await abrirFdv();
     // "Ligar um por um" (R-20261123-150400, 0042): a primeira chave nasce sem cadastro ligado e sem carga inicial;
-    // os 10 da tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
-    const tela = await selos(enviados);
-    exigir(tela.length === 10 && tela.every(([, s]) => s === 'Desligado'), `selos depois de salvar a chave: ${textoSelos(tela)}`);
+    // todos os de ENTIDADES_ENVIO_FDV na tela "Desligado", com Ligar habilitado. A carga inicial sai ao ligar (evento no banco; a tela e a API não a mostram).
+    await abrirEntidades();
+    await conferirProjecao(enviados);
+    const tela = (await selos(enviados)).filter(([r]) => !TS2.includes(r) && !TS3.includes(r));
+    exigir(tela.length === TOTAL_CADASTROS && tela.every(([, s]) => s === 'Desligado'), `selos depois de salvar a chave: ${textoSelos(tela)}`);
     exigir(api.entidades_habilitadas.length === 0, `habilitadas depois de salvar a chave: ${api.entidades_habilitadas.join(',')}`);
     exigir(api.cadastros.every((c) => !c.ligada), 'API do portal: algum cadastro ligado depois de salvar a chave');
     exigir(!(await itemDesabilitado(await itemDoMenu(ROTULO, 'Ligar'))), 'Ligar desabilitado com chave');
     // T-0137: com o cadastro desligado, o "Reenviar tudo ao FDV" não aparece no menu.
     exigir((await menuAberto(ROTULO).getByRole('menuitem', { name: REENVIAR }).count()) === 0, `"${REENVIAR}" aparece com Produtos desligado`);
     await fecharMenu(portal);
-    // T-0145a: o bloco da chave tem só a chave (ficha, contadores, Testar e Trocar); Registros por lote, a tabela e o Salvar são do
-    // bloco Cadastros, numa barra só no pé (regra 12): Salvar e Atualizar à esquerda, "Zerar pedidos…" por último.
-    exigir((await blocoChave.locator('table, form[aria-label="Registros por lote"]').count()) === 0, 'o bloco "Chave da API e status" tem tabela ou Registros por lote');
-    exigir((await blocoChave.getByRole('button', { name: /^(Salvar|Atualizar|Zerar pedidos…)$/ }).count()) === 0, 'o bloco da chave tem Salvar, Atualizar ou Zerar pedidos');
-    const barraChave = (await blocoChave.locator('.barra-bloco').getByRole('button').allInnerTexts()).map((t) => t.trim());
-    exigir(barraChave.join('|') === 'Testar conexão|Trocar chave', `barra do bloco da chave: ${barraChave.join('|')}`);
-    const barra = enviados.locator('.barra-bloco');
-    const naBarra = (await barra.getByRole('button').allInnerTexts()).map((t) => t.trim());
-    exigir(naBarra.join('|') === 'Salvar|Atualizar|Zerar pedidos…', `barra do bloco Cadastros: ${naBarra.join('|')}`);
-    exigir((await enviados.locator('.barra-acoes').count()) === 1, 'o bloco Cadastros tem mais de uma barra de botões');
-    const formLote = enviados.getByRole('form', { name: 'Registros por lote' });
-    exigir((await barra.getByRole('button', { name: 'Salvar', exact: true }).getAttribute('form')) === (await formLote.getAttribute('id')), 'o Salvar do bloco não envia o Registros por lote');
+    await fecharJanela(enviados);
+    exigir(await blocoChave.locator('table').count() === 0, 'a tabela de entidades ficou fora da janela');
+    const botoes = (await blocoChave.locator('.barra-bloco').getByRole('button').allTextContents()).map(t => t.trim());
+    exigir(botoes.join('|') === 'Entidades|Editar|Testar conexão|Trocar chave|Zerar pedidos…|Revogar', `barra da saída: ${botoes.join('|')}`);
+    await blocoChave.getByRole('button', { name: 'Editar', exact: true }).click();
+    const editar = portal.getByRole('dialog', { name: 'Editar integração' });
+    exigir(await editar.getByLabel('Registros por lote').isVisible(), 'Editar não oferece Registros por lote');
+    await editar.getByRole('button', { name: 'Cancelar' }).click();
     await semEnviosAoFdv();
     await print(portal, '02-portal-chave-salva.png');
   });
@@ -722,7 +729,7 @@ try {
     await portal.reload();
     await abrirFdv();
     // Desligados: a Situação é "Desligado" mesmo com carga; Produtos = só o P2 na janela (47 aceitos de 50); Clientes = C0 + C1 (48 de 50).
-    await conferirCadastros({ Produtos: { situacao: 'Desligado', linhas: '47 de 50', lotes: '1 lote', comErro: '3' }, [ROTULO_CLIENTE]: { situacao: 'Desligado', linhas: '48 de 50', lotes: '2 lotes', comErro: '2' } });
+    await conferirCadastros({ Produtos: { situacao: 'Desligado', linhas: '47 de 50', lotes: 1, comErro: '3' }, [ROTULO_CLIENTE]: { situacao: 'Desligado', linhas: '48 de 50', lotes: 2, comErro: '2' } });
     await conferirLigacoes();
     // Isolamento (ADR 0013): o "Ver erros" de um lote da outra empresa, pedido pela empresa do e2e, é 404 sem dizer se existe; pela
     // própria empresa ele abre (a rota funciona, então o 404 é o isolamento e não a rota quebrada).
@@ -743,6 +750,7 @@ try {
     exigir(ligadaNa(api) === true, `API do portal: ${ENTIDADE} ligada=${ligadaNa(api)}`);
     exigir(api.cadastros.filter((c) => c.ligada).length === 1, `ligados na API: ${api.cadastros.filter((c) => c.ligada).length}`);
     await portal.reload();
+    await abrirEntidades();
     exigir((await seloDe(enviados, ROTULO)) === 'Com erro', 'depois de recarregar, Produtos não está "Com erro"');
     await htmlSemChave(portal, `${PORTAL} depois de ligar`);
     await print(portal, '03-portal-produtos-ligado.png');
@@ -783,7 +791,7 @@ try {
     exigir(!(await itemDesabilitado(item)), `"${REENVIAR}" desabilitado com Produtos ligado`);
     const antes = rotasDaApi().length;
     await item.click();
-    const dialogo = portal.getByRole('dialog');
+    const dialogo = portal.getByRole('dialog', { name: 'Reenviar todos os Produtos ao FDV?' });
     await dialogo.getByRole('heading', { name: 'Reenviar todos os Produtos ao FDV?', exact: true }).waitFor();
     // #1044 (RD-2443): aviso curto e botão "Reenviar" (o título já diz o quê e para onde; o item do menu segue REENVIAR)
     exigir((await dialogo.innerText()).includes('Pode demorar e inativar cadastros no FDV.'), 'o diálogo sem o aviso do reenvio');
@@ -807,12 +815,12 @@ try {
     await conferirLigacoes();
   });
 
-  await passo('(d1d) T-0145a: "Visualizar log" é o 1º item do Ações; o log de Produtos e o de Clientes têm os lotes da API e da massa, "Ver erros" só no lote com erro, que troca a mesma janela para Registro · Campo · Erro (documento mascarado) e volta ao log', async () => {
+  await passo('(d1d) T-0166: "Visualizar log" segue "Baixar documentação"; o log de Produtos e o de Clientes têm os lotes da API e da massa, "Ver erros" só no lote com erro, que troca a mesma janela para Registro · Campo · Erro (documento mascarado) e volta ao log', async () => {
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote', comErro: '3' } });
+    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: 1, comErro: '3' } });
     // MC-0219: o "Com erro" do cadastro e o do log são o mesmo selo de erro (classe e cor); o com_erro > 0 do log, no vermelho do erro.
-    const seloCadastro = await estiloDoSelo(enviados.getByRole('table', { name: 'Cadastros', exact: true }).locator('tbody tr').filter({ hasText: ROTULO }).first(), 1);
+    const seloCadastro = await estiloDoSelo(tabelaSaida.locator('tbody tr').filter({ hasText: ROTULO }).first(), 1);
     let { janela } = await conferirLog(ROTULO, ENTIDADE, [
       { lote: 'P2', registros: 50, comErro: 3 },
       { lote: 'P1', registros: 120, comErro: 0 },
@@ -842,40 +850,59 @@ try {
   await passo('(p) T-0145a: prints 1366 e 390 (tela, Visualizar log e Ver erros) sem texto proibido nem rolagem horizontal', async () => {
     // Em 390 o menu lateral vira gaveta: a tela é aberta pela URL da empresa (já conferida pelo menu em abrirFdv), sem o menu.
     // O print sai antes da conferência (o defeito fica no print); os defeitos se juntam e o passo cai no fim, com o que transborda.
-    // Os 4 estados no print da tela (massa fictícia): Produtos "Com erro" (P2), Vendedores "Em dia" (lote limpo), Estoque "Enviando…"
-    // (lote em voo) e o resto "Desligado". Vendedores e Estoque são desligados no fim, para os passos seguintes seguirem como antes.
-    await gravarLote('V1', 'vendedor', 25, 8, 0);
-    await gravarLote('E1', 'estoque', 0, 40, 0, 'enviando');
-    await portal.reload();
-    await abrirFdv();
-    await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
-    await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
-    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote', comErro: '3' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote', comErro: '0' } });
-    for (const s of ['Em dia', 'Com erro', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
-    const defeitos = [];
-    const conferir = async (onde) => {
-      try {
-        await semDefeitoVisivel(portal, onde);
-      } catch (e) {
-        const largos = await portal.evaluate(() => {
-          const w = document.documentElement.clientWidth;
-          return [...document.querySelectorAll('body *')]
-            .filter((el) => el.getBoundingClientRect().right > w + 1 && !el.closest('.tabela-rolavel') && el.getBoundingClientRect().width > 0)
-            .slice(0, 4)
-            .map((el) => ({ cabecalho: el.closest('header, .menu-usuario') !== null, texto: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${[...el.classList].join('.')} (${Math.round(el.getBoundingClientRect().right)} > ${w})` }));
-        });
-        const msg = `${String(e?.message ?? e)}${largos.length ? `: ${largos.map((l) => l.texto).join(', ')}` : ''}`;
-        // O cabeçalho do shell (menu do usuário) não é desta tela nem desta tarefa (T-0149/T-0150 mexem nele): vira aviso, não falha.
-        if (/rolagem horizontal/.test(msg) && largos.length > 0 && largos.every((l) => l.cabecalho)) console.error(`[e2e] aviso (cabeçalho do shell, fora da T-0145a): ${msg}`);
-        else defeitos.push(msg);
-      }
-    };
+    const antes = await apiPortal();
+    const [cursorAntes] = await noBanco("SELECT pausada_motivo, pausada_em FROM integracao_fdv.cursor_entidade WHERE tenant_id = $1 AND entidade = 'filial'", [dados.empresa.id]);
     try {
+      await gravarLote('V1', 'vendedor', 25, 8, 0);
+      await gravarLote('E1', 'estoque', 0, 40, 0, 'enviando');
+      await portal.reload();
+      await abrirFdv();
+      await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
+      await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
+      await ligarOuDesligar('Ligar', 'Em dia', 'Filiais');
+      await noBanco(
+        `INSERT INTO integracao_fdv.cursor_entidade (tenant_id, entidade, pausada_motivo, pausada_em)
+         VALUES ($1, 'filial', 'versao', now())
+         ON CONFLICT (tenant_id, entidade) DO UPDATE SET pausada_motivo = 'versao', pausada_em = now()`,
+        [dados.empresa.id],
+      );
+      await portal.reload();
+      const [cursor] = await noBanco("SELECT pausada_motivo FROM integracao_fdv.cursor_entidade WHERE tenant_id = $1 AND entidade = 'filial' AND deleted_at IS NULL", [dados.empresa.id]);
+      exigir(cursor?.pausada_motivo === 'versao', 'massa da filial: o cursor ativo não registrou a pausa por versão');
+      const estado = await apiPortal();
+      exigir(estado.modulo_licenciado && estado.credencial_id === antes.credencial_id && estado.cadastros.some(c => c.entidade === 'filial' && c.ligada), 'a filial ativa não aparece na credencial licenciada da massa');
+      const resumoFilial = (await apiCadastros()).cadastros.find(c => c.entidade === 'filial');
+      exigir(resumoFilial?.envio_parado_motivo === 'versao' && resumoFilial.com_erro === 0, `GET /cadastros: pausa real da filial sem erro de linha; motivo=${resumoFilial?.envio_parado_motivo ?? 'ausente'}, com_erro=${resumoFilial?.com_erro}`);
+      const linhas = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: 1, comErro: '3' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: 1, comErro: '0' } });
+      for (const estado of ['Em dia', 'Com erro', 'Envio parado', 'Enviando…', 'Desligado', 'Ainda não integrado', 'Aguardando 1ª nota']) {
+        exigir(linhas.some(l => l.situacao === estado), `a janela não mostra ${estado}`);
+      }
+      const filial = linha(tabelaSaida, 'Filiais');
+      exigir(await filial.getByText('Versão não aceita', { exact: true }).isVisible(), 'Envio parado sem seu motivo');
+      const defeitos = [];
+      const conferir = async (onde) => {
+        try {
+          await semDefeitoVisivel(portal, onde);
+        } catch (e) {
+          const largos = await portal.evaluate(() => {
+            const w = document.documentElement.clientWidth;
+            return [...document.querySelectorAll('body *')]
+              .filter((el) => el.getBoundingClientRect().right > w + 1 && !el.closest('.tabela-rolavel') && el.getBoundingClientRect().width > 0)
+              .slice(0, 4)
+              .map((el) => ({ cabecalho: el.closest('header, .menu-usuario') !== null, texto: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${[...el.classList].join('.')} (${Math.round(el.getBoundingClientRect().right)} > ${w})` }));
+          });
+          const msg = `${String(e?.message ?? e)}${largos.length ? `: ${largos.map((l) => l.texto).join(', ')}` : ''}`;
+          // O cabeçalho do shell (menu do usuário) não é desta tela nem desta tarefa (T-0149/T-0150 mexem nele): vira aviso, não falha.
+          if (/rolagem horizontal/.test(msg) && largos.length > 0 && largos.every((l) => l.cabecalho)) console.error(`[e2e] aviso (cabeçalho do shell, fora da T-0145a): ${msg}`);
+          else defeitos.push(msg);
+        }
+      };
       for (const [nome, viewport] of [['1366', { width: 1366, height: 900 }], ['390', { width: 390, height: 844 }]]) {
         await portal.setViewportSize(viewport);
         await portal.reload();
         await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
-        await enviados.getByRole('table', { name: 'Cadastros', exact: true }).waitFor();
+        await abrirEntidades();
+        await tabelaSaida.waitFor();
         await printT0145a(`t0145a-${nome}-tela.png`, true);
         await conferir(`tela ${nome}`);
         const janela = await abrirLog(ROTULO);
@@ -888,14 +915,22 @@ try {
         await conferir(`Ver erros ${nome}`);
         await fecharJanela(janela);
       }
+      exigir(defeitos.length === 0, defeitos.join(' ; '));
     } finally {
       await portal.setViewportSize(opcoes.viewport);
+      await noBanco(
+        "UPDATE integracao_fdv.cursor_entidade SET pausada_motivo = $2, pausada_em = $3 WHERE tenant_id = $1 AND entidade = 'filial'",
+        [dados.empresa.id, cursorAntes?.pausada_motivo ?? null, cursorAntes?.pausada_em ?? null],
+      );
+      const volta = await fetch(`${API}${doTenant(R.configuracao)}`, {
+        method: 'PUT',
+        headers: { cookie: await autenticarPortal(), 'content-type': 'application/json', [dados.portal.csrf]: '1' },
+        body: JSON.stringify({ entidades_habilitadas: antes.entidades_habilitadas, limite_registros_lote: antes.limite_registros_lote }),
+      });
+      exigir(volta.ok, `restaurar a configuração da massa: HTTP ${volta.status}`);
+      const depois = await apiPortal();
+      exigir(depois.credencial_id === antes.credencial_id && depois.entidades_habilitadas.join('|') === antes.entidades_habilitadas.join('|'), 'o portal não restaurou os cadastros ligados da massa');
     }
-    await portal.reload();
-    await abrirFdv();
-    await ligarOuDesligar('Desligar', 'Desligado', 'Vendedores');
-    await ligarOuDesligar('Desligar', 'Desligado', 'Estoque');
-    exigir(defeitos.length === 0, defeitos.join(' ; '));
   });
 
   await passo('(d1e) T-0145a: carga nova sem erro deixa Produtos "Em dia"; um lote em voo, "Enviando…"; concluído, "Em dia" com os dois lotes na carga', async () => {
@@ -903,19 +938,19 @@ try {
     await noBanco(`UPDATE integracao_fdv.lote_erro SET resolvido_em = now(), resolvido_no_lote_envio_id = $2 WHERE lote_envio_id = $1`, [LOTES.P2, await gravarLote('P3', 'produto', 0, 10, 0)]);
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '10 de 10', lotes: '1 lote', comErro: '0' } });
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '10 de 10', lotes: 1, comErro: '0' } });
     await gravarLote('P4', 'produto', 0, 5, 0, 'enviando');
     await portal.reload();
     await abrirFdv();
     // em voo, sem retorno do Hub: entra na carga sem aceitos
-    await conferirCadastros({ Produtos: { situacao: 'Enviando…', linhas: '10 de 15', lotes: '2 lotes' } });
+    await conferirCadastros({ Produtos: { situacao: 'Enviando…', linhas: '10 de 15', lotes: 2 } });
     await noBanco(
       `UPDATE integracao_fdv.lote_envio SET estado = 'concluido', hub_lote_id = gen_random_uuid(), concluido_em = now(), contagens = '{"registros": 5, "hub": {"recebidas": 5, "com_erro": 0}}' WHERE id = $1`,
       [LOTES.P4],
     );
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '15 de 15', lotes: '2 lotes', comErro: '0' } });
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '15 de 15', lotes: 2, comErro: '0' } });
   });
 
   await passo('(e1) administrador entra no BKO; Integração FDV mostra Produtos Ligado, igual ao portal e à API, sem chave nem escrita', async () => {

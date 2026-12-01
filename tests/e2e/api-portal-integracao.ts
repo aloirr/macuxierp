@@ -8,7 +8,7 @@
  * dela não abre pela empresa do e2e (`outra.lote`). Os lotes da empresa do e2e o roteiro grava depois de salvar a chave (`banco`).
  */
 import { randomBytes } from 'node:crypto';
-import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, CABECALHO_CSRF_CONFIG, COOKIE_CONFIG, PREFIXO_PLATAFORMA } from '../../packages/platform-sdk/src/index';
+import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, CABECALHO_CSRF_CONFIG, COOKIE_CONFIG, ENTIDADES_ENVIO_FDV, PREFIXO_PLATAFORMA } from '../../packages/platform-sdk/src/index';
 import { criarTenant } from '../../packages/platform-sdk/src/pg-testes';
 import { subirApiE2e } from './apoio-api';
 
@@ -26,12 +26,15 @@ await subirApiE2e({
     outra: await outraEmpresaComLote(b.admin),
     // T-0145a: as rotas da tela por cadastro e do Ver erros (SDK), para o roteiro conferir a tela contra a API e o isolamento.
     rotasT0145a: {
+      configuracao: `${PREFIXO_PLATAFORMA}${C.configuracao}`,
       cadastros: `${PREFIXO_PLATAFORMA}${C.cadastros}`,
       log: `${PREFIXO_PLATAFORMA}${C.log}`,
       loteErros: `${PREFIXO_PLATAFORMA}${C.loteErros}`,
     },
     // T-0131: a rota do /config das ligações (`CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.ligacoes`, #989), para o roteiro conferir a tela contra a API.
     ligacoes: `${PREFIXO_PLATAFORMA}${C.ligacoes.replace(':id', tenant)}`,
+    // RD-2834: o número de linhas da tabela Cadastros vem do SDK (`ENTIDADES_ENVIO_FDV`), nunca escrito à mão no roteiro.
+    entidadesEnvioFdv: [...ENTIDADES_ENVIO_FDV],
     portal: { prefixo: PREFIXO_PLATAFORMA, cookie: COOKIE_CONFIG, csrf: CABECALHO_CSRF_CONFIG, ler: `${PREFIXO_PLATAFORMA}${C.ler.replace(':id', tenant)}`, cargaCompleta: `${PREFIXO_PLATAFORMA}${C.cargaCompleta}` },
   }),
 });
