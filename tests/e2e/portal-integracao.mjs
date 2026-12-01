@@ -123,8 +123,12 @@ async function mostraPrefixo(prefixo) {
 /** O bloco "Cadastros" (T-0145a): Registros por lote, a tabela por cadastro (legenda "Cadastros") e a barra do bloco. */
 const SEL_CADASTROS = 'section[aria-labelledby="h-cadastros-fdv"]';
 const enviados = portal.locator(SEL_CADASTROS);
-/** O cartão "Sistema do cliente → ERP" da aba Integrações da empresa: a tabela dos cadastros recebidos (Modelo e Importar). */
+/** T-0161: o bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (aba Integrações da empresa): a chave, Trocar e Revogar. */
 const recebidos = portal.locator('section[aria-labelledby="h-ligacao-entrada"]');
+/** T-0161: o bloco "Cadastros" da mesma aba: a tabela dos cadastros recebidos (legenda "Cadastros recebidos"), com Visualizar log, Importar e Modelo. */
+const cadastrosEntrada = portal.locator('section[aria-labelledby="h-cadastros-entrada"]');
+/** T-0161: as colunas da tabela Cadastros, iguais na entrada (aba da empresa) e no FDV (uma coluna por campo, regra da T-0157). */
+const COLUNAS_CADASTROS = 'Cadastro|Situação|Última carga|Registros|Com erro|Ações';
 // T-0137 (RD-2422): o reenvio de tudo saiu da tabela dos recebidos ("Carga completa") para o "Ações" dos enviados.
 const REENVIAR = 'Reenviar tudo ao FDV';
 /** Botão do diálogo de reenvio (ROTULO_CONFIRMAR_REENVIO, apps/web/src/lib/config/integracao-fdv.ts). */
@@ -284,9 +288,11 @@ async function apiLigacoes() {
  */
 async function conferirLigacoes() {
   const api = await apiLigacoes();
-  const contadores = blocoChave.locator('dl[aria-label="Contadores da ligação"]');
-  await contadores.waitFor({ timeout: 10_000 });
-  const naTela = await contadores.locator('.contador').evaluateAll((ds) => ds.map((d) => `${d.querySelector('dt')?.textContent?.trim()}=${d.querySelector('dd')?.textContent?.trim()}`));
+  // T-0161: Enviados e Aceitos entram na mesma linha da ficha da chave (Código | Último contato | Chave | Enviados | Aceitos).
+  await fichaChave.waitFor({ timeout: 10_000 });
+  const naTela = await fichaChave.locator(':scope > div').evaluateAll((ds) =>
+    ds.map((d) => `${d.querySelector('dt')?.textContent?.trim()}=${d.querySelector('dd')?.textContent?.trim()}`).filter((t) => /^(Enviados|Aceitos)=/.test(t)),
+  );
   const esperado = [`Enviados=${api.saida.contadores.enviados.toLocaleString('pt-BR')}`, `Aceitos=${api.saida.contadores.aceitos.toLocaleString('pt-BR')}`];
   exigir(naTela.join('|') === esperado.join('|'), `contadores tela × API: ${naTela.join('|')} || ${esperado.join('|')}`);
   exigir(api.saida.contadores.aceitos <= api.saida.contadores.enviados, 'API: mais Aceitos que Enviados');
@@ -423,11 +429,14 @@ function situacaoEsperada(ficha, resumo) {
 /** "dd/mm/aaaa hh:mm · n lote(s)" (fuso da empresa) ou "—" sem carga; o "n" é o da API. */
 const cargaEsperada = (r) => (r?.ultima_carga_em ? new RegExp(`^\\d{2}/\\d{2}/\\d{4},? \\d{2}:\\d{2} · ${r.lotes} ${r.lotes === 1 ? 'lote' : 'lotes'}$`) : /^—$/);
 const linhasEsperadas = (r) => (r?.ultima_carga_em ? `${r.aceitos.toLocaleString('pt-BR')} de ${r.registros.toLocaleString('pt-BR')}` : '—');
+/** T-0161: "Com erro" do cadastro = o `com_erro` da API; "—" sem carga. */
+const comErroEsperado = (r) => (r?.ultima_carga_em ? r.com_erro.toLocaleString('pt-BR') : '—');
 
 /**
- * A tabela "Cadastros" (legenda "Cadastros") contra a API: colunas Cadastro, Última carga, Situação, Linhas, Ações; uma linha por cadastro
- * da ficha (`ler`), na ordem dela; Última carga, Linhas e Situação de cada uma iguais ao `GET .../cadastros` e à regra. `fixos` fixa o
- * valor de algumas linhas pela massa (valor × regra, não só tela × API). Devolve as linhas da tela.
+ * A tabela "Cadastros" (legenda "Cadastros") contra a API: colunas Cadastro, Situação, Última carga, Registros, Com erro, Ações (T-0161,
+ * as mesmas da entrada); uma linha por cadastro da ficha (`ler`), na ordem dela; Situação, Última carga, Registros e Com erro de cada uma
+ * iguais ao `GET .../cadastros` e à regra. `fixos` fixa o valor de algumas linhas pela massa (valor × regra, não só tela × API). Devolve
+ * as linhas da tela.
  */
 async function conferirCadastros(fixos = {}) {
   const [ficha, resumo] = [await apiPortal(), await apiCadastros()];
@@ -435,13 +444,13 @@ async function conferirCadastros(fixos = {}) {
   const tabela = enviados.getByRole('table', { name: 'Cadastros', exact: true });
   await tabela.waitFor();
   const cab = await tabela.getByRole('columnheader').evaluateAll((ths) => ths.map((th) => th.textContent?.trim()));
-  exigir(cab.join('|') === 'Cadastro|Última carga|Situação|Linhas|Ações', `colunas da tabela Cadastros: ${cab.join('|')}`);
+  exigir(cab.join('|') === COLUNAS_CADASTROS, `colunas da tabela Cadastros: ${cab.join('|')}`);
   const tela = await tabela.locator('tbody tr').evaluateAll((trs) =>
     trs.map((tr) => {
       const tds = [...tr.querySelectorAll('td,th')];
       const nome = tds[0]?.cloneNode(true);
       nome?.querySelectorAll('.carga-sob-nome, .falha-sob-nome').forEach((el) => el.remove());
-      return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, carga: tds[1]?.textContent?.trim() ?? '', situacao: tds[2]?.textContent?.trim() ?? '', linhas: tds[3]?.textContent?.trim() ?? '' };
+      return { rotulo: nome?.textContent?.trim() ?? '', sob: tds[0]?.querySelector('.carga-sob-nome')?.textContent?.trim() ?? null, situacao: tds[1]?.textContent?.trim() ?? '', carga: tds[2]?.textContent?.trim() ?? '', linhas: tds[3]?.textContent?.trim() ?? '', comErro: tds[4]?.textContent?.trim() ?? '' };
     }),
   );
   exigir(tela.length === ficha.cadastros.length && tela.length === 10, `linhas da tabela Cadastros: ${tela.length}, ficha ${ficha.cadastros.length}`);
@@ -450,12 +459,13 @@ async function conferirCadastros(fixos = {}) {
     const t = tela[i];
     const r = por.get(c.entidade);
     exigir(cargaEsperada(r).test(t.carga), `${t.rotulo}: Última carga "${t.carga}" × API ${JSON.stringify(r && { em: r.ultima_carga_em, lotes: r.lotes })}`);
-    exigir(t.linhas === linhasEsperadas(r), `${t.rotulo}: Linhas "${t.linhas}" × API "${linhasEsperadas(r)}"`);
+    exigir(t.linhas === linhasEsperadas(r), `${t.rotulo}: Registros "${t.linhas}" × API "${linhasEsperadas(r)}"`);
+    exigir(t.comErro === comErroEsperado(r), `${t.rotulo}: Com erro "${t.comErro}" × API "${comErroEsperado(r)}"`);
     exigir(t.situacao === situacaoEsperada(c, r), `${t.rotulo}: Situação "${t.situacao}" × regra "${situacaoEsperada(c, r)}"`);
-    // a carga sob o nome (tela estreita) repete Última carga e Linhas; sem carga, não há
-    exigir(r?.ultima_carga_em ? t.sob === `${t.carga} · ${t.linhas} linhas` : t.sob === null, `${t.rotulo}: carga sob o nome "${t.sob}"`);
+    // T-0161: cada campo na sua coluna; a carga não se repete sob o nome (no celular o Cadastro fica fixo e a tabela rola)
+    exigir(t.sob === null, `${t.rotulo}: carga sob o nome "${t.sob}" (T-0161: uma coluna por campo)`);
     const f = fixos[t.rotulo];
-    if (f) exigir(t.situacao === f.situacao && t.linhas === f.linhas && t.carga.endsWith(` · ${f.lotes}`), `${t.rotulo} × massa: ${JSON.stringify(t)} || ${JSON.stringify(f)}`);
+    if (f) exigir(t.situacao === f.situacao && t.linhas === f.linhas && t.carga.endsWith(` · ${f.lotes}`) && (f.comErro === undefined || t.comErro === f.comErro), `${t.rotulo} × massa: ${JSON.stringify(t)} || ${JSON.stringify(f)}`);
   });
   exigir(rotasDaApi().some((l) => l === `GET ${R.cadastros} 200`), 'a tela não chamou o GET dos cadastros na API');
   return tela;
@@ -584,11 +594,17 @@ try {
     await portal.getByRole('row').filter({ hasText: dados.empresa.nome }).first().waitFor();
   });
 
-  await passo('(b0) abre a empresa pela lista e a aba Integrações: só "Sistema do cliente → ERP"; nada do FDV (nem cartão, chave, cadastros enviados ou envios ao FDV)', async () => {
+  await passo('(b0) abre a empresa pela lista e a aba Integrações: só "Sistema do cliente → ERP" (T-0161: blocos "Chave da API e status" e "Cadastros", sem a tabela de envios nem Atualizar solto); nada do FDV (nem cartão, chave, cadastros enviados ou envios ao FDV)', async () => {
     await portal.getByRole('row').filter({ hasText: dados.empresa.nome }).getByRole('link').click();
     await portal.getByRole('heading', { level: 1, name: dados.empresa.nome }).waitFor();
     await abrirAba('Integrações', 'integracao');
-    await recebidos.getByRole('heading', { name: /^Sistema do cliente\s+para o\s+ERP$/ }).waitFor();
+    await recebidos.getByRole('heading', { level: 2, name: TITULO_CHAVE, exact: true }).waitFor();
+    await cadastrosEntrada.getByRole('heading', { level: 2, name: 'Cadastros', exact: true }).waitFor();
+    await cadastrosEntrada.getByRole('table', { name: 'Cadastros recebidos', exact: true }).waitFor();
+    const blocos = await portal.locator('main h2').allTextContents(); // textContent: o innerText vem em caixa alta (CSS)
+    exigir(blocos.map((t) => t.trim()).join('|') === `${TITULO_CHAVE}|Cadastros`, `blocos da aba Integrações: ${blocos.join('|')}`);
+    exigir(!/Envios do sistema do cliente ao ERP/.test(await portal.locator('main').innerText()), 'a tabela "Envios do sistema do cliente ao ERP" voltou (T-0161)');
+    exigir((await portal.locator('main').getByRole('button', { name: 'Atualizar', exact: true }).count()) === 0, 'o botão Atualizar solto voltou à aba Integrações (T-0161)');
     exigir((await enviados.count()) === 0, 'a aba Integrações da empresa mostra o cartão "ERP → Macuxi FDV"');
     exigir((await formChave.count()) + (await fichaChave.count()) === 0, 'a aba Integrações da empresa mostra a chave do Macuxi FDV');
     exigir((await portal.locator('section[aria-labelledby="h-envios-saida"]').count()) === 0, 'a aba Integrações da empresa mostra "Envios ao Macuxi FDV"');
@@ -687,7 +703,7 @@ try {
     await portal.reload();
     await abrirFdv();
     // Desligados: a Situação é "Desligado" mesmo com carga; Produtos = só o P2 na janela (47 aceitos de 50); Clientes = C0 + C1 (48 de 50).
-    await conferirCadastros({ Produtos: { situacao: 'Desligado', linhas: '47 de 50', lotes: '1 lote' }, [ROTULO_CLIENTE]: { situacao: 'Desligado', linhas: '48 de 50', lotes: '2 lotes' } });
+    await conferirCadastros({ Produtos: { situacao: 'Desligado', linhas: '47 de 50', lotes: '1 lote', comErro: '3' }, [ROTULO_CLIENTE]: { situacao: 'Desligado', linhas: '48 de 50', lotes: '2 lotes', comErro: '2' } });
     await conferirLigacoes();
     // Isolamento (ADR 0013): o "Ver erros" de um lote da outra empresa, pedido pela empresa do e2e, é 404 sem dizer se existe; pela
     // própria empresa ele abre (a rota funciona, então o 404 é o isolamento e não a rota quebrada).
@@ -714,17 +730,32 @@ try {
   });
 
   await passo('(d1b) T-0137: o bloco do cliente fica sem "Carga completa" e sem Registros; "Reenviar tudo ao FDV" de Produtos (ligado) pede confirmação e chega à rota do contrato', async () => {
-    // Sistema do cliente → ERP, na aba Integrações da empresa: Cadastro, Situação, Com erro e Ações à vista ("Última carga" sobe para sob o nome, por CSS).
+    // Sistema do cliente → ERP, na aba Integrações da empresa (T-0161): o bloco "Cadastros" com uma coluna por campo, as mesmas do FDV,
+    // todas à vista; no celular (390) nenhuma some: a tabela rola com o Cadastro fixo à esquerda.
     await portal.goto(`${BASE}${URL_EMPRESA}?aba=integracao`);
-    await recebidos.waitFor();
-    const visiveis = await recebidos.getByRole('columnheader').evaluateAll((ths) => ths.filter((th) => th.offsetParent !== null).map((th) => th.textContent?.trim()));
-    exigir(visiveis.join('|') === 'Cadastro|Situação|Com erro|Ações', `colunas à vista do bloco do cliente: ${visiveis.join('|')}`);
-    exigir((await recebidos.getByRole('columnheader', { name: 'Registros', exact: true }).count()) === 0, 'o bloco do cliente tem a coluna Registros');
-    exigir(!/Carga completa|Reenviar/.test(await recebidos.innerText()), 'o bloco do cliente mostra "Carga completa" ou "Reenviar"');
-    // Produtos está ligado (d1): o "Ações de Produtos" do bloco do cliente traz só Importar e Modelo (T-0099: um botão por linha).
-    await itemDoMenu(ROTULO, 'Importar', recebidos);
+    const tabelaEntrada = cadastrosEntrada.getByRole('table', { name: 'Cadastros recebidos', exact: true });
+    await tabelaEntrada.waitFor();
+    const visiveis = () => tabelaEntrada.getByRole('columnheader').evaluateAll((ths) => ths.filter((th) => th.offsetParent !== null).map((th) => th.textContent?.trim()));
+    exigir((await visiveis()).join('|') === COLUNAS_CADASTROS, `colunas à vista do bloco do cliente: ${(await visiveis()).join('|')}`);
+    try {
+      await portal.setViewportSize({ width: 390, height: 844 });
+      await tabelaEntrada.locator('tbody tr').first().waitFor();
+      exigir((await visiveis()).join('|') === COLUNAS_CADASTROS, `colunas do bloco do cliente em 390: ${(await visiveis()).join('|')}`);
+      const fixa = await tabelaEntrada.evaluate((t) => {
+        const th = t.querySelector('thead th');
+        const td = t.querySelector('tbody td, tbody th');
+        const caixa = t.closest('.tabela-rolavel');
+        return { th: th && getComputedStyle(th).position, td: td && getComputedStyle(td).position, rola: caixa ? caixa.scrollWidth > caixa.clientWidth : false };
+      });
+      exigir(fixa.th === 'sticky' && fixa.td === 'sticky' && fixa.rola, `tabela do bloco do cliente em 390 (Cadastro fixo e rolagem): ${JSON.stringify(fixa)}`);
+    } finally {
+      await portal.setViewportSize(opcoes.viewport);
+    }
+    exigir(!/Carga completa|Reenviar/.test(await cadastrosEntrada.innerText()), 'o bloco do cliente mostra "Carga completa" ou "Reenviar"');
+    // Produtos está ligado (d1): o "Ações de Produtos" do bloco do cliente traz "Visualizar log" (1º, T-0161), Importar e Modelo (T-0099: um botão por linha).
+    await itemDoMenu(ROTULO, 'Importar', cadastrosEntrada);
     const doCliente = (await menuAberto(ROTULO).getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
-    exigir(doCliente.join('|') === 'Importar|Modelo', `menu de Produtos no bloco do cliente: ${doCliente.join('|')}`);
+    exigir(doCliente.join('|') === 'Visualizar log|Importar|Modelo', `menu de Produtos no bloco do cliente: ${doCliente.join('|')}`);
     await fecharMenu(portal);
     // ERP → Macuxi FDV (Integrações > Macuxi FDV > Integração): o "Ações de Produtos" traz o reenvio habilitado (Produtos ligado, sem lote em voo).
     await abrirFdv();
@@ -760,9 +791,9 @@ try {
   await passo('(d1d) T-0145a: "Visualizar log" é o 1º item do Ações; o log de Produtos e o de Clientes têm os lotes da API e da massa, "Ver erros" só no lote com erro, que troca a mesma janela para Registro · Campo · Erro (documento mascarado) e volta ao log', async () => {
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' } });
+    await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote', comErro: '3' } });
     // MC-0219: o "Com erro" do cadastro e o do log são o mesmo selo de erro (classe e cor); o com_erro > 0 do log, no vermelho do erro.
-    const seloCadastro = await estiloDoSelo(enviados.getByRole('table', { name: 'Cadastros', exact: true }).locator('tbody tr').filter({ hasText: ROTULO }).first(), 2);
+    const seloCadastro = await estiloDoSelo(enviados.getByRole('table', { name: 'Cadastros', exact: true }).locator('tbody tr').filter({ hasText: ROTULO }).first(), 1);
     let { janela } = await conferirLog(ROTULO, ENTIDADE, [
       { lote: 'P2', registros: 50, comErro: 3 },
       { lote: 'P1', registros: 120, comErro: 0 },
@@ -800,7 +831,7 @@ try {
     await abrirFdv();
     await ligarOuDesligar('Ligar', 'Em dia', 'Vendedores');
     await ligarOuDesligar('Ligar', 'Enviando…', 'Estoque');
-    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote' } });
+    const quatro = await conferirCadastros({ Produtos: { situacao: 'Com erro', linhas: '47 de 50', lotes: '1 lote', comErro: '3' }, Vendedores: { situacao: 'Em dia', linhas: '8 de 8', lotes: '1 lote', comErro: '0' } });
     for (const s of ['Em dia', 'Com erro', 'Enviando…', 'Desligado']) exigir(quatro.some((t) => t.situacao === s), `a tela do print não tem nenhum cadastro "${s}"`);
     const defeitos = [];
     const conferir = async (onde) => {
@@ -853,7 +884,7 @@ try {
     await noBanco(`UPDATE integracao_fdv.lote_erro SET resolvido_em = now(), resolvido_no_lote_envio_id = $2 WHERE lote_envio_id = $1`, [LOTES.P2, await gravarLote('P3', 'produto', 0, 10, 0)]);
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '10 de 10', lotes: '1 lote' } });
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '10 de 10', lotes: '1 lote', comErro: '0' } });
     await gravarLote('P4', 'produto', 0, 5, 0, 'enviando');
     await portal.reload();
     await abrirFdv();
@@ -865,7 +896,7 @@ try {
     );
     await portal.reload();
     await abrirFdv();
-    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '15 de 15', lotes: '2 lotes' } });
+    await conferirCadastros({ Produtos: { situacao: 'Em dia', linhas: '15 de 15', lotes: '2 lotes', comErro: '0' } });
   });
 
   await passo('(e1) administrador entra no BKO; Integração FDV mostra Produtos Ligado, igual ao portal e à API, sem chave nem escrita', async () => {

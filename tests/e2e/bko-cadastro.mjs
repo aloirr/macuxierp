@@ -6,7 +6,7 @@
  * globalmente (require('playwright'), Chromium já instalado; sem `playwright install`, sem trace).
  *
  * v0.3.28: o login fica na raiz ("/" sem sessão, #886); o menu de Cadastros tem só as telas prontas. v0.3.32 (T-0123, lote A):
- * Estoque e Tabelas oficiais (NCM, CEST, CFOP e Municípios do IBGE) entram no menu, só leitura, com a lista, a busca e os filtros
+ * Estoque e Tabelas oficiais (hoje Parâmetros > Códigos fiscais, T-0160: NCM, CEST, CFOP e Municípios do IBGE) entram no menu, só leitura, com a lista, a busca e os filtros
  * (UF no IBGE) provados contra a API real. Lote B: Condições de pagamento (lista, nova e edição com as parcelas "30/60/90") também
  * entra (a Equipe e carteira do lote B saiu na T-0151); nenhum item do cadastros fica oculto. A lista de Usuários mostra só os usuários do tenant, com o botão "Ações" em cada linha. Colunas, filtros, CSV e custo por perfil das listas
  * estão provados contra a API em tests/integracao/web/listas-bko.db.test.ts; aqui fica o que a tela mostra de cada tenant:
@@ -43,14 +43,21 @@ const VEND_A = usuario('loja-a', 'vendedor');
 const ADM_B = usuario('loja-b', 'administrador');
 const EMPRESA_A = dados.empresas.A.nome;
 const EMPRESA_B = dados.empresas.B.nome;
-/** Ordem do manifesto do cadastros (`web.menus`), sem os ocultos. */
-/** T-0151 (#1210): o menu do cadastros, já sem "Equipe e carteira". */
-const MENU_CADASTROS = ['Clientes', 'Produtos', 'Tabelas de preço', 'Estoque', 'Condições de pagamento', 'Filiais', 'Tabelas oficiais'];
+/**
+ * T-0151 (#1210): o menu do cadastros, já sem "Equipe e carteira". T-0160 (TST-0013 e TST-0014): em ordem alfabética pt-BR e sem
+ * "Tabelas oficiais", que virou "Códigos fiscais" dentro de Parâmetros (`CODIGOS_FISCAIS`).
+ */
+const MENU_CADASTROS = ['Clientes', 'Condições de pagamento', 'Estoque', 'Filiais', 'Produtos', 'Tabelas de preço'];
+/** T-0160 (TST-0013): o collator do menu (Intl pt-BR, sem peso de acento e caixa), escrito aqui e não copiado de apps/web. */
+const ALFABETICA = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+const emOrdem = (l) => l.every((x, i) => i === 0 || ALFABETICA.compare(l[i - 1], x) <= 0);
+/** T-0160 (TST-0014): "Tabelas oficiais" virou "Códigos fiscais", em Parâmetros; a rota antiga redireciona (308). */
+const CODIGOS_FISCAIS = { rotulo: 'Códigos fiscais', grupo: 'Parâmetros', rota: '/parametros/codigos-fiscais', antiga: '/cadastros/oficiais' };
 /** T-0151: o item que saiu do menu e a rota dele, que não abre mais a equipe. */
 const EQUIPE = 'Equipe e carteira';
 const ROTA_EQUIPE = '/cadastros/equipe';
-/** Itens cujo título da página é o próprio rótulo do menu (Tabelas oficiais abre na seção NCM, passo próprio). */
-const LISTAS_DO_MENU = MENU_CADASTROS.filter((r) => r !== 'Tabelas oficiais');
+/** Itens cujo título da página é o próprio rótulo do menu (os Códigos fiscais, em Parâmetros, têm passo próprio). */
+const LISTAS_DO_MENU = MENU_CADASTROS;
 /** Decisão do PO (v0.3.28): sem tela pronta, fora do menu. Na T-0123 (lotes A e B) todos os itens do cadastros ganharam tela. */
 const OCULTOS_CADASTROS = [];
 /** Massa do api-real.ts: saldo de 1.250 UN do produto "Refrigerante 2L" na Matriz Manaus do tenant A. */
@@ -113,35 +120,50 @@ async function filtrar(chave, valor) {
 }
 /** Valor da opção do seletor pelo rótulo (filial pelo nome, sem UUID escrito no teste). */
 const valorDaOpcao = async (chave, rotulo) => (await campoFiltro(chave).locator('option', { hasText: rotulo }).getAttribute('value')) ?? '';
-/** Abre a seção pela aba (navegação "Seções": a 1ª seção das Tabelas oficiais é o NCM, não o nome do menu) e espera o título e as linhas. */
+/**
+ * Abre a seção dos Códigos fiscais pela aba (navegação "Seções": NCM, CEST, CFOP, Municípios (IBGE)) e espera a aba marcada, o título
+ * da página ("Códigos fiscais" em todas as seções, T-0160) e as linhas.
+ */
 async function abrirSecao(titulo, caminho) {
-  await p.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: titulo, exact: true }).click();
+  const aba = p.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: titulo, exact: true });
+  await aba.click();
   await p.waitForURL((u) => new URL(u).pathname === caminho);
-  await p.getByRole('heading', { level: 1, name: titulo }).waitFor();
+  await p.getByRole('heading', { level: 1, name: CODIGOS_FISCAIS.rotulo, exact: true }).waitFor();
+  await p.waitForFunction(([t]) => [...document.querySelectorAll('nav[aria-label="Seções"] a[aria-current="page"]')].some((a) => a.textContent?.trim() === t), [titulo]);
   await p.locator('main tbody tr').first().waitFor();
 }
 /** Linha da lista que contém o texto (a lista volta da API real a cada navegação). */
 const linhaCom = (texto) => p.locator('main tbody tr', { hasText: texto });
 /** Texto visível da linha, com as células separadas por espaço. */
 const textoDaLinha = async (texto) => (await linhaCom(texto).first().innerText()).replace(/\s+/g, ' ').trim();
-/** T-0150: a PA1 da massa (tabela de preço com itens de produtos fora dos 200 primeiros da lista) e o rótulo "código · descrição". */
+/**
+ * T-0150: a PA1 da massa (tabela de preço com itens de produtos fora dos 200 primeiros da lista) e o rótulo "código · descrição" das
+ * opções da busca. T-0157: na grade e no pedido o código tem coluna própria e o campo escolhido mostra só a descrição.
+ */
 const PRECOS = dados.precos;
 const rotuloProduto = (x) => `${x.codigo} · ${x.descricao}`;
 /** Centavos no texto da grade ("12,50"); os preços da massa ficam abaixo de R$ 1.000, sem milhar. */
 const reais = (c) => (c / 100).toFixed(2).replace('.', ',');
 const comboProduto = (n) => p.getByRole('combobox', { name: `Produto, linha ${n}`, exact: true });
+/** T-0155: os itens de preço ficam na própria página da tabela; a rota antiga `.../itens` só redireciona para ela. */
+const ROTA_PA1 = () => `/cadastros/tabelas-preco/${PRECOS.tabela.id}`;
 async function abrirItensPa1() {
-  await p.goto(`${BASE}/cadastros/tabelas-preco/${PRECOS.tabela.id}/itens`);
+  await p.goto(`${BASE}${ROTA_PA1()}/itens`);
+  await p.waitForURL((u) => new URL(u).pathname === ROTA_PA1());
   await comboProduto(1).waitFor();
   await p.waitForLoadState('networkidle').catch(() => undefined);
+  exigir((await p.getByRole('link', { name: 'Itens de preço', exact: true }).count()) + (await p.getByRole('button', { name: 'Itens de preço', exact: true }).count()) === 0, 'o botão "Itens de preço" voltou (T-0155)');
 }
-/** Linhas da grade de preços: filial (texto da opção escolhida), produto (texto do combobox) e preço (texto do campo). */
+/** Linhas da grade de preços: filial (texto da opção escolhida), código (coluna própria, T-0157), produto (texto do combobox) e preço. */
 const linhasDaGrade = () =>
   p.locator('main tbody tr').evaluateAll((trs) =>
     trs.map((tr) => {
       const sel = tr.querySelector('select');
+      const ths = [...(tr.closest('table')?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim());
+      const iCodigo = ths.indexOf('Código');
       return {
         filial: sel ? (sel.selectedOptions[0]?.textContent ?? '').trim() : '',
+        codigo: iCodigo >= 0 ? (tr.children[iCodigo]?.textContent ?? '').trim() : null,
         produto: tr.querySelector('input[role="combobox"]')?.value ?? '',
         preco: tr.querySelector('input[aria-label^="Preço em reais"]')?.value ?? '',
       };
@@ -158,8 +180,11 @@ async function semUuidNaTela(onde) {
   const comUuid = valores.filter((v) => UUID.test(v));
   exigir(comUuid.length === 0, `${onde}: campo mostrando UUID: ${JSON.stringify(comUuid)}`);
 }
-/** Busca no combobox e escolhe pelo teclado (seta + Enter) a opção com o rótulo esperado; o campo passa a mostrar o rótulo. */
-async function escolherNaBusca(campo, texto, rotulo) {
+/**
+ * Busca no combobox e escolhe pelo teclado (seta + Enter) a opção com o rótulo esperado; o campo passa a mostrar o rótulo, ou
+ * `mostradoEsperado` quando a tela mostra outro texto (T-0157: o código em coluna própria e só a descrição no campo).
+ */
+async function escolherNaBusca(campo, texto, rotulo, mostradoEsperado = rotulo) {
   await campo.click();
   await campo.fill(texto);
   const lista = p.locator(`[id="${await campo.getAttribute('aria-controls')}"]`);
@@ -173,7 +198,7 @@ async function escolherNaBusca(campo, texto, rotulo) {
   await campo.press('Enter');
   await lista.waitFor({ state: 'detached' });
   const mostrado = await campo.inputValue();
-  exigir(typeof rotulo === 'string' ? mostrado === rotulo : rotulo.test(mostrado), `depois de escolher, o campo mostra "${mostrado}"`);
+  exigir(typeof mostradoEsperado === 'string' ? mostrado === mostradoEsperado : mostradoEsperado.test(mostrado), `depois de escolher, o campo mostra "${mostrado}"`);
 }
 let tokenApi = null;
 /** GET na API real com o administrador de A (confere o que a tela gravou, sem dublê). */
@@ -283,6 +308,13 @@ try {
     await abrirGrupo('Cadastros');
     const itens = (await nav().getByRole('region', { name: 'Cadastros' }).getByRole('link').allTextContents()).map((s) => s.trim());
     exigir(JSON.stringify(itens) === JSON.stringify(MENU_CADASTROS), `itens: ${JSON.stringify(itens)}`);
+    exigir(emOrdem(itens), `itens de Cadastros fora da ordem alfabética: ${JSON.stringify(itens)}`);
+    // T-0160 (TST-0013): os grupos também em ordem alfabética, com o "Início" fixo acima deles; Códigos fiscais em Parâmetros.
+    const grupos = (await nav().locator('h2').allTextContents()).map((s) => s.replace(/[›⌄]/g, '').trim());
+    exigir(grupos.length >= 4 && emOrdem(grupos), `grupos do menu fora da ordem alfabética: ${JSON.stringify(grupos)}`);
+    exigir(['Cadastros', 'Faturamento', 'Vendas', CODIGOS_FISCAIS.grupo].every((g) => grupos.includes(g)), `grupos do menu de A: ${JSON.stringify(grupos)}`);
+    exigir(!itens.includes('Tabelas oficiais') && !itens.includes(CODIGOS_FISCAIS.rotulo), `Códigos fiscais (ex-Tabelas oficiais) ainda em Cadastros: ${JSON.stringify(itens)}`);
+    exigir((await nav().locator(`a[href="${CODIGOS_FISCAIS.rota}"]`).allTextContents()).map((s) => s.trim()).join('|') === CODIGOS_FISCAIS.rotulo, 'o menu sem o item "Códigos fiscais"');
     exigir(!itens.includes(EQUIPE), `"${EQUIPE}" ainda no menu (T-0151)`);
     for (const oculto of OCULTOS_CADASTROS) exigir(!itens.includes(oculto), `item sem tela no menu: ${oculto}`);
     const menu = (await nav().textContent()) ?? '';
@@ -343,40 +375,35 @@ try {
     exigir(linhas.length === 2 && linhas.some((l) => l.includes(PRODUTO_ESTOQUE)) && linhas.some((l) => l.includes(PRECOS.estoque.descricao)), `filtro da Matriz: ${JSON.stringify(linhas)}`);
   });
 
-  await passo('tenant A: Estoque, o filtro Produto é busca (T-0150): 1 caractere não sugere, a escolha filtra na API pelo produto_id, recarregar mostra o nome e apagar tira o filtro', async () => {
-    const campo = p.locator('main form[role="search"]').getByRole('combobox', { name: 'Produto', exact: true });
-    await campo.waitFor();
-    exigir((await campoFiltro('produto_id').getAttribute('type')) === 'hidden', 'o filtro de produto não leva o valor no campo oculto produto_id');
-    exigir((await p.locator('main form[role="search"] select[name="produto_id"]').count()) === 0, 'o filtro de produto ainda é um <select>');
-    await escolherNaBusca(campo, PRECOS.estoque.codigo, rotuloProduto(PRECOS.estoque));
-    await p.waitForURL((u) => new URL(u).searchParams.get('produto_id') === PRECOS.estoque.id);
-    await p.waitForLoadState('networkidle').catch(() => undefined);
-    await p.locator('main tbody tr').filter({ hasText: PRECOS.estoque.descricao }).first().waitFor();
-    let linhas = await linhasDaLista();
-    exigir(linhas.length === 1 && linhas[0].includes(PRECOS.estoque.descricao) && !linhas[0].includes(PRODUTO_ESTOQUE), `filtro do produto ${PRECOS.estoque.codigo}: ${JSON.stringify(linhas)}`);
-    exigir(new URL(p.url()).searchParams.get('filial_id') !== null, 'a escolha do produto perdeu o filtro da filial');
-    await p.reload();
-    await campo.waitFor();
-    await p.waitForFunction(() => document.querySelector('main form[role="search"] input[role="combobox"]')?.value !== '', null, { timeout: 30_000 }).catch(() => undefined);
-    const texto = await campo.inputValue();
-    exigir(texto === rotuloProduto(PRECOS.estoque), `depois de recarregar o filtro mostra "${texto}"`);
-    await campo.fill('');
-    await p.waitForURL((u) => !new URL(u).searchParams.has('produto_id'));
-    await p.waitForLoadState('networkidle').catch(() => undefined);
+  await passo('tenant A: Estoque enxuto (T-0155): sem campo Produto na tela, a busca "Buscar produto ou filial" acha o produto pelo código na API; o produto_id da URL segue filtrando e a coluna Produto mostra o nome', async () => {
+    await p.goto(`${BASE}/cadastros/estoque`);
     await p.locator('main tbody tr').nth(1).waitFor();
+    const busca = p.locator('main form[role="search"]');
+    exigir((await busca.getByRole('combobox', { name: 'Produto', exact: true }).count()) === 0 && (await busca.locator('select[name="produto_id"]').count()) === 0, 'o filtro Produto voltou à linha de filtros do Estoque (T-0155: a busca o cobre)');
+    exigir((await busca.getByPlaceholder('Buscar produto ou filial', { exact: true }).count()) === 1, 'sem o campo "Buscar produto ou filial"');
+    await filtrar('busca', PRECOS.estoque.codigo);
+    let linhas = await linhasDaLista();
+    exigir(linhas.length === 1 && linhas[0].includes(PRECOS.estoque.descricao) && !linhas[0].includes(PRODUTO_ESTOQUE), `busca pelo código ${PRECOS.estoque.codigo}: ${JSON.stringify(linhas)}`);
+    await filtrar('busca', '');
+    // o link por produto (?produto_id=) continua valendo, sem campo na tela; a coluna mostra o nome, nunca o UUID
+    await p.goto(`${BASE}/cadastros/estoque?produto_id=${PRECOS.estoque.id}`);
+    await p.locator('main tbody tr').filter({ hasText: PRECOS.estoque.descricao }).first().waitFor();
     linhas = await linhasDaLista();
-    exigir(linhas.length === 2, `sem o filtro de produto: ${JSON.stringify(linhas)}`);
+    exigir(linhas.length === 1 && linhas[0].includes(PRECOS.estoque.descricao) && !UUID.test(linhas[0]), `filtro pelo produto_id da URL: ${JSON.stringify(linhas)}`);
+    await semUuidNaTela('Estoque filtrado pelo produto');
+    await p.goto(`${BASE}/cadastros/estoque`);
+    await p.locator('main tbody tr').nth(1).waitFor();
+    exigir((await linhasDaLista()).length === 2, `sem o filtro de produto: ${JSON.stringify(await linhasDaLista())}`);
   });
 
-  await passo(`tenant A: Itens de preço da PA1 (T-0150), base com mais de 250 produtos: cada linha mostra "código · descrição" do próprio produto (o inativado também), nenhum UUID`, async () => {
+  await passo(`tenant A: Itens de preço da PA1 (T-0150, T-0155 e T-0157), na página da tabela, base com mais de 250 produtos: cada linha mostra o código (coluna própria) e a descrição do próprio produto (o inativado também), nenhum UUID`, async () => {
     await abrirItensPa1();
     const linhas = await linhasDaGrade();
     exigir(linhas.length === PRECOS.itens.length, `esperava ${PRECOS.itens.length} linhas: ${JSON.stringify(linhas)}`);
     for (const item of PRECOS.itens) {
       const l = linhas.find((x) => x.preco === reais(item.preco_centavos));
       exigir(l, `sem a linha do preço ${reais(item.preco_centavos)}: ${JSON.stringify(linhas)}`);
-      const esperado = rotuloProduto(item);
-      exigir(l.produto === esperado, `linha de ${reais(item.preco_centavos)}: Produto "${l.produto}", esperado "${esperado}"`);
+      exigir(l.codigo === item.codigo && l.produto === item.descricao, `linha de ${reais(item.preco_centavos)}: Código "${l.codigo}", Produto "${l.produto}", esperado "${item.codigo}", "${item.descricao}"`);
       exigir(l.filial.startsWith('Matriz Manaus'), `linha de ${reais(item.preco_centavos)}: Filial "${l.filial}"`);
     }
     await semUuidNaTela('Itens de preço da PA1');
@@ -431,42 +458,62 @@ try {
     await campo.press('ArrowDown');
     await campo.press('Enter');
     await lista.waitFor({ state: 'detached' });
-    exigir((await campo.inputValue()) === rotuloProduto(PRECOS.troca), `depois do Enter o campo mostra "${await campo.inputValue()}"`);
-    exigir(new URL(p.url()).pathname.endsWith('/itens'), `o Enter enviou o formulário ou saiu da página: ${p.url()}`);
+    exigir((await campo.inputValue()) === PRECOS.troca.descricao, `depois do Enter o campo mostra "${await campo.inputValue()}"`);
+    exigir((await linhasDaGrade())[0].codigo === PRECOS.troca.codigo, `depois do Enter a coluna Código da linha 1 mostra "${(await linhasDaGrade())[0].codigo}"`);
+    exigir(new URL(p.url()).pathname === ROTA_PA1(), `o Enter enviou o formulário ou saiu da página: ${p.url()}`);
     await p.getByRole('button', { name: 'Salvar itens', exact: true }).click();
-    await p.locator('main [data-resultado-acao="sucesso"]').waitFor({ timeout: 30_000 }).catch(async () => {
-      throw new Error(`Salvar sem sucesso: ${((await p.locator('main').innerText()) ?? '').replace(/\s+/g, ' ').slice(-300)}`);
-    });
+    // Decisão 36 A: o retorno aparece logo abaixo do botão e não some sozinho. Conferido no fim, depois da API, para o defeito do
+    // retorno não esconder se a gravação em si funcionou.
+    const retorno = await p.locator('main [data-resultado-acao="sucesso"]').waitFor({ timeout: 15_000 }).then(() => null, async () => ((await p.locator('main').innerText()) ?? '').replace(/\s+/g, ' ').slice(-200));
+    if (retorno !== null) await p.waitForLoadState('networkidle').catch(() => undefined);
     const itens = (await getApi(`/v1/cadastros/tabelas-preco/${PRECOS.tabela.id}/itens?limite=100`)).itens;
     const gravado = itens.find((i) => i.produto_id === PRECOS.troca.id);
     exigir(gravado && gravado.preco_centavos === antes.preco_centavos, `a API não tem o item do produto ${PRECOS.troca.codigo} com ${l1.preco}: ${JSON.stringify(itens.map((i) => [i.produto_id === PRECOS.troca.id ? 'TROCA' : '', i.preco_centavos]))}`);
     await p.reload();
     await comboProduto(1).waitFor();
     const depois = await linhasDaGrade();
-    exigir(depois.some((x) => x.produto === rotuloProduto(PRECOS.troca) && x.preco === l1.preco), `depois de recarregar, sem a linha de ${PRECOS.troca.codigo}: ${JSON.stringify(depois)}`);
+    exigir(depois.some((x) => x.codigo === PRECOS.troca.codigo && x.produto === PRECOS.troca.descricao && x.preco === l1.preco), `depois de recarregar, sem a linha de ${PRECOS.troca.codigo}: ${JSON.stringify(depois)}`);
     await semUuidNaTela('Itens de preço da PA1 depois de salvar');
+    exigir(retorno === null, `"Salvar itens" gravou (API e recarga conferem), mas a tela não mostrou o retorno de sucesso ("N item(ns) enviado(s)", decisão 36 A) em 15 s: ${retorno}`);
   });
 
-  await passo('tenant A: Novo pedido (T-0150), Cliente e Produto do item são busca: a escolha mostra "código · descrição" / razão social, nunca UUID', async () => {
+  await passo('tenant A: Novo pedido (T-0150, T-0157), Cliente e Produto do item são busca: as opções mostram "código · descrição"; escolhido, o código vai à coluna Código e o campo mostra a descrição / razão social, nunca UUID', async () => {
     await p.goto(`${BASE}/pedido/pedidos/novo`);
     const cliente = p.getByRole('combobox', { name: 'Cliente', exact: true });
     await cliente.waitFor();
     exigir((await p.locator('main select#campo-cliente_id').count()) === 0, 'Cliente ainda é um <select>');
-    await escolherNaBusca(cliente, 'Mercado Sol', /^Mercado Sol Ltda/);
+    // As sugestões mostram o nome como gravado ("Mercado Sol Ltda"), no tamanho do texto: nada de caixa alta nem letra miúda herdada
+    // do rótulo do campo (o `.grade-12 > .campo > span` do pedido.css casa também com o `span.seletor-busca`).
+    await cliente.click();
+    await cliente.fill('Mercado Sol');
+    const sugestao = p.locator(`[id="${await cliente.getAttribute('aria-controls')}"]`).getByRole('option').first();
+    await sugestao.waitFor();
+    const estilo = await sugestao.evaluate((el) => { const s = getComputedStyle(el); return { caixa: s.textTransform, tamanho: s.fontSize, texto: el.textContent?.trim() }; });
+    await cliente.fill('');
+    // /i: o innerText da opção sai em caixa alta (CSS, conferido no fim); o valor do campo, não
+    await escolherNaBusca(cliente, 'Mercado Sol', /^Mercado Sol Ltda/i, /^Mercado Sol Ltda/);
     exigir(/^Mercado Sol Ltda/.test(await cliente.inputValue()), `Cliente escolhido: "${await cliente.inputValue()}"`);
     const produto = p.getByRole('combobox', { name: /^Produto do item/ }).first();
     await produto.waitFor();
-    await escolherNaBusca(produto, PRECOS.itens[1].codigo, rotuloProduto(PRECOS.itens[1]));
-    exigir((await produto.inputValue()) === rotuloProduto(PRECOS.itens[1]), `Produto do item: "${await produto.inputValue()}"`);
+    await escolherNaBusca(produto, PRECOS.itens[1].codigo, rotuloProduto(PRECOS.itens[1]), PRECOS.itens[1].descricao);
+    exigir((await produto.inputValue()) === PRECOS.itens[1].descricao, `Produto do item: "${await produto.inputValue()}"`);
+    const codigo = ((await p.locator('main .item-pedido:not(.item-cabeca) [data-rotulo="Código"]').first().textContent()) ?? '').trim();
+    exigir(codigo === PRECOS.itens[1].codigo, `coluna Código do item 1: "${codigo}"`);
     await semUuidNaTela('Novo pedido');
+    exigir(estilo.caixa === 'none', `as sugestões do Cliente saem com text-transform "${estilo.caixa}" (tamanho ${estilo.tamanho}): "${estilo.texto}" aparece em caixa alta na tela`);
   });
 
-  await passo('tenant A: Tabelas oficiais (T-0123) abre no NCM vigente; a busca pelo código acha 2202.10.00; só leitura', async () => {
-    await abrirGrupo('Cadastros');
-    await nav().getByRole('link', { name: 'Tabelas oficiais', exact: true }).click();
-    await p.waitForURL((u) => new URL(u).pathname === '/cadastros/oficiais');
-    await p.getByRole('heading', { level: 1, name: 'NCM' }).waitFor();
+  await passo('tenant A: Parâmetros > Códigos fiscais (T-0123, T-0160) abre no NCM vigente, com a trilha Parâmetros › Códigos fiscais e a linha "Somente leitura"; a busca pelo código acha 2202.10.00; só leitura', async () => {
+    await abrirGrupo(CODIGOS_FISCAIS.grupo);
+    await nav().getByRole('link', { name: CODIGOS_FISCAIS.rotulo, exact: true }).click();
+    await p.waitForURL((u) => new URL(u).pathname === CODIGOS_FISCAIS.rota);
+    await p.getByRole('heading', { level: 1, name: CODIGOS_FISCAIS.rotulo, exact: true }).waitFor();
     await p.locator('main tbody tr').first().waitFor();
+    const ativa = (await p.getByRole('navigation', { name: 'Seções' }).locator('a[aria-current="page"]').allTextContents()).map((t) => t.trim());
+    exigir(ativa.join('|') === 'NCM', `seção aberta: ${ativa.join('|')}`);
+    const niveis = (await niveisDaTrilha()).map((n) => n.rotulo);
+    exigir(niveis.join('|') === `${CODIGOS_FISCAIS.grupo}|${CODIGOS_FISCAIS.rotulo}`, `trilha: ${niveis.join(' › ')}`);
+    exigir(/Somente leitura · Fonte: Siscomex/.test(await textoMain()), 'sem a linha "Somente leitura · Fonte: Siscomex" abaixo do título (T-0160)');
     exigir((await linhasDaLista()).length > 1, 'NCM sem linhas (carga oficial)');
     exigir(!/Novo|Exportar CSV/.test(await textoMain()), 'tabela oficial com botão de escrita ou CSV');
     await print(p, '04d-oficiais-ncm.png');
@@ -475,10 +522,11 @@ try {
     exigir(linhas.length >= 1 && linhas.every((l) => l.includes('2202.10.00')), `busca do NCM 22021000: ${JSON.stringify(linhas.slice(0, 3))}`);
   });
 
-  await passo('tenant A: Tabelas oficiais > CEST lista o código no formato 00.000.00 e o segmento', async () => {
-    await p.goto(`${BASE}/cadastros/oficiais`);
-    await p.getByRole('heading', { level: 1, name: 'NCM' }).waitFor();
-    await abrirSecao('CEST', '/cadastros/oficiais/cest');
+  await passo('tenant A: Códigos fiscais > CEST (a rota antiga /cadastros/oficiais redireciona) lista o código no formato 00.000.00 e o segmento', async () => {
+    await p.goto(`${BASE}${CODIGOS_FISCAIS.antiga}`);
+    await p.waitForURL((u) => new URL(u).pathname === CODIGOS_FISCAIS.rota);
+    await p.getByRole('heading', { level: 1, name: CODIGOS_FISCAIS.rotulo, exact: true }).waitFor();
+    await abrirSecao('CEST', `${CODIGOS_FISCAIS.rota}/cest`);
     const linhas = await linhasDaLista();
     exigir(linhas.length > 1 && linhas.every((l) => /\d{2}\.\d{3}\.\d{2}/.test(l)), `CEST: ${JSON.stringify(linhas.slice(0, 3))}`);
     await filtrar('busca', '0100100');
@@ -486,15 +534,15 @@ try {
     exigir(achadas.length >= 1 && achadas.every((l) => l.includes('01.001.00')) && achadas[0].includes('AUTOPEÇAS'), `busca do CEST 0100100: ${JSON.stringify(achadas)}`);
   });
 
-  await passo('tenant A: Tabelas oficiais > CFOP, a busca por 5102 acha a venda de mercadoria de terceiros', async () => {
-    await abrirSecao('CFOP', '/cadastros/oficiais/cfop');
+  await passo('tenant A: Códigos fiscais > CFOP, a busca por 5102 acha a venda de mercadoria de terceiros', async () => {
+    await abrirSecao('CFOP', `${CODIGOS_FISCAIS.rota}/cfop`);
     await filtrar('busca', '5102');
     const linhas = await linhasDaLista();
     exigir(linhas.some((l) => l.startsWith('5102') && l.includes('Venda de mercadoria adquirida ou recebida de terceiros')), `CFOP 5102: ${JSON.stringify(linhas.slice(0, 3))}`);
   });
 
-  await passo('tenant A: Tabelas oficiais > Municípios (IBGE), o filtro de UF vai à API (só AM) e a busca acha Manaus 1302603', async () => {
-    await abrirSecao('Municípios (IBGE)', '/cadastros/oficiais/ibge');
+  await passo('tenant A: Códigos fiscais > Municípios (IBGE), o filtro de UF vai à API (só AM) e a busca acha Manaus 1302603', async () => {
+    await abrirSecao('Municípios (IBGE)', `${CODIGOS_FISCAIS.rota}/ibge`);
     const ufs = (await campoFiltro('uf').locator('option').allTextContents()).map((t) => t.trim());
     exigir(ufs[0] === 'Todas' && ufs.length === 28 && ufs.includes('AM') && ufs.includes('RR'), `opções de UF: ${ufs.join(',')}`);
     await filtrar('uf', 'AM');
