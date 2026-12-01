@@ -57,19 +57,19 @@ describe('guarda do grupo /config (layout)', () => {
     expect(h).toContain('name="destino" value="empresas"');
   });
   it('e-mail do portal diferente do da sessão do BKO (normalizado): encerra o portal (§2-A.1 do ADR 0012)', async () => {
-    estado.jar = { mx_config: 'tok' };
+    estado.jar = { mx_config: 'tok', mx_refresh: 'r' };
     estado.eu = { ...EU, superadmin: { ...EU.superadmin, email: 'outra@macuxi.com' } };
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
     estado.eu = { ...EU, superadmin: { ...EU.superadmin, email: ' A@Macuxi.com ' } };
     await expect(abrir()).resolves.toBeTruthy();
   });
   it('usuário do BKO sem acesso_config: encerra o portal (vale a permissão mais restrita)', async () => {
-    estado.jar = { mx_config: 'tok' };
+    estado.jar = { mx_config: 'tok', mx_refresh: 'r' };
     bko.eu = { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'macuxifdv' } };
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
   it('usuário de cliente (empresa que não é a da equipe) com acesso_config e mx_config: encerra o portal (§2-B.2)', async () => {
-    estado.jar = { mx_config: 'tok' };
+    estado.jar = { mx_config: 'tok', mx_refresh: 'r' };
     bko.eu = { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'acme' }, acesso_config: true };
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
@@ -80,6 +80,22 @@ describe('guarda do grupo /config (layout)', () => {
     estado.eu = EU;
     estado.falha = new ErroPlataforma(403, CODIGO_TROCAR_SENHA);
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/senha');
+  });
+  it('SEM sessão do BKO (superadmin só de plataforma): não consulta o BKO e abre a casca só-Plataforma com o avatar do portal', async () => {
+    estado.jar = { mx_config: 'tok' };
+    bko.eu = undefined as never; // `contexto()` quebraria se fosse chamado
+    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: { nome: string } } } };
+    expect(el.props.plataforma.soPlataforma).toEqual({ nome: 'Operação' });
+  });
+  it('SEM sessão do BKO e token recusado (401): encerra o portal', async () => {
+    estado.jar = { mx_config: 'velho' };
+    estado.falha = new ConfigNaoAutenticado();
+    await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
+  });
+  it('COM sessão do BKO válida: casca do BKO, sem o modo só-Plataforma', async () => {
+    estado.jar = { mx_config: 'tok', mx_refresh: 'r' };
+    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: unknown } } };
+    expect(el.props.plataforma.soPlataforma).toBeUndefined();
   });
   it('com sessão válida abre o portal', async () => {
     estado.jar = { mx_config: 'tok' };
