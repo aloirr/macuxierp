@@ -24,7 +24,7 @@ const ROTULO_FICHA_FDV = `Chave do ${ROTULO_DESTINO_FDV}`;
 
 /**
  * Bloco "Chave da API e status" (T-0145a; era a ligação "ERP → Macuxi FDV", v0.3.24, docs/design/integracao-duas-ligacoes, que juntou
- * "Conexão com o Macuxi FDV" e o Monitor). Os cadastros e o Salvar/Zerar pedidos são do bloco de baixo (`envio-fdv.tsx`).
+ * "Conexão com o Macuxi FDV" e o Monitor). Os cadastros e o Salvar/Zerar pedidos são do bloco de baixo (`integracoes/bloco-saida.tsx`).
  * Sem chave: o formulário Código / Chave / Ambiente e "Salvar chave". Com chave: a ficha (o Monitor vira a Situação) e
  * "Trocar chave" (diálogo com Nova chave e Ambiente; o código fica fixo) e "Testar conexão". A chave fica só no campo até o
  * envio: sem estado, URL, armazenamento nem log; depois de salvar, o campo é limpo.

@@ -7,11 +7,11 @@ const FUSO = 'America/Manaus';
 const r = (extra: Record<string, unknown> = {}) => ResumoCadastroFdv.parse({ entidade: 'produto', ultima_carga_em: '2026-11-30T18:00:00.000Z', lotes: 3, registros: 1200, aceitos: 1180, com_erro: 0, enviando: false, ...extra });
 const l = (extra: Partial<LinhaCadastroFdv> = {}): LinhaCadastroFdv => ({ entidade: 'produto', rotulo: 'Produtos', ligada: true, ultimoEnvio: '—', falha: null, proximaTentativa: null, pausada: false, loteEmVoo: false, ...extra });
 
-describe('T-0145a: Última carga ("dd/mm/aaaa hh:mm · n lote(s)")', () => {
-  it('data no fuso da empresa e lote no singular ou plural', () => {
-    expect(textoUltimaCarga(r(), FUSO)).toBe('30/11/2026 14:00 · 3 lotes');
-    expect(textoUltimaCarga(r({ lotes: 1 }), FUSO)).toBe('30/11/2026 14:00 · 1 lote');
-    expect(textoUltimaCarga(r(), 'UTC')).toBe('30/11/2026 18:00 · 3 lotes');
+describe('T-0145a: Última carga ("dd/mm/aaaa hh:mm", sem lotes: coluna própria)', () => {
+  it('data no fuso da empresa', () => {
+    expect(textoUltimaCarga(r(), FUSO)).toBe('30/11/2026 14:00');
+    expect(textoUltimaCarga(r({ lotes: 1 }), FUSO)).toBe('30/11/2026 14:00');
+    expect(textoUltimaCarga(r(), 'UTC')).toBe('30/11/2026 18:00');
   });
   it('sem carga (ou sem o resumo): traço', () => {
     expect(textoUltimaCarga(r({ ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0 }), FUSO)).toBe('—');
@@ -35,10 +35,15 @@ describe('T-0145a: Situação (RN-INF-14)', () => {
   it('sem a ligação: Desligado, mesmo com falha antiga, erro ou lote em voo', () => {
     expect(situacaoDoCadastroLinha(l({ ligada: false, falha, loteEmVoo: true }), r({ com_erro: 3, enviando: true })).texto).toBe('Desligado');
   });
-  it('falha atual (pausa ou erro) ou erro na última carga: Com erro, na frente do Enviando…', () => {
-    expect(situacaoDoCadastroLinha(l({ falha }), r()).texto).toBe('Com erro');
+  it('Com erro só com a coluna maior que zero, na frente do Envio parado e do Enviando… (EP1)', () => {
     expect(situacaoDoCadastroLinha(l(), r({ com_erro: 2 })).texto).toBe('Com erro');
-    expect(situacaoDoCadastroLinha(l({ falha }), r({ enviando: true })).texto).toBe('Com erro');
+    expect(situacaoDoCadastroLinha(l(), r({ com_erro: 2, envio_parado_motivo: 'credencial', enviando: true })).texto).toBe('Com erro');
+  });
+  it('Envio parado: motivo do resumo (ou a falha da ficha quando o resumo não veio), na frente do Enviando…', () => {
+    expect(situacaoDoCadastroLinha(l(), r({ envio_parado_motivo: 'credencial' })).texto).toBe('Envio parado');
+    expect(situacaoDoCadastroLinha(l({ falha }), r()).texto).toBe('Em dia');
+    expect(situacaoDoCadastroLinha(l({ falha }), undefined).texto).toBe('Envio parado');
+    expect(situacaoDoCadastroLinha(l(), r({ envio_parado_motivo: 'lote_falhou', enviando: true })).texto).toBe('Envio parado');
   });
   it('lote em voo (da ficha ou do resumo): Enviando…', () => {
     expect(situacaoDoCadastroLinha(l({ loteEmVoo: true }), r()).texto).toBe('Enviando…');
@@ -53,7 +58,8 @@ describe('T-0145a: Situação (RN-INF-14)', () => {
     expect(situacaoDoCadastroLinha(l(), r()).tom).toBe('sucesso');
     expect(situacaoDoCadastroLinha(l({ loteEmVoo: true }), r()).tom).toBe('neutro');
     expect(situacaoDoCadastroLinha(l({ ligada: false }), r()).tom).toBe('neutro');
-    expect(situacaoDoCadastroLinha(l({ falha }), r()).tom).toBe('erro');
+    expect(situacaoDoCadastroLinha(l(), r({ com_erro: 1 })).tom).toBe('erro');
+    expect(situacaoDoCadastroLinha(l(), r({ envio_parado_motivo: 'credencial' })).tom).toBe('aviso');
   });
 });
 
@@ -65,7 +71,7 @@ describe('T-0145a: resumo → linha da tabela', () => {
   it('junta pela entidade e mantém o que a linha já tinha (ações usam ligada, pausada e loteEmVoo)', () => {
     const linhas = linhasDaTabelaCadastros([l(), l({ entidade: 'cliente', rotulo: 'Clientes', pausada: true }), l({ entidade: 'estoque', rotulo: 'Estoque', ligada: false })], resumo, FUSO);
     expect(linhas.map((x) => [x.entidade, x.ultimaCarga, x.situacao.texto, x.linhas])).toEqual([
-      ['produto', '30/11/2026 14:00 · 3 lotes', 'Em dia', '1.180 de 1.200'],
+      ['produto', '30/11/2026 14:00', 'Em dia', '1.180 de 1.200'],
       ['cliente', '—', 'Em dia', '—'],
       ['estoque', '—', 'Desligado', '—'],
     ]);

@@ -37,7 +37,8 @@ describe('operação da Integração FDV no /config (T-0086)', () => {
     expect(CAMINHO_BKO_INTEGRACAO_FDV).toBe('/integracao-fdv/integracao-fdv');
   });
   it('Zerar por cadastro: cada linha usa um cadastro do Zerar; forma/prazo e cliente/endereço dizem que zeram juntos', () => {
-    for (const e of ENTIDADES_ENVIO_FDV) expect(CADASTROS_ZERAR_PORTAL).toContain(cadastroDoZerar(e));
+    for (const e of ENTIDADES_ENVIO_FDV.filter((x) => x !== 'catalogo_no')) expect(CADASTROS_ZERAR_PORTAL).toContain(cadastroDoZerar(e));
+    expect(cadastroDoZerar('catalogo_no')).toBeNull(); // a Árvore do catálogo não tem Zerar (T-0166)
     expect(cadastroDoZerar('prazo_pagamento')).toBe('condicao_pagamento');
     expect(cadastroDoZerar('cliente_endereco')).toBe('cliente');
     expect(textoZerarJuntos('forma_pagamento')).toBe('Zera também as condições de pagamento.');

@@ -1,66 +1,59 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ZeragemPlataformaResposta } from '@macuxierp/platform-sdk';
+import { FRASE_ZERAR_DADOS, ZeragemPlataformaResposta } from '@macuxierp/platform-sdk';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), redirect: vi.fn() }));
 
-import { AVISO_LIMITE_FDV, AVISO_ZERAR, BLOQUEIO_LOTE, textoSemChave } from '@/lib/config/cargas';
-import { ResumoPrevia, ZerarCadastro } from './zerar-cadastro';
+import { BLOQUEIO_LOTE } from '@/lib/config/cargas';
+import { ZerarCadastro, fraseDoZerar, linhaDeExcecao } from './zerar-cadastro';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
-const zerar = (entidade: 'produto' | 'forma_pagamento' | 'cliente_endereco', previaInicial: ZeragemPlataformaResposta | null = null) =>
-  renderToStaticMarkup(<ZerarCadastro empresaId={EMP} entidade={entidade} rotulo="Produtos" aoFechar={() => undefined} aoZerar={() => undefined} previaInicial={previaInicial} />);
+const zerar = (entidade: 'produto' | 'forma_pagamento' | 'catalogo_no', previaInicial: ZeragemPlataformaResposta | null = null, rotulo = 'Produtos') =>
+  renderToStaticMarkup(<ZerarCadastro empresaId={EMP} entidade={entidade} rotulo={rotulo} aoFechar={() => undefined} aoZerar={() => undefined} previaInicial={previaInicial} />);
 const previa = (extra: Record<string, unknown> = {}) => ZeragemPlataformaResposta.parse({
   empresa_id: EMP, simulado: true, efetivos: ['produto'], apagados: [], anulados: [],
   mantidos: [{ cadastro: 'produto', motivo: 'pedido', quantidade: 3 }], bloqueios: [], sem_chave: 0,
   inativacao_fdv: [{ entidade: 'produto', quantidade: 12 }], ...extra,
 });
 
-describe('Zerar por cadastro na aba Integração (T-0086)', () => {
-  it('prévia sem junto, mantidos, anulados nem sem_chave: não renderiza o contêiner (T-0106)', () => {
-    const vazia = previa({ efetivos: ['produto'], mantidos: [], anulados: [], sem_chave: 0 });
-    expect(renderToStaticMarkup(<ResumoPrevia previa={vazia} escolhidos={['produto']} />)).toBe('');
-    expect(renderToStaticMarkup(<ResumoPrevia previa={previa({ sem_chave: 2 })} escolhidos={['produto']} />)).toContain('previa-zerar');
-  });
-  it('avisa que apaga, que também inativa no FDV, pede a frase literal e começa desligado', () => {
+describe('Zerar por cadastro, janela limpa (T-0166, padrão de confirmação destrutiva)', () => {
+  it('título "Zerar <cadastro>", uma frase, o campo "Digite … para confirmar" e Zerar desligado até digitar', () => {
     const h = zerar('produto', previa());
-    expect(h).toContain(AVISO_ZERAR);
-    expect(h).toContain('Também inativa no Macuxi FDV.');
-    expect(h).not.toContain('serão inativados');
-    expect(h).toContain('autorizo zerar os dados');
-    expect(h).toContain('Zerar Produtos?');
+    expect(h).toContain('Zerar Produtos<');
+    expect(h).not.toContain('Zerar Produtos?');
+    expect(h).toContain('Apaga produtos no ERP e inativa no Macuxi FDV.');
+    expect(h).toContain(`Digite <strong class="frase-confirmar">${FRASE_ZERAR_DADOS}</strong> para confirmar`);
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Zerar<\/button>/);
     expect(h).toContain('role="dialog"');
-    expect(h).not.toContain('type="checkbox"');
   });
-  it('a prévia traz o aviso dos 30% do FDV uma vez', () => {
+  it('sem caixas de aviso, sem ✕ e sem as frases antigas (vão para o Log)', () => {
+    const h = zerar('produto', previa({ sem_chave: 12, anulados: [{ tabela: 'cliente', coluna: 'vendedor_id', quantidade: 2 }] }));
+    for (const antigo of ['faixa-aviso', 'faixa-erro', '✕', 'Antes de zerar', 'não tem volta', 'Também inativa', 'Acima de', 'sem código de origem', 'ficam sem vendedor']) expect(h).not.toContain(antigo);
+  });
+  it('no máximo uma linha de exceção: os mantidos; sem mantidos, nenhuma', () => {
     const h = zerar('produto', previa());
-    const aviso = AVISO_LIMITE_FDV;
-    expect(h).toContain(aviso);
-    expect(h.split(aviso)).toHaveLength(2);
-    expect(h).toMatch(/<p class="faixa-aviso sem-margem" role="status" data-testid="aviso-30-fdv">/);
-    expect(zerar('produto', null)).not.toContain(aviso);
+    expect(h).toContain('Mantidos: 3. Produtos: 3 em pedidos.');
+    expect(h.match(/data-testid="excecao-zerar"/g)).toHaveLength(1);
+    expect(zerar('produto', previa({ mantidos: [] }))).not.toContain('excecao-zerar');
+    expect(zerar('produto', null)).not.toContain('excecao-zerar');
   });
-  it('prévia: mantidos e o que será inativado no FDV, por entidade do Hub', () => {
-    const h = zerar('produto', previa({ inativacao_fdv: [{ entidade: 'cliente', quantidade: 3 }, { entidade: 'cliente_endereco', quantidade: 5 }] }));
-    expect(h).toContain('Mantidos: 3');
-    expect(h).toContain('Clientes: 3, Endereços de clientes: 5');
-    expect(zerar('produto', previa({ inativacao_fdv: undefined }))).not.toContain('data-testid="inativacao-fdv"');
+  it('a frase soma o que a prévia leva junto: "forma e prazo" zeram o mesmo cadastro', () => {
+    expect(fraseDoZerar('Filiais', previa({ efetivos: ['filial', 'vendedor', 'cliente'] }))).toBe('Apaga filiais, vendedores e clientes no ERP e inativa no Macuxi FDV.');
+    expect(fraseDoZerar('Filiais', null)).toBe('Apaga filiais no ERP e inativa no Macuxi FDV.');
   });
-  it('forma e prazo zeram o mesmo cadastro; cliente e endereço também: a tela diz isso', () => {
-    expect(zerar('forma_pagamento', previa())).toContain('Zera também as condições de pagamento.');
-    expect(zerar('cliente_endereco', previa())).toContain('Zera também os clientes e os contatos.');
-    expect(zerar('forma_pagamento', previa())).not.toContain('mesmo cadastro'); // RD-2328: sem explicação interna
-    expect(zerar('produto', previa())).not.toContain('Zera também');
-  });
-  it('só o lote em andamento bloqueia; sem bloqueio a tela não avisa nada', () => {
-    const sem = zerar('produto', previa({ bloqueios: [] }));
-    expect(sem).not.toContain('Zerar bloqueado');
+  it('só o lote em andamento bloqueia, e o bloqueio ocupa a linha de exceção', () => {
     const com = zerar('produto', previa({ bloqueios: [{ cadastro: 'produto', motivo: 'lote_em_andamento' }] }));
     expect(com).toContain(BLOQUEIO_LOTE);
+    expect(com.match(/data-testid="excecao-zerar"/g)).toHaveLength(1);
+    expect(com).not.toContain('Mantidos:');
     expect(com).toMatch(/<button[^>]*disabled=""[^>]*>Zerar<\/button>/);
+    expect(linhaDeExcecao(previa(), [])).toBe('Mantidos: 3. Produtos: 3 em pedidos.');
   });
-  it('o aviso do FDV sem código de origem continua com sem_chave > 0', () => {
-    expect(zerar('produto', previa({ sem_chave: 12 }))).toContain(textoSemChave(12));
+  it('a Árvore do catálogo não tem Zerar: nada é renderizado', () => {
+    expect(zerar('catalogo_no', null, 'Árvore do catálogo')).toBe('');
+  });
+  it('Cancelar fica à esquerda e Zerar (vermelho) à direita', () => {
+    const h = zerar('produto', previa());
+    expect(h.indexOf('>Cancelar<')).toBeLessThan(h.indexOf('mx-botao-destrutivo'));
   });
 });

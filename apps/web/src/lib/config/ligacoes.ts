@@ -26,6 +26,8 @@ export const LIGACAO_SAIDA: Ligacao = { id: 'saida', de: { nome: ROTULO_ERP, art
 
 /** Ficha de uma ligação (sem chave, não há ficha: só o formulário). */
 export interface FichaLigacao {
+  /** Nome editável da integração (T-0166); ausente enquanto a API não o manda: a ficha não mostra o campo. */
+  nome?: string;
   situacao: { texto: string; tom: Tom };
   ultimoContato: string;
   codigo: string;

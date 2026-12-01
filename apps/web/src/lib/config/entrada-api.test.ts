@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CAMINHOS_ENTRADA_PLATAFORMA } from '@macuxierp/platform-sdk';
 import { ConfigIndisponivel, ErroPlataforma } from './erros';
-import { criarCredencialEntrada, lerEntrada, revogarCredencialEntrada } from './entrada-api';
+import { criarCredencialEntrada, lerEntidadesEntrada, lerEntrada, lerLogEntrada, renomearCredencialEntrada, revogarCredencialEntrada } from './entrada-api';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const chamadas: { url: string; init: RequestInit & { headers: Record<string, string> } }[] = [];
@@ -60,5 +60,30 @@ describe('cliente da entrada no portal (fetch simulado)', () => {
     chamadas.length = 0;
     await expect(lerEntrada('tok', '../x')).rejects.toBeInstanceOf(ErroPlataforma);
     expect(chamadas).toHaveLength(0);
+  });
+});
+
+describe('rotas novas da entrada (T-0166)', () => {
+  it('PUT do nome: corpo com conector e nome, anti-CSRF', async () => {
+    resposta = () => json({ conector_id: 'loja-matriz', nome: 'Loja Matriz' });
+    expect(await renomearCredencialEntrada('tok', ID, { conector_id: 'loja-matriz', nome: 'Loja Matriz' })).toEqual({ conector_id: 'loja-matriz', nome: 'Loja Matriz' });
+    const c = chamadas[0]!;
+    expect(c.url).toMatch(/\/entrada\/credencial\/nome$/);
+    expect(c.init.method).toBe('PUT');
+    expect(c.init.headers['x-macuxierp-config']).toBe('1');
+    expect(JSON.parse(String(c.init.body))).toEqual({ conector_id: 'loja-matriz', nome: 'Loja Matriz' });
+  });
+  it('GET da janela Entidades: conector na consulta, validado pelo contrato', async () => {
+    resposta = () => json({ lido_em: '2026-12-01T10:58:00.000Z', conector_id: 'loja-matriz', credencial_ativa: true, entidades: [] });
+    expect((await lerEntidadesEntrada('tok', ID, 'loja-matriz')).credencial_ativa).toBe(true);
+    expect(chamadas[0]?.url).toMatch(/\/entrada\/entidades\?conector_id=loja-matriz$/);
+  });
+  it('GET do log da entidade: só entidade conhecida; fora do contrato vira indisponível', async () => {
+    resposta = () => json({ envios: [] });
+    expect(await lerLogEntrada('tok', ID, 'loja-matriz', 'produto')).toEqual({ envios: [] });
+    expect(chamadas[0]?.url).toMatch(/\/entrada\/entidades\/produto\/log\?conector_id=loja-matriz$/);
+    await expect(lerLogEntrada('tok', ID, 'loja-matriz', '../x')).rejects.toBeInstanceOf(ErroPlataforma);
+    resposta = () => json({ envios: 'x' });
+    await expect(lerLogEntrada('tok', ID, 'loja-matriz', 'produto')).rejects.toBeInstanceOf(ConfigIndisponivel);
   });
 });

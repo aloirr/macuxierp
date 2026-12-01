@@ -1,7 +1,8 @@
 'use server';
-import { ConfigurarIntegracaoPlataformaEntrada, DefinirCredencialPlataformaEntrada, EntidadeEnvioFdv, PADRAO_UUID, type IntegracaoFdvPlataforma, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type RespostaReprocessarFdv } from '@macuxierp/platform-sdk';
+import { ConfigurarIntegracaoPlataformaEntrada, DefinirCredencialPlataformaEntrada, EntidadeEnvioFdv, NomeIntegracao, PADRAO_UUID, type IntegracaoFdvPlataforma, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma, type MonitorConectorFdv, type RespostaReprocessarFdv } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
-import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerErrosLoteFdv, lerLogFdv, lerMonitorFdv, reprocessarFdv, retomarFdv, testarConexaoFdv } from '@/lib/config/api';
+import { cargaCompletaFdv, configurarIntegracaoFdv,definirCredencialFdv, lerErrosLoteFdv, lerLigacoesFdv, lerLogFdv, lerMonitorFdv, renomearIntegracaoFdv, reprocessarFdv, retomarFdv, revogarIntegracaoFdv, testarConexaoFdv } from '@/lib/config/api';
+import type { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import { ERRO_CHAVE_VAZIA } from '@/lib/config/entrada-textos';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
@@ -82,4 +83,26 @@ export async function retomarFdvAcao(id: string, entidade: string, chave: string
   const r = await executarConfig('integracao_fdv', (t) => retomarFdv(t, id, entidade, chave));
   if (r.ok) atualizar(id);
   return r;
+}
+
+/** Relê o sinal do FDV (`ligacoes`): o Testar conexão da tela única reconsulta até o sinal passar do `pedido_em` (T-0166). Só leitura. */
+export async function lerLigacoesFdvAcao(id: string): Promise<Resultado<LigacoesResposta>> {
+  return executarConfig('integracao_fdv', (t) => lerLigacoesFdv(t, id));
+}
+
+/** Nome editável da integração com o FDV (T-0166): `credencial_id` é a que a tela leu (outra = 409). */
+export async function renomearFdvAcao(id: string, credencialId: string, nome: string): Promise<Resultado<{ nome: string }>> {
+  const n = NomeIntegracao.safeParse(nome.trim());
+  if (!PADRAO_UUID.test(credencialId) || !n.success) return falha('', { nome: 'Use de 1 a 80 caracteres.' });
+  const r = await executarConfig('integracao_fdv', (t) => renomearIntegracaoFdv(t, id, { credencial_id: credencialId, nome: n.data }));
+  if (r.ok) atualizar(id);
+  return r.ok ? { ok: true, valor: { nome: r.valor.nome } } : r;
+}
+
+/** Revogar a chave do FDV (T-0166): vale na hora e sem licença do módulo; sem chave ativa a API responde 409. */
+export async function revogarFdvAcao(id: string, credencialId: string): Promise<Resultado<null>> {
+  if (!PADRAO_UUID.test(credencialId)) return falha('Integração desconhecida.');
+  const r = await executarConfig('integracao_fdv', (t) => revogarIntegracaoFdv(t, id, { credencial_id: credencialId }));
+  if (r.ok) atualizar(id);
+  return r.ok ? { ok: true, valor: null } : r;
 }
