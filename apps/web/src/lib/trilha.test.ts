@@ -4,7 +4,7 @@ import { agruparMenu } from './grupos-menu';
 import { MANIFESTOS } from './manifestos';
 import { montarMenu } from './menu';
 import { PAGINAS_REGISTRADAS, ROTAS_SEM_TELA, paginaVisivel } from './paginas';
-import { montarTrilha, TELAS_AVULSAS, type GrupoTrilha, type TelaForaDoMenu } from './trilha';
+import { comQueryGuardada, montarTrilha, queryDaLista, TELAS_AVULSAS, type GrupoTrilha, type TelaForaDoMenu } from './trilha';
 import { rotaParametros, SECOES_PARAMETROS } from './parametros';
 import { paraPublica, ROTA_LICENCAS_DO_MODULO, tituloBko } from './rotas-bko';
 import { telasForaDoMenu } from './trilha-dados';
@@ -166,31 +166,52 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
     const p = g.find((x) => x.id === 'plataforma')!;
     expect(p.nome).toBe('Plataforma');
     expect(p.itens).toEqual([
-      { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
-      { rotulo: 'Usuários', href: '/plataforma/acesso' },
+      { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Integração', href: '/plataforma/integracoes/fdv' },
       { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
+      { rotulo: 'Usuários', href: '/plataforma/acesso' },
     ]);
-    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Empresas', 'Equipe Macuxi', 'Integração', 'Notificações']); // sem nível "Macuxi FDV"
+    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']); // um nível só, sem "Macuxi FDV"
     expect(JSON.stringify(g)).not.toMatch(/Macuxi FDV|Integrações FDV/);
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integração' }]);
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integração' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
-    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
+    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);
     expect(montarTrilha('/plataforma/perfil', grupos, [])).toEqual([]);
   });
-  it('T-0159: Equipe Macuxi é um nível da trilha (link para o 1º item dela), em Usuários e em Auditoria', () => {
+  it('T-0159: sem nível "Equipe Macuxi": Plataforma › Usuários e Plataforma › Auditoria', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    const base = [{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }];
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([...base, { rotulo: 'Usuários' }]);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([base[0], { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
+    const plataforma = { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' };
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([plataforma, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
+    for (const r of ['/plataforma', '/plataforma/acesso', '/plataforma/acesso/auditoria', '/plataforma/notificacoes']) expect(JSON.stringify(montarTrilha(r, grupos, []))).not.toContain('Equipe Macuxi');
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);
+  });
+});
+
+describe('T-0159: nível anterior é link e volta com a query da lista', () => {
+  it('queryDaLista tira os parâmetros da janela e fica só com os filtros', () => {
+    expect(queryDaLista('?status=aberto&editar=abc&aviso=editado')).toBe('?status=aberto');
+    expect(queryDaLista('novo=1&de=x')).toBe('');
+    expect(queryDaLista('')).toBe('');
+  });
+  it('detalhe: Vendas e Pedidos são link, só a tela atual é texto; a query da lista volta nos links', () => {
+    const grupos = [{ nome: 'Vendas', itens: [{ rotulo: 'Pedidos', href: '/pedido/pedidos' }] }];
+    const fora = [{ rota: '/pedido/pedidos/:id', titulo: 'Pedido 123', origem: '/pedido/pedidos' }];
+    const m = montarTrilha('/pedido/pedidos/abc', grupos, fora);
+    expect(m).toEqual([{ rotulo: 'Vendas', href: '/pedido/pedidos' }, { rotulo: 'Pedidos', href: '/pedido/pedidos' }, { rotulo: 'Pedido 123' }]);
+    expect(comQueryGuardada(m, { '/pedido/pedidos': '?status=aberto' })).toEqual([
+      { rotulo: 'Vendas', href: '/pedido/pedidos?status=aberto' }, { rotulo: 'Pedidos', href: '/pedido/pedidos?status=aberto' }, { rotulo: 'Pedido 123' },
+    ]);
+  });
+  it('sem query guardada o link fica como está', () => {
+    expect(comQueryGuardada([{ rotulo: 'A', href: '/a' }, { rotulo: 'B' }], {})).toEqual([{ rotulo: 'A', href: '/a' }, { rotulo: 'B' }]);
   });
 });

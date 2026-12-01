@@ -1,0 +1,6 @@
+Seu e-mail de acesso foi alterado
+
+O e-mail de acesso da sua conta Macuxi ERP foi alterado em {{data}} às {{hora}} (Manaus). Se você não reconhece a mudança, fale com o administrador.
+
+--
+Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br

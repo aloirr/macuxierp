@@ -14,7 +14,7 @@ import {
   type StatusPedido,
 } from '../contracts';
 import {
-  avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, divergenciaDoTotal, precoBase, regravarRetratoHierarquia, resumoDosItens, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, TEXTO_PRAZO, travaCliente,
+  avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, divergenciaDoTotal, precoBase, regravarRetratoHierarquia, resumoDosItens, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, descontoLiquidoItem, foraDoCredito, numeroParaExibicao, possiveis, totalItem, TEXTO_PRAZO, travaCliente,
   totalizarAjuste, validarTransicao, verificarFracaoDosItens, violacao, type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
@@ -219,13 +219,11 @@ export function criarServico(deps: Dependencias) {
     });
     const { prefixo } = ParametrosVendasEPedido.pick({ prefixo: true }).catch({ prefixo: '' }).parse(await repo.lerParametrosVendas());
     // RN-PED-10/11 (T-0158): o resumo da lista e a divergência do total do FDV, derivados na leitura.
-    const resumo = resumoDosItens(p.itens, { desconto_cabecalho_centavos: p.desconto_cabecalho_centavos ?? 0, acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0 });
+    const resumo = resumoDosItens(p.itens, { desconto_cabecalho_centavos: p.desconto_cabecalho_centavos ?? 0, acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0, financeiro_info_centavos: p.financeiro_info_centavos ?? 0 });
     return Pedido.parse({
       ...p,
       subtotal_itens_centavos: p.subtotal_itens_centavos ?? undefined,
       valor_tabela_centavos: resumo.valor_tabela_centavos,
-      // Fonte única do detalhe: calculado dos itens (vale também para pedido antigo, cuja coluna gravada é 0). A coluna só alimenta a lista e o evento.
-      financeiro_info_centavos: resumo.financeiro_info_centavos,
       desconto_centavos: resumo.desconto_centavos,
       desconto_efetivo_pct_bp: resumo.desconto_pct_bp,
       acrescimo_centavos: resumo.acrescimo_centavos,
@@ -234,7 +232,8 @@ export function criarServico(deps: Dependencias) {
       // RN-PED-08: o prefixo só enfeita a exibição; sem prefixo gravado o campo nem sai (resposta de hoje).
       ...(prefixo ? { numero_exibicao: numeroParaExibicao(p.numero, prefixo) } : {}),
       pedido_uuid: p.origem === 'fdv' ? p.external_id : null,
-      itens: p.itens,
+      // RN-PED-10 (2): o desconto líquido da linha vem do domain; a web só formata.
+      itens: p.itens.map((i) => ({ ...i, desconto_liquido_centavos: descontoLiquidoItem(i) })),
       pendencias,
       historico,
       decisao,

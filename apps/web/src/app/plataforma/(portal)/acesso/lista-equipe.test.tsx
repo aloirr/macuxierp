@@ -26,9 +26,9 @@ describe('Acesso > Usuários para o Administrador (T-0140-B)', () => {
     expect(h).toContain('Administrador da plataforma');
     expect(h).toContain('Consulta de equipe');
   });
-  it('o nome é texto simples (o Editar abre a ficha); "+ Novo" fica na barra do rodapé, abaixo da tabela', () => {
+  it('o nome é texto simples (o Editar abre a janela); "+ Novo" abre a janela e fica na barra do rodapé, abaixo da tabela', () => {
     expect(h).not.toMatch(/<a [^>]*href="\/plataforma\/acesso\/11111111-1111-4111-8111-111111111111"/);
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/acesso\/novo">\+ Novo<\/a><\/div>/);
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/acesso\?novo=1">\+ Novo<\/a><\/div>/);
     expect(h.indexOf('+ Novo')).toBeGreaterThan(h.indexOf('</table>'));
   });
   it('T-0147: cada linha traz "Editar" à vista e o "Ações" do menu (Inativar ou Reativar); nenhum outro botão solto', () => {

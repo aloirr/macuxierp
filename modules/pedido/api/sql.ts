@@ -357,21 +357,20 @@ class RepoPedidosSql implements RepoPedidos {
       p.vendedor_id, ${ISO('p.emitido_em')} AS emitido_em, ${N('p.total_centavos')} AS total_centavos, ${N('p.total_informado_centavos')} AS total_informado_centavos, jsonb_array_length(p.pendencias) AS pendencias,
       ${comDocumento ? "p.cliente_retrato->>'documento'" : 'NULL::text'} AS cliente_documento, p.condicao_pagamento_id, p.financeiro_pct_bp,
       ${N('p.desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos, ${N('p.acrescimo_cabecalho_centavos')} AS acrescimo_cabecalho_centavos,
-      a.valor_tabela AS agg_valor_tabela, a.valor_itens AS agg_valor_itens, a.desconto_itens AS agg_desconto_itens`;
+      ${N('p.financeiro_info_centavos')} AS agg_financeiro, a.valor_tabela AS agg_valor_tabela, a.desconto_itens AS agg_desconto_itens`;
   }
 
   /** RN-PED-10 (T-0158): agregados dos itens por pedido, com o arredondamento do `valorItem` (meio para cima). */
   private static readonly AGREGADOS_ITENS = `LEFT JOIN LATERAL (
       SELECT coalesce(sum(round(i.quantidade::numeric * coalesce(i.preco_tabela_centavos, i.preco_unitario_centavos) / 10000)), 0)::float8 AS valor_tabela,
-             coalesce(sum(round(i.quantidade::numeric * i.preco_unitario_centavos / 10000)), 0)::float8 AS valor_itens,
              coalesce(sum(i.desconto_centavos), 0)::float8 AS desconto_itens
         FROM pedido.pedido_item i WHERE i.pedido_id = p.id AND i.deleted_at IS NULL) a ON true`;
 
   /** A linha crua do SELECT vira a da lista: os agregados saem e entra o resumo da função pura do domain. */
   private static paraLinha(l: Dict): LinhaLista {
-    const { total_informado_centavos, agg_valor_tabela, agg_valor_itens, agg_desconto_itens, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, ...resto } = l as Record<string, number>;
+    const { total_informado_centavos, agg_valor_tabela, agg_financeiro, agg_desconto_itens, desconto_cabecalho_centavos, acrescimo_cabecalho_centavos, ...resto } = l as Record<string, number>;
     const r = resumoDaLista({
-      valor_tabela_centavos: agg_valor_tabela as number, valor_itens_centavos: agg_valor_itens as number, desconto_itens_centavos: agg_desconto_itens as number,
+      valor_tabela_centavos: agg_valor_tabela as number, financeiro_info_centavos: agg_financeiro as number, desconto_itens_centavos: agg_desconto_itens as number,
       desconto_cabecalho_centavos: desconto_cabecalho_centavos as number, acrescimo_cabecalho_centavos: acrescimo_cabecalho_centavos as number,
     });
     // O total da lista é o gravado (igual ao recalculado, salvo pedido antigo).

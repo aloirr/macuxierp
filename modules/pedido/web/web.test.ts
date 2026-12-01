@@ -183,7 +183,7 @@ describe('detalhe', () => {
   });
   it('itens, histórico e decisão saem formatados', () => {
     const itens = linhasDeItens({
-      itens: [{ sequencia: 1, produto_id: U1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN', ean: null, ncm: '22021000', origem: '0' }, quantidade: 25000, preco_unitario_centavos: 450, desconto_centavos: 0, total_centavos: 1125, unidade_venda: null, preco_tabela_centavos: 450, desconto_maximo_bp: null, total_informado_centavos: null, quantidade_faturada: 0, aplicacao: null }],
+      itens: [{ sequencia: 1, produto_id: U1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN', ean: null, ncm: '22021000', origem: '0' }, quantidade: 25000, preco_unitario_centavos: 450, desconto_centavos: 0, total_centavos: 1125, desconto_liquido_centavos: 0, unidade_venda: null, preco_tabela_centavos: 450, desconto_maximo_bp: null, total_informado_centavos: null, quantidade_faturada: 0, aplicacao: null }],
     } as unknown as Pedido);
     expect({ ...itens[0], preco: semEspacoDuro(itens[0]?.preco), total: semEspacoDuro(itens[0]?.total) }).toMatchObject({ quantidade: '2,5', preco: 'R$ 4,50', total: 'R$ 11,25', faturado: '0' });
     const h = linhasDeHistorico(

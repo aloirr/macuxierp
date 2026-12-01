@@ -30,7 +30,7 @@ export interface TotalPedido {
   subtotal_itens_centavos: number;
   desconto_cabecalho_centavos: number;
   acrescimo_cabecalho_centavos: number;
-  /** Só informação; não entra no total. */
+  /** Só informação; não entra no total. Valor gravado: fonte única de lista, detalhe e evento (RN-PED-10 (1)). */
   financeiro_info_centavos: number;
   total_centavos: number;
   itens: ItemRateado[];

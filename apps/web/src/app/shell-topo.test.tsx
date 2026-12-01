@@ -6,7 +6,7 @@ import { nomeDoTopo } from '@/lib/nome-topo';
 
 const ctx = vi.hoisted(() => ({ valor: null as unknown }));
 vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('./(shell)/nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./(shell)/botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./(shell)/botao-sair', () => ({ BotaoSair: () => null }));

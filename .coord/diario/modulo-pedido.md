@@ -6,3 +6,4 @@
 2026-11-30 — T-0158 — etapa 5: camada pura das telas do pedido (lista 18 colunas, novo pedido, detalhe) em modules/pedido/web, com testes e prints; renderização no shell pedida ao engenheiro-apps
 2026-11-30 — T-0158 — lista do pedido devolve divergencia_total_centavos (RN-PED-11, só origem fdv) no SQL e na memória; db.test e unitário
 2026-11-30 — T-0158 — ajuste_incoerente (RN-PED-09) unificado no enum CodigoRecusaRecebimento; recebedor e serviço recusam com o código novo
+2026-12-01 — T-0158 — v0.3.43 itens 1, 2 e 4: financeiro_info_centavos gravado como fonte única (lista, detalhe, evento) e descontoLiquidoItem no domain/contrato; web só formata

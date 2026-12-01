@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useActionState, useEffect, useState, type ReactNode } from 'react';
 import { ResultadoAcao } from '@macuxierp/ui';
 import { entrarConfigAction } from '@/lib/acoes-cliente';
-import type { EntradaPlataforma, ItemPlataforma } from '@/lib/config/menu-config';
+import type { ItemPlataforma } from '@/lib/config/menu-config';
 import type { GrupoVisual } from '@/lib/grupos-menu';
 import { ativoDoMenu } from '@/lib/menu';
 import { resultadoErro } from '@/lib/resultado-acao';
@@ -22,12 +22,9 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }:
   // UM cálculo de ativo para todo o menu (exatamente um `aria-current` por rota). O detalhe (`notas/:id`) deixa marcado o item da lista de origem.
   const ativo = ativoDoMenu(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
   const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? null;
-  const subDoAtivo = grupos.flatMap((g) => g.entradas ?? []).flatMap((e) => (e.tipo === 'sub' && e.itens.some((i) => i.href === ativo) ? [e.id] : []))[0] ?? null;
   // Acordeão: um grupo aberto por vez; o da tela atual abre sozinho (T-0138). Tela sem item (Meu perfil) não fecha o que está aberto.
   const [aberto, setAberto] = useState<string | null>(grupoDoAtivo);
-  const [subAberto, setSubAberto] = useState<string | null>(subDoAtivo);
   useEffect(() => { if (grupoDoAtivo) setAberto(grupoDoAtivo); }, [grupoDoAtivo]);
-  useEffect(() => { if (subDoAtivo) setSubAberto(subDoAtivo); }, [subDoAtivo]);
   const [estado, acaoEntrar, pendente] = useActionState<EstadoEntrarConfig, FormData>(entrarConfigAction, {});
 
   const link = (href: string, rotulo: string) => (
@@ -44,23 +41,6 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }:
     </li>
   );
   const folha = (f: ItemPlataforma) => (modo === 'portal' ? link(f.href, f.rotulo) : botao(f));
-  const entrada = (e: EntradaPlataforma): ReactNode => {
-    if (e.tipo === 'item') return folha(e);
-    const idTitulo = `menu-sub-${e.id}`;
-    const aberta = subAberto === e.id;
-    return (
-      <li key={e.id}>
-        <section className="grupo-menu subgrupo-menu" aria-labelledby={idTitulo}>
-          <h3 id={idTitulo}>
-            <button type="button" aria-expanded={aberta} aria-controls={`menu-sub-lista-${e.id}`} onClick={() => setSubAberto(aberta ? null : e.id)}>
-              <span>{e.rotulo}</span><span className="seta" aria-hidden="true">{aberta ? '⌄' : '›'}</span>
-            </button>
-          </h3>
-          <ul id={`menu-sub-lista-${e.id}`} hidden={!aberta}>{e.itens.map(folha)}</ul>
-        </section>
-      </li>
-    );
-  };
   const grupo = (g: GrupoVisual) => {
     const idTitulo = `menu-${g.id}`;
     const idLista = `menu-lista-${g.id}`;
@@ -73,7 +53,7 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }:
           </button>
         </h2>
         <ul id={idLista} hidden={!aberta}>
-          {g.entradas ? g.entradas.map(entrada) : g.itens.map((i) => link(i.href, i.rotulo))}
+          {g.entradas ? g.entradas.map(folha) : g.itens.map((i) => link(i.href, i.rotulo))}
           {g.entradas && modo === 'bko' && estado.erro && <li><ResultadoAcao resultado={resultadoErro(estado.erro)} /></li>}
         </ul>
       </section>

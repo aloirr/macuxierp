@@ -7,7 +7,7 @@ import { EU_FALSO_TODOS } from '@/lib/falso';
 // T-0159, ADR 0012 §2-B.4 (TST-0016): falha se a Plataforma montar casca, avatar ou perfil diferentes do BKO.
 const ctx = vi.hoisted(() => ({ valor: null as unknown }));
 vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('./nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./aviso-senha-trocada', () => ({ AvisoSenhaTrocada: () => null }));

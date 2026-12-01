@@ -2,6 +2,7 @@
 import type { FonteLicencas, Licenca } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, OutboxMemoria, RelogioFixo } from '@macuxierp/platform-sdk/testes';
 import { describe, expect, it } from 'vitest';
+import { descontoLiquidoItem } from '../domain';
 import { criarAmbiente, sessaoDe } from './apoio-teste';
 import { IDS, pedidoFdv, pedidoManual, prepararCadastros } from './fixtures-teste';
 import { criarPluginPedido } from './index';
@@ -145,6 +146,31 @@ describe('pedido do FDV (RN-PED-10 e RN-PED-11)', () => {
     expect(g.itens[0]?.preco_tabela_centavos).toBe(1000);
     const l = await t.chamar('GET', '/pedidos', { sessao: adm });
     expect(l.corpo.itens[0]).toMatchObject({ valor_tabela_centavos: 2000, financeiro_info_centavos: 40, financeiro_pct_bp: 200, total_centavos: 2040 });
+  });
+
+  it('RN-PED-10 (1): financeiro de -1 centavo vale o mesmo no detalhe, na lista e no evento; a coluna gravada manda, ninguém recalcula na leitura', async () => {
+    const t = montar();
+    const base = pedidoFdv();
+    // Preço do item R$ 9,99 sobre a tabela de R$ 10,00 (prazo com desconto): financeiro -1 centavo por unidade.
+    const r = await t.recebedor.receber(tx, pedidoFdv({
+      tabela_preco_id: IDS.tabela, financeiro_pct_bp: -10, total_informado_centavos: 1998,
+      itens: [{ ...base.itens[0]!, preco_unitario_centavos: 999, total_informado_centavos: 1998 }],
+    }));
+    expect(r).toMatchObject({ resultado: 'criado' });
+    const g = t.armazem.pedidos[0]!;
+    expect(g.financeiro_info_centavos).toBe(-2);
+    const lista = async () => (await t.chamar('GET', '/pedidos', { sessao: adm })).corpo.itens[0] as { financeiro_info_centavos: number; financeiro_pct_bp: number };
+    const detalhe = async () => (await t.chamar('GET', `/pedidos/${g.id}`, { sessao: adm })).corpo as { financeiro_info_centavos: number; financeiro_pct_bp: number; itens: { desconto_centavos: number; desconto_rateado_centavos: number; acrescimo_rateado_centavos: number; desconto_liquido_centavos: number }[] };
+    const evento = ([...t.eventos, ...t.outboxFdv.eventos].find((e) => e.nome === 'pedido.pedido.aprovado@1')?.payload as { pedido: { financeiro_info_centavos: number; financeiro_pct_bp: number } } | undefined)?.pedido;
+    expect([(await lista()).financeiro_info_centavos, (await detalhe()).financeiro_info_centavos]).toEqual([-2, -2]);
+    expect([(await lista()).financeiro_pct_bp, (await detalhe()).financeiro_pct_bp]).toEqual([-10, -10]);
+    expect(evento).toMatchObject({ financeiro_info_centavos: -2, financeiro_pct_bp: -10 });
+    // Regressão: a coluna gravada difere da conta dos itens; vale a coluna.
+    g.financeiro_info_centavos = 7;
+    expect((await lista()).financeiro_info_centavos).toBe(7);
+    expect((await detalhe()).financeiro_info_centavos).toBe(7);
+    // RN-PED-10 (2): o desconto líquido da linha vem do domain.
+    for (const i of (await detalhe()).itens) expect(i.desconto_liquido_centavos).toBe(descontoLiquidoItem(i));
   });
 
   it('RN-PED-10 (4): o valor do frete do FDV é ignorado; fica só a modalidade', async () => {
