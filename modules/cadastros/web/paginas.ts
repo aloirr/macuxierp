@@ -5,7 +5,7 @@
  */
 import { ConsultaLista, ConsultaPaginada, LIMITE_PADRAO, lerFiltros, paraCsv, pode, type Acao, type ColunaCsv, type PaginaBase, type Perfil, type ValorCsv } from '@macuxierp/platform-sdk';
 import { formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
-import { AGRUPAR_PRAZOS_POR, ROTULO_PRAZO_MEDIO, diasDoPrazo, prazoMedioNaLista, rotuloDaForma } from './prazos';
+import { AGRUPAR_PRAZOS_POR, ROTULO_AJUSTE_PCT_NA_LISTA, ROTULO_PRAZO_MEDIO, ajusteNaLista, diasDoPrazo, prazoMedioNaLista, rotuloDaForma } from './prazos';
 import { colunaSituacao, type ExtrasDeColuna, type Selo, type TipoColuna } from './edicao';
 import { ROTA_CLIENTE, ROTA_CLIENTE_NOVO, ROTA_CLIENTES, paginaClientes } from './clientes';
 import { ROTA_FILIAL, ROTA_FILIAIS, ROTA_FILIAL_NOVA, paginaFiliais } from './filiais';
@@ -92,7 +92,7 @@ export const PAGINAS: readonly PaginaCadastros[] = [
   },
   {
     id: 'condicoes-pagamento', menu: 'Condições de pagamento', titulo: 'Condições de pagamento', rota: '/cadastros/condicoes-pagamento', api: '/v1/cadastros/condicoes-pagamento', filtros: [],
-    colunas: [{ chave: 'codigo', rotulo: 'Código' }, { chave: 'descricao', rotulo: 'Descrição' }, { chave: 'forma_tpag', rotulo: 'Forma de pagamento', formatar: (v) => rotuloDaForma(String(v ?? '')) }, { chave: 'prazos_dias', rotulo: 'Dias das parcelas', formatar: (v) => (Array.isArray(v) ? diasDoPrazo(v as number[]) : '') }, { chave: 'prazo_medio_dias', rotulo: ROTULO_PRAZO_MEDIO, formatar: prazoMedioNaLista }, ATIVO],
+    colunas: [{ chave: 'codigo', rotulo: 'Código' }, { chave: 'descricao', rotulo: 'Descrição' }, { chave: 'forma_tpag', rotulo: 'Forma de pagamento', formatar: (v) => rotuloDaForma(String(v ?? '')) }, { chave: 'prazos_dias', rotulo: 'Dias das parcelas', formatar: (v) => (Array.isArray(v) ? diasDoPrazo(v as number[]) : '') }, { chave: 'prazo_medio_dias', rotulo: ROTULO_PRAZO_MEDIO, formatar: prazoMedioNaLista }, { chave: 'ajuste_pct_bp', rotulo: ROTULO_AJUSTE_PCT_NA_LISTA, formatar: ajusteNaLista }, ATIVO],
     editar: 'cadastros.condicao_pagamento.editar', agruparPor: AGRUPAR_PRAZOS_POR,
   },
   {

@@ -15,7 +15,7 @@ import { camposVisiveis, centavosDoTexto, colunaSituacao, faltandoObrigatorios, 
 import { API_FILIAIS } from './filiais';
 import { API_PRODUTOS } from './produtos';
 import { API_TABELAS_PRECO } from './precos';
-import { FORMAS_DO_PRAZO, ROTULO_PRAZO_MEDIO, corpoDoPatchDoPrazo, diasDoPrazo, montarPrazo, prazoMedioNaLista, rotuloDaForma, type ErrosDoPrazo, type FormularioPrazo } from './prazos';
+import { FORMAS_DO_PRAZO, ROTULO_AJUSTE_PCT, ROTULO_AJUSTE_PCT_NA_LISTA, ROTULO_PRAZO_MEDIO, ajusteNaLista, corpoDoPatchDoPrazo, diasDoPrazo, montarPrazo, prazoMedioNaLista, rotuloDaForma, type ErrosDoPrazo, type FormularioPrazo } from './prazos';
 
 export const ROTA_ESTOQUE = '/cadastros/estoque';
 export const ROTA_CONDICOES = '/cadastros/condicoes-pagamento';
@@ -48,6 +48,7 @@ export const paginaCondicoes = definirPaginaLista({
     { id: 'forma_tpag', titulo: 'Forma de pagamento', valor: (c) => rotuloDaForma(c.forma_tpag) },
     { id: 'prazos_dias', titulo: 'Dias das parcelas', valor: (c) => diasDoPrazo(c.prazos_dias) },
     { id: 'prazo_medio_dias', titulo: ROTULO_PRAZO_MEDIO, valor: (c) => prazoMedioNaLista(c.prazo_medio_dias) },
+    { id: 'ajuste_pct_bp', titulo: ROTULO_AJUSTE_PCT_NA_LISTA, valor: (c) => ajusteNaLista(c.ajuste_pct_bp) },
     colunaSituacao(),
   ],
   csv: { arquivo: 'condicoes-pagamento.csv' },
@@ -60,6 +61,7 @@ export const CAMPOS_CONDICAO: readonly CampoEdicao[] = [
   { nome: 'descricao', rotulo: 'Descrição', tipo: 'texto', obrigatorio: true, colunas: 4 },
   { nome: 'forma_tpag', rotulo: 'Forma de pagamento', tipo: 'selecao', obrigatorio: true, opcoes: FORMAS_DO_PRAZO.map((f) => ({ valor: f.tpag, rotulo: f.rotulo })), colunas: 3 },
   { nome: 'prazo_medio_dias', rotulo: ROTULO_PRAZO_MEDIO, tipo: 'texto', colunas: 3, ajuda: 'Vazio = calculado pelas parcelas.' },
+  { nome: 'ajuste_pct', rotulo: ROTULO_AJUSTE_PCT, tipo: 'texto', colunas: 2 },
 ];
 export const camposDaCondicao = (perfil: Perfil, modo: Modo) => camposVisiveis(CAMPOS_CONDICAO, perfil, modo);
 
