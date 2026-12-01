@@ -5,9 +5,26 @@ import { TextoInline } from '@/components/legal/texto-inline';
 import { PaginaLegal } from '@/components/legal/pagina-legal';
 import { analisarMarkdown, idDaSecao, lerDocumentoLegal } from '@/lib/legal-fonte';
 
+/** T-0164: decisão de deixar em branco; nenhum marcador, destaque nem vírgula solta pode chegar ao público. */
+function expectSemMarcador(texto: string): void {
+  expect(texto).not.toContain('PREENCHER');
+  expect(texto).not.toContain('<mark');
+  expect(texto).not.toContain('legal-preencher');
+  expect(texto).not.toContain(', CNPJ ,');
+  expect(texto).not.toMatch(/ ,/);
+}
+
+describe('T-0164: documentos legais sem marcador', () => {
+  it('os .md de docs/legal não têm PREENCHER nem vírgula solta', () => {
+    for (const arq of ['erp-termos-de-uso', 'erp-politica-de-privacidade']) {
+      expectSemMarcador(readFileSync(new URL(`../../../../../docs/legal/${arq}.md`, import.meta.url), 'utf8'));
+    }
+  });
+});
+
 describe('T-0154: páginas legais públicas', () => {
   for (const [qual, titulo] of [['termos', 'Termos de uso'], ['privacidade', 'Política de privacidade']] as const) {
-    it(`${qual}: título, todas as seções no índice (uma lista só, com âncoras), assinatura do topo e [PREENCHER] destacado`, () => {
+    it(`${qual}: título, todas as seções no índice (uma lista só, com âncoras), assinatura do topo e nenhum marcador de dado faltando`, () => {
       const doc = lerDocumentoLegal(qual);
       const h = renderToStaticMarkup(<PaginaLegal qual={qual} />);
       expect(h).toContain(`<h1>${titulo}</h1>`);
@@ -21,8 +38,7 @@ describe('T-0154: páginas legais públicas', () => {
       expect(h).toContain('class="topo topo-bko topo-claro"');
       expect(h).toContain('--altura-topo:64px');
       expect(h).toMatch(/<svg|<img/);
-      expect(h).toContain('class="legal-preencher">[PREENCHER');
-      expect(h).not.toMatch(/(?<!class="legal-preencher">)\[PREENCHER[^<]*<\/(p|li|td)>/);
+      expectSemMarcador(h);
     });
   }
 

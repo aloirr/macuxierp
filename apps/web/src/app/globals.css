@@ -780,7 +780,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .legal-texto p, .legal-texto ul { margin: 0 0 12px; }
 .legal-texto ul ul { margin: 4px 0 0; }
 .legal-aviso { padding: 8px 12px; border-left: 3px solid var(--mx-cor-sol-laranja); background: var(--mx-cor-branco); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
-.legal-preencher { background: var(--mx-cor-aviso-fundo); color: var(--mx-cor-aviso-texto); font-weight: var(--mx-peso-rotulo-campo); padding: 0 4px; border-radius: var(--mx-medida-canto-controle); }
 .legal-tabela { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); }
 .legal-tabela table { border-collapse: collapse; width: 100%; font-size: var(--mx-tamanho-pequeno); line-height: 1.4; }
 .legal-tabela th, .legal-tabela td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
