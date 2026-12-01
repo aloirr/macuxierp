@@ -100,4 +100,27 @@ describe('T-0162: nó do catálogo casa por (pai, código)', () => {
     expect(resultadoDoLote(l as never, 10).erros[1]).toMatchObject({ mensagem: MSG_PAI_RECUSADO, reprocessavel: true });
     expect(t.codigos()).toEqual(['P:P', 'F1:LEVE']);
   });
+
+  it('RN-CAD-18: trocar o código para o de um irmão é CARGA_CONFLITO com o irmão na mensagem', async () => {
+    const t = montar();
+    await t.enviar([no('P', 'P', 1), no('F1', 'LEVE', 2, 'P', { nome: 'Freio leve' }), no('F2', 'PESADA', 2, 'P')]);
+    const l = await t.enviar([no('F2', 'LEVE', 2, 'P', DEPOIS)]);
+    expect(l.erros).toMatchObject([{ external_id: 'F2', campo: 'codigo', codigo: 'regra_invalida', mensagem_hub: 'O código já é usado pelo nó irmão "Freio leve" (external_id F1) debaixo do mesmo pai.' }]);
+    expect(t.codigos()).toContain('F2:PESADA');
+  });
+
+  it('RN-CAD-18: mover o nó para um pai que já tem irmão com o mesmo código é CARGA_CONFLITO com o irmão', async () => {
+    const t = montar();
+    await t.enviar([no('P', 'P', 1), no('Q', 'Q', 1), no('F1', 'LEVE', 2, 'P', { nome: 'Freio leve' }), no('F2', 'LEVE', 2, 'Q')]);
+    const l = await t.enviar([no('F2', 'LEVE', 2, 'P', DEPOIS)]);
+    expect(l.erros).toMatchObject([{ external_id: 'F2', campo: 'codigo', codigo: 'regra_invalida', mensagem_hub: expect.stringContaining('"Freio leve" (external_id F1)') }]);
+  });
+
+  it('RN-CAD-18: trocar o código para um que só existe em outro pai é aceito', async () => {
+    const t = montar();
+    await t.enviar([no('P', 'P', 1), no('Q', 'Q', 1), no('F1', 'LEVE', 2, 'P'), no('F2', 'PESADA', 2, 'Q')]);
+    const l = await t.enviar([no('F2', 'LEVE', 2, 'Q', DEPOIS)]);
+    expect(l.erros).toEqual([]);
+    expect(t.codigos()).toContain('F2:LEVE');
+  });
 });

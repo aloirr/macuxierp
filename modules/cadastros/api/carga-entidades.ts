@@ -393,6 +393,14 @@ async function catalogoNo(l: LinhaCatalogoNo, st: Estado): Promise<Saida> {
   if (ex) {
     const alvo = { tipo: 'catalogo_no' as const, id: ex.id };
     const mudaPai = paiId !== undefined && paiId !== ex.pai_id;
+    // RN-CAD-18: trocar o código ou mover o nó não pode bater num irmão do pai final (o atual ou o novo)
+    if (porExt && (mudaPai || (d.codigo !== undefined && d.codigo !== ex.codigo))) {
+      const irmao = await repo.porPaiECodigo(mudaPai ? (paiId ?? null) : ex.pai_id, d.codigo ?? ex.codigo);
+      if (irmao && irmao.id !== ex.id) {
+        const m = mensagemCodigoDeIrmao(irmao.nome, irmao.external_id ?? '');
+        return { erros: [{ ...erroLinha(l.linha, 'codigo', 'CARGA_CONFLITO', m), mensagem_hub: m }] };
+      }
+    }
     const patch: Dict = { ...d, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
     if (camposAlterados(patch, ex as unknown as Dict).length === 0 && !mudaPai) return { efeito: 'sem_mudanca', alvo };
     let delta = 0;

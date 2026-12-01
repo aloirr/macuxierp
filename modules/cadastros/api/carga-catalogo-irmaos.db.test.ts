@@ -55,6 +55,7 @@ describe.skipIf(!PG_DISPONIVEL)('carga do catálogo: código único entre irmão
     external_id: ext, alterado_em: '2026-11-26T10:00:00.000Z', ativo: true, codigo, nome: `Nó ${ext}`, nivel, ordem: 0, ...(pai ? { pai_external_id: pai } : {}), ...extra,
   });
   const DEPOIS = { alterado_em: '2026-11-26T11:00:00.000Z' };
+  const DEPOIS2 = { alterado_em: '2026-11-26T12:00:00.000Z' };
 
   beforeAll(async () => {
     efemero = await criarBancoEfemero();
@@ -88,5 +89,16 @@ describe.skipIf(!PG_DISPONIVEL)('carga do catálogo: código único entre irmão
       ['N6', 'pai_external_id', 'referencia_ausente', MSG_PAI_RECUSADO],
     ]);
     expect(await admin("SELECT count(*)::int AS n FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id IN ('FREIO-LEVE-2', 'N4', 'N5', 'N6')", [A])).toEqual([{ n: 0 }]);
+  }, 60_000);
+
+  it('RN-CAD-18: trocar o código para o de um irmão (e mover para pai com irmão igual) vira CARGA_CONFLITO com o irmão, não 409 genérico', async () => {
+    const msg = 'O código já é usado pelo nó irmão "Nó FREIO-LEVE" (external_id FREIO-LEVE) debaixo do mesmo pai.';
+    const cria = await enviar([no('FREIO-PESADA', 'PESADA', 3, 'FREIO', DEPOIS)]);
+    expect(cria).toMatchObject({ erros: [], contagens: { novas: 1 } });
+    const troca = await enviar([no('FREIO-PESADA', 'LEVE', 3, 'FREIO', DEPOIS2)]);
+    expect(troca.erros.map((e) => [e.external_id, e.campo, e.codigo, e.mensagem])).toEqual([['FREIO-PESADA', 'codigo', 'regra_invalida', msg]]);
+    const move = await enviar([no('MOTOR-LEVE', 'LEVE', 3, 'FREIO', DEPOIS2)]);
+    expect(move.erros.map((e) => [e.external_id, e.campo, e.codigo, e.mensagem])).toEqual([['MOTOR-LEVE', 'codigo', 'regra_invalida', msg]]);
+    expect(await admin("SELECT codigo FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id = 'FREIO-PESADA'", [A])).toEqual([{ codigo: 'PESADA' }]);
   }, 60_000);
 });
