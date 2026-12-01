@@ -13,8 +13,6 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 /* Publicação na Plataforma: contador de caracteres junto do rótulo e área de texto no mesmo formato dos campos. */
 .contador-campo { float: right; font-weight: var(--mx-peso-normal); color: var(--mx-cor-texto-secundario); }
 .tabela-rolavel + .formulario { margin-top: 16px; }
-/* O "Ver todas" do painel é um link com a cara do botão secundário: sem sublinhado e com a cor do botão (o `a` global não o apaga). */
-.mx-notif-rodape a.mx-botao-secundario { color: var(--mx-cor-grafite); text-decoration: none; }
 .campo textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); resize: vertical; }
 body { font-family: var(--mx-fonte-texto); font-size: var(--mx-tamanho-base); background: var(--mx-cor-perola); color: var(--mx-cor-grafite); line-height: 1.5; }
 a { color: var(--mx-cor-azul-noite); }
@@ -60,7 +58,8 @@ a { color: var(--mx-cor-azul-noite); }
 .trilha-tela li:last-child { overflow: hidden; }
 .trilha-tela .separador { color: var(--mx-cor-borda-cinza); }
 .trilha-tela [aria-current='page'] { overflow: hidden; text-overflow: ellipsis; font-weight: var(--mx-peso-medio); color: var(--mx-cor-branco); }
-.topo a { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
+/* T-0163: o painel do sino (vidro, dentro do topo) não herda o link do topo: cor e sublinhado vêm do packages/ui. */
+.topo a:not(.mx-notif-painel a) { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
 .lateral { --menu-item-altura: 32px; /* padrão do FDV; sem token no packages/ui (pedido ao designer-ux), 44 px só no celular */ background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
 .lateral h2 { font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: .06em; color: var(--mx-cor-sol-claro); margin: 0 20px 4px; }
 .lateral ul { list-style: none; margin: 0; padding: 0; }
