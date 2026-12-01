@@ -59,12 +59,7 @@ export interface LinhaDaLista {
   selos: SeloPedido[];
 }
 
-/** A conta da linha fecha ao centavo (RN-PED-10). Sem os valores da API (pedido antigo), não há o que conferir. */
-export function totalConfere(p: PedidoLista): boolean {
-  if (p.valor_tabela_centavos === undefined) return true;
-  return p.valor_tabela_centavos + (p.financeiro_info_centavos ?? 0) - (p.desconto_centavos ?? 0) + (p.acrescimo_centavos ?? 0) === p.total_centavos;
-}
-
+/** Selo da divergência entre o total do FDV e o do ERP (RN-PED-11); a mesma constante serve à lista e ao detalhe. */
 export const TEXTO_SELO_DIVERGENCIA = '⚠ Total';
 
 export function linhaDaLista(p: PedidoLista, ref: ReferenciasLista, fuso: string): LinhaDaLista {

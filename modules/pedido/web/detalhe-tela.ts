@@ -5,7 +5,8 @@
 import { formatarDataHora, formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import type { Pedido } from '../contracts';
 import { textoFinanceiro, type LinhaDoResumo } from './lancamento';
-import { VAZIO } from './numeros';
+import { VAZIO, reais } from './numeros';
+import { TEXTO_SELO_DIVERGENCIA } from './lista-tela';
 import { ROTULO_ORIGEM } from './lista';
 
 /** Nomes que o contrato do pedido não traz (só ids): a tela os resolve nas listas do cadastros. */
@@ -46,7 +47,6 @@ export function dadosDoDetalhe(p: Pedido, ref: ReferenciasDetalhe, fuso: string)
   ];
 }
 
-const reais = (c: number): string => `R$\u00a0${formatarValorCentavos(c)}`;
 const comPct = (rotulo: string, bp: number | undefined): string => (bp ? `${rotulo} (${formatarValorCentavos(bp)}%)` : rotulo);
 
 export interface ResumoDoDetalhe {
@@ -69,6 +69,6 @@ export function resumoDoDetalhe(p: Pedido): ResumoDoDetalhe {
       { rotulo: 'Financeiro', valor: textoFinanceiro(p.financeiro_pct_bp ?? 0), tipo: 'informativo' },
       { rotulo: 'Total', valor: reais(p.total_centavos), tipo: 'total' },
     ],
-    selo: p.origem !== 'fdv' || p.total_informado_centavos === null ? null : divergente ? { texto: '⚠ Total', tom: 'aviso' } : { texto: 'Total conferido', tom: 'ok' },
+    selo: p.origem !== 'fdv' || p.total_informado_centavos === null ? null : divergente ? { texto: TEXTO_SELO_DIVERGENCIA, tom: 'aviso' } : { texto: 'Total conferido', tom: 'ok' },
   };
 }
