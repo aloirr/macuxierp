@@ -12,4 +12,8 @@ export {
 } from './log';
 export { PAINEIS_PARAMETROS_INTEGRACAO_FDV } from './parametros';
 export { ErroIntegracaoFdv, criarClienteIntegracaoFdv, type FetchIntegracaoFdv } from './cliente';
-export { SITUACOES_CADASTRO, situacaoDoCadastro, type EntradaSituacaoCadastro, type SituacaoCadastro } from '../domain/situacao-cadastro';
+export {
+  ENTIDADES_DA_JANELA, SITUACOES_CADASTRO, aguardaPrimeiraNota, entidadeAindaNaoIntegrada, motivoCurtoEnvioParado, situacaoDaEntidade, situacaoDoCadastro, textoColunaLotes,
+  type EntradaSituacaoCadastro, type EntradaSituacaoEntidade, type SituacaoCadastro,
+} from '../domain/situacao-cadastro';
+export { TEXTO_SEM_CARGA, seloDaEntidade, textoDaUltimaCarga, type TomSeloErp } from './situacao';

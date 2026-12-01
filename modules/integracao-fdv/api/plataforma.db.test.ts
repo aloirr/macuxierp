@@ -74,7 +74,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
     const r = await chamar('GET', C.ler, { params: { id: A } });
     expect(r.corpo).toMatchObject({ empresa_id: A, modulo_licenciado: true, credencial_id: null, conector_id: null, limite_registros_lote: null, entidades_habilitadas: [], ultimo_sinal: null });
     const cad = (r.corpo as { cadastros: { entidade: string; ligada: boolean; falha: unknown; lote_em_voo: boolean }[] }).cadastros;
-    expect(cad.map((c) => c.entidade)).toHaveLength(10);
+    expect(cad.map((c) => c.entidade)).toHaveLength(ENTIDADES_ENVIO_FDV.length);
     expect(cad.every((c) => !c.ligada && c.falha === null && !c.lote_em_voo)).toBe(true);
   });
 
@@ -326,9 +326,17 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
 
     it('RN-INF-14 e RN-INF-13: a última carga soma os lotes até 10 min antes do último (sem repetido, falhou nem o de 10 min e 1 s), com aceitos = recebidas - com_erro', async () => {
       const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: T } })).corpo);
-      expect(cadastros.find((c) => c.entidade === 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: BASE.toISOString(), lotes: 3, registros: 180, aceitos: 175, com_erro: 5, enviando: false });
+      expect(cadastros.find((c) => c.entidade === 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: BASE.toISOString(), lotes: 3, registros: 180, aceitos: 175, com_erro: 0, enviando: false }); // 0109 (EP1): com_erro = erros por linha ABERTOS (não o hub.com_erro da carga)
       expect(cadastros.find((c) => c.entidade === 'cliente')).toMatchObject({ lotes: 1, registros: 20, aceitos: 0, com_erro: 0, enviando: true, ultima_carga_em: antes(1).toISOString() });
       expect(cadastros.find((c) => c.entidade === 'preco')).toEqual({ entidade: 'preco', ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false });
+    });
+
+    it('RN-INF-14 (0109, EP1): com_erro do cadastro = erros por linha abertos de qualquer lote, o mesmo total_erros do Visualizar log', async () => {
+      const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: T } })).corpo);
+      const filial = cadastros.find((c) => c.entidade === 'filial')!;
+      expect(filial.com_erro).toBeGreaterThan(0);
+      const log = (await chamar('GET', C.log, { params: { id: T, entidade: 'filial' } })).corpo as { total_erros: number };
+      expect(filial.com_erro).toBe(log.total_erros);
     });
 
     it('multi-tenant: Cadastros de uma empresa nunca soma lote de outra', async () => {

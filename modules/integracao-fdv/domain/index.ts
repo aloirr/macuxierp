@@ -20,6 +20,7 @@ export * from './status';
 export * from './troca-chave';
 export * from './recebidos-log';
 export * from './sondagem';
+export * from './fechar-erros';
 export * from './situacao-cadastro';
 export * from './bandeiras';
 export * from './parametros';

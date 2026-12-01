@@ -1,3 +1,4 @@
+import { TEXTO_SEM_CARGA, seloDaEntidade, textoDaUltimaCarga } from './situacao';
 import { paraCsv } from '@macuxierp/platform-sdk/listas';
 import { describe, expect, it } from 'vitest';
 import { ENTIDADES_HUB_F2, LoteEnvioResumo, MonitorResposta } from '../contracts';
@@ -159,13 +160,32 @@ describe('rótulos dos cadastros (mesmos nomes da /config)', () => {
 });
 
 describe('rótulos da situação do cadastro no /config (T-0145a, RN-INF-14)', () => {
-  it('RN-INF-14: quatro situações em português, com o tom acompanhando o texto (erro só em Com erro)', () => {
+  it('RN-INF-14: sete situações em português, com o tom acompanhando o texto (erro só em Com erro, aviso em Envio parado)', () => {
     expect(ROTULO_SITUACAO_CADASTRO).toEqual({
       em_dia: { texto: 'Em dia', tom: 'ok' },
-      com_falha: { texto: 'Com erro', tom: 'erro' },
+      com_erro: { texto: 'Com erro', tom: 'erro' },
+      envio_parado: { texto: 'Envio parado', tom: 'aviso' },
       enviando: { texto: 'Enviando…', tom: 'neutro' },
       desligado: { texto: 'Desligado', tom: 'neutro' },
+      aguardando_primeira_nota: { texto: 'Aguardando 1ª nota', tom: 'neutro' },
+      ainda_nao_integrado: { texto: 'Ainda não integrado', tom: 'neutro' },
     });
     expect(Object.keys(ROTULO_SITUACAO_CADASTRO)).toEqual([...SITUACOES_CADASTRO]);
+  });
+});
+
+describe('selo e texto de carga da entidade (RN-INF-14)', () => {
+  const base = { ligada: true, comErro: 0, envioParadoMotivo: null, enviando: false };
+  it('RN-INF-14: o selo traduz o tom do módulo para o do shell; Ainda não integrado é neutro', () => {
+    expect(seloDaEntidade({ ...base, entidade: 'produto' })).toEqual({ texto: 'Em dia', tom: 'sucesso' });
+    expect(seloDaEntidade({ ...base, entidade: 'produto', comErro: 1 })).toEqual({ texto: 'Com erro', tom: 'erro' });
+    expect(seloDaEntidade({ ...base, entidade: 'produto', envioParadoMotivo: 'versao' })).toEqual({ texto: 'Envio parado', tom: 'aviso' });
+    expect(seloDaEntidade({ ...base, entidade: 'rota' })).toEqual({ texto: 'Ainda não integrado', tom: 'neutro' });
+    expect(seloDaEntidade({ ...base, entidade: 'titulo' })).toEqual({ texto: 'Aguardando 1ª nota', tom: 'neutro' });
+  });
+  it('RN-INF-14: a última carga sai no fuso da empresa, com ou sem lotes; "—" sem carga', () => {
+    expect(textoDaUltimaCarga(null, 3, 'America/Manaus')).toBe(TEXTO_SEM_CARGA);
+    expect(textoDaUltimaCarga('2026-11-24T19:00:00.000Z', 3, 'America/Manaus')).toBe('24/11/2026 15:00 · 3 lotes');
+    expect(textoDaUltimaCarga('2026-11-24T19:00:00.000Z', null, 'America/Manaus')).toBe('24/11/2026 15:00');
   });
 });
