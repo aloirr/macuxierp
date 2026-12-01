@@ -27,8 +27,8 @@ describe.skipIf(!PG_DISPONIVEL)('resolvedor de chave do Hub e guarda do external
   const amb = (tenant: string) => criarAmbiente(plugin(), new Date('2026-11-21T15:00:00Z'), transacaoDe(app, tenant));
   // Cada entidade: um registro COM external_id do kit, um SEM external_id (nasceu no ERP) e um inativo.
   const ids: Record<string, { kit: string; erp: string; inativo: string }> = {};
-  const kit = { cliente: 'C000123', vendedor: 'V01', filial: 'F01', produto: 'P0001', prazo_pagamento: 'PZ30', cliente_endereco: 'E0001' };
-  const inativoKit = { cliente: 'C000999', vendedor: 'V99', filial: 'F99', produto: 'P9999', prazo_pagamento: 'PZ99', cliente_endereco: 'E9999' };
+  const kit = { cliente: 'C000123', vendedor: 'V01', filial: 'F01', produto: 'P0001', prazo_pagamento: 'PZ30', cliente_endereco: 'E0001', tabela_preco: 'TB01' };
+  const inativoKit = { cliente: 'C000999', vendedor: 'V99', filial: 'F99', produto: 'P9999', prazo_pagamento: 'PZ99', cliente_endereco: 'E9999', tabela_preco: 'TB99' };
   let a: ReturnType<typeof amb>;
 
   async function criar(rota: string, corpo: unknown, sessao = adm) {
@@ -72,6 +72,12 @@ describe.skipIf(!PG_DISPONIVEL)('resolvedor de chave do Hub e guarda do external
     const cl1 = await cl('11222333000181', {});
     const cl2 = await cl('11222333000262', { external_id: inativoKit.cliente });
     await inativar(`/clientes/${cl2.id}`);
+    const tp = (nome: string, extra: object) => criar('/tabelas-preco', { nome, vigencia_inicio: '2026-01-01', vigencia_fim: null, padrao: false, ...extra }, gerente);
+    const t0 = await tp('Atacado', { external_id: kit.tabela_preco });
+    const t1 = await tp('Varejo', {});
+    const t2 = await tp('Antiga', { external_id: inativoKit.tabela_preco });
+    await inativar(`/tabelas-preco/${t2.id}`);
+    ids.tabela_preco = { kit: t0.id, erp: t1.id, inativo: t2.id };
     ids.cliente = { kit: cl0.id, erp: cl1.id, inativo: cl2.id };
     // O contrato da API de endereço não tem external_id (só a carga o grava): o teste o grava direto no banco.
     const e0 = await criar(`/clientes/${cl0.id}/enderecos`, { tipo: 'entrega', logradouro: 'Rua A', numero: '1', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });

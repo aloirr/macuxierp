@@ -19,12 +19,19 @@ describe('ResolvedorChaveErp no dublê em memória (ADR 0010, item 2)', () => {
     const m = await r.resolver(tx, 'produto', [kit.external_id as string, kit.id, erp.id, erp.id.toUpperCase(), 'P0003', randomUUID(), 'X']);
     expect(Object.fromEntries(m)).toEqual({ P0001: kit.id, [erp.id]: erp.id, P0003: inativo.id });
   });
-  it('ADR 0010: entidade desconhecida (inclusive tabela_preco e estoque) devolve mapa vazio', async () => {
+  it('ADR 0010: entidade desconhecida (inclusive estoque) devolve mapa vazio', async () => {
     const { repos, deps } = dependenciasEmMemoria();
     const p = await repos.produtos.inserir({ ...produtoValido(), external_id: 'P0001' } as never);
-    for (const e of ['pedido', 'tabela_preco', 'estoque', 'condicao_pagamento', '', 'toString', '__proto__']) {
+    for (const e of ['pedido', 'estoque', 'condicao_pagamento', '', 'toString', '__proto__']) {
       expect((await criarResolvedorChaveErp(deps.repositorios).resolver(tx, e, ['P0001', p.id])).size, e).toBe(0);
     }
+  });
+  it('T-0158: tabela_preco resolve external_id e UUID do ERP; desconhecida fica fora', async () => {
+    const { repos, deps } = dependenciasEmMemoria();
+    const kit = await repos.tabelasPreco.inserir({ nome: 'Atacado', vigencia_inicio: '2026-01-01', vigencia_fim: null, padrao: false, external_id: 'TB01' } as never);
+    const erp = await repos.tabelasPreco.inserir({ nome: 'Varejo', vigencia_inicio: '2026-01-01', vigencia_fim: null, padrao: false } as never);
+    const m = await criarResolvedorChaveErp(deps.repositorios).resolver(tx, 'tabela_preco', ['TB01', erp.id, kit.id, 'TB99']);
+    expect(Object.fromEntries(m)).toEqual({ TB01: kit.id, [erp.id]: erp.id });
   });
   it('RD-0317: UUID fora do formato canônico (maiúsculo, sem hífen) não acha pelo id', async () => {
     const { repos, deps } = dependenciasEmMemoria();

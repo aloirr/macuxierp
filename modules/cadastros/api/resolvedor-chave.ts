@@ -1,5 +1,5 @@
 /**
- * `ResolvedorChaveErp` (ADR 0010, item 2; T-0016): traduz a chave do Hub do FDV no `id` do ERP, em lote. O
+ * `ResolvedorChaveErp` (ADR 0010, item 2; T-0016; `tabela_preco` na T-0158): traduz a chave do Hub do FDV no `id` do ERP, em lote. O
  * `integracao-fdv` declara a porta (`integracao-fdv/api/portas.ts`) e o `apps/worker` a liga; o cadastros não importa o
  * `integracao-fdv`, só cumpre a mesma assinatura. Ordem: 1) `external_id = ANY(chaves)`; 2) só para as que faltaram e
  * estão no UUID canônico (RD-0317), `id = ANY(...)` de registro com `external_id` nulo. Nunca por código, documento ou
@@ -13,6 +13,7 @@ import type { Dependencias, TabelaChave } from './portas';
 export const ENTIDADES_RESOLVIDAS = {
   cliente: 'cliente', vendedor: 'vendedor', filial: 'filial', produto: 'produto',
   prazo_pagamento: 'condicao_pagamento', cliente_endereco: 'cliente_endereco',
+  tabela_preco: 'tabela_preco',
 } as const satisfies Record<string, TabelaChave>;
 
 export interface ResolvedorChaveErp {
