@@ -542,6 +542,38 @@ describe.runIf(DUBLE && PG_DISPONIVEL)('T-0017 — volta FDV → ERP → Hub (du
     expect([naApi.total_centavos, ...naApi.itens.map((i) => i.total_centavos)]).toEqual([833, 500, 333]);
   });
 
+  // T-0158 (recado R-20261130-211415): RN-PED-09 no fio FDV → recebedor. Ajuste incoerente vira `ajuste_incoerente`, com o
+  // motivo da regra e nada gravado; desconto 0 com acréscimo 2% é coerente e entra (12 750 + 2% = 13 005, RN-PED-10).
+  it('pedido-recebimento-recusado (T-0158, RN-PED-09): ajuste incoerente → rejeitado_erp ajuste_incoerente com motivo RN-PED-09, sem pedido; desconto 0 + acréscimo 2% entra', async () => {
+    exigir('pedido-recebimento-recusado');
+    const eventosAntes = await eventosDoPedido('A');
+    const incoerentes: [string, PedidoParaErp][] = [
+      ['desconto % com acréscimo %', pedidoFdv(massa.A, { discount_pct: 5, acrescimo_pct: 2 })],
+      ['desconto R$ com acréscimo R$', pedidoFdv(massa.A, { desconto_valor_cents: 100, acrescimo_valor_cents: 200 })],
+      ['desconto R$ com acréscimo %', pedidoFdv(massa.A, { desconto_valor_cents: 100, acrescimo_pct: 2 })],
+      ['ajuste_em valor com desconto %', pedidoFdv(massa.A, { ajuste_em: 'valor', discount_pct: 5 })],
+    ];
+    const valido = pedidoFdv(massa.A, { discount_pct: 0, acrescimo_pct: 2, ajuste_em: 'pct', total_cents: 13_005 });
+    for (const [, p] of incoerentes) aprovar('A', p);
+    aprovar('A', valido);
+    const { busca } = await lado.ciclo(T.A, hub.A);
+    expect(busca).toMatchObject({ buscados: 5, entregues: 1, rejeitados: 4 });
+    for (const [nome, p] of incoerentes) {
+      expect(await contarPedidos('A', p.pedido_uuid), nome).toBe(0);
+      expect(await recebido('A', p.pedido_uuid), nome).toMatchObject({ estado: 'rejeitado', erro_codigo: 'ajuste_incoerente', pedido_id: null });
+      const [r] = await retornos('A', p.pedido_uuid);
+      expect(r, nome).toMatchObject({ status: 'rejeitado_erp', estado: 'enviado', numero_erp: null });
+      expect(r!.corpo.motivo, nome).toMatch(/^RN-PED-09/);
+      expect(noHub('A', p.pedido_uuid).motivo, nome).toMatch(/^RN-PED-09/);
+    }
+    // só o válido gerou eventos (recebido@1 e aprovado@1)
+    expect(await eventosDoPedido('A')).toBe(eventosAntes + 2);
+    const ped = await pedidoErp('A', valido.pedido_uuid);
+    expect(ped).toMatchObject({ status: 'aprovado', ajuste_em: 'pct' });
+    expect([ped.desconto_pct_bp, ped.acrescimo_pct_bp, Number(ped.acrescimo_cabecalho_centavos), Number(ped.total_centavos)]).toEqual([0, 200, 255, 13_005]);
+    expect(statusNoHub('A', valido.pedido_uuid)).toEqual(['integrado']);
+  });
+
   it('pedido manual (T-0097, K-2 e K-5): fração em UN é 422 RN-CAD-17 em itens[0].quantidade e nada grava; em KG grava com o total do valorItem, igual na API e no banco', async () => {
     const kg = await produtoKg('A', 'PKG-MAN');
     const [cond] = await adm('SELECT id FROM cadastros.condicao_pagamento WHERE tenant_id = $1 AND external_id = $2', [T.A, KIT.prazo]);
