@@ -12,7 +12,7 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 | `zerar-*` / `zerar-digitado-*` | Janela "Zerar Filiais" limpa (confirmação destrutiva de mercado), sobre a Integração escurecida: título sem ✕ (a saída é o Cancelar), uma frase ("Apaga filiais, vendedores, tabelas de preço, estoque e clientes no ERP e inativa no Macuxi FDV."), uma linha de exceção ("1 filial com nota fiscal fica."), campo "Digite ZERAR para confirmar" e rodapé com Cancelar à esquerda e Zerar (vermelho) à direita, desligado até digitar. Saíram as caixas amarelas (vão para o Log), o conselho de exportar e a caixa vermelha. Gerado por `gerar-zerar.mjs`. |
 
 ## Decisões
-- Menu Plataforma num nível só (Auditoria, Empresas, Integração, Notificações, Usuários), sem "Equipe Macuxi"; trilha "Plataforma › Integração" com o nível anterior clicável.
+- Menu lateral da equipe da plataforma (EQ1): só Início e Plataforma (Auditoria, Empresas, Integração, Notificações, Usuários); canto superior direito com o nome e o perfil "Administrador" (T-0165), sem "Equipe Macuxi"; trilha "Plataforma › Integração" com o nível anterior clicável.
 - Blocos de largura total (a ficha de 6 dados preenche a linha); sai a tabela Cadastros de baixo, que passa para a janela Entidades.
 - Botões só na barra do rodapé de cada bloco; "Revogar" destrutivo à direita; ação da página (+ Nova integração) no rodapé da página (regra P4b: sem ação por linha, botões lado a lado).
 - Tabela de entidades com "Ações ▾" e cabeçalho "Ações" visível, igual em todas as tabelas. Em 390 px cada linha vira cartão e a janela ocupa a tela, com rolagem interna na tela real; nos PNGs de 390 a altura foi ampliada para mostrar todo o conteúdo.
@@ -28,3 +28,5 @@ Dados fictícios. Rota sugerida `/plataforma/integracoes`. Teste mostra resultad
 - Bloco ERP → Macuxi FDV: Tipo "API do Hub" e Ligado a "Conta FDV 0042" (fictícia; não repete "Macuxi FDV").
 
 Premissa T-0166 (01/12): a janela passou a mostrar o envio ao FDV (Vendedores e Árvore do catálogo só existem nessa direção); `gerar-tabela-entidades.py` reescreve a tabela e `gerar-entidades.mjs` regera os PNGs (inclui nova e chave-gerada).
+
+- Nova integração: só cabe 1 integração FDV por empresa; como esta já tem, a opção "ERP → Macuxi FDV · já existe" aparece desabilitada.
