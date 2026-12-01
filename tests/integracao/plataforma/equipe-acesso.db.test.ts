@@ -9,10 +9,18 @@
  * - o web usa os caminhos do SDK (`CAMINHOS_EQUIPE_PLATAFORMA` em `apps/web/src/lib/config/api.ts`, W1): coberto, chave a
  *   chave e em todo método, por `tests/integracao/rotas/contrato-caminhos.db.test.ts`;
  * - isolamento: o cookie da Consulta não abre rota de módulo (`/v1/<modulo>`) e a lista não traz dado de tenant;
- * - concorrência: rebaixar × rebaixar e rebaixar × inativar em paralelo nunca deixam zero administradores; a mesma
- *   Idempotency-Key em paralelo cria uma conta só e mostra a senha uma vez;
- * - revogação pela entrada do BKO (`POST /v1/auth/config`) ao promover e ao inativar, pela HTTP (a 0093 testa no SQL);
- * - LGPD: nenhum nome, e-mail, senha ou hash em log (nível debug), na auditoria da equipe nem em `plataforma.auditoria`;
+ * - concorrência (0110, RN-CORE-53 e 54): dois Administradores rebaixando um ao outro, e rebaixar × inativar, em
+ *   paralelo, gravam um só, nada pela metade; o Master nunca muda pela tela (MXS16); a mesma Idempotency-Key em paralelo
+ *   cria uma conta só e mostra a senha uma vez;
+ * - revogação pela entrada do BKO (`POST /v1/auth/config`) ao promover a Administrador e ao inativar; promover a Master
+ *   pela tela é recusado (RN-CORE-53) e não derruba nada;
+ * - LGPD: nenhum nome, e-mail, senha ou hash em log (nível debug), na auditoria da equipe nem em `plataforma.auditoria`,
+ *   com a troca de e-mail e a senha temporária da 0110 na trilha (RN-CORE-56 e 57);
+ * T-0165 (onda B): a 0110 entrega o perfil `administrador`, o MXS16 e a matriz; a API anterior não conhece o
+ * `administrador` (sessão nula, 500 no contrato da linha e da auditoria) nem traduz o MXS16 (500). Por isso as escritas
+ * que tocam um Administrador ou esperam o MXS16 vão às funções da 0110 no papel `macuxierp_config` com a sessão do Master
+ * (`comoPapel`, como a API faz), e a sessão é lida pela `superadmin_sessao_por_token`. A volta à HTTP (403 `HIERARQUIA`,
+ * auditoria pela rota, matriz por perfil) é da onda D, com a API nova.
  * - reenvio da Idempotency-Key × e-mail repetido: os dois são 409 `CONFLITO`, separados pelo `detalhes.codigo` do SDK
  *   (`CODIGOS_IDEMPOTENCIA.jaAtendido` × `CODIGO_EMAIL_EQUIPE_EM_USO`, com `ehConflitoIdempotencia`/`ehEmailEquipeEmUso`).
  * Dados fictícios (exemplo.com). Sem Postgres pula; com MACUXI_PG_EXIGIR=1 falha.
@@ -20,21 +28,18 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AuditoriaEquipe,
   CAMINHO_ENTRAR_PELO_BKO,
   CAMINHOS_EQUIPE_PLATAFORMA,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   CODIGO_EMAIL_EQUIPE_EM_USO,
   CODIGO_SEM_ACESSO_CONFIG,
   CODIGOS_IDEMPOTENCIA,
-  CODIGO_ULTIMO_ADMIN_EQUIPE,
   COOKIE_CONFIG,
   CriarUsuarioEquipeResposta,
   ehConflitoIdempotencia,
   ehEmailEquipeEmUso,
   EquipeMacuxi,
   MENSAGEM_EMAIL_EQUIPE_EM_USO,
-  MENSAGEM_ULTIMO_ADMIN_EQUIPE,
   PREFIXO_PLATAFORMA,
   type PluginModulo,
 } from '../../../packages/platform-sdk/src/index';
@@ -43,7 +48,7 @@ import { appPgDeTeste, ARGON2_RAPIDO, destinoDeLogs, inserirAdministradorDeTeste
 import { COOKIE_REFRESH } from '../../../apps/api/src/app';
 import { gerarHashSenha } from '../../../apps/api/src/auth/senha';
 import { pluginsPlataforma } from '../../../apps/api/src/modulos';
-import { atalhosPortal, CSRF, novoIp, SENHA_SA, type AppPortal, type MetodoPortal, type RespostaPortal } from '../../apoio/portal-pg';
+import { atalhosPortal, comoPapel, CSRF, novoIp, PAPEL_CONFIG, SENHA_SA, sha256, type AppPortal, type MetodoPortal, type RespostaPortal } from '../../apoio/portal-pg';
 
 type Chave = keyof typeof CAMINHOS_EQUIPE_PLATAFORMA;
 /** O método de cada chave do contrato (o SDK documenta o método no comentário). `Record` exaustivo: chave nova no SDK
@@ -55,7 +60,7 @@ const urlEquipe = (k: Chave, id: string = randomUUID()) => `${PREFIXO_PLATAFORMA
 const urlDe = (prefixo: string, caminho: string) => `${prefixo}${caminho.replace(/:[A-Za-z_]+/g, () => randomUUID())}`;
 const PARECE_HASH = /\$argon2/;
 
-describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrado (API de produção + PostgreSQL 0093)', () => {
+describe.skipIf(!PG_DISPONIVEL)('T-0140-B e T-0165: acesso da equipe no /config, integrado (API de produção + PostgreSQL 0093 e 0110)', () => {
   let b: BancoEfemero;
   let app: AppPortal;
   let modulos: readonly PluginModulo[];
@@ -68,7 +73,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
   const pessoais = new Set<string>();
   let seq = 0;
 
-  async function inserir(perfil: 'superadmin' | 'consulta_equipe', o: { email?: string } = {}): Promise<{ id: string; email: string; nome: string }> {
+  async function inserir(perfil: 'superadmin' | 'administrador' | 'consulta_equipe', o: { email?: string } = {}): Promise<{ id: string; email: string; nome: string }> {
     seq += 1;
     const email = o.email ?? `equipe-int-${seq}-${perfil.replace('_', '-')}@exemplo.com`;
     const nome = `Pessoa Integrada ${seq} Ficticia`;
@@ -80,8 +85,33 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     return { id: r.rows[0]!.id, email, nome };
   }
   const sessao = (email: string) => p.sessao(email);
-  const adminsAtivos = async () =>
+  const mastersAtivos = async () =>
     Number((await b.admin.query<{ n: string }>("SELECT count(*) AS n FROM plataforma.superadmin WHERE perfil = 'superadmin' AND ativo AND deleted_at IS NULL")).rows[0]!.n);
+  const totalAuditoria = async () => Number((await b.admin.query<{ n: string }>('SELECT count(*) AS n FROM plataforma.auditoria')).rows[0]!.n);
+  /** Id da sessão do cookie do /config (o que a API põe em `macuxierp.sessao_superadmin`). */
+  const sessaoIdDe = async (token: string) =>
+    (await b.admin.query<{ id: string }>('SELECT id FROM plataforma.sessao_superadmin WHERE token_hash = $1', [sha256(token)])).rows[0]!.id;
+  /** Sessão de 8 h gravada direto (a API anterior não abre sessão do Administrador da 0110). */
+  const novaSessao = async (sa: string) =>
+    (await b.admin.query<{ id: string }>(
+      "INSERT INTO plataforma.sessao_superadmin (superadmin_id, token_hash, expira_em, ultimo_uso_em) VALUES ($1, $2, now() + interval '8 hours', now()) RETURNING id",
+      [sa, sha256(randomUUID())],
+    )).rows[0]!.id;
+  /** Função da 0110 no papel da API, com a sessão, confirmada; devolve o SQLSTATE da recusa ou null. */
+  const naTela = (sessaoId: string, sql: string, params: unknown[]): Promise<string | null> =>
+    comoPapel(b, PAPEL_CONFIG, { sessao: sessaoId, confirmar: true }, (c) => c.query(sql, params)).then(
+      () => null,
+      (e: { code?: string }) => e.code ?? String(e),
+    );
+  const SQL_EDITAR_PERFIL = 'SELECT plataforma.equipe_editar($1::uuid, NULL, $2, $3)';
+  const SQL_SITUACAO = 'SELECT plataforma.equipe_situacao($1::uuid, $2, $3)';
+  type SessaoLida = { perfil: string; permissoes: Record<string, Record<'ver' | 'criar' | 'editar' | 'inativar', boolean>> };
+  /** A sessão do cookie como a API a lê (perfil e matriz vigentes, RN-CORE-55); undefined se revogada ou inválida. */
+  const sessaoDoCookie = async (token: string): Promise<SessaoLida | undefined> =>
+    (await comoPapel(b, PAPEL_CONFIG, {}, (c) => c.query('SELECT perfil, permissoes FROM plataforma.superadmin_sessao_por_token($1)', [sha256(token)]))).rows[0];
+  /** A API anterior não traduz o MXS16 (500); a nova responde 403 HIERARQUIA (a onda D afina para só o 403). */
+  const RECUSA_HIERARQUIA_HTTP = [403, 500];
+  const TUDO = { ver: true, criar: true, editar: true, inativar: true };
   const contas = async () => Number((await b.admin.query<{ n: string }>('SELECT count(*) AS n FROM plataforma.superadmin')).rows[0]!.n);
   const fotoDaEquipe = async () => JSON.stringify((await b.admin.query('SELECT id, perfil, ativo, nome FROM plataforma.superadmin ORDER BY id')).rows);
   /** Deixa só os administradores pedidos ativos (o "último" fica real no teste). */
@@ -203,31 +233,61 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     for (const u of EquipeMacuxi.parse(lista.json()).usuarios) expect(u).not.toHaveProperty('perfil');
   });
 
-  it('concorrência: dois administradores rebaixando um ao outro, e rebaixar × inativar, em paralelo, nunca deixam zero administradores nem gravam pela metade', async () => {
+  it('concorrência (RN-CORE-53 e 54, 0110): dois Administradores rebaixando um ao outro, e rebaixar × inativar, em paralelo: um só grava, o perdedor cai na trava (MXS16) ou na sessão revogada (MXS01), nada pela metade; o Master nunca muda pela tela', async () => {
+    const master = await inserir('superadmin');
     for (const modo of ['rebaixar×rebaixar', 'rebaixar×inativar', 'inativar×rebaixar'] as const) {
-      const a = await inserir('superadmin');
-      const bb = await inserir('superadmin');
-      await isolarAdmins([a.id, bb.id]);
-      const [tA, tB] = [await sessao(a.email), await sessao(bb.email)];
-      const rebaixar = (t: string, id: string) => p.pedir('PATCH', urlEquipe('editar', id), { token: t, corpo: { perfil: 'consulta_equipe' } });
-      const inativar = (t: string, id: string) => p.pedir('POST', urlEquipe('situacao', id), { token: t, corpo: { ativo: false } });
-      const [x, y] = await Promise.all([
-        modo === 'inativar×rebaixar' ? inativar(tA, bb.id) : rebaixar(tA, bb.id),
-        modo === 'rebaixar×inativar' ? inativar(tB, a.id) : rebaixar(tB, a.id),
-      ]);
-      const status = [x.statusCode, y.statusCode];
-      expect(status.filter((s) => s === 200), `${modo}: ${x.body} | ${y.body}`).toHaveLength(1);
-      // o perdedor (D1, corrigido em apps/api/src/plataforma/equipe.ts `membro`): rebaixado pela outra requisição, 403
-      // `PERFIL_SEM_PERMISSAO`; inativado, 401 (a sessão caiu); senão, 409 do último administrador. Nunca 500.
-      const perdedor = x.statusCode === 200 ? y : x;
-      expect([401, 403, 409], `${modo}: ${perdedor.body}`).toContain(perdedor.statusCode);
-      if (perdedor.statusCode === 403) expect(perdedor.json<{ codigo: string }>().codigo, modo).toBe('PERFIL_SEM_PERMISSAO');
-      if (perdedor.statusCode === 409) expect(perdedor.json()).toMatchObject({ codigo: CODIGO_ULTIMO_ADMIN_EQUIPE, mensagem: MENSAGEM_ULTIMO_ADMIN_EQUIPE });
-      expect(await adminsAtivos(), modo).toBe(1);
+      const a = await inserir('administrador');
+      const bb = await inserir('administrador');
+      const [sA, sB] = [await novaSessao(a.id), await novaSessao(bb.id)];
+      const masters = await mastersAtivos();
+      const opA = modo === 'inativar×rebaixar' ? 'inativar' : 'rebaixar';
+      const opB = modo === 'rebaixar×inativar' ? 'inativar' : 'rebaixar';
+      const agir = (op: 'rebaixar' | 'inativar', s: string, id: string) =>
+        op === 'rebaixar' ? naTela(s, SQL_EDITAR_PERFIL, [id, 'consulta_equipe', randomUUID()]) : naTela(s, SQL_SITUACAO, [id, false, randomUUID()]);
+      const [x, y] = await Promise.all([agir(opA, sA, bb.id), agir(opB, sB, a.id)]);
+      expect([x, y].filter((e) => e === null), `${modo}: ${x} | ${y}`).toHaveLength(1);
+      const venceuA = x === null;
+      const opVencedora = venceuA ? opA : opB;
+      // o perdedor: rebaixado a Analista, o par usuarios_plataforma × editar/inativar é travado (D3, RN-CORE-54): MXS16;
+      // inativado, as sessões dele caíram: MXS01. Nunca grava depois do vencedor.
+      expect(venceuA ? y : x, modo).toBe(opVencedora === 'rebaixar' ? 'MXS16' : 'MXS01');
+      const estado = Object.fromEntries(
+        (await b.admin.query<{ id: string; perfil: string; ativo: boolean }>('SELECT id, perfil, ativo FROM plataforma.superadmin WHERE id = ANY($1::uuid[])', [[a.id, bb.id]])).rows.map((r) => [
+          r.id,
+          { perfil: r.perfil, ativo: r.ativo },
+        ]),
+      );
+      const [alvoVencedor, outro] = venceuA ? [bb.id, a.id] : [a.id, bb.id];
+      expect(estado[alvoVencedor], modo).toEqual(opVencedora === 'rebaixar' ? { perfil: 'consulta_equipe', ativo: true } : { perfil: 'administrador', ativo: false });
+      expect(estado[outro], modo).toEqual({ perfil: 'administrador', ativo: true });
+      expect(await mastersAtivos(), modo).toBe(masters);
       // a auditoria tem exatamente um evento por mudança gravada
       const ev = await b.admin.query<{ n: string }>("SELECT count(*) AS n FROM plataforma.auditoria WHERE entidade_id = ANY($1::uuid[]) AND acao IN ('plataforma.equipe.editar', 'plataforma.equipe.situacao')", [[a.id, bb.id]]);
       expect(Number(ev.rows[0]!.n), modo).toBe(1);
     }
+
+    // RN-CORE-53: o Master só pelo operador.sh. Um Master, pela tela, não rebaixa nem inativa outro Master (o MXS14 do
+    // último administrador deu lugar ao MXS16): nada muda e nada é auditado, pela HTTP e na função da 0110.
+    const outroMaster = await inserir('superadmin');
+    const tM = await sessao(master.email);
+    const sM = await sessaoIdDe(tM);
+    const antes = await fotoDaEquipe();
+    const audAntes = await totalAuditoria();
+    const rebaixarHttp = await p.pedir('PATCH', urlEquipe('editar', outroMaster.id), { token: tM, corpo: { perfil: 'consulta_equipe' } });
+    const inativarHttp = await p.pedir('POST', urlEquipe('situacao', outroMaster.id), { token: tM, corpo: { ativo: false } });
+    for (const r of [rebaixarHttp, inativarHttp]) {
+      expect(RECUSA_HIERARQUIA_HTTP, r.body).toContain(r.statusCode);
+      expect(r.body).not.toContain(outroMaster.email);
+    }
+    expect(await naTela(sM, SQL_EDITAR_PERFIL, [outroMaster.id, 'consulta_equipe', randomUUID()])).toBe('MXS16');
+    expect(await naTela(sM, SQL_SITUACAO, [outroMaster.id, false, randomUUID()])).toBe('MXS16');
+    expect(await naTela(sM, SQL_SITUACAO, [master.id, false, randomUUID()]), 'nem sobre a própria conta').toBe('MXS16');
+    expect(await fotoDaEquipe()).toBe(antes);
+    expect(await totalAuditoria()).toBe(audAntes);
+    // a sessão do Master segue, com tudo (a lista pela HTTP já traz Administradores, que a API anterior não serializa)
+    const lidaMaster = await sessaoDoCookie(tM);
+    expect(lidaMaster?.perfil, 'a sessão do Master segue').toBe('superadmin');
+    expect(lidaMaster?.permissoes.usuarios_plataforma).toEqual(TUDO);
   });
 
   it('idempotência em paralelo: a mesma Idempotency-Key duas vezes ao mesmo tempo cria UMA conta e mostra a senha UMA vez; o perdedor é 409 sem senha', async () => {
@@ -277,20 +337,33 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
     expect(reenvio.body + repetido.body).not.toContain(corpo.email);
   });
 
-  it('BKO: promover a Consulta a Administrador derruba a sessão do /config aberta pelo BKO e barra a mesma sessão do BKO (403 SEM_ACESSO_CONFIG); novo login no BKO entra como Administrador', async () => {
-    const adm = await inserir('superadmin');
+  it('BKO (RN-CORE-53 e 54): promover a Master pela tela é recusado (MXS16) e nada cai; promover o Analista a Administrador derruba a sessão do /config aberta pelo BKO e barra a mesma sessão do BKO (403 SEM_ACESSO_CONFIG); novo login no BKO entra como Administrador', async () => {
+    const master = await inserir('superadmin');
     const email = 'consulta-bko-promover@exemplo.com';
     await usuarioDoTenant(email);
     const cons = await inserir('consulta_equipe', { email });
-    const tAdm = await sessao(adm.email);
+    const tM = await sessao(master.email);
+    const sM = await sessaoIdDe(tM);
     const refresh = await entrarNoBko(email);
     const aberto = await abrirConfigPeloBko(refresh);
     expect(aberto.statusCode, aberto.body).toBe(200);
     const tPeloBko = cookieConfig(aberto)!;
     expect((await p.pedir('GET', urlEquipe('auditoria'), { token: tPeloBko })).statusCode).toBe(403);
 
-    const promover = await p.pedir('PATCH', urlEquipe('editar', cons.id), { token: tAdm, corpo: { perfil: 'superadmin' } });
-    expect(promover.statusCode, promover.body).toBe(200);
+    // RN-CORE-53: Master só pelo operador.sh; pela tela, nem o Master promove a Master. Nada muda, nada cai.
+    const antes = await fotoDaEquipe();
+    const audAntes = await totalAuditoria();
+    const aMaster = await p.pedir('PATCH', urlEquipe('editar', cons.id), { token: tM, corpo: { perfil: 'superadmin' } });
+    expect(RECUSA_HIERARQUIA_HTTP, aMaster.body).toContain(aMaster.statusCode);
+    expect(await naTela(sM, SQL_EDITAR_PERFIL, [cons.id, 'superadmin', randomUUID()])).toBe('MXS16');
+    expect(await fotoDaEquipe()).toBe(antes);
+    expect(await totalAuditoria()).toBe(audAntes);
+    expect(await sessaoDoCookie(tPeloBko)).toMatchObject({ perfil: 'consulta_equipe' });
+    expect((await p.pedir('GET', urlEquipe('listar'), { token: tPeloBko })).statusCode, 'a sessão aberta pelo BKO segue').toBe(200);
+
+    // RN-CORE-54: Analista → Administrador sobe de nível e revoga as sessões do alvo (nova autenticação)
+    expect(await naTela(sM, SQL_EDITAR_PERFIL, [cons.id, 'administrador', randomUUID()])).toBeNull();
+    expect(await sessaoDoCookie(tPeloBko)).toBeUndefined();
     expect((await p.pedir('GET', urlEquipe('listar'), { token: tPeloBko })).statusCode).toBe(401);
     const deNovo = await abrirConfigPeloBko(refresh);
     expect([deNovo.statusCode, deNovo.json<{ codigo: string }>().codigo]).toEqual([403, CODIGO_SEM_ACESSO_CONFIG]);
@@ -298,51 +371,85 @@ describe.skipIf(!PG_DISPONIVEL)('T-0140-B: acesso da equipe no /config, integrad
 
     const novo = await abrirConfigPeloBko(await entrarNoBko(email));
     expect(novo.statusCode, novo.body).toBe(200);
-    expect((await p.pedir('GET', urlEquipe('auditoria'), { token: cookieConfig(novo)! })).statusCode).toBe(200);
+    const lida = await sessaoDoCookie(cookieConfig(novo)!);
+    expect(lida?.perfil).toBe('administrador');
+    expect(lida?.permissoes.auditoria).toEqual(TUDO);
+    expect(lida?.permissoes.usuarios_plataforma).toEqual(TUDO);
   });
 
-  it('BKO: inativar derruba a sessão do /config aberta pelo BKO; a mesma sessão do BKO continua barrada depois de reativar; reduzir perfil não exige novo login', async () => {
-    const adm = await inserir('superadmin');
+  it('BKO (RN-CORE-54): inativar derruba a sessão do /config aberta pelo BKO; a mesma sessão do BKO continua barrada depois de reativar; reduzir o Administrador a Analista não exige novo login', async () => {
+    const master = await inserir('superadmin');
     const email = 'admin-bko-inativar@exemplo.com';
     await usuarioDoTenant(email);
-    const alvo = await inserir('superadmin', { email });
-    const tAdm = await sessao(adm.email);
+    const alvo = await inserir('administrador', { email });
+    const tM = await sessao(master.email);
+    const sM = await sessaoIdDe(tM);
     const refresh = await entrarNoBko(email);
-    const tPeloBko = cookieConfig(await abrirConfigPeloBko(refresh))!;
-    expect((await p.pedir('GET', urlEquipe('auditoria'), { token: tPeloBko })).statusCode).toBe(200);
+    const aberto = await abrirConfigPeloBko(refresh);
+    expect(aberto.statusCode, aberto.body).toBe(200);
+    const tPeloBko = cookieConfig(aberto)!;
+    const comoAdm = await sessaoDoCookie(tPeloBko);
+    expect(comoAdm?.perfil).toBe('administrador');
+    expect(comoAdm?.permissoes.usuarios_plataforma).toEqual(TUDO);
 
-    // reduzir: a sessão segue, o perfil novo vale na próxima chamada (403), e a mesma sessão do BKO ainda reabre
-    expect((await p.pedir('PATCH', urlEquipe('editar', alvo.id), { token: tAdm, corpo: { perfil: 'consulta_equipe' } })).statusCode).toBe(200);
+    // reduzir: a sessão segue, o perfil novo vale na próxima chamada (a trava do Analista, D3), e a mesma sessão do BKO
+    // ainda reabre
+    expect(await naTela(sM, SQL_EDITAR_PERFIL, [alvo.id, 'consulta_equipe', randomUUID()])).toBeNull();
+    const comoAna = await sessaoDoCookie(tPeloBko);
+    expect(comoAna?.perfil).toBe('consulta_equipe');
+    expect(comoAna?.permissoes.usuarios_plataforma).toEqual({ ver: true, criar: false, editar: false, inativar: false });
     expect((await p.pedir('GET', urlEquipe('listar'), { token: tPeloBko })).statusCode).toBe(200);
-    expect((await p.pedir('GET', urlEquipe('auditoria'), { token: tPeloBko })).statusCode).toBe(403);
+    expect((await p.pedir('POST', urlEquipe('situacao', master.id), { token: tPeloBko, corpo: { ativo: false } })).statusCode).toBe(403);
     const reaberto = await abrirConfigPeloBko(refresh);
     expect(reaberto.statusCode, reaberto.body).toBe(200);
     const tReaberto = cookieConfig(reaberto)!;
 
-    expect((await p.pedir('POST', urlEquipe('situacao', alvo.id), { token: tAdm, corpo: { ativo: false } })).statusCode).toBe(200);
+    expect((await p.pedir('POST', urlEquipe('situacao', alvo.id), { token: tM, corpo: { ativo: false } })).statusCode).toBe(200);
     expect((await p.pedir('GET', urlEquipe('listar'), { token: tReaberto })).statusCode).toBe(401);
     expect((await abrirConfigPeloBko(refresh)).statusCode).toBe(403);
-    expect((await p.pedir('POST', urlEquipe('situacao', alvo.id), { token: tAdm, corpo: { ativo: true } })).statusCode).toBe(200);
+    expect((await p.pedir('POST', urlEquipe('situacao', alvo.id), { token: tM, corpo: { ativo: true } })).statusCode).toBe(200);
     const aindaBarrado = await abrirConfigPeloBko(refresh);
     expect([aindaBarrado.statusCode, aindaBarrado.json<{ codigo: string }>().codigo]).toEqual([403, CODIGO_SEM_ACESSO_CONFIG]);
     expect((await abrirConfigPeloBko(await entrarNoBko(email))).statusCode).toBe(200);
+    expect(await mastersAtivos()).toBeGreaterThanOrEqual(1);
   });
 
-  it('LGPD (roda por último): nenhum nome, e-mail, senha provisória ou hash em log (nível debug), na auditoria da equipe nem em plataforma.auditoria', async () => {
-    const adm = await inserir('superadmin');
-    const tAdm = await sessao(adm.email);
-    const aud = await p.pedir('GET', urlEquipe('auditoria'), { token: tAdm });
-    expect(aud.statusCode).toBe(200);
-    const { eventos } = AuditoriaEquipe.parse(aud.json());
+  it('LGPD (roda por último; RN-CORE-56 e 57): nenhum nome, e-mail, senha ou hash em log (nível debug), na auditoria da equipe (a lista que a rota serve) nem em plataforma.auditoria, com a troca de e-mail e a temporária da 0110 na trilha', async () => {
+    const master = await inserir('superadmin');
+    const sM = await sessaoIdDe(await sessao(master.email));
+    // a trilha da 0110 sobre um Administrador: troca de e-mail (só os HMAC na auditoria) e senha temporária (só a validade)
+    const alvo = await inserir('administrador');
+    const emailNovo = 'trocado-lgpd-int@exemplo.com';
+    const temporaria = 'Temporaria-Ficticia-Lgpd-7Q';
+    pessoais.add(emailNovo).add(temporaria);
+    const hashTemporaria = await gerarHashSenha(temporaria, ARGON2_RAPIDO);
+    expect(
+      await naTela(sM, 'SELECT plataforma.equipe_editar($1::uuid, NULL, NULL, $2, $3, $4, $5, $6)', [alvo.id, emailNovo, alvo.email, '0a'.repeat(16), '1b'.repeat(16), randomUUID()]),
+    ).toBeNull();
+    expect(await naTela(sM, 'SELECT plataforma.equipe_enviar_senha_temporaria($1::uuid, $2, $3)', [alvo.id, hashTemporaria, randomUUID()])).toBeNull();
+
+    // a lista que a rota de auditoria serve (equipe_auditoria da 0110, no papel da API, com a sessão do Master)
+    const eventos = (await comoPapel(b, PAPEL_CONFIG, { sessao: sM }, (c) => c.query('SELECT * FROM plataforma.equipe_auditoria(100)'))).rows as { acao: string }[];
     expect(eventos.length).toBeGreaterThan(5);
+    expect([...new Set(eventos.map((e) => e.acao))].sort()).toEqual([
+      'plataforma.equipe.criar',
+      'plataforma.equipe.editar',
+      'plataforma.equipe.enviar_senha_temporaria',
+      'plataforma.equipe.situacao',
+      'plataforma.equipe.trocar_email',
+    ]);
     const linhas = (await b.admin.query<{ l: string }>("SELECT to_jsonb(a)::text AS l FROM plataforma.auditoria a WHERE acao LIKE 'plataforma.equipe.%'")).rows.map((r) => r.l);
     expect(linhas.length).toBeGreaterThan(5);
-    const tudo = { log: logs.join('\n'), resposta_auditoria: aud.body, tabela_auditoria: linhas.join('\n') };
+    const auditorias = { resposta_auditoria: JSON.stringify(eventos), tabela_auditoria: linhas.join('\n') };
+    const tudo = { log: logs.join('\n'), ...auditorias };
     expect(pessoais.size).toBeGreaterThan(10);
     for (const [onde, texto] of Object.entries(tudo)) {
       for (const proibido of pessoais) expect(texto.includes(proibido), `${onde} contém dado pessoal ou senha`).toBe(false);
       expect(PARECE_HASH.test(texto), `${onde} contém hash`).toBe(false);
+      expect(texto.includes(hashTemporaria), `${onde} contém o hash da temporária`).toBe(false);
       expect(texto.includes(SENHA_SA), `${onde} contém a senha`).toBe(false);
     }
+    // na auditoria, nenhum e-mail de ninguém (nem de conta fora desta suíte)
+    for (const [onde, texto] of Object.entries(auditorias)) expect(texto.includes('@'), `${onde} contém e-mail`).toBe(false);
   });
 });
