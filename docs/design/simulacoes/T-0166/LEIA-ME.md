@@ -5,7 +5,7 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 | PNG | O que mostra |
 |---|---|
 | `integracao-*` | Tela: trilha clicável, seletor de Empresa, um bloco por integração (ficha, chave mascarada com 👁 e Copiar, barra no rodapé do bloco: Entidades, Testar conexão, Trocar chave, Revogar à direita) e "+ Nova integração" no rodapé da página. |
-| `entidades-*` | Janela das entidades da integração: Entidade, Situação, Última carga, Registros, Com erro, Ações ▾ (aberto: Baixar documentação (JSON modelo), Visualizar log, Reprocessar, Reenviar tudo, Desligar/Ligar). Cabeçalho "AÇÕES" visível na coluna do Ações ▾ (também nos cartões de 390). Janela só com a altura do conteúdo. Rodapé: Fechar, "↻ Atualizar" e "Atualizado às 06:58". Sem "‹ Voltar" em 390 (a saída é o Fechar). Na linha com erro, o "12" é número simples (o selo "Com erro" fica na Situação). Em 390 o botão "Ações ▾" fica na linha do título do cartão, sem o rótulo "AÇÕES". `entidades-enviando-*`: mesma janela sem menu, com a linha Enviando. |
+| `entidades-*` | Janela das entidades da integração ERP → Macuxi FDV: Cadastro, Situação, Última carga (só data e hora), Lotes, Registros (aceitos de total, ex.: 1.279 de 1.284), Com erro, Ações ▾; linhas Clientes, Produtos, Estoque, Tabelas de preço, Condições de pagamento, Filiais, Vendedores e Árvore do catálogo (aberto: Baixar documentação (JSON modelo), Visualizar log, Reprocessar, Reenviar tudo, Desligar/Ligar). Cabeçalho "AÇÕES" visível na coluna do Ações ▾ (também nos cartões de 390). Janela só com a altura do conteúdo. Rodapé: Fechar, "↻ Atualizar" e "Atualizado às 06:58". Sem "‹ Voltar" em 390 (a saída é o Fechar). Situações, por precedência: Desligado > Com erro > Envio parado > Enviando… > Em dia. "Com erro" só quando Com erro > 0 (Produtos: 12). "Envio parado" (âmbar, com ícone ⚠) quando o envio está pausado ou falhou e Com erro = 0, com o motivo curto sob o nome (Tabelas de preço: "Pausado: chave trocada"). Em 390 o botão "Ações ▾" fica na linha do título do cartão, sem o rótulo "AÇÕES". `entidades-enviando-*`: mesma janela sem menu, com a linha Enviando. |
 | `nova-*` | Janela Nova integração: Tipo, Identificador (4 colunas), Nome (8), entidades em caixas de marcar; "Gerar integração" e Cancelar juntos. |
 | `chave-gerada-*` | Chave mostrada uma única vez, com Copiar e aviso de que não aparece de novo. |
 | `teste-ok-*` / `teste-falhou-*` | Resultado do teste no próprio bloco: "Conexão funcionando. Resposta às 06:57." (verde, Último contato atualizado) ou "Falhou: …" (vermelho, numa faixa só (ícone ✕ e a frase, sem "Tentar de novo": o "Testar conexão" da barra já repete o teste) e selo "Sem resposta"). |
@@ -20,9 +20,11 @@ Pedido do Alexandre (01/12/2026, ~07h35 Manaus): uma tela só com todas as integ
 - Resultado de ação logo abaixo da barra do bloco, com ícone além da cor; nunca some sozinho.
 - A chave nunca aparece inteira depois de gerada.
 - Janela Entidades, comportamento (não aparece na imagem): "Atualizar" recarrega Situação, Última carga, Registros e Com erro sem fechar a janela; "Atualizado às HH:MM" mostra a hora da última leitura. Enquanto alguma entidade estiver "Enviando", a janela se atualiza sozinha a cada 15 s.
-- Coerência: a Situação vem da mesma conta da coluna; "Com erro" só quando Com erro > 0 (Produtos: 12). Enviando aparece como selo; nenhuma frase repetida sob as linhas.
+- Coerência: a Situação vem da mesma conta da coluna; nenhuma frase repetida sob as linhas (só o motivo do Envio parado).
 
 ## Premissas
 Dados fictícios. Rota sugerida `/plataforma/integracoes`. Teste mostra resultado só na tela (sem tela de log nova). O estado "Ligar" aparece no menu da entidade desligada (Condições de pagamento).
 
 - Bloco ERP → Macuxi FDV: Tipo "API do Hub" e Ligado a "Conta FDV 0042" (fictícia; não repete "Macuxi FDV").
+
+Premissa T-0166 (01/12): a janela passou a mostrar o envio ao FDV (Vendedores e Árvore do catálogo só existem nessa direção); `gerar-tabela-entidades.py` reescreve a tabela e `gerar-entidades.mjs` regera os PNGs (inclui nova e chave-gerada).
