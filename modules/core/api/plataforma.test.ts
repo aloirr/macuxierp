@@ -1,4 +1,4 @@
-import { CABECALHOS_SENHA_PROVISORIA, ErroApi, type EmpresaPlataforma, type Licenca, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { CABECALHOS_SENHA_PROVISORIA, ErroApi, type ContasPlataforma, type EmpresaPlataforma, type Licenca, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { MANIFESTOS_TESTE } from './manifestos-teste';
 import { CnpjAlterado, MENSAGENS_BLOQUEIO_CNPJ, type FichaReceitaPlana, type FichaReceitaPlanaMascarada, type MotivoBloqueioCnpj } from '../contracts';
@@ -73,7 +73,6 @@ function repoMemoria(inicial: Partial<EmpresaPlataforma> = {}, op: OpcoesFicha =
       return { usuario_id: ADMIN };
     },
     async revelarEmailPrimeiroAdmin() { chamadas.push('email'); return 'admin@cafe.com.br'; },
-    async redefinirSenhaPrimeiroAdmin(_tx, p) { chamadas.push('senha'); hashes.push(p.senha_hash); return { usuario_id: ADMIN }; },
     async lerEmpresaComFicha(_tx, id) {
       return id === empresa.id ? { empresa, ficha: op.ficha === undefined ? FICHA_ANTES : op.ficha } : null;
     },
@@ -114,6 +113,8 @@ function repoMemoria(inicial: Partial<EmpresaPlataforma> = {}, op: OpcoesFicha =
     criarUsuario: () => Promise.reject(new Error('não usado aqui')),
     editarUsuario: () => Promise.reject(new Error('não usado aqui')),
     redefinirSenhaUsuario: () => Promise.reject(new Error('não usado aqui')),
+    async emailDoUsuario(_tx, p) { expect(p.usuario).toBe(ADMIN); return 'admin@cafe.com.br'; },
+    async enviarSenhaTemporariaUsuario(_tx, p) { expect(p.usuario).toBe(ADMIN); hashes.push(p.temporaria_hash); return AGORA; },
     mudarSituacaoUsuario: () => Promise.reject(new Error('não usado aqui')),
     // Sino (T-0153): coberto em notificacoes-plataforma.test.ts.
     publicarNotificacao: () => Promise.reject(new Error('não usado aqui')),
@@ -144,7 +145,15 @@ function montar(inicial?: Partial<EmpresaPlataforma>, op: OpcoesFicha = {}) {
   const txPlataforma = { id: 'plataforma' } as unknown as Transacao;
   const txTenant = { id: 'tenant' } as unknown as Transacao;
   const etapas: string[] = [];
+  const envios: Parameters<ContasPlataforma['senhaTemporaria']>[0][] = [];
+  const contas: ContasPlataforma = {
+    async hashDescartado() { return 'hash-descartado'; },
+    async senhaTemporaria(envio) { envios.push(envio); return { hash: 'hash-temporaria' }; },
+    hmacEmail: () => { throw new Error('não usado aqui'); },
+    avisarEmailAlterado: () => { throw new Error('não usado aqui'); },
+  };
   const contexto = {
+    contas,
     sessao: { superadmin_id: '00000000-0000-4000-8000-00000000005a', sessao_id: '00000000-0000-4000-8000-00000000005e' },
     tx: txPlataforma,
     request_id: 'req-1',
@@ -164,7 +173,7 @@ function montar(inicial?: Partial<EmpresaPlataforma>, op: OpcoesFicha = {}) {
     try { await p; } catch (e) { if (e instanceof ErroApi) return e; throw e; }
     throw new Error('esperava ErroApi');
   };
-  return { ...m, plugin, chamar, erro, auditadas, avisos, etapas, txPlataforma, txTenant };
+  return { ...m, envios, plugin, chamar, erro, auditadas, avisos, etapas, txPlataforma, txTenant };
 }
 
 const LIGADOS_ATE_PEDIDO = [
@@ -174,7 +183,7 @@ const LIGADOS_ATE_PEDIDO = [
 ] as const;
 
 describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
-  it('monta as 25 rotas (22 de empresa: 14 + 7 de usuários, 0078, + filiais, 0086; e 3 do sino, T-0153), nenhuma em /auth', () => {
+  it('monta as 26 rotas (23 de empresa: 14 + 7 de usuários, 0078, + filiais, 0086; e 3 do sino, T-0153), nenhuma em /auth', () => {
     const { plugin } = montar();
     expect(plugin.rotas.map((r) => `${r.metodo} ${r.caminho}`).sort()).toEqual([
       'DELETE /notificacoes/:publicacao_id',
@@ -198,6 +207,7 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
       'POST /empresas/:id/usuarios/:usuario/inativar',
       'POST /empresas/:id/usuarios/:usuario/reativar',
       'POST /empresas/:id/usuarios/:usuario/senha',
+      'POST /empresas/:id/usuarios/:usuario/senha-temporaria',
       'POST /notificacoes',
       'PUT /empresas/:id/ficha',
       'PUT /empresas/:id/modulos',
@@ -286,15 +296,15 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
     });
   });
 
-  describe('1º administrador e a senha provisória mostrada uma vez', () => {
-    it('RN-CORE-01: cria com a senha provisória só na resposta, com CABECALHOS_SENHA_PROVISORIA, e grava só o hash', async () => {
+  describe('1º administrador e a senha temporária por e-mail', () => {
+    it('RN-CORE-58: cria com senha de login descartada e envia a temporária só ao titular', async () => {
       const t = montar();
       const r = await t.chamar('POST', '/empresas/:id/primeiro-admin', { corpo: { email: ' Admin@Cafe.com.br ', nome: 'Ana' } });
       expect(r.status).toBe(201);
       expect(r.cabecalhos).toEqual({ ...CABECALHOS_SENHA_PROVISORIA });
-      const senha = (r.corpo as { senha_provisoria: string }).senha_provisoria;
-      expect(senha).toHaveLength(18);
-      expect(t.hashes).toEqual(['$argon2id$teste$18']);
+      expect(r.corpo).toEqual({ email_enviado: true });
+      expect(t.envios).toEqual([{ para: 'admin@cafe.com.br', modelo: 'boas_vindas' }]);
+      expect(t.hashes).toEqual(['hash-descartado', 'hash-temporaria']);
     });
     it('RN-CORE-01: o reenvio responde 409 e não gera senha nova', async () => {
       const t = montar();
@@ -314,8 +324,9 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
       expect((await sem.erro(sem.chamar('POST', '/empresas/:id/primeiro-admin/senha'))).status).toBe(422);
       const t = montar({ primeiro_admin: { id: ADMIN, ativo: true, bloqueado: true } });
       const r = await t.chamar('POST', '/empresas/:id/primeiro-admin/senha');
-      expect(r).toMatchObject({ corpo: { usuario_id: ADMIN }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } });
-      expect(t.chamadas).toEqual(['senha']);
+      expect(r).toEqual({ corpo: { email_enviado: true }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } });
+      expect(t.envios).toEqual([{ alvo_id: ADMIN, para: 'admin@cafe.com.br', modelo: 'senha_temporaria_equipe' }]);
+      expect(t.hashes).toEqual(['hash-temporaria']);
     });
     it('revela o e-mail do 1º admin com no-store, sem idempotência, e responde 404 sem admin', async () => {
       const sem = montar();

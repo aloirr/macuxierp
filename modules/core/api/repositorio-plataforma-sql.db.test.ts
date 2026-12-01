@@ -4,7 +4,7 @@
  * Sem Postgres o teste pula (falha com `MACUXI_PG_EXIGIR=1`). Local: `bash db/scripts/pg-local.sh`.
  */
 import { randomUUID } from 'node:crypto';
-import { cnpjValido, ErroApi, erros, MENSAGEM_CODIGO_RESERVADO, type Transacao } from '@macuxierp/platform-sdk';
+import { cnpjValido, ErroApi, erros, MENSAGEM_CODIGO_RESERVADO, type ContasPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -16,10 +16,11 @@ import {
   MENSAGENS_BLOQUEIO_CNPJ,
   ROTAS_FICHA,
   UsuarioConfig,
-  UsuarioConfigComSenha,
+  UsuarioConfigEnvioEmail,
   type EdicaoFicha,
   type FichaReceitaPlana,
 } from '../contracts';
+import { hmacDeTeste } from './contas-teste';
 import { MANIFESTOS_TESTE } from './manifestos-teste';
 import { criarPluginPlataformaCore } from './plataforma';
 import { RepositorioPlataformaSql } from './repositorio-plataforma-sql';
@@ -32,6 +33,14 @@ const corpoEmailEmUso = (): object => {
 
 const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 const SA = '5a000000-0000-4000-8000-0000000000c1';
+/** A porta das contas do dublê: o hash tem o formato argon2id que as funções da 0110 exigem; o HMAC é hex de 32 caracteres. */
+const enviados: string[] = [];
+const contas: ContasPlataforma = {
+  async senhaTemporaria(p) { enviados.push(`${p.modelo}:${p.para}`); return { hash: HASH }; },
+  async hashDescartado() { return HASH; },
+  hmacEmail: (e) => hmacDeTeste(e),
+  avisarEmailAlterado(para) { enviados.push(`aviso:${para}`); },
+};
 
 describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', () => {
   let b: BancoEfemero;
@@ -66,7 +75,7 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
       const r = plugin.rotas.find((x) => x.metodo === metodo && x.caminho === caminho);
       if (!r) throw new Error(`rota ${metodo} ${caminho}`);
       // hora-fixa-ok: o instante do contexto só alimenta a rota; o teste não o compara com instantes fixos
-      const contexto = { sessao: { superadmin_id: SA, sessao_id: sessao }, tx, request_id: randomUUID(), agora: new Date(), auditar: async () => {} };
+      const contexto = { sessao: { superadmin_id: SA, sessao_id: sessao }, tx, request_id: randomUUID(), agora: new Date(), auditar: async () => {}, contas };
       return r.executar(contexto, {
         corpo: r.corpo ? r.corpo.parse(e.corpo) : undefined,
         consulta: r.consulta ? r.consulta.parse(e.consulta ?? {}) : undefined,
@@ -156,18 +165,19 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
     expect(modulos).toContainEqual({ modulo: 'fiscal', ativo: true, valido_ate: null });
   });
 
-  it('1º admin: senha só na resposta, hash no banco, reenvio 409 e redefinição', async () => {
+  it('1º admin: temporária por e-mail, hash no banco, reenvio 409 e redefinição', async () => {
     const id = await criarTenant(b.admin, `portal-core-${randomUUID().slice(0, 8)}`, ['core']);
     const r = await chamar('POST', '/empresas/:id/primeiro-admin', { params: { id }, corpo: { email: 'admin@exemplo.com.br' } }, true);
     expect(r.status).toBe(201);
-    const { usuario_id, senha_provisoria } = r.corpo as { usuario_id: string; senha_provisoria: string };
-    const { rows } = await b.admin.query('SELECT perfil, senha_hash FROM plataforma.usuario WHERE id = $1', [usuario_id]);
-    expect(rows).toEqual([{ perfil: 'administrador', senha_hash: HASH }]);
-    expect(JSON.stringify(rows)).not.toContain(senha_provisoria);
+    expect(r.corpo).toEqual({ email_enviado: true });
+    expect(enviados.at(-1)).toBe('boas_vindas:admin@exemplo.com.br');
+    const { rows } = await b.admin.query('SELECT perfil, senha_hash, senha_temporaria_hash FROM plataforma.usuario WHERE tenant_id = $1 AND email = $2', [id, 'admin@exemplo.com.br']);
+    expect(rows).toEqual([{ perfil: 'administrador', senha_hash: HASH, senha_temporaria_hash: HASH }]);
     const e = await chamar('POST', '/empresas/:id/primeiro-admin', { params: { id }, corpo: { email: 'outro@exemplo.com.br' } }).catch((x: unknown) => x);
     expect((e as ErroApi).status).toBe(409);
     const s = await chamar('POST', '/empresas/:id/primeiro-admin/senha', { params: { id } });
-    expect(s.corpo).toMatchObject({ usuario_id });
+    expect(s.corpo).toEqual({ email_enviado: true });
+    expect(enviados.at(-1)).toBe('senha_temporaria_equipe:admin@exemplo.com.br');
     const m = await chamar('GET', '/empresas/:id', { params: { id } });
     expect((m.corpo as { primeiro_admin: { email_mascarado: string } }).primeiro_admin.email_mascarado).toBe('ad****@exemplo.com.br');
     const rev = await chamar('POST', '/empresas/:id/primeiro-admin/email', { params: { id } }, true);
@@ -401,8 +411,9 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
     const fil = await filialViva(id);
     const adm = await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Ana Admin', email: 'ana@exemplo.com.br', perfil: 'administrador', filial_ids: [fil] } }, true);
     expect(adm.status).toBe(201);
-    const { usuario: a, senha_provisoria } = UsuarioConfigComSenha.parse(adm.corpo);
-    expect(senha_provisoria.length).toBeGreaterThan(8);
+    const { usuario: a, email_enviado } = UsuarioConfigEnvioEmail.parse(adm.corpo);
+    expect(email_enviado).toBe(true);
+    expect(JSON.stringify(adm.corpo)).not.toContain('senha_provisoria');
     expect([a.email_mascarado, a.ultimo_admin_ativo, a.acoes]).toEqual(['an****@exemplo.com.br', true, ['editar', 'redefinir_senha', 'inativar']]);
     // RN-CORE-01: a API recusa antes do banco; e o banco recusa sozinho (MXU01 → 422) quando a API é contornada.
     const e1 = await chamar('POST', '/empresas/:id/usuarios/:usuario/excluir', { params: P(a.id) }).catch((x: unknown) => x);
@@ -410,7 +421,7 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
     const e2 = await comPlataforma((tx) => new RepositorioPlataformaSql().mudarSituacaoUsuario(tx, { id, usuario: a.id, acao: 'inativar', request_id: randomUUID() })).catch((x: unknown) => x);
     expect((e2 as ErroApi).status).toBe(422);
     // RN-CORE-17: e-mail em uso = 409; inativar é reversível; excluir libera o e-mail.
-    const fat = UsuarioConfigComSenha.parse((await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Bia Fat', email: 'bia@exemplo.com.br', perfil: 'faturista', filial_ids: [fil] } }, true)).corpo).usuario;
+    const fat = UsuarioConfigEnvioEmail.parse((await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Bia Fat', email: 'bia@exemplo.com.br', perfil: 'faturista', filial_ids: [fil] } }, true)).corpo).usuario;
     const rep = await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Outra', email: 'BIA@exemplo.com.br', perfil: 'fiscal', filial_ids: [fil] } }).catch((x: unknown) => x);
     expect((rep as ErroApi).status).toBe(409);
     const ina = UsuarioConfig.parse((await chamar('POST', '/empresas/:id/usuarios/:usuario/inativar', { params: P(fat.id) }, true)).corpo);
@@ -426,12 +437,48 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
     const depois = ListaUsuariosConfig.parse((await chamar('GET', '/empresas/:id/usuarios', { params: P() })).corpo);
     expect(depois.itens.map((u) => u.id)).toEqual([a.id]);
     expect((await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Bia de Volta', email: 'bia@exemplo.com.br', perfil: 'fiscal', filial_ids: [fil] } })).status).toBe(201);
-    // Redefinir senha: provisória só na resposta, troca obrigatória no próximo acesso.
-    const r = UsuarioConfigComSenha.parse((await chamar('POST', '/empresas/:id/usuarios/:usuario/senha', { params: P(a.id) })).corpo);
+    // Redefinir senha (RN-CORE-58): a temporária vai por e-mail, a resposta só diz que foi; troca obrigatória no próximo acesso.
+    const r = UsuarioConfigEnvioEmail.parse((await chamar('POST', '/empresas/:id/usuarios/:usuario/senha', { params: P(a.id) })).corpo);
     expect(r.usuario.deve_trocar_senha).toBe(true);
     // Usuário de outro tenant = 404.
     const outro = await criarTenant(b.admin, `portal-usu-${randomUUID().slice(0, 8)}`, ['core']);
     const nf = await chamar('POST', '/empresas/:id/usuarios/:usuario/senha', { params: { id: outro, usuario: a.id } }).catch((x: unknown) => x);
+    expect((nf as ErroApi).status).toBe(404);
+  });
+
+  it('T-0165 (0110, RN-CORE-56 a 58): trocar o e-mail com HMAC de/para, avisar o antigo e enviar a temporária de 24 h, no banco real', async () => {
+    const id = await criarTenant(b.admin, `portal-0110-${randomUUID().slice(0, 8)}`, ['core']);
+    const P = (usuario?: string): Record<string, string> => (usuario ? { id, usuario } : { id });
+    const fil = await filialViva(id);
+    const criado = UsuarioConfigEnvioEmail.parse((await chamar('POST', '/empresas/:id/usuarios', { params: P(), corpo: { nome: 'Caio Temp', email: 'caio.0110@exemplo.com.br', perfil: 'faturista', filial_ids: [fil] } }, true)).corpo);
+    expect(criado.email_enviado).toBe(true);
+    expect(enviados.at(-1)).toBe('boas_vindas:caio.0110@exemplo.com.br');
+    const alvo = criado.usuario.id;
+    // A temporária do criar vale 24 h (a função da 0110 grava agora + 24 h) e a conta nasce com a troca de senha pendente.
+    const { rows: t1 } = await b.admin.query<{ horas: number; exigir: boolean }>(
+      "SELECT extract(epoch FROM (senha_temporaria_expira_em - now())) / 3600 AS horas, deve_trocar_senha AS exigir FROM plataforma.usuario WHERE id = $1",
+      [alvo],
+    );
+    expect(Math.round(Number(t1[0]?.horas))).toBe(24);
+    expect(t1[0]?.exigir).toBe(true);
+    // Trocar o e-mail: o banco recebe o e-mail atual e os HMAC de/para; o aviso sai ao ANTIGO; a auditoria leva só os HMAC.
+    const antes = enviados.length;
+    const trocado = UsuarioConfig.parse((await chamar('PATCH', '/empresas/:id/usuarios/:usuario', { params: P(alvo), corpo: { email: 'Caio.Novo@exemplo.com.br' } }, true)).corpo);
+    expect(trocado.email_mascarado).toBe('ca****@exemplo.com.br');
+    expect(enviados.slice(antes)).toEqual(['aviso:caio.0110@exemplo.com.br']);
+    const { rows: aud } = await b.admin.query<{ depois: unknown }>("SELECT depois FROM plataforma.auditoria WHERE tenant_id = $1 AND acao = 'plataforma.usuario.trocar_email'", [id]);
+    expect(JSON.stringify(aud)).toContain(hmacDeTeste('caio.0110@exemplo.com.br'));
+    expect(JSON.stringify(aud)).not.toContain('caio');
+    // O novo e-mail já em uso por outro usuário = 409; e-mail igual ao atual não é troca.
+    const dup = await chamar('PATCH', '/empresas/:id/usuarios/:usuario', { params: P(alvo), corpo: { email: 'caio.novo@exemplo.com.br', nome: 'Caio Mesmo' } }, true);
+    expect(UsuarioConfig.parse(dup.corpo).nome).toBe('Caio Mesmo');
+    // Enviar a temporária: nova, em paralelo à senha, e a resposta não leva senha.
+    const env = UsuarioConfigEnvioEmail.parse((await chamar('POST', '/empresas/:id/usuarios/:usuario/senha-temporaria', { params: P(alvo) }, true)).corpo);
+    expect(env.email_enviado).toBe(true);
+    expect(enviados.at(-1)).toBe('senha_temporaria_equipe:caio.novo@exemplo.com.br');
+    // Usuário de outro tenant = 404.
+    const outro = await criarTenant(b.admin, `portal-0110-${randomUUID().slice(0, 8)}`, ['core']);
+    const nf = await chamar('POST', '/empresas/:id/usuarios/:usuario/senha-temporaria', { params: { id: outro, usuario: alvo } }).catch((x: unknown) => x);
     expect((nf as ErroApi).status).toBe(404);
   });
 
@@ -446,7 +493,7 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
       const e = await chamar('POST', '/empresas/:id/usuarios', { params: { id: t1 }, corpo: novo(ids) }).catch((x: unknown) => x);
       expect([(e as ErroApi).status, (e as ErroApi).codigo]).toEqual([422, 'RN-CORE-40']);
     }
-    const criado = UsuarioConfigComSenha.parse((await chamar('POST', '/empresas/:id/usuarios', { params: { id: t1 }, corpo: novo([minha]) }, true)).corpo).usuario;
+    const criado = UsuarioConfigEnvioEmail.parse((await chamar('POST', '/empresas/:id/usuarios', { params: { id: t1 }, corpo: novo([minha]) }, true)).corpo).usuario;
     expect(criado.filial_ids).toEqual([minha]);
     for (const ids of [[], [alheia]]) {
       const e = await chamar('PATCH', '/empresas/:id/usuarios/:usuario', { params: { id: t1, usuario: criado.id }, corpo: { filial_ids: ids } }).catch((x: unknown) => x);

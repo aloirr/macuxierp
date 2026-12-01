@@ -178,6 +178,9 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     const u = this.usuarios.find((x) => x.id === id);
     if (u) Object.assign(u, { senha_hash: senhaHash, deve_trocar_senha: true, senha_temporaria_hash: null, senha_temporaria_expira_em: null, updated_at: agora });
   }
+  async hashDaSenha(_tx: Transacao, usuarioId: string): Promise<string | null> {
+    return (this.usuarios.find((x) => x.id === usuarioId) as { senha_hash?: string | null } | undefined)?.senha_hash ?? null;
+  }
   async emitirSenhaTemporaria(_tx: Transacao, usuarioId: string, hash: string, expiraEm: Date): Promise<void> {
     const u = this.usuarios.find((x) => x.id === usuarioId);
     if (!u) throw new Error('sem usuário');
