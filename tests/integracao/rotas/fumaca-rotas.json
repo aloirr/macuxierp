@@ -586,6 +586,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/pedido/parametros/vendas-e-pedido",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/pedido/pedidos",
       "area": "bko"
     },
