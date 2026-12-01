@@ -322,11 +322,14 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .topo button.link { color: var(--mx-cor-borda-cinza); }
 /* MC-0209: no celular o menu lateral recolhe num botão "☰ Menu" e o topo fica numa linha (Menu, assinatura, Sair);
    "Trocar filial" vai para dentro do menu (.conta-menu); a empresa fica no cabeçalho do menu do avatar. */
-.botao-menu, .conta-menu { display: none; }
+.botao-menu, .conta-menu, .logo-inicio-compacto { display: none; }
 .botao-menu:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; }
 .botao-menu { align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 1.25rem; line-height: 1; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 6px; cursor: pointer; }
 @media (max-width: 800px) {
   .botao-menu { display: inline-flex; }
+  /* T-0159: logo compacto (só o símbolo) na barra do celular, entre o ☰ e o selo; link para o Início, 44 px de toque, na mesma linha; some com a gaveta aberta (o logo da gaveta é o link). */
+  .casca > .topo a.logo-inicio-compacto { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; text-decoration: none; }
+  .casca[data-menu-aberto] > .topo a.logo-inicio-compacto { display: none; }
   .casca > .topo { flex-wrap: nowrap; gap: 16px; }
   .casca > .topo .so-largo, .casca > .topo .espaco { display: none; }
   /* T-0159 (S4): no celular a faixa é de uma linha só (Menu, selo e avatar); o logo e a empresa moram no topo da gaveta. */

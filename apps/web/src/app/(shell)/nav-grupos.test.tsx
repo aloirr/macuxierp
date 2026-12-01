@@ -109,6 +109,23 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     const nav = renderToStaticMarkup(<NavLateral grupos={[]} topo={<LogoInicio empresa="Distribuidora Exemplo Ltda" />} />);
     expect(nav.indexOf('logo-inicio')).toBeLessThan(nav.indexOf('Início</a>'));
   });
+  it('T-0159: logo compacto na barra do celular (só o símbolo, link "/", mesmo nome acessível), numa linha só e escondido com a gaveta aberta (CSS)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { LogoInicio } = await import('./logo-inicio');
+    const h = renderToStaticMarkup(<LogoInicio compacto />);
+    expect(h).toMatch(/<a [^>]*href="\/"/);
+    expect(h).toContain('aria-label="Ir para o Início"');
+    expect(h).toContain('logo-inicio-compacto');
+    expect(h).toMatch(/<img[^>]*alt=""/); // o nome acessível é só o do link
+    expect(h).not.toContain('logo-empresa');
+    const casca = readFileSync(`${__dirname}/casca.tsx`, 'utf8');
+    expect(casca.match(/<BotaoMenu \/>\s*<LogoInicio compacto \/>/g)).toHaveLength(2); // ☰, logo, selo, sino, avatar
+    const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
+    expect(css).toMatch(/\.botao-menu, \.conta-menu, \.logo-inicio-compacto \{ display: none; \}/); // desktop sem mudança
+    expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo a\.logo-inicio-compacto \{ display: inline-flex;[^}]*flex: none;/);
+    expect(css).toMatch(/\.casca\[data-menu-aberto\] > \.topo a\.logo-inicio-compacto \{ display: none; \}/); // não duplica o link com a gaveta aberta
+    expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo\.topo-bko \{ flex-wrap: nowrap/);
+  });
   it('hover diferente da pílula do ativo e foco visível no logo (CSS)', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
