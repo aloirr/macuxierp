@@ -34,13 +34,13 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
 
   const comPlataforma = <R>(s: string, fn: (tx: Transacao) => Promise<R>): Promise<R> => comoConfigTx(b.admin, s, fn);
 
-  const chamar = async (metodo: string, caminho: string, e: { corpo?: unknown; params?: Record<string, string>; sessao?: string } = {}) => {
+  const chamar = async (metodo: string, caminho: string, e: { corpo?: unknown; params?: Record<string, string>; sessao?: string; superadminId?: string } = {}) => {
     const r = plugin.rotas.find((x) => x.metodo === metodo && x.caminho === caminho);
     if (!r) throw new Error(`rota ${metodo} ${caminho}`);
     try {
       const out = await comPlataforma(e.sessao ?? sessao, (tx) =>
         // hora-fixa-ok: o instante do contexto só alimenta a rota; o teste não o compara com instantes fixos
-        r.executar({ sessao: { superadmin_id: SA, sessao_id: e.sessao ?? sessao }, tx, request_id: randomUUID(), agora: new Date(), auditar: async () => {} }, {
+        r.executar({ sessao: { superadmin_id: e.superadminId ?? SA, sessao_id: e.sessao ?? sessao }, tx, request_id: randomUUID(), agora: new Date(), auditar: async () => {} }, {
           corpo: r.corpo ? r.corpo.parse(e.corpo) : undefined,
           params: e.params ?? {},
         } as never));
@@ -74,7 +74,7 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
     const r = await chamar('GET', C.ler, { params: { id: A } });
     expect(r.corpo).toMatchObject({ empresa_id: A, modulo_licenciado: true, credencial_id: null, conector_id: null, limite_registros_lote: null, entidades_habilitadas: [], ultimo_sinal: null });
     const cad = (r.corpo as { cadastros: { entidade: string; ligada: boolean; falha: unknown; lote_em_voo: boolean }[] }).cadastros;
-    expect(cad.map((c) => c.entidade)).toHaveLength(10);
+    expect(cad.map((c) => c.entidade)).toHaveLength(ENTIDADES_ENVIO_FDV.length);
     expect(cad.every((c) => !c.ligada && c.falha === null && !c.lote_em_voo)).toBe(true);
   });
 
@@ -321,14 +321,26 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       const corpo = ResumoCadastrosFdv.parse(r.corpo);
       expect(Object.keys(r.corpo as object).sort()).toEqual(['cadastros', 'lido_em']);
       expect(corpo.cadastros.map((c) => c.entidade)).toEqual([...ENTIDADES_ENVIO_FDV]);
-      for (const c of (r.corpo as { cadastros: object[] }).cadastros) expect(Object.keys(c).sort()).toEqual(['aceitos', 'com_erro', 'entidade', 'enviando', 'lotes', 'registros', 'ultima_carga_em']);
+      for (const c of corpo.cadastros) {
+        const chaves = ['aceitos', 'com_erro', 'entidade', 'enviando', 'lotes', 'registros', 'ultima_carga_em'];
+        if (c.envio_parado_motivo) chaves.push('envio_parado_motivo');
+        expect(Object.keys(c).sort()).toEqual(chaves.sort());
+      }
     });
 
     it('RN-INF-14 e RN-INF-13: a última carga soma os lotes até 10 min antes do último (sem repetido, falhou nem o de 10 min e 1 s), com aceitos = recebidas - com_erro', async () => {
       const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: T } })).corpo);
-      expect(cadastros.find((c) => c.entidade === 'produto')).toEqual({ entidade: 'produto', ultima_carga_em: BASE.toISOString(), lotes: 3, registros: 180, aceitos: 175, com_erro: 5, enviando: false });
+      expect(cadastros.find((c) => c.entidade === 'produto')).toMatchObject({ entidade: 'produto', ultima_carga_em: BASE.toISOString(), lotes: 3, registros: 180, aceitos: 175, com_erro: 0, enviando: false }); // 0109 (EP1): com_erro = erros por linha ABERTOS (não o hub.com_erro da carga)
       expect(cadastros.find((c) => c.entidade === 'cliente')).toMatchObject({ lotes: 1, registros: 20, aceitos: 0, com_erro: 0, enviando: true, ultima_carga_em: antes(1).toISOString() });
       expect(cadastros.find((c) => c.entidade === 'preco')).toEqual({ entidade: 'preco', ultima_carga_em: null, lotes: 0, registros: 0, aceitos: 0, com_erro: 0, enviando: false });
+    });
+
+    it('RN-INF-14 (0109, EP1): com_erro do cadastro = erros por linha abertos de qualquer lote, o mesmo total_erros do Visualizar log', async () => {
+      const { cadastros } = ResumoCadastrosFdv.parse((await chamar('GET', C.cadastros, { params: { id: T } })).corpo);
+      const filial = cadastros.find((c) => c.entidade === 'filial')!;
+      expect(filial.com_erro).toBeGreaterThan(0);
+      const log = (await chamar('GET', C.log, { params: { id: T, entidade: 'filial' } })).corpo as { total_erros: number };
+      expect(filial.com_erro).toBe(log.total_erros);
     });
 
     it('multi-tenant: Cadastros de uma empresa nunca soma lote de outra', async () => {
@@ -355,18 +367,26 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       }
     });
 
-    it('RN-CORE-55: o Analista vê a Integração, mas recebe 403 ao configurar, operar e copiar a chave; o Administrador faz tudo', () => {
+    it('RN-CORE-55/IN3: o Analista vê e testa a conexão, mas não configura, opera, renomeia, revoga ou copia a chave', async () => {
       const lista = plugin.rotas;
       const ver = lista.filter((x) => x.acao === 'plataforma.integracao_fdv.ver');
       const escrita = lista.filter((x) => x.acao === 'plataforma.integracao_fdv.configurar' || x.acao === 'plataforma.integracao_fdv.operar');
-      expect(ver.length).toBeGreaterThan(0);
-      expect(escrita.map((x) => x.caminho)).toEqual(expect.arrayContaining([C.credencial, C.testar, C.configuracao, C.cargaCompleta, C.retomar, C.copiar, C.reprocessar]));
+      expect(ver).toContainEqual(expect.objectContaining({ metodo: 'POST', caminho: C.testar }));
+      expect(escrita.map((x) => x.caminho)).toEqual(expect.arrayContaining([C.credencial, C.configuracao, C.cargaCompleta, C.retomar, C.copiar, C.nome, C.revogar, C.reprocessar]));
       for (const r of ver) expect(permiteRotaPlataforma('consulta_equipe', r), r.caminho).toBe(true);
       for (const r of escrita) expect(permiteRotaPlataforma('consulta_equipe', r), r.caminho).toBe(false);
       for (const r of [...ver, ...escrita]) {
         expect(permiteRotaPlataforma('administrador', r), r.caminho).toBe(true);
         expect(permiteRotaPlataforma('superadmin', r), r.caminho).toBe(true);
       }
+
+      const analista = await semearSessaoSuperadmin(b.admin);
+      await b.admin.query("UPDATE plataforma.superadmin SET perfil = 'consulta_equipe' WHERE id = $1", [analista.superadmin_id]);
+      const identidade = { sessao: analista.sessao_id, superadminId: analista.superadmin_id };
+      await expect(chamar('POST', C.testar, { ...identidade, params: { id: T } }))
+        .resolves.toMatchObject({ status: 202, corpo: { aceito: true } });
+      await expect(chamar('PUT', C.nome, { ...identidade, params: { id: T }, corpo: { credencial_id: credT, nome: 'Nome fictício' } }))
+        .rejects.toMatchObject({ code: 'MXS13' });
     });
 
     it('RN-INF-14: Ver erros mostra o código do registro com o documento mascarado (9 ou mais dígitos = *** + 4 últimos; código curto legível), sem o apagado', async () => {

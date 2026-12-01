@@ -5,19 +5,15 @@
  * `titulo` e `nota` são da F4 (T-0016) e ainda não têm contrato aqui.
  */
 import { z } from 'zod';
-import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV_CATALOGO, LIMITE_REGISTROS_LOTE_FDV } from '@macuxierp/platform-sdk';
+import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV } from '@macuxierp/platform-sdk';
 import { CatalogoNoHub, ExternalId, LIMITE_CODIGO_FORMA_PAGAMENTO, ProdutoHub as ProdutoHubSdk } from '@macuxierp/platform-sdk/hub-v1';
 
-/**
- * As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (ADR 0013), título e nota são da F4.
- * T-0146: a lista é a provisória `ENTIDADES_ENVIO_FDV_CATALOGO` (com `catalogo_no` depois do vendedor); o enum oficial do SDK segue com 10
- * até a contração, e o módulo já envia o `catalogo_no`.
- */
-export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV_CATALOGO, 'titulo', 'nota'] as const;
+/** As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (`ENTIDADES_ENVIO_FDV`, ADR 0013; T-0146 o `catalogo_no`), título e nota são da F4. */
+export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV, 'titulo', 'nota'] as const;
 export const EntidadeHub = z.enum(ENTIDADES_HUB);
 export type EntidadeHub = z.infer<typeof EntidadeHub>;
 /** Entidades com contrato nesta fase (F2): as da lista do SDK, sem título e nota. */
-export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, ENTIDADES_ENVIO_FDV_CATALOGO.length) as readonly EntidadeHub[];
+export const ENTIDADES_HUB_F2 = ENTIDADES_HUB.slice(0, ENTIDADES_ENVIO_FDV.length) as readonly EntidadeHub[];
 
 /** Registros por lote do Hub (limite do contrato, doc 06): `CorpoLote`, a credencial (`ConfiguracaoEntrada`) e o `domain/lote` usam só esta constante. */
 export const LIMITE_REGISTROS_LOTE = LIMITE_REGISTROS_LOTE_FDV;
