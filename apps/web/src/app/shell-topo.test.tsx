@@ -122,6 +122,16 @@ describe('menu recolhido no celular (MC-0209) e "Sair" em link (MC-0210)', () =>
     expect(h).toContain('aria-expanded="false"');
     expect(h).toContain('aria-controls="menu-principal"');
   });
+  it('T-0159 BM1: só o ícone ☰ (sem a palavra "Menu" visível), aria-label "Abrir menu" e alvo de 44 px com foco visível no CSS', async () => {
+    const { BotaoMenu } = await vi.importActual<typeof import('./(shell)/botao-menu')>('./(shell)/botao-menu');
+    const h = renderToStaticMarkup(createElement(BotaoMenu));
+    expect(h).toContain('aria-label="Abrir menu"');
+    expect(h.replace(/<[^>]+>/g, '')).toBe('☰');
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
+    expect(css).toMatch(/\.botao-menu \{[^}]*min-width: 44px; min-height: 44px/);
+    expect(css).toMatch(/\.botao-menu:focus-visible \{ outline:/);
+  });
   it('o CSS recolhe o menu em 800 px e só abre com data-menu-aberto; Sair usa bordaCinza', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
