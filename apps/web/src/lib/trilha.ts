@@ -1,4 +1,4 @@
-import { hrefAtivo, type ItemMenu } from './menu';
+import { ativoDoMenu, type ItemMenu } from './menu';
 
 /** O que a trilha precisa de um grupo do menu (`GrupoVisual` do `agruparMenu` serve). */
 export interface GrupoTrilha {
@@ -81,7 +81,7 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
     return semLinkParaSi([...nivelGrupo(grupo, item), { rotulo: item.rotulo, href: item.href }, { rotulo: tela.titulo }]);
   }
 
-  const ativo = hrefAtivo(caminho, todos.flatMap((g) => g.itens.map((i) => i.href)));
+  const ativo = ativoDoMenu(caminho, todos.flatMap((g) => g.itens.map((i) => i.href)));
   const achado = ativo ? doItem(ativo) : undefined;
   return achado ? semLinkParaSi([...nivelGrupo(achado.grupo, achado.item), { rotulo: achado.item.rotulo }]) : [];
 }

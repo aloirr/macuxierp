@@ -163,23 +163,26 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
   it('só com acesso_config o grupo existe (em ordem alfabética, entre Parâmetros e Vendas), com os quatro destinos', () => {
     expect(agruparMenu(menu, 'administrador').map((g) => g.id)).not.toContain('plataforma');
     const g = agruparMenu(menu, 'administrador', undefined, true);
-    expect(g.find((x) => x.id === 'plataforma')).toEqual({
-      id: 'plataforma', nome: 'Plataforma',
-      itens: [
-        { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
-        { rotulo: 'Empresas', href: '/plataforma' },
-        { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso' },
-        { rotulo: 'Integrações FDV', href: '/plataforma/integracoes/fdv' },
-      ],
-    });
+    const p = g.find((x) => x.id === 'plataforma')!;
+    expect(p.nome).toBe('Plataforma');
+    expect(p.itens).toEqual([
+      { rotulo: 'Empresas', href: '/plataforma' },
+      { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
+      { rotulo: 'Usuários', href: '/plataforma/acesso' },
+      { rotulo: 'Integração', href: '/plataforma/integracoes/fdv' },
+      { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
+    ]);
+    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Empresas', 'Equipe Macuxi', 'Integração', 'Notificações']); // sem nível "Macuxi FDV"
+    expect(JSON.stringify(g)).not.toMatch(/Macuxi FDV|Integrações FDV/);
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integrações FDV' }]);
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Equipe Macuxi' }]);
-    // O detalhe de uma empresa (/plataforma/empresas/<id>) fica no item mais próximo: Empresas.
-    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integração' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Usuários' }]);
+    // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
+    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
+    expect(montarTrilha('/plataforma/perfil', grupos, [])).toEqual([]);
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);
