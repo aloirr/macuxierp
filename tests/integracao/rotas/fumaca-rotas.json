@@ -715,6 +715,15 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/entrada/lotes/9f000000-0000-4000-8000-000000000001/erros",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/filiais",
       "area": "plataforma",
       "origem": {
