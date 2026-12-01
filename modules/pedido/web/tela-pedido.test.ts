@@ -7,7 +7,7 @@ import { AJUSTE_VAZIO, ajusteDoTexto, camposDesabilitados, entradaCompleta, fret
 import { precoBase } from '../domain/ajuste';
 import { textoCentavos } from './texto';
 import { dadosDoDetalhe, resumoDoDetalhe } from './detalhe-tela';
-import { linhasDeItens } from './detalhe';
+import { linhasDeItens, textoDescontoLinha } from './detalhe';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const REF: ReferenciasLista = {
@@ -154,11 +154,16 @@ describe('detalhe do pedido (T-0158)', () => {
   it('RN-PED-10: a linha do item fecha (489,60 − 24,48 = 465,12) com o desconto do item mais o rateado, e acréscimo líquido sai com "+"', () => {
     const base = { sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Peça', unidade_comercial: 'UN' }, quantidade: 100000, preco_unitario_centavos: 4896, quantidade_faturada: 0 };
     const [a, b] = linhasDeItens({ itens: [
-      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 2448, acrescimo_rateado_centavos: 0, total_centavos: 46512 },
-      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 0, acrescimo_rateado_centavos: 500, total_centavos: 49460 },
+      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 2448, acrescimo_rateado_centavos: 0, desconto_liquido_centavos: 2448, total_centavos: 46512 },
+      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 0, acrescimo_rateado_centavos: 500, desconto_liquido_centavos: -500, total_centavos: 49460 },
     ] } as unknown as Pedido);
     expect([a?.preco, a?.desconto, a?.total].map((v) => v?.replace(/\u00a0/g, ' '))).toEqual(['R$ 48,96', 'R$ 24,48', 'R$ 465,12']);
     expect(b?.desconto.replace(/\u00a0/g, ' ')).toBe('+R$ 5,00');
+  });
+
+  it('RN-PED-10: a web so formata o desconto liquido da API (1 -> R$ 0,01; -1 -> +R$ 0,01; 0 -> R$ 0,00), sem somar parcelas', () => {
+    const f = (c: number) => textoDescontoLinha(c).replace(/\u00a0/g, ' ');
+    expect([f(1), f(-1), f(0)]).toEqual(['R$ 0,01', '+R$ 0,01', 'R$ 0,00']);
   });
 
   it('RN-PED-11: pedido do FDV mostra "Total conferido" ou "⚠ Total" conforme a divergência', () => {

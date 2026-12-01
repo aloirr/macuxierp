@@ -44,3 +44,9 @@ export function verificarItens(itens: readonly ItemValor[]): Violacao[] {
 /** Soma do total dos itens (sem rateio no pedido). */
 export const totalPedido = (itens: readonly ItemValor[]): number =>
   itens.reduce((s, i, indice) => s + totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, indice), 0);
+
+/** RN-PED-10 (2): desconto do item + desconto do cabeçalho rateado − acréscimo rateado, com sinal (negativo = acréscimo líquido).
+ *  Invariante: valorItem(qtd, preço) − descontoLiquidoItem(i) = total_centavos. */
+export function descontoLiquidoItem(i: { desconto_centavos: number; desconto_rateado_centavos?: number | null; acrescimo_rateado_centavos?: number | null }): number {
+  return i.desconto_centavos + (i.desconto_rateado_centavos ?? 0) - (i.acrescimo_rateado_centavos ?? 0);
+}
