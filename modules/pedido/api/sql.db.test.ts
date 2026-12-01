@@ -695,6 +695,15 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
     expect(todos).toHaveLength(1);
   });
 
+  it('RN-PED-09 (T-0158): o ajuste incoerente do FDV (desconto % com acréscimo %) é recusado como ajuste_incoerente, sem gravar pedido', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-ajuste-incoerente', ['pedido']);
+    const fx = (tx: Transacao) => ({ ...efeitos(tx, T), ator: { tipo: 'sistema' as const } });
+    const r = await app.comTenant(T, (tx) => servico.receberFdv(tx, fx(tx), pedidoFdv({ desconto_pct_bp: 100, acrescimo_pct_bp: 100 })));
+    expect(r).toMatchObject({ resultado: 'recusado', codigo: 'ajuste_incoerente', motivo: expect.stringContaining('RN-PED-09') });
+    const [g] = await admin('SELECT count(*)::int AS n FROM pedido.pedido WHERE tenant_id = $1', [T]);
+    expect(g).toMatchObject({ n: 0 });
+  });
+
   it('T-0158 (0106): pedido antigo (colunas novas no padrão) lê neutro, com o resumo igual ao total', async () => {
     const T = await criarTenant(efemero.admin, 'empresa-ajuste-antigo', ['pedido']);
     const r = await lancar(T);
