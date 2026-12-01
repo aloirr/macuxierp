@@ -55,12 +55,12 @@ describe('rota, tamanho e título', () => {
     expect(rotaDoFormulario(c, undefined, { editar: ID })).toBe(`/cadastros/clientes/${ID}`); // o Editar não precisa do "+ Novo"
   });
 
-  it('média (640 px) até 6 campos sem campo de 1 coluna; grande (960 px) com mais ou com campo de 1 coluna: Condição, Cliente e Filial são grandes', () => {
+  it('média (640 px) até 6 campos; grande (960 px) com mais: Condição é grande só pela opção explícita, Cliente e Filial são grandes', () => {
     const campos = (n: number) => Array.from({ length: n }, (_, i) => ({ nome: `c${i}`, rotulo: 'C', tipo: 'texto' as const }));
     expect(tamanhoDaJanela({ campos: campos(6) }, 'gerente')).toBe('media');
     expect(tamanhoDaJanela({ campos: campos(7) }, 'gerente')).toBe('grande');
-    expect(tamanhoDaJanela(NOVA_CONDICAO, 'administrador')).toBe('grande'); // 1+4+2+2+2+1: o campo de 1 coluna pede a janela grande
-    expect(tamanhoDaJanela({ campos: [{ nome: 'a', rotulo: 'A', tipo: 'texto', colunas: 6 }] }, 'gerente')).toBe('media');
+    expect(tamanhoDaJanela(NOVA_CONDICAO, 'administrador')).toBe('grande'); // `tamanho: 'grande'` do descritor
+    expect(tamanhoDaJanela({ campos: campos(3), tamanho: 'grande' }, 'gerente')).toBe('grande');
     expect(tamanhoDaJanela(NOVO_CLIENTE, 'administrador')).toBe('grande');
     expect(tamanhoDaJanela(NOVA_FILIAL, 'administrador')).toBe('grande');
   });

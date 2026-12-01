@@ -82,13 +82,15 @@ interface Cadastro<R> {
   patch: (v: Valores, original: R, perfil: Perfil) => unknown;
   /** Duplicar (T-0147): campos únicos ou fiscais que nascem em branco na cópia (`?de=<id>`); ausente = a tela não tem cópia (Produtos). */
   copiaEmBranco?: readonly string[];
+  /** 'grande' força a janela grande do cadastro (linha de 12 colunas com campos curtos). */
+  tamanho?: 'grande';
 }
 
 /** Novo (POST) e edição (PATCH só do que mudou, em `api/:id`; a rota é declarada em `escritaDeclarada`) do mesmo cadastro. */
 export function formularios<R>(f: Cadastro<R>): { novo: TelaFormulario; editar: TelaFormulario } {
   const base = { api: f.api, depois: () => f.voltar, voltar: f.voltar, novaChave } as const;
   const novo: TelaFormulario = {
-    tipo: 'formulario', ...base, enviar: f.salvar,
+    tipo: 'formulario', ...base, enviar: f.salvar, ...(f.tamanho ? { tamanho: f.tamanho } : {}),
     campos: camposDe(f.campos, 'criar')(MENOS_PRIVILEGIADO), camposDoPerfil: camposDe(f.campos, 'criar'),
     validar: (v, _i, perfil) => ({ ...f.validar(v, 'criar', perfil ?? MENOS_PRIVILEGIADO) }),
     montar: (v, _i, perfil) => {
@@ -99,7 +101,7 @@ export function formularios<R>(f: Cadastro<R>): { novo: TelaFormulario; editar: 
     ...(f.copiaEmBranco ? { copia: { ler: (id: string) => `${f.api}/${encodeURIComponent(id)}`, abrir: (c: unknown) => ({ ...f.abrir(c).valores }), emBranco: f.copiaEmBranco } } : {}),
   };
   const editar: TelaFormulario = {
-    tipo: 'formulario', ...base, enviar: 'Salvar alterações',
+    tipo: 'formulario', ...base, enviar: 'Salvar alterações', ...(f.tamanho ? { tamanho: f.tamanho } : {}),
     campos: camposDe(f.campos, 'editar')(MENOS_PRIVILEGIADO), camposDoPerfil: camposDe(f.campos, 'editar'),
     validar: (v, _i, perfil) => ({ ...f.validar(v, 'editar', perfil ?? MENOS_PRIVILEGIADO) }),
     montar: () => { throw new Error('edição usa montarPatch'); },
