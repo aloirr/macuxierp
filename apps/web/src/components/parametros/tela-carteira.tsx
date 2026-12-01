@@ -202,13 +202,13 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
                             <input type="checkbox" className="mx-checkbox" aria-label={TEXTOS_CARTEIRA.selecionarLinha(c.nome)} checked={selecionados.has(c.id)} onChange={() => setSelecionados(alternarLinha(selecionados, c.id))} />
                           </td>
                         )}
-                        <td className="num">{c.codigo ?? '—'}</td>
-                        <td>
+                        <td className="num col-codigo" data-rotulo="Código">{c.codigo ?? '—'}</td>
+                        <td className="col-cliente">
                           {c.nome}
                           {c.bloqueado && <> <Selo selo={{ texto: TEXTOS_CARTEIRA.bloqueado, tom: 'neutro' }} /></>}
                           {c.inativo && <> <Selo selo={{ texto: TEXTOS_CARTEIRA.inativo, tom: 'neutro' }} /></>}
                         </td>
-                        <td>{cidadeUf(c)}</td>
+                        <td className="col-cidade">{cidadeUf(c)}</td>
                         {(podeMexer || podeEditar) && (
                           <td className="col-acoes">
                             <MenuAcoes

@@ -84,7 +84,12 @@ for (const [w, h] of [[1366, 800], [390, 844]].filter(([x]) => SO.includes(x))) 
   await semIndicador(p);
   await p.getByRole('heading', { name: 'Cadastros' }).waitFor();
   const linha = p.getByRole('row').filter({ hasText: /^\s*Produtos/ }).first();
-  await linha.getByRole('button', { name: /^Ações/ }).click();
+  await linha.scrollIntoViewIfNeeded();
+  // celular: a tabela de cadastros rola na horizontal (Cadastro fixo à esquerda); rola até o fim, espera a rolagem assentar e clica pelo mouse (o clique do Playwright rola a tabela e o menu fecha com a rolagem)
+  await linha.evaluate((el) => { const c = el.closest('.tabela-rolavel'); if (c) c.scrollLeft = c.scrollWidth; });
+  await p.waitForTimeout(800);
+  const gat = await linha.getByRole('button', { name: /^Ações/ }).boundingBox();
+  await p.mouse.click(gat.x + gat.width / 2, gat.y + gat.height / 2);
   await p.getByText('Visualizar log', { exact: true }).first().click({ timeout: 5000 });
   await p.getByRole('dialog').waitFor();
   // "Ações ▾" do lote com erro, aberto
