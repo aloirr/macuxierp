@@ -1,12 +1,12 @@
 /** Porta `aposZerarPedidos` (RN-CAD-10, T-0093 critério 3) contra falsos: a tx e o banco de pedidos são dublês em memória. */
-import type { ContextoPlataforma, Transacao } from '@macuxierp/platform-sdk';
+import { FRASE_ZERAR_DADOS, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { CAMINHOS_ZERAR_PEDIDOS } from '../contracts';
 import { criarAposZerarPedidosSql, FUNCOES_APOS_ZERAR_PEDIDOS, type AposZerarPedidos } from './apos-zerar';
 import { criarPluginPlataformaPedidoZerar } from './zeragem';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const ZERAR = { frase: 'autorizo zerar os dados' };
+const ZERAR = { frase: FRASE_ZERAR_DADOS };
 
 function montar(opcoes: { falhaNaPorta?: boolean } = {}) {
   const pedidos = [{ id: 'p-fdv', status: 'aprovado', origem: 'fdv' }];

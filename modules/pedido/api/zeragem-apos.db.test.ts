@@ -4,7 +4,7 @@
  * sessão de superadmin. O seed de `integracao_fdv.pedido_recebido` e de `faturamento.pedido_a_faturar` é do admin (mesmo padrão
  * dos db tests do banco). Sem Postgres o teste pula (falha com `MACUXI_PG_EXIGIR=1`).
  */
-import type { Transacao } from '@macuxierp/platform-sdk';
+import { FRASE_ZERAR_DADOS, type Transacao } from '@macuxierp/platform-sdk';
 import { AuditoriaPg, LicencasPg, OutboxPg, type BancoPg } from '@macuxierp/platform-sdk/pg';
 import { comoConfig, criarBancoEfemero, criarTenant, PG_DISPONIVEL, semearSessaoSuperadmin, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { RelogioFixo } from '@macuxierp/platform-sdk/testes';
@@ -62,7 +62,7 @@ describe.skipIf(!PG_DISPONIVEL)('porta aposZerarPedidos no banco (0065)', () => 
       const plugin = criarPluginPlataformaPedidoZerar({ aposZerar: apos, faturamento: { pedidosComNotaOuTitulo: async () => ({ comNota: [], comTitulo: [] }) } });
       const rota = plugin.rotas.find((r) => r.caminho === CAMINHOS_ZERAR_PEDIDOS.zerar)!;
       const ctx = { sessao: { superadmin_id: 'a', sessao_id: sessao }, tx, request_id: 'req-db', agora: AGORA, auditar: async () => {} };
-      const r = await rota.executar(ctx, { corpo: rota.corpo!.parse({ frase: 'autorizo zerar os dados' }), params: { id: T } } as never);
+      const r = await rota.executar(ctx, { corpo: rota.corpo!.parse({ frase: FRASE_ZERAR_DADOS }), params: { id: T } } as never);
       return r.corpo as { apagados: { tabela: string; quantidade: number }[] };
     });
   }
