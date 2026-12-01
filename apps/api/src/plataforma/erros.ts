@@ -4,7 +4,9 @@
  * programação vira 500 no handler global).
  */
 import {
+  CODIGO_EMAIL_ATUAL_DIVERGENTE,
   CODIGO_EMAIL_EM_USO,
+  CODIGO_HIERARQUIA,
   CODIGO_ULTIMO_ADMIN_EQUIPE,
   CODIGO_SEM_ACESSO_CONFIG,
   CODIGO_TROCAR_SENHA,
@@ -12,7 +14,9 @@ import {
   ErroApi,
   erros,
   CODIGO_EMAIL_EQUIPE_EM_USO,
+  MENSAGEM_EMAIL_ATUAL_DIVERGENTE,
   MENSAGEM_EMAIL_EQUIPE_EM_USO,
+  MENSAGEM_HIERARQUIA,
   MENSAGEM_SEM_ACESSO_CONFIG,
   MENSAGEM_ULTIMO_ADMIN_EQUIPE,
   MENSAGEM_SEM_CREDENCIAL_FDV,
@@ -50,7 +54,21 @@ export function erroEntrarPeloBko(e: unknown): ErroApi | null {
  * também nas funções de Empresas e Integrações), o último administrador ativo (MXS14) e o e-mail (normalizado) já usado
  * por outra conta de plataforma (MXS15).
  */
-export const SQLSTATES_EQUIPE = Object.freeze({ semPermissao: 'MXS13', ultimoAdmin: 'MXS14', emailEmUso: 'MXS15' });
+export const SQLSTATES_EQUIPE = Object.freeze({ semPermissao: 'MXS13', ultimoAdmin: 'MXS14', emailEmUso: 'MXS15', hierarquia: 'MXS16', emailAtualDivergente: 'MXS17' });
+
+/**
+ * O DETAIL do 23514 das funções da 0110 (T-0165) que passa a `detalhes.codigo` do 422 (lista fechada; qualquer outro
+ * texto do banco fica de fora).
+ */
+export const CODIGOS_REGRA_0110: ReadonlySet<string> = new Set([
+  'perfil_invalido',
+  'email_invalido',
+  'hmac_invalido',
+  'hash_invalido',
+  'alvo_inativo',
+  'permissao_invalida',
+  'par_travado',
+]);
 /** Índice único do e-mail da equipe (0033): `email WHERE deleted_at IS NULL`, numa corrida da criação. */
 const INDICE_EMAIL_EQUIPE = 'superadmin_email_uq';
 
@@ -129,6 +147,11 @@ export function erroDaPlataforma(e: unknown): unknown {
       return erroEmailEquipe();
     case SQLSTATES_EQUIPE.semPermissao:
       return erros.perfilSemPermissao();
+    // T-0165 (0110): a trava fixa da hierarquia (RN-CORE-53 e 54) e o e-mail que mudou entre a leitura e a escrita.
+    case SQLSTATES_EQUIPE.hierarquia:
+      return new ErroApi(403, CODIGO_HIERARQUIA, MENSAGEM_HIERARQUIA);
+    case SQLSTATES_EQUIPE.emailAtualDivergente:
+      return new ErroApi(409, 'CONFLITO', MENSAGEM_EMAIL_ATUAL_DIVERGENTE, undefined, { codigo: CODIGO_EMAIL_ATUAL_DIVERGENTE });
     case 'P0002': // no_data_found: empresa ou administrador inexistente
       return erros.naoEncontrado('Registro');
     case '23505': // unique_violation: empresa que já tem administrador, slug ou e-mail em uso
@@ -139,8 +162,9 @@ export function erroDaPlataforma(e: unknown): unknown {
     // check_violation: slug reservado, fuso, situação, motivo, módulos, core desligado, senha que mudou (0033); na 0038,
     // cadastro fora da F2 ou repetido, limite fora de 1 a 5.000, chave cifrada ausente e evento de carga inicial fora do
     // formato (empresa fora de `ativo` e módulo desligado saem como MXI04 desde a 0039).
+    // Na 0110 (T-0165), o DETAIL diz o motivo (lista fechada `CODIGOS_REGRA_0110`, em `detalhes.codigo`).
     case '23514':
-      return new ErroApi(422, 'REGRA_PLATAFORMA', 'Pedido recusado pelas regras da plataforma');
+      return new ErroApi(422, 'REGRA_PLATAFORMA', 'Pedido recusado pelas regras da plataforma', undefined, codigoDoDetalhe(e, CODIGOS_REGRA_0110));
     default:
       return e;
   }

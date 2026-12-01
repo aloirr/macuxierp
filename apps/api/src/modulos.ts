@@ -339,6 +339,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             bancoTenant: e.banco,
             plugins: pluginsPlataforma(modulos, { chaveIntegracao: e.chaveIntegracao ?? null, pepperEntrada: e.pepperEntrada ?? null, outbox, cadastros, bancoTenant: e.banco }),
             segredoBff: e.config.segredoBff,
+            // T-0165: o HMAC do e-mail na auditoria (subchave `auditoria-email`); ausente = troca de e-mail 503
+            chaveIntegracao: e.chaveIntegracao ?? null,
           },
         } : {}),
   };

@@ -8,6 +8,9 @@
  *   `permiteAcaoPlataforma(perfil, rota.acao)` com o perfil VIGENTE lido do banco junto com a sessão (0093; 403
  *   `PERFIL_SEM_PERMISSAO`, T-0140-B) → arquivo → `executarPlataforma` (papel de plataforma só na transação) → corpo e
  *   Idempotency-Key → função SECURITY DEFINER, que revalida a sessão e o perfil (MXS13). Sem licença de tenant.
+ * - T-0165 (ADR 0012 §1-C): a matriz vigente (RN-CORE-55) vem com a sessão e autoriza a rota (`permiteRotaPlataforma`:
+ *   o `GET` pede só o ver do assunto); a porta das contas (`contas.ts`) vai no contexto (`c.contas`) e os e-mails dela só
+ *   saem depois do COMMIT; a rota com `confirmarSenhaAoTrocarEmail` confere a `senha_confirmacao` como a `confirmarSenha`.
  * - Rota com `confirmarSenha` (ADR 0024 §3, `confirmar-senha.ts`): depois do perfil, a senha sai do corpo (400) e conta
  *   no limite do superadmin (429); é conferida na transação, antes do corpo da rota (400, sem contar como falha de
  *   login); a resposta sai `no-store`. A recusa (400 ou 429) vai à auditoria (0105) numa transação própria e curta.
@@ -37,6 +40,8 @@ import {
   EquipeMacuxi,
   EuPlataforma,
   permissoesDoPerfilPlataforma,
+  separarSenhaConfirmacao,
+  erroSenhaConfirmacaoNaoConfere,
   usuarioEquipeDaLinha,
   veEmailDaEquipe,
   vePerfilDaEquipe,
@@ -67,7 +72,9 @@ import { envioAposResposta, erroMuitasTentativas, limitarEsqueciPorIp, type Esqu
 import { CorpoTrocaSenha, corpoTrocarSenha } from '../auth/troca-senha';
 import { entradaDaChamada, responder } from '../execucao-rota';
 import { lerMultipart } from '../multipart';
+import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, type LimitesEnvioTemporaria } from './contas';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
+import { pluginPerfisPlataforma } from './perfis';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
@@ -91,10 +98,18 @@ export interface DependenciasPlataformaApi {
   segredoBff: string | null;
   /** Rotas com `confirmarSenha` (ADR 0024 §3). Padrão: uma por processo, com o `LIMITE_CONFIRMAR_SENHA` do SDK. */
   confirmacaoSenha?: ConfirmacaoSenha;
+  /**
+   * T-0165: `MACUXIERP_CHAVE_INTEGRACAO` (a mesma do `lerConfigApi`), só para o HMAC do e-mail na auditoria (subchave
+   * `auditoria-email`); ausente = a troca de e-mail responde 503. Nunca vai a log.
+   */
+  chaveIntegracao?: Buffer | null;
+  /** T-0165: limites do envio da senha temporária (RN-CORE-57). Padrão: um par por processo. */
+  limitesEnvioTemporaria?: LimitesEnvioTemporaria;
 }
 
 interface Contexto {
   servico: ServicoPlataforma;
+  contas: DependenciasContas;
   confirmacao: ConfirmacaoSenha;
   banco: BancoPlataformaComLogin;
   bancoTenant: BancoTenantPlataforma | undefined;
@@ -148,7 +163,14 @@ export function montarPlataforma(
 ): ServicoPlataforma {
   // O serviço (sair, troca de senha) loga pelo log da app; as rotas dos plugins, pelo do pedido (request_id, superadmin_id).
   const servico = new ServicoPlataforma(comRetentativaEmDeadlock(d.banco, app.log), o.auth, o.relogio);
-  const c: Contexto = { servico, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro };
+  const contas: DependenciasContas = {
+    argon2: o.auth.argon2,
+    envio: o.esqueci.envio,
+    chaveIntegracao: d.chaveIntegracao ?? null,
+    limites: d.limitesEnvioTemporaria ?? novosLimitesEnvioTemporaria(),
+    relogio: o.relogio,
+  };
+  const c: Contexto = { servico, contas, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro };
   const limite = d.limiteLogin ?? new LimitePorChave();
   const caminhoCookie = PREFIXO_PLATAFORMA;
 
@@ -208,7 +230,8 @@ export function montarPlataforma(
       // T-0140-B: o perfil vigente (lido do banco com a sessão, a cada pedido) e as permissões de navegação dele.
       const eu: EuPlataforma = {
         superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}), perfil: s.perfil },
-        permissoes: [...permissoesDoPerfilPlataforma(s.perfil)],
+        permissoes: [...permissoesDoPerfilPlataforma(s.perfil, s.matriz)],
+        matriz: s.matriz,
         deve_trocar_senha: s.deve_trocar_senha,
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),
@@ -230,7 +253,7 @@ export function montarPlataforma(
       const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
       // Matriz da T-0140-B: `plataforma.equipe.ver` (os dois perfis); ambos veem o e-mail e só o superadmin vê o perfil
       // dos membros (a 0093 nem o devolve à consulta).
-      exigirAcaoPlataforma(lida.perfil, 'plataforma.equipe.ver');
+      exigirAcaoPlataforma(lida, { acao: 'plataforma.equipe.ver', metodo: 'GET' });
       const linhas = await c.servico.equipeListar(sessao);
       const vista = { verEmail: veEmailDaEquipe(lida.perfil), verPerfil: vePerfilDaEquipe(lida.perfil) };
       const r = EquipeMacuxi.safeParse({ usuarios: linhas.map((l) => usuarioEquipeDaLinha(l, vista)) });
@@ -253,13 +276,13 @@ export function montarPlataforma(
 
   const vistas = new Set<string>();
   // A gestão da equipe (T-0140-B) é da apps/api, como a lista: o superadmin não é dado de módulo (ADR 0012 §1).
-  for (const plugin of [...d.plugins, pluginEquipePlataforma({ argon2: o.auth.argon2 })]) {
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma()]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
       // ADR 0024 §3: a senha é conferida só na transação única; a rota por etapa a pularia (o plugin montado sem o
       // `definirPluginPlataforma` não passa pela validação do SDK, então a API recusa de novo aqui)
-      if (rota.confirmarSenha && rota.transacoes === 'por_etapa') throw new Error(`plataforma: rota por etapa ${id} com confirmarSenha`);
+      if ((rota.confirmarSenha || rota.confirmarSenhaAoTrocarEmail) && rota.transacoes === 'por_etapa') throw new Error(`plataforma: rota por etapa ${id} com confirmação de senha`);
       if (rota.transacoes === 'por_etapa' && !d.bancoTenant) throw new Error(`plataforma: rota por etapa ${id} sem o bancoTenant na API`);
       vistas.add(id);
       app.route({ method: rota.metodo, url: `${PREFIXO_PLATAFORMA}${rota.caminho}`, handler: (req, reply) => traduzido(() => executarRotaPlataforma(req, reply, rota, c)) });
@@ -290,7 +313,7 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
   if (lida?.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
   // T-0140-B: o perfil vigente (lido com a sessão, neste pedido) autoriza a ação antes do arquivo, do corpo, da
   // Idempotency-Key e de qualquer transação; a função SQL revalida (MXS13).
-  if (lida) exigirAcaoPlataforma(lida.perfil, rota.acao);
+  if (lida) exigirAcaoPlataforma(lida, rota);
   const sessao = lida && { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
   // O multipart só é lido com sessão (não aceita bytes de quem não entrou) e antes de qualquer transação (não segura
   // conexão enquanto o arquivo sobe), como no BKO.
@@ -309,26 +332,41 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
     const p = await c.confirmacao.preparar(req.body, sessao.superadmin_id, agora.getTime(), recusar);
     senha = p.senha;
     lido = { corpo: p.corpo, todosArquivos: {} };
+  } else if (rota.confirmarSenhaAoTrocarEmail) {
+    // T-0165 (RN-CORE-56): só o editar que traz `email` pede a senha; ela sai do corpo e conta no mesmo limite.
+    if (!sessao) throw erros.naoAutenticado();
+    const p = separarSenhaConfirmacao(req.body);
+    if (p.senha !== null) senha = (await c.confirmacao.preparar({ senha: p.senha }, sessao.superadmin_id, agora.getTime(), recusar)).senha;
+    lido = { corpo: p.corpo, todosArquivos: {} };
   } else {
     lido = rota.multipart ? await lerMultipart(req, rota.multipart) : { corpo: req.body, todosArquivos: {} };
   }
   if (rota.transacoes === 'por_etapa') return executarPorEtapa(req, reply, rota, c, { sessao, lido, agora, inicio });
+  const contas = sessao ? new ContasDoPedido(c.contas, sessao.superadmin_id) : null;
   const resultado = await executarPlataforma({
     sessao,
     banco: comRetentativaEmDeadlock(c.banco, req.log),
     executar: async (tx, sessao) => {
+      contas?.novaTentativa();
       const ctx: ContextoPlataforma = {
         sessao,
         tx,
         request_id: req.id,
         agora,
         log: req.log,
+        ...(contas ? { contas } : {}),
+        ...(lida ? { ator: { perfil: lida.perfil, matriz: lida.matriz } } : {}),
         // A 0033 grava a auditoria do portal dentro de cada função (autor = superadmin_id); o papel de plataforma não
         // tem INSERT em plataforma.auditoria. Rota que precisar auditar à parte pede função nova na lista fechada (ADR).
         auditar: () => Promise.reject(new Error('plataforma: a auditoria do portal é gravada pelas funções da 0033')),
       };
       if (senha !== null) {
-        await c.confirmacao.conferir(tx, senha).catch((erro: unknown) => {
+        const conferida = rota.confirmarSenhaAoTrocarEmail
+          ? c.confirmacao.conferir(tx, senha).catch((erro: unknown) => {
+              throw erro instanceof ErroApi ? erroSenhaConfirmacaoNaoConfere() : erro;
+            })
+          : c.confirmacao.conferir(tx, senha);
+        await conferida.catch((erro: unknown) => {
           // só o 400 da senha que não confere; erro do banco (MXS01 etc.) segue o caminho normal, sem auditoria
           senhaRecusada = erro instanceof ErroApi;
           throw erro;
@@ -344,7 +382,9 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
     if (senhaRecusada) await recusar('senha');
     throw erro;
   });
-  const resposta = rota.confirmarSenha ? { ...resultado.resposta, cabecalhos: { ...resultado.resposta.cabecalhos, ...CABECALHOS_CONFIRMAR_SENHA } } : resultado.resposta;
+  // Depois do COMMIT: os e-mails da porta das contas (senha temporária, boas-vindas, aviso ao e-mail antigo).
+  if (!resultado.repetida) contas?.despachar(req.log);
+  const resposta = rota.confirmarSenha || senha !== null ? { ...resultado.resposta, cabecalhos: { ...resultado.resposta.cabecalhos, ...CABECALHOS_CONFIRMAR_SENHA } } : resultado.resposta;
   return responder(reply, resposta, resultado.repetida);
 }
 

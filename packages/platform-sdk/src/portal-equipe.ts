@@ -69,6 +69,13 @@ export const MENSAGEM_ULTIMO_ADMIN_EQUIPE = 'Mantenha pelo menos um administrado
 export const CODIGO_EMAIL_EQUIPE_EM_USO = 'email_equipe_em_uso';
 export const MENSAGEM_EMAIL_EQUIPE_EM_USO = 'Este e-mail já está em uso na equipe. Use outro e-mail.';
 
+/**
+ * 409 `CONFLITO` da troca de e-mail quando o e-mail do alvo mudou entre a leitura e a escrita (`MXS17` da 0110, T-0165):
+ * a tela recarrega o usuário e pede de novo.
+ */
+export const CODIGO_EMAIL_ATUAL_DIVERGENTE = 'email_atual_divergente';
+export const MENSAGEM_EMAIL_ATUAL_DIVERGENTE = 'O e-mail deste usuário mudou. Recarregue e tente de novo.';
+
 /** O erro é o e-mail em uso na equipe? Para a apps/web pôr o texto do SDK no campo e-mail, sem literal. */
 export function ehEmailEquipeEmUso(status: number, detalhes: { codigo?: unknown } | undefined): boolean {
   return status === 409 && detalhes?.codigo === CODIGO_EMAIL_EQUIPE_EM_USO;
