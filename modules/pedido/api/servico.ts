@@ -15,7 +15,7 @@ import {
 } from '../contracts';
 import {
   avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, divergenciaDoTotal, precoBase, regravarRetratoHierarquia, resumoDosItens, decidirAprovacao, decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, foraDoCredito, numeroParaExibicao, possiveis, totalItem, TEXTO_PRAZO, travaCliente,
-  validarTransicao, verificarFracaoDosItens, verificarItens, violacao, type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
+  totalizarAjuste, validarTransicao, verificarFracaoDosItens, violacao, type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
 import type { AjusteGravado, Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
@@ -77,7 +77,7 @@ interface PrecosLidos {
 }
 
 /** RN-PED-10 (1): o financeiro do prazo (`ajuste_pct_bp` do cadastros, aditivo no @1; ausente = 0). */
-const financeiroDaCondicao = (c: CondicaoPagamento | null): number => (c as (CondicaoPagamento & { ajuste_pct_bp?: number }) | null)?.ajuste_pct_bp ?? 0;
+const financeiroDaCondicao = (c: CondicaoPagamento | null): number => c?.ajuste_pct_bp ?? 0;
 
 type AjusteDaEntrada = Partial<Pick<AjusteCabecalho, 'desconto_pct_bp' | 'acrescimo_pct_bp' | 'desconto_valor_centavos' | 'acrescimo_valor_centavos' | 'ajuste_em'>>;
 
@@ -224,6 +224,7 @@ export function criarServico(deps: Dependencias) {
       ...p,
       subtotal_itens_centavos: p.subtotal_itens_centavos ?? undefined,
       valor_tabela_centavos: resumo.valor_tabela_centavos,
+      // Fonte única do detalhe: calculado dos itens (vale também para pedido antigo, cuja coluna gravada é 0). A coluna só alimenta a lista e o evento.
       financeiro_info_centavos: resumo.financeiro_info_centavos,
       desconto_centavos: resumo.desconto_centavos,
       desconto_efetivo_pct_bp: resumo.desconto_pct_bp,
@@ -370,7 +371,6 @@ export function criarServico(deps: Dependencias) {
       return { sequencia: i.sequencia, produto_id: i.produto_id, quantidade: i.quantidade, preco_unitario_centavos: preco ?? 0, desconto_centavos: i.desconto_centavos, preco_tabela_centavos: daTabela };
     });
     exigir(semPreco);
-    exigir(verificarItens(itens));
     // RN-CAD-17: fração só em KG e M (422 `RN-CAD-17` em `itens[N].quantidade`), no lançamento e na edição, antes de gravar.
     exigir(verificarFracaoDosItens(itens, (id) => cad.produtos.get(id)?.unidade_comercial));
     // RN-PED-07: o pedido manual não grava com prazo incompleto ou não permitido ao cliente (422, sem pendência de análise).
@@ -623,9 +623,16 @@ export function criarServico(deps: Dependencias) {
     const precosTabela = entrada.tabela_preco_id
       ? new Map((await cadastros.precosVigentes(tx, { tabela_preco_id: entrada.tabela_preco_id, filial_id: entrada.filial_id, produto_ids: [...new Set(itens.map((i) => i.produto_id))], data: dataFdv })).map((p) => [p.produto_id, p]))
       : new Map<string, PrecoVigente>();
-    const calculo = calcularAjustePedido(itens.map((i) => ({ ...i, preco_tabela_centavos: precosTabela.get(i.produto_id)?.preco_centavos ?? null })), ajuste);
-    // Ajuste incoerente é entrada incoerente (RN-PED-09): recusa como `ajuste_incoerente`, com o motivo da regra.
-    if (!calculo.ok) return { resultado: 'recusado', codigo: 'ajuste_incoerente', motivo: `RN-PED-09: ${calculo.violacoes[0]?.mensagem ?? 'ajuste do cabeçalho incoerente'}` };
+    // Itens já conferidos por `decidirRecebimentoFdv` (item_incoerente): aqui só o ajuste pode falhar.
+    const calculo = totalizarAjuste(itens.map((i) => ({ ...i, preco_tabela_centavos: precosTabela.get(i.produto_id)?.preco_centavos ?? null })), ajuste);
+    // Ajuste incoerente (RN-PED-09) recusa como `ajuste_incoerente`, com o motivo da regra.
+    if (!calculo.ok) {
+      // Só a RN-PED-09 vira `ajuste_incoerente`; qualquer outra violação sobe como erro de regra (422), com o código dela.
+      const v = calculo.violacoes.find((x) => x.rn === 'RN-PED-09');
+      if (v) return { resultado: 'recusado', codigo: 'ajuste_incoerente', motivo: `RN-PED-09: ${v.mensagem}` };
+      exigir(calculo.violacoes);
+      throw new RangeError('ajuste sem total');
+    }
     const total = calculo.total;
     const modalidade = await modalidadeDoFrete(repo, entrada.frete?.modalidade);
 

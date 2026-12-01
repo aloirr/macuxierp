@@ -5,8 +5,9 @@
 import { formatarValorCentavos, interpretarCentavos } from '@macuxierp/platform-sdk/formatar';
 import { dividirArredondando } from '@macuxierp/platform-sdk/dinheiro';
 import { ModalidadeFrete, PedidoManualEntrada } from '../contracts';
-import { totalDoFormulario, type LinhaItemFormulario } from './formulario';
-import { VAZIO } from './numeros';
+import { calcularAjustePedido } from '../domain/ajuste';
+import { itensValidosDoFormulario, totalDoFormulario, type LinhaItemFormulario } from './formulario';
+import { VAZIO, reais } from './numeros';
 
 /** Texto digitado nos quatro campos: "5,00" (percentual) e "49,00" (reais). */
 export interface AjusteTexto {
@@ -18,6 +19,7 @@ export interface AjusteTexto {
 export type CampoAjuste = keyof AjusteTexto;
 
 export const AJUSTE_VAZIO: AjusteTexto = { desconto_pct: '', desconto_valor: '', acrescimo_pct: '', acrescimo_valor: '' };
+const AJUSTE_ZERO: AjusteEntrada = { desconto_pct_bp: 0, acrescimo_pct_bp: 0, desconto_valor_centavos: 0, acrescimo_valor_centavos: 0, ajuste_em: null };
 export const CAMPOS_AJUSTE: readonly CampoAjuste[] = ['desconto_pct', 'desconto_valor', 'acrescimo_pct', 'acrescimo_valor'];
 
 /** Campo com valor maior que zero. Texto vazio, "0,00" ou ilegível não conta como preenchido. */
@@ -89,7 +91,6 @@ export interface LinhaDoResumo {
   tipo: 'normal' | 'informativo' | 'total';
 }
 
-const reais = (c: number): string => `R$\u00a0${formatarValorCentavos(c)}`;
 /** Pontos-base com sinal e o "%": 200 → "+2,00%". */
 export const textoFinanceiro = (bp: number): string => (bp === 0 ? VAZIO : `${bp > 0 ? '+' : ''}${formatarValorCentavos(bp)}%`);
 
@@ -102,22 +103,26 @@ function comPercentual(rotulo: string, valor: number, base: number): string {
   return `${rotulo} (${formatarValorCentavos(sobre(valor, 10_000, base))}%)`;
 }
 
-/** Linhas do Resumo, sempre calculadas: Itens − Desconto + Acréscimo = TOTAL; o financeiro é só informativo. */
+/** Linhas do Resumo, sempre calculadas pelo domain (`calcularAjustePedido`): Itens − Desconto + Acréscimo = TOTAL; o financeiro é só informativo. */
 export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: AjusteTexto, financeiroBp: number): { linhas: LinhaDoResumo[]; totalCentavos: number; erro: string | null } {
   const subtotal = totalDoFormulario(itens).centavos;
   const lido = ajusteDoTexto(ajuste);
-  const a = lido.ok ? lido.ajuste : { desconto_pct_bp: 0, acrescimo_pct_bp: 0, desconto_valor_centavos: 0, acrescimo_valor_centavos: 0, ajuste_em: null };
-  const desconto = a.desconto_valor_centavos > 0 ? a.desconto_valor_centavos : sobre(subtotal, a.desconto_pct_bp);
-  const acrescimo = a.acrescimo_valor_centavos > 0 ? a.acrescimo_valor_centavos : sobre(subtotal, a.acrescimo_pct_bp);
-  const erro = !lido.ok ? 'Confira o desconto e o acréscimo.' : desconto > subtotal ? 'O desconto não pode passar do valor dos itens.' : null;
-  const total = erro ? subtotal : subtotal - desconto + acrescimo;
+  const cab = lido.ok ? lido.ajuste : AJUSTE_ZERO;
+  const calculo = calcularAjustePedido(
+    itensValidosDoFormulario(itens).map((i, n) => ({ ...i, sequencia: n + 1, preco_tabela_centavos: null })),
+    { ...cab, financeiro_pct_bp: 0 },
+  );
+  const erro = !lido.ok ? 'Confira o desconto e o acréscimo.' : calculo.ok ? null : (calculo.violacoes[0]?.mensagem ?? 'Ajuste incoerente.');
+  const desconto = calculo.ok ? calculo.total.desconto_cabecalho_centavos : 0;
+  const acrescimo = calculo.ok ? calculo.total.acrescimo_cabecalho_centavos : 0;
+  const total = calculo.ok && !erro ? calculo.total.total_centavos : subtotal;
   return {
     erro,
     totalCentavos: total,
     linhas: [
       { rotulo: 'Itens', valor: reais(subtotal), tipo: 'normal' },
-      { rotulo: comPercentual('Desconto', erro ? 0 : desconto, subtotal), valor: desconto > 0 && !erro ? `−\u00a0${reais(desconto)}` : reais(0), tipo: 'normal' },
-      { rotulo: comPercentual('Acréscimo', erro ? 0 : acrescimo, subtotal), valor: reais(erro ? 0 : acrescimo), tipo: 'normal' },
+      { rotulo: comPercentual('Desconto', desconto, subtotal), valor: desconto > 0 ? `−\u00a0${reais(desconto)}` : reais(0), tipo: 'normal' },
+      { rotulo: comPercentual('Acréscimo', acrescimo, subtotal), valor: reais(acrescimo), tipo: 'normal' },
       { rotulo: 'Financeiro', valor: textoFinanceiro(financeiroBp), tipo: 'informativo' },
       { rotulo: 'Total', valor: reais(total), tipo: 'total' },
     ],

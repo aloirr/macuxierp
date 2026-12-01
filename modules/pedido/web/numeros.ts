@@ -6,6 +6,9 @@ import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 
 export const VAZIO = '—';
 
+/** Dinheiro com símbolo e espaço sem quebra: "R$ 12,50". */
+export const reais = (c: number): string => `R$\u00a0${formatarValorCentavos(c)}`;
+
 /** Número com 2 casas (centavos ou pontos-base); zero ou ausente vira "—". `sinal` põe "+" nos positivos. */
 export function textoNumero(v: number | null | undefined, sinal = false): string {
   if (v === null || v === undefined || v === 0) return VAZIO;

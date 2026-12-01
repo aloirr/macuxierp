@@ -115,6 +115,14 @@ export function calcularAjustePedido(
 ): { ok: true; total: TotalPedido } | { ok: false; violacoes: Violacao[] } {
   const incoerentes = verificarItens(itens);
   if (incoerentes.length > 0) return { ok: false, violacoes: incoerentes };
+  return totalizarAjuste(itens, a);
+}
+
+/** Como `calcularAjustePedido`, para quem já rodou `verificarItens` (evita conferir os itens duas vezes). Só falha por RN-PED-09. */
+export function totalizarAjuste(
+  itens: readonly ItemAjuste[],
+  a: AjusteCabecalho,
+): { ok: true; total: TotalPedido } | { ok: false; violacoes: Violacao[] } {
   const liquidos = itens.map((i, indice) => totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, indice));
   const subtotal = liquidos.reduce((s, x) => s + x, 0);
   const violacoes = verificarAjuste(a, subtotal);

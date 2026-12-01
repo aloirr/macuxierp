@@ -95,16 +95,17 @@ export function validarFormulario(f: Formulario): ResultadoFormulario {
   return Object.keys(erros).length ? { ok: false, erros } : r.success ? { ok: true, entrada: r.data } : { ok: false, erros: { formulario: 'Dados do pedido inválidos. Confira os campos.' } };
 }
 
-/**
- * Total para a tela mostrar antes de lançar: soma `calcularTotal` das linhas que já têm quantidade e preço válidos
- * (linha incompleta ou com desconto acima do valor não entra). Sem regra nova; a API revalida.
- */
-export function totalDoFormulario(itens: readonly LinhaItemFormulario[]): { centavos: number; texto: string } {
-  const validos = itens.flatMap((i) => {
+/** Linhas que já têm quantidade e preço válidos (linha incompleta ou com desconto acima do valor não entra). */
+export function itensValidosDoFormulario(itens: readonly LinhaItemFormulario[]): { quantidade: number; preco_unitario_centavos: number; desconto_centavos: number }[] {
+  return itens.flatMap((i) => {
     const { quantidade, preco, desconto } = lerLinha(i);
     return quantidade && preco !== null && desconto !== null && desconto <= valorItem(quantidade, preco) ? [{ quantidade, preco_unitario_centavos: preco, desconto_centavos: desconto }] : [];
   });
-  const centavos = calcularTotal(validos).total;
+}
+
+/** Total para a tela mostrar antes de lançar: soma `calcularTotal` das linhas válidas. Sem regra nova; a API revalida. */
+export function totalDoFormulario(itens: readonly LinhaItemFormulario[]): { centavos: number; texto: string } {
+  const centavos = calcularTotal(itensValidosDoFormulario(itens)).total;
   return { centavos, texto: formatarCentavos(centavos) };
 }
 
