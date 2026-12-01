@@ -66,7 +66,7 @@ export function resumoDoDetalhe(p: Pedido): ResumoDoDetalhe {
       { rotulo: 'Itens', valor: reais(itens), tipo: 'normal' },
       { rotulo: comPct('Desconto', p.desconto_efetivo_pct_bp), valor: desconto > 0 ? `−\u00a0${reais(desconto)}` : reais(0), tipo: 'normal' },
       { rotulo: comPct('Acréscimo', p.acrescimo_efetivo_pct_bp), valor: reais(acrescimo), tipo: 'normal' },
-      { rotulo: 'Financeiro', valor: textoFinanceiro(p.financeiro_pct_bp ?? 0), tipo: 'informativo' },
+      { rotulo: 'Financeiro', valor: textoFinanceiro(p.financeiro_pct_bp ?? 0, p.financeiro_info_centavos), tipo: 'informativo' },
       { rotulo: 'Total', valor: reais(p.total_centavos), tipo: 'total' },
     ],
     selo: p.origem !== 'fdv' || p.total_informado_centavos === null ? null : divergente ? { texto: TEXTO_SELO_DIVERGENCIA, tom: 'aviso' } : { texto: 'Total conferido', tom: 'ok' },

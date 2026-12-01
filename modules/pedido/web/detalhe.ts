@@ -63,6 +63,12 @@ export function linhasDePendencias(pendencias: readonly PendenciaDetalhada[]): L
   }));
 }
 
+/** RN-PED-10: Preço × Qtd − Desconto = Total da linha. Desconto do item + rateado do cabeçalho − acréscimo rateado; líquido negativo sai como "+" (acréscimo). */
+function descontoLiquido(i: Pick<Pedido['itens'][number], 'desconto_centavos' | 'desconto_rateado_centavos' | 'acrescimo_rateado_centavos'>): string {
+  const liquido = i.desconto_centavos + (i.desconto_rateado_centavos ?? 0) - (i.acrescimo_rateado_centavos ?? 0);
+  return liquido < 0 ? `+${formatarCentavos(-liquido)}` : formatarCentavos(liquido);
+}
+
 export function linhasDeItens(p: Pick<Pedido, 'itens'>) {
   return p.itens.map((i) => ({
     sequencia: i.sequencia,
@@ -71,7 +77,7 @@ export function linhasDeItens(p: Pick<Pedido, 'itens'>) {
     unidade: i.produto_retrato.unidade_comercial,
     quantidade: formatarQuantidade(i.quantidade),
     preco: formatarCentavos(i.preco_unitario_centavos),
-    desconto: formatarCentavos(i.desconto_centavos),
+    desconto: descontoLiquido(i),
     total: formatarCentavos(i.total_centavos),
     faturado: formatarQuantidade(i.quantidade_faturada),
   }));

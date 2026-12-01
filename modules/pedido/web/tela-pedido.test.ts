@@ -5,6 +5,7 @@ import { textoNumero, ordenarPorRotulo, VAZIO } from './numeros';
 import { COLUNAS_LISTA, FILTROS_LISTA, linhaDaLista, type ReferenciasLista } from './lista-tela';
 import { AJUSTE_VAZIO, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo } from './lancamento';
 import { dadosDoDetalhe, resumoDoDetalhe } from './detalhe-tela';
+import { linhasDeItens } from './detalhe';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const REF: ReferenciasLista = {
@@ -84,7 +85,7 @@ describe('novo pedido (T-0158)', () => {
     expect(r.erro).toBeNull();
     expect(r.totalCentavos).toBe(94962);
     expect(r.linhas.map((l) => [l.rotulo, l.valor.replace(/\u00a0/g, ' '), l.tipo])).toEqual([
-      ['Itens', 'R$ 999,60', 'normal'], ['Desconto (5,00%)', '− R$ 49,98', 'normal'], ['Acréscimo', 'R$ 0,00', 'normal'], ['Financeiro', '+2,00%', 'informativo'], ['Total', 'R$ 949,62', 'total'],
+      ['Itens', 'R$ 999,60', 'normal'], ['Desconto (5,00%)', '− R$ 49,98', 'normal'], ['Acréscimo', 'R$ 0,00', 'normal'], ['Financeiro', '+2,00% · +R$ 19,60', 'informativo'], ['Total', 'R$ 949,62', 'total'],
     ]);
   });
 
@@ -112,7 +113,7 @@ describe('detalhe do pedido (T-0158)', () => {
     id: U(9), numero: 184, numero_exibicao: '000184', origem: 'bko', status: 'aprovado', filial_id: U(1), cliente_id: U(3), vendedor_id: U(2), condicao_pagamento_id: U(4), tabela_preco_id: U(7),
     cliente_retrato: { razao_social: 'Auto Peças Rio Negro Ltda', documento: null }, emitido_em: '2026-11-30T15:00:00.000Z',
     endereco_entrega: { endereco_id: U(8), retrato: { logradouro: 'Rua das Palmeiras', numero: '120', municipio_nome: 'Manaus' } }, frete: { modalidade: 'CIF', transportadora: null },
-    total_centavos: 94962, total_informado_centavos: null, financeiro_pct_bp: 200, valor_tabela_centavos: 98000, desconto_centavos: 4998, desconto_efetivo_pct_bp: 500, acrescimo_centavos: 0, acrescimo_efetivo_pct_bp: 0,
+    total_centavos: 94962, total_informado_centavos: null, financeiro_pct_bp: 200, financeiro_info_centavos: 1960, valor_tabela_centavos: 98000, desconto_centavos: 4998, desconto_efetivo_pct_bp: 500, acrescimo_centavos: 0, acrescimo_efetivo_pct_bp: 0,
   } as unknown as Pedido;
   const ref = { filiais: { [U(1)]: 'Matriz' }, vendedores: { [U(2)]: 'Maria Souza' }, condicoes: { [U(4)]: 'Boleto 30/60/90' }, tabelas: { [U(7)]: 'Atacado 2026' } };
 
@@ -126,9 +127,19 @@ describe('detalhe do pedido (T-0158)', () => {
   it('RN-PED-10: o Resumo traz Itens, Desconto (x%), Acréscimo, Financeiro e Total, e a conta fecha', () => {
     const r = resumoDoDetalhe(pedido);
     expect(r.linhas.map((l) => [l.rotulo, l.valor.replace(/\u00a0/g, ' ')])).toEqual([
-      ['Itens', 'R$ 999,60'], ['Desconto (5,00%)', '− R$ 49,98'], ['Acréscimo', 'R$ 0,00'], ['Financeiro', '+2,00%'], ['Total', 'R$ 949,62'],
+      ['Itens', 'R$ 999,60'], ['Desconto (5,00%)', '− R$ 49,98'], ['Acréscimo', 'R$ 0,00'], ['Financeiro', '+2,00% · +R$ 19,60'], ['Total', 'R$ 949,62'],
     ]);
     expect(r.selo).toBeNull();
+  });
+
+  it('RN-PED-10: a linha do item fecha (489,60 − 24,48 = 465,12) com o desconto do item mais o rateado, e acréscimo líquido sai com "+"', () => {
+    const base = { sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Peça', unidade_comercial: 'UN' }, quantidade: 100000, preco_unitario_centavos: 4896, quantidade_faturada: 0 };
+    const [a, b] = linhasDeItens({ itens: [
+      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 2448, acrescimo_rateado_centavos: 0, total_centavos: 46512 },
+      { ...base, desconto_centavos: 0, desconto_rateado_centavos: 0, acrescimo_rateado_centavos: 500, total_centavos: 49460 },
+    ] } as unknown as Pedido);
+    expect([a?.preco, a?.desconto, a?.total].map((v) => v?.replace(/\u00a0/g, ' '))).toEqual(['R$ 48,96', 'R$ 24,48', 'R$ 465,12']);
+    expect(b?.desconto.replace(/\u00a0/g, ' ')).toBe('+R$ 5,00');
   });
 
   it('RN-PED-11: pedido do FDV mostra "Total conferido" ou "⚠ Total" conforme a divergência', () => {
