@@ -50,16 +50,16 @@ async function conferirRodape(p, onde) {
   exigir((await rodape.count()) === 1, `${onde}: ${await rodape.count()} rodapés (contentinfo) na página`);
   const texto = ((await rodape.textContent()) ?? '').replace(/\s+/g, ' ').trim();
   const base = `© ${ANO} Macuxi · Macuxi ERP${VERSAO ? ` v${VERSAO}` : ''}`;
-  const esperado = COM_URLS ? `Termos de uso · Política de privacidade · ${base}` : base;
+  const esperado = `Termos de uso · Política de privacidade · ${base}`; // T-0154: os dois links aparecem sempre
   exigir(texto === esperado, `${onde}: rodapé "${texto}", esperado "${esperado}"`);
   const termos = rodape.getByRole('link', { name: 'Termos de uso' });
   const privacidade = rodape.getByRole('link', { name: 'Política de privacidade' });
-  if (COM_URLS) {
-    exigir((await termos.getAttribute('href')) === URL_TERMOS, `${onde}: "Termos de uso" aponta para ${await termos.getAttribute('href')}`);
-    exigir((await privacidade.getAttribute('href')) === URL_PRIVACIDADE, `${onde}: "Política de privacidade" aponta para ${await privacidade.getAttribute('href')}`);
-  } else {
-    exigir((await termos.count()) === 0 && (await privacidade.count()) === 0, `${onde}: link legal sem URL configurada`);
-  }
+  // T-0154: sem as variáveis, os links apontam para as páginas públicas do próprio BKO (/termos e /privacidade).
+  const hrefTermos = COM_URLS ? URL_TERMOS : '/termos';
+  const hrefPrivacidade = COM_URLS ? URL_PRIVACIDADE : '/privacidade';
+  exigir((await termos.count()) === 1 && (await privacidade.count()) === 1, `${onde}: ${await termos.count()} link(s) "Termos de uso" e ${await privacidade.count()} "Política de privacidade"`);
+  exigir((await termos.getAttribute('href')) === hrefTermos, `${onde}: "Termos de uso" aponta para ${await termos.getAttribute('href')}, esperado ${hrefTermos}`);
+  exigir((await privacidade.getAttribute('href')) === hrefPrivacidade, `${onde}: "Política de privacidade" aponta para ${await privacidade.getAttribute('href')}, esperado ${hrefPrivacidade}`);
 }
 
 const sufixo = COM_URLS ? 'com-urls' : 'sem-urls';
