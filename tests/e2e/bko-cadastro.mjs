@@ -78,9 +78,13 @@ const p = await contexto.newPage();
 p.setDefaultTimeout(60_000);
 
 const nav = () => p.getByRole('navigation', { name: 'Menu principal' });
-const topo = async () => (await p.locator('header.topo').textContent()) ?? '';
-/** T-0149: a trilha do topo ("Cadastros › Clientes"), nível por nível: rótulo, href (só os clicáveis) e aria-current. */
-const trilha = () => p.locator('header.topo').getByRole('navigation', { name: 'Você está em' });
+/**
+ * O "topo" que a pessoa vê: o cabeçalho mais a linha da empresa sob o logo. Desde o menu único (T-0159, S4, #1327/#1329) a empresa e a
+ * filial ficam sob o logo, no topo do menu lateral (`.logo-empresa`), e não mais no cabeçalho.
+ */
+const topo = async () => `${(await p.locator('header.topo').textContent()) ?? ''} ${(await nav().locator('.logo-empresa').textContent()) ?? ''}`;
+/** T-0149: a trilha ("Cadastros › Clientes"), nível por nível: rótulo, href (só os clicáveis) e aria-current. Desde o menu único (T-0159) mora no conteúdo, não no cabeçalho. */
+const trilha = () => p.locator('main#conteudo').getByRole('navigation', { name: 'Você está em' });
 const niveisDaTrilha = () =>
   trilha().locator('li').evaluateAll((lis) => lis.map((li) => {
     const a = li.querySelector('a');
@@ -303,7 +307,8 @@ try {
     const inicio = await niveisDaTrilha();
     exigir(JSON.stringify(inicio) === JSON.stringify([{ rotulo: 'Início', href: null, atual: 'page' }]), `trilha do início: ${JSON.stringify(inicio)}`);
     const usuario = await p.locator('header.topo').getByRole('button', { name: /^Menu do usuário/ }).getAttribute('aria-label');
-    exigir(usuario === `Menu do usuário: Administração A, ${EMPRESA_A} · Matriz Manaus, Administrador`, `menu do usuário: ${usuario}`);
+    // T-0159 (menu único, S4): a empresa e a filial saíram do avatar para a linha sob o logo; o menu do usuário traz só o nome e o perfil.
+    exigir(usuario === 'Menu do usuário: Administração A, Administrador', `menu do usuário: ${usuario}`);
     exigir(!t.includes('@') && !/cargo/i.test(t), `topo com e-mail ou cargo: ${t}`);
     await abrirGrupo('Cadastros');
     const itens = (await nav().getByRole('region', { name: 'Cadastros' }).getByRole('link').allTextContents()).map((s) => s.trim());
