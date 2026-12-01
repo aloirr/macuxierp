@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { celulas, celulasComAcaoSolta, soDadoDaLinha } from './acoes-tabelas-varredura';
+import { celulas, celulasComAcaoSolta, corposDeComponentes, soDadoDaLinha } from './acoes-tabelas-varredura';
 
 const RAIZ = join(__dirname, '../../..');
 
@@ -29,6 +29,9 @@ const MODULOS = readdirSync(join(RAIZ, 'modules'), { withFileTypes: true })
   .filter((d) => existsSync(d));
 const TELAS = [join(RAIZ, 'apps/web/src'), ...MODULOS].flatMap(fontes).map((f) => ({ arquivo: relative(RAIZ, f), texto: readFileSync(f, 'utf8') }));
 
+/** Corpos dos componentes próprios de todas as telas (a célula com `<BotaoLog>` olha o que ele desenha). */
+const COMPONENTES = new Map(TELAS.flatMap((t) => [...corposDeComponentes(t.texto)]));
+
 /**
  * Exceções nominais (arquivo + rótulo do elemento, como sai no achado), cada uma com o motivo e a decisão que a aprovou.
  * Hoje nenhuma: os 5 casos da v0.3.39 (Editar solto na Carteira; "Log" e "Corrigir" da Integração FDV; "Remover" da
@@ -41,7 +44,7 @@ const ehExcecao = (arquivo: string, rotulo: string) => EXCECOES.some((e) => e.ar
 
 function achadosDe(arquivos = TELAS): string[] {
   return arquivos.flatMap(({ arquivo, texto }) =>
-    celulasComAcaoSolta(texto)
+    celulasComAcaoSolta(texto, COMPONENTES)
       .filter((a) => !ehExcecao(arquivo, a.rotulo))
       .map((a) => `${arquivo}:${a.linha}: <${a.elemento}> "${a.rotulo}" solto na célula (use o MenuAcoes: principal ou item do "Ações ▾")`),
   );
@@ -63,7 +66,7 @@ describe('T-0159 A2: tabela com ação tem o botão "Ações" (estático)', () =
     for (const e of EXCECOES) {
       const t = TELAS.find((x) => x.arquivo === e.arquivo);
       expect(t, e.arquivo).toBeDefined();
-      expect(celulasComAcaoSolta(t!.texto).some((a) => a.rotulo === e.rotulo), `${e.arquivo} "${e.rotulo}"`).toBe(true);
+      expect(celulasComAcaoSolta(t!.texto, COMPONENTES).some((a) => a.rotulo === e.rotulo), `${e.arquivo} "${e.rotulo}"`).toBe(true);
       expect(e.motivo.length).toBeGreaterThan(20);
     }
   });
@@ -76,8 +79,14 @@ describe('T-0159 A2: regra da varredura (casos dos 5 achados da v0.3.39 e o que 
     expect(um(t)).toEqual(['Link:{TEXTOS.editar}']);
   });
 
-  it('coluna `celula:` com componente Botao... é achado ("Log" da Integração FDV)', () => {
-    expect(um(`colunas.push({ id: 'log', titulo: 'Log', celula: (l) => <BotaoLog entidade={l.entidade} fuso={fuso} /> });`)).toHaveLength(1);
+  it('coluna `celula:` com componente próprio: conta o que ele desenha ("Log" da Integração FDV)', () => {
+    const celula = `colunas.push({ id: 'log', titulo: 'Log', celula: (l) => <BotaoLog entidade={l.entidade} fuso={fuso} /> });`;
+    expect(um(celula)).toHaveLength(1); // Botao... sem o corpo à vista
+    const solto = `export function BotaoLog({ entidade }: P) {\n  return <button type="button" className="mx-botao-secundario" onClick={abrir}>Log</button>;\n}\n`;
+    expect(um(solto + celula)).toEqual(['BotaoLog:']);
+    const comMenu = `export function BotaoLog({ entidade }: P) {\n  const [a, setA] = useState(false);\n  return <><MenuAcoes rotuloLinha={R[entidade]} acoes={[{ chave: 'log', rotulo: 'Visualizar log', aoAcionar: () => setA(true) }]} />{a && <Janela />}</>;\n}\n`;
+    expect(um(comMenu + celula)).toEqual([]);
+    expect(um(`const Selo = ({ s }: P) => <span className="selo">{s}</span>;\n<td><Selo s={l.s} /></td>`)).toEqual([]);
   });
 
   it('coluna `celula:` com link de rótulo constante é achado ("Corrigir")', () => {
