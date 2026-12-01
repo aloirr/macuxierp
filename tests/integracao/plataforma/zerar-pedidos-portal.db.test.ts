@@ -127,6 +127,9 @@ INSERT INTO faturamento.pedido_a_faturar (tenant_id, pedido_id, filial_id, clien
     // frase é regra (RN-CAD-10): 422 com o código de detalhe frase_nao_confere (#690), igual ao Zerar por cadastro
     const frase = await p.pedir('POST', url('zerar', A), { token, chave: randomUUID(), corpo: { frase: 'apagar tudo' } });
     expect(frase.statusCode, frase.body).toBe(422);
+    // a frase antiga não vale mais (T-0166: "Digite ZERAR para confirmar")
+    const antiga = await p.pedir('POST', url('zerar', A), { token, chave: randomUUID(), corpo: { frase: 'autorizo zerar os dados' } });
+    expect(antiga.statusCode, antiga.body).toBe(422);
     const corpoFrase = frase.json<{ codigo: string; detalhes?: { codigo?: string }; campos?: Record<string, unknown> }>();
     expect(corpoFrase).toMatchObject({ codigo: 'RN-CAD-10', detalhes: { codigo: 'frase_nao_confere' } });
     // o 422 do zerar não aponta campo (diferente do Substituir tudo, que traz campos.frase: carga-config.db.test.ts)
@@ -166,10 +169,12 @@ INSERT INTO faturamento.pedido_a_faturar (tenant_id, pedido_id, filial_id, clien
     expect(await adm('SELECT status FROM faturamento.pedido_a_faturar WHERE pedido_id = $1', [P.fdv])).toEqual([{ status: 'cancelado' }]);
     expect(await n('integracao_fdv.pedido_recebido WHERE tenant_id = $1', [A])).toBe(0);
     expect(await intocados()).toEqual(antes);
-    // zerar de novo pela API: 200 sem nada a apagar
-    const de2 = await p.pedir('POST', url('zerar', A), { token, chave: randomUUID(), corpo: { frase: FRASE_ZERAR_DADOS } });
-    expect(de2.statusCode, de2.body).toBe(200);
-    expect(de2.json<Resposta>().apagados.every((x) => x.quantidade === 0)).toBe(true);
+    // zerar de novo com as variações da frase (T-0166: fraseConfere normaliza caixa, ponto e espaços): 200 sem nada a apagar
+    for (const variacao of ['zerar', 'Zerar.', ' ZERAR. ']) {
+      const de2 = await p.pedir('POST', url('zerar', A), { token, chave: randomUUID(), corpo: { frase: variacao } });
+      expect(de2.statusCode, `${JSON.stringify(variacao)} ${de2.body}`).toBe(200);
+      expect(de2.json<Resposta>().apagados.every((x) => x.quantidade === 0)).toBe(true);
+    }
   });
 
   it('caso 4: a porta aposZerarPedidos falha (a faturar já faturado) e o zerar inteiro é desfeito: 409 e nada muda no B', async () => {
