@@ -63,6 +63,7 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
   });
 
   it('RD-2419: ação e entidade de auditoria saem em português; o desconhecido vira texto genérico, nunca o código', () => {
+    expect(rotuloAcaoAuditoria('core.usuario.confirmar_senha_recusada')).toBe('Confirmação de senha recusada');
     expect(rotuloAcaoAuditoria('cadastros.carga.iniciar')).toBe('Carga de dados iniciada');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.criar')).toBe('Chave da entrada criada');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.trocar')).toBe('Chave da entrada trocada');

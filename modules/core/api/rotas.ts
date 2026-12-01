@@ -259,11 +259,19 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
    * Ausente, vazia ou errada = o mesmo 400 em `campos.senha_confirmacao` (não revela qual).
    */
   async function confirmarSenhaDeQuemEdita(c: ContextoRota, senha: string | undefined): Promise<void> {
-    if (senha === undefined || senha === '') throw erroSenhaConfirmacaoNaoConfere();
-    limitar(`senha:${c.sessao.usuario_id}`, LIMITES_BKO.confirmar_senha, c.agora);
+    // Fora da transação (sobrevive ao ROLLBACK da recusa); só o motivo, nunca senha, e-mail ou hash.
+    const recusar = (motivo: 'senha' | 'limite'): void =>
+      c.auditarForaDaTransacao?.({ acao: 'core.usuario.confirmar_senha_recusada', entidade: 'usuario', entidade_id: c.sessao.usuario_id, depois: { motivo } });
+    if (senha === undefined || senha === '') { recusar('senha'); throw erroSenhaConfirmacaoNaoConfere(); }
+    try {
+      limitar(`senha:${c.sessao.usuario_id}`, LIMITES_BKO.confirmar_senha, c.agora);
+    } catch (e) {
+      recusar('limite');
+      throw e;
+    }
     if (!deps.verificarSenha) throw erros.indisponivel('Confirmação de senha');
     const hash = await repo.hashDaSenha(c.tx, c.sessao.usuario_id);
-    if (!hash || !(await deps.verificarSenha(hash, senha))) throw erroSenhaConfirmacaoNaoConfere();
+    if (!hash || !(await deps.verificarSenha(hash, senha))) { recusar('senha'); throw erroSenhaConfirmacaoNaoConfere(); }
   }
 
   /** RN-CORE-57: 20 envios por hora por quem envia e 1 a cada 60 s por alvo (429 com o tempo de espera, antes de qualquer escrita). */

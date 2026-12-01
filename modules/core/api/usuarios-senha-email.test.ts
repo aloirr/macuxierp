@@ -48,6 +48,7 @@ function montar() {
     armazenamento: armazenamentoIndisponivel,
     novoId: () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`,
   });
+  const fora: Array<{ acao: string; entidade: string; entidade_id: string; depois?: unknown }> = [];
   async function chamar(metodo: string, caminho: string, o: { ator?: string; perfil?: Perfil; corpo?: unknown; params?: Record<string, string>; agora?: Date } = {}): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
@@ -67,12 +68,13 @@ function montar() {
       auditar: async (d) => {
         await auditar(auditoria, tx, { tenant_id: TENANT, usuario_id: ator, request_id: 'req-1' }, d, agora);
       },
+      auditarForaDaTransacao: (d) => { fora.push(d); },
       enfileirar: (p) => fila.enfileirar(tx, { ...p, tenant_id: TENANT }),
     };
     const corpo = rota.corpo ? rota.corpo.parse(o.corpo) : undefined;
     return rota.executar(c, { corpo, consulta: undefined, params: o.params ?? {}, cabecalhos: {}, arquivos: {}, todosArquivos: {} } as never);
   }
-  return { contas, repo, auditoria, outbox, chamar };
+  return { contas, repo, auditoria, outbox, fora, chamar };
 }
 
 const erro = async (p: Promise<unknown>) => (await p.then(() => null, (x: unknown) => x)) as ErroApi;
@@ -135,6 +137,16 @@ describe('RN-CORE-56: trocar o e-mail com a senha de quem edita (BKO)', () => {
     }
     expect(t.repo.usuarios.find((u) => u.id === VEN)!.email).toBe('vendedorum@piloto.test');
     expect(t.contas.envios).toEqual([]);
+  });
+
+  it('RN-CORE-56: cada recusa da confirmação fica na auditoria fora da transação, só com o motivo (sem senha, e-mail ou hash)', async () => {
+    const t = montar();
+    await erro(t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN }, corpo: { email: 'a@piloto.test' } }));
+    for (let i = 0; i < 5; i++) await erro(t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN }, corpo: { email: 'a@piloto.test', senha_confirmacao: 'errada' } }));
+    await erro(t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN }, corpo: { email: 'a@piloto.test', senha_confirmacao: SENHA_DE_TESTE } }));
+    expect(t.fora.map((f) => f.depois)).toEqual([...Array(6).fill({ motivo: 'senha' }), { motivo: 'limite' }]);
+    expect(t.fora[0]).toMatchObject({ acao: 'core.usuario.confirmar_senha_recusada', entidade: 'usuario', entidade_id: ADM });
+    expect(JSON.stringify(t.fora)).not.toMatch(/errada|piloto|argon/);
   });
 
   it('RN-CORE-56: no máximo 5 confirmações a cada 15 min, certas ou erradas; a 6ª é 429 com o tempo de espera e a janela passa', async () => {
