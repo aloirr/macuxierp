@@ -49,7 +49,11 @@ export interface DependenciasContas {
   envio: EnvioEmail | null;
   /** `MACUXIERP_CHAVE_INTEGRACAO` (32 bytes); `null` = a troca de e-mail responde 503. */
   chaveIntegracao: Buffer | null;
-  limites: LimitesEnvioTemporaria;
+  /**
+   * Limites da RN-CORE-57 contados pela porta (o `/config`). `null` = quem chama já limita (o BKO: `LIMITES_BKO` do
+   * módulo core, antes de pedir a temporária), e a porta não conta de novo.
+   */
+  limites: LimitesEnvioTemporaria | null;
   relogio: Relogio;
   /** Padrão: `gerarSenhaTemporaria` (CSPRNG). Injetável só nos testes. */
   gerarSenha?: () => string;
@@ -113,12 +117,14 @@ export class ContasDoPedido implements ContasPlataforma {
 
   /** Limites da RN-CORE-57, contados uma vez por pedido e por alvo. Acima, 429 antes de qualquer escrita. */
   #limitar(alvo: string | undefined): void {
+    const limites = this.d.limites;
+    if (!limites) return;
     const chave = alvo === undefined ? '' : chaveAlvo(alvo);
     if (this.#contados.has(chave)) return;
     const agoraMs = this.d.relogio.agora().getTime();
-    const porAlvo = alvo === undefined ? null : this.d.limites.porAlvo.registrar(chave, agoraMs);
+    const porAlvo = alvo === undefined ? null : limites.porAlvo.registrar(chave, agoraMs);
     if (porAlvo && !porAlvo.permitido) throw erroMuitasTentativas(porAlvo.retry_after_s);
-    const porRemetente = this.d.limites.porRemetente.registrar(this.remetente, agoraMs);
+    const porRemetente = limites.porRemetente.registrar(this.remetente, agoraMs);
     if (!porRemetente.permitido) throw erroMuitasTentativas(porRemetente.retry_after_s);
     this.#contados.add(chave);
   }
