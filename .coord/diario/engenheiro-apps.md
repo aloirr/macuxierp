@@ -115,3 +115,4 @@
 2026-12-01 — T-0159 — carteira a 390 em cartão de linha (nome inteiro, código e cidade/UF abaixo, ações no fim), prints da carteira e do log do portal a 390; roteiro do log rola a tabela e clica pelo mouse
 2026-12-01 — T-0159 — botão do menu só com ☰ (BM1; aria-label Abrir/Fechar menu, alvo 44 px, foco visível) e trilha da Plataforma com o nível Equipe Macuxi (da mesma árvore do menu); um só estilo de trilha; prints em apps/web/prints/T-0159-bm1
 2026-12-01 — T-0159 — logo compacto (só o símbolo) na barra do celular, link para o Início, ao lado do ☰; some no desktop e com a gaveta aberta
+2026-12-01 — T-0158 — troca do preco-do-item.ts do shell pelo de @macuxierp/pedido/web e remoção do campo morto itens.rotuloProduto do descritor; lista.ts do shell segue (genérica, sem equivalente no módulo)
