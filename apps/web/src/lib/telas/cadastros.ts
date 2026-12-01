@@ -41,7 +41,7 @@ const colunasDe = (c: CampoEdicao): ColunasCampo | undefined => (c as { colunas?
 /** Campo do descritor do módulo no campo do formulário genérico (dinheiro digita como número, em reais; sim/não vira seleção). */
 export const paraCampo = (c: CampoEdicao): CampoFormulario => ({
   nome: c.nome, rotulo: c.rotulo, tipo: c.tipo === 'dinheiro' ? 'numero' : c.tipo === 'booleano' ? 'selecao' : c.tipo,
-  ...(c.obrigatorio ? { obrigatorio: true } : {}), ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.ajuda ? { ajuda: c.ajuda } : {}),
+  ...(c.obrigatorio ? { obrigatorio: true } : {}), ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.ajuda ? { ajuda: c.ajuda } : {}), ...((c as { marcador?: string }).marcador ? { marcador: (c as { marcador?: string }).marcador as string } : {}),
   ...(c.tipo === 'booleano' ? { opcoes: SIM_NAO } : c.opcoes ? { opcoes: c.opcoes } : {}), ...(c.mostrarSe ? { mostrarSe: c.mostrarSe } : {}),
   // T-0135: `colunas` chega do cadastros num PR do dono; a leitura tolerante compila com e sem o campo no tipo.
   ...(colunasDe(c) ? { colunas: colunasDe(c) as ColunasCampo } : {}),

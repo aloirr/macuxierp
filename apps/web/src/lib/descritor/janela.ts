@@ -39,7 +39,9 @@ export const CAMPOS_NA_JANELA_MEDIA = 6;
 
 /** Tamanho da janela pelo formulário que o perfil vê: média até 6 campos, grande com mais. (Nenhum formulário tem abas ainda; quando tiver, declara-as aqui.) */
 export function tamanhoDaJanela(tela: Pick<TelaFormulario, 'campos' | 'camposDoPerfil'>, perfil: Perfil): 'media' | 'grande' {
-  return (tela.camposDoPerfil?.(perfil) ?? tela.campos).length > CAMPOS_NA_JANELA_MEDIA ? 'grande' : 'media';
+  const campos = tela.camposDoPerfil?.(perfil) ?? tela.campos;
+  // Campo de 1 coluna (ENXUTO) só tem largura útil na janela grande: na média (640 px) ele sobra com ~40 px e corta o valor.
+  return campos.length > CAMPOS_NA_JANELA_MEDIA || campos.some((c) => c.colunas === 1) ? 'grande' : 'media';
 }
 
 /** Título da janela: "Editar cliente" ou, no novo, o rótulo da lista ("Novo cliente", "Nova filial"). */
