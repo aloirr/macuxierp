@@ -66,6 +66,21 @@ export function rolagemFechaMenu(origem: unknown, menu: { contains(n: Node): boo
   return !menu?.contains(origem as Node);
 }
 
+/**
+ * Guarda de abertura (T-0158): a rolagem causada pelo próprio clique que abre o menu (o navegador traz o gatilho à vista) chega
+ * no quadro seguinte, depois do clique. A guarda fica ativa por dois quadros após a abertura; nesse tempo a rolagem só
+ * reposiciona o menu. Depois, rolagem real fecha. `agendarQuadro` é o requestAnimationFrame (injetável nos testes).
+ */
+export function guardaDeAbertura(agendarQuadro: (cb: () => void) => unknown): { ativa: () => boolean } {
+  let ativa = true;
+  agendarQuadro(() => {
+    agendarQuadro(() => {
+      ativa = false;
+    });
+  });
+  return { ativa: () => ativa };
+}
+
 /** Itens visíveis na ordem final: normais, depois (após um separador) os de perigo. */
 export function ordenarAcoes(acoes: AcaoMenu[]): { normais: AcaoMenu[]; perigos: AcaoMenu[] } {
   const visiveis = acoes.filter((a) => !a.oculto);
@@ -143,14 +158,14 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
 
   const fechar = useCallback((devolverFoco: boolean) => {
     setAberto(false);
-    if (devolverFoco) gatilho.current?.focus();
+    if (devolverFoco) gatilho.current?.focus({ preventScroll: true });
   }, []);
 
   const itensDom = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
 
   const irParaItem = (qual: 'primeiro' | 'ultimo') => {
     const i = proximoItemMenu(desabilitados, -1, qual === 'primeiro' ? 'Home' : 'End');
-    if (i >= 0) itensDom()[i]?.focus();
+    if (i >= 0) itensDom()[i]?.focus({ preventScroll: true });
   };
 
   useLayoutEffect(() => {
@@ -170,14 +185,30 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
     const fora = (e: MouseEvent) => {
       if (cliqueFora(e.target, [menu.current, gatilho.current])) fechar(false);
     };
+    const quadros: number[] = [];
+    const guarda = guardaDeAbertura((cb) => {
+      const id = window.requestAnimationFrame(cb);
+      quadros.push(id);
+      return id;
+    });
     const rolagem = (e: Event) => {
-      if (rolagemFechaMenu(e.target, menu.current)) fechar(false);
+      if (!rolagemFechaMenu(e.target, menu.current)) return;
+      if (guarda.ativa()) {
+        // Rolagem do próprio clique: o menu fica aberto e acompanha o gatilho.
+        if (gatilho.current && menu.current) {
+          const m = menu.current.getBoundingClientRect();
+          setPos(posicaoMenu(gatilho.current.getBoundingClientRect(), { largura: m.width, altura: m.height }, { largura: window.innerWidth, altura: window.innerHeight }));
+        }
+        return;
+      }
+      fechar(false);
     };
     const redimensionar = () => fechar(false);
     document.addEventListener('mousedown', fora);
     window.addEventListener('scroll', rolagem, true);
     window.addEventListener('resize', redimensionar);
     return () => {
+      quadros.forEach((id) => window.cancelAnimationFrame(id));
       document.removeEventListener('mousedown', fora);
       window.removeEventListener('scroll', rolagem, true);
       window.removeEventListener('resize', redimensionar);
@@ -225,7 +256,7 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
       e.preventDefault();
       const itens = itensDom();
       const i = proximoItemMenu(desabilitados, itens.indexOf(document.activeElement as HTMLElement), e.key);
-      if (i >= 0) itens[i]?.focus();
+      if (i >= 0) itens[i]?.focus({ preventScroll: true });
     }
   };
 
