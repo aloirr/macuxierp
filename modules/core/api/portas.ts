@@ -2,7 +2,7 @@
  * Portas do plugin do core. A API monta as implementações (PostgreSQL, argon2id, S3, chave do secret) e passa a
  * `criarPluginCore`; os testes usam `RepositorioCoreMemoria`. Linhas com `Date`: a serialização para o contrato é das rotas.
  */
-import type { Armazenamento, Transacao } from '@macuxierp/platform-sdk';
+import type { Armazenamento, ModeloEmailComSenha, Transacao } from '@macuxierp/platform-sdk';
 import type { OrigemCertificado } from '@macuxierp/platform-sdk/certificado-origem';
 import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, Perfil, ResumoUsuario } from '../contracts';
 
@@ -186,6 +186,8 @@ export interface RepositorioCore {
    * Nunca toca em `senha_hash` nem em `deve_trocar_senha`.
    */
   cancelarSenhaTemporaria(tx: Transacao, usuarioId: string): Promise<boolean>;
+  /** RN-CORE-56: o hash argon2id da senha atual de quem edita, para conferir `senha_confirmacao`; `null` = sem usuário. Nunca vai a log nem a resposta. */
+  hashDaSenha(tx: Transacao, usuarioId: string): Promise<string | null>;
   /** RN-CORE-13: grava a temporária (hash argon2id) e a expiração, em paralelo à senha atual, que não muda; um pedido novo substitui a temporária anterior. */
   emitirSenhaTemporaria(tx: Transacao, usuarioId: string, hash: string, expiraEm: Date): Promise<void>;
   /** RN-CORE-01: chamar antes de contar. */
@@ -245,8 +247,33 @@ export interface LeitorPfx {
   abrir(pfx: Buffer, senha: string): Promise<DadosPfx>;
 }
 
+/**
+ * Porta das contas do BKO (T-0165; RN-CORE-56 a RN-CORE-58), a implementação da apps/api (a mesma `ContasDoPedido` do
+ * `/config`, ligada ao pedido). A senha temporária em claro NUNCA sai da porta: o módulo recebe só o hash argon2id; o e-mail
+ * (com a senha, ou o aviso ao e-mail antigo) sai pela porta de e-mail da API depois do COMMIT do pedido (2xx); pedido que
+ * falha não envia nada. Em homologação e teste (sem SMTP) o envio só é registrado. Nada daqui vai a log. Os limites
+ * (20 por hora por quem envia, 1 a cada 60 s por alvo) são do módulo (`LIMITES_BKO`), não da porta.
+ */
+export interface ContasBko {
+  /** Gera a temporária (fonte única do SDK), devolve só o hash e agenda o e-mail do `modelo` ao `para` para depois do COMMIT. */
+  senhaTemporaria(p: { para: string; modelo: ModeloEmailComSenha }): Promise<{ hash: string }>;
+  /** Hash argon2id de um segredo sorteado e descartado: a conta nasce sem senha que alguém conheça (RN-CORE-58). */
+  hashDescartado(): Promise<string>;
+  /** D4 A: o HMAC do e-mail para o de/para da auditoria (`hmacEmailAuditoria`); sem a chave do servidor, 503. */
+  hmacEmail(email: string): string;
+  /** RN-CORE-56: agenda o aviso "Seu e-mail de acesso foi alterado" ao e-mail ANTIGO, sem citar o novo, para depois do COMMIT. */
+  avisarEmailAlterado(para: string): void;
+}
+
 export interface DependenciasCore {
   repo: RepositorioCore;
+  /**
+   * T-0165: a porta das contas do pedido (a apps/api monta uma por pedido). Sem ela, criar usuário com acesso, redefinir a senha,
+   * enviar a temporária e trocar o e-mail respondem 503: nenhuma senha de terceiro sai na resposta (RN-CORE-58).
+   */
+  contas?: (c: { sessao: { usuario_id: string; tenant_id: string }; request_id: string }) => ContasBko;
+  /** RN-CORE-56: confere a senha de quem edita (argon2id da plataforma) contra o hash lido; não conta como falha de login. */
+  verificarSenha?(hash: string, senha: string): Promise<boolean>;
   /** argon2id da plataforma (apps/api/src/auth/senha.ts): o módulo não conhece o algoritmo. */
   hashSenha(senha: string): Promise<string>;
   leitorPfx: LeitorPfx;

@@ -227,6 +227,10 @@ export class RepositorioCoreSql implements RepositorioCore {
   async emitirSenhaTemporaria(tx: Transacao, usuarioId: string, hash: string, expiraEm: Date): Promise<void> {
     await tx.consultar('UPDATE plataforma.usuario SET senha_temporaria_hash = $2, senha_temporaria_expira_em = $3 WHERE id = $1', [usuarioId, hash, expiraEm]);
   }
+  async hashDaSenha(tx: Transacao, usuarioId: string): Promise<string | null> {
+    const [l] = await tx.consultar<{ senha_hash: string | null }>('SELECT senha_hash FROM plataforma.usuario WHERE id = $1 AND deleted_at IS NULL', [usuarioId]);
+    return l?.senha_hash ?? null;
+  }
   /** RN-CORE-13 (T-0083). */
   async cancelarSenhaTemporaria(tx: Transacao, usuarioId: string): Promise<boolean> {
     const linhas = await tx.consultar<{ id: string }>(

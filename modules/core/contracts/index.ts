@@ -122,8 +122,10 @@ const camposUsuarioEditar = {
   telefone: Telefone.nullable(),
   superior_id: Id.nullable(),
   updated_at: Instante,
+  /** RN-CORE-56: a senha de quem edita, obrigatória só com `email` (a rota separa o campo; nunca vai a log, auditoria nem resposta). */
+  senha_confirmacao: z.string().max(128),
 };
-const algoParaAlterar = (v: Record<string, unknown>) => Object.keys(v).some((k) => k !== 'updated_at');
+const algoParaAlterar = (v: Record<string, unknown>) => Object.keys(v).some((k) => k !== 'updated_at' && k !== 'senha_confirmacao');
 export const UsuarioEditarCorpo = z.object(camposUsuarioEditar).partial().refine(algoParaAlterar, { message: 'Nada para alterar' });
 export const UsuarioEditar = z
   .object({ ...camposUsuarioEditar, filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO) })
@@ -131,7 +133,17 @@ export const UsuarioEditar = z
   .refine(algoParaAlterar, { message: 'Nada para alterar' });
 export type UsuarioEditar = z.infer<typeof UsuarioEditar>;
 
-/** A senha provisória aparece só nesta resposta; o banco guarda apenas o hash (regra 9). */
+/**
+ * RN-CORE-58 (T-0165): nenhuma resposta devolve senha de terceiro. Criar (com acesso) responde o usuário mais
+ * `email_enviado: true`; Redefinir senha e Enviar senha temporária respondem só `{ email_enviado: true }`. A temporária
+ * (24 h, uso único, RN-CORE-57) vai só por e-mail ao titular, depois do COMMIT.
+ */
+export const UsuarioEmailEnviado = z.object({ email_enviado: z.literal(true) });
+export type UsuarioEmailEnviado = z.infer<typeof UsuarioEmailEnviado>;
+export const UsuarioCriado = Usuario.extend({ email_enviado: z.literal(true).optional() });
+export type UsuarioCriado = z.infer<typeof UsuarioCriado>;
+
+/** @deprecated RN-CORE-58: nenhuma resposta devolve senha de terceiro. Fica só até a apps/web migrar para `UsuarioCriado`. */
 export const UsuarioComSenhaProvisoria = Usuario.extend({ senha_provisoria: z.string() });
 export type UsuarioComSenhaProvisoria = z.infer<typeof UsuarioComSenhaProvisoria>;
 export const SenhaProvisoria = z.object({ senha_provisoria: z.string() });

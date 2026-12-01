@@ -14,3 +14,4 @@ export * from './hierarquia';
 export * from './notificacoes';
 export * from './parametros-geral';
 export * from './acao-sobre-usuario';
+export * from './limite-janela';
