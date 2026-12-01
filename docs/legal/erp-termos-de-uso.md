@@ -48,9 +48,9 @@ A plataforma, as marcas Macuxi, o código, o design e a documentação são da M
 
 ## 8. Dados do Cliente
 
-8.1. Os dados que o Cliente insere ou coleta pela plataforma são **dele**. A Macuxi os trata como **operadora**, conforme a LGPD e a [Política de Privacidade](/privacidade).
+8.1. Os dados que o Cliente insere ou coleta pela plataforma são **dele**. A Macuxi os trata como **operadora**, conforme a LGPD e a [Política de privacidade](/privacidade).
 
-8.2. O Cliente pode exportar os seus dados, inclusive os XML dos documentos fiscais, durante o contrato e por **[PREENCHER: prazo, ex.: 30 dias]** depois do fim. Depois disso, os dados são excluídos, salvo guarda exigida por lei. Os documentos fiscais são guardados por pelo menos 5 anos, conforme a Política de Privacidade.
+8.2. O Cliente pode exportar os seus dados, inclusive os XML dos documentos fiscais, durante o contrato e por **[PREENCHER: prazo, ex.: 30 dias]** depois do fim. Depois disso, os dados são excluídos, salvo guarda exigida por lei. Os documentos fiscais são guardados por pelo menos 5 anos, conforme a Política de privacidade.
 
 8.3. A Macuxi pode usar dados técnicos e estatísticos **anonimizados** para operar e melhorar o serviço.
 
