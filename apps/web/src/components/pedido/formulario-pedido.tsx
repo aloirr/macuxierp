@@ -11,10 +11,10 @@ import { z } from 'zod';
 import { MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import {
-  AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, linhasDoResumo, opcoesDeEndereco, totalDoFormulario, validarFormulario,
+  AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, itensParaEnvio, linhasDoResumo, precoDoItem, opcoesDeEndereco, totalDoFormulario, validarFormulario,
   type AjusteTexto, type CampoAjuste, type LinhaItemFormulario,
 } from '@macuxierp/pedido/web';
-import { itensParaEnvio, precoDoItem } from '@/lib/preco-do-item';
+
 import { telaFormulario } from '@/lib/telas';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';

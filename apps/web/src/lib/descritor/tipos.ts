@@ -320,7 +320,6 @@ export interface TelaFormulario {
   /** Itens (produto, quantidade, preço): ausente = formulário sem itens. */
   itens?: {
     fonte: FonteOpcoes;
-    rotuloProduto: string;
     /** Linha vazia da tela (a chave é local). */
     novoItem: (chave: string) => ItemLinha;
     /** Total da linha em centavos, pela regra do módulo. */

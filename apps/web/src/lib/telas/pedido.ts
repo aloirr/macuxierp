@@ -225,7 +225,7 @@ const FORMULARIO_BASE: TelaFormulario = {
     { nome: 'condicao_pagamento_id', rotulo: 'Condição de pagamento', tipo: 'cadastro', fonte: '/v1/cadastros/condicoes-pagamento' },
     { nome: 'observacao', rotulo: 'Observação', tipo: 'area' },
   ],
-  itens: { fonte: '/v1/cadastros/produtos', rotuloProduto: 'Produto', novoItem, calcularTotal, erroItem, paraTexto, daTexto, formatarCentavos, totalTexto: (linhas) => totalDoFormulario(linhas.map((l) => ({ ...l, desconto: l.desconto ?? '' }))).texto },
+  itens: { fonte: '/v1/cadastros/produtos', novoItem, calcularTotal, erroItem, paraTexto, daTexto, formatarCentavos, totalTexto: (linhas) => totalDoFormulario(linhas.map((l) => ({ ...l, desconto: l.desconto ?? '' }))).texto },
   validar: (v, linhas) => {
     const r = validarFormulario(formulario(v, linhas));
     return r.ok ? {} : r.erros;

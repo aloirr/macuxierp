@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pedido } from '@macuxierp/pedido/contracts';
 import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
-import { precoBase } from '@macuxierp/pedido/web';
-import { itensParaEnvio, precoDoItem } from '@/lib/preco-do-item';
+import { itensParaEnvio, precoBase, precoDoItem } from '@macuxierp/pedido/web';
+
 import { LISTA_PEDIDOS, acoesDoMenuDaLinha } from '@/lib/telas/pedido';
 import { buscarPagina } from '@/lib/listas';
 import { registrosPorIds } from '@/lib/pedido-refs';
