@@ -14,7 +14,6 @@ export function VisaoSessaoVencida({ acao, erro, pendente = false }: { acao?: (f
     <form action={acao} role="alert">
       <h1>{TITULO_SESSAO_VENCIDA}</h1>
       <div className="bloco">
-        <p>O acesso à Plataforma venceu. Sua sessão do ERP continua ativa: entre de novo para seguir.</p>
         {erro && <ResultadoAcao resultado={resultadoErro(erro)} />}
       </div>
       <input type="hidden" name="destino" value="empresas" />

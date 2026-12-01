@@ -22,33 +22,37 @@ async function paginaTopo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiai
   ctx.valor = { eu, filial };
   return renderToStaticMarkup(await Casca({ children: null }));
 }
-/** A linha da empresa dentro do botão do perfil (o nome da empresa saiu do meio do topo, T-0149). */
-async function empresaDoPerfil(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
-  return /<span class="empresa"[^>]*>.*?<\/span>/.exec(await paginaTopo(eu, filial))?.[0] ?? '';
+/** A linha da empresa vive só no logo do menu/gaveta (T-0159, S4); o avatar do cabeçalho não a repete. */
+async function empresaDoLogo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
+  ctx.valor = { eu, filial };
+  const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
+  const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+  const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
+  return /<span class="logo-empresa">.*?<\/span>/.exec(renderToStaticMarkup(nav!.props.topo!))?.[0] ?? '';
 }
 
 // 30/11/2026 14:47 em Manaus (UTC-4) = 18:47 UTC; só o Date é falso, para o await da Casca seguir normal.
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-30T18:47:10Z')); });
 afterAll(() => { vi.useRealTimers(); });
 
-describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
+describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => {
   it('empresa = filial mostra um nome só', async () => {
     const f = { ...EU_FALSO.filiais[0]!, nome: EU_FALSO.empresa.razao_social };
-    const h = await empresaDoPerfil(EU_FALSO, f);
+    const h = await empresaDoLogo(EU_FALSO, f);
     expect(h).toContain('>Empresa de Demonstração Ltda</span>');
     expect(h).not.toContain('·');
   });
   it('nomes diferentes mostram os dois', async () => {
-    const h = await empresaDoPerfil(EU_FALSO, EU_FALSO.filiais[0]!);
+    const h = await empresaDoLogo(EU_FALSO, EU_FALSO.filiais[0]!);
     expect(h).toContain('>Empresa de Demonstração Ltda · Matriz Manaus</span>');
   });
   it('MEI longo (> 60 caracteres, com acento): um nome, title completo e reticências no CSS', async () => {
     expect(RAZAO_MEI_FALSA.length).toBeGreaterThan(60);
-    const h = await empresaDoPerfil(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
-    expect(h).toBe(`<span class="empresa" title="${RAZAO_MEI_FALSA}">${RAZAO_MEI_FALSA}</span>`);
+    const h = await empresaDoLogo(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
+    expect(h).toBe(`<span class="logo-empresa">${RAZAO_MEI_FALSA}</span>`);
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
-    expect(css).toMatch(/\.menu-usuario \.identidade > span \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.logo-empresa \{[^}]*text-overflow: ellipsis/);
     expect(css).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
   it('o meio do topo não repete o nome da empresa: traz só a data e a hora; a trilha desceu para o conteúdo (T-0159, S4)', async () => {
@@ -73,9 +77,10 @@ describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
     expect(portal).toContain('Operadora');
     expect(portal).not.toContain('aria-label="Ir para o Início"'); // o cabeçalho não tem logo (T-0159, S4): o logo mora no topo do menu/gaveta
   });
-  it('o perfil leva nome, empresa e função, sem e-mail', async () => {
+  it('o perfil leva nome e função, sem empresa (ela está sob o logo) e sem e-mail', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
-    expect(h).toMatch(/<span class="nome">Usuária de demonstração<\/span><span class="empresa"[^>]*>Empresa de Demonstração Ltda · Matriz Manaus<\/span><span class="detalhe">Administrador<\/span>/);
+    expect(h).toMatch(/<span class="nome">Usuária de demonstração<\/span><span class="detalhe">Administrador<\/span>/);
+    expect(h).not.toContain('class="empresa"');
     expect(h).not.toContain('@');
   });
   it('a hora segue o fuso do tenant', async () => {

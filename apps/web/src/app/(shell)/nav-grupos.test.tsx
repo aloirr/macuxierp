@@ -112,8 +112,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
   it('hover diferente da pílula do ativo e foco visível no logo (CSS)', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
-    expect(css).toMatch(/\.lateral a:hover, \.lateral button\.item-menu:hover:not\(:disabled\) \{ background: var\(--menu-hover\); text-decoration: underline;/);
-    expect(css).toMatch(/--menu-hover: color-mix\(in srgb, var\(--mx-cor-grafite-menu\) 45%, transparent\)/);
+    expect(css).toMatch(/\.lateral a:hover, \.lateral button\.item-menu:hover:not\(:disabled\), \.lateral \.grupo-menu > h2 > button:hover, \.lateral \.grupo-menu > h3 > button:hover \{ background: var\(--mx-cor-menu-hover\); text-decoration: var\(--mx-menu-hover-decoracao\);/);
     expect(css).toMatch(/\.logo-inicio:focus-visible \{ outline:/);
   });
   it('item sem licença some, e grupo sem item também (RN-CORE-02)', () => {
