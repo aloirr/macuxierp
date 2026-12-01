@@ -2,8 +2,6 @@
 
 **Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
 
-> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Todo **[PREENCHER]** é dado que ainda falta.
-
 ## 1. Quem somos
 
 O **Macuxi ERP** é um sistema de gestão empresarial oferecido como serviço (SaaS), na web: cadastros, pedidos, faturamento, emissão de documentos fiscais e integração com o Macuxi FDV. É fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi", "nós").
