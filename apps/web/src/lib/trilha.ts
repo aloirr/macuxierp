@@ -4,6 +4,8 @@ import { ativoDoMenu, type ItemMenu } from './menu';
 export interface GrupoTrilha {
   nome: string;
   itens: readonly ItemMenu[];
+  /** Só na Plataforma: a mesma árvore do menu (`GrupoVisual.entradas`); o subgrupo (Equipe Macuxi) vira um nível da trilha, sem segunda lista. */
+  entradas?: readonly { tipo: 'item' | 'sub'; rotulo: string; itens?: readonly ItemMenu[] }[];
 }
 
 /** Um nível da trilha: com `href` é link; sem `href` não é link (a tela atual, ou um nível que levaria à própria tela). */
@@ -63,7 +65,13 @@ export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[
   const nivelGrupo = (g: GrupoTrilha, item: ItemMenu): Migalha[] => {
     if (g.nome === item.rotulo) return [];
     const primeiro = g.itens[0];
-    return [primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome }];
+    return [primeiro ? { rotulo: g.nome, href: primeiro.href } : { rotulo: g.nome }, ...nivelSub(g, item)];
+  };
+  /** Subgrupo do menu que contém o item (Plataforma › Equipe Macuxi › Usuários): link para o 1º item dele. */
+  const nivelSub = (g: GrupoTrilha, item: ItemMenu): Migalha[] => {
+    const sub = g.entradas?.find((e) => e.tipo === 'sub' && e.itens?.some((i) => i.href === item.href));
+    const primeiro = sub?.itens?.[0];
+    return sub && primeiro ? [{ rotulo: sub.rotulo, href: primeiro.href }] : [];
   };
   /** Nível que levaria à própria tela atual fica sem link (só o último é a página atual, `aria-current`). */
   const semLinkParaSi = (niveis: Migalha[]): Migalha[] => niveis.map((m) => (m.href !== undefined && semBarraFinal(m.href) === caminho ? { rotulo: m.rotulo } : m));

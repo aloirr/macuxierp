@@ -57,3 +57,16 @@ describe('T-0149: trilha no topo', () => {
     expect(html()).toBe('');
   });
 });
+
+describe('T-0159: um só padrão de estilo da trilha', () => {
+  it('ancestral é link e a tela atual é texto; o CSS é um só para o BKO e a Plataforma', async () => {
+    nav.caminho = '/core/usuarios';
+    const h = html();
+    expect(h).toContain('<a href="/core/empresa">Empresa</a>');
+    expect(h).not.toMatch(/<a [^>]*aria-current/);
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/../app/globals.css`, 'utf8');
+    expect(css.match(/\.trilha-tela a \{ text-decoration: underline; \}/g)).toHaveLength(1);
+    expect(css).not.toMatch(/casca-plataforma[^{]*trilha-tela/);
+  });
+});
