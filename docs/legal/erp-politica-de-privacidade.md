@@ -1,4 +1,4 @@
-# Política de Privacidade — Macuxi ERP
+# Política de privacidade — Macuxi ERP
 
 **Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
 
