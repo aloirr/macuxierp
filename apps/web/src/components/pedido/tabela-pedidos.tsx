@@ -21,7 +21,7 @@ export interface LinhaDaTabela {
 }
 
 /** Larguras das colunas fixas (px): obrigatórias na `TabelaFixa`, que soma as anteriores para o `left` de cada uma. */
-export const LARGURA_FIXA: Readonly<Record<string, number>> = { filial: 96, numero: 68, cliente: 168 };
+export const LARGURA_FIXA: Readonly<Record<string, number>> = { filial: 96, numero: 76, cliente: 168 };
 export const FIXAS = { largas: ['filial', 'numero', 'cliente'], estreitas: ['filial', 'numero'] } as const;
 
 const tipoDa = (c: ColunaDaLista): ColunaTabelaFixa<LinhaDaTabela>['tipo'] =>

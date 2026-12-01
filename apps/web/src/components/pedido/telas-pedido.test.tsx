@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pedido } from '@macuxierp/pedido/contracts';
 import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
+import { itensParaEnvio, precoBaseDaTabela, precoDoItem } from '@/lib/preco-base';
 import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
 import { buscarPagina } from '@/lib/listas';
 import { registrosPorIds } from '@/lib/pedido-refs';
@@ -39,6 +40,7 @@ describe('lista de pedidos (T-0158)', () => {
     expect([...h.matchAll(/<label class="campo filtro-col-(\d+)[^"]*"><span>([^<]+)<\/span>/g)].map((m) => `${m[2]}:${m[1]}`)).toEqual(['De:4', 'Até:4', 'Filial:4', 'Situação:6', 'Vendedor:6']);
     expect(h.match(/\+ Novo pedido/g)).toHaveLength(1);
     expect(h.indexOf('+ Novo pedido')).toBeGreaterThan(h.indexOf('class="cartao-tabela"'));
+    expect(h).toMatch(/barra-rodape-lista[^]*botao-novo-pedido[^]*\+ Novo pedido/);
     expect(h).not.toContain('Exportar CSV');
   });
   it('seletores em ordem alfabética; célula com nome, código e a conta fechando (999,60... = tabela + financeiro − desconto)', async () => {
@@ -84,6 +86,44 @@ describe('novo pedido (T-0158)', () => {
     expect(h).toContain('Código</span>');
     expect(h).toContain('Descrição</span>');
     expect(h).not.toMatch(/Só um ajuste|Vem da condição/);
+  });
+});
+
+describe('preço base do item (RN-PED-10, T-0158)', () => {
+  it('preço da tabela × (1 + financeiro), meio para cima: 48,00 e 125,00 com +2% viram 48,96 e 127,50', () => {
+    expect(precoBaseDaTabela(4800, 200)).toBe(4896);
+    expect(precoBaseDaTabela(12500, 200)).toBe(12750);
+    expect(precoBaseDaTabela(4800, 0)).toBe(4800);
+    expect(precoBaseDaTabela(4800, -200)).toBe(4704);
+    expect(precoBaseDaTabela(333, 150)).toBe(338); // 337,995 arredonda para cima
+  });
+  it('itens 10 × 48,96 + 4 × 127,50 = 999,60; desconto de 5% = 49,98; total 949,62', async () => {
+    const { linhasDoResumo, AJUSTE_VAZIO } = await import('@macuxierp/pedido/web');
+    const itens = [{ produto_id: 'a', quantidade: '10', preco: '48,96', desconto: '' }, { produto_id: 'b', quantidade: '4', preco: '127,50', desconto: '' }];
+    const r = semEspacoDuro(JSON.stringify(linhasDoResumo(itens, { ...AJUSTE_VAZIO, desconto_pct: '5' }, 200).linhas));
+    expect(r).toContain('R$ 999,60');
+    expect(r).toContain('R$ 949,62');
+    expect(r).toContain('+2,00%');
+  });
+});
+
+describe('preço do item e envio (T-0158)', () => {
+  const fmt = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+  const base = { produto_id: 'p', preco: '', editado: false };
+  it('sem edição e com a tabela lida: mostra o preço base (+2%) e envia nulo', () => {
+    const l = precoDoItem(base, 4800, true, 200, fmt);
+    expect(l).toMatchObject({ preco: '48,96', doBase: true });
+    expect(itensParaEnvio([{ preco_unitario_centavos: 4896 }], [l])).toEqual([{ preco_unitario_centavos: null }]);
+  });
+  it('com edição, sem tabela ou sem preço lido: vale o digitado e envia o valor', () => {
+    for (const l of [precoDoItem({ ...base, preco: '50,00', editado: true }, 4800, true, 200, fmt), precoDoItem({ ...base, preco: '50,00' }, 4800, false, 200, fmt), precoDoItem({ ...base, preco: '50,00' }, undefined, true, 200, fmt)]) {
+      expect(l).toMatchObject({ preco: '50,00', doBase: false });
+      expect(itensParaEnvio([{ preco_unitario_centavos: 5000 }], [l])).toEqual([{ preco_unitario_centavos: 5000 }]);
+    }
+  });
+  it('troca de condição recalcula o base: 125,00 com +2% = 127,50', () => {
+    expect(precoDoItem(base, 12500, true, 200, fmt).preco).toBe('127,50');
+    expect(precoDoItem(base, 12500, true, 0, fmt).preco).toBe('125,00');
   });
 });
 

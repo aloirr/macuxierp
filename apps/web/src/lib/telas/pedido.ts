@@ -216,8 +216,11 @@ const FORMULARIO_BASE: TelaFormulario = {
 /** Endereços do cliente escolhido (a lista que o seletor de Entrega lê no navegador); só a leitura declarada vale. */
 const ENDERECOS_DO_CLIENTE = { caminho: '/v1/cadastros/clientes/:id/enderecos', schema: z.object({ itens: z.array(z.unknown()) }).passthrough() } as const;
 
+/** Preço vigente do produto na tabela e filial escolhidas (RN-PED-10: base do preço do item); a consulta é `produto_id`, `filial_id` e `tabela_preco_id`. */
+const PRECO_VIGENTE = { caminho: '/v1/cadastros/precos/vigente', comConsulta: true, schema: z.object({ preco_centavos: z.number().int().nonnegative() }).passthrough() } as const;
+
 /** Novo pedido: o desenho próprio da T-0158 (bloco Pedido, Resumo e Itens); a validação e o corpo são do módulo, no componente. */
-export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido', leituras: [ENDERECOS_DO_CLIENTE] };
+export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido', leituras: [ENDERECOS_DO_CLIENTE, PRECO_VIGENTE] };
 
 /**
  * Editar pedido (T-0126, RF-PED-02): o mesmo formulário do "Novo", aberto com o pedido (GET), itens preenchidos e `PUT /pedidos/:id`

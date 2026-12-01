@@ -76,7 +76,7 @@ export function leituraDeclarada(caminho: string, telas: readonly TelaDescrita[]
   const { base, consulta } = partirConsulta(caminho);
   for (const t of telas) {
     if (t.tipo === 'formulario') {
-      const l = t.leituras?.find((x) => padraoDe(x.caminho).test(base) && consulta === '');
+      const l = t.leituras?.find((x) => padraoDe(x.caminho).test(base) && (consulta === '' || (x.comConsulta === true && CONSULTA_VALIDA.test(consulta))));
       if (l) return l;
       continue;
     }

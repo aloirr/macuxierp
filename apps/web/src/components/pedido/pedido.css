@@ -67,3 +67,4 @@
   .item-pedido > .i-rem { text-align: left; }
   .item-pedido > [data-rotulo]::before { content: attr(data-rotulo); display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; }
 }
+.botao-novo-pedido { margin-left: auto; }
