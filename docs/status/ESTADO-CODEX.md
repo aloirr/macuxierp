@@ -81,3 +81,14 @@ O Codex não roda os hooks do Claude (guardião de donos, de merge e do Graphify
 6. **Recados**: `node scripts/coord.mjs enviar --de <dono> ...` no clone do repositório de recados (modo git). Fora do Claude Code não há variável de papel, e o `--de` vale para qualquer agente. `--de alexandre` só quando for a palavra dele.
 7. **Produção**: workflows do ambiente PRODUCAO só a partir de tag (`ref=vX.Y.Z`); deploy só com "aprovo deploy vX.Y.Z". O liberar só aceita SHA do main com o CI de push verde (`.coord/ferramentas/liberar.sh`).
 8. **Graphify**: no Codex é recomendado, não é trava. Abra só os trechos necessários.
+
+## Pedidos do Alexandre depois da pausa (01/12/2026)
+- **CR1 aprovado ("Cr1 sim")**: pedido FDV → ERP com crítica clara no FDV: número do pedido no ERP, situação, motivo por item em linguagem simples, data e ação (corrigir ou reenviar), sem campo vazio. Conferir antes o que já existe (status do pedido e da nota e cancelamento devolvidos ao FDV). Simulação primeiro; entra depois da v1.0.48.
+- **TST-0020, tela Perfil do app Campo**: o Alexandre disse, literal, "Ridículo essa área de perfil do fdv. Revise com os agentes e corrija. Também o botão atualizar está por baixo dos botões do celular". Revisão com designer-ux, design-de-marca e corretor, simulação no tamanho real do celular antes do código. Problemas vistos nos prints:
+  - "Verificar atualização" fica por baixo da barra de navegação do Android: falta a área segura (safe area) no rodapé, e isso vale para toda tela do app;
+  - carregando flutuando por cima do nome e do conteúdo;
+  - "Última sincronização" duas vezes, com valores diferentes (27/11 18:58 no alto e "18:58 · 0 na fila" embaixo); sincronização parada em 62%, com o botão girando sem fim (mesma causa do TST-0019: falta tempo limite e mensagem de erro);
+  - informação técnica para o vendedor: "Simular aparelho sem sinal", "Servidor https://api…/v1 · Endereço definido nesta versão", "Diagnóstico mostrar" — sai da tela do usuário, ou vai para um modo suporte escondido;
+  - botões soltos em vários lugares ("Meus módulos" sozinho num cartão, "Sair / trocar usuário" no meio, "Verificar atualização" no fim): pela regra "botões embaixo e juntos", uma barra só no rodapé;
+  - nome e e-mail longos quebrando; a versão aparece como "Campo-Oficial-v1.0.36".
+- **AP1**: o aparelho do Alexandre está com o app **Campo 1.0.36**, e a versão no ar é a 1.0.46. Isso explica o aviso de versão desatualizada do TST-0019. Pedir que ele instale a 1.0.46 pela página Apps e teste de novo. O defeito do aviso que some sozinho continua valendo: a versão antiga tem de ser bloqueada ou avisada de forma fixa.
