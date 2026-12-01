@@ -49,27 +49,33 @@ function Campo({ id, rotulo, coluna, erro, obrigatorio, children }: { id: string
   );
 }
 
-export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao }: {
-  rota: string; filiais: readonly OpcaoPedido[]; vendedores: readonly OpcaoPedido[]; condicoes: readonly OpcaoCondicao[]; tabelas: readonly OpcaoPedido[]; fretePadrao: 'CIF' | 'FOB';
+/** Preenchimento inicial (Duplicar): dados e itens de um pedido lido; o preço dos itens vale como está (`editado`). */
+export interface PedidoInicial {
+  cliente: { id: string; rotulo: string }; filial: string; vendedor: string; condicao: string; tabela: string; observacao: string; frete?: 'CIF' | 'FOB';
+  itens: readonly { produto_id: string; codigo: string; descricao: string; quantidade: string; preco: string; desconto: string }[];
+}
+
+export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao, inicial }: {
+  inicial?: PedidoInicial; rota: string; filiais: readonly OpcaoPedido[]; vendedores: readonly OpcaoPedido[]; condicoes: readonly OpcaoCondicao[]; tabelas: readonly OpcaoPedido[]; fretePadrao: 'CIF' | 'FOB';
 }) {
   const tela = telaFormulario(rota);
   const router = useRouter();
   const idForm = useId();
-  const [cliente, setCliente] = useState({ id: '', rotulo: '' });
-  const [filial, setFilial] = useState('');
-  const [vendedor, setVendedor] = useState('');
-  const [condicao, setCondicao] = useState('');
-  const [tabela, setTabela] = useState('');
+  const [cliente, setCliente] = useState(inicial?.cliente ?? { id: '', rotulo: '' });
+  const [filial, setFilial] = useState(inicial?.filial ?? '');
+  const [vendedor, setVendedor] = useState(inicial?.vendedor ?? '');
+  const [condicao, setCondicao] = useState(inicial?.condicao ?? '');
+  const [tabela, setTabela] = useState(inicial?.tabela ?? '');
   const [ajuste, setAjuste] = useState<AjusteTexto>(AJUSTE_VAZIO);
   const [entrega, setEntrega] = useState('');
   const [enderecos, setEnderecos] = useState<readonly OpcaoPedido[]>([]);
-  const [frete, setFrete] = useState<'CIF' | 'FOB'>(fretePadrao);
-  const [observacao, setObservacao] = useState('');
-  const [itens, setItens] = useState<Item[]>([vazio(1)]);
+  const [frete, setFrete] = useState<'CIF' | 'FOB'>(inicial?.frete ?? fretePadrao);
+  const [observacao, setObservacao] = useState(inicial?.observacao ?? '');
+  const [itens, setItens] = useState<Item[]>(() => (inicial && inicial.itens.length > 0 ? inicial.itens.map((i, n) => ({ ...i, chave: `item-${n + 1}`, editado: true })) : [vazio(1)]));
   /** Preço vigente da tabela (centavos) por tabela, filial e produto; ausente = ainda não lido ou sem preço na tabela. */
   const [precosTabela, setPrecosTabela] = useState<Readonly<Record<string, number>>>({});
   const pedidos = useRef(new Set<string>());
-  const proxima = useRef(2);
+  const proxima = useRef(inicial ? inicial.itens.length + 1 : 2);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
