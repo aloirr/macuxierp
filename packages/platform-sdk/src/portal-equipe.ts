@@ -7,7 +7,9 @@
  */
 import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
-import { EmailUsuario, Instante, PerfilPlataforma, PrimeiroAdminResposta } from './portal-config';
+import { SenhaConfirmacao } from './confirmar-senha';
+import { PerfilPlataforma, PerfilPlataformaDaTela } from './perfis-plataforma';
+import { EmailUsuario, Instante, PrimeiroAdminResposta } from './portal-config';
 
 const IdEquipe = z.string().regex(PADRAO_UUID);
 const NomeEquipe = z.string().trim().min(2).max(80);
@@ -17,12 +19,25 @@ export const CAMINHOS_EQUIPE_PLATAFORMA = Object.freeze({
   /** `GET`: `EquipeMacuxi`, com `cache-control: no-store` (os dois perfis; o `perfil` de cada membro só para o superadmin). */
   listar: '/equipe',
   /**
-   * `POST` (T-0140-B): `CriarUsuarioEquipeEntrada` → 201 `CriarUsuarioEquipeResposta`, `Idempotency-Key` obrigatória e
-   * `CABECALHOS_SENHA_PROVISORIA`; o reenvio com a mesma chave é 409 `CONFLITO` com `detalhes.codigo` = `CODIGOS_IDEMPOTENCIA.jaAtendido` (não cria outra conta nem reexibe a senha).
+   * `POST` (T-0140-B; sem senha na resposta desde a T-0165, RN-CORE-58): `CriarUsuarioEquipeEntrada` → 201
+   * `CriarUsuarioEquipeEnviada` (a temporária de 24 h vai só ao e-mail de boas-vindas), `Idempotency-Key` obrigatória e
+   * no-store; o reenvio com a mesma chave é 409 `CONFLITO` com `detalhes.codigo` = `CODIGOS_IDEMPOTENCIA.jaAtendido`
+   * (não cria outra conta nem manda outro e-mail).
    */
   criar: '/equipe',
-  /** `PATCH` (T-0140-B): `EditarUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil, no-store. O e-mail é fixo. */
+  /**
+   * `PATCH` (T-0140-B; e-mail na T-0165, RN-CORE-56): `EditarUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil,
+   * no-store. Com `email`, a `senha_confirmacao` de quem edita é obrigatória (400 em `campos.senha_confirmacao`; 429 no
+   * limite da RN-CORE-42) e o e-mail antigo recebe o aviso. 409 `CONFLITO` `email_atual_divergente` se o e-mail mudou
+   * entre a leitura e a escrita (recarregar).
+   */
   editar: '/equipe/:id',
+  /**
+   * `POST` (T-0165, RN-CORE-57): sem corpo → `EmailEnviadoResposta`, no-store. Manda ao titular uma temporária de 24 h;
+   * 429 nos `LIMITES_ENVIO_SENHA_TEMPORARIA`; 403 `HIERARQUIA` sobre o Master, nível acima ou a própria conta; 422
+   * `REGRA_PLATAFORMA` `alvo_inativo`.
+   */
+  senhaTemporaria: '/equipe/:id/senha-temporaria',
   /** `POST` (T-0140-B): `SituacaoUsuarioEquipeEntrada` → `UsuarioEquipe` com o perfil, no-store. */
   situacao: '/equipe/:id/situacao',
   /** `GET` (T-0140-B, só superadmin): `AuditoriaEquipe`, os `LIMITE_AUDITORIA_EQUIPE` eventos mais recentes, no-store. */
@@ -30,11 +45,20 @@ export const CAMINHOS_EQUIPE_PLATAFORMA = Object.freeze({
 });
 
 /** Caminho com o `:id` preenchido (apps/web e testes). */
-export function caminhoEquipeComId(caminho: '/equipe/:id' | '/equipe/:id/situacao', id: string): string {
+export function caminhoEquipeComId(caminho: '/equipe/:id' | '/equipe/:id/situacao' | '/equipe/:id/senha-temporaria', id: string): string {
   return caminho.replace(':id', encodeURIComponent(id));
 }
 
-export const ACOES_MUTACAO_EQUIPE = ['plataforma.equipe.criar', 'plataforma.equipe.editar', 'plataforma.equipe.situacao'] as const;
+export const ACOES_MUTACAO_EQUIPE = [
+  'plataforma.equipe.criar',
+  'plataforma.equipe.editar',
+  'plataforma.equipe.situacao',
+  // T-0165 (RN-CORE-56 e 57): gravadas pela `equipe_editar` (de 8 argumentos) e pela `equipe_enviar_senha_temporaria` da 0110
+  'plataforma.equipe.trocar_email',
+  'plataforma.equipe.enviar_senha_temporaria',
+] as const;
+/** As ações da aba Auditoria da equipe: as de mutação e a migração D1 da 0110 (`plataforma.equipe.migrar_perfil`, sem autor). */
+export const ACOES_AUDITORIA_EQUIPE = [...ACOES_MUTACAO_EQUIPE, 'plataforma.equipe.migrar_perfil'] as const;
 export const CODIGO_ULTIMO_ADMIN_EQUIPE = 'ULTIMO_ADMIN_EQUIPE';
 export const MENSAGEM_ULTIMO_ADMIN_EQUIPE = 'Mantenha pelo menos um administrador ativo na equipe.';
 /**
@@ -82,7 +106,7 @@ export const UsuarioEquipe = z.object({
 });
 export type UsuarioEquipe = z.infer<typeof UsuarioEquipe>;
 
-/** Matriz aprovada (R-20261128-205823): os dois perfis de plataforma leem o e-mail da equipe; perfil desconhecido, não. */
+/** Matriz aprovada (R-20261128-205823): os perfis de plataforma leem o e-mail da equipe; perfil desconhecido, não. */
 export function veEmailDaEquipe(perfil: string): boolean {
   return PerfilPlataforma.safeParse(perfil).success;
 }
@@ -97,7 +121,7 @@ export interface LinhaEquipeBanco {
   email: string;
   situacao: string;
   ultimo_acesso: Date | string | null;
-  /** 0093: preenchido só quando o ator é superadmin (nulo para `consulta_equipe`). */
+  /** 0093/0110: preenchido só quando o ator é Master ou Administrador (nulo para o Analista). */
   perfil?: PerfilPlataforma | null;
 }
 
@@ -129,35 +153,72 @@ export function usuarioEquipeDaLinha(
 export const EquipeMacuxi = z.object({ usuarios: z.array(UsuarioEquipe) });
 export type EquipeMacuxi = z.infer<typeof EquipeMacuxi>;
 
-export const CriarUsuarioEquipeEntrada = z.object({ nome: NomeEquipe, email: EmailUsuario, perfil: PerfilPlataforma }).strict();
+/** `POST /equipe`: o perfil só entre os da tela (o Master nunca, RN-CORE-53). */
+export const CriarUsuarioEquipeEntrada = z.object({ nome: NomeEquipe, email: EmailUsuario, perfil: PerfilPlataformaDaTela }).strict();
 export type CriarUsuarioEquipeEntrada = z.infer<typeof CriarUsuarioEquipeEntrada>;
 
+/**
+ * @deprecated Resposta da API anterior à T-0165 (com a senha exibida). A API da T-0165 responde `CriarUsuarioEquipeEnviada`;
+ * sai quando a apps/web trocar (E4 da T-0165, engenheiro-apps).
+ */
 export const CriarUsuarioEquipeResposta = z.object({
   usuario: UsuarioEquipe.extend({ perfil: PerfilPlataforma }),
   senha_provisoria: PrimeiroAdminResposta.shape.senha_provisoria,
 });
 export type CriarUsuarioEquipeResposta = z.infer<typeof CriarUsuarioEquipeResposta>;
 
-export const EditarUsuarioEquipeEntrada = z
-  .object({ nome: NomeEquipe.optional(), perfil: PerfilPlataforma.optional() })
+/**
+ * Resposta das rotas que mandam a senha temporária por e-mail (RN-CORE-58): nenhuma devolve senha de terceiro. Vale para
+ * `POST /equipe/:id/senha-temporaria` e para as rotas do `/config` e do BKO que criam ou redefinem a senha de alguém.
+ */
+export const EmailEnviadoResposta = z.object({ email_enviado: z.literal(true) });
+export type EmailEnviadoResposta = z.infer<typeof EmailEnviadoResposta>;
+
+/** 201 do `POST /equipe` (T-0165): a conta criada e `email_enviado` (boas-vindas com a temporária de 24 h). Sem senha. */
+export const CriarUsuarioEquipeEnviada = EmailEnviadoResposta.extend({ usuario: UsuarioEquipe.extend({ perfil: PerfilPlataforma }) });
+export type CriarUsuarioEquipeEnviada = z.infer<typeof CriarUsuarioEquipeEnviada>;
+
+/** Os campos do editar que o `executar` recebe (a `senha_confirmacao` já foi separada e conferida pela apps/api). */
+const CamposEditarEquipe = z.object({ nome: NomeEquipe.optional(), perfil: PerfilPlataformaDaTela.optional(), email: EmailUsuario.optional() }).strict();
+const algumCampo = ({ nome, perfil, email }: { nome?: string | undefined; perfil?: string | undefined; email?: string | undefined }) =>
+  nome !== undefined || perfil !== undefined || email !== undefined;
+const MENSAGEM_ALGUM_CAMPO = 'Informe o nome, o perfil ou o e-mail';
+
+/**
+ * O que a apps/web manda no `PATCH /equipe/:id` (T-0165): nome, perfil (só os da tela) e/ou e-mail; com `email`, a
+ * `senha_confirmacao` de quem edita (RN-CORE-56). O e-mail da própria conta fica fora (D7: a API responde 403 `HIERARQUIA`).
+ */
+export const EditarUsuarioEquipeEntrada = CamposEditarEquipe.extend({ senha_confirmacao: SenhaConfirmacao.optional() })
   .strict()
-  .refine(({ nome, perfil }) => nome !== undefined || perfil !== undefined, 'Informe o nome ou o perfil');
+  .refine(algumCampo, MENSAGEM_ALGUM_CAMPO)
+  .refine(({ email, senha_confirmacao }) => email === undefined || senha_confirmacao !== undefined, {
+    message: 'Confirme a sua senha para trocar o e-mail',
+    path: ['senha_confirmacao'],
+  });
 export type EditarUsuarioEquipeEntrada = z.infer<typeof EditarUsuarioEquipeEntrada>;
+
+/** O corpo que a ROTA valida (sem a `senha_confirmacao`, que a apps/api separa antes: `separarSenhaConfirmacao`). */
+export const EditarUsuarioEquipeCorpo = CamposEditarEquipe.refine(algumCampo, MENSAGEM_ALGUM_CAMPO);
+export type EditarUsuarioEquipeCorpo = z.infer<typeof EditarUsuarioEquipeCorpo>;
 
 export const SituacaoUsuarioEquipeEntrada = z.object({ ativo: z.boolean() }).strict();
 export type SituacaoUsuarioEquipeEntrada = z.infer<typeof SituacaoUsuarioEquipeEntrada>;
 
-/** A auditoria de equipe expõe identificadores, perfil e situação, conforme a ADR 0012. */
-const EstadoAuditoriaEquipe = z.object({ perfil: PerfilPlataforma, ativo: z.boolean() });
+/**
+ * A auditoria de equipe expõe identificadores, perfil e situação, conforme a ADR 0012. T-0165 (0110): `trocar_email` e
+ * `enviar_senha_temporaria` vêm com `antes` e `depois` nulos (a tela mostra "E-mail alterado" e "Senha temporária
+ * enviada"; o HMAC nunca sai); a `migrar_perfil` (D1) vem sem `ativo` e sem autor.
+ */
+const EstadoAuditoriaEquipe = z.object({ perfil: PerfilPlataforma, ativo: z.boolean().nullable() });
 const EventoAuditoriaEquipe = z.object({
   id: IdEquipe,
-  acao: z.enum(ACOES_MUTACAO_EQUIPE),
+  acao: z.enum(ACOES_AUDITORIA_EQUIPE),
   ator_id: IdEquipe.nullable(),
   alvo_id: IdEquipe,
   request_id: z.string().min(1),
   ocorrido_em: Instante,
   antes: EstadoAuditoriaEquipe.nullable(),
-  depois: EstadoAuditoriaEquipe,
+  depois: EstadoAuditoriaEquipe.nullable(),
 });
 export const LIMITE_AUDITORIA_EQUIPE = 100;
 export const AuditoriaEquipe = z.object({ eventos: z.array(EventoAuditoriaEquipe).max(LIMITE_AUDITORIA_EQUIPE) });
