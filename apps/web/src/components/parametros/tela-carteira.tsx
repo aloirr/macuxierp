@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { CarteiraResumo, ClienteDaCarteira, MovimentoCarteira } from '@macuxierp/cadastros/contracts';
 import { Dialogo, MenuAcoes, ResultadoAcao, type Resultado } from '@macuxierp/ui';
 import { Selo } from '@/components/descritor/ui-cliente';
@@ -51,6 +51,7 @@ const gerar = (): string => crypto.randomUUID();
  * `cadastros.carteira.transferir`) a tela só mostra: sem caixa, sem Ações ▾ e sem barra. A API decide o escopo da equipe; o 403 aparece como veio.
  */
 export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO, inicial = {} }: { podeMexer: boolean; podeEditar: boolean; fuso: string; acoes?: AcoesCarteira; inicial?: EstadoInicialCarteira }) {
+  const router = useRouter();
   const [vendedor, setVendedor] = useState<VendedorOpcao | null>(inicial.vendedor ?? null);
   const [busca, setBusca] = useState('');
   const [clientes, setClientes] = useState<readonly ClienteDaCarteira[]>(inicial.clientes ?? []);
@@ -210,18 +211,14 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
                         <td>{cidadeUf(c)}</td>
                         {(podeMexer || podeEditar) && (
                           <td className="col-acoes">
-                            <span className="acoes-linha">
-                              {podeEditar && <Link className="mx-botao-secundario" href={`/cadastros/clientes?editar=${c.id}`} aria-label={`${TEXTOS_CARTEIRA.editar} ${c.nome}`}>{TEXTOS_CARTEIRA.editar}</Link>}
-                              {podeMexer && (
-                                <MenuAcoes
-                                  rotuloLinha={c.nome}
-                                  acoes={[
-                                    { chave: 'transferir', rotulo: TEXTOS_CARTEIRA.transferir, aoAcionar: () => setAlvo({ tipo: 'transferir', ids: [c.id] }) },
-                                    { chave: 'retirar', rotulo: TEXTOS_CARTEIRA.retirarDaCarteira, perigo: true, aoAcionar: () => setAlvo({ tipo: 'retirar', ids: [c.id] }) },
-                                  ]}
-                                />
-                              )}
-                            </span>
+                            <MenuAcoes
+                              rotuloLinha={c.nome}
+                              {...(podeEditar ? { principal: { rotulo: TEXTOS_CARTEIRA.editar, aoAcionar: () => router.push(`/cadastros/clientes?editar=${c.id}`) } } : {})}
+                              acoes={podeMexer ? [
+                                { chave: 'transferir', rotulo: TEXTOS_CARTEIRA.transferir, aoAcionar: () => setAlvo({ tipo: 'transferir', ids: [c.id] }) },
+                                { chave: 'retirar', rotulo: TEXTOS_CARTEIRA.retirarDaCarteira, perigo: true, aoAcionar: () => setAlvo({ tipo: 'retirar', ids: [c.id] }) },
+                              ] : []}
+                            />
                           </td>
                         )}
                       </tr>

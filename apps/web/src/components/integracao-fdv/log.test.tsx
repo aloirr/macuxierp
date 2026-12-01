@@ -5,7 +5,7 @@ import {
   colunasDeErrosLog, ROTULO_BAIXAR_ERROS, ROTULO_CORRIGIR, TEXTO_ESTADO_LOG, TEXTO_LEGENDA_ERROS_LOG, TEXTO_VAZIO_RECEBIDOS_LOG, TITULO_SECAO_RECEBIDOS_LOG,
 } from '@macuxierp/integracao-fdv/web';
 import { Chip } from '@macuxierp/ui';
-import { CorpoLogBko, EstadoLog, TEXTO_FALHA_CARGA_LOG, caminhoDoDownloadErros, corrigirEmSegundo, textoErrosAbertos, ROTULO_TENTAR_DE_NOVO } from './log';
+import { CorpoLogBko, EstadoLog, TITULO_COLUNA_ACOES, TEXTO_FALHA_CARGA_LOG, caminhoDoDownloadErros, corrigirEmSegundo, textoErrosAbertos, ROTULO_TENTAR_DE_NOVO } from './log';
 
 vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv', () => ({ lerLogFdv: async () => ({ ok: false, motivo: 'erro' }) }));
 
@@ -21,14 +21,17 @@ const log = LogCadastroFdvTenant.parse({
 describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
   it('mostra as colunas, o registro, o nome curto, o campo, o motivo e a ação', () => {
     const h = renderToStaticMarkup(<CorpoLogBko log={log} entidade="cliente" fuso="America/Manaus" />);
-    for (const c of colunasDeErrosLog) expect(h).toContain(c.titulo);
+    for (const c of colunasDeErrosLog.filter((x) => x.id !== 'corrigirHref')) expect(h).toContain(c.titulo); // a coluna do corrigir virou "Ações ▾" (T-0159 A2)
     for (const t of ['CLI-001', 'Mercado Sol', 'cnpj', 'O CNPJ é inválido.', 'Corrija o CNPJ no cadastro.']) expect(h).toContain(t);
   });
 
   it('"Corrigir cadastro" só como link quando há corrigirHref, levando ao destino do 2a', () => {
     const h = renderToStaticMarkup(<CorpoLogBko log={log} entidade="cliente" fuso="America/Manaus" />);
-    expect(h.match(/<a href="\/cadastros/g)).toHaveLength(1); // o outro link é o download do CSV
-    expect(h).toContain(`<a href="/cadastros/clientes/abc">${ROTULO_CORRIGIR}</a>`);
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(1); // T-0159 A2: "Corrigir cadastro" vira item do "Ações ▾", só na linha com corrigirHref
+    expect(h).not.toContain(`>${ROTULO_CORRIGIR}</a>`);
+    expect(h).toContain(`>${TITULO_COLUNA_ACOES}</th>`); // cabeçalho visível, alinhado à direita
+    expect(h).toContain('acoes-direita');
+    expect(renderToStaticMarkup(<CorpoLogBko log={log} entidade="cliente" fuso="America/Manaus" celular />)).toContain('acoes-direita-2a'); // celular: Ações é a 2ª coluna
   });
 
   it('a legenda diz que os registros não foram enviados ao FDV, acima da tabela e só com erros listados', () => {
@@ -136,10 +139,10 @@ describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
     });
   });
 
-  it('no celular "Corrigir cadastro" é a 2ª coluna; no desktop continua a última', () => {
+  it('no celular "Ações" (Corrigir cadastro) é a 2ª coluna; no desktop continua a última', () => {
     const ths = (celular: boolean) => [...renderToStaticMarkup(<CorpoLogBko log={log} entidade="cliente" fuso="America/Manaus" celular={celular} />).matchAll(/<th [^>]*>([^<]*)</g)].map((m) => m[1]).slice(0, 6);
-    expect(ths(true)[1]).toBe(ROTULO_CORRIGIR);
-    expect(ths(false)[5]).toBe(ROTULO_CORRIGIR);
+    expect(ths(true)[1]).toBe('Ações');
+    expect(ths(false)[5]).toBe('Ações');
     expect(corrigirEmSegundo([{ id: 'a' }, { id: 'b' }, { id: 'corrigirHref' }]).map((c) => c.id)).toEqual(['a', 'corrigirHref', 'b']);
   });
 });
