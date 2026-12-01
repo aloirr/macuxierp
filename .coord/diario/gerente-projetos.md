@@ -41,3 +41,4 @@
 2026-11-30 — T-0158 — pedido com os campos do FDV: 16 PRs no main, corretor (2 🔴 corrigidos) e revisão sem 🔴; RN-PED-09 a 11 e RN-CAD-23 em docs/produto/03; entra na v0.3.39 ("V39 sim")
 2026-12-01 — T-0159 — v0.3.40: inventário do A2, donos em paralelo (ADR §2-A, menu padrão, menu, A2, guarda do Ações); TST-0016 registrada com os critérios 8 a 10 para a v0.3.41
 2026-12-01 — T-0159 — EQ1 (macuxifdv) registrada; v0.3.40 com menu único, perfil único e A2; 🟡 listados para a v0.3.41
+2026-12-01 — T-0164 — Termos e Privacidade do ERP sem [PREENCHER] ("Deixar em branco"); pendências em docs/legal/pendentes.md
