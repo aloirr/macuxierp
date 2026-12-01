@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{assunto}}</title>
+<style>
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  .mx-escuro { display: none; mso-hide: all; }
+  @media (max-width: 620px) {
+    .mx-fora { padding: 0 !important; }
+    .mx-folha { padding: 24px 20px 20px 20px !important; }
+    .mx-titulo { font-size: 22px !important; line-height: 28px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .mx-fundo, .mx-fora, .mx-folha, body { background-color: #1E3350 !important; }
+    .mx-titulo, .mx-valor { color: #FFFFFF !important; }
+    .mx-texto, .mx-rotulo, .mx-assinatura { color: #C9CED5 !important; }
+    .mx-dados { background-color: #3A4D68 !important; border-color: #3A4D68 !important; }
+    .mx-filete { border-top-color: #C9CED5 !important; }
+    .mx-botao { background-color: #FFFFFF !important; }
+    .mx-botao-txt { color: #1E3350 !important; }
+    .mx-claro { display: none !important; }
+    .mx-escuro { display: block !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#F8F6F1;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">O e-mail de acesso da sua conta Macuxi ERP foi alterado.</div>
+<table role="presentation" class="mx-fundo" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F8F6F1;">
+<tr><td class="mx-fora" align="center" style="padding:24px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+  <tr><td class="mx-folha" style="background-color:#FFFFFF;padding:32px 40px 28px 40px;border-radius:12px;">
+
+    <!-- Logo: uma vez só. Claro e escuro se alternam, nunca aparecem juntos. -->
+    <img class="mx-claro" src="https://erp.macuxifdv.com.br/email/logo-macuxi-erp-positivo.png" width="186" height="40" alt="Macuxi ERP" style="display:block;border:0;width:186px;height:40px;">
+    <!--[if !mso]><!--><img class="mx-escuro" src="https://erp.macuxifdv.com.br/email/logo-macuxi-erp-negativo-azul-noite.png" width="186" height="40" alt="Macuxi ERP" style="display:none;border:0;width:186px;height:40px;"><!--<![endif]-->
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr><td class="mx-titulo" style="padding:28px 0 8px 0;font-family:Archivo,Arial,Helvetica,sans-serif;font-size:24px;line-height:30px;font-weight:700;color:#16202A;">Seu e-mail de acesso foi alterado</td></tr>
+    <tr><td class="mx-texto" style="padding:0 0 20px 0;font-family:'IBM Plex Sans',Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#4A5562;">O e-mail de acesso da sua conta Macuxi ERP foi alterado em {{data}} às {{hora}} (Manaus). Se você não reconhece a mudança, fale com o administrador.</td></tr>
+    </table>
+
+    <!-- Assinatura -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr><td style="padding:32px 0 0 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td class="mx-filete mx-assinatura" style="border-top:2px solid #1E3350;padding:12px 0 0 0;font-family:'IBM Plex Sans',Arial,Helvetica,sans-serif;font-size:13px;line-height:18px;color:#5B6673;">Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br</td>
+      </tr></table>
+    </td></tr>
+    </table>
+
+  </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>
