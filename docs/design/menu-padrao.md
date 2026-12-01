@@ -40,5 +40,12 @@ Simulação aprovada: `docs/design/simulacoes/T-0159-menu-unico/` (`lado-a-lado-
 ## Regras do celular e da trilha (Alexandre, 01/12/2026 ~05h35 Manaus: "BM1 só ☰")
 9. **Botão do menu no celular (≤ 800 px)**: mostra só o ícone ☰, sem a palavra "Menu". Nome acessível por `aria-label`: "Abrir menu" com o menu fechado e "Fechar menu" com ele aberto; `aria-expanded` e `aria-controls="menu-principal"` continuam. Área de toque de 44 px (token de alvo do celular) e foco visível (anel padrão do `packages/ui`). Esc fecha e devolve o foco ao botão. Vale para o ERP e para o FDV.
 10. **Trilha da Plataforma**: "Plataforma › Usuários" e "Plataforma › Auditoria", sem nível intermediário (a Plataforma tem um nível só, regra 3).
+11. **Trilha clicável em todo o BKO e no FDV** (pedido de 01/12/2026 ~07h15 Manaus, texto literal: "Quando eu clico em editar aqui no erp vou para tela do usuario, mas nao tem botao de voltar. Lá em cima na linha historica, acho que deveria deixar selecionavel o nome "Usuarios" para eu clicar e poder voltar a tela de usuarios. faça esse mudança para o erp e fdv"):
+    - todo nível anterior ao atual é link; só o último é texto simples, com `aria-current="page"`;
+    - em página de edição ou detalhe a trilha termina na página atual, por exemplo "Plataforma › Usuários › Editar usuário": o nível da lista é link e volta à lista com os filtros que estavam (a query da lista é preservada no link, via URL);
+    - o nível sem página própria (grupo do menu, como "Plataforma") continua texto;
+    - a regra não substitui o SIM-JANELA (30/11): "Editar" e "+ Novo" de cadastros abrem janela sobre a lista, sem trocar de página; a trilha com link vale para as páginas de detalhe que continuam existindo (pedido, nota etc.);
+    - o link usa o estilo de link do `packages/ui`, com foco visível e alvo de 44 px no celular; o separador "›" é decorativo (`aria-hidden`);
+    - ajuste do código: `engenheiro-apps` (casca da trilha) e módulos (página de detalhe passa o link da lista com a query).
 
 Conferência do código atual (`apps/web/src/app/(shell)/botao-menu.tsx`): hoje o botão mostra "☰ Menu" com o texto visível, `aria-label` fixo ausente e só `aria-expanded` alternando; o rótulo não alterna. Pedido de ajuste ao `engenheiro-apps` (ver recado desta tarefa): trocar o texto por `aria-label={aberto ? 'Fechar menu' : 'Abrir menu'}`, manter o ☰ com `aria-hidden`, alvo de 44 px e foco visível; o CSS do `.botao-menu` é da casca.
