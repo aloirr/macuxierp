@@ -154,6 +154,27 @@ export const letras = {
   caixaAlta: '.04em',
 } as const;
 
+/** Cor do pacote a uma opacidade (hex -> rgba). */
+const corA = (hex: string, alfa: number): string => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alfa})`;
+};
+
+/** Sino em vidro fosco (T-0163, "S5 aprovado"): tudo sai das cores da marca (branco, grafite, azul-noite) a uma opacidade. */
+export const vidro = {
+  /** Balão com `backdrop-filter`. */
+  fundo: corA(cores.branco, 0.84),
+  /** Fallback sem `backdrop-filter`: branco opaco. */
+  fundoOpaco: cores.branco,
+  blur: '14px',
+  borda: corA(cores.branco, 0.6),
+  /** Divisórias leves e anel externo. */
+  linha: grafiteA(0.08),
+  sombra: `0 8px 24px ${grafiteA(0.14)}`,
+  /** Item sob o ponteiro. */
+  hover: corA(cores.azulNoite, 0.06),
+} as const;
+
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 /** Variável CSS -> valor (literal ou `var()` de alias). */
@@ -174,6 +195,7 @@ export function variaveisCss(): Record<string, string> {
   v['--mx-sombra-flutuante'] = camadas.sombraFlutuante;
   v['--mx-sombra-rodape'] = camadas.sombraRodape;
   v['--mx-cor-sinal-rolagem'] = camadas.sinalRolagem;
+  for (const [k, x] of Object.entries(vidro)) v[`--mx-vidro-${kebab(k)}`] = x;
   return v;
 }
 

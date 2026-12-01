@@ -208,6 +208,7 @@ export function cssCamposData(): string {
 
 /**
  * Sino, painel de notificações e rodapé legal (T-0153; componentes.md §5.4 do FDV, simulação aprovada de 30/11).
+ * Vidro fosco (T-0163, S5 aprovado): fundo opaco por padrão; com `backdrop-filter`, branco a 84% e desfoque.
  * Celular (T-0154): o painel segue balão ancorado abaixo do sino (92vw, margem de 4vw, 70vh); a folha de baixo saiu.
  * No CSS (e não inline) porque o balão do celular e o rodapé em 2 linhas dependem de media query.
  */
@@ -227,6 +228,9 @@ function cssSinoERodape(): string {
     regraCss('.mx-rodape-links', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: espaco.lg }),
     regraCss('.mx-rodape-link', { display: 'inline-flex', alignItems: 'center', minHeight: 44 }),
   ]);
+  const vidroSuportado = `@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {\n${indentar([
+    regraCss('.mx-notif-painel', { background: 'var(--mx-vidro-fundo)', WebkitBackdropFilter: 'blur(var(--mx-vidro-blur)) saturate(1.1)', backdropFilter: 'blur(var(--mx-vidro-blur)) saturate(1.1)' }),
+  ])}\n}\n`;
   const celularAlto = indentar([regraCss('.mx-notif-painel', { maxHeight: '70dvh' })]);
   return (
     regraCss('.mx-sino-caixa', { position: 'relative', display: 'inline-flex' }) +
@@ -234,23 +238,29 @@ function cssSinoERodape(): string {
     regraCss('.mx-sino:hover', { borderColor: cor('azulClaro') }) +
     regraCss('.mx-sino:focus-visible', { outline: `2px solid ${cor('solClaro')}`, outlineOffset: '2px' }) +
     regraCss('.mx-sino-ponto', { position: 'absolute', top: 8, right: 8, width: 12, height: 12, boxSizing: 'border-box', borderRadius: '50%', background: cor('solClaro'), border: `2px solid ${cor('azulNoite')}` }) +
-    regraCss('.mx-notif-painel', { ...texto('texto'), position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 50, width: 380, maxWidth: '92vw', maxHeight: '70vh', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', background: cor('branco'), border: `1px solid ${cor('bordaTabela')}`, borderRadius: 'var(--mx-medida-canto-cartao)', boxShadow: 'var(--mx-sombra-flutuante)', overflow: 'hidden' }) +
+    regraCss('.mx-notif-painel', { ...texto('texto'), position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 50, width: 380, maxWidth: '92vw', maxHeight: '70vh', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', background: 'var(--mx-vidro-fundo-opaco)', border: '1px solid var(--mx-vidro-borda)', borderRadius: 'var(--mx-medida-canto-cartao)', boxShadow: 'var(--mx-vidro-sombra), 0 0 0 1px var(--mx-vidro-linha)', overflow: 'hidden' }) +
+    vidroSuportado +
     regraCss('.mx-notif-painel:focus-visible', focoOlho) +
-    regraCss('.mx-notif-cab', { ...texto('rotulo-dado', 'rotulo-dado'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', margin: 0, padding: `${espaco.md}px ${espaco.lg}px`, flex: 'none', borderBottom: `2px solid ${cor('azulNoite')}` }) +
+    regraCss('.mx-notif-cab', { ...texto('rotulo-dado', 'rotulo-dado'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', margin: 0, padding: `${espaco.md}px ${espaco.lg}px ${espaco.sm}px`, flex: 'none', borderBottom: '1px solid var(--mx-vidro-linha)' }) +
     regraCss('.mx-notif-lista', { flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }) +
     regraCss('.mx-notif-ul', { listStyle: 'none', margin: 0, padding: 0 }) +
-    regraCss('.mx-notif-item', { ...texto('texto'), display: 'flex', alignItems: 'flex-start', gap: espaco.md, width: '100%', boxSizing: 'border-box', padding: `${espaco.md}px ${espaco.lg}px`, background: 'transparent', border: 0, borderBottom: `1px solid ${cor('linhaSuave')}`, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' }) +
-    regraCss('.mx-notif-item:hover', { background: cor('nevoa') }) +
+    regraCss('.mx-notif-item', { ...texto('texto'), display: 'flex', alignItems: 'flex-start', gap: espaco.md, width: '100%', boxSizing: 'border-box', padding: `${espaco.md}px ${espaco.lg}px`, background: 'transparent', border: 0, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' }) +
+    regraCss('.mx-notif-item:hover', { background: 'var(--mx-vidro-hover)' }) +
     regraCss('.mx-notif-item:focus-visible', focoOlho) +
     regraCss('.mx-notif-icone', { display: 'inline-flex', flex: 'none', color: cor('azulNoite') }) +
+    regraCss('.mx-notif-icone svg', { width: 16, height: 16 }) +
     regraCss('.mx-notif-corpo', { display: 'grid', gap: espaco.xs, minWidth: 0 }) +
     regraCss('.mx-notif-titulo', { display: 'flex', alignItems: 'center', gap: espaco.sm, fontWeight: 'var(--mx-peso-normal)', color: cor('grafite') }) +
     regraCss('.mx-notif-titulo[data-lida="nao"]', { fontWeight: 'var(--mx-peso-titulo)' }) +
-    regraCss('.mx-notif-ponto', { flex: 'none', width: 8, height: 8, borderRadius: '50%', background: cor('solLaranja') }) +
+    regraCss('.mx-notif-ponto', { flex: 'none', width: 6, height: 6, borderRadius: '50%', background: cor('solLaranja') }) +
     regraCss('.mx-notif-texto', { ...texto('pequeno'), color: cor('textoSecundario'), overflowWrap: 'anywhere' }) +
-    regraCss('.mx-notif-quando', { ...texto('micro'), ...tabular, color: cor('textoApoio') }) +
+    regraCss('.mx-notif-quando', { ...texto('micro'), ...tabular, color: cor('textoSecundario') }) +
     regraCss('.mx-notif-estado', { ...texto('texto'), margin: 0, padding: espaco.xl, textAlign: 'center', color: cor('textoSecundario') }) +
-    regraCss('.mx-notif-rodape', { display: 'flex', gap: espaco.sm, padding: `${espaco.md}px ${espaco.lg}px`, flex: 'none', borderTop: `1px solid ${cor('bordaCinza')}`, background: cor('branco') }) +
+    regraCss('.mx-notif-rodape', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: espaco.sm, padding: `${espaco.sm}px ${espaco.lg}px`, flex: 'none', borderTop: '1px solid var(--mx-vidro-linha)', background: 'transparent' }) +
+    regraCss('.mx-notif-rodape .mx-botao-secundario', { ...texto('pequeno', 'rotulo-campo'), display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: `${espaco.xs + 2}px ${espaco.xs}px`, boxSizing: 'border-box', background: 'transparent', border: 0, boxShadow: 'none', color: cor('azulNoite'), textDecoration: 'none', borderRadius: 'var(--mx-medida-canto-controle)', cursor: 'pointer' }) +
+    regraCss('.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled)', { background: 'transparent', textDecoration: 'underline' }) +
+    regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoSecundario'), opacity: 0.7, cursor: 'default' }) +
+    regraCss('.mx-notif-rodape .mx-botao-secundario:focus-visible', focoVisivel) +
     regraCss('.mx-rodape', { ...texto('pequeno'), display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, color: cor('textoSecundario'), padding: `${espaco.md}px ${espaco.lg}px` }) +
     regraCss('.mx-rodape-link', { color: cor('azulNoite'), textDecoration: 'underline' }) +
     regraCss('.mx-rodape-link:hover', { color: cor('grafite') }) +

@@ -68,4 +68,11 @@
   --mx-sombra-flutuante: 0 6px 16px rgba(22,32,42,0.18);
   --mx-sombra-rodape: 0 -4px 12px rgba(22,32,42,0.06);
   --mx-cor-sinal-rolagem: rgba(22,32,42,0.22);
+  --mx-vidro-fundo: rgba(255,255,255,0.84);
+  --mx-vidro-fundo-opaco: #FFFFFF;
+  --mx-vidro-blur: 14px;
+  --mx-vidro-borda: rgba(255,255,255,0.6);
+  --mx-vidro-linha: rgba(22,32,42,0.08);
+  --mx-vidro-sombra: 0 8px 24px rgba(22,32,42,0.14);
+  --mx-vidro-hover: rgba(30,51,80,0.06);
 }

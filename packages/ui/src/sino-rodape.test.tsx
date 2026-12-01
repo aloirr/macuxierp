@@ -215,6 +215,34 @@ describe('CSS e pacote', () => {
     expect(css.match(/\.mx-notif-painel \{[^}]*\}/)![0]).toMatch(/position: absolute;[^}]*right: 0;/);
     expect(css).toMatch(/\.mx-rodape-link \{\n\s+display: inline-flex;[^}]*min-height: 44px;/);
   });
+  it('vidro fosco (T-0163): backdrop-filter com prefixo, @supports com fallback opaco, sem linha grossa azul no título', () => {
+    const base = css.match(/\.mx-notif-painel \{[^}]*\}/)![0];
+    expect(base).toMatch(/background: var\(--mx-vidro-fundo-opaco\);/);
+    expect(base).not.toMatch(/backdrop-filter/);
+    const sup = css.match(/@supports \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\) \{[\s\S]*?\n\}\n/)![0];
+    expect(sup).toMatch(/background: var\(--mx-vidro-fundo\);/);
+    expect(sup).toMatch(/-webkit-backdrop-filter: blur\(var\(--mx-vidro-blur\)\)/);
+    expect(sup).toMatch(/\n\s+backdrop-filter: blur\(var\(--mx-vidro-blur\)\)/);
+    const cab = css.match(/\.mx-notif-cab \{[^}]*\}/)![0];
+    expect(cab).not.toMatch(/border-bottom: 2px/);
+    expect(cab).toMatch(/border-bottom: 1px solid var\(--mx-vidro-linha\);/);
+    expect(css.match(/\.mx-notif-item \{[^}]*\}/)![0]).toMatch(/text-decoration: none;/);
+    expect(css).toMatch(/\.mx-notif-icone svg \{\n\s+width: 16px;\n\s+height: 16px;/);
+    expect(css).toMatch(/\.mx-notif-ponto \{[^}]*width: 6px;\s*height: 6px;/);
+    expect(css.match(/\.mx-notif-quando \{[^}]*\}/)![0]).toMatch(/color: var\(--mx-cor-texto-secundario\);/);
+  });
+  it('rodapé do painel lado a lado como links discretos, com 44 px no celular', () => {
+    const r = css.match(/\.mx-notif-rodape \{[^}]*\}/)![0];
+    expect(r).toMatch(/display: flex;/);
+    expect(r).not.toMatch(/flex-direction: column/);
+    const l = css.match(/\.mx-notif-rodape \.mx-botao-secundario \{[^}]*\}/)![0];
+    expect(l).toMatch(/border: 0;/);
+    expect(l).toMatch(/background: transparent;/);
+    expect(css).toMatch(/\.mx-notif-item, \.mx-notif-rodape \.mx-botao-secundario \{\n\s+min-height: 44px;/);
+  });
+  it('ícone do item com 16 px', () => {
+    expect(renderToStaticMarkup(<PainelNotificacoes itens={[item('a')]} hrefVerTodas="/n" />)).toMatch(/<svg[^>]*width="16" height="16"/);
+  });
   it('sem cor literal nas regras novas', () => {
     expect(css.slice(css.indexOf('.mx-sino-caixa'))).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
   });

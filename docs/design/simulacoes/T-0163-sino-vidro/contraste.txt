@@ -1,0 +1,12 @@
+título/corpo grafite #16202A sobre vidro sobre azul-noite #1E3350 (topo) [vidro=rgb(219,222,227)]: 12.22:1
+texto secundário e hora #4A5562 sobre vidro sobre azul-noite #1E3350 (topo) [vidro=rgb(219,222,227)]: 5.63:1
+links do rodapé azul-noite #1E3350 sobre vidro sobre azul-noite #1E3350 (topo) [vidro=rgb(219,222,227)]: 9.47:1
+ícone azul-noite #1E3350 (mínimo 3:1) sobre vidro sobre azul-noite #1E3350 (topo) [vidro=rgb(219,222,227)]: 9.47:1
+título/corpo grafite #16202A sobre vidro sobre grafite #16202A (menu, pior caso) [vidro=rgb(218,219,221)]: 11.90:1
+texto secundário e hora #4A5562 sobre vidro sobre grafite #16202A (menu, pior caso) [vidro=rgb(218,219,221)]: 5.48:1
+links do rodapé azul-noite #1E3350 sobre vidro sobre grafite #16202A (menu, pior caso) [vidro=rgb(218,219,221)]: 9.22:1
+ícone azul-noite #1E3350 (mínimo 3:1) sobre vidro sobre grafite #16202A (menu, pior caso) [vidro=rgb(218,219,221)]: 9.22:1
+título/corpo grafite #16202A sobre vidro sobre linha de tabela #FBFAF8 [vidro=rgb(254,254,254)]: 16.34:1
+texto secundário e hora #4A5562 sobre vidro sobre linha de tabela #FBFAF8 [vidro=rgb(254,254,254)]: 7.53:1
+links do rodapé azul-noite #1E3350 sobre vidro sobre linha de tabela #FBFAF8 [vidro=rgb(254,254,254)]: 12.66:1
+ícone azul-noite #1E3350 (mínimo 3:1) sobre vidro sobre linha de tabela #FBFAF8 [vidro=rgb(254,254,254)]: 12.66:1

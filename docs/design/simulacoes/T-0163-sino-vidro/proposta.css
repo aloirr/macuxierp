@@ -1,0 +1,56 @@
+/* T-0163: sino em vidro fosco. Folha por cima de botoes.css. Tokens novos: --mx-vidro-* (ver docs/design/sino-vidro.md). */
+:root {
+  --mx-vidro-fundo: rgba(255, 255, 255, 0.84);
+  --mx-vidro-fundo-opaco: #FFFFFF;
+  --mx-vidro-blur: 14px;
+  --mx-vidro-borda: rgba(255, 255, 255, 0.6);
+  --mx-vidro-linha: rgba(22, 32, 42, 0.08);
+  --mx-vidro-sombra: 0 8px 24px rgba(22, 32, 42, 0.14);
+  --mx-vidro-hover: rgba(30, 51, 80, 0.06);
+}
+.mx-notif-painel {
+  background: var(--mx-vidro-fundo-opaco);
+  border: 1px solid var(--mx-vidro-borda);
+  box-shadow: var(--mx-vidro-sombra), 0 0 0 1px var(--mx-vidro-linha);
+  border-radius: var(--mx-medida-canto-cartao);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .mx-notif-painel {
+    background: var(--mx-vidro-fundo);
+    -webkit-backdrop-filter: blur(var(--mx-vidro-blur)) saturate(1.1);
+    backdrop-filter: blur(var(--mx-vidro-blur)) saturate(1.1);
+  }
+}
+.mx-notif-cab { border-bottom: 1px solid var(--mx-vidro-linha); padding: 12px 16px 8px; }
+.mx-notif-item { border-bottom: 0; text-decoration: none; padding: 10px 16px; gap: 10px; }
+.mx-notif-item:hover { background: var(--mx-vidro-hover); }
+.mx-notif-icone { color: var(--mx-cor-azul-noite); }
+.mx-notif-icone svg { width: 16px; height: 16px; }
+.mx-notif-titulo, .mx-notif-titulo[data-lida="nao"] { font-weight: var(--mx-peso-rotulo-campo); }
+.mx-notif-titulo[data-lida="sim"] { font-weight: var(--mx-peso-normal); }
+.mx-notif-ponto { width: 6px; height: 6px; }
+.mx-notif-texto { color: var(--mx-cor-texto-secundario); }
+.mx-notif-quando { color: var(--mx-cor-texto-secundario); }
+.mx-notif-rodape {
+  background: transparent;
+  border-top: 1px solid var(--mx-vidro-linha);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+}
+.mx-notif-rodape .mx-botao-secundario {
+  background: transparent; border: 0; box-shadow: none; padding: 6px 4px; min-height: 32px;
+  color: var(--mx-cor-azul-noite); font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo);
+  text-decoration: none; border-radius: var(--mx-medida-canto-controle); cursor: pointer;
+}
+.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled) { text-decoration: underline; }
+.mx-notif-rodape .mx-botao-secundario:disabled { color: var(--mx-cor-texto-secundario); opacity: .7; cursor: default; }
+.mx-notif-rodape .mx-botao-secundario:focus-visible { outline: 2px solid var(--mx-cor-azul-noite); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .mx-notif-painel {
+    position: fixed; top: 56px; right: 4vw; left: 4vw; bottom: auto;
+    width: 92vw; max-width: 92vw; max-height: 70dvh; border-radius: var(--mx-medida-canto-cartao);
+  }
+  .mx-notif-item, .mx-notif-rodape .mx-botao-secundario { min-height: 44px; }
+  .mx-notif-rodape .mx-botao-secundario { display: inline-flex; align-items: center; padding: 0 8px; }
+}
