@@ -240,6 +240,9 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .formulario > .campo.campo-curto { grid-column: span 2; }
 .formulario > .campo.campo-medio { grid-column: span 4; }
 .formulario > .campo.campo-largo { grid-column: 1 / -1; }
+/* Só com `alinharBase` no descritor: rótulo que quebra em 2 linhas não empurra o input, que fica no pé do campo. */
+.formulario--alinhar-base > .campo { align-self: stretch; display: flex; flex-direction: column; }
+.formulario--alinhar-base > .campo > input, .formulario--alinhar-base > .campo > select { margin-top: auto; }
 .formulario > .campo.campo-8 { grid-column: span 8; }
 .formulario > .campo.campo-3 { grid-column: span 3; }
 .formulario > .campo.campo-curto.campo-inicio-linha { grid-column: 1 / span 2; }

@@ -51,7 +51,7 @@ describe('janela do cadastro: abre direto pela URL', () => {
     expect(api.registro).not.toHaveBeenCalled();
     expect(h).not.toContain('value="Boleto 30/60"');
     expect(h).toContain('>Cancelar</a>');
-    expect(h).toContain('data-janela="media"');
+    expect(h).toContain('data-janela="grande"');
   });
 
   it('Duplicar (?novo=1&de=<id>) abre a janela do "novo" com a cópia, sem o campo único', async () => {
@@ -75,8 +75,8 @@ describe('janela do cadastro: abre direto pela URL', () => {
     expect(h).toContain('href="/cadastros/condicoes-de-pagamento"'); // sem JS: volta à lista
   });
 
-  it('o tamanho vem do formulário: Condição média; Filial (mais de 6 campos) grande', async () => {
-    expect(await condicoes('novo=1')).toContain('data-janela="media"');
+  it('o tamanho vem do formulário: Condição grande (tamanho explícito do descritor); Filial (mais de 6 campos) grande', async () => {
+    expect(await condicoes('novo=1')).toContain('data-janela="grande"');
     expect(await janela(LISTA_FILIAIS, '/cadastros/filiais', 'novo=1')).toContain('data-janela="grande"');
   });
 });

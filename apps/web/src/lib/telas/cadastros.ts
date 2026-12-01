@@ -41,7 +41,7 @@ const colunasDe = (c: CampoEdicao): ColunasCampo | undefined => (c as { colunas?
 /** Campo do descritor do módulo no campo do formulário genérico (dinheiro digita como número, em reais; sim/não vira seleção). */
 export const paraCampo = (c: CampoEdicao): CampoFormulario => ({
   nome: c.nome, rotulo: c.rotulo, tipo: c.tipo === 'dinheiro' ? 'numero' : c.tipo === 'booleano' ? 'selecao' : c.tipo,
-  ...(c.obrigatorio ? { obrigatorio: true } : {}), ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.ajuda ? { ajuda: c.ajuda } : {}),
+  ...(c.obrigatorio ? { obrigatorio: true } : {}), ...(c.fonte ? { fonte: c.fonte } : {}), ...(c.ajuda ? { ajuda: c.ajuda } : {}), ...((c as { marcador?: string }).marcador ? { marcador: (c as { marcador?: string }).marcador as string } : {}),
   ...(c.tipo === 'booleano' ? { opcoes: SIM_NAO } : c.opcoes ? { opcoes: c.opcoes } : {}), ...(c.mostrarSe ? { mostrarSe: c.mostrarSe } : {}),
   // T-0135: `colunas` chega do cadastros num PR do dono; a leitura tolerante compila com e sem o campo no tipo.
   ...(colunasDe(c) ? { colunas: colunasDe(c) as ColunasCampo } : {}),
@@ -82,13 +82,17 @@ interface Cadastro<R> {
   patch: (v: Valores, original: R, perfil: Perfil) => unknown;
   /** Duplicar (T-0147): campos únicos ou fiscais que nascem em branco na cópia (`?de=<id>`); ausente = a tela não tem cópia (Produtos). */
   copiaEmBranco?: readonly string[];
+  /** 'grande' força a janela grande do cadastro (linha de 12 colunas com campos curtos). */
+  tamanho?: 'grande';
+  /** Input no pé do campo (classe `formulario--alinhar-base`), para rótulo que quebra em 2 linhas. */
+  alinharBase?: true;
 }
 
 /** Novo (POST) e edição (PATCH só do que mudou, em `api/:id`; a rota é declarada em `escritaDeclarada`) do mesmo cadastro. */
 export function formularios<R>(f: Cadastro<R>): { novo: TelaFormulario; editar: TelaFormulario } {
   const base = { api: f.api, depois: () => f.voltar, voltar: f.voltar, novaChave } as const;
   const novo: TelaFormulario = {
-    tipo: 'formulario', ...base, enviar: f.salvar,
+    tipo: 'formulario', ...base, enviar: f.salvar, ...(f.tamanho ? { tamanho: f.tamanho } : {}), ...(f.alinharBase ? { alinharBase: f.alinharBase } : {}),
     campos: camposDe(f.campos, 'criar')(MENOS_PRIVILEGIADO), camposDoPerfil: camposDe(f.campos, 'criar'),
     validar: (v, _i, perfil) => ({ ...f.validar(v, 'criar', perfil ?? MENOS_PRIVILEGIADO) }),
     montar: (v, _i, perfil) => {
@@ -99,7 +103,7 @@ export function formularios<R>(f: Cadastro<R>): { novo: TelaFormulario; editar: 
     ...(f.copiaEmBranco ? { copia: { ler: (id: string) => `${f.api}/${encodeURIComponent(id)}`, abrir: (c: unknown) => ({ ...f.abrir(c).valores }), emBranco: f.copiaEmBranco } } : {}),
   };
   const editar: TelaFormulario = {
-    tipo: 'formulario', ...base, enviar: 'Salvar alterações',
+    tipo: 'formulario', ...base, enviar: 'Salvar alterações', ...(f.tamanho ? { tamanho: f.tamanho } : {}), ...(f.alinharBase ? { alinharBase: f.alinharBase } : {}),
     campos: camposDe(f.campos, 'editar')(MENOS_PRIVILEGIADO), camposDoPerfil: camposDe(f.campos, 'editar'),
     validar: (v, _i, perfil) => ({ ...f.validar(v, 'editar', perfil ?? MENOS_PRIVILEGIADO) }),
     montar: () => { throw new Error('edição usa montarPatch'); },
