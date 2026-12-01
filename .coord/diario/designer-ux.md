@@ -53,3 +53,4 @@
 2026-11-30 — T-0153 — Sino + PainelNotificacoes e RodapeLegal no packages/ui (CSS em botoes.css, testes, docs/design/sino-rodape.md); branch -b: urlTermos e urlPrivacidade opcionais no RodapeLegal
 2026-11-30 — T-0153 — RodapeLegal sem import de módulo client: linkExterno movido para link-externo.ts; versao opcional (Y5); 278 testes ui verdes
 2026-11-30 — T-0156/T-0155/T-0157 — lote final: regras ENXUTO E CONFORTÁVEL e botão Ações (docs/design/regras-de-tela.md), prints reais da v0.3.39 e revisão
+2026-11-30 — T-0163 — sino em vidro fosco no packages/ui (S5 aprovado): tokens --mx-vidro-*, estilos, testes, docs

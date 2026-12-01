@@ -346,11 +346,18 @@ h1 {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: var(--mx-cor-branco);
-  border: 1px solid var(--mx-cor-borda-tabela);
+  background: var(--mx-vidro-fundo-opaco);
+  border: 1px solid var(--mx-vidro-borda);
   border-radius: var(--mx-medida-canto-cartao);
-  box-shadow: var(--mx-sombra-flutuante);
+  box-shadow: var(--mx-vidro-sombra), 0 0 0 1px var(--mx-vidro-linha);
   overflow: hidden;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .mx-notif-painel {
+    background: var(--mx-vidro-fundo);
+    -webkit-backdrop-filter: blur(var(--mx-vidro-blur)) saturate(1.1);
+    backdrop-filter: blur(var(--mx-vidro-blur)) saturate(1.1);
+  }
 }
 .mx-notif-painel:focus-visible {
   outline: 2px solid var(--mx-cor-azul-noite);
@@ -364,9 +371,9 @@ h1 {
   text-transform: uppercase;
   letter-spacing: var(--mx-letras-caixa-alta);
   margin: 0;
-  padding: 12px 16px;
+  padding: 12px 16px 8px;
   flex: none;
-  border-bottom: 2px solid var(--mx-cor-azul-noite);
+  border-bottom: 1px solid var(--mx-vidro-linha);
 }
 .mx-notif-lista {
   flex: 1 1 auto;
@@ -390,13 +397,12 @@ h1 {
   padding: 12px 16px;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--mx-cor-linha-suave);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
 .mx-notif-item:hover {
-  background: var(--mx-cor-nevoa);
+  background: var(--mx-vidro-hover);
 }
 .mx-notif-item:focus-visible {
   outline: 2px solid var(--mx-cor-azul-noite);
@@ -406,6 +412,10 @@ h1 {
   display: inline-flex;
   flex: none;
   color: var(--mx-cor-azul-noite);
+}
+.mx-notif-icone svg {
+  width: 16px;
+  height: 16px;
 }
 .mx-notif-corpo {
   display: grid;
@@ -424,8 +434,8 @@ h1 {
 }
 .mx-notif-ponto {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--mx-cor-sol-laranja);
 }
@@ -438,7 +448,7 @@ h1 {
 .mx-notif-quando {
   font-family: var(--mx-fonte-texto);
   font-size: var(--mx-tamanho-micro);
-  color: var(--mx-cor-texto-apoio);
+  color: var(--mx-cor-texto-secundario);
   font-variant-numeric: tabular-nums;
 }
 .mx-notif-estado {
@@ -451,11 +461,44 @@ h1 {
 }
 .mx-notif-rodape {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 8px 16px;
   flex: none;
-  border-top: 1px solid var(--mx-cor-borda-cinza);
-  background: var(--mx-cor-branco);
+  border-top: 1px solid var(--mx-vidro-linha);
+  background: transparent;
+}
+.mx-notif-rodape .mx-botao-secundario {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-pequeno);
+  font-weight: var(--mx-peso-rotulo-campo);
+  color: var(--mx-cor-azul-noite);
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 4px;
+  box-sizing: border-box;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-decoration: none;
+  border-radius: var(--mx-medida-canto-controle);
+  cursor: pointer;
+}
+.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+.mx-notif-rodape .mx-botao-secundario:disabled {
+  color: var(--mx-cor-texto-secundario);
+  opacity: 0.7;
+  cursor: default;
+}
+.mx-notif-rodape .mx-botao-secundario:focus-visible {
+  outline: 2px solid var(--mx-cor-azul-noite);
+  outline-offset: 2px;
 }
 .mx-rodape {
   font-family: var(--mx-fonte-texto);
