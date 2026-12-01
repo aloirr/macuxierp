@@ -117,3 +117,4 @@
 2026-12-01 — T-0159 — logo compacto (só o símbolo) na barra do celular, link para o Início, ao lado do ☰; some no desktop e com a gaveta aberta
 2026-12-01 — T-0158 — troca do preco-do-item.ts do shell pelo de @macuxierp/pedido/web e remoção do campo morto itens.rotuloProduto do descritor; lista.ts do shell segue (genérica, sem equivalente no módulo)
 2026-12-01 — T-0159 — Plataforma com um nível só (sai Equipe Macuxi e o suporte a subgrupo); trilha Plataforma › Usuários/Auditoria; testes e prints atualizados
+2026-12-01 — T-0165 — onda C: Plataforma > Usuários e Perfis (matriz, janela, senha temporária), menu pela matriz, 9 testes e typecheck corrigidos, prints 1366/390 em apps/web/prints/T-0165

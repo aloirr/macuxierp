@@ -75,6 +75,13 @@ describe('Plataforma > Usuários para o Analista (só leitura)', () => {
     expect(h).not.toMatch(/<button|<a |\+ Novo|barra-acoes|Somente leitura/);
     expect(h).toContain('Ana Souza');
   });
+  it('a API não manda o perfil ao Analista: sem coluna Perfil e sem travessão no 390 px', () => {
+    const semPerfil = renderToStaticMarkup(
+      <ListaEquipe usuarios={equipe.map(({ perfil: _p, ...r }) => r)} ator={{ id: ANA, perfil: 'consulta_equipe' }} permissoes={permissoesEquipe('consulta_equipe')} />,
+    );
+    expect(colunas(semPerfil)).toEqual(['Nome', 'E-mail', 'Situação']);
+    expect(semPerfil).toMatch(/Ana Souza<small class="equipe-sub"><span class="selo selo-ativo">/);
+  });
   it('estado vazio: só a frase, sem ação', () => {
     const v = renderToStaticMarkup(<ListaEquipe usuarios={[]} ator={{ id: ANA, perfil: 'consulta_equipe' }} permissoes={permissoesEquipe('consulta_equipe')} />);
     expect(v).toContain('Nenhum usuário encontrado.');

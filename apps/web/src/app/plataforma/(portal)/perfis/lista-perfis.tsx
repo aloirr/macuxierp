@@ -34,12 +34,12 @@ export function ListaPerfis({ perfis, quantos, aviso = null }: { perfis: PerfilP
       <div className="titulo-lista">
         <h1>Perfis</h1>
       </div>
+      <ResultadoAcao resultado={resultado} chave={chave} />
       <div className="cartao-tabela">
         <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor tabela-perfis acoes-direita">
           <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.perfil} textoVazio="Nenhum perfil." legenda="Perfis da plataforma" />
         </div>
       </div>
-      <ResultadoAcao resultado={resultado} chave={chave} />
     </>
   );
 }

@@ -55,6 +55,9 @@ export function ListaEquipe({
     });
   };
 
+  // o Master primeiro (a simulação), depois por nome
+  const ordenados = [...usuarios].sort((a, b) => Number(ehMaster(b)) - Number(ehMaster(a)) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const comPerfil = usuarios.some((u) => u.perfil !== undefined);
   const alguma = permissoes.editar || permissoes.situacao || permissoes.senha;
   const podeAgir = (u: UsuarioEquipe): boolean =>
     !ehMaster(u) && ator.perfil !== undefined && u.perfil !== undefined && podeAgirSobrePlataforma({ id: ator.id, perfil: ator.perfil }, { id: u.id, perfil: u.perfil }, 'editar').ok;
@@ -74,12 +77,12 @@ export function ListaEquipe({
       celula: (u) => (
         <>
           {u.nome}
-          <small className="equipe-sub">{rotuloPerfilEquipe(u.perfil)} {selo(u)}</small>
+          <small className="equipe-sub">{u.perfil !== undefined && `${rotuloPerfilEquipe(u.perfil)} `}{selo(u)}</small>
         </>
       ),
     },
     { id: 'email', titulo: 'E-mail', celula: (u) => u.email ?? '—' },
-    { id: 'perfil', titulo: 'Perfil', celula: (u) => rotuloPerfilEquipe(u.perfil) },
+    ...(comPerfil ? [{ id: 'perfil', titulo: 'Perfil', celula: (u: UsuarioEquipe) => rotuloPerfilEquipe(u.perfil) }] : []), // a API só manda o perfil a quem gere
     { id: 'situacao', titulo: 'Situação', celula: selo },
     ...(alguma ? [{
       id: 'acoes',
@@ -101,12 +104,12 @@ export function ListaEquipe({
       <div className="titulo-lista">
         <h1>Usuários</h1>
       </div>
+      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       <div className="cartao-tabela">
-        <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor tabela-equipe acoes-direita">
-          <TabelaDensa colunas={colunas} linhas={usuarios} chaveLinha={(u) => u.id} textoVazio="Nenhum usuário encontrado." legenda="Equipe da Macuxi" />
+        <div className={`tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-equipe${alguma ? ' acoes-direita cabeca-acoes-so-leitor' : ''}`}>
+          <TabelaDensa colunas={colunas} linhas={ordenados} chaveLinha={(u) => u.id} textoVazio="Nenhum usuário encontrado." legenda="Equipe da Macuxi" />
         </div>
       </div>
-      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       {permissoes.criar && (
         <div className="barra-acoes barra-rodape-lista">
           <Link className="mx-botao" href={ROTA_NOVO_USUARIO}>{ROTULO_NOVO}</Link>
