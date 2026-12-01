@@ -1,5 +1,5 @@
 /** Plugin "Zerar pedidos não faturados" (RN-CAD-10, T-0093) com tx e porta do faturamento falsas. */
-import { ErroApi, MENSAGEM_FRASE_ZERAR, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { ErroApi, FRASE_ZERAR_DADOS, MENSAGEM_FRASE_ZERAR, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { CAMINHOS_ZERAR_PEDIDOS, ZeragemPedidosResposta } from '../contracts';
 import type { AposZerarPedidos } from './apos-zerar';
@@ -63,7 +63,7 @@ describe('plugin de plataforma "Zerar pedidos não faturados" (RN-CAD-10)', () =
 
   it('RN-CAD-10: o zerar manda ao banco só os ids sem nota e sem título e devolve as contagens do banco', async () => {
     const m = montar();
-    const r = ZeragemPedidosResposta.parse((await m.chamar(C.zerar, { frase: 'Autorizo zerar os dados.' })).corpo);
+    const r = ZeragemPedidosResposta.parse((await m.chamar(C.zerar, { frase: `${FRASE_ZERAR_DADOS.toLowerCase()}.` })).corpo);
     const efeito = m.chamadas.find((c) => c.sql.includes('portal_zerar'))!;
     expect(efeito.p).toEqual([TENANT, JSON.stringify({ apagar: ['p-livre', 'p-fdv'] }), 'req-1']);
     expect(r.simulado).toBe(false);
@@ -72,14 +72,14 @@ describe('plugin de plataforma "Zerar pedidos não faturados" (RN-CAD-10)', () =
 
   it('RN-CAD-10: a auditoria é só da função do banco (a rota não audita) e a resposta não traz dado do pedido', async () => {
     const m = montar();
-    const { corpo } = await m.chamar(C.zerar, { frase: 'autorizo zerar os dados' });
+    const { corpo } = await m.chamar(C.zerar, { frase: FRASE_ZERAR_DADOS });
     expect(m.auditorias).toEqual([]);
     expect(JSON.stringify(corpo)).not.toMatch(/p-livre|p-fdv|p-nota/);
   });
 
   it('RN-CAD-10: sem pedido a apagar, o zerar não chama o banco', async () => {
     const m = montar([{ id: 'p-nota', status: 'aprovado', origem: 'bko' }]);
-    const r = ZeragemPedidosResposta.parse((await m.chamar(C.zerar, { frase: 'autorizo zerar os dados' })).corpo);
+    const r = ZeragemPedidosResposta.parse((await m.chamar(C.zerar, { frase: FRASE_ZERAR_DADOS })).corpo);
     expect(m.chamadas.some((c) => c.sql.includes('portal_zerar'))).toBe(false);
     expect(r.apagados).toEqual([]);
     expect(r.mantidos).toEqual([{ motivo: 'nota', quantidade: 1 }]);
@@ -93,7 +93,7 @@ describe('plugin de plataforma "Zerar pedidos não faturados" (RN-CAD-10)', () =
 
   it('RN-CAD-10 (T-0093): frase errada é 422 de regra, sem tocar o banco', async () => {
     const m = montar();
-    for (const frase of ['', 'autorizo zerar', 'AM2808']) {
+    for (const frase of ['', 'zera', 'AM2808', 'autorizo zerar os dados']) {
       const e = await m.chamar(C.zerar, { frase }).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(ErroApi);
       expect(corpoErroApi(e as ErroApi)).toEqual({ codigo: 'RN-CAD-10', mensagem: MENSAGEM_FRASE_ZERAR, detalhes: { codigo: 'frase_nao_confere' } });
