@@ -18,18 +18,20 @@ const html = (m: EuResposta['modulos'], r: string, perfil: Perfil = 'administrad
 const abertos = (h: string) => [...h.matchAll(/aria-expanded="true"[^>]*><span>([^<]+)</g)].map((x) => x[1]);
 
 describe('T-0152: menu lateral único (SIM-MENU)', () => {
-  it('administrador com tudo licenciado: negócio, Empresa, Parâmetros e Acesso, nessa ordem; nenhum item solto', () => {
+  it('administrador com tudo licenciado: grupos em ordem alfabética (TST-0013); nenhum item solto', () => {
     const g = gruposDe(TODOS);
-    expect(g.map((x) => x.nome)).toEqual(['Cadastros', 'Vendas', 'Faturamento', 'Empresa', 'Parâmetros', 'Acesso']);
+    expect(g.map((x) => x.nome)).toEqual(['Acesso', 'Cadastros', 'Empresa', 'Faturamento', 'Parâmetros', 'Vendas']);
     expect(g.find((x) => x.nome === 'Empresa')?.itens).toEqual([
       { rotulo: 'Dados cadastrais', href: '/empresa/dados-cadastrais' },
-      { rotulo: 'Licenças', href: '/empresa/licencas' },
       { rotulo: 'Integração', href: '/empresa/integracao' },
+      { rotulo: 'Licenças', href: '/empresa/licencas' },
     ]);
-    expect(g.find((x) => x.nome === 'Parâmetros')?.itens.map((i) => i.rotulo)).toEqual(['Geral', 'Vendas e pedido', 'Faturamento e NF-e', 'Fiscal', 'Integração', 'Cadastros', 'Carteira']);
+    expect(g.find((x) => x.nome === 'Parâmetros')?.itens.map((i) => i.rotulo)).toEqual(['Cadastros', 'Carteira', 'Códigos fiscais', 'Faturamento e NF-e', 'Fiscal', 'Geral', 'Integração', 'Vendas e pedido']);
+    expect(g.find((x) => x.nome === 'Parâmetros')?.itens.find((i) => i.rotulo === 'Códigos fiscais')?.href).toBe('/parametros/codigos-fiscais');
+    expect(g.find((x) => x.nome === 'Cadastros')?.itens.map((i) => i.rotulo)).not.toContain('Tabelas oficiais');
     expect(g.find((x) => x.nome === 'Acesso')?.itens).toEqual([
-      { rotulo: 'Usuários', href: '/acesso/usuarios' },
       { rotulo: 'Auditoria', href: '/acesso/auditoria' },
+      { rotulo: 'Usuários', href: '/acesso/usuarios' },
     ]);
     expect(g.find((x) => x.nome === 'Faturamento')?.itens.map((i) => i.rotulo)).toContain('Regras fiscais');
     const h = html(TODOS, '/');
@@ -60,7 +62,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
   it('Plataforma (acesso_config): o grupo sai do agruparMenu, mas o NavLateral o desenha uma vez só, com botões (POST) em vez de links', () => {
     rota = '/';
     const grupos = agruparMenu(montarMenu(TODOS, MANIFESTOS, 'administrador'), 'administrador', undefined, true);
-    expect(grupos.at(-1)?.nome).toBe('Plataforma');
+    expect(grupos.map((g) => g.nome)).toContain('Plataforma');
     const h = renderToStaticMarkup(<NavLateral grupos={grupos} acessoConfig />);
     expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
     expect(h).not.toContain('href="/plataforma');
@@ -76,12 +78,13 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h).toContain('Notas fiscais');
     expect(h).toContain('Faturamento e NF-e');
   });
-  it('o perfil só vê o que pode: Parâmetros só do administrador; Acesso e Empresa pelas permissões da página', () => {
+  it('o perfil só vê o que pode: Parâmetros só do administrador (menos Códigos fiscais); Acesso e Empresa pelas permissões da página', () => {
     const faturista = gruposDe(TODOS, 'faturista');
-    expect(faturista.map((x) => x.nome)).not.toContain('Parâmetros');
+    // TST-0014: Códigos fiscais é o único item de Parâmetros fora do administrador (quem vê o cadastros: `cadastros.ver`).
+    expect(faturista.find((x) => x.nome === 'Parâmetros')?.itens.map((i) => i.rotulo)).toEqual(['Códigos fiscais']);
     expect(faturista.map((x) => x.nome)).not.toContain('Acesso');
     // Licenças vale para todo perfil.
     expect(faturista.find((x) => x.nome === 'Empresa')?.itens.map((i) => i.rotulo)).toContain('Licenças');
-    expect(gruposDe(TODOS, 'vendedor').map((x) => x.nome)).not.toContain('Parâmetros');
+    expect(gruposDe(TODOS, 'vendedor').find((x) => x.nome === 'Parâmetros')?.itens.map((i) => i.rotulo)).toEqual(['Códigos fiscais']);
   });
 });

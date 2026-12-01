@@ -49,31 +49,32 @@ export function linhaBaseFdv(c: CadastroFdvBase, fuso: string, acao: (a: AcaoSug
 }
 
 /**
- * `falhaSobreNome`: no BKO e no /config, em tela estreita (CSS) a falha sobe para uma linha sob o nome e a coluna Falha some.
- * `envioSobreNome` (/config, #840): o último envio também sobe para sob o nome e a coluna dele some.
+ * Colunas da tabela "Situação do envio por cadastro" (TST-0011, "Separe a entidade da descricao do erro ou da acao"): Cadastro | Situação | Último envio |
+ * Falha | Ação sugerida, cada uma na sua; a coluna Log vem da tela. O motivo nunca mais sobe para sob o nome do cadastro.
+ * `envioSobreNome` (/config, #840): o último envio sobe para sob o nome e a coluna dele some.
  */
-export function colunasStatusFdv<T extends LinhaBaseFdv>(opcoes: { falhaSobreNome?: boolean; envioSobreNome?: boolean; semColunaFalha?: boolean } = {}): ColunaTabela<T>[] {
+export function colunasStatusFdv<T extends LinhaBaseFdv>(opcoes: { envioSobreNome?: boolean; semColunaFalha?: boolean } = {}): ColunaTabela<T>[] {
   const colunas: ColunaTabela<T>[] = [
     {
       id: 'rotulo',
       titulo: 'Cadastro',
       celula: (l) => {
         const envio = opcoes.envioSobreNome && l.ultimoEnvio !== '—' ? createElement('span', { className: 'envio-sob-nome' }, `Último envio: ${l.ultimoEnvio}`) : null;
-        const falha = opcoes.falhaSobreNome && l.falha ? createElement('span', { className: 'falha-sob-nome' }, `${l.falha.motivo} ${l.falha.acao}`.trim(), elementoProximaTentativa(l.proximaTentativa)) : null;
-        return envio || falha ? createElement('span', null, l.rotulo, envio, falha) : l.rotulo;
+        return envio ? createElement('span', null, l.rotulo, envio) : l.rotulo;
       },
     },
     { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => createElement('span', { className: l.ligada ? 'selo selo-ativo' : 'selo selo-inativo' }, l.ligada ? 'Ligado' : 'Desligado') },
     { id: 'ultimoEnvio', titulo: 'Último envio', tipo: 'data', celula: (l) => l.ultimoEnvio },
   ];
-  // T-0131: o /config não repete o erro na tabela da ligação (ele fica em "Envios ao Macuxi FDV"); o BKO mantém a coluna
+  // T-0131: o /config não repete o erro na tabela da ligação (ele fica em "Envios ao Macuxi FDV"); o BKO mantém as colunas Falha e Ação sugerida
   return opcoes.semColunaFalha ? colunas : [
     ...colunas,
     {
       id: 'falha',
-      titulo: 'Com erro',
-      celula: (l) => (l.falha ? createElement('span', null, l.falha.acao ? `${l.falha.motivo} ` : l.falha.motivo, l.falha.acao ? createElement('span', { className: 'apoio' }, l.falha.acao) : null, elementoProximaTentativa(l.proximaTentativa)) : createElement('span', { className: 'apoio' }, '—')),
+      titulo: 'Falha',
+      celula: (l) => (l.falha ? createElement('span', null, l.falha.motivo, elementoProximaTentativa(l.proximaTentativa)) : createElement('span', { className: 'apoio' }, '—')),
     },
+    { id: 'acao', titulo: 'Ação sugerida', celula: (l) => (l.falha?.acao ? l.falha.acao : createElement('span', { className: 'apoio' }, '—')) },
   ];
 }
 

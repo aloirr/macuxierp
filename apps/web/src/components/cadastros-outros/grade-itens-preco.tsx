@@ -2,16 +2,18 @@
 /**
  * Grade editável dos itens da tabela de preço (T-0123, lote C). Cada linha é filial, produto, preço em reais e desconto máximo em %; o botão
  * Salvar envia só as linhas novas ou alteradas num `PUT` em lote (idempotente) e o erro volta à linha certa. Regras (RN-CAD-06) e corpo vêm do módulo,
- * por `lib/telas/cadastros-outros/itens-preco.ts`; a API revalida. Botões só na barra do rodapé da página (regra 12).
+ * por `lib/telas/cadastros-outros/itens-preco.ts`; a API revalida. Duas barras (regra 12): a dos itens (Adicionar linha e Salvar itens) no rodapé deste bloco; a da página (Salvar e Cancelar do cabeçalho) fica no rodapé da página.
  */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
+import { MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { apiItensPreco } from '@macuxierp/cadastros/web';
-import type { Opcao } from '@/lib/descritor/fontes';
+import type { Opcao, PartesDoRegistro } from '@/lib/descritor/fontes';
 import { rotuloDoValor, mapaDeOpcoes } from '@/lib/descritor/busca';
+import { mapaDePartes } from '@/lib/descritor/lista';
+import { BotoesDoBloco } from '@/components/descritor/rodape-da-pagina';
 import { SeletorBusca } from '@/components/descritor/seletor-busca';
 import './grade-itens-preco.css';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
@@ -29,8 +31,8 @@ const FONTE_PRODUTOS = '/v1/cadastros/produtos';
  * `filiais`: lista curta mais as filiais das linhas. `produtos`: só os produtos das linhas da página (por id, T-0150), nunca a lista inteira:
  * a escolha de outro produto é por busca. `falhou`: a consulta por id falhou, então a linha diz que não carregou em vez de "removido".
  */
-export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou = { filiais: false, produtos: false }, perfil, voltar, proxima, rota }: {
-  tabelaId: string; iniciais: readonly LinhaPreco[]; filiais: readonly Opcao[]; produtos: readonly Opcao[]; falhou?: { filiais: boolean; produtos: boolean }; perfil: Perfil; voltar: string; proxima: string | null; rota: string;
+export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou = { filiais: false, produtos: false }, perfil, proxima, rota }: {
+  tabelaId: string; iniciais: readonly LinhaPreco[]; filiais: readonly Opcao[]; produtos: readonly Opcao[]; falhou?: { filiais: boolean; produtos: boolean }; perfil: Perfil; proxima: string | null; rota: string;
 }) {
   const router = useRouter();
   const [linhas, setLinhas] = useState<LinhaPreco[]>([...iniciais]);
@@ -42,6 +44,8 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
   const contador = useRef(0);
   // Rótulos dos produtos conhecidos: os da página e os que a pessoa escolhe na busca (a linha nova mostra o nome logo depois de escolher).
   const [rotulosProduto, setRotulosProduto] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes(produtos));
+  // Código e descrição do produto em colunas próprias (T-0157): as partes dos produtos da página e dos escolhidos na busca.
+  const [partesProduto, setPartesProduto] = useState<ReadonlyMap<string, PartesDoRegistro>>(() => mapaDePartes(produtos));
   const rotulosFilial = mapaDeOpcoes(filiais);
 
   const trocar = (k: string, campo: Campo, v: string) => setLinhas((ls) => ls.map((l) => (l.chave === k ? { ...l, [campo]: v } : l)));
@@ -93,8 +97,12 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
     <div className="grade-preco-produto">
       <SeletorBusca
         fonte={FONTE_PRODUTOS} rotulo={`Produto, linha ${linhas.indexOf(l) + 1}`} valor={l.produto_id}
-        rotuloDoValor={rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos)}
-        aoEscolher={(v, r) => { if (v !== '') setRotulosProduto((m) => new Map(m).set(v, r)); trocar(l.chave, 'produto_id', v); }}
+        rotuloDoValor={partesProduto.get(l.produto_id)?.nome || rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos)}
+        textoEscolhido={(o) => o.partes?.nome || o.rotulo}
+        aoEscolher={(v, r, o) => {
+          if (v !== '') { setRotulosProduto((m) => new Map(m).set(v, r)); if (o?.partes) setPartesProduto((m) => new Map(m).set(v, o.partes as PartesDoRegistro)); }
+          trocar(l.chave, 'produto_id', v);
+        }}
         invalido={Boolean(celulaErro(l, 'produto_id'))}
       />
       {erroDe(l, 'produto_id')}
@@ -102,30 +110,36 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
   );
   const colunas: ColunaTabela<LinhaPreco>[] = [
     { id: 'filial_id', titulo: 'Filial', celula: seletorFilial },
+    { id: 'produto_codigo', titulo: 'Código', celula: (l) => <span className="sem-quebra">{partesProduto.get(l.produto_id)?.codigo ?? ''}</span> },
     { id: 'produto_id', titulo: 'Produto', celula: seletorProduto },
     { id: 'preco_centavos', titulo: 'Preço (R$)', tipo: 'numero', celula: (l) => campo(l, 'preco_centavos', 'Preço em reais', { inputMode: 'decimal' }) },
     { id: 'desconto_maximo_bp', titulo: 'Desconto máximo (%)', tipo: 'numero', celula: (l) => campo(l, 'desconto_maximo_bp', 'Desconto máximo em porcentagem', { inputMode: 'decimal' }) },
     {
-      id: 'situacao', titulo: 'Linha', celula: (l) => (
-        <>
-          {celulaErro(l, 'linha') && <span className="erro-campo">{celulaErro(l, 'linha')}</span>}
-          {l.chave.startsWith('nova-') ? <button type="button" className="link-nome" onClick={() => descartarNova(l.chave)}>Descartar</button> : null}
-        </>
-      ),
+      id: 'situacao', titulo: 'Ações', celula: (l) => {
+        const nova = l.chave.startsWith('nova-');
+        return (
+          <>
+            {celulaErro(l, 'linha') && <span className="erro-campo">{celulaErro(l, 'linha')}</span>}
+            <MenuAcoes rotuloLinha={`linha ${linhas.indexOf(l) + 1}`} acoes={[{ chave: 'remover', rotulo: 'Remover linha', perigo: true, aoAcionar: () => descartarNova(l.chave), desabilitado: nova ? false : 'Item já salvo: a remoção não é feita aqui.' }]} />
+          </>
+        );
+      },
     },
   ];
 
   return (
     <section>
-      <div className="cartao-tabela tabela-rolavel">
+      <div className="cartao-tabela">
+        <div className="tabela-rolavel com-acoes grade-preco" data-codigo-col="2">
         <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.chave} textoVazio="Nenhum item de preço nesta tabela. Use Adicionar linha." />
+        </div>
       </div>
-      <div className="barra-acoes barra-rodape-lista">
-        <button type="button" className="mx-botao" onClick={() => void salvar()} disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar itens'}</button>
+      {/* Barra do bloco de itens, no rodapé do bloco (própria); a do cabeçalho vai ao rodapé da página. */}
+      <BotoesDoBloco classe="barra-acoes" propria>
         <button type="button" className="mx-botao-secundario" onClick={nova} disabled={ocupado}>Adicionar linha</button>
-        <Link className="mx-botao-secundario" href={voltar}>Voltar à tabela</Link>
+        <button type="button" className="mx-botao" onClick={() => void salvar()} disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar itens'}</button>
         {proxima && <Link className="mx-botao-secundario" href={proxima}>Próxima página</Link>}
-      </div>
+      </BotoesDoBloco>
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     </section>
   );

@@ -3,10 +3,11 @@ import type { GrupoMenu, ItemMenu } from './menu';
 import { PAGINAS_REGISTRADAS, paginaDaRota, paginaVisivel, type PaginaRegistrada } from './paginas';
 import { PERFIL_DOS_PARAMETROS, SECOES_PARAMETROS, rotaParametros } from './parametros';
 import { CHAVES_DESTINO_PLATAFORMA, DESTINOS_PLATAFORMA } from './plataforma-menu';
+import { compararTexto, ordenarPorRotulo } from './ordem';
 import { ROTA_LICENCAS, paraPublica } from './rotas-bko';
 
 /**
- * Grupos do menu lateral único do BKO (T-0152, SIM-MENU aprovada), na ordem de exibição: os de negócio, depois Empresa, Parâmetros e Acesso.
+ * Grupos do menu lateral único do BKO (T-0152, SIM-MENU aprovada), em ordem alfabética (pt-BR, TST-0013); o "Início" fica fixo acima deles.
  * "Plataforma" (só o time Macuxi, `acesso_config`) vem por último e só quando o `agruparMenu` recebe `acessoConfig`: o NavLateral
  * desenha os itens dela como botões (POST), e a trilha lê o mesmo grupo (Plataforma › item). O grupo "Conta" e o item "Configuração" saíram.
  */
@@ -33,6 +34,13 @@ export const GRUPO_DO_MODULO: Partial<Record<ModuloId, GrupoMenuId>> = {
   faturamento: 'faturamento',
   fiscal: 'faturamento',
 };
+
+/**
+ * Códigos fiscais (TST-0014): a página "Tabelas oficiais" do módulo cadastros (NCM, CEST, CFOP e IBGE, só leitura) vive em Parâmetros, com o nome novo.
+ * O manifesto ainda traz o rótulo antigo; o shell troca o nome e o grupo aqui. Aparece para todo perfil que vê o item (`cadastros.ver`).
+ */
+export const ROTULO_OFICIAIS_DO_MODULO = 'Tabelas oficiais';
+export const ROTULO_CODIGOS_FISCAIS = 'Códigos fiscais';
 
 /** Itens de Empresa e Acesso que vêm de uma página de módulo: aparecem se o módulo está no menu (licença e perfil) e o perfil vê a página. */
 const ITENS_DE_CONTA: readonly { rotulo: string; modulo: ModuloId; rota: string }[] = [
@@ -70,7 +78,15 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
   };
   for (const g of menu) {
     const grupo = GRUPO_DO_MODULO[g.modulo];
-    if (grupo) itens[grupo].push(...g.itens.map((i) => ({ rotulo: i.rotulo, href: paraPublica(i.href) })));
+    if (!grupo) continue;
+    for (const i of g.itens) {
+      const publico = { rotulo: i.rotulo, href: paraPublica(i.href) };
+      if (g.modulo === 'cadastros' && i.rotulo === ROTULO_OFICIAIS_DO_MODULO) itens.parametros.push({ ...publico, rotulo: ROTULO_CODIGOS_FISCAIS });
+      else itens[grupo].push(publico);
+    }
   }
-  return GRUPOS_MENU.map((id) => ({ id, nome: NOMES_GRUPOS_MENU[id], itens: itens[id] })).filter((g) => g.itens.length > 0);
+  // TST-0013: grupos e itens em ordem alfabética (pt-BR); o "Início" é fixo no topo e fica fora dos grupos.
+  return GRUPOS_MENU.map((id) => ({ id, nome: NOMES_GRUPOS_MENU[id], itens: ordenarPorRotulo(itens[id]) }))
+    .filter((g) => g.itens.length > 0)
+    .sort((a, b) => compararTexto(a.nome, b.nome));
 }
