@@ -46,6 +46,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
+        <LogoInicio compacto />
         {plataforma && <SeloPlataforma />}
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso={eu.empresa.fuso} />
@@ -75,6 +76,7 @@ function CascaSoPlataforma({ children, nome, filtro }: { children: ReactNode; no
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
+        <LogoInicio compacto />
         <SeloPlataforma />
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso="America/Manaus" />
