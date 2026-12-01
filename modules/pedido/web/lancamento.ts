@@ -92,7 +92,12 @@ export interface LinhaDoResumo {
 }
 
 /** Pontos-base com sinal e o "%": 200 → "+2,00%". */
-export const textoFinanceiro = (bp: number): string => (bp === 0 ? VAZIO : `${bp > 0 ? '+' : ''}${formatarValorCentavos(bp)}%`);
+export const textoFinanceiro = (bp: number, centavos?: number): string => {
+  if (bp === 0) return VAZIO;
+  const pct = `${bp > 0 ? '+' : ''}${formatarValorCentavos(bp)}%`;
+  if (centavos === undefined) return pct;
+  return `${pct} · ${centavos < 0 ? '−' : '+'}${reais(Math.abs(centavos))}`;
+};
 
 /** valor × bp ÷ divisor (10 000 por padrão), meio para cima, como o domain (Manual da NF-e). */
 const sobre = (valor: number, bp: number, divisor = 10_000): number => Number(dividirArredondando(BigInt(valor) * BigInt(bp), BigInt(divisor)));
@@ -103,18 +108,22 @@ function comPercentual(rotulo: string, valor: number, base: number): string {
   return `${rotulo} (${formatarValorCentavos(sobre(valor, 10_000, base))}%)`;
 }
 
+/** produto_id → preço VIGENTE da tabela (centavos); produto ausente = sem tabela, Financeiro 0 (RN-PED-10). */
+export type PrecosVigentes = Readonly<Record<string, number>>;
+
 /** Linhas do Resumo, sempre calculadas pelo domain (`calcularAjustePedido`): Itens − Desconto + Acréscimo = TOTAL; o financeiro é só informativo. */
-export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: AjusteTexto, financeiroBp: number): { linhas: LinhaDoResumo[]; totalCentavos: number; erro: string | null } {
+export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: AjusteTexto, financeiroBp: number, precosVigentes: PrecosVigentes = {}): { linhas: LinhaDoResumo[]; totalCentavos: number; erro: string | null } {
   const subtotal = totalDoFormulario(itens).centavos;
   const lido = ajusteDoTexto(ajuste);
   const cab = lido.ok ? lido.ajuste : AJUSTE_ZERO;
   const calculo = calcularAjustePedido(
-    itensValidosDoFormulario(itens).map((i, n) => ({ ...i, sequencia: n + 1, preco_tabela_centavos: null })),
+    itens.flatMap((l) => itensValidosDoFormulario([l]).map((i) => ({ ...i, preco_tabela_centavos: precosVigentes[l.produto_id] ?? null }))).map((i, n) => ({ ...i, sequencia: n + 1 })),
     { ...cab, financeiro_pct_bp: 0 },
   );
   const erro = !lido.ok ? 'Confira o desconto e o acréscimo.' : calculo.ok ? null : (calculo.violacoes[0]?.mensagem ?? 'Ajuste incoerente.');
   const desconto = calculo.ok ? calculo.total.desconto_cabecalho_centavos : 0;
   const acrescimo = calculo.ok ? calculo.total.acrescimo_cabecalho_centavos : 0;
+  const financeiro = calculo.ok ? calculo.total.financeiro_info_centavos : 0;
   const total = calculo.ok && !erro ? calculo.total.total_centavos : subtotal;
   return {
     erro,
@@ -123,7 +132,7 @@ export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: Aj
       { rotulo: 'Itens', valor: reais(subtotal), tipo: 'normal' },
       { rotulo: comPercentual('Desconto', desconto, subtotal), valor: desconto > 0 ? `−\u00a0${reais(desconto)}` : reais(0), tipo: 'normal' },
       { rotulo: comPercentual('Acréscimo', acrescimo, subtotal), valor: reais(acrescimo), tipo: 'normal' },
-      { rotulo: 'Financeiro', valor: textoFinanceiro(financeiroBp), tipo: 'informativo' },
+      { rotulo: 'Financeiro', valor: textoFinanceiro(financeiroBp, financeiro), tipo: 'informativo' },
       { rotulo: 'Total', valor: reais(total), tipo: 'total' },
     ],
   };

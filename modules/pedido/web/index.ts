@@ -15,7 +15,7 @@ export { ROTULO_STATUS } from './paginas';
 export { PAINEIS_PARAMETROS_PEDIDO } from './parametros';
 export { VAZIO, ordenarPorRotulo, textoNumero } from './numeros';
 export { COLUNAS_LISTA, FILTROS_LISTA, TEXTO_SELO_DIVERGENCIA, linhaDaLista, type ColunaDaLista, type FiltroDaLista, type LinhaDaLista, type ReferenciasLista } from './lista-tela';
-export { AJUSTE_VAZIO, CAMPOS_AJUSTE, OPCOES_FRETE, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo, textoFinanceiro, type AjusteEntrada, type AjusteTexto, type CampoAjuste, type ComplementoDoLancamento, type LinhaDoResumo } from './lancamento';
+export { AJUSTE_VAZIO, CAMPOS_AJUSTE, OPCOES_FRETE, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo, textoFinanceiro, type AjusteEntrada, type AjusteTexto, type CampoAjuste, type ComplementoDoLancamento, type LinhaDoResumo, type PrecosVigentes } from './lancamento';
 export { dadosDoDetalhe, resumoDoDetalhe, type DadoDoDetalhe, type ReferenciasDetalhe, type ResumoDoDetalhe } from './detalhe-tela';
 export { precoBase } from '../domain/ajuste';
 export { itensParaEnvio, precoDoItem, type ItemDoPreco } from './preco-do-item';
