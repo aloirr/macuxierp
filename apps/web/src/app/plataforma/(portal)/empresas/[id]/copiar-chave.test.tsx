@@ -31,7 +31,7 @@ describe('Copiar chave nas telas do /config (T-0143)', () => {
     expect(h).toContain('>Copiar</button>');
     expect(h).not.toContain('<dt>Chave</dt>');
     expect(h).not.toContain('role="dialog"');
-    // uma barra de botões só no rodapé do bloco (Trocar e Revogar), regra 12
+    // uma barra de botões só no rodapé do bloco (Trocar chave), regra 12
     expect(h.match(/barra-bloco/g)).toHaveLength(1);
     expect(h).toContain('>Trocar chave</button>');
   });

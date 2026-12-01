@@ -12,8 +12,6 @@ const basePedidos = (empresaId: string) => `/plataforma/empresas/${encodeURIComp
 type Mantido = ZeragemPedidosResposta['mantidos'][number];
 const MOTIVO: Record<(typeof MOTIVOS_MANTER_PEDIDO)[number], string> = { nota: 'com nota', titulo: 'com título' };
 
-const FRASE_PREVIA_PEDIDOS = 'Pedidos faturados e notas não são apagados.';
-
 /** "Mantidos: 5" (a soma) e uma linha por motivo: "3 pedidos com nota." Sem mantidos = null. */
 export const textosMantidosPedidos = (mantidos: readonly Mantido[]) =>
   textosMantidosCom(mantidos, (m) => `${plural(m.quantidade, 'pedido', 'pedidos')} ${MOTIVO[m.motivo]}.`);
@@ -24,15 +22,16 @@ const qtdPedidos = (r: ZeragemPedidosResposta): number => r.apagados.find((a) =>
 /** Prévia sem nenhum pedido a apagar: não há o que confirmar. */
 export const semPedidoParaApagar = (r: ZeragemPedidosResposta): boolean => qtdPedidos(r) === 0;
 
-/** "Vai apagar N pedidos." e, quando há do FDV, quantos só voltam pelo reenvio feito no FDV (RN-PED-01). */
+/** Uma frase do que apaga (padrão do Zerar limpo): "Apaga 7 pedidos não faturados." Sem pedido, diz isso uma vez só. */
 export function textoApagarPedidos(r: ZeragemPedidosResposta): string {
   const n = qtdPedidos(r);
-  if (n === 0) return 'Não há pedidos não faturados para apagar.';
-  const f = r.apagados_fdv;
-  const fdv = f > 0 ? ` ${f} ${f === 1 ? 'veio do Macuxi FDV e só volta' : 'vieram do Macuxi FDV e só voltam'} se o FDV reenviar.` : '';
-  // RD-2332: com "Mantidos: N" na tela a frase dos faturados é redundante.
-  const faturados = somaMantidos(r.mantidos) === 0 ? ` ${FRASE_PREVIA_PEDIDOS}` : '';
-  return `Vai apagar ${plural(n, 'pedido', 'pedidos')}.${fdv}${faturados}`;
+  return n === 0 ? 'Não há pedidos não faturados para apagar.' : `Apaga ${plural(n, 'pedido não faturado', 'pedidos não faturados')} no ERP.`;
+}
+
+/** A única linha de exceção: "Mantidos: 4. 3 pedidos com nota. 1 pedido com título."; nada, sem mantidos. */
+export function linhaDeExcecaoPedidos(r: ZeragemPedidosResposta): string | null {
+  const m = textosMantidosPedidos(r.mantidos);
+  return m ? `${m.total}. ${m.detalhes.join(' ')}` : null;
 }
 
 export type ResultadoZerarPedidos = { apagados: number; mantidos: number };

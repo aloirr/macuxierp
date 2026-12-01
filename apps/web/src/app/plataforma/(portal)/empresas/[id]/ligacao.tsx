@@ -22,6 +22,7 @@ export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [], a
     <>
       <div className={aoLado ? 'ficha-linha' : undefined}>
       <dl className="ficha" aria-label={rotulo}>
+        {ficha.nome && <div><dt>Nome</dt><dd>{ficha.nome}</dd></div>}
         <div><dt>Código</dt><dd className="sem-quebra">{ficha.codigo}</dd></div>
         {ficha.ambiente && <div><dt>Ambiente</dt><dd>{ficha.ambiente}</dd></div>}
         {ficha.ligadoA && <div><dt>Ligado a</dt><dd>{ficha.ligadoA}</dd></div>}

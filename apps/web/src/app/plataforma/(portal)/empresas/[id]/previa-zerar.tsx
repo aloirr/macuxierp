@@ -34,13 +34,3 @@ export function usePreviaZerar<T>(pedir: (sinal: AbortSignal) => Promise<Retorno
 
   return { previa, carregando, erroPrevia, recontar: () => setRecontar((n) => n + 1) };
 }
-
-/** "Mantidos: N" e, abaixo, uma linha por motivo (o que `textosMantidos*` devolve). */
-export function ListaMantidos({ total, detalhes }: { total: string; detalhes: readonly string[] }) {
-  return (
-    <div>
-      <p>{total}</p>
-      <ul className="lista-simples apoio">{detalhes.map((t) => <li key={t}>{t}</li>)}</ul>
-    </div>
-  );
-}

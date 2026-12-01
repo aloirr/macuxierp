@@ -101,14 +101,6 @@ export const errosNaoListados = (log: Pick<LogCadastroFdvPlataforma, 'erros' | '
 /** O cadastro do Zerar da linha (forma e prazo zeram `condicao_pagamento`; cliente e endereço, `cliente`). */
 export const cadastroDoZerar = (e: EntidadeEnvioFdv) => CADASTRO_ZERAR_POR_ENTIDADE_FDV[e];
 
-const JUNTOS: Partial<Record<EntidadeEnvioFdv, string>> = {
-  forma_pagamento: 'Zera também as condições de pagamento.',
-  prazo_pagamento: 'Zera também as formas de pagamento.',
-  cliente: 'Zera também os endereços e os contatos.',
-  cliente_endereco: 'Zera também os clientes e os contatos.',
-};
-export const textoZerarJuntos = (e: EntidadeEnvioFdv): string | null => JUNTOS[e] ?? null;
-
 /** "Produtos: 12, Clientes: 3". Sem nada a inativar, nada aparece. */
 export function textoInativacaoFdv(i: InativacaoZerarFdv | undefined): string | null {
   if (!i || i.length === 0) return null;

@@ -6,7 +6,6 @@ import { ROTULO_AMBIENTE, ROTULO_ENTIDADE } from '@macuxierp/integracao-fdv/web'
 import type { AcaoMenu, MenuAcoesProps } from '@macuxierp/ui';
 import { CADASTROS_CARGA_PORTAL, ConfigurarIntegracaoPlataformaEntrada, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV, MOTIVOS_PAUSA_FDV, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
 import { acaoNoPortal } from '../integracao-fdv-textos';
-import { ROTULOS_FDV } from './operacao-fdv';
 import { linhaBaseFdv, type LinhaBaseFdv } from '../integracao-fdv';
 
 /** Valor inicial do campo "Registros por lote" quando a empresa ainda não tem configuração: o teto do SDK (ADR 0013, §10). */
@@ -59,11 +58,6 @@ const ENTIDADES_DA_CARGA: Record<string, readonly EntidadeEnvioFdv[]> = {
   condicao_pagamento: ['forma_pagamento', 'prazo_pagamento'],
   cliente: ['cliente', 'cliente_endereco'],
 };
-export const entidadesDaCarga = (cadastro: string): EntidadeEnvioFdv[] => {
-  const m = ENTIDADES_DA_CARGA[cadastro];
-  if (m) return [...m];
-  return (ENTIDADES_ENVIO_FDV as readonly string[]).includes(cadastro) ? [cadastro as EntidadeEnvioFdv] : [];
-};
 
 /** Cadastro a que uma entidade da linha pertence (cliente_endereco -> cliente; forma e prazo -> condição de pagamento). */
 export const cadastroDaEntidade = (entidade: EntidadeEnvioFdv): string =>
@@ -79,20 +73,6 @@ const ARTIGO_REENVIO: Readonly<Record<string, string>> = {
 /** "Reenviar todos os Produtos ao FDV?": o nome do cadastro, sem contagem. */
 export const tituloReenviarTudo = (cadastro: string): string => `Reenviar ${ARTIGO_REENVIO[cadastro] ?? 'todos os'} ${nomeDoCadastroDaCarga(cadastro)} ao FDV?`;
 
-export interface EstadoCargaCompleta {
-  /** Mostra o item de menu: há integração lida, o cadastro tem entidade e todas estão ligadas (o domain recusa o resto). */
-  visivel: boolean;
-  /** Há lote em voo em alguma entidade: o item fica desligado com "Enviando…". */
-  loteEmVoo: boolean;
-  entidades: EntidadeEnvioFdv[];
-}
-export function estadoCargaCompleta(cadastro: string, d: IntegracaoFdvPlataforma | null): EstadoCargaCompleta {
-  const entidades = entidadesDaCarga(cadastro);
-  if (!d || !d.modulo_licenciado || entidades.length === 0) return { visivel: false, loteEmVoo: false, entidades };
-  const cs = entidades.map((e) => d.cadastros.find((c) => c.entidade === e));
-  const visivel = cs.every((c) => c?.ligada === true);
-  return { visivel, loteEmVoo: visivel && cs.some((c) => c?.lote_em_voo === true), entidades };
-}
 /** Texto do botão de uma operação de envio (Reprocessar, Reenviar tudo): "Enviando…" enquanto há lote em voo. */
 export const rotuloComLote = (loteEmVoo: boolean, rotulo: string): string => (loteEmVoo ? 'Enviando…' : rotulo);
 
@@ -109,24 +89,6 @@ export interface AcoesDaLinha {
  */
 export function menuDaLinha(a: AcoesDaLinha, fazer: Readonly<Record<string, () => void>>): Pick<MenuAcoesProps, 'acoes'> {
   return { acoes: [a.principal, ...a.menu].map((x) => ({ ...x, aoAcionar: fazer[x.chave]! })) };
-}
-
-/**
- * Ações da linha de um cadastro na tela da Integração (regra da marca, docs/marca/botao-acoes.md): "Visualizar log" é sempre o primeiro
- * item (T-0145a: o histórico de envios mora nele); as outras vão em seguida e Zerar (perigo) por último.
- */
-export function acoesDaLinhaFdv(l: LinhaCadastroFdv, o: { bloqueado: boolean; semCredencial: boolean; licenciado: boolean; reenvio?: EstadoCargaCompleta }): AcoesDaLinha {
-  // "Reenviar tudo ao FDV" (T-0137, era a Carga completa da aba Dados): só com todas as entidades do cadastro ligadas; lote em voo em QUALQUER uma desliga o item.
-  const reenvio = o.reenvio;
-  const todas: ItemAcaoLinha[] = [
-    { chave: 'ligar', rotulo: l.ligada ? 'Desligar' : 'Ligar', desabilitado: o.bloqueado || o.semCredencial },
-    { chave: 'retomar', rotulo: ROTULOS_FDV.tentarDeNovo, oculto: !l.pausada, desabilitado: o.bloqueado },
-    { chave: 'reprocessar', rotulo: rotuloComLote(l.loteEmVoo, 'Reprocessar'), desabilitado: o.bloqueado || o.semCredencial || l.loteEmVoo },
-    { chave: 'reenviar-tudo', rotulo: rotuloComLote(reenvio?.loteEmVoo ?? false, ROTULO_REENVIAR_TUDO), oculto: !reenvio?.visivel, desabilitado: o.bloqueado || o.semCredencial || (reenvio?.loteEmVoo ?? false) },
-    { chave: 'log', rotulo: ROTULO_VISUALIZAR_LOG, desabilitado: !o.licenciado },
-    { chave: 'zerar', rotulo: 'Zerar', perigo: true, desabilitado: o.bloqueado },
-  ];
-  return { principal: todas.find((x) => x.chave === 'log')!, menu: todas.filter((x) => x.chave !== 'log') };
 }
 
 /**

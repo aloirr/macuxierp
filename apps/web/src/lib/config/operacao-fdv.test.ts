@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACAO_SUGERIDA_POR_MOTIVO_FDV, ENTIDADES_ENVIO_FDV, MonitorConectorFdv, CADASTROS_ZERAR_PORTAL } from '@macuxierp/platform-sdk';
 import { ROTULO_TENTAR_DE_NOVO } from '@/components/integracao-fdv/log';
 import { TEXTO_MOTIVO_FDV, acaoNoBko, acaoNoPortal } from '../integracao-fdv-textos';
-import { CAMINHO_BKO_INTEGRACAO_FDV, ROTULOS_FDV, RETORNOS_FDV, TEXTO_INATIVA_NO_FDV, cadastroDoZerar, csvErrosLog, errosNaoListados, maisRecente, nomeCsvErrosFdv, textoAtualizado, textoInativacaoFdv, textoReprocessarOk, textoZerarJuntos } from './operacao-fdv';
+import { CAMINHO_BKO_INTEGRACAO_FDV, ROTULOS_FDV, RETORNOS_FDV, TEXTO_INATIVA_NO_FDV, cadastroDoZerar, csvErrosLog, errosNaoListados, maisRecente, nomeCsvErrosFdv, textoAtualizado, textoInativacaoFdv, textoReprocessarOk } from './operacao-fdv';
 
 const mon = (extra: Record<string, unknown> = {}) =>
   MonitorConectorFdv.parse({ identificador: 'erp-1', situacao: 'em_dia', versao: '1.4.2', ultimo_sinal_em: '2026-11-24T19:59:00.000Z', fila: { lotes: 1, linhas: 1 }, lido_em: '2026-11-24T20:00:00.000Z', ...extra });
@@ -37,16 +37,11 @@ describe('operação da Integração FDV no /config (T-0086)', () => {
     expect(CAMINHO_BKO_INTEGRACAO_FDV).toBe('/integracao-fdv/integracao-fdv');
   });
   it('Zerar por cadastro: cada linha usa um cadastro do Zerar; forma/prazo e cliente/endereço dizem que zeram juntos', () => {
-    for (const e of ENTIDADES_ENVIO_FDV) expect(CADASTROS_ZERAR_PORTAL).toContain(cadastroDoZerar(e));
+    for (const e of ENTIDADES_ENVIO_FDV.filter((x) => x !== 'catalogo_no')) expect(CADASTROS_ZERAR_PORTAL).toContain(cadastroDoZerar(e));
+    expect(cadastroDoZerar('catalogo_no')).toBeNull(); // a Árvore do catálogo não tem Zerar (T-0166)
     expect(cadastroDoZerar('prazo_pagamento')).toBe('condicao_pagamento');
     expect(cadastroDoZerar('cliente_endereco')).toBe('cliente');
-    expect(textoZerarJuntos('forma_pagamento')).toBe('Zera também as condições de pagamento.');
-    expect(textoZerarJuntos('prazo_pagamento')).toBe('Zera também as formas de pagamento.');
-    expect(textoZerarJuntos('cliente')).toBe('Zera também os endereços e os contatos.');
-    expect(textoZerarJuntos('cliente_endereco')).toBe('Zera também os clientes e os contatos.');
-    expect(textoZerarJuntos('produto')).toBeNull();
     // RD-2328: sem explicação interna ("usam o mesmo cadastro") em nenhum aviso
-    for (const e of ENTIDADES_ENVIO_FDV) expect(textoZerarJuntos(e) ?? '').not.toMatch(/mesmo cadastro|usam/);
     expect(TEXTO_INATIVA_NO_FDV).toBe('Também inativa no Macuxi FDV.');
   });
   it('ROTULOS_FDV: um nome por ação, usado nos botões e nos textos que os citam (RD-X7)', () => {
