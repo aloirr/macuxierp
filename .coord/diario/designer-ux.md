@@ -54,3 +54,5 @@
 2026-11-30 — T-0153 — RodapeLegal sem import de módulo client: linkExterno movido para link-externo.ts; versao opcional (Y5); 278 testes ui verdes
 2026-11-30 — T-0156/T-0155/T-0157 — lote final: regras ENXUTO E CONFORTÁVEL e botão Ações (docs/design/regras-de-tela.md), prints reais da v0.3.39 e revisão
 2026-11-30 — T-0163 — sino em vidro fosco no packages/ui (S5 aprovado): tokens --mx-vidro-*, estilos, testes, docs
+2026-11-30 — T-0159 — menu padrão ERP e FDV (doc), simulação lado a lado e PNGs regerados (linha da empresa sob o logo, Equipe Macuxi no tamanho dos itens)
+2026-12-01 — T-0159 — token de hover do menu lateral (--mx-cor-menu-hover, camadas.menuHover), menu-padrao.md com S4 e logo para o Início, regra Ações em menu-acoes.md e regras-de-tela.md

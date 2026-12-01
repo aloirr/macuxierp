@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, papeis, pesos, variaveisCss, vidro } from './tokens.js';
+import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, menuLateral, papeis, pesos, variaveisCss, vidro } from './tokens.js';
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 
@@ -96,6 +96,12 @@ describe('tokens da marca', () => {
     expect(v['--mx-sombra-flutuante']).toBe('0 6px 16px rgba(22,32,42,0.18)');
     expect(v['--mx-sombra-rodape']).toBe('0 -4px 12px rgba(22,32,42,0.06)');
     expect(camadas.veu).toBe(v['--mx-cor-veu']);
+    // hover do menu lateral (T-0159): grafite-menu #2B3743 = rgb(43,55,67) a 45% + sublinhado
+    expect(v['--mx-cor-menu-hover']).toBe('rgba(43,55,67,0.45)');
+    expect(menuLateral.hover).toBe(v['--mx-cor-menu-hover']);
+    expect(v['--mx-menu-hover-decoracao']).toBe('underline');
+    expect(css).toContain('--mx-cor-menu-hover: rgba(43,55,67,0.45);');
+    expect(css).toContain('--mx-menu-hover-decoracao: underline;');
     for (const nome of ['--mx-cor-veu', '--mx-sombra-janela', '--mx-sombra-flutuante', '--mx-sombra-rodape', '--mx-janela-media', '--mx-janela-grande', '--mx-medida-canto-controle']) {
       expect(css).toContain(`${nome}: ${v[nome]};`);
     }
