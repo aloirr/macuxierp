@@ -107,3 +107,4 @@
 2026-11-30 — T-0158 (etapa 5, shell) — telas do pedido no BKO: lista com TabelaFixa de 18 colunas e filtros em 12 colunas, novo pedido (Pedido 8 + Resumo 4 + Itens), detalhe 3×3 com Resumo e botões no rodapé; nomes por id do cadastros; testes e prints reais em 1366 e 390
 2026-11-30 — T-0158 — correções da tela do pedido: preço base (RN-PED-10) preenchido e null quando não editado, + Novo pedido no rodapé à direita, coluna Número 76 px
 2026-11-30 — T-0158 — menu Ações abre por clique de mouse (scroll do clique fechava o menu; ignorarRolagemDoClique) e preço base vem de @macuxierp/pedido/web
+2026-12-01 — T-0159 A2 — "Ações ▾" em toda tabela com ação por linha: Carteira (Editar como principal), Log da Integração FDV no BKO (Visualizar log) e Corrigir cadastro, Remover do item do pedido e Ver erros dos logs do portal; testes web e prints do menu aberto em 1366 e 390.

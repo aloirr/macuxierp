@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Chip, Dialogo, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
+import { Chip, Dialogo, MenuAcoes, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import type { ClienteRecebidoFdv, EntidadeEnvioFdv, LogCadastroFdvTenant } from '@macuxierp/platform-sdk';
 import {
   ROTULO_BAIXAR_ERROS, ROTULO_BAIXAR_RECEBIDOS, ROTULO_CORRIGIR, ROTULO_ENTIDADE, TEXTO_ESTADO_LOG, TEXTO_LEGENDA_ERROS_LOG, TEXTO_VAZIO_RECEBIDOS_LOG, TITULO_SECAO_RECEBIDOS_LOG,
@@ -8,8 +8,12 @@ import {
   type LinhaEnvioLog, type LinhaErroLog, type LinhaRecebidoLog,
 } from '@macuxierp/integracao-fdv/web';
 import { ROTULOS_FDV } from '@/lib/config/operacao-fdv';
+import { ROTULO_VISUALIZAR_LOG } from '@/lib/config/integracao-fdv';
 import { lerLogFdv } from '@/lib/acoes-cliente';
 import type { ResultadoLogFdv } from '@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv';
+
+/** Título da coluna do "Ações ▾" (a regra única: coluna Ações, à direita). */
+export const TITULO_COLUNA_ACOES = 'Ações';
 
 /** Texto do resumo de erros: "1 erro aberto" / "N erros abertos". */
 export const textoErrosAbertos = (n: number): string => `${n} ${n === 1 ? 'erro aberto' : 'erros abertos'}`;
@@ -90,7 +94,7 @@ export function CorpoLogBko({ log, entidade, fuso, celular = false }: { log: Log
   const fora = errosForaDaListaLog(log);
   const todas: ColunaTabela<LinhaErroLog>[] = colunasDeErrosLog.map((c) =>
     c.id === 'corrigirHref'
-      ? { id: c.id, titulo: c.titulo, celula: (l) => (l.corrigirHref ? <a href={l.corrigirHref}>{ROTULO_CORRIGIR}</a> : <span className="apoio">—</span>) }
+      ? { id: c.id, titulo: TITULO_COLUNA_ACOES, celula: (l) => (l.corrigirHref ? <MenuAcoes rotuloLinha={l.registro} acoes={[{ chave: 'corrigir', rotulo: ROTULO_CORRIGIR, aoAcionar: () => window.location.assign(l.corrigirHref!) }]} /> : null) }
       : { id: c.id, titulo: c.titulo, celula: (l) => (l[c.id] as string) || '—' },
   );
   const colunas = celular ? corrigirEmSegundo(todas) : todas;
@@ -114,7 +118,7 @@ export function CorpoLogBko({ log, entidade, fuso, celular = false }: { log: Log
         : (
           <>
             <p className="apoio" data-legenda-erros>{TEXTO_LEGENDA_ERROS_LOG}</p>
-            <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => `${l.registro}|${l.campo}|${l.motivo}`} textoVazio={TEXTO_ESTADO_LOG.vazio} legenda="Erros por registro" /></div>
+            <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor"><TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => `${l.registro}|${l.campo}|${l.motivo}`} textoVazio={TEXTO_ESTADO_LOG.vazio} legenda="Erros por registro" /></div>
           </>
         )}
       {fora > 0 && <p className="apoio">{textoErrosForaDaLista(fora)}</p>}
@@ -166,12 +170,12 @@ export function JanelaLog({ entidade, fuso, aoFechar, ler = lerLogFdv }: { entid
   );
 }
 
-/** Botão "Log" da linha do cadastro; quem decide mostrá-lo (permissão `integracao-fdv.ver`) é a vista; a proteção real é a da API. */
+/** "Ações ▾" da linha (item "Visualizar log") do cadastro; quem decide mostrá-lo (permissão `integracao-fdv.ver`) é a vista; a proteção real é a da API. */
 export function BotaoLog({ entidade, fuso }: { entidade: EntidadeEnvioFdv; fuso: string }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <button type="button" className="mx-botao-secundario" onClick={() => setAberto(true)} aria-label={`Log de ${ROTULO_ENTIDADE[entidade]}`}>Log</button>
+      <MenuAcoes rotuloLinha={ROTULO_ENTIDADE[entidade]} acoes={[{ chave: 'log', rotulo: ROTULO_VISUALIZAR_LOG, aoAcionar: () => setAberto(true) }]} />
       {aberto && <JanelaLog entidade={entidade} fuso={fuso} aoFechar={() => setAberto(false)} />}
     </>
   );

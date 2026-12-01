@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
-import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import {
   AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, linhasDoResumo, opcoesDeEndereco, totalDoFormulario, validarFormulario,
@@ -237,7 +237,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
           <div className="itens-pedido" role="table" aria-label="Itens do pedido">
             <div className="item-pedido item-cabeca" role="row">
               <span className="i-1" role="columnheader">Código</span><span className="i-3" role="columnheader">Descrição</span><span className="i-1 num" role="columnheader">Qtd</span>
-              <span className="i-2 num" role="columnheader">Preço unit.</span><span className="i-2 num" role="columnheader">Desc. item</span><span className="i-2 num" role="columnheader">Subtotal</span><span className="i-1" role="columnheader"><span className="sr-only">Remover</span></span>
+              <span className="i-2 num" role="columnheader">Preço unit.</span><span className="i-2 num" role="columnheader">Desc. item</span><span className="i-2 num" role="columnheader">Subtotal</span><span className="i-1" role="columnheader"><span className="sr-only">Ações</span></span>
             </div>
             {linhas.map((i, n) => {
               const erroLinha = [erros[`itens.${n}.produto_id`], erros[`itens.${n}.quantidade`], erros[`itens.${n}.preco`], erros[`itens.${n}.desconto`]].filter(Boolean).join(' ');
@@ -251,7 +251,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
                   <span className="i-2" data-rotulo="Preço unit." role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Preço unitário do item ${n + 1}`} value={i.preco} onChange={(e) => mudaItem(i.chave, { preco: e.target.value, editado: true })} aria-invalid={erros[`itens.${n}.preco`] ? true : undefined} /></span>
                   <span className="i-2" data-rotulo="Desc. item" role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Desconto do item ${n + 1}`} value={i.desconto} placeholder="0,00" onChange={(e) => mudaItem(i.chave, { desconto: e.target.value })} aria-invalid={erros[`itens.${n}.desconto`] ? true : undefined} /></span>
                   <span className="i-2 num" data-rotulo="Subtotal" role="cell">{reais(totalDoFormulario([i]).centavos)}</span>
-                  <span className="i-1 i-rem num" role="cell"><button type="button" className="link-linha" onClick={() => remover(i.chave)} aria-label={`Remover o item ${n + 1}`}>Remover</button></span>
+                  <span className="i-1 i-rem num" role="cell"><MenuAcoes rotuloLinha={`item ${n + 1}`} acoes={[{ chave: 'remover', rotulo: 'Remover item', perigo: true, aoAcionar: () => remover(i.chave) }]} /></span>
                   {erroLinha && <span className="erro-campo i-todas" role="alert">{erroLinha}</span>}
                 </div>
               );

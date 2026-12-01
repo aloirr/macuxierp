@@ -713,7 +713,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .carteira-faixa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; padding: 8px 16px; background: var(--mx-cor-nevoa); border-top: 1px solid var(--mx-cor-borda-tabela); font-size: var(--mx-tamanho-texto); }
 .painel-carteira-clientes .col-marca { width: 40px; padding-right: 0; }
 .painel-carteira-clientes .col-acoes { text-align: right; }
-.painel-carteira-clientes .acoes-linha { display: inline-flex; align-items: center; gap: 8px; }
 .painel-carteira-clientes tr.linha-marcada td { background: var(--mx-cor-nevoa); }
 .painel-carteira-historico .col-numero { text-align: right; }
 .carteira-mais { margin: 0; padding: 8px 16px; }

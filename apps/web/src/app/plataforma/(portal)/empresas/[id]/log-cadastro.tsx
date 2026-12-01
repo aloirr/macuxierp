@@ -2,7 +2,7 @@
 import { ROTULO_ORIGEM_ENVIO_FDV, ROTULO_SITUACAO_ENVIO_FDV, plural, type EntidadeEnvioFdv, type LoteEntradaResumo, type ErroLoteFdv, type ErrosLoteFdvPlataforma, type LogCadastroFdvPlataforma } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import type { ErroLoteEntrada, ErrosLoteEntradaPlataforma } from '@macuxierp/cadastros/contracts';
-import { Dialogo, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
+import { Dialogo, MenuAcoes, TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import { SeloTom } from '@/components/selo-tom';
 import { useEffect, useState } from 'react';
 import { TEXTO_MOTIVO_FDV } from '@/lib/integracao-fdv-textos';
@@ -37,7 +37,7 @@ export function CorpoLog({ log, fuso, entidade, aoVerErros }: { log: LogCadastro
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (e) => e.registros },
     { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', celula: (e) => nulo(e.aceitos) },
     { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (e) => celulaComErro(e.com_erro) },
-    { id: 'acoes', titulo: 'Ações', celula: (e) => (temVerErros(e) && aoVerErros ? <button type="button" className="link-linha" aria-label={`Ver erros do lote de ${formatarDataHora(e.em, fuso)}`} onClick={() => aoVerErros(e)}>Ver erros</button> : null) },
+    { id: 'acoes', titulo: 'Ações', celula: (e) => (temVerErros(e) && aoVerErros ? <MenuAcoes rotuloLinha={`lote de ${formatarDataHora(e.em, fuso)}`} acoes={[{ chave: 'ver-erros', rotulo: 'Ver erros', aoAcionar: () => aoVerErros(e) }]} /> : null) },
   ];
   const colErros: ColunaTabela<Erro>[] = [
     // Rótulos em português; os códigos (cnpj_invalido, razao_social) ficam só no CSV de "Baixar erros".
@@ -51,7 +51,7 @@ export function CorpoLog({ log, fuso, entidade, aoVerErros }: { log: LogCadastro
         ? <p className="faixa-erro" role="alert">{TEXTO_MOTIVO_FDV[log.motivo]}</p>
         : <p className="faixa-aviso" role="status">{TEXTO_MOTIVO_FDV[log.motivo]}</p>)}
       <h3>Envios recentes</h3>
-      {log.envios.length === 0 ? <p className="apoio">Nenhum envio ainda.</p> : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log"><TabelaDensa colunas={colEnvios} linhas={log.envios} chaveLinha={(e) => e.id ?? `${e.em}|${e.origem}`} legenda="Envios recentes" /></div>}
+      {log.envios.length === 0 ? <p className="apoio">Nenhum envio ainda.</p> : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log cabeca-acoes-so-leitor"><TabelaDensa colunas={colEnvios} linhas={log.envios} chaveLinha={(e) => e.id ?? `${e.em}|${e.origem}`} legenda="Envios recentes" /></div>}
       <h3>Erros abertos: {log.total_erros}</h3>
       {log.erros.length === 0 ? (log.total_erros === 0 ? <p className="apoio">Nenhum erro aberto.</p> : null) : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colErros} linhas={log.erros} chaveLinha={(e) => `${e.codigo}|${e.campo ?? ''}`} legenda="Erros por código e campo" /></div>}
       {naoListados > 0 && <p className="apoio">Mais {naoListados} {naoListados === 1 ? 'erro não aparece' : 'erros não aparecem'} aqui.</p>}
@@ -179,14 +179,14 @@ export function CorpoLogEntrada({ lotes, fuso, aoVerErros }: { lotes: LoteEntrad
     { id: 'quando', titulo: 'Quando', tipo: 'data', celula: (l) => formatarDataHora(l.recebido_em, fuso) },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => l.recebidos },
     { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (l) => celulaComErro(l.com_erro) },
-    { id: 'acoes', titulo: 'Ações', celula: (l) => (l.com_erro > 0 && aoVerErros ? <button type="button" className="link-linha" aria-label={`Ver erros do lote de ${formatarDataHora(l.recebido_em, fuso)}`} onClick={() => aoVerErros(l)}>Ver erros</button> : null) },
+    { id: 'acoes', titulo: 'Ações', celula: (l) => (l.com_erro > 0 && aoVerErros ? <MenuAcoes rotuloLinha={`lote de ${formatarDataHora(l.recebido_em, fuso)}`} acoes={[{ chave: 'ver-erros', rotulo: 'Ver erros', aoAcionar: () => aoVerErros(l) }]} /> : null) },
   ];
   return (
     <div className="corpo-log">
       <h3>Envios recentes</h3>
       {lotes.length === 0
         ? <p className="apoio">Nenhum envio ainda.</p>
-        : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log tabela-lotes-entrada"><TabelaDensa colunas={colunas} linhas={lotes} chaveLinha={(l) => l.lote_id} legenda="Envios recentes" /></div>}
+        : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor tabela-lotes-log tabela-lotes-entrada cabeca-acoes-so-leitor"><TabelaDensa colunas={colunas} linhas={lotes} chaveLinha={(l) => l.lote_id} legenda="Envios recentes" /></div>}
     </div>
   );
 }
