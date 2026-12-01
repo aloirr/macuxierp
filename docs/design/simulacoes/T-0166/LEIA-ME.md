@@ -36,12 +36,22 @@ Pedido: o nome da integração é editável; as entidades são uma lista pré-cr
 
 | PNG | O que mostra |
 |---|---|
-| `plat-entidades-*` | Lista Nome, Modelo (v1, v2), Em uso, Ações ▾; os 11 cadastros com selo "Padrão" mais "Pedidos de devolução" (criada); "+ Nova entidade" no rodapé da página. |
-| `plat-entidades-acoes-*` | Ações ▾ da entidade criada: Editar, Baixar JSON e Desativar (vermelho, separado). Padrão não tem Desativar (EN1). |
-| `nova-entidade-*` | Janela com Nome e modelo JSON (monoespaçado), "JSON válido" em verde; Salvar e Cancelar. |
-| `editar-entidade-versao-*` | Entidade em uso: "Salvar cria a versão v3. As 3 integrações seguem na v2." (EN3). |
+| `plat-entidades-*` | Lista Nome, Versão, Situação (selo "Publicada" ou "Rascunho"), Em uso, Ações ▾; os 11 cadastros padrão (Clientes v2 e Produtos v3 publicadas) mais "Pedidos de devolução" v1 em Rascunho, sem uso; "+ Nova entidade" no rodapé da página. |
+| `plat-entidades-acoes-*` | Ações ▾ do rascunho (Pedidos de devolução): Editar, Publicar, Baixar JSON e Excluir rascunho (vermelho, separado); abre para baixo e cobre só os botões Ações das linhas seguintes. Versão publicada: Ver, Nova versão, Baixar JSON (sem Editar nem Desativar: publicada não muda, EI1). |
+| `nova-entidade-*` | Janela com Nome e modelo JSON (monoespaçado), "✓ JSON válido"; rodapé "Salvar rascunho" e Cancelar (a entidade nasce como rascunho v1). |
+| `ver-entidade-publicada-*` | Clientes · v2: "Publicada em 28/11/2026 · em uso em 3 integrações", JSON só para leitura (área desabilitada, selo "Somente leitura"); rodapé "Nova versão" (principal) e Fechar. |
+| `nova-versao-rascunho-*` | Clientes · v3 (rascunho): JSON editável, "✓ JSON válido", "Depois de publicada, a v3 não pode mais ser editada."; rodapé Publicar (principal), Salvar rascunho e Cancelar. |
+| `trocar-versao-*` | Janela Entidades da integração com a coluna "Versão" (seletor "v2 ▾" por entidade). Aberto em Produtos: "v3" e "✓ v2 · em uso". |
+| `trocar-versao-testar-*` | Depois de escolher v3: a linha mostra "Teste a conexão na v3 antes de trocar.", o botão "Testar na v3" e "Em uso: v2"; a troca só liga depois do teste verde. Botões da janela juntos no rodapé. |
 | `nova-*` | Nova integração com Nome editável e entidades da lista em caixas de marcar. |
 | `editar-integracao-*` | Janela Editar integração: Identificador só leitura (texto) e Nome editável; abre pelo "Editar" da barra do bloco. |
 | `entidades-sem-tabela-*` | Situação "Sem tabela no banco" (aviso, com ícone) e, sob o nome, "Falta: tabela ..." ou "Falta: campo ..." (EN4). |
 
 Regras (fora das imagens): só Master e Administrador criam e editam entidades (EN2); o Analista vê Entidades, Visualizar log, Baixar documentação, Atualizar e Testar conexão; Administrador e Master fazem tudo (IN3). A chave aparece uma vez, ao gerar ou trocar (IN1).
+
+## Versões de entidade (contraproposta EI1 a EI4, aguardando o Alexandre; EN1 a EN4 aprovadas)
+Princípio do Alexandre: "uma entidade nunca pode ser trocada em produção". Versão publicada é imutável; v1, v2... vivem dentro da mesma entidade; o rascunho é editável enquanto nenhuma integração o usa; cada integração só troca de versão depois do "Testar conexão" passar na versão nova. O que mudou nesta rodada:
+- Entidades (plataforma): colunas Nome, Versão, Situação, Em uso, Ações ▾. Saiu `editar-entidade-versao-*` (editar entidade publicada não existe mais); entraram `ver-entidade-publicada-*` e `nova-versao-rascunho-*`.
+- Janelas Entidades da integração (`entidades-*`, `entidades-enviando-*`, `entidades-sem-tabela-*`): coluna Versão com seletor; `trocar-versao-*` e `trocar-versao-testar-*` mostram a troca. Em `entidades-sem-tabela-*` e `nova-*`, "Pedidos de devolução" saiu (rascunho não é ligado a integração; entrou "Carteira" na sem-tabela).
+- Menu novo (Auditoria, Empresas, Entidades, Integração, Notificações, Usuários) e perfil "Administrador" regerados em `entidades`, `entidades-enviando`, `chave-gerada`, `zerar`, `zerar-digitado` e nos fundos de todos os PNGs; Editar na barra do bloco, sem olho nem Copiar.
+- Geradores: `gerar-tabela-entidades.py` (janelas e fundo), `gerar-entidades-plataforma.py`, depois `gerar-entidades-plataforma.mjs`, `gerar-entidades.mjs` e `gerar-zerar.mjs` (NODE_PATH com o playwright).
