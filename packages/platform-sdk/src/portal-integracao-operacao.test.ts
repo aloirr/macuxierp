@@ -144,6 +144,14 @@ describe('Tela por cadastro e Ver erros por lote no /config (T-0145a, RN-INF-14,
     expect(ResumoCadastroFdv.parse({ ...resumo, nome: 'Ana' })).not.toHaveProperty('nome');
   });
 
+  it('ResumoCadastroFdv (T-0166, EP1): envio_parado_motivo é pausa ou lote recusado/falhou, nulo ou ausente; nunca erros_por_linha', () => {
+    for (const motivo of ['credencial', 'versao', 'lote_recusado', 'lote_falhou', null]) {
+      expect(ResumoCadastroFdv.parse({ ...resumo, envio_parado_motivo: motivo }).envio_parado_motivo).toBe(motivo);
+    }
+    expect(ResumoCadastroFdv.safeParse({ ...resumo, envio_parado_motivo: 'erros_por_linha' }).success).toBe(false);
+    expect(ResumoCadastroFdv.parse({ ...resumo, entidade: 'catalogo_no' }).entidade).toBe('catalogo_no');
+  });
+
   it('ResumoCadastrosFdv: lido_em e até 20 cadastros', () => {
     const r = { lido_em: LIDO, cadastros: [resumo] };
     expect(ResumoCadastrosFdv.parse(r)).toEqual(r);
@@ -199,9 +207,10 @@ describe('Tela por cadastro e Ver erros por lote no /config (T-0145a, RN-INF-14,
 });
 
 describe('Zerar por cadastro inativa no FDV (R-20261124-170915-alexandre)', () => {
-  it('toda entidade da F2 aponta para um cadastro do Zerar', () => {
+  it('toda entidade da F2 aponta para um cadastro do Zerar, salvo a Árvore do catálogo (T-0166: sem Zerar)', () => {
     expect(Object.keys(CADASTRO_ZERAR_POR_ENTIDADE_FDV)).toEqual([...ENTIDADES_ENVIO_FDV]);
-    for (const c of Object.values(CADASTRO_ZERAR_POR_ENTIDADE_FDV)) expect(CADASTROS_ZERAR_PORTAL).toContain(c);
+    expect(CADASTRO_ZERAR_POR_ENTIDADE_FDV.catalogo_no).toBeNull();
+    for (const [e, c] of Object.entries(CADASTRO_ZERAR_POR_ENTIDADE_FDV)) if (e !== 'catalogo_no') expect(CADASTROS_ZERAR_PORTAL).toContain(c);
   });
 
   it('a resposta do zerar leva a inativação pendente por entidade (opcional)', () => {

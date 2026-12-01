@@ -16,6 +16,12 @@ import {
   MENSAGEM_SEM_CREDENCIAL_FDV,
   FalhaEnvioFdv,
   IntegracaoFdvPlataforma,
+  IntegracaoFdvRenomeada,
+  IntegracaoFdvRevogada,
+  MOTIVOS_ENVIO_PARADO_FDV,
+  MotivoEnvioParadoFdv,
+  RenomearIntegracaoFdvEntrada,
+  RevogarIntegracaoFdvEntrada,
   MOTIVOS_FALHA_ENVIO_FDV,
   MOTIVOS_PAUSA_FDV,
   LIMITE_REGISTROS_LOTE_FDV,
@@ -71,8 +77,8 @@ const comCredencial = {
 };
 
 describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', () => {
-  it('as entidades e o teto do lote são os do Hub na F2 (RN-INF-02): 10 cadastros, 5.000 por lote', () => {
-    expect(ENTIDADES_ENVIO_FDV).toHaveLength(10);
+  it('as entidades e o teto do lote são os do Hub na F2 (RN-INF-02): 11 cadastros (com o catalogo_no, T-0166), 5.000 por lote', () => {
+    expect(ENTIDADES_ENVIO_FDV).toHaveLength(11);
     expect(ENTIDADES_ENVIO_FDV).not.toContain('titulo');
     expect(ENTIDADES_ENVIO_FDV).not.toContain('nota');
     expect(LIMITE_REGISTROS_LOTE_FDV).toBe(5000);
@@ -222,7 +228,7 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
       ultimo_sinal: comCredencial.ultimo_sinal,
     };
     it('aceita com e sem credencial; sem credencial tudo desligado', () => {
-      expect(StatusIntegracaoFdvTenant.parse(status).cadastros).toHaveLength(10);
+      expect(StatusIntegracaoFdvTenant.parse(status).cadastros).toHaveLength(11);
       const sem = { conector_id: null, ambiente: null, chave_prefixo: null, cadastros: cadastros([]), ultimo_sinal: null };
       expect(StatusIntegracaoFdvTenant.safeParse(sem).success).toBe(true);
       expect(StatusIntegracaoFdvTenant.safeParse({ ...sem, cadastros: cadastros(['filial']) }).success).toBe(false);
@@ -329,5 +335,34 @@ describe('42 A (contract): a licença do ERP não tem ação sugerida', () => {
     expect(FalhaEnvioFdv.safeParse({ motivo: 'licenca_erp', acao: null }).success).toBe(true);
     expect(FalhaEnvioFdv.safeParse({ motivo: 'licenca_erp', acao: 'regularizar_licenca' }).success).toBe(false);
     expect(FalhaEnvioFdv.safeParse({ motivo: 'credencial', acao: null }).success).toBe(false);
+  });
+});
+
+describe('T-0166: nome editável, Revogar do FDV e motivo do "Envio parado"', () => {
+  it('o motivo do Envio parado é a pausa ou o último lote recusado/falhou, nunca erros_por_linha (EP1, RN-INF-14)', () => {
+    expect(MOTIVOS_ENVIO_PARADO_FDV).toEqual([...MOTIVOS_PAUSA_FDV, 'lote_recusado', 'lote_falhou']);
+    expect(MotivoEnvioParadoFdv.safeParse('erros_por_linha').success).toBe(false);
+  });
+
+  it('a leitura leva o nome da credencial; nulo = nome padrão; sem credencial, nome só nulo; ausente vale (expand)', () => {
+    expect(IntegracaoFdvPlataforma.parse({ ...comCredencial, nome: 'Matriz → FDV' }).nome).toBe('Matriz → FDV');
+    expect(IntegracaoFdvPlataforma.safeParse({ ...comCredencial, nome: null }).success).toBe(true);
+    expect(IntegracaoFdvPlataforma.safeParse(comCredencial).success).toBe(true);
+    expect(IntegracaoFdvPlataforma.safeParse({ ...semCredencial, nome: null }).success).toBe(true);
+    expect(IntegracaoFdvPlataforma.safeParse({ ...semCredencial, nome: 'Sobra' }).success).toBe(false);
+  });
+
+  it('definir com nome opcional; renomear e revogar pela credencial lida, respostas estritas', () => {
+    const base = { conector_id: 'erp-am2808', chave: CHAVE, ambiente: 'teste' };
+    expect(DefinirCredencialPlataformaEntrada.parse({ ...base, nome: ' Matriz ' }).nome).toBe('Matriz');
+    expect(DefinirCredencialPlataformaEntrada.parse(base)).not.toHaveProperty('nome');
+    expect(RenomearIntegracaoFdvEntrada.parse({ credencial_id: CRED, nome: 'Matriz' })).toEqual({ credencial_id: CRED, nome: 'Matriz' });
+    expect(RenomearIntegracaoFdvEntrada.safeParse({ credencial_id: CRED, nome: 'x'.repeat(81) }).success).toBe(false);
+    expect(RenomearIntegracaoFdvEntrada.safeParse({ credencial_id: 'abc', nome: 'Matriz' }).success).toBe(false);
+    expect(IntegracaoFdvRenomeada.parse({ id: CRED, nome: 'Matriz' })).toEqual({ id: CRED, nome: 'Matriz' });
+    expect(RevogarIntegracaoFdvEntrada.safeParse({}).success).toBe(false);
+    expect(IntegracaoFdvRevogada.parse({ id: CRED, revogada_em: AGORA })).toEqual({ id: CRED, revogada_em: AGORA });
+    expect(IntegracaoFdvRevogada.safeParse({ id: CRED, revogada_em: AGORA, chave_prefixo: 'kkkkkkkk' }).success).toBe(false);
+    expect(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.nome).toBe('/empresas/:id/integracao-fdv/credencial/nome');
   });
 });

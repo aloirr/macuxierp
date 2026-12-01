@@ -62,6 +62,8 @@ export function montarEntrada(
             throw new ErroApi(403, CODIGO_EMPRESA_INATIVA_ENTRADA, MENSAGEM_EMPRESA_INATIVA_ENTRADA);
           }
           if (!moduloLicenciado(await d.licencas.ler(tx, conector.tenant_id), MODULO_ENTRADA, agora)) throw erros.moduloInativo(MODULO_ENTRADA);
+          // T-0166 (IN2): a última chamada aceita do conector, para o "Testar conexão" da entrada
+          await e.autenticador.registrarUso(tx, conector, agora);
           const ctx: ContextoEntrada = {
             conector,
             ip_origem: truncarIpEntrada(ip),

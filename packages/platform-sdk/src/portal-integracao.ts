@@ -24,28 +24,11 @@ const Id = z.string().regex(PADRAO_UUID);
 const Instante = z.string().datetime();
 
 /**
- * Entidades que o conector envia nesta fase (F2), na ordem de carga (RN-INF-02). O módulo reexporta
- * (`ENTIDADES_HUB` de `modules/integracao-fdv/contracts/hub.ts` = `[...ENTIDADES_ENVIO_FDV, ...demais]`; domínio
- * `integracao_fdv.entidade_hub` no banco).
+ * Entidades que o conector envia nesta fase (F2), na ordem de carga (RN-INF-02), com o `catalogo_no` depois do `vendedor`
+ * (contração da T-0146 na T-0166, CT1; ordem do FDV em 40f5752). O módulo reexporta (`ENTIDADES_HUB` de
+ * `modules/integracao-fdv/contracts/hub.ts` = `[...ENTIDADES_ENVIO_FDV, ...demais]`); no banco, `integracao_fdv.portal_entidades_f2()` (0112).
  */
 export const ENTIDADES_ENVIO_FDV = [
-  'filial',
-  'vendedor',
-  'forma_pagamento',
-  'prazo_pagamento',
-  'produto',
-  'produto_unidade',
-  'preco',
-  'estoque',
-  'cliente',
-  'cliente_endereco',
-] as const;
-export const EntidadeEnvioFdv = z.enum(ENTIDADES_ENVIO_FDV);
-/**
- * Provisório até a contração da T-0146: a ordem de carga do FDV (40f5752) com o `catalogo_no` depois do `vendedor`. Fica fora do
- * `ENTIDADES_ENVIO_FDV` para não quebrar os tipos exaustivos dos módulos; na contração, entra nele e esta some.
- */
-export const ENTIDADES_ENVIO_FDV_CATALOGO = [
   'filial',
   'vendedor',
   'catalogo_no',
@@ -57,7 +40,13 @@ export const ENTIDADES_ENVIO_FDV_CATALOGO = [
   'estoque',
   'cliente',
   'cliente_endereco',
-] as const satisfies readonly (EntidadeEnvioFdv | 'catalogo_no')[];
+] as const;
+export const EntidadeEnvioFdv = z.enum(ENTIDADES_ENVIO_FDV);
+/**
+ * @deprecated Contraída na T-0166: use `ENTIDADES_ENVIO_FDV`, que já traz o `catalogo_no`. Alias por uma versão, até o
+ * modulo-cadastros e o modulo-integracao-fdv trocarem os imports; sai na versão seguinte.
+ */
+export const ENTIDADES_ENVIO_FDV_CATALOGO = ENTIDADES_ENVIO_FDV;
 export type EntidadeEnvioFdv = z.infer<typeof EntidadeEnvioFdv>;
 
 /** Teto de registros por lote do Hub (doc 06). O `LIMITE_REGISTROS_LOTE` do módulo passa a ser reexport deste valor. */
@@ -74,15 +63,34 @@ export type AmbienteIntegracaoFdv = z.infer<typeof AmbienteIntegracaoFdv>;
 export const PADRAO_CONECTOR_FDV = /^[A-Za-z0-9_-]{1,64}$/;
 export const ConectorIdFdv = z.string().regex(PADRAO_CONECTOR_FDV, 'Código do conector: 1 a 64 letras, dígitos, "_" ou "-"');
 
+/** Teto do nome da integração: o CHECK `credencial_nome_check` e `entrada_credencial_nome_check` (0113). */
+export const NOME_INTEGRACAO_MAX = 80;
+const semControle = (v: string): boolean => [...v].every((ch) => ch.charCodeAt(0) > 0x1f && ch.charCodeAt(0) !== 0x7f);
+/**
+ * Nome editável da integração (T-0166, decisão do Alexandre de 01/12): o FDV e a `/entrada` usam o mesmo. Sai sem espaço
+ * nas pontas, com 1 a 80 caracteres e sem caractere de controle, a mesma regra de `plataforma.portal_nome_integracao`
+ * (0113; lá o erro é 23514 `nome_invalido`). Nulo na leitura = a tela mostra o nome padrão. Não é dado pessoal: é o
+ * rótulo da integração, como "Sistema do cliente → ERP".
+ */
+export const NomeIntegracao = z
+  .string()
+  .trim()
+  .min(1, 'Informe o nome')
+  .max(NOME_INTEGRACAO_MAX, `O nome tem no máximo ${NOME_INTEGRACAO_MAX} caracteres`)
+  .refine(semControle, 'O nome não aceita caractere de controle');
+export type NomeIntegracao = z.infer<typeof NomeIntegracao>;
+
 /**
  * `PUT /v1/plataforma/empresas/:id/integracao-fdv/credencial`. Mesmo formato do `CredencialEntrada` do módulo (que passa a
  * ser reexport deste). Sem `Idempotency-Key`: o hash do corpo levaria a chave (a troca é idempotente por si).
- * Erro de validação devolve só o campo e a mensagem fixa, nunca o valor.
+ * Erro de validação devolve só o campo e a mensagem fixa, nunca o valor. `nome` (T-0166, opcional): criar já com nome =
+ * `portal_credencial_definir` e `portal_credencial_renomear` na mesma transação; ausente = a troca herda o nome (0113).
  */
 export const DefinirCredencialPlataformaEntrada = z.object({
   conector_id: ConectorIdFdv,
   chave: z.string().regex(/^\S+$/, 'A chave não tem espaços').min(32, 'A chave tem pelo menos 32 caracteres').max(512, 'A chave tem no máximo 512 caracteres'),
   ambiente: AmbienteIntegracaoFdv,
+  nome: NomeIntegracao.optional(),
 });
 export type DefinirCredencialPlataformaEntrada = z.infer<typeof DefinirCredencialPlataformaEntrada>;
 
@@ -134,6 +142,15 @@ export const MOTIVOS_PAUSA_FDV = ['credencial', 'licenca_fdv', 'licenca_erp', 'v
 export const MOTIVOS_FALHA_ENVIO_FDV = [...MOTIVOS_PAUSA_FDV, 'lote_recusado', 'lote_falhou', 'erros_por_linha'] as const;
 export const MotivoFalhaEnvioFdv = z.enum(MOTIVOS_FALHA_ENVIO_FDV);
 export type MotivoFalhaEnvioFdv = z.infer<typeof MotivoFalhaEnvioFdv>;
+/**
+ * Motivo do selo "Envio parado" (T-0166, EP1, RN-INF-14): a pausa do conector ou o último lote recusado/falhou, o
+ * `envio_parado_motivo` do `portal_estado` (0111). Sem `erros_por_linha`: erro por linha é só a coluna "Com erro".
+ */
+export const MOTIVOS_ENVIO_PARADO_FDV = MOTIVOS_FALHA_ENVIO_FDV.filter(
+  (m): m is Exclude<MotivoFalhaEnvioFdv, 'erros_por_linha'> => m !== 'erros_por_linha',
+) as [Exclude<MotivoFalhaEnvioFdv, 'erros_por_linha'>, ...Exclude<MotivoFalhaEnvioFdv, 'erros_por_linha'>[]];
+export const MotivoEnvioParadoFdv = z.enum(MOTIVOS_ENVIO_PARADO_FDV);
+export type MotivoEnvioParadoFdv = z.infer<typeof MotivoEnvioParadoFdv>;
 
 /** Ação sugerida para a falha. As de `ACOES_FDV_SO_DO_PORTAL` o BKO mostra como "Fale com o suporte Macuxi". */
 export const ACOES_SUGERIDAS_FDV = [
@@ -261,6 +278,11 @@ export const IntegracaoFdvPlataforma = z
     ambiente: AmbienteIntegracaoFdv.nullable(),
     chave_prefixo: z.string().min(1).max(8).nullable(),
     criada_em: Instante.nullable(),
+    /**
+     * T-0166: o nome editável da integração (`credencial.nome` do `portal_ler`, 0113); nulo = nome padrão da tela; sem
+     * credencial, sempre nulo. Opcional enquanto o módulo não manda (expand).
+     */
+    nome: NomeIntegracao.nullable().optional(),
     /** Entrada do formulário de configuração (o `PUT .../configuracao` grava esta lista). */
     entidades_habilitadas: z.array(EntidadeEnvioFdv),
     limite_registros_lote: z.number().int().min(1).max(LIMITE_REGISTROS_LOTE_FDV).nullable(),
@@ -273,6 +295,7 @@ export const IntegracaoFdvPlataforma = z
     for (const campo of CAMPOS_DA_CREDENCIAL) {
       if ((r[campo] !== null) !== comCredencial) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [campo], message: 'Credencial incompleta' });
     }
+    if (!comCredencial && r.nome != null) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['nome'], message: 'Nome só com credencial ativa' });
     if ((r.limite_registros_lote !== null) !== comCredencial) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['limite_registros_lote'], message: 'O limite existe só com credencial ativa' });
     }
@@ -323,10 +346,35 @@ export type RespostaRetomadaFdv = z.infer<typeof RespostaRetomadaFdv>;
 export const RespostaTestarPlataforma = RespostaAceitoFdv.extend({ pedido_em: Instante });
 export type RespostaTestarPlataforma = z.infer<typeof RespostaTestarPlataforma>;
 
+/**
+ * T-0166 (nome editável): `PUT .../integracao-fdv/credencial/nome` (ação `plataforma.integracao_fdv.configurar`), pela
+ * `integracao_fdv.portal_credencial_renomear` (0113). `credencial_id` é a que a tela leu: outra = 409 (`MXI02`); sem
+ * ativa = 409 (`MXI01`); nome fora da regra = 400. Mesmo nome = nada muda nem audita. Resposta: `IntegracaoFdvRenomeada`.
+ */
+export const RenomearIntegracaoFdvEntrada = z.object({ credencial_id: Id, nome: NomeIntegracao }).strict();
+export type RenomearIntegracaoFdvEntrada = z.infer<typeof RenomearIntegracaoFdvEntrada>;
+export const IntegracaoFdvRenomeada = z.object({ id: Id, nome: NomeIntegracao }).strict();
+export type IntegracaoFdvRenomeada = z.infer<typeof IntegracaoFdvRenomeada>;
+
+/**
+ * T-0166 (Revogar do FDV na fase 1): `DELETE .../integracao-fdv/credencial?credencial_id=` (ação
+ * `plataforma.integracao_fdv.configurar`), pela `integracao_fdv.portal_credencial_revogar` (0113), no molde do revogar da
+ * `/entrada`. Vale na hora, com a empresa suspensa ou sem licença (medida de segurança): a chave cifrada é anulada e o
+ * worker, sem credencial ativa, adia sem chamar o Hub. `credencial_id` diferente da ativa = 409 (`MXI02`); sem ativa = 409
+ * (`MXI01`). A próxima credencial nasce como a primeira (sem nome e com a configuração vazia).
+ */
+export const RevogarIntegracaoFdvEntrada = z.object({ credencial_id: Id }).strict();
+export type RevogarIntegracaoFdvEntrada = z.infer<typeof RevogarIntegracaoFdvEntrada>;
+export const IntegracaoFdvRevogada = z.object({ id: Id, revogada_em: Instante }).strict();
+export type IntegracaoFdvRevogada = z.infer<typeof IntegracaoFdvRevogada>;
+
 /** Caminhos relativos a `/v1/plataforma` (fonte única para o plugin do módulo, a apps/web e os testes de isolamento). */
 export const CAMINHOS_INTEGRACAO_FDV_PLATAFORMA = Object.freeze({
   ler: '/empresas/:id/integracao-fdv',
+  /** PUT: definir ou trocar a chave; DELETE `?credencial_id=`: revogar (T-0166, `RevogarIntegracaoFdvEntrada`). */
   credencial: '/empresas/:id/integracao-fdv/credencial',
+  /** T-0166: PUT renomear (`RenomearIntegracaoFdvEntrada` → `IntegracaoFdvRenomeada`). */
+  nome: '/empresas/:id/integracao-fdv/credencial/nome',
   testar: '/empresas/:id/integracao-fdv/credencial/testar',
   configuracao: '/empresas/:id/integracao-fdv/configuracao',
   cargaCompleta: '/empresas/:id/integracao-fdv/entidades/:entidade/carga-completa',

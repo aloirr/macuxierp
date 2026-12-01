@@ -24,15 +24,17 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
     expect(CatalogoNoHub.safeParse({ ...raiz, nome: 'x'.repeat(121) }).success).toBe(false);
   });
 
-  it('expandir: catalogo_no só nas listas provisórias, as atuais não mudam', () => {
-    expect(ENTIDADES_ENVIO_FDV).not.toContain('catalogo_no');
-    expect(ENTIDADES_ENVIO_FDV_CATALOGO).toEqual(['filial', 'vendedor', 'catalogo_no', ...ENTIDADES_ENVIO_FDV.slice(2)]);
-    expect(Object.keys(PAYLOADS_HUB)).not.toContain('catalogo_no');
-    expect(PAYLOADS_HUB_CATALOGO.catalogo_no).toBe(CatalogoNoHub);
-    expect(Object.keys(PAYLOADS_HUB_CATALOGO).sort()).toEqual([...ENTIDADES_ENVIO_FDV_CATALOGO].sort());
-    expect(Object.keys(PAYLOADS_ENTRADA)).not.toContain('catalogo_no');
-    expect(PAYLOADS_ENTRADA_CATALOGO.catalogo_no).toBe(CatalogoNoHub);
-    expect(PAYLOADS_ENTRADA_CATALOGO.produto).toBe(PAYLOADS_ENTRADA.produto);
+  it('contração (T-0166, CT1): catalogo_no nas listas oficiais, depois do vendedor; os *_CATALOGO viram aliases', () => {
+    expect(ENTIDADES_ENVIO_FDV).toEqual([
+      'filial', 'vendedor', 'catalogo_no', 'forma_pagamento', 'prazo_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente',
+      'cliente_endereco',
+    ]);
+    expect(PAYLOADS_HUB.catalogo_no).toBe(CatalogoNoHub);
+    expect(PAYLOADS_ENTRADA.catalogo_no).toBe(CatalogoNoHub);
+    expect(Object.keys(PAYLOADS_ENTRADA)).toEqual([...ENTIDADES_ENVIO_FDV]);
+    expect(ENTIDADES_ENVIO_FDV_CATALOGO).toBe(ENTIDADES_ENVIO_FDV);
+    expect(PAYLOADS_HUB_CATALOGO).toBe(PAYLOADS_HUB);
+    expect(PAYLOADS_ENTRADA_CATALOGO).toBe(PAYLOADS_ENTRADA);
   });
 
   it('ProdutoHub: campos do catálogo opcionais, null limpa, tetos de proteção do Hub', () => {
