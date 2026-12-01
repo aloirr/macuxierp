@@ -15,7 +15,14 @@ import { FormularioGenerico, type Aberto } from './formulario-generico';
 import { ListaGenerica } from './lista-generica';
 import { RegistroNaoEncontrado } from './janela-cadastro';
 import { TEXTO_SEM_PERMISSAO } from '@/lib/telas/comum';
+import { acaoFaturar, podeFaturar } from '@/lib/telas/pedido';
 import { FalhaIndisponivel } from '@/components/falha-indisponivel';
+import { ListaPedidos } from '@/components/pedido/lista-pedidos';
+import { NovoPedido } from '@/components/pedido/novo-pedido';
+import { DetalhePedido } from '@/components/pedido/detalhe-pedido';
+import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDaTabela, nomeDoVendedor, registrosPorIds } from '@/lib/pedido-refs';
+import { temAcessoAoModulo } from '@/lib/acesso-modulo';
+import type { Pedido } from '@macuxierp/pedido/contracts';
 
 const UUID = z.string().uuid();
 
@@ -39,6 +46,7 @@ async function opcoes(fonte: string, usados: readonly string[], acesso: string, 
 export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, busca, perfil, acesso, fuso, outrasSecoes, somenteLeitura = false, emJanela = false }: { /** Dentro da janela do cadastro (T-0147): registro que não existe não vira a página 404, a janela fecha e a lista avisa. */ emJanela?: boolean; /** `paginaEditavel` falso (T-0129): o formulário abre só leitura. */ somenteLeitura?: boolean; outrasSecoes?: readonly { rota: string; titulo: string }[]; tela: TelaDescrita; titulo: string; rotaDaPagina: string; rota: string; params: Readonly<Record<string, string>>; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   try {
     if (tela.tipo === 'quadro') return null; // quadros têm componente próprio, escolhido pela página (page.tsx)
+    if (tela.tipo === 'lista' && tela.visual === 'pedido') return <ListaPedidos tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
     if (tela.tipo === 'lista') return <ListaGenerica outrasSecoes={outrasSecoes} tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
     if (tela.tipo === 'detalhe') {
       const id = params.id ?? '';
@@ -63,8 +71,23 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
       } catch {
         throw new ApiIndisponivel('detalhe fora do contrato');
       }
+      if (tela.visual === 'pedido') {
+        const p = tela.ler(dados) as Pedido;
+        const un = (v: string | null | undefined): string[] => (v ? [v] : []);
+        const [filiais, vendedores, condicoes, tabelas] = await Promise.all([
+          registrosPorIds('/v1/cadastros/filiais', [p.filial_id], acesso),
+          registrosPorIds('/v1/cadastros/vendedores', un(p.vendedor_id), acesso),
+          registrosPorIds('/v1/cadastros/condicoes-pagamento', un(p.condicao_pagamento_id), acesso),
+          registrosPorIds('/v1/cadastros/tabelas-preco', un(p.tabela_preco_id), acesso),
+        ]);
+        const vendedor = Object.fromEntries([...vendedores].map(([id, r]) => [id, [codigoDe(r), nomeDoVendedor(r)].filter(Boolean).join(' · ')]));
+        // Faturar leva ao pedido na lista de a faturar; só com o faturamento licenciado e o pedido aprovado ou faturado em parte.
+        const faturar = podeFaturar(p.status) && (await temAcessoAoModulo('faturamento', 'faturamento.ver')) ? acaoFaturar(p.id) : null;
+        return <DetalhePedido pedido={p} vista={vista} referencias={{ filiais: mapaDe(filiais, nomeDaFilial), vendedores: vendedor, condicoes: mapaDe(condicoes, nomeDaCondicao), tabelas: mapaDe(tabelas, nomeDaTabela) }} fuso={fuso} voltar={tela.voltar} rota={rota} rotaDaPagina={rotaDaPagina} faturar={faturar} />;
+      }
       return <DetalheGenerico vista={vista} rota={rota} rotaDaPagina={rotaDaPagina} voltar={tela.voltar} />;
     }
+    if (tela.visual === 'pedido') return await NovoPedido({ rota: rotaDaPagina, acesso, perfil, de: idDaOrigem(busca.get('de')) });
     const todos = tela.camposDoPerfil?.(perfil) ?? tela.campos;
     const campos = todos.filter((c) => c.tipo === 'cadastro' && c.fonte);
     // Edição: abre com o registro (valores iniciais e original para o diff do PATCH); sem registro, 404.

@@ -3,7 +3,7 @@ import type { CatalogoMotivos, Pedido } from '@macuxierp/pedido/contracts';
 import { telaDaRota, telaFormulario } from '../telas';
 import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
 import { EDITAR_PEDIDO, LISTA_PEDIDOS, NOVO_PEDIDO, vistaDoPedido } from './pedido';
-import { escritaDeclarada } from '../telas';
+import { escritaDeclarada, leituraDeclarada } from '../telas';
 
 
 const FUSO = 'America/Manaus';
@@ -32,8 +32,11 @@ describe('adaptador do pedido', () => {
   });
 
   it('lista: filtros do descritor com cadastros como fonte, colunas por perfil sem documento, linha em Manaus', () => {
-    expect(LISTA_PEDIDOS.filtrosTela.map((f) => f.chave)).toEqual(['status', 'cliente_id', 'vendedor_id', 'filial_id', 'origem', 'de', 'ate']);
-    expect(LISTA_PEDIDOS.filtrosTela.filter((f) => f.tipo === 'cadastro').map((f) => f.fonte)).toEqual(['/v1/cadastros/clientes', '/v1/cadastros/vendedores', '/v1/cadastros/filiais']);
+    // T-0158: De, Até, Filial, Situação e Vendedor, somando as 12 colunas da grade; o desenho próprio é o `visual: 'pedido'`.
+    expect(LISTA_PEDIDOS.visual).toBe('pedido');
+    expect(LISTA_PEDIDOS.filtrosTela.map((f) => f.chave)).toEqual(['de', 'ate', 'filial_id', 'status', 'vendedor_id']);
+    expect(LISTA_PEDIDOS.filtrosTela.reduce((s, f) => s + (f.colunas ?? 0), 0)).toBe(12);
+    expect(LISTA_PEDIDOS.filtrosTela.filter((f) => f.tipo === 'cadastro').map((f) => f.fonte)).toEqual(['/v1/cadastros/filiais', '/v1/cadastros/vendedores']);
     expect(LISTA_PEDIDOS.colunas('vendedor', FUSO).map((c) => c.id)).not.toContain('cliente_documento');
     expect(LISTA_PEDIDOS.colunas('gerente', FUSO).find((c) => c.id === 'emitido_em')?.tipo).toBe('data');
     const l = LISTA_PEDIDOS.linha({ id: ID, numero: 7, origem: 'bko', status: 'em_analise', filial_id: F, cliente_id: C, cliente_razao_social: 'Bar', vendedor_id: null, emitido_em: '2026-11-22T02:30:00.000Z', total_centavos: 123456, pendencias: 1 }, FUSO);
@@ -129,6 +132,16 @@ describe('adaptador do pedido', () => {
     expect(EDITAR_PEDIDO.itens!.paraTexto(linha)).toMatchObject({ produto_id: P, quantidade: '2' });
     expect(escritaDeclarada('PUT', `/v1/pedido/pedidos/${ID}`)).toBe(true);
     expect(escritaDeclarada('PATCH', `/v1/pedido/pedidos/${ID}`)).toBe(false);
+  });
+
+  it('T-0158: Novo pedido, lista e detalhe têm desenho próprio; a edição segue o formulário padrão; a leitura dos endereços do cliente é declarada', () => {
+    expect(NOVO_PEDIDO.visual).toBe('pedido');
+    expect(EDITAR_PEDIDO.visual).toBeUndefined();
+    expect(telaDaRota('/pedido/pedidos/:id')).toMatchObject({ visual: 'pedido' });
+    expect(leituraDeclarada(`/v1/cadastros/clientes/${C}/enderecos`)).toBeDefined();
+    expect(leituraDeclarada(`/v1/cadastros/clientes/${C}/contatos`)).toBeUndefined();
+    expect(leituraDeclarada(`/v1/cadastros/clientes/${C}/enderecos?x=1`)).toBeUndefined();
+    expect(escritaDeclarada('POST', '/v1/pedido/pedidos')).toBe(true);
   });
 
   it('Editar: 412 e 409 pedem recarregar; 422 RN-PED-02 também; outro erro mostra a mensagem da API', () => {
