@@ -48,12 +48,29 @@ export function paraQtd4(valor: number | string): number | null {
   return Number.isSafeInteger(q) && q > 0 ? q : null;
 }
 
-/** T-0158: percentual decimal do FDV (2,5 = 2,5%) para pontos-base (250), `Math.round(x × 100)`; `null` se não for número finito. */
+/**
+ * T-0158: percentual decimal do FDV (2,5 = 2,5%) para pontos-base (250), sem float: parse decimal exato do texto e
+ * arredondamento **meio para cima** na 2ª casa do bp (RN-CORE-03, Manual da NF-e), em módulo (-1,005 vira -101);
+ * `null` se não for decimal válido (só ponto, como o contrato) ou se o resultado não for inteiro seguro.
+ */
 export function paraBp(valor: number | string): number | null {
-  const n = typeof valor === 'string' ? Number(valor) : valor;
-  if (!Number.isFinite(n)) return null;
-  const bp = Math.round(n * 100);
-  return Number.isSafeInteger(bp) ? bp : null;
+  let t: string;
+  if (typeof valor === 'number') {
+    if (!Number.isFinite(valor)) return null;
+    t = String(valor);
+    if (/e/i.test(t)) {
+      if (Math.abs(valor) >= 1) return null; // grande demais para ser inteiro seguro em bp
+      t = valor.toFixed(12);
+    }
+  } else t = valor.trim();
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(t);
+  if (!m || (m[2] === '' && !m[3])) return null;
+  const frac = m[3] ?? '';
+  const inteiro = BigInt(`${m[2] || '0'}${frac.slice(0, 2).padEnd(2, '0')}`);
+  const bp = inteiro + (frac.length > 2 && frac.charCodeAt(2) >= 53 ? 1n : 0n);
+  if (bp > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const n = Number(bp);
+  return m[1] === '-' && n !== 0 ? -n : n;
 }
 
 /** Campo de ajuste no topo do pedido e, se ausente, em `pagamento.*`. */
