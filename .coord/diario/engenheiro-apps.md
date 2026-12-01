@@ -109,3 +109,4 @@
 2026-11-30 — T-0158 — menu Ações abre por clique de mouse (scroll do clique fechava o menu; ignorarRolagemDoClique) e preço base vem de @macuxierp/pedido/web
 2026-12-01 — T-0159 — menu único: Plataforma na casca do BKO (fonte única menu-config), logo-link no topo do menu, ativo único, hover color-mix, aviso 'Entrar de novo'; testes e prints em apps/web/prints/T-0159
 2026-12-01 — T-0159 — correção dos 2 vermelhos da revisão: celular 390 no S4 (logo e empresa na gaveta, barra de 1 linha, Trocar filial após Início) e sessão do portal (mesma pessoa, Sair do BKO encerra o portal)
+2026-12-01 — T-0159 — menu único por perfil × empresa (montarMenuCasca), avatar e perfil sempre do BKO, /plataforma/perfil redireciona, sem Sair da Plataforma; prints em apps/web/prints/T-0159-perfil (v0.3.41, TST-0016)

@@ -12,7 +12,7 @@ vi.mock('@/lib/sessao', async (orig) => ({
   contexto: (...a: unknown[]) => (contexto.getMockImplementation() ? contexto(...a) : padrao()),
 }));
 const padrao = async () => ({
-    eu: { usuario: { nome: 'Pessoa', perfil: 'administrador', deve_trocar_senha: eu.troca }, empresa: { razao_social: 'Acme' }, filiais: [{ id: 'f', nome: 'Matriz' }], modulos: [] },
+    eu: { usuario: { nome: 'Pessoa', perfil: 'administrador', deve_trocar_senha: eu.troca }, empresa: { slug: 'acme', razao_social: 'Acme' }, filiais: [{ id: 'f', nome: 'Matriz' }], modulos: [] },
     filial: { id: 'f', nome: 'Matriz' },
   });
 vi.mock('next/navigation', () => ({ redirect, usePathname: () => '/pedido/lista', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));

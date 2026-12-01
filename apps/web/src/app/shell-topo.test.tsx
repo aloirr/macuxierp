@@ -70,11 +70,11 @@ describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => 
     ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
     const bko = renderToStaticMarkup(await Casca({ children: null }));
     expect(bko).not.toContain('>Plataforma<');
-    const portal = renderToStaticMarkup(await (Casca as unknown as (p: { children: null; portal: { nome: string; filtro: object } }) => Promise<React.ReactElement>)({ children: null, portal: { nome: 'Operadora', filtro: {} } }));
+    const portal = renderToStaticMarkup(await (Casca as unknown as (p: { children: null; plataforma: { filtro: object } }) => Promise<React.ReactElement>)({ children: null, plataforma: { filtro: {} } }));
     expect(portal).toContain('>Plataforma<');
     expect(portal).toContain('class="topo topo-bko mx-fundo-escuro"'); // a mesma barra do BKO
     expect(portal).toContain('casca-plataforma');
-    expect(portal).toContain('Operadora');
+    expect(portal).toContain('Usuária de demonstração'); // o avatar é o do BKO (ADR 0012 §2-B)
     expect(portal).not.toContain('aria-label="Ir para o Início"'); // o cabeçalho não tem logo (T-0159, S4): o logo mora no topo do menu/gaveta
   });
   it('o perfil leva nome e função, sem empresa (ela está sob o logo) e sem e-mail', async () => {

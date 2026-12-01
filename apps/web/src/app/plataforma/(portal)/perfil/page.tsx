@@ -1,17 +1,6 @@
-import type { Metadata } from 'next';
-import { euPlataforma } from '@/lib/config/api';
-import { exigirTokenConfig } from '@/lib/config/sessao';
-import { DadosPerfil } from './dados-perfil';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'Meu perfil' };
-
-/** T-0139: dados do superadmin, só leitura, do `GET /auth/eu` da plataforma (sem API nova). */
-export default async function PerfilPlataforma() {
-  const eu = await euPlataforma(await exigirTokenConfig());
-  return (
-    <>
-      <h1>Meu perfil</h1>
-      <DadosPerfil nome={eu.superadmin.nome} email={eu.superadmin.email} />
-    </>
-  );
+/** ADR 0012 §2-B (T-0159): a Plataforma não tem página de perfil; link antigo cai no perfil do BKO, na mesma casca. */
+export default function PerfilPlataforma(): never {
+  redirect('/perfil');
 }
