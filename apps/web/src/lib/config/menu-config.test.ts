@@ -2,30 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { agruparMenu } from '../grupos-menu';
 import { ativoDoMenu } from '../menu';
 import { compararTexto } from '../ordem';
-import { entradasPlataforma, folhasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes } from './menu-config';
+import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes } from './menu-config';
 
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
 describe('grupo Plataforma, fonte única (T-0159)', () => {
-  it('sem filtro (menu do BKO): Empresas, Equipe Macuxi (Auditoria, Usuários), Integração, Notificações, em ordem alfabética e sem nível "Macuxi FDV"', () => {
+  it('sem filtro (menu do BKO): Auditoria, Empresas, Integração, Notificações, Usuários (um nível só), em ordem alfabética e sem nível "Macuxi FDV"', () => {
     const e = entradasPlataforma();
-    expect(rotulos(e)).toEqual(['Empresas', 'Equipe Macuxi', 'Integração', 'Notificações']);
+    expect(rotulos(e)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
     expect(rotulos(e)).toEqual([...rotulos(e)].sort(compararTexto));
-    const equipe = e.find((x) => x.tipo === 'sub');
-    expect(equipe?.tipo === 'sub' && rotulos(equipe.itens)).toEqual(['Auditoria', 'Usuários']);
+    expect(JSON.stringify(e)).not.toContain('Equipe Macuxi');
     expect(JSON.stringify(e)).not.toMatch(/Macuxi FDV|Macuxi ERP|Integrações/);
   });
   it('todo href do menu tem tela (sem item órfão)', () => {
-    expect(folhasPlataforma(entradasPlataforma()).map((f) => f.href)).toEqual([
-      '/plataforma', '/plataforma/acesso/auditoria', '/plataforma/acesso', '/plataforma/integracoes/fdv', '/plataforma/notificacoes',
+    expect(entradasPlataforma().map((f) => f.href)).toEqual([
+      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes/fdv', '/plataforma/notificacoes', '/plataforma/acesso',
     ]);
   });
-  it('a Consulta de equipe só vê Equipe Macuxi > Usuários; o superadmin vê tudo; sem permissões (API anterior) vê o que tem tela, sem Auditoria e Notificações', () => {
+  it('a Consulta de equipe só vê Usuários; o superadmin vê tudo; sem permissões (API anterior) vê o que tem tela, sem Auditoria e Notificações', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
-    expect(rotulos(consulta)).toEqual(['Equipe Macuxi']);
-    expect(consulta[0]?.tipo === 'sub' && rotulos(consulta[0].itens)).toEqual(['Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Empresas', 'Equipe Macuxi', 'Integração', 'Notificações']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Equipe Macuxi', 'Integração']);
+    expect(rotulos(consulta)).toEqual(['Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Usuários']);
   });
   it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria e Notificações só para o Administrador', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
@@ -44,7 +42,7 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
 });
 
 describe('item ativo único (T-0159)', () => {
-  const hrefs = ['/', ...folhasPlataforma(entradasPlataforma()).map((f) => f.href), '/cadastros/produtos'];
+  const hrefs = ['/', ...entradasPlataforma().map((f) => f.href), '/cadastros/produtos'];
   it('Empresas (lista, ficha e nova) marca "Empresas"; os demais itens marcam o próprio; Meu perfil não marca nenhum', () => {
     expect(ativoDoMenu('/plataforma', hrefs)).toBe('/plataforma');
     expect(ativoDoMenu('/plataforma/empresas', hrefs)).toBe('/plataforma');

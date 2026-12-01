@@ -1,0 +1,13 @@
+Sua senha temporária
+
+O administrador criou uma senha temporária para você entrar no Macuxi ERP. Se não esperava este e-mail, fale com ele.
+
+E-mail: {{email}}
+Senha temporária: {{senha_temporaria}}
+
+Vale por 24 horas e serve para entrar uma vez só. No primeiro acesso, você troca por uma senha sua.
+
+Abrir o Macuxi ERP: {{url_entrar}}
+
+--
+Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br
