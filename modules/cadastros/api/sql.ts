@@ -372,7 +372,9 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
     },
     obter: (id) => um('id = $1', id),
     porExternalId: (e) => um('external_id = $1', e),
-    porCodigo: (c) => um('codigo = $1', c),
+    async porPaiECodigo(paiId, c) {
+      return ((await executar(tx, `SELECT ${COLUNAS_NO} FROM cadastros.catalogo_no WHERE deleted_at IS NULL AND pai_id IS NOT DISTINCT FROM $1 AND codigo = $2 LIMIT 1`, [paiId, c]))[0] as unknown as CatalogoNo | undefined) ?? null;
+    },
     async inserir(d) {
       const r = await executar<{ id: string }>(
         tx, 'INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, pai_id, nivel, ordem, external_id) VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6) RETURNING id',

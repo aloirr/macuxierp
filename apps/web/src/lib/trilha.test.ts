@@ -103,19 +103,23 @@ describe('T-0152: trilha com o descritor real e as rotas públicas', () => {
     expect(montarTrilha('/empresa/dados-cadastrais', grupos, fora)).toEqual([{ rotulo: 'Empresa' }, { rotulo: 'Dados cadastrais' }]);
     expect(montarTrilha('/empresa/licencas', grupos, fora)).toEqual([{ rotulo: 'Empresa', href: empresa }, { rotulo: 'Licenças' }]);
     expect(montarTrilha('/empresa/integracao', grupos, fora)).toEqual([{ rotulo: 'Empresa', href: empresa }, { rotulo: 'Integração' }]);
-    expect(montarTrilha('/acesso/usuarios', grupos, fora)).toEqual([{ rotulo: 'Acesso' }, { rotulo: 'Usuários' }]);
-    expect(montarTrilha('/acesso/auditoria', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/usuarios' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/parametros/geral', grupos, fora)).toEqual([{ rotulo: 'Parâmetros' }, { rotulo: 'Geral' }]);
+    // TST-0013: os itens ficam em ordem alfabética, então o 1º item de Acesso é Auditoria e o de Parâmetros é Cadastros.
+    expect(montarTrilha('/acesso/auditoria', grupos, fora)).toEqual([{ rotulo: 'Acesso' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/acesso/usuarios', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/auditoria' }, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/parametros/cadastros', grupos, fora)).toEqual([{ rotulo: 'Parâmetros' }, { rotulo: 'Cadastros' }]);
+    // TST-0014: Códigos fiscais mora em Parâmetros (antes "Tabelas oficiais", em Cadastros), e as seções NCM, CEST, CFOP e IBGE ficam sob ele.
+    expect(montarTrilha('/parametros/codigos-fiscais', grupos, fora)).toEqual([{ rotulo: 'Parâmetros', href: '/parametros/cadastros' }, { rotulo: 'Códigos fiscais' }]);
+    expect(montarTrilha('/parametros/codigos-fiscais/cest', grupos, fora)).toEqual([{ rotulo: 'Parâmetros', href: '/parametros/cadastros' }, { rotulo: 'Códigos fiscais', href: '/parametros/codigos-fiscais' }, { rotulo: 'CEST' }]);
   });
   it('toda seção de Parâmetros tem trilha Parâmetros › seção, com o grupo no 1º item', () => {
     for (const s of SECOES_PARAMETROS) {
       const t = montarTrilha(rotaParametros(s.slug), grupos, fora);
-      if (s.slug === 'geral') expect(t, s.slug).toEqual([{ rotulo: 'Parâmetros' }, { rotulo: 'Geral' }]);
-      else expect(t, s.slug).toEqual([{ rotulo: 'Parâmetros', href: '/parametros/geral' }, { rotulo: s.rotulo }]);
+      if (s.slug === 'cadastros') expect(t, s.slug).toEqual([{ rotulo: 'Parâmetros' }, { rotulo: 'Cadastros' }]);
+      else expect(t, s.slug).toEqual([{ rotulo: 'Parâmetros', href: '/parametros/cadastros' }, { rotulo: s.rotulo }]);
     }
   });
   it('Novo usuário e Perfis ficam em Acesso › Usuários, com o item de origem clicável', () => {
-    expect(montarTrilha('/acesso/usuarios/novo', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/usuarios' }, { rotulo: 'Usuários', href: '/acesso/usuarios' }, { rotulo: 'Novo usuário' }]);
+    expect(montarTrilha('/acesso/usuarios/novo', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/auditoria' }, { rotulo: 'Usuários', href: '/acesso/usuarios' }, { rotulo: 'Novo usuário' }]);
     expect(rotulos('/acesso/usuarios/perfis').slice(0, 2)).toEqual(['Acesso', 'Usuários']);
   });
   it('módulo de negócio e o detalhe notas/:id (ocultaNoMenu) seguem com o grupo do menu', () => {
@@ -156,26 +160,26 @@ describe('T-0152: trilha com o descritor real e as rotas públicas', () => {
 
 describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () => {
   const menu = montarMenu(EU_FALSO_TODOS.modulos, MANIFESTOS, 'administrador');
-  it('só com acesso_config o grupo existe, por último, com os quatro destinos', () => {
+  it('só com acesso_config o grupo existe (em ordem alfabética, entre Parâmetros e Vendas), com os quatro destinos', () => {
     expect(agruparMenu(menu, 'administrador').map((g) => g.id)).not.toContain('plataforma');
     const g = agruparMenu(menu, 'administrador', undefined, true);
-    expect(g.at(-1)).toEqual({
+    expect(g.find((x) => x.id === 'plataforma')).toEqual({
       id: 'plataforma', nome: 'Plataforma',
       itens: [
-        { rotulo: 'Empresas', href: '/plataforma' },
-        { rotulo: 'Integrações FDV', href: '/plataforma/integracoes/fdv' },
-        { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso' },
         { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
+        { rotulo: 'Empresas', href: '/plataforma' },
+        { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso' },
+        { rotulo: 'Integrações FDV', href: '/plataforma/integracoes/fdv' },
       ],
     });
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integrações FDV' }]);
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integrações FDV' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Equipe Macuxi' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica no item mais próximo: Empresas.
-    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
+    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);

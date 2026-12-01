@@ -480,15 +480,9 @@ h1 {
 }
 @media (max-width: 640px) {
   .mx-notif-painel {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    max-width: none;
-    max-height: 80vh;
-    border-radius: 12px 12px 0 0;
+    right: var(--mx-notif-direita, 0px);
+    width: 92vw;
+    max-width: 92vw;
   }
   .mx-notif-item, .mx-notif-rodape .mx-botao-secundario {
     min-height: 44px;
@@ -516,7 +510,18 @@ h1 {
 @supports (height: 100dvh) {
   @media (max-width: 640px) {
     .mx-notif-painel {
-      max-height: 80dvh;
+      max-height: 70dvh;
     }
   }
+}
+input[type="date"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
 }

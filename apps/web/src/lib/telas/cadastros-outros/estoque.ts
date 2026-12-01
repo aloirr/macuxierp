@@ -15,10 +15,13 @@ export const paginaEstoque = { ...paginaDoModulo, csv: false as const };
 export const LISTA_ESTOQUE: TelaLista = {
   tipo: 'lista',
   pagina: paginaEstoque as unknown as TelaLista['pagina'],
-  rotuloBusca: 'Produto ou filial',
+  // Um filtro só de texto: a API busca em código e descrição do produto e em razão social e nome fantasia da filial (sql.ts, estoque.listar).
+  rotuloBusca: 'Buscar produto ou filial',
+  colunasBusca: 6,
   filtrosTela: [
-    { chave: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', fonte: '/v1/cadastros/filiais', colunas: 3 },
-    { chave: 'produto_id', rotulo: 'Produto', tipo: 'cadastro', fonte: '/v1/cadastros/produtos', colunas: 4 },
+    { chave: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', fonte: '/v1/cadastros/filiais', colunas: 6 },
+    // Sem campo na tela: a busca cobre o produto. O filtro fica só para a coluna Produto mostrar o nome (nunca o UUID) e para o link por `produto_id`.
+    { chave: 'produto_id', rotulo: 'Produto', tipo: 'cadastro', fonte: '/v1/cadastros/produtos', oculto: true },
   ],
   colunas: () => paginaEstoque.colunas.map((c) => ({ id: c.id, rotulo: c.titulo, ...(c.id === 'quantidade' ? { tipo: 'numero' as const } : {}) })),
   linha: (item) => ({

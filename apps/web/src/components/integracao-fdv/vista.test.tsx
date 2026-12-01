@@ -47,7 +47,10 @@ describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
     expect(h).toContain('Corrija os registros com erro no cadastro de origem.');
     expect(h).toContain('O FDV recusou a chave do conector.');
     expect(h).toContain('Fale com a Macuxi.');
-    expect(h.match(/class="falha-sob-nome"/g)).toHaveLength(2); // linha sob o nome, só em tela estreita (CSS)
+    expect(h).not.toContain('falha-sob-nome'); // TST-0011: o motivo não sobe mais para sob o nome do cadastro
+    for (const c of ['Cadastro', 'Situação', 'Último envio', 'Falha', 'Ação sugerida']) expect(h, c).toContain(`>${c}<`);
+    // Falha e Ação sugerida em células próprias: o motivo e a ação nunca dividem a mesma célula.
+    expect(h).not.toMatch(/<td[^>]*><span>O FDV recusou a chave do conector\.<span[^>]*>Fale/);
     expect(h).not.toContain('cadastro(s)');
     expect(h).not.toContain('Bloqueia');
     expect(h).toMatch(/<p class="faixa-aviso" role="status"/);
@@ -104,7 +107,7 @@ describe('BKO: botão Log por cadastro (T-0086, D-4)', () => {
   it('um botão por cadastro com a permissão; nenhum sem ela', () => {
     const com = renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(status, 'America/Manaus')} podeVerLog />);
     expect(com.match(/>Log<\/button>/g)).toHaveLength(ENTIDADES_ENVIO_FDV.length);
-    expect(com).not.toMatch(/<th[^>]*>Log</); // a coluna não repete o rótulo do botão
+    expect(com).toMatch(/<th[^>]*>Log</); // TST-0011: a coluna Log tem o próprio título
     const sem = renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(status, 'America/Manaus')} podeVerLog={false} />);
     expect(sem).not.toContain('>Log<');
   });

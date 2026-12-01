@@ -42,3 +42,4 @@
 2026-11-30 — T-0152 — parâmetros do cadastros (ADR 0026): GET|PUT /v1/cadastros/parametros/vendas-e-pedido (tabela e filial padrão na mesma transação; condição e limite do cliente novo lidos pelo POST /clientes), faturamento-e-nfe (colunas da filial) e cadastros (RN-CAD-14, lida pelo POST/PATCH de cliente e produto); descritor dos painéis; campos saem dos formulários da tabela de preço e da filial
 2026-11-30 — T-0150 — filtro opcional ?ids= (até 100 UUID) nas listas de cadastro: contrato, memória, Postgres, testes e README
 2026-11-30 — T-0151 — retirada de POST /carteira/transferir e de POST/PATCH/DELETE /vendedores (GET fica); contracts TransferenciaCarteira e VendedorAtualizacao removidos; testes migrados para semearVendedor
+2026-11-30 — T-0162 — carga do catálogo casa o nó por (pai, código); conflito entre irmãos diz o irmão; filho de pai recusado sai com "Pai recusado antes no mesmo lote"

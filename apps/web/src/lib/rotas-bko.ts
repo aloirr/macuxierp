@@ -11,6 +11,8 @@ export interface RotaBko {
   publica: string;
   /** Título no shell quando o do módulo difere do nome do item de menu (só na rota exata). */
   titulo?: string;
+  /** O título vale também nas telas abaixo da rota (as seções de Códigos fiscais: NCM, CEST, CFOP e IBGE). */
+  tituloNasFilhas?: boolean;
 }
 
 export const ROTAS_BKO: readonly RotaBko[] = [
@@ -20,6 +22,8 @@ export const ROTAS_BKO: readonly RotaBko[] = [
   { interna: '/core/perfis', publica: '/acesso/usuarios/perfis' },
   { interna: '/core/auditoria', publica: '/acesso/auditoria' },
   { interna: '/integracao-fdv/integracao-fdv', publica: '/empresa/integracao', titulo: 'Integração' },
+  // TST-0014: "Tabelas oficiais" virou "Códigos fiscais", dentro de Parâmetros; `/cadastros/oficiais` (e as seções cest, cfop, ibge) redireciona em 308.
+  { interna: '/cadastros/oficiais', publica: '/parametros/codigos-fiscais', titulo: 'Códigos fiscais', tituloNasFilhas: true },
 ];
 
 /** Rota da página de Licenças do shell (antes `/licencas`; `/core/licencas` também vem para cá). */
@@ -45,7 +49,7 @@ export const paraPublica = (rota: string): string => trocar(rota, 'interna', 'pu
 export const paraInterna = (rota: string): string => trocar(rota, 'publica', 'interna');
 
 /** Título que o shell dá à página (rota interna exata); `undefined` mantém o do módulo. */
-export const tituloBko = (rotaInterna: string): string | undefined => ROTAS_BKO.find((r) => r.interna === rotaInterna)?.titulo;
+export const tituloBko = (rotaInterna: string): string | undefined => ROTAS_BKO.find((r) => r.interna === rotaInterna || (r.tituloNasFilhas && rotaInterna.startsWith(`${r.interna}/`)))?.titulo;
 
 /** A tela "Equipe e carteira" saiu na T-0151 (ADR 0025: vendedor é usuário): a rota antiga e as filhas (`/transferir`, `/:id`) vão à Carteira de Parâmetros. */
 export const ROTA_EQUIPE_ANTIGA = '/cadastros/equipe';

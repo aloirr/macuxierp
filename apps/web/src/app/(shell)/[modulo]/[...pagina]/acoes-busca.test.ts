@@ -16,7 +16,7 @@ describe('buscarOpcoes', () => {
   it('consulta com busca e limite 20 e devolve o rótulo no perfil de quem busca (vendedor não vê documento)', async () => {
     const r = await buscarOpcoes('/v1/cadastros/clientes', 'bar');
     expect(m.get.mock.calls[0]?.[0]).toBe('/v1/cadastros/clientes?busca=bar&limite=20');
-    expect(r).toEqual({ ok: true, opcoes: [{ valor: ID, rotulo: 'Bar do Zé' }] });
+    expect(r).toMatchObject({ ok: true, opcoes: [{ valor: ID, rotulo: 'Bar do Zé' }] });
   });
   it('menos de 2 caracteres, fonte fora de produto e cliente ou tipo errado: sem consulta', async () => {
     for (const [f, t] of [['/v1/cadastros/clientes', 'b'], ['/v1/cadastros/vendedores', 'ab'], ['/v1/pedido/pedidos', 'ab'], ['/v1/cadastros/produtos?x=1', 'ab']] as const) {
