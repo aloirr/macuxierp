@@ -183,7 +183,7 @@ export function criarRoteiro(saida, mascarar = (s) => s) {
 }
 
 /**
- * Item do menu lateral pelo href (BKO "Menu principal" e /config "Menu da Config"): o acordeão abre um grupo por vez (T-0138,
+ * Item do menu lateral pelo href ("Menu principal", o mesmo no BKO e no portal /plataforma desde o menu único da T-0159): o acordeão abre um grupo por vez (T-0138,
  * T-0140-B, T-0142) e o link de grupo fechado fica escondido (`<ul hidden>`). Abre, de fora para dentro, cada grupo que contém
  * o href (botão `aria-controls` da lista) e clica no link. Antes da hidratação o clique no botão não abre: tenta de novo.
  */
