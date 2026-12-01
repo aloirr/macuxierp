@@ -73,6 +73,7 @@ const txt = (v: string | null): string => (v === null ? 'NULL' : `'${v.replace(/
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — gestão da equipe do /config (0093, T-0140-B)', () => {
   let banco: BancoDeTeste;
   let anteriores: PastaDeMigracoes;
+  let ate0110: PastaDeMigracoes;
   let sAdm: string;
   let sConsulta: string;
 
@@ -137,7 +138,9 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — gestão da equipe do /confi
       `INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senha, ativo)
          VALUES ('${ANTIGO}', 'antigo-0093@example.com', 'Antigo Ficticio', '${HASH}', false, true);`,
     );
-    migrar(banco.conexao, { oficiais: false });
+    // Até a 0109: a 0110 (T-0165) troca os perfis e a matriz; o teste dela é o perfis-email-temporaria-0110.
+    ate0110 = pastaComMigracoesAntesDe('0110');
+    migrar(banco.conexao, { pasta: ate0110.pasta, oficiais: false });
     executar(
       banco.conexao,
       `${membro(ADM, NOME_ADM, EMAIL_ADM, 'superadmin')}${membro(CONSULTA, NOME_CONSULTA, EMAIL_CONSULTA, 'consulta_equipe')}`,
@@ -148,6 +151,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — gestão da equipe do /confi
 
   afterAll(() => {
     anteriores?.remover();
+    ate0110?.remover();
     banco?.remover();
   });
 
