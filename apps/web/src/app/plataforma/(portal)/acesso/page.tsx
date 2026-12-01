@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { JanelaCadastro } from '@/components/descritor/janela-cadastro';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { euPlataforma, listarEquipe } from '@/lib/config/api';
-import { avisoEquipe, ehAdministrador } from '@/lib/config/acesso';
+import { avisoEquipe, ehMaster, permissoesEquipe } from '@/lib/config/acesso';
 import { ROTA_ACESSO } from '@/lib/config/menu-config';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
 import { exigirTokenConfig, ROTA_ENCERRAR } from '@/lib/config/sessao';
@@ -20,17 +20,18 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   const token = await exigirTokenConfig();
   try {
     const [eu, { usuarios }] = await Promise.all([euPlataforma(token), listarEquipe(token)]);
-    const gerir = ehAdministrador(eu.superadmin.perfil);
-    // T-0159 (SIM-JANELA): "Editar" e "+ Novo" abrem a janela sobre a lista; só o Administrador (a API revalida). Alvo inválido: só a lista.
+    const permissoes = permissoesEquipe(eu.superadmin.perfil, eu.matriz);
+    // T-0159 (SIM-JANELA): "Editar" e "+ Novo" abrem a janela sobre a lista, pela matriz (a API revalida). Alvo inválido, Master ou sem permissão: só a lista.
     const editar = um(sp.editar);
-    const alvo = editar !== undefined ? usuarios.find((u) => u.id === editar && PADRAO_UUID.test(editar)) : undefined;
-    const janela = gerir && (alvo || (editar === undefined && um(sp.novo) === '1'));
+    const ator = { id: eu.superadmin.id, perfil: eu.superadmin.perfil };
+    const alvo = editar !== undefined && permissoes.editar && PADRAO_UUID.test(editar) ? usuarios.find((u) => u.id === editar && !ehMaster(u) && u.id !== ator.id) : undefined;
+    const janela = alvo || (editar === undefined && permissoes.criar && um(sp.novo) === '1');
     return (
       <>
-        <ListaEquipe usuarios={usuarios} gerir={gerir} aviso={avisoEquipe(um(sp.aviso))} />
+        <ListaEquipe usuarios={usuarios} ator={ator} permissoes={permissoes} aviso={avisoEquipe(um(sp.aviso))} />
         {janela && (
           <JanelaCadastro titulo={alvo ? 'Editar usuário' : 'Novo usuário'} tamanho="media" urlDaLista={ROTA_ACESSO} salvo="Usuário salvo.">
-            <FormularioEquipe key={alvo?.id ?? 'novo'} {...(alvo ? { usuario: alvo } : {})} />
+            <FormularioEquipe key={alvo?.id ?? 'novo'} permissoes={permissoes} {...(alvo ? { usuario: alvo } : {})} />
           </JanelaCadastro>
         )}
       </>

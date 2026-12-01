@@ -11,7 +11,7 @@ describe('T-0152: Plataforma em /plataforma (desenho 1.2)', () => {
   });
 
   it('destinos da lista fechada: todos dentro de /plataforma, sem query e sem URL externa', () => {
-    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'empresas', 'integracao', 'notificacoes', 'usuarios']);
+    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'empresas', 'integracao', 'notificacoes', 'perfis', 'usuarios']);
     for (const d of Object.values(DESTINOS_PLATAFORMA)) expect(d.rota).toMatch(/^\/plataforma(\/[a-z-]+)*$/);
   });
 

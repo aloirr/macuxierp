@@ -1,4 +1,4 @@
-import { CODIGO_TROCAR_SENHA } from '@macuxierp/platform-sdk';
+import { CODIGO_TROCAR_SENHA, MATRIZ_PADRAO_PLATAFORMA } from '@macuxierp/platform-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const estado = vi.hoisted(() => ({ jar: {} as Record<string, string>, eu: undefined as unknown, falha: undefined as unknown }));
@@ -127,9 +127,10 @@ describe('páginas do portal têm guarda própria', () => {
     const { default: Empresas } = await import('./page');
     await expect(Empresas({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT /plataforma/acesso');
   });
-  it('Auditoria só abre para o Administrador; os endereços antigos de Novo e Editar usuário levam à lista com a janela', async () => {
+  it('Auditoria só abre com o "ver" de Auditoria na matriz; os endereços antigos de Novo e Editar usuário levam à lista com a janela', async () => {
     estado.jar = { mx_config: 'tok' };
-    estado.eu = { ...EU, superadmin: { ...EU.superadmin, perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'] };
+    const semAuditoria = { ...MATRIZ_PADRAO_PLATAFORMA.consulta_equipe, auditoria: { ver: false, criar: false, editar: false, inativar: false } };
+    estado.eu = { ...EU, superadmin: { ...EU.superadmin, perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'], matriz: semAuditoria };
     const { default: Novo } = await import('./acesso/novo/page');
     expect(() => Novo()).toThrow('REDIRECT /plataforma/acesso?novo=1'); // T-0159: abre a janela sobre a lista, que confere o perfil
     const { default: Auditoria } = await import('./acesso/auditoria/page');

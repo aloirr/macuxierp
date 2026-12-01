@@ -1,5 +1,5 @@
 import { MENSAGEM_ULTIMO_ADMIN } from '@macuxierp/core/contracts';
-import { CODIGO_ULTIMO_ADMIN_EQUIPE, ehConflitoIdempotencia, ehEmailEquipeEmUso, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
+import { CAMPO_SENHA_CONFIRMACAO, CODIGO_EMAIL_ATUAL_DIVERGENTE, CODIGO_HIERARQUIA, MENSAGEM_EMAIL_ATUAL_DIVERGENTE, MENSAGEM_HIERARQUIA, MENSAGEM_SENHA_NAO_CONFERE, CODIGO_ULTIMO_ADMIN_EQUIPE, ehConflitoIdempotencia, ehEmailEquipeEmUso, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
 import { erroEmailEmUso } from '../email-em-uso';
 import { ehRespostaDefinitiva } from '../descritor/idempotencia';
 import { TEXTOS_BLOQUEIO } from '../login-regras';
@@ -41,7 +41,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -63,7 +63,10 @@ export const USUARIO_CONFLITO = 'O pedido já foi feito ou o usuário mudou. Atu
 export const USUARIO_DADO_RECUSADO = 'Confira os dados e tente de novo.';
 /** Reenvio da Idempotency-Key do cadastro (409 jaAtendido, sem repetir a senha): o pedido já foi atendido. */
 export const EQUIPE_PEDIDO_ATENDIDO = 'O pedido já foi atendido. Confira a lista de usuários.';
-/** Acesso da equipe (T-0140-B). */
+/** Acesso da equipe (T-0140-B) e perfis (T-0165). */
+export const ENVIO_SENHA_LIMITE = 'Muitos envios de senha temporária. Aguarde um pouco e tente de novo.';
+export const ENVIO_SENHA_ALVO_INATIVO = 'Ative o usuário antes de enviar a senha temporária.';
+export const PERFIL_PAR_TRAVADO = 'Esta permissão é fixa e não pode ser alterada.';
 export const EQUIPE_NAO_ENCONTRADA = 'Usuário não encontrado. Volte à lista.';
 
 export interface MensagemErro {
@@ -92,6 +95,8 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     }
     return { ...base, texto: ERRO_FALHA };
   }
+  // T-0165 (RN-CORE-57): limite de envios da senha temporária (429): o texto diz o que fazer.
+  if (e instanceof ConfigMuitasTentativas && ctx === 'equipe_senha') return { ...base, texto: ENVIO_SENHA_LIMITE };
   if (e instanceof ConfigMuitasTentativas) return { ...base, texto: 'Muitas tentativas. Aguarde 15 minutos e tente de novo.' };
   if (e instanceof ConfigContaBloqueada) return { ...base, texto: `${TEXTOS_BLOQUEIO.titulo}. ${TEXTOS_BLOQUEIO.texto}` };
   if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };
@@ -108,7 +113,13 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   }
   if (e instanceof ErroPlataforma) {
     // Acesso da equipe (T-0140-B): o último administrador mantém o cadastro (409 ULTIMO_ADMIN_EQUIPE, texto do SDK); e-mail repetido (409) fica no campo.
-    if (ctx === 'equipe' || ctx === 'equipe_criar') {
+    if (ctx === 'equipe' || ctx === 'equipe_criar' || ctx === 'equipe_senha' || ctx === 'perfis') {
+      // T-0165: hierarquia (403 HIERARQUIA, RN-CORE-54), e-mail atual que mudou (409, RN-CORE-56) e senha de quem edita errada (400 no campo).
+      if (e.status === 403 && e.codigo === CODIGO_HIERARQUIA) return { ...base, texto: MENSAGEM_HIERARQUIA };
+      if (e.status === 409 && e.detalhes.codigo === CODIGO_EMAIL_ATUAL_DIVERGENTE) return { ...base, texto: MENSAGEM_EMAIL_ATUAL_DIVERGENTE, chaveNova: true };
+      if (e.status === 400 && e.campos[CAMPO_SENHA_CONFIRMACAO] !== undefined) return { ...base, texto: '', campos: { [CAMPO_SENHA_CONFIRMACAO]: MENSAGEM_SENHA_NAO_CONFERE } };
+      if (e.status === 422 && e.detalhes.codigo === 'alvo_inativo') return { ...base, texto: ENVIO_SENHA_ALVO_INATIVO };
+      if (e.status === 422 && e.detalhes.codigo === 'par_travado') return { ...base, texto: PERFIL_PAR_TRAVADO };
       if (e.status === 409 && e.codigo === CODIGO_ULTIMO_ADMIN_EQUIPE) return { ...base, texto: MENSAGEM_ULTIMO_ADMIN_EQUIPE };
       if (ehEmailEquipeEmUso(e.status, e.detalhes)) return { ...base, texto: '', campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, chaveNova: true };
       if (ehConflitoIdempotencia(e.status, e.detalhes)) return { ...base, texto: ctx === 'equipe_criar' ? EQUIPE_PEDIDO_ATENDIDO : USUARIO_CONFLITO, chaveNova: true };
