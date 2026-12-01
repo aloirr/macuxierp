@@ -58,3 +58,4 @@
 2026-12-01 — T-0159 — token de hover do menu lateral (--mx-cor-menu-hover, camadas.menuHover), menu-padrao.md com S4 e logo para o Início, regra Ações em menu-acoes.md e regras-de-tela.md
 2026-12-01 — T-0159 — menu-padrao: regras 9 e 10 (botão ☰ no celular, trilha da Plataforma com nível intermediário)
 2026-12-01 — T-0159 — menu-padrao: Plataforma de um nível só (Auditoria, Empresas, Integração, Notificações, Usuários); sai Equipe Macuxi; padrao-navegacao e padrao-cadastro ajustados
+2026-12-01 — T-0158 — MenuAcoes ignora a rolagem do próprio clique (guarda de 2 quadros + preventScroll); testes no menu-acoes.test.tsx
