@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, papeis, pesos, variaveisCss } from './tokens.js';
+import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, papeis, pesos, variaveisCss, vidro } from './tokens.js';
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 
@@ -111,6 +111,16 @@ describe('tokens da marca', () => {
     const camada = ['--mx-cor-veu', '--mx-cor-sinal-rolagem', '--mx-sombra-janela', '--mx-sombra-flutuante', '--mx-sombra-rodape'];
     for (const nome of camada) expect(v[nome], nome).toContain('rgba(22,32,42,');
     expect(camada.length).toBe(Object.keys(camadas).length);
+  });
+  it('vidro (T-0163): 7 tokens, só rgba de cores da marca, no CSS', () => {
+    const v = variaveisCss();
+    expect(v['--mx-vidro-fundo']).toBe('rgba(255,255,255,0.84)');
+    expect(v['--mx-vidro-fundo-opaco']).toBe(cores.branco);
+    expect(v['--mx-vidro-blur']).toBe('14px');
+    expect(v['--mx-vidro-linha']).toBe('rgba(22,32,42,0.08)');
+    expect(v['--mx-vidro-hover']).toBe('rgba(30,51,80,0.06)');
+    expect(Object.keys(vidro).length).toBe(7);
+    for (const k of Object.keys(vidro)) expect(css).toContain(`--mx-vidro-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:`);
   });
   it('tokens.css é exatamente o gerado do TS', () => {
     expect(css).toBe(gerarCss());

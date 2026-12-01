@@ -101,7 +101,7 @@ function Item({ item, aoClicarItem }: { item: ItemNotificacao; aoClicarItem?: (i
   const conteudo: ReactNode = (
     <>
       <span className="mx-notif-icone">
-        <IconeTipoNotificacao tipo={item.tipo} />
+        <IconeTipoNotificacao tipo={item.tipo} tamanho={16} />
       </span>
       <span className="mx-notif-corpo">
         <span className="mx-notif-titulo" data-lida={item.lida ? 'sim' : 'nao'}>
