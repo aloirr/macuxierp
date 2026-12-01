@@ -75,6 +75,11 @@ export function segredoDeclarado(metodo: string, caminho: string, telas: readonl
 export function leituraDeclarada(caminho: string, telas: readonly TelaDescrita[] = Object.values(TELAS)): Leitura | undefined {
   const { base, consulta } = partirConsulta(caminho);
   for (const t of telas) {
+    if (t.tipo === 'formulario') {
+      const l = t.leituras?.find((x) => padraoDe(x.caminho).test(base) && consulta === '');
+      if (l) return l;
+      continue;
+    }
     for (const e of executoresDa(t)) {
       // A consulta (`?busca=&cursor=`) só vale na leitura que a declara (`comConsulta`) e com os caracteres da lista fechada.
       const l = e.leituras?.find((x) => padraoDe(x.caminho).test(base) && (consulta === '' || (x.comConsulta === true && CONSULTA_VALIDA.test(consulta))));

@@ -119,6 +119,8 @@ export interface CadastroDaLista {
 
 export interface TelaLista {
   tipo: 'lista';
+  /** Tela com desenho próprio (T-0158): a lista dos pedidos, com colunas fixas e rolagem. Ausente = o desenho padrão. */
+  visual?: 'pedido';
   pagina: PaginaLista;
   filtrosTela: readonly FiltroTela[];
   /** Colunas da tabela para o perfil (id e título). */
@@ -259,6 +261,8 @@ export interface DetalheVista {
 
 export interface TelaDetalhe extends ExecutorDeAcoes {
   tipo: 'detalhe';
+  /** Tela com desenho próprio (T-0158): dados em 3×3, resumo e botões no rodapé da página. */
+  visual?: 'pedido';
   /** Caminho GET do registro. */
   api: (id: string) => string;
   /** Monta a vista a partir da resposta já validada (`ler`), do perfil e do fuso do tenant. `motivos` é o corpo do catálogo. */
@@ -302,6 +306,10 @@ export type ErrosFormulario = Readonly<Record<string, string>>;
 
 export interface TelaFormulario {
   tipo: 'formulario';
+  /** Tela com desenho próprio (T-0158): o lançamento do pedido, com bloco Pedido, Resumo e Itens. */
+  visual?: 'pedido';
+  /** Leituras (GET) que a tela faz no navegador, com o schema da resposta (ex.: os endereços do cliente escolhido). O servidor só atende as declaradas. */
+  leituras?: readonly Leitura[];
   campos: readonly CampoFormulario[];
   /** Itens (produto, quantidade, preço): ausente = formulário sem itens. */
   itens?: {
