@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { DialogoMotivo, MenuAcoes, ResultadoAcao, useResultado, type AcaoMenu, type ResultadoMotivo } from '@macuxierp/ui';
 import type { AcaoVista, AmbienteVista, EntradaAcao } from '@/lib/descritor/tipos';
 import { aposResposta, chaveParaEnvio, estadoDoClique, type EstadoChave } from '@/lib/descritor/idempotencia';
+import { ignorarRolagemDoClique } from '@/lib/rolagem-do-clique';
 import { executorDeAcoes, type OrigemDasAcoes } from '@/lib/telas';
 import { escrever, ler } from '@/lib/acoes-cliente';
 import { PainelSegredo } from './painel-segredo';
@@ -104,11 +105,13 @@ export function AcoesDetalhe({ acoes, rota, rotaDaPagina, compacta = false, orig
   return (
     <>
       {menu ? (
-        <MenuAcoes
-          {...(rotuloLinha ? { rotuloLinha } : {})}
-          {...(principal ? { principal: { rotulo: principal.rotulo, desabilitado: ocupado || Boolean(principal.desabilitada), aoAcionar: () => abrir(principal) } } : {})}
-          acoes={itensMenu.map((x) => ({ ...itemDoMenu(x), desabilitado: ocupado || Boolean(x.desabilitada), aoAcionar: () => abrir(x) }))}
-        />
+        <span onMouseDownCapture={() => ignorarRolagemDoClique()}>
+          <MenuAcoes
+            {...(rotuloLinha ? { rotuloLinha } : {})}
+            {...(principal ? { principal: { rotulo: principal.rotulo, desabilitado: ocupado || Boolean(principal.desabilitada), aoAcionar: () => abrir(principal) } } : {})}
+            acoes={itensMenu.map((x) => ({ ...itemDoMenu(x), desabilitado: ocupado || Boolean(x.desabilitada), aoAcionar: () => abrir(x) }))}
+          />
+        </span>
       ) : (
         <div className="barra-acoes" role="group" aria-label="Ações" style={compacta ? { margin: 0 } : undefined}>
           {acoes.map((x) => <button key={x.id} type="button" className={x.principal ? 'mx-botao' : 'mx-botao-secundario'} data-acao={x.id} disabled={ocupado || Boolean(x.desabilitada)} title={x.desabilitada} aria-describedby={x.desabilitada ? `${x.id}-motivo` : undefined} onClick={() => abrir(x)}>{x.rotulo}</button>)}

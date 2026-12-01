@@ -106,3 +106,4 @@
 2026-11-30 — T-0158 — condição: Código 2, Descrição 3, Forma 2, Dias 2, Prazo 2, Financ. (%) 1; janela grande só por tamanho: 'grande' do descritor (regra global revertida); input alinhado no pé do campo
 2026-11-30 — T-0158 (etapa 5, shell) — telas do pedido no BKO: lista com TabelaFixa de 18 colunas e filtros em 12 colunas, novo pedido (Pedido 8 + Resumo 4 + Itens), detalhe 3×3 com Resumo e botões no rodapé; nomes por id do cadastros; testes e prints reais em 1366 e 390
 2026-11-30 — T-0158 — correções da tela do pedido: preço base (RN-PED-10) preenchido e null quando não editado, + Novo pedido no rodapé à direita, coluna Número 76 px
+2026-11-30 — T-0158 — menu Ações abre por clique de mouse (scroll do clique fechava o menu; ignorarRolagemDoClique) e preço base vem de @macuxierp/pedido/web
