@@ -225,12 +225,19 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — sino de notificações (010
     });
   });
 
-  it('RN-CORE-49: não superadmin não publica, não retira nem lista (MXS13 e MXS01), sem gravar', () => {
+  it('RN-CORE-49: não superadmin não publica nem retira (MXS13 e MXS01), sem gravar; o Analista lista (0110)', () => {
     const pub = randomUUID();
     recusa(sConsulta, publicarSql(pub, null), 'MXS13', /perfil de plataforma sem permissão/);
     recusa(null, publicarSql(pub, null), 'MXS01', /sessão de superadmin inválida/);
     recusa(sConsulta, `SELECT plataforma.notificacao_retirar('${pub}', 'r1');`, 'MXS13', /sem permissão/);
-    recusa(sConsulta, `SELECT * FROM plataforma.notificacoes_listar(NULL, 10);`, 'MXS13', /sem permissão/);
+    // Desde a 0110 (T-0165, ADR 0012 §1-C §2), o Analista vê as notificações (Notificações × ver no padrão da matriz).
+    rodarComo(
+      banco.conexao,
+      `${sessaoSql(sConsulta)}SELECT * FROM plataforma.notificacoes_listar(NULL, 10);`,
+      {
+        papel: CONFIG,
+      },
+    );
     expect(linhasDa(pub)).toEqual([]);
     // O app não chama as funções do /config.
     expect(

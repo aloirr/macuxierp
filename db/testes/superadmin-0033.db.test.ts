@@ -39,6 +39,9 @@ const MIGRACAO_0093 = fileURLToPath(
 const MIGRACAO_0094 = fileURLToPath(
   new URL('../migrations/0094_plataforma_sessao_inatividade.sql', import.meta.url),
 );
+const MIGRACAO_0110 = fileURLToPath(
+  new URL('../migrations/0110_plataforma_perfis_email_temporaria.sql', import.meta.url),
+);
 const CONFIG = 'macuxierp_config';
 const PAPEIS = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'] as const;
 const REFERENCIA = '00000000-0000-0000-0000-000000000000';
@@ -944,9 +947,13 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0037, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0048, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0050, 'utf8'), { transacao: true });
+    // A 0110 renomeou o 4º parâmetro da equipe_criar (DROP + CREATE): a 0093 reaplicada recria a dela, e a 0110
+    // reaplicada no fim devolve a versão da 0110 (com a matriz na exigir_superadmin).
+    executar(banco.conexao, 'DROP FUNCTION plataforma.equipe_criar(text, text, text, text, text);');
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0093, 'utf8'), { transacao: true });
     // A 0033 volta a sessao_superadmin_valida para 30 min; a 0094 reaplicada devolve os 60 min (RN-CORE-41).
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0094, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0110, 'utf8'), { transacao: true });
     expect(
       um(
         `SELECT pg_get_function_result('plataforma.superadmin_para_login(text)'::regprocedure) LIKE
