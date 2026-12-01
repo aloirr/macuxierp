@@ -24,3 +24,4 @@ Pedido do dono do produto, 30/11/2026, ~20h10, texto literal: **"Todas as tabela
 3. **Editar** pode ficar à vista ao lado do "Ações" (padrão T-0147). Uma única ação à vista, além do "Ações".
 4. Vale para o ERP e para o FDV. O componente é o `MenuAcoes` do `packages/ui`; a regra de marca completa está em [docs/marca/botao-acoes.md](../marca/botao-acoes.md).
 5. Critério: tabela com ação e sem "Ações ▾" é achado 🔴.
+6. **Exceção única**: o link do próprio registro na 1ª coluna (navegação, não ação). Detalhe de uso em [menu-acoes.md](menu-acoes.md). Vale também com ENXUTO E CONFORTÁVEL (coluna do tamanho do botão) e com "Botões embaixo e juntos" (ações da tabela no rodapé da página).

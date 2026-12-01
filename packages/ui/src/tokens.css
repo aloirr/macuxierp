@@ -64,6 +64,8 @@
   --mx-janela-media: 640px;
   --mx-janela-grande: 960px;
   --mx-cor-veu: rgba(22,32,42,0.45);
+  --mx-cor-menu-hover: rgba(43,55,67,0.45);
+  --mx-menu-hover-decoracao: underline;
   --mx-sombra-janela: 0 12px 40px rgba(22,32,42,0.35);
   --mx-sombra-flutuante: 0 6px 16px rgba(22,32,42,0.18);
   --mx-sombra-rodape: 0 -4px 12px rgba(22,32,42,0.06);

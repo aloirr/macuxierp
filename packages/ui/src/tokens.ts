@@ -136,6 +136,14 @@ const grafiteA = (alfa: number): string => {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alfa})`;
 };
 
+/** Menu lateral (T-0159). */
+export const menuLateral = {
+  /** Hover do item: `grafiteMenu` (#2B3743) a 45% + sublinhado no texto. Diferente da pílula sólida do item ativo. */
+  hover: 'rgba(43,55,67,0.45)',
+  /** Decoração do texto do item em hover; o ativo não sublinha. */
+  hoverDecoracao: 'underline',
+} as const;
+
 /** Camadas de sobreposição (T-0147): `veu` fica sobre a lista atrás da janela; as sombras são só do que flutua ou fixa no rodapé. */
 export const camadas = {
   /** Véu atrás da janela: grafite a 45%, começa abaixo do topo do shell. */
@@ -191,6 +199,8 @@ export function variaveisCss(): Record<string, string> {
   for (const [k, x] of Object.entries(letras)) v[`--mx-letras-${kebab(k)}`] = x;
   for (const [k, x] of Object.entries(janela)) v[`--mx-janela-${kebab(k)}`] = `${x}px`;
   v['--mx-cor-veu'] = camadas.veu;
+  v['--mx-cor-menu-hover'] = menuLateral.hover;
+  v['--mx-menu-hover-decoracao'] = menuLateral.hoverDecoracao;
   v['--mx-sombra-janela'] = camadas.sombraJanela;
   v['--mx-sombra-flutuante'] = camadas.sombraFlutuante;
   v['--mx-sombra-rodape'] = camadas.sombraRodape;
