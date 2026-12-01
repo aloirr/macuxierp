@@ -135,10 +135,15 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
   .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { background: var(--mx-cor-nevoa); }
   .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] tbody tr:nth-child(even) td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] tbody tr:nth-child(even) td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] tbody tr:nth-child(even) td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] tbody tr:nth-child(even) td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] tbody tr:nth-child(even) td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] tbody tr:nth-child(even) td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] tbody tr:nth-child(even) td:nth-child(8) { background: var(--mx-cor-linha-alternada); }
 }
+/* No BKO Usuários, mantenha as duas ações fixas sem encobrir o endereço na tela estreita. */
+@media (max-width: 480px) {
+  [data-lista="/core/usuarios"] td:last-child > span { flex-direction: column; }
+  [data-lista="/core/usuarios"] td:nth-child(2) { box-sizing: border-box; width: clamp(3rem, calc(100vw - 17rem), 10rem); min-width: clamp(3rem, calc(100vw - 17rem), 10rem); overflow-wrap: anywhere !important; white-space: normal; }
+}
 /* O diálogo e o menu "Ações ▾" nascem dentro da célula de ações (sticky, com contexto de empilhamento próprio): a célula que os contém sobe acima das demais, senão as células fixas das linhas seguintes ficam por cima (da cortina e dos itens do menu, que não recebem o clique). */
 .tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */
-.cabeca-acoes-so-leitor th:last-child { font-size: 0; }
+.cabeca-acoes-so-leitor th:last-child { font-size: 0 !important; color: transparent !important; } /* T-0165: o estilo em linha da TabelaDensa vencia o font-size: o cabeçalho "Ações" fica só para o leitor de tela */
 /* Logs (portal e integração): o cabeçalho "Ações" aparece, à direita como na Carteira; no celular a coluna sobe para a 2ª (corrigirEmSegundo). */
 .acoes-direita th:last-child, .acoes-direita td:last-child { text-align: right; }
 .acoes-direita-2a th:nth-child(2), .acoes-direita-2a td:nth-child(2) { text-align: right; }
@@ -817,3 +822,22 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(18rem + 48px + 72ch); margin: 0 auto; }
 .topo-claro .legal-topo-miolo .espaco { flex: 1; }
 .legal-texto a { color: var(--mx-cor-azul-noite); text-decoration: underline; }
+
+/* T-0165 (Plataforma > Usuários e Perfis): só tokens do packages/ui. Em 640 px ou menos, perfil e situação descem para baixo do nome. */
+.equipe-sub { display: none; margin-top: 2px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
+.leitura { color: var(--mx-cor-texto-secundario); white-space: nowrap; }
+@media (max-width: 640px) {
+  .tabela-equipe th:nth-child(n+2):nth-child(-n+4), .tabela-equipe td:nth-child(n+2):nth-child(-n+4), .tabela-perfis th:nth-child(n+2):nth-child(-n+3), .tabela-perfis td:nth-child(n+2):nth-child(-n+3) { display: none; }
+  .equipe-sub { display: block; }
+}
+/* Matriz de permissões da tela Perfis: o ✓ dos pares fixos continua visível, em azul-noite, sobre névoa (nunca o branco apagado do desabilitado). */
+.matriz-plataforma { width: 100%; border-collapse: collapse; font-size: var(--mx-tamanho-texto); }
+.matriz-plataforma th, .matriz-plataforma td { height: var(--mx-medida-altura-linha-tabela); padding: 0 12px; border-bottom: 1px solid var(--mx-cor-linha-suave); text-align: center; vertical-align: middle; }
+.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-nevoa); color: var(--mx-cor-rotulo-destaque); font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); border-bottom: 2px solid var(--mx-cor-azul-noite); }
+.matriz-plataforma th:first-child, .matriz-plataforma td:first-child { text-align: left; }
+.matriz-plataforma tbody th { font-weight: normal; white-space: nowrap; }
+.matriz-plataforma .selo-matriz { display: inline-block; margin-left: 12px; padding: 2px 10px; border-radius: 10px; background: var(--mx-cor-nevoa); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-selo); font-weight: var(--mx-peso-rotulo-pequeno); }
+.matriz-plataforma .nao-se-aplica { color: var(--mx-cor-texto-secundario); }
+.matriz-plataforma .mx-checkbox:disabled { opacity: 1; background-color: var(--mx-cor-nevoa); border-color: var(--mx-cor-nevoa); cursor: not-allowed; }
+.matriz-plataforma .mx-checkbox:disabled:checked { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22M2%206.5%205%209.5%2010%203%22%20fill%3D%22none%22%20stroke%3D%22%231E3350%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E"); }
+@media (max-width: 640px) { .matriz-plataforma th, .matriz-plataforma td { padding: 0 6px; } .matriz-plataforma .selo-matriz { display: block; margin: 2px 0 0; width: fit-content; } .matriz-plataforma tbody th { white-space: normal; } }

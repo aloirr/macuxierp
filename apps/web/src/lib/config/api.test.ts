@@ -32,14 +32,20 @@ describe('cliente da plataforma', () => {
     expect(h['x-macuxierp-config']).toBeUndefined();
   });
   it('escrita leva o cabeçalho anti-CSRF e a Idempotency-Key', async () => {
-    resposta = () => json({ usuario_id: ID, senha_provisoria: 'a'.repeat(16) }, 201);
-    await criarPrimeiroAdmin('tok', ID, { email: 'a@b.co', nome: 'Administrador' }, 'chave-1');
-    await redefinirSenhaPrimeiroAdmin('tok', ID, 'chave-2');
+    resposta = () => json({ email_enviado: true }, 201);
+    await expect(criarPrimeiroAdmin('tok', ID, { email: 'a@b.co', nome: 'Administrador' }, 'chave-1')).resolves.toEqual({ email_enviado: true });
+    resposta = () => json({ email_enviado: true });
+    await expect(redefinirSenhaPrimeiroAdmin('tok', ID, 'chave-2')).resolves.toEqual({ email_enviado: true });
     expect(chamadas.map((c) => [c.init.method, c.init.headers['idempotency-key'], c.init.headers['x-macuxierp-config']])).toEqual([
       ['POST', 'chave-1', '1'],
       ['POST', 'chave-2', '1'],
     ]);
     expect(chamadas[1]?.url).toMatch(/\/primeiro-admin\/senha$/);
+  });
+  it('recusa as respostas antigas de primeiro administrador sem confirmação de e-mail', async () => {
+    resposta = () => json({ usuario_id: ID, senha_provisoria: 'dado-ficticio' });
+    await expect(criarPrimeiroAdmin('tok', ID, { email: 'a@b.co', nome: 'Administrador' }, 'chave-1')).rejects.toBeInstanceOf(Error);
+    await expect(redefinirSenhaPrimeiroAdmin('tok', ID, 'chave-2')).rejects.toBeInstanceOf(Error);
   });
   it('T-0145a: cadastros e erros do lote são GET com o cookie da plataforma, validados pelo contrato; o lote só entra como UUID', async () => {
     const LOTE = '22222222-2222-4222-8222-222222222222';
@@ -88,7 +94,7 @@ describe('cliente da plataforma', () => {
 describe('mensagens', () => {
   it('textos da spec por contexto', () => {
     expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO'), 'criar_empresa').campos.codigo).toBe('Já existe uma empresa com esse código. Escolha outro.');
-    expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO'), 'usuario_senha')).toMatchObject({ texto: 'A senha já foi exibida. Redefina para gerar outra.', chaveNova: true });
+    expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO'), 'usuario_senha')).toMatchObject({ texto: 'Este pedido já foi atendido: a senha temporária saiu por e-mail. Para mandar outra, use Enviar senha temporária.', chaveNova: true });
     expect(mensagemDoErro(new ErroPlataforma(409, 'CONFLITO'), 'usuario').texto).toBe('O pedido já foi feito ou o usuário mudou. Atualize a lista e tente de novo.');
     expect(mensagemDoErro(new ConfigNaoAutenticado(), 'situacao').expirou).toBe(true);
     expect(mensagemDoErro(new ConfigMuitasTentativas(), 'entrar').texto).toBe('Muitas tentativas. Aguarde 15 minutos e tente de novo.');

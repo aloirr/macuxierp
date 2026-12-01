@@ -29,6 +29,20 @@ beforeEach(() => {
   api.registro.mockReset().mockResolvedValue(vendedor);
 });
 
+describe('?editar=<id>: e-mail e senha temporária (T-0165, RN-CORE-56, RN-CORE-57)', () => {
+  it('E-mail editável e sem "Sua senha" enquanto o e-mail não muda (a barra do rodapé é portal: o envio é coberto em usuario-janela.test.ts e nos prints)', async () => {
+    const h = await abrir(`editar=${ID}`);
+    expect(h).toMatch(/<input id="campo-email" type="email"[^>]*value="fulano@exemplo.com.br"/);
+    expect(h).not.toContain('disabled=""'.concat(' id="campo-email"'));
+    expect(h).not.toContain('Sua senha');
+    expect(h).not.toContain('Senha provisória');
+  });
+  it('sem acesso ao sistema ou inativo, não há envio de senha temporária', async () => {
+    api.registro.mockResolvedValue({ ...vendedor, acessa_sistema: false });
+    expect(await abrir(`editar=${ID}`)).not.toContain('Enviar senha temporária');
+  });
+});
+
 describe('?editar=<id>: janela grande com as abas Dados cadastrais e Carteira', () => {
   it('título "Editar usuário · Nome", janela grande, duas abas e o usuário lido pelo GET de hoje', async () => {
     const h = await abrir(`editar=${ID}`);

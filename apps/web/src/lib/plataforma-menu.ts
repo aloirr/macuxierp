@@ -11,6 +11,7 @@ export const DESTINOS_PLATAFORMA = {
   empresas: { rotulo: 'Empresas', rota: BASE_PLATAFORMA },
   integracao: { rotulo: 'Integração', rota: `${BASE_PLATAFORMA}/integracoes/fdv` },
   notificacoes: { rotulo: 'Notificações', rota: `${BASE_PLATAFORMA}/notificacoes` },
+  perfis: { rotulo: 'Perfis', rota: `${BASE_PLATAFORMA}/perfis` },
   usuarios: { rotulo: 'Usuários', rota: `${BASE_PLATAFORMA}/acesso` },
 } as const;
 export type DestinoPlataforma = keyof typeof DESTINOS_PLATAFORMA;

@@ -72,7 +72,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         <a href={`${base}?aba=integracao`} aria-current={naIntegracao ? 'page' : undefined}>Integrações</a>
       </nav>
       {naIntegracao ? (
-        <AbaIntegracao empresaId={empresa.id} fuso={empresa.fuso} entrada={entrada} cargas={cargas} podeCopiar={ehAdministrador(eu.superadmin.perfil)} />
+        <AbaIntegracao empresaId={empresa.id} fuso={empresa.fuso} entrada={entrada} cargas={cargas} podeCopiar={ehAdministrador(eu.superadmin.perfil, eu.matriz)} />
       ) : (
         <PainelEmpresa
           empresa={empresa}

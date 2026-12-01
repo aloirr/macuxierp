@@ -4,9 +4,9 @@
  * colunas, filtros, rótulos, validação e o aviso da senha provisória (RN-CORE-10) vêm de `@macuxierp/core/web` e `contracts`; a API revalida
  * perfil, tenant e licença (RN-CORE-02, RN-CORE-09). Sem dado pessoal em log. A senha provisória só passa pela resposta da escrita.
  */
-import { AVISO_USUARIO, tomAmarelo } from '../usuarios-textos';
+import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO, mascararEmail, tomAmarelo } from '../usuarios-textos';
 import {
-  AVISO_SENHA_PROVISORIA, COLUNAS_USUARIOS, PAGINAS_CORE, ROTULO_MODULO, ROTULO_SITUACAO_LICENCA, situacaoDaLicenca, tomDaLicenca, TOM_SITUACAO_USUARIO, linhaAuditoria, linhaLicenca, linhaUsuario, opcoesDePerfil, paginaAuditoria, paginaLicencas, paginaUsuarios, quadroEmpresaFiscal, ROTULO_ENTIDADE_AUDITORIA,
+  COLUNAS_USUARIOS, PAGINAS_CORE, ROTULO_MODULO, ROTULO_SITUACAO_LICENCA, situacaoDaLicenca, tomDaLicenca, TOM_SITUACAO_USUARIO, linhaAuditoria, linhaLicenca, linhaUsuario, opcoesDePerfil, paginaAuditoria, paginaLicencas, paginaUsuarios, quadroEmpresaFiscal, ROTULO_ENTIDADE_AUDITORIA,
 } from '@macuxierp/core/web';
 import { AuditoriaItemLista, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, UsuarioCriar, type PerfilComAcoes } from '@macuxierp/core/contracts';
 import { PERFIS, ROTULOS_PERFIL, pode, type Perfil } from '@macuxierp/platform-sdk';
@@ -53,7 +53,7 @@ function errosDe(erro: { issues: readonly { path: readonly (string | number)[] }
 
 const corpoDoNovo = (v: ValoresFormulario) => ({ nome: v.nome ?? '', email: (v.email ?? '').trim(), perfil: v.perfil ?? '', filial_ids: v.filial_id ? [v.filial_id] : [] });
 
-/** Novo usuário (RF-CORE-02): a API cria com senha provisória, que aparece uma única vez (RN-CORE-10). */
+/** Novo usuário (RF-CORE-02): a API cria e manda a senha temporária por e-mail ao titular; a tela nunca mostra senha (RN-CORE-58). */
 export const NOVO_USUARIO: TelaFormulario = {
   tipo: 'formulario',
   campos: [
@@ -72,8 +72,6 @@ export const NOVO_USUARIO: TelaFormulario = {
     return r.data;
   },
   api: USUARIOS,
-  segredo: 'senha_provisoria',
-  avisoSegredo: AVISO_SENHA_PROVISORIA,
   depois: () => ROTA_USUARIOS,
   voltar: ROTA_USUARIOS,
   enviar: 'Criar',
@@ -86,7 +84,8 @@ const ESCRITAS_USUARIO = [
   { metodo: 'POST', caminho: `${POR_ID}/inativar` },
   { metodo: 'POST', caminho: `${POR_ID}/reativar` },
   { metodo: 'POST', caminho: `${POR_ID}/excluir` },
-  { metodo: 'POST', caminho: `${POR_ID}/redefinir-senha`, segredo: 'senha_provisoria' },
+  { metodo: 'POST', caminho: `${POR_ID}/redefinir-senha` },
+  { metodo: 'POST', caminho: `${POR_ID}/senha-temporaria` },
 ] as const;
 
 /** Ações da linha do usuário (só quem gerencia usuários; a API revalida). Inativo ganha "Reativar" no lugar de inativar e redefinir. */
@@ -104,14 +103,22 @@ export function acoesDoUsuario(l: Linha, perfil: Perfil): readonly AcaoVista[] {
     id: 'excluir', rotulo: 'Excluir', metodo: 'POST', caminho: `${caminho}/excluir`, entrada: 'confirmar', destrutivo: true, tituloDialogo: 'Excluir este usuário?',
     aviso: AVISO_USUARIO.excluir, rotuloConfirmar: 'Excluir', textoCarregando: 'Excluindo…', dados,
   };
+  // RN-CORE-57: a temporária (24 h) vai ao e-mail, em paralelo à senha atual; só quem acessa o sistema e tem e-mail.
+  const enviarSenha: AcaoVista[] = u.acessa_sistema !== false && u.email
+    ? [{
+      id: 'enviar-senha-temporaria', rotulo: 'Enviar senha temporária', metodo: 'POST', caminho: `${caminho}/senha-temporaria`, entrada: 'confirmar', tituloDialogo: 'Enviar senha temporária?',
+      aviso: `Enviar para ${mascararEmail(u.email)}? ${AVISO_ENVIO_SENHA}`, rotuloConfirmar: 'Enviar', textoCarregando: 'Enviando…', avisoSucesso: AVISO_SENHA_ENVIADA, dados,
+    }]
+    : [];
   if (!u.ativo) {
     return [{ id: 'reativar', rotulo: 'Reativar', metodo: 'POST', caminho: `${caminho}/reativar`, entrada: 'confirmar', tituloDialogo: 'Reativar este usuário?', aviso: AVISO_USUARIO.reativar, rotuloConfirmar: 'Reativar', textoCarregando: 'Reativando…', dados }, excluir];
   }
   return [
     ...transferir,
+    ...enviarSenha,
     {
       id: 'redefinir-senha', rotulo: 'Redefinir senha', metodo: 'POST', caminho: `${caminho}/redefinir-senha`, entrada: 'confirmar', tituloDialogo: 'Redefinir a senha?',
-      aviso: 'A senha atual deixa de valer.', rotuloConfirmar: 'Redefinir senha', textoCarregando: 'Redefinindo…', avisoSegredo: AVISO_SENHA_PROVISORIA, dados,
+      aviso: 'A senha atual deixa de valer e a pessoa recebe uma temporária por e-mail.', rotuloConfirmar: 'Redefinir senha', textoCarregando: 'Redefinindo…', avisoSucesso: AVISO_SENHA_ENVIADA, dados,
     },
     {
       id: 'inativar', rotulo: 'Inativar', metodo: 'POST', caminho: `${caminho}/inativar`, entrada: 'confirmar', tituloDialogo: 'Inativar este usuário?',

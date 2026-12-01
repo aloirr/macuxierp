@@ -181,6 +181,8 @@ export interface AcaoVista {
   campos?: readonly CampoDialogo[];
   /** Aviso que acompanha o valor de uso único da resposta (a escrita declara `segredo`): ex.: "Anote esta senha agora". */
   avisoSegredo?: string;
+  /** Texto do selo de sucesso depois da ação (ex.: "Senha temporária enviada."); sem ele a lista só recarrega. */
+  avisoSucesso?: string;
   /** Em `itens`: caminho GET (UUID já preenchido) dos itens do registro. */
   leitura?: string;
   /** Em `faixa`: modelo GET com `:id` = filial escolhida (ex.: `/v1/faturamento/filiais/:id/configuracao`) para a linha de ambiente. */

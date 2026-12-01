@@ -1,5 +1,5 @@
 'use client';
-import { resultadoErro } from '@/lib/resultado-acao';
+import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { ACAO_INDISPONIVEL, FALHA } from '@/lib/textos';
 import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -60,7 +60,10 @@ export function AcoesDetalhe({ acoes, rota, rotaDaPagina, compacta = false, orig
     if (r.ok) {
       delete chaves.current[a.id];
       if (r.segredo) setSegredo({ valor: r.segredo, aviso: a.avisoSegredo ?? '' }); // a lista só recarrega depois que a pessoa anotar
-      else router.refresh();
+      else {
+        if (a.avisoSucesso) mostrar(resultadoSucesso(a.avisoSucesso));
+        router.refresh();
+      }
     } else {
       chaves.current[a.id] = aposResposta(estado, Boolean(r.definitivo));
       falhar(r.mensagem); // o diálogo fecha: o erro aparece na página, fora da camada do diálogo

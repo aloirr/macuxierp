@@ -10,6 +10,7 @@ import {
 import { PERFIS } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { z } from 'zod';
+import { SENHA_CONFIRMACAO_ERRADA } from '../usuarios-textos';
 import { CAMINHO_RESUMO_USUARIOS, consulta } from './transferir-carteira';
 
 export { TEXTOS_DADOS_CADASTRAIS, rotuloPerfil, textoGerenteHerdado };
@@ -22,7 +23,7 @@ export const TEXTOS_JANELA_USUARIO = Object.freeze({
   tituloEditar: (nome: string) => `Editar usuário · ${nome}`,
   abaDados: 'Dados cadastrais',
   abaCarteira: 'Carteira',
-  nome: 'Nome', email: 'E-mail', perfil: 'Perfil', filial: 'Filial', situacao: 'Situação',
+  nome: 'Nome', email: 'E-mail', suaSenha: 'Sua senha', enviarSenha: 'Enviar senha temporária', enviando: 'Enviando…', enviar: 'Enviar', perfil: 'Perfil', filial: 'Filial', situacao: 'Situação',
   hierarquia: 'Hierarquia',
   historico: 'Histórico',
   semHistorico: 'Sem trocas de superior.',
@@ -30,6 +31,7 @@ export const TEXTOS_JANELA_USUARIO = Object.freeze({
   salvando: 'Salvando…',
   sim: 'Sim', nao: 'Não',
   salvo: 'Usuário salvo.',
+  semSenhaConfirmacao: 'Informe sua senha para trocar o e-mail.',
   semMudanca: 'Nada foi alterado.',
 });
 
@@ -48,6 +50,15 @@ export function valoresIniciais(u?: UsuarioDaJanela): ValoresUsuario {
   return { nome: u.nome, email: u.email ?? '', perfil: u.perfil, filial_id: u.filial_ids[0] ?? '', superior_id: u.superior?.id ?? '', acessa_sistema: u.acessa_sistema === false ? 'false' : 'true' };
 }
 
+/** RN-CORE-56: trocar o e-mail de quem já existe pede a senha de quem edita (`senha_confirmacao`); e-mail em branco não é troca. */
+export function emailMudou(v: Pick<ValoresUsuario, 'email'>, original: UsuarioDaJanela | undefined): boolean {
+  const novo = v.email.trim().toLowerCase();
+  return original !== undefined && novo !== '' && novo !== (original.email ?? '').toLowerCase();
+}
+
+/** RN-CORE-57: a temporária só vai a quem acessa o sistema, está ativo e já tem e-mail salvo. */
+export const podeEnviarSenhaTemporaria = (u: UsuarioDaJanela | undefined): boolean => u !== undefined && u.ativo && u.acessa_sistema !== false && Boolean(u.email);
+
 export const acessaDosValores = (v: Pick<ValoresUsuario, 'acessa_sistema'>): boolean => v.acessa_sistema !== 'false';
 
 /** RN-CORE-46: o "Não" só é oferecido aos perfis que podem ficar sem acesso. */
@@ -64,7 +75,7 @@ const EMAIL = z.string().email();
  * Validação local do formulário (a API revalida, regra 6). RN-CORE-46: sem acesso ao sistema, e-mail não é exigido (e, se vier, tem de ser válido);
  * com acesso, é obrigatório. Nome de 2 a 80 caracteres, perfil e filial sempre.
  */
-export function validarUsuario(v: ValoresUsuario): Record<string, string> {
+export function validarUsuario(v: ValoresUsuario, original?: UsuarioDaJanela, senha = ''): Record<string, string> {
   const e: Record<string, string> = {};
   const exige = obrigatoriosDoUsuario(acessaDosValores(v));
   const nome = v.nome.trim();
@@ -74,6 +85,7 @@ export function validarUsuario(v: ValoresUsuario): Record<string, string> {
   const email = v.email.trim();
   if (exige.email && email === '') e.email = 'Informe o e-mail para dar acesso ao sistema.';
   else if (email !== '' && !EMAIL.safeParse(email).success) e.email = 'Informe um e-mail válido.';
+  if (!e.email && emailMudou(v, original) && senha === '') e.senha_confirmacao = TEXTOS_JANELA_USUARIO.semSenhaConfirmacao;
   return e;
 }
 
@@ -87,7 +99,7 @@ export function corpoDoNovoUsuario(v: ValoresUsuario): Record<string, unknown> {
 }
 
 /** Corpo do PATCH com só o que mudou (e o token `updated_at`); `null` = nada mudou. Trocar o superior para "sem superior" envia `superior_id: null`. */
-export function corpoDaEdicao(v: ValoresUsuario, original: UsuarioDaJanela): Record<string, unknown> | null {
+export function corpoDaEdicao(v: ValoresUsuario, original: UsuarioDaJanela, senha = ''): Record<string, unknown> | null {
   const mudou: Record<string, unknown> = {};
   const nome = v.nome.trim();
   if (nome !== original.nome) mudou.nome = nome;
@@ -98,7 +110,7 @@ export function corpoDaEdicao(v: ValoresUsuario, original: UsuarioDaJanela): Rec
   const email = v.email.trim();
   if (email !== (original.email ?? '') && (email !== '' || acessa)) mudou.email = email;
   if (v.superior_id !== (original.superior?.id ?? '')) mudou.superior_id = v.superior_id === '' ? null : v.superior_id;
-  return Object.keys(mudou).length === 0 ? null : { ...mudou, updated_at: original.updated_at };
+  return Object.keys(mudou).length === 0 ? null : { ...mudou, ...(mudou.email !== undefined && senha !== '' ? { senha_confirmacao: senha } : {}), updated_at: original.updated_at };
 }
 
 /**
@@ -151,7 +163,7 @@ export function linhaDoHistorico(i: ItemHistoricoSuperior, fuso: string): { quan
  * 403 = "Seu perfil não pode fazer esta ação." (a janela nem abre para quem não gerencia usuários; o 403 é só a defesa). O que não casa fica como erro geral (`geral`).
  */
 export function errosDaApi(r: { status?: number | undefined; mensagem: string; campos?: Readonly<Record<string, string>> | undefined }): { campos: Record<string, string>; geral: string | null } {
-  if (r.campos && Object.keys(r.campos).length > 0) return { campos: { ...r.campos }, geral: null };
+  if (r.campos && Object.keys(r.campos).length > 0) return { campos: { ...r.campos, ...(r.campos.senha_confirmacao !== undefined ? { senha_confirmacao: SENHA_CONFIRMACAO_ERRADA } : {}) }, geral: null };
   const m = r.mensagem;
   if (r.status === 422) {
     if (/superior|ciclo/i.test(m) && !/subordinados/i.test(m)) return { campos: { superior_id: m }, geral: null };

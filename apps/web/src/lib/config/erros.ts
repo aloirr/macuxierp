@@ -1,10 +1,11 @@
 import { MENSAGEM_ULTIMO_ADMIN } from '@macuxierp/core/contracts';
-import { CODIGO_ULTIMO_ADMIN_EQUIPE, ehConflitoIdempotencia, ehEmailEquipeEmUso, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
+import { CAMPO_SENHA_CONFIRMACAO, CODIGO_EMAIL_ATUAL_DIVERGENTE, CODIGO_HIERARQUIA, MENSAGEM_EMAIL_ATUAL_DIVERGENTE, MENSAGEM_HIERARQUIA, MENSAGEM_SENHA_NAO_CONFERE, CODIGO_ULTIMO_ADMIN_EQUIPE, ehConflitoIdempotencia, ehEmailEquipeEmUso, MENSAGEM_EMAIL_EQUIPE_EM_USO, MENSAGEM_LOGIN_INVALIDO, MENSAGEM_ULTIMO_ADMIN_EQUIPE } from '@macuxierp/platform-sdk';
 import { erroEmailEmUso } from '../email-em-uso';
 import { ehRespostaDefinitiva } from '../descritor/idempotencia';
 import { TEXTOS_BLOQUEIO } from '../login-regras';
 import { FALHA, SESSAO_EXPIRADA } from '../textos';
 import { ERRO_FALHA, ERRO_INDISPONIVEL, ERRO_SEM_COPIA, ERRO_SENHA_ERRADA, textoEspera } from './copiar-chave-textos';
+import { SENHA_CONFIRMACAO_ERRADA, textoEsperaEnvio, textoHierarquia } from '../usuarios-textos';
 import { ERRO_CODIGO_EM_USO, ERRO_CODIGO_REGRA, ERRO_GERAR_INCERTO, ERRO_PEPPER_AUSENTE, ERRO_REVOGAR } from './entrada-textos';
 
 /** Erros do portal /config. Mensagens fixas: nada de corpo de erro cru, e-mail, nome de empresa ou senha (LGPD, ADR 0012). */
@@ -23,6 +24,10 @@ export class ConfigIndisponivel extends Error {
 }
 export class ConfigMuitasTentativas extends Error {
   override readonly name = 'ConfigMuitasTentativas' as const;
+  /** Segundos de espera do `Retry-After` (429 com prazo, RN-CORE-57); ausente = sem tempo na mensagem. */
+  constructor(readonly esperaS?: number) {
+    super();
+  }
 }
 /** Conta bloqueada por tentativas erradas (423 ou `CONTA_BLOQUEADA`, RN-CORE-15): resultado próprio, distinto do limite por IP (429). */
 export class ConfigContaBloqueada extends Error {
@@ -31,6 +36,8 @@ export class ConfigContaBloqueada extends Error {
 /** `detalhes` do corpo de erro da API, só o que a tela usa: o código e, no 422 do zerar, os bloqueios (`cadastro:motivo`). */
 export interface DetalhesErro {
   codigo?: string;
+  /** 403 HIERARQUIA (RN-CORE-54): por que a ação sobre o usuário foi recusada (`nivel_acima`, `propria_conta`...). */
+  motivo?: string;
   bloqueios?: string[];
 }
 /** 400, 403 `TROCAR_SENHA`, 404, 409 e 422 da API, com o código e os campos (a mensagem da API não vai à tela, salvo o 409/422/503 da integracao_fdv, o 409/422 da receita e a carga, já filtrados). */
@@ -41,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -56,14 +63,17 @@ export const EMPRESA_NAO_ENCONTRADA = 'Empresa não encontrada. Volte à lista.'
 export const CREDENCIAL_INVALIDA = MENSAGEM_LOGIN_INVALIDO;
 export const SEM_PERMISSAO = 'Você não tem permissão para esta ação.';
 export const SENHA_ATUAL_INCORRETA = 'Senha provisória atual incorreta. Confira e tente de novo.';
-export const SENHA_JA_EXIBIDA = 'A senha já foi exibida. Redefina para gerar outra.';
+export const SENHA_JA_EXIBIDA = 'Este pedido já foi atendido: a senha temporária saiu por e-mail. Para mandar outra, use Enviar senha temporária.';
 export const USUARIO_NAO_ENCONTRADO = 'Usuário não encontrado nesta empresa. Atualize a lista.';
 /** 409 dos Usuários que não é o e-mail em uso nem a senha: o pedido já foi feito ou o usuário mudou. */
 export const USUARIO_CONFLITO = 'O pedido já foi feito ou o usuário mudou. Atualize a lista e tente de novo.';
 export const USUARIO_DADO_RECUSADO = 'Confira os dados e tente de novo.';
 /** Reenvio da Idempotency-Key do cadastro (409 jaAtendido, sem repetir a senha): o pedido já foi atendido. */
 export const EQUIPE_PEDIDO_ATENDIDO = 'O pedido já foi atendido. Confira a lista de usuários.';
-/** Acesso da equipe (T-0140-B). */
+/** Acesso da equipe (T-0140-B) e perfis (T-0165). */
+export const ENVIO_SENHA_LIMITE = 'Muitos envios de senha temporária. Aguarde um pouco e tente de novo.';
+export const ENVIO_SENHA_ALVO_INATIVO = 'Ative o usuário antes de enviar a senha temporária.';
+export const PERFIL_PAR_TRAVADO = 'Esta permissão é fixa e não pode ser alterada.';
 export const EQUIPE_NAO_ENCONTRADA = 'Usuário não encontrado. Volte à lista.';
 
 export interface MensagemErro {
@@ -92,6 +102,9 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     }
     return { ...base, texto: ERRO_FALHA };
   }
+  // T-0165 (RN-CORE-57): limite de envios da senha temporária (429): o texto diz o que fazer.
+  if (e instanceof ConfigMuitasTentativas && ctx === 'equipe_senha') return { ...base, texto: ENVIO_SENHA_LIMITE };
+  if (e instanceof ConfigMuitasTentativas && e.esperaS !== undefined && (ctx === 'usuario' || ctx === 'usuario_senha')) return { ...base, texto: textoEsperaEnvio(e.esperaS) };
   if (e instanceof ConfigMuitasTentativas) return { ...base, texto: 'Muitas tentativas. Aguarde 15 minutos e tente de novo.' };
   if (e instanceof ConfigContaBloqueada) return { ...base, texto: `${TEXTOS_BLOQUEIO.titulo}. ${TEXTOS_BLOQUEIO.texto}` };
   if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };
@@ -108,7 +121,13 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   }
   if (e instanceof ErroPlataforma) {
     // Acesso da equipe (T-0140-B): o último administrador mantém o cadastro (409 ULTIMO_ADMIN_EQUIPE, texto do SDK); e-mail repetido (409) fica no campo.
-    if (ctx === 'equipe' || ctx === 'equipe_criar') {
+    if (ctx === 'equipe' || ctx === 'equipe_criar' || ctx === 'equipe_senha' || ctx === 'perfis') {
+      // T-0165: hierarquia (403 HIERARQUIA, RN-CORE-54), e-mail atual que mudou (409, RN-CORE-56) e senha de quem edita errada (400 no campo).
+      if (e.status === 403 && e.codigo === CODIGO_HIERARQUIA) return { ...base, texto: MENSAGEM_HIERARQUIA };
+      if (e.status === 409 && e.detalhes.codigo === CODIGO_EMAIL_ATUAL_DIVERGENTE) return { ...base, texto: MENSAGEM_EMAIL_ATUAL_DIVERGENTE, chaveNova: true };
+      if (e.status === 400 && e.campos[CAMPO_SENHA_CONFIRMACAO] !== undefined) return { ...base, texto: '', campos: { [CAMPO_SENHA_CONFIRMACAO]: MENSAGEM_SENHA_NAO_CONFERE } };
+      if (e.status === 422 && e.detalhes.codigo === 'alvo_inativo') return { ...base, texto: ENVIO_SENHA_ALVO_INATIVO };
+      if (e.status === 422 && e.detalhes.codigo === 'par_travado') return { ...base, texto: PERFIL_PAR_TRAVADO };
       if (e.status === 409 && e.codigo === CODIGO_ULTIMO_ADMIN_EQUIPE) return { ...base, texto: MENSAGEM_ULTIMO_ADMIN_EQUIPE };
       if (ehEmailEquipeEmUso(e.status, e.detalhes)) return { ...base, texto: '', campos: { email: MENSAGEM_EMAIL_EQUIPE_EM_USO }, chaveNova: true };
       if (ehConflitoIdempotencia(e.status, e.detalhes)) return { ...base, texto: ctx === 'equipe_criar' ? EQUIPE_PEDIDO_ATENDIDO : USUARIO_CONFLITO, chaveNova: true };
@@ -131,6 +150,9 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     // (409 email_em_uso) já saiu acima (ADR 0021). Outro 409 é a repetição da Idempotency-Key: só no Redefinir senha ('usuario_senha')
     // ele quer dizer "a senha já foi exibida"; nas outras ações, o texto genérico de conflito. A próxima tentativa usa chave nova.
     if (ctx === 'usuario' || ctx === 'usuario_senha') {
+      // T-0165: 403 HIERARQUIA com o motivo (inclui `propria_conta`) e 400 em `senha_confirmacao` junto do campo (RN-CORE-54 e RN-CORE-56).
+      if (e.status === 403 && e.codigo === CODIGO_HIERARQUIA) return { ...base, texto: textoHierarquia(e.detalhes.motivo) };
+      if (e.status === 400 && e.campos[CAMPO_SENHA_CONFIRMACAO] !== undefined) return { ...base, texto: '', campos: { [CAMPO_SENHA_CONFIRMACAO]: SENHA_CONFIRMACAO_ERRADA } };
       if (e.status === 404) return { ...base, texto: USUARIO_NAO_ENCONTRADO };
       if (e.status === 422) return { ...base, texto: e.codigo === 'RN-CORE-01' ? MENSAGEM_ULTIMO_ADMIN : e.mensagem || USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: true };
       if (e.status === 409) return { ...base, texto: ctx === 'usuario_senha' ? SENHA_JA_EXIBIDA : USUARIO_CONFLITO, chaveNova: true };
