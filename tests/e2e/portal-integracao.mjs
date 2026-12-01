@@ -148,7 +148,8 @@ async function abrirAba(nome, aba) {
   exigir((await ABAS.getByRole('link').allInnerTexts()).join('|') === 'Empresa|Integrações', 'as abas da empresa não são "Empresa" e "Integrações"');
 }
 
-const MENU = portal.getByRole('navigation', { name: 'Menu da Config' });
+// T-0159 (menu único, #1327/#1329): o portal usa o mesmo menu lateral do BKO ("Menu principal"), com o grupo Plataforma.
+const MENU = portal.getByRole('navigation', { name: 'Menu principal' });
 const CAMINHO_FDV = `${PORTAL}/integracoes/fdv`;
 const TITULO_FDV = /^Integração\s*·\s*Macuxi FDV$/;
 // o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
@@ -492,6 +493,22 @@ async function abrirLog(rotulo) {
   return janela;
 }
 
+/** T-0159 (A2, #1330): gatilho do "Ações ▾" da linha do lote no log (MenuAcoes da ui, `aria-label` "Ações de lote de <data>"). */
+const GATILHO_LOTE = /^Ações de lote de /;
+/**
+ * Abre o "Ver erros" do (único) lote com erro do log: o "Ações ▾" da linha e o item "Ver erros". No next dev o 1º clique pode chegar
+ * antes da hidratação e não abrir: tenta de novo até o menu abrir.
+ */
+async function abrirVerErros(janela) {
+  const gatilho = janela.getByRole('button', { name: GATILHO_LOTE }).first();
+  for (let i = 0; i < 20 && (await gatilho.getAttribute('aria-expanded')) !== 'true'; i++) {
+    await gatilho.click();
+    await portal.waitForTimeout(250);
+  }
+  exigir((await gatilho.getAttribute('aria-expanded')) === 'true', 'o "Ações" do lote com erro não abriu');
+  await portal.getByRole('menu', { name: GATILHO_LOTE }).getByRole('menuitem', { name: 'Ver erros', exact: true }).click();
+}
+
 /**
  * O "Visualizar log" do cadastro contra o `GET .../log` da API: colunas Quando, Situação, Registros, Aceitos, Com erro (e Ações), uma
  * linha por lote, do mais novo ao mais velho, com os números da API; "Ver erros" só na linha com erro. Devolve a janela e o log da API.
@@ -516,9 +533,11 @@ async function conferirLog(rotulo, entidade, esperado) {
     exigir(registros === String(e.registros) && aceitos === String(e.aceitos ?? '—') && comErro === String(e.com_erro), `${rotulo}, linha ${i + 1}: tela ${tela[i].join('|')} × API ${JSON.stringify(e)}`);
     exigir(registros === String(m.registros) && aceitos === String(m.registros - m.comErro) && comErro === String(m.comErro), `${rotulo}, linha ${i + 1} × massa: ${tela[i].join('|')} || ${JSON.stringify(m)}`);
     exigir(situacao === (m.comErro ? 'Com erro' : 'Concluído'), `${rotulo}, linha ${i + 1}: Situação "${situacao}"`);
-    exigir((acoes === 'Ver erros') === m.comErro > 0, `${rotulo}, linha ${i + 1}: "Ver erros" ${acoes === 'Ver erros' ? 'no lote sem erro' : 'falta no lote com erro'}`);
+    // T-0159 (A2, #1330): o "Ver erros" do lote mora no "Ações ▾" da linha; a célula mostra o gatilho "Ações" só no lote com erro.
+    const temAcoes = (acoes ?? '').startsWith('Ações');
+    exigir(temAcoes === m.comErro > 0, `${rotulo}, linha ${i + 1}: "Ações" (Ver erros) ${temAcoes ? 'no lote sem erro' : 'falta no lote com erro'}`);
   });
-  exigir((await janela.getByRole('button', { name: /^Ver erros do lote de / }).count()) === esperado.filter((m) => m.comErro).length, `${rotulo}: número de "Ver erros"`);
+  exigir((await janela.getByRole('button', { name: GATILHO_LOTE }).count()) === esperado.filter((m) => m.comErro).length, `${rotulo}: número de "Ações" (Ver erros)`);
   return { janela, api };
 }
 
@@ -529,7 +548,7 @@ async function conferirLog(rotulo, entidade, esperado) {
  */
 async function conferirVerErros(janela, rotulo, lote, erros, imprimir) {
   const antes = await janela.elementHandle();
-  await janela.locator('tbody tr').filter({ has: portal.getByRole('button', { name: /^Ver erros do lote de / }) }).getByRole('button').click();
+  await abrirVerErros(janela);
   await janela.getByRole('heading', { name: `Erros do lote: ${rotulo}`, exact: true }).waitFor();
   exigir((await portal.getByRole('dialog').count()) === 1, 'o "Ver erros" abriu outra janela');
   exigir(await antes.evaluate((el) => el.isConnected && el.querySelector('h2,h3')?.textContent?.includes('Erros do lote')), 'o "Ver erros" não trocou o conteúdo da mesma janela');
@@ -863,7 +882,7 @@ try {
         await janela.getByRole('table', { name: 'Envios recentes' }).waitFor();
         await printT0145a(`t0145a-${nome}-visualizar-log.png`);
         await conferir(`Visualizar log ${nome}`);
-        await janela.getByRole('button', { name: /^Ver erros do lote de / }).click();
+        await abrirVerErros(janela);
         await janela.getByRole('table', { name: 'Erros do lote' }).waitFor();
         await printT0145a(`t0145a-${nome}-ver-erros.png`);
         await conferir(`Ver erros ${nome}`);
