@@ -412,14 +412,25 @@ export function repositoriosEmMemoria() {
     },
   };
   /** Árvore do catálogo (T-0146) e o "oferece junto" ligado ao chegar o produto (dublê do `RepoProdutosSql`). */
-  const catalogoBase = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['codigo'] });
+  /** RN-CAD-18: código único entre irmãos (mesmo `pai_id`, raízes entre si), só entre os não excluídos. */
+  class ColecaoCatalogo extends ColecaoMemoria<{ id: string }, Record<string, unknown>> {
+    irmao(paiId: unknown, codigo: unknown, ignorar?: string) {
+      return this.linhas.find((l) => l.id !== ignorar && !l.excluido && (l.pai_id ?? null) === (paiId ?? null) && l.codigo === codigo);
+    }
+    protected override conferirUnico(novo: Record<string, unknown>, ignorar?: string): void {
+      if (this.irmao(novo.pai_id, novo.codigo, ignorar)) throw new ErroApi(409, 'CONFLITO', 'codigo já cadastrado');
+    }
+  }
+  const catalogoBase = new ColecaoCatalogo();
   const catalogo = Object.assign(catalogoBase, {
     async listar() {
       return [...catalogoBase.linhas].filter((n) => !n.excluido).sort((a, b) => Number(a.nivel) - Number(b.nivel) || Number(a.ordem ?? 0) - Number(b.ordem ?? 0))
         .map((n) => ({ ...structuredClone(n), produtos: produtos.linhas.filter((p) => p.catalogo_no_id === n.id && !p.inativo).length }));
     },
-    async porCodigo(c: string) { return catalogoBase.porCampo('codigo', c); },
+    async porPaiECodigo(paiId: string | null, c: string) { const x = catalogoBase.irmao(paiId, c); return x ? structuredClone(x) : null; },
     async mover(id: string, paiId: string | null, delta: number) {
+      const mesmo = catalogoBase.linhas.find((n) => n.id === id);
+      if (mesmo && catalogoBase.irmao(paiId, mesmo.codigo, id)) throw new ErroApi(409, 'CONFLITO', 'codigo já cadastrado');
       const ids = new Set([id]);
       for (let mudou = true; mudou;) { mudou = false; for (const n of catalogoBase.linhas) if (n.pai_id && ids.has(n.pai_id as string) && !ids.has(n.id)) { ids.add(n.id); mudou = true; } }
       for (const n of catalogoBase.linhas) if (ids.has(n.id)) { n.nivel = Number(n.nivel) + delta; if (n.id === id) n.pai_id = paiId; }

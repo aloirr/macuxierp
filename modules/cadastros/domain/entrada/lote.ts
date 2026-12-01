@@ -51,6 +51,8 @@ export interface ErroGuardado {
   codigo: CodigoLinhaHub;
   /** Ausente = validada no Hub (`hub`); `conector` = veio em `linhas_invalidas`. */
   origem?: 'conector';
+  /** Texto específico do erro (RN-CAD-18), no lugar da mensagem fixa do código; sem dado pessoal. */
+  mensagem_hub?: string;
 }
 
 /**
@@ -97,7 +99,7 @@ export function errosDoLote(entrada: readonly ErroLinha[], externos: readonly (s
     vistos.add(chave);
     indicesComErro.add(indice);
     total += 1;
-    if (erros.length < limite) erros.push({ indice, external_id: externos[indice] ?? null, campo: e.campo, codigo });
+    if (erros.length < limite) erros.push({ indice, external_id: externos[indice] ?? null, campo: e.campo, codigo, ...(e.mensagem_hub ? { mensagem_hub: e.mensagem_hub.slice(0, 300) } : {}) });
   }
   return { erros, total, indicesComErro };
 }
@@ -190,7 +192,7 @@ export function resultadoDoLote(l: LoteGuardado, limiteErros: number): LoteResul
       atualizadas: n('atualizadas'), inalteradas: n('inalteradas'), obsoletas: n('obsoletas'),
     },
     erros: erros.map((e) => ({
-      indice: e.indice, external_id: e.external_id, codigo: e.codigo, campo: e.campo, mensagem: MENSAGENS[e.codigo],
+      indice: e.indice, external_id: e.external_id, codigo: e.codigo, campo: e.campo, mensagem: e.mensagem_hub ?? MENSAGENS[e.codigo],
       reprocessavel: reprocessavel(e.codigo), origem: e.origem ?? 'hub',
     })),
     avisos: Array.isArray((l.contagens as { avisos?: unknown }).avisos) ? ((l.contagens as unknown as { avisos: AvisoGuardado[] }).avisos).slice(0, LIMITE_AVISOS_GUARDADOS) : [],

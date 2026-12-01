@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LIMITES_CATALOGO, categoriaDoProduto, cortarCatalogoDaEntrada, nivelDoNo, validarCatalogoDoProduto, validarMoverNo, validarNoDoProduto,
-  ordenarNosPaiPrimeiro, validarOfereceJunto, type NoArvore,
+  ordenarNosPaiPrimeiro, validarOfereceJunto, mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, type NoArvore,
 } from './catalogo';
 
 const no = (id: string, pai: string | null, nivel: number, extra: Partial<NoArvore> = {}): NoArvore => ({ id, nome: `n-${id}`, pai_id: pai, nivel, ativo: true, ...extra });
@@ -100,5 +100,19 @@ describe('RN-CAD-18: ordem de gravação dos nós', () => {
   it('RN-CAD-18: no lote, o pai é gravado antes do filho', () => {
     const l = (external_id: string, pai?: string) => ({ external_id, refs: { pai } });
     expect(ordenarNosPaiPrimeiro([l('c', 'b'), l('b', 'a'), l('a'), l('z')]).map((x) => x.external_id)).toEqual(['a', 'b', 'c', 'z']);
+  });
+});
+
+describe('RN-CAD-18: código único só entre irmãos (T-0162)', () => {
+  it('RN-CAD-18: a mensagem do conflito diz o nó irmão e o external_id', () => {
+    expect(mensagemCodigoDeIrmao('Freio leve', 'N-10')).toBe('O código já é usado pelo nó irmão "Freio leve" (external_id N-10) debaixo do mesmo pai.');
+  });
+  it('RN-CAD-18: nome e external_id longos são cortados e a mensagem cabe em 200 caracteres', () => {
+    const m = mensagemCodigoDeIrmao('N'.repeat(500), 'E'.repeat(500));
+    expect(m.length).toBeLessThanOrEqual(200);
+    expect(m).toContain('…');
+  });
+  it('RN-CAD-18: a mensagem do pai recusado é fixa', () => {
+    expect(MSG_PAI_RECUSADO).toBe('Pai recusado antes no mesmo lote: corrija o pai e reenvie.');
   });
 });

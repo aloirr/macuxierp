@@ -156,3 +156,13 @@ export function ordenarNosPaiPrimeiro<L extends { external_id: string; refs: { p
   for (const l of linhas) visitar(l, new Set());
   return saida;
 }
+
+/** RN-CAD-18: motivo da recusa quando o código já é de um nó irmão (mesmo pai). Cabe nos 200 caracteres do `ErroCarga.motivo`; só catálogo, sem dado pessoal. */
+export const MSG_PAI_RECUSADO = 'Pai recusado antes no mesmo lote: corrija o pai e reenvie.';
+export function mensagemCodigoDeIrmao(nome: string | null | undefined, externalId: string | null | undefined): string {
+  const corta = (t: string | null | undefined, max: number) => {
+    const s = (t ?? '').replace(/\s+/g, ' ').trim();
+    return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  };
+  return `O código já é usado pelo nó irmão "${corta(nome, 60)}" (external_id ${corta(externalId, 60) || 'sem external_id'}) debaixo do mesmo pai.`;
+}
