@@ -30,6 +30,18 @@ export function paginaDoModulo(modulo, id) {
   return pagina;
 }
 
+/** Linhas `{ interna, publica, titulo }` da tabela `ROTAS_BKO` de `apps/web/src/lib/rotas-bko.ts`, lidas do fonte. */
+function tabelaRotasBko() {
+  const fonte = readFileSync(new URL('../../apps/web/src/lib/rotas-bko.ts', import.meta.url), 'utf8');
+  const tabela = fonte.split('\n').flatMap((l) => {
+    const interna = l.match(/\binterna: '([^']*)'/)?.[1];
+    const publica = l.match(/\bpublica: '([^']*)'/)?.[1];
+    return interna && publica ? [{ interna, publica, titulo: l.match(/\btitulo: '([^']*)'/)?.[1] }] : [];
+  });
+  if (tabela.length === 0) throw new Error('ROTAS_BKO não achada em apps/web/src/lib/rotas-bko.ts');
+  return tabela;
+}
+
 /**
  * Tela do BKO como o cliente a vê (T-0152, SIM-MENU): a página do descritor (`paginaDoModulo`) passada pela tabela
  * `ROTAS_BKO` de `apps/web/src/lib/rotas-bko.ts`, que serve Empresa e Acesso numa URL "pública" (ex.: `/integracao-fdv/integracao-fdv`
@@ -38,13 +50,7 @@ export function paginaDoModulo(modulo, id) {
  */
 export function telaDoBko(modulo, id) {
   const pagina = paginaDoModulo(modulo, id);
-  const fonte = readFileSync(new URL('../../apps/web/src/lib/rotas-bko.ts', import.meta.url), 'utf8');
-  const tabela = fonte.split('\n').flatMap((l) => {
-    const interna = l.match(/\binterna: '([^']*)'/)?.[1];
-    const publica = l.match(/\bpublica: '([^']*)'/)?.[1];
-    return interna && publica ? [{ interna, publica, titulo: l.match(/\btitulo: '([^']*)'/)?.[1] }] : [];
-  });
-  if (tabela.length === 0) throw new Error('ROTAS_BKO não achada em apps/web/src/lib/rotas-bko.ts');
+  const tabela = tabelaRotasBko();
   const casa = tabela.filter((r) => pagina.rota === r.interna || pagina.rota.startsWith(`${r.interna}/`)).sort((x, y) => y.interna.length - x.interna.length)[0];
   if (!casa) return pagina;
   const exata = pagina.rota === casa.interna;
@@ -211,7 +217,7 @@ const contextoDe = (url) => (SEM_SESSAO.has(url) ? 'sem-sessao' : ehDoPortal(url
  * Lista das telas do web, sem lista à mão (X-6 e T-0099): todo `page.tsx` de apps/web/src/app vira uma URL; o
  * `[modulo]/[...pagina]` do shell abre cada rota de `PAGINAS_REGISTRADAS`; `<PORTAL>/empresas/[id]` abre a empresa de teste
  * (as abas saem de `abasDaEmpresa`); `<PORTAL>/acesso/[id]` abre o superadmin do e2e (`membroEquipe`); `/acesso/[...pagina]` e
- * `/empresa/[...pagina]` abrem cada URL pública de `ROTAS_BKO` (`rotasBko`) e `/parametros/[secao]` cada seção (`secoesParametros`, T-0152). Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
+ * `/empresa/[...pagina]` abrem cada URL pública de `ROTAS_BKO` (`rotasBko`) e `/parametros/[secao]` cada seção (`secoesParametros`, T-0152); o catch-all opcional de uma URL pública de `ROTAS_BKO` (ex.: `/parametros/codigos-fiscais/[[...pagina]]`, T-0160) abre a raiz e as páginas da rota interna. Segmento dinâmico novo, sem valor aqui, derruba o e2e. `dados` é o JSON do
  * `api-render-telas.ts`.
  */
 /** UUID fictício de membro da equipe, se o JSON não trouxer o superadmin (`membroEquipe`): a tela abre com "Usuário não encontrado". */
@@ -236,6 +242,23 @@ export function urlsDasTelas(dados) {
       const secoes = dados.secoesParametros ?? [];
       if (secoes.length === 0) throw new Error(`page.tsx ${molde} sem seção de SECOES_PARAMETROS no JSON do e2e (secoesParametros)`);
       for (const s of secoes) urls.push({ url: `/parametros/${s}`, origem: `SECOES_PARAMETROS ${molde}` });
+    } else if (/^\[\[\.\.\.[^\]]+\]\]$/.test(segs.at(-1) ?? '') && !segs.slice(0, -1).some((s) => s.startsWith('['))) {
+      // T-0160 (TST-0014): rota pública com catch-all opcional (ex.: `/parametros/codigos-fiscais/[[...pagina]]`) que serve
+      // uma tela de módulo pela `ROTAS_BKO`. Abre a raiz e cada página registrada (`PAGINAS_REGISTRADAS`) da rota interna.
+      const prefixo = `/${segs.slice(0, -1).join('/')}`;
+      const casas = tabelaRotasBko().filter((r) => r.publica === prefixo);
+      if (casas.length === 0) throw new Error(`page.tsx ${molde} sem linha de ROTAS_BKO com a publica ${prefixo} (ensine o tests/e2e/apoio-e2e.mjs a abrir esta tela)`);
+      const vistas = new Set();
+      for (const { interna } of casas) {
+        for (const t of dados.telas) {
+          if (t.comParametro || !(t.url === interna || t.url.startsWith(`${interna}/`))) continue;
+          const url = `${prefixo}${t.url.slice(interna.length)}`;
+          if (vistas.has(url)) continue;
+          vistas.add(url);
+          urls.push({ url, origem: `ROTAS_BKO ${molde} (${t.rota})` });
+        }
+      }
+      if (!vistas.has(prefixo)) urls.push({ url: prefixo, origem: `ROTAS_BKO ${molde}` });
     } else if (segs.some((s) => s.startsWith('['))) {
       throw new Error(`page.tsx com segmento dinâmico sem valor no e2e: ${molde} (ensine o tests/e2e/apoio-e2e.mjs a abrir esta tela)`);
     } else urls.push({ url: molde, origem: `page.tsx ${molde}` });
