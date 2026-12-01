@@ -54,7 +54,7 @@ export async function Casca({ children, portal }: { children: ReactNode; portal?
         <SinoTopo fuso={eu.empresa.fuso} />
         {portal
           ? <MenuUsuario nome={portal.nome} hrefPerfil="/plataforma/perfil" hrefSenha="/plataforma/senha" sair={sairConfigAcao} />
-          : <MenuUsuario nome={eu.usuario.nome} empresa={nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />}
+          : <MenuUsuario nome={eu.usuario.nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />}
       </header>
       <NavLateral grupos={grupos} modo={portal ? 'portal' : 'bko'} trocarFilial={eu.filiais.length > 1} topo={<LogoInicio empresa={nome} />} />
       <main id="conteudo" className="conteudo">

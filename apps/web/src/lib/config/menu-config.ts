@@ -1,6 +1,6 @@
 import { veAuditoriaEquipe, type PerfilPlataforma } from '@macuxierp/platform-sdk';
 import { compararTexto } from '@/lib/ordem';
-import { BASE_PLATAFORMA, DESTINOS_PLATAFORMA, type DestinoPlataforma } from '@/lib/plataforma-menu';
+import { DESTINOS_PLATAFORMA, type DestinoPlataforma } from '@/lib/plataforma-menu';
 
 /**
  * Grupo Plataforma do menu único (T-0159; docs/design/menu-padrao.md): FONTE ÚNICA da árvore, do BKO (botões POST, sem a sessão do portal) e do
@@ -23,7 +23,6 @@ export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}/${id}`;
 export const ROTA_AUDITORIA = DESTINOS_PLATAFORMA.auditoria.rota;
 /** T-0153: publicação de comunicados do sino (RN-CORE-49); só o Administrador da plataforma (a API revalida). */
 export const ROTA_NOTIFICACOES_CONFIG = DESTINOS_PLATAFORMA.notificacoes.rota;
-export const ROTA_EMPRESAS = BASE_PLATAFORMA;
 
 const tem = (permissoes: readonly string[] | undefined, p: string): boolean => permissoes === undefined || permissoes.includes(p);
 /** Itens do menu pela permissão de navegação de `EuPlataforma.permissoes`; sem o campo (API anterior), todo superadmin vê o que tem tela. */

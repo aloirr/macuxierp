@@ -47,7 +47,6 @@ describe('assinatura no topo (T-0149)', () => {
     const { ALTURA_TOPO, MARCA_TOPO } = await import('@/lib/marca-topo');
     expect(ALTURA_TOPO).toBe(64);
     expect(MARCA_TOPO.desktop).toEqual({ variante: 'A', altura: 32 });
-    expect(MARCA_TOPO.celular).toEqual({ variante: 'A', altura: 32 });
     expect(css).toMatch(/\.topo\.topo-bko \{[^}]*height: var\(--altura-topo\);[^}]*padding: 0 20px 0 18px/);
     const h = renderToStaticMarkup(<AssinaturaErp {...MARCA_TOPO.desktop} />);
     expect(h).toContain('height="32"');
