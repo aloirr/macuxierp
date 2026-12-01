@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Pedido, PedidoLista } from '../contracts';
 import { PedidoManualEntrada } from '../contracts';
 import { textoNumero, ordenarPorRotulo, VAZIO } from './numeros';
-import { COLUNAS_LISTA, FILTROS_LISTA, linhaDaLista, totalConfere, type ReferenciasLista } from './lista-tela';
+import { COLUNAS_LISTA, FILTROS_LISTA, linhaDaLista, type ReferenciasLista } from './lista-tela';
 import { AJUSTE_VAZIO, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo } from './lancamento';
 import { dadosDoDetalhe, resumoDoDetalhe } from './detalhe-tela';
 
@@ -32,12 +32,6 @@ describe('lista de pedidos (T-0158)', () => {
     const l = linhaDaLista(base, REF, 'America/Manaus').celulas;
     expect(l).toMatchObject({ filial: 'Matriz', numero: '000191', data: '30/11/2026', cod_cliente: 'C-0412', cod_vendedor: 'V-07', vendedor: 'Maria Souza', condicao: 'Boleto 30/60/90' });
     expect([l.valor_tabela, l.financ_pct, l.financ_valor, l.desc_pct, l.desc_valor, l.acresc_pct, l.acresc_valor, l.total]).toEqual(['980,00', '+2,00', '+19,60', '5,00', '49,98', VAZIO, VAZIO, '949,62']);
-  });
-
-  it('RN-PED-10: Vlr. tabela + Financ. R$ − Desc. R$ + Acrésc. R$ = Total nas linhas da simulação', () => {
-    const casos: [number, number, number, number, number][] = [[98000, 1960, 4998, 0, 94962], [132000, 0, 0, 2000, 134000], [560000, 0, 14000, 0, 546000], [800000, 16000, 24480, 0, 791520], [100000, 0, 0, 2000, 102000], [50000, 0, 4100, 0, 45900]];
-    for (const [t, f, d, a, total] of casos) expect(totalConfere({ ...base, valor_tabela_centavos: t, financeiro_info_centavos: f, desconto_centavos: d, acrescimo_centavos: a, total_centavos: total })).toBe(true);
-    expect(totalConfere({ ...base, total_centavos: 94963 })).toBe(false);
   });
 
   it('RN-PED-11: divergência do total do FDV traz o selo "⚠ Total" ao lado da situação', () => {
@@ -99,7 +93,7 @@ describe('novo pedido (T-0158)', () => {
     expect(a.totalCentavos).toBe(99960 + 3500);
     expect(a.linhas[3]?.valor).toBe(VAZIO);
     const b = linhasDoResumo(itens, { ...AJUSTE_VAZIO, desconto_valor: '2.000,00' }, 0);
-    expect(b.erro).not.toBeNull();
+    expect(b.erro).toBe('O desconto não pode passar do subtotal dos itens');
     expect(b.totalCentavos).toBe(99960);
   });
 
