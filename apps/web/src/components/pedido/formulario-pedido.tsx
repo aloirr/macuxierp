@@ -118,7 +118,9 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const financeiroBp = condicoes.find((c) => c.valor === condicao)?.financeiroBp ?? 0;
   /** Linhas com o preço que a tela mostra: o digitado ou, sem edição, o preço base = tabela × (1 ± financeiro). */
   const linhas = itens.map((i) => precoDoItem(i, i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined, tabela !== '', financeiroBp, textoCentavos));
-  const resumo = linhasDoResumo(linhas, ajuste, financeiroBp);
+  /** produto_id → preço vigente da tabela e filial escolhidas (não o digitado); acompanha a troca de tabela ou filial. */
+  const precosVigentes = Object.fromEntries(itens.flatMap((i) => { const v = i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined; return i.produto_id && v !== undefined ? [[i.produto_id, v]] : []; }));
+  const resumo = linhasDoResumo(linhas, ajuste, financeiroBp, precosVigentes);
 
   const mudaAjuste = (c: CampoAjuste, v: string) => setAjuste((a) => ({ ...a, [c]: v }));
   const mudaItem = (chaveItem: string, p: Partial<Item>) => setItens((l) => l.map((i) => (i.chave === chaveItem ? { ...i, ...p } : i)));
@@ -198,17 +200,13 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
               <input id={idc(c)} className="num" type="text" inputMode="decimal" lang="pt-BR" value={ajuste[c]} placeholder="0,00" disabled={desligado[c]} onChange={(e) => mudaAjuste(c, e.target.value)} aria-invalid={erros[c] ? true : undefined} />
             </Campo>
           ))}
-          <Campo id={idc('entrega')} rotulo="Entrega" coluna={7} erro={erros.endereco_entrega_id}>
+          <Campo id={idc('entrega')} rotulo="Entrega" coluna={8} erro={erros.endereco_entrega_id}>
             <select id={idc('entrega')} value={entrega} onChange={(e) => setEntrega(e.target.value)} disabled={enderecos.length === 0}>
               {enderecos.length === 0 && <option value="">{cliente.id ? '—' : 'Escolha o cliente'}</option>}
               {enderecos.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
             </select>
           </Campo>
-          <div className="campo c-3">
-            <span>Financeiro</span>
-            <p className="dado-leitura">{financeiroBp === 0 ? '—' : resumo.linhas.find((l) => l.rotulo === 'Financeiro')?.valor}</p>
-          </div>
-          <Campo id={idc('frete')} rotulo="Frete" coluna={2}>
+          <Campo id={idc('frete')} rotulo="Frete" coluna={4}>
             <select id={idc('frete')} value={frete} onChange={(e) => setFrete(e.target.value === 'FOB' ? 'FOB' : 'CIF')}>
               {OPCOES_FRETE.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
             </select>
