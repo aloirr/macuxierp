@@ -118,7 +118,9 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const financeiroBp = condicoes.find((c) => c.valor === condicao)?.financeiroBp ?? 0;
   /** Linhas com o preço que a tela mostra: o digitado ou, sem edição, o preço base = tabela × (1 ± financeiro). */
   const linhas = itens.map((i) => precoDoItem(i, i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined, tabela !== '', financeiroBp, textoCentavos));
-  const resumo = linhasDoResumo(linhas, ajuste, financeiroBp);
+  /** produto_id → preço vigente da tabela e filial escolhidas (não o digitado); acompanha a troca de tabela ou filial. */
+  const precosVigentes = Object.fromEntries(itens.flatMap((i) => { const v = i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined; return i.produto_id && v !== undefined ? [[i.produto_id, v]] : []; }));
+  const resumo = linhasDoResumo(linhas, ajuste, financeiroBp, precosVigentes);
 
   const mudaAjuste = (c: CampoAjuste, v: string) => setAjuste((a) => ({ ...a, [c]: v }));
   const mudaItem = (chaveItem: string, p: Partial<Item>) => setItens((l) => l.map((i) => (i.chave === chaveItem ? { ...i, ...p } : i)));
