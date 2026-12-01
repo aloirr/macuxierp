@@ -170,8 +170,8 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   'apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.cadastros, id)': 'tabela por cadastro da tela Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.cadastros, T-0145a)',
   "apps/web/src/lib/config/api.ts :: rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros, id).replace(':lote', lote)": 'Ver erros do lote no Visualizar log da tela Integração (CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros, T-0145a)',
   // T-0161: dois parâmetros (empresa e lote); o lote entra como o UUID fictício em GETS_ESTRUTURADOS (formato 1, um parâmetro só).
-  'apps/web/src/lib/config/entrada-api.ts :: `/empresas/${idEmpresa(id)}/entrada/lotes/${lote}/erros`':
-    'Ver erros do lote da entrada na janela do log (GET .../entrada/lotes/:lote/erros, T-0161)',
+  "apps/web/src/lib/config/entrada-api.ts :: rota(CAMINHO_LOTE_ERROS_ENTRADA, id).replace(':lote', lote)":
+    'Ver erros do lote da entrada no Visualizar log (T-0161)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.listar': 'lista da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.listar, #1055)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EQUIPE_PLATAFORMA.auditoria': 'auditoria da equipe na tela Acesso do /config (CAMINHOS_EQUIPE_PLATAFORMA.auditoria, T-0140-B)',
   'apps/web/src/lib/config/api.ts :: caminhoUsuario(ROTAS_USUARIOS_CONFIG.filiais.caminho, id)': 'filiais da empresa no cadastro de usuário do /config (ROTAS_USUARIOS_CONFIG.filiais, #1011)',
