@@ -24,8 +24,8 @@ const TITULO_BLOCO = 'Cadastros';
 const TEXTO_SEM_CHAVE_FDV = 'Salve a chave para enviar os cadastros ao Macuxi FDV.';
 
 /**
- * Bloco "Cadastros" da Integração com o Macuxi FDV (T-0145a, RN-INF-14; era "ERP → Macuxi FDV" da aba Dados): Registros por lote e UMA
- * tabela por cadastro (Cadastro, Última carga, Situação, Linhas, Ações), no padrão do monitor do FDV. O histórico de envios vive no
+ * Bloco "Cadastros" da Integração com o Macuxi FDV (T-0145a, RN-INF-14; era "ERP → Macuxi FDV" da aba Dados): Registros por lote (campo curto na barra do rodapé) e UMA
+ * tabela por cadastro (Cadastro, Situação, Última carga, Registros, Com erro, Ações), no padrão do monitor do FDV. O histórico de envios vive no
  * "Visualizar log" do menu Ações. Uma barra só no pé (regra 12): Salvar e o que a página acrescentar (Atualizar) à esquerda e o
  * "Zerar pedidos…" à direita. Os retornos seguem a 36 A: cada um logo abaixo do seu botão.
  */
@@ -115,7 +115,7 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, r
     return <MenuAcoes rotuloLinha={l.rotulo} {...menuDaLinha(a, fazer)} />;
   };
 
-  /** Padrão do monitor do FDV: a falha atual continua com o motivo sob o nome; em tela estreita a carga e as linhas sobem para sob o nome (CSS). */
+  /** Padrão do monitor do FDV: a falha atual continua com o motivo sob o nome; as mesmas colunas da entrada. */
   const colunas: ColunaTabela<LinhaTabelaCadastroFdv>[] = [
     {
       id: 'rotulo',
@@ -123,15 +123,15 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, r
       celula: (l) => (
         <span>
           {l.rotulo}
-          {l.ultimaCarga !== '—' && <span className="carga-sob-nome">{`${l.ultimaCarga} · ${l.linhas} linhas`}</span>}
           {/* Desligado manda: a falha só aparece com o cadastro ligado. */}
           {l.falha && l.ligada && <span className="falha-sob-nome">{`${l.falha.motivo} ${l.falha.acao}`.trim()}{l.proximaTentativa && <span className="apoio bloco-proxima">{l.proximaTentativa}</span>}</span>}
         </span>
       ),
     },
-    { id: 'ultimaCarga', titulo: 'Última carga', tipo: 'data', celula: (l) => l.ultimaCarga },
     { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => <SeloTom tom={l.situacao.tom}>{l.situacao.texto}</SeloTom> },
-    { id: 'linhas', titulo: 'Linhas', tipo: 'numero', celula: (l) => l.linhas },
+    { id: 'ultimaCarga', titulo: 'Última carga', tipo: 'data', celula: (l) => l.ultimaCarga },
+    { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => l.linhas },
+    { id: 'comErro', titulo: 'Com erro', tipo: 'numero', celula: (l) => l.comErro },
     { id: 'acoes', titulo: 'Ações', celula: acoesDaLinha },
   ];
 
@@ -139,6 +139,14 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, r
   const barraDoBloco = (
     <div className="barra-acoes barra-bloco">
       {/* Sem chave salva o único "Salvar" da tela é o "Salvar chave" (regra 12): este só aparece com a ligação pronta. */}
+      {!semCredencial && (
+        <form id={idLimite} className="campo-na-barra" noValidate aria-label="Registros por lote" onSubmit={(ev) => { ev.preventDefault(); salvarLimite(ev.currentTarget); }}>
+          <label className="campo campo-2">
+            <span>Registros por lote</span>
+            <input name="limite_registros_lote" type="number" inputMode="numeric" min={1} max={LIMITE_REGISTROS_LOTE_FDV} step={1} defaultValue={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} aria-invalid={campos.limite_registros_lote ? true : undefined} aria-describedby={campos.limite_registros_lote ? 'erro-limite-lote' : undefined} />
+          </label>
+        </form>
+      )}
       {!semCredencial && <button className="mx-botao" type="submit" form={idLimite} disabled={bloqueado}>Salvar</button>}
       {botoes}
       <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={bloqueado} onClick={() => setZerarPedidos(true)}>Zerar pedidos…</button>
@@ -149,24 +157,18 @@ export function SecaoEnvioFdv({ empresaId, dados, fuso, resumo = null, botoes, r
     <section className="bloco cadastros-fdv" aria-labelledby="h-cadastros-fdv">
       <h2 id="h-cadastros-fdv">{TITULO_BLOCO}</h2>
       <div className="cartao-ligacao envio-fdv">
-        <form id={idLimite} className="formulario" noValidate aria-label="Registros por lote" onSubmit={(ev) => { ev.preventDefault(); salvarLimite(ev.currentTarget); }}>
-          <label className="campo campo-2">
-            <span>Registros por lote</span>
-            <input name="limite_registros_lote" type="number" inputMode="numeric" min={1} max={LIMITE_REGISTROS_LOTE_FDV} step={1} defaultValue={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} aria-invalid={campos.limite_registros_lote ? true : undefined} aria-describedby={campos.limite_registros_lote ? 'erro-limite-lote' : undefined} />
-          </label>
-          {campos.limite_registros_lote && <p id="erro-limite-lote" className="erro-campo" role="alert">{campos.limite_registros_lote}</p>}
-        </form>
         <ResultadoAcao resultado={rLimite} chave={kLimite} />
         {/* RD-2423: sem chave salva nada é enviado; uma frase em vez de 10 linhas "Desligado". */}
         {semCredencial ? (
           <p className="apoio" role="status">{TEXTO_SEM_CHAVE_FDV}</p>
         ) : (
-          <div className="tabela-rolavel com-sinal-rolagem tabela-cadastros-fdv legenda-so-leitor">
+          <div className="tabela-rolavel com-sinal-rolagem tabela-cadastros-fdv tabela-dados legenda-so-leitor">
             <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.entidade} textoVazio="Nenhum cadastro." legenda={LEGENDA_CADASTROS} />
           </div>
         )}
         <ResultadoAcao resultado={rLinha} chave={kLinha} />
         {barraDoBloco}
+        {campos.limite_registros_lote && <p id="erro-limite-lote" className="erro-campo" role="alert">{campos.limite_registros_lote}</p>}
         {retorno}
         <ResultadoAcao resultado={rZerarPedidos} chave={kZerarPedidos} />
       </div>

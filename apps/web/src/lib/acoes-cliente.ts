@@ -1,7 +1,7 @@
 import { comVersao } from './acao-versao';
 import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
 import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
-import { gerarChaveEntradaAcao as gerarChaveBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
+import { gerarChaveEntradaAcao as gerarChaveBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
 import { previaReceitaAcao as previaReceitaBruta, revelarContatoAcao as revelarContatoBruta, salvarFichaAcao as salvarFichaBruta, trocarCnpjAcao as trocarCnpjBruta } from '@/app/plataforma/(portal)/empresas/acoes-ficha';
 import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as configurarFdvBruta, lerErrosLoteFdvAcao as lerErrosLoteBruta, lerLogFdvAcao as lerLogFdvAcaoBruta, lerMonitorFdvAcao as lerMonitorBruta, reprocessarFdvAcao as reprocessarBruta, retomarFdvAcao as retomarBruta, salvarCredencialFdvAcao as salvarCredencialBruta, testarConexaoFdvAcao as testarConexaoBruta } from '@/app/plataforma/(portal)/empresas/acoes-integracao-fdv';
@@ -67,6 +67,7 @@ export const reativarUsuarioAcao = comVersao(() => reativarUsuarioBruta);
 export const excluirUsuarioAcao = comVersao(() => excluirUsuarioBruta);
 
 export const gerarChaveEntradaAcao = comVersao(() => gerarChaveBruta);
+export const lerErrosLoteEntradaAcao = comVersao(() => lerErrosLoteEntradaBruta);
 export const revogarChaveEntradaAcao = comVersao(() => revogarChaveBruta);
 
 export const previaReceitaAcao = comVersao(() => previaReceitaBruta);

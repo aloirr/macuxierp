@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IntegracaoFdvPlataforma, LoteEntradaResumo, MonitorConectorFdv, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import {
   APOIO_INDISPONIVEL, LIGACAO_ENTRADA, LIGACAO_SAIDA, ROTULO_DESTINO_FDV, ROTULO_FORCA_VENDAS, SITUACAO_INDISPONIVEL, SITUACAO_RECEBENDO, SITUACAO_SEM_CONTATO, SITUACAO_SEM_ENVIO,
-  fichaEntrada, fichaSaida, ultimoLoteDoCadastro,
+  cargaDaLinhaEntrada, fichaEntrada, fichaSaida, lotesDoCadastro,
 } from './ligacoes';
 
 const FUSO = 'America/Manaus';
@@ -74,8 +74,16 @@ describe('ficha da ligação ERP → Macuxi FDV (o Monitor vira a Situação)', 
 describe('aba Dados: Cadastros recebidos (último lote por cadastro e origem)', () => {
   const lotes = [lote('forma_pagamento', '2026-11-27T10:00:00.000Z', 5, 1), lote('prazo_pagamento', '2026-11-27T11:00:00.000Z', 7, 0), lote('cliente_endereco', '2026-11-26T11:00:00.000Z', 3, 3)];
   it('condição junta forma e prazo; cliente junta o endereço; sem lote, null', () => {
-    expect(ultimoLoteDoCadastro(lotes, 'condicao_pagamento')).toMatchObject({ entidade: 'prazo_pagamento', recebidos: 7 });
-    expect(ultimoLoteDoCadastro(lotes, 'cliente')).toMatchObject({ entidade: 'cliente_endereco', com_erro: 3 });
-    expect(ultimoLoteDoCadastro(lotes, 'produto')).toBeNull();
+    expect(lotesDoCadastro(lotes, 'condicao_pagamento')[0]).toMatchObject({ entidade: 'prazo_pagamento', recebidos: 7 });
+    expect(lotesDoCadastro(lotes, 'cliente')[0]).toMatchObject({ entidade: 'cliente_endereco', com_erro: 3 });
+    expect(lotesDoCadastro(lotes, 'produto')).toEqual([]);
+    expect(lotesDoCadastro(lotes, 'condicao_pagamento').map((l) => l.entidade)).toEqual(['prazo_pagamento', 'forma_pagamento']);
+  });
+  it('T-0161: Última carga, Registros e Com erro em colunas próprias, da carga mais recente (planilha ou lote)', () => {
+    const planilha = { ultima: '26/11/2026 08:00', ultimaEm: '2026-11-26T12:00:00.000Z', registros: 44, erros: 2 };
+    expect(cargaDaLinhaEntrada(planilha, lotes[1]!, FUSO)).toEqual({ ultima: '27/11/2026 07:00', registros: 7, comErro: 0, doLote: true });
+    expect(cargaDaLinhaEntrada({ ...planilha, ultimaEm: '2026-11-28T12:00:00.000Z' }, lotes[1]!, FUSO)).toEqual({ ultima: '26/11/2026 08:00', registros: 44, comErro: 0, doLote: false });
+    expect(cargaDaLinhaEntrada(planilha, null, FUSO)).toEqual({ ultima: '26/11/2026 08:00', registros: 44, comErro: 2, doLote: false });
+    expect(cargaDaLinhaEntrada({ ultima: null, ultimaEm: null, registros: null, erros: null }, null, FUSO)).toEqual({ ultima: null, registros: null, comErro: null, doLote: false });
   });
 });

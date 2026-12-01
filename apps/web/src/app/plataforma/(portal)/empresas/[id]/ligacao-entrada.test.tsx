@@ -20,12 +20,12 @@ const bloco = (d: PortalEntradaLeitura | null) => renderToStaticMarkup(<LigacaoE
 const aberto = reduzirChave(estadoDaChave(), { tipo: 'gerada', chave: CHAVE });
 
 describe('v0.3.24: ligação "Sistema do cliente → ERP" (era "Integração via API")', () => {
-  it('título "De → Para": a seta só visual e o leitor ouve "Sistema do cliente para o ERP"', () => {
+  it('T-0161: título "Chave da API e status", igual ao bloco do FDV (T-0145a)', () => {
     const h = bloco(leitura());
-    expect(h).toMatch(/<h2 id="h-ligacao-entrada">Sistema do cliente <span class="seta" aria-hidden="true">→<\/span><span class="sr-only"> para o <\/span> ERP<\/h2>/);
+    expect(h).toMatch(/<h2 id="h-ligacao-entrada">Chave da API e status<\/h2>/);
     expect(h).toContain('aria-labelledby="h-ligacao-entrada"');
     expect(h).not.toContain('Integração via API');
-    expect(h).not.toMatch(/\bAPI\b|conector/i);
+    expect(h).not.toMatch(/conector/i);
   });
   it('sem chave: sem ficha, só o formulário (Código, ajuda e Gerar chave); nenhum erro antes de agir', () => {
     const h = bloco(leitura([]));

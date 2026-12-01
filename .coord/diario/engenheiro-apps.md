@@ -95,6 +95,9 @@
 2026-11-30 — T-0151 — usuario-janela.ts troca opcoesDePerfilHierarquia() por opcoesDePerfil(PERFIS); alias no core fica para o próximo lote
 2026-11-30 — T-0152 — merge do origin/main (T-0149 e trilha pública) na etapa 2; trilha do grupo Plataforma (agruparMenu com acessoConfig), slugs canônicos de Parâmetros (vendas-e-pedido, faturamento-e-nfe) com 308 dos antigos, .dialogo-cortina em var(--mx-cor-veu)
 2026-11-30 — T-0152 — Parâmetros › Carteira (/parametros/carteira, PR 10b): busca de vendedor, tabela com seleção, janela de transferência reutilizada da T-0151 (components/carteira), janelas Acrescentar e Retirar, histórico; Server Actions próprias para ler, acrescentar e retirar; /cadastros/equipe redireciona 308 para /parametros/carteira; testes com fakes e permissões; prints 1366, 1920 e 390 px
+2026-11-30 — T-0161 — aba Integrações da empresa no padrão do FDV (bloco Chave da API e status enxuto em seis colunas, Cadastros com Visualizar log) e prints 1366/390
+2026-11-30 — T-0161 — 3ª etapa: ficha da entrada (Código, Último contato, Chave) e tabela Cadastros do FDV com as colunas da entrada; Registros por lote na barra do rodapé; roteiro de prints sem caminho fora do pacote; prints refeitos
+
 2026-11-30 — T-0155/T-0157 — Produtos com Editar e Ações; itens de preço na página da tabela (barra única); listas com Código e nome/CNPJ em colunas próprias; 1ª coluna fixa no celular
 2026-11-30 — T-0155/T-0157/T-0160 (rodada 3) — ordem alfabética (menu, seletores, tabelas), Códigos fiscais em Parâmetros, Conector com colunas próprias, Código fixo e filtros de data em largura cheia no celular
 2026-11-30 — T-0155 (lote C) — logo do topo a 32 px (faixa 20–32 do manual); 1ª coluna fixa do celular pelo conteúdo (máx. 8rem, reticências, à esquerda) com encaixe de rolagem na borda da coluna
