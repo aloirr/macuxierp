@@ -1,6 +1,6 @@
 # Sino, painel de notificações e rodapé legal (T-0153)
 
-Componentes de `@macuxierp/ui`, sem chamada de API: o shell (`engenheiro-apps`) liga os dados. Fonte visual: simulação aprovada de 30/11/2026 (`docs/design/simulacoes/sino-rodape-download-cabecalho`, `?v=erp-sino`), igual ao sino do app (componentes.md §5.4 do FDV). O shell importa `@macuxierp/ui/botoes.css` (painel, folha do celular e rodapé em 2 linhas).
+Componentes de `@macuxierp/ui`, sem chamada de API: o shell (`engenheiro-apps`) liga os dados. Fonte visual: simulação aprovada de 30/11/2026 (`docs/design/simulacoes/sino-rodape-download-cabecalho`, `?v=erp-sino`), igual ao sino do app (componentes.md §5.4 do FDV). O shell importa `@macuxierp/ui/botoes.css` (painel, balão do celular e rodapé em 2 linhas).
 
 ## Sino + PainelNotificacoes
 
@@ -22,7 +22,7 @@ Componentes de `@macuxierp/ui`, sem chamada de API: o shell (`engenheiro-apps`) 
 - Item: ícone de linha por tipo (lançamento = pacote, versão = etiqueta, aviso = informação), título, texto, `quando`. Não lida = ponto Sol laranja + título em negrito + "(não lida)" só para leitor de tela (nunca só cor). Item com `link` vira `<a>`; `https://` abre em nova aba com `rel="noopener"`.
 - Estados: "Carregando…" e "Nenhuma notificação".
 - Rodapé do painel, uma barra só (regra 12): "Ver todas" e "Marcar todas como lidas" juntos; o segundo fica desligado sem não lidas.
-- Celular (≤ 640 px): folha de baixo para cima, máx. 80 vh (80 dvh quando há suporte), alvo de 44 px nos itens e botões.
+- Celular (≤ 640 px): balão ancorado logo abaixo do sino (sem folha no rodapé), 92vw com margem de 4vw dos dois lados, máx. 70 vh (70 dvh quando há suporte), rolagem interna, alvo de 44 px nos itens e botões. O Sino calcula `--mx-notif-direita` (T-0154; pedido de 30/11: "Notificação tem que ser um popup em cima do sino", no ERP e no FDV).
 - `PainelNotificacoes` também sai sozinho, para telas que queiram o painel fixo; quem abre e fecha é o `Sino`.
 
 ## RodapeLegal

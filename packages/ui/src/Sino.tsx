@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { IconeSino, IconeTipoNotificacao } from './IconesNotificacao.js';
 import type { TipoNotificacao } from './IconesNotificacao.js';
@@ -169,8 +169,16 @@ export function PainelNotificacoes({ itens, carregando, aoClicarItem, aoMarcarTo
 }
 
 /**
+ * Celular (T-0154): deslocamento do lado direito do painel em relação à caixa do sino, para o balão
+ * de 92vw ficar com margem de 4vw dos dois lados (o sino nem sempre fica na borda direita).
+ */
+export function direitaPainelCelular(direitaCaixa: number, larguraTela: number): number {
+  return Math.round(-(larguraTela - direitaCaixa - larguraTela * 0.04));
+}
+
+/**
  * Sino do cabeçalho (componentes.md §5.4): 48×48, ícone `bell` 22, ponto Sol claro com aro e SEM número.
- * Controlado: `aberto` vem do shell, que importa `@macuxierp/ui/botoes.css` (painel e folha do celular dependem dele).
+ * Controlado: `aberto` vem do shell, que importa `@macuxierp/ui/botoes.css` (painel e balão do celular dependem dele).
  */
 export function Sino({ naoLidas, aberto, aoAbrir, aoFechar, ...painel }: SinoProps) {
   const sino = useRef<HTMLButtonElement>(null);
@@ -179,6 +187,18 @@ export function Sino({ naoLidas, aberto, aoAbrir, aoFechar, ...painel }: SinoPro
 
   useEffect(() => {
     jaAbriu.current = moverFoco(aberto, jaAbriu.current, caixa.current?.querySelector<HTMLElement>('[role="dialog"]') ?? null, sino.current);
+  }, [aberto]);
+
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    const ajustar = () => {
+      const el = caixa.current;
+      if (!el) return;
+      el.style.setProperty('--mx-notif-direita', `${direitaPainelCelular(el.getBoundingClientRect().right, window.innerWidth)}px`);
+    };
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    return () => window.removeEventListener('resize', ajustar);
   }, [aberto]);
 
   useEffect(() => {
