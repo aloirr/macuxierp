@@ -36,6 +36,14 @@ export interface ContextoRota {
     payload: Record<string, unknown>;
   }): Promise<EnvelopeEvento>;
   auditar(dados: DadosAuditoria): Promise<void>;
+  /**
+   * Auditoria que sobrevive ao erro da rota (T-0165): a apps/api grava numa transação própria do tenant, DEPOIS que a
+   * transação da rota termina (COMMIT ou ROLLBACK), como o `/config` faz com a recusa da 0105. Serve à recusa que derruba a
+   * rota (ex.: a confirmação de senha da RN-CORE-56, 400 ou 429), que o `auditar` perderia no ROLLBACK. Não grava nada na
+   * hora e nunca lança; a falha da gravação vira `warn` sem dado. Os mesmos cuidados do `auditar`: nada de senha, hash nem
+   * e-mail em `antes`/`depois`. Opcional só para os dublês de teste dos módulos; a apps/api sempre preenche.
+   */
+  auditarForaDaTransacao?(dados: DadosAuditoria): void;
   /** Enfileira trabalho do próprio módulo para o worker (rotas que respondem 202, D5). */
   enfileirar(pedido: Omit<PedidoTrabalho, 'tenant_id'>): Promise<{ id: string }>;
 }

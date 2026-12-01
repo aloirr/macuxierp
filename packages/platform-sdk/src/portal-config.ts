@@ -6,7 +6,7 @@
  *
  * - O superadmin cria a empresa, liga e desliga módulos (respeitando o `depende` dos manifestos, RN-CORE-02), cria o 1º
  *   administrador, redefine a senha dele e suspende/reativa a empresa. Sem impersonação e sem dado de negócio do tenant.
- * - A senha provisória aparece só na resposta (`PrimeiroAdminResposta`), com `CABECALHOS_SENHA_PROVISORIA`; nunca o hash.
+ * - A temporária do primeiro administrador vai ao titular por e-mail; a resposta HTTP confirma o envio com no-store.
  * - O token da sessão do superadmin vai só no cookie (`COOKIE_CONFIG`); nunca no corpo.
  * Sem Node: serve à apps/web.
  */
@@ -18,6 +18,7 @@ import { violacao, type Violacao } from './erros';
 import { EmailUsuario } from './email-usuario';
 import { MOTIVOS_TROCA_SENHA, TrocarSenhaEntrada } from './eu';
 import { MODULOS, type ModuloId } from './modulo';
+import { MatrizPermissoesPlataforma, PerfilPlataforma, permiteParPlataforma, type ParPermissaoPlataforma } from './perfis-plataforma';
 import { SenhaInformada } from './senha';
 
 const Id = z.string().regex(PADRAO_UUID);
@@ -209,8 +210,11 @@ export const PrimeiroAdminEntrada = z.object({
 });
 export type PrimeiroAdminEntrada = z.infer<typeof PrimeiroAdminEntrada>;
 
-/** Criação do 1º admin e redefinição da senha dele: a senha provisória sai só aqui, uma vez. */
-export const PrimeiroAdminResposta = z.object({ usuario_id: Id, senha_provisoria: z.string().min(16).max(64) });
+/** RN-CORE-58: a resposta confirma o envio da temporária ao titular por e-mail. */
+export const EmailEnviadoResposta = z.object({ email_enviado: z.literal(true) });
+export type EmailEnviadoResposta = z.infer<typeof EmailEnviadoResposta>;
+
+export const PrimeiroAdminResposta = EmailEnviadoResposta;
 export type PrimeiroAdminResposta = z.infer<typeof PrimeiroAdminResposta>;
 
 /** Toda resposta com senha provisória leva estes cabeçalhos (nada de cache no navegador nem em proxy). */
@@ -243,22 +247,42 @@ export type TrocarSenhaPlataformaEntrada = TrocarSenhaEntrada;
 export const SessaoPlataformaResposta = z.object({ expira_em: Instante });
 export type SessaoPlataformaResposta = z.infer<typeof SessaoPlataformaResposta>;
 
-/** Identidades de plataforma da T-0140-B (ADR 0012), distintas dos perfis do tenant. */
-export const PerfilPlataforma = z.enum(['superadmin', 'consulta_equipe']);
-export type PerfilPlataforma = z.infer<typeof PerfilPlataforma>;
-export const ROTULO_PERFIL_PLATAFORMA: Readonly<Record<PerfilPlataforma, string>> = Object.freeze({
-  superadmin: 'Administrador da plataforma',
-  consulta_equipe: 'Consulta de equipe',
+/**
+ * Permissões de navegação da apps/web (o menu). A API autoriza cada ação separadamente, pela matriz vigente. T-0165:
+ * `plataforma.auditoria`, `plataforma.notificacoes` e `plataforma.perfis` (só o Master) entram no fim (campo compatível).
+ */
+export const PERMISSOES_PLATAFORMA = [
+  'plataforma.empresas',
+  'plataforma.integracoes',
+  'plataforma.acesso',
+  'plataforma.auditoria',
+  'plataforma.notificacoes',
+  'plataforma.perfis',
+] as const;
+export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
+/** As do Master: todas (RN-CORE-53). */
+export const PERMISSOES_SUPERADMIN: readonly PermissaoPlataforma[] = Object.freeze([...PERMISSOES_PLATAFORMA]);
+
+/** O "ver" da matriz que mostra cada item do menu; `null` = fora da matriz (Perfis: só o Master, RN-CORE-55). */
+const VER_DA_PERMISSAO: Readonly<Record<PermissaoPlataforma, ParPermissaoPlataforma | null>> = Object.freeze({
+  'plataforma.empresas': { assunto: 'empresas', verbo: 'ver' },
+  'plataforma.integracoes': { assunto: 'integracao', verbo: 'ver' },
+  'plataforma.acesso': { assunto: 'usuarios_plataforma', verbo: 'ver' },
+  'plataforma.auditoria': { assunto: 'auditoria', verbo: 'ver' },
+  'plataforma.notificacoes': { assunto: 'notificacoes', verbo: 'ver' },
+  'plataforma.perfis': null,
 });
 
-/** Permissões de navegação da apps/web. A API autoriza cada ação separadamente. */
-export const PERMISSOES_PLATAFORMA = ['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso'] as const;
-export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
-export const PERMISSOES_SUPERADMIN: readonly PermissaoPlataforma[] = Object.freeze([...PERMISSOES_PLATAFORMA]);
-const PERMISSOES_CONSULTA_EQUIPE: readonly PermissaoPlataforma[] = Object.freeze(['plataforma.acesso']);
-
-export function permissoesDoPerfilPlataforma(perfil: PerfilPlataforma): readonly PermissaoPlataforma[] {
-  return perfil === 'superadmin' ? PERMISSOES_SUPERADMIN : PERMISSOES_CONSULTA_EQUIPE;
+/**
+ * O menu do perfil pela matriz vigente (T-0165): cada item pelo "ver" do assunto; Perfis só para o Master. Sem matriz
+ * (API anterior), o padrão do perfil (`MATRIZ_PADRAO_PLATAFORMA`). Função pura.
+ */
+export function permissoesDoPerfilPlataforma(perfil: PerfilPlataforma, matriz?: MatrizPermissoesPlataforma): readonly PermissaoPlataforma[] {
+  if (perfil === 'superadmin') return PERMISSOES_SUPERADMIN;
+  return PERMISSOES_PLATAFORMA.filter((p) => {
+    const par = VER_DA_PERMISSAO[p];
+    return par !== null && permiteParPlataforma(perfil, par, matriz);
+  });
 }
 
 /**
@@ -275,6 +299,11 @@ export const EuPlataforma = z.object({
   motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
   sessao_expira_em: Instante,
   permissoes: z.array(z.enum(PERMISSOES_PLATAFORMA)).optional(),
+  /**
+   * T-0165 (campo compatível): a matriz vigente do perfil (RN-CORE-55), lida do banco neste pedido; a tela mostra os
+   * botões por ela (`permiteAcaoPlataforma`) e a API revalida. Ausente = API anterior (vale o padrão do perfil).
+   */
+  matriz: MatrizPermissoesPlataforma.optional(),
 });
 export type EuPlataforma = z.infer<typeof EuPlataforma>;
 

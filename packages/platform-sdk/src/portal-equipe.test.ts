@@ -6,7 +6,6 @@ import {
   AuditoriaEquipe,
   CAMINHOS_EQUIPE_PLATAFORMA,
   CriarUsuarioEquipeEntrada,
-  CriarUsuarioEquipeResposta,
   EditarUsuarioEquipeEntrada,
   EquipeMacuxi,
   LIMITE_AUDITORIA_EQUIPE,
@@ -35,24 +34,28 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(Object.keys(ROTULO_SITUACAO_EQUIPE)).toEqual([...SITUACOES_EQUIPE]);
   });
 
-  it('matriz da T-0140-B: os dois perfis veem o e-mail; só o superadmin vê o perfil dos membros', () => {
+  it('RN-CORE-53 (T-0165): os três perfis veem o e-mail; Master e Administrador veem o perfil dos membros', () => {
     expect(sdk.veEmailDaEquipe).toBe(veEmailDaEquipe);
-    expect(veEmailDaEquipe('superadmin')).toBe(true);
-    expect(veEmailDaEquipe('consulta_equipe')).toBe(true);
-    expect(veEmailDaEquipe('administrador')).toBe(false);
+    for (const p of ['superadmin', 'administrador', 'consulta_equipe']) expect(veEmailDaEquipe(p)).toBe(true);
+    expect(veEmailDaEquipe('administrador_tenant')).toBe(false);
     expect(sdk.vePerfilDaEquipe('superadmin')).toBe(true);
+    expect(sdk.vePerfilDaEquipe('administrador')).toBe(true);
     expect(sdk.vePerfilDaEquipe('consulta_equipe')).toBe(false);
   });
 
   it('RD-2459: "é Administrador" e "vê auditoria" derivam de permiteAcaoPlataforma (fonte única da API e da web)', () => {
-    for (const perfil of ['superadmin', 'consulta_equipe'] as const) {
+    for (const perfil of ['superadmin', 'administrador', 'consulta_equipe'] as const) {
       const todasEscritas = sdk.ACOES_MUTACAO_EQUIPE.every((a) => permiteAcaoPlataforma(perfil, a));
       expect(sdk.gereEquipePlataforma(perfil)).toBe(todasEscritas);
-      expect(sdk.vePerfilDaEquipe(perfil)).toBe(todasEscritas);
       expect(sdk.veAuditoriaEquipe(perfil)).toBe(permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria'));
     }
     expect([sdk.gereEquipePlataforma('superadmin'), sdk.veAuditoriaEquipe('superadmin')]).toEqual([true, true]);
-    expect([sdk.gereEquipePlataforma('consulta_equipe'), sdk.veAuditoriaEquipe('consulta_equipe')]).toEqual([false, false]);
+    expect([sdk.gereEquipePlataforma('administrador'), sdk.veAuditoriaEquipe('administrador')]).toEqual([true, true]);
+    // D3 (trava fixa): o Analista nunca gere a equipe, nem com a matriz toda ligada; a auditoria ele vê no padrão
+    const tudo = sdk.montarMatrizPlataforma(() => true);
+    expect([sdk.gereEquipePlataforma('consulta_equipe', tudo), sdk.veAuditoriaEquipe('consulta_equipe')]).toEqual([false, true]);
+    const semAuditoria = { ...sdk.MATRIZ_PADRAO_PLATAFORMA.administrador, auditoria: { ver: false, criar: false, editar: false, inativar: false } };
+    expect(sdk.veAuditoriaEquipe('administrador', semAuditoria)).toBe(false);
   });
 
   it('W2: e-mail em uso na equipe e reenvio da Idempotency-Key têm códigos próprios (detalhes.codigo), exportados pelo SDK', () => {
@@ -76,6 +79,7 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
       criar: '/equipe',
       editar: '/equipe/:id',
       situacao: '/equipe/:id/situacao',
+      senhaTemporaria: '/equipe/:id/senha-temporaria',
       auditoria: '/equipe/auditoria',
     });
     const id = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
@@ -134,10 +138,19 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     expect(() => EquipeMacuxi.parse({ usuarios: [usuarioEquipeDaLinha({ ...linha, situacao: 'excluido' }, { verEmail: true })] })).toThrow();
   });
 
-  it('EuPlataforma.permissoes: opcional (API anterior), só as três do portal; todo superadmin tem as três', () => {
+  it('EuPlataforma.permissoes e matriz: opcionais (API anterior); o Master tem todas as do portal', () => {
     const eu = { superadmin: { id: usuario.id, nome: 'Operação' }, deve_trocar_senha: false, sessao_expira_em: AGORA.toISOString() };
     expect(EuPlataforma.parse(eu)).not.toHaveProperty('permissoes');
-    expect(EuPlataforma.parse({ ...eu, permissoes: PERMISSOES_SUPERADMIN }).permissoes).toEqual(['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso']);
+    expect(EuPlataforma.parse(eu)).not.toHaveProperty('matriz');
+    expect(EuPlataforma.parse({ ...eu, matriz: sdk.MATRIZ_PADRAO_PLATAFORMA.consulta_equipe }).matriz).toEqual(sdk.MATRIZ_PADRAO_PLATAFORMA.consulta_equipe);
+    expect(EuPlataforma.parse({ ...eu, permissoes: PERMISSOES_SUPERADMIN }).permissoes).toEqual([
+      'plataforma.empresas',
+      'plataforma.integracoes',
+      'plataforma.acesso',
+      'plataforma.auditoria',
+      'plataforma.notificacoes',
+      'plataforma.perfis',
+    ]);
     expect(() => EuPlataforma.parse({ ...eu, permissoes: ['plataforma.tudo'] })).toThrow();
     expect(PERMISSOES_SUPERADMIN).toEqual([...PERMISSOES_PLATAFORMA]);
     expect(Object.isFrozen(PERMISSOES_SUPERADMIN)).toBe(true);
@@ -145,33 +158,48 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
 });
 
 describe('T-0140-B — gestão da equipe de plataforma', () => {
-  it('Consulta só lista equipe e só navega ao Acesso', () => {
-    expect(ACOES_PLATAFORMA.filter((acao) => permiteAcaoPlataforma('consulta_equipe', acao))).toEqual(['plataforma.equipe.ver']);
+  it('RN-CORE-55: o Analista, no padrão, vê tudo e gere só os usuários dos clientes; o menu segue a matriz; Perfis só o Master', () => {
+    const doAnalista = ACOES_PLATAFORMA.filter((acao) => permiteAcaoPlataforma('consulta_equipe', acao));
+    for (const a of doAnalista) {
+      const par = sdk.ASSUNTO_DA_ACAO_PLATAFORMA[a];
+      expect(par !== null && (par.verbo === 'ver' || par.assunto === 'usuarios_clientes')).toBe(true);
+    }
+    expect(doAnalista).toContain('plataforma.usuario.criar');
+    expect(doAnalista).not.toContain('plataforma.equipe.criar');
     expect(ACOES_PLATAFORMA.every((acao) => permiteAcaoPlataforma('superadmin', acao))).toBe(true);
-    expect(permissoesDoPerfilPlataforma('consulta_equipe')).toEqual(['plataforma.acesso']);
+    expect(permiteAcaoPlataforma('administrador', 'plataforma.perfil.ver')).toBe(false);
+    expect(permissoesDoPerfilPlataforma('consulta_equipe')).toEqual(['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso', 'plataforma.auditoria', 'plataforma.notificacoes']);
+    expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.perfis');
+    const semEmpresas = { ...sdk.MATRIZ_PADRAO_PLATAFORMA.consulta_equipe, empresas: { ver: false, criar: false, editar: false, inativar: false } };
+    expect(permissoesDoPerfilPlataforma('consulta_equipe', semEmpresas)).not.toContain('plataforma.empresas');
     expect(permissoesDoPerfilPlataforma('superadmin')).toEqual(PERMISSOES_SUPERADMIN);
     const eu = { superadmin: { id: usuario.id, nome: usuario.nome, perfil: 'consulta_equipe' }, deve_trocar_senha: false, sessao_expira_em: AGORA.toISOString() };
     expect(EuPlataforma.parse(eu).superadmin.perfil).toBe('consulta_equipe');
   });
 
-  it('cadastro aceita só os dois perfis e edição fecha e-mail, credenciais e alterações vazias', () => {
+  it('cadastro aceita só os perfis da tela (nunca o Master) e a edição pede a senha de quem edita ao trocar o e-mail', () => {
     const cadastro = { nome: ' Operação ', email: ' Ops@Exemplo.com ', perfil: 'consulta_equipe' };
     expect(CriarUsuarioEquipeEntrada.parse(cadastro)).toEqual({ nome: 'Operação', email: 'ops@exemplo.com', perfil: 'consulta_equipe' });
     expect(CriarUsuarioEquipeEntrada.safeParse({ ...cadastro, perfil: 'administrador_tenant' }).success).toBe(false);
     expect(CriarUsuarioEquipeEntrada.safeParse({ ...cadastro, senha: 'informada' }).success).toBe(false);
-    expect(EditarUsuarioEquipeEntrada.parse({ perfil: 'superadmin' })).toEqual({ perfil: 'superadmin' });
+    expect(CriarUsuarioEquipeEntrada.safeParse({ ...cadastro, perfil: 'superadmin' }).success).toBe(false);
+    expect(EditarUsuarioEquipeEntrada.parse({ perfil: 'administrador' })).toEqual({ perfil: 'administrador' });
     expect(EditarUsuarioEquipeEntrada.parse({ nome: ' Novo nome ' })).toEqual({ nome: 'Novo nome' });
-    for (const invalido of [{}, { perfil: 'admin' }, { nome: 'Novo nome', email: usuario.email }, { perfil: 'superadmin', senha_hash: 'h' }]) {
+    expect(EditarUsuarioEquipeEntrada.parse({ email: ' Novo@Exemplo.com ', senha_confirmacao: 'minha senha' })).toEqual({ email: 'novo@exemplo.com', senha_confirmacao: 'minha senha' });
+    expect(sdk.EditarUsuarioEquipeCorpo.parse({ email: 'novo@exemplo.com' })).toEqual({ email: 'novo@exemplo.com' });
+    expect(sdk.EditarUsuarioEquipeCorpo.safeParse({ email: 'novo@exemplo.com', senha_confirmacao: 'x' }).success).toBe(false);
+    for (const invalido of [{}, { perfil: 'admin' }, { perfil: 'superadmin' }, { nome: 'Novo nome', email: usuario.email }, { perfil: 'administrador', senha_hash: 'h' }]) {
       expect(EditarUsuarioEquipeEntrada.safeParse(invalido).success).toBe(false);
     }
     expect(SituacaoUsuarioEquipeEntrada.parse({ ativo: false })).toEqual({ ativo: false });
     expect(SituacaoUsuarioEquipeEntrada.safeParse({ ativo: 'false' }).success).toBe(false);
   });
 
-  it('provisória só integra a resposta de criação e a auditoria projeta somente dados permitidos', () => {
+  it('RN-CORE-58: a criação responde email_enviado, sem senha; a auditoria projeta somente dados permitidos', () => {
     const membro = { ...usuario, perfil: 'consulta_equipe' };
-    const criacao = CriarUsuarioEquipeResposta.parse({ usuario: { ...membro, senha_hash: 'h' }, senha_provisoria: 'x'.repeat(16) });
-    expect(criacao).toEqual({ usuario: membro, senha_provisoria: 'x'.repeat(16) });
+    const criacao = sdk.CriarUsuarioEquipeEnviada.parse({ usuario: { ...membro, senha_hash: 'h' }, email_enviado: true, senha_provisoria: 'x'.repeat(16) });
+    expect(criacao).toEqual({ usuario: membro, email_enviado: true });
+    expect(sdk.EmailEnviadoResposta.safeParse({ email_enviado: false }).success).toBe(false);
     expect(UsuarioEquipe.parse({ ...membro, senha_provisoria: 'x'.repeat(16) })).not.toHaveProperty('senha_provisoria');
     const evento = {
       id: usuario.id,
@@ -184,6 +212,10 @@ describe('T-0140-B — gestão da equipe de plataforma', () => {
       depois: { perfil: 'consulta_equipe', ativo: true },
     };
     expect(AuditoriaEquipe.parse({ eventos: [{ ...evento, email: usuario.email, depois: { ...evento.depois, senha_hash: 'h' } }] })).toEqual({ eventos: [evento] });
+    const troca = { ...evento, acao: 'plataforma.equipe.trocar_email', antes: null, depois: null };
+    expect(AuditoriaEquipe.parse({ eventos: [troca] })).toEqual({ eventos: [troca] });
+    const migracao = { ...evento, acao: 'plataforma.equipe.migrar_perfil', antes: { perfil: 'superadmin', ativo: null }, depois: { perfil: 'administrador', ativo: null } };
+    expect(AuditoriaEquipe.parse({ eventos: [migracao] }).eventos[0]!.depois).toEqual({ perfil: 'administrador', ativo: null });
     expect(AuditoriaEquipe.safeParse({ eventos: Array.from({ length: LIMITE_AUDITORIA_EQUIPE + 1 }, () => evento) }).success).toBe(false);
   });
 });

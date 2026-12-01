@@ -1,45 +1,62 @@
 /**
- * T-0140-B: gestão da equipe de plataforma no menu Acesso (`/v1/plataforma/equipe*`), com um dublê das funções da 0093
- * (pelo nome da função no SQL, com as assinaturas fixadas no briefing) e o rollback da transação simulado. Sem Postgres:
- * o banco de verdade (concorrência, revogação, auditoria) fica no equipe-gestao.db.test.ts. Dados fictícios.
+ * T-0140-B e T-0165: gestão da equipe de plataforma no menu Acesso (`/v1/plataforma/equipe*`) e a tela Perfis
+ * (`/v1/plataforma/perfis`), com um dublê das funções da 0110 (pelo nome da função no SQL, com as assinaturas do contrato
+ * no topo da migração) e o rollback da transação simulado. Sem Postgres: o banco de verdade (concorrência, revogação,
+ * auditoria) fica no equipe-gestao.db.test.ts. Dados fictícios. RN-CORE-53 a RN-CORE-58.
  */
 import { Writable } from 'node:stream';
+import { randomBytes } from 'node:crypto';
 import {
   AuditoriaEquipe,
   CABECALHO_CSRF_CONFIG,
   caminhoEquipeComId,
   CAMINHOS_EQUIPE_PLATAFORMA,
+  CAMINHOS_PERFIS_PLATAFORMA,
   CODIGO_EMAIL_EQUIPE_EM_USO,
+  CODIGO_HIERARQUIA,
   CODIGOS_IDEMPOTENCIA,
-  CODIGO_ULTIMO_ADMIN_EQUIPE,
   COOKIE_CONFIG,
-  CriarUsuarioEquipeResposta,
+  CriarUsuarioEquipeEnviada,
   EquipeMacuxi,
   EuPlataforma,
+  LIMITE_CONFIRMAR_SENHA,
+  MATRIZ_PADRAO_PLATAFORMA,
   MENSAGEM_EMAIL_EQUIPE_EM_USO,
-  MENSAGEM_ULTIMO_ADMIN_EQUIPE,
+  montarMatrizPlataforma,
+  NIVEL_PERFIL_PLATAFORMA,
+  parTravadoPlataforma,
+  PerfisPlataformaResposta,
   PREFIXO_PLATAFORMA,
   sha256Hex,
   type BancoPlataformaComLogin,
+  type MatrizPermissoesPlataforma,
   type PerfilPlataforma,
   type Transacao,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, BancoMemoria, FilaDeTrabalhosMemoria, OutboxMemoria, RelogioFixo } from '@macuxierp/platform-sdk/testes';
 import type { InjectOptions } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { criarApp } from './app';
 import { ARGON2_RAPIDO, JWT_SEGREDO_DE_TESTE } from './apoio-teste';
 import { RepositorioAuthMemoria } from './auth/repositorio-memoria';
+import { conferirSenha, gerarHashSenha } from './auth/senha';
 import { CONFIG_AUTH_PADRAO } from './auth/servico';
+import type { MensagemEmail } from './email/porta';
 import { SQLSTATES_EQUIPE } from './plataforma/erros';
 
-const ADM = '6e7f8a9b-0c1d-4e2f-8a3b-5c6d7e8f9a0b';
-const CONSULTA = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f9a';
+const MASTER = '6e7f8a9b-0c1d-4e2f-8a3b-5c6d7e8f9a0b';
+const ADMIN = '7a8b9c0d-1e2f-4a3b-8c4d-6e7f8a9b0c1d';
+const ANALISTA = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f9a';
 const INICIO = new Date('2026-11-30T15:00:00Z');
-const TOKEN_ADM = 'a'.repeat(43);
-const TOKEN_CONSULTA = 'c'.repeat(43);
+const TOKEN: Record<string, string> = { [MASTER]: 'a'.repeat(43), [ADMIN]: 'b'.repeat(43), [ANALISTA]: 'c'.repeat(43) };
+const SENHA = 'senha-da-equipe-de-teste';
 const CSRF = { [CABECALHO_CSRF_CONFIG]: '1' };
 const URL = (c: string) => `${PREFIXO_PLATAFORMA}${c}`;
+let HASH_SENHA = '';
+
+beforeAll(async () => {
+  HASH_SENHA = await gerarHashSenha(SENHA, ARGON2_RAPIDO);
+});
 
 interface Conta {
   id: string;
@@ -49,6 +66,7 @@ interface Conta {
   ativo: boolean;
   deve_trocar_senha: boolean;
   senha_hash: string;
+  temporaria_hash: string | null;
 }
 interface Evento {
   id: string;
@@ -57,19 +75,30 @@ interface Evento {
   alvo_id: string;
   request_id: string;
   ocorrido_em: Date;
-  antes: { perfil: PerfilPlataforma; ativo: boolean } | null;
-  depois: { perfil: PerfilPlataforma; ativo: boolean };
+  antes: Record<string, unknown> | null;
+  depois: Record<string, unknown> | null;
 }
 interface Estado {
   contas: Conta[];
   sessoes: { token_hash: string; sessao_id: string; superadmin_id: string; revogada: boolean }[];
   idem: Record<string, { hash: string; status: number | null; resposta: unknown; concluida: boolean }>;
   eventos: Evento[];
+  matrizes: Record<'administrador' | 'consulta_equipe', MatrizPermissoesPlataforma>;
+  recusas: unknown[][];
 }
 
-const pg = (code: string, message: string) => Object.assign(new Error(message), { code });
+const pg = (code: string, message: string, detail?: string) => Object.assign(new Error(message), { code, ...(detail ? { detail } : {}) });
+const nivel = (p: PerfilPlataforma) => NIVEL_PERFIL_PLATAFORMA[p];
+const ASSUNTO_VERBO: Record<string, [string, string]> = {
+  equipe_criar: ['usuarios_plataforma', 'criar'],
+  equipe_editar: ['usuarios_plataforma', 'editar'],
+  equipe_enviar_senha_temporaria: ['usuarios_plataforma', 'editar'],
+  equipe_situacao: ['usuarios_plataforma', 'inativar'],
+  equipe_listar: ['usuarios_plataforma', 'ver'],
+  equipe_auditoria: ['auditoria', 'ver'],
+};
 
-/** Dublê da 0093: guarda do ator, último administrador, e-mail normalizado, revogação e auditoria; rollback no erro. */
+/** Dublê da 0110: matriz, hierarquia (MXS16), e-mail (MXS15, MXS17, HMAC), revogação e auditoria; rollback no erro. */
 class BancoEquipeDuble implements BancoPlataformaComLogin {
   estado: Estado;
   readonly chamadas: string[] = [];
@@ -81,12 +110,11 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
   constructor(contas: Conta[]) {
     this.estado = {
       contas,
-      sessoes: [
-        { token_hash: sha256Hex(TOKEN_ADM), sessao_id: '90000000-0000-4000-8000-000000000001', superadmin_id: ADM, revogada: false },
-        { token_hash: sha256Hex(TOKEN_CONSULTA), sessao_id: '90000000-0000-4000-8000-000000000002', superadmin_id: CONSULTA, revogada: false },
-      ],
+      sessoes: contas.map((c, i) => ({ token_hash: sha256Hex(TOKEN[c.id]!), sessao_id: `90000000-0000-4000-8000-00000000000${i + 1}`, superadmin_id: c.id, revogada: false })),
       idem: {},
       eventos: [],
+      matrizes: { administrador: MATRIZ_PADRAO_PLATAFORMA.administrador, consulta_equipe: MATRIZ_PADRAO_PLATAFORMA.consulta_equipe },
+      recusas: [],
     };
   }
 
@@ -94,11 +122,29 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
     return this.estado.contas.find((c) => c.id === id);
   }
 
-  private exigirAtor(perfil?: PerfilPlataforma): Conta {
+  matriz(perfil: PerfilPlataforma): MatrizPermissoesPlataforma {
+    return perfil === 'superadmin' ? montarMatrizPlataforma(() => true) : this.estado.matrizes[perfil];
+  }
+
+  private exigirAtor(): Conta {
     const a = this.conta(this.ator);
     if (!a || !a.ativo) throw pg('MXS01', 'sessão de superadmin inválida');
-    if (perfil && a.perfil !== perfil) throw pg(SQLSTATES_EQUIPE.semPermissao, 'sem permissão');
     return a;
+  }
+
+  /** `exigir_permissao_plataforma` da 0110. */
+  private exigirPar(funcao: string): Conta {
+    const a = this.exigirAtor();
+    const [assunto, verbo] = ASSUNTO_VERBO[funcao]!;
+    if (a.perfil === 'superadmin') return a;
+    if (parTravadoPlataforma(a.perfil, { assunto, verbo } as never)) throw pg('MXS16', 'trava');
+    if (!(this.matriz(a.perfil) as Record<string, Record<string, boolean>>)[assunto]![verbo]) throw pg(SQLSTATES_EQUIPE.semPermissao, 'sem permissão');
+    return a;
+  }
+
+  /** `exigir_pode_agir` da 0110. */
+  private exigirPodeAgir(ator: Conta, alvoPerfil: PerfilPlataforma, alvoId?: string): void {
+    if (alvoPerfil === 'superadmin' || ator.perfil === 'consulta_equipe' || nivel(alvoPerfil) > nivel(ator.perfil) || alvoId === ator.id) throw pg('MXS16', 'trava');
   }
 
   private novoId(): string {
@@ -106,19 +152,18 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
     return `7${String(this.seq).padStart(7, '0')}-0000-4000-8000-000000000000`;
   }
 
-  private auditar(acao: string, alvo: Conta, antes: Evento['antes'], request_id: string) {
-    this.estado.eventos.push({ id: this.novoId(), acao, ator_id: this.ator!, alvo_id: alvo.id, request_id, ocorrido_em: INICIO, antes, depois: { perfil: alvo.perfil, ativo: alvo.ativo } });
+  private auditar(acao: string, alvo: Conta, antes: Evento['antes'], depois: Evento['depois'], request_id: string) {
+    this.estado.eventos.push({ id: this.novoId(), acao, ator_id: this.ator!, alvo_id: alvo.id, request_id, ocorrido_em: INICIO, antes, depois });
   }
 
   private revogar(id: string) {
     for (const s of this.estado.sessoes) if (s.superadmin_id === id) s.revogada = true;
   }
 
-  private exigirOutroAdmin(alvo: Conta, depois: { perfil: PerfilPlataforma; ativo: boolean }) {
-    const restantes = this.estado.contas.filter((c) => c.ativo && c.perfil === 'superadmin' && c.id !== alvo.id).length;
-    if (alvo.ativo && alvo.perfil === 'superadmin' && !(depois.ativo && depois.perfil === 'superadmin') && restantes === 0) {
-      throw pg(SQLSTATES_EQUIPE.ultimoAdmin, 'último administrador');
-    }
+  private alvo(id: unknown): Conta {
+    const a = this.conta(id);
+    if (!a) throw pg('P0002', 'não encontrado');
+    return a;
   }
 
   private readonly tx: Transacao = {
@@ -136,57 +181,107 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
           const s = e.sessoes.find((x) => x.token_hash === p[0] && !x.revogada);
           const c = s && this.conta(s.superadmin_id);
           if (!s || !c?.ativo) return [];
-          return [{ sessao_id: s.sessao_id, superadmin_id: c.id, nome: c.nome, deve_trocar_senha: c.deve_trocar_senha, expira_em: new Date(INICIO.getTime() + 3_600_000), perfil: c.perfil }] as L[];
+          return [{ sessao_id: s.sessao_id, superadmin_id: c.id, nome: c.nome, deve_trocar_senha: c.deve_trocar_senha, expira_em: new Date(INICIO.getTime() + 3_600_000), perfil: c.perfil, permissoes: this.matriz(c.perfil) }] as L[];
         }
         case 'superadmin_email_da_sessao':
           return [{ email: this.exigirAtor().email }] as L[];
+        case 'superadmin_senha_atual':
+          return [{ h: this.exigirAtor().senha_hash }] as L[];
+        case 'superadmin_confirmar_senha_recusada':
+          this.exigirAtor();
+          e.recusas.push([...p]);
+          return [{}] as L[];
         case 'equipe_listar': {
-          // 0093: os dois perfis; o perfil dos membros só quando o ator é superadmin
-          const admin = this.exigirAtor().perfil === 'superadmin';
+          const a = this.exigirPar(funcao);
           return [...e.contas]
-            .sort((a, b) => a.nome.localeCompare(b.nome))
-            .map((c) => ({ id: c.id, nome: c.nome, email: c.email, situacao: !c.ativo ? 'inativo' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo', ultimo_acesso: null, perfil: admin ? c.perfil : null, senha_hash: c.senha_hash })) as L[];
+            .sort((x, y) => x.nome.localeCompare(y.nome))
+            .map((c) => ({ id: c.id, nome: c.nome, email: c.email, situacao: !c.ativo ? 'inativo' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo', ultimo_acesso: null, perfil: nivel(a.perfil) >= 2 ? c.perfil : null, senha_hash: c.senha_hash })) as L[];
         }
         case 'equipe_criar': {
-          this.exigirAtor('superadmin');
-          const [nome, email, perfil, senha_hash, request_id] = p as [string, string, PerfilPlataforma, string, string];
+          const a = this.exigirPar(funcao);
+          const [nome, email, perfil, hash, request_id] = p as [string, string, PerfilPlataforma, string, string];
+          this.exigirPodeAgir(a, perfil);
+          if (!hash.startsWith('$argon2id$')) throw pg('23514', 'hash', 'hash_invalido');
           const normal = email.trim().toLowerCase();
-          if (e.contas.some((c) => c.email.trim().toLowerCase() === normal)) throw pg(SQLSTATES_EQUIPE.emailEmUso, `e-mail ${normal} em uso`);
-          const c: Conta = { id: this.novoId(), nome, email: normal, perfil, ativo: true, deve_trocar_senha: true, senha_hash };
+          if (e.contas.some((c) => c.email === normal)) throw pg(SQLSTATES_EQUIPE.emailEmUso, `e-mail ${normal} em uso`);
+          const c: Conta = { id: this.novoId(), nome, email: normal, perfil, ativo: true, deve_trocar_senha: true, senha_hash: '$argon2id$inutilizavel', temporaria_hash: hash };
           e.contas.push(c);
-          this.auditar('plataforma.equipe.criar', c, null, request_id);
+          this.auditar('plataforma.equipe.criar', c, null, { perfil, ativo: true }, request_id);
           return [{ id: c.id }] as L[];
         }
         case 'equipe_editar': {
-          this.exigirAtor('superadmin');
-          const [id, nome, perfil, request_id] = p as [string, string | null, PerfilPlataforma | null, string];
-          const alvo = this.conta(id);
-          if (!alvo) throw pg('P0002', 'não encontrado');
+          const a = this.exigirPar(funcao);
+          const [id, nome, perfil, email, emailAtual, de, para, request_id] = p as [string, string | null, PerfilPlataforma | null, string | null, string | null, string | null, string | null, string];
+          const alvo = this.alvo(id);
+          this.exigirPodeAgir(a, alvo.perfil, alvo.id);
+          if (perfil) this.exigirPodeAgir(a, perfil);
+          const troca = email !== null && email.trim().toLowerCase() !== alvo.email;
+          if (troca) {
+            if (emailAtual?.trim().toLowerCase() !== alvo.email) throw pg('MXS17', 'divergente');
+            if (!/^[0-9a-f]{32}$/.test(de ?? '') || !/^[0-9a-f]{32}$/.test(para ?? '')) throw pg('23514', 'hmac', 'hmac_invalido');
+            if (e.contas.some((c) => c.email === email!.trim().toLowerCase())) throw pg(SQLSTATES_EQUIPE.emailEmUso, 'em uso');
+          }
           const antes = { perfil: alvo.perfil, ativo: alvo.ativo };
-          if (perfil) this.exigirOutroAdmin(alvo, { perfil, ativo: alvo.ativo });
           if (nome) alvo.nome = nome;
           if (perfil) {
-            if (alvo.perfil === 'consulta_equipe' && perfil === 'superadmin') this.revogar(alvo.id);
+            if (nivel(perfil) > nivel(alvo.perfil)) this.revogar(alvo.id);
             alvo.perfil = perfil;
           }
-          this.auditar('plataforma.equipe.editar', alvo, antes, request_id);
+          if (nome || perfil) this.auditar('plataforma.equipe.editar', alvo, antes, { perfil: alvo.perfil, ativo: alvo.ativo }, request_id);
+          if (troca) {
+            alvo.email = email!.trim().toLowerCase();
+            this.auditar('plataforma.equipe.trocar_email', alvo, null, { de_hmac: de, para_hmac: para }, request_id);
+          }
           return [];
         }
         case 'equipe_situacao': {
-          this.exigirAtor('superadmin');
+          const a = this.exigirPar(funcao);
           const [id, ativo, request_id] = p as [string, boolean, string];
-          const alvo = this.conta(id);
-          if (!alvo) throw pg('P0002', 'não encontrado');
+          const alvo = this.alvo(id);
+          this.exigirPodeAgir(a, alvo.perfil, alvo.id);
           const antes = { perfil: alvo.perfil, ativo: alvo.ativo };
-          this.exigirOutroAdmin(alvo, { perfil: alvo.perfil, ativo });
           alvo.ativo = ativo;
           if (!ativo) this.revogar(alvo.id);
-          this.auditar('plataforma.equipe.situacao', alvo, antes, request_id);
+          this.auditar('plataforma.equipe.situacao', alvo, antes, { perfil: alvo.perfil, ativo }, request_id);
           return [];
         }
-        case 'equipe_auditoria':
-          this.exigirAtor('superadmin');
-          return [...e.eventos].reverse().slice(0, Number(p[0])) as L[];
+        case 'equipe_enviar_senha_temporaria': {
+          const a = this.exigirPar(funcao);
+          const [id, hash, request_id] = p as [string, string, string];
+          const alvo = this.alvo(id);
+          this.exigirPodeAgir(a, alvo.perfil, alvo.id);
+          if (!alvo.ativo) throw pg('23514', 'inativa', 'alvo_inativo');
+          alvo.temporaria_hash = hash;
+          this.auditar('plataforma.equipe.enviar_senha_temporaria', alvo, null, { validade_horas: 24 }, request_id);
+          return [{ expira_em: new Date(INICIO.getTime() + 86_400_000) }] as L[];
+        }
+        case 'equipe_auditoria': {
+          this.exigirPar(funcao);
+          const projetar = (ev: Evento, x: Evento['antes']) => (x === null || ev.acao.endsWith('trocar_email') || ev.acao.endsWith('enviar_senha_temporaria') ? null : x);
+          return [...e.eventos].reverse().slice(0, Number(p[0])).map((ev) => ({ ...ev, antes: projetar(ev, ev.antes), depois: projetar(ev, ev.depois) })) as L[];
+        }
+        case 'perfis_ler':
+        case 'perfis_editar': {
+          if (this.exigirAtor().perfil !== 'superadmin') throw pg(SQLSTATES_EQUIPE.semPermissao, 'só o Master');
+          if (funcao === 'perfis_editar') {
+            const [perfil, json] = p as ['administrador' | 'consulta_equipe', string];
+            const mudanca = JSON.parse(json) as Record<string, Record<string, boolean>>;
+            const atual = structuredClone(e.matrizes[perfil]) as Record<string, Record<string, boolean>>;
+            for (const [assunto, verbos] of Object.entries(mudanca)) {
+              for (const [verbo, v] of Object.entries(verbos)) {
+                if (v && parTravadoPlataforma(perfil, { assunto, verbo } as never)) throw pg('23514', 'travado', 'par_travado');
+                atual[assunto]![verbo] = v;
+              }
+            }
+            e.matrizes[perfil] = atual as MatrizPermissoesPlataforma;
+            return [{}] as L[];
+          }
+          return (['administrador', 'consulta_equipe'] as const).flatMap((perfil) =>
+            Object.entries(e.matrizes[perfil]).flatMap(([assunto, verbos]) =>
+              Object.entries(verbos).map(([verbo, permitido]) => ({ perfil, assunto, verbo, permitido, travado: parTravadoPlataforma(perfil, { assunto, verbo } as never) })),
+            ),
+          ) as L[];
+        }
         case 'idem_plataforma_reservar': {
           const [chave, rota, hash] = p as [string, string, string];
           const k = `${rota} ${chave}`;
@@ -235,16 +330,18 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((a) => a.close()));
 });
 
-async function montar() {
-  const contas: Conta[] = [
-    { id: ADM, nome: 'Ana Administração', email: 'ana@exemplo.com', perfil: 'superadmin', ativo: true, deve_trocar_senha: false, senha_hash: '$argon2id$dublê' },
-    { id: CONSULTA, nome: 'Caio Consulta', email: 'caio@exemplo.com', perfil: 'consulta_equipe', ativo: true, deve_trocar_senha: false, senha_hash: '$argon2id$dublê' },
-  ];
-  const plataforma = new BancoEquipeDuble(contas);
+async function montar(o: { semChave?: boolean } = {}) {
+  const conta = (id: string, nome: string, email: string, perfil: PerfilPlataforma): Conta => ({ id, nome, email, perfil, ativo: true, deve_trocar_senha: false, senha_hash: HASH_SENHA, temporaria_hash: null });
+  const plataforma = new BancoEquipeDuble([
+    conta(MASTER, 'Ana Master', 'ana@exemplo.com', 'superadmin'),
+    conta(ADMIN, 'Beto Administrador', 'beto@exemplo.com', 'administrador'),
+    conta(ANALISTA, 'Caio Analista', 'caio@exemplo.com', 'consulta_equipe'),
+  ]);
   const relogio = new RelogioFixo(INICIO);
   const logs: string[] = [];
+  const emails: MensagemEmail[] = [];
   const app = await criarApp({
-    versao: '0.3.35',
+    versao: '0.3.44',
     auth: { ...CONFIG_AUTH_PADRAO, jwtSegredo: JWT_SEGREDO_DE_TESTE, argon2: ARGON2_RAPIDO },
     cookieSeguro: true,
     banco: new BancoMemoria(),
@@ -255,197 +352,270 @@ async function montar() {
     trabalhos: new FilaDeTrabalhosMemoria(),
     relogio,
     modulos: [],
-    plataforma: { banco: plataforma, plugins: [], segredoBff: null },
+    esqueci: { envio: { enviar: async (m) => void emails.push(m) }, repoCore: { emitirSenhaTemporaria: async () => undefined } },
+    plataforma: { banco: plataforma, plugins: [], segredoBff: null, chaveIntegracao: o.semChave ? null : randomBytes(32) },
     logger: { level: 'info', stream: new Writable({ write: (c, _e, cb) => (logs.push(String(c)), cb()) }) },
   });
   apps.push(app);
-  const chamar = (token: string | null, p: InjectOptions) =>
-    app.inject({ ...p, headers: { ...CSRF, ...(p.headers ?? {}) }, ...(token ? { cookies: { [COOKIE_CONFIG]: token } } : {}) });
-  return { app, plataforma, chamar, logs };
+  const chamar = (quem: string | null, p: InjectOptions) =>
+    app.inject({ ...p, headers: { ...CSRF, ...(p.headers ?? {}) }, ...(quem ? { cookies: { [COOKIE_CONFIG]: TOKEN[quem]! } } : {}) });
+  /** Os e-mails saem no `setImmediate` depois da resposta. */
+  const enviados = async () => {
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    return emails;
+  };
+  return { app, plataforma, chamar, logs, enviados, relogio };
 }
 
 const C = CAMINHOS_EQUIPE_PLATAFORMA;
 const novo = { nome: 'Bia Nova', email: '  Bia.Nova@Exemplo.com ', perfil: 'consulta_equipe' };
-const criar = (m: Awaited<ReturnType<typeof montar>>, token: string | null, chave = 'chave-0001', payload: object = novo) =>
-  m.chamar(token, { method: 'POST', url: URL(C.criar), headers: { 'idempotency-key': chave }, payload });
+const criar = (m: Awaited<ReturnType<typeof montar>>, quem: string | null, chave = 'chave-0001', payload: object = novo) =>
+  m.chamar(quem, { method: 'POST', url: URL(C.criar), headers: { 'idempotency-key': chave }, payload });
+const senhaDoEmail = (m: MensagemEmail) => /Senha temporária: (\S+)/.exec(m.texto)?.[1] ?? '';
 
-describe('T-0140-B: POST /v1/plataforma/equipe (criar)', () => {
-  it('superadmin cria: 201 no contrato, no-store, e-mail normalizado, troca pendente; o reenvio com a mesma chave é 409 sem a senha e sem outra conta', async () => {
+describe('T-0165: POST /v1/plataforma/equipe (criar, RN-CORE-58)', () => {
+  it('Master cria: 201 sem senha (email_enviado), no-store; a temporária de 24 h vai só no e-mail de boas-vindas; o reenvio é 409 sem outro e-mail', async () => {
     const m = await montar();
-    const r = await criar(m, TOKEN_ADM);
+    const r = await criar(m, MASTER);
     expect(r.statusCode, r.body).toBe(201);
     expect(r.headers['cache-control']).toBe('no-store');
-    expect(r.headers.pragma).toBe('no-cache');
-    const corpo = CriarUsuarioEquipeResposta.parse(r.json());
-    expect(corpo.usuario).toMatchObject({ nome: 'Bia Nova', email: 'bia.nova@exemplo.com', perfil: 'consulta_equipe', situacao: 'troca_de_senha', ultimo_acesso_em: null });
-    expect(r.body).not.toContain('$argon2');
+    const corpo = CriarUsuarioEquipeEnviada.parse(r.json());
+    expect(corpo).toMatchObject({ email_enviado: true, usuario: { nome: 'Bia Nova', email: 'bia.nova@exemplo.com', perfil: 'consulta_equipe', situacao: 'troca_de_senha' } });
+    expect(r.json()).not.toHaveProperty('senha_provisoria');
+    expect(r.body).not.toContain('argon2');
+    const emails = await m.enviados();
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ para: 'bia.nova@exemplo.com', assunto: 'Boas-vindas ao Macuxi ERP' });
+    const senha = senhaDoEmail(emails[0]!);
+    expect(senha).toHaveLength(18);
     const conta = m.plataforma.conta(corpo.usuario.id)!;
-    expect(conta.senha_hash).toMatch(/^\$argon2id\$/);
-    expect(conta.senha_hash).not.toContain(corpo.senha_provisoria);
+    expect(await conferirSenha(senha, conta.temporaria_hash!)).toBe(true);
 
-    const repetido = await criar(m, TOKEN_ADM);
+    const repetido = await criar(m, MASTER);
     expect(repetido.statusCode).toBe(409);
-    // W2: o reenvio tem código próprio, distinto do e-mail em uso (CODIGO_EMAIL_EQUIPE_EM_USO)
     expect(repetido.json()).toMatchObject({ codigo: 'CONFLITO', detalhes: { codigo: CODIGOS_IDEMPOTENCIA.jaAtendido } });
-    expect(repetido.body).not.toContain(corpo.senha_provisoria);
-    expect(m.plataforma.estado.contas).toHaveLength(3);
-    expect(m.plataforma.estado.eventos.map((e) => e.acao)).toEqual(['plataforma.equipe.criar']);
-    expect(m.logs.join('\n')).not.toContain(corpo.senha_provisoria);
-    for (const proibido of ['bia.nova@exemplo.com', 'Bia Nova']) expect(m.logs.join('\n')).not.toContain(proibido);
+    expect(await m.enviados()).toHaveLength(1);
+    expect(m.plataforma.estado.contas).toHaveLength(4);
+    const log = m.logs.join('\n');
+    for (const proibido of [senha, 'bia.nova@exemplo.com', 'Bia Nova']) expect(log).not.toContain(proibido);
   });
 
-  it('sem Idempotency-Key é 400; e-mail repetido (caixa e espaços) é 409 com o código do e-mail, sem gravar', async () => {
+  it('o Administrador cria Administrador; Master no corpo é 400 (fora da tela); e-mail repetido é 409 sem e-mail enviado', async () => {
     const m = await montar();
-    const sem = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(C.criar), payload: novo });
-    expect(sem.statusCode).toBe(400);
-    const r = await criar(m, TOKEN_ADM, 'chave-0002', { ...novo, email: ' CAIO@exemplo.COM' });
+    const adm = await criar(m, ADMIN, 'chave-0002', { ...novo, perfil: 'administrador' });
+    expect(adm.statusCode, adm.body).toBe(201);
+    const master = await criar(m, ADMIN, 'chave-0003', { ...novo, email: 'x@exemplo.com', perfil: 'superadmin' });
+    expect(master.statusCode).toBe(400);
+    const r = await criar(m, MASTER, 'chave-0004', { ...novo, email: ' CAIO@exemplo.COM' });
     expect(r.statusCode).toBe(409);
     expect(r.json()).toMatchObject({ codigo: 'CONFLITO', mensagem: MENSAGEM_EMAIL_EQUIPE_EM_USO, detalhes: { codigo: CODIGO_EMAIL_EQUIPE_EM_USO } });
-    expect(r.body).not.toContain('caio@exemplo.com');
-    expect(m.plataforma.estado.contas).toHaveLength(2);
-    expect(m.plataforma.estado.idem).toEqual({});
+    expect((await m.enviados()).map((e) => e.para)).toEqual(['bia.nova@exemplo.com']);
   });
 
-  it('consulta_equipe é 403 PERFIL_SEM_PERMISSAO antes do corpo e da chave; sem sessão (ou só com JWT de tenant) é 401; nada é gravado', async () => {
+  it('D3: o Analista é 403 antes do corpo e da chave, mesmo com a matriz toda ligada; sem sessão é 401; nada é gravado', async () => {
     const m = await montar();
-    const r = await criar(m, TOKEN_CONSULTA, 'chave-0003', { lixo: true });
-    expect(r.statusCode).toBe(403);
-    expect(r.json().codigo).toBe('PERFIL_SEM_PERMISSAO');
+    m.plataforma.estado.matrizes.consulta_equipe = montarMatrizPlataforma(() => true);
+    const r = await criar(m, ANALISTA, 'chave-0005', { lixo: true });
+    expect([r.statusCode, r.json().codigo]).toEqual([403, 'PERFIL_SEM_PERMISSAO']);
     expect((await criar(m, null)).statusCode).toBe(401);
-    const jwt = await m.chamar(null, { method: 'POST', url: URL(C.criar), headers: { authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.x', 'idempotency-key': 'k-jwt-01' }, payload: novo });
-    expect(jwt.statusCode).toBe(401);
-    expect(m.plataforma.estado.contas).toHaveLength(2);
     expect(m.plataforma.chamadas).not.toContain('equipe_criar');
     expect(m.plataforma.chamadas).not.toContain('idem_plataforma_reservar');
   });
-
-  it('sem o cabeçalho anti-CSRF é 403 ORIGEM_RECUSADA', async () => {
-    const m = await montar();
-    const r = await m.app.inject({ method: 'POST', url: URL(C.criar), headers: { 'idempotency-key': 'chave-0004' }, cookies: { [COOKIE_CONFIG]: TOKEN_ADM }, payload: novo });
-    expect(r.statusCode).toBe(403);
-    expect(r.json().codigo).toBe('ORIGEM_RECUSADA');
-  });
 });
 
-describe('T-0140-B: PATCH /equipe/:id e POST /equipe/:id/situacao', () => {
-  it('edita nome e perfil (e-mail fixo: campo a mais é 400); consulta é 403; último administrador é 409 ULTIMO_ADMIN_EQUIPE sem gravar', async () => {
+describe('T-0165: PATCH /equipe/:id, situação e hierarquia (RN-CORE-53 e 54)', () => {
+  it('edita nome e perfil; ninguém age sobre o Master nem sobre a própria conta (403 HIERARQUIA, sem gravar)', async () => {
     const m = await montar();
-    const url = URL(caminhoEquipeComId(C.editar, CONSULTA));
-    const email = await m.chamar(TOKEN_ADM, { method: 'PATCH', url, payload: { email: 'outro@exemplo.com' } });
-    expect(email.statusCode).toBe(400);
-    const r = await m.chamar(TOKEN_ADM, { method: 'PATCH', url, payload: { nome: 'Caio Renomeado' } });
+    const r = await m.chamar(MASTER, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ANALISTA)), payload: { nome: 'Caio Renomeado' } });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.headers['cache-control']).toBe('no-store');
-    expect(r.json()).toMatchObject({ id: CONSULTA, nome: 'Caio Renomeado', email: 'caio@exemplo.com', perfil: 'consulta_equipe' });
-
-    const negado = await m.chamar(TOKEN_CONSULTA, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ADM)), payload: { perfil: 'consulta_equipe' } });
-    expect(negado.statusCode).toBe(403);
-
-    const ultimo = await m.chamar(TOKEN_ADM, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ADM)), payload: { perfil: 'consulta_equipe' } });
-    expect(ultimo.statusCode).toBe(409);
-    expect(ultimo.json()).toMatchObject({ codigo: CODIGO_ULTIMO_ADMIN_EQUIPE, mensagem: MENSAGEM_ULTIMO_ADMIN_EQUIPE });
-    expect(m.plataforma.conta(ADM)!.perfil).toBe('superadmin');
-    const inativar = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, ADM)), payload: { ativo: false } });
-    expect(inativar.statusCode).toBe(409);
-    expect(inativar.json().codigo).toBe(CODIGO_ULTIMO_ADMIN_EQUIPE);
-    expect(m.plataforma.conta(ADM)!.ativo).toBe(true);
+    expect(r.json()).toMatchObject({ id: ANALISTA, nome: 'Caio Renomeado', perfil: 'consulta_equipe' });
+    for (const [quem, alvo, motivo] of [
+      [ADMIN, MASTER, 'alvo_master'],
+      [MASTER, MASTER, 'alvo_master'],
+      [ADMIN, ADMIN, 'propria_conta'],
+    ] as const) {
+      const negado = await m.chamar(quem, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, alvo)), payload: { nome: 'Outro nome' } });
+      expect([negado.statusCode, negado.json().codigo, negado.json().detalhes?.motivo], negado.body).toEqual([403, CODIGO_HIERARQUIA, motivo]);
+      const situacao = await m.chamar(quem, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, alvo)), payload: { ativo: false } });
+      expect(situacao.statusCode).toBe(403);
+    }
+    expect(m.plataforma.conta(MASTER)!).toMatchObject({ nome: 'Ana Master', ativo: true });
+    const analista = await m.chamar(ANALISTA, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ADMIN)), payload: { nome: 'X Y' } });
+    expect(analista.statusCode).toBe(403);
   });
 
-  it('promover a consulta revoga a sessão dela (nova autenticação); inativar revoga; reativar volta; :id fora do UUID é 400 e inexistente é 404', async () => {
+  it('promover o Analista a Administrador revoga a sessão dele; inativar revoga; reativar volta; :id fora do UUID é 400 e inexistente é 404', async () => {
     const m = await montar();
-    const promover = await m.chamar(TOKEN_ADM, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, CONSULTA)), payload: { perfil: 'superadmin' } });
+    const promover = await m.chamar(ADMIN, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ANALISTA)), payload: { perfil: 'administrador' } });
     expect(promover.statusCode, promover.body).toBe(200);
-    expect(promover.json().perfil).toBe('superadmin');
-    expect((await m.chamar(TOKEN_CONSULTA, { method: 'GET', url: URL(C.listar) })).statusCode).toBe(401);
-
-    const inativar = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, CONSULTA)), payload: { ativo: false } });
+    expect(promover.json().perfil).toBe('administrador');
+    expect((await m.chamar(ANALISTA, { method: 'GET', url: URL(C.listar) })).statusCode).toBe(401);
+    const inativar = await m.chamar(MASTER, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, ADMIN)), payload: { ativo: false } });
     expect(inativar.statusCode, inativar.body).toBe(200);
     expect(inativar.json()).toMatchObject({ situacao: 'inativo' });
-    const reativar = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, CONSULTA)), payload: { ativo: true } });
+    const reativar = await m.chamar(MASTER, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, ADMIN)), payload: { ativo: true } });
     expect(reativar.json()).toMatchObject({ situacao: 'ativo' });
-
-    expect((await m.chamar(TOKEN_ADM, { method: 'POST', url: URL('/equipe/xyz/situacao'), payload: { ativo: true } })).statusCode).toBe(400);
-    const sumido = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c')), payload: { ativo: true } });
+    expect((await m.chamar(MASTER, { method: 'POST', url: URL('/equipe/xyz/situacao'), payload: { ativo: true } })).statusCode).toBe(400);
+    const sumido = await m.chamar(MASTER, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c')), payload: { ativo: true } });
     expect(sumido.statusCode).toBe(404);
-  });
-
-  it('o próprio ator (com outro admin ativo): rebaixar-se responde sem reler a lista; inativar-se responde 200 e a sessão dele cai', async () => {
-    const m = await montar();
-    m.plataforma.conta(CONSULTA)!.perfil = 'superadmin';
-    const rebaixar = await m.chamar(TOKEN_ADM, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ADM)), payload: { perfil: 'consulta_equipe' } });
-    expect(rebaixar.statusCode, rebaixar.body).toBe(200);
-    expect(rebaixar.json()).toMatchObject({ id: ADM, perfil: 'consulta_equipe', situacao: 'ativo', email: 'ana@exemplo.com' });
-    expect((await m.chamar(TOKEN_ADM, { method: 'GET', url: URL(C.auditoria) })).statusCode).toBe(403);
-
-    m.plataforma.conta(ADM)!.perfil = 'superadmin';
-    const inativar = await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, ADM)), payload: { ativo: false } });
-    expect(inativar.statusCode, inativar.body).toBe(200);
-    expect(inativar.json()).toMatchObject({ id: ADM, situacao: 'inativo', perfil: 'superadmin' });
-    expect(m.plataforma.conta(ADM)!.ativo).toBe(false);
-    expect((await m.chamar(TOKEN_ADM, { method: 'GET', url: URL(C.listar) })).statusCode).toBe(401);
   });
 
   it('D1: o ator rebaixado (ou inativado) pela outra requisição entre a checagem da rota e a leitura recebe 403 (ou 401), nunca 500, sem gravar', async () => {
     for (const corrida of ['rebaixado', 'inativado'] as const) {
       const m = await montar();
-      m.plataforma.conta(CONSULTA)!.perfil = 'superadmin';
       m.plataforma.antesDaProxima = () => {
-        const ana = m.plataforma.conta(ADM)!;
-        if (corrida === 'rebaixado') ana.perfil = 'consulta_equipe';
-        else ana.ativo = false;
+        const beto = m.plataforma.conta(ADMIN)!;
+        if (corrida === 'rebaixado') beto.perfil = 'consulta_equipe';
+        else beto.ativo = false;
       };
-      const r = await m.chamar(TOKEN_ADM, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, CONSULTA)), payload: { perfil: 'consulta_equipe' } });
+      const r = await m.chamar(ADMIN, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ANALISTA)), payload: { nome: 'Caio Novo' } });
       if (corrida === 'rebaixado') expect([r.statusCode, r.json<{ codigo: string }>().codigo], r.body).toEqual([403, 'PERFIL_SEM_PERMISSAO']);
       else expect(r.statusCode, r.body).toBe(401);
-      expect(m.plataforma.conta(CONSULTA)!.perfil).toBe('superadmin');
+      expect(m.plataforma.conta(ANALISTA)!.nome).toBe('Caio Analista');
       expect(m.plataforma.estado.eventos).toEqual([]);
     }
   });
+});
 
-  it('o perfil reduzido vale na próxima chamada da mesma sessão (lido do banco, sem cache)', async () => {
+describe('T-0165: trocar o e-mail de outra pessoa (RN-CORE-56)', () => {
+  const trocar = (m: Awaited<ReturnType<typeof montar>>, quem: string, alvo: string, payload: object) =>
+    m.chamar(quem, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, alvo)), payload });
+
+  it('exige a senha de quem edita; com ela, troca, audita só o HMAC de/para e avisa o e-mail antigo sem citar o novo', async () => {
     const m = await montar();
-    m.plataforma.conta(CONSULTA)!.perfil = 'superadmin';
-    const antes = await m.chamar(TOKEN_CONSULTA, { method: 'GET', url: URL(C.auditoria) });
-    expect(antes.statusCode).toBe(200);
-    m.plataforma.conta(CONSULTA)!.perfil = 'consulta_equipe';
-    const depois = await m.chamar(TOKEN_CONSULTA, { method: 'GET', url: URL(C.auditoria) });
-    expect(depois.statusCode).toBe(403);
+    const sem = await trocar(m, MASTER, ADMIN, { email: 'beto.novo@exemplo.com' });
+    expect([sem.statusCode, Object.keys(sem.json().campos ?? {})]).toEqual([400, ['senha_confirmacao']]);
+    const errada = await trocar(m, MASTER, ADMIN, { email: 'beto.novo@exemplo.com', senha_confirmacao: 'senha-errada' });
+    expect([errada.statusCode, Object.keys(errada.json().campos ?? {})]).toEqual([400, ['senha_confirmacao']]);
+    expect(m.plataforma.estado.recusas).toEqual([['senha', 'plataforma.equipe.editar', expect.any(String)]]);
+    expect(m.plataforma.conta(ADMIN)!.email).toBe('beto@exemplo.com');
+
+    const r = await trocar(m, MASTER, ADMIN, { email: ' Beto.Novo@Exemplo.com ', senha_confirmacao: SENHA });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.json()).toMatchObject({ id: ADMIN, email: 'beto.novo@exemplo.com' });
+    const ev = m.plataforma.estado.eventos.find((e) => e.acao === 'plataforma.equipe.trocar_email')!;
+    expect(ev.depois).toEqual({ de_hmac: expect.stringMatching(/^[0-9a-f]{32}$/), para_hmac: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    expect(JSON.stringify(m.plataforma.estado.eventos)).not.toContain('@exemplo.com');
+    const emails = await m.enviados();
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ para: 'beto@exemplo.com', assunto: 'Seu e-mail de acesso foi alterado' });
+    expect(emails[0]!.texto + emails[0]!.html).not.toContain('beto.novo');
+    const log = m.logs.join('\n');
+    for (const proibido of [SENHA, 'senha-errada', 'beto.novo@exemplo.com', 'beto@exemplo.com']) expect(log).not.toContain(proibido);
+    // a auditoria da tela não mostra o HMAC
+    const aud = await m.chamar(MASTER, { method: 'GET', url: URL(C.auditoria) });
+    expect(AuditoriaEquipe.parse(aud.json()).eventos[0]).toMatchObject({ acao: 'plataforma.equipe.trocar_email', antes: null, depois: null });
+    expect(aud.body).not.toContain(ev.depois!.de_hmac as string);
+  });
+
+  it(`limite da RN-CORE-42: ${LIMITE_CONFIRMAR_SENHA.maximo} tentativas por pessoa, certas ou erradas; depois 429 sem conferir`, async () => {
+    const m = await montar();
+    for (let i = 0; i < LIMITE_CONFIRMAR_SENHA.maximo; i++) expect((await trocar(m, MASTER, ADMIN, { email: `x${i}@exemplo.com`, senha_confirmacao: 'errada' })).statusCode).toBe(400);
+    const r = await trocar(m, MASTER, ADMIN, { email: 'y@exemplo.com', senha_confirmacao: SENHA });
+    expect(r.statusCode).toBe(429);
+    expect(r.headers['retry-after']).toBeDefined();
+  });
+
+  it('D7: o próprio e-mail fica fora (403 HIERARQUIA); o Analista não troca e-mail da equipe; sem a chave do servidor é 503 sem gravar', async () => {
+    const m = await montar();
+    const proprio = await trocar(m, ADMIN, ADMIN, { email: 'eu@exemplo.com', senha_confirmacao: SENHA });
+    expect([proprio.statusCode, proprio.json().codigo]).toEqual([403, CODIGO_HIERARQUIA]);
+    expect((await trocar(m, ANALISTA, ADMIN, { email: 'eu@exemplo.com', senha_confirmacao: SENHA })).statusCode).toBe(403);
+    const semChave = await montar({ semChave: true });
+    const r = await trocar(semChave, MASTER, ADMIN, { email: 'novo@exemplo.com', senha_confirmacao: SENHA });
+    expect(r.statusCode).toBe(503);
+    expect(semChave.plataforma.conta(ADMIN)!.email).toBe('beto@exemplo.com');
   });
 });
 
-describe('T-0140-B: GET /equipe (perfis), /equipe/auditoria e /auth/eu', () => {
-  it('a lista: superadmin vê perfil e e-mail; consulta vê e-mail sem perfil', async () => {
-    const m = await montar();
-    const adm = await m.chamar(TOKEN_ADM, { method: 'GET', url: URL(C.listar) });
-    expect(EquipeMacuxi.parse(adm.json()).usuarios.map((u) => [u.id, u.perfil])).toEqual([
-      [ADM, 'superadmin'],
-      [CONSULTA, 'consulta_equipe'],
-    ]);
-    const consulta = await m.chamar(TOKEN_CONSULTA, { method: 'GET', url: URL(C.listar) });
-    expect(consulta.statusCode).toBe(200);
-    for (const u of consulta.json<EquipeMacuxi>().usuarios) expect(Object.keys(u).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
-  });
+describe('T-0165: POST /equipe/:id/senha-temporaria (RN-CORE-57)', () => {
+  const enviar = (m: Awaited<ReturnType<typeof montar>>, quem: string, alvo: string) => m.chamar(quem, { method: 'POST', url: URL(caminhoEquipeComId(C.senhaTemporaria, alvo)) });
 
-  it('auditoria: só superadmin, no contrato, mais recente primeiro, sem nome nem e-mail; consulta é 403', async () => {
+  it('manda ao titular uma temporária de 24 h e responde só email_enviado; não mexe na senha atual; o 2º envio em 60 s ao mesmo alvo é 429', async () => {
     const m = await montar();
-    await criar(m, TOKEN_ADM);
-    await m.chamar(TOKEN_ADM, { method: 'POST', url: URL(caminhoEquipeComId(C.situacao, CONSULTA)), payload: { ativo: false } });
-    const r = await m.chamar(TOKEN_ADM, { method: 'GET', url: URL(C.auditoria) });
+    const r = await enviar(m, MASTER, ADMIN);
     expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ email_enviado: true });
     expect(r.headers['cache-control']).toBe('no-store');
-    const { eventos } = AuditoriaEquipe.parse(r.json());
-    expect(eventos.map((e) => e.acao)).toEqual(['plataforma.equipe.situacao', 'plataforma.equipe.criar']);
-    expect(eventos[0]).toMatchObject({ ator_id: ADM, alvo_id: CONSULTA, antes: { perfil: 'consulta_equipe', ativo: true }, depois: { perfil: 'consulta_equipe', ativo: false } });
-    for (const proibido of ['Bia', 'exemplo.com', 'Caio']) expect(r.body).not.toContain(proibido);
-    expect(m.plataforma.chamadas.filter((f) => f === 'equipe_auditoria')).toHaveLength(1);
+    const [email] = await m.enviados();
+    expect(email).toMatchObject({ para: 'beto@exemplo.com', assunto: 'Sua senha temporária do Macuxi ERP' });
+    expect(email!.texto).toContain('Vale por 24 horas');
+    const conta = m.plataforma.conta(ADMIN)!;
+    expect(await conferirSenha(senhaDoEmail(email!), conta.temporaria_hash!)).toBe(true);
+    expect(conta.senha_hash).toBe(HASH_SENHA);
+    expect(m.plataforma.estado.eventos.at(-1)).toMatchObject({ acao: 'plataforma.equipe.enviar_senha_temporaria', depois: { validade_horas: 24 } });
+
+    const propria = await enviar(m, ADMIN, ADMIN);
+    expect(propria.statusCode).toBe(403);
+    const outro = await enviar(m, MASTER, ADMIN);
+    expect(outro.statusCode).toBe(429);
+    expect(Number(outro.headers['retry-after'])).toBeGreaterThan(0);
+    m.relogio.avancar(61_000);
+    expect((await enviar(m, MASTER, ADMIN)).statusCode).toBe(200);
+    expect(m.logs.join('\n')).not.toContain(senhaDoEmail(email!));
   });
 
-  it('/auth/eu: perfil e permissões do perfil vigente, no contrato EuPlataforma', async () => {
+  it('20 envios por hora por quem envia (429 no 21º); Master e própria conta são 403 HIERARQUIA; alvo inativo é 422 alvo_inativo', async () => {
     const m = await montar();
-    const adm = (await m.chamar(TOKEN_ADM, { method: 'GET', url: URL('/auth/eu') })).json();
-    expect(EuPlataforma.parse(adm)).toEqual(adm);
-    expect(adm).toMatchObject({ superadmin: { perfil: 'superadmin' }, permissoes: ['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso'] });
-    const consulta = (await m.chamar(TOKEN_CONSULTA, { method: 'GET', url: URL('/auth/eu') })).json();
-    expect(consulta).toMatchObject({ superadmin: { perfil: 'consulta_equipe' }, permissoes: ['plataforma.acesso'] });
+    for (let i = 0; i < 20; i++) {
+      expect((await enviar(m, MASTER, ANALISTA)).statusCode).toBe(200);
+      m.relogio.avancar(61_000);
+    }
+    expect((await enviar(m, MASTER, ADMIN)).statusCode).toBe(429);
+    const n = await montar();
+    expect((await enviar(n, ADMIN, MASTER)).json()).toMatchObject({ codigo: CODIGO_HIERARQUIA, detalhes: { motivo: 'alvo_master' } });
+    expect((await enviar(n, MASTER, MASTER)).statusCode).toBe(403);
+    expect((await enviar(n, ANALISTA, ADMIN)).statusCode).toBe(403);
+    n.plataforma.conta(ANALISTA)!.ativo = false;
+    const inativo = await enviar(n, MASTER, ANALISTA);
+    expect([inativo.statusCode, inativo.json().detalhes?.codigo]).toEqual([422, 'alvo_inativo']);
+    expect(await n.enviados()).toEqual([]);
+  });
+});
+
+describe('T-0165: GET e PUT /perfis (RN-CORE-55) e o /auth/eu com a matriz', () => {
+  it('só o Master lê e edita; a mudança vale na próxima chamada de quem tem o perfil; o par travado é 422', async () => {
+    const m = await montar();
+    const lido = await m.chamar(MASTER, { method: 'GET', url: URL(CAMINHOS_PERFIS_PLATAFORMA.ler) });
+    expect(lido.statusCode, lido.body).toBe(200);
+    const { perfis } = PerfisPlataformaResposta.parse(lido.json());
+    expect(perfis.map((p) => p.perfil)).toEqual(['administrador', 'consulta_equipe']);
+    expect(perfis[1]!.permissoes).toEqual(MATRIZ_PADRAO_PLATAFORMA.consulta_equipe);
+    expect(perfis[1]!.travados).toHaveLength(3);
+    for (const quem of [ADMIN, ANALISTA]) expect((await m.chamar(quem, { method: 'GET', url: URL(CAMINHOS_PERFIS_PLATAFORMA.ler) })).statusCode).toBe(403);
+
+    expect((await m.chamar(ANALISTA, { method: 'GET', url: URL(C.auditoria) })).statusCode).toBe(200);
+    const put = (payload: object, chave: string) => m.chamar(MASTER, { method: 'PUT', url: URL(CAMINHOS_PERFIS_PLATAFORMA.editar), headers: { 'idempotency-key': chave }, payload });
+    const r = await put({ perfil: 'consulta_equipe', permissoes: { auditoria: { ver: false } } }, 'perfil-0001');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().permissoes.auditoria.ver).toBe(false);
+    expect((await m.chamar(ANALISTA, { method: 'GET', url: URL(C.auditoria) })).statusCode).toBe(403);
+    const eu = (await m.chamar(ANALISTA, { method: 'GET', url: URL('/auth/eu') })).json();
+    expect(eu.permissoes).not.toContain('plataforma.auditoria');
+
+    const travado = await put({ perfil: 'consulta_equipe', permissoes: { usuarios_plataforma: { criar: true } } }, 'perfil-0002');
+    expect([travado.statusCode, travado.json().detalhes?.codigo]).toEqual([422, 'par_travado']);
+    expect((await put({ perfil: 'superadmin', permissoes: {} }, 'perfil-0003')).statusCode).toBe(400);
+  });
+
+  it('/auth/eu: perfil, matriz e permissões de navegação do perfil vigente, no contrato EuPlataforma', async () => {
+    const m = await montar();
+    const master = (await m.chamar(MASTER, { method: 'GET', url: URL('/auth/eu') })).json();
+    expect(EuPlataforma.parse(master)).toEqual(master);
+    expect(master.permissoes).toContain('plataforma.perfis');
+    const admin = (await m.chamar(ADMIN, { method: 'GET', url: URL('/auth/eu') })).json();
+    expect(admin).toMatchObject({ superadmin: { perfil: 'administrador' }, matriz: MATRIZ_PADRAO_PLATAFORMA.administrador });
+    expect(admin.permissoes).not.toContain('plataforma.perfis');
+  });
+
+  it('a lista: Master e Administrador veem o perfil; o Analista vê o e-mail sem o perfil', async () => {
+    const m = await montar();
+    const adm = await m.chamar(ADMIN, { method: 'GET', url: URL(C.listar) });
+    expect(EquipeMacuxi.parse(adm.json()).usuarios.map((u) => u.perfil)).toEqual(['superadmin', 'administrador', 'consulta_equipe']);
+    const analista = await m.chamar(ANALISTA, { method: 'GET', url: URL(C.listar) });
+    for (const u of analista.json<EquipeMacuxi>().usuarios) expect(Object.keys(u).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
   });
 });

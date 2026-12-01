@@ -76,6 +76,7 @@ import { AutenticadorEntrada } from './entrada/autenticacao';
 import { PortaCredencialEntradaPg } from './entrada/porta-pg';
 import { criarPluginPlataformaEntrada } from './entrada/portal';
 import type { ConfigApi } from './config';
+import { ContasBkoDaApi } from './contas-bko';
 import { criarEnvioEmail, emailDisponivel } from './email/porta';
 import { dependenciasZeragemProducao } from './plataforma/portas-zeragem';
 
@@ -306,8 +307,19 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
   const repoCore = new RepositorioCoreSql();
   const cadastros = dependenciasCadastros(repoCore);
   const outbox = new OutboxPg();
+  // T-0165 (RN-CORE-56 a 58): a porta das contas do BKO, ligada no `criarApp` com a porta de e-mail e o argon2id do /config;
+  // os e-mails saem depois do COMMIT (`executarRota`), e sem SMTP o envio só é registrado (RN-CORE-13)
+  const contasBko = new ContasBkoDaApi(e.chaveIntegracao ?? null);
   const modulos = montarModulos({
-    core: { repo: repoCore, hashSenha: (senha) => gerarHashSenha(senha), leitorPfx: new LeitorPfxTls(), chaveA1: e.chaveA1, armazenamento: armazenamentoIndisponivel },
+    core: {
+      repo: repoCore,
+      hashSenha: (senha) => gerarHashSenha(senha),
+      leitorPfx: new LeitorPfxTls(),
+      chaveA1: e.chaveA1,
+      armazenamento: armazenamentoIndisponivel,
+      contas: contasBko.porPedido,
+      verificarSenha: contasBko.verificarSenha,
+    },
     cadastros,
     ...(e.log ? { log: e.log } : {}),
   });
@@ -329,6 +341,7 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
     relogio: relogioDoSistema,
     avisosA1: avisosA1MaisRecentes,
     modulos,
+    contasBko,
     // `/entrada/v1` (T-0057): as rotas do cadastros com a autenticação de máquina pela `cadastros.entrada_autenticar`
     entrada: { rotas: rotasEntrada, autenticador: new AutenticadorEntrada(e.banco, new PortaCredencialEntradaPg(), e.pepperEntrada ?? null) },
     ...(email && emailDisponivel(email) ? { esqueci: { envio: criarEnvioEmail(email, e.log ? { log: e.log } : {}), repoCore } } : {}),
@@ -339,6 +352,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             bancoTenant: e.banco,
             plugins: pluginsPlataforma(modulos, { chaveIntegracao: e.chaveIntegracao ?? null, pepperEntrada: e.pepperEntrada ?? null, outbox, cadastros, bancoTenant: e.banco }),
             segredoBff: e.config.segredoBff,
+            // T-0165: o HMAC do e-mail na auditoria (subchave `auditoria-email`); ausente = troca de e-mail 503
+            chaveIntegracao: e.chaveIntegracao ?? null,
           },
         } : {}),
   };
