@@ -23,6 +23,8 @@ export interface FiltroTela {
   fonte?: FonteOpcoes;
   /** `data` que a API recebe como instante (ISO completo): o dia civil vira o início ou o fim do dia no fuso do tenant (ex.: `de` e `ate` da auditoria). */
   instante?: 'inicio' | 'fim';
+  /** Não desenha o campo na linha de filtros (a busca única o cobre), mas segue valendo na URL, na API e no nome da coluna de cadastro. */
+  oculto?: boolean;
   /** `selecao`: texto da opção em branco, quando "Todos" não serve (ex.: "Só ativos"). */
   vazio?: string;
 }
@@ -135,6 +137,8 @@ export interface TelaLista {
   nomeDoRegistro?: (linha: Linha) => string;
   /** Rótulo do campo `busca` (a página aceita `busca`). */
   rotuloBusca?: string;
+  /** Largura da busca na linha de filtros, em colunas da grade de 12 (opcional; sem ela o shell reparte a linha). */
+  colunasBusca?: number;
   /** Selos por coluna (ex.: ambiente de homologação); a coluna sem selo mostra o texto de `linha`. */
   selos?: (item: Linha, fuso: string) => Readonly<Record<string, readonly SeloVista[]>>;
   /** Ação na barra da lista, ao lado do "Exportar CSV". */
