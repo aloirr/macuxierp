@@ -56,6 +56,17 @@ const pedidoAprovado = (p: PedidoGravado, condicao: CondicaoDoEvento = null): Pe
     endereco_entrega: p.endereco_entrega,
     frete: p.frete,
     total_centavos: p.total_centavos,
+    // T-0158 (aditivo no @1): o cabeçalho de ajuste e o resumo; pedido antigo sai neutro.
+    desconto_pct_bp: p.desconto_pct_bp ?? 0,
+    acrescimo_pct_bp: p.acrescimo_pct_bp ?? 0,
+    desconto_valor_centavos: p.desconto_valor_centavos ?? 0,
+    acrescimo_valor_centavos: p.acrescimo_valor_centavos ?? 0,
+    ajuste_em: p.ajuste_em ?? null,
+    financeiro_pct_bp: p.financeiro_pct_bp ?? 0,
+    subtotal_itens_centavos: p.subtotal_itens_centavos ?? undefined,
+    desconto_cabecalho_centavos: p.desconto_cabecalho_centavos ?? 0,
+    acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0,
+    financeiro_info_centavos: p.financeiro_info_centavos ?? 0,
     itens: p.itens.map((i) => ({
       sequencia: i.sequencia,
       produto_id: i.produto_id,
@@ -63,6 +74,8 @@ const pedidoAprovado = (p: PedidoGravado, condicao: CondicaoDoEvento = null): Pe
       quantidade: i.quantidade,
       preco_unitario_centavos: i.preco_unitario_centavos,
       desconto_centavos: i.desconto_centavos,
+      desconto_rateado_centavos: i.desconto_rateado_centavos ?? 0,
+      acrescimo_rateado_centavos: i.acrescimo_rateado_centavos ?? 0,
       total_centavos: i.total_centavos,
     })),
   });

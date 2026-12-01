@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MOTIVO_PRAZO_MEDIO_FAIXA } from '../domain/condicao';
+import { MOTIVO_AJUSTE_PCT, MOTIVO_PRAZO_MEDIO_FAIXA } from '../domain/condicao';
 import { PAGINAS } from './paginas';
 import {
-  adicionarParcela, agruparPrazosPorForma, corpoDoPatchDoPrazo, formularioDoPrazo, formularioPrazoVazio, maxParcelasDaForma, montarPrazo, prazoMedioDoCliente, prazoMedioNaLista, removerParcela, rotulosDasParcelas, trocarForma,
+  adicionarParcela, agruparPrazosPorForma, ajusteBpDoTexto, ajusteNaLista, ajusteTextoDoBp, corpoDoPatchDoPrazo, formularioDoPrazo, formularioPrazoVazio, maxParcelasDaForma, montarPrazo, prazoMedioDoCliente, prazoMedioNaLista, removerParcela, rotulosDasParcelas, trocarForma,
 } from './prazos';
 
 const p = (codigo: string, forma_tpag: string, prazos_dias: number[], prazo_medio_dias: number | null) => ({ codigo, descricao: `D ${codigo}`, forma_tpag, prazos_dias, prazo_medio_dias });
@@ -106,5 +106,44 @@ describe('prazo médio do cliente (RN-CAD-16)', () => {
     expect(prazoMedioDoCliente('366').erro).toBeDefined();
     expect(prazoMedioDoCliente('-1').erro).toBeDefined();
     expect(prazoMedioDoCliente('1,5').erro).toBeDefined();
+  });
+});
+
+describe('Desc./Acrésc. (%) da condição (T-0158, RN-VEN-45)', () => {
+  const base = { ...formularioPrazoVazio(), codigo: 'B30', descricao: 'Boleto 30', parcelas: ['30'] };
+  it('RN-VEN-45: converte % com sinal e 2 casas em pontos-base e de volta', () => {
+    expect(ajusteBpDoTexto('-5,5')).toBe(-550);
+    expect(ajusteBpDoTexto('+2')).toBe(200);
+    expect(ajusteBpDoTexto('−1.25')).toBe(-125);
+    expect(ajusteBpDoTexto('')).toBe(0);
+    expect(ajusteBpDoTexto('100')).toBe(10000);
+    expect(ajusteBpDoTexto('-100,00')).toBe(-10000);
+    for (const ruim of ['100,01', '-101', '1,234', 'abc', '5%']) expect(ajusteBpDoTexto(ruim)).toBeNull();
+    expect(ajusteTextoDoBp(550)).toBe('+5,50');
+    expect(ajusteTextoDoBp(-5)).toBe('-0,05');
+    expect(ajusteTextoDoBp(0)).toBe('0,00');
+  });
+  it('RN-VEN-45: a lista mostra "Financ. %" com sinal e traço quando 0', () => {
+    expect(ajusteNaLista(250)).toBe('+2,50');
+    expect(ajusteNaLista(-1000)).toBe('-10,00');
+    expect(ajusteNaLista(0)).toBe('—');
+    expect(ajusteNaLista(undefined)).toBe('—');
+    const col = PAGINAS.find((x) => x.id === 'condicoes-pagamento')!.colunas.find((c) => c.chave === 'ajuste_pct_bp')!;
+    expect(col.rotulo).toBe('Financ. %');
+  });
+  it('RN-VEN-45: o corpo do POST grava em pontos-base e recusa fora da faixa', () => {
+    expect(montarPrazo({ ...base, ajuste_pct: '-5,5' }).corpo?.ajuste_pct_bp).toBe(-550);
+    expect(montarPrazo({ ...base, ajuste_pct: '' }).corpo?.ajuste_pct_bp).toBe(0);
+    expect(montarPrazo({ ...base, ajuste_pct: undefined }).corpo).not.toHaveProperty('ajuste_pct_bp');
+    expect(montarPrazo({ ...base, ajuste_pct: '101' }).erros.ajuste_pct).toBe(MOTIVO_AJUSTE_PCT);
+  });
+  it('RN-VEN-45: ao abrir lê dividindo por 100 e o PATCH só leva o ajuste se mudou', () => {
+    const orig = { ...p('B30', '15', [30], 30), ajuste_pct_bp: 550 };
+    const f = formularioDoPrazo(orig);
+    expect(f.ajuste_pct).toBe('+5,50');
+    expect(corpoDoPatchDoPrazo(f, orig).corpo).toEqual({});
+    expect(corpoDoPatchDoPrazo({ ...f, ajuste_pct: '-3' }, orig).corpo).toEqual({ ajuste_pct_bp: -300 });
+    const sem = p('B30', '15', [30], 30);
+    expect(corpoDoPatchDoPrazo(formularioDoPrazo(sem), sem).corpo).toEqual({});
   });
 });

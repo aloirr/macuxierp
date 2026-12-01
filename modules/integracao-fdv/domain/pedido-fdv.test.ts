@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PedidoParaErpLido } from '../contracts';
-import { chavesParaResolver, paraQtd4, traduzirPedido, type ChavesResolvidas } from './pedido-fdv';
+import { chavesParaResolver, paraBp, paraQtd4, traduzirPedido, type ChavesResolvidas } from './pedido-fdv';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = {
@@ -18,6 +18,7 @@ const chaves: ChavesResolvidas = {
   produto: new Map([[U(4), U(14)]]),
   prazo_pagamento: new Map([[U(8), U(18)]]),
   cliente_endereco: new Map([[U(6), U(16)]]),
+  tabela_preco: new Map([[U(7), U(17)]]),
   filialPadraoId: U(9),
 };
 const lido = (o: Record<string, unknown> = {}) => PedidoParaErpLido.parse({ ...base, ...o });
@@ -95,7 +96,7 @@ describe('traduzirPedido (T-0013 §5.2)', () => {
   it('RN-INF-05: chavesParaResolver pede uma lista por entidade, sem repetir produto e sem filial ausente', () => {
     const item = base.itens[0]!;
     expect(chavesParaResolver(lido({ itens: [item, { ...item, sequencia: 2 }] }))).toEqual({
-      cliente: [U(2)], vendedor: [U(3)], filial: [], produto: [U(4)], prazo_pagamento: [], cliente_endereco: [],
+      cliente: [U(2)], vendedor: [U(3)], filial: [], produto: [U(4)], prazo_pagamento: [], cliente_endereco: [], tabela_preco: [],
     });
     expect(chavesParaResolver(lido({ filial: { external_id: U(5) }, pagamento: { prazo_external_id: U(8) } }))).toMatchObject({ filial: [U(5)], prazo_pagamento: [U(8)] });
   });
@@ -112,5 +113,65 @@ describe('traduzirPedido (T-0013 §5.2)', () => {
     expect(achado.ok && achado.entrada.endereco_entrega).toMatchObject({ endereco_id: U(16), retrato: { logradouro: 'Rua A' } });
     const naoAchado = traduzirPedido(entrega(U(7)), chaves);
     expect(naoAchado.ok && naoAchado.entrada.endereco_entrega).toMatchObject({ endereco_id: null, retrato: { logradouro: 'Rua A' } });
+  });
+});
+
+describe('traduzirPedido: ajuste do pedido (T-0158, RN-PED-09 a 11)', () => {
+  const ok = (o: Record<string, unknown>) => {
+    const r = traduzirPedido(lido(o), chaves);
+    if (!r.ok) throw new Error(`esperava ok: ${r.codigo}`);
+    return r.entrada;
+  };
+  it('RN-PED-10: % decimal do FDV vira ponto-base (2,5 = 250), em número ou texto', () => {
+    expect(paraBp(2.5)).toBe(250);
+    expect(paraBp('0.07')).toBe(7);
+    expect(paraBp('x')).toBeNull();
+    expect(ok({ discount_pct: 2.5 })).toMatchObject({ desconto_pct_bp: 250, acrescimo_pct_bp: 0, ajuste_em: null });
+    expect(ok({ acrescimo_pct: '1.25', ajuste_em: 'pct' })).toMatchObject({ acrescimo_pct_bp: 125, ajuste_em: 'pct' });
+  });
+  it('RN-PED-10: valor em centavos e ajuste_em = valor passam como vêm; ausente = 0', () => {
+    expect(ok({ desconto_valor_cents: 500, ajuste_em: 'valor' })).toMatchObject({ desconto_valor_centavos: 500, acrescimo_valor_centavos: 0, ajuste_em: 'valor' });
+    expect(ok({})).toMatchObject({ desconto_pct_bp: 0, desconto_valor_centavos: 0, financeiro_pct_bp: null, tabela_preco_id: null });
+  });
+  it('RN-VEN-45: prazo_percentual_ajuste vira financeiro_pct_bp com sinal (positivo = acréscimo, negativo = desconto)', () => {
+    expect(ok({ prazo_percentual_ajuste: 3.5 }).financeiro_pct_bp).toBe(350);
+    expect(ok({ prazo_percentual_ajuste: -2 }).financeiro_pct_bp).toBe(-200);
+    expect(ok({ prazo_percentual_ajuste: 0 }).financeiro_pct_bp).toBe(0);
+  });
+  it('RN-PED-10: os campos também são lidos em pagamento.*, e o do topo vale primeiro', () => {
+    expect(ok({ pagamento: { discount_pct: 1, prazo_percentual_ajuste: 2 } })).toMatchObject({ desconto_pct_bp: 100, financeiro_pct_bp: 200 });
+    expect(ok({ discount_pct: 3, pagamento: { discount_pct: 1 } }).desconto_pct_bp).toBe(300);
+  });
+  it('fora do contrato: % acima de 100, negativo, ou financeiro fora de -100..100', () => {
+    for (const o of [{ discount_pct: 100.01 }, { acrescimo_pct: -1 }, { prazo_percentual_ajuste: 100.5 }, { prazo_percentual_ajuste: -101 }]) {
+      expect(traduzirPedido(lido(o), chaves)).toEqual({ ok: false, codigo: 'pedido_fora_do_contrato' });
+    }
+  });
+  it('RN-PED-09: desconto % com acréscimo %, valor com valor, valor com % e ajuste_em divergente = ajuste_incoerente', () => {
+    for (const o of [
+      { discount_pct: 1, acrescimo_pct: 1 },
+      { desconto_valor_cents: 100, acrescimo_valor_cents: 100 },
+      { discount_pct: 1, desconto_valor_cents: 100 },
+      { acrescimo_pct: 1, acrescimo_valor_cents: 100 },
+      { ajuste_em: 'pct', desconto_valor_cents: 100 },
+      { ajuste_em: 'valor', discount_pct: 1 },
+    ]) {
+      expect(traduzirPedido(lido(o), chaves)).toEqual({ ok: false, codigo: 'ajuste_incoerente' });
+    }
+    expect(traduzirPedido(lido({ discount_pct: 0, acrescimo_pct: 2, desconto_valor_cents: 0 }), chaves)).toMatchObject({ ok: true });
+  });
+  it('tabela: price_table_id e tabela_external_id resolvem pela porta; chave desconhecida fica nula, sem rejeitar', () => {
+    expect(ok({ price_table_id: U(7) }).tabela_preco_id).toBe(U(17));
+    expect(ok({ tabela_external_id: U(7) }).tabela_preco_id).toBe(U(17));
+    expect(ok({ price_table_id: 'TAB-DESCONHECIDA' }).tabela_preco_id).toBeNull();
+    expect(chavesParaResolver(lido({ price_table_id: U(7) })).tabela_preco).toEqual([U(7)]);
+    expect(chavesParaResolver(lido()).tabela_preco).toEqual([]);
+  });
+  it('RN-PED-11: total do FDV diferente do recalculado não rejeita (vai só como total_informado)', () => {
+    expect(ok({ discount_pct: 10, total_cents: 99_999 }).total_informado_centavos).toBe(99_999);
+  });
+  it('frete: só a modalidade; o valor do FDV é ignorado', () => {
+    const e = ok({ frete: { modalidade: 'FOB', valor_cents: 1234 } });
+    expect(e.frete).toEqual({ modalidade: 'FOB', transportadora: null });
   });
 });

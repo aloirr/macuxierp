@@ -2,6 +2,8 @@ export { aliasCores, camadas, cores, escala, fontes, grade, janela, letras, medi
 export type { Cor } from './tokens.js';
 export { TabelaDensa } from './TabelaDensa.js';
 export type { ColunaTabela, DirecaoOrdem, OrdemTabela, TabelaDensaProps, TipoColuna } from './TabelaDensa.js';
+export { TabelaFixa } from './TabelaFixa.js';
+export type { ColunaTabelaFixa, ColunasFixas, TabelaFixaProps, TipoColunaFixa } from './TabelaFixa.js';
 export { FaixaPendencias } from './FaixaPendencias.js';
 export type { FaixaPendenciasProps, NivelPendencia, Pendencia } from './FaixaPendencias.js';
 export { RegiaoErros } from './RegiaoErros.js';

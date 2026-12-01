@@ -835,3 +835,34 @@ export const CODIGO_FRASE_NAO_CONFERE = 'frase_nao_confere';
 /** Corpo do `POST .../cadastros/zerar` (RN-CAD-10, T-0093): só a forma; a frase é conferida na rota (422 `RN-CAD-10`). */
 export const ZerarCadastrosCorpo = PreviaZerarPlataformaEntrada.extend({ frase: z.string().max(200) });
 export type ZerarCadastrosCorpo = z.infer<typeof ZerarCadastrosCorpo>;
+
+/**
+ * T-0161: "Ver erros" de um lote da entrada (sistema do cliente para o ERP), na janela "Visualizar log" da aba Integrações.
+ * `GET /v1/plataforma/empresas/:id/entrada/lotes/:lote/erros`. Mesmo desenho do `ErrosLoteFdvPlataforma`. `registro` já sai
+ * mascarado; a barreira (RD-2800) recusa 9 ou mais dígitos que não sejam `***` + 4. Nunca nome nem valor de campo.
+ */
+export const LIMITE_ERROS_LOTE_ENTRADA = 200;
+export const CAMINHO_ERROS_LOTE_ENTRADA = '/empresas/:id/entrada/lotes/:lote/erros';
+export const ErroLoteEntrada = z.object({
+  registro: z
+    .string()
+    .min(1)
+    .max(120)
+    .refine((r) => /^\*\*\*\d{4}$/.test(r) || (r.match(/\d/g)?.length ?? 0) < 9, { message: 'Registro com 9 ou mais dígitos sai mascarado (*** + 4 últimos)' })
+    .nullable(),
+  codigo: z.string().min(1).max(60),
+  campo: z.string().regex(/^[A-Za-z0-9_.[\]]{1,80}$/).nullable(),
+});
+export type ErroLoteEntrada = z.infer<typeof ErroLoteEntrada>;
+export const ErrosLoteEntradaPlataforma = z
+  .object({
+    lote_id: z.string().uuid(),
+    entidade: z.string().min(1).max(40),
+    em: z.string().datetime(),
+    registros: z.number().int().min(0),
+    com_erro: z.number().int().min(0),
+    total_erros: z.number().int().min(0),
+    erros: z.array(ErroLoteEntrada).max(LIMITE_ERROS_LOTE_ENTRADA),
+  })
+  .refine((l) => l.erros.length <= l.total_erros, { path: ['erros'], message: 'Os itens não passam do total' });
+export type ErrosLoteEntradaPlataforma = z.infer<typeof ErrosLoteEntradaPlataforma>;

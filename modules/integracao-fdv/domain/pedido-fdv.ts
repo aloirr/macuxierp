@@ -19,6 +19,8 @@ export interface ChavesResolvidas {
   prazo_pagamento: ReadonlyMap<string, string>;
   /** Endereço de entrega `origem = erp` achado pela porta; chave não achada fica fora (o retrato segue, sem rejeitar). */
   cliente_endereco: ReadonlyMap<string, string>;
+  /** T-0158: tabela de preço do pedido; chave desconhecida fica fora do mapa e a tabela fica nula, sem rejeitar. */
+  tabela_preco: ReadonlyMap<string, string>;
   /** `referencia` `filial_padrao`: vale quando o pedido não traz filial (ADR 0040 do FDV). */
   filialPadraoId: string | null;
 }
@@ -31,7 +33,9 @@ export type CodigoRejeicaoPedido =
   | 'condicao_inexistente'
   | 'sequencia_repetida'
   | 'quantidade_invalida'
-  | 'pedido_fora_do_contrato';
+  | 'pedido_fora_do_contrato'
+  /** RN-PED-09: desconto e acréscimo que se excluem vieram juntos, ou `ajuste_em` não bate com o preenchido. */
+  | 'ajuste_incoerente';
 
 /** Todo código que vira `rejeitado_erp`: recusa da porta, tradução local ou falha interna. */
 export type CodigoRejeicao = CodigoRejeicaoPedido | CodigoRecusaRecebimento | 'falha_interna';
@@ -44,6 +48,26 @@ export function paraQtd4(valor: number | string): number | null {
   if (!Number.isFinite(n)) return null;
   const q = Math.round(n * 10_000);
   return Number.isSafeInteger(q) && q > 0 ? q : null;
+}
+
+/** T-0158: percentual decimal do FDV (2,5 = 2,5%) para pontos-base (250), `Math.round(x × 100)`; `null` se não for número finito. */
+export function paraBp(valor: number | string): number | null {
+  const n = typeof valor === 'string' ? Number(valor) : valor;
+  if (!Number.isFinite(n)) return null;
+  const bp = Math.round(n * 100);
+  return Number.isSafeInteger(bp) ? bp : null;
+}
+
+/** Campo de ajuste no topo do pedido e, se ausente, em `pagamento.*`. */
+function ajusteDe<K extends 'discount_pct' | 'acrescimo_pct' | 'desconto_valor_cents' | 'acrescimo_valor_cents' | 'ajuste_em' | 'prazo_percentual_ajuste' | 'tabela_external_id' | 'price_table_id'>(
+  p: PedidoParaErpLido,
+  campo: K,
+): NonNullable<PedidoParaErpLido[K]> | null {
+  return (p[campo] ?? p.pagamento?.[campo] ?? null) as NonNullable<PedidoParaErpLido[K]> | null;
+}
+
+function tabelaDoPedido(p: PedidoParaErpLido): string | null {
+  return ajusteDe(p, 'tabela_external_id') ?? ajusteDe(p, 'price_table_id');
 }
 
 function opcionalQtd4(valor: number | string | null | undefined): number | null {
@@ -69,6 +93,7 @@ export function chavesParaResolver(p: PedidoParaErpLido): Record<EntidadeChaveEr
     produto: [...new Set(p.itens.map((i) => i.produto_external_id))],
     prazo_pagamento: p.pagamento?.prazo_external_id ? [p.pagamento.prazo_external_id] : [],
     cliente_endereco: chaveDoEnderecoErp(p) ? [chaveDoEnderecoErp(p)!] : [],
+    tabela_preco: tabelaDoPedido(p) ? [tabelaDoPedido(p)!] : [],
   };
 }
 
@@ -78,6 +103,42 @@ function traduzirFrete(frete: Record<string, unknown> | null | undefined): Pedid
   if (modalidade !== 'CIF' && modalidade !== 'FOB') return null;
   const t = frete?.transportadora;
   return { modalidade, transportadora: t && typeof t === 'object' && !Array.isArray(t) ? (t as Record<string, unknown>) : null };
+}
+
+type Ajuste = Pick<PedidoFdvEntrada, 'desconto_pct_bp' | 'acrescimo_pct_bp' | 'desconto_valor_centavos' | 'acrescimo_valor_centavos' | 'ajuste_em' | 'financeiro_pct_bp'>;
+
+/** Ajuste do cabeçalho (T-0158, RN-PED-09/10): % decimal vira bp; fora de 0..10 000 (financeiro: -10 000..10 000) = fora do contrato. */
+function traduzirAjuste(p: PedidoParaErpLido): { ok: true; ajuste: Ajuste } | { ok: false; codigo: CodigoRejeicaoPedido } {
+  const pct = (v: number | string | null): number | 'fora' => {
+    if (v === null) return 0;
+    const bp = paraBp(v);
+    return bp === null || bp < 0 || bp > 10_000 ? 'fora' : bp;
+  };
+  const descPct = pct(ajusteDe(p, 'discount_pct'));
+  const acrPct = pct(ajusteDe(p, 'acrescimo_pct'));
+  const fin = ajusteDe(p, 'prazo_percentual_ajuste');
+  const finBp = fin === null ? null : paraBp(fin);
+  if (descPct === 'fora' || acrPct === 'fora' || (fin !== null && (finBp === null || Math.abs(finBp) > 10_000))) return { ok: false, codigo: 'pedido_fora_do_contrato' };
+  const descVal = ajusteDe(p, 'desconto_valor_cents') ?? 0;
+  const acrVal = ajusteDe(p, 'acrescimo_valor_cents') ?? 0;
+  const em = ajusteDe(p, 'ajuste_em');
+  // RN-PED-09: % se excluem; R$ se excluem entre si e com qualquer %; `ajuste_em` tem de bater com o preenchido.
+  const temPct = descPct > 0 || acrPct > 0;
+  const temVal = descVal > 0 || acrVal > 0;
+  if ((descPct > 0 && acrPct > 0) || (descVal > 0 && acrVal > 0) || (temPct && temVal) || (em === 'pct' && temVal) || (em === 'valor' && temPct)) {
+    return { ok: false, codigo: 'ajuste_incoerente' };
+  }
+  return {
+    ok: true,
+    ajuste: {
+      desconto_pct_bp: descPct,
+      acrescimo_pct_bp: acrPct,
+      desconto_valor_centavos: descVal,
+      acrescimo_valor_centavos: acrVal,
+      ajuste_em: em,
+      financeiro_pct_bp: finBp,
+    },
+  };
 }
 
 export function traduzirPedido(p: PedidoParaErpLido, chaves: ChavesResolvidas): ResultadoTraducao {
@@ -112,6 +173,12 @@ export function traduzirPedido(p: PedidoParaErpLido, chaves: ChavesResolvidas): 
     });
   }
 
+  const ajuste = traduzirAjuste(p);
+  if (!ajuste.ok) return ajuste;
+  // Tabela desconhecida: nula, sem rejeitar (o preço vem do item).
+  const tabelaChave = tabelaDoPedido(p);
+  const tabelaId = tabelaChave ? (chaves.tabela_preco.get(tabelaChave) ?? null) : null;
+
   // Sem prazo no pedido: `null`, e a porta `RecebedorPedidoFdv` recusa com `condicao_ausente`. Nunca procura por código.
   const prazoChave = p.pagamento?.prazo_external_id;
   let condicao: string | null = null;
@@ -137,8 +204,11 @@ export function traduzirPedido(p: PedidoParaErpLido, chaves: ChavesResolvidas): 
       observacao: p.observacao ?? null,
       frete: traduzirFrete(p.frete),
       endereco_entrega: p.endereco_entrega ? { endereco_id: enderecoId, retrato: p.endereco_entrega } : null,
+      // RN-PED-11: o total do FDV só confere (sem frete); divergência nunca rejeita. O valor do frete do FDV é ignorado.
       total_informado_centavos: p.total_cents,
       itens,
+      tabela_preco_id: tabelaId,
+      ...ajuste.ajuste,
     },
   };
 }

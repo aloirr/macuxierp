@@ -70,6 +70,9 @@ export interface ItemGravado {
   total_informado_centavos: number | null;
   quantidade_faturada: number;
   aplicacao: string | null;
+  /** RN-PED-10 (2), T-0158: parte do ajuste do cabeçalho rateada no item; ausente = 0 (pedido antigo). */
+  desconto_rateado_centavos?: number;
+  acrescimo_rateado_centavos?: number;
 }
 
 export interface PedidoGravado {
@@ -99,6 +102,18 @@ export interface PedidoGravado {
   total_centavos: number;
   total_informado_centavos: number | null;
   valor_faturado_centavos: number;
+  /** RN-PED-09/10, T-0158: o ajuste do cabeçalho e o resumo gravado; ausente = neutro (pedido antigo e dublês de teste). */
+  desconto_pct_bp?: number;
+  acrescimo_pct_bp?: number;
+  desconto_valor_centavos?: number;
+  acrescimo_valor_centavos?: number;
+  ajuste_em?: 'pct' | 'valor' | null;
+  /** Com sinal; o do prazo no momento do pedido. */
+  financeiro_pct_bp?: number;
+  subtotal_itens_centavos?: number | null;
+  desconto_cabecalho_centavos?: number;
+  acrescimo_cabecalho_centavos?: number;
+  financeiro_info_centavos?: number;
   pendencias: Pendencia[];
   validado_em: string | null;
   criado_por: string | null;
@@ -117,7 +132,22 @@ export interface RetratoHierarquia {
   hierarquia_em: string | null;
 }
 
-export interface DadosCabecalho {
+/** O ajuste do cabeçalho (RN-PED-09/10) como se grava em `pedido.pedido`. */
+export interface AjusteGravado {
+  desconto_pct_bp: number;
+  acrescimo_pct_bp: number;
+  desconto_valor_centavos: number;
+  acrescimo_valor_centavos: number;
+  ajuste_em: 'pct' | 'valor' | null;
+  financeiro_pct_bp: number;
+  subtotal_itens_centavos: number;
+  desconto_cabecalho_centavos: number;
+  acrescimo_cabecalho_centavos: number;
+  financeiro_info_centavos: number;
+}
+
+export interface DadosCabecalho extends Partial<AjusteGravado> {
+  frete?: Frete | null;
   filial_id: string;
   cliente_id: string;
   vendedor_id: string | null;

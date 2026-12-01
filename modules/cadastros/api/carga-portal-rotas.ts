@@ -24,6 +24,7 @@ import { modeloCsv } from '../domain';
 import { EntidadeCarga } from '../contracts';
 import { errosCargaPortal, exigirFraseSubstituir, gravarCargaPortal, validarCargaPortal } from './carga-portal';
 import type { Dependencias } from './portas';
+import { rotaErrosLoteEntrada } from './entrada-plataforma-erros';
 
 export interface DependenciasPlataformaCadastros {
   /** As mesmas do plugin do BKO (`repositoriosSql`, `fontesHttp()`, `certificados` e o `usoCadastros`). */
@@ -189,5 +190,7 @@ export function criarPluginPlataformaCadastros(d: DependenciasPlataformaCadastro
         return { corpo: resposta };
       },
     }),
+    // T-0161: "Ver erros" de um lote da entrada (aba Integrações)
+    rotaErrosLoteEntrada(),
   ]);
 }

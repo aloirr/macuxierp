@@ -14,3 +14,4 @@ export * from './zeragem';
 export * from './privacidade';
 export * from './impostos-nota';
 export * from './numeracao';
+export * from './resumo';
