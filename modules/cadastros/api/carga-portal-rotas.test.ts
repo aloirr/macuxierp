@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArquivoRecebido, CAMINHOS_CARGAS_PLATAFORMA, ENTIDADES_CARGA_PORTAL, ErroApi, TIPO_CSV, type ContextoPlataformaPorEtapa, type SituacaoCargasPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
+import { CAMINHO_ERROS_LOTE_ENTRADA } from '../contracts';
 import { criarPluginPlataformaCadastros, situacaoDaAba } from './carga-portal-rotas';
 import { dependenciasEmMemoria } from './memoria';
 
@@ -68,6 +69,7 @@ describe('rotas da carga no /config (por etapa)', () => {
       [CAMINHOS_CARGAS_PLATAFORMA.erros, 'por_etapa', undefined, 'plataforma.cadastros.carga'],
       [CAMINHOS_CARGAS_PLATAFORMA.validar, 'por_etapa', undefined, 'plataforma.cadastros.carga'],
       [CAMINHOS_CARGAS_PLATAFORMA.gravar, 'por_etapa', undefined, 'plataforma.cadastros.carga'],
+      [CAMINHO_ERROS_LOTE_ENTRADA, 'por_etapa', undefined, 'plataforma.cadastros.entrada'],
     ]);
   });
 
