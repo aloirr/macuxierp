@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -53,10 +53,22 @@ describe('a Plataforma usa a casca e o avatar do BKO', () => {
     expect(plat).not.toContain('Sair da Plataforma');
     expect(plat).not.toContain('/plataforma/perfil');
   });
-  it('a prop plataforma não tem nome: só o filtro', () => {
+  it('com sessão do BKO a prop plataforma não tem nome (avatar do BKO); só o modo só-Plataforma leva o nome do portal', () => {
     const casca = readFileSync(join(__dirname, 'casca.tsx'), 'utf8');
-    expect(casca).toMatch(/interface DadosPlataforma \{ filtro: FiltroPlataforma \}/);
-    expect(casca).not.toMatch(/plataforma\??\.nome|portal\.nome/);
+    expect(casca).toMatch(/filtro: FiltroPlataforma;[^}]*soPlataforma\?: \{ nome: string \};/);
+    expect(casca).not.toMatch(/portal\.nome/);
+  });
+  it('modo só-Plataforma (sem sessão do BKO): não chama contexto(), só o grupo Plataforma e o avatar do portal', async () => {
+    ctx.valor = null; // contexto() quebraria
+    const el = (await Casca({ children: null, plataforma: { filtro: { permissoes: ['plataforma.acesso'], perfil: 'administrador' }, soPlataforma: { nome: 'Operação' } } } as never)) as No;
+    const raiz = (el.type as (p: unknown) => unknown)(el.props); // CascaSoPlataforma é síncrona
+    const mu = achar(raiz, 'MenuUsuario');
+    expect(mu).toHaveLength(1);
+    expect(mu[0]!.props).toMatchObject({ nome: 'Operação', hrefPerfil: '/plataforma/perfil', hrefSenha: '/plataforma/senha' });
+    expect(typeof mu[0]!.props.sair).toBe('function');
+    const html = renderToStaticMarkup(raiz as never);
+    expect(html).toContain('Plataforma');
+    expect(html).toContain('casca-plataforma');
   });
 });
 
@@ -81,20 +93,8 @@ describe('guarda estática: uma casca, um avatar, uma função de menu', () => {
     const chamadores = arquivos(lib).filter((f) => /\b(agruparMenu|telasForaDoMenu)\(/.test(readFileSync(f, 'utf8')) && !/(grupos-menu|trilha-dados)\.ts$/.test(f));
     expect(chamadores.map((f) => f.slice(lib.length + 1))).toEqual(['menu-casca.ts']);
   });
-  it('não existe página de perfil própria da Plataforma: dados-perfil sumiu e /plataforma/perfil só redireciona', () => {
-    const dir = join(APP, 'plataforma', '(portal)', 'perfil');
-    expect(existsSync(join(dir, 'dados-perfil.tsx'))).toBe(false);
-    const page = readFileSync(join(dir, 'page.tsx'), 'utf8');
-    expect(page).toContain("redirect('/perfil')");
-    expect(page).not.toMatch(/euPlataforma|<h1>/);
-  });
-});
-
-describe('/plataforma/perfil redireciona ao perfil do BKO', () => {
-  it('chama redirect("/perfil")', async () => {
-    const { redirect } = await import('next/navigation');
-    const pagina = (await import('../plataforma/(portal)/perfil/page')).default;
-    pagina();
-    expect(redirect).toHaveBeenCalledWith('/perfil');
+  it('/plataforma/perfil só mostra dados próprios sem sessão do BKO; com ela redireciona ao /perfil', () => {
+    const page = readFileSync(join(APP, 'plataforma', '(portal)', 'perfil', 'page.tsx'), 'utf8');
+    expect(page).toMatch(/temSessaoBko\(\)\) redirect\('\/perfil'\)/);
   });
 });

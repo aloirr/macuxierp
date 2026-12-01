@@ -34,6 +34,15 @@ export default async function CascaPlataforma({ children }: { children: ReactNod
     throw e;
   }
   if (eu.deve_trocar_senha) redirect(ROTA_SENHA);
+  // Sem sessão do BKO (superadmin só de plataforma, login único com destino `config`): não há segunda pessoa a conferir; casca só-Plataforma, token do portal segue exigido.
+  if (!(await temSessaoBko())) {
+    return (
+      <Casca plataforma={{ filtro: { permissoes: eu.permissoes, perfil: eu.superadmin.perfil }, soPlataforma: { nome: eu.superadmin.nome } }}>
+        {children}
+        <AvisoSessao app="config" />
+      </Casca>
+    );
+  }
   // §2-A.1 do ADR 0012: mesma pessoa nas duas sessões; vale a permissão mais restrita (e-mail normalizado igual, `acesso_config` do BKO e empresa da equipe, §2-B.2).
   const { eu: bko } = await contexto();
   const normal = (e?: string) => e?.trim().toLowerCase();

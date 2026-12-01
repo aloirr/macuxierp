@@ -18,15 +18,22 @@ import { TrilhaTela } from '@/components/trilha-tela';
 import { montarMenuCasca } from '@/lib/menu-casca';
 import type { FiltroPlataforma } from '@/lib/config/menu-config';
 import { ALTURA_TOPO } from '@/lib/marca-topo';
+import { SLUG_EMPRESA_EQUIPE } from '@/lib/menu-casca';
+import { sairConfigAcao } from '@/app/plataforma/(portal)/sair';
 
 /** Quem está dentro da Plataforma (T-0159, ADR 0012 §2-B): só o filtro do grupo Plataforma (permissões e perfil da API do portal). Avatar e perfil são sempre do BKO. */
-export interface DadosPlataforma { filtro: FiltroPlataforma }
+export interface DadosPlataforma {
+  filtro: FiltroPlataforma;
+  /** Superadmin só de plataforma, SEM sessão do BKO: a casca não chama `contexto()` e mostra só o grupo Plataforma, com o avatar do portal. */
+  soPlataforma?: { nome: string };
+}
 
 /**
  * Casca única do BKO e do portal /plataforma (T-0159): o mesmo menu lateral (logo no topo) e o mesmo cabeçalho. No portal (`plataforma`) o selo "Plataforma" aparece no
  * cabeçalho (sem trocar a cor), os itens do grupo Plataforma viram links, o avatar é o mesmo do BKO e o aviso de sessão é o do portal (`app="config"`, no layout /plataforma).
  */
 export async function Casca({ children, plataforma }: { children: ReactNode; plataforma?: DadosPlataforma }) {
+  if (plataforma?.soPlataforma) return <CascaSoPlataforma nome={plataforma.soPlataforma.nome} filtro={plataforma.filtro}>{children}</CascaSoPlataforma>;
   const { eu, filial } = await contexto();
   if (eu.usuario.deve_trocar_senha) redirect(ROTA_SENHA); // troca obrigatória: nada do shell antes dela
   if (!filial) redirect('/filial');
@@ -56,6 +63,31 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
         {children}
       </main>
       {!plataforma && <AvisoSessao app="bko" />}
+    </div>
+  );
+}
+
+/** Modo só-Plataforma (regressão v0.3.40): sem sessão do BKO não há empresa nem filial; menu só com o grupo Plataforma, avatar do superadmin e "Sair" que encerra o portal. */
+function CascaSoPlataforma({ children, nome, filtro }: { children: ReactNode; nome: string; filtro: FiltroPlataforma }) {
+  const { grupos, fora } = montarMenuCasca({ perfil: 'leitura', empresa: { slug: SLUG_EMPRESA_EQUIPE }, modulos: [], acessoConfig: true, filtroPlataforma: filtro });
+  return (
+    <div className="casca casca-menu-unico casca-plataforma">
+      <a className="pular" href="#conteudo">Pular para o conteúdo</a>
+      <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
+        <BotaoMenu />
+        <SeloPlataforma />
+        <div className="topo-contexto">
+          <RelogioTopo inicio={new Date().toISOString()} fuso="America/Manaus" />
+        </div>
+        <span className="espaco" />
+        <MenuUsuario nome={nome} detalhe="Plataforma" hrefPerfil="/plataforma/perfil" hrefSenha="/plataforma/senha" sair={sairConfigAcao} />
+      </header>
+      <NavLateral grupos={grupos} modo="portal" topo={<LogoInicio empresa="Macuxi" />} />
+      <main id="conteudo" className="conteudo">
+        <TrilhaTela grupos={grupos} fora={fora} />
+        <div id="avisos-conteudo" />
+        {children}
+      </main>
     </div>
   );
 }
