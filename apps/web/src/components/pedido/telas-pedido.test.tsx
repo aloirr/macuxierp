@@ -137,6 +137,19 @@ describe('preço base do item (RN-PED-10, T-0158)', () => {
     expect(r).toContain('R$ 949,62');
     expect(r).toContain('+2,00%');
   });
+  it('com preços vigentes (48,00 e 125,00) e +2%, o Resumo mostra "+2,00% · +R$ 19,60" e o total 949,62', async () => {
+    const { linhasDoResumo, AJUSTE_VAZIO } = await import('@macuxierp/pedido/web');
+    const itens = [{ produto_id: 'a', quantidade: '10', preco: '48,96', desconto: '' }, { produto_id: 'b', quantidade: '4', preco: '127,50', desconto: '' }];
+    const r = semEspacoDuro(JSON.stringify(linhasDoResumo(itens, { ...AJUSTE_VAZIO, desconto_pct: '5' }, 200, { a: 4800, b: 12500 }).linhas));
+    expect(r).toContain('+2,00% · +R$ 19,60');
+    expect(r).toContain('R$ 949,62');
+  });
+  it('preço digitado à mão diferente do vigente: Financeiro = qtd × (digitado − vigente)', async () => {
+    const { linhasDoResumo, AJUSTE_VAZIO } = await import('@macuxierp/pedido/web');
+    const itens = [{ produto_id: 'a', quantidade: '10', preco: '50,00', desconto: '' }];
+    const r = semEspacoDuro(JSON.stringify(linhasDoResumo(itens, AJUSTE_VAZIO, 200, { a: 4800 }).linhas));
+    expect(r).toContain('+R$ 20,00'); // 10 × (50,00 − 48,00)
+  });
 });
 
 describe('preço do item e envio (T-0158)', () => {
