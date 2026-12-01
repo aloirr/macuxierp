@@ -154,9 +154,9 @@ const FILIAL = formularios({
   // vivem nos Parâmetros e a cópia não os leva (regra 7, numeração sem buraco).
   copiaEmBranco: ['cnpj', 'ie'],
 });
-/** Cabeçalho da tabela de preço na grade de 12 colunas (v0.3.39): Nome em 6 e Início e Fim da vigência lado a lado, 2 colunas cada. */
-const COLUNAS_TABELA_PRECO: Readonly<Record<string, 2 | 6>> = { nome: 6, vigencia_inicio: 2, vigencia_fim: 2 };
-const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map((c) => (c.nome in COLUNAS_TABELA_PRECO ? { ...c, colunas: COLUNAS_TABELA_PRECO[c.nome]! } : c));
+/** Cabeçalho da tabela de preço na grade de 12 colunas (v0.3.39): Nome em 3 e Início e Fim da vigência lado a lado, 2 colunas cada, tudo numa linha. Sem a dica "Vazio = sem fim.": o rótulo do Fim diz "(opcional)"; vazio é sem fim. */
+const COLUNAS_TABELA_PRECO: Readonly<Record<string, 2 | 3>> = { nome: 3, vigencia_inicio: 2, vigencia_fim: 2 };
+const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map(({ ajuda: _ajuda, ...c }) => ({ ...c, ...(c.nome === 'vigencia_fim' ? { rotulo: 'Fim (opcional)' } : {}), ...(c.nome in COLUNAS_TABELA_PRECO ? { colunas: COLUNAS_TABELA_PRECO[c.nome]! } : {}) }));
 const TABELA = formularios({
   api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPrecoNaGrade, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
   abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
