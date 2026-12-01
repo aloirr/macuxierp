@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NOVA_FILIAL, NOVO_CLIENTE } from '../telas/cadastros';
 import { NOVA_CONDICAO } from '../telas/cadastros-outros/condicoes';
 import { acoesDoCadastro } from './cadastro';
-import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
+import { alvoDaUrl, classeDoFormulario, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
 import type { CadastroDaLista } from './tipos';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -43,6 +43,14 @@ describe('urlDaJanela', () => {
   it('sem alvo é a lista sem a janela: fechar tira só os parâmetros dela, os filtros ficam', () => {
     expect(urlDaJanela('/cadastros/clientes', { busca: 'bar' })).toBe('/cadastros/clientes?busca=bar');
     expect(urlDaJanela('/cadastros/clientes', {})).toBe('/cadastros/clientes');
+  });
+});
+
+describe('classe do formulário em grade', () => {
+  it('só a condição de pagamento ganha formulario--alinhar-base', () => {
+    expect(classeDoFormulario(NOVA_CONDICAO)).toBe('formulario formulario--alinhar-base');
+    expect(classeDoFormulario(NOVA_FILIAL)).toBe('formulario');
+    expect(classeDoFormulario(NOVO_CLIENTE)).toBe('formulario');
   });
 });
 
