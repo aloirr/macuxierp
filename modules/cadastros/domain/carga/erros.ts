@@ -11,6 +11,8 @@ export interface ErroLinha {
   entidade_faltante?: EntidadeCarga;
   /** Campo ausente que a regra exige (ex.: NCM do produto novo, RN-CAD-04): a entrada o devolve como `campo_obrigatorio`, sem ler o texto do motivo. */
   obrigatorio?: true;
+  /** Texto específico para o Hub (RN-CAD-18: irmão do código, pai recusado). Montado pelo domain, sem dado pessoal; até 300 caracteres. */
+  mensagem_hub?: string;
 }
 
 /** Mensagens fixas por regra: as do domain citam o valor (IBGE, UF), que não pode ir ao relatório. Exceção à D9 só para códigos fiscais (decisão do PO, 23/11): RN-CAD-04 repassa a mensagem com NCM/CEST. */

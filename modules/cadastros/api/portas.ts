@@ -81,7 +81,8 @@ export interface RepoCatalogo {
   listar(): Promise<CatalogoNoComProdutos[]>;
   obter(id: string): Promise<CatalogoNo | null>;
   porExternalId(externalId: string): Promise<CatalogoNo | null>;
-  porCodigo(codigo: string): Promise<CatalogoNo | null>;
+  /** RN-CAD-18: o código é único entre irmãos; `paiId` nulo = as raízes. */
+  porPaiECodigo(paiId: string | null, codigo: string): Promise<CatalogoNo | null>;
   /** Lança `ErroApi` 409 se o código ou o external_id já existir. */
   inserir(dados: CatalogoNoDados & { nivel: number }): Promise<CatalogoNo>;
   atualizar(id: string, parcial: Partial<Pick<CatalogoNoDados, 'codigo' | 'nome' | 'ordem' | 'external_id'>>): Promise<CatalogoNo | null>;

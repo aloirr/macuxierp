@@ -137,6 +137,7 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
         const ok = await executar(colisao ?? (await tratar(l, st)), (l as { linhas?: number[] }).linhas ?? [l.linha], l.external_id);
         l.avisos.forEach((x) => avisos.add(x));
         if (ok) boas.push(l);
+        else if (entidade === 'catalogo_no') st.nosRecusados.add(l.external_id);
       }
     }
     acrescentarIdsDoLote(st.conhecidos, entidade, boas as never[]);

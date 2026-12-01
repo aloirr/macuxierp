@@ -14,7 +14,7 @@ import {
 } from '../contracts';
 import {
   ajusteDeCarga, bloqueiosDeInativacao, dadosDaForma as dadosFormaDoLote, descontoNaCargaDoPreco, completarParcelasCartao, completarPrazoMedio, derivarParcelasCartao, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_SO_ADMINISTRADOR, camposAlterados, erroDeViolacao, erroLinha, errosDeZod, prepararCriacao, prepararEnderecoNovo, somarSaldos, validarDocumentoCliente,
-  nivelDoNo, validarMoverNo, validarNoDoProduto, type NoArvore,
+  mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, nivelDoNo, validarMoverNo, validarNoDoProduto, type NoArvore,
   validarCondicaoPagamento, faixaSeAplica, validarEnderecoPrincipal, validarFilial, validarIe, violacao, validarFiscalLinhaProduto, validarIndIeDest, violacaoFracao, type ErroLinha, type IdsConhecidos,
   type FatosFilial, type FormaDoLote,
 } from '../domain';
@@ -56,6 +56,8 @@ export interface Estado {
   podeNegativo: boolean;
   /** `external_id` → UUID por cadastro; `''` = vai ser criado neste lote (modo `validar`). */
   ids: Record<AlvoExterno, Map<string, string>>;
+  /** RN-CAD-18: `external_id` dos nós recusados neste lote; o filho deles sai com "Pai recusado antes no mesmo lote". */
+  nosRecusados: Set<string>;
   /** Dados gravados de cada forma (pelo `forma_external_id`), lidos das condições dela uma vez por lote. */
   formas: Map<string, { codigo: string | null; nome: string | null; tpag: string | null } | null>;
   descontos: Map<string, number>;
@@ -75,7 +77,7 @@ export interface Estado {
 export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'> & Partial<Pick<Estado, 'hierarquia' | 'origemCarteira'>>): Estado => ({
   ...p,
   ids: { catalogo_no: new Map(), filial: new Map(), vendedor: new Map(), condicao_pagamento: new Map(), produto: new Map(), tabela_preco: new Map(), cliente: new Map() },
-  formas: new Map(), descontos: new Map(), precosSemDesconto: 0, unidadeDoProduto: new Map(),
+  nosRecusados: new Set(), formas: new Map(), descontos: new Map(), precosSemDesconto: 0, unidadeDoProduto: new Map(),
   tabelas: new Map(), filialPadrao: { carregada: false, id: null }, fatos: new Map(),
 });
 
@@ -361,19 +363,26 @@ async function condicao(l: LinhaCondicaoPagamento, st: Estado): Promise<Saida> {
 async function catalogoNo(l: LinhaCatalogoNo, st: Estado): Promise<Saida> {
   const repo = st.r.catalogo;
   const d = l.dados;
-  const porExt = await repo.porExternalId(l.external_id);
-  const porCod = porExt ? null : d.codigo === undefined ? null : await repo.porCodigo(d.codigo);
-  if (porCod?.external_id) return conflito(l.linha, 'codigo');
-  const ex = porExt ?? porCod;
-  const adotar = !porExt && ex !== null;
   // o pai vem do mesmo lote (gravado antes, ordem pai-primeiro) ou do banco; ausente nos dois = erro reprocessável (o nível depende dele)
   let paiId: string | null | undefined;
   if (l.refs.pai !== undefined) {
+    if (st.nosRecusados.has(l.refs.pai)) {
+      return { erros: [{ ...erroLinha(l.linha, 'pai_external_id', 'CARGA_DEPENDENCIA', MSG_PAI_RECUSADO), mensagem_hub: MSG_PAI_RECUSADO, entidade_faltante: 'catalogo_no' }] };
+    }
     paiId = st.ids.catalogo_no.get(l.refs.pai) || (await repo.porExternalId(l.refs.pai))?.id;
     if (paiId === undefined) {
       return { erros: [{ ...erroLinha(l.linha, 'pai_external_id', 'CARGA_DEPENDENCIA', 'Nó pai ainda não existe: envie o pai antes (ou no mesmo lote).'), entidade_faltante: 'catalogo_no' }] };
     }
   }
+  // RN-CAD-18: primeiro o external_id; depois (pai, código), pois o código é único só entre irmãos (as raízes são irmãs entre si)
+  const porExt = await repo.porExternalId(l.external_id);
+  const porCod = porExt ? null : d.codigo === undefined ? null : await repo.porPaiECodigo(paiId ?? null, d.codigo);
+  if (porCod?.external_id) {
+    const m = mensagemCodigoDeIrmao(porCod.nome, porCod.external_id);
+    return { erros: [{ ...erroLinha(l.linha, 'codigo', 'CARGA_CONFLITO', m), mensagem_hub: m }] };
+  }
+  const ex = porExt ?? porCod;
+  const adotar = !porExt && ex !== null;
   const aplicarAtivoNo = async (id: string, inativoAntes: boolean) => {
     if (l.ativo !== undefined && l.ativo === inativoAntes) await repo.definirAtivo(id, l.ativo);
   };
