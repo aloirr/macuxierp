@@ -147,18 +147,9 @@ describe('traduzirPedido: ajuste do pedido (T-0158, RN-PED-09 a 11)', () => {
       expect(traduzirPedido(lido(o), chaves)).toEqual({ ok: false, codigo: 'pedido_fora_do_contrato' });
     }
   });
-  it('RN-PED-09: desconto % com acréscimo %, valor com valor, valor com % e ajuste_em divergente = ajuste_incoerente', () => {
-    for (const o of [
-      { discount_pct: 1, acrescimo_pct: 1 },
-      { desconto_valor_cents: 100, acrescimo_valor_cents: 100 },
-      { discount_pct: 1, desconto_valor_cents: 100 },
-      { acrescimo_pct: 1, acrescimo_valor_cents: 100 },
-      { ajuste_em: 'pct', desconto_valor_cents: 100 },
-      { ajuste_em: 'valor', discount_pct: 1 },
-    ]) {
-      expect(traduzirPedido(lido(o), chaves)).toEqual({ ok: false, codigo: 'ajuste_incoerente' });
-    }
-    expect(traduzirPedido(lido({ discount_pct: 0, acrescimo_pct: 2, desconto_valor_cents: 0 }), chaves)).toMatchObject({ ok: true });
+  it('RN-PED-09: a tradução não decide a exclusão: combinações que se excluem passam intactas e a recusa ajuste_incoerente é do recebedor do pedido', () => {
+    expect(ok({ discount_pct: 1, acrescimo_pct: 1 })).toMatchObject({ desconto_pct_bp: 100, acrescimo_pct_bp: 100 });
+    expect(ok({ ajuste_em: 'valor', discount_pct: 1, desconto_valor_cents: 100 })).toMatchObject({ desconto_pct_bp: 100, desconto_valor_centavos: 100, ajuste_em: 'valor' });
   });
   it('tabela: price_table_id e tabela_external_id resolvem pela porta; chave desconhecida fica nula, sem rejeitar', () => {
     expect(ok({ price_table_id: U(7) }).tabela_preco_id).toBe(U(17));
