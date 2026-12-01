@@ -1,10 +1,10 @@
 # Termos de uso — Macuxi ERP
 
-**Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
+**Versão 1.0** · Vigente desde a publicação nesta página
 
 ## 1. Partes e aceite
 
-Estes Termos regem o uso do **Macuxi ERP** (sistema de gestão na web: cadastros, pedidos, faturamento, documentos fiscais e integração com o Macuxi FDV), fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi"), à pessoa jurídica que o contrata ("Cliente") e aos usuários que ela autoriza ("Usuários").
+Estes Termos regem o uso do **Macuxi ERP** (sistema de gestão na web: cadastros, pedidos, faturamento, documentos fiscais e integração com o Macuxi FDV), fornecido pela Macuxi ("Macuxi"), identificada no contrato, à pessoa jurídica que o contrata ("Cliente") e aos usuários que ela autoriza ("Usuários").
 
 Ao contratar, o Cliente aceita estes Termos. O Usuário os aceita ao entrar na plataforma. Havendo contrato ou proposta comercial assinada, ela prevalece sobre estes Termos no que for diferente.
 
@@ -34,13 +34,13 @@ Ao contratar, o Cliente aceita estes Termos. O Usuário os aceita ao entrar na p
 
 5.2. A emissão de documentos fiscais depende da disponibilidade da SEFAZ. Quando ela estiver fora, o sistema guarda a fila e tenta de novo; a Macuxi não responde pela indisponibilidade dos órgãos fiscais.
 
-5.3. Suporte: **[PREENCHER: canal, horário e prazo de resposta]**.
+5.3. Suporte: pelos canais indicados no contrato, nos horários e prazos nele previstos.
 
 5.4. A Macuxi pode evoluir a plataforma, incluindo e alterando funções, sem reduzir de forma relevante o que foi contratado.
 
 ## 6. Preço e pagamento
 
-Valores, reajuste, forma e datas de pagamento ficam na proposta ou no contrato. Atraso acima de **[PREENCHER: dias]** permite a suspensão do serviço (seção 10), depois de aviso.
+Valores, reajuste, forma e datas de pagamento ficam na proposta ou no contrato. Atraso acima do prazo previsto no contrato permite a suspensão do serviço (seção 10), depois de aviso.
 
 ## 7. Propriedade intelectual
 
@@ -50,7 +50,7 @@ A plataforma, as marcas Macuxi, o código, o design e a documentação são da M
 
 8.1. Os dados que o Cliente insere ou coleta pela plataforma são **dele**. A Macuxi os trata como **operadora**, conforme a LGPD e a [Política de privacidade](/privacidade).
 
-8.2. O Cliente pode exportar os seus dados, inclusive os XML dos documentos fiscais, durante o contrato e por **[PREENCHER: prazo, ex.: 30 dias]** depois do fim. Depois disso, os dados são excluídos, salvo guarda exigida por lei. Os documentos fiscais são guardados por pelo menos 5 anos, conforme a Política de privacidade.
+8.2. O Cliente pode exportar os seus dados, inclusive os XML dos documentos fiscais, durante o contrato e por 30 (trinta) dias depois do fim. Depois disso, os dados são excluídos, salvo guarda exigida por lei. Os documentos fiscais são guardados por pelo menos 5 anos, conforme a Política de privacidade.
 
 8.3. A Macuxi pode usar dados técnicos e estatísticos **anonimizados** para operar e melhorar o serviço.
 
@@ -58,7 +58,7 @@ A plataforma, as marcas Macuxi, o código, o design e a documentação são da M
 
 9.1. A Macuxi não responde por: (a) decisões comerciais do Cliente tomadas com base na plataforma; (b) dados errados cadastrados pelo Cliente ou vindos de sistemas dele, inclusive a parametrização fiscal, e multas ou autuações deles decorrentes; (c) falhas de internet, aparelhos ou sistemas de terceiros; (d) lucros cessantes, perda de receita ou danos indiretos.
 
-9.2. Salvo dolo ou o que a lei não permitir limitar, a responsabilidade total da Macuxi fica limitada ao valor pago pelo Cliente nos **[PREENCHER: 12]** meses anteriores ao fato.
+9.2. Salvo dolo ou o que a lei não permitir limitar, a responsabilidade total da Macuxi fica limitada ao valor pago pelo Cliente nos 12 (doze) meses anteriores ao fato.
 
 ## 10. Suspensão e encerramento
 
@@ -68,7 +68,7 @@ A plataforma, as marcas Macuxi, o código, o design e a documentação são da M
 
 ## 11. Mudanças nestes Termos
 
-A Macuxi pode atualizar estes Termos. A versão e a data ficam no topo. Mudanças relevantes são avisadas com pelo menos **[PREENCHER: 30]** dias de antecedência. Continuar usando o serviço depois da vigência é aceitar a nova versão.
+A Macuxi pode atualizar estes Termos. A versão e a data ficam no topo. Mudanças relevantes são avisadas com pelo menos 30 (trinta) dias de antecedência. Continuar usando o serviço depois da vigência é aceitar a nova versão.
 
 ## 12. Disposições gerais
 
@@ -76,8 +76,8 @@ Estes Termos seguem as leis do Brasil. A tolerância a um descumprimento não é
 
 ## 13. Foro
 
-Fica eleito o foro da comarca de **[PREENCHER: cidade/UF]**, com renúncia a qualquer outro.
+Fica eleito o foro da comarca da sede da Macuxi, com renúncia a qualquer outro.
 
 ## 14. Contato
 
-**[PREENCHER: e-mail de contato]** · **[PREENCHER: razão social]**, **[PREENCHER: endereço]**.
+Pelos canais indicados no contrato.

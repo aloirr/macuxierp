@@ -1,10 +1,10 @@
 # Política de privacidade — Macuxi ERP
 
-**Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
+**Versão 1.0** · Vigente desde a publicação nesta página
 
 ## 1. Quem somos
 
-O **Macuxi ERP** é um sistema de gestão empresarial oferecido como serviço (SaaS), na web: cadastros, pedidos, faturamento, emissão de documentos fiscais e integração com o Macuxi FDV. É fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi", "nós").
+O **Macuxi ERP** é um sistema de gestão empresarial oferecido como serviço (SaaS), na web: cadastros, pedidos, faturamento, emissão de documentos fiscais e integração com o Macuxi FDV. É fornecido pela Macuxi ("Macuxi", "nós"), identificada no contrato firmado com a empresa cliente.
 
 Esta Política explica como tratamos dados pessoais, nos termos da Lei nº 13.709/2018 (LGPD).
 
@@ -51,7 +51,7 @@ Compartilhamos dados só com:
 - **Suboperadores** que nos ajudam a prestar o serviço, com contrato e obrigações de segurança e sigilo:
   - hospedagem, banco de dados e armazenamento de arquivos — **Magalu Cloud** (Brasil);
   - rede, DNS e proteção de acesso — **Cloudflare**;
-  - envio de e-mails do sistema — **[PREENCHER: provedor de e-mail]**.
+  - envio de e-mails do sistema — provedor de e-mail contratado pela Macuxi, informado a pedido do cliente.
 - **Autoridades**, quando a lei ou ordem judicial exigir.
 - Em fusão, aquisição ou venda de ativos, com o sucessor, mantida esta Política.
 
@@ -64,10 +64,10 @@ Os dados ficam hospedados no Brasil. Alguns suboperadores (rede) podem processar
 ## 7. Por quanto tempo guardamos
 
 - **Documentos fiscais (XML de NF-e e eventos) e registros que os sustentam:** pelo menos **5 anos**, contados conforme a legislação tributária (CTN, art. 173 e art. 174, e a legislação da NF-e), mesmo depois do fim do contrato, salvo se a empresa cliente receber os arquivos e assumir a guarda.
-- **Demais dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por **[PREENCHER: prazo, ex.: 30 dias]** e então são excluídos ou anonimizados, salvo guarda exigida por lei.
+- **Demais dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por 30 (trinta) dias e então são excluídos ou anonimizados, salvo guarda exigida por lei.
 - **Certificado digital A1:** excluído com a filial ou com o fim do contrato.
 - **Registros de acesso:** no mínimo 6 meses (Marco Civil da Internet, art. 15).
-- **Cópias de segurança:** substituídas em ciclo de **[PREENCHER: prazo]**.
+- **Cópias de segurança:** substituídas em ciclo periódico, conforme a rotina de segurança da Macuxi.
 
 ## 8. Direitos do titular
 
@@ -79,7 +79,7 @@ O titular também pode reclamar à Autoridade Nacional de Proteção de Dados (A
 
 ## 9. Encarregado (DPO)
 
-**[PREENCHER: nome do encarregado]** — **[PREENCHER: e-mail do encarregado]**
+O encarregado é atendido pelos canais indicados no contrato.
 
 ## 10. Segurança
 
@@ -104,4 +104,4 @@ Podemos atualizar esta Política. A versão e a data de vigência ficam no topo.
 
 ## 15. Contato
 
-Encarregado: **[PREENCHER: e-mail do encarregado]** · **[PREENCHER: razão social]**, **[PREENCHER: endereço]**.
+Encarregado e contato: pelos canais indicados no contrato.
