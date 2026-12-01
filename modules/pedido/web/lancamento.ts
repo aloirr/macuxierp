@@ -5,7 +5,7 @@
 import { formatarValorCentavos, interpretarCentavos } from '@macuxierp/platform-sdk/formatar';
 import { dividirArredondando } from '@macuxierp/platform-sdk/dinheiro';
 import { ModalidadeFrete, PedidoManualEntrada } from '../contracts';
-import { calcularAjustePedido, precoDaTabelaDoBase } from '../domain/ajuste';
+import { calcularAjustePedido } from '../domain/ajuste';
 import { itensValidosDoFormulario, totalDoFormulario, type LinhaItemFormulario } from './formulario';
 import { VAZIO, reais } from './numeros';
 
@@ -108,13 +108,16 @@ function comPercentual(rotulo: string, valor: number, base: number): string {
   return `${rotulo} (${formatarValorCentavos(sobre(valor, 10_000, base))}%)`;
 }
 
+/** produto_id → preço VIGENTE da tabela (centavos); produto ausente = sem tabela, Financeiro 0 (RN-PED-10). */
+export type PrecosVigentes = Readonly<Record<string, number>>;
+
 /** Linhas do Resumo, sempre calculadas pelo domain (`calcularAjustePedido`): Itens − Desconto + Acréscimo = TOTAL; o financeiro é só informativo. */
-export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: AjusteTexto, financeiroBp: number): { linhas: LinhaDoResumo[]; totalCentavos: number; erro: string | null } {
+export function linhasDoResumo(itens: readonly LinhaItemFormulario[], ajuste: AjusteTexto, financeiroBp: number, precosVigentes: PrecosVigentes = {}): { linhas: LinhaDoResumo[]; totalCentavos: number; erro: string | null } {
   const subtotal = totalDoFormulario(itens).centavos;
   const lido = ajusteDoTexto(ajuste);
   const cab = lido.ok ? lido.ajuste : AJUSTE_ZERO;
   const calculo = calcularAjustePedido(
-    itensValidosDoFormulario(itens).map((i, n) => ({ ...i, sequencia: n + 1, preco_tabela_centavos: precoDaTabelaDoBase(i.preco_unitario_centavos, financeiroBp) })),
+    itens.flatMap((l) => itensValidosDoFormulario([l]).map((i) => ({ ...i, preco_tabela_centavos: precosVigentes[l.produto_id] ?? null }))).map((i, n) => ({ ...i, sequencia: n + 1 })),
     { ...cab, financeiro_pct_bp: 0 },
   );
   const erro = !lido.ok ? 'Confira o desconto e o acréscimo.' : calculo.ok ? null : (calculo.violacoes[0]?.mensagem ?? 'Ajuste incoerente.');

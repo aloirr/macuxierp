@@ -3,7 +3,9 @@ import type { Pedido, PedidoLista } from '../contracts';
 import { PedidoManualEntrada } from '../contracts';
 import { textoNumero, ordenarPorRotulo, VAZIO } from './numeros';
 import { COLUNAS_LISTA, FILTROS_LISTA, linhaDaLista, type ReferenciasLista } from './lista-tela';
-import { AJUSTE_VAZIO, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo } from './lancamento';
+import { AJUSTE_VAZIO, ajusteDoTexto, camposDesabilitados, entradaCompleta, freteDaTela, linhasDoResumo, textoFinanceiro } from './lancamento';
+import { precoBase } from '../domain/ajuste';
+import { textoCentavos } from './texto';
 import { dadosDoDetalhe, resumoDoDetalhe } from './detalhe-tela';
 import { linhasDeItens } from './detalhe';
 
@@ -81,12 +83,29 @@ describe('novo pedido (T-0158)', () => {
   ];
 
   it('RN-PED-10: o Resumo fecha (999,60 − 49,98 = 949,62) com o desconto em % e o financeiro só informativo', () => {
-    const r = linhasDoResumo(itens, { ...AJUSTE_VAZIO, desconto_pct: '5,00' }, 200);
+    const r = linhasDoResumo(itens, { ...AJUSTE_VAZIO, desconto_pct: '5,00' }, 200, { [U(5)]: 4800, [U(6)]: 12500 });
     expect(r.erro).toBeNull();
     expect(r.totalCentavos).toBe(94962);
     expect(r.linhas.map((l) => [l.rotulo, l.valor.replace(/\u00a0/g, ' '), l.tipo])).toEqual([
       ['Itens', 'R$ 999,60', 'normal'], ['Desconto (5,00%)', '− R$ 49,98', 'normal'], ['Acréscimo', 'R$ 0,00', 'normal'], ['Financeiro', '+2,00% · +R$ 19,60', 'informativo'], ['Total', 'R$ 949,62', 'total'],
     ]);
+  });
+
+  it('RN-PED-10: preço praticado = precoBase(tabela, +2%) em que a ida e volta errava (0,25 e 0,76) bate com a API', () => {
+    for (const tabela of [25, 76]) {
+      const praticado = precoBase(tabela, 200);
+      const l = [{ produto_id: U(5), quantidade: '10', preco: textoCentavos(praticado), desconto: '' }];
+      const r = linhasDoResumo(l, AJUSTE_VAZIO, 200, { [U(5)]: tabela });
+      expect(r.linhas[3]?.valor.replace(/\u00a0/g, ' ')).toBe(textoFinanceiro(200, 10 * (praticado - tabela)).replace(/\u00a0/g, ' '));
+    }
+  });
+
+  it('RN-PED-10: financeiro negativo (−3%) e preço digitado à mão = qtd × (digitado − vigente); sem vigente vale 0', () => {
+    const neg = [{ produto_id: U(5), quantidade: '10', preco: textoCentavos(precoBase(1000, -300)), desconto: '' }];
+    expect(linhasDoResumo(neg, AJUSTE_VAZIO, -300, { [U(5)]: 1000 }).linhas[3]?.valor.replace(/\u00a0/g, ' ')).toBe('-3,00% · −R$ 3,00');
+    const mao = [{ produto_id: U(5), quantidade: '3', preco: '12,34', desconto: '' }];
+    expect(linhasDoResumo(mao, AJUSTE_VAZIO, 200, { [U(5)]: 1000 }).linhas[3]?.valor.replace(/\u00a0/g, ' ')).toBe(textoFinanceiro(200, 3 * (1234 - 1000)).replace(/\u00a0/g, ' '));
+    expect(linhasDoResumo(mao, AJUSTE_VAZIO, 200).linhas[3]?.valor.replace(/\u00a0/g, ' ')).toBe(textoFinanceiro(200, 0).replace(/\u00a0/g, ' '));
   });
 
   it('RN-PED-10: acréscimo em R$ soma ao total; desconto acima dos itens é erro e o total volta ao subtotal', () => {

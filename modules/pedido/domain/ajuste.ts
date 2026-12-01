@@ -46,11 +46,6 @@ export function precoBase(precoTabelaCentavos: number, financeiroPctBp: number):
   return Number(dividirArredondando(BigInt(precoTabelaCentavos) * (BP + BigInt(financeiroPctBp)), BP));
 }
 
-/** RN-PED-10 (1) ao contrário: preço da tabela que, com o financeiro do prazo, dá o preço base (meio para cima). */
-export function precoDaTabelaDoBase(precoBaseCentavos: number, financeiroPctBp: number): number {
-  return Number(dividirArredondando(BigInt(precoBaseCentavos) * BP, BP + BigInt(financeiroPctBp)));
-}
-
 /** Desconto e acréscimo do cabeçalho em centavos (% sobre o subtotal, ou o valor informado). */
 function valoresCabecalho(a: AjusteCabecalho, subtotal: number): { desconto: number; acrescimo: number } {
   return {
