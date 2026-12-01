@@ -89,7 +89,7 @@ td small{display:none;color:var(--mx-cor-texto-apoio)}
 `;
 
 const li = (n, ativo) => `<li><a href="#${n.toLowerCase()}"${ativo ? ' aria-current="page"' : ''}>${n}</a></li>`;
-const GRUPOS = ['Acesso', 'Cadastros', 'Empresa', 'Faturamento', 'Parâmetros', 'Plataforma', 'Vendas'];
+const GRUPOS = ['Plataforma']; // EQ1 macuxifdv (ADR 0012 §2-B): equipe Macuxi vê só Início e Plataforma
 const menu = (master, atual) => `<nav class="lateral mx-fundo-escuro" aria-label="Menu principal"><div class="marca-lat"><img src="${LOGO}" alt="Macuxi ERP"><span class="empresa-lat">${EMPRESA}</span></div><ul>${li('Início')}</ul>${GRUPOS.map((g) => {
   const ab = g === 'Plataforma';
   const filhos = ab ? ['Auditoria', 'Empresas', 'Integração', 'Notificações', ...(master ? ['Perfis'] : []), 'Usuários'].map((n) => li(n, n === atual)).join('') : '';
@@ -133,14 +133,12 @@ const campo = (rot, val, cls, { mudou, sel } = {}) => `<div class="campo ${cls}"
 const EDITAR = janela('Editar usuário', `<div class="form">
 ${campo('Nome', 'Carla Dias', 'c6')}${campo('E-mail', 'carla.dias@novodominio.com.br', 'c6')}
 ${campo('Perfil', 'Analista', 'c4', { sel: true })}${campo('Situação', 'Ativo', 'c4', { sel: true })}
-<div class="campo c4"><label>Sua senha</label><div class="entrada mudou"><span>••••••••••</span></div></div>
-<span class="dica c12">Trocar o e-mail pede a sua senha. A senha de Carla não é mostrada.</span></div>`,
+<div class="campo c4"><label>Sua senha</label><div class="entrada mudou"><span>••••••••••</span></div></div></div>`,
   '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span><span class="mx-botao-secundario">Enviar senha temporária</span>');
 
 const NOVO = janela('Novo usuário', `<div class="form">
 ${campo('Nome', 'Fernanda Melo', 'c6')}${campo('E-mail', 'fernanda.melo@exemplo.com.br', 'c6')}
-<div class="campo c6"><label>Perfil</label><div class="entrada mudou"><span>Selecione</span><span>▴</span></div><div class="lista-op"><span>Administrador</span><span>Analista</span></div></div>
-<span class="dica c12">A senha temporária chega no e-mail informado.</span></div>`,
+<div class="campo c6"><label>Perfil</label><div class="entrada mudou"><span>Selecione</span><span>▴</span></div><div class="lista-op"><span>Administrador</span><span>Analista</span></div></div></div>`,
   '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span>');
 
 const CONFIRMA = janela('Enviar senha temporária', `<p style="margin:0">Enviar senha temporária para <b>${mascara('carla.dias@exemplo.com.br')}</b>? Vale 24 h, uso único, troca no primeiro acesso.</p>`,
@@ -162,7 +160,7 @@ const ASSUNTOS = [
 ];
 const cx = (v, t) => `<span class="cx${t ? ' trava' : v ? ' on' : ''}" aria-checked="${!!v}">${v ? '✓' : ''}</span>`;
 const matriz = `<table class="matriz"><thead><tr><th>Assunto</th><th>Ver</th><th>Criar</th><th>Editar</th><th>Inativar</th></tr></thead><tbody>${ASSUNTOS.map(([a, v]) => `<tr><td>${a}${v === 'trava' ? ' <span class="selo neu">Só o Master</span>' : ''}</td>${[0, 1, 2, 3].map((i) => `<td>${v === 'trava' ? cx(0, 1) : v[i] === null ? '<span class="nao">—</span>' : cx(v[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-const EDITAR_PERFIL = janela('Editar perfil: Analista', `<p class="dica" style="margin:0 0 12px">Marque o que o perfil pode fazer em cada assunto.</p><div style="width:100%">${matriz}</div>`, '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span>', 'jan-perfil');
+const EDITAR_PERFIL = janela('Editar perfil: Analista', `<div style="width:100%">${matriz}</div>`, '<span class="mx-botao">Salvar</span><span class="mx-botao-secundario">Cancelar</span>', 'jan-perfil');
 
 const TELAS = {
   '1-lista-administrador': { u: MASTER, main: lista({ pode: true, menuAberto: true }) },
