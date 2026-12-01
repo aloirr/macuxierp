@@ -70,3 +70,14 @@ Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% sal
 
 ## Regras do Alexandre que valem em tudo
 Português do Brasil e horário de Manaus; toda resposta termina com a tabela "Código | Decisão | Minha recomendação" e um bloco para copiar; simulação limpa antes do código de tela; "MENOS É MAIS"; botões embaixo e juntos; "Ações ▾" por linha; Editar e "+ Novo" em janela; trilha clicável; nada de "Equipe Macuxi"; nada de endereço paralelo; app de iPhone fora do projeto; aviso no celular a cada versão no ar; segredos nunca em código, log, recado ou chat.
+
+## Codex como agente único: regras para não travar
+O Codex não roda os hooks do Claude (guardião de donos, de merge e do Graphify). Nada local bloqueia. Quem confere é o CI, e ele olha o **trailer**, não a ferramenta.
+1. **Um commit por dono.** O Codex faz o papel de todos os donos. Cada commit leva só arquivos de um dono (`node scripts/coord.mjs dono <caminho>`) e termina com `Agente: <esse dono>`, um nome só, no último bloco da mensagem. Antes do push, rode `node scripts/coord.mjs verificar --por-commit origin/main..HEAD`, que deve dar 0 violações.
+2. **Um PR por dono**, sempre que o PR ficar verde sozinho. Use `.coord/ferramentas/pr-limpo.sh` (cherry-pick sobre o main, squash com o trailer certo).
+3. **Bloco de vários donos que só fica verde junto** (T-0165 e T-0166 do ERP): um branch só, um commit por dono, na ordem do bloco, com o main juntado por merge. Rode a suíte completa. O PR cai em "agente ambíguo" no passo "verificar donos do PR". O merge é **sem squash** (`gh api -X PUT repos/<repo>/pulls/<N>/merge -f merge_method=merge -f sha=<head>`), para o CI de push conferir cada commit pelo próprio trailer. Ele só sai com a frase do Alexandre: "autorizo o merge do PR #N no commit <sha> com o verificar vermelho".
+4. **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`, `render.yaml`, `CLAUDE.md`/`AGENTS.md` quando forem do Alexandre): PR próprio com `Agente: alexandre` e merge só com "autorizo o merge do PR #N no commit <sha>".
+5. **Diários** `.coord/diario/<agente>.md`: cada commit escreve só o diário do próprio dono. O diário de outro dono vai no commit daquele dono.
+6. **Recados**: `node scripts/coord.mjs enviar --de <dono> ...` no clone do repositório de recados (modo git). Fora do Claude Code não há variável de papel, e o `--de` vale para qualquer agente. `--de alexandre` só quando for a palavra dele.
+7. **Produção**: workflows do ambiente PRODUCAO só a partir de tag (`ref=vX.Y.Z`); deploy só com "aprovo deploy vX.Y.Z". O liberar só aceita SHA do main com o CI de push verde (`.coord/ferramentas/liberar.sh`).
+8. **Graphify**: no Codex é recomendado, não é trava. Abra só os trechos necessários.
