@@ -704,6 +704,14 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do pedido (PostgreSQL real)', () 
     expect(g).toMatchObject({ n: 0 });
   });
 
+  it('RN-PED-10 (1): a linha da lista traz o financeiro da coluna gravada, não a conta dos itens', async () => {
+    const T = await criarTenant(efemero.admin, 'empresa-financeiro-gravado', ['pedido']);
+    const r = await lancar(T);
+    await admin(`UPDATE pedido.pedido SET financeiro_info_centavos = 7 WHERE id = $1`, [r.pedido.id]);
+    const [linha] = (await app.comTenant(T, (tx) => repositorioSql(tx).listar({ limite: 10 }))).itens;
+    expect(linha).toMatchObject({ financeiro_info_centavos: 7, valor_tabela_centavos: 1000, total_centavos: 1000 });
+  });
+
   it('T-0158 (0106): pedido antigo (colunas novas no padrão) lê neutro, com o resumo igual ao total', async () => {
     const T = await criarTenant(efemero.admin, 'empresa-ajuste-antigo', ['pedido']);
     const r = await lancar(T);
