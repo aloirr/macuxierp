@@ -4,17 +4,12 @@ import { DESTINOS_PLATAFORMA, type DestinoPlataforma } from '@/lib/plataforma-me
 
 /**
  * Grupo Plataforma do menu único (T-0159; docs/design/menu-padrao.md): FONTE ÚNICA da árvore, do BKO (botões POST, sem a sessão do portal) e do
- * portal (links, mesma casca). Nome único "Plataforma", sem nível "Macuxi ERP"/"Macuxi FDV": Empresas; Equipe Macuxi (Auditoria, Usuários);
- * Integração; Notificações, em ordem alfabética (pt-BR). Os rótulos e rotas vêm de `DESTINOS_PLATAFORMA` (lista fechada do POST).
+ * portal (links, mesma casca). Nome único "Plataforma", UM nível só (sem subgrupo, sem "Macuxi ERP"/"Macuxi FDV"):
+ * Auditoria, Empresas, Integração, Notificações, Usuários, em ordem alfabética (pt-BR). Os rótulos e rotas vêm de `DESTINOS_PLATAFORMA` (lista fechada do POST).
  * Os itens do portal seguem `EuPlataforma.permissoes` e o perfil; sem filtro (menu do BKO, só com `acesso_config`) vêm todos, e a API revalida.
  */
-export interface ItemPlataforma { tipo: 'item'; chave: DestinoPlataforma; rotulo: string; href: string }
-export interface SubgrupoPlataforma { tipo: 'sub'; id: string; rotulo: string; itens: ItemPlataforma[] }
-export type EntradaPlataforma = ItemPlataforma | SubgrupoPlataforma;
+export interface ItemPlataforma { chave: DestinoPlataforma; rotulo: string; href: string }
 export interface FiltroPlataforma { permissoes?: readonly string[] | undefined; perfil?: PerfilPlataforma | undefined }
-
-export const ID_EQUIPE = 'equipe';
-export const ROTULO_EQUIPE = 'Equipe Macuxi';
 
 /** Rotas do Acesso da equipe, escritas aqui uma vez. */
 export const ROTA_ACESSO = DESTINOS_PLATAFORMA.usuarios.rota;
@@ -33,24 +28,18 @@ export const mostraAcesso = (permissoes: readonly string[] | undefined): boolean
 export const mostraAuditoria = (perfil: PerfilPlataforma | undefined): boolean => perfil !== undefined && veAuditoriaEquipe(perfil);
 export const mostraNotificacoes = mostraAuditoria;
 
-const item = (chave: DestinoPlataforma): ItemPlataforma => ({ tipo: 'item', chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
+const item = (chave: DestinoPlataforma): ItemPlataforma => ({ chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
 
-/** Entradas do grupo Plataforma em ordem alfabética (pt-BR); `filtro` ausente = todas (menu do BKO). */
-export function entradasPlataforma(filtro?: FiltroPlataforma): EntradaPlataforma[] {
+/** Itens do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos (menu do BKO). */
+export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] {
   const todos = filtro === undefined;
   const p = filtro?.permissoes;
   const perfil = filtro?.perfil;
-  const entradas: EntradaPlataforma[] = [];
-  if (todos || mostraEmpresas(p)) entradas.push(item('empresas'));
-  if (todos || mostraIntegracoes(p)) entradas.push(item('integracao'));
-  if (todos || mostraAcesso(p)) {
-    const itens = [...(todos || mostraAuditoria(perfil) ? [item('auditoria')] : []), item('usuarios')];
-    entradas.push({ tipo: 'sub', id: ID_EQUIPE, rotulo: ROTULO_EQUIPE, itens });
-  }
-  if (todos || mostraNotificacoes(perfil)) entradas.push(item('notificacoes'));
-  const ord = (a: { rotulo: string }, b: { rotulo: string }) => compararTexto(a.rotulo, b.rotulo);
-  return entradas.map((e) => (e.tipo === 'sub' ? { ...e, itens: [...e.itens].sort(ord) } : e)).sort(ord);
+  const itens: ItemPlataforma[] = [];
+  if (todos || (mostraAcesso(p) && mostraAuditoria(perfil))) itens.push(item('auditoria'));
+  if (todos || mostraEmpresas(p)) itens.push(item('empresas'));
+  if (todos || mostraIntegracoes(p)) itens.push(item('integracao'));
+  if (todos || mostraNotificacoes(perfil)) itens.push(item('notificacoes'));
+  if (todos || mostraAcesso(p)) itens.push(item('usuarios'));
+  return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
 }
-
-/** Itens (folhas) das entradas, na ordem do menu. */
-export const folhasPlataforma = (entradas: readonly EntradaPlataforma[]): ItemPlataforma[] => entradas.flatMap((e) => (e.tipo === 'sub' ? e.itens : [e]));

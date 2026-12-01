@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { EU_FALSO_TODOS } from './falso';
 import { SLUG_EMPRESA_EQUIPE, ehEmpresaEquipe, montarMenuCasca } from './menu-casca';
-import { folhasPlataforma } from './config/menu-config';
 
 const PERFIS: Perfil[] = ['administrador', 'gerente', 'faturista', 'vendedor'];
 const monta = (slug: string, acessoConfig: boolean, perfil: Perfil = 'administrador', filtroPlataforma?: Parameters<typeof montarMenuCasca>[0]['filtroPlataforma']) =>
@@ -15,10 +14,10 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
   it('equipe com acesso_config: SÓ o grupo Plataforma, em todo perfil do BKO', () => {
     for (const perfil of PERFIS) expect(ids('macuxifdv', true, perfil), perfil).toEqual(['plataforma']);
   });
-  it('equipe no portal: só Plataforma, filtrada pelo EuPlataforma (consulta_equipe vê só Equipe Macuxi > Usuários)', () => {
+  it('equipe no portal: só Plataforma, filtrada pelo EuPlataforma (consulta_equipe vê só Usuários)', () => {
     const { grupos } = monta('macuxifdv', true, 'administrador', { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
-    expect(folhasPlataforma(grupos[0]!.entradas ?? []).map((f) => f.rotulo)).toEqual(['Usuários']);
+    expect((grupos[0]!.entradas ?? []).map((f) => f.rotulo)).toEqual(['Usuários']);
   });
   it('equipe sem acesso_config: menu do perfil, sem Plataforma', () => {
     const g = ids('macuxifdv', false);

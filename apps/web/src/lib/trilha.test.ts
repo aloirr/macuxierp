@@ -166,29 +166,30 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
     const p = g.find((x) => x.id === 'plataforma')!;
     expect(p.nome).toBe('Plataforma');
     expect(p.itens).toEqual([
-      { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
-      { rotulo: 'Usuários', href: '/plataforma/acesso' },
+      { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Integração', href: '/plataforma/integracoes/fdv' },
       { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
+      { rotulo: 'Usuários', href: '/plataforma/acesso' },
     ]);
-    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Empresas', 'Equipe Macuxi', 'Integração', 'Notificações']); // sem nível "Macuxi FDV"
+    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']); // um nível só, sem "Macuxi FDV"
     expect(JSON.stringify(g)).not.toMatch(/Macuxi FDV|Integrações FDV/);
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Integração' }]);
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
+    expect(montarTrilha('/plataforma/integracoes/fdv', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integração' }]);
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
-    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Empresas' }]);
+    expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);
     expect(montarTrilha('/plataforma/perfil', grupos, [])).toEqual([]);
   });
-  it('T-0159: Equipe Macuxi é um nível da trilha (link para o 1º item dela), em Usuários e em Auditoria', () => {
+  it('T-0159: sem nível "Equipe Macuxi": Plataforma › Usuários e Plataforma › Auditoria', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
-    const base = [{ rotulo: 'Plataforma', href: '/plataforma' }, { rotulo: 'Equipe Macuxi', href: '/plataforma/acesso/auditoria' }];
-    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([...base, { rotulo: 'Usuários' }]);
-    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([base[0], { rotulo: 'Equipe Macuxi' }, { rotulo: 'Auditoria' }]);
+    const plataforma = { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' };
+    expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([plataforma, { rotulo: 'Usuários' }]);
+    expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
+    for (const r of ['/plataforma', '/plataforma/acesso', '/plataforma/acesso/auditoria', '/plataforma/notificacoes']) expect(JSON.stringify(montarTrilha(r, grupos, []))).not.toContain('Equipe Macuxi');
   });
   it('sem acesso_config a trilha não conhece /plataforma', () => {
     expect(montarTrilha('/plataforma/acesso', agruparMenu(menu, 'administrador'), [])).toEqual([]);
