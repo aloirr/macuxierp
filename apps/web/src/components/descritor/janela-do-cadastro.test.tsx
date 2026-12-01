@@ -75,7 +75,7 @@ describe('janela do cadastro: abre direto pela URL', () => {
     expect(h).toContain('href="/cadastros/condicoes-de-pagamento"'); // sem JS: volta à lista
   });
 
-  it('o tamanho vem do formulário: Condição grande (tem campo de 1 coluna) e Filial grande (mais de 6 campos)', async () => {
+  it('o tamanho vem do formulário: Condição grande (tamanho explícito do descritor); Filial (mais de 6 campos) grande', async () => {
     expect(await condicoes('novo=1')).toContain('data-janela="grande"');
     expect(await janela(LISTA_FILIAIS, '/cadastros/filiais', 'novo=1')).toContain('data-janela="grande"');
   });
