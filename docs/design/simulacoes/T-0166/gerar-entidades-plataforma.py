@@ -19,14 +19,14 @@ CSS='''.selo.pa{background:var(--mx-cor-aviso-fundo);color:var(--mx-cor-aviso-te
 head=head.replace('</style>',CSS+'</style>',1)
 MENU_PUB='<div class="menu" role="menu"><div class="mx-acoes-item foco" role="menuitem">Ver</div><div class="mx-acoes-item" role="menuitem">Nova versão</div><div class="mx-acoes-item" role="menuitem">Baixar JSON</div></div>'
 MENU_RAS='<div class="menu" role="menu"><div class="mx-acoes-item foco" role="menuitem">Editar</div><div class="mx-acoes-item" role="menuitem">Publicar</div><div class="mx-acoes-item" role="menuitem">Baixar JSON</div><hr><div class="mx-acoes-item mx-acoes-perigo" role="menuitem">Excluir rascunho</div></div>'
-PAD='<span class="selo neu">Padrão</span>'
+PAD='<span class="selo neu">Personalizada</span>'
 SEL={'Publicada':'<span class="selo ok">Publicada</span>','Rascunho':'<span class="selo ap">Rascunho</span>'}
 L=[('Árvore do catálogo','v1','Publicada','2 integrações',1),('Carteira','v1','Publicada','1 integração',1),('Clientes','v2','Publicada','3 integrações',1),('Condições de pagamento','v1','Publicada','2 integrações',1),('Endereços','v1','Publicada','Nenhuma',1),('Estoque','v1','Publicada','2 integrações',1),('Filiais','v1','Publicada','3 integrações',1),('Formas de pagamento','v1','Publicada','1 integração',1),('Pedidos de devolução','v1','Rascunho','Nenhuma',0),('Produtos','v3','Publicada','3 integrações',1),('Tabelas de preço','v1','Publicada','2 integrações',1),('Vendedores','v1','Publicada','1 integração',1)]
 def tabela(menu):
     r=''
     for n,v,s,u,p in L:
         m=(MENU_RAS if s=='Rascunho' else '') if menu else ''
-        r+=f'<tr><td class="nome" data-r="Nome">{n}{PAD if p else ""}</td><td data-r="Versão">{v}</td><td data-r="Situação">{SEL[s]}</td><td data-r="Em uso">{u}</td><td class="col-ac" data-r="Ações"><span class="aco"><button class="mx-botao-secundario gat" aria-haspopup="menu">Ações ▾</button>{m}</span></td></tr>'
+        r+=f'<tr><td class="nome" data-r="Nome">{n}{"" if p else PAD}</td><td data-r="Versão">{v}</td><td data-r="Situação">{SEL[s]}</td><td data-r="Em uso">{u}</td><td class="col-ac" data-r="Ações"><span class="aco"><button class="mx-botao-secundario gat" aria-haspopup="menu">Ações ▾</button>{m}</span></td></tr>'
     return '<table class="resp p3"><thead><tr><th>Nome</th><th>Versão</th><th>Situação</th><th>Em uso</th><th class="col-ac">Ações</th></tr></thead><tbody>'+r+'</tbody></table>'
 def pagina(menu):
     h=head.replace(' aria-current="page">Integração',' >Integração').replace('<a href="#entidades">','<a href="#entidades" aria-current="page">').replace('class="modal-aberto"','')
@@ -74,16 +74,16 @@ gravar('ver-entidade-publicada.html',base_ent+jan('Clientes · v2','Clientes · 
 rv=f'<div class="mx-janela-corpo"><div><label class="rot" for="j">Modelo JSON</label><div class="cod" id="j" role="textbox" aria-multiline="true">{json_("clientes",chr(32)*4+chr(123)+" "+chr(34)+"nome"+chr(34)+": "+chr(34)+"limite_credito"+chr(34)+", "+chr(34)+"tipo"+chr(34)+": "+chr(34)+"centavos"+chr(34)+" },"+chr(10))}</div>{VAL}</div><p class="lido" style="color:var(--mx-cor-texto-secundario)">Depois de publicada, a v3 não pode mais ser editada.</p></div>'
 gravar('nova-versao-rascunho.html',base_ent+jan('Clientes · v3 (rascunho)','Clientes · v3 (rascunho)',rv,'<button class="mx-botao">Publicar</button><button class="mx-botao-secundario">Salvar rascunho</button><button class="mx-botao-secundario">Cancelar</button>'))
 ed=base_pg.replace('<button class="mx-botao-secundario">Editar</button>','<button class="mx-botao-secundario foco-btn">Editar</button>',1)
-c=f'<div class="mx-janela-corpo"><div class="grade12"><div class="c4"><span class="rot">Identificador</span><p class="lido">SCE-7K2Q</p></div><div class="c8"><label class="rot" for="n">Nome</label><input id="n" class="cmp" value="Sistema do cliente → ERP"></div></div></div>'
+c=f'<div class="mx-janela-corpo"><div class="grade12"><div class="c4"><span class="rot">Código</span><p class="lido">loja-matriz</p></div><div class="c8"><label class="rot" for="n">Nome</label><input id="n" class="cmp" value="Sistema do cliente → ERP"></div></div></div>'
 ed=ed.replace('</style>','@media (min-width:801px){.mx-janela-veu{align-items:flex-start;padding-top:440px}}</style>',1)
 gravar('editar-integracao.html',ed+jan('Editar integração','Editar integração',c,SC))
 # entidades sem tabela
 MENU2=''
 def lin(n,v,sit,mot,dt,rg):
-    s='<span class="selo pa">⚠ Sem tabela no banco</span>' if sit else '<span class="selo ok">Em dia</span>'
+    s='<span class="selo pa">⚠ Falta no banco</span>' if sit else '<span class="selo ok">Em dia</span>'
     nm=n+(f'<small class="mot">{mot}</small>' if mot else '')
     vs=f'<span class="aco"><button class="vsel" aria-haspopup="listbox" aria-label="Versão de {n}">{v} <span aria-hidden="true">▾</span></button></span>'
-    return f'<tr><td class="nome" data-r="Entidade">{nm}</td><td data-r="Versão">{vs}</td><td data-r="Situação">{s}</td><td data-r="Último recebimento">{dt}</td><td data-r="Registros">{rg}</td><td class="col-ac" data-r="Ações"><span class="aco"><button class="mx-botao-secundario gat" aria-haspopup="menu">Ações ▾</button></span></td></tr>'
+    return f'<tr><td class="nome" data-r="Entidade">{nm}</td><td data-r="Versão">{vs}</td><td data-r="Situação">{s}</td><td data-r="Recebido em">{dt}</td><td data-r="Registros">{rg}</td><td class="col-ac" data-r="Ações"><span class="aco"><button class="mx-botao-secundario gat" aria-haspopup="menu">Ações ▾</button></span></td></tr>'
 rows=lin('Clientes','v2',1,'Falta: campo clientes.limite_credito','01/12 06:40','4.812')+lin('Estoque','v1',0,'','01/12 06:55','9.340')+lin('Carteira','v1',1,'Falta: tabela carteira','—','0')+lin('Produtos','v2',0,'','01/12 06:52','9.340')
-tb='<div class="mx-janela-corpo tabela corpo-ent"><table class="resp"><thead><tr><th>Entidade</th><th>Versão</th><th>Situação</th><th>Último recebimento</th><th>Registros</th><th class="col-ac">Ações</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+tb='<div class="mx-janela-corpo tabela corpo-ent"><table class="resp ent"><thead><tr><th class="c-ent">Entidade</th><th class="c-ver">Versão</th><th class="c-sit">Situação</th><th class="c-car">Recebido em</th><th>Registros</th><th class="col-ac">Ações</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
 gravar('entidades-sem-tabela.html',base_pg+jan('Entidades · Sistema do cliente → ERP','Entidades · Sistema do cliente → ERP',tb,'<button class="mx-botao">Fechar</button><button class="mx-botao-secundario">↻ Atualizar</button><span class="atu">Atualizado às 06:58</span>','mx-janela-grande'))

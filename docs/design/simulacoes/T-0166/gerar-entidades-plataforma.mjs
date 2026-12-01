@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const D = new URL('./', import.meta.url).pathname;
-const alt = { 'plat-entidades': [900, 0], 'plat-entidades-acoes': [900, 0], 'nova-entidade': [900, 844], 'ver-entidade-publicada': [900, 844], 'nova-versao-rascunho': [900, 844], nova: [900, 1300], 'editar-integracao': [900, 900], 'entidades-sem-tabela': [900, 830], integracao: [900, 0], 'teste-ok': [900, 0], 'teste-falhou': [900, 0] };
+const alt = { 'plat-entidades': [900, 0], 'plat-entidades-acoes': [900, 0], 'nova-entidade': [900, 844], 'ver-entidade-publicada': [900, 844], 'nova-versao-rascunho': [900, 844], nova: [900, 1300], 'editar-integracao': [900, 900], 'entidades-sem-tabela': [900, 900], integracao: [900, 0], 'teste-ok': [900, 0], 'teste-falhou': [900, 0] };
 const nav = await chromium.launch();
 for (const [arq, [h1, h2]] of Object.entries(alt)) {
   for (const w of [1366, 390]) {
