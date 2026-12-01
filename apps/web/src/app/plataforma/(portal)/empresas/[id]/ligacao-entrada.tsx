@@ -67,10 +67,7 @@ export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: {
   return (
     <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
       {ficha ? (
-        <>
-          <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} />
-          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} />}
-        </>
+        <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} aoLado={podeCopiar ? <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} /> : undefined} />
       ) : (
         <form id={`${idCodigo}-form`} noValidate className="formulario" onSubmit={(ev) => { ev.preventDefault(); gerar(); }}>
           <label className="campo campo-curto">
