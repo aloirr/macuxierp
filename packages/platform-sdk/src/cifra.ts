@@ -5,7 +5,7 @@
  * A chave mestra vem de um secret do servidor (uma variável por finalidade: `MACUXIERP_CHAVE_A1`,
  * `MACUXIERP_CHAVE_INTEGRACAO`...) e nunca é logada. Os erros têm mensagem fixa: nunca ecoam chave, claro nem cifrado.
  */
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 
 const NONCE = 12;
 const TAG = 16;
@@ -49,7 +49,9 @@ export function chaveIntegracaoDoAmbiente(env: Readonly<Record<string, string | 
  */
 /** Finalidade do cifrado da chave da `/entrada` para o "Copiar chave" (ADR 0024 §2.3). */
 export const FINALIDADE_COPIA_ENTRADA = 'entrada.credencial.copia@v1';
-export const FINALIDADES_SUBCHAVE = Object.freeze([FINALIDADE_COPIA_ENTRADA] as const);
+/** Finalidade do HMAC do e-mail na auditoria (T-0165, ADR 0012 §1-C §4, D4 A): só para `hmacEmailAuditoria`. */
+export const FINALIDADE_AUDITORIA_EMAIL = 'auditoria-email';
+export const FINALIDADES_SUBCHAVE = Object.freeze([FINALIDADE_COPIA_ENTRADA, FINALIDADE_AUDITORIA_EMAIL] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 
 /** Sal fixo e público do HKDF: separa as subchaves do Macuxi ERP de qualquer outro uso da mesma chave. */
@@ -93,4 +95,21 @@ export function decifrarCampo({ chave, tenantId, cifrado }: { chave: Buffer; ten
     // a mensagem do node:crypto não sai daqui
     throw new ErroCifra('cifra: falha de autenticação');
   }
+}
+
+/** Tamanho do HMAC do e-mail na auditoria: hex minúsculo de 32 caracteres (o `exigir_hmac_email` da 0110). */
+export const TAMANHO_HMAC_EMAIL_AUDITORIA = 32;
+
+/**
+ * HMAC do e-mail para o "de/para" da auditoria (T-0165, RN-CORE-56; ADR 0012 §1-C §4, D4 A): HMAC-SHA256 do e-mail
+ * normalizado (trim + minúsculas, como o banco) com a subchave `auditoria-email` da `MACUXIERP_CHAVE_INTEGRACAO` (HKDF,
+ * `derivarSubchave`), em hex truncado a 32. O hash puro (SHA-256 sem chave) fica recusado: e-mail se adivinha por
+ * dicionário. Com a chave, a Macuxi responde "esta troca foi de/para o e-mail X?" sem guardar o e-mail. Determinística.
+ * E-mail vazio ou chave inválida = `ErroCifra` de mensagem fixa (sem o e-mail).
+ */
+export function hmacEmailAuditoria(chave: Buffer, email: string): string {
+  const normalizado = email.trim().toLowerCase();
+  if (normalizado === '') throw new ErroCifra('cifra: e-mail vazio no HMAC da auditoria');
+  const subchave = derivarSubchave(chave, FINALIDADE_AUDITORIA_EMAIL);
+  return createHmac('sha256', subchave).update(normalizado, 'utf8').digest('hex').slice(0, TAMANHO_HMAC_EMAIL_AUDITORIA);
 }

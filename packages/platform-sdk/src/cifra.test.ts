@@ -135,7 +135,7 @@ describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CH
   it('a lista de finalidades é fechada e congelada', () => {
     // texto fixado aqui de propósito: mudar a finalidade perde os cifrados (ADR 0024 §2.1)
     expect(FINALIDADE_COPIA_ENTRADA).toBe('entrada.credencial.copia@v1');
-    expect(FINALIDADES_SUBCHAVE).toEqual([FINALIDADE_COPIA_ENTRADA]);
+    expect(FINALIDADES_SUBCHAVE).toEqual([FINALIDADE_COPIA_ENTRADA, 'auditoria-email']);
     expect(Object.isFrozen(FINALIDADES_SUBCHAVE)).toBe(true);
   });
 

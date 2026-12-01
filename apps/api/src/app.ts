@@ -169,7 +169,22 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
         ? false
         : {
             level: 'info',
-            redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'], remove: true },
+            // O corpo nunca vai ao log (serializer abaixo); se um log trouxer o corpo, as senhas saem mesmo assim (T-0165).
+            redact: {
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'res.headers["set-cookie"]',
+                'req.body.senha',
+                'req.body.senha_confirmacao',
+                'req.body.senha_atual',
+                'req.body.senha_nova',
+                'body.senha',
+                'body.senha_confirmacao',
+                'senha_confirmacao',
+              ],
+              remove: true,
+            },
             serializers: {
               // Só método e caminho: a query string pode ter CPF ou nome (?busca=), e o corpo nunca vai ao log.
               req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url.split('?')[0] }),

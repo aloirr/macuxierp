@@ -47,12 +47,14 @@ describe('rotas de plataforma (ADR 0012): superadmin no lugar de perfil + licen�
     for (const a of ACOES_PLATAFORMA) expect(a.startsWith('plataforma.')).toBe(true);
   });
 
-  it('RN-CORE-49 (T-0153): ver e publicar comunicados do sino são ações de plataforma só do superadministrador', () => {
+  it('RN-CORE-49 e RN-CORE-55: comunicados do sino pela matriz; no padrão, o Analista vê e não publica', () => {
     for (const a of ['plataforma.notificacao.ver', 'plataforma.notificacao.publicar'] as const) {
       expect(ACOES_PLATAFORMA).toContain(a);
       expect(permiteAcaoPlataforma('superadmin', a)).toBe(true);
-      expect(permiteAcaoPlataforma('consulta_equipe', a)).toBe(false);
+      expect(permiteAcaoPlataforma('administrador', a)).toBe(true);
     }
+    expect(permiteAcaoPlataforma('consulta_equipe', 'plataforma.notificacao.ver')).toBe(true);
+    expect(permiteAcaoPlataforma('consulta_equipe', 'plataforma.notificacao.publicar')).toBe(false);
   });
 
   it('revelar o e-mail do 1º admin é ação explícita e auditada (T-0050)', () => {

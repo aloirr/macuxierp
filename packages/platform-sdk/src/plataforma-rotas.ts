@@ -17,7 +17,8 @@ import type { z } from 'zod';
 import type { DadosAuditoria } from './auditoria';
 import { PADRAO_UUID, type Banco, type Transacao } from './banco';
 import { erros } from './erros';
-import type { PerfilPlataforma } from './portal-config';
+import { NIVEL_PERFIL_PLATAFORMA, permiteParPlataforma, type MatrizPermissoesPlataforma, type ParPermissaoPlataforma, type PerfilPlataforma } from './perfis-plataforma';
+import type { ModeloEmailComSenha } from './email-equipe';
 import { ACOES_MUTACAO_EQUIPE } from './portal-equipe';
 import {
   PluginInvalido,
@@ -76,30 +77,105 @@ export const ACOES_PLATAFORMA = [
   // T-0153 (RN-CORE-49): comunicados do sino; só o superadministrador lê a lista e publica
   'plataforma.notificacao.ver',
   'plataforma.notificacao.publicar',
+  // T-0165 (ADR 0012 §1-C §8): e-mail editável, senha temporária por e-mail e a tela Perfis (só o Master)
+  'plataforma.usuario.trocar_email',
+  'plataforma.usuario.enviar_senha_temporaria',
+  'plataforma.perfil.ver',
+  'plataforma.perfil.editar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
-/** A Consulta tem uma única ação. A API usa o perfil vigente lido do banco e a função SQL revalida as escritas. */
-export function permiteAcaoPlataforma(perfil: PerfilPlataforma, acao: AcaoPlataforma): boolean {
-  return perfil === 'superadmin' || (perfil === 'consulta_equipe' && acao === 'plataforma.equipe.ver');
+/**
+ * O par (assunto, verbo) da matriz de cada ação (ADR 0012 §1-C §2; RN-CORE-55), o mesmo da `permissao_da_funcao()` da
+ * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5). Ação nova sem linha aqui não
+ * compila. Trocar e-mail e enviar senha temporária são `editar` no assunto do alvo. A ação de rota que serve a leitura e a
+ * escrita (ex.: `plataforma.cadastros.carga`) tem o par da escrita; o `GET` dela pede só o `ver` (`parDaRotaPlataforma`).
+ */
+export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPermissaoPlataforma | null>> = Object.freeze({
+  'plataforma.empresa.ver': { assunto: 'empresas', verbo: 'ver' },
+  'plataforma.empresa.criar': { assunto: 'empresas', verbo: 'criar' },
+  'plataforma.empresa.situacao': { assunto: 'empresas', verbo: 'inativar' },
+  'plataforma.modulos.alterar': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.admin.criar': { assunto: 'usuarios_clientes', verbo: 'criar' },
+  'plataforma.admin.redefinir_senha': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.admin.revelar_email': { assunto: 'usuarios_clientes', verbo: 'ver' },
+  'plataforma.empresa.atualizar_receita': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.empresa.revelar_contato': { assunto: 'empresas', verbo: 'ver' },
+  'plataforma.integracao_fdv.ver': { assunto: 'integracao', verbo: 'ver' },
+  'plataforma.integracao_fdv.configurar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.integracao_fdv.operar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.cadastros.carga': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.cadastros.zerar': { assunto: 'empresas', verbo: 'inativar' },
+  'plataforma.cadastros.entrada': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.empresa.salvar_ficha': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.empresa.trocar_cnpj': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.usuario.ver': { assunto: 'usuarios_clientes', verbo: 'ver' },
+  'plataforma.usuario.criar': { assunto: 'usuarios_clientes', verbo: 'criar' },
+  'plataforma.usuario.editar': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.usuario.redefinir_senha': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.usuario.inativar': { assunto: 'usuarios_clientes', verbo: 'inativar' },
+  'plataforma.usuario.reativar': { assunto: 'usuarios_clientes', verbo: 'inativar' },
+  'plataforma.usuario.excluir': { assunto: 'usuarios_clientes', verbo: 'inativar' },
+  'plataforma.equipe.ver': { assunto: 'usuarios_plataforma', verbo: 'ver' },
+  'plataforma.equipe.criar': { assunto: 'usuarios_plataforma', verbo: 'criar' },
+  'plataforma.equipe.editar': { assunto: 'usuarios_plataforma', verbo: 'editar' },
+  'plataforma.equipe.situacao': { assunto: 'usuarios_plataforma', verbo: 'inativar' },
+  'plataforma.equipe.trocar_email': { assunto: 'usuarios_plataforma', verbo: 'editar' },
+  'plataforma.equipe.enviar_senha_temporaria': { assunto: 'usuarios_plataforma', verbo: 'editar' },
+  'plataforma.equipe.auditoria': { assunto: 'auditoria', verbo: 'ver' },
+  'plataforma.notificacao.ver': { assunto: 'notificacoes', verbo: 'ver' },
+  'plataforma.notificacao.publicar': { assunto: 'notificacoes', verbo: 'criar' },
+  'plataforma.usuario.trocar_email': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.usuario.enviar_senha_temporaria': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.perfil.ver': null,
+  'plataforma.perfil.editar': null,
+});
+
+/**
+ * O perfil pode a ação, na matriz vigente (RN-CORE-55)? Ordem: o Master pode tudo → ação fora da matriz (Perfis) só o
+ * Master → trava D3 → a matriz vigente (lida do banco no pedido; sem ela, o padrão do perfil). A API usa a matriz da
+ * sessão e a função SQL revalida (MXS13/MXS16). A hierarquia sobre a conta alvo é outra checagem
+ * (`podeAgirSobrePlataforma`). Função pura.
+ */
+export function permiteAcaoPlataforma(perfil: PerfilPlataforma, acao: AcaoPlataforma, matriz?: MatrizPermissoesPlataforma): boolean {
+  if (perfil === 'superadmin') return true;
+  const par = ASSUNTO_DA_ACAO_PLATAFORMA[acao];
+  return par !== null && permiteParPlataforma(perfil, par, matriz);
+}
+
+/** O par que a ROTA pede: o da ação; num `GET`, só o `ver` do mesmo assunto (a leitura nunca pede mais que ver). */
+export function parDaRotaPlataforma(acao: AcaoPlataforma, metodo: MetodoHttp): ParPermissaoPlataforma | null {
+  const par = ASSUNTO_DA_ACAO_PLATAFORMA[acao];
+  return par && metodo === 'GET' ? { assunto: par.assunto, verbo: 'ver' } : par;
+}
+
+/** A rota de plataforma vale para o perfil (a checagem da apps/api antes do corpo e da transação)? Função pura. */
+export function permiteRotaPlataforma(perfil: PerfilPlataforma, rota: { acao: AcaoPlataforma; metodo: MetodoHttp }, matriz?: MatrizPermissoesPlataforma): boolean {
+  if (perfil === 'superadmin') return true;
+  const par = parDaRotaPlataforma(rota.acao, rota.metodo);
+  return par !== null && permiteParPlataforma(perfil, par, matriz);
 }
 
 /**
  * "É Administrador" da equipe (RD-2459): o perfil pode todas as escritas da equipe. Derivado da matriz
- * (`permiteAcaoPlataforma`), fonte única da apps/api e da apps/web (botões de criar, editar e situação).
+ * (`permiteAcaoPlataforma`), fonte única da apps/api e da apps/web (botões de criar, editar e situação). O Analista nunca
+ * (D3). Sem matriz, o padrão do perfil.
  */
-export function gereEquipePlataforma(perfil: PerfilPlataforma): boolean {
-  return ACOES_MUTACAO_EQUIPE.every((acao) => permiteAcaoPlataforma(perfil, acao));
+export function gereEquipePlataforma(perfil: PerfilPlataforma, matriz?: MatrizPermissoesPlataforma): boolean {
+  return ACOES_MUTACAO_EQUIPE.every((acao) => permiteAcaoPlataforma(perfil, acao, matriz));
 }
 
 /** "Vê a auditoria" da equipe (RD-2459): a aba e o `GET /equipe/auditoria`, pela mesma matriz. */
-export function veAuditoriaEquipe(perfil: PerfilPlataforma): boolean {
-  return permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria');
+export function veAuditoriaEquipe(perfil: PerfilPlataforma, matriz?: MatrizPermissoesPlataforma): boolean {
+  return permiteAcaoPlataforma(perfil, 'plataforma.equipe.auditoria', matriz);
 }
 
-/** O `perfil` de cada membro na lista só para quem gere a equipe (RD-2459: derivado, sem repetir a regra). */
+/**
+ * O `perfil` de cada membro na lista: Master e Administrador (nível 2 ou mais, como a `equipe_listar()` da 0110); o
+ * Analista não vê o perfil dos outros.
+ */
 export function vePerfilDaEquipe(perfil: PerfilPlataforma): boolean {
-  return gereEquipePlataforma(perfil);
+  return NIVEL_PERFIL_PLATAFORMA[perfil] >= 2;
 }
 
 /**
@@ -158,10 +234,48 @@ interface ContextoPlataformaBase {
   log?: LogPlataforma;
 }
 
+/**
+ * Limites do envio de senha temporária pela equipe (RN-CORE-57; ADR 0012 §1-C §5), em memória da API (como o do IP):
+ * 20 envios por hora por quem envia; 1 a cada 60 s por alvo (evita o duplo clique e a caixa cheia). Acima, 429
+ * `MUITAS_TENTATIVAS` com `Retry-After`. Nenhum dos dois trava o "Esqueci a senha" do titular.
+ */
+export const LIMITES_ENVIO_SENHA_TEMPORARIA = Object.freeze({
+  por_remetente: Object.freeze({ maximo: 20, janela_s: 3600 } as const),
+  por_alvo: Object.freeze({ maximo: 1, janela_s: 60 } as const),
+} as const);
+
+/**
+ * Porta das contas (T-0165; RN-CORE-56 a RN-CORE-58), que a apps/api injeta no `ContextoPlataforma` das rotas comuns
+ * (`c.contas`). É o ponto de extensão do plugin do `/config` do modulo-core (usuários dos clientes) e da gestão da equipe:
+ * - a senha temporária em claro NUNCA sai da porta: o plugin recebe só o hash argon2id para a função SQL, e o e-mail
+ *   (com a senha) sai pela porta de e-mail da API depois do COMMIT da rota (resposta 2xx); rota que falha não envia nada;
+ * - os e-mails só saem depois do COMMIT; em homologação e teste (sem SMTP), o envio só é registrado (RN-CORE-13);
+ * - nada daqui vai a log (o log leva só o `envio_id` do aceite).
+ */
+export interface ContasPlataforma {
+  /**
+   * RN-CORE-57/58: confere os limites (`LIMITES_ENVIO_SENHA_TEMPORARIA`; 429 antes de qualquer escrita), gera a temporária
+   * (fonte única, 18 caracteres) e devolve só o hash argon2id; agenda o e-mail do `modelo` ao `para` para depois do
+   * COMMIT. `alvo_id` = a conta (equipe ou usuário do cliente); ausente na criação (só o limite por quem envia vale).
+   * Uma chamada por pedido e por alvo.
+   */
+  senhaTemporaria(p: { alvo_id?: string; para: string; modelo: ModeloEmailComSenha }): Promise<{ hash: string }>;
+  /** Hash argon2id de um segredo sorteado e descartado: a conta do cliente nasce sem senha que alguém conheça (RN-CORE-58). */
+  hashDescartado(): Promise<string>;
+  /** D4 A: o HMAC do e-mail para o de/para da auditoria (`hmacEmailAuditoria`); sem a chave do servidor, 503. */
+  hmacEmail(email: string): string;
+  /** RN-CORE-56: agenda o aviso "Seu e-mail de acesso foi alterado" ao e-mail ANTIGO, para depois do COMMIT. */
+  avisarEmailAlterado(para: string): void;
+}
+
 /** Contexto da rota de plataforma comum: tudo numa transação só, no papel de plataforma. */
 export interface ContextoPlataforma extends ContextoPlataformaBase {
   tx: Transacao;
   auditar(dados: DadosAuditoriaPlataforma): Promise<void>;
+  /** T-0165: a porta das contas (a apps/api sempre injeta; opcional para os testes de plugin). */
+  contas?: ContasPlataforma;
+  /** T-0165: o perfil e a matriz vigentes de quem pede (lidos com a sessão, neste pedido), para a hierarquia na rota. */
+  ator?: { perfil: PerfilPlataforma; matriz: MatrizPermissoesPlataforma };
 }
 
 /**
@@ -208,6 +322,14 @@ export interface RotaPlataformaUnica<TC = unknown, TQ = unknown> extends RotaPla
    * `executar` recebe o corpo SEM a senha.
    */
   confirmarSenha?: true;
+  /**
+   * T-0165 (RN-CORE-56; ADR 0012 §1-C §4): o editar que troca o e-mail exige a senha de quem edita no campo
+   * `senha_confirmacao` (`separarSenhaConfirmacao`), só quando o corpo traz `email`. Mesmo limite, mesma conferência e
+   * mesma auditoria da recusa do `confirmarSenha`, com 400 em `campos.senha_confirmacao`. Só PATCH ou POST, sem
+   * `Idempotency-Key`, sem multipart e sem `confirmarSenha`. A senha é conferida antes do `executar`; o corpo da rota
+   * valida e o `executar` recebem o corpo SEM ela.
+   */
+  confirmarSenhaAoTrocarEmail?: true;
   executar(c: ContextoPlataforma, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -221,6 +343,7 @@ export interface RotaPlataformaPorEtapa<TC = unknown, TQ = unknown> extends Rota
   idempotencia?: undefined;
   tempoMaximoMs?: number;
   confirmarSenha?: undefined;
+  confirmarSenhaAoTrocarEmail?: undefined;
   executar(c: ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -236,6 +359,7 @@ export interface RotaPlataforma<TC = unknown, TQ = unknown> extends RotaPlatafor
   idempotencia?: 'opcional' | 'obrigatoria';
   tempoMaximoMs?: number;
   confirmarSenha?: true;
+  confirmarSenhaAoTrocarEmail?: true;
   executar(c: ContextoPlataforma | ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
@@ -272,6 +396,15 @@ export function definirPluginPlataforma(rotas: readonly RotaPlataforma[]): Plugi
       if (r.idempotencia) throw new PluginInvalido(`plataforma: confirmarSenha sem Idempotency-Key (${id})`);
       if (r.multipart) throw new PluginInvalido(`plataforma: confirmarSenha sem multipart (${id})`);
       if (r.transacoes === 'por_etapa') throw new PluginInvalido(`plataforma: confirmarSenha só na rota de transação única (${id})`);
+    }
+    if (r.confirmarSenhaAoTrocarEmail !== undefined) {
+      // T-0165: a senha de quem edita vai só no corpo de um PATCH ou POST, nunca em resposta guardada nem em arquivo.
+      if (r.confirmarSenhaAoTrocarEmail !== true) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail só aceita true (${id})`);
+      if (r.metodo !== 'PATCH' && r.metodo !== 'POST') throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail só em PATCH ou POST (${id})`);
+      if (r.idempotencia) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail sem Idempotency-Key (${id})`);
+      if (r.multipart) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail sem multipart (${id})`);
+      if (r.confirmarSenha) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail e confirmarSenha na mesma rota (${id})`);
+      if (r.transacoes === 'por_etapa') throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail só na rota de transação única (${id})`);
     }
     if (r.transacoes === 'por_etapa') {
       if (!r.caminho.startsWith(PREFIXO_POR_ETAPA)) throw new PluginInvalido(`plataforma: rota por etapa fora de ${PREFIXO_POR_ETAPA} (${id})`);
