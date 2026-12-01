@@ -17,6 +17,8 @@ import {
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   ConfigurarIntegracaoPlataformaEntrada,
   DefinirCredencialPlataformaEntrada,
+  ENTIDADES_ENVIO_FDV,
+  ENTIDADES_ENVIO_FDV_CATALOGO,
   EntidadeEnvioFdv,
   ErroApi,
   ErroLoteFdv,
@@ -46,11 +48,25 @@ import {
 } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { entidadeDaRota } from './operacao';
-import { EVENTOS, EVENTO_CARGA_INICIAL, EntidadeHub, EstadoLote, LigacoesResposta, MotivoPausa, MSG_SEM_LICENCA } from '../contracts';
-import { montarContatoSaida, decidirCargaCompleta, decidirRetomar, entidadesParaCargaInicial, montarLogPlataforma, montarMonitor, planejarTrocaCredencial, prefixoExibido, proximaTentativaEm, validarConfiguracao } from '../domain';
+import {
+  CAMINHOS_FDV_FASE1, EVENTOS, EVENTO_CARGA_INICIAL, EntidadeHub, EstadoLote, LigacoesResposta, MotivoPausa, MOTIVOS_ENVIO_PARADO, MSG_SEM_LICENCA,
+  RenomearCredencialFdvEntrada, RespostaRenomearCredencialFdv, RespostaRevogarCredencialFdv, RevogarCredencialFdvEntrada,
+  type CadastroFdvEnvioParado,
+} from '../contracts';
+import { montarContatoSaida, validarNomeIntegracao, decidirCargaCompleta, decidirRetomar, entidadesParaCargaInicial, montarLogPlataforma, montarMonitor, planejarTrocaCredencial, prefixoExibido, proximaTentativaEm, validarConfiguracao } from '../domain';
 
 const Uuid = z.string().uuid();
 const Instante = z.string().datetime();
+
+/**
+ * Cadastros que o `portal_*` devolve: os 11 da F2 (0110, `catalogo_no` depois do vendedor). Enquanto o `ENTIDADES_ENVIO_FDV` do SDK não
+ * for contraído (T-0146/T-0166), o contrato público do SDK só aceita as dele: `soEntidadesDoSdk` tira o resto. Com o SDK contraído as
+ * duas listas são iguais e o filtro não tira nada.
+ */
+const EntidadeDoBanco = z.enum(ENTIDADES_ENVIO_FDV_CATALOGO);
+const NO_SDK: ReadonlySet<string> = new Set(ENTIDADES_ENVIO_FDV);
+export const soEntidadesDoSdk = <T extends { entidade: string }>(l: readonly T[]): (T & { entidade: EntidadeEnvioFdv })[] =>
+  l.filter((x): x is T & { entidade: EntidadeEnvioFdv } => NO_SDK.has(x.entidade));
 
 /** O jsonb do `portal_ler` (0038): os insumos crus. A falha do cadastro sai do `falhaEnvioFdv` do SDK, aqui. */
 const EstadoPortal = z.object({
@@ -62,17 +78,21 @@ const EstadoPortal = z.object({
       conector_id: z.string(),
       ambiente: DefinirCredencialPlataformaEntrada.shape.ambiente,
       chave_prefixo: z.string().min(1).max(8),
+      /** Nome editável da integração (0111); nulo = padrão da tela. */
+      nome: z.string().nullable().optional(),
       criada_em: Instante,
     })
     .nullable(),
-  entidades_habilitadas: z.array(EntidadeEnvioFdv),
+  entidades_habilitadas: z.array(EntidadeDoBanco),
   limite_registros_lote: z.number().int().nullable(),
   /** Chave de topo do banco: `sinal` (no contrato do portal vira `ultimo_sinal`). */
   sinal: UltimoSinalFdv.nullable(),
   cadastros: z.array(
     z.object({
-      entidade: EntidadeEnvioFdv,
+      entidade: EntidadeDoBanco,
       pausada_motivo: MotivoPausa.nullable(),
+      /** 0109 (EP1): a pausa; senão `lote_recusado` ou `lote_falhou`; senão nulo. Nunca erro por linha. */
+      envio_parado_motivo: z.enum(MOTIVOS_ENVIO_PARADO).nullable().optional(),
       /** Desde quando a pausa existe (0073); base de `proxima_tentativa_em` nas pausas sondáveis. */
       pausada_em: Instante.nullable(),
       lote_em_voo: z.boolean(),
@@ -209,6 +229,10 @@ export interface RepositorioPortalIntegracaoFdv {
   ligacoes(tx: Transacao, tenant: string): Promise<InsumosLigacoesPortal>;
   /** T-0143 (ADR 0024 §5.8, RN-CORE-42): a função audita a cópia (sem o valor) e devolve o cifrado da credencial ativa; sem ativa, `MXI01` (409). */
   copiar(tx: Transacao, p: { tenant: string; request_id: string }): Promise<CifradoCopiavel>;
+  /** T-0166 (0111): renomeia a credencial ativa; `credencial_id` é a lida pela tela (outra = `MXI02`, 409). Audita. */
+  renomear(tx: Transacao, p: { tenant: string; credencial_id: string; nome: string; request_id: string }): Promise<RespostaRenomearCredencialFdv>;
+  /** T-0166 (0111): revoga a credencial ativa na hora, mesmo sem licença do módulo (medida de segurança). Audita. */
+  revogar(tx: Transacao, p: { tenant: string; credencial_id: string; request_id: string }): Promise<RespostaRevogarCredencialFdv>;
   /** T-0086 §3: marca para envio só falha e pendente; com lote em voo a função recusa (`MXI03`, 409). Audita. */
   reprocessar(tx: Transacao, p: { tenant: string; entidade: EntidadeEnvioFdv; request_id: string }): Promise<{ falhas: number; pendentes: number; pedido_em: Date | string }>;
 }
@@ -269,7 +293,9 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
     return InsumosLogPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_log($1::uuid, $2) AS r', [p.tenant, p.entidade]));
   },
   async cadastros(tx, tenant) {
-    return InsumosCadastrosPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_cadastros($1::uuid) AS r', [tenant]));
+    // 11 cadastros no banco (0110); o contrato público do SDK ainda tem 10 até a contração (`soEntidadesDoSdk`)
+    const bruto = z.object({ lido_em: z.string(), cadastros: z.array(z.object({ entidade: z.string() }).passthrough()) }).parse(await funcao(tx, 'SELECT integracao_fdv.portal_cadastros($1::uuid) AS r', [tenant]));
+    return InsumosCadastrosPortal.parse({ ...bruto, cadastros: soEntidadesDoSdk(bruto.cadastros) });
   },
   async loteErros(tx, p) {
     return InsumosLoteErrosPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_lote_erros($1::uuid, $2::uuid) AS r', [p.tenant, p.lote]));
@@ -285,15 +311,29 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
     if (!l) throw new Error('função do portal sem retorno');
     return CifradoCopiavel.parse(l);
   },
+  async renomear(tx, p) {
+    return RespostaRenomearCredencialFdv.parse(await funcao(tx, 'SELECT integracao_fdv.portal_credencial_renomear($1::uuid, $2::uuid, $3, $4) AS r', [p.tenant, p.credencial_id, p.nome, p.request_id]));
+  },
+  async revogar(tx, p) {
+    return RespostaRevogarCredencialFdv.parse(await funcao(tx, 'SELECT integracao_fdv.portal_credencial_revogar($1::uuid, $2::uuid, $3) AS r', [p.tenant, p.credencial_id, p.request_id]));
+  },
   async reprocessar(tx, p) {
     return ResultadoReprocessarPortal.parse(await funcao(tx, 'SELECT integracao_fdv.portal_reprocessar($1::uuid, $2, $3) AS r', [p.tenant, p.entidade, p.request_id]));
   },
 };
 
+/** `IntegracaoFdvPlataforma` do SDK mais o que a fase 1 do T-0166 acrescenta (nome da credencial e o motivo do Envio parado por cadastro). */
+export type IntegracaoFdvPlataformaFase1 = Omit<IntegracaoFdvPlataforma, 'cadastros'> & {
+  credencial_nome: string | null;
+  cadastros: (IntegracaoFdvPlataforma['cadastros'][number] & CadastroFdvEnvioParado)[];
+};
+
 /** O jsonb do banco no formato público do portal (`IntegracaoFdvPlataforma`): a validação do Zod confere a derivação de `ligada`. */
-export function paraPlataforma(e: EstadoPortal): IntegracaoFdvPlataforma {
+export function paraPlataforma(e: EstadoPortal): IntegracaoFdvPlataformaFase1 {
   const c = e.credencial;
-  return IntegracaoFdvPlataforma.parse({
+  const habilitadas = e.entidades_habilitadas.filter((x): x is EntidadeEnvioFdv => NO_SDK.has(x));
+  const cadastros = soEntidadesDoSdk(e.cadastros);
+  const publico = IntegracaoFdvPlataforma.parse({
     empresa_id: e.empresa_id,
     modulo_licenciado: e.modulo_licenciado,
     credencial_id: c?.id ?? null,
@@ -301,11 +341,11 @@ export function paraPlataforma(e: EstadoPortal): IntegracaoFdvPlataforma {
     ambiente: c?.ambiente ?? null,
     chave_prefixo: c?.chave_prefixo ?? null,
     criada_em: c?.criada_em ?? null,
-    entidades_habilitadas: e.entidades_habilitadas,
+    entidades_habilitadas: habilitadas,
     limite_registros_lote: e.limite_registros_lote,
-    cadastros: e.cadastros.map((k) => ({
+    cadastros: cadastros.map((k) => ({
       entidade: k.entidade,
-      ligada: integracaoFdvLigada({ credencial_id: c?.id ?? null, entidades_habilitadas: e.entidades_habilitadas }, k.entidade),
+      ligada: integracaoFdvLigada({ credencial_id: c?.id ?? null, entidades_habilitadas: habilitadas }, k.entidade),
       ultimo_envio_em: k.ultimo_envio_em,
       falha: falhaEnvioFdv({ pausada_motivo: k.pausada_motivo, ultimo_lote_estado: k.ultimo_lote?.estado ?? null, erros_abertos: k.erros_abertos }),
       lote_em_voo: k.lote_em_voo,
@@ -313,6 +353,11 @@ export function paraPlataforma(e: EstadoPortal): IntegracaoFdvPlataforma {
     })),
     ultimo_sinal: e.sinal ? { ...e.sinal, ultimo_codigo: e.sinal.ultimo_codigo ?? null } : null,
   });
+  return {
+    ...publico,
+    credencial_nome: c?.nome ?? null,
+    cadastros: publico.cadastros.map((k, i) => ({ ...k, envio_parado_motivo: cadastros[i]!.envio_parado_motivo ?? null })),
+  };
 }
 
 export interface DependenciasPlataformaIntegracaoFdv {
@@ -599,6 +644,36 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
           },
         });
         return { corpo };
+      },
+    }),
+    // ---- T-0166: nome editável e Revogar do FDV. O perfil (Administrador/Master) e o tenant saem da apps/api; a função SQL revalida. ----
+    definirRotaPlataforma({
+      metodo: 'PUT',
+      caminho: CAMINHOS_FDV_FASE1.renomear,
+      acao: 'plataforma.integracao_fdv.configurar',
+      corpo: RenomearCredencialFdvEntrada,
+      idempotencia: 'opcional',
+      async executar(c, { corpo, params }) {
+        const tenant = idDaRota(params);
+        const nome = validarNomeIntegracao(corpo.nome); // a API revalida o que o banco também confere (23514)
+        if (!nome.ok) throw erros.validacao({ nome: nome.mensagem });
+        exigirCredencial(await lerLicenciado(c.tx, tenant)); // licença (RN-CORE-02) e credencial ativa (409) antes do banco auditar
+        const corpoResposta: RespostaRenomearCredencialFdv = await repo.renomear(c.tx, { tenant, credencial_id: corpo.credencial_id, nome: nome.nome, request_id: c.request_id });
+        return { corpo: corpoResposta };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: CAMINHOS_FDV_FASE1.revogar,
+      acao: 'plataforma.integracao_fdv.configurar',
+      corpo: RevogarCredencialFdvEntrada,
+      idempotencia: 'opcional',
+      async executar(c, { corpo, params }) {
+        const tenant = idDaRota(params);
+        // sem `lerLicenciado`: revogar vale mesmo com o módulo desligado ou a empresa suspensa (segurança). Sem credencial ativa, 409 (MXI01).
+        exigirCredencial(await repo.ler(c.tx, tenant));
+        const corpoResposta: RespostaRevogarCredencialFdv = await repo.revogar(c.tx, { tenant, credencial_id: corpo.credencial_id, request_id: c.request_id });
+        return { corpo: corpoResposta };
       },
     }),
     definirRotaPlataforma({

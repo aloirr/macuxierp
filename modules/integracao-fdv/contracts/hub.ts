@@ -12,6 +12,8 @@ import { CatalogoNoHub, ExternalId, LIMITE_CODIGO_FORMA_PAGAMENTO, ProdutoHub as
  * As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (ADR 0013), título e nota são da F4.
  * T-0146: a lista é a provisória `ENTIDADES_ENVIO_FDV_CATALOGO` (com `catalogo_no` depois do vendedor); o enum oficial do SDK segue com 10
  * até a contração, e o módulo já envia o `catalogo_no`.
+ * T-0166 (pendente do SDK): quando `ENTIDADES_ENVIO_FDV` do SDK trouxer o `catalogo_no`, trocar a provisória por ela (é um alias
+ * `@deprecated`, então nada quebra antes); a ordem e o conteúdo já são os mesmos.
  */
 export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV_CATALOGO, 'titulo', 'nota'] as const;
 export const EntidadeHub = z.enum(ENTIDADES_HUB);
