@@ -18,7 +18,7 @@ const pedido = (status: Pedido['status'], origem: Pedido['origem'], pendencias: 
   id: ID, numero: 7, origem, status, emitido_em: '2026-11-22T02:30:00.000Z', observacao: null, total_centavos: 10000, valor_faturado_centavos: 0,
   cliente_retrato: { razao_social: 'Bar do Zé', documento: null },
   pendencias: pendencias.map((p, i) => ({ codigo: p.bloqueante ? 'credito_excedido' : 'desconto_acima_maximo', bloqueante: p.bloqueante, sequencia: i === 0 ? null : 1, esperado: 100, informado: 200 })),
-  itens: [{ sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN' }, quantidade: 20000, preco_unitario_centavos: 500, desconto_centavos: 0, total_centavos: 10000, quantidade_faturada: 0 }],
+  itens: [{ sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN' }, quantidade: 20000, preco_unitario_centavos: 500, desconto_centavos: 0, desconto_liquido_centavos: 0, total_centavos: 10000, quantidade_faturada: 0 }],
   historico: [{ de: null, para: status, ator_tipo: 'usuario', ator_id: null, motivo_codigo: null, motivo_texto: null, ocorrido_em: '2026-11-22T02:30:00.000Z' }],
   decisao: null,
 }) as unknown as Pedido;
