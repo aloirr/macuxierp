@@ -10,7 +10,8 @@
  *       quadro com `overflow`.
  *   --base <url do web> --dados <json do api-render-telas.ts> --saida <pasta>      (`MENU_ACOES=1 bash tests/e2e/rodar-render-telas.sh`)
  *       abre as telas do X-6 (mesma lista, `urlsDasTelas`), confere o 1º "Ações" de cada tela em 1280 e 390, tira o print
- *       com o menu aberto (A-4, validação do design-de-marca) e falha em "⋯" ou fileira de botões numa linha.
+ *       com o menu aberto (A-4, validação do design-de-marca) e falha em "⋯", fileira de botões numa linha ou botão/link
+ *       solto em célula de tabela fora do "Ações" (T-0159 A2; na bancada, uma tabela de controle prova a regra).
  *
  * Critérios (falha = linha no relatório): abre com Enter e com Espaço; setas, Home e End levam o foco aos itens habilitados;
  * Esc fecha e devolve o foco ao "Ações"; clique fora e rolagem fecham; o menu fica inteiro dentro da janela; rótulo sem
@@ -112,9 +113,9 @@ const fechado = async (g) => (await g.getAttribute('aria-expanded')) !== 'true';
 async function conferirMenu(pagina, g, onde, larg, arquivoPrint) {
   const w = `${onde} [${larg}]`;
   await trazerParaVista(pagina, g);
-  // Regra 1: o rótulo é "Ações", nunca "⋯".
+  // Regra 1: o rótulo é "Ações", nunca "⋯"; o "▾" (aria-hidden) vem depois, como em docs/design/menu-acoes.md ("Ações ▾").
   const tg = ((await g.textContent()) ?? '').trim();
-  if (tg !== 'Ações') falhar(w, `gatilho com rótulo "${tg}" (esperado "Ações")`);
+  if (!/^Ações\s*▾?$/.test(tg)) falhar(w, `gatilho com rótulo "${tg}" (esperado "Ações ▾")`);
 
   // Enter abre; o foco vai a um item (de cara ou com ↓).
   await g.focus();
@@ -258,8 +259,67 @@ async function conferirMenu(pagina, g, onde, larg, arquivoPrint) {
   conferidas.push(w);
 }
 
+/**
+ * T-0159 A2 (v0.3.40), na página: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações." (Alexandre,
+ * 30/11/2026 ~20h10, literal). Em cada célula (`td` ou `[role="cell"]`) de linha de tabela, todo `button` ou `a[href]` visível
+ * tem de ser do `MenuAcoes` (gatilho `.mx-acoes-gatilho`, principal e itens `.mx-acoes-alvo`, ou dentro de `[role="menu"]`).
+ * Única exceção: o link do registro na 1ª coluna de dados (a 1ª célula que não é só a caixa de seleção), sem cara de botão
+ * (`mx-botao*`), como em docs/design/menu-acoes.md. Um botão solto por linha já falha (a regra antiga só pegava 2 ou mais).
+ * Função sem fecho: vai inteira para o `evaluate` do Playwright. Devolve as mensagens (vazio = conforme).
+ */
+function acoesSoltasNasCelulas() {
+  const r = [];
+  const visivel = (el) => el.getClientRects().length > 0;
+  const soSelecao = (c) => !(c.textContent ?? '').trim() && !!c.querySelector('input[type="checkbox"], input[type="radio"]') && !c.querySelector('button, a[href]');
+  for (const linha of document.querySelectorAll('tr, [role="row"]')) {
+    const cels = [...linha.querySelectorAll(':scope > td, :scope > [role="cell"]')];
+    const primeira = cels.find((c) => !soSelecao(c));
+    for (const cel of cels) {
+      for (const el of cel.querySelectorAll('button, a[href]')) {
+        if (!visivel(el) || el.closest('[role="menu"]')) continue;
+        if (el.classList.contains('mx-acoes-gatilho') || el.classList.contains('mx-acoes-alvo')) continue;
+        const comCaraDeBotao = [...el.classList].some((c) => c.startsWith('mx-botao'));
+        if (el.tagName === 'A' && cel === primeira && !comCaraDeBotao) continue; // link do registro
+        const rotulo = ((el.textContent ?? '').trim() || el.getAttribute('aria-label') || el.tagName.toLowerCase()).slice(0, 40);
+        r.push(`${el.tagName === 'A' ? 'link' : 'botão'} "${rotulo}" solto na célula da linha "${(linha.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}" (use o "Ações ▾")`);
+      }
+    }
+  }
+  return [...new Set(r)];
+}
+
+/**
+ * Prova da regra da T-0159 A2 na bancada: a tabela do `MenuAcoes` passa; uma tabela de controle com os 5 padrões da v0.3.39
+ * (Editar com cara de botão ao lado do "Ações", "Log" solto, link "Corrigir" fora da 1ª coluna, "Remover" em grade
+ * `role="cell"` e "Ver erros") falha um a um, e o link do registro na 1ª coluna de dados (depois da caixa de seleção) passa.
+ */
+async function conferirCelulasNaBancada(p, nome) {
+  const onde = `bancada [${nome}] células`;
+  const antes = await p.evaluate(acoesSoltasNasCelulas);
+  if (antes.length) falhar(onde, `a tabela do MenuAcoes acusou ação solta: ${antes.join(' / ')}`);
+  await p.evaluate(() => {
+    const d = document.createElement('div');
+    d.id = 'controle-celulas';
+    d.innerHTML = `<table><tbody>
+      <tr><td><input type="checkbox" aria-label="Selecionar"></td><td><a href="#r1">Registro 1</a></td><td><a class="mx-botao-secundario" href="#e">Editar</a><button class="mx-acoes-gatilho">Ações</button></td></tr>
+      <tr><td><a href="#r2">Registro 2</a></td><td><button>Log</button></td></tr>
+      <tr><td>Registro 3</td><td><a href="#c">Corrigir</a></td></tr>
+      <tr><td><a href="#r4">Registro 4</a></td><td><button class="link-linha">Ver erros</button></td></tr>
+      </tbody></table>
+      <div role="table"><div role="row"><span role="cell">Item 1</span><span role="cell"><button class="link-linha">Remover</button></span></div></div>`;
+    document.body.append(d);
+  });
+  const achados = await p.evaluate(acoesSoltasNasCelulas);
+  await p.evaluate(() => document.getElementById('controle-celulas')?.remove());
+  const esperados = ['Editar', 'Log', 'Corrigir', 'Ver erros', 'Remover'];
+  const faltou = esperados.filter((e) => !achados.some((a) => a.includes(`"${e}"`)));
+  if (faltou.length) falhar(onde, `a regra não pegou: ${faltou.join(', ')}`);
+  if (achados.length !== esperados.length) falhar(onde, `esperava ${esperados.length} achados no controle, veio ${achados.length}: ${achados.join(' / ')}`);
+}
+
 /** Linhas com fileira de botões ou "⋯" (A-6 na tela): fora o menu, cada linha tem no máximo o "Ações" e uma principal. */
 async function conferirLinhas(pagina, onde) {
+  for (const a of await pagina.evaluate(acoesSoltasNasCelulas)) falhar(onde, a);
   const achados = await pagina.evaluate(() => {
     const r = [];
     for (const tr of document.querySelectorAll('tbody tr, [role="row"], li')) {
@@ -300,6 +360,7 @@ try {
       await p.goto(pathToFileURL(join(pasta, 'index.html')).href);
       const gatilhoDa = (n) => p.getByRole('button', { name: `Ações de Cadastro fictício ${n}`, exact: true });
       await gatilhoDa(1).waitFor();
+      await conferirCelulasNaBancada(p, nome);
       await conferirMenu(p, gatilhoDa(1), 'bancada 1ª linha', nome, `bancada-1a-linha-${nome}.png`);
       // Última linha visível do quadro com overflow: rola o quadro até o fim e confere a última linha.
       await p.locator('[data-quadro]').evaluate((q) => (q.scrollTop = q.scrollHeight));
