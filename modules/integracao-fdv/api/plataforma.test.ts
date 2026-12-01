@@ -4,7 +4,7 @@
  */
 import { CAMINHOS_INTEGRACAO_FDV_PLATAFORMA, MENSAGEM_SEM_CREDENCIAL_FDV, ENTIDADES_ENVIO_FDV, cifrarCampo, decifrarCampo, type ContextoPlataforma, type PluginPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { MSG_SEM_LICENCA } from '../contracts';
+import { CAMINHOS_FDV_FASE1, MSG_SEM_LICENCA } from '../contracts';
 import { criarPluginPlataformaIntegracaoFdv, type CifradoCopiavel, type EstadoPortal, type InsumosCadastrosPortal, type InsumosLigacoesPortal, type InsumosLogPortal, type InsumosLoteErrosPortal, type InsumosMonitorPortal, type RepositorioPortalIntegracaoFdv } from './plataforma';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
@@ -66,6 +66,8 @@ function dubleDoRepo(lido: EstadoPortal) {
     async cadastros(_tx, tenant) { chamadas.push({ fn: 'cadastros', p: { tenant } }); return cadastrosLido; },
     async loteErros(_tx, p) { chamadas.push({ fn: 'loteErros', p }); return loteErrosLido; },
     async copiar(_tx, p) { chamadas.push({ fn: 'copiar', p }); if (copiavel instanceof Error) throw copiavel; return copiavel; },
+    async renomear(_tx, p) { chamadas.push({ fn: 'renomear', p }); return { id: p.credencial_id, nome: p.nome }; },
+    async revogar(_tx, p) { chamadas.push({ fn: 'revogar', p }); return { id: p.credencial_id, revogada_em: AGORA }; },
     async reprocessar(_tx, p) { chamadas.push({ fn: 'reprocessar', p }); return { falhas: 2, pendentes: 3, pedido_em: new Date(AGORA) }; },
   };
   return { repo, chamadas, escritas: () => chamadas.filter((c) => c.fn !== 'ler') };
@@ -85,12 +87,12 @@ const LIGACOES = '/empresas/:id/integracao-fdv/ligacoes';
 const ENTRADA = { conector_id: 'erp-1', chave: CHAVE, ambiente: 'teste' };
 
 describe('plugin de plataforma da Integração FDV (T-0056)', () => {
-  it('ADR 0013 seção 2: declara as 13 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações; T-0145a: cadastros e erros do lote; T-0143: copiar a chave)', () => {
+  it('ADR 0013 seção 2: declara as 15 rotas com as ações ver, configurar e operar (T-0086: monitor, log, reprocessar e ligações; T-0145a: cadastros e erros do lote; T-0143: copiar a chave; T-0166: renomear e revogar)', () => {
     const p = criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: dubleDoRepo(estado()).repo });
     expect(p.rotas.map((r) => `${r.metodo} ${r.caminho} ${r.acao} ${r.idempotencia ?? '-'}`).sort()).toEqual([
       `GET ${C.ler} plataforma.integracao_fdv.ver -`,
       `PUT ${C.credencial} plataforma.integracao_fdv.configurar -`,
-      `POST ${C.testar} plataforma.integracao_fdv.configurar opcional`,
+      `POST ${C.testar} plataforma.integracao_fdv.ver opcional`,
       `PUT ${C.configuracao} plataforma.integracao_fdv.configurar opcional`,
       `POST ${C.cargaCompleta} plataforma.integracao_fdv.operar obrigatoria`,
       `POST ${C.retomar} plataforma.integracao_fdv.operar opcional`,
@@ -101,6 +103,8 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
       `GET ${C.cadastros} plataforma.integracao_fdv.ver -`,
       `GET ${C.loteErros} plataforma.integracao_fdv.ver -`,
       `POST ${C.copiar} plataforma.integracao_fdv.configurar -`,
+      `PUT ${C.nome} plataforma.integracao_fdv.configurar opcional`,
+      `POST ${CAMINHOS_FDV_FASE1.revogar} plataforma.integracao_fdv.configurar opcional`,
     ].sort());
   });
 
@@ -112,12 +116,13 @@ describe('plugin de plataforma da Integração FDV (T-0056)', () => {
   it('GET: devolve o portal_ler no formato IntegracaoFdvPlataforma, com a falha pela precedência do SDK e o sinal em ultimo_sinal', async () => {
     const lido = estado({ sinal: { ultimo_envio_em: AGORA, ultimo_aceito_em: AGORA, ultimo_http: 200, parado_por_versao: false, ultimo_codigo: 'credencial_invalida' } });
     lido.cadastros[0] = { ...lido.cadastros[0]!, pausada_motivo: 'credencial', pausada_em: AGORA, ultimo_envio_em: AGORA };
-    lido.cadastros[4] = { ...lido.cadastros[4]!, ultimo_lote: { estado: 'falhou', erro_codigo: 'rede', em: AGORA } };
+    const iProduto = ENTIDADES_ENVIO_FDV.indexOf('produto');
+    lido.cadastros[iProduto] = { ...lido.cadastros[iProduto]!, ultimo_lote: { estado: 'falhou', erro_codigo: 'rede', em: AGORA } };
     const r = await chamar(criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: dubleDoRepo(lido).repo }), 'GET', C.ler);
     const corpo = r.corpo as { credencial_id: string; cadastros: { entidade: string; ligada: boolean; falha: unknown; lote_em_voo: boolean }[]; ultimo_sinal: unknown };
     expect(corpo).toMatchObject({ credencial_id: CRED, conector_id: 'erp-1', chave_prefixo: 'chave-do', ultimo_sinal: { ultimo_http: 200, ultimo_codigo: 'credencial_invalida' } });
     expect(corpo.cadastros[0]).toMatchObject({ entidade: 'filial', ligada: true, proxima_tentativa_em: '2026-11-23T10:30:00.000Z', falha: { motivo: 'credencial', acao: 'corrigir_credencial' }, lote_em_voo: false });
-    expect(corpo.cadastros[4]).toMatchObject({ entidade: 'produto', falha: { motivo: 'lote_falhou', acao: 'aguardar_retentativa' }, proxima_tentativa_em: null });
+    expect(corpo.cadastros[iProduto]).toMatchObject({ entidade: 'produto', falha: { motivo: 'lote_falhou', acao: 'aguardar_retentativa' }, proxima_tentativa_em: null });
     expect(JSON.stringify(corpo)).not.toContain('politica_versao');
   });
 
@@ -540,3 +545,68 @@ describe('copiar a chave do FDV (T-0143, ADR 0024, RN-CORE-42)', () => {
     copiavel = original;
   });
 });
+
+describe('T-0166: nome, envio parado e Revogar do FDV', () => {
+  const novo = (lido = estado()) => { const d = dubleDoRepo(lido); return { d, p: criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: d.repo }) }; };
+
+  it('RN-INF-14: o GET devolve nome e o envio_parado_motivo por cadastro (nulo quando não há)', async () => {
+    const lido = estado();
+    lido.credencial = { ...lido.credencial!, nome: 'FDV da matriz' };
+    lido.cadastros[0] = { ...lido.cadastros[0]!, envio_parado_motivo: 'lote_recusado' };
+    const { p } = novo(lido);
+    const corpo = (await chamar(p, 'GET', C.ler)).corpo as { nome: string | null; cadastros: { envio_parado_motivo: string | null }[] };
+    expect(corpo.nome).toBe('FDV da matriz');
+    expect(corpo.cadastros[0]!.envio_parado_motivo).toBe('lote_recusado');
+    expect(corpo.cadastros[1]!.envio_parado_motivo).toBeNull();
+    const sem = (await chamar(novo(estado({}, false)).p, 'GET', C.ler)).corpo as { nome: string | null };
+    expect(sem.nome).toBeNull();
+  });
+
+  it('RN-INF-05: o PUT /credencial com nome define e renomeia na mesma transação; sem nome não renomeia', async () => {
+    const { d, p } = novo();
+    const r = await chamar(p, 'PUT', C.credencial, { corpo: { ...ENTRADA, nome: '  FDV da matriz  ' } });
+    expect((r.corpo as { nome: string | null }).nome).toBe('FDV da matriz');
+    expect(d.escritas().map((e) => e.fn)).toEqual(['definirCredencial', 'renomear']);
+    const sem = novo();
+    await chamar(sem.p, 'PUT', C.credencial, { corpo: ENTRADA });
+    expect(sem.d.escritas().map((e) => e.fn)).toEqual(['definirCredencial']);
+  });
+
+  it('RN-INF-05: renomear tira os espaços das pontas, manda a credencial lida e devolve id e nome', async () => {
+    const { d, p } = novo();
+    const r = await chamar(p, 'PUT', C.nome, { corpo: { credencial_id: CRED, nome: '  FDV da matriz  ' } });
+    expect(r.corpo).toEqual({ id: CRED, nome: 'FDV da matriz' });
+    expect(d.escritas()).toEqual([{ fn: 'renomear', p: { tenant: TENANT, credencial_id: CRED, nome: 'FDV da matriz', request_id: 'req-1' } }]);
+  });
+
+  it('RN-INF-05: nome vazio, com mais de 80 caracteres ou com caractere de controle é recusado (Zod do SDK) antes do banco', async () => {
+    const { d, p } = novo();
+    for (const nome of ['   ', 'x'.repeat(81), 'a\nb']) {
+      expect(() => chamar(p, 'PUT', C.nome, { corpo: { credencial_id: CRED, nome } })).toThrow();
+    }
+    expect(d.escritas()).toHaveLength(0);
+  });
+
+  it('RN-CORE-02: renomear sem licença do módulo é 422; sem credencial ativa é 409', async () => {
+    const sem = novo(estado({ modulo_licenciado: false }));
+    await expect(chamar(sem.p, 'PUT', C.nome, { corpo: { credencial_id: CRED, nome: 'A' } })).rejects.toMatchObject({ status: 422 });
+    const semCred = novo(estado({}, false));
+    await expect(chamar(semCred.p, 'PUT', C.nome, { corpo: { credencial_id: CRED, nome: 'A' } })).rejects.toMatchObject({ status: 409 });
+    expect(sem.d.escritas().concat(semCred.d.escritas())).toHaveLength(0);
+  });
+
+  it('RN-INF-05: revogar chama o banco e vale MESMO sem a licença do módulo (medida de segurança)', async () => {
+    const { d, p } = novo(estado({ modulo_licenciado: false }));
+    const r = await chamar(p, 'POST', CAMINHOS_FDV_FASE1.revogar, { corpo: { credencial_id: CRED } });
+    expect(r.corpo).toEqual({ id: CRED, revogada_em: AGORA });
+    expect(d.escritas()).toEqual([{ fn: 'revogar', p: { tenant: TENANT, credencial_id: CRED, request_id: 'req-1' } }]);
+  });
+
+  it('RN-INF-05: revogar sem credencial ativa é 409 e nada é chamado no banco; corpo com campo a mais é recusado', async () => {
+    const { d, p } = novo(estado({}, false));
+    await expect(chamar(p, 'POST', CAMINHOS_FDV_FASE1.revogar, { corpo: { credencial_id: CRED } })).rejects.toMatchObject({ status: 409 });
+    expect(d.escritas()).toHaveLength(0);
+    expect(() => chamar(p, 'POST', CAMINHOS_FDV_FASE1.revogar, { corpo: { credencial_id: CRED, extra: 1 } })).toThrow();
+  });
+});
+

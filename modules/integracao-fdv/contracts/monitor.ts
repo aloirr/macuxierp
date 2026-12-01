@@ -67,11 +67,19 @@ export const LoteErroItem = z.object({
 });
 export type LoteErroItem = z.infer<typeof LoteErroItem>;
 
-/** Erro por linha com a mensagem do catálogo (RN-INF-04). */
+/** Outra filial ativa do espelho com a mesma ordem de CNPJ (`filial_codigo_repetido`, TST-0017): a chave e o nome, sem CNPJ. */
+export const FilialComMesmaOrdem = z.object({ chave: z.string().max(EXTERNAL_ID_MAX), nome: z.string().max(60) });
+export type FilialComMesmaOrdem = z.infer<typeof FilialComMesmaOrdem>;
+
+/**
+ * Erro por linha com a mensagem do catálogo (RN-INF-04). `filiais_com_mesma_ordem` só vem no `filial_codigo_repetido`: as outras
+ * filiais ativas que repetem a ordem do CNPJ (até 10), para a tela dizer qual corrigir.
+ */
 export const LoteErroLinha = LoteErroItem.extend({
   id: z.string().uuid(),
   lote_envio_id: z.string().uuid(),
   mensagem: z.string(),
+  filiais_com_mesma_ordem: z.array(FilialComMesmaOrdem).max(10).optional(),
 });
 export type LoteErroLinha = z.infer<typeof LoteErroLinha>;
 

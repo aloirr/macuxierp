@@ -52,6 +52,7 @@ import {
   erroDoHubReprocessavel,
   esperaConsultaSegundos,
   filiaisComCodigoRepetido,
+  cargaConcluidaSemErro,
   hashRegistro,
   jsonCanonico,
   montarLotes,
@@ -118,7 +119,7 @@ export interface LinhaLote {
   hub_lote_id: string | null;
   tentativas: number;
   enviado_em: Date | null;
-  contagens: { registros?: number; invalidas?: number; avanco?: CursorHub | null; firmes?: ReadonlyArray<readonly [string, string]>; origem?: OrigemEnvioFdv };
+  contagens: { registros?: number; invalidas?: number; retidas?: number; avanco?: CursorHub | null; firmes?: ReadonlyArray<readonly [string, string]>; origem?: OrigemEnvioFdv };
 }
 const COLUNAS_LOTE = `id, estado, modo, sessao_id, sessao_parte, sessao_ultimo, geracao, chave_idempotencia, corpo, hub_lote_id, tentativas, enviado_em, contagens`;
 
@@ -448,6 +449,8 @@ async function montarLoteNoBanco(tx: Transacao, e: Exec, hubCursor: CursorHub | 
     // nada a enviar agora. Carga completa sem registro ativo não abre sessão (o Hub recusaria lote vazio): a sessão já aberta
     // no cursor (pedida pelo BKO) e sem nenhuma parte enviada é fechada, para não pausar o cadastro.
     const fecha = modo === 'completo' && cursor.sessao_aberta_id ? { sessaoAberta: { id: null }, sessaoLida: cursor.sessao_aberta_id } : {};
+    // TST-0017: delta sem nada pendente, inválido nem retido é carga reavaliada sem erro: fecha o resíduo (registro aceito ou fora do espelho ativo)
+    if (modo === 'delta' && invalidas.length === 0 && retidas.length === 0) await fecharErrosReavaliados(tx, e, null);
     await gravarCursor(tx, e, { proximoEm: mais(agora, ESPERA_OCIOSA_S), ...fecha });
     return { tipo: 'nada' };
   }
@@ -481,7 +484,7 @@ async function montarLoteNoBanco(tx: Transacao, e: Exec, hubCursor: CursorHub | 
   const firmes = detalhadas.filter((l) => hashDasFirmes.has(l.external_id)).map((l) => [l.external_id, hashDasFirmes.get(l.external_id)!] as const);
   // T-0086 §4: a origem do envio (ciclo, reprocessar ou zerar) sai das marcas do espelho e vai em `contagens.origem`; carga completa é sempre ciclo
   const origem = modo === 'delta' ? origemDoLote(chunk.map((c) => c.fonte_refs)) : 'ciclo';
-  const novo = await inserirLote(tx, e, { modo, geracao, chave, corpo: montado.corpo, cursorDeclarado: montado.cursor_declarado, avanco, firmes, origem });
+  const novo = await inserirLote(tx, e, { modo, geracao, chave, corpo: montado.corpo, cursorDeclarado: montado.cursor_declarado, avanco, firmes, origem, retidas: retidas.length });
   for (const [indice, l] of detalhadas.entries()) {
     await gravarErroDeLinha(tx, e, { loteId: novo.id, origem: 'erp', indice, externalId: l.external_id, codigo: l.codigo, campo: l.campo, reprocessavel: false });
   }
@@ -504,6 +507,8 @@ interface NovoLote {
   avanco: CursorHub | null;
   firmes: ReadonlyArray<readonly [string, string]>;
   origem: OrigemEnvioFdv;
+  /** Linhas retidas na montagem (referência ausente): não vão ao Hub; entram em `contagens.retidas` (TST-0017). */
+  retidas?: number;
 }
 
 /** Grava o lote em `montado` com as contagens do corpo (registros e inválidas, as detalhadas e as omitidas). */
@@ -512,6 +517,7 @@ async function inserirLote(tx: Transacao, e: Exec, n: NovoLote): Promise<{ id: s
   const contagens: LinhaLote['contagens'] = {
     registros: n.corpo.registros.length,
     invalidas: n.corpo.linhas_invalidas.length + n.corpo.linhas_invalidas_omitidas,
+    ...(n.retidas ? { retidas: n.retidas } : {}),
     avanco: n.avanco,
     origem: n.origem,
     ...(n.firmes.length > 0 ? { firmes: n.firmes } : {}),
@@ -743,7 +749,7 @@ async function dividir(tx: Transacao, e: Exec, lote: LinhaLote, resp: RespostaHu
   const ult = primeira.corpo.registros[primeira.corpo.registros.length - 1]!;
   const novo = await inserirLote(tx, e, {
     modo: lote.modo, geracao: primeira.geracao, chave: primeira.chave_idempotencia, corpo: primeira.corpo, cursorDeclarado: primeira.cursor_declarado,
-    avanco: { alterado_em: ult.alterado_em, external_id: ult.external_id }, firmes: lote.contagens.firmes ?? [], origem: lote.contagens.origem ?? 'ciclo',
+    avanco: { alterado_em: ult.alterado_em, external_id: ult.external_id }, firmes: lote.contagens.firmes ?? [], origem: lote.contagens.origem ?? 'ciclo', retidas: lote.contagens.retidas ?? 0,
   });
   // as linhas inválidas (erro por linha do ERP) seguem com a primeira metade; as do lote original ficam resolvidas pelo novo
   await tx.consultar(
@@ -906,6 +912,11 @@ export async function finalizar(tx: Transacao, e: Exec, lote: LinhaLote, status:
     }
   }
 
+  // TST-0017 (RN-INF-14): carga concluída sem erro fecha os erros abertos do cadastro que o ERP reavaliou (aceito, fora do espelho ativo)
+  if (cargaConcluidaSemErro({ status, modo: lote.modo, sessaoUltimo: lote.sessao_ultimo, comErroNoHub, listaCortada, invalidas: lote.contagens.invalidas ?? 0, retidas: lote.contagens.retidas ?? 0 })) {
+    await fecharErrosReavaliados(tx, e, lote.id);
+  }
+
   // Cursor local junto com o do Hub; sessão fecha na última parte. O cursor avança no estado final mesmo com erro por linha:
   // ele só marca o ponto da carga completa (o delta escolhe por `pendente`), e o que ficou com erro volta pelo `pendente`.
   const final = status !== 'falhou';
@@ -928,6 +939,23 @@ export async function finalizar(tx: Transacao, e: Exec, lote: LinhaLote, status:
   } else {
     await publicar(tx, e, EVENTO_LOTE_FALHOU, lote.id, { lote_envio_id: lote.id, entidade, modo: lote.modo, geracao: lote.geracao, estado: 'falhou', codigo: 'falha_processamento', tentativas: lote.tentativas, falhou_em: agora.toISOString() });
   }
+}
+
+/**
+ * TST-0017: fecha os `lote_erro` abertos do cadastro cujo registro o ERP já reavaliou: aceito pelo Hub (`hash_confirmado = hash`),
+ * fora do espelho ativo (inativo, excluído ou ausente) ou, por consequência, válido agora (enviado e aceito, fecha no aceite). O
+ * inválido firme sem alteração segue não confirmado no espelho ativo e fica aberto. Só nesta entidade e neste tenant.
+ */
+async function fecharErrosReavaliados(tx: Transacao, e: Exec, loteId: string | null): Promise<void> {
+  await tx.consultar(
+    `UPDATE integracao_fdv.lote_erro le SET resolvido_em = $4, resolvido_no_lote_envio_id = $3::uuid
+      WHERE le.tenant_id = $1 AND le.entidade = $2 AND le.resolvido_em IS NULL AND le.deleted_at IS NULL
+        AND ($3::uuid IS NULL OR le.lote_envio_id <> $3::uuid) AND le.registro_external_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM integracao_fdv.registro_publicado r
+                         WHERE r.tenant_id = le.tenant_id AND r.entidade = le.entidade AND r.registro_external_id = le.registro_external_id
+                           AND r.ativo AND r.deleted_at IS NULL AND r.hash_confirmado IS DISTINCT FROM r.hash)`,
+    [e.tenant, e.entidade, loteId, e.agora],
+  );
 }
 
 async function haPendentes(tx: Transacao, tenant: string, entidade: Entidade): Promise<boolean> {
