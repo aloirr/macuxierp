@@ -9,13 +9,15 @@ describe('T-0153 (RN-CORE-51): rodapé legal — dados', () => {
     expect(urlLegal('http://inseguro.invalid/termos')).toBeUndefined();
     expect(urlLegal('javascript:alert(1)')).toBeUndefined();
     expect(urlLegal('//outro.invalid/x')).toBeUndefined();
+    expect(urlLegal('/\\evil.com')).toBeUndefined();
     expect(urlLegal(' https://exemplo.invalid/termos ')).toBe('https://exemplo.invalid/termos');
     expect(urlLegal('/termos')).toBe('/termos');
   });
 
-  it('lê as duas variáveis do servidor; sem elas, nenhum endereço (nada de URL fixa no código)', () => {
+  it('lê as duas variáveis do servidor; sem elas (ou vazias/inválidas), o padrão são as páginas públicas /termos e /privacidade (T-0154)', () => {
     const agora = new Date('2026-11-30T18:00:00Z');
-    expect(dadosDoRodape({}, agora)).toMatchObject({ urlTermos: undefined, urlPrivacidade: undefined, ano: 2026 });
+    expect(dadosDoRodape({}, agora)).toMatchObject({ urlTermos: '/termos', urlPrivacidade: '/privacidade', ano: 2026 });
+    expect(dadosDoRodape({ MACUXI_URL_TERMOS_USO: '', MACUXI_URL_PRIVACIDADE: 'http://inseguro.invalid/p' }, agora)).toMatchObject({ urlTermos: '/termos', urlPrivacidade: '/privacidade' });
     const d = dadosDoRodape({ MACUXI_URL_TERMOS_USO: 'https://a.invalid/t', MACUXI_URL_PRIVACIDADE: 'https://a.invalid/p' }, agora);
     expect(d.urlTermos).toBe('https://a.invalid/t');
     expect(d.urlPrivacidade).toBe('https://a.invalid/p');
