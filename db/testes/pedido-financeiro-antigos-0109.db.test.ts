@@ -2,14 +2,17 @@
  * T-0158 (v0.3.43, migração 0109; desenho docs/desenho/T-0158.md, "Desenho v0.3.43", D-6; RN-PED-10 (1)): recarga do
  * financeiro gravado (pedido.pedido.financeiro_info_centavos) dos pedidos antigos com a conta do domain (totalizarAjuste:
  * Σ valorItem(qtd, preço unitário) − valorItem(qtd, preço de tabela), só itens não excluídos com preço de tabela). O banco
- * sobe até a 0108 com pedidos legados (subtotal NULL), pedidos pós-0106 com % e coluna em 0 e pedidos novos; depois
- * recebe a 0109. Confere o valor igual ao domain (1 centavo, meio para cima e negativo), o pedido novo intocado, o outro
- * tenant separado e a reexecução sem mudar linha nem updated_at. Dados fictícios.
+ * sobe até a 0108 com pedidos legados (subtotal NULL), legados faturados, pedidos pós-0106 com 0 gravado e pedidos novos;
+ * depois recebe a 0109. Confere: legado não faturado igual ao domain (1 centavo, meio para cima e negativo); (a) pós-0106
+ * com 0 gravado intocado; (b) legado faturado intocado; (c) reexecução sem mudar linha nem updated_at; NOTICE com a
+ * contagem; outro tenant separado. Dados fictícios.
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { listarMigracoes, migrar } from '../src/migrar.ts';
+import { migrar } from '../src/migrar.ts';
+import { ErroPsql } from '../src/psql.ts';
 import {
   type BancoDeTeste,
   type PastaDeMigracoes,
@@ -23,6 +26,7 @@ import {
 import { fixtureModulos, fixturePedido, fixturePlataforma, novoTenant, sqlDePedido } from './fixture.ts';
 
 const MIGRACAO = '0109_pedido_financeiro_info_antigos.sql';
+const CAMINHO = fileURLToPath(new URL(`../migrations/${MIGRACAO}`, import.meta.url));
 const A = novoTenant('financeiro-0109-a');
 const B = novoTenant('financeiro-0109-b');
 
@@ -52,33 +56,48 @@ interface Caso {
   pct: number;
   gravado: number;
   itens: Item[];
-  faturado?: boolean;
+  faturado?: 'faturado' | 'faturado_parcial';
 }
 
 const CASOS = {
-  // Legado (anterior à 0106): 1,5 × 19,95 = 29,925 → 29,93 (meio para cima); 1,5 × 19,90 = 29,85; o item sem tabela e o
-  // excluído não contam.
+  // Legado (anterior à 0106) não faturado: 1,5 × 19,95 = 29,925 → 29,93 (meio para cima); 1,5 × 19,90 = 29,85; o item
+  // sem tabela e o excluído não contam. Preenchido.
   antigo: {
     id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0,
     itens: [{ qtd: 15000, unit: 1995, tab: 1990 }, { qtd: 10000, unit: 1990, tab: null },
       { qtd: 10000, unit: 5000, tab: 1000, excluido: true }],
   },
-  // Legado já faturado: 1 centavo (a coluna é só informação; a nota fica no schema fiscal).
+  // Legado não faturado de 1 centavo. Preenchido.
   umCentavo: {
-    id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0, faturado: true,
+    id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0,
     itens: [{ qtd: 10000, unit: 1001, tab: 1000 }],
   },
-  // Pós-0106 com prazo de desconto (−5%) e coluna em 0: negativo, com dois meios centavos arredondados para cima.
+  // Legado não faturado com preço abaixo da tabela: negativo, com dois meios centavos arredondados para cima. Preenchido.
   negativo: {
-    id: randomUUID(), tenant: A.id, subtotal: 2852, pct: -500, gravado: 0,
+    id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0,
     itens: [{ qtd: 30000, unit: 950, tab: 1000 }, { qtd: 5000, unit: 3, tab: 2 }, { qtd: 5000, unit: 1, tab: 0 }],
   },
-  // Novo, % zero: preço diferente da tabela, mas o domain já gravou 0; intocado.
+  // (b) Legado faturado (nota autorizada): intocado, mesmo com a conta dando 1 centavo.
+  faturado: {
+    id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0, faturado: 'faturado',
+    itens: [{ qtd: 10000, unit: 1001, tab: 1000 }],
+  },
+  // (b) Legado faturado em parte (nota autorizada): intocado.
+  faturadoParcial: {
+    id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0, faturado: 'faturado_parcial',
+    itens: [{ qtd: 10000, unit: 2000, tab: 1000 }],
+  },
+  // (a) Pós-0106 com % zero e 0 gravado: os itens dariam 100, mas o valor gravado pelo domain vale; intocado.
   novoPctZero: {
     id: randomUUID(), tenant: A.id, subtotal: 1100, pct: 0, gravado: 0,
     itens: [{ qtd: 10000, unit: 1100, tab: 1000 }],
   },
-  // Novo com a coluna preenchida pelo domain: intocado mesmo se a conta der outro valor.
+  // (a) Pós-0106 com −5% e 0 gravado: os itens dariam −148; intocado.
+  novoPctComZero: {
+    id: randomUUID(), tenant: A.id, subtotal: 2852, pct: -500, gravado: 0,
+    itens: [{ qtd: 30000, unit: 950, tab: 1000 }, { qtd: 5000, unit: 3, tab: 2 }, { qtd: 5000, unit: 1, tab: 0 }],
+  },
+  // Pós-0106 com a coluna preenchida pelo domain: intocado mesmo se a conta der outro valor.
   novoPreenchido: {
     id: randomUUID(), tenant: A.id, subtotal: 1030, pct: 300, gravado: 77,
     itens: [{ qtd: 10000, unit: 1030, tab: 1000 }],
@@ -88,7 +107,7 @@ const CASOS = {
     id: randomUUID(), tenant: A.id, subtotal: null, pct: 0, gravado: 0,
     itens: [{ qtd: 10000, unit: 1990, tab: null }],
   },
-  // Outro tenant: recalculado só com os próprios itens.
+  // Outro tenant: preenchido só com os próprios itens.
   outroTenant: {
     id: randomUUID(), tenant: B.id, subtotal: null, pct: 0, gravado: 0,
     itens: [{ qtd: 10000, unit: 2000, tab: 1000 }],
@@ -117,7 +136,7 @@ function massa(): string {
       ];
       if (c.faturado)
         sql.push(`UPDATE pedido.pedido SET status = 'aprovado' WHERE id = '${c.id}';
-          UPDATE pedido.pedido SET status = 'faturado', valor_faturado_centavos = ${total} WHERE id = '${c.id}';`);
+          UPDATE pedido.pedido SET status = '${c.faturado}', valor_faturado_centavos = ${total} WHERE id = '${c.id}';`);
       return sql.join('\n');
     })
     .join('\n');
@@ -134,6 +153,18 @@ const fin = (nome: NomeCaso): number | undefined => lerTodos()[CASOS[nome].id]?.
 
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — financeiro gravado dos pedidos antigos (T-0158, 0109)', () => {
   let antes: Record<string, { fin: number; atualizado: string }>;
+  let aviso: string;
+
+  /** stderr da 0109 (NOTICE): o psql só o devolve no erro, então um erro no fim desfaz tudo (-1) e traz a saída. */
+  const avisosDaMigracao = (): string => {
+    try {
+      rodarScript(banco.conexao, `${readFileSync(CAMINHO, 'utf8')}\nSELECT 1 / 0;`, { transacao: true });
+    } catch (e) {
+      if (e instanceof ErroPsql) return e.saida;
+      throw e;
+    }
+    throw new Error('a 0109 com 1/0 no fim deveria falhar');
+  };
 
   beforeAll(() => {
     banco = criarBancoDeTeste();
@@ -145,6 +176,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — financeiro gravado dos pedi
       fixturePlataforma(A) + fixtureModulos(A) + fixturePedido(A) + fixturePlataforma(B) + massa(),
     );
     antes = lerTodos();
+    aviso = avisosDaMigracao();
+    expect(lerTodos()).toEqual(antes);
     expect(migrar(banco.conexao, { oficiais: false })).toContain(MIGRACAO);
   });
 
@@ -153,7 +186,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — financeiro gravado dos pedi
     anteriores?.remover();
   });
 
-  it('pedido legado e pedido pós-0106 com % recalculados igual ao domain (RN-PED-10 (1)): meio para cima, 1 centavo e negativo', () => {
+  it('legado não faturado preenchido igual ao domain (RN-PED-10 (1)): meio para cima, 1 centavo e negativo', () => {
     expect([fin('antigo'), fin('umCentavo'), fin('negativo'), fin('outroTenant')]).toEqual([8, 1, -148, 1000]);
     for (const nome of ['antigo', 'umCentavo', 'negativo', 'outroTenant'] as const)
       expect(fin(nome), nome).toBe(financeiroDoDomain(CASOS[nome].itens));
@@ -161,14 +194,42 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — financeiro gravado dos pedi
     expect(depois[CASOS.antigo.id]?.atualizado).not.toBe(antes[CASOS.antigo.id]?.atualizado);
   });
 
-  it('pedido novo (% zero ou coluna preenchida), sem preço de tabela ou da massa comum fica intocado', () => {
-    const depois = lerTodos();
-    const intocados = [CASOS.novoPctZero.id, CASOS.novoPreenchido.id, CASOS.semTabela.id, A.pedido, A.pedidoBko];
-    expect(intocados.map((id) => depois[id])).toEqual(intocados.map((id) => antes[id]));
-    expect([fin('novoPctZero'), fin('novoPreenchido'), fin('semTabela')]).toEqual([0, 77, 0]);
+  it('NOTICE com a contagem dos 4 preenchidos, sem id nem dado pessoal', () => {
+    expect(aviso).toMatch(/NOTICE: {2}0109: 4 pedido\(s\) preenchido\(s\)/);
+    expect(aviso).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
-  it('cada tenant vê só o próprio pedido recalculado (RLS)', () => {
+  it('(a) pedido posterior à 0106 com 0 gravado e itens que dariam ≠ 0 fica intocado (valor e updated_at)', () => {
+    const depois = lerTodos();
+    for (const nome of ['novoPctZero', 'novoPctComZero'] as const) {
+      expect(financeiroDoDomain(CASOS[nome].itens), nome).not.toBe(0);
+      expect(depois[CASOS[nome].id], nome).toEqual(antes[CASOS[nome].id]);
+      expect(fin(nome), nome).toBe(0);
+    }
+  });
+
+  it('(b) pedido anterior à 0106 faturado ou faturado em parte fica intocado (valor e updated_at)', () => {
+    const depois = lerTodos();
+    for (const nome of ['faturado', 'faturadoParcial'] as const) {
+      expect(financeiroDoDomain(CASOS[nome].itens), nome).not.toBe(0);
+      expect(depois[CASOS[nome].id], nome).toEqual(antes[CASOS[nome].id]);
+      expect(fin(nome), nome).toBe(0);
+    }
+    const status = consultar<{ status: string }>(
+      banco.conexao,
+      `SELECT status FROM pedido.pedido WHERE id IN ('${CASOS.faturado.id}', '${CASOS.faturadoParcial.id}') ORDER BY status`,
+    );
+    expect(status.map((l) => l.status)).toEqual(['faturado', 'faturado_parcial']);
+  });
+
+  it('coluna já preenchida, sem preço de tabela e a massa comum ficam intocados', () => {
+    const depois = lerTodos();
+    const intocados = [CASOS.novoPreenchido.id, CASOS.semTabela.id, A.pedido, A.pedidoBko];
+    expect(intocados.map((id) => depois[id])).toEqual(intocados.map((id) => antes[id]));
+    expect([fin('novoPreenchido'), fin('semTabela')]).toEqual([77, 0]);
+  });
+
+  it('cada tenant vê só o próprio pedido preenchido (RLS)', () => {
     const ver = (tenant: string): unknown =>
       consultar(
         banco.conexao,
@@ -180,10 +241,10 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — financeiro gravado dos pedi
     expect(ver(B.id)).toEqual([{ fin: 1000 }]);
   });
 
-  it('a 0109 é idempotente: rodar de novo não muda valor nem updated_at e o registro não a reexecuta', () => {
+  it('(c) a 0109 é idempotente: rodar de novo não muda valor nem updated_at, conta 0 e o registro não a reexecuta', () => {
     const primeira = lerTodos();
-    const m = listarMigracoes().find((x) => x.nome === MIGRACAO);
-    rodarScript(banco.conexao, `BEGIN;\n${readFileSync(m?.caminho ?? '', 'utf8')}\nCOMMIT;`);
+    expect(avisosDaMigracao()).toMatch(/NOTICE: {2}0109: 0 pedido\(s\) preenchido\(s\)/);
+    rodarScript(banco.conexao, `BEGIN;\n${readFileSync(CAMINHO, 'utf8')}\nCOMMIT;`);
     expect(lerTodos()).toEqual(primeira);
     expect(migrar(banco.conexao, { oficiais: false })).not.toContain(MIGRACAO);
   });
