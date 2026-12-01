@@ -2,15 +2,18 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
-import { FILTROS_LISTA, linhaDaLista, ordenarPorRotulo, type ItemListaPedido } from '@macuxierp/pedido/web';
+import { FILTROS_LISTA, acoesDoPedido, linhaDaLista, ordenarPorRotulo, type ItemListaPedido } from '@macuxierp/pedido/web';
 import { buscarPagina } from '@/lib/listas';
-import { NaoAutenticado, SemPermissao, ehFalhaDeSessao, textoSemPermissao } from '@/lib/api';
+import { z } from 'zod';
+import { NaoAutenticado, SemPermissao, buscarRegistro, ehFalhaDeSessao, textoSemPermissao } from '@/lib/api';
+import { temAcessoAoModulo } from '@/lib/acesso-modulo';
+import { acoesDoMenuDaLinha } from '@/lib/telas/pedido';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { filtrosParaApi, textoTodos } from '@/lib/descritor/lista';
 import { liberada } from '@/lib/descritor/cadastro';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
-import type { AcaoVista, TelaLista } from '@/lib/descritor/tipos';
+import type { TelaLista } from '@/lib/descritor/tipos';
 import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDoVendedor, registrosPorIds, type RegistroDoCadastro } from '@/lib/pedido-refs';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
 import { FiltrosLista } from '@/components/descritor/filtros-lista';
@@ -18,9 +21,6 @@ import { TabelaPedidos, type LinhaDaTabela } from './tabela-pedidos';
 import './pedido.css';
 
 const CADASTROS = '/v1/cadastros';
-
-/** Menu "Ações" da linha: abrir o pedido (Cancelar e Faturar ficam na barra do rodapé do detalhe). */
-const abrirPedido = (id: string): AcaoVista => ({ id: 'abrir', rotulo: 'Abrir pedido', metodo: 'POST', caminho: '/v1/pedido/pedidos', entrada: 'nenhum', rota: `/pedido/pedidos/${id}` });
 
 const texto = (r: RegistroDoCadastro | undefined, k: string): string => (r && typeof r[k] === 'string' ? (r[k] as string) : '');
 
@@ -56,6 +56,19 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
     clientes: Object.fromEntries([...dados.clientes].map(([id, r]) => [id, { codigo: texto(r, 'external_id') }])),
     condicoes: mapaDe(dados.condicoes, nomeDaCondicao),
   };
+  const novo = tela.novo && liberada(perfil, tela.novo.criar) ? tela.novo : null;
+  // Faturar só com o faturamento licenciado e permitido; o catálogo de motivos só é lido quando alguma linha pode ser cancelada (a mesma regra do detalhe).
+  const podeVerFaturamento = await temAcessoAoModulo('faturamento', 'faturamento.ver');
+  const algumaCancela = itens.some((p) => acoesDoPedido(perfil, { status: p.status, origem: p.origem, pendencias: [] }).cancelar);
+  let catalogoDeMotivos: unknown;
+  if (algumaCancela) {
+    try {
+      catalogoDeMotivos = await buscarRegistro('/v1/pedido/motivos', z.unknown(), acesso, 'motivos');
+    } catch (e) {
+      if (ehFalhaDeSessao(e)) redirect(e instanceof NaoAutenticado ? '/sessao/renovar' : ROTA_SENHA);
+      catalogoDeMotivos = undefined; // sem catálogo, "Cancelar pedido" aparece desabilitado (como no detalhe)
+    }
+  }
   const linhas: LinhaDaTabela[] = itens.map((p) => {
     const l = linhaDaLista(p, ref, fuso);
     const editar = tela.acaoDaLinha?.acao(p as unknown as Record<string, unknown>, perfil) ?? null;
@@ -63,7 +76,7 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
       id: l.id,
       celulas: l.celulas,
       selos: l.selos,
-      acoes: [...(editar ? [editar] : []), abrirPedido(p.id)],
+      acoes: [...(editar ? [editar] : []), ...acoesDoMenuDaLinha({ id: p.id, status: p.status, origem: p.origem }, perfil, { duplicar: Boolean(novo), faturar: podeVerFaturamento, catalogo: catalogoDeMotivos })],
       destino: `/pedido/pedidos/${p.id}`,
       rotulo: `Abrir pedido ${l.celulas.numero ?? ''}`.trim(),
     };
@@ -72,7 +85,6 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
     ordenarPorRotulo(chave === 'filial_id' ? dados.opcFilial : chave === 'vendedor_id' ? dados.opcVendedor : (FILTROS_LISTA.find((f) => f.chave === chave)?.opcoes ?? []));
   const filtrada = Object.keys(filtros).some((k) => k !== 'cursor' && k !== 'limite');
   const proxima = urlProxima(rota, filtros, pagina.proximo_cursor);
-  const novo = tela.novo && liberada(perfil, tela.novo.criar) ? tela.novo : null;
   return (
     <section>
       <FiltrosLista rota={rota}>

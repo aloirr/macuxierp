@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Pedido } from '@macuxierp/pedido/contracts';
 import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
 import { itensParaEnvio, precoBaseDaTabela, precoDoItem } from '@/lib/preco-base';
-import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
+import { LISTA_PEDIDOS, acoesDoMenuDaLinha } from '@/lib/telas/pedido';
 import { buscarPagina } from '@/lib/listas';
 import { registrosPorIds } from '@/lib/pedido-refs';
 import { ListaPedidos } from './lista-pedidos';
@@ -15,6 +15,9 @@ vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn(), 
 vi.mock('@/lib/listas', () => ({ buscarPagina: vi.fn() }));
 vi.mock('@/lib/descritor/opcoes-servidor', () => ({ opcoesDaFonte: vi.fn(async (f: string) => (f.endsWith('vendedores') ? [{ valor: 'v2', rotulo: 'V-07 · Maria' }, { valor: 'v1', rotulo: 'V-03 · João' }] : [{ valor: 'f1', rotulo: 'Matriz' }])) }));
 vi.mock('@/lib/pedido-refs', async (o) => ({ ...(await o<typeof import('@/lib/pedido-refs')>()), registrosPorIds: vi.fn() }));
+
+vi.mock('@/lib/acesso-modulo', () => ({ temAcessoAoModulo: vi.fn(async () => true) }));
+vi.mock('@/lib/api', async (o) => ({ ...(await o<typeof import('@/lib/api')>()), buscarRegistro: vi.fn(async () => null) }));
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 const F = '8a2b6c10-1d3e-4f5a-8b7c-9d0e1f2a3b4c';
@@ -55,6 +58,32 @@ describe('lista de pedidos (T-0158)', () => {
     expect(h.match(/⚠ Total/g)).toHaveLength(1);
     expect(h).toContain('Ações de Abrir pedido 000191');
     expect(h).toContain('Editar');
+  });
+  it('menu Ações da linha (S2): pedido aprovado com permissão traz Duplicar, Faturar e Cancelar pedido por último (em perigo); sem "Abrir pedido"', () => {
+    const catalogo = { motivos: [] };
+    const acoes = acoesDoMenuDaLinha({ id: ID, status: 'aprovado', origem: 'bko' }, 'administrador', { duplicar: true, faturar: true, catalogo });
+    expect(acoes.map((a) => a.rotulo)).toEqual(['Duplicar', 'Faturar', 'Cancelar pedido']);
+    expect(acoes.at(-1)).toMatchObject({ id: 'cancelar', destrutivo: true, caminho: `/v1/pedido/pedidos/${ID}/cancelar` });
+    expect(acoes[0]?.rota).toBe(`/pedido/pedidos/novo?de=${ID}`);
+    expect(acoes[1]?.rota).toBe(`/faturamento/pedidos-a-faturar?pedido_id=${ID}`);
+    expect(acoes.map((a) => a.rotulo)).not.toContain('Abrir pedido');
+  });
+  it('menu Ações: sem permissão de faturamento não há Faturar; fora de aprovado ou faturado parcial também não; sem permissão de criar não há Duplicar', () => {
+    const base = { id: ID, origem: 'bko' as const };
+    expect(acoesDoMenuDaLinha({ ...base, status: 'aprovado' }, 'administrador', { duplicar: true, faturar: false, catalogo: null }).map((a) => a.id)).toEqual(['duplicar', 'cancelar']);
+    expect(acoesDoMenuDaLinha({ ...base, status: 'faturado' }, 'administrador', { duplicar: true, faturar: true, catalogo: null }).map((a) => a.id)).not.toContain('faturar');
+    expect(acoesDoMenuDaLinha({ ...base, status: 'faturado_parcial' }, 'administrador', { duplicar: false, faturar: true, catalogo: null }).map((a) => a.id)).toContain('faturar');
+    expect(acoesDoMenuDaLinha({ ...base, status: 'cancelado' }, 'administrador', { duplicar: true, faturar: true, catalogo: null }).map((a) => a.id)).toEqual(['duplicar']);
+  });
+  it('a linha da lista leva o botão "Ações de ..." e já não tem "Abrir pedido" entre as ações', async () => {
+    const h = await renderLista([item]);
+    expect(h).toContain('Ações de Abrir pedido 000191');
+    expect(h).not.toContain('>Abrir pedido<');
+  });
+  it('Duplicar: o Novo pedido abre preenchido com cliente, observação e itens do pedido de origem (sem gravar nada)', () => {
+    const inicial = { cliente: { id: C, rotulo: 'Auto Peças Rio Negro Ltda' }, filial: 'f1', vendedor: '', condicao: '', tabela: '', observacao: 'Entregar pela manhã', itens: [{ produto_id: V, codigo: 'P-1', descricao: 'Filtro de óleo', quantidade: '10', preco: '48,96', desconto: '' }] };
+    const h = semEspacoDuro(renderToStaticMarkup(<FormularioPedido rota="/pedido/pedidos/novo" filiais={[{ valor: 'f1', rotulo: 'Matriz' }]} vendedores={[]} condicoes={[]} tabelas={[]} fretePadrao="CIF" inicial={inicial} />));
+    for (const t of ['Auto Peças Rio Negro Ltda', 'Entregar pela manhã', 'Filtro de óleo', '48,96']) expect(h, t).toContain(t);
   });
   it('sem pedidos: mensagem de vazio dentro do cartão, sem meia linha', async () => {
     const h = await renderLista([], 'status=aprovado');

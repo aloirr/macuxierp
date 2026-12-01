@@ -30,11 +30,11 @@ const acaoEditar = (id: string, quem: Parameters<typeof acoesDoPedido>[0], p: { 
     ? { id: 'editar', rotulo: 'Editar', metodo: 'PUT', caminho: `${BASE}/${id}`, entrada: 'nenhum', rota: rotaDeEdicao(id) }
     : null;
 
-/** Coluna "Ações" da lista: só o link Editar (sem escrita nenhuma neste executor). */
+/** Coluna "Ações" da lista: Editar (link) e a única escrita do menu, o cancelamento com motivo (a mesma do detalhe). */
 const EDITAR_NA_LINHA: AcaoDaLinha = {
   acao: (l, perfil) => acaoEditar(String(l.id), perfil, { status: l.status as StatusPedido, origem: l.origem as Pedido['origem'] }),
-  validarAcao: () => ({ ok: true }),
-  escritas: [],
+  validarAcao: (a, e) => validarAcao(a, e),
+  escritas: [{ metodo: 'POST', caminho: `${BASE}/:id/cancelar` }], // o "Cancelar pedido" do menu da linha; Editar, Duplicar e Faturar só navegam
   novaChave: novaChaveDoFormulario,
 };
 
@@ -59,6 +59,35 @@ export const LISTA_PEDIDOS: TelaLista = {
 /** Motivos do catálogo da API para o diálogo (rótulo do catálogo; a regra do "outro" é do módulo em `validarMotivo`). */
 function motivos(c: CatalogoMotivos, decisao: DecisaoComMotivo) {
   return motivosDaDecisao(c, decisao).map((m) => ({ codigo: m.codigo, rotulo: m.texto }));
+}
+
+/** "Cancelar pedido" (motivo do catálogo): a mesma ação no rodapé do detalhe e no menu da linha (RN-PED-02); o `aviso` de LGPD é do texto livre do "outro". */
+export function acaoCancelar(id: string, origem: Pedido['origem'], catalogoBruto: unknown): AcaoVista {
+  const catalogo = CatalogoMotivos.safeParse(catalogoBruto);
+  return {
+    id: 'cancelar', rotulo: 'Cancelar pedido', metodo: 'POST', caminho: `${BASE}/${id}/cancelar`, entrada: 'motivo', destrutivo: true, aviso: avisoDoMotivo(origem, 'outro') ?? undefined,
+    ...(catalogo.success ? { motivos: motivos(catalogo.data, 'cancelar') } : { motivos: [], desabilitada: SEM_CATALOGO }),
+  };
+}
+
+/** "Faturar" leva ao pedido na lista de a faturar (o chamador só a oferece com o faturamento licenciado e o pedido aprovado ou faturado em parte). */
+export const acaoFaturar = (id: string): AcaoVista => ({ id: 'faturar', rotulo: 'Faturar', metodo: 'POST', caminho: '/v1/faturamento/notas', entrada: 'nenhum', principal: true, rota: `/faturamento/pedidos-a-faturar?pedido_id=${id}` });
+export const podeFaturar = (status: StatusPedido): boolean => status === 'aprovado' || status === 'faturado_parcial';
+
+/** "Duplicar" abre o Novo pedido preenchido com o pedido (`?de=`); só leitura, nada é gravado até Lançar. */
+export const acaoDuplicar = (id: string): AcaoVista => ({ id: 'duplicar', rotulo: 'Duplicar', metodo: 'POST', caminho: BASE, entrada: 'nenhum', rota: `${NOVO}?de=${id}` });
+
+/**
+ * Menu "Ações ▾" da linha da lista (S2): Duplicar, Faturar e, por último, Cancelar pedido, com as mesmas ações e regras do detalhe
+ * (`acoesDoPedido` do módulo decide Cancelar por perfil, situação e origem). Ação sem permissão ou fora da situação não vem.
+ */
+export function acoesDoMenuDaLinha(item: { id: string; status: StatusPedido; origem: Pedido['origem'] }, perfil: Parameters<typeof acoesDoPedido>[0], ctx: { duplicar: boolean; faturar: boolean; catalogo: unknown }): AcaoVista[] {
+  const a = acoesDoPedido(perfil, { status: item.status, origem: item.origem, pendencias: [] });
+  return [
+    ...(ctx.duplicar ? [acaoDuplicar(item.id)] : []),
+    ...(ctx.faturar && podeFaturar(item.status) ? [acaoFaturar(item.id)] : []),
+    ...(a.cancelar ? [acaoCancelar(item.id, item.origem, ctx.catalogo)] : []),
+  ];
 }
 
 const VERBOS = ['aprovar', 'recusar', 'cancelar', 'revalidar'] as const;
@@ -86,7 +115,7 @@ export function vistaDoPedido(p: Pedido, perfil: Parameters<typeof acoesDoPedido
     });
   }
   if (a.recusar) acoes.push(decisaoComMotivo('recusar', 'Recusar'));
-  if (a.cancelar) acoes.push(decisaoComMotivo('cancelar', 'Cancelar pedido'));
+  if (a.cancelar) acoes.push(acaoCancelar(p.id, p.origem, catalogoBruto));
   if (a.revalidar) acoes.push({ id: 'revalidar', rotulo: 'Revalidar', metodo: 'POST', caminho: caminho('revalidar'), entrada: 'nenhum' });
   const editar = a.editar ? acaoEditar(p.id, perfil, p) : null;
   if (editar) acoes.push(editar);

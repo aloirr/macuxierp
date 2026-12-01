@@ -15,6 +15,7 @@ import { FormularioGenerico, type Aberto } from './formulario-generico';
 import { ListaGenerica } from './lista-generica';
 import { RegistroNaoEncontrado } from './janela-cadastro';
 import { TEXTO_SEM_PERMISSAO } from '@/lib/telas/comum';
+import { acaoFaturar, podeFaturar } from '@/lib/telas/pedido';
 import { FalhaIndisponivel } from '@/components/falha-indisponivel';
 import { ListaPedidos } from '@/components/pedido/lista-pedidos';
 import { NovoPedido } from '@/components/pedido/novo-pedido';
@@ -81,14 +82,12 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
         ]);
         const vendedor = Object.fromEntries([...vendedores].map(([id, r]) => [id, [codigoDe(r), nomeDoVendedor(r)].filter(Boolean).join(' · ')]));
         // Faturar leva ao pedido na lista de a faturar; só com o faturamento licenciado e o pedido aprovado ou faturado em parte.
-        const faturar = (p.status === 'aprovado' || p.status === 'faturado_parcial') && (await temAcessoAoModulo('faturamento', 'faturamento.ver'))
-          ? { id: 'faturar', rotulo: 'Faturar', metodo: 'POST' as const, caminho: '/v1/faturamento/notas', entrada: 'nenhum' as const, principal: true, rota: `/faturamento/pedidos-a-faturar?pedido_id=${p.id}` }
-          : null;
+        const faturar = podeFaturar(p.status) && (await temAcessoAoModulo('faturamento', 'faturamento.ver')) ? acaoFaturar(p.id) : null;
         return <DetalhePedido pedido={p} vista={vista} referencias={{ filiais: mapaDe(filiais, nomeDaFilial), vendedores: vendedor, condicoes: mapaDe(condicoes, nomeDaCondicao), tabelas: mapaDe(tabelas, nomeDaTabela) }} fuso={fuso} voltar={tela.voltar} rota={rota} rotaDaPagina={rotaDaPagina} faturar={faturar} />;
       }
       return <DetalheGenerico vista={vista} rota={rota} rotaDaPagina={rotaDaPagina} voltar={tela.voltar} />;
     }
-    if (tela.visual === 'pedido') return await NovoPedido({ rota: rotaDaPagina, acesso, perfil });
+    if (tela.visual === 'pedido') return await NovoPedido({ rota: rotaDaPagina, acesso, perfil, de: idDaOrigem(busca.get('de')) });
     const todos = tela.camposDoPerfil?.(perfil) ?? tela.campos;
     const campos = todos.filter((c) => c.tipo === 'cadastro' && c.fonte);
     // Edição: abre com o registro (valores iniciais e original para o diff do PATCH); sem registro, 404.
