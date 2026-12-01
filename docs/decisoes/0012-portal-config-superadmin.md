@@ -5,7 +5,7 @@
 - **Dono:** engenheiro-software
 - **Tarefa:** T-0050, etapa E1 da v0.3.0 (caminho crítico): libera o banco-dados (E2, migração 0033) e o modulo-core (E3)
 - **Base:** decisões do PO e do Alexandre de 22 e 23/11/2026 retransmitidas pelo gerente-projetos (portal em `/config` no mesmo domínio, com login, sessão e cookie próprios; superadmin como identidade de plataforma, fora dos tenants, sem impersonação; MFA/TOTP na versão seguinte; 1º superadmin pelo `operador.sh`); `CLAUDE.md` (regras 1, 3, 5, 6, 8 e 9); RN-CORE-01, RN-CORE-02 e RN-CORE-09 (`docs/produto/03`); RF-CAD-11 (`docs/produto/02`); desenho T-0002 (D1, D2, D12); `db/migrations/0002_plataforma.sql` (`plataforma.tenant`, `tenant_modulo`, `usuario`, `sessao`, `auditoria`, `tenant_por_slug`); `scripts/deploy/producao/operador.sh` e `empresa.mjs` (`criar-empresa`, T-0024); `scripts/plataforma/licenca.mjs` (D12).
-- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090), 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B), 01/12 (§2-A: menu único, o portal dentro da casca do BKO, T-0159), 01/12 (§2-B: avatar e perfil do BKO, T-0159) e 01/12 (§2-C: portal sem sessão do BKO, T-0159, regressão v0.3.40).
+- **Emendada em:** 26/11 (§6), 27/11 (§1-A), 28/11 (§7-A: TOTP obrigatório e papel `macuxierp_config` com login próprio, T-0090), 30/11 (§1-B: perfis e gestão da equipe pelo Acesso, T-0140-B), 01/12 (§2-A: menu único, o portal dentro da casca do BKO, T-0159), 01/12 (§2-B: avatar e perfil do BKO, T-0159), 01/12 (§2-C: portal sem sessão do BKO, T-0159, regressão v0.3.40) e 01/12 (§1-C, proposta: perfis Master, Administrador e Analista, e-mail editável e senha temporária por e-mail, T-0165).
 - **Muda:** o D12 da T-0002 (licença só pelo script do operador) ganha um segundo caminho, o portal, com a mesma auditoria. O script continua valendo.
 
 ## Contexto
@@ -467,3 +467,118 @@ O login único com destino `config` grava só o cookie do portal (`mx_config`, p
 A autorização do portal é sempre o token do portal (8 h de teto, 30 min de inatividade), conferido em toda página, ação e rota, e revalidado pela API. A conferência §2-A.1 serve só para impedir que duas pessoas misturem sessões no mesmo navegador. Não é um segundo fator, e a ausência do BKO não amplia permissão.
 
 Corrige a premissa da T-0159 'entrada no portal só pela sessão do BKO'. Ressalva conhecida: com cookie do BKO vencido, `contexto()` manda ao login do BKO até a pessoa entrar ou sair do BKO.
+
+## Emenda §1-C (01/12/2026, 07h02, Manaus): perfis Master, Administrador e Analista; e-mail editável; senha temporária por e-mail (T-0165, etapa 1)
+
+- **Status:** **Proposta, aguarda o aprovado do Alexandre.** Nada de código de produção até o "aprovado" (etapa 2).
+- **Base:** pedido do Alexandre (01/12/2026, ~07h20, Manaus, literal): "Cade a opção de alterar a senha do usuario? preciso que o sistema de a opção de alterar o etá abaixo mail do usuario, e enviar uma senha temporaria para ele. isso vale para o ERP e FDV. nao vi a opção de criar e editar perfil de usuario. preciso ter os perfis Master (o que tem acesso a tudo, é o superadmin e o acesso a ele só pode ser criado via banco), Administrador (que faz tudo, mas está abaixo do master), Analista (faz consultas, entra nas empresas, pode criar e deletar usuarios dos clientes, está abaixo do Master e do Administrador, e nao pode editar nem criar usuarios na plataforma, exceto se for nas contas dos clientes." Decisões de 01/12/2026, ~07h30 (literal, via gerente): "PF1 não. o master pode editar as permissoes dos perfis. / PF2 sim / PF3 sim" (`.coord/tarefas/T-0165.md`). Simulação das telas: designer-ux, `nuvem/T-0165-designer-ux-simulacao`.
+- **Muda:** a §1-B em três pontos: (1) os perfis passam de dois para três, com o Master; (2) "Mantenham o e-mail fixo na edição" (R-20261128-205823) sai: o e-mail passa a ser editável, com nova autenticação; (3) "Exibam a senha provisória uma vez ao administrador" sai: ninguém vê nem digita a senha de outra pessoa, e a senha temporária vai só por e-mail ao titular. Vale para a equipe da plataforma e para os usuários dos clientes (/config e BKO). A §5 continua: o Master nasce e se recupera só pelo `operador.sh`. Sem impersonação (a §1 continua).
+- **RN reservadas** (o maior número no `docs/produto/03-regras-de-negocio.md` do `origin/main` em a80b7ec é a RN-CORE-52): **RN-CORE-53 a RN-CORE-59**. O texto do §7 é a proposta; o doc 03 é do gerente-projetos e recebe as RN depois do "aprovado".
+
+### 1. Perfis e mapeamento (sem perfil novo pela tela)
+
+| Perfil (rótulo) | Código no banco e no SDK | Nível | De onde vem |
+|---|---|---|---|
+| **Master** | `superadmin` (mantido) | 3 | só pelo `operador.sh criar-superadmin` (§5). Nunca aparece em "+ Novo" nem no seletor de perfil |
+| **Administrador** | `administrador` (novo) | 2 | criado pela tela por Master ou Administrador |
+| **Analista** | `consulta_equipe` (mantido, escopo ampliado) | 1 | criado pela tela por Master ou Administrador |
+
+- Os códigos `superadmin` e `consulta_equipe` ficam como estão para a migração ser **aditiva** (a API anterior roda sobre ela durante a publicação, como na 0093). Mudam só os rótulos (`ROTULO_PERFIL_PLATAFORMA`). `PerfilPlataforma` ganha o valor `administrador` (enum maior; a apps/web é o único consumidor e sai junto).
+- **Contas que já existem** com `superadmin`: decisão **D1** (§9). Recomendação: a conta criada pelo operador (auditoria `plataforma.superadmin.criar`) fica Master; a criada ou promovida pela tela (`plataforma.equipe.criar` ou `.editar` com perfil `superadmin`) vira Administrador, porque o Master "só pode ser criado via banco".
+- O MXS14 (último administrador ativo, 0093) passa a proteger o Master no `operador.sh superadmin --desativar` (a plataforma nunca fica sem Master ativo). Pela tela ninguém inativa o Master; para o Administrador não há mínimo (o Master cobre a plataforma).
+
+### 2. Matriz padrão e o que o Master edita (PF1)
+O Master tem sempre tudo e não é editável. As permissões de Administrador e Analista são uma **matriz por assunto × verbo**, com o padrão abaixo, que o Master muda na tela Plataforma › Perfis (só para ele; sem "+ Novo" em Perfis). Toda mudança grava auditoria. As **travas fixas** (§3) valem acima da matriz: nem o Master as desliga.
+
+| Ação | Master | Administrador | Analista |
+|---|---|---|---|
+| Ver a lista de usuários da plataforma | ✔ | ✔ | ✔ (sem o perfil dos outros, como hoje) |
+| Criar, editar, inativar Master | só `operador.sh` | ✖ (trava) | ✖ (trava) |
+| Criar, editar, inativar Administrador | ✔ | ✔ (não o próprio perfil nem a própria situação) | ✖ (trava) |
+| Criar, editar, inativar Analista | ✔ | ✔ | ✖ (trava; não muda o próprio perfil) |
+| Usuários dos clientes: ver, criar, editar, inativar, reativar, excluir | ✔ | ✔ | ✔ |
+| Trocar e-mail (com a senha de quem edita) | ✔ (Administrador, Analista e clientes) | ✔ (Administrador, Analista e clientes) | ✔ (só clientes) |
+| Enviar senha temporária | ✔ (Administrador, Analista e clientes) | ✔ (Administrador, Analista e clientes) | ✔ (só clientes) |
+| Entrar na empresa (abrir a empresa no /config: dados, módulos, usuários, integração) | ✔ | ✔ | ✔ (consulta) |
+| Empresas: criar, situação, módulos, Ficha da Receita, trocar CNPJ, cargas e zerar | ✔ | ✔ | ✖ (padrão) |
+| Integração FDV e entrada: ver | ✔ | ✔ | ✔ |
+| Integração: configurar, operar, copiar chave (RN-CORE-42) | ✔ | ✔ | ✖ (padrão) |
+| Notificações: ver | ✔ | ✔ | ✔ |
+| Notificações: publicar e retirar (RN-CORE-49) | ✔ | ✔ | ✖ (padrão) |
+| Auditoria: ver | ✔ | ✔ | ✔ |
+| Perfis: ver e editar a matriz | ✔ | ✖ (trava) | ✖ (trava) |
+
+"✖ (trava)" não muda pela matriz; "✖ (padrão)" o Master pode ligar. "Entrar na empresa" é abrir a empresa no /config, nunca usar o BKO como usuário do cliente: a impersonação continua fora (§1; mudar isso pede ADR nova, decisão **D6**).
+
+**Assuntos e verbos da tela Perfis** (lista fechada do SDK, `MATRIZ_PADRAO_PLATAFORMA`): Empresas, Usuários da plataforma, Usuários dos clientes, Integração, Auditoria, Notificações × ver, criar, editar, inativar. Cada `AcaoPlataforma` do SDK tem exatamente um par (assunto, verbo) em `ASSUNTO_DA_ACAO_PLATAFORMA` (ex.: `plataforma.empresa.trocar_cnpj` → Empresas/editar; `plataforma.cadastros.zerar` → Empresas/inativar; `plataforma.integracao_fdv.operar` → Integração/editar; trocar e-mail e enviar senha temporária → editar, no assunto do alvo). Ação nova sem par não compila (teste do SDK).
+
+### 3. Travas fixas (fora da matriz)
+1. **Master:** tudo, sempre. Nasce, troca a senha, troca o e-mail e é inativado só pelo `operador.sh` (§5). Pela tela ninguém o edita, inativa, troca a senha ou o e-mail, nem envia senha temporária a ele; ele não aparece no seletor de perfil.
+2. **Hierarquia:** ninguém age sobre conta de nível acima do seu (Master 3 > Administrador 2 > Analista 1) nem concede perfil acima do seu. O Administrador age sobre Administrador (mesmo nível), menos sobre si mesmo.
+3. **Usuários da plataforma** (criar, editar, inativar, trocar e-mail e enviar senha temporária a conta da plataforma) nunca para o Analista, mesmo que o Master ligue (decisão **D3**; a recomendação é a trava, pelo literal "nao pode editar nem criar usuarios na plataforma").
+4. Ninguém muda o próprio perfil nem a própria situação; a própria senha, só pela troca com a senha atual (RN-CORE-10); o próprio e-mail fica fora desta versão (decisão **D7**).
+5. Perfis: só o Master vê e edita.
+
+### 4. E-mail editável (PF2)
+- Quem pode: §2 e §3. Na equipe, `PATCH /equipe/:id` aceita `email`; nos clientes, o editar do usuário no /config (`plataforma.usuario.editar`) e no BKO (`core.usuario.gerir`) aceita `email`.
+- **Nova autenticação:** trocar o e-mail exige a senha de quem edita no mesmo pedido (`senha_confirmacao`), no molde da RN-CORE-42 (ADR 0024 §5): a senha errada não conta como falha de login; no máximo 5 tentativas por pessoa a cada 15 min, certas ou erradas (429 com o tempo de espera); a recusa vai à auditoria (`superadmin_confirmar_senha_recusada`, 0105, com o `p_acao` da troca; no BKO, o equivalente do core).
+- Unicidade: RN-CORE-18 nos clientes (409 `email_em_uso`); MXS15 na equipe. Normalizado em minúsculas e sem espaços.
+- **Aviso ao e-mail antigo** (depois da resposta, `agendarEnvioEmail`): "O e-mail de acesso da sua conta Macuxi ERP foi alterado em DD/MM/AAAA às HHhMM (Manaus). Se você não reconhece a mudança, fale com o administrador." Sem o e-mail novo e sem nome. O e-mail novo só recebe mensagem quando houver senha temporária.
+- Não revoga as sessões do alvo (a sessão é do id, não do e-mail). Quem suspeita de invasão usa Inativar, que revoga.
+- **Auditoria sem e-mail em claro (LGPD):** a ação grava `depois = { de_hmac, para_hmac }`, cada um o HMAC-SHA256 do e-mail normalizado com a subchave da finalidade `auditoria-email` (HKDF do `cifra.ts`, chave do servidor, ADR 0024 §2), em hex truncado a 32. O hash puro (SHA-256 sem chave) fica recusado: e-mail se adivinha por dicionário. Com a chave, a Macuxi responde "esta troca foi de/para o e-mail X?" sem guardar o e-mail; sem a chave, o registro não revela nada. A tela da auditoria mostra "E-mail alterado", com quem e quando. A máscara (`a•••@dominio`) é a opção B da decisão **D4**.
+
+### 5. Senha temporária por e-mail (PF3)
+- Botão "Enviar senha temporária" (no "Ações ▾" da linha e no rodapé da janela Editar). Não pede a senha de quem envia: não revela nada e vai ao titular.
+- Gerada pela fonte única `senha-temporaria.ts` (RN-CORE-10, 18 caracteres); grava só o hash argon2id nas colunas da 0048 (`senha_temporaria_hash`, `senha_temporaria_expira_em`), com **24 h** e uso único; um envio novo substitui o anterior (o mesmo campo do Esqueci). Entrar com ela leva à troca obrigatória (RN-CORE-10, `motivo_troca` = temporária) e zera a trava (RN-CORE-15). O "Esqueci a senha" segue com 72 h (decisão **D5**).
+- **Não revoga as sessões nem a senha atual no envio** (decidido aqui): o envio não prova invasão; revogar daria a quem envia (inclusive ao Analista) um jeito de derrubar a sessão de qualquer usuário do cliente e deixaria o titular sem acesso até ler o e-mail. A troca da senha feita com a temporária encerra as outras sessões (RN-CORE-10). Para cortar o acesso, Inativar.
+- **Criar usuário** (equipe e clientes) deixa de devolver a senha provisória: a conta nasce com `deve_trocar_senha`, e o e-mail de boas-vindas leva a temporária de 24 h. As rotas que devolvem senha (`POST /equipe` 201 com a senha, `plataforma.admin.redefinir_senha`, `plataforma.usuario.redefinir_senha` e o redefinir do BKO) mudam de contrato para `{ email_enviado: true }`, sem a senha; o `Cache-Control: no-store` continua. Consumidor único: a apps/web, no mesmo lote da etapa 2 (aviso a todos no recado da etapa 2).
+- **Envio:** pela porta de e-mail da API (`apps/api/src/email/porta.ts`, `agendarEnvioEmail`, 2 tentativas), como o Esqueci; sem fila nova no worker nesta versão. Sem SMTP: decisão **D2**. O log leva só o `envio_id`, nunca o destinatário, a senha ou o texto.
+- **Modelos** (designer-ux, `docs/design/emails/`): "Sua senha temporária" (enviada pela equipe), "Boas-vindas ao Macuxi ERP" e "Seu e-mail de acesso foi alterado". Funções puras no SDK, como a `emailSenhaTemporaria`.
+- **Limites:** por quem envia, 20 envios por hora (429 com o tempo de espera); por alvo, 1 a cada 60 s (evita o duplo clique e a caixa cheia). Nenhum limite trava o Esqueci do titular (pedido de 26/11, 21h21).
+- Auditoria: `.enviar_senha_temporaria` com `{ validade_horas: 24 }`; nunca a senha, o hash ou o e-mail.
+
+### 6. Clientes: ordem dos perfis (RN-CORE-01)
+Ordem do cliente: **administrador (4) > gerente (3) > supervisor (2) > faturista, fiscal, vendedor, administrativo, leitura e analista de implantação (1)** (os níveis 1 a 3 são os da RN-CORE-43). Hoje só o administrador tem `core.usuario.gerir`; a regra "ninguém age sobre quem está acima nem concede perfil acima do seu" fica escrita para o caso de a permissão um dia ir a outro perfil. O administrador age sobre administrador, menos sobre o último ativo (RN-CORE-01). A equipe da plataforma (Master, Administrador, Analista) está acima de todo perfil do cliente, e o cliente nunca vê nem mexe em conta da plataforma (identidades separadas, §1).
+
+### 7. RN propostas (reservadas; texto para o doc 03 depois do "aprovado")
+- **RN-CORE-53** Perfis da plataforma: Master, Administrador e Analista, fixos, sem perfil novo pela tela. O Master nasce só pelo `operador.sh`; ninguém o edita, inativa, troca a senha ou o e-mail pela tela.
+- **RN-CORE-54** Hierarquia: ninguém age sobre conta de nível acima do seu nem concede perfil acima do seu, na plataforma (Master > Administrador > Analista) e no cliente (§6). Ninguém muda o próprio perfil nem a própria situação. O Analista nunca cria, edita, inativa ou envia senha a conta da plataforma.
+- **RN-CORE-55** Matriz editável: o Master edita as permissões de Administrador e Analista na tela Perfis (assunto × verbo, §2), com auditoria (`plataforma.perfil.editar`, `antes` e `depois` só com os pares mudados). As travas da RN-CORE-53 e da RN-CORE-54 ficam fora da matriz. A permissão vigente é lida do banco a cada pedido.
+- **RN-CORE-56** Trocar e-mail: exige a senha de quem edita (5 tentativas a cada 15 min, sem contar como falha de login), respeita a RN-CORE-18, avisa o e-mail antigo sem citar o novo e audita só o HMAC de/para.
+- **RN-CORE-57** Senha temporária enviada pela equipe ou pelo administrador do cliente: só por e-mail ao titular, 24 h, uso único, substitui a anterior, em paralelo à senha atual, sem revogar sessões; leva à troca obrigatória. Limites: 20 por hora por quem envia; 1 a cada 60 s por alvo.
+- **RN-CORE-58** Ninguém vê nem digita a senha de outra pessoa: criar usuário e redefinir passam a enviar a temporária por e-mail; nenhuma resposta da API devolve senha de terceiro. Ficam fora o `operador.sh` (terminal do operador) e os códigos de recuperação do próprio TOTP.
+- **RN-CORE-59** Entrar na empresa: abre a empresa no /config com as permissões do perfil; nunca o BKO como usuário do cliente (sem impersonação).
+
+### 8. O que muda, por camada (etapa 2)
+- **SDK (`packages/platform-sdk`):** `PerfilPlataforma` com `administrador`; rótulos Master, Administrador e Analista; `NIVEL_PERFIL_PLATAFORMA`; `MATRIZ_PADRAO_PLATAFORMA`, `ASSUNTO_DA_ACAO_PLATAFORMA` e o contrato `MatrizPermissoesPlataforma` (Zod); `permiteAcaoPlataforma(perfil, acao, matriz)` passa a receber a matriz vigente (o Master ignora a matriz; as travas da §3 vêm antes dela); `podeAgirSobrePlataforma(ator, alvo, acao)` (função pura, testes citando RN-CORE-53 e 54); `permissoesDoPerfilPlataforma` ganha `plataforma.auditoria`, `plataforma.notificacoes` e `plataforma.perfis` para o menu; ações novas `plataforma.equipe.trocar_email`, `plataforma.equipe.enviar_senha_temporaria`, `plataforma.usuario.trocar_email`, `plataforma.usuario.enviar_senha_temporaria`, `plataforma.perfil.ver` e `plataforma.perfil.editar`; contratos do editar com `email` e `senha_confirmacao`; `CAMINHOS_PERFIS_PLATAFORMA`; os três modelos de e-mail; `hmacEmailAuditoria` (subchave `auditoria-email`).
+- **Banco (migração nova, número a reservar pelo gerente; a maior hoje é a 0108):** CHECK de `perfil` com `administrador`; tabela `plataforma.perfil_permissao` (regra 5, tenant de referência, sem GRANT; `perfil`, `assunto`, `verbo`, `permitido`), semeada com o padrão; a `exigir_superadmin()` (0093) dá lugar a `exigir_permissao_plataforma(assunto, verbo)`, que lê a matriz, e a `exigir_pode_agir(alvo_perfil)`, com a hierarquia (SQLSTATE novo `MXS16` → 403 `HIERARQUIA`); `equipe_criar` sem `p_senha_hash` de senha exibida (grava a temporária) e com a trava do perfil; `equipe_editar` com `p_email` e os HMAC de/para; novas `equipe_enviar_senha_temporaria`, `usuario_enviar_senha_temporaria`, `perfis_ler` e `perfis_editar`; `empresa_usuario_editar` (0078) com o e-mail; `superadmin_sessao_por_token` devolve a matriz vigente (coluna no fim). Todas SECURITY DEFINER, `search_path` fixo, EXECUTE só do `macuxierp_config`, auditoria na mesma transação, nunca e-mail, senha ou hash na auditoria. No `superadmin.mjs` do operador, o `--desativar` recusa o último Master ativo.
+- **API (`apps/api`):** `/v1/plataforma/equipe/*` (editar com e-mail; `POST /equipe/:id/senha-temporaria`), `/v1/plataforma/perfis` (`GET`; `PUT` com Idempotency-Key), a confirmação de senha reaproveitando o limite da RN-CORE-42, o envio pela porta de e-mail, os limites da §5 em memória (como o do IP) e a redação do pino com `senha_confirmacao`.
+- **Core (`modules/core`):** domain `podeAgirSobreUsuarioCliente` (ordem da §6, testes citando RN-CORE-54); BKO e plugin do /config com `email` no editar e `POST .../usuarios/:id/senha-temporaria`; criar e redefinir sem devolver senha; auditoria `core.usuario.email_alterado` (HMAC) e `core.usuario.senha_temporaria_enviada`. O `core.usuario.alterado@1` não muda (o evento não leva e-mail).
+- **Web (`apps/web`):** Usuários (lista e janelas Editar e "+ Novo", sem Master no seletor; "Enviar senha temporária"; confirmação de senha ao trocar o e-mail), Perfis (só o Master: lista e janela da matriz) e Usuários do BKO com e-mail e senha temporária; regras 11 e 12; prints em 1366 e 1920 px.
+
+### 9. Decisões do Alexandre (opções curtas; recomendação em negrito)
+- **D1 — contas `superadmin` de hoje:** **A) as criadas pelo operador ficam Master; as da tela viram Administrador** · B) todas ficam Master.
+- **D2 — sem SMTP (homologação, ou produção sem os PROD_SMTP_*):** **A) criar segue e a conta fica "Aguardando e-mail" até o envio; "Enviar senha temporária" fica desabilitado, com aviso** · B) volta a exibir a senha uma vez (quebra "ninguém vê a senha do outro").
+- **D3 — Analista e usuários da plataforma:** **A) trava fixa, nem o Master liga** · B) o Master pode ligar pela matriz (só sobre Analistas).
+- **D4 — "de/para" do e-mail na auditoria:** **A) só HMAC (nada legível)** · B) HMAC e a máscara `a•••@dominio`.
+- **D5 — validade da temporária:** **A) 24 h no envio pela equipe e 72 h no Esqueci (como hoje)** · B) 24 h nos dois.
+- **D6 — "entra nas empresas":** **A) abrir a empresa no /config (sem impersonação)** · B) entrar no BKO do cliente (ADR nova, auditoria por ação, fora desta versão).
+- **D7 — o próprio e-mail:** **A) só outra pessoa com permissão troca (fora do "Meu perfil" nesta versão)** · B) o "Meu perfil" troca o próprio, com a senha e a confirmação no e-mail novo.
+
+### 10. FDV (o que copiar; nenhum agente do ERP altera o `aloirr/macuxifdv`)
+O FDV copia a regra, não o código: os três perfis da plataforma, com as travas da §3 e a matriz editável só pelo Master; e-mail editável com nova autenticação, aviso ao e-mail antigo e auditoria por HMAC; senha temporária por e-mail (24 h, uso único, sem revogar no envio); nenhuma resposta devolve senha de terceiro; a ordem dos perfis do cliente do FDV no lugar da §6; e as mesmas decisões D1 a D7. O gerente leva ao Alexandre como tarefa do FDV, com as RN equivalentes numeradas lá.
+
+### 11. Quem faz o quê (etapa 2, depois do "aprovado"; previsão = tempo do dono + 15%)
+Ordem: E2 → E3 (API e core em paralelo) → E4 (telas; começa com os contratos do E3) → E5.
+
+| Etapa | Dono | Entrega | Pronto quando | Previsão |
+|---|---|---|---|---|
+| E1 | engenheiro-software | esta emenda | "aprovado" e merge | feita |
+| E1b | designer-ux | textos dos três e-mails e das janelas | modelos em `docs/design/emails/` | 30 min + 15% = 35 min |
+| E2 | banco-dados | a migração da §8 (perfil, `perfil_permissao`, funções novas e alteradas, MXS16, operador) e `db/testes/*.db.test.ts`: Master intocável pela tela, hierarquia, trava do Analista, matriz lida a cada chamada, auditoria sem e-mail | testes de banco verdes com `MACUXI_PG_EXIGIR=1` | 150 min + 15% = 173 min |
+| E3 | engenheiro-software | SDK e API da §8, modelos de e-mail no SDK, `superadmin.mjs` | unitários e de banco da API verdes | 180 min + 15% = 207 min |
+| E3 | modulo-core | domain da §6 (RN-CORE-54), usuários dos clientes no BKO e no /config com e-mail e temporária, criar e redefinir sem senha | testes do core verdes | 150 min + 15% = 173 min |
+| E4 | engenheiro-apps | telas da §8 (Usuários, Perfis, BKO) | prints em 1366 e 1920 px validados pelo `design-de-marca` | 180 min + 15% = 207 min |
+| E5 | testes, corretor-redundancias e engenheiro-software | `tests/`: matriz × perfil, Master fora da tela, senha nunca em resposta ou log, limites, aviso ao e-mail antigo; corretor; revisão | suíte verde; revisão sem 🔴 | (90 + 30 + 30) min + 15% = 173 min |
+
+Caminho crítico: E2 173 + E3 207 + E4 207 (sobrepõe uns 60 min ao E3) + E5 173 ≈ 700 min (cerca de 11h40).
