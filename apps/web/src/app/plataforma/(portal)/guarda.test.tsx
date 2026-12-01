@@ -10,6 +10,8 @@ vi.mock('next/navigation', () => ({
     throw new Error(`REDIRECT ${d}`);
   },
 }));
+const bko = vi.hoisted(() => ({ eu: { usuario: { email: 'a@macuxi.com' }, acesso_config: true } as Record<string, unknown> }));
+vi.mock('@/lib/sessao', () => ({ contexto: async () => ({ eu: bko.eu }), temSessaoBko: async () => Boolean(estado.jar.mx_refresh) }));
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: async () => {
     if (estado.falha) throw estado.falha;
@@ -30,6 +32,7 @@ beforeEach(() => {
   estado.jar = {};
   estado.eu = EU;
   estado.falha = undefined;
+  bko.eu = { usuario: { email: 'a@macuxi.com' }, acesso_config: true };
 });
 
 describe('guarda do grupo /config (layout)', () => {
@@ -39,6 +42,30 @@ describe('guarda do grupo /config (layout)', () => {
   it('token recusado pela API (401): limpa o cookie pela rota de encerramento', async () => {
     estado.jar = { mx_config: 'velho' };
     estado.falha = new ConfigNaoAutenticado();
+    await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
+  });
+  it('token do portal vencido com a sessão do BKO viva: a casca abre com o aviso "Entrar de novo" (POST), sem redirecionar (T-0159)', async () => {
+    estado.jar = { mx_config: 'velho', mx_refresh: 'r' };
+    estado.falha = new ConfigNaoAutenticado();
+    const el = (await abrir()) as { type: unknown; props: { children: { type: { name: string } } } };
+    expect(el.props.children.type.name).toBe('SessaoVencida');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { VisaoSessaoVencida } = await import('./sessao-vencida');
+    const h = renderToStaticMarkup(<VisaoSessaoVencida acao={() => undefined} />);
+    expect(h).toContain('Entrar de novo');
+    expect(h).toContain('type="submit"');
+    expect(h).toContain('name="destino" value="empresas"');
+  });
+  it('e-mail do portal diferente do da sessão do BKO (normalizado): encerra o portal (§2-A.1 do ADR 0012)', async () => {
+    estado.jar = { mx_config: 'tok' };
+    estado.eu = { ...EU, superadmin: { ...EU.superadmin, email: 'outra@macuxi.com' } };
+    await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
+    estado.eu = { ...EU, superadmin: { ...EU.superadmin, email: ' A@Macuxi.com ' } };
+    await expect(abrir()).resolves.toBeTruthy();
+  });
+  it('usuário do BKO sem acesso_config: encerra o portal (vale a permissão mais restrita)', async () => {
+    estado.jar = { mx_config: 'tok' };
+    bko.eu = { usuario: { email: 'a@macuxi.com' } };
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
   it('senha provisória do operador ainda não trocada: só a tela de troca', async () => {

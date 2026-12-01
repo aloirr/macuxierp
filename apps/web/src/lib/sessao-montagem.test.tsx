@@ -20,7 +20,7 @@ describe('T-0141: onde o aviso e a mensagem entram', () => {
   });
   it('AvisoSessao montado no shell do BKO e no layout do /config', () => {
     expect(fonte('../app/(shell)/casca.tsx')).toContain('<AvisoSessao app="bko" />');
-    expect(fonte('../app/plataforma/layout.tsx')).toContain('<AvisoSessao app="config" />');
+    expect(fonte('../app/plataforma/(portal)/layout.tsx')).toContain('<AvisoSessao app="config" />'); // T-0159: dentro da casca única
   });
   it('a página "/" lê ?aviso= (e a tela de login não lê searchParams)', () => {
     expect(fonte('../app/page.tsx')).toContain('mensagemDoAvisoSessao((await searchParams)?.aviso)');

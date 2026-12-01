@@ -28,8 +28,9 @@ describe('C1 (45 A): ação "Configuração" do menu', () => {
   });
   it.each([
     ['empresas', '/plataforma'],
-    ['integracoes', '/plataforma/integracoes/fdv'],
-    ['equipe', '/plataforma/acesso'],
+    ['integracao', '/plataforma/integracoes/fdv'],
+    ['notificacoes', '/plataforma/notificacoes'],
+    ['usuarios', '/plataforma/acesso'],
     ['auditoria', '/plataforma/acesso/auditoria'],
   ])('destino "%s" (lista fechada) vai a %s', async (chave, rota) => {
     m.r = { tipo: 'ok', token: 'tk1', expira_em: new Date(Date.now() + 3_600_000).toISOString() };

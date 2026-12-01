@@ -22,48 +22,65 @@ async function paginaTopo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiai
   ctx.valor = { eu, filial };
   return renderToStaticMarkup(await Casca({ children: null }));
 }
-/** A linha da empresa dentro do botão do perfil (o nome da empresa saiu do meio do topo, T-0149). */
-async function empresaDoPerfil(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
-  return /<span class="empresa"[^>]*>.*?<\/span>/.exec(await paginaTopo(eu, filial))?.[0] ?? '';
+/** A linha da empresa vive só no logo do menu/gaveta (T-0159, S4); o avatar do cabeçalho não a repete. */
+async function empresaDoLogo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
+  ctx.valor = { eu, filial };
+  const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
+  const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+  const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
+  return /<span class="logo-empresa">.*?<\/span>/.exec(renderToStaticMarkup(nav!.props.topo!))?.[0] ?? '';
 }
 
 // 30/11/2026 14:47 em Manaus (UTC-4) = 18:47 UTC; só o Date é falso, para o await da Casca seguir normal.
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-30T18:47:10Z')); });
 afterAll(() => { vi.useRealTimers(); });
 
-describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
+describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => {
   it('empresa = filial mostra um nome só', async () => {
     const f = { ...EU_FALSO.filiais[0]!, nome: EU_FALSO.empresa.razao_social };
-    const h = await empresaDoPerfil(EU_FALSO, f);
+    const h = await empresaDoLogo(EU_FALSO, f);
     expect(h).toContain('>Empresa de Demonstração Ltda</span>');
     expect(h).not.toContain('·');
   });
   it('nomes diferentes mostram os dois', async () => {
-    const h = await empresaDoPerfil(EU_FALSO, EU_FALSO.filiais[0]!);
+    const h = await empresaDoLogo(EU_FALSO, EU_FALSO.filiais[0]!);
     expect(h).toContain('>Empresa de Demonstração Ltda · Matriz Manaus</span>');
   });
   it('MEI longo (> 60 caracteres, com acento): um nome, title completo e reticências no CSS', async () => {
     expect(RAZAO_MEI_FALSA.length).toBeGreaterThan(60);
-    const h = await empresaDoPerfil(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
-    expect(h).toBe(`<span class="empresa" title="${RAZAO_MEI_FALSA}">${RAZAO_MEI_FALSA}</span>`);
+    const h = await empresaDoLogo(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
+    expect(h).toBe(`<span class="logo-empresa">${RAZAO_MEI_FALSA}</span>`);
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
-    expect(css).toMatch(/\.menu-usuario \.identidade > span \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.logo-empresa \{[^}]*text-overflow: ellipsis/);
     expect(css).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
-  it('o meio do topo não repete o nome da empresa: traz a data e a hora e a trilha', async () => {
+  it('o meio do topo não repete o nome da empresa: traz só a data e a hora; a trilha desceu para o conteúdo (T-0159, S4)', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
     expect(h).not.toContain('nome-topo');
     const meio = /<div class="topo-contexto">.*?<\/div>/.exec(h)?.[0] ?? '';
     expect(meio).not.toContain('Empresa de Demonstração');
     expect(meio).toContain('Segunda, 30 de novembro de 2026 - 14:47');
     expect(meio).toContain('Seg., 30 nov. 2026 - 14:47');
-    expect(meio).toContain('<nav class="trilha-tela" aria-label="Você está em">');
-    expect(meio).toContain('<span aria-current="page">Início</span>');
+    expect(meio).not.toContain('trilha-tela');
+    expect(/<main id="conteudo"[^>]*>(?:<nav class="trilha-tela" aria-label="Você está em">)/.test(h)).toBe(true);
+    expect(h).toContain('<span aria-current="page">Início</span>');
   });
-  it('o perfil leva nome, empresa e função, sem e-mail', async () => {
+  it('o selo "Plataforma" só aparece nas telas do portal, na mesma casca e sem trocar a cor do cabeçalho (T-0159)', async () => {
+    ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
+    const bko = renderToStaticMarkup(await Casca({ children: null }));
+    expect(bko).not.toContain('>Plataforma<');
+    const portal = renderToStaticMarkup(await (Casca as unknown as (p: { children: null; portal: { nome: string; filtro: object } }) => Promise<React.ReactElement>)({ children: null, portal: { nome: 'Operadora', filtro: {} } }));
+    expect(portal).toContain('>Plataforma<');
+    expect(portal).toContain('class="topo topo-bko mx-fundo-escuro"'); // a mesma barra do BKO
+    expect(portal).toContain('casca-plataforma');
+    expect(portal).toContain('Operadora');
+    expect(portal).not.toContain('aria-label="Ir para o Início"'); // o cabeçalho não tem logo (T-0159, S4): o logo mora no topo do menu/gaveta
+  });
+  it('o perfil leva nome e função, sem empresa (ela está sob o logo) e sem e-mail', async () => {
     const h = await paginaTopo(EU_FALSO, EU_FALSO.filiais[0]!);
-    expect(h).toMatch(/<span class="nome">Usuária de demonstração<\/span><span class="empresa"[^>]*>Empresa de Demonstração Ltda · Matriz Manaus<\/span><span class="detalhe">Administrador<\/span>/);
+    expect(h).toMatch(/<span class="nome">Usuária de demonstração<\/span><span class="detalhe">Administrador<\/span>/);
+    expect(h).not.toContain('class="empresa"');
     expect(h).not.toContain('@');
   });
   it('a hora segue o fuso do tenant', async () => {
@@ -73,6 +90,28 @@ describe('topo do BKO (A0, T-0149): a empresa mora na linha do perfil', () => {
   it('comparação: aparada, espaços colapsados e sem caixa; acento diferente conta como outro nome', () => {
     expect(nomeDoTopo('  Açaí   Ltda ', 'açaí ltda')).toBe('Açaí Ltda');
     expect(nomeDoTopo('Acai Ltda', 'Açaí Ltda')).toBe('Acai Ltda · Açaí Ltda');
+  });
+});
+
+describe('celular 390 (S4): logo e empresa no topo da gaveta, nunca na barra', () => {
+  it('o NavLateral recebe o logo com a linha da empresa; a barra tem só Menu, selo e avatar', async () => {
+    ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
+    const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
+    const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+    const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
+    const gaveta = renderToStaticMarkup(nav!.props.topo!);
+    expect(gaveta).toContain('aria-label="Ir para o Início"');
+    expect(gaveta).toContain('class="logo-empresa"');
+    expect(gaveta).toContain('Empresa de Demonstração Ltda');
+    const barra = /<header.*?<\/header>/.exec(renderToStaticMarkup(await Casca({ children: null })))?.[0] ?? '';
+    expect(barra).not.toContain('logo-inicio');
+    expect(barra).not.toContain('logo-celular');
+  });
+  it('o CSS do celular não esconde o logo da gaveta nem mantém o logo da barra', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
+    expect(css).not.toContain('logo-celular');
+    expect(css).not.toMatch(/\.lateral a\.logo-inicio \{ display: none/);
   });
 });
 

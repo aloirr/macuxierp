@@ -13,7 +13,7 @@ import { lugarDaEmpresa, textoCriadaEm } from '@/lib/config/empresa';
 import { MANIFESTOS } from '@/lib/manifestos';
 import { FormularioEmpresa } from './empresas/nova/formulario';
 import { ListaEmpresas } from './lista-empresas';
-import { TopoPlataforma } from './topo-plataforma';
+import { AcessoIndisponivel } from './acesso-indisponivel';
 import { PainelEmpresa } from './empresas/[id]/painel';
 
 const base = { tem_fdv: false, fuso: 'America/Manaus', created_at: '2026-11-23T12:00:00.000Z', updated_at: '2026-11-23T12:00:00.000Z' };
@@ -65,18 +65,17 @@ describe('lista de empresas', () => {
   });
 });
 
-describe('topo do portal: sem menu de tenant', () => {
-  const h = renderToStaticMarkup(<TopoPlataforma nome="Operadora" />);
-  it('só o selo Plataforma e Sair, sem o link "Empresas" (RD-2360)', () => {
-    expect(h).toContain('Plataforma');
-    expect(h).not.toContain('Empresas');
-    expect(h).toContain('Sair');
-    expect(h).toContain('mx-fundo-escuro');
+describe('portal na casca única (T-0159)', () => {
+  const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
+  const layout = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
+  it('o layout do portal compõe a casca do BKO e mantém a guarda; NavConfig e TopoPlataforma saíram', () => {
+    expect(layout).toContain('<Casca portal=');
+    expect(layout).toMatch(/exigirTokenConfig[\s\S]*euPlataforma/);
+    expect(layout).not.toMatch(/NavConfig|TopoPlataforma/);
   });
-  it('nenhum módulo, filial, perfil nem NavLateral', () => {
-    for (const t of ['Cadastros', 'Pedidos', 'Faturamento', 'Fiscal', 'Filial', 'filial', 'Licenças', 'lateral']) expect(h).not.toContain(t);
-    const layout = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
-    expect(layout).not.toMatch(/montarMenu|NavLateral|contexto\(\)|COOKIE_ACESSO/);
+  it('o selo "Plataforma" só aparece no portal (sem trocar a cor do cabeçalho)', () => {
+    expect(casca).toContain('{portal && <SeloPlataforma />}');
+    expect(casca).not.toContain('topo-plataforma');
   });
 });
 
@@ -172,15 +171,15 @@ describe('empresa: Ficha com o CNPJ (docs/design/telas-horizontais §3)', () => 
 
 describe('CSS do portal: reaproveita .conteudo e .topo (1024 px e tela pequena)', () => {
   const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
-  const layout = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
+  const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
   it('o conteúdo usa .conteudo, que já tem os @media de 801 a 1100 px e de até 800 px', () => {
-    expect(layout).toContain('className="conteudo"');
+    expect(casca).toContain('className="conteudo"');
     expect(css).not.toContain('conteudo-plataforma');
     expect(css).toMatch(/@media \(min-width: 801px\) and \(max-width: 1100px\)[^\n]*\.conteudo \{ padding: 24px; \}/);
     expect(css).toMatch(/@media \(max-width: 800px\)[^\n]*\.conteudo \{ padding: 16px; \}/);
   });
   it('o topo é .topo com .topo-plataforma só trocando o fundo grafite e a cor dos links', () => {
-    expect(renderToStaticMarkup(<TopoPlataforma nome="Operadora" />)).toContain('class="topo topo-plataforma mx-fundo-escuro"');
+    expect(renderToStaticMarkup(<AcessoIndisponivel />)).toContain('class="topo topo-plataforma mx-fundo-escuro"'); // a tela fora da casca
     const regras = css.split('\n').filter((l) => l.startsWith('.topo-plataforma'));
     expect(regras.join('\n')).toMatch(/background: var\(--mx-cor-grafite\)/);
     expect(regras.join('\n')).not.toMatch(/display: flex|padding:/);
