@@ -35,7 +35,7 @@ Ordem dos grupos, de cima para baixo:
    - Empresas
    - Diagnósticos
    - Frases da carga
-   - Equipe Macuxi
+   - Usuários (ver `menu-padrao.md`: Plataforma de um nível só)
 
 Itens de negócio (Cadastros, Vendas, Faturamento) aparecem conforme a **licença do módulo** e a permissão do perfil; Empresa, Parâmetros e Acesso aparecem conforme a permissão (parâmetros e acesso, do administrador; cada seção de Parâmetros também depende da licença do módulo dono, e a seção sem licença fica bloqueada com a faixa "Módulo ... não licenciado · Fale com a Macuxi").
 
@@ -43,7 +43,7 @@ Itens de negócio (Cadastros, Vendas, Faturamento) aparecem conforme a **licenç
 - **Acordeão**: só o grupo da tela atual fica aberto; os demais fecham. Seta › no grupo fechado e ⌄ no aberto; o botão do cabeçalho ocupa a linha inteira (alvo de 44 px no celular).
 - **Visual igual ao shell** (`apps/web/src/app/globals.css`): títulos de grupo em caixa-alta, `solClaro`, `--mx-tamanho-rotulo-menu` e `--mx-peso-rotulo-pequeno`; item ativo em pílula `grafite-menu` com barra laranja de 4 px à esquerda e `aria-current="page"`; hover em `grafite-menu`; divisória única entre seções. Nenhuma cor nova; só os tokens do `packages/ui`.
 - **Topo**: o topo normal segue o do shell. Para o **time Macuxi**, o topo vira **grafite** com o selo **"Plataforma"** e o **seletor de empresa** (só o nome e ▾, com a busca "Buscar empresa…"). O cliente comum nunca vê o seletor nem o selo.
-- **Plataforma** (grupo no fim do menu, só para o time): **Empresas** (a lista de clientes, com a coluna Slug), **Diagnósticos**, **Frases da carga** e **Equipe Macuxi** (a equipe que antes era o Acesso do `/config`).
+- **Plataforma** (grupo no fim do menu, só para o time): **Empresas** (a lista de clientes, com a coluna Slug), **Diagnósticos**, **Frases da carga** e **Usuários** (a equipe, que antes era o Acesso do `/config`; sem nível "Equipe Macuxi").
 - **Com uma empresa escolhida, o time Macuxi vê só Empresa e Acesso**, sem dado de negócio (`portal-config.md`): Licenças editável só para a Plataforma (caixas de módulo e Salvar na barra do rodapé); Acesso mostra só o estado do 1º administrador e "Redefinir senha".
 - **Menu no celular (390 px)**: o menu abre numa gaveta sob o topo de 52 px; itens de 44 px.
 - Botões embaixo e juntos (regra 12 do CLAUDE.md): cada tela traz as ações na barra do rodapé; fora dela só a busca e os links de linha.
@@ -63,7 +63,7 @@ O FDV adota o mesmo menu: os itens de **negócio** do FDV vêm primeiro (Início
 | Equipe e carteira | Acesso › Usuários (perfil, superior e aba Carteira) **+** Parâmetros › Carteira |
 | Fuso, série e número da NF-e, ambiente fiscal, registros por lote e cadastros enviados | Parâmetros (seções abaixo; cadastros enviados: coluna "Enviar" do Conector) |
 | grupo **Integrações** e portal `/config` | **saem** (o `/config` fica só para o time, como Plataforma) |
-| `/config` › empresas, equipe, diagnósticos, frases da carga | Plataforma › Empresas, Equipe Macuxi, Diagnósticos, Frases da carga |
+| `/config` › empresas, equipe, diagnósticos, frases da carga | Plataforma › Empresas, Usuários, Diagnósticos, Frases da carga |
 
 ## Empresa › Integração: abas API e Conector (N1 a)
 Duas abas com a mesma estrutura, nos dois produtos: **ficha simples** em cima e **tabela por cadastro** embaixo. Telas 4 e 5 da simulação.

@@ -49,7 +49,7 @@ Formato: **janela** = Editar e + Novo abrem a janela (regra 7); **página** = fi
 | Usuários (BKO) | `/core/usuarios` (Acesso › Usuários) | janela grande, abas Dados cadastrais · Carteira | **sim** (como na tela 6 da simulação aprovada; a regra de 30/11 ~10h50 dizia "não", a confirmar com o modulo-core) | pessoa: e-mail único e perfil próprios; Duplicar nasce sem e-mail e sem senha; menu: Redefinir senha, Bloquear, Excluir (RN-CORE-17); inclui os vendedores (usuários sem acesso, N3) |
 | Regras fiscais | `/fiscal/regras-fiscais` | janela, conforme os grupos | **sim (proposta ao modulo-fiscal)** | tributo muda por vigência: copiar e ajustar vigência, alíquota e fonte é o uso real; a cópia pede fonte e vigência (RN-FIS-04). Excluir de regra já aplicada em nota vira "Encerrar vigência"; nota autorizada nunca muda (regra 7 do CLAUDE.md) |
 | Empresas (Plataforma) | Plataforma › Empresas | janela | **não** | é o cliente (tenant): CNPJ, licença e dados próprios; copiar misturaria dados entre clientes (LGPD). Também **sem Excluir**: empresa nunca se apaga (guarda fiscal de 5 anos); o destrutivo é Suspender. Menu: Suspender/Reativar, Redefinir senha do administrador |
-| Equipe Macuxi (Plataforma) | Plataforma › Equipe Macuxi | janela | **não** | equipe da Macuxi é pessoa. Menu: Inativar/Reativar; Excluir só sem acesso registrado, senão Inativar (a confirmar com o modulo-core). Consulta de equipe não vê coluna nem botão |
+| Usuários (Plataforma) | Plataforma › Usuários | janela | **não** | equipe da Macuxi é pessoa. Menu: Inativar/Reativar; Excluir só sem acesso registrado, senão Inativar (a confirmar com o modulo-core). Consulta de equipe não vê coluna nem botão |
 | **Equipe e carteira** | `/cadastros/equipe` | **deixa de existir** | n/a | o vendedor é usuário (Acesso › Usuários, N3); a carteira edita-se na aba Carteira do usuário e em Parâmetros › Carteira (N7); em Parâmetros › Carteira o "Transferir" reaproveita a janela média |
 | Pedidos, Notas fiscais, Rejeições, Títulos a receber | `/pedido/pedidos`, `/faturamento/...`, `/fiscal/...` | **página** (documentos) | n/a | não são cadastro; seguem as regras 1 a 3 na lista |
 | Dados cadastrais da empresa, Licenças, Integração, Parâmetros e páginas de seção | Empresa › ..., Parâmetros › ... | **página** (configuração) | n/a | não são lista de cadastro; botões embaixo e juntos (regra 12 do CLAUDE.md) |
@@ -78,7 +78,7 @@ Levantamento pelos descritores (`modules/*/web/paginas.ts`, `apps/web/src/lib/te
 - **Formulário**: o `formulario-generico` renderiza dentro da janela e lê `?de=:id` para pré-preencher, limpando os campos únicos.
 - **Janela e abas**: componente de janela (modal com foco preso, Esc, rodapé fixo, tela cheia no celular) e as abas (`abas.md`) ficam no `packages/ui` (designer-ux), com os tokens da regra 8.
 - **Roteamento**: `?editar=<id>`, `?novo=1`, entrada no histórico e devolução do foco ficam no shell (engenheiro-apps).
-- **Plataforma**: as listas de Empresas e de Equipe Macuxi (antes `lista-empresas.tsx` e `lista-equipe.tsx`, `TabelaDensa` + `MenuAcoes` direto) ganham o `principal: Editar` e "+ Novo".
+- **Plataforma**: as listas de Empresas e de Usuários (antes `lista-empresas.tsx` e `lista-equipe.tsx`, `TabelaDensa` + `MenuAcoes` direto) ganham o `principal: Editar` e "+ Novo".
 - **Texto**: `novo.rotulo` passa a "+ Novo" em todos os descritores.
 
 ## Para virar tarefa
