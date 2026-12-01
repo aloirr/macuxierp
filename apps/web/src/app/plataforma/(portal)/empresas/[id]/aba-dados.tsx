@@ -7,7 +7,8 @@ import { ConfirmarComFrase } from '@/components/confirmar-com-frase';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { salvarCsv } from '@/lib/baixar-csv';
 import { acoesDaCarga, menuDaLinha } from '@/lib/config/integracao-fdv';
-import { ultimoLoteDoCadastro } from '@/lib/config/ligacoes';
+import { cargaDaLinhaEntrada, lotesDoCadastro } from '@/lib/config/ligacoes';
+import { LogEntrada } from './log-cadastro';
 import { AUSENTE } from '@/lib/config/empresa';
 import {
   AVISO_LIMITE_FDV, ROTULO_MODO, TEXTO_SUBSTITUIR, caixasDaConferencia, conferirArquivoEscolhido, enderecoModelo, linhasCargas, pedirConferencia, pedirErros, pedirGravacao,
@@ -29,20 +30,29 @@ import {
  */
 
 export const LEGENDA_RECEBIDOS = 'Cadastros recebidos';
+const TITULO_BLOCO = 'Cadastros';
 
 /** 401 e a troca de senha pendente levam a outra página; o resto volta como texto. */
 function seguir(r: Retorno<unknown>): void {
   if (!r.ok && r.redirecionar) window.location.assign(r.redirecionar);
 }
 
+/** O selo da linha acompanha a carga mais recente: se ela é um lote da API, vale o lote (sem erro = Carregado; com erro = "N com erro"). */
+function chipDaLinha(l: LinhaCarga, c: ReturnType<typeof cargaDaLinhaEntrada> | undefined): LinhaCarga['chip'] {
+  if (!c?.doLote) return l.chip;
+  return c.comErro ? { tom: 'aviso', texto: `${c.comErro} com erro` } : { tom: 'sucesso', texto: 'Carregado' };
+}
+
 export function AbaDados({ empresaId, dados, fuso, entrada = null }: { empresaId: string; dados: SituacaoCargasPlataforma | null; fuso: string; entrada?: PortalEntradaLeitura | null }) {
   const router = useRouter();
   const [importar, setImportar] = useState<CadastroCargaPortal | null>(null);
+  const [log, setLog] = useState<LinhaCarga | null>(null);
   // 36 A: o retorno das ações do menu "Ações" (Importar) fica logo abaixo da tabela, não no topo.
   const [resultado, chaveResultado, mostrar] = useResultado();
   const linhas = linhasCargas(dados, fuso);
-  // O último lote de cada cadastro, calculado uma vez por linha (RD-1118).
-  const lotes = new Map(linhas.map((l) => [l.cadastro, ultimoLoteDoCadastro(entrada?.lotes ?? [], l.cadastro)] as const));
+  // Os lotes de cada cadastro (do mais novo ao mais antigo), calculados uma vez por linha (RD-1118): o 1º dá as colunas, todos vão ao log.
+  const lotes = new Map(linhas.map((l) => [l.cadastro, lotesDoCadastro(entrada?.lotes ?? [], l.cadastro)] as const));
+  const carga = new Map(linhas.map((l) => [l.cadastro, cargaDaLinhaEntrada(l, lotes.get(l.cadastro)?.[0] ?? null, fuso)] as const));
 
   if (!dados) {
     return (
@@ -52,25 +62,29 @@ export function AbaDados({ empresaId, dados, fuso, entrada = null }: { empresaId
       </>
     );
   }
+  // T-0161 (regra T-0157): uma coluna por campo; no celular o Cadastro fica fixo e o resto rola (CSS `.tabela-dados`).
   const colunas: ColunaTabela<LinhaCarga>[] = [
-    // #840: em tela estreita a última carga sobe para sob o nome e a coluna dela some (só um dos dois aparece, por CSS).
-    { id: 'cadastro', titulo: 'Cadastro', largura: '50%', celula: (l) => <>{l.rotulo}{l.ultima && <span className="carga-sob-nome">Última carga: {l.ultima}</span>}</> },
-    { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => <Chip tom={l.chip.tom}>{l.chip.texto}</Chip> },
-    { id: 'ultima', titulo: 'Última carga', tipo: 'data', celula: (l) => l.ultima ?? AUSENTE },
-    // "Com erro" é do último lote recebido pela ligação do sistema do cliente (a tabela "Lotes recebidos" saiu, RD-1103); sem lote, vem da própria carga, a mesma do selo. O total de registros fica só na "Última carga" (RD-2422, T-0137).
-    { id: 'comErro', titulo: 'Com erro', tipo: 'numero', celula: (l) => lotes.get(l.cadastro)?.com_erro ?? l.erros ?? '—' },
+    { id: 'cadastro', titulo: 'Cadastro', celula: (l) => l.rotulo },
+    { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => { const c = chipDaLinha(l, carga.get(l.cadastro)); return <Chip tom={c.tom}>{c.texto}</Chip>; } },
+    { id: 'ultima', titulo: 'Última carga', tipo: 'data', celula: (l) => carga.get(l.cadastro)?.ultima ?? AUSENTE },
+    { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => carga.get(l.cadastro)?.registros ?? AUSENTE },
+    { id: 'comErro', titulo: 'Com erro', tipo: 'numero', celula: (l) => carga.get(l.cadastro)?.comErro ?? AUSENTE },
     { id: 'acoes', titulo: 'Ações', largura: '1%', celula: (l) => {
-      // Um botão "Ações" só (T-0099, regra 12): Importar e o Modelo (baixa o CSV) ficam no menu.
-      const fazer: Record<string, () => void> = { importar: () => setImportar(l.cadastro), modelo: () => window.location.assign(enderecoModelo(empresaId, l.cadastro)) };
+      // Um botão "Ações" só (T-0099, regra 12): "Visualizar log" primeiro (T-0161), depois Importar e o Modelo (baixa o CSV).
+      const fazer: Record<string, () => void> = { log: () => setLog(l), importar: () => setImportar(l.cadastro), modelo: () => window.location.assign(enderecoModelo(empresaId, l.cadastro)) };
       return <MenuAcoes rotuloLinha={l.rotulo} {...menuDaLinha(acoesDaCarga(), fazer)} />;
     } },
   ];
   return (
-    <div className="dados-entrada">
-      <div className="tabela-rolavel com-sinal-rolagem tabela-dados legenda-so-leitor">
-        <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.cadastro} textoVazio="Nenhum cadastro." legenda={LEGENDA_RECEBIDOS} />
+    <section className="bloco cadastros-entrada" aria-labelledby="h-cadastros-entrada">
+      <h2 id="h-cadastros-entrada">{TITULO_BLOCO}</h2>
+      <div className="cartao-ligacao dados-entrada">
+        <div className="tabela-rolavel com-sinal-rolagem tabela-dados legenda-so-leitor">
+          <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.cadastro} textoVazio="Nenhum cadastro." legenda={LEGENDA_RECEBIDOS} />
+        </div>
+        <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       </div>
-      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
+      {log && <LogEntrada empresaId={empresaId} lotes={lotes.get(log.cadastro) ?? []} rotulo={log.rotulo} fuso={fuso} aoFechar={() => setLog(null)} />}
       {importar && (
         <ImportarCarga
           empresaId={empresaId}
@@ -83,7 +97,7 @@ export function AbaDados({ empresaId, dados, fuso, entrada = null }: { empresaId
           }}
         />
       )}
-    </div>
+    </section>
   );
 }
 

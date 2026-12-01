@@ -14,20 +14,22 @@ const entrada = PortalEntradaLeitura.parse({ credenciais: [{ conector_id: 'erp-c
 const render = () => renderToStaticMarkup(<AbaIntegracao empresaId={ID} fuso="America/Manaus" entrada={entrada} cargas={situacoes({ filial: { situacao: 'carregado', quantidade: 1 } })} />);
 
 describe('T-0140: aba Integrações da ficha só com "Sistema do cliente → ERP"', () => {
-  it('uma ligação, com a ficha, os cadastros recebidos e os envios do sistema do cliente; nada do FDV', () => {
+  it('T-0161: dois blocos, "Chave da API e status" e "Cadastros"; sem a tabela de envios separada; nada do FDV', () => {
     const h = render();
     expect(h.match(/<section class="bloco ligacao"/g)).toHaveLength(1);
     expect(h).toContain('id="h-ligacao-entrada"');
-    for (const legenda of ['Cadastros recebidos', 'Envios do sistema do cliente ao ERP']) expect(h).toMatch(new RegExp(`<caption[^>]*>${legenda}</caption>`));
-    for (const fora of ['h-ligacao-saida', 'Cadastros enviados', 'Chave da API e status', 'h-cadastros-fdv', 'Visualizar log', 'Envios ao Macuxi FDV', 'Testar conexão', 'Zerar pedidos', 'Registros por lote']) expect(h).not.toContain(fora);
+    expect(h).toContain('>Chave da API e status</h2>');
+    expect(h).toContain('id="h-cadastros-entrada"');
+    expect(h.indexOf('id="h-ligacao-entrada"')).toBeLessThan(h.indexOf('id="h-cadastros-entrada"'));
+    expect(h).toMatch(/<caption[^>]*>Cadastros recebidos<\/caption>/);
+    for (const fora of ['Envios do sistema do cliente ao ERP', 'h-envios-recentes', 'h-ligacao-saida', 'Cadastros enviados', 'h-cadastros-fdv', 'Envios ao Macuxi FDV', 'Testar conexão', 'Zerar pedidos', 'Registros por lote']) expect(h).not.toContain(fora);
   });
-  it('uma barra no cartão (Trocar chave e, à direita, Revogar chave) e um Atualizar na barra do bloco de envios', () => {
+  it('uma barra só, no rodapé do bloco da chave (Trocar chave e, à direita, Revogar chave); sem Atualizar solto', () => {
     const h = render();
-    const lig = h.slice(h.indexOf('id="h-ligacao-entrada"'), h.indexOf('id="h-envios-recentes"'));
+    const lig = h.slice(h.indexOf('id="h-ligacao-entrada"'), h.indexOf('id="h-cadastros-entrada"'));
     expect(lig.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
     expect(lig).toMatch(/>Trocar chave<\/button><button[^>]*botao-perigo-contorno botao-direita[^>]*>Revogar chave<\/button>/);
-    expect(h.match(/>Atualizar<\/button>/g)).toHaveLength(1);
-    expect(h.indexOf('>Atualizar</button>')).toBeGreaterThan(h.indexOf('id="h-envios-recentes"'));
+    expect(h).not.toContain('>Atualizar</button>');
   });
   it('a ficha mostra o começo da chave em texto comum, sem fonte de código', () => {
     const h = render();

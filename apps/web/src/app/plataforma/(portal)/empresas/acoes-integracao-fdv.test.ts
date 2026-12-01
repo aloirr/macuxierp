@@ -158,3 +158,22 @@ describe('ações da aba Integração (T-0056)', () => {
     if (!r.ok) expect(r.erro).not.toContain('a\nb');
   });
 });
+
+describe('Ver erros da entrada (T-0161)', () => {
+  it('GET do lote da entrada, só registro mascarado, código e campo; lote que não é UUID não sai; resposta fora do contrato é recusada', async () => {
+    const { lerErrosLoteEntradaAcao } = await import('./acoes-entrada');
+    const LOTE = '22222222-2222-4222-8222-222222222222';
+    const e = { lote_id: LOTE, entidade: 'produto', em: '2026-11-27T14:00:00.000Z', registros: 50, com_erro: 3, total_erros: 1, erros: [{ registro: '***1234', codigo: 'ncm_invalido', campo: 'ncm' }] };
+    resposta = () => json(e);
+    expect(await lerErrosLoteEntradaAcao(ID, LOTE)).toMatchObject({ ok: true, valor: { total_erros: 1, erros: [{ registro: '***1234', codigo: 'ncm_invalido', campo: 'ncm' }] } });
+    expect(chamadas[0]).toMatchObject({ metodo: 'GET' });
+    expect(chamadas[0]?.url).toContain(`/v1/plataforma/empresas/${ID}/entrada/lotes/${LOTE}/erros`);
+    expect(chamadas[0]?.h['idempotency-key']).toBeUndefined();
+    for (const ruim of ['../x', '', 'não-é-uuid']) expect((await lerErrosLoteEntradaAcao(ID, ruim)).ok).toBe(false);
+    expect(chamadas).toHaveLength(1);
+    resposta = () => json({ ...e, erros: [{ registro: 'Maria da Silva 12345678901', codigo: 'x', campo: null }] });
+    expect((await lerErrosLoteEntradaAcao(ID, LOTE)).ok).toBe(false); // 9+ dígitos sem máscara
+    resposta = () => json({}, 404);
+    expect(await lerErrosLoteEntradaAcao(ID, LOTE)).toMatchObject({ ok: false });
+  });
+});

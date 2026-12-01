@@ -38,7 +38,7 @@ describe('T-0145a: Integração do Macuxi FDV (dois blocos da empresa escolhida)
     expect(h).toMatch(/<caption[^>]*>Cadastros<\/caption>/);
     for (const fora of ['h-ligacao-entrada', 'Cadastros recebidos', 'Cadastros enviados', 'Envios do sistema do cliente ao ERP', 'Envios ao Macuxi FDV', 'h-envios-saida', 'Monitor', 'Conexão com o Macuxi FDV', 'Integração via API', 'form-lote', 'campo-com-botao', 'ERP <span class="seta"']) expect(h).not.toContain(fora);
     const tabela = h.slice(h.indexOf('<table'), h.indexOf('</table>'));
-    expect(tabela).not.toMatch(/>(Com erro|Falha|Último envio)</);
+    expect(tabela).not.toMatch(/>(Falha|Último envio)</);
     expect(tabela).toContain('>Última carga<');
   });
   it('uma barra por bloco (regra 12): Testar conexão e Trocar chave em cima; Salvar, Atualizar e Zerar pedidos (à direita) embaixo', () => {
@@ -49,7 +49,7 @@ describe('T-0145a: Integração do Macuxi FDV (dois blocos da empresa escolhida)
     expect(cima).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Testar conexão<\/button><button[^>]*>Trocar chave<\/button><\/div>/);
     expect(cima).not.toMatch(/>(Salvar|Atualizar|Zerar pedidos…)<\/button>/);
     const baixo = h.slice(h.indexOf('id="h-cadastros-fdv"'));
-    expect(baixo).toMatch(/<div class="barra-acoes barra-bloco"><button[^>]*>Salvar<\/button><button[^>]*>Atualizar<\/button><span[^>]*data-testid="atualizado-as"[^>]*>[^<]*<\/span><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
+    expect(baixo).toMatch(/<div class="barra-acoes barra-bloco"><form[^>]*>.*?<\/form><button[^>]*>Salvar<\/button><button[^>]*>Atualizar<\/button><span[^>]*data-testid="atualizado-as"[^>]*>[^<]*<\/span><button[^>]*botao-direita[^>]*>Zerar pedidos…<\/button><\/div>/);
     expect(baixo).not.toMatch(/>(Testar conexão|Trocar chave)</);
   });
   it('os nomes dos cadastros são os da carga do cliente (Tabelas de preço, Unidades (opcional)) e Salvar é o botão principal', () => {
@@ -131,9 +131,9 @@ describe('CSS das ligações (docs/design/integracao-duas-ligacoes)', () => {
     expect(css).not.toMatch(/\.conteudo \{[^}]*max-width/); // T-0121: sem teto no contêiner, o /config e o BKO preenchem a largura
     expect(css).toMatch(/\.ligacao \.ficha dt \{[^}]*color: var\(--mx-cor-rotulo-destaque\); text-transform: uppercase;/);
   });
-  it('T-0145a: a tabela Cadastros em 390 sobe a carga e as linhas para sob o nome; o log ocupa a tela; "Ver erros" é link de linha', () => {
-    expect(css).toMatch(/@media \(max-width: 640px\) \{\n {2}\.tabela-cadastros-fdv th:nth-child\(2\), \.tabela-cadastros-fdv td:nth-child\(2\), \.tabela-cadastros-fdv th:nth-child\(4\), \.tabela-cadastros-fdv td:nth-child\(4\) \{ display: none; \}/);
-    expect(css).toMatch(/\.tabela-cadastros-fdv \.carga-sob-nome \{ display: block;/);
+  it('T-0161: a tabela Cadastros em 390 usa o padrão da entrada (Cadastro fixo, o resto rola; nenhuma coluna some); o log ocupa a tela; "Ver erros" é link de linha', () => {
+    expect(css).not.toMatch(/\.tabela-cadastros-fdv[^{]*nth-child/);
+    expect(css).toMatch(/\.tabela-dados th:first-child, \.tabela-dados td:first-child \{ position: sticky; left: 0;/);
     expect(css).toMatch(/\[role="dialog"\]:has\(\.corpo-log\) \{ padding: 16px !important; width: 100vw !important;[^}]*height: 100dvh !important;/);
     expect(css).toMatch(/^\.link-linha \{[^}]*color: var\(--mx-cor-azul-noite\);/m);
     expect(css).toMatch(/\.cadastros-fdv > h2/);
@@ -173,8 +173,8 @@ describe('T-0131 (C-6) e T-0145a: contadores, cabeçalho do Contato e Atualizar 
   });
   it('Enviados e Aceitos lado a lado, em número pt-BR, e nenhum "Gravados"', () => {
     const h = renderLida(lida());
-    expect(h).toMatch(/<dt>Enviados<\/dt><dd>12\.345<\/dd>/);
-    expect(h).toMatch(/<dt>Aceitos<\/dt><dd>12\.000<\/dd>/);
+    expect(h).toMatch(/<dt>Enviados<\/dt><dd class="numero">12\.345<\/dd>/);
+    expect(h).toMatch(/<dt>Aceitos<\/dt><dd class="numero">12\.000<\/dd>/);
     expect(h).not.toContain('Gravados');
   });
   it('o cabeçalho do Contato vem da leitura, em texto (sem caixa de campo)', () => {
