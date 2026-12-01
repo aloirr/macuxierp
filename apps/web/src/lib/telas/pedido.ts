@@ -4,11 +4,12 @@
  */
 import { formatarCentavos, interpretarCentavos, interpretarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import {
-  FILTROS_TELA, ITEM_VAZIO, ROTULO_BUSCA, ROTULO_STATUS, acoesDoPedido, avisoDoMotivo, cabecalhoDoPedido, edicaoDoPedido, falhaDaEdicao, rotaDeEdicao, calcularTotal as totalDoModulo, colunasDaTela, linhaDaTela, linhasDeHistorico, linhasDeItens,
+  FILTROS_LISTA, ITEM_VAZIO, ROTULO_STATUS, acoesDoPedido, avisoDoMotivo, cabecalhoDoPedido, edicaoDoPedido, falhaDaEdicao, rotaDeEdicao, calcularTotal as totalDoModulo, colunasDaTela, linhaDaTela, linhasDeHistorico, linhasDeItens,
   linhasDePendencias, motivosDaDecisao, totalDoFormulario, novaChaveDoFormulario, paginaPedidos, resumoDaDecisao, textoCentavos, tituloDaColuna, validarAprovacao, validarFormulario, validarMotivo,
   type DecisaoComMotivo, type ItemListaPedido,
 } from '@macuxierp/pedido/web';
 import { CatalogoMotivos, Pedido, type StatusPedido } from '@macuxierp/pedido/contracts';
+import { z } from 'zod';
 import type { ItemLinha } from '@macuxierp/ui';
 import { primeiroErro } from '../descritor/formulario';
 import type { AcaoDaLinha, AcaoVista, DetalheVista, EntradaAcao, ItemFormulario, ResultadoAcao, TelaDescrita, TelaDetalhe, TelaFormulario, SeloVista, TelaLista, ValoresFormulario } from '../descritor/tipos';
@@ -39,9 +40,9 @@ const EDITAR_NA_LINHA: AcaoDaLinha = {
 
 export const LISTA_PEDIDOS: TelaLista = {
   tipo: 'lista',
+  visual: 'pedido',
   pagina: paginaPedidos as unknown as TelaLista['pagina'],
-  rotuloBusca: ROTULO_BUSCA,
-  filtrosTela: FILTROS_TELA.map((f) => (f.tipo === 'cadastro' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'cadastro', fonte: f.fonte } : f.tipo === 'selecao' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'selecao', opcoes: f.opcoes } : { chave: f.chave, rotulo: f.rotulo, tipo: 'data' })),
+  filtrosTela: FILTROS_LISTA.map((f) => (f.tipo === 'cadastro' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'cadastro', colunas: f.colunas, ...(f.fonte ? { fonte: f.fonte } : {}) } : f.tipo === 'selecao' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'selecao', colunas: f.colunas, opcoes: f.opcoes ?? [] } : { chave: f.chave, rotulo: f.rotulo, tipo: 'data', colunas: f.colunas })),
   colunas: (perfil) => colunasDaTela(perfil).map((c) => ({ id: c.id, rotulo: tituloDaColuna(c), ...(TIPO_DA_COLUNA[c.id] ? { tipo: TIPO_DA_COLUNA[c.id] } : {}) })),
   linha: (item, fuso) => linhaDaTela(item as unknown as ItemListaPedido, fuso),
   /** Status da lista em selo, com o mesmo tom e o mesmo texto do detalhe (o texto vem do módulo). */
@@ -138,6 +139,7 @@ export function validarAcao(a: AcaoVista, e: EntradaAcao): ResultadoAcao {
 
 export const DETALHE_PEDIDO: TelaDetalhe = {
   tipo: 'detalhe',
+  visual: 'pedido',
   api: (id) => `${BASE}/${encodeURIComponent(id)}`,
   ler: (corpo) => Pedido.parse(corpo),
   motivosApi: '/v1/pedido/motivos',
@@ -186,7 +188,7 @@ const formulario = (v: ValoresFormulario, linhas: readonly ItemFormulario[]) => 
   filial_id: v.filial_id ?? '', cliente_id: v.cliente_id ?? '', condicao_pagamento_id: v.condicao_pagamento_id ?? '', endereco_entrega_id: v.endereco_entrega_id ?? '', observacao: v.observacao ?? '', itens: itens(linhas),
 });
 
-export const NOVO_PEDIDO: TelaFormulario = {
+const FORMULARIO_BASE: TelaFormulario = {
   tipo: 'formulario',
   campos: [
     { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', fonte: '/v1/cadastros/filiais', obrigatorio: true },
@@ -211,12 +213,18 @@ export const NOVO_PEDIDO: TelaFormulario = {
   novaChave: novaChaveDoFormulario,
 };
 
+/** Endereços do cliente escolhido (a lista que o seletor de Entrega lê no navegador); só a leitura declarada vale. */
+const ENDERECOS_DO_CLIENTE = { caminho: '/v1/cadastros/clientes/:id/enderecos', schema: z.object({ itens: z.array(z.unknown()) }).passthrough() } as const;
+
+/** Novo pedido: o desenho próprio da T-0158 (bloco Pedido, Resumo e Itens); a validação e o corpo são do módulo, no componente. */
+export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido', leituras: [ENDERECOS_DO_CLIENTE] };
+
 /**
  * Editar pedido (T-0126, RF-PED-02): o mesmo formulário do "Novo", aberto com o pedido (GET), itens preenchidos e `PUT /pedidos/:id`
  * com `If-Match` = `updated_at`. Versão velha (412 ou 409) e pedido fora de análise (422 RN-PED-02) pedem recarregar; o texto é do módulo.
  */
 export const EDITAR_PEDIDO: TelaFormulario = {
-  ...NOVO_PEDIDO,
+  ...FORMULARIO_BASE,
   edicao: {
     metodo: 'PUT',
     ler: (id) => `${BASE}/${encodeURIComponent(id)}`,

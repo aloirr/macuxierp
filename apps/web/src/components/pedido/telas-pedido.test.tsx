@@ -1,0 +1,125 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { Pedido } from '@macuxierp/pedido/contracts';
+import { semEspacoDuro } from '@macuxierp/platform-sdk/testes';
+import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
+import { buscarPagina } from '@/lib/listas';
+import { registrosPorIds } from '@/lib/pedido-refs';
+import { ListaPedidos } from './lista-pedidos';
+import { FormularioPedido } from './formulario-pedido';
+import { DetalhePedido } from './detalhe-pedido';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), redirect: (d: string) => { throw new Error(`REDIRECT ${d}`); } }));
+vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn(), ler: vi.fn() }));
+vi.mock('@/lib/listas', () => ({ buscarPagina: vi.fn() }));
+vi.mock('@/lib/descritor/opcoes-servidor', () => ({ opcoesDaFonte: vi.fn(async (f: string) => (f.endsWith('vendedores') ? [{ valor: 'v2', rotulo: 'V-07 · Maria' }, { valor: 'v1', rotulo: 'V-03 · João' }] : [{ valor: 'f1', rotulo: 'Matriz' }])) }));
+vi.mock('@/lib/pedido-refs', async (o) => ({ ...(await o<typeof import('@/lib/pedido-refs')>()), registrosPorIds: vi.fn() }));
+
+const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
+const F = '8a2b6c10-1d3e-4f5a-8b7c-9d0e1f2a3b4c';
+const C = 'c4d5e6f7-0a1b-4c2d-9e3f-5a6b7c8d9e0f';
+const V = '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8';
+const FUSO = 'America/Manaus';
+
+const item = { id: ID, numero: 191, numero_exibicao: '000191', origem: 'bko', status: 'aprovado', filial_id: F, cliente_id: C, cliente_razao_social: 'Auto Peças Rio Negro Ltda', vendedor_id: V, emitido_em: '2026-11-30T14:00:00.000Z', total_centavos: 94962, pendencias: 0, valor_tabela_centavos: 98000, financeiro_info_centavos: 1960, financeiro_pct_bp: 200, desconto_centavos: 4998, desconto_pct_bp: 500 };
+
+const renderLista = async (itens: unknown[], busca = '') => {
+  vi.mocked(buscarPagina).mockResolvedValue({ itens, proximo_cursor: null } as never);
+  vi.mocked(registrosPorIds).mockImplementation(async (fonte: string) => new Map<string, Record<string, unknown>>(
+    fonte.endsWith('filiais') ? [[F, { nome: 'Matriz' }]] : fonte.endsWith('vendedores') ? [[V, { codigo: 'V-07', nome: 'Maria Souza' }]] : fonte.endsWith('clientes') ? [[C, { external_id: 'C-0412' }]] : [],
+  ));
+  return renderToStaticMarkup(await ListaPedidos({ tela: LISTA_PEDIDOS, rota: '/pedido/pedidos', rotaDaPagina: '/pedido/pedidos', busca: new URLSearchParams(busca), perfil: 'administrador', acesso: 'x', fuso: FUSO }));
+};
+
+describe('lista de pedidos (T-0158)', () => {
+  it('18 colunas na ordem aprovada, filtros De, Até, Filial, Situação e Vendedor em 12 colunas e o "+ Novo pedido" só no rodapé', async () => {
+    const h = semEspacoDuro(await renderLista([item]));
+    const ths = [...h.matchAll(/<th [^>]*>(?:<span[^>]*>([^<]*)<\/span>)(?:<span[^>]*>([^<]*)<\/span>)<\/th>/g)].map((m) => `${m[1]}${m[2] ? ` ${m[2]}` : ''}`);
+    expect(ths).toEqual(['Filial', 'Número', 'Data', 'Cód. cliente', 'Cliente', 'Cód. vendedor', 'Vendedor', 'Vlr. tabela R$', 'Financ. %', 'Financ. R$', 'Desc. %', 'Desc. R$', 'Acrésc. %', 'Acrésc. R$', 'Total R$', 'Condição', 'Situação', 'Ações']);
+    expect([...h.matchAll(/<label class="campo filtro-col-(\d+)[^"]*"><span>([^<]+)<\/span>/g)].map((m) => `${m[2]}:${m[1]}`)).toEqual(['De:4', 'Até:4', 'Filial:4', 'Situação:6', 'Vendedor:6']);
+    expect(h.match(/\+ Novo pedido/g)).toHaveLength(1);
+    expect(h.indexOf('+ Novo pedido')).toBeGreaterThan(h.indexOf('class="cartao-tabela"'));
+    expect(h).not.toContain('Exportar CSV');
+  });
+  it('seletores em ordem alfabética; célula com nome, código e a conta fechando (999,60... = tabela + financeiro − desconto)', async () => {
+    const h = semEspacoDuro(await renderLista([item]));
+    expect(h.indexOf('V-03 · João')).toBeLessThan(h.indexOf('V-07 · Maria'));
+    for (const t of ['Matriz', '000191', 'C-0412', 'V-07', 'Maria Souza', '980,00', '+2,00', '+19,60', '5,00', '49,98', '949,62', 'Aprovado']) expect(h, t).toContain(t);
+    expect(h).not.toContain('⚠ Total');
+    expect(98000 + 1960 - 4998).toBe(94962);
+  });
+  it('selo "⚠ Total" só com divergência; linha sem divergencia_total_centavos não tem selo; Editar à vista e menu Ações', async () => {
+    const h = await renderLista([{ ...item, divergencia_total_centavos: 150 }, { ...item, id: V, numero: 190, numero_exibicao: '000190', status: 'em_analise' }]);
+    expect(h.match(/⚠ Total/g)).toHaveLength(1);
+    expect(h).toContain('Ações de Abrir pedido 000191');
+    expect(h).toContain('Editar');
+  });
+  it('sem pedidos: mensagem de vazio dentro do cartão, sem meia linha', async () => {
+    const h = await renderLista([], 'status=aprovado');
+    expect(h).toContain('Nenhum registro com estes filtros');
+    expect(h).toContain('Limpar filtros');
+  });
+});
+
+describe('novo pedido (T-0158)', () => {
+  const render = () => renderToStaticMarkup(<FormularioPedido rota="/pedido/pedidos/novo" filiais={[{ valor: 'f1', rotulo: 'Matriz' }]} vendedores={[]} condicoes={[{ valor: 'c1', rotulo: '30/60', financeiroBp: 200 }]} tabelas={[]} fretePadrao="FOB" />);
+  it('Pedido em 8 colunas e Resumo em 4, Itens em largura cheia; Cancelar e Lançar pedido só na barra do rodapé; Adicionar item no rodapé do bloco', () => {
+    const h = render();
+    expect(h).toMatch(/bloco-pedido bloco-8[^]*Pedido<\/h2>/);
+    expect(h).toMatch(/bloco-pedido bloco-4[^]*Resumo<\/h2>/);
+    expect(h).toMatch(/bloco-pedido bloco-12[^]*Itens<\/h2>/);
+    expect(h.match(/Lançar pedido/g)).toHaveLength(1);
+    expect(h.match(/>Cancelar</g)).toHaveLength(1);
+    expect(h.indexOf('+ Adicionar item')).toBeLessThan(h.indexOf('Lançar pedido'));
+    expect(h.indexOf('+ Adicionar item')).toBeGreaterThan(h.indexOf('item-pedido'));
+    expect(h.lastIndexOf('barra-acoes')).toBeGreaterThan(h.indexOf('+ Adicionar item'));
+  });
+  it('campos na ordem aprovada, frete com o padrão do tenant, Financeiro como texto e Resumo sempre calculado', () => {
+    const h = semEspacoDuro(render());
+    const rotulos = [...h.matchAll(/<label for="pedido-[a-z_]+"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+    expect(rotulos).toEqual(['Cliente *', 'Filial *', 'Vendedor', 'Condição', 'Tabela de preço', 'Desconto %', 'Desconto R$', 'Acréscimo %', 'Acréscimo R$', 'Entrega', 'Frete', 'Observação']);
+    expect(h).toMatch(/<option value="FOB" selected="">FOB<\/option>/);
+    expect(h).toContain('<p class="dado-leitura">—</p>');
+    expect(h).toContain('R$ 0,00');
+    expect(h).toContain('Código</span>');
+    expect(h).toContain('Descrição</span>');
+    expect(h).not.toMatch(/Só um ajuste|Vem da condição/);
+  });
+});
+
+const pedido = (extra: Partial<Pedido> = {}): Pedido => ({
+  id: ID, numero: 184, numero_exibicao: '000184', origem: 'bko', status: 'aprovado', emitido_em: '2026-11-26T14:00:00.000Z', observacao: null, total_centavos: 94962, valor_faturado_centavos: 0,
+  filial_id: F, cliente_id: C, vendedor_id: V, condicao_pagamento_id: null, tabela_preco_id: null, endereco_entrega: null, frete: { modalidade: 'CIF' },
+  cliente_retrato: { razao_social: 'Auto Peças Rio Negro Ltda', documento: null }, desconto_centavos: 4998, desconto_efetivo_pct_bp: 500, acrescimo_centavos: 0, financeiro_pct_bp: 200,
+  total_informado_centavos: null, pendencias: [], itens: [], historico: [], decisao: null, ...extra,
+}) as unknown as Pedido;
+
+describe('detalhe do pedido (T-0158)', () => {
+  const vista = { titulo: 'Pedido 000184', selo: { texto: 'Aprovado', tom: 'ok' as const }, cabecalho: [], tabelas: [], pendencias: [], acoes: [{ id: 'cancelar', rotulo: 'Cancelar pedido', metodo: 'POST' as const, caminho: '/x', entrada: 'nenhum' as const }] };
+  const render = (p: Pedido, faturar = true) => semEspacoDuro(renderToStaticMarkup(
+    <DetalhePedido pedido={p} vista={vista} referencias={{ filiais: { [F]: 'Matriz' }, vendedores: { [V]: 'V-07 · Maria Souza' }, condicoes: {}, tabelas: {} }} fuso={FUSO} voltar="/pedido/pedidos" rota="/pedido/pedidos/x" rotaDaPagina="/pedido/pedidos/:id"
+      faturar={faturar ? { id: 'faturar', rotulo: 'Faturar', metodo: 'POST', caminho: '/x', entrada: 'nenhum', principal: true, rota: '/faturamento/pedidos-a-faturar' } : null} />,
+  ));
+  it('nove dados em 3×3, Resumo com Itens, Desconto (x%), Acréscimo, Financeiro e TOTAL', () => {
+    const h = render(pedido());
+    expect([...h.matchAll(/<dt>([^<]+)<\/dt><dd>/g)].map((m) => m[1]).slice(0, 9)).toEqual(['Cliente', 'Filial', 'Vendedor', 'Condição', 'Tabela', 'Entrega', 'Frete', 'Lançado em', 'Origem']);
+    expect(h).toContain('Desconto (5,00%)');
+    expect(h).toContain('R$ 999,60');
+    expect(h).toContain('+2,00%');
+    expect(h).toContain('R$ 949,62');
+    expect(h).toContain('Maria Souza');
+  });
+  it('Voltar à lista, Cancelar pedido e Faturar só na barra do rodapé, nessa ordem; sem faturamento, sem Faturar', () => {
+    const h = render(pedido());
+    const rodape = h.slice(h.indexOf('pedido-rodape'));
+    expect(rodape.indexOf('Voltar à lista')).toBeLessThan(rodape.indexOf('Cancelar pedido'));
+    expect(rodape.indexOf('Cancelar pedido')).toBeLessThan(rodape.indexOf('Faturar'));
+    expect(h.slice(0, h.indexOf('pedido-rodape'))).not.toMatch(/Voltar à lista|Cancelar pedido|Faturar/);
+    expect(render(pedido(), false)).not.toContain('Faturar');
+  });
+  it('pedido do FDV: selo "Total conferido" ou "⚠ Total" no título', () => {
+    expect(render(pedido({ origem: 'fdv', total_informado_centavos: 94962 }))).toContain('Total conferido');
+    expect(render(pedido({ origem: 'fdv', total_informado_centavos: 95000, divergencia_total_centavos: 38 } as never))).toContain('⚠ Total');
+    expect(render(pedido())).not.toMatch(/Total conferido|⚠ Total/);
+  });
+});

@@ -104,3 +104,4 @@
 2026-11-30 — T-0155 — lote D: tabela de preço (cabeçalho 6+2+2, duas barras, Ações, campos do sistema, 390 com Produto) e 1ª coluna fixa com quebra de linha
 2026-11-30 — T-0158 — grade do formulário da condição: 6 campos em 12 colunas (2+2+2+2+2+2), sem campo sozinho na 2ª linha; teste da soma e prints 1366/390 refeitos
 2026-11-30 — T-0158 — condição: Código 2, Descrição 3, Forma 2, Dias 2, Prazo 2, Financ. (%) 1; janela grande só por tamanho: 'grande' do descritor (regra global revertida); input alinhado no pé do campo
+2026-11-30 — T-0158 (etapa 5, shell) — telas do pedido no BKO: lista com TabelaFixa de 18 colunas e filtros em 12 colunas, novo pedido (Pedido 8 + Resumo 4 + Itens), detalhe 3×3 com Resumo e botões no rodapé; nomes por id do cadastros; testes e prints reais em 1366 e 390
