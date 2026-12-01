@@ -3,6 +3,7 @@
  * Fronteira cliente dos componentes do `@macuxierp/ui` (usam estado e foco): as telas de servidor importam daqui, com props só de
  * dados serializáveis. O desenho é do pacote (docs/design/componentes-pedido.md); aqui só se mapeia a vista do descritor.
  */
+import type { CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import type { AcaoVista, ColunaVista, SeloVista } from '@/lib/descritor/tipos';
@@ -43,8 +44,12 @@ export function TabelaVista({ colunas, linhas, vazio, acoes }: { colunas: readon
   }
   const temAcoes = cols.some((c) => c.id === '__acoes');
   const clicavel = linhas.some((l) => l.destino);
+  // Celular: a 1ª coluna e a coluna Código (quando não é a 1ª) ficam fixas; a posição do Código vai no atributo e o CSS único (globals.css) fixa a coluna.
+  // A 1ª coluna fixa tem a largura do conteúdo (maior texto entre cabeçalho e linhas, em ch), no máximo 8rem; texto longo vira reticências (globals.css).
+  const nPrimeira = colunas.length > 0 ? Math.max(colunas[0]!.rotulo.length, ...linhas.map((l) => (l.celulas[colunas[0]!.id] ?? '').length)) : 0;
+  const iCodigo = colunas.findIndex((c) => c.id === 'codigo' || c.id.endsWith('__codigo'));
   return (
-    <div className={temAcoes ? 'tabela-rolavel com-acoes cabeca-acoes-so-leitor' : 'tabela-rolavel'}>
+    <div className={temAcoes ? 'tabela-rolavel com-acoes cabeca-acoes-so-leitor' : 'tabela-rolavel'} {...(iCodigo > 0 ? { 'data-codigo-col': iCodigo + 1 } : {})} style={{ '--mx-largura-coluna-fixa': `min(8rem, calc(${nPrimeira}ch + 2rem))` } as CSSProperties}>
     <TabelaDensa
       colunas={cols}
       linhas={[...linhas]}

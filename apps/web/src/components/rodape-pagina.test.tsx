@@ -24,15 +24,15 @@ describe('T-0153 (RN-CORE-51): rodapé legal em toda página', () => {
     expect((h.match(/role="contentinfo"/g) ?? []).length).toBe(1);
   });
 
-  it('sem as variáveis: nenhum link, só "© ano Macuxi · Macuxi ERP vX" (sem separador solto)', async () => {
+  it('sem as variáveis: os links padrão apontam para /termos e /privacidade (T-0154)', async () => {
     vi.stubEnv('MACUXI_URL_TERMOS_USO', '');
     vi.stubEnv('MACUXI_URL_PRIVACIDADE', '');
     vi.stubEnv('NEXT_PUBLIC_VERSAO', '0.3.38');
     const h = await html();
-    expect(h).not.toContain('Termos de uso');
-    expect(h).not.toContain('Política de privacidade');
-    expect(h).not.toContain('<a ');
-    expect(h).toContain('Macuxi ERP');
+    expect(h).toContain('href="/termos"');
+    expect(h).toContain('href="/privacidade"');
+    expect(h).toContain('Termos de uso');
+    expect(h).toContain('Política de privacidade');
     expect(h).toContain('v0.3.38');
   });
 
@@ -48,12 +48,11 @@ describe('T-0153 (RN-CORE-51): rodapé legal em toda página', () => {
     expect(h).not.toContain('vv0');
   });
 
-  it('com um endereço só, só esse link aparece', async () => {
+  it('endereço válido da configuração manda; o outro link fica no padrão', async () => {
     vi.stubEnv('MACUXI_URL_TERMOS_USO', 'https://exemplo.invalid/termos');
-    vi.stubEnv('MACUXI_URL_PRIVACIDADE', 'http://inseguro.invalid/p');
     vi.stubEnv('NEXT_PUBLIC_VERSAO', '0.3.38');
     const h = await html();
-    expect(h).toContain('Termos de uso');
-    expect(h).not.toContain('Política de privacidade');
+    expect(h).toContain('href="https://exemplo.invalid/termos"');
+    expect(h).toContain('href="/privacidade"');
   });
 });

@@ -624,8 +624,8 @@ export function criarServico(deps: Dependencias) {
       ? new Map((await cadastros.precosVigentes(tx, { tabela_preco_id: entrada.tabela_preco_id, filial_id: entrada.filial_id, produto_ids: [...new Set(itens.map((i) => i.produto_id))], data: dataFdv })).map((p) => [p.produto_id, p]))
       : new Map<string, PrecoVigente>();
     const calculo = calcularAjustePedido(itens.map((i) => ({ ...i, preco_tabela_centavos: precosTabela.get(i.produto_id)?.preco_centavos ?? null })), ajuste);
-    // Ajuste incoerente é entrada incoerente (RN-PED-09): recusa como `item_incoerente`, com o motivo da regra.
-    if (!calculo.ok) return { resultado: 'recusado', codigo: 'item_incoerente', motivo: `RN-PED-09: ${calculo.violacoes[0]?.mensagem ?? 'ajuste do cabeçalho incoerente'}` };
+    // Ajuste incoerente é entrada incoerente (RN-PED-09): recusa como `ajuste_incoerente`, com o motivo da regra.
+    if (!calculo.ok) return { resultado: 'recusado', codigo: 'ajuste_incoerente', motivo: `RN-PED-09: ${calculo.violacoes[0]?.mensagem ?? 'ajuste do cabeçalho incoerente'}` };
     const total = calculo.total;
     const modalidade = await modalidadeDoFrete(repo, entrada.frete?.modalidade);
 

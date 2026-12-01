@@ -8,7 +8,7 @@ import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busc
 import { completarComIds, opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
-import { colunasDosFiltros, filtrosParaApi, rotuloDaCelula, rotuloDaCelulaDeCadastro, textoTodos } from '@/lib/descritor/lista';
+import { SUFIXO_CODIGO, SUFIXO_DOCUMENTO, celulasDeCadastro, colunasDosFiltros, expandirColunasDeCadastro, filtrosParaApi, mapaDePartes, rotuloDaCelula, textoTodos } from '@/lib/descritor/lista';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { acoesDoCadastro, liberada, ROTULO_NOVO } from '@/lib/descritor/cadastro';
@@ -18,11 +18,12 @@ import { AvisoCadastroSalvo } from './janela-cadastro';
 import { TabelaVista } from './ui-cliente';
 import { FiltrosLista } from './filtros-lista';
 import { FiltroBusca } from './filtro-busca';
+import { ordenarLinhas, ordenarPorRotulo } from '@/lib/ordem';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
 
 /** Opções do filtro: lista curta (até 200) para selos pequenos; fonte com busca (produto, cliente) não carrega lista, o campo busca no servidor (T-0150). */
 async function opcoesDoFiltro(f: FiltroTela, acesso: string, perfil: Perfil): Promise<readonly Opcao[]> {
-  if (f.tipo === 'selecao') return f.opcoes ?? [];
+  if (f.tipo === 'selecao') return ordenarPorRotulo(f.opcoes ?? []);
   if (f.tipo !== 'cadastro' || !f.fonte || fonteComBusca(f.fonte)) return [];
   return opcoesDaFonte(f.fonte, acesso, perfil);
 }
@@ -74,16 +75,22 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
   // RD-2383: coluna sem nenhum valor nem selo nas linhas (ex.: pendências, selo) não ocupa lugar; sem linhas, todas ficam.
   const textos = pagina.itens.map((l) => ({ t: tela.linha(l as Record<string, unknown>, fuso), s: tela.selos?.(l as Record<string, unknown>, fuso) }));
   const colunas = textos.length === 0 ? todasColunas : todasColunas.filter((c) => textos.some((x) => (x.t[c.id] ?? '') !== '' || (x.s?.[c.id]?.length ?? 0) > 0));
-  const largura = colunasDosFiltros([...(tela.pagina.busca ? [{ tipo: 'busca' as const }] : []), ...tela.filtrosTela.map((f) => ({ tipo: f.tipo, chave: f.chave, ...(f.colunas ? { colunas: f.colunas } : {}) }))]);
+  const largura = colunasDosFiltros([...(tela.pagina.busca ? [{ tipo: 'busca' as const, ...(tela.colunasBusca ? { colunas: tela.colunasBusca } : {}) }] : []), ...tela.filtrosTela.filter((f) => !f.oculto).map((f) => ({ tipo: f.tipo, chave: f.chave, ...(f.colunas ? { colunas: f.colunas } : {}) }))]);
   const col = (n: number) => `campo filtro-col-${largura[n] ?? 4}`;
   const rotulos = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDeOpcoes(opcoes[i] ?? [])] as const] : [])));
   /** Filtro de cadastro por chave: a coluna de mesmo id mostra o nome do cadastro (UUID sem nome vira "removido", nunca o UUID). */
   const cadastros = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' && f.fonte ? [[f.chave, { fonte: f.fonte, falhou: completas[i]?.falhou ?? false }] as const] : [])));
+  // T-0157: cada campo do cadastro numa coluna própria (Código | nome | CNPJ/CPF), nunca "código · descrição" numa célula só.
+  const partes = new Map(tela.filtrosTela.flatMap((f, i) => (f.tipo === 'cadastro' ? [[f.chave, mapaDePartes(completas[i]?.opcoes ?? [])] as const] : [])));
+  const comDocumento = new Set([...cadastros.keys()].filter((id) => pagina.itens.some((l) => partes.get(id)?.get(String((l as Record<string, unknown>)[id] ?? ''))?.documento)));
+  const colunasDaTabela = expandirColunasDeCadastro(colunas, cadastros, comDocumento);
   /** Só filtro real acende o link "Limpar filtros" ao lado dos filtros: cursor e limite são paginação. */
   const filtrada = Object.keys(filtros).some((k) => k !== 'cursor' && k !== 'limite');
   const aoLimpar = urlDaLista(rota, filtros.limite ? { limite: filtros.limite } : {});
   const declarado = tela.pagina.vazio;
   const textoVazio = declarado ? (filtrada ? declarado.comFiltro : declarado.semFiltro) : filtrada ? TEXTO_VAZIO_COM_FILTRO : TEXTO_VAZIO;
+  // TST-0013: as tabelas abrem por Nome ou Descrição; pedidos e notas, por data (a mais nova primeiro).
+  const itens = ordenarLinhas(tela.pagina.id, pagina.itens, todasColunas.map((c) => c.id), (l, c) => tela.linha(l as Record<string, unknown>, fuso)[c] ?? '', (l) => l as Record<string, unknown>);
   const proxima = urlProxima(rota, filtros, pagina.proximo_cursor);
   const acaoBarra = tela.acaoDaBarra?.acao(perfil) ?? null;
   const iFilial = tela.filtrosTela.findIndex((f) => f.chave === 'filial_id');
@@ -102,8 +109,8 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
         {tela.pagina.busca && (
           <label className={col(0)}><span>Buscar</span><input type="search" name="busca" defaultValue={filtros.busca ?? ''} maxLength={80} {...(tela.rotuloBusca ? { placeholder: tela.rotuloBusca } : {})} /></label>
         )}
-        {tela.filtrosTela.map((f, i) => (
-          <label key={f.chave} className={col(i + (tela.pagina.busca ? 1 : 0))}>
+        {tela.filtrosTela.map((f, i) => f.oculto ? null : (
+          <label key={f.chave} className={col(tela.filtrosTela.slice(0, i).filter((x) => !x.oculto).length + (tela.pagina.busca ? 1 : 0))}>
             <span>{f.rotulo}</span>
             {f.tipo === 'texto' && <input name={f.chave} defaultValue={filtros[f.chave] ?? ''} maxLength={80} />}
             {f.tipo === 'data' && <input type="date" lang="pt-BR" name={f.chave} defaultValue={filtros[f.chave] ?? ''} />}
@@ -124,10 +131,10 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
       </FiltrosLista>
       <div className="cartao-tabela">
       <TabelaVista
-        colunas={colunas.map((c) => ({ id: c.id, rotulo: c.rotulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.largura ? { largura: c.largura } : {}) }))}
+        colunas={colunasDaTabela.map((c) => ({ id: c.id, rotulo: c.rotulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.largura ? { largura: c.largura } : {}) }))}
         vazio={textoVazio}
         acoes={tela.acaoDaLinha || tela.cadastro ? { rota, rotaDaPagina } : undefined}
-        linhas={pagina.itens.map((l, i) => {
+        linhas={itens.map((l, i) => {
           const item = l as Record<string, unknown>;
           const texto = tela.linha(item, fuso);
           const selos = tela.selos?.(item, fuso);
@@ -135,9 +142,11 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
           return {
             ...(selos ? { selos } : {}),
             chave: typeof item.id === 'string' ? item.id : String(i),
-            celulas: Object.fromEntries(colunas.map((c) => {
+            celulas: Object.fromEntries(colunas.flatMap((c) => {
               const cad = cadastros.get(c.id);
-              return [c.id, cad ? rotuloDaCelulaDeCadastro(cad.fonte, texto[c.id] ?? '', rotulos.get(c.id), cad.falhou) : rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))];
+              if (!cad) return [[c.id, rotuloDaCelula(texto[c.id] ?? '', rotulos.get(c.id))]];
+              const x = celulasDeCadastro(cad.fonte, texto[c.id] ?? '', rotulos.get(c.id), partes.get(c.id), cad.falhou);
+              return [[c.id + SUFIXO_CODIGO, x.codigo], [c.id, x.nome], [c.id + SUFIXO_DOCUMENTO, x.documento]];
             })),
             ...acoesDaLinha(tela, item, perfil, daJanela),
             ...(nome ? { nomeMenu: nome } : {}),

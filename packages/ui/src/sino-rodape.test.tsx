@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { gerarCssBotoes } from './estilos.js';
 import * as pacote from './index.js';
-import { PainelNotificacoes, Sino, estadoPainel, ligarFechamento, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
+import { PainelNotificacoes, Sino, direitaPainelCelular, estadoPainel, ligarFechamento, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
 import { RodapeLegal } from './RodapeLegal.js';
 import { linkExterno } from './linkExterno.js';
 
@@ -191,13 +191,28 @@ describe('RodapeLegal (T-0153)', () => {
   });
 });
 
+describe('direitaPainelCelular (T-0154)', () => {
+  it('margem de 4vw à direita', () => {
+    expect(direitaPainelCelular(310, 390)).toBe(-64);
+    expect(direitaPainelCelular(390, 390)).toBe(16);
+    expect(direitaPainelCelular(1366, 1366)).toBe(55);
+  });
+});
+
 describe('CSS e pacote', () => {
   const css = gerarCssBotoes();
-  it('botoes.css igual ao gerado, com sino 48×48 raio 12, ponto de 12 px, folha de 80 vh e rodapé em 2 linhas no celular', () => {
+  it('botoes.css igual ao gerado, com sino 48×48 raio 12, ponto de 12 px, balão de 92vw e 70 vh e rodapé em 2 linhas no celular', () => {
     expect(readFileSync(new URL('./botoes.css', import.meta.url), 'utf8')).toBe(css);
     expect(css).toMatch(/\.mx-sino \{[^}]*width: 48px;\s*height: 48px;[^}]*border-radius: 12px;/);
     expect(css).toMatch(/\.mx-sino-ponto \{[^}]*width: 12px;\s*height: 12px;[^}]*var\(--mx-cor-sol-claro\)/);
-    expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*\.mx-notif-painel \{[^}]*position: fixed;[^}]*max-height: 80vh;/);
+    const cel = css.slice(css.indexOf('@media (max-width: 640px)', css.indexOf('.mx-rodape-link:focus-visible')));
+    const regra = cel.match(/\.mx-notif-painel \{[^}]*\}/)![0];
+    expect(regra).toMatch(/right: var\(--mx-notif-direita, 0px\);/);
+    expect(regra).toMatch(/width: 92vw;/);
+    expect(regra).not.toMatch(/position: fixed|bottom: 0/);
+    expect(css).toMatch(/@supports \(height: 100dvh\)[\s\S]*max-height: 70dvh;/);
+    expect(css).not.toMatch(/80vh|80dvh/);
+    expect(css.match(/\.mx-notif-painel \{[^}]*\}/)![0]).toMatch(/position: absolute;[^}]*right: 0;/);
     expect(css).toMatch(/\.mx-rodape-link \{\n\s+display: inline-flex;[^}]*min-height: 44px;/);
   });
   it('sem cor literal nas regras novas', () => {

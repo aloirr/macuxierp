@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
+import { BotoesDoBloco } from './rodape-da-pagina';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
+import { classeDoFormulario } from '@/lib/descritor/janela';
 import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { errosForaDoFormulario, nomesVisiveis, resultadoSemDuplicar, temErros } from '@/lib/descritor/formulario';
@@ -83,7 +85,7 @@ export interface Aberto { valores: ValoresFormulario; original: unknown; id: str
  */
 function BarraDoFormulario({ children }: { children: ReactNode }) {
   const rodape = useJanela()?.rodape;
-  return rodape ? createPortal(children, rodape) : <div className="barra-acoes">{children}</div>;
+  return rodape ? createPortal(children, rodape) : <BotoesDoBloco>{children}</BotoesDoBloco>;
 }
 
 /** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha pelo mesmo caminho do X e do Esc; na página, o destino do formulário. */
@@ -173,7 +175,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   }
 
   return (
-    <form id={idForm} className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
+    <form id={idForm} className={classeDoFormulario(tela)} onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       {!tela.itens && <RegiaoErros temErro={temErros(erros) || resultado !== null} />}
       {orfaos.length > 0 && <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultadoErro(orfaos.join(' '))} chave={chaveResultado} /></div>}
       {campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => {
@@ -185,7 +187,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         return (
           <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>
             <span>{c.rotulo}{c.obrigatorio ? ' *' : ''}</span>
-            {c.tipo === 'area' ? <textarea id={id} rows={3} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} lang="pt-BR" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
+            {c.tipo === 'area' ? <textarea id={id} rows={3} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} placeholder={c.marcador} lang="pt-BR" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
             {c.ajuda && <small className="apoio">{c.ajuda}</small>}
             {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
           </label>

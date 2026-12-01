@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NOVA_FILIAL, NOVO_CLIENTE } from '../telas/cadastros';
 import { NOVA_CONDICAO } from '../telas/cadastros-outros/condicoes';
 import { acoesDoCadastro } from './cadastro';
-import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
+import { alvoDaUrl, classeDoFormulario, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
 import type { CadastroDaLista } from './tipos';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -46,6 +46,14 @@ describe('urlDaJanela', () => {
   });
 });
 
+describe('classe do formulário em grade', () => {
+  it('só a condição de pagamento ganha formulario--alinhar-base', () => {
+    expect(classeDoFormulario(NOVA_CONDICAO)).toBe('formulario formulario--alinhar-base');
+    expect(classeDoFormulario(NOVA_FILIAL)).toBe('formulario');
+    expect(classeDoFormulario(NOVO_CLIENTE)).toBe('formulario');
+  });
+});
+
 describe('rota, tamanho e título', () => {
   const c: CadastroDaLista = { editar: (l) => `/cadastros/clientes/${String(l.id)}`, permissoes: {}, janela: { nome: 'cliente', salvo: 'Cliente salvo.' } };
   it('a rota do formulário é a da página antiga: editar(linha) ou a do "+ Novo"', () => {
@@ -55,11 +63,12 @@ describe('rota, tamanho e título', () => {
     expect(rotaDoFormulario(c, undefined, { editar: ID })).toBe(`/cadastros/clientes/${ID}`); // o Editar não precisa do "+ Novo"
   });
 
-  it('média (640 px) até 6 campos; grande (960 px) com mais: Condição é média, Cliente e Filial são grandes', () => {
+  it('média (640 px) até 6 campos; grande (960 px) com mais: Condição é grande só pela opção explícita, Cliente e Filial são grandes', () => {
     const campos = (n: number) => Array.from({ length: n }, (_, i) => ({ nome: `c${i}`, rotulo: 'C', tipo: 'texto' as const }));
     expect(tamanhoDaJanela({ campos: campos(6) }, 'gerente')).toBe('media');
     expect(tamanhoDaJanela({ campos: campos(7) }, 'gerente')).toBe('grande');
-    expect(tamanhoDaJanela(NOVA_CONDICAO, 'administrador')).toBe('media');
+    expect(tamanhoDaJanela(NOVA_CONDICAO, 'administrador')).toBe('grande'); // `tamanho: 'grande'` do descritor
+    expect(tamanhoDaJanela({ campos: campos(3), tamanho: 'grande' }, 'gerente')).toBe('grande');
     expect(tamanhoDaJanela(NOVO_CLIENTE, 'administrador')).toBe('grande');
     expect(tamanhoDaJanela(NOVA_FILIAL, 'administrador')).toBe('grande');
   });

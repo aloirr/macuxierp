@@ -4,7 +4,7 @@
  * Nunca mostra UUID: o registro que a API não devolve vira "Produto removido".
  */
 import { UUID_COMPLETO } from '../uuid';
-import { FONTE_VALIDA, type Opcao } from './fontes';
+import { FONTE_VALIDA, type Opcao, type PartesDoRegistro } from './fontes';
 
 /** Busca com sugestões: a partir de 2 caracteres, no máximo 20 sugestões, 300 ms depois da última tecla; a API aceita até 80 caracteres em `busca`. */
 export const BUSCA = { minimo: 2, limite: 20, atrasoMs: 300, maximo: 80 } as const;
@@ -67,6 +67,8 @@ const TEXTO_NAO_CARREGADO = 'Não foi possível carregar o nome';
 
 export interface RotulosPorId {
   rotulos: ReadonlyMap<string, string>;
+  /** Partes (código, nome, documento) de cada id, para as colunas das listas (T-0157). */
+  partes?: ReadonlyMap<string, PartesDoRegistro>;
   /** Alguma consulta falhou: quem não está em `rotulos` pode existir, só não foi carregado. */
   falhou: boolean;
 }
@@ -83,8 +85,8 @@ export function mapaDeOpcoes(opcoes: readonly Opcao[]): Map<string, string> {
 }
 
 /** Lista de opções de um mapa valor → rótulo (o inverso de `mapaDeOpcoes`). */
-export function opcoesDoMapa(mapa: ReadonlyMap<string, string>): Opcao[] {
-  return [...mapa].map(([valor, rotulo]) => ({ valor, rotulo }));
+export function opcoesDoMapa(mapa: ReadonlyMap<string, string>, partes?: ReadonlyMap<string, PartesDoRegistro>): Opcao[] {
+  return [...mapa].map(([valor, rotulo]) => { const p = partes?.get(valor); return p ? { valor, rotulo, partes: p } : { valor, rotulo }; });
 }
 
 /** Ids em uso que a lista carregada (limite 200) não traz: só esses precisam de consulta por id. */

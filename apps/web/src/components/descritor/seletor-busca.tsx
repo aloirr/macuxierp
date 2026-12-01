@@ -21,7 +21,9 @@ interface SeletorBuscaProps {
   /** Valor gravado (id) e o rótulo dele já resolvido por quem usa. */
   valor: string;
   rotuloDoValor: string;
-  aoEscolher: (valor: string, rotulo: string) => void;
+  aoEscolher: (valor: string, rotulo: string, opcao?: Opcao) => void;
+  /** Texto que o campo mostra depois de escolher (padrão: o rótulo da opção). Na grade de preços, só o nome: o código tem coluna própria (T-0157). */
+  textoEscolhido?: (o: Opcao) => string;
   /** Nome acessível do campo (a coluna e a linha, ou o rótulo do formulário). */
   rotulo: string;
   id?: string;
@@ -36,7 +38,7 @@ interface SeletorBuscaProps {
 
 const MENSAGEM_DIGITE = `Digite ${BUSCA.minimo} ou mais caracteres para buscar.`;
 
-export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, id, nome, desabilitado, invalido, descritoPor, placeholder = 'Buscar por código ou descrição', buscar = buscarOpcoes }: SeletorBuscaProps) {
+export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, textoEscolhido, rotulo, id, nome, desabilitado, invalido, descritoPor, placeholder = 'Buscar por código ou descrição', buscar = buscarOpcoes }: SeletorBuscaProps) {
   const auto = useId();
   const idCampo = id ?? `busca-${auto}`;
   const idLista = `${idCampo}-lista`;
@@ -71,8 +73,8 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, rotulo, 
   const escolher = (o: Opcao) => {
     pedido.current += 1; // descarta a resposta em voo
     if (espera.current) clearTimeout(espera.current);
-    aoEscolher(o.valor, o.rotulo);
-    setTexto(o.rotulo);
+    aoEscolher(o.valor, o.rotulo, o);
+    setTexto(textoEscolhido ? textoEscolhido(o) : o.rotulo);
     setEstado('ocioso');
     fechar();
   };
