@@ -236,12 +236,13 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .dado-leitura { display: flex; align-items: center; min-height: var(--mx-medida-altura-campo); margin: 0; overflow-wrap: anywhere; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-grafite); } /* dado só de leitura: texto, não caixa de campo (regra 11) */
 .formulario { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; margin: 0 0 16px; }
 .formulario > * { grid-column: 1 / -1; min-width: 0; margin-top: 0; margin-bottom: 0; }
-.formulario > .campo { grid-column: span 6; align-self: stretch; display: flex; flex-direction: column; }
-/* Rótulo que quebra em 2 linhas (campo de 1 coluna) não empurra o input: o input fica sempre no pé do campo, alinhado aos vizinhos. */
-.formulario > .campo > input, .formulario > .campo > select { margin-top: auto; }
+.formulario > .campo { grid-column: span 6; }
 .formulario > .campo.campo-curto { grid-column: span 2; }
 .formulario > .campo.campo-medio { grid-column: span 4; }
 .formulario > .campo.campo-largo { grid-column: 1 / -1; }
+/* Só com `alinharBase` no descritor: rótulo que quebra em 2 linhas não empurra o input, que fica no pé do campo. */
+.formulario--alinhar-base > .campo { align-self: stretch; display: flex; flex-direction: column; }
+.formulario--alinhar-base > .campo > input, .formulario--alinhar-base > .campo > select { margin-top: auto; }
 .formulario > .campo.campo-8 { grid-column: span 8; }
 .formulario > .campo.campo-3 { grid-column: span 3; }
 .formulario > .campo.campo-curto.campo-inicio-linha { grid-column: 1 / span 2; }

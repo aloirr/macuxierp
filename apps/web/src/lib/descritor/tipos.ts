@@ -325,6 +325,8 @@ export interface TelaFormulario {
   };
   /** Janela do cadastro: 'grande' força a janela grande (960 px) mesmo com até 6 campos; ausente = pelo número de campos. */
   tamanho?: 'grande';
+  /** Opção aditiva: o input fica no pé do campo (classe `formulario--alinhar-base`); ausente = formulário como sempre. Só a condição de pagamento usa. */
+  alinharBase?: true;
   /** Campos que dependem do perfil (ex.: limite de crédito só a quem tem a ação): quando presente, vale no lugar de `campos`. A API revalida. */
   camposDoPerfil?: (perfil: Perfil) => readonly CampoFormulario[];
   /** Validação local (a API sempre revalida). Devolve erros por campo (`itens` = erro geral dos itens). `perfil` vem do shell. */

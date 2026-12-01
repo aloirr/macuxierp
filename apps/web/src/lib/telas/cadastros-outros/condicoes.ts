@@ -55,6 +55,7 @@ const CONDICAO = formularios({
   },
   copiaEmBranco: ['codigo'], // o código é único
   tamanho: 'grande', // os 6 campos numa linha de 12 colunas pedem a janela grande
+  alinharBase: true, // rótulo de 2 linhas num campo de 1 coluna não empurra o input
 });
 
 export const LISTA_CONDICOES = listaDe(paginaCondicoes, {
