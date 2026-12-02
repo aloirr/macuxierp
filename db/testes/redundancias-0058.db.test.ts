@@ -49,6 +49,8 @@ const PENDENCIAS = [
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — redundâncias das 0053 a 0057 com o mesmo resultado (T-0086, 0058)', () => {
   let banco: BancoDeTeste;
   let anteriores: PastaDeMigracoes;
+  // até a 0058: as migrações de saneamento seguintes (0115) mexem na massa; o teste compara só antes e depois da 0058
+  let ate0058: PastaDeMigracoes;
   const sessao = randomUUID();
 
   /** Roda numa transação e desfaz: o efeito das funções de escrita fica só no retrato devolvido. */
@@ -171,12 +173,14 @@ SELECT '${A.id}', l.id, v.i, 'hub', 'produto', v.x, v.codigo, v.campo, v.resolvi
 INSERT INTO integracao_fdv.cursor_entidade (tenant_id, entidade, proximo_em) VALUES ('${A.id}', 'produto', now() + interval '1 day');`,
     );
     antes = { funcoes: resultados(), grade: grade() };
-    expect(migrar(banco.conexao, { oficiais: false })).toContain(MIGRACAO);
+    ate0058 = pastaComMigracoesAntesDe('0059');
+    expect(migrar(banco.conexao, { pasta: ate0058.pasta, oficiais: false })).toContain(MIGRACAO);
   });
 
   afterAll(() => {
     banco?.remover();
     anteriores?.remover();
+    ate0058?.remover();
   });
 
   it('a massa exercita as três funções (log com grupos, reprocessar com falha e pendente, inativação pendente)', () => {
