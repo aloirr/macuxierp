@@ -210,3 +210,7 @@ Os achados RD-0001 a RD-0019 foram registrados em rodadas anteriores (PRs #7, #1
 | RD-2519 | 30/11/2026 | T-0153 | "v" da versão tirado em 2 lugares | código | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
 | RD-2520 | 30/11/2026 | T-0153 | Estado vazio e mensagem do link com 2 textos | texto | baixa | modulo-core | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
 | RD-2521 | 30/11/2026 | T-0153 | Testes e comentários sobrepostos (cursor, rodapé, polling) | teste | baixa | engenheiro-apps | aberto (lote) | 2026-11-30-T-0153-sino-rodape.md |
+
+## Revisões corrigidas sem reserva de RD
+
+- T-0165 — As mensagens de entrega de senha por e-mail passaram a usar os textos comuns do Web. [Revisão do fluxo de Usuários](2026-12-02-T-0165-usuarios.md)
