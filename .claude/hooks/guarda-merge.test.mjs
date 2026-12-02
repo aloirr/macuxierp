@@ -155,6 +155,15 @@ test('v5: autorização vale só em recado R-...-alexandre.md com de: alexandre,
   assert.ok(shaCompativel(HEAD.slice(0, 7), HEAD) && !shaCompativel(HEAD.slice(0, 6), HEAD) && !shaCompativel(OUTRO, HEAD));
 });
 
+test('a frase do lote multidono não aprova squash de governança no mesmo PR e SHA', () => {
+  const frase = `autorizo o merge do PR #31 no commit ${HEAD}`;
+  for (const sufixo of [' com o verificar vermelho', '\nCOM O VERIFICAR VERMELHO.']) {
+    const lote = recado('R-20261101-230010-alexandre', frase + sufixo);
+    assert.equal(conferir(OK, { consulta: COM_GOV, recados: [lote] }).ok, false);
+    assert.equal(conferir(OK, { consulta: COM_GOV, recados: [lote, AUTORIZA] }).ok, true);
+  }
+});
+
 test('v5: decisão — sem governança passa com head = --match-head-commit; com governança exige autorização do PR e do head', () => {
   assert.deepEqual(conferir(OK), { ok: true, merge: true, pr: 31, governanca: [], chamadas: [31] });
   // SHA divergente (PR mudou depois da conferência)
