@@ -33,7 +33,7 @@ export const ROTULOS_ENTIDADE: Readonly<Record<ResultadoEntidade['entidade'], st
   filial: 'Filiais', vendedor: 'Vendedores', condicao_pagamento: 'Condições de pagamento', produto: 'Produtos',
   produto_unidade: 'Unidades do produto', preco: 'Preços', estoque: 'Estoque', cliente: 'Clientes (com endereços)',
   forma_pagamento: 'Formas de pagamento (agora em condições)', prazo_pagamento: 'Prazos de pagamento (agora em condições)', cliente_endereco: 'Endereços de clientes (agora em clientes)',
-  catalogo_no: 'Catálogo', tabela_escalonada: 'Tabela escalonada', transportadora: 'Transportadoras', rota: 'Rotas', titulo: 'Títulos', nota: 'Notas',
+  catalogo_no: 'Árvore do catálogo', tabela_escalonada: 'Tabela escalonada', transportadora: 'Transportadoras', rota: 'Rotas', titulo: 'Títulos', nota: 'Notas',
 };
 
 const SITUACOES: Readonly<Record<ResultadoEntidade['situacao'], string>> = { processado: 'Processado', recusado: 'Arquivo recusado', ignorado: 'Ignorado' };

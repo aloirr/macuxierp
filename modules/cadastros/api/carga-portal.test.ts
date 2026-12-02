@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ArquivoRecebido, ErroApi, type CadastroCargaPortal, type ContextoRota } from '@macuxierp/platform-sdk';
+import { ArquivoRecebido, ErroApi, FRASE_ZERAR_DADOS, type CadastroCargaPortal, type ContextoRota } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { sessaoDe } from './apoio-teste';
 import { gravarCargaPortal, validarCargaPortal } from './carga-portal';
@@ -79,7 +79,7 @@ describe('carga no /config: adicionar (RN-CAD-10)', () => {
 describe('carga no /config: substituir tudo (RN-CAD-10)', () => {
   it('RN-CAD-10: frase inválida é 422 e nada é lido nem gravado', async () => {
     const t = montar();
-    for (const frase of [undefined, '', 'autorizo', 'autorizo zerar os dados']) {
+    for (const frase of [undefined, '', 'autorizo', 'autorizo zerar os dados', FRASE_ZERAR_DADOS]) {
       const e = await falha(t.gravar('produto', csv('produto'), 'substituir_tudo', frase));
       expect(e).toMatchObject({ status: 422, codigo: 'RN-CAD-10', detalhes: { codigo: 'frase_nao_confere' } });
     }

@@ -6,7 +6,7 @@
  * - `ativo` do endereço do cliente, da forma e do estoque não tem destino na carga e é ignorado;
  * - `ClienteHub.formas_pagamento` e `deposito_*` não têm destino na carga (o layout do kit os ignora).
  */
-import { CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, ENTIDADES_ENVIO_FDV_CATALOGO, PAYLOADS_ENTRADA_CATALOGO, type FilialEntrada, type ProdutoEntrada } from '@macuxierp/platform-sdk';
+import { CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, ENTIDADES_ENVIO_FDV, PAYLOADS_ENTRADA, type FilialEntrada, type ProdutoEntrada } from '@macuxierp/platform-sdk';
 import {
   CorpoLote as CorpoLoteHub, type CatalogoNoHub, type ClienteEnderecoHub, type ClienteHub, type CorpoLote, type EstoqueHub, type FormaPagamentoHub,
   type PrazoPagamentoHub, type PrecoHub, type ProdutoUnidadeHub, type VendedorHub,
@@ -204,7 +204,7 @@ export type EnvelopeEntrada = Pick<CorpoLote, 'entidade' | 'modo'> & { registros
 
 type AdaptadorLinha = (p: never, indice: number, ctx: ContextoAdaptacao) => Adaptacao<EntidadeCarga>;
 /** Entidade do Hub → entidade da carga e adaptador; a forma não tem linha própria (`adaptarForma`). */
-const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV_CATALOGO)[number], 'forma_pagamento'>, { entidade: EntidadeCarga; adaptar: AdaptadorLinha }>> = {
+const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV)[number], 'forma_pagamento'>, { entidade: EntidadeCarga; adaptar: AdaptadorLinha }>> = {
   filial: { entidade: 'filial', adaptar: adaptarFilial },
   vendedor: { entidade: 'vendedor', adaptar: adaptarVendedor },
   catalogo_no: { entidade: 'catalogo_no', adaptar: adaptarCatalogoNo },
@@ -218,11 +218,11 @@ const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV_CATALOGO)[numb
 };
 
 /** Recusa do envelope inteiro (a API responde 422 e não cria lote): carga completa (RN-INT-06) ou entidade fora da F2 (ADR 0014 §2). Código em MAIÚSCULAS, como o `ErroApi`. */
-export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV_CATALOGO)[number] } {
+export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV)[number] } {
   if (envelope.modo === 'completo') {
     return { ok: false, status: 422, codigo: CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, motivo: 'Carga completa não aceita: envie só as alterações (delta)' };
   }
-  const entidade = ENTIDADES_ENVIO_FDV_CATALOGO.find((e) => e === envelope.entidade);
+  const entidade = ENTIDADES_ENVIO_FDV.find((e) => e === envelope.entidade);
   if (!entidade) {
     return {
       ok: false, status: 422, codigo: 'ENTIDADE_FORA_DA_FASE',
@@ -237,7 +237,7 @@ export function adaptarLote(envelope: EnvelopeEntrada, ctx: ContextoAdaptacao): 
   const recusa = recusarEnvelope(envelope);
   if (!recusa.ok) return recusa;
   const chave = recusa.entidade;
-  const schema = PAYLOADS_ENTRADA_CATALOGO[chave];
+  const schema = PAYLOADS_ENTRADA[chave];
   const formas: FormaDoLoteAdaptada[] = [];
   const resultados: Adaptacao<EntidadeCarga>[] = [];
   envelope.registros.forEach((bruto, indice) => {
