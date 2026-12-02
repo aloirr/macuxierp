@@ -11,3 +11,4 @@
 - 2026-11-30 — T-0145a — rodada única da tela /config/integracoes/fdv (head 81766161): SEGURA pelo MC-0219 (Com erro amarelo × Com falha vermelho); 🟡 MC-0220 a 0224 e 🟢 MC-0225 a 0227 para o lote do fim do dia (docs/marca/revisao-T-0145a-integracao-fdv.md)
 2026-11-30 — T-0152 — parecer liberado (véu 45% único, sinal de rolagem grafite 22%, MenuAcoes na sombra flutuante); pendência do globals.css com o engenheiro-apps
 2026-11-30 — T-0153 — parecer único do sino e do rodapé (head 42b0ba29): liberado com ajustes, sem 🔴; 5 🟡 (aro do sino, sublinhado no painel, Ver todas primário, trilha e celular da página Ver todas) para o lote do fim do dia
+- 2026-12-02 — T-0165. Liberada a revisão de Marca da onda D de Usuários em 1366 e 390 px. Parecer em docs/marca/pareceres/2026-12-02-T-0165-usuarios.md; sete capturas reais e conferência das 16 referências existentes de Plataforma.
