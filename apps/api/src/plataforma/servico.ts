@@ -13,7 +13,7 @@
  *   A marca da temporária (`marcaTemporaria`) vai no começo do próprio token; `superadmin_trocar_senha` zera a temporária.
  */
 import { randomBytes } from 'node:crypto';
-import { erros, MatrizPermissoesPlataforma, montarMatrizPlataforma, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
+import { ContextoEmpresasPlataforma, erros, MatrizPermissoesPlataforma, montarMatrizPlataforma, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
@@ -244,6 +244,20 @@ export class ServicoPlataforma {
   async emailDaSessao(sessao: SessaoPlataforma): Promise<string | null> {
     const [r] = await this.banco.comPlataforma(sessao, (tx) => tx.consultar<{ email: string | null }>('SELECT plataforma.superadmin_email_da_sessao() AS email'));
     return r?.email ?? null;
+  }
+
+  /** Contexto da caixinha lateral de empresas do superadmin (`ultima_empresa_id` ou 1ª ativa em pt-BR + lista ordenada). */
+  async contextoEmpresas(sessao: SessaoPlataforma): Promise<ContextoEmpresasPlataforma> {
+    const [r] = await this.banco.comPlataforma(sessao, (tx) => tx.consultar<{ r: unknown }>('SELECT plataforma.superadmin_contexto_empresas() AS r'));
+    return ContextoEmpresasPlataforma.parse(r?.r);
+  }
+
+  /** Grava `ultima_empresa_id` do membro da plataforma (0118) e devolve o contexto atualizado. */
+  async definirEmpresaAtiva(sessao: SessaoPlataforma, empresaId: string): Promise<ContextoEmpresasPlataforma> {
+    const [r] = await this.banco.comPlataforma(sessao, (tx) =>
+      tx.consultar<{ r: unknown }>('SELECT plataforma.superadmin_empresa_ativa_definir($1::uuid) AS r', [empresaId]),
+    );
+    return ContextoEmpresasPlataforma.parse(r?.r);
   }
 
   async sair(sessao: SessaoPlataforma): Promise<void> {

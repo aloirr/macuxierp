@@ -29,9 +29,11 @@
 import {
   CABECALHO_CSRF_CONFIG,
   CABECALHOS_CONFIRMAR_SENHA,
+  CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_ENTRAR_PELO_BKO,
   chaveDoPedido,
   COOKIE_CONFIG,
+  EmpresaAtivaPlataformaEntrada,
   EntrarPlataformaEntrada,
   ErroApi,
   erros,
@@ -227,6 +229,10 @@ export function montarPlataforma(
         return null;
       });
       const lido = EmailUsuario.safeParse(email);
+      const contexto = await c.servico.contextoEmpresas(s).catch((e: unknown) => {
+        req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'contexto de empresas do superadmin: leitura falhou; campo omitido');
+        return null;
+      });
       // T-0140-B: o perfil vigente (lido do banco com a sessão, a cada pedido) e as permissões de navegação dele.
       const eu: EuPlataforma = {
         superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}), perfil: s.perfil },
@@ -235,8 +241,21 @@ export function montarPlataforma(
         deve_trocar_senha: s.deve_trocar_senha,
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),
+        ...(contexto ? { empresa_ativa: contexto.empresa_ativa, empresas: contexto.empresas } : {}),
       };
       return reply.header('cache-control', 'no-store').send(EuPlataforma.parse(eu));
+    }),
+  );
+
+  app.put(`${PREFIXO_PLATAFORMA}${CAMINHO_EMPRESA_ATIVA_PLATAFORMA}`, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const { empresa_id } = EmpresaAtivaPlataformaEntrada.parse(req.body);
+      const atualizado = await c.servico.definirEmpresaAtiva(s, empresa_id);
+      return reply.header('cache-control', 'no-store').send(atualizado);
     }),
   );
 
