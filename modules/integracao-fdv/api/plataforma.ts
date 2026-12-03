@@ -77,6 +77,22 @@ const EstadoPortal = z.object({
       criada_em: Instante,
     })
     .nullable(),
+  /** v0.3.46 (I1): lista de saídas ativas da empresa (opcional para dublês antigos). */
+  credenciais: z
+    .array(
+      z.object({
+        id: Uuid,
+        conector_id: z.string(),
+        ambiente: DefinirCredencialPlataformaEntrada.shape.ambiente,
+        chave_prefixo: z.string().min(1).max(8),
+        nome: z.string().nullable().optional(),
+        criada_em: Instante,
+        ultimo_uso_em: Instante.nullable().optional(),
+        entidades_habilitadas: z.array(EntidadeDoBanco),
+        limite_registros_lote: z.number().int(),
+      }),
+    )
+    .optional(),
   entidades_habilitadas: z.array(EntidadeDoBanco),
   limite_registros_lote: z.number().int().nullable(),
   /** Chave de topo do banco: `sinal` (no contrato do portal vira `ultimo_sinal`). */
@@ -208,6 +224,10 @@ export interface RepositorioPortalIntegracaoFdv {
     tx: Transacao,
     p: { tenant: string; entidades: string[]; limite: number; evento_carga_inicial: Record<string, unknown> | null; antes: string[]; request_id: string },
   ): Promise<EstadoPortal>;
+  configurarCredencial?(
+    tx: Transacao,
+    p: { tenant: string; credencial_id: string; entidades: string[]; limite: number; evento_carga_inicial: Record<string, unknown> | null; antes: string[]; request_id: string },
+  ): Promise<EstadoPortal>;
   testar(tx: Transacao, p: { tenant: string; request_id: string }): Promise<Date | string>;
   cargaCompleta(tx: Transacao, p: { tenant: string; entidade: string; request_id: string }): Promise<void>;
   retomar(tx: Transacao, p: { tenant: string; entidade: string; request_id: string }): Promise<RespostaRetomadaFdv>;
@@ -223,6 +243,7 @@ export interface RepositorioPortalIntegracaoFdv {
   ligacoes(tx: Transacao, tenant: string): Promise<InsumosLigacoesPortal>;
   /** T-0143 (ADR 0024 §5.8, RN-CORE-42): a função audita a cópia (sem o valor) e devolve o cifrado da credencial ativa; sem ativa, `MXI01` (409). */
   copiar(tx: Transacao, p: { tenant: string; request_id: string }): Promise<CifradoCopiavel>;
+  copiarPorId?(tx: Transacao, p: { tenant: string; credencial_id: string; request_id: string }): Promise<CifradoCopiavel>;
   /** T-0166 (0111): renomeia a credencial ativa; `credencial_id` é a lida pela tela (outra = `MXI02`, 409). Audita. */
   renomear(tx: Transacao, p: { tenant: string; credencial_id: string; nome: string; request_id: string }): Promise<IntegracaoFdvRenomeada>;
   /** T-0166 (0111): revoga a credencial ativa na hora, mesmo sem licença do módulo (medida de segurança). Audita. */
@@ -270,6 +291,15 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
       ),
     );
   },
+  async configurarCredencial(tx, p) {
+    return EstadoPortal.parse(
+      await funcao(
+        tx,
+        'SELECT integracao_fdv.portal_configurar_credencial($1::uuid, $2::uuid, $3::text[], $4::int, $5, $6::jsonb, $7::text[]) AS r',
+        [p.tenant, p.credencial_id, p.entidades, p.limite, p.request_id, p.evento_carga_inicial === null ? null : JSON.stringify(p.evento_carga_inicial), p.antes],
+      ),
+    );
+  },
   testar(tx, p) {
     return funcao<Date | string>(tx, 'SELECT integracao_fdv.portal_testar($1::uuid, $2) AS r', [p.tenant, p.request_id]);
   },
@@ -303,6 +333,14 @@ export const repositorioPortalSql: RepositorioPortalIntegracaoFdv = {
     if (!l) throw new Error('função do portal sem retorno');
     return CifradoCopiavel.parse(l);
   },
+  async copiarPorId(tx, p) {
+    const [l] = await tx.consultar<Record<string, unknown>>(
+      'SELECT credencial_id, chave_cifrada, chave_mestra_versao FROM integracao_fdv.portal_credencial_copiar_id($1::uuid, $2::uuid, $3)',
+      [p.tenant, p.credencial_id, p.request_id],
+    );
+    if (!l) throw new Error('função do portal sem retorno');
+    return CifradoCopiavel.parse(l);
+  },
   async renomear(tx, p) {
     return IntegracaoFdvRenomeada.parse(await funcao(tx, 'SELECT integracao_fdv.portal_credencial_renomear($1::uuid, $2::uuid, $3, $4) AS r', [p.tenant, p.credencial_id, p.nome, p.request_id]));
   },
@@ -324,6 +362,7 @@ export function paraPlataforma(e: EstadoPortal): IntegracaoFdvPlataforma {
     modulo_licenciado: e.modulo_licenciado,
     credencial_id: c?.id ?? null,
     nome: c?.nome ?? null,
+    ...(e.credenciais !== undefined ? { credenciais: e.credenciais } : {}),
     conector_id: c?.conector_id ?? null,
     ambiente: c?.ambiente ?? null,
     chave_prefixo: c?.chave_prefixo ?? null,
@@ -411,17 +450,32 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
         const tenant = idDaRota(params);
         if (!chaveIntegracao) throw CHAVE_AUSENTE();
         const atual = await lerLicenciado(c.tx, tenant);
+        const lista = atual.credenciais;
+        let alvo: { id: string; conector_id: string; ambiente: DefinirCredencialPlataformaEntrada['ambiente']; entidades_habilitadas: EntidadeEnvioFdv[] } | null = null;
+        if (corpo.anterior_id === null) {
+          alvo = null;
+        } else if (typeof corpo.anterior_id === 'string') {
+          const achado = lista?.find((x) => x.id === corpo.anterior_id) ?? (atual.credencial?.id === corpo.anterior_id ? { ...atual.credencial, entidades_habilitadas: atual.entidades_habilitadas } : null);
+          if (!achado) throw erros.conflito('A credencial mudou; recarregue a página.');
+          alvo = achado;
+        } else {
+          // Compatibilidade: sem anterior_id, encontra pelo mesmo conector_id ou usa a única credencial existente
+          const mesmoConector = lista?.find((x) => x.conector_id === corpo.conector_id);
+          if (mesmoConector) alvo = mesmoConector;
+          else if ((!lista || lista.length <= 1) && atual.credencial) alvo = { ...atual.credencial, entidades_habilitadas: atual.entidades_habilitadas };
+        }
         const plano = planejarTrocaCredencial(
-          atual.credencial ? { conector_id: atual.credencial.conector_id, ambiente: atual.credencial.ambiente } : null,
+          alvo ? { conector_id: alvo.conector_id, ambiente: alvo.ambiente } : null,
           { conector_id: corpo.conector_id, ambiente: corpo.ambiente },
         );
         // AAD = a empresa ALVO (`:id`), nunca o tenant de referência da sessão de plataforma
         const chave_cifrada = cifrarCampo({ chave: chaveIntegracao, tenantId: aadDoTenant(tenant), claro: corpo.chave });
-        const ligadas = plano.zerarEspelho ? entidadesParaCargaInicial([], atual.entidades_habilitadas) : null;
+        const entidadesAtuais = alvo?.entidades_habilitadas ?? [];
+        const ligadas = plano.zerarEspelho ? entidadesParaCargaInicial([], entidadesAtuais) : null;
         const evento = ligadas ? EVENTOS[EVENTO_CARGA_INICIAL].parse({ entidades: ligadas }) : null;
         const estado = await repo.definirCredencial(c.tx, {
             tenant,
-            anterior_id: atual.credencial?.id ?? null,
+            anterior_id: alvo?.id ?? null,
             conector_id: corpo.conector_id,
             ambiente: corpo.ambiente,
             chave_cifrada,
@@ -429,15 +483,17 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
             chave_mestra_versao: versaoDaChave,
             zerar_espelho: plano.zerarEspelho,
             evento_carga_inicial: evento,
-            entidades: plano.primeira ? [] : [...atual.entidades_habilitadas],
+            entidades: plano.primeira ? [] : [...entidadesAtuais],
             request_id: c.request_id,
           });
         // T-0166: com `nome`, define e renomeia na mesma transação (a falha de um desfaz o outro); sem `nome`, a troca herda o da ativa (0111)
-        if (corpo.nome !== undefined && estado.credencial) {
+        const recemCriadaId = estado.credenciais?.find((x) => x.conector_id === corpo.conector_id)?.id ?? estado.credencial?.id ?? null;
+        if (corpo.nome !== undefined && recemCriadaId) {
           const nome = validarNomeIntegracao(corpo.nome); // a API revalida o que o banco também confere (23514)
           if (!nome.ok) throw erros.validacao({ nome: nome.mensagem });
-          const r = await repo.renomear(c.tx, { tenant, credencial_id: estado.credencial.id, nome: nome.nome, request_id: c.request_id });
-          estado.credencial = { ...estado.credencial, nome: r.nome };
+          const r = await repo.renomear(c.tx, { tenant, credencial_id: recemCriadaId, nome: nome.nome, request_id: c.request_id });
+          if (estado.credencial?.id === recemCriadaId) estado.credencial = { ...estado.credencial, nome: r.nome };
+          if (estado.credenciais) estado.credenciais = estado.credenciais.map((x) => (x.id === recemCriadaId ? { ...x, nome: r.nome } : x));
         }
         return { status: plano.primeira ? 201 : 200, corpo: paraPlataforma(estado) };
       },
@@ -468,6 +524,14 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
         if (violacoes.length > 0) throw erros.regra(violacoes[0]!.rn, violacoes[0]!.mensagem, Object.fromEntries(violacoes.map((v) => [v.campo, v.mensagem])));
         const antes = await lerLicenciado(c.tx, tenant);
         exigirCredencial(antes);
+        if (corpo.credencial_id && repo.configurarCredencial) {
+          const alvo = antes.credenciais?.find((x) => x.id === corpo.credencial_id) ?? (antes.credencial?.id === corpo.credencial_id ? { entidades_habilitadas: antes.entidades_habilitadas } : null);
+          if (!alvo) throw erros.conflito('A credencial mudou; recarregue a página.');
+          const ligadas = entidadesParaCargaInicial(alvo.entidades_habilitadas, corpo.entidades_habilitadas);
+          const evento = ligadas ? EVENTOS[EVENTO_CARGA_INICIAL].parse({ entidades: ligadas }) : null;
+          const estado = await repo.configurarCredencial(c.tx, { tenant, credencial_id: corpo.credencial_id, entidades: corpo.entidades_habilitadas, limite: corpo.limite_registros_lote, evento_carga_inicial: evento, antes: alvo.entidades_habilitadas, request_id: c.request_id });
+          return { corpo: paraPlataforma(estado) };
+        }
         const ligadas = entidadesParaCargaInicial(antes.entidades_habilitadas, corpo.entidades_habilitadas);
         const evento = ligadas ? EVENTOS[EVENTO_CARGA_INICIAL].parse({ entidades: ligadas }) : null;
         const estado = await repo.configurar(c.tx, { tenant, entidades: corpo.entidades_habilitadas, limite: corpo.limite_registros_lote, evento_carga_inicial: evento, antes: antes.entidades_habilitadas, request_id: c.request_id });
@@ -520,12 +584,14 @@ export function criarPluginPlataformaIntegracaoFdv(deps: DependenciasPlataformaI
       caminho: C.copiar,
       acao: 'plataforma.integracao_fdv.configurar',
       confirmarSenha: true,
-      corpo: z.object({}).strict(),
-      async executar(c, { params }) {
+      corpo: z.object({ credencial_id: Uuid.optional() }).strict(),
+      async executar(c, { corpo, params }) {
         const tenant = idDaRota(params);
         if (!chaveIntegracao) throw CHAVE_AUSENTE();
         exigirCredencial(await lerLicenciado(c.tx, tenant)); // licença (RN-CORE-02) e credencial ativa (409) antes do banco auditar
-        const r = await repo.copiar(c.tx, { tenant, request_id: c.request_id });
+        const r = corpo.credencial_id && repo.copiarPorId
+          ? await repo.copiarPorId(c.tx, { tenant, credencial_id: corpo.credencial_id, request_id: c.request_id })
+          : await repo.copiar(c.tx, { tenant, request_id: c.request_id });
         // a chave do FDV segue cifrada com a mestra crua (ADR 0024 §2.4); AAD = a empresa ALVO. Ilegível ou de outra versão = 422 RN-CORE-42.
         return {
           corpo: abrirChaveCopiada({ chave: chaveIntegracao, finalidade: CHAVE_MESTRA_CRUA, tenantId: tenant, linha: r, versao: versaoDaChave, ctx: c }),

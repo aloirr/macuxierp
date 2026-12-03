@@ -95,4 +95,36 @@ describe.skipIf(!PG_DISPONIVEL)('T-0166 fase 1: envio parado, nome e Revogar do 
     const aud = (await b.admin.query("SELECT acao FROM plataforma.auditoria WHERE tenant_id = $1 AND acao = 'integracao-fdv.credencial.revogar'", [s])).rows;
     expect(aud).toHaveLength(1);
   });
+
+  it('v0.3.46 (I1): cria e opera duas saídas FDV na mesma empresa sem uma interferir na outra', async () => {
+    const t = await criarTenant(b.admin, 'f1-multi', ['integracao-fdv']);
+    const s1 = (await chamar('PUT', C.credencial, { params: { id: t }, corpo: { conector_id: 'fdv-1', chave: 'chave-saida-1-0123456789abcdef-NAO-VAZAR', ambiente: 'teste', nome: 'Saída Um', anterior_id: null } })).corpo as {
+      credenciais: { id: string; conector_id: string; nome: string | null }[];
+    };
+    expect(s1.credenciais).toHaveLength(1);
+
+    const s2 = (await chamar('PUT', C.credencial, { params: { id: t }, corpo: { conector_id: 'fdv-2', chave: 'chave-saida-2-0123456789abcdef-NAO-VAZAR', ambiente: 'producao', nome: 'Saída Dois', anterior_id: null } })).corpo as {
+      credenciais: { id: string; conector_id: string; nome: string | null; entidades_habilitadas: string[]; limite_registros_lote: number }[];
+    };
+    expect(s2.credenciais.map((c) => [c.conector_id, c.nome])).toEqual([
+      ['fdv-1', 'Saída Um'],
+      ['fdv-2', 'Saída Dois'],
+    ]);
+
+    const id1 = s2.credenciais[0]!.id;
+    const id2 = s2.credenciais[1]!.id;
+
+    // Configura e copia a 2ª saída sem alterar a 1ª
+    const cfg2 = (await chamar('PUT', C.configuracao, { params: { id: t }, corpo: { credencial_id: id2, entidades_habilitadas: ['produto', 'cliente'], limite_registros_lote: 1200 } })).corpo as typeof s2;
+    expect(cfg2.credenciais.find((c) => c.id === id1)?.entidades_habilitadas).toEqual([]);
+    expect(cfg2.credenciais.find((c) => c.id === id2)).toMatchObject({ entidades_habilitadas: ['produto', 'cliente'], limite_registros_lote: 1200 });
+
+    const copiada2 = (await chamar('POST', C.copiar, { params: { id: t }, corpo: { credencial_id: id2 } })).corpo as { chave: string };
+    expect(copiada2.chave).toBe('chave-saida-2-0123456789abcdef-NAO-VAZAR');
+
+    // Revoga a 1ª; a 2ª continua ativa
+    await chamar('POST', C.revogar, { params: { id: t }, corpo: { credencial_id: id1 } });
+    const final = (await chamar('GET', C.ler, { params: { id: t } })).corpo as typeof s2;
+    expect(final.credenciais.map((c) => [c.id, c.nome])).toEqual([[id2, 'Saída Dois']]);
+  });
 });
