@@ -90,10 +90,10 @@ export function decidirRetomar(motivo: MotivoPausa | null): DecisaoRetomar {
 }
 
 /**
- * RN provisória T-0146: a árvore acompanha o produto. Enquanto o `catalogo_no` não está na lista oficial do SDK (nem no
- * `entidades_habilitadas` da credencial), ele é enviado sempre que `produto` está habilitado. Pura, sem repetir. Na contração, a
- * habilitação vira explícita (coluna "Enviar" do Conector, N6) e esta função some.
+ * Entidades efetivamente habilitadas para envio ao Hub (RN-INF-02, T-0166 / migração 0112): com a oficialização de
+ * `catalogo_no` em `ENTIDADES_ENVIO_FDV`, cada cadastro segue sua própria habilitação explícita (ligar `produto` não liga
+ * nem envia `catalogo_no` automaticamente).
  */
 export function entidadesEfetivas(habilitadas: readonly string[]): string[] {
-  return habilitadas.includes('produto') && !habilitadas.includes('catalogo_no') ? [...habilitadas, 'catalogo_no'] : [...habilitadas];
+  return [...new Set(habilitadas)];
 }
