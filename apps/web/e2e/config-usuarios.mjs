@@ -284,7 +284,6 @@ try {
       await q.screenshot({ path: join(PRINTS, `integracoes-${largura}.png`), fullPage: true });
       await q.locator('section.ligacao[aria-labelledby="h-ligacao-saida"]').screenshot({ path: join(PRINTS, `ligacao-saida-${largura}.png`) });
       await q.locator('section.ligacao[aria-labelledby="h-ligacao-entrada"]').screenshot({ path: join(PRINTS, `ligacao-entrada-${largura}.png`) });
-      await q.locator('.envio-fdv').screenshot({ path: join(PRINTS, `dados-enviados-fdv-${largura}.png`) });
       await abrir(q, '/plataforma/empresas/nova');
       await q.screenshot({ path: join(PRINTS, `empresa-nova-${largura}.png`), fullPage: true });
       await c.close();

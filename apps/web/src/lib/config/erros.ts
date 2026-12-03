@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -110,6 +110,17 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   if (e instanceof ConfigSemPermissao) return { ...base, texto: SEM_PERMISSAO };
   // Entrada de dados (T-0057 A1): textos fixos do desenho; nunca a mensagem da API (503 cita a variável do servidor).
   if (ctx === 'entrada_revogar') return { ...base, texto: ERRO_REVOGAR };
+  if (ctx === 'entrada_renomear') {
+    if (e instanceof ErroPlataforma) {
+      if (e.status === 404) return { ...base, texto: 'Esta integração foi revogada ou não existe mais. Atualize a página.' };
+      if (e.status === 409) return { ...base, texto: e.mensagem || 'A integração mudou. Atualize a página e tente de novo.', chaveNova: ehRespostaDefinitiva(e.status) };
+      if (e.status === 400 || e.status === 422) {
+        const msg = e.campos.nome ?? (e.mensagem || 'Use de 1 a 80 caracteres.');
+        return { ...base, texto: '', campos: { ...e.campos, nome: msg }, chaveNova: ehRespostaDefinitiva(e.status) };
+      }
+    }
+    return { ...base, texto: FALHA };
+  }
   if (ctx === 'entrada') {
     if (e instanceof ErroPlataforma) {
       // E3 (ADR 0014 §4, emenda de 26/11): sem o pepper, 503 INDISPONIVEL; o conector_id preso a outra empresa, 409 CONFLITO.

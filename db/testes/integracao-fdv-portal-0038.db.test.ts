@@ -33,6 +33,10 @@ const MIGRACAO = fileURLToPath(new URL('../migrations/0038_integracao_fdv_portal
 const MIGRACAO_0039 = fileURLToPath(new URL('../migrations/0039_integracao_fdv_portal_mxi04.sql', import.meta.url));
 /** 0042 (T-0058): credencial nova vazia; portal_configurar com o evento de carga inicial. */
 const MIGRACAO_0042 = fileURLToPath(new URL('../migrations/0042_integracao_fdv_credencial_vazia.sql', import.meta.url));
+/** A 0111, a 0112 e a 0113 (T-0166) trocam o portal_estado, a lista oficial e o portal_resumo depois da 0038. */
+const MIGRACOES_T0166 = ['0111_integracao_fdv_com_erro_envio_parado', '0112_integracao_fdv_catalogo_no_oficial', '0113_integracao_nome_revogar'].map((m) =>
+  fileURLToPath(new URL(`../migrations/${m}.sql`, import.meta.url)),
+);
 const CONFIG = 'macuxierp_config';
 const REFERENCIA = '00000000-0000-0000-0000-000000000000';
 const A = novoTenant('ifdv-0038-a');
@@ -48,8 +52,8 @@ const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 const CIFRADA = `decode(repeat('ab', 40), 'hex')`;
 const PREFIXO = 'pfx0038';
 const EVENTO = 'integracao-fdv.carga_inicial.solicitada@1';
-/** ENTIDADES_ENVIO_FDV do SDK, na ordem de carga (o teste do db não importa o SDK: trava a cópia aqui). */
-const F2 = ['filial', 'vendedor', 'forma_pagamento', 'prazo_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente', 'cliente_endereco'];
+/** ENTIDADES_ENVIO_FDV do SDK, na ordem de carga (o teste do db não importa o SDK: trava a cópia aqui); catalogo_no na 0112. */
+const F2 = ['filial', 'vendedor', 'catalogo_no', 'forma_pagamento', 'prazo_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente', 'cliente_endereco'];
 
 /** Funções do portal: EXECUTE só do macuxierp_config (lista fechada da ADR 0013). */
 const PORTAL = [
@@ -90,9 +94,11 @@ const DA_0088 = ['integracao_fdv.portal_ligacoes(uuid)'] as const;
 const DA_0095 = ['integracao_fdv.portal_credencial_copiar(uuid, text)'] as const;
 /** Teste próprio em integracao-fdv-portal-cadastros-0103.db.test.ts (T-0145a); o portal_log é da 0055. */
 const DA_0103 = ['integracao_fdv.portal_cadastros(uuid)', 'integracao_fdv.portal_lote_erros(uuid, uuid)'] as const;
+/** Teste próprio em integracao-nome-revogar-0113.db.test.ts (T-0166). */
+const DA_0113 = ['integracao_fdv.portal_credencial_renomear(uuid, uuid, text, text)', 'integracao_fdv.portal_credencial_revogar(uuid, uuid, text)'] as const;
 const CHAVES_TOPO = ['cadastros', 'credencial', 'empresa_id', 'entidades_habilitadas', 'limite_registros_lote', 'modulo_licenciado', 'sinal'];
-const CHAVES_CREDENCIAL = ['ambiente', 'chave_prefixo', 'conector_id', 'criada_em', 'id', 'ultimo_uso_em'];
-const CHAVES_CADASTRO = ['entidade', 'erros_abertos', 'habilitada', 'ligada', 'lote_em_voo', 'pausada_em', 'pausada_motivo', 'ultimo_envio_em', 'ultimo_lote']; // pausada_em: 0073
+const CHAVES_CREDENCIAL = ['ambiente', 'chave_prefixo', 'conector_id', 'criada_em', 'id', 'nome', 'ultimo_uso_em']; // nome: 0113
+const CHAVES_CADASTRO = ['entidade', 'envio_parado_motivo', 'erros_abertos', 'habilitada', 'ligada', 'lote_em_voo', 'pausada_em', 'pausada_motivo', 'ultimo_envio_em', 'ultimo_lote']; // pausada_em: 0073; envio_parado_motivo: 0111
 
 interface Cadastro {
   entidade: string;
@@ -103,6 +109,7 @@ interface Cadastro {
   lote_em_voo: boolean;
   ultimo_envio_em: string | null;
   ultimo_lote: { estado: string; erro_codigo: string | null; em: string } | null;
+  envio_parado_motivo: string | null;
   erros_abertos: number;
 }
 interface Estado {
@@ -123,6 +130,7 @@ const cadastroVazio = (entidade: string, habilitada: boolean, ligada = habilitad
   lote_em_voo: false,
   ultimo_envio_em: null,
   ultimo_lote: null,
+  envio_parado_motivo: null,
   erros_abertos: 0,
 });
 
@@ -272,7 +280,7 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     expect(um(`SELECT count(*)::int AS n FROM integracao_fdv.credencial WHERE tenant_id IN ('${C.id}', '${D.id}')`)).toEqual({ n: 0 });
   });
 
-  it('(d) sem credencial: portal_ler com os 10 cadastros desligados; configurar, testar e carga completa = MXI01; anterior não nulo = MXI02', () => {
+  it('(d) sem credencial: portal_ler com os 11 cadastros (catalogo_no na 0112) desligados; configurar, testar e carga completa = MXI01; anterior não nulo = MXI02', () => {
     expect(ler(B.id)).toEqual({
       empresa_id: B.id,
       modulo_licenciado: true,
@@ -558,7 +566,7 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     expect(nAuditoria(A.id)).toBe(n);
   });
 
-  it('(l) portal_ler: os 10 cadastros na ordem de carga com ligada, pausa, lote em voo, último envio, último lote e erros abertos; sem politica_versao', () => {
+  it('(l) portal_ler: os 11 cadastros na ordem de carga com ligada, pausa, lote em voo, último envio, último lote, motivo do Envio parado e erros abertos; sem politica_versao', () => {
     const cred = ativa(A.id)!.id;
     executar(
       banco.conexao,
@@ -584,12 +592,13 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     // 0073: o item pausado traz o pausada_em do cursor; o não pausado, null (cadastroVazio)
     const pausadaEm = um<{ p: string | null }>(`SELECT plataforma.instante_iso(pausada_em) AS p FROM integracao_fdv.cursor_entidade WHERE tenant_id = '${A.id}' AND entidade = 'filial'`).p;
     expect(pausadaEm).not.toBeNull();
-    expect(por.filial).toEqual({ ...cadastroVazio('filial', true), pausada_motivo: 'licenca_fdv', pausada_em: pausadaEm });
+    expect(por.filial).toEqual({ ...cadastroVazio('filial', true), pausada_motivo: 'licenca_fdv', pausada_em: pausadaEm, envio_parado_motivo: 'licenca_fdv' });
     expect(por.produto).toMatchObject({ habilitada: true, ligada: true, lote_em_voo: true, ultimo_envio_em: null, ultimo_lote: { estado: 'montado', erro_codigo: null } });
     expect(por.cliente).toEqual({
       ...cadastroVazio('cliente', false),
       ultimo_envio_em: '2026-11-01T10:00:00.000Z',
       ultimo_lote: { estado: 'falhou', erro_codigo: 'hub_fora', em: '2026-11-01T10:05:00.000Z' },
+      envio_parado_motivo: 'lote_falhou', // 0111: o último lote falhou
       erros_abertos: 2,
     });
     expect(por.estoque).toEqual(cadastroVazio('estoque', false));
@@ -605,13 +614,14 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     // a 0039 e a 0042 vêm depois da 0038 e voltam o estado final (MXI04; DEFAULT vazio e o configurar de 5 argumentos)
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0039, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0042, 'utf8'), { transacao: true });
+    for (const m of MIGRACOES_T0166) rodarScript(banco.conexao, readFileSync(m, 'utf8'), { transacao: true });
     expect(retrato(A.id)).toEqual(antesA);
     expect(retrato(B.id)).toEqual(antesB);
     expect(
       um(`SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname = 'integracao_fdv' AND p.proname LIKE 'portal\\_%'`),
     ).toEqual({
-      n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length + DA_0095.length + DA_0103.length,
+      n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length + DA_0095.length + DA_0103.length + DA_0113.length,
     });
     for (const f of PORTAL) {
       expect({ f, ok: um<{ ok: boolean }>(`SELECT has_function_privilege('${CONFIG}', '${f}'::regprocedure, 'EXECUTE') AS ok`).ok }).toEqual({ f, ok: true });

@@ -67,6 +67,21 @@ describe('mapeamento de erros da API de entrada', () => {
     expect(mensagemDoErro(rede, 'entrada_revogar').texto).toBe(ERRO_REVOGAR);
     expect(mensagemDoErro(e(404, 'NAO_ENCONTRADO'), 'entrada_revogar').texto).toBe(ERRO_REVOGAR);
   });
+  it('T-0166: entrada_renomear trata 400/422 em campos.nome, 404 (revogada), 409 e 5xx sem mensagens falsas de chave criada', () => {
+    const r400 = mensagemDoErro(new ErroPlataforma(400, 'VALIDACAO', { nome: 'Nome inválido' }), 'entrada_renomear');
+    expect(r400).toMatchObject({ texto: '', campos: { nome: 'Nome inválido' } });
+    const r422 = mensagemDoErro(new ErroPlataforma(422, 'REGRA', {}, 'Regra violada'), 'entrada_renomear');
+    expect(r422).toMatchObject({ texto: '', campos: { nome: 'Regra violada' } });
+    const r404 = mensagemDoErro(e(404, 'NAO_ENCONTRADO'), 'entrada_renomear');
+    expect(r404.texto).toContain('revogada');
+    expect(r404.texto).not.toContain('chave');
+    const r409 = mensagemDoErro(e(409, 'CONFLITO', 'Conflito'), 'entrada_renomear');
+    expect(r409.texto).toBe('Conflito');
+    expect(r409.campos.conector_id).toBeUndefined();
+    const r5xx = mensagemDoErro(new ConfigIndisponivel('x'), 'entrada_renomear');
+    expect(r5xx.texto).not.toBe(ERRO_GERAR_INCERTO);
+    expect(r5xx.texto).not.toContain('chave');
+  });
   it('ehGeracaoIncerta só para a falha de rede ao gerar', () => {
     expect(ehGeracaoIncerta({ ok: false, erro: ERRO_GERAR_INCERTO, campos: {}, chaveNova: false })).toBe(true);
     expect(ehGeracaoIncerta({ ok: false, erro: ERRO_PEPPER_AUSENTE, campos: {}, chaveNova: false })).toBe(false);

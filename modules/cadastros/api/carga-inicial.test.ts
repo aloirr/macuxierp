@@ -152,4 +152,29 @@ describe('carga inicial: trabalho paginado (C-4)', () => {
     expect((payload('cadastros.produto.alterado@1').unidades as { external_id: string }[]).map((u) => u.external_id)).toEqual(['PU-1']);
     expect((payload('cadastros.cliente.alterado@1').enderecos as { external_id: string }[]).map((u) => u.external_id)).toEqual(['CE-1']);
   });
+  it('T-0166: inclui catalogo_no na carga inicial (antes de produto), republicando ativos e inativos com pai_external_id', async () => {
+    const a = ambiente();
+    expect(entidadesPedidas(['produto', 'catalogo_no', 'filial'])).toEqual(['filial', 'catalogo_no', 'produto']);
+    const raiz = await a.repos.catalogo.inserir({ codigo: 'AUTO', nome: 'Autopeças', pai_id: null, nivel: 1, ordem: 0, external_id: 'NO-RAIZ' });
+    const filho = await a.repos.catalogo.inserir({ codigo: 'FREIO', nome: 'Freios', pai_id: raiz.id, nivel: 2, ordem: 1, external_id: 'NO-FILHO' });
+    const inativo = await a.repos.catalogo.inserir({ codigo: 'INAT', nome: 'Inativo', pai_id: raiz.id, nivel: 2, ordem: 2, external_id: 'NO-INAT' });
+    await a.repos.catalogo.definirAtivo(inativo.id, false);
+    const excluido = await a.repos.catalogo.inserir({ codigo: 'EXC', nome: 'Excluído', pai_id: null, nivel: 1, ordem: 3, external_id: 'NO-EXC' });
+    await a.repos.catalogo.excluir(excluido.id);
+
+    await a.solicitar({ entidades: ['catalogo_no'] });
+    expect([...a.fila.values()].map((t) => t.payload.entidade)).toEqual(['catalogo_no']);
+    await a.drenar();
+
+    expect(a.gravados).toHaveLength(3);
+    for (const e of a.gravados) {
+      expect(e.nome).toBe('cadastros.catalogo_no.alterado@1');
+      expect(() => EVENTOS['cadastros.catalogo_no.alterado@1'].parse(e.payload)).not.toThrow();
+    }
+    const porId = new Map(a.gravados.map((e) => [e.agregado_id, e.payload]));
+    expect(porId.get(raiz.id)).toMatchObject({ external_id: 'NO-RAIZ', pai_external_id: null, inativo: false });
+    expect(porId.get(filho.id)).toMatchObject({ external_id: 'NO-FILHO', pai_external_id: 'NO-RAIZ', inativo: false });
+    expect(porId.get(inativo.id)).toMatchObject({ external_id: 'NO-INAT', pai_external_id: 'NO-RAIZ', inativo: true });
+    expect(porId.has(excluido.id)).toBe(false);
+  });
 });

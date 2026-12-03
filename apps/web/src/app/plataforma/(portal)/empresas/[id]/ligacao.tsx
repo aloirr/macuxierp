@@ -22,9 +22,9 @@ export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [], a
     <>
       <div className={aoLado ? 'ficha-linha' : undefined}>
       <dl className="ficha" aria-label={rotulo}>
+        {ficha.nome && <div><dt>Nome</dt><dd>{ficha.nome}</dd></div>}
         <div><dt>Código</dt><dd className="sem-quebra">{ficha.codigo}</dd></div>
         {ficha.ambiente && <div><dt>Ambiente</dt><dd>{ficha.ambiente}</dd></div>}
-        {ficha.ligadoA && <div><dt>Ligado a</dt><dd>{ficha.ligadoA}</dd></div>}
         <div><dt>Último contato</dt><dd>{ficha.ultimoContato}</dd></div>
         {!semChave && <div><dt>Chave</dt><dd>{ficha.chave}</dd></div>}
         {extras.map((c) => <div key={c.id}><dt>{c.rotulo}</dt><dd className="numero">{c.valor}</dd></div>)}
@@ -36,9 +36,9 @@ export function FichaDaLigacao({ ficha, rotulo, semChave = false, extras = [], a
   );
 }
 
-/** Situação da ligação: selo com texto (a cor nunca fala sozinha), à direita do título. Sem chave, não há selo. */
+/** Situação da ligação: selo com texto (a cor nunca fala sozinha), à direita do título. Sem chave ou sem contato, não há selo. */
 export function SeloDaLigacao({ ficha }: { ficha: FichaLigacao | null }) {
-  return ficha ? <SeloTom tom={ficha.situacao.tom}>{ficha.situacao.texto}</SeloTom> : null;
+  return ficha?.situacao ? <SeloTom tom={ficha.situacao.tom}>{ficha.situacao.texto}</SeloTom> : null;
 }
 
 /** Cartão de uma ligação: título e selo numa linha, depois o cartão com a ficha, a tabela e UMA barra de botões (regra 12). */

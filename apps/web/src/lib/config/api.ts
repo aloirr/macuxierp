@@ -24,6 +24,8 @@ import {
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
   EquipeMacuxi,
   IntegracaoFdvPlataforma,
+  IntegracaoFdvRenomeada,
+  IntegracaoFdvRevogada,
   RespostaAceitoFdv,
   MonitorConectorFdv,
   RespostaReprocessarFdv,
@@ -35,6 +37,8 @@ import {
   EntidadeEnvioFdv,
   type ConfigurarIntegracaoPlataformaEntrada,
   type DefinirCredencialPlataformaEntrada,
+  type RenomearIntegracaoFdvEntrada,
+  type RevogarIntegracaoFdvEntrada,
   type AlterarModulosEntrada,
   type CriarEmpresaEntrada,
   type PrimeiroAdminEntrada,
@@ -294,6 +298,15 @@ export async function lerIntegracaoFdv(token: string, id: string): Promise<Integ
 
 export async function definirCredencialFdv(token: string, id: string, corpo: DefinirCredencialPlataformaEntrada): Promise<IntegracaoFdvPlataforma> {
   return validado(await chamar('PUT', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.credencial, id), { token, corpo }), IntegracaoFdvPlataforma);
+}
+
+/** Rotas da fase 1 do FDV (T-0166): renomear (PUT) e revogar (POST, vale sem licença do módulo), pela `credencial_id` que a tela leu. */
+export async function renomearIntegracaoFdv(token: string, id: string, corpo: RenomearIntegracaoFdvEntrada): Promise<IntegracaoFdvRenomeada> {
+  return validado(await chamar('PUT', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.nome, id), { token, corpo }), IntegracaoFdvRenomeada);
+}
+
+export async function revogarIntegracaoFdv(token: string, id: string, corpo: RevogarIntegracaoFdvEntrada): Promise<IntegracaoFdvRevogada> {
+  return validado(await chamar('POST', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.revogar, id), { token, corpo }), IntegracaoFdvRevogada);
 }
 
 export async function testarConexaoFdv(token: string, id: string, chave: string): Promise<RespostaTestarPlataforma> {

@@ -114,10 +114,10 @@ export function envelopeCompleto(entidade: EntidadeHub, registros: readonly Regi
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Massa fictícia dos 10 cadastros da F2, com as referências entre eles fechadas
+// Massa fictícia de todos os cadastros da F2 (com o `catalogo_no` desde a T-0166), com as referências entre eles fechadas
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** As 10 da F2 (`ENTIDADES_ENTRADA` do SDK, as chaves do `PAYLOADS_HUB`), na ordem de carga. */
+/** As da F2 (`ENTIDADES_ENTRADA` do SDK, com o `catalogo_no` desde a T-0166, as chaves do `PAYLOADS_HUB`), na ordem de carga. */
 export type EntidadeF2 = keyof typeof PAYLOADS_HUB;
 export const ENTIDADES_F2 = ENTIDADES_ENTRADA as readonly EntidadeF2[];
 export interface MassaEntrada {
@@ -142,6 +142,8 @@ export function massaEntrada(base: Date): MassaEntrada {
   const registros: Record<EntidadeF2, RegistroLote[]> = {
     filial: [{ external_id: ext('FIL-1'), alterado_em: em(), ativo: true, codigo: '0002', nome: `Filial Teste ${sufixo}`, cnpj: cnpjDaEmpresa('0002'), logradouro: 'Avenida Ficticia', numero: '100', bairro: 'Centro', cep: '69301000', cidade: 'Boa Vista', uf: 'RR' }],
     vendedor: [{ external_id: ext('VEN-1'), alterado_em: em(), ativo: true, nome: `Vendedora Ficticia ${sufixo}`, filial_external_id: ext('FIL-1') }],
+    // T-0166 (CT1): a árvore do catálogo entra na lista fixa; um nó raiz basta (`pai_external_id` ausente = raiz, nível 1)
+    catalogo_no: [{ external_id: ext('CAT-1'), alterado_em: em(), ativo: true, codigo: `RAIZ-${sufixo}`, nome: 'Mercearia Ficticia', nivel: 1, ordem: 0 }],
     // o código da forma é o do dicionário do tPag (RN-CAD-09: BOLETO → 15)
     forma_pagamento: [{ external_id: ext('FOR-1'), alterado_em: em(), ativo: true, codigo: 'BOLETO', nome: 'Boleto' }],
     prazo_pagamento: [{ external_id: ext('PRZ-1'), alterado_em: em(), ativo: true, forma_external_id: ext('FOR-1'), codigo: `28-56-${sufixo}`, parcelas_dias: '28/56', descricao: 'Boleto 28/56' }],

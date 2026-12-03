@@ -16,7 +16,7 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
   });
   it('todo href do menu tem tela (sem item órfão)', () => {
     expect(entradasPlataforma().map((f) => f.href)).toEqual([
-      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes/fdv', '/plataforma/notificacoes', '/plataforma/acesso',
+      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes', '/plataforma/notificacoes', '/plataforma/acesso',
     ]);
   });
   it('o Analista só vê Usuários; o Master vê tudo, com Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
@@ -51,7 +51,7 @@ describe('item ativo único (T-0159)', () => {
     expect(ativoDoMenu('/plataforma/empresas', hrefs)).toBe('/plataforma');
     expect(ativoDoMenu('/plataforma/empresas/abc', hrefs)).toBe('/plataforma');
     expect(ativoDoMenu('/plataforma/empresas/nova', hrefs)).toBe('/plataforma');
-    expect(ativoDoMenu('/plataforma/integracoes/fdv', hrefs)).toBe('/plataforma/integracoes/fdv');
+    expect(ativoDoMenu('/plataforma/integracoes', hrefs)).toBe('/plataforma/integracoes');
     expect(ativoDoMenu('/plataforma/acesso', hrefs)).toBe('/plataforma/acesso');
     expect(ativoDoMenu('/plataforma/acesso/novo', hrefs)).toBe('/plataforma/acesso'); // cadastro e edição pertencem a "Usuários"
     expect(ativoDoMenu('/plataforma/acesso/auditoria', hrefs)).toBe('/plataforma/acesso/auditoria');

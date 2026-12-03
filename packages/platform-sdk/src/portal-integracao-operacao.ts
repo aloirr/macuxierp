@@ -15,7 +15,7 @@ import { ClienteRecebidoFdv } from './cliente-fdv';
 import { CampoErroFdv, CodigoErroFdv } from './erros-fdv';
 import { ExternalId } from './hub-v1';
 import { Instante } from './portal-config';
-import { ConectorIdFdv, EntidadeEnvioFdv, MotivoFalhaEnvioFdv } from './portal-integracao';
+import { ConectorIdFdv, EntidadeEnvioFdv, MotivoEnvioParadoFdv, MotivoFalhaEnvioFdv } from './portal-integracao';
 
 const Contagem = z.number().int().min(0);
 
@@ -230,9 +230,13 @@ export type LogCadastroFdvTenant = z.infer<typeof LogCadastroFdvTenant>;
 export const JANELA_CARGA_MINUTOS = 10;
 
 /**
- * Uma linha da tabela "Cadastros" (padrão do monitor do FDV): última carga (`null` = nunca enviou), quantos lotes ela
- * teve, as linhas enviadas e aceitas (RN-INF-13) e se há lote em voo. A Situação (Em dia, Com falha, Enviando…,
- * Desligado) é derivada no domain do `integracao-fdv`, não vem aqui.
+ * Uma linha da janela Entidades (padrão do monitor do FDV): última carga (`null` = nunca enviou), quantos lotes ela
+ * teve (coluna Lotes própria, T-0166), as linhas enviadas e aceitas (RN-INF-13) e se há lote em voo. A Situação
+ * (Desligado > Com erro > Envio parado > Enviando… > Em dia, EP1) é derivada no domain do `integracao-fdv`, não vem aqui.
+ * - `com_erro` (T-0166, 0111): os erros por linha ABERTOS do cadastro, de qualquer lote, por (registro, código, campo) =
+ *   o `total_erros` do "Visualizar log". "Com erro" se e só se `com_erro > 0` (RN-INF-14).
+ * - `envio_parado_motivo` (T-0166, EP1): o motivo do selo "Envio parado" (pausa; senão o último lote recusado/falhou;
+ *   senão nulo), o mesmo do `portal_estado` (0111). Opcional enquanto o módulo não manda (expand).
  */
 export const ResumoCadastroFdv = z
   .object({
@@ -243,6 +247,7 @@ export const ResumoCadastroFdv = z
     aceitos: Contagem,
     com_erro: Contagem,
     enviando: z.boolean(),
+    envio_parado_motivo: MotivoEnvioParadoFdv.nullable().optional(),
   })
   .refine((r) => r.aceitos <= r.registros, { path: ['aceitos'], message: 'Aceitos não passam dos registros' });
 export type ResumoCadastroFdv = z.infer<typeof ResumoCadastroFdv>;
@@ -309,11 +314,13 @@ export const CAMINHOS_INTEGRACAO_FDV_TENANT = Object.freeze({
 /**
  * Cadastro do Zerar (`CADASTROS_ZERAR_PORTAL`, `portal-cargas.ts`) de cada linha da tabela da Integração: forma e prazo
  * zeram `condicao_pagamento` juntos; cliente e endereço zeram `cliente` (com endereços e contatos). O Zerar continua a
- * rota `POST .../cadastros/zerar` com um cadastro só.
+ * rota `POST .../cadastros/zerar` com um cadastro só. A Árvore do catálogo (`catalogo_no`, T-0166) não tem Zerar: `null`
+ * (o zerar não apaga nó do catálogo, `TABELAS_ZERAGEM`); a tela não mostra o item.
  */
 export const CADASTRO_ZERAR_POR_ENTIDADE_FDV = Object.freeze({
   filial: 'filial',
   vendedor: 'vendedor',
+  catalogo_no: null,
   forma_pagamento: 'condicao_pagamento',
   prazo_pagamento: 'condicao_pagamento',
   produto: 'produto',
@@ -322,7 +329,7 @@ export const CADASTRO_ZERAR_POR_ENTIDADE_FDV = Object.freeze({
   estoque: 'estoque',
   cliente: 'cliente',
   cliente_endereco: 'cliente',
-} as const satisfies Record<EntidadeEnvioFdv, string>);
+} as const satisfies Record<EntidadeEnvioFdv, string | null>);
 
 /**
  * Inativação no FDV que o Zerar deixou pendente, por entidade do Hub: na prévia, os registros que seriam inativados;

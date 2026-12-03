@@ -1,11 +1,11 @@
 /** Plugin "Zerar dados" (RN-CAD-10, T-0058) com tx e portas falsas. */
-import { CAMINHOS_CARGAS_PLATAFORMA, CODIGO_ZERAGEM_BLOQUEADA, ErroApi, MENSAGEM_FRASE_ZERAR, ZeragemPlataformaResposta, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { CAMINHOS_CARGAS_PLATAFORMA, CODIGO_ZERAGEM_BLOQUEADA, ErroApi, FRASE_ZERAR_DADOS, MENSAGEM_FRASE_ZERAR, ZeragemPlataformaResposta, corpoErroApi, type ContextoPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { criarPluginPlataformaCadastrosZerar } from './zeragem';
 import type { EstadoEntidadeIntegracao } from './zeragem-portas';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const FRASE = 'autorizo zerar os dados';
+const FRASE = FRASE_ZERAR_DADOS;
 
 interface Opcoes {
   emVoo?: string[];
@@ -88,7 +88,7 @@ describe('plugin de plataforma "Zerar dados" (RN-CAD-10)', () => {
 
   it('RN-CAD-10 (T-0093): frase errada é 422 de regra frase_nao_confere, sem tocar o banco', async () => {
     const m = montar();
-    const e = await m.chamar(C.zerar, { cadastros: ['vendedor'], frase: 'zerar' }).catch((x: unknown) => x);
+    const e = await m.chamar(C.zerar, { cadastros: ['vendedor'], frase: 'autorizo zerar os dados' }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErroApi);
     expect((e as ErroApi).status).toBe(422);
     expect(corpoErroApi(e as ErroApi)).toEqual({ codigo: 'RN-CAD-10', mensagem: MENSAGEM_FRASE_ZERAR, detalhes: { codigo: 'frase_nao_confere' } });

@@ -96,6 +96,8 @@ export interface RepoCatalogo {
   contarProdutos(id: string): Promise<number>;
   /** O nó e seus ancestrais, do nó até a raiz (vazio se não existir). */
   cadeia(id: string): Promise<CatalogoNo[]>;
+  /** Página por cursor (id crescente), inativos incluídos (não excluídos): carga inicial (C-4, T-0166). */
+  paginaPorCursor(apos: string | null, limite: number): Promise<CatalogoNo[]>;
 }
 
 export interface RepoTabelasPreco extends RepoSimples<TabelaPreco, TabelaPrecoDados> {

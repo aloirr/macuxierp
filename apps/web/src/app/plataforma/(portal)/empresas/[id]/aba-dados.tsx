@@ -23,7 +23,7 @@ import {
  * Aba "Dados" da ficha da empresa (era "Cargas", T-0058; T-0086 v0.3.12; v0.3.24: dividida pelos dois sentidos das ligações,
  * "Sistema do cliente → ERP" com os cadastros recebidos e "ERP → Macuxi FDV" com os enviados, `SecaoEnvioFdv`): cargas recentes e importação numa tabela só, uma linha por
  * cadastro, com situação, última carga (data, hora e registros), Modelo e Importar. O reenvio de tudo ao FDV (era a "Carga completa")
- * saiu daqui no T-0137: é o "Reenviar tudo ao FDV" do menu Ações do bloco "ERP → Macuxi FDV" (`envio-fdv.tsx`). "Importar" abre a conferência
+ * saiu daqui no T-0137: é o "Reenviar tudo ao FDV" do menu Ações do bloco "ERP → Macuxi FDV" (`integracoes/bloco-saida.tsx`). "Importar" abre a conferência
  * automática (sem botão Validar), "Adicionar" acrescenta e atualiza, "Substituir tudo" pede uma frase. O "Zerar" saiu daqui: é por
  * cadastro, na aba Integração. Tudo passa pelos route handlers do portal (`/plataforma/empresas/:id/cargas/...`, cookie mx_config). O
  * arquivo fica só na memória desta tela, o tempo do envio.

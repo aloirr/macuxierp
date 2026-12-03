@@ -2,7 +2,7 @@ import type { CadastroCargaPortal, IntegracaoFdvPlataforma, LoteEntradaResumo, M
 import { plural } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import type { LigacaoSaida as LigacaoSaidaLida } from '@macuxierp/integracao-fdv/contracts';
-import { AMBIENTES_FDV } from './integracao-fdv';
+import { AMBIENTES_FDV, ENTIDADES_DA_CARGA } from './integracao-fdv';
 import { situacaoDoConector, type Tom } from './operacao-fdv';
 
 /**
@@ -26,23 +26,23 @@ export const LIGACAO_SAIDA: Ligacao = { id: 'saida', de: { nome: ROTULO_ERP, art
 
 /** Ficha de uma ligação (sem chave, não há ficha: só o formulário). */
 export interface FichaLigacao {
-  situacao: { texto: string; tom: Tom };
+  /** Nome editável da integração (T-0166); ausente enquanto a API não o manda: a ficha não mostra o campo. */
+  nome?: string;
+  /** Nulo quando nunca houve contato (RD-2837: omite selo "Sem contato" quando Último contato é "—"). */
+  situacao: { texto: string; tom: Tom } | null;
   ultimoContato: string;
   codigo: string;
   chave: string;
   /** Só na saída. */
   ambiente?: string;
-  ligadoA?: string;
   /** Texto de apoio embaixo do selo (fila com N > 0; código da última recusa). */
   apoio: string[];
 }
 
 const DIA_MS = 24 * 60 * 60 * 1000;
-export const SITUACAO_RECEBENDO = { texto: 'Recebendo', tom: 'sucesso' } as const satisfies FichaLigacao['situacao'];
-export const SITUACAO_SEM_ENVIO = { texto: 'Sem envio', tom: 'neutro' } as const satisfies FichaLigacao['situacao'];
-/** T-0140 (desenho §3.2): nenhum contato registrado (ligação nova ou chave nunca usada). Neutro, sem alarme; a data mostra "—". "Atrasado" só existe com contato antigo. */
-export const SITUACAO_SEM_CONTATO = { texto: 'Sem contato', tom: 'neutro' } as const satisfies FichaLigacao['situacao'];
-export const SITUACAO_INDISPONIVEL = { texto: 'Indisponível', tom: 'neutro' } as const satisfies FichaLigacao['situacao'];
+export const SITUACAO_RECEBENDO = { texto: 'Recebendo', tom: 'sucesso' } as const satisfies NonNullable<FichaLigacao['situacao']>;
+export const SITUACAO_SEM_ENVIO = { texto: 'Sem envio', tom: 'neutro' } as const satisfies NonNullable<FichaLigacao['situacao']>;
+export const SITUACAO_INDISPONIVEL = { texto: 'Indisponível', tom: 'neutro' } as const satisfies NonNullable<FichaLigacao['situacao']>;
 export const APOIO_INDISPONIVEL = 'Não foi possível ler a situação agora.';
 
 /** O item mais recente pela data do campo (ou null sem itens): uma conta só para credenciais e lotes (RD-1111). */
@@ -60,7 +60,7 @@ export function fichaEntrada(l: PortalEntradaLeitura | null, fuso: string, agora
   const ultimoLote = maisRecentePor(l.lotes, 'recebido_em')?.recebido_em ?? null;
   const contato = [sinal, ultimoLote].filter((x): x is string => x !== null).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   const recebendo = ultimoLote !== null && agora.getTime() - Date.parse(ultimoLote) <= DIA_MS;
-  return { situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? SITUACAO_SEM_CONTATO : SITUACAO_SEM_ENVIO, ultimoContato: dataHora(contato, fuso), codigo: c.conector_id, chave: `Começa com ${c.prefixo}`, apoio: [] };
+  return { situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? null : SITUACAO_SEM_ENVIO, ultimoContato: dataHora(contato, fuso), codigo: c.conector_id, chave: `Começa com ${c.prefixo}`, apoio: [] };
 }
 
 /** ERP → Macuxi FDV: o Monitor vira a Situação (Em dia / Atrasado / Desativado; Indisponível quando a leitura falha). */
@@ -73,36 +73,23 @@ export function fichaSaida(d: IntegracaoFdvPlataforma, monitor: MonitorConectorF
   if (monitor && monitor.fila.lotes > 0) apoio.push(`Fila: ${plural(monitor.fila.lotes, 'lote', 'lotes')}`);
   if (d.ultimo_sinal?.ultimo_codigo) apoio.push(`Código da última recusa: ${d.ultimo_sinal.ultimo_codigo}`);
   const contato = c?.ultimo_contato_em ?? monitor?.ultimo_sinal_em ?? d.ultimo_sinal?.ultimo_envio_em;
-  // sem nenhum contato registrado não há atraso: "Sem contato" (neutro) no lugar de "Atrasado" (T-0140, desenho §3.2)
-  const situacao = !monitor ? SITUACAO_INDISPONIVEL : monitor.situacao === 'atrasado' && !contato ? SITUACAO_SEM_CONTATO : situacaoDoConector(monitor.situacao);
+  // RD-2837: sem nenhum contato registrado ("—"), omite o selo "Sem contato"; com contato antigo segue Atrasado
+  const situacao = !monitor ? SITUACAO_INDISPONIVEL : monitor.situacao === 'atrasado' && !contato ? null : situacaoDoConector(monitor.situacao);
   return {
     situacao,
     ultimoContato: dataHora(contato, fuso),
     codigo: c?.conector_id ?? d.conector_id ?? '—',
     chave: `Começa com ${c?.chave_prefixo ?? d.chave_prefixo ?? ''}`,
     ambiente: AMBIENTES_FDV.find(([v]) => v === (c?.ambiente ?? d.ambiente))?.[1] ?? '—',
-    ligadoA: ROTULO_DESTINO_FDV,
     apoio,
   };
 }
 
 // ---- Aba Dados: "Cadastros recebidos" (Registros e Com erro do último lote; a tabela "Lotes recebidos" saiu, RD-1103) ----
 
-/** Entidades da entrada que alimentam cada cadastro da carga (condição = forma + prazo; cliente = cliente + endereço). */
-const ENTIDADES_DO_CADASTRO: Readonly<Record<CadastroCargaPortal, readonly string[]>> = {
-  filial: ['filial'],
-  vendedor: ['vendedor'],
-  condicao_pagamento: ['forma_pagamento', 'prazo_pagamento'],
-  produto: ['produto'],
-  produto_unidade: ['produto_unidade'],
-  preco: ['preco'],
-  estoque: ['estoque'],
-  cliente: ['cliente', 'cliente_endereco'],
-};
-
 /** T-0161: os lotes recebidos de um cadastro, do mais novo para o mais antigo (o "Visualizar log" da linha). */
 export function lotesDoCadastro(lotes: readonly LoteEntradaResumo[], cadastro: CadastroCargaPortal): LoteEntradaResumo[] {
-  const ents = ENTIDADES_DO_CADASTRO[cadastro];
+  const ents = (ENTIDADES_DA_CARGA[cadastro] as readonly string[] | undefined) ?? [cadastro];
   return lotes.filter((l) => ents.includes(l.entidade)).sort((a, b) => Date.parse(b.recebido_em) - Date.parse(a.recebido_em));
 }
 

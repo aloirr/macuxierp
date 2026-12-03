@@ -15,28 +15,21 @@ const leitura = PortalEntradaLeitura.parse({
   ultimo_sinal: null,
   lotes: [],
 });
-const bloco = (podeCopiar?: boolean) => renderToStaticMarkup(<LigacaoEntrada empresaId={EMP} dados={leitura} fuso="America/Manaus" podeCopiar={podeCopiar} />);
+const bloco = () => renderToStaticMarkup(<LigacaoEntrada empresaId={EMP} dados={leitura} fuso="America/Manaus" />);
 
-describe('Copiar chave nas telas do /config (T-0143)', () => {
-  it('sem ser Administração: nada de campo, olho nem "Copiar"; a ficha segue com a Chave', () => {
-    const h = bloco(false);
+describe('Copiar chave nas telas do /config (T-0143 / IN1 na T-0166)', () => {
+  it('IN1 (RD-2835): LigacaoEntrada nunca renderiza CopiarChave, olho nem Copiar; mantém apenas o prefixo', () => {
+    const h = bloco();
     expect(h).not.toContain('Chave de integração');
     expect(h).not.toContain('>Copiar</button>');
     expect(h).toContain('<dt>Chave</dt>');
+    expect(h).toContain('Começa com AbCdEfGh');
   });
-  it('Administração: campo mascarado com olho e Copiar juntos; a Chave sai da ficha e o começo vai no rótulo; nada em claro', () => {
-    const h = bloco(true);
+  it('o campo isolado nasce mascarado e sem diálogo', () => {
+    const h = renderToStaticMarkup(<CopiarChave rotulo="Chave de integração (começa com AbCdEfGh)" obter={vi.fn()} />);
     expect(h).toContain('Chave de integração (começa com AbCdEfGh)');
     expect(h).toContain('••••••••••••');
     expect(h).toContain('>Copiar</button>');
-    expect(h).not.toContain('<dt>Chave</dt>');
-    expect(h).not.toContain('role="dialog"');
-    // uma barra de botões só no rodapé do bloco (Trocar e Revogar), regra 12
-    expect(h.match(/barra-bloco/g)).toHaveLength(1);
-    expect(h).toContain('>Trocar chave</button>');
-  });
-  it('o campo isolado nasce mascarado e sem diálogo', () => {
-    const h = renderToStaticMarkup(<CopiarChave obter={vi.fn()} />);
     expect(h).toContain('role="status"');
     expect(h).not.toContain('role="dialog"');
   });

@@ -13,7 +13,7 @@ describe('montarStatusTenant (RF-INF-04, RN-INF-02)', () => {
     const r = montarStatusTenant(null, cursores(), null);
     expect(StatusIntegracaoFdvTenant.parse(r)).toEqual(r);
     expect(r.conector_id).toBeNull();
-    expect(r.cadastros).toHaveLength(10);
+    expect(r.cadastros).toHaveLength(11);
     expect(r.cadastros.every((c) => !c.ligada)).toBe(true);
   });
 
@@ -40,10 +40,10 @@ describe('montarStatusTenant (RF-INF-04, RN-INF-02)', () => {
     expect(r.ultimo_sinal).toEqual(sinal);
   });
 
-  it('RN-INF-02: cursor faltando ou fora de ordem vira cadastro sem envio, sempre os 10 na ordem de carga', () => {
+  it('RN-INF-02: cursor faltando ou fora de ordem vira cadastro sem envio, sempre os 11 na ordem de carga', () => {
     const r = montarStatusTenant(credencial, [cursor('produto', { ultimo_envio_em: '2026-11-23T09:00:00.000Z' }), cursor('filial')], null);
     expect(StatusIntegracaoFdvTenant.parse(r)).toEqual(r);
-    expect(r.cadastros).toHaveLength(10);
+    expect(r.cadastros).toHaveLength(11);
     expect(r.cadastros.find((c) => c.entidade === 'produto')?.ultimo_envio_em).toBe('2026-11-23T09:00:00.000Z');
     expect(r.cadastros.find((c) => c.entidade === 'cliente')?.ultimo_envio_em).toBeNull();
   });

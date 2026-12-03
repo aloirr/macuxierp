@@ -810,7 +810,7 @@ export const EVENTO_CARGA_INICIAL = 'integracao-fdv.carga_inicial.solicitada@1' 
 export const SolicitacaoCargaInicial = z.object({ entidades: z.array(z.string()) }).passthrough();
 export type SolicitacaoCargaInicial = z.infer<typeof SolicitacaoCargaInicial>;
 /** Entidades que a carga republica (nome do Hub ou do ERP; apelidos levam à mesma entidade). */
-export const ENTIDADES_CARGA_FDV = ['filial', 'vendedor', 'condicao_pagamento', 'produto', 'tabela_preco', 'preco', 'estoque', 'cliente'] as const;
+export const ENTIDADES_CARGA_FDV = ['filial', 'vendedor', 'catalogo_no', 'condicao_pagamento', 'produto', 'tabela_preco', 'preco', 'estoque', 'cliente'] as const;
 export type EntidadeCargaFdv = (typeof ENTIDADES_CARGA_FDV)[number];
 export const TRABALHO_CARGA_INICIAL = 'cadastros.carga_inicial' as const;
 /** Payload do trabalho paginado da carga. */

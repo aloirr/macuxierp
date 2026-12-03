@@ -119,3 +119,7 @@
 2026-12-01 — T-0159 — Plataforma com um nível só (sai Equipe Macuxi e o suporte a subgrupo); trilha Plataforma › Usuários/Auditoria; testes e prints atualizados
 2026-12-01 — T-0165 — onda C: Plataforma > Usuários e Perfis (matriz, janela, senha temporária), menu pela matriz, 9 testes e typecheck corrigidos, prints 1366/390 em apps/web/prints/T-0165
 - 2026-12-02 — T-0165, onda D. A lista Usuários do BKO mostra o e-mail completo em 390 px e conserva Editar e Ações na rolagem. Sete capturas do BKO com PostgreSQL efêmero em apps/web/prints/T-0165; 88 testes focais passaram no consolidado.
+
+2026-12-01 — T-0166 — fase 1 lote (a): tela única Plataforma › Integração (blocos, janela Entidades, Testar conexão, Nome editável)
+2026-12-01 — T-0166 — fase 1 lote (b): ligação dos campos novos (nome, ultimo_uso_em, janela/log/erros da entrada, envio_parado_motivo e situação do domínio, Aguardando 1ª nota, ENTIDADES_DA_JANELA), Revogar do FDV, Zerar limpo, IN1/IN3, Árvore do catálogo; painel-fdv.tsx e envio-fdv.tsx removidos
+2026-12-01 — T-0166 — fase 1 rodada c: um caminho só para situação/selo/tom/data (funções do integracao-fdv), Zerar pedidos limpo, Revogar só no bloco da entrada, exports mortos fora, FRASE_ZERAR_DADOS nos testes, Ainda não integrado (TS2) e prints 390

@@ -3,7 +3,7 @@ import {
   CADASTROS_CARGA_PORTAL, CADASTROS_ZERAR_PORTAL, CODIGO_ZERAGEM_BLOQUEADA, MENSAGENS_CARGA_PORTAL, ZeragemPlataformaResposta, FRASE_SUBSTITUIR_TUDO, FRASE_ZERAR_DADOS, MAX_BYTES_ARQUIVO_CARGA_PORTAL, ValidarCargaPlataformaResposta, fraseConfere, situacaoCarga, type EfeitoSubstituir,
 } from '@macuxierp/platform-sdk';
 import {
-  AVISO_LIMITE_FDV, AVISO_ZERAR, BLOQUEIO_LOTE, ROTULO_ZERAR, TEXTO_ANTES_DE_ZERAR, textoZerado, bloqueiosDeTextos, pedirPreviaZerar, pedirZerar, textoLevaJunto, textoSemChave, textosAnulados, textosBloqueios, textosMantidos, ROTULO_MODO, TEXTO_SUBSTITUIR, baseCargas, caixasDaConferencia, conferirArquivoEscolhido, enderecoModelo, linhasCargas, pedirConferencia, pedirErros, pedirGravacao,
+  AVISO_LIMITE_FDV, BLOQUEIO_LOTE, ROTULO_ZERAR, textoZerado, bloqueiosDeTextos, pedirPreviaZerar, pedirZerar, textosAnulados, textosBloqueios, textosMantidos, ROTULO_MODO, TEXTO_SUBSTITUIR, baseCargas, caixasDaConferencia, conferirArquivoEscolhido, enderecoModelo, linhasCargas, pedirConferencia, pedirErros, pedirGravacao,
   podeGravar, problemaDoArquivo, rotuloAdicionar, rotuloLinhaErro, textoEfeito, textoGravado, textoErrosOmitidos, textoLinhaErro, tituloImportar,
 } from './cargas';
 
@@ -216,10 +216,6 @@ describe('zerar dados', () => {
     expect((init.headers as Record<string, string>)['idempotency-key']).toBeUndefined();
     expect(r.ok && r.valor.sem_chave).toBe(3);
   });
-  it('textos do sem_chave no singular e no plural', () => {
-    expect(textoSemChave(3)).toBe('3 registros foram ao FDV sem código de origem. Depois de zerar e carregar de novo, o FDV vai inativar os antigos e criar novos.');
-    expect(textoSemChave(1)).toBe('1 registro foi ao FDV sem código de origem. Depois de zerar e carregar de novo, o FDV vai inativar o antigo e criar o novo.');
-  });
   it('zerar manda cadastros, a frase (sem espaços nas pontas) e a Idempotency-Key', async () => {
     const enviar = vi.fn(async () => json({ ok: true }));
     const r = await pedirZerar(EMP, ['produto'], ` ${FRASE_ZERAR_DADOS} `, CHAVE, enviar);
@@ -244,12 +240,6 @@ describe('zerar dados', () => {
     expect(!mudou.ok && mudou.codigo).toBe('dados_mudaram');
     expect(!mudou.ok && mudou.erro).toBe('Os dados mudaram. Confira de novo.');
   });
-  it('"Leva junto": só o que a prévia zera além do escolhido, na ordem da API (o preço não entra ao marcar produto)', () => {
-    expect(textoLevaJunto(['produto', 'produto_unidade', 'estoque'], ['produto'])).toBe('Leva junto: Unidades, Estoque.');
-    const [a, b] = CADASTROS_ZERAR_PORTAL;
-    expect(textoLevaJunto([a, b], [a])).toBe(`Leva junto: ${ROTULO_ZERAR[b]}.`);
-    expect(textoLevaJunto(['produto'], ['produto'])).toBeNull();
-  });
   it('mantidos: soma, e uma linha por cadastro e motivo', () => {
     expect(textosMantidos([])).toBeNull();
     expect(textosMantidos([{ cadastro: 'produto', motivo: 'pedido', quantidade: 3 }, { cadastro: 'produto', motivo: 'nota', quantidade: 2 }, { cadastro: 'cliente', motivo: 'titulo', quantidade: 4 }])).toEqual({
@@ -268,11 +258,9 @@ describe('zerar dados', () => {
     expect(textosBloqueios([{ cadastro: 'produto', motivo: 'lote_em_andamento' }, { cadastro: 'cliente', motivo: 'lote_em_andamento' }])).toEqual([BLOQUEIO_LOTE]);
   });
   it('a frase do zerar ignora maiúsculas, espaços e ponto final; os textos da janela são os aprovados', () => {
-    expect(fraseConfere('AUTORIZO ZERAR OS DADOS.', FRASE_ZERAR_DADOS)).toBe(true);
-    expect(fraseConfere('autorizo zerar os dados', FRASE_SUBSTITUIR_TUDO)).toBe(false);
+    expect(fraseConfere(' zerar. ', FRASE_ZERAR_DADOS)).toBe(true);
+    expect(fraseConfere(FRASE_ZERAR_DADOS, FRASE_SUBSTITUIR_TUDO)).toBe(false);
     expect(fraseConfere('', FRASE_ZERAR_DADOS)).toBe(false);
-    expect(TEXTO_ANTES_DE_ZERAR).toBe('Antes de zerar, exporte pelo BKO da empresa.'); // RD-2331: uma constante, do cadastro e dos pedidos
-    expect(AVISO_ZERAR).toBe('Apaga os registros e não tem volta.');
     expect(textoZerado('Produtos', 0)).toBe('Zerado: Produtos.');
     expect(textoZerado('Produtos', 5)).toBe('Zerado: Produtos. Mantidos: 5.');
     expect(BLOQUEIO_LOTE).toBe('Este cadastro está enviando agora. Espere terminar.');

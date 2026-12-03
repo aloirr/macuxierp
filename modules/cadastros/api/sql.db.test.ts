@@ -295,4 +295,24 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     await c.chamar('POST', '/estoque/movimentos', { sessao: adm, corpo: { filial_id: f, produto_id: kg, tipo: 'entrada', quantidade: 5000, motivo: 'Ajuste' } }); // saldo 2,0000
     expect((await c.chamar('PATCH', `/produtos/${kg}`, { sessao: adm, corpo: { unidade_comercial: 'UN' } })).status).toBe(200);
   });
+  it('T-0166: paginaPorCursor do catalogo_no no Postgres inclui ativos e inativos, exclui deletados e respeita RLS', async () => {
+    const rA = repositoriosSql(txA());
+    const raiz = await rA.catalogo.inserir({ codigo: 'C-RAIZ', nome: 'Raiz', pai_id: null, nivel: 1, ordem: 0, external_id: 'SQL-NO-1' });
+    const filho = await rA.catalogo.inserir({ codigo: 'C-FILHO', nome: 'Filho', pai_id: raiz.id, nivel: 2, ordem: 1, external_id: 'SQL-NO-2' });
+    await rA.catalogo.definirAtivo(filho.id, false);
+    const exc = await rA.catalogo.inserir({ codigo: 'C-EXC', nome: 'Excluído', pai_id: null, nivel: 1, ordem: 2, external_id: 'SQL-NO-3' });
+    await rA.catalogo.excluir(exc.id);
+
+    const paginado: { id: string; inativo: boolean }[] = [];
+    for (let apos: string | null = null; ;) {
+      const lote = await rA.catalogo.paginaPorCursor(apos, 1);
+      if (lote.length === 0) break;
+      paginado.push(...lote.map((n) => ({ id: n.id, inativo: n.inativo })));
+      apos = lote.at(-1)!.id;
+    }
+    expect(paginado.find((n) => n.id === raiz.id)).toEqual({ id: raiz.id, inativo: false });
+    expect(paginado.find((n) => n.id === filho.id)).toEqual({ id: filho.id, inativo: true });
+    expect(paginado.some((n) => n.id === exc.id)).toBe(false);
+    expect(await repositoriosSql(txB()).catalogo.paginaPorCursor(null, 10)).toEqual([]);
+  });
 });

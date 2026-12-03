@@ -26,12 +26,6 @@ const SITUACAO_CONECTOR: Readonly<Record<SituacaoConectorFdv, { texto: string; t
 /** Situação do conector com texto e tom (o Monitor vira a Situação da ligação do FDV, v0.3.24). */
 export const situacaoDoConector = (s: SituacaoConectorFdv): { texto: string; tom: Tom } => SITUACAO_CONECTOR[s];
 
-/** "Atualizado às 14:39" (hh:mm no fuso da empresa), a partir do `lido_em` da API. */
-export function textoAtualizado(lidoEm: string, fuso: string): string {
-  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(lidoEm));
-  return `Atualizado às ${hora}`;
-}
-
 /** O Monitor mais recente entre o da página e o lido pelo Atualizar. */
 export function maisRecente(a: MonitorConectorFdv | null, b: MonitorConectorFdv | null): MonitorConectorFdv | null {
   if (!a || !b) return a ?? b;
@@ -100,14 +94,6 @@ export const errosNaoListados = (log: Pick<LogCadastroFdvPlataforma, 'erros' | '
 
 /** O cadastro do Zerar da linha (forma e prazo zeram `condicao_pagamento`; cliente e endereço, `cliente`). */
 export const cadastroDoZerar = (e: EntidadeEnvioFdv) => CADASTRO_ZERAR_POR_ENTIDADE_FDV[e];
-
-const JUNTOS: Partial<Record<EntidadeEnvioFdv, string>> = {
-  forma_pagamento: 'Zera também as condições de pagamento.',
-  prazo_pagamento: 'Zera também as formas de pagamento.',
-  cliente: 'Zera também os endereços e os contatos.',
-  cliente_endereco: 'Zera também os clientes e os contatos.',
-};
-export const textoZerarJuntos = (e: EntidadeEnvioFdv): string | null => JUNTOS[e] ?? null;
 
 /** "Produtos: 12, Clientes: 3". Sem nada a inativar, nada aparece. */
 export function textoInativacaoFdv(i: InativacaoZerarFdv | undefined): string | null {

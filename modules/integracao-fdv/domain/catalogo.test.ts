@@ -81,14 +81,14 @@ describe('T-0146 produto com catálogo', () => {
   });
 });
 
-describe('T-0146 habilitação do catalogo_no', () => {
-  it('RN provisória T-0146: a árvore acompanha o produto (com produto inclui catalogo_no)', () => {
-    expect(entidadesEfetivas(['filial', 'produto'])).toEqual(['filial', 'produto', 'catalogo_no']);
+describe('T-0166 habilitação independente do catalogo_no (0112)', () => {
+  it('RN-INF-02 / T-0166: produto=true e catalogo_no=false NÃO inclui catalogo_no', () => {
+    expect(entidadesEfetivas(['filial', 'produto'])).toEqual(['filial', 'produto']);
   });
-  it('RN provisória T-0146: a árvore acompanha o produto (sem produto não inclui)', () => {
+  it('RN-INF-02 / T-0166: sem produto também não inclui catalogo_no', () => {
     expect(entidadesEfetivas(['filial', 'cliente'])).toEqual(['filial', 'cliente']);
   });
-  it('RN provisória T-0146: a árvore acompanha o produto (já com catalogo_no não repete)', () => {
-    expect(entidadesEfetivas(['produto', 'catalogo_no'])).toEqual(['produto', 'catalogo_no']);
+  it('RN-INF-02 / T-0166: envia catalogo_no somente quando explicitamente habilitado, sem repetir', () => {
+    expect(entidadesEfetivas(['produto', 'catalogo_no', 'catalogo_no'])).toEqual(['produto', 'catalogo_no']);
   });
 });

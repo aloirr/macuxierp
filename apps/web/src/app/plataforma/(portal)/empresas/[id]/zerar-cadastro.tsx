@@ -2,59 +2,56 @@
 import { CODIGO_ZERAGEM_BLOQUEADA, FRASE_ZERAR_DADOS, type CadastroZerarPortal, type EntidadeEnvioFdv, type ZeragemPlataformaResposta } from '@macuxierp/platform-sdk';
 import { useState } from 'react';
 import { ConfirmarComFrase } from '@/components/confirmar-com-frase';
-import { AVISO_ZERAR, AVISO_LIMITE_FDV, TEXTO_ANTES_DE_ZERAR, bloqueiosDeTextos, pedirPreviaZerar, pedirZerar, textoLevaJunto, textoSemChave, textosAnulados, textosBloqueios, textosMantidos } from '@/lib/config/cargas';
-import { TEXTO_INATIVA_NO_FDV, cadastroDoZerar, textoInativacaoFdv, textoZerarJuntos } from '@/lib/config/operacao-fdv';
-import { ListaMantidos, usePreviaZerar } from './previa-zerar';
+import { ROTULO_ZERAR, bloqueiosDeTextos, pedirPreviaZerar, pedirZerar, textosBloqueios, textosMantidos } from '@/lib/config/cargas';
+import { cadastroDoZerar } from '@/lib/config/operacao-fdv';
+import { usePreviaZerar } from './previa-zerar';
 
 /**
- * "Zerar" por cadastro na aba Integração (T-0086, emenda da RN-CAD-10, R-20261124-170915-alexandre): apaga os registros do
- * cadastro no ERP e inativa os mesmos no FDV. Pede a frase "autorizo zerar os dados" e mostra o aviso do FDV antes de confirmar.
- * Um cadastro só (`CADASTRO_ZERAR_POR_ENTIDADE_FDV`). Só o lote em andamento bloqueia. Passa pelos route handlers de
- * `/plataforma/empresas/:id/cargas/zerar`.
+ * "Zerar" por cadastro (T-0086, RN-CAD-10; janela limpa da T-0166, padrão de confirmação destrutiva do ERP): título "Zerar <cadastro>",
+ * UMA frase do que apaga, no máximo UMA linha de exceção (o que fica ou o bloqueio), o campo "Digite ZERAR para confirmar" e o rodapé
+ * com Cancelar à esquerda e Zerar (vermelho) à direita. Sem ✕, sem caixas de aviso (o resto vai para o Log). Um cadastro só
+ * (`CADASTRO_ZERAR_POR_ENTIDADE_FDV`); a Árvore do catálogo não tem Zerar. Só o lote em andamento bloqueia.
  */
 
-/** Faixa de aviso do zerar: registros que foram ao FDV sem código de origem; some quando não há nenhum. */
-export function AvisoSemChave({ semChave }: { semChave: number }) {
-  return semChave > 0 ? <p className="faixa-aviso" role="status">{textoSemChave(semChave)}</p> : null;
+/** "Apaga filiais, vendedores e clientes no ERP e inativa no Macuxi FDV." (o cadastro escolhido e o que a prévia leva junto). */
+export function fraseDoZerar(rotulo: string, previa: Pick<ZeragemPlataformaResposta, 'efetivos'> | null): string {
+  const nomes = previa && previa.efetivos.length > 0 ? previa.efetivos.map((c) => ROTULO_ZERAR[c].toLowerCase()) : [rotulo.toLowerCase()];
+  const texto = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}` : (nomes[0] ?? rotulo.toLowerCase());
+  return `Apaga ${texto} no ERP e inativa no Macuxi FDV.`;
 }
 
-/** Uma linha por motivo, só quando há conteúdo: "Leva junto", "Mantidos" (com o detalhe), anulados e bloqueios. Pura sobre a prévia. */
-export function ResumoPrevia({ previa, escolhidos }: { previa: ZeragemPlataformaResposta; escolhidos: readonly CadastroZerarPortal[] }) {
-  const junto = textoLevaJunto(previa.efetivos, escolhidos);
-  const mantidos = textosMantidos(previa.mantidos);
-  const anulados = textosAnulados(previa.anulados);
-  if (!junto && !mantidos && anulados.length === 0 && previa.sem_chave <= 0) return null;
-  return (
-    <div className="previa-zerar" aria-live="polite">
-      {junto && <p>{junto}</p>}
-      {mantidos && <ListaMantidos total={mantidos.total} detalhes={mantidos.detalhes} />}
-      {anulados.length > 0 && <ul className="lista-simples">{anulados.map((t) => <li key={t}>{t}</li>)}</ul>}
-      <AvisoSemChave semChave={previa.sem_chave} />
-    </div>
-  );
+/** A única linha de exceção: o bloqueio (lote em andamento) ou o que fica ("Mantidos: 5. Produtos: 3 em pedidos."); nada, sem exceção. */
+export function linhaDeExcecao(previa: ZeragemPlataformaResposta | null, bloqueios: readonly string[]): string | null {
+  if (bloqueios.length > 0) return bloqueios[0]!;
+  const m = previa ? textosMantidos(previa.mantidos) : null;
+  return m ? `${m.total}. ${m.detalhes.join(' ')}` : null;
 }
 
-export function ZerarCadastro({ empresaId, entidade, rotulo, aoFechar, aoZerar, previaInicial = null }: {
+export function ZerarCadastro(p: { empresaId: string; entidade: EntidadeEnvioFdv; rotulo: string; aoFechar: () => void; aoZerar: (mantidos: number) => void; previaInicial?: ZeragemPlataformaResposta | null }) {
+  const cadastro = cadastroDoZerar(p.entidade);
+  return cadastro === null ? null : <ZerarCadastroPronto {...p} cadastro={cadastro} />;
+}
+
+function ZerarCadastroPronto({ empresaId, entidade, cadastro, rotulo, aoFechar, aoZerar, previaInicial = null }: {
   empresaId: string;
   entidade: EntidadeEnvioFdv;
+  cadastro: CadastroZerarPortal;
   rotulo: string;
   aoFechar: () => void;
   aoZerar: (mantidos: number) => void;
   previaInicial?: ZeragemPlataformaResposta | null;
 }) {
-  const cadastro = cadastroDoZerar(entidade);
   const [bloqueiosApi, setBloqueiosApi] = useState<string[]>([]);
   const { previa, carregando, erroPrevia, recontar } = usePreviaZerar(
     (sinal) => pedirPreviaZerar(empresaId, [cadastro], fetch, sinal), [empresaId, cadastro], previaInicial, () => setBloqueiosApi([]),
   );
 
   const bloqueios = [...new Set([...(previa ? textosBloqueios(previa.bloqueios) : []), ...(bloqueiosApi.length > 0 ? textosBloqueios(bloqueiosDeTextos(bloqueiosApi)) : [])])];
-  const juntos = textoZerarJuntos(entidade);
-  const inativa = textoInativacaoFdv(previa?.inativacao_fdv);
+  const excecao = linhaDeExcecao(previa, bloqueios);
 
   return (
     <ConfirmarComFrase
-      titulo={`Zerar ${rotulo}?`}
+      titulo={`Zerar ${rotulo}`}
       frase={FRASE_ZERAR_DADOS}
       rotulo="Zerar"
       rotuloEnviando="Zerando…"
@@ -68,20 +65,10 @@ export function ZerarCadastro({ empresaId, entidade, rotulo, aoFechar, aoZerar, 
         return undefined;
       }}
       aoFechar={aoFechar}
-      aviso={<><span>{AVISO_ZERAR}</span><br /><span data-testid="aviso-fdv">{TEXTO_INATIVA_NO_FDV}</span></>}
-      tomAviso="erro"
-      bloqueio={bloqueios.length > 0 ? <ul className="faixa-erro lista-simples sem-margem" role="alert" aria-label="Zerar bloqueado">{bloqueios.map((t) => <li key={t}>{t}</li>)}</ul> : undefined}
     >
-      <p className="sem-margem">{TEXTO_ANTES_DE_ZERAR}</p>
-      {juntos && <p className="sem-margem">{juntos}</p>}
+      <p className="sem-margem" data-testid="frase-zerar">{fraseDoZerar(rotulo, previa)}</p>
       {erroPrevia && <p className="erro" role="alert">{erroPrevia}</p>}
-      {previa && (
-        <>
-          <ResumoPrevia previa={previa} escolhidos={[cadastro]} />
-          {inativa && <p className="sem-margem" data-testid="inativacao-fdv">{inativa}</p>}
-          <p className="faixa-aviso sem-margem" role="status" data-testid="aviso-30-fdv">{AVISO_LIMITE_FDV}</p>
-        </>
-      )}
+      {excecao && <p className="apoio sem-margem" role={bloqueios.length > 0 ? 'alert' : 'status'} data-testid="excecao-zerar">{excecao}</p>}
     </ConfirmarComFrase>
   );
 }

@@ -114,11 +114,11 @@ describe.skipIf(!PG_DISPONIVEL)('rotas /v1/integracao-fdv no PostgreSQL real', (
   });
 
   describe('BKO só leitura (ADR 0013 seção 6, T-0056)', () => {
-    it('RF-INF-04: GET /status sem credencial traz os 10 cadastros do SDK (o catalogo_no entra na contração da T-0146) desligados, sem conector', async () => {
+    it('RF-INF-04: GET /status sem credencial traz os 11 cadastros do SDK (com o catalogo_no) desligados, sem conector', async () => {
       const r = await chamar(B, 'GET', '/status', { perfil: 'leitura' });
       expect(r.status).toBe(200);
       expect(r.corpo).toMatchObject({ conector_id: null, ambiente: null, chave_prefixo: null, ultimo_sinal: null });
-      expect(r.corpo.cadastros.map((c: { entidade: string; ligada: boolean }) => [c.entidade, c.ligada])).toEqual(ENTIDADES_HUB_F2.filter((e) => e !== 'catalogo_no').map((e) => [e, false]));
+      expect(r.corpo.cadastros.map((c: { entidade: string; ligada: boolean }) => [c.entidade, c.ligada])).toEqual(ENTIDADES_HUB_F2.map((e) => [e, false]));
     });
 
     it('RF-INF-04: GET /status mostra ligada por cadastro, último envio, a falha por precedência e o último sinal, sem id da credencial nem chave', async () => {

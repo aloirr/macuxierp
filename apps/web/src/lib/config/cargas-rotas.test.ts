@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CODIGO_ZERAGEM_BLOQUEADA, CODIGOS_ESTADO_MUDOU_ZERAR, MENSAGENS_CARGA_PORTAL, MAX_BYTES_ARQUIVO_CARGA_PORTAL } from '@macuxierp/platform-sdk';
+import { FRASE_ZERAR_DADOS, CODIGO_ZERAGEM_BLOQUEADA, CODIGOS_ESTADO_MUDOU_ZERAR, MENSAGENS_CARGA_PORTAL, MAX_BYTES_ARQUIVO_CARGA_PORTAL } from '@macuxierp/platform-sdk';
 
 const estado = vi.hoisted(() => ({ cookie: 'tok-config' as string | undefined }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (n: string) => (n === 'mx_config' && estado.cookie ? { value: estado.cookie } : undefined), delete: vi.fn() }) }));
@@ -187,12 +187,12 @@ describe('route handlers da aba Cargas (T-0058)', () => {
   const reqZerar = (corpo: unknown, chave: string | null = CHAVE) => new Request('http://portal.invalid/x', { method: 'POST', body: JSON.stringify(corpo), headers: chave ? { 'idempotency-key': chave } : {} });
   it('zerar: leva cadastros, frase, a Idempotency-Key e o CSRF', async () => {
     resposta = () => json(zeragem());
-    const r = await tratarZerar(reqZerar({ cadastros: ['produto', 'cliente'], frase: 'AUTORIZO ZERAR OS DADOS.' }), EMP);
+    const r = await tratarZerar(reqZerar({ cadastros: ['produto', 'cliente'], frase: 'ZERAR.' }), EMP);
     expect(await r.json()).toEqual({ ok: true, mantidos: 0 });
     expect(chamadas[0]?.url).toContain(`/v1/plataforma/empresas/${EMP}/cadastros/zerar`);
     expect(chamadas[0]?.h['x-macuxierp-config']).toBe('1');
     expect(chamadas[0]?.h['idempotency-key']).toBe(CHAVE);
-    expect(JSON.parse(chamadas[0]?.corpo as string)).toEqual({ cadastros: ['produto', 'cliente'], frase: 'AUTORIZO ZERAR OS DADOS.' });
+    expect(JSON.parse(chamadas[0]?.corpo as string)).toEqual({ cadastros: ['produto', 'cliente'], frase: 'ZERAR.' });
   });
   it('prévia do zerar: POST em zerar/previa com os cadastros escolhidos, sem chave, e devolve a prévia; outro método dá 405', async () => {
     resposta = () => json(zeragem({ simulado: true }));
@@ -207,17 +207,17 @@ describe('route handlers da aba Cargas (T-0058)', () => {
   it('seleção mínima: prévia e zerar sem cadastro, ou com cadastro desconhecido, são 400 e não chegam à API', async () => {
     expect((await tratarPreviaZerar(reqZerar({ cadastros: [] }, null), EMP)).status).toBe(400);
     expect((await tratarPreviaZerar(reqZerar({ cadastros: ['empresa'] }, null), EMP)).status).toBe(400);
-    expect((await tratarZerar(reqZerar({ cadastros: [], frase: 'autorizo zerar os dados' }), EMP)).status).toBe(400);
+    expect((await tratarZerar(reqZerar({ cadastros: [], frase: FRASE_ZERAR_DADOS }), EMP)).status).toBe(400);
     expect(chamadas).toHaveLength(0);
   });
   it('zerar sem frase ou sem chave: 400 e nada é apagado', async () => {
     expect((await tratarZerar(reqZerar({ cadastros: ['produto'], frase: '' }), EMP)).status).toBe(400);
-    expect((await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'AUTORIZO ZERAR OS DADOS.' }, null), EMP)).status).toBe(400);
+    expect((await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'ZERAR.' }, null), EMP)).status).toBe(400);
     expect(chamadas).toHaveLength(0);
   });
   it('zerar: a mensagem da API volta; frase errada nem chega à API', async () => {
     resposta = () => json({ codigo: 'VALIDACAO', mensagem: 'A frase não confere.' }, 400);
-    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'autorizo zerar os dados' }), EMP);
+    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: FRASE_ZERAR_DADOS }), EMP);
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ ok: false, erro: 'A frase não confere.' });
     expect((await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'ERRADO' }), EMP)).status).toBe(400);
@@ -225,19 +225,19 @@ describe('route handlers da aba Cargas (T-0058)', () => {
   });
   it('422 zeragem_bloqueada: devolve o código e os bloqueios (só strings cadastro:motivo)', async () => {
     resposta = () => json({ codigo: 'RN-CAD-10', mensagem: 'x', detalhes: { codigo: CODIGO_ZERAGEM_BLOQUEADA, bloqueios: ['produto:lote_em_andamento', 'lixo qualquer', 7], segredo: 'nao' } }, 422);
-    const r = await tratarZerar(reqZerar({ cadastros: ['preco'], frase: 'autorizo zerar os dados' }), EMP);
+    const r = await tratarZerar(reqZerar({ cadastros: ['preco'], frase: FRASE_ZERAR_DADOS }), EMP);
     expect(r.status).toBe(422);
     expect(await r.json()).toEqual({ ok: false, erro: MENSAGENS_CARGA_PORTAL.zeragemBloqueada, codigo: CODIGO_ZERAGEM_BLOQUEADA, bloqueios: ['produto:lote_em_andamento'], chaveNova: true });
   });
   it.each(CODIGOS_ESTADO_MUDOU_ZERAR)('409 MXC03 no zerar (%s): "Os dados mudaram. Confira de novo." com o código para refazer a prévia', async (codigo) => {
     resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo } }, 409);
-    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'autorizo zerar os dados' }), EMP);
+    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: FRASE_ZERAR_DADOS }), EMP);
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ ok: false, erro: 'Os dados mudaram. Confira de novo.', codigo: 'dados_mudaram', chaveNova: true });
   });
   it('409 com outro código no zerar não vira "dados mudaram"', async () => {
     resposta = () => json({ codigo: 'CONFLITO', mensagem: 'x', detalhes: { codigo: 'carga_em_andamento' } }, 409);
-    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: 'autorizo zerar os dados' }), EMP);
+    const r = await tratarZerar(reqZerar({ cadastros: ['produto'], frase: FRASE_ZERAR_DADOS }), EMP);
     expect((await r.json()).codigo).not.toBe('dados_mudaram');
   });
 });

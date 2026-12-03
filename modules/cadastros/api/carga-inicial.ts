@@ -13,7 +13,7 @@ import {
   ENTIDADES_CARGA_FDV, EVENTO_CARGA_INICIAL, PayloadCargaInicial, SolicitacaoCargaInicial, TRABALHO_CARGA_INICIAL, type EntidadeCargaFdv,
 } from '../contracts';
 import {
-  eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, gravarProntoNaOutbox, type EventoPronto,
+  eventoCatalogoNo, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, gravarProntoNaOutbox, type EventoPronto,
 } from './eventos';
 import type { Repositorios } from './portas';
 import { agregadoEstoque, uuidV5 } from './uuid';
@@ -23,7 +23,7 @@ const PAGINA_ITENS_PRECO = 1000;
 
 /** Nomes do Hub e do ERP que levam à mesma entidade; o resto é ignorado. */
 const APELIDOS: Record<string, EntidadeCargaFdv> = {
-  filial: 'filial', vendedor: 'vendedor',
+  filial: 'filial', vendedor: 'vendedor', catalogo_no: 'catalogo_no',
   condicao_pagamento: 'condicao_pagamento', forma_pagamento: 'condicao_pagamento', prazo_pagamento: 'condicao_pagamento',
   produto: 'produto', produto_unidade: 'produto',
   tabela_preco: 'tabela_preco', preco: 'preco', estoque: 'estoque',
@@ -96,6 +96,7 @@ async function pagina(r: Repositorios, p: PayloadCargaInicial): Promise<{ evento
     case 'produto': return porCursor(r.produtos, (x) => eventoProduto(r, x));
     case 'tabela_preco': return porCursor(r.tabelasPreco, eventoTabelaPreco);
     case 'vendedor': return porCursor(r.vendedores, (v) => eventoSimples('cadastros.vendedor.alterado@1', v));
+    case 'catalogo_no': return porCursor(r.catalogo, (n) => eventoCatalogoNo(r, n));
     case 'condicao_pagamento': return porCursor(r.condicoesPagamento, (c) => eventoSimples('cadastros.condicao_pagamento.alterada@1', c));
     case 'estoque': {
       const [filial_id = '', produto_id = ''] = (p.apos ?? '').split('|');

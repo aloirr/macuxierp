@@ -413,6 +413,13 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
            UNION ALL SELECT n.id, n.external_id, n.codigo, n.nome, n.pai_id, n.nivel::int, n.ordem, NOT n.ativo, c.d + 1 FROM cadastros.catalogo_no n JOIN c ON n.id = c.pai_id WHERE n.deleted_at IS NULL)
          SELECT id, external_id, codigo, nome, pai_id, nivel, ordem, inativo FROM c ORDER BY d`, [id])) as unknown as CatalogoNo[];
     },
+    async paginaPorCursor(apos, limite) {
+      return (await executar(
+        tx,
+        `SELECT ${COLUNAS_NO} FROM cadastros.catalogo_no WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`,
+        [apos, limite],
+      )) as unknown as CatalogoNo[];
+    },
   };
 }
 

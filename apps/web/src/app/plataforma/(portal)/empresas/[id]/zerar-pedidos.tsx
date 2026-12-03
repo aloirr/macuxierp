@@ -2,14 +2,14 @@
 import type { ZeragemPedidosResposta } from '@macuxierp/pedido/contracts';
 import { FRASE_ZERAR_DADOS } from '@macuxierp/platform-sdk';
 import { ConfirmarComFrase } from '@/components/confirmar-com-frase';
-import { AVISO_ZERAR, TEXTO_ANTES_DE_ZERAR } from '@/lib/config/cargas';
-import { pedirPreviaZerarPedidos, pedirZerarPedidos, semPedidoParaApagar, textoApagarPedidos, textosMantidosPedidos, type ResultadoZerarPedidos } from '@/lib/config/pedidos-zerar';
-import { ListaMantidos, usePreviaZerar } from './previa-zerar';
+import { linhaDeExcecaoPedidos, pedirPreviaZerarPedidos, pedirZerarPedidos, semPedidoParaApagar, textoApagarPedidos, type ResultadoZerarPedidos } from '@/lib/config/pedidos-zerar';
+import { usePreviaZerar } from './previa-zerar';
 
 /**
- * "Pedidos não faturados" no Zerar por cadastro (T-0093, RN-CAD-10): apaga só os pedidos sem nota e sem título, com a mesma frase
- * "autorizo zerar os dados". A prévia mostra o que será apagado e "Mantidos: N" por motivo (nota ou título) e avisa que o pedido
- * do FDV só volta pelo reenvio do FDV. Passa pelos route handlers de `/plataforma/empresas/:id/pedidos/zerar`.
+ * "Zerar pedidos" no mesmo padrão limpo do Zerar por cadastro (T-0093, RN-CAD-10; T-0166): título "Zerar pedidos", UMA frase do que apaga
+ * (só os pedidos sem nota e sem título), no máximo UMA linha de exceção ("Mantidos: N" por nota ou título), o campo "Digite ZERAR para
+ * confirmar" e o rodapé com Cancelar à esquerda e Zerar (vermelho) à direita. Sem faixa de aviso e sem ✕. Passa pelos route handlers de
+ * `/plataforma/empresas/:id/pedidos/zerar`.
  */
 export function ZerarPedidos({ empresaId, aoFechar, aoZerar, previaInicial = null }: {
   empresaId: string;
@@ -20,11 +20,11 @@ export function ZerarPedidos({ empresaId, aoFechar, aoZerar, previaInicial = nul
   const { previa, carregando, erroPrevia, recontar } = usePreviaZerar((sinal) => pedirPreviaZerarPedidos(empresaId, fetch, sinal), [empresaId], previaInicial);
 
   const vazia = !!previa && !carregando && semPedidoParaApagar(previa);
-  const mantidos = previa ? textosMantidosPedidos(previa.mantidos) : null;
+  const excecao = previa ? linhaDeExcecaoPedidos(previa) : null;
 
   return (
     <ConfirmarComFrase
-      titulo="Zerar pedidos não faturados?"
+      titulo="Zerar pedidos"
       frase={FRASE_ZERAR_DADOS}
       rotulo="Zerar"
       rotuloEnviando="Zerando…"
@@ -35,17 +35,10 @@ export function ZerarPedidos({ empresaId, aoFechar, aoZerar, previaInicial = nul
       aoSucesso={aoZerar}
       aoFalha={(r) => { if (r.codigo === 'dados_mudaram') recontar(); return undefined; }}
       aoFechar={aoFechar}
-      aviso={AVISO_ZERAR}
-      tomAviso="erro"
     >
-      {!vazia && <p className="sem-margem">{TEXTO_ANTES_DE_ZERAR}</p>}
+      {previa && <p className="sem-margem" data-testid="apagar-pedidos">{textoApagarPedidos(previa)}</p>}
       {erroPrevia && <p className="erro" role="alert">{erroPrevia}</p>}
-      {previa && (
-        <div className="previa-zerar" aria-live="polite">
-          <p data-testid="apagar-pedidos">{textoApagarPedidos(previa)}</p>
-          {mantidos && <ListaMantidos total={mantidos.total} detalhes={mantidos.detalhes} />}
-        </div>
-      )}
+      {excecao && <p className="apoio sem-margem" role="status" data-testid="excecao-zerar">{excecao}</p>}
     </ConfirmarComFrase>
   );
 }
