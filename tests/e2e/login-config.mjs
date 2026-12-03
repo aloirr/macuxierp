@@ -10,9 +10,9 @@
  * - /config sem sessão do portal volta a "/" sem fragmento, com os campos vazios e sem campo Empresa;
  * - o e-mail só de superadmin abre o /config, nunca a tela do BKO;
  * - o link do e-mail (`/login#email=…`, rota antiga, e `/#email=…`) preenche o e-mail e limpa o hash; a senha nunca vem do link.
- * - (v0.3.33, T-0140) Meu perfil mostra o e-mail do superadmin (0091, #1042); o menu Acesso abre /config/acesso, cuja lista
- *   (GET /v1/plataforma/equipe, 0092, #1053) traz o superadmin com Nome, E-mail, "Ativo" e o último acesso do login do
- *   passo (4); a resposta da API real (equipe e /auth/eu) não tem senha, hash nem MFA.
+ * - (v0.3.33, T-0140; T-0165) Meu perfil mostra o e-mail do superadmin (0091, #1042); o menu Acesso abre /config/acesso, cuja lista
+ *   (GET /v1/plataforma/equipe, 0092, #1053) traz o superadmin com Nome, E-mail, Perfil "Master", Situação "Ativo" e
+ *   "Somente leitura"; a resposta da API real (equipe e /auth/eu) traz o último acesso do passo (4) e não tem senha, hash nem MFA.
  * Com `MACUXI_E2E_WEB=producao` o executor roda o roteiro no build de produção do web (`next build` + `next start`).
  *
  * Uso: `bash tests/e2e/rodar-login-config.sh [pasta dos prints]`, ou à mão:
@@ -120,7 +120,7 @@ try {
     await print(portal, '04-config-meu-perfil.png');
   });
 
-  await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Situação "Ativo" e Último acesso preenchido', async () => {
+  await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Perfil "Master", Situação "Ativo" e "Somente leitura"', async () => {
     await portal.goto(`${BASE}${PORTAL}`);
     await abrirItemDoMenu(portal, `${PORTAL}/acesso`); // grupo Acesso > Usuários (acordeão, T-0140-B)
     await portal.waitForURL((u) => new URL(u).pathname === `${PORTAL}/acesso`, { timeout: 30_000 });
@@ -129,17 +129,16 @@ try {
     const tabela = portal.locator('table');
     // textContent: o cabeçalho sai em caixa alta só pelo CSS
     const titulos = (await tabela.locator('thead th').allTextContents()).map((t) => t.trim());
-    // T-0147 (padrão de cadastro): a coluna de ações fecha a linha, com o cabeçalho "Ações" só para o leitor de tela.
-    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Perfil', 'Situação', 'Último acesso', 'Ações']), `colunas: ${titulos.join(' | ')}`);
+    // T-0147/T-0165: colunas da equipe da Plataforma sem "Último acesso" e com "Ações" só para o leitor de tela.
+    exigir(JSON.stringify(titulos) === JSON.stringify(['Nome', 'E-mail', 'Perfil', 'Situação', 'Ações']), `colunas: ${titulos.join(' | ')}`);
     const linhas = await tabela.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').trim())));
     const minha = linhas.find((l) => l[1] === sa.email);
     exigir(minha, `o superadmin da sessão não está na lista (${linhas.length} linha(s))`);
     exigir(minha[0] !== '' && minha[0] !== '—', 'Nome vazio');
-    // T-0140-B: o superadmin vê a coluna Perfil (Administrador da plataforma)
-    exigir(minha[2] === 'Administrador da plataforma', `Perfil "${minha[2]}"`);
+    // T-0165: o superadmin aparece como "Master" e sua própria linha fica em "Somente leitura" (hierarquia RN-CORE-54).
+    exigir(minha[2] === 'Master', `Perfil "${minha[2]}"`);
     exigir(minha[3] === 'Ativo', `Situação "${minha[3]}"`);
-    // o login do passo (4) gravou ultimo_acesso_em: "dd/mm/aaaa hh:mm" no fuso de Manaus, nunca "—"
-    exigir(/^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}$/.test(minha[4]), `Último acesso "${minha[4]}"`);
+    exigir(minha[4] === 'Somente leitura', `Ações "${minha[4]}"`);
     await print(portal, '05-config-acesso.png');
   });
 
