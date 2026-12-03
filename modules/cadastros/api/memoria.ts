@@ -1,7 +1,7 @@
 /** Repositórios em memória: dublê das portas para os testes de rota (sem PostgreSQL). Não entra em produção. */
 import { randomUUID } from 'node:crypto';
 import { ErroApi, paginar, type Pagina } from '@macuxierp/platform-sdk';
-import { classeForma, type EstoqueConsulta, type PrecoItem, type PrecoItemComChave, type PrecoItemConsulta, type SaldoEstoqueItem } from '../contracts';
+import { classeForma, type CatalogoNo, type EstoqueConsulta, type PrecoItem, type PrecoItemComChave, type PrecoItemConsulta, type SaldoEstoqueItem } from '../contracts';
 import { tabelaVigente } from '../domain';
 import { agregadoPreco } from './uuid';
 import { carteiraEmMemoria } from './carteira-memoria';
@@ -443,6 +443,13 @@ export function repositoriosEmMemoria() {
       const out: unknown[] = [];
       for (let n = catalogoBase.linhas.find((x) => x.id === id); n && out.length < 9; n = catalogoBase.linhas.find((x) => x.id === n?.pai_id)) out.push(structuredClone(n));
       return out;
+    },
+    async paginaPorCursor(apos: string | null, limite: number) {
+      return catalogoBase.linhas
+        .filter((n) => !n.excluido && (apos === null || n.id > apos))
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .slice(0, limite)
+        .map((n) => structuredClone(n) as unknown as CatalogoNo);
     },
   });
   const colecaoDe = (t: TabelaChave): readonly Reg[] =>
