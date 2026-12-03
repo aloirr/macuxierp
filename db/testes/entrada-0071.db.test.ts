@@ -56,9 +56,18 @@ const INTERNAS = ['cadastros.entrada_hmac_imutavel()'] as const;
 
 /** PortalEntradaLeitura do SDK (as chaves exatas são conferidas no teste (h)). */
 interface Leitura {
-  credenciais: { conector_id: string; prefixo: string; nome: string | null; criada_em: string; revogada_em: string | null; ultimo_uso_em: string | null }[];
+  credenciais: {
+    conector_id: string;
+    prefixo: string;
+    nome: string | null;
+    criada_em: string;
+    revogada_em: string | null;
+    ultimo_uso_em: string | null;
+    ultimo_sinal_em: string | null;
+    ultimo_lote_em: string | null;
+  }[];
   ultimo_sinal: { conector_id: string; em: string; versao_conector: string } | null;
-  lotes: { lote_id: string; entidade: string; modo: string; status: string; recebidos: number; com_erro: number; recebido_em: string; concluido_em: string | null }[];
+  lotes: { lote_id: string; conector_id: string; entidade: string; modo: string; status: string; recebidos: number; com_erro: number; recebido_em: string; concluido_em: string | null }[];
 }
 
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — entrada do FDV /entrada/v1 (T-0057 B1, 0071)', () => {
@@ -295,13 +304,23 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
     const e = ler(A.id);
     expect(Object.keys(e).sort()).toEqual(['credenciais', 'lotes', 'ultimo_sinal']);
     expect(e.credenciais).toEqual([
-      // nome: 0113 (T-0166), nulo até renomear
-      { conector_id: CONECTOR_A, prefixo: 'mxe_abcd', nome: null, criada_em: expect.stringMatching(/Z$/), revogada_em: null, ultimo_uso_em: null },
+      // nome: 0113 (T-0166), nulo até renomear; ultimo_sinal_em / ultimo_lote_em: 0118
+      {
+        conector_id: CONECTOR_A,
+        prefixo: 'mxe_abcd',
+        nome: null,
+        criada_em: expect.stringMatching(/Z$/),
+        revogada_em: null,
+        ultimo_uso_em: null,
+        ultimo_sinal_em: expect.stringMatching(/Z$/),
+        ultimo_lote_em: expect.stringMatching(/Z$/),
+      },
     ]);
     expect(e.ultimo_sinal).toEqual({ conector_id: CONECTOR_A, em: expect.stringMatching(/Z$/), versao_conector: '1.5.0' });
     expect(e.lotes).toEqual([
       {
         lote_id: expect.any(String),
+        conector_id: CONECTOR_A,
         entidade: 'cliente',
         modo: 'delta',
         status: 'recebido',

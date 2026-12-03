@@ -33,8 +33,8 @@ const MIGRACAO = fileURLToPath(new URL('../migrations/0038_integracao_fdv_portal
 const MIGRACAO_0039 = fileURLToPath(new URL('../migrations/0039_integracao_fdv_portal_mxi04.sql', import.meta.url));
 /** 0042 (T-0058): credencial nova vazia; portal_configurar com o evento de carga inicial. */
 const MIGRACAO_0042 = fileURLToPath(new URL('../migrations/0042_integracao_fdv_credencial_vazia.sql', import.meta.url));
-/** A 0111, a 0112 e a 0113 (T-0166) trocam o portal_estado, a lista oficial e o portal_resumo depois da 0038. */
-const MIGRACOES_T0166 = ['0111_integracao_fdv_com_erro_envio_parado', '0112_integracao_fdv_catalogo_no_oficial', '0113_integracao_nome_revogar'].map((m) =>
+/** A 0111, a 0112, a 0113 (T-0166) e a 0118 (I1 múltiplas saídas) trocam o portal_estado, a lista oficial e o portal_resumo depois da 0038. */
+const MIGRACOES_T0166 = ['0111_integracao_fdv_com_erro_envio_parado', '0112_integracao_fdv_catalogo_no_oficial', '0113_integracao_nome_revogar', '0118_empresa_lateral_e_integracoes_multiplas'].map((m) =>
   fileURLToPath(new URL(`../migrations/${m}.sql`, import.meta.url)),
 );
 const CONFIG = 'macuxierp_config';
@@ -96,7 +96,12 @@ const DA_0095 = ['integracao_fdv.portal_credencial_copiar(uuid, text)'] as const
 const DA_0103 = ['integracao_fdv.portal_cadastros(uuid)', 'integracao_fdv.portal_lote_erros(uuid, uuid)'] as const;
 /** Teste próprio em integracao-nome-revogar-0113.db.test.ts (T-0166). */
 const DA_0113 = ['integracao_fdv.portal_credencial_renomear(uuid, uuid, text, text)', 'integracao_fdv.portal_credencial_revogar(uuid, uuid, text)'] as const;
-const CHAVES_TOPO = ['cadastros', 'credencial', 'empresa_id', 'entidades_habilitadas', 'limite_registros_lote', 'modulo_licenciado', 'sinal'];
+/** Teste próprio em v0346-empresa-lateral-integracoes-0118.db.test.ts (I1 múltiplas saídas). */
+const DA_0118 = [
+  'integracao_fdv.portal_configurar_credencial(uuid, uuid, text[], integer, text, jsonb, text[])',
+  'integracao_fdv.portal_credencial_copiar_id(uuid, uuid, text)',
+] as const;
+const CHAVES_TOPO = ['cadastros', 'credenciais', 'credencial', 'empresa_id', 'entidades_habilitadas', 'limite_registros_lote', 'modulo_licenciado', 'sinal']; // credenciais: 0118
 const CHAVES_CREDENCIAL = ['ambiente', 'chave_prefixo', 'conector_id', 'criada_em', 'id', 'nome', 'ultimo_uso_em']; // nome: 0113
 const CHAVES_CADASTRO = ['entidade', 'envio_parado_motivo', 'erros_abertos', 'habilitada', 'ligada', 'lote_em_voo', 'pausada_em', 'pausada_motivo', 'ultimo_envio_em', 'ultimo_lote']; // pausada_em: 0073; envio_parado_motivo: 0111
 
@@ -285,6 +290,7 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
       empresa_id: B.id,
       modulo_licenciado: true,
       credencial: null,
+      credenciais: [],
       entidades_habilitadas: [],
       limite_registros_lote: null,
       sinal: null,
@@ -621,7 +627,7 @@ INSERT INTO plataforma.sessao_superadmin (id, superadmin_id, token_hash, expira_
       um(`SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname = 'integracao_fdv' AND p.proname LIKE 'portal\\_%'`),
     ).toEqual({
-      n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length + DA_0095.length + DA_0103.length + DA_0113.length,
+      n: PORTAL.length + INTERNAS.length + DA_0043.length + DA_0053.length + DA_0055.length + DA_0065.length + DA_0088.length + DA_0095.length + DA_0103.length + DA_0113.length + DA_0118.length,
     });
     for (const f of PORTAL) {
       expect({ f, ok: um<{ ok: boolean }>(`SELECT has_function_privilege('${CONFIG}', '${f}'::regprocedure, 'EXECUTE') AS ok`).ok }).toEqual({ f, ok: true });

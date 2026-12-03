@@ -9,6 +9,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — permissões da integração
   it('atualiza a v0.3.44 com a 0116 aplicada sem alterar sua guarda', () => {
     const banco = criarBancoDeTeste();
     const antigas = pastaComMigracoesAntesDe('0111');
+    const ate117 = pastaComMigracoesAntesDe('0118');
     try {
       const correcao = listarMigracoes().find(m => m.nome.startsWith('0116_'))!;
       copyFileSync(correcao.caminho, join(antigas.pasta, correcao.nome));
@@ -27,8 +28,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — permissões da integração
       const anterior = matriz();
       const guardaAnterior = guarda();
       const aclAnterior = acl();
-      const feitas = migrar(banco.conexao, { oficiais: false });
-      expect(feitas.map(n => n.slice(0, 4)).filter(n => n <= '0117')).toEqual(['0111', '0112', '0113', '0114', '0115', '0117']);
+      const feitas = migrar(banco.conexao, { pasta: ate117.pasta, oficiais: false });
+      expect(feitas.map(n => n.slice(0, 4))).toEqual(['0111', '0112', '0113', '0114', '0115', '0117']);
       expect(matriz()).toEqual({
         ...anterior,
         'integracao_fdv.portal_testar': ['integracao', 'ver'],
@@ -41,8 +42,9 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — permissões da integração
       });
       expect(guarda()).toEqual(guardaAnterior);
       expect(acl()).toEqual(aclAnterior);
-      expect(migrar(banco.conexao, { oficiais: false })).toEqual([]);
+      expect(migrar(banco.conexao, { pasta: ate117.pasta, oficiais: false })).toEqual([]);
     } finally {
+      ate117.remover();
       antigas.remover();
       banco.remover();
     }
