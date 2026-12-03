@@ -160,6 +160,21 @@ describe.skipIf(!PG_DISPONIVEL)('superadmin.mjs (operador.sh criar-superadmin e 
     await um("SELECT plataforma.superadmin_abrir_sessao($1, $2, now() + interval '1 hour')", [l!.id, sha(token)]);
     expect(await sessaoValida(token)).toBe(true);
 
+    // T-0165 (RN-CORE-53): o último Master ativo não sai, nem na simulação; nada muda e o e-mail não ecoa
+    const totalAntes = (await auditoria()).length;
+    for (const o of [{}, { confirmar: true }]) {
+      const recusa = sa('desativar', o);
+      expect(recusa.status).toBe(1);
+      expect(recusa.saida).toContain('último Master ativo da plataforma');
+      expect(recusa.saida).not.toContain(EMAIL);
+    }
+    expect((await linhas())[0]!.ativo).toBe(true);
+    expect(await auditoria()).toHaveLength(totalAntes);
+    // com outro Master ativo (o Administrador da tela não conta), o desativar segue
+    await um("INSERT INTO plataforma.superadmin (email, nome, senha_hash, perfil) VALUES ('adm-tela@exemplo.invalid', 'Administrador Fictício', $1, 'administrador')", [l!.senha_hash]);
+    expect(sa('desativar').status).toBe(1);
+    await um("INSERT INTO plataforma.superadmin (email, nome, senha_hash) VALUES ('outro-master@exemplo.invalid', 'Outro Master Fictício', $1)", [l!.senha_hash]);
+
     const s = sa('desativar');
     expect(s.status).toBe(0);
     expect(s.estado).toBe('estado: simulacao');
@@ -185,6 +200,8 @@ describe.skipIf(!PG_DISPONIVEL)('superadmin.mjs (operador.sh criar-superadmin e 
     expect(await auditoria()).toHaveLength(total);
     // inativo não abre sessão nova
     await expect(um("SELECT plataforma.superadmin_abrir_sessao($1, $2, now() + interval '1 hour')", [l!.id, sha('outro')])).rejects.toThrow();
+    // as duas contas fictícias saem (excluídas) para os testes seguintes contarem só o superadmin deste arquivo
+    await um("UPDATE plataforma.superadmin SET deleted_at = now() WHERE email IN ('adm-tela@exemplo.invalid', 'outro-master@exemplo.invalid')");
   });
 
   it('reativar: volta a ativo (sem mexer na senha), auditado; repetir não muda nada', async () => {

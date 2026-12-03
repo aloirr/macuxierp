@@ -24,3 +24,4 @@
 2026-11-30 — T-0152 — correções do sênior: fuso único passa a RN-CORE-52 (era 48, da T-0153); core.empresa.alterada@1 mantém o fuso no payload (do tenant), sem quebra do @1
 2026-11-30 — T-0151 — lote 🟡/🟢: escopoDoPerfil/veClienteSemVendedor/restritoA em contracts (RN-CORE-47), Perfil único (PerfilHierarquia vira alias), ciclo RN-CORE-44 por subordinados, constante da mensagem 422.
 2026-11-30 — T-0151 — garantir_vendedor_sem_acesso com ativo (RN-CORE-46); alias opcoesDePerfilHierarquia removido
+2026-12-01 — T-0165 (B2, E3 do core) — usuários dos clientes: hierarquia (RN-CORE-54), e-mail editável com senha e HMAC (56), senha temporária de 24 h (57), sem senha em resposta (58), no BKO e no /config; ContasBko/verificarSenha a ligar na apps/api

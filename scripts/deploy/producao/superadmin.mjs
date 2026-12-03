@@ -1,6 +1,6 @@
 /**
  * Superadmin de plataforma pelo operador (T-0050, ADR 0012 §5): cria (ou reconhece) o superadmin pelo e-mail, ou o
- * desativa (revogando as sessões abertas), reativa, destrava ou redefine a senha (T-0077) — numa transação única e
+ * desativa (revogando as sessões abertas; nunca o último Master ativo, T-0165), reativa, destrava ou redefine a senha (T-0077) — numa transação única e
  * auditada no tenant de referência. Quem chama é o operador.sh (ao lado), DENTRO do contêiner `psql` do compose.yml
  * (imagem da API: node 24 e psql 16, sem node_modules), como o admin do DBaaS (PG* do entrypoint), dono das tabelas da
  * 0033 (RLS sem FORCE):
@@ -143,7 +143,7 @@ BEGIN
     RAISE EXCEPTION 'hash da senha fora do formato argon2id' USING ERRCODE = 'P0001';
   END IF;
 
-  SELECT id, ativo, falhas_login, bloqueado_ate, deve_trocar_senha INTO s
+  SELECT id, ativo, perfil, falhas_login, bloqueado_ate, deve_trocar_senha INTO s
   FROM plataforma.superadmin WHERE email = v_email AND deleted_at IS NULL; -- sem FOR UPDATE: a simulação é READ ONLY
 
   IF v_acao = 'criar' THEN
@@ -166,6 +166,16 @@ BEGIN
       RAISE EXCEPTION 'superadmin não encontrado para o e-mail informado; nada foi alterado' USING ERRCODE = 'P0001';
     END IF;
     IF v_acao = 'desativar' THEN
+      -- T-0165 (RN-CORE-53, ADR 0012 §1-C §1): a plataforma nunca fica sem Master ativo. A função da 0093 toma a trava da
+      -- equipe e conta os outros Master ativos (MXS14); também na simulação, para o plano já mostrar a recusa.
+      IF s.ativo AND s.perfil = 'superadmin' THEN
+        BEGIN
+          PERFORM plataforma.exigir_outro_admin_equipe(s.id);
+        EXCEPTION WHEN SQLSTATE 'MXS14' THEN
+          RAISE EXCEPTION 'último Master ativo da plataforma: crie ou reative outro Master antes; nada foi alterado'
+            USING ERRCODE = 'P0001';
+        END;
+      END IF;
       SELECT count(*) INTO v_abertas FROM plataforma.sessao_superadmin WHERE ${SESSOES_ABERTAS};
       IF NOT s.ativo AND v_abertas = 0 THEN
         v_saida := format('superadmin|ja-desativado|%s|0', s.id);

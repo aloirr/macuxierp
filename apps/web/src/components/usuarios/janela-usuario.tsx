@@ -3,24 +3,25 @@
  * Janela do usuário (T-0151, ADR 0025; padrão T-0147, simulação seção 15): abas "Dados cadastrais" (nome, e-mail, perfil, filial, "Acessa o sistema", Hierarquia com
  * superior imediato e gerente herdado só leitura, e o Histórico de superiores) e "Carteira" (só para vendedor já salvo). A regra é do core (RN-CORE-43 a 46, no
  * domínio) e a API revalida e devolve o 422 pronto em português, que cai no campo certo. Botões embaixo e juntos (regra 12): a barra do rodapé da janela troca com a aba.
- * A senha provisória (RN-CORE-10) aparece uma vez, só na resposta da criação. Sem dado pessoal em log.
+ * RN-CORE-58: nenhuma senha aparece na tela; a temporária vai por e-mail ("Senha temporária enviada."). Trocar o e-mail pede "Sua senha"
+ * (`senha_confirmacao`, RN-CORE-56), que nunca fica em estado depois do envio. "Enviar senha temporária" fica no rodapé da janela, com confirmação. Sem dado pessoal em log.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Abas, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Abas, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { resultadoErro } from '@/lib/resultado-acao';
 import {
   OPCOES_PERFIL_USUARIO, PaginaHistoricoSuperior, TEXTOS_DADOS_CADASTRAIS, TEXTOS_JANELA_USUARIO as T, aoTrocarPerfil, corpoDaEdicao, corpoDoNovoUsuario, errosDaApi, gerenteDaTela,
-  leiturasDeSuperiores, linhaDoHistorico, mostraAbaCarteira, mostraHierarquia, podeEscolherSemAcesso, rotuloDoSuperior, validarUsuario, valoresIniciais, acessaDosValores,
+  emailMudou, leiturasDeSuperiores, linhaDoHistorico, podeEnviarSenhaTemporaria, mostraAbaCarteira, mostraHierarquia, podeEscolherSemAcesso, rotuloDoSuperior, validarUsuario, valoresIniciais, acessaDosValores,
   type ItemHistoricoSuperior, type UsuarioDaJanela, type ValoresUsuario,
 } from '@/lib/telas/usuario-janela';
 import { escrever, ler } from '@/lib/acoes-cliente';
 import { novaChave } from '@/lib/telas/comum';
 import { PainelCarteira } from '@/components/carteira/painel-carteira';
-import { PainelSegredo } from '@/components/descritor/painel-segredo';
+import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO_CRIADO_COM_EMAIL, mascararEmail } from '@/lib/usuarios-textos';
 import { JanelaCadastro, useJanela } from '@/components/descritor/janela-cadastro';
 import { z } from 'zod';
 
@@ -58,11 +59,13 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   const [erros, setErros] = useState<Record<string, string>>({});
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
   const [ocupado, setOcupado] = useState(false);
-  const [segredo, setSegredo] = useState<string | null>(null);
+  const [senha, setSenha] = useState('');
+  const [confirmandoEnvio, setConfirmandoEnvio] = useState(false);
   const [superiores, setSuperiores] = useState<readonly Superior[]>([]);
   const [historico, setHistorico] = useState<readonly ItemHistoricoSuperior[]>([]);
   const chave = useRef<EstadoChave | null>(null);
   const acessa = acessaDosValores(valores);
+  const pedeSenha = emailMudou(valores, usuario);
   const comHierarquia = mostraHierarquia(valores.perfil);
 
   const caminhos = useMemo(() => leiturasDeSuperiores({ usuarioId: usuario?.id, perfilSalvo: usuario?.perfil, perfil: valores.perfil }), [usuario?.id, usuario?.perfil, valores.perfil]);
@@ -95,10 +98,10 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
     limpar();
-    const e = validarUsuario(valores);
+    const e = validarUsuario(valores, usuario, senha);
     setErros(e);
     if (Object.keys(e).length > 0) return;
-    const corpo = usuario ? corpoDaEdicao(valores, usuario) : corpoDoNovoUsuario(valores);
+    const corpo = usuario ? corpoDaEdicao(valores, usuario, senha) : corpoDoNovoUsuario(valores);
     if (corpo === null) return mostrar(resultadoErro(T.semMudanca));
     const estado = chaveParaEnvio(chave.current ?? novoEstado(novaChave), corpo, novaChave);
     chave.current = estado;
@@ -106,17 +109,29 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
     const r = await escrever({ metodo: usuario ? 'PATCH' : 'POST', caminho: usuario ? `${API_USUARIOS}/${usuario.id}` : API_USUARIOS, corpo, idempotencia: estado.chave });
     chave.current = aposResposta(estado, Boolean(r.definitivo));
     setOcupado(false);
-    if (r.ok && r.segredo) return setSegredo(r.segredo);
-    if (r.ok) return janela?.salvou();
+    setSenha(''); // a senha de quem edita não fica em estado depois do envio
+    if (r.ok) return janela?.salvou(r.emailEnviado ? AVISO_USUARIO_CRIADO_COM_EMAIL : undefined);
     const falha = errosDaApi(r);
     setErros(falha.campos);
     if (falha.geral) mostrar(resultadoErro(falha.geral));
+  }
+
+  async function enviarSenhaTemporaria() {
+    if (!usuario) return;
+    setConfirmandoEnvio(false);
+    limpar();
+    setOcupado(true);
+    const r = await escrever({ metodo: 'POST', caminho: `${API_USUARIOS}/${usuario.id}/senha-temporaria` });
+    setOcupado(false);
+    if (r.ok) return janela?.salvou(AVISO_SENHA_ENVIADA);
+    mostrar(resultadoErro(r.mensagem));
   }
 
   const barra: ReactNode = (
     <>
       <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? T.salvando : usuario ? T.salvar : T.criar}</button>
       {janela && <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{T.cancelar}</a>}
+      {podeEnviarSenhaTemporaria(usuario) && <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={() => setConfirmandoEnvio(true)}>{T.enviarSenha}</button>}
     </>
   );
   const gerente = gerenteDaTela({ perfil: valores.perfil, superiorId: valores.superior_id, original: usuario, superiores });
@@ -130,6 +145,11 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
       <Campo id="email" rotulo={T.email} largura="campo-col-6" obrigatorio={acessa} erro={erros.email}>
         <input id="campo-email" type="email" value={valores.email} maxLength={254} onChange={(e) => trocar('email', e.target.value)} aria-invalid={erros.email ? true : undefined} />
       </Campo>
+      {pedeSenha && (
+        <Campo id="senha_confirmacao" rotulo={T.suaSenha} largura="campo-col-4" obrigatorio erro={erros.senha_confirmacao}>
+          <input id="campo-senha_confirmacao" type="password" value={senha} autoComplete="current-password" onChange={(e) => { setSenha(e.target.value); setErros((x) => ({ ...x, senha_confirmacao: '' })); }} aria-invalid={erros.senha_confirmacao ? true : undefined} />
+        </Campo>
+      )}
       <Campo id="perfil" rotulo={T.perfil} largura="campo-col-4" obrigatorio erro={erros.perfil}>
         <select id="campo-perfil" value={valores.perfil} onChange={(e) => { setValores((x) => aoTrocarPerfil(x, e.target.value)); setErros((x) => ({ ...x, perfil: '', superior_id: '' })); }} aria-invalid={erros.perfil ? true : undefined}>
           <option value="">Selecione</option>
@@ -179,7 +199,20 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
       )}
       <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultado} chave={chaveResultado} /></div>
       {rodape && createPortal(barra, rodape)}
-      {segredo && <PainelSegredo titulo="Senha provisória" rotulo="Entregue esta senha à pessoa:" valor={segredo} aviso="Anote esta senha agora: ela não aparece de novo." aoFechar={() => { setSegredo(null); janela?.salvou(); }} />}
+      {confirmandoEnvio && usuario?.email && (
+        <Dialogo
+          titulo={T.enviarSenha}
+          aoFechar={() => setConfirmandoEnvio(false)}
+          rodape={(
+            <>
+              <button type="button" className="mx-botao" onClick={() => void enviarSenhaTemporaria()}>{T.enviar}</button>
+              <button type="button" className="mx-botao-secundario" onClick={() => setConfirmandoEnvio(false)}>{T.cancelar}</button>
+            </>
+          )}
+        >
+          <p style={{ margin: 0 }}>Enviar uma senha temporária para <b>{mascararEmail(usuario.email)}</b>? {AVISO_ENVIO_SENHA}</p>
+        </Dialogo>
+      )}
     </form>
   );
 }

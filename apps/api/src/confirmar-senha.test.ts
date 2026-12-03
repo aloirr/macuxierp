@@ -293,6 +293,6 @@ describe('confirmarSenha (T-0143, ADR 0024 §3, RN-CORE-42)', () => {
     const cru = {
       rotas: [{ metodo: 'POST', caminho: '/empresas/:id/teste/etapa', acao: 'plataforma.cadastros.carga', transacoes: 'por_etapa', confirmarSenha: true, executar: async () => ({}) }],
     } as unknown as PluginPlataforma;
-    await expect(montar([cru])).rejects.toThrow('plataforma: rota por etapa POST /empresas/:id/teste/etapa com confirmarSenha');
+    await expect(montar([cru])).rejects.toThrow('plataforma: rota por etapa POST /empresas/:id/teste/etapa com confirmação de senha');
   });
 });

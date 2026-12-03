@@ -1,7 +1,7 @@
 /** Janela do usuário (T-0151, ADR 0025): RN-CORE-43 (superior), RN-CORE-45 (gerente herdado), RN-CORE-46 (sem acesso), RN-CAD-21 (carteira) e os erros 422 da API. */
 import { describe, expect, it } from 'vitest';
 import {
-  OPCOES_PERFIL_USUARIO, aoTrocarPerfil, corpoDaEdicao, corpoDoNovoUsuario, errosDaApi, gerenteDaTela, leiturasDeSuperiores, linhaDoHistorico, mostraAbaCarteira, mostraHierarquia, podeEscolherSemAcesso,
+  OPCOES_PERFIL_USUARIO, aoTrocarPerfil, emailMudou, podeEnviarSenhaTemporaria, corpoDaEdicao, corpoDoNovoUsuario, errosDaApi, gerenteDaTela, leiturasDeSuperiores, linhaDoHistorico, mostraAbaCarteira, mostraHierarquia, podeEscolherSemAcesso,
   rotuloDoSuperior, validarUsuario, valoresIniciais, type UsuarioDaJanela, type ValoresUsuario,
 } from './usuario-janela';
 
@@ -14,6 +14,36 @@ const usuario = (extra: Partial<UsuarioDaJanela> = {}): UsuarioDaJanela => ({
   superior: { id: SUP, nome: 'Carlos Pereira' }, gerente: { id: GER, nome: 'Renato Campos' }, updated_at: '2026-11-30T12:00:00.000Z', ...extra,
 });
 const base: ValoresUsuario = { nome: 'Fulano de Tal', email: 'fulano@exemplo.com.br', perfil: 'vendedor', filial_id: FILIAL, superior_id: SUP, acessa_sistema: 'true' };
+
+describe('e-mail, "Sua senha" e senha temporária (T-0165; RN-CORE-56, RN-CORE-57, RN-CORE-58)', () => {
+  const novoEmail = { ...base, email: ' Novo@Exemplo.com.br ' };
+  it('só e-mail diferente (sem caixa nem espaço) e preenchido conta como troca; usuário novo nunca pede a senha', () => {
+    expect(emailMudou(base, usuario())).toBe(false);
+    expect(emailMudou({ ...base, email: 'FULANO@exemplo.com.br ' }, usuario())).toBe(false);
+    expect(emailMudou({ ...base, email: '' }, usuario())).toBe(false);
+    expect(emailMudou(novoEmail, usuario())).toBe(true);
+    expect(emailMudou(novoEmail, undefined)).toBe(false);
+  });
+  it('trocar o e-mail sem a senha de quem edita é recusado na tela; com a senha, o PATCH leva `senha_confirmacao` junto do e-mail', () => {
+    expect(validarUsuario(novoEmail, usuario(), '')).toEqual({ senha_confirmacao: 'Informe sua senha para trocar o e-mail.' });
+    expect(validarUsuario(novoEmail, usuario(), 'minha-senha')).toEqual({});
+    expect(corpoDaEdicao(novoEmail, usuario(), 'minha-senha')).toEqual({ email: 'Novo@Exemplo.com.br', senha_confirmacao: 'minha-senha', updated_at: '2026-11-30T12:00:00.000Z' });
+  });
+  it('sem troca de e-mail a senha não vai ao corpo, mesmo digitada', () => {
+    expect(corpoDaEdicao({ ...base, nome: 'Fulano Silva' }, usuario(), 'minha-senha')).toEqual({ nome: 'Fulano Silva', updated_at: '2026-11-30T12:00:00.000Z' });
+  });
+  it('"Enviar senha temporária" só para quem está ativo, acessa o sistema e já tem e-mail salvo', () => {
+    expect(podeEnviarSenhaTemporaria(usuario())).toBe(true);
+    expect(podeEnviarSenhaTemporaria(usuario({ ativo: false }))).toBe(false);
+    expect(podeEnviarSenhaTemporaria(usuario({ acessa_sistema: false }))).toBe(false);
+    expect(podeEnviarSenhaTemporaria(usuario({ email: null }))).toBe(false);
+    expect(podeEnviarSenhaTemporaria(undefined)).toBe(false);
+  });
+  it('400 em `campos.senha_confirmacao` vira o texto fixo no campo; 409 email_em_uso segue o campo e-mail', () => {
+    expect(errosDaApi({ status: 400, mensagem: 'x', campos: { senha_confirmacao: 'qualquer coisa' } })).toEqual({ campos: { senha_confirmacao: 'Senha incorreta. Confira e tente de novo.' }, geral: null });
+    expect(errosDaApi({ status: 409, mensagem: 'E-mail já usado', campos: { email: 'E-mail já usado' } }).campos).toEqual({ email: 'E-mail já usado' });
+  });
+});
 
 describe('perfis e abas', () => {
   it('o seletor de perfil traz Supervisor e Administrativo (ADR 0025)', () => {

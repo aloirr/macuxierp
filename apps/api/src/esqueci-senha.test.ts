@@ -28,6 +28,9 @@ import {
   EquipeMacuxi,
   EuPlataforma,
   PERMISSOES_SUPERADMIN,
+  MATRIZ_PADRAO_PLATAFORMA,
+  type MatrizPermissoesPlataforma,
+  type PerfilPlataforma,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, BancoMemoria, FilaDeTrabalhosMemoria, OutboxMemoria, RelogioFixo, tenantDaTx } from '@macuxierp/platform-sdk/testes';
 import type { InjectOptions } from 'fastify';
@@ -81,7 +84,9 @@ interface Superadmin {
   senha_temporaria_hash: string | null;
   senha_temporaria_expira_em: Date | null;
   /** T-0140-B (0093): ausente = 'superadmin' (o DEFAULT da coluna). */
-  perfil?: 'superadmin' | 'consulta_equipe';
+  perfil?: PerfilPlataforma;
+  /** 0110: a matriz vigente (sem ela, o padrão do perfil). */
+  matriz?: MatrizPermissoesPlataforma;
 }
 
 /** Dublê das funções do superadmin (0033 + 0048), pelo nome da função no SQL. */
@@ -143,7 +148,9 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
           const sa = this.conta(s.superadmin_id);
           this.sessaoAtual = s.superadmin_id;
           // 0093: o perfil vigente sai com a sessão
-          return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em, perfil: sa.perfil ?? 'superadmin' }] as L[];
+          const perfil = sa.perfil ?? 'superadmin';
+          // 0110: a matriz vigente sai com a sessão
+          return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em, perfil, permissoes: sa.matriz ?? MATRIZ_PADRAO_PLATAFORMA[perfil] }] as L[];
         }
         case 'equipe_listar': {
           // 0092 (v0.3.33, mockada até entrar no main): exige a sessão de superadmin, como no banco.
@@ -971,7 +978,7 @@ describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permiss�
     expect(EuPlataforma.parse(eu)).toEqual(eu);
   });
 
-  it('T-0140-B: consulta_equipe lê a lista com e-mail e sem o perfil dos membros; o /eu traz só plataforma.acesso; o perfil vale na próxima chamada', async () => {
+  it('T-0165: o Analista lê a lista com e-mail e sem o perfil dos membros; o /eu segue a matriz vigente, lida a cada chamada', async () => {
     const m = await montar();
     m.sa.perfil = 'consulta_equipe';
     const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
@@ -983,8 +990,10 @@ describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permiss�
     }
     const eu = (await m.app.inject({ url: '/v1/plataforma/auth/eu', cookies: { [COOKIE_CONFIG]: cfg } })).json();
     expect(eu.superadmin.perfil).toBe('consulta_equipe');
-    expect(eu.permissoes).toEqual(['plataforma.acesso']);
-    // A rota de Empresas (plugin de plataforma) recusa a consulta: 403, sem executar.
+    expect(eu.permissoes).toEqual(['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso', 'plataforma.auditoria', 'plataforma.notificacoes']);
+    expect(eu.matriz).toEqual(MATRIZ_PADRAO_PLATAFORMA.consulta_equipe);
+    // O Master desliga Empresas do Analista: a rota de Empresas (plugin de plataforma) recusa na próxima chamada, sem executar.
+    m.sa.matriz = { ...MATRIZ_PADRAO_PLATAFORMA.consulta_equipe, empresas: { ver: false, criar: false, editar: false, inativar: false } };
     const empresas = await m.app.inject({ url: ROTA_PORTAL, cookies: { [COOKIE_CONFIG]: cfg } });
     expect(empresas.statusCode).toBe(403);
     expect(empresas.json().codigo).toBe('PERFIL_SEM_PERMISSAO');

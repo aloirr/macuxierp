@@ -3,10 +3,13 @@
  * aqui cada rota declara a `acao` e REVALIDA a regra no `domain` (a API sempre revalida). Auditoria nas ações (A);
  * logs nunca recebem corpo, e-mail, senha nem `.pfx` (nenhuma rota loga).
  */
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   CABECALHOS_SENHA_PROVISORIA,
   definirPlugin,
+  ErroApi,
+  erroSenhaConfirmacaoNaoConfere,
+  VALIDADE_SENHA_TEMPORARIA_ENVIO_HORAS,
   ErroCertificado,
   csvDaLista,
   definirParametros,
@@ -42,6 +45,7 @@ import {
   UsuarioCriarCorpo,
   UsuarioEditarCorpo,
   UsuariosResumoConsulta,
+  type UsuarioEmailEnviado,
   type AuditoriaItemLista,
   type CertificadoResumo,
   type Empresa,
@@ -56,12 +60,19 @@ import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-o
 import {
   avaliarAcesso,
   avaliarSuperior,
+  LIMITES_BKO,
+  MENSAGEM_HIERARQUIA_CLIENTE,
+  podeAgirSobreUsuarioCliente,
+  registrarNaJanela,
+  type AcaoSobreUsuarioCliente,
+  type AlvoUsuarioCliente,
+  type RegraJanela,
   avaliarTrocaComSubordinados,
   superioresAceitos,
   MENSAGEM_CICLO,
   MENSAGEM_USUARIO_SEM_ACESSO,
 } from '../domain';
-import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, gerarSenhaProvisoria, situacaoDoUsuario } from '../domain';
+import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
 import { rotasNotificacoes } from './notificacoes';
@@ -69,6 +80,7 @@ import { sqlstate } from './erro-pg';
 import { escopoNaTransacao } from './porta-hierarquia';
 import {
   PfxInvalido,
+  type ContasBko,
   type DependenciasCore,
   type LinhaAmbiente,
   type LinhaAuditoria,
@@ -191,7 +203,6 @@ export function traduzirA1DeTeste(e: unknown): unknown {
 
 export function criarPluginCore(deps: DependenciasCore): PluginModulo {
   const { repo } = deps;
-  const aleatorios = deps.aleatorios ?? ((n: number) => randomBytes(n));
   const novoId = deps.novoId ?? randomUUID;
   /** T-0124: o armazenamento padrão do SDK é o "indisponível" (sem MACUXI_S3_*); qualquer outro conta como ligado. */
   const exportacaoDisponivel = deps.armazenamento !== armazenamentoIndisponivel;
@@ -211,6 +222,66 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     const r = avaliarFiliaisDoUsuario({ operacao, filial_ids, filiais_da_empresa });
     if (!r.ok) throw erros.regra('RN-CORE-40', r.mensagem);
   }
+
+  /** Janelas em memória (uma API por VM, ADR 0003; reiniciar zera): chave -> marcas em ms. Recusada, a tentativa não conta. */
+  const janelas = new Map<string, number[]>();
+  function limitar(chave: string, regra: RegraJanela, agora: Date): void {
+    const r = registrarNaJanela(janelas.get(chave) ?? [], agora.getTime(), regra);
+    if (r.marcas.length === 0) janelas.delete(chave);
+    else janelas.set(chave, r.marcas);
+    if (janelas.size > 10_000) for (const [k, m] of janelas) if (agora.getTime() - (m[m.length - 1] ?? 0) > 3_600_000) janelas.delete(k);
+    if (!r.permitido) {
+      const quando = r.retry_after_s >= 120 ? `${Math.ceil(r.retry_after_s / 60)} min` : `${r.retry_after_s} s`;
+      throw erros.muitasTentativas(`Muitas tentativas. Tente de novo em ${quando}.`, r.retry_after_s);
+    }
+  }
+
+  /** RN-CORE-58: sem a porta das contas (sem e-mail) nada que mande senha acontece: 503, nunca a senha na resposta. */
+  function contasOuErro(c: ContextoRota): ContasBko {
+    if (!deps.contas) throw erros.indisponivel('Envio de e-mail');
+    return deps.contas({ sessao: c.sessao, request_id: c.request_id });
+  }
+
+  /** RN-CORE-54 (domain) em toda rota que age sobre outro usuário; 403 `HIERARQUIA`, sem dado do alvo. */
+  function exigirPodeAgir(c: ContextoRota, alvo: AlvoUsuarioCliente, acao: AcaoSobreUsuarioCliente): void {
+    const r = podeAgirSobreUsuarioCliente({ id: c.sessao.usuario_id, perfil: c.sessao.perfil as Perfil }, alvo, acao);
+    if (!r.ok) throw new ErroApi(403, 'HIERARQUIA', MENSAGEM_HIERARQUIA_CLIENTE, undefined, { motivo: r.motivo });
+  }
+  async function exigirPodeAgirSobre(c: ContextoRota, params: Record<string, string>, acao: AcaoSobreUsuarioCliente): Promise<LinhaUsuario> {
+    const u = await usuarioOuErro(c, params);
+    exigirPodeAgir(c, { id: u.id, perfil: u.perfil }, acao);
+    return u;
+  }
+
+  /**
+   * RN-CORE-56: a senha de quem edita, no mesmo pedido da troca de e-mail. No máximo 5 por pessoa a cada 15 min (RN-CORE-42:
+   * certas ou erradas; passou disso, 429 sem conferir). A errada não conta como falha de login (nada de `falhas_login`).
+   * Ausente, vazia ou errada = o mesmo 400 em `campos.senha_confirmacao` (não revela qual).
+   */
+  async function confirmarSenhaDeQuemEdita(c: ContextoRota, senha: string | undefined): Promise<void> {
+    // Fora da transação (sobrevive ao ROLLBACK da recusa); só o motivo, nunca senha, e-mail ou hash.
+    const recusar = (motivo: 'senha' | 'limite'): void =>
+      c.auditarForaDaTransacao?.({ acao: 'core.usuario.confirmar_senha_recusada', entidade: 'usuario', entidade_id: c.sessao.usuario_id, depois: { motivo } });
+    if (senha === undefined || senha === '') { recusar('senha'); throw erroSenhaConfirmacaoNaoConfere(); }
+    try {
+      limitar(`senha:${c.sessao.usuario_id}`, LIMITES_BKO.confirmar_senha, c.agora);
+    } catch (e) {
+      recusar('limite');
+      throw e;
+    }
+    if (!deps.verificarSenha) throw erros.indisponivel('Confirmação de senha');
+    const hash = await repo.hashDaSenha(c.tx, c.sessao.usuario_id);
+    if (!hash || !(await deps.verificarSenha(hash, senha))) { recusar('senha'); throw erroSenhaConfirmacaoNaoConfere(); }
+  }
+
+  /** RN-CORE-57: 20 envios por hora por quem envia e 1 a cada 60 s por alvo (429 com o tempo de espera, antes de qualquer escrita). */
+  function limitarEnvio(c: ContextoRota, alvoId: string): void {
+    limitar(`envio-alvo:${alvoId}`, LIMITES_BKO.envio_por_alvo, c.agora);
+    limitar(`envio:${c.sessao.usuario_id}`, LIMITES_BKO.envio_por_remetente, c.agora);
+  }
+
+  /** RN-CORE-57: a temporária de 24 h, em paralelo à senha atual; o e-mail sai depois do COMMIT. */
+  const VALIDADE_TEMPORARIA_MS = VALIDADE_SENHA_TEMPORARIA_ENVIO_HORAS * 3_600_000;
 
   async function usuarioOuErro(c: ContextoRota, params: Record<string, string>): Promise<LinhaUsuario> {
     const u = await repo.usuarioPorId(c.tx, idDoParam(params, 'id'));
@@ -366,6 +437,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       corpo: UsuarioCriarCorpo,
       async executar(c, { corpo }) {
+        exigirPodeAgir(c, { perfil: corpo.perfil }, 'criar'); // RN-CORE-54: ninguém cria com perfil acima do seu
         await exigirFiliaisDoUsuario(c, 'criar', corpo.filial_ids);
         const id = novoId();
         const acessa = corpo.acessa_sistema ?? true;
@@ -379,7 +451,10 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         }
         if (email && (await repo.usuarioPorEmail(c.tx, email))) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
         // RN-CORE-18: o e-mail de outra empresa a RLS esconde daqui; quem barra é o índice global (0079), traduzido no repositório.
-        const senha = acessa ? gerarSenhaProvisoria(aleatorios(256)) : null;
+        // RN-CORE-58: a conta nasce com um hash que ninguém conhece; a temporária (24 h) vai por e-mail no modelo boas-vindas.
+        const contas = acessa && email ? contasOuErro(c) : null;
+        if (contas && email) limitar(`envio:${c.sessao.usuario_id}`, LIMITES_BKO.envio_por_remetente, c.agora);
+        const temporaria = contas && email ? await contas.senhaTemporaria({ para: email, modelo: 'boas_vindas' }) : null;
         await repo.definirAutor(c.tx, c.sessao.usuario_id);
         const criado = await repo.criarUsuario(
           c.tx,
@@ -394,17 +469,18 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
             acessa_sistema: acessa,
             telefone: corpo.telefone ?? null,
             superior_id: corpo.superior_id ?? null,
-            senha_hash: senha ? await deps.hashSenha(senha) : null,
+            senha_hash: contas ? await contas.hashDescartado() : null,
           },
           c.agora,
         );
+        if (temporaria) await repo.emitirSenhaTemporaria(c.tx, criado.id, temporaria.hash, new Date(c.agora.getTime() + VALIDADE_TEMPORARIA_MS));
         await c.auditar({ acao: 'core.usuario.criado', entidade: 'usuario', entidade_id: criado.id, depois: usuarioSemPii(criado) });
         await publicar(c, EVENTO_USUARIO, criado.id, usuarioSemPii(criado));
         await avisarOuvintes(null, criado);
         const dto = usuarioDto(await enriquecerUm(c, criado), c.agora);
-        // A resposta carrega a senha provisória (exibida uma única vez): nunca pode ir a cache de proxy ou navegador.
-        if (!senha) return { status: 201, corpo: dto };
-        return { status: 201, corpo: { ...dto, senha_provisoria: senha }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
+        // RN-CORE-58: a resposta nunca leva senha; `email_enviado` diz que a temporária saiu por e-mail (depois do COMMIT).
+        if (!temporaria) return { status: 201, corpo: dto };
+        return { status: 201, corpo: { ...dto, email_enviado: true }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
       },
     }),
     definirRota({
@@ -422,10 +498,23 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       acao: 'core.usuario.gerir',
       corpo: UsuarioEditarCorpo,
       async executar(c, { corpo, params }) {
-        const { updated_at: token, ...resto } = corpo;
+        const { updated_at: token, senha_confirmacao, ...resto } = corpo;
         const patch: PatchUsuario = { ...resto, ...(resto.email ? { email: normalizarEmailUsuario(resto.email) } : {}) };
         await exigirFiliaisDoUsuario(c, 'editar', patch.filial_ids);
         const atual = await usuarioOuErro(c, params);
+        const mudaPerfil = patch.perfil !== undefined && patch.perfil !== atual.perfil;
+        const mudaSuperior = patch.superior_id !== undefined && patch.superior_id !== (atual.superior_id ?? null);
+        const mudaAcesso = patch.acessa_sistema !== undefined && patch.acessa_sistema !== (atual.acessa_sistema ?? true);
+        const emailAntigo = atual.email; // antes da gravação (o dublê em memória muda o mesmo objeto)
+        const trocaEmail = patch.email !== undefined && patch.email !== emailAntigo;
+        // RN-CORE-54: o alvo não está acima de quem edita; ninguém concede perfil acima do seu nem muda o próprio perfil, a própria situação ou o próprio e-mail.
+        exigirPodeAgir(c, { id: atual.id, perfil: atual.perfil }, 'editar');
+        if (mudaPerfil) exigirPodeAgir(c, { id: atual.id, perfil: patch.perfil as Perfil, perfil_atual: atual.perfil }, 'conceder');
+        if (patch.ativo !== undefined && patch.ativo !== atual.ativo) exigirPodeAgir(c, { id: atual.id, perfil: atual.perfil }, 'inativar');
+        if (trocaEmail) exigirPodeAgir(c, { id: atual.id, perfil: atual.perfil }, 'trocar_email');
+        // RN-CORE-56: com `email` no corpo a senha de quem edita é obrigatória (mesmo quando o e-mail não muda); o campo nunca segue adiante.
+        if (resto.email !== undefined) await confirmarSenhaDeQuemEdita(c, senha_confirmacao);
+        if (!trocaEmail) delete patch.email;
         // Valores efetivos depois da gravação: o domain avalia o que vai ficar, não só o que veio no corpo.
         const efetivo = {
           id: atual.id,
@@ -434,20 +523,31 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           acessa_sistema: patch.acessa_sistema ?? atual.acessa_sistema ?? true,
           email: patch.email ?? atual.email,
         };
-        const mudaPerfil = patch.perfil !== undefined && patch.perfil !== atual.perfil;
-        const mudaSuperior = patch.superior_id !== undefined && patch.superior_id !== (atual.superior_id ?? null);
-        const mudaAcesso = patch.acessa_sistema !== undefined && patch.acessa_sistema !== (atual.acessa_sistema ?? true);
         if (mudaPerfil || mudaSuperior || mudaAcesso || patch.email !== undefined) await exigirHierarquia(c, efetivo, mudaPerfil || mudaSuperior);
         await exigirSemSubordinados(c, atual.id, { muda_perfil: mudaPerfil, inativa_ou_exclui: false });
-        if (patch.email && patch.email !== atual.email) {
+        if (patch.email && trocaEmail) {
           const outro = await repo.usuarioPorEmail(c.tx, patch.email);
           if (outro && outro.id !== atual.id) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
         }
-        // RN-CORE-46: dar acesso a quem não tinha cria a senha provisória junto (o CHECK do banco exige e-mail e senha).
-        const senha = mudaAcesso && efetivo.acessa_sistema ? gerarSenhaProvisoria(aleatorios(256)) : null;
-        if (senha) patch.senha_hash = await deps.hashSenha(senha);
+        // RN-CORE-46 e RN-CORE-58: dar acesso a quem não tinha cria a conta com hash descartado (o CHECK do banco exige e-mail e senha) e manda a temporária por e-mail.
+        const contas = (mudaAcesso && efetivo.acessa_sistema) || trocaEmail ? contasOuErro(c) : null;
+        const darAcesso = mudaAcesso && efetivo.acessa_sistema && efetivo.email !== null;
+        const temporaria = darAcesso && contas && efetivo.email ? await contas.senhaTemporaria({ para: efetivo.email, modelo: 'boas_vindas' }) : null;
+        if (temporaria) {
+          limitarEnvio(c, atual.id);
+          patch.senha_hash = await (contas as ContasBko).hashDescartado();
+        }
+        // RN-CORE-56 (D4 A): só o HMAC do e-mail de/para na auditoria; sem a chave do servidor, 503 antes de gravar.
+        const hmacs = trocaEmail && contas && patch.email ? { de: emailAntigo ? contas.hmacEmail(emailAntigo) : null, para: contas.hmacEmail(patch.email) } : null;
         const soHierarquia = mudaSuperior && !mudaPerfil && patch.nome === undefined && patch.ativo === undefined && patch.filial_ids === undefined;
+        if (Object.keys(patch).length === 0) return { corpo: usuarioDto(await enriquecerUm(c, atual), c.agora), cabecalhos: { ETag: atual.updated_at.toISOString() } };
         const novo = (await mudarUsuario(c, params, patch, 'core.usuario.alterado', { token: converterToken(token), soHierarquia })) as LinhaUsuario;
+        if (temporaria) await repo.emitirSenhaTemporaria(c.tx, novo.id, temporaria.hash, new Date(c.agora.getTime() + VALIDADE_TEMPORARIA_MS));
+        if (hmacs) {
+          await c.auditar({ acao: 'core.usuario.email_alterado', entidade: 'usuario', entidade_id: novo.id, depois: { de_hmac: hmacs.de, para_hmac: hmacs.para } });
+          // RN-CORE-56: aviso ao e-mail ANTIGO, sem citar o novo; sai depois do COMMIT. Não revoga sessões.
+          if (emailAntigo && contas) contas.avisarEmailAlterado(emailAntigo);
+        }
         // RN-CORE-45: trocar o superior de um supervisor muda o gerente de todos os vendedores dele; cada um é republicado.
         if (mudaSuperior && novo.perfil === 'supervisor') {
           const ids = await repo.subordinados(c.tx, novo.id, 'vendedor');
@@ -455,8 +555,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           for (const v of vendedores) await avisarOuvintes(v, v, { so_hierarquia: true });
         }
         const dto = usuarioDto(await enriquecerUm(c, novo), c.agora);
-        const cabecalhos = { ETag: novo.updated_at.toISOString(), ...(senha ? CABECALHOS_SENHA_PROVISORIA : {}) };
-        return { corpo: senha ? { ...dto, senha_provisoria: senha } : dto, cabecalhos };
+        return { corpo: temporaria ? { ...dto, email_enviado: true } : dto, cabecalhos: { ETag: novo.updated_at.toISOString() } };
       },
     }),
     // RN-CORE-17: o DELETE é o Inativar (reversível) mantido por compatibilidade; a tela usa POST .../inativar.
@@ -465,6 +564,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       caminho: '/usuarios/:id',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
+        await exigirPodeAgirSobre(c, params, 'inativar');
         await mudarUsuario(c, params, { ativo: false }, 'core.usuario.inativado', { somenteSeAtivo: true });
         return { status: 204 };
       },
@@ -474,6 +574,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       caminho: '/usuarios/:id/inativar',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
+        await exigirPodeAgirSobre(c, params, 'inativar');
         const novo = await mudarUsuario(c, params, { ativo: false }, 'core.usuario.inativado', { somenteSeAtivo: true });
         return { corpo: usuarioDto(await enriquecerUm(c, novo ?? (await usuarioOuErro(c, params))), c.agora) };
       },
@@ -483,7 +584,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       caminho: '/usuarios/:id/reativar',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
-        const atual = await usuarioOuErro(c, params);
+        const atual = await exigirPodeAgirSobre(c, params, 'inativar');
         if (atual.ativo) return { corpo: usuarioDto(await enriquecerUm(c, atual), c.agora) };
         const novo = (await mudarUsuario(c, params, { ativo: true }, 'core.usuario.reativado')) ?? atual;
         return { corpo: usuarioDto(await enriquecerUm(c, novo), c.agora) };
@@ -495,6 +596,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       caminho: '/usuarios/:id/excluir',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
+        await exigirPodeAgirSobre(c, params, 'excluir');
         await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
         await repo.definirAutor(c.tx, c.sessao.usuario_id);
         const r = await excluirUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), c.agora);
@@ -507,17 +609,40 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return { corpo: excluido };
       },
     }),
+    // RN-CORE-58: redefinir mata a senha atual (hash descartado) e manda a temporária por e-mail; ninguém vê a senha.
     definirRota({
       metodo: 'POST',
       caminho: '/usuarios/:id/redefinir-senha',
       acao: 'core.usuario.gerir',
       async executar(c, { params }) {
-        const u = await usuarioOuErro(c, params);
-        if (u.acessa_sistema === false) throw erros.regra('RN-CORE-46', MENSAGEM_USUARIO_SEM_ACESSO);
-        const senha = gerarSenhaProvisoria(aleatorios(256));
-        await repo.definirSenha(c.tx, u.id, await deps.hashSenha(senha), c.agora);
+        const u = await exigirPodeAgirSobre(c, params, 'enviar_senha_temporaria');
+        if (u.acessa_sistema === false || !u.email) throw erros.regra('RN-CORE-46', MENSAGEM_USUARIO_SEM_ACESSO);
+        const contas = contasOuErro(c);
+        limitarEnvio(c, u.id);
+        const { hash } = await contas.senhaTemporaria({ para: u.email, modelo: 'senha_temporaria_equipe' });
+        await repo.definirSenha(c.tx, u.id, await contas.hashDescartado(), c.agora);
+        await repo.emitirSenhaTemporaria(c.tx, u.id, hash, new Date(c.agora.getTime() + VALIDADE_TEMPORARIA_MS));
         await c.auditar({ acao: 'core.usuario.senha_redefinida', entidade: 'usuario', entidade_id: u.id });
-        return { corpo: { senha_provisoria: senha }, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
+        const resposta: UsuarioEmailEnviado = { email_enviado: true };
+        return { corpo: resposta, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
+      },
+    }),
+    // RN-CORE-57: a temporária de 24 h, uso único, em paralelo à senha atual (que segue valendo) e sem revogar sessões.
+    definirRota({
+      metodo: 'POST',
+      caminho: '/usuarios/:id/senha-temporaria',
+      acao: 'core.usuario.gerir',
+      async executar(c, { params }) {
+        const u = await exigirPodeAgirSobre(c, params, 'enviar_senha_temporaria');
+        if (u.acessa_sistema === false || !u.email) throw erros.regra('RN-CORE-46', MENSAGEM_USUARIO_SEM_ACESSO);
+        if (!u.ativo) throw erros.regra('RN-CORE-17', 'Usuário inativo não recebe senha temporária.');
+        const contas = contasOuErro(c);
+        limitarEnvio(c, u.id);
+        const { hash } = await contas.senhaTemporaria({ para: u.email, modelo: 'senha_temporaria_equipe' });
+        await repo.emitirSenhaTemporaria(c.tx, u.id, hash, new Date(c.agora.getTime() + VALIDADE_TEMPORARIA_MS));
+        await c.auditar({ acao: 'core.usuario.senha_temporaria_enviada', entidade: 'usuario', entidade_id: u.id, depois: { validade_horas: VALIDADE_SENHA_TEMPORARIA_ENVIO_HORAS } });
+        const resposta: UsuarioEmailEnviado = { email_enviado: true };
+        return { corpo: resposta, cabecalhos: { ...CABECALHOS_SENHA_PROVISORIA } };
       },
     }),
 

@@ -1,6 +1,6 @@
-import { CABECALHOS_SENHA_PROVISORIA, ErroApi, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { CABECALHOS_SENHA_PROVISORIA, ErroApi, type ContasPlataforma, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { ListaFiliaisConfig, MENSAGEM_FILIAL_DO_USUARIO, MENSAGEM_FILIAL_FORA_DA_EMPRESA, MENSAGEM_ULTIMO_ADMIN, ROTAS_USUARIOS_CONFIG, UsuarioConfig, UsuarioConfigComSenha } from '../contracts';
+import { ListaFiliaisConfig, MENSAGEM_FILIAL_DO_USUARIO, MENSAGEM_FILIAL_FORA_DA_EMPRESA, MENSAGEM_ULTIMO_ADMIN, ROTAS_USUARIOS_CONFIG, UsuarioConfig, UsuarioConfigEnvioEmail } from '../contracts';
 import { MANIFESTOS_TESTE } from './manifestos-teste';
 import { criarPluginPlataformaCore, semPrefixoPortal, type ItemUsuarioBanco, type RepositorioPlataforma } from './plataforma';
 
@@ -25,6 +25,8 @@ function montar(linhas: ItemUsuarioBanco[] = [
 ]) {
   const chamadas: string[] = [];
   const hashes: string[] = [];
+  const trocas: { atual?: string; de?: string; para?: string; novo: string }[] = [];
+  const eventos: string[] = [];
   const repo = {
     async listarUsuarios(_tx: Transacao, id: string) { chamadas.push(`listar:${id}`); return linhas; },
     async listarFiliais(_tx: Transacao, id: string) {
@@ -36,9 +38,20 @@ function montar(linhas: ItemUsuarioBanco[] = [
       hashes.push(p.senha_hash);
       return item({ id: FORA, nome: p.nome, perfil: p.perfil as ItemUsuarioBanco['perfil'], deve_trocar_senha: true });
     },
-    async editarUsuario(_tx: Transacao, p: { usuario: string; patch: Record<string, unknown> }) {
+    async editarUsuario(_tx: Transacao, p: { usuario: string; patch: Record<string, unknown>; email_atual?: string; hmac_de?: string; hmac_para?: string }) {
       chamadas.push(`editar:${p.usuario}:${Object.keys(p.patch).join(',')}`);
-      return { ...linhas.find((l) => l.id === p.usuario)!, ...p.patch } as ItemUsuarioBanco;
+      if (p.patch.email !== undefined) trocas.push({ atual: p.email_atual, de: p.hmac_de, para: p.hmac_para, novo: p.patch.email as string });
+      const { email: _e, ...resto } = p.patch;
+      return { ...linhas.find((l) => l.id === p.usuario)!, ...resto } as ItemUsuarioBanco;
+    },
+    async emailDoUsuario(_tx: Transacao, p: { usuario: string }) {
+      chamadas.push(`email:${p.usuario}`);
+      return 'atual@exemplo.test';
+    },
+    async enviarSenhaTemporariaUsuario(_tx: Transacao, p: { usuario: string; temporaria_hash: string }) {
+      chamadas.push(`temporaria:${p.usuario}`);
+      hashes.push(p.temporaria_hash);
+      return new Date('2026-11-28T23:00:00Z');
     },
     async redefinirSenhaUsuario(_tx: Transacao, p: { usuario: string; senha_hash: string }) {
       chamadas.push(`senha:${p.usuario}`);
@@ -58,7 +71,14 @@ function montar(linhas: ItemUsuarioBanco[] = [
     aleatorios: (n) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + 11) % 256),
   });
   const auditadas: unknown[] = [];
+  const contas: ContasPlataforma = {
+    async senhaTemporaria(p) { eventos.push(`temporaria:${p.alvo_id ?? '-'}:${p.para}:${p.modelo}`); return { hash: '$argon2id$temporaria' }; },
+    async hashDescartado() { eventos.push('descartado'); return '$argon2id$descartado'; },
+    hmacEmail: (e) => `hmac(${e})`,
+    avisarEmailAlterado(para) { eventos.push(`aviso:${para}`); },
+  };
   const contexto = {
+    contas,
     sessao: { superadmin_id: '00000000-0000-4000-8000-00000000005a', sessao_id: '00000000-0000-4000-8000-00000000005e' },
     tx: { id: 'plataforma' } as unknown as Transacao,
     request_id: 'req-1',
@@ -73,7 +93,7 @@ function montar(linhas: ItemUsuarioBanco[] = [
     try { await p; } catch (e) { if (e instanceof ErroApi) return e; throw e; }
     throw new Error('esperava ErroApi');
   };
-  return { plugin, chamar, erro, chamadas, hashes, auditadas };
+  return { plugin, chamar, erro, chamadas, hashes, auditadas, trocas, eventos, contexto };
 }
 
 const SEM_CACHE = { 'cache-control': 'no-store', pragma: 'no-cache' };
@@ -116,21 +136,55 @@ describe('v0.3.28: Usuários da empresa na Config (0078, RN-CORE-01, RN-CORE-17)
     expect(JSON.stringify(r.corpo)).not.toContain('"email"');
   });
 
-  // no-store: a apps/api conclui a Idempotency-Key sem guardar o corpo e a repetição dá 409 (a senha nunca é repetida nem gravada).
-  it('senha provisória: criar (201) e redefinir são no-store; o banco recebe só o hash; nada vai para auditar', async () => {
+  // RN-CORE-58: nenhuma resposta devolve senha; a temporária vai por e-mail (porta das contas) e só o hash chega ao banco.
+  it('RN-CORE-58: criar (201), redefinir e enviar a temporária respondem { usuario, email_enviado: true } sem senha, no-store', async () => {
     const t = montar();
     const c = await t.chamar(ROTAS_USUARIOS_CONFIG.criar, { id: EMPRESA }, { nome: 'Nova Pessoa', email: 'Nova@Exemplo.test', perfil: 'fiscal', filial_ids: [FILIAL] });
     expect(c.status).toBe(201);
-    expect(UsuarioConfigComSenha.parse(c.corpo).usuario.acoes).toContain('excluir');
     const r = await t.chamar(ROTAS_USUARIOS_CONFIG.redefinirSenha, { id: EMPRESA, usuario: FAT });
-    for (const x of [c, r]) {
+    const e = await t.chamar(ROTAS_USUARIOS_CONFIG.enviarSenhaTemporaria, { id: EMPRESA, usuario: FAT });
+    for (const x of [c, r, e]) {
       expect(x.cabecalhos).toEqual({ ...CABECALHOS_SENHA_PROVISORIA });
-      const { senha_provisoria } = UsuarioConfigComSenha.parse(x.corpo);
-      expect(t.hashes.some((h) => h.includes(senha_provisoria))).toBe(false);
+      expect(UsuarioConfigEnvioEmail.parse(x.corpo).email_enviado).toBe(true);
+      expect(JSON.stringify(x.corpo)).not.toContain('senha_provisoria');
     }
-    expect(t.hashes).toHaveLength(2);
-    expect(t.chamadas).toEqual([`filiais:${EMPRESA}`, 'criar:fiscal:req-1', `senha:${FAT}`]);
+    expect(t.hashes).toEqual(['$argon2id$descartado', '$argon2id$temporaria', '$argon2id$descartado', '$argon2id$temporaria', '$argon2id$temporaria']);
+    expect(t.eventos).toEqual([
+      'descartado', 'temporaria:-:nova@exemplo.test:boas_vindas',
+      'temporaria:' + FAT + ':atual@exemplo.test:senha_temporaria_equipe', 'descartado',
+      'temporaria:' + FAT + ':atual@exemplo.test:senha_temporaria_equipe',
+    ]);
+    expect(t.chamadas.filter((x) => !x.startsWith('listar') && !x.startsWith('email'))).toEqual([`filiais:${EMPRESA}`, 'criar:fiscal:req-1', `temporaria:${FORA}`, `senha:${FAT}`, `temporaria:${FAT}`, `temporaria:${FAT}`]);
     expect(t.auditadas).toEqual([]);
+  });
+
+  it('RN-CORE-57: a rota de enviar a temporária exige a ação de editar usuário e responde 503 sem a porta das contas', async () => {
+    const t = montar();
+    const rota = t.plugin.rotas.find((x) => x.metodo === 'POST' && x.caminho === semPrefixoPortal(ROTAS_USUARIOS_CONFIG.enviarSenhaTemporaria)) as RotaPlataforma;
+    expect(rota.acao).toBe('plataforma.usuario.editar');
+    const e = await t.erro(rota.executar({ ...t.contexto, contas: undefined } as never, { params: { id: EMPRESA, usuario: FAT } } as never) as Promise<unknown>);
+    expect(e.status).toBe(503);
+  });
+
+  it('RN-CORE-56: trocar o e-mail leva o e-mail atual e os HMAC de/para ao banco, avisa o antigo e o editar declara a confirmação de senha', async () => {
+    const t = montar();
+    const rota = t.plugin.rotas.find((x) => x.metodo === 'PATCH' && x.caminho === '/empresas/:id/usuarios/:usuario') as RotaPlataforma;
+    expect(rota.confirmarSenhaAoTrocarEmail).toBe(true);
+    const r = await t.chamar(ROTAS_USUARIOS_CONFIG.editar, { id: EMPRESA, usuario: FAT }, { email: ' Novo@Exemplo.test ', nome: 'Nome Novo' });
+    expect(UsuarioConfig.parse(r.corpo).nome).toBe('Nome Novo');
+    expect(t.trocas).toEqual([{ atual: 'atual@exemplo.test', de: 'hmac(atual@exemplo.test)', para: 'hmac(novo@exemplo.test)', novo: 'novo@exemplo.test' }]);
+    expect(t.eventos).toEqual(['aviso:atual@exemplo.test']);
+    expect(JSON.stringify(t.auditadas)).not.toContain('exemplo');
+  });
+
+  it('RN-CORE-56: o mesmo e-mail não é troca (sem HMAC nem aviso) e sem mais campos nada é gravado', async () => {
+    const t = montar();
+    await t.chamar(ROTAS_USUARIOS_CONFIG.editar, { id: EMPRESA, usuario: FAT }, { email: 'ATUAL@exemplo.test' });
+    expect(t.chamadas.some((c) => c.startsWith('editar'))).toBe(false);
+    await t.chamar(ROTAS_USUARIOS_CONFIG.editar, { id: EMPRESA, usuario: FAT }, { email: 'atual@exemplo.test', nome: 'Outro Nome' });
+    expect(t.chamadas.at(-1)).toBe(`editar:${FAT}:nome`);
+    expect(t.trocas).toEqual([]);
+    expect(t.eventos).toEqual([]);
   });
 
   it('RN-CORE-01: a API recusa (422) inativar, excluir ou rebaixar o último administrador ativo antes do banco', async () => {
@@ -192,6 +246,7 @@ describe('v0.3.28: Usuários da empresa na Config (0078, RN-CORE-01, RN-CORE-17)
     const t = montar();
     const rota = t.plugin.rotas.find((x) => x.caminho === '/empresas/:id/usuarios/:usuario' && x.metodo === 'PATCH')!;
     expect(rota.corpo!.safeParse({}).success).toBe(false);
-    expect(rota.corpo!.safeParse({ email: 'x@y.test' }).success).toBe(false);
+    expect(rota.corpo!.safeParse({ email: 'x@y.test' }).success).toBe(true);
+    expect(rota.corpo!.safeParse({ ativo: false }).success).toBe(false);
   });
 });

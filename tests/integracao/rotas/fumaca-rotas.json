@@ -894,6 +894,11 @@
       "metodo": "GET",
       "caminho": "/v1/plataforma/notificacoes",
       "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/perfis",
+      "area": "plataforma"
     }
   ]
 }

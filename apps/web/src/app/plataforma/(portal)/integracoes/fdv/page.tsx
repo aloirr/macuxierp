@@ -61,7 +61,7 @@ export default async function IntegracaoFdv({ searchParams }: { searchParams: Pr
         <SeletorEmpresa empresas={empresas} escolhida={empresa ? escolhida : ''} />
       </div>
       {escolhida && !empresa && <p className="erro" role="alert">Não foi possível abrir a empresa escolhida.</p>}
-      {empresa && lida?.valor && <PainelFdv key={escolhida} empresaId={empresa.id} dados={lida.valor} fuso={empresa.fuso} monitor={monitor} ligacoes={ligacoes} cadastros={cadastros} podeCopiar={ehAdministrador(eu.superadmin.perfil)} />}
+      {empresa && lida?.valor && <PainelFdv key={escolhida} empresaId={empresa.id} dados={lida.valor} fuso={empresa.fuso} monitor={monitor} ligacoes={ligacoes} cadastros={cadastros} podeCopiar={ehAdministrador(eu.superadmin.perfil, eu.matriz)} />}
       {empresa && !lida?.valor && (
         <>
           <p className="erro" role="alert">Não foi possível carregar a integração.</p>

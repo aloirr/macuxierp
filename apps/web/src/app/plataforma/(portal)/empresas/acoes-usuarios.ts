@@ -1,15 +1,15 @@
 'use server';
-import { UsuarioConfigCriar, UsuarioConfigEditar } from '@macuxierp/core/contracts';
+import { UsuarioConfigCriar, UsuarioConfigEditar, UsuarioConfigEditarEnvio } from '@macuxierp/core/contracts';
 import { PADRAO_UUID } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
-import { criarUsuario, editarUsuario, excluirUsuario, inativarUsuario, reativarUsuario, redefinirSenhaUsuario } from '@/lib/config/api';
+import { criarUsuario, editarUsuario, enviarSenhaTemporariaUsuario, excluirUsuario, inativarUsuario, reativarUsuario, redefinirSenhaUsuario } from '@/lib/config/api';
 import { USUARIO_DADO_RECUSADO, USUARIO_NAO_ENCONTRADO } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 
 /**
  * Usuários da empresa na Config (v0.3.29, RN-CORE-01, RN-CORE-17). Cada ação refaz a validação do contrato (a API revalida de novo,
- * regra 2) e a tela só obedece a `acoes` e `ultimo_admin_ativo` da linha. A senha provisória sai só no `valor` da resposta: nada de
- * log, URL ou armazenamento, e a repetição da Idempotency-Key dá 409 (mensagem própria).
+ * regra 2) e a tela só obedece a `acoes` e `ultimo_admin_ativo` da linha. RN-CORE-58: nenhuma resposta traz senha (`email_enviado`); a
+ * `senha_confirmacao` de quem edita só vai no editar que troca o e-mail (RN-CORE-56) e nunca a log. A repetição da Idempotency-Key dá 409.
  */
 const atualizar = (id: string) => revalidatePath(`/plataforma/empresas/${id}`);
 const semUsuario = () => falha(USUARIO_NAO_ENCONTRADO);
@@ -33,11 +33,16 @@ export async function criarUsuarioAcao(id: string, entrada: { nome: string; emai
   return r;
 }
 
-export async function editarUsuarioAcao(id: string, usuario: string, entrada: { nome?: string; perfil?: string; filial_ids?: string[] }) {
+export async function editarUsuarioAcao(id: string, usuario: string, entrada: { nome?: string; perfil?: string; filial_ids?: string[]; email?: string; senha_confirmacao?: string }) {
   if (!PADRAO_UUID.test(usuario)) return semUsuario();
-  const p = UsuarioConfigEditar.safeParse(entrada);
+  const { senha_confirmacao: senha, ...dados } = entrada;
+  const p = UsuarioConfigEditar.safeParse(dados.email === undefined ? dados : { ...dados, email: dados.email.trim() });
   if (!p.success) return invalido(p.error);
-  const r = await executarConfig('usuario', (t) => editarUsuario(t, id, usuario, p.data));
+  // RN-CORE-56: trocar o e-mail exige a senha de quem edita; sem ela nem chama a API (o 400 da API cai no mesmo campo).
+  if (p.data.email !== undefined && !senha) return falha(USUARIO_DADO_RECUSADO, { senha_confirmacao: 'Informe sua senha para trocar o e-mail.' });
+  const envio = UsuarioConfigEditarEnvio.safeParse(p.data.email !== undefined ? { ...p.data, senha_confirmacao: senha } : p.data);
+  if (!envio.success) return invalido(envio.error);
+  const r = await executarConfig('usuario', (t) => editarUsuario(t, id, usuario, envio.data));
   if (r.ok) atualizar(id);
   return r;
 }
@@ -45,6 +50,14 @@ export async function editarUsuarioAcao(id: string, usuario: string, entrada: { 
 export async function redefinirSenhaUsuarioAcao(id: string, usuario: string, chave: string) {
   if (!PADRAO_UUID.test(usuario)) return semUsuario();
   const r = await executarConfig('usuario_senha', (t) => redefinirSenhaUsuario(t, id, usuario, chave));
+  if (r.ok) atualizar(id);
+  return r;
+}
+
+/** RN-CORE-57: manda ao titular a senha temporária de 24 h, em paralelo à senha atual; sem corpo e sem senha na resposta. */
+export async function enviarSenhaTemporariaUsuarioAcao(id: string, usuario: string) {
+  if (!PADRAO_UUID.test(usuario)) return semUsuario();
+  const r = await executarConfig('usuario_senha', (t) => enviarSenhaTemporariaUsuario(t, id, usuario));
   if (r.ok) atualizar(id);
   return r;
 }

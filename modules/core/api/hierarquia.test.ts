@@ -7,6 +7,7 @@ import type { OuvinteUsuarioGravado, Perfil, UsuarioGravado } from '../contracts
 import { lerChaveA1 } from './index';
 import { criarPortaHierarquia } from './porta-hierarquia';
 import { RepositorioCoreMemoria } from './repositorio-memoria';
+import { contasDeTeste, SENHA_DE_TESTE } from './contas-teste';
 import { criarPluginCore } from './rotas';
 
 const TENANT = '3f2c2d8e-5a64-4f0d-9c53-0a6d7d2b1e11';
@@ -42,7 +43,9 @@ function montar() {
   const gravados: UsuarioGravado[] = [];
   const ouvinte: OuvinteUsuarioGravado = { async usuarioGravado(u) { gravados.push(u); } };
   let seq = 0;
+  const contas = contasDeTeste();
   const plugin = criarPluginCore({
+    ...contas.deps,
     repo,
     hashSenha: async (s) => `$argon2id$teste$${s.length}`,
     leitorPfx: { abrir: async () => { throw new Error('x'); } },
@@ -75,7 +78,7 @@ function montar() {
     const consulta = rota.consulta ? rota.consulta.parse(o.consulta ?? {}) : undefined;
     return rota.executar(c, { corpo, consulta, params: o.params ?? {}, cabecalhos: {}, arquivos: {} });
   }
-  return { repo, auditoria, outbox, gravados, chamar, plugin };
+  return { contas, repo, auditoria, outbox, gravados, chamar, plugin };
 }
 
 const regra = async (p: Promise<unknown>, codigo: string, mensagem?: string) => {
@@ -188,13 +191,13 @@ describe('RN-CORE-46: usuário sem acesso', () => {
     await regra(t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM }, corpo: { acessa_sistema: false } }), 'RN-CORE-46');
   });
 
-  it('RN-CORE-46: dar acesso a quem não tinha exige e-mail e devolve a senha provisória uma vez', async () => {
+  it('RN-CORE-46: dar acesso a quem não tinha exige e-mail e manda a temporária por e-mail, sem devolver senha', async () => {
     const t = montar();
     await regra(t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN2 }, corpo: { acessa_sistema: true } }), 'RN-CORE-46');
-    const r = await t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN2 }, corpo: { acessa_sistema: true, email: 'Vendedor.Dois@Piloto.test' } });
-    expect(r.corpo).toMatchObject({ acessa_sistema: true, email: 'vendedor.dois@piloto.test' });
-    expect((r.corpo as { senha_provisoria: string }).senha_provisoria).toBeTruthy();
-    expect(r.cabecalhos).toMatchObject({ 'cache-control': 'no-store' });
+    const r = await t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN2 }, corpo: { acessa_sistema: true, email: 'Vendedor.Dois@Piloto.test', senha_confirmacao: SENHA_DE_TESTE } });
+    expect(r.corpo).toMatchObject({ acessa_sistema: true, email: 'vendedor.dois@piloto.test', email_enviado: true });
+    expect(JSON.stringify(r.corpo)).not.toContain('senha_provisoria');
+    expect(t.contas.envios).toEqual(['boas_vindas:vendedor.dois@piloto.test']);
   });
 
   it('RN-CORE-46: tirar o acesso apaga a senha; redefinir senha de quem não acessa é 422', async () => {

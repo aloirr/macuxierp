@@ -13,7 +13,7 @@
  *   A marca da temporária (`marcaTemporaria`) vai no começo do próprio token; `superadmin_trocar_senha` zera a temporária.
  */
 import { randomBytes } from 'node:crypto';
-import { erros, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
+import { erros, MatrizPermissoesPlataforma, montarMatrizPlataforma, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
@@ -24,6 +24,9 @@ import { gerarHashSenha } from '../auth/senha';
 import { erroEntrarPeloBko } from './erros';
 import { SQL_EQUIPE_LISTAR } from './equipe';
 import { erroSenhaAtualIncorreta, erroSenhaNova, exigirSenhaAtual, type ConfigAuth } from '../auth/servico';
+
+/** A matriz de quem não tem permissão nenhuma (matriz lida fora do contrato). */
+const MATRIZ_NENHUMA: MatrizPermissoesPlataforma = Object.freeze(montarMatrizPlataforma(() => false));
 
 /** 32 bytes em base64url, sem preenchimento; com `<marcaTemporaria>.` na frente = sessão aberta pela temporária (T-0076). */
 const PADRAO_TOKEN = /^(?:(t\d{1,12})\.)?[A-Za-z0-9_-]{43}$/;
@@ -43,6 +46,8 @@ export interface SessaoPlataformaLida extends SessaoPlataforma, TrocaPendente {
   nome: string;
   /** Perfil vigente (0093), lido do banco a cada pedido: a autorização das rotas de plataforma sai dele (T-0140-B). */
   perfil: PerfilPlataforma;
+  /** Matriz vigente do perfil (0110, RN-CORE-55), lida do banco junto com a sessão, a cada pedido (o Master com tudo). */
+  matriz: MatrizPermissoesPlataforma;
   deve_trocar_senha: boolean;
   expira_em: Date;
 }
@@ -186,15 +191,19 @@ export class ServicoPlataforma {
   async sessaoDoToken(token: string | undefined): Promise<SessaoPlataformaLida | null> {
     const formato = token ? PADRAO_TOKEN.exec(token) : null;
     if (!token || !formato) return null;
-    const [l] = await this.banco.antesDaSessao((tx) =>
-      tx.consultar<SessaoPlataformaLida>(
-        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em, perfil FROM plataforma.superadmin_sessao_por_token($1)',
+    const [linha] = await this.banco.antesDaSessao((tx) =>
+      tx.consultar<Omit<SessaoPlataformaLida, 'matriz'> & { permissoes: unknown }>(
+        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em, perfil, permissoes FROM plataforma.superadmin_sessao_por_token($1)',
         [hashToken(token)],
       ),
     );
     // T-0140-B: perfil fora da lista (o CHECK da 0093 não deixa) = sem sessão, nunca um acesso a mais.
-    if (!l || !PerfilPlataforma.safeParse(l.perfil).success) return null;
-    return l.deve_trocar_senha ? { ...l, ...lerMarcaTemporaria(formato[1]) } : l;
+    if (!linha || !PerfilPlataforma.safeParse(linha.perfil).success) return null;
+    const { permissoes, ...l } = linha;
+    // T-0165: a matriz fora do contrato (não acontece com a 0110) = nada além do Master, nunca um acesso a mais.
+    const lida = MatrizPermissoesPlataforma.safeParse(permissoes);
+    const sessao: SessaoPlataformaLida = { ...l, matriz: lida.success ? lida.data : MATRIZ_NENHUMA };
+    return sessao.deve_trocar_senha ? { ...sessao, ...lerMarcaTemporaria(formato[1]) } : sessao;
   }
 
   /**

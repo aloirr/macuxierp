@@ -129,7 +129,7 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
         <button className="mx-botao filtros-enviar" type="submit">Filtrar</button>
         {filtrada && <Link className="filtros-limpar" href={aoLimpar}>Limpar filtros</Link>}
       </FiltrosLista>
-      <div className="cartao-tabela">
+      <div className="cartao-tabela" data-lista={rotaDaPagina}>
       <TabelaVista
         colunas={colunasDaTabela.map((c) => ({ id: c.id, rotulo: c.rotulo, ...(c.tipo ? { tipo: c.tipo } : {}), ...(c.largura ? { largura: c.largura } : {}) }))}
         vazio={textoVazio}

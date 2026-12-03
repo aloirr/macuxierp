@@ -67,3 +67,32 @@ export interface SenhaRecusada {
  * Monta a lista campo a campo: nada além dos três vai ao banco, mesmo que o objeto recebido traga outros campos.
  */
 export const parametrosSenhaRecusada = (r: SenhaRecusada): readonly [string, string, string] => [r.motivo, r.acao, r.request_id];
+
+// ---- Troca do e-mail de outra pessoa (T-0165, RN-CORE-56; ADR 0012 §1-C §4) ----
+
+/**
+ * Campo da senha de quem edita no corpo do editar que troca o e-mail (`PATCH /equipe/:id` e o editar do usuário do
+ * cliente no `/config`). Mesmas regras da `senha` da RN-CORE-42: mesmo limite (`LIMITE_CONFIRMAR_SENHA`, certas ou
+ * erradas), a errada não conta como falha de login, recusa auditada (0105) e nunca vai a log, auditoria nem resposta.
+ */
+export const CAMPO_SENHA_CONFIRMACAO = 'senha_confirmacao';
+/** A senha de quem edita, no formato da senha informada (sem a regra da senha nova). */
+export const SenhaConfirmacao = SenhaInformada;
+
+/** 400 `VALIDACAO` em `campos.senha_confirmacao` (ausente, fora do tamanho ou errada; o texto não diz qual). */
+export const erroSenhaConfirmacaoNaoConfere = (): ErroApi => erros.validacao({ [CAMPO_SENHA_CONFIRMACAO]: MENSAGEM_SENHA_NAO_CONFERE });
+
+/**
+ * Separa a `senha_confirmacao` do corpo do editar (RN-CORE-56). Com `email` no corpo, ela é obrigatória (senão 400
+ * `erroSenhaConfirmacaoNaoConfere`) e volta em `senha`; sem `email`, `senha` = `null` e o campo, se veio, é descartado
+ * (nunca chega ao `executar`). Corpo que não é objeto passa como está (a validação da rota responde). Não altera o objeto
+ * recebido. Função pura.
+ */
+export function separarSenhaConfirmacao(corpo: unknown): { senha: string | null; corpo: unknown } {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) return { senha: null, corpo };
+  const { [CAMPO_SENHA_CONFIRMACAO]: senha, ...resto } = corpo as Record<string, unknown>;
+  if (resto.email === undefined) return { senha: null, corpo: resto };
+  const lida = SenhaConfirmacao.safeParse(senha);
+  if (!lida.success) throw erroSenhaConfirmacaoNaoConfere();
+  return { senha: lida.data, corpo: resto };
+}

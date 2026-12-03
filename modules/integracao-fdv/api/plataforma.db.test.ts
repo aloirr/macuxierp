@@ -5,7 +5,7 @@
  * (`bash db/scripts/pg-local.sh`; migrações em `MACUXI_DB_MIGRACOES`).
  */
 import { randomUUID } from 'node:crypto';
-import { ACOES_PLATAFORMA, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, ENTIDADES_ENVIO_FDV, decifrarCampo, ErroApi, permiteAcaoPlataforma, ResumoCadastrosFdv, ErrosLoteFdvPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { ACOES_PLATAFORMA, CAMINHOS_INTEGRACAO_FDV_PLATAFORMA as C, ENTIDADES_ENVIO_FDV, decifrarCampo, ErroApi, permiteAcaoPlataforma, permiteRotaPlataforma, ResumoCadastrosFdv, ErrosLoteFdvPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { comoConfigTx, criarBancoEfemero, criarTenant, semearSessaoSuperadmin, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { lerLigacoes } from './ligacoes';
@@ -346,13 +346,26 @@ describe.skipIf(!PG_DISPONIVEL)('plugin de plataforma da Integração FDV no Pos
       await expect(chamar('GET', C.loteErros, { params: { id: T, lote: loteFilial }, sessao: randomUUID() })).rejects.toMatchObject({ code: 'MXS01' });
     });
 
-    it('perfil: as duas rotas pedem `plataforma.integracao_fdv.ver`, que só o superadmin tem (a consulta da equipe recebe 403 na apps/api)', () => {
+    it('perfil: as duas rotas pedem `plataforma.integracao_fdv.ver`, que o Analista (consulta_equipe) agora VÊ no padrão (RN-CORE-55)', () => {
       for (const caminho of [C.cadastros, C.loteErros]) {
         const rota = plugin.rotas.find((x) => x.caminho === caminho)!;
         expect(rota.acao).toBe('plataforma.integracao_fdv.ver');
         expect(ACOES_PLATAFORMA).toContain(rota.acao);
-        expect(permiteAcaoPlataforma('superadmin', rota.acao)).toBe(true);
-        expect(permiteAcaoPlataforma('consulta_equipe', rota.acao)).toBe(false);
+        for (const perfil of ['superadmin', 'administrador', 'consulta_equipe'] as const) expect(permiteAcaoPlataforma(perfil, rota.acao), perfil).toBe(true);
+      }
+    });
+
+    it('RN-CORE-55: o Analista vê a Integração, mas recebe 403 ao configurar, operar e copiar a chave; o Administrador faz tudo', () => {
+      const lista = plugin.rotas;
+      const ver = lista.filter((x) => x.acao === 'plataforma.integracao_fdv.ver');
+      const escrita = lista.filter((x) => x.acao === 'plataforma.integracao_fdv.configurar' || x.acao === 'plataforma.integracao_fdv.operar');
+      expect(ver.length).toBeGreaterThan(0);
+      expect(escrita.map((x) => x.caminho)).toEqual(expect.arrayContaining([C.credencial, C.testar, C.configuracao, C.cargaCompleta, C.retomar, C.copiar, C.reprocessar]));
+      for (const r of ver) expect(permiteRotaPlataforma('consulta_equipe', r), r.caminho).toBe(true);
+      for (const r of escrita) expect(permiteRotaPlataforma('consulta_equipe', r), r.caminho).toBe(false);
+      for (const r of [...ver, ...escrita]) {
+        expect(permiteRotaPlataforma('administrador', r), r.caminho).toBe(true);
+        expect(permiteRotaPlataforma('superadmin', r), r.caminho).toBe(true);
       }
     });
 

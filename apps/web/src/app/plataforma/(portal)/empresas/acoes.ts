@@ -41,7 +41,7 @@ export async function situacaoAcao(id: string, situacao: string, motivo: string,
   return r.ok ? ({ ok: true, valor: null } as const) : r;
 }
 
-/** Redefine a senha do 1º administrador pela lista (T-0134). A senha provisória sai só no `valor`: nada de log, URL ou armazenamento. */
+/** Redefine a senha do 1º administrador pela lista (T-0134). A entrega é por e-mail (RN-CORE-58). */
 export async function redefinirSenhaAdminAcao(id: string, chave: string) {
   if (!UUID.test(id)) return falha(EMPRESA_NAO_ENCONTRADA);
   const r = await executarConfig('usuario_senha', (t) => redefinirSenhaPrimeiroAdmin(t, id, chave));

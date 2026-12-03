@@ -52,6 +52,7 @@ import {
   temFuso,
   type Banco,
   type ContextoRota,
+  type DadosAuditoria,
   type DestinoAuditoria,
   type FilaDeTrabalhos,
   type FonteLicencas,
@@ -77,6 +78,7 @@ import { opcoesCookieSessao } from './auth/apoio-login';
 import { envioAposResposta, erroMuitasTentativas, limitarEsqueciPorIp, type EsqueciMontado } from './auth/esqueci';
 import { registrarSemEnvio } from './auth/esqueci-log';
 import type { EnvioEmail } from './email/porta';
+import type { ContasBkoDaApi } from './contas-bko';
 import { bloqueiaPorTrocaDeSenha, CorpoTrocaSenha, corpoTrocarSenha } from './auth/troca-senha';
 import { instalarDreno } from './dreno';
 import { diagnosticoBanco } from './erro-banco';
@@ -127,6 +129,12 @@ export interface DependenciasApp {
    * `repoCore` grava a temporária do tenant (`emitirSenhaTemporaria` do core, RN-CORE-13); produção: o `RepositorioCoreSql` dos módulos.
    */
   esqueci?: { envio: EnvioEmail; limites?: LimitesEsqueci; repoCore: Pick<RepositorioCore, 'emitirSenhaTemporaria'> };
+  /**
+   * T-0165: a porta das contas do BKO que o core recebeu (`DependenciasCore.contas`). O `criarApp` a liga com a porta de
+   * e-mail do "Esqueci a senha" e o argon2id da auth; o `executarRota` despacha os e-mails do pedido depois do COMMIT e
+   * descarta os da rota que falhou. Produção: `montarDependenciasProducao`.
+   */
+  contasBko?: ContasBkoDaApi;
   /** `/entrada/v1` (T-0057, ADR 0014 §3): rotas do cadastros e a autenticação de máquina. Ausente = não montada. */
   entrada?: DependenciasEntrada;
   /** Opções do pino; `false` desliga (testes). */
@@ -169,7 +177,22 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
         ? false
         : {
             level: 'info',
-            redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'], remove: true },
+            // O corpo nunca vai ao log (serializer abaixo); se um log trouxer o corpo, as senhas saem mesmo assim (T-0165).
+            redact: {
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'res.headers["set-cookie"]',
+                'req.body.senha',
+                'req.body.senha_confirmacao',
+                'req.body.senha_atual',
+                'req.body.senha_nova',
+                'body.senha',
+                'body.senha_confirmacao',
+                'senha_confirmacao',
+              ],
+              remove: true,
+            },
             serializers: {
               // Só método e caminho: a query string pode ter CPF ou nome (?busca=), e o corpo nunca vai ao log.
               req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url.split('?')[0] }),
@@ -255,6 +278,8 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   // Portal /config (ADR 0012): fora do /v1/<modulo>, sem ContextoRota de tenant e sem licença. Montado antes do login
   // porque a tela única usa o mesmo serviço quando o e-mail é só de superadmin (ADR 0021).
   const esqueci: EsqueciMontado = { envio: d.esqueci?.envio ?? null, limites: d.esqueci?.limites ?? novosLimitesEsqueci() };
+  // T-0165: a mesma porta de e-mail e o mesmo argon2id do /config (sem SMTP, o envio só é registrado, RN-CORE-13)
+  d.contasBko?.ligar({ argon2: d.auth.argon2, envio: esqueci.envio, relogio: d.relogio });
   const plataforma = d.plataforma
     ? montarPlataforma(app, d.plataforma, { auth: d.auth, relogio: d.relogio, cookieSeguro: d.cookieSeguro, ...(d.cronometro ? { cronometro: d.cronometro } : {}), esqueci, cookieRefreshBko: COOKIE_REFRESH })
     : undefined;
@@ -472,6 +497,8 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
   if (estourou()) throw erros.tempoEsgotado(Math.round(rota.tempoMaximoMs! / 1000));
   const agora = d.relogio.agora();
   const fonte = licencasComFuso(d);
+  // T-0165: auditoria pedida pela rota para depois da transação dela (`auditarForaDaTransacao`), com o tenant da sessão
+  const foraDaTransacao: PendenteForaDaTransacao[] = [];
   const resultado = await executarAutorizado({
     sessao: req.sessao,
     acao: rota.acao,
@@ -498,6 +525,9 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
           await auditar(d.auditoria, tx, { tenant_id: sessao.tenant_id, usuario_id: sessao.usuario_id, request_id: req.id }, dados, agora);
         },
         enfileirar: enfileirarDoModulo(modulo, d.trabalhos, tx, sessao.tenant_id),
+        auditarForaDaTransacao: (dados) => {
+          foraDaTransacao.push({ tenant_id: sessao.tenant_id, usuario_id: sessao.usuario_id, dados });
+        },
       };
       const e = entradaDaChamada(req, rota, entrada);
       // ADR 0025 §5: as portas sem `tx` (hierarquia do core, projeção do vendedor) rodam nesta transação.
@@ -508,8 +538,40 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
       const pedido = { tenant_id: sessao.tenant_id, chave, rota: `${rota.metodo} /v1/${modulo}${rota.caminho}`, hash_corpo: hashDoPedido(e), agora };
       return executarIdempotente(d.idempotencia!, tx, pedido, executar);
     },
-  });
+  })
+    .catch((erro: unknown) => {
+      // ROLLBACK: os e-mails da porta das contas deste pedido não saem (T-0165, RN-CORE-58)
+      d.contasBko?.descartar(req.id);
+      throw erro;
+    })
+    .finally(() => auditarDepoisDaRota(d, req, foraDaTransacao, agora));
+  // Depois do COMMIT: os e-mails da porta das contas (boas-vindas, temporária, aviso ao e-mail antigo); a resposta
+  // repetida da Idempotency-Key não manda de novo.
+  if (resultado.repetida) d.contasBko?.descartar(req.id);
+  else d.contasBko?.despachar(req.id, req.log);
   return responder(reply, resultado.resposta, resultado.repetida);
+}
+
+interface PendenteForaDaTransacao {
+  tenant_id: string;
+  usuario_id: string;
+  dados: DadosAuditoria;
+}
+
+/**
+ * T-0165: a auditoria que a rota pediu fora da transação dela (`ContextoRota.auditarForaDaTransacao`), numa transação
+ * própria e curta do tenant, depois do COMMIT ou do ROLLBACK da rota (como a recusa da 0105 no `/config`). Nunca lança: a
+ * falha vira `warn` só com a ação e o SQLSTATE (sem mensagem do banco, sem dado pessoal).
+ */
+async function auditarDepoisDaRota(d: DependenciasApp, req: FastifyRequest, pendentes: readonly PendenteForaDaTransacao[], agora: Date): Promise<void> {
+  for (const p of pendentes) {
+    try {
+      await d.banco.comTenant(p.tenant_id, (tx) => auditar(d.auditoria, tx, { tenant_id: p.tenant_id, usuario_id: p.usuario_id, request_id: req.id }, p.dados, agora));
+    } catch (e) {
+      const codigo = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : null;
+      req.log.warn({ evento: 'auditoria_fora_da_transacao_falhou', acao: p.dados.acao, codigo }, 'auditoria fora da transação da rota não gravada');
+    }
+  }
 }
 
 /**

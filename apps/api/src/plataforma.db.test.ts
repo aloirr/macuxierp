@@ -5,12 +5,13 @@
  * SQLSTATE → HTTP) e a regressão das rotas de tenant. Superadmins criados pelo admin do banco de teste. Dados fictícios.
  * Sem Postgres pula; com MACUXI_PG_EXIGIR=1 falha.
  */
+import { RepositorioCoreSql } from '@macuxierp/core/api';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_PROVA_BFF, ContaBloqueadaResposta, COOKIE_CONFIG, MENSAGEM_LOGIN_INVALIDO } from '@macuxierp/platform-sdk';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ARGON2_RAPIDO, appPgDeTeste, destinoDeLogs, inserirAdministradorDeTeste, SENHA_DE_TESTE } from './apoio-teste';
+import { EnvioEmailMemoria, ARGON2_RAPIDO, appPgDeTeste, destinoDeLogs, inserirAdministradorDeTeste, SENHA_DE_TESTE } from './apoio-teste';
 import { gerarHashSenha } from './auth/senha';
 import { LIMITE_LOGIN_IP_PADRAO } from './plataforma/limite-ip';
 
@@ -28,6 +29,7 @@ let ipSeq = 10;
 const novoIp = () => `10.0.0.${ipSeq++}`;
 
 describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () => {
+  const envio = new EnvioEmailMemoria();
   let b: BancoEfemero;
   let app: FastifyInstance;
   const logs: string[] = [];
@@ -68,7 +70,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
     await inserirSuperadmin(EMAIL_SA, false);
     await inserirSuperadmin(EMAIL_TRAVA, false);
     await inserirSuperadmin(EMAIL_TROCA, true);
-    ({ app } = await appPgDeTeste({ b, modulos: 'producao', segredoBff: SEGREDO_BFF, logger: { level: 'info', stream: destinoDeLogs(logs) } }));
+    ({ app } = await appPgDeTeste({ b, esqueci: { envio, repoCore: new RepositorioCoreSql() }, modulos: 'producao', segredoBff: SEGREDO_BFF, logger: { level: 'info', stream: destinoDeLogs(logs) } }));
   }, 120_000);
   afterAll(async () => {
     await app?.close();
@@ -190,7 +192,7 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
     expect((await pedir(token, 'POST', '/v1/plataforma/empresas', { corpo: { ...corpo, slug: 'portal-api-c' } })).statusCode).toBe(400);
   });
 
-  it('1º admin: 201 com a senha provisória e no-store, sem corpo guardado; o reenvio da mesma chave é 409 sem a senha', async () => {
+  it('1º admin: 201 com recibo de envio e no-store, sem corpo guardado; o reenvio da mesma chave é 409 sem a senha', async () => {
     const token = await sessao();
     const criada = await pedir(token, 'POST', '/v1/plataforma/empresas', { corpo: { slug: 'portal-api-adm', nome: 'Empresa Admin' }, chave: randomUUID() });
     const id = criada.json<{ id: string }>().id;
@@ -200,13 +202,19 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
     expect(r1.statusCode).toBe(201);
     expect(r1.headers['cache-control']).toBe('no-store');
     expect(r1.headers.pragma).toBe('no-cache');
-    const senha = r1.json<{ senha_provisoria: string }>().senha_provisoria;
+    expect(r1.json()).toEqual({ email_enviado: true });
+    await envio.esperar();
+    const mensagens = envio.enviados.filter((m) => m.para === corpo.email);
+    expect(mensagens).toHaveLength(1);
+    const senha = /Senha temporária: (\S+)/.exec(mensagens[0]!.texto)?.[1] ?? '';
     expect(senha.length).toBeGreaterThanOrEqual(16);
     const { rows } = await b.admin.query('SELECT status, resposta FROM plataforma.idempotencia WHERE chave = $1', [chave]);
     expect(rows).toEqual([{ status: 201, resposta: null }]);
     const r2 = await pedir(token, 'POST', `/v1/plataforma/empresas/${id}/primeiro-admin`, { corpo, chave });
     expect(r2.statusCode).toBe(409);
     expect(r2.body).not.toContain(senha);
+    await envio.esperar();
+    expect(envio.enviados.filter((m) => m.para === corpo.email)).toHaveLength(1);
     // outra chave: a empresa já tem administrador (409)
     expect((await pedir(token, 'POST', `/v1/plataforma/empresas/${id}/primeiro-admin`, { corpo, chave: randomUUID() })).statusCode).toBe(409);
   });

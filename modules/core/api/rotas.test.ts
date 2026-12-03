@@ -27,10 +27,13 @@ import { lerChaveA1 } from './index';
 import { LeitorPfxTls } from './leitor-pfx';
 import { PfxInvalido, type DadosPfx, type LeitorPfx, type LinhaAmbiente } from './portas';
 import { RepositorioCoreMemoria } from './repositorio-memoria';
+import { contasDeTeste } from './contas-teste';
 import { criarPluginCore } from './rotas';
 
 const TENANT = '3f2c2d8e-5a64-4f0d-9c53-0a6d7d2b1e11';
 const ADM_ID = '11111111-1111-4111-8111-111111111111';
+/** Outro administrador (fora do repositório): quem age sobre o ADM_ID sem esbarrar na trava da própria conta (RN-CORE-54). */
+const OUTRO_ADM = '99999999-9999-4999-8999-999999999999';
 const FILIAL = '22222222-2222-4222-8222-222222222222';
 const AGORA = new Date('2026-11-21T15:00:00Z');
 const CHAVE_HEX = randomBytes(32).toString('hex');
@@ -53,7 +56,9 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
   const fila = new FilaDeTrabalhosMemoria();
   const armazenamento = armazenamentoDoTeste ?? new ArmazenamentoMemoria();
   let seq = 0;
+  const contas = contasDeTeste();
   const plugin = criarPluginCore({
+    ...contas.deps,
     repo,
     hashSenha: async (s) => `$argon2id$teste$${s.length}$${s.split('').reverse().join('')}`,
     leitorPfx: leitor,
@@ -65,7 +70,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
   async function chamar(
     metodo: string,
     caminho: string,
-    o: { perfil?: Perfil; corpo?: unknown; consulta?: unknown; params?: Record<string, string>; arquivos?: Record<string, ArquivoRecebido>; agora?: Date } = {},
+    o: { ator?: string; perfil?: Perfil; corpo?: unknown; consulta?: unknown; params?: Record<string, string>; arquivos?: Record<string, ArquivoRecebido>; agora?: Date } = {},
   ): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
@@ -74,7 +79,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
     const agora = o.agora ?? AGORA;
     const tx = { consultar: async () => [] };
     const c: ContextoRota = {
-      sessao: { usuario_id: ADM_ID, tenant_id: TENANT, perfil, filial_ids: [FILIAL] },
+      sessao: { usuario_id: o.ator ?? ADM_ID, tenant_id: TENANT, perfil, filial_ids: [FILIAL] },
       tx,
       request_id: 'req-1',
       agora,
@@ -94,7 +99,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
     return rota.executar(c, { corpo, consulta, params: o.params ?? {}, cabecalhos: {}, arquivos: o.arquivos ?? {} });
   }
 
-  return { repo, auditoria, outbox, fila, armazenamento, chamar, plugin };
+  return { contas, repo, auditoria, outbox, fila, armazenamento, chamar, plugin };
 }
 
 const regra = async (p: Promise<unknown>, codigo: string) => {
@@ -188,24 +193,39 @@ describe('RF-CORE-01: empresa', () => {
 describe('RF-CORE-02: usuários', () => {
   const novo = { nome: 'Maria Souza', email: '  Maria@Piloto.TEST ', perfil: 'faturista', filial_ids: [FILIAL] };
 
-  it('RF-CORE-02: cria com senha provisória exibida uma vez; só o hash fica; auditoria e evento sem nome nem e-mail', async () => {
+  it('RN-CORE-58: cria sem devolver senha; a temporária vai por e-mail (boas-vindas, 24 h); só o hash fica; auditoria e evento sem nome nem e-mail', async () => {
     const t = montar();
     const r = await t.chamar('POST', '/usuarios', { corpo: novo });
-    const c = r.corpo as { senha_provisoria: string; email: string; id: string };
+    const c = r.corpo as { email_enviado: true; email: string; id: string };
     expect(r.status).toBe(201);
-    expect(r.cabecalhos).toMatchObject({ 'cache-control': 'no-store' }); // devolve senha_provisoria
+    expect(r.cabecalhos).toMatchObject({ 'cache-control': 'no-store' });
     expect(c.email).toBe('maria@piloto.test');
-    expect(c.senha_provisoria).toHaveLength(18);
+    expect(c.email_enviado).toBe(true);
+    expect(JSON.stringify(r.corpo)).not.toContain('senha');
+    expect(t.contas.envios).toEqual(['boas_vindas:maria@piloto.test']);
     const guardado = t.repo.usuarios.find((u) => u.id === c.id);
-    expect(guardado?.senha_hash.startsWith('$argon2id$')).toBe(true);
-    expect(JSON.stringify(guardado)).not.toContain(c.senha_provisoria);
+    expect(guardado?.senha_hash).toBe('$argon2id$descartado');
+    expect(guardado?.senha_temporaria_hash).toBe(t.contas.hashes[0]);
+    expect(guardado?.senha_temporaria_expira_em).toEqual(new Date(AGORA.getTime() + 24 * 3_600_000));
     const rastro = JSON.stringify([t.auditoria.registros, t.outbox.eventos]);
     expect(rastro).not.toContain('maria@piloto.test');
     expect(rastro).not.toContain('Maria');
-    expect(rastro).not.toContain(c.senha_provisoria);
+    expect(rastro).not.toContain(t.contas.hashes[0]);
     expect(t.outbox.eventos[0]).toMatchObject({ nome: 'core.usuario.alterado@1', payload: { perfil: 'faturista', ativo: true } });
     const lida = await t.chamar('GET', '/usuarios/:id', { params: { id: c.id } });
     expect(JSON.stringify(lida.corpo)).not.toContain('senha');
+  });
+
+  it('RN-CORE-58: sem a porta das contas (sem e-mail) criar com acesso é 503 e nada é gravado', async () => {
+    const t = montar();
+    const rota = t.plugin.rotas.find((r) => r.metodo === 'POST' && r.caminho === '/usuarios')!;
+    const plugin = criarPluginCore({ repo: t.repo, hashSenha: async () => 'x', leitorPfx: new LeitorFalso(), chaveA1: lerChaveA1(CHAVE_HEX), armazenamento: new ArmazenamentoMemoria() });
+    const semContas = plugin.rotas.find((r) => r.metodo === 'POST' && r.caminho === '/usuarios')!;
+    expect(rota).toBeDefined();
+    const tx = { consultar: async () => [] };
+    const c = { sessao: { usuario_id: ADM_ID, tenant_id: TENANT, perfil: 'administrador', filial_ids: [FILIAL] }, tx, request_id: 'r', agora: AGORA, publicar: async () => ({}), auditar: async () => {}, enfileirar: async () => ({ id: 'x' }) } as unknown as ContextoRota;
+    await expect(semContas.executar(c, { corpo: semContas.corpo!.parse(novo), consulta: undefined, params: {}, cabecalhos: {}, arquivos: {}, todosArquivos: {} } as never)).rejects.toMatchObject({ status: 503 });
+    expect(t.repo.usuarios).toHaveLength(1);
   });
 
   it('RN-CORE-05: reenvio com o mesmo external_id não duplica nem gera senha nova; e-mail repetido é 409', async () => {
@@ -269,22 +289,22 @@ describe('RF-CORE-02: usuários', () => {
 
   it('RN-CORE-01: não inativa, exclui nem rebaixa o último administrador ativo (422)', async () => {
     const t = montar();
-    await regra(t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM_ID }, corpo: { ativo: false } }), 'RN-CORE-01');
-    await regra(t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM_ID }, corpo: { perfil: 'gerente' } }), 'RN-CORE-01');
-    await regra(t.chamar('DELETE', '/usuarios/:id', { params: { id: ADM_ID } }), 'RN-CORE-01');
+    await regra(t.chamar('PATCH', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: ADM_ID }, corpo: { ativo: false } }), 'RN-CORE-01');
+    await regra(t.chamar('PATCH', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: ADM_ID }, corpo: { perfil: 'gerente' } }), 'RN-CORE-01');
+    await regra(t.chamar('DELETE', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: ADM_ID } }), 'RN-CORE-01');
     const c = (await t.chamar('POST', '/usuarios', { corpo: { ...novo, perfil: 'administrador' } })).corpo as { id: string };
-    expect((await t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM_ID }, corpo: { ativo: false } })).corpo).toMatchObject({ ativo: false });
-    await regra(t.chamar('DELETE', '/usuarios/:id', { params: { id: c.id } }), 'RN-CORE-01');
+    expect((await t.chamar('PATCH', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: ADM_ID }, corpo: { ativo: false } })).corpo).toMatchObject({ ativo: false });
+    await regra(t.chamar('DELETE', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: c.id } }), 'RN-CORE-01');
   });
 
   it('RN-CORE-01: a alteração trava os administradores ativos antes de contar (serializa PATCH e DELETE simultâneos)', async () => {
     const t = montar();
     const c = (await t.chamar('POST', '/usuarios', { corpo: { ...novo, perfil: 'administrador' } })).corpo as { id: string };
     t.repo.chamadasAdministradores.length = 0;
-    await t.chamar('PATCH', '/usuarios/:id', { params: { id: c.id }, corpo: { ativo: false } });
+    await t.chamar('PATCH', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: c.id }, corpo: { ativo: false } });
     expect(t.repo.chamadasAdministradores).toEqual(['travar', 'contar']);
     t.repo.chamadasAdministradores.length = 0;
-    await regra(t.chamar('DELETE', '/usuarios/:id', { params: { id: ADM_ID } }), 'RN-CORE-01');
+    await regra(t.chamar('DELETE', '/usuarios/:id', { ator: OUTRO_ADM, params: { id: ADM_ID } }), 'RN-CORE-01');
     expect(t.repo.chamadasAdministradores).toEqual(['travar', 'contar']);
   });
 
@@ -327,7 +347,7 @@ describe('RF-CORE-02: usuários', () => {
     expect((await t.chamar('POST', '/usuarios', { corpo: novo })).status).toBe(201);
     expect(t.auditoria.registros.some((a) => (a as { acao: string }).acao === 'core.usuario.excluido')).toBe(true);
     expect(t.outbox.eventos.some((e) => (e.payload as { id: string; ativo: boolean }).id === c.id && !(e.payload as { ativo: boolean }).ativo)).toBe(true);
-    await regra(t.chamar('POST', '/usuarios/:id/excluir', { params: { id: ADM_ID } }), 'RN-CORE-01');
+    await regra(t.chamar('POST', '/usuarios/:id/excluir', { ator: OUTRO_ADM, params: { id: ADM_ID } }), 'RN-CORE-01');
   });
 
   it('RF-CORE-02: DELETE inativa, publica ativo=false e a lista esconde inativos por padrão; PATCH exige algo para alterar', async () => {
@@ -355,15 +375,15 @@ describe('RF-CORE-02: usuários', () => {
     expect(p2.proximo_cursor).toBeNull();
   });
 
-  it('RF-CORE-02: redefinir senha dá outra provisória, sem cache, e a auditoria não a guarda', async () => {
+  it('RN-CORE-58: redefinir senha mata a atual, manda a temporária por e-mail e responde só { email_enviado: true }', async () => {
     const t = montar();
     const antes = t.repo.usuarios[0]?.senha_hash;
-    const r = await t.chamar('POST', '/usuarios/:id/redefinir-senha', { params: { id: ADM_ID } });
-    const { senha_provisoria } = r.corpo as { senha_provisoria: string };
-    expect(senha_provisoria).toHaveLength(18);
+    const r = await t.chamar('POST', '/usuarios/:id/redefinir-senha', { ator: OUTRO_ADM, params: { id: ADM_ID } });
+    expect(r.corpo).toEqual({ email_enviado: true });
     expect(r.cabecalhos?.['cache-control']).toBe('no-store');
     expect(t.repo.usuarios[0]?.senha_hash).not.toBe(antes);
-    expect(JSON.stringify(t.auditoria.registros)).not.toContain(senha_provisoria);
+    expect(t.contas.envios).toEqual(['senha_temporaria_equipe:admin@piloto.test']);
+    expect(JSON.stringify(t.auditoria.registros)).not.toContain(t.contas.hashes[0]);
     expect(t.auditoria.registros[0]).toMatchObject({ acao: 'core.usuario.senha_redefinida', entidade_id: ADM_ID });
   });
 });

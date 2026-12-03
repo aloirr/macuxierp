@@ -191,10 +191,9 @@ describe('contratos do portal /config (ADR 0012)', () => {
     expect(() => PrimeiroAdminEntrada.parse({ email: 'a@b.co', nome: 'A' })).toThrow();
   });
 
-  it('PrimeiroAdminResposta: a senha provisória sai uma vez, com Cache-Control no-store; nunca o hash', () => {
-    const r = PrimeiroAdminResposta.parse({ usuario_id: ADMIN, senha_provisoria: 'Ab3$Ab3$Ab3$Ab3$', senha_hash: '$argon2id$x' });
-    expect(r).toEqual({ usuario_id: ADMIN, senha_provisoria: 'Ab3$Ab3$Ab3$Ab3$' });
-    expect(() => PrimeiroAdminResposta.parse({ usuario_id: ADMIN, senha_provisoria: 'curta' })).toThrow();
+  it('PrimeiroAdminResposta: confirma o envio ao titular e exclui credenciais do contrato', () => {
+    expect(PrimeiroAdminResposta.parse({ email_enviado: true, senha_provisoria: 'valor-invalido', senha_hash: 'hash' })).toEqual({ email_enviado: true });
+    expect(PrimeiroAdminResposta.safeParse({ usuario_id: ADMIN, senha_provisoria: 'valor-invalido' }).success).toBe(false);
     expect(CABECALHOS_SENHA_PROVISORIA['cache-control']).toBe('no-store');
   });
 

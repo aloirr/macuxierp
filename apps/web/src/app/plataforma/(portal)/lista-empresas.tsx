@@ -12,7 +12,7 @@ import { validarMotivo } from '@/lib/config/formularios';
 import { modulosLigados, nomeModulo, resumoModulos } from '@/lib/config/modulos';
 import { maisEmpresasAcao, redefinirSenhaAdminAcao, situacaoAcao } from '@/lib/acoes-cliente';
 import { resultadoSucesso } from '@/lib/resultado-acao';
-import { DialogoSenha } from './empresas/[id]/usuarios';
+import { AVISO_SENHA_ENVIADA } from '@/lib/usuarios-textos';
 import { ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import { SeloSituacao } from './selo-situacao';
 
@@ -31,7 +31,6 @@ function CelulaModulos({ modulos }: { modulos: EmpresaPlataforma['modulos'] }) {
 
 const AVISO_DADO_PESSOAL = 'Não escreva dado pessoal no motivo.';
 type Pedido = { chave: ChaveAcaoEmpresa; empresa: EmpresaPlataforma };
-type SenhaMostrada = { nome: string; senha: string };
 
 /**
  * Lista de Empresas do /config (simulação aprovada 124 A; RD-2360 a RD-2363): um título só, com a contagem, e a busca única na
@@ -47,7 +46,6 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
   const [resultado, chaveResultado, mostrar, limpar] = useResultado(); // 36 A: abaixo da tabela, onde fica o "Carregar mais"
   const [pendente, iniciar] = useTransition();
   const [pedido, setPedido] = useState<Pedido | null>(null);
-  const [senha, setSenha] = useState<SenhaMostrada | null>(null);
   const chaves = useRef(new ChavesIdempotencia());
   const visiveis = filtrarEmpresas(linhas, termo);
   const carregarMais = () => {
@@ -72,7 +70,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
         const r = await redefinirSenhaAdminAcao(p.empresa.id, chaves.current.de(id));
         chaves.current.aposResposta(id, r);
         if (!r.ok) return mostrar(resultadoErro(r.erro || 'Não foi possível redefinir a senha. Tente de novo.'));
-        return setSenha({ nome: p.empresa.nome, senha: r.valor.senha_provisoria });
+        return mostrar(resultadoSucesso(AVISO_SENHA_ENVIADA));
       }
       const suspender = p.chave === 'suspender';
       const r = await situacaoAcao(p.empresa.id, suspender ? 'suspenso' : 'ativo', motivo, chaves.current.de(id));
@@ -148,7 +146,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     {pedido && pedido.chave === 'redefinir_senha' && (
       <DialogoMotivo
         titulo={`Redefinir a senha do administrador de ${pedido.empresa.nome}?`}
-        aviso="A senha atual deixa de valer."
+        aviso="A senha atual deixa de valer e o administrador recebe uma temporária por e-mail."
         semTexto
         rotuloConfirmar="Redefinir senha"
         rotuloFechar="Cancelar"
@@ -170,7 +168,6 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
         aoCancelar={() => setPedido(null)}
       />
     )}
-    {senha && <DialogoSenha nome={senha.nome} senha={senha.senha} aoFechar={() => setSenha(null)} />}
     </>
   );
 }
