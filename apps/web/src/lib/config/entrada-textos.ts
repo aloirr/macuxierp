@@ -11,7 +11,7 @@ export const ERRO_CODIGO_REGRA = 'Use só letras, números, ponto, hífen e subl
 export const ERRO_CODIGO_EM_USO = 'Este código já está em uso. Escolha outro.';
 
 /** Rótulos das ações da chave: uma fonte só para os botões e os diálogos. */
-export const ROTULOS_ENTRADA = { gerar: 'Gerar chave', trocar: 'Trocar chave', revogar: 'Revogar chave' } as const;
+export const ROTULOS_ENTRADA = { gerar: 'Gerar chave', trocar: 'Trocar chave', revogar: 'Revogar' } as const;
 export const RETORNO_REVOGADA = 'Chave revogada.';
 
 

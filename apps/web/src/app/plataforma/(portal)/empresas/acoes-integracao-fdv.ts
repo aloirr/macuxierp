@@ -10,7 +10,10 @@ import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
  * Ações da aba Integração do /config (T-0056, ADR 0013). Revalidam o contrato (a API revalida de novo, regra 2). A chave do
  * conector só existe no corpo do pedido: nunca vai a log, URL, estado persistente nem à resposta (a resposta traz só o prefixo).
  */
-const atualizar = (id: string) => revalidatePath(`/plataforma/empresas/${id}`);
+const atualizar = (id: string) => {
+  revalidatePath(`/plataforma/empresas/${id}`);
+  revalidatePath('/plataforma/integracoes');
+};
 
 /** Campo e mensagem FIXA do contrato: nunca o valor digitado. */
 function camposDe(erro: { issues: { path: PropertyKey[]; message: string }[] }): Record<string, string> {

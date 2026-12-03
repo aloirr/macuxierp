@@ -64,7 +64,7 @@ export default async function Integracao({ searchParams }: { searchParams: Promi
   const perfil = eu.superadmin.perfil;
   const operar = perfil !== undefined && permiteAcaoPlataforma(perfil, 'plataforma.integracao_fdv.configurar', eu.matriz);
   const podeZerar = perfil !== undefined && permiteAcaoPlataforma(perfil, 'plataforma.cadastros.zerar', eu.matriz);
-  const podeRevogarEntrada = operar && permiteParPlataforma(perfil, { assunto: 'integracao', verbo: 'inativar' }, eu.matriz);
+  const podeRevogarEntrada = operar && permiteParPlataforma(perfil, { assunto: 'integracao', verbo: 'editar' }, eu.matriz);
   return (
     <>
       <h1>Integração</h1>

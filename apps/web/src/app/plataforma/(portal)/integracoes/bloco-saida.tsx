@@ -3,12 +3,12 @@ import type { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
 import type { EntidadeEnvioFdv, IntegracaoFdvPlataforma, MonitorConectorFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { salvarJson } from '@/lib/baixar-csv';
 import { textoZerado } from '@/lib/config/cargas';
 import { textoPedidosZerados } from '@/lib/config/pedidos-zerar';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
-import { LIMITE_INICIAL_FDV, avisoCarga, avisoLigar, cadastroDaEntidade, habilitadasApos, linhasCadastros, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo } from '@/lib/config/integracao-fdv';
+import { LIMITE_INICIAL_FDV, avisoCarga, avisoLigar, cadastroDaEntidade, entidadesDaCarga, habilitadasApos, linhasCadastros, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo } from '@/lib/config/integracao-fdv';
 import {
   INTERVALO_TESTE_MS, MOTIVO_SEM_RESPOSTA, TENTATIVAS_TESTE, linhasEntidadesSaida, modeloJson, nomeArquivoModelo, sinalDepoisDoPedido, testeFalhou, testeFuncionou, type LinhaEntidade,
 } from '@/lib/config/integracao-tela';
@@ -27,7 +27,7 @@ import { RevogarIntegracao } from './revogar-integracao';
 
 type Pedido = { tipo: 'ligar' | 'desligar' | 'retomar' | 'reenviar'; linha: LinhaEntidade };
 const TITULO_REVOGAR = 'Revogar a chave do Macuxi FDV';
-const TEXTO_REVOGAR = 'O conector deixa de enviar agora. Para voltar, salve uma chave nova.';
+const TEXTO_REVOGAR = 'A chave atual deixa de funcionar agora. Para voltar a enviar, salve uma chave nova.';
 const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const ROTULO_ENTIDADES = 'Entidades';
 const TITULO_JANELA = 'Entidades · ERP → Macuxi FDV';
@@ -69,13 +69,14 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
   const [zerarPedidos, setZerarPedidos] = useState(false);
   const [revogando, setRevogando] = useState(false);
   const chaves = useRef(new ChavesIdempotencia());
+  useEffect(() => { setLidoLigacoes(null); setLidoMonitor(null); }, [dados, ligacoesInicial, monitorInicial]);
   const ligacoes = lidoLigacoes ?? ligacoesInicial;
   const monitor = maisRecente(monitorInicial, lidoMonitor);
   const ficha = fichaSaida(dados, monitor, fuso, ligacoes?.saida ?? null);
   const bloqueado = pendente || testando || !dados.modulo_licenciado;
 
   if (!ficha && !operar) return <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={null}><p>Sem chave configurada.</p></CartaoLigacao>;
-  if (!ficha) return <LigacaoSaida empresaId={empresaId} dados={dados} monitor={monitor} fuso={fuso} lida={ligacoes?.saida ?? null} />;
+  if (!ficha) return <LigacaoSaida empresaId={empresaId} dados={dados} />;
 
   const linhas = linhasEntidadesSaida(linhasCadastros(dados, fuso), cadastros, fuso);
 
@@ -115,6 +116,8 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
       if (r.ok) {
         f.reset();
         setTrocar(false);
+        setLidoLigacoes(null);
+        setLidoMonitor(null);
         mostrarBloco(resultadoSucesso(RETORNOS_FDV.chaveSalva));
         router.refresh();
       } else if (Object.keys(r.campos).length === 0) mostrarBloco(resultadoErro(textoDaFalha(r.erro, true)));
@@ -124,6 +127,8 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
   const concluir = <T,>(id: string | null, r: { ok: boolean; chaveNova?: boolean; erro?: string }, textoOk: string, valor?: T) => {
     chaves.current.aposResposta(id, r);
     if (r.ok) {
+      setLidoLigacoes(null);
+      setLidoMonitor(null);
       mostrarLinha(resultadoSucesso(textoOk));
       router.refresh();
     } else mostrarLinha(resultadoErro(textoDaFalha(r.erro ?? '', false)));
@@ -133,7 +138,7 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
 
   const reenviarTudo = async (l: LinhaEntidade) => {
     const cadastro = cadastroDaEntidade(l.id as EntidadeEnvioFdv);
-    const entidades = cadastro === 'cliente' ? ['cliente', 'cliente_endereco'] : cadastro === 'condicao_pagamento' ? ['forma_pagamento', 'prazo_pagamento'] : [l.id];
+    const entidades = entidadesDaCarga(cadastro);
     for (const e of entidades) {
       const id = `carga:${e}`;
       const r = await cargaCompletaFdvAcao(empresaId, e, chaveDe(id));
@@ -184,16 +189,25 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
   const fichaComNome = nome ? { ...ficha, nome } : ficha;
   /** Editar integração: renomeia pela rota do nome e, se mudou, salva "Registros por lote" (a `credencial_id` é a que a tela leu). */
   const editar = async (novoNome: string, limite?: number) => {
+    let renomeou = false;
     if (novoNome !== nome) {
       const r = await renomearFdvAcao(empresaId, dados.credencial_id ?? '', novoNome);
       if (!r.ok) return { ok: false, erro: r.campos.nome || r.erro };
+      renomeou = true;
     }
     if (limite !== undefined && limite !== (dados.limite_registros_lote ?? LIMITE_INICIAL_FDV)) {
       const id = `lim:${limite}`;
       const r = await configurarFdvAcao(empresaId, { entidades_habilitadas: dados.entidades_habilitadas, limite_registros_lote: limite }, chaveDe(id));
       chaves.current.aposResposta(id, r);
-      if (!r.ok) return { ok: false, erro: r.campos.limite_registros_lote || r.erro };
+      if (!r.ok) {
+        if (renomeou) {
+          setLidoLigacoes(null);
+          router.refresh();
+        }
+        return { ok: false, erro: r.campos.limite_registros_lote || r.erro };
+      }
     }
+    setLidoLigacoes(null);
     router.refresh();
     return { ok: true };
   };
@@ -207,7 +221,7 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
         <button type="button" className="mx-botao-secundario" disabled={bloqueado} onClick={testar}>{testando ? 'Testando…' : 'Testar conexão'}</button>
         {operar && <button type="button" className="mx-botao-secundario" disabled={bloqueado} onClick={() => { setCampos({}); setTrocar(true); }}>{ROTULOS_FDV.trocarChave}</button>}
         {podeZerar && <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={bloqueado} onClick={() => setZerarPedidos(true)}>Zerar pedidos…</button>}
-        {operar && <button type="button" className="mx-botao-secundario botao-perigo-contorno" disabled={pendente || testando} onClick={() => setRevogando(true)}>Revogar</button>}
+        {operar && <button type="button" className={`mx-botao-secundario botao-perigo-contorno${podeZerar ? '' : ' botao-direita'}`} disabled={pendente || testando} onClick={() => setRevogando(true)}>Revogar</button>}
       </div>
       {editando && <EditarIntegracao codigo={ficha.codigo} nome={nome} limite={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} salvar={editar} aoFechar={() => setEditando(false)} />}
       <ResultadoAcao resultado={rTeste} chave={kTeste} />
@@ -247,7 +261,7 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
           texto={TEXTO_REVOGAR}
           idEnvio="revogar-fdv"
           revogar={() => revogarFdvAcao(empresaId, dados.credencial_id ?? '')}
-          aoSucesso={() => { setRevogando(false); mostrarBloco(resultadoSucesso('Chave revogada.')); router.refresh(); }}
+          aoSucesso={() => { setRevogando(false); setLidoLigacoes(null); setLidoMonitor(null); mostrarBloco(resultadoSucesso('Chave revogada.')); router.refresh(); }}
           aoFechar={() => setRevogando(false)}
         />
       )}

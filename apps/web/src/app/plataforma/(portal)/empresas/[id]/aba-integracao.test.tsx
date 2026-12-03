@@ -24,12 +24,13 @@ describe('T-0140: aba Integrações da ficha só com "Sistema do cliente → ERP
     expect(h).toMatch(/<caption[^>]*>Cadastros recebidos<\/caption>/);
     for (const fora of ['Envios do sistema do cliente ao ERP', 'h-envios-recentes', 'h-ligacao-saida', 'Cadastros enviados', 'h-cadastros-fdv', 'Envios ao Macuxi FDV', 'Testar conexão', 'Zerar pedidos', 'Registros por lote']) expect(h).not.toContain(fora);
   });
-  it('uma barra só, no rodapé do bloco da chave (Trocar chave; o Revogar é só do bloco da tela Integração); sem Atualizar solto', () => {
+  it('RD-2835 / IN1: uma barra só no rodapé do bloco da chave com link para Plataforma › Integração; sem Trocar chave, Copiar, Revogar nem Atualizar solto', () => {
     const h = render();
     const lig = h.slice(h.indexOf('id="h-ligacao-entrada"'), h.indexOf('id="h-cadastros-entrada"'));
     expect(lig.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(1);
-    expect(lig).toContain('>Trocar chave</button>');
-    expect(lig).not.toContain('Revogar');
+    expect(lig).toContain(`href="/plataforma/integracoes?empresa=${ID}"`);
+    expect(lig).toContain('>Gerenciar em Integração</a>');
+    for (const fora of ['Trocar chave', 'Revogar', 'Copiar', '👁', 'Atualizar']) expect(lig).not.toContain(fora);
     expect(h).not.toContain('>Atualizar</button>');
   });
   it('a ficha mostra o começo da chave em texto comum, sem fonte de código', () => {

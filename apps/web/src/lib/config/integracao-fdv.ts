@@ -54,20 +54,23 @@ export const ROTULO_VISUALIZAR_LOG = 'Visualizar log';
 export const ROTULO_REENVIAR_TUDO = 'Reenviar tudo ao FDV';
 
 /** Cadastro (chave da aba Dados) -> entidades do conector que o "Reenviar tudo ao FDV" reenvia (condição de pagamento junta forma e prazo; cliente absorve o endereço). */
-const ENTIDADES_DA_CARGA: Record<string, readonly EntidadeEnvioFdv[]> = {
+export const ENTIDADES_DA_CARGA: Record<string, readonly EntidadeEnvioFdv[]> = {
   condicao_pagamento: ['forma_pagamento', 'prazo_pagamento'],
   cliente: ['cliente', 'cliente_endereco'],
 };
+export const entidadesDaCarga = (cadastro: string): readonly EntidadeEnvioFdv[] =>
+  ENTIDADES_DA_CARGA[cadastro] ?? [cadastro as EntidadeEnvioFdv];
 
 /** Cadastro a que uma entidade da linha pertence (cliente_endereco -> cliente; forma e prazo -> condição de pagamento). */
 export const cadastroDaEntidade = (entidade: EntidadeEnvioFdv): string =>
   Object.entries(ENTIDADES_DA_CARGA).find(([, es]) => es.includes(entidade))?.[0] ?? entidade;
-/** Nome do cadastro no diálogo, sem "(opcional)": "Produtos", "Clientes", "Condições de pagamento". */
-export const nomeDoCadastroDaCarga = (cadastro: string): string => CADASTROS_CARGA_PORTAL.find((c) => c.cadastro === cadastro)?.nome ?? cadastro;
+/** Nome do cadastro no diálogo, sem "(opcional)": "Produtos", "Clientes", "Condições de pagamento", "Árvore do catálogo". */
+export const nomeDoCadastroDaCarga = (cadastro: string): string =>
+  CADASTROS_CARGA_PORTAL.find((c) => c.cadastro === cadastro)?.nome ?? (cadastro === 'catalogo_no' ? 'Árvore do catálogo' : cadastro);
 
-/** Artigo de cada cadastro no título do reenvio, explícito (concordância: "todas as Filiais", "todos os Produtos", "todo o Estoque"). */
+/** Artigo de cada cadastro no título do reenvio, explícito (concordância: "todas as Filiais", "todos os Produtos", "a Árvore do catálogo", "todo o Estoque"). */
 const ARTIGO_REENVIO: Readonly<Record<string, string>> = {
-  filial: 'todas as', vendedor: 'todos os', condicao_pagamento: 'todas as', produto: 'todos os', produto_unidade: 'todas as',
+  filial: 'todas as', vendedor: 'todos os', catalogo_no: 'a', condicao_pagamento: 'todas as', produto: 'todos os', produto_unidade: 'todas as',
   preco: 'todas as', estoque: 'todo o', cliente: 'todos os',
 };
 /** "Reenviar todos os Produtos ao FDV?": o nome do cadastro, sem contagem. */

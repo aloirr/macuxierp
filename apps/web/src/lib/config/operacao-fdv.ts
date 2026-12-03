@@ -26,12 +26,6 @@ const SITUACAO_CONECTOR: Readonly<Record<SituacaoConectorFdv, { texto: string; t
 /** Situação do conector com texto e tom (o Monitor vira a Situação da ligação do FDV, v0.3.24). */
 export const situacaoDoConector = (s: SituacaoConectorFdv): { texto: string; tom: Tom } => SITUACAO_CONECTOR[s];
 
-/** "Atualizado às 14:39" (hh:mm no fuso da empresa), a partir do `lido_em` da API. */
-export function textoAtualizado(lidoEm: string, fuso: string): string {
-  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(lidoEm));
-  return `Atualizado às ${hora}`;
-}
-
 /** O Monitor mais recente entre o da página e o lido pelo Atualizar. */
 export function maisRecente(a: MonitorConectorFdv | null, b: MonitorConectorFdv | null): MonitorConectorFdv | null {
   if (!a || !b) return a ?? b;

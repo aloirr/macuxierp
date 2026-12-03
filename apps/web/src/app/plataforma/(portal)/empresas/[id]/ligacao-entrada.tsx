@@ -3,45 +3,37 @@ import type { PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import { Dialogo, DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useReducer, useRef, useState, useTransition } from 'react';
-import { botaoDaChave, ehGeracaoIncerta, estadoDaChave, reduzirChave, validarConectorId, codigoSugerido, type AcaoChave, type EstadoChave } from '@/lib/config/entrada';
+import { estadoDaChave, reduzirChave, validarConectorId, codigoSugerido, type AcaoChave, type EstadoChave } from '@/lib/config/entrada';
 import { LIGACAO_ENTRADA, fichaEntrada } from '@/lib/config/ligacoes';
 import { CartaoLigacao, FichaDaLigacao } from './ligacao';
 import * as T from '@/lib/config/entrada-textos';
 import { resultadoErro } from '@/lib/resultado-acao';
-import { copiarChaveEntradaAcao, gerarChaveEntradaAcao } from '@/lib/acoes-cliente';
-import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
-import { CopiarChave } from './copiar-chave';
+import { gerarChaveEntradaAcao } from '@/lib/acoes-cliente';
 import { TITULO_BLOCO_CHAVE } from './ligacao-saida';
 
 /**
- * Bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (T-0161: o mesmo padrão do bloco do FDV, T-0145a). Sem chave: só o
- * formulário (Código e Gerar chave). Com chave: a ficha (Situação, Último contato, Código, Chave) e uma barra no rodapé do bloco
- * (regra 12) com Trocar chave; o Revogar da chave fica no bloco da tela Integração. Os cadastros recebidos são o bloco seguinte (`AbaDados`).
- * A chave nova só vive no estado do diálogo (`EstadoChave`): sem URL, armazenamento nem log; fechar a descarta.
+ * Bloco "Chave da API e status" da ligação "Sistema do cliente → ERP" (T-0161 / T-0166, IN1).
+ * Sem chave: formulário Código e Gerar chave (a chave nova aparece uma única vez em `DialogoChave`).
+ * Com chave: apenas a ficha resumida (sem 👁 nem Copiar) e o link para Plataforma › Integração (onde vivem Editar, Testar, Trocar e Revogar).
  */
-export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
+export function LigacaoEntrada({ empresaId, dados, fuso }: { empresaId: string; dados: PortalEntradaLeitura | null; fuso: string }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [chave, despachar] = useReducer(reduzirChave, undefined, estadoDaChave);
   const [rGerar, kGerar, mostrarGerar, limparGerar] = useResultado();
   const [erroCodigo, setErroCodigo] = useState('');
-  const [incerta, setIncerta] = useState(false);
-  const [pedirTroca, setPedirTroca] = useState(false);
   const idCodigo = useId();
   const campo = useRef<HTMLInputElement>(null);
   const ficha = fichaEntrada(dados, fuso);
-  // Depois de falha incerta na troca, a ligação volta a "Gerar chave" com o código fixo (a chave nova substitui a anterior).
-  const botao = botaoDaChave(ficha !== null, incerta);
+  const nome = ficha ? dados?.credenciais.find((c) => c.conector_id === ficha.codigo && c.revogada_em === null)?.nome ?? '' : '';
 
   const gerar = () => {
-    setPedirTroca(false);
-    const c = validarConectorId(ficha?.codigo ?? campo.current?.value ?? '');
+    const c = validarConectorId(campo.current?.value ?? '');
     if (!c.ok) return setErroCodigo(c.erro);
     setErroCodigo('');
     limparGerar();
     iniciar(async () => {
       const r = await gerarChaveEntradaAcao(empresaId, c.valor);
-      setIncerta(ehGeracaoIncerta(r));
       if (r.ok) {
         despachar({ tipo: 'gerada', chave: r.valor.chave });
         router.refresh();
@@ -54,7 +46,7 @@ export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: {
   return (
     <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
       {ficha ? (
-        <FichaDaLigacao ficha={ficha} rotulo={T.TITULO_CHAVE} semChave={podeCopiar} aoLado={podeCopiar ? <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveEntradaAcao(empresaId, ficha.codigo, senha)} /> : undefined} />
+        <FichaDaLigacao ficha={nome ? { ...ficha, nome } : ficha} rotulo={T.TITULO_CHAVE} />
       ) : (
         <form id={`${idCodigo}-form`} noValidate className="formulario" onSubmit={(ev) => { ev.preventDefault(); gerar(); }}>
           <label className="campo campo-curto">
@@ -76,16 +68,13 @@ export function LigacaoEntrada({ empresaId, dados, fuso, podeCopiar = false }: {
       )}
       <div className="barra-acoes barra-bloco">
         {ficha ? (
-          <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => (botao.pedeConfirmacao ? setPedirTroca(true) : gerar())}>{botao.rotulo}</button>
+          <a className="mx-botao-secundario" href={`/plataforma/integracoes?empresa=${encodeURIComponent(empresaId)}`}>Gerenciar em Integração</a>
         ) : (
           <button type="submit" form={`${idCodigo}-form`} className="mx-botao" disabled={pendente}>{T.ROTULOS_ENTRADA.gerar}</button>
         )}
       </div>
       <ResultadoAcao resultado={rGerar} chave={kGerar} />
       {chave.chave && <DialogoChave estado={chave} aoAcionar={despachar} />}
-      {pedirTroca && (
-        <DialogoMotivo titulo={T.TITULO_TROCAR} aviso={T.AVISO_TROCAR} semTexto destrutivo rotuloConfirmar={T.ROTULOS_ENTRADA.trocar} aoConfirmar={gerar} aoCancelar={() => setPedirTroca(false)} />
-      )}
     </CartaoLigacao>
   );
 }

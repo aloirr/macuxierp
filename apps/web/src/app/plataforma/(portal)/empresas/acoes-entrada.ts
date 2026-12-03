@@ -10,7 +10,10 @@ import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
  * Ações do bloco "Integração via API" da aba Integração (T-0057 A1, ADR 0014 §3). A chave nova só existe na resposta da
  * ação de gerar: a tela a guarda no estado do diálogo e nunca a loga. A geração não é idempotente: sem Idempotency-Key.
  */
-const atualizar = (id: string) => revalidatePath(`/plataforma/empresas/${id}`);
+const atualizar = (id: string) => {
+  revalidatePath(`/plataforma/empresas/${id}`);
+  revalidatePath('/plataforma/integracoes');
+};
 
 export async function gerarChaveEntradaAcao(id: string, conectorId: string): Promise<Resultado<CredencialEntradaCriada>> {
   const p = CriarCredencialEntrada.safeParse({ conector_id: conectorId.trim() });
@@ -44,7 +47,7 @@ export async function renomearEntradaAcao(id: string, conectorId: string, nome: 
   const c = ConectorIdEntrada.safeParse(conectorId.trim());
   const n = NomeIntegracao.safeParse(nome.trim());
   if (!c.success || !n.success) return falha('', { nome: 'Use de 1 a 80 caracteres.' });
-  const r = await executarConfig('entrada', (t) => renomearCredencialEntrada(t, id, { conector_id: c.data, nome: n.data }));
+  const r = await executarConfig('entrada_renomear', (t) => renomearCredencialEntrada(t, id, { conector_id: c.data, nome: n.data }));
   if (r.ok) atualizar(id);
   return r.ok ? { ok: true, valor: { nome: r.valor.nome } } : r;
 }

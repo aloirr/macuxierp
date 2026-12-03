@@ -55,7 +55,7 @@ await noBanco(
   `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo) VALUES ($1, 'cliente-prints', decode($2, 'hex'), 'AbCd1234')`,
   [dados.empresa.id, randomBytes(32).toString('hex')]);
 await p.goto(`${BASE}${EMP}?aba=integracao`, { waitUntil: 'networkidle' });
-await p.getByRole('button', { name: 'Trocar chave' }).waitFor();
+await p.getByRole('link', { name: 'Gerenciar em Integração' }).waitFor();
 // lotes fictícios da entrada
 const lote = (ent, min, rec, err, erros = []) => noBanco(
   `INSERT INTO cadastros.entrada_lote (tenant_id, credencial_id, conector_id, entidade, idempotency_key, hash_corpo, corpo, recebidos, com_erro, estado, concluido_em, created_at, erros, contagens)

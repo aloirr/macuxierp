@@ -2,16 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ACAO_SUGERIDA_POR_MOTIVO_FDV, ENTIDADES_ENVIO_FDV, MonitorConectorFdv, CADASTROS_ZERAR_PORTAL } from '@macuxierp/platform-sdk';
 import { ROTULO_TENTAR_DE_NOVO } from '@/components/integracao-fdv/log';
 import { TEXTO_MOTIVO_FDV, acaoNoBko, acaoNoPortal } from '../integracao-fdv-textos';
-import { CAMINHO_BKO_INTEGRACAO_FDV, ROTULOS_FDV, RETORNOS_FDV, TEXTO_INATIVA_NO_FDV, cadastroDoZerar, csvErrosLog, errosNaoListados, maisRecente, nomeCsvErrosFdv, textoAtualizado, textoInativacaoFdv, textoReprocessarOk } from './operacao-fdv';
+import { CAMINHO_BKO_INTEGRACAO_FDV, ROTULOS_FDV, RETORNOS_FDV, TEXTO_INATIVA_NO_FDV, cadastroDoZerar, csvErrosLog, errosNaoListados, maisRecente, nomeCsvErrosFdv, textoInativacaoFdv, textoReprocessarOk } from './operacao-fdv';
 
 const mon = (extra: Record<string, unknown> = {}) =>
   MonitorConectorFdv.parse({ identificador: 'erp-1', situacao: 'em_dia', versao: '1.4.2', ultimo_sinal_em: '2026-11-24T19:59:00.000Z', fila: { lotes: 1, linhas: 1 }, lido_em: '2026-11-24T20:00:00.000Z', ...extra });
 
 describe('operação da Integração FDV no /config (T-0086)', () => {
-  it('"Atualizado às hh:mm" no fuso do tenant, não no UTC', () => {
-    expect(textoAtualizado('2026-11-24T18:39:00.000Z', 'America/Manaus')).toBe('Atualizado às 14:39');
-    expect(textoAtualizado('2026-11-24T18:39:00.000Z', 'America/Sao_Paulo')).toBe('Atualizado às 15:39');
-  });
   it('mantém o Monitor mais recente entre o da página e o do Atualizar', () => {
     const velho = mon({ lido_em: '2026-11-24T20:00:00.000Z' });
     const novo = mon({ lido_em: '2026-11-24T20:05:00.000Z' });

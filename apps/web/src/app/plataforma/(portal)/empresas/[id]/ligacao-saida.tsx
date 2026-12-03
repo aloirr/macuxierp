@@ -1,20 +1,16 @@
 'use client';
-import type { LigacaoSaida as LigacaoSaidaLida } from '@macuxierp/integracao-fdv/contracts';
-import type { IntegracaoFdvPlataforma, MonitorConectorFdv } from '@macuxierp/platform-sdk';
+import type { IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
 import { Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { MSG_SEM_LICENCA } from '@macuxierp/integracao-fdv/contracts';
 import { useRouter } from 'next/navigation';
 import { cloneElement, useId, useRef, useState, useTransition, type ReactElement } from 'react';
 import { AMBIENTES_FDV } from '@/lib/config/integracao-fdv';
-import { ChavesIdempotencia } from '@/lib/config/chaves';
-import { LIGACAO_SAIDA, ROTULO_DESTINO_FDV, contadoresDaSaida, fichaSaida } from '@/lib/config/ligacoes';
+import { LIGACAO_SAIDA, ROTULO_DESTINO_FDV } from '@/lib/config/ligacoes';
 import { RETORNOS_FDV, ROTULOS_FDV, textoDaFalha } from '@/lib/config/operacao-fdv';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
-import { copiarChaveFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from '@/lib/acoes-cliente';
-import { rotuloComInicio } from '@/lib/config/copiar-chave-textos';
-import { CopiarChave } from './copiar-chave';
+import { salvarCredencialFdvAcao } from '@/lib/acoes-cliente';
 import { AVISO_TROCAR } from '@/lib/config/entrada-textos';
-import { CartaoLigacao, FichaDaLigacao } from './ligacao';
+import { CartaoLigacao } from './ligacao';
 
 /** Bloco de cima da tela do FDV (T-0145a): a ficha da chave, a situação da conexão e o último contato. */
 export const TITULO_BLOCO_CHAVE = 'Chave da API e status';
@@ -23,26 +19,20 @@ const TITULO_TROCAR_CHAVE_FDV = `Trocar a chave do ${ROTULO_DESTINO_FDV}?`;
 const ROTULO_FICHA_FDV = `Chave do ${ROTULO_DESTINO_FDV}`;
 
 /**
- * Bloco "Chave da API e status" (T-0145a; era a ligação "ERP → Macuxi FDV", v0.3.24, docs/design/integracao-duas-ligacoes, que juntou
- * "Conexão com o Macuxi FDV" e o Monitor). Os cadastros e o Salvar/Zerar pedidos são do bloco de baixo (`integracoes/bloco-saida.tsx`).
- * Sem chave: o formulário Código / Chave / Ambiente e "Salvar chave". Com chave: a ficha (o Monitor vira a Situação) e
- * "Trocar chave" (diálogo com Nova chave e Ambiente; o código fica fixo) e "Testar conexão". A chave fica só no campo até o
- * envio: sem estado, URL, armazenamento nem log; depois de salvar, o campo é limpo.
+ * Formulário inicial "ERP → Macuxi FDV" (T-0145a / T-0166): quando não há chave salva, exibe Código / Chave / Ambiente e
+ * "Salvar chave". A chave fica só no campo até o envio: sem estado, URL, armazenamento nem log; depois de salvar, o campo é limpo.
+ * Com chave salva, o bloco inteiro vive em `integracoes/bloco-saida.tsx` (sem Copiar nem 👁, IN1).
  */
-export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, podeCopiar = false }: { empresaId: string; dados: IntegracaoFdvPlataforma; monitor: MonitorConectorFdv | null; fuso: string; /** Contadores e cabeçalho do Contato (T-0131); ausente = a ficha de antes, sem contadores. */ lida?: LigacaoSaidaLida | null; /** T-0143: só a Administração vê "Copiar chave" (a API revalida o perfil). */ podeCopiar?: boolean }) {
+export function LigacaoSaida({ empresaId, dados }: { empresaId: string; dados: IntegracaoFdvPlataforma }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [rChave, kChave, mostrarChave, limparChave] = useResultado();
-  const [rTestar, kTestar, mostrarTestar] = useResultado();
   const [campos, setCampos] = useState<Record<string, string>>({});
-  const [trocar, setTrocar] = useState(false);
   const idForm = useId();
-  const chaves = useRef(new ChavesIdempotencia());
-  const ficha = fichaSaida(dados, monitor, fuso, lida);
   const bloqueado = pendente || !dados.modulo_licenciado;
 
-  /** Salvar a 1ª chave ou trocar a que existe: o erro de campo fica embaixo do campo; o geral, embaixo do botão (só falha do servidor). */
-  const salvar = (f: HTMLFormElement, aoSalvar?: () => void) => {
+  /** Salvar a 1ª chave: o erro de campo fica embaixo do campo; o geral, embaixo do botão (só falha do servidor). */
+  const salvar = (f: HTMLFormElement) => {
     const d = new FormData(f);
     limparChave();
     iniciar(async () => {
@@ -50,47 +40,22 @@ export function LigacaoSaida({ empresaId, dados, monitor, fuso, lida = null, pod
       setCampos(r.ok ? {} : r.campos);
       if (r.ok) {
         f.reset(); // a chave sai do campo na hora
-        aoSalvar?.();
         mostrarChave(resultadoSucesso(RETORNOS_FDV.chaveSalva));
         router.refresh();
       } else if (Object.keys(r.campos).length === 0) mostrarChave(resultadoErro(textoDaFalha(r.erro, true)));
     });
   };
-  const testar = () =>
-    iniciar(async () => {
-      const r = await testarConexaoFdvAcao(empresaId, chaves.current.de('testar'));
-      chaves.current.aposResposta('testar', r);
-      mostrarTestar(r.ok ? resultadoSucesso(RETORNOS_FDV.testeIniciado) : resultadoErro(textoDaFalha(r.erro, false)));
-      if (r.ok) router.refresh();
-    });
 
   return (
-    <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={ficha} titulo={TITULO_BLOCO_CHAVE}>
+    <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={null} titulo={TITULO_BLOCO_CHAVE}>
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">{MSG_SEM_LICENCA}</p>}
-      {ficha ? (
-        <>
-          <FichaDaLigacao ficha={ficha} rotulo={ROTULO_FICHA_FDV} semChave={podeCopiar} extras={lida ? contadoresDaSaida(lida) : []} />
-          {podeCopiar && <CopiarChave rotulo={rotuloComInicio(ficha.chave)} obter={(senha) => copiarChaveFdvAcao(empresaId, senha)} />}
-        </>
-      ) : (
-        <form id={idForm} noValidate aria-label={ROTULO_FICHA_FDV} onSubmit={(ev) => { ev.preventDefault(); salvar(ev.currentTarget); }}>
-          <CamposChave campos={campos} codigo={dados.conector_id ?? ''} ambiente={dados.ambiente ?? 'teste'} />
-        </form>
-      )}
+      <form id={idForm} noValidate aria-label={ROTULO_FICHA_FDV} onSubmit={(ev) => { ev.preventDefault(); salvar(ev.currentTarget); }}>
+        <CamposChave campos={campos} codigo={dados.conector_id ?? ''} ambiente={dados.ambiente ?? 'teste'} />
+      </form>
       <div className="barra-acoes barra-bloco">
-        {ficha ? (
-          <>
-            <button type="button" className="mx-botao-secundario" disabled={bloqueado} onClick={testar}>Testar conexão</button>
-            <button type="button" className="mx-botao-secundario" disabled={bloqueado} onClick={() => { setCampos({}); setTrocar(true); }}>{ROTULOS_FDV.trocarChave}</button>
-          </>
-        ) : (
-          <button className="mx-botao" type="submit" form={idForm} disabled={bloqueado}>{ROTULOS_FDV.salvarChave}</button>
-        )}
+        <button className="mx-botao" type="submit" form={idForm} disabled={bloqueado}>{ROTULOS_FDV.salvarChave}</button>
       </div>
-      {/* 36 A: um retorno por botão, logo abaixo da fila, na ordem dos botões. */}
       <ResultadoAcao resultado={rChave} chave={kChave} />
-      <ResultadoAcao resultado={rTestar} chave={kTestar} />
-      {trocar && <DialogoTrocarChaveFdv campos={campos} ambiente={dados.ambiente ?? 'teste'} pendente={pendente} aoConfirmar={(f) => salvar(f, () => setTrocar(false))} aoCancelar={() => setTrocar(false)} />}
     </CartaoLigacao>
   );
 }

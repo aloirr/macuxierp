@@ -2,7 +2,7 @@
 import type { EntidadesEntradaPlataforma, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { useReducer, useState, useTransition } from 'react';
+import { useEffect, useReducer, useState, useTransition } from 'react';
 import { salvarJson } from '@/lib/baixar-csv';
 import { estadoDaChave, reduzirChave } from '@/lib/config/entrada';
 import * as T from '@/lib/config/entrada-textos';
@@ -38,6 +38,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
   const [log, setLog] = useState<LinhaEntidade | null>(null);
   const [pedirTroca, setPedirTroca] = useState(false);
   const [pedirRevogar, setPedirRevogar] = useState(false);
+  useEffect(() => { setLido(null); }, [entrada]);
   const dados = lido ?? entrada;
   const ficha = fichaEntrada(dados, fuso);
   if (!ficha) return null;
@@ -48,6 +49,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
     if (novoNome === nome) return { ok: true };
     const r = await renomearEntradaAcao(empresaId, ficha.codigo, novoNome);
     if (!r.ok) return { ok: false, erro: r.campos.nome || r.erro };
+    setLido(null);
     router.refresh();
     return { ok: true };
   };
@@ -73,6 +75,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
     iniciar(async () => {
       const r = await gerarChaveEntradaAcao(empresaId, ficha.codigo);
       if (r.ok) {
+        setLido(null);
         despachar({ tipo: 'gerada', chave: r.valor.chave });
         router.refresh();
       } else mostrarBloco(resultadoErro(r.erro));
@@ -109,7 +112,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
           texto={T.AVISO_REVOGAR}
           idEnvio={`revogar-entrada:${ficha.codigo}`}
           revogar={() => revogarChaveEntradaAcao(empresaId, ficha.codigo)}
-          aoSucesso={() => { setPedirRevogar(false); mostrarBloco(resultadoSucesso(T.RETORNO_REVOGADA)); router.refresh(); }}
+          aoSucesso={() => { setPedirRevogar(false); setLido(null); mostrarBloco(resultadoSucesso(T.RETORNO_REVOGADA)); router.refresh(); }}
           aoFechar={() => setPedirRevogar(false)}
         />
       )}

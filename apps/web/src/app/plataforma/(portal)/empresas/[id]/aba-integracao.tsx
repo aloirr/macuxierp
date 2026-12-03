@@ -8,10 +8,10 @@ import { LigacaoEntrada } from './ligacao-entrada';
  * "Chave da API e status" e o bloco "Cadastros", uma coluna por campo e o histórico de cada cadastro no "Visualizar log" das Ações.
  * O lado do FDV vive só em Integrações > Macuxi FDV (`integracoes/bloco-saida.tsx`).
  */
-export function AbaIntegracao({ empresaId, fuso, entrada = null, cargas = null, podeCopiar = false }: { empresaId: string; fuso: string; podeCopiar?: boolean; entrada?: PortalEntradaLeitura | null; cargas?: SituacaoCargasPlataforma | null }) {
+export function AbaIntegracao({ empresaId, fuso, entrada = null, cargas = null }: { empresaId: string; fuso: string; entrada?: PortalEntradaLeitura | null; cargas?: SituacaoCargasPlataforma | null }) {
   return (
     <div className="integracoes">
-      <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} podeCopiar={podeCopiar} />
+      <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} />
       <AbaDados empresaId={empresaId} dados={cargas} fuso={fuso} entrada={entrada} />
     </div>
   );

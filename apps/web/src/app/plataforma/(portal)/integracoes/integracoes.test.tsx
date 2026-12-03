@@ -10,7 +10,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 import { linhasEntidadesEntrada, linhasEntidadesSaida, type LinhaEntidade } from '@/lib/config/integracao-tela';
 import { BlocoEntrada } from './bloco-entrada';
 import { BlocoSaida } from './bloco-saida';
-import { EditarIntegracao, validarNomeIntegracao } from './editar-integracao';
+import { EditarIntegracao, validarEnvioEdicao, validarNomeIntegracao } from './editar-integracao';
 import { CorpoLogEntradaEntidade } from './log-entrada-entidade';
 import { FRASE_REVOGAR, RevogarIntegracao } from './revogar-integracao';
 import { JanelaEntidades } from './janela-entidades';
@@ -35,8 +35,9 @@ const entrada = PortalEntradaLeitura.parse({
 
 describe('T-0166: bloco ERP → Macuxi FDV', () => {
   const h = renderToStaticMarkup(<BlocoSaida empresaId={ID} dados={dados()} fuso={FUSO} monitor={monitor} ligacoes={ligacoes} cadastros={resumo} operar podeZerar />);
-  it('ficha com Código, Ambiente, Ligado a, Último contato, Enviados, Aceitos e a chave só mascarada', () => {
+  it('ficha com Código, Ambiente, Último contato, Enviados, Aceitos e a chave só mascarada (sem Ligado a redundante, RD-2837)', () => {
     for (const t of ['conta-0042', 'Macuxi FDV', 'Enviados', 'Aceitos', '1.279', 'Começa com abcd1234']) expect(h).toContain(t);
+    expect(h).not.toContain('<dt>Ligado a</dt>');
     expect(h).not.toMatch(/Copiar|Ver chave/);
   });
   it('uma barra no rodapé do bloco: ações à esquerda; Zerar pedidos e Revogar (vermelhos) à direita', () => {
@@ -49,10 +50,11 @@ describe('T-0166: bloco ERP → Macuxi FDV', () => {
     expect(a).toContain('Testar conexão');
     for (const t of ['Trocar chave', 'Editar', 'Zerar pedidos', 'Revogar']) expect(a).not.toContain(t);
   });
-  it('matriz personalizada separa editar integração de zerar pedidos', () => {
+  it('matriz personalizada separa editar integração de zerar pedidos; sem podeZerar, Revogar leva botao-direita (🟡6)', () => {
     const edita = renderToStaticMarkup(<BlocoSaida empresaId={ID} dados={dados()} fuso={FUSO} operar podeZerar={false} />);
     expect(edita).toContain('Editar');
     expect(edita).not.toContain('Zerar pedidos');
+    expect(edita).toMatch(/class="mx-botao-secundario botao-perigo-contorno botao-direita"[^>]*>Revogar<\/button>/);
     const zera = renderToStaticMarkup(<BlocoSaida empresaId={ID} dados={dados()} fuso={FUSO} operar={false} podeZerar />);
     expect(zera).toContain('Zerar pedidos');
     expect(zera).not.toContain('Editar');
@@ -80,13 +82,13 @@ describe('T-0166: bloco Sistema do cliente → ERP', () => {
     expect(h).toContain('loja-matriz');
     expect(h).toContain('<dt>Nome</dt><dd>Loja Matriz</dd>');
     expect(h).toContain('Começa com AbCd1234');
-    expect(h).toMatch(/barra-bloco"><button[^>]*>Entidades<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar conexão<\/button><button[^>]*>Trocar chave<\/button><button[^>]*botao-direita[^>]*>Revogar chave<\/button><\/div>/);
+    expect(h).toMatch(/barra-bloco"><button[^>]*>Entidades<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar conexão<\/button><button[^>]*>Trocar chave<\/button><button[^>]*botao-direita[^>]*>Revogar<\/button><\/div>/);
     expect(h).not.toContain('Enviados');
   });
-  it('editar entrada não concede a revogação sem integração × inativar', () => {
+  it('sem permissão de revogar, oculta apenas o botão Revogar', () => {
     const h = renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={entrada} entidades={null} fuso={FUSO} operar podeRevogar={false} />);
     expect(h).toContain('Editar');
-    expect(h).not.toContain('Revogar chave');
+    expect(h).not.toContain('>Revogar<');
   });
   it('IN1: a chave só aparece mascarada no bloco (sem 👁 nem Copiar); IN3: o Analista não edita, não troca nem revoga', () => {
     const h = renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={entrada} entidades={null} fuso={FUSO} operar={false} podeRevogar={false} />);
@@ -97,10 +99,11 @@ describe('T-0166: bloco Sistema do cliente → ERP', () => {
 });
 
 describe('T-0166: Revogar (padrão de confirmação destrutiva do Zerar)', () => {
-  const h = renderToStaticMarkup(<RevogarIntegracao titulo="Revogar a chave do Macuxi FDV" texto="O conector deixa de enviar agora." idEnvio="x" revogar={async () => ({ ok: true, valor: null })} aoSucesso={() => undefined} aoFechar={() => undefined} />);
-  it('título, uma frase, "Digite REVOGAR para confirmar", Cancelar à esquerda e Revogar desligado à direita', () => {
+  const h = renderToStaticMarkup(<RevogarIntegracao titulo="Revogar a chave do Macuxi FDV" texto="A chave atual deixa de funcionar agora. Para voltar a enviar, salve uma chave nova." idEnvio="x" revogar={async () => ({ ok: true, valor: null })} aoSucesso={() => undefined} aoFechar={() => undefined} />);
+  it('título, uma frase (RD-2836 sem "conector"), "Digite REVOGAR para confirmar", Cancelar à esquerda e Revogar desligado à direita', () => {
     expect(h).toContain('Revogar a chave do Macuxi FDV');
-    expect(h).toContain('O conector deixa de enviar agora.');
+    expect(h).toContain('A chave atual deixa de funcionar agora. Para voltar a enviar, salve uma chave nova.');
+    expect(h).not.toMatch(/conector/i);
     expect(h).toContain(`Digite <strong class="frase-confirmar">${FRASE_REVOGAR}</strong> para confirmar`);
     expect(h.indexOf('>Cancelar<')).toBeLessThan(h.indexOf('mx-botao-destrutivo'));
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Revogar<\/button>/);
@@ -189,9 +192,15 @@ describe('T-0166: Editar integração', () => {
     expect(h).toContain('Registros por lote');
     expect(h).toMatch(/name="limite_registros_lote"[^>]*value="500"|value="500"[^>]*name="limite_registros_lote"/);
   });
-  it('valida o nome', () => {
+  it('valida o nome (inclui controle) e permite salvar lote no FDV mesmo com nome vazio (🔴4)', () => {
     expect(validarNomeIntegracao('  ')).toMatchObject({ ok: false });
     expect(validarNomeIntegracao(' Loja ')).toEqual({ ok: true, valor: 'Loja' });
+    expect(validarNomeIntegracao('Loja\x00Matriz')).toMatchObject({ ok: false });
+    expect(validarNomeIntegracao('Loja\nMatriz')).toMatchObject({ ok: false });
     expect(validarNomeIntegracao('x'.repeat(81))).toMatchObject({ ok: false });
+    expect(validarEnvioEdicao({ nomeOriginal: '', nomeAtual: '', limiteAtual: '250', comLimite: true })).toEqual({ ok: true, nome: '', limite: 250 });
+    expect(validarEnvioEdicao({ nomeOriginal: 'Conta', nomeAtual: '  ', limiteAtual: '250', comLimite: true })).toMatchObject({ ok: false });
+    expect(validarEnvioEdicao({ nomeOriginal: '', nomeAtual: 'Loja\nX', limiteAtual: '', comLimite: false })).toMatchObject({ ok: false });
+    expect(validarEnvioEdicao({ nomeOriginal: '', nomeAtual: ' Loja ', limiteAtual: '', comLimite: false })).toEqual({ ok: true, nome: 'Loja' });
   });
 });

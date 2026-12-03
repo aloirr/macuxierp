@@ -7,12 +7,44 @@ export const LIMITE_NOME_INTEGRACAO = 80;
 export const ERRO_NOME_VAZIO = 'Informe o nome da integração.';
 export const ERRO_SALVAR_NOME = 'Não foi possível salvar o nome. Tente de novo.';
 
-/** Valida o nome editável: sem espaços nas pontas, de 1 a 80 caracteres. */
+const temControle = (texto: string): boolean => [...texto].some((ch) => ch.charCodeAt(0) <= 0x1f || ch.charCodeAt(0) === 0x7f);
+
+/** Valida o nome editável: sem espaços nas pontas, sem caractere de controle, de 1 a 80 caracteres. */
 export function validarNomeIntegracao(texto: string): { ok: true; valor: string } | { ok: false; erro: string } {
   const v = texto.trim();
   if (v === '') return { ok: false, erro: ERRO_NOME_VAZIO };
+  if (temControle(v)) return { ok: false, erro: 'O nome não aceita caractere de controle.' };
   if (v.length > LIMITE_NOME_INTEGRACAO) return { ok: false, erro: `Use até ${LIMITE_NOME_INTEGRACAO} caracteres.` };
   return { ok: true, valor: v };
+}
+
+/**
+ * Regras de envio do Editar integração (🔴4): só exige validar o nome quando estiver preenchido ou alterado;
+ * assim, no FDV, é possível salvar "Registros por lote" mantendo o nome vazio (padrão).
+ */
+export function validarEnvioEdicao({
+  nomeOriginal,
+  nomeAtual,
+  limiteAtual,
+  comLimite,
+}: {
+  nomeOriginal: string;
+  nomeAtual: string;
+  limiteAtual: string;
+  comLimite: boolean;
+}): { ok: true; nome: string; limite?: number } | { ok: false; erro: string } {
+  const nomeTrim = nomeAtual.trim();
+  const nomeAlterado = nomeTrim !== nomeOriginal.trim();
+  let nomeFinal = '';
+  if (nomeTrim !== '' || nomeAlterado) {
+    const v = validarNomeIntegracao(nomeAtual);
+    if (!v.ok) return v;
+    nomeFinal = v.valor;
+  }
+  if (!comLimite) return { ok: true, nome: nomeFinal };
+  const l = validarLimiteLote(limiteAtual);
+  if (!l.ok) return l;
+  return { ok: true, nome: nomeFinal, limite: l.valor };
 }
 
 /**
@@ -27,13 +59,11 @@ export function EditarIntegracao({ codigo, nome, limite, salvar, aoFechar }: { c
   const [erro, setErro] = useState('');
   const [pendente, iniciar] = useTransition();
   const enviar = () => {
-    const v = validarNomeIntegracao(valor);
+    const v = validarEnvioEdicao({ nomeOriginal: nome, nomeAtual: valor, limiteAtual: lote, comLimite: limite !== undefined });
     if (!v.ok) return setErro(v.erro);
-    const l = limite === undefined ? null : validarLimiteLote(lote);
-    if (l && !l.ok) return setErro(l.erro);
     setErro('');
     iniciar(async () => {
-      const r = await salvar(v.valor, l?.ok ? l.valor : undefined);
+      const r = await salvar(v.nome, v.limite);
       if (r.ok) aoFechar();
       else setErro(r.erro || ERRO_SALVAR_NOME);
     });
