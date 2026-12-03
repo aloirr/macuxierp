@@ -427,7 +427,12 @@ export function autorizacoesDoAlexandre(recados) {
     if (!r || String(r.meta.de || '').toLowerCase() !== 'alexandre') continue;
     const id = nome.replace(/\.md$/i, '');
     if (r.meta.id !== id) continue;
-    for (const m of `${r.corpo}`.matchAll(RE_AUTORIZACAO)) res.push({ pr: Number(m[1]), sha: m[2].toLowerCase(), id });
+    for (const m of r.corpo.matchAll(RE_AUTORIZACAO)) {
+      // A autorização qualificada do lote multidono não é a autorização de governança.
+      const restante = r.corpo.slice(m.index + m[0].length);
+      if (/^\s+com\s+o\s+verificar\s+vermelho\b/i.test(restante)) continue;
+      res.push({ pr: Number(m[1]), sha: m[2].toLowerCase(), id });
+    }
   }
   return res;
 }
