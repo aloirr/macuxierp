@@ -82,6 +82,23 @@ a { color: var(--mx-cor-azul-noite); }
 .lateral a.logo-inicio:hover { background: none; text-decoration: none; }
 .logo-inicio:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; border-radius: 4px; }
 .logo-empresa { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-normal); color: var(--mx-cor-borda-cinza); }
+.lateral-topo { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.lateral .lateral-topo a.logo-inicio { padding: 4px 20px 0; margin: 0; }
+.seletor-empresa-lateral { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px; padding: 8px 12px; min-height: 44px; background: var(--mx-cor-grafite-menu); border: 1px solid var(--mx-cor-texto-apoio); border-radius: var(--mx-medida-canto-cartao); color: var(--mx-cor-branco); text-align: left; }
+button.seletor-empresa-clicavel { width: calc(100% - 24px); font: inherit; cursor: pointer; }
+button.seletor-empresa-clicavel:hover { background: var(--mx-cor-menu-hover); border-color: var(--mx-cor-borda-cinza); }
+.seletor-empresa-texto { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.seletor-empresa-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-medio); color: var(--mx-cor-branco); }
+.seletor-empresa-codigo { font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-borda-cinza); }
+.seletor-empresa-seta { flex: none; font-size: var(--mx-tamanho-base); line-height: 1; color: var(--mx-cor-sol-claro); }
+.seletor-empresa-form { margin-bottom: 12px; }
+.lista-empresas-modal { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); }
+.lista-empresas-modal li + li { border-top: 1px solid var(--mx-cor-borda-tabela); }
+.item-empresa-modal { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; background: var(--mx-cor-branco); border: 0; font: inherit; color: var(--mx-cor-grafite); text-align: left; cursor: pointer; }
+.item-empresa-modal:hover:not(:disabled), .item-empresa-atual { background: var(--mx-cor-nevoa); }
+.item-empresa-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mx-tamanho-texto); font-weight: var(--mx-peso-medio); }
+.item-empresa-meta { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.item-empresa-codigo { font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); }
 @media (min-width: 801px) {
   .casca-menu-unico { grid-template-areas: 'lateral topo' 'lateral conteudo'; }
   .casca-menu-unico > .topo { grid-area: topo; }
@@ -349,7 +366,7 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
    Fixa e rolável por dentro; o véu começa abaixo do topo (o topo nunca escurece). Fecha pelo botão, por Esc e ao navegar (botao-menu.tsx). */
 @media (max-width: 800px) {
   .casca > .topo { height: 52px; padding-block: 4px; box-sizing: border-box; }
-  .casca[data-menu-aberto] > .lateral { position: fixed; top: var(--altura-topo, 52px); bottom: 0; left: 0; z-index: 40; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--mx-sombra-flutuante); }
+  .casca[data-menu-aberto] > .lateral { position: fixed; top: var(--altura-topo, 52px); bottom: 0; left: 0; z-index: 35; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--mx-sombra-flutuante); }
   .casca[data-menu-aberto]::after { content: ''; position: fixed; inset: var(--altura-topo, 52px) 0 0 0; z-index: 30; background: var(--mx-cor-veu); }
 }
 
@@ -570,6 +587,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .rodape-pagina .rodape-suspender { margin-left: auto; }
 .rodape-pagina .rodape-destrutivo { margin-left: auto; } /* Acesso: Inativar usuário, o destrutivo por último, à direita */
 .rodape-retorno { order: -1; flex-basis: 100%; }
+.rodape-pagina.rodape-estatico { position: static; }
 @media (max-width: 640px) { .rodape-pagina { position: static; } }
 
 /* Config v4, passo 2 (v0.3.29): /config na grade de 12 como a simulação aprovada 445e459 (regras 11 e 12). Cartões em span de 12; campo curto 2, médio 4, largo 12. */

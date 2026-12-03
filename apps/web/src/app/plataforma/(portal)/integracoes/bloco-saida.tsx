@@ -1,6 +1,6 @@
 'use client';
 import type { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
-import type { EntidadeEnvioFdv, IntegracaoFdvPlataforma, MonitorConectorFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
+import type { CredencialSaidaFdv, EntidadeEnvioFdv, IntegracaoFdvPlataforma, MonitorConectorFdv, ResumoCadastrosFdv } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -8,11 +8,11 @@ import { salvarJson } from '@/lib/baixar-csv';
 import { textoZerado } from '@/lib/config/cargas';
 import { textoPedidosZerados } from '@/lib/config/pedidos-zerar';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
-import { LIMITE_INICIAL_FDV, avisoCarga, avisoLigar, cadastroDaEntidade, entidadesDaCarga, habilitadasApos, linhasCadastros, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo } from '@/lib/config/integracao-fdv';
+import { LIMITE_INICIAL_FDV, avisoCarga, avisoLigar, cadastroDaEntidade, entidadesDaCarga, habilitadasApos, linhasCadastrosParaCredencial, nomeDoCadastroDaCarga, ROTULO_CONFIRMAR_REENVIO, tituloReenviarTudo } from '@/lib/config/integracao-fdv';
 import {
   INTERVALO_TESTE_MS, MOTIVO_SEM_RESPOSTA, TENTATIVAS_TESTE, linhasEntidadesSaida, modeloJson, nomeArquivoModelo, sinalDepoisDoPedido, testeFalhou, testeFuncionou, type LinhaEntidade,
 } from '@/lib/config/integracao-tela';
-import { LIGACAO_SAIDA, contadoresDaSaida, fichaSaida } from '@/lib/config/ligacoes';
+import { LIGACAO_SAIDA, NOME_PADRAO_SAIDA, contadoresDaSaida, fichaSaidaPorCredencial } from '@/lib/config/ligacoes';
 import { RETORNOS_FDV, ROTULOS_FDV, maisRecente, textoDaFalha, textoReprocessarOk } from '@/lib/config/operacao-fdv';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { cargaCompletaFdvAcao, configurarFdvAcao, lerLigacoesFdvAcao, lerMonitorFdvAcao, renomearFdvAcao, reprocessarFdvAcao, retomarFdvAcao, revogarFdvAcao, salvarCredencialFdvAcao, testarConexaoFdvAcao } from '@/lib/acoes-cliente';
@@ -39,9 +39,20 @@ const TITULO_JANELA = 'Entidades · ERP → Macuxi FDV';
  * de confirmação destrutiva. O Testar conexão é assíncrono (202): a tela reconsulta `ligacoes` até o sinal passar do `pedido_em` e mostra o resultado na
  * mensagem do bloco, atualizando Último contato e a Situação sem recarregar. Sem chave salva, o formulário de sempre (`LigacaoSaida`).
  */
-export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = null, ligacoes: ligacoesInicial = null, cadastros = null, operar, podeZerar }: {
+export function BlocoSaida({
+  empresaId,
+  dados,
+  credencial = null,
+  fuso,
+  monitor: monitorInicial = null,
+  ligacoes: ligacoesInicial = null,
+  cadastros = null,
+  operar,
+  podeZerar,
+}: {
   empresaId: string;
   dados: IntegracaoFdvPlataforma;
+  credencial?: CredencialSaidaFdv | null;
   fuso: string;
   monitor?: MonitorConectorFdv | null;
   ligacoes?: LigacoesResposta | null;
@@ -69,16 +80,22 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
   const [zerarPedidos, setZerarPedidos] = useState(false);
   const [revogando, setRevogando] = useState(false);
   const chaves = useRef(new ChavesIdempotencia());
-  useEffect(() => { setLidoLigacoes(null); setLidoMonitor(null); }, [dados, ligacoesInicial, monitorInicial]);
+  useEffect(() => { setLidoLigacoes(null); setLidoMonitor(null); }, [dados, credencial, ligacoesInicial, monitorInicial]);
   const ligacoes = lidoLigacoes ?? ligacoesInicial;
   const monitor = maisRecente(monitorInicial, lidoMonitor);
-  const ficha = fichaSaida(dados, monitor, fuso, ligacoes?.saida ?? null);
+  const ficha = fichaSaidaPorCredencial(dados, credencial, monitor, fuso, ligacoes?.saida ?? null);
   const bloqueado = pendente || testando || !dados.modulo_licenciado;
 
   if (!ficha && !operar) return <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={null}><p>Sem chave configurada.</p></CartaoLigacao>;
   if (!ficha) return <LigacaoSaida empresaId={empresaId} dados={dados} />;
 
-  const linhas = linhasEntidadesSaida(linhasCadastros(dados, fuso), cadastros, fuso);
+  const idCred = credencial?.id ?? dados.credencial_id ?? '';
+  const codigoCred = credencial?.conector_id ?? dados.conector_id ?? '';
+  const ambienteCred = credencial?.ambiente ?? dados.ambiente ?? 'teste';
+  const habilitadasCred = credencial?.entidades_habilitadas ?? dados.entidades_habilitadas;
+  const limiteCred = credencial?.limite_registros_lote ?? dados.limite_registros_lote ?? LIMITE_INICIAL_FDV;
+  const mesmoConector = !ligacoes?.saida?.contato.conector_id || ligacoes.saida.contato.conector_id === codigoCred;
+  const linhas = linhasEntidadesSaida(linhasCadastrosParaCredencial(dados, credencial, fuso), cadastros, fuso);
 
   const testar = () => {
     limparTeste();
@@ -111,7 +128,12 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
     const d = new FormData(f);
     limparBloco();
     iniciar(async () => {
-      const r = await salvarCredencialFdvAcao(empresaId, { conector_id: dados.conector_id ?? '', chave: String(d.get('chave') ?? ''), ambiente: String(d.get('ambiente') ?? '') });
+      const r = await salvarCredencialFdvAcao(empresaId, {
+        conector_id: codigoCred,
+        chave: String(d.get('chave') ?? ''),
+        ambiente: String(d.get('ambiente') ?? ''),
+        ...(idCred ? { anterior_id: idCred } : {}),
+      });
       setCampos(r.ok ? {} : r.campos);
       if (r.ok) {
         f.reset();
@@ -178,26 +200,35 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
         return concluir(`retomar:${e}`, r, r.ok && !r.valor.retomada ? RETORNOS_FDV.naoEstavaParado : RETORNOS_FDV.envioLiberado);
       }
       const ligar = p.tipo === 'ligar';
-      const nova = habilitadasApos(dados.entidades_habilitadas, e, ligar);
-      const id = `cfg:${e}:${nova.join(',')}`;
-      const r = await configurarFdvAcao(empresaId, { entidades_habilitadas: nova, limite_registros_lote: dados.limite_registros_lote ?? LIMITE_INICIAL_FDV }, chaveDe(id));
+      const nova = habilitadasApos(habilitadasCred, e, ligar);
+      const id = `cfg:${idCred}:${e}:${nova.join(',')}`;
+      const r = await configurarFdvAcao(
+        empresaId,
+        { ...(idCred ? { credencial_id: idCred } : {}), entidades_habilitadas: nova, limite_registros_lote: limiteCred },
+        chaveDe(id),
+      );
       return concluir(id, r, ligar ? RETORNOS_FDV.ligado : RETORNOS_FDV.desligado);
     });
   };
 
-  const nome = dados.nome ?? '';
-  const fichaComNome = nome ? { ...ficha, nome } : ficha;
-  /** Editar integração: renomeia pela rota do nome e, se mudou, salva "Registros por lote" (a `credencial_id` é a que a tela leu). */
+  const nomeSalvo = (credencial ? credencial.nome : dados.nome) ?? '';
+  const nomeExibido = nomeSalvo.trim() || ficha.nome || NOME_PADRAO_SAIDA;
+  const fichaComNome = { ...ficha, nome: nomeExibido };
+  /** Editar integração: renomeia pela rota do nome se alterado e, se mudou, salva "Registros por lote" (a `credencial_id` é a que a tela leu). */
   const editar = async (novoNome: string, limite?: number) => {
     let renomeou = false;
-    if (novoNome !== nome) {
-      const r = await renomearFdvAcao(empresaId, dados.credencial_id ?? '', novoNome);
+    if (novoNome !== '' && novoNome !== nomeExibido) {
+      const r = await renomearFdvAcao(empresaId, idCred, novoNome);
       if (!r.ok) return { ok: false, erro: r.campos.nome || r.erro };
       renomeou = true;
     }
-    if (limite !== undefined && limite !== (dados.limite_registros_lote ?? LIMITE_INICIAL_FDV)) {
-      const id = `lim:${limite}`;
-      const r = await configurarFdvAcao(empresaId, { entidades_habilitadas: dados.entidades_habilitadas, limite_registros_lote: limite }, chaveDe(id));
+    if (limite !== undefined && limite !== limiteCred) {
+      const id = `lim:${idCred}:${limite}`;
+      const r = await configurarFdvAcao(
+        empresaId,
+        { ...(idCred ? { credencial_id: idCred } : {}), entidades_habilitadas: habilitadasCred, limite_registros_lote: limite },
+        chaveDe(id),
+      );
       chaves.current.aposResposta(id, r);
       if (!r.ok) {
         if (renomeou) {
@@ -214,7 +245,7 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
   return (
     <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={ficha}>
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">Módulo não licenciado.</p>}
-      <FichaDaLigacao ficha={fichaComNome} rotulo="ERP → Macuxi FDV" extras={ligacoes ? contadoresDaSaida(ligacoes.saida) : []} />
+      <FichaDaLigacao ficha={fichaComNome} rotulo="ERP → Macuxi FDV" extras={ligacoes && mesmoConector ? contadoresDaSaida(ligacoes.saida) : []} />
       <div className="barra-acoes barra-bloco">
         <button type="button" className="mx-botao" disabled={!dados.modulo_licenciado} onClick={() => setJanela(true)}>{ROTULO_ENTIDADES}</button>
         {operar && <button type="button" className="mx-botao-secundario" disabled={bloqueado} onClick={() => setEditando(true)}>Editar</button>}
@@ -223,7 +254,7 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
         {podeZerar && <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={bloqueado} onClick={() => setZerarPedidos(true)}>Zerar pedidos…</button>}
         {operar && <button type="button" className={`mx-botao-secundario botao-perigo-contorno${podeZerar ? '' : ' botao-direita'}`} disabled={pendente || testando} onClick={() => setRevogando(true)}>Revogar</button>}
       </div>
-      {editando && <EditarIntegracao codigo={ficha.codigo} nome={nome} limite={dados.limite_registros_lote ?? LIMITE_INICIAL_FDV} salvar={editar} aoFechar={() => setEditando(false)} />}
+      {editando && <EditarIntegracao codigo={ficha.codigo} nome={nomeExibido} limite={limiteCred} salvar={editar} aoFechar={() => setEditando(false)} />}
       <ResultadoAcao resultado={rTeste} chave={kTeste} />
       <ResultadoAcao resultado={rBloco} chave={kBloco} />
       <ResultadoAcao resultado={rZerarPedidos} chave={kZerarPedidos} />
@@ -259,13 +290,13 @@ export function BlocoSaida({ empresaId, dados, fuso, monitor: monitorInicial = n
         <RevogarIntegracao
           titulo={TITULO_REVOGAR}
           texto={TEXTO_REVOGAR}
-          idEnvio="revogar-fdv"
-          revogar={() => revogarFdvAcao(empresaId, dados.credencial_id ?? '')}
+          idEnvio={`revogar-fdv:${idCred}`}
+          revogar={() => revogarFdvAcao(empresaId, idCred)}
           aoSucesso={() => { setRevogando(false); setLidoLigacoes(null); setLidoMonitor(null); mostrarBloco(resultadoSucesso('Chave revogada.')); router.refresh(); }}
           aoFechar={() => setRevogando(false)}
         />
       )}
-      {trocar && <DialogoTrocarChaveFdv campos={campos} ambiente={dados.ambiente ?? 'teste'} pendente={pendente} aoConfirmar={salvarChave} aoCancelar={() => setTrocar(false)} />}
+      {trocar && <DialogoTrocarChaveFdv campos={campos} ambiente={ambienteCred} pendente={pendente} aoConfirmar={salvarChave} aoCancelar={() => setTrocar(false)} />}
       {pedido && (
         <DialogoMotivo
           titulo={pedido.tipo === 'reenviar' ? tituloReenviarTudo(cadastroDaEntidade(pedido.linha.id as EntidadeEnvioFdv)) : pedido.tipo === 'ligar' ? `Ligar ${pedido.linha.rotulo}?` : pedido.tipo === 'desligar' ? `Desligar ${pedido.linha.rotulo}?` : `${ROTULOS_FDV.tentarDeNovo} o envio de ${pedido.linha.rotulo}?`}

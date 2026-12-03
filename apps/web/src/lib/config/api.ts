@@ -1,5 +1,7 @@
 import {
   CABECALHO_CSRF_CONFIG,
+  CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
+  ContextoEmpresasPlataforma,
   COOKIE_CONFIG,
   EmailPrimeiroAdminResposta,
   EmpresaPlataforma,
@@ -146,6 +148,11 @@ export function idEmpresa(id: string): string {
 
 export async function euPlataforma(token: string): Promise<EuPlataforma> {
   return validado(await chamar('GET', '/auth/eu', { token }), EuPlataforma);
+}
+
+/** v0.3.46 (caixinha lateral): define a empresa ativa da sessão de plataforma (`ultima_empresa_id`). */
+export async function definirEmpresaAtivaPlataforma(token: string, empresaId: string): Promise<ContextoEmpresasPlataforma> {
+  return validado(await chamar('PUT', CAMINHO_EMPRESA_ATIVA_PLATAFORMA, { token, corpo: { empresa_id: idEmpresa(empresaId) } }), ContextoEmpresasPlataforma);
 }
 
 /** Acesso (T-0140-B): a equipe da Macuxi ERP. Os caminhos vêm do SDK (`CAMINHOS_EQUIPE_PLATAFORMA`); o UUID é conferido na ação. */

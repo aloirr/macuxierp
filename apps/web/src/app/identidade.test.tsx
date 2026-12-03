@@ -17,7 +17,8 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
   it('o topo do shell usa a AssinaturaErp (sem texto de assinatura) e o layout importa botoes.css', () => {
     const casca = fonte('(shell)/casca.tsx');
     expect(fonte('(shell)/logo-inicio.tsx')).toContain('<AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura}'); // T-0159: o logo é link para o Início
-    expect(casca).toContain('topo={<LogoInicio empresa={nome} />}'); // S4: o logo mora na gaveta/menu, não na barra
+    expect(casca).toContain('topo={<LogoInicio />}');
+    expect(casca).toContain('seletorEmpresa={seletorEmpresa}');
     expect(casca).not.toContain('<LogoInicio celular');
     expect(casca).toContain('<LogoInicio compacto />'); // T-0159: no celular a barra leva só o símbolo, link para o Início
     expect(casca).not.toContain('NOME_PRODUTO');

@@ -6,7 +6,7 @@ import { nomeDoTopo } from '@/lib/nome-topo';
 
 const ctx = vi.hoisted(() => ({ valor: null as unknown }));
 vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('./(shell)/nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./(shell)/botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./(shell)/botao-sair', () => ({ BotaoSair: () => null }));
@@ -22,13 +22,13 @@ async function paginaTopo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiai
   ctx.valor = { eu, filial };
   return renderToStaticMarkup(await Casca({ children: null }));
 }
-/** A linha da empresa vive só no logo do menu/gaveta (T-0159, S4); o avatar do cabeçalho não a repete. */
+/** A caixa da empresa vive no topo do menu/gaveta abaixo do logo Macuxi (v0.3.46 / T-0159, S4); o avatar do cabeçalho não a repete. */
 async function empresaDoLogo(eu: typeof EU_FALSO, filial: (typeof EU_FALSO)['filiais'][number]): Promise<string> {
   ctx.valor = { eu, filial };
   const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
-  const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+  const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { seletorEmpresa?: React.ReactElement } }[];
   const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
-  return /<span class="logo-empresa">.*?<\/span>/.exec(renderToStaticMarkup(nav!.props.topo!))?.[0] ?? '';
+  return /<span class="seletor-empresa-nome"[^>]*>.*?<\/span>/.exec(renderToStaticMarkup(nav!.props.seletorEmpresa!))?.[0] ?? '';
 }
 
 // 30/11/2026 14:47 em Manaus (UTC-4) = 18:47 UTC; só o Date é falso, para o await da Casca seguir normal.
@@ -49,10 +49,10 @@ describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => 
   it('MEI longo (> 60 caracteres, com acento): um nome, title completo e reticências no CSS', async () => {
     expect(RAZAO_MEI_FALSA.length).toBeGreaterThan(60);
     const h = await empresaDoLogo(EU_FALSO_MEI, EU_FALSO_MEI.filiais[0]!);
-    expect(h).toBe(`<span class="logo-empresa">${RAZAO_MEI_FALSA}</span>`);
+    expect(h).toBe(`<span class="seletor-empresa-nome" title="${RAZAO_MEI_FALSA}">${RAZAO_MEI_FALSA}</span>`);
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/globals.css`, 'utf8');
-    expect(css).toMatch(/\.logo-empresa \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.seletor-empresa-nome \{[^}]*text-overflow: ellipsis/);
     expect(css).toMatch(/max-width: 800px\) \{ \.casca \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
   it('o meio do topo não repete o nome da empresa: traz só a data e a hora; a trilha desceu para o conteúdo (T-0159, S4)', async () => {
@@ -94,15 +94,29 @@ describe('topo do BKO (A0, T-0149): a empresa mora só na linha do logo', () => 
 });
 
 describe('celular 390 (S4): logo com a empresa no topo da gaveta; na barra só o símbolo compacto', () => {
-  it('o NavLateral recebe o logo com a linha da empresa; a barra tem Menu, símbolo, selo e avatar', async () => {
+  it('o NavLateral recebe o logo e a caixa da empresa; a barra tem Menu, símbolo, selo e avatar', async () => {
     ctx.valor = { eu: EU_FALSO, filial: EU_FALSO.filiais[0]! };
     const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
-    const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement } }[];
+    const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement; seletorEmpresa?: React.ReactElement } }[];
     const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
-    const gaveta = renderToStaticMarkup(nav!.props.topo!);
+    const gaveta = renderToStaticMarkup(nav!.props.topo!) + renderToStaticMarkup(nav!.props.seletorEmpresa!);
     expect(gaveta).toContain('aria-label="Ir para o Início"');
-    expect(gaveta).toContain('class="logo-empresa"');
+    expect(gaveta).toContain('class="seletor-empresa-lateral"');
     expect(gaveta).toContain('Empresa de Demonstração Ltda');
+    expect(gaveta).not.toContain('seletor-empresa-seta');
+    const { SeletorEmpresaLateral } = await import('./(shell)/seletor-empresa-lateral');
+    const multi = renderToStaticMarkup(
+      createElement(SeletorEmpresaLateral, {
+        atual: { id: '1', nome: 'Águia Autopeças Ltda', codigo: 'AM1181' },
+        empresas: [
+          { id: '1', slug: 'am1181', nome: 'Águia Autopeças Ltda', codigo: 'AM1181', situacao: 'ativo' },
+          { id: '2', slug: 'am1182', nome: 'Beta Distribuidora Ltda', codigo: 'AM1182', situacao: 'ativo' },
+        ],
+      }),
+    );
+    expect(multi).toContain('seletor-empresa-clicavel');
+    expect(multi).toContain('seletor-empresa-seta');
+    expect(multi).toContain('AM1181');
     const barra = /<header.*?<\/header>/.exec(renderToStaticMarkup(await Casca({ children: null })))?.[0] ?? '';
     expect(barra).toContain('logo-inicio-compacto'); // T-0159: só o símbolo, sem a empresa (a empresa fica no topo da gaveta)
     expect(barra).not.toContain('logo-empresa');

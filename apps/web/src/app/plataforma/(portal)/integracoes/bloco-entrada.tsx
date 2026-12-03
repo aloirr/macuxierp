@@ -7,7 +7,7 @@ import { salvarJson } from '@/lib/baixar-csv';
 import { estadoDaChave, reduzirChave } from '@/lib/config/entrada';
 import * as T from '@/lib/config/entrada-textos';
 import { MOTIVO_CHAVE_SEM_USO, linhasEntidadesEntrada, modeloJson, nomeArquivoModelo, testeFalhou, testeFuncionou, ultimoUsoEmEntrada, type LinhaEntidade } from '@/lib/config/integracao-tela';
-import { LIGACAO_ENTRADA, fichaEntrada } from '@/lib/config/ligacoes';
+import { LIGACAO_ENTRADA, NOME_PADRAO_ENTRADA, fichaEntrada, fichaEntradaPorConector } from '@/lib/config/ligacoes';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { gerarChaveEntradaAcao, lerEntradaAcao, renomearEntradaAcao, revogarChaveEntradaAcao } from '@/lib/acoes-cliente';
 import { CartaoLigacao, FichaDaLigacao } from '../empresas/[id]/ligacao';
@@ -20,12 +20,28 @@ import { RevogarIntegracao } from './revogar-integracao';
 const TITULO_JANELA = 'Entidades · Sistema do cliente → ERP';
 
 /**
- * Bloco "Sistema do cliente → ERP" da tela única (T-0166, fase 1): só existe quando a empresa tem chave de entrada. Ficha (Nome, Código,
- * Último contato e a chave só mascarada: a chave inteira aparece uma vez, ao gerar ou trocar, IN1) e UMA barra no rodapé: Entidades
- * (principal), Editar (nome), Testar conexão e Trocar chave à esquerda; Revogar à direita. A janela Entidades e o log vêm das rotas da
- * entrada (`.../entrada/entidades`); o Testar conexão relê a entrada e mostra o último uso da chave (IN2, `ultimo_uso_em`).
+ * Bloco "Sistema do cliente → ERP" da tela única (T-0166, fase 1 / v0.3.46 I1): um bloco por credencial ativa de entrada.
+ * Ficha (Nome, Código, Último contato e chave mascarada, IN1) e UMA barra no rodapé: Entidades (principal), Editar (nome),
+ * Testar conexão e Trocar chave à esquerda; Revogar à direita.
  */
-export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, podeRevogar }: { empresaId: string; entrada: PortalEntradaLeitura | null; /** Leitura agregada da janela Entidades; nulo = indisponível (as linhas ficam sem carga). */ entidades: EntidadesEntradaPlataforma | null; fuso: string; operar: boolean; podeRevogar: boolean }) {
+export function BlocoEntrada({
+  empresaId,
+  entrada,
+  conectorId,
+  entidades,
+  fuso,
+  operar,
+  podeRevogar,
+}: {
+  empresaId: string;
+  entrada: PortalEntradaLeitura | null;
+  conectorId?: string;
+  /** Leitura agregada da janela Entidades; nulo = indisponível (as linhas ficam sem carga). */
+  entidades: EntidadesEntradaPlataforma | null;
+  fuso: string;
+  operar: boolean;
+  podeRevogar: boolean;
+}) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [chave, despachar] = useReducer(reduzirChave, undefined, estadoDaChave);
@@ -40,13 +56,14 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
   const [pedirRevogar, setPedirRevogar] = useState(false);
   useEffect(() => { setLido(null); }, [entrada]);
   const dados = lido ?? entrada;
-  const ficha = fichaEntrada(dados, fuso);
+  const ficha = conectorId ? fichaEntradaPorConector(dados, conectorId, fuso) : fichaEntrada(dados, fuso);
   if (!ficha) return null;
 
   const linhas = linhasEntidadesEntrada(entidades, fuso);
-  const nome = dados?.credenciais.find((c) => c.conector_id === ficha.codigo && c.revogada_em === null)?.nome ?? '';
+  const nomeSalvo = dados?.credenciais.find((c) => c.conector_id === ficha.codigo && c.revogada_em === null)?.nome ?? '';
+  const nomeExibido = nomeSalvo.trim() || ficha.nome || NOME_PADRAO_ENTRADA;
   const editar = async (novoNome: string) => {
-    if (novoNome === nome) return { ok: true };
+    if (novoNome === '' || novoNome === nomeExibido) return { ok: true };
     const r = await renomearEntradaAcao(empresaId, ficha.codigo, novoNome);
     if (!r.ok) return { ok: false, erro: r.campos.nome || r.erro };
     setLido(null);
@@ -91,7 +108,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
 
   return (
     <CartaoLigacao ligacao={LIGACAO_ENTRADA} ficha={ficha}>
-      <FichaDaLigacao ficha={nome ? { ...ficha, nome } : ficha} rotulo={T.TITULO_CHAVE} />
+      <FichaDaLigacao ficha={{ ...ficha, nome: nomeExibido }} rotulo={T.TITULO_CHAVE} />
       <div className="barra-acoes barra-bloco">
         <button type="button" className="mx-botao" onClick={() => setJanela(true)}>Entidades</button>
         {operar && <button type="button" className="mx-botao-secundario" onClick={() => setEditando(true)}>Editar</button>}
@@ -99,7 +116,7 @@ export function BlocoEntrada({ empresaId, entrada, entidades, fuso, operar, pode
         {operar && <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => setPedirTroca(true)}>Trocar chave</button>}
         {podeRevogar && <button type="button" className="mx-botao-secundario botao-perigo-contorno botao-direita" disabled={pendente || testando} onClick={() => setPedirRevogar(true)}>{T.ROTULOS_ENTRADA.revogar}</button>}
       </div>
-      {editando && <EditarIntegracao codigo={ficha.codigo} nome={nome} salvar={(n) => editar(n)} aoFechar={() => setEditando(false)} />}
+      {editando && <EditarIntegracao codigo={ficha.codigo} nome={nomeExibido} salvar={(n) => editar(n)} aoFechar={() => setEditando(false)} />}
       <ResultadoAcao resultado={rTeste} chave={kTeste} />
       <ResultadoAcao resultado={rBloco} chave={kBloco} />
       {janela && !log && <JanelaEntidades titulo={TITULO_JANELA} linhas={linhas} fuso={fuso} operar={false} podeZerar={false} aoAcionar={acionar} aoFechar={() => setJanela(false)} />}
