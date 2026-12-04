@@ -890,10 +890,10 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-programas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .tabela-programas tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); background: var(--mx-cor-branco); }
   .tabela-programas tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
-  .cartao-tabela > .tabela-rolavel.tabela-programas td, .cartao-tabela > .tabela-rolavel.tabela-programas td:first-child, .cartao-tabela > .tabela-rolavel.tabela-programas tbody tr:nth-child(even) td:first-child { display: block; position: static; left: auto; z-index: auto; width: auto; min-width: 0; max-width: none; padding: 0; border: 0; background: none; text-align: left !important; white-space: normal; overflow-wrap: anywhere; }
+  .cartao-tabela > .tabela-rolavel.tabela-programas td, .cartao-tabela > .tabela-rolavel.tabela-programas td:first-child, .cartao-tabela > .tabela-rolavel.tabela-programas tbody tr:nth-child(even) td:first-child { display: block; position: static; left: auto; z-index: auto; width: auto; min-width: 0; max-width: none; height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere !important; }
   .tabela-programas .programa-meta-mobile { display: block; }
   .tabela-programas td:nth-child(2) { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
-  .tabela-programas td:nth-child(3), .tabela-programas td:nth-child(4) { display: none; }
+  .cartao-tabela > .tabela-rolavel.tabela-programas td:nth-child(3), .cartao-tabela > .tabela-rolavel.tabela-programas td:nth-child(4) { display: none; }
   .tabela-programas td:nth-child(5) { margin-top: 8px; }
   .tabela-programas .acoes-programa { flex-wrap: wrap; }
   .tabela-programas .acoes-programa .mx-botao-secundario { min-height: 44px; }
