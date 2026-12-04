@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMINHOS_PROGRAMAS_PLATAFORMA,
+  caminhoProgramaComId,
   CriarProgramaRepositorioEntrada,
   ProgramaRepositorio,
   ProgramasRepositorioResposta,
@@ -75,6 +76,7 @@ describe('REP (0119) — contratos de Plataforma › Repositórios de programas'
       updated_at: '2026-12-04T00:00:00.000Z',
     });
     expect(ProgramasRepositorioResposta.parse({ itens: [item] }).itens).toHaveLength(1);
-    expect(CAMINHOS_PROGRAMAS_PLATAFORMA.deId(item.id)).toBe(`/programas/${item.id}`);
+    expect(Object.values(CAMINHOS_PROGRAMAS_PLATAFORMA).every((v) => typeof v === 'string')).toBe(true);
+    expect(caminhoProgramaComId(item.id)).toBe(`/programas/${item.id}`);
   });
 });
