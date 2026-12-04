@@ -261,10 +261,10 @@ function cssSinoERodape(): string {
     regraCss('.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled)', { background: 'transparent', textDecoration: 'underline' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoSecundario'), opacity: 0.7, cursor: 'default' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:focus-visible', focoVisivel) +
-    regraCss('.mx-rodape', { ...texto('pequeno'), display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, color: cor('textoSecundario'), padding: `${espaco.md}px ${espaco.lg}px` }) +
-    regraCss('.mx-rodape-link', { color: cor('azulNoite'), textDecoration: 'underline' }) +
-    regraCss('.mx-rodape-link:hover', { color: cor('grafite') }) +
-    regraCss('.mx-rodape-link:focus-visible', focoVisivel) +
+    regraCss('.mx-rodape', { ...texto('pequeno'), width: '100%', boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
+    regraCss('.mx-rodape-link', { color: cor('branco'), textDecoration: 'underline', textUnderlineOffset: '3px' }) +
+    regraCss('.mx-rodape-link:hover', { color: cor('branco'), opacity: 0.9, textDecorationThickness: '2px' }) +
+    regraCss('.mx-rodape-link:focus-visible', focoVisivelEscuro) +
     `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n` +
     `@supports (height: 100dvh) {\n  @media (max-width: ${LARGURA_CELULAR}px) {\n${celularAlto.replace(/^/gm, '  ')}\n  }\n}\n`
   );

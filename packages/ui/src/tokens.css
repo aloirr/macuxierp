@@ -28,6 +28,7 @@
   --mx-cor-linha-suave: var(--mx-cor-nevoa);
   --mx-cor-grafico-serie-cinza: var(--mx-cor-texto-secundario);
   --mx-cor-rotulo-destaque: var(--mx-cor-azul-noite);
+  --mx-cor-claro-na-faixa: var(--mx-cor-borda-cinza);
   --mx-fonte-texto: system-ui, "Segoe UI", Roboto, -apple-system, sans-serif;
   --mx-fonte-codigo: ui-monospace, "Cascadia Mono", "Roboto Mono", monospace;
   --mx-fonte-numeros: tabular-nums;

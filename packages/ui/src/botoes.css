@@ -503,22 +503,29 @@ h1 {
 .mx-rodape {
   font-family: var(--mx-fonte-texto);
   font-size: var(--mx-tamanho-pequeno);
-  color: var(--mx-cor-texto-secundario);
+  color: var(--mx-cor-claro-na-faixa);
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--mx-cor-azul-noite);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 4px;
   padding: 12px 16px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 .mx-rodape-link {
-  color: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .mx-rodape-link:hover {
-  color: var(--mx-cor-grafite);
+  color: var(--mx-cor-branco);
+  opacity: 0.9;
+  text-decoration-thickness: 2px;
 }
 .mx-rodape-link:focus-visible {
-  outline: 2px solid var(--mx-cor-azul-noite);
+  outline: 2px solid var(--mx-cor-branco);
   outline-offset: 2px;
 }
 @media (max-width: 640px) {

@@ -6,6 +6,24 @@ import * as pacote from './index.js';
 import { PainelNotificacoes, Sino, direitaPainelCelular, estadoPainel, ligarFechamento, moverFoco, rotuloSino, type ItemNotificacao } from './Sino.js';
 import { RodapeLegal } from './RodapeLegal.js';
 import { linkExterno } from './linkExterno.js';
+import { aliasCores, cores } from './tokens.js';
+
+const luz = (hex: string): number => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+};
+const contraste = (a: string, b: string): number => {
+  const [x, y] = [luz(a), luz(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+const misturar = (fg: string, bg: string, alfa: number): string => {
+  const hex = [1, 3, 5].map((i) => {
+    const f = parseInt(fg.slice(i, i + 2), 16);
+    const b = parseInt(bg.slice(i, i + 2), 16);
+    return Math.round(f * alfa + b * (1 - alfa)).toString(16).padStart(2, '0');
+  });
+  return `#${hex.join('')}`;
+};
 
 const item = (id: string, extra: Partial<ItemNotificacao> = {}): ItemNotificacao => ({ id, tipo: 'aviso', titulo: `Título ${id}`, texto: `Texto ${id}`, link: null, publicado_em: '2026-11-30T12:00:00Z', lida: false, quando: 'há 2 h', ...extra });
 const nada = () => {};
@@ -132,24 +150,31 @@ describe('Foco, Esc e clique fora', () => {
   });
 });
 
-describe('RodapeLegal (T-0153)', () => {
-  const rodape = (p: Partial<Parameters<typeof RodapeLegal>[0]> = {}) => renderToStaticMarkup(<RodapeLegal urlTermos="https://macuxi.com.br/termos" urlPrivacidade="/privacidade" ano={2026} produto="Macuxi ERP" versao="0.3.38" {...p} />);
-  it('landmark único e os 4 itens, na ordem', () => {
+describe('RodapeLegal (T-0153, RODAPE aprovado)', () => {
+  const rodape = (p: Partial<Parameters<typeof RodapeLegal>[0]> = {}) => renderToStaticMarkup(<RodapeLegal urlTermos="https://macuxi.com.br/termos" urlPrivacidade="/privacidade" ano={2026} produto="Macuxi ERP" versao="0.3.46" {...p} />);
+  it('landmark único e os 4 itens na ordem, sem repetir "Macuxi" quando o produto já traz o nome', () => {
     const h = rodape();
     expect(h).toMatch(/^<footer role="contentinfo"/);
     const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-    expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 Macuxi · Macuxi ERP v0.3.38');
+    expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 · Macuxi ERP v0.3.46');
+  });
+  it('mantém "© <ano> Macuxi" quando o produto não contém "Macuxi"', () => {
+    const h = rodape({ produto: 'Portal Parceiro', versao: '1.0.0' });
+    const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 Macuxi · Portal Parceiro v1.0.0');
   });
   it('links corretos; externo em nova aba com rel=noopener, interno não', () => {
     const h = rodape();
     expect(h).toMatch(/href="https:\/\/macuxi\.com\.br\/termos" target="_blank" rel="noopener"/);
     expect(h).toMatch(/<a class="mx-rodape-link" href="\/privacidade">/);
   });
-  it('sem versão mostra só o produto, nunca "v" solto (Y5)', () => {
-    for (const versao of [undefined, '']) {
+  it('sem versão mostra só o produto, nunca "v" solto (Y5); com "v" na entrada não duplica', () => {
+    for (const versao of [undefined, '', '   ']) {
       const texto = rodape({ versao }).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-      expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 Macuxi · Macuxi ERP');
+      expect(texto).toBe('Termos de uso · Política de privacidade · © 2026 · Macuxi ERP');
     }
+    const comV = rodape({ versao: 'v0.3.46' }).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(comV).toBe('Termos de uso · Política de privacidade · © 2026 · Macuxi ERP v0.3.46');
   });
   it('renderiza no servidor: não importa arquivo "use client" (500 com URLs legais)', () => {
     for (const arq of ['RodapeLegal.tsx', 'linkExterno.ts']) {
@@ -166,21 +191,21 @@ describe('RodapeLegal (T-0153)', () => {
   it('só termos: sem separador interno nem link de privacidade', () => {
     const h = rodape({ urlPrivacidade: undefined });
     const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-    expect(texto).toBe('Termos de uso · © 2026 Macuxi · Macuxi ERP v0.3.38');
+    expect(texto).toBe('Termos de uso · © 2026 · Macuxi ERP v0.3.46');
     expect(h).not.toMatch(/mx-rodape-sep-link/);
     expect(h).not.toMatch(/rivacidade/);
   });
   it('só privacidade (termos vazio conta como ausente)', () => {
     const h = rodape({ urlTermos: '' });
     const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-    expect(texto).toBe('Política de privacidade · © 2026 Macuxi · Macuxi ERP v0.3.38');
+    expect(texto).toBe('Política de privacidade · © 2026 · Macuxi ERP v0.3.46');
     expect(h).not.toMatch(/mx-rodape-sep-link/);
     expect(h).not.toMatch(/Termos/);
   });
   it('nenhum: só © e produto, sem link nem separador sobrando', () => {
     const h = rodape({ urlTermos: undefined, urlPrivacidade: '' });
     const texto = h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-    expect(texto).toBe('© 2026 Macuxi · Macuxi ERP v0.3.38');
+    expect(texto).toBe('© 2026 · Macuxi ERP v0.3.46');
     expect(h).not.toMatch(/<a /);
     expect(h).not.toMatch(/mx-rodape-links|mx-rodape-sep-grupo|mx-rodape-sep-link/);
     expect(h.match(/ · /g)?.length).toBe(1);
@@ -242,6 +267,28 @@ describe('CSS e pacote', () => {
   });
   it('ícone do item com 16 px', () => {
     expect(renderToStaticMarkup(<PainelNotificacoes itens={[item('a')]} hrefVerTodas="/n" />)).toMatch(/<svg[^>]*width="16" height="16"/);
+  });
+  it('rodapé em Azul noite (#1E3350), claroNaFaixa (#C9CED5), links brancos, foco escuro e contraste WCAG >= 4,5:1', () => {
+    const rod = css.match(/\.mx-rodape \{[^}]*\}/)![0];
+    expect(rod).toMatch(/width: 100%;/);
+    expect(rod).toMatch(/box-sizing: border-box;/);
+    expect(rod).toMatch(/background: var\(--mx-cor-azul-noite\);/);
+    expect(rod).toMatch(/color: var\(--mx-cor-claro-na-faixa\);/);
+    expect(rod).toMatch(/padding-bottom: max\(12px, env\(safe-area-inset-bottom\)\);/);
+    const link = css.match(/\.mx-rodape-link \{[^}]*\}/)![0];
+    expect(link).toMatch(/color: var\(--mx-cor-branco\);/);
+    expect(link).toMatch(/text-decoration: underline;/);
+    const hover = css.match(/\.mx-rodape-link:hover \{[^}]*\}/)![0];
+    expect(hover).toMatch(/color: var\(--mx-cor-branco\);/);
+    expect(hover).toMatch(/opacity: 0\.9;/);
+    const foco = css.match(/\.mx-rodape-link:focus-visible \{[^}]*\}/)![0];
+    expect(foco).toMatch(/outline: 2px solid var\(--mx-cor-branco\);/);
+    expect(foco).toMatch(/outline-offset: 2px;/);
+    const claroHex = cores[aliasCores.claroNaFaixa];
+    expect(claroHex).toBe('#C9CED5');
+    expect(contraste(claroHex, cores.azulNoite)).toBeGreaterThanOrEqual(8);
+    expect(contraste(cores.branco, cores.azulNoite)).toBeGreaterThanOrEqual(12.7);
+    expect(contraste(misturar(cores.branco, cores.azulNoite, 0.9), cores.azulNoite)).toBeGreaterThanOrEqual(4.5);
   });
   it('sem cor literal nas regras novas', () => {
     expect(css.slice(css.indexOf('.mx-sino-caixa'))).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);

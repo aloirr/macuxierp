@@ -38,6 +38,7 @@ describe('tokens da marca', () => {
       linhaSuave: 'nevoa',
       graficoSerieCinza: 'textoSecundario',
       rotuloDestaque: 'azulNoite',
+      claroNaFaixa: 'bordaCinza',
     });
   });
   it('bordaCampo (#232): borda de componente com token próprio; bordaCinza não muda', () => {

@@ -54,6 +54,8 @@ export const aliasCores = {
   graficoSerieCinza: 'textoSecundario',
   /** Rótulo de dado, cabeçalho de tabela e título de bloco (regra das telas horizontais, R-20261127-110345; docs/design/telas-horizontais.md). */
   rotuloDestaque: 'azulNoite',
+  /** Texto claro, metadados e separadores sobre faixa escura (`azulNoite`, `grafite`): #C9CED5 (contraste 8,07:1 sobre `azulNoite`). */
+  claroNaFaixa: 'bordaCinza',
 } as const satisfies Record<string, Cor>;
 
 export const fontes = {
