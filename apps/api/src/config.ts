@@ -3,7 +3,7 @@
  * banco usa as variáveis do libpq (`PGHOST`, `PGPORT`, `PGUSER=macuxierp_app`, `PGPASSWORD`, `PGDATABASE`).
  */
 import { lerChaveA1 } from '@macuxierp/core/api';
-import { chaveIntegracaoDoAmbiente, PADRAO_HEX_32 } from '@macuxierp/platform-sdk';
+import { chaveIntegracaoDoAmbiente, lerChaveMestra, PADRAO_HEX_32, planosLigados } from '@macuxierp/platform-sdk';
 import { lerPepperEntrada } from './entrada/autenticacao';
 import { z } from 'zod';
 import type { ConfigEmail } from './email/porta';
@@ -23,6 +23,8 @@ const Ambiente = z.object({
   MACUXIERP_CHAVE_A1: z.string({ required_error: 'obrigatória' }),
   /** Prova do BFF da apps/web (T-0050): 32 bytes em hex (`openssl rand -hex 32` no preparar-vm.sh). Vazia = ausente. */
   MACUXIERP_SEGREDO_BFF: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
+  /** Senha do papel `macuxierp_config` (T-0090, ADR 0012 §7-A): 64 hex; quando presente liga pool próprio e TOTP obrigatório. */
+  MACUXIERP_SENHA_CONFIG: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
 });
 
 /**
@@ -96,6 +98,12 @@ export interface ConfigApi {
   pepperEntrada: Buffer | null;
   /** `MACUXIERP_SEGREDO_BFF` (T-0050, ver `ipDoCliente`): ausente = `null`; presente e inválido derruba a partida. */
   segredoBff: string | null;
+  /** `MACUXIERP_SENHA_CONFIG` (T-0090, ADR 0012 §7-A): quando presente, liga o pool próprio `macuxierp_config` e o TOTP obrigatório. */
+  senhaConfig: string | null;
+  /** `MACUXIERP_CHAVE_TOTP` (T-0090, ADR 0012 §7-A): 32 bytes hex/base64; obrigatória quando `MACUXIERP_SENHA_CONFIG` está presente. */
+  chaveTotp: Buffer | null;
+  /** `MACUXIERP_PLANOS=1` (T-0054, ADR 0022 §7): bandeira de planos e travas de licença; padrão `false`. */
+  planosAtivos: boolean;
   /** E-mail transacional (T-0076, `MACUXI_EMAIL_TRANSPORTE` e `MACUXI_SMTP_*`); ver `lerConfigEmail` e `email/porta.ts`. */
   email: ConfigEmail;
   /** Avisos da partida (hoje só do e-mail): citam só nomes de variáveis, nunca valores; o `main.ts` os emite no log. */
@@ -114,6 +122,15 @@ export function lerConfigApi(env: NodeJS.ProcessEnv): ConfigApi {
     // A mensagem é fixa: nunca ecoa o valor recebido.
     throw new Error('configuração inválida: MACUXIERP_CHAVE_A1 (precisa de 32 bytes (hex ou base64))');
   }
+  const senhaConfig = e.MACUXIERP_SENHA_CONFIG ?? null;
+  const brutoTotp = vazioAusente(env.MACUXIERP_CHAVE_TOTP);
+  let chaveTotp: Buffer | null = null;
+  if (brutoTotp !== undefined) {
+    chaveTotp = lerChaveMestra('MACUXIERP_CHAVE_TOTP', brutoTotp);
+  } else if (senhaConfig !== null) {
+    // ADR 0012 §7-A §1: falha cedo com MACUXIERP_SENHA_CONFIG sem MACUXIERP_CHAVE_TOTP, citando só o nome da variável.
+    throw new Error('configuração inválida: MACUXIERP_CHAVE_TOTP (obrigatória quando MACUXIERP_SENHA_CONFIG está definida)');
+  }
   const email = lerConfigEmail(env);
   return {
     jwtSegredo: e.MACUXIERP_JWT_SEGREDO,
@@ -126,6 +143,9 @@ export function lerConfigApi(env: NodeJS.ProcessEnv): ConfigApi {
     chaveIntegracao: chaveIntegracaoDoAmbiente(env), // inválida: ErroCifra que cita só o nome da variável
     pepperEntrada: lerPepperEntrada(env),
     segredoBff: e.MACUXIERP_SEGREDO_BFF ?? null,
+    senhaConfig,
+    chaveTotp,
+    planosAtivos: planosLigados(env),
     email: email.email,
     avisos: email.avisos,
   };

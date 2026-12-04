@@ -336,7 +336,7 @@ export interface EntradaProducao {
    * `email` (T-0076): sem ele, ou `desligado`, o "Esqueci a senha" segue montado com o 202 neutro, sem gravar nem enviar
    * (a situação diz indisponível).
    */
-  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email'>>;
+  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email' | 'chaveTotp' | 'planosAtivos'>>;
   /** Pino da API para o log dos módulos (o `main.ts` cria; os testes passam um com destino em memória). */
   log?: LogPedido;
   /**
@@ -417,6 +417,10 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             segredoBff: e.config.segredoBff,
             // T-0165: o HMAC do e-mail na auditoria (subchave `auditoria-email`); ausente = troca de e-mail 503
             chaveIntegracao: e.chaveIntegracao ?? null,
+            // T-0090: chave de cifra do segredo TOTP
+            chaveTotp: e.config.chaveTotp ?? null,
+            // T-0054: bandeira MACUXIERP_PLANOS
+            planosAtivos: e.config.planosAtivos,
           },
         } : {}),
   };

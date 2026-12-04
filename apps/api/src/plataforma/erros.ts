@@ -159,6 +159,62 @@ export function erroDaPlataforma(e: unknown): unknown {
       if (emailEmUso(e)) return erros.emailEmUso();
       if ((e as { constraint?: unknown }).constraint === INDICE_EMAIL_EQUIPE) return erroEmailEquipe();
       return erros.conflito('Conflito com um registro existente');
+    case '22023': {
+      const hint = (e as { hint?: unknown }).hint;
+      const detalheBruto = (e as { detail?: unknown }).detail;
+      let detalheJson: unknown;
+      if (typeof detalheBruto === 'string') {
+        try {
+          detalheJson = JSON.parse(detalheBruto);
+        } catch {
+          detalheJson = undefined;
+        }
+      }
+      if (hint === 'LICENCAS_ESGOTADAS') {
+        const d = (detalheJson ?? {}) as { item?: 'usuarios' | 'filiais_emissoras'; contratado?: number; em_uso?: number };
+        const rotulo = d.item === 'filiais_emissoras' ? 'filial emissora' : 'usuário';
+        return new ErroApi(
+          422,
+          'LICENCAS_ESGOTADAS',
+          `O plano da empresa não tem mais licenças de ${rotulo}. Fale com a Macuxi para ampliar.`,
+          undefined,
+          typeof d.contratado === 'number' && typeof d.em_uso === 'number'
+            ? { item: d.item ?? 'usuarios', contratado: d.contratado, em_uso: d.em_uso }
+            : undefined,
+        );
+      }
+      if (hint === 'TESTE_VENCIDO') {
+        return new ErroApi(422, 'TESTE_VENCIDO', 'O período de teste terminou. Fale com a Macuxi para continuar cadastrando.');
+      }
+      if (hint === 'PLANO_ABAIXO_DO_USO') {
+        return new ErroApi(
+          422,
+          'PLANO_ABAIXO_DO_USO',
+          'O plano escolhido não comporta o uso atual da empresa.',
+          undefined,
+          Array.isArray(detalheJson) ? { itens: detalheJson } : undefined,
+        );
+      }
+      if (hint === 'PLANO_INATIVO') {
+        return new ErroApi(422, 'PLANO_INATIVO', 'O plano escolhido não está mais ativo.');
+      }
+      if (hint === 'ADICIONAL_NAO_VENDIDO') {
+        return new ErroApi(422, 'ADICIONAL_NAO_VENDIDO', 'O adicional informado não está disponível neste plano.');
+      }
+      if (hint === 'ADICIONAL_NAO_CONTRATADO') {
+        return new ErroApi(422, 'ADICIONAL_NAO_CONTRATADO', 'A integração com o Macuxi FDV não está no plano desta empresa.');
+      }
+      if (hint === 'CODIGO_REUSADO') {
+        return new ErroApi(401, 'NAO_AUTENTICADO', 'Código inválido.');
+      }
+      if (hint === 'TOTP_JA_ATIVO') {
+        return new ErroApi(409, 'TOTP_JA_ATIVO', 'O autenticador já está ativo nesta conta.');
+      }
+      if (hint === 'SEGREDO_PENDENTE_AUSENTE') {
+        return new ErroApi(422, 'SEGREDO_PENDENTE_AUSENTE', 'Inicie o cadastro do autenticador antes de ativar.');
+      }
+      return new ErroApi(422, 'REGRA_PLATAFORMA', 'Pedido recusado pelas regras da plataforma');
+    }
     // check_violation: slug reservado, fuso, situação, motivo, módulos, core desligado, senha que mudou (0033); na 0038,
     // cadastro fora da F2 ou repetido, limite fora de 1 a 5.000, chave cifrada ausente e evento de carga inicial fora do
     // formato (empresa fora de `ativo` e módulo desligado saem como MXI04 desde a 0039).

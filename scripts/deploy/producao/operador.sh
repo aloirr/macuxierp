@@ -240,9 +240,9 @@ superadmin() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --confirmar) CONFIRMAR=1; shift; continue ;;
-      --desativar | --reativar | --destravar | --redefinir-senha | --listar)
+      --desativar | --reativar | --destravar | --redefinir-senha | --zerar-totp | --listar)
         [ "$COMANDO" = superadmin ] || uso "$1 só no comando superadmin"
-        [ -z "$ACAO" ] || uso "uma ação por vez: --desativar, --reativar, --destravar, --redefinir-senha ou --listar"
+        [ -z "$ACAO" ] || uso "uma ação por vez: --desativar, --reativar, --destravar, --redefinir-senha, --zerar-totp ou --listar"
         ACAO="${1#--}"; shift; continue ;;
       --nome) [ "$COMANDO" = criar-superadmin ] || uso "--nome só no criar-superadmin"; [ $# -ge 2 ] || uso "$1 exige um valor" ;;
       --email | --operador) [ $# -ge 2 ] || uso "$1 exige um valor" ;;
@@ -255,7 +255,7 @@ superadmin() {
     esac
     shift 2
   done
-  [ -n "$ACAO" ] || uso "superadmin exige uma ação: --desativar, --reativar, --destravar, --redefinir-senha ou --listar"
+  [ -n "$ACAO" ] || uso "superadmin exige uma ação: --desativar, --reativar, --destravar, --redefinir-senha, --zerar-totp ou --listar"
   if [ "$ACAO" = listar ]; then
     [ -z "$EMAIL" ] || uso "--listar não leva --email (lista todos, com o e-mail mascarado)"
     [ "$CONFIRMAR" = 0 ] || uso "--listar não leva --confirmar"

@@ -32,8 +32,10 @@ import {
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_ENTRAR_PELO_BKO,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
+  CAMINHOS_TOTP_PLATAFORMA,
   chaveDoPedido,
   COOKIE_CONFIG,
+  decidirProximoPassoPlataforma,
   EmpresaAtivaPlataformaEntrada,
   EntrarPlataformaEntrada,
   ErroApi,
@@ -43,8 +45,10 @@ import {
   EquipeMacuxi,
   EuPlataforma,
   permissoesDoPerfilPlataforma,
+  SegundoFatorEntrada,
   separarSenhaConfirmacao,
   erroSenhaConfirmacaoNaoConfere,
+  TotpAtivarEntrada,
   usuarioEquipeDaLinha,
   veEmailDaEquipe,
   vePerfilDaEquipe,
@@ -107,6 +111,10 @@ export interface DependenciasPlataformaApi {
    * `auditoria-email`); ausente = a troca de e-mail responde 503. Nunca vai a log.
    */
   chaveIntegracao?: Buffer | null;
+  /** T-0090: `MACUXIERP_CHAVE_TOTP` (32 bytes); ausente = rotas de TOTP respondem 503. Nunca vai a log. */
+  chaveTotp?: Buffer | null;
+  /** T-0054: bandeira `MACUXIERP_PLANOS=1`; exposta no `/auth/eu` para a web mostrar/esconder o bloco Plano. */
+  planosAtivos?: boolean;
   /** T-0165: limites do envio da senha temporária (RN-CORE-57). Padrão: um par por processo. */
   limitesEnvioTemporaria?: LimitesEnvioTemporaria;
 }
@@ -156,7 +164,12 @@ export function responderLoginPlataforma(reply: FastifyReply, r: LoginPlataforma
   return reply
     .setCookie(COOKIE_CONFIG, r.token, opcoesCookieSessao(PREFIXO_PLATAFORMA, cookieSeguro, r.expira_em))
     .header('cache-control', 'no-store')
-    .send({ expira_em: r.expira_em.toISOString(), ...extra, ...(r.desbloqueou ? { desbloqueou: true } : {}) });
+    .send({
+      expira_em: r.expira_em.toISOString(),
+      ...extra,
+      ...(r.desbloqueou ? { desbloqueou: true } : {}),
+      ...(r.proximo_passo ? { proximo_passo: r.proximo_passo } : {}),
+    });
 }
 
 /** Monta `/v1/plataforma/*` e devolve o serviço do superadmin (a tela única do `/v1/auth/login` e do esqueci usa o mesmo). */
@@ -220,6 +233,54 @@ export function montarPlataforma(
     }),
   );
 
+  // T-0090 (ADR 0012 §7-A §3): cadastro, ativação e verificação do segundo fator TOTP / recuperação.
+  const exigirChaveTotp = (): Buffer => {
+    if (!d.chaveTotp) throw new ErroApi(503, 'TOTP_INDISPONIVEL', 'Autenticador temporariamente indisponível.');
+    return d.chaveTotp;
+  };
+
+  app.post(`${PREFIXO_PLATAFORMA}${CAMINHOS_TOTP_PLATAFORMA.cadastrar}`, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const r = await c.servico.cadastrarTotp(s, exigirChaveTotp());
+      return reply.header('cache-control', 'no-store').send(r);
+    }),
+  );
+
+  app.post(`${PREFIXO_PLATAFORMA}${CAMINHOS_TOTP_PLATAFORMA.ativar}`, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const { codigo } = TotpAtivarEntrada.parse(req.body);
+      const r = await c.servico.ativarTotp(s, exigirChaveTotp(), codigo);
+      return reply.header('cache-control', 'no-store').send(r);
+    }),
+  );
+
+  app.post(`${PREFIXO_PLATAFORMA}${CAMINHOS_TOTP_PLATAFORMA.segundoFator}`, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const ip = ipDoCliente(req, d.segredoBff);
+      const agoraMs = o.relogio.agora().getTime();
+      const porIp = limite.excedido(ip, agoraMs);
+      if (!porIp.permitido) throw erroMuitasTentativas(porIp.retry_after_s);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const { codigo } = SegundoFatorEntrada.parse(req.body);
+      const r = await c.servico.verificarSegundoFator(s, exigirChaveTotp(), codigo).catch((e: unknown) => {
+        if (e instanceof ErroApi && (e.status === 401 || e.status === 423)) limite.registrar(ip, agoraMs);
+        throw e;
+      });
+      return reply.header('cache-control', 'no-store').send(r);
+    }),
+  );
+
   app.get(`${PREFIXO_PLATAFORMA}/auth/eu`, async (req, reply) =>
     traduzido(async () => {
       const s = await sessaoDoPedido(req, reply, c);
@@ -231,10 +292,13 @@ export function montarPlataforma(
         return null;
       });
       const lido = EmailUsuario.safeParse(email);
-      const contexto = await c.servico.contextoEmpresas(s).catch((e: unknown) => {
-        req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'contexto de empresas do superadmin: leitura falhou; campo omitido');
-        return null;
-      });
+      const contexto = s.segundo_fator_pendente
+        ? null
+        : await c.servico.contextoEmpresas(s).catch((e: unknown) => {
+            req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'contexto de empresas do superadmin: leitura falhou; campo omitido');
+            return null;
+          });
+      const proximo_passo = decidirProximoPassoPlataforma(s);
       // T-0140-B: o perfil vigente (lido do banco com a sessão, a cada pedido) e as permissões de navegação dele.
       const eu: EuPlataforma = {
         superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}), perfil: s.perfil },
@@ -244,6 +308,10 @@ export function montarPlataforma(
         ...(s.motivo_troca ? { motivo_troca: s.motivo_troca } : {}),
         sessao_expira_em: s.expira_em.toISOString(),
         ...(contexto ? { empresa_ativa: contexto.empresa_ativa, empresas: contexto.empresas } : {}),
+        ...(s.segundo_fator_pendente ? { segundo_fator_pendente: true } : {}),
+        ...(s.totp_ativo ? { totp_ativo: true } : {}),
+        ...(proximo_passo ? { proximo_passo } : {}),
+        ...(d.planosAtivos ? { planos_ativos: true } : {}),
       };
       return reply.header('cache-control', 'no-store').send(EuPlataforma.parse(eu));
     }),
@@ -253,7 +321,7 @@ export function montarPlataforma(
     traduzido(async () => {
       exigirCsrf(req);
       const s = await sessaoDoPedido(req, reply, c);
-      if (!s) throw erros.naoAutenticado();
+      if (!s || s.segundo_fator_pendente) throw erros.naoAutenticado();
       if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
       const { empresa_id } = EmpresaAtivaPlataformaEntrada.parse(req.body);
       const atualizado = await c.servico.definirEmpresaAtiva(s, empresa_id);
@@ -267,7 +335,7 @@ export function montarPlataforma(
     traduzido(async () => {
       req.log = reply.log = req.log.child({ modulo: 'plataforma' });
       const lida = await sessaoDoPedido(req, reply, c);
-      if (!lida) throw erros.naoAutenticado();
+      if (!lida || lida.segundo_fator_pendente) throw erros.naoAutenticado();
       if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
       const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
       const corpo = await d.banco.comPlataforma(sessao, (tx) => listarProgramasPlataforma(tx));
@@ -283,7 +351,7 @@ export function montarPlataforma(
     traduzido(async () => {
       req.log = reply.log = req.log.child({ modulo: 'plataforma' });
       const lida = await sessaoDoPedido(req, reply, c);
-      if (!lida) throw erros.naoAutenticado();
+      if (!lida || lida.segundo_fator_pendente) throw erros.naoAutenticado();
       if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
       const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
       // Matriz da T-0140-B: `plataforma.equipe.ver` (os dois perfis); ambos veem o e-mail e só o superadmin vê o perfil
@@ -346,6 +414,8 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
   exigirCsrf(req);
   const lida = await sessaoDoPedido(req, reply, c);
   if (lida?.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
+  // T-0090 (ADR 0012 §7-A): sessão da classe "fator" não acessa nenhuma rota de negócio (401).
+  if (lida?.segundo_fator_pendente) throw erros.naoAutenticado();
   // T-0140-B: o perfil vigente (lido com a sessão, neste pedido) autoriza a ação antes do arquivo, do corpo, da
   // Idempotency-Key e de qualquer transação; a função SQL revalida (MXS13).
   if (lida) exigirAcaoPlataforma(lida, rota);

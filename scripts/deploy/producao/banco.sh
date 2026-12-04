@@ -95,6 +95,9 @@ const papeis = [
   ['macuxierp_worker', 'MACUXIERP_SENHA_WORKER'],
   ['macuxierp_leitura', 'MACUXIERP_SENHA_LEITURA'],
 ];
+if ((process.env.MACUXIERP_SENHA_CONFIG ?? '').trim() !== '') {
+  papeis.push(['macuxierp_config', 'MACUXIERP_SENHA_CONFIG']);
+}
 const psql = (args, opcoes) => spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', ...args],
   { encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], ...opcoes });
 const iteracoes = 4096;
@@ -102,7 +105,7 @@ let sql = '';
 for (const [papel, nome] of papeis) {
   const senha = process.env[nome] ?? '';
   if (!/^[0-9a-f]{64}$/.test(senha)) {
-    console.error(`[papeis] ${nome} ausente ou fora do formato (64 hex, gerado pelo preparar-vm.sh)`);
+    console.error(`[papeis] ${nome} ausente ou fora do formato (64 hex)`);
     process.exit(1);
   }
   const sal = randomBytes(16);
@@ -121,11 +124,11 @@ for (const [papel, nome] of papeis) {
   const env = { ...process.env, PGUSER: papel, PGPASSWORD: process.env[nome] };
   const e = psql(['-At', '-c', 'select current_user'], { env });
   if (e.status !== 0 || e.stdout.trim() !== papel) {
-    console.error(`[papeis] ${papel} não entrou com a senha do gerados.env`);
+    console.error(`[papeis] ${papel} não entrou com a senha configurada`);
     process.exit(1);
   }
 }
-console.log('[papeis] senhas aplicadas (verificador SCRAM) e login conferido: macuxierp_app, macuxierp_worker, macuxierp_leitura');
+console.log(`[papeis] senhas aplicadas (verificador SCRAM) e login conferido: ${papeis.map(([p]) => p).join(', ')}`);
 JS
 )"
 printf '%s\n' "$SENHAS_JS" | dcf run --rm --no-deps -T papeis node --input-type=module - \

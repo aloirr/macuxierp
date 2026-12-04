@@ -93,6 +93,11 @@ services:
       MACUXIERP_SEGREDO_BFF: ${MACUXIERP_SEGREDO_BFF:?gerados.env sem MACUXIERP_SEGREDO_BFF (preparar-vm.sh)}
       # pepper da /entrada/v1 (ADR 0014, emenda de 26/11)
       MACUXIERP_PEPPER_ENTRADA: ${MACUXIERP_PEPPER_ENTRADA:?gerados.env sem MACUXIERP_PEPPER_ENTRADA (preparar-vm.sh)}
+      # T-0090 (ADR 0012 §7-A): senha do papel macuxierp_config (só o operador cria) e chave do segredo TOTP (só na api)
+      MACUXIERP_SENHA_CONFIG: ${MACUXIERP_SENHA_CONFIG:-}
+      MACUXIERP_CHAVE_TOTP: ${MACUXIERP_CHAVE_TOTP:-}
+      # T-0054 (ADR 0022 §7): bandeira de planos e travas de licença (padrão desligado)
+      MACUXIERP_PLANOS: ${MACUXIERP_PLANOS:-0}
       MACUXIERP_HOST: 0.0.0.0
       MACUXIERP_PORTA: '8100'
       MACUXIERP_COOKIE_SEGURO: '1'
@@ -215,6 +220,7 @@ services:
       MACUXIERP_SENHA_APP: ${MACUXIERP_SENHA_APP:?gerados.env sem MACUXIERP_SENHA_APP (preparar-vm.sh)}
       MACUXIERP_SENHA_WORKER: ${MACUXIERP_SENHA_WORKER:?gerados.env sem MACUXIERP_SENHA_WORKER (preparar-vm.sh)}
       MACUXIERP_SENHA_LEITURA: ${MACUXIERP_SENHA_LEITURA:?gerados.env sem MACUXIERP_SENHA_LEITURA (preparar-vm.sh)}
+      MACUXIERP_SENHA_CONFIG: ${MACUXIERP_SENHA_CONFIG:-}
 
 networks:
   # rede própria do projeto (macuxierp_padrao), com saída para o DBaaS e o S3
