@@ -32,8 +32,8 @@ describe('ListaProgramas (REP aprovado)', () => {
     expect(html).toContain('Repositórios de programas');
     expect(html).toContain('Simulador Macuxi (Thathyany)');
     expect(html).toContain('v1.0.7');
-    expect(html).toContain('Baixar');
-    expect(html).toContain('MacuxiSimulador-python.zip');
+    expect(html).toContain('>Baixar</button>');
+    expect(html).toContain('mx-acoes-alvo');
     expect(html).toContain('+ Novo');
     expect(html).toContain('Ações');
   });

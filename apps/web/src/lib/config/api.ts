@@ -205,11 +205,13 @@ export async function criarPrograma(token: string, corpo: CriarProgramaRepositor
 }
 
 export async function editarPrograma(token: string, id: string, corpo: EditarProgramaRepositorioEntrada, chave: string): Promise<ProgramaRepositorio> {
-  return validado(await chamar('PUT', CAMINHOS_PROGRAMAS_PLATAFORMA.deId(idEmpresa(id)), { token, corpo, chave }), ProgramaRepositorio);
+  const caminho = CAMINHOS_PROGRAMAS_PLATAFORMA.item.replace(':id', encodeURIComponent(idEmpresa(id)));
+  return validado(await chamar('PUT', caminho, { token, corpo, chave }), ProgramaRepositorio);
 }
 
 export async function excluirPrograma(token: string, id: string): Promise<void> {
-  const r = await chamar('DELETE', CAMINHOS_PROGRAMAS_PLATAFORMA.deId(idEmpresa(id)), { token });
+  const caminho = CAMINHOS_PROGRAMAS_PLATAFORMA.item.replace(':id', encodeURIComponent(idEmpresa(id)));
+  const r = await chamar('DELETE', caminho, { token });
   if (!r.ok) await recusar(r);
 }
 
