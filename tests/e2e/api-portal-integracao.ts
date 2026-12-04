@@ -35,7 +35,7 @@ await subirApiE2e({
     ligacoes: `${PREFIXO_PLATAFORMA}${C.ligacoes.replace(':id', tenant)}`,
     // RD-2834: o número de linhas da tabela Cadastros vem do SDK (`ENTIDADES_ENVIO_FDV`), nunca escrito à mão no roteiro.
     entidadesEnvioFdv: [...ENTIDADES_ENVIO_FDV],
-    portal: { prefixo: PREFIXO_PLATAFORMA, cookie: COOKIE_CONFIG, csrf: CABECALHO_CSRF_CONFIG, ler: `${PREFIXO_PLATAFORMA}${C.ler.replace(':id', tenant)}`, cargaCompleta: `${PREFIXO_PLATAFORMA}${C.cargaCompleta}` },
+    portal: { prefixo: PREFIXO_PLATAFORMA, cookie: COOKIE_CONFIG, csrf: CABECALHO_CSRF_CONFIG, ler: `${PREFIXO_PLATAFORMA}${C.ler.replace(':id', tenant)}`, credencial: `${PREFIXO_PLATAFORMA}${C.credencial.replace(':id', tenant)}`, cargaCompleta: `${PREFIXO_PLATAFORMA}${C.cargaCompleta}` },
   }),
 });
 
