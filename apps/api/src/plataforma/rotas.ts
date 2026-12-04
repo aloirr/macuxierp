@@ -77,6 +77,7 @@ import { lerMultipart } from '../multipart';
 import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, type LimitesEnvioTemporaria } from './contas';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
+import { pluginProgramasPlataforma } from './programas';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
@@ -295,7 +296,7 @@ export function montarPlataforma(
 
   const vistas = new Set<string>();
   // A gestão da equipe (T-0140-B) é da apps/api, como a lista: o superadmin não é dado de módulo (ADR 0012 §1).
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma()]) {
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma()]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
