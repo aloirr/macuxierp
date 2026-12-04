@@ -8,6 +8,15 @@ import { cargaCompletaFdvAcao as cargaCompletaBruta, configurarFdvAcao as config
 import { criarEquipeAcao as criarEquipeBruta, editarEquipeAcao as editarEquipeBruta, enviarSenhaTemporariaAcao as enviarSenhaTemporariaBruta, situacaoEquipeAcao as situacaoEquipeBruta } from '@/app/plataforma/(portal)/acesso/acoes';
 import { editarPerfilAcao as editarPerfilBruta } from '@/app/plataforma/(portal)/perfis/acoes';
 import { trocarSenhaAcao as trocarSenhaConfigBruta } from '@/app/plataforma/senha/acoes';
+import {
+  ativarTotpAcao as ativarTotpBruta,
+  confirmarSegundoFatorAcao as confirmarSegundoFatorBruta,
+  iniciarCadastroTotpAcao as iniciarCadastroTotpBruta,
+} from '@/app/plataforma/segundo-fator/acoes';
+import {
+  marcarIsencaoLicencaAcao as marcarIsencaoLicencaBruta,
+  trocarPlanoAcao as trocarPlanoBruta,
+} from '@/app/plataforma/(portal)/empresas/acoes-planos';
 import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-config';
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
 import { lerLogFdv as lerLogFdvBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv';
@@ -125,3 +134,9 @@ export const rotacionarSegredoWebhookApiRestAcao = comVersao(() => rotacionarSeg
 export const testarWebhookApiRestAcao = comVersao(() => testarWebhookApiRestBruta);
 export const listarDlqWebhookApiRestAcao = comVersao(() => listarDlqWebhookApiRestBruta);
 export const reprocessarDlqWebhookApiRestAcao = comVersao(() => reprocessarDlqWebhookApiRestBruta);
+
+export const iniciarCadastroTotpAcao = comVersao(() => iniciarCadastroTotpBruta);
+export const ativarTotpAcao = comVersao(() => ativarTotpBruta);
+export const confirmarSegundoFatorAcao = comVersao(() => confirmarSegundoFatorBruta);
+export const trocarPlanoAcao = comVersao(() => trocarPlanoBruta);
+export const marcarIsencaoLicencaAcao = comVersao(() => marcarIsencaoLicencaBruta);

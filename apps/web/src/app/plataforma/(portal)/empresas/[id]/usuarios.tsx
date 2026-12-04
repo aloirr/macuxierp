@@ -1,11 +1,11 @@
 'use client';
 import { type AcaoUsuario, type FilialConfig, type UsuarioConfig } from '@macuxierp/core/contracts';
 import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO, AVISO_USUARIO_CRIADO_COM_EMAIL } from '@/lib/usuarios-textos';
-import { PERFIS } from '@macuxierp/platform-sdk';
+import { PERFIS, type IsencaoLicenca } from '@macuxierp/platform-sdk';
 import { Chip, Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
-import { criarUsuarioAcao, editarUsuarioAcao, enviarSenhaTemporariaUsuarioAcao, excluirUsuarioAcao, inativarUsuarioAcao, reativarUsuarioAcao, redefinirSenhaUsuarioAcao } from '@/lib/acoes-cliente';
+import { criarUsuarioAcao, editarUsuarioAcao, enviarSenhaTemporariaUsuarioAcao, excluirUsuarioAcao, inativarUsuarioAcao, marcarIsencaoLicencaAcao, reativarUsuarioAcao, redefinirSenhaUsuarioAcao } from '@/lib/acoes-cliente';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { alternarFilial, etiquetaUltimoAdmin, filiaisIniciais, filtrarUsuarios, itensDoMenuUsuario, podeEnviarSenha, montarEnvioUsuario, rotuloPerfil, seloDoUsuario, textoUltimoAcesso } from '@/lib/config/usuarios';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
@@ -29,7 +29,13 @@ const TEXTOS_CONFIRMACAO: Readonly<Record<Confirmacao['acao'], { titulo: (n: str
   excluir: { titulo: (n) => `Excluir ${n}?`, aviso: AVISO_USUARIO.excluir, botao: 'Excluir', fechar: 'Manter usuário', sucesso: 'Usuário excluído.', destrutivo: true },
 };
 
-export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel = true }: { empresaId: string; itens: UsuarioConfig[] | null; filiais?: FilialConfig[] | null; fuso: string; editavel?: boolean }) {
+const ROTULO_ISENCAO: Readonly<Record<IsencaoLicenca, string>> = {
+  equipe_macuxi: 'Isento · Equipe Macuxi',
+  servico_integracao: 'Isento · Integração',
+  implantacao: 'Isento · Implantação (60 d)',
+};
+
+export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel = true, planosAtivos = false }: { empresaId: string; itens: UsuarioConfig[] | null; filiais?: FilialConfig[] | null; fuso: string; editavel?: boolean; planosAtivos?: boolean }) {
   const router = useRouter();
   const [busca, setBusca] = useState('');
   const [formulario, setFormulario] = useState<Formulario | null>(null);
@@ -90,6 +96,7 @@ export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel
         <>
           {rotuloPerfil(u.perfil)}
           {etiquetaUltimoAdmin(u) && <span className="etiqueta-ultimo-admin">{etiquetaUltimoAdmin(u)}</span>}
+          {planosAtivos && u.isencao_licenca && <span className="etiqueta-ultimo-admin">{ROTULO_ISENCAO[u.isencao_licenca]}</span>}
         </>
       ),
     },
@@ -122,6 +129,7 @@ export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel
             filiais={filiais}
             formulario={formulario}
             primeiro={semAdmin && formulario.tipo === 'criar'}
+            planosAtivos={planosAtivos}
             chaves={chaves.current}
             aoFechar={() => setFormulario(null)}
             aoSalvar={(sucesso) => {
@@ -154,11 +162,12 @@ export function MenuDoUsuario({ usuario, desabilitado = false, aoAcionar, aberto
   return acoes.length > 0 ? <MenuAcoes rotuloLinha={usuario.nome} acoes={acoes} abertoInicial={abertoInicial} /> : null;
 }
 
-export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, chaves, aoFechar, aoSalvar, aoEnviarSenha }: {
+export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, planosAtivos = false, chaves, aoFechar, aoSalvar, aoEnviarSenha }: {
   empresaId: string;
   filiais: FilialConfig[] | null;
   formulario: Formulario;
   primeiro: boolean;
+  planosAtivos?: boolean;
   chaves: ChavesIdempotencia;
   aoFechar: () => void;
   aoSalvar: (sucesso: string) => void;
@@ -170,6 +179,7 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, ch
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [perfil, setPerfil] = useState<string>(edicao?.perfil ?? (primeiro ? 'administrador' : 'leitura'));
+  const [isencao, setIsencao] = useState<IsencaoLicenca | ''>(() => edicao?.isencao_licenca ?? '');
   const [marcadas, setMarcadas] = useState<string[]>(() => filiaisIniciais(filiais ?? [], edicao ? edicao.filial_ids : null));
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [erro, setErro] = useState('');
@@ -183,12 +193,23 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, ch
       if (envio.tipo === 'editar' && envio.corpo.email !== undefined && senha === '') return setCampos({ senha_confirmacao: 'Informe sua senha para trocar o e-mail.' });
       if (envio.tipo === 'recusado') return setCampos(envio.campos);
       if (envio.tipo === 'editar' && edicao) {
-        if (Object.keys(envio.corpo).length === 0) return setErro('Nada foi alterado.');
-        const r = await editarUsuarioAcao(empresaId, edicao.id, envio.corpo.email !== undefined ? { ...envio.corpo, senha_confirmacao: senha } : envio.corpo);
-        setSenha(''); // a senha de quem edita não fica em estado depois do envio
-        if (r.ok) return aoSalvar('Usuário salvo.');
-        setCampos(r.campos);
-        return setErro(r.erro);
+        const isencaoAtual = edicao.isencao_licenca ?? '';
+        const mudouIsencao = planosAtivos && isencao !== isencaoAtual;
+        const mudouDados = Object.keys(envio.corpo).length > 0;
+        if (!mudouDados && !mudouIsencao) return setErro('Nada foi alterado.');
+        if (mudouDados) {
+          const r = await editarUsuarioAcao(empresaId, edicao.id, envio.corpo.email !== undefined ? { ...envio.corpo, senha_confirmacao: senha } : envio.corpo);
+          setSenha(''); // a senha de quem edita não fica em estado depois do envio
+          if (!r.ok) {
+            setCampos(r.campos);
+            return setErro(r.erro);
+          }
+        }
+        if (mudouIsencao) {
+          const ri = await marcarIsencaoLicencaAcao(empresaId, edicao.id, isencao === '' ? null : isencao);
+          if (!ri.ok) return setErro(ri.erro);
+        }
+        return aoSalvar('Usuário salvo.');
       }
       if (envio.tipo !== 'criar') return;
       const r = await criarUsuarioAcao(empresaId, envio.corpo, chaves.de('criar'));
@@ -236,6 +257,17 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, ch
           </select>
           {campos.perfil && <span className="erro-campo">{campos.perfil}</span>}
         </label>
+        {edicao && planosAtivos && (
+          <label className="campo campo-col-4">
+            <span>Isenção de licença</span>
+            <select value={isencao} onChange={(e) => setIsencao(e.target.value as IsencaoLicenca | '')}>
+              <option value="">Conta na licença</option>
+              <option value="equipe_macuxi">Equipe Macuxi (suporte)</option>
+              <option value="servico_integracao">Serviço / Integração</option>
+              <option value="implantacao">Implantação (60 dias)</option>
+            </select>
+          </label>
+        )}
         <fieldset className="campo campo-filiais campo-col-8" aria-invalid={campos.filial_ids ? true : undefined}>
           <legend>Filiais</legend>
           {filiais === null ? (

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { codigoExibido, destinoErroEmpresa, lerApoio, textoCriadaEm } from '@/lib/config/empresa';
-import { lerEmpresa, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
+import { euPlataforma, lerAssinaturaPlataforma, lerEmpresa, lerSituacaoCnpj, listarFiliais, listarPlanosPlataforma, listarUsuarios } from '@/lib/config/api';
 import { lerCargas } from '@/lib/config/cargas-api';
 import { lerEntrada } from '@/lib/config/entrada-api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
@@ -55,6 +55,11 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const usuarios = !naIntegracao ? (await ler(() => listarUsuarios(token, id))).valor?.itens ?? null : null;
   // T-0130: as filiais da empresa para o campo Filiais do formulário de usuário; sem a leitura, o campo avisa e o resto segue
   const filiais = !naIntegracao ? (await ler(() => listarFiliais(token, id))).valor?.itens ?? null : null;
+  // T-0054 (ADR 0022 §7): só consulta planos e assinatura quando a API sinalizar `planos_ativos: true`.
+  const eu = !naIntegracao ? (await ler(() => euPlataforma(token))).valor : null;
+  const planosAtivos = eu?.planos_ativos === true;
+  const assinatura = planosAtivos ? (await ler(() => lerAssinaturaPlataforma(token, id))).valor : null;
+  const planos = planosAtivos ? (await ler(() => listarPlanosPlataforma(token))).valor ?? [] : [];
   const base = `/plataforma/empresas/${encodeURIComponent(id)}`;
   const deps = MANIFESTOS.map((m) => ({ id: m.id, depende: m.depende }));
   return (
@@ -80,6 +85,9 @@ export default async function Empresa({ params, searchParams }: { params: Promis
           deps={deps}
           usuarios={usuarios}
           filiais={filiais}
+          planosAtivos={planosAtivos}
+          assinatura={assinatura}
+          planos={planos}
           chaves={{ situacao: randomUUID() }}
         />
       )}

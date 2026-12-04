@@ -11,7 +11,7 @@ import { consultarSessao } from '../sessao-situacao';
  * path `/`). O valor é o token opaco da API (o cookie `macuxierp_config` dela, `Path=/v1/plataforma`), guardado httpOnly aqui.
  * Path `/plataforma`: o navegador nunca o manda ao BKO; e este código nunca lê os cookies do BKO. Sem refresh: venceu, entra de novo.
  */
-export { COOKIE_CONFIG_WEB, PATH_CONFIG, ROTA_ENCERRAR, ROTA_SENHA } from './constantes';
+export { COOKIE_CONFIG_WEB, PATH_CONFIG, ROTA_ENCERRAR, ROTA_SEGUNDO_FATOR, ROTA_SENHA } from './constantes';
 
 /** Teto da sessão (8 h, ADR 0012); o vencimento real vem da API em `expira_em`. */
 const OITO_HORAS = 8 * 60 * 60;

@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -213,8 +213,23 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
     // Carga (T-0058): a mensagem curta da API (arquivo recusado, código de confirmação errado) é o texto da tela.
     if (ctx === 'carga' && (e.status === 400 || e.status === 409 || e.status === 422 || e.status === 503) && e.mensagem) return { ...base, texto: e.mensagem, chaveNova: ehRespostaDefinitiva(e.status) };
     if (e.status === 422 && ctx === 'modulos') {
+      if (e.codigo === 'ADICIONAL_NAO_CONTRATADO' && e.mensagem) {
+        return { ...base, texto: e.mensagem, chaveNova: ehRespostaDefinitiva(e.status) };
+      }
       const faltas = Object.entries(e.campos).map(([campo, t]) => ({ campo, t }));
       return { ...base, texto: 'Os módulos escolhidos não são permitidos. Revise as dependências.', campos: Object.fromEntries(faltas.map((f) => [f.campo, f.t])), chaveNova: ehRespostaDefinitiva(e.status) };
+    }
+    if (ctx === 'segundo_fator') {
+      if (e.status === 503) return { ...base, texto: 'Segundo fator indisponível no momento. Tente de novo em instantes.' };
+      if (e.status === 400 || e.status === 422) {
+        return { ...base, texto: e.mensagem || 'Código inválido. Confira no autenticador e tente de novo.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
+      }
+    }
+    if (ctx === 'planos') {
+      if (e.status === 404) return { ...base, texto: 'Gestão de planos desativada nesta instalação.' };
+      if (e.status === 400 || e.status === 409 || e.status === 422) {
+        return { ...base, texto: e.mensagem || 'Não foi possível atualizar o plano. Confira o uso atual da empresa.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
+      }
     }
     if (ctx === 'senha' && (e.status === 400 || e.status === 422)) return { ...base, texto: e.campos.senha_atual ?? e.campos.senha_nova ?? SENHA_ATUAL_INCORRETA, chaveNova: ehRespostaDefinitiva(e.status) };
     if (e.status === 400 || e.status === 422) return { ...base, texto: 'Confira os dados e tente de novo.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
