@@ -85,10 +85,10 @@ describe.skipIf(!PG_DISPONIVEL)('superadmin no banco: papéis, RLS e lista fecha
     expect(fora).toEqual([]);
   });
 
-  it('ADR 0012 §1: macuxierp_config sem BYPASSRLS, sem superusuário e sem login; o app só entra nele por SET ROLE', async () => {
+  it('ADR 0012 §1 e §7-A (0126): macuxierp_config tem LOGIN próprio, sem BYPASSRLS, sem superusuário e sem privilégio direto em tabelas', async () => {
     const { rows } = await b.admin.query('SELECT rolbypassrls, rolsuper, rolcanlogin, rolinherit FROM pg_roles WHERE rolname = $1', [CONFIG]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ rolbypassrls: false, rolsuper: false, rolcanlogin: false });
+    expect(rows[0]).toMatchObject({ rolbypassrls: false, rolsuper: false, rolcanlogin: true });
     // nenhum papel de tenant herda o config (o app é membro com INHERIT false)
     for (const papel of PAPEIS_TENANT) {
       const h = await b.admin.query("SELECT pg_has_role($1, $2, 'USAGE') AS herda", [papel, CONFIG]);

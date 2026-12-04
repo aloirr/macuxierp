@@ -204,6 +204,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/assinatura",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/auditoria",
       "area": "bko"
     },
@@ -645,6 +650,15 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/empresas/:id/assinatura",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "contexto",
+        "nome": "empresa"
+      }
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/empresas/:id/cadastros/cargas",
       "area": "plataforma",
       "origem": {
@@ -1057,6 +1071,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/perfis",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/planos",
       "area": "plataforma"
     },
     {
