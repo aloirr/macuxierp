@@ -25,6 +25,7 @@ import {
   ENTIDADES_ENVIO_FDV,
   PREFIXO_PLATAFORMA,
 } from '../../../packages/platform-sdk/src/index';
+import { CAMINHOS_API_REST_PLATAFORMA } from '../../../packages/platform-sdk/src/portal-api-rest';
 import { PG_DISPONIVEL } from '../../../packages/platform-sdk/src/pg-testes';
 import { clienteValido, filialValida, produtoValido } from '../../../modules/cadastros/api/fixtures-teste';
 import { BUSCA, caminhoDaBusca, caminhosPorIds, fonteComBusca } from '../../../apps/web/src/lib/descritor/busca';
@@ -203,6 +204,13 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   // O registro entra vazio no PR do engenheiro-apps (nenhum GET); o primeiro descritor de módulo traz a fonte em GETS_ESTRUTURADOS.
   'apps/web/src/lib/parametros-bloco.ts :: caminhoDosParametros(d.modulo, d.secao)':
     'parâmetros da seção no módulo dono (caminhoDosParametros de DESCRITORES_PARAMETROS, montado pelo descritor; T-0152)',
+  // T-0168 Fase 4 (ADR 0027): listagens da tela Plataforma › Integração (credenciais API REST, webhooks e DLQ).
+  'apps/web/src/lib/config/api-rest-api.ts :: rotaEmpresa(C.credenciais, empresaId)':
+    'credenciais API REST da empresa (CAMINHOS_API_REST_PLATAFORMA.credenciais, T-0168)',
+  'apps/web/src/lib/config/api-rest-api.ts :: `${base}${qs}`':
+    'webhooks API REST da empresa (CAMINHOS_API_REST_PLATAFORMA.webhooks, T-0168)',
+  'apps/web/src/lib/config/api-rest-api.ts :: `${base}${sufixo}`':
+    'fila de falhas (DLQ) de webhooks API REST (CAMINHOS_API_REST_PLATAFORMA.webhookDlq, T-0168)',
 };
 
 // ---------------------------------------------------------------- 2. fontes estruturadas
@@ -280,6 +288,10 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   // varredura, para o fumaca-rotas.json ser o mesmo antes e depois do PR do shell (engenheiro-apps).
   { origem: 'sino e lista de notificações do BKO (ROTAS_NOTIFICACOES.listar, T-0153)', caminho: ROTAS_NOTIFICACOES.listar.caminho },
   { origem: 'publicações de notificação do /config (ROTAS_NOTIFICACOES.publicacoes, T-0153)', caminho: ROTAS_NOTIFICACOES.publicacoes.caminho },
+  // T-0168 Fase 4 (ADR 0027): tela Plataforma › Integração (API REST, webhooks e DLQ).
+  { origem: 'credenciais API REST da empresa (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.credenciais}` },
+  { origem: 'webhooks API REST da empresa (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.webhooks}` },
+  { origem: 'fila de falhas (DLQ) de webhooks API REST (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.webhookDlq}` },
 ];
 
 // ---------------------------------------------------------------- 3. a lista
