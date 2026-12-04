@@ -819,3 +819,11 @@ v0.3.46 Lote 1 (`I1` + caixinha lateral do superadmin):
 - **Múltiplas saídas (`integracao_fdv.credencial`, `I1`)**: troca `credencial_uma_ativa_por_tenant` por `credencial_uma_ativa_por_conector (tenant_id, conector_id) WHERE substituida_em IS NULL AND deleted_at IS NULL`; `credencial_herdar_nome()` passa a filtrar por `conector_id`; `portal_estado` passa a incluir `credenciais[]`; `portal_credencial_definir`, `_renomear`, `_revogar`, `_configurar_credencial` e `_copiar_id` operam isoladamente por saída ativa.
 - **Rollback**: restaurar `portal_entrada_ler` da 0113, `credencial_herdar_nome`, `portal_credencial_renomear` e `_revogar` da 0113, `portal_credencial_ativa` da 0038, `portal_estado` da 0111, `portal_credencial_definir` da 0042, `portal_credencial_copiar` da 0095, `permissao_da_funcao` da 0117, `DROP` das novas funções; caso haja apenas 1 saída ativa por tenant, recriar `credencial_uma_ativa_por_tenant`.
 - Testes: `db/testes/v0346-empresa-lateral-integracoes-0118.db.test.ts`, além dos atualizados `entrada-0071`, `integracao-fdv-portal-0038` e `permissoes-integracao-0117`.
+
+## Repositórios de programas (0119, REP)
+v0.3.46 Lote 2 (`REP aprovado`, 03/12/2026):
+- **`plataforma.programa_repositorio`**: catálogo de programas paralelos da plataforma (`id`, `slug`, `nome`, `descricao`, `plataforma` em `Windows|Web|Android|Linux`, `versao`, `url_download` exigindo `https://`, `ordem`, `created_at`, `updated_at`, `deleted_at`), sem privilégios diretos para papéis da aplicação.
+- **Seed idempotente**: `simulador-thathyany` (`Simulador Macuxi (Thathyany)`, `Windows`, `v1.0.7`, apontando para `MacuxiSimulador-python.zip`, sem `.exe`).
+- **Funções**: `plataforma.programas_listar()` (qualquer membro da equipe) e `plataforma.programa_criar`, `plataforma.programa_editar`, `plataforma.programa_excluir` (`integracao × editar` em `plataforma.permissao_da_funcao()`, todas com `SECURITY DEFINER`, `SET search_path = pg_catalog, pg_temp`, `GRANT EXECUTE` apenas a `macuxierp_config` e auditoria em `plataforma.auditoria`).
+- **Rollback**: restaurar `plataforma.permissao_da_funcao()` da 0118, `DROP FUNCTION` das 4 funções novas e `DROP TABLE plataforma.programa_repositorio`.
+- Testes: `db/testes/plataforma-repositorios-0119.db.test.ts`.
