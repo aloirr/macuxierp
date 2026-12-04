@@ -51,7 +51,16 @@ export function chaveIntegracaoDoAmbiente(env: Readonly<Record<string, string | 
 export const FINALIDADE_COPIA_ENTRADA = 'entrada.credencial.copia@v1';
 /** Finalidade do HMAC do e-mail na auditoria (T-0165, ADR 0012 §1-C §4, D4 A): só para `hmacEmailAuditoria`. */
 export const FINALIDADE_AUDITORIA_EMAIL = 'auditoria-email';
-export const FINALIDADES_SUBCHAVE = Object.freeze([FINALIDADE_COPIA_ENTRADA, FINALIDADE_AUDITORIA_EMAIL] as const);
+/** Finalidade do cifrado da chave da API REST Central para o "Copiar chave" (T-0168, ADR 0027 §9.1, RN-INF-21, RN-CORE-42). */
+export const FINALIDADE_COPIA_API_REST = 'api.credencial.copia@v1';
+/** Finalidade do cifrado do segredo de assinatura de webhooks da API REST Central (T-0168, ADR 0027 §7.2, RN-INF-23). */
+export const FINALIDADE_SEGREDO_WEBHOOK = 'webhook.segredo@v1';
+export const FINALIDADES_SUBCHAVE = Object.freeze([
+  FINALIDADE_COPIA_ENTRADA,
+  FINALIDADE_AUDITORIA_EMAIL,
+  FINALIDADE_COPIA_API_REST,
+  FINALIDADE_SEGREDO_WEBHOOK,
+] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 
 /** Sal fixo e público do HKDF: separa as subchaves do Macuxi ERP de qualquer outro uso da mesma chave. */

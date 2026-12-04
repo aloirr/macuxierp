@@ -679,11 +679,41 @@ export const JANELA_ANTI_REPLAY_WEBHOOK_S = 300;
 export const JANELA_ROTACAO_SEGREDO_WEBHOOK_H = 24;
 /** Número máximo de tentativas de entrega antes de mover para a DLQ (RN-INF-23). */
 export const MAX_TENTATIVAS_WEBHOOK = 10;
+/** Número de falhas consecutivas em DLQ que aciona o circuit breaker do webhook (ADR 0027 §7.3). */
+export const LIMITE_CIRCUIT_BREAKER_WEBHOOK = 50;
 /** Cronograma de backoff exponencial em segundos (~24 h em 10 tentativas, ADR 0027 §7.3). */
 export const BACKOFF_WEBHOOK_SEGUNDOS = Object.freeze([10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200] as const);
 
-/** Catálogo completo de eventos públicos `@v1` de Webhooks da ADR 0027 §7.1. */
-export const EVENTOS_WEBHOOK_API_REST = Object.freeze([
+/** Prefixo padrão das novas chaves geradas pela API REST Central (`mk_live_` + 43 chars base64url = 51 chars). */
+export const PREFIXO_CHAVE_API_REST = 'mk_live_' as const;
+/** Prefixo padrão dos segredos de assinatura de webhook (`whsec_` + 43 chars base64url = 49 chars). */
+export const PREFIXO_SEGREDO_WEBHOOK = 'whsec_' as const;
+
+/**
+ * Chave aceita na API REST Central (`Authorization: Bearer <chave>`):
+ * - Chaves novas emitidas pelo portal `/config`: `mk_live_<43 base64url>` (51 chars, 256 bits de entropia);
+ * - Chaves legadas migradas por backfill de `cadastros.entrada_credencial` (`0122`): `<43 base64url>` (43 chars).
+ */
+export const ChaveApiRest = z
+  .string()
+  .regex(/^(?:mk_live_[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{43})$/, 'Chave da API REST inválida');
+export type ChaveApiRest = z.infer<typeof ChaveApiRest>;
+
+/** Extrai prefixo de 8 caracteres (`^[A-Za-z0-9_-]{8}$`) para exibição/identificação sem expor a chave. */
+export function prefixoChaveApiRest(chave: string): string {
+  return chave.startsWith(PREFIXO_CHAVE_API_REST)
+    ? chave.slice(PREFIXO_CHAVE_API_REST.length, PREFIXO_CHAVE_API_REST.length + 8)
+    : chave.slice(0, 8);
+}
+
+/** Segredo de assinatura HMAC de webhook (`whsec_<43 base64url>`). */
+export const SegredoWebhookApiRest = z
+  .string()
+  .regex(/^whsec_[A-Za-z0-9_-]{43}$/, 'Segredo de webhook inválido');
+export type SegredoWebhookApiRest = z.infer<typeof SegredoWebhookApiRest>;
+
+/** Os 19 eventos de domínio assináveis em `plataforma.api_webhook.eventos` (exclui o sintético `plataforma.webhook.teste@v1`). */
+export const EVENTOS_WEBHOOK_ASSINAVEIS = Object.freeze([
   'cadastros.filial.alterada@v1',
   'cadastros.vendedor.alterado@v1',
   'cadastros.catalogo_no.alterado@v1',
@@ -703,6 +733,13 @@ export const EVENTOS_WEBHOOK_API_REST = Object.freeze([
   'faturamento.titulo.baixado@v1',
   'faturamento.nota.autorizada@v1',
   'faturamento.nota.cancelada@v1',
+] as const);
+export const EventoWebhookAssinavel = z.enum(EVENTOS_WEBHOOK_ASSINAVEIS);
+export type EventoWebhookAssinavel = z.infer<typeof EventoWebhookAssinavel>;
+
+/** Catálogo completo de eventos públicos `@v1` de Webhooks da ADR 0027 §7.1 (inclui o teste sintético). */
+export const EVENTOS_WEBHOOK_API_REST = Object.freeze([
+  ...EVENTOS_WEBHOOK_ASSINAVEIS,
   'plataforma.webhook.teste@v1',
 ] as const);
 
@@ -789,6 +826,48 @@ export function assinarWebhookHmac(entrada: {
     partes.push(`v1=${calcularHmacHex(entrada.segredoAnterior, entrada.timestampS, entrada.corpoUtf8)}`);
   }
   return partes.join(',');
+}
+
+/**
+ * Monta o envelope JSON (`EnvelopeWebhookRest`) e os cabeçalhos HTTP assinados com HMAC-SHA256 da ADR 0027 §7.2
+ * (`X-Macuxi-Webhook-Id`, `X-Macuxi-Webhook-Event`, `X-Macuxi-Webhook-Timestamp`, `X-Macuxi-Webhook-Signature`),
+ * suportando a janela dupla de rotação de 24 h (`segredoAnterior`).
+ */
+export function assinarWebhookApiRest(entrada: {
+  readonly id: string;
+  readonly evento: EventoWebhookApiRest;
+  readonly tenantCodigo: string;
+  readonly ocorridoEm: string;
+  readonly dados: Record<string, unknown>;
+  readonly segredo: string;
+  readonly segredoAnterior?: string | null;
+  readonly timestampS: number;
+}): { readonly corpoUtf8: string; readonly cabecalhos: Readonly<Record<string, string>> } {
+  const envelope = EnvelopeWebhookRest.parse({
+    id: entrada.id,
+    evento: entrada.evento,
+    tenant_codigo: entrada.tenantCodigo,
+    ocorrido_em: entrada.ocorridoEm,
+    dados: entrada.dados,
+  });
+  const corpoUtf8 = JSON.stringify(envelope);
+  const assinatura = assinarWebhookHmac({
+    segredo: entrada.segredo,
+    ...(entrada.segredoAnterior !== undefined ? { segredoAnterior: entrada.segredoAnterior } : {}),
+    timestampS: entrada.timestampS,
+    corpoUtf8,
+  });
+  return {
+    corpoUtf8,
+    cabecalhos: Object.freeze({
+      'content-type': 'application/json; charset=utf-8',
+      'user-agent': 'macuxierp-webhook/1.0',
+      'x-macuxi-webhook-id': envelope.id,
+      'x-macuxi-webhook-event': envelope.evento,
+      'x-macuxi-webhook-timestamp': String(entrada.timestampS),
+      'x-macuxi-webhook-signature': assinatura,
+    }),
+  };
 }
 
 export type MotivoAssinaturaWebhookInvalida =

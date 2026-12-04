@@ -79,6 +79,7 @@ import { criarPluginPlataformaEntrada } from './entrada/portal';
 import type { ConfigApi } from './config';
 import { ContasBkoDaApi } from './contas-bko';
 import { criarEnvioEmail, emailDisponivel } from './email/porta';
+import { criarPluginPlataformaApiRest } from './plataforma/api-rest';
 import { dependenciasZeragemProducao } from './plataforma/portas-zeragem';
 
 /** @deprecated use o de @macuxierp/platform-sdk */
@@ -417,5 +418,7 @@ export function pluginsPlataforma(
     criarPluginPlataformaPedidoZerar({ faturamento: criarUsosPedidosFaturamento(), aposZerar: criarAposZerarPedidosSql() }),
     // T-0057 E3: credencial da /entrada/v1 (a chave nasce na API; o banco guarda só o HMAC com o pepper)
     criarPluginPlataformaEntrada({ pepper: dependencias.pepperEntrada ?? null, chaveIntegracao: dependencias.chaveIntegracao }),
+    // T-0168 Fase 3C (ADR 0027 §§7 e 9.2, migração 0123): credenciais da API REST Central, webhooks, DLQ e trava 30%
+    criarPluginPlataformaApiRest({ pepper: dependencias.pepperEntrada ?? null, chaveIntegracao: dependencias.chaveIntegracao }),
   ];
 }

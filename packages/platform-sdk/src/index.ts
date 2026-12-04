@@ -45,4 +45,5 @@ export * from './login';
 export * from './sessao-inatividade';
 export * from './portal-programas';
 export * from './api-v1';
+export * from './portal-api-rest';
 export * from './openapi-v1';

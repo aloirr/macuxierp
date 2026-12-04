@@ -7,6 +7,7 @@
  */
 import {
   CABECALHOS_API_REST,
+  ChaveApiRest,
   ehEscopoApiRestValido,
   INTERVALO_ULTIMO_USO_API_REST_S,
   type Banco,
@@ -82,6 +83,7 @@ export class AutenticadorApiRest {
       mensagemNaoAutenticado: 'Credencial da API inválida',
       cabecalhoAutorizacao: CABECALHOS_API_REST.autorizacao,
       cabecalhoConectorId: CABECALHOS_API_REST.conectorId,
+      validarChave: (chave) => ChaveApiRest.safeParse(chave).success,
     });
 
     const escopos = Array.from(new Set(guardada.escopos.filter(ehEscopoApiRestValido)));

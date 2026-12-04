@@ -78,6 +78,7 @@ export async function autenticarCredencialMaquina<T extends CredencialMaquinaArm
   readonly mensagemNaoAutenticado: string;
   readonly cabecalhoAutorizacao?: string;
   readonly cabecalhoConectorId?: string;
+  readonly validarChave?: (chave: string) => boolean;
 }): Promise<{ readonly conectorId: string; readonly guardada: T }> {
   if (!entrada.pepper) throw erros.indisponivel(entrada.servicoIndisponivel);
 
@@ -92,7 +93,8 @@ export async function autenticarCredencialMaquina<T extends CredencialMaquinaArm
     throw erros.muitasTentativas('Muitas tentativas de autenticação; tente mais tarde.', limite.retry_after_s);
   }
 
-  const formatoOk = ConectorIdEntrada.safeParse(conectorId).success && ChaveEntrada.safeParse(chave).success;
+  const chaveValida = entrada.validarChave ? entrada.validarChave(chave) : ChaveEntrada.safeParse(chave).success;
+  const formatoOk = ConectorIdEntrada.safeParse(conectorId).success && chaveValida;
   const guardada = formatoOk ? await entrada.banco.semTenant((tx) => entrada.porta.buscar(tx, conectorId)) : null;
 
   // Custo uniforme em todos os caminhos: um HMAC-SHA256 e um timingSafeEqual, exista ou não a credencial.

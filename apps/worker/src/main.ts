@@ -19,7 +19,7 @@
  * Purga da memória do simulador: purga-simulador.ts (T-0045 §9).
  */
 import { fonteTenantsSql, lerChaveA1 } from '@macuxierp/core/api';
-import { aditivosClienteFdvLigados, armazenamentoIndisponivel, relogioDoSistema } from '@macuxierp/platform-sdk';
+import { aditivosClienteFdvLigados, armazenamentoIndisponivel, chaveIntegracaoDoAmbiente, relogioDoSistema } from '@macuxierp/platform-sdk';
 import { BancoPg, CatalogoArquivosPg, criarPool, LicencasPg } from '@macuxierp/platform-sdk/pg';
 import { pino } from 'pino';
 import { completarPrazoMedioLigado } from './completar-prazo-medio';
@@ -39,12 +39,14 @@ const banco = new BancoPg(pool);
 await banco.conferirPapel('macuxierp_worker');
 
 const hub = configurarHub(process.env, versaoDoErp(process.env));
+const chaveIntegracao = chaveIntegracaoDoAmbiente(process.env);
 const decifrarCredencial = configurarCredenciais(process.env);
 const faltando = [...(hub ? [] : ['MACUXIERP_HUB_URL_TESTE', 'MACUXIERP_HUB_URL_PRODUCAO']), ...(decifrarCredencial ? [] : ['MACUXIERP_CHAVE_INTEGRACAO'])];
 const recebimento = configurarRecebimentoFdv(process.env);
 const envio = configurarEnvioFdv(process.env);
 conferirRecebimentoFdv(recebimento, faltando);
 if (faltando.length) log.warn({ faltando }, 'laço de agenda desligado');
+if (!chaveIntegracao) log.warn({ faltando: ['MACUXIERP_CHAVE_INTEGRACAO'] }, 'despachante de webhooks da API REST desligado');
 const aditivosCliente = aditivosClienteFdvLigados(process.env);
 const pedidosFdv = montarPedidosFdv({ log, relogio: relogioDoSistema, recebimento, resolvedor: resolvedorChaveErpDeProducao(), aditivosCliente });
 const agendas = hub && decifrarCredencial ? montarAgendas({ log, relogio: relogioDoSistema, pedidosFdv, envio }) : [];
@@ -68,6 +70,7 @@ const faturamento = chaveA1 ? montarFaturamentoWorker({ banco, chaveA1, log, ten
 if (faturamento) log.info({ sefaz_homologacao: TRANSPORTE_HOMOLOGACAO_DO_WORKER }, 'faturamento ligado no worker (NF-e só no simulador)');
 else log.warn({ faltando: ['MACUXIERP_CHAVE_A1'] }, 'faturamento desligado no worker: os trabalhos da SEFAZ ficam na fila');
 
+const alertar = criarAlertaMonitor(log, 'plataforma');
 const worker = iniciarWorker({
   banco,
   outbox: new FilaOutboxPg(),
@@ -76,13 +79,13 @@ const worker = iniciarWorker({
   consumidores: montarConsumidores({ log, relogio: relogioDoSistema }),
   executores: montarExecutores({ banco, log, armazenamento: armazenamentoIndisponivel, catalogo: new CatalogoArquivosPg(), agora: () => relogioDoSistema.agora(), ...(faturamento ? { faturamento } : {}) }),
   rotinas: montarRotinas({ banco, log, ...(faturamento ? { faturamento } : {}), completarPrazoMedio: completarPrazoMedioLigado(process.env) }),
-  periodicas: montarPeriodicas({ banco, log, ...(faturamento ? { faturamento } : {}) }),
+  periodicas: montarPeriodicas({ banco, log, ...(faturamento ? { faturamento } : {}), chaveIntegracao, alertar }),
   ...(hub && decifrarCredencial ? { agenda: { agendas, licencas: new LicencasPg(), hub, decifrarCredencial } } : {}),
   relogio: relogioDoSistema,
   log,
   intervaloMs: inteiroDoAmbiente(process.env, 'MACUXIERP_WORKER_INTERVALO_MS', 1_000, 100, 60_000),
   maxTentativas: inteiroDoAmbiente(process.env, 'MACUXIERP_OUTBOX_MAX_TENTATIVAS', 10, 1, 100),
-  alertar: criarAlertaMonitor(log, 'plataforma'),
+  alertar,
   reentrega: { fonte: new FonteReentregaPg() },
 });
 log.info('worker no ar');
