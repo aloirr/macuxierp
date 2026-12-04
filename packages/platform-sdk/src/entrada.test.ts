@@ -117,6 +117,8 @@ describe('T-0057 (ADR 0014 §3, corte de 26/11): contrato da /v1/entrada', () =>
   it('leitura do portal: credenciais, último sinal e até 50 lotes recentes, só contagens', () => {
     const lote = { lote_id: LOTE, entidade: 'produto', modo: 'delta', status: 'concluido_com_erros', recebidos: 10, com_erro: 2, recebido_em: T, concluido_em: T };
     expect(LoteEntradaResumo.parse(lote)).toEqual(lote);
+    expect(LoteEntradaResumo.parse({ ...lote, conector_id: 'loja-1' })).toMatchObject({ conector_id: 'loja-1' });
+    expect(CredencialEntradaResumo.parse({ conector_id: 'loja-1', prefixo: 'aaaaaaaa', criada_em: T, revogada_em: null, ultimo_sinal_em: T, ultimo_lote_em: null })).toMatchObject({ ultimo_sinal_em: T, ultimo_lote_em: null });
     expect(LoteEntradaResumo.safeParse({ ...lote, com_erro: 11 }).success).toBe(false);
     expect(LoteEntradaResumo.safeParse({ ...lote, entidade: 'titulo' }).success).toBe(false);
     const leitura = { credenciais: [], ultimo_sinal: null, lotes: Array.from({ length: LIMITE_LOTES_PORTAL_ENTRADA }, () => lote) };

@@ -270,4 +270,14 @@ describe('entrar no /config pela sessão do BKO (45 A, ADR 0012 §1-A)', () => {
     expect(EuResposta.safeParse(base).success).toBe(true);
     expect(EuResposta.parse({ ...base, acesso_config: true }).acesso_config).toBe(true);
   });
+  it('v0.3.46: EuPlataforma aceita empresa_ativa e empresas ordenadas (compatível)', async () => {
+    const { ContextoEmpresasPlataforma, EmpresaAtivaPlataformaEntrada } = await import('./portal-config');
+    const emp = { id: ID, slug: 'am2808', nome: 'Águia Ltda', codigo: 'AM2808', situacao: 'ativo' as const };
+    expect(ContextoEmpresasPlataforma.parse({ empresa_ativa: emp, empresas: [emp] })).toEqual({ empresa_ativa: emp, empresas: [emp] });
+    expect(EmpresaAtivaPlataformaEntrada.parse({ empresa_id: ID })).toEqual({ empresa_id: ID });
+    expect(EmpresaAtivaPlataformaEntrada.safeParse({ empresa_id: 'x' }).success).toBe(false);
+    const eu = EuPlataforma.parse({ superadmin: { id: ADMIN, nome: 'Op' }, deve_trocar_senha: false, sessao_expira_em: AGORA, empresa_ativa: emp, empresas: [emp] });
+    expect(eu.empresa_ativa?.codigo).toBe('AM2808');
+    expect(eu.empresas).toHaveLength(1);
+  });
 });

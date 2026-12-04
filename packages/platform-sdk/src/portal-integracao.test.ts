@@ -108,8 +108,10 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
   });
 
   describe('DefinirCredencialPlataformaEntrada (RF-INF-05)', () => {
-    it('aceita conector, chave de 32 a 512 sem espaço e ambiente', () => {
+    it('aceita conector, chave de 32 a 512 sem espaço e ambiente (e anterior_id opcional)', () => {
       expect(DefinirCredencialPlataformaEntrada.parse({ conector_id: 'erp_1-a', chave: CHAVE, ambiente: 'producao' })).toEqual({ conector_id: 'erp_1-a', chave: CHAVE, ambiente: 'producao' });
+      expect(DefinirCredencialPlataformaEntrada.parse({ conector_id: 'erp_2', chave: CHAVE, ambiente: 'teste', anterior_id: null })).toMatchObject({ anterior_id: null });
+      expect(DefinirCredencialPlataformaEntrada.parse({ conector_id: 'erp_2', chave: CHAVE, ambiente: 'teste', anterior_id: CRED })).toMatchObject({ anterior_id: CRED });
     });
     it('recusa chave curta, longa ou com espaço e conector fora do padrão', () => {
       for (const corpo of [
@@ -132,9 +134,10 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
   });
 
   describe('ConfigurarIntegracaoPlataformaEntrada (RN-INF-02)', () => {
-    it('liga e desliga por cadastro; lista vazia desliga tudo', () => {
+    it('liga e desliga por cadastro; lista vazia desliga tudo (aceita credencial_id opcional)', () => {
       expect(ConfigurarIntegracaoPlataformaEntrada.parse({ entidades_habilitadas: ['cliente', 'preco'], limite_registros_lote: 1 }).entidades_habilitadas).toEqual(['cliente', 'preco']);
       expect(ConfigurarIntegracaoPlataformaEntrada.parse({ entidades_habilitadas: [], limite_registros_lote: 5000 }).entidades_habilitadas).toEqual([]);
+      expect(ConfigurarIntegracaoPlataformaEntrada.parse({ credencial_id: CRED, entidades_habilitadas: ['produto'], limite_registros_lote: 100 }).credencial_id).toBe(CRED);
     });
     it('recusa cadastro fora da F2, repetido e limite fora de 1 a 5.000', () => {
       for (const corpo of [
@@ -150,10 +153,14 @@ describe('contratos da Integração FDV no portal /config (ADR 0013, T-0056)', (
   });
 
   describe('IntegracaoFdvPlataforma', () => {
-    it('aceita a empresa sem credencial e a com credencial; ligada é por cadastro', () => {
+    it('aceita a empresa sem credencial e a com credencial (inclusive múltiplas em credenciais[]); ligada é por cadastro', () => {
       expect(IntegracaoFdvPlataforma.parse(semCredencial).cadastros.every((c) => !c.ligada)).toBe(true);
-      const r = IntegracaoFdvPlataforma.parse(comCredencial);
+      const r = IntegracaoFdvPlataforma.parse({
+        ...comCredencial,
+        credenciais: [{ id: CRED, conector_id: 'erp-am2808', ambiente: 'teste', chave_prefixo: 'kkkkkkkk', nome: 'FDV Matriz', criada_em: AGORA, ultimo_uso_em: null, entidades_habilitadas: ['filial', 'produto'], limite_registros_lote: 500 }],
+      });
       expect(r.cadastros.filter((c) => c.ligada).map((c) => c.entidade)).toEqual(['filial', 'produto']);
+      expect(r.credenciais).toHaveLength(1);
       expect(r).not.toHaveProperty('ligado');
     });
     it('nunca leva a chave: campo a mais some no parse', () => {

@@ -91,6 +91,8 @@ export const DefinirCredencialPlataformaEntrada = z.object({
   chave: z.string().regex(/^\S+$/, 'A chave não tem espaços').min(32, 'A chave tem pelo menos 32 caracteres').max(512, 'A chave tem no máximo 512 caracteres'),
   ambiente: AmbienteIntegracaoFdv,
   nome: NomeIntegracao.optional(),
+  /** v0.3.46 (I1): null explícito cria nova saída; UUID troca a credencial específica; ausente mantém troca padrão. */
+  anterior_id: Id.nullable().optional(),
 });
 export type DefinirCredencialPlataformaEntrada = z.infer<typeof DefinirCredencialPlataformaEntrada>;
 
@@ -100,6 +102,7 @@ export type DefinirCredencialPlataformaEntrada = z.infer<typeof DefinirCredencia
  * módulo, mais a recusa de entidade repetida (o `validarConfiguracao` do domain já recusa; aqui o portal erra antes).
  */
 export const ConfigurarIntegracaoPlataformaEntrada = z.object({
+  credencial_id: Id.optional(),
   entidades_habilitadas: z
     .array(EntidadeEnvioFdv)
     .max(ENTIDADES_ENVIO_FDV.length)
@@ -268,6 +271,19 @@ const CAMPOS_DA_CREDENCIAL = ['credencial_id', 'conector_id', 'ambiente', 'chave
  * credencial ativa: os campos da credencial e o limite ficam nulos, a lista de habilitados vazia e todo cadastro
  * desligado. Nunca a chave nem o cifrado: só o prefixo (até 8 caracteres) e as datas.
  */
+export const CredencialSaidaFdv = z.object({
+  id: Id,
+  conector_id: ConectorIdFdv,
+  ambiente: AmbienteIntegracaoFdv,
+  chave_prefixo: z.string().min(1).max(8),
+  nome: NomeIntegracao.nullable().optional(),
+  criada_em: Instante,
+  ultimo_uso_em: Instante.nullable().optional(),
+  entidades_habilitadas: z.array(EntidadeEnvioFdv),
+  limite_registros_lote: z.number().int().min(1).max(LIMITE_REGISTROS_LOTE_FDV),
+});
+export type CredencialSaidaFdv = z.infer<typeof CredencialSaidaFdv>;
+
 export const IntegracaoFdvPlataforma = z
   .object({
     empresa_id: Id,
@@ -283,6 +299,8 @@ export const IntegracaoFdvPlataforma = z
      * credencial, sempre nulo. Opcional enquanto o módulo não manda (expand).
      */
     nome: NomeIntegracao.nullable().optional(),
+    /** v0.3.46 (I1): lista completa das credenciais de saída ativas na empresa (opcional por compatibilidade). */
+    credenciais: z.array(CredencialSaidaFdv).optional(),
     /** Entrada do formulário de configuração (o `PUT .../configuracao` grava esta lista). */
     entidades_habilitadas: z.array(EntidadeEnvioFdv),
     limite_registros_lote: z.number().int().min(1).max(LIMITE_REGISTROS_LOTE_FDV).nullable(),

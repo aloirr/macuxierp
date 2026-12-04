@@ -54,7 +54,16 @@ const VERSAO_CHAVE_MESTRA = 1;
 const conectorEmUso = (e: unknown) => (e as { code?: unknown }).code === '23514' && (e as { detail?: unknown }).detail === 'conector_em_uso';
 
 interface LinhaLeitura {
-  credenciais: { conector_id: string; prefixo: string; nome: string | null; criada_em: string; revogada_em: string | null; ultimo_uso_em: string | null }[];
+  credenciais: {
+    conector_id: string;
+    prefixo: string;
+    nome: string | null;
+    criada_em: string;
+    revogada_em: string | null;
+    ultimo_uso_em: string | null;
+    ultimo_sinal_em?: string | null;
+    ultimo_lote_em?: string | null;
+  }[];
   ultimo_sinal: unknown;
   lotes: unknown[];
 }
@@ -94,6 +103,8 @@ export function criarPluginPlataformaEntrada(d: { pepper: Buffer | null; chaveIn
               criada_em: x.criada_em,
               revogada_em: x.revogada_em,
               ultimo_uso_em: x.ultimo_uso_em,
+              ...(x.ultimo_sinal_em !== undefined ? { ultimo_sinal_em: x.ultimo_sinal_em } : {}),
+              ...(x.ultimo_lote_em !== undefined ? { ultimo_lote_em: x.ultimo_lote_em } : {}),
             })),
             ultimo_sinal: r.ultimo_sinal,
             lotes: r.lotes,
