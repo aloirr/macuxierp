@@ -32,11 +32,11 @@ Componentes de `@macuxierp/ui`, sem chamada de API: o shell (`engenheiro-apps`) 
 <RodapeLegal urlTermos={cfg.termos} urlPrivacidade={cfg.privacidade} ano={ano} produto="Macuxi ERP" versao={versaoDoBuild} />
 ```
 
-- `urlTermos` e `urlPrivacidade` são opcionais (`string | undefined`; string vazia conta como ausente). Sem URL, o link não aparece; com um só, aparece sem o separador interno; sem nenhum, o grupo de links e o separador entre grupos somem e o rodapé mostra só "© <ano> Macuxi · <produto> v<versão>". Nunca separador solto nem link quebrado (mesma regra do RodapeLegal do FDV).
-- Texto completo: "Termos de uso · Política de privacidade · © <ano> Macuxi · <produto> v<versão>" (RN-CORE-51). Separadores `aria-hidden`.
+- `urlTermos` e `urlPrivacidade` são opcionais (`string | undefined`; string vazia conta como ausente). Sem URL, o link não aparece; com um só, aparece sem o separador interno; sem nenhum, o grupo de links e o separador entre grupos somem e o rodapé mostra só "© <ano> · <produto> v<versão>". Nunca separador solto nem link quebrado (mesma regra do RodapeLegal do FDV).
+- Texto completo: "Termos de uso · Política de privacidade · © <ano> · <produto> v<versão>" (RN-CORE-51; sem repetir "Macuxi", que o produto já traz: "RODAPE aprovado", 03/12/2026). Separadores `aria-hidden`.
 - Renderiza `<footer role="contentinfo">`. **Um por página**: o shell não envolve em outro `<footer>` nem repete `role="contentinfo"`; se já existir um landmark de rodapé no layout, ele é este.
 - Link `https://…` abre em nova aba com `rel="noopener"`; caminho interno fica na mesma aba.
 - Celular (≤ 640 px): 2 linhas (links na 1ª; © e versão na 2ª), links com alvo de 44 px.
-- Só tokens (texto pequeno, `textoSecundario`, links em `azulNoite`).
+- Faixa `azulNoite` (#1E3350) na largura toda, depois do conteúdo da página; texto em `claroNaFaixa` e links em `branco`, sublinhados, alinhados à esquerda; foco em `focoVisivelEscuro`. Só tokens (`var(--mx-*)`).
 
 Testes: `packages/ui/src/sino-rodape.test.tsx` (sem DOM no pacote: marcação estática e funções puras `rotuloSino`, `moverFoco`, `ligarFechamento`).
