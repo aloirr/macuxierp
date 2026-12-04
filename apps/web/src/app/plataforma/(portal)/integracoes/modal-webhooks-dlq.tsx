@@ -6,7 +6,7 @@ import type {
   WebhookApiRestComSegredo,
   WebhookApiRestResumo,
 } from '@macuxierp/platform-sdk/portal-api-rest';
-import { Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Dialogo, MenuAcoes, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   criarWebhookApiRestAcao,
@@ -488,14 +488,15 @@ export function ModalWebhooksDlq({
                         <td className="num-rest">{formatarInstanteApiRest(item.criado_em, fuso)}</td>
                         {!somenteLeitura && (
                           <td>
-                            <button
-                              type="button"
-                              className="mx-botao-secundario"
-                              disabled={pendente}
-                              onClick={() => reprocessarEntrega(item.id)}
-                            >
-                              Reprocessar
-                            </button>
+                            <MenuAcoes
+                              rotuloLinha={`entrega ${item.evento_nome}`}
+                              principal={{
+                                rotulo: 'Reprocessar',
+                                desabilitado: pendente ? 'Ação em andamento.' : false,
+                                aoAcionar: () => reprocessarEntrega(item.id),
+                              }}
+                              acoes={[]}
+                            />
                           </td>
                         )}
                       </tr>
