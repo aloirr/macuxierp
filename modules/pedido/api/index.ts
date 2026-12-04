@@ -13,6 +13,7 @@ export type {
 export { semNotaEmAberto, semTitulos } from './portas';
 export { criarRecebedorFdv, type DependenciasRecebedor, type RecebedorPedidoFdv } from './recebedor';
 export { criarRotas } from './rotas';
+export { criarRotasApiRest } from './rest-rotas';
 export { repositorioSql } from './sql';
 
 export function criarPluginPedido(deps: Dependencias): PluginModulo {

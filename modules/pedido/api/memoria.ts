@@ -1,12 +1,12 @@
 /** Dublês em memória das portas do pedido: servem aos testes de rota (sem PostgreSQL). Não entram em produção. */
 import { randomUUID } from 'node:crypto';
-import { paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
+import { paginar, type IdentificadorRest, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, type ClienteParaPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia, type ProdutoParaPedido } from '../contracts';
 import { erroTransicao } from './util';
 import { STATUS_COMPROMETEM, divergenciaDoTotal, possiveis, proximaNumeracao, resumoDosItens, validarTransicao } from '../domain';
 import type {
-  ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroPedidos, ItemGravado, LinhaLista, LogPedido,
+  ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroDeltaPedidosRest, FiltroPedidos, ItemGravado, LinhaLista, LogPedido,
   NotaEmAberto, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
@@ -61,23 +61,68 @@ class RepoMemoria implements RepoPedidos {
     if (p.external_id !== null && this.a.pedidos.some((x) => x.external_id === p.external_id)) return false;
     const itens: ItemGravado[] = p.itens.map((i) => ({ ...i, id: randomUUID(), quantidade_faturada: 0 }));
     const { itens: _i, ...resto } = p;
-    this.a.pedidos.push({ ...structuredClone(resto), id, numero, status: 'recebido', valor_faturado_centavos: 0, updated_at: this.a.carimbo(), itens: structuredClone(itens) });
+    this.a.pedidos.push({ ...structuredClone(resto), id, numero, status: 'recebido', valor_faturado_centavos: 0, updated_at: this.a.carimbo(), deleted_at: null, itens: structuredClone(itens) });
     return true;
   }
-  private achar(id: string): PedidoGravado | undefined {
-    return this.a.pedidos.find((x) => x.id === id);
+  private ativo(p: PedidoGravado): boolean {
+    return (p.deleted_at ?? null) === null;
+  }
+  private achar(id: string, incluirInativos = false): PedidoGravado | undefined {
+    return this.a.pedidos.find((x) => x.id === id && (incluirInativos || this.ativo(x)));
   }
   private copia(p: PedidoGravado | undefined): PedidoGravado | null {
     return p ? structuredClone(p) : null;
   }
   async porExternalId(e: string) {
-    return this.copia(this.a.pedidos.find((x) => x.external_id === e));
+    return this.copia(this.a.pedidos.find((x) => x.external_id === e && this.ativo(x)));
   }
   async obter(id: string) {
     return this.copia(this.achar(id));
   }
   async obterParaAtualizar(id: string) {
     return this.copia(this.achar(id));
+  }
+  async obterPorIdentificadorRest(
+    identificador: IdentificadorRest,
+    opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
+  ): Promise<PedidoGravado | null> {
+    const incluir = opcoes?.incluirInativos === true;
+    const achado = identificador.tipo === 'uuid'
+      ? this.a.pedidos.find((x) => x.id === identificador.id && (incluir || this.ativo(x)))
+      : this.a.pedidos.find((x) => x.external_id === identificador.externalId && (incluir || this.ativo(x)));
+    return this.copia(achado);
+  }
+  async listarDeltaRest(f: FiltroDeltaPedidosRest): Promise<PedidoGravado[]> {
+    return this.a.pedidos
+      .filter((p) => {
+        if (!f.incluir_inativos && !this.ativo(p)) return false;
+        if (f.status && p.status !== f.status) return false;
+        if (f.cliente_id && p.cliente_id !== f.cliente_id) return false;
+        if (f.filial_id && p.filial_id !== f.filial_id) return false;
+        if (f.origem && p.origem !== f.origem) return false;
+        if (f.cursor) {
+          return p.updated_at > f.cursor.updated_at || (p.updated_at === f.cursor.updated_at && p.id > f.cursor.id);
+        }
+        if (f.alterado_desde) {
+          return p.updated_at >= f.alterado_desde;
+        }
+        return true;
+      })
+      .sort((x, y) => (x.updated_at < y.updated_at ? -1 : x.updated_at > y.updated_at ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+      .slice(0, f.limite + 1)
+      .map((p) => structuredClone(p));
+  }
+  async atualizarObservacao(id: string, observacao: string | null): Promise<void> {
+    const p = this.achar(id, true) as PedidoGravado;
+    p.observacao = observacao;
+    this.tocar(p);
+  }
+  async inativarLogicamente(id: string): Promise<string> {
+    const p = this.achar(id, true) as PedidoGravado;
+    const agora = this.a.carimbo();
+    p.deleted_at = agora;
+    this.tocar(p);
+    return agora;
   }
   private tocar(p: PedidoGravado) {
     p.updated_at = this.a.carimbo();
@@ -179,7 +224,7 @@ class RepoMemoria implements RepoPedidos {
   }
   private filtrar(f: Omit<FiltroPedidos, 'limite' | 'cursor'>, comDocumento: boolean): LinhaLista[] {
     return this.a.pedidos
-      .filter((p) => (!f.status || p.status === f.status) && (!f.cliente_id || p.cliente_id === f.cliente_id) && (!f.vendedor_id || p.vendedor_id === f.vendedor_id) && (!f.vendedor_ids || (p.vendedor_id !== null && f.vendedor_ids.includes(p.vendedor_id))) &&
+      .filter((p) => this.ativo(p) && (!f.status || p.status === f.status) && (!f.cliente_id || p.cliente_id === f.cliente_id) && (!f.vendedor_id || p.vendedor_id === f.vendedor_id) && (!f.vendedor_ids || (p.vendedor_id !== null && f.vendedor_ids.includes(p.vendedor_id))) &&
         (!f.filial_id || p.filial_id === f.filial_id) && (!f.origem || p.origem === f.origem) &&
         (!f.busca || (/^\d+$/.test(f.busca) ? p.numero === Number(f.busca) : p.cliente_retrato.razao_social.toLowerCase().includes(f.busca.toLowerCase()))))
       .sort((x, y) => (x.emitido_em < y.emitido_em ? 1 : x.emitido_em > y.emitido_em ? -1 : x.id < y.id ? -1 : 1))
@@ -202,7 +247,7 @@ class RepoMemoria implements RepoPedidos {
   async compromissoCredito(clienteId: string, exceto: string | null): Promise<number> {
     let total = 0;
     for (const p of this.a.pedidos) {
-      if (p.cliente_id !== clienteId || p.a_vista || p.id === exceto || !(STATUS_COMPROMETEM as readonly string[]).includes(p.status)) continue;
+      if (!this.ativo(p) || p.cliente_id !== clienteId || p.a_vista || p.id === exceto || !(STATUS_COMPROMETEM as readonly string[]).includes(p.status)) continue;
       total += p.total_centavos - p.valor_faturado_centavos;
     }
     return total;
@@ -210,7 +255,7 @@ class RepoMemoria implements RepoPedidos {
   async compromissoEstoque(filialId: string, produtoIds: readonly string[], exceto: string | null) {
     const por = new Map<string, number>();
     for (const p of this.a.pedidos) {
-      if (p.filial_id !== filialId || p.id === exceto || !(STATUS_COMPROMETEM as readonly string[]).includes(p.status)) continue;
+      if (!this.ativo(p) || p.filial_id !== filialId || p.id === exceto || !(STATUS_COMPROMETEM as readonly string[]).includes(p.status)) continue;
       for (const i of p.itens) if (produtoIds.includes(i.produto_id)) por.set(i.produto_id, (por.get(i.produto_id) ?? 0) + i.quantidade - i.quantidade_faturada);
     }
     return [...por].map(([produto_id, quantidade]) => ({ produto_id, quantidade }));

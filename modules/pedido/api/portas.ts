@@ -3,7 +3,7 @@
  * recebe as consultas por porta, na transação do chamador (RLS do tenant). O adaptador SQL (`sql.ts`) roda no schema
  * `pedido`; o dublê em memória (`memoria.ts`) serve aos testes de rota.
  */
-import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
+import type { CursorDeltaDados, IdentificadorRest, Pagina, Transacao } from '@macuxierp/platform-sdk';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { z } from 'zod';
 import type { MotivoSistema } from '../domain';
@@ -119,6 +119,8 @@ export interface PedidoGravado {
   criado_por: string | null;
   /** Token do `If-Match` (ms, estritamente crescente por linha: migração 0006). */
   updated_at: string;
+  /** Preenchido apenas quando inativado logicamente (RN-INF-18); nulo nos pedidos ativos. */
+  deleted_at?: string | null;
   itens: ItemGravado[];
 }
 
@@ -199,6 +201,18 @@ export type FiltroPedidos = Partial<z.output<typeof paginaPedidos.consulta>> & {
 /** Linha da lista e do CSV: a do descritor (`cliente_documento` só vem para quem pode ver o documento). */
 export type LinhaLista = ItemListaPedido;
 
+/** Filtros da lista delta REST `GET /v1/pedidos` (ADR 0027 §4; ordenado por `updated_at ASC, id ASC`). */
+export interface FiltroDeltaPedidosRest {
+  readonly cursor?: CursorDeltaDados;
+  readonly alterado_desde?: string;
+  readonly incluir_inativos: boolean;
+  readonly limite: number;
+  readonly status?: StatusPedido;
+  readonly cliente_id?: string;
+  readonly filial_id?: string;
+  readonly origem?: OrigemPedido;
+}
+
 /** O que a API precisa do schema `pedido`, na transação do tenant. O adaptador SQL toma os travamentos. */
 export interface RepoPedidos {
   tenantId(): Promise<string>;
@@ -218,6 +232,17 @@ export interface RepoPedidos {
   obter(id: string): Promise<PedidoGravado | null>;
   /** `SELECT … FOR UPDATE`: toda transição passa por aqui. */
   obterParaAtualizar(id: string): Promise<PedidoGravado | null>;
+  /** Consulta determinística da API REST (RN-INF-24: sem fallback silencioso entre UUID e `external_id`). */
+  obterPorIdentificadorRest(
+    identificador: IdentificadorRest,
+    opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
+  ): Promise<PedidoGravado | null>;
+  /** Lista delta da API REST ordenada por `(updated_at ASC, id ASC)`, devolvendo até `limite + 1` pedidos com itens. */
+  listarDeltaRest(f: FiltroDeltaPedidosRest): Promise<PedidoGravado[]>;
+  /** Atualiza somente a observação no cabeçalho (PATCH REST controlado, RN-PED-02). */
+  atualizarObservacao(id: string, observacao: string | null): Promise<void>;
+  /** Exclusão lógica (RN-INF-18): marca `deleted_at = now()` sem remover fisicamente e devolve o carimbo UTC. */
+  inativarLogicamente(id: string): Promise<string>;
   /** Transição pelo gatilho `pedido.validar_status`: transição fora da tabela vira 422 `RN-PED-02` com `possiveis`. */
   atualizarStatus(id: string, status: StatusPedido, pendencias: readonly Pendencia[], validadoEm: Date | null): Promise<void>;
   /** Grava `a_vista` (fora do crédito) na aprovação, com a condição lida naquele momento. */
