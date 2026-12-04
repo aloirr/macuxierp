@@ -14,7 +14,7 @@ export type ValorDetalhe = string | number | boolean | null | readonly (string |
  */
 export type DetalhesErro = Readonly<Record<string, ValorDetalhe>>;
 
-export type StatusErroApi = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 423 | 429 | 503;
+export type StatusErroApi = 400 | 401 | 403 | 404 | 405 | 409 | 412 | 413 | 422 | 423 | 429 | 503;
 
 export class ErroApi extends Error {
   override readonly name = 'ErroApi';

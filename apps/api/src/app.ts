@@ -85,6 +85,7 @@ import { diagnosticoBanco } from './erro-banco';
 import { enfileirarDoModulo, entradaDaChamada, responder } from './execucao-rota';
 import { lerMultipart } from './multipart';
 import { ipDoCliente } from './plataforma/ip-cliente';
+import { montarApiRest, type DependenciasApiRest } from './api-rest/montar';
 import { montarEntrada, type DependenciasEntrada } from './entrada/montar';
 import { LimitePorChave, novosLimitesEsqueci, type LimitesEsqueci } from './plataforma/limite-ip';
 import { montarPlataforma, responderLoginPlataforma, traduzido, type DependenciasPlataformaApi } from './plataforma/rotas';
@@ -137,6 +138,8 @@ export interface DependenciasApp {
   contasBko?: ContasBkoDaApi;
   /** `/entrada/v1` (T-0057, ADR 0014 §3): rotas do cadastros e a autenticação de máquina. Ausente = não montada. */
   entrada?: DependenciasEntrada;
+  /** API REST Central (`/v1/...`, T-0168 Fase 1D, ADR 0027): autenticação de máquina, rotas REST e OpenAPI 3.1. Ausente = não montada. */
+  apiRest?: DependenciasApiRest;
   /** Opções do pino; `false` desliga (testes). */
   logger?: boolean | Record<string, unknown>;
 }
@@ -163,6 +166,10 @@ export function emailDoEu(email: string | null | undefined): { email?: string } 
 declare module 'fastify' {
   interface FastifyRequest {
     sessao: SessaoAcesso | null;
+  }
+  interface FastifyContextConfig {
+    apiRest?: boolean;
+    apiRestPublica?: boolean;
   }
 }
 
@@ -221,6 +228,11 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (req, reply) => {
     reply.header('x-request-id', req.id);
+    if (req.routeOptions.config?.apiRest || req.routeOptions.config?.apiRestPublica) {
+      // RN-INF-15 / ADR 0027 §8: rotas da API REST Central ignoram JWT de sessão de usuário.
+      req.sessao = null;
+      return;
+    }
     const h = req.headers.authorization;
     req.sessao = h?.startsWith('Bearer ') ? lerTokenAcesso(h.slice(7), d.auth.jwtSegredo, d.relogio.agora()) : null;
     // O log de "request completed" sai pelo reply.log: os dois recebem o tenant e o usuário.
@@ -241,17 +253,22 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
 
   app.setErrorHandler((recebido, req, reply) => {
     const erro = recebido instanceof ZodError ? erros.validacao(camposZod(recebido)) : recebido;
+    const ehApiRest = req.routeOptions.config?.apiRest === true;
     if (erro instanceof ErroApi) {
       // 429 com prazo (`MuitasTentativasResposta`, T-0076): `detalhes.retry_after_s` no corpo e também no Retry-After.
       const espera = erro.status === 429 ? erro.detalhes?.retry_after_s : undefined;
       if (typeof espera === 'number') reply.header('retry-after', String(espera));
-      // 5xx (503 indisponível, tempo esgotado) leva o `request_id`, como o 500: a tela mostra e o suporte acha no log.
+      // 405 com métodos aceitos (`Allow`, ADR 0027 §3.3 / RN-INF-19).
+      const allow = erro.status === 405 ? erro.detalhes?.allow : undefined;
+      if (typeof allow === 'string') reply.header('allow', allow);
+      // 5xx (e 4xx da API REST Central, ADR 0027 §3.4) levam `request_id` no corpo.
       const corpo = corpoErroApi(erro);
-      return reply.status(erro.status).send(erro.status >= 500 ? { ...corpo, request_id: req.id } : corpo);
+      return reply.status(erro.status).send(erro.status >= 500 || ehApiRest ? { ...corpo, request_id: req.id } : corpo);
     }
     const status = (erro as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
-      return reply.status(status).send({ codigo: status === 413 ? 'CORPO_GRANDE' : 'VALIDACAO', mensagem: 'Requisição inválida' });
+      const codigo = status === 413 ? (ehApiRest ? 'LOTE_MUITO_GRANDE' : 'CORPO_GRANDE') : 'VALIDACAO';
+      return reply.status(status).send({ codigo, mensagem: 'Requisição inválida', ...(ehApiRest ? { request_id: req.id } : {}) });
     }
     // Sem a message do erro (LGPD); campos do banco: ver erro-banco.ts.
     const pilha = (erro as Error).stack?.split('\n').slice(1, 6).join('\n');
@@ -432,6 +449,20 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
 
   for (const plugin of d.modulos) montarModulo(app, plugin, d);
   if (d.entrada) montarEntrada(app, d.entrada, { banco: d.banco, licencas: d.licencas, trabalhos: d.trabalhos, relogio: d.relogio, segredoBff, repoAuth: d.repoAuth });
+  if (d.apiRest) {
+    montarApiRest(app, d.apiRest, {
+      banco: d.banco,
+      licencas: d.licencas,
+      outbox: d.outbox,
+      auditoria: d.auditoria,
+      trabalhos: d.trabalhos,
+      ...(d.idempotencia ? { idempotencia: d.idempotencia } : {}),
+      relogio: d.relogio,
+      segredoBff,
+      repoAuth: d.repoAuth,
+      ...(d.cronometro ? { cronometro: d.cronometro } : {}),
+    });
+  }
   return app;
 }
 

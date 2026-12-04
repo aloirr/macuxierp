@@ -72,6 +72,7 @@ import type { DependenciasApp } from './app';
 import { RepositorioAuthPg } from './auth/repositorio-pg';
 import { gerarHashSenha } from './auth/senha';
 import { CONFIG_AUTH_PADRAO } from './auth/servico';
+import { AutenticadorApiRest, PortaCredencialApiRestPg } from './api-rest';
 import { AutenticadorEntrada } from './entrada/autenticacao';
 import { PortaCredencialEntradaPg } from './entrada/porta-pg';
 import { criarPluginPlataformaEntrada } from './entrada/portal';
@@ -344,6 +345,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
     contasBko,
     // `/entrada/v1` (T-0057): as rotas do cadastros com a autenticação de máquina pela `cadastros.entrada_autenticar`
     entrada: { rotas: rotasEntrada, autenticador: new AutenticadorEntrada(e.banco, new PortaCredencialEntradaPg(), e.pepperEntrada ?? null) },
+    // API REST Central `/v1/...` (T-0168 Fase 1D, ADR 0027): autenticação pela `plataforma.api_autenticar` + OpenAPI 3.1
+    apiRest: { rotas: [], autenticador: new AutenticadorApiRest(e.banco, new PortaCredencialApiRestPg(), e.pepperEntrada ?? null) },
     ...(email && emailDisponivel(email) ? { esqueci: { envio: criarEnvioEmail(email, e.log ? { log: e.log } : {}), repoCore } } : {}),
     ...(bancoPlataforma ? {
           plataforma: {
