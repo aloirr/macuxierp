@@ -257,6 +257,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/perfis-acesso",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/usuarios",
       "area": "bko"
     },
@@ -1025,6 +1030,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/perfis",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/programas",
       "area": "plataforma"
     }
   ]
