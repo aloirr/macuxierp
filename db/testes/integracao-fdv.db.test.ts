@@ -398,11 +398,12 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — integracao_fdv (T-0010)', (
     executar(banco.conexao, 'UPDATE integracao_fdv.credencial SET ultimo_uso_em = now();', WORKER_A);
   });
 
-  it('credencial: uma ativa por tenant, ambiente teste|producao, cifrado com nonce e tag, prefixo até 8', () => {
+  it('credencial: uma ativa por conector no tenant (0118), ambiente teste|producao, cifrado com nonce e tag, prefixo até 8', () => {
+    // Troca de chave do mesmo conector (a 0118 permite saídas distintas; isso é coberto no teste da 0118).
     const nova = (ambiente = 'producao', cifra = "decode(repeat('cc', 40), 'hex')", prefixo = 'mxf_novo') =>
       `INSERT INTO integracao_fdv.credencial (tenant_id, conector_id, ambiente, chave_cifrada, chave_prefixo)
-       VALUES ('${A.id}', 'conector-novo', '${ambiente}', ${cifra}, '${prefixo}');`;
-    expect(falha(() => executar(banco.conexao, nova(), APP_A))).toMatch(/credencial_uma_ativa_por_tenant/);
+       VALUES ('${A.id}', 'conector-integracao-a', '${ambiente}', ${cifra}, '${prefixo}');`;
+    expect(falha(() => executar(banco.conexao, nova(), APP_A))).toMatch(/credencial_uma_ativa_por_conector/);
     expect(falha(() => executar(banco.conexao, nova('homologacao'), APP_A))).toMatch(/check constraint/);
     expect(falha(() => executar(banco.conexao, nova(undefined, "'\\x01'"), APP_A))).toMatch(
       /check constraint/,
@@ -421,7 +422,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — integracao_fdv (T-0010)', (
       'SELECT conector_id FROM integracao_fdv.credencial WHERE substituida_em IS NULL AND deleted_at IS NULL',
       APP_A,
     );
-    expect(ativas).toEqual([{ conector_id: 'conector-novo' }]);
+    expect(ativas).toEqual([{ conector_id: 'conector-integracao-a' }]);
     // Retenção: a substituída tem a chave anulada (worker); a ativa não.
     executar(
       banco.conexao,
