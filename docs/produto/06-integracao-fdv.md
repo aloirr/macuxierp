@@ -58,3 +58,32 @@ Ordem de dependência do Hub: **filial → vendedor → (forma e prazo de pagame
 
 ## Ambiente de teste (F2/F3)
 Um **tenant de teste no FDV** com conector próprio; o ERP aponta para ele na homologação. Pronto da F2: o tenant recebe tudo sem erro e o reenvio não duplica nada.
+
+---
+
+## Evolução aprovada — API REST Central do Macuxi ERP (`/v1/...`, ADR 0027 · T-0168)
+
+> **Decisão aprovada (Alexandre, 04/12/2026 05h57 e 07h08 Manaus; `R-20261204-095823-gerente-projetos` e `R-20261204-110927-gerente-projetos`, `"ERP-REST aprovado"`):** o Macuxi ERP consolida-se como **servidor REST central** (`https://erp.macuxifdv.com.br/v1/...`) e fonte única da verdade. Em vez de manter conectores de empurre (*push*) sob medida para cada parceiro ao lado de `/v1/entrada`, **todo software integrado** (Macuxi FDV, Simulador, ERP legado/Conector, BI, e-commerce) consome a mesma API REST oficial autenticada por **Chave de API + matriz de escopos granulares**. Contrato completo: **ADR 0027** (`docs/decisoes/0027-api-rest-central-erp.md`); requisitos `RF-INF-06` a `RF-INF-11` (doc 02); regras `RN-INF-15` a `RN-INF-25` e emenda `RN-CORE-42` (doc 03).
+
+### Modelo de integração e fim do campo "Sentido"
+- **Autenticação de máquina única:** `Authorization: Bearer <chave>` (43 caracteres base64url) + `X-Macuxi-Conector-Id`, validados por `HMAC-SHA256` em tempo constante, com autorização estrita nesta ordem: empresa ativa → licença do módulo → escopo `<recurso>:<acao>` → RLS por `app.tenant_id` (`RN-INF-15`, `RN-INF-16`).
+- **Remoção de "Sentido" e redundância de "Nome":** em `Plataforma › Integração`, desaparecem o campo artificial `Sentido` (`entrada | saida`) e a repetição do nome. Cada integração tem `conector_id`, `nome` único na empresa (ex.: `Macuxi FDV`, `WinThor`, `Simulador`, `BI Comercial`), Chave de API gerada pelo ERP e **matriz de escopos** (`ler`, `escrever`, `lote`, `webhook`). Atalhos (*presets*) na criação preenchem a matriz apenas na UI, sem gravar sentido rígido (`RF-INF-06`, `RF-INF-07`).
+- **Identificação determinística (`RN-INF-24`):** `:id` sem prefixo busca exclusivamente o UUID interno `id` do ERP; para operar pelo código externo, usa-se o prefixo explícito `ext:<external_id>` (sem fallback implícito).
+- **Documentação viva:** especificação **OpenAPI 3.1** gerada deterministicamente dos schemas Zod do `@macuxierp/platform-sdk`, servida em `GET /v1/openapi.json` e travada contra *drift* no CI (`RF-INF-10`).
+
+### Os 14 recursos oficiais da API REST (`/v1/<recurso>`)
+| Grupo | Recursos (`/v1/...`) | Operações suportadas |
+|---|---|---|
+| **Cadastros (10 · módulo `cadastros`)** | `filiais`, `vendedores`, `catalogo`, `formas-pagamento`, `prazos-pagamento`, `produtos` (+ `unidades`), `precos`, `estoque`, `clientes` (+ `contatos`), `enderecos` | CRUD unitário síncrono (`GET`, `POST`, `PUT`, `PATCH`, `DELETE` lógico via `deleted_at`), sincronização incremental delta por cursor opaco (`alterado_desde`, `incluir_inativos=true`, `cursor`, `limite`), lotes assíncronos (`POST /v1/<recurso>/lotes`, até 5.000 registros + trava de 30% em carga completa, `RN-INF-22`) e webhooks (`RN-INF-23`). |
+| **Operacionais (4 · módulos `pedido`, `cadastros`, `faturamento`/`fiscal`)** | `pedidos`, `pre-cadastros`, `titulos`, `notas-fiscais` | • `pedidos`: receber pedido idempotente (`POST`), listar/delta, `/retorno`, `PATCH` restrito e `/cancelar`.<br>• `pre-cadastros`: criar/revisar/aprovar/recusar, listar/delta e expurgo LGPD 180 d (`RN-INF-06`).<br>• `titulos`: leitura/delta e baixas (`/baixas`).<br>• `notas-fiscais`: **somente leitura (`GET`, `/xml`, `/danfe`, `/eventos`) e webhook** (`escrever: —`, `lote: —`); imutabilidade fiscal estrita (`RN-INF-19`, Regra 7) — eventos SEFAZ permanecem no fluxo fiscal dedicado do ERP. |
+
+- **Rotas transversais:** `GET /v1/lotes/:id`, `POST /v1/lotes/:id/confirmar-inativacao`, `GET /v1/cursores/:entidade`, `POST /v1/sinal` e `GET /v1/openapi.json`.
+- **Webhooks de saída (`RF-INF-09`, `RN-INF-23`):** outbox transacional (`plataforma.evento`) → `apps/worker`, assinatura `HMAC-SHA256` com janela dupla de 24 h na rotação, anti-replay ±5 min, proteção anti-SSRF (somente `https://` em produção, bloqueio de faixas privadas, sem redirecionamento), backoff exponencial com jitter (10 tentativas em ~24 h), DLQ com reprocessamento manual, teste síncrono de conexão e padrão *thin event* para entidades com dados pessoais (LGPD).
+
+### Transição segura (`expand → migrate → contract`) sem parada em produção
+As seções anteriores deste documento permanecem válidas durante toda a transição:
+1. **`/v1/entrada/*` (e alias `/entrada/v1/*`) preservados (`RN-INF-25`):** continuam respondendo integralmente no contrato da ADR 0014 durante as Fases 1 a 5, delegando internamente ao mesmo motor de lotes da API REST, sem quebrar o Simulador nem conectores existentes.
+2. **"Conexão legada (Hub FDV)" isolada (`RF-INF-11`):** o fluxo antigo de *push* do ERP ao Hub `/integracao/v1` do FDV (`integracao_fdv`) permanece operacional para empresas ainda não migradas, isolado em bloco secundário próprio na tela `Plataforma › Integração` (sem campo "Sentido").
+3. **Virada empresa a empresa (Fase 5):** o Macuxi FDV passa a operar como cliente ativo da API REST do ERP (delta por cursor + `POST /v1/pedidos` + `POST /v1/pre-cadastros`) e receptor de Webhooks. A "Conexão legada (Hub FDV)" de uma empresa só é revogada após validação de `testar-webhook`, 3 ciclos delta consecutivos com 100% de paridade nas contagens de ativos e 1 ciclo completo de pedido/faturamento/webhook sem duplicação.
+4. **Remoção definitiva (`contract`, Fase 6):** executada somente após 30 dias corridos com zero empresas ativas na "Conexão legada (Hub FDV)", zero requisições autenticadas em `/v1/entrada/*` e `/entrada/v1/*`, Simulador estável publicado sobre `/v1/<recurso>/lotes` e autorização escrita explícita do Alexandre.
+
