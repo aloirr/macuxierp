@@ -35,9 +35,8 @@
 - **Ativação do fiscal em produção (T-0127):** as telas, as regras e o "Qual regra vale" estão no main desde a v0.3.32 (#980–#982, #991, #999, #1004, #1014, #1017–#1021) e ficam inertes em produção, com a seed de exemplo só em dev e e2e. Ligar em produção, com regras reais do cliente, fica no backlog.
 - **T-0128 — DIFAL** (colunas da 0089, WIP em `agente/v0332-banco-0089-difal`; fiscal em `agente/v0332-fiscal-t0128`).
 - **T-0046.**
-- **T-0090 — MFA** (migração 0084 reservada).
-- **T-0054 — Planos** (migração 0083 reservada).
 - **T-0124 — Exportar** dos dados do cliente.
+- *(Retiradas do backlog pelo Alexandre em 04/12/2026 e entregues: **T-0090 — MFA/TOTP** e **T-0054 — Planos A+D + Piloto**, PRs #1410–#1416.)*
 - **Chave de ST/IPI** por regra.
 - **Relatórios > Vendas** (Alexandre, 30/11/2026 ~19h25, literal: "R1 backlog"). Os 9 relatórios: vendas por período; por vendedor (com supervisor/gerente); por cliente (curva ABC, quem parou de comprar); por produto (ABC); por filial/UF; pedidos por situação; faturamento (notas emitidas, canceladas e devolvidas, por CFOP); descontos e acréscimos; positivação. Todos com filtro de período, filial e vendedor, exportação para Excel e PDF e escopo da hierarquia (T-0151).
 - **Rotina de atualização de NCM, CEST e CFOP** a partir da fonte oficial (Alexandre, 30/11/2026 ~19h25, literal: "TO1 backlog"). Até lá, Códigos fiscais fica somente leitura, com a carga de 20/09/2026 (TO2 sim, T-0155).
