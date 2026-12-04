@@ -119,18 +119,28 @@ export interface CadastroDaLista {
   janelaPropria?: boolean;
 }
 
-export interface TelaLista {
+/** Campos comuns a toda tela de lista (genérica ou com desenho próprio). */
+export interface TelaListaBase {
   tipo: 'lista';
-  /** Tela com desenho próprio (T-0158): a lista dos pedidos, com colunas fixas e rolagem. Ausente = o desenho padrão. */
-  visual?: 'pedido';
   pagina: PaginaLista;
   filtrosTela: readonly FiltroTela[];
+  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o botão é sempre "+ Novo" (o nome visível é o nome acessível; `rotulo` só vale fora do cadastro). */
+  novo?: { rota: string; rotulo: string; criar?: Acao };
+  /** Ação na barra da lista, ao lado do "Exportar CSV". */
+  acaoDaBarra?: AcaoDaBarra;
+  /** Ação por linha. */
+  acaoDaLinha?: AcaoDaLinha;
+  /** Padrão de cadastro: "Editar", "Ações ▾" (Duplicar, Excluir) em cada linha e "+ Novo" no rodapé. */
+  cadastro?: CadastroDaLista;
+}
+
+/** Lista genérica (desenhada por `ListaGenerica`): exige `colunas` e `linha`. */
+export interface TelaLista extends TelaListaBase {
+  visual?: undefined;
   /** Colunas da tabela para o perfil (id e título). */
   colunas: (perfil: Perfil, fuso: string) => readonly { id: string; rotulo: string; tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; largura?: string }[];
   /** Linha pronta para exibir (texto por id de coluna), no fuso do tenant. */
   linha: (item: Linha, fuso: string) => Readonly<Record<string, string>>;
-  /** Botão "Novo", quando houver; some se o perfil não puder `criar`. Em tela de cadastro o botão é sempre "+ Novo" (o nome visível é o nome acessível; `rotulo` só vale fora do cadastro). */
-  novo?: { rota: string; rotulo: string; criar?: Acao };
   /** Rota do detalhe de uma linha. */
   rotaDaLinha?: (linha: Linha) => string;
   /** Rótulo acessível da linha clicável (ex.: "Abrir pedido 123"). */
@@ -143,12 +153,11 @@ export interface TelaLista {
   colunasBusca?: number;
   /** Selos por coluna (ex.: ambiente de homologação); a coluna sem selo mostra o texto de `linha`. */
   selos?: (item: Linha, fuso: string) => Readonly<Record<string, readonly SeloVista[]>>;
-  /** Ação na barra da lista, ao lado do "Exportar CSV". */
-  acaoDaBarra?: AcaoDaBarra;
-  /** Ação por linha. */
-  acaoDaLinha?: AcaoDaLinha;
-  /** Padrão de cadastro: "Editar", "Ações ▾" (Duplicar, Excluir) em cada linha e "+ Novo" no rodapé. */
-  cadastro?: CadastroDaLista;
+}
+
+/** Lista com desenho próprio (T-0158, RD-2818): o componente (`ListaPedidos`) monta colunas, células e selos direto de `lista-tela.ts`. */
+export interface TelaListaPropria extends TelaListaBase {
+  visual: 'pedido';
 }
 
 /** `linhaInteira`: o campo ocupa a linha toda da grade (valores longos, como a chave de acesso); `numerico`: números tabulares. */
@@ -395,4 +404,4 @@ export interface TelaQuadro extends ExecutorDeAcoes {
   tipo: 'quadro';
 }
 
-export type TelaDescrita = TelaLista | TelaDetalhe | TelaFormulario | TelaQuadro;
+export type TelaDescrita = TelaLista | TelaListaPropria | TelaDetalhe | TelaFormulario | TelaQuadro;

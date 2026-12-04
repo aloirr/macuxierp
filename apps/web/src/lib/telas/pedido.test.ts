@@ -18,7 +18,7 @@ const pedido = (status: Pedido['status'], origem: Pedido['origem'], pendencias: 
   id: ID, numero: 7, origem, status, emitido_em: '2026-11-22T02:30:00.000Z', observacao: null, total_centavos: 10000, valor_faturado_centavos: 0,
   cliente_retrato: { razao_social: 'Bar do Zé', documento: null },
   pendencias: pendencias.map((p, i) => ({ codigo: p.bloqueante ? 'credito_excedido' : 'desconto_acima_maximo', bloqueante: p.bloqueante, sequencia: i === 0 ? null : 1, esperado: 100, informado: 200 })),
-  itens: [{ sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN' }, quantidade: 20000, preco_unitario_centavos: 500, desconto_centavos: 0, total_centavos: 10000, quantidade_faturada: 0 }],
+  itens: [{ sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN' }, quantidade: 20000, preco_unitario_centavos: 500, desconto_centavos: 0, desconto_liquido_centavos: 0, total_centavos: 10000, quantidade_faturada: 0 }],
   historico: [{ de: null, para: status, ator_tipo: 'usuario', ator_id: null, motivo_codigo: null, motivo_texto: null, ocorrido_em: '2026-11-22T02:30:00.000Z' }],
   decisao: null,
 }) as unknown as Pedido;
@@ -31,17 +31,16 @@ describe('adaptador do pedido', () => {
     expect(telaFormulario('/pedido/pedidos')).toBeUndefined();
   });
 
-  it('lista: filtros do descritor com cadastros como fonte, colunas por perfil sem documento, linha em Manaus', () => {
-    // T-0158: De, Até, Filial, Situação e Vendedor, somando as 12 colunas da grade; o desenho próprio é o `visual: 'pedido'`.
+  it('lista: visual próprio com filtros de lista-tela.ts em 12 colunas e sem colunas/linha mortos no descritor (RD-2818)', () => {
+    // T-0158 / RD-2818: De, Até, Filial, Situação e Vendedor, somando as 12 colunas da grade; colunas, células e selos vêm de `lista-tela.ts` em `ListaPedidos`.
     expect(LISTA_PEDIDOS.visual).toBe('pedido');
     expect(LISTA_PEDIDOS.filtrosTela.map((f) => f.chave)).toEqual(['de', 'ate', 'filial_id', 'status', 'vendedor_id']);
     expect(LISTA_PEDIDOS.filtrosTela.reduce((s, f) => s + (f.colunas ?? 0), 0)).toBe(12);
     expect(LISTA_PEDIDOS.filtrosTela.filter((f) => f.tipo === 'cadastro').map((f) => f.fonte)).toEqual(['/v1/cadastros/filiais', '/v1/cadastros/vendedores']);
-    expect(LISTA_PEDIDOS.colunas('vendedor', FUSO).map((c) => c.id)).not.toContain('cliente_documento');
-    expect(LISTA_PEDIDOS.colunas('gerente', FUSO).find((c) => c.id === 'emitido_em')?.tipo).toBe('data');
-    const l = LISTA_PEDIDOS.linha({ id: ID, numero: 7, origem: 'bko', status: 'em_analise', filial_id: F, cliente_id: C, cliente_razao_social: 'Bar', vendedor_id: null, emitido_em: '2026-11-22T02:30:00.000Z', total_centavos: 123456, pendencias: 1 }, FUSO);
-    expect(semEspacoDuro(l.emitido_em)).toBe('21/11/2026 22:30');
-    expect(LISTA_PEDIDOS.rotaDaLinha?.({ id: ID })).toBe(`/pedido/pedidos/${ID}`);
+    expect('colunas' in LISTA_PEDIDOS).toBe(false);
+    expect('linha' in LISTA_PEDIDOS).toBe(false);
+    expect('selos' in LISTA_PEDIDOS).toBe(false);
+    expect(LISTA_PEDIDOS.novo).toEqual({ rota: '/pedido/pedidos/novo', rotulo: 'Novo pedido', criar: 'pedido.pedido.lancar' });
   });
 
   it('detalhe: gerente vê aprovar com justificativa (pendência aceitável), recusar, revalidar, editar; documento nulo some (LGPD)', () => {

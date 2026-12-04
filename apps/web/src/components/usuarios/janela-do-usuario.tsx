@@ -6,7 +6,7 @@ import { NaoAutenticado, buscarRegistro, ehFalhaDeSessao, getValidado } from '@/
 import { liberada } from '@/lib/descritor/cadastro';
 import { RespostaFonte, opcoesDaResposta, urlDaFonte, type Opcao } from '@/lib/descritor/fontes';
 import { alvoDaUrl, urlDaJanela } from '@/lib/descritor/janela';
-import type { TelaLista } from '@/lib/descritor/tipos';
+import type { TelaListaBase } from '@/lib/descritor/tipos';
 import { PARAM_TRANSFERIR } from '@/lib/telas/core';
 import { podeTransferirCarteira } from '@/lib/telas/transferir-carteira';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
@@ -43,7 +43,7 @@ async function lerFiliais(acesso: string, perfil: Perfil): Promise<readonly Opca
  * a janela média "Transferir carteira" (Ações ▾; só vendedor e só para quem pode mexer nessa carteira, RN-CAD-21). Alvo inválido, usuário que não existe ou
  * perfil sem `core.usuario.gerir`: só a lista, sem janela (a API revalida de qualquer jeito).
  */
-export async function JanelaDoUsuario({ tela, rota, busca, perfil, acesso, fuso }: { tela: TelaLista; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
+export async function JanelaDoUsuario({ tela, rota, busca, perfil, acesso, fuso }: { tela: TelaListaBase; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   if (!liberada(perfil, GERIR)) return null;
   const urlDaLista = urlDaJanela(rota, filtrosDaUrl(tela.pagina, busca));
   try {
