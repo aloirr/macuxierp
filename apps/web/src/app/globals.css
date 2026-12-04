@@ -899,3 +899,33 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-programas .acoes-programa .mx-botao-secundario { min-height: 44px; }
   .tabela-programas tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
 }
+
+/* P2 (0120): Acesso > Perfis de acesso (prints 04..06, 08). Só tokens do packages/ui. */
+.barra-filtros-perfis { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 16px; }
+.filtros-perfis-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.filtros-perfis-controles .busca-lista { flex: 0 1 280px; min-width: 180px; }
+.filtro-situacao-perfis { height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-campo); background: var(--mx-cor-branco); color: var(--mx-cor-texto-principal); font: inherit; font-size: var(--mx-tamanho-texto); }
+.contador-perfis { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); white-space: nowrap; }
+.acoes-perfil-acesso { display: inline-flex; align-items: center; gap: 8px; }
+.tabela-perfis-acesso th:nth-child(4), .tabela-perfis-acesso td:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
+.perfil-acesso-escopo-mobile, .perfil-acesso-meta-mobile { display: none; }
+@media (max-width: 640px) {
+  .barra-filtros-perfis { align-items: stretch; }
+  .filtros-perfis-controles { flex-direction: column; align-items: stretch; width: 100%; }
+  .filtros-perfis-controles .busca-lista, .filtro-situacao-perfis { flex: none; width: 100%; min-width: 0; }
+  .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso { overflow: visible; background: none; scroll-snap-type: none; scroll-padding-left: 0; }
+  .tabela-perfis-acesso table, .tabela-perfis-acesso tbody { display: block; width: 100%; min-width: 0; }
+  .tabela-perfis-acesso thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-perfis-acesso tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); background: var(--mx-cor-branco); }
+  .tabela-perfis-acesso tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
+  .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td, .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:first-child, .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso tbody tr:nth-child(even) td:first-child { display: block; position: static; left: auto; z-index: auto; width: auto; min-width: 0; max-width: none; height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere !important; }
+  .tabela-perfis-acesso .perfil-acesso-escopo-mobile { display: block; margin-top: 2px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
+  .tabela-perfis-acesso .perfil-acesso-meta-mobile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
+  .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(2), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(3), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(4), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(5) { display: none; }
+  .tabela-perfis-acesso td:nth-child(6) { margin-top: 8px; }
+  .tabela-perfis-acesso .acoes-perfil-acesso { flex-wrap: wrap; }
+  .tabela-perfis-acesso .acoes-perfil-acesso .mx-botao-secundario { min-height: 44px; }
+  .tabela-perfis-acesso tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
+  .matriz-perfis-acesso thead th { font-size: var(--mx-tamanho-micro); padding: 0 4px; }
+  .matriz-perfis-acesso tbody th, .matriz-perfis-acesso tbody td { padding: 6px 4px; height: auto; }
+}

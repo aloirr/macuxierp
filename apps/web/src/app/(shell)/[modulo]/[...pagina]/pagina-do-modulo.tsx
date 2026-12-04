@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { MANIFESTOS } from '@/lib/manifestos';
+import { agruparMenu } from '@/lib/grupos-menu';
 import { montarMenu, resolverPagina } from '@/lib/menu';
 import { paginasDoMenu } from '@/lib/paginas';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
@@ -65,8 +66,11 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
   const titulo = (declarada && tituloBko(declarada.rota)) ?? declarada?.titulo ?? resolvida.rotulo;
   // RD-2389: se a 1ª seção tem o nome do próprio item de menu, a aba só repetiria o menu e o h1; as demais seções viram links no rodapé da página principal.
   const principalRepete = secoes.length > 1 && secoes[0]?.titulo === declarada?.menu;
-  // T-0147: a página que vive no menu "Ações ▾" da linha (ex.: Transferir carteira) se declara `foraDoRodape`.
-  const outrasSecoes = principalRepete && declarada?.rota === secoes[0]?.rota ? secoes.slice(1).filter((p) => !p.foraDoRodape).map((p) => ({ rota: paraPublica(p.rota), titulo: p.titulo })) : [];
+  // T-0147 / P2: página que já é item próprio do menu lateral ou declara `foraDoRodape` não repete link no rodapé da página principal.
+  const itensNoMenu = new Set(agruparMenu(menu, perfil).flatMap((g) => g.itens.map((i) => i.href)));
+  const outrasSecoes = principalRepete && declarada?.rota === secoes[0]?.rota
+    ? secoes.slice(1).filter((p) => !p.foraDoRodape && !itensNoMenu.has(paraPublica(p.rota))).map((p) => ({ rota: paraPublica(p.rota), titulo: p.titulo }))
+    : [];
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value ?? '';
   return (
     <>
@@ -95,7 +99,7 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {/* Usuários (T-0151): janela em abas (Dados cadastrais e Carteira) por `?editar=`/`?novo=1` e "Transferir carteira" por `?transferir=<id>`. */}
       {tela?.tipo === 'lista' && declarada?.rota === ROTA_USUARIOS && <JanelaDoUsuario tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Quadros com componente próprio (T-0087, T-0088): só leitura, exceto a bandeira (Ligar/Desligar do administrador, pelo executor do quadro). */}
-      {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} />}
+      {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}

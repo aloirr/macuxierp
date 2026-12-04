@@ -6,10 +6,10 @@
  */
 import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO, mascararEmail, tomAmarelo } from '../usuarios-textos';
 import {
-  COLUNAS_USUARIOS, PAGINAS_CORE, ROTULO_MODULO, ROTULO_SITUACAO_LICENCA, situacaoDaLicenca, tomDaLicenca, TOM_SITUACAO_USUARIO, linhaAuditoria, linhaLicenca, linhaUsuario, opcoesDePerfil, paginaAuditoria, paginaLicencas, paginaUsuarios, quadroEmpresaFiscal, ROTULO_ENTIDADE_AUDITORIA,
+  COLUNAS_USUARIOS, PAGINAS_CORE, ROTULO_SITUACAO_LICENCA, situacaoDaLicenca, tomDaLicenca, TOM_SITUACAO_USUARIO, linhaAuditoria, linhaLicenca, linhaUsuario, opcoesDePerfil, paginaAuditoria, paginaLicencas, paginaUsuarios, quadroEmpresaFiscal, ROTULO_ENTIDADE_AUDITORIA,
 } from '@macuxierp/core/web';
-import { AuditoriaItemLista, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, UsuarioCriar, type PerfilComAcoes } from '@macuxierp/core/contracts';
-import { PERFIS, ROTULOS_PERFIL, pode, type Perfil } from '@macuxierp/platform-sdk';
+import { AuditoriaItemLista, Licenca, ROTULOS_SITUACAO_USUARIO, Usuario, UsuarioCriar } from '@macuxierp/core/contracts';
+import { PERFIS, pode, type Perfil } from '@macuxierp/platform-sdk';
 import type { AcaoVista, EntradaAcao, ErrosFormulario, Linha, ResultadoAcao, TelaDescrita, TelaFormulario, TelaLista, ValoresFormulario } from '../descritor/tipos';
 import { colunasDoModulo, novaChave } from './comum';
 import { ESCRITAS_CARTEIRA, LEITURAS_CARTEIRA, TEXTOS_TRANSFERIR_CARTEIRA, podeTransferirCarteira } from './transferir-carteira';
@@ -218,27 +218,6 @@ export const TELAS_CORE: Readonly<Record<string, TelaDescrita>> = {
   [ROTA_LICENCAS]: LISTA_LICENCAS,
   [ROTA_AUDITORIA]: LISTA_AUDITORIA,
 };
-
-// ---- Perfis e permissões (quadro só de leitura) ----
-
-export interface MatrizDePerfis {
-  perfis: readonly { perfil: Perfil; rotulo: string }[];
-  grupos: readonly { modulo: string; rotulo: string; linhas: readonly { acao: string; por_perfil: readonly boolean[] }[] }[];
-}
-
-/** Permissões por perfil, agrupadas por módulo (prefixo da ação) e em ordem alfabética: uma linha por ação, uma coluna por perfil. */
-export function matrizDePerfis(itens: readonly PerfilComAcoes[]): MatrizDePerfis {
-  const perfis = itens.map((i) => ({ perfil: i.perfil, rotulo: ROTULOS_PERFIL[i.perfil] ?? i.perfil }));
-  const acoes = [...new Set(itens.flatMap((i) => i.acoes))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const porModulo = new Map<string, { acao: string; por_perfil: boolean[] }[]>();
-  for (const acao of acoes) {
-    const modulo = acao.split('.')[0] ?? acao;
-    const linhas = porModulo.get(modulo) ?? [];
-    linhas.push({ acao, por_perfil: itens.map((i) => i.acoes.includes(acao)) });
-    porModulo.set(modulo, linhas);
-  }
-  return { perfis, grupos: [...porModulo].map(([modulo, linhas]) => ({ modulo, rotulo: ROTULO_MODULO[modulo] ?? modulo, linhas })) };
-}
 
 // ---- Ambiente fiscal (só exibição: a troca para produção NÃO tem botão no BKO, RN-CORE-08) ----
 

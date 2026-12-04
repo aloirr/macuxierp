@@ -31,7 +31,7 @@ describe('T-0152: rotas do BKO (pública × interna)', () => {
     expect(paraPublica('/core/usuarios/novo')).toBe('/acesso/usuarios/novo');
     expect(paraPublica('/core/usuarios?busca=ana&editar=1')).toBe('/acesso/usuarios?busca=ana&editar=1');
     expect(paraPublica('/integracao-fdv/integracao-fdv/lotes')).toBe('/empresa/integracao/lotes');
-    expect(paraInterna('/acesso/usuarios/perfis')).toBe('/core/perfis');
+    expect(paraInterna('/acesso/perfis')).toBe('/core/perfis');
     expect(paraInterna('/acesso/usuarios/novo')).toBe('/core/usuarios/novo');
     expect(paraInterna('/acesso/auditoria?de=2026-11-01')).toBe('/core/auditoria?de=2026-11-01');
     for (const r of ROTAS_BKO) expect(paraInterna(paraPublica(r.interna))).toBe(r.interna);
@@ -46,6 +46,7 @@ describe('T-0152: rotas do BKO (pública × interna)', () => {
   it('o título do shell só vale na rota exata', () => {
     expect(tituloBko('/core/empresa')).toBe('Dados cadastrais');
     expect(tituloBko('/core/empresa/ambiente-fiscal')).toBeUndefined();
+    expect(tituloBko('/core/perfis')).toBe('Perfis de acesso');
     expect(tituloBko('/integracao-fdv/integracao-fdv')).toBe('Integração');
   });
 });
@@ -64,7 +65,8 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     ['/core/empresa/ambiente-fiscal', '/empresa/dados-cadastrais/ambiente-fiscal'],
     ['/core/usuarios', '/acesso/usuarios'],
     ['/core/usuarios/novo', '/acesso/usuarios/novo'],
-    ['/core/perfis', '/acesso/usuarios/perfis'],
+    ['/core/perfis', '/acesso/perfis'],
+    ['/acesso/usuarios/perfis', '/acesso/perfis'],
     ['/core/auditoria', '/acesso/auditoria'],
     ['/integracao-fdv/integracao-fdv', '/empresa/integracao'],
     ['/integracao-fdv/integracao-fdv/lotes', '/empresa/integracao/lotes'],

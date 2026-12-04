@@ -18,8 +18,8 @@ export interface RotaBko {
 export const ROTAS_BKO: readonly RotaBko[] = [
   { interna: '/core/empresa', publica: '/empresa/dados-cadastrais', titulo: 'Dados cadastrais' },
   { interna: '/core/usuarios', publica: '/acesso/usuarios', titulo: 'Usuários' },
-  // Perfis é seção de Usuários (o prefixo mantém o item ativo no menu).
-  { interna: '/core/perfis', publica: '/acesso/usuarios/perfis' },
+  // P2 (P1P2-SIM): Perfis de acesso é tela própria do grupo Acesso (rota antiga /acesso/usuarios/perfis redireciona em 308).
+  { interna: '/core/perfis', publica: '/acesso/perfis', titulo: 'Perfis de acesso' },
   { interna: '/core/auditoria', publica: '/acesso/auditoria' },
   { interna: '/integracao-fdv/integracao-fdv', publica: '/empresa/integracao', titulo: 'Integração' },
   // TST-0014: "Tabelas oficiais" virou "Códigos fiscais", dentro de Parâmetros; `/cadastros/oficiais` (e as seções cest, cfop, ibge) redireciona em 308.
@@ -62,6 +62,7 @@ export function redirecionamentosBko(): { source: string; destination: string; p
     { source: ROTA_EQUIPE_ANTIGA, destination: ROTA_CARTEIRA, permanent: true },
     { source: `${ROTA_EQUIPE_ANTIGA}/:resto+`, destination: ROTA_CARTEIRA, permanent: true },
     { source: ROTA_LICENCAS_DO_MODULO, destination: ROTA_LICENCAS, permanent: true },
+    { source: '/acesso/usuarios/perfis', destination: '/acesso/perfis', permanent: true },
     ...ROTAS_BKO.map((r) => ({ source: `${r.interna}/:resto*`, destination: `${r.publica}/:resto*`, permanent: true as const })),
   ];
 }

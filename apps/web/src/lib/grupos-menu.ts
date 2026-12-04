@@ -47,6 +47,7 @@ const ITENS_DE_CONTA: readonly { rotulo: string; modulo: ModuloId; rota: string 
   { rotulo: 'Dados cadastrais', modulo: 'core', rota: '/core/empresa' },
   { rotulo: 'Integração', modulo: 'integracao-fdv', rota: '/integracao-fdv/integracao-fdv' },
   { rotulo: 'Usuários', modulo: 'core', rota: '/core/usuarios' },
+  { rotulo: 'Perfis de acesso', modulo: 'core', rota: '/core/perfis' },
   { rotulo: 'Auditoria', modulo: 'core', rota: '/core/auditoria' },
 ];
 
@@ -77,7 +78,7 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
   const parametros: ItemMenu[] = perfil === PERFIL_DOS_PARAMETROS ? SECOES_PARAMETROS.filter((s) => noMenu(s.modulo)).map((s) => ({ rotulo: s.rotulo, href: rotaParametros(s.slug) })) : [];
   const itens: Record<GrupoMenuId, ItemMenu[]> = {
     cadastros: [], vendas: [], faturamento: [],
-    empresa, parametros, acesso: [...deConta('Usuários'), ...deConta('Auditoria')],
+    empresa, parametros, acesso: [...deConta('Usuários'), ...deConta('Perfis de acesso'), ...deConta('Auditoria')],
     plataforma: [],
   };
   const entradas = acessoConfig === false ? [] : entradasPlataforma(acessoConfig === true ? undefined : acessoConfig);
