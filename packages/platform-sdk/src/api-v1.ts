@@ -20,16 +20,19 @@ import {
   ContagensLote,
   CursorHub,
   EntidadeHub,
-  EXTERNAL_ID_MAX,
+  ESTADOS_LOTE_HUB,
   ExternalId,
+  InativacaoLote,
   Instante,
   LIMITE_REGISTROS_LOTE,
   LinhaErroHub,
   LinhaInvalidaHub,
+  ModoLote,
   RegistroLote,
+  SessaoLote,
   type EntidadeHub as EntidadeHubTipo,
 } from './hub-v1';
-import { CABECALHO_IDEMPOTENCIA } from './idempotencia';
+import { CABECALHO_IDEMPOTENCIA, CABECALHO_REPETIDA } from './idempotencia';
 import type { ModuloId } from './modulo';
 
 /** Prefixo canônico da API REST Central (ADR 0027 §1; roteado pelo túnel Cloudflare `/v1*`, ADR 0003). */
@@ -40,7 +43,7 @@ export const CABECALHOS_API_REST = Object.freeze({
   autorizacao: 'authorization',
   conectorId: 'x-macuxi-conector-id',
   idempotencia: CABECALHO_IDEMPOTENCIA,
-  idempotenciaReplayed: 'idempotency-replayed',
+  idempotenciaReplayed: CABECALHO_REPETIDA,
   confirmarInativacao: 'x-macuxi-confirmar-inativacao',
   requestId: 'x-request-id',
   webhookId: 'x-macuxi-webhook-id',
@@ -339,29 +342,33 @@ function contemCaractereControle(texto: string): boolean {
 
 /**
  * Desambigua o parâmetro `:id` das rotas `/v1/<recurso>/:id` (`RN-INF-24`):
- * - Com prefixo `ext:` → decodifica URL e resolve exclusivamente como `external_id` (`1..200` chars, sem caracteres de controle),
- *   mesmo quando o valor externo tiver formato de UUID (caso do Macuxi FDV).
+ * - Com prefixo `ext:` → resolve exclusivamente como `external_id` (`1..200` chars, sem caracteres de controle),
+ *   mesmo quando o valor externo tiver formato de UUID (caso do Macuxi FDV). Por padrão decodifica URL; informe
+ *   `{ jaDecodificado: true }` quando o parâmetro já vier decodificado pelo roteador (ex.: `request.params.id` do Fastify)
+ *   para evitar *double-decoding*.
  * - Sem prefixo → exige estritamente `PADRAO_UUID` (chave primária `id` do ERP); nunca faz fallback para `external_id`.
  */
-export function analisarIdentificadorRest(bruto: string): ResultadoAnaliseIdentificadorRest {
+export function analisarIdentificadorRest(
+  bruto: string,
+  opcoes?: { readonly jaDecodificado?: boolean },
+): ResultadoAnaliseIdentificadorRest {
   if (!bruto || bruto.trim().length === 0) {
     return { ok: false, motivo: 'vazio' };
   }
   if (bruto.startsWith(PREFIXO_EXTERNAL_ID_REST)) {
     const trecho = bruto.slice(PREFIXO_EXTERNAL_ID_REST.length);
-    if (trecho.length === 0) {
-      return { ok: false, motivo: 'external_id_invalido' };
-    }
     let decodificado: string;
-    try {
-      decodificado = decodeURIComponent(trecho);
-    } catch {
-      return { ok: false, motivo: 'percent_encoding_invalido' };
+    if (opcoes?.jaDecodificado) {
+      decodificado = trecho;
+    } else {
+      try {
+        decodificado = decodeURIComponent(trecho);
+      } catch {
+        return { ok: false, motivo: 'percent_encoding_invalido' };
+      }
     }
     if (
-      decodificado.length === 0
-      || decodificado.length > EXTERNAL_ID_MAX
-      || decodificado.trim().length === 0
+      decodificado.trim().length === 0
       || contemCaractereControle(decodificado)
       || !ExternalId.safeParse(decodificado).success
     ) {
@@ -495,26 +502,15 @@ export const LIMITE_INATIVACAO_PADRAO_PCT = 0.3;
 /** Janela máxima para confirmar a inativação suspensa de uma carga completa (7 dias, RN-INF-22). */
 export const JANELA_CONFIRMACAO_INATIVACAO_DIAS = 7;
 
-export const MODOS_LOTE_REST = ['delta', 'completo'] as const;
-export const ModoLoteRest = z.enum(MODOS_LOTE_REST);
+export const MODOS_LOTE_REST = ModoLote.options;
+export const ModoLoteRest = ModoLote;
 export type ModoLoteRest = z.infer<typeof ModoLoteRest>;
 
-export const ESTADOS_LOTE_REST = [
-  'recebido',
-  'processando',
-  'concluido',
-  'concluido_com_erros',
-  'falhou',
-  'aguardando_confirmacao',
-] as const;
+export const ESTADOS_LOTE_REST = [...ESTADOS_LOTE_HUB, 'aguardando_confirmacao'] as const;
 export const EstadoLoteRest = z.enum(ESTADOS_LOTE_REST);
 export type EstadoLoteRest = z.infer<typeof EstadoLoteRest>;
 
-export const SessaoLoteRest = z.object({
-  id: UuidRest,
-  parte: z.number().int().min(1),
-  ultimo: z.boolean(),
-});
+export const SessaoLoteRest = SessaoLote;
 export type SessaoLoteRest = z.infer<typeof SessaoLoteRest>;
 
 /** Corpo de `POST /v1/<recurso>/lotes` (RN-INF-22, ADR 0027 §5.1). */
@@ -561,12 +557,8 @@ export const LoteAceitoRest = z.object({
 });
 export type LoteAceitoRest = z.infer<typeof LoteAceitoRest>;
 
-/** Resumo da trava de inativação no modo `completo` (`RN-INF-22`). */
-export const InativacaoLoteRest = z.object({
-  situacao: z.enum(['aplicada', 'aguardando_confirmacao', 'nao_aplicavel']),
-  motivo: z.string().nullish(),
-  candidatos: z.number().int().nonnegative().nullish(),
-  percentual: z.number().nonnegative().nullish(),
+/** Resumo da trava de inativação no modo `completo` (`RN-INF-22`), estendendo `InativacaoLote` do `hub-v1`. */
+export const InativacaoLoteRest = InativacaoLote.extend({
   expira_em: Instante.nullish(),
   confirmacao_requerida: z.boolean().optional(),
 });
@@ -677,17 +669,6 @@ export const MAX_TENTATIVAS_WEBHOOK = 10;
 /** Cronograma de backoff exponencial em segundos (~24 h em 10 tentativas, ADR 0027 §7.3). */
 export const BACKOFF_WEBHOOK_SEGUNDOS = Object.freeze([10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200] as const);
 
-/** Os 6 eventos canônicos `@v1` centrais do fluxo operacional e teste de conexão (ADR 0027 §7.1). */
-export const EVENTOS_WEBHOOK_CANONICOS_V1 = Object.freeze([
-  'pedido.pedido.recebido@v1',
-  'pedido.pedido.faturado@v1',
-  'faturamento.titulo.gerado@v1',
-  'faturamento.nota.autorizada@v1',
-  'faturamento.nota.cancelada@v1',
-  'plataforma.webhook.teste@v1',
-] as const);
-export type EventoWebhookCanonicoV1 = (typeof EVENTOS_WEBHOOK_CANONICOS_V1)[number];
-
 /** Catálogo completo de eventos públicos `@v1` de Webhooks da ADR 0027 §7.1. */
 export const EVENTOS_WEBHOOK_API_REST = Object.freeze([
   'cadastros.filial.alterada@v1',
@@ -714,6 +695,17 @@ export const EVENTOS_WEBHOOK_API_REST = Object.freeze([
 
 export const EventoWebhookApiRest = z.enum(EVENTOS_WEBHOOK_API_REST);
 export type EventoWebhookApiRest = z.infer<typeof EventoWebhookApiRest>;
+
+/** Os 6 eventos canônicos `@v1` centrais do fluxo operacional e teste de conexão (ADR 0027 §7.1). */
+export const EVENTOS_WEBHOOK_CANONICOS_V1 = Object.freeze([
+  'pedido.pedido.recebido@v1',
+  'pedido.pedido.faturado@v1',
+  'faturamento.titulo.gerado@v1',
+  'faturamento.nota.autorizada@v1',
+  'faturamento.nota.cancelada@v1',
+  'plataforma.webhook.teste@v1',
+] as const satisfies readonly EventoWebhookApiRest[]);
+export type EventoWebhookCanonicoV1 = (typeof EVENTOS_WEBHOOK_CANONICOS_V1)[number];
 
 /** Escopos exigidos por evento público de webhook (qualquer um dos listados libera o despacho; lista vazia = evento de teste). */
 export const ESCOPOS_POR_EVENTO_WEBHOOK: Readonly<Record<EventoWebhookApiRest, readonly EscopoApiRest[]>> = Object.freeze({
@@ -847,7 +839,7 @@ export function verificarAssinaturaWebhookHmac(entrada: {
 
   const agoraS = entrada.agoraS ?? Math.floor(Date.now() / 1000);
   const janela = entrada.janelaSegundos ?? JANELA_ANTI_REPLAY_WEBHOOK_S;
-  if (Math.abs(agoraS - timestampS) > janela) {
+  if (!Number.isFinite(agoraS) || !Number.isFinite(janela) || janela < 0 || Math.abs(agoraS - timestampS) > janela) {
     return { ok: false, motivo: 'timestamp_fora_da_janela', timestampS };
   }
 

@@ -238,6 +238,22 @@ describe('RN-INF-24 — Desambiguação determinística do :id (UUID vs ext:<ext
     });
   });
 
+  it('RN-INF-24: respeita { jaDecodificado: true } para evitar double-decoding (ex.: request.params.id do Fastify)', () => {
+    expect(analisarIdentificadorRest('ext:100%OFF')).toEqual({ ok: false, motivo: 'percent_encoding_invalido' });
+    expect(analisarIdentificadorRest('ext:100%OFF', { jaDecodificado: true })).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: '100%OFF' },
+    });
+    expect(analisarIdentificadorRest('ext:SKU%2F1020', { jaDecodificado: true })).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: 'SKU%2F1020' },
+    });
+    expect(analisarIdentificadorRest('ext:', { jaDecodificado: true })).toEqual({
+      ok: false,
+      motivo: 'external_id_invalido',
+    });
+  });
+
   it('RN-INF-24: nunca faz fallback de string comum para external_id e rejeita entradas inválidas', () => {
     expect(analisarIdentificadorRest('CLI-00142')).toEqual({ ok: false, motivo: 'uuid_invalido' });
     expect(analisarIdentificadorRest('')).toEqual({ ok: false, motivo: 'vazio' });
@@ -543,6 +559,58 @@ describe('RN-INF-23 — Webhooks: assinatura HMAC-SHA256, anti-replay ±5 min, j
     expect(
       verificarAssinaturaWebhookHmac({ assinaturaCabecalho: assinatura, segredos: SEGREDO_ANTIGO, corpoUtf8: CORPO, agoraS: TS }),
     ).toEqual({ ok: false, motivo: 'assinatura_invalida', timestampS: TS });
+  });
+
+  it('RN-INF-23: rejeita agoraS ou janelaSegundos não-finitos ou negativos para impedir bypass do anti-replay', () => {
+    const assinatura = assinarWebhookHmac({ segredo: SEGREDO_NOVO, timestampS: TS, corpoUtf8: CORPO });
+
+    expect(
+      verificarAssinaturaWebhookHmac({ assinaturaCabecalho: assinatura, segredos: SEGREDO_NOVO, corpoUtf8: CORPO, agoraS: Number.NaN }),
+    ).toEqual({ ok: false, motivo: 'timestamp_fora_da_janela', timestampS: TS });
+    expect(
+      verificarAssinaturaWebhookHmac({
+        assinaturaCabecalho: assinatura,
+        segredos: SEGREDO_NOVO,
+        corpoUtf8: CORPO,
+        agoraS: Number.POSITIVE_INFINITY,
+      }),
+    ).toEqual({ ok: false, motivo: 'timestamp_fora_da_janela', timestampS: TS });
+    expect(
+      verificarAssinaturaWebhookHmac({
+        assinaturaCabecalho: assinatura,
+        segredos: SEGREDO_NOVO,
+        corpoUtf8: CORPO,
+        agoraS: TS,
+        janelaSegundos: Number.NaN,
+      }),
+    ).toEqual({ ok: false, motivo: 'timestamp_fora_da_janela', timestampS: TS });
+    expect(
+      verificarAssinaturaWebhookHmac({
+        assinaturaCabecalho: assinatura,
+        segredos: SEGREDO_NOVO,
+        corpoUtf8: CORPO,
+        agoraS: TS,
+        janelaSegundos: Number.POSITIVE_INFINITY,
+      }),
+    ).toEqual({ ok: false, motivo: 'timestamp_fora_da_janela', timestampS: TS });
+    expect(
+      verificarAssinaturaWebhookHmac({
+        assinaturaCabecalho: assinatura,
+        segredos: SEGREDO_NOVO,
+        corpoUtf8: CORPO,
+        agoraS: TS,
+        janelaSegundos: -1,
+      }),
+    ).toEqual({ ok: false, motivo: 'timestamp_fora_da_janela', timestampS: TS });
+    expect(
+      verificarAssinaturaWebhookHmac({
+        assinaturaCabecalho: assinatura,
+        segredos: SEGREDO_NOVO,
+        corpoUtf8: CORPO,
+        agoraS: TS,
+        janelaSegundos: 0,
+      }),
+    ).toEqual({ ok: true, timestampS: TS });
   });
 
   it('RN-INF-23: suporta janela dupla de rotação (múltiplos v1= no cabeçalho e múltiplos segredos no receptor)', () => {
