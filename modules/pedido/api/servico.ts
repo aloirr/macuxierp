@@ -5,11 +5,11 @@
  * A regra mora no `domain` (funções puras); aqui só se lê, orquestra e grava. Sem dado pessoal em log (regra 8).
  */
 import { randomUUID } from 'node:crypto';
-import { erros, type DadosAuditoria, type Perfil, type Transacao } from '@macuxierp/platform-sdk';
+import { erros, type DadosAuditoria, type IdentificadorRest, type Perfil, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento, PrecoVigente } from '@macuxierp/cadastros/contracts';
 import {
   ClienteRetrato, ParametrosVendasEPedido, Pedido, ProdutoRetrato,
-  type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type PedidoFdvEntrada,
+  type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type MotivoRecusa, type PedidoFdvEntrada,
   type PedidoManualEntrada, type PedidoRestPatchEntrada, type Pendencia, type PendenciaDetalhada, type ProdutoParaPedido, type RecusarEntrada, type ResultadoRecebimentoFdv,
   type StatusPedido,
 } from '../contracts';
@@ -21,7 +21,7 @@ import {
   type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
 } from '../domain';
 import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
-import type { AjusteGravado, Dependencias, IdentificadorPedidoRest, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
+import type { AjusteGravado, Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
 import { dataNoFuso, erroTransicao, exigir } from './util';
 
 type Ator = { tipo: 'usuario'; id: string; perfil: Perfil } | { tipo: 'sistema' };
@@ -403,10 +403,18 @@ export function criarServico(deps: Dependencias) {
   // ---- Lançamento manual (RF-PED-02) e criação externa REST (T-0168 Fase 3A) ----
   async function lancarInterno(tx: Transacao, fx: Efeitos, entrada: PedidoManualEntrada, criadoPor: string | null): Promise<ResultadoLancamento> {
     const repo = deps.repositorios(tx);
+    const verificarExternalIdExistente = async (externalId: string): Promise<ResultadoLancamento | null> => {
+      const existente = await repo.obterPorIdentificadorRest({ tipo: 'external_id', externalId }, { incluirInativos: true });
+      if (!existente) return null;
+      if ((existente.deleted_at ?? null) !== null) {
+        throw erros.conflito('O external_id já pertence a um pedido inativado');
+      }
+      if (existente.origem === 'bko') return repetido(tx, repo, existente, entrada);
+      throw erros.conflito('O external_id já pertence a um pedido do FDV');
+    };
     if (entrada.external_id) {
-      const existente = await repo.porExternalId(entrada.external_id);
-      if (existente?.origem === 'bko') return repetido(tx, repo, existente, entrada);
-      if (existente) throw erros.conflito('O external_id já pertence a um pedido do FDV');
+      const existente = await verificarExternalIdExistente(entrada.external_id);
+      if (existente) return existente;
     }
     const emitido = fx.agora.toISOString();
     const { itens, cad, entrega, lidos, ajuste, total } = await prepararManual(tx, entrada, emitido);
@@ -414,9 +422,8 @@ export function criarServico(deps: Dependencias) {
 
     await repo.travarCliente(travaCliente(fx.tenant_id, entrada.cliente_id));
     if (entrada.external_id) {
-      const aposTrava = await repo.porExternalId(entrada.external_id);
-      if (aposTrava?.origem === 'bko') return repetido(tx, repo, aposTrava, entrada);
-      if (aposTrava) throw erros.conflito('O external_id já pertence a um pedido do FDV');
+      const aposTrava = await verificarExternalIdExistente(entrada.external_id);
+      if (aposTrava) return aposTrava;
     }
     const av = await avaliar(tx, repo, cad, { pedido_id: null, emitido_em: emitido, filial_id: entrada.filial_id, cliente_id: entrada.cliente_id, condicao_pagamento_id: entrada.condicao_pagamento_id, itens: itensComRateio(itens, total), financeiro_pct_bp: ajuste.financeiro_pct_bp }, lidos);
     const id = randomUUID();
@@ -450,9 +457,9 @@ export function criarServico(deps: Dependencias) {
     };
     if (!(await repo.inserir(id, numero, novo))) {
       // Corrida no índice único do external_id (RN-PED-01): o outro lançamento confirmou primeiro.
-      const outro = await repo.porExternalId(entrada.external_id as string);
-      if (outro?.origem !== 'bko') throw erros.conflito('Não foi possível lançar o pedido: tente de novo');
-      return repetido(tx, repo, outro, entrada);
+      const outro = await verificarExternalIdExistente(entrada.external_id as string);
+      if (outro) return outro;
+      throw erros.conflito('Não foi possível lançar o pedido: tente de novo');
     }
     const criado = await obterOu404(repo, id);
     const pendencias = semValores(av.detalhadas);
@@ -535,6 +542,130 @@ export function criarServico(deps: Dependencias) {
     return detalhar(tx, repo, final);
   }
 
+  const aprovarInterno = async (
+    tx: Transacao,
+    repo: RepoPedidos,
+    fx: Efeitos,
+    p: PedidoGravado,
+    opcoes: {
+      justificativa?: string;
+      automaticaSeSemPendencia?: boolean;
+      decididoPor: string | null;
+      perfil: Perfil | null;
+      viaRest?: boolean;
+    },
+  ): Promise<PedidoGravado> => {
+    const av = await reavaliar(tx, repo, p);
+    if (!av) throw erros.validacao({ cliente_id: 'Cadastro do pedido não encontrado' });
+    const pendencias = semValores(av.detalhadas);
+    const d = decidirAprovacao(pendencias, opcoes.justificativa, p.origem === 'fdv' ? 'fdv' : 'manual');
+    if (!d.ok) {
+      if (d.tipo === 'regra') throw erros.regra(d.rn, d.mensagem, undefined, { bloqueantes: d.bloqueantes.map((b) => b.codigo) });
+      throw erros.validacao({ [d.campo]: d.mensagem });
+    }
+    await gravarPrecosDeTabela(repo, p, av.precos);
+    await repo.atualizarAVista(p.id, foraDoCredito(av.condicao));
+    await repo.atualizarStatus(p.id, 'aprovado', d.pendencias_gravar, fx.agora);
+    const final = await obterOu404(repo, p.id);
+    const automatica = opcoes.automaticaSeSemPendencia === true && d.pendencias_aceitas.length === 0 && d.justificativa === null;
+    const idEvento = await fx.publicar(eventoAprovado(final, p.status, automatica, av.condicao));
+    await repo.registrarAprovacao({
+      pedido_id: p.id,
+      decisao: 'aprovado',
+      automatica,
+      decidido_por: automatica ? null : opcoes.decididoPor,
+      perfil: opcoes.perfil,
+      pendencias_aceitas: d.pendencias_aceitas,
+      justificativa: d.justificativa,
+      motivo_codigo: null,
+      motivo_texto: null,
+      decidido_em: fx.agora,
+    });
+    await repo.registrarEvento({
+      pedido_id: p.id,
+      de: p.status,
+      para: 'aprovado',
+      ...rotuloAtor(fx),
+      motivo_codigo: null,
+      motivo_texto: null,
+      pendencias: d.pendencias_gravar,
+      evento_id: idEvento,
+      ocorrido_em: fx.agora,
+    });
+    const codigosAceitos = d.pendencias_aceitas.map((x) => x.codigo);
+    await fx.auditar({
+      acao: 'pedido.aprovar',
+      entidade: 'pedido',
+      entidade_id: p.id,
+      antes: { status: p.status },
+      depois: opcoes.viaRest
+        ? { status: 'aprovado', pendencias_aceitas: codigosAceitos, via_rest: true }
+        : { status: 'aprovado', pendencias_aceitas: codigosAceitos, com_justificativa: d.justificativa !== null },
+    });
+    log(
+      fx,
+      { pedido_id: p.id, acao: opcoes.viaRest ? 'aprovar_rest' : 'aprovar', status: 'aprovado', pendencias_aceitas: codigosAceitos },
+      opcoes.viaRest ? 'pedido aprovado via API REST' : 'pedido aprovado',
+    );
+    return final;
+  };
+
+  const recusarInterno = async (
+    repo: RepoPedidos,
+    fx: Efeitos,
+    p: PedidoGravado,
+    opcoes: {
+      motivo_codigo: MotivoRecusa;
+      motivo_texto: string | null;
+      decididoPor: string | null;
+      perfil: Perfil | null;
+      viaRest?: boolean;
+      registrarAuditoria?: boolean;
+    },
+  ): Promise<PedidoGravado> => {
+    await repo.atualizarStatus(p.id, 'recusado', p.pendencias, null);
+    const final = await obterOu404(repo, p.id);
+    const idEvento = await fx.publicar(eventoRecusado(final, p.status, opcoes.motivo_codigo, opcoes.motivo_texto));
+    await repo.registrarAprovacao({
+      pedido_id: p.id,
+      decisao: 'recusado',
+      automatica: false,
+      decidido_por: opcoes.decididoPor,
+      perfil: opcoes.perfil,
+      pendencias_aceitas: [],
+      justificativa: null,
+      motivo_codigo: opcoes.motivo_codigo,
+      motivo_texto: opcoes.motivo_texto,
+      decidido_em: fx.agora,
+    });
+    await repo.registrarEvento({
+      pedido_id: p.id,
+      de: p.status,
+      para: 'recusado',
+      ...rotuloAtor(fx),
+      motivo_codigo: opcoes.motivo_codigo,
+      motivo_texto: opcoes.motivo_texto,
+      pendencias: null,
+      evento_id: idEvento,
+      ocorrido_em: fx.agora,
+    });
+    if (opcoes.registrarAuditoria !== false) {
+      await fx.auditar({
+        acao: 'pedido.recusar',
+        entidade: 'pedido',
+        entidade_id: p.id,
+        antes: { status: p.status },
+        depois: { status: 'recusado', motivo_codigo: opcoes.motivo_codigo, ...(opcoes.viaRest ? { via_rest: true } : {}) },
+      });
+      log(
+        fx,
+        { pedido_id: p.id, acao: opcoes.viaRest ? 'recusar_rest' : 'recusar', status: 'recusado', motivo_codigo: opcoes.motivo_codigo },
+        opcoes.viaRest ? 'pedido recusado via API REST' : 'pedido recusado',
+      );
+    }
+    return final;
+  };
+
   // ---- Aprovação humana (RN-PED-03) ----
   async function aprovar(tx: Transacao, fx: Efeitos, id: string, entrada: AprovarEntrada): Promise<Pedido> {
     const repo = deps.repositorios(tx);
@@ -543,23 +674,11 @@ export function criarServico(deps: Dependencias) {
     await repo.travarCliente(travaCliente(fx.tenant_id, previo.cliente_id));
     const p = await travarOu404(repo, id);
     exigirTransicao(p.status, 'aprovado');
-    const av = await reavaliar(tx, repo, p);
-    if (!av) throw erros.validacao({ cliente_id: 'Cadastro do pedido não encontrado' });
-    const pendencias = semValores(av.detalhadas);
-    const d = decidirAprovacao(pendencias, entrada.justificativa, p.origem === 'fdv' ? 'fdv' : 'manual');
-    if (!d.ok) {
-      if (d.tipo === 'regra') throw erros.regra(d.rn, d.mensagem, undefined, { bloqueantes: d.bloqueantes.map((b) => b.codigo) });
-      throw erros.validacao({ [d.campo]: d.mensagem });
-    }
-    await gravarPrecosDeTabela(repo, p, av.precos);
-    await repo.atualizarAVista(id, foraDoCredito(av.condicao));
-    await repo.atualizarStatus(id, 'aprovado', d.pendencias_gravar, fx.agora);
-    const final = await obterOu404(repo, id);
-    const idEvento = await fx.publicar(eventoAprovado(final, p.status, false, av.condicao));
-    await repo.registrarAprovacao({ pedido_id: id, decisao: 'aprovado', automatica: false, decidido_por: fx.ator.id, perfil: fx.ator.perfil, pendencias_aceitas: d.pendencias_aceitas, justificativa: d.justificativa, motivo_codigo: null, motivo_texto: null, decidido_em: fx.agora });
-    await repo.registrarEvento({ pedido_id: id, de: p.status, para: 'aprovado', ...rotuloAtor(fx), motivo_codigo: null, motivo_texto: null, pendencias: d.pendencias_gravar, evento_id: idEvento, ocorrido_em: fx.agora });
-    await fx.auditar({ acao: 'pedido.aprovar', entidade: 'pedido', entidade_id: id, antes: { status: p.status }, depois: { status: 'aprovado', pendencias_aceitas: d.pendencias_aceitas.map((x) => x.codigo), com_justificativa: d.justificativa !== null } });
-    log(fx, { pedido_id: id, acao: 'aprovar', status: 'aprovado', pendencias_aceitas: d.pendencias_aceitas.map((x) => x.codigo) }, 'pedido aprovado');
+    const final = await aprovarInterno(tx, repo, fx, p, {
+      justificativa: entrada.justificativa,
+      decididoPor: fx.ator.id,
+      perfil: fx.ator.perfil,
+    });
     return detalhar(tx, repo, final);
   }
 
@@ -569,13 +688,12 @@ export function criarServico(deps: Dependencias) {
     if (fx.ator.tipo !== 'usuario') throw new RangeError('recusa exige usuário');
     const p = await travarOu404(repo, id);
     exigirTransicao(p.status, 'recusado');
-    await repo.atualizarStatus(id, 'recusado', p.pendencias, null);
-    const final = await obterOu404(repo, id);
-    const idEvento = await fx.publicar(eventoRecusado(final, p.status, entrada.motivo_codigo, entrada.motivo_texto));
-    await repo.registrarAprovacao({ pedido_id: id, decisao: 'recusado', automatica: false, decidido_por: fx.ator.id, perfil: fx.ator.perfil, pendencias_aceitas: [], justificativa: null, motivo_codigo: entrada.motivo_codigo, motivo_texto: entrada.motivo_texto, decidido_em: fx.agora });
-    await repo.registrarEvento({ pedido_id: id, de: p.status, para: 'recusado', ...rotuloAtor(fx), motivo_codigo: entrada.motivo_codigo, motivo_texto: entrada.motivo_texto, pendencias: null, evento_id: idEvento, ocorrido_em: fx.agora });
-    await fx.auditar({ acao: 'pedido.recusar', entidade: 'pedido', entidade_id: id, antes: { status: p.status }, depois: { status: 'recusado', motivo_codigo: entrada.motivo_codigo } });
-    log(fx, { pedido_id: id, acao: 'recusar', status: 'recusado', motivo_codigo: entrada.motivo_codigo }, 'pedido recusado');
+    const final = await recusarInterno(repo, fx, p, {
+      motivo_codigo: entrada.motivo_codigo,
+      motivo_texto: entrada.motivo_texto,
+      decididoPor: fx.ator.id,
+      perfil: fx.ator.perfil,
+    });
     return detalhar(tx, repo, final);
   }
 
@@ -605,10 +723,14 @@ export function criarServico(deps: Dependencias) {
     const repo = deps.repositorios(tx);
     const externalId = entrada.pedido_uuid.toLowerCase(); // o banco exige o UUID canônico em minúsculas
     const jaExiste = async (): Promise<ResultadoRecebimentoFdv | null> => {
-      const g = await repo.porExternalId(externalId);
+      const g = await repo.obterPorIdentificadorRest({ tipo: 'external_id', externalId }, { incluirInativos: true });
+      if (!g) return null;
+      if ((g.deleted_at ?? null) !== null) {
+        throw erros.conflito('O external_id já pertence a um pedido inativado');
+      }
       // Só o pedido do FDV é "repetido" (RN-PED-01). O manual com o mesmo external_id é conflito de dados: segue ao INSERT,
       // que não grava, e o recebedor lança 409 (a transação do integracao-fdv desfaz e o caso vai para a fila de erro).
-      return g?.origem === 'fdv' ? { resultado: 'repetido', pedido_id: g.id, numero: g.numero, status: g.status } : null;
+      return g.origem === 'fdv' ? { resultado: 'repetido', pedido_id: g.id, numero: g.numero, status: g.status } : null;
     };
     const repetidoAntes = await jaExiste();
     if (repetidoAntes) return repetidoAntes;
@@ -720,7 +842,7 @@ export function criarServico(deps: Dependencias) {
   async function patchViaRest(
     tx: Transacao,
     fx: Efeitos,
-    identificador: IdentificadorPedidoRest,
+    identificador: IdentificadorRest,
     credencialId: string,
     entrada: PedidoRestPatchEntrada,
   ): Promise<{ gravado: PedidoGravado; detalhe: Pedido }> {
@@ -741,6 +863,12 @@ export function criarServico(deps: Dependencias) {
     });
     if (!decisao.ok) throw erroTransicao(decisao.possiveis, decisao.mensagem);
 
+    const motivoRecusa = decisao.acaoStatus === 'recusar' ? normalizarMotivoRecusaRest(entrada) : null;
+    if (motivoRecusa && !motivoRecusa.ok) throw erros.validacao({ [motivoRecusa.campo]: motivoRecusa.mensagem });
+
+    const motivoCancelamento = decisao.acaoStatus === 'cancelar' ? normalizarMotivoCancelamentoRest(entrada) : null;
+    if (motivoCancelamento && !motivoCancelamento.ok) throw erros.validacao({ [motivoCancelamento.campo]: motivoCancelamento.mensagem });
+
     if (decisao.atualizarObservacao) {
       await repo.atualizarObservacao(p.id, entrada.observacao ?? null);
       await fx.auditar({
@@ -753,92 +881,26 @@ export function criarServico(deps: Dependencias) {
     }
 
     if (decisao.acaoStatus === 'aprovar') {
-      const av = await reavaliar(tx, repo, p);
-      if (!av) throw erros.validacao({ cliente_id: 'Cadastro do pedido não encontrado' });
-      const pendencias = semValores(av.detalhadas);
-      const d = decidirAprovacao(pendencias, entrada.justificativa, p.origem === 'fdv' ? 'fdv' : 'manual');
-      if (!d.ok) {
-        if (d.tipo === 'regra') throw erros.regra(d.rn, d.mensagem, undefined, { bloqueantes: d.bloqueantes.map((b) => b.codigo) });
-        throw erros.validacao({ [d.campo]: d.mensagem });
-      }
-      await gravarPrecosDeTabela(repo, p, av.precos);
-      await repo.atualizarAVista(p.id, foraDoCredito(av.condicao));
-      await repo.atualizarStatus(p.id, 'aprovado', d.pendencias_gravar, fx.agora);
-      const aprovado = await obterOu404(repo, p.id);
-      const automatica = d.pendencias_aceitas.length === 0 && d.justificativa === null;
-      const idEvento = await fx.publicar(eventoAprovado(aprovado, p.status, automatica, av.condicao));
-      await repo.registrarAprovacao({
-        pedido_id: p.id,
-        decisao: 'aprovado',
-        automatica,
-        decidido_por: automatica ? null : credencialId,
+      await aprovarInterno(tx, repo, fx, p, {
+        justificativa: entrada.justificativa,
+        automaticaSeSemPendencia: true,
+        decididoPor: credencialId,
         perfil: null,
-        pendencias_aceitas: d.pendencias_aceitas,
-        justificativa: d.justificativa,
-        motivo_codigo: null,
-        motivo_texto: null,
-        decidido_em: fx.agora,
+        viaRest: true,
       });
-      await repo.registrarEvento({
-        pedido_id: p.id,
-        de: p.status,
-        para: 'aprovado',
-        ...rotuloAtor(fx),
-        motivo_codigo: null,
-        motivo_texto: null,
-        pendencias: d.pendencias_gravar,
-        evento_id: idEvento,
-        ocorrido_em: fx.agora,
-      });
-      await fx.auditar({
-        acao: 'pedido.aprovar',
-        entidade: 'pedido',
-        entidade_id: p.id,
-        antes: { status: p.status },
-        depois: { status: 'aprovado', pendencias_aceitas: d.pendencias_aceitas.map((x) => x.codigo), via_rest: true },
-      });
-      log(fx, { pedido_id: p.id, acao: 'aprovar_rest', status: 'aprovado' }, 'pedido aprovado via API REST');
-    } else if (decisao.acaoStatus === 'recusar') {
-      const m = normalizarMotivoRecusaRest(entrada);
-      if (!m.ok) throw erros.validacao({ [m.campo]: m.mensagem });
-      await repo.atualizarStatus(p.id, 'recusado', p.pendencias, null);
-      const recusado = await obterOu404(repo, p.id);
-      const idEvento = await fx.publicar(eventoRecusado(recusado, p.status, m.motivo_codigo, m.motivo_texto));
-      await repo.registrarAprovacao({
-        pedido_id: p.id,
-        decisao: 'recusado',
-        automatica: false,
-        decidido_por: credencialId,
+    } else if (motivoRecusa?.ok) {
+      await recusarInterno(repo, fx, p, {
+        motivo_codigo: motivoRecusa.motivo_codigo,
+        motivo_texto: motivoRecusa.motivo_texto,
+        decididoPor: credencialId,
         perfil: null,
-        pendencias_aceitas: [],
-        justificativa: null,
-        motivo_codigo: m.motivo_codigo,
-        motivo_texto: m.motivo_texto,
-        decidido_em: fx.agora,
+        viaRest: true,
       });
-      await repo.registrarEvento({
-        pedido_id: p.id,
-        de: p.status,
-        para: 'recusado',
-        ...rotuloAtor(fx),
-        motivo_codigo: m.motivo_codigo,
-        motivo_texto: m.motivo_texto,
-        pendencias: null,
-        evento_id: idEvento,
-        ocorrido_em: fx.agora,
+    } else if (motivoCancelamento?.ok) {
+      await cancelar(tx, fx, p.id, {
+        motivo_codigo: motivoCancelamento.motivo_codigo,
+        motivo_texto: motivoCancelamento.motivo_texto,
       });
-      await fx.auditar({
-        acao: 'pedido.recusar',
-        entidade: 'pedido',
-        entidade_id: p.id,
-        antes: { status: p.status },
-        depois: { status: 'recusado', motivo_codigo: m.motivo_codigo, via_rest: true },
-      });
-      log(fx, { pedido_id: p.id, acao: 'recusar_rest', status: 'recusado', motivo_codigo: m.motivo_codigo }, 'pedido recusado via API REST');
-    } else if (decisao.acaoStatus === 'cancelar') {
-      const m = normalizarMotivoCancelamentoRest(entrada);
-      if (!m.ok) throw erros.validacao({ [m.campo]: m.mensagem });
-      await cancelar(tx, fx, p.id, { motivo_codigo: m.motivo_codigo, motivo_texto: m.motivo_texto });
     }
 
     const final = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: p.id }, { incluirInativos: true });
@@ -850,7 +912,7 @@ export function criarServico(deps: Dependencias) {
   async function inativarViaRest(
     tx: Transacao,
     fx: Efeitos,
-    identificador: IdentificadorPedidoRest,
+    identificador: IdentificadorRest,
     credencialId: string,
   ): Promise<{ id: string; external_id: string | null; deleted_at: string }> {
     const repo = deps.repositorios(tx);
@@ -860,41 +922,24 @@ export function criarServico(deps: Dependencias) {
     const decisao = decidirInativacaoLogicaPedido({
       statusAtual: p.status,
       deletado: (p.deleted_at ?? null) !== null,
+      valorFaturadoCentavos: p.valor_faturado_centavos,
     });
     if (!decisao.ok) throw erroTransicao(decisao.possiveis, decisao.mensagem);
     if (decisao.acao === 'ja_inativado') {
       return { id: p.id, external_id: p.external_id, deleted_at: p.deleted_at as string };
     }
 
+    const motivoInativacao = 'Inativado via API REST';
     if (decisao.acao === 'cancelar_e_inativar') {
-      await cancelar(tx, fx, p.id, { motivo_codigo: 'solicitacao_cliente', motivo_texto: null });
+      await cancelar(tx, fx, p.id, { motivo_codigo: 'outro', motivo_texto: motivoInativacao });
     } else if (decisao.acao === 'recusar_e_inativar') {
-      const motivoTexto = 'Inativado via API REST';
-      await repo.atualizarStatus(p.id, 'recusado', p.pendencias, null);
-      const recusado = await obterOu404(repo, p.id);
-      const idEvento = await fx.publicar(eventoRecusado(recusado, p.status, 'outro', motivoTexto));
-      await repo.registrarAprovacao({
-        pedido_id: p.id,
-        decisao: 'recusado',
-        automatica: false,
-        decidido_por: credencialId,
+      await recusarInterno(repo, fx, p, {
+        motivo_codigo: 'outro',
+        motivo_texto: motivoInativacao,
+        decididoPor: credencialId,
         perfil: null,
-        pendencias_aceitas: [],
-        justificativa: null,
-        motivo_codigo: 'outro',
-        motivo_texto: motivoTexto,
-        decidido_em: fx.agora,
-      });
-      await repo.registrarEvento({
-        pedido_id: p.id,
-        de: p.status,
-        para: 'recusado',
-        ...rotuloAtor(fx),
-        motivo_codigo: 'outro',
-        motivo_texto: motivoTexto,
-        pendencias: null,
-        evento_id: idEvento,
-        ocorrido_em: fx.agora,
+        viaRest: true,
+        registrarAuditoria: false,
       });
     }
 

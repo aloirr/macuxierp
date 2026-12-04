@@ -1,12 +1,12 @@
 /** Dublês em memória das portas do pedido: servem aos testes de rota (sem PostgreSQL). Não entram em produção. */
 import { randomUUID } from 'node:crypto';
-import { paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
+import { paginar, type IdentificadorRest, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, type ClienteParaPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia, type ProdutoParaPedido } from '../contracts';
 import { erroTransicao } from './util';
 import { STATUS_COMPROMETEM, divergenciaDoTotal, possiveis, proximaNumeracao, resumoDosItens, validarTransicao } from '../domain';
 import type {
-  ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroDeltaPedidosRest, FiltroPedidos, IdentificadorPedidoRest, ItemGravado, LinhaLista, LogPedido,
+  ConsultaCadastrosPedido, ConsultaTitulosPedido, DadosCabecalho, Dependencias, FiltroDeltaPedidosRest, FiltroPedidos, ItemGravado, LinhaLista, LogPedido,
   NotaEmAberto, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
@@ -83,7 +83,7 @@ class RepoMemoria implements RepoPedidos {
     return this.copia(this.achar(id));
   }
   async obterPorIdentificadorRest(
-    identificador: IdentificadorPedidoRest,
+    identificador: IdentificadorRest,
     opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
   ): Promise<PedidoGravado | null> {
     const incluir = opcoes?.incluirInativos === true;

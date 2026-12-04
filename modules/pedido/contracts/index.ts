@@ -88,8 +88,8 @@ export const CatalogoMotivos = z.object({
 export type CatalogoMotivos = z.infer<typeof CatalogoMotivos>;
 
 const MotivoTexto = z.string().trim().min(1).max(300).nullable().default(null);
-const exigeTextoEmOutro = (v: { motivo_codigo: string; motivo_texto: string | null }, ctx: z.RefinementCtx) => {
-  if (v.motivo_codigo === 'outro' && !v.motivo_texto) {
+const exigeTextoEmOutro = (v: { motivo_codigo?: string; motivo_texto?: string | null; motivo?: string }, ctx: z.RefinementCtx) => {
+  if (v.motivo_codigo === 'outro' && !v.motivo_texto && !v.motivo) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['motivo_texto'], message: "motivo_texto é obrigatório quando o motivo é 'outro'" });
   }
 };
@@ -574,6 +574,22 @@ export const QueryPedidosRest = QueryListaDelta.extend({
 export type QueryPedidosRest = z.infer<typeof QueryPedidosRest>;
 
 const ExternalIdPedidoRest = z.string().trim().min(1).max(64);
+const MotivoTextoOpcional = MotivoTexto.removeDefault().optional();
+
+function conferirParCentavos(
+  centavos: number | null | undefined,
+  cents: number | null | undefined,
+  prefixo: string,
+  ctx: z.RefinementCtx,
+): void {
+  if (centavos !== undefined && cents !== undefined && centavos !== cents) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [`${prefixo}_cents`],
+      message: `${prefixo}_cents e ${prefixo}_centavos não podem divergir`,
+    });
+  }
+}
 
 /** Item aceito em `POST /v1/pedidos` (suporta `*_centavos` do ERP e alias `*_cents` da RN-INF-20). */
 export const ItemPedidoRestCriarEntrada = z
@@ -594,39 +610,9 @@ export const ItemPedidoRestCriarEntrada = z
     aplicacao: z.string().max(1000).nullable().optional(),
   })
   .superRefine((item, ctx) => {
-    if (
-      item.preco_unitario_centavos !== undefined
-      && item.preco_unitario_cents !== undefined
-      && item.preco_unitario_centavos !== item.preco_unitario_cents
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['preco_unitario_cents'],
-        message: 'preco_unitario_cents e preco_unitario_centavos não podem divergir',
-      });
-    }
-    if (
-      item.desconto_centavos !== undefined
-      && item.desconto_cents !== undefined
-      && item.desconto_centavos !== item.desconto_cents
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['desconto_cents'],
-        message: 'desconto_cents e desconto_centavos não podem divergir',
-      });
-    }
-    if (
-      item.total_informado_centavos !== undefined
-      && item.total_informado_cents !== undefined
-      && item.total_informado_centavos !== item.total_informado_cents
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['total_informado_cents'],
-        message: 'total_informado_cents e total_informado_centavos não podem divergir',
-      });
-    }
+    conferirParCentavos(item.preco_unitario_centavos, item.preco_unitario_cents, 'preco_unitario', ctx);
+    conferirParCentavos(item.desconto_centavos, item.desconto_cents, 'desconto', ctx);
+    conferirParCentavos(item.total_informado_centavos, item.total_informado_cents, 'total_informado', ctx);
   });
 export type ItemPedidoRestCriarEntrada = z.infer<typeof ItemPedidoRestCriarEntrada>;
 
@@ -656,17 +642,7 @@ export const PedidoRestCriarEntrada = z
   })
   .merge(AjusteCabecalhoEntrada)
   .superRefine((p, ctx) => {
-    if (
-      p.total_informado_centavos !== undefined
-      && p.total_informado_cents !== undefined
-      && p.total_informado_centavos !== p.total_informado_cents
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['total_informado_cents'],
-        message: 'total_informado_cents e total_informado_centavos não podem divergir',
-      });
-    }
+    conferirParCentavos(p.total_informado_centavos, p.total_informado_cents, 'total_informado', ctx);
     const origemEfetiva = p.origem ?? (p.pedido_uuid ? 'fdv' : 'bko');
     if (origemEfetiva === 'fdv') {
       const uuidCandidato = p.pedido_uuid ?? p.external_id ?? '';
@@ -705,7 +681,7 @@ export const PedidoRestPatchEntrada = z
     observacao: z.string().max(500).nullable().optional(),
     motivo: z.string().trim().min(3).max(300).optional(),
     motivo_codigo: MotivoCodigo.optional(),
-    motivo_texto: z.string().trim().min(1).max(300).nullable().optional(),
+    motivo_texto: MotivoTextoOpcional,
     justificativa: z.string().trim().min(1).max(500).optional(),
   })
   .superRefine((v, ctx) => {
@@ -716,13 +692,7 @@ export const PedidoRestPatchEntrada = z
         message: 'Informe ao menos status ou observacao para atualizar o pedido',
       });
     }
-    if (v.motivo_codigo === 'outro' && !v.motivo_texto && !v.motivo) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['motivo_texto'],
-        message: "motivo_texto é obrigatório quando motivo_codigo é 'outro'",
-      });
-    }
+    exigeTextoEmOutro(v, ctx);
   });
 export type PedidoRestPatchEntrada = z.infer<typeof PedidoRestPatchEntrada>;
 
@@ -731,7 +701,7 @@ export const PedidoRestCancelarEntrada = z
   .object({
     motivo: z.string().trim().min(3).max(300).optional(),
     motivo_codigo: MotivoCancelamento.optional(),
-    motivo_texto: z.string().trim().min(1).max(300).nullable().optional(),
+    motivo_texto: MotivoTextoOpcional,
   })
   .superRefine((v, ctx) => {
     if (!v.motivo && !v.motivo_codigo) {
@@ -741,12 +711,6 @@ export const PedidoRestCancelarEntrada = z
         message: 'Informe motivo (mínimo 3 caracteres) ou motivo_codigo',
       });
     }
-    if (v.motivo_codigo === 'outro' && !v.motivo_texto && !v.motivo) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['motivo_texto'],
-        message: "motivo_texto é obrigatório quando motivo_codigo é 'outro'",
-      });
-    }
+    exigeTextoEmOutro(v, ctx);
   });
 export type PedidoRestCancelarEntrada = z.infer<typeof PedidoRestCancelarEntrada>;

@@ -53,7 +53,7 @@ async function prefixoDoTenant(repo: RepoPedidos): Promise<string> {
   return ParametrosVendasEPedido.pick({ prefixo: true }).catch({ prefixo: '' }).parse(await repo.lerParametrosVendas()).prefixo;
 }
 
-function serializarItemRest(i: ItemGravado) {
+function serializarItemRest(i: ItemGravado | Pedido['itens'][number]) {
   return {
     sequencia: i.sequencia,
     produto_id: i.produto_id,
@@ -69,7 +69,7 @@ function serializarItemRest(i: ItemGravado) {
     desconto_centavos: i.desconto_centavos,
     desconto_rateado_centavos: i.desconto_rateado_centavos ?? 0,
     acrescimo_rateado_centavos: i.acrescimo_rateado_centavos ?? 0,
-    desconto_liquido_centavos: descontoLiquidoItem(i),
+    desconto_liquido_centavos: 'desconto_liquido_centavos' in i ? i.desconto_liquido_centavos : descontoLiquidoItem(i),
     total_centavos: i.total_centavos,
     total_cents: i.total_centavos,
     total_informado_centavos: i.total_informado_centavos,
@@ -98,6 +98,23 @@ function serializarResumoValores(p: PedidoGravado) {
     acrescimo_cabecalho_centavos: p.acrescimo_cabecalho_centavos ?? 0,
     total_centavos: p.total_centavos,
     total_cents: p.total_centavos,
+  };
+}
+
+function serializarResumoDoDetalhe(detalhe: Pedido) {
+  return {
+    valor_tabela_centavos: detalhe.valor_tabela_centavos ?? detalhe.total_centavos,
+    financeiro_pct_bp: detalhe.financeiro_pct_bp ?? 0,
+    financeiro_info_centavos: detalhe.financeiro_info_centavos ?? 0,
+    desconto_centavos: detalhe.desconto_centavos ?? 0,
+    desconto_pct_bp: detalhe.desconto_efetivo_pct_bp ?? 0,
+    acrescimo_centavos: detalhe.acrescimo_centavos ?? 0,
+    acrescimo_pct_bp: detalhe.acrescimo_efetivo_pct_bp ?? 0,
+    subtotal_itens_centavos: detalhe.subtotal_itens_centavos ?? detalhe.total_centavos,
+    desconto_cabecalho_centavos: detalhe.desconto_cabecalho_centavos ?? 0,
+    acrescimo_cabecalho_centavos: detalhe.acrescimo_cabecalho_centavos ?? 0,
+    total_centavos: detalhe.total_centavos,
+    total_cents: detalhe.total_centavos,
   };
 }
 
@@ -134,14 +151,14 @@ function serializarListaItemRest(p: PedidoGravado, prefixo: string) {
   };
 }
 
-function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido, prefixo: string) {
+function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido) {
   const deletedAt = gravado.deleted_at ?? null;
   return {
     id: detalhe.id,
     external_id: detalhe.external_id,
     pedido_uuid: detalhe.pedido_uuid,
     numero: detalhe.numero,
-    numero_erp: numeroParaExibicao(detalhe.numero, prefixo),
+    numero_erp: detalhe.numero_exibicao ?? String(detalhe.numero),
     origem: detalhe.origem,
     status: detalhe.status,
     ativo: deletedAt === null,
@@ -165,8 +182,8 @@ function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido, prefixo:
     valor_faturado_centavos: detalhe.valor_faturado_centavos,
     valor_faturado_cents: detalhe.valor_faturado_centavos,
     faturamento: calcularRetornoFaturamento(detalhe.total_centavos, detalhe.valor_faturado_centavos),
-    resumo: serializarResumoValores(gravado),
-    itens: gravado.itens.map(serializarItemRest),
+    resumo: serializarResumoDoDetalhe(detalhe),
+    itens: detalhe.itens.map(serializarItemRest),
     pendencias: detalhe.pendencias,
     historico: detalhe.historico,
     decisao: detalhe.decisao,
@@ -175,14 +192,14 @@ function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido, prefixo:
   };
 }
 
-function serializarRetornoRest(gravado: PedidoGravado, detalhe: Pedido, prefixo: string) {
+function serializarRetornoRest(gravado: PedidoGravado, detalhe: Pedido) {
   const deletedAt = gravado.deleted_at ?? null;
   const ultimoComMotivo = [...detalhe.historico].reverse().find((h) => h.motivo_codigo !== null);
   return {
     id: detalhe.id,
     external_id: detalhe.external_id,
     numero: detalhe.numero,
-    numero_erp: numeroParaExibicao(detalhe.numero, prefixo),
+    numero_erp: detalhe.numero_exibicao ?? String(detalhe.numero),
     origem: detalhe.origem,
     status: detalhe.status,
     ativo: deletedAt === null,
@@ -193,13 +210,13 @@ function serializarRetornoRest(gravado: PedidoGravado, detalhe: Pedido, prefixo:
     faturamento: calcularRetornoFaturamento(detalhe.total_centavos, detalhe.valor_faturado_centavos),
     motivo_codigo: ultimoComMotivo?.motivo_codigo ?? detalhe.decisao?.motivo_codigo ?? null,
     motivo_texto: ultimoComMotivo?.motivo_texto ?? detalhe.decisao?.motivo_texto ?? null,
-    itens: gravado.itens.map((i) => ({
+    itens: detalhe.itens.map((i) => ({
       sequencia: i.sequencia,
       produto_id: i.produto_id,
       quantidade: i.quantidade,
       quantidade_faturada: i.quantidade_faturada,
       saldo_quantidade: Math.max(0, i.quantidade - i.quantidade_faturada),
-      desconto_liquido_centavos: descontoLiquidoItem(i),
+      desconto_liquido_centavos: i.desconto_liquido_centavos,
       total_centavos: i.total_centavos,
       total_cents: i.total_centavos,
     })),
@@ -306,9 +323,6 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
       async executar(c, e) {
         const repo = deps.repositorios(c.tx);
         const cursor = e.consulta.cursor ? decodificarCursorDelta(e.consulta.cursor) : null;
-        if (e.consulta.cursor && !cursor) {
-          throw erros.validacao({ cursor: 'Cursor delta inválido' });
-        }
         const [gravados, prefixo] = await Promise.all([
           repo.listarDeltaRest({
             ...(cursor ? { cursor } : {}),
@@ -337,8 +351,8 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const repo = deps.repositorios(c.tx);
         const gravado = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
-        const [detalhe, prefixo] = await Promise.all([servico.detalhar(c.tx, repo, gravado), prefixoDoTenant(repo)]);
-        return envelopeItemRest(serializarDetalheRest(gravado, detalhe, prefixo));
+        const detalhe = await servico.detalhar(c.tx, repo, gravado);
+        return envelopeItemRest(serializarDetalheRest(gravado, detalhe));
       },
     }),
 
@@ -352,8 +366,8 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const repo = deps.repositorios(c.tx);
         const gravado = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
-        const [detalhe, prefixo] = await Promise.all([servico.detalhar(c.tx, repo, gravado), prefixoDoTenant(repo)]);
-        return envelopeItemRest(serializarRetornoRest(gravado, detalhe, prefixo));
+        const detalhe = await servico.detalhar(c.tx, repo, gravado);
+        return envelopeItemRest(serializarRetornoRest(gravado, detalhe));
       },
     }),
 
@@ -376,9 +390,9 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
           }
           const gravado = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: res.pedido_id }, { incluirInativos: true });
           if (!gravado) throw erros.naoEncontrado('Pedido');
-          const [detalhe, prefixo] = await Promise.all([servico.detalhar(c.tx, repo, gravado), prefixoDoTenant(repo)]);
+          const detalhe = await servico.detalhar(c.tx, repo, gravado);
           const status = res.resultado === 'criado' ? 201 : 200;
-          return envelopeItemRest(serializarDetalheRest(gravado, detalhe, prefixo), {
+          return envelopeItemRest(serializarDetalheRest(gravado, detalhe), {
             status,
             ...(status === 201 ? { location: `/v1/pedidos/${gravado.id}` } : {}),
           });
@@ -390,8 +404,7 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         }
         const gravado = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: r.pedido.id }, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
-        const prefixo = await prefixoDoTenant(repo);
-        return envelopeItemRest(serializarDetalheRest(gravado, r.pedido, prefixo), {
+        return envelopeItemRest(serializarDetalheRest(gravado, r.pedido), {
           status: r.http,
           ...(r.http === 201 ? { location: `/v1/pedidos/${gravado.id}` } : {}),
         });
@@ -407,7 +420,6 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
       corpo: PedidoRestPatchEntrada,
       async executar(c, e) {
         const identificador = exigirIdentificadorRest(e.params.id ?? '');
-        const repo = deps.repositorios(c.tx);
         const { gravado, detalhe } = await servico.patchViaRest(
           c.tx,
           efeitosRest(c),
@@ -415,8 +427,7 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
           c.credencial.credencial_id,
           e.corpo,
         );
-        const prefixo = await prefixoDoTenant(repo);
-        return envelopeItemRest(serializarDetalheRest(gravado, detalhe, prefixo));
+        return envelopeItemRest(serializarDetalheRest(gravado, detalhe));
       },
     }),
 
@@ -443,8 +454,7 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         });
         const gravado = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: encontrado.id }, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
-        const prefixo = await prefixoDoTenant(repo);
-        return envelopeItemRest(serializarDetalheRest(gravado, detalhe, prefixo));
+        return envelopeItemRest(serializarDetalheRest(gravado, detalhe));
       },
     }),
 

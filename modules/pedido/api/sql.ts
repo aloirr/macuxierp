@@ -6,12 +6,12 @@
  * O gatilho `pedido.validar_status` (0012) é a última barreira: SQLSTATE MXP02 vira 422 `RN-PED-02` com os status possíveis
  * (só nomes de status; o `DETAIL` cru nunca vai a log nem a resposta).
  */
-import { ErroApi, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
+import { ErroApi, paginar, type IdentificadorRest, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import { STATUS_COMPROMETEM, divergenciaDoTotal, proximaNumeracao, resumoDaLista } from '../domain';
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
-  DadosCabecalho, FiltroDeltaPedidosRest, FiltroPedidos, IdentificadorPedidoRest, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
+  DadosCabecalho, FiltroDeltaPedidosRest, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
 type Dict = Record<string, unknown>;
@@ -179,7 +179,7 @@ class RepoPedidosSql implements RepoPedidos {
   }
 
   obterPorIdentificadorRest(
-    identificador: IdentificadorPedidoRest,
+    identificador: IdentificadorRest,
     opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
   ): Promise<PedidoGravado | null> {
     const onde = identificador.tipo === 'uuid' ? 'id = $1' : 'external_id = $1';

@@ -123,25 +123,30 @@ export type ResultadoInativacaoPedido =
 /**
  * RN-PED-02 + RN-INF-18: decide o comportamento do `DELETE /v1/pedidos/:id` (exclusão lógica sem apagar fisicamente).
  * - Pedido já inativado (`deleted_at IS NOT NULL`) é idempotente (`ja_inativado`);
- * - Pedido `faturado` nunca pode ser cancelado nem inativado (`422 RN-PED-02`);
- * - Pedido `aprovado` ou `faturado_parcial` cancela seguindo RN-PED-02 e marca `deleted_at`;
+ * - Pedido com faturamento fiscal (`faturado`, `faturado_parcial` ou `valorFaturadoCentavos > 0`) nunca pode ser inativado (`422 RN-PED-02`);
+ * - Pedido `aprovado` sem faturamento cancela seguindo RN-PED-02 e marca `deleted_at`;
  * - Pedido `em_analise` recusa seguindo RN-PED-02 e marca `deleted_at`;
- * - Pedido já `cancelado` ou `recusado` apenas marca `deleted_at`.
+ * - Pedido já `cancelado` ou `recusado` sem faturamento apenas marca `deleted_at`.
  */
 export function decidirInativacaoLogicaPedido(entrada: {
   readonly statusAtual: StatusPedido;
   readonly deletado: boolean;
+  readonly valorFaturadoCentavos: number;
 }): ResultadoInativacaoPedido {
   if (entrada.deletado) return { ok: true, acao: 'ja_inativado' };
-  if (entrada.statusAtual === 'faturado') {
+  if (
+    entrada.statusAtual === 'faturado'
+    || entrada.statusAtual === 'faturado_parcial'
+    || entrada.valorFaturadoCentavos > 0
+  ) {
     return {
       ok: false,
       rn: 'RN-PED-02',
       possiveis: [],
-      mensagem: 'Pedido faturado não pode ser cancelado nem inativado',
+      mensagem: 'Pedido com faturamento fiscal não pode ser inativado',
     };
   }
-  if (entrada.statusAtual === 'aprovado' || entrada.statusAtual === 'faturado_parcial') {
+  if (entrada.statusAtual === 'aprovado') {
     return { ok: true, acao: 'cancelar_e_inativar' };
   }
   if (entrada.statusAtual === 'em_analise') {
@@ -162,53 +167,44 @@ export type ResultadoMotivoRest<T extends string> =
   | { readonly ok: true; readonly motivo_codigo: T; readonly motivo_texto: string | null }
   | { readonly ok: false; readonly campo: string; readonly mensagem: string };
 
+interface EntradaMotivoRest {
+  readonly motivo?: string;
+  readonly motivo_codigo?: MotivoCodigo;
+  readonly motivo_texto?: string | null;
+}
+
+function normalizarMotivoRest<T extends string>(
+  entrada: EntradaMotivoRest,
+  schema: { safeParse(v: unknown): { readonly success: true; readonly data: T } | { readonly success: false } },
+  tipo: 'cancelamento' | 'recusa',
+): ResultadoMotivoRest<T> {
+  if (entrada.motivo_codigo !== undefined) {
+    const parsed = schema.safeParse(entrada.motivo_codigo);
+    if (!parsed.success) {
+      return { ok: false, campo: 'motivo_codigo', mensagem: `Código de motivo inválido para ${tipo}` };
+    }
+    const texto = (entrada.motivo_texto ?? entrada.motivo ?? null)?.trim() || null;
+    if (parsed.data === 'outro' && !texto) {
+      return { ok: false, campo: 'motivo_texto', mensagem: "motivo_texto é obrigatório quando o motivo é 'outro'" };
+    }
+    return { ok: true, motivo_codigo: parsed.data, motivo_texto: parsed.data === 'outro' ? texto : null };
+  }
+  const livre = entrada.motivo?.trim();
+  if (livre && livre.length >= 3) {
+    return { ok: true, motivo_codigo: 'outro' as T, motivo_texto: livre.slice(0, 300) };
+  }
+  return { ok: false, campo: 'motivo', mensagem: `Informe motivo (mínimo 3 caracteres) ou motivo_codigo de ${tipo}` };
+}
+
 /**
  * Normaliza o motivo vindo da API REST: aceita `{ motivo_codigo, motivo_texto? }` (catálogo oficial)
  * ou `{ motivo }` (texto livre, mapeado para `motivo_codigo: 'outro'`).
  */
-export function normalizarMotivoCancelamentoRest(entrada: {
-  readonly motivo?: string;
-  readonly motivo_codigo?: MotivoCodigo;
-  readonly motivo_texto?: string | null;
-}): ResultadoMotivoRest<MotivoCancelamento> {
-  if (entrada.motivo_codigo !== undefined) {
-    const parsed = MotivoCancelamento.safeParse(entrada.motivo_codigo);
-    if (!parsed.success) {
-      return { ok: false, campo: 'motivo_codigo', mensagem: 'Código de motivo inválido para cancelamento' };
-    }
-    const texto = (entrada.motivo_texto ?? entrada.motivo ?? null)?.trim() || null;
-    if (parsed.data === 'outro' && !texto) {
-      return { ok: false, campo: 'motivo_texto', mensagem: "motivo_texto é obrigatório quando o motivo é 'outro'" };
-    }
-    return { ok: true, motivo_codigo: parsed.data, motivo_texto: parsed.data === 'outro' ? texto : null };
-  }
-  const livre = entrada.motivo?.trim();
-  if (livre && livre.length >= 3) {
-    return { ok: true, motivo_codigo: 'outro', motivo_texto: livre.slice(0, 300) };
-  }
-  return { ok: false, campo: 'motivo', mensagem: 'Informe motivo (mínimo 3 caracteres) ou motivo_codigo de cancelamento' };
+export function normalizarMotivoCancelamentoRest(entrada: EntradaMotivoRest): ResultadoMotivoRest<MotivoCancelamento> {
+  return normalizarMotivoRest(entrada, MotivoCancelamento, 'cancelamento');
 }
 
 /** Normaliza o motivo de recusa vindo do `PATCH /v1/pedidos/:id` (`status: 'recusado'`). */
-export function normalizarMotivoRecusaRest(entrada: {
-  readonly motivo?: string;
-  readonly motivo_codigo?: MotivoCodigo;
-  readonly motivo_texto?: string | null;
-}): ResultadoMotivoRest<MotivoRecusa> {
-  if (entrada.motivo_codigo !== undefined) {
-    const parsed = MotivoRecusa.safeParse(entrada.motivo_codigo);
-    if (!parsed.success) {
-      return { ok: false, campo: 'motivo_codigo', mensagem: 'Código de motivo inválido para recusa' };
-    }
-    const texto = (entrada.motivo_texto ?? entrada.motivo ?? null)?.trim() || null;
-    if (parsed.data === 'outro' && !texto) {
-      return { ok: false, campo: 'motivo_texto', mensagem: "motivo_texto é obrigatório quando o motivo é 'outro'" };
-    }
-    return { ok: true, motivo_codigo: parsed.data, motivo_texto: parsed.data === 'outro' ? texto : null };
-  }
-  const livre = entrada.motivo?.trim();
-  if (livre && livre.length >= 3) {
-    return { ok: true, motivo_codigo: 'outro', motivo_texto: livre.slice(0, 300) };
-  }
-  return { ok: false, campo: 'motivo', mensagem: 'Informe motivo (mínimo 3 caracteres) ou motivo_codigo de recusa' };
+export function normalizarMotivoRecusaRest(entrada: EntradaMotivoRest): ResultadoMotivoRest<MotivoRecusa> {
+  return normalizarMotivoRest(entrada, MotivoRecusa, 'recusa');
 }

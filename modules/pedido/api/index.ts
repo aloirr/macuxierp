@@ -8,7 +8,7 @@ export { exportadorPedido, TABELAS_EXPORTADAS } from './exportador';
 export { consumidoresDoPedido, type DependenciasConsumidoresPedido } from './consumidor-nota';
 export { criarConsultaParaFaturar, type ConsultaParaFaturar } from './faturar';
 export type {
-  ConsultaCadastrosPedido, ConsultaTitulosPedido, Dependencias, FiltroDeltaPedidosRest, IdentificadorPedidoRest, LogPedido, NotaEmAberto, RepoPedidos,
+  ConsultaCadastrosPedido, ConsultaTitulosPedido, Dependencias, LogPedido, NotaEmAberto, RepoPedidos,
 } from './portas';
 export { semNotaEmAberto, semTitulos } from './portas';
 export { criarRecebedorFdv, type DependenciasRecebedor, type RecebedorPedidoFdv } from './recebedor';

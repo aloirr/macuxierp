@@ -101,21 +101,30 @@ describe('domain/rest — regras puras do recurso REST /v1/pedidos', () => {
   });
 
   describe('RN-PED-02 + RN-INF-18: decidirInativacaoLogicaPedido', () => {
-    it('bloqueia inativação lógica de pedido faturado', () => {
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'faturado', deletado: false })).toMatchObject({
-        ok: false,
-        rn: 'RN-PED-02',
-        possiveis: [],
-      });
+    it('bloqueia inativação lógica de pedido com faturamento fiscal (faturado, faturado_parcial ou valorFaturadoCentavos > 0)', () => {
+      expect(
+        decidirInativacaoLogicaPedido({ statusAtual: 'faturado', deletado: false, valorFaturadoCentavos: 1000 }),
+      ).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
+      expect(
+        decidirInativacaoLogicaPedido({ statusAtual: 'faturado_parcial', deletado: false, valorFaturadoCentavos: 500 }),
+      ).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
+      expect(
+        decidirInativacaoLogicaPedido({ statusAtual: 'faturado_parcial', deletado: false, valorFaturadoCentavos: 0 }),
+      ).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
+      expect(
+        decidirInativacaoLogicaPedido({ statusAtual: 'cancelado', deletado: false, valorFaturadoCentavos: 500 }),
+      ).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
+      expect(
+        decidirInativacaoLogicaPedido({ statusAtual: 'aprovado', deletado: false, valorFaturadoCentavos: 1 }),
+      ).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
     });
 
-    it('define corretamente cada ação conforme o status atual e mantém idempotência se já inativado', () => {
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'aprovado', deletado: false })).toEqual({ ok: true, acao: 'cancelar_e_inativar' });
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'faturado_parcial', deletado: false })).toEqual({ ok: true, acao: 'cancelar_e_inativar' });
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'em_analise', deletado: false })).toEqual({ ok: true, acao: 'recusar_e_inativar' });
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'cancelado', deletado: false })).toEqual({ ok: true, acao: 'apenas_inativar' });
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'recusado', deletado: false })).toEqual({ ok: true, acao: 'apenas_inativar' });
-      expect(decidirInativacaoLogicaPedido({ statusAtual: 'cancelado', deletado: true })).toEqual({ ok: true, acao: 'ja_inativado' });
+    it('define corretamente cada ação para pedidos sem faturamento e mantém idempotência se já inativado', () => {
+      expect(decidirInativacaoLogicaPedido({ statusAtual: 'aprovado', deletado: false, valorFaturadoCentavos: 0 })).toEqual({ ok: true, acao: 'cancelar_e_inativar' });
+      expect(decidirInativacaoLogicaPedido({ statusAtual: 'em_analise', deletado: false, valorFaturadoCentavos: 0 })).toEqual({ ok: true, acao: 'recusar_e_inativar' });
+      expect(decidirInativacaoLogicaPedido({ statusAtual: 'cancelado', deletado: false, valorFaturadoCentavos: 0 })).toEqual({ ok: true, acao: 'apenas_inativar' });
+      expect(decidirInativacaoLogicaPedido({ statusAtual: 'recusado', deletado: false, valorFaturadoCentavos: 0 })).toEqual({ ok: true, acao: 'apenas_inativar' });
+      expect(decidirInativacaoLogicaPedido({ statusAtual: 'cancelado', deletado: true, valorFaturadoCentavos: 0 })).toEqual({ ok: true, acao: 'ja_inativado' });
     });
   });
 

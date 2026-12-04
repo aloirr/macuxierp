@@ -3,7 +3,7 @@
  * recebe as consultas por porta, na transação do chamador (RLS do tenant). O adaptador SQL (`sql.ts`) roda no schema
  * `pedido`; o dublê em memória (`memoria.ts`) serve aos testes de rota.
  */
-import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
+import type { CursorDeltaDados, IdentificadorRest, Pagina, Transacao } from '@macuxierp/platform-sdk';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { z } from 'zod';
 import type { MotivoSistema } from '../domain';
@@ -203,7 +203,7 @@ export type LinhaLista = ItemListaPedido;
 
 /** Filtros da lista delta REST `GET /v1/pedidos` (ADR 0027 §4; ordenado por `updated_at ASC, id ASC`). */
 export interface FiltroDeltaPedidosRest {
-  readonly cursor?: { readonly updated_at: string; readonly id: string };
+  readonly cursor?: CursorDeltaDados;
   readonly alterado_desde?: string;
   readonly incluir_inativos: boolean;
   readonly limite: number;
@@ -212,11 +212,6 @@ export interface FiltroDeltaPedidosRest {
   readonly filial_id?: string;
   readonly origem?: OrigemPedido;
 }
-
-/** Identificador determinístico resolvido pela RN-INF-24 (UUID em `id` ou `ext:` em `external_id`). */
-export type IdentificadorPedidoRest =
-  | { readonly tipo: 'uuid'; readonly id: string }
-  | { readonly tipo: 'external_id'; readonly externalId: string };
 
 /** O que a API precisa do schema `pedido`, na transação do tenant. O adaptador SQL toma os travamentos. */
 export interface RepoPedidos {
@@ -239,7 +234,7 @@ export interface RepoPedidos {
   obterParaAtualizar(id: string): Promise<PedidoGravado | null>;
   /** Consulta determinística da API REST (RN-INF-24: sem fallback silencioso entre UUID e `external_id`). */
   obterPorIdentificadorRest(
-    identificador: IdentificadorPedidoRest,
+    identificador: IdentificadorRest,
     opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
   ): Promise<PedidoGravado | null>;
   /** Lista delta da API REST ordenada por `(updated_at ASC, id ASC)`, devolvendo até `limite + 1` pedidos com itens. */

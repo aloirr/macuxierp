@@ -10,23 +10,15 @@
  */
 import {
   auditar,
-  autorizarAcessoApiRest,
-  chaveDoPedido,
-  corpoErroApi,
   criarEvento,
-  ErroApi,
-  executarIdempotente,
-  hashDoPedido,
   modulosLicenciados,
-  type ContextoApiRest,
-  type EscopoApiRest,
-  type MetodoHttp,
   type RotaApiRest,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaPg, IdempotenciaPg, LicencasPg, OutboxPg, type BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAmbiente, sessaoDe } from './apoio-teste';
+import { criarExecutorRest } from './apoio-teste-rest';
 import { IDS, pedidoManual, prepararCadastros } from './fixtures-teste';
 import { criarPluginPedido, criarRotasApiRest, dependenciasDeProducao } from './index';
 import { CadastrosMemoria } from './memoria';
@@ -35,13 +27,6 @@ import { repositorioSql } from './sql';
 const AGORA = new Date('2026-12-04T12:30:00.000Z');
 const CREDENCIAL_A = '44444444-4444-4444-8444-444444444441';
 const CREDENCIAL_B = '44444444-4444-4444-8444-444444444442';
-
-interface RespostaPgRest {
-  status: number;
-  corpo: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  cabecalhos?: Record<string, string>;
-  repetida?: boolean;
-}
 
 describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real (T-0168 Fase 3A, 0012 + 0122 + RLS)', () => {
   let efemero: BancoEfemero;
@@ -66,120 +51,28 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
 
   const admin = async (sql: string, p: unknown[] = []): Promise<Record<string, any>[]> => (await efemero.admin.query(sql, p)).rows; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  async function chamarRest(
-    tenantId: string,
-    metodo: MetodoHttp,
-    caminho: string,
-    o: {
-      credencialId?: string;
-      escopos?: readonly EscopoApiRest[];
-      corpo?: unknown;
-      consulta?: Record<string, unknown>;
-      cabecalhos?: Record<string, string>;
-    } = {},
-  ): Promise<RespostaPgRest> {
-    const partes = caminho.split('/').filter(Boolean);
-    const rota = rotas.find((r) => {
-      if (r.metodo !== metodo) return false;
-      const modelo = r.caminho.split('/').filter(Boolean);
-      if (modelo.length !== partes.length) return false;
-      const ok = modelo.every((m, i) => (m.startsWith(':') ? true : m === partes[i]));
-      if (!ok) return false;
-      if (modelo.some((m) => m.startsWith(':')) && rotas.some((outra) => outra.metodo === metodo && outra.caminho === caminho)) {
-        return false;
-      }
-      return true;
-    });
-    if (!rota) return { status: 404, corpo: { codigo: 'NAO_ENCONTRADO' } };
-
-    const params: Record<string, string> = {};
-    const modelo = rota.caminho.split('/').filter(Boolean);
-    modelo.forEach((m, i) => {
-      if (m.startsWith(':')) params[m.slice(1)] = decodeURIComponent(partes[i] as string);
-    });
-
-    const escopos = o.escopos ?? (['pedidos:ler', 'pedidos:escrever', 'pedidos:webhook'] as const);
-    const credencialId = o.credencialId ?? (tenantId === tenantB ? CREDENCIAL_B : CREDENCIAL_A);
-    const cabecalhos = Object.fromEntries(Object.entries(o.cabecalhos ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-
-    try {
-      return await app.comTenant(tenantId, async (tx) => {
-        const lics = await licencas.ler(tx, tenantId);
-        if (rota.recurso && rota.acao) {
-          const auth = autorizarAcessoApiRest({
-            situacaoEmpresa: 'ativo',
-            modulosLicenciados: modulosLicenciados(lics, AGORA),
-            escopos,
-            recurso: rota.recurso,
-            acao: rota.acao,
-          });
-          if (!auth.ok) {
-            return {
-              status: auth.status,
-              corpo: {
-                codigo: auth.codigo,
-                mensagem: auth.codigo,
-                ...('escopoRequerido' in auth ? { detalhes: { recurso: rota.recurso, escopo_requerido: auth.escopoRequerido } } : {}),
-              },
-            };
-          }
-        }
-
-        const corpoParsed = rota.corpo ? rota.corpo.safeParse(o.corpo) : null;
-        if (corpoParsed && !corpoParsed.success) {
-          return { status: 400, corpo: { codigo: 'VALIDACAO', campos: corpoParsed.error.flatten().fieldErrors } };
-        }
-        const consultaParsed = rota.consulta ? rota.consulta.safeParse(o.consulta ?? {}) : null;
-        if (consultaParsed && !consultaParsed.success) {
-          return { status: 400, corpo: { codigo: 'VALIDACAO', campos: consultaParsed.error.flatten().fieldErrors } };
-        }
-
-        const ctx: ContextoApiRest = {
-          credencial: { tenant_id: tenantId, credencial_id: credencialId, conector_id: 'pg-rest-conector', escopos },
-          tx,
-          request_id: 'req-pg-rest',
-          agora: AGORA,
-          fuso: 'America/Manaus',
-          ip_origem: '198.51.100.0/24',
-          publicar: async (e) => {
-            const ev = criarEvento(
-              { nome: e.nome, tenant_id: tenantId, agregado_id: e.agregado_id, ator: credencialId, request_id: 'req-pg-rest', payload: e.payload },
-              AGORA,
-            );
-            return { ...ev, versao: await outbox.gravar(tx, ev) };
-          },
-          auditar: async (d) => {
-            await auditar(auditoria, tx, { tenant_id: tenantId, usuario_id: credencialId, request_id: 'req-pg-rest' }, d, AGORA);
-          },
-          enfileirar: async () => ({ id: crypto.randomUUID() }),
-        };
-
-        const entrada = {
-          corpo: corpoParsed?.data,
-          consulta: consultaParsed?.data,
-          params,
-          cabecalhos,
-          arquivos: {},
-          todosArquivos: {},
-        };
-        const chave = rota.idempotencia ? chaveDoPedido(cabecalhos, rota.idempotencia) : null;
-        if (!chave) {
-          const r = await rota.executar(ctx, entrada);
-          return { status: r.status ?? 200, corpo: r.corpo, cabecalhos: r.cabecalhos };
-        }
-        const r = await executarIdempotente(
-          idempotencia,
-          tx,
-          { tenant_id: tenantId, chave, rota: `${rota.metodo} /v1${rota.caminho}`, hash_corpo: hashDoPedido(entrada), agora: AGORA },
-          () => rota.executar(ctx, entrada),
+  const chamarRest = criarExecutorRest({
+    rotas,
+    idempotencia,
+    conectorId: 'pg-rest-conector',
+    requestId: 'req-pg-rest',
+    agora: () => AGORA,
+    credencialPadrao: (tenantId) => (tenantId === tenantB ? CREDENCIAL_B : CREDENCIAL_A),
+    executarNaTransacao: (tenantId, fn) => app.comTenant(tenantId, fn),
+    resolverLicencas: async (tx, tenantId) => modulosLicenciados(await licencas.ler(tx, tenantId), AGORA),
+    montarEfeitos: (tx, info) => ({
+      publicar: async (e) => {
+        const ev = criarEvento(
+          { nome: e.nome, tenant_id: info.tenantId, agregado_id: e.agregado_id, ator: info.credencialId, request_id: info.requestId, payload: e.payload },
+          info.agora,
         );
-        return { status: r.resposta.status ?? 200, corpo: r.resposta.corpo, cabecalhos: r.resposta.cabecalhos, repetida: r.repetida };
-      });
-    } catch (err) {
-      if (err instanceof ErroApi) return { status: err.status, corpo: corpoErroApi(err) };
-      throw err;
-    }
-  }
+        return { ...ev, versao: await outbox.gravar(tx, ev) };
+      },
+      auditar: async (d) => {
+        await auditar(auditoria, tx, { tenant_id: info.tenantId, usuario_id: info.credencialId, request_id: info.requestId }, d, info.agora);
+      },
+    }),
+  });
 
   beforeAll(async () => {
     efemero = await criarBancoEfemero();
@@ -379,7 +272,33 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       percentual_faturado_bp: 10_000,
     });
 
-    // 3) DELETE lógico em pedido aprovado -> nunca apaga fisicamente; grava deleted_at e status=cancelado
+    // 2B) Pedido faturado_parcial (e mesmo após cancelamento do saldo) nunca pode ser inativado via DELETE (422 RN-PED-02)
+    const pParc = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'ciclo-002b' },
+      corpo: pedidoManual({
+        external_id: 'CICLO-PARC',
+        itens: [{ produto_id: IDS.produto1, quantidade: 20_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }],
+      }),
+    });
+    await worker.comTenant(T, (tx) =>
+      repositorioSql(tx).aplicarFaturamento(pParc.corpo.id, [{ sequencia: 1, quantidade_faturada: 10_000 }], 1000, 'faturado_parcial'),
+    );
+    const delParc = await chamarRest(T, 'DELETE', '/pedidos/ext:CICLO-PARC');
+    expect(delParc.status).toBe(422);
+    expect(delParc.corpo.codigo).toBe('RN-PED-02');
+    // Mesmo cancelando o saldo remanescente via POST /cancelar, valor_faturado_centavos > 0 continua bloqueando DELETE
+    const cancParc = await chamarRest(T, 'POST', '/pedidos/ext:CICLO-PARC/cancelar', {
+      cabecalhos: { 'idempotency-key': 'ciclo-parc-canc' },
+      corpo: { motivo: 'Cancelamento de saldo remanescente' },
+    });
+    expect(cancParc.status).toBe(200);
+    const delParcCanc = await chamarRest(T, 'DELETE', '/pedidos/ext:CICLO-PARC');
+    expect(delParcCanc.status).toBe(422);
+    expect(delParcCanc.corpo.codigo).toBe('RN-PED-02');
+    const [linhaParc] = await admin('SELECT status, valor_faturado_centavos::float8 AS vf, deleted_at IS NOT NULL AS deletado FROM pedido.pedido WHERE id = $1', [pParc.corpo.id]);
+    expect(linhaParc).toEqual({ status: 'cancelado', vf: 1000, deletado: false });
+
+    // 3) DELETE lógico em pedido aprovado -> nunca apaga fisicamente; grava deleted_at, status=cancelado e motivo honesto
     const pDel = await chamarRest(T, 'POST', '/pedidos', {
       cabecalhos: { 'idempotency-key': 'ciclo-003' },
       corpo: pedidoManual({ external_id: 'CICLO-DEL' }),
@@ -389,9 +308,20 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
     expect(rDel.corpo).toMatchObject({ id: pDel.corpo.id, external_id: 'CICLO-DEL' });
     expect(rDel.corpo.deleted_at).toBeTruthy();
 
-    // Linha permanece fisicamente no banco com deleted_at preenchido e status cancelado (RN-INF-18)
+    // Linha permanece fisicamente no banco com deleted_at preenchido, status cancelado e motivo 'outro' / 'Inativado via API REST' (RN-INF-18)
     const [linhaBanco] = await admin('SELECT status, deleted_at IS NOT NULL AS deletado FROM pedido.pedido WHERE id = $1', [pDel.corpo.id]);
     expect(linhaBanco).toEqual({ status: 'cancelado', deletado: true });
+    const retDel = await chamarRest(T, 'GET', `/pedidos/${pDel.corpo.id}/retorno`);
+    expect(retDel.corpo).toMatchObject({ motivo_codigo: 'outro', motivo_texto: 'Inativado via API REST' });
+
+    // Reutilizar external_id de pedido inativado em POST devolve 409 CONFLITO explícito
+    const reusoInativo = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'ciclo-reuso-inativo' },
+      corpo: pedidoManual({ external_id: 'CICLO-DEL' }),
+    });
+    expect(reusoInativo.status).toBe(409);
+    expect(reusoInativo.corpo.codigo).toBe('CONFLITO');
+    expect(reusoInativo.corpo.mensagem).toContain('inativado');
 
     // Delta padrão oculta o inativo; incluir_inativos=true devolve ativo=false + deleted_at
     const listaAtivos = await chamarRest(T, 'GET', '/pedidos');
@@ -409,10 +339,11 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       const bko = criarAmbiente(pluginBko, AGORA, tx);
       const listaBko = await bko.chamar('GET', '/pedidos', { sessao: sessaoDe('administrador') });
       expect(listaBko.status).toBe(200);
-      // BKO enxerga CICLO-1 e CICLO-FAT, mas NÃO o pedido inativado logicamente CICLO-DEL
+      // BKO enxerga CICLO-1, CICLO-FAT e CICLO-PARC, mas NÃO o pedido inativado logicamente CICLO-DEL
       const idsBko = listaBko.corpo.itens.map((x: { id: string }) => x.id);
       expect(idsBko).toContain(pAnalise.corpo.id);
       expect(idsBko).toContain(pFat.corpo.id);
+      expect(idsBko).toContain(pParc.corpo.id);
       expect(idsBko).not.toContain(pDel.corpo.id);
     });
   });

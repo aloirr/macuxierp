@@ -4,157 +4,23 @@
  * cobrindo matriz de escopos (`403 ESCOPO_INSUFICIENTE`), `GET` delta, `GET /:id` UUID vs `ext:`, `GET /:id/retorno`,
  * `POST` idempotente, `PATCH` controlado, `POST /:id/cancelar`, `DELETE` lógico e regras `RN-PED-*` / `RN-INF-*`.
  */
-import {
-  autorizarAcessoApiRest,
-  chaveDoPedido,
-  corpoErroApi,
-  ErroApi,
-  executarIdempotente,
-  hashDoPedido,
-  type ContextoApiRest,
-  type DadosAuditoria,
-  type EnvelopeEvento,
-  type EscopoApiRest,
-  type MetodoHttp,
-  type ModuloId,
-  type RotaApiRest,
-  type Transacao,
-} from '@macuxierp/platform-sdk';
-import { IdempotenciaMemoria } from '@macuxierp/platform-sdk/testes';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { criarAmbienteRestMemoria } from './apoio-teste-rest';
 import { IDS, pedidoManual, prazoDoCliente, prepararCadastros, unidadeDoProduto } from './fixtures-teste';
-import { dependenciasEmMemoria, TENANT_MEMORIA } from './memoria';
+import { dependenciasEmMemoria } from './memoria';
 import { criarRotasApiRest } from './rest-rotas';
 
-const CREDENCIAL_ID = '33333333-3333-4333-8333-333333333333';
 const AGORA = new Date('2026-12-04T12:00:00.000Z');
-
-interface RespostaRestTeste {
-  status: number;
-  corpo: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  cabecalhos?: Record<string, string>;
-  repetida?: boolean;
-}
-
-function criarAmbienteRest(rotas: readonly RotaApiRest[], agora = AGORA, tx: Transacao = { consultar: async () => [] }) {
-  const eventos: { nome: string; agregado_id: string; payload: Record<string, unknown> }[] = [];
-  const auditoria: DadosAuditoria[] = [];
-  const idempotencia = new IdempotenciaMemoria();
-  const relogio = { agora };
-
-  async function chamar(
-    metodo: MetodoHttp,
-    caminho: string,
-    o: {
-      escopos?: readonly EscopoApiRest[];
-      modulosLicenciados?: readonly ModuloId[];
-      situacaoEmpresa?: string;
-      corpo?: unknown;
-      consulta?: Record<string, unknown>;
-      cabecalhos?: Record<string, string>;
-    } = {},
-  ): Promise<RespostaRestTeste> {
-    const partes = caminho.split('/').filter(Boolean);
-    for (const rota of rotas) {
-      if (rota.metodo !== metodo) continue;
-      const modelo = rota.caminho.split('/').filter(Boolean);
-      if (modelo.length !== partes.length) continue;
-      const params: Record<string, string> = {};
-      if (!modelo.every((m, i) => (m.startsWith(':') ? ((params[m.slice(1)] = decodeURIComponent(partes[i] as string)), true) : m === partes[i]))) {
-        continue;
-      }
-      if (Object.keys(params).length > 0 && rotas.some((r) => r.metodo === metodo && r.caminho === caminho)) continue;
-
-      const escopos = o.escopos ?? (['pedidos:ler', 'pedidos:escrever', 'pedidos:webhook'] as const);
-      const licencas = o.modulosLicenciados ?? (['core', 'cadastros', 'pedido'] as const);
-      if (rota.recurso && rota.acao) {
-        const auth = autorizarAcessoApiRest({
-          situacaoEmpresa: o.situacaoEmpresa ?? 'ativo',
-          modulosLicenciados: licencas,
-          escopos,
-          recurso: rota.recurso,
-          acao: rota.acao,
-        });
-        if (!auth.ok) {
-          return {
-            status: auth.status,
-            corpo: {
-              codigo: auth.codigo,
-              mensagem: auth.codigo,
-              ...('escopoRequerido' in auth ? { detalhes: { recurso: rota.recurso, escopo_requerido: auth.escopoRequerido } } : {}),
-            },
-          };
-        }
-      }
-
-      const corpo = rota.corpo ? rota.corpo.safeParse(o.corpo) : null;
-      if (corpo && !corpo.success) return { status: 400, corpo: { codigo: 'VALIDACAO', campos: corpo.error.flatten().fieldErrors } };
-      const consulta = rota.consulta ? rota.consulta.safeParse(o.consulta ?? {}) : null;
-      if (consulta && !consulta.success) return { status: 400, corpo: { codigo: 'VALIDACAO', campos: consulta.error.flatten().fieldErrors } };
-
-      const cabecalhos = Object.fromEntries(Object.entries(o.cabecalhos ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-      const ctx: ContextoApiRest = {
-        credencial: {
-          tenant_id: TENANT_MEMORIA,
-          credencial_id: CREDENCIAL_ID,
-          conector_id: 'sim-rest-1',
-          escopos,
-        },
-        tx,
-        request_id: 'req-rest-teste',
-        agora: relogio.agora,
-        fuso: 'America/Manaus',
-        ip_origem: '198.51.100.0/24',
-        publicar: async (e) => {
-          eventos.push(e);
-          return {
-            ...e,
-            id: crypto.randomUUID(),
-            tenant_id: TENANT_MEMORIA,
-            versao: 1,
-            ocorrido_em: relogio.agora.toISOString(),
-            ator: CREDENCIAL_ID,
-            request_id: 'req-rest-teste',
-          } as EnvelopeEvento;
-        },
-        auditar: async (d) => void auditoria.push(d),
-        enfileirar: async () => ({ id: crypto.randomUUID() }),
-      };
-
-      const entrada = { corpo: corpo?.data, consulta: consulta?.data, params, cabecalhos, arquivos: {}, todosArquivos: {} };
-      try {
-        const chave = rota.idempotencia ? chaveDoPedido(cabecalhos, rota.idempotencia) : null;
-        if (!chave) {
-          const r = await rota.executar(ctx, entrada);
-          return { status: r.status ?? 200, corpo: r.corpo, cabecalhos: r.cabecalhos };
-        }
-        const r = await executarIdempotente(
-          idempotencia,
-          tx,
-          { tenant_id: TENANT_MEMORIA, chave, rota: `${rota.metodo} /v1${rota.caminho}`, hash_corpo: hashDoPedido(entrada), agora: relogio.agora },
-          () => rota.executar(ctx, entrada),
-        );
-        return { status: r.resposta.status ?? 200, corpo: r.resposta.corpo, cabecalhos: r.resposta.cabecalhos, repetida: r.repetida };
-      } catch (err) {
-        if (err instanceof ErroApi) return { status: err.status, corpo: corpoErroApi(err) };
-        throw err;
-      }
-    }
-    return { status: 404, corpo: { codigo: 'NAO_ENCONTRADO' } };
-  }
-
-  return { chamar, eventos, auditoria, relogio };
-}
 
 describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
   let env: ReturnType<typeof dependenciasEmMemoria>;
-  let api: ReturnType<typeof criarAmbienteRest>;
+  let api: ReturnType<typeof criarAmbienteRestMemoria>;
 
   beforeEach(() => {
     env = dependenciasEmMemoria();
     prepararCadastros(env.cadastros);
     env.armazem.relogio.agora = AGORA;
-    api = criarAmbienteRest(criarRotasApiRest(env.deps), AGORA);
+    api = criarAmbienteRestMemoria(criarRotasApiRest(env.deps), AGORA);
   });
 
   it('declara exatamente o catálogo operacional de /v1/pedidos sem /v1/pedidos/lotes e sem PUT', () => {
@@ -399,6 +265,16 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
     expect(rFat.status).toBe(422);
     expect(rFat.corpo.codigo).toBe('RN-PED-02');
 
+    // PATCH com observacao + status cancelado sem motivo válido -> 400 sem gravar observacao nem auditoria
+    const audAntes = api.auditoria.length;
+    const rSemMotivo = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', {
+      corpo: { observacao: 'Não deve persistir', status: 'cancelado' },
+    });
+    expect(rSemMotivo.status).toBe(400);
+    expect(rSemMotivo.corpo.codigo).toBe('VALIDACAO');
+    expect(api.auditoria.length).toBe(audAntes);
+    expect((await api.chamar('GET', '/pedidos/ext:PATCH-1')).corpo.observacao).toBe('Observação atualizada');
+
     // Cancelar via PATCH
     const rCanc = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { status: 'cancelado', motivo: 'Cancelado pelo integrador' } });
     expect(rCanc.status).toBe(200);
@@ -422,11 +298,62 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
     expect(rCanc.status).toBe(200);
     expect(rCanc.corpo.status).toBe('cancelado');
 
-    // DELETE lógico em pedido aprovado -> cancela e marca deleted_at (sem apagar fisicamente!)
+    // DELETE lógico em pedido aprovado -> cancela com motivo honesto ('outro' / 'Inativado via API REST') e marca deleted_at
     const rDel = await api.chamar('DELETE', '/pedidos/ext:DEL-2');
     expect(rDel.status).toBe(200);
     expect(rDel.corpo).toMatchObject({ id: p2.corpo.id, external_id: 'DEL-2' });
     expect(rDel.corpo.deleted_at).toBeTruthy();
+
+    const retDel = await api.chamar('GET', `/pedidos/${p2.corpo.id}/retorno`);
+    expect(retDel.status).toBe(200);
+    expect(retDel.corpo).toMatchObject({
+      status: 'cancelado',
+      ativo: false,
+      motivo_codigo: 'outro',
+      motivo_texto: 'Inativado via API REST',
+    });
+
+    // POST /v1/pedidos reutilizando external_id de pedido inativado -> 409 CONFLITO explícito (nunca "tente de novo")
+    const rReusoInativo = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-reuso-inativo' },
+      corpo: pedidoManual({ external_id: 'DEL-2' }),
+    });
+    expect(rReusoInativo.status).toBe(409);
+    expect(rReusoInativo.corpo.codigo).toBe('CONFLITO');
+    expect(rReusoInativo.corpo.mensagem).toContain('inativado');
+
+    // Mesmo caso para origem=fdv após inativar pedido FDV
+    const pFdv = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-del-fdv-1' },
+      corpo: {
+        origem: 'fdv',
+        external_id: IDS.pedidoFdv,
+        filial_id: IDS.filial,
+        cliente_id: IDS.cliente,
+        vendedor_id: IDS.vendedor,
+        condicao_pagamento_id: IDS.condicao30,
+        total_informado_cents: 1000,
+        itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_cents: 1000, desconto_cents: 0 }],
+      },
+    });
+    expect(pFdv.status).toBe(201);
+    expect((await api.chamar('DELETE', `/pedidos/ext:${IDS.pedidoFdv}`)).status).toBe(200);
+    const rReusoFdv = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-del-fdv-2' },
+      corpo: {
+        origem: 'fdv',
+        external_id: IDS.pedidoFdv,
+        filial_id: IDS.filial,
+        cliente_id: IDS.cliente,
+        vendedor_id: IDS.vendedor,
+        condicao_pagamento_id: IDS.condicao30,
+        total_informado_cents: 1000,
+        itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_cents: 1000, desconto_cents: 0 }],
+      },
+    });
+    expect(rReusoFdv.status).toBe(409);
+    expect(rReusoFdv.corpo.codigo).toBe('CONFLITO');
+    expect(rReusoFdv.corpo.mensagem).toContain('inativado');
 
     // DELETE repetido com Prefer: return=minimal -> 204 idempotente
     const rDel2 = await api.chamar('DELETE', `/pedidos/${p2.corpo.id}`, { cabecalhos: { prefer: 'return=minimal' } });
@@ -440,13 +367,23 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
     expect(inativo).toMatchObject({ id: p2.corpo.id, status: 'cancelado', ativo: false });
     expect(inativo.deleted_at).toBeTruthy();
 
-    // Pedido faturado nunca pode ser inativado via DELETE nem alterado via PATCH (422 RN-PED-02)
-    const p3 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-del-3' }, corpo: pedidoManual({ external_id: 'DEL-FAT' }) });
-    const gravado = env.armazem.pedidos.find((x) => x.id === p3.corpo.id)!;
-    gravado.status = 'faturado';
-    gravado.valor_faturado_centavos = gravado.total_centavos;
-    const rDelFat = await api.chamar('DELETE', '/pedidos/ext:DEL-FAT');
-    expect(rDelFat.status).toBe(422);
-    expect(rDelFat.corpo.codigo).toBe('RN-PED-02');
+    // Pedido com faturamento fiscal (faturado, faturado_parcial ou cancelado com valor_faturado_centavos > 0) nunca pode ser inativado (422 RN-PED-02)
+    for (const caso of [
+      { ext: 'DEL-FAT', status: 'faturado' as const, faturado: 1000 },
+      { ext: 'DEL-PARC', status: 'faturado_parcial' as const, faturado: 500 },
+      { ext: 'DEL-CANC-FAT', status: 'cancelado' as const, faturado: 500 },
+    ]) {
+      const pCaso = await api.chamar('POST', '/pedidos', {
+        cabecalhos: { 'idempotency-key': `idem-${caso.ext}` },
+        corpo: pedidoManual({ external_id: caso.ext }),
+      });
+      const gravado = env.armazem.pedidos.find((x) => x.id === pCaso.corpo.id)!;
+      gravado.status = caso.status;
+      gravado.valor_faturado_centavos = caso.faturado;
+      const rDelBloq = await api.chamar('DELETE', `/pedidos/ext:${caso.ext}`);
+      expect(rDelBloq.status).toBe(422);
+      expect(rDelBloq.corpo.codigo).toBe('RN-PED-02');
+      expect(gravado.deleted_at).toBeNull();
+    }
   });
 });
