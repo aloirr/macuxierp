@@ -82,6 +82,17 @@
           "type": "string"
         }
       },
+      "IdUnidadeProduto": {
+        "description": "UUID da unidade do produto ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24).",
+        "in": "path",
+        "name": "unidade_id",
+        "required": true,
+        "schema": {
+          "maxLength": 256,
+          "minLength": 5,
+          "type": "string"
+        }
+      },
       "IdempotencyKey": {
         "description": "Chave idempotente válida por 24 horas em plataforma.idempotencia (RN-INF-17).",
         "in": "header",
@@ -302,6 +313,81 @@
       }
     },
     "schemas": {
+      "AtualizarTituloRestEntrada": {
+        "properties": {
+          "baixa": {
+            "properties": {
+              "data_baixa": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              "external_id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "forma": {
+                "default": "externo",
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              "pago_em": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "valor_cents": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "valor_cents"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "const": "cancelado",
+            "type": "string"
+          },
+          "vencimento": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BaixaTituloRestEntrada": {
+        "properties": {
+          "data_baixa": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "external_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "forma": {
+            "default": "externo",
+            "maxLength": 30,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pago_em": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "valor_cents": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "valor_cents"
+        ],
+        "type": "object"
+      },
       "CatalogoNoHub": {
         "properties": {
           "ativo": {
@@ -639,7 +725,64 @@
         ],
         "type": "object"
       },
-      "CursorEntidade": {
+      "CriarTituloRestEntrada": {
+        "properties": {
+          "ambiente": {
+            "enum": [
+              "producao",
+              "homologacao"
+            ],
+            "type": "string"
+          },
+          "cliente_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "conta_como_real": {
+            "type": "boolean"
+          },
+          "external_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "filial_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nota_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "parcela": {
+            "default": 1,
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "total_parcelas": {
+            "default": 1,
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "valor_cents": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "vencimento": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nota_id",
+          "valor_cents",
+          "vencimento"
+        ],
+        "type": "object"
+      },
+      "CursorEntidadeRest": {
         "properties": {
           "atualizado_em": {
             "format": "date-time",
@@ -686,12 +829,85 @@
               "nota"
             ],
             "type": "string"
+          },
+          "estatisticas": {
+            "properties": {
+              "aguardando_confirmacao": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "concluidos": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total_lotes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "ultima_sincronizacao_em": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ultimo_lote_id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ultimo_status": {
+                "enum": [
+                  "recebido",
+                  "processando",
+                  "concluido",
+                  "concluido_com_erros",
+                  "falhou",
+                  "aguardando_confirmacao"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "aguardando_confirmacao",
+              "concluidos",
+              "total_lotes",
+              "ultima_sincronizacao_em",
+              "ultimo_lote_id",
+              "ultimo_status"
+            ],
+            "type": "object"
+          },
+          "recurso": {
+            "enum": [
+              "filiais",
+              "vendedores",
+              "catalogo",
+              "formas-pagamento",
+              "prazos-pagamento",
+              "produtos",
+              "precos",
+              "estoque",
+              "clientes",
+              "enderecos",
+              "pedidos",
+              "pre-cadastros",
+              "titulos",
+              "notas-fiscais"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "atualizado_em",
           "cursor",
-          "entidade"
+          "entidade",
+          "recurso"
         ],
         "type": "object"
       },
@@ -889,6 +1105,59 @@
           "notas-fiscais:webhook"
         ],
         "type": "string"
+      },
+      "EstatisticasCursorEntidade": {
+        "properties": {
+          "aguardando_confirmacao": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "concluidos": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_lotes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ultima_sincronizacao_em": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultimo_lote_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultimo_status": {
+            "enum": [
+              "recebido",
+              "processando",
+              "concluido",
+              "concluido_com_erros",
+              "falhou",
+              "aguardando_confirmacao"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "aguardando_confirmacao",
+          "concluidos",
+          "total_lotes",
+          "ultima_sincronizacao_em",
+          "ultimo_lote_id",
+          "ultimo_status"
+        ],
+        "type": "object"
       },
       "EstoqueHub": {
         "properties": {
@@ -1251,17 +1520,17 @@
           "chave": {
             "maxLength": 44,
             "minLength": 44,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "conta_como_real": {
             "type": "boolean"
           },
           "emitida_em": {
             "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "id": {
             "format": "uuid",
@@ -1269,7 +1538,10 @@
           },
           "numero": {
             "exclusiveMinimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "pedido_id": {
             "format": "uuid",
@@ -1298,6 +1570,7 @@
           "ambiente",
           "chave",
           "conta_como_real",
+          "emitida_em",
           "id",
           "numero",
           "serie",
@@ -2262,8 +2535,25 @@
       },
       "TituloRest": {
         "properties": {
+          "ambiente": {
+            "enum": [
+              "producao",
+              "homologacao"
+            ],
+            "type": "string"
+          },
+          "ativo": {
+            "type": "boolean"
+          },
           "cliente_id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "conta_como_real": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "deleted_at": {
@@ -2280,9 +2570,21 @@
               "null"
             ]
           },
+          "filial_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "nota_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "parcela": {
+            "minimum": 1,
+            "type": "integer"
           },
           "saldo_cents": {
             "minimum": 0,
@@ -2290,6 +2592,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "total_parcelas": {
+            "minimum": 1,
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -2300,6 +2606,7 @@
             "type": "integer"
           },
           "vencimento": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           }
         },
@@ -2345,7 +2652,7 @@
     },
     "securitySchemes": {
       "BearerAuth": {
-        "description": "Chave de API de máquina (43 caracteres base64url = 32 bytes aleatórios, RN-INF-15). JWT de sessão de usuário é sempre recusado com 401 NAO_AUTENTICADO.",
+        "description": "Chave de API de máquina (mk_live_<43 base64url> = 51 chars; chaves legadas migradas de /v1/entrada com 43 chars também são aceitas; RN-INF-15). JWT de sessão de usuário é sempre recusado com 401 NAO_AUTENTICADO.",
         "scheme": "bearer",
         "type": "http"
       },
@@ -3387,11 +3694,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CursorEntidade"
+                  "$ref": "#/components/schemas/CursorEntidadeRest"
                 }
               }
             },
-            "description": "Cursor atual do conector para a entidade."
+            "description": "Cursor atual do conector para a entidade e estatísticas de lotes."
           },
           "400": {
             "$ref": "#/components/responses/ErroValidacao"
@@ -3401,6 +3708,9 @@
           },
           "403": {
             "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
           },
           "429": {
             "$ref": "#/components/responses/ErroMuitasTentativas"
@@ -5995,6 +6305,21 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                }
+              }
+            },
+            "description": "Pedido já recebido anteriormente com o mesmo external_id/pedido_uuid (idempotente).",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
@@ -6054,6 +6379,73 @@
       }
     },
     "/v1/pedidos/{id}": {
+      "delete": {
+        "description": "Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Retorna 204 quando Prefer: return=minimal. Exige escopo pedidos:escrever.",
+        "operationId": "inativar_pedidos",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdRecurso"
+          },
+          {
+            "$ref": "#/components/parameters/PreferRetorno"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
+                }
+              }
+            },
+            "description": "Registro inativado logicamente."
+          },
+          "204": {
+            "description": "Registro inativado logicamente (Prefer: return=minimal)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Exclusão lógica (inativação) em pedidos",
+        "tags": [
+          "pedidos"
+        ],
+        "x-macuxi-escopo": "pedidos:escrever",
+        "x-macuxi-modulo": "pedido",
+        "x-macuxi-recurso": "pedidos"
+      },
       "get": {
         "description": "Resolve :id deterministicamente (UUID -> id; ext:<external_id> -> external_id, RN-INF-24). Exige escopo pedidos:ler.",
         "operationId": "obter_pedidos",
@@ -6197,16 +6589,44 @@
           "content": {
             "application/json": {
               "schema": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "motivo"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "motivo_codigo"
+                    ]
+                  }
+                ],
+                "description": "Informe motivo (3 a 300 caracteres) ou motivo_codigo. Quando motivo_codigo=outro, informe motivo_texto ou motivo.",
                 "properties": {
                   "motivo": {
-                    "maxLength": 500,
+                    "maxLength": 300,
                     "minLength": 3,
                     "type": "string"
+                  },
+                  "motivo_codigo": {
+                    "enum": [
+                      "solicitacao_cliente",
+                      "pedido_duplicado",
+                      "sem_estoque",
+                      "erro_lancamento",
+                      "outro"
+                    ],
+                    "type": "string"
+                  },
+                  "motivo_texto": {
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
-                "required": [
-                  "motivo"
-                ],
                 "type": "object"
               }
             }
@@ -6904,6 +7324,21 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                }
+              }
+            },
+            "description": "Pré-cadastro já recebido com o mesmo external_id ou cliente_uuid/revisao e conteúdo idêntico.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
@@ -7150,92 +7585,6 @@
           }
         ],
         "summary": "Atualização parcial em pre-cadastros",
-        "tags": [
-          "pre-cadastros"
-        ],
-        "x-macuxi-escopo": "pre-cadastros:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "pre-cadastros"
-      },
-      "put": {
-        "description": "Com prefixo ext:<external_id>, cria (201) se ausente, atualiza (200) se ativo ou reativa (200) se inativo com ativo=true (RN-INF-18, RN-INF-24). Exige escopo pre-cadastros:escrever.",
-        "operationId": "substituir_pre_cadastros",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ItemRecursoOperacional"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemRecursoOperacional"
-                }
-              }
-            },
-            "description": "Registro atualizado ou reativado."
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemRecursoOperacional"
-                }
-              }
-            },
-            "description": "Registro criado via upsert ext:<external_id>.",
-            "headers": {
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Substituir ou fazer upsert em pre-cadastros",
         "tags": [
           "pre-cadastros"
         ],
@@ -8250,6 +8599,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdRecurso"
+          },
+          {
+            "$ref": "#/components/parameters/IncluirInativos"
           }
         ],
         "responses": {
@@ -8389,6 +8741,78 @@
         "x-macuxi-recurso": "produtos"
       }
     },
+    "/v1/produtos/{id}/unidades/{unidade_id}": {
+      "delete": {
+        "description": "Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Aceita UUID ou ext:<external_id> tanto no produto quanto na unidade (RN-INF-24). Retorna 204 quando Prefer: return=minimal. Exige escopo produtos:escrever.",
+        "operationId": "inativar_unidade_produto",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdRecurso"
+          },
+          {
+            "$ref": "#/components/parameters/IdUnidadeProduto"
+          },
+          {
+            "$ref": "#/components/parameters/PreferRetorno"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
+                }
+              }
+            },
+            "description": "Unidade inativada logicamente."
+          },
+          "204": {
+            "description": "Unidade inativada logicamente (Prefer: return=minimal)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Exclusão lógica (inativação) de unidade/embalagem do produto",
+        "tags": [
+          "produtos"
+        ],
+        "x-macuxi-escopo": "produtos:escrever",
+        "x-macuxi-modulo": "cadastros",
+        "x-macuxi-recurso": "produtos"
+      }
+    },
     "/v1/sinal": {
       "post": {
         "operationId": "registrar_sinal_conector",
@@ -8509,9 +8933,167 @@
         "x-macuxi-escopo": "titulos:ler",
         "x-macuxi-modulo": "faturamento",
         "x-macuxi-recurso": "titulos"
+      },
+      "post": {
+        "description": "Criação ou upsert idempotente controlado pelo domínio (RN-FAT-03/06, Idempotency-Key obrigatória por 24 h). Exige escopo titulos:escrever e licença do módulo faturamento.",
+        "operationId": "criar_titulos",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriarTituloRestEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TituloRest"
+                }
+              }
+            },
+            "description": "Título existente conferido/atualizado via upsert por external_id.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TituloRest"
+                }
+              }
+            },
+            "description": "Título criado com cabeçalho Location.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Criar ou atualizar (upsert) título a receber",
+        "tags": [
+          "titulos"
+        ],
+        "x-macuxi-escopo": "titulos:escrever",
+        "x-macuxi-modulo": "faturamento",
+        "x-macuxi-recurso": "titulos"
       }
     },
     "/v1/titulos/{id}": {
+      "delete": {
+        "description": "Cancelamento lógico controlado pelo domínio (RN-FAT-06, RN-INF-18); nunca remove fisicamente. Retorna 204 quando Prefer: return=minimal. Exige escopo titulos:escrever.",
+        "operationId": "inativar_titulos",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdRecurso"
+          },
+          {
+            "$ref": "#/components/parameters/PreferRetorno"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
+                }
+              }
+            },
+            "description": "Registro inativado logicamente."
+          },
+          "204": {
+            "description": "Registro inativado logicamente (Prefer: return=minimal)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Cancelar logicamente título a receber",
+        "tags": [
+          "titulos"
+        ],
+        "x-macuxi-escopo": "titulos:escrever",
+        "x-macuxi-modulo": "faturamento",
+        "x-macuxi-recurso": "titulos"
+      },
       "get": {
         "description": "Resolve :id deterministicamente (UUID -> id; ext:<external_id> -> external_id, RN-INF-24). Exige escopo titulos:ler.",
         "operationId": "obter_titulos",
@@ -8566,11 +9148,82 @@
         "x-macuxi-escopo": "titulos:ler",
         "x-macuxi-modulo": "faturamento",
         "x-macuxi-recurso": "titulos"
+      },
+      "patch": {
+        "description": "Atualização controlada pelo domínio: vencimento, baixa ou cancelamento lógico (RN-FAT-06). PUT é recusado com 405 METODO_NAO_PERMITIDO. Exige escopo titulos:escrever e licença do módulo faturamento.",
+        "operationId": "atualizar_titulos",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdRecurso"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarTituloRestEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TituloRest"
+                }
+              }
+            },
+            "description": "Registro atualizado."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Atualização parcial em titulos",
+        "tags": [
+          "titulos"
+        ],
+        "x-macuxi-escopo": "titulos:escrever",
+        "x-macuxi-modulo": "faturamento",
+        "x-macuxi-recurso": "titulos"
       }
     },
     "/v1/titulos/{id}/baixas": {
       "post": {
-        "description": "Escrita restrita a registro de baixa externa (RN-FAT-06). Exige Idempotency-Key e escopo titulos:escrever.",
+        "description": "Registro idempotente de baixa externa controlada pelo domínio (RN-FAT-06). Exige Idempotency-Key e escopo titulos:escrever.",
         "operationId": "registrar_baixa_titulo",
         "parameters": [
           {
@@ -8584,37 +9237,33 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "external_id": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "pago_em": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "valor_cents": {
-                    "minimum": 1,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "valor_cents",
-                  "pago_em"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/BaixaTituloRestEntrada"
               }
             }
           },
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TituloRest"
+                }
+              }
+            },
+            "description": "Baixa já registrada anteriormente com o mesmo external_id e dados idênticos.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                  "$ref": "#/components/schemas/TituloRest"
                 }
               }
             },

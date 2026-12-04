@@ -11,6 +11,7 @@ import {
   criarPluginPlataformaCadastros,
   criarPluginPlataformaCadastrosZerar,
   criarProjecaoVendedor,
+  criarRotasApiRest as criarRotasApiRestCadastros,
   fontesHttp,
   repositoriosSql,
   rotasEntrada,
@@ -37,18 +38,24 @@ import {
   criarPluginFaturamento,
   criarUsosPedidosFaturamento,
   repositoriosSql as repositoriosFaturamento,
+  rotasApiRest as rotasApiRestFaturamento,
   type ConsultaA1Ativo,
   type DependenciasFaturamento,
   type LogFaturamento,
 } from '@macuxierp/faturamento/api';
 import { criarCalculoFiscal, criarPluginFiscal } from '@macuxierp/fiscal/api';
-import { criarPluginIntegracaoFdv, criarPluginPlataformaIntegracaoFdv } from '@macuxierp/integracao-fdv/api';
+import {
+  criarPluginIntegracaoFdv,
+  criarPluginPlataformaIntegracaoFdv,
+  rotasApiRest as rotasApiRestIntegracaoFdv,
+} from '@macuxierp/integracao-fdv/api';
 import { criarEmissorNFe } from '@macuxierp/nfe-emissor';
 import {
   criarAposZerarPedidosSql,
   criarConsultaParaFaturar,
   criarPluginPedido,
   criarPluginPlataformaPedidoZerar,
+  criarRotasApiRest as criarRotasApiRestPedido,
   dependenciasDeProducao as dependenciasPedido,
   type Dependencias as DependenciasPedido,
   type LogPedido,
@@ -65,6 +72,7 @@ import {
   type Outbox,
   type PluginModulo,
   type PluginPlataforma,
+  type RotaApiRest,
 } from '@macuxierp/platform-sdk';
 import { AuditoriaPg, FilaDeTrabalhosPg, IdempotenciaPg, LicencasPg, OutboxPg } from '@macuxierp/platform-sdk/pg';
 import { noTenantCorrente, transacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
@@ -244,6 +252,50 @@ export function dependenciasCadastros(repoCore: RepositorioCore, parcial: Partia
   };
 }
 
+function dependenciasPedidoProducao(o: {
+  repositoriosCadastros: DependenciasCadastros['repositorios'];
+  reposFaturamento: ReturnType<typeof repositoriosFaturamento>;
+  hierarquia?: PortaHierarquia;
+  log?: LogPedido;
+}): DependenciasPedido {
+  // P-2: nota em aberto bloqueia o cancelamento do pedido (a porta inversa vem do faturamento, `notaEmAbertoSql`). RN-PED-04: o saldo
+  // aberto do cliente vem dos títulos do faturamento (produção ou `conta_como_real`, titulos.md).
+  // RN-PED-02 (#210, #222): a porta do faturamento entrega também `notasAutorizadas`, usada pelo pedido sem ler tabela de outro schema.
+  return {
+    ...dependenciasPedido(criarConsultaParaPedido(o.repositoriosCadastros), {
+      notas: o.reposFaturamento.notaEmAberto,
+      titulos: consultaTitulosPedido(o.reposFaturamento.titulos),
+      ...(o.log ? { log: o.log } : {}),
+    }),
+    // ADR 0025 §5.4: retrato do trio (RN-CAD-22) e escopo da equipe (RN-CORE-47)
+    ...(o.hierarquia ? { hierarquia: o.hierarquia } : {}),
+  };
+}
+
+export interface DependenciasApiRestModulos {
+  cadastros: Pick<DependenciasCadastros, 'repositorios' | 'hierarquia'>;
+  pedido: DependenciasPedido;
+}
+
+/**
+ * Reúne as rotas da API REST Central (`/v1/...`, T-0168 Fase 3F, ADR 0027) dos 4 módulos publicadores:
+ * - `cadastros`: 10 recursos de cadastros + `/produtos/:id/unidades` + `/lotes`, `/cursores`, `/sinal`;
+ * - `pedido`: `/pedidos`, `/pedidos/:id`, `/pedidos/:id/retorno`, `/pedidos/:id/cancelar`;
+ * - `faturamento`: `/titulos` (+ `/baixas`) e `/notas-fiscais` (estritamente somente leitura + 405, RN-INF-19);
+ * - `integracao-fdv`: `/pre-cadastros`.
+ */
+export function montarRotasApiRest(d: DependenciasApiRestModulos): readonly RotaApiRest[] {
+  return Object.freeze<RotaApiRest[]>([
+    ...criarRotasApiRestCadastros({
+      repositorios: d.cadastros.repositorios,
+      ...(d.cadastros.hierarquia ? { hierarquia: d.cadastros.hierarquia } : {}),
+    }),
+    ...criarRotasApiRestPedido(d.pedido),
+    ...rotasApiRestFaturamento,
+    ...rotasApiRestIntegracaoFdv,
+  ]);
+}
+
 export function montarModulos(d: DependenciasModulos): readonly PluginModulo[] {
   const depsCadastros = dependenciasCadastros(d.core.repo, d.cadastros);
   const repositoriosCadastros = depsCadastros.repositorios;
@@ -251,17 +303,13 @@ export function montarModulos(d: DependenciasModulos): readonly PluginModulo[] {
   const hierarquia = depsCadastros.hierarquia;
   const reposFaturamento = repositoriosFaturamento({ outbox: new OutboxPg() });
   const faturamento = { ...dependenciasFaturamento({ repos: reposFaturamento, repoCore: d.core.repo, repositoriosCadastros, ...(d.log ? { log: d.log } : {}) }), ...d.faturamento };
-  // P-2: nota em aberto bloqueia o cancelamento do pedido (a porta inversa vem do faturamento, `notaEmAbertoSql`). RN-PED-04: o saldo
-  // aberto do cliente vem dos títulos do faturamento (produção ou `conta_como_real`, titulos.md).
-  // RN-PED-02 (#210, #222): a porta do faturamento entrega também `notasAutorizadas`, usada pelo pedido sem ler tabela de outro schema.
   const pedido = criarPluginPedido({
-    ...dependenciasPedido(criarConsultaParaPedido(repositoriosCadastros), {
-      notas: reposFaturamento.notaEmAberto,
-      titulos: consultaTitulosPedido(reposFaturamento.titulos),
+    ...dependenciasPedidoProducao({
+      repositoriosCadastros,
+      reposFaturamento,
+      ...(hierarquia ? { hierarquia } : {}),
       ...(d.log ? { log: d.log } : {}),
     }),
-    // ADR 0025 §5.4: retrato do trio (RN-CAD-22) e escopo da equipe (RN-CORE-47)
-    ...(hierarquia ? { hierarquia } : {}),
     ...d.pedido,
   });
   // ADR 0025 §5.2: o cadastros projeta o vendedor na mesma transação de toda gravação de usuário do core
@@ -309,6 +357,13 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
   const repoCore = new RepositorioCoreSql();
   const cadastros = dependenciasCadastros(repoCore);
   const outbox = new OutboxPg();
+  const reposFaturamento = repositoriosFaturamento({ outbox });
+  const depsPedido = dependenciasPedidoProducao({
+    repositoriosCadastros: cadastros.repositorios,
+    reposFaturamento,
+    ...(cadastros.hierarquia ? { hierarquia: cadastros.hierarquia } : {}),
+    ...(e.log ? { log: e.log } : {}),
+  });
   // T-0165 (RN-CORE-56 a 58): a porta das contas do BKO, ligada no `criarApp` com a porta de e-mail e o argon2id do /config;
   // os e-mails saem depois do COMMIT (`executarRota`), e sem SMTP o envio só é registrado (RN-CORE-13)
   const contasBko = new ContasBkoDaApi(e.chaveIntegracao ?? null);
@@ -323,6 +378,7 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
       verificarSenha: contasBko.verificarSenha,
     },
     cadastros,
+    pedido: depsPedido,
     ...(e.log ? { log: e.log } : {}),
   });
   const bancoPlataforma = e.bancoPlataforma ?? (temPlataforma(e.banco) ? e.banco.plataforma() : undefined);
@@ -346,8 +402,11 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
     contasBko,
     // `/entrada/v1` (T-0057): as rotas do cadastros com a autenticação de máquina pela `cadastros.entrada_autenticar`
     entrada: { rotas: rotasEntrada, autenticador: new AutenticadorEntrada(e.banco, new PortaCredencialEntradaPg(), e.pepperEntrada ?? null) },
-    // API REST Central `/v1/...` (T-0168 Fase 1D, ADR 0027): autenticação pela `plataforma.api_autenticar` + OpenAPI 3.1
-    apiRest: { rotas: [], autenticador: new AutenticadorApiRest(e.banco, new PortaCredencialApiRestPg(), e.pepperEntrada ?? null) },
+    // API REST Central `/v1/...` (T-0168 Fases 1D–3F, ADR 0027): 14 recursos reais dos 4 módulos + OpenAPI 3.1
+    apiRest: {
+      rotas: montarRotasApiRest({ cadastros, pedido: depsPedido }),
+      autenticador: new AutenticadorApiRest(e.banco, new PortaCredencialApiRestPg(), e.pepperEntrada ?? null),
+    },
     ...(email && emailDisponivel(email) ? { esqueci: { envio: criarEnvioEmail(email, e.log ? { log: e.log } : {}), repoCore } } : {}),
     ...(bancoPlataforma ? {
           plataforma: {
