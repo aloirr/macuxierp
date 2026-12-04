@@ -76,6 +76,7 @@ import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliar
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
 import { rotasNotificacoes } from './notificacoes';
+import { rotasPerfisAcesso } from './perfis-acesso';
 import { sqlstate } from './erro-pg';
 import { escopoNaTransacao } from './porta-hierarquia';
 import {
@@ -880,6 +881,8 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
 
     // Sino de notificações (T-0153, RN-CORE-48 a 50)
     ...rotasNotificacoes(repo),
+    // Perfis de acesso editáveis por empresa (P2, 0120, RN-CORE-60)
+    ...rotasPerfisAcesso(repo, deps.novoId),
   ];
 
   function exportacaoDto(e: LinhaExportacao, url: string | null = null): Exportacao {

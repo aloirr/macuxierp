@@ -8,7 +8,7 @@ import { erros, FUSO_PADRAO, type Transacao } from '@macuxierp/platform-sdk';
 import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
 import { MENSAGEM_FUSO_INVALIDO } from '../domain/parametros-geral';
-import { ehEmailEmUso, ehExternalIdEmUso, sqlstate } from './erro-pg';
+import { ehCodigoPerfilEmUso, ehEmailEmUso, ehExternalIdEmUso, ehNomePerfilEmUso, sqlstate } from './erro-pg';
 import type {
   CandidatoSuperiorLinha,
   FiltroUsuarios,
@@ -24,6 +24,9 @@ import type {
   NovoCertificado,
   NovoUsuario,
   LinhaNotificacao,
+  LinhaPerfilAcesso,
+  NovoPerfilAcesso,
+  EditarPerfilAcessoBanco,
   RepositorioCore,
 } from './portas';
 
@@ -397,5 +400,107 @@ export class RepositorioCoreSql implements RepositorioCore {
       [p.usuario_id, p.agora],
     );
     return linhas.length;
+  }
+
+  private static readonly SELECT_PERFIL_ACESSO = `SELECT p.id, p.codigo, p.nome, p.origem, p.base_perfil, p.escopo, p.permissoes, p.ativo, p.updated_at,
+              (SELECT count(*)::int
+                 FROM plataforma.usuario u
+                WHERE u.deleted_at IS NULL
+                  AND (u.perfil_acesso_id = p.id OR (u.perfil_acesso_id IS NULL AND u.perfil = p.codigo))) AS usuarios
+         FROM core.perfil_acesso p`;
+
+  /** P2 (0120, RN-CORE-60): lista perfis de acesso editáveis do tenant com contagem de usuários vivos vinculados. */
+  async listarPerfisAcesso(
+    tx: Transacao,
+    f: { busca?: string; situacao: 'ativos' | 'inativos' | 'todos' },
+  ): Promise<LinhaPerfilAcesso[]> {
+    const filtroBusca = f.busca ? `%${likeSeguro(f.busca)}%` : null;
+    const filtroAtivo = f.situacao === 'ativos' ? true : f.situacao === 'inativos' ? false : null;
+    return tx.consultar<LinhaPerfilAcesso>(
+      `${RepositorioCoreSql.SELECT_PERFIL_ACESSO}
+        WHERE p.deleted_at IS NULL
+          AND ($1::boolean IS NULL OR p.ativo = $1)
+          AND ($2::text IS NULL OR p.nome ILIKE $2 ESCAPE '\\' OR p.escopo ILIKE $2 ESCAPE '\\')
+        ORDER BY p.nome COLLATE "pt-BR-x-icu", lower(p.nome), p.id`,
+      [filtroAtivo, filtroBusca],
+    );
+  }
+
+  async perfilAcessoPorId(tx: Transacao, id: string): Promise<LinhaPerfilAcesso | null> {
+    const [l] = await tx.consultar<LinhaPerfilAcesso>(
+      `${RepositorioCoreSql.SELECT_PERFIL_ACESSO}
+        WHERE p.id = $1::uuid AND p.deleted_at IS NULL`,
+      [id],
+    );
+    return l ?? null;
+  }
+
+  async criarPerfilAcesso(tx: Transacao, novo: NovoPerfilAcesso, agora: Date): Promise<LinhaPerfilAcesso> {
+    try {
+      const [l] = await tx.consultar<Omit<LinhaPerfilAcesso, 'usuarios'>>(
+        `INSERT INTO core.perfil_acesso (id, tenant_id, codigo, nome, origem, base_perfil, escopo, permissoes, ativo, created_at, updated_at)
+         VALUES ($1::uuid, plataforma.tenant_atual(), $2, $3, 'personalizado', $4, $5, $6::jsonb, true, $7::timestamptz, $7::timestamptz)
+         RETURNING id, codigo, nome, origem, base_perfil, escopo, permissoes, ativo, updated_at`,
+        [novo.id, novo.codigo, novo.nome, novo.base_perfil, novo.escopo, JSON.stringify(novo.permissoes), agora],
+      );
+      if (!l) throw new Error('INSERT core.perfil_acesso não devolveu linha');
+      return { ...l, usuarios: 0 };
+    } catch (e) {
+      if (ehNomePerfilEmUso(e)) throw erros.conflito('Já existe um perfil com este nome.');
+      if (ehCodigoPerfilEmUso(e)) throw erros.conflito('Já existe um perfil com este código.');
+      throw e;
+    }
+  }
+
+  async editarPerfilAcesso(
+    tx: Transacao,
+    id: string,
+    dados: EditarPerfilAcessoBanco,
+    agora: Date,
+  ): Promise<LinhaPerfilAcesso | null> {
+    try {
+      const [l] = await tx.consultar<{ id: string }>(
+        `UPDATE core.perfil_acesso
+            SET nome = $2, origem = $3, base_perfil = $4, escopo = $5, permissoes = $6::jsonb, updated_at = $7::timestamptz
+          WHERE id = $1::uuid AND deleted_at IS NULL
+         RETURNING id`,
+        [id, dados.nome, dados.origem, dados.base_perfil, dados.escopo, JSON.stringify(dados.permissoes), agora],
+      );
+      if (!l) return null;
+      return this.perfilAcessoPorId(tx, l.id);
+    } catch (e) {
+      if (ehNomePerfilEmUso(e)) throw erros.conflito('Já existe um perfil com este nome.');
+      if (ehCodigoPerfilEmUso(e)) throw erros.conflito('Já existe um perfil com este código.');
+      throw e;
+    }
+  }
+
+  async definirSituacaoPerfilAcesso(tx: Transacao, id: string, ativo: boolean, agora: Date): Promise<LinhaPerfilAcesso | null> {
+    const [l] = await tx.consultar<{ id: string }>(
+      `UPDATE core.perfil_acesso
+          SET ativo = $2, updated_at = $3::timestamptz
+        WHERE id = $1::uuid AND deleted_at IS NULL
+       RETURNING id`,
+      [id, ativo, agora],
+    );
+    if (!l) return null;
+    return this.perfilAcessoPorId(tx, l.id);
+  }
+
+  async excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<boolean> {
+    const [l] = await tx.consultar<{ id: string }>(
+      `UPDATE core.perfil_acesso p
+          SET ativo = false, deleted_at = $2::timestamptz, updated_at = $2::timestamptz
+        WHERE p.id = $1::uuid
+          AND p.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM plataforma.usuario u
+             WHERE u.deleted_at IS NULL
+               AND (u.perfil_acesso_id = p.id OR (u.perfil_acesso_id IS NULL AND u.perfil = p.codigo))
+          )
+       RETURNING p.id`,
+      [id, agora],
+    );
+    return l !== undefined;
   }
 }
