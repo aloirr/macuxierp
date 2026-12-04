@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { manifest } from './manifest';
+import { manifest, rotasApiRest } from './manifest';
 import { EVENTOS_DE_RETORNO } from './domain/retorno-pedido';
 
 describe('manifesto do módulo integracao-fdv', () => {
@@ -12,5 +12,17 @@ describe('manifesto do módulo integracao-fdv', () => {
     expect(manifest.consome).toEqual(expect.arrayContaining([...EVENTOS_DE_RETORNO]));
     expect(manifest.consome).not.toContain('pedido.pedido.aprovado@1');
     expect(manifest.consome).not.toContain('pedido.pedido.recusado@1');
+  });
+
+  it('T-0168 Fase 3D: pluga as 5 rotas REST de /v1/pre-cadastros em rotasApiRest e nunca expõe /lotes', () => {
+    expect(rotasApiRest.map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
+      'GET /pre-cadastros',
+      'GET /pre-cadastros/:id',
+      'POST /pre-cadastros',
+      'PATCH /pre-cadastros/:id',
+      'DELETE /pre-cadastros/:id',
+    ]);
+    expect(rotasApiRest.every((r) => r.recurso === 'pre-cadastros')).toBe(true);
+    expect(rotasApiRest.some((r) => r.caminho.includes('lotes') || r.acao === 'lote')).toBe(false);
   });
 });
