@@ -4,7 +4,7 @@
  * o enfileiramento. A SEFAZ NUNCA é chamada daqui e o A1 não é lido: o worker assina e transmite (`transmissor.ts`, ADR 0005 item 4).
  * Notas (RN-CORE-47): o vendedor lê só a própria carteira, gerente e supervisor a equipe, os demais tudo; sem `deps.escopo` ligado, vendedor = 403.
  */
-import { csvDaLista, definirRota, ErroApi, erros, fusoDaRota, type ContextoRota, type RespostaRota, type RotaModulo } from '@macuxierp/platform-sdk';
+import { csvDaLista, definirRota, erros, fusoDaRota, type ContextoRota, type RespostaRota, type RotaModulo } from '@macuxierp/platform-sdk';
 import { escopoDoPerfil, restritoA } from '@macuxierp/core/contracts';
 import type { ColunaLista } from '@macuxierp/platform-sdk/listas';
 import {
@@ -12,9 +12,8 @@ import {
   TRABALHO_PROCESSAR_INUTILIZACAO, TRABALHO_TRANSMITIR_NOTA,
 } from '../contracts';
 import type { AlertaPrazoEpec, ContingenciaDaFilialResposta, EpecPendente, EventoNotaResumo } from '../contracts';
-import { montarDanfe } from '../domain/danfe';
-import { lerAssinaturaDaMarca, MENSAGEM_ATIVO_AUSENTE, type ResultadoAtivosDanfe } from './ativos-marca';
-import { renderizarDanfe } from './danfe-pdf';
+import type { ResultadoAtivosDanfe } from './ativos-marca';
+import { gerarRespostaDanfeNota } from './danfe-fluxo';
 import { EPEC_LIGADA, modalidadeDaUf, alertaPrazoEpec, podeBaixarTitulo, prazoEpec, situacaoPrazoEpec, validarEntradaContingencia } from '../domain';
 import { paginaNoFuso, paginaEpecPendentes, paginaNotas, paginaPedidosAFaturar, paginaRejeicoes, paginaTitulos } from '../web/paginas';
 import type { ConfiguracaoFaturamento, EscopoDeNotas, EscopoLeituraNotas, EventoRegistro, RepositorioContingencia, PortaDanfe, RepositorioTitulos } from './portas';
@@ -240,30 +239,25 @@ export function criarRotas(deps: DepsRotas): RotaModulo[] {
         await notaVisivel(c, idDe(e.params));
         const nota = await notas.obter(c.tx, idDe(e.params));
         if (!nota) throw erros.naoEncontrado('Nota');
-        // RN-FAT-08: a EPEC com o evento registrado (emitida_contingencia, ou em_autorizacao/rejeitada na volta) imprime o DANFE da <NFe> assinada, com o protocolo do EVENTO; ainda sem protNFe.
-        const emEpec = nota.tp_emis === 4 && !!nota.epec_protocolo && !!nota.epec_autorizada_em && ['emitida_contingencia', 'em_autorizacao', 'rejeitada'].includes(nota.status);
-        if (nota.status !== 'autorizada' && nota.status !== 'cancelada' && !emEpec) {
-          throw erros.regra('RN-FAT-03', 'O DANFE só existe para nota autorizada, cancelada ou EPEC com o evento registrado.', { status: nota.status });
-        }
-        const xml = emEpec ? await notas.ultimoXmlAssinado(c.tx, nota.id) : await notas.lerXmlAutorizado(c.tx, nota.id);
-        if (!xml) throw erros.naoEncontrado(emEpec ? 'XML assinado' : 'XML autorizado');
-        let modelo;
-        try {
-          modelo = montarDanfe({ nfeProc: xml.xml, cancelada: nota.status === 'cancelada', ...(emEpec ? { epec: { protocolo: nota.epec_protocolo as string, dhRegistro: nota.epec_autorizada_em as string } } : {}) });
-        } catch (err) {
-          throw erros.regra('RN-FAT-03', 'O XML guardado não pôde ser lido para o DANFE.', { nota: err instanceof Error ? err.constructor.name : 'erro' });
-        }
-        const assinaturaMarca = await (deps.danfe?.assinaturaMarca ?? lerAssinaturaDaMarca)();
-        if ((deps.ativosDanfe && !deps.ativosDanfe.ok) || !assinaturaMarca) throw new ErroApi(503, 'ATIVO_MARCA_AUSENTE', MENSAGEM_ATIVO_AUSENTE); // nunca um DANFE sem o rodapé
-        const pdf = await renderizarDanfe(modelo, {
-          logoEmitente: (await deps.danfe?.logoEmitente?.(c.tx, nota.filial_id)) ?? null,
-          assinaturaMarca,
-          agora: c.agora,
-        });
-        return {
-          corpo: Buffer.from(pdf),
-          cabecalhos: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="DANFE${nota.chave_acesso}.pdf"`, 'cache-control': 'no-store' },
-        };
+        return gerarRespostaDanfeNota(
+          {
+            id: nota.id,
+            filial_id: nota.filial_id,
+            chaveNomeArquivo: nota.chave_acesso,
+            status: nota.status,
+            tipo_emissao: nota.tp_emis,
+            epec_protocolo: nota.epec_protocolo,
+            epec_autorizada_em: nota.epec_autorizada_em,
+          },
+          {
+            tx: c.tx,
+            agora: c.agora,
+            danfe: deps.danfe,
+            ativosDanfe: deps.ativosDanfe,
+            lerXmlAutorizado: (tx, notaId) => notas.lerXmlAutorizado(tx, notaId),
+            lerUltimoXmlAssinado: (tx, notaId) => notas.ultimoXmlAssinado(tx, notaId),
+          },
+        );
       },
     }),
     definirRota({
