@@ -327,6 +327,12 @@ export const EuPlataforma = z.object({
   /** v0.3.46 (caixinha lateral): última empresa acessada (ou 1ª ativa em pt-BR) e lista ordenada em pt-BR. */
   empresa_ativa: ResumoEmpresaPlataforma.nullable().optional(),
   empresas: z.array(ResumoEmpresaPlataforma).optional(),
+  /** T-0090 (ADR 0012 §7-A): estado do segundo fator TOTP na sessão do portal. */
+  segundo_fator_pendente: z.boolean().optional(),
+  totp_ativo: z.boolean().optional(),
+  proximo_passo: z.enum(['trocar_senha', 'cadastrar_totp', 'segundo_fator']).optional(),
+  /** T-0054 (ADR 0022 §7): indica se a bandeira MACUXIERP_PLANOS está ligada na API. */
+  planos_ativos: z.boolean().optional(),
 });
 export type EuPlataforma = z.infer<typeof EuPlataforma>;
 

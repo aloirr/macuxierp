@@ -34,7 +34,7 @@ import { promisify } from 'node:util';
 
 const PADRAO_OPERADOR = /^[a-z][a-z0-9._-]{1,39}$/; // cópia de scripts/plataforma/comum.mjs (o teste operador-superadmin.db.test.ts trava)
 const PADRAO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ACOES = ['criar', 'desativar', 'reativar', 'destravar', 'redefinir-senha', 'listar'];
+const ACOES = ['criar', 'desativar', 'reativar', 'destravar', 'redefinir-senha', 'zerar-totp', 'listar'];
 const COM_SENHA = new Set(['criar', 'redefinir-senha']); // as ações que gravam a senha provisória do operador.sh
 const ARGON2 = { memoria: 19_456, passes: 2, paralelismo: 1, tamanho: 32 }; // ARGON2_PADRAO da API
 // Regra única de senha (packages/platform-sdk/src/senha.ts, T-0052): letra, número 0-9 e caractere especial, além do
@@ -222,18 +222,36 @@ BEGIN
             'operador', v_operador, 'motivo', 'operador.sh'), v_req);
         v_saida := format('superadmin|senha-redefinida|%s|%s', s.id, v_abertas);
       END IF;
+    ELSIF v_acao = 'zerar-totp' THEN
+      SELECT count(*) INTO v_abertas FROM plataforma.sessao_superadmin WHERE ${SESSOES_ABERTAS};
+      IF s.totp_ativado_em IS NULL AND s.totp_segredo_cifrado IS NULL AND coalesce(s.totp_falhas, 0) = 0 THEN
+        v_saida := format('superadmin|ja-sem-totp|%s|-', s.id);
+      ELSIF v_simular THEN
+        v_saida := format('superadmin|zerar-totp|%s|%s', s.id, v_abertas);
+      ELSE
+        UPDATE plataforma.superadmin
+        SET totp_segredo_cifrado = NULL, totp_ativado_em = NULL, totp_ultimo_passo = NULL,
+            totp_falhas = 0, recuperacao_hashes = NULL
+        WHERE id = s.id;
+        UPDATE plataforma.sessao_superadmin SET revogada_em = now() WHERE ${SESSOES_ABERTAS};
+        INSERT INTO plataforma.auditoria (tenant_id, usuario_id, acao, entidade, entidade_id, antes, depois, request_id)
+        VALUES (v_ref, NULL, 'plataforma.superadmin.totp_zerar', 'superadmin', s.id,
+          jsonb_build_object('totp_ativo', s.totp_ativado_em IS NOT NULL),
+          jsonb_build_object('totp_ativo', false, 'sessoes_revogadas', v_abertas, 'operador', v_operador, 'motivo', 'operador.sh'), v_req);
+        v_saida := format('superadmin|totp-zerado|%s|%s', s.id, v_abertas);
+      END IF;
     ELSE -- destravar
       v_travado := s.bloqueado_ate IS NOT NULL;
-      IF s.falhas_login = 0 AND NOT v_travado THEN
+      IF s.falhas_login = 0 AND coalesce(s.totp_falhas, 0) = 0 AND NOT v_travado THEN
         v_saida := format('superadmin|ja-destravado|%s|-', s.id);
       ELSIF v_simular THEN
         v_saida := format('superadmin|destravar|%s|%s', s.id, s.falhas_login || CASE WHEN v_travado THEN ':travado' ELSE '' END);
       ELSE
-        UPDATE plataforma.superadmin SET falhas_login = 0, bloqueado_ate = NULL WHERE id = s.id;
+        UPDATE plataforma.superadmin SET falhas_login = 0, totp_falhas = 0, bloqueado_ate = NULL WHERE id = s.id;
         INSERT INTO plataforma.auditoria (tenant_id, usuario_id, acao, entidade, entidade_id, antes, depois, request_id)
         VALUES (v_ref, NULL, 'plataforma.superadmin.destravar', 'superadmin', s.id,
-          jsonb_build_object('falhas', s.falhas_login, 'travado', v_travado),
-          jsonb_build_object('falhas', 0, 'travado', false, 'operador', v_operador, 'motivo', 'operador.sh'), v_req);
+          jsonb_build_object('falhas', s.falhas_login, 'totp_falhas', coalesce(s.totp_falhas, 0), 'travado', v_travado),
+          jsonb_build_object('falhas', 0, 'totp_falhas', 0, 'travado', false, 'operador', v_operador, 'motivo', 'operador.sh'), v_req);
         v_saida := format('superadmin|destravado|%s|-', s.id);
       END IF;
     END IF;
@@ -321,8 +339,11 @@ const TEXTO = {
     return `teria a senha redefinida (provisória, troca no 1º acesso; ${falhas} falhas, ${d.endsWith(':travado') ? 'travado' : 'sem trava'}); ${sessoes(abertas, true)}`;
   },
   'senha-redefinida': (d) => `senha redefinida (provisória, troca no 1º acesso; 0 falhas, sem trava); ${sessoes(d, false)}`,
+  'ja-sem-totp': () => 'já estava sem autenticador TOTP cadastrado',
+  'zerar-totp': (d) => `teria o autenticador TOTP zerado; ${sessoes(d, true)}`,
+  'totp-zerado': (d) => `autenticador TOTP zerado (novo cadastro no próximo login); ${sessoes(d, false)}`,
 };
-const SEM_MUDANCA = new Set(['ja-desativado', 'ja-ativo', 'ja-destravado']);
+const SEM_MUDANCA = new Set(['ja-desativado', 'ja-ativo', 'ja-destravado', 'ja-sem-totp']);
 
 /** Tira do texto de erro do psql qualquer valor sensível e as linhas de detalhe (DETAIL/CONTEXT/LINE/STATEMENT). */
 function errosSeguros(stderr, sensiveis) {

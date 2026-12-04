@@ -48,3 +48,5 @@ export * from './api-v1';
 export * from './api-v1-hmac';
 export * from './portal-api-rest';
 export * from './openapi-v1';
+export * from './planos';
+export * from './totp';

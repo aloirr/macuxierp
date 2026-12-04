@@ -41,9 +41,36 @@ export interface OpcoesBancoPg {
   papel?: string;
 }
 
+export interface OpcoesBancoPlataformaPg extends OpcoesBancoPg {
+  /**
+   * Padrão `true`: executa `SET LOCAL ROLE macuxierp_config` em cada transação.
+   * Com o pool próprio do papel `macuxierp_config` (`MACUXIERP_SENHA_CONFIG`, ADR 0012 §7-A), passa `false`.
+   */
+  usarSetRole?: boolean;
+  /** Quando `true` (pool próprio ligado), grava `macuxierp.totp_obrigatorio = 'on'` em toda transação da plataforma. */
+  totpObrigatorio?: boolean;
+  /** Quando `false` (`MACUXIERP_PLANOS` desligada), grava `macuxierp.planos_ativos = 'off'` nas transações do portal. */
+  planosAtivos?: boolean;
+}
+
 /** Pool pelas variáveis do libpq (PG*). `max` padrão 10; `application_name` identifica o processo no servidor. */
 export function criarPool(nome: string, max = 10): pg.Pool {
   return new pg.Pool({ max, application_name: nome, idleTimeoutMillis: 30_000 });
+}
+
+/** Pool com usuário/senha próprios (ADR 0012 §7-A: `macuxierp_config` atrás de `MACUXIERP_SENHA_CONFIG`), herdando PGHOST/PGPORT/PGDATABASE. */
+export function criarPoolComCredenciais(
+  nome: string,
+  credenciais: { user: string; password: string },
+  max = 5,
+): pg.Pool {
+  return new pg.Pool({
+    max,
+    application_name: nome,
+    user: credenciais.user,
+    password: credenciais.password,
+    idleTimeoutMillis: 30_000,
+  });
 }
 
 export class BancoPg implements Banco {
@@ -137,21 +164,33 @@ async function transacaoPg<R>(pool: pg.Pool, papel: string | undefined, preparar
 export class BancoPlataformaPg implements BancoPlataformaComLogin {
   constructor(
     private readonly pool: pg.Pool,
-    private readonly opcoes: OpcoesBancoPg = {},
+    private readonly opcoes: OpcoesBancoPlataformaPg = {},
   ) {
     if (opcoes.papel !== undefined && !PAPEL.test(opcoes.papel)) throw new RangeError('BancoPlataformaPg: papel inválido');
+  }
+
+  private async prepararBase(c: pg.PoolClient): Promise<void> {
+    if (this.opcoes.usarSetRole !== false) {
+      await papelPlataforma(c);
+    }
+    if (this.opcoes.totpObrigatorio) {
+      await c.query("SELECT set_config('macuxierp.totp_obrigatorio', 'on', true)");
+    }
+    if (this.opcoes.planosAtivos === false) {
+      await c.query("SELECT set_config('macuxierp.planos_ativos', 'off', true)");
+    }
   }
 
   comPlataforma<R>(sessao: SessaoPlataforma, fn: (tx: Transacao) => Promise<R>): Promise<R> {
     if (!PADRAO_UUID.test(sessao.sessao_id)) return Promise.reject(new RangeError('BancoPlataformaPg.comPlataforma: sessão não é UUID'));
     return transacaoPg(this.pool, this.opcoes.papel, async (c) => {
-      await papelPlataforma(c);
+      await this.prepararBase(c);
       await c.query("SELECT set_config('macuxierp.sessao_superadmin', $1, true)", [sessao.sessao_id]);
     }, fn);
   }
 
   antesDaSessao<R>(fn: (tx: Transacao) => Promise<R>): Promise<R> {
-    return transacaoPg(this.pool, this.opcoes.papel, papelPlataforma, fn);
+    return transacaoPg(this.pool, this.opcoes.papel, (c) => this.prepararBase(c), fn);
   }
 }
 

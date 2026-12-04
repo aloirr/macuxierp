@@ -12,18 +12,47 @@
  *   desde a 0051, zera também a trava, que a `superadmin_abrir_sessao` da 0033 exige zerada).
  *   A marca da temporária (`marcaTemporaria`) vai no começo do próprio token; `superadmin_trocar_senha` zera a temporária.
  */
-import { randomBytes } from 'node:crypto';
-import { ContextoEmpresasPlataforma, erros, MatrizPermissoesPlataforma, montarMatrizPlataforma, sha256Hex, type LinhaEquipeBanco, PerfilPlataforma, VALIDADE_SESSAO_CONFIG_MS, type BancoPlataformaComLogin, type ErroApi, type Relogio, type SessaoPlataforma } from '@macuxierp/platform-sdk';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import {
+  cifrarCampo,
+  codificarBase32,
+  conferirCodigoTotp,
+  ContextoEmpresasPlataforma,
+  decidirProximoPassoPlataforma,
+  decifrarCampo,
+  ErroApi,
+  erros,
+  gerarCodigosRecuperacao,
+  gerarUriOtpAuth,
+  MatrizPermissoesPlataforma,
+  MENSAGEM_CODIGO_TOTP_INVALIDO,
+  montarMatrizPlataforma,
+  pareceCodigoRecuperacao,
+  pareceCodigoTotp,
+  sha256Hex,
+  type LinhaEquipeBanco,
+  PerfilPlataforma,
+  type ProximoPassoPlataforma,
+  type SegundoFatorResposta,
+  type TotpAtivarResposta,
+  type TotpCadastroResposta,
+  VALIDADE_SESSAO_CONFIG_MS,
+  type BancoPlataformaComLogin,
+  type Relogio,
+  type SessaoPlataforma,
+} from '@macuxierp/platform-sdk';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
 import type { MensagemEmail } from '../email/porta';
 import { chaveEmail, TravaContaMemoria } from './limite-ip';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from '../auth/apoio-login';
-import { gerarHashSenha } from '../auth/senha';
+import { conferirSenha, gerarHashSenha } from '../auth/senha';
 import { erroEntrarPeloBko } from './erros';
 import { SQL_EQUIPE_LISTAR } from './equipe';
 import { erroSenhaAtualIncorreta, erroSenhaNova, exigirSenhaAtual, type ConfigAuth } from '../auth/servico';
+
+const hmacSha1 = (chave: Uint8Array, dado: Uint8Array): Uint8Array => createHmac('sha1', chave).update(dado).digest();
 
 /** A matriz de quem não tem permissão nenhuma (matriz lida fora do contrato). */
 const MATRIZ_NENHUMA: MatrizPermissoesPlataforma = Object.freeze(montarMatrizPlataforma(() => false));
@@ -50,6 +79,10 @@ export interface SessaoPlataformaLida extends SessaoPlataforma, TrocaPendente {
   matriz: MatrizPermissoesPlataforma;
   deve_trocar_senha: boolean;
   expira_em: Date;
+  /** T-0090 (0126): sessão aguardando validação/cadastro do segundo fator TOTP. */
+  segundo_fator_pendente: boolean;
+  /** T-0090 (0126): indica se o superadmin já possui TOTP ativado. */
+  totp_ativo: boolean;
 }
 
 /** Linha da `plataforma.superadmin_sessao_situacao` (0094, RN-CORE-41): datas nulas quando `revogada`. */
@@ -67,6 +100,8 @@ export interface LoginPlataforma {
   superadmin_id: string;
   /** `LoginResposta.desbloqueou` do SDK (RN-CORE-15). */
   desbloqueou?: true;
+  /** T-0090 (ADR 0012 §7-A): próximo passo obrigatório (`trocar_senha` | `cadastrar_totp` | `segundo_fator`). */
+  proximo_passo?: ProximoPassoPlataforma;
 }
 
 interface LinhaLogin {
@@ -130,7 +165,9 @@ export class ServicoPlataforma {
     });
     if (r === null) return this.custoIgual.recusarSemConta(senha, this.travaConta, chaveEmail(email), falha, limite);
     if ('recusa' in r) return this.custoIgual.recusarConta(senha, r, falha, limite);
-    return r;
+    const lida = await this.sessaoDoToken(r.token).catch(() => null);
+    const proximo_passo = lida ? decidirProximoPassoPlataforma(lida) : undefined;
+    return proximo_passo ? { ...r, proximo_passo } : r;
   }
 
   /** Pedido de senha temporária (T-0076), pela `superadmin_emitir_temporaria`. Ordem e regras: auth/esqueci.ts. */
@@ -176,7 +213,9 @@ export class ServicoPlataforma {
         throw erroEntrarPeloBko(e) ?? e;
       });
     if (!r) throw erros.naoAutenticado();
-    return { token, expira_em: new Date(r.expira_em), superadmin_id: r.superadmin_id };
+    const lida = await this.sessaoDoToken(token).catch(() => null);
+    const proximo_passo = lida ? decidirProximoPassoPlataforma(lida) : undefined;
+    return { token, expira_em: new Date(r.expira_em), superadmin_id: r.superadmin_id, ...(proximo_passo ? { proximo_passo } : {}) };
   }
 
   /** `acesso_config` do `GET /v1/auth/eu` (45 A): só um boolean, pela `superadmin_acesso_pelo_bko` (0076; nunca o e-mail). */
@@ -192,17 +231,28 @@ export class ServicoPlataforma {
     const formato = token ? PADRAO_TOKEN.exec(token) : null;
     if (!token || !formato) return null;
     const [linha] = await this.banco.antesDaSessao((tx) =>
-      tx.consultar<Omit<SessaoPlataformaLida, 'matriz'> & { permissoes: unknown }>(
-        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em, perfil, permissoes FROM plataforma.superadmin_sessao_por_token($1)',
+      tx.consultar<
+        Omit<SessaoPlataformaLida, 'matriz' | 'segundo_fator_pendente' | 'totp_ativo'> & {
+          permissoes: unknown;
+          segundo_fator_pendente?: boolean | null;
+          totp_ativo?: boolean | null;
+        }
+      >(
+        'SELECT sessao_id, superadmin_id, nome, deve_trocar_senha, expira_em, perfil, permissoes, segundo_fator_pendente, totp_ativo FROM plataforma.superadmin_sessao_por_token($1)',
         [hashToken(token)],
       ),
     );
     // T-0140-B: perfil fora da lista (o CHECK da 0093 não deixa) = sem sessão, nunca um acesso a mais.
     if (!linha || !PerfilPlataforma.safeParse(linha.perfil).success) return null;
-    const { permissoes, ...l } = linha;
+    const { permissoes, segundo_fator_pendente, totp_ativo, ...l } = linha;
     // T-0165: a matriz fora do contrato (não acontece com a 0110) = nada além do Master, nunca um acesso a mais.
     const lida = MatrizPermissoesPlataforma.safeParse(permissoes);
-    const sessao: SessaoPlataformaLida = { ...l, matriz: lida.success ? lida.data : MATRIZ_NENHUMA };
+    const sessao: SessaoPlataformaLida = {
+      ...l,
+      matriz: lida.success ? lida.data : MATRIZ_NENHUMA,
+      segundo_fator_pendente: Boolean(segundo_fator_pendente),
+      totp_ativo: Boolean(totp_ativo),
+    };
     return sessao.deve_trocar_senha ? { ...sessao, ...lerMarcaTemporaria(formato[1]) } : sessao;
   }
 
@@ -278,5 +328,97 @@ export class ServicoPlataforma {
       const nova = await gerarHashSenha(senhaNova, this.cfg.argon2);
       await tx.consultar('SELECT plataforma.superadmin_trocar_senha($1, $2)', [l.h, nova]);
     });
+  }
+
+  /**
+   * T-0090 (ADR 0012 §7-A §3): gera segredo TOTP de 20 bytes, cifra com `MACUXIERP_CHAVE_TOTP` (AAD = `superadmin_id`),
+   * grava via `superadmin_totp_cadastrar` e devolve uma única vez a chave base32 e a URI `otpauth://` (sem e-mail).
+   */
+  async cadastrarTotp(sessao: SessaoPlataforma, chaveTotp: Buffer): Promise<TotpCadastroResposta> {
+    const segredo = randomBytes(20);
+    const cifrado = cifrarCampo({ chave: chaveTotp, tenantId: sessao.superadmin_id, claro: segredo });
+    await this.banco.comPlataforma(sessao, (tx) =>
+      tx.consultar('SELECT plataforma.superadmin_totp_cadastrar($1)', [cifrado]),
+    );
+    const chave_base32 = codificarBase32(segredo);
+    return { chave_base32, otpauth_uri: gerarUriOtpAuth(chave_base32) };
+  }
+
+  /**
+   * T-0090 (ADR 0012 §7-A §3): confere o código de 6 dígitos contra o segredo pendente, gera 10 códigos de recuperação
+   * (18 chars), grava só os hashes argon2id via `superadmin_totp_ativar` e devolve os 10 códigos uma única vez.
+   */
+  async ativarTotp(sessao: SessaoPlataforma, chaveTotp: Buffer, codigo: string): Promise<TotpAtivarResposta> {
+    const agoraMs = this.relogio.agora().getTime();
+    const passo = await this.banco.comPlataforma(sessao, async (tx) => {
+      const [l] = await tx.consultar<{ totp_segredo_cifrado: Buffer | null; totp_ativado_em: Date | null }>(
+        'SELECT totp_segredo_cifrado, totp_ativado_em FROM plataforma.superadmin_totp_para_conferir()',
+      );
+      if (l?.totp_ativado_em) throw new ErroApi(409, 'TOTP_JA_ATIVO', 'O autenticador já está ativo nesta conta.');
+      if (!l?.totp_segredo_cifrado) {
+        throw new ErroApi(422, 'SEGREDO_PENDENTE_AUSENTE', 'Inicie o cadastro do autenticador antes de ativar.');
+      }
+      const segredo = decifrarCampo({ chave: chaveTotp, tenantId: sessao.superadmin_id, cifrado: l.totp_segredo_cifrado });
+      const conf = conferirCodigoTotp(segredo, codigo, agoraMs, hmacSha1);
+      if (!conf.valido) throw new ErroApi(401, 'NAO_AUTENTICADO', MENSAGEM_CODIGO_TOTP_INVALIDO);
+      return conf.passo;
+    });
+    const codigos = gerarCodigosRecuperacao((n) => randomInt(n));
+    const hashes = await Promise.all(codigos.map((c) => gerarHashSenha(c, this.cfg.argon2)));
+    await this.banco.comPlataforma(sessao, (tx) =>
+      tx.consultar('SELECT plataforma.superadmin_totp_ativar($1::bigint, $2::text[])', [passo, hashes]),
+    );
+    return { codigos_recuperacao: codigos };
+  }
+
+  /**
+   * T-0090 (ADR 0012 §7-A §3 e §4): valida código TOTP de 6 dígitos ou código de recuperação de 18 caracteres na sessão "fator".
+   * Em erro: registra falha via `superadmin_totp_registrar_falha()`; na 5ª falha seguida devolve 423 `CONTA_BLOQUEADA`.
+   */
+  async verificarSegundoFator(sessao: SessaoPlataforma, chaveTotp: Buffer, codigo: string): Promise<SegundoFatorResposta> {
+    const limpo = codigo.trim();
+    const agoraMs = this.relogio.agora().getTime();
+    const resultado = await this.banco.comPlataforma(sessao, async (tx): Promise<SegundoFatorResposta | { falha: true; bloqueada: boolean }> => {
+      const [l] = await tx.consultar<{
+        totp_segredo_cifrado: Buffer | null;
+        totp_ultimo_passo: string | number | null;
+        totp_ativado_em: Date | null;
+        recuperacao_hashes: string[] | null;
+      }>('SELECT totp_segredo_cifrado, totp_ultimo_passo, totp_ativado_em, recuperacao_hashes FROM plataforma.superadmin_totp_para_conferir()');
+
+      if (l?.totp_ativado_em && l.totp_segredo_cifrado) {
+        if (pareceCodigoTotp(limpo)) {
+          const segredo = decifrarCampo({ chave: chaveTotp, tenantId: sessao.superadmin_id, cifrado: l.totp_segredo_cifrado });
+          const ultimo = l.totp_ultimo_passo === null ? null : Number(l.totp_ultimo_passo);
+          const conf = conferirCodigoTotp(segredo, limpo, agoraMs, hmacSha1, ultimo);
+          if (conf.valido) {
+            await tx.consultar('SELECT plataforma.superadmin_totp_confirmar($1::bigint)', [conf.passo]);
+            return { ok: true, meio: 'totp' };
+          }
+        } else if (pareceCodigoRecuperacao(limpo) && Array.isArray(l.recuperacao_hashes)) {
+          for (let i = 0; i < l.recuperacao_hashes.length; i += 1) {
+            const hash = l.recuperacao_hashes[i]!;
+            if (await conferirSenha(limpo, hash)) {
+              const [r] = await tx.consultar<{ restantes: number }>(
+                'SELECT plataforma.superadmin_recuperacao_usar($1::integer) AS restantes',
+                [i + 1],
+              );
+              return { ok: true, meio: 'recuperacao', recuperacao_restantes: r?.restantes ?? 0 };
+            }
+          }
+        }
+      }
+
+      const [falha] = await tx.consultar<{ falhas: number; bloqueada: boolean }>(
+        'SELECT falhas, bloqueada FROM plataforma.superadmin_totp_registrar_falha()',
+      );
+      return { falha: true, bloqueada: Boolean(falha?.bloqueada) };
+    });
+
+    if ('falha' in resultado) {
+      if (resultado.bloqueada) throw erros.contaBloqueada();
+      throw new ErroApi(401, 'NAO_AUTENTICADO', MENSAGEM_CODIGO_TOTP_INVALIDO);
+    }
+    return resultado;
   }
 }
