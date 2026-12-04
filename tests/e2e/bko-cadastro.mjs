@@ -79,10 +79,10 @@ p.setDefaultTimeout(60_000);
 
 const nav = () => p.getByRole('navigation', { name: 'Menu principal' });
 /**
- * O "topo" que a pessoa vê: o cabeçalho mais a linha da empresa sob o logo. Desde o menu único (T-0159, S4, #1327/#1329) a empresa e a
- * filial ficam sob o logo, no topo do menu lateral (`.logo-empresa`), e não mais no cabeçalho.
+ * O "topo" que a pessoa vê: o cabeçalho mais a caixinha da empresa sob o logo. Desde o menu único (T-0159, S4 / v0.3.46) a empresa e a
+ * filial ficam sob o logo, no topo do menu lateral (`.seletor-empresa-lateral`), e não mais no cabeçalho.
  */
-const topo = async () => `${(await p.locator('header.topo').textContent()) ?? ''} ${(await nav().locator('.logo-empresa').textContent()) ?? ''}`;
+const topo = async () => `${(await p.locator('header.topo').textContent()) ?? ''} ${(await nav().locator('.seletor-empresa-lateral').textContent()) ?? ''}`;
 /** T-0149: a trilha ("Cadastros › Clientes"), nível por nível: rótulo, href (só os clicáveis) e aria-current. Desde o menu único (T-0159) mora no conteúdo, não no cabeçalho. */
 const trilha = () => p.locator('main#conteudo').getByRole('navigation', { name: 'Você está em' });
 const niveisDaTrilha = () =>

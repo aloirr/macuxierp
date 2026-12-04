@@ -299,4 +299,19 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config: isolamento das credenciais de t
     // nenhuma sessão de tenant foi aberta pelo portal (nem para o administrador criado)
     expect((await b.admin.query<{ n: number }>('SELECT count(*)::int n FROM plataforma.sessao')).rows[0]!.n).toBe(sessoesTenantAntes);
   });
+
+  it('v0.3.46 (caixinha lateral): PUT /auth/empresa-ativa respeita CSRF/sessão e persiste ultima_empresa_id no /auth/eu', async () => {
+    const token = await p.sessao(EMAIL_SA);
+    const eA = await criarTenant(b.admin, 'e6-lat-a', ['core']);
+    const eB = await criarTenant(b.admin, 'e6-lat-b', ['core']);
+    expect((await p.pedir('PUT', `${PREFIXO_PLATAFORMA}/auth/empresa-ativa`, { token, corpo: { empresa_id: eB }, csrf: false })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: `${PREFIXO_PLATAFORMA}/auth/empresa-ativa`, headers: { authorization: `Bearer ${jwt}`, 'x-macuxierp-config': '1' }, payload: { empresa_id: eB } })).statusCode).toBe(401);
+    const r = await p.pedir('PUT', `${PREFIXO_PLATAFORMA}/auth/empresa-ativa`, { token, corpo: { empresa_id: eB } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json<{ empresa_ativa: { id: string } }>().empresa_ativa.id).toBe(eB);
+    const eu = await p.pedir('GET', `${PREFIXO_PLATAFORMA}/auth/eu`, { token });
+    expect(eu.statusCode).toBe(200);
+    expect(eu.json<{ empresa_ativa: { id: string }; empresas: { id: string }[] }>().empresa_ativa.id).toBe(eB);
+    expect(eu.json<{ empresas: { id: string }[] }>().empresas.some((x) => x.id === eA)).toBe(true);
+  });
 });

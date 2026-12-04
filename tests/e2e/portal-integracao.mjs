@@ -163,33 +163,39 @@ async function abrirAba(nome, aba) {
 const MENU = portal.getByRole('navigation', { name: 'Menu principal' });
 const CAMINHO_FDV = `${PORTAL}/integracoes`;
 const TITULO_FDV = 'Integração';
-// o nome acessível do select traz a opção escolhida ("Empresa Escolha a empresa"): casa pelo começo
-const SELETOR_EMPRESA = portal.getByRole('combobox', { name: /^Empresa\b/ });
+const CAIXA_EMPRESA = MENU.locator('.seletor-empresa-lateral');
 const URL_EMPRESA = `${PORTAL}/empresas/${dados.empresa.id}`;
 const naTelaFdv = () => {
   const u = new URL(portal.url());
-  return u.pathname === CAMINHO_FDV && u.searchParams.get('empresa') === dados.empresa.id;
+  return u.pathname === CAMINHO_FDV;
 };
 /**
- * Integrações > Macuxi FDV > Integração pelo menu e a empresa no seletor (a troca vai pela URL, `?empresa=`). Já na tela da
- * empresa, não navega de novo; confere o título, o item do menu marcado e a empresa escolhida.
+ * Plataforma › Integração pelo menu e a empresa pela caixinha lateral (modal pesquisável "Trocar empresa", v0.3.46).
  */
 async function abrirFdv() {
   if (!naTelaFdv()) {
     await abrirItemDoMenu(portal, CAMINHO_FDV);
     await portal.waitForURL((u) => new URL(u).pathname === CAMINHO_FDV);
-    await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
-    // seletor controlado pelo React (router.push no onChange): antes da hidratação a troca não navega; tenta de novo
-    for (let i = 0; i < 20 && !naTelaFdv(); i++) {
-      await SELETOR_EMPRESA.selectOption(dados.empresa.id);
-      await portal.waitForURL(() => naTelaFdv(), { timeout: 2_000 }).catch(() => undefined);
-    }
-    exigir(naTelaFdv(), `o seletor não abriu a empresa: ${portal.url()}`);
   }
   await portal.getByRole('heading', { level: 1, name: TITULO_FDV }).waitFor();
+  const atual = ((await CAIXA_EMPRESA.locator('.seletor-empresa-nome').textContent()) ?? '').trim();
+  if (atual !== dados.empresa.nome) {
+    const botaoCaixa = MENU.locator('button.seletor-empresa-clicavel');
+    await botaoCaixa.click();
+    const modal = portal.getByRole('dialog', { name: 'Trocar empresa' });
+    await modal.waitFor();
+    await modal.getByLabel('Buscar empresa ou código').fill(dados.empresa.nome);
+    await modal.getByRole('button', { name: new RegExp(dados.empresa.nome) }).first().click();
+    await modal.waitFor({ state: 'detached' });
+    await portal.waitForFunction(
+      (esperado) => document.querySelector('.seletor-empresa-nome')?.textContent?.trim() === esperado,
+      dados.empresa.nome,
+    );
+  }
   await blocoChave.waitFor();
+  exigir((await portal.locator('main').getByRole('combobox', { name: /^Empresa\b/ }).count()) === 0, 'o combobox Empresa antigo ainda aparece no conteúdo');
   exigir((await MENU.getByRole('link', { name: 'Integração', exact: true }).getAttribute('aria-current')) === 'page', 'o item Integração do menu não está marcado');
-  exigir((await SELETOR_EMPRESA.inputValue()) === dados.empresa.id, 'o seletor não mostra a empresa escolhida');
+  exigir(((await CAIXA_EMPRESA.locator('.seletor-empresa-nome').textContent()) ?? '').trim() === dados.empresa.nome, 'a caixinha lateral não mostra a empresa escolhida');
 }
 
 /**
@@ -714,7 +720,27 @@ try {
     await blocoChave.getByRole('button', { name: 'Editar', exact: true }).click();
     const editar = portal.getByRole('dialog', { name: 'Editar integração' });
     exigir(await editar.getByLabel('Registros por lote').isVisible(), 'Editar não oferece Registros por lote');
+    exigir(((await editar.getByLabel('Nome').inputValue()) ?? '').trim() === 'ERP → Macuxi FDV', 'Nome padrão não veio pré-preenchido no Editar');
     await editar.getByRole('button', { name: 'Cancelar' }).click();
+    // Botão + Nova integração no rodapé (Regra 12) cria e mostra 2ª saída I1 e pode ser revogada sem interferir na 1ª
+    await portal.getByRole('button', { name: '+ Nova integração', exact: true }).click();
+    const novaDlg = portal.getByRole('dialog', { name: 'Nova integração' });
+    await novaDlg.waitFor();
+    await novaDlg.getByLabel('Sentido').selectOption('saida');
+    await novaDlg.getByLabel('Código').fill(`${CONECTOR}-2`);
+    await novaDlg.getByLabel('Nome').fill('FDV Secundário');
+    await novaDlg.getByLabel('Ambiente').selectOption('teste');
+    await novaDlg.getByLabel('Chave', { exact: true }).fill(CHAVE);
+    await novaDlg.getByRole('button', { name: 'Criar', exact: true }).click();
+    await novaDlg.waitFor({ state: 'detached' });
+    await portal.getByText('FDV Secundário').waitFor();
+    exigir((await blocoChave.count()) === 2, `esperava 2 cartões de saída, vi ${await blocoChave.count()}`);
+    await blocoChave.nth(1).getByRole('button', { name: 'Revogar', exact: true }).click();
+    const revDlg = portal.getByRole('dialog');
+    await revDlg.getByLabel(/REVOGAR/).fill('REVOGAR');
+    await revDlg.getByRole('button', { name: 'Revogar', exact: true }).click();
+    await revDlg.waitFor({ state: 'detached' });
+    await portal.waitForFunction(() => document.querySelectorAll('section[aria-labelledby="h-ligacao-saida"]').length === 1);
     await semEnviosAoFdv();
     await print(portal, '02-portal-chave-salva.png');
   });
