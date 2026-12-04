@@ -345,4 +345,80 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     const proximo = linhas.length > p.limite ? (linhas[p.limite - 1]?.cursor ?? null) : null;
     return { itens, proximo_cursor: proximo };
   }
+
+  // Planos e assinaturas (T-0054, migração 0125, ADR 0022 §8): só funções sa_* da lista fechada.
+  async listarPlanos(tx: Transacao): Promise<import('@macuxierp/platform-sdk').Plano[]> {
+    const l = await primeiraLinha<{ p: import('@macuxierp/platform-sdk').Plano[] }>(tx, 'SELECT plataforma.sa_listar_planos() AS p', []);
+    return l.p ?? [];
+  }
+
+  async lerAssinatura(tx: Transacao, tenantId: string): Promise<import('@macuxierp/platform-sdk').FichaAssinatura | null> {
+    try {
+      const l = await primeiraLinha<{ a: import('@macuxierp/platform-sdk').FichaAssinatura | null }>(
+        tx,
+        'SELECT plataforma.sa_ler_assinatura($1::uuid) AS a',
+        [tenantId],
+      );
+      return l.a ?? null;
+    } catch (e) {
+      throw sqlstate(e) === 'P0002' ? erros.naoEncontrado('Empresa') : e;
+    }
+  }
+
+  async gravarAssinatura(
+    tx: Transacao,
+    p: { tenantId: string; planoId: string; ciclo: 'mensal' | 'anual'; adicionais: Record<string, number>; teste: boolean; pedidoId: string | null },
+  ): Promise<import('@macuxierp/platform-sdk').FichaAssinatura> {
+    const { erroPgPlano } = await import('./erro-pg');
+    try {
+      const l = await primeiraLinha<{ a: import('@macuxierp/platform-sdk').FichaAssinatura }>(
+        tx,
+        'SELECT plataforma.sa_gravar_assinatura($1::uuid, $2::uuid, $3, $4::jsonb, $5, $6::uuid) AS a',
+        [p.tenantId, p.planoId, p.ciclo, JSON.stringify(p.adicionais ?? {}), p.teste, p.pedidoId],
+      );
+      return l.a;
+    } catch (e) {
+      const traduzido = erroPgPlano(e);
+      if (traduzido) throw traduzido;
+      throw sqlstate(e) === 'P0002' ? erros.naoEncontrado('Empresa') : e;
+    }
+  }
+
+  async trocarPlano(
+    tx: Transacao,
+    p: { tenantId: string; planoId: string; ciclo: 'mensal' | 'anual'; adicionais: Record<string, number>; vendedoresFdv: number | null; pedidoId: string | null },
+  ): Promise<import('@macuxierp/platform-sdk').FichaAssinatura> {
+    const { erroPgPlano } = await import('./erro-pg');
+    try {
+      const l = await primeiraLinha<{ a: import('@macuxierp/platform-sdk').FichaAssinatura }>(
+        tx,
+        'SELECT plataforma.sa_trocar_plano($1::uuid, $2::uuid, $3, $4::jsonb, $5::integer, $6::uuid) AS a',
+        [p.tenantId, p.planoId, p.ciclo, JSON.stringify(p.adicionais ?? {}), p.vendedoresFdv, p.pedidoId],
+      );
+      return l.a;
+    } catch (e) {
+      const traduzido = erroPgPlano(e);
+      if (traduzido) throw traduzido;
+      throw sqlstate(e) === 'P0002' ? erros.naoEncontrado('Assinatura') : e;
+    }
+  }
+
+  async marcarIsencaoLicenca(
+    tx: Transacao,
+    p: { tenantId: string; usuarioId: string; isencao: import('@macuxierp/platform-sdk').IsencaoLicenca | null },
+  ): Promise<ItemUsuarioBanco> {
+    const { erroPgPlano } = await import('./erro-pg');
+    try {
+      const l = await primeiraLinha<{ u: ItemUsuarioBanco }>(
+        tx,
+        'SELECT plataforma.sa_marcar_isencao_licenca($1::uuid, $2::uuid, $3) AS u',
+        [p.tenantId, p.usuarioId, p.isencao],
+      );
+      return l.u;
+    } catch (e) {
+      const traduzido = erroPgPlano(e);
+      if (traduzido) throw traduzido;
+      throw sqlstate(e) === 'P0002' ? erros.naoEncontrado('Usuário') : e;
+    }
+  }
 }

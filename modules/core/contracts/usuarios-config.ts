@@ -5,7 +5,7 @@
  * O e-mail vem só mascarado (`plataforma.mascarar_email`, LGPD); a tela não recalcula regra: usa `acoes` e
  * `ultimo_admin_ativo` de cada linha.
  */
-import { EmailUsuario, PERFIS } from '@macuxierp/platform-sdk';
+import { EmailUsuario, IsencaoLicenca, PERFIS } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 
 const Uuid = z.string().uuid();
@@ -56,6 +56,7 @@ export const UsuarioConfig = z.object({
   situacao: SituacaoUsuario,
   ultimo_acesso_em: z.string().datetime().nullable(),
   deve_trocar_senha: z.boolean(),
+  isencao_licenca: IsencaoLicenca.nullable().optional(),
   ultimo_admin_ativo: z.boolean(),
   acoes: z.array(AcaoUsuario),
 });

@@ -244,6 +244,10 @@ export interface RepositorioCore {
   editarPerfilAcesso(tx: Transacao, id: string, dados: EditarPerfilAcessoBanco, agora: Date): Promise<LinhaPerfilAcesso | null>;
   definirSituacaoPerfilAcesso(tx: Transacao, id: string, ativo: boolean, agora: Date): Promise<LinhaPerfilAcesso | null>;
   excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<boolean>;
+  /** T-0054 (0125, RN-PLA-02/04): situação das licenças da empresa corrente via `plataforma.licencas_do_tenant()`. */
+  situacaoLicencas?(tx: Transacao): Promise<import('@macuxierp/platform-sdk').SituacaoLicencasTenant | null>;
+  /** T-0054 (0125, ADR 0022 §8): ficha somente leitura da assinatura da empresa corrente (sob RLS). */
+  fichaAssinatura?(tx: Transacao, tenantId: string): Promise<import('@macuxierp/platform-sdk').FichaAssinatura | null>;
 }
 
 export interface LinhaPerfilAcesso {

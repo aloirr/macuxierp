@@ -503,4 +503,71 @@ export class RepositorioCoreSql implements RepositorioCore {
     );
     return l !== undefined;
   }
+
+  async situacaoLicencas(tx: Transacao): Promise<import('@macuxierp/platform-sdk').SituacaoLicencasTenant | null> {
+    const [r] = await tx.consultar<{
+      teste_vencido: boolean;
+      usuarios_contratados: number | null;
+      usuarios_em_uso: number;
+      filiais_emissoras_contratadas: number | null;
+      filiais_emissoras_em_uso: number;
+    }>(
+      'SELECT teste_vencido, usuarios_contratados, usuarios_em_uso, filiais_emissoras_contratadas, filiais_emissoras_em_uso FROM plataforma.licencas_do_tenant()',
+    );
+    return r ?? null;
+  }
+
+  async fichaAssinatura(tx: Transacao, tenantId: string): Promise<import('@macuxierp/platform-sdk').FichaAssinatura | null> {
+    const { valorAnual, valorMensal } = await import('@macuxierp/platform-sdk');
+    const [r] = await tx.consultar<{
+      assinatura_id: string;
+      plano_id: string;
+      ciclo: 'mensal' | 'anual';
+      adicionais: Record<string, number>;
+      teste_ate: Date | string | null;
+      teste_vencido: boolean;
+      paga: boolean;
+      vendedores_fdv: number | null;
+      vendedores_fdv_em: Date | null;
+      usuarios_contratados: number | null;
+      usuarios_em_uso: number;
+      filiais_emissoras_contratadas: number | null;
+      filiais_emissoras_em_uso: number;
+      modulos_do_plano: import('@macuxierp/platform-sdk').ModuloId[];
+    }>('SELECT * FROM plataforma.licencas_do_tenant()');
+    if (!r) return null;
+    const [p] = await tx.consultar<import('@macuxierp/platform-sdk').Plano>(
+      `SELECT id, codigo, versao, nome, ordem, ativo, modalidade,
+              preco_mensal_centavos, preco_por_vendedor_centavos, minimo_mensal_centavos,
+              limite_usuarios, limite_filiais_emissoras, modulos, adicionais,
+              meses_gratis_anual, dias_teste, cobranca
+         FROM plataforma.plano
+        WHERE id = $1::uuid AND deleted_at IS NULL`,
+      [r.plano_id],
+    );
+    if (!p) return null;
+    const testeAte =
+      r.teste_ate === null
+        ? null
+        : r.teste_ate instanceof Date
+          ? r.teste_ate.toISOString().slice(0, 10)
+          : String(r.teste_ate).slice(0, 10);
+    return {
+      id: r.assinatura_id,
+      tenant_id: tenantId,
+      plano: p,
+      ciclo: r.ciclo,
+      adicionais: r.adicionais ?? {},
+      teste_ate: testeAte,
+      teste_vencido: r.teste_vencido,
+      paga: r.paga,
+      vendedores_fdv: r.vendedores_fdv,
+      vendedores_fdv_em: r.vendedores_fdv_em ? new Date(r.vendedores_fdv_em).toISOString() : null,
+      usuarios: { contratado: r.usuarios_contratados, em_uso: r.usuarios_em_uso },
+      filiais_emissoras: { contratado: r.filiais_emissoras_contratadas, em_uso: r.filiais_emissoras_em_uso },
+      modulos_do_plano: r.modulos_do_plano,
+      valor_mensal_centavos: valorMensal(p, r.adicionais ?? {}, r.vendedores_fdv ?? 0),
+      valor_anual_centavos: valorAnual(p, r.adicionais ?? {}, r.vendedores_fdv ?? 0),
+    };
+  }
 }
