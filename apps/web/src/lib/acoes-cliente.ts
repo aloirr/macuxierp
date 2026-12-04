@@ -1,5 +1,5 @@
 import { comVersao } from './acao-versao';
-import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
+import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, definirEmpresaAtivaAcao as definirEmpresaAtivaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
 import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta, enviarSenhaTemporariaUsuarioAcao as enviarSenhaTemporariaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
 import { gerarChaveEntradaAcao as gerarChaveBruta, lerEntradaAcao as lerEntradaBruta, lerEntidadesEntradaAcao as lerEntidadesEntradaBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, lerLogEntradaAcao as lerLogEntradaBruta, renomearEntradaAcao as renomearEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
@@ -61,6 +61,7 @@ export const alterarModulosAcao = comVersao(() => alterarModulosBruta);
 export const situacaoAcao = comVersao(() => situacaoBruta);
 export const redefinirSenhaAdminAcao = comVersao(() => redefinirSenhaAdminBruta);
 export const maisEmpresasAcao = comVersao(() => maisEmpresasBruta);
+export const definirEmpresaAtivaAcao = comVersao(() => definirEmpresaAtivaBruta);
 
 export const criarUsuarioAcao = comVersao(() => criarUsuarioBruta);
 export const editarUsuarioAcao = comVersao(() => editarUsuarioBruta);

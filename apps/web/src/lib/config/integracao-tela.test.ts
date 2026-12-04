@@ -162,12 +162,13 @@ describe('T-0166: Testar conexão', () => {
     expect(sinalDepoisDoPedido(lig(null), '2026-12-01T10:56:00.000Z')).toBeNull();
     expect(sinalDepoisDoPedido(null, '2026-12-01T10:56:00.000Z')).toBeNull();
   });
-  it('IN2: o ultimo_uso_em da credencial ativa; sem uso, nada', () => {
+  it('IN2 / v0.3.46: ultimoUsoEmEntrada considera ultimo_uso_em, ultimo_sinal_em e lotes do mesmo conector; sem nenhum uso = null', () => {
     const c = { conector_id: 'loja-1', revogada_em: null };
-    const l = (extra: object, sinal: unknown = null) => ({ credenciais: [{ ...c, ...extra }], ultimo_sinal: sinal, lotes: [] }) as unknown as PortalEntradaLeitura;
+    const l = (extra: object, sinal: unknown = null, lotes: unknown[] = []) => ({ credenciais: [{ ...c, ...extra }], ultimo_sinal: sinal, lotes }) as unknown as PortalEntradaLeitura;
     expect(ultimoUsoEmEntrada(l({ ultimo_uso_em: '2026-12-01T10:00:00.000Z' }), 'loja-1')).toBe('2026-12-01T10:00:00.000Z');
-    expect(ultimoUsoEmEntrada(l({ ultimo_uso_em: null }, { conector_id: 'loja-1', em: '2026-12-01T09:00:00.000Z' }), 'loja-1')).toBeNull();
-    expect(ultimoUsoEmEntrada(l({}), 'loja-1')).toBeNull();
+    expect(ultimoUsoEmEntrada(l({ ultimo_uso_em: null }, { conector_id: 'loja-1', em: '2026-12-01T09:00:00.000Z' }), 'loja-1')).toBe('2026-12-01T09:00:00.000Z');
+    expect(ultimoUsoEmEntrada(l({ ultimo_uso_em: null, ultimo_lote_em: '2026-12-01T11:30:00.000Z' }), 'loja-1')).toBe('2026-12-01T11:30:00.000Z');
+    expect(ultimoUsoEmEntrada(l({}, { conector_id: 'outro', em: '2026-12-01T09:00:00.000Z' }), 'loja-1')).toBeNull();
     expect(ultimoUsoEmEntrada(null, 'loja-1')).toBeNull();
   });
   it('Atualizado às hh:mm', () => {

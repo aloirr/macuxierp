@@ -17,7 +17,7 @@ import type { EstadoEntrarConfig } from './entrar-config';
  * no portal (`modo="portal"`) são links na mesma casca. Entrar num item só marca o ativo e mantém o grupo aberto.
  * `trocarFilial` (MC-0209): o link mora aqui no celular (≤ 800 px, CSS); no desktop fica no topo.
  */
-export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }: { grupos: GrupoVisual[]; modo?: 'bko' | 'portal'; trocarFilial?: boolean; topo?: ReactNode }) {
+export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo, seletorEmpresa }: { grupos: GrupoVisual[]; modo?: 'bko' | 'portal'; trocarFilial?: boolean; topo?: ReactNode; seletorEmpresa?: ReactNode }) {
   const atual = usePathname();
   // UM cálculo de ativo para todo o menu (exatamente um `aria-current` por rota). O detalhe (`notas/:id`) deixa marcado o item da lista de origem.
   const ativo = ativoDoMenu(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
@@ -61,7 +61,12 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo }:
   };
   return (
     <nav id="menu-principal" className="lateral mx-fundo-escuro" aria-label="Menu principal">
-      {topo}
+      {(topo || seletorEmpresa) && (
+        <div className="lateral-topo">
+          {topo}
+          {seletorEmpresa}
+        </div>
+      )}
       <ul>{link('/', 'Início')}</ul>
       {trocarFilial && (
         <section className="conta-menu" aria-label="Sua conta">

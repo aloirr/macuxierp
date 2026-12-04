@@ -38,9 +38,20 @@ describe('ficha da ligação Sistema do cliente → ERP', () => {
     const f = fichaEntrada({ credenciais: [cred('erp-1', '2026-11-20T10:00:00.000Z')], ultimo_sinal: null, lotes: [] }, FUSO, AGORA)!;
     expect(f).toMatchObject({ situacao: null, ultimoContato: '—' });
   });
-  it('várias credenciais: vale a viva mais recente; sinal de outro conector não conta', () => {
-    const l = { credenciais: [cred('a', '2026-11-01T15:00:00.000Z'), cred('b', '2026-11-10T15:00:00.000Z'), cred('c', '2026-11-25T15:00:00.000Z', '2026-11-26T15:00:00.000Z')], ultimo_sinal: { conector_id: 'c', em: '2026-11-26T16:00:00.000Z', versao_conector: '1.0.0' }, lotes: [] };
-    expect(fichaEntrada(l, FUSO, AGORA)).toMatchObject({ codigo: 'b', ultimoContato: '—' });
+  it('várias credenciais: vale a viva mais recente; sinal de outro conector não conta; fichaEntradaPorConector isola sinal e lotes', async () => {
+    const { fichaEntradaPorConector } = await import('./ligacoes');
+    const l = {
+      credenciais: [
+        cred('a', '2026-11-01T15:00:00.000Z'),
+        cred('b', '2026-11-10T15:00:00.000Z'),
+        cred('c', '2026-11-25T15:00:00.000Z', '2026-11-26T15:00:00.000Z'),
+      ],
+      ultimo_sinal: { conector_id: 'c', em: '2026-11-26T16:00:00.000Z', versao_conector: '1.0.0' },
+      lotes: [{ ...lote('produto', '2026-11-27T12:00:00.000Z'), conector_id: 'a' }],
+    };
+    expect(fichaEntrada(l, FUSO, AGORA)).toMatchObject({ codigo: 'b', ultimoContato: '—', nome: 'Sistema do cliente → ERP' });
+    expect(fichaEntradaPorConector(l, 'a', FUSO, AGORA)).toMatchObject({ codigo: 'a', situacao: SITUACAO_RECEBENDO, ultimoContato: '27/11/2026 08:00' });
+    expect(fichaEntradaPorConector(l, 'b', FUSO, AGORA)).toMatchObject({ codigo: 'b', situacao: null, ultimoContato: '—' });
   });
 });
 
