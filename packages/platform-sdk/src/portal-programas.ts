@@ -12,7 +12,11 @@ export const PLATAFORMAS_PROGRAMA = ['Windows', 'Web', 'Android', 'Linux'] as co
 export type PlataformaPrograma = (typeof PLATAFORMAS_PROGRAMA)[number];
 export const PlataformaProgramaSchema = z.enum(PLATAFORMAS_PROGRAMA);
 
-/** URL HTTPS com host válido (recusa `http:`, `javascript:` ou `https://` vazio). */
+const DOMINIO_PUBLICO = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const HOST_LOCAL = /^(?:localhost(?:\.|$)|.*\.local(?:domain)?$)/;
+const IPV4 = /^\d+(?:\.\d+){3}$/;
+
+/** URL HTTPS pública com domínio válido (recusa `http:`, `javascript:`, IPs/hosts locais e credenciais embutidas). */
 export const UrlHttpsPrograma = z
   .string()
   .trim()
@@ -21,7 +25,9 @@ export const UrlHttpsPrograma = z
   .refine((v) => {
     try {
       const u = new URL(v);
-      return u.protocol === 'https:' && Boolean(u.hostname) && u.hostname.includes('.');
+      const host = u.hostname.toLowerCase();
+      if (u.protocol !== 'https:' || u.username || u.password) return false;
+      return DOMINIO_PUBLICO.test(host) && !HOST_LOCAL.test(host) && !IPV4.test(host);
     } catch {
       return false;
     }

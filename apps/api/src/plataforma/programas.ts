@@ -8,28 +8,47 @@ import {
   definirPluginPlataforma,
   definirRotaPlataforma,
   EditarProgramaRepositorioEntrada,
-  uuidDaRota,
   PREFIXO_PLATAFORMA,
   ProgramaRepositorio,
   ProgramasRepositorioResposta,
+  uuidDaRota,
   type PluginPlataforma,
+  type Transacao,
 } from '@macuxierp/platform-sdk';
 import { noContrato } from './equipe';
 
-const noStore = <T>(status: number, corpo: T) => ({ status, corpo, cabecalhos: { 'cache-control': 'no-store' } });
+/** Normaliza `timestamptz` serializado pelo PostgreSQL (`+00:00`) para ISO UTC (`Z`) exigido por `Instante`. */
+const isoUtc = (v: unknown): unknown =>
+  typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : v;
 
+const normalizarPrograma = (x: unknown): unknown =>
+  x && typeof x === 'object' && !Array.isArray(x)
+    ? {
+        ...x,
+        created_at: isoUtc((x as Record<string, unknown>).created_at),
+        updated_at: isoUtc((x as Record<string, unknown>).updated_at),
+      }
+    : x;
+
+const normalizarLista = (r: unknown): unknown =>
+  r && typeof r === 'object' && !Array.isArray(r) && Array.isArray((r as { itens?: unknown }).itens)
+    ? { ...r, itens: (r as { itens: unknown[] }).itens.map(normalizarPrograma) }
+    : r;
+
+/** Leitura aberta a qualquer membro autenticado da equipe (igual à `0119`, montada em `rotas.ts`). */
+export async function listarProgramasPlataforma(tx: Transacao): Promise<ProgramasRepositorioResposta> {
+  const [l] = await tx.consultar<{ r: unknown }>('SELECT plataforma.programas_listar() AS r');
+  return noContrato(
+    `GET ${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.listar}`,
+    ProgramasRepositorioResposta,
+    normalizarLista(l?.r),
+  );
+}
+
+/** Escritas de `Plataforma › Repositórios de programas` (`integracao × editar`, sem `no-store` para preservar Idempotency-Key). */
 export function pluginProgramasPlataforma(): PluginPlataforma {
   const C = CAMINHOS_PROGRAMAS_PLATAFORMA;
   return definirPluginPlataforma([
-    definirRotaPlataforma({
-      metodo: 'GET',
-      caminho: C.listar,
-      acao: 'plataforma.programa.ver',
-      async executar(c) {
-        const [l] = await c.tx.consultar<{ r: unknown }>('SELECT plataforma.programas_listar() AS r');
-        return noStore(200, noContrato(`GET ${PREFIXO_PLATAFORMA}${C.listar}`, ProgramasRepositorioResposta, l?.r));
-      },
-    }),
     definirRotaPlataforma({
       metodo: 'POST',
       caminho: C.criar,
@@ -41,7 +60,8 @@ export function pluginProgramasPlataforma(): PluginPlataforma {
           'SELECT plataforma.programa_criar($1, $2, $3, $4, $5, $6, $7) AS r',
           [corpo.nome, corpo.descricao, corpo.plataforma, corpo.versao, corpo.url_download, corpo.ordem ?? 100, c.request_id],
         );
-        return noStore(201, noContrato(`POST ${PREFIXO_PLATAFORMA}${C.criar}`, ProgramaRepositorio, l?.r));
+        // Sem no-store: programa não contém segredo nem dado pessoal, e o reenvio da mesma Idempotency-Key repete a resposta.
+        return { status: 201, corpo: noContrato(`POST ${PREFIXO_PLATAFORMA}${C.criar}`, ProgramaRepositorio, normalizarPrograma(l?.r)) };
       },
     }),
     definirRotaPlataforma({
@@ -56,7 +76,7 @@ export function pluginProgramasPlataforma(): PluginPlataforma {
           'SELECT plataforma.programa_editar($1::uuid, $2, $3, $4, $5, $6, $7, $8) AS r',
           [id, corpo.nome, corpo.descricao, corpo.plataforma, corpo.versao, corpo.url_download, corpo.ordem ?? null, c.request_id],
         );
-        return noStore(200, noContrato(`PUT ${PREFIXO_PLATAFORMA}${C.item}`, ProgramaRepositorio, l?.r));
+        return { status: 200, corpo: noContrato(`PUT ${PREFIXO_PLATAFORMA}${C.item}`, ProgramaRepositorio, normalizarPrograma(l?.r)) };
       },
     }),
     definirRotaPlataforma({

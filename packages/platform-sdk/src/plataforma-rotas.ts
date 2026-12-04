@@ -82,8 +82,7 @@ export const ACOES_PLATAFORMA = [
   'plataforma.usuario.enviar_senha_temporaria',
   'plataforma.perfil.ver',
   'plataforma.perfil.editar',
-  // REP (0119): Plataforma › Repositórios de programas
-  'plataforma.programa.ver',
+  // REP (0119): Plataforma › Repositórios de programas (leitura aberta a qualquer membro da equipe; escrita = integracao × editar)
   'plataforma.programa.gerir',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
@@ -132,7 +131,6 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.usuario.enviar_senha_temporaria': { assunto: 'usuarios_clientes', verbo: 'editar' },
   'plataforma.perfil.ver': null,
   'plataforma.perfil.editar': null,
-  'plataforma.programa.ver': { assunto: 'integracao', verbo: 'ver' },
   'plataforma.programa.gerir': { assunto: 'integracao', verbo: 'editar' },
 });
 
