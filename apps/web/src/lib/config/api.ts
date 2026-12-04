@@ -17,6 +17,7 @@ import {
   PerfisPlataformaResposta,
   CAMINHOS_PERFIS_PLATAFORMA,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
+  caminhoProgramaComId,
   ProgramaRepositorio,
   ProgramasRepositorioResposta,
   type CriarProgramaRepositorioEntrada,
@@ -205,12 +206,12 @@ export async function criarPrograma(token: string, corpo: CriarProgramaRepositor
 }
 
 export async function editarPrograma(token: string, id: string, corpo: EditarProgramaRepositorioEntrada, chave: string): Promise<ProgramaRepositorio> {
-  const caminho = CAMINHOS_PROGRAMAS_PLATAFORMA.item.replace(':id', encodeURIComponent(idEmpresa(id)));
+  const caminho = caminhoProgramaComId(idEmpresa(id));
   return validado(await chamar('PUT', caminho, { token, corpo, chave }), ProgramaRepositorio);
 }
 
 export async function excluirPrograma(token: string, id: string): Promise<void> {
-  const caminho = CAMINHOS_PROGRAMAS_PLATAFORMA.item.replace(':id', encodeURIComponent(idEmpresa(id)));
+  const caminho = caminhoProgramaComId(idEmpresa(id));
   const r = await chamar('DELETE', caminho, { token });
   if (!r.ok) await recusar(r);
 }
