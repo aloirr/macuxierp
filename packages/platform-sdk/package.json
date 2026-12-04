@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./api-v1": "./src/api-v1.ts",
     "./certificado-origem": "./src/certificado-origem.ts",
     "./dinheiro": "./src/dinheiro.ts",
     "./entrada": "./src/entrada.ts",
