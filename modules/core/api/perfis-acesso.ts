@@ -85,7 +85,14 @@ export function rotasPerfisAcesso(repo: RepositorioCore, novoId: () => string = 
           acao: 'core.perfil_acesso.criado',
           entidade: 'perfil_acesso',
           entidade_id: dto.id,
-          depois: { codigo: dto.codigo, nome: dto.nome, base_perfil: dto.base_perfil, origem: dto.origem },
+          depois: {
+            codigo: dto.codigo,
+            nome: dto.nome,
+            base_perfil: dto.base_perfil,
+            origem: dto.origem,
+            escopo: dto.escopo,
+            permissoes: dto.permissoes,
+          },
         });
         return { status: 201, corpo: dto };
       },
@@ -119,8 +126,20 @@ export function rotasPerfisAcesso(repo: RepositorioCore, novoId: () => string = 
           acao: 'core.perfil_acesso.alterado',
           entidade: 'perfil_acesso',
           entidade_id: dto.id,
-          antes: { nome: atual.nome, base_perfil: atual.base_perfil, origem: atual.origem },
-          depois: { nome: dto.nome, base_perfil: dto.base_perfil, origem: dto.origem },
+          antes: {
+            nome: atual.nome,
+            base_perfil: atual.base_perfil,
+            origem: atual.origem,
+            escopo: atual.escopo,
+            permissoes: atual.permissoes,
+          },
+          depois: {
+            nome: dto.nome,
+            base_perfil: dto.base_perfil,
+            origem: dto.origem,
+            escopo: dto.escopo,
+            permissoes: dto.permissoes,
+          },
         });
         return { corpo: dto };
       },

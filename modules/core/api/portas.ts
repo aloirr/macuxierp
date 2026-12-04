@@ -4,7 +4,15 @@
  */
 import type { Armazenamento, ModeloEmailComSenha, Transacao } from '@macuxierp/platform-sdk';
 import type { OrigemCertificado } from '@macuxierp/platform-sdk/certificado-origem';
-import type { HierarquiaDoUsuario, OuvinteUsuarioGravado, Perfil, ResumoUsuario } from '../contracts';
+import type {
+  BasePerfilAcesso,
+  HierarquiaDoUsuario,
+  MatrizPerfisAcesso,
+  OrigemPerfilAcesso,
+  OuvinteUsuarioGravado,
+  Perfil,
+  ResumoUsuario,
+} from '../contracts';
 
 /** Colunas cifradas do A1 em `core.certificado`; o formato (cifrado, tag, nonce) está em `colunas-a1.ts`. */
 export interface A1Cifrado {
@@ -235,17 +243,17 @@ export interface RepositorioCore {
   criarPerfilAcesso(tx: Transacao, novo: NovoPerfilAcesso, agora: Date): Promise<LinhaPerfilAcesso>;
   editarPerfilAcesso(tx: Transacao, id: string, dados: EditarPerfilAcessoBanco, agora: Date): Promise<LinhaPerfilAcesso | null>;
   definirSituacaoPerfilAcesso(tx: Transacao, id: string, ativo: boolean, agora: Date): Promise<LinhaPerfilAcesso | null>;
-  excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<LinhaPerfilAcesso | null>;
+  excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<boolean>;
 }
 
 export interface LinhaPerfilAcesso {
   id: string;
   codigo: string;
   nome: string;
-  origem: 'padrao' | 'personalizado';
-  base_perfil: 'administrador' | 'administrativo' | 'faturista' | 'fiscal' | 'gerente' | 'leitura' | 'supervisor' | 'vendedor';
+  origem: OrigemPerfilAcesso;
+  base_perfil: BasePerfilAcesso;
   escopo: string;
-  permissoes: Record<string, { ver: boolean; criar: boolean; editar: boolean; inativar: boolean }>;
+  permissoes: MatrizPerfisAcesso;
   ativo: boolean;
   usuarios: number;
   updated_at: Date;
@@ -255,17 +263,17 @@ export interface NovoPerfilAcesso {
   id: string;
   codigo: string;
   nome: string;
-  base_perfil: LinhaPerfilAcesso['base_perfil'];
+  base_perfil: BasePerfilAcesso;
   escopo: string;
-  permissoes: LinhaPerfilAcesso['permissoes'];
+  permissoes: MatrizPerfisAcesso;
 }
 
 export interface EditarPerfilAcessoBanco {
   nome: string;
-  origem: LinhaPerfilAcesso['origem'];
-  base_perfil: LinhaPerfilAcesso['base_perfil'];
+  origem: OrigemPerfilAcesso;
+  base_perfil: BasePerfilAcesso;
   escopo: string;
-  permissoes: LinhaPerfilAcesso['permissoes'];
+  permissoes: MatrizPerfisAcesso;
 }
 
 export interface DadosPfx {

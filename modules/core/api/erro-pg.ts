@@ -23,3 +23,20 @@ export function ehExternalIdEmUso(e: unknown): boolean {
   const { constraint, message } = e as { constraint?: unknown; message?: unknown };
   return constraint === INDICE_EXTERNAL_ID_USUARIO || (typeof message === 'string' && message.includes(INDICE_EXTERNAL_ID_USUARIO));
 }
+
+const INDICE_PERFIL_NOME = 'perfil_acesso_tenant_nome_uq';
+const INDICE_PERFIL_CODIGO = 'perfil_acesso_tenant_codigo_uq';
+
+/** 23505 do índice único de nome (case-insensitive) em `core.perfil_acesso` (0120). */
+export function ehNomePerfilEmUso(e: unknown): boolean {
+  if (sqlstate(e) !== '23505') return false;
+  const { constraint, message } = e as { constraint?: unknown; message?: unknown };
+  return constraint === INDICE_PERFIL_NOME || (typeof message === 'string' && message.includes(INDICE_PERFIL_NOME));
+}
+
+/** 23505 do índice único de código em `core.perfil_acesso` (0120). */
+export function ehCodigoPerfilEmUso(e: unknown): boolean {
+  if (sqlstate(e) !== '23505') return false;
+  const { constraint, message } = e as { constraint?: unknown; message?: unknown };
+  return constraint === INDICE_PERFIL_CODIGO || (typeof message === 'string' && message.includes(INDICE_PERFIL_CODIGO));
+}

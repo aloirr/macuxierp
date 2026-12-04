@@ -35,7 +35,7 @@ import { decodificarCursorNotificacao, paginarNotificacoes } from '../domain/not
 
 export class RepositorioCoreMemoria implements RepositorioCore {
   empresaLinha: LinhaEmpresa | null = null;
-  usuarios: (LinhaUsuario & { senha_hash: string; senha_temporaria_hash?: string | null; senha_temporaria_expira_em?: Date | null; deleted_at?: Date | null })[] = [];
+  usuarios: (LinhaUsuario & { senha_hash: string; senha_temporaria_hash?: string | null; senha_temporaria_expira_em?: Date | null; perfil_acesso_id?: string | null; deleted_at?: Date | null })[] = [];
   licencasLinhas: LinhaLicenca[] = [];
   certificadosLinhas: (LinhaCertificado & Partial<NovoCertificado>)[] = [];
   ambientesLinhas: (LinhaAmbiente & { alterado_por?: string })[] = [];
@@ -306,7 +306,7 @@ export class RepositorioCoreMemoria implements RepositorioCore {
 
   private contarUsuariosPerfil(p: { id: string; codigo: string }): number {
     return this.usuarios.filter(
-      (u) => !u.deleted_at && u.perfil === p.codigo,
+      (u) => !u.deleted_at && (u.perfil_acesso_id === p.id || (!u.perfil_acesso_id && u.perfil === p.codigo)),
     ).length;
   }
 
@@ -401,23 +401,12 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     return this.perfilAcessoPorId(_tx, id);
   }
 
-  async excluirPerfilAcesso(_tx: Transacao, id: string, agora: Date): Promise<LinhaPerfilAcesso | null> {
+  async excluirPerfilAcesso(_tx: Transacao, id: string, agora: Date): Promise<boolean> {
     const p = this.perfisAcessoLinhas.find((x) => x.id === id && !x.deleted_at);
-    if (!p) return null;
+    if (!p || this.contarUsuariosPerfil(p) > 0) return false;
     p.ativo = false;
     p.deleted_at = agora;
     p.updated_at = agora;
-    return {
-      id: p.id,
-      codigo: p.codigo,
-      nome: p.nome,
-      origem: p.origem,
-      base_perfil: p.base_perfil,
-      escopo: p.escopo,
-      permissoes: structuredClone(p.permissoes),
-      ativo: false,
-      usuarios: 0,
-      updated_at: agora,
-    };
+    return true;
   }
 }

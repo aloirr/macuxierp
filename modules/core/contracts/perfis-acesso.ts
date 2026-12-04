@@ -2,6 +2,7 @@
  * Contratos de Perfis de acesso editáveis por empresa (P2, P1P2-SIM aprovado 03/12/2026; prints 04..06, 08; RN-CORE-60).
  * Matriz de 7 módulos × 4 verbos (ver, criar, editar, inativar) em snake_case, alinhada à tabela `core.perfil_acesso` (0120).
  */
+import { PERFIS_V1, ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 
 const IdPerfil = z.string().uuid();
@@ -21,16 +22,8 @@ export type ModuloMatrizPerfil = (typeof MODULOS_MATRIZ_PERFIL)[number];
 export const VERBOS_MATRIZ_PERFIL = ['ver', 'criar', 'editar', 'inativar'] as const;
 export type VerboMatrizPerfil = (typeof VERBOS_MATRIZ_PERFIL)[number];
 
-export const BASES_PERFIL_ACESSO = [
-  'administrador',
-  'administrativo',
-  'faturista',
-  'fiscal',
-  'gerente',
-  'leitura',
-  'supervisor',
-  'vendedor',
-] as const;
+/** Os 8 perfis estruturais da empresa, derivados da fonte única `PERFIS_V1` do SDK. */
+export const BASES_PERFIL_ACESSO = PERFIS_V1;
 export type BasePerfilAcesso = (typeof BASES_PERFIL_ACESSO)[number];
 
 export const ORIGENS_PERFIL_ACESSO = ['padrao', 'personalizado'] as const;
@@ -53,16 +46,8 @@ export const ROTULO_VERBO_MATRIZ: Readonly<Record<VerboMatrizPerfil, string>> = 
   inativar: 'Inativar / Cancelar',
 };
 
-export const ROTULO_BASE_PERFIL: Readonly<Record<BasePerfilAcesso, string>> = {
-  administrador: 'Administrador',
-  administrativo: 'Administrativo',
-  faturista: 'Faturista',
-  fiscal: 'Fiscal',
-  gerente: 'Gerente',
-  leitura: 'Leitura',
-  supervisor: 'Supervisor',
-  vendedor: 'Vendedor',
-};
+/** Rótulos dos 8 perfis base, derivados da fonte única `ROTULOS_PERFIL` do SDK. */
+export const ROTULO_BASE_PERFIL: Readonly<Record<BasePerfilAcesso, string>> = ROTULOS_PERFIL;
 
 /** Verbos que não se aplicam a certos módulos (exibidos como "—" na matriz, print 05). */
 export const VERBOS_NAO_APLICAVEIS_MATRIZ: Readonly<Partial<Record<ModuloMatrizPerfil, readonly VerboMatrizPerfil[]>>> = {
@@ -126,13 +111,8 @@ export const PerfilAcessoCriar = z.object({
 });
 export type PerfilAcessoCriar = z.infer<typeof PerfilAcessoCriar>;
 
-export const PerfilAcessoEditar = z.object({
-  nome: z.string().trim().min(2, 'Informe o nome do perfil (2 a 60 caracteres).').max(60, 'Máximo de 60 caracteres.'),
-  base_perfil: z.enum(BASES_PERFIL_ACESSO),
-  escopo: z.string().trim().max(160).optional(),
-  permissoes: MatrizPerfisAcesso,
-});
-export type PerfilAcessoEditar = z.infer<typeof PerfilAcessoEditar>;
+export const PerfilAcessoEditar = PerfilAcessoCriar;
+export type PerfilAcessoEditar = PerfilAcessoCriar;
 
 export const PerfilAcessoSituacao = z.object({
   ativo: z.boolean(),

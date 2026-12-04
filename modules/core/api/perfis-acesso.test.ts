@@ -124,14 +124,39 @@ describe('P2 (RN-CORE-60): rotas /v1/core/perfis-acesso', () => {
     const admin = repo.perfisAcessoLinhas.find((p) => p.codigo === 'administrador')!;
     const fat = repo.perfisAcessoLinhas.find((p) => p.codigo === 'faturista')!;
 
-    // Editar Faturista → origem passa a 'personalizado'
+    // Editar Faturista → origem passa a 'personalizado' e auditoria grava escopo e permissoes
     const matrizFat = structuredClone(MATRIZ_PADRAO_POR_BASE.faturista);
     matrizFat.pedidos.inativar = true;
-    const { res: editFat } = await chamar('PUT', '/perfis-acesso/:id', {
+    const { res: editFat, auditorias: audEdit } = await chamar('PUT', '/perfis-acesso/:id', {
       params: { id: fat.id },
-      corpo: { nome: 'Faturista', base_perfil: 'faturista', permissoes: matrizFat },
+      corpo: { nome: 'Faturista', base_perfil: 'faturista', escopo: 'Faturamento ampliado', permissoes: matrizFat },
     });
     expect((editFat.corpo as { origem: string }).origem).toBe('personalizado');
+    expect(audEdit[0]).toMatchObject({
+      acao: 'core.perfil_acesso.alterado',
+      antes: { escopo: 'Cadastros, pedidos e emissão de NF-e' },
+      depois: { escopo: 'Faturamento ampliado', permissoes: matrizFat },
+    });
+
+    // Perfil personalizado com usuário vinculado via perfil_acesso_id → DELETE retorna 409
+    const { res: pNovoRes } = await chamar('POST', '/perfis-acesso', {
+      corpo: { nome: 'Com Usuário', base_perfil: 'faturista', permissoes: MATRIZ_PADRAO_POR_BASE.faturista },
+    });
+    const pNovo = pNovoRes.corpo as { id: string };
+    repo.usuarios.push({
+      id: '00000000-0000-4000-8000-000000000099',
+      nome: 'Usuário Vinculado',
+      email: 'vinc@empresa.teste',
+      perfil: 'faturista',
+      perfil_acesso_id: pNovo.id,
+      filial_ids: [],
+      ativo: true,
+      external_id: null,
+      ultimo_acesso_em: null,
+      updated_at: AGORA,
+      senha_hash: '$argon2id$x',
+    });
+    await expect(chamar('DELETE', '/perfis-acesso/:id', { params: { id: pNovo.id } })).rejects.toMatchObject({ status: 409 });
 
     // Administrador não pode ser inativado, nem excluído, nem ter permissões reduzidas
     await expect(
