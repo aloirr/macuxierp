@@ -166,16 +166,6 @@ describe('detalhe do pedido (T-0158)', () => {
     expect([f(1), f(-1), f(0)]).toEqual(['R$ 0,01', '+R$ 0,01', 'R$ 0,00']);
   });
 
-  it('RN-PED-10: item sem desconto_liquido_centavos (campo aditivo) mostra o mesmo texto que com o campo, sem NaN', () => {
-    const base = { sequencia: 1, produto_retrato: { codigo: 'P1', descricao: 'Peça', unidade_comercial: 'UN' }, quantidade: 100000, preco_unitario_centavos: 4896, quantidade_faturada: 0, total_centavos: 46512 };
-    const it1 = { ...base, desconto_centavos: 100, desconto_rateado_centavos: 2348, acrescimo_rateado_centavos: 0 };
-    const it2 = { ...base, desconto_centavos: 0, desconto_rateado_centavos: 0, acrescimo_rateado_centavos: 500 };
-    const sem = linhasDeItens({ itens: [it1, it2] } as unknown as Pedido);
-    const com = linhasDeItens({ itens: [{ ...it1, desconto_liquido_centavos: 2448 }, { ...it2, desconto_liquido_centavos: -500 }] } as unknown as Pedido);
-    expect(sem.map((l) => l.desconto)).toEqual(com.map((l) => l.desconto));
-    expect(sem.some((l) => l.desconto.includes('NaN'))).toBe(false);
-  });
-
   it('RN-PED-11: pedido do FDV mostra "Total conferido" ou "⚠ Total" conforme a divergência', () => {
     const fdv = { ...pedido, origem: 'fdv', total_informado_centavos: 94962 } as Pedido;
     expect(resumoDoDetalhe(fdv).selo).toEqual({ texto: 'Total conferido', tom: 'ok' });

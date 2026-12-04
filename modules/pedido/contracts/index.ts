@@ -353,8 +353,8 @@ const ItemPedido = ItemAprovado.extend({
   total_informado_centavos: Centavos.nullable(),
   quantidade_faturada: Qtd4,
   aplicacao: z.string().nullable(),
-  /** RN-PED-10 (2): = descontoLiquidoItem (desconto do item + rateado − acréscimo rateado); negativo = acréscimo líquido. Aditivo: leitor trata ausente com `descontoLiquidoItem`. */
-  desconto_liquido_centavos: z.number().int().optional(),
+  /** RN-PED-10 (2): = descontoLiquidoItem (desconto do item + rateado − acréscimo rateado); negativo = acréscimo líquido. */
+  desconto_liquido_centavos: z.number().int(),
 });
 export type ItemPedido = z.infer<typeof ItemPedido>;
 

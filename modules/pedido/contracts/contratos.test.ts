@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AprovarEntrada, CancelarEntrada, PedidoCanceladoV1, PedidoManualEntrada, PedidoRecusadoV1, RecusarEntrada, ResultadoRecebimentoFdv, CodigoRecusaRecebimento, StatusPedido, Frete, PedidoAprovado, ProdutoRetrato, ClienteRetrato, EnderecoEntrega, SituacaoPedidoParaFaturar, PedidoFaturadoV1 } from './index';
+import { AprovarEntrada, CancelarEntrada, Pedido, PedidoCanceladoV1, PedidoManualEntrada, PedidoRecusadoV1, RecusarEntrada, ResultadoRecebimentoFdv, CodigoRecusaRecebimento, StatusPedido, Frete, PedidoAprovado, ProdutoRetrato, ClienteRetrato, EnderecoEntrega, SituacaoPedidoParaFaturar, PedidoFaturadoV1 } from './index';
 
 const U = '00000000-0000-4000-8000-000000000001';
 
@@ -24,6 +24,19 @@ describe('contratos do pedido', () => {
     expect(PedidoManualEntrada.safeParse({ filial_id: U, cliente_id: U, itens: [item] }).success).toBe(true);
     expect(PedidoManualEntrada.safeParse({ filial_id: U, cliente_id: U, itens: [] }).success).toBe(false);
     expect(PedidoManualEntrada.safeParse({ filial_id: U, cliente_id: U, itens: [{ ...item, quantidade: 0 }] }).success).toBe(false);
+  });
+  it('RN-PED-10: ItemPedido exige desconto_liquido_centavos inteiro (positivo, zero ou negativo)', () => {
+    const schemaItem = Pedido.shape.itens.element;
+    const base = {
+      sequencia: 1, produto_id: U, produto_retrato: { codigo: 'P1', descricao: 'Água', unidade_comercial: 'UN', ean: null, ncm: '22021000', origem: '0' },
+      quantidade: 10_000, preco_unitario_centavos: 500, desconto_centavos: 0, total_centavos: 500,
+      unidade_venda: null, preco_tabela_centavos: 500, desconto_maximo_bp: null, total_informado_centavos: null, quantidade_faturada: 0, aplicacao: null,
+    };
+    expect(schemaItem.safeParse(base).success).toBe(false);
+    expect(schemaItem.safeParse({ ...base, desconto_liquido_centavos: 1.5 }).success).toBe(false);
+    expect(schemaItem.safeParse({ ...base, desconto_liquido_centavos: 0 }).success).toBe(true);
+    expect(schemaItem.safeParse({ ...base, desconto_liquido_centavos: 2448 }).success).toBe(true);
+    expect(schemaItem.safeParse({ ...base, desconto_liquido_centavos: -500 }).success).toBe(true);
   });
   it('P9: motivo_texto no evento só é não nulo quando o motivo é outro', () => {
     const base = { pedido_id: U, numero: 1, origem: 'bko', pedido_uuid: null, status: 'recusado', status_anterior: 'em_analise', filial_id: U, cliente_id: U, vendedor_id: null, total_centavos: 100 };

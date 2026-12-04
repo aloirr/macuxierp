@@ -28,6 +28,8 @@ export const ROTULO_STATUS: Readonly<Record<StatusPedido, string>> = {
   cancelado: 'Cancelado',
 };
 
+export const ROTULO_ORIGEM: Readonly<Record<OrigemPedido, string>> = { fdv: 'Macuxi FDV', bko: 'Manual' };
+
 /** Selo da célula: o shell desenha; o CSV usa só o `valor`. */
 export interface SeloPedido { texto: string; tom: 'ok' | 'aviso' | 'erro' | 'neutro' }
 export const TOM_STATUS: Readonly<Record<StatusPedido, SeloPedido['tom']>> = {
@@ -37,7 +39,7 @@ export const TOM_STATUS: Readonly<Record<StatusPedido, SeloPedido['tom']>> = {
 /** Tipo da coluna para o shell (o `ColunaLista` do sdk ainda não tem `tipo`; mesmo formato do faturamento). */
 export type ColunaPedido = ColunaLista<ItemListaPedido> & { tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; selos?: (p: ItemListaPedido) => readonly SeloPedido[] };
 
-/** O `valor` serve ao CSV: a data sai no fuso do tenant (regra 4). A tela formata a linha em `linhaDaTela`. */
+/** O `valor` serve ao CSV: a data sai no fuso do tenant (regra 4). A tela formata a linha em `linhaDaLista` (`lista-tela.ts`). */
 const colunasPedidos = (fuso: string): readonly ColunaPedido[] => [
   { id: 'numero', titulo: 'Número', tipo: 'numero', valor: (p) => p.numero_exibicao ?? p.numero },
   { id: 'origem', titulo: 'Origem', valor: (p) => p.origem },
