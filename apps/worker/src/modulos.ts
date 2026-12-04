@@ -63,8 +63,10 @@ import { criarRotinaExpurgoPreCadastro } from './expurgo-pre-cadastro';
 import { consumidoresFaturamento, type MontagemFaturamentoWorker } from './faturamento';
 import { criarAlertaMonitor, type MontagemPedidosFdv } from './pedidos-fdv';
 import { criarRotinaPurgaSimulador } from './purga-simulador';
+import type { AlertarWorker } from './portas';
 import type { RotinaDiaria, RotinaPeriodica } from './rotinas';
 import { criarRotinaExpurgoEntrada } from './expurgo-entrada';
+import { criarConsumidorEnfileiradorWebhooks, criarRotinaDespachanteWebhooks, criarRotinaExpurgoPayloadWebhook } from './webhooks-api-rest';
 
 export class RegistroExecutoresInvalido extends Error {
   override readonly name = 'RegistroExecutoresInvalido';
@@ -194,6 +196,8 @@ export function montarConsumidores(d: DependenciasConsumidoresWorker): readonly 
       agora: () => d.relogio.agora(),
       log: { warn: (o, msg) => d.log.warn({ ...o, modulo: 'cadastros', consumidor: 'cadastros.cnpj-empresa' }, msg) },
     }),
+    // T-0168 Fase 3C (ADR 0027 §7.3, RN-INF-23): enfileira eventos públicos de domínio para assinaturas ativas de webhook.
+    criarConsumidorEnfileiradorWebhooks({ agora: () => d.relogio.agora() }),
   ]);
 }
 
@@ -208,18 +212,29 @@ export function montarRotinas(d: Pick<DependenciasModulosWorker, 'banco' | 'log'
     criarRotinaPurgaSimulador({ banco: d.banco, tenants: d.todosTenants ?? new TodosTenantsPg(), log: d.log }),
     criarRotinaExpurgoPreCadastro({ banco: d.banco, log: d.log }),
     ...(d.completarPrazoMedio === false ? [] : [criarRotinaCompletarPrazoMedio({ banco: d.banco, log: d.log })]),
+    // T-0168 Fase 3C (ADR 0027 §9.1, LGPD): zera payload de entregas de webhook com mais de 7 dias.
+    criarRotinaExpurgoPayloadWebhook({ banco: d.banco, log: d.log }),
   ]);
 }
 
 /**
- * Rotinas periódicas: a varredura do faturamento e, com o `banco`, o agendamento de hora em hora do expurgo de 24 h do corpo do lote da
- * `/entrada/v1` (T-0057, LGPD), em cada tenant com o `cadastros`.
+ * Rotinas periódicas: varredura do faturamento, agendamento de hora em hora do expurgo de 24 h do corpo do lote da
+ * `/entrada/v1` (T-0057, LGPD) e despachante HMAC-SHA256 de webhooks da API REST Central (T-0168 Fase 3C, ADR 0027 §7.3).
  */
-export function montarPeriodicas(d: Pick<DependenciasModulosWorker, 'faturamento'> & Partial<Pick<DependenciasModulosWorker, 'banco' | 'log' | 'fila'>>): readonly RotinaPeriodica[] {
+export function montarPeriodicas(
+  d: Pick<DependenciasModulosWorker, 'faturamento'> &
+    Partial<Pick<DependenciasModulosWorker, 'banco' | 'log' | 'fila'>> & {
+      chaveIntegracao?: Buffer | null;
+      alertar?: AlertarWorker;
+    },
+): readonly RotinaPeriodica[] {
   return Object.freeze([
     ...(d.faturamento?.periodicas ?? []),
     ...(d.banco && d.log
       ? [criarRotinaExpurgoEntrada({ banco: d.banco, log: d.log, fila: d.fila ?? new FilaDeTrabalhosPg(), licencas: new LicencasPg(), tenantsAtivos: (tx) => fonteTenantsSql.ativos(tx) })]
+      : []),
+    ...(d.banco && d.log && d.chaveIntegracao
+      ? [criarRotinaDespachanteWebhooks({ banco: d.banco, chaveIntegracao: d.chaveIntegracao, log: d.log, ...(d.alertar ? { alertar: d.alertar } : {}) })]
       : []),
   ]);
 }

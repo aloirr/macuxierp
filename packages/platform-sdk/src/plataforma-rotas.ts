@@ -84,6 +84,19 @@ export const ACOES_PLATAFORMA = [
   'plataforma.perfil.editar',
   // REP (0119): Plataforma › Repositórios de programas (leitura aberta a qualquer membro da equipe; escrita = integracao × editar)
   'plataforma.programa.gerir',
+  // T-0168 Fase 3C (ADR 0027 §7 e §9.2, migração 0123): API REST Central, webhooks, DLQ e confirmação de carga completa
+  'plataforma.api.integracao.ver',
+  'plataforma.api.credencial.criar',
+  'plataforma.api.credencial.editar',
+  'plataforma.api.credencial.rotacionar',
+  'plataforma.api.credencial.revogar',
+  'plataforma.api.credencial.copiar',
+  'plataforma.api.webhook.criar',
+  'plataforma.api.webhook.editar',
+  'plataforma.api.webhook.rotacionar_segredo',
+  'plataforma.api.webhook.testar',
+  'plataforma.api.webhook.dlq_reprocessar',
+  'plataforma.api.lote.confirmar_inativacao',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
@@ -132,6 +145,18 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.perfil.ver': null,
   'plataforma.perfil.editar': null,
   'plataforma.programa.gerir': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.integracao.ver': { assunto: 'integracao', verbo: 'ver' },
+  'plataforma.api.credencial.criar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.credencial.editar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.credencial.rotacionar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.credencial.revogar': { assunto: 'integracao', verbo: 'inativar' },
+  'plataforma.api.credencial.copiar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.webhook.criar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.webhook.editar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.webhook.rotacionar_segredo': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.webhook.testar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.webhook.dlq_reprocessar': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.api.lote.confirmar_inativacao': { assunto: 'integracao', verbo: 'editar' },
 });
 
 /**

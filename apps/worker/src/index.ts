@@ -10,3 +10,22 @@ export { registrarAgendas, registrarExecutores } from './modulos';
 export { resumoAgendasVazio, rodarAgendas, type DependenciasAgendas, type ResumoAgendas } from './agenda';
 export { configurarHub } from './hub';
 export { configurarCredenciais, criarDecifradorCredencial, type DecifrarCredencial } from './credencial';
+export {
+  calcularProximaTentativaWebhook,
+  criarConsumidorEnfileiradorWebhooks,
+  criarRotinaDespachanteWebhooks,
+  criarRotinaExpurgoPayloadWebhook,
+  despacharWebhooksApiRest,
+  type DependenciasDespachanteWebhooks,
+  type ResumoDespachoWebhooks,
+} from './webhooks-api-rest';
+export {
+  analisarRetryAfterSegundos,
+  ehIpPublico,
+  ehStatusHttpPermanenteWebhook,
+  enviarWebhookHttp,
+  validarDestinoWebhook,
+  type CodigoErroWebhook,
+  type EnviadorWebhookHttp,
+  type ResultadoEnvioWebhookHttp,
+} from './webhooks-ssrf';

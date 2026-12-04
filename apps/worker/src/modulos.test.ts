@@ -52,7 +52,13 @@ describe('worker: rotinas e executores com os adaptadores reais', () => {
       [/INSERT INTO core\.aviso_a1/, [{ id: 'novo' }]],
     ]);
     const rotinas = montarRotinas({ banco, log });
-    expect(rotinas.map((r) => [r.id, r.horaUtc])).toEqual([['core.alerta_a1', 11], ['sefaz_simulador.purga', 7], ['integracao-fdv.expurgo-pre-cadastro', 8], ['cadastros.completar-prazo-medio', 0]]);
+    expect(rotinas.map((r) => [r.id, r.horaUtc])).toEqual([
+      ['core.alerta_a1', 11],
+      ['sefaz_simulador.purga', 7],
+      ['integracao-fdv.expurgo-pre-cadastro', 8],
+      ['cadastros.completar-prazo-medio', 0],
+      ['plataforma.webhook-expurgo-payload', 6],
+    ]);
     expect(await rotinas[0]!.executar(AGORA)).toEqual({ tenants: 1, avisos: 1, repetidos: 0, falhas: 0 });
     expect(sql).toEqual([
       expect.stringContaining('plataforma.tenants_ativos()'),
@@ -118,13 +124,24 @@ describe('worker: integracao-fdv ligado (T-0016)', () => {
     expect(agendas('desligado', 'ligado')).toEqual([[AGENDA_CONECTOR_ID, 'integracao-fdv']]);
   });
 
-  it('consumidores: carga inicial, espelho dos cadastros, retorno do pedido, pedido a faturar (T-0045), nota autorizada e cancelada no pedido (#194, #215), estoque (#192), empresa da filial padrão (T-0100) e CNPJ da empresa na filial (RN-CORE-16), cada um uma vez', () => {
+  it('consumidores: carga inicial, espelho dos cadastros, retorno do pedido, pedido a faturar (T-0045), nota autorizada e cancelada no pedido (#194, #215), estoque (#192), empresa da filial padrão (T-0100), CNPJ da empresa na filial (RN-CORE-16) e enfileirador de webhooks (T-0168), cada um uma vez', () => {
     const consumidores = montarConsumidores({ log, relogio: relogioDoSistema });
     expect(consumidores.map((c) => c.id)).toEqual([
-      'cadastros.carga-inicial', CONSUMIDOR_PUBLICAR_CADASTROS, 'integracao-fdv.retorno-pedido', 'faturamento.fila-a-faturar', 'pedido.nota-autorizada', 'pedido.nota-cancelada', 'cadastros.estoque-nota', ID_CONSUMIDOR_EMPRESA_DA_FILIAL, 'cadastros.cnpj-empresa',
+      'cadastros.carga-inicial',
+      CONSUMIDOR_PUBLICAR_CADASTROS,
+      'integracao-fdv.retorno-pedido',
+      'faturamento.fila-a-faturar',
+      'pedido.nota-autorizada',
+      'pedido.nota-cancelada',
+      'cadastros.estoque-nota',
+      ID_CONSUMIDOR_EMPRESA_DA_FILIAL,
+      'cadastros.cnpj-empresa',
+      'plataforma.webhook-enfileirador',
     ]);
-    expect(consumidores.at(-2)!.eventos).toEqual([EVENTO_FILIAL_ALTERADA]);
-    expect(consumidores.at(-1)!.eventos).toEqual(['core.empresa.cnpj_alterado@1']);
+    expect(consumidores.at(-3)!.eventos).toEqual([EVENTO_FILIAL_ALTERADA]);
+    expect(consumidores.at(-2)!.eventos).toEqual(['core.empresa.cnpj_alterado@1']);
+    expect(consumidores.at(-1)!.eventos).toContain('pedido.pedido.faturado@1');
+    expect(consumidores.at(-1)!.eventos).toContain('faturamento.nota.autorizada@v1');
     expect(consumidores[3]!.eventos).toEqual(['pedido.pedido.aprovado@1']);
     expect(consumidores[1]!.eventos).toEqual(EVENTOS_CADASTROS_PUBLICADOS);
     expect(consumidores[2]!.eventos).toEqual(['pedido.pedido.recebido@1', 'pedido.pedido.cancelado@1', 'pedido.pedido.faturado@1']);
@@ -133,11 +150,11 @@ describe('worker: integracao-fdv ligado (T-0016)', () => {
   it('todo evento que o faturamento publica tem consumidor no worker, salvo os que ainda não têm dono consumindo (lista fechada)', () => {
     const consumidores = montarConsumidores({ log, relogio: relogioDoSistema, outbox: { gravar: async () => 1 } });
     const de = (evento: string) => consumidores.filter((c) => c.eventos.includes(evento)).map((c) => c.id);
-    expect(de('faturamento.nota.autorizada@1')).toEqual(['pedido.nota-autorizada', 'cadastros.estoque-nota']);
-    expect(de('faturamento.nota.cancelada@1')).toEqual(['pedido.nota-cancelada', 'cadastros.estoque-nota']); // recuo do pedido (#215, lote 4b da T-0015)
+    expect(de('faturamento.nota.autorizada@1')).toEqual(['pedido.nota-autorizada', 'cadastros.estoque-nota', 'plataforma.webhook-enfileirador']);
+    expect(de('faturamento.nota.cancelada@1')).toEqual(['pedido.nota-cancelada', 'cadastros.estoque-nota', 'plataforma.webhook-enfileirador']); // recuo do pedido (#215, lote 4b da T-0015)
     // Sem consumidor ainda (nenhum módulo trata no worker). Um evento novo do faturamento sem consumidor quebra aqui.
     const semConsumidor = manifestFaturamento.publica.filter((e) => de(e).length === 0);
-    expect(semConsumidor).toEqual(['faturamento.nota.rejeitada@1', 'faturamento.titulo.gerado@1', 'faturamento.titulo.baixado@1']);
+    expect(semConsumidor).toEqual(['faturamento.nota.rejeitada@1']);
   });
 
   it('RN-CORE-14/16: tudo o que core, cadastros, pedido e faturamento declaram consumir tem consumidor do próprio módulo no worker', () => {

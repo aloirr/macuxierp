@@ -1,7 +1,18 @@
 /** Cifra de campo genérica (ADR 0005): AES-256-GCM com o tenant como dado associado. */
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { chaveIntegracaoDoAmbiente, cifrarCampo, decifrarCampo, derivarSubchave, ErroCifra, FINALIDADE_COPIA_ENTRADA, FINALIDADES_SUBCHAVE, lerChaveMestra } from './cifra';
+import {
+  chaveIntegracaoDoAmbiente,
+  cifrarCampo,
+  decifrarCampo,
+  derivarSubchave,
+  ErroCifra,
+  FINALIDADE_COPIA_API_REST,
+  FINALIDADE_COPIA_ENTRADA,
+  FINALIDADE_SEGREDO_WEBHOOK,
+  FINALIDADES_SUBCHAVE,
+  lerChaveMestra,
+} from './cifra';
 
 const T1 = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
 const T2 = '7a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c';
@@ -133,10 +144,21 @@ describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CH
   });
 
   it('a lista de finalidades é fechada e congelada', () => {
-    // texto fixado aqui de propósito: mudar a finalidade perde os cifrados (ADR 0024 §2.1)
+    // texto fixado aqui de propósito: mudar a finalidade perde os cifrados (ADR 0024 §2.1, ADR 0027 §7.2)
     expect(FINALIDADE_COPIA_ENTRADA).toBe('entrada.credencial.copia@v1');
-    expect(FINALIDADES_SUBCHAVE).toEqual([FINALIDADE_COPIA_ENTRADA, 'auditoria-email']);
+    expect(FINALIDADE_COPIA_API_REST).toBe('api.credencial.copia@v1');
+    expect(FINALIDADE_SEGREDO_WEBHOOK).toBe('webhook.segredo@v1');
+    expect(FINALIDADES_SUBCHAVE).toEqual([
+      FINALIDADE_COPIA_ENTRADA,
+      'auditoria-email',
+      FINALIDADE_COPIA_API_REST,
+      FINALIDADE_SEGREDO_WEBHOOK,
+    ]);
     expect(Object.isFrozen(FINALIDADES_SUBCHAVE)).toBe(true);
+    expect(derivarSubchave(MESTRA_FIXA, FINALIDADE_COPIA_API_REST).equals(hkdfManual(MESTRA_FIXA, 'macuxierp/subchave', FINALIDADE_COPIA_API_REST))).toBe(true);
+    expect(derivarSubchave(MESTRA_FIXA, FINALIDADE_SEGREDO_WEBHOOK).equals(hkdfManual(MESTRA_FIXA, 'macuxierp/subchave', FINALIDADE_SEGREDO_WEBHOOK))).toBe(true);
+    expect(derivarSubchave(MESTRA_FIXA, FINALIDADE_COPIA_API_REST).equals(derivarSubchave(MESTRA_FIXA, FINALIDADE_SEGREDO_WEBHOOK))).toBe(false);
+    expect(derivarSubchave(MESTRA_FIXA, FINALIDADE_COPIA_API_REST).equals(derivarSubchave(MESTRA_FIXA, FINALIDADE_COPIA_ENTRADA))).toBe(false);
   });
 
   it('finalidade fora da lista ou chave inválida: ErroCifra de mensagem fixa, sem ecoar a chave', () => {

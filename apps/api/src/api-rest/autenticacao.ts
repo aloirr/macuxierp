@@ -1,12 +1,13 @@
 /**
  * Autenticação de máquina da API REST Central (`/v1/...`, T-0168 Fase 1D, ADR 0027 §1, §3.3 e §9.2, RN-INF-15):
- * `Authorization: Bearer <chave>` (43 chars base64url) + `X-Macuxi-Conector-Id`, validados por HMAC-SHA256 com o
+ * `Authorization: Bearer <chave>` (`mk_live_` + 43 chars base64url, ou legada de 43 chars base64url) + `X-Macuxi-Conector-Id`, validados por HMAC-SHA256 com o
  * `MACUXIERP_PEPPER_ENTRADA` e comparação em tempo constante (`timingSafeEqual`) de custo uniforme, exista ou não o
  * conector. JWT de sessão de usuário é sempre recusado (401 neutro). Sem pepper válido: fail-closed 503.
  * Nada aqui vai a log: nem chave, nem HMAC, nem escopos.
  */
 import {
   CABECALHOS_API_REST,
+  ChaveApiRest,
   ehEscopoApiRestValido,
   INTERVALO_ULTIMO_USO_API_REST_S,
   type Banco,
@@ -82,6 +83,7 @@ export class AutenticadorApiRest {
       mensagemNaoAutenticado: 'Credencial da API inválida',
       cabecalhoAutorizacao: CABECALHOS_API_REST.autorizacao,
       cabecalhoConectorId: CABECALHOS_API_REST.conectorId,
+      validarChave: (chave) => ChaveApiRest.safeParse(chave).success,
     });
 
     const escopos = Array.from(new Set(guardada.escopos.filter(ehEscopoApiRestValido)));
