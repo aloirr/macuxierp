@@ -98,3 +98,8 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
     .filter((g) => g.itens.length > 0)
     .sort((a, b) => compararTexto(a.nome, b.nome));
 }
+
+/** Conjunto de hrefs públicos já presentes como item próprio do menu lateral para o perfil. */
+export function hrefsDoMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas: readonly PaginaRegistrada[] = PAGINAS_REGISTRADAS): ReadonlySet<string> {
+  return new Set(agruparMenu(menu, perfil, paginas).flatMap((g) => g.itens.map((i) => i.href)));
+}

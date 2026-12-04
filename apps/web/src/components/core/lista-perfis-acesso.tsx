@@ -109,6 +109,11 @@ export function filtrarPerfisAcesso(
   });
 }
 
+export function rotuloOpcaoBase(perfis: readonly PerfilAcessoItem[], base: BasePerfilAcesso): string {
+  const ref = perfis.find((p) => p.codigo === base);
+  return `${ROTULO_BASE_PERFIL[base]} (${ref?.origem === 'personalizado' ? 'atual da empresa' : 'padrão'})`;
+}
+
 function matrizDaBase(perfis: readonly PerfilAcessoItem[], base: BasePerfilAcesso): { escopo: string; permissoes: MatrizPerfisAcesso } {
   const ref = perfis.find((p) => p.codigo === base);
   if (ref) return { escopo: ref.escopo, permissoes: clonarMatriz(ref.permissoes) };
@@ -279,7 +284,7 @@ export function ListaPerfisAcesso({
         chave: 'excluir',
         rotulo: 'Excluir',
         perigo: true,
-        desabilitado: pendente,
+        desabilitado: p.usuarios > 0 ? `Possui ${rotuloUsuarios(p.usuarios)}. Transfira-os antes de excluir.` : pendente,
         aoAcionar: () => { limpar(); setConfirmandoExclusao(p); },
       });
     }
@@ -317,6 +322,7 @@ export function ListaPerfisAcesso({
     {
       id: 'usuarios',
       titulo: 'Usuários',
+      tipo: 'numero',
       celula: (p) => p.usuarios,
     },
     {
@@ -441,7 +447,7 @@ export function ListaPerfisAcesso({
                 onChange={(e) => aoTrocarBase(e.target.value as BasePerfilAcesso)}
               >
                 {BASES_PERFIL_ACESSO.map((b) => (
-                  <option key={b} value={b}>{ROTULO_BASE_PERFIL[b]} (padrão)</option>
+                  <option key={b} value={b}>{rotuloOpcaoBase(perfis, b)}</option>
                 ))}
               </select>
             </label>

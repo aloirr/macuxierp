@@ -1,6 +1,6 @@
 /**
  * Adaptador do core (T-0087, T-0088): usuários, licenças e auditoria (listas do módulo, com CSV), o formulário de usuário novo, as ações
- * por linha (editar, inativar, reativar e redefinir senha) e os quadros de perfis e de ambiente fiscal. Nenhuma regra de negócio aqui:
+ * por linha (editar, inativar, reativar e redefinir senha) e o quadro de ambiente fiscal. Nenhuma regra de negócio aqui:
  * colunas, filtros, rótulos, validação e o aviso da senha provisória (RN-CORE-10) vêm de `@macuxierp/core/web` e `contracts`; a API revalida
  * perfil, tenant e licença (RN-CORE-02, RN-CORE-09). Sem dado pessoal em log. A senha provisória só passa pela resposta da escrita.
  */

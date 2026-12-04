@@ -508,13 +508,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 
 /* Telas do core e da bandeira (T-0087, T-0088): só tokens. */
 .segredo { display: block; padding: 12px; font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-titulo-dialogo); letter-spacing: .04em; background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; overflow-wrap: anywhere; user-select: all; }
-/* Perfis e permissões: uma coluna por perfil; a primeira coluna fica à vista ao rolar na horizontal. */
-.matriz-perfis { min-width: 720px; }
-.matriz-perfis td { text-align: center; }
-.matriz-perfis thead th { white-space: normal; overflow-wrap: normal; word-break: normal; }
-.matriz-perfis tbody tr:nth-child(even) th[scope="row"] { background: var(--mx-cor-linha-alternada); }
-.matriz-perfis tbody th[scope="row"] { position: sticky; left: 0; background: var(--mx-cor-branco); font-weight: normal; white-space: nowrap; }
-.matriz-perfis .matriz-grupo th { background: var(--mx-cor-perola); font-weight: var(--mx-peso-titulo); }
 /* Bandeira por filial: um cartão por filial; o botão é o MenuAcoes (44 px no celular pelo botoes.css). */
 .cartoes-bandeira { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .cartao-bandeira { background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 10px; padding: 16px; min-width: 0; }
@@ -904,11 +897,13 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .barra-filtros-perfis { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 16px; }
 .filtros-perfis-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .filtros-perfis-controles .busca-lista { flex: 0 1 280px; min-width: 180px; }
-.filtro-situacao-perfis { height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-campo); background: var(--mx-cor-branco); color: var(--mx-cor-texto-principal); font: inherit; font-size: var(--mx-tamanho-texto); }
+.filtro-situacao-perfis { height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); font: inherit; font-size: var(--mx-tamanho-texto); }
 .contador-perfis { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); white-space: nowrap; }
 .acoes-perfil-acesso { display: inline-flex; align-items: center; gap: 8px; }
-.tabela-perfis-acesso th:nth-child(4), .tabela-perfis-acesso td:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
 .perfil-acesso-escopo-mobile, .perfil-acesso-meta-mobile { display: none; }
+.matriz-perfis-acesso th, .matriz-perfis-acesso td { padding: 0 8px; }
+.matriz-perfis-acesso thead th { height: auto; padding: 8px; }
+.matriz-perfis-acesso tbody th { white-space: normal; }
 @media (max-width: 640px) {
   .barra-filtros-perfis { align-items: stretch; }
   .filtros-perfis-controles { flex-direction: column; align-items: stretch; width: 100%; }
@@ -926,6 +921,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-perfis-acesso .acoes-perfil-acesso { flex-wrap: wrap; }
   .tabela-perfis-acesso .acoes-perfil-acesso .mx-botao-secundario { min-height: 44px; }
   .tabela-perfis-acesso tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
-  .matriz-perfis-acesso thead th { font-size: var(--mx-tamanho-micro); padding: 0 4px; }
+  .matriz-perfis-acesso thead th { height: auto; font-size: var(--mx-tamanho-micro); padding: 6px 4px; }
   .matriz-perfis-acesso tbody th, .matriz-perfis-acesso tbody td { padding: 6px 4px; height: auto; }
 }
