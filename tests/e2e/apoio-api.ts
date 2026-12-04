@@ -84,6 +84,7 @@ export async function subirApiE2e(o: OpcoesApiE2e) {
     versao: o.versao,
     modulos: 'producao',
     chaveIntegracao: randomBytes(32),
+    pepperEntrada: randomBytes(32),
     ...(o.esqueci ? { esqueci: { envio: new EnvioEmailMemoria(), repoCore: new RepositorioCoreSql() } } : {}),
   });
   const rotas = o.registrarRotas && pronto ? `${pronto}.rotas` : null;

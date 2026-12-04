@@ -172,7 +172,7 @@ const naTelaFdv = () => {
 /**
  * Plataforma › Integração pelo menu e a empresa pela caixinha lateral (modal pesquisável "Trocar empresa", v0.3.46).
  */
-async function abrirFdv() {
+async function abrirFdv(esperarBlocoSaida = true) {
   if (!naTelaFdv()) {
     await abrirItemDoMenu(portal, CAMINHO_FDV);
     await portal.waitForURL((u) => new URL(u).pathname === CAMINHO_FDV);
@@ -192,7 +192,7 @@ async function abrirFdv() {
       dados.empresa.nome,
     );
   }
-  await blocoChave.waitFor();
+  await (esperarBlocoSaida ? blocoChave : recebidos).waitFor();
   exigir((await portal.locator('main').getByRole('combobox', { name: /^Empresa\b/ }).count()) === 0, 'o combobox Empresa antigo ainda aparece no conteúdo');
   exigir((await MENU.getByRole('link', { name: 'Integração', exact: true }).getAttribute('aria-current')) === 'page', 'o item Integração do menu não está marcado');
   exigir(((await CAIXA_EMPRESA.locator('.seletor-empresa-nome').textContent()) ?? '').trim() === dados.empresa.nome, 'a caixinha lateral não mostra a empresa escolhida');
@@ -648,15 +648,15 @@ try {
     await print(portal, '00-empresa-integracoes-sem-fdv.png');
   });
 
-  await passo('(b) a empresa selecionada abre as integrações; sem chave de saída, só o formulário; sem entidades habilitadas na API', async () => {
+  await passo('(b) a empresa selecionada abre as integrações; sem chave de saída, mostra API REST e legado de entrada; sem entidades habilitadas na API', async () => {
     await noBanco(
       'INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo) VALUES ($1, $2, $3, $4)',
       [dados.empresa.id, 'cliente-e2e', randomBytes(32), 'testeE2E'],
     );
-    await abrirFdv();
-    await formChave.waitFor();
-    exigir(await blocoChave.getByRole('button', { name: 'Salvar chave' }).isVisible(), 'a primeira chave não pode ser salva');
-    exigir(await blocoChave.getByRole('button', { name: 'Entidades' }).count() === 0, 'há entidades de saída antes da primeira chave');
+    await abrirFdv(false);
+    // T-0168 Fase 4 (ADR 0027): empresa sem saída legada não exibe o formulário legado antigo; exibe + Nova integração (API REST) e a seção Conexão legada (Hub FDV) com a entrada ativa.
+    exigir(await portal.getByRole('button', { name: '+ Nova integração', exact: true }).isVisible(), 'botão + Nova integração (API REST) ausente');
+    exigir((await blocoChave.count()) === 0, 'bloco legado de saída apareceu antes de existir credencial legada');
     await abrirEntidades(recebidos, janelaEntrada);
     await conferirProjecao(janelaEntrada);
     const acoes = await itemDoMenu(ROTULO, 'Visualizar log', janelaEntrada);
@@ -671,19 +671,20 @@ try {
     exigir(api.entidades_habilitadas.length === 0, `habilitadas sem chave: ${api.entidades_habilitadas.join(',')}`);
   });
 
-  await passo('(c) grava a chave fictícia: "Chave salva." e a ficha no lugar do formulário; "Trocar chave" pede confirmação; só o prefixo na tela e na API; nenhum cadastro ligado', async () => {
+  await passo('(c) grava credencial legada em transição + cria e revoga integração API REST (+ Nova integração sem Sentido)', async () => {
+    // Semeia a credencial legada de saída pela API do portal (cenário real de empresa em transição legada) para exercitar toda a regressão do BlocoSaida.
+    const gravou = await fetch(`${API}${dados.portal.credencial}`, {
+      method: 'PUT',
+      headers: { cookie: await autenticarPortal(), 'content-type': 'application/json', [dados.portal.csrf]: '1' },
+      body: JSON.stringify({ conector_id: CONECTOR, chave: CHAVE, ambiente: 'teste' }),
+    });
+    exigir(gravou.ok, `PUT credencial legada pela API do portal: HTTP ${gravou.status}`);
+    await portal.reload();
     await abrirFdv();
-    await formChave.getByLabel('Código', { exact: true }).fill(CONECTOR);
-    await formChave.getByLabel('Chave', { exact: true }).fill(CHAVE);
-    await formChave.getByLabel('Ambiente').selectOption('teste');
-    // O "Salvar chave" fica na barra do rodapé do cartão (regra 12), fora do <form>, ligado a ele pelo atributo `form`.
-    const salvarChave = blocoChave.getByRole('button', { name: 'Salvar chave', exact: true });
-    exigir((await salvarChave.getAttribute('form')) === (await formChave.getAttribute('id')), 'o "Salvar chave" não envia o formulário da chave');
-    await salvarChave.click();
 
-    // Salva, o formulário dá lugar à ficha da ligação (a chave sai da tela) e ao "Trocar chave".
+    // Com a credencial legada ativa, a seção "Conexão legada (Hub FDV)" mostra a ficha (sem chave em claro) e o "Trocar chave".
     await fichaChave.waitFor();
-    exigir((await formChave.count()) === 0, 'o formulário da chave ficou depois de salvar');
+    exigir((await formChave.count()) === 0, 'o formulário da chave apareceu com credencial ativa');
     // Trocar a chave que existe pede confirmação (36 A), com Nova chave e Ambiente; grava de novo a mesma chave fictícia.
     await blocoChave.getByRole('button', { name: 'Trocar chave', exact: true }).click();
     const dialogo = portal.getByRole('dialog');
@@ -722,25 +723,31 @@ try {
     exigir(await editar.getByLabel('Registros por lote').isVisible(), 'Editar não oferece Registros por lote');
     exigir(((await editar.getByLabel('Nome').inputValue()) ?? '').trim() === 'ERP → Macuxi FDV', 'Nome padrão não veio pré-preenchido no Editar');
     await editar.getByRole('button', { name: 'Cancelar' }).click();
-    // Botão + Nova integração no rodapé (Regra 12) cria e mostra 2ª saída I1 e pode ser revogada sem interferir na 1ª
+    // T-0168 Fase 4: botão + Nova integração no rodapé fixo cria integração API REST (sem campo Sentido), mostra chave única mk_live_ e permite revogar.
     await portal.getByRole('button', { name: '+ Nova integração', exact: true }).click();
     const novaDlg = portal.getByRole('dialog', { name: 'Nova integração' });
     await novaDlg.waitFor();
-    await novaDlg.getByLabel('Sentido').selectOption('saida');
-    await novaDlg.getByLabel('Código').fill(`${CONECTOR}-2`);
-    await novaDlg.getByLabel('Nome').fill('FDV Secundário');
-    await novaDlg.getByLabel('Ambiente').selectOption('teste');
-    await novaDlg.getByLabel('Chave', { exact: true }).fill(CHAVE);
-    await novaDlg.getByRole('button', { name: 'Criar', exact: true }).click();
-    await novaDlg.waitFor({ state: 'detached' });
-    await portal.getByText('FDV Secundário').waitFor();
-    exigir((await blocoChave.count()) === 2, `esperava 2 cartões de saída, vi ${await blocoChave.count()}`);
-    await blocoChave.nth(1).getByRole('button', { name: 'Revogar', exact: true }).click();
-    const revDlg = portal.getByRole('dialog');
+    exigir((await novaDlg.getByLabel('Sentido').count()) === 0, 'campo proibido "Sentido" apareceu no modal Nova integração');
+    await novaDlg.getByLabel(/Nome do software/).fill('FDV Secundário');
+    await novaDlg.getByLabel(/Código identificador/).fill(`${CONECTOR}-2`);
+    await novaDlg.getByRole('button', { name: 'Gerar chave', exact: true }).click();
+    const chaveDlg = portal.getByRole('dialog', { name: /Chave gerada/ });
+    await chaveDlg.waitFor();
+    exigir(((await chaveDlg.textContent()) ?? '').includes('mk_live_'), 'modal de chave gerada não exibiu chave mk_live_');
+    await chaveDlg.locator('[data-rodape-dialogo]').getByRole('button', { name: 'Fechar', exact: true }).click();
+    const confFechar = portal.getByRole('dialog', { name: 'Fechar sem copiar a chave?' });
+    await confFechar.waitFor();
+    await confFechar.getByRole('button', { name: 'Fechar sem copiar', exact: true }).click();
+    await chaveDlg.waitFor({ state: 'detached' });
+    const cartaoRest = portal.locator('article').filter({ hasText: 'FDV Secundário' }).first();
+    await cartaoRest.waitFor();
+    await cartaoRest.getByRole('button', { name: 'Revogar', exact: true }).click();
+    const revDlg = portal.getByRole('dialog', { name: 'Revogar integração · FDV Secundário' });
+    await revDlg.waitFor();
     await revDlg.getByLabel(/REVOGAR/).fill('REVOGAR');
     await revDlg.getByRole('button', { name: 'Revogar', exact: true }).click();
     await revDlg.waitFor({ state: 'detached' });
-    await portal.waitForFunction(() => document.querySelectorAll('section[aria-labelledby="h-ligacao-saida"]').length === 1);
+    await portal.getByRole('status').filter({ hasText: 'Integração revogada.' }).waitFor();
     await semEnviosAoFdv();
     await print(portal, '02-portal-chave-salva.png');
   });
