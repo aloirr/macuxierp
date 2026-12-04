@@ -118,9 +118,9 @@ describe('T-0152: trilha com o descritor real e as rotas públicas', () => {
       else expect(t, s.slug).toEqual([{ rotulo: 'Parâmetros', href: '/parametros/cadastros' }, { rotulo: s.rotulo }]);
     }
   });
-  it('Novo usuário e Perfis ficam em Acesso › Usuários, com o item de origem clicável', () => {
+  it('Novo usuário fica em Acesso › Usuários e Perfis de acesso é item próprio em Acesso', () => {
     expect(montarTrilha('/acesso/usuarios/novo', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/auditoria' }, { rotulo: 'Usuários', href: '/acesso/usuarios' }, { rotulo: 'Novo usuário' }]);
-    expect(rotulos('/acesso/usuarios/perfis').slice(0, 2)).toEqual(['Acesso', 'Usuários']);
+    expect(montarTrilha('/acesso/perfis', grupos, fora)).toEqual([{ rotulo: 'Acesso', href: '/acesso/auditoria' }, { rotulo: 'Perfis de acesso' }]);
   });
   it('módulo de negócio e o detalhe notas/:id (ocultaNoMenu) seguem com o grupo do menu', () => {
     expect(rotulos('/cadastros/clientes')).toEqual(['Cadastros', 'Clientes']);

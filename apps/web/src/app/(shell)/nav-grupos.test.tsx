@@ -31,6 +31,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(g.find((x) => x.nome === 'Cadastros')?.itens.map((i) => i.rotulo)).not.toContain('Tabelas oficiais');
     expect(g.find((x) => x.nome === 'Acesso')?.itens).toEqual([
       { rotulo: 'Auditoria', href: '/acesso/auditoria' },
+      { rotulo: 'Perfis de acesso', href: '/acesso/perfis' },
       { rotulo: 'Usuários', href: '/acesso/usuarios' },
     ]);
     expect(g.find((x) => x.nome === 'Faturamento')?.itens.map((i) => i.rotulo)).toContain('Regras fiscais');
@@ -48,7 +49,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(abertos(html(TODOS, '/empresa/integracao'))).toEqual(['Empresa']);
     expect(abertos(html(TODOS, '/parametros/carteira'))).toEqual(['Parâmetros']);
     expect(abertos(html(TODOS, '/acesso/usuarios/novo'))).toEqual(['Acesso']);
-    expect(abertos(html(TODOS, '/acesso/usuarios/perfis'))).toEqual(['Acesso']);
+    expect(abertos(html(TODOS, '/acesso/perfis'))).toEqual(['Acesso']);
     expect(abertos(html(TODOS, '/'))).toEqual([]);
     expect(html(TODOS, '/empresa/licencas')).toMatch(/<a aria-current="page" href="\/empresa\/licencas">Licenças<\/a>/);
   });

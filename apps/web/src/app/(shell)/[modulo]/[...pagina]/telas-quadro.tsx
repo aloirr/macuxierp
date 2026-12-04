@@ -1,22 +1,21 @@
-import { z } from 'zod';
 import { fichaEmpresa, quadroEmpresaFiscal } from '@macuxierp/core/web';
-import { Empresa, ListaAmbientes, PerfilComAcoes } from '@macuxierp/core/contracts';
+import { Empresa, ListaAmbientes, ListaPerfisAcesso as ListaPerfisAcessoSchema } from '@macuxierp/core/contracts';
 import { ConfiguracaoFilialResposta } from '@macuxierp/faturamento/contracts';
 import { urlDaConfiguracaoDaFilial } from '@macuxierp/faturamento/web';
-import type { Perfil } from '@macuxierp/platform-sdk';
+import { pode, type Perfil } from '@macuxierp/platform-sdk';
 import { NaoAutenticado, SemPermissao, getValidado } from '@/lib/api';
 import { falhaDaTela } from '@/lib/falha-tela';
 import { TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { RespostaFonte, opcoesDaResposta } from '@/lib/descritor/fontes';
 import { cartoesDaBandeira } from '@/lib/telas/bandeira';
 import { ambientesComPadrao } from '@/lib/telas/ambiente';
-import { matrizDePerfis } from '@/lib/telas/core';
-import { VistaAmbienteFiscal, VistaEmpresa, VistaPerfis } from '@/components/core/vistas';
+import { ListaPerfisAcesso } from '@/components/core/lista-perfis-acesso';
+import { VistaAmbienteFiscal, VistaEmpresa } from '@/components/core/vistas';
 import { VistaBandeira } from '@/components/faturamento/vista-bandeira';
 
 /**
- * Quadros com componente próprio (T-0087, T-0088): perfis e permissões, ambiente fiscal e bandeira da NF-e simulada por filial. Carregam da
- * API com o token do cookie httpOnly; erro da API vira mensagem fixa, sem dado do registro. A API revalida perfil, tenant e licença.
+ * Quadros com componente próprio (T-0087, T-0088, P2): perfis de acesso editáveis, ambiente fiscal e bandeira da NF-e simulada por filial.
+ * Carregam da API com o token do cookie httpOnly; erro da API vira mensagem fixa, sem dado do registro. A API revalida perfil, tenant e licença.
  */
 const FILIAIS = '/v1/cadastros/filiais?limite=200';
 
@@ -34,10 +33,10 @@ async function nomesDasFiliais(acesso: string, perfil: Perfil, exigir = false): 
   }
 }
 
-export async function TelaPerfis({ acesso }: { acesso: string }) {
+export async function TelaPerfis({ acesso, perfil }: { acesso: string; perfil: Perfil }) {
   try {
-    const r = await getValidado('/v1/core/perfis', z.object({ itens: z.array(PerfilComAcoes) }), acesso, 'perfis', true);
-    return <VistaPerfis matriz={matrizDePerfis(r.itens)} />;
+    const r = await getValidado('/v1/core/perfis-acesso?situacao=todos', ListaPerfisAcessoSchema, acesso, 'perfis', true);
+    return <ListaPerfisAcesso perfis={r.itens} podeGerir={pode(perfil, 'core.usuario.gerir')} />;
   } catch (e) {
     return falhaDaTela(e);
   }

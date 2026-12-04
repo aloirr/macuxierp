@@ -1,11 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { fichaEmpresa, quadroEmpresaFiscal, ROTULO_MODULO, rotuloDaAcao, TEXTO_AMBIENTE_HOMOLOGACAO } from '@macuxierp/core/web';
+import { fichaEmpresa, quadroEmpresaFiscal, TEXTO_AMBIENTE_HOMOLOGACAO } from '@macuxierp/core/web';
 import { AmbienteFiscal, Empresa } from '@macuxierp/core/contracts';
-import { VistaAmbienteFiscal, VistaEmpresa, VistaPerfis } from './vistas';
-import { matrizDePerfis } from '@/lib/telas/core';
-import { PERFIS, PERMISSOES } from '@macuxierp/platform-sdk';
-import { PerfilComAcoes } from '@macuxierp/core/contracts';
+import { VistaAmbienteFiscal, VistaEmpresa } from './vistas';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/app/(shell)/[modulo]/[...pagina]/acoes', () => ({ escrever: vi.fn() }));
@@ -29,20 +26,6 @@ describe('ambiente fiscal no BKO (T-0088): só exibição', () => {
   });
   it('empresa sem filial com ambiente avisa em vez de tabela vazia', () => {
     expect(renderToStaticMarkup(<VistaAmbienteFiscal quadro={quadroEmpresaFiscal(empresa, [])} />)).toContain('Nenhuma filial configurada.');
-  });
-});
-
-describe('perfis e permissões no BKO (T-0087)', () => {
-  const itens = PerfilComAcoes.array().parse(PERFIS.map((perfil) => ({ perfil, acoes: Object.entries(PERMISSOES).filter(([, ps]) => (ps as readonly string[]).includes(perfil)).map(([a]) => a) })));
-  it('tabela com uma coluna por perfil, em português, e só leitura (sem botão nem campo)', () => {
-    const h = renderToStaticMarkup(<VistaPerfis matriz={matrizDePerfis(itens)} />);
-    for (const p of ['Administrador', 'Gerente', 'Faturista', 'Fiscal', 'Vendedor', 'Leitura', 'Analista de implantação']) expect(h, p).toContain(p);
-    expect(h).toContain(`title="core.usuario.gerir">${rotuloDaAcao('core.usuario.gerir')}<`); // texto em português; o código completo fica no title
-    expect(rotuloDaAcao('core.usuario.gerir')).not.toBe('core.usuario.gerir');
-    expect(h).toContain(ROTULO_MODULO.core as string);
-    expect(h).not.toMatch(/<button|<form|<input|<select/);
-    expect(h).toContain('scope="col"');
-    expect(h).toContain('scope="row"');
   });
 });
 

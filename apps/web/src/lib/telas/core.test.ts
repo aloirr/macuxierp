@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PerfilComAcoes } from '@macuxierp/core/contracts';
-import { ROTULO_MODULO } from '@macuxierp/core/web';
-import type { Perfil } from '@macuxierp/platform-sdk';
-import { PERFIS, PERMISSOES } from '@macuxierp/platform-sdk';
+import { PERFIS, type Perfil } from '@macuxierp/platform-sdk';
 import { montarMenu, resolverPagina } from '../menu';
 import { MANIFESTOS } from '../manifestos';
 import { PAGINAS_REGISTRADAS, paginasDoMenu } from '../paginas';
@@ -11,7 +8,7 @@ import { resultadoDaResposta } from '../descritor/escrita';
 import { filtrosParaApi, instanteDoDia } from '../descritor/lista';
 import type { AcaoVista, TelaLista } from '../descritor/tipos';
 import {
-  LISTA_AUDITORIA, LISTA_LICENCAS, LISTA_USUARIOS, NOVO_USUARIO, ROTA_AUDITORIA, ROTA_LICENCAS, ROTA_PERFIS, ROTA_USUARIOS, ROTA_USUARIO_NOVO, acoesDoUsuario, matrizDePerfis, validarAcaoUsuario,
+  LISTA_AUDITORIA, LISTA_LICENCAS, LISTA_USUARIOS, NOVO_USUARIO, ROTA_AUDITORIA, ROTA_LICENCAS, ROTA_PERFIS, ROTA_USUARIOS, ROTA_USUARIO_NOVO, acoesDoUsuario, validarAcaoUsuario,
 } from './core';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -245,20 +242,6 @@ describe('auditoria: filtros de data viram datetime ISO completo', () => {
     const l = LISTA_AUDITORIA.linha({ id: ID, usuario_id: null, usuario_nome: null, acao: 'core.usuario.senha_redefinida', entidade: 'usuario', entidade_id: ID, ocorrido_em: '2026-11-24T14:05:00.000Z' }, 'America/Manaus');
     expect(l).toMatchObject({ ocorrido_em: '24/11/2026 10:05', usuario_nome: 'Sistema', acao: 'Senha redefinida' });
   });
-});
-
-describe('perfis e permissões (RF-CORE-02)', () => {
-  const itens = PerfilComAcoes.array().parse(PERFIS.map((perfil) => ({ perfil, acoes: Object.entries(PERMISSOES).filter(([, ps]) => (ps as readonly string[]).includes(perfil)).map(([a]) => a) })));
-  it('uma coluna por perfil (rótulo em português) e uma linha por ação, agrupadas por módulo', () => {
-    const m = matrizDePerfis(itens);
-    expect(m.perfis.map((p) => p.rotulo)).toContain('Administrador');
-    expect(m.grupos[0]?.modulo).toBe('cadastros'); // ordem alfabética
-    expect(m.grupos.find((g) => g.modulo === 'core')?.rotulo).toBe(ROTULO_MODULO.core);
-    const gerir = m.grupos.flatMap((g) => g.linhas).find((l) => l.acao === 'core.usuario.gerir');
-    expect(gerir?.por_perfil).toEqual(m.perfis.map((p) => p.perfil === 'administrador'));
-    for (const g of m.grupos) for (const l of g.linhas) expect(l.por_perfil).toHaveLength(m.perfis.length);
-  });
-  it('sem perfis, matriz vazia', () => expect(matrizDePerfis([])).toEqual({ perfis: [], grupos: [] }));
 });
 
 describe('auditoria: entidade com rótulo em português', () => {
