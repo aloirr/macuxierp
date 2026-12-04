@@ -50,8 +50,8 @@ type TabelaIntegracao = (typeof TABELAS)[number];
 
 /** Privilégios de tabela esperados (S, I, U, D, T; "-" = nenhum). Os de coluna têm teste próprio. */
 const PRIVILEGIOS: Record<TabelaIntegracao, Record<(typeof PAPEIS_APP)[number], string>> = {
-  // 0057 (T-0059): o app e a leitura leem por coluna (sem o payload); o worker grava por coluna (matriz COLUNAS).
-  cliente_recebido: { macuxierp_app: '-', macuxierp_worker: 'SI', macuxierp_leitura: '-' },
+  // 0057 (T-0059) + 0124 (T-0168): o app e a leitura leem por coluna (sem o payload); o app recebe INSERT e UPDATE por coluna (/v1/pre-cadastros); o worker grava por coluna (matriz COLUNAS).
+  cliente_recebido: { macuxierp_app: 'I', macuxierp_worker: 'SI', macuxierp_leitura: '-' },
   cliente_retorno: { macuxierp_app: 'S', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' },
   conflito_chave: { macuxierp_app: 'S', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   credencial: { macuxierp_app: 'I', macuxierp_worker: 'S', macuxierp_leitura: '-' },
@@ -105,6 +105,26 @@ const LEITURA_CLIENTE_RECEBIDO = [
 
 const COLUNAS: { papel: string; tabela: TabelaIntegracao; acao: string; colunas: string[] }[] = [
   { papel: 'macuxierp_app', tabela: 'cliente_recebido', acao: 'SELECT', colunas: LEITURA_CLIENTE_RECEBIDO },
+  {
+    // 0124 (T-0168): escrita via API REST /v1/pre-cadastros (sem payload_expurgado_em nem colunas imutáveis).
+    papel: 'macuxierp_app',
+    tabela: 'cliente_recebido',
+    acao: 'UPDATE',
+    colunas: [
+      'cliente_id',
+      'codigo_fdv',
+      'decidido_em',
+      'deleted_at',
+      'erros',
+      'external_id',
+      'motivo',
+      'payload',
+      'situacao',
+      'tentativas_fdv',
+      'ultima_recusa_em',
+      'vendedor_external_id',
+    ],
+  },
   {
     papel: 'macuxierp_leitura',
     tabela: 'cliente_recebido',
@@ -337,13 +357,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — integracao_fdv (T-0010)', (
       expect({ papel, tabela, acao, colunas: obtidas }).toEqual({ papel, tabela, acao, colunas });
     }
     // Nenhuma outra coluna gravável pelo app fora da matriz (referencia, lote, erro, pedido, retorno, etc.); o parametro
-    // (0100) é gravável inteiro pelo app, como nos outros schemas.
+    // (0100) é gravável inteiro pelo app, como nos outros schemas, e cliente_recebido (0124) tem UPDATE por coluna na matriz.
     const [r] = consultar<{ n: number }>(
       banco.conexao,
       `SELECT count(*)::int AS n FROM pg_attribute a JOIN pg_class k ON k.oid = a.attrelid
          JOIN pg_namespace n ON n.oid = k.relnamespace
        WHERE n.nspname = 'integracao_fdv' AND k.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
-         AND k.relname NOT IN ('conflito_chave', 'credencial', 'cursor_entidade', 'parametro', 'registro_publicado', 'sinal')
+         AND k.relname NOT IN ('cliente_recebido', 'conflito_chave', 'credencial', 'cursor_entidade', 'parametro', 'registro_publicado', 'sinal')
          AND has_column_privilege('macuxierp_app', a.attrelid, a.attnum, 'UPDATE')`,
     );
     expect(r?.n).toBe(0);
