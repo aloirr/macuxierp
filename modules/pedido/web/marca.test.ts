@@ -4,7 +4,7 @@ import type { Pedido } from '../contracts';
 import { cabecalhoDoPedido, linhasDeHistorico, resumoDaDecisao } from './detalhe';
 import { formularioVazio, totalDoFormulario, validarFormulario, type Formulario } from './formulario';
 import { rotuloDoCliente } from './fontes';
-import { ROTULO_ORIGEM } from './lista';
+import { ROTULO_ORIGEM } from './paginas';
 import { chaveDoCampo, mensagemDaIssue } from './erros';
 import { semEspacoDuro } from './apoio-teste';
 import { validarAprovacao, validarMotivo } from './acoes';

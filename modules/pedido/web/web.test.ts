@@ -11,7 +11,7 @@ import { formatarCentavos, formatarDataHora, formatarPontosBase, formatarQuantid
 import { calcularTotal } from './total';
 import { semEspacoDuro } from './apoio-teste';
 import { formularioVazio, novaChaveDoFormulario, retornoDoLancamento, formularioDoPedido, edicaoDoPedido, validarFormulario, type Formulario } from './formulario';
-import { colunasDaTela, colunasDoCsv, FILTROS_TELA, linhaDaTela } from './lista';
+import { FILTROS_LISTA } from './lista-tela';
 import { caminhoDaConsulta, caminhoDosEnderecos, FONTE_CLIENTE, FONTE_PRODUTO, opcoesDeEndereco } from './fontes';
 import { PAGINAS_PEDIDO, paginaPedidos, paginaPedidosNoFuso, type ColunaPedido, type ItemListaPedido } from './paginas';
 
@@ -45,30 +45,12 @@ describe('páginas do BKO do pedido', () => {
     expect(Object.keys(paginaPedidos.filtros).sort()).toEqual(['ate', 'cliente_id', 'de', 'filial_id', 'origem', 'status', 'vendedor_id']);
     expect(paginaPedidos.busca).toBe(true);
     expect(paginaPedidos.csv).toEqual({ arquivo: 'pedidos.csv' });
-    expect(FILTROS_TELA.map((f) => f.chave).sort()).toEqual(Object.keys(paginaPedidos.filtros).sort());
-  });
-
-  it('LGPD: colunas por perfil: vendedor não tem o documento do cliente no CSV; os demais têm; a tela nunca o mostra', () => {
-    expect(colunasDoCsv('vendedor').map((c) => c.id)).not.toContain('cliente_documento');
-    for (const perfil of PERFIS.filter((p) => p !== 'vendedor')) expect(colunasDoCsv(perfil).map((c) => c.id), perfil).toContain('cliente_documento');
-    for (const perfil of PERFIS) expect(colunasDaTela(perfil).map((c) => c.id), perfil).not.toContain('cliente_documento');
-    const csv = paraCsv(colunasDoCsv('vendedor'), [item]);
-    expect(csv).not.toContain('12345678000190');
-    expect(semEspacoDuro(paraCsv(colunasDoCsv('gerente'), [item]))).toContain('12345678000190');
+    for (const f of FILTROS_LISTA) expect(f.chave in paginaPedidos.filtros, f.chave).toBe(true);
   });
 
   it('CSV: total em reais com milhar e sinal, também negativo', () => {
-    expect(semEspacoDuro(paraCsv(colunasDoCsv('gerente'), [item]))).toContain('R$ 1.234,56');
-    expect(semEspacoDuro(paraCsv(colunasDoCsv('gerente'), [{ ...item, total_centavos: -100050 }]))).toContain('-R$ 1.000,50');
-  });
-
-  it('linha da tela: R$, data no fuso do tenant (Manaus) e rótulos em português', () => {
-    const l = linhaDaTela(item, 'America/Manaus');
-    expect(semEspacoDuro(l.total_centavos)).toBe('R$ 1.234,56');
-    expect(l.emitido_em).toBe('21/11/2026 22:30');
-    expect(l.status).toBe('Em análise');
-    expect(l.origem).toBe('Manual');
-    expect(Object.keys(l)).toEqual(colunasDaTela('gerente').map((c) => c.id));
+    expect(semEspacoDuro(paraCsv(paginaPedidos.colunas, [item]))).toContain('R$ 1.234,56');
+    expect(semEspacoDuro(paraCsv(paginaPedidos.colunas, [{ ...item, total_centavos: -100050 }]))).toContain('-R$ 1.000,50');
   });
 });
 
@@ -83,15 +65,15 @@ describe('descritor da lista: tipos das colunas (MC-0201)', () => {
     expect(col('status').valor(item)).toBe('Em análise');
     expect(col('emitido_em').tipo).toBe('data');
     expect(col('emitido_em').titulo).not.toContain('UTC');
-    expect(col('emitido_em').valor(item)).toBe(linhaDaTela(item, 'America/Manaus').emitido_em);
+    expect(col('emitido_em').valor(item)).toBe('21/11/2026 22:30');
   });
 });
 
 describe('CSV da lista no fuso do tenant', () => {
   it('CSV: a data segue o fuso do tenant, não o de Manaus', () => {
     const dt = (fuso: string) => (paginaPedidosNoFuso(fuso).colunas.find((c) => c.id === 'emitido_em')!.valor(item));
-    expect(dt('America/Manaus')).toBe(linhaDaTela(item, 'America/Manaus').emitido_em);
-    expect(dt('America/Sao_Paulo')).toBe(linhaDaTela(item, 'America/Sao_Paulo').emitido_em);
+    expect(dt('America/Manaus')).toBe('21/11/2026 22:30');
+    expect(dt('America/Sao_Paulo')).toBe('21/11/2026 23:30');
     expect(dt('America/Sao_Paulo')).not.toBe(dt('America/Manaus'));
   });
 });

@@ -7,7 +7,7 @@ import type { Pedido } from '../contracts';
 import { textoFinanceiro, type LinhaDoResumo } from './lancamento';
 import { VAZIO, reais } from './numeros';
 import { TEXTO_SELO_DIVERGENCIA } from './lista-tela';
-import { ROTULO_ORIGEM } from './lista';
+import { ROTULO_ORIGEM } from './paginas';
 
 /** Nomes que o contrato do pedido não traz (só ids): a tela os resolve nas listas do cadastros. */
 export interface ReferenciasDetalhe {
