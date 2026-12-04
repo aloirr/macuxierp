@@ -3,7 +3,7 @@
  * T-0153: e2e do sino de notificações e do rodapé legal do BKO, com as telas reais (next dev) e a API real
  * (`tests/e2e/api-sino-rodape.ts`, Postgres local, 3 comunicados fictícios publicados pelo portal). Só dado fictício.
  * - RN-CORE-51: o rodapé legal (`role="contentinfo"`, um só por página) aparece no login e numa página do shell com o texto
- *   exato "© <ano de Manaus> Macuxi · Macuxi ERP v<MACUXI_VERSAO>" (decisão vigente: sem links); com MACUXI_E2E_RODAPE_URLS=1
+ *   exato "© <ano de Manaus> · Macuxi ERP v<MACUXI_VERSAO>" (decisão vigente: sem links); com MACUXI_E2E_RODAPE_URLS=1
  *   (o executor liga MACUXI_URL_TERMOS_USO e MACUXI_URL_PRIVACIDADE) vem antes "Termos de uso · Política de privacidade · ",
  *   com o endereço da configuração.
  * - RN-CORE-48 e RN-CORE-50: o sino do cabeçalho tem o `aria-label` "Notificações, 3 não lidas" (sem número visível); o
@@ -49,7 +49,7 @@ async function conferirRodape(p, onde) {
   await rodape.first().waitFor();
   exigir((await rodape.count()) === 1, `${onde}: ${await rodape.count()} rodapés (contentinfo) na página`);
   const texto = ((await rodape.textContent()) ?? '').replace(/\s+/g, ' ').trim();
-  const base = `© ${ANO} Macuxi · Macuxi ERP${VERSAO ? ` v${VERSAO}` : ''}`;
+  const base = `© ${ANO} · Macuxi ERP${VERSAO ? ` v${VERSAO}` : ''}`;
   const esperado = `Termos de uso · Política de privacidade · ${base}`; // T-0154: os dois links aparecem sempre
   exigir(texto === esperado, `${onde}: rodapé "${texto}", esperado "${esperado}"`);
   const termos = rodape.getByRole('link', { name: 'Termos de uso' });
