@@ -6,9 +6,15 @@
 import { randomUUID } from 'node:crypto';
 import {
   CABECALHOS_SENHA_PROVISORIA,
+  CAMINHO_CORE_ASSINATURA,
+  CODIGOS_ERRO_PLANOS,
+  conferirNovoUsuario,
   definirPlugin,
   ErroApi,
   erroSenhaConfirmacaoNaoConfere,
+  MENSAGEM_TESTE_VENCIDO,
+  mensagemLicencasEsgotadas,
+  planosLigados,
   VALIDADE_SENHA_TEMPORARIA_ENVIO_HORAS,
   ErroCertificado,
   csvDaLista,
@@ -222,6 +228,22 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     const filiais_da_empresa = await repo.filiaisDoTenant(c.tx, filial_ids);
     const r = avaliarFiliaisDoUsuario({ operacao, filial_ids, filiais_da_empresa });
     if (!r.ok) throw erros.regra('RN-CORE-40', r.mensagem);
+  }
+
+  /** RN-PLA-04 (T-0054, ADR 0022 §4): confere vaga de usuário na mesma transação quando MACUXIERP_PLANOS=1. */
+  async function exigirVagaUsuario(c: ContextoRota): Promise<void> {
+    if (!planosLigados() || !repo.situacaoLicencas) return;
+    const sit = await repo.situacaoLicencas(c.tx);
+    const r = conferirNovoUsuario(sit, { item: 'usuarios', delta: 1 });
+    if (r.ok) return;
+    if (r.codigo === CODIGOS_ERRO_PLANOS.testeVencido) {
+      throw new ErroApi(422, CODIGOS_ERRO_PLANOS.testeVencido, MENSAGEM_TESTE_VENCIDO);
+    }
+    throw new ErroApi(422, CODIGOS_ERRO_PLANOS.licencasEsgotadas, mensagemLicencasEsgotadas('usuarios'), undefined, {
+      item: r.detalhes.item,
+      contratado: r.detalhes.contratado,
+      em_uso: r.detalhes.em_uso,
+    });
   }
 
   /** Janelas em memória (uma API por VM, ADR 0003; reiniciar zera): chave -> marcas em ms. Recusada, a tentativa não conta. */
@@ -451,6 +473,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           if (repetido) return { status: 200, corpo: usuarioDto(await enriquecerUm(c, repetido), c.agora) };
         }
         if (email && (await repo.usuarioPorEmail(c.tx, email))) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
+        await exigirVagaUsuario(c);
         // RN-CORE-18: o e-mail de outra empresa a RLS esconde daqui; quem barra é o índice global (0079), traduzido no repositório.
         // RN-CORE-58: a conta nasce com um hash que ninguém conhece; a temporária (24 h) vai por e-mail no modelo boas-vindas.
         const contas = acessa && email ? contasOuErro(c) : null;
@@ -542,6 +565,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         const hmacs = trocaEmail && contas && patch.email ? { de: emailAntigo ? contas.hmacEmail(emailAntigo) : null, para: contas.hmacEmail(patch.email) } : null;
         const soHierarquia = mudaSuperior && !mudaPerfil && patch.nome === undefined && patch.ativo === undefined && patch.filial_ids === undefined;
         if (Object.keys(patch).length === 0) return { corpo: usuarioDto(await enriquecerUm(c, atual), c.agora), cabecalhos: { ETag: atual.updated_at.toISOString() } };
+        if (patch.ativo === true && !atual.ativo) await exigirVagaUsuario(c);
         const novo = (await mudarUsuario(c, params, patch, 'core.usuario.alterado', { token: converterToken(token), soHierarquia })) as LinhaUsuario;
         if (temporaria) await repo.emitirSenhaTemporaria(c.tx, novo.id, temporaria.hash, new Date(c.agora.getTime() + VALIDADE_TEMPORARIA_MS));
         if (hmacs) {
@@ -587,6 +611,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       async executar(c, { params }) {
         const atual = await exigirPodeAgirSobre(c, params, 'inativar');
         if (atual.ativo) return { corpo: usuarioDto(await enriquecerUm(c, atual), c.agora) };
+        await exigirVagaUsuario(c);
         const novo = (await mudarUsuario(c, params, { ativo: true }, 'core.usuario.reativado')) ?? atual;
         return { corpo: usuarioDto(await enriquecerUm(c, novo), c.agora) };
       },
@@ -708,6 +733,18 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       async executar(c) {
         const itens = (await repo.licencas(c.tx)).map(licencaDto);
         return csvDaLista(paginaLicencas, c.sessao.perfil, itens, c.fuso);
+      },
+    }),
+    // Plano da empresa no BKO (T-0054, ADR 0022 §6.2): só leitura, só administrador, 404 quando MACUXIERP_PLANOS está desligada.
+    definirRota({
+      metodo: 'GET',
+      caminho: CAMINHO_CORE_ASSINATURA,
+      acao: 'core.licenca.ver',
+      async executar(c) {
+        if (!planosLigados()) throw erros.naoEncontrado('Assinatura');
+        if (!repo.fichaAssinatura) throw erros.indisponivel('Assinatura');
+        const assinatura = await repo.fichaAssinatura(c.tx, c.sessao.tenant_id);
+        return { corpo: { assinatura } };
       },
     }),
 

@@ -9,26 +9,44 @@
  * (`idem_plataforma_concluir` com resposta NULL) e o reenvio da mesma chave volta 409 (clique duplo não gera duas senhas).
  * E-mail do 1º admin: mascarado no GET (pelo banco); o completo só no POST .../primeiro-admin/email, com no-store e sem idempotência (nada a guardar).
  */
+import { z } from 'zod';
 import { rotasPlataformaNotificacoes } from './notificacoes-plataforma';
 import {
   AlterarModulosEntrada,
+  assinaturaPermiteIntegracaoFdv,
   CABECALHOS_SENHA_PROVISORIA,
+  CAMINHOS_PLANOS_PLATAFORMA,
+  CODIGOS_ERRO_PLANOS,
   ConsultaLista,
   conferirModulosPlataforma,
+  conferirTrocaDePlano,
   codigoDaEmpresa,
+  CriarAssinaturaSchema,
   CriarEmpresaEntrada,
   definirPluginPlataforma,
   definirRotaPlataforma,
+  ErroApi,
   erros,
+  MarcarIsencaoLicencaSchema,
+  MENSAGEM_ADICIONAL_FDV_NAO_CONTRATADO,
+  MENSAGEM_PLANO_ABAIXO_DO_USO,
+  MENSAGEM_PLANO_INATIVO,
   paginar,
+  planosLigados,
   PrimeiroAdminEntrada,
   SituacaoEmpresaEntrada,
+  TrocarPlanoSchema,
+  valorAnual,
+  valorMensal,
   type DependenciasModulo,
   type EmailPrimeiroAdminResposta,
   type EmpresaPlataforma,
+  type FichaAssinatura,
   type ContasPlataforma,
+  type IsencaoLicenca,
   type Licenca,
   type LicencaModuloPlataforma,
+  type Plano,
   type PluginPlataforma,
   type PrimeiroAdminResposta,
   type Transacao,
@@ -148,6 +166,21 @@ export interface RepositorioPlataforma {
   retirarNotificacao(tx: Transacao, p: { publicacao_id: string; request_id: string }): Promise<number>;
   /** `plataforma.notificacoes_listar`: uma linha por publicação, da mais nova para a mais antiga; o cursor é texto do banco. */
   listarNotificacoes(tx: Transacao, p: { cursor?: string; limite: number }): Promise<{ itens: NotificacaoPublicacao[]; proximo_cursor: string | null }>;
+  /** T-0054 (0125, ADR 0022 §8): funções sa_* da lista fechada para planos, assinaturas e isenção de licença. */
+  listarPlanos?(tx: Transacao): Promise<Plano[]>;
+  lerAssinatura?(tx: Transacao, tenantId: string): Promise<FichaAssinatura | null>;
+  gravarAssinatura?(
+    tx: Transacao,
+    p: { tenantId: string; planoId: string; ciclo: 'mensal' | 'anual'; adicionais: Record<string, number>; teste: boolean; pedidoId: string | null },
+  ): Promise<FichaAssinatura>;
+  trocarPlano?(
+    tx: Transacao,
+    p: { tenantId: string; planoId: string; ciclo: 'mensal' | 'anual'; adicionais: Record<string, number>; vendedoresFdv: number | null; pedidoId: string | null },
+  ): Promise<FichaAssinatura>;
+  marcarIsencaoLicenca?(
+    tx: Transacao,
+    p: { tenantId: string; usuarioId: string; isencao: IsencaoLicenca | null },
+  ): Promise<ItemUsuarioBanco>;
 }
 
 /** Porta de consulta de CNPJ dos cadastros (`ConsultaCnpjParaCore`, RF-CAD-02), declarada de forma estrutural: a apps/api liga uma na outra. */
@@ -262,6 +295,14 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
       async executar(c, { corpo, params }) {
         const e = await empresaOuErro(c.tx, params);
         const mudancas = paraLicencas(corpo.modulos);
+        // RN-PLA-04 (ADR 0022 §4): ligar integracao-fdv sem inclusão/adicional no plano -> 422 ADICIONAL_NAO_CONTRATADO.
+        const ligandoFdv = mudancas.some((m) => m.modulo === 'integracao-fdv' && m.ativo);
+        if (ligandoFdv && planosLigados() && repo.lerAssinatura) {
+          const ass = await repo.lerAssinatura(c.tx, e.id);
+          if (ass && !assinaturaPermiteIntegracaoFdv(ass.plano, ass.adicionais)) {
+            throw new ErroApi(422, CODIGOS_ERRO_PLANOS.adicionalNaoContratado, MENSAGEM_ADICIONAL_FDV_NAO_CONTRATADO);
+          }
+        }
         // RN-CORE-02: o faturamento exige o fiscal, ao ligar e ao desligar (a API revalida antes da função gravar).
         recusar(conferirModulosPlataforma(paraLicencas(e.modulos), mudancas, deps.manifestos, c.agora));
         return { corpo: comCodigo(await repo.alterarModulos(c.tx, { id: e.id, modulos: mudancas, request_id: c.request_id })) };
@@ -611,6 +652,137 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
     rotaSituacaoUsuario('inativar'),
     rotaSituacaoUsuario('reativar'),
     rotaSituacaoUsuario('excluir'),
+    // Planos, assinaturas e isenção de licença (T-0054, ADR 0022): todas respondem 404 com MACUXIERP_PLANOS desligada.
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: CAMINHOS_PLANOS_PLATAFORMA.planos,
+      acao: 'plataforma.empresa.ver',
+      async executar(c) {
+        if (!planosLigados()) throw erros.naoEncontrado('Recurso');
+        if (!repo.listarPlanos) throw erros.indisponivel('Catálogo de planos');
+        return { corpo: { planos: await repo.listarPlanos(c.tx) } };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: CAMINHOS_PLANOS_PLATAFORMA.criarEmpresaComPlano,
+      acao: 'plataforma.empresa.criar',
+      idempotencia: 'obrigatoria',
+      corpo: z
+        .object({
+          empresa: CriarEmpresaEntrada,
+          assinatura: CriarAssinaturaSchema,
+          simular: z.boolean().default(false),
+        })
+        .strict(),
+      async executar(c, { corpo }) {
+        if (!planosLigados()) throw erros.naoEncontrado('Recurso');
+        if (!repo.listarPlanos || !repo.gravarAssinatura) throw erros.indisponivel('Assinaturas');
+        const planos = await repo.listarPlanos(c.tx);
+        const plano = planos.find((p) => p.id === corpo.assinatura.plano_id);
+        if (!plano || !plano.ativo) {
+          throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoInativo, MENSAGEM_PLANO_INATIVO);
+        }
+        if (corpo.simular) {
+          return {
+            status: 200,
+            corpo: {
+              simulacao: true,
+              plano,
+              ciclo: corpo.assinatura.ciclo,
+              adicionais: corpo.assinatura.adicionais,
+              teste: corpo.assinatura.teste,
+              valor_mensal_centavos: valorMensal(plano, corpo.assinatura.adicionais, 0),
+              valor_anual_centavos: valorAnual(plano, corpo.assinatura.adicionais, 0),
+            },
+          };
+        }
+        const criada = await repo.criarEmpresa(c.tx, {
+          slug: corpo.empresa.slug,
+          uf: corpo.empresa.uf,
+          nome: corpo.empresa.nome,
+          fuso: corpo.empresa.fuso,
+          request_id: c.request_id,
+        });
+        if (!criada) {
+          throw erros.conflito(corpo.empresa.slug === null ? 'Não há código livre para esta UF' : 'Já existe empresa com este código');
+        }
+        const assinatura = await repo.gravarAssinatura(c.tx, {
+          tenantId: criada.id,
+          planoId: corpo.assinatura.plano_id,
+          ciclo: corpo.assinatura.ciclo,
+          adicionais: corpo.assinatura.adicionais,
+          teste: corpo.assinatura.teste,
+          pedidoId: corpo.assinatura.pedido_id ?? null,
+        });
+        return { status: 201, corpo: { empresa: comCodigo(criada), assinatura } };
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: CAMINHOS_PLANOS_PLATAFORMA.assinatura,
+      acao: 'plataforma.empresa.ver',
+      async executar(c, { params }) {
+        if (!planosLigados()) throw erros.naoEncontrado('Recurso');
+        if (!repo.lerAssinatura) throw erros.indisponivel('Assinaturas');
+        const e = await empresaOuErro(c.tx, params);
+        return semCache({ assinatura: await repo.lerAssinatura(c.tx, e.id) });
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'PUT',
+      caminho: CAMINHOS_PLANOS_PLATAFORMA.assinatura,
+      acao: 'plataforma.modulos.alterar',
+      corpo: TrocarPlanoSchema,
+      async executar(c, { corpo, params }) {
+        if (!planosLigados()) throw erros.naoEncontrado('Recurso');
+        if (!repo.trocarPlano || !repo.lerAssinatura || !repo.listarPlanos) throw erros.indisponivel('Assinaturas');
+        const e = await empresaOuErro(c.tx, params);
+        const planos = await repo.listarPlanos(c.tx);
+        const planoNovo = planos.find((p) => p.id === corpo.plano_id);
+        if (!planoNovo || !planoNovo.ativo) {
+          throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoInativo, MENSAGEM_PLANO_INATIVO);
+        }
+        // RN-PLA-05: a API sempre revalida antes de gravar (o banco confere de novo dentro da transação).
+        const atual = await repo.lerAssinatura(c.tx, e.id);
+        if (atual) {
+          const conf = conferirTrocaDePlano(planoNovo, corpo.adicionais, {
+            usuarios_em_uso: atual.usuarios.em_uso,
+            filiais_emissoras_em_uso: atual.filiais_emissoras.em_uso,
+          });
+          if (!conf.ok) {
+            const primeiro = conf.itens[0];
+            throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoAbaixoDoUso, MENSAGEM_PLANO_ABAIXO_DO_USO, undefined, {
+              ...(primeiro ? { item: primeiro.item, contratado: primeiro.contratado, em_uso: primeiro.em_uso } : {}),
+              itens: conf.itens.map((x) => `${x.item}:${x.em_uso}/${x.contratado}`),
+            });
+          }
+        }
+        const assinatura = await repo.trocarPlano(c.tx, {
+          tenantId: e.id,
+          planoId: corpo.plano_id,
+          ciclo: corpo.ciclo,
+          adicionais: corpo.adicionais,
+          vendedoresFdv: corpo.vendedores_fdv ?? null,
+          pedidoId: corpo.pedido_id ?? null,
+        });
+        return semCache({ assinatura });
+      },
+    }),
+    definirRotaPlataforma({
+      metodo: 'PUT',
+      caminho: CAMINHOS_PLANOS_PLATAFORMA.isencaoLicenca,
+      acao: 'plataforma.usuario.editar',
+      corpo: MarcarIsencaoLicencaSchema,
+      async executar(c, { corpo, params }) {
+        if (!planosLigados()) throw erros.naoEncontrado('Recurso');
+        if (!repo.marcarIsencaoLicenca) throw erros.indisponivel('Isenção de licença');
+        const id = idDoParam(params);
+        const usuarioId = uuidDaRota(params, 'usuario_id');
+        const u = await repo.marcarIsencaoLicenca(c.tx, { tenantId: id, usuarioId, isencao: corpo.isencao_licenca });
+        return semCache(linhaUsuarioConfig(u));
+      },
+    }),
     ...rotasPlataformaNotificacoes(repo),
   ]);
 
