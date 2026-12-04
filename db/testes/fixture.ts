@@ -59,6 +59,33 @@ INSERT INTO plataforma.idempotencia (tenant_id, chave, rota, hash_corpo)
 INSERT INTO plataforma.auditoria (tenant_id, usuario_id, acao, entidade) VALUES ('${id}', '${t.usuario}', 'criar', 'cliente');
 INSERT INTO plataforma.arquivo (tenant_id, chave_s3, tipo, sha256, tamanho)
   VALUES ('${id}', 'macuxierp/${id}/exportacoes/x.zip', 'exportacao', repeat('b', 64), 10);
+-- API REST Central (0122, T-0168): só no banco que já tem as tabelas (testes anteriores à 0122 usam a mesma massa).
+DO $$
+DECLARE
+  v_cred uuid := gen_random_uuid();
+  v_wh uuid := gen_random_uuid();
+BEGIN
+  IF to_regclass('plataforma.api_credencial') IS NOT NULL THEN
+    INSERT INTO plataforma.api_credencial (
+      id, tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos
+    ) VALUES (
+      v_cred, '${id}', 'api-${id}', 'Integracao Ficticia',
+      decode(repeat('ab', 32), 'hex'), 'mxe_fict', ARRAY['clientes:ler', 'clientes:webhook']::text[]
+    );
+    INSERT INTO plataforma.api_webhook (
+      id, tenant_id, credencial_id, url, eventos, segredo_cifrado
+    ) VALUES (
+      v_wh, '${id}', v_cred, 'https://webhook.exemplo.teste/macuxierp',
+      ARRAY['cadastros.cliente.alterado@v1']::text[], decode(repeat('cd', 36), 'hex')
+    );
+    INSERT INTO plataforma.api_webhook_entrega (
+      tenant_id, webhook_id, evento_id, evento_nome, payload
+    ) VALUES (
+      '${id}', v_wh, '${t.evento}', 'cadastros.cliente.alterado@v1',
+      '{"id":"00000000-0000-4000-8000-000000000001"}'::jsonb
+    );
+  END IF;
+END $$;
 `;
 }
 

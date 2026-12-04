@@ -140,15 +140,6 @@ export function retratoDoTenant(
   return Object.fromEntries(r.map((x) => [x.t, x.h]));
 }
 
-/** O papel lê a tabela (privilégio na tabela ou em alguma coluna)? */
-export function papelLe(c: Conexao, papel: PapelApp, t: Tabela): boolean {
-  const [r] = consultar<{ le: boolean }>(
-    c,
-    `SELECT has_any_column_privilege('${papel}', '${t.esquema}.${t.tabela}', 'SELECT') AS le`,
-  );
-  return r?.le === true;
-}
-
 /**
  * Linhas que o papel vê no tenant e quantas são de outro tenant. `geral`: a tabela tem leitura geral (política
  * leitura_geral, D9), e as linhas do tenant de referência não contam como vazamento; nas demais, contam.

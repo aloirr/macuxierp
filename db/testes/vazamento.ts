@@ -10,7 +10,6 @@ import {
   contarComo,
   erroDe,
   PAPEIS_APP,
-  papelLe,
   rodarScript,
   tabelasDos,
   type Tabela,
@@ -60,39 +59,58 @@ export function verificarVazamento(c: Conexao, esquemas: readonly string[], a: s
   // Leitura geral (D9): as linhas do tenant de referência são de todos e não contam como vazamento.
   const gerais = tabelasComPolitica(c, 'leitura_geral');
   const tabelas = tabelasDos(c, esquemas).filter((t) => !oficiais.has(nome(t)));
-  if (tabelas.length === 0) problemas.push(`nenhuma tabela em ${esquemas.join(', ')}`);
+  if (tabelas.length === 0) return [`nenhuma tabela em ${esquemas.join(', ')}`];
+
+  const nomesSql = tabelas.map((t) => `'${nome(t)}'`).join(', ');
+  const papeisSql = PAPEIS_APP.map((p) => `'${p}'`).join(', ');
+  const leituras = new Set(
+    consultar<{ k: string }>(
+      c,
+      `SELECT tbl || ':' || papel AS k
+         FROM unnest(ARRAY[${nomesSql}]::text[]) AS tbl
+         CROSS JOIN unnest(ARRAY[${papeisSql}]::text[]) AS papel
+        WHERE has_any_column_privilege(papel, tbl, 'SELECT')`,
+    ).map((r) => r.k),
+  );
+  const escritasApp = new Map(
+    consultar<{ tbl: string; upd: boolean; del: boolean }>(
+      c,
+      `SELECT tbl,
+              has_table_privilege('macuxierp_app', tbl, 'UPDATE') AS upd,
+              has_table_privilege('macuxierp_app', tbl, 'DELETE') AS del
+         FROM unnest(ARRAY[${nomesSql}]::text[]) AS tbl`,
+    ).map((r) => [r.tbl, r]),
+  );
 
   for (const t of tabelas) {
+    const tbl = nome(t);
     for (const papel of PAPEIS_APP) {
-      if (!papelLe(c, papel, t)) continue;
-      const global = papel === 'macuxierp_worker' && globais.has(nome(t));
-      const comA = contarComo(c, papel, a, t, a, gerais.has(nome(t)));
+      if (!leituras.has(`${tbl}:${papel}`)) continue;
+      const global = papel === 'macuxierp_worker' && globais.has(tbl);
+      const comA = contarComo(c, papel, a, t, a, gerais.has(tbl));
       if (comA.total === 0)
-        problemas.push(`${nome(t)} (${papel}): a massa não tem linha visível do tenant A`);
+        problemas.push(`${tbl} (${papel}): a massa não tem linha visível do tenant A`);
       if (!global && comA.alheias > 0)
-        problemas.push(`${nome(t)} (${papel}): VAZOU ${comA.alheias} linha(s) de outro tenant`);
+        problemas.push(`${tbl} (${papel}): VAZOU ${comA.alheias} linha(s) de outro tenant`);
       if (global && comA.alheias === 0)
-        problemas.push(`${nome(t)} (${papel}): o worker deveria ver a fila de todos`);
-      const semTenant = contarComo(c, papel, null, t, a, gerais.has(nome(t)));
+        problemas.push(`${tbl} (${papel}): o worker deveria ver a fila de todos`);
+      const semTenant = contarComo(c, papel, null, t, a, gerais.has(tbl));
       if (!global && semTenant.total > 0)
-        problemas.push(`${nome(t)} (${papel}): sem tenant na sessão leu ${semTenant.total}`);
+        problemas.push(`${tbl} (${papel}): sem tenant na sessão leu ${semTenant.total}`);
     }
 
     // Escrita do app: nunca em linha de B, nunca movendo linha de A para B.
-    const [priv] = consultar<{ upd: boolean; del: boolean }>(
-      c,
-      `SELECT has_table_privilege('macuxierp_app', '${nome(t)}', 'UPDATE') AS upd,
-              has_table_privilege('macuxierp_app', '${nome(t)}', 'DELETE') AS del`,
-    );
+    const priv = escritasApp.get(tbl);
+    if (!priv?.upd && !priv?.del) continue;
     const antes = assinaturaDe(c, t, b);
-    if (priv?.upd) {
-      const erro = tentar(c, `UPDATE ${nome(t)} SET tenant_id = '${b}';`, a);
-      if (erro === null) problemas.push(`${nome(t)}: o app moveu linha do tenant A para o B`);
-      tentar(c, `UPDATE ${nome(t)} SET updated_at = updated_at WHERE tenant_id = '${b}';`, a);
+    if (priv.upd) {
+      const erro = tentar(c, `UPDATE ${tbl} SET tenant_id = '${b}';`, a);
+      if (erro === null) problemas.push(`${tbl}: o app moveu linha do tenant A para o B`);
+      tentar(c, `UPDATE ${tbl} SET updated_at = updated_at WHERE tenant_id = '${b}';`, a);
     }
-    if (priv?.del) tentar(c, `DELETE FROM ${nome(t)} WHERE tenant_id = '${b}';`, a);
+    if (priv.del) tentar(c, `DELETE FROM ${tbl} WHERE tenant_id = '${b}';`, a);
     if (assinaturaDe(c, t, b) !== antes)
-      problemas.push(`${nome(t)}: o app (tenant A) alterou ou apagou linha do tenant B`);
+      problemas.push(`${tbl}: o app (tenant A) alterou ou apagou linha do tenant B`);
   }
   return problemas;
 }
