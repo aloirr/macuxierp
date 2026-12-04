@@ -65,7 +65,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — estoque gravado pelo worker
          AND has_column_privilege('${papel}', a.attrelid, a.attnum, 'UPDATE') ORDER BY 1`,
     ).map((r) => r.c);
 
-  it('worker com UPDATE só em quantidade no saldo (0030); movimento só de inserção; leitura só lê; DELETE para ninguém', () => {
+  it('worker com UPDATE só em quantidade (0030) e deleted_at (0124, RN-INF-22) no saldo; movimento só de inserção; leitura só lê; DELETE para ninguém', () => {
     const matriz = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'].map((papel) => ({
       papel,
       saldo: privilegiosDe(banco.conexao, papel, 'cadastros.estoque_saldo'),
@@ -76,7 +76,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — estoque gravado pelo worker
     expect(todas).toContain('filial_id');
     expect(matriz).toEqual([
       { papel: 'macuxierp_app', saldo: 'SIU', movimento: 'SI', update: todas },
-      { papel: 'macuxierp_worker', saldo: 'SI', movimento: 'SI', update: ['quantidade'] },
+      { papel: 'macuxierp_worker', saldo: 'SI', movimento: 'SI', update: ['deleted_at', 'quantidade'] },
       { papel: 'macuxierp_leitura', saldo: 'S', movimento: 'S', update: [] },
     ]);
     recusaDetalhada(banco.conexao, 'UPDATE cadastros.estoque_movimento SET motivo = motivo;', '42501', /permission denied/, WORKER(A));

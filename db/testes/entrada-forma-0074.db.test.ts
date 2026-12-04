@@ -1,7 +1,8 @@
 /**
  * T-0057 (v0.3.18), migração 0074: cadastros.entrada_forma guarda a forma de pagamento do lote /entrada/v1 para o
  * prazo_pagamento que chega depois (RN-CAD-09). Worker com SELECT, INSERT e UPDATE (sem DELETE) e o único
- * (tenant_id, external_id) do upsert; app só SELECT desde a 0075 (v0.3.19). Motivo em docs/banco/README.md (0074). Dados fictícios.
+ * (tenant_id, external_id) do upsert; app passou a S na 0075 (v0.3.19) e voltou a SIU sob RLS na 0124 (T-0168,
+ * API REST /v1/formas-pagamento). Motivo em docs/banco/README.md (0074). Dados fictícios.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +39,7 @@ const upsert = (ext: string, nome: string, conector = 'entrada-forma-0074-a') =>
 
 describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — cadastros.entrada_forma (T-0057, 0074)', () => {
   let banco: BancoDeTeste;
-  /** Privilégios de app, worker e leitura na tabela: S (0075), SIU e S, sem DELETE nem TRUNCATE. */
+  /** Privilégios de app, worker e leitura na tabela: SIU (0124), SIU e S, sem DELETE nem TRUNCATE. */
   const PRIV = () => ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'].map((p) => privilegiosDe(banco.conexao, p, 'cadastros.entrada_forma'));
 
   beforeAll(() => {
@@ -50,12 +51,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — cadastros.entrada_forma (T-
 
   afterAll(() => banco?.remover());
 
-  it('privilégios: app S (0075), worker SIU, leitura S; ninguém com DELETE nem TRUNCATE', () => {
-    expect(PRIV()).toEqual(['S', 'SIU', 'S']);
+  it('privilégios: app SIU (0124, /v1/formas-pagamento), worker SIU, leitura S; ninguém com DELETE nem TRUNCATE', () => {
+    expect(PRIV()).toEqual(['SIU', 'SIU', 'S']);
   });
 
-  it('0075: o upsert do app dá 42501 (quem grava é o worker)', () => {
-    recusaDetalhada(banco.conexao, upsert('FP-APP', 'Boleto'), '42501', /permission denied/, APP(A));
+  it('0124: o upsert do app funciona sob RLS no próprio tenant; DELETE continua recusado com 42501', () => {
+    rodarComo(banco.conexao, upsert('FP-APP', 'Boleto'), APP(A));
+    recusaDetalhada(banco.conexao, `DELETE FROM cadastros.entrada_forma WHERE external_id = 'FP-APP';`, '42501', /permission denied/, APP(A));
   });
 
   it('o worker grava pelo upsert e o reenvio da mesma forma atualiza a linha (único tenant_id, external_id)', () => {
@@ -116,6 +118,11 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — cadastros.entrada_forma (T-
       banco.conexao,
       `SELECT indexname AS i FROM pg_indexes WHERE schemaname = 'cadastros' AND tablename = 'entrada_forma' ORDER BY 1`,
     );
-    expect(idx.map((x) => x.i)).toEqual(['entrada_forma_pkey', 'entrada_forma_tenant_id_uq', 'entrada_forma_upsert_uq']);
+    expect(idx.map((x) => x.i)).toEqual([
+      'entrada_forma_delta_idx', // 0122 (T-0168)
+      'entrada_forma_pkey',
+      'entrada_forma_tenant_id_uq',
+      'entrada_forma_upsert_uq',
+    ]);
   });
 });
