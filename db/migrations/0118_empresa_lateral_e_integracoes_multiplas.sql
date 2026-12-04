@@ -19,7 +19,7 @@ CREATE OR REPLACE FUNCTION plataforma.superadmin_contexto_empresas() RETURNS jso
   SET search_path = pg_catalog, pg_temp
   AS $$
 DECLARE
-  v_sa uuid := plataforma.exigir_membro_equipe(true);
+  v_sa uuid := plataforma.exigir_superadmin();
   v_ultima uuid;
   v_empresas jsonb;
   v_ativa jsonb;
@@ -28,30 +28,22 @@ BEGIN
 
   WITH visiveis AS (
     SELECT t.id,
-           t.slug,
-           t.nome,
-           CASE WHEN t.slug ~ '^[a-z]{2}[0-9]{4}$' THEN upper(t.slug) ELSE NULL END AS codigo,
            t.situacao,
+           jsonb_build_object(
+             'id', t.id,
+             'slug', t.slug,
+             'nome', t.nome,
+             'codigo', CASE WHEN t.slug ~ '^[a-z]{2}[0-9]{4}$' THEN upper(t.slug) ELSE NULL END,
+             'situacao', t.situacao
+           ) AS item,
            row_number() OVER (ORDER BY t.nome COLLATE "pt-BR-x-icu", lower(t.nome), t.slug, t.id) AS ordem
       FROM plataforma.tenant t
      WHERE plataforma.empresa_visivel(t)
   )
-  SELECT coalesce(
-           jsonb_agg(
-             jsonb_build_object('id', v.id, 'slug', v.slug, 'nome', v.nome, 'codigo', v.codigo, 'situacao', v.situacao)
-             ORDER BY v.ordem
-           ),
-           '[]'::jsonb
-         ),
+  SELECT coalesce(jsonb_agg(v.item ORDER BY v.ordem), '[]'::jsonb),
          coalesce(
-           (SELECT jsonb_build_object('id', v.id, 'slug', v.slug, 'nome', v.nome, 'codigo', v.codigo, 'situacao', v.situacao)
-              FROM visiveis v
-             WHERE v.id = v_ultima
-             LIMIT 1),
-           (SELECT jsonb_build_object('id', v.id, 'slug', v.slug, 'nome', v.nome, 'codigo', v.codigo, 'situacao', v.situacao)
-              FROM visiveis v
-             ORDER BY (v.situacao = 'ativo') DESC, v.ordem
-             LIMIT 1)
+           (SELECT v.item FROM visiveis v WHERE v.id = v_ultima AND v.situacao <> 'encerrado' LIMIT 1),
+           (SELECT v.item FROM visiveis v ORDER BY (v.situacao = 'ativo') DESC, v.ordem LIMIT 1)
          )
     INTO v_empresas, v_ativa
     FROM visiveis v;
@@ -67,7 +59,7 @@ CREATE OR REPLACE FUNCTION plataforma.superadmin_empresa_ativa_definir(p_empresa
   SET search_path = pg_catalog, pg_temp
   AS $$
 DECLARE
-  v_sa uuid := plataforma.exigir_membro_equipe();
+  v_sa uuid := plataforma.exigir_superadmin();
 BEGIN
   IF p_empresa_id IS NULL OR NOT EXISTS (
     SELECT 1 FROM plataforma.tenant t WHERE t.id = p_empresa_id AND plataforma.empresa_visivel(t)
@@ -319,6 +311,13 @@ BEGIN
      WHERE x.tenant_id = v_t AND x.id = p_anterior_id AND x.substituida_em IS NULL AND x.deleted_at IS NULL
      FOR UPDATE;
     IF v_ant.id IS NULL THEN
+      RAISE EXCEPTION 'a credencial mudou; recarregue' USING ERRCODE = 'MXI02';
+    END IF;
+    IF p_conector_id <> v_ant.conector_id AND EXISTS (
+      SELECT 1 FROM integracao_fdv.credencial x
+       WHERE x.tenant_id = v_t AND x.conector_id = p_conector_id AND x.id <> v_ant.id
+         AND x.substituida_em IS NULL AND x.deleted_at IS NULL
+    ) THEN
       RAISE EXCEPTION 'a credencial mudou; recarregue' USING ERRCODE = 'MXI02';
     END IF;
   END IF;

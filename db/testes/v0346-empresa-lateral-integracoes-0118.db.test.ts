@@ -212,6 +212,13 @@ INSERT INTO cadastros.entrada_sinal (tenant_id, conector_id, versao_conector, ul
     );
     expect(copiada2).toEqual({ credencial_id: id2, hex: 'bb'.repeat(40) });
 
+    // Trocar a 2ª saída para o conector_id já ocupado pela 1ª dá MXI02 (nunca 23505 cru)
+    recusa(
+      `SELECT integracao_fdv.portal_credencial_definir('${A.id}', '${id2}', 'fdv-matriz', 'producao', ${CIF_A}, 'pfxc0118', 1, false, NULL, 'req-col');`,
+      'MXI02',
+      /a credencial mudou/,
+    );
+
     // Trocar a chave da 2ª saída substitui só ela e herda o nome só dela
     const trocada2 = json<{ credenciais: { id: string; conector_id: string; nome: string | null }[] }>(
       `SELECT integracao_fdv.portal_credencial_definir('${A.id}', '${id2}', 'fdv-filial', 'producao', ${CIF_A}, 'pfxc0118', 1, false, NULL, 'req-t2');`,
@@ -265,6 +272,19 @@ INSERT INTO cadastros.entrada_sinal (tenant_id, conector_id, versao_conector, ul
         app: false,
       });
     }
+
+    // Sessão com troca obrigatória de senha pendente é recusada (MXS01) em superadmin_contexto_empresas e _definir
+    executar(banco.conexao, `UPDATE plataforma.superadmin SET deve_trocar_senha = true WHERE id = '${SC}';`);
+    recusa('SELECT plataforma.superadmin_contexto_empresas();', 'MXS01', /sessão de superadmin inválida/, sessaoConsulta);
+    recusa(`SELECT plataforma.superadmin_empresa_ativa_definir('${A.id}');`, 'MXS01', /sessão de superadmin inválida/, sessaoConsulta);
+    executar(banco.conexao, `UPDATE plataforma.superadmin SET deve_trocar_senha = false WHERE id = '${SC}';`);
+
+    // ultima_empresa_id apontando para empresa encerrada cai no fallback para a 1ª ativa em pt-BR
+    comoConfig(`SELECT plataforma.superadmin_empresa_ativa_definir('${C.id}');`);
+    executar(banco.conexao, `UPDATE plataforma.tenant SET situacao = 'encerrado' WHERE id = '${C.id}';`);
+    const aposEnc = json<{ empresa_ativa: { id: string } | null }>('SELECT plataforma.superadmin_contexto_empresas();');
+    expect(aposEnc.empresa_ativa?.id).toBe(B.id);
+    executar(banco.conexao, `UPDATE plataforma.tenant SET situacao = 'ativo' WHERE id = '${C.id}';`);
 
     const antes = json('SELECT plataforma.superadmin_contexto_empresas();');
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
