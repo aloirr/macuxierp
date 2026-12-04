@@ -617,3 +617,37 @@ describe('T-0166: nome, envio parado e Revogar do FDV', () => {
   });
 });
 
+describe('v0.3.46 (I1): múltiplas saídas por empresa', () => {
+  const CRED2 = '99999999-9999-4999-8999-999999999999';
+  it('PUT /credencial com anterior_id: null cria nova saída sem derrubar a primeira; configurarCredencial usa credencial_id', async () => {
+    const lido = estado({
+      credenciais: [
+        { id: CRED, conector_id: 'erp-1', ambiente: 'teste', chave_prefixo: 'chave-do', nome: 'Saída 1', criada_em: AGORA, ultimo_uso_em: null, entidades_habilitadas: ['filial'], limite_registros_lote: 1000 },
+        { id: CRED2, conector_id: 'erp-2', ambiente: 'producao', chave_prefixo: 'chave-d2', nome: null, criada_em: AGORA, ultimo_uso_em: null, entidades_habilitadas: ['produto'], limite_registros_lote: 2000 },
+      ],
+    });
+    const d = dubleDoRepo(lido);
+    d.repo.configurarCredencial = async (_tx, p) => {
+      d.chamadas.push({ fn: 'configurarCredencial', p });
+      return lido;
+    };
+    d.repo.copiarPorId = async (_tx, p) => {
+      d.chamadas.push({ fn: 'copiarPorId', p });
+      return copiavel as CifradoCopiavel;
+    };
+    const p = criarPluginPlataformaIntegracaoFdv({ chaveIntegracao: MESTRA, repo: d.repo });
+
+    const rCriar = await chamar(p, 'PUT', C.credencial, { corpo: { conector_id: 'erp-3', chave: CHAVE, ambiente: 'teste', anterior_id: null } });
+    expect(rCriar.status).toBe(201);
+    expect(d.escritas()[0]?.p).toMatchObject({ anterior_id: null, conector_id: 'erp-3' });
+
+    await chamar(p, 'PUT', C.credencial, { corpo: { conector_id: 'erp-2', chave: CHAVE, ambiente: 'producao', anterior_id: CRED2 } });
+    expect(d.escritas()[1]?.p).toMatchObject({ anterior_id: CRED2, conector_id: 'erp-2', entidades: ['produto'] });
+
+    await chamar(p, 'PUT', C.configuracao, { corpo: { credencial_id: CRED2, entidades_habilitadas: ['produto', 'cliente'], limite_registros_lote: 500 } });
+    expect(d.escritas()[2]).toMatchObject({ fn: 'configurarCredencial', p: { credencial_id: CRED2, antes: ['produto'], entidades: ['produto', 'cliente'], limite: 500 } });
+
+    await chamar(p, 'POST', C.copiar, { corpo: { credencial_id: CRED2 } });
+    expect(d.chamadas.at(-1)).toMatchObject({ fn: 'copiarPorId', p: { credencial_id: CRED2 } });
+  });
+});
