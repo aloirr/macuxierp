@@ -39,15 +39,30 @@ import {
 } from '../domain';
 
 /** Colunas explicitamente nomeadas (nunca `SELECT *` e nunca `payload`, LGPD). */
-const COLUNAS_PRE_CADASTRO = `c.id, c.external_id, c.cliente_uuid, c.revisao, c.hash, c.codigo_fdv,
-  c.razao_social, c.documento_mascarado, c.vendedor_external_id, c.situacao, c.motivo, c.erros,
-  c.cliente_id, c.recebido_em, c.decidido_em, c.payload_expurgado_em,
-  c.created_at, c.updated_at, c.deleted_at`;
+const CAMPOS_PRE_CADASTRO = [
+  'id',
+  'external_id',
+  'cliente_uuid',
+  'revisao',
+  'hash',
+  'codigo_fdv',
+  'razao_social',
+  'documento_mascarado',
+  'vendedor_external_id',
+  'situacao',
+  'motivo',
+  'erros',
+  'cliente_id',
+  'recebido_em',
+  'decidido_em',
+  'payload_expurgado_em',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+] as const;
 
-const RETURNING_PRE_CADASTRO = `id, external_id, cliente_uuid, revisao, hash, codigo_fdv,
-  razao_social, documento_mascarado, vendedor_external_id, situacao, motivo, erros,
-  cliente_id, recebido_em, decidido_em, payload_expurgado_em,
-  created_at, updated_at, deleted_at`;
+const COLUNAS_PRE_CADASTRO = CAMPOS_PRE_CADASTRO.map((c) => `c.${c}`).join(', ');
+const RETURNING_PRE_CADASTRO = CAMPOS_PRE_CADASTRO.join(', ');
 
 export interface OpcoesRotasApiRestPreCadastros {
   readonly gerarUuid?: () => string;
@@ -218,7 +233,14 @@ export function criarRotasApiRestPreCadastros(opcoes: OpcoesRotasApiRestPreCadas
           prep.revisao,
         );
         if (existente) {
-          if (existente.linha.deleted_at === null && existente.linha.hash === prep.hash) {
+          if (existente.linha.deleted_at !== null) {
+            const mensagemInativado =
+              existente.motivo === 'external_id'
+                ? 'Já existe pré-cadastro inativado com este external_id.'
+                : 'Já existe pré-cadastro inativado para este cliente_uuid e revisão.';
+            throw erroApiRest(409, 'CONFLITO', mensagemInativado);
+          }
+          if (existente.linha.hash === prep.hash) {
             return envelopeItemRest(paraPreCadastroRest(existente.linha), { status: 200 });
           }
           const mensagem =
@@ -437,5 +459,4 @@ export function criarRotasApiRestPreCadastros(opcoes: OpcoesRotasApiRestPreCadas
 }
 
 /** Rotas REST v1 oficiais de `/v1/pre-cadastros` plugadas pelo módulo `integracao-fdv`. */
-export const rotasApiRestPreCadastros: readonly RotaApiRest[] = criarRotasApiRestPreCadastros();
-export const rotasApiRest: readonly RotaApiRest[] = rotasApiRestPreCadastros;
+export const rotasApiRest: readonly RotaApiRest[] = criarRotasApiRestPreCadastros();

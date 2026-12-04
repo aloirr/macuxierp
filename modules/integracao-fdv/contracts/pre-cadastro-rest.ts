@@ -24,23 +24,39 @@ const Uuid = z.string().uuid();
 const InstanteUtc = z.string().datetime();
 const InstanteComFuso = z.string().datetime({ offset: true });
 const TextoOpcional = (max: number) => z.string().trim().max(max).nullish();
+const CodigoFdv = z.string().regex(/^[0-9]{5,200}$/);
 
 /** Status canônicos devolvidos pela API REST `/v1/pre-cadastros` (ADR 0027 §2.2). */
 export const STATUS_PRE_CADASTRO_REST = ['pendente', 'vinculado', 'recusado'] as const;
 export const StatusPreCadastroRest = z.enum(STATUS_PRE_CADASTRO_REST);
 export type StatusPreCadastroRest = z.infer<typeof StatusPreCadastroRest>;
 
+/** Sinônimos de aprovação/vínculo aceitos na API REST (filtro `?status=` e `PATCH`). */
+export const STATUS_APROVACAO_PRE_CADASTRO_REST = ['aprovado', 'vinculado', 'aceito'] as const;
+export type StatusAprovacaoPreCadastroRest = (typeof STATUS_APROVACAO_PRE_CADASTRO_REST)[number];
+
+/** Sinônimos de recusa/rejeição aceitos na API REST (filtro `?status=` e `PATCH`). */
+export const STATUS_RECUSA_PRE_CADASTRO_REST = ['recusado', 'rejeitado', 'rejeitado_erp'] as const;
+export type StatusRecusaPreCadastroRest = (typeof STATUS_RECUSA_PRE_CADASTRO_REST)[number];
+
+const STATUS_APROVACAO_SET: ReadonlySet<string> = new Set(STATUS_APROVACAO_PRE_CADASTRO_REST);
+const STATUS_RECUSA_SET: ReadonlySet<string> = new Set(STATUS_RECUSA_PRE_CADASTRO_REST);
+
+export function ehStatusAprovacaoPreCadastroRest(status: string): status is StatusAprovacaoPreCadastroRest {
+  return STATUS_APROVACAO_SET.has(status);
+}
+
+export function ehStatusRecusaPreCadastroRest(status: string): status is StatusRecusaPreCadastroRest {
+  return STATUS_RECUSA_SET.has(status);
+}
+
 /** Valores aceitos no filtro `?status=` de `GET /v1/pre-cadastros` (canônicos + sinônimos de domínio). */
 export const FILTROS_STATUS_PRE_CADASTRO_REST = [
   'pendente',
   'recebido',
   'reenviado',
-  'aprovado',
-  'vinculado',
-  'aceito',
-  'recusado',
-  'rejeitado',
-  'rejeitado_erp',
+  ...STATUS_APROVACAO_PRE_CADASTRO_REST,
+  ...STATUS_RECUSA_PRE_CADASTRO_REST,
 ] as const;
 export const FiltroStatusPreCadastroRest = z.enum(FILTROS_STATUS_PRE_CADASTRO_REST);
 export type FiltroStatusPreCadastroRest = z.infer<typeof FiltroStatusPreCadastroRest>;
@@ -73,7 +89,7 @@ export const CorpoCriarPreCadastroRest = z.object({
   longitude: z.number().finite().min(-180).max(180).nullish(),
   filial_external_id: TextoOpcional(200),
   vendedor_external_id: TextoOpcional(200),
-  codigo_fdv: z.string().regex(/^[0-9]{5,200}$/).nullish(),
+  codigo_fdv: CodigoFdv.nullish(),
   revisao: z.number().int().positive().optional(),
   recebido_em: InstanteComFuso.optional(),
 });
@@ -81,12 +97,8 @@ export type CorpoCriarPreCadastroRest = z.infer<typeof CorpoCriarPreCadastroRest
 
 /** Status aceitos no `PATCH /v1/pre-cadastros/:id` para registrar decisão/retorno. */
 export const STATUS_DECISAO_PRE_CADASTRO_REST = [
-  'aprovado',
-  'vinculado',
-  'aceito',
-  'recusado',
-  'rejeitado',
-  'rejeitado_erp',
+  ...STATUS_APROVACAO_PRE_CADASTRO_REST,
+  ...STATUS_RECUSA_PRE_CADASTRO_REST,
 ] as const;
 export const StatusDecisaoPreCadastroRest = z.enum(STATUS_DECISAO_PRE_CADASTRO_REST);
 export type StatusDecisaoPreCadastroRest = z.infer<typeof StatusDecisaoPreCadastroRest>;
@@ -100,7 +112,7 @@ export const CorpoAtualizarPreCadastroRest = z
     motivo_codigo: CodigoErroFdv.nullish(),
     erros: z.array(ErroCampoClienteFdv).min(1).max(ERROS_RECUSA_CLIENTE_MAX_FDV).nullish(),
     vendedor_external_id: TextoOpcional(200),
-    codigo_fdv: z.string().regex(/^[0-9]{5,200}$/).nullish(),
+    codigo_fdv: CodigoFdv.nullish(),
     external_id: z.string().trim().min(1).max(EXTERNAL_ID_PRE_CADASTRO_MAX).nullish(),
   })
   .superRefine((corpo, ctx) => {
@@ -118,7 +130,7 @@ export const CorpoAtualizarPreCadastroRest = z
       return;
     }
 
-    if (corpo.status === 'aprovado' || corpo.status === 'vinculado' || corpo.status === 'aceito') {
+    if (corpo.status !== undefined && ehStatusAprovacaoPreCadastroRest(corpo.status)) {
       if (!corpo.cliente_id) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -147,7 +159,7 @@ export const CorpoAtualizarPreCadastroRest = z
           message: 'Aprovação/vínculo não aceita lista de erros.',
         });
       }
-    } else if (corpo.status === 'recusado' || corpo.status === 'rejeitado' || corpo.status === 'rejeitado_erp') {
+    } else if (corpo.status !== undefined && ehStatusRecusaPreCadastroRest(corpo.status)) {
       if (!corpo.motivo) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -189,7 +201,7 @@ export const PreCadastroRest = z.object({
   situacao: SituacaoClienteRecebidoFdv,
   cliente_id: Uuid.nullable(),
   motivo: z.string().max(MAX_MOTIVO_RETORNO_CLIENTE_FDV).nullable(),
-  motivo_codigo: z.string().max(60).nullable(),
+  motivo_codigo: CodigoErroFdv.nullable(),
   erros: z.array(ErroCampoClienteFdv).max(ERROS_RECUSA_CLIENTE_MAX_FDV),
   recebido_em: InstanteUtc,
   decidido_em: InstanteUtc.nullable(),

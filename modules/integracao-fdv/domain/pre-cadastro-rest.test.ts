@@ -126,6 +126,28 @@ describe('domínio REST /v1/pre-cadastros (T-0168 Fase 3D)', () => {
       expect(rAlfa.cliente_uuid).toBe('550e8400-e29b-41d4-a716-446655440000');
       expect(rAlfa.documento_mascarado).toBe('12.ABC.345/****-**');
     }
+
+    // Reenvio (revisao > 1) com cliente_uuid sem external_id não deriva external_id para evitar colisão com a revisão 1
+    const cliUuid = '550e8400-e29b-41d4-a716-446655440099';
+    const rRev1 = prepararPreCadastroRest(
+      CorpoCriarPreCadastroRest.parse({ cliente_uuid: cliUuid, razao_social: 'Oficina Rev 1', documento: CNPJ_VALIDO }),
+      { tenantId: TENANT, agora: AGORA, gerarUuid: () => UUID_FIXO },
+    );
+    expect(rRev1.ok).toBe(true);
+    if (rRev1.ok) {
+      expect(rRev1.external_id).toBe(cliUuid);
+      expect(rRev1.revisao).toBe(1);
+    }
+    const rRev2 = prepararPreCadastroRest(
+      CorpoCriarPreCadastroRest.parse({ cliente_uuid: cliUuid, revisao: 2, razao_social: 'Oficina Rev 2', documento: CNPJ_VALIDO }),
+      { tenantId: TENANT, agora: AGORA, gerarUuid: () => UUID_FIXO },
+    );
+    expect(rRev2.ok).toBe(true);
+    if (rRev2.ok) {
+      expect(rRev2.external_id).toBeNull();
+      expect(rRev2.cliente_uuid).toBe(cliUuid);
+      expect(rRev2.revisao).toBe(2);
+    }
   });
 
   it('RN-CAD-01 / RN-CAD-02 / RN-CAD-03 / RN-INF-21: recusa documento, UF, CEP, IE e e-mail inválidos sem ecoar PII', () => {
@@ -226,6 +248,33 @@ describe('domínio REST /v1/pre-cadastros (T-0168 Fase 3D)', () => {
       motivo: 'Vendedor inativo',
       erros: [{ campo: 'geral', codigo: 'vendedor_fdv_inativo', mensagem: 'Vendedor inativo' }],
     });
+
+    // Recusa repetida com o mesmo motivo e os mesmos erros é idempotente (decidiu: false)
+    const planoRecusaIdem = planejarAtualizacaoPreCadastroRest(
+      linhaBase({
+        situacao: 'recusado',
+        motivo: 'Vendedor inativo',
+        erros: [{ campo: 'geral', codigo: 'vendedor_fdv_inativo', mensagem: 'Vendedor inativo' }],
+        decidido_em: AGORA,
+      }),
+      CorpoAtualizarPreCadastroRest.parse({ status: 'recusado', motivo: 'Vendedor inativo', motivo_codigo: 'vendedor_fdv_inativo' }),
+      AGORA,
+    );
+    expect(planoRecusaIdem).toMatchObject({ ok: true, decidiu: false, limparPayload: false });
+    expect(planoRecusaIdem.ok && planoRecusaIdem.situacao).toBeUndefined();
+
+    // Recusa com motivo diferente registra nova decisão (decidiu: true)
+    const planoRecusaAlterada = planejarAtualizacaoPreCadastroRest(
+      linhaBase({
+        situacao: 'recusado',
+        motivo: 'Vendedor inativo',
+        erros: [{ campo: 'geral', codigo: 'vendedor_fdv_inativo', mensagem: 'Vendedor inativo' }],
+        decidido_em: AGORA,
+      }),
+      CorpoAtualizarPreCadastroRest.parse({ status: 'recusado', motivo: 'Documento divergente' }),
+      AGORA,
+    );
+    expect(planoRecusaAlterada).toMatchObject({ ok: true, decidiu: true, situacao: 'recusado', motivo: 'Documento divergente' });
 
     // Inativado ou expurgado -> 409 CONFLITO
     expect(

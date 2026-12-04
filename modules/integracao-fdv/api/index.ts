@@ -14,6 +14,5 @@ export {
 export {
   criarRotasApiRestPreCadastros,
   rotasApiRest,
-  rotasApiRestPreCadastros,
   type OpcoesRotasApiRestPreCadastros,
 } from './rest-pre-cadastros';

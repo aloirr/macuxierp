@@ -229,13 +229,23 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     tenantA = await criarTenant(efemero.admin, 'pre-rest-a', ['core', 'cadastros', 'integracao-fdv']);
     tenantB = await criarTenant(efemero.admin, 'pre-rest-b', ['core', 'cadastros', 'integracao-fdv']);
     tenantSemCadastros = await criarTenant(efemero.admin, 'pre-rest-sem-cad', ['core', 'integracao-fdv']);
+
+    // PENDÊNCIA com banco-dados (migração de follow-up da Fase 3D): 0057 deu INSERT/UPDATE apenas a macuxierp_worker.
+    // Para escrita via API REST (/v1/pre-cadastros), macuxierp_app precisa de INSERT + UPDATE nas colunas abaixo
+    // (mantendo `payload` fora do SELECT e `payload_expurgado_em` exclusivo das funções SECURITY DEFINER de expurgo).
+    await adm(`GRANT INSERT ON integracao_fdv.cliente_recebido TO macuxierp_app`);
+    await adm(
+      `GRANT UPDATE (tentativas_fdv, situacao, motivo, erros, cliente_id, decidido_em, ultima_recusa_em,
+                     payload, vendedor_external_id, codigo_fdv, external_id, deleted_at)
+          ON integracao_fdv.cliente_recebido TO macuxierp_app`,
+    );
   }, TEMPO_PREPARO_MS);
 
   afterAll(async () => {
     await efemero?.remover();
   });
 
-  it('0122 + LGPD: GET /v1/pre-cadastros e GET /:id funcionam em macuxierp_app sem grants extras e sem ler payload', async () => {
+  it('0122 + LGPD: GET /v1/pre-cadastros e GET /:id funcionam em macuxierp_app sem ler payload e usam cliente_recebido_delta_idx', async () => {
     const idSeed = U();
     const uuidSeed = U();
     const ts = new Date('2026-12-04T10:00:00.000Z');
@@ -270,22 +280,16 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     expect(porExt.status).toBe(200);
     expect(porExt.corpo.id).toBe(idSeed);
 
-    // Confirma presença do índice delta da 0122 em integracao_fdv.cliente_recebido
+    // Confirma presença do índice delta da 0122 e que `payload` segue fora do SELECT de `macuxierp_app` (LGPD)
     const idx = await adm(
       `SELECT indexname FROM pg_indexes
         WHERE schemaname = 'integracao_fdv' AND tablename = 'cliente_recebido' AND indexname = 'cliente_recebido_delta_idx'`,
     );
     expect(idx).toHaveLength(1);
-
-    // PENDÊNCIA com banco-dados (migração de follow-up da Fase 3D): 0057 deu INSERT/UPDATE apenas a macuxierp_worker.
-    // Para escrita via API REST (/v1/pre-cadastros), macuxierp_app precisa de INSERT + UPDATE nas colunas abaixo
-    // (mantendo `payload` fora do SELECT e `payload_expurgado_em` exclusivo das funções SECURITY DEFINER de expurgo).
-    await adm(`GRANT INSERT ON integracao_fdv.cliente_recebido TO macuxierp_app`);
-    await adm(
-      `GRANT UPDATE (tentativas_fdv, situacao, motivo, erros, cliente_id, decidido_em, ultima_recusa_em,
-                     payload, vendedor_external_id, codigo_fdv, external_id, deleted_at)
-          ON integracao_fdv.cliente_recebido TO macuxierp_app`,
+    const [permPayload] = await adm(
+      `SELECT has_column_privilege('macuxierp_app', 'integracao_fdv.cliente_recebido', 'payload', 'SELECT') AS pode_ler`,
     );
+    expect(permPayload?.pode_ler).toBe(false);
   });
 
   it('RN-INF-16 / RN-INF-19: aplica EMPRESA_INATIVA, MODULO_INATIVO e ESCOPO_INSUFICIENTE', async () => {
@@ -551,6 +555,52 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
       motivo_codigo: 'vendedor_fdv_inativo',
     });
 
+    // Repetir PATCH com a mesma recusa é idempotente e não publica evento duplicado
+    const pRecusaRep = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${c2.corpo.id}`, {
+      corpo: {
+        status: 'recusado',
+        motivo: 'Vendedor inativo no ERP.',
+        erros: [{ campo: 'vendedor_external_id', codigo: 'vendedor_fdv_inativo', mensagem: 'Vendedor inativo no ERP.' }],
+      },
+      agora: new Date('2026-12-04T12:46:00.000Z'),
+    });
+    expect(pRecusaRep.status).toBe(200);
+    expect(pRecusaRep.corpo.decidido_em).toBe('2026-12-04T12:45:00.000Z');
+    const eventosRecAposRep = await adm(
+      "SELECT id FROM plataforma.evento WHERE tenant_id = $1 AND agregado_id = $2 AND nome = 'cadastros.pre_cadastro.decidido@1'",
+      [tenantA, c2.corpo.id],
+    );
+    expect(eventosRecAposRep).toHaveLength(1);
+
+    // Reenvio (revisao > 1) após recusa sem external_id não colide na UNIQUE de external_id e entra como 'reenviado'
+    const uuidReenvio = U();
+    const rRev1 = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r1' },
+      corpo: { cliente_uuid: uuidReenvio, razao_social: 'Cliente Reenvio R1', documento: CNPJ_VALIDO },
+    });
+    expect(rRev1.status).toBe(201);
+    expect(rRev1.corpo).toMatchObject({ external_id: uuidReenvio, cliente_uuid: uuidReenvio, revisao: 1, situacao: 'recebido' });
+
+    const rRev1Rec = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${rRev1.corpo.id}`, {
+      corpo: { status: 'recusado', motivo: 'Ajustar endereço.' },
+    });
+    expect(rRev1Rec.status).toBe(200);
+
+    const corpoRev2 = { cliente_uuid: uuidReenvio, revisao: 2, razao_social: 'Cliente Reenvio R2', documento: CNPJ_VALIDO };
+    const rRev2 = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r2' },
+      corpo: corpoRev2,
+    });
+    expect(rRev2.status).toBe(201);
+    expect(rRev2.corpo).toMatchObject({ external_id: null, cliente_uuid: uuidReenvio, revisao: 2, situacao: 'reenviado', status: 'pendente' });
+
+    const rRev2Natural = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r2-dup' },
+      corpo: corpoRev2,
+    });
+    expect(rRev2Natural.status).toBe(200);
+    expect(rRev2Natural.corpo.id).toBe(rRev2.corpo.id);
+
     // PATCH em registro inexistente ou de outro tenant -> 404 NAO_ENCONTRADO
     expect((await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${U()}`, { corpo: { vendedor_external_id: 'V-1' } })).status).toBe(404);
     expect((await chamarRest(tenantB, 'PATCH', `/pre-cadastros/${c2.corpo.id}`, { corpo: { vendedor_external_id: 'V-1' } })).status).toBe(404);
@@ -608,6 +658,15 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     );
     expect(linhasNoBanco).toHaveLength(5);
     expect(linhasNoBanco.filter((l) => l.inativo)).toHaveLength(2);
+
+    // POST sobre external_id inativado devolve 409 CONFLITO explícito informando que está inativado
+    const postInativado = await chamarRest(tenantB, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'delta-b-post-inativado' },
+      corpo: { external_id: 'DELTA-B-4', razao_social: 'Oficina Delta 4', documento: CNPJ_VALIDO },
+    });
+    expect(postInativado.status).toBe(409);
+    expect(postInativado.corpo.codigo).toBe('CONFLITO');
+    expect(String(postInativado.corpo.mensagem).toLowerCase()).toContain('inativado');
 
     // PATCH em item inativado -> 409 CONFLITO; DELETE de outro tenant -> 404
     expect((await chamarRest(tenantB, 'PATCH', `/pre-cadastros/${idsCriados[3]}`, { corpo: { vendedor_external_id: 'V-X' } })).status).toBe(409);

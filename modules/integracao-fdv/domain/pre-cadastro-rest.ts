@@ -7,7 +7,7 @@
 import {
   cnpjValido,
   cpfValido,
-  DocumentoMascaradoFdv,
+  ERROS_RECUSA_CLIENTE_MAX_FDV,
   ieComDvValido,
   mascararDocumentoFdv,
   MAX_MOTIVO_RETORNO_CLIENTE_FDV,
@@ -18,15 +18,17 @@ import {
   type ErroCampoClienteFdv,
   type SituacaoClienteRecebidoFdv,
 } from '@macuxierp/platform-sdk';
-import type {
-  CorpoAtualizarPreCadastroRest,
-  CorpoCriarPreCadastroRest,
-  FiltroStatusPreCadastroRest,
-  PreCadastroRest,
-  StatusPreCadastroRest,
+import {
+  ehStatusAprovacaoPreCadastroRest,
+  ehStatusRecusaPreCadastroRest,
+  type CorpoAtualizarPreCadastroRest,
+  type CorpoCriarPreCadastroRest,
+  type FiltroStatusPreCadastroRest,
+  type PreCadastroRest,
+  type StatusPreCadastroRest,
 } from '../contracts';
 import { jsonCanonico, sha256HexTexto, uuidV5 } from './canonico';
-import { TEXTO_LINHA_EXPURGADA } from './pre-cadastro-cliente';
+import { sanitizarCamposLgpdPreCadastro, sanitizarErrosPreCadastro } from './pre-cadastro-cliente';
 
 const UFS_SET = new Set<string>(UFS);
 const PADRAO_EMAIL_SIMPLES = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -63,22 +65,10 @@ export function statusRestDaSituacao(situacao: SituacaoClienteRecebidoFdv): Stat
 
 /** Converte o filtro `?status=` da query REST para os valores de `situacao` da tabela `cliente_recebido`. */
 export function situacoesDoFiltroStatus(filtro: FiltroStatusPreCadastroRest): readonly SituacaoClienteRecebidoFdv[] {
-  switch (filtro) {
-    case 'pendente':
-      return ['recebido', 'reenviado'];
-    case 'recebido':
-      return ['recebido'];
-    case 'reenviado':
-      return ['reenviado'];
-    case 'aprovado':
-    case 'vinculado':
-    case 'aceito':
-      return ['aceito'];
-    case 'recusado':
-    case 'rejeitado':
-    case 'rejeitado_erp':
-      return ['recusado'];
-  }
+  if (ehStatusAprovacaoPreCadastroRest(filtro)) return ['aceito'];
+  if (ehStatusRecusaPreCadastroRest(filtro)) return ['recusado'];
+  if (filtro === 'pendente') return ['recebido', 'reenviado'];
+  return [filtro];
 }
 
 function textoLimpo(v: string | null | undefined): string | null {
@@ -187,9 +177,12 @@ export function prepararPreCadastroRest(
     };
   }
 
+  const revisao = entrada.revisao ?? 1;
   const externalIdInformado = textoLimpo(entrada.external_id);
   const clienteUuidInformado = entrada.cliente_uuid ? entrada.cliente_uuid.toLowerCase() : null;
-  const externalId = externalIdInformado ?? clienteUuidInformado;
+  // Em reenvios (`revisao > 1`) sem `external_id` explícito, não reaproveita `cliente_uuid` como
+  // `external_id` para evitar colisão na UNIQUE parcial `(tenant_id, external_id)` com a revisão 1.
+  const externalId = externalIdInformado ?? (revisao === 1 ? clienteUuidInformado : null);
   const clienteUuid =
     clienteUuidInformado
     ?? (externalIdInformado && PADRAO_UUID.test(externalIdInformado)
@@ -198,7 +191,6 @@ export function prepararPreCadastroRest(
         ? uuidV5(`${contexto.tenantId}:pre-cadastro:${externalIdInformado}`)
         : contexto.gerarUuid().toLowerCase());
 
-  const revisao = entrada.revisao ?? 1;
   const razaoSocial = entrada.razao_social.trim();
   const codigoFdv = textoLimpo(entrada.codigo_fdv);
   const vendedorExternalId = textoLimpo(entrada.vendedor_external_id);
@@ -272,10 +264,11 @@ export interface PlanoAtualizacaoPreCadastroRest {
  * - Bloqueia alteração em registro inativado (`deleted_at IS NOT NULL`) ou expurgado (`RN-INF-06`);
  * - Bloqueia regressão de `aceito` para `recusado` ou troca de `cliente_id` já vinculado (`409 CONFLITO`);
  * - Aprovação (`aprovado` | `vinculado` | `aceito`) zera `payload` (LGPD / CHECK `cliente_recebido_payload`);
- * - Recusa (`recusado` | `rejeitado` | `rejeitado_erp`) exige motivo e preserva `payload` para retenção de 180 dias.
+ * - Recusa (`recusado` | `rejeitado` | `rejeitado_erp`) exige motivo, preserva `payload` para retenção de 180 dias
+ *   e é idempotente (`decidiu: false`) quando repetida com o mesmo motivo e os mesmos erros.
  */
 export function planejarAtualizacaoPreCadastroRest(
-  atual: Pick<LinhaPreCadastroRest, 'situacao' | 'cliente_id' | 'deleted_at' | 'payload_expurgado_em'>,
+  atual: Pick<LinhaPreCadastroRest, 'situacao' | 'cliente_id' | 'motivo' | 'erros' | 'deleted_at' | 'payload_expurgado_em'>,
   entrada: CorpoAtualizarPreCadastroRest,
   agora: Date,
 ): PlanoAtualizacaoPreCadastroRest | ErroDominioPreCadastroRest {
@@ -315,8 +308,7 @@ export function planejarAtualizacaoPreCadastroRest(
     return { ok: true, decidiu: false, limparPayload: false, ...metadados };
   }
 
-  const ehAprovacao = entrada.status === 'aprovado' || entrada.status === 'vinculado' || entrada.status === 'aceito';
-  if (ehAprovacao) {
+  if (ehStatusAprovacaoPreCadastroRest(entrada.status)) {
     const clienteId = entrada.cliente_id!.toLowerCase();
     if (atual.situacao === 'aceito') {
       if (atual.cliente_id && atual.cliente_id.toLowerCase() !== clienteId) {
@@ -356,13 +348,29 @@ export function planejarAtualizacaoPreCadastroRest(
   const motivo = entrada.motivo!.trim().slice(0, MAX_MOTIVO_RETORNO_CLIENTE_FDV);
   let erros: ErroCampoClienteFdv[] | null = null;
   if (entrada.erros && entrada.erros.length > 0) {
-    erros = entrada.erros.slice(0, 50).map((e) => ({
+    erros = entrada.erros.slice(0, ERROS_RECUSA_CLIENTE_MAX_FDV).map((e) => ({
       campo: e.campo.trim(),
       codigo: e.codigo,
       mensagem: e.mensagem.trim(),
     }));
   } else if (entrada.motivo_codigo) {
     erros = [{ campo: 'geral', codigo: entrada.motivo_codigo, mensagem: motivo }];
+  }
+
+  if (atual.situacao === 'recusado' && atual.motivo === motivo) {
+    const errosAtuais = sanitizarErrosPreCadastro(atual.erros);
+    const errosNovos = erros ?? [];
+    const mesmosErros =
+      errosAtuais.length === errosNovos.length
+      && errosAtuais.every(
+        (e, i) =>
+          e.campo === errosNovos[i]!.campo
+          && e.codigo === errosNovos[i]!.codigo
+          && e.mensagem === errosNovos[i]!.mensagem,
+      );
+    if (mesmosErros) {
+      return { ok: true, decidiu: false, limparPayload: false, ...metadados };
+    }
   }
 
   return {
@@ -385,16 +393,7 @@ export function planejarAtualizacaoPreCadastroRest(
  * devolve `razao_social = '—'` e `documento_mascarado = null`.
  */
 export function paraPreCadastroRest(l: LinhaPreCadastroRest): PreCadastroRest {
-  const expurgado = l.payload_expurgado_em !== null;
-  const errosBrutos = Array.isArray(l.erros) ? (l.erros as ErroCampoClienteFdv[]) : [];
-  const erros: ErroCampoClienteFdv[] = errosBrutos
-    .filter((e) => e && typeof e.campo === 'string' && typeof e.codigo === 'string' && typeof e.mensagem === 'string')
-    .slice(0, 50)
-    .map((e) => ({ campo: e.campo, codigo: e.codigo, mensagem: e.mensagem }));
-  const documento =
-    !expurgado && l.documento_mascarado !== null && DocumentoMascaradoFdv.safeParse(l.documento_mascarado).success
-      ? l.documento_mascarado
-      : null;
+  const lgpd = sanitizarCamposLgpdPreCadastro(l);
 
   return {
     id: l.id,
@@ -403,18 +402,18 @@ export function paraPreCadastroRest(l: LinhaPreCadastroRest): PreCadastroRest {
     ativo: l.deleted_at === null,
     revisao: l.revisao,
     codigo_fdv: l.codigo_fdv ?? null,
-    razao_social: expurgado || !l.razao_social ? TEXTO_LINHA_EXPURGADA : l.razao_social,
-    documento_mascarado: documento,
+    razao_social: lgpd.razao_social,
+    documento_mascarado: lgpd.documento_mascarado,
     vendedor_external_id: l.vendedor_external_id ?? null,
     status: statusRestDaSituacao(l.situacao),
     situacao: l.situacao,
     cliente_id: l.cliente_id ?? null,
     motivo: l.motivo ?? null,
-    motivo_codigo: erros[0]?.codigo ?? null,
-    erros,
+    motivo_codigo: lgpd.erros[0]?.codigo ?? null,
+    erros: lgpd.erros,
     recebido_em: isoUtc(l.recebido_em),
     decidido_em: l.decidido_em ? isoUtc(l.decidido_em) : null,
-    expurgado,
+    expurgado: lgpd.expurgado,
     created_at: isoUtc(l.created_at),
     updated_at: isoUtc(l.updated_at),
     deleted_at: l.deleted_at ? isoUtc(l.deleted_at) : null,
