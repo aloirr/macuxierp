@@ -13,6 +13,7 @@ import {
 } from '../contracts';
 import { validarLinhaFilialFaturamento, validarPadraoDoTenant, type Violacao } from '../domain';
 import { eventoFilial, eventoTabelaPreco, publicarPronto } from './eventos';
+import { exigirVagaFilialEmissora } from './licenca-filial';
 import type { Dependencias, Repositorios } from './portas';
 import { exigir } from './util';
 
@@ -120,6 +121,9 @@ export function rotasParametros(deps: Dependencias): RotaModulo[] {
       });
       if (v.length === 0 && vistos.size !== ativas.length) v.push({ rn: 'REF', campo: 'filiais', mensagem: 'A tabela traz uma linha para cada filial ativa: recarregue a página' });
       exigir(v);
+      const novas = novos.filiais.filter((l) => l.emissora && !porId.get(l.filial_id)?.emissora).length;
+      const desmarcadas = novos.filiais.filter((l) => !l.emissora && porId.get(l.filial_id)?.emissora).length;
+      if (novas - desmarcadas > 0) await exigirVagaFilialEmissora(R(c), novas - desmarcadas);
     },
     async gravar(c, _mudados, novos) {
       const r = R(c);

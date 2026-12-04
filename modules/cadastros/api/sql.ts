@@ -3,7 +3,7 @@
  * por isso nenhum SQL repete `tenant_id` no WHERE, e o INSERT usa `plataforma.tenant_atual()`. Exclusão = `deleted_at`
  * (RN-CAD-08). bigint volta como `float8` (centavos e quantidade × 10^4 cabem em 2^53).
  */
-import { erros, paginar, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
+import { erros, paginar, type Pagina, type SituacaoLicencasTenant, type Transacao } from '@macuxierp/platform-sdk';
 import type {
   CondicaoPagamento, CondicaoPagamentoDados, Cliente, ClienteDados, Contato, ContatoItem, EnderecoCliente, EstoqueConsulta, SaldoEstoqueItem, EnderecoClienteItem, Filial, FilialDados, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto, SaldoEstoque, TabelaPreco,
   ProdutoDados, UnidadeDados, UnidadeItem, CatalogoNo,
@@ -637,6 +637,13 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     carga: cargaSql(tx),
     substituicao: substituicaoSql(tx),
     chaves: chavesSql(tx),
+    async situacaoLicencas(): Promise<SituacaoLicencasTenant | null> {
+      const linhas = await executar<SituacaoLicencasTenant>(
+        tx,
+        'SELECT teste_vencido, usuarios_contratados, usuarios_em_uso, filiais_emissoras_contratadas, filiais_emissoras_em_uso FROM plataforma.licencas_do_tenant()',
+      );
+      return linhas[0] ?? null;
+    },
   };
 }
 
