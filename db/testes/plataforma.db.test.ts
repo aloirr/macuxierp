@@ -236,6 +236,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — plataforma (T-0003, lote 1)
       { c: 'core.empresa.cnpj', d: 'cnpj' },
       { c: 'sefaz_simulador.inutilizacao.cnpj', d: 'cnpj' },
       { c: 'sefaz_simulador.nota.cnpj', d: 'cnpj' },
+      // T-0168 (0123): hash SHA-256 do token de confirmação de inativação acima de 30% (RN-INF-22).
+      { c: 'cadastros.entrada_lote.confirmacao_token_hash', d: 'sha256_hex' },
       // T-0057 (0071): o hash do corpo do lote da entrada do FDV (idempotência).
       { c: 'cadastros.entrada_lote.hash_corpo', d: 'sha256_hex' },
       { c: 'cadastros.tabela_oficial_versao.sha256', d: 'sha256_hex' },
