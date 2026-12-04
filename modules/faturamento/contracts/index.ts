@@ -582,7 +582,7 @@ export type ParametrosFiscalFaturamento = z.infer<typeof ParametrosFiscalFaturam
 // ---- API REST Central `/v1/titulos` e `/v1/notas-fiscais` (T-0168 Fase 3B, ADR 0027 §§2–4, RN-INF-18/19/20/24) ----
 
 /** Limite de `external_id` na tabela `faturamento.titulo` e `faturamento.titulo_baixa` (CHECK da migração 0013). */
-export const LIMITE_EXTERNAL_ID_FATURAMENTO = 64;
+const LIMITE_EXTERNAL_ID_FATURAMENTO = 64;
 
 const ExternalIdFaturamento = z.string().trim().min(1).max(LIMITE_EXTERNAL_ID_FATURAMENTO);
 

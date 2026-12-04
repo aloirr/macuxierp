@@ -7,7 +7,7 @@ import { erros, type Transacao } from '@macuxierp/platform-sdk';
 import { TituloBaixadoPayload, TituloGeradoPayload, type BaixarTituloEntrada, type BaixaTituloResumo, type TituloResumo } from '../contracts';
 import { baixar, cancelarTitulosDaNota, contaComoReal, dataCivilManaus, ErroViolacao, estornarBaixa, gerarParcelas, payloadTituloBaixado, payloadTituloGerado, prazosDaNota, violacao, type ConteudoNota, type NotaParaTitulos } from '../domain';
 import type { NotaRegistro, RepositorioNotas, RepositorioTitulos } from './portas';
-import { erroDeViolacoes } from './util';
+import { comoErroDaApi, erroDeViolacoes } from './util';
 
 export const EVENTO_TITULO_GERADO = 'faturamento.titulo.gerado@1' as const;
 export const EVENTO_TITULO_BAIXADO = 'faturamento.titulo.baixado@1' as const;
@@ -26,16 +26,6 @@ export type LogFaturamento = (e: { evento: string; tenant_id?: string; nota_id?:
  */
 export const contaComoRealDaNota = (conteudo: Pick<ConteudoNota, 'conta_como_real'> | null, nota: Pick<NotaRegistro, 'ambiente'>): boolean =>
   contaComoReal(nota.ambiente, conteudo?.conta_como_real === true);
-
-/** Trata a violação do domain como 422 da API (um lugar só). */
-function comoErroDaApi<T>(fn: () => T): T {
-  try {
-    return fn();
-  } catch (x) {
-    if (x instanceof ErroViolacao) throw erroDeViolacoes(x.violacoes);
-    throw x;
-  }
-}
 
 const paraDomain = (n: NotaRegistro, status = n.status): NotaParaTitulos => ({
   id: n.id, pedido_id: n.pedido_id, cliente_id: n.cliente_id, ambiente: n.ambiente, numero: n.numero, serie: n.serie, total_centavos: n.total_centavos, emissao: new Date(n.emitida_em), status,

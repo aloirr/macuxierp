@@ -6,7 +6,6 @@
 import type {
   Ambiente,
   CriarTituloRestEntrada,
-  FiltroAmbienteNotaRest,
   StatusNota,
   StatusTitulo,
   TipoEmissao,
@@ -41,7 +40,7 @@ export interface DadosCriacaoTituloValidados {
  * Valida criação de título via API REST (`POST /v1/titulos`):
  * - RN-FAT-03: título só pode nascer de nota autorizada (XML guardado);
  * - RN-FAT-06: `1 <= parcela <= total_parcelas <= 999`, `valor_cents > 0`, coerência com filial/cliente/ambiente da nota;
- * - RN-FAT-04: `conta_como_real` só pode ser `true` em homologação.
+ * - RN-FAT-04: `conta_como_real` deve coincidir com o da nota fiscal e é sempre derivado de `contaComoReal(nota.ambiente, nota.conta_como_real)`.
  */
 export function validarCriacaoTituloRest(
   nota: NotaBaseTituloRest,
@@ -67,18 +66,22 @@ export function validarCriacaoTituloRest(
   if (entrada.ambiente !== undefined && entrada.ambiente !== nota.ambiente) {
     violacoes.push(violacao('RN-FAT-06', 'ambiente', 'O ambiente do título deve coincidir com o ambiente da nota fiscal.'));
   }
-  if (entrada.conta_como_real === true && nota.ambiente !== 'homologacao') {
-    violacoes.push(violacao('RN-FAT-04', 'conta_como_real', 'conta_como_real só é permitido para notas em homologação.'));
+  const comoReal = contaComoReal(nota.ambiente, nota.conta_como_real);
+  if (entrada.conta_como_real !== undefined && entrada.conta_como_real !== comoReal) {
+    violacoes.push(
+      violacao(
+        'RN-FAT-04',
+        'conta_como_real',
+        nota.ambiente !== 'homologacao' && entrada.conta_como_real === true
+          ? 'conta_como_real só é permitido para notas em homologação.'
+          : 'conta_como_real do título deve coincidir com o da nota fiscal.',
+      ),
+    );
   }
 
   if (violacoes.length > 0) {
     throw new ErroViolacao(violacoes);
   }
-
-  const comoReal =
-    entrada.conta_como_real !== undefined
-      ? contaComoReal(nota.ambiente, entrada.conta_como_real)
-      : contaComoReal(nota.ambiente, nota.conta_como_real);
 
   return {
     nota_id: nota.id,
@@ -97,6 +100,10 @@ export function validarCriacaoTituloRest(
 export interface TituloParaUpsertRest {
   readonly id: string;
   readonly nota_id: string;
+  readonly cliente_id: string;
+  readonly filial_id: string;
+  readonly ambiente: Ambiente;
+  readonly conta_como_real: boolean;
   readonly parcela: number;
   readonly total_parcelas: number;
   readonly valor_cents: number;
@@ -109,15 +116,39 @@ export type ResultadoUpsertTituloRest =
   | { readonly ok: false; readonly motivo: 'campos_imutaveis_divergentes'; readonly campo: string };
 
 /**
- * RN-FAT-06: no upsert idempotente de `POST /v1/titulos` por `external_id`, nota, parcela, total de parcelas e valor
- * são imutáveis; apenas o vencimento pode ser atualizado enquanto o título estiver `aberto`.
+ * RN-FAT-06: no upsert idempotente de `POST /v1/titulos` por `external_id`, nota, cliente, filial, ambiente,
+ * `conta_como_real`, parcela, total de parcelas e valor são imutáveis; apenas o vencimento pode ser atualizado
+ * enquanto o título estiver `aberto`.
  */
 export function avaliarUpsertTituloExistente(
   existente: TituloParaUpsertRest,
-  entrada: Pick<CriarTituloRestEntrada, 'nota_id' | 'parcela' | 'total_parcelas' | 'valor_cents' | 'vencimento'>,
+  entrada: Pick<
+    CriarTituloRestEntrada,
+    | 'nota_id'
+    | 'cliente_id'
+    | 'filial_id'
+    | 'ambiente'
+    | 'conta_como_real'
+    | 'parcela'
+    | 'total_parcelas'
+    | 'valor_cents'
+    | 'vencimento'
+  >,
 ): ResultadoUpsertTituloRest {
   if (existente.nota_id !== entrada.nota_id) {
     return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'nota_id' };
+  }
+  if (entrada.cliente_id !== undefined && existente.cliente_id !== entrada.cliente_id) {
+    return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'cliente_id' };
+  }
+  if (entrada.filial_id !== undefined && existente.filial_id !== entrada.filial_id) {
+    return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'filial_id' };
+  }
+  if (entrada.ambiente !== undefined && existente.ambiente !== entrada.ambiente) {
+    return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'ambiente' };
+  }
+  if (entrada.conta_como_real !== undefined && existente.conta_como_real !== entrada.conta_como_real) {
+    return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'conta_como_real' };
   }
   if (existente.parcela !== entrada.parcela) {
     return { ok: false, motivo: 'campos_imutaveis_divergentes', campo: 'parcela' };
@@ -175,7 +206,8 @@ export function validarCancelamentoTitulo(titulo: {
 }
 
 /**
- * RN-FAT-06 / RN-INF-20: resolve data civil (Manaus) e instante UTC da baixa externa, bloqueando data futura.
+ * RN-FAT-06 / RN-INF-20: resolve data civil (Manaus) e instante UTC da baixa externa, bloqueando data futura
+ * e divergência entre `pago_em` e `data_baixa` quando ambos forem informados.
  */
 export function resolverInstanteBaixaRest(
   entrada: { readonly pago_em?: string | undefined; readonly data_baixa?: string | undefined },
@@ -185,6 +217,11 @@ export function resolverInstanteBaixaRest(
   if (entrada.pago_em) {
     const dt = new Date(entrada.pago_em);
     const civil = dataCivilManaus(dt);
+    if (entrada.data_baixa && entrada.data_baixa !== civil) {
+      throw new ErroViolacao([
+        violacao('RN-FAT-06', 'data_baixa', 'data_baixa deve coincidir com a data civil (Manaus) de pago_em.'),
+      ]);
+    }
     if (civil > hojeManaus) {
       throw new ErroViolacao([violacao('RN-FAT-06', 'pago_em', 'A data da baixa não pode ser futura.')]);
     }
@@ -211,20 +248,6 @@ export function dataExclusaoLogicaTitulo(titulo: {
 }): string | null {
   if (titulo.deleted_at !== null) return titulo.deleted_at;
   return titulo.status === 'cancelado' ? titulo.updated_at : null;
-}
-
-/**
- * RN-INF-19 / RN-FAT-04: notas de homologação sem `conta_como_real = true` ficam fora da listagem padrão
- * (`producao_e_simuladas_reais`).
- */
-export function notaVisivelNoFiltroAmbiente(
-  nota: { readonly ambiente: Ambiente; readonly conta_como_real: boolean },
-  filtro: FiltroAmbienteNotaRest,
-): boolean {
-  if (filtro === 'todos') return true;
-  if (filtro === 'producao') return nota.ambiente === 'producao';
-  if (filtro === 'homologacao') return nota.ambiente === 'homologacao';
-  return nota.ambiente === 'producao' || (nota.ambiente === 'homologacao' && nota.conta_como_real === true);
 }
 
 /** RN-FAT-03 / RN-INF-19: download de XML autorizado só após guarda definitiva confirmada. */

@@ -16,7 +16,6 @@ import {
   envelopeExclusaoLogicaRest,
   envelopeItemRest,
   envelopeListaDeltaRest,
-  ErroApi,
   erroApiRest,
   erros,
   exigirIdentificadorRest,
@@ -35,26 +34,25 @@ import {
   TituloBaixadoPayload,
   TituloGeradoPayload,
   type BaixaTituloRest,
+  type NotaFiscalRestDetalhe,
+  type TituloRestDetalhe,
   type TituloRestItem,
 } from '../contracts';
 import {
   avaliarUpsertTituloExistente,
   baixar,
-  ErroViolacao,
-  montarDanfe,
   payloadTituloBaixado,
   payloadTituloGerado,
   resolverInstanteBaixaRest,
   validarAlteracaoVencimentoTitulo,
   validarCancelamentoTitulo,
   validarCriacaoTituloRest,
-  validarLeituraDanfeNotaRest,
   validarLeituraXmlNotaRest,
   type NotaParaTitulos,
   type Titulo,
 } from '../domain';
-import { lerAssinaturaDaMarca, MENSAGEM_ATIVO_AUSENTE, type ResultadoAtivosDanfe } from './ativos-marca';
-import { renderizarDanfe } from './danfe-pdf';
+import type { ResultadoAtivosDanfe } from './ativos-marca';
+import { gerarRespostaDanfeNota } from './danfe-fluxo';
 import type { PortaDanfe } from './portas';
 import { traduzirErroBanco } from './sql';
 import {
@@ -63,7 +61,7 @@ import {
   type RepositorioApiRestFaturamento,
 } from './sql-api-rest';
 import { EVENTO_TITULO_BAIXADO, EVENTO_TITULO_GERADO } from './titulos';
-import { erroDeViolacoes } from './util';
+import { comoErroDaApi } from './util';
 
 export interface DepsApiRestFaturamento {
   readonly repo?: RepositorioApiRestFaturamento;
@@ -71,14 +69,14 @@ export interface DepsApiRestFaturamento {
   readonly ativosDanfe?: ResultadoAtivosDanfe;
 }
 
-function comoErroDaApi<T>(fn: () => T): T {
-  try {
-    return fn();
-  } catch (e) {
-    if (e instanceof ErroViolacao) throw erroDeViolacoes(e.violacoes);
-    throw e;
-  }
-}
+type BaixaControladaPreparada =
+  | { readonly repetida: true; readonly baixa: BaixaTituloRest }
+  | {
+      readonly repetida: false;
+      readonly entrada: BaixaTituloRestEntrada;
+      readonly dataCivil: string;
+      readonly baixadoEm: Date;
+    };
 
 function traduzirErroBancoRest(e: unknown): never {
   const codigoPg = (e as { code?: unknown } | null)?.code;
@@ -120,7 +118,7 @@ function notaParaEventoTitulo(nota: NotaParaTituloRest): NotaParaTitulos | null 
 /**
  * Rota bloqueada com `405 METODO_NAO_PERMITIDO` + `Allow` (ADR 0027 §3.1 e `RN-INF-19`).
  * No `montarApiRest`, o middleware já intercepta pela matriz fechada e anexa `Allow`; o `executar` mantém a mesma
- * trava em profundidade caso a rota seja chamada diretamente.
+ * trava em profundidade caso a rota seja chamada diretamente ou o recurso permita a ação em outros métodos.
  */
 function rotaMetodoBloqueado(
   metodo: MetodoHttp,
@@ -128,8 +126,9 @@ function rotaMetodoBloqueado(
   recurso: RecursoApiRest,
   acao: AcaoEscopoRest,
   mensagem: string,
+  allowExplicito?: string,
 ): RotaApiRest {
-  const allow = allowParaRecursoRest(recurso, caminho.endsWith('/:id'));
+  const allow = allowExplicito ?? allowParaRecursoRest(recurso, caminho.endsWith('/:id'));
   return definirRotaApiRest({
     metodo,
     caminho,
@@ -147,16 +146,19 @@ const MSG_NOTA_SOMENTE_LEITURA =
   'Notas fiscais são estritamente somente leitura na API REST (RN-INF-19 / Regra 7).';
 const MSG_TITULO_LOTE_BLOQUEADO =
   'Operações em lote não são permitidas para títulos na API REST (ADR 0027 §3.1).';
+const MSG_TITULO_PUT_BLOQUEADO =
+  'Substituição total (PUT) não é permitida para títulos na API REST; utilize PATCH (ADR 0027 §3.1).';
+const METODOS_ESCRITA_BLOQUEADOS: readonly MetodoHttp[] = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
 /** Constrói todas as rotas REST v1 do módulo faturamento (`/v1/titulos` e `/v1/notas-fiscais`). */
 export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly RotaApiRest[] {
   const repo = deps.repo ?? repositorioApiRestFaturamentoSql;
 
-  async function registrarBaixaControlada(
+  async function prepararBaixaControlada(
     c: ContextoApiRest,
     titulo: TituloRestItem,
     entrada: BaixaTituloRestEntrada,
-  ): Promise<{ baixa: BaixaTituloRest; titulo: TituloRestItem; repetida: boolean }> {
+  ): Promise<BaixaControladaPreparada> {
     if (entrada.external_id) {
       const jaExiste = await repo.obterBaixaPorExternalId(c.tx, entrada.external_id);
       if (jaExiste) {
@@ -166,7 +168,7 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
           && jaExiste.forma === entrada.forma
           && jaExiste.estornada_em === null
         ) {
-          return { baixa: jaExiste, titulo, repetida: true };
+          return { repetida: true, baixa: jaExiste };
         }
         throw erroApiRest(409, 'CONFLITO', 'Já existe baixa registrada com este external_id e dados divergentes.');
       }
@@ -175,6 +177,19 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
     const { dataCivil, baixadoEm } = comoErroDaApi(() => resolverInstanteBaixaRest(entrada, c.agora));
     comoErroDaApi(() => baixar(tituloRestParaDominio(titulo), entrada.valor_cents, dataCivil));
 
+    return { repetida: false, entrada, dataCivil, baixadoEm };
+  }
+
+  async function persistirBaixaControlada(
+    c: ContextoApiRest,
+    titulo: TituloRestItem,
+    preparada: BaixaControladaPreparada,
+  ): Promise<{ baixa: BaixaTituloRest; titulo: TituloRestItem; repetida: boolean }> {
+    if (preparada.repetida) {
+      return { baixa: preparada.baixa, titulo, repetida: true };
+    }
+
+    const { entrada, dataCivil, baixadoEm } = preparada;
     const baixa = await repo
       .registrarBaixa(c.tx, titulo.id, {
         valor_centavos: entrada.valor_cents,
@@ -321,9 +336,12 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
         const titulo = await repo.obterTitulo(c.tx, id);
         if (!titulo) throw erros.naoEncontrado('Título');
         const baixas = await repo.baixasDoTitulo(c.tx, titulo.id);
-        return envelopeItemRest({ ...titulo, baixas });
+        const detalhe: TituloRestDetalhe = { ...titulo, baixas };
+        return envelopeItemRest(detalhe);
       },
     }),
+
+    rotaMetodoBloqueado('PUT', '/titulos/:id', 'titulos', 'escrever', MSG_TITULO_PUT_BLOQUEADO, 'GET, HEAD, PATCH, DELETE'),
 
     definirRotaApiRest({
       metodo: 'PATCH',
@@ -349,23 +367,16 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
             });
           }
           const baixas = await repo.baixasDoTitulo(c.tx, atual.id);
-          return envelopeItemRest({ ...atual, baixas });
+          const detalhe: TituloRestDetalhe = { ...atual, baixas };
+          return envelopeItemRest(detalhe);
         }
 
-        // Valida todas as operações no domínio antes de gravar
+        // Pré-validação única no domínio e no repositório antes de qualquer gravação/auditoria
         if (e.corpo.vencimento !== undefined) {
           comoErroDaApi(() => validarAlteracaoVencimentoTitulo(atual!, e.corpo.vencimento!));
         }
-        if (e.corpo.baixa !== undefined) {
-          const entradaBaixa = e.corpo.baixa;
-          const jaExiste = entradaBaixa.external_id
-            ? await repo.obterBaixaPorExternalId(c.tx, entradaBaixa.external_id)
-            : null;
-          if (!jaExiste) {
-            const { dataCivil } = comoErroDaApi(() => resolverInstanteBaixaRest(entradaBaixa, c.agora));
-            comoErroDaApi(() => baixar(tituloRestParaDominio(atual!), entradaBaixa.valor_cents, dataCivil));
-          }
-        }
+        const baixaPreparada =
+          e.corpo.baixa !== undefined ? await prepararBaixaControlada(c, atual, e.corpo.baixa) : null;
 
         if (e.corpo.vencimento !== undefined && e.corpo.vencimento !== atual.vencimento) {
           const anterior = atual.vencimento;
@@ -379,13 +390,14 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
           });
         }
 
-        if (e.corpo.baixa !== undefined) {
-          const r = await registrarBaixaControlada(c, atual, e.corpo.baixa);
+        if (baixaPreparada) {
+          const r = await persistirBaixaControlada(c, atual, baixaPreparada);
           atual = r.titulo;
         }
 
         const baixas = await repo.baixasDoTitulo(c.tx, atual.id);
-        return envelopeItemRest({ ...atual, baixas });
+        const detalhe: TituloRestDetalhe = { ...atual, baixas };
+        return envelopeItemRest(detalhe);
       },
     }),
 
@@ -400,7 +412,8 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
         const id = exigirIdentificadorRest(e.params.id ?? '');
         const titulo = await repo.obterTitulo(c.tx, id, { travar: true });
         if (!titulo) throw erros.naoEncontrado('Título');
-        const r = await registrarBaixaControlada(c, titulo, e.corpo);
+        const preparada = await prepararBaixaControlada(c, titulo, e.corpo);
+        const r = await persistirBaixaControlada(c, titulo, preparada);
         return envelopeItemRest(
           { ...r.titulo, baixa: r.baixa },
           { status: r.repetida ? 200 : 201 },
@@ -470,7 +483,8 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
           repo.itensDaNota(c.tx, nota.id),
           repo.eventosDaNota(c.tx, nota.id),
         ]);
-        return envelopeItemRest({ ...nota, itens, eventos });
+        const detalhe: NotaFiscalRestDetalhe = { ...nota, itens, eventos };
+        return envelopeItemRest(detalhe);
       },
     }),
 
@@ -521,49 +535,37 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
         const id = exigirIdentificadorRest(e.params.id ?? '');
         const nota = await repo.obterNotaParaDanfe(c.tx, id);
         if (!nota) throw erros.naoEncontrado('Nota fiscal');
-        const { emEpec } = comoErroDaApi(() => validarLeituraDanfeNotaRest(nota));
-        const xml = emEpec
-          ? await repo.lerUltimoXmlAssinado(c.tx, nota.id)
-          : await repo.lerXmlAutorizado(c.tx, nota.id);
-        if (!xml) throw erros.naoEncontrado(emEpec ? 'XML assinado' : 'XML autorizado');
-        let modelo;
-        try {
-          modelo = montarDanfe({
-            nfeProc: xml.xml,
-            cancelada: nota.status === 'cancelada',
-            ...(emEpec
-              ? { epec: { protocolo: nota.epec_protocolo as string, dhRegistro: nota.epec_autorizada_em as string } }
-              : {}),
-          });
-        } catch (err) {
-          throw erros.regra('RN-FAT-03', 'O XML guardado não pôde ser lido para o DANFE.', {
-            nota: err instanceof Error ? err.constructor.name : 'erro',
-          });
-        }
-        const assinaturaMarca = await (deps.danfe?.assinaturaMarca ?? lerAssinaturaDaMarca)();
-        if ((deps.ativosDanfe && !deps.ativosDanfe.ok) || !assinaturaMarca) {
-          throw new ErroApi(503, 'ATIVO_MARCA_AUSENTE', MENSAGEM_ATIVO_AUSENTE);
-        }
-        const pdf = await renderizarDanfe(modelo, {
-          logoEmitente: (await deps.danfe?.logoEmitente?.(c.tx, nota.filial_id)) ?? null,
-          assinaturaMarca,
-          agora: c.agora,
-        });
-        return {
-          status: 200,
-          corpo: Buffer.from(pdf),
-          cabecalhos: {
-            'content-type': 'application/pdf',
-            'content-disposition': `inline; filename="DANFE${nota.chave ?? nota.id}.pdf"`,
-            'cache-control': 'no-store',
+        const resposta = await gerarRespostaDanfeNota(
+          {
+            id: nota.id,
+            filial_id: nota.filial_id,
+            chaveNomeArquivo: nota.chave ?? nota.id,
+            status: nota.status,
+            tipo_emissao: nota.tipo_emissao,
+            epec_protocolo: nota.epec_protocolo,
+            epec_autorizada_em: nota.epec_autorizada_em,
           },
-        };
+          {
+            tx: c.tx,
+            agora: c.agora,
+            danfe: deps.danfe,
+            ativosDanfe: deps.ativosDanfe,
+            lerXmlAutorizado: (tx, notaId) => repo.lerXmlAutorizado(tx, notaId),
+            lerUltimoXmlAssinado: (tx, notaId) => repo.lerUltimoXmlAssinado(tx, notaId),
+          },
+        );
+        return { status: 200, ...resposta };
       },
     }),
 
     rotaMetodoBloqueado('PUT', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', MSG_NOTA_SOMENTE_LEITURA),
     rotaMetodoBloqueado('PATCH', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', MSG_NOTA_SOMENTE_LEITURA),
     rotaMetodoBloqueado('DELETE', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', MSG_NOTA_SOMENTE_LEITURA),
+    ...['/notas-fiscais/:id/eventos', '/notas-fiscais/:id/xml', '/notas-fiscais/:id/danfe'].flatMap((caminho) =>
+      METODOS_ESCRITA_BLOQUEADOS.map((metodo) =>
+        rotaMetodoBloqueado(metodo, caminho, 'notas-fiscais', 'escrever', MSG_NOTA_SOMENTE_LEITURA),
+      ),
+    ),
   ]);
 }
 

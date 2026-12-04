@@ -293,13 +293,29 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
     expect(upsert.resposta.status).toBe(200);
     expect(upsert.resposta.corpo).toMatchObject({ id: tit1.id, vencimento: '2027-01-10', saldo_cents: 22500 });
 
-    // 7. Upsert por external_id com valor divergente -> 409 CONFLITO
+    // 7. Upsert por external_id com valor, cliente_id, filial_id, ambiente ou conta_como_real divergente -> 409 CONFLITO
+    for (const [idx, mut] of [
+      { valor_cents: 99999 },
+      { cliente_id: uuid(77001) },
+      { filial_id: uuid(77002) },
+      { ambiente: 'producao' as const },
+      { conta_como_real: true },
+    ].entries()) {
+      await expect(
+        chamar(tenantA, 'POST', '/titulos', {
+          cabecalhos: { [CABECALHO_IDEMPOTENCIA]: `idem-tit-conflito-0003-${idx}` },
+          corpo: { ...corpoCriacao, ...mut },
+        }),
+      ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+    }
+
+    // 7b. RN-FAT-04: nota de homologação comum (conta_como_real=false) recusa criação com conta_como_real=true
     await expect(
       chamar(tenantA, 'POST', '/titulos', {
-        cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-tit-conflito-0003' },
-        corpo: { ...corpoCriacao, valor_cents: 99999 },
+        cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-tit-rnfat04-0001' },
+        corpo: { nota_id: notaAut.id, parcela: 2, total_parcelas: 2, vencimento: '2027-01-30', valor_cents: 22500, conta_como_real: true },
       }),
-    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+    ).rejects.toMatchObject({ status: 422, codigo: 'RN-FAT-04' });
 
     // 8. Chave natural (nota_id, parcela) duplicada com outro external_id -> 409 CONFLITO
     await expect(
@@ -617,13 +633,21 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
     });
   });
 
-  it('RN-INF-19 (Regra 7): POST/PUT/PATCH/DELETE e POST /lotes em /v1/notas-fiscais devolvem explicitamente 405 METODO_NAO_PERMITIDO + Allow: GET, HEAD (nunca 404)', async () => {
+  it('RN-INF-19 (Regra 7): escritas em /v1/notas-fiscais (inclusive sub-rotas) devolvem 405 + Allow: GET, HEAD e PUT /v1/titulos/:id devolve 405 + Allow: GET, HEAD, PATCH, DELETE', async () => {
     const casos: [string, string, 'escrever' | 'lote'][] = [
       ['POST', '/notas-fiscais', 'escrever'],
       ['PUT', '/notas-fiscais/:id', 'escrever'],
       ['PATCH', '/notas-fiscais/:id', 'escrever'],
       ['DELETE', '/notas-fiscais/:id', 'escrever'],
       ['POST', '/notas-fiscais/lotes', 'lote'],
+      ...['/notas-fiscais/:id/eventos', '/notas-fiscais/:id/xml', '/notas-fiscais/:id/danfe'].flatMap(
+        (caminho): [string, string, 'escrever'][] => [
+          ['POST', caminho, 'escrever'],
+          ['PUT', caminho, 'escrever'],
+          ['PATCH', caminho, 'escrever'],
+          ['DELETE', caminho, 'escrever'],
+        ],
+      ),
     ];
 
     for (const [metodo, caminho, acao] of casos) {
@@ -651,5 +675,14 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
         detalhes: { recurso: 'notas-fiscais', acao, allow: 'GET, HEAD' },
       });
     }
+
+    // 3. PUT /v1/titulos/:id -> 405 METODO_NAO_PERMITIDO + Allow: GET, HEAD, PATCH, DELETE
+    await expect(
+      chamar(tenantA, 'PUT', '/titulos/:id', { params: { id: uuid(12345) }, corpo: {} }),
+    ).rejects.toMatchObject({
+      status: 405,
+      codigo: 'METODO_NAO_PERMITIDO',
+      detalhes: { recurso: 'titulos', acao: 'escrever', allow: 'GET, HEAD, PATCH, DELETE' },
+    });
   });
 });

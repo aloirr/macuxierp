@@ -9,7 +9,8 @@ import {
   type ContextoApiRest,
   type RotaApiRest,
 } from '@macuxierp/platform-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NotaFiscalRestDetalhe, TituloRestDetalhe } from '../contracts';
 import { criarRotasApiRest, rotasApiRest } from './api-rest';
 import type { RepositorioApiRestFaturamento } from './sql-api-rest';
 
@@ -186,6 +187,7 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
       ['POST', '/titulos', 'titulos', 'escrever', 'obrigatoria'],
       ['POST', '/titulos/lotes', 'titulos', 'lote', undefined],
       ['GET', '/titulos/:id', 'titulos', 'ler', undefined],
+      ['PUT', '/titulos/:id', 'titulos', 'escrever', undefined],
       ['PATCH', '/titulos/:id', 'titulos', 'escrever', 'opcional'],
       ['POST', '/titulos/:id/baixas', 'titulos', 'escrever', 'obrigatoria'],
       ['DELETE', '/titulos/:id', 'titulos', 'escrever', undefined],
@@ -199,6 +201,14 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
       ['PUT', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', undefined],
       ['PATCH', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', undefined],
       ['DELETE', '/notas-fiscais/:id', 'notas-fiscais', 'escrever', undefined],
+      ...['/notas-fiscais/:id/eventos', '/notas-fiscais/:id/xml', '/notas-fiscais/:id/danfe'].flatMap(
+        (caminho): [string, string, string, string, string | undefined][] => [
+          ['POST', caminho, 'notas-fiscais', 'escrever', undefined],
+          ['PUT', caminho, 'notas-fiscais', 'escrever', undefined],
+          ['PATCH', caminho, 'notas-fiscais', 'escrever', undefined],
+          ['DELETE', caminho, 'notas-fiscais', 'escrever', undefined],
+        ],
+      ),
     ];
     for (const [metodo, caminho, recurso, acao, idempotencia] of espera) {
       const r = acharRota(rotasApiRest, metodo, caminho);
@@ -208,18 +218,26 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
     }
   });
 
-  it('RN-INF-19: todas as rotas de escrita em /v1/notas-fiscais devolvem 405 METODO_NAO_PERMITIDO com Allow: GET, HEAD (no middleware e no handler)', async () => {
+  it('RN-INF-19: todas as rotas de escrita em /v1/notas-fiscais (incluindo sub-rotas) devolvem 405 METODO_NAO_PERMITIDO com Allow: GET, HEAD; PUT /titulos/:id devolve 405 com Allow: GET, HEAD, PATCH, DELETE', async () => {
     const rotas = criarRotasApiRest({ repo: repoFake() });
     const ctx = contextoFake();
-    const proibidas: [string, string, 'escrever' | 'lote'][] = [
+    const proibidasNotas: [string, string, 'escrever' | 'lote'][] = [
       ['POST', '/notas-fiscais', 'escrever'],
       ['PUT', '/notas-fiscais/:id', 'escrever'],
       ['PATCH', '/notas-fiscais/:id', 'escrever'],
       ['DELETE', '/notas-fiscais/:id', 'escrever'],
       ['POST', '/notas-fiscais/lotes', 'lote'],
+      ...['/notas-fiscais/:id/eventos', '/notas-fiscais/:id/xml', '/notas-fiscais/:id/danfe'].flatMap(
+        (caminho): [string, string, 'escrever'][] => [
+          ['POST', caminho, 'escrever'],
+          ['PUT', caminho, 'escrever'],
+          ['PATCH', caminho, 'escrever'],
+          ['DELETE', caminho, 'escrever'],
+        ],
+      ),
     ];
 
-    for (const [metodo, caminho, acao] of proibidas) {
+    for (const [metodo, caminho, acao] of proibidasNotas) {
       const rota = acharRota(rotas, metodo, caminho);
       // 1. Checagem via autorizarAcessoApiRest (mesma função usada pelo middleware da apps/api)
       const aut = autorizarAcessoApiRest({
@@ -253,9 +271,26 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
         detalhes: { recurso: 'notas-fiscais', acao, allow: 'GET, HEAD' },
       });
     }
+
+    // PUT /titulos/:id -> 405 METODO_NAO_PERMITIDO + Allow: GET, HEAD, PATCH, DELETE
+    const putTitulo = acharRota(rotas, 'PUT', '/titulos/:id');
+    await expect(
+      putTitulo.executar(ctx, {
+        corpo: undefined,
+        consulta: undefined,
+        params: { id: TITULO_ID },
+        cabecalhos: {},
+        arquivos: {},
+        todosArquivos: {},
+      }),
+    ).rejects.toMatchObject({
+      status: 405,
+      codigo: 'METODO_NAO_PERMITIDO',
+      detalhes: { recurso: 'titulos', acao: 'escrever', allow: 'GET, HEAD, PATCH, DELETE' },
+    });
   });
 
-  it('RN-INF-24: desambigua UUID vs ext:<external_id> sem fallback silencioso e recusa formato inválido com 400 VALIDACAO', async () => {
+  it('RN-INF-24: desambigua UUID vs ext:<external_id> sem fallback silencioso, valida detalhes Zod e recusa formato inválido com 400 VALIDACAO', async () => {
     const rotas = criarRotasApiRest({ repo: repoFake() });
     const ctx = contextoFake();
     const getTitulo = acharRota(rotas, 'GET', '/titulos/:id');
@@ -270,7 +305,7 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
       todosArquivos: {},
     });
     expect(rUuid.status).toBe(200);
-    expect((rUuid.corpo as { id: string }).id).toBe(TITULO_ID);
+    expect(TituloRestDetalhe.parse(rUuid.corpo).id).toBe(TITULO_ID);
 
     const rExt = await getNota.executar(ctx, {
       corpo: undefined,
@@ -281,7 +316,7 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
       todosArquivos: {},
     });
     expect(rExt.status).toBe(200);
-    expect((rExt.corpo as { external_id: string }).external_id).toBe('NF-EXT-1');
+    expect(NotaFiscalRestDetalhe.parse(rExt.corpo).external_id).toBe('NF-EXT-1');
 
     // Sem prefixo ext: e não sendo UUID -> 400 VALIDACAO
     await expect(
@@ -304,6 +339,66 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
         todosArquivos: {},
       }),
     ).rejects.toMatchObject({ status: 400, codigo: 'VALIDACAO' });
+  });
+
+  it('RN-FAT-06: PATCH /titulos/:id pré-valida baixa (incluindo conflito de external_id) em uma única consulta antes de gravar vencimento ou auditar', async () => {
+    const obterBaixaPorExternalId = vi.fn(async () => ({
+      id: '0193c9a4-7b2e-7000-8000-000000000088',
+      external_id: 'BX-CONFLITO',
+      titulo_id: TITULO_ID,
+      valor_cents: 9999, // diverge de 5000
+      forma: 'pix',
+      baixado_em: '2026-12-04T14:00:00.000Z',
+      estornada_em: null,
+      created_at: '2026-12-04T14:00:00.000Z',
+      updated_at: '2026-12-04T14:00:00.000Z',
+    }));
+    const atualizarVencimentoTitulo = vi.fn(repoFake().atualizarVencimentoTitulo);
+    const registrarBaixa = vi.fn(repoFake().registrarBaixa);
+    const auditar = vi.fn(async () => undefined);
+
+    const rotas = criarRotasApiRest({
+      repo: repoFake({ obterBaixaPorExternalId, atualizarVencimentoTitulo, registrarBaixa }),
+    });
+    const ctx: ContextoApiRest = { ...contextoFake(), auditar };
+    const patch = acharRota(rotas, 'PATCH', '/titulos/:id');
+
+    await expect(
+      patch.executar(ctx, {
+        corpo: {
+          vencimento: '2027-01-15',
+          baixa: { valor_cents: 5000, forma: 'pix', external_id: 'BX-CONFLITO' },
+        },
+        consulta: undefined,
+        params: { id: TITULO_ID },
+        cabecalhos: {},
+        arquivos: {},
+        todosArquivos: {},
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    expect(obterBaixaPorExternalId).toHaveBeenCalledTimes(1);
+    expect(atualizarVencimentoTitulo).not.toHaveBeenCalled();
+    expect(registrarBaixa).not.toHaveBeenCalled();
+    expect(auditar).not.toHaveBeenCalled();
+
+    // Caminho feliz: consulta external_id uma única vez mesmo combinando vencimento + baixa
+    const obterBaixaUnica = vi.fn(async () => null);
+    const rotasOk = criarRotasApiRest({ repo: repoFake({ obterBaixaPorExternalId: obterBaixaUnica }) });
+    const resOk = await acharRota(rotasOk, 'PATCH', '/titulos/:id').executar(contextoFake(), {
+      corpo: {
+        vencimento: '2027-01-20',
+        baixa: { valor_cents: 5000, forma: 'pix', external_id: 'BX-NOVA-1' },
+      },
+      consulta: undefined,
+      params: { id: TITULO_ID },
+      cabecalhos: {},
+      arquivos: {},
+      todosArquivos: {},
+    });
+    expect(resOk.status).toBe(200);
+    expect(obterBaixaUnica).toHaveBeenCalledTimes(1);
+    expect(TituloRestDetalhe.parse(resOk.corpo).id).toBe(TITULO_ID);
   });
 
   it('RN-INF-18: DELETE /titulos/:id devolve 200 com deleted_at e 204 com Prefer: return=minimal', async () => {

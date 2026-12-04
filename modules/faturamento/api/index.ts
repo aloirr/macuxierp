@@ -18,7 +18,7 @@ export { consultaTitulosPedido, criarServicoTitulos, criarVarreduraTitulos, gera
 export { criarProcessadorEventos, type DepsProcessadorEventos, type ResultadoConsultaNota, type ResultadoEventoProcessado, type ResultadoInutilizacaoProcessada } from './processador-eventos';
 export { criarTransmissor, type DepsTransmissor, type ResultadoTransmissao } from './transmissor';
 export { criarRotasApiRest, rotasApiRest, type DepsApiRestFaturamento } from './api-rest';
-export { repositorioApiRestFaturamentoSql, type RepositorioApiRestFaturamento } from './sql-api-rest';
+export type { RepositorioApiRestFaturamento } from './sql-api-rest';
 
 /**
  * FÁBRICA DA API (apps/api). Dependências do plugin: as portas da emissão (adaptadores de pedido, cadastros, fiscal, `repositoriosSql`), o `emissor` só para
