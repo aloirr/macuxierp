@@ -880,3 +880,22 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-entidades td:nth-child(5)::before { content: 'Registros'; }
   .tabela-entidades td:nth-child(6)::before { content: 'Com erro'; }
 }
+
+/* REP (0119): Plataforma > Repositórios de programas (prints 06..08). Só tokens do packages/ui. */
+.acoes-programa { display: inline-flex; align-items: center; gap: 8px; }
+.programa-meta-mobile { display: none; margin-top: 2px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
+@media (max-width: 640px) {
+  .cartao-tabela > .tabela-rolavel.tabela-programas { overflow: visible; background: none; scroll-snap-type: none; scroll-padding-left: 0; }
+  .tabela-programas table, .tabela-programas tbody { display: block; width: 100%; min-width: 0; }
+  .tabela-programas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-programas tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); background: var(--mx-cor-branco); }
+  .tabela-programas tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
+  .cartao-tabela > .tabela-rolavel.tabela-programas td, .cartao-tabela > .tabela-rolavel.tabela-programas td:first-child, .cartao-tabela > .tabela-rolavel.tabela-programas tbody tr:nth-child(even) td:first-child { display: block; position: static; left: auto; z-index: auto; width: auto; min-width: 0; max-width: none; padding: 0; border: 0; background: none; text-align: left !important; white-space: normal; overflow-wrap: anywhere; }
+  .tabela-programas .programa-meta-mobile { display: block; }
+  .tabela-programas td:nth-child(2) { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
+  .tabela-programas td:nth-child(3), .tabela-programas td:nth-child(4) { display: none; }
+  .tabela-programas td:nth-child(5) { margin-top: 8px; }
+  .tabela-programas .acoes-programa { flex-wrap: wrap; }
+  .tabela-programas .acoes-programa .mx-botao-secundario { min-height: 44px; }
+  .tabela-programas tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
+}

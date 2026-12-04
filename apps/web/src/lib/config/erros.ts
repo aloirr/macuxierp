@@ -147,6 +147,8 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
       if (e.status === 400 || e.status === 422) return { ...base, texto: USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }
     if (ctx === 'programas') {
+      if (ehConflitoIdempotencia(e.status, e.detalhes)) return { ...base, texto: USUARIO_CONFLITO, chaveNova: true };
+      if (e.status === 409) return { ...base, texto: e.mensagem || USUARIO_CONFLITO, campos: e.campos, chaveNova: true };
       if (e.status === 404) return { ...base, texto: 'Programa não encontrado. Atualize a lista.' };
       if (e.status === 400 || e.status === 422) return { ...base, texto: e.mensagem || USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }

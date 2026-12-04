@@ -12,7 +12,6 @@ export interface DadosFormularioPrograma {
   plataforma: string;
   versao: string;
   url_download: string;
-  ordem?: number;
 }
 
 function camposZod(issues: readonly { path: PropertyKey[]; message: string }[]): Record<string, string> {

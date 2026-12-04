@@ -42,7 +42,21 @@ describe('ListaProgramas (REP aprovado)', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={false} />);
     expect(html).toContain('Baixar');
     expect(html).not.toContain('+ Novo');
+    expect(html).not.toContain('Ações ▾');
+    expect(html).not.toContain('aria-haspopup="menu"');
     expect(html).not.toContain('Editar');
     expect(html).not.toContain('Excluir');
+  });
+
+  it('recusa renderizar o botão Baixar para URLs inseguras ou locais', () => {
+    const inseguros: ProgramaRepositorio[] = [
+      { ...SIMULADOR, id: '22222222-2222-4222-8222-222222222221', slug: 'js', nome: 'Malicioso JS', url_download: 'javascript:alert(1)' },
+      { ...SIMULADOR, id: '22222222-2222-4222-8222-222222222222', slug: 'http', nome: 'Sem HTTPS', url_download: 'http://github.com/aloirr/app.zip' },
+      { ...SIMULADOR, id: '22222222-2222-4222-8222-222222222223', slug: 'local', nome: 'Host Local', url_download: 'https://localhost/app.zip' },
+    ];
+    const html = renderToStaticMarkup(<ListaProgramas programas={inseguros} podeGerir={false} />);
+    expect(html).toContain('Malicioso JS');
+    expect(html).not.toContain('Baixar');
+    expect(html).not.toContain('javascript:');
   });
 });
