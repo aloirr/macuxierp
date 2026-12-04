@@ -5,28 +5,21 @@
  * conector. JWT de sessão de usuário é sempre recusado (401 neutro). Sem pepper válido: fail-closed 503.
  * Nada aqui vai a log: nem chave, nem HMAC, nem escopos.
  */
-import { timingSafeEqual } from 'node:crypto';
 import {
   CABECALHOS_API_REST,
-  ChaveEntrada,
-  ConectorIdEntrada,
-  ESCOPOS_API_REST_VALIDOS,
+  ehEscopoApiRestValido,
   INTERVALO_ULTIMO_USO_API_REST_S,
-  erros,
   type Banco,
   type CredencialApiRestAutenticada,
-  type EscopoApiRest,
   type PortaCredencialApiRest,
   type Transacao,
 } from '@macuxierp/platform-sdk';
-import { hmacChaveEntrada } from '../entrada/autenticacao';
+import { autenticarCredencialMaquina, LIMITE_FALHAS_MAQUINA } from '../autenticacao-maquina';
 import { LimitePorChave } from '../plataforma/limite-ip';
 
 /** Limite anti-força bruta da RN-INF-15: 20 falhas por `(IP, conector_id)` a cada 15 minutos. */
-export const LIMITE_FALHAS_API_REST = { maximo: 20, janelaMs: 15 * 60_000 } as const;
+export const LIMITE_FALHAS_API_REST = LIMITE_FALHAS_MAQUINA;
 
-const HMAC_FALSO = '0'.repeat(64);
-const CONJUNTO_ESCOPOS_VALIDOS = new Set<string>(ESCOPOS_API_REST_VALIDOS);
 const MAX_CACHE_ULTIMO_USO = 10_000;
 
 export class AutenticadorApiRest {
@@ -40,22 +33,30 @@ export class AutenticadorApiRest {
   ) {}
 
   /**
-   * Atualiza `plataforma.api_credencial.ultimo_uso_em` de forma leve (throttle de 60 s em memória + SQL `SKIP LOCKED`
-   * na porta PG), evitando contenção de lock em rajadas concorrentes da mesma chave.
+   * Atualiza `plataforma.api_credencial.ultimo_uso_em` dentro da transação com RLS quando fora da janela de throttle
+   * de 60 s (mais `SKIP LOCKED` na porta PG). Não grava o carimbo em memória antes do `COMMIT`: o chamador deve
+   * chamar `confirmarUso` somente após a transação concluir com sucesso, para que erros (`400`/`404`/`409`/`422`) ou
+   * rollback jamais suprimam a atualização por 60 s.
    */
-  async registrarUso(tx: Transacao, credencial: CredencialApiRestAutenticada, agora: Date): Promise<void> {
-    if (!this.porta.registrarUso) return;
+  async registrarUso(tx: Transacao, credencial: CredencialApiRestAutenticada, agora: Date): Promise<boolean> {
+    if (!this.porta.registrarUso) return false;
     const agoraMs = agora.getTime();
     const anterior = this.ultimoRegistroMs.get(credencial.credencial_id);
     const intervaloMs = INTERVALO_ULTIMO_USO_API_REST_S * 1000;
     if (anterior !== undefined && agoraMs >= anterior && agoraMs - anterior < intervaloMs) {
-      return;
+      return false;
     }
+    await this.porta.registrarUso(tx, credencial.credencial_id, agora);
+    return true;
+  }
+
+  /** Consolida o throttle de 60 s em memória somente após a transação com `registrarUso` confirmar `COMMIT`. */
+  confirmarUso(credencial: Pick<CredencialApiRestAutenticada, 'credencial_id'>, agora: Date): void {
+    const agoraMs = agora.getTime();
     if (this.ultimoRegistroMs.size >= MAX_CACHE_ULTIMO_USO) {
       this.ultimoRegistroMs.clear();
     }
     this.ultimoRegistroMs.set(credencial.credencial_id, agoraMs);
-    await this.porta.registrarUso(tx, credencial.credencial_id, agora);
   }
 
   /**
@@ -69,34 +70,21 @@ export class AutenticadorApiRest {
     ip: string,
     agoraMs: number,
   ): Promise<CredencialApiRestAutenticada> {
-    if (!this.pepper) throw erros.indisponivel('API REST');
+    const { conectorId, guardada } = await autenticarCredencialMaquina({
+      banco: this.banco,
+      porta: this.porta,
+      pepper: this.pepper,
+      limite: this.limite,
+      cabecalhos,
+      ip,
+      agoraMs,
+      servicoIndisponivel: 'API REST',
+      mensagemNaoAutenticado: 'Credencial da API inválida',
+      cabecalhoAutorizacao: CABECALHOS_API_REST.autorizacao,
+      cabecalhoConectorId: CABECALHOS_API_REST.conectorId,
+    });
 
-    const brutoConector = cabecalhos[CABECALHOS_API_REST.conectorId];
-    const conectorId = typeof brutoConector === 'string' ? brutoConector : '';
-    const chaveLimite = `${ip}\u0000${conectorId.slice(0, 100)}`;
-    const limite = this.limite.excedido(chaveLimite, agoraMs);
-    if (!limite.permitido) {
-      throw erros.muitasTentativas('Muitas tentativas de autenticação; tente mais tarde.', limite.retry_after_s);
-    }
-
-    const auth = cabecalhos[CABECALHOS_API_REST.autorizacao];
-    const chave = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    const formatoOk = ConectorIdEntrada.safeParse(conectorId).success && ChaveEntrada.safeParse(chave).success;
-    const guardada = formatoOk ? await this.banco.semTenant((tx) => this.porta.buscar(tx, conectorId)) : null;
-
-    // Custo uniforme em todos os caminhos: um HMAC-SHA256 e um timingSafeEqual, exista ou não a credencial (RN-INF-15).
-    const recebido = Buffer.from(hmacChaveEntrada(this.pepper, chave), 'hex');
-    const esperado = Buffer.from(
-      guardada && /^[0-9a-f]{64}$/.test(guardada.chave_hmac) ? guardada.chave_hmac : HMAC_FALSO,
-      'hex',
-    );
-    const confere = timingSafeEqual(recebido, esperado) && guardada !== null;
-    if (!confere) {
-      this.limite.registrar(chaveLimite, agoraMs);
-      throw erros.naoAutenticado('Credencial da API inválida');
-    }
-
-    const escopos = Array.from(new Set(guardada.escopos.filter((e): e is EscopoApiRest => CONJUNTO_ESCOPOS_VALIDOS.has(e))));
+    const escopos = Array.from(new Set(guardada.escopos.filter(ehEscopoApiRestValido)));
     return {
       tenant_id: guardada.tenant_id,
       credencial_id: guardada.credencial_id,

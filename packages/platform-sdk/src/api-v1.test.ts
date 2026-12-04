@@ -10,6 +10,7 @@ import {
   CODIGOS_ERRO_API_REST,
   criarRespostaListaDelta,
   decodificarCursorDelta,
+  ehEscopoApiRestValido,
   EnvelopeWebhookRest,
   ErroApiRest,
   EscopoApiRestSchema,
@@ -119,6 +120,13 @@ describe('RN-INF-16 e RN-INF-19 — Escopos, autorização estrita e presets de 
       'pedidos:escrever',
     ]);
     expect(ListaEscoposApiRest.safeParse(['pedidos:lote']).success).toBe(false);
+
+    expect(ehEscopoApiRestValido('clientes:ler')).toBe(true);
+    expect(ehEscopoApiRestValido('notas-fiscais:webhook')).toBe(true);
+    expect(ehEscopoApiRestValido('notas-fiscais:escrever')).toBe(false);
+    expect(ehEscopoApiRestValido('pedidos:lote')).toBe(false);
+    expect(ehEscopoApiRestValido('desconhecido:ler')).toBe(false);
+    expect(ehEscopoApiRestValido('')).toBe(false);
   });
 
   it('RN-INF-16: valida ordem estrita empresa ativa → módulo licenciado → ação permitida → escopo', () => {

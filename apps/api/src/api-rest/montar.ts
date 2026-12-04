@@ -88,6 +88,14 @@ function validarCaminhoRest(rota: RotaApiRest): void {
   }
 }
 
+function validarEscopoDeclaradoRest(rota: RotaApiRest): void {
+  if (Boolean(rota.recurso) !== Boolean(rota.acao)) {
+    throw new Error(
+      `API REST: rota ${rota.metodo} ${rota.caminho} deve declarar "recurso" e "acao" juntos (ou nenhum dos dois)`,
+    );
+  }
+}
+
 function moduloDaRotaRest(rota: RotaApiRest): ModuloId {
   if (rota.recurso) return METADADOS_RECURSOS_REST[rota.recurso].modulo;
   if (rota.modulo) return rota.modulo;
@@ -108,6 +116,7 @@ export function montarApiRest(app: FastifyInstance, apiRest: DependenciasApiRest
 
   for (const rota of apiRest.rotas) {
     validarCaminhoRest(rota);
+    validarEscopoDeclaradoRest(rota);
     const modulo = moduloDaRotaRest(rota);
     if (rota.idempotencia && !d.idempotencia) {
       throw new Error(`API REST: ${rota.metodo} ${rota.caminho} declara idempotencia sem RepositorioIdempotencia na API`);
@@ -162,8 +171,6 @@ export function montarApiRest(app: FastifyInstance, apiRest: DependenciasApiRest
             rotaDeItem,
           });
 
-          await apiRest.autenticador.registrarUso(tx, credencial, agora);
-
           const fuso = fusoDaRota({ fuso: lidoLicencas.fuso ?? tenant?.fuso ?? undefined });
           const entrada = entradaDaChamada(req, rota);
           const ctx: ContextoApiRest = {
@@ -206,22 +213,28 @@ export function montarApiRest(app: FastifyInstance, apiRest: DependenciasApiRest
           };
           const executar = () => naTransacao(corrente, () => rota.executar(ctx, entrada));
 
-          if (!rota.idempotencia) {
-            return { resposta: await executar(), repetida: false };
-          }
-          return executarComIdempotenciaRest(
-            d.idempotencia!,
-            tx,
-            {
-              tenantId: credencial.tenant_id,
-              rota: rotaIdempotencia,
-              modo: rota.idempotencia,
-              chamada: entrada,
-              agora,
-            },
-            executar,
-          );
+          const saida = rota.idempotencia
+            ? await executarComIdempotenciaRest(
+                d.idempotencia!,
+                tx,
+                {
+                  tenantId: credencial.tenant_id,
+                  rota: rotaIdempotencia,
+                  modo: rota.idempotencia,
+                  chamada: entrada,
+                  agora,
+                },
+                executar,
+              )
+            : { resposta: await executar(), repetida: false };
+
+          const usoRegistrado = await apiRest.autenticador.registrarUso(tx, credencial, agora);
+          return { ...saida, usoRegistrado };
         });
+
+        if (resultado.usoRegistrado) {
+          apiRest.autenticador.confirmarUso(credencial, agora);
+        }
 
         return responder(reply, resultado.resposta, resultado.repetida);
       },

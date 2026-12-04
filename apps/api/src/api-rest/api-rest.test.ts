@@ -13,10 +13,13 @@ import {
   envelopeExclusaoLogicaRest,
   envelopeItemRest,
   envelopeListaDeltaRest,
+  ErroApi,
+  erros,
   ESCOPOS_API_REST_VALIDOS,
   exigirIdentificadorRest,
   QueryListaDelta,
   RECURSOS_API_REST,
+  type Banco,
   type CredencialApiRestArmazenada,
   type Licenca,
   type PortaCredencialApiRest,
@@ -40,7 +43,13 @@ import type { TenantAuth } from '../auth/portas';
 import { RepositorioAuthMemoria } from '../auth/repositorio-memoria';
 import { CONFIG_AUTH_PADRAO } from '../auth/servico';
 import { hmacChaveEntrada } from '../entrada/autenticacao';
-import { AutenticadorApiRest, CACHE_CONTROL_OPENAPI_V1, CAMINHO_OPENAPI_V1, LIMITE_FALHAS_API_REST } from './index';
+import {
+  AutenticadorApiRest,
+  CACHE_CONTROL_OPENAPI_V1,
+  CAMINHO_OPENAPI_V1,
+  exigirEscopoRest,
+  LIMITE_FALHAS_API_REST,
+} from './index';
 
 const TENANT_A = '0d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2c';
 const TENANT_B = '7a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c';
@@ -59,6 +68,7 @@ afterEach(async () => {
 class PortaRestMemoria implements PortaCredencialApiRest {
   buscas = 0;
   usos: { credencialId: string; agora: Date; tenant: string | null }[] = [];
+  falharProximoUso = false;
   constructor(readonly credenciais: Map<string, CredencialApiRestArmazenada>) {}
   async buscar(tx: unknown, conectorId: string) {
     expect(tenantDaTx(tx as never)).toBeNull();
@@ -66,6 +76,10 @@ class PortaRestMemoria implements PortaCredencialApiRest {
     return this.credenciais.get(conectorId) ?? null;
   }
   async registrarUso(tx: unknown, credencialId: string, agora: Date) {
+    if (this.falharProximoUso) {
+      this.falharProximoUso = false;
+      throw new Error('falha transitória ao gravar ultimo_uso_em');
+    }
     this.usos.push({ credencialId, agora, tenant: tenantDaTx(tx as never) });
   }
 }
@@ -84,6 +98,7 @@ async function montar(
     situacaoA?: TenantAuth['situacao'];
     rotasExtras?: readonly RotaApiRest[];
     logs?: string[];
+    banco?: Banco;
   } = {},
 ) {
   const pepper = o.pepper === undefined ? PEPPER : o.pepper;
@@ -109,7 +124,7 @@ async function montar(
       ],
     ]),
   );
-  const banco = new BancoMemoria();
+  const banco = o.banco ?? new BancoMemoria();
   const idempotencia = new IdempotenciaMemoria();
   const relogio = new RelogioFixo(new Date('2026-12-04T12:00:00.000Z'));
   const execucoes = { criarCliente: 0 };
@@ -485,5 +500,149 @@ describe('T-0168 Fase 1D — Middleware da API REST Central (/v1/*)', () => {
         ],
       }),
     ).rejects.toThrow(/colide com o prefixo reservado/);
+  });
+
+  it('RN-INF-16 (fail-closed no boot): recusa rota REST que declare apenas recurso sem acao ou apenas acao sem recurso', async () => {
+    await expect(
+      montar({
+        rotasExtras: [
+          definirRotaApiRest({
+            metodo: 'GET',
+            caminho: '/clientes-sem-acao',
+            recurso: 'clientes',
+            executar: async () => ({ status: 200, corpo: {} }),
+          }),
+        ],
+      }),
+    ).rejects.toThrow(/deve declarar "recurso" e "acao" juntos/);
+
+    await expect(
+      montar({
+        rotasExtras: [
+          definirRotaApiRest({
+            metodo: 'GET',
+            caminho: '/clientes-sem-recurso',
+            modulo: 'cadastros',
+            acao: 'ler',
+            executar: async () => ({ status: 200, corpo: {} }),
+          }),
+        ],
+      }),
+    ).rejects.toThrow(/deve declarar "recurso" e "acao" juntos/);
+  });
+
+  it('RN-INF-15 (throttle pós-commit): erros 400/404/409/422, falha em registrarUso ou rollback de commit não ativam throttle de 60 s', async () => {
+    const bancoBase = new BancoMemoria();
+    let falharProximoCommit = false;
+    const bancoComFalhaDeCommit: Banco = {
+      ping: () => bancoBase.ping(),
+      semTenant: (fn) => bancoBase.semTenant(fn),
+      comTenant: async (tenantId, fn) => {
+        const res = await bancoBase.comTenant(tenantId, fn);
+        if (falharProximoCommit) {
+          falharProximoCommit = false;
+          throw new Error('rollback simulado no COMMIT');
+        }
+        return res;
+      },
+    };
+
+    const { app, porta, relogio } = await montar({
+      banco: bancoComFalhaDeCommit,
+      rotasExtras: [
+        definirRotaApiRest({
+          metodo: 'GET',
+          caminho: '/clientes-erro/:tipo',
+          recurso: 'clientes',
+          acao: 'ler',
+          executar: async (_c, e) => {
+            if (e.params.tipo === '404') throw erros.naoEncontrado('Cliente');
+            if (e.params.tipo === '409') throw erros.conflito('Conflito simulado');
+            if (e.params.tipo === '422') throw erros.regra('RN-CAD-01', 'Regra violada simulada');
+            return envelopeItemRest({ ok: true });
+          },
+        }),
+      ],
+    });
+
+    // 400 (validação de :id), 404, 409 e 422 nunca ativam o throttle de 60 s
+    expect((await app.inject({ method: 'GET', url: '/v1/clientes/CLI-INVALIDO', headers: cab('conector-a', CHAVE_A) })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/v1/clientes-erro/404', headers: cab('conector-a', CHAVE_A) })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/v1/clientes-erro/409', headers: cab('conector-a', CHAVE_A) })).statusCode).toBe(409);
+    expect((await app.inject({ method: 'GET', url: '/v1/clientes-erro/422', headers: cab('conector-a', CHAVE_A) })).statusCode).toBe(422);
+    expect(porta.usos).toHaveLength(0);
+
+    // Falha dentro de porta.registrarUso também não pode ativar o throttle
+    porta.falharProximoUso = true;
+    const rFalhaUso = await app.inject({ method: 'GET', url: '/v1/clientes', headers: cab('conector-a', CHAVE_A) });
+    expect(rFalhaUso.statusCode).toBe(500);
+    expect(porta.usos).toHaveLength(0);
+
+    // Rollback simulado no COMMIT (depois de registrarUso rodar) não pode ativar o throttle
+    falharProximoCommit = true;
+    const rFalhaCommit = await app.inject({ method: 'GET', url: '/v1/clientes', headers: cab('conector-a', CHAVE_A) });
+    expect(rFalhaCommit.statusCode).toBe(500);
+    expect(porta.usos).toHaveLength(1);
+
+    // Logo em seguida (5 s depois, dentro da janela de 60 s) uma requisição válida ainda grava ultimo_uso_em
+    relogio.avancar(5_000);
+    const rOk1 = await app.inject({ method: 'GET', url: '/v1/clientes', headers: cab('conector-a', CHAVE_A) });
+    expect(rOk1.statusCode).toBe(200);
+    expect(porta.usos).toHaveLength(2);
+
+    // Somente agora, após o COMMIT bem-sucedido, o throttle de 60 s entra em vigor
+    relogio.avancar(10_000);
+    const rOk2 = await app.inject({ method: 'GET', url: '/v1/clientes', headers: cab('conector-a', CHAVE_A) });
+    expect(rOk2.statusCode).toBe(200);
+    expect(porta.usos).toHaveLength(2);
+  });
+
+  it('RN-INF-16 / RN-INF-19: exigirEscopoRest libera escopo presente, retorna 405 em ação proibida e 403 em escopo ausente', () => {
+    expect(() => exigirEscopoRest({ escopos: ['clientes:ler'] }, 'clientes', 'ler')).not.toThrow();
+
+    try {
+      exigirEscopoRest({ escopos: ['notas-fiscais:ler'] }, 'notas-fiscais', 'escrever');
+      expect.unreachable('deveria lançar 405');
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(ErroApi);
+      const apiErro = erro as ErroApi;
+      expect(apiErro.status).toBe(405);
+      expect(apiErro.codigo).toBe('METODO_NAO_PERMITIDO');
+      expect(apiErro.detalhes).toEqual({
+        recurso: 'notas-fiscais',
+        acao: 'escrever',
+        allow: 'GET, HEAD',
+      });
+    }
+
+    try {
+      exigirEscopoRest({ escopos: ['pedidos:ler'] }, 'pedidos', 'lote', { rotaDeItem: true });
+      expect.unreachable('deveria lançar 405');
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(ErroApi);
+      const apiErro = erro as ErroApi;
+      expect(apiErro.status).toBe(405);
+      expect(apiErro.codigo).toBe('METODO_NAO_PERMITIDO');
+      expect(apiErro.detalhes).toEqual({
+        recurso: 'pedidos',
+        acao: 'lote',
+        allow: 'GET, HEAD, PATCH',
+      });
+    }
+
+    try {
+      exigirEscopoRest({ escopos: ['clientes:ler', 'produtos:ler'] }, 'clientes', 'escrever');
+      expect.unreachable('deveria lançar 403');
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(ErroApi);
+      const apiErro = erro as ErroApi;
+      expect(apiErro.status).toBe(403);
+      expect(apiErro.codigo).toBe('ESCOPO_INSUFICIENTE');
+      expect(apiErro.detalhes).toEqual({
+        recurso: 'clientes',
+        escopo_requerido: 'clientes:escrever',
+      });
+      expect(JSON.stringify(apiErro.detalhes)).not.toContain('produtos:ler');
+    }
   });
 });

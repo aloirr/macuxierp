@@ -26,22 +26,52 @@ import {
   type RecursoApiRest,
   type RepositorioIdempotencia,
   type RespostaRota,
+  type ResultadoAutorizacaoRest,
   type Transacao,
 } from '@macuxierp/platform-sdk';
+
+type FalhaAutorizacaoRest = Extract<ResultadoAutorizacaoRest, { readonly ok: false }>;
+
+function lancarFalhaAutorizacaoRest(
+  falha: FalhaAutorizacaoRest,
+  opcoes?: { readonly recurso?: RecursoApiRest; readonly rotaDeItem?: boolean },
+): never {
+  if (falha.codigo === 'EMPRESA_INATIVA') {
+    throw erroApiRest(403, 'EMPRESA_INATIVA', 'A empresa não está ativa; o acesso à API REST está suspenso.');
+  }
+  if (falha.codigo === 'MODULO_INATIVO') {
+    throw erroApiRest(403, 'MODULO_INATIVO', `O módulo ${falha.modulo} não está licenciado para a empresa.`, {
+      detalhes: { modulo: falha.modulo },
+    });
+  }
+  if (falha.codigo === 'METODO_NAO_PERMITIDO') {
+    throw erroApiRest(405, 'METODO_NAO_PERMITIDO', 'Método não permitido para este recurso.', {
+      detalhes: {
+        recurso: falha.recurso,
+        acao: falha.acao,
+        allow: allowParaRecursoRest(falha.recurso, opcoes?.rotaDeItem),
+      },
+    });
+  }
+  throw erroApiRest(403, 'ESCOPO_INSUFICIENTE', 'Chave de API sem permissão para esta operação.', {
+    detalhes: {
+      ...(opcoes?.recurso ? { recurso: opcoes.recurso } : {}),
+      escopo_requerido: falha.escopoRequerido,
+    },
+  });
+}
 
 /** 1º passo da RN-INF-16: empresa fora de `ativo` (suspensa ou encerrada) recebe `403 EMPRESA_INATIVA`. */
 export function exigirEmpresaAtiva(situacao: string | null | undefined): void {
   if (situacao !== 'ativo') {
-    throw erroApiRest(403, 'EMPRESA_INATIVA', 'A empresa não está ativa; o acesso à API REST está suspenso.');
+    lancarFalhaAutorizacaoRest({ ok: false, status: 403, codigo: 'EMPRESA_INATIVA' });
   }
 }
 
 /** 2º passo da RN-INF-16: módulo sem licença ativa recebe `403 MODULO_INATIVO` (com `detalhes.modulo`). */
 export function exigirLicencaModulo(licencas: readonly Licenca[], modulo: ModuloId, agora: Date): void {
   if (!moduloLicenciado(licencas, modulo, agora)) {
-    throw erroApiRest(403, 'MODULO_INATIVO', `O módulo ${modulo} não está licenciado para a empresa.`, {
-      detalhes: { modulo },
-    });
+    lancarFalhaAutorizacaoRest({ ok: false, status: 403, codigo: 'MODULO_INATIVO', modulo });
   }
 }
 
@@ -58,21 +88,16 @@ export function exigirEscopoRest(
 ): void {
   const escopo = montarEscopoRest(recurso, acao);
   if (!escopo) {
-    throw erroApiRest(405, 'METODO_NAO_PERMITIDO', 'Método não permitido para este recurso.', {
-      detalhes: {
-        recurso,
-        acao,
-        allow: allowParaRecursoRest(recurso, opcoes?.rotaDeItem),
-      },
-    });
+    lancarFalhaAutorizacaoRest(
+      { ok: false, status: 405, codigo: 'METODO_NAO_PERMITIDO', recurso, acao },
+      opcoes?.rotaDeItem !== undefined ? { rotaDeItem: opcoes.rotaDeItem } : undefined,
+    );
   }
   if (!credencial.escopos.includes(escopo)) {
-    throw erroApiRest(403, 'ESCOPO_INSUFICIENTE', 'Chave de API sem permissão para esta operação.', {
-      detalhes: {
-        recurso,
-        escopo_requerido: escopo,
-      },
-    });
+    lancarFalhaAutorizacaoRest(
+      { ok: false, status: 403, codigo: 'ESCOPO_INSUFICIENTE', escopoRequerido: escopo },
+      { recurso },
+    );
   }
 }
 
@@ -99,30 +124,13 @@ export function autorizarRequisicaoApiRest(entrada: {
       recurso: entrada.recurso,
       acao: entrada.acao,
     });
-    if (resultado.ok) return;
-    if (resultado.codigo === 'EMPRESA_INATIVA') {
-      throw erroApiRest(403, 'EMPRESA_INATIVA', 'A empresa não está ativa; o acesso à API REST está suspenso.');
-    }
-    if (resultado.codigo === 'MODULO_INATIVO') {
-      throw erroApiRest(403, 'MODULO_INATIVO', `O módulo ${resultado.modulo} não está licenciado para a empresa.`, {
-        detalhes: { modulo: resultado.modulo },
-      });
-    }
-    if (resultado.codigo === 'METODO_NAO_PERMITIDO') {
-      throw erroApiRest(405, 'METODO_NAO_PERMITIDO', 'Método não permitido para este recurso.', {
-        detalhes: {
-          recurso: resultado.recurso,
-          acao: resultado.acao,
-          allow: allowParaRecursoRest(resultado.recurso, entrada.rotaDeItem),
-        },
-      });
-    }
-    throw erroApiRest(403, 'ESCOPO_INSUFICIENTE', 'Chave de API sem permissão para esta operação.', {
-      detalhes: {
+    if (!resultado.ok) {
+      lancarFalhaAutorizacaoRest(resultado, {
         recurso: entrada.recurso,
-        escopo_requerido: resultado.escopoRequerido,
-      },
-    });
+        ...(entrada.rotaDeItem !== undefined ? { rotaDeItem: entrada.rotaDeItem } : {}),
+      });
+    }
+    return;
   }
 
   exigirEmpresaAtiva(entrada.situacaoEmpresa);

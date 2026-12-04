@@ -333,4 +333,37 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 1D — API REST Central (/v1/*) em 
     expect(rEntrada.statusCode).toBe(401);
     expect(rEntrada.json().codigo).toBe('NAO_AUTENTICADO');
   });
+
+  it('RN-INF-15 (PG real): erro 400 com rollback não ativa throttle de 60 s e permite gravar ultimo_uso_em na chamada válida seguinte', async () => {
+    const cred = await criarCredencialApi({
+      tenantId: tenantA,
+      conectorId: 'rest-pg-throttle-rollback',
+      nome: 'Conector Throttle Rollback',
+      escopos: ['clientes:ler'],
+    });
+    const headers = {
+      authorization: `Bearer ${cred.chave}`,
+      [CABECALHOS_API_REST.conectorId]: cred.conectorId,
+    };
+
+    // 1ª chamada falha com 400 (UUID inválido em :id -> rollback)
+    const r400 = await app.inject({ method: 'GET', url: '/v1/clientes/INVALIDO-400', headers });
+    expect(r400.statusCode).toBe(400);
+
+    const antes = await b.admin.query<{ ultimo_uso_em: Date | null }>(
+      'SELECT ultimo_uso_em FROM plataforma.api_credencial WHERE id = $1',
+      [cred.id],
+    );
+    expect(antes.rows[0]?.ultimo_uso_em).toBeNull();
+
+    // 2ª chamada imediata (dentro de 60 s) bem-sucedida deve gravar ultimo_uso_em normalmente
+    const r200 = await app.inject({ method: 'GET', url: '/v1/clientes', headers });
+    expect(r200.statusCode, r200.body).toBe(200);
+
+    const depois = await b.admin.query<{ ultimo_uso_em: Date | null }>(
+      'SELECT ultimo_uso_em FROM plataforma.api_credencial WHERE id = $1',
+      [cred.id],
+    );
+    expect(depois.rows[0]?.ultimo_uso_em).toBeInstanceOf(Date);
+  });
 });

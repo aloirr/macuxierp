@@ -4,8 +4,9 @@
  * (`packages/platform-sdk/openapi/v1.openapi.json`, ADR 0027 §8, RF-INF-10).
  *
  * Uso:
- *   node scripts/gerar-openapi.mjs             # regenera o artefato versionado
- *   node scripts/gerar-openapi.mjs --verificar # falha com exit 1 se houver divergência (trava de drift no CI)
+ *   pnpm openapi:gerar                                                             # regenera o artefato versionado
+ *   pnpm openapi:verificar                                                         # falha com exit 1 se houver divergência (trava de drift no CI)
+ *   node --experimental-transform-types scripts/gerar-openapi.mjs [--verificar]    # execução direta via Node
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';

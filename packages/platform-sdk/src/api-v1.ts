@@ -182,10 +182,15 @@ export const ESCOPOS_API_REST_VALIDOS: readonly EscopoApiRest[] = Object.freeze(
 
 const CONJUNTO_ESCOPOS_VALIDOS = new Set<string>(ESCOPOS_API_REST_VALIDOS);
 
+/** Type-guard estrito para escopos canônicos válidos da matriz (`RN-INF-16`, `RN-INF-19`). */
+export function ehEscopoApiRestValido(v: string): v is EscopoApiRest {
+  return CONJUNTO_ESCOPOS_VALIDOS.has(v);
+}
+
 /** Schema Zod estrito para um escopo canônico válido da matriz (`RN-INF-16`, `RN-INF-19`). */
 export const EscopoApiRestSchema = z
   .string()
-  .refine((v): v is EscopoApiRest => CONJUNTO_ESCOPOS_VALIDOS.has(v), 'Escopo da API REST inválido ou não permitido para o recurso');
+  .refine(ehEscopoApiRestValido, 'Escopo da API REST inválido ou não permitido para o recurso');
 
 /** Lista de escopos de uma Chave de API (sem duplicatas após normalização). */
 export const ListaEscoposApiRest = z
