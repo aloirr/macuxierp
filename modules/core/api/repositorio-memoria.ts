@@ -4,9 +4,16 @@ import { MENSAGEM_FUSO_INVALIDO } from '../domain/parametros-geral';
 import { MENSAGEM_EXTERNAL_ID_EM_USO } from './repositorio-sql';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
 import { gerenteHerdado, supervisorDoMomento } from '../domain';
-import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
+import {
+  BASES_PERFIL_ACESSO,
+  ROTULO_BASE_PERFIL,
+  type HierarquiaDoUsuario,
+  type ResumoUsuario,
+} from '../contracts';
+import { ESCOPO_PADRAO_POR_BASE, MATRIZ_PADRAO_POR_BASE } from '../domain/perfis-acesso';
 import type {
   CandidatoSuperiorLinha,
+  EditarPerfilAcessoBanco,
   FiltroUsuarios,
   LinhaHistoricoSuperior,
   LinhaAmbiente,
@@ -15,7 +22,9 @@ import type {
   LinhaEmpresa,
   LinhaExportacao,
   LinhaLicenca,
+  LinhaPerfilAcesso,
   LinhaUsuario,
+  NovoPerfilAcesso,
   PatchUsuario,
   NovoCertificado,
   NovoUsuario,
@@ -279,5 +288,136 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     const novas = this.notificacoesVivas().filter((n) => !this.leituras.has(`${p.usuario_id}:${n.id}`));
     for (const n of novas) this.leituras.add(`${p.usuario_id}:${n.id}`);
     return novas.length;
+  }
+
+  perfisAcessoLinhas: (Omit<LinhaPerfilAcesso, 'usuarios'> & { deleted_at?: Date | null })[] =
+    BASES_PERFIL_ACESSO.map((codigo, i) => ({
+      id: `00000000-0000-4000-8000-00000000010${i}`,
+      codigo,
+      nome: ROTULO_BASE_PERFIL[codigo],
+      origem: 'padrao' as const,
+      base_perfil: codigo,
+      escopo: ESCOPO_PADRAO_POR_BASE[codigo],
+      permissoes: structuredClone(MATRIZ_PADRAO_POR_BASE[codigo]),
+      ativo: true,
+      updated_at: new Date('2026-12-01T00:00:00.000Z'),
+      deleted_at: null,
+    }));
+
+  private contarUsuariosPerfil(p: { id: string; codigo: string }): number {
+    return this.usuarios.filter(
+      (u) => !u.deleted_at && u.perfil === p.codigo,
+    ).length;
+  }
+
+  async listarPerfisAcesso(
+    _tx: Transacao,
+    f: { busca?: string; situacao: 'ativos' | 'inativos' | 'todos' },
+  ): Promise<LinhaPerfilAcesso[]> {
+    const termo = f.busca?.trim().toLowerCase() ?? '';
+    return this.perfisAcessoLinhas
+      .filter((p) => !p.deleted_at)
+      .filter((p) => (f.situacao === 'ativos' ? p.ativo : f.situacao === 'inativos' ? !p.ativo : true))
+      .filter((p) => !termo || p.nome.toLowerCase().includes(termo) || p.escopo.toLowerCase().includes(termo))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      .map((p) => ({
+        id: p.id,
+        codigo: p.codigo,
+        nome: p.nome,
+        origem: p.origem,
+        base_perfil: p.base_perfil,
+        escopo: p.escopo,
+        permissoes: structuredClone(p.permissoes),
+        ativo: p.ativo,
+        usuarios: this.contarUsuariosPerfil(p),
+        updated_at: p.updated_at,
+      }));
+  }
+
+  async perfilAcessoPorId(_tx: Transacao, id: string): Promise<LinhaPerfilAcesso | null> {
+    const p = this.perfisAcessoLinhas.find((x) => x.id === id && !x.deleted_at);
+    if (!p) return null;
+    return {
+      id: p.id,
+      codigo: p.codigo,
+      nome: p.nome,
+      origem: p.origem,
+      base_perfil: p.base_perfil,
+      escopo: p.escopo,
+      permissoes: structuredClone(p.permissoes),
+      ativo: p.ativo,
+      usuarios: this.contarUsuariosPerfil(p),
+      updated_at: p.updated_at,
+    };
+  }
+
+  async criarPerfilAcesso(_tx: Transacao, novo: NovoPerfilAcesso, agora: Date): Promise<LinhaPerfilAcesso> {
+    const nomeNorm = novo.nome.trim().toLowerCase();
+    if (this.perfisAcessoLinhas.some((p) => !p.deleted_at && p.nome.trim().toLowerCase() === nomeNorm)) {
+      throw erros.conflito('Já existe um perfil com este nome.');
+    }
+    const linha = {
+      id: novo.id,
+      codigo: novo.codigo,
+      nome: novo.nome,
+      origem: 'personalizado' as const,
+      base_perfil: novo.base_perfil,
+      escopo: novo.escopo,
+      permissoes: structuredClone(novo.permissoes),
+      ativo: true,
+      updated_at: agora,
+      deleted_at: null,
+    };
+    this.perfisAcessoLinhas.push(linha);
+    return { ...linha, usuarios: 0 };
+  }
+
+  async editarPerfilAcesso(
+    _tx: Transacao,
+    id: string,
+    dados: EditarPerfilAcessoBanco,
+    agora: Date,
+  ): Promise<LinhaPerfilAcesso | null> {
+    const p = this.perfisAcessoLinhas.find((x) => x.id === id && !x.deleted_at);
+    if (!p) return null;
+    const nomeNorm = dados.nome.trim().toLowerCase();
+    if (this.perfisAcessoLinhas.some((x) => x.id !== id && !x.deleted_at && x.nome.trim().toLowerCase() === nomeNorm)) {
+      throw erros.conflito('Já existe um perfil com este nome.');
+    }
+    p.nome = dados.nome;
+    p.origem = dados.origem;
+    p.base_perfil = dados.base_perfil;
+    p.escopo = dados.escopo;
+    p.permissoes = structuredClone(dados.permissoes);
+    p.updated_at = agora;
+    return this.perfilAcessoPorId(_tx, id);
+  }
+
+  async definirSituacaoPerfilAcesso(_tx: Transacao, id: string, ativo: boolean, agora: Date): Promise<LinhaPerfilAcesso | null> {
+    const p = this.perfisAcessoLinhas.find((x) => x.id === id && !x.deleted_at);
+    if (!p) return null;
+    p.ativo = ativo;
+    p.updated_at = agora;
+    return this.perfilAcessoPorId(_tx, id);
+  }
+
+  async excluirPerfilAcesso(_tx: Transacao, id: string, agora: Date): Promise<LinhaPerfilAcesso | null> {
+    const p = this.perfisAcessoLinhas.find((x) => x.id === id && !x.deleted_at);
+    if (!p) return null;
+    p.ativo = false;
+    p.deleted_at = agora;
+    p.updated_at = agora;
+    return {
+      id: p.id,
+      codigo: p.codigo,
+      nome: p.nome,
+      origem: p.origem,
+      base_perfil: p.base_perfil,
+      escopo: p.escopo,
+      permissoes: structuredClone(p.permissoes),
+      ativo: false,
+      usuarios: 0,
+      updated_at: agora,
+    };
   }
 }

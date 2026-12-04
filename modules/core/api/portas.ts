@@ -228,6 +228,44 @@ export interface RepositorioCore {
    * Devolve o fuso anterior. Fuso fora do catálogo IANA do banco = `erros.validacao` (400).
    */
   gravarFusoDoTenant(tx: Transacao, fuso: string): Promise<string>;
+
+  /** P2 (0120, RN-CORE-60): perfis de acesso editáveis da empresa. */
+  listarPerfisAcesso(tx: Transacao, f: { busca?: string; situacao: 'ativos' | 'inativos' | 'todos' }): Promise<LinhaPerfilAcesso[]>;
+  perfilAcessoPorId(tx: Transacao, id: string): Promise<LinhaPerfilAcesso | null>;
+  criarPerfilAcesso(tx: Transacao, novo: NovoPerfilAcesso, agora: Date): Promise<LinhaPerfilAcesso>;
+  editarPerfilAcesso(tx: Transacao, id: string, dados: EditarPerfilAcessoBanco, agora: Date): Promise<LinhaPerfilAcesso | null>;
+  definirSituacaoPerfilAcesso(tx: Transacao, id: string, ativo: boolean, agora: Date): Promise<LinhaPerfilAcesso | null>;
+  excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<LinhaPerfilAcesso | null>;
+}
+
+export interface LinhaPerfilAcesso {
+  id: string;
+  codigo: string;
+  nome: string;
+  origem: 'padrao' | 'personalizado';
+  base_perfil: 'administrador' | 'administrativo' | 'faturista' | 'fiscal' | 'gerente' | 'leitura' | 'supervisor' | 'vendedor';
+  escopo: string;
+  permissoes: Record<string, { ver: boolean; criar: boolean; editar: boolean; inativar: boolean }>;
+  ativo: boolean;
+  usuarios: number;
+  updated_at: Date;
+}
+
+export interface NovoPerfilAcesso {
+  id: string;
+  codigo: string;
+  nome: string;
+  base_perfil: LinhaPerfilAcesso['base_perfil'];
+  escopo: string;
+  permissoes: LinhaPerfilAcesso['permissoes'];
+}
+
+export interface EditarPerfilAcessoBanco {
+  nome: string;
+  origem: LinhaPerfilAcesso['origem'];
+  base_perfil: LinhaPerfilAcesso['base_perfil'];
+  escopo: string;
+  permissoes: LinhaPerfilAcesso['permissoes'];
 }
 
 export interface DadosPfx {

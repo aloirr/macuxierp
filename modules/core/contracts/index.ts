@@ -69,6 +69,7 @@ export type EmpresaEditar = z.infer<typeof EmpresaEditar>;
 export * from './ficha-receita';
 export * from './usuarios-config';
 export * from './escopo-hierarquia';
+export * from './perfis-acesso';
 
 // Usuários (RF-CORE-02)
 export const Usuario = z.object({
