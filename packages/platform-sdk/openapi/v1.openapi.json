@@ -782,62 +782,6 @@
         ],
         "type": "object"
       },
-      "CursorEntidade": {
-        "properties": {
-          "atualizado_em": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "cursor": {
-            "properties": {
-              "alterado_em": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "external_id": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              }
-            },
-            "required": [
-              "alterado_em",
-              "external_id"
-            ],
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "entidade": {
-            "enum": [
-              "filial",
-              "vendedor",
-              "catalogo_no",
-              "forma_pagamento",
-              "prazo_pagamento",
-              "produto",
-              "produto_unidade",
-              "preco",
-              "estoque",
-              "cliente",
-              "cliente_endereco",
-              "titulo",
-              "nota"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "atualizado_em",
-          "cursor",
-          "entidade"
-        ],
-        "type": "object"
-      },
       "CursorEntidadeRest": {
         "properties": {
           "atualizado_em": {

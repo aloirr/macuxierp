@@ -41,7 +41,7 @@ import {
   type EventoWebhookApiRest,
 } from './api-v1';
 import { PAYLOADS_ENTRADA } from './entrada';
-import { CorpoSinal, CursorEntidade, CursorHub, EntidadeHub, Instante, RespostaSinal } from './hub-v1';
+import { CorpoSinal, CursorEntidade, Instante, RespostaSinal } from './hub-v1';
 import { PADRAO_CHAVE_IDEMPOTENCIA, VALIDADE_IDEMPOTENCIA_MS } from './idempotencia';
 
 export type JsonSchemaObjeto = Record<string, unknown>;
@@ -738,23 +738,19 @@ function montarPaths(): Record<string, Record<string, unknown>> {
 
   // 13. titulos (GET, POST, GET/:id, PATCH/:id, DELETE/:id, POST/:id/baixas — PUT/:id e /lotes retornam 405)
   const modTit = METADADOS_RECURSOS_REST.titulos.modulo;
+  const criarTituloOp = montarOperacaoCriarItem('titulos', modTit);
   paths[`${PREFIXO_API_REST}/titulos`] = {
     get: montarOperacaoListaDelta('titulos', modTit),
     post: {
-      operationId: 'criar_titulos',
+      ...criarTituloOp,
       summary: 'Criar ou atualizar (upsert) título a receber',
       description: 'Criação ou upsert idempotente controlado pelo domínio (RN-FAT-03/06, Idempotency-Key obrigatória por 24 h). Exige escopo titulos:escrever e licença do módulo faturamento.',
-      tags: ['titulos'],
-      security: SEGURANCA_MAQUINA,
-      'x-macuxi-recurso': 'titulos',
-      'x-macuxi-modulo': modTit,
-      'x-macuxi-escopo': 'titulos:escrever',
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/CriarTituloRestEntrada' } } },
       },
       responses: {
+        ...(criarTituloOp.responses as Record<string, unknown>),
         '200': {
           description: 'Título existente conferido/atualizado via upsert por external_id.',
           headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
@@ -768,7 +764,6 @@ function montarPaths(): Record<string, Record<string, unknown>> {
           },
           content: { 'application/json': { schema: { $ref: '#/components/schemas/TituloRest' } } },
         },
-        ...respostasComunsEscrita({ comIdempotencia: true }),
       },
     },
   };
@@ -1161,11 +1156,8 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     ultimo_status: EstadoLoteRest.nullable(),
     ultima_sincronizacao_em: Instante.nullable(),
   });
-  const CursorEntidadeRest = z.object({
-    entidade: EntidadeHub,
+  const CursorEntidadeRest = CursorEntidade.extend({
     recurso: RecursoApiRest,
-    cursor: CursorHub.nullable(),
-    atualizado_em: Instante.nullable(),
     estatisticas: EstatisticasCursorEntidade.optional(),
   });
 
@@ -1178,7 +1170,6 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     CodigoErroTecnicoApiRest: { type: 'string', enum: [...CODIGOS_ERRO_API_REST] },
     CorpoSinal: zodParaJsonSchema(CorpoSinal),
     CriarTituloRestEntrada: zodParaJsonSchema(CriarTituloRestEntrada),
-    CursorEntidade: zodParaJsonSchema(CursorEntidade),
     CursorEntidadeRest: zodParaJsonSchema(CursorEntidadeRest),
     EnvelopeWebhookRest: zodParaJsonSchema(EnvelopeWebhookRest),
     ErroApiRest: zodParaJsonSchema(ErroApiRest),
