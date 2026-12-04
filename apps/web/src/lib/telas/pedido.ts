@@ -4,15 +4,15 @@
  */
 import { formatarCentavos, interpretarCentavos, interpretarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import {
-  FILTROS_LISTA, ITEM_VAZIO, ROTULO_STATUS, acoesDoPedido, avisoDoMotivo, cabecalhoDoPedido, edicaoDoPedido, falhaDaEdicao, rotaDeEdicao, calcularTotal as totalDoModulo, colunasDaTela, linhaDaTela, linhasDeHistorico, linhasDeItens,
-  linhasDePendencias, motivosDaDecisao, totalDoFormulario, novaChaveDoFormulario, paginaPedidos, resumoDaDecisao, textoCentavos, tituloDaColuna, validarAprovacao, validarFormulario, validarMotivo,
-  type DecisaoComMotivo, type ItemListaPedido,
+  FILTROS_LISTA, ITEM_VAZIO, acoesDoPedido, avisoDoMotivo, cabecalhoDoPedido, edicaoDoPedido, falhaDaEdicao, rotaDeEdicao, calcularTotal as totalDoModulo, linhasDeHistorico, linhasDeItens,
+  linhasDePendencias, motivosDaDecisao, totalDoFormulario, novaChaveDoFormulario, paginaPedidos, resumoDaDecisao, textoCentavos, validarAprovacao, validarFormulario, validarMotivo,
+  type DecisaoComMotivo,
 } from '@macuxierp/pedido/web';
 import { CatalogoMotivos, Pedido, type StatusPedido } from '@macuxierp/pedido/contracts';
 import { z } from 'zod';
 import type { ItemLinha } from '@macuxierp/ui';
 import { primeiroErro } from '../descritor/formulario';
-import type { AcaoDaLinha, AcaoVista, DetalheVista, EntradaAcao, ItemFormulario, ResultadoAcao, TelaDescrita, TelaDetalhe, TelaFormulario, SeloVista, TelaLista, ValoresFormulario } from '../descritor/tipos';
+import type { AcaoDaLinha, AcaoVista, DetalheVista, EntradaAcao, ItemFormulario, ResultadoAcao, TelaDescrita, TelaDetalhe, TelaFormulario, TelaListaPropria, ValoresFormulario } from '../descritor/tipos';
 
 const BASE = '/v1/pedido/pedidos';
 const [LISTA, NOVO, DETALHE, EDITAR] = ['/pedido/pedidos', '/pedido/pedidos/novo', '/pedido/pedidos/:id', '/pedido/pedidos/:id/editar'] as const;
@@ -20,9 +20,6 @@ const [LISTA, NOVO, DETALHE, EDITAR] = ['/pedido/pedidos', '/pedido/pedidos/novo
 const TOM: Readonly<Record<StatusPedido, 'ok' | 'aviso' | 'erro' | 'neutro'>> = {
   recebido: 'neutro', em_analise: 'aviso', aprovado: 'ok', recusado: 'erro', faturado_parcial: 'ok', faturado: 'ok', cancelado: 'neutro',
 };
-
-/** Colunas numéricas da lista: à direita, com algarismos tabulares (ColunaLista ainda não traz o tipo). */
-const TIPO_DA_COLUNA: Readonly<Record<string, 'numero' | 'dinheiro' | 'data'>> = { numero: 'numero', total_centavos: 'dinheiro', pendencias: 'numero', emitido_em: 'data' };
 
 /** "Editar" é só navegação para a tela de edição; quem pode (perfil, status e origem) é do módulo (`acoesDoPedido().editar`, RN-PED-02). */
 const acaoEditar = (id: string, quem: Parameters<typeof acoesDoPedido>[0], p: { status: StatusPedido; origem: Pedido['origem'] }): AcaoVista | null =>
@@ -38,22 +35,14 @@ const EDITAR_NA_LINHA: AcaoDaLinha = {
   novaChave: novaChaveDoFormulario,
 };
 
-export const LISTA_PEDIDOS: TelaLista = {
+/** Lista de pedidos (T-0158, RD-2818): desenho próprio (`ListaPedidos`), que monta colunas, células e selos direto de `lista-tela.ts`. */
+export const LISTA_PEDIDOS: TelaListaPropria = {
   tipo: 'lista',
   visual: 'pedido',
-  pagina: paginaPedidos as unknown as TelaLista['pagina'],
+  pagina: paginaPedidos as unknown as TelaListaPropria['pagina'],
   filtrosTela: FILTROS_LISTA.map((f) => (f.tipo === 'cadastro' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'cadastro', colunas: f.colunas, ...(f.fonte ? { fonte: f.fonte } : {}) } : f.tipo === 'selecao' ? { chave: f.chave, rotulo: f.rotulo, tipo: 'selecao', colunas: f.colunas, opcoes: f.opcoes ?? [] } : { chave: f.chave, rotulo: f.rotulo, tipo: 'data', colunas: f.colunas })),
-  colunas: (perfil) => colunasDaTela(perfil).map((c) => ({ id: c.id, rotulo: tituloDaColuna(c), ...(TIPO_DA_COLUNA[c.id] ? { tipo: TIPO_DA_COLUNA[c.id] } : {}) })),
-  linha: (item, fuso) => linhaDaTela(item as unknown as ItemListaPedido, fuso),
-  /** Status da lista em selo, com o mesmo tom e o mesmo texto do detalhe (o texto vem do módulo). */
-  selos: (item): Readonly<Record<string, readonly SeloVista[]>> => {
-    const status = item.status as StatusPedido;
-    return TOM[status] ? { status: [{ texto: ROTULO_STATUS[status], tom: TOM[status] }] } : {};
-  },
   novo: { rota: NOVO, rotulo: 'Novo pedido', criar: 'pedido.pedido.lancar' },
   acaoDaLinha: EDITAR_NA_LINHA,
-  rotaDaLinha: (l) => `/pedido/pedidos/${String(l.id)}`,
-  rotuloDaLinha: (l) => `Abrir pedido ${String(l.numero)}`,
 };
 
 /** Motivos do catálogo da API para o diálogo (rótulo do catálogo; a regra do "outro" é do módulo em `validarMotivo`). */

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { TelaLista } from '@/lib/descritor/tipos';
-import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
+import { LISTA_FILIAIS } from '@/lib/telas/cadastros';
 import { LISTA_NOTAS, LISTA_PEDIDOS_A_FATURAR, LISTA_REJEICOES, LISTA_TITULOS } from '@/lib/telas/faturamento';
 import { NaoAutenticado } from '@/lib/api';
 import { TrocarSenhaPendente } from '@/lib/troca-pendente';
@@ -51,8 +51,8 @@ describe('lista vazia sem e com filtro (MC-0016)', () => {
 });
 
 describe('barra do rodapé e busca sem "Filtrar" (RD-2381, RD-2382)', () => {
-  it('Pedidos e Notas: uma barra só, depois da tabela, com as ações e a paginação juntas', async () => {
-    for (const [tela, rota] of [[LISTA_PEDIDOS, '/pedido/pedidos'], [LISTA_NOTAS, '/faturamento/notas']] as const) {
+  it('Filiais e Notas: uma barra só, depois da tabela, com as ações e a paginação juntas', async () => {
+    for (const [tela, rota] of [[LISTA_FILIAIS, '/cadastros/filiais'], [LISTA_NOTAS, '/faturamento/notas']] as const) {
       vi.mocked(buscarPagina).mockResolvedValueOnce({ itens: [], proximo_cursor: 'c2' });
       const h = renderToStaticMarkup(await ListaGenerica({ tela, rota, rotaDaPagina: rota, busca: new URLSearchParams(''), perfil: 'administrador', acesso: 'x', fuso: 'America/Manaus' }));
       expect(h.match(/class="barra-acoes barra-rodape-lista"/g), rota).toHaveLength(1);
@@ -65,15 +65,15 @@ describe('barra do rodapé e busca sem "Filtrar" (RD-2381, RD-2382)', () => {
     }
   });
   it('na última página nada de paginação aparece: nem "Próxima página" nem "Fim da lista."', async () => {
-    const h = await render(LISTA_PEDIDOS, '', '/pedido/pedidos');
+    const h = await render(LISTA_FILIAIS, '', '/cadastros/filiais');
     expect(h).not.toContain('Paginação');
     expect(h).not.toContain('Fim da lista');
     expect(h).toContain('class="barra-acoes barra-rodape-lista"'); // as ações da lista continuam no rodapé
   });
   it('a busca se chama "Buscar"; o "Filtrar" só existe para quem está sem JS; o formulário continua GET', async () => {
-    const h = await render(LISTA_PEDIDOS, 'busca=123', '/pedido/pedidos');
-    expect(h).toContain('<form class="filtros" role="search" aria-label="Filtros" action="/pedido/pedidos" method="get">');
-    expect(h).toContain('<label class="campo filtro-col-3"><span>Buscar</span><input type="search" maxLength="80" name="busca" value="123"/></label>');
+    const h = await render(LISTA_FILIAIS, 'busca=123', '/cadastros/filiais');
+    expect(h).toContain('<form class="filtros" role="search" aria-label="Filtros" action="/cadastros/filiais" method="get">');
+    expect(h).toContain('<label class="campo filtro-col-6"><span>Buscar</span><input type="search" maxLength="80" placeholder="Razão social ou CNPJ" name="busca" value="123"/></label>');
     expect(h).toContain('<button class="mx-botao filtros-enviar" type="submit">Filtrar</button>');
     expect(h).not.toContain('filtros-acoes');
   });

@@ -13,7 +13,7 @@ import { opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { filtrosParaApi, textoTodos } from '@/lib/descritor/lista';
 import { liberada } from '@/lib/descritor/cadastro';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
-import type { TelaLista } from '@/lib/descritor/tipos';
+import type { TelaListaPropria } from '@/lib/descritor/tipos';
 import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDoVendedor, registrosPorIds, type RegistroDoCadastro } from '@/lib/pedido-refs';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
 import { FiltrosLista } from '@/components/descritor/filtros-lista';
@@ -28,7 +28,7 @@ const texto = (r: RegistroDoCadastro | undefined, k: string): string => (r && ty
  * Lista de pedidos do BKO (T-0158): filtros De, Até, Filial, Situação e Vendedor numa linha de 12 colunas, a `TabelaFixa` de 18 colunas
  * e "+ Novo pedido" na barra do rodapé. Filial, vendedor, cliente e condição vêm por id das listas do cadastros (a API só traz ids).
  */
-export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, acesso, fuso }: { tela: TelaLista; rota: string; rotaDaPagina: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
+export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, acesso, fuso }: { tela: TelaListaPropria; rota: string; rotaDaPagina: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   const filtros = filtrosDaUrl(tela.pagina, busca);
   let dados;
   try {

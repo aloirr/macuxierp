@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Resultado } from '@macuxierp/ui';
 import { textoTodos } from '@/lib/descritor/lista';
-import { LISTA_PEDIDOS } from '@/lib/telas/pedido';
+import { LISTA_CLIENTES } from '@/lib/telas/cadastros';
 import { FormularioGenerico } from './formulario-generico';
 import { TabelaVista } from './ui-cliente';
 
@@ -53,10 +53,10 @@ describe('filtros e selo da lista', () => {
     expect(textoTodos('Status')).toBe('Todos');
     expect(textoTodos('Cliente')).toBe('Todos');
   });
-  it('o status do pedido na lista vira selo com o tom do detalhe', () => {
-    const selos = LISTA_PEDIDOS.selos?.({ status: 'aprovado' }, 'America/Manaus');
-    expect(selos?.status?.[0]?.tom).toBe('ok');
-    expect(LISTA_PEDIDOS.selos?.({ status: 'desconhecido' }, 'America/Manaus')).toEqual({});
+  it('a situação na lista genérica vira selo com tom de acordo com o estado', () => {
+    const selos = LISTA_CLIENTES.selos?.({ inativo: false }, 'America/Manaus');
+    expect(selos?.inativo?.[0]).toEqual({ texto: 'Ativo', tom: 'ok' });
+    expect(LISTA_CLIENTES.selos?.({ inativo: true }, 'America/Manaus')?.inativo?.[0]).toEqual({ texto: 'Inativo', tom: 'neutro' });
   });
   it('dinheiro e número ficam sem quebra de linha', () => {
     const h = renderToStaticMarkup(<TabelaVista colunas={[{ id: 't', rotulo: 'Total', tipo: 'dinheiro' }]} vazio="" linhas={[{ chave: '1', celulas: { t: 'R$ 1.234,56' } }]} />);

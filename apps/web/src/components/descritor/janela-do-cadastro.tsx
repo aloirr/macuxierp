@@ -2,7 +2,7 @@ import { paginaEditavel, type Perfil } from '@macuxierp/platform-sdk';
 import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
 import { liberada } from '@/lib/descritor/cadastro';
 import { alvoDaUrl, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from '@/lib/descritor/janela';
-import type { TelaLista } from '@/lib/descritor/tipos';
+import type { TelaListaBase } from '@/lib/descritor/tipos';
 import { resolverPagina, type GrupoMenu } from '@/lib/menu';
 import { telaDaRota } from '@/lib/telas';
 import { JanelaCadastro } from './janela-cadastro';
@@ -13,7 +13,7 @@ import { TelaGenerica } from './tela-generica';
  * (a mesma rota, perfil, licença e `TelaGenerica`) é desenhada dentro da janela. Alvo inválido, página que o perfil não vê ou sem a permissão de
  * escrita: só a lista, sem janela. Sem `cadastro.janela` não renderiza nada (documentos e telas de configuração ficam como estão).
  */
-export async function JanelaDoCadastro({ tela, menu, rota, busca, perfil, acesso, fuso }: { tela: TelaLista; menu: readonly GrupoMenu[]; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
+export async function JanelaDoCadastro({ tela, menu, rota, busca, perfil, acesso, fuso }: { tela: TelaListaBase; menu: readonly GrupoMenu[]; rota: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   const cadastro = tela.cadastro;
   if (!cadastro?.janela || cadastro.janelaPropria) return null;
   const alvo = alvoDaUrl(busca);

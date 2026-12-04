@@ -1,5 +1,5 @@
 /** Registro das telas por rota da página (mesma chave de `PaginaRegistrada.rota`). Módulo novo soma o adaptador dele aqui. */
-import type { AcaoVista, ExecutorDeAcoes, Leitura, TelaDescrita, TelaDetalhe, TelaFormulario, TelaLista } from './descritor/tipos';
+import type { AcaoVista, ExecutorDeAcoes, Leitura, TelaDescrita, TelaDetalhe, TelaFormulario, TelaListaBase } from './descritor/tipos';
 import { executorDoCadastro, unirExecutores } from './descritor/cadastro';
 import { UUID_PADRAO } from './uuid';
 import { TELAS_BANDEIRA } from './telas/bandeira';
@@ -40,7 +40,7 @@ function executoresDa(t: TelaDescrita): ExecutorDeAcoes[] {
 }
 
 /** Executor da linha da lista: o `acaoDaLinha` do módulo e, no padrão de cadastro (T-0147), o DELETE da exclusão. */
-const executorDaLinha = (t: TelaLista): ExecutorDeAcoes | undefined => (t.cadastro ? unirExecutores(executorDoCadastro(t.cadastro), t.acaoDaLinha) : t.acaoDaLinha);
+const executorDaLinha = (t: TelaListaBase): ExecutorDeAcoes | undefined => (t.cadastro ? unirExecutores(executorDoCadastro(t.cadastro), t.acaoDaLinha) : t.acaoDaLinha);
 
 export function executorDaTela(t: TelaDescrita | undefined, origem: OrigemDasAcoes): ExecutorDeAcoes | undefined {
   if (t?.tipo === 'detalhe' || t?.tipo === 'quadro') return origem === 'detalhe' ? t : undefined;

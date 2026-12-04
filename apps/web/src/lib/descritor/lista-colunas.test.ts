@@ -16,7 +16,7 @@ import { SUFIXO_CODIGO, SUFIXO_DOCUMENTO, celulasDeCadastro, expandirColunasDeCa
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const TODAS: readonly TelaDescrita[] = [TELAS_CORE, TELAS_CADASTROS, TELAS_CADASTROS_OUTROS, TELAS_PEDIDO, TELAS_INTEGRACAO_FDV, TELAS_FATURAMENTO, TELAS_FISCAL].flatMap((t) => Object.values(t));
-const LISTAS = TODAS.filter((t): t is TelaLista => t.tipo === 'lista');
+const LISTAS = TODAS.filter((t): t is TelaLista => t.tipo === 'lista' && t.visual === undefined);
 
 describe('partes do registro (colunas das listas)', () => {
   it('produto, vendedor e condição: código e nome separados; o rótulo único segue "código · nome" nos seletores', () => {
