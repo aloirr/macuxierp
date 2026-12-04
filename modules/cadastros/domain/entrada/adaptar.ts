@@ -217,9 +217,12 @@ const TABELA: Readonly<Record<Exclude<(typeof ENTIDADES_ENVIO_FDV)[number], 'for
   cliente_endereco: { entidade: 'cliente', adaptar: adaptarClienteEndereco },
 };
 
-/** Recusa do envelope inteiro (a API responde 422 e não cria lote): carga completa (RN-INT-06) ou entidade fora da F2 (ADR 0014 §2). Código em MAIÚSCULAS, como o `ErroApi`. */
-export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV)[number] } {
-  if (envelope.modo === 'completo') {
+/** Recusa do envelope inteiro (a API responde 422 e não cria lote): carga completa no legado (RN-INT-06) ou entidade fora da F2 (ADR 0014 §2). Código em MAIÚSCULAS, como o `ErroApi`. */
+export function recusarEnvelope(
+  envelope: Pick<EnvelopeEntrada, 'entidade' | 'modo'>,
+  opcoes?: { readonly aceitarCompleto?: boolean },
+): RecusaEnvelope | { ok: true; entidade: (typeof ENTIDADES_ENVIO_FDV)[number] } {
+  if (envelope.modo === 'completo' && !opcoes?.aceitarCompleto) {
     return { ok: false, status: 422, codigo: CODIGO_CARGA_COMPLETA_NAO_SUPORTADA, motivo: 'Carga completa não aceita: envie só as alterações (delta)' };
   }
   const entidade = ENTIDADES_ENVIO_FDV.find((e) => e === envelope.entidade);
@@ -233,8 +236,12 @@ export function recusarEnvelope(envelope: Pick<EnvelopeEntrada, 'entidade' | 'mo
 }
 
 /** Valida cada registro pelo Zod do SDK e o adapta; recusa o envelope inteiro como `recusarEnvelope`. Erro de registro fica no resultado dele, sem o valor (RN-INT-01). */
-export function adaptarLote(envelope: EnvelopeEntrada, ctx: ContextoAdaptacao): RecusaEnvelope | LoteAdaptado {
-  const recusa = recusarEnvelope(envelope);
+export function adaptarLote(
+  envelope: EnvelopeEntrada,
+  ctx: ContextoAdaptacao,
+  opcoes?: { readonly aceitarCompleto?: boolean },
+): RecusaEnvelope | LoteAdaptado {
+  const recusa = recusarEnvelope(envelope, opcoes);
   if (!recusa.ok) return recusa;
   const chave = recusa.entidade;
   const schema = PAYLOADS_ENTRADA[chave];

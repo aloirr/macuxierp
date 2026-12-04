@@ -1,18 +1,18 @@
 /**
- * T-0057 C3 (ADR 0014 §1 e §3): o worker que processa o lote recebido em `POST /entrada/v1/lotes`. Um trabalho `cadastros.entrada_lote`
- * por lote; ele trava a fila da entidade do conector, processa os lotes `recebido` dela do mais antigo até o do trabalho (um por vez,
- * na ordem de chegada, para o cursor não pular) e, em cada um: valida pelo Zod do SDK e adapta (`adaptarLote`), confere as referências e
- * grava por `gravarLinhas` (a mesma gravação da carga de CSV, com SAVEPOINT por linha), guarda o resultado por linha SEM o dado (só
- * índice, `external_id`, campo e código; LGPD, RN-INT-01), zera o corpo e avança o cursor da entidade.
- *
- * Premissas (o desenho não fecha): o conector é identidade de máquina, não tem sessão; grava com crédito liberado (o limite é do
- * payload, `ClienteHub.limite_credito_cents`) e sem saldo negativo (RN-CAD-07); eventos e auditoria saem com autor "sistema".
+ * T-0057 C3 + T-0168 Fase 2B (ADR 0014 §1/§3 e ADR 0027 §5.1, RN-INF-22): worker que processa os lotes recebidos em
+ * `POST /v1/entrada/lotes` (delta) e `POST /v1/<recurso>/lotes` (delta e completo com trava de segurança de 30%).
+ * Um trabalho `cadastros.entrada_lote` por lote; trava a fila da entidade do conector, processa na ordem de chegada
+ * (FIFO) e, em cada lote: valida pelo Zod do SDK e adapta (`adaptarLote`), confere referências e grava por `gravarLinhas`
+ * (com SAVEPOINT por linha), guarda resultado por linha SEM o dado (LGPD, RN-INT-01), zera o corpo e avança o cursor.
+ * Em `modo: 'completo'` (`sessao.ultimo = true`), avalia `avaliarTravaInativacao(candidatos, totalAtivos)`: acima de 30%
+ * trava em `aguardando_confirmacao` com token SHA-256 de uso único (7 dias) até confirmação via API ou portal `/config`.
  */
+import { createHash, randomBytes } from 'node:crypto';
 import {
-  TRABALHO_ENTRADA_LOTE, auditar, criarEvento,
+  avaliarTravaInativacao, JANELA_CONFIRMACAO_INATIVACAO_DIAS, TRABALHO_ENTRADA_LOTE, auditar, criarEvento,
   type ContextoRota, type DestinoAuditoria, type ExecutorTrabalho, type FilaDeTrabalhos, type Outbox, type Trabalho, type Transacao,
 } from '@macuxierp/platform-sdk';
-import { LIMITE_ERROS_RESPOSTA_MAX, type CorpoLote as CorpoLoteTipo } from '@macuxierp/platform-sdk/hub-v1';
+import { CursorHub, LIMITE_ERROS_RESPOSTA_MAX, type CorpoLote as CorpoLoteTipo } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { LinhasCarga, ResultadoEntidade } from '../contracts';
@@ -36,6 +36,8 @@ interface DependenciasEntradaLote {
   /** Para pedir novo trabalho quando o lote que travou a fila é outro (ver `aoDesistir`). */
   fila: FilaDeTrabalhos;
   agora?: () => Date;
+  /** Gerador de token de confirmação da trava de 30% (injetável em testes; padrão 32 bytes base64url). */
+  gerarTokenConfirmacao?: () => string;
   /** Porta da hierarquia do core: o vendedor novo vira usuário sem acesso antes de gravar (ADR 0025 §5.3, RN-CORE-46). Ausente = como antes. */
   hierarquia?: PortaHierarquia;
 }
@@ -45,7 +47,7 @@ const ARQUIVO = 'lote';
 /** Autor da auditoria: sistema (sem usuário), no trabalho do worker. */
 const atorDoWorker = (trabalho: Trabalho) => ({ tenant_id: trabalho.tenant_id, usuario_id: null, request_id: trabalho.id });
 
-/** Contexto de rota sem sessão de usuário: os eventos e a auditoria da gravação saem com autor "sistema" (premissa acima). */
+/** Contexto de rota sem sessão de usuário: os eventos e a auditoria da gravação saem com autor "sistema". */
 function contextoDoWorker(d: DependenciasEntradaLote, tx: Transacao, trabalho: Trabalho, agora: Date): ContextoRota {
   return {
     sessao: { usuario_id: '', tenant_id: trabalho.tenant_id, perfil: 'administrador', filial_ids: [] },
@@ -77,7 +79,52 @@ function ufsDosRegistros(registros: readonly Record<string, unknown>[]): Set<str
   return ufs;
 }
 
+async function concluirInativacaoConfirmada(
+  d: DependenciasEntradaLote,
+  tx: Transacao,
+  trabalho: Trabalho,
+  lote: LotePendente,
+  agora: Date,
+): Promise<void> {
+  const entrada = d.entrada(tx);
+  const ator = atorDoWorker(trabalho);
+  const resumoAnterior = lote.inativacao_resumo ?? {};
+  const candidatosIds = Array.isArray(resumoAnterior.candidatos_ids)
+    ? resumoAnterior.candidatos_ids.filter((x): x is string => typeof x === 'string')
+    : [];
+  const inativados = candidatosIds.length > 0 && entrada.inativarCandidatosEntidade
+    ? await entrada.inativarCandidatosEntidade(lote.entidade, candidatosIds)
+    : [];
+  const cursorParsed = CursorHub.safeParse(resumoAnterior.cursor_pendente);
+  const cursorFinal = cursorParsed.success ? cursorParsed.data : null;
+  const { candidatos_ids: _ids, cursor_pendente: _cp, ...limpo } = resumoAnterior as Record<string, unknown>;
+  const resumoFinal: Record<string, unknown> = {
+    ...limpo,
+    situacao: 'aplicada',
+    confirmacao_requerida: false,
+    aplicada_em: agora.toISOString(),
+  };
+  const estado = estadoFinalDoLote(lote.com_erro ?? 0);
+  await entrada.concluirConfirmacao?.(lote.id, {
+    estado,
+    cursor: cursorFinal,
+    inativacao_resumo: resumoFinal,
+    inativadas: inativados.length,
+  }, agora);
+  if (cursorFinal) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursorFinal, lote.id);
+  await auditar(d.auditoria, tx, ator, {
+    acao: 'cadastros.entrada_lote.inativacao_aplicada',
+    entidade: 'entrada_lote',
+    entidade_id: lote.id,
+    depois: { entidade: lote.entidade, estado, inativadas: inativados.length },
+  }, agora);
+}
+
 async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: Trabalho, lote: LotePendente, agora: Date): Promise<void> {
+  if (lote.estado === 'aguardando_confirmacao' && lote.confirmado_em) {
+    await concluirInativacaoConfirmada(d, tx, trabalho, lote, agora);
+    return;
+  }
   const entrada = d.entrada(tx);
   const ator = atorDoWorker(trabalho);
   const lido = CorpoLoteEntrada.safeParse(lote.corpo);
@@ -104,14 +151,16 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
       }
       const f = formas.get(ext);
       if (f) {
-        const d = decidirChaveDaForma(ext, await entrada.formaPorCodigo(f.codigo, f.tpag));
-        if (d.alias) formaCanonica.set(ext, d.external_id);
+        const dec = decidirChaveDaForma(ext, await entrada.formaPorCodigo(f.codigo, f.tpag));
+        if (dec.alias) formaCanonica.set(ext, dec.external_id);
       }
     }
   }
+  const ehCompleto = corpo.modo === 'completo' && Boolean(lote.sessao_id) && corpo.sessao !== undefined;
   const adaptado = adaptarLote(
     { entidade: corpo.entidade, modo: corpo.modo, registros },
     { municipiosDaUf: (uf) => municipios.get(uf) ?? [], formas, formaCanonica },
+    { aceitarCompleto: ehCompleto },
   );
   if (!adaptado.ok) {
     await entrada.falhar(lote.id, adaptado.codigo.toLowerCase(), agora);
@@ -122,10 +171,10 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
   const externos: (string | null)[] = corpo.registros.map((x) => x.external_id);
   const errosCarga: ErroLinha[] = [];
   const rel = { erroLinha: (_arquivo: string, e: ErroLinha) => void errosCarga.push(e) };
-  // Obsoleto (ADR 0014 §3): versão anterior ao cursor da entidade do conector não grava; conta em `obsoletas` e o cursor não recua.
+  // Obsoleto (ADR 0014 §3): em delta, versão anterior ao cursor da entidade não grava; em completo, reenvio total não é obsoleto.
   const cursorGuardado = (await entrada.lerCursor(lote.conector_id, lote.entidade))?.cursor ?? null;
   const pares = corpo.registros.map((x, indice) => ({ indice, alterado_em: x.alterado_em, external_id: x.external_id }));
-  const obsoletos = obsoletosDoLote(pares, cursorGuardado);
+  const obsoletos = ehCompleto ? new Set<number>() : obsoletosDoLote(pares, cursorGuardado);
   const boas: { indice: number; linha: Linha }[] = [];
   adaptado.resultados.forEach((x, indice) => (x.ok ? boas.push({ indice, linha: x.linha as Linha }) : void errosCarga.push(...x.erros)));
   const aplicaveis = boas.filter((b) => !obsoletos.has(b.indice));
@@ -153,9 +202,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     await gravarLinhas(st, [{ entidade: adaptado.entidade, nome: ARQUIVO, linhas, formas: formasDoLote, resultado }], rel);
   }
 
-  // Lote de formas (RN-CAD-09, 0074): a forma é gravada em `entrada_forma` (casa por tenant e external_id) e, se já há condições dela, as
-  // condições irmãs também são atualizadas. tPag: `tpagGuardadoDaForma` (dicionário pelo código; sem resolução = nulo, também nas irmãs; o prazo
-  // que usar essa forma é recusado até a forma ter tPag). Contagem: forma nova = `novas`; alterada (aqui ou nas irmãs) = `atualizadas`.
+  // Lote de formas (RN-CAD-09, 0074)
   let formasNovas = 0;
   let formasAtualizadas = 0;
   let formasObsoletas = 0;
@@ -168,8 +215,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
         formasObsoletas += 1;
         continue;
       }
-      const tpag = tpagGuardadoDaForma(f); // o mesmo valor nas irmãs e na entrada_forma (RN-CAD-09)
-      // RN-CAD-09 (v0.3.26): forma de mesmo código já existente: as irmãs são as dela (external_id existente); o recebido fica só como alias em entrada_forma.
+      const tpag = tpagGuardadoDaForma(f);
       const chaveForma = decidirChaveDaForma(f.external_id, await entrada.formaPorCodigo(f.codigo, tpag));
       const o = chaveForma.external_id === null
         ? { erros: [] as ErroLinha[], aplicada: false }
@@ -182,8 +228,6 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
   }
 
   const doLote = errosDoLote(errosCarga, externos);
-  // T-0146: avisos por linha (os do corte e os do tratador) e a 2ª passada do "oferece junto": o item que continua ausente depois de
-  // TODOS os produtos do lote fica pendente (liga quando o produto chegar) e a linha leva `referencia_fraca_ausente`.
   const avisos: AvisoGuardado[] = [];
   const doProduto = adaptado.entidade === 'produto' ? (linhas as LinhasCarga['produto'][]) : [];
   const itensOferecidos = [...new Set(doProduto.flatMap((l) => l.dados.oferece_junto ?? []))];
@@ -199,7 +243,6 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
       avisos.push({ indice, external_id: l.external_id, codigo: 'referencia_fraca_ausente', mensagem: 'Produto de "oferece junto" ainda ausente: fica pendente e liga quando ele chegar.' });
     }
   }
-  // Linhas que o Conector já recusou antes de enviar (M5): contam como erro, depois dos registros.
   const doConector: ErroGuardado[] = corpo.linhas_invalidas.map((x, i) => ({
     indice: corpo.registros.length + i, external_id: x.external_id, campo: x.campo ?? null, codigo: x.codigo, origem: 'conector' as const,
   }));
@@ -217,11 +260,82 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     cursorGuardado,
   );
   const estado = estadoFinalDoLote(comErro);
-  await entrada.concluir(lote.id, { estado, com_erro: comErro, contagens, erros, avisos: avisos.slice(0, LIMITE_AVISOS_GUARDADOS), cursor }, agora);
+  const avisosCortados = avisos.slice(0, LIMITE_AVISOS_GUARDADOS);
+
+  // Carga completa + trava de segurança de 30% (ADR 0027 §5.1, RN-INF-22, 0123)
+  let inativacaoResumo: Record<string, unknown> | undefined;
+  let inativadas = 0;
+  if (ehCompleto && corpo.sessao) {
+    const vistosParte = [
+      ...new Set([
+        ...corpo.registros.map((x) => x.external_id),
+        ...corpo.linhas_invalidas.map((x) => x.external_id),
+      ]),
+    ];
+    if (!corpo.sessao.ultimo) {
+      inativacaoResumo = { vistos_external_ids: vistosParte };
+    } else {
+      const vistosAnteriores = (await entrada.vistosDaSessao?.(lote.conector_id, lote.entidade, corpo.sessao.id)) ?? new Set<string>();
+      const vistos = new Set<string>([...vistosAnteriores, ...vistosParte]);
+      const ativos = (await entrada.ativosDaEntidade?.(lote.entidade)) ?? [];
+      const candidatos = ativos.filter((a) => a.external_id === null || !vistos.has(a.external_id));
+      const trava = avaliarTravaInativacao(candidatos.length, ativos.length);
+      const percentual = Math.round(trava.percentual * 10_000) / 10_000;
+      if (trava.excede && entrada.aguardarConfirmacao) {
+        const token = (d.gerarTokenConfirmacao ?? (() => randomBytes(32).toString('base64url')))();
+        const tokenHash = createHash('sha256').update(token, 'utf8').digest('hex');
+        const expiraEm = new Date(agora.getTime() + JANELA_CONFIRMACAO_INATIVACAO_DIAS * 86_400_000);
+        const resumoTrava: Record<string, unknown> = {
+          situacao: 'aguardando_confirmacao',
+          motivo: 'acima_do_limite_30pct',
+          candidatos: candidatos.length,
+          total_ativos: ativos.length,
+          percentual,
+          expira_em: expiraEm.toISOString(),
+          confirmacao_requerida: true,
+          candidatos_ids: candidatos.map((c) => c.id),
+          ...(cursor ? { cursor_pendente: cursor } : {}),
+        };
+        await entrada.aguardarConfirmacao(lote.id, {
+          com_erro: comErro,
+          contagens,
+          erros,
+          avisos: avisosCortados,
+          confirmacao_token_hash: tokenHash,
+          confirmacao_expira_em: expiraEm,
+          inativacao_resumo: resumoTrava,
+        }, agora);
+        await auditar(d.auditoria, tx, ator, {
+          acao: 'cadastros.entrada_lote.aguardando_confirmacao',
+          entidade: 'entrada_lote',
+          entidade_id: lote.id,
+          depois: { entidade: lote.entidade, candidatos: candidatos.length, total_ativos: ativos.length, percentual },
+        }, agora);
+        return;
+      }
+      const inativados = candidatos.length > 0 && entrada.inativarCandidatosEntidade
+        ? await entrada.inativarCandidatosEntidade(lote.entidade, candidatos.map((c) => c.id))
+        : [];
+      inativadas = inativados.length;
+      inativacaoResumo = {
+        situacao: inativadas > 0 ? 'aplicada' : 'nao_aplicavel',
+        candidatos: candidatos.length,
+        total_ativos: ativos.length,
+        percentual,
+        confirmacao_requerida: false,
+      };
+    }
+  }
+
+  await entrada.concluir(lote.id, {
+    estado, com_erro: comErro, contagens, erros, avisos: avisosCortados, cursor,
+    ...(inativacaoResumo !== undefined ? { inativacao_resumo: inativacaoResumo } : {}),
+    ...(ehCompleto ? { inativadas } : {}),
+  }, agora);
   if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id);
   await auditar(d.auditoria, tx, ator, {
     acao: 'cadastros.entrada_lote.processar', entidade: 'entrada_lote', entidade_id: lote.id,
-    depois: { entidade: lote.entidade, estado, novas: contagens.novas, atualizadas: contagens.atualizadas, inalteradas: contagens.inalteradas, com_erro: comErro },
+    depois: { entidade: lote.entidade, estado, novas: contagens.novas, atualizadas: contagens.atualizadas, inalteradas: contagens.inalteradas, com_erro: comErro, ...(ehCompleto ? { inativadas } : {}) },
   }, agora);
 }
 
@@ -235,7 +349,6 @@ export function criarExecutorEntradaLote(d: DependenciasEntradaLote): ExecutorTr
       const entrada = d.entrada(tx);
       let processados = 0;
       for (;;) {
-        // Trava a fila do conector e da entidade e devolve o mais antigo `recebido`: o do trabalho só sai depois dos anteriores.
         const lote = await entrada.proximoDaFila(lote_id);
         if (!lote) break;
         await processarUm(d, tx, trabalho, lote, agora());
@@ -244,10 +357,6 @@ export function criarExecutorEntradaLote(d: DependenciasEntradaLote): ExecutorTr
       }
       return { processados };
     },
-    /**
-     * Esgotadas as tentativas: o lote que travava a fila (o mais antigo `recebido`) vira `falhou` com `falha_processamento`, para a fila
-     * andar. Se não era o do trabalho, o do trabalho ganha novo trabalho (o dele já se esgotou).
-     */
     async aoDesistir(trabalho, tx) {
       const { lote_id } = PayloadEntradaLote.parse(trabalho.payload);
       const lote = await d.entrada(tx).proximoDaFila(lote_id);

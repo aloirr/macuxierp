@@ -2,6 +2,13 @@
  * T-0057 C3 (ADR 0014 §3): regras puras do lote da `/entrada/v1` depois do processamento: código por linha do Hub, erros sem o
  * dado (RN-INT-01, LGPD), cursor do delta, estado final e o `LoteResultado` do contrato do SDK (campo `status`, nunca `estado`).
  */
+import {
+  resolverRecursoRest,
+  type EstadoLoteRest,
+  type InativacaoLoteRest,
+  type RecursoApiRest,
+  type RespostaLoteRest,
+} from '@macuxierp/platform-sdk';
 import { CODIGOS_AVISO_LINHA_HUB, CODIGOS_ERRO_LINHA_HUB, type AvisoLinhaHub, LIMITE_ERROS_RESPOSTA_MAX, type CursorHub, type EstadoLoteHub, type LoteResultado, type ModoLote } from '@macuxierp/platform-sdk/hub-v1';
 import type { ErroLinha } from '../carga';
 
@@ -167,7 +174,7 @@ export interface LoteGuardado {
   id: string;
   entidade: string;
   modo: ModoLote;
-  estado: EstadoLoteHub;
+  estado: EstadoLoteRest;
   contagens: Readonly<Record<string, number | undefined>>;
   erros: readonly ErroGuardado[];
   cursor_alterado_em: string | null;
@@ -175,10 +182,37 @@ export interface LoteGuardado {
   recebido_em: string;
   concluido_em: string | null;
   erro_codigo: string | null;
+  sessao_id?: string | null;
+  sessao_parte?: number | null;
+  sessao_ultimo?: boolean | null;
+  confirmacao_token_hash?: string | null;
+  confirmacao_expira_em?: string | null;
+  confirmado_em?: string | null;
+  inativacao_resumo?: Readonly<Record<string, unknown>> | null;
+  inativadas?: number;
 }
 
-/** `GET /entrada/v1/lotes/:id`: o `LoteResultado` do SDK. O limite de erros é o `?limite_erros=` (o resto vira `erros_omitidos`). */
-export function resultadoDoLote(l: LoteGuardado, limiteErros: number): LoteResultado {
+function projetarInativacaoRest(resumo: Readonly<Record<string, unknown>> | null | undefined): InativacaoLoteRest | null {
+  if (!resumo) return null;
+  const situacaoBruta = resumo.situacao;
+  const situacao: InativacaoLoteRest['situacao'] =
+    situacaoBruta === 'aplicada' || situacaoBruta === 'aguardando_confirmacao' || situacaoBruta === 'nao_aplicavel'
+      ? situacaoBruta
+      : situacaoBruta === 'confirmada'
+        ? 'aguardando_confirmacao'
+        : 'nao_aplicavel';
+  const out: InativacaoLoteRest = {
+    situacao,
+    ...(typeof resumo.motivo === 'string' ? { motivo: resumo.motivo } : {}),
+    ...(typeof resumo.candidatos === 'number' ? { candidatos: resumo.candidatos } : {}),
+    ...(typeof resumo.percentual === 'number' ? { percentual: resumo.percentual } : {}),
+    ...(typeof resumo.expira_em === 'string' ? { expira_em: resumo.expira_em } : {}),
+    ...(typeof resumo.confirmacao_requerida === 'boolean' ? { confirmacao_requerida: resumo.confirmacao_requerida } : {}),
+  };
+  return out;
+}
+
+function montarBaseLote(l: LoteGuardado, limiteErros: number) {
   const n = (k: string): number => l.contagens[k] ?? 0;
   const erros = l.erros.slice(0, limiteErros);
   const total = Math.max(n('erros_total'), l.erros.length);
@@ -186,23 +220,45 @@ export function resultadoDoLote(l: LoteGuardado, limiteErros: number): LoteResul
     lote_id: l.id,
     entidade: l.entidade as LoteResultado['entidade'],
     modo: l.modo,
-    status: l.estado,
     contagens: {
       recebidas: n('recebidas'), duplicadas_no_lote: n('duplicadas_no_lote'), com_erro: n('com_erro'), novas: n('novas'),
       atualizadas: n('atualizadas'), inalteradas: n('inalteradas'), obsoletas: n('obsoletas'),
     },
     erros: erros.map((e) => ({
       indice: e.indice, external_id: e.external_id, codigo: e.codigo, campo: e.campo, mensagem: e.mensagem_hub ?? MENSAGENS[e.codigo],
-      reprocessavel: reprocessavel(e.codigo), origem: e.origem ?? 'hub',
+      reprocessavel: reprocessavel(e.codigo), origem: (e.origem ?? 'hub') as 'hub' | 'conector',
     })),
     avisos: Array.isArray((l.contagens as { avisos?: unknown }).avisos) ? ((l.contagens as unknown as { avisos: AvisoGuardado[] }).avisos).slice(0, LIMITE_AVISOS_GUARDADOS) : [],
     cursor: cursorDaLinha(l.cursor_alterado_em, l.cursor_external_id),
     invalidas_omitidas: n('invalidas_omitidas'),
     erros_total: total,
     erros_omitidos: total - erros.length,
-    inativacao: null,
-    inativadas: 0,
+    inativadas: l.inativadas ?? 0,
     recebido_em: l.recebido_em,
     concluido_em: l.concluido_em,
+  };
+}
+
+/** `GET /entrada/v1/lotes/:id`: o `LoteResultado` do SDK. O limite de erros é o `?limite_erros=` (o resto vira `erros_omitidos`). */
+export function resultadoDoLote(l: LoteGuardado, limiteErros: number): LoteResultado {
+  const base = montarBaseLote(l, limiteErros);
+  const statusLegado: EstadoLoteHub = l.estado === 'aguardando_confirmacao' ? 'processando' : l.estado;
+  return {
+    ...base,
+    status: statusLegado,
+    inativacao: null,
+  };
+}
+
+/** `GET /v1/lotes/:id`: o `RespostaLoteRest` da ADR 0027 §5.1 (suporta `aguardando_confirmacao` e trava 30%, RN-INF-22). */
+export function resultadoDoLoteRest(l: LoteGuardado, limiteErros: number): RespostaLoteRest {
+  const base = montarBaseLote(l, limiteErros);
+  const recurso = (resolverRecursoRest(l.entidade) ?? 'produtos') as RecursoApiRest;
+  const inativacao = l.inativacao_resumo && 'situacao' in l.inativacao_resumo ? projetarInativacaoRest(l.inativacao_resumo) : null;
+  return {
+    ...base,
+    recurso,
+    status: l.estado,
+    inativacao,
   };
 }

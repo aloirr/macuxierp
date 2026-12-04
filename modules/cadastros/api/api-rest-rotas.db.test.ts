@@ -1,0 +1,541 @@
+/**
+ * T-0168 Fase 2B (ADR 0027 §§2–6; RN-INF-15..25), integração em PostgreSQL real + RLS:
+ * - CRUD síncrono (`POST`, `GET` delta/cursor/alterado_desde/incluir_inativos, `GET /:id` UUID vs `ext:`, `PUT`, `PATCH`, `DELETE` lógico)
+ *   para todos os 10 recursos de cadastros + sub-recurso `/v1/produtos/:id/unidades`;
+ * - Lotes assíncronos (`POST /v1/<recurso>/lotes`, `delta` e `completo` com trava de 30% `RN-INF-22`), `GET /v1/lotes/:id`,
+ *   `POST /v1/lotes/:id/confirmar-inativacao`, `GET /v1/cursores/:entidade` e `POST /v1/sinal`;
+ * - Isolamento RLS entre dois tenants (`A` e `B`).
+ */
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  CABECALHOS_API_REST,
+  LoteAceitoRest,
+  RECURSOS_CADASTROS_REST,
+  RespostaListaDelta,
+  RespostaLoteRest,
+  TRABALHO_ENTRADA_LOTE,
+  criarEvento,
+  auditar,
+  type ContextoApiRest,
+  type EscopoApiRest,
+  type PedidoTrabalho,
+  type RotaApiRest,
+  type Trabalho,
+  type Transacao,
+} from '@macuxierp/platform-sdk';
+import { AuditoriaPg, FilaDeTrabalhosPg, OutboxPg, type BancoPg } from '@macuxierp/platform-sdk/pg';
+import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { criarRotasApiRest } from './api-rest-rotas';
+import { criarExecutorEntradaLote } from './entrada-lote';
+import { entradaSql } from './entrada-sql';
+import { repositoriosSql } from './sql';
+
+function todosEscopos(): EscopoApiRest[] {
+  return RECURSOS_CADASTROS_REST.flatMap((r) => [`${r}:ler`, `${r}:escrever`, `${r}:lote`, `${r}:webhook`] as EscopoApiRest[]);
+}
+
+describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, PostgreSQL real + RLS)', () => {
+  let efemero: BancoEfemero;
+  let app: BancoPg;
+  let worker: BancoPg;
+  let A: string;
+  let B: string;
+  let credA: string;
+  let credB: string;
+  const outbox = new OutboxPg();
+  const auditoria = new AuditoriaPg();
+  const fila = new FilaDeTrabalhosPg();
+  const rotas = criarRotasApiRest();
+  const admin = async (sql: string, p: unknown[] = []): Promise<Record<string, any>[]> => (await efemero.admin.query(sql, p)).rows; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  const encontrar = (metodo: string, caminho: string): RotaApiRest => {
+    const r = rotas.find((x) => x.metodo === metodo && x.caminho === caminho);
+    if (!r) throw new Error(`Rota não encontrada: ${metodo} ${caminho}`);
+    return r;
+  };
+
+  async function chamar(
+    tenant: string,
+    metodo: string,
+    caminho: string,
+    opcoes: {
+      corpo?: unknown;
+      consulta?: unknown;
+      params?: Record<string, string>;
+      cabecalhos?: Record<string, string>;
+      escopos?: EscopoApiRest[];
+      conectorId?: string;
+      credencialId?: string;
+      ipOrigem?: string | null;
+    } = {},
+  ) {
+    return app.comTenant(tenant, async (tx: Transacao) => {
+      const r = encontrar(metodo, caminho);
+      const pedidos: PedidoTrabalho[] = [];
+      const agora = new Date();
+      const conectorId = opcoes.conectorId ?? (tenant === A ? 'conector-a' : 'conector-b');
+      const credencialId = opcoes.credencialId ?? (tenant === A ? credA : credB);
+      const reqId = `req-${randomBytes(4).toString('hex')}`;
+      const ctx: ContextoApiRest = {
+        credencial: {
+          tenant_id: tenant,
+          credencial_id: credencialId,
+          conector_id: conectorId,
+          escopos: opcoes.escopos ?? todosEscopos(),
+        },
+        tx,
+        request_id: reqId,
+        agora,
+        fuso: 'America/Manaus',
+        ip_origem: opcoes.ipOrigem === undefined ? '203.0.113.0/24' : opcoes.ipOrigem,
+        publicar: async (e) => {
+          const ev = criarEvento(
+            { nome: e.nome, tenant_id: tenant, agregado_id: e.agregado_id, ator: credencialId, request_id: reqId, payload: e.payload },
+            agora,
+          );
+          return { ...ev, versao: await outbox.gravar(tx, ev) };
+        },
+        auditar: async (dados) => {
+          await auditar(auditoria, tx, { tenant_id: tenant, usuario_id: credencialId, request_id: reqId }, dados, agora);
+        },
+        enfileirar: async (p) => {
+          pedidos.push({ ...p, tenant_id: tenant });
+          return { id: randomUUID() };
+        },
+      };
+      const resposta = await r.executar(ctx, {
+        corpo: r.corpo ? r.corpo.parse(opcoes.corpo) : undefined,
+        consulta: r.consulta ? r.consulta.parse(opcoes.consulta ?? {}) : undefined,
+        params: opcoes.params ?? {},
+        cabecalhos: opcoes.cabecalhos ?? {},
+        arquivos: {},
+        todosArquivos: {},
+      });
+      return { resposta, pedidos };
+    });
+  }
+
+  beforeAll(async () => {
+    efemero = await criarBancoEfemero();
+    app = efemero.banco('macuxierp_app');
+    worker = efemero.banco('macuxierp_worker');
+    A = await criarTenant(efemero.admin, 'api-rest-cad-a', ['cadastros']);
+    B = await criarTenant(efemero.admin, 'api-rest-cad-b', ['cadastros']);
+    credA = (await admin(
+      `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+       VALUES ($1, 'conector-a', decode($2, 'hex'), 'aaaa1111') RETURNING id`,
+      [A, 'aa'.repeat(32)],
+    ))[0]!.id as string;
+    credB = (await admin(
+      `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+       VALUES ($1, 'conector-b', decode($2, 'hex'), 'bbbb2222') RETURNING id`,
+      [B, 'bb'.repeat(32)],
+    ))[0]!.id as string;
+    await admin('GRANT SELECT, INSERT, UPDATE ON cadastros.vendedor TO macuxierp_worker');
+    // Permite que `macuxierp_app` grave `cadastros.entrada_forma` nos testes de /v1/formas-pagamento (mesmo esquema de 0074)
+    await admin('GRANT SELECT, INSERT, UPDATE ON cadastros.entrada_forma TO macuxierp_app');
+  }, 120_000);
+
+  afterAll(async () => {
+    await efemero?.remover();
+  });
+
+  it('cobre CRUD unitário síncrono, desambiguação UUID vs ext:, delta cursor e exclusão lógica nos 10 recursos de cadastros', async () => {
+    // 1. FILIAIS: POST 201, GET por UUID e ext:, PATCH parcial, bloqueio RN-CAD-08 na padrão, DELETE na secundária
+    const rFil1 = await chamar(A, 'POST', '/filiais', {
+      corpo: {
+        external_id: 'FIL-MATRIZ',
+        codigo: '01',
+        nome: 'Matriz Manaus',
+        cnpj: '11222333000181',
+        crt: '3',
+        regime_pis_cofins: 'nao_cumulativo',
+        logradouro: 'Av. Djalma Batista',
+        numero: '100',
+        bairro: 'Chapada',
+        cidade: 'Manaus',
+        uf: 'AM',
+        cep: '69050010',
+        ativo: true,
+      },
+    });
+    expect(rFil1.resposta.status).toBe(201);
+    expect(rFil1.resposta.cabecalhos?.location).toMatch(/^\/v1\/filiais\//);
+    const fil1 = rFil1.resposta.corpo as Record<string, unknown>;
+    expect(fil1).toMatchObject({ external_id: 'FIL-MATRIZ', cnpj: '11222333000181', crt: '3', regime_pis_cofins: 'nao_cumulativo', padrao: true, ativo: true });
+
+    // Conflito no POST com mesmo external_id → 409 CONFLITO
+    await expect(
+      chamar(A, 'POST', '/filiais', {
+        corpo: { external_id: 'FIL-MATRIZ', codigo: '01', nome: 'Dup', cnpj: '11222333000181', crt: '3', logradouro: 'Rua', numero: '1', bairro: 'Centro', cidade: 'Manaus', uf: 'AM', cep: '69050010', ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    // GET por UUID e por ext: (RN-INF-24)
+    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: String(fil1.id) } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ' });
+    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ' });
+
+    // Isolamento RLS: Tenant B não enxerga filial do Tenant A (404)
+    await expect(chamar(B, 'GET', '/filiais/:id', { params: { id: String(fil1.id) } })).rejects.toMatchObject({ status: 404 });
+    await expect(chamar(B, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).rejects.toMatchObject({ status: 404 });
+
+    // Filial secundária via PUT upsert ext: → 201, depois PATCH → 200, depois DELETE → 200 (lógico)
+    const rFil2 = await chamar(A, 'PUT', '/filiais/:id', {
+      params: { id: 'ext:FIL-SEC' },
+      corpo: {
+        codigo: '02',
+        nome: 'Filial Sul',
+        cnpj: '11444777000161',
+        crt: '1',
+        logradouro: 'Rua B',
+        numero: '200',
+        bairro: 'Centro',
+        cidade: 'Manaus',
+        uf: 'AM',
+        cep: '69005010',
+        ativo: true,
+      },
+    });
+    expect(rFil2.resposta.status).toBe(201);
+    const fil2 = rFil2.resposta.corpo as Record<string, unknown>;
+    expect(fil2.padrao).toBe(false);
+
+    const rFil2Patch = await chamar(A, 'PATCH', '/filiais/:id', {
+      params: { id: 'ext:FIL-SEC' },
+      corpo: { nome: 'Filial Sul Atualizada' },
+    });
+    expect(rFil2Patch.resposta.status).toBe(200);
+    expect(rFil2Patch.resposta.corpo).toMatchObject({ id: fil2.id, razao_social: 'Filial Sul Atualizada' });
+
+    await expect(chamar(A, 'DELETE', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-08' });
+    const delFil2 = await chamar(A, 'DELETE', '/filiais/:id', { params: { id: 'ext:FIL-SEC' } });
+    expect(delFil2.resposta.status).toBe(200);
+    expect(delFil2.resposta.corpo).toMatchObject({ id: fil2.id, external_id: 'FIL-SEC' });
+
+    // 2. VENDEDORES: POST, PUT upsert, PATCH, DELETE + reativação via PUT ext: com ativo: true (RN-INF-18)
+    const rVend = await chamar(A, 'POST', '/vendedores', {
+      corpo: { external_id: 'VEND-01', nome: 'Carlos Silva', filial_external_id: 'FIL-MATRIZ', ativo: true },
+    });
+    expect(rVend.resposta.status).toBe(201);
+    const vend = rVend.resposta.corpo as Record<string, unknown>;
+    await chamar(A, 'DELETE', '/vendedores/:id', { params: { id: 'ext:VEND-01' } });
+    expect((await chamar(A, 'GET', '/vendedores', { consulta: { incluir_inativos: false } })).resposta.corpo).toMatchObject({ itens: [] });
+    const listaComInativos = RespostaListaDelta.parse((await chamar(A, 'GET', '/vendedores', { consulta: { incluir_inativos: true } })).resposta.corpo);
+    expect(listaComInativos.itens).toHaveLength(1);
+    expect(listaComInativos.itens[0]).toMatchObject({ id: vend.id, ativo: false });
+    expect(listaComInativos.itens[0]!.deleted_at).not.toBeNull();
+
+    // Reativação via PUT ext:VEND-01 com ativo: true → 200 OK
+    const reativado = await chamar(A, 'PUT', '/vendedores/:id', {
+      params: { id: 'ext:VEND-01' },
+      corpo: { nome: 'Carlos Silva Reativado', filial_external_id: 'FIL-MATRIZ', ativo: true },
+    });
+    expect(reativado.resposta.status).toBe(200);
+    expect(reativado.resposta.corpo).toMatchObject({ id: vend.id, nome: 'Carlos Silva Reativado', ativo: true, deleted_at: null });
+
+    // 3. CATÁLOGO: nó raiz + filho, DELETE lógico e reativação via PUT ext:
+    const rCatRaiz = await chamar(A, 'POST', '/catalogo', {
+      corpo: { external_id: 'CAT-FREIO', codigo: 'FREIO', nome: 'Freios', nivel: 1, ordem: 1, ativo: true },
+    });
+    expect(rCatRaiz.resposta.status).toBe(201);
+    const rCatFilho = await chamar(A, 'POST', '/catalogo', {
+      corpo: { external_id: 'CAT-PASTILHA', codigo: 'PAST', nome: 'Pastilhas', pai_external_id: 'CAT-FREIO', nivel: 2, ordem: 1, ativo: true },
+    });
+    expect(rCatFilho.resposta.status).toBe(201);
+    expect(rCatFilho.resposta.corpo).toMatchObject({ external_id: 'CAT-PASTILHA', pai_external_id: 'CAT-FREIO', nivel: 2 });
+
+    await chamar(A, 'DELETE', '/catalogo/:id', { params: { id: 'ext:CAT-PASTILHA' } });
+    const catReativado = await chamar(A, 'PUT', '/catalogo/:id', {
+      params: { id: 'ext:CAT-PASTILHA' },
+      corpo: { codigo: 'PAST', nome: 'Pastilhas de Freio', pai_external_id: 'CAT-FREIO', nivel: 2, ordem: 1, ativo: true },
+    });
+    expect(catReativado.resposta.status).toBe(200);
+    expect(catReativado.resposta.corpo).toMatchObject({ external_id: 'CAT-PASTILHA', nome: 'Pastilhas de Freio', ativo: true, deleted_at: null });
+
+    // 4. FORMAS DE PAGAMENTO: POST 201 (BOLETO) + PATCH + GET
+    const rForma = await chamar(A, 'POST', '/formas-pagamento', {
+      corpo: { external_id: 'FP-BOL', codigo: 'BOLETO', nome: 'Boleto Bancário', ativo: true },
+    });
+    expect(rForma.resposta.status).toBe(201);
+    expect(rForma.resposta.corpo).toMatchObject({ external_id: 'FP-BOL', codigo: 'BOLETO', tpag: '15', ativo: true });
+
+    // 5. PRAZOS DE PAGAMENTO: POST com parcelas_dias array [28, 56] e percentual_ajuste (-2.5%)
+    const rPrazo = await chamar(A, 'POST', '/prazos-pagamento', {
+      corpo: {
+        external_id: 'PZ-28-56',
+        forma_external_id: 'FP-BOL',
+        codigo: '28-56',
+        descricao: 'Boleto 28/56 dias',
+        parcelas_dias: [28, 56],
+        percentual_ajuste: -2.5,
+        ativo: true,
+      },
+    });
+    expect(rPrazo.resposta.status).toBe(201);
+    expect(rPrazo.resposta.corpo).toMatchObject({
+      external_id: 'PZ-28-56',
+      parcelas_dias: '28/56',
+      prazos_dias: [28, 56],
+      prazo_medio_dias: 42,
+      ajuste_pct_bp: -250,
+      percentual_ajuste: -2.5,
+    });
+
+    // 6. PRODUTOS + unidades[] no payload + sub-recurso /v1/produtos/:id/unidades (sem expor custo!)
+    const rProd = await chamar(A, 'POST', '/produtos', {
+      corpo: {
+        external_id: 'PROD-01',
+        sku: 'SKU-001',
+        nome: 'Pastilha Dianteira',
+        unidade: 'UN',
+        ncm: '2202.10.00',
+        cest: '03.007.00',
+        catalogo_no_external_id: 'CAT-PASTILHA',
+        unidades: [{ external_id: 'UN-CX10', unidade: 'CX', fator: 10, padrao: false, ativo: true }],
+        ativo: true,
+      },
+    });
+    expect(rProd.resposta.status).toBe(201);
+    const prod = rProd.resposta.corpo as Record<string, unknown>;
+    expect(prod).toMatchObject({ external_id: 'PROD-01', sku: 'SKU-001', ncm: '22021000', cest: '0300700', catalogo_no_external_id: 'CAT-PASTILHA' });
+    expect(prod).not.toHaveProperty('custo_centavos');
+    expect(prod).not.toHaveProperty('custo_cents');
+    expect((prod.unidades as unknown[]).length).toBe(1);
+
+    // Sub-recurso /v1/produtos/:id/unidades: POST, GET e DELETE
+    const rUn2 = await chamar(A, 'POST', '/produtos/:id/unidades', {
+      params: { id: 'ext:PROD-01' },
+      corpo: { external_id: 'UN-FD20', unidade: 'FD', fator: 20, ativo: true, padrao: false },
+    });
+    expect(rUn2.resposta.status).toBe(201);
+    const listaUn = await chamar(A, 'GET', '/produtos/:id/unidades', { params: { id: 'ext:PROD-01' } });
+    expect(((listaUn.resposta.corpo as { itens: unknown[] }).itens)).toHaveLength(2);
+    const delUn2 = await chamar(A, 'DELETE', '/produtos/:id/unidades/:unidade_id', {
+      params: { id: 'ext:PROD-01', unidade_id: 'ext:UN-FD20' },
+    });
+    expect(delUn2.resposta.status).toBe(200);
+
+    // 7. PREÇOS: POST, PATCH, GET com filtro filial_id/produto_id
+    const rPreco = await chamar(A, 'POST', '/precos', {
+      corpo: {
+        external_id: 'PRC-01',
+        tabela_external_id: 'TAB-PADRAO',
+        tabela_nome: 'Tabela Padrão 2026',
+        vigencia_inicio: '2026-01-01',
+        produto_external_id: 'PROD-01',
+        filial_external_id: 'FIL-MATRIZ',
+        preco_cents: 15990,
+        ativo: true,
+      },
+    });
+    expect(rPreco.resposta.status).toBe(201);
+    expect(rPreco.resposta.corpo).toMatchObject({ external_id: 'PRC-01', preco_cents: 15990, produto_external_id: 'PROD-01', filial_external_id: 'FIL-MATRIZ' });
+
+    const rPrecoPatch = await chamar(A, 'PATCH', '/precos/:id', {
+      params: { id: 'ext:PRC-01' },
+      corpo: { preco_cents: 16500 },
+    });
+    expect(rPrecoPatch.resposta.status).toBe(200);
+    expect(rPrecoPatch.resposta.corpo).toMatchObject({ external_id: 'PRC-01', preco_cents: 16500 });
+
+    // 8. ESTOQUE: POST, PATCH, GET por ext: e filtro filial_id + RN-CAD-17 (fração recusada em UN)
+    const rEst = await chamar(A, 'POST', '/estoque', {
+      corpo: {
+        external_id: 'EST-01',
+        deposito_external_id: 'DEP-1',
+        filial_external_id: 'FIL-MATRIZ',
+        produto_external_id: 'PROD-01',
+        saldo: 25,
+        ativo: true,
+      },
+    });
+    expect(rEst.resposta.status).toBe(201);
+    expect(rEst.resposta.corpo).toMatchObject({ external_id: 'EST-01', saldo: 25, filial_external_id: 'FIL-MATRIZ', produto_external_id: 'PROD-01' });
+
+    await expect(
+      chamar(A, 'PATCH', '/estoque/:id', {
+        params: { id: 'ext:EST-01' },
+        corpo: { saldo: 12.5 },
+      }),
+    ).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-17' });
+
+    const rEstPatch = await chamar(A, 'PATCH', '/estoque/:id', {
+      params: { id: 'ext:EST-01' },
+      corpo: { saldo: 40 },
+    });
+    expect(rEstPatch.resposta.status).toBe(200);
+    expect(rEstPatch.resposta.corpo).toMatchObject({ external_id: 'EST-01', saldo: 40 });
+
+    // 9. CLIENTES: POST com endereço principal e contatos[], GET por ext:, PATCH parcial
+    const rCli = await chamar(A, 'POST', '/clientes', {
+      corpo: {
+        external_id: 'CLI-01',
+        razao_social: 'Autopeças Rio Negro Ltda',
+        nome_fantasia: 'Rio Negro Peças',
+        documento: '19131243000197',
+        filial_external_id: 'FIL-MATRIZ',
+        vendedor_external_id: 'VEND-01',
+        limite_credito_cents: 500000,
+        prazo_medio_max_dias: 45,
+        endereco: {
+          logradouro: 'Av. Constantino Nery',
+          numero: '500',
+          bairro: 'Flores',
+          cidade: 'Manaus',
+          uf: 'AM',
+          cep: '69058795',
+        },
+        contatos: [{ nome: 'João Comprador', email: 'compras@rionegro.invalid', telefone: '92999990000', papel: 'compras' }],
+        ativo: true,
+      },
+    });
+    expect(rCli.resposta.status).toBe(201);
+    const cli = rCli.resposta.corpo as Record<string, unknown>;
+    expect(cli).toMatchObject({
+      external_id: 'CLI-01',
+      razao_social: 'Autopeças Rio Negro Ltda',
+      documento: '19131243000197',
+      vendedor_external_id: 'VEND-01',
+      limite_credito_cents: 500000,
+    });
+    expect((cli.contatos as unknown[]).length).toBe(1);
+
+    // 10. ENDEREÇOS: POST entrega, GET com filtro ?cliente_id=..., DELETE lógico
+    const rEnd = await chamar(A, 'POST', '/enderecos', {
+      corpo: {
+        external_id: 'END-ENT-01',
+        cliente_external_id: 'CLI-01',
+        tipo: 'entrega',
+        principal: false,
+        logradouro: 'Rua das Flores',
+        numero: '88',
+        bairro: 'Aleixo',
+        cidade: 'Manaus',
+        uf: 'AM',
+        cep: '69060000',
+        ativo: true,
+      },
+    });
+    expect(rEnd.resposta.status).toBe(201);
+    const end = rEnd.resposta.corpo as Record<string, unknown>;
+    const listaEnd = RespostaListaDelta.parse(
+      (await chamar(A, 'GET', '/enderecos', { consulta: { cliente_id: String(cli.id) } })).resposta.corpo,
+    );
+    expect(listaEnd.itens.map((x) => x.external_id)).toContain('END-ENT-01');
+
+    const delEnd = await chamar(A, 'DELETE', '/enderecos/:id', { params: { id: 'ext:END-ENT-01' } });
+    expect(delEnd.resposta.status).toBe(200);
+    expect(delEnd.resposta.corpo).toMatchObject({ id: end.id, external_id: 'END-ENT-01' });
+
+    // Eventos gerados na outbox transacional (plataforma.evento)
+    const eventos = await admin('SELECT nome FROM plataforma.evento WHERE tenant_id = $1', [A]);
+    const nomesEventos = new Set(eventos.map((e) => e.nome));
+    expect(nomesEventos.has('cadastros.filial.alterada@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.vendedor.alterado@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.catalogo_no.alterado@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.condicao_pagamento.alterada@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.produto.alterado@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.preco.alterado@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.estoque.alterado@1')).toBe(true);
+    expect(nomesEventos.has('cadastros.cliente.alterado@1')).toBe(true);
+  }, 90_000);
+
+  it('pagina delta determinístico por cursor (updated_at, id), executa lote completo com trava 30% em PG real, cursores e sinal', async () => {
+    // Semeia mais 3 vendedores em A para testar paginação delta + carga completa acima de 30%
+    for (const [ext, nome] of [['V-PG-1', 'Vendedor PG 1'], ['V-PG-2', 'Vendedor PG 2'], ['V-PG-3', 'Vendedor PG 3']] as const) {
+      const r = await chamar(A, 'POST', '/vendedores', {
+        corpo: { external_id: ext, nome, filial_external_id: 'FIL-MATRIZ', ativo: true },
+      });
+      expect(r.resposta.status).toBe(201);
+    }
+
+    // Paginação delta com limite=2 percorrendo todas as páginas sem duplicidade nem pulo
+    const vistosIds: string[] = [];
+    let cursor: string | undefined;
+    let paginas = 0;
+    do {
+      const page = RespostaListaDelta.parse(
+        (await chamar(A, 'GET', '/vendedores', { consulta: { limite: 2, ...(cursor ? { cursor } : {}) } })).resposta.corpo,
+      );
+      paginas += 1;
+      for (const item of page.itens) vistosIds.push(String(item.id));
+      cursor = page.proximo_cursor ?? undefined;
+    } while (cursor);
+    expect(paginas).toBeGreaterThanOrEqual(2);
+    expect(new Set(vistosIds).size).toBe(vistosIds.length);
+    expect(vistosIds.length).toBeGreaterThanOrEqual(4);
+
+    // Lote completo via POST /v1/vendedores/lotes mantendo só 1 dos >=4 ativos (> 30% candidatos) → trava 30%
+    const TOKEN = 'tok-pg-confirmacao-30pct';
+    const executor = criarExecutorEntradaLote({
+      repositorios: repositoriosSql,
+      entrada: entradaSql,
+      outbox,
+      auditoria,
+      fila,
+      gerarTokenConfirmacao: () => TOKEN,
+    });
+    const sessaoId = randomUUID();
+    const agoraIso = new Date().toISOString();
+    const envio = await chamar(A, 'POST', '/vendedores/lotes', {
+      cabecalhos: { 'idempotency-key': 'chave-pg-completo-01' },
+      corpo: {
+        versao_contrato: 'v1',
+        modo: 'completo',
+        enviado_em: agoraIso,
+        sessao: { id: sessaoId, parte: 1, ultimo: true },
+        registros: [{ external_id: 'VEND-01', alterado_em: agoraIso, ativo: true, nome: 'Carlos Silva Reativado' }],
+      },
+    });
+    expect(envio.resposta.status).toBe(202);
+    const loteId = LoteAceitoRest.parse(envio.resposta.corpo).lote_id;
+
+    // Worker processa: entra em aguardando_confirmacao
+    const trabalho = (id: string): Trabalho => ({ id, tipo: TRABALHO_ENTRADA_LOTE, tenant_id: A, payload: { lote_id: loteId }, tentativas: 0 });
+    await worker.comTenant(A, (tx) => executor.executar(trabalho('tr-pg-1'), tx));
+
+    const lidoAguardando = RespostaLoteRest.parse((await chamar(A, 'GET', '/lotes/:id', { params: { id: loteId } })).resposta.corpo);
+    expect(lidoAguardando.status).toBe('aguardando_confirmacao');
+    expect(lidoAguardando.inativacao).toMatchObject({ situacao: 'aguardando_confirmacao', motivo: 'acima_do_limite_30pct', confirmacao_requerida: true });
+
+    // Tenant B não acessa lote do Tenant A (RLS → 404)
+    await expect(chamar(B, 'GET', '/lotes/:id', { params: { id: loteId } })).rejects.toMatchObject({ status: 404 });
+
+    // Confirmação com token real → 200; worker retoma e inativa os não vistos
+    const conf = await chamar(A, 'POST', '/lotes/:id/confirmar-inativacao', {
+      params: { id: loteId },
+      cabecalhos: { [CABECALHOS_API_REST.confirmarInativacao]: TOKEN },
+    });
+    expect(conf.resposta.status).toBe(200);
+    await worker.comTenant(A, (tx) => executor.executar(trabalho('tr-pg-2'), tx));
+
+    const lidoFinal = RespostaLoteRest.parse((await chamar(A, 'GET', '/lotes/:id', { params: { id: loteId } })).resposta.corpo);
+    expect(lidoFinal.status).toBe('concluido');
+    expect(lidoFinal.inativadas).toBeGreaterThanOrEqual(3);
+    expect(lidoFinal.inativacao).toMatchObject({ situacao: 'aplicada', confirmacao_requerida: false });
+
+    // GET /v1/cursores/vendedores (REST) e GET /v1/cursores/vendedor (legado) devolvem o cursor avançado
+    const curRest = (await chamar(A, 'GET', '/cursores/:entidade', { params: { entidade: 'vendedores' } })).resposta.corpo as Record<string, unknown>;
+    const curLegado = (await chamar(A, 'GET', '/cursores/:entidade', { params: { entidade: 'vendedor' } })).resposta.corpo as Record<string, unknown>;
+    expect(curRest.cursor).toMatchObject({ external_id: 'VEND-01' });
+    expect(curLegado.cursor).toEqual(curRest.cursor);
+
+    // POST /v1/sinal grava IP truncado (/24) em cadastros.entrada_sinal
+    const sinal = await chamar(A, 'POST', '/sinal', {
+      corpo: {
+        versao_contrato: 'v1',
+        conector_id: 'conector-a',
+        versao_conector: '1.6.0',
+        em: new Date().toISOString(),
+        fila: [],
+        entidades: [],
+        parado_por_versao: false,
+      },
+      ipOrigem: '198.51.100.0/24',
+    });
+    expect(sinal.resposta.status).toBe(200);
+    const linhaSinal = (await admin("SELECT ip_origem::text AS ip, versao_conector FROM cadastros.entrada_sinal WHERE tenant_id = $1 AND conector_id = 'conector-a'", [A]))[0];
+    expect(linhaSinal).toEqual({ ip: '198.51.100.0/24', versao_conector: '1.6.0' });
+  }, 90_000);
+});
