@@ -42,6 +42,9 @@ const MIGRACAO_0094 = fileURLToPath(
 const MIGRACAO_0110 = fileURLToPath(
   new URL('../migrations/0110_plataforma_perfis_email_temporaria.sql', import.meta.url),
 );
+const MIGRACAO_0126 = fileURLToPath(
+  new URL('../migrations/0126_plataforma_superadmin_totp.sql', import.meta.url),
+);
 const CONFIG = 'macuxierp_config';
 const PAPEIS = ['macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura'] as const;
 const REFERENCIA = '00000000-0000-0000-0000-000000000000';
@@ -144,12 +147,12 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
 
   afterAll(() => banco?.remover());
 
-  it('(a) macuxierp_config sem login, sem BYPASSRLS nem superusuário; o app é membro só por SET ROLE (INHERIT false)', () => {
+  it('(a) macuxierp_config com login (0126, ADR 0012 §7-A), sem BYPASSRLS nem superusuário; o app é membro só por SET ROLE (INHERIT false)', () => {
     expect(
       um(`SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
           FROM pg_roles WHERE rolname = '${CONFIG}'`),
     ).toEqual({
-      rolcanlogin: false,
+      rolcanlogin: true,
       rolsuper: false,
       rolbypassrls: false,
       rolcreaterole: false,
@@ -954,6 +957,7 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
     // A 0033 volta a sessao_superadmin_valida para 30 min; a 0094 reaplicada devolve os 60 min (RN-CORE-41).
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0094, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0110, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0126, 'utf8'), { transacao: true });
     expect(
       um(
         `SELECT pg_get_function_result('plataforma.superadmin_para_login(text)'::regprocedure) LIKE
