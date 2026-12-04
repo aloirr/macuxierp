@@ -875,7 +875,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 }
 
 /* REP (0119): Plataforma > Repositórios de programas (prints 06..08). Só tokens do packages/ui. */
-.acoes-programa { display: inline-flex; align-items: center; gap: 8px; }
 .programa-meta-mobile { display: none; margin-top: 2px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
 @media (max-width: 640px) {
   .cartao-tabela > .tabela-rolavel.tabela-programas { overflow: visible; background: none; scroll-snap-type: none; scroll-padding-left: 0; }
@@ -888,8 +887,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-programas td:nth-child(2) { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); }
   .cartao-tabela > .tabela-rolavel.tabela-programas td:nth-child(3), .cartao-tabela > .tabela-rolavel.tabela-programas td:nth-child(4) { display: none; }
   .tabela-programas td:nth-child(5) { margin-top: 8px; }
-  .tabela-programas .acoes-programa { flex-wrap: wrap; }
-  .tabela-programas .acoes-programa .mx-botao-secundario { min-height: 44px; }
   .tabela-programas tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
 }
 
@@ -899,7 +896,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .filtros-perfis-controles .busca-lista { flex: 0 1 280px; min-width: 180px; }
 .filtro-situacao-perfis { height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); font: inherit; font-size: var(--mx-tamanho-texto); }
 .contador-perfis { color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-pequeno); white-space: nowrap; }
-.acoes-perfil-acesso { display: inline-flex; align-items: center; gap: 8px; }
 .perfil-acesso-escopo-mobile, .perfil-acesso-meta-mobile { display: none; }
 .matriz-perfis-acesso th, .matriz-perfis-acesso td { padding: 0 8px; }
 .matriz-perfis-acesso thead th { height: auto; padding: 8px; }
@@ -918,8 +914,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .tabela-perfis-acesso .perfil-acesso-meta-mobile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
   .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(2), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(3), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(4), .cartao-tabela > .tabela-rolavel.tabela-perfis-acesso td:nth-child(5) { display: none; }
   .tabela-perfis-acesso td:nth-child(6) { margin-top: 8px; }
-  .tabela-perfis-acesso .acoes-perfil-acesso { flex-wrap: wrap; }
-  .tabela-perfis-acesso .acoes-perfil-acesso .mx-botao-secundario { min-height: 44px; }
   .tabela-perfis-acesso tbody tr:has([role="menu"]) { position: relative; z-index: 20; }
   .matriz-perfis-acesso thead th { height: auto; font-size: var(--mx-tamanho-micro); padding: 6px 4px; }
   .matriz-perfis-acesso tbody th, .matriz-perfis-acesso tbody td { padding: 6px 4px; height: auto; }

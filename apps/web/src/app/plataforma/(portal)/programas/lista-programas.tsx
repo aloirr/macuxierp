@@ -160,21 +160,22 @@ export function ListaProgramas({
       celula: (p) => {
         const parsed = UrlHttpsPrograma.safeParse(p.url_download);
         const urlSegura = parsed.success ? parsed.data : null;
+        if (!urlSegura && !podeGerir) return null;
         return (
-          <div className="acoes-programa">
-            {urlSegura && (
-              <a
-                href={urlSegura}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-botao-secundario"
-                aria-label={`Baixar ${p.nome}`}
-              >
-                Baixar
-              </a>
-            )}
-            {podeGerir && <MenuAcoes rotuloLinha={p.nome} acoes={acoesLinha(p)} />}
-          </div>
+          <MenuAcoes
+            rotuloLinha={p.nome}
+            principal={
+              urlSegura
+                ? {
+                    rotulo: 'Baixar',
+                    aoAcionar: () => {
+                      window.open(urlSegura, '_blank', 'noopener,noreferrer');
+                    },
+                  }
+                : undefined
+            }
+            acoes={podeGerir ? acoesLinha(p) : []}
+          />
         );
       },
     },

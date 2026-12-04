@@ -335,17 +335,11 @@ export function ListaPerfisAcesso({
         id: 'acoes',
         titulo: 'Ações',
         celula: (p: PerfilAcessoItem) => (
-          <div className="acoes-perfil-acesso">
-            <button
-              type="button"
-              className="mx-botao-secundario"
-              disabled={pendente}
-              onClick={() => abrirEditar(p)}
-            >
-              Editar
-            </button>
-            <MenuAcoes rotuloLinha={p.nome} acoes={acoesLinha(p)} />
-          </div>
+          <MenuAcoes
+            rotuloLinha={p.nome}
+            principal={{ rotulo: 'Editar', aoAcionar: () => abrirEditar(p), desabilitado: pendente }}
+            acoes={acoesLinha(p)}
+          />
         ),
       }]
       : []),
