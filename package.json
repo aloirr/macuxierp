@@ -15,6 +15,8 @@
     "typecheck:tests": "tsc -p tests/tsconfig.json",
     "test:tests": "vitest run --config tests/vitest.config.ts",
     "fronteiras": "node scripts/fronteiras.mjs",
+    "openapi:gerar": "node --experimental-transform-types scripts/gerar-openapi.mjs",
+    "openapi:verificar": "node --experimental-transform-types scripts/gerar-openapi.mjs --verificar",
     "contar-testes": "node scripts/contar-testes.mjs",
     "redundancia:codigo": "jscpd --config .jscpd.json apps modules packages scripts db tests",
     "redundancia:mortos": "knip --no-exit-code",

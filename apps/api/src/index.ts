@@ -4,3 +4,4 @@ export { CONFIG_AUTH_PADRAO, ServicoAuth, type ConfigAuth } from './auth/servico
 export type { FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, UsuarioAuth } from './auth/portas';
 export { gerarHashSenha } from './auth/senha';
 export { montarModulos, type DependenciasModulos } from './modulos';
+export * from './api-rest';

@@ -112,6 +112,8 @@ export interface OpcoesAppPg {
    * `chaveIntegracao`. Ausente = os plugins de produção do `montarDependenciasProducao`.
    */
   plataforma?: Omit<DependenciasPlataformaModulos, 'chaveIntegracao'>;
+  /** Rotas adicionais da API REST Central (`/v1/...`, T-0168) para testes de integração no PostgreSQL real. */
+  rotasApiRest?: NonNullable<DependenciasApp['apiRest']>['rotas'];
 }
 
 /**
@@ -132,9 +134,14 @@ export async function appPgDeTeste(o: OpcoesAppPg): Promise<{ app: FastifyInstan
     o.plataforma && producao.plataforma
       ? { ...producao.plataforma, plugins: pluginsPlataforma(producao.modulos, { chaveIntegracao: o.chaveIntegracao ?? null, pepperEntrada: o.pepperEntrada ?? null, outbox: producao.outbox, bancoTenant: producao.banco, ...o.plataforma }) }
       : producao.plataforma;
+  const apiRest =
+    o.rotasApiRest && producao.apiRest
+      ? { ...producao.apiRest, rotas: [...producao.apiRest.rotas, ...o.rotasApiRest] }
+      : producao.apiRest;
   const app = await criarApp({
     ...producao,
     ...(plataforma ? { plataforma } : {}),
+    ...(apiRest ? { apiRest } : {}),
     auth: { ...producao.auth, argon2: ARGON2_RAPIDO },
     ...(o.relogio ? { relogio: o.relogio } : {}),
     ...(o.avisosA1 ? { avisosA1: o.avisosA1 } : {}),

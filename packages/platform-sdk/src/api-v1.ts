@@ -13,8 +13,15 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { PADRAO_UUID } from './banco';
-import { PADRAO_RN } from './erros';
+import { PADRAO_UUID, type Transacao } from './banco';
+import {
+  ErroApi,
+  PADRAO_RN,
+  erros,
+  type CamposErro,
+  type DetalhesErro,
+  type StatusErroApi,
+} from './erros';
 import {
   AvisoLinhaHub,
   ContagensLote,
@@ -34,6 +41,7 @@ import {
 } from './hub-v1';
 import { CABECALHO_IDEMPOTENCIA, CABECALHO_REPETIDA } from './idempotencia';
 import type { ModuloId } from './modulo';
+import type { ContextoRota, EntradaRota, MetodoHttp, RespostaRota } from './rotas';
 
 /** Prefixo canônico da API REST Central (ADR 0027 §1; roteado pelo túnel Cloudflare `/v1*`, ADR 0003). */
 export const PREFIXO_API_REST = '/v1' as const;
@@ -174,10 +182,15 @@ export const ESCOPOS_API_REST_VALIDOS: readonly EscopoApiRest[] = Object.freeze(
 
 const CONJUNTO_ESCOPOS_VALIDOS = new Set<string>(ESCOPOS_API_REST_VALIDOS);
 
+/** Type-guard estrito para escopos canônicos válidos da matriz (`RN-INF-16`, `RN-INF-19`). */
+export function ehEscopoApiRestValido(v: string): v is EscopoApiRest {
+  return CONJUNTO_ESCOPOS_VALIDOS.has(v);
+}
+
 /** Schema Zod estrito para um escopo canônico válido da matriz (`RN-INF-16`, `RN-INF-19`). */
 export const EscopoApiRestSchema = z
   .string()
-  .refine((v): v is EscopoApiRest => CONJUNTO_ESCOPOS_VALIDOS.has(v), 'Escopo da API REST inválido ou não permitido para o recurso');
+  .refine(ehEscopoApiRestValido, 'Escopo da API REST inválido ou não permitido para o recurso');
 
 /** Lista de escopos de uma Chave de API (sem duplicatas após normalização). */
 export const ListaEscoposApiRest = z
@@ -856,4 +869,180 @@ export function verificarAssinaturaWebhookHmac(entrada: {
   return casou
     ? { ok: true, timestampS }
     : { ok: false, motivo: 'assinatura_invalida', timestampS };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 8. Contratos de rotas, credencial autenticada, envelopes padronizados e helpers puros (Fase 1D, ADR 0027 §§3–6, §9)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Intervalo mínimo (em segundos) entre atualizações consecutivas de `plataforma.api_credencial.ultimo_uso_em`. */
+export const INTERVALO_ULTIMO_USO_API_REST_S = 60;
+
+/** Credencial lida antes da transação do tenant via `plataforma.api_autenticar(p_conector_id)`. Nunca vai a log. */
+export interface CredencialApiRestArmazenada {
+  readonly tenant_id: string;
+  readonly credencial_id: string;
+  /** HMAC-SHA256(pepper, chave) em hex minúsculo (64 caracteres). */
+  readonly chave_hmac: string;
+  /** Lista de escopos gravada em `plataforma.api_credencial.escopos`. */
+  readonly escopos: readonly string[];
+}
+
+/** Credencial autenticada pela API REST Central após validação HMAC em tempo constante (`RN-INF-15`). */
+export interface CredencialApiRestAutenticada {
+  readonly tenant_id: string;
+  readonly credencial_id: string;
+  readonly conector_id: string;
+  readonly escopos: readonly EscopoApiRest[];
+}
+
+/** Porta da credencial unificada da API REST (`plataforma.api_credencial` / `plataforma.api_autenticar`, migração 0122). */
+export interface PortaCredencialApiRest {
+  buscar(tx: Transacao, conectorId: string): Promise<CredencialApiRestArmazenada | null>;
+  /** Atualização leve e não bloqueante de `ultimo_uso_em` no tenant (RLS ativo, throttle de 60 s). */
+  registrarUso?(tx: Transacao, credencialId: string, agora: Date): Promise<void>;
+}
+
+/** Contexto entregue às rotas da API REST Central sob `/v1/*` (já na transação com RLS `app.tenant_id`). */
+export interface ContextoApiRest extends Pick<ContextoRota, 'tx' | 'request_id' | 'agora' | 'publicar' | 'auditar' | 'enfileirar'> {
+  readonly credencial: CredencialApiRestAutenticada;
+  readonly fuso: string;
+  /** IP de origem já truncado (`/24` IPv4, `/48` IPv6; `RN-INF-21`). */
+  readonly ip_origem: string | null;
+}
+
+/**
+ * Declaração pura de uma rota da API REST Central (`/v1/...`), usada pelos módulos nas Fases 2 e 3 sem depender do Fastify.
+ * - Se `recurso` + `acao` forem declarados, a API aplica automaticamente a ordem `RN-INF-16`/`RN-INF-19`:
+ *   autenticação → RLS → empresa ativa → licença do módulo dono → ação permitida → escopo `<recurso>:<acao>`.
+ * - Para rotas transversais (ex.: `/sinal`, `/lotes/:id`, `/cursores/:entidade`), informe `modulo` (e verifique escopos
+ *   específicos no handler quando depender do recurso do lote/entidade).
+ */
+export interface RotaApiRest<TC = unknown, TQ = unknown> {
+  readonly metodo: MetodoHttp;
+  /** Relativo a `/v1`, começando com `/` (ex.: `/clientes`, `/clientes/:id`, `/clientes/lotes`, `/lotes/:id`). */
+  readonly caminho: string;
+  readonly recurso?: RecursoApiRest;
+  readonly acao?: AcaoEscopoRest;
+  /** Módulo dono quando a rota for transversal (sem `recurso`). Quando `recurso` existe, infere de `METADADOS_RECURSOS_REST`. */
+  readonly modulo?: ModuloId;
+  readonly corpo?: z.ZodType<TC, z.ZodTypeDef, unknown>;
+  readonly consulta?: z.ZodType<TQ, z.ZodTypeDef, unknown>;
+  /** `Idempotency-Key` em `plataforma.idempotencia` por 24 h (`RN-INF-17`). */
+  readonly idempotencia?: 'opcional' | 'obrigatoria';
+  /** Limite do corpo JSON em bytes (padrão: `TAMANHO_MAXIMO_ARQUIVO`; em lotes use `TAMANHO_MAXIMO_MULTIPART`). */
+  readonly limiteCorpoBytes?: number;
+  readonly tempoMaximoMs?: number;
+  executar(c: ContextoApiRest, e: EntradaRota<TC, TQ>): Promise<RespostaRota>;
+}
+
+/** Ajuda de tipo para declarar uma rota da API REST Central (`/v1/...`) com inferência de `corpo` e `consulta`. */
+export function definirRotaApiRest<TC = undefined, TQ = undefined>(r: RotaApiRest<TC, TQ>): RotaApiRest {
+  return r as unknown as RotaApiRest;
+}
+
+const MOTIVOS_IDENTIFICADOR_REST: Readonly<Record<MotivoIdentificadorRestInvalido, string>> = Object.freeze({
+  vazio: 'Informe um UUID válido ou um external_id com prefixo ext:.',
+  uuid_invalido: 'Identificador deve ser um UUID válido ou usar o prefixo explícito ext:<external_id>.',
+  external_id_invalido: 'external_id após ext: deve ter entre 1 e 200 caracteres sem caracteres de controle.',
+  percent_encoding_invalido: 'Codificação URL inválida após o prefixo ext:.',
+});
+
+/**
+ * Valida e desambigua `:id` nas rotas `/v1/<recurso>/:id` (`RN-INF-24`), usando `jaDecodificado: true` por padrão
+ * (compatível com `request.params.id` do Fastify). Em caso de erro lança `400 VALIDACAO` sem ecoar o valor (LGPD).
+ */
+export function exigirIdentificadorRest(
+  bruto: string,
+  opcoes?: { readonly jaDecodificado?: boolean; readonly campo?: string },
+): IdentificadorRest {
+  const resultado = analisarIdentificadorRest(bruto, { jaDecodificado: opcoes?.jaDecodificado ?? true });
+  if (!resultado.ok) {
+    const campo = opcoes?.campo ?? 'id';
+    throw erros.validacao({ [campo]: MOTIVOS_IDENTIFICADOR_REST[resultado.motivo] });
+  }
+  return resultado.identificador;
+}
+
+/** Envelope padronizado para item único (200 OK ou 201 Created com `Location`, ADR 0027 §3.3). */
+export function envelopeItemRest<T extends Record<string, unknown>>(
+  item: T,
+  opcoes?: { readonly status?: 200 | 201 | 202; readonly location?: string; readonly cabecalhos?: Readonly<Record<string, string>> },
+): RespostaRota {
+  const cabecalhos: Record<string, string> = { ...(opcoes?.cabecalhos ?? {}) };
+  if (opcoes?.location) cabecalhos.location = opcoes.location;
+  return {
+    status: opcoes?.status ?? 200,
+    corpo: item,
+    ...(Object.keys(cabecalhos).length > 0 ? { cabecalhos } : {}),
+  };
+}
+
+/**
+ * Envelope padronizado de lista paginada delta (`GET /v1/<recurso>`, ADR 0027 §4).
+ * Espera até `limite + 1` itens ordenados por `(updated_at ASC, id ASC)` para determinar `tem_mais` sem `COUNT(*)`.
+ */
+export function envelopeListaDeltaRest<T extends { readonly id: string; readonly updated_at: string }>(entrada: {
+  readonly itens: readonly T[];
+  readonly limite: number;
+  readonly servidorEm: Date | string;
+}): RespostaRota {
+  if (!Number.isInteger(entrada.limite) || entrada.limite < LIMITE_LISTA_DELTA_MIN || entrada.limite > LIMITE_LISTA_DELTA_MAX) {
+    throw new RangeError(`envelopeListaDeltaRest: limite deve estar entre ${LIMITE_LISTA_DELTA_MIN} e ${LIMITE_LISTA_DELTA_MAX}`);
+  }
+  const servidorEmIso = entrada.servidorEm instanceof Date ? entrada.servidorEm.toISOString() : entrada.servidorEm;
+  const temMais = entrada.itens.length > entrada.limite;
+  const pagina = temMais ? entrada.itens.slice(0, entrada.limite) : [...entrada.itens];
+  const ultimo = pagina[pagina.length - 1];
+  const proximoCursor = temMais && ultimo ? codificarCursorDelta({ updated_at: ultimo.updated_at, id: ultimo.id }) : null;
+  return {
+    status: 200,
+    corpo: {
+      itens: pagina,
+      proximo_cursor: proximoCursor,
+      tem_mais: temMais,
+      servidor_em: servidorEmIso,
+    },
+  };
+}
+
+/**
+ * Envelope padronizado de exclusão lógica (`DELETE /v1/<recurso>/:id`, `RN-INF-18`, ADR 0027 §3.3):
+ * retorna `204 No Content` se o cliente enviar `Prefer: return=minimal`, ou `200 { id, external_id, deleted_at }`.
+ */
+export function envelopeExclusaoLogicaRest(
+  entrada: { readonly id: string; readonly external_id: string | null; readonly deleted_at: Date | string },
+  preferCabecalho?: string,
+): RespostaRota {
+  if (typeof preferCabecalho === 'string' && /(?:^|[,\s;])return=minimal(?:$|[,\s;])/i.test(preferCabecalho)) {
+    return { status: 204 };
+  }
+  const deletedAtIso = entrada.deleted_at instanceof Date ? entrada.deleted_at.toISOString() : entrada.deleted_at;
+  return {
+    status: 200,
+    corpo: {
+      id: entrada.id,
+      external_id: entrada.external_id,
+      deleted_at: deletedAtIso,
+    },
+  };
+}
+
+/** Constrói `ErroApi` tipado no contrato da ADR 0027 §3.4 (`CodigoErroApiRest`, sem vazar dados pessoais). */
+export function erroApiRest(
+  status: StatusErroApi,
+  codigo: CodigoErroApiRest,
+  mensagem: string,
+  opcoes?: { readonly campos?: CamposErro; readonly detalhes?: DetalhesErro },
+): ErroApi {
+  return new ErroApi(status, codigo, mensagem, opcoes?.campos, opcoes?.detalhes);
+}
+
+/** Cabeçalho `Allow` canônico para respostas `405 METODO_NAO_PERMITIDO` por recurso (ADR 0027 §3.1 e `RN-INF-19`). */
+export function allowParaRecursoRest(recurso: RecursoApiRest, rotaDeItem = false): string {
+  if (recurso === 'notas-fiscais') return 'GET, HEAD';
+  if (recurso === 'titulos') return 'GET, HEAD';
+  if (recurso === 'pedidos') return rotaDeItem ? 'GET, HEAD, PATCH' : 'GET, HEAD, POST';
+  if (recurso === 'pre-cadastros') return rotaDeItem ? 'GET, HEAD, PUT, PATCH, DELETE' : 'GET, HEAD, POST';
+  return rotaDeItem ? 'GET, HEAD, PUT, PATCH, DELETE' : 'GET, HEAD, POST';
 }
