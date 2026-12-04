@@ -8,6 +8,7 @@
 import {
   ClienteParaErpFdv,
   DocumentoMascaradoFdv,
+  ERROS_RECUSA_CLIENTE_MAX_FDV,
   mascararDocumentoFdv,
   revisaoDoPreCadastro,
   sha256Hex,
@@ -89,7 +90,7 @@ export function decisaoParaGravar(d: DecisaoDaPorta, agora: Date): DecisaoGravad
   }
   const motivo = d.motivo.trim();
   if (motivo === '') throw new Error('recusa sem motivo');
-  return { situacao: 'recusado', cliente_id: null, motivo: motivo.slice(0, 300), erros: d.erros.length > 0 ? d.erros.slice(0, 50).map((e) => ({ ...e })) : null, ultima_recusa_em: agora };
+  return { situacao: 'recusado', cliente_id: null, motivo: motivo.slice(0, 300), erros: d.erros.length > 0 ? d.erros.slice(0, ERROS_RECUSA_CLIENTE_MAX_FDV).map((e) => ({ ...e })) : null, ultima_recusa_em: agora };
 }
 
 /** Hash do corpo do retorno sem `ocorrido_em` (chave de idempotência do retorno; a mesma decisão nunca vira dois retornos). */
@@ -141,6 +142,51 @@ export function corteDoExpurgoPreCadastro(agora: Date): Date {
   return new Date(agora.getTime() - PRAZO_EXPURGO_PRE_CADASTRO_DIAS * DIA_MS - FOLGA_CORTE_MS);
 }
 
+// ---- sanitização LGPD compartilhada (RN-INF-06 / RN-INF-21) ----
+
+export interface CamposLgpdPreCadastroEntrada {
+  readonly razao_social: string | null;
+  readonly documento_mascarado: string | null;
+  readonly erros: unknown;
+  readonly payload_expurgado_em: Date | string | null;
+}
+
+export interface CamposLgpdPreCadastroSanitizados {
+  readonly expurgado: boolean;
+  readonly razao_social: string;
+  readonly documento_mascarado: string | null;
+  readonly erros: ErroCampoClienteFdv[];
+}
+
+/** Normaliza a lista JSONB de erros do pré-cadastro mantendo somente `{ campo, codigo, mensagem }` até o teto do SDK. */
+export function sanitizarErrosPreCadastro(erros: unknown): ErroCampoClienteFdv[] {
+  const errosBrutos = Array.isArray(erros) ? (erros as ErroCampoClienteFdv[]) : [];
+  return errosBrutos
+    .filter((e) => e && typeof e.campo === 'string' && typeof e.codigo === 'string' && typeof e.mensagem === 'string')
+    .slice(0, ERROS_RECUSA_CLIENTE_MAX_FDV)
+    .map((e) => ({ campo: e.campo, codigo: e.codigo, mensagem: e.mensagem }));
+}
+
+/**
+ * Sanitização LGPD compartilhada entre a rota do BKO (`linhaDaRotaClienteRecebido`) e a API REST (`paraPreCadastroRest`):
+ * - Documento só sai quando válido em `DocumentoMascaradoFdv` e não expurgado;
+ * - Linha expurgada devolve `razao_social = '—'` e `documento_mascarado = null`;
+ * - Erros preservam apenas `{ campo, codigo, mensagem }` (nunca valores pessoais).
+ */
+export function sanitizarCamposLgpdPreCadastro(l: CamposLgpdPreCadastroEntrada): CamposLgpdPreCadastroSanitizados {
+  const expurgado = l.payload_expurgado_em !== null;
+  const documento_mascarado =
+    !expurgado && l.documento_mascarado !== null && DocumentoMascaradoFdv.safeParse(l.documento_mascarado).success
+      ? l.documento_mascarado
+      : null;
+  return {
+    expurgado,
+    razao_social: expurgado || !l.razao_social ? TEXTO_LINHA_EXPURGADA : l.razao_social,
+    documento_mascarado,
+    erros: sanitizarErrosPreCadastro(l.erros),
+  };
+}
+
 // ---- rota do BKO ----
 
 export interface LinhaClienteRecebido {
@@ -167,21 +213,19 @@ export interface LinhaClienteRecebido {
  * por campo trazem só campo, código e mensagem do catálogo, nunca o valor.
  */
 export function linhaDaRotaClienteRecebido(l: LinhaClienteRecebido): ClienteRecebidoFdv {
-  const expurgada = l.payload_expurgado_em !== null;
-  const erros = Array.isArray(l.erros) ? (l.erros as ErroCampoClienteFdv[]) : [];
-  const documento = !expurgada && l.documento_mascarado !== null && DocumentoMascaradoFdv.safeParse(l.documento_mascarado).success ? l.documento_mascarado : null;
+  const lgpd = sanitizarCamposLgpdPreCadastro(l);
   return {
     id: l.id,
     cliente_uuid: l.cliente_uuid,
     codigo_fdv: l.codigo_fdv,
-    razao_social: expurgada || !l.razao_social ? TEXTO_LINHA_EXPURGADA : l.razao_social,
-    documento_mascarado: documento,
+    razao_social: lgpd.razao_social,
+    documento_mascarado: lgpd.documento_mascarado,
     vendedor_external_id: l.vendedor_external_id ?? null,
     recebido_em: l.recebido_em.toISOString(),
     revisao: l.revisao,
     situacao: l.situacao,
     motivo: l.motivo,
-    erros: erros.map((e) => ({ campo: e.campo, codigo: e.codigo, mensagem: e.mensagem })),
+    erros: lgpd.erros,
     cliente_id: l.cliente_id,
     retorno: l.retorno,
   };

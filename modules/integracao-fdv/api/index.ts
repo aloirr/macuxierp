@@ -11,3 +11,8 @@ export {
   criarPluginPlataformaIntegracaoFdv, paraPlataforma, repositorioPortalSql,
   type DependenciasPlataformaIntegracaoFdv, type EstadoPortal, type RepositorioPortalIntegracaoFdv,
 } from './plataforma';
+export {
+  criarRotasApiRestPreCadastros,
+  rotasApiRest,
+  type OpcoesRotasApiRestPreCadastros,
+} from './rest-pre-cadastros';

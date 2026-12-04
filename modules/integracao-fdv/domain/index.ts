@@ -13,6 +13,7 @@ export * from './mensagens';
 export * from './operacao';
 export * from './parcelas';
 export * from './pre-cadastro-cliente';
+export * from './pre-cadastro-rest';
 export * from './quantidade-hub';
 export * from './recomposicao';
 export * from './resposta';
