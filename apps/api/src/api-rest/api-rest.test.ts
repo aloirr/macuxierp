@@ -626,7 +626,7 @@ describe('T-0168 Fase 1D — Middleware da API REST Central (/v1/*)', () => {
       expect(apiErro.detalhes).toEqual({
         recurso: 'pedidos',
         acao: 'lote',
-        allow: 'GET, HEAD, PATCH',
+        allow: 'GET, HEAD, PATCH, DELETE',
       });
     }
 

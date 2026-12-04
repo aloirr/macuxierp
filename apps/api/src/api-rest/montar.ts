@@ -113,6 +113,7 @@ export function montarApiRest(app: FastifyInstance, apiRest: DependenciasApiRest
   });
 
   const cronometro = d.cronometro ?? (() => performance.now());
+  const registradas = new Set<string>();
 
   for (const rota of apiRest.rotas) {
     validarCaminhoRest(rota);
@@ -123,6 +124,10 @@ export function montarApiRest(app: FastifyInstance, apiRest: DependenciasApiRest
     }
     const urlCompleta = `${PREFIXO_API_REST}${rota.caminho}`;
     const rotaIdempotencia = `${rota.metodo} ${urlCompleta}`;
+    if (registradas.has(rotaIdempotencia)) {
+      throw new Error(`API REST: rota duplicada "${rotaIdempotencia}"`);
+    }
+    registradas.add(rotaIdempotencia);
     const rotaDeItem = ehRotaDeItem(rota.caminho);
 
     app.route({

@@ -964,8 +964,8 @@ export function erroApiRest(
 /** Cabeçalho `Allow` canônico para respostas `405 METODO_NAO_PERMITIDO` por recurso (ADR 0027 §3.1 e `RN-INF-19`). */
 export function allowParaRecursoRest(recurso: RecursoApiRest, rotaDeItem = false): string {
   if (recurso === 'notas-fiscais') return 'GET, HEAD';
-  if (recurso === 'titulos') return 'GET, HEAD';
-  if (recurso === 'pedidos') return rotaDeItem ? 'GET, HEAD, PATCH' : 'GET, HEAD, POST';
-  if (recurso === 'pre-cadastros') return rotaDeItem ? 'GET, HEAD, PUT, PATCH, DELETE' : 'GET, HEAD, POST';
+  if (recurso === 'titulos' || recurso === 'pedidos' || recurso === 'pre-cadastros') {
+    return rotaDeItem ? 'GET, HEAD, PATCH, DELETE' : 'GET, HEAD, POST';
+  }
   return rotaDeItem ? 'GET, HEAD, PUT, PATCH, DELETE' : 'GET, HEAD, POST';
 }

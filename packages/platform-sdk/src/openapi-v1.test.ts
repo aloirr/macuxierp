@@ -102,6 +102,57 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc.paths['/v1/notas-fiscais/lotes']).toBeUndefined();
     expect(METADADOS_RECURSOS_REST['notas-fiscais'].acoesPermitidas).toEqual(['ler', 'webhook']);
     expect(allowParaRecursoRest('notas-fiscais')).toBe('GET, HEAD');
+    expect(allowParaRecursoRest('notas-fiscais', true)).toBe('GET, HEAD');
+  });
+
+  it('T-0168 Fase 3F: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais dos 4 módulos (unidades, pedidos, pre-cadastros, titulos, cursores)', () => {
+    const doc = gerarOpenApiV1();
+
+    // Produtos / unidades: GET, POST e DELETE /:unidade_id
+    expect(Object.keys(doc.paths['/v1/produtos/{id}/unidades'] ?? {}).sort()).toEqual(['get', 'post']);
+    expect(Object.keys(doc.paths['/v1/produtos/{id}/unidades/{unidade_id}'] ?? {})).toEqual(['delete']);
+    expect(doc.components.parameters).toHaveProperty('IdUnidadeProduto');
+
+    // Pedidos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar (motivo maxLength 300)
+    expect(Object.keys(doc.paths['/v1/pedidos'] ?? {}).sort()).toEqual(['get', 'post']);
+    expect(Object.keys(doc.paths['/v1/pedidos/{id}'] ?? {}).sort()).toEqual(['delete', 'get', 'patch']);
+    expect(Object.keys(doc.paths['/v1/pedidos/{id}/retorno'] ?? {})).toEqual(['get']);
+    expect(Object.keys(doc.paths['/v1/pedidos/{id}/cancelar'] ?? {})).toEqual(['post']);
+    const schemaCancelar = (
+      doc.paths['/v1/pedidos/{id}/cancelar'] as {
+        post: { requestBody: { content: { 'application/json': { schema: { properties: { motivo: { maxLength: number } } } } } } };
+      }
+    ).post.requestBody.content['application/json'].schema;
+    expect(schemaCancelar.properties.motivo.maxLength).toBe(300);
+
+    // Pré-cadastros: GET, POST, GET/:id, PATCH/:id, DELETE/:id (sem PUT nem /lotes)
+    expect(Object.keys(doc.paths['/v1/pre-cadastros'] ?? {}).sort()).toEqual(['get', 'post']);
+    expect(Object.keys(doc.paths['/v1/pre-cadastros/{id}'] ?? {}).sort()).toEqual(['delete', 'get', 'patch']);
+    expect(doc.paths['/v1/pre-cadastros/lotes']).toBeUndefined();
+
+    // Títulos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, POST/:id/baixas (sem PUT/:id nem /lotes)
+    expect(Object.keys(doc.paths['/v1/titulos'] ?? {}).sort()).toEqual(['get', 'post']);
+    expect(Object.keys(doc.paths['/v1/titulos/{id}'] ?? {}).sort()).toEqual(['delete', 'get', 'patch']);
+    expect(Object.keys(doc.paths['/v1/titulos/{id}/baixas'] ?? {})).toEqual(['post']);
+    expect(doc.paths['/v1/titulos/lotes']).toBeUndefined();
+    expect(doc.components.schemas).toHaveProperty('CriarTituloRestEntrada');
+    expect(doc.components.schemas).toHaveProperty('AtualizarTituloRestEntrada');
+    expect(doc.components.schemas).toHaveProperty('BaixaTituloRestEntrada');
+
+    // Cursores: usa CursorEntidadeRest com recurso e estatisticas
+    expect(doc.components.schemas).toHaveProperty('CursorEntidadeRest');
+    expect(doc.components.schemas.CursorEntidadeRest?.properties).toHaveProperty('recurso');
+    expect(doc.components.schemas.CursorEntidadeRest?.properties).toHaveProperty('estatisticas');
+
+    // Cabeçalho Allow alinhado por recurso (coleção vs item)
+    expect(allowParaRecursoRest('titulos', false)).toBe('GET, HEAD, POST');
+    expect(allowParaRecursoRest('titulos', true)).toBe('GET, HEAD, PATCH, DELETE');
+    expect(allowParaRecursoRest('pedidos', false)).toBe('GET, HEAD, POST');
+    expect(allowParaRecursoRest('pedidos', true)).toBe('GET, HEAD, PATCH, DELETE');
+    expect(allowParaRecursoRest('pre-cadastros', false)).toBe('GET, HEAD, POST');
+    expect(allowParaRecursoRest('pre-cadastros', true)).toBe('GET, HEAD, PATCH, DELETE');
+    expect(allowParaRecursoRest('clientes', false)).toBe('GET, HEAD, POST');
+    expect(allowParaRecursoRest('clientes', true)).toBe('GET, HEAD, PUT, PATCH, DELETE');
   });
 
   it('paridade byte-a-byte com o artefato versionado packages/platform-sdk/openapi/v1.openapi.json (trava anti-drift)', () => {

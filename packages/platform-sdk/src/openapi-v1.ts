@@ -15,6 +15,7 @@ import {
   ErroApiRest,
   ESCOPOS_API_REST_VALIDOS,
   ESCOPOS_POR_EVENTO_WEBHOOK,
+  EstadoLoteRest,
   EVENTOS_WEBHOOK_API_REST,
   InativacaoLoteRest,
   JANELA_ANTI_REPLAY_WEBHOOK_S,
@@ -30,6 +31,7 @@ import {
   METADADOS_RECURSOS_REST,
   PREFIXO_API_REST,
   QueryListaDelta,
+  RecursoApiRest,
   RECURSOS_API_REST,
   RECURSOS_CADASTROS_REST,
   RequisicaoLoteRest,
@@ -37,10 +39,9 @@ import {
   RespostaLoteRest,
   type EscopoApiRest,
   type EventoWebhookApiRest,
-  type RecursoApiRest,
 } from './api-v1';
 import { PAYLOADS_ENTRADA } from './entrada';
-import { CorpoSinal, CursorEntidade, RespostaSinal } from './hub-v1';
+import { CorpoSinal, CursorEntidade, CursorHub, EntidadeHub, Instante, RespostaSinal } from './hub-v1';
 import { PADRAO_CHAVE_IDEMPOTENCIA, VALIDADE_IDEMPOTENCIA_MS } from './idempotencia';
 
 export type JsonSchemaObjeto = Record<string, unknown>;
@@ -555,7 +556,10 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'produtos',
       'x-macuxi-modulo': 'cadastros',
       'x-macuxi-escopo': 'produtos:ler',
-      parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
+      parameters: [
+        { $ref: '#/components/parameters/IdRecurso' },
+        { $ref: '#/components/parameters/IncluirInativos' },
+      ],
       responses: {
         '200': {
           description: 'Unidades do produto.',
@@ -600,16 +604,53 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       },
     },
   };
+  paths[`${PREFIXO_API_REST}/produtos/{id}/unidades/{unidade_id}`] = {
+    delete: {
+      operationId: 'inativar_unidade_produto',
+      summary: 'Exclusão lógica (inativação) de unidade/embalagem do produto',
+      description: 'Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Aceita UUID ou ext:<external_id> tanto no produto quanto na unidade (RN-INF-24). Retorna 204 quando Prefer: return=minimal. Exige escopo produtos:escrever.',
+      tags: ['produtos'],
+      security: SEGURANCA_MAQUINA,
+      'x-macuxi-recurso': 'produtos',
+      'x-macuxi-modulo': 'cadastros',
+      'x-macuxi-escopo': 'produtos:escrever',
+      parameters: [
+        { $ref: '#/components/parameters/IdRecurso' },
+        { $ref: '#/components/parameters/IdUnidadeProduto' },
+        { $ref: '#/components/parameters/PreferRetorno' },
+      ],
+      responses: {
+        '200': {
+          description: 'Unidade inativada logicamente.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ExclusaoLogicaResposta' } } },
+        },
+        '204': { description: 'Unidade inativada logicamente (Prefer: return=minimal).' },
+        ...respostasComunsEscrita({ comItem: true }),
+      },
+    },
+  };
 
   // Grupo B — Operacionais (ADR 0027 §2.2 e §3.1)
-  // 11. pedidos (GET, POST, GET/:id, PATCH/:id, GET/:id/retorno, POST/:id/cancelar)
+  // 11. pedidos (GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar)
+  const criarPedidoOp = montarOperacaoCriarItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo);
   paths[`${PREFIXO_API_REST}/pedidos`] = {
     get: montarOperacaoListaDelta('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
-    post: montarOperacaoCriarItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
+    post: {
+      ...criarPedidoOp,
+      responses: {
+        '200': {
+          description: 'Pedido já recebido anteriormente com o mesmo external_id/pedido_uuid (idempotente).',
+          headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
+        },
+        ...(criarPedidoOp.responses as Record<string, unknown>),
+      },
+    },
   };
   paths[`${PREFIXO_API_REST}/pedidos/{id}`] = {
     get: montarOperacaoObterItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
     patch: montarOperacaoPatchItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
+    delete: montarOperacaoDeleteItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
   };
   paths[`${PREFIXO_API_REST}/pedidos/{id}/retorno`] = {
     get: {
@@ -649,8 +690,16 @@ function montarPaths(): Record<string, Record<string, unknown>> {
           'application/json': {
             schema: {
               type: 'object',
-              required: ['motivo'],
-              properties: { motivo: { type: 'string', minLength: 3, maxLength: 500 } },
+              description: 'Informe motivo (3 a 300 caracteres) ou motivo_codigo. Quando motivo_codigo=outro, informe motivo_texto ou motivo.',
+              properties: {
+                motivo: { type: 'string', minLength: 3, maxLength: 300 },
+                motivo_codigo: {
+                  type: 'string',
+                  enum: ['solicitacao_cliente', 'pedido_duplicado', 'sem_estoque', 'erro_lancamento', 'outro'],
+                },
+                motivo_texto: { type: ['string', 'null'], minLength: 1, maxLength: 300 },
+              },
+              anyOf: [{ required: ['motivo'] }, { required: ['motivo_codigo'] }],
             },
           },
         },
@@ -665,34 +714,89 @@ function montarPaths(): Record<string, Record<string, unknown>> {
     },
   };
 
-  // 12. pre-cadastros (GET, POST, GET/:id, PUT/:id, PATCH/:id, DELETE/:id)
+  // 12. pre-cadastros (GET, POST, GET/:id, PATCH/:id, DELETE/:id — sem PUT nem /lotes)
+  const criarPreCadastroOp = montarOperacaoCriarItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo);
   paths[`${PREFIXO_API_REST}/pre-cadastros`] = {
     get: montarOperacaoListaDelta('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
-    post: montarOperacaoCriarItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
+    post: {
+      ...criarPreCadastroOp,
+      responses: {
+        '200': {
+          description: 'Pré-cadastro já recebido com o mesmo external_id ou cliente_uuid/revisao e conteúdo idêntico.',
+          headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
+        },
+        ...(criarPreCadastroOp.responses as Record<string, unknown>),
+      },
+    },
   };
   paths[`${PREFIXO_API_REST}/pre-cadastros/{id}`] = {
     get: montarOperacaoObterItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
-    put: montarOperacaoPutItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
     patch: montarOperacaoPatchItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
     delete: montarOperacaoDeleteItem('pre-cadastros', METADADOS_RECURSOS_REST['pre-cadastros'].modulo),
   };
 
-  // 13. titulos (GET, GET/:id, POST/:id/baixas)
+  // 13. titulos (GET, POST, GET/:id, PATCH/:id, DELETE/:id, POST/:id/baixas — PUT/:id e /lotes retornam 405)
+  const modTit = METADADOS_RECURSOS_REST.titulos.modulo;
   paths[`${PREFIXO_API_REST}/titulos`] = {
-    get: montarOperacaoListaDelta('titulos', METADADOS_RECURSOS_REST.titulos.modulo),
+    get: montarOperacaoListaDelta('titulos', modTit),
+    post: {
+      operationId: 'criar_titulos',
+      summary: 'Criar ou atualizar (upsert) título a receber',
+      description: 'Criação ou upsert idempotente controlado pelo domínio (RN-FAT-03/06, Idempotency-Key obrigatória por 24 h). Exige escopo titulos:escrever e licença do módulo faturamento.',
+      tags: ['titulos'],
+      security: SEGURANCA_MAQUINA,
+      'x-macuxi-recurso': 'titulos',
+      'x-macuxi-modulo': modTit,
+      'x-macuxi-escopo': 'titulos:escrever',
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/CriarTituloRestEntrada' } } },
+      },
+      responses: {
+        '200': {
+          description: 'Título existente conferido/atualizado via upsert por external_id.',
+          headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/TituloRest' } } },
+        },
+        '201': {
+          description: 'Título criado com cabeçalho Location.',
+          headers: {
+            Location: { $ref: '#/components/headers/Location' },
+            'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' },
+          },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/TituloRest' } } },
+        },
+        ...respostasComunsEscrita({ comIdempotencia: true }),
+      },
+    },
   };
   paths[`${PREFIXO_API_REST}/titulos/{id}`] = {
-    get: montarOperacaoObterItem('titulos', METADADOS_RECURSOS_REST.titulos.modulo),
+    get: montarOperacaoObterItem('titulos', modTit),
+    patch: {
+      ...montarOperacaoPatchItem('titulos', modTit),
+      description: 'Atualização controlada pelo domínio: vencimento, baixa ou cancelamento lógico (RN-FAT-06). PUT é recusado com 405 METODO_NAO_PERMITIDO. Exige escopo titulos:escrever e licença do módulo faturamento.',
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/AtualizarTituloRestEntrada' } } },
+      },
+    },
+    delete: {
+      ...montarOperacaoDeleteItem('titulos', modTit),
+      summary: 'Cancelar logicamente título a receber',
+      description: 'Cancelamento lógico controlado pelo domínio (RN-FAT-06, RN-INF-18); nunca remove fisicamente. Retorna 204 quando Prefer: return=minimal. Exige escopo titulos:escrever.',
+    },
   };
   paths[`${PREFIXO_API_REST}/titulos/{id}/baixas`] = {
     post: {
       operationId: 'registrar_baixa_titulo',
       summary: 'Registrar baixa externa de título a receber',
-      description: 'Escrita restrita a registro de baixa externa (RN-FAT-06). Exige Idempotency-Key e escopo titulos:escrever.',
+      description: 'Registro idempotente de baixa externa controlada pelo domínio (RN-FAT-06). Exige Idempotency-Key e escopo titulos:escrever.',
       tags: ['titulos'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-recurso': 'titulos',
-      'x-macuxi-modulo': METADADOS_RECURSOS_REST.titulos.modulo,
+      'x-macuxi-modulo': modTit,
       'x-macuxi-escopo': 'titulos:escrever',
       parameters: [
         { $ref: '#/components/parameters/IdRecurso' },
@@ -702,23 +806,20 @@ function montarPaths(): Record<string, Record<string, unknown>> {
         required: true,
         content: {
           'application/json': {
-            schema: {
-              type: 'object',
-              required: ['valor_cents', 'pago_em'],
-              properties: {
-                valor_cents: { type: 'integer', minimum: 1 },
-                pago_em: { type: 'string', format: 'date-time' },
-                external_id: { type: 'string', minLength: 1, maxLength: 200 },
-              },
-            },
+            schema: { $ref: '#/components/schemas/BaixaTituloRestEntrada' },
           },
         },
       },
       responses: {
+        '200': {
+          description: 'Baixa já registrada anteriormente com o mesmo external_id e dados idênticos.',
+          headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/TituloRest' } } },
+        },
         '201': {
           description: 'Baixa registrada.',
           headers: { 'Idempotency-Replayed': { $ref: '#/components/headers/IdempotencyReplayed' } },
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/TituloRest' } } },
         },
         ...respostasComunsEscrita({ comItem: true, comIdempotencia: true }),
       },
@@ -886,10 +987,10 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       ],
       responses: {
         '200': {
-          description: 'Cursor atual do conector para a entidade.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/CursorEntidade' } } },
+          description: 'Cursor atual do conector para a entidade e estatísticas de lotes.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/CursorEntidadeRest' } } },
         },
-        ...respostasComunsLeitura(false),
+        ...respostasComunsLeitura(true),
       },
     },
   };
@@ -981,6 +1082,9 @@ function montarWebhooks(): Record<string, Record<string, unknown>> {
 }
 
 function montarSchemas(): Record<string, JsonSchemaObjeto> {
+  const DataCivil = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const AmbienteFiscal = z.enum(['producao', 'homologacao']);
+  const ExternalIdFaturamento = z.string().min(1).max(64);
   const ExclusaoLogicaResposta = z.object({
     id: z.string().uuid(),
     external_id: z.string().max(200).nullable(),
@@ -993,41 +1097,93 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     updated_at: z.string().datetime(),
     deleted_at: z.string().datetime().nullable().optional(),
   });
+  const CriarTituloRestEntrada = z.object({
+    nota_id: z.string().uuid(),
+    external_id: ExternalIdFaturamento.optional(),
+    cliente_id: z.string().uuid().optional(),
+    filial_id: z.string().uuid().optional(),
+    ambiente: AmbienteFiscal.optional(),
+    conta_como_real: z.boolean().optional(),
+    parcela: z.number().int().min(1).max(999).default(1),
+    total_parcelas: z.number().int().min(1).max(999).default(1),
+    vencimento: DataCivil,
+    valor_cents: z.number().int().min(1),
+  });
+  const BaixaTituloRestEntrada = z.object({
+    valor_cents: z.number().int().min(1),
+    pago_em: z.string().datetime().optional(),
+    data_baixa: DataCivil.optional(),
+    forma: z.string().min(1).max(30).default('externo'),
+    external_id: ExternalIdFaturamento.optional(),
+  });
+  const AtualizarTituloRestEntrada = z.object({
+    vencimento: DataCivil.optional(),
+    status: z.literal('cancelado').optional(),
+    baixa: BaixaTituloRestEntrada.optional(),
+  });
   const TituloRest = z.object({
     id: z.string().uuid(),
     external_id: z.string().max(200).nullable().optional(),
+    ativo: z.boolean().optional(),
+    nota_id: z.string().uuid().optional(),
+    filial_id: z.string().uuid().optional(),
     cliente_id: z.string().uuid(),
+    ambiente: AmbienteFiscal.optional(),
+    conta_como_real: z.boolean().optional(),
+    parcela: z.number().int().min(1).optional(),
+    total_parcelas: z.number().int().min(1).optional(),
     valor_cents: z.number().int().nonnegative(),
     saldo_cents: z.number().int().nonnegative(),
-    vencimento: z.string(),
+    vencimento: DataCivil,
     status: z.string(),
+    created_at: z.string().datetime().optional(),
     updated_at: z.string().datetime(),
     deleted_at: z.string().datetime().nullable().optional(),
   });
   const NotaFiscalRest = z.object({
     id: z.string().uuid(),
     pedido_id: z.string().uuid().nullable().optional(),
-    numero: z.number().int().positive(),
+    numero: z.number().int().positive().nullable(),
     serie: z.number().int().nonnegative(),
-    chave: z.string().length(44),
+    chave: z.string().length(44).nullable(),
     status: z.string(),
-    ambiente: z.enum(['producao', 'homologacao']),
+    ambiente: AmbienteFiscal,
     conta_como_real: z.boolean(),
     valor_total_cents: z.number().int().nonnegative(),
-    emitida_em: z.string().datetime().nullable().optional(),
+    emitida_em: z.string().datetime(),
     updated_at: z.string().datetime(),
+  });
+  const EstatisticasCursorEntidade = z.object({
+    total_lotes: z.number().int().nonnegative(),
+    concluidos: z.number().int().nonnegative(),
+    aguardando_confirmacao: z.number().int().nonnegative(),
+    ultimo_lote_id: z.string().uuid().nullable(),
+    ultimo_status: EstadoLoteRest.nullable(),
+    ultima_sincronizacao_em: Instante.nullable(),
+  });
+  const CursorEntidadeRest = z.object({
+    entidade: EntidadeHub,
+    recurso: RecursoApiRest,
+    cursor: CursorHub.nullable(),
+    atualizado_em: Instante.nullable(),
+    estatisticas: EstatisticasCursorEntidade.optional(),
   });
 
   return {
+    AtualizarTituloRestEntrada: zodParaJsonSchema(AtualizarTituloRestEntrada),
+    BaixaTituloRestEntrada: zodParaJsonSchema(BaixaTituloRestEntrada),
     CatalogoNoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.catalogo_no),
     ClienteEnderecoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.cliente_endereco),
     ClienteHub: zodParaJsonSchema(PAYLOADS_ENTRADA.cliente),
     CodigoErroTecnicoApiRest: { type: 'string', enum: [...CODIGOS_ERRO_API_REST] },
     CorpoSinal: zodParaJsonSchema(CorpoSinal),
+    CriarTituloRestEntrada: zodParaJsonSchema(CriarTituloRestEntrada),
     CursorEntidade: zodParaJsonSchema(CursorEntidade),
+    CursorEntidadeRest: zodParaJsonSchema(CursorEntidadeRest),
     EnvelopeWebhookRest: zodParaJsonSchema(EnvelopeWebhookRest),
     ErroApiRest: zodParaJsonSchema(ErroApiRest),
     EscopoApiRest: { type: 'string', enum: [...ESCOPOS_API_REST_VALIDOS] },
+    EstatisticasCursorEntidade: zodParaJsonSchema(EstatisticasCursorEntidade),
     EstoqueHub: zodParaJsonSchema(PAYLOADS_ENTRADA.estoque),
     EventoWebhookApiRest: { type: 'string', enum: [...EVENTOS_WEBHOOK_API_REST] },
     ExclusaoLogicaResposta: zodParaJsonSchema(ExclusaoLogicaResposta),
@@ -1102,7 +1258,7 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
         BearerAuth: {
           type: 'http',
           scheme: 'bearer',
-          description: 'Chave de API de máquina (43 caracteres base64url = 32 bytes aleatórios, RN-INF-15). JWT de sessão de usuário é sempre recusado com 401 NAO_AUTENTICADO.',
+          description: 'Chave de API de máquina (mk_live_<43 base64url> = 51 chars; chaves legadas migradas de /v1/entrada com 43 chars também são aceitas; RN-INF-15). JWT de sessão de usuário é sempre recusado com 401 NAO_AUTENTICADO.',
         },
         ConectorId: {
           type: 'apiKey',
@@ -1138,6 +1294,13 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
           in: 'path',
           required: true,
           description: 'UUID (chave primária id no ERP) ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24, sem fallback silencioso).',
+          schema: { type: 'string', minLength: 5, maxLength: 256 },
+        },
+        IdUnidadeProduto: {
+          name: 'unidade_id',
+          in: 'path',
+          required: true,
+          description: 'UUID da unidade do produto ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24).',
           schema: { type: 'string', minLength: 5, maxLength: 256 },
         },
         IdempotencyKey: {
