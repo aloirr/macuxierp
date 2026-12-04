@@ -67,13 +67,13 @@ DECLARE
 BEGIN
   IF to_regclass('plataforma.api_credencial') IS NOT NULL THEN
     INSERT INTO plataforma.api_credencial (
-      id, tenant_id, nome, codigo, chave_hash, chave_prefixo, escopos, criada_por_usuario_id
+      id, tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos
     ) VALUES (
-      v_cred, '${id}', 'Integracao Ficticia', 'api-${id}',
-      decode(repeat('ab', 32), 'hex'), 'mxe_fict', ARRAY['clientes:ler', 'clientes:webhook']::text[], '${t.usuario}'
+      v_cred, '${id}', 'api-${id}', 'Integracao Ficticia',
+      decode(repeat('ab', 32), 'hex'), 'mxe_fict', ARRAY['clientes:ler', 'clientes:webhook']::text[]
     );
     INSERT INTO plataforma.api_webhook (
-      id, tenant_id, credencial_id, url_destino, eventos, segredo_cifrado
+      id, tenant_id, credencial_id, url, eventos, segredo_cifrado
     ) VALUES (
       v_wh, '${id}', v_cred, 'https://webhook.exemplo.teste/macuxierp',
       ARRAY['cadastros.cliente.alterado@v1']::text[], decode(repeat('cd', 36), 'hex')
@@ -83,11 +83,6 @@ BEGIN
     ) VALUES (
       '${id}', v_wh, '${t.evento}', 'cadastros.cliente.alterado@v1',
       '{"id":"00000000-0000-4000-8000-000000000001"}'::jsonb
-    );
-    INSERT INTO plataforma.api_idempotencia (
-      tenant_id, credencial_id, chave_idempotencia, metodo, rota, hash_corpo
-    ) VALUES (
-      '${id}', v_cred, 'idem-api-0001', 'POST', '/v1/clientes', repeat('e', 64)
     );
   END IF;
 END $$;

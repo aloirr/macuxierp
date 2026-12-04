@@ -1,9 +1,10 @@
 /**
- * T-0168 Fase 1C (ADR 0027, RF-INF-06..11, RN-INF-15..25), migração 0122:
- * - plataforma.api_credencial, api_webhook, api_webhook_entrega e api_idempotencia (Regra 5 + RLS + grants mínimos);
- * - travas de segurança (chave_hash imutável, chave_cifrada só anulável, código preso ao 1º tenant, RN-INF-19
- *   bloqueando notas-fiscais:escrever/lote, limpeza de segredo anterior na desativação/expiração);
- * - backfill idempotente a partir de cadastros.entrada_credencial sem alterar nem remover o legado (expand);
+ * T-0168 Fase 1C (ADR 0027 §4, §6, §7, §9.1–§9.2; RF-INF-06..11, RN-INF-15..25), migração 0122:
+ * - plataforma.api_credencial, api_webhook e api_webhook_entrega (Regra 5 + RLS + grants mínimos; sem api_idempotencia);
+ * - matriz fechada dos 51 escopos válidos (api_escopos_validos) e 19+1 eventos canônicos @v1 (api_eventos_validos);
+ * - travas de segurança (chave_hmac imutável, chave_cifrada só anulável, conector_id preso ao 1º tenant com advisory lock,
+ *   unicidade de nome ativo por empresa, limpeza de segredo anterior na desativação/expiração);
+ * - backfill idempotente a partir de cadastros.entrada_credencial com chave_cifrada = NULL (RN-CORE-42) sem alterar legado;
  * - funções SECURITY DEFINER (plataforma.api_autenticar para app; plataforma.worker_webhook_segredos para worker);
  * - 23 índices delta (tenant_id, updated_at, id) nos 14 recursos da API REST;
  * - reexecução idempotente da 0122.
@@ -23,6 +24,7 @@ import {
   pastaComMigracoesAntesDe,
   PG_DISPONIVEL,
   permitirSetRole,
+  privilegiosDe,
   recusaComDetalhe,
   recusaDetalhada,
   rodarComo,
@@ -33,10 +35,50 @@ const MIGRACAO_0122 = fileURLToPath(new URL('../migrations/0122_plataforma_api_r
 const APP = 'macuxierp_app';
 const WORKER = 'macuxierp_worker';
 const LEITURA = 'macuxierp_leitura';
+const CONFIG = 'macuxierp_config';
 const HMAC_A = `decode('${'11'.repeat(32)}', 'hex')`;
 const HMAC_B = `decode('${'22'.repeat(32)}', 'hex')`;
 const CIF_A = `decode('${'aa'.repeat(36)}', 'hex')`;
 const CIF_B = `decode('${'bb'.repeat(36)}', 'hex')`;
+
+const ESCOPOS_51 = [
+  'filiais:ler', 'filiais:escrever', 'filiais:lote', 'filiais:webhook',
+  'vendedores:ler', 'vendedores:escrever', 'vendedores:lote', 'vendedores:webhook',
+  'catalogo:ler', 'catalogo:escrever', 'catalogo:lote', 'catalogo:webhook',
+  'formas-pagamento:ler', 'formas-pagamento:escrever', 'formas-pagamento:lote', 'formas-pagamento:webhook',
+  'prazos-pagamento:ler', 'prazos-pagamento:escrever', 'prazos-pagamento:lote', 'prazos-pagamento:webhook',
+  'produtos:ler', 'produtos:escrever', 'produtos:lote', 'produtos:webhook',
+  'precos:ler', 'precos:escrever', 'precos:lote', 'precos:webhook',
+  'estoque:ler', 'estoque:escrever', 'estoque:lote', 'estoque:webhook',
+  'clientes:ler', 'clientes:escrever', 'clientes:lote', 'clientes:webhook',
+  'enderecos:ler', 'enderecos:escrever', 'enderecos:lote', 'enderecos:webhook',
+  'pedidos:ler', 'pedidos:escrever', 'pedidos:webhook',
+  'pre-cadastros:ler', 'pre-cadastros:escrever', 'pre-cadastros:webhook',
+  'titulos:ler', 'titulos:escrever', 'titulos:webhook',
+  'notas-fiscais:ler', 'notas-fiscais:webhook',
+] as const;
+
+const EVENTOS_19 = [
+  'cadastros.filial.alterada@v1',
+  'cadastros.vendedor.alterado@v1',
+  'cadastros.catalogo_no.alterado@v1',
+  'cadastros.condicao_pagamento.alterada@v1',
+  'cadastros.produto.alterado@v1',
+  'cadastros.preco.alterado@v1',
+  'cadastros.estoque.alterado@v1',
+  'cadastros.cliente.alterado@v1',
+  'cadastros.cliente_endereco.alterado@v1',
+  'cadastros.pre_cadastro.decidido@v1',
+  'pedido.pedido.recebido@v1',
+  'pedido.pedido.aprovado@v1',
+  'pedido.pedido.recusado@v1',
+  'pedido.pedido.cancelado@v1',
+  'pedido.pedido.faturado@v1',
+  'faturamento.titulo.gerado@v1',
+  'faturamento.titulo.baixado@v1',
+  'faturamento.nota.autorizada@v1',
+  'faturamento.nota.cancelada@v1',
+] as const;
 
 const A = novoTenant('api0122-a');
 const B = novoTenant('api0122-b');
@@ -56,16 +98,16 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
 
   afterAll(() => banco?.remover());
 
-  it('(a) grants mínimos: nenhum papel lê chave_hash, chave_cifrada ou segredo*_cifrado; RLS isola tenants', () => {
+  it('(a) grants mínimos: nenhum papel lê chave_hmac, chave_cifrada ou segredo*_cifrado; RLS isola tenants e reprocessamento DLQ funciona', () => {
     const segredos = [
-      ['plataforma.api_credencial', 'chave_hash'],
+      ['plataforma.api_credencial', 'chave_hmac'],
       ['plataforma.api_credencial', 'chave_cifrada'],
       ['plataforma.api_webhook', 'segredo_cifrado'],
       ['plataforma.api_webhook', 'segredo_anterior_cifrado'],
     ] as const;
 
     for (const [tabela, coluna] of segredos) {
-      for (const papel of [APP, WORKER, LEITURA, 'macuxierp_config']) {
+      for (const papel of [APP, WORKER, LEITURA, CONFIG]) {
         const [r] = consultar<{ sel: boolean }>(
           banco.conexao,
           `SELECT has_column_privilege('${papel}', '${tabela}', '${coluna}', 'SELECT') AS sel`,
@@ -74,7 +116,31 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
       }
     }
 
-    // app enxerga apenas a própria credencial e consegue atualizar ultimo_contato_em (valida EXECUTE de api_escopos_validos)
+    // macuxierp_config não recebe privilégio direto em tabelas (ADR 0012 / ADR 0027 §9.2)
+    for (const tabela of ['plataforma.api_credencial', 'plataforma.api_webhook', 'plataforma.api_webhook_entrega']) {
+      const [r] = consultar<{ tem_col: boolean }>(
+        banco.conexao,
+        `SELECT has_any_column_privilege('${CONFIG}', '${tabela}', 'SELECT,INSERT,UPDATE') AS tem_col`,
+      );
+      expect({ tabela, tab: privilegiosDe(banco.conexao, CONFIG, tabela), tem_col: r?.tem_col }).toEqual({
+        tabela,
+        tab: '-',
+        tem_col: false,
+      });
+    }
+
+    // plataforma.api_idempotencia e criada_por_usuario_id não existem (RN-INF-17 usa plataforma.idempotencia; ADR 0027 §9.1)
+    const [semExtras] = consultar<{ idem: string | null; col_criada: number; idx_red: number }>(
+      banco.conexao,
+      `SELECT to_regclass('plataforma.api_idempotencia')::text AS idem,
+              (SELECT count(*)::int FROM information_schema.columns
+                WHERE table_schema = 'plataforma' AND table_name = 'api_credencial' AND column_name = 'criada_por_usuario_id') AS col_criada,
+              (SELECT count(*)::int FROM pg_indexes
+                WHERE schemaname = 'plataforma' AND indexname = 'api_credencial_tenant_id_codigo_uq') AS idx_red`,
+    );
+    expect(semExtras).toEqual({ idem: null, col_criada: 0, idx_red: 0 });
+
+    // app enxerga apenas a própria credencial e consegue atualizar ultimo_uso_em (valida EXECUTE de api_escopos_validos)
     const idsA = como(APP, A.id, 'SELECT id FROM plataforma.api_credencial;');
     expect(idsA).toHaveLength(1);
     const idsOutro = como(APP, A.id, `SELECT count(*) FROM plataforma.api_credencial WHERE tenant_id = '${B.id}';`);
@@ -82,71 +148,128 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
     const semTenant = como(APP, null, 'SELECT count(*) FROM plataforma.api_credencial;');
     expect(semTenant).toEqual(['0']);
 
-    como(APP, A.id, `UPDATE plataforma.api_credencial SET ultimo_contato_em = now() WHERE id = '${idsA[0]}';`);
+    como(APP, A.id, `UPDATE plataforma.api_credencial SET ultimo_uso_em = now() WHERE id = '${idsA[0]}';`);
 
-    // worker enxerga entregas e idempotência de ambos os tenants (worker_global), e atualiza telemetria no webhook do tenant
+    // worker enxerga entregas de ambos os tenants (worker_global) e atualiza telemetria no webhook do tenant
     const entregasWorker = como(WORKER, null, 'SELECT count(*) FROM plataforma.api_webhook_entrega;');
     expect(Number(entregasWorker[0])).toBeGreaterThanOrEqual(2);
-    const idemWorker = como(WORKER, null, 'SELECT count(*) FROM plataforma.api_idempotencia;');
-    expect(Number(idemWorker[0])).toBeGreaterThanOrEqual(2);
 
     const [whA] = como(WORKER, A.id, 'SELECT id FROM plataforma.api_webhook LIMIT 1;');
     como(
       WORKER,
       A.id,
-      `UPDATE plataforma.api_webhook SET ultimo_envio_em = now(), ultimo_status_http = 200, ultima_latencia_ms = 42 WHERE id = '${whA}';`,
+      `UPDATE plataforma.api_webhook SET ultimo_envio_em = now(), ultimo_http = 200, ultima_latencia_ms = 42 WHERE id = '${whA}';`,
     );
+
+    // Reprocessamento de DLQ: worker coloca em dlq e app (no tenant) ou worker consegue resetar estado/tentativas/proxima_tentativa_em/ultimo_http/ultimo_erro_codigo
+    const [entA] = como(APP, A.id, 'SELECT id FROM plataforma.api_webhook_entrega LIMIT 1;');
+    como(
+      WORKER,
+      null,
+      `UPDATE plataforma.api_webhook_entrega
+          SET estado = 'dlq', tentativas = 10, ultimo_http = 502, ultimo_erro_codigo = 'HTTP_502'
+        WHERE id = '${entA}';`,
+    );
+    como(
+      APP,
+      A.id,
+      `UPDATE plataforma.api_webhook_entrega
+          SET estado = 'pendente', tentativas = 0, proxima_tentativa_em = now(), ultimo_http = NULL, ultimo_erro_codigo = NULL
+        WHERE id = '${entA}';`,
+    );
+    const [reproc] = consultar<{ estado: string; tentativas: number; ultimo_http: number | null; ultimo_erro_codigo: string | null }>(
+      banco.conexao,
+      `SELECT estado, tentativas, ultimo_http, ultimo_erro_codigo FROM plataforma.api_webhook_entrega WHERE id = '${entA}'`,
+    );
+    expect(reproc).toEqual({ estado: 'pendente', tentativas: 0, ultimo_http: null, ultimo_erro_codigo: null });
   });
 
-  it('(b) travas de plataforma.api_credencial (imutabilidade, RN-INF-19, código único por tenant) e plataforma.api_autenticar', () => {
+  it('(b) matriz dos 51 escopos, travas de plataforma.api_credencial, unicidade de nome e plataforma.api_autenticar', () => {
+    // Matriz completa dos 51 escopos válidos aceita; inválidos/vazio/nulos/duplicatas recusados
+    const sql51 = `ARRAY[${ESCOPOS_51.map((e) => `'${e}'`).join(', ')}]::text[]`;
+    const [ok51] = consultar<{ ok: boolean; qtd: number }>(
+      banco.conexao,
+      `SELECT plataforma.api_escopos_validos(${sql51}) AS ok, cardinality(${sql51})::int AS qtd`,
+    );
+    expect(ok51).toEqual({ ok: true, qtd: 51 });
+
+    const escoposInvalidos = [
+      "ARRAY['banana:ler']::text[]",
+      "ARRAY['pedidos:lote']::text[]",
+      "ARRAY['pre-cadastros:lote']::text[]",
+      "ARRAY['titulos:lote']::text[]",
+      "ARRAY['notas-fiscais:escrever']::text[]",
+      "ARRAY['notas-fiscais:lote']::text[]",
+      "ARRAY[]::text[]",
+      "ARRAY['clientes:ler', NULL]::text[]",
+      "ARRAY['clientes:ler', 'clientes:ler']::text[]",
+    ];
+    for (const expr of escoposInvalidos) {
+      recusaDetalhada(
+        banco.conexao,
+        `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+         VALUES ('${A.id}', 'inv-${randomUUID().slice(0, 8)}', 'Inv ${randomUUID().slice(0, 8)}', ${HMAC_A}, 'mxe_9991', ${expr});`,
+        '23514',
+        /api_credencial_escopos_ck/,
+      );
+    }
+
+    // chave_cifrada exige chave_mestra_versao não nula
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, chave_cifrada, escopos)
+       VALUES ('${A.id}', 'sem-versao-0122', 'Sem Versao', ${HMAC_A}, 'mxe_9990', ${CIF_A}, ARRAY['clientes:ler']::text[]);`,
+      '23514',
+      /api_credencial_cifrada_versao_ck/,
+    );
+
     const credId = randomUUID();
     executar(
       banco.conexao,
       `INSERT INTO plataforma.api_credencial (
-         id, tenant_id, nome, codigo, chave_hash, chave_prefixo, chave_cifrada, escopos
+         id, tenant_id, conector_id, nome, chave_hmac, chave_prefixo, chave_cifrada, chave_mestra_versao, escopos
        ) VALUES (
-         '${credId}', '${A.id}', 'Macuxi FDV Matriz', 'fdv-matriz-0122',
-         ${HMAC_A}, 'mxe_1234', ${CIF_A}, ARRAY['clientes:ler', 'pedidos:escrever', 'notas-fiscais:ler', 'notas-fiscais:webhook']::text[]
+         '${credId}', '${A.id}', 'fdv-matriz-0122', 'Macuxi FDV Matriz',
+         ${HMAC_A}, 'mxe_1234', ${CIF_A}, 1, ARRAY['clientes:ler', 'pedidos:escrever', 'notas-fiscais:ler', 'notas-fiscais:webhook']::text[]
        );`,
     );
 
-    // api_autenticar funciona sem tenant para macuxierp_app e devolve hash hex + escopos
-    const auth = consultar<{ tenant_id: string; credencial_id: string; chave_hash: string; escopos: string[] }>(
+    // Unicidade de nome ativo na mesma empresa (case-insensitive, RF-INF-06 / ADR 0027 §1)
+    recusaDetalhada(
       banco.conexao,
-      `SELECT tenant_id, credencial_id, chave_hash, escopos FROM plataforma.api_autenticar('fdv-matriz-0122')`,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+       VALUES ('${A.id}', 'fdv-matriz-dup', 'macuxi fdv matriz', ${HMAC_B}, 'mxe_1235', ARRAY['clientes:ler']::text[]);`,
+      '23505',
+      /api_credencial_tenant_nome_ativo_uq/,
+    );
+    // Outra empresa pode usar o mesmo nome
+    executar(
+      banco.conexao,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+       VALUES ('${B.id}', 'fdv-matriz-b', 'Macuxi FDV Matriz', ${HMAC_B}, 'mxe_1236', ARRAY['clientes:ler']::text[]);`,
+    );
+
+    // api_autenticar funciona sem tenant para macuxierp_app e devolve chave_hmac hex + escopos (nunca chave_cifrada)
+    const auth = consultar<{ tenant_id: string; credencial_id: string; chave_hmac: string; escopos: string[] }>(
+      banco.conexao,
+      `SELECT tenant_id, credencial_id, chave_hmac, escopos FROM plataforma.api_autenticar('fdv-matriz-0122')`,
       { papel: APP },
     );
     expect(auth).toEqual([
       {
         tenant_id: A.id,
         credencial_id: credId,
-        chave_hash: '11'.repeat(32),
+        chave_hmac: '11'.repeat(32),
         escopos: ['clientes:ler', 'pedidos:escrever', 'notas-fiscais:ler', 'notas-fiscais:webhook'],
       },
     ]);
 
-    // RN-INF-19 / Regra 7: bloqueia notas-fiscais:escrever e notas-fiscais:lote
+    // chave_hmac imutável (42501) e chave_cifrada não aceita valor novo por UPDATE (42501)
     recusaDetalhada(
       banco.conexao,
-      `INSERT INTO plataforma.api_credencial (tenant_id, nome, codigo, chave_hash, chave_prefixo, escopos)
-       VALUES ('${A.id}', 'Invalida NF', 'nf-inv-1', ${HMAC_A}, 'mxe_9991', ARRAY['notas-fiscais:escrever']::text[]);`,
-      '23514',
-      /api_credencial_escopos_ck/,
-    );
-    recusaDetalhada(
-      banco.conexao,
-      `INSERT INTO plataforma.api_credencial (tenant_id, nome, codigo, chave_hash, chave_prefixo, escopos)
-       VALUES ('${A.id}', 'Invalida NF Lote', 'nf-inv-2', ${HMAC_A}, 'mxe_9992', ARRAY['notas-fiscais:lote']::text[]);`,
-      '23514',
-      /api_credencial_escopos_ck/,
-    );
-
-    // chave_hash imutável (42501) e chave_cifrada não aceita valor novo por UPDATE (42501)
-    recusaDetalhada(
-      banco.conexao,
-      `UPDATE plataforma.api_credencial SET chave_hash = ${HMAC_B} WHERE id = '${credId}';`,
+      `UPDATE plataforma.api_credencial SET chave_hmac = ${HMAC_B} WHERE id = '${credId}';`,
       '42501',
-      /chave_hash é imutável/,
+      /chave_hmac é imutável/,
     );
     recusaDetalhada(
       banco.conexao,
@@ -155,99 +278,144 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
       /chave_cifrada só pode ser anulada/,
     );
 
-    // Código fica preso ao primeiro tenant (mesmo após revogar)
+    // conector_id fica preso ao primeiro tenant (mesmo após revogar)
     recusaComDetalhe(
       banco.conexao,
-      `INSERT INTO plataforma.api_credencial (tenant_id, nome, codigo, chave_hash, chave_prefixo, escopos)
-       VALUES ('${B.id}', 'Roubo Codigo', 'fdv-matriz-0122', ${HMAC_B}, 'mxe_8888', ARRAY['clientes:ler']::text[]);`,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+       VALUES ('${B.id}', 'fdv-matriz-0122', 'Roubo Conector', ${HMAC_B}, 'mxe_8888', ARRAY['clientes:ler']::text[]);`,
       '23514',
       'conector_em_uso',
     );
 
-    // Revogar força ativo = false, anula chave_cifrada e tira de api_autenticar
+    // Revogar força ativo = false, anula chave_cifrada e chave_mestra_versao e tira de api_autenticar
     executar(banco.conexao, `UPDATE plataforma.api_credencial SET revogada_em = now() WHERE id = '${credId}';`);
-    const [rev] = consultar<{ ativo: boolean; cif_nulo: boolean }>(
+    const [rev] = consultar<{ ativo: boolean; cif_nulo: boolean; ver_nulo: boolean }>(
       banco.conexao,
-      `SELECT ativo, (chave_cifrada IS NULL) AS cif_nulo FROM plataforma.api_credencial WHERE id = '${credId}'`,
+      `SELECT ativo, (chave_cifrada IS NULL) AS cif_nulo, (chave_mestra_versao IS NULL) AS ver_nulo
+         FROM plataforma.api_credencial WHERE id = '${credId}'`,
     );
-    expect(rev).toEqual({ ativo: false, cif_nulo: true });
+    expect(rev).toEqual({ ativo: false, cif_nulo: true, ver_nulo: true });
     expect(
       consultar(banco.conexao, `SELECT * FROM plataforma.api_autenticar('fdv-matriz-0122')`, { papel: APP }),
     ).toEqual([]);
 
-    // Mesmo revogada, outro tenant não pode sequestrar o mesmo código
+    // Após revogar, a própria empresa pode reutilizar o nome e o mesmo conector_id (rotação/recriação)
+    executar(
+      banco.conexao,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+       VALUES ('${A.id}', 'fdv-matriz-0122', 'Macuxi FDV Matriz', ${HMAC_B}, 'mxe_1237', ARRAY['clientes:ler']::text[]);`,
+    );
+
+    // Mesmo após revogação/recriação, outro tenant nunca pode sequestrar o mesmo conector_id
     recusaComDetalhe(
       banco.conexao,
-      `INSERT INTO plataforma.api_credencial (tenant_id, nome, codigo, chave_hash, chave_prefixo, escopos)
-       VALUES ('${B.id}', 'Roubo Pos Revog', 'fdv-matriz-0122', ${HMAC_B}, 'mxe_8889', ARRAY['clientes:ler']::text[]);`,
+      `INSERT INTO plataforma.api_credencial (tenant_id, conector_id, nome, chave_hmac, chave_prefixo, escopos)
+       VALUES ('${B.id}', 'fdv-matriz-0122', 'Roubo Pos Revog', ${HMAC_B}, 'mxe_8889', ARRAY['clientes:ler']::text[]);`,
       '23514',
       'conector_em_uso',
     );
   });
 
-  it('(c) backfill idempotente de cadastros.entrada_credencial (upgrade 0121 → 0122) preserva o legado intacto', () => {
+  it('(c) backfill idempotente de cadastros.entrada_credencial (0121 → 0122) grava chave_cifrada = NULL (RN-CORE-42) e preserva legado', () => {
     const antes122 = pastaComMigracoesAntesDe('0122');
     const bUpgrade = criarBancoDeTeste();
     try {
       migrar(bUpgrade.conexao, { pasta: antes122.pasta, oficiais: false });
       const tU = novoTenant('upg0122');
+      const idSubstituida = randomUUID();
       const idAtiva = randomUUID();
+      const idAtivaMesmoNome = randomUUID();
       const idRevogada = randomUUID();
       executar(
         bUpgrade.conexao,
         `${fixturePlataforma(tU)}
          INSERT INTO cadastros.entrada_credencial (
-           id, tenant_id, conector_id, chave_hmac, chave_prefixo, chave_cifrada, chave_mestra_versao, nome, ultimo_uso_em
+           id, tenant_id, conector_id, chave_hmac, chave_prefixo, nome, substituida_em, created_at
          ) VALUES (
-           '${idAtiva}', '${tU.id}', 'simulador-norte', ${HMAC_A}, 'sim_0001', ${CIF_A}, 1, NULL, now() - interval '5 minutes'
+           '${idSubstituida}', '${tU.id}', 'simulador-norte', ${HMAC_B}, 'sim_0000', 'Simulador Principal', now() - interval '2 days', now() - interval '3 days'
+         );
+         INSERT INTO cadastros.entrada_credencial (
+           id, tenant_id, conector_id, chave_hmac, chave_prefixo, chave_cifrada, chave_mestra_versao, nome, ultimo_uso_em, created_at
+         ) VALUES (
+           '${idAtiva}', '${tU.id}', 'simulador-norte', ${HMAC_A}, 'sim_0001', ${CIF_A}, 1, 'Simulador Principal', now() - interval '5 minutes', now() - interval '1 day'
+         );
+         INSERT INTO cadastros.entrada_credencial (
+           id, tenant_id, conector_id, chave_hmac, chave_prefixo, chave_cifrada, chave_mestra_versao, nome, created_at
+         ) VALUES (
+           '${idAtivaMesmoNome}', '${tU.id}', 'simulador-filial', ${HMAC_B}, 'sim_0003', ${CIF_B}, 1, 'Simulador Principal', now() - interval '1 hour'
          );
          INSERT INTO cadastros.entrada_credencial (
            id, tenant_id, conector_id, chave_hmac, chave_prefixo, nome, revogada_em
          ) VALUES (
-           '${idRevogada}', '${tU.id}', 'simulador-antigo', ${HMAC_B}, 'sim_0002', 'ERP Legado Revogado', now() - interval '1 day'
+           '${idRevogada}', '${tU.id}', 'simulador-antigo', ${HMAC_B}, 'sim_0002', NULL, now() - interval '1 day'
          );`,
       );
 
       const aplicadas = migrar(bUpgrade.conexao, { oficiais: false });
       expect(aplicadas.some((n) => n.startsWith('0122_'))).toBe(true);
 
-      // Legado 100% intacto
-      const [legado] = consultar<{ n: number }>(
+      // Legado 100% intacto (inclusive chave_cifrada original)
+      const [legado] = consultar<{ n: number; cifradas: number }>(
         bUpgrade.conexao,
-        `SELECT count(*)::int AS n FROM cadastros.entrada_credencial WHERE tenant_id = '${tU.id}'`,
+        `SELECT count(*)::int AS n, count(chave_cifrada)::int AS cifradas
+           FROM cadastros.entrada_credencial WHERE tenant_id = '${tU.id}'`,
       );
-      expect(legado?.n).toBe(2);
+      expect(legado).toEqual({ n: 4, cifradas: 2 });
 
-      // Backfill em plataforma.api_credencial preservando IDs, status, nome, cifrado e 30 escopos F2
+      // Backfill grava chave_cifrada = NULL e chave_mestra_versao = NULL (RN-CORE-42: HKDF diferente) e desambigua nome duplicado ativo
       const migradas = consultar<{
         id: string;
-        codigo: string;
+        conector_id: string;
         nome: string;
         ativo: boolean;
-        tem_cifrada: boolean;
+        chave_cifrada_nula: boolean;
+        chave_mestra_nula: boolean;
         qtd_escopos: number;
       }>(
         bUpgrade.conexao,
-        `SELECT id, codigo, nome, ativo, (chave_cifrada IS NOT NULL) AS tem_cifrada, cardinality(escopos)::int AS qtd_escopos
+        `SELECT id, conector_id, nome, ativo,
+                (chave_cifrada IS NULL) AS chave_cifrada_nula,
+                (chave_mestra_versao IS NULL) AS chave_mestra_nula,
+                cardinality(escopos)::int AS qtd_escopos
            FROM plataforma.api_credencial
           WHERE tenant_id = '${tU.id}'
-          ORDER BY codigo`,
+          ORDER BY conector_id, ativo`,
       );
       expect(migradas).toEqual([
         {
           id: idRevogada,
-          codigo: 'simulador-antigo',
-          nome: 'ERP Legado Revogado',
+          conector_id: 'simulador-antigo',
+          nome: 'Integração de entrada · simulador-antigo',
           ativo: false,
-          tem_cifrada: false,
+          chave_cifrada_nula: true,
+          chave_mestra_nula: true,
+          qtd_escopos: 30,
+        },
+        {
+          id: idAtivaMesmoNome,
+          conector_id: 'simulador-filial',
+          nome: 'Simulador Principal · simulador-filial',
+          ativo: true,
+          chave_cifrada_nula: true,
+          chave_mestra_nula: true,
+          qtd_escopos: 30,
+        },
+        {
+          id: idSubstituida,
+          conector_id: 'simulador-norte',
+          nome: 'Simulador Principal',
+          ativo: false,
+          chave_cifrada_nula: true,
+          chave_mestra_nula: true,
           qtd_escopos: 30,
         },
         {
           id: idAtiva,
-          codigo: 'simulador-norte',
-          nome: 'Integração de entrada · simulador-norte',
+          conector_id: 'simulador-norte',
+          nome: 'Simulador Principal',
           ativo: true,
-          tem_cifrada: true,
+          chave_cifrada_nula: true,
+          chave_mestra_nula: true,
           qtd_escopos: 30,
         },
       ]);
@@ -258,24 +426,52 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
         bUpgrade.conexao,
         `SELECT count(*)::int AS n FROM plataforma.api_credencial WHERE tenant_id = '${tU.id}'`,
       );
-      expect(apos?.n).toBe(2);
+      expect(apos?.n).toBe(4);
     } finally {
       bUpgrade.remover();
       antes122.remover();
     }
   });
 
-  it('(d) webhooks, worker_webhook_segredos (rotação 24 h), outbox de entregas (dedup/DLQ) e api_idempotencia', () => {
+  it('(d) webhooks, eventos @v1, worker_webhook_segredos (rotação 24 h) e outbox de entregas (dedup/estados/erro técnico)', () => {
     const [credA] = consultar<{ id: string }>(
       banco.conexao,
       `SELECT id FROM plataforma.api_credencial WHERE tenant_id = '${A.id}' AND ativo = true LIMIT 1`,
     );
+
+    // Todos os 19 eventos de domínio são válidos em api_webhook.eventos
+    const sql19 = `ARRAY[${EVENTOS_19.map((e) => `'${e}'`).join(', ')}]::text[]`;
+    const [ok19] = consultar<{ ok: boolean; qtd: number }>(
+      banco.conexao,
+      `SELECT plataforma.api_eventos_validos(${sql19}) AS ok, cardinality(${sql19})::int AS qtd`,
+    );
+    expect(ok19).toEqual({ ok: true, qtd: 19 });
+
+    // Eventos inválidos em api_webhook.eventos: @1, @v0, sintético teste@v1, desconhecido, vazio e duplicado
+    const eventosInvalidosAssinatura = [
+      "ARRAY['pedido.pedido.faturado@1']::text[]",
+      "ARRAY['pedido.pedido.faturado@v0']::text[]",
+      "ARRAY['plataforma.webhook.teste@v1']::text[]",
+      "ARRAY['foo.bar.baz@v1']::text[]",
+      "ARRAY[]::text[]",
+      "ARRAY['pedido.pedido.faturado@v1', 'pedido.pedido.faturado@v1']::text[]",
+    ];
+    for (const expr of eventosInvalidosAssinatura) {
+      recusaDetalhada(
+        banco.conexao,
+        `INSERT INTO plataforma.api_webhook (tenant_id, credencial_id, url, eventos, segredo_cifrado)
+         VALUES ('${A.id}', '${credA!.id}', 'https://api.parceiro.teste/wh-inv', ${expr}, ${CIF_A});`,
+        '23514',
+        /api_webhook_eventos_ck/,
+      );
+    }
+
     const whId = randomUUID();
     executar(
       banco.conexao,
       `INSERT INTO plataforma.api_webhook (
-         id, tenant_id, credencial_id, url_destino, eventos, segredo_cifrado,
-         segredo_anterior_cifrado, segredo_anterior_expira_em
+         id, tenant_id, credencial_id, url, eventos, segredo_cifrado,
+         segredo_anterior_cifrado, rotacao_ate
        ) VALUES (
          '${whId}', '${A.id}', '${credA!.id}', 'https://api.parceiro.teste/webhooks',
          ARRAY['pedido.pedido.faturado@v1', 'faturamento.nota.autorizada@v1']::text[],
@@ -283,81 +479,111 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
        );`,
     );
 
-    // Dentro da janela de 24 h, worker_webhook_segredos devolve ambos os segredos
-    const [segVigente] = consultar<{ tem_atual: boolean; tem_ant: boolean }>(
+    // Dentro da janela de 24 h, worker_webhook_segredos devolve ambos os segredos (sem lock incondicional)
+    const [segVigente] = consultar<{ tem_atual: boolean; tem_ant: boolean; tem_rotacao: boolean }>(
       banco.conexao,
-      `SELECT (segredo_cifrado IS NOT NULL) AS tem_atual, (segredo_anterior_cifrado IS NOT NULL) AS tem_ant
+      `SELECT (segredo_cifrado IS NOT NULL) AS tem_atual,
+              (segredo_anterior_cifrado IS NOT NULL) AS tem_ant,
+              (rotacao_ate IS NOT NULL) AS tem_rotacao
          FROM plataforma.worker_webhook_segredos('${A.id}', '${whId}')`,
       { papel: WORKER },
     );
-    expect(segVigente).toEqual({ tem_atual: true, tem_ant: true });
+    expect(segVigente).toEqual({ tem_atual: true, tem_ant: true, tem_rotacao: true });
 
-    // Após expirar a janela, worker_webhook_segredos anula automaticamente o segredo anterior
+    // Após expirar a janela, worker_webhook_segredos adquire lock e anula segredo_anterior_cifrado e rotacao_ate
     executar(
       banco.conexao,
-      `UPDATE plataforma.api_webhook SET segredo_anterior_expira_em = now() - interval '1 minute' WHERE id = '${whId}';`,
+      `UPDATE plataforma.api_webhook SET rotacao_ate = now() - interval '1 minute' WHERE id = '${whId}';`,
     );
-    const [segExpirado] = consultar<{ tem_atual: boolean; tem_ant: boolean }>(
+    const [segExpirado] = consultar<{ tem_atual: boolean; tem_ant: boolean; tem_rotacao: boolean }>(
       banco.conexao,
-      `SELECT (segredo_cifrado IS NOT NULL) AS tem_atual, (segredo_anterior_cifrado IS NOT NULL) AS tem_ant
+      `SELECT (segredo_cifrado IS NOT NULL) AS tem_atual,
+              (segredo_anterior_cifrado IS NOT NULL) AS tem_ant,
+              (rotacao_ate IS NOT NULL) AS tem_rotacao
          FROM plataforma.worker_webhook_segredos('${A.id}', '${whId}')`,
       { papel: WORKER },
     );
-    expect(segExpirado).toEqual({ tem_atual: true, tem_ant: false });
+    expect(segExpirado).toEqual({ tem_atual: true, tem_ant: false, tem_rotacao: false });
 
-    // Entrega: deduplicação (tenant_id, webhook_id, evento_id) e consistência entregue_em
+    // Entrega: aceita evento de domínio e o sintético plataforma.webhook.teste@v1; rejeita @1, @v0 e desconhecido
+    for (const evInvalido of ['pedido.pedido.faturado@1', 'pedido.pedido.faturado@v0', 'foo.bar.baz@v1']) {
+      recusaDetalhada(
+        banco.conexao,
+        `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload)
+         VALUES ('${A.id}', '${whId}', '${randomUUID()}', '${evInvalido}', '{"id":"1"}'::jsonb);`,
+        '23514',
+        /api_webhook_entrega_evento_nome_ck/,
+      );
+    }
+    executar(
+      banco.conexao,
+      `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload)
+       VALUES ('${A.id}', '${whId}', '${randomUUID()}', 'plataforma.webhook.teste@v1', '{"teste":true}'::jsonb);`,
+    );
+
+    // Deduplicação (tenant_id, webhook_id, evento_id), estados válidos (sem 'falha'), ultimo_erro_codigo técnico e entregue_em
     const evId = randomUUID();
     executar(
       banco.conexao,
-      `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload, status)
+      `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload, estado)
        VALUES ('${A.id}', '${whId}', '${evId}', 'pedido.pedido.faturado@v1', '{"id":"1"}'::jsonb, 'pendente');`,
     );
     recusaDetalhada(
       banco.conexao,
-      `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload, status)
+      `INSERT INTO plataforma.api_webhook_entrega (tenant_id, webhook_id, evento_id, evento_nome, payload, estado)
        VALUES ('${A.id}', '${whId}', '${evId}', 'pedido.pedido.faturado@v1', '{"id":"1"}'::jsonb, 'pendente');`,
       '23505',
       /api_webhook_entrega_dedup_uq/,
     );
     recusaDetalhada(
       banco.conexao,
-      `UPDATE plataforma.api_webhook_entrega SET status = 'entregue', entregue_em = NULL
+      `UPDATE plataforma.api_webhook_entrega SET estado = 'falha'
+        WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';`,
+      '23514',
+      /api_webhook_entrega_estado_ck/,
+    );
+    recusaDetalhada(
+      banco.conexao,
+      `UPDATE plataforma.api_webhook_entrega SET ultimo_erro_codigo = 'erro livre com espaco e CPF 123'
+        WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';`,
+      '23514',
+      /api_webhook_entrega_ultimo_erro_codigo_ck/,
+    );
+    recusaDetalhada(
+      banco.conexao,
+      `UPDATE plataforma.api_webhook_entrega SET estado = 'entregue', entregue_em = NULL
         WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';`,
       '23514',
       /api_webhook_entrega_entregue_em_ck/,
     );
 
-    // Transição válida para falha → dlq → entregue (com entregue_em e payload zerado)
+    // Transição válida: entregando → pendente (backoff) → dlq → entregue (com entregue_em e payload zerado)
     executar(
       banco.conexao,
-      `UPDATE plataforma.api_webhook_entrega SET status = 'falha', tentativas = 1, ultimo_status_http = 502, ultimo_erro = 'bad_gateway'
+      `UPDATE plataforma.api_webhook_entrega SET estado = 'entregando', tentativas = 1
         WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';
-       UPDATE plataforma.api_webhook_entrega SET status = 'dlq', tentativas = 10
+       UPDATE plataforma.api_webhook_entrega SET estado = 'pendente', ultimo_http = 502, ultimo_erro_codigo = 'HTTP_502'
         WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';
-       UPDATE plataforma.api_webhook_entrega SET status = 'entregue', entregue_em = now(), payload = NULL, ultimo_status_http = 200, ultimo_erro = NULL
+       UPDATE plataforma.api_webhook_entrega SET estado = 'dlq', tentativas = 10, ultimo_erro_codigo = 'MAX_TENTATIVAS'
+        WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';
+       UPDATE plataforma.api_webhook_entrega SET estado = 'entregue', entregue_em = now(), payload = NULL, ultimo_http = 200, ultimo_erro_codigo = NULL
         WHERE tenant_id = '${A.id}' AND webhook_id = '${whId}' AND evento_id = '${evId}';`,
     );
 
-    // Idempotência: retenção padrão ~24 h e unicidade por (tenant, credencial, metodo, rota, chave)
+    // Desativar webhook limpa segredo_anterior_cifrado e rotacao_ate
     executar(
       banco.conexao,
-      `INSERT INTO plataforma.api_idempotencia (tenant_id, credencial_id, chave_idempotencia, metodo, rota, hash_corpo, status_http, resposta)
-       VALUES ('${A.id}', '${credA!.id}', 'idem-teste-0122', 'POST', '/v1/pedidos', '${'f'.repeat(64)}', 201, '{"id":"ok"}'::jsonb);`,
+      `UPDATE plataforma.api_webhook
+          SET segredo_anterior_cifrado = ${CIF_B}, rotacao_ate = now() + interval '12 hours'
+        WHERE id = '${whId}';
+       UPDATE plataforma.api_webhook SET ativo = false WHERE id = '${whId}';`,
     );
-    const [idem] = consultar<{ horas: number }>(
+    const [whDesat] = consultar<{ ant_nulo: boolean; rot_nulo: boolean }>(
       banco.conexao,
-      `SELECT round(extract(epoch FROM (expira_em - created_at)) / 3600)::int AS horas
-         FROM plataforma.api_idempotencia
-        WHERE tenant_id = '${A.id}' AND chave_idempotencia = 'idem-teste-0122'`,
+      `SELECT (segredo_anterior_cifrado IS NULL) AS ant_nulo, (rotacao_ate IS NULL) AS rot_nulo
+         FROM plataforma.api_webhook WHERE id = '${whId}'`,
     );
-    expect(idem?.horas).toBe(24);
-    recusaDetalhada(
-      banco.conexao,
-      `INSERT INTO plataforma.api_idempotencia (tenant_id, credencial_id, chave_idempotencia, metodo, rota, hash_corpo)
-       VALUES ('${A.id}', '${credA!.id}', 'idem-teste-0122', 'POST', '/v1/pedidos', '${'f'.repeat(64)}');`,
-      '23505',
-      /api_idempotencia_chave_uq/,
-    );
+    expect(whDesat).toEqual({ ant_nulo: true, rot_nulo: true });
   });
 
   it('(e) 23 índices delta (tenant_id, updated_at, id), segurança das funções e reexecução idempotente da 0122', () => {
