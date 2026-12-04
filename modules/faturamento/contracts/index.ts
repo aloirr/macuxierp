@@ -2,7 +2,7 @@
  * Contratos públicos do módulo faturamento (Zod). Única parte importável por outros módulos e pelos shells.
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  */
-import { ConsultaPaginada } from '@macuxierp/platform-sdk';
+import { ConsultaPaginada, QueryListaDelta } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 
 export const MODULO = 'faturamento' as const;
@@ -578,3 +578,216 @@ export const ParametrosFiscalFaturamento = z.object({
   cst_pis_cofins_simples: z.string().max(3).default(CST_PIS_COFINS_SIMPLES_PADRAO),
 });
 export type ParametrosFiscalFaturamento = z.infer<typeof ParametrosFiscalFaturamento>;
+
+// ---- API REST Central `/v1/titulos` e `/v1/notas-fiscais` (T-0168 Fase 3B, ADR 0027 §§2–4, RN-INF-18/19/20/24) ----
+
+/** Limite de `external_id` na tabela `faturamento.titulo` e `faturamento.titulo_baixa` (CHECK da migração 0013). */
+export const LIMITE_EXTERNAL_ID_FATURAMENTO = 64;
+
+const ExternalIdFaturamento = z.string().trim().min(1).max(LIMITE_EXTERNAL_ID_FATURAMENTO);
+
+/** Query de `GET /v1/titulos`: paginação delta `(updated_at, id)` + filtros de títulos (ADR 0027 §4). */
+export const QueryTitulosRest = QueryListaDelta.extend({
+  cliente_id: Uuid.optional(),
+  nota_id: Uuid.optional(),
+  filial_id: Uuid.optional(),
+  status: StatusTitulo.optional(),
+  ambiente: Ambiente.optional(),
+  vencimento_de: DataCivil.optional(),
+  vencimento_ate: DataCivil.optional(),
+});
+export type QueryTitulosRest = z.infer<typeof QueryTitulosRest>;
+
+/** Entrada de `POST /v1/titulos` (criação/upsert idempotente controlada pelo domínio, RN-FAT-03/06, RN-INF-17/20). */
+export const CriarTituloRestEntrada = z.object({
+  nota_id: Uuid,
+  external_id: ExternalIdFaturamento.optional(),
+  cliente_id: Uuid.optional(),
+  filial_id: Uuid.optional(),
+  ambiente: Ambiente.optional(),
+  conta_como_real: z.boolean().optional(),
+  parcela: z.number().int().min(1).max(999).default(1),
+  total_parcelas: z.number().int().min(1).max(999).default(1),
+  vencimento: DataCivil,
+  valor_cents: z.number().int().min(1),
+});
+export type CriarTituloRestEntrada = z.infer<typeof CriarTituloRestEntrada>;
+
+/** Entrada de baixa de título via API REST (`POST /v1/titulos/:id/baixas` ou `PATCH /v1/titulos/:id`). */
+export const BaixaTituloRestEntrada = z.object({
+  valor_cents: z.number().int().min(1),
+  pago_em: z.string().datetime().optional(),
+  data_baixa: DataCivil.optional(),
+  forma: z.string().trim().min(1).max(30).default('externo'),
+  external_id: ExternalIdFaturamento.optional(),
+});
+export type BaixaTituloRestEntrada = z.infer<typeof BaixaTituloRestEntrada>;
+
+/** Entrada de `PATCH /v1/titulos/:id` (atualização de vencimento, baixa controlada ou cancelamento pelo domínio, RN-FAT-06). */
+export const AtualizarTituloRestEntrada = z
+  .object({
+    vencimento: DataCivil.optional(),
+    status: z.literal('cancelado').optional(),
+    baixa: BaixaTituloRestEntrada.optional(),
+  })
+  .superRefine((e, ctx) => {
+    if (e.vencimento === undefined && e.status === undefined && e.baixa === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['_'],
+        message: 'Informe ao menos um campo para atualização (vencimento, baixa ou status).',
+      });
+    }
+    if (e.status === 'cancelado' && (e.vencimento !== undefined || e.baixa !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['status'],
+        message: 'Cancelamento não pode ser combinado com alteração de vencimento ou baixa na mesma requisição.',
+      });
+    }
+  });
+export type AtualizarTituloRestEntrada = z.infer<typeof AtualizarTituloRestEntrada>;
+
+/** Baixa associada ao título no detalhe REST (`GET /v1/titulos/:id`, dinheiro em `*_cents`, datas UTC). */
+export const BaixaTituloRest = z.object({
+  id: Uuid,
+  external_id: z.string().max(200).nullable(),
+  titulo_id: Uuid,
+  valor_cents: Centavos,
+  forma: z.string(),
+  baixado_em: z.string().datetime(),
+  estornada_em: z.string().datetime().nullable(),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+});
+export type BaixaTituloRest = z.infer<typeof BaixaTituloRest>;
+
+/** Item de `/v1/titulos` (alinhado a `TituloRest` do OpenAPI 3.1 e RN-INF-20: centavos `*_cents`, timestamps UTC). */
+export const TituloRestItem = z.object({
+  id: Uuid,
+  external_id: z.string().max(200).nullable(),
+  ativo: z.boolean(),
+  nota_id: Uuid,
+  filial_id: Uuid,
+  cliente_id: Uuid,
+  ambiente: Ambiente,
+  conta_como_real: z.boolean(),
+  parcela: z.number().int().min(1),
+  total_parcelas: z.number().int().min(1),
+  vencimento: DataCivil,
+  valor_cents: Centavos,
+  saldo_cents: Centavos,
+  status: StatusTitulo,
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+  deleted_at: z.string().datetime().nullable(),
+});
+export type TituloRestItem = z.infer<typeof TituloRestItem>;
+
+/** Detalhe de `GET /v1/titulos/:id` com baixas associadas. */
+export const TituloRestDetalhe = TituloRestItem.extend({
+  baixas: z.array(BaixaTituloRest),
+});
+export type TituloRestDetalhe = z.infer<typeof TituloRestDetalhe>;
+
+/** Filtro de ambiente de `GET /v1/notas-fiscais` (ADR 0027 §4 e RN-INF-19 / RN-FAT-04: homologação sem `conta_como_real` fora do padrão). */
+export const FiltroAmbienteNotaRest = z
+  .enum(['producao_e_simuladas_reais', 'producao', 'homologacao', 'todos'])
+  .default('producao_e_simuladas_reais');
+export type FiltroAmbienteNotaRest = z.infer<typeof FiltroAmbienteNotaRest>;
+
+/** Query de `GET /v1/notas-fiscais`: paginação delta `(updated_at, id)` + filtros somente leitura. */
+export const QueryNotasFiscaisRest = QueryListaDelta.extend({
+  filial_id: Uuid.optional(),
+  cliente_id: Uuid.optional(),
+  pedido_id: Uuid.optional(),
+  status: StatusNota.optional(),
+  ambiente: FiltroAmbienteNotaRest,
+  serie: z.coerce.number().int().min(0).max(999).optional(),
+  numero: z.coerce.number().int().min(1).max(999_999_999).optional(),
+});
+export type QueryNotasFiscaisRest = z.infer<typeof QueryNotasFiscaisRest>;
+
+/** Item de `/v1/notas-fiscais` (alinhado a `NotaFiscalRest` do OpenAPI 3.1, Simulador e RN-INF-19/20; sem segredos/certificados). */
+export const NotaFiscalRestItem = z.object({
+  id: Uuid,
+  external_id: z.string().max(200).nullable(),
+  ativo: z.boolean(),
+  pedido_id: Uuid.nullable(),
+  filial_id: Uuid,
+  cliente_id: Uuid,
+  modelo: z.number().int(),
+  serie: z.number().int().nonnegative(),
+  numero: z.number().int().positive().nullable(),
+  chave: z.string().nullable(),
+  status: StatusNota,
+  ambiente: Ambiente,
+  conta_como_real: z.boolean(),
+  tipo_emissao: TipoEmissao,
+  natureza_operacao: z.string(),
+  protocolo: z.string().nullable(),
+  c_stat: z.number().int().nullable(),
+  x_motivo: z.string().nullable(),
+  valor_total_cents: Centavos,
+  produtos_cents: Centavos,
+  desconto_cents: Centavos,
+  frete_cents: Centavos,
+  seguro_cents: Centavos,
+  outras_cents: Centavos,
+  icms_cents: Centavos,
+  icms_st_cents: Centavos,
+  ipi_cents: Centavos,
+  pis_cents: Centavos,
+  cofins_cents: Centavos,
+  emitida_em: z.string().datetime(),
+  autorizada_em: z.string().datetime().nullable(),
+  cancelada_em: z.string().datetime().nullable(),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+  deleted_at: z.string().datetime().nullable(),
+});
+export type NotaFiscalRestItem = z.infer<typeof NotaFiscalRestItem>;
+
+/** Item fiscal da nota em `GET /v1/notas-fiscais/:id` (centavos e quantidade escala 4). */
+export const NotaFiscalRestItemDetalhe = z.object({
+  sequencia: z.number().int().min(1),
+  produto_id: Uuid,
+  codigo: z.string().nullable(),
+  descricao: z.string().nullable(),
+  ncm: z.string().nullable(),
+  unidade: z.string().nullable(),
+  cfop: z.string(),
+  quantidade: Qtd4,
+  valor_unitario_cents: Centavos,
+  valor_produto_cents: Centavos,
+  desconto_cents: Centavos,
+  frete_cents: Centavos,
+  outras_cents: Centavos,
+  valor_total_cents: Centavos,
+});
+export type NotaFiscalRestItemDetalhe = z.infer<typeof NotaFiscalRestItemDetalhe>;
+
+/** Evento fiscal da nota em `GET /v1/notas-fiscais/:id` e `GET /v1/notas-fiscais/:id/eventos`. */
+export const NotaFiscalRestEvento = z.object({
+  id: Uuid,
+  nota_id: Uuid,
+  tipo: z.enum(['cancelamento', 'cce']),
+  n_seq_evento: z.number().int().min(1).max(20),
+  texto: z.string(),
+  status: StatusEvento,
+  protocolo: z.string().nullable(),
+  c_stat: z.number().int().nullable(),
+  x_motivo: z.string().nullable(),
+  registrado_em: z.string().datetime().nullable(),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+});
+export type NotaFiscalRestEvento = z.infer<typeof NotaFiscalRestEvento>;
+
+/** Detalhe de `GET /v1/notas-fiscais/:id` com itens e eventos fiscais associados. */
+export const NotaFiscalRestDetalhe = NotaFiscalRestItem.extend({
+  itens: z.array(NotaFiscalRestItemDetalhe),
+  eventos: z.array(NotaFiscalRestEvento),
+});
+export type NotaFiscalRestDetalhe = z.infer<typeof NotaFiscalRestDetalhe>;
+

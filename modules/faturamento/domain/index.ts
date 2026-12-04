@@ -25,3 +25,4 @@ export {
 } from './contingencia';
 export * from './nfe-producao';
 export * from './parametros';
+export * from './api-rest';
