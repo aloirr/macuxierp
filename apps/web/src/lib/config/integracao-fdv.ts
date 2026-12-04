@@ -4,7 +4,7 @@
  */
 import { ROTULO_AMBIENTE, ROTULO_ENTIDADE } from '@macuxierp/integracao-fdv/web';
 import type { AcaoMenu, MenuAcoesProps } from '@macuxierp/ui';
-import { CADASTROS_CARGA_PORTAL, ConfigurarIntegracaoPlataformaEntrada, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV, MOTIVOS_PAUSA_FDV, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
+import { CADASTROS_CARGA_PORTAL, ConfigurarIntegracaoPlataformaEntrada, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV, MOTIVOS_PAUSA_FDV, type CredencialSaidaFdv, type EntidadeEnvioFdv, type IntegracaoFdvPlataforma } from '@macuxierp/platform-sdk';
 import { acaoNoPortal } from '../integracao-fdv-textos';
 import { linhaBaseFdv, type LinhaBaseFdv } from '../integracao-fdv';
 
@@ -25,13 +25,21 @@ export interface LinhaCadastroFdv extends LinhaBaseFdv {
   loteEmVoo: boolean;
 }
 
+export function linhasCadastrosParaCredencial(d: IntegracaoFdvPlataforma, cred: CredencialSaidaFdv | null, fuso: string): LinhaCadastroFdv[] {
+  const habilitadas = cred ? new Set(cred.entidades_habilitadas) : null;
+  return d.cadastros.map((c) => {
+    const entrada = habilitadas ? { ...c, ligada: habilitadas.has(c.entidade) } : c;
+    return {
+      ...linhaBaseFdv(entrada, fuso, acaoNoPortal),
+      rotulo: ROTULO_ENTIDADE[c.entidade],
+      pausada: c.falha !== null && (MOTIVOS_PAUSA_FDV as readonly string[]).includes(c.falha.motivo),
+      loteEmVoo: c.lote_em_voo,
+    };
+  });
+}
+
 export function linhasCadastros(d: IntegracaoFdvPlataforma, fuso: string): LinhaCadastroFdv[] {
-  return d.cadastros.map((c) => ({
-    ...linhaBaseFdv(c, fuso, acaoNoPortal),
-    rotulo: ROTULO_ENTIDADE[c.entidade],
-    pausada: c.falha !== null && (MOTIVOS_PAUSA_FDV as readonly string[]).includes(c.falha.motivo),
-    loteEmVoo: c.lote_em_voo,
-  }));
+  return linhasCadastrosParaCredencial(d, null, fuso);
 }
 
 /** Lista de habilitados depois de ligar ou desligar um cadastro, sempre na ordem de carga (RN-INF-02). */

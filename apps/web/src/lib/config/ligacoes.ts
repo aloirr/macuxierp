@@ -1,4 +1,4 @@
-import type { CadastroCargaPortal, IntegracaoFdvPlataforma, LoteEntradaResumo, MonitorConectorFdv, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
+import type { CadastroCargaPortal, CredencialSaidaFdv, IntegracaoFdvPlataforma, LoteEntradaResumo, MonitorConectorFdv, PortalEntradaLeitura } from '@macuxierp/platform-sdk';
 import { plural } from '@macuxierp/platform-sdk';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import type { LigacaoSaida as LigacaoSaidaLida } from '@macuxierp/integracao-fdv/contracts';
@@ -15,6 +15,8 @@ export const ROTULO_ERP = 'ERP';
 /** Marca (v0.3.31): o destino da saída leva o nome do produto, igual ao "Ligado a" da ficha. */
 export const ROTULO_FORCA_VENDAS = 'Macuxi FDV';
 export const ROTULO_DESTINO_FDV = 'Macuxi FDV';
+export const NOME_PADRAO_ENTRADA = 'Sistema do cliente → ERP';
+export const NOME_PADRAO_SAIDA = 'ERP → Macuxi FDV';
 
 /** Ponta de uma ligação: o nome e o artigo do texto lido ("para o ERP", "para o Macuxi FDV"). */
 export interface Ponta { nome: string; artigo: 'o' | 'a' }
@@ -26,7 +28,7 @@ export const LIGACAO_SAIDA: Ligacao = { id: 'saida', de: { nome: ROTULO_ERP, art
 
 /** Ficha de uma ligação (sem chave, não há ficha: só o formulário). */
 export interface FichaLigacao {
-  /** Nome editável da integração (T-0166); ausente enquanto a API não o manda: a ficha não mostra o campo. */
+  /** Nome editável da integração (T-0166); na ausência de nome salvo, a tela mostra o padrão da direção. */
   nome?: string;
   /** Nulo quando nunca houve contato (RD-2837: omite selo "Sem contato" quando Último contato é "—"). */
   situacao: { texto: string; tom: Tom } | null;
@@ -50,39 +52,87 @@ export function maisRecentePor<K extends string, T extends Record<K, string>>(it
   return itens.reduce<T | null>((m, x) => (m === null || Date.parse(x[campo]) > Date.parse(m[campo]) ? x : m), null);
 }
 const dataHora = (iso: string | null | undefined, fuso: string): string => (iso ? formatarDataHora(iso, fuso) : '—');
+const maisRecenteInstante = (instantes: readonly (string | null | undefined)[]): string | null =>
+  instantes.filter((x): x is string => typeof x === 'string' && x.length > 0).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
+/** Sistema do cliente → ERP para um `conector_id` específico: isola sinal, lotes e último uso por conector (v0.3.46). */
+export function fichaEntradaPorConector(
+  l: PortalEntradaLeitura | null,
+  conectorId: string,
+  fuso: string,
+  agora: Date = new Date(),
+): FichaLigacao | null {
+  if (!l) return null;
+  const c = l.credenciais.find((x) => x.conector_id === conectorId && x.revogada_em === null);
+  if (!c) return null;
+  const vivas = l.credenciais.filter((x) => x.revogada_em === null);
+  const lotesConector = l.lotes.filter((x) => (x.conector_id ? x.conector_id === conectorId : vivas.length <= 1));
+  const sinal = c.ultimo_sinal_em ?? (l.ultimo_sinal?.conector_id === c.conector_id ? l.ultimo_sinal.em : null);
+  const ultimoLote = maisRecenteInstante([c.ultimo_lote_em, maisRecentePor(lotesConector, 'recebido_em')?.recebido_em]);
+  const contato = maisRecenteInstante([sinal, ultimoLote, c.ultimo_uso_em]);
+  const recebendo = ultimoLote !== null && agora.getTime() - Date.parse(ultimoLote) <= DIA_MS;
+  return {
+    nome: c.nome?.trim() || NOME_PADRAO_ENTRADA,
+    situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? null : SITUACAO_SEM_ENVIO,
+    ultimoContato: dataHora(contato, fuso),
+    codigo: c.conector_id,
+    chave: `Começa com ${c.prefixo}`,
+    apoio: [],
+  };
+}
 
 /** Sistema do cliente → ERP: "Recebendo" com lote nas últimas 24 h; senão "Sem envio". O texto sempre vai com a cor. */
 export function fichaEntrada(l: PortalEntradaLeitura | null, fuso: string, agora: Date = new Date()): FichaLigacao | null {
   const vivas = (l?.credenciais ?? []).filter((c) => c.revogada_em === null);
   if (!l || vivas.length === 0) return null;
   const c = maisRecentePor(vivas, 'criada_em')!;
-  const sinal = l.ultimo_sinal?.conector_id === c.conector_id ? l.ultimo_sinal.em : null;
-  const ultimoLote = maisRecentePor(l.lotes, 'recebido_em')?.recebido_em ?? null;
-  const contato = [sinal, ultimoLote].filter((x): x is string => x !== null).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
-  const recebendo = ultimoLote !== null && agora.getTime() - Date.parse(ultimoLote) <= DIA_MS;
-  return { situacao: recebendo ? SITUACAO_RECEBENDO : contato === null ? null : SITUACAO_SEM_ENVIO, ultimoContato: dataHora(contato, fuso), codigo: c.conector_id, chave: `Começa com ${c.prefixo}`, apoio: [] };
+  return fichaEntradaPorConector(l, c.conector_id, fuso, agora);
+}
+
+/** ERP → Macuxi FDV por credencial específica (suporta múltiplas saídas I1, v0.3.46). */
+export function fichaSaidaPorCredencial(
+  d: IntegracaoFdvPlataforma,
+  cred: CredencialSaidaFdv | null,
+  monitor: MonitorConectorFdv | null,
+  fuso: string,
+  lida: LigacaoSaidaLida | null = null,
+): FichaLigacao | null {
+  const id = cred?.id ?? d.credencial_id;
+  if (id === null) return null;
+  const codigo = cred?.conector_id ?? d.conector_id ?? '—';
+  const mesmoMonitor = monitor !== null && (!monitor.identificador || monitor.identificador === codigo);
+  const c = lida?.contato && (!lida.contato.conector_id || lida.contato.conector_id === codigo) ? lida.contato : null;
+  const apoio: string[] = [];
+  if (monitor === null) apoio.push(APOIO_INDISPONIVEL);
+  if (mesmoMonitor && monitor.fila.lotes > 0) apoio.push(`Fila: ${plural(monitor.fila.lotes, 'lote', 'lotes')}`);
+  const ultimoCodigoRecusa = codigo === d.conector_id ? d.ultimo_sinal?.ultimo_codigo : null;
+  if (ultimoCodigoRecusa) apoio.push(`Código da última recusa: ${ultimoCodigoRecusa}`);
+  const contato = c?.ultimo_contato_em ?? (mesmoMonitor ? monitor.ultimo_sinal_em : null) ?? cred?.ultimo_uso_em ?? (codigo === d.conector_id ? d.ultimo_sinal?.ultimo_envio_em : null);
+  // RD-2837: sem nenhum contato registrado ("—"), omite o selo "Sem contato"; com contato antigo segue Atrasado
+  const situacao = monitor === null
+    ? SITUACAO_INDISPONIVEL
+    : !mesmoMonitor
+      ? (contato ? situacaoDoConector('desativado') : null)
+      : monitor.situacao === 'atrasado' && !contato
+        ? null
+        : situacaoDoConector(monitor.situacao);
+  const ambienteValor = c?.ambiente ?? cred?.ambiente ?? d.ambiente;
+  const prefixo = c?.chave_prefixo ?? cred?.chave_prefixo ?? d.chave_prefixo ?? '';
+  const nomeBruto = cred ? cred.nome : d.nome;
+  return {
+    nome: nomeBruto?.trim() || NOME_PADRAO_SAIDA,
+    situacao,
+    ultimoContato: dataHora(contato, fuso),
+    codigo,
+    chave: `Começa com ${prefixo}`,
+    ambiente: AMBIENTES_FDV.find(([v]) => v === ambienteValor)?.[1] ?? '—',
+    apoio,
+  };
 }
 
 /** ERP → Macuxi FDV: o Monitor vira a Situação (Em dia / Atrasado / Desativado; Indisponível quando a leitura falha). */
 export function fichaSaida(d: IntegracaoFdvPlataforma, monitor: MonitorConectorFdv | null, fuso: string, lida: LigacaoSaidaLida | null = null): FichaLigacao | null {
-  if (d.credencial_id === null) return null;
-  // T-0131: o cabeçalho do Contato (só leitura) vem da leitura das ligações quando ela chegou; sem ela, da ficha de antes.
-  const c = lida?.contato ?? null;
-  const apoio: string[] = [];
-  if (!monitor) apoio.push(APOIO_INDISPONIVEL);
-  if (monitor && monitor.fila.lotes > 0) apoio.push(`Fila: ${plural(monitor.fila.lotes, 'lote', 'lotes')}`);
-  if (d.ultimo_sinal?.ultimo_codigo) apoio.push(`Código da última recusa: ${d.ultimo_sinal.ultimo_codigo}`);
-  const contato = c?.ultimo_contato_em ?? monitor?.ultimo_sinal_em ?? d.ultimo_sinal?.ultimo_envio_em;
-  // RD-2837: sem nenhum contato registrado ("—"), omite o selo "Sem contato"; com contato antigo segue Atrasado
-  const situacao = !monitor ? SITUACAO_INDISPONIVEL : monitor.situacao === 'atrasado' && !contato ? null : situacaoDoConector(monitor.situacao);
-  return {
-    situacao,
-    ultimoContato: dataHora(contato, fuso),
-    codigo: c?.conector_id ?? d.conector_id ?? '—',
-    chave: `Começa com ${c?.chave_prefixo ?? d.chave_prefixo ?? ''}`,
-    ambiente: AMBIENTES_FDV.find(([v]) => v === (c?.ambiente ?? d.ambiente))?.[1] ?? '—',
-    apoio,
-  };
+  return fichaSaidaPorCredencial(d, null, monitor, fuso, lida);
 }
 
 // ---- Aba Dados: "Cadastros recebidos" (Registros e Com erro do último lote; a tabela "Lotes recebidos" saiu, RD-1103) ----

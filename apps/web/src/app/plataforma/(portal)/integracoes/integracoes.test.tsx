@@ -62,8 +62,8 @@ describe('T-0166: bloco ERP → Macuxi FDV', () => {
     expect(leitura).toContain('Sem chave configurada.');
     expect(leitura).not.toContain('Salvar chave');
   });
-  it('Nome editável na ficha quando a API o manda; Editar abre a janela só com o clique', () => {
-    expect(h).not.toContain('<dt>Nome</dt>');
+  it('Nome editável na ficha sempre aparece (padrão "ERP → Macuxi FDV" ou o salvo pela API); Editar abre a janela só com o clique', () => {
+    expect(h).toContain('<dt>Nome</dt><dd>ERP → Macuxi FDV</dd>');
     const c = renderToStaticMarkup(<BlocoSaida empresaId={ID} dados={dados(true, 'Conta matriz')} fuso={FUSO} monitor={monitor} operar podeZerar />);
     expect(c).toContain('<dt>Nome</dt><dd>Conta matriz</dd>');
     expect(c).not.toContain('Editar integração');
@@ -73,10 +73,27 @@ describe('T-0166: bloco ERP → Macuxi FDV', () => {
     expect(s).toContain('Salvar chave');
     expect(s).not.toContain('Entidades');
   });
+  it('v0.3.46 (I1): múltiplas saídas e botão + Nova integração no rodapé', async () => {
+    const { BotaoNovaIntegracao } = await import('./nova-integracao');
+    const dMulti = IntegracaoFdvPlataforma.parse({
+      ...dados(true, 'FDV 1'),
+      credenciais: [
+        { id: ID, conector_id: 'conta-0042', ambiente: 'producao', chave_prefixo: 'abcd1234', nome: 'FDV 1', criada_em: '2026-11-23T12:00:00.000Z', ultimo_uso_em: null, entidades_habilitadas: ['produto'], limite_registros_lote: 500 },
+        { id: '99999999-9999-4999-8999-999999999999', conector_id: 'conta-0099', ambiente: 'teste', chave_prefixo: 'efgh5678', nome: null, criada_em: '2026-12-01T12:00:00.000Z', ultimo_uso_em: null, entidades_habilitadas: ['cliente'], limite_registros_lote: 1000 },
+      ],
+    });
+    const s2 = renderToStaticMarkup(<BlocoSaida empresaId={ID} dados={dMulti} credencial={dMulti.credenciais![1]} fuso={FUSO} operar podeZerar={false} />);
+    expect(s2).toContain('conta-0099');
+    expect(s2).toContain('<dt>Nome</dt><dd>ERP → Macuxi FDV</dd>');
+    expect(s2).toContain('Começa com efgh5678');
+    const rodape = renderToStaticMarkup(<BotaoNovaIntegracao empresaId={ID} moduloFdvLicenciado />);
+    expect(rodape).toContain('rodape-pagina');
+    expect(rodape).toContain('>+ Nova integração</button>');
+  });
 });
 
 describe('T-0166: bloco Sistema do cliente → ERP', () => {
-  it('só existe com chave de entrada; com ela, Entidades, Editar, Testar conexão, Trocar chave e Revogar à direita; o Nome vem da API', () => {
+  it('só existe com chave de entrada; com ela, Entidades, Editar, Testar conexão, Trocar chave e Revogar à direita; o Nome vem da API ou padrão', () => {
     expect(renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={null} entidades={null} fuso={FUSO} operar podeRevogar />)).toBe('');
     const h = renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={entrada} entidades={null} fuso={FUSO} operar podeRevogar />);
     expect(h).toContain('loja-matriz');
@@ -84,6 +101,18 @@ describe('T-0166: bloco Sistema do cliente → ERP', () => {
     expect(h).toContain('Começa com AbCd1234');
     expect(h).toMatch(/barra-bloco"><button[^>]*>Entidades<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar conexão<\/button><button[^>]*>Trocar chave<\/button><button[^>]*botao-direita[^>]*>Revogar<\/button><\/div>/);
     expect(h).not.toContain('Enviados');
+    const multiEntrada = PortalEntradaLeitura.parse({
+      credenciais: [
+        { conector_id: 'ent-1', prefixo: '1111aaaa', nome: null, criada_em: '2026-11-20T12:00:00.000Z', revogada_em: null, ultimo_uso_em: null },
+        { conector_id: 'ent-2', prefixo: '2222bbbb', nome: 'ERP Filial', criada_em: '2026-11-25T12:00:00.000Z', revogada_em: null, ultimo_uso_em: null },
+      ],
+      ultimo_sinal: null,
+      lotes: [],
+    });
+    const b1 = renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={multiEntrada} conectorId="ent-1" entidades={null} fuso={FUSO} operar podeRevogar />);
+    expect(b1).toContain('ent-1');
+    expect(b1).toContain('<dt>Nome</dt><dd>Sistema do cliente → ERP</dd>');
+    expect(b1).not.toContain('ent-2');
   });
   it('sem permissão de revogar, oculta apenas o botão Revogar', () => {
     const h = renderToStaticMarkup(<BlocoEntrada empresaId={ID} entrada={entrada} entidades={null} fuso={FUSO} operar podeRevogar={false} />);

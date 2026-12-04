@@ -20,9 +20,15 @@ export function BotaoMenu() {
     };
     // O véu da gaveta (390 px) é o `::after` da casca: o clique nele tem a própria casca como alvo.
     const aoClicarNoVeu = (e: MouseEvent) => { if (e.target === casca) setAberto(false); };
+    const aoFecharExterno = () => setAberto(false);
     document.addEventListener('keydown', aoTeclar);
     casca.addEventListener('click', aoClicarNoVeu);
-    return () => { document.removeEventListener('keydown', aoTeclar); casca.removeEventListener('click', aoClicarNoVeu); };
+    window.addEventListener('macuxi:fechar-menu', aoFecharExterno);
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+      casca.removeEventListener('click', aoClicarNoVeu);
+      window.removeEventListener('macuxi:fechar-menu', aoFecharExterno);
+    };
   }, [aberto]);
   return (
     <button ref={botao} type="button" className="botao-menu" aria-expanded={aberto} aria-controls="menu-principal" aria-label={aberto ? 'Fechar menu' : 'Abrir menu'} onClick={() => setAberto((v) => !v)}>

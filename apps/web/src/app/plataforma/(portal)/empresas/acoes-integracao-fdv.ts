@@ -25,8 +25,18 @@ function camposDe(erro: { issues: { path: PropertyKey[]; message: string }[] }):
   return campos;
 }
 
-export async function salvarCredencialFdvAcao(id: string, entrada: { conector_id: string; chave: string; ambiente: string }): Promise<Resultado<IntegracaoFdvPlataforma>> {
-  const p = DefinirCredencialPlataformaEntrada.safeParse({ conector_id: entrada.conector_id.trim(), chave: entrada.chave, ambiente: entrada.ambiente });
+export async function salvarCredencialFdvAcao(
+  id: string,
+  entrada: { conector_id: string; chave: string; ambiente: string; nome?: string; anterior_id?: string | null },
+): Promise<Resultado<IntegracaoFdvPlataforma>> {
+  const nomeLimpo = entrada.nome?.trim();
+  const p = DefinirCredencialPlataformaEntrada.safeParse({
+    conector_id: entrada.conector_id.trim(),
+    chave: entrada.chave,
+    ambiente: entrada.ambiente,
+    ...(nomeLimpo ? { nome: nomeLimpo } : {}),
+    ...(entrada.anterior_id !== undefined ? { anterior_id: entrada.anterior_id } : {}),
+  });
   // campo vazio pede a chave (o texto do contrato fala do tamanho, o que confunde com o campo em branco)
   if (!p.success) return falha('', { ...camposDe(p.error), ...(entrada.chave.trim() === '' ? { chave: ERRO_CHAVE_VAZIA } : {}) });
   const r = await executarConfig('integracao_fdv', (t) => definirCredencialFdv(t, id, p.data));
@@ -40,7 +50,11 @@ export async function testarConexaoFdvAcao(id: string, chave: string): Promise<R
   return r.ok ? { ok: true, valor: { pedido_em: r.valor.pedido_em } } : r;
 }
 
-export async function configurarFdvAcao(id: string, entrada: { entidades_habilitadas: string[]; limite_registros_lote: number }, chave: string): Promise<Resultado<IntegracaoFdvPlataforma>> {
+export async function configurarFdvAcao(
+  id: string,
+  entrada: { credencial_id?: string; entidades_habilitadas: string[]; limite_registros_lote: number },
+  chave: string,
+): Promise<Resultado<IntegracaoFdvPlataforma>> {
   const p = ConfigurarIntegracaoPlataformaEntrada.safeParse(entrada);
   if (!p.success) return falha('', camposDe(p.error));
   const r = await executarConfig('integracao_fdv', (t) => configurarIntegracaoFdv(t, id, p.data, chave));

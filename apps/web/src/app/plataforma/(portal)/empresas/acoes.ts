@@ -2,7 +2,7 @@
 import { AlterarModulosEntrada, CriarEmpresaEntrada, SituacaoEmpresaEntrada } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { alterarModulos, alterarSituacao, criarEmpresa, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
+import { alterarModulos, alterarSituacao, criarEmpresa, definirEmpresaAtivaPlataforma, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
 import { EMPRESA_NAO_ENCONTRADA } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 import { MOTIVO_INVALIDO, traduzirCriarEmpresa } from '@/lib/config/formularios';
@@ -56,4 +56,12 @@ export async function maisEmpresasAcao(busca: string, cursor: string) {
   if (!UUID.test(cursor)) return falha('Não foi possível carregar mais. Tente de novo.');
   const b = busca.trim().slice(0, 80);
   return executarConfig('carregar', (t) => listarEmpresas(t, { busca: b || undefined, cursor }));
+}
+
+/** Troca a empresa ativa da caixinha lateral do superadmin (`ultima_empresa_id`). */
+export async function definirEmpresaAtivaAcao(empresaId: string) {
+  if (!UUID.test(empresaId)) return falha(EMPRESA_NAO_ENCONTRADA);
+  const r = await executarConfig('carregar', (t) => definirEmpresaAtivaPlataforma(t, empresaId));
+  if (r.ok) revalidatePath('/plataforma', 'layout');
+  return r;
 }

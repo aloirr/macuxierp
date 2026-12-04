@@ -15,9 +15,14 @@ const atualizar = (id: string) => {
   revalidatePath('/plataforma/integracoes');
 };
 
-export async function gerarChaveEntradaAcao(id: string, conectorId: string): Promise<Resultado<CredencialEntradaCriada>> {
-  const p = CriarCredencialEntrada.safeParse({ conector_id: conectorId.trim() });
-  if (!p.success) return falha('', { conector_id: ERRO_CODIGO_REGRA });
+export async function gerarChaveEntradaAcao(id: string, conectorId: string, nome?: string): Promise<Resultado<CredencialEntradaCriada>> {
+  const nomeLimpo = nome?.trim();
+  const p = CriarCredencialEntrada.safeParse({ conector_id: conectorId.trim(), ...(nomeLimpo ? { nome: nomeLimpo } : {}) });
+  if (!p.success) {
+    const erroNome = p.error.issues.find((i) => i.path[0] === 'nome');
+    if (erroNome) return falha('', { nome: erroNome.message });
+    return falha('', { conector_id: ERRO_CODIGO_REGRA });
+  }
   const r = await executarConfig('entrada', (t) => criarCredencialEntrada(t, id, p.data));
   if (r.ok) atualizar(id);
   return r;

@@ -188,9 +188,22 @@ export function sinalDepoisDoPedido(l: LigacoesResposta | null, pedidoEm: string
 export const TENTATIVAS_TESTE = 15;
 export const INTERVALO_TESTE_MS = 2_000;
 
-/** IN2: instante do último uso da chave de entrada (`credencial.ultimo_uso_em`); nulo = a chave ainda não foi usada. */
+/** IN2 / v0.3.46: último uso da chave de entrada considerando ultimo_uso_em, sinal e lotes do conector; nulo só quando nunca houve envio nem sinal. */
 export function ultimoUsoEmEntrada(l: PortalEntradaLeitura | null, conectorId: string): string | null {
-  return l?.credenciais.find((x) => x.conector_id === conectorId && x.revogada_em === null)?.ultimo_uso_em ?? null;
+  if (!l) return null;
+  const cred = l.credenciais.find((x) => x.conector_id === conectorId && x.revogada_em === null);
+  if (!cred) return null;
+  const vivas = l.credenciais.filter((x) => x.revogada_em === null);
+  const lotesConector = l.lotes.filter((x) => (x.conector_id ? x.conector_id === conectorId : vivas.length <= 1));
+  const ultimoLote = lotesConector.reduce<string | null>((m, x) => (m === null || Date.parse(x.recebido_em) > Date.parse(m) ? x.recebido_em : m), null);
+  const candidatos = [
+    cred.ultimo_uso_em ?? null,
+    cred.ultimo_sinal_em ?? null,
+    l.ultimo_sinal?.conector_id === conectorId ? l.ultimo_sinal.em : null,
+    cred.ultimo_lote_em ?? null,
+    ultimoLote,
+  ].filter((x): x is string => typeof x === 'string' && x.length > 0);
+  return candidatos.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 }
 
 // ---- JSON modelo ----

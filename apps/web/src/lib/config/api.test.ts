@@ -2,7 +2,7 @@ import { RESPOSTA_CONTA_BLOQUEADA } from '@macuxierp/core/web';
 import { CODIGO_TROCAR_SENHA } from '@macuxierp/platform-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigContaBloqueada, ConfigIndisponivel, ConfigMuitasTentativas, ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma, mensagemDoErro } from './erros';
-import { alterarSituacao, criarPrimeiroAdmin, lerCadastrosFdv, lerErrosLoteFdv, listarEmpresas, redefinirSenhaPrimeiroAdmin, renomearIntegracaoFdv, revogarIntegracaoFdv } from './api';
+import { alterarSituacao, criarPrimeiroAdmin, definirEmpresaAtivaPlataforma, lerCadastrosFdv, lerErrosLoteFdv, listarEmpresas, redefinirSenhaPrimeiroAdmin, renomearIntegracaoFdv, revogarIntegracaoFdv } from './api';
 import { FALHA } from '../textos';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -121,5 +121,14 @@ describe('rotas da fase 1 do FDV (T-0166)', () => {
     expect(chamadas[0]?.init.method).toBe('POST');
     resposta = () => json({ codigo: 'CONFLITO' }, 409);
     await expect(revogarIntegracaoFdv('tok', ID, { credencial_id: ID })).rejects.toBeInstanceOf(ErroPlataforma);
+  });
+  it('v0.3.46: PUT /auth/empresa-ativa envia empresa_id e valida ContextoEmpresasPlataforma', async () => {
+    const emp = { id: ID, slug: 'am2808', nome: 'Águia Ltda', codigo: 'AM2808', situacao: 'ativo' as const };
+    resposta = () => json({ empresa_ativa: emp, empresas: [emp] });
+    expect(await definirEmpresaAtivaPlataforma('tok', ID)).toEqual({ empresa_ativa: emp, empresas: [emp] });
+    expect(chamadas[0]?.url).toMatch(/\/v1\/plataforma\/auth\/empresa-ativa$/);
+    expect(chamadas[0]?.init.method).toBe('PUT');
+    expect(chamadas[0]?.init.headers['x-macuxierp-config']).toBe('1');
+    await expect(definirEmpresaAtivaPlataforma('tok', '../x')).rejects.toBeInstanceOf(ErroPlataforma);
   });
 });
