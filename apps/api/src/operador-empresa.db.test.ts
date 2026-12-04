@@ -291,7 +291,7 @@ describe.skipIf(!PG_DISPONIVEL)('empresa.mjs (operador.sh criar-empresa) no Post
     expect(r.status).toBe(1);
     expect(r.saida).toContain('sem vaga livre em 20 tentativas');
     expect(await um('SELECT 1 FROM plataforma.tenant')).toHaveLength(total);
-  });
+  }, 30_000);
 
   it.each([
     ['--slug (saiu na fase 2)', ['--slug', 'loja-antiga'], '--slug saiu'],

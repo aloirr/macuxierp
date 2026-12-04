@@ -6,6 +6,7 @@ import cookie from '@fastify/cookie';
 import {
   CABECALHO_CSRF_CONFIG,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
+  caminhoProgramaComId,
   COOKIE_CONFIG,
   MATRIZ_PADRAO_PLATAFORMA,
   PREFIXO_PLATAFORMA,
@@ -205,7 +206,7 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const editar = await app.inject({
       method: 'PUT',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_SIM)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_SIM)}`,
       headers,
       payload: { nome: 'App', plataforma: 'Android', url_download: 'https://exemplo.com/app.apk' },
     });
@@ -213,7 +214,7 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const excluir = await app.inject({
       method: 'DELETE',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_SIM)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_SIM)}`,
       headers,
     });
     expect(excluir.statusCode).toBe(403);
@@ -255,7 +256,7 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const uuidRuim = await app.inject({
       method: 'PUT',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId('nao-uuid')}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId('nao-uuid')}`,
       headers,
       payload: corpoNovo,
     });
@@ -263,7 +264,7 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const naoAchouPut = await app.inject({
       method: 'PUT',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_INEXISTENTE)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_INEXISTENTE)}`,
       headers,
       payload: corpoNovo,
     });
@@ -271,7 +272,7 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const editado = await app.inject({
       method: 'PUT',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_NOVO)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_NOVO)}`,
       headers,
       payload: { nome: 'Conector CLI', descricao: 'Atualizado', plataforma: 'Web', versao: 'v1.1', url_download: 'https://exemplo.com/cli-11.tar.gz' },
     });
@@ -281,14 +282,14 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
 
     const naoAchouDel = await app.inject({
       method: 'DELETE',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_INEXISTENTE)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_INEXISTENTE)}`,
       headers,
     });
     expect(naoAchouDel.statusCode).toBe(404);
 
     const del = await app.inject({
       method: 'DELETE',
-      url: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.deId(ID_NOVO)}`,
+      url: `${PREFIXO_PLATAFORMA}${caminhoProgramaComId(ID_NOVO)}`,
       headers,
     });
     expect(del.statusCode).toBe(204);

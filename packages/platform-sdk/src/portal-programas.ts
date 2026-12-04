@@ -75,5 +75,9 @@ export const CAMINHOS_PROGRAMAS_PLATAFORMA = Object.freeze({
   listar: '/programas',
   criar: '/programas',
   item: '/programas/:id',
-  deId: (id: string) => `/programas/${encodeURIComponent(id)}`,
 });
+
+/** Caminho de um programa específico com `:id` preenchido (apps/web e testes). */
+export function caminhoProgramaComId(id: string): string {
+  return CAMINHOS_PROGRAMAS_PLATAFORMA.item.replace(':id', encodeURIComponent(id));
+}
