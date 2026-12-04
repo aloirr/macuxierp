@@ -1,0 +1,452 @@
+/**
+ * Testes de contrato e comportamento das rotas REST `/v1/pedidos` em memória (T-0168 Fase 3A, ADR 0027):
+ * reproduz o pipeline do `montarApiRest` (`autorizarAcessoApiRest`, validação Zod, `Idempotency-Key`, `exigirIdentificadorRest`),
+ * cobrindo matriz de escopos (`403 ESCOPO_INSUFICIENTE`), `GET` delta, `GET /:id` UUID vs `ext:`, `GET /:id/retorno`,
+ * `POST` idempotente, `PATCH` controlado, `POST /:id/cancelar`, `DELETE` lógico e regras `RN-PED-*` / `RN-INF-*`.
+ */
+import {
+  autorizarAcessoApiRest,
+  chaveDoPedido,
+  corpoErroApi,
+  ErroApi,
+  executarIdempotente,
+  hashDoPedido,
+  type ContextoApiRest,
+  type DadosAuditoria,
+  type EnvelopeEvento,
+  type EscopoApiRest,
+  type MetodoHttp,
+  type ModuloId,
+  type RotaApiRest,
+  type Transacao,
+} from '@macuxierp/platform-sdk';
+import { IdempotenciaMemoria } from '@macuxierp/platform-sdk/testes';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { IDS, pedidoManual, prazoDoCliente, prepararCadastros, unidadeDoProduto } from './fixtures-teste';
+import { dependenciasEmMemoria, TENANT_MEMORIA } from './memoria';
+import { criarRotasApiRest } from './rest-rotas';
+
+const CREDENCIAL_ID = '33333333-3333-4333-8333-333333333333';
+const AGORA = new Date('2026-12-04T12:00:00.000Z');
+
+interface RespostaRestTeste {
+  status: number;
+  corpo: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  cabecalhos?: Record<string, string>;
+  repetida?: boolean;
+}
+
+function criarAmbienteRest(rotas: readonly RotaApiRest[], agora = AGORA, tx: Transacao = { consultar: async () => [] }) {
+  const eventos: { nome: string; agregado_id: string; payload: Record<string, unknown> }[] = [];
+  const auditoria: DadosAuditoria[] = [];
+  const idempotencia = new IdempotenciaMemoria();
+  const relogio = { agora };
+
+  async function chamar(
+    metodo: MetodoHttp,
+    caminho: string,
+    o: {
+      escopos?: readonly EscopoApiRest[];
+      modulosLicenciados?: readonly ModuloId[];
+      situacaoEmpresa?: string;
+      corpo?: unknown;
+      consulta?: Record<string, unknown>;
+      cabecalhos?: Record<string, string>;
+    } = {},
+  ): Promise<RespostaRestTeste> {
+    const partes = caminho.split('/').filter(Boolean);
+    for (const rota of rotas) {
+      if (rota.metodo !== metodo) continue;
+      const modelo = rota.caminho.split('/').filter(Boolean);
+      if (modelo.length !== partes.length) continue;
+      const params: Record<string, string> = {};
+      if (!modelo.every((m, i) => (m.startsWith(':') ? ((params[m.slice(1)] = decodeURIComponent(partes[i] as string)), true) : m === partes[i]))) {
+        continue;
+      }
+      if (Object.keys(params).length > 0 && rotas.some((r) => r.metodo === metodo && r.caminho === caminho)) continue;
+
+      const escopos = o.escopos ?? (['pedidos:ler', 'pedidos:escrever', 'pedidos:webhook'] as const);
+      const licencas = o.modulosLicenciados ?? (['core', 'cadastros', 'pedido'] as const);
+      if (rota.recurso && rota.acao) {
+        const auth = autorizarAcessoApiRest({
+          situacaoEmpresa: o.situacaoEmpresa ?? 'ativo',
+          modulosLicenciados: licencas,
+          escopos,
+          recurso: rota.recurso,
+          acao: rota.acao,
+        });
+        if (!auth.ok) {
+          return {
+            status: auth.status,
+            corpo: {
+              codigo: auth.codigo,
+              mensagem: auth.codigo,
+              ...('escopoRequerido' in auth ? { detalhes: { recurso: rota.recurso, escopo_requerido: auth.escopoRequerido } } : {}),
+            },
+          };
+        }
+      }
+
+      const corpo = rota.corpo ? rota.corpo.safeParse(o.corpo) : null;
+      if (corpo && !corpo.success) return { status: 400, corpo: { codigo: 'VALIDACAO', campos: corpo.error.flatten().fieldErrors } };
+      const consulta = rota.consulta ? rota.consulta.safeParse(o.consulta ?? {}) : null;
+      if (consulta && !consulta.success) return { status: 400, corpo: { codigo: 'VALIDACAO', campos: consulta.error.flatten().fieldErrors } };
+
+      const cabecalhos = Object.fromEntries(Object.entries(o.cabecalhos ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+      const ctx: ContextoApiRest = {
+        credencial: {
+          tenant_id: TENANT_MEMORIA,
+          credencial_id: CREDENCIAL_ID,
+          conector_id: 'sim-rest-1',
+          escopos,
+        },
+        tx,
+        request_id: 'req-rest-teste',
+        agora: relogio.agora,
+        fuso: 'America/Manaus',
+        ip_origem: '198.51.100.0/24',
+        publicar: async (e) => {
+          eventos.push(e);
+          return {
+            ...e,
+            id: crypto.randomUUID(),
+            tenant_id: TENANT_MEMORIA,
+            versao: 1,
+            ocorrido_em: relogio.agora.toISOString(),
+            ator: CREDENCIAL_ID,
+            request_id: 'req-rest-teste',
+          } as EnvelopeEvento;
+        },
+        auditar: async (d) => void auditoria.push(d),
+        enfileirar: async () => ({ id: crypto.randomUUID() }),
+      };
+
+      const entrada = { corpo: corpo?.data, consulta: consulta?.data, params, cabecalhos, arquivos: {}, todosArquivos: {} };
+      try {
+        const chave = rota.idempotencia ? chaveDoPedido(cabecalhos, rota.idempotencia) : null;
+        if (!chave) {
+          const r = await rota.executar(ctx, entrada);
+          return { status: r.status ?? 200, corpo: r.corpo, cabecalhos: r.cabecalhos };
+        }
+        const r = await executarIdempotente(
+          idempotencia,
+          tx,
+          { tenant_id: TENANT_MEMORIA, chave, rota: `${rota.metodo} /v1${rota.caminho}`, hash_corpo: hashDoPedido(entrada), agora: relogio.agora },
+          () => rota.executar(ctx, entrada),
+        );
+        return { status: r.resposta.status ?? 200, corpo: r.resposta.corpo, cabecalhos: r.resposta.cabecalhos, repetida: r.repetida };
+      } catch (err) {
+        if (err instanceof ErroApi) return { status: err.status, corpo: corpoErroApi(err) };
+        throw err;
+      }
+    }
+    return { status: 404, corpo: { codigo: 'NAO_ENCONTRADO' } };
+  }
+
+  return { chamar, eventos, auditoria, relogio };
+}
+
+describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
+  let env: ReturnType<typeof dependenciasEmMemoria>;
+  let api: ReturnType<typeof criarAmbienteRest>;
+
+  beforeEach(() => {
+    env = dependenciasEmMemoria();
+    prepararCadastros(env.cadastros);
+    env.armazem.relogio.agora = AGORA;
+    api = criarAmbienteRest(criarRotasApiRest(env.deps), AGORA);
+  });
+
+  it('declara exatamente o catálogo operacional de /v1/pedidos sem /v1/pedidos/lotes e sem PUT', () => {
+    const rotas = criarRotasApiRest(env.deps);
+    const assinaturas = rotas.map((r) => `${r.metodo} ${r.caminho}`).sort();
+    expect(assinaturas).toEqual([
+      'DELETE /pedidos/:id',
+      'GET /pedidos',
+      'GET /pedidos/:id',
+      'GET /pedidos/:id/retorno',
+      'PATCH /pedidos/:id',
+      'POST /pedidos',
+      'POST /pedidos/:id/cancelar',
+    ]);
+    expect(rotas.every((r) => r.recurso === 'pedidos' && (r.acao === 'ler' || r.acao === 'escrever'))).toBe(true);
+  });
+
+  it('RN-INF-16: bloqueia 403 ESCOPO_INSUFICIENTE, MODULO_INATIVO e EMPRESA_INATIVA na ordem oficial', async () => {
+    const rSemLer = await api.chamar('GET', '/pedidos', { escopos: ['pedidos:escrever'] });
+    expect(rSemLer.status).toBe(403);
+    expect(rSemLer.corpo).toMatchObject({ codigo: 'ESCOPO_INSUFICIENTE', detalhes: { recurso: 'pedidos', escopo_requerido: 'pedidos:ler' } });
+
+    const rSemEscrever = await api.chamar('POST', '/pedidos', {
+      escopos: ['pedidos:ler'],
+      cabecalhos: { 'idempotency-key': 'idem-escopo-1' },
+      corpo: pedidoManual(),
+    });
+    expect(rSemEscrever.status).toBe(403);
+    expect(rSemEscrever.corpo).toMatchObject({ codigo: 'ESCOPO_INSUFICIENTE', detalhes: { recurso: 'pedidos', escopo_requerido: 'pedidos:escrever' } });
+
+    const rSemModulo = await api.chamar('GET', '/pedidos', { modulosLicenciados: ['core', 'cadastros'] });
+    expect(rSemModulo.status).toBe(403);
+    expect(rSemModulo.corpo.codigo).toBe('MODULO_INATIVO');
+
+    const rEmpresaInativa = await api.chamar('GET', '/pedidos', { situacaoEmpresa: 'suspenso' });
+    expect(rEmpresaInativa.status).toBe(403);
+    expect(rEmpresaInativa.corpo.codigo).toBe('EMPRESA_INATIVA');
+  });
+
+  it('POST /v1/pedidos cria pedido com validação de domínio, rateio, desconto_liquido_centavos, Location e idempotência', async () => {
+    const semChave = await api.chamar('POST', '/pedidos', { corpo: pedidoManual() });
+    expect(semChave.status).toBe(400);
+
+    const corpo = pedidoManual({
+      external_id: 'EXT-ECOM-100',
+      observacao: 'Pedido e-commerce',
+      desconto_valor_centavos: 100,
+      ajuste_em: 'valor',
+      itens: [
+        { produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_centavos: 1000, desconto_centavos: 50 },
+        { produto_id: IDS.produto2, quantidade: 10_000, preco_unitario_centavos: 1000, desconto_centavos: 0 },
+      ],
+    });
+    const criado = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-post-100' }, corpo });
+    expect(criado.status).toBe(201);
+    expect(criado.cabecalhos?.location).toBe(`/v1/pedidos/${criado.corpo.id}`);
+    expect(criado.corpo).toMatchObject({
+      external_id: 'EXT-ECOM-100',
+      status: 'em_analise', // desconto de 50 + rateio passa de 5% (500 bp)
+      ativo: true,
+      total_centavos: 1850,
+      total_cents: 1850,
+      faturamento: { status: 'nao_faturado', saldo_a_faturar_centavos: 1850, percentual_faturado_bp: 0 },
+    });
+    // RN-PED-10 (2): desconto_liquido_centavos = desconto_item + desconto_rateado - acrescimo_rateado
+    expect(criado.corpo.itens[0].desconto_liquido_centavos + criado.corpo.itens[1].desconto_liquido_centavos).toBe(150);
+
+    // Replay pela mesma Idempotency-Key
+    const replay = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-post-100' }, corpo });
+    expect(replay.status).toBe(201);
+    expect(replay.repetida).toBe(true);
+    expect(replay.corpo.id).toBe(criado.corpo.id);
+
+    // Nova Idempotency-Key com mesmo external_id e mesmo conteúdo -> 200 OK (RN-PED-01)
+    const mesmoExt = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-post-101' }, corpo });
+    expect(mesmoExt.status).toBe(200);
+    expect(mesmoExt.corpo.id).toBe(criado.corpo.id);
+
+    // Nova Idempotency-Key com mesmo external_id e conteúdo diferente -> 409 CONFLITO (RN-PED-01)
+    const conflito = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-post-102' },
+      corpo: { ...corpo, observacao: 'alterada' },
+    });
+    expect(conflito.status).toBe(409);
+    expect(conflito.corpo.codigo).toBe('CONFLITO');
+  });
+
+  it('POST /v1/pedidos aceita alias *_cents e formato origem=fdv com pedido_uuid e RN-PED-11', async () => {
+    const rFdv = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-fdv-001' },
+      corpo: {
+        origem: 'fdv',
+        external_id: IDS.pedidoFdv,
+        filial_id: IDS.filial,
+        cliente_id: IDS.cliente,
+        vendedor_id: IDS.vendedor,
+        condicao_pagamento_id: IDS.condicao30,
+        total_informado_cents: 2100,
+        itens: [{ produto_id: IDS.produto1, quantidade: 20_000, preco_unitario_cents: 1000, desconto_cents: 0 }],
+      },
+    });
+    expect(rFdv.status).toBe(201);
+    expect(rFdv.corpo).toMatchObject({
+      origem: 'fdv',
+      external_id: IDS.pedidoFdv,
+      status: 'aprovado',
+      total_centavos: 2000,
+      total_cents: 2000,
+      divergencia_total_centavos: 100,
+    });
+  });
+
+  it('POST /v1/pedidos devolve 422 nas regras de domínio (RN-PED-09, RN-PED-07, RN-CAD-17, RN-PED-03)', async () => {
+    // RN-PED-09: desconto % e acréscimo % juntos
+    const r09 = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-rn-09' },
+      corpo: pedidoManual({ desconto_pct_bp: 500, acrescimo_pct_bp: 200 }),
+    });
+    expect(r09.status).toBe(422);
+    expect(r09.corpo.codigo).toBe('RN-PED-09');
+
+    // RN-PED-03: desconto maior que valor do item
+    const r03 = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-rn-03' },
+      corpo: pedidoManual({ itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_centavos: 1000, desconto_centavos: 2000 }] }),
+    });
+    expect(r03.status).toBe(422);
+    expect(r03.corpo.codigo).toBe('RN-PED-03');
+
+    // RN-CAD-17: fração em unidade UN
+    unidadeDoProduto(env.cadastros, IDS.produto1, 'UN');
+    const r17 = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-rn-17' },
+      corpo: pedidoManual({ itens: [{ produto_id: IDS.produto1, quantidade: 15_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }] }),
+    });
+    expect(r17.status).toBe(422);
+    expect(r17.corpo.codigo).toBe('RN-CAD-17');
+
+    // RN-PED-07: prazo acima do permitido ao cliente
+    prazoDoCliente(env.cadastros, 15);
+    const r07 = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-rn-07' },
+      corpo: pedidoManual(),
+    });
+    expect(r07.status).toBe(422);
+    expect(r07.corpo.codigo).toBe('RN-PED-07');
+  });
+
+  it('RN-INF-24: GET /v1/pedidos/:id e /retorno resolvem UUID e ext:<external_id> sem fallback silencioso', async () => {
+    // Pedido cujo external_id é um UUID (caso real do Macuxi FDV)
+    const r = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-ext-uuid' },
+      corpo: pedidoManual({ external_id: IDS.pedidoFdv }),
+    });
+    expect(r.status).toBe(201);
+
+    // Por UUID primário -> 200
+    const porId = await api.chamar('GET', `/pedidos/${r.corpo.id}`);
+    expect(porId.status).toBe(200);
+    expect(porId.corpo.id).toBe(r.corpo.id);
+
+    // Por ext:<uuid> -> 200
+    const porExt = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}`);
+    expect(porExt.status).toBe(200);
+    expect(porExt.corpo.id).toBe(r.corpo.id);
+
+    // Sem prefixo ext: passando o external_id (que é UUID!) -> 404 (NUNCA fallback!)
+    const semPrefixo = await api.chamar('GET', `/pedidos/${IDS.pedidoFdv}`);
+    expect(semPrefixo.status).toBe(404);
+    expect(semPrefixo.corpo.codigo).toBe('NAO_ENCONTRADO');
+
+    // Formato inválido -> 400 VALIDACAO
+    const invalido = await api.chamar('GET', '/pedidos/nao-eh-uuid');
+    expect(invalido.status).toBe(400);
+    expect(invalido.corpo.codigo).toBe('VALIDACAO');
+
+    // GET /v1/pedidos/:id/retorno por ext:
+    const ret = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(ret.status).toBe(200);
+    expect(ret.corpo).toMatchObject({
+      id: r.corpo.id,
+      external_id: IDS.pedidoFdv,
+      status: 'aprovado',
+      faturamento: { status: 'nao_faturado', valor_faturado_cents: 0 },
+    });
+  });
+
+  it('GET /v1/pedidos lista com cursor delta opaco, alterado_desde, filtros e incluir_inativos', async () => {
+    const p1 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-lista-1' }, corpo: pedidoManual({ external_id: 'L-1' }) });
+    const p2 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-lista-2' }, corpo: pedidoManual({ external_id: 'L-2' }) });
+    const p3 = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-lista-3' },
+      corpo: pedidoManual({ external_id: 'L-3', condicao_pagamento_id: null }), // entra em_analise
+    });
+    expect([p1.status, p2.status, p3.status]).toEqual([201, 201, 201]);
+
+    // Paginação com limite=2
+    const pag1 = await api.chamar('GET', '/pedidos', { consulta: { limite: 2 } });
+    expect(pag1.status).toBe(200);
+    expect(pag1.corpo.itens).toHaveLength(2);
+    expect(pag1.corpo.tem_mais).toBe(true);
+    expect(pag1.corpo.proximo_cursor).toBeTruthy();
+
+    const pag2 = await api.chamar('GET', '/pedidos', { consulta: { limite: 2, cursor: pag1.corpo.proximo_cursor } });
+    expect(pag2.status).toBe(200);
+    expect(pag2.corpo.itens).toHaveLength(1);
+    expect(pag2.corpo.tem_mais).toBe(false);
+    expect(pag2.corpo.proximo_cursor).toBeNull();
+
+    const idsColetados = [...pag1.corpo.itens, ...pag2.corpo.itens].map((x: { id: string }) => x.id);
+    expect(idsColetados).toEqual([p1.corpo.id, p2.corpo.id, p3.corpo.id]);
+
+    // Filtro status=em_analise
+    const emAnalise = await api.chamar('GET', '/pedidos', { consulta: { status: 'em_analise' } });
+    expect(emAnalise.corpo.itens.map((x: { id: string }) => x.id)).toEqual([p3.corpo.id]);
+
+    // Filtro alterado_desde
+    const desde = await api.chamar('GET', '/pedidos', { consulta: { alterado_desde: p3.corpo.updated_at } });
+    expect(desde.corpo.itens.map((x: { id: string }) => x.id)).toEqual([p3.corpo.id]);
+  });
+
+  it('PATCH /v1/pedidos/:id aplica regras RN-PED-02/03 e bloqueia pedidos faturados/cancelados', async () => {
+    // Pedido em_analise (desconto acima do máximo, não bloqueante)
+    const emAnalise = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-patch-1' },
+      corpo: pedidoManual({ external_id: 'PATCH-1', itens: [{ produto_id: IDS.produto1, quantidade: 10_000, preco_unitario_centavos: 1000, desconto_centavos: 200 }] }),
+    });
+    expect(emAnalise.corpo.status).toBe('em_analise');
+
+    // Atualiza observação
+    const rObs = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { observacao: 'Observação atualizada' } });
+    expect(rObs.status).toBe(200);
+    expect(rObs.corpo.observacao).toBe('Observação atualizada');
+
+    // Aprova com justificativa (pendência não-bloqueante)
+    const rAprov = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { status: 'aprovado', justificativa: 'Aprovado pela gerência' } });
+    expect(rAprov.status).toBe(200);
+    expect(rAprov.corpo.status).toBe('aprovado');
+
+    // Tentar faturar via PATCH -> 422 RN-PED-02
+    const rFat = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { status: 'faturado' } });
+    expect(rFat.status).toBe(422);
+    expect(rFat.corpo.codigo).toBe('RN-PED-02');
+
+    // Cancelar via PATCH
+    const rCanc = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { status: 'cancelado', motivo: 'Cancelado pelo integrador' } });
+    expect(rCanc.status).toBe(200);
+    expect(rCanc.corpo.status).toBe('cancelado');
+
+    // Alterar pedido já cancelado -> 422 RN-PED-02
+    const rPosCanc = await api.chamar('PATCH', '/pedidos/ext:PATCH-1', { corpo: { observacao: 'Tentativa indevida' } });
+    expect(rPosCanc.status).toBe(422);
+    expect(rPosCanc.corpo.codigo).toBe('RN-PED-02');
+  });
+
+  it('POST /v1/pedidos/:id/cancelar e DELETE /v1/pedidos/:id (exclusão lógica) respeitam RN-PED-02 e RN-INF-18', async () => {
+    const p1 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-del-1' }, corpo: pedidoManual({ external_id: 'DEL-1' }) });
+    const p2 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-del-2' }, corpo: pedidoManual({ external_id: 'DEL-2' }) });
+
+    // POST /cancelar com formato { motivo } do Simulador/OpenAPI
+    const rCanc = await api.chamar('POST', '/pedidos/ext:DEL-1/cancelar', {
+      cabecalhos: { 'idempotency-key': 'idem-canc-1' },
+      corpo: { motivo: 'Solicitado pelo cliente no portal' },
+    });
+    expect(rCanc.status).toBe(200);
+    expect(rCanc.corpo.status).toBe('cancelado');
+
+    // DELETE lógico em pedido aprovado -> cancela e marca deleted_at (sem apagar fisicamente!)
+    const rDel = await api.chamar('DELETE', '/pedidos/ext:DEL-2');
+    expect(rDel.status).toBe(200);
+    expect(rDel.corpo).toMatchObject({ id: p2.corpo.id, external_id: 'DEL-2' });
+    expect(rDel.corpo.deleted_at).toBeTruthy();
+
+    // DELETE repetido com Prefer: return=minimal -> 204 idempotente
+    const rDel2 = await api.chamar('DELETE', `/pedidos/${p2.corpo.id}`, { cabecalhos: { prefer: 'return=minimal' } });
+    expect(rDel2.status).toBe(204);
+
+    // Sem incluir_inativos: DEL-2 some da lista; com incluir_inativos=true: reaparece com ativo=false e deleted_at
+    const listaAtivos = await api.chamar('GET', '/pedidos');
+    expect(listaAtivos.corpo.itens.map((x: { id: string }) => x.id)).toEqual([p1.corpo.id]);
+    const listaTodos = await api.chamar('GET', '/pedidos', { consulta: { incluir_inativos: true } });
+    const inativo = listaTodos.corpo.itens.find((x: { id: string }) => x.id === p2.corpo.id);
+    expect(inativo).toMatchObject({ id: p2.corpo.id, status: 'cancelado', ativo: false });
+    expect(inativo.deleted_at).toBeTruthy();
+
+    // Pedido faturado nunca pode ser inativado via DELETE nem alterado via PATCH (422 RN-PED-02)
+    const p3 = await api.chamar('POST', '/pedidos', { cabecalhos: { 'idempotency-key': 'idem-del-3' }, corpo: pedidoManual({ external_id: 'DEL-FAT' }) });
+    const gravado = env.armazem.pedidos.find((x) => x.id === p3.corpo.id)!;
+    gravado.status = 'faturado';
+    gravado.valor_faturado_centavos = gravado.total_centavos;
+    const rDelFat = await api.chamar('DELETE', '/pedidos/ext:DEL-FAT');
+    expect(rDelFat.status).toBe(422);
+    expect(rDelFat.corpo.codigo).toBe('RN-PED-02');
+  });
+});

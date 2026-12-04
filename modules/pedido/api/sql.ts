@@ -11,7 +11,7 @@ import { STATUS_COMPROMETEM, divergenciaDoTotal, proximaNumeracao, resumoDaLista
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
-  DadosCabecalho, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
+  DadosCabecalho, FiltroDeltaPedidosRest, FiltroPedidos, IdentificadorPedidoRest, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
 type Dict = Record<string, unknown>;
@@ -20,6 +20,7 @@ type Dict = Record<string, unknown>;
 export const SECAO_VENDAS = 'vendas-e-pedido';
 
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const ISO_MS = (c: string) => ISO(`date_trunc('milliseconds', ${c})`);
 const COMPROMETEM = STATUS_COMPROMETEM.map((s) => `'${s}'`).join(', ');
 const N = (c: string) => `${c}::float8`;
 
@@ -28,7 +29,7 @@ const COLUNAS_PEDIDO = [
   'tabela_preco_id', 'cliente_retrato', 'endereco_entrega', 'frete', `${ISO('emitido_em')} AS emitido_em`,
   `${ISO('aprovado_origem_em')} AS aprovado_origem_em`, 'observacao', `${N('total_centavos')} AS total_centavos`,
   `${N('total_informado_centavos')} AS total_informado_centavos`, `${N('valor_faturado_centavos')} AS valor_faturado_centavos`,
-  'pendencias', `${ISO('validado_em')} AS validado_em`, 'criado_por', `${ISO('updated_at')} AS updated_at`,
+  'pendencias', `${ISO('validado_em')} AS validado_em`, 'criado_por', `${ISO_MS('updated_at')} AS updated_at`, `${ISO_MS('deleted_at')} AS deleted_at`,
   // T-0158 (0106): o ajuste do cabeçalho e o resumo gravado.
   'desconto_pct_bp', 'acrescimo_pct_bp', `${N('desconto_valor_centavos')} AS desconto_valor_centavos`, `${N('acrescimo_valor_centavos')} AS acrescimo_valor_centavos`,
   'ajuste_em', 'financeiro_pct_bp', `${N('subtotal_itens_centavos')} AS subtotal_itens_centavos`, `${N('desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos`,
@@ -159,8 +160,9 @@ class RepoPedidosSql implements RepoPedidos {
     );
   }
 
-  private async completo(onde: string, valor: string, bloquear: boolean): Promise<PedidoGravado | null> {
-    const [l] = await executar(this.tx, `SELECT ${COLUNAS_PEDIDO} FROM pedido.pedido WHERE ${onde} AND deleted_at IS NULL LIMIT 1${bloquear ? ' FOR UPDATE' : ''}`, [valor]);
+  private async completo(onde: string, valor: string, bloquear: boolean, incluirInativos = false): Promise<PedidoGravado | null> {
+    const filtroAtivo = incluirInativos ? '' : ' AND deleted_at IS NULL';
+    const [l] = await executar(this.tx, `SELECT ${COLUNAS_PEDIDO} FROM pedido.pedido WHERE ${onde}${filtroAtivo} LIMIT 1${bloquear ? ' FOR UPDATE' : ''}`, [valor]);
     if (!l) return null;
     const itens = await executar(this.tx, `SELECT ${COLUNAS_ITEM} FROM pedido.pedido_item WHERE pedido_id = $1 AND deleted_at IS NULL ORDER BY sequencia`, [l.id]);
     return { ...(l as unknown as Omit<PedidoGravado, 'itens'>), itens: itens.map(mapItem) };
@@ -174,6 +176,73 @@ class RepoPedidosSql implements RepoPedidos {
   }
   obterParaAtualizar(id: string) {
     return this.completo('id = $1', id, true);
+  }
+
+  obterPorIdentificadorRest(
+    identificador: IdentificadorPedidoRest,
+    opcoes?: { readonly incluirInativos?: boolean; readonly paraAtualizar?: boolean },
+  ): Promise<PedidoGravado | null> {
+    const onde = identificador.tipo === 'uuid' ? 'id = $1' : 'external_id = $1';
+    const valor = identificador.tipo === 'uuid' ? identificador.id : identificador.externalId;
+    return this.completo(onde, valor, opcoes?.paraAtualizar === true, opcoes?.incluirInativos === true);
+  }
+
+  async listarDeltaRest(f: FiltroDeltaPedidosRest): Promise<PedidoGravado[]> {
+    const p: unknown[] = [];
+    const w: string[] = [];
+    const par = (v: unknown) => `$${p.push(v)}`;
+    if (!f.incluir_inativos) w.push('deleted_at IS NULL');
+    if (f.status) w.push(`status = ${par(f.status)}`);
+    if (f.cliente_id) w.push(`cliente_id = ${par(f.cliente_id)}`);
+    if (f.filial_id) w.push(`filial_id = ${par(f.filial_id)}`);
+    if (f.origem) w.push(`origem = ${par(f.origem)}`);
+    if (f.cursor) {
+      const pU = par(f.cursor.updated_at);
+      const pI = par(f.cursor.id);
+      // Predicado auxiliar para index range scan em `pedido_delta_idx (tenant_id, updated_at, id)` (0122)
+      w.push(`updated_at >= ${pU}::timestamptz`);
+      w.push(`(date_trunc('milliseconds', updated_at) > ${pU}::timestamptz OR (date_trunc('milliseconds', updated_at) = ${pU}::timestamptz AND id > ${pI}::uuid))`);
+    } else if (f.alterado_desde) {
+      w.push(`updated_at >= ${par(f.alterado_desde)}::timestamptz`);
+    }
+    const where = w.length > 0 ? `WHERE ${w.join(' AND ')}` : '';
+    const linhas = await executar(
+      this.tx,
+      `SELECT ${COLUNAS_PEDIDO} FROM pedido.pedido ${where} ORDER BY date_trunc('milliseconds', updated_at) ASC, id ASC LIMIT $${p.push(f.limite + 1)}`,
+      p,
+    );
+    if (linhas.length === 0) return [];
+    const ids = linhas.map((l) => l.id as string);
+    const todosItens = await executar(
+      this.tx,
+      `SELECT pedido_id, ${COLUNAS_ITEM} FROM pedido.pedido_item WHERE pedido_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY pedido_id, sequencia`,
+      [ids],
+    );
+    const itensPorPedido = new Map<string, ItemGravado[]>();
+    for (const row of todosItens) {
+      const { pedido_id, ...resto } = row;
+      const pid = pedido_id as string;
+      const lista = itensPorPedido.get(pid) ?? [];
+      lista.push(mapItem(resto));
+      itensPorPedido.set(pid, lista);
+    }
+    return linhas.map((l) => ({
+      ...(l as unknown as Omit<PedidoGravado, 'itens'>),
+      itens: itensPorPedido.get(l.id as string) ?? [],
+    }));
+  }
+
+  async atualizarObservacao(id: string, observacao: string | null): Promise<void> {
+    await executar(this.tx, 'UPDATE pedido.pedido SET observacao = $2 WHERE id = $1', [id, observacao]);
+  }
+
+  async inativarLogicamente(id: string): Promise<string> {
+    const [l] = await executar<{ deleted_at: string }>(
+      this.tx,
+      `UPDATE pedido.pedido SET deleted_at = now() WHERE id = $1 RETURNING ${ISO_MS('deleted_at')} AS deleted_at`,
+      [id],
+    );
+    return (l as { deleted_at: string }).deleted_at;
   }
 
   async atualizarStatus(id: string, status: string, pendencias: readonly Pendencia[], validadoEm: Date | null): Promise<void> {

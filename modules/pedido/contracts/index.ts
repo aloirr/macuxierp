@@ -3,6 +3,7 @@
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  */
 import { z } from 'zod';
+import { QueryListaDelta } from '@macuxierp/platform-sdk';
 import { ImpostoCalculado, RegraAplicada, TotalImpostoCalculado } from '@macuxierp/fiscal/contracts';
 import { Centavos, Cliente as ClienteSchema, EnderecoCliente as EnderecoClienteSchema, Produto as ProdutoSchema, Qtd4, Uuid } from '@macuxierp/cadastros/contracts';
 
@@ -560,3 +561,192 @@ export const ParametrosVendasEPedido = z.object({
   frete_modalidade_padrao: ModalidadeFrete.default('CIF'),
 });
 export type ParametrosVendasEPedido = z.infer<typeof ParametrosVendasEPedido>;
+
+// ---- API REST Central `/v1/pedidos` (T-0168 Fase 3A, ADR 0027 §§2.2, 3, 4; RN-INF-15..24) ----
+
+/** Query de `GET /v1/pedidos`: cursor delta opaco + filtros operacionais opcionais (ADR 0027 §4). */
+export const QueryPedidosRest = QueryListaDelta.extend({
+  status: StatusPedido.optional(),
+  cliente_id: Uuid.optional(),
+  filial_id: Uuid.optional(),
+  origem: OrigemPedido.optional(),
+});
+export type QueryPedidosRest = z.infer<typeof QueryPedidosRest>;
+
+const ExternalIdPedidoRest = z.string().trim().min(1).max(64);
+
+/** Item aceito em `POST /v1/pedidos` (suporta `*_centavos` do ERP e alias `*_cents` da RN-INF-20). */
+export const ItemPedidoRestCriarEntrada = z
+  .object({
+    sequencia: z.number().int().min(1).optional(),
+    produto_id: Uuid,
+    /** Qtd4 (× 10^4), na unidade comercial do produto. */
+    quantidade: Qtd4.positive(),
+    unidade_venda: z.string().max(6).nullable().optional(),
+    fator_venda: Qtd4.nullable().optional(),
+    quantidade_venda: Qtd4.nullable().optional(),
+    preco_unitario_centavos: Centavos.nullable().optional(),
+    preco_unitario_cents: Centavos.nullable().optional(),
+    desconto_centavos: Centavos.optional(),
+    desconto_cents: Centavos.optional(),
+    total_informado_centavos: Centavos.optional(),
+    total_informado_cents: Centavos.optional(),
+    aplicacao: z.string().max(1000).nullable().optional(),
+  })
+  .superRefine((item, ctx) => {
+    if (
+      item.preco_unitario_centavos !== undefined
+      && item.preco_unitario_cents !== undefined
+      && item.preco_unitario_centavos !== item.preco_unitario_cents
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['preco_unitario_cents'],
+        message: 'preco_unitario_cents e preco_unitario_centavos não podem divergir',
+      });
+    }
+    if (
+      item.desconto_centavos !== undefined
+      && item.desconto_cents !== undefined
+      && item.desconto_centavos !== item.desconto_cents
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['desconto_cents'],
+        message: 'desconto_cents e desconto_centavos não podem divergir',
+      });
+    }
+    if (
+      item.total_informado_centavos !== undefined
+      && item.total_informado_cents !== undefined
+      && item.total_informado_centavos !== item.total_informado_cents
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['total_informado_cents'],
+        message: 'total_informado_cents e total_informado_centavos não podem divergir',
+      });
+    }
+  });
+export type ItemPedidoRestCriarEntrada = z.infer<typeof ItemPedidoRestCriarEntrada>;
+
+/** Corpo de `POST /v1/pedidos`: recebe pedido externo (e-commerce/integrador ou Macuxi FDV). */
+export const PedidoRestCriarEntrada = z
+  .object({
+    origem: OrigemPedido.optional(),
+    external_id: ExternalIdPedidoRest.nullable().optional(),
+    /** UUID de origem quando o consumidor envia no formato Macuxi FDV (infere `origem: 'fdv'`). */
+    pedido_uuid: Uuid.optional(),
+    filial_id: Uuid,
+    cliente_id: Uuid,
+    vendedor_id: Uuid.nullable().default(null),
+    condicao_pagamento_id: Uuid.nullable().default(null),
+    endereco_entrega_id: Uuid.nullable().default(null),
+    endereco_entrega: EnderecoEntrega.nullable().optional(),
+    frete: Frete.nullable().optional(),
+    frete_modalidade: ModalidadeFrete.nullable().default(null),
+    tabela_preco_id: Uuid.nullable().default(null),
+    financeiro_pct_bp: FinanceiroBp.nullable().optional(),
+    emitido_em: z.string().datetime().optional(),
+    aprovado_origem_em: z.string().datetime().nullable().optional(),
+    observacao: z.string().max(500).nullable().default(null),
+    total_informado_centavos: Centavos.optional(),
+    total_informado_cents: Centavos.optional(),
+    itens: z.array(ItemPedidoRestCriarEntrada).min(1).max(500),
+  })
+  .merge(AjusteCabecalhoEntrada)
+  .superRefine((p, ctx) => {
+    if (
+      p.total_informado_centavos !== undefined
+      && p.total_informado_cents !== undefined
+      && p.total_informado_centavos !== p.total_informado_cents
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['total_informado_cents'],
+        message: 'total_informado_cents e total_informado_centavos não podem divergir',
+      });
+    }
+    const origemEfetiva = p.origem ?? (p.pedido_uuid ? 'fdv' : 'bko');
+    if (origemEfetiva === 'fdv') {
+      const uuidCandidato = p.pedido_uuid ?? p.external_id ?? '';
+      if (!z.string().uuid().safeParse(uuidCandidato).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['external_id'],
+          message: 'Pedido com origem fdv exige pedido_uuid ou external_id em formato UUID válido',
+        });
+      }
+      if (p.pedido_uuid && p.external_id && p.pedido_uuid.toLowerCase() !== p.external_id.toLowerCase()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['external_id'],
+          message: 'pedido_uuid e external_id devem coincidir quando ambos forem informados',
+        });
+      }
+      p.itens.forEach((item, idx) => {
+        const preco = item.preco_unitario_centavos ?? item.preco_unitario_cents;
+        if (preco === null || preco === undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['itens', idx, 'preco_unitario_centavos'],
+            message: 'Pedido com origem fdv exige preco_unitario_centavos (ou preco_unitario_cents) em cada item',
+          });
+        }
+      });
+    }
+  });
+export type PedidoRestCriarEntrada = z.infer<typeof PedidoRestCriarEntrada>;
+
+/** Corpo de `PATCH /v1/pedidos/:id`: atualização controlada de status e/ou observação (RN-PED-02). */
+export const PedidoRestPatchEntrada = z
+  .object({
+    status: StatusPedido.optional(),
+    observacao: z.string().max(500).nullable().optional(),
+    motivo: z.string().trim().min(3).max(300).optional(),
+    motivo_codigo: MotivoCodigo.optional(),
+    motivo_texto: z.string().trim().min(1).max(300).nullable().optional(),
+    justificativa: z.string().trim().min(1).max(500).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.status === undefined && v.observacao === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['status'],
+        message: 'Informe ao menos status ou observacao para atualizar o pedido',
+      });
+    }
+    if (v.motivo_codigo === 'outro' && !v.motivo_texto && !v.motivo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['motivo_texto'],
+        message: "motivo_texto é obrigatório quando motivo_codigo é 'outro'",
+      });
+    }
+  });
+export type PedidoRestPatchEntrada = z.infer<typeof PedidoRestPatchEntrada>;
+
+/** Corpo de `POST /v1/pedidos/:id/cancelar` (compatível com OpenAPI/Simulador `{ motivo }` e com `motivo_codigo`). */
+export const PedidoRestCancelarEntrada = z
+  .object({
+    motivo: z.string().trim().min(3).max(300).optional(),
+    motivo_codigo: MotivoCancelamento.optional(),
+    motivo_texto: z.string().trim().min(1).max(300).nullable().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.motivo && !v.motivo_codigo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['motivo'],
+        message: 'Informe motivo (mínimo 3 caracteres) ou motivo_codigo',
+      });
+    }
+    if (v.motivo_codigo === 'outro' && !v.motivo_texto && !v.motivo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['motivo_texto'],
+        message: "motivo_texto é obrigatório quando motivo_codigo é 'outro'",
+      });
+    }
+  });
+export type PedidoRestCancelarEntrada = z.infer<typeof PedidoRestCancelarEntrada>;
