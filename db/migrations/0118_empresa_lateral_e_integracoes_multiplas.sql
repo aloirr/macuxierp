@@ -273,7 +273,7 @@ BEGIN
          ORDER BY l.created_at DESC, l.id DESC LIMIT 1) u ON true));
 END $$;
 COMMENT ON FUNCTION integracao_fdv.portal_estado(uuid) IS
-  'Interna (0038, 0073, 0111; múltiplas saídas credenciais[] na 0118): o jsonb do portal.';
+  'Interna (0038, 0073, 0111 da T-0166; múltiplas saídas credenciais[] na 0118): o jsonb do portal.';
 
 CREATE OR REPLACE FUNCTION integracao_fdv.portal_credencial_definir(p_tenant uuid, p_anterior_id uuid, p_conector_id text,
   p_ambiente text, p_chave_cifrada bytea, p_chave_prefixo text, p_chave_mestra_versao integer, p_zerar_espelho boolean,
