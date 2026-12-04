@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   analisarIdentificadorRest,
-  assinarWebhookHmac,
   autorizarAcessoApiRest,
   avaliarTravaInativacao,
   BACKOFF_WEBHOOK_SEGUNDOS,
@@ -43,8 +42,8 @@ import {
   resolverRecursoRest,
   RespostaListaDelta,
   RespostaLoteRest,
-  verificarAssinaturaWebhookHmac,
 } from './api-v1';
+import { assinarWebhookHmac, verificarAssinaturaWebhookHmac } from './api-v1-hmac';
 import { z } from 'zod';
 
 const UUID_1 = '0193c9a4-7b2e-7000-8000-1a2b3c4d5e6f';

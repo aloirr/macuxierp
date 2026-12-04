@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   ChaveApiRest,
   EscopoApiRestSchema,
+  EstadoLoteRest,
   EventoWebhookApiRest,
   EventoWebhookAssinavel,
   ListaEscoposApiRest,
@@ -154,12 +155,14 @@ export const CredencialApiRestCriada = CredencialApiRestResumo.extend({
 }).strict();
 export type CredencialApiRestCriada = z.infer<typeof CredencialApiRestCriada>;
 
+const EscoposObrigatoriosApiRest = ListaEscoposApiRest.refine((l) => l.length >= 1, 'Selecione pelo menos um escopo');
+
 /** Corpo de `POST .../integracoes/credenciais`. */
 export const CriarCredencialApiRestEntrada = z
   .object({
     conector_id: ConectorIdEntrada,
     nome: NomeIntegracao,
-    escopos: ListaEscoposApiRest.refine((l) => l.length >= 1, 'Selecione pelo menos um escopo'),
+    escopos: EscoposObrigatoriosApiRest,
   })
   .strict();
 export type CriarCredencialApiRestEntrada = z.infer<typeof CriarCredencialApiRestEntrada>;
@@ -168,7 +171,7 @@ export type CriarCredencialApiRestEntrada = z.infer<typeof CriarCredencialApiRes
 export const EditarCredencialApiRestEntrada = z
   .object({
     nome: NomeIntegracao.optional(),
-    escopos: ListaEscoposApiRest.refine((l) => l.length >= 1, 'Selecione pelo menos um escopo').optional(),
+    escopos: EscoposObrigatoriosApiRest.optional(),
   })
   .strict()
   .refine((v) => v.nome !== undefined || v.escopos !== undefined, 'Informe o nome ou os escopos');
@@ -271,7 +274,7 @@ export const ConfirmarInativacaoLoteApiRestResposta = z
     lote_id: Uuid,
     conector_id: ConectorIdEntrada,
     entidade: z.string().min(1).max(64),
-    estado: z.string().min(1).max(64),
+    estado: EstadoLoteRest,
     confirmado_em: Instante,
     inativacao_resumo: z.record(z.unknown()),
   })

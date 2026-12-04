@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import { ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
 import type { Transacao } from './banco';
-import { CABECALHO_IDEMPOTENCIA, PADRAO_CHAVE_IDEMPOTENCIA } from './idempotencia';
+import { CABECALHO_IDEMPOTENCIA, PADRAO_CHAVE_IDEMPOTENCIA } from './idempotencia-constantes';
 import { NomeIntegracao } from './portal-integracao';
 import type { ContextoRota, EntradaRota, RespostaRota, RotaModulo } from './rotas';
 

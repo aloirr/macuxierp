@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api-v1": "./src/api-v1.ts",
+    "./api-v1-hmac": "./src/api-v1-hmac.ts",
     "./certificado-origem": "./src/certificado-origem.ts",
     "./dinheiro": "./src/dinheiro.ts",
     "./entrada": "./src/entrada.ts",
@@ -18,6 +19,7 @@
     "./parametros-tela": "./src/parametros-tela.ts",
     "./pg": "./src/pg.ts",
     "./pg-testes": "./src/pg-testes.ts",
+    "./portal-api-rest": "./src/portal-api-rest.ts",
     "./testes": "./src/testes.ts",
     "./texto": "./src/texto.ts",
     "./transacao-corrente": "./src/transacao-corrente.ts"

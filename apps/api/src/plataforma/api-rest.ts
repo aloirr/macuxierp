@@ -50,6 +50,7 @@ import {
   WebhooksApiRestResposta,
   type PluginPlataforma,
 } from '@macuxierp/platform-sdk';
+import { AuditoriaPg } from '@macuxierp/platform-sdk/pg';
 import { hmacChaveEntrada } from '../autenticacao-maquina';
 
 const VERSAO_CHAVE_MESTRA = 1;
@@ -65,9 +66,10 @@ function gerarSegredoWebhook(): string {
 
 /** Traduz SQLSTATEs específicos da migração 0123 em `ErroApi` com mensagens fixas (nunca ecoa texto do banco). */
 function traduzirErroApiRestConfig(e: unknown): never {
-  const err = e as { code?: unknown; detail?: unknown } | null;
+  const err = e as { code?: unknown; detail?: unknown; constraint?: unknown } | null;
   const code = err?.code;
   const detail = typeof err?.detail === 'string' ? err.detail : undefined;
+  const constraint = typeof err?.constraint === 'string' ? err.constraint : undefined;
 
   if (code === '23505') {
     if (detail === 'conector_ativo_existente') {
@@ -79,7 +81,7 @@ function traduzirErroApiRestConfig(e: unknown): never {
         { codigo: 'conector_ativo_existente' },
       );
     }
-    if (detail === 'nome_em_uso') {
+    if (detail === 'nome_em_uso' || constraint === 'api_credencial_tenant_nome_ativo_uq') {
       throw new ErroApi(
         409,
         'CONFLITO',
@@ -451,6 +453,12 @@ export function criarPluginPlataformaApiRest(d: DependenciasPlataformaApiRest): 
         const eventoId = randomUUID();
         const enviadoEm = c.agora.toISOString();
         const entregaId = await c.comTenant(tenant, async (tx) => {
+          const [empresa] = await tx.consultar<{ situacao: string; deleted_at: Date | string | null }>(
+            'SELECT situacao, deleted_at FROM plataforma.tenant WHERE id = plataforma.tenant_atual()',
+          );
+          if (!empresa || empresa.deleted_at !== null || empresa.situacao !== 'ativo') {
+            throw new ErroApi(422, 'RN-CORE-02', 'A empresa precisa estar ativa.', undefined, { codigo: 'empresa_inativa' });
+          }
           const [inserida] = await tx.consultar<{ id: string }>(
             `INSERT INTO plataforma.api_webhook_entrega (
                tenant_id, webhook_id, evento_id, evento_nome, payload, estado, proxima_tentativa_em
@@ -460,7 +468,25 @@ export function criarPluginPlataformaApiRest(d: DependenciasPlataformaApiRest): 
              RETURNING id`,
             [alvo.webhookId, eventoId, JSON.stringify({ teste: true, conector_id: alvo.conectorId, enviado_em: enviadoEm }), c.agora],
           );
-          return inserida!.id;
+          const idGerado = inserida!.id;
+          await new AuditoriaPg().inserir(tx, {
+            tenant_id: tenant,
+            usuario_id: null,
+            acao: 'plataforma.api.webhook.testar',
+            entidade: 'api_webhook',
+            entidade_id: alvo.webhookId,
+            antes: null,
+            depois: {
+              entrega_id: idGerado,
+              evento_id: eventoId,
+              evento: 'plataforma.webhook.teste@v1',
+              conector_id: alvo.conectorId,
+              superadmin_id: c.sessao.superadmin_id,
+            },
+            request_id: c.request_id,
+            ocorrido_em: c.agora,
+          });
+          return idGerado;
         });
 
         return {

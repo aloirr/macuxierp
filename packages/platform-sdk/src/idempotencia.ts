@@ -7,14 +7,15 @@
 import { sha256Hex } from './arquivos';
 import type { Transacao } from './banco';
 import { ErroApi, erros } from './erros';
+import {
+  CABECALHO_IDEMPOTENCIA,
+  CABECALHO_REPETIDA,
+  PADRAO_CHAVE_IDEMPOTENCIA,
+  VALIDADE_IDEMPOTENCIA_MS,
+} from './idempotencia-constantes';
 import type { ArquivoRecebido, RespostaRota } from './rotas';
 
-export const CABECALHO_IDEMPOTENCIA = 'idempotency-key';
-/** Cabeçalho da resposta repetida (devolvida da guarda, sem executar a rota). */
-export const CABECALHO_REPETIDA = 'idempotency-replayed';
-export const VALIDADE_IDEMPOTENCIA_MS = 24 * 60 * 60 * 1000;
-/** 8 a 128 caracteres (CHECK da `plataforma.idempotencia`), sem espaço: UUID, hex de SHA-256 e afins. */
-export const PADRAO_CHAVE_IDEMPOTENCIA = /^[A-Za-z0-9_.:-]{8,128}$/;
+export { CABECALHO_IDEMPOTENCIA, CABECALHO_REPETIDA, PADRAO_CHAVE_IDEMPOTENCIA, VALIDADE_IDEMPOTENCIA_MS };
 /** Mensagens fixas do 409 de `Idempotency-Key` (tenant e portal `/config` usam as mesmas). */
 export const MENSAGENS_IDEMPOTENCIA = {
   outroPedido: 'Idempotency-Key já usada com outro pedido',

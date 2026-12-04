@@ -166,6 +166,13 @@ interface MetadadosWebhook {
   pausado_em: Date | string | null;
   deleted_at: Date | string | null;
   tenant_slug: string;
+  tenant_situacao: string;
+  tenant_deleted_at: Date | string | null;
+  credencial_ativo: boolean;
+  credencial_substituida_em: Date | string | null;
+  credencial_revogada_em: Date | string | null;
+  credencial_deleted_at: Date | string | null;
+  credencial_escopos: readonly string[];
 }
 
 interface SegredosWebhookLinha {
@@ -242,7 +249,6 @@ type PreparacaoEntrega =
       readonly url: string;
       readonly corpoUtf8: string;
       readonly cabecalhos: Readonly<Record<string, string>>;
-      readonly jaPausado: boolean;
     }
   | { readonly acao: 'adiar' }
   | { readonly acao: 'dlq'; readonly erroCodigo: CodigoErroWebhook; readonly contarFalhaWebhook: boolean };
@@ -253,17 +259,46 @@ async function prepararEntrega(
   entrega: EntregaReservada,
   agora: Date,
 ): Promise<PreparacaoEntrega> {
+  const eventoNome = EventoWebhookApiRest.parse(entrega.evento_nome);
+  const escoposExigidos = eventoNome === 'plataforma.webhook.teste@v1' ? [] : ESCOPOS_POR_EVENTO_WEBHOOK[eventoNome];
+
   const carregado = await d.banco.comTenant(entrega.tenant_id, async (tx) => {
     const [meta] = await tx.consultar<MetadadosWebhook>(
-      `SELECT w.url, w.ativo, w.pausado_em, w.deleted_at, t.slug AS tenant_slug
+      `SELECT w.url,
+              w.ativo,
+              w.pausado_em,
+              w.deleted_at,
+              t.slug AS tenant_slug,
+              t.situacao AS tenant_situacao,
+              t.deleted_at AS tenant_deleted_at,
+              c.ativo AS credencial_ativo,
+              c.substituida_em AS credencial_substituida_em,
+              c.revogada_em AS credencial_revogada_em,
+              c.deleted_at AS credencial_deleted_at,
+              c.escopos AS credencial_escopos
          FROM plataforma.api_webhook w
          JOIN plataforma.tenant t ON t.id = w.tenant_id
+         JOIN plataforma.api_credencial c ON c.tenant_id = w.tenant_id AND c.id = w.credencial_id
         WHERE w.tenant_id = plataforma.tenant_atual()
           AND w.id = $1::uuid`,
       [entrega.webhook_id],
     );
     if (!meta || !meta.ativo || meta.deleted_at !== null) {
       return { situacao: 'inativo' as const };
+    }
+    if (meta.tenant_situacao !== 'ativo' || meta.tenant_deleted_at !== null) {
+      return { situacao: 'empresa_inativa' as const };
+    }
+    if (
+      !meta.credencial_ativo ||
+      meta.credencial_substituida_em !== null ||
+      meta.credencial_revogada_em !== null ||
+      meta.credencial_deleted_at !== null
+    ) {
+      return { situacao: 'credencial_inativa' as const };
+    }
+    if (escoposExigidos.length > 0 && !escoposExigidos.some((escopo) => meta.credencial_escopos.includes(escopo))) {
+      return { situacao: 'escopo_removido' as const };
     }
     if (meta.pausado_em !== null) {
       return { situacao: 'pausado' as const };
@@ -277,6 +312,15 @@ async function prepararEntrega(
 
   if (carregado.situacao === 'inativo') {
     return { acao: 'dlq', erroCodigo: 'WEBHOOK_INATIVO', contarFalhaWebhook: false };
+  }
+  if (carregado.situacao === 'empresa_inativa') {
+    return { acao: 'dlq', erroCodigo: 'EMPRESA_INATIVA', contarFalhaWebhook: false };
+  }
+  if (carregado.situacao === 'credencial_inativa') {
+    return { acao: 'dlq', erroCodigo: 'CREDENCIAL_INATIVA', contarFalhaWebhook: false };
+  }
+  if (carregado.situacao === 'escopo_removido') {
+    return { acao: 'dlq', erroCodigo: 'ESCOPO_REMOVIDO', contarFalhaWebhook: false };
   }
   if (carregado.situacao === 'pausado') {
     return { acao: 'adiar' };
@@ -310,7 +354,6 @@ async function prepararEntrega(
     return { acao: 'dlq', erroCodigo: 'SEGREDO_INDISPONIVEL', contarFalhaWebhook: true };
   }
 
-  const eventoNome = EventoWebhookApiRest.parse(entrega.evento_nome);
   const assinado = assinarWebhookApiRest({
     id: entrega.evento_id,
     evento: eventoNome,
@@ -327,7 +370,6 @@ async function prepararEntrega(
     url: carregado.meta.url,
     corpoUtf8: assinado.corpoUtf8,
     cabecalhos: assinado.cabecalhos,
-    jaPausado: false,
   };
 }
 
@@ -500,7 +542,7 @@ async function registrarDlq(
               ultimo_http = $3,
               ultima_latencia_ms = $4
         WHERE tenant_id = plataforma.tenant_atual() AND id = $1::uuid
-       RETURNING falhas_consecutivas, (pausado_em = $2 AND falhas_consecutivas >= $5) AS pausou_agora`,
+       RETURNING falhas_consecutivas, (pausado_em = $2 AND falhas_consecutivas = $5) AS pausou_agora`,
       [entrega.webhook_id, info.agora, info.statusHttp, info.latenciaMs, info.limiteCb],
     );
     return atualizado?.pausou_agora === true;
@@ -518,13 +560,14 @@ async function registrarDlq(
 
 /** Rotina periódica do despachante de webhooks no worker (ADR 0027 §7.3). */
 export function criarRotinaDespachanteWebhooks(
-  d: Omit<DependenciasDespachanteWebhooks, 'agora'> & { readonly intervaloMs?: number },
+  d: Omit<DependenciasDespachanteWebhooks, 'agora'> & { readonly intervaloMs?: number; readonly relogio?: () => Date },
 ): RotinaPeriodica {
+  const relogio = d.relogio ?? (() => new Date());
   return {
     id: ID_ROTINA_DESPACHANTE_WEBHOOKS,
     intervaloMs: d.intervaloMs ?? INTERVALO_DESPACHANTE_PADRAO_MS,
-    async executar(agora: Date): Promise<Record<string, number>> {
-      const r = await despacharWebhooksApiRest({ ...d, agora: () => agora });
+    async executar(_agora: Date): Promise<Record<string, number>> {
+      const r = await despacharWebhooksApiRest({ ...d, agora: relogio });
       return {
         reservadas: r.reservadas,
         entregues: r.entregues,

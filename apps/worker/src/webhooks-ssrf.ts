@@ -28,6 +28,9 @@ export type CodigoErroWebhook =
   | 'ERRO_REDE'
   | 'SEGREDO_INDISPONIVEL'
   | 'WEBHOOK_INATIVO'
+  | 'EMPRESA_INATIVA'
+  | 'CREDENCIAL_INATIVA'
+  | 'ESCOPO_REMOVIDO'
   | `HTTP_${number}`;
 
 export interface EnderecoResolvido {
@@ -71,7 +74,7 @@ function emFaixaV4(ip: number, rede: number, mascaraBits: number): boolean {
 }
 
 /** Verifica se um IPv4 decimal está estritamente fora de faixas privadas, loopback, link-local, CGNAT, multicast e reservadas. */
-export function ehIpPublicoV4(ip: string): boolean {
+function ehIpPublicoV4(ip: string): boolean {
   const v = ipv4ParaInteiro(ip);
   if (v === null) return false;
   return !(
@@ -136,7 +139,7 @@ function gruposParaIpv4(alto: number, baixo: number): string {
 }
 
 /** Verifica se um IPv6 está fora de loopback, ULA (`fc00::/7`), link-local (`fe80::/10`), multicast e IPv4-mapped privado. */
-export function ehIpPublicoV6(ip: string): boolean {
+function ehIpPublicoV6(ip: string): boolean {
   const g = expandirIpv6(ip);
   if (!g) return false;
   const g0 = g[0]!;
@@ -204,7 +207,10 @@ export async function validarDestinoWebhook(entrada: {
   readonly url: string;
   readonly exigirHttps: boolean;
   readonly resolverDns?: ResolvedorDnsWebhook;
+  /** Apenas para testes locais com servidor loopback (`127.0.0.1`); sempre ignorado em `NODE_ENV === 'production'`. */
+  readonly permitirPrivadoParaTeste?: boolean;
 }): Promise<ResultadoValidacaoDestinoWebhook> {
+  const permitirPrivado = entrada.permitirPrivadoParaTeste === true && process.env.NODE_ENV !== 'production';
   let parsed: URL;
   try {
     parsed = new URL(entrada.url);
@@ -227,13 +233,13 @@ export async function validarDestinoWebhook(entrada: {
     : parsed.hostname;
   const familiaLiteral = isIP(hostSemColchetes);
   if (familiaLiteral === 4 || familiaLiteral === 6) {
-    if (!ehIpPublico(hostSemColchetes)) {
+    if (!permitirPrivado && !ehIpPublico(hostSemColchetes)) {
       return { ok: false, erroCodigo: 'SSRF_BLOQUEADO', permanente: true };
     }
     return { ok: true, url: parsed, endereco: { address: hostSemColchetes, family: familiaLiteral } };
   }
 
-  if (ehHostnameInterno(hostSemColchetes)) {
+  if (!permitirPrivado && ehHostnameInterno(hostSemColchetes)) {
     return { ok: false, erroCodigo: 'SSRF_BLOQUEADO', permanente: true };
   }
 
@@ -247,9 +253,11 @@ export async function validarDestinoWebhook(entrada: {
   if (enderecos.length === 0) {
     return { ok: false, erroCodigo: 'DNS_ERRO', permanente: false };
   }
-  for (const item of enderecos) {
-    if (!ehIpPublico(item.address)) {
-      return { ok: false, erroCodigo: 'SSRF_BLOQUEADO', permanente: true };
+  if (!permitirPrivado) {
+    for (const item of enderecos) {
+      if (!ehIpPublico(item.address)) {
+        return { ok: false, erroCodigo: 'SSRF_BLOQUEADO', permanente: true };
+      }
     }
   }
   return { ok: true, url: parsed, endereco: enderecos[0]! };
@@ -285,6 +293,8 @@ export interface EntradaEnvioWebhookHttp {
   readonly timeoutConexaoMs?: number;
   readonly timeoutRespostaMs?: number;
   readonly resolverDns?: ResolvedorDnsWebhook;
+  /** Apenas para testes locais com servidor loopback (`127.0.0.1`); sempre ignorado em `NODE_ENV === 'production'`. */
+  readonly permitirPrivadoParaTeste?: boolean;
   readonly agora?: () => Date;
   readonly cronometro?: () => number;
 }
@@ -305,6 +315,7 @@ export async function enviarWebhookHttp(entrada: EntradaEnvioWebhookHttp): Promi
     url: entrada.url,
     exigirHttps: entrada.exigirHttps,
     ...(entrada.resolverDns ? { resolverDns: entrada.resolverDns } : {}),
+    ...(entrada.permitirPrivadoParaTeste ? { permitirPrivadoParaTeste: true } : {}),
   });
   if (!validacao.ok) {
     return {
@@ -344,27 +355,34 @@ export async function enviarWebhookHttp(entrada: EntradaEnvioWebhookHttp): Promi
         port: url.port ? Number(url.port) : isHttps ? 443 : 80,
         path: `${url.pathname}${url.search}`,
         method: 'POST',
+        agent: false,
         headers: {
           ...entrada.cabecalhos,
           'content-length': String(corpoBytes.byteLength),
         },
-        // Fixa exatamente o IP já validado (elimina DNS rebinding preservando Host/SNI).
-        lookup: (_host, _opts, cb) => {
-          cb(null, endereco.address, endereco.family);
+        // Fixa exatamente o IP já validado (elimina DNS rebinding preservando Host/SNI; suporta `all: true` no Node 20/22+).
+        lookup: (_host, opts, cb) => {
+          if (typeof opts === 'object' && opts !== null && opts.all) {
+            cb(null, [{ address: endereco.address, family: endereco.family }]);
+          } else {
+            cb(null, endereco.address, endereco.family);
+          }
         },
       },
       (res) => {
         conectado = true;
         clearTimeout(timerConexao);
-        // Descarta corpo sem armazenar nem ecoar conteúdo externo (LGPD / ADR 0027 §7.3).
-        res.resume();
         const status = res.statusCode ?? 0;
+        const retryAfterCabecalho = res.headers['retry-after'];
+        // Descarta corpo e destrói o stream imediatamente sem armazenar nem ecoar conteúdo externo (LGPD / ADR 0027 §7.3).
+        res.resume();
+        res.destroy();
         if (status >= 200 && status < 300) {
           finalizar({ ok: true, statusHttp: status, latenciaMs: latencia() });
           return;
         }
         const retryAfter = status === 429 || status === 503
-          ? analisarRetryAfterSegundos(res.headers['retry-after'], agora().getTime())
+          ? analisarRetryAfterSegundos(retryAfterCabecalho, agora().getTime())
           : null;
         finalizar({
           ok: false,

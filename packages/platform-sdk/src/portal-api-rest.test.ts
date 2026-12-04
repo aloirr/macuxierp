@@ -3,9 +3,9 @@
  * ADR 0027 §§6, 7 e 9.2, RF-INF-06..11, RN-INF-15..25).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  assinarWebhookApiRest,
   ChaveApiRest,
   EVENTOS_WEBHOOK_API_REST,
   EVENTOS_WEBHOOK_ASSINAVEIS,
@@ -13,8 +13,8 @@ import {
   PREFIXO_SEGREDO_WEBHOOK,
   prefixoChaveApiRest,
   SegredoWebhookApiRest,
-  verificarAssinaturaWebhookHmac,
 } from './api-v1';
+import { assinarWebhookApiRest, verificarAssinaturaWebhookHmac } from './api-v1-hmac';
 import { ACOES_PLATAFORMA, ASSUNTO_DA_ACAO_PLATAFORMA } from './plataforma-rotas';
 import {
   CAMINHOS_API_REST_PLATAFORMA,
@@ -141,6 +141,38 @@ describe('api-v1 + portal-api-rest (T-0168 Fase 3C, RN-INF-15..25)', () => {
         inativacao_resumo: { situacao: 'confirmada', confirmacao_requerida: false },
       }).success,
     ).toBe(true);
+    expect(
+      ConfirmarInativacaoLoteApiRestResposta.safeParse({
+        lote_id: randomUUID(),
+        conector_id: 'conector-1',
+        entidade: 'produto',
+        estado: 'estado_inexistente',
+        confirmado_em: '2026-12-04T12:00:00.000Z',
+        inativacao_resumo: {},
+      }).success,
+    ).toBe(false);
+  });
+
+  it('portal-api-rest.ts e api-v1.ts (e toda a árvore de imports não-type) não importam nenhum módulo node:* (seguro para apps/web)', () => {
+    const visitados = new Set<string>();
+    const fila = ['./portal-api-rest.ts', './api-v1.ts'];
+    const importRegex = /^import\s+(?!type\b)[\s\S]*?\s+from\s+['"]([^'"]+)['"];?/gm;
+
+    while (fila.length > 0) {
+      const atual = fila.pop()!;
+      if (visitados.has(atual)) continue;
+      visitados.add(atual);
+      const conteudo = readFileSync(new URL(atual, import.meta.url), 'utf8');
+      for (const m of conteudo.matchAll(importRegex)) {
+        const destino = m[1]!;
+        expect(destino, `${atual} importa ${destino}`).not.toMatch(/^node:/);
+        if (destino.startsWith('./')) {
+          fila.push(destino.endsWith('.ts') ? destino : `${destino}.ts`);
+        }
+      }
+    }
+    expect(visitados.has('./portal-api-rest.ts')).toBe(true);
+    expect(visitados.has('./api-v1.ts')).toBe(true);
   });
 
   it('todas as 12 ações da API REST no /config estão em ACOES_PLATAFORMA sob assunto integracao e os caminhos não colidem com FDV legado', () => {
