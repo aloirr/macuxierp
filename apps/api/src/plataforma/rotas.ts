@@ -31,6 +31,7 @@ import {
   CABECALHOS_CONFIRMAR_SENHA,
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_ENTRAR_PELO_BKO,
+  CAMINHOS_PROGRAMAS_PLATAFORMA,
   chaveDoPedido,
   COOKIE_CONFIG,
   EmpresaAtivaPlataformaEntrada,
@@ -77,6 +78,7 @@ import { lerMultipart } from '../multipart';
 import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, type LimitesEnvioTemporaria } from './contas';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
+import { listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
@@ -259,6 +261,20 @@ export function montarPlataforma(
     }),
   );
 
+  // REP (0119): Plataforma › Repositórios de programas — leitura aberta a qualquer membro autenticado da equipe
+  // (mesma regra da 0119, independente da matriz de `integracao × ver`); escritas seguem no plugin (`integracao × editar`).
+  app.get(`${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.listar}`, async (req, reply) =>
+    traduzido(async () => {
+      req.log = reply.log = req.log.child({ modulo: 'plataforma' });
+      const lida = await sessaoDoPedido(req, reply, c);
+      if (!lida) throw erros.naoAutenticado();
+      if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
+      const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
+      const corpo = await d.banco.comPlataforma(sessao, (tx) => listarProgramasPlataforma(tx));
+      return reply.send(corpo);
+    }),
+  );
+
   // Menu "Acesso" (v0.3.33, T-0140; perfis da T-0140-B): a equipe Macuxi ERP, só leitura. Na apps/api, como o /auth/eu: o superadmin é
   // identidade de plataforma, sem módulo no meio (ADR 0012 §1). Mesma ordem das rotas dos plugins: sessão (401), troca
   // de senha pendente (403 TROCAR_SENHA), perfil (403), transação de plataforma. A saída passa pelo contrato (dado fora dele = 500,
@@ -295,7 +311,7 @@ export function montarPlataforma(
 
   const vistas = new Set<string>();
   // A gestão da equipe (T-0140-B) é da apps/api, como a lista: o superadmin não é dado de módulo (ADR 0012 §1).
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma()]) {
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma()]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);

@@ -43,3 +43,4 @@ export * from './entrada';
 export * from './catalogo-produto';
 export * from './login';
 export * from './sessao-inatividade';
+export * from './portal-programas';
