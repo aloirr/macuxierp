@@ -249,6 +249,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — plataforma (T-0003, lote 1)
       { c: 'integracao_fdv.registro_publicado.hash', d: 'sha256_hex' },
       { c: 'integracao_fdv.registro_publicado.hash_confirmado', d: 'sha256_hex' },
       { c: 'integracao_fdv.retorno_enviado.hash', d: 'sha256_hex' },
+      // T-0168 (0122): hash do corpo na idempotência da API REST Central (/v1/...).
+      { c: 'plataforma.api_idempotencia.hash_corpo', d: 'sha256_hex' },
       { c: 'plataforma.arquivo.sha256', d: 'sha256_hex' },
       { c: 'plataforma.idempotencia.hash_corpo', d: 'sha256_hex' },
       { c: 'plataforma.sessao.refresh_hash', d: 'sha256_hex' },
