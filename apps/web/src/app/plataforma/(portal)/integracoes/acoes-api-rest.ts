@@ -50,6 +50,15 @@ function validarUuid(valor: string, rotulo: string): Resultado<never> | null {
   return PADRAO_UUID.test(valor) ? null : falha(`${rotulo} inválido.`);
 }
 
+function falhaZod(error: { issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }> }): Resultado<never> {
+  const campos: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const k = String(issue.path[0] ?? 'geral');
+    if (!campos[k]) campos[k] = issue.message;
+  }
+  return falha('', campos);
+}
+
 export async function lerCredenciaisApiRestAcao(empresaId: string): Promise<Resultado<CredenciaisApiRestResposta>> {
   return executarConfig('api_rest', (t) => listarCredenciaisApiRest(t, empresaId));
 }
@@ -63,14 +72,7 @@ export async function criarCredencialApiRestAcao(
     conector_id: entrada.conector_id.trim(),
     escopos: entrada.escopos,
   });
-  if (!parsed.success) {
-    const campos: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const k = String(issue.path[0] ?? 'geral');
-      if (!campos[k]) campos[k] = issue.message;
-    }
-    return falha('', campos);
-  }
+  if (!parsed.success) return falhaZod(parsed.error);
   const r = await executarConfig('api_rest', (t) => criarCredencialApiRest(t, empresaId, parsed.data));
   if (r.ok) atualizar(empresaId);
   return r;
@@ -87,14 +89,7 @@ export async function editarCredencialApiRestAcao(
     ...(entrada.nome !== undefined ? { nome: entrada.nome.trim() } : {}),
     ...(entrada.escopos !== undefined ? { escopos: entrada.escopos } : {}),
   });
-  if (!parsed.success) {
-    const campos: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const k = String(issue.path[0] ?? 'geral');
-      if (!campos[k]) campos[k] = issue.message;
-    }
-    return falha('', campos);
-  }
+  if (!parsed.success) return falhaZod(parsed.error);
   const r = await executarConfig('api_rest', (t) => editarCredencialApiRest(t, empresaId, credencialId, parsed.data));
   if (r.ok) atualizar(empresaId);
   return r;
@@ -155,14 +150,7 @@ export async function criarWebhookApiRestAcao(
     eventos: entrada.eventos,
     ...(entrada.ativo !== undefined ? { ativo: entrada.ativo } : {}),
   });
-  if (!parsed.success) {
-    const campos: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const k = String(issue.path[0] ?? 'geral');
-      if (!campos[k]) campos[k] = issue.message;
-    }
-    return falha('', campos);
-  }
+  if (!parsed.success) return falhaZod(parsed.error);
   const r = await executarConfig('api_rest', (t) => criarWebhookApiRest(t, empresaId, parsed.data));
   if (r.ok) atualizar(empresaId);
   return r;
@@ -181,14 +169,7 @@ export async function editarWebhookApiRestAcao(
     eventos: entrada.eventos,
     ativo: entrada.ativo,
   });
-  if (!parsed.success) {
-    const campos: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const k = String(issue.path[0] ?? 'geral');
-      if (!campos[k]) campos[k] = issue.message;
-    }
-    return falha('', campos);
-  }
+  if (!parsed.success) return falhaZod(parsed.error);
   const r = await executarConfig('api_rest', (t) => editarWebhookApiRest(t, empresaId, webhookId, parsed.data));
   if (r.ok) atualizar(empresaId);
   return r;

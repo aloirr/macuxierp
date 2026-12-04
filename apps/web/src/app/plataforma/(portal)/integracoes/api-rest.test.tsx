@@ -115,11 +115,12 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
     expect(html).toContain('2 integrações · 1 ativa');
   });
 
-  it('Regra 12: uma única barra de ações no rodapé de cada cartão (Revogar em .mx-botao-destrutivo à direita) e rodapé fixo da página', () => {
+  it('Regra 12: uma única barra de ações no rodapé de cada cartão (5 botões em 1 linha, Revogar à direita) e rodapé fixo da página', () => {
     expect(html.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(2);
     expect(html).toMatch(
-      /barra-bloco"><button[^>]*class="mx-botao"[^>]*>Endpoints<\/button><button[^>]*>Editar<\/button><button[^>]*>Webhooks<\/button><button[^>]*>Testar<\/button><button[^>]*>Trocar chave<\/button><button[^>]*>Copiar chave<\/button><button[^>]*class="mx-botao-destrutivo botao-direita"[^>]*>Revogar<\/button><\/div>/,
+      /barra-bloco"><button[^>]*class="mx-botao"[^>]*>Endpoints<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar<\/button><button[^>]*>Trocar chave<\/button><button[^>]*class="mx-botao-destrutivo botao-direita"[^>]*>Revogar<\/button><\/div>/,
     );
+    expect(html).not.toContain('>Webhooks</button>');
     expect(html).toContain('class="rodape-pagina"');
     expect(html).toContain('>+ Nova integração</button>');
     expect(html).toContain('href="/v1/openapi.json"');
@@ -141,9 +142,8 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
       />,
     );
     expect(somenteLeitura).toContain('>Endpoints</button>');
-    expect(somenteLeitura).toContain('>Webhooks</button>');
     expect(somenteLeitura).toContain('>Testar</button>');
-    for (const acao of ['>Editar</button>', '>Trocar chave</button>', '>Copiar chave</button>', '>Revogar</button>', '>+ Nova integração</button>']) {
+    for (const acao of ['>Editar</button>', '>Webhooks</button>', '>Trocar chave</button>', '>Copiar chave</button>', '>Revogar</button>', '>+ Nova integração</button>']) {
       expect(somenteLeitura).not.toContain(acao);
     }
   });
@@ -159,6 +159,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Ex.: Macuxi FDV, WinThor, Simulador');
     expect(h).toContain('Código identificador *');
     expect(h).toContain('Recursos e permissões (14 recursos)');
+    expect(h).toContain('BI somente leitura');
     expect(h).toContain('Imutável (RN-INF-19)');
     expect(h).toContain('aria-label="Ler em /v1/notas-fiscais"');
     expect(h).not.toContain('aria-label="Escrever em /v1/notas-fiscais"');
@@ -173,7 +174,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hEdit).toContain('>Salvar</button>');
   });
 
-  it('ModalChaveGerada: exibe chave uma única vez, aviso RN-CORE-42, cabeçalhos REST e botão Copiar chave', () => {
+  it('ModalChaveGerada: exibe chave criada, fallback credencial_copiada (🔵1) e segredo de webhook', () => {
     const chave = `mk_live_${'z'.repeat(43)}`;
     const h = renderToStaticMarkup(
       <ModalChaveGerada
@@ -194,6 +195,23 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('X-Macuxi-Conector-Id: macuxi-fdv-prod');
     expect(h).toContain('>Copiar chave</button>');
 
+    const hCopiada = renderToStaticMarkup(
+      <ModalChaveGerada
+        dados={{
+          tipo: 'credencial_copiada',
+          software: 'Macuxi FDV',
+          codigo: 'macuxi-fdv-prod',
+          chave,
+          escopos: credAtiva.escopos,
+        }}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(hCopiada).toContain('Chave de acesso');
+    expect(hCopiada).toContain('cópia automática');
+    expect(hCopiada).toContain('RN-CORE-42');
+    expect(hCopiada).not.toContain('Chave gerada');
+
     const hWh = renderToStaticMarkup(
       <ModalChaveGerada
         dados={{
@@ -211,7 +229,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hWh).toContain('>Copiar segredo</button>');
   });
 
-  it('ModalEndpointsRest: matriz 10+4, URL base + /v1/openapi.json e bloco Webhook com eventos @v1', () => {
+  it('ModalEndpointsRest: matriz 10+4, URL base + /v1/openapi.json, Copiar chave e bloco Webhook com eventos @v1', () => {
     const h = renderToStaticMarkup(
       <ModalEndpointsRest
         empresaId={EMPRESA}
@@ -221,6 +239,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
         aoSalvar={() => undefined}
         aoGerarSegredoWebhook={() => undefined}
         aoAbrirWebhooksDlq={() => undefined}
+        aoCopiarChave={() => undefined}
         aoFechar={() => undefined}
       />,
     );
@@ -229,9 +248,11 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Operacionais (4 recursos)');
     expect(h).toContain('https://erp.macuxifdv.com.br/v1');
     expect(h).toContain('href="/v1/openapi.json"');
+    expect(h).toContain('Gerenciar webhooks e fila de falhas');
     expect(h).toContain('cadastros.produto.alterado@v1');
     expect(h).toContain('faturamento.nota.autorizada@v1');
     expect(h).toContain('>Testar webhook</button>');
+    expect(h).toContain('>Copiar chave</button>');
     expect(h).toContain('>Salvar</button>');
   });
 
@@ -257,14 +278,36 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('faturamento.nota.autorizada@v1');
     expect(h).toContain('HTTP_502');
     expect(h).toContain('>Reprocessar</button>');
+
+    const hCarregando = renderToStaticMarkup(
+      <ModalWebhooksDlq
+        empresaId={EMPRESA}
+        credencial={credAtiva}
+        fuso={FUSO}
+        podeEditar
+        aoAtualizar={() => undefined}
+        aoGerarSegredo={() => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(hCarregando).toMatch(/<button[^>]*disabled=""[^>]*>↻ Atualizar<\/button>/);
   });
 
-  it('integracoes-rest.css segue os tokens oficiais de @macuxierp/ui (sem rgba literal, sem outline: none, sem ui-monospace solto)', () => {
+  it('integracoes-rest.css segue tokens @macuxierp/ui e regras UX r2 (UX-1, UX-2, UX-3, RD-5)', () => {
     const css = readFileSync(join(__dirname, 'integracoes-rest.css'), 'utf8');
     expect(css).not.toMatch(/rgba?\(/);
     expect(css).not.toMatch(/outline:\s*none/);
     expect(css).not.toContain('ui-monospace');
+    expect(css).toContain('.retorno-inline-rest');
+    expect(css).toContain('var(--mx-cor-ativo-fundo)');
+    expect(css).toContain('var(--mx-cor-ativo-texto)');
+    expect(css).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.formulario > \.campo\.campo-col-7\s*\{\s*grid-column: 1 \/ -1;/);
+    expect(css).toContain('@media (max-width: 1440px)');
+    expect(css).toContain('min-height: 44px');
+    expect(css).toContain('flex: 1 1 100%');
     expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(css).toContain('grid-column: 1 / -1');
+    const bloco800 = css.slice(css.indexOf('@media (max-width: 800px)'), css.indexOf('@media (max-width: 640px)', css.indexOf('@media (max-width: 800px)')));
+    expect(bloco800).not.toMatch(/\.grade-integracoes-rest\s*\{[^}]*grid-template-columns/);
   });
 });

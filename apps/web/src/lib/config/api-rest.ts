@@ -46,7 +46,7 @@ export const ROTULO_ACAO_ESCOPO: Readonly<Record<AcaoEscopoRest, string>> = Obje
   webhook: 'Webhook',
 });
 
-export const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRest, string>> = Object.freeze({
+const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRest, string>> = Object.freeze({
   filiais: 'Filiais',
   vendedores: 'Vendedores',
   catalogo: 'Catálogo',
@@ -100,12 +100,6 @@ export const RECURSOS_MATRIZ_OPERACIONAIS: readonly ItemMatrizRecurso[] = Object
   RECURSOS_OPERACIONAIS_REST.map(montarItemMatriz),
 );
 
-/** Todos os 14 recursos na ordem canônica da matriz. */
-export const RECURSOS_MATRIZ_REST: readonly ItemMatrizRecurso[] = Object.freeze([
-  ...RECURSOS_MATRIZ_CADASTROS,
-  ...RECURSOS_MATRIZ_OPERACIONAIS,
-]);
-
 /** Os 6 eventos em destaque no bloco rápido de Webhook da simulação r2 (padrão canônico `<modulo>.<entidade>.<fato>@v1`). */
 export const EVENTOS_WEBHOOK_DESTAQUE: readonly EventoWebhookAssinavel[] = Object.freeze([
   'cadastros.produto.alterado@v1',
@@ -116,7 +110,7 @@ export const EVENTOS_WEBHOOK_DESTAQUE: readonly EventoWebhookAssinavel[] = Objec
   'faturamento.nota.cancelada@v1',
 ]);
 
-export interface GrupoEventosWebhook {
+interface GrupoEventosWebhook {
   readonly id: 'cadastros' | 'pedido' | 'faturamento';
   readonly titulo: string;
   readonly eventos: readonly EventoWebhookAssinavel[];
@@ -143,16 +137,20 @@ export const GRUPOS_EVENTOS_WEBHOOK: readonly GrupoEventosWebhook[] = Object.fre
 
 export type PresetMatrizId = PresetEscoposRestId | 'tudo' | 'limpar';
 
-export interface OpcaoPresetMatriz {
+interface OpcaoPresetMatriz {
   readonly id: PresetMatrizId;
   readonly rotulo: string;
 }
 
+const PRESETS_MATRIZ_OFICIAIS: readonly PresetEscoposRestId[] = [
+  'macuxi_fdv',
+  'erp_legado_simulador',
+  'bi_somente_leitura',
+];
+
 /** Atalhos de seleção no topo da matriz de escopos (sem campo "Sentido"). */
 export const OPCOES_PRESET_MATRIZ: readonly OpcaoPresetMatriz[] = Object.freeze([
-  { id: 'macuxi_fdv', rotulo: 'Macuxi FDV' },
-  { id: 'erp_legado_simulador', rotulo: 'ERP legado / Simulador' },
-  { id: 'bi_somente_leitura', rotulo: 'Somente leitura' },
+  ...PRESETS_MATRIZ_OFICIAIS.map((id) => ({ id, rotulo: PRESETS_ESCOPOS_REST[id].rotulo })),
   { id: 'tudo', rotulo: 'Marcar tudo' },
   { id: 'limpar', rotulo: 'Limpar' },
 ]);
@@ -196,9 +194,9 @@ export function mascararChaveApiRest(prefixo: string): string {
   return `${PREFIXO_CHAVE_API_REST}${limpo}••••••••`;
 }
 
-export type SituacaoCredencialRest = 'ativa' | 'em_rotacao' | 'revogada' | 'inativa';
+type SituacaoCredencialRest = 'ativa' | 'em_rotacao' | 'revogada' | 'inativa';
 
-export interface InfoSituacaoCredencial {
+interface InfoSituacaoCredencial {
   readonly codigo: SituacaoCredencialRest;
   readonly rotulo: string;
   /** Selo exibido somente na exceção (manual §4.3: ativa normal não leva selo). */
@@ -273,7 +271,7 @@ export function contarIntegracoesTexto(
   return `${total} ${rTotal} · ${ativas} ${rAtiva}`;
 }
 
-export type ValidacaoFormulario<T> =
+type ValidacaoFormulario<T> =
   | { readonly ok: true; readonly dados: T }
   | { readonly ok: false; readonly campos: Record<string, string> };
 
@@ -359,6 +357,27 @@ export function validarWebhookApiRest(entrada: {
   return { ok: true, dados: { url: parsedUrl.data!, eventos: unicos } };
 }
 
+/** Valida o bloco rápido de webhook no modal Endpoints: se já há webhook cadastrado, apagar a URL exige pausa explícita. */
+export function validarWebhookModalEndpoints(entrada: {
+  url: string;
+  eventos: readonly EventoWebhookAssinavel[];
+  possuiWebhook: boolean;
+}): ValidacaoFormulario<{ url: string; eventos: EventoWebhookAssinavel[] } | null> {
+  const url = entrada.url.trim();
+  if (url === '') {
+    if (entrada.possuiWebhook) {
+      return {
+        ok: false,
+        campos: {
+          url: 'Informe a URL de destino do webhook. Para desativá-lo, pause em "Gerenciar webhooks e fila de falhas".',
+        },
+      };
+    }
+    return { ok: true, dados: null };
+  }
+  return validarWebhookApiRest({ url, eventos: entrada.eventos });
+}
+
 /** Formata instante ISO-8601 no fuso da empresa (`dd/mm/aaaa hh:mm`) ou `"Nunca"`. */
 export function formatarInstanteApiRest(iso: string | null | undefined, fuso: string): string {
   if (!iso) return 'Nunca';
@@ -378,7 +397,7 @@ export function formatarInstanteApiRest(iso: string | null | undefined, fuso: st
 }
 
 /** Formata data curta (`dd/mm hh:mm`) para o resumo de último envio do webhook. */
-export function formatarInstanteCurtoApiRest(iso: string | null | undefined, fuso: string): string {
+function formatarInstanteCurtoApiRest(iso: string | null | undefined, fuso: string): string {
   if (!iso) return '—';
   const data = new Date(iso);
   if (Number.isNaN(data.getTime())) return '—';

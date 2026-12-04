@@ -35,6 +35,28 @@
   }
 }
 
+@media (max-width: 640px) {
+  .formulario > .campo.campo-col-7 {
+    grid-column: 1 / -1;
+  }
+}
+
+.retorno-inline-rest {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--mx-medida-canto-controle);
+  background: var(--mx-cor-ativo-fundo);
+  color: var(--mx-cor-ativo-texto);
+  border: 1px solid var(--mx-cor-verde-sucesso);
+  font-size: var(--mx-tamanho-pequeno);
+}
+
+.cartao-integracao-rest > .erro {
+  margin: 0;
+  max-width: none;
+  font-size: var(--mx-tamanho-pequeno);
+}
+
 .num-rest {
   font-variant-numeric: var(--mx-fonte-numeros);
 }
@@ -560,6 +582,18 @@ table.tabela-dlq {
   border-bottom: 0;
 }
 
+/* Responsivo: compacto para 1366 px (2 cartões lado a lado em 1 linha sem isolar Revogar — UX-3) */
+@media (max-width: 1440px) {
+  .cartao-integracao-rest .barra-bloco {
+    gap: 6px;
+  }
+  .cartao-integracao-rest .barra-bloco .mx-botao,
+  .cartao-integracao-rest .barra-bloco .mx-botao-secundario,
+  .cartao-integracao-rest .barra-bloco .mx-botao-destrutivo {
+    padding: 0 11px;
+  }
+}
+
 /* Responsivo: intermediário */
 @media (max-width: 1120px) {
   .grade-integracoes-rest {
@@ -584,7 +618,6 @@ table.tabela-dlq {
     text-align: left;
   }
   .grade-integracoes-rest {
-    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
   .ficha-integracao-rest {
@@ -593,6 +626,18 @@ table.tabela-dlq {
   }
   .ficha-integracao-rest > div.campo-largo-mob {
     grid-column: 1 / -1;
+  }
+  .barra-bloco .mx-botao,
+  .barra-bloco .mx-botao-secundario,
+  .barra-bloco .mx-botao-destrutivo,
+  .rodape-pagina .mx-botao,
+  .rodape-pagina .mx-botao-secundario,
+  .rodape-pagina .mx-botao-destrutivo {
+    min-height: 44px;
+    flex: 1 1 100%;
+  }
+  .barra-bloco .botao-direita {
+    margin-left: 0;
   }
   .rodape-pagina-nota {
     margin-left: 0;

@@ -74,7 +74,7 @@ describe('T-0166: bloco ERP → Macuxi FDV', () => {
     expect(s).not.toContain('Entidades');
   });
   it('v0.3.46 (I1): múltiplas saídas e botão + Nova integração no rodapé', async () => {
-    const { BotaoNovaIntegracao } = await import('./nova-integracao');
+    const { PainelIntegracoesRest } = await import('./painel-integracoes-rest');
     const dMulti = IntegracaoFdvPlataforma.parse({
       ...dados(true, 'FDV 1'),
       credenciais: [
@@ -86,7 +86,16 @@ describe('T-0166: bloco ERP → Macuxi FDV', () => {
     expect(s2).toContain('conta-0099');
     expect(s2).toContain('<dt>Nome</dt><dd>ERP → Macuxi FDV</dd>');
     expect(s2).toContain('Começa com efgh5678');
-    const rodape = renderToStaticMarkup(<BotaoNovaIntegracao empresaId={ID} moduloFdvLicenciado />);
+    const rodape = renderToStaticMarkup(
+      <PainelIntegracoesRest
+        empresaId={ID}
+        empresaNome="Empresa Teste"
+        fuso={FUSO}
+        credenciaisIniciais={[]}
+        podeEditar
+        podeRevogar
+      />,
+    );
     expect(rodape).toContain('rodape-pagina');
     expect(rodape).toContain('>+ Nova integração</button>');
   });

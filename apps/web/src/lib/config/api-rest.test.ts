@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ESCOPOS_API_REST_VALIDOS, EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
+import { ESCOPOS_API_REST_VALIDOS, EVENTOS_WEBHOOK_ASSINAVEIS, PRESETS_ESCOPOS_REST } from '@macuxierp/platform-sdk/api-v1';
 import {
   CAMINHO_OPENAPI_API_REST,
   EVENTOS_WEBHOOK_DESTAQUE,
   GRUPOS_EVENTOS_WEBHOOK,
+  OPCOES_PRESET_MATRIZ,
   PLACEHOLDER_NOME_SOFTWARE,
   RECURSOS_MATRIZ_CADASTROS,
   RECURSOS_MATRIZ_OPERACIONAIS,
-  RECURSOS_MATRIZ_REST,
   URL_BASE_API_REST,
   alternarEscopoMatriz,
   aplicarPresetEscopos,
@@ -24,6 +24,7 @@ import {
   validarEdicaoCredencialApiRest,
   validarNovaCredencialApiRest,
   validarWebhookApiRest,
+  validarWebhookModalEndpoints,
 } from './api-rest';
 import {
   copiarChaveApiRest,
@@ -90,7 +91,7 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
   it('matriz canônica com 14 recursos (10 cadastros + 4 operacionais) e bloqueio fiscal em notas-fiscais (RN-INF-19)', () => {
     expect(RECURSOS_MATRIZ_CADASTROS).toHaveLength(10);
     expect(RECURSOS_MATRIZ_OPERACIONAIS).toHaveLength(4);
-    expect(RECURSOS_MATRIZ_REST).toHaveLength(14);
+    expect(RECURSOS_MATRIZ_CADASTROS.length + RECURSOS_MATRIZ_OPERACIONAIS.length).toBe(14);
 
     for (const c of RECURSOS_MATRIZ_CADASTROS) {
       expect(c.podeLer && c.podeEscrever && c.podeLote && c.podeWebhook).toBe(true);
@@ -112,7 +113,13 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
     }
   });
 
-  it('presets e alternarEscopoMatriz nunca geram escopos proibidos (notas-fiscais:escrever, pedidos:lote)', () => {
+  it('presets derivam rótulos oficiais de PRESETS_ESCOPOS_REST (UX-4) e nunca geram escopos proibidos', () => {
+    expect(OPCOES_PRESET_MATRIZ.slice(0, 3)).toEqual([
+      { id: 'macuxi_fdv', rotulo: PRESETS_ESCOPOS_REST.macuxi_fdv.rotulo },
+      { id: 'erp_legado_simulador', rotulo: PRESETS_ESCOPOS_REST.erp_legado_simulador.rotulo },
+      { id: 'bi_somente_leitura', rotulo: PRESETS_ESCOPOS_REST.bi_somente_leitura.rotulo },
+    ]);
+
     const tudo = aplicarPresetEscopos('tudo');
     expect(tudo).toHaveLength(ESCOPOS_API_REST_VALIDOS.length);
     expect(tudo).not.toContain('notas-fiscais:escrever');
@@ -217,6 +224,33 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
       expect(whInvalido.campos.url).toBeTruthy();
       expect(whInvalido.campos.eventos).toBeTruthy();
     }
+
+    const whSemExistenteVazio = validarWebhookModalEndpoints({
+      url: '   ',
+      eventos: [...EVENTOS_WEBHOOK_DESTAQUE],
+      possuiWebhook: false,
+    });
+    expect(whSemExistenteVazio).toEqual({ ok: true, dados: null });
+
+    const whExistenteApagado = validarWebhookModalEndpoints({
+      url: '   ',
+      eventos: [...EVENTOS_WEBHOOK_DESTAQUE],
+      possuiWebhook: true,
+    });
+    expect(whExistenteApagado.ok).toBe(false);
+    if (!whExistenteApagado.ok) {
+      expect(whExistenteApagado.campos.url).toContain('Gerenciar webhooks e fila de falhas');
+    }
+
+    const whModalOk = validarWebhookModalEndpoints({
+      url: ' https://api.cliente.com.br/webhooks/erp ',
+      eventos: ['pedido.pedido.faturado@v1', 'pedido.pedido.faturado@v1'],
+      possuiWebhook: true,
+    });
+    expect(whModalOk).toEqual({
+      ok: true,
+      dados: { url: 'https://api.cliente.com.br/webhooks/erp', eventos: ['pedido.pedido.faturado@v1'] },
+    });
   });
 
   it('mapeia erros da API REST em mensagemDoErro (400, 404, 409, 412, 422, 503)', () => {

@@ -21,6 +21,7 @@ import {
   situacaoCredencialApiRest,
   type FiltroSituacaoRest,
 } from '@/lib/config/api-rest';
+import { ERRO_SEM_COPIA } from '@/lib/config/copiar-chave-textos';
 import { resultadoSucesso } from '@/lib/resultado-acao';
 import { DialogoSenha } from '../empresas/[id]/copiar-chave';
 import { ModalChaveGerada, type DadosChaveUnica } from './modal-chave-gerada';
@@ -70,8 +71,8 @@ export function PainelIntegracoesRest({
 
   const [novaAberta, setNovaAberta] = useState(false);
   const [editando, setEditando] = useState<CredencialApiRestComWebhooks | null>(null);
-  const [endpointsAlvo, setEndpointsAlvo] = useState<CredencialApiRestComWebhooks | null>(null);
-  const [webhooksAlvo, setWebhooksAlvo] = useState<CredencialApiRestComWebhooks | null>(null);
+  const [endpointsAlvoId, setEndpointsAlvoId] = useState<string | null>(null);
+  const [webhooksAlvoId, setWebhooksAlvoId] = useState<string | null>(null);
   const [chaveUnica, setChaveUnica] = useState<DadosChaveUnica | null>(null);
   const [rotacionarAlvo, setRotacionarAlvo] = useState<CredencialApiRestComWebhooks | null>(null);
   const [revogarAlvo, setRevogarAlvo] = useState<CredencialApiRestComWebhooks | null>(null);
@@ -82,6 +83,8 @@ export function PainelIntegracoesRest({
   }, [credenciaisIniciais]);
 
   const visiveis = filtrarCredenciaisApiRest(credenciais, busca, situacaoFiltro);
+  const endpointsAlvo = endpointsAlvoId ? (credenciais.find((c) => c.id === endpointsAlvoId) ?? null) : null;
+  const webhooksAlvo = webhooksAlvoId ? (credenciais.find((c) => c.id === webhooksAlvoId) ?? null) : null;
 
   const recarregarCredenciais = async () => {
     const r = await lerCredenciaisApiRestAcao(empresaId);
@@ -143,7 +146,7 @@ export function PainelIntegracoesRest({
       setRetornosCartao((prev) => ({ ...prev, [cred.id]: { ok: true, texto: 'Chave copiada.' } }));
     } catch {
       setChaveUnica({
-        tipo: 'credencial_criada',
+        tipo: 'credencial_copiada',
         software: cred.nome,
         codigo: cred.conector_id,
         chave: valorChave,
@@ -237,7 +240,10 @@ export function PainelIntegracoesRest({
                 </dl>
 
                 {retornoCartao && (
-                  <p className={retornoCartao.ok ? 'faixa-sucesso' : 'erro'} role="status">
+                  <p
+                    className={retornoCartao.ok ? 'retorno-inline-rest' : 'erro'}
+                    role={retornoCartao.ok ? 'status' : 'alert'}
+                  >
                     {retornoCartao.texto}
                   </p>
                 )}
@@ -248,7 +254,7 @@ export function PainelIntegracoesRest({
                       <button
                         type="button"
                         className="mx-botao"
-                        onClick={() => setEndpointsAlvo(cred)}
+                        onClick={() => setEndpointsAlvoId(cred.id)}
                       >
                         Endpoints
                       </button>
@@ -262,13 +268,6 @@ export function PainelIntegracoesRest({
                           Editar
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="mx-botao-secundario"
-                        onClick={() => setWebhooksAlvo(cred)}
-                      >
-                        Webhooks
-                      </button>
                       <button
                         type="button"
                         className="mx-botao-secundario"
@@ -287,16 +286,6 @@ export function PainelIntegracoesRest({
                           Trocar chave
                         </button>
                       )}
-                      {podeEditar && cred.pode_copiar && (
-                        <button
-                          type="button"
-                          className="mx-botao-secundario"
-                          disabled={pendente}
-                          onClick={() => setCopiarAlvo(cred)}
-                        >
-                          Copiar chave
-                        </button>
-                      )}
                       {podeRevogar && (
                         <button
                           type="button"
@@ -309,24 +298,13 @@ export function PainelIntegracoesRest({
                       )}
                     </>
                   ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="mx-botao-secundario"
-                        onClick={() => setEndpointsAlvo(cred)}
-                      >
-                        Endpoints
-                      </button>
-                      {cred.webhooks.length > 0 && (
-                        <button
-                          type="button"
-                          className="mx-botao-secundario"
-                          onClick={() => setWebhooksAlvo(cred)}
-                        >
-                          Webhooks
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      className="mx-botao-secundario"
+                      onClick={() => setEndpointsAlvoId(cred.id)}
+                    >
+                      Endpoints
+                    </button>
                   )}
                 </div>
               </article>
@@ -396,7 +374,7 @@ export function PainelIntegracoesRest({
           podeEditar={podeEditar}
           aoSalvar={() => void recarregarCredenciais()}
           aoGerarSegredoWebhook={(wh) => {
-            setEndpointsAlvo(null);
+            setEndpointsAlvoId(null);
             setChaveUnica({
               tipo: 'webhook_segredo',
               software: endpointsAlvo.nome,
@@ -406,11 +384,20 @@ export function PainelIntegracoesRest({
             });
           }}
           aoAbrirWebhooksDlq={() => {
-            const alvo = endpointsAlvo;
-            setEndpointsAlvo(null);
-            setWebhooksAlvo(alvo);
+            const alvoId = endpointsAlvo.id;
+            setEndpointsAlvoId(null);
+            setWebhooksAlvoId(alvoId);
           }}
-          aoFechar={() => setEndpointsAlvo(null)}
+          aoCopiarChave={
+            podeEditar && endpointsAlvo.ativo && endpointsAlvo.pode_copiar
+              ? () => {
+                  const alvo = endpointsAlvo;
+                  setEndpointsAlvoId(null);
+                  setCopiarAlvo(alvo);
+                }
+              : undefined
+          }
+          aoFechar={() => setEndpointsAlvoId(null)}
         />
       )}
 
@@ -422,7 +409,7 @@ export function PainelIntegracoesRest({
           podeEditar={podeEditar}
           aoAtualizar={() => void recarregarCredenciais()}
           aoGerarSegredo={(wh) => {
-            setWebhooksAlvo(null);
+            setWebhooksAlvoId(null);
             setChaveUnica({
               tipo: 'webhook_segredo',
               software: webhooksAlvo.nome,
@@ -431,7 +418,7 @@ export function PainelIntegracoesRest({
               urlWebhook: wh.url,
             });
           }}
-          aoFechar={() => setWebhooksAlvo(null)}
+          aoFechar={() => setWebhooksAlvoId(null)}
         />
       )}
 
@@ -477,7 +464,7 @@ export function PainelIntegracoesRest({
             else if (semCopia) {
               setRetornosCartao((prev) => ({
                 ...prev,
-                [alvo.id]: { ok: false, texto: 'Troque a chave uma vez para habilitar a cópia autenticada (RN-CORE-42).' },
+                [alvo.id]: { ok: false, texto: ERRO_SEM_COPIA },
               }));
             }
           }}

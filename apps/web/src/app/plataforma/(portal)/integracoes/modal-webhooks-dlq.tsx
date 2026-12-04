@@ -7,7 +7,7 @@ import type {
   WebhookApiRestResumo,
 } from '@macuxierp/platform-sdk/portal-api-rest';
 import { Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
-import { useCallback, useEffect, useId, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   criarWebhookApiRestAcao,
   editarWebhookApiRestAcao,
@@ -56,6 +56,7 @@ export function ModalWebhooksDlq({
   const idForm = useId();
   const somenteLeitura = !podeEditar || !credencial.ativo;
   const [webhooks, setWebhooks] = useState<WebhookApiRestResumo[]>(credencial.webhooks);
+  const webhooksRef = useRef<WebhookApiRestResumo[]>(credencial.webhooks);
   const [dlq, setDlq] = useState<EntregaWebhookDlqResumo[]>(dlqInicial ? [...dlqInicial] : []);
   const [carregandoDlq, setCarregandoDlq] = useState(dlqInicial === undefined);
   const [modoForm, setModoForm] = useState<'fechado' | 'novo' | 'editar'>('fechado');
@@ -67,34 +68,77 @@ export function ModalWebhooksDlq({
   const [pendente, iniciar] = useTransition();
   const [retorno, chaveRetorno, mostrarRetorno, limparRetorno] = useResultado();
 
-  const recarregar = useCallback(async () => {
-    setCarregandoDlq(true);
-    const [rWh, rDlq] = await Promise.all([
-      listarWebhooksApiRestAcao(empresaId, credencial.id),
-      listarDlqWebhookApiRestAcao(empresaId, { limite: 50 }),
-    ]);
-    const listaWh = rWh.ok ? rWh.valor.itens : webhooks;
-    if (rWh.ok) setWebhooks(rWh.valor.itens);
-    if (rDlq.ok) {
-      const idsCred = new Set(listaWh.map((w) => w.id));
-      setDlq(rDlq.valor.itens.filter((e) => idsCred.has(e.webhook_id)));
-    }
-    setCarregandoDlq(false);
-  }, [empresaId, credencial.id, webhooks]);
+  useEffect(() => {
+    setWebhooks(credencial.webhooks);
+    webhooksRef.current = credencial.webhooks;
+  }, [credencial.webhooks]);
+
+  const carregarDlqDaCredencial = useCallback(
+    async (listaWh: readonly WebhookApiRestResumo[]) => {
+      if (listaWh.length === 0) {
+        return { ok: true as const, itens: [] as EntregaWebhookDlqResumo[] };
+      }
+      const respostas = await Promise.all(
+        listaWh.map((wh) => listarDlqWebhookApiRestAcao(empresaId, { webhookId: wh.id, limite: 50 })),
+      );
+      const mapa = new Map<string, EntregaWebhookDlqResumo>();
+      let erro: string | null = null;
+      for (const r of respostas) {
+        if (r.ok) {
+          for (const item of r.valor.itens) mapa.set(item.id, item);
+        } else if (!erro) {
+          erro = r.erro || 'Não foi possível carregar a fila de falhas.';
+        }
+      }
+      const itens = Array.from(mapa.values()).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
+      return erro ? { ok: false as const, erro, itens } : { ok: true as const, itens };
+    },
+    [empresaId],
+  );
+
+  const recarregar = useCallback(
+    async (preservarRetorno = false) => {
+      setCarregandoDlq(true);
+      if (!preservarRetorno) limparRetorno();
+      const rWh = await listarWebhooksApiRestAcao(empresaId, credencial.id);
+      let listaWh = webhooksRef.current;
+      if (rWh.ok) {
+        listaWh = rWh.valor.itens;
+        setWebhooks(rWh.valor.itens);
+        webhooksRef.current = rWh.valor.itens;
+      } else {
+        mostrarRetorno(resultadoErro(rWh.erro || 'Não foi possível atualizar os webhooks.'));
+      }
+      const rDlq = await carregarDlqDaCredencial(listaWh);
+      if (rDlq.ok) {
+        setDlq(rDlq.itens);
+      } else {
+        if (rDlq.itens.length > 0) setDlq(rDlq.itens);
+        if (rWh.ok) mostrarRetorno(resultadoErro(rDlq.erro));
+      }
+      setCarregandoDlq(false);
+    },
+    [empresaId, credencial.id, carregarDlqDaCredencial, limparRetorno, mostrarRetorno],
+  );
 
   useEffect(() => {
     if (dlqInicial !== undefined) return;
     let ativo = true;
-    const idsCred = new Set(credencial.webhooks.map((w) => w.id));
-    void listarDlqWebhookApiRestAcao(empresaId, { limite: 50 }).then((r) => {
+    setCarregandoDlq(true);
+    void carregarDlqDaCredencial(credencial.webhooks).then((r) => {
       if (!ativo) return;
-      if (r.ok) setDlq(r.valor.itens.filter((e) => idsCred.has(e.webhook_id)));
+      if (r.ok) {
+        setDlq(r.itens);
+      } else {
+        if (r.itens.length > 0) setDlq(r.itens);
+        mostrarRetorno(resultadoErro(r.erro));
+      }
       setCarregandoDlq(false);
     });
     return () => {
       ativo = false;
     };
-  }, [empresaId, credencial.webhooks, dlqInicial]);
+  }, [credencial.webhooks, dlqInicial, carregarDlqDaCredencial, mostrarRetorno]);
 
   const abrirNovo = () => {
     limparRetorno();
@@ -147,7 +191,7 @@ export function ModalWebhooksDlq({
         setModoForm('fechado');
         mostrarRetorno(resultadoSucesso('Webhook atualizado.'));
         aoAtualizar();
-        await recarregar();
+        await recarregar(true);
         return;
       }
 
@@ -164,7 +208,7 @@ export function ModalWebhooksDlq({
       }
       setModoForm('fechado');
       aoAtualizar();
-      await recarregar();
+      await recarregar(true);
       aoGerarSegredo(r.valor);
     });
   };
@@ -181,7 +225,7 @@ export function ModalWebhooksDlq({
       if (!r.ok) return mostrarRetorno(resultadoErro(r.erro || 'Não foi possível alterar a situação do webhook.'));
       mostrarRetorno(resultadoSucesso(wh.ativo ? 'Webhook pausado.' : 'Webhook ativado.'));
       aoAtualizar();
-      await recarregar();
+      await recarregar(true);
     });
   };
 
@@ -200,7 +244,7 @@ export function ModalWebhooksDlq({
       const r = await rotacionarSegredoWebhookApiRestAcao(empresaId, wh.id);
       if (!r.ok) return mostrarRetorno(resultadoErro(r.erro || 'Não foi possível rotacionar o segredo.'));
       aoAtualizar();
-      await recarregar();
+      await recarregar(true);
       aoGerarSegredo(r.valor);
     });
   };
@@ -212,7 +256,7 @@ export function ModalWebhooksDlq({
       if (!r.ok) return mostrarRetorno(resultadoErro(r.erro || 'Não foi possível reprocessar a entrega.'));
       mostrarRetorno(resultadoSucesso('Entrega recolocada na fila para reenvio.'));
       aoAtualizar();
-      await recarregar();
+      await recarregar(true);
     });
   };
 
@@ -239,7 +283,12 @@ export function ModalWebhooksDlq({
                   + Novo webhook
                 </button>
               )}
-              <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => void recarregar()}>
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                disabled={pendente || carregandoDlq}
+                onClick={() => void recarregar()}
+              >
                 ↻ Atualizar
               </button>
               <button type="button" className="mx-botao-secundario" onClick={aoFechar}>

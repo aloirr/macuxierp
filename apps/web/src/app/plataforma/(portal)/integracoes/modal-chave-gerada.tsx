@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { exemploCabecalhosRest, resumirEscoposApiRest } from '@/lib/config/api-rest';
 
 export interface DadosChaveUnica {
-  readonly tipo: 'credencial_criada' | 'credencial_rotacionada' | 'webhook_segredo';
+  readonly tipo: 'credencial_criada' | 'credencial_rotacionada' | 'credencial_copiada' | 'webhook_segredo';
   readonly software: string;
   readonly codigo: string;
   readonly chave: string;
@@ -13,9 +13,9 @@ export interface DadosChaveUnica {
 }
 
 /**
- * Modal pós-criação / rotação: exibe a chave da API (`mk_live_...`) ou segredo de webhook (`whsec_...`)
- * uma única vez (640 px, `tamanho="media"`), com aviso RN-CORE-42, cabeçalhos REST de exemplo,
- * botão "Copiar chave" com feedback imediato ("Copiada!") e proteção ao fechar sem copiar.
+ * Modal pós-criação / rotação / fallback de cópia autenticada: exibe a chave da API (`mk_live_...`)
+ * ou segredo de webhook (`whsec_...`) (640 px, `tamanho="media"`), com aviso RN-CORE-42, cabeçalhos
+ * REST de exemplo, botão "Copiar chave" com feedback imediato ("Copiada!") e proteção ao fechar sem copiar.
  */
 export function ModalChaveGerada({
   dados,
@@ -33,15 +33,20 @@ export function ModalChaveGerada({
   }, [confirmandoFechar]);
 
   const ehWebhook = dados.tipo === 'webhook_segredo';
+  const ehCopiada = dados.tipo === 'credencial_copiada';
   const titulo = ehWebhook
     ? 'Segredo do webhook gerado'
     : dados.tipo === 'credencial_rotacionada'
       ? 'Nova chave gerada'
-      : 'Chave gerada';
+      : ehCopiada
+        ? 'Chave de acesso'
+        : 'Chave gerada';
 
   const aviso = ehWebhook
     ? 'Copie este segredo agora. Ele não será exibido novamente. Em rotações, o segredo anterior continua válido por 24 h (janela dupla).'
-    : 'Copie esta chave agora. Ela só é exibida uma única vez; cópias posteriores (RN-CORE-42) exigem sua senha e ficam em auditoria.';
+    : ehCopiada
+      ? 'O navegador bloqueou a cópia automática. Copie a chave abaixo manualmente; esta consulta autenticada (RN-CORE-42) ficou registrada em auditoria.'
+      : 'Copie esta chave agora. Ela só é exibida uma única vez; cópias posteriores (RN-CORE-42) exigem sua senha e ficam em auditoria.';
 
   const copiar = async () => {
     try {
@@ -53,7 +58,7 @@ export function ModalChaveGerada({
   };
 
   const tentarFechar = () => {
-    if (copiada === 'sim') return aoFechar();
+    if (copiada === 'sim' || ehCopiada) return aoFechar();
     setConfirmandoFechar(true);
   };
 

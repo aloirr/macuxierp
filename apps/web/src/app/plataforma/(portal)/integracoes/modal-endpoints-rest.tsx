@@ -19,7 +19,7 @@ import {
   mascararChaveApiRest,
   situacaoCredencialApiRest,
   validarEdicaoCredencialApiRest,
-  validarWebhookApiRest,
+  validarWebhookModalEndpoints,
 } from '@/lib/config/api-rest';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { MatrizEscoposRest } from './matriz-escopos-rest';
@@ -38,6 +38,7 @@ export function ModalEndpointsRest({
   aoSalvar,
   aoGerarSegredoWebhook,
   aoAbrirWebhooksDlq,
+  aoCopiarChave,
   aoFechar,
 }: {
   empresaId: string;
@@ -47,6 +48,7 @@ export function ModalEndpointsRest({
   aoSalvar: () => void;
   aoGerarSegredoWebhook: (criado: WebhookApiRestComSegredo) => void;
   aoAbrirWebhooksDlq: () => void;
+  aoCopiarChave?: () => void;
   aoFechar: () => void;
 }) {
   const situacao = situacaoCredencialApiRest(credencial);
@@ -98,12 +100,12 @@ export function ModalEndpointsRest({
     const vEscopos = validarEdicaoCredencialApiRest({ nome: credencial.nome, escopos });
     if (!vEscopos.ok) return setCampos(vEscopos.campos);
 
-    const urlLimpa = urlWebhook.trim();
-    const deveSalvarWebhook = urlLimpa !== '' || webhookPrincipal !== null;
-    if (deveSalvarWebhook && urlLimpa !== '') {
-      const vWh = validarWebhookApiRest({ url: urlLimpa, eventos: eventosWebhook });
-      if (!vWh.ok) return setCampos((prev) => ({ ...prev, ...vWh.campos }));
-    }
+    const vWh = validarWebhookModalEndpoints({
+      url: urlWebhook,
+      eventos: eventosWebhook,
+      possuiWebhook: webhookPrincipal !== null,
+    });
+    if (!vWh.ok) return setCampos((prev) => ({ ...prev, ...vWh.campos }));
 
     iniciar(async () => {
       const rCred = await editarCredencialApiRestAcao(empresaId, credencial.id, { escopos: vEscopos.dados.escopos });
@@ -113,12 +115,12 @@ export function ModalEndpointsRest({
         return;
       }
 
-      if (urlLimpa !== '') {
+      if (vWh.dados) {
         if (webhookPrincipal) {
           const rWh = await editarWebhookApiRestAcao(empresaId, webhookPrincipal.id, {
             credencial_id: credencial.id,
-            url: urlLimpa,
-            eventos: eventosWebhook,
+            url: vWh.dados.url,
+            eventos: vWh.dados.eventos,
             ativo: webhookPrincipal.ativo,
           });
           if (!rWh.ok) {
@@ -130,8 +132,8 @@ export function ModalEndpointsRest({
         } else {
           const rWh = await criarWebhookApiRestAcao(empresaId, {
             credencial_id: credencial.id,
-            url: urlLimpa,
-            eventos: eventosWebhook,
+            url: vWh.dados.url,
+            eventos: vWh.dados.eventos,
             ativo: true,
           });
           if (!rWh.ok) {
@@ -293,6 +295,16 @@ export function ModalEndpointsRest({
               onClick={testarWebhook}
             >
               Testar webhook
+            </button>
+          )}
+          {aoCopiarChave && !somenteLeitura && (
+            <button
+              type="button"
+              className="mx-botao-secundario"
+              disabled={pendente}
+              onClick={aoCopiarChave}
+            >
+              Copiar chave
             </button>
           )}
           <button type="button" className="mx-botao-secundario" onClick={aoFechar}>
