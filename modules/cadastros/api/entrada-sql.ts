@@ -6,10 +6,11 @@
  * O `tenant_id` vem sempre da transação (`plataforma.tenant_atual()`, RLS). Nunca guarda nem devolve o dado dos registros
  * depois do estado final: o `corpo` é zerado e os erros levam só índice, `external_id`, campo e código (LGPD).
  */
-import { timingSafeEqual } from 'node:crypto';
 import { erros, type Transacao } from '@macuxierp/platform-sdk';
 import type { CorpoLote, CursorHub, ModoLote, SessaoLote } from '@macuxierp/platform-sdk/hub-v1';
 import { cursorDaLinha, type AvisoGuardado, type ErroGuardado, type estadoFinalDoLote, type LoteGuardado } from '../domain';
+import { TABELA_ENTIDADE_INATIVACAO, hashesIguais, type FormaGuardada } from './entrada-apoio';
+export type { FormaGuardada };
 
 export interface LoteCriado {
   id: string;
@@ -99,7 +100,7 @@ export interface RepositorioEntrada {
   aguardarConfirmacao?(id: string, r: AguardandoConfirmacaoGravado, agora: Date): Promise<void>;
   concluirConfirmacao?(id: string, r: { estado: ReturnType<typeof estadoFinalDoLote>; cursor: CursorHub | null; inativacao_resumo: Readonly<Record<string, unknown>>; inativadas: number }, agora: Date): Promise<void>;
   falhar(id: string, codigo: string, agora: Date): Promise<void>;
-  avancarCursor(conectorId: string, entidade: string, cursor: CursorHub, loteId: string): Promise<void>;
+  avancarCursor(conectorId: string, entidade: string, cursor: CursorHub, loteId: string, agora?: Date): Promise<void>;
   vistosDaSessao?(conectorId: string, entidade: string, sessaoId: string): Promise<Set<string>>;
   ativosDaEntidade?(entidade: string): Promise<{ id: string; external_id: string | null }[]>;
   inativarCandidatosEntidade?(entidade: string, ids: readonly string[]): Promise<string[]>;
@@ -116,38 +117,12 @@ export interface RepositorioEntrada {
   expurgarCorpos(corte: Date, codigo: string, agora: Date): Promise<number>;
 }
 
-/** Forma de pagamento da `cadastros.entrada_forma`; `tpag` nulo = o ERP ainda não sabe o tPag dela. */
-export interface FormaGuardada {
-  codigo: string;
-  nome: string;
-  tpag: string | null;
-}
-
 /** A forma como o worker a grava: a guardada mais o conector que a enviou, o `external_id` do Hub e o `ativo`. */
 export type FormaParaGravar = FormaGuardada & { conector_id: string; external_id: string; ativo: boolean };
 
 type Linha = Record<string, unknown>;
 
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-
-const TABELA_ENTIDADE_INATIVACAO: Readonly<Record<string, { tabela: string; ondeAtivo: string; temAtivo: boolean }>> = {
-  filial: { tabela: 'cadastros.filial', ondeAtivo: 'deleted_at IS NULL AND padrao = false', temAtivo: false },
-  vendedor: { tabela: 'cadastros.vendedor', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  catalogo_no: { tabela: 'cadastros.catalogo_no', ondeAtivo: 'deleted_at IS NULL AND ativo = true', temAtivo: true },
-  forma_pagamento: { tabela: 'cadastros.entrada_forma', ondeAtivo: 'deleted_at IS NULL AND ativo = true', temAtivo: true },
-  prazo_pagamento: { tabela: 'cadastros.condicao_pagamento', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  produto: { tabela: 'cadastros.produto', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  produto_unidade: { tabela: 'cadastros.produto_unidade', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  preco: { tabela: 'cadastros.tabela_preco_item', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  estoque: { tabela: 'cadastros.estoque_saldo', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  cliente: { tabela: 'cadastros.cliente', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-  cliente_endereco: { tabela: 'cadastros.cliente_endereco', ondeAtivo: 'deleted_at IS NULL', temAtivo: false },
-};
-
-function hashesIguais(esperadoHex: string, recebidoHex: string): boolean {
-  if (esperadoHex.length !== 64 || recebidoHex.length !== 64) return false;
-  return timingSafeEqual(Buffer.from(esperadoHex, 'hex'), Buffer.from(recebidoHex, 'hex'));
-}
 
 const SELECT_LOTE = `
   id, entidade, modo, estado, contagens, erros, erro_codigo,

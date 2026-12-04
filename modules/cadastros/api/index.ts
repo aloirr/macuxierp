@@ -46,11 +46,3 @@ export { criarPluginPlataformaCadastrosZerar } from './zeragem';
 export type { DependenciasZeragemPlataforma, EstadoEntidadeIntegracao, EstadoIntegracaoPlataforma, RefsUso, UsoDaTabela, UsosCadastroPlataforma, UsuariosFiliaisPlataforma } from './zeragem-portas';
 export { criarConsumidorCnpjEmpresa, type DependenciasConsumidorCnpjEmpresa } from './consumidor-cnpj-empresa';
 export { criarRotasApiRest, rotasApiRest, type DependenciasRotasApiRest } from './api-rest-rotas';
-export {
-  apiRestCadastrosSql,
-  type FiltrosListaRest,
-  type ItemRestBase,
-  type RecursoCadastroRest,
-  type RepositorioApiRestCadastros,
-  type ResultadoInativacaoLogica,
-} from './api-rest-sql';

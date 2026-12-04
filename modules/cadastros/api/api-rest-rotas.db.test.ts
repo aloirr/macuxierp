@@ -132,7 +132,6 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
        VALUES ($1, 'conector-b', decode($2, 'hex'), 'bbbb2222') RETURNING id`,
       [B, 'bb'.repeat(32)],
     ))[0]!.id as string;
-    await admin('GRANT SELECT, INSERT, UPDATE ON cadastros.vendedor TO macuxierp_worker');
     // Permite que `macuxierp_app` grave `cadastros.entrada_forma` nos testes de /v1/formas-pagamento (mesmo esquema de 0074)
     await admin('GRANT SELECT, INSERT, UPDATE ON cadastros.entrada_forma TO macuxierp_app');
   }, 120_000);
@@ -537,5 +536,128 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(sinal.resposta.status).toBe(200);
     const linhaSinal = (await admin("SELECT ip_origem::text AS ip, versao_conector FROM cadastros.entrada_sinal WHERE tenant_id = $1 AND conector_id = 'conector-a'", [A]))[0];
     expect(linhaSinal).toEqual({ ip: '198.51.100.0/24', versao_conector: '1.6.0' });
+  }, 90_000);
+
+  it('revisão r1 em PG real: PUT/PATCH por UUID sem external_id (#2), contatos idempotentes (#3), conflito de estoque (#4), proteção BKO + outbox na carga completa (#5) e filtro tp.deleted_at em preços (#7)', async () => {
+    const filMatriz = (await chamar(A, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).resposta.corpo as Record<string, unknown>;
+
+    // 🔴 #2: cria vendedor manual no BKO (external_id IS NULL), edita por UUID mantendo NULL, vincula external_id e bloqueia troca com 409
+    const vendManual = await app.comTenant(A, (tx) =>
+      repositoriosSql(tx).vendedores.inserir({
+        codigo: 'BKO-99',
+        nome: 'Vendedor Manual BKO',
+        filial_id: String(filMatriz.id),
+        usuario_id: null,
+        external_id: null,
+      }),
+    );
+    const patchManual = await chamar(A, 'PATCH', '/vendedores/:id', {
+      params: { id: vendManual.id },
+      corpo: { nome: 'Vendedor Manual Editado' },
+    });
+    expect(patchManual.resposta.status).toBe(200);
+    expect(patchManual.resposta.corpo).toMatchObject({ id: vendManual.id, nome: 'Vendedor Manual Editado', external_id: null });
+
+    const countAntes = Number((await admin('SELECT count(*)::int AS n FROM cadastros.vendedor WHERE tenant_id = $1', [A]))[0]!.n);
+    const putVincular = await chamar(A, 'PUT', '/vendedores/:id', {
+      params: { id: vendManual.id },
+      corpo: { nome: 'Vendedor Manual Vinculado', external_id: 'VEND-BKO-VINC', ativo: true },
+    });
+    expect(putVincular.resposta.status).toBe(200);
+    expect(putVincular.resposta.corpo).toMatchObject({ id: vendManual.id, external_id: 'VEND-BKO-VINC' });
+    const countDepois = Number((await admin('SELECT count(*)::int AS n FROM cadastros.vendedor WHERE tenant_id = $1', [A]))[0]!.n);
+    expect(countDepois).toBe(countAntes);
+
+    await expect(
+      chamar(A, 'PATCH', '/vendedores/:id', {
+        params: { id: vendManual.id },
+        corpo: { external_id: 'VEND-OUTRO' },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    // 🔴 #3: PUT repetido em /v1/clientes/ext:CLI-01 mantém exatamente 1 contato (idempotente) e PATCH substitui sem duplicar
+    const payloadCli = {
+      razao_social: 'Autopeças Rio Negro Ltda',
+      nome_fantasia: 'Rio Negro Peças',
+      documento: '19131243000197',
+      filial_external_id: 'FIL-MATRIZ',
+      vendedor_external_id: 'VEND-01',
+      limite_credito_cents: 500000,
+      prazo_medio_max_dias: 45,
+      endereco: { logradouro: 'Av. Constantino Nery', numero: '500', bairro: 'Flores', cidade: 'Manaus', uf: 'AM', cep: '69058795' },
+      contatos: [{ nome: 'João Comprador', email: 'compras@rionegro.invalid', telefone: '92999990000', papel: 'compras' }],
+      ativo: true,
+    };
+    const putCli1 = await chamar(A, 'PUT', '/clientes/:id', { params: { id: 'ext:CLI-01' }, corpo: payloadCli });
+    const putCli2 = await chamar(A, 'PUT', '/clientes/:id', { params: { id: 'ext:CLI-01' }, corpo: payloadCli });
+    expect((putCli1.resposta.corpo as { contatos: unknown[] }).contatos).toHaveLength(1);
+    expect((putCli2.resposta.corpo as { contatos: unknown[] }).contatos).toHaveLength(1);
+
+    const patchCliCont = await chamar(A, 'PATCH', '/clientes/:id', {
+      params: { id: 'ext:CLI-01' },
+      corpo: { contatos: [{ nome: 'Ana Financeiro', email: 'ana@rionegro.invalid', telefone: null, papel: 'financeiro' }] },
+    });
+    expect((patchCliCont.resposta.corpo as { contatos: { nome: string }[] }).contatos).toEqual([
+      expect.objectContaining({ nome: 'Ana Financeiro' }),
+    ]);
+
+    // 🔴 #4: POST /v1/estoque com outro external_id para o mesmo (FIL-MATRIZ, PROD-01) → 409 CONFLITO preservando EST-01
+    await expect(
+      chamar(A, 'POST', '/estoque', {
+        corpo: { external_id: 'EST-CONFLITO', filial_external_id: 'FIL-MATRIZ', produto_external_id: 'PROD-01', saldo: 99, ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+    expect((await chamar(A, 'GET', '/estoque/:id', { params: { id: 'ext:EST-01' } })).resposta.corpo).toMatchObject({ external_id: 'EST-01' });
+
+    // 🟡 #5: vendedor manual (external_id IS NULL) fica protegido em carga completa e evento de inativação sai na outbox
+    const vendManualProtegido = await app.comTenant(A, (tx) =>
+      repositoriosSql(tx).vendedores.inserir({
+        codigo: 'BKO-PROT',
+        nome: 'Manual Protegido',
+        filial_id: String(filMatriz.id),
+        usuario_id: null,
+        external_id: null,
+      }),
+    );
+    const evAntes = Number((await admin("SELECT count(*)::int AS n FROM plataforma.evento WHERE tenant_id = $1 AND nome = 'cadastros.vendedor.alterado@1' AND agregado_id = $2", [A, vendManual.id]))[0]!.n);
+    const executor = criarExecutorEntradaLote({ repositorios: repositoriosSql, entrada: entradaSql, outbox, auditoria, fila });
+    const agoraIso = new Date().toISOString();
+    // Mantém VEND-01 e inativa VEND-BKO-VINC (1 de 2 = 50% > 30%? Para cair <= 30%, vamos manter VEND-01 e testar após confirmar)
+    const envio = await chamar(A, 'POST', '/vendedores/lotes', {
+      cabecalhos: { 'idempotency-key': 'chave-pg-protege-bko-01' },
+      corpo: {
+        versao_contrato: 'v1',
+        modo: 'completo',
+        enviado_em: agoraIso,
+        sessao: { id: randomUUID(), parte: 1, ultimo: true },
+        registros: [{ external_id: 'VEND-01', alterado_em: agoraIso, ativo: true, nome: 'Carlos Silva Reativado' }],
+      },
+    });
+    const loteId = LoteAceitoRest.parse(envio.resposta.corpo).lote_id;
+    const TOKEN = 'tok-bko-protegido';
+    const execComToken = criarExecutorEntradaLote({ repositorios: repositoriosSql, entrada: entradaSql, outbox, auditoria, fila, gerarTokenConfirmacao: () => TOKEN });
+    await worker.comTenant(A, (tx) => execComToken.executar({ id: 'tr-bko-pg-1', tipo: TRABALHO_ENTRADA_LOTE, tenant_id: A, payload: { lote_id: loteId }, tentativas: 0 }, tx));
+    await chamar(A, 'POST', '/lotes/:id/confirmar-inativacao', {
+      params: { id: loteId },
+      cabecalhos: { [CABECALHOS_API_REST.confirmarInativacao]: TOKEN },
+    });
+    await worker.comTenant(A, (tx) => executor.executar({ id: 'tr-bko-pg-2', tipo: TRABALHO_ENTRADA_LOTE, tenant_id: A, payload: { lote_id: loteId }, tentativas: 0 }, tx));
+
+    // Manual protegido segue ativo (`deleted_at IS NULL`) e evento da inativação de `vendManual` (VEND-BKO-VINC) foi publicado
+    expect((await chamar(A, 'GET', '/vendedores/:id', { params: { id: vendManualProtegido.id } })).resposta.corpo).toMatchObject({ ativo: true, deleted_at: null });
+    const evDepois = Number((await admin("SELECT count(*)::int AS n FROM plataforma.evento WHERE tenant_id = $1 AND nome = 'cadastros.vendedor.alterado@1' AND agregado_id = $2", [A, vendManual.id]))[0]!.n);
+    expect(evDepois).toBeGreaterThan(evAntes);
+
+    // 🟡 #7: inativar tabela_preco oculta itens dela quando GET /v1/precos?incluir_inativos=false e os exibe com incluir_inativos=true
+    const prc = (await chamar(A, 'GET', '/precos/:id', { params: { id: 'ext:PRC-01' } })).resposta.corpo as Record<string, unknown>;
+    await admin('UPDATE cadastros.tabela_preco SET deleted_at = now() WHERE id = $1', [prc.tabela_preco_id]);
+    const precosAtivos = RespostaListaDelta.parse(
+      (await chamar(A, 'GET', '/precos', { consulta: { incluir_inativos: false } })).resposta.corpo,
+    );
+    expect(precosAtivos.itens.map((x) => x.external_id)).not.toContain('PRC-01');
+    const precosComInativos = RespostaListaDelta.parse(
+      (await chamar(A, 'GET', '/precos', { consulta: { incluir_inativos: true } })).resposta.corpo,
+    );
+    expect(precosComInativos.itens.find((x) => x.external_id === 'PRC-01')).toMatchObject({ ativo: false });
   }, 90_000);
 });

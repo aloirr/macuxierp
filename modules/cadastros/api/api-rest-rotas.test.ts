@@ -50,10 +50,69 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
   readonly inativacoes: { recurso: RecursoCadastroRest; id: string }[] = [];
   private seq = 0;
 
+  constructor(private readonly repos?: ReturnType<typeof repositoriosEmMemoria>) {}
+
   semear(recurso: RecursoCadastroRest, item: ItemRestBase): void {
     const lista = this.itens.get(recurso) ?? [];
     lista.push(item);
     this.itens.set(recurso, lista);
+  }
+
+  private async sincronizarDoRepo(recurso: RecursoCadastroRest, ident: IdentificadorRest): Promise<ItemRestBase | null> {
+    if (!this.repos) return null;
+    if (recurso === 'vendedores') {
+      const v = ident.tipo === 'uuid'
+        ? await this.repos.vendedores.obter(ident.id)
+        : await this.repos.vendedores.porExternalId(ident.externalId);
+      if (!v) return null;
+      const fil = await this.repos.filiais.obter(v.filial_id);
+      return {
+        id: v.id,
+        external_id: v.external_id ?? null,
+        ativo: !v.inativo,
+        codigo: v.codigo,
+        nome: v.nome,
+        filial_id: v.filial_id,
+        filial_external_id: fil?.external_id ?? null,
+        updated_at: AGORA.toISOString(),
+        deleted_at: v.inativo ? AGORA.toISOString() : null,
+      };
+    }
+    if (recurso === 'clientes') {
+      const c = ident.tipo === 'uuid'
+        ? await this.repos.clientes.obter(ident.id)
+        : await this.repos.clientes.porExternalId(ident.externalId);
+      if (!c) return null;
+      const fil = await this.repos.filiais.obter(c.filial_id);
+      const contatos = await this.repos.clientes.contatos.listar(c.id);
+      const principal = c.enderecos.find((e) => e.tipo === 'principal') ?? c.enderecos[0] ?? null;
+      return {
+        id: c.id,
+        external_id: c.external_id ?? null,
+        ativo: !c.inativo,
+        razao_social: c.razao_social,
+        nome_fantasia: c.nome_fantasia,
+        documento: c.documento,
+        inscricao_estadual: c.ie,
+        filial_id: c.filial_id,
+        filial_external_id: fil?.external_id ?? null,
+        limite_credito_cents: c.limite_credito_centavos ?? 0,
+        endereco: principal
+          ? {
+              logradouro: principal.logradouro,
+              numero: principal.numero,
+              bairro: principal.bairro,
+              cidade: 'Manaus',
+              uf: principal.uf,
+              cep: principal.cep,
+            }
+          : null,
+        contatos,
+        updated_at: AGORA.toISOString(),
+        deleted_at: c.inativo ? AGORA.toISOString() : null,
+      };
+    }
+    return null;
   }
 
   async listarDelta(recurso: RecursoCadastroRest, query: FiltrosListaRest): Promise<ItemRestBase[]> {
@@ -67,11 +126,13 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
   }
 
   async obterPorIdentificador(recurso: RecursoCadastroRest, ident: IdentificadorRest): Promise<ItemRestBase | null> {
+    const doRepo = await this.sincronizarDoRepo(recurso, ident);
+    if (doRepo) return doRepo;
     const lista = recurso === 'formas-pagamento' ? [...this.formas.values(), ...(this.itens.get(recurso) ?? [])] : (this.itens.get(recurso) ?? []);
     return lista.find((x) => (ident.tipo === 'uuid' ? x.id === ident.id : x.external_id === ident.externalId)) ?? null;
   }
 
-  async inativarLogico(recurso: RecursoCadastroRest, id: string) {
+  async inativarLogico(recurso: RecursoCadastroRest, id: string, agora = AGORA) {
     const lista = this.itens.get(recurso) ?? [];
     const idx = lista.findIndex((x) => x.id === id);
     if (idx < 0) return null;
@@ -79,7 +140,7 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
     if (atual.deleted_at !== null) {
       return { id: atual.id, external_id: atual.external_id, deleted_at: atual.deleted_at, jaInativado: true };
     }
-    const deletedAt = AGORA.toISOString();
+    const deletedAt = agora.toISOString();
     lista[idx] = { ...atual, ativo: false, deleted_at: deletedAt, updated_at: deletedAt };
     this.inativacoes.push({ recurso, id });
     return { id: atual.id, external_id: atual.external_id, deleted_at: deletedAt, jaInativado: false };
@@ -94,19 +155,44 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
     return lista.find((u) => (ident.tipo === 'uuid' ? u.id === ident.id : u.external_id === ident.externalId)) ?? null;
   }
 
-  async inativarUnidadeProduto(produtoId: string, unidadeId: string) {
+  async inativarUnidadeProduto(produtoId: string, unidadeId: string, agora = AGORA) {
     const lista = this.unidades.get(produtoId) ?? [];
     const idx = lista.findIndex((u) => u.id === unidadeId);
     if (idx < 0) return null;
     const u = lista[idx]!;
     if (u.deleted_at !== null) return { id: u.id, external_id: u.external_id, deleted_at: u.deleted_at, jaInativado: true };
-    const deletedAt = AGORA.toISOString();
+    const deletedAt = agora.toISOString();
     lista[idx] = { ...u, ativo: false, deleted_at: deletedAt };
     return { id: u.id, external_id: u.external_id, deleted_at: deletedAt, jaInativado: false };
   }
 
-  async atualizarExternalIdEstoque(): Promise<string | null> {
-    return null;
+  async obterEstoquePorChave(filialId: string, produtoId: string): Promise<ItemRestBase | null> {
+    const lista = this.itens.get('estoque') ?? [];
+    return lista.find((x) => x.filial_id === filialId && x.produto_id === produtoId) ?? null;
+  }
+
+  async atualizarExternalIdEstoque(filialId: string, produtoId: string, externalId: string | null): Promise<string | null> {
+    const lista = this.itens.get('estoque') ?? [];
+    const idx = lista.findIndex((x) => x.filial_id === filialId && x.produto_id === produtoId);
+    if (idx < 0) return null;
+    const atual = lista[idx]!;
+    if (externalId !== null && atual.external_id !== null && atual.external_id !== externalId) return null;
+    lista[idx] = { ...atual, external_id: externalId ?? atual.external_id, deleted_at: null, ativo: true };
+    return atual.id;
+  }
+
+  async atualizarPrecoPorUuid(id: string, dados: Parameters<RepositorioApiRestCadastros['atualizarPrecoPorUuid']>[1]): Promise<void> {
+    const lista = this.itens.get('precos') ?? [];
+    const idx = lista.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const atual = lista[idx]!;
+    lista[idx] = {
+      ...atual,
+      ...(dados.preco_centavos !== undefined ? { preco_cents: dados.preco_centavos } : {}),
+      ...(dados.desconto_maximo_bp !== undefined ? { desconto_maximo_bp: dados.desconto_maximo_bp } : {}),
+      ...(dados.external_id !== undefined ? { external_id: dados.external_id } : {}),
+      ...(dados.ativo !== undefined ? { ativo: dados.ativo, deleted_at: dados.ativo ? null : AGORA.toISOString() } : {}),
+    };
   }
 
   async reativarCatalogoNo(): Promise<void> {}
@@ -134,8 +220,8 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
 
 function criarAmbiente() {
   const repos = repositoriosEmMemoria();
-  const entrada = new EntradaMemoria();
-  const apiRest = new ApiRestCadastrosMemoria();
+  const entrada = new EntradaMemoria(() => AGORA);
+  const apiRest = new ApiRestCadastrosMemoria(repos);
   const outbox = new OutboxMemoria();
   const auditoria = new AuditoriaMemoria();
   const fila = new FilaDeTrabalhosMemoria();
@@ -511,5 +597,224 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
         },
       ),
     ).rejects.toMatchObject({ status: 422, codigo: 'CARGA_COMPLETA_NAO_SUPORTADA' });
+  });
+
+  it('🔴 #2: PUT/PATCH por UUID com external_id NULL atualiza sem duplicar nem colidir com RD-0317, permite vincular external_id único e bloqueia troca de external_id já definido com 409', async () => {
+    const env = criarAmbiente();
+    const fil = await env.repos.filiais.inserir({
+      cnpj: '12345678000195', razao_social: 'Matriz', nome_fantasia: null, ie: null, crt: '3', regime_pis_cofins: 'nao_cumulativo',
+      padrao: true, emissora: false, external_id: 'FIL-1',
+      endereco: { logradouro: 'Rua A', numero: '1', complemento: null, bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69000000' },
+    });
+    // Vendedor criado manualmente no BKO (external_id = null) e outro já integrado
+    const vendBko = await env.repos.vendedores.inserir({ codigo: '10', nome: 'Manual BKO', filial_id: fil.id, usuario_id: null, external_id: null });
+    const vendOutro = await env.repos.vendedores.inserir({ codigo: '20', nome: 'Outro', filial_id: fil.id, usuario_id: null, external_id: 'V-EXISTENTE' });
+
+    // PATCH por UUID sem external_id atualiza o próprio registro mantendo external_id = null (sem fabricar external_id = id nem colidir com RD-0317)
+    const rPatch = await env.chamar('PATCH', '/vendedores/:id', {
+      params: { id: vendBko.id },
+      corpo: { nome: 'Manual BKO Editado' },
+    });
+    expect(rPatch.resposta.status).toBe(200);
+    expect(rPatch.resposta.corpo).toMatchObject({ id: vendBko.id, nome: 'Manual BKO Editado', external_id: null });
+    expect((await env.repos.vendedores.listar({ limite: 20, inativos: true })).itens).toHaveLength(2);
+
+    // PUT por UUID com external_id igual ao UUID de um registro existente da tabela → RD-0317 (422 RN-CORE-05)
+    await expect(
+      env.chamar('PUT', '/vendedores/:id', {
+        params: { id: vendBko.id },
+        corpo: { nome: 'Colisao UUID', external_id: vendBko.id, ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-05' });
+
+    // PUT por UUID tentando usar external_id já pertencente a outro vendedor → 409 CONFLITO
+    await expect(
+      env.chamar('PUT', '/vendedores/:id', {
+        params: { id: vendBko.id },
+        corpo: { nome: 'Colisao Outro', external_id: vendOutro.external_id, ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    // PUT por UUID vinculando external_id novo e único atualiza o mesmo registro sem duplicar
+    const rPutVincular = await env.chamar('PUT', '/vendedores/:id', {
+      params: { id: vendBko.id },
+      corpo: { nome: 'Manual Agora Vinculado', external_id: 'V-VINCULADO', ativo: true },
+    });
+    expect(rPutVincular.resposta.status).toBe(200);
+    expect(rPutVincular.resposta.corpo).toMatchObject({ id: vendBko.id, nome: 'Manual Agora Vinculado', external_id: 'V-VINCULADO' });
+    expect((await env.repos.vendedores.listar({ limite: 20, inativos: true })).itens).toHaveLength(2);
+
+    // Após external_id vinculado, tentar trocar ou limpar via PUT ou PATCH por UUID → 409 CONFLITO
+    await expect(
+      env.chamar('PATCH', '/vendedores/:id', {
+        params: { id: vendBko.id },
+        corpo: { external_id: 'V-TROCA', nome: 'Troca' },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+    await expect(
+      env.chamar('PUT', '/vendedores/:id', {
+        params: { id: vendBko.id },
+        corpo: { external_id: null, nome: 'Limpar', ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+  });
+
+  it('🔴 #3: PUT e PATCH /v1/clientes/:id sincronizam contatos[] de forma idempotente sem duplicar', async () => {
+    const env = criarAmbiente();
+    env.repos.oficiais.municipiosPorUf.set('AM', [{ ibge: '1302603', nome: 'Manaus' }]);
+    env.repos.oficiais.municipios.set('1302603', 'Manaus');
+    await env.repos.filiais.inserir({
+      cnpj: '12345678000195', razao_social: 'Matriz', nome_fantasia: null, ie: null, crt: '3', regime_pis_cofins: 'nao_cumulativo',
+      padrao: true, emissora: false, external_id: 'FIL-1',
+      endereco: { logradouro: 'Rua A', numero: '1', complemento: null, bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69000000' },
+    });
+
+    const corpoCliente = {
+      razao_social: 'Autopeças Norte Ltda',
+      documento: '19131243000197',
+      filial_external_id: 'FIL-1',
+      limite_credito_cents: 100000,
+      endereco: { logradouro: 'Av. Brasil', numero: '10', bairro: 'Centro', cidade: 'Manaus', uf: 'AM', cep: '69000000' },
+      contatos: [{ nome: 'João Comprador', email: 'joao@norte.invalid', telefone: '92999990000', papel: 'compras' }],
+      ativo: true,
+    };
+
+    const r1 = await env.chamar('PUT', '/clientes/:id', { params: { id: 'ext:CLI-CONT' }, corpo: corpoCliente });
+    expect(r1.resposta.status).toBe(201);
+    const cli1 = r1.resposta.corpo as { id: string; contatos: { id: string; nome: string }[] };
+    expect(cli1.contatos).toHaveLength(1);
+    const contatoIdInicial = cli1.contatos[0]!.id;
+
+    // Repetir o mesmo PUT não duplica e preserva o contato existente (100% idempotente)
+    const r2 = await env.chamar('PUT', '/clientes/:id', { params: { id: 'ext:CLI-CONT' }, corpo: corpoCliente });
+    expect(r2.resposta.status).toBe(200);
+    const cli2 = r2.resposta.corpo as { contatos: { id: string; nome: string }[] };
+    expect(cli2.contatos).toHaveLength(1);
+    expect(cli2.contatos[0]!.id).toBe(contatoIdInicial);
+
+    // PATCH trocando contatos[] substitui o anterior pelo novo sem acumular
+    const r3 = await env.chamar('PATCH', '/clientes/:id', {
+      params: { id: 'ext:CLI-CONT' },
+      corpo: { contatos: [{ nome: 'Maria Financeiro', email: 'maria@norte.invalid', telefone: null, papel: 'financeiro' }] },
+    });
+    expect(r3.resposta.status).toBe(200);
+    const cli3 = r3.resposta.corpo as { contatos: { nome: string }[] };
+    expect(cli3.contatos).toEqual([expect.objectContaining({ nome: 'Maria Financeiro' })]);
+
+    // PATCH com contatos: [] remove todos os contatos ativos
+    const r4 = await env.chamar('PATCH', '/clientes/:id', { params: { id: 'ext:CLI-CONT' }, corpo: { contatos: [] } });
+    expect(r4.resposta.status).toBe(200);
+    expect((r4.resposta.corpo as { contatos: unknown[] }).contatos).toHaveLength(0);
+  });
+
+  it('🔴 #4: POST /v1/estoque e PUT /v1/estoque/ext:... rejeitam com 409 CONFLITO quando (filial_id, produto_id) já existe com outro external_id', async () => {
+    const env = criarAmbiente();
+    const fil = await env.repos.filiais.inserir({
+      cnpj: '12345678000195', razao_social: 'Matriz', nome_fantasia: null, ie: null, crt: '3', regime_pis_cofins: 'nao_cumulativo',
+      padrao: true, emissora: false, external_id: 'FIL-1',
+      endereco: { logradouro: 'Rua A', numero: '1', complemento: null, bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69000000' },
+    });
+    const prod = await env.repos.produtos.inserir({
+      codigo: 'SKU-1', descricao: 'Filtro', unidade_comercial: 'UN', unidade_tributavel: 'UN', fator_tributavel: 10_000,
+      ncm: '22021000', cest: null, ean: null, marca: null, custo_centavos: null, catalogo_no_id: null, external_id: 'PROD-1',
+    });
+    env.apiRest.semear('estoque', {
+      id: randomUUID(),
+      external_id: 'EST-01',
+      ativo: true,
+      filial_id: fil.id,
+      filial_external_id: 'FIL-1',
+      produto_id: prod.id,
+      produto_external_id: 'PROD-1',
+      saldo: 15,
+      quantidade: 150_000,
+      updated_at: AGORA.toISOString(),
+      deleted_at: null,
+    });
+
+    await expect(
+      env.chamar('POST', '/estoque', {
+        corpo: { external_id: 'EST-02', filial_external_id: 'FIL-1', produto_external_id: 'PROD-1', saldo: 30, ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    await expect(
+      env.chamar('PUT', '/estoque/:id', {
+        params: { id: 'ext:EST-02' },
+        corpo: { filial_external_id: 'FIL-1', produto_external_id: 'PROD-1', saldo: 30, ativo: true },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
+
+    // Confirma que EST-01 foi preservado intacto
+    const preservado = await env.apiRest.obterEstoquePorChave(fil.id, prod.id);
+    expect(preservado?.external_id).toBe('EST-01');
+  });
+
+  it('🟡 #5 e RD-3: carga completa protege external_id IS NULL, publica eventos na outbox ao inativar e POST /lotes usa erroIdempotencia', async () => {
+    const env = criarAmbiente();
+    const fil = await env.repos.filiais.inserir({
+      cnpj: '12345678000195', razao_social: 'Matriz', nome_fantasia: null, ie: null, crt: '3', regime_pis_cofins: 'nao_cumulativo',
+      padrao: true, emissora: false, external_id: 'FIL-1',
+      endereco: { logradouro: 'Rua A', numero: '1', complemento: null, bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69000000' },
+    });
+    const vManual = await env.repos.vendedores.inserir({ codigo: 'M1', nome: 'Manual BKO', filial_id: fil.id, usuario_id: null, external_id: null });
+    const v1 = await env.repos.vendedores.inserir({ codigo: '1', nome: 'V1', filial_id: fil.id, usuario_id: null, external_id: 'V1' });
+    const v2 = await env.repos.vendedores.inserir({ codigo: '2', nome: 'V2', filial_id: fil.id, usuario_id: null, external_id: 'V2' });
+    const v3 = await env.repos.vendedores.inserir({ codigo: '3', nome: 'V3', filial_id: fil.id, usuario_id: null, external_id: 'V3' });
+    const v4 = await env.repos.vendedores.inserir({ codigo: '4', nome: 'V4', filial_id: fil.id, usuario_id: null, external_id: 'V4' });
+
+    // 4 integrados + 1 manual (external_id: null). Enviamos V1, V2, V3 → 1 candidato (V4 = 25% <= 30%), manual preservado!
+    env.entrada.ativos.set('vendedor', [
+      { id: vManual.id, external_id: null },
+      { id: v1.id, external_id: 'V1' },
+      { id: v2.id, external_id: 'V2' },
+      { id: v3.id, external_id: 'V3' },
+      { id: v4.id, external_id: 'V4' },
+    ]);
+
+    const sessaoId = randomUUID();
+    const enviado = await env.chamar('POST', '/vendedores/lotes', {
+      cabecalhos: { 'idempotency-key': 'chave-bko-evento-01' },
+      corpo: {
+        versao_contrato: 'v1',
+        modo: 'completo',
+        enviado_em: AGORA.toISOString(),
+        sessao: { id: sessaoId, parte: 1, ultimo: true },
+        registros: [
+          { external_id: 'V1', alterado_em: AGORA.toISOString(), ativo: true, nome: 'V1' },
+          { external_id: 'V2', alterado_em: AGORA.toISOString(), ativo: true, nome: 'V2' },
+          { external_id: 'V3', alterado_em: AGORA.toISOString(), ativo: true, nome: 'V3' },
+        ],
+      },
+    });
+    const loteId = LoteAceitoRest.parse(enviado.resposta.corpo).lote_id;
+
+    // RD-3: mesma Idempotency-Key com corpo diferente usa erroIdempotencia('outroPedido')
+    await expect(
+      env.chamar('POST', '/vendedores/lotes', {
+        cabecalhos: { 'idempotency-key': 'chave-bko-evento-01' },
+        corpo: {
+          versao_contrato: 'v1',
+          modo: 'delta',
+          enviado_em: AGORA.toISOString(),
+          registros: [{ external_id: 'V-OUTRO', alterado_em: AGORA.toISOString(), ativo: true, nome: 'Outro' }],
+        },
+      }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO', message: expect.stringContaining('Idempotency-Key') });
+
+    const executor = criarExecutorEntradaLote({
+      repositorios: () => env.repos,
+      entrada: () => env.entrada,
+      outbox: env.outbox,
+      auditoria: env.auditoria,
+      fila: env.fila,
+      agora: () => AGORA,
+    });
+    await executor.executar({ id: 'tr-bko-1', tipo: TRABALHO_ENTRADA_LOTE, tenant_id: TENANT_ID, payload: { lote_id: loteId }, tentativas: 0 }, TX_FAKE);
+
+    // Apenas V4 foi inativado; vManual (external_id: null) ficou protegido!
+    expect(env.entrada.inativados).toEqual([{ entidade: 'vendedor', ids: [v4.id] }]);
+    expect(env.outbox.eventos.some((e) => e.nome === 'cadastros.vendedor.alterado@1' && e.agregado_id === v4.id)).toBe(true);
+    expect(env.outbox.eventos.some((e) => e.agregado_id === vManual.id)).toBe(false);
   });
 });

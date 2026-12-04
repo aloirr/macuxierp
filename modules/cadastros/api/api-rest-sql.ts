@@ -7,12 +7,14 @@
  * Aproveita diretamente os índices `*_delta_idx ON cadastros.<tabela> (tenant_id, updated_at, id)` da migração `0122`.
  */
 import {
+  METADADOS_RECURSOS_REST,
   decodificarCursorDelta,
   type IdentificadorRest,
   type QueryListaDelta,
   type RECURSOS_CADASTROS_REST,
   type Transacao,
 } from '@macuxierp/platform-sdk';
+import { TABELA_ENTIDADE_INATIVACAO } from './entrada-apoio';
 
 export type RecursoCadastroRest = (typeof RECURSOS_CADASTROS_REST)[number];
 
@@ -40,14 +42,23 @@ export interface ResultadoInativacaoLogica {
   readonly jaInativado: boolean;
 }
 
+export interface AtualizacaoPrecoPorUuid {
+  readonly preco_centavos?: number;
+  readonly desconto_maximo_bp?: number;
+  readonly external_id?: string;
+  readonly ativo?: boolean;
+}
+
 export interface RepositorioApiRestCadastros {
   listarDelta(recurso: RecursoCadastroRest, query: FiltrosListaRest): Promise<ItemRestBase[]>;
   obterPorIdentificador(recurso: RecursoCadastroRest, ident: IdentificadorRest): Promise<ItemRestBase | null>;
-  inativarLogico(recurso: RecursoCadastroRest, id: string): Promise<ResultadoInativacaoLogica | null>;
+  inativarLogico(recurso: RecursoCadastroRest, id: string, agora?: Date): Promise<ResultadoInativacaoLogica | null>;
   listarUnidadesProduto(produtoId: string, incluirInativos?: boolean): Promise<ItemRestBase[]>;
   obterUnidadeProduto(produtoId: string, ident: IdentificadorRest): Promise<ItemRestBase | null>;
-  inativarUnidadeProduto(produtoId: string, unidadeId: string): Promise<ResultadoInativacaoLogica | null>;
+  inativarUnidadeProduto(produtoId: string, unidadeId: string, agora?: Date): Promise<ResultadoInativacaoLogica | null>;
+  obterEstoquePorChave(filialId: string, produtoId: string): Promise<ItemRestBase | null>;
   atualizarExternalIdEstoque(filialId: string, produtoId: string, externalId: string | null): Promise<string | null>;
+  atualizarPrecoPorUuid(id: string, dados: AtualizacaoPrecoPorUuid): Promise<void>;
   reativarCatalogoNo(id: string): Promise<void>;
   gravarFormaUnitaria(p: {
     id?: string;
@@ -63,6 +74,11 @@ export interface RepositorioApiRestCadastros {
 /** Formatação UTC preservando microsegundos do Postgres para paginação delta exata sem pulo nem duplicidade. */
 const ISO_US = (col: string) => `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const DATA = (col: string) => `to_char(${col}, 'YYYY-MM-DD')`;
+
+const SELECT_PRODUTO_UNIDADE = `SELECT u.id, u.external_id, u.produto_id, p.external_id AS produto_external_id, u.unidade, u.fator::float8 AS fator, u.ean,
+                ${ISO_US('u.updated_at')} AS updated_at, ${ISO_US('u.deleted_at')} AS deleted_at
+           FROM cadastros.produto_unidade u
+           JOIN cadastros.produto p ON p.id = u.produto_id`;
 
 type Linha = Record<string, unknown>;
 
@@ -280,29 +296,13 @@ function formatarUnidade(l: Linha): ItemRestBase {
   };
 }
 
-const TABELAS_INATIVACAO: Readonly<Record<RecursoCadastroRest, { tabela: string; temAtivo: boolean }>> = {
-  filiais: { tabela: 'cadastros.filial', temAtivo: false },
-  vendedores: { tabela: 'cadastros.vendedor', temAtivo: false },
-  catalogo: { tabela: 'cadastros.catalogo_no', temAtivo: true },
-  'formas-pagamento': { tabela: 'cadastros.entrada_forma', temAtivo: true },
-  'prazos-pagamento': { tabela: 'cadastros.condicao_pagamento', temAtivo: false },
-  produtos: { tabela: 'cadastros.produto', temAtivo: false },
-  precos: { tabela: 'cadastros.tabela_preco_item', temAtivo: false },
-  estoque: { tabela: 'cadastros.estoque_saldo', temAtivo: false },
-  clientes: { tabela: 'cadastros.cliente', temAtivo: false },
-  enderecos: { tabela: 'cadastros.cliente_endereco', temAtivo: false },
-};
-
-export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros {
+export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new Date()): RepositorioApiRestCadastros {
   async function hidratarProdutos(rows: Linha[]): Promise<ItemRestBase[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id as string);
     const [unidades, refs, oferece] = await Promise.all([
       tx.consultar<Linha>(
-        `SELECT u.id, u.external_id, u.produto_id, p.external_id AS produto_external_id, u.unidade, u.fator::float8 AS fator, u.ean,
-                ${ISO_US('u.updated_at')} AS updated_at, ${ISO_US('u.deleted_at')} AS deleted_at
-           FROM cadastros.produto_unidade u
-           JOIN cadastros.produto p ON p.id = u.produto_id
+        `${SELECT_PRODUTO_UNIDADE}
           WHERE u.produto_id = ANY($1::uuid[]) AND u.deleted_at IS NULL
           ORDER BY u.produto_id, u.created_at, u.id`,
         [ids],
@@ -508,6 +508,7 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
       case 'precos': {
         const extras: string[] = [];
         if (modo.tipo === 'lista') {
+          if (!modo.q.incluir_inativos) extras.push('tp.deleted_at IS NULL');
           if (modo.q.filial_id) extras.push(`t.filial_id = $${p.push(modo.q.filial_id)}::uuid`);
           if (modo.q.produto_id) extras.push(`t.produto_id = $${p.push(modo.q.produto_id)}::uuid`);
           if (modo.q.tabela_preco_id) extras.push(`t.tabela_preco_id = $${p.push(modo.q.tabela_preco_id)}::uuid`);
@@ -593,6 +594,36 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
     }
   }
 
+  async function inativarLinha(
+    tabela: string,
+    temAtivo: boolean,
+    whereClause: string,
+    params: readonly unknown[],
+    instante?: Date,
+  ): Promise<ResultadoInativacaoLogica | null> {
+    const setClause = temAtivo ? 'deleted_at = now(), ativo = false' : 'deleted_at = now()';
+    const atualizado = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string }>(
+      `UPDATE ${tabela} SET ${setClause}
+        WHERE ${whereClause} AND deleted_at IS NULL
+        RETURNING id, external_id, ${ISO_US('deleted_at')} AS deleted_at`,
+      params,
+    );
+    if (atualizado[0]) {
+      return { ...atualizado[0], jaInativado: false };
+    }
+    const existente = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string | null }>(
+      `SELECT id, external_id, ${ISO_US('deleted_at')} AS deleted_at FROM ${tabela} WHERE ${whereClause} LIMIT 1`,
+      params,
+    );
+    if (!existente[0]) return null;
+    return {
+      id: existente[0].id,
+      external_id: existente[0].external_id,
+      deleted_at: existente[0].deleted_at ?? (instante ?? agora()).toISOString(),
+      jaInativado: true,
+    };
+  }
+
   return {
     listarDelta: (recurso, query) => consultarRecurso(recurso, { tipo: 'lista', q: query }),
 
@@ -601,37 +632,15 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
       return lista[0] ?? null;
     },
 
-    async inativarLogico(recurso, id) {
-      const cfg = TABELAS_INATIVACAO[recurso];
-      const setClause = cfg.temAtivo ? 'deleted_at = now(), ativo = false' : 'deleted_at = now()';
-      const atualizado = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string }>(
-        `UPDATE ${cfg.tabela} SET ${setClause}
-          WHERE id = $1::uuid AND deleted_at IS NULL
-          RETURNING id, external_id, ${ISO_US('deleted_at')} AS deleted_at`,
-        [id],
-      );
-      if (atualizado[0]) {
-        return { ...atualizado[0], jaInativado: false };
-      }
-      const existente = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string | null }>(
-        `SELECT id, external_id, ${ISO_US('deleted_at')} AS deleted_at FROM ${cfg.tabela} WHERE id = $1::uuid LIMIT 1`,
-        [id],
-      );
-      if (!existente[0]) return null;
-      return {
-        id: existente[0].id,
-        external_id: existente[0].external_id,
-        deleted_at: existente[0].deleted_at ?? new Date().toISOString(),
-        jaInativado: true,
-      };
+    async inativarLogico(recurso, id, instante) {
+      const entidade = METADADOS_RECURSOS_REST[recurso].entidadeLegada!;
+      const cfg = TABELA_ENTIDADE_INATIVACAO[entidade]!;
+      return inativarLinha(cfg.tabela, cfg.temAtivo, 'id = $1::uuid', [id], instante);
     },
 
     async listarUnidadesProduto(produtoId, incluirInativos = false) {
       const rows = await tx.consultar<Linha>(
-        `SELECT u.id, u.external_id, u.produto_id, p.external_id AS produto_external_id, u.unidade, u.fator::float8 AS fator, u.ean,
-                ${ISO_US('u.updated_at')} AS updated_at, ${ISO_US('u.deleted_at')} AS deleted_at
-           FROM cadastros.produto_unidade u
-           JOIN cadastros.produto p ON p.id = u.produto_id
+        `${SELECT_PRODUTO_UNIDADE}
           WHERE u.produto_id = $1::uuid ${incluirInativos ? '' : 'AND u.deleted_at IS NULL'}
           ORDER BY u.updated_at ASC, u.id ASC`,
         [produtoId],
@@ -643,10 +652,7 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
       const p: unknown[] = [produtoId];
       const onde = clausulaIdent('u', ident, p);
       const rows = await tx.consultar<Linha>(
-        `SELECT u.id, u.external_id, u.produto_id, p.external_id AS produto_external_id, u.unidade, u.fator::float8 AS fator, u.ean,
-                ${ISO_US('u.updated_at')} AS updated_at, ${ISO_US('u.deleted_at')} AS deleted_at
-           FROM cadastros.produto_unidade u
-           JOIN cadastros.produto p ON p.id = u.produto_id
+        `${SELECT_PRODUTO_UNIDADE}
           WHERE u.produto_id = $1::uuid AND ${onde}
           LIMIT 1`,
         p,
@@ -654,25 +660,25 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
       return rows[0] ? formatarUnidade(rows[0]) : null;
     },
 
-    async inativarUnidadeProduto(produtoId, unidadeId) {
-      const atualizado = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string }>(
-        `UPDATE cadastros.produto_unidade SET deleted_at = now()
-          WHERE produto_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL
-          RETURNING id, external_id, ${ISO_US('deleted_at')} AS deleted_at`,
-        [produtoId, unidadeId],
+    async inativarUnidadeProduto(produtoId, unidadeId, instante) {
+      const cfg = TABELA_ENTIDADE_INATIVACAO.produto_unidade!;
+      return inativarLinha(cfg.tabela, cfg.temAtivo, 'produto_id = $1::uuid AND id = $2::uuid', [produtoId, unidadeId], instante);
+    },
+
+    async obterEstoquePorChave(filialId, produtoId) {
+      const rows = await tx.consultar<Linha>(
+        `SELECT t.id, t.external_id, t.filial_id, f.external_id AS filial_external_id,
+                t.produto_id, pr.external_id AS produto_external_id,
+                t.quantidade::float8 AS quantidade,
+                ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
+           FROM cadastros.estoque_saldo t
+           JOIN cadastros.filial f ON f.id = t.filial_id
+           JOIN cadastros.produto pr ON pr.id = t.produto_id
+          WHERE t.filial_id = $1::uuid AND t.produto_id = $2::uuid
+          LIMIT 1`,
+        [filialId, produtoId],
       );
-      if (atualizado[0]) return { ...atualizado[0], jaInativado: false };
-      const existente = await tx.consultar<{ id: string; external_id: string | null; deleted_at: string | null }>(
-        `SELECT id, external_id, ${ISO_US('deleted_at')} AS deleted_at FROM cadastros.produto_unidade WHERE produto_id = $1::uuid AND id = $2::uuid LIMIT 1`,
-        [produtoId, unidadeId],
-      );
-      if (!existente[0]) return null;
-      return {
-        id: existente[0].id,
-        external_id: existente[0].external_id,
-        deleted_at: existente[0].deleted_at ?? new Date().toISOString(),
-        jaInativado: true,
-      };
+      return rows[0] ? formatarEstoque(rows[0]) : null;
     },
 
     async atualizarExternalIdEstoque(filialId, produtoId, externalId) {
@@ -680,10 +686,27 @@ export function apiRestCadastrosSql(tx: Transacao): RepositorioApiRestCadastros 
         `UPDATE cadastros.estoque_saldo
             SET external_id = COALESCE($3, external_id), deleted_at = NULL
           WHERE filial_id = $1::uuid AND produto_id = $2::uuid
+            AND ($3::text IS NULL OR external_id IS NULL OR external_id = $3)
           RETURNING id`,
         [filialId, produtoId, externalId],
       );
       return rows[0]?.id ?? null;
+    },
+
+    async atualizarPrecoPorUuid(id, dados) {
+      const sets: string[] = [];
+      const p: unknown[] = [];
+      if (dados.preco_centavos !== undefined) sets.push(`preco_centavos = $${p.push(dados.preco_centavos)}`);
+      if (dados.desconto_maximo_bp !== undefined) {
+        sets.push(`desconto_maximo_bp = $${p.push(dados.desconto_maximo_bp)}`);
+        sets.push('desconto_herdado = false');
+      }
+      if (dados.external_id !== undefined) sets.push(`external_id = $${p.push(dados.external_id)}`);
+      if (dados.ativo === true) sets.push('deleted_at = NULL');
+      else if (dados.ativo === false) sets.push('deleted_at = COALESCE(deleted_at, now())');
+      if (sets.length === 0) return;
+      p.push(id);
+      await tx.consultar(`UPDATE cadastros.tabela_preco_item SET ${sets.join(', ')} WHERE id = $${p.length}::uuid`, p);
     },
 
     async reativarCatalogoNo(id) {

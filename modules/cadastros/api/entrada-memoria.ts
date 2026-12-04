@@ -1,8 +1,9 @@
 /** Dublê em memória do `RepositorioEntrada` para os testes (sem PostgreSQL). Não entra em produção. */
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { erros } from '@macuxierp/platform-sdk';
 import type { CorpoLote, CursorHub, ModoLote } from '@macuxierp/platform-sdk/hub-v1';
 import { maisNovoQue, type ErroGuardado, type LoteGuardado } from '../domain';
+import { hashesIguais } from './entrada-apoio';
 import type {
   AguardandoConfirmacaoGravado, EstatisticasCursorEntidade, FormaParaGravar, LoteCriado, LotePendente, RepositorioEntrada,
   ResultadoConfirmacaoApi, SinalGravado,
@@ -47,6 +48,8 @@ export class EntradaMemoria implements RepositorioEntrada {
   /** Ordem em que o worker processou (ids dos lotes), para o teste da fila. */
   readonly processados: string[] = [];
   private relogio = 0;
+
+  constructor(private readonly agora: () => Date = () => new Date()) {}
 
   async criarLote(p: Parameters<RepositorioEntrada['criarLote']>[0]): Promise<{ lote: LoteCriado; criado: boolean }> {
     const antigo = this.lotes.find((l) => l.conector_id === p.conector_id && l.idempotency_key === p.idempotency_key);
@@ -136,11 +139,9 @@ export class EntradaMemoria implements RepositorioEntrada {
     if (!l) return { status: 'nao_encontrado' };
     if (l.estado !== 'aguardando_confirmacao' || l.confirmado_em !== null) return { status: 'estado_invalido', lote: this.paraGuardado(l) };
     if (!l.confirmacao_expira_em || l.confirmacao_expira_em.getTime() <= agora.getTime()) return { status: 'expirado', lote: this.paraGuardado(l) };
-    const igual = l.confirmacao_token_hash !== null
-      && l.confirmacao_token_hash.length === 64
-      && tokenHashHex.length === 64
-      && timingSafeEqual(Buffer.from(l.confirmacao_token_hash.toLowerCase(), 'hex'), Buffer.from(tokenHashHex.toLowerCase(), 'hex'));
-    if (!igual) return { status: 'token_invalido', lote: this.paraGuardado(l) };
+    if (!l.confirmacao_token_hash || !hashesIguais(l.confirmacao_token_hash, tokenHashHex)) {
+      return { status: 'token_invalido', lote: this.paraGuardado(l) };
+    }
     l.confirmado_em = agora;
     l.confirmacao_token_hash = null;
     l.confirmacao_expira_em = null;
@@ -230,11 +231,11 @@ export class EntradaMemoria implements RepositorioEntrada {
     return velhos.length;
   }
 
-  async avancarCursor(conectorId: string, entidade: string, cursor: CursorHub, loteId: string): Promise<void> {
+  async avancarCursor(conectorId: string, entidade: string, cursor: CursorHub, loteId: string, agora?: Date): Promise<void> {
     const k = `${conectorId}|${entidade}`;
     const atual = this.cursores.get(k);
     if (atual && !maisNovoQue(cursor, atual.cursor)) return;
-    this.cursores.set(k, { cursor, atualizado_em: new Date(), ultimo_lote_id: loteId });
+    this.cursores.set(k, { cursor, atualizado_em: agora ?? this.agora(), ultimo_lote_id: loteId });
   }
 
   async vistosDaSessao(conectorId: string, entidade: string, sessaoId: string): Promise<Set<string>> {

@@ -17,12 +17,19 @@ import { z } from 'zod';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { LinhasCarga, ResultadoEntidade } from '../contracts';
 import {
-  CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, PADRAO_UF, adaptarLote, agruparClientes, decidirChaveDaForma, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
-  tpagGuardadoDaForma, type AvisoGuardado, type ErroGuardado, type ErroLinha, type FormaDoLote, type MunicipioOficial,
+  CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, adaptarLote, agruparClientes, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
+  type AvisoGuardado, type ErroGuardado, type ErroLinha, type FormaDoLote, type MunicipioOficial,
 } from '../domain';
 import { estadoVazio } from './carga-entidades';
-import { aplicarIrmasDaForma, gravarLinhas, type Linha } from './carga-gravar';
-import type { FormaGuardada, RepositorioEntrada, LotePendente } from './entrada-sql';
+import { gravarLinhas, type Linha } from './carga-gravar';
+import {
+  carregarFormasParaPrazo,
+  propagarIrmasDaForma,
+  publicarEventosInativacaoEntidade,
+  ufsDosRegistros,
+  type SnapshotInativacao,
+} from './entrada-apoio';
+import type { RepositorioEntrada, LotePendente } from './entrada-sql';
 import type { Repositorios } from './portas';
 import { dataIso } from './util';
 
@@ -65,18 +72,34 @@ function contextoDoWorker(d: DependenciasEntradaLote, tx: Transacao, trabalho: T
   };
 }
 
-/** UFs dos registros (filial, cliente e endereço): uma consulta de municípios por UF do lote (RN-CAD-03). */
-function ufsDosRegistros(registros: readonly Record<string, unknown>[]): Set<string> {
-  const ufs = new Set<string>();
-  const ver = (v: unknown) => {
-    if (typeof v === 'string' && PADRAO_UF.test(v)) ufs.add(v);
-  };
-  for (const r of registros) {
-    ver(r.uf);
-    const e = r.endereco;
-    if (e && typeof e === 'object') ver((e as Record<string, unknown>).uf);
+/** Inativa candidatos da carga completa e publica os eventos correspondentes na outbox (`RN-INF-22` / `RN-INF-23`). */
+async function aplicarInativacaoCandidatos(
+  d: DependenciasEntradaLote,
+  tx: Transacao,
+  trabalho: Trabalho,
+  entidade: string,
+  candidatosIds: readonly string[],
+  agora: Date,
+): Promise<string[]> {
+  const entrada = d.entrada(tx);
+  if (candidatosIds.length === 0 || !entrada.inativarCandidatosEntidade) return [];
+  const r = d.repositorios(tx);
+  const snapshots = new Map<string, SnapshotInativacao>();
+  if (entidade === 'catalogo_no') {
+    for (const id of candidatosIds) {
+      const no = await r.catalogo.obter(id);
+      if (no) snapshots.set(id, no);
+    }
   }
-  return ufs;
+  const inativados = await entrada.inativarCandidatosEntidade(entidade, candidatosIds);
+  if (inativados.length > 0) {
+    await publicarEventosInativacaoEntidade(contextoDoWorker(d, tx, trabalho, agora), r, entidade, inativados, {
+      tx,
+      hierarquia: d.hierarquia,
+      ...(snapshots.size > 0 ? { snapshots } : {}),
+    });
+  }
+  return inativados;
 }
 
 async function concluirInativacaoConfirmada(
@@ -92,9 +115,7 @@ async function concluirInativacaoConfirmada(
   const candidatosIds = Array.isArray(resumoAnterior.candidatos_ids)
     ? resumoAnterior.candidatos_ids.filter((x): x is string => typeof x === 'string')
     : [];
-  const inativados = candidatosIds.length > 0 && entrada.inativarCandidatosEntidade
-    ? await entrada.inativarCandidatosEntidade(lote.entidade, candidatosIds)
-    : [];
+  const inativados = await aplicarInativacaoCandidatos(d, tx, trabalho, lote.entidade, candidatosIds, agora);
   const cursorParsed = CursorHub.safeParse(resumoAnterior.cursor_pendente);
   const cursorFinal = cursorParsed.success ? cursorParsed.data : null;
   const { candidatos_ids: _ids, cursor_pendente: _cp, ...limpo } = resumoAnterior as Record<string, unknown>;
@@ -111,7 +132,7 @@ async function concluirInativacaoConfirmada(
     inativacao_resumo: resumoFinal,
     inativadas: inativados.length,
   }, agora);
-  if (cursorFinal) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursorFinal, lote.id);
+  if (cursorFinal) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursorFinal, lote.id, agora);
   await auditar(d.auditoria, tx, ator, {
     acao: 'cadastros.entrada_lote.inativacao_aplicada',
     entidade: 'entrada_lote',
@@ -138,24 +159,9 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
   const municipios = new Map<string, MunicipioOficial[]>();
   for (const uf of ufsDosRegistros(registros)) municipios.set(uf, await r.oficiais.municipiosDaUf(uf, dataIso(agora)));
   // Forma de pagamento conhecida do banco (RN-CAD-09): a da condição (tPag da condição) ou a do lote de formas sem condição (entrada_forma, 0074).
-  const formas = new Map<string, FormaGuardada>();
-  // RN-CAD-09 (v0.3.26): forma única por (tenant, código): o external_id recebido → o que a forma de mesmo código já tem.
-  const formaCanonica = new Map<string, string | null>();
-  if (corpo.entidade === 'prazo_pagamento') {
-    for (const ext of new Set(registros.map((x) => x.forma_external_id).filter((x): x is string => typeof x === 'string'))) {
-      const c = (await r.carga.condicoesDaForma(ext))[0];
-      if (c?.forma_codigo && c.forma_nome) formas.set(ext, { codigo: c.forma_codigo, nome: c.forma_nome, tpag: c.forma_tpag });
-      else {
-        const f = await entrada.lerForma(ext);
-        if (f) formas.set(ext, f);
-      }
-      const f = formas.get(ext);
-      if (f) {
-        const dec = decidirChaveDaForma(ext, await entrada.formaPorCodigo(f.codigo, f.tpag));
-        if (dec.alias) formaCanonica.set(ext, dec.external_id);
-      }
-    }
-  }
+  const { formas, formaCanonica } = corpo.entidade === 'prazo_pagamento'
+    ? await carregarFormasParaPrazo(r, entrada, registros.map((x) => x.forma_external_id))
+    : { formas: new Map(), formaCanonica: new Map() };
   const ehCompleto = corpo.modo === 'completo' && Boolean(lote.sessao_id) && corpo.sessao !== undefined;
   const adaptado = adaptarLote(
     { entidade: corpo.entidade, modo: corpo.modo, registros },
@@ -215,15 +221,11 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
         formasObsoletas += 1;
         continue;
       }
-      const tpag = tpagGuardadoDaForma(f);
-      const chaveForma = decidirChaveDaForma(f.external_id, await entrada.formaPorCodigo(f.codigo, tpag));
-      const o = chaveForma.external_id === null
-        ? { erros: [] as ErroLinha[], aplicada: false }
-        : await aplicarIrmasDaForma({ chave: chaveForma.external_id, external_id: chaveForma.external_id, codigo: f.codigo, nome: f.nome, ...(tpag === null ? {} : { tpag }), linha: f.linha, condicoes: [] }, st);
-      errosCarga.push(...o.erros);
+      const { tpag, erros: errosIrmas, aplicada } = await propagarIrmasDaForma(entrada, st, f);
+      errosCarga.push(...errosIrmas);
       const g = await entrada.gravarForma({ conector_id: lote.conector_id, external_id: f.external_id, codigo: f.codigo, nome: f.nome, tpag, ativo: f.ativo });
       if (g === 'nova') formasNovas += 1;
-      else if (g === 'alterada' || o.aplicada) formasAtualizadas += 1;
+      else if (g === 'alterada' || aplicada) formasAtualizadas += 1;
     }
   }
 
@@ -278,8 +280,10 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
       const vistosAnteriores = (await entrada.vistosDaSessao?.(lote.conector_id, lote.entidade, corpo.sessao.id)) ?? new Set<string>();
       const vistos = new Set<string>([...vistosAnteriores, ...vistosParte]);
       const ativos = (await entrada.ativosDaEntidade?.(lote.entidade)) ?? [];
-      const candidatos = ativos.filter((a) => a.external_id === null || !vistos.has(a.external_id));
-      const trava = avaliarTravaInativacao(candidatos.length, ativos.length);
+      // RN-INF-22: cadastros manuais criados no BKO (`external_id IS NULL`) são preservados na carga completa.
+      const ativosIntegrados = ativos.filter((a): a is { id: string; external_id: string } => a.external_id !== null);
+      const candidatos = ativosIntegrados.filter((a) => !vistos.has(a.external_id));
+      const trava = avaliarTravaInativacao(candidatos.length, ativosIntegrados.length);
       const percentual = Math.round(trava.percentual * 10_000) / 10_000;
       if (trava.excede && entrada.aguardarConfirmacao) {
         const token = (d.gerarTokenConfirmacao ?? (() => randomBytes(32).toString('base64url')))();
@@ -289,7 +293,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
           situacao: 'aguardando_confirmacao',
           motivo: 'acima_do_limite_30pct',
           candidatos: candidatos.length,
-          total_ativos: ativos.length,
+          total_ativos: ativosIntegrados.length,
           percentual,
           expira_em: expiraEm.toISOString(),
           confirmacao_requerida: true,
@@ -309,18 +313,23 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
           acao: 'cadastros.entrada_lote.aguardando_confirmacao',
           entidade: 'entrada_lote',
           entidade_id: lote.id,
-          depois: { entidade: lote.entidade, candidatos: candidatos.length, total_ativos: ativos.length, percentual },
+          depois: { entidade: lote.entidade, candidatos: candidatos.length, total_ativos: ativosIntegrados.length, percentual },
         }, agora);
         return;
       }
-      const inativados = candidatos.length > 0 && entrada.inativarCandidatosEntidade
-        ? await entrada.inativarCandidatosEntidade(lote.entidade, candidatos.map((c) => c.id))
-        : [];
+      const inativados = await aplicarInativacaoCandidatos(
+        d,
+        tx,
+        trabalho,
+        lote.entidade,
+        candidatos.map((c) => c.id),
+        agora,
+      );
       inativadas = inativados.length;
       inativacaoResumo = {
         situacao: inativadas > 0 ? 'aplicada' : 'nao_aplicavel',
         candidatos: candidatos.length,
-        total_ativos: ativos.length,
+        total_ativos: ativosIntegrados.length,
         percentual,
         confirmacao_requerida: false,
       };
@@ -332,7 +341,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     ...(inativacaoResumo !== undefined ? { inativacao_resumo: inativacaoResumo } : {}),
     ...(ehCompleto ? { inativadas } : {}),
   }, agora);
-  if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id);
+  if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id, agora);
   await auditar(d.auditoria, tx, ator, {
     acao: 'cadastros.entrada_lote.processar', entidade: 'entrada_lote', entidade_id: lote.id,
     depois: { entidade: lote.entidade, estado, novas: contagens.novas, atualizadas: contagens.atualizadas, inalteradas: contagens.inalteradas, com_erro: comErro, ...(ehCompleto ? { inativadas } : {}) },
