@@ -2,7 +2,7 @@
  * Portas do plugin cadastros: o que as rotas precisam do banco, das fontes externas e do core. O adaptador SQL
  * (`sql.ts`) roda na transação do tenant (RLS); o adaptador em memória (`memoria.ts`) serve aos testes de rota.
  */
-import type { ConsultaPaginada, Pagina, Transacao } from '@macuxierp/platform-sdk';
+import type { ConsultaPaginada, Pagina, SituacaoLicencasTenant, Transacao } from '@macuxierp/platform-sdk';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type {
   CarteiraConsulta, CarteiraResumo, MovimentoDaCarteira, OrigemCarteira, CatalogoNo, CatalogoNoDados, Cliente, ClienteDaCarteira, ClienteDados, Contato, ContatoItem, CondicaoPagamento, CondicaoPagamentoDados, EnderecoCliente,
@@ -322,6 +322,8 @@ export interface Repositorios {
   oficiais: RepoOficiais;
   carga: RepoCarga;
   substituicao: RepoSubstituicao;
+  /** T-0054 (0125, RN-PLA-04): situação das licenças do tenant na mesma transação (`plataforma.licencas_do_tenant()`). */
+  situacaoLicencas?(): Promise<SituacaoLicencasTenant | null>;
 }
 
 /** Fonte externa de consulta (BrasilAPI, ViaCEP, ...). `null` = não achou; lançar = falhou (tempo, rede, 5xx). */

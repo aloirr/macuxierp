@@ -28,6 +28,7 @@ import { comExternalIdAnterior, eventoDoVendedor, publicarPronto, republicarIten
 import { agregadoEstoque } from './uuid';
 import { consultarCnpj, sugestaoCep, sugestaoComCache } from './consultas';
 import { lerObrigatorios, lerPadroesClienteNovo, rotasParametros } from './parametros';
+import { exigirVagaFilialEmissora } from './licenca-filial';
 import type { Dependencias, FiltroLista, RepoFilho, RepoSimples, Repositorios, TabelaChave } from './portas';
 import { precosVigentesDe } from './precos-vigentes';
 import { validarCliente, verificarMunicipioEndereco } from './validar-cliente';
@@ -69,6 +70,8 @@ interface ConfigCrud<E extends Entidade, D extends Dict> {
   completar?(corpo: Dict, antes?: Dict): Dict;
   /** Regras do domain sobre o cadastro já completo (criação ou criação + alteração). */
   validar?(r: Repositorios, completo: Dict, parcial: Dict | null, agora: Date, antes?: Dict): Promise<Violacao[]>;
+  /** Conferência extra antes de gravar na mesma transação (ex.: licença de filial emissora, RN-PLA-04). */
+  antesGravar?(r: Repositorios, completo: Dict, antes?: Dict): Promise<void>;
   /** Campos que exigem permissão a mais (limite de crédito). */
   campoRestrito?(sessao: Sessao, corpo: Dict, criacao: boolean): void;
   /** Só na criação, depois da permissão: preenche o que o tenant parametrizou (cliente novo; T-0152). */
@@ -147,6 +150,7 @@ function rotasCrud<E extends Entidade, D extends Dict>(deps: Dependencias, cfg: 
         if (cfg.preencherNovo) corpo = await cfg.preencherNovo(r, corpo);
         if (cfg.validar) exigir(await cfg.validar(r, corpo, null, c.agora));
         if (cfg.obrigatoriedade) exigir(validarObrigatoriedade(cfg.obrigatoriedade, corpo, await lerObrigatorios(r)));
+        if (cfg.antesGravar) await cfg.antesGravar(r, corpo);
         const padrao = cfg.padrao?.(r);
         if (padrao && corpo.padrao === true) await padrao.desmarcarPadrao(null);
         const criado = await cfg.repo(r).inserir(corpo as never);
@@ -173,8 +177,10 @@ function rotasCrud<E extends Entidade, D extends Dict>(deps: Dependencias, cfg: 
           if (outro && outro.id !== antes.id) throw erros.conflito('Já existe um cadastro com esse identificador externo');
         }
         cfg.campoRestrito?.(c.sessao, parcial, false);
-        if (cfg.validar) exigir(await cfg.validar(r, { ...(antes as unknown as Dict), ...parcial }, parcial, c.agora, antes as unknown as Dict));
-        if (cfg.obrigatoriedade) exigir(validarObrigatoriedade(cfg.obrigatoriedade, { ...(antes as unknown as Dict), ...parcial }, await lerObrigatorios(r), Object.keys(parcial)));
+        const completo = { ...(antes as unknown as Dict), ...parcial };
+        if (cfg.validar) exigir(await cfg.validar(r, completo, parcial, c.agora, antes as unknown as Dict));
+        if (cfg.obrigatoriedade) exigir(validarObrigatoriedade(cfg.obrigatoriedade, completo, await lerObrigatorios(r), Object.keys(parcial)));
+        if (cfg.antesGravar) await cfg.antesGravar(r, completo, antes as unknown as Dict);
         const padrao = cfg.padrao?.(r);
         if (padrao && parcial.padrao === true) await padrao.desmarcarPadrao(antes.id);
         const depois = await cfg.repo(r).atualizar(antes.id, parcial as never);
@@ -317,6 +323,11 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
         nfe_serie: (f.nfe_serie as number | null) ?? null, nfe_numero_inicial: (f.nfe_numero_inicial as number | null) ?? null,
         crt: f.crt as FilialDados['crt'], regime_pis_cofins: (f.regime_pis_cofins as RegimePisCofins | null) ?? null,
       });
+    },
+    async antesGravar(r, completo, antes) {
+      if (completo.emissora === true && antes?.emissora !== true) {
+        await exigirVagaFilialEmissora(r, 1);
+      }
     },
   }));
 
