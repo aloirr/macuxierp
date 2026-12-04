@@ -127,6 +127,67 @@ $$;
 COMMENT ON FUNCTION plataforma.config_api_webhook_entrega_json(plataforma.api_webhook_entrega) IS
   'Interna (0123, T-0168): serializa metadados de entrega/DLQ de plataforma.api_webhook_entrega sem payload (LGPD).';
 
+CREATE OR REPLACE FUNCTION plataforma.config_api_validar_chave(
+  p_chave_hmac bytea,
+  p_chave_prefixo text,
+  p_chave_cifrada bytea,
+  p_chave_mestra_versao integer
+) RETURNS integer
+  LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+DECLARE
+  v_versao integer;
+BEGIN
+  IF p_chave_hmac IS NULL OR length(p_chave_hmac) <> 32 THEN
+    RAISE EXCEPTION 'HMAC da chave fora do formato (32 bytes)' USING ERRCODE = 'check_violation',
+      DETAIL = 'hmac_invalido';
+  END IF;
+  IF p_chave_prefixo IS NULL OR p_chave_prefixo !~ '^[A-Za-z0-9_-]{8}$' THEN
+    RAISE EXCEPTION 'prefixo da chave fora do formato' USING ERRCODE = 'check_violation', DETAIL = 'prefixo_invalido';
+  END IF;
+  IF p_chave_cifrada IS NOT NULL AND length(p_chave_cifrada) <= 28 THEN
+    RAISE EXCEPTION 'cifrado da chave fora do formato (mais de 28 bytes)' USING ERRCODE = 'check_violation',
+      DETAIL = 'cifrado_invalido';
+  END IF;
+  IF p_chave_cifrada IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v_versao := coalesce(p_chave_mestra_versao, 1);
+  IF v_versao < 1 THEN
+    RAISE EXCEPTION 'versão da chave mestra inválida' USING ERRCODE = 'check_violation',
+      DETAIL = 'versao_chave_invalida';
+  END IF;
+  RETURN v_versao;
+END $$;
+
+COMMENT ON FUNCTION plataforma.config_api_validar_chave(bytea, text, bytea, integer) IS
+  'Interna (0123, T-0168): valida HMAC (32 bytes), prefixo (8), chave_cifrada opcional (> 28 bytes) e devolve chave_mestra_versao normalizada (NULL sem cifrado; >= 1 com cifrado).';
+
+CREATE OR REPLACE FUNCTION plataforma.config_api_validar_segredo_webhook(
+  p_segredo_cifrado bytea,
+  p_chave_mestra_versao integer
+) RETURNS integer
+  LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+DECLARE
+  v_versao integer := coalesce(p_chave_mestra_versao, 1);
+BEGIN
+  IF p_segredo_cifrado IS NULL OR length(p_segredo_cifrado) <= 28 THEN
+    RAISE EXCEPTION 'segredo cifrado do webhook inválido'
+      USING ERRCODE = 'check_violation', DETAIL = 'segredo_cifrado_invalido';
+  END IF;
+  IF v_versao < 1 THEN
+    RAISE EXCEPTION 'versão da chave mestra inválida'
+      USING ERRCODE = 'check_violation', DETAIL = 'versao_chave_invalida';
+  END IF;
+  RETURN v_versao;
+END $$;
+
+COMMENT ON FUNCTION plataforma.config_api_validar_segredo_webhook(bytea, integer) IS
+  'Interna (0123, T-0168): valida segredo_cifrado obrigatório (> 28 bytes) e chave_mestra_versao (>= 1) para webhooks, devolvendo a versão normalizada.';
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- 2. Funções SECURITY DEFINER do /config — Credenciais da API REST (ADR 0027 §9.2)
 -- ---------------------------------------------------------------------------------------------------------------
@@ -183,39 +244,12 @@ BEGIN
   IF p_conector_id IS NULL OR p_conector_id !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' THEN
     RAISE EXCEPTION 'conector_id fora do formato' USING ERRCODE = 'check_violation', DETAIL = 'conector_id_invalido';
   END IF;
-  IF p_chave_hmac IS NULL OR length(p_chave_hmac) <> 32 THEN
-    RAISE EXCEPTION 'HMAC da chave fora do formato (32 bytes)' USING ERRCODE = 'check_violation',
-      DETAIL = 'hmac_invalido';
-  END IF;
-  IF p_chave_prefixo IS NULL OR p_chave_prefixo !~ '^[A-Za-z0-9_-]{8}$' THEN
-    RAISE EXCEPTION 'prefixo da chave fora do formato' USING ERRCODE = 'check_violation', DETAIL = 'prefixo_invalido';
-  END IF;
-  IF p_chave_cifrada IS NOT NULL AND length(p_chave_cifrada) <= 28 THEN
-    RAISE EXCEPTION 'cifrado da chave fora do formato (mais de 28 bytes)' USING ERRCODE = 'check_violation',
-      DETAIL = 'cifrado_invalido';
-  END IF;
-  IF p_chave_cifrada IS NULL THEN
-    v_versao := NULL;
-  ELSE
-    v_versao := coalesce(p_chave_mestra_versao, 1);
-    IF v_versao < 1 THEN
-      RAISE EXCEPTION 'versão da chave mestra inválida' USING ERRCODE = 'check_violation',
-        DETAIL = 'versao_chave_invalida';
-    END IF;
-  END IF;
+  v_versao := plataforma.config_api_validar_chave(p_chave_hmac, p_chave_prefixo, p_chave_cifrada, p_chave_mestra_versao);
   IF NOT plataforma.api_escopos_validos(p_escopos) THEN
     RAISE EXCEPTION 'escopos da credencial inválidos' USING ERRCODE = 'check_violation', DETAIL = 'escopos_invalidos';
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended('plataforma.api_credencial/' || p_conector_id, 0));
-
-  IF EXISTS (
-    SELECT 1 FROM plataforma.api_credencial c
-     WHERE c.conector_id = p_conector_id AND c.tenant_id <> v_t
-  ) THEN
-    RAISE EXCEPTION 'conector_id já usado em outra empresa'
-      USING ERRCODE = 'check_violation', DETAIL = 'conector_em_uso';
-  END IF;
 
   IF EXISTS (
     SELECT 1 FROM plataforma.api_credencial c
@@ -350,26 +384,7 @@ DECLARE
   v_ant plataforma.api_credencial;
   v_nova plataforma.api_credencial;
 BEGIN
-  IF p_chave_hmac IS NULL OR length(p_chave_hmac) <> 32 THEN
-    RAISE EXCEPTION 'HMAC da chave fora do formato (32 bytes)' USING ERRCODE = 'check_violation',
-      DETAIL = 'hmac_invalido';
-  END IF;
-  IF p_chave_prefixo IS NULL OR p_chave_prefixo !~ '^[A-Za-z0-9_-]{8}$' THEN
-    RAISE EXCEPTION 'prefixo da chave fora do formato' USING ERRCODE = 'check_violation', DETAIL = 'prefixo_invalido';
-  END IF;
-  IF p_chave_cifrada IS NOT NULL AND length(p_chave_cifrada) <= 28 THEN
-    RAISE EXCEPTION 'cifrado da chave fora do formato (mais de 28 bytes)' USING ERRCODE = 'check_violation',
-      DETAIL = 'cifrado_invalido';
-  END IF;
-  IF p_chave_cifrada IS NULL THEN
-    v_versao := NULL;
-  ELSE
-    v_versao := coalesce(p_chave_mestra_versao, 1);
-    IF v_versao < 1 THEN
-      RAISE EXCEPTION 'versão da chave mestra inválida' USING ERRCODE = 'check_violation',
-        DETAIL = 'versao_chave_invalida';
-    END IF;
-  END IF;
+  v_versao := plataforma.config_api_validar_chave(p_chave_hmac, p_chave_prefixo, p_chave_cifrada, p_chave_mestra_versao);
 
   SELECT * INTO v_ant
     FROM plataforma.api_credencial c
@@ -419,7 +434,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION plataforma.config_api_credencial_rotacionar(uuid, uuid, bytea, text, bytea, integer, text) IS
-  'Portal /config (0123, T-0168, ADR 0027 §9.2, RN-CORE-42): substitui credencial ativa na mesma transação (ativo = false, substituida_em = now(), chave_cifrada = NULL, chave_mestra_versao = NULL), insere nova preservando conector_id, nome e escopos, e religa webhooks ativos da anterior à nova. Audita sem segredos. Permissão integracao × editar. EXECUTE exclusivo macuxierp_config.';
+  'Portal /config (0123, T-0168, ADR 0027 §9.2, RN-CORE-42): substitui credencial ativa na mesma transação (ativo = false, substituida_em = now(), chave_cifrada = NULL, chave_mestra_versao = NULL), insere nova preservando conector_id, nome e escopos, e religa webhooks não excluídos da anterior à nova. Audita sem segredos. Permissão integracao × editar. EXECUTE exclusivo macuxierp_config.';
 
 CREATE OR REPLACE FUNCTION plataforma.config_api_credencial_revogar(
   p_tenant_id uuid,
@@ -575,7 +590,8 @@ DECLARE
   v_req text := coalesce(nullif(btrim(p_request_id), ''), 'config-api');
   v_url text := btrim(coalesce(p_url, ''));
   v_ativo boolean := coalesce(p_ativo, true);
-  v_versao integer := coalesce(p_chave_mestra_versao, 1);
+  v_versao integer;
+  v_credencial_id uuid;
   v_w plataforma.api_webhook;
   v_antes jsonb;
 BEGIN
@@ -585,20 +601,11 @@ BEGIN
   IF NOT plataforma.api_eventos_validos(p_eventos) THEN
     RAISE EXCEPTION 'eventos do webhook inválidos' USING ERRCODE = 'check_violation', DETAIL = 'eventos_invalidos';
   END IF;
-  IF p_segredo_cifrado IS NOT NULL AND length(p_segredo_cifrado) <= 28 THEN
-    RAISE EXCEPTION 'segredo cifrado do webhook inválido'
-      USING ERRCODE = 'check_violation', DETAIL = 'segredo_cifrado_invalido';
-  END IF;
-  IF v_versao < 1 THEN
-    RAISE EXCEPTION 'versão da chave mestra inválida'
-      USING ERRCODE = 'check_violation', DETAIL = 'versao_chave_invalida';
+  IF p_webhook_id IS NULL OR p_segredo_cifrado IS NOT NULL THEN
+    v_versao := plataforma.config_api_validar_segredo_webhook(p_segredo_cifrado, p_chave_mestra_versao);
   END IF;
 
   IF p_webhook_id IS NULL THEN
-    IF p_segredo_cifrado IS NULL THEN
-      RAISE EXCEPTION 'segredo cifrado é obrigatório ao criar webhook'
-        USING ERRCODE = 'check_violation', DETAIL = 'segredo_cifrado_invalido';
-    END IF;
     IF p_credencial_id IS NULL OR NOT EXISTS (
       SELECT 1 FROM plataforma.api_credencial c
        WHERE c.tenant_id = v_t AND c.id = p_credencial_id
@@ -630,48 +637,59 @@ BEGIN
       RAISE EXCEPTION 'webhook não encontrado' USING ERRCODE = 'no_data_found';
     END IF;
 
-    IF p_credencial_id IS NOT NULL AND p_credencial_id <> v_w.credencial_id THEN
+    v_credencial_id := coalesce(p_credencial_id, v_w.credencial_id);
+    IF v_credencial_id <> v_w.credencial_id THEN
       IF NOT EXISTS (
         SELECT 1 FROM plataforma.api_credencial c
-         WHERE c.tenant_id = v_t AND c.id = p_credencial_id
+         WHERE c.tenant_id = v_t AND c.id = v_credencial_id
            AND c.ativo = true AND c.substituida_em IS NULL AND c.revogada_em IS NULL AND c.deleted_at IS NULL
       ) THEN
         RAISE EXCEPTION 'credencial não encontrada' USING ERRCODE = 'no_data_found';
       END IF;
     END IF;
 
-    v_antes := jsonb_build_object(
-      'credencial_id', v_w.credencial_id,
-      'url', v_w.url,
-      'eventos', to_jsonb(v_w.eventos),
-      'ativo', v_w.ativo
-    );
+    IF v_credencial_id IS DISTINCT FROM v_w.credencial_id
+       OR v_url IS DISTINCT FROM v_w.url
+       OR p_eventos IS DISTINCT FROM v_w.eventos
+       OR v_ativo IS DISTINCT FROM v_w.ativo
+       OR p_segredo_cifrado IS NOT NULL
+       OR (v_ativo = true AND v_w.pausado_em IS NOT NULL)
+    THEN
+      v_antes := jsonb_build_object(
+        'credencial_id', v_w.credencial_id,
+        'url', v_w.url,
+        'eventos', to_jsonb(v_w.eventos),
+        'ativo', v_w.ativo
+      );
 
-    UPDATE plataforma.api_webhook
-       SET credencial_id = coalesce(p_credencial_id, credencial_id),
-           url = v_url,
-           eventos = p_eventos,
-           ativo = v_ativo,
-           segredo_cifrado = coalesce(p_segredo_cifrado, segredo_cifrado),
-           chave_mestra_versao = CASE WHEN p_segredo_cifrado IS NOT NULL THEN v_versao ELSE chave_mestra_versao END,
-           pausado_em = CASE WHEN v_ativo = true THEN NULL ELSE pausado_em END,
-           falhas_consecutivas = CASE WHEN v_ativo = true AND pausado_em IS NOT NULL THEN 0 ELSE falhas_consecutivas END
-     WHERE tenant_id = v_t AND id = v_w.id
-    RETURNING * INTO v_w;
+      UPDATE plataforma.api_webhook
+         SET credencial_id = v_credencial_id,
+             url = v_url,
+             eventos = p_eventos,
+             ativo = v_ativo,
+             segredo_cifrado = coalesce(p_segredo_cifrado, segredo_cifrado),
+             chave_mestra_versao = CASE WHEN p_segredo_cifrado IS NOT NULL THEN v_versao ELSE chave_mestra_versao END,
+             segredo_anterior_cifrado = CASE WHEN p_segredo_cifrado IS NOT NULL THEN NULL ELSE segredo_anterior_cifrado END,
+             rotacao_ate = CASE WHEN p_segredo_cifrado IS NOT NULL THEN NULL ELSE rotacao_ate END,
+             pausado_em = CASE WHEN v_ativo = true THEN NULL ELSE pausado_em END,
+             falhas_consecutivas = CASE WHEN v_ativo = true AND pausado_em IS NOT NULL THEN 0 ELSE falhas_consecutivas END
+       WHERE tenant_id = v_t AND id = v_w.id
+      RETURNING * INTO v_w;
 
-    PERFORM plataforma.auditar_superadmin(
-      v_t, v_sa, 'plataforma.api.webhook.editar', 'api_webhook', v_w.id,
-      v_antes,
-      jsonb_build_object('credencial_id', v_w.credencial_id, 'url', v_w.url, 'eventos', to_jsonb(v_w.eventos), 'ativo', v_w.ativo),
-      v_req
-    );
+      PERFORM plataforma.auditar_superadmin(
+        v_t, v_sa, 'plataforma.api.webhook.editar', 'api_webhook', v_w.id,
+        v_antes,
+        jsonb_build_object('credencial_id', v_w.credencial_id, 'url', v_w.url, 'eventos', to_jsonb(v_w.eventos), 'ativo', v_w.ativo),
+        v_req
+      );
+    END IF;
   END IF;
 
   RETURN plataforma.config_api_webhook_json(v_w);
 END $$;
 
 COMMENT ON FUNCTION plataforma.config_api_webhook_salvar(uuid, uuid, uuid, text, text[], boolean, bytea, integer, text) IS
-  'Portal /config (0123, T-0168, ADR 0027 §7 e §9.2): cria (p_webhook_id NULL) ou edita assinatura de webhook (url, eventos, ativo, segredo_cifrado opcional na edição). Audita sem segredos e devolve resumo seguro. Permissão integracao × editar. EXECUTE exclusivo macuxierp_config.';
+  'Portal /config (0123, T-0168, ADR 0027 §7 e §9.2): cria (p_webhook_id NULL) ou edita assinatura de webhook (url, eventos, ativo, segredo_cifrado opcional na edição; trocar segredo encerra eventual rotação ativa anulando segredo_anterior_cifrado e rotacao_ate; sem alteração não atualiza nem audita). Audita sem segredos e devolve resumo seguro. Permissão integracao × editar. EXECUTE exclusivo macuxierp_config.';
 
 CREATE OR REPLACE FUNCTION plataforma.config_api_webhook_rotacionar_segredo(
   p_tenant_id uuid,
@@ -687,17 +705,10 @@ DECLARE
   v_sa uuid := plataforma.exigir_superadmin();
   v_t uuid := plataforma.config_api_empresa_ativa(p_tenant_id);
   v_req text := coalesce(nullif(btrim(p_request_id), ''), 'config-api');
-  v_versao integer := coalesce(p_chave_mestra_versao, 1);
+  v_versao integer;
   v_w plataforma.api_webhook;
 BEGIN
-  IF p_novo_segredo_cifrado IS NULL OR length(p_novo_segredo_cifrado) <= 28 THEN
-    RAISE EXCEPTION 'segredo cifrado do webhook inválido'
-      USING ERRCODE = 'check_violation', DETAIL = 'segredo_cifrado_invalido';
-  END IF;
-  IF v_versao < 1 THEN
-    RAISE EXCEPTION 'versão da chave mestra inválida'
-      USING ERRCODE = 'check_violation', DETAIL = 'versao_chave_invalida';
-  END IF;
+  v_versao := plataforma.config_api_validar_segredo_webhook(p_novo_segredo_cifrado, p_chave_mestra_versao);
 
   SELECT * INTO v_w
     FROM plataforma.api_webhook w
@@ -870,9 +881,8 @@ COMMENT ON COLUMN cadastros.entrada_lote.inativadas IS
 
 DO $constraints_lote$
 BEGIN
+  -- Subsumida por entrada_lote_modo_check (mantém o DROP para limpeza idempotente)
   ALTER TABLE cadastros.entrada_lote DROP CONSTRAINT IF EXISTS entrada_lote_sessao_parte_ck;
-  ALTER TABLE cadastros.entrada_lote ADD CONSTRAINT entrada_lote_sessao_parte_ck
-    CHECK (sessao_parte IS NULL OR sessao_parte >= 1);
 
   ALTER TABLE cadastros.entrada_lote DROP CONSTRAINT IF EXISTS entrada_lote_inativacao_resumo_ck;
   ALTER TABLE cadastros.entrada_lote ADD CONSTRAINT entrada_lote_inativacao_resumo_ck
@@ -906,9 +916,16 @@ BEGIN
   ALTER TABLE cadastros.entrada_lote ADD CONSTRAINT entrada_lote_confirmacao_ck
     CHECK (
       (confirmacao_token_hash IS NULL) = (confirmacao_expira_em IS NULL)
+      AND (confirmacao_token_hash IS NULL OR (estado = 'aguardando_confirmacao' AND confirmado_em IS NULL))
+      AND (confirmado_em IS NULL OR (modo = 'completo' AND sessao_ultimo = true))
       AND (
         estado <> 'aguardando_confirmacao'
-        OR (modo = 'completo' AND sessao_ultimo = true AND inativacao_resumo IS NOT NULL)
+        OR (
+          modo = 'completo'
+          AND sessao_ultimo = true
+          AND inativacao_resumo IS NOT NULL
+          AND (confirmacao_token_hash IS NOT NULL OR confirmado_em IS NOT NULL)
+        )
       )
     );
 END $constraints_lote$;
@@ -921,9 +938,9 @@ CREATE INDEX IF NOT EXISTS entrada_lote_aguardando_confirmacao_idx
   ON cadastros.entrada_lote (tenant_id, confirmacao_expira_em)
   WHERE estado = 'aguardando_confirmacao' AND deleted_at IS NULL;
 
--- Grants mínimos por coluna em cadastros.entrada_lote (preserva has_table_privilege de 0071: app = SI, worker = S)
+-- Grants mínimos por coluna nova em cadastros.entrada_lote (preserva has_table_privilege de 0071: app = SI, worker = S; estado já concedido na 0071)
 GRANT UPDATE (
-  estado, confirmacao_token_hash, confirmacao_expira_em, confirmado_em, inativacao_resumo, inativadas
+  confirmacao_token_hash, confirmacao_expira_em, confirmado_em, inativacao_resumo, inativadas
 ) ON cadastros.entrada_lote TO macuxierp_worker;
 
 GRANT UPDATE (
@@ -962,7 +979,7 @@ BEGIN
       USING ERRCODE = 'check_violation', DETAIL = 'lote_nao_aguardando_confirmacao';
   END IF;
 
-  IF v_l.confirmacao_expira_em IS NOT NULL AND v_l.confirmacao_expira_em <= v_em THEN
+  IF v_l.confirmacao_expira_em IS NULL OR v_l.confirmacao_expira_em <= v_em THEN
     RAISE EXCEPTION 'prazo de confirmação de inativação expirado'
       USING ERRCODE = 'check_violation', DETAIL = 'confirmacao_expirada';
   END IF;
@@ -1107,6 +1124,8 @@ REVOKE ALL ON FUNCTION
   plataforma.config_api_credencial_json(plataforma.api_credencial),
   plataforma.config_api_webhook_json(plataforma.api_webhook),
   plataforma.config_api_webhook_entrega_json(plataforma.api_webhook_entrega),
+  plataforma.config_api_validar_chave(bytea, text, bytea, integer),
+  plataforma.config_api_validar_segredo_webhook(bytea, integer),
   plataforma.config_api_credencial_listar(uuid),
   plataforma.config_api_credencial_criar(uuid, text, text, bytea, text, bytea, integer, text[], text),
   plataforma.config_api_credencial_editar(uuid, uuid, text, text[], text),

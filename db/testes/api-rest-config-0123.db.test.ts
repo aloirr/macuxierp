@@ -83,6 +83,8 @@ const FUNCOES_INTERNAS = [
   'plataforma.config_api_credencial_json(plataforma.api_credencial)',
   'plataforma.config_api_webhook_json(plataforma.api_webhook)',
   'plataforma.config_api_webhook_entrega_json(plataforma.api_webhook_entrega)',
+  'plataforma.config_api_validar_chave(bytea,text,bytea,integer)',
+  'plataforma.config_api_validar_segredo_webhook(bytea,integer)',
 ] as const;
 
 interface CredencialResumo {
@@ -444,6 +446,39 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST /config e carga co
       /credencial não encontrada/,
     );
 
+    // Empresa suspensa: editar/rotacionar/copiar continuam bloqueados (MXC04), mas revogar SUCEDE (segurança)
+    const credSuspId = randomUUID();
+    executar(
+      banco.conexao,
+      `INSERT INTO plataforma.api_credencial (
+         id, tenant_id, conector_id, nome, chave_hmac, chave_prefixo, chave_cifrada, chave_mestra_versao, escopos
+       ) VALUES (
+         '${credSuspId}', '${SUSPENSA.id}', 'erp-susp-rev', 'ERP Suspensa Revogavel',
+         ${HMAC_3}, 'mxe_9001', ${CIF_1}, 1, ARRAY['clientes:ler']::text[]
+       );`,
+    );
+    recusaConfigDetalhe(
+      `SELECT plataforma.config_api_credencial_editar('${SUSPENSA.id}', '${credSuspId}', 'Tentativa Susp', NULL, 'req-susp-ed');`,
+      'MXC04',
+      'empresa_inativa',
+    );
+    const revSusp = jsonConfig<CredencialResumo>(
+      `SELECT plataforma.config_api_credencial_revogar('${SUSPENSA.id}', '${credSuspId}', 'req-rev-susp');`,
+    );
+    expect(revSusp).toMatchObject({ id: credSuspId, tenant_id: SUSPENSA.id, ativo: false, pode_copiar: false });
+    expect(revSusp.revogada_em).toMatch(/Z$/);
+    expect(
+      um<{ ativo: boolean; cif_nulo: boolean; ver_nulo: boolean }>(
+        `SELECT ativo, (chave_cifrada IS NULL) AS cif_nulo, (chave_mestra_versao IS NULL) AS ver_nulo
+           FROM plataforma.api_credencial WHERE id = '${credSuspId}'`,
+      ),
+    ).toEqual({ ativo: false, cif_nulo: true, ver_nulo: true });
+    expect(
+      um<{ n: number }>(
+        `SELECT count(*)::int AS n FROM plataforma.auditoria WHERE tenant_id = '${SUSPENSA.id}' AND entidade_id = '${credSuspId}' AND acao = 'plataforma.api.credencial.revogar'`,
+      ).n,
+    ).toBe(1);
+
     // Auditoria nunca gravou HMAC, cifrado nem prefixo
     const audTexto = consultar<{ t: string }>(
       banco.conexao,
@@ -502,6 +537,20 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST /config e carga co
     expect(whEdit.url).toBe('https://parceiro.teste/v2/hooks');
     expect(whEdit.eventos).toEqual(['pedido.pedido.faturado@v1', 'faturamento.nota.autorizada@v1']);
 
+    // Edição sem alteração de campo não atualiza nem grava auditoria extra
+    const audAntesNoop = um<{ n: number }>(
+      `SELECT count(*)::int AS n FROM plataforma.auditoria WHERE tenant_id = '${A.id}' AND entidade_id = '${wh.id}' AND acao = 'plataforma.api.webhook.editar'`,
+    ).n;
+    const whNoop = jsonConfig<WebhookResumo>(
+      `SELECT plataforma.config_api_webhook_salvar('${A.id}', '${wh.id}', '${credA.id}', 'https://parceiro.teste/v2/hooks', ARRAY['pedido.pedido.faturado@v1', 'faturamento.nota.autorizada@v1']::text[], true, NULL, 1, 'req-wh-noop');`,
+    );
+    expect(whNoop.url).toBe(whEdit.url);
+    expect(
+      um<{ n: number }>(
+        `SELECT count(*)::int AS n FROM plataforma.auditoria WHERE tenant_id = '${A.id}' AND entidade_id = '${wh.id}' AND acao = 'plataforma.api.webhook.editar'`,
+      ).n,
+    ).toBe(audAntesNoop);
+
     // Listar sem segredos (e isolado por tenant)
     const whListTexto = comoConfig(`SELECT plataforma.config_api_webhook_listar('${A.id}', '${credA.id}');`);
     expect(whListTexto).not.toContain(CIF_1_HEX);
@@ -529,6 +578,22 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST /config e carga co
       { papel: WORKER },
     );
     expect(segWorker).toEqual({ novo: CIF_3_HEX, ant: CIF_1_HEX, horas: 24, ver: 2 });
+
+    // Trocar segredo direto em config_api_webhook_salvar encerra a rotação ativa (limpa segredo_anterior_cifrado e rotacao_ate)
+    const whTrocaDireta = jsonConfig<WebhookResumo>(
+      `SELECT plataforma.config_api_webhook_salvar('${A.id}', '${wh.id}', '${credA.id}', 'https://parceiro.teste/v2/hooks', ARRAY['pedido.pedido.faturado@v1', 'faturamento.nota.autorizada@v1']::text[], true, ${CIF_2}, 3, 'req-wh-sec-dir');`,
+    );
+    expect(whTrocaDireta).toMatchObject({ rotacao_ativa: false, rotacao_ate: null, chave_mestra_versao: 3 });
+    const [segPosTroca] = consultar<{ novo: string; ant: string | null; rot_ate: string | null; ver: number }>(
+      banco.conexao,
+      `SELECT encode(segredo_cifrado, 'hex') AS novo,
+              encode(segredo_anterior_cifrado, 'hex') AS ant,
+              rotacao_ate AS rot_ate,
+              chave_mestra_versao AS ver
+         FROM plataforma.worker_webhook_segredos('${A.id}', '${wh.id}')`,
+      { papel: WORKER },
+    );
+    expect(segPosTroca).toEqual({ novo: CIF_2_HEX, ant: null, rot_ate: null, ver: 3 });
 
     // DLQ: cria entrega em dlq + pausa webhook (circuit breaker), lista sem payload e reprocessa
     const entDlq = randomUUID();
@@ -701,6 +766,101 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST /config e carga co
       `SELECT plataforma.config_api_lote_confirmar_inativacao('${A.id}', '${loteExp}', 'req-lote-exp');`,
       '23514',
       'confirmacao_expirada',
+    );
+
+    // entrada_lote_sessao_parte_ck (subsumida por entrada_lote_modo_check) não existe mais
+    expect(
+      um<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid = 'cadastros.entrada_lote'::regclass AND conname = 'entrada_lote_sessao_parte_ck'`,
+      ).n,
+    ).toBe(0);
+
+    // Estados inválidos bloqueados por entrada_lote_confirmacao_ck
+    // 1. aguardando_confirmacao sem token e sem confirmado_em
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         sessao_id, sessao_parte, sessao_ultimo, idempotency_key, hash_corpo, corpo, recebidos,
+         estado, inativacao_resumo
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'completo',
+              '${randomUUID()}', 1, true, 'idem-inv-sem-tok', repeat('d', 64), NULL, 2,
+              'aguardando_confirmacao', '{"situacao":"aguardando_confirmacao"}'::jsonb
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
+    );
+    // 2. confirmacao_token_hash presente junto com confirmado_em preenchido
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         sessao_id, sessao_parte, sessao_ultimo, idempotency_key, hash_corpo, corpo, recebidos,
+         estado, confirmacao_token_hash, confirmacao_expira_em, confirmado_em, inativacao_resumo
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'completo',
+              '${randomUUID()}', 1, true, 'idem-inv-tok-conf', repeat('d', 64), NULL, 2,
+              'aguardando_confirmacao', '${'77'.repeat(32)}', now() + interval '1 day', now(), '{"situacao":"confirmada"}'::jsonb
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
+    );
+    // 3. confirmacao_token_hash presente fora de aguardando_confirmacao
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         sessao_id, sessao_parte, sessao_ultimo, idempotency_key, hash_corpo, corpo, recebidos,
+         estado, confirmacao_token_hash, confirmacao_expira_em
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'completo',
+              '${randomUUID()}', 1, true, 'idem-inv-tok-rec', repeat('d', 64), '{}', 2,
+              'recebido', '${'66'.repeat(32)}', now() + interval '1 day'
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
+    );
+    // 4. confirmado_em preenchido em lote delta
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         idempotency_key, hash_corpo, corpo, recebidos, confirmado_em
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'delta',
+              'idem-inv-delta-conf', repeat('d', 64), '{}', 2, now()
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
+    );
+    // 5. confirmado_em preenchido em carga completa com sessao_ultimo = false
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         sessao_id, sessao_parte, sessao_ultimo, idempotency_key, hash_corpo, corpo, recebidos, confirmado_em
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'completo',
+              '${randomUUID()}', 1, false, 'idem-inv-meio-conf', repeat('d', 64), '{}', 2, now()
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
+    );
+    // 6. confirmacao_token_hash sem confirmacao_expira_em
+    recusaDetalhada(
+      banco.conexao,
+      `INSERT INTO cadastros.entrada_lote (
+         tenant_id, credencial_id, conector_id, entidade, modo,
+         sessao_id, sessao_parte, sessao_ultimo, idempotency_key, hash_corpo, corpo, recebidos,
+         estado, confirmacao_token_hash, inativacao_resumo
+       )
+       SELECT tenant_id, id, conector_id, 'cliente', 'completo',
+              '${randomUUID()}', 1, true, 'idem-inv-tok-sem-exp', repeat('d', 64), NULL, 2,
+              'aguardando_confirmacao', '${'55'.repeat(32)}', '{"situacao":"aguardando_confirmacao"}'::jsonb
+         FROM cadastros.entrada_credencial WHERE tenant_id = '${A.id}' AND substituida_em IS NULL AND revogada_em IS NULL LIMIT 1;`,
+      '23514',
+      /entrada_lote_confirmacao_ck/,
     );
   });
 
