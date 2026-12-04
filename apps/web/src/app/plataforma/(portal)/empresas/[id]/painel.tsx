@@ -1,6 +1,6 @@
 'use client';
 import type { FichaReceitaPlanaMascarada, FilialConfig, SituacaoTrocaCnpj, UsuarioConfig } from '@macuxierp/core/contracts';
-import type { EmpresaPlataforma, ModuloId } from '@macuxierp/platform-sdk';
+import type { EmpresaPlataforma, FichaAssinatura, ModuloId, Plano } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, FaixaPendencias, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useState, useTransition } from 'react';
 import { lugarDaEmpresa } from '@/lib/config/empresa';
@@ -8,6 +8,7 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { validarMotivo } from '@/lib/config/formularios';
 import { alternar, ativosDe, dependentesLigados, linhasModulos, mudancasDe, nomeModulo, pendenciasDe, type Dependencia } from '@/lib/config/modulos';
 import { alterarModulosAcao, situacaoAcao } from '@/lib/acoes-cliente';
+import { BlocoPlano } from './bloco-plano';
 import { FichaReceita } from './ficha-receita';
 import { CampoCnpj, TrocaCnpj } from './troca-cnpj';
 import { BlocoUsuarios } from './usuarios';
@@ -22,10 +23,32 @@ interface Comum {
 }
 /**
  * Aba Empresa (Config v4, regras 11 e 12): a Ficha da Receita é a grade de 12 colunas (Identificação e Endereço na largura toda; Atividades, Contato
- * e Módulos lado a lado; Na Receita), como a simulação aprovada; os Usuários ocupam a largura toda abaixo; no celular, um embaixo do outro. O rodapé da página é uma
+ * e Módulos lado a lado; Na Receita), como a simulação aprovada; o Plano (quando MACUXIERP_PLANOS=1) e os Usuários ocupam a largura toda abaixo; no celular, um embaixo do outro. O rodapé da página é uma
  * barra fixa (RD-2368, RD-2370): à esquerda Salvar, Descartar, Atualizar, Trocar CNPJ e o estado da Ficha; à direita, em vermelho, Suspender (sem bloco "Situação").
  */
-export function PainelEmpresa({ empresa, deps, chaves, ficha = null, cnpj = null, usuarios = null, filiais = null }: { empresa: EmpresaPlataforma; deps: Dependencia[]; chaves: ChavesPainel; ficha?: FichaReceitaPlanaMascarada | null; cnpj?: SituacaoTrocaCnpj | null; usuarios?: UsuarioConfig[] | null; filiais?: FilialConfig[] | null }) {
+export function PainelEmpresa({
+  empresa,
+  deps,
+  chaves,
+  ficha = null,
+  cnpj = null,
+  usuarios = null,
+  filiais = null,
+  planosAtivos = false,
+  assinatura = null,
+  planos = [],
+}: {
+  empresa: EmpresaPlataforma;
+  deps: Dependencia[];
+  chaves: ChavesPainel;
+  ficha?: FichaReceitaPlanaMascarada | null;
+  cnpj?: SituacaoTrocaCnpj | null;
+  usuarios?: UsuarioConfig[] | null;
+  filiais?: FilialConfig[] | null;
+  planosAtivos?: boolean;
+  assinatura?: FichaAssinatura | null;
+  planos?: Plano[];
+}) {
   const [temErro, setTemErro] = useState(false);
   const [rodape, setRodape] = useState<HTMLElement | null>(null);
   return (
@@ -44,7 +67,10 @@ export function PainelEmpresa({ empresa, deps, chaves, ficha = null, cnpj = null
           rodapeAlvo={rodape}
           lateral={<div className="cartao-ficha cartao-3"><BlocoModulos empresa={empresa} deps={deps} aoErro={setTemErro} /></div>}
         />
-        <BlocoUsuarios empresaId={empresa.id} itens={usuarios} filiais={filiais} fuso={empresa.fuso} editavel={empresa.situacao !== 'encerrado'} />
+        {planosAtivos && (
+          <BlocoPlano empresaId={empresa.id} assinatura={assinatura} planos={planos} editavel={empresa.situacao !== 'encerrado'} />
+        )}
+        <BlocoUsuarios empresaId={empresa.id} itens={usuarios} filiais={filiais} fuso={empresa.fuso} editavel={empresa.situacao !== 'encerrado'} planosAtivos={planosAtivos} />
       </div>
       <div className="rodape-pagina">
         <div ref={setRodape} className="rodape-alvo" />

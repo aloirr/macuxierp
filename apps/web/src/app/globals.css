@@ -918,3 +918,15 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .matriz-perfis-acesso thead th { height: auto; font-size: var(--mx-tamanho-micro); padding: 6px 4px; }
   .matriz-perfis-acesso tbody th, .matriz-perfis-acesso tbody td { padding: 6px 4px; height: auto; }
 }
+
+/* T-0090 (MFA/TOTP) e T-0054 (Planos e licenças): grade horizontal (MENOS É MAIS) usando só tokens do packages/ui. */
+.bloco-chave-totp { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-linha-alternada); }
+.chave-totp-valor { margin: 0; font-size: 1.05rem; letter-spacing: 0.08em; word-break: break-word; }
+.grade-recuperacao { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding-left: 20px; margin: 12px 0; }
+.grade-recuperacao code { font-size: var(--mx-tamanho-pequeno); }
+.bloco-plano { margin-bottom: 16px; }
+.grade-metricas-plano { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+.metrica-plano { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); }
+@media (max-width: 640px) {
+  .grade-recuperacao { grid-template-columns: minmax(0, 1fr); }
+}

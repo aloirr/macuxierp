@@ -30,6 +30,14 @@ import {
   CAMINHOS_EQUIPE_PLATAFORMA,
   caminhoEquipeComId,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
+  CAMINHOS_PLANOS_PLATAFORMA,
+  CAMINHOS_TOTP_PLATAFORMA,
+  FichaAssinaturaSchema,
+  PlanoSchema,
+  type FichaAssinatura,
+  type IsencaoLicenca,
+  type Plano,
+  type TrocarPlanoEntrada,
   EquipeMacuxi,
   IntegracaoFdvPlataforma,
   IntegracaoFdvRenomeada,
@@ -110,7 +118,13 @@ export async function chamar(metodo: string, caminho: string, p: Pedido = {}): P
 
 /** Mapeia o status de erro; nunca repassa o corpo cru. */
 export async function recusar(r: Response): Promise<never> {
-  if (r.status === 401) throw new ConfigNaoAutenticado();
+  if (r.status === 401) {
+    const corpo401 = (await r.clone().json().catch(() => null)) as { codigo?: unknown } | null;
+    if (corpo401?.codigo === 'SEGUNDO_FATOR_PENDENTE') {
+      throw new ErroPlataforma(401, 'SEGUNDO_FATOR_PENDENTE');
+    }
+    throw new ConfigNaoAutenticado();
+  }
   if (r.status === 429) throw new ConfigMuitasTentativas(Number(r.headers.get('retry-after')) || undefined); // o tempo de espera vem do Retry-After (segundos)
   const requestId = await idDaRequisicao(r); // clona: o corpo segue legível abaixo
   let corpo: { codigo?: unknown; mensagem?: unknown; campos?: Record<string, unknown>; detalhes?: { codigo?: unknown; motivo?: unknown; bloqueios?: unknown } } = {};
@@ -434,4 +448,53 @@ export async function lerCadastrosFdv(token: string, id: string): Promise<Resumo
 export async function lerErrosLoteFdv(token: string, id: string, lote: string): Promise<ErrosLoteFdvPlataforma> {
   if (!PADRAO_UUID.test(lote)) throw new ErroPlataforma(400, 'VALIDACAO');
   return validado(await chamar('GET', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros, id).replace(':lote', lote), { token }), ErrosLoteFdvPlataforma);
+}
+
+/** T-0090 (ADR 0012 §7-A): segundo fator (TOTP + códigos de recuperação). Nunca logar segredo, URI ou códigos. */
+const CadastroTotpResposta = z.object({ segredo_base32: z.string().min(16), otpauth_uri: z.string().startsWith('otpauth://totp/') });
+const AtivarTotpResposta = z.object({ codigos_recuperacao: z.array(z.string().min(8)).min(1) });
+const OkResposta = z.object({ ok: z.boolean() });
+
+export async function iniciarCadastroTotp(token: string): Promise<z.infer<typeof CadastroTotpResposta>> {
+  return validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.cadastrar, { token }), CadastroTotpResposta);
+}
+
+export async function ativarTotp(token: string, codigo: string): Promise<z.infer<typeof AtivarTotpResposta>> {
+  return validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.ativar, { token, corpo: { codigo } }), AtivarTotpResposta);
+}
+
+export async function confirmarSegundoFator(token: string, corpo: { codigo?: string; recuperacao?: string }): Promise<void> {
+  await validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.segundoFator, { token, corpo }), OkResposta);
+}
+
+/** T-0054 (ADR 0022): catálogo de planos, assinatura da empresa e isenção de licença. Com bandeira desligada respondem 404. */
+export async function listarPlanosPlataforma(token: string): Promise<Plano[]> {
+  const r = await validado(await chamar('GET', '/planos', { token }), z.object({ planos: z.array(PlanoSchema) }));
+  return r.planos;
+}
+
+export async function lerAssinaturaPlataforma(token: string, id: string): Promise<FichaAssinatura | null> {
+  const r = await validado(
+    await chamar('GET', `/empresas/${idEmpresa(id)}/assinatura`, { token }),
+    z.object({ assinatura: FichaAssinaturaSchema.nullable() }),
+  );
+  return r.assinatura;
+}
+
+export async function trocarPlanoPlataforma(token: string, id: string, corpo: TrocarPlanoEntrada): Promise<FichaAssinatura> {
+  const caminho = CAMINHOS_PLANOS_PLATAFORMA.assinatura.replace(':id', idEmpresa(id));
+  const r = await validado(await chamar('PUT', caminho, { token, corpo }), z.object({ assinatura: FichaAssinaturaSchema }));
+  return r.assinatura;
+}
+
+export async function marcarIsencaoLicencaPlataforma(
+  token: string,
+  id: string,
+  usuarioId: string,
+  isencao: IsencaoLicenca | null,
+): Promise<UsuarioConfig> {
+  const caminho = CAMINHOS_PLANOS_PLATAFORMA.isencaoLicenca
+    .replace(':id', idEmpresa(id))
+    .replace(':usuario_id', idEmpresa(usuarioId));
+  return validado(await chamar('PUT', caminho, { token, corpo: { isencao_licenca: isencao } }), UsuarioConfig);
 }
