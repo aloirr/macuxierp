@@ -105,11 +105,20 @@ describe.skipIf(!PG_DISPONIVEL)('/v1/entrada (e o legado /entrada/v1) de ponta a
     const leitura = await portal(app, 'GET', url(C.ler, A));
     expect(leitura.statusCode, leitura.body).toBe(200);
     const corpo = PortalEntradaLeitura.parse(leitura.json());
-    // T-0166 (IN2): o ultimo_uso_em volta (o conector acabou de chamar); sem nome = nulo (nome padrão da tela)
+    // T-0166 (IN2) + v0.3.46 (0118): ultimo_uso_em, ultimo_sinal_em e ultimo_lote_em voltam por conector; lotes traz conector_id
     expect(corpo.credenciais).toEqual([
-      { conector_id: 'erp-entrada-a', prefixo: cred.prefixo, nome: null, criada_em: cred.criada_em, revogada_em: null, ultimo_uso_em: expect.any(String) },
+      {
+        conector_id: 'erp-entrada-a',
+        prefixo: cred.prefixo,
+        nome: null,
+        criada_em: cred.criada_em,
+        revogada_em: null,
+        ultimo_uso_em: expect.any(String),
+        ultimo_sinal_em: null,
+        ultimo_lote_em: expect.any(String),
+      },
     ]);
-    expect(corpo.lotes).toEqual([expect.objectContaining({ entidade: 'vendedor', modo: 'delta', status: 'recebido', recebidos: 2 })]);
+    expect(corpo.lotes).toEqual([expect.objectContaining({ conector_id: 'erp-entrada-a', entidade: 'vendedor', modo: 'delta', status: 'recebido', recebidos: 2 })]);
 
     const rev = await portal(app, 'DELETE', `${url(C.credencial, A)}?conector_id=erp-entrada-a`);
     expect([rev.statusCode, rev.json().conector_id]).toEqual([200, 'erp-entrada-a']);

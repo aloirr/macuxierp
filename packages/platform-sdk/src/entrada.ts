@@ -177,6 +177,8 @@ export const CredencialEntradaResumo = z
     criada_em: Instante,
     revogada_em: Instante.nullable(),
     ultimo_uso_em: Instante.nullable().optional(),
+    ultimo_sinal_em: Instante.nullable().optional(),
+    ultimo_lote_em: Instante.nullable().optional(),
   })
   .strict();
 export type CredencialEntradaResumo = z.infer<typeof CredencialEntradaResumo>;
@@ -185,6 +187,7 @@ export type CredencialEntradaResumo = z.infer<typeof CredencialEntradaResumo>;
 export const LoteEntradaResumo = z
   .object({
     lote_id: z.string().uuid(),
+    conector_id: ConectorIdEntrada.optional(),
     entidade: EntidadeEntrada,
     modo: ModoLote,
     status: EstadoLoteHub,

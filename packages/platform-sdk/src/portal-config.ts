@@ -293,6 +293,26 @@ export function permissoesDoPerfilPlataforma(perfil: PerfilPlataforma, matriz?: 
  * `superadmin.email` (opcional, v0.3.33, campo compatível): o e-mail do próprio superadmin da sessão, para o "Meu
  * perfil"; nunca em log. Ausente = API anterior ou leitura indisponível.
  */
+export const ResumoEmpresaPlataforma = z.object({
+  id: Id,
+  slug: z.string().regex(PADRAO_SLUG_EMPRESA),
+  nome: z.string().min(1),
+  codigo: z.string().nullable(),
+  situacao: z.enum(SITUACOES_EMPRESA),
+});
+export type ResumoEmpresaPlataforma = z.infer<typeof ResumoEmpresaPlataforma>;
+
+export const EmpresaAtivaPlataformaEntrada = z.object({ empresa_id: Id }).strict();
+export type EmpresaAtivaPlataformaEntrada = z.infer<typeof EmpresaAtivaPlataformaEntrada>;
+
+export const ContextoEmpresasPlataforma = z.object({
+  empresa_ativa: ResumoEmpresaPlataforma.nullable(),
+  empresas: z.array(ResumoEmpresaPlataforma),
+});
+export type ContextoEmpresasPlataforma = z.infer<typeof ContextoEmpresasPlataforma>;
+
+export const CAMINHO_EMPRESA_ATIVA_PLATAFORMA = '/auth/empresa-ativa';
+
 export const EuPlataforma = z.object({
   superadmin: z.object({ id: Id, nome: z.string().min(1), email: EmailUsuario.optional(), perfil: PerfilPlataforma.optional() }),
   deve_trocar_senha: z.boolean(),
@@ -304,6 +324,9 @@ export const EuPlataforma = z.object({
    * botões por ela (`permiteAcaoPlataforma`) e a API revalida. Ausente = API anterior (vale o padrão do perfil).
    */
   matriz: MatrizPermissoesPlataforma.optional(),
+  /** v0.3.46 (caixinha lateral): última empresa acessada (ou 1ª ativa em pt-BR) e lista ordenada em pt-BR. */
+  empresa_ativa: ResumoEmpresaPlataforma.nullable().optional(),
+  empresas: z.array(ResumoEmpresaPlataforma).optional(),
 });
 export type EuPlataforma = z.infer<typeof EuPlataforma>;
 
