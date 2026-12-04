@@ -1,0 +1,313 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { CredencialApiRestComWebhooks, EntregaWebhookDlqResumo } from '@macuxierp/platform-sdk/portal-api-rest';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), redirect: vi.fn() }));
+vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+
+import { ModalChaveGerada } from './modal-chave-gerada';
+import { ModalEndpointsRest } from './modal-endpoints-rest';
+import { ModalNovaIntegracaoRest } from './modal-nova-integracao-rest';
+import { ModalWebhooksDlq } from './modal-webhooks-dlq';
+import { PainelIntegracoesRest } from './painel-integracoes-rest';
+
+const EMPRESA = '11111111-1111-4111-8111-111111111111';
+const FUSO = 'America/Manaus';
+const ISO = '2026-12-04T09:52:00.000Z';
+
+const credAtiva: CredencialApiRestComWebhooks = {
+  id: '22222222-2222-4222-8222-222222222222',
+  tenant_id: EMPRESA,
+  conector_id: 'macuxi-fdv-prod',
+  nome: 'Macuxi FDV',
+  chave_prefixo: 'AbCd1234',
+  escopos: ['produtos:ler', 'produtos:webhook', 'pedidos:ler', 'pedidos:escrever', 'pedidos:webhook'],
+  ativo: true,
+  pode_copiar: true,
+  substituida_em: null,
+  revogada_em: null,
+  ultimo_uso_em: ISO,
+  criada_em: ISO,
+  atualizada_em: ISO,
+  webhooks: [
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      tenant_id: EMPRESA,
+      credencial_id: '22222222-2222-4222-8222-222222222222',
+      url: 'https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp',
+      eventos: ['cadastros.produto.alterado@v1', 'pedido.pedido.faturado@v1'],
+      ativo: true,
+      chave_mestra_versao: 1,
+      rotacao_ativa: true,
+      rotacao_ate: ISO,
+      falhas_consecutivas: 0,
+      pausado_em: null,
+      ultimo_envio_em: ISO,
+      ultimo_http: 200,
+      ultima_latencia_ms: 142,
+      criado_em: ISO,
+      atualizado_em: ISO,
+    },
+  ],
+};
+
+const credRevogada: CredencialApiRestComWebhooks = {
+  ...credAtiva,
+  id: '44444444-4444-4444-8444-444444444444',
+  conector_id: 'bi-comercial',
+  nome: 'Portal BI Comercial',
+  chave_prefixo: 'XyZw9876',
+  escopos: ['produtos:ler'],
+  ativo: false,
+  pode_copiar: false,
+  revogada_em: ISO,
+  webhooks: [],
+};
+
+const entregaDlq: EntregaWebhookDlqResumo = {
+  id: '55555555-5555-4555-8555-555555555555',
+  tenant_id: EMPRESA,
+  webhook_id: '33333333-3333-4333-8333-333333333333',
+  evento_id: '66666666-6666-4666-8666-666666666666',
+  evento_nome: 'faturamento.nota.autorizada@v1',
+  estado: 'dlq',
+  tentativas: 10,
+  proxima_tentativa_em: ISO,
+  ultimo_http: 502,
+  ultimo_erro_codigo: 'HTTP_502',
+  entregue_em: null,
+  criado_em: ISO,
+  atualizado_em: ISO,
+};
+
+describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', () => {
+  const html = renderToStaticMarkup(
+    <PainelIntegracoesRest
+      empresaId={EMPRESA}
+      empresaNome="Autopeças Norte Ltda"
+      empresaCodigo="NORTE-AP"
+      fuso={FUSO}
+      credenciaisIniciais={[credAtiva, credRevogada]}
+      podeEditar
+      podeRevogar
+      secaoLegada={
+        <section className="secao-legada" aria-labelledby="titulo-legada">
+          <div className="secao-legada-cab">
+            <h2 id="titulo-legada" className="secao-legada-titulo">Conexão legada (Hub FDV)</h2>
+            <span className="selo selo-aviso">Legado em transição</span>
+          </div>
+        </section>
+      }
+    />,
+  );
+
+  it('elimina campo "Sentido", não duplica "Nome" no cartão e usa selo somente na exceção', () => {
+    expect(html).not.toMatch(/\bSentido\b/i);
+    expect(html).not.toContain('<dt>Nome</dt>');
+    expect(html).toContain('<h2 class="cartao-integracao-titulo">Macuxi FDV</h2>');
+    expect(html).toContain('<h2 class="cartao-integracao-titulo">Portal BI Comercial</h2>');
+    expect(html).not.toContain('>Ativa</span>');
+    expect(html).toContain('<span class="selo selo-inativo">Revogada</span>');
+    expect(html).toContain('mk_live_AbCd1234••••••••');
+    expect(html).toContain('2 integrações · 1 ativa');
+  });
+
+  it('Regra 12: uma única barra de ações no rodapé de cada cartão (5 botões em 1 linha, Revogar à direita) e rodapé fixo da página', () => {
+    expect(html.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(2);
+    expect(html).toMatch(
+      /barra-bloco"><button[^>]*class="mx-botao"[^>]*>Endpoints<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar<\/button><button[^>]*>Trocar chave<\/button><button[^>]*class="mx-botao-destrutivo botao-direita"[^>]*>Revogar<\/button><\/div>/,
+    );
+    expect(html).not.toContain('>Webhooks</button>');
+    expect(html).toContain('class="rodape-pagina"');
+    expect(html).toContain('>+ Nova integração</button>');
+    expect(html).toContain('href="/v1/openapi.json"');
+    expect(html).toContain('https://erp.macuxifdv.com.br/v1');
+  });
+
+  it('mantém a seção separada "Conexão legada (Hub FDV)" e respeita permissões de leitura', () => {
+    expect(html).toContain('Conexão legada (Hub FDV)');
+    expect(html).toContain('Legado em transição');
+
+    const somenteLeitura = renderToStaticMarkup(
+      <PainelIntegracoesRest
+        empresaId={EMPRESA}
+        empresaNome="Autopeças Norte Ltda"
+        fuso={FUSO}
+        credenciaisIniciais={[credAtiva]}
+        podeEditar={false}
+        podeRevogar={false}
+      />,
+    );
+    expect(somenteLeitura).toContain('>Endpoints</button>');
+    expect(somenteLeitura).toContain('>Testar</button>');
+    for (const acao of ['>Editar</button>', '>Webhooks</button>', '>Trocar chave</button>', '>Copiar chave</button>', '>Revogar</button>', '>+ Nova integração</button>']) {
+      expect(somenteLeitura).not.toContain(acao);
+    }
+  });
+});
+
+describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Webhooks/DLQ', () => {
+  it('ModalNovaIntegracaoRest: Nome do software obrigatório, sem "Sentido", 14 recursos e imutabilidade de notas-fiscais', () => {
+    const h = renderToStaticMarkup(
+      <ModalNovaIntegracaoRest empresaId={EMPRESA} aoFechar={() => undefined} />,
+    );
+    expect(h).not.toMatch(/\bSentido\b/i);
+    expect(h).toContain('Nome do software *');
+    expect(h).toContain('Ex.: Macuxi FDV, WinThor, Simulador');
+    expect(h).toContain('Código identificador *');
+    expect(h).toContain('Recursos e permissões (14 recursos)');
+    expect(h).toContain('BI somente leitura');
+    expect(h).toContain('Imutável (RN-INF-19)');
+    expect(h).toContain('aria-label="Ler em /v1/notas-fiscais"');
+    expect(h).not.toContain('aria-label="Escrever em /v1/notas-fiscais"');
+    expect(h).not.toContain('aria-label="Lote em /v1/pedidos"');
+    expect(h).toContain('>Gerar chave</button>');
+
+    const hEdit = renderToStaticMarkup(
+      <ModalNovaIntegracaoRest empresaId={EMPRESA} credencialInicial={credAtiva} aoFechar={() => undefined} />,
+    );
+    expect(hEdit).toContain('Editar integração · Macuxi FDV');
+    expect(hEdit).not.toContain('name="conector_id"');
+    expect(hEdit).toContain('>Salvar</button>');
+  });
+
+  it('ModalChaveGerada: exibe chave criada, fallback credencial_copiada (🔵1) e segredo de webhook', () => {
+    const chave = `mk_live_${'z'.repeat(43)}`;
+    const h = renderToStaticMarkup(
+      <ModalChaveGerada
+        dados={{
+          tipo: 'credencial_criada',
+          software: 'Macuxi FDV',
+          codigo: 'macuxi-fdv-prod',
+          chave,
+          escopos: credAtiva.escopos,
+        }}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(h).toContain('Chave gerada');
+    expect(h).toContain(chave);
+    expect(h).toContain('RN-CORE-42');
+    expect(h).toContain('Authorization: Bearer &lt;sua-chave-copiada&gt;');
+    expect(h).toContain('X-Macuxi-Conector-Id: macuxi-fdv-prod');
+    expect(h).toContain('>Copiar chave</button>');
+
+    const hCopiada = renderToStaticMarkup(
+      <ModalChaveGerada
+        dados={{
+          tipo: 'credencial_copiada',
+          software: 'Macuxi FDV',
+          codigo: 'macuxi-fdv-prod',
+          chave,
+          escopos: credAtiva.escopos,
+        }}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(hCopiada).toContain('Chave de acesso');
+    expect(hCopiada).toContain('cópia automática');
+    expect(hCopiada).toContain('RN-CORE-42');
+    expect(hCopiada).not.toContain('Chave gerada');
+
+    const hWh = renderToStaticMarkup(
+      <ModalChaveGerada
+        dados={{
+          tipo: 'webhook_segredo',
+          software: 'Macuxi FDV',
+          codigo: 'macuxi-fdv-prod',
+          chave: `whsec_${'w'.repeat(43)}`,
+          urlWebhook: 'https://api.macuxifdv.com.br/webhooks',
+        }}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(hWh).toContain('Segredo do webhook gerado');
+    expect(hWh).toContain('24 h');
+    expect(hWh).toContain('>Copiar segredo</button>');
+  });
+
+  it('ModalEndpointsRest: matriz 10+4, URL base + /v1/openapi.json, Copiar chave e bloco Webhook com eventos @v1', () => {
+    const h = renderToStaticMarkup(
+      <ModalEndpointsRest
+        empresaId={EMPRESA}
+        credencial={credAtiva}
+        fuso={FUSO}
+        podeEditar
+        aoSalvar={() => undefined}
+        aoGerarSegredoWebhook={() => undefined}
+        aoAbrirWebhooksDlq={() => undefined}
+        aoCopiarChave={() => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(h).toContain('Recursos e permissões · Macuxi FDV');
+    expect(h).toContain('Cadastros (10 recursos)');
+    expect(h).toContain('Operacionais (4 recursos)');
+    expect(h).toContain('https://erp.macuxifdv.com.br/v1');
+    expect(h).toContain('href="/v1/openapi.json"');
+    expect(h).toContain('Gerenciar webhooks e fila de falhas');
+    expect(h).toContain('cadastros.produto.alterado@v1');
+    expect(h).toContain('faturamento.nota.autorizada@v1');
+    expect(h).toContain('>Testar webhook</button>');
+    expect(h).toContain('>Copiar chave</button>');
+    expect(h).toContain('>Salvar</button>');
+  });
+
+  it('ModalWebhooksDlq: lista webhooks da credencial e entregas na fila de falhas (DLQ) com ação Reprocessar', () => {
+    const h = renderToStaticMarkup(
+      <ModalWebhooksDlq
+        empresaId={EMPRESA}
+        credencial={credAtiva}
+        fuso={FUSO}
+        podeEditar
+        dlqInicial={[entregaDlq]}
+        aoAtualizar={() => undefined}
+        aoGerarSegredo={() => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(h).toContain('Webhooks e fila de falhas · Macuxi FDV');
+    expect(h).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp');
+    expect(h).toContain('Rotação dupla 24 h');
+    expect(h).toContain('>Rotacionar segredo</button>');
+    expect(h).toContain('>Pausar</button>');
+    expect(h).toContain('Fila de falhas (DLQ)');
+    expect(h).toContain('faturamento.nota.autorizada@v1');
+    expect(h).toContain('HTTP_502');
+    expect(h).toContain('>Reprocessar</button>');
+
+    const hCarregando = renderToStaticMarkup(
+      <ModalWebhooksDlq
+        empresaId={EMPRESA}
+        credencial={credAtiva}
+        fuso={FUSO}
+        podeEditar
+        aoAtualizar={() => undefined}
+        aoGerarSegredo={() => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(hCarregando).toMatch(/<button[^>]*disabled=""[^>]*>↻ Atualizar<\/button>/);
+  });
+
+  it('integracoes-rest.css segue tokens @macuxierp/ui e regras UX r2 (UX-1, UX-2, UX-3, RD-5)', () => {
+    const css = readFileSync(join(__dirname, 'integracoes-rest.css'), 'utf8');
+    expect(css).not.toMatch(/rgba?\(/);
+    expect(css).not.toMatch(/outline:\s*none/);
+    expect(css).not.toContain('ui-monospace');
+    expect(css).toContain('.retorno-inline-rest');
+    expect(css).toContain('var(--mx-cor-ativo-fundo)');
+    expect(css).toContain('var(--mx-cor-ativo-texto)');
+    expect(css).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.formulario > \.campo\.campo-col-7\s*\{\s*grid-column: 1 \/ -1;/);
+    expect(css).toContain('@media (max-width: 1440px)');
+    expect(css).toContain('min-height: 44px');
+    expect(css).toContain('flex: 1 1 100%');
+    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(css).toContain('grid-column: 1 / -1');
+    const bloco800 = css.slice(css.indexOf('@media (max-width: 800px)'), css.indexOf('@media (max-width: 640px)', css.indexOf('@media (max-width: 800px)')));
+    expect(bloco800).not.toMatch(/\.grade-integracoes-rest\s*\{[^}]*grid-template-columns/);
+  });
+});

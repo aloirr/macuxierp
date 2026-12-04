@@ -18,6 +18,21 @@ import { listarNotificacoesAcao as listarNotificacoesBruta, marcarLidaAcao as ma
 import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/plataforma/(portal)/notificacoes/acoes';
 import { salvarParametros as salvarParametrosBruta } from '@/app/(shell)/parametros/[secao]/acoes';
 import { lerClientesDaCarteira as lerClientesCarteiraBruta, lerClientesParaAcrescentar as lerClientesAcrescentarBruta, lerHistoricoDaCarteira as lerHistoricoBruta, lerResumoDaCarteira as lerResumoBruta, lerVendedores as lerVendedoresBruta, mexerNaCarteira as mexerNaCarteiraBruta } from '@/app/(shell)/parametros/carteira/acoes';
+import {
+  copiarChaveApiRestAcao as copiarChaveApiRestBruta,
+  criarCredencialApiRestAcao as criarCredencialApiRestBruta,
+  criarWebhookApiRestAcao as criarWebhookApiRestBruta,
+  editarCredencialApiRestAcao as editarCredencialApiRestBruta,
+  editarWebhookApiRestAcao as editarWebhookApiRestBruta,
+  lerCredenciaisApiRestAcao as lerCredenciaisApiRestBruta,
+  listarDlqWebhookApiRestAcao as listarDlqWebhookApiRestBruta,
+  listarWebhooksApiRestAcao as listarWebhooksApiRestBruta,
+  reprocessarDlqWebhookApiRestAcao as reprocessarDlqWebhookApiRestBruta,
+  revogarCredencialApiRestAcao as revogarCredencialApiRestBruta,
+  rotacionarCredencialApiRestAcao as rotacionarCredencialApiRestBruta,
+  rotacionarSegredoWebhookApiRestAcao as rotacionarSegredoWebhookApiRestBruta,
+  testarWebhookApiRestAcao as testarWebhookApiRestBruta,
+} from '@/app/plataforma/(portal)/integracoes/acoes-api-rest';
 
 /**
  * ÚNICA porta das Server Actions chamadas por componente de cliente (BKO e /config): cada uma passa por `comVersao`
@@ -96,3 +111,17 @@ export const lerLogEntradaAcao = comVersao(() => lerLogEntradaBruta);
 export const renomearEntradaAcao = comVersao(() => renomearEntradaBruta);
 export const renomearFdvAcao = comVersao(() => renomearFdvBruta);
 export const revogarFdvAcao = comVersao(() => revogarFdvBruta);
+
+export const lerCredenciaisApiRestAcao = comVersao(() => lerCredenciaisApiRestBruta);
+export const criarCredencialApiRestAcao = comVersao(() => criarCredencialApiRestBruta);
+export const editarCredencialApiRestAcao = comVersao(() => editarCredencialApiRestBruta);
+export const rotacionarCredencialApiRestAcao = comVersao(() => rotacionarCredencialApiRestBruta);
+export const revogarCredencialApiRestAcao = comVersao(() => revogarCredencialApiRestBruta);
+export const copiarChaveApiRestAcao = comVersao(() => copiarChaveApiRestBruta);
+export const listarWebhooksApiRestAcao = comVersao(() => listarWebhooksApiRestBruta);
+export const criarWebhookApiRestAcao = comVersao(() => criarWebhookApiRestBruta);
+export const editarWebhookApiRestAcao = comVersao(() => editarWebhookApiRestBruta);
+export const rotacionarSegredoWebhookApiRestAcao = comVersao(() => rotacionarSegredoWebhookApiRestBruta);
+export const testarWebhookApiRestAcao = comVersao(() => testarWebhookApiRestBruta);
+export const listarDlqWebhookApiRestAcao = comVersao(() => listarDlqWebhookApiRestBruta);
+export const reprocessarDlqWebhookApiRestAcao = comVersao(() => reprocessarDlqWebhookApiRestBruta);

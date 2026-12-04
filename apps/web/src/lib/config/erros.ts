@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -129,6 +129,37 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
       if (e.status === 400 || e.status === 422) return { ...base, texto: '', campos: { conector_id: ERRO_CODIGO_REGRA }, chaveNova: true };
     }
     return { ...base, texto: ERRO_GERAR_INCERTO };
+  }
+  if (ctx === 'api_rest') {
+    if (e instanceof ErroPlataforma) {
+      if (e.status === 503) return { ...base, texto: 'Serviço de integração REST indisponível no momento. Tente novamente em instantes.' };
+      if (e.status === 404) return { ...base, texto: 'Credencial ou webhook não encontrado. Atualize a página.' };
+      if (e.status === 409) {
+        return {
+          ...base,
+          texto: Object.keys(e.campos).length > 0 ? '' : e.mensagem || 'Conflito ao salvar a integração. Atualize a página e tente novamente.',
+          campos: e.campos,
+          chaveNova: true,
+        };
+      }
+      if (e.status === 412 || e.status === 422) {
+        return {
+          ...base,
+          texto: e.mensagem || 'Operação não permitida para o estado atual desta integração.',
+          campos: e.campos,
+          chaveNova: true,
+        };
+      }
+      if (e.status === 400) {
+        return {
+          ...base,
+          texto: Object.keys(e.campos).length > 0 ? '' : e.mensagem || 'Confira os dados informados e tente novamente.',
+          campos: e.campos,
+          chaveNova: true,
+        };
+      }
+    }
+    return { ...base, texto: FALHA };
   }
   if (e instanceof ErroPlataforma) {
     // Acesso da equipe (T-0140-B): o último administrador mantém o cadastro (409 ULTIMO_ADMIN_EQUIPE, texto do SDK); e-mail repetido (409) fica no campo.
