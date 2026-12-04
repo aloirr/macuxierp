@@ -5,7 +5,7 @@ import { DESTINOS_PLATAFORMA, type DestinoPlataforma } from '@/lib/plataforma-me
 /**
  * Grupo Plataforma do menu único (T-0159; docs/design/menu-padrao.md): FONTE ÚNICA da árvore, do BKO (botões POST, sem a sessão do portal) e do
  * portal (links, mesma casca). Nome único "Plataforma", UM nível só (sem subgrupo, sem "Macuxi ERP"/"Macuxi FDV"):
- * Auditoria, Empresas, Integração, Notificações, Perfis (só o Master) e Usuários, em ordem alfabética (pt-BR). Os rótulos e rotas vêm de `DESTINOS_PLATAFORMA` (lista fechada do POST).
+ * Auditoria, Empresas, Integração, Notificações, Perfis (só o Master), Repositórios de programas e Usuários, em ordem alfabética (pt-BR). Os rótulos e rotas vêm de `DESTINOS_PLATAFORMA` (lista fechada do POST).
  * Os itens do portal seguem `EuPlataforma.permissoes`, que a API deriva da matriz vigente do perfil (T-0165, RN-CORE-53 a 55); sem filtro (menu do BKO, só com `acesso_config`) vêm todos, menos Perfis, e a API revalida.
  */
 export interface ItemPlataforma { chave: DestinoPlataforma; rotulo: string; href: string }
@@ -26,6 +26,8 @@ export const ROTA_NOTIFICACOES_CONFIG = DESTINOS_PLATAFORMA.notificacoes.rota;
 /** T-0165: tela Perfis (só o Master, RN-CORE-55); a edição abre em janela (`?editar=<perfil>`). */
 export const ROTA_PERFIS = DESTINOS_PLATAFORMA.perfis.rota;
 export const rotaPerfilEditar = (perfil: string): string => `${ROTA_PERFIS}?editar=${encodeURIComponent(perfil)}`;
+/** REP (0119): Plataforma › Repositórios de programas (leitura aberta a toda a equipe). */
+export const ROTA_PROGRAMAS = DESTINOS_PLATAFORMA.programas.rota;
 
 /** Sem o campo `permissoes` (API anterior): as do perfil pela matriz; sem perfil, só o que já tinha tela. */
 const permissoesDe = (f: FiltroPlataforma): readonly string[] =>
@@ -52,6 +54,7 @@ export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] 
   if (todos || mostraIntegracoes(p)) itens.push(item('integracao'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
   if (!todos && mostraPerfis(p)) itens.push(item('perfis'));
+  itens.push(item('programas'));
   if (todos || mostraAcesso(p)) itens.push(item('usuarios'));
   return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
 }

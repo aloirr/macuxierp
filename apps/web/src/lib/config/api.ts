@@ -16,6 +16,11 @@ import {
   PerfilPlataformaMatriz,
   PerfisPlataformaResposta,
   CAMINHOS_PERFIS_PLATAFORMA,
+  CAMINHOS_PROGRAMAS_PLATAFORMA,
+  ProgramaRepositorio,
+  ProgramasRepositorioResposta,
+  type CriarProgramaRepositorioEntrada,
+  type EditarProgramaRepositorioEntrada,
   CODIGO_HIERARQUIA,
   type EditarPerfilPlataformaEntrada,
   type CriarUsuarioEquipeEntrada,
@@ -188,6 +193,24 @@ export async function lerPerfis(token: string): Promise<PerfisPlataformaResposta
 /** `PUT /perfis` com Idempotency-Key: os pares que mudam; devolve a matriz vigente do perfil. */
 export async function editarPerfil(token: string, corpo: EditarPerfilPlataformaEntrada, chave: string): Promise<PerfilPlataformaMatriz> {
   return validado(await chamar('PUT', CAMINHOS_PERFIS_PLATAFORMA.editar, { token, corpo, chave }), PerfilPlataformaMatriz);
+}
+
+/** REP (0119): Plataforma › Repositórios de programas. */
+export async function listarProgramas(token: string): Promise<ProgramasRepositorioResposta> {
+  return validado(await chamar('GET', CAMINHOS_PROGRAMAS_PLATAFORMA.listar, { token }), ProgramasRepositorioResposta);
+}
+
+export async function criarPrograma(token: string, corpo: CriarProgramaRepositorioEntrada, chave: string): Promise<ProgramaRepositorio> {
+  return validado(await chamar('POST', CAMINHOS_PROGRAMAS_PLATAFORMA.criar, { token, corpo, chave }), ProgramaRepositorio);
+}
+
+export async function editarPrograma(token: string, id: string, corpo: EditarProgramaRepositorioEntrada, chave: string): Promise<ProgramaRepositorio> {
+  return validado(await chamar('PUT', CAMINHOS_PROGRAMAS_PLATAFORMA.deId(idEmpresa(id)), { token, corpo, chave }), ProgramaRepositorio);
+}
+
+export async function excluirPrograma(token: string, id: string): Promise<void> {
+  const r = await chamar('DELETE', CAMINHOS_PROGRAMAS_PLATAFORMA.deId(idEmpresa(id)), { token });
+  if (!r.ok) await recusar(r);
 }
 
 export async function auditoriaEquipe(token: string): Promise<AuditoriaEquipe> {
