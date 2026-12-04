@@ -15,6 +15,7 @@ import {
   CAMINHOS_CARGAS_PLATAFORMA,
   CAMINHOS_ENTRADA_PLATAFORMA,
   CAMINHOS_PERFIS_PLATAFORMA,
+  CAMINHOS_PROGRAMAS_PLATAFORMA,
   CAMINHOS_EQUIPE_PLATAFORMA,
   CADASTROS_CARGA_PORTAL,
   CAMINHOS_INTEGRACAO_FDV_PLATAFORMA,
@@ -179,6 +180,7 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
   "apps/web/src/lib/config/entrada-api.ts :: rota(CAMINHO_LOTE_ERROS_ENTRADA, id).replace(':lote', lote)":
     'Ver erros do lote da entrada no Visualizar log (T-0161)',
   'apps/web/src/lib/config/api.ts :: CAMINHOS_PERFIS_PLATAFORMA.ler': 'matriz da tela Perfis da plataforma (T-0165)',
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_PROGRAMAS_PLATAFORMA.listar': 'lista da tela Repositórios de programas da plataforma (REP)',
   // T-0166: a janela Entidades e o Visualizar log da entrada levam `?conector_id=` (e o log, a entidade); fonte em GETS_ESTRUTURADOS.
   "apps/web/src/lib/config/entrada-api.ts :: `${rota(CAMINHOS_ENTRADA_PLATAFORMA.entidades, id)}?conector_id=${encodeURIComponent(conectorId)}`":
     'janela Entidades da entrada (CAMINHOS_ENTRADA_PLATAFORMA.entidades, T-0166)',
@@ -254,6 +256,7 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'Ver erros do lote na tela Integração (T-0145a; o lote é o UUID fictício: formato 1, um parâmetro só)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros.replace(':lote', UUID_FICTICIO)}` },
   { origem: 'Ver erros do lote da entrada (T-0161; o lote é o UUID fictício: formato 1, um parâmetro só)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.ler}/lotes/${UUID_FICTICIO}/erros` },
   { origem: 'matriz da tela Perfis da plataforma', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_PERFIS_PLATAFORMA.ler}` },
+  { origem: 'lista da tela Repositórios de programas da plataforma (REP)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_PROGRAMAS_PLATAFORMA.listar}` },
   { origem: 'janela Entidades da entrada (T-0166)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.entidades}` },
   ...ENTIDADES_ENTRADA.map((e) => ({ origem: `Visualizar log da entrada (${e}, T-0166)`, caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_ENTRADA_PLATAFORMA.log.replace(':entidade', e)}` })),
   { origem: 'equipe na tela Acesso do /config (#1055)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EQUIPE_PLATAFORMA.listar}` },
