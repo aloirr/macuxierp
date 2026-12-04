@@ -26,6 +26,8 @@ export const ROTA_NOTIFICACOES_CONFIG = DESTINOS_PLATAFORMA.notificacoes.rota;
 /** T-0165: tela Perfis (só o Master, RN-CORE-55); a edição abre em janela (`?editar=<perfil>`). */
 export const ROTA_PERFIS = DESTINOS_PLATAFORMA.perfis.rota;
 export const rotaPerfilEditar = (perfil: string): string => `${ROTA_PERFIS}?editar=${encodeURIComponent(perfil)}`;
+/** REP (0119): Plataforma › Repositórios de programas (leitura aberta a toda a equipe). */
+export const ROTA_PROGRAMAS = DESTINOS_PLATAFORMA.programas.rota;
 
 /** Sem o campo `permissoes` (API anterior): as do perfil pela matriz; sem perfil, só o que já tinha tela. */
 const permissoesDe = (f: FiltroPlataforma): readonly string[] =>
@@ -52,6 +54,7 @@ export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] 
   if (todos || mostraIntegracoes(p)) itens.push(item('integracao'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
   if (!todos && mostraPerfis(p)) itens.push(item('perfis'));
+  itens.push(item('programas'));
   if (todos || mostraAcesso(p)) itens.push(item('usuarios'));
   return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
 }

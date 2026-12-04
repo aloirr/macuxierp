@@ -1,0 +1,48 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { ProgramaRepositorio } from '@macuxierp/platform-sdk';
+import { ListaProgramas } from './lista-programas';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+vi.mock('./acoes', () => ({
+  criarProgramaAcao: vi.fn(),
+  editarProgramaAcao: vi.fn(),
+  excluirProgramaAcao: vi.fn(),
+}));
+
+const SIMULADOR: ProgramaRepositorio = {
+  id: '11111111-1111-4111-8111-111111111119',
+  slug: 'simulador-thathyany',
+  nome: 'Simulador Macuxi (Thathyany)',
+  descricao: 'Simulador do banco do cliente em Python (sem .exe).',
+  plataforma: 'Windows',
+  versao: 'v1.0.7',
+  url_download: 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador-python.zip',
+  ordem: 10,
+  created_at: '2026-12-04T00:00:00.000Z',
+  updated_at: '2026-12-04T00:00:00.000Z',
+};
+
+describe('ListaProgramas (REP aprovado)', () => {
+  it('renderiza a lista com botão Baixar, menu Ações e + Novo no rodapé para quem pode gerir', () => {
+    const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir />);
+    expect(html).toContain('Repositórios de programas');
+    expect(html).toContain('Simulador Macuxi (Thathyany)');
+    expect(html).toContain('v1.0.7');
+    expect(html).toContain('Baixar');
+    expect(html).toContain('MacuxiSimulador-python.zip');
+    expect(html).toContain('+ Novo');
+    expect(html).toContain('Ações');
+  });
+
+  it('para membro somente leitura (podeGerir=false), exibe Baixar mas oculta + Novo e menu Ações de escrita', () => {
+    const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={false} />);
+    expect(html).toContain('Baixar');
+    expect(html).not.toContain('+ Novo');
+    expect(html).not.toContain('Editar');
+    expect(html).not.toContain('Excluir');
+  });
+});

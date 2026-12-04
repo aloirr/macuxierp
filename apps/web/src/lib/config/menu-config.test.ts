@@ -7,24 +7,24 @@ import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, most
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
 describe('grupo Plataforma, fonte única (T-0159)', () => {
-  it('sem filtro (menu do BKO): Auditoria, Empresas, Integração, Notificações, Usuários (um nível só), em ordem alfabética e sem nível "Macuxi FDV"', () => {
+  it('sem filtro (menu do BKO): Auditoria, Empresas, Integração, Notificações, Repositórios de programas, Usuários (um nível só), em ordem alfabética e sem nível "Macuxi FDV"', () => {
     const e = entradasPlataforma();
-    expect(rotulos(e)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
+    expect(rotulos(e)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(e)).toEqual([...rotulos(e)].sort(compararTexto));
     expect(JSON.stringify(e)).not.toContain('Equipe Macuxi');
     expect(JSON.stringify(e)).not.toMatch(/Macuxi FDV|Macuxi ERP|Integrações/);
   });
   it('todo href do menu tem tela (sem item órfão)', () => {
     expect(entradasPlataforma().map((f) => f.href)).toEqual([
-      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes', '/plataforma/notificacoes', '/plataforma/acesso',
+      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
     ]);
   });
-  it('o Analista só vê Usuários; o Master vê tudo, com Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
+  it('o Analista vê Usuários e Repositórios de programas; o Master vê tudo, com Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
-    expect(rotulos(consulta)).toEqual(['Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Usuários']);
+    expect(rotulos(consulta)).toEqual(['Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Repositórios de programas', 'Usuários']);
   });
   it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações e Perfis pela permissão (Perfis só o Master)', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
@@ -40,7 +40,7 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
     expect(agruparMenu([], 'administrador', undefined, false).map((g) => g.id)).not.toContain('plataforma');
     expect(agruparMenu([], 'administrador', undefined, true).map((g) => g.nome)).toContain('Plataforma');
     const filtrado = agruparMenu([], 'administrador', undefined, { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' }).filter((g) => g.id === 'plataforma');
-    expect(filtrado[0]?.itens.map((i) => i.rotulo)).toEqual(['Usuários']);
+    expect(filtrado[0]?.itens.map((i) => i.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
   });
 });
 
@@ -56,6 +56,7 @@ describe('item ativo único (T-0159)', () => {
     expect(ativoDoMenu('/plataforma/acesso/novo', hrefs)).toBe('/plataforma/acesso'); // cadastro e edição pertencem a "Usuários"
     expect(ativoDoMenu('/plataforma/acesso/auditoria', hrefs)).toBe('/plataforma/acesso/auditoria');
     expect(ativoDoMenu('/plataforma/notificacoes', hrefs)).toBe('/plataforma/notificacoes');
+    expect(ativoDoMenu('/plataforma/programas', hrefs)).toBe('/plataforma/programas');
     expect(ativoDoMenu('/plataforma/perfil', hrefs)).toBeUndefined();
     expect(ativoDoMenu('/cadastros/produtos', hrefs)).toBe('/cadastros/produtos');
   });

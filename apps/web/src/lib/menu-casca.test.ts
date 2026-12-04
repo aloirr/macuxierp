@@ -14,10 +14,10 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
   it('equipe com acesso_config: SÓ o grupo Plataforma, em todo perfil do BKO', () => {
     for (const perfil of PERFIS) expect(ids('macuxifdv', true, perfil), perfil).toEqual(['plataforma']);
   });
-  it('equipe no portal: só Plataforma, filtrada pelo EuPlataforma (consulta_equipe vê só Usuários)', () => {
+  it('equipe no portal: só Plataforma, filtrada pelo EuPlataforma (consulta_equipe vê Usuários e Repositórios de programas)', () => {
     const { grupos } = monta('macuxifdv', true, 'administrador', { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
-    expect((grupos[0]!.entradas ?? []).map((f) => f.rotulo)).toEqual(['Usuários']);
+    expect((grupos[0]!.entradas ?? []).map((f) => f.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
   });
   it('equipe sem acesso_config: menu do perfil, sem Plataforma', () => {
     const g = ids('macuxifdv', false);

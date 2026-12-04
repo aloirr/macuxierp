@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -145,6 +145,10 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
       if (e.status === 409) return { ...base, texto: USUARIO_CONFLITO };
       if (e.status === 404) return { ...base, texto: EQUIPE_NAO_ENCONTRADA };
       if (e.status === 400 || e.status === 422) return { ...base, texto: USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
+    }
+    if (ctx === 'programas') {
+      if (e.status === 404) return { ...base, texto: 'Programa não encontrado. Atualize a lista.' };
+      if (e.status === 400 || e.status === 422) return { ...base, texto: e.mensagem || USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }
     if (ctx === 'receita') {
       const definitiva = ehRespostaDefinitiva(e.status);
