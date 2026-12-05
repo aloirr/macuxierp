@@ -53,7 +53,7 @@ const colunasRegras: readonly ColunaFiscal<RegraLinha>[] = [
   { id: 'versao', titulo: ROTULO_COLUNA.versao, valor: (r) => r.versao },
   { id: 'vigencia_inicio', titulo: ROTULO_COLUNA.vigencia_inicio, tipo: 'data', valor: (r) => formatarDataCivil(r.vigencia_inicio) },
   { id: 'vigencia_fim', titulo: ROTULO_COLUNA.vigencia_fim, tipo: 'data', valor: (r) => (r.vigencia_fim ? formatarDataCivil(r.vigencia_fim) : '') },
-  { id: 'situacao', titulo: ROTULO_COLUNA.situacao, tipo: 'status', valor: (r) => ROTULO_SITUACAO[r.situacao], selos: (r) => [{ texto: ROTULO_SITUACAO[r.situacao], tom: TOM_SITUACAO[r.situacao] }] },
+  { id: 'situacao', titulo: ROTULO_COLUNA.situacao, tipo: 'status', valor: (r) => ROTULO_SITUACAO[r.situacao], selos: (r) => (r.situacao === 'vigente' ? [] : [{ texto: ROTULO_SITUACAO[r.situacao], tom: TOM_SITUACAO[r.situacao] }]) },
 ];
 
 const SIM_CRT = z.enum(['1', '2', '3', '4']);
@@ -90,8 +90,8 @@ const colunasCatalogo: readonly ColunaFiscal<CatalogoLinha>[] = [
   { id: 'vigencia_inicio', titulo: ROTULO_COLUNA.vigencia_inicio, tipo: 'data', valor: (c) => formatarDataCivil(c.vigencia_inicio) },
   { id: 'vigencia_fim', titulo: ROTULO_COLUNA.vigencia_fim, tipo: 'data', valor: (c) => (c.vigencia_fim ? formatarDataCivil(c.vigencia_fim) : '') },
   {
-    id: 'aplicavel', titulo: ROTULO_COLUNA.aplicavel, tipo: 'status', valor: (c) => (c.aplicavel ? 'Pronta para aplicar' : (c.motivo_nao_aplicavel ?? 'Não aplicável')),
-    selos: (c) => [c.aplicavel ? { texto: 'Pronta', tom: 'ok' as const } : { texto: 'Bloqueada', tom: 'erro' as const }],
+    id: 'aplicavel', titulo: ROTULO_COLUNA.aplicavel, tipo: 'status', valor: (c) => (c.aplicavel ? 'Pronta' : (c.motivo_nao_aplicavel ?? 'Não aplicável')),
+    selos: (c) => (c.aplicavel ? [] : [{ texto: 'Bloqueada', tom: 'erro' as const }]),
   },
 ];
 
