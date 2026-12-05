@@ -9,3 +9,4 @@ export { RESPOSTA_CONTA_BLOQUEADA, TEXTO_CONTA_DESBLOQUEADA } from '../domain/co
 export * from './textos-licenca';
 export * from './textos-permissoes';
 export * from './notificacoes';
+export * from './parametros';
