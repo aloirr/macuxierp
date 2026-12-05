@@ -30,6 +30,8 @@ export interface UsuarioAuth {
   ativo: boolean;
   falhas_login: number;
   bloqueado_ate: Date | null;
+  ultimo_acesso_em?: Date | null;
+  foto_data_url?: string | null;
   /** Senha provisória (portal `/config` ou operador): troca obrigatória antes de qualquer rota (T-0052, 0036). */
   deve_trocar_senha: boolean;
   /** Hash argon2id da senha temporária do "Esqueci a senha" (T-0076, 0048); `null`/ausente = nenhuma. */
@@ -111,4 +113,6 @@ export interface RepositorioAuth {
   tocarSessao(tx: Transacao, familia: string, contarUso: boolean, limites: { ociosidadeMs: number; maximoMs: number }, agora: Date): Promise<ToqueSessao>;
   /** Revoga as sessões abertas do usuário, menos as da família `exceto` (`null` = todas); devolve quantas caíram. */
   revogarOutrasSessoes(tx: Transacao, usuarioId: string, exceto: string | null, agora: Date): Promise<number>;
+  /** Grava ou remove (null) a foto de perfil do próprio usuário (migração 0127, T-0171). */
+  atualizarFotoPerfil?(tx: Transacao, usuarioId: string, fotoDataUrl: string | null): Promise<void>;
 }
