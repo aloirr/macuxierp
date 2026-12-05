@@ -110,7 +110,7 @@ export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel
   ];
 
   return (
-    <section className="bloco bloco-largo bloco-usuarios" aria-labelledby="h-usuarios">
+    <section id="usuarios" className="bloco bloco-largo bloco-usuarios" aria-labelledby="h-usuarios">
       <div className="cabecalho-bloco">
         <h2 id="h-usuarios">Usuários <span className="contagem">· {itens.length}</span></h2>
         <input type="search" className="busca-usuarios" aria-label="Buscar nome ou e-mail" placeholder="Buscar nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />

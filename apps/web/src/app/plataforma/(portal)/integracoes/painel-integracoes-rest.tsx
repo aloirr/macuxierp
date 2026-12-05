@@ -33,8 +33,8 @@ import { RevogarIntegracao } from './revogar-integracao';
  *
  * - Tabela Padrão Modelo 1 (Corporativo Denso): 7 colunas (Sistema, Tipo, Código, Chave, Último contato,
  *   Situação, Ações), 1 dado por coluna, selo apenas na exceção (linha ativa em texto limpo "Ativa").
- * - Coluna Ações (manual `botao-acoes.md`): 1 botão secundário à vista (`Endpoints`) + `Ações ▾`
- *   (Editar, Testar, Trocar chave e Revogar em vermelho por último depois do separador).
+ * - Coluna Ações (manual `botao-acoes.md`): 1 botão secundário à vista (`Endpoints`, modal único de gestão) + `Ações ▾`
+ *   (Testar, Trocar chave e Revogar em vermelho por último depois do separador).
  * - Barra única no rodapé da página: apenas `+ Nova integração` (único botão primário da tela).
  *   URL base + Copiar e `Baixar Guia da API (PDF)` ficam exclusivamente dentro do modal `Endpoints`.
  */
@@ -67,7 +67,6 @@ export function PainelIntegracoesRest({
   const [rPagina, kPagina, mostrarPagina] = useResultado();
 
   const [novaAberta, setNovaAberta] = useState(false);
-  const [editando, setEditando] = useState<CredencialApiRestComWebhooks | null>(null);
   const [endpointsAlvoId, setEndpointsAlvoId] = useState<string | null>(null);
   const [webhooksAlvoId, setWebhooksAlvoId] = useState<string | null>(null);
   const [chaveUnica, setChaveUnica] = useState<DadosChaveUnica | null>(null);
@@ -146,14 +145,6 @@ export function PainelIntegracoesRest({
   const acoesDaLinha = (cred: CredencialApiRestComWebhooks): AcaoMenu[] => {
     if (!cred.ativo) return [];
     const itens: AcaoMenu[] = [];
-    if (podeEditar) {
-      itens.push({
-        chave: 'editar',
-        rotulo: 'Editar',
-        desabilitado: pendente,
-        aoAcionar: () => setEditando(cred),
-      });
-    }
     itens.push({
       chave: 'testar',
       rotulo: 'Testar',
@@ -316,19 +307,6 @@ export function PainelIntegracoesRest({
             void recarregarCredenciais();
           }}
           aoFechar={() => setNovaAberta(false)}
-        />
-      )}
-
-      {editando && (
-        <ModalNovaIntegracaoRest
-          empresaId={empresaId}
-          credencialInicial={editando}
-          aoEditar={() => {
-            setEditando(null);
-            mostrarPagina(resultadoSucesso('Integração atualizada.'));
-            void recarregarCredenciais();
-          }}
-          aoFechar={() => setEditando(null)}
         />
       )}
 

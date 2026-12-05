@@ -98,8 +98,10 @@ export function hrefAtivo(atual: string, hrefs: readonly string[]): string | und
 export function ativoDoMenu(atual: string, hrefs: readonly string[]): string | undefined {
   const c = atual.split('?')[0]?.split('#')[0] ?? atual;
   if (hrefs.includes(BASE_PLATAFORMA)) {
+    const especifico = hrefAtivo(c, hrefs.filter((h) => h !== BASE_PLATAFORMA));
+    if (especifico) return especifico;
     if (c === BASE_PLATAFORMA || c === `${BASE_PLATAFORMA}/empresas` || c.startsWith(`${BASE_PLATAFORMA}/empresas/`)) return BASE_PLATAFORMA;
-    return hrefAtivo(c, hrefs.filter((h) => h !== BASE_PLATAFORMA));
+    return undefined;
   }
   return hrefAtivo(c, hrefs);
 }

@@ -9,6 +9,7 @@ import { executarConfig, falha } from '@/lib/config/executar';
 const atualizar = (id: string) => {
   revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
+  revalidatePath('/plataforma/licencas');
 };
 
 export async function trocarPlanoAcao(

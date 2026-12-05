@@ -615,6 +615,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .formulario > .cartao-3, .secao-ficha.cartao-3 { grid-column: span 3; }
   .formulario > .cartao-4, .secao-ficha.cartao-4 { grid-column: span 4; }
   .formulario > .cartao-5, .secao-ficha.cartao-5 { grid-column: span 5; }
+  .formulario > .cartao-6, .secao-ficha.cartao-6 { grid-column: span 6; }
+  .formulario > .cartao-7, .secao-ficha.cartao-7 { grid-column: span 7; }
 }
 .ficha-editavel .campo { margin: 0; }
 .ficha-editavel .campo > .rotulo-campo { margin-bottom: 4px; }
@@ -1002,3 +1004,23 @@ thead th { white-space: nowrap; }
 .campo .checkbox-isento > input.mx-checkbox, .ficha-editavel .campo .checkbox-isento > input.mx-checkbox { width: 16px; height: 16px; padding: 0; margin: 0; flex: 0 0 auto; cursor: pointer; }
 .checkbox-isento:has(> input:checked) { border-color: var(--mx-cor-azul-noite); background: var(--mx-cor-nevoa); color: var(--mx-cor-azul-noite); }
 .checkbox-isento:has(> input:disabled) { background: var(--mx-cor-nevoa); border-color: var(--mx-cor-borda-tabela); color: var(--mx-cor-texto-secundario); cursor: not-allowed; }
+/* Tela Nova de Licenças (Superadmin e BKO — Tabela Padrão Modelo 1; 100% tokens, zero cor literal). */
+.licencas-cabecalho { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.licencas-titulo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.licencas-titulo-linha h1 { margin: 0; }
+.licencas-plano-selo { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--mx-medida-canto-pilula, 999px); background: var(--mx-cor-nevoa); color: var(--mx-cor-azul-noite); font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-medio); border: 1px solid var(--mx-cor-borda-tabela); white-space: nowrap; }
+.licencas-contexto { margin: 0; }
+.licencas-codigo { font-family: var(--mx-fonte-codigo); }
+.licenca-modulo-celula { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.tabela-licencas td:last-child, .tabela-licencas th:last-child { width: 1%; white-space: nowrap; }
+.lista-modulos-modal { list-style: none; margin: 0; padding: 0; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); }
+.item-modulo-modal { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--mx-cor-branco); }
+.item-modulo-modal + .item-modulo-modal { border-top: 1px solid var(--mx-cor-borda-tabela); }
+.item-modulo-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dados-licenca-detalhe { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 0; }
+.dados-licenca-detalhe dt { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); margin: 0 0 2px; }
+.dados-licenca-detalhe dd { margin: 0; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-grafite); }
+@media (max-width: 640px) {
+  .licencas-cabecalho { margin-bottom: 12px; }
+  .item-modulo-modal { flex-wrap: wrap; }
+}

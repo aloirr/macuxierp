@@ -14,6 +14,7 @@ import { MOTIVO_INVALIDO, traduzirCriarEmpresa } from '@/lib/config/formularios'
 const atualizar = (id: string) => {
   revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
+  revalidatePath('/plataforma/licencas');
 };
 
 export async function criarEmpresaAcao(entrada: { codigo: string; nome: string; fuso: string }, chave: string): Promise<Resultado<never>> {
