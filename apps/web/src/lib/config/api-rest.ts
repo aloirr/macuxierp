@@ -2,7 +2,7 @@
  * Lógica pura da nova tela `Plataforma › Integração` (API REST v1 e Webhooks — T-0168 Fase 4, ADR 0027).
  *
  * 100% browser-safe (sem `node:*`, importando apenas subpaths limpos do `@macuxierp/platform-sdk`).
- * Fonte única para a matriz de 14 recursos × 4 permissões, presets, validação de formulários,
+ * Fonte única para a matriz de 14 recursos × 4 permissões, validação de formulários,
  * filtros, formatação de chave/instantes e resumos de escopos/webhooks.
  *
  * Estrutura mantida limpa e consistente para paridade 1:1 com a Fase 4 do Macuxi FDV.
@@ -12,7 +12,6 @@ import {
   ESCOPOS_API_REST_VALIDOS,
   EVENTOS_WEBHOOK_ASSINAVEIS,
   METADADOS_RECURSOS_REST,
-  PRESETS_ESCOPOS_REST,
   PREFIXO_CHAVE_API_REST,
   RECURSOS_CADASTROS_REST,
   RECURSOS_OPERACIONAIS_REST,
@@ -20,7 +19,6 @@ import {
   type AcaoEscopoRest,
   type EscopoApiRest,
   type EventoWebhookAssinavel,
-  type PresetEscoposRestId,
   type RecursoApiRest,
 } from '@macuxierp/platform-sdk/api-v1';
 import {
@@ -135,39 +133,6 @@ export const GRUPOS_EVENTOS_WEBHOOK: readonly GrupoEventosWebhook[] = Object.fre
     eventos: EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => e.startsWith('faturamento.')),
   }),
 ]);
-
-export type PresetMatrizId = PresetEscoposRestId | 'tudo' | 'limpar';
-
-interface OpcaoPresetMatriz {
-  readonly id: PresetMatrizId;
-  readonly rotulo: string;
-}
-
-const PRESETS_MATRIZ_OFICIAIS: readonly PresetEscoposRestId[] = [
-  'macuxi_fdv',
-  'erp_legado_simulador',
-  'bi_somente_leitura',
-];
-
-const ROTULO_PRESET_MATRIZ: Readonly<Record<PresetEscoposRestId, string>> = Object.freeze({
-  macuxi_fdv: 'Força de vendas / App externo',
-  erp_legado_simulador: 'Banco do cliente / Simulador',
-  bi_somente_leitura: 'BI somente leitura',
-});
-
-/** Atalhos de seleção no topo da matriz de escopos (sem campo "Sentido"). */
-export const OPCOES_PRESET_MATRIZ: readonly OpcaoPresetMatriz[] = Object.freeze([
-  ...PRESETS_MATRIZ_OFICIAIS.map((id) => ({ id, rotulo: ROTULO_PRESET_MATRIZ[id] })),
-  { id: 'tudo', rotulo: 'Marcar tudo' },
-  { id: 'limpar', rotulo: 'Limpar' },
-]);
-
-/** Devolve os escopos válidos para o atalho escolhido (respeitando `notas-fiscais` imutável e sem lote em operacionais). */
-export function aplicarPresetEscopos(preset: PresetMatrizId): EscopoApiRest[] {
-  if (preset === 'limpar') return [];
-  if (preset === 'tudo') return [...ESCOPOS_API_REST_VALIDOS];
-  return [...PRESETS_ESCOPOS_REST[preset].escopos];
-}
 
 /** Alterna um par `(recurso, acao)` na lista de escopos; ignora pares proibidos (ex.: `notas-fiscais:escrever`). */
 export function alternarEscopoMatriz(

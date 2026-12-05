@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ESCOPOS_API_REST_VALIDOS, EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
+import { EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
 import {
   CAMINHO_OPENAPI_API_REST,
   EVENTOS_WEBHOOK_DESTAQUE,
   GRUPOS_EVENTOS_WEBHOOK,
-  OPCOES_PRESET_MATRIZ,
   PLACEHOLDER_NOME_SOFTWARE,
   RECURSOS_MATRIZ_CADASTROS,
   RECURSOS_MATRIZ_OPERACIONAIS,
   URL_BASE_API_REST,
   alternarEscopoMatriz,
-  aplicarPresetEscopos,
   contarIntegracoesTexto,
   exemploCabecalhosRest,
   filtrarCredenciaisApiRest,
@@ -113,30 +111,9 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
     }
   });
 
-  it('presets usam rótulos agnósticos sem Macuxi FDV (T-0170) e nunca geram escopos proibidos', () => {
-    expect(OPCOES_PRESET_MATRIZ.slice(0, 3)).toEqual([
-      { id: 'macuxi_fdv', rotulo: 'Força de vendas / App externo' },
-      { id: 'erp_legado_simulador', rotulo: 'Banco do cliente / Simulador' },
-      { id: 'bi_somente_leitura', rotulo: 'BI somente leitura' },
-    ]);
-
-    const tudo = aplicarPresetEscopos('tudo');
-    expect(tudo).toHaveLength(ESCOPOS_API_REST_VALIDOS.length);
-    expect(tudo).not.toContain('notas-fiscais:escrever');
-    expect(tudo).not.toContain('pedidos:lote');
-
-    const fdv = aplicarPresetEscopos('macuxi_fdv');
-    expect(fdv).toContain('produtos:ler');
-    expect(fdv).toContain('pedidos:escrever');
-    expect(fdv).not.toContain('produtos:escrever');
-
-    const bi = aplicarPresetEscopos('bi_somente_leitura');
-    expect(bi).toHaveLength(14);
-    expect(bi.every((e) => e.endsWith(':ler'))).toBe(true);
-
-    expect(aplicarPresetEscopos('limpar')).toEqual([]);
-
+  it('alternarEscopoMatriz marca/desmarca permissões válidas e ignora pares proibidos (RN-INF-19 e sem lote em operacionais)', () => {
     expect(alternarEscopoMatriz(['produtos:ler'], 'notas-fiscais', 'escrever', true)).toEqual(['produtos:ler']);
+    expect(alternarEscopoMatriz(['produtos:ler'], 'pedidos', 'lote', true)).toEqual(['produtos:ler']);
     expect(alternarEscopoMatriz(['produtos:ler'], 'produtos', 'escrever', true)).toEqual(['produtos:ler', 'produtos:escrever']);
     expect(alternarEscopoMatriz(['produtos:ler', 'produtos:escrever'], 'produtos', 'escrever', false)).toEqual(['produtos:ler']);
   });

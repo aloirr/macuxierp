@@ -165,7 +165,7 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
 });
 
 describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Webhooks/DLQ', () => {
-  it('ModalNovaIntegracaoRest: Nome do software obrigatório, sem "Sentido", 14 recursos e imutabilidade de notas-fiscais', () => {
+  it('ModalNovaIntegracaoRest: Nome do software obrigatório, sem "Sentido", sem presets/atalhos sugeridos, 14 recursos e imutabilidade de notas-fiscais', () => {
     const h = renderToStaticMarkup(
       <ModalNovaIntegracaoRest empresaId={EMPRESA} aoFechar={() => undefined} />,
     );
@@ -174,7 +174,18 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Ex.: WinThor, Totvs, Simulador, FDV externo');
     expect(h).toContain('Código identificador *');
     expect(h).toContain('Recursos e permissões (14 recursos)');
-    expect(h).toContain('BI somente leitura');
+    for (const proibido of [
+      'atalhos-selecao',
+      'BI somente leitura',
+      'Força de vendas / App externo',
+      'Banco do cliente / Simulador',
+      'Conector / ERP local',
+      'ERP Nuvem',
+      'Marcar tudo',
+    ]) {
+      expect(h, proibido).not.toContain(proibido);
+    }
+    expect(h).not.toContain('checked=""');
     expect(h).toContain('Imutável (RN-INF-19)');
     expect(h).toContain('aria-label="Ler em /v1/notas-fiscais"');
     expect(h).not.toContain('aria-label="Escrever em /v1/notas-fiscais"');
@@ -186,6 +197,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     );
     expect(hEdit).toContain('Editar integração · Macuxi FDV');
     expect(hEdit).not.toContain('name="conector_id"');
+    expect(hEdit).not.toContain('atalhos-selecao');
     expect(hEdit).toContain('>Salvar</button>');
   });
 
@@ -273,6 +285,10 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('>Copiar chave</button>');
     expect(h).toContain('>Salvar</button>');
     expect(h).toContain('class="mx-botao-secundario botao-direita">Fechar</button>');
+    expect(h).not.toContain('atalhos-selecao');
+    expect(h).not.toContain('BI somente leitura');
+    expect(h).not.toContain('Força de vendas / App externo');
+    expect(h).not.toContain('Banco do cliente / Simulador');
   });
 
   it('ModalWebhooksDlq: lista webhooks da credencial e entregas na fila de falhas (DLQ) com ação Reprocessar', () => {
@@ -298,6 +314,8 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('HTTP_502');
     expect(h).toContain('aria-haspopup="menu"');
     expect(h).not.toContain('>Reprocessar</button>');
+    expect(h).not.toContain('atalhos-selecao');
+    expect(h).not.toContain('Principais (6)');
 
     const hCarregando = renderToStaticMarkup(
       <ModalWebhooksDlq
@@ -318,6 +336,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(css).not.toMatch(/rgba?\(/);
     expect(css).not.toMatch(/outline:\s*none/);
     expect(css).not.toContain('ui-monospace');
+    expect(css).not.toContain('.atalhos-selecao');
     expect(css).toContain('.tabela-integracoes-rest');
     expect(css).toContain('.acoes-linha-rest');
     expect(css).toContain('.rodape-modal-endpoints');

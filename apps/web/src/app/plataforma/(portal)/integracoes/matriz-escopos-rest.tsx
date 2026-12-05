@@ -3,14 +3,11 @@ import type { AcaoEscopoRest, EscopoApiRest } from '@macuxierp/platform-sdk/api-
 import { montarEscopoRest } from '@macuxierp/platform-sdk/api-v1';
 import { Fragment } from 'react';
 import {
-  OPCOES_PRESET_MATRIZ,
   RECURSOS_MATRIZ_CADASTROS,
   RECURSOS_MATRIZ_OPERACIONAIS,
   ROTULO_ACAO_ESCOPO,
   alternarEscopoMatriz,
-  aplicarPresetEscopos,
   type ItemMatrizRecurso,
-  type PresetMatrizId,
 } from '@/lib/config/api-rest';
 
 interface SecaoMatriz {
@@ -153,11 +150,6 @@ export function MatrizEscoposRest({
         ]
       : [{ titulo: 'Operacionais (4 recursos)', itens: RECURSOS_MATRIZ_OPERACIONAIS }];
 
-  const aplicar = (preset: PresetMatrizId) => {
-    if (desabilitado) return;
-    aoAlterar(aplicarPresetEscopos(preset));
-  };
-
   const alternar = (recurso: ItemMatrizRecurso['recurso'], acao: AcaoEscopoRest, marcado: boolean) => {
     if (desabilitado) return;
     aoAlterar(alternarEscopoMatriz(escopos, recurso, acao, marcado));
@@ -167,20 +159,6 @@ export function MatrizEscoposRest({
     <div>
       <div className="matriz-cab">
         <h3 className="matriz-titulo">{titulo}</h3>
-        {!desabilitado && (
-          <div className="atalhos-selecao">
-            {OPCOES_PRESET_MATRIZ.map((op) => (
-              <button
-                key={op.id}
-                type="button"
-                className="link-atalho"
-                onClick={() => aplicar(op.id)}
-              >
-                {op.rotulo}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div
