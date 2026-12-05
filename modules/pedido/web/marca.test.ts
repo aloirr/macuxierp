@@ -59,8 +59,8 @@ describe('mensagens: problema + ação, com ponto final', () => {
 });
 
 describe('voz', () => {
-  it('origem: Macuxi FDV e Manual', () => {
-    expect(ROTULO_ORIGEM).toEqual({ fdv: 'Macuxi FDV', bko: 'Manual' });
+  it('origem: Integração (API) e Manual (T-0170)', () => {
+    expect(ROTULO_ORIGEM).toEqual({ fdv: 'Integração (API)', bko: 'Manual' });
   });
   it('ator: rótulo do perfil quando conhecido, Sistema para o sistema, o mesmo termo na decisão', () => {
     const historico = [
@@ -93,8 +93,8 @@ describe('decisão vigente reflete o status final', () => {
     expect(r?.decisao).toBe('Cancelado');
     expect(r?.texto).toBe('Cancelado · Produto sem estoque · 21/11/2026 10:00');
   });
-  it('FDV aprovado segue "Aprovado no Macuxi FDV"', () => {
-    expect(resumoDaDecisao({ status: 'aprovado', decisao: null, origem: 'fdv', aprovado_origem_em: null }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado no Macuxi FDV' });
+  it('pedido integrado aprovado segue "Aprovado via integração" (T-0170)', () => {
+    expect(resumoDaDecisao({ status: 'aprovado', decisao: null, origem: 'fdv', aprovado_origem_em: null }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado via integração' });
   });
 });
 

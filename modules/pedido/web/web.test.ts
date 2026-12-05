@@ -125,8 +125,8 @@ describe('motivos e justificativa (§4.3)', () => {
     expect(validarMotivo('recusar', { motivo_codigo: '', motivo_texto: '' }).ok).toBe(false);
     expect(validarMotivo('cancelar', { motivo_codigo: 'outro', motivo_texto: 'x'.repeat(301) }).ok).toBe(false);
   });
-  it('LGPD: o aviso aparece em todo motivo "outro"; o trecho do FDV só no pedido do FDV', () => {
-    expect(avisoDoMotivo('fdv', 'outro')).toBe('Este texto vai ao vendedor no Macuxi FDV; não escreva dados pessoais.');
+  it('LGPD: o aviso aparece em todo motivo "outro"; o trecho de integração só no pedido integrado', () => {
+    expect(avisoDoMotivo('fdv', 'outro')).toBe('Este texto vai ao sistema integrado; não escreva dados pessoais.');
     expect(avisoDoMotivo('bko', 'outro')).toBe('Este texto fica no histórico do pedido; não escreva dados pessoais.');
     expect(avisoDoMotivo('fdv', 'sem_estoque')).toBeNull();
   });
@@ -174,8 +174,8 @@ describe('detalhe', () => {
     );
     expect(h[0]).toEqual({ quando: '21/11/2026 08:00', de: 'Em análise', para: 'Recusado', ator: 'Usuário', motivo: 'Cliente bloqueado' });
     expect(resumoDaDecisao({ decisao: null }, 'America/Manaus')).toBeNull();
-    expect(resumoDaDecisao({ decisao: null, origem: 'fdv', aprovado_origem_em: '2026-11-21T23:05:00.000Z' }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado no Macuxi FDV em 21/11/2026 19:05' });
-    expect(resumoDaDecisao({ decisao: null, origem: 'fdv', aprovado_origem_em: null }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado no Macuxi FDV' });
+    expect(resumoDaDecisao({ decisao: null, origem: 'fdv', aprovado_origem_em: '2026-11-21T23:05:00.000Z' }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado via integração em 21/11/2026 19:05' });
+    expect(resumoDaDecisao({ decisao: null, origem: 'fdv', aprovado_origem_em: null }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado via integração' });
     expect(resumoDaDecisao({ decisao: { decisao: 'aprovado', automatica: true, decidido_por: null, perfil: null, pendencias_aceitas: [], justificativa: null, motivo_codigo: null, motivo_texto: null, decidido_em: '2026-11-21T12:00:00.000Z' } }, 'America/Manaus')).toMatchObject({ decisao: 'Aprovado', quem: 'Automática (sem pendência)' });
   });
 });

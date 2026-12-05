@@ -138,9 +138,9 @@ export function resumoDaDecisao(p: Pick<Pedido, 'decisao'> & Partial<Pick<Pedido
     };
   }
   if (!d && p.origem === 'fdv') {
-    // Pedido do FDV: aprovado na origem, sem linha em `aprovacao` (ADR 0007).
+    // Pedido da integração: aprovado na origem, sem linha em `aprovacao` (ADR 0007).
     const quando = p.aprovado_origem_em ? formatarDataHora(p.aprovado_origem_em, fuso) : '';
-    return { decisao: quando ? `Aprovado no Macuxi FDV em ${quando}` : 'Aprovado no Macuxi FDV', quem: 'Macuxi FDV', quando, justificativa: '', motivo: '', pendencias_aceitas: [] as string[], texto: quando ? `Aprovado no Macuxi FDV em ${quando}` : 'Aprovado no Macuxi FDV' };
+    return { decisao: quando ? `Aprovado via integração em ${quando}` : 'Aprovado via integração', quem: 'Integração', quando, justificativa: '', motivo: '', pendencias_aceitas: [] as string[], texto: quando ? `Aprovado via integração em ${quando}` : 'Aprovado via integração' };
   }
   if (!d) return null;
   const rotulo = d.decisao === 'aprovado' ? 'Aprovado' : 'Recusado';
