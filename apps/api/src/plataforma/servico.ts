@@ -288,6 +288,17 @@ export class ServicoPlataforma {
     return r?.email ?? null;
   }
 
+  /** Foto de perfil do próprio superadmin (0127, T-0171). */
+  async lerFotoPerfil(sessao: SessaoPlataforma): Promise<string | null> {
+    const [r] = await this.banco.comPlataforma(sessao, (tx) => tx.consultar<{ foto: string | null }>('SELECT plataforma.superadmin_foto_perfil_ler() AS foto'));
+    return r?.foto ?? null;
+  }
+
+  /** Grava ou remove (null) a foto de perfil do próprio superadmin (0127, T-0171). */
+  async gravarFotoPerfil(sessao: SessaoPlataforma, fotoDataUrl: string | null): Promise<void> {
+    await this.banco.comPlataforma(sessao, (tx) => tx.consultar('SELECT plataforma.superadmin_foto_perfil_gravar($1)', [fotoDataUrl]));
+  }
+
   /** Contexto da caixinha lateral de empresas do superadmin (`ultima_empresa_id` ou 1ª ativa em pt-BR + lista ordenada). */
   async contextoEmpresas(sessao: SessaoPlataforma): Promise<ContextoEmpresasPlataforma> {
     const [r] = await this.banco.comPlataforma(sessao, (tx) => tx.consultar<{ r: unknown }>('SELECT plataforma.superadmin_contexto_empresas() AS r'));

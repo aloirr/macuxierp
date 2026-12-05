@@ -31,6 +31,7 @@ import {
   CABECALHOS_CONFIRMAR_SENHA,
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_ENTRAR_PELO_BKO,
+  CAMINHO_FOTO_PERFIL_PLATAFORMA,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
   CAMINHOS_TOTP_PLATAFORMA,
   chaveDoPedido,
@@ -44,6 +45,7 @@ import {
   EmailUsuario,
   EquipeMacuxi,
   EuPlataforma,
+  FotoPerfilEntrada,
   permissoesDoPerfilPlataforma,
   SegundoFatorEntrada,
   separarSenhaConfirmacao,
@@ -297,10 +299,17 @@ export function montarPlataforma(
             req.log.warn({ err_code: (e as { code?: unknown } | null)?.code ?? null }, 'contexto de empresas do superadmin: leitura falhou; campo omitido');
             return null;
           });
+      const foto = await c.servico.lerFotoPerfil(s).catch(() => null);
       const proximo_passo = decidirProximoPassoPlataforma(s);
       // T-0140-B: o perfil vigente (lido do banco com a sessão, a cada pedido) e as permissões de navegação dele.
       const eu: EuPlataforma = {
-        superadmin: { id: s.superadmin_id, nome: s.nome, ...(lido.success ? { email: lido.data } : {}), perfil: s.perfil },
+        superadmin: {
+          id: s.superadmin_id,
+          nome: s.nome,
+          ...(lido.success ? { email: lido.data } : {}),
+          perfil: s.perfil,
+          ...(foto ? { foto_data_url: foto } : {}),
+        },
         permissoes: [...permissoesDoPerfilPlataforma(s.perfil, s.matriz)],
         matriz: s.matriz,
         deve_trocar_senha: s.deve_trocar_senha,
@@ -313,6 +322,19 @@ export function montarPlataforma(
         ...(d.planosAtivos ? { planos_ativos: true } : {}),
       };
       return reply.header('cache-control', 'no-store').send(EuPlataforma.parse(eu));
+    }),
+  );
+
+  // T-0171 (migração 0127): foto de perfil do próprio superadmin no /plataforma.
+  app.put(`${PREFIXO_PLATAFORMA}${CAMINHO_FOTO_PERFIL_PLATAFORMA}`, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s || s.segundo_fator_pendente) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const entrada = FotoPerfilEntrada.parse(req.body);
+      await c.servico.gravarFotoPerfil(s, entrada.foto_data_url);
+      return reply.header('cache-control', 'no-store').status(204).send();
     }),
   );
 

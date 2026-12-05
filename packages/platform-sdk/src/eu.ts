@@ -30,6 +30,19 @@ const Id = z.string().regex(PADRAO_UUID);
 export const MOTIVOS_TROCA_SENHA = ['provisoria', 'temporaria'] as const;
 export type MotivoTrocaSenha = (typeof MOTIVOS_TROCA_SENHA)[number];
 
+/** Data URL base64 de foto de perfil (PNG/JPEG/WebP, até 400 KB; migração 0127, T-0171). */
+export const FotoPerfilDataUrl = z
+  .string()
+  .max(400_000)
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Formato de foto inválido. Envie PNG, JPG ou WebP.');
+export type FotoPerfilDataUrl = z.infer<typeof FotoPerfilDataUrl>;
+
+export const FotoPerfilEntrada = z.object({ foto_data_url: FotoPerfilDataUrl.nullable() }).strict();
+export type FotoPerfilEntrada = z.infer<typeof FotoPerfilEntrada>;
+
+export const CAMINHO_FOTO_PERFIL_BKO = '/v1/auth/perfil/foto';
+export const CAMINHO_FOTO_PERFIL_PLATAFORMA = '/auth/perfil/foto';
+
 export const EuResposta = z.object({
   usuario: z.object({
     id: Id,
@@ -38,9 +51,21 @@ export const EuResposta = z.object({
     deve_trocar_senha: z.boolean().optional(),
     motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
     email: EmailUsuario.optional(),
+    foto_data_url: FotoPerfilDataUrl.nullable().optional(),
+    ultimo_acesso_em: z.string().datetime().nullable().optional(),
   }),
   empresa: z.object({ id: Id, slug: z.string().min(1), razao_social: z.string().min(1), fuso: z.string().min(1) }),
-  filiais: z.array(z.object({ id: Id, nome: z.string().min(1), cnpj: Cnpj })),
+  filiais: z.array(
+    z.object({
+      id: Id,
+      nome: z.string().min(1),
+      cnpj: Cnpj,
+      codigo: z.string().optional(),
+      cidade: z.string().nullable().optional(),
+      uf: z.string().nullable().optional(),
+      matriz: z.boolean().optional(),
+    }),
+  ),
   modulos: z.array(z.object({ id: z.enum(MODULOS), menus: z.array(z.string()) })),
   avisos_a1: z.array(z.object({ filial_id: Id, dias: z.number().int(), valido_ate: z.string().datetime() })).optional(),
   /** 45 A (v0.3.20): o usuário pode abrir o `/config` sem novo login (`CAMINHO_ENTRAR_PELO_BKO`). Ausente = false. */

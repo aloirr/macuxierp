@@ -16,7 +16,7 @@ import { PADRAO_UUID } from './banco';
 import { PADRAO_CNPJ, PADRAO_UF, UFS } from './documentos';
 import { violacao, type Violacao } from './erros';
 import { EmailUsuario } from './email-usuario';
-import { MOTIVOS_TROCA_SENHA, TrocarSenhaEntrada } from './eu';
+import { FotoPerfilDataUrl, MOTIVOS_TROCA_SENHA, TrocarSenhaEntrada } from './eu';
 import { MODULOS, type ModuloId } from './modulo';
 import { MatrizPermissoesPlataforma, PerfilPlataforma, permiteParPlataforma, type ParPermissaoPlataforma } from './perfis-plataforma';
 import { SenhaInformada } from './senha';
@@ -314,7 +314,13 @@ export type ContextoEmpresasPlataforma = z.infer<typeof ContextoEmpresasPlatafor
 export const CAMINHO_EMPRESA_ATIVA_PLATAFORMA = '/auth/empresa-ativa';
 
 export const EuPlataforma = z.object({
-  superadmin: z.object({ id: Id, nome: z.string().min(1), email: EmailUsuario.optional(), perfil: PerfilPlataforma.optional() }),
+  superadmin: z.object({
+    id: Id,
+    nome: z.string().min(1),
+    email: EmailUsuario.optional(),
+    perfil: PerfilPlataforma.optional(),
+    foto_data_url: FotoPerfilDataUrl.nullable().optional(),
+  }),
   deve_trocar_senha: z.boolean(),
   motivo_troca: z.enum(MOTIVOS_TROCA_SENHA).optional(),
   sessao_expira_em: Instante,

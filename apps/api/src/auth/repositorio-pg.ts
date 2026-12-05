@@ -7,7 +7,7 @@ import type { Transacao } from '@macuxierp/platform-sdk';
 import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, ToqueSessao, UsuarioAuth } from './portas';
 
 const USUARIO = `id, tenant_id, nome, email, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, deve_trocar_senha,
-  senha_temporaria_hash, senha_temporaria_expira_em`;
+  senha_temporaria_hash, senha_temporaria_expira_em, ultimo_acesso_em, foto_data_url`;
 const SESSAO = 'id, tenant_id, usuario_id, familia, refresh_hash, expira_em, revogada_em, iniciada_em, ultimo_uso_em';
 
 /** Linha crua da `plataforma.conta_por_email` (0079): `suspensa` boolean ou, conforme a versão da função, `situacao_tenant`. */
@@ -134,5 +134,9 @@ export class RepositorioAuthPg implements RepositorioAuth {
       [usuarioId, exceto, agora],
     );
     return linhas.length;
+  }
+
+  async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
+    await tx.consultar('UPDATE plataforma.usuario SET foto_data_url = $2 WHERE id = $1 AND deleted_at IS NULL', [usuarioId, fotoDataUrl]);
   }
 }

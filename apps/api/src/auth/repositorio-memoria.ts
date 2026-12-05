@@ -110,4 +110,8 @@ export class RepositorioAuthMemoria implements RepositorioAuth {
     }
     return n;
   }
+
+  async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
+    Object.assign(this.usuario(tx, usuarioId), { foto_data_url: fotoDataUrl });
+  }
 }

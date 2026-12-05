@@ -28,8 +28,10 @@ import {
   CABECALHO_CSRF_CONFIG,
   CABECALHO_SEGUNDO_PLANO,
   CAMINHOS_ESQUECI_SENHA,
+  CAMINHO_FOTO_PERFIL_BKO,
   CAMINHOS_SESSAO,
   SESSAO_MAXIMA_BKO_MS,
+  FotoPerfilEntrada,
   LoginEntrada,
   type LoginResposta,
   PedirSenhaTemporariaEntrada,
@@ -205,6 +207,8 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
                 'body.segredo',
                 'body.otpauth',
                 'body.recuperacao',
+                'req.body.foto_data_url',
+                'body.foto_data_url',
                 'segredo',
                 'otpauth',
                 'recuperacao',
@@ -434,6 +438,8 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
             nome: usuario.nome,
             perfil: usuario.perfil,
             ...emailDoEu(usuario.email),
+            ...(usuario.foto_data_url ? { foto_data_url: usuario.foto_data_url } : {}),
+            ...(usuario.ultimo_acesso_em ? { ultimo_acesso_em: usuario.ultimo_acesso_em.toISOString() } : {}),
             deve_trocar_senha: usuario.deve_trocar_senha,
             ...(usuario.deve_trocar_senha && req.sessao?.motivo_troca ? { motivo_troca: req.sessao.motivo_troca } : {}),
           },
@@ -456,6 +462,24 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       return false;
     });
     return acesso ? EuResposta.parse({ ...eu, acesso_config: true }) : eu;
+  });
+
+  // T-0171 (migração 0127): foto de perfil do próprio usuário autenticado no BKO (grava ou remove com null).
+  app.put(CAMINHO_FOTO_PERFIL_BKO, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const entrada = FotoPerfilEntrada.parse(req.body);
+    await executarAutorizado({
+      sessao: req.sessao,
+      acao: 'sessao',
+      agora: d.relogio.agora(),
+      banco: d.banco,
+      licencas: d.licencas,
+      executar: async (tx, s) => {
+        if (!d.repoAuth.atualizarFotoPerfil) throw erros.naoEncontrado('Foto de perfil indisponível.');
+        await d.repoAuth.atualizarFotoPerfil(tx, s.usuario_id, entrada.foto_data_url);
+      },
+    });
+    return reply.status(204).send();
   });
 
   for (const plugin of d.modulos) montarModulo(app, plugin, d);
