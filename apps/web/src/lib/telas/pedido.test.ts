@@ -64,7 +64,7 @@ describe('adaptador do pedido', () => {
     const v = vistaDoPedido(pedido('aprovado', 'fdv'), 'gerente', FUSO, catalogo);
     const c = v.acoes.find((a) => a.id === 'cancelar');
     expect(c?.motivos).toEqual([{ codigo: 'sem_estoque', rotulo: 'Sem estoque' }]);
-    expect(c?.aviso).toMatch(/vendedor no Macuxi FDV/);
+    expect(c?.aviso).toMatch(/sistema integrado/);
     expect(vistaDoPedido(pedido('aprovado', 'bko'), 'gerente', FUSO, catalogo).acoes.find((a) => a.id === 'cancelar')?.aviso).toMatch(/histórico/);
     expect(vistaDoPedido(pedido('em_analise', 'bko'), 'vendedor', FUSO, catalogo).acoes).toEqual([]);
   });
