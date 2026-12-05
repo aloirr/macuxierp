@@ -15,14 +15,15 @@ export interface ItemMenuUsuario {
   perigo: boolean;
 }
 
-/** RN-CORE-57: "Enviar senha temporária" vai a quem está ativo (a API oferece "Redefinir senha" só nesse caso); a API revalida (422, 403). */
-export const podeEnviarSenha = (u: Pick<UsuarioConfig, 'acoes'>): boolean => u.acoes.includes('redefinir_senha');
+/** RN-CORE-57: "Enviar senha temporária" vai a quem está ativo e tem e-mail (a API oferece "Redefinir senha" só nesse caso); a API revalida (422, 403). */
+export const podeEnviarSenha = (u: Pick<UsuarioConfig, 'acoes'> & { email_mascarado?: string | null }): boolean =>
+  u.acoes.includes('redefinir_senha') && u.email_mascarado !== null;
 
 /** O menu é `acoes[]` da API na ordem dela; "Enviar senha temporária" (T-0165) entra logo depois de "Redefinir senha" enquanto o contrato não a traz. */
-export const itensDoMenuUsuario = (u: Pick<UsuarioConfig, 'acoes'>): ItemMenuUsuario[] =>
+export const itensDoMenuUsuario = (u: Pick<UsuarioConfig, 'acoes'> & { email_mascarado?: string | null }): ItemMenuUsuario[] =>
   u.acoes.flatMap((chave): ItemMenuUsuario[] => [
     { chave, rotulo: ROTULOS_ACAO_USUARIO[chave], perigo: chave === 'excluir' },
-    ...(chave === 'redefinir_senha' ? [{ chave: 'enviar_senha_temporaria' as const, rotulo: 'Enviar senha temporária', perigo: false }] : []),
+    ...(chave === 'redefinir_senha' && u.email_mascarado !== null ? [{ chave: 'enviar_senha_temporaria' as const, rotulo: 'Enviar senha temporária', perigo: false }] : []),
   ]);
 
 /** Selo da situação; `tom` já no vocabulário do `Chip` (o contrato chama o amarelo de 'alerta'). */
@@ -41,7 +42,7 @@ export const textoUltimoAcesso = (u: Pick<UsuarioConfig, 'ultimo_acesso_em' | 'd
 /** Busca por nome ou e-mail (mascarado, o único que a tela tem), sem acento nem caixa. */
 export const filtrarUsuarios = (itens: readonly UsuarioConfig[], busca: string): UsuarioConfig[] => {
   const b = semAcento(busca);
-  return b === '' ? [...itens] : itens.filter((u) => semAcento(`${u.nome} ${u.email_mascarado}`).includes(b));
+  return b === '' ? [...itens] : itens.filter((u) => semAcento(`${u.nome} ${u.email_mascarado ?? ''}`).includes(b));
 };
 
 /** T-0130: filiais marcadas ao abrir o formulário. Usuário novo: só a padrão. Edição: as do usuário que a empresa ainda lista. */

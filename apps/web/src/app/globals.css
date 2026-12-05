@@ -594,9 +594,6 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 @media (max-width: 640px) { .rodape-pagina { position: static; } }
 
 /* Simulação Enxuta v4: /plataforma/empresas/[id] sem cartão dentro de cartão, títulos fora dos cartões e Dados da Receita em leitura pura dt/dd. */
-.trilha-portal { margin: 0 0 6px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
-.trilha-portal a { color: var(--mx-cor-azul-noite); text-decoration: none; }
-.trilha-portal a:hover { text-decoration: underline; }
 .grade-empresa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
 .ficha-editavel { border: 0; padding: 0; background: none; }
 .ficha-editavel .formulario { margin: 0; }

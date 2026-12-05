@@ -578,6 +578,35 @@ table.tabela-dlq {
   .rodape-modal-endpoints .botao-direita {
     margin-left: 0;
   }
+  /* Tabela de Integrações REST no mobile (<= 800 px / 390 px): desabilita sticky da 1ª coluna
+     para rolagem horizontal limpa sem sobrepor nem cortar a coluna vizinha (Último contato). */
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest {
+    scroll-snap-type: none;
+    scroll-padding-left: 0;
+  }
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest th:first-child,
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest td:first-child {
+    position: static;
+    left: auto;
+    z-index: auto;
+    width: auto;
+    min-width: 11rem;
+    max-width: none;
+    border-right: 0;
+  }
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest td:first-child {
+    background: transparent;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest tbody tr:nth-child(even) td:first-child,
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest tbody tr:hover td:first-child {
+    background: transparent;
+  }
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest th:not(:first-child),
+  .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest td:not(:first-child) {
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 640px) {

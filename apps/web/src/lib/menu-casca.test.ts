@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { EU_FALSO_TODOS } from './falso';
 import { SLUG_EMPRESA_EQUIPE, ehEmpresaEquipe, montarMenuCasca } from './menu-casca';
+import { montarTrilha } from './trilha';
 
 const PERFIS: Perfil[] = ['administrador', 'gerente', 'faturista', 'vendedor'];
 const monta = (slug: string, acessoConfig: boolean, perfil: Perfil = 'administrador', filtroPlataforma?: Parameters<typeof montarMenuCasca>[0]['filtroPlataforma']) =>
@@ -40,7 +41,19 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
     expect(ids(' MacuxiFDV ', true)).toEqual(['plataforma']);
     expect(ehEmpresaEquipe({ slug: 'macuxifdv2' })).toBe(false);
   });
-  it('as telas fora do menu seguem as do perfil (a trilha não muda com a empresa)', () => {
-    expect(monta('macuxifdv', true).fora).toEqual(monta('demo', false).fora);
+  it('as telas fora do menu seguem as do perfil no BKO e incluem o detalhe de Empresas na Plataforma', () => {
+    expect(monta('macuxifdv', false).fora).toEqual(monta('demo', false).fora);
+    expect(monta('demo', true).fora).toEqual(monta('demo', false).fora);
+    const { grupos, fora } = monta('macuxifdv', true);
+    expect(montarTrilha('/plataforma/empresas/11111111-1111-4111-8111-111111111111', grupos, fora)).toEqual([
+      { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' },
+      { rotulo: 'Empresas', href: '/plataforma' },
+      { rotulo: 'Dados cadastrais' },
+    ]);
+    expect(montarTrilha('/plataforma/empresas/nova', grupos, fora)).toEqual([
+      { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' },
+      { rotulo: 'Empresas', href: '/plataforma' },
+      { rotulo: 'Criar empresa' },
+    ]);
   });
 });

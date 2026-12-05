@@ -88,7 +88,7 @@ export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel
 
   const colunas: ColunaTabela<UsuarioConfig>[] = [
     { id: 'nome', titulo: 'Nome', celula: (u) => <strong>{u.nome}</strong> },
-    { id: 'email', titulo: 'E-mail', celula: (u) => u.email_mascarado },
+    { id: 'email', titulo: 'E-mail', celula: (u) => u.email_mascarado ?? 'Sem acesso' },
     {
       id: 'perfil',
       titulo: 'Perfil',
@@ -143,7 +143,7 @@ export function BlocoUsuarios({ empresaId, itens, filiais = null, fuso, editavel
       {confirmacao && (
         <DialogoMotivo
           titulo={TEXTOS_CONFIRMACAO[confirmacao.acao].titulo(confirmacao.usuario.nome)}
-          aviso={confirmacao.acao === 'enviar_senha_temporaria' ? `Destino: ${confirmacao.usuario.email_mascarado}. ${AVISO_ENVIO_SENHA}` : TEXTOS_CONFIRMACAO[confirmacao.acao].aviso}
+          aviso={confirmacao.acao === 'enviar_senha_temporaria' ? `Destino: ${confirmacao.usuario.email_mascarado ?? '—'}. ${AVISO_ENVIO_SENHA}` : TEXTOS_CONFIRMACAO[confirmacao.acao].aviso}
           semTexto
           rotuloConfirmar={TEXTOS_CONFIRMACAO[confirmacao.acao].botao}
           rotuloFechar={TEXTOS_CONFIRMACAO[confirmacao.acao].fechar}
@@ -239,8 +239,12 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
         </label>
         <label className="campo campo-col-6">
           <span>E-mail</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder={edicao ? edicao.email_mascarado : undefined} aria-invalid={campos.email ? true : undefined} />
-          {edicao && <small className="apoio">Deixe em branco para manter {edicao.email_mascarado}.</small>}
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder={edicao?.email_mascarado ?? undefined} aria-invalid={campos.email ? true : undefined} />
+          {edicao && (
+            <small className="apoio">
+              {edicao.email_mascarado ? `Deixe em branco para manter ${edicao.email_mascarado}.` : 'Sem e-mail cadastrado.'}
+            </small>
+          )}
           {campos.email && <span className="erro-campo">{campos.email}</span>}
         </label>
         {edicao && email.trim() !== '' && (

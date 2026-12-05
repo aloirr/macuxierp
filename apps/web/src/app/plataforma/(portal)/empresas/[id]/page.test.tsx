@@ -69,6 +69,7 @@ describe('T-0175: Plataforma › Empresas › [id] sem aba redundante Integraç�
     expect(html).not.toContain('Abas da empresa');
     expect(html).not.toContain('?aba=integracao');
     expect(html).not.toContain('>Integrações<');
+    expect(html).not.toContain('trilha-portal');
   });
 
   it.each(['integracao', 'dados', 'cargas'])('redireciona link antigo ?aba=%s para /plataforma/integracoes?empresa=<id>', async (aba) => {

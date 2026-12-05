@@ -327,5 +327,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(css).toContain('min-height: 44px');
     expect(css).toContain('flex: 1 1 100%');
     expect(css).toContain('grid-column: 1 / -1');
+    expect(css).toMatch(/\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest\s*\{\s*scroll-snap-type: none;/);
+    expect(css).toMatch(/\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest th:first-child,\s*\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest td:first-child\s*\{[^}]*position: static;/s);
   });
 });
