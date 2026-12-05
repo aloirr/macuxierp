@@ -251,7 +251,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
                   <span className="i-2" data-rotulo="Preço unit." role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Preço unitário do item ${n + 1}`} value={i.preco} onChange={(e) => mudaItem(i.chave, { preco: e.target.value, editado: true })} aria-invalid={erros[`itens.${n}.preco`] ? true : undefined} /></span>
                   <span className="i-2" data-rotulo="Desc. item" role="cell"><input className="num" type="text" inputMode="decimal" lang="pt-BR" aria-label={`Desconto do item ${n + 1}`} value={i.desconto} placeholder="0,00" onChange={(e) => mudaItem(i.chave, { desconto: e.target.value })} aria-invalid={erros[`itens.${n}.desconto`] ? true : undefined} /></span>
                   <span className="i-2 num" data-rotulo="Subtotal" role="cell">{reais(totalDoFormulario([i]).centavos)}</span>
-                  <span className="i-1 i-rem num" role="cell"><MenuAcoes rotuloLinha={`item ${n + 1}`} acoes={[{ chave: 'remover', rotulo: 'Remover item', perigo: true, aoAcionar: () => remover(i.chave) }]} /></span>
+                  <span className="i-1 i-rem num" role="cell"><MenuAcoes rotuloLinha={`item ${n + 1}`} acoes={[{ chave: 'remover', rotulo: 'Excluir', perigo: true, aoAcionar: () => remover(i.chave) }]} /></span>
                   {erroLinha && <span className="erro-campo i-todas" role="alert">{erroLinha}</span>}
                 </div>
               );
@@ -265,8 +265,8 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
       <div className="pedido-rodape">
         <ResultadoAcao resultado={resultado} chave={chaveResultado} />
         <div className="barra-acoes barra-pagina">
-          <Link className="mx-botao-secundario" href={tela.voltar}>Cancelar</Link>
           <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
+          <Link className="mx-botao-secundario" href={tela.voltar}>Cancelar</Link>
         </div>
       </div>
     </form>

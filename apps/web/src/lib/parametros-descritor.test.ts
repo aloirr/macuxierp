@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DESCRITORES_PARAMETROS,
+  TODOS_PAINEIS_PARAMETROS,
   camposAlterados,
   caminhoDosParametros,
   descritoresDaSecao,
@@ -8,6 +9,7 @@ import {
   larguraDoCampoParametro,
   larguraDoPainel,
   motivoCorpoInvalido,
+  validarDescritores,
   valoresParaTela,
   valorParaApi,
   type CampoParametro,
@@ -20,10 +22,13 @@ const filial: CampoParametro = { chave: 'filial', rotulo: 'Filial', tipo: 'selec
 const emite: CampoParametro = { chave: 'emite', rotulo: 'Emite NF-e', tipo: 'booleano' };
 const descritor: DescritorParametros = { modulo: 'pedido', secao: 'vendas-e-pedido', paineis: [{ id: 'pedido', titulo: 'Pedido', aConfirmar: true, campos: [prefixo, numero, filial, emite] }] };
 
-describe('T-0152: descritor de Parâmetros (tipo mínimo do shell)', () => {
-  it('o registro entra vazio: cada módulo dono acrescenta o seu no PR dele (sem painel sem consumidor)', () => {
-    expect(DESCRITORES_PARAMETROS).toEqual([]);
-    expect(descritoresDaSecao('geral')).toEqual([]);
+describe('T-0152: descritor de Parâmetros (unificado sobre DescritorPainel)', () => {
+  it('o registro pluga os 5 módulos donos e passa em validarDescritores sem erros', () => {
+    expect(validarDescritores(TODOS_PAINEIS_PARAMETROS)).toEqual([]);
+    for (const secao of ['geral', 'vendas-e-pedido', 'faturamento-e-nfe', 'fiscal', 'integracao', 'cadastros']) {
+      expect(descritoresDaSecao(secao).length, secao).toBeGreaterThan(0);
+    }
+    expect(DESCRITORES_PARAMETROS.length).toBeGreaterThanOrEqual(6);
   });
 
   it('caminho da API e seleção dos descritores por seção', () => {

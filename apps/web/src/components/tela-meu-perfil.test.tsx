@@ -38,7 +38,7 @@ describe('T-0171: TelaMeuPerfil e foto no MenuUsuario', () => {
 
     expect(html).toContain('Ana Souza');
     expect(html).toContain('ana.souza.diretoria@empresa-exemplo.com.br');
-    expect(html).toContain('E-mail de acesso');
+    expect(html).not.toContain('E-mail de acesso');
     expect(html).toContain('Perfil de acesso');
     expect(html).toContain('Último acesso');
     expect(html).toContain('Empresa ativa');
@@ -48,7 +48,8 @@ describe('T-0171: TelaMeuPerfil e foto no MenuUsuario', () => {
     expect(html).toContain('Manaus / AM');
     expect(html).toContain('Alterar foto');
     expect(html).toContain('Alterar senha');
-    expect(html).toContain('Voltar ao início');
+    expect(html).not.toContain('Voltar ao início');
+    expect(html).not.toContain('selo-ativo');
     expect(html).not.toContain('Remover foto');
     expect(html).not.toContain('Conta ativa');
     expect(html).toContain('>AS<');

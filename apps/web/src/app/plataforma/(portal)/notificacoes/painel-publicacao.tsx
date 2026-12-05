@@ -1,31 +1,31 @@
 'use client';
-import { Chip, Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Chip, Dialogo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
 import { LIMITES_NOTIFICACAO, NotificacaoTipo, type NotificacaoPublicacao } from '@macuxierp/core/contracts';
-import { linhaPublicacao, TEXTOS_PUBLICACAO as T, type DestinoPublicacao } from '@macuxierp/core/web';
+import { linhaPublicacao, TEXTOS_PUBLICACAO as T, TOM_TIPO_NOTIFICACAO, type DestinoPublicacao } from '@macuxierp/core/web';
 import { FUSO_PADRAO } from '@macuxierp/platform-sdk';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { publicarNotificacaoAcao, retirarNotificacaoAcao } from '@/lib/acoes-cliente';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { TOM_CHIP, ROTULO_TIPO } from '@/lib/notificacoes-pagina';
-import { TOM_TIPO_NOTIFICACAO } from '@macuxierp/core/web';
 
 export interface EmpresaOpcao { id: string; nome: string }
 
 const VAZIO = { tipo: 'aviso' as NotificacaoTipo, titulo: '', texto: '', link: '', destino: 'todas' as DestinoPublicacao, empresa_id: '' };
 
+type LinhaTabela = { p: NotificacaoPublicacao; l: ReturnType<typeof linhaPublicacao> };
+
 /**
- * T-0153: publicação de comunicados do sino na Plataforma (RN-CORE-49). Um bloco só: lista das publicações (escolha uma para retirar) e o
- * formulário na grade de 12 colunas (campo curto em 2 colunas, texto em 8 e link em 4). Uma barra no rodapé do bloco: Publicar à esquerda e
- * Retirar (vermelho) à direita, com confirmação. O `publicacao_id` nasce na abertura e só muda depois de publicar (idempotência no reenvio).
+ * T-0153 / Onda 1: publicação de comunicados do sino na Plataforma (RN-CORE-49), em paridade com `/config/comunicados` do FDV.
+ * TabelaDensa com `MenuAcoes` (`Ações ▾` → `Retirar`) na última coluna, formulário na grade de 12 colunas e barra única no rodapé
+ * do bloco (`Publicar` e `Mais antigas`).
  */
 export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { publicacoes: NotificacaoPublicacao[]; empresas: EmpresaOpcao[]; proximoCursor: string | null }) {
   const roteador = useRouter();
   const [f, setF] = useState(VAZIO);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [id, setId] = useState('');
-  const [escolhida, setEscolhida] = useState<string | null>(null);
-  const [confirmando, setConfirmando] = useState(false);
+  const [alvo, setAlvo] = useState<LinhaTabela | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [resultado, chave, mostrar] = useResultado();
   useEffect(() => { setId(crypto.randomUUID()); }, []);
@@ -51,23 +51,42 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
     }
   };
   const retirar = async () => {
-    if (!escolhida) return;
-    setConfirmando(false);
+    if (!alvo) return;
+    const alvoAtual = alvo;
+    setAlvo(null);
     setOcupado(true);
     try {
-      const r = await retirarNotificacaoAcao(escolhida);
+      const r = await retirarNotificacaoAcao(alvoAtual.p.publicacao_id);
       mostrar(r.ok ? resultadoSucesso('Comunicado retirado.') : resultadoErro(r.erro));
-      if (r.ok) {
-        setEscolhida(null);
-        roteador.refresh();
-      }
+      if (r.ok) roteador.refresh();
     } finally {
       setOcupado(false);
     }
   };
 
-  const linhas = publicacoes.map((p) => ({ p, l: linhaPublicacao(p, FUSO_PADRAO) }));
-  const alvo = linhas.find((x) => x.p.publicacao_id === escolhida);
+  const linhas: LinhaTabela[] = publicacoes.map((p) => ({ p, l: linhaPublicacao(p, FUSO_PADRAO) }));
+  const colunas: ColunaTabela<LinhaTabela>[] = [
+    { id: 'titulo', titulo: 'Título', celula: ({ l }) => l.titulo },
+    { id: 'tipo', titulo: 'Tipo', tipo: 'status', celula: ({ p, l }) => <Chip tom={TOM_CHIP[TOM_TIPO_NOTIFICACAO[p.tipo]]}>{l.tipo}</Chip> },
+    { id: 'publicado_em', titulo: 'Publicado em', tipo: 'data', celula: ({ l }) => l.publicado_em },
+    { id: 'empresas', titulo: 'Empresas', tipo: 'numero', celula: ({ l }) => l.empresas },
+    { id: 'situacao', titulo: 'Situação', celula: ({ l }) => l.situacao },
+    {
+      id: 'acoes',
+      titulo: 'Ações',
+      largura: '1%',
+      celula: (item) =>
+        item.l.pode_retirar ? (
+          <MenuAcoes
+            rotuloLinha={item.l.titulo}
+            acoes={[{ chave: 'retirar', rotulo: T.retirar, perigo: true, desabilitado: ocupado, aoAcionar: () => setAlvo(item) }]}
+          />
+        ) : (
+          <span className="apoio">—</span>
+        ),
+    },
+  ];
+
   const campo = (rotulo: string, cls: string, nome: string, filho: React.ReactNode, max?: number, valor?: string) => (
     <div className={`campo ${cls}`}>
       <label>
@@ -83,25 +102,18 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
       {linhas.length === 0 ? (
         <p className="apoio">{T.vazio}</p>
       ) : (
-        <div className="tabela-rolavel">
-          <table className="tabela-notificacoes">
-            <thead><tr><th scope="col"><span className="so-leitor">Escolher</span></th><th scope="col">Título</th><th scope="col">Tipo</th><th scope="col">Publicado em</th><th scope="col">Empresas</th><th scope="col">Situação</th></tr></thead>
-            <tbody>
-              {linhas.map(({ p, l }) => (
-                <tr key={p.publicacao_id}>
-                  <td><input type="radio" name="publicacao" aria-label={`Escolher ${l.titulo}`} checked={escolhida === p.publicacao_id} disabled={!l.pode_retirar} onChange={() => setEscolhida(p.publicacao_id)} /></td>
-                  <td>{l.titulo}</td>
-                  <td><Chip tom={TOM_CHIP[TOM_TIPO_NOTIFICACAO[p.tipo]]}>{l.tipo}</Chip></td>
-                  <td className="num">{l.publicado_em}</td>
-                  <td className="num">{l.empresas}</td>
-                  <td>{l.situacao}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="cartao-tabela">
+          <div className="tabela-rolavel com-sinal-rolagem acoes-direita legenda-so-leitor">
+            <TabelaDensa
+              colunas={colunas}
+              linhas={linhas}
+              chaveLinha={({ p }) => p.publicacao_id}
+              textoVazio={T.vazio}
+              legenda={T.titulo}
+            />
+          </div>
         </div>
       )}
-      {proximoCursor && <p className="apoio"><a href={`/plataforma/notificacoes?cursor=${encodeURIComponent(proximoCursor)}`}>Mais antigas</a></p>}
       <form className="formulario" onSubmit={(e) => { e.preventDefault(); void publicar(); }} aria-label="Nova publicação" id="form-publicacao">
         {campo('Tipo', 'campo-col-2 campo-inicio-linha', 'tipo', (
           <select value={f.tipo} onChange={(e) => mudar('tipo', e.target.value)}>
@@ -127,17 +139,19 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
       <ResultadoAcao resultado={resultado} chave={chave} />
       <div className="barra-acoes barra-bloco">
         <button className="mx-botao" type="submit" form="form-publicacao" disabled={ocupado || id === ''}>{T.publicar}</button>
-        <button className="mx-botao-secundario botao-perigo-contorno botao-direita" type="button" disabled={ocupado || !alvo} onClick={() => setConfirmando(true)}>{T.retirar}</button>
+        {proximoCursor && (
+          <a className="mx-botao-secundario" href={`/plataforma/notificacoes?cursor=${encodeURIComponent(proximoCursor)}`}>Mais antigas</a>
+        )}
       </div>
-      {confirmando && alvo && (
+      {alvo && (
         <Dialogo
           titulo={T.confirmaRetirar}
           aviso={`"${alvo.l.titulo}" deixa de aparecer no sino de ${alvo.l.empresas} ${alvo.l.empresas === '1' ? 'empresa' : 'empresas'}.`}
-          aoFechar={() => setConfirmando(false)}
+          aoFechar={() => setAlvo(null)}
           rodape={(
             <div className="barra-acoes">
-              <button className="mx-botao" type="button" onClick={() => void retirar()}>{T.retirar}</button>
-              <button className="mx-botao-secundario" type="button" onClick={() => setConfirmando(false)}>Cancelar</button>
+              <button className="mx-botao-destrutivo" type="button" onClick={() => void retirar()}>{T.retirar}</button>
+              <button className="mx-botao-secundario" type="button" onClick={() => setAlvo(null)}>Cancelar</button>
             </div>
           )}
         >

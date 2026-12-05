@@ -37,10 +37,8 @@ beforeEach(() => {
 });
 
 describe('T-0152: /parametros/[secao]', () => {
-  it('seção sem descritor continua com a faixa "em montagem", sem botão e sem chamar a API', async () => {
-    const h = await abrir('vendas-e-pedido');
-    expect(h).toContain('Em montagem');
-    expect(h).not.toContain('<button');
+  it('seção sem descritor e com licença: 404 (sem "Em montagem") e sem chamar a API', async () => {
+    await expect(abrir('vendas-e-pedido')).rejects.toThrow('404');
     expect(m.buscar).not.toHaveBeenCalled();
   });
 
@@ -55,21 +53,21 @@ describe('T-0152: /parametros/[secao]', () => {
     await expect(abrir('geral')).rejects.toThrow('404');
   });
 
-  it('com descritor registrado, lê GET /v1/<módulo>/parametros/<seção> e monta o painel com o selo e Descartar · Salvar', async () => {
+  it('com descritor registrado, lê GET /v1/<módulo>/parametros/<seção> e monta o painel sem "a confirmar" e com Salvar · Descartar', async () => {
     m.registro = [falso('pedido', 'vendas-e-pedido')];
     m.buscar.mockResolvedValue({ valores: { prefixo: 'PV-' }, padroes: [] });
     const h = await abrir('vendas-e-pedido');
     expect(m.buscar.mock.calls[0]?.[0]).toBe('/v1/pedido/parametros/vendas-e-pedido');
     expect(h).toMatch(/<h1>Vendas e pedido<\/h1>/);
     expect(h).toMatch(/<h2[^>]*>Painel falso<\/h2>/);
-    expect(h).toContain('a confirmar');
+    expect(h).not.toContain('a confirmar');
     expect(h).toContain('value="PV-"');
-    expect([...h.slice(h.indexOf('rodape-pagina')).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((x) => x[1])).toEqual(['Descartar', 'Salvar']);
+    expect([...h.slice(h.indexOf('rodape-pagina')).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((x) => x[1])).toEqual(['Salvar', 'Descartar']);
   });
 
   it('o painel só aparece se a seção tem descritor registrado para o módulo: descritor de outra seção não vaza', async () => {
     m.registro = [falso('pedido', 'fiscal')];
-    expect(await abrir('vendas-e-pedido')).toContain('Em montagem');
+    await expect(abrir('vendas-e-pedido')).rejects.toThrow('404');
     expect(m.buscar).not.toHaveBeenCalled();
   });
 

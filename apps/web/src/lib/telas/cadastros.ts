@@ -64,7 +64,7 @@ export function listaDe(pagina: PaginaDoModulo, o: { rotuloBusca: string; filtro
     /** Colunas que o perfil vê (o custo só com `cadastros.produto.editar`; o limite do cliente, com `cadastros.cliente.credito`). */
     colunas: (perfil) => colunasDoModulo(colunasDoPerfil(pagina as unknown as Parameters<typeof colunasDoPerfil>[0], perfil), o.tipos),
     linha: (item) => Object.fromEntries(pagina.colunas.map((c) => [c.id, String((c.valor as (l: unknown) => unknown)(item) ?? '')])),
-    selos: (item) => ({ inativo: [item.inativo === true ? { texto: 'Inativo', tom: 'neutro' } : { texto: 'Ativo', tom: 'ok' }] }),
+    selos: (item) => ({ inativo: item.inativo === true ? [{ texto: 'Inativo', tom: 'neutro' }] : [] }),
     novo: o.novo,
     rotaDaLinha: (l) => o.rota.replace(':id', String(l.id)),
     rotuloDaLinha: (l) => `${o.rotuloLinha} ${String(l[o.campoRotulo] ?? '')}`.trim(),

@@ -38,11 +38,11 @@ describe('formulário da regra fiscal (regras 11 e 12, T-0127)', () => {
     expect(h).toContain('77 – código não listado');
     expect(render('fiscal', 'criar')).not.toContain('código não listado');
   });
-  it('quem só vê (gerente): campos desligados e sem barra de escrita', () => {
+  it('quem só vê (gerente): campos desligados e sem barra de escrita (trilha já faz o retorno)', () => {
     const h = render('gerente', 'editar');
     expect(h).not.toContain('Salvar');
     expect(h).not.toContain('Excluir regra');
-    expect(h).toContain('Voltar');
+    expect(h).not.toContain('>Voltar<');
     expect(h).toMatch(/<input[^>]*disabled/);
   });
   it('toda largura da grade usada pelos campos tem regra no CSS (inclui o 5 do CST) e a de 1100 px também', () => {

@@ -32,8 +32,8 @@ describe('Plataforma > Usuários para o Master (T-0165)', () => {
     expect(h).toContain('>Analista<');
     expect(h).not.toMatch(/Administrador da plataforma|Consulta de equipe/);
   });
-  it('em 390 px o perfil e o selo descem para baixo do nome (o mesmo texto da linha, escondido na tela larga)', () => {
-    expect(h).toMatch(/Ana Souza<small class="equipe-sub">Administrador <span class="selo selo-ativo">Ativo<\/span><\/small>/);
+  it('em 390 px o perfil e a situação descem para baixo do nome (o mesmo texto da linha, escondido na tela larga)', () => {
+    expect(h).toMatch(/Ana Souza<small class="equipe-sub">Administrador <span class="situacao-ativa-texto">Ativo<\/span><\/small>/);
   });
   it('a linha do Master mostra "Somente leitura", sem Editar nem Ações', () => {
     const linhaMaster = h.slice(h.indexOf('Ricardo Alves'), h.indexOf('Ana Souza'));
@@ -51,8 +51,9 @@ describe('Plataforma > Usuários para o Master (T-0165)', () => {
     expect(h).toContain('aria-label="Ações de Ana Souza"');
     expect(h.match(/<button/g)).toHaveLength(4);
   });
-  it('selo com texto e tom por situação; sem coluna de último acesso', () => {
-    expect(h).toContain('<span class="selo selo-ativo">Ativo</span>');
+  it('selo só na exceção (SYS-07); Ativo em texto limpo e sem coluna de último acesso', () => {
+    expect(h).toContain('<span class="situacao-ativa-texto">Ativo</span>');
+    expect(h).not.toContain('selo-ativo');
     expect(h).toContain('<span class="selo selo-aviso">Troca de senha pendente</span>');
     expect(h).toContain('<span class="selo selo-erro">Bloqueado</span>');
     expect(h).toContain('<span class="selo selo-inativo">Inativo</span>');
@@ -80,7 +81,7 @@ describe('Plataforma > Usuários para o Analista (só leitura)', () => {
       <ListaEquipe usuarios={equipe.map(({ perfil: _p, ...r }) => r)} ator={{ id: ANA, perfil: 'consulta_equipe' }} permissoes={permissoesEquipe('consulta_equipe')} />,
     );
     expect(colunas(semPerfil)).toEqual(['Nome', 'E-mail', 'Situação']);
-    expect(semPerfil).toMatch(/Ana Souza<small class="equipe-sub"><span class="selo selo-ativo">/);
+    expect(semPerfil).toMatch(/Ana Souza<small class="equipe-sub"><span class="situacao-ativa-texto">Ativo<\/span>/);
   });
   it('estado vazio: só a frase, sem ação', () => {
     const v = renderToStaticMarkup(<ListaEquipe usuarios={[]} ator={{ id: ANA, perfil: 'consulta_equipe' }} permissoes={permissoesEquipe('consulta_equipe')} />);

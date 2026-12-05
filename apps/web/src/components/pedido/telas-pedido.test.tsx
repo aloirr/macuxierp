@@ -198,11 +198,12 @@ describe('detalhe do pedido (T-0158)', () => {
     expect(h).toContain('R$ 949,62');
     expect(h).toContain('Maria Souza');
   });
-  it('Voltar à lista, Cancelar pedido e Faturar só na barra do rodapé, nessa ordem; sem faturamento, sem Faturar', () => {
+  it('Faturar à esquerda e Cancelar pedido à direita só na barra do rodapé (sem Voltar à lista); sem faturamento, sem Faturar', () => {
     const h = render(pedido());
     const rodape = h.slice(h.indexOf('pedido-rodape'));
-    expect(rodape.indexOf('Voltar à lista')).toBeLessThan(rodape.indexOf('Cancelar pedido'));
-    expect(rodape.indexOf('Cancelar pedido')).toBeLessThan(rodape.indexOf('Faturar'));
+    expect(rodape).not.toContain('Voltar à lista');
+    expect(rodape.indexOf('Faturar')).toBeGreaterThan(-1);
+    expect(rodape.indexOf('Faturar')).toBeLessThan(rodape.indexOf('Cancelar pedido'));
     expect(h.slice(0, h.indexOf('pedido-rodape'))).not.toMatch(/Voltar à lista|Cancelar pedido|Faturar/);
     expect(render(pedido(), false)).not.toContain('Faturar');
   });

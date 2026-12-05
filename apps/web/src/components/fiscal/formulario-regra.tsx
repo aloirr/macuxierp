@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
@@ -89,12 +88,13 @@ export function FormularioRegra({ modo, perfil, valores: iniciais, id, versao }:
           </div>
         </fieldset>
       ))}
-      <div className="barra-acoes barra-bloco">
-        {acao('salvar') && <button className="mx-botao" type="submit" disabled={ocupado}>{ocupado ? 'Salvando…' : acao('salvar')?.rotulo}</button>}
-        {acao('descartar') && <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={descartar}>{acao('descartar')?.rotulo}</button>}
-        {!editavel && <Link className="mx-botao-secundario" href={ROTA_REGRAS_FISCAIS}>Voltar</Link>}
-        {acao('excluir') && <button className="mx-botao-secundario botao-perigo-contorno botao-direita" type="button" disabled={ocupado} onClick={() => setExcluindo(true)}>{acao('excluir')?.rotulo}</button>}
-      </div>
+      {(acao('salvar') || acao('descartar') || acao('excluir')) && (
+        <div className="barra-acoes barra-bloco">
+          {acao('salvar') && <button className="mx-botao" type="submit" disabled={ocupado}>{ocupado ? 'Salvando…' : acao('salvar')?.rotulo}</button>}
+          {acao('descartar') && <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={descartar}>{acao('descartar')?.rotulo}</button>}
+          {acao('excluir') && <button className="mx-botao-secundario botao-perigo-contorno botao-direita" type="button" disabled={ocupado} onClick={() => setExcluindo(true)}>{acao('excluir')?.rotulo}</button>}
+        </div>
+      )}
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       {excluindo && (
         <Dialogo

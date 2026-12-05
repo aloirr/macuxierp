@@ -42,10 +42,10 @@ describe('adaptador do cadastros: Clientes (v0.3.28)', () => {
     expect(LISTA_CLIENTES.colunas('vendedor', FUSO).map((c) => c.id)).not.toContain('limite_credito_centavos');
   });
 
-  it('lista: linha em texto, selo de situação e rota do registro', () => {
+  it('lista: linha em texto, selo só na exceção (SYS-07) e rota do registro', () => {
     const l = LISTA_CLIENTES.linha(cliente, FUSO);
     expect(l).toMatchObject({ documento: '11.222.333/0001-81', razao_social: 'Bar do Zé Ltda', ind_ie_dest: 'Não contribuinte', inativo: 'Ativo' });
-    expect(LISTA_CLIENTES.selos?.(cliente, FUSO)).toEqual({ inativo: [{ texto: 'Ativo', tom: 'ok' }] });
+    expect(LISTA_CLIENTES.selos?.(cliente, FUSO)).toEqual({ inativo: [] });
     expect(LISTA_CLIENTES.selos?.({ ...cliente, inativo: true }, FUSO)).toEqual({ inativo: [{ texto: 'Inativo', tom: 'neutro' }] });
     expect(LISTA_CLIENTES.rotaDaLinha?.(cliente)).toBe(`/cadastros/clientes/${ID}`);
     expect(LISTA_CLIENTES.novo).toMatchObject({ rota: ROTA_CLIENTE_NOVO, criar: 'cadastros.cliente.editar' });

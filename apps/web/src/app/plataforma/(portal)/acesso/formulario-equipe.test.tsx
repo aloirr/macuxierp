@@ -76,7 +76,7 @@ describe('auditoria', () => {
     expect(h).toContain('28/11/2026 11:05');
     expect(h).toContain('Luana Exemplo');
     expect(h).toContain('Conta 44444444');
-    expect(h).toContain('Desativou usuário');
+    expect(h).toContain('Inativou usuário');
     expect(h).toContain('Criou usuário');
     expect(h).toContain('Alterou perfil');
     expect(h).toContain('Migrou perfil');

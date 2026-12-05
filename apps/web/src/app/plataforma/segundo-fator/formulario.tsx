@@ -117,12 +117,12 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
         {erro && <p className="erro" role="alert">{erro}</p>}
         {cadastro ? (
           <div className="bloco-chave-totp">
-            <span className="rotulo-campo">Chave manual (Base32)</span>
+            <span className="rotulo-campo">Chave manual</span>
             <p className="chave-totp-valor">
               <code>{formatarChaveBase32(cadastro.segredo_base32)}</code>
             </p>
             <p className="apoio">
-              Emissor: <strong>Macuxi ERP</strong> · Tipo: TOTP (30 s, 6 dígitos) ·{' '}
+              Emissor: <strong>Macuxi ERP</strong> · Código de 6 dígitos a cada 30 s ·{' '}
               <a href={cadastro.otpauth_uri}>Abrir no autenticador</a>
             </p>
             {avisoCopia && (

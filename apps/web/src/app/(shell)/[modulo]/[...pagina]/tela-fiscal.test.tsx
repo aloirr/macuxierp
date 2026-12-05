@@ -50,7 +50,7 @@ describe('"Qual regra vale" (RN-FIS-01)', () => {
     expect(h).toContain('18%');
     expect(h).toContain('>CST<');
     expect(h).toContain('>Alíquota<');
-    expect(h).toContain('Informe a operação para ver a regra que o cálculo usa hoje.');
+    expect(h).not.toContain('Informe a operação para ver a regra que o cálculo usa hoje.');
     expect(h).toMatch(/<select name="vale_uf_origem"[^>]*>.*<option value="AM"/);
     expect(h).toMatch(/<select name="vale_uf_destino"/);
     expect(h).not.toMatch(/<input name="vale_uf_/);

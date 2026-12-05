@@ -64,12 +64,12 @@ describe('usuários: um botão por linha e filtro da auditoria (T-0135)', () => 
 });
 
 describe('usuários: colunas, filtros e CSV', () => {
-  it('colunas e linha pelo módulo, último acesso no fuso da empresa e Ativo em selo', () => {
+  it('colunas e linha pelo módulo, último acesso no fuso da empresa e selo só na exceção (SYS-07)', () => {
     const l = LISTA_USUARIOS as TelaLista;
     // T-0151 (RN-CORE-43/45/46): Superior, Gerente herdado (só leitura) e Acessa o sistema entram depois do Perfil.
     expect(l.colunas('administrador', 'America/Manaus').map((c) => c.rotulo)).toEqual(['Nome', 'E-mail', 'Perfil', 'Superior', 'Gerente', 'Acessa o sistema', 'Situação', 'Último acesso']);
     expect(l.linha(usuario(), 'America/Manaus')).toMatchObject({ nome: 'Maria Souza', perfil: 'Faturista', ultimo_acesso_em: '24/11/2026 10:05' });
-    expect(l.selos?.(usuario(), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Ativo', tom: 'ok' });
+    expect(l.selos?.(usuario(), 'America/Manaus').situacao).toEqual([]);
     expect(l.selos?.(usuario({ ativo: false, situacao: 'inativo' }), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Inativo', tom: 'neutro' });
     expect(l.selos?.(usuario({ situacao: 'bloqueado' }), 'America/Manaus').situacao?.[0]).toEqual({ texto: 'Bloqueado', tom: 'aviso' });
     expect(l.colunas('administrador', 'America/Manaus').find((c) => c.rotulo === 'Situação')).toMatchObject({ id: 'situacao', tipo: 'status' });

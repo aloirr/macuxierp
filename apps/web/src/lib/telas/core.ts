@@ -162,7 +162,7 @@ export const LISTA_USUARIOS: TelaLista = {
   },
   selos: (item) => {
     const u = item as unknown as Usuario;
-    return { situacao: [{ texto: ROTULOS_SITUACAO_USUARIO[u.situacao], tom: tomAmarelo(TOM_SITUACAO_USUARIO[u.situacao]) }] };
+    return { situacao: u.situacao === 'ativo' ? [] : [{ texto: ROTULOS_SITUACAO_USUARIO[u.situacao], tom: tomAmarelo(TOM_SITUACAO_USUARIO[u.situacao]) }] };
   },
   novo: { rota: ROTA_USUARIO_NOVO, rotulo: 'Novo usuário', criar: GERIR },
   nomeDoRegistro: (l) => String(l.nome ?? ''),
@@ -188,10 +188,10 @@ export const LISTA_LICENCAS: TelaLista = {
   filtrosTela: [],
   colunas: () => colunasDoModulo(paginaLicencas.colunas, { ativo: 'status' }),
   linha: (item, fuso) => linhaLicenca(item as unknown as Licenca, fuso),
-  // Ativa, Inativa ou Vencida (RN-CORE-02), com o vocabulário do core; "Vencida" é o único em âmbar.
+  // Ativa em texto limpo (SYS-07); Inativa e Vencida com selo de exceção.
   selos: (item) => {
     const s = situacaoDaLicenca(item as unknown as Licenca, new Date());
-    return { ativo: [{ texto: ROTULO_SITUACAO_LICENCA[s], tom: tomAmarelo(tomDaLicenca(s)) }] };
+    return { ativo: s === 'ativa' ? [] : [{ texto: ROTULO_SITUACAO_LICENCA[s], tom: tomAmarelo(tomDaLicenca(s)) }] };
   },
 };
 

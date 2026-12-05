@@ -55,7 +55,7 @@ export async function TelaAmbienteFiscal({ acesso, perfil }: { acesso: string; p
   }
 }
 
-/** Empresa (T-0125): dados da empresa e o Ambiente fiscal na mesma página, pela `fichaEmpresa()` do core. */
+/** Empresa (T-0125 / Onda 2): dados da empresa (editáveis com `core.empresa.editar`) e o Ambiente fiscal na mesma página. */
 export async function TelaEmpresa({ acesso, perfil }: { acesso: string; perfil: Perfil }) {
   try {
     const [empresa, ambientes, nomes] = await Promise.all([
@@ -63,7 +63,13 @@ export async function TelaEmpresa({ acesso, perfil }: { acesso: string; perfil: 
       getValidado('/v1/core/ambientes-fiscais', ListaAmbientes, acesso, 'ambientes', true),
       nomesDasFiliais(acesso, perfil),
     ]);
-    return <VistaEmpresa ficha={fichaEmpresa(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes)} />;
+    return (
+      <VistaEmpresa
+        ficha={fichaEmpresa(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes)}
+        empresa={empresa}
+        editavel={pode(perfil, 'core.empresa.editar')}
+      />
+    );
   } catch (e) {
     return falhaDaTela(e);
   }

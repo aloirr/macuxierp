@@ -129,10 +129,8 @@ export async function QualRegraVale({ acesso, rota, busca }: { acesso: string; r
     </label>
   );
   return (
-    <>
     <section className="cartao-ficha cartao-consulta" aria-labelledby="h-vale">
       <h2 id="h-vale" className="titulo-cartao">Qual regra vale</h2>
-      <p className="apoio">Informe a operação para ver a regra que o cálculo usa hoje.</p>
       <form method="get" action={rota} className="formulario">
         {campo('ncm', 'NCM (produto)', 2)}
         {campo('cfop', 'CFOP', 2)}
@@ -142,13 +140,7 @@ export async function QualRegraVale({ acesso, rota, busca }: { acesso: string; r
         {campo('crt', ROTULO_COLUNA.crt, 2, opcoesSemVazia('crt'))}
         <div className="barra-acoes barra-bloco"><button className="mx-botao-secundario" type="submit">Consultar</button></div>
       </form>
+      {resultado}
     </section>
-    {resultado && (
-      <section className="cartao-ficha cartao-consulta" aria-labelledby="h-vale-resultado">
-        <h2 id="h-vale-resultado" className="titulo-cartao">Regra que vale</h2>
-        {resultado}
-      </section>
-    )}
-    </>
   );
 }

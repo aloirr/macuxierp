@@ -14,13 +14,14 @@ describe('identidade do shell (T-0021, ajustes B)', () => {
   it('o favicon do metadata é o data URI do símbolo da ui', () => {
     expect(metadata.icons).toMatchObject({ icon: faviconDataUri, apple: [{ url: appleTouchIconDataUri, sizes: '180x180' }] });
   });
-  it('o topo do shell usa a AssinaturaErp (sem texto de assinatura) e o layout importa botoes.css', () => {
+  it('o topo do shell usa a AssinaturaErp no cabeçalho Azul Noite (sem duplicação na barra lateral) e o layout importa botoes.css', () => {
     const casca = fonte('(shell)/casca.tsx');
-    expect(fonte('(shell)/logo-inicio.tsx')).toContain('<AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura}'); // T-0159: o logo é link para o Início
-    expect(casca).toContain('topo={<LogoInicio />}');
+    expect(fonte('(shell)/logo-inicio.tsx')).toContain('<AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura} fundo="azul-noite" />');
+    expect(casca).toContain('<LogoInicio />');
+    expect(casca).not.toContain('topo={<LogoInicio />}');
     expect(casca).toContain('seletorEmpresa={seletorEmpresa}');
     expect(casca).not.toContain('<LogoInicio celular');
-    expect(casca).toContain('<LogoInicio compacto />'); // T-0159: no celular a barra leva só o símbolo, link para o Início
+    expect(casca).toContain('<LogoInicio compacto />'); // no celular a barra leva só o símbolo, link para o Início
     expect(casca).not.toContain('NOME_PRODUTO');
     expect(fonte('layout.tsx')).toContain("@macuxierp/ui/botoes.css");
   });

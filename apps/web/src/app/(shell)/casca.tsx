@@ -77,6 +77,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
         <LogoInicio compacto />
+        <LogoInicio />
         {plataforma && <SeloPlataforma />}
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso={eu.empresa.fuso} />
@@ -86,7 +87,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
         <SinoTopo fuso={eu.empresa.fuso} />
         <MenuUsuario nome={eu.usuario.nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} fotoDataUrl={eu.usuario.foto_data_url ?? null} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
-      <NavLateral grupos={grupos} modo={plataforma ? 'portal' : 'bko'} trocarFilial={eu.filiais.length > 1} topo={<LogoInicio />} seletorEmpresa={seletorEmpresa} />
+      <NavLateral grupos={grupos} modo={plataforma ? 'portal' : 'bko'} trocarFilial={eu.filiais.length > 1} seletorEmpresa={seletorEmpresa} />
       <main id="conteudo" className="conteudo">
         <TrilhaTela grupos={grupos} fora={fora} />
         <div id="avisos-conteudo" />
@@ -121,6 +122,7 @@ function CascaSoPlataforma({
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
         <LogoInicio compacto />
+        <LogoInicio />
         <SeloPlataforma />
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso="America/Manaus" />
@@ -131,7 +133,6 @@ function CascaSoPlataforma({
       <NavLateral
         grupos={grupos}
         modo="portal"
-        topo={<LogoInicio />}
         seletorEmpresa={caixaDaPlataforma({ filtro, empresaAtiva, empresas }, 'Macuxi', null)}
       />
       <main id="conteudo" className="conteudo">

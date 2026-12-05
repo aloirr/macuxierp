@@ -16,11 +16,6 @@ export const metadata: Metadata = { title: 'Licenças' };
 
 type Situacao = 'ativa' | 'inativa' | 'vencida';
 
-/**
- * Mesmo vocabulário e mesma regra da lista do core (RN-CORE-02): a situação sai de `GET /v1/core/licencas` (traz a vencida).
- * Quem não tem `core.licenca.ver` ou com a API fora cai no `eu.modulos`, que traz só as vigentes (todas como Ativa).
- * Só aparece módulo com registro de licença; o core não é módulo licenciável.
- */
 async function situacoes(): Promise<Map<string, { sit: Situacao; ate: string | null | undefined }> | null> {
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value;
   if (!acesso) return null;
@@ -33,7 +28,6 @@ async function situacoes(): Promise<Map<string, { sit: Situacao; ate: string | n
   }
 }
 
-/** T-0054 (ADR 0022 §6.2): ficha somente leitura da assinatura para o administrador; 404/403 (bandeira desligada ou outro perfil) oculta silenciosamente. */
 async function assinaturaAtual(): Promise<FichaAssinatura | null> {
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value;
   if (!acesso) return null;
@@ -47,7 +41,7 @@ async function assinaturaAtual(): Promise<FichaAssinatura | null> {
 
 const textoLimite = (emUso: number, contratado: number | null) => (contratado === null ? `${emUso} · Ilimitado` : `${emUso} de ${contratado}`);
 
-/** Somente leitura (D12): a licença muda pelo operador da Macuxi, com auditoria. A situação vem de `situacoes()` (RN-CORE-02). */
+/** Somente leitura (D12): tabela dentro de `.cartao-tabela > .tabela-rolavel` (responsiva em 390 px), sem frase duplicada e selo só na exceção (SYS-07). */
 export default async function Licencas() {
   const { eu } = await contexto();
   const [lidas, assinatura] = await Promise.all([situacoes(), assinaturaAtual()]);
@@ -59,25 +53,23 @@ export default async function Licencas() {
   return (
     <>
       <h1>Licenças</h1>
-      <p className="apoio">Para contratar ou alterar módulos, fale com a Macuxi.</p>
       {assinatura && (
         <section className="bloco bloco-largo bloco-plano" aria-labelledby="h-plano-empresa">
           <div className="cabecalho-bloco">
             <h2 id="h-plano-empresa">Plano da empresa</h2>
-            <Selo
-              selo={{
-                texto: assinatura.teste_vencido
-                  ? 'Teste vencido'
-                  : assinatura.teste_ate && !assinatura.paga
-                    ? `Teste até ${assinatura.teste_ate}`
-                    : assinatura.plano.cobranca
-                      ? assinatura.ciclo === 'anual'
-                        ? 'Anual'
-                        : 'Mensal'
-                      : 'Piloto',
-                tom: assinatura.teste_vencido ? 'erro' : 'ok',
-              }}
-            />
+            {assinatura.teste_vencido ? (
+              <Selo selo={{ texto: 'Teste vencido', tom: 'erro' }} />
+            ) : (
+              <span className="apoio">
+                {assinatura.teste_ate && !assinatura.paga
+                  ? `Teste até ${assinatura.teste_ate}`
+                  : assinatura.plano.cobranca
+                    ? assinatura.ciclo === 'anual'
+                      ? 'Anual'
+                      : 'Mensal'
+                    : 'Piloto'}
+              </span>
+            )}
           </div>
           <div className="grade-metricas-plano">
             <div className="metrica-plano">
@@ -93,22 +85,32 @@ export default async function Licencas() {
               <strong>{textoLimite(assinatura.filiais_emissoras.em_uso, assinatura.filiais_emissoras.contratado)}</strong>
             </div>
           </div>
-          <p className="apoio">Para ampliar licenças ou trocar de plano, fale com a Macuxi.</p>
         </section>
       )}
-      <table>
-        <caption className="pular">Módulos e situação da licença</caption>
-        <thead><tr><th scope="col">Módulo</th><th scope="col">Situação</th><th scope="col">Válido até</th></tr></thead>
-        <tbody>
-          {linhas.map((l) => (
-            <tr key={l.id}>
-              <th scope="row">{NOMES_MODULOS[l.id]}</th>
-              <td><Selo selo={{ texto: ROTULO_SITUACAO_LICENCA[l.sit], tom: tomAmarelo(tomDaLicenca(l.sit)) }} /></td>
-              <td>{l.ate === undefined ? '—' : l.ate ? formatarDataHora(l.ate, eu.empresa.fuso) : TEXTO_SEM_PRAZO}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="cartao-tabela">
+        <div className="tabela-rolavel com-sinal-rolagem">
+          <table>
+            <caption className="pular">Módulos e situação da licença</caption>
+            <thead><tr><th scope="col">Módulo</th><th scope="col">Situação</th><th scope="col">Válido até</th></tr></thead>
+            <tbody>
+              {linhas.map((l) => (
+                <tr key={l.id}>
+                  <th scope="row">{NOMES_MODULOS[l.id]}</th>
+                  <td>
+                    {l.sit === 'ativa' ? (
+                      <span className="situacao-ativa-texto">{ROTULO_SITUACAO_LICENCA[l.sit]}</span>
+                    ) : (
+                      <Selo selo={{ texto: ROTULO_SITUACAO_LICENCA[l.sit], tom: tomAmarelo(tomDaLicenca(l.sit)) }} />
+                    )}
+                  </td>
+                  <td className="sem-quebra">{l.ate === undefined ? '—' : l.ate ? formatarDataHora(l.ate, eu.empresa.fuso) : TEXTO_SEM_PRAZO}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="apoio">Para alterar módulos ou trocar de plano, fale com a Macuxi.</p>
     </>
   );
 }
