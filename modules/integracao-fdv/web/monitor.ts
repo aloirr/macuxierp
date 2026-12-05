@@ -42,7 +42,7 @@ export function linhasDoMonitor(m: MonitorResposta, fuso: string = FUSO_PADRAO):
   });
 }
 
-const FRASE_VERSAO_NAO_ACEITA = 'Versão do FDV não aceita. Atualize o Macuxi FDV.';
+const FRASE_VERSAO_NAO_ACEITA = 'Versão da integração não aceita. Atualize o sistema integrado.';
 
 export interface ResumoSinal {
   texto: string;
@@ -55,9 +55,9 @@ export interface ResumoSinal {
 export function resumoDoSinal(m: MonitorResposta, fuso: string = FUSO_PADRAO): ResumoSinal {
   const s = m.sinal;
   const politica = s?.parado_por_versao ? FRASE_VERSAO_NAO_ACEITA : null;
-  if (!s?.ultimo_aceito_em) return { texto: 'Ainda não falou com o FDV', tom: s?.parado_por_versao ? 'aviso' : 'neutro', politica };
+  if (!s?.ultimo_aceito_em) return { texto: 'Ainda não recebeu resposta da integração', tom: s?.parado_por_versao ? 'aviso' : 'neutro', politica };
   return {
-    texto: `Última resposta do FDV em ${formatarDataHora(s.ultimo_aceito_em, fuso)}`,
+    texto: `Última resposta da integração em ${formatarDataHora(s.ultimo_aceito_em, fuso)}`,
     tom: s.parado_por_versao ? 'aviso' : 'ok',
     politica,
   };

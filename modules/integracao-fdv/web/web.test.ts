@@ -37,9 +37,9 @@ describe('páginas do BKO do Integração FDV (RF-INF-04)', () => {
     expect(PAGINAS_INTEGRACAO_FDV.find((p) => p.id === 'monitor')).toMatchObject({ rota: '/integracao-fdv/integracao-fdv', ver: 'integracao-fdv.ver' });
     expect(PAGINAS_INTEGRACAO_FDV.find((p) => p.id === 'lotes')?.ocultaNoMenu).toBe(true);
   });
-  it('M3: o item do menu e o título da página mostram "Macuxi FDV" (só texto de tela; rota, contratos e eventos seguem integracao-fdv)', () => {
-    expect(manifest.web?.menus).toEqual(['Macuxi FDV']);
-    expect(PAGINAS_INTEGRACAO_FDV.find((p) => p.id === 'monitor')).toMatchObject({ menu: 'Macuxi FDV', titulo: 'Macuxi FDV' });
+  it('T-0170: o item do menu e o título da página mostram "Integração" (sem menção a Macuxi FDV; rota, contratos e eventos seguem integracao-fdv)', () => {
+    expect(manifest.web?.menus).toEqual(['Integração']);
+    expect(PAGINAS_INTEGRACAO_FDV.find((p) => p.id === 'monitor')).toMatchObject({ menu: 'Integração', titulo: 'Integração' });
   });
   it('MC-0201: as colunas de lotes declaram o tipo (data, status) e a hora sai no fuso do tenant, sem "(UTC)" no título', () => {
     const lote = { estado: 'concluido', enviado_em: '2026-11-26T12:30:00.000Z', concluido_em: null } as unknown as LoteEnvioResumo;
@@ -97,13 +97,13 @@ describe('monitor por entidade', () => {
 
 describe('sinal, erros e conflitos', () => {
   it('RF-INF-04, RD-1070, RD-1074: o sinal mostra o último aceito em Manaus e só a frase de versão não aceita; parado por versão vira aviso', () => {
-    expect(resumoDoSinal(base(), 'America/Manaus')).toMatchObject({ texto: 'Última resposta do FDV em 22/11/2026 10:05', tom: 'ok', politica: null });
-    expect(resumoDoSinal(base({ sinal: null }), 'America/Manaus')).toMatchObject({ texto: 'Ainda não falou com o FDV', tom: 'neutro' });
+    expect(resumoDoSinal(base(), 'America/Manaus')).toMatchObject({ texto: 'Última resposta da integração em 22/11/2026 10:05', tom: 'ok', politica: null });
+    expect(resumoDoSinal(base({ sinal: null }), 'America/Manaus')).toMatchObject({ texto: 'Ainda não recebeu resposta da integração', tom: 'neutro' });
     const parado = base({ sinal: { ...base().sinal!, parado_por_versao: true } });
-    expect(resumoDoSinal(parado, 'America/Manaus')).toMatchObject({ tom: 'aviso', politica: 'Versão do FDV não aceita. Atualize o Macuxi FDV.' });
+    expect(resumoDoSinal(parado, 'America/Manaus')).toMatchObject({ tom: 'aviso', politica: 'Versão da integração não aceita. Atualize o sistema integrado.' });
     // RD-1070: sem ultimo_aceito_em e parado por versão, a mesma frase
     const paradoSemAceite = base({ sinal: { ...base().sinal!, ultimo_aceito_em: null, parado_por_versao: true } });
-    expect(resumoDoSinal(paradoSemAceite, 'America/Manaus')).toMatchObject({ tom: 'aviso', politica: 'Versão do FDV não aceita. Atualize o Macuxi FDV.' });
+    expect(resumoDoSinal(paradoSemAceite, 'America/Manaus')).toMatchObject({ tom: 'aviso', politica: 'Versão da integração não aceita. Atualize o sistema integrado.' });
   });
   it('RN-INF-04: o erro por linha mostra código do cadastro, campo e a mensagem do catálogo, com CSV', () => {
     const m = base({ erros: [{ id: U(5), lote_envio_id: U(6), indice: 3, origem: 'hub', entidade: 'produto', registro_external_id: 'P1', codigo: 'campo_obrigatorio', campo: 'nome', reprocessavel: false, resolvido_em: null, mensagem: 'Campo obrigatório vazio no cadastro.' }] });
