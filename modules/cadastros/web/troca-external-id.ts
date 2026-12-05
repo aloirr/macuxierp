@@ -41,7 +41,7 @@ export const TROCA_EXTERNAL_ID: DescritorTrocaExternalId = {
       dica: 'Explique a troca em poucas palavras. Não escreva dado pessoal (nome, CPF, telefone, e-mail).',
     },
   ],
-  aviso: 'Trocar a chave de integração faz o Macuxi FDV ver este cadastro como um registro novo. No Macuxi FDV, o cadastro com a chave antiga deixa de receber atualizações.',
+  aviso: 'Trocar a chave de integração faz o sistema integrado ver este cadastro como um registro novo. No sistema integrado, o cadastro com a chave antiga deixa de receber atualizações.',
   confirmar: 'Trocar a chave',
 };
 

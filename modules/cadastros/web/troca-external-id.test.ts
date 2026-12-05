@@ -17,7 +17,7 @@ describe('troca controlada do external_id no BKO', () => {
   });
   it('o aviso, a dica do motivo (sem dado pessoal) e o botão têm o texto combinado', () => {
     expect(TROCA_EXTERNAL_ID.aviso).toBe(
-      'Trocar a chave de integração faz o Macuxi FDV ver este cadastro como um registro novo. No Macuxi FDV, o cadastro com a chave antiga deixa de receber atualizações.',
+      'Trocar a chave de integração faz o sistema integrado ver este cadastro como um registro novo. No sistema integrado, o cadastro com a chave antiga deixa de receber atualizações.',
     );
     expect(TROCA_EXTERNAL_ID.campos[1]?.dica).toContain('Não escreva dado pessoal');
     expect(TROCA_EXTERNAL_ID.confirmar).toBe('Trocar a chave');
