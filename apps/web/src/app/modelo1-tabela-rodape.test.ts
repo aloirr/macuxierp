@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const globals = readFileSync(join(__dirname, 'globals.css'), 'utf8');
+const integracoes = readFileSync(join(__dirname, 'plataforma/(portal)/integracoes/integracoes-rest.css'), 'utf8');
+
+describe('T-0174: Tabela Padrão Modelo 1 e rodapé fixo no apps/web', () => {
+  it('globals.css aplica Modelo 1 em todas as tabelas (Azul Noite sólido branco, 9px 14px, zebra, hover + filete Sol)', () => {
+    expect(globals).toContain('th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--mx-cor-linha-suave); }');
+    expect(globals).toContain('thead th { font-weight: var(--mx-peso-cabecalho-tabela); font-size: 11px; color: var(--mx-cor-branco); text-transform: uppercase; letter-spacing: .05em; background: var(--mx-cor-azul-noite); border-bottom: 0; }');
+    expect(globals).toContain('thead th button, thead th a { color: var(--mx-cor-branco); }');
+    expect(globals).toContain('tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }');
+    expect(globals).toContain('tbody tr:hover { background: var(--mx-cor-linha-hover); }');
+    expect(globals).toContain('tbody tr:hover > td:first-child, tbody tr:hover > th:first-child { box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja); }');
+    expect(globals).toContain('.tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); border-left-color: var(--mx-rodape-borda); }');
+    expect(globals).toContain('.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: 11px; font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: .05em; border-bottom: 0; }');
+    expect(globals).toContain('.legal-tabela th { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco);');
+    expect(globals).toContain('.tabela-dados thead th:first-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); }');
+  });
+
+  it('pílula .selo tem ponto indicador via currentColor e .tabela-fdv não força 260px na coluna de ações', () => {
+    expect(globals).toContain(".selo::before { content: ''; display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }");
+    expect(globals).not.toContain('min-width: 260px');
+    expect(globals).toContain('.tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { width: 1%; white-space: nowrap; }');
+  });
+
+  it('.rodape-pagina fica posicionado acima do rodapé legal fixo (.mx-rodape) sem sobreposição', () => {
+    expect(globals).toContain('.rodape-pagina { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25;');
+    expect(globals).toContain('box-shadow: var(--mx-sombra-rodape);');
+  });
+
+  it('globals.css e integracoes-rest.css mantêm zero cor literal fora de tokens (exceto data URI SVG)', () => {
+    const limpar = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\("data:image\/svg\+xml,[^"]+"\)/g, '');
+    expect(limpar(globals)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?)\(/);
+    expect(limpar(integracoes)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?)\(/);
+  });
+
+  it('integracoes-rest.css aplica Modelo 1 nas tabelas .tabela-permissoes e .tabela-dlq', () => {
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th \{[^}]*background: var\(--mx-cor-azul-noite\);[^}]*color: var\(--mx-cor-branco\);/s);
+    expect(integracoes).toMatch(/\.tabela-dlq th \{[^}]*background: var\(--mx-cor-azul-noite\);[^}]*color: var\(--mx-cor-branco\);/s);
+    expect(integracoes).toContain('box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);');
+  });
+});

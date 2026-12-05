@@ -215,6 +215,8 @@
 /* Rodapé fixo da página com nota da Base REST à direita (Regra 12) */
 .rodape-pagina-nota {
   margin-left: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--mx-tamanho-micro);
   color: var(--mx-cor-texto-apoio);
 }
@@ -339,21 +341,21 @@ table.tabela-permissoes {
 
 .tabela-permissoes thead th {
   height: 30px;
-  padding: 0 4px;
-  background: var(--mx-cor-nevoa);
-  color: var(--mx-cor-rotulo-destaque);
-  font-size: var(--mx-tamanho-micro);
+  padding: 6px 8px;
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
+  font-size: 11px;
   font-weight: var(--mx-peso-cabecalho-tabela);
   text-transform: uppercase;
-  letter-spacing: var(--mx-letras-caixa-alta);
-  border-bottom: 2px solid var(--mx-cor-azul-noite);
+  letter-spacing: .05em;
+  border-bottom: 0;
   text-align: center;
   white-space: nowrap;
 }
 
 .tabela-permissoes thead th:first-child {
   text-align: left;
-  padding-left: 8px;
+  padding-left: 10px;
 }
 
 .tabela-permissoes tr.linha-grupo td {
@@ -384,6 +386,14 @@ table.tabela-permissoes {
 
 .tabela-permissoes tbody tr.linha-recurso:nth-child(even) {
   background: var(--mx-cor-linha-alternada);
+}
+
+.tabela-permissoes tbody tr.linha-recurso:hover {
+  background: var(--mx-cor-linha-hover);
+}
+
+.tabela-permissoes tbody tr.linha-recurso:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);
 }
 
 .tabela-permissoes tbody tr.linha-fiscal {
@@ -562,20 +572,33 @@ table.tabela-dlq {
 
 .tabela-dlq th {
   text-align: left;
-  padding: 6px 8px;
-  background: var(--mx-cor-nevoa);
-  color: var(--mx-cor-rotulo-destaque);
+  padding: 9px 12px;
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
+  font-size: 11px;
   font-weight: var(--mx-peso-cabecalho-tabela);
   text-transform: uppercase;
-  letter-spacing: var(--mx-letras-caixa-alta);
-  border-bottom: 2px solid var(--mx-cor-azul-noite);
+  letter-spacing: .05em;
+  border-bottom: 0;
   white-space: nowrap;
 }
 
 .tabela-dlq td {
-  padding: 6px 8px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--mx-cor-linha-suave);
   vertical-align: middle;
+}
+
+.tabela-dlq tbody tr:nth-child(even) {
+  background: var(--mx-cor-linha-alternada);
+}
+
+.tabela-dlq tbody tr:hover {
+  background: var(--mx-cor-linha-hover);
+}
+
+.tabela-dlq tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);
 }
 
 .tabela-dlq tr:last-child td {
