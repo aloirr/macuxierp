@@ -121,7 +121,9 @@ h1 {
   color: var(--mx-cor-azul-noite);
 }
 .mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled, .mx-botao[aria-disabled="true"], .mx-botao-secundario[aria-disabled="true"], .mx-botao-destrutivo[aria-disabled="true"] {
-  opacity: 0.55;
+  background: var(--mx-cor-nevoa);
+  border-color: var(--mx-cor-borda-tabela);
+  color: var(--mx-cor-texto-secundario);
   cursor: not-allowed;
 }
 .mx-checkbox:disabled, .mx-radio:disabled {
@@ -492,8 +494,7 @@ h1 {
   text-decoration: underline;
 }
 .mx-notif-rodape .mx-botao-secundario:disabled {
-  color: var(--mx-cor-texto-secundario);
-  opacity: 0.7;
+  color: var(--mx-cor-texto-apoio);
   cursor: default;
 }
 .mx-notif-rodape .mx-botao-secundario:focus-visible {
@@ -584,7 +585,7 @@ input[type="date"]::-webkit-date-and-time-value {
 .mx-tabela thead th {
   background: var(--mx-cor-azul-noite);
   color: var(--mx-cor-branco);
-  font-size: 11px;
+  font-size: var(--mx-tamanho-micro);
   font-weight: var(--mx-peso-cabecalho-tabela);
   letter-spacing: .05em;
   text-transform: uppercase;

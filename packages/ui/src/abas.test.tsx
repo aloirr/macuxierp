@@ -110,13 +110,13 @@ describe('Abas: marcação e ARIA', () => {
   it('sem abas, não renderiza nada', () => {
     expect(html({ abas: [] })).toBe('');
   });
-  it('marca: ativa em azulNoite peso 600 com sublinhado solLaranja de 3 px; inativa em textoSecundario peso 400, sublinhado transparente', () => {
+  it('marca: ativa em azulNoite peso 600 com sublinhado azulNoite de 3 px; inativa em textoSecundario peso 400, sublinhado transparente', () => {
     const h = html();
     const ativa = /<button[^>]*aria-selected="true"[^>]*style="([^"]*)"/.exec(h)![1]!;
     const inativa = /<button[^>]*aria-selected="false"[^>]*style="([^"]*)"/.exec(h)![1]!;
     expect(ativa).toContain('color:var(--mx-cor-azul-noite)');
     expect(ativa).toContain('font-weight:var(--mx-peso-aba-ativa)');
-    expect(ativa).toContain('border-bottom:3px solid var(--mx-cor-sol-laranja)');
+    expect(ativa).toContain('border-bottom:3px solid var(--mx-cor-azul-noite)');
     expect(inativa).toContain('color:var(--mx-cor-texto-secundario)');
     expect(inativa).toContain('font-weight:var(--mx-peso-normal)');
     expect(inativa).toContain('border-bottom:3px solid transparent');
