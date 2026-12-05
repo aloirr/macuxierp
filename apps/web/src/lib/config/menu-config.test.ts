@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { agruparMenu } from '../grupos-menu';
 import { ativoDoMenu } from '../menu';
 import { compararTexto } from '../ordem';
-import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraEmpresas, mostraIntegracoes, mostraPerfis } from './menu-config';
+import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraBancoDados, mostraEmpresas, mostraIntegracoes, mostraPerfis } from './menu-config';
 
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
@@ -19,20 +19,24 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
       '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
     ]);
   });
-  it('o Analista vê Usuários e Repositórios de programas; o Master vê tudo, com Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
+  it('o Analista vê Usuários e Repositórios de programas; o Master vê tudo, com Banco de Dados e Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(rotulos(consulta)).toEqual(['Repositórios de programas', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Banco de Dados', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }, { semIntegracao: true }))).toEqual(['Auditoria', 'Banco de Dados', 'Empresas', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Repositórios de programas', 'Usuários']);
   });
-  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações e Perfis pela permissão (Perfis só o Master)', () => {
+  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações, Banco de Dados e Perfis pela permissão (Banco de Dados e Perfis só o Master)', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
     expect([mostraEmpresas(undefined), mostraIntegracoes(undefined), mostraAcesso(undefined)]).toEqual([true, true, true]);
     expect(mostraAuditoria(['plataforma.auditoria'])).toBe(true);
     expect(mostraPerfis(['plataforma.acesso', 'plataforma.auditoria'])).toBe(false);
     expect(mostraPerfis(['plataforma.perfis'])).toBe(true);
     expect(mostraPerfis(undefined)).toBe(false);
+    expect(mostraBancoDados(['plataforma.acesso', 'plataforma.perfis'])).toBe(false);
+    expect(mostraBancoDados(['plataforma.banco_dados'])).toBe(true);
+    expect(mostraBancoDados(undefined)).toBe(false);
     expect(mostraAuditoria(['plataforma.acesso'])).toBe(false);
   });
   it('sem acesso_config não há grupo Plataforma; com ele, o grupo entra em ordem alfabética (entre Parâmetros e Vendas) e o filtro do portal vale no lugar do true', () => {

@@ -61,6 +61,19 @@ import {
   type PrimeiroAdminEntrada,
   type SituacaoEmpresaEntrada,
   type TrocarSenhaEntrada,
+  CAMINHOS_BANCO_DADOS_PLATAFORMA,
+  StatusBancoResposta,
+  TestarBancoResposta,
+  PrepararBancoResposta,
+  CopiarBancoResposta,
+  ProgressoOperacaoBanco,
+  AtivarBancoResposta,
+  ReverterBancoResposta,
+  type TestarBancoEntrada,
+  type PrepararBancoEntrada,
+  type CopiarBancoEntrada,
+  type AtivarBancoEntrada,
+  type ReverterBancoEntrada,
 } from '@macuxierp/platform-sdk';
 import { ListaPublicacoes, type NotificacaoPublicar } from '@macuxierp/core/contracts';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
@@ -504,4 +517,35 @@ export async function marcarIsencaoLicencaPlataforma(
     .replace(':id', idEmpresa(id))
     .replace(':usuario_id', idEmpresa(usuarioId));
   return validado(await chamar('PUT', caminho, { token, corpo: { isencao_licenca: isencao } }), UsuarioConfig);
+}
+
+/** Frente D (ADR 0028): monitoramento e troca/cópia/reversão de servidor PostgreSQL (exclusivo Master). */
+export async function lerStatusBanco(token: string): Promise<StatusBancoResposta> {
+  return validado(await chamar('GET', CAMINHOS_BANCO_DADOS_PLATAFORMA.status, { token }), StatusBancoResposta);
+}
+
+export async function testarBanco(token: string, corpo: TestarBancoEntrada): Promise<TestarBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.testar, { token, corpo }), TestarBancoResposta);
+}
+
+export async function prepararBanco(token: string, corpo: PrepararBancoEntrada, chave: string): Promise<PrepararBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.preparar, { token, corpo, chave }), PrepararBancoResposta);
+}
+
+export async function copiarBanco(token: string, corpo: CopiarBancoEntrada, chave: string): Promise<CopiarBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.copiar, { token, corpo, chave }), CopiarBancoResposta);
+}
+
+export async function lerOperacaoBanco(token: string, operacaoId: string): Promise<ProgressoOperacaoBanco> {
+  if (!PADRAO_UUID.test(operacaoId)) throw new ErroPlataforma(400, 'VALIDACAO');
+  const caminho = CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao.replace(':id', operacaoId);
+  return validado(await chamar('GET', caminho, { token }), ProgressoOperacaoBanco);
+}
+
+export async function ativarBanco(token: string, corpo: AtivarBancoEntrada, chave: string): Promise<AtivarBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.ativar, { token, corpo, chave }), AtivarBancoResposta);
+}
+
+export async function reverterBanco(token: string, corpo: ReverterBancoEntrada, chave: string): Promise<ReverterBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.reverter, { token, corpo, chave }), ReverterBancoResposta);
 }

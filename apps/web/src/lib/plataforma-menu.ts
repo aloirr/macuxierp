@@ -8,6 +8,7 @@ export const BASE_PLATAFORMA = '/plataforma';
 /** Lista fechada de destinos do menu: o formulário manda só a chave; nunca uma URL (sem redirecionamento aberto). */
 export const DESTINOS_PLATAFORMA = {
   auditoria: { rotulo: 'Auditoria', rota: `${BASE_PLATAFORMA}/acesso/auditoria` },
+  bancoDados: { rotulo: 'Banco de Dados', rota: `${BASE_PLATAFORMA}/banco-dados` },
   empresas: { rotulo: 'Empresas', rota: BASE_PLATAFORMA },
   integracao: { rotulo: 'Integração', rota: `${BASE_PLATAFORMA}/integracoes` },
   notificacoes: { rotulo: 'Notificações', rota: `${BASE_PLATAFORMA}/notificacoes` },

@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'perfil' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'perfil' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao' | 'banco_dados';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -231,6 +231,14 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
         return { ...base, texto: e.mensagem || 'Não foi possível atualizar o plano. Confira o uso atual da empresa.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
       }
     }
+    if (ctx === 'banco_dados') {
+      if (e.status === 401) return { ...base, texto: e.mensagem || 'Código 2FA (TOTP) inválido. Confira no autenticador e tente de novo.', campos: { codigo_totp: 'Código 2FA inválido.' } };
+      if (e.status === 403 && e.codigo === 'TOTP_OBRIGATORIO') return { ...base, texto: e.mensagem || 'Ative o 2FA (TOTP) na sua conta Master antes de continuar.' };
+      if (e.status === 404) return { ...base, texto: e.mensagem || 'Operação não encontrada ou expirada. Teste a conexão novamente.' };
+      if (e.status === 400 || e.status === 409 || e.status === 422 || e.status === 503) {
+        return { ...base, texto: e.mensagem || 'Não foi possível concluir a operação no banco de dados.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
+      }
+    }
     if (ctx === 'senha' && (e.status === 400 || e.status === 422)) return { ...base, texto: e.campos.senha_atual ?? e.campos.senha_nova ?? SENHA_ATUAL_INCORRETA, chaveNova: ehRespostaDefinitiva(e.status) };
     if (e.status === 400 || e.status === 422) return { ...base, texto: 'Confira os dados e tente de novo.', campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     if (e.status === 404 && ctx === 'notificacao') return { ...base, texto: 'Este comunicado não existe mais. Atualize a lista.' };
@@ -239,5 +247,6 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
   }
   // 5xx sem código (porta de CNPJ ainda sem ligar): a fonte está indisponível, não a rede do usuário.
   if (ctx === 'receita' && e instanceof ConfigIndisponivel) return { ...base, texto: RECEITA_INDISPONIVEL };
+  if (ctx === 'banco_dados' && e instanceof ConfigIndisponivel) return { ...base, texto: 'Controlador de banco de dados indisponível no momento.' };
   return { ...base, texto: FALHA };
 }

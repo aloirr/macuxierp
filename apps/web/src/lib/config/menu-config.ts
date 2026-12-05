@@ -21,6 +21,8 @@ export const ROTA_ACESSO = DESTINOS_PLATAFORMA.usuarios.rota;
 export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}?novo=1`;
 export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}?editar=${encodeURIComponent(id)}`;
 export const ROTA_AUDITORIA = DESTINOS_PLATAFORMA.auditoria.rota;
+/** Frente D (ADR 0028, RF-BD-01): Plataforma › Banco de Dados (exclusivo Master). */
+export const ROTA_BANCO_DADOS = DESTINOS_PLATAFORMA.bancoDados.rota;
 /** T-0153: publicação de comunicados do sino (RN-CORE-49); a API revalida. */
 export const ROTA_NOTIFICACOES_CONFIG = DESTINOS_PLATAFORMA.notificacoes.rota;
 /** T-0165: tela Perfis (só o Master, RN-CORE-55); a edição abre em janela (`?editar=<perfil>`). */
@@ -43,6 +45,8 @@ export const mostraAuditoria = (permissoes: readonly string[] | undefined): bool
 export const mostraNotificacoes = (permissoes: readonly string[] | undefined): boolean => tem(permissoes, 'plataforma.notificacoes');
 /** Perfis: só o Master (fora da matriz); sem o campo `permissoes`, nunca. */
 export const mostraPerfis = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.perfis') === true;
+/** Banco de Dados: só o Master (fora da matriz, RN-BD-01); sem o campo `permissoes`, nunca. */
+export const mostraBancoDados = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.banco_dados') === true;
 
 const item = (chave: DestinoPlataforma): ItemPlataforma => ({ chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
 
@@ -64,12 +68,13 @@ export function itensEmpresaPlataforma(empresaId: string, filtro?: FiltroPlatafo
   return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
 }
 
-/** Itens do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos, menos Perfis (menu do BKO). */
+/** Itens do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos, menos Perfis e Banco de Dados (menu do BKO). */
 export function entradasPlataforma(filtro?: FiltroPlataforma, opcoes?: { semIntegracao?: boolean }): ItemPlataforma[] {
   const todos = filtro === undefined;
   const p = filtro === undefined ? undefined : permissoesDe(filtro);
   const itens: ItemPlataforma[] = [];
   if (todos || mostraAuditoria(p)) itens.push(item('auditoria'));
+  if (!todos && mostraBancoDados(p)) itens.push(item('bancoDados'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));
   if (!opcoes?.semIntegracao && (todos || mostraIntegracoes(p))) itens.push(item('integracao'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
