@@ -307,7 +307,13 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
     );
   };
 
-  const estiloBotao: CSSProperties = botaoSecundario();
+  const estiloBotao: CSSProperties = {
+    ...botaoSecundario(),
+    height: 28,
+    lineHeight: '26px',
+    padding: '0 10px',
+    whiteSpace: 'nowrap',
+  };
 
   return (
     <span style={{ display: 'inline-flex', gap: espaco.sm, alignItems: 'center', whiteSpace: 'nowrap' }}>
