@@ -28,6 +28,12 @@ export interface EntradaMenuCasca {
   paginas?: Parameters<typeof montarMenu>[3];
 }
 
+/** Telas da Plataforma que abrem pela URL sob "Empresas" (sem item próprio no menu): alimentam a trilha única da Casca. */
+const TELAS_FORA_PLATAFORMA: readonly TelaForaDoMenu[] = [
+  { rota: '/plataforma/empresas/nova', titulo: 'Criar empresa', origem: '/plataforma' },
+  { rota: '/plataforma/empresas/:id', titulo: 'Dados cadastrais', origem: '/plataforma' },
+];
+
 /**
  * Função ÚNICA do menu da casca (ADR 0012 §2-B, T-0159): mesma página de referência, o que aparece muda por perfil × empresa.
  * Equipe com `acesso_config`: só o grupo Plataforma. Equipe sem ele: menu do perfil, sem Plataforma. Cliente: menu do perfil, nunca Plataforma.
@@ -40,5 +46,7 @@ export function montarMenuCasca(e: EntradaMenuCasca): { grupos: GrupoVisual[]; f
   const comPlataforma = ehEmpresaEquipe(e.empresa) && e.acessoConfig;
   const todos = agruparMenu(menu, e.perfil, paginas, comPlataforma ? (e.filtroPlataforma ?? true) : false);
   const grupos = comPlataforma ? todos.filter((g) => g.id === 'plataforma') : todos;
-  return { grupos, fora: telasForaDoMenu(menu, e.perfil, paginas) };
+  const foraBase = telasForaDoMenu(menu, e.perfil, paginas);
+  const fora = comPlataforma ? [...foraBase, ...TELAS_FORA_PLATAFORMA] : foraBase;
+  return { grupos, fora };
 }

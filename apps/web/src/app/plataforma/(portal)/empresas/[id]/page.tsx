@@ -60,11 +60,6 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const deps = MANIFESTOS.map((m) => ({ id: m.id, depende: m.depende }));
   return (
     <>
-      <nav className="trilha-portal" aria-label="Caminho">
-        <a href="/plataforma">Empresas</a>
-        <span aria-hidden="true"> › </span>
-        <span>Dados cadastrais</span>
-      </nav>
       <div className="titulo-selo">
         <h1>{empresa.nome}</h1>
         {empresa.situacao !== 'ativo' && <SeloSituacao situacao={empresa.situacao} />}
