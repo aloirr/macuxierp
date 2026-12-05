@@ -76,7 +76,15 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
       { rotulo: 'Licenças', href: '/plataforma/licencas' },
     ]);
     const rotulosPlataforma = (grupos[1]!.entradas ?? []).map((f) => f.rotulo);
-    expect(rotulosPlataforma).toEqual(['Auditoria', 'Empresas', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulosPlataforma).toEqual([
+      'Auditoria',
+      'Banco de Dados',
+      'Empresas',
+      'Notificações',
+      'Perfis',
+      'Repositórios de programas',
+      'Usuários',
+    ]);
     expect(rotulosPlataforma).not.toContain('Integração');
 
     const hrefs = ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))];

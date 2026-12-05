@@ -1,0 +1,89 @@
+'use server';
+import {
+  AtivarBancoEntrada,
+  CopiarBancoEntrada,
+  PrepararBancoEntrada,
+  ReverterBancoEntrada,
+  TestarBancoEntrada,
+} from '@macuxierp/platform-sdk';
+import { revalidatePath } from 'next/cache';
+import {
+  ativarBanco,
+  copiarBanco,
+  lerOperacaoBanco,
+  lerStatusBanco,
+  prepararBanco,
+  reverterBanco,
+  testarBanco,
+} from '@/lib/config/api';
+import { ErroPlataforma } from '@/lib/config/erros';
+import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
+import { ROTA_BANCO_DADOS } from '@/lib/config/menu-config';
+
+function errosZod(issues: readonly { path: (string | number)[]; message: string }[]): Record<string, string> {
+  return Object.fromEntries(issues.map((i) => [i.path.join('.') || '_', i.message]));
+}
+
+export async function atualizarStatusBancoAcao() {
+  const r = await executarConfig('banco_dados', (token) => lerStatusBanco(token));
+  if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  return r;
+}
+
+export async function testarBancoAcao(entrada: unknown) {
+  const p = TestarBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Confira os dados do servidor e tente de novo.', errosZod(p.error.issues));
+  return executarConfig('banco_dados', (token) => testarBanco(token, p.data));
+}
+
+export async function prepararBancoAcao(entrada: unknown, chave: string) {
+  const p = PrepararBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Confira os dados antes de preparar o novo banco.', errosZod(p.error.issues));
+  const r = await executarConfig('banco_dados', (token) => prepararBanco(token, p.data, chave));
+  if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  return r;
+}
+
+export type ResultadoCopiaAcao =
+  | Resultado<Awaited<ReturnType<typeof copiarBanco>>>
+  | { ok: false; erro: string; campos: Record<string, string>; chaveNova: boolean; exigeSobrescrita?: true };
+
+export async function copiarBancoAcao(entrada: unknown, chave: string): Promise<ResultadoCopiaAcao> {
+  const p = CopiarBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Confira os dados e a confirmação 2FA.', errosZod(p.error.issues));
+  let exigeSobrescrita = false;
+  const r = await executarConfig('banco_dados', async (token) => {
+    try {
+      return await copiarBanco(token, p.data, chave);
+    } catch (e) {
+      if (e instanceof ErroPlataforma && e.status === 409 && e.codigo === 'DESTINO_COM_DADOS') {
+        exigeSobrescrita = true;
+      }
+      throw e;
+    }
+  });
+  if (!r.ok && exigeSobrescrita) {
+    return { ...r, exigeSobrescrita: true };
+  }
+  return r;
+}
+
+export async function consultarOperacaoBancoAcao(operacaoId: string) {
+  return executarConfig('banco_dados', (token) => lerOperacaoBanco(token, operacaoId));
+}
+
+export async function ativarBancoAcao(entrada: unknown, chave: string) {
+  const p = AtivarBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Informe sua senha atual e o código 2FA (6 dígitos).', errosZod(p.error.issues));
+  const r = await executarConfig('banco_dados', (token) => ativarBanco(token, p.data, chave));
+  if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  return r;
+}
+
+export async function reverterBancoAcao(entrada: unknown, chave: string) {
+  const p = ReverterBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Informe sua senha atual e o código 2FA (6 dígitos).', errosZod(p.error.issues));
+  const r = await executarConfig('banco_dados', (token) => reverterBanco(token, p.data, chave));
+  if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  return r;
+}
