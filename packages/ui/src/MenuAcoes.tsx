@@ -151,10 +151,21 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
   const menu = useRef<HTMLDivElement>(null);
   const focoInicial = useRef<'primeiro' | 'ultimo' | null>(null);
 
-  const { normais, perigos } = ordenarAcoes(acoes);
+  const principalVisivel = principal && !principal.oculto ? principal : undefined;
+  const acoesComPrincipal: AcaoMenu[] = principalVisivel
+    ? [
+        {
+          chave: '__principal__',
+          rotulo: principalVisivel.rotulo,
+          aoAcionar: principalVisivel.aoAcionar,
+          desabilitado: principalVisivel.desabilitado,
+        },
+        ...acoes,
+      ]
+    : acoes;
+  const { normais, perigos } = ordenarAcoes(acoesComPrincipal);
   const lista = [...normais, ...perigos];
   const desabilitados = lista.map((a) => itemDesligado(a) && !motivoDoItem(a));
-  const principalVisivel = principal && !principal.oculto ? principal : undefined;
 
   const fechar = useCallback((devolverFoco: boolean) => {
     setAberto(false);
@@ -215,7 +226,7 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
     };
   }, [aberto, fechar]);
 
-  if (lista.length === 0 && !principalVisivel) return null;
+  if (lista.length === 0) return null;
 
   const fecharComEsc = (e: TecladoReact) => {
     e.preventDefault();
@@ -297,86 +308,55 @@ export function MenuAcoes({ acoes, principal, rotuloLinha, abertoInicial = false
   };
 
   const estiloBotao: CSSProperties = botaoSecundario();
-  const principalDesligado = principalVisivel ? itemDesligado(principalVisivel) : false;
-  const motivoPrincipal = principalVisivel ? motivoDoItem(principalVisivel) : undefined;
-  const idMotivoPrincipal = `${id}-motivo-principal`;
 
   return (
     <span style={{ display: 'inline-flex', gap: espaco.sm, alignItems: 'center', whiteSpace: 'nowrap' }}>
-      {principalVisivel ? (
-        <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-          <button
-            type="button"
-            className="mx-acoes-alvo"
-            aria-disabled={principalDesligado ? true : undefined}
-            aria-describedby={motivoPrincipal ? idMotivoPrincipal : undefined}
-            onClick={() => {
-              if (!principalDesligado) principalVisivel.aoAcionar();
-            }}
-            style={{ ...estiloBotao, ...desabilitadoEstilo(principalDesligado) }}
-          >
-            {principalVisivel.rotulo}
-          </button>
-          {motivoPrincipal ? (
-            <span
-              id={idMotivoPrincipal}
-              style={{ ...texto('pequeno'), color: cor('textoSecundario'), whiteSpace: 'normal', maxWidth: 260 }}
-            >
-              {motivoPrincipal}
-            </span>
-          ) : null}
+      <button
+        ref={gatilho}
+        type="button"
+        className="mx-acoes-gatilho mx-acoes-alvo"
+        aria-haspopup="menu"
+        aria-expanded={aberto}
+        aria-controls={aberto ? menuId : undefined}
+        aria-label={rotuloLinha ? `Ações de ${rotuloLinha}` : undefined}
+        onClick={() => setAberto(!aberto)}
+        onKeyDown={tecladoGatilho}
+        onKeyUp={soltarGatilho}
+        style={{ ...estiloBotao, gap: espaco.xs }}
+      >
+        Ações
+        <span aria-hidden="true" style={{ fontSize: texto('micro').fontSize, lineHeight: 1 }}>
+          ▾
         </span>
-      ) : null}
-      {lista.length > 0 ? (
-        <>
-          <button
-            ref={gatilho}
-            type="button"
-            className="mx-acoes-gatilho mx-acoes-alvo"
-            aria-haspopup="menu"
-            aria-expanded={aberto}
-            aria-controls={aberto ? menuId : undefined}
-            aria-label={rotuloLinha ? `Ações de ${rotuloLinha}` : undefined}
-            onClick={() => setAberto(!aberto)}
-            onKeyDown={tecladoGatilho}
-            onKeyUp={soltarGatilho}
-            style={{ ...estiloBotao, gap: espaco.xs }}
-          >
-            Ações
-            <span aria-hidden="true" style={{ fontSize: texto('micro').fontSize, lineHeight: 1 }}>
-              ▾
-            </span>
-          </button>
-          {aberto ? (
-            <div
-              ref={menu}
-              id={menuId}
-              role="menu"
-              aria-label={rotuloLinha ? `Ações de ${rotuloLinha}` : 'Ações'}
-              onKeyDown={tecladoMenu}
-              style={{
-                position: 'fixed',
-                top: pos.top,
-                left: pos.left,
-                zIndex: 1000,
-                width: 'max-content',
-                maxWidth: 'calc(100vw - 16px)',
-                background: cor('branco'),
-                border: `1px solid ${cor('bordaTabela')}`,
-                borderRadius: canto,
-                boxShadow: 'var(--mx-sombra-flutuante)',
-                padding: `${espaco.xs}px 0`,
-                boxSizing: 'border-box',
-              }}
-            >
-              {normais.map(item)}
-              {perigos.length > 0 && normais.length > 0 ? (
-                <div role="separator" style={{ height: 1, margin: `${espaco.xs}px 0`, background: cor('bordaTabela') }} />
-              ) : null}
-              {perigos.map(item)}
-            </div>
+      </button>
+      {aberto ? (
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label={rotuloLinha ? `Ações de ${rotuloLinha}` : 'Ações'}
+          onKeyDown={tecladoMenu}
+          style={{
+            position: 'fixed',
+            top: pos.top,
+            left: pos.left,
+            zIndex: 1000,
+            width: 'max-content',
+            maxWidth: 'calc(100vw - 16px)',
+            background: cor('branco'),
+            border: `1px solid ${cor('bordaTabela')}`,
+            borderRadius: canto,
+            boxShadow: 'var(--mx-sombra-flutuante)',
+            padding: `${espaco.xs}px 0`,
+            boxSizing: 'border-box',
+          }}
+        >
+          {normais.map(item)}
+          {perigos.length > 0 && normais.length > 0 ? (
+            <div role="separator" style={{ height: 1, margin: `${espaco.xs}px 0`, background: cor('bordaTabela') }} />
           ) : null}
-        </>
+          {perigos.map(item)}
+        </div>
       ) : null}
     </span>
   );

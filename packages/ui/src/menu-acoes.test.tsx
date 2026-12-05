@@ -37,15 +37,17 @@ describe('MenuAcoes (T-0099): gatilho', () => {
   });
 });
 
-describe('MenuAcoes (T-0099): ação principal', () => {
-  it('aparece à vista ao lado do Ações, fora do menu', () => {
-    const h = render({ principal: { rotulo: 'Reprocessar', aoAcionar: nada } });
-    expect(h.indexOf('Reprocessar')).toBeGreaterThan(-1);
-    expect(h.indexOf('Reprocessar')).toBeLessThan(h.indexOf('Ações'));
+describe('MenuAcoes (T-0173): ação principal sempre dentro do menu Ações ▾', () => {
+  it('principal entra como primeiro item dentro do menu Ações ▾ (sem botão solto ao lado)', () => {
+    const fechado = render({ principal: { rotulo: 'Reprocessar', aoAcionar: nada } });
+    expect(fechado).toContain('aria-haspopup="menu"');
+    expect(fechado).not.toContain('Reprocessar');
+    const h = aberto({ principal: { rotulo: 'Reprocessar', aoAcionar: nada } });
+    expect(rotulosDoMenu(h)).toEqual(['Reprocessar', 'LOG', 'EDITAR']);
     expect(h.match(/Reprocessar/g)?.length).toBe(1);
   });
-  it('principal desligada com motivo: aria-disabled (sem disabled), motivo ligado por aria-describedby', () => {
-    const h = render({ principal: { rotulo: 'Faturar', aoAcionar: nada, desabilitado: 'Falta o CNPJ do cliente' } });
+  it('principal desligada com motivo: aria-disabled (sem disabled), motivo ligado por aria-describedby dentro do menu', () => {
+    const h = aberto({ principal: { rotulo: 'Faturar', aoAcionar: nada, desabilitado: 'Falta o CNPJ do cliente' } });
     expect(h).toContain('Falta o CNPJ do cliente');
     expect(h).toContain('aria-disabled="true"');
     expect(h).not.toMatch(/<button[^>]*\sdisabled/);
@@ -54,14 +56,16 @@ describe('MenuAcoes (T-0099): ação principal', () => {
     expect(h).toContain(`id="${idMotivo}"`);
   });
   it('principal desligada sem motivo (true): aria-disabled e sem texto extra', () => {
-    const h = render({ principal: { rotulo: 'Faturar', aoAcionar: nada, desabilitado: true } });
+    const h = aberto({ principal: { rotulo: 'Faturar', aoAcionar: nada, desabilitado: true } });
     expect(h).toContain('aria-disabled="true"');
     expect(h).not.toContain('aria-describedby="');
   });
-  it('sozinha, sem itens, renderiza só a principal; oculta, some', () => {
-    const h = render({ acoes: [], principal: { rotulo: 'Log', aoAcionar: nada } });
-    expect(h).toContain('Log');
-    expect(h).not.toContain('aria-haspopup');
+  it('sozinha (1 única ação): ainda renderiza o gatilho Ações ▾; oculta, some', () => {
+    const fechado = render({ acoes: [], principal: { rotulo: 'Log', aoAcionar: nada } });
+    expect(fechado).toContain('aria-haspopup="menu"');
+    expect(fechado).toContain('>Ações<');
+    const h = aberto({ acoes: [], principal: { rotulo: 'Log', aoAcionar: nada } });
+    expect(rotulosDoMenu(h)).toEqual(['Log']);
     expect(render({ acoes: [], principal: { rotulo: 'Log', aoAcionar: nada, oculto: true } })).toBe('');
   });
 });
