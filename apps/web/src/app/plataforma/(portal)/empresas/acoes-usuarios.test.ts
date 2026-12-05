@@ -199,6 +199,29 @@ describe('Usuários da Config: fluxo completo contra a API falsa (criar → senh
     await expect(inativarUsuarioAcao(EMP, ADM)).rejects.toThrow('REDIRECT /');
     expect(chamadas).toHaveLength(0);
   });
+
+  it('RN-CORE-46: listarUsuarios aceita vendedor sem acesso (email_mascarado nulo) e BlocoUsuarios renderiza sem erro', async () => {
+    const VENDEDOR = '7c4d6e8f-1a2b-4c3d-9e5f-0a1b2c3d4e5f';
+    lista.push({
+      id: VENDEDOR,
+      nome: 'Vendedor Integração',
+      email_mascarado: null,
+      perfil: 'vendedor',
+      filial_ids: [],
+      situacao: 'ativo',
+      ultimo_acesso_em: null,
+      deve_trocar_senha: false,
+      ultimo_admin_ativo: false,
+      acoes: ['editar', 'inativar', 'excluir'],
+    });
+    const relida = await listarUsuarios('tok', EMP);
+    expect(relida.itens).toHaveLength(2);
+    expect(relida.itens[1]?.email_mascarado).toBeNull();
+    const h = renderToStaticMarkup(createElement(BlocoUsuarios, { empresaId: EMP, itens: relida.itens, fuso: 'America/Manaus' }));
+    expect(h).toContain('Vendedor Integração');
+    expect(h).toContain('>Sem acesso<');
+    expect(h).not.toContain('Não foi possível carregar os usuários.');
+  });
 });
 
 describe('regra 9 (LGPD): a senha conhecida não vaza no fluxo de Usuários (criar e redefinir senha)', () => {

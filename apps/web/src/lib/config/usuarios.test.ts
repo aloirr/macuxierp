@@ -2,7 +2,7 @@ import { MENSAGEM_ULTIMO_ADMIN, type FilialConfig, type UsuarioConfig } from '@m
 import { CODIGO_EMAIL_EM_USO, MENSAGEM_EMAIL_EM_USO } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { ConfigMuitasTentativas, ErroPlataforma, SENHA_JA_EXIBIDA, USUARIO_CONFLITO, USUARIO_NAO_ENCONTRADO, mensagemDoErro } from './erros';
-import { MENSAGEM_ESCOLHA_FILIAL, alternarFilial, montarEnvioUsuario, etiquetaUltimoAdmin, filiaisIniciais, filtrarUsuarios, mesmasFiliais, itensDoMenuUsuario, seloDoUsuario, textoUltimoAcesso } from './usuarios';
+import { MENSAGEM_ESCOLHA_FILIAL, alternarFilial, montarEnvioUsuario, etiquetaUltimoAdmin, filiaisIniciais, filtrarUsuarios, mesmasFiliais, itensDoMenuUsuario, podeEnviarSenha, seloDoUsuario, textoUltimoAcesso } from './usuarios';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
 const u = (extra: Partial<UsuarioConfig> = {}): UsuarioConfig => ({
@@ -36,10 +36,14 @@ describe('Usuários da Config: a tela usa acoes[] e ultimo_admin_ativo, sem reca
     expect(textoUltimoAcesso(u({ ultimo_acesso_em: null }), 'America/Manaus')).toBe('—');
   });
   it('busca por nome ou e-mail mascarado, sem acento nem caixa', () => {
-    const lista = [u(), u({ id: '8a2b4c6d-1e3f-4a5b-9c7d-0e1f2a3b4c5d', nome: 'José Ação', email_mascarado: 'jo****@x.com' })];
+    const semEmail = u({ id: '7c4d6e8f-1a2b-4c3d-9e5f-0a1b2c3d4e5f', nome: 'Carlos Vendedor', email_mascarado: null, perfil: 'vendedor' });
+    const lista = [u(), u({ id: '8a2b4c6d-1e3f-4a5b-9c7d-0e1f2a3b4c5d', nome: 'José Ação', email_mascarado: 'jo****@x.com' }), semEmail];
     expect(filtrarUsuarios(lista, 'jose').map((x) => x.nome)).toEqual(['José Ação']);
     expect(filtrarUsuarios(lista, 'AN****').map((x) => x.nome)).toEqual(['Ana Exemplo']);
-    expect(filtrarUsuarios(lista, '  ')).toHaveLength(2);
+    expect(filtrarUsuarios(lista, 'null')).toEqual([]);
+    expect(filtrarUsuarios(lista, '  ')).toHaveLength(3);
+    expect(podeEnviarSenha(semEmail)).toBe(false);
+    expect(itensDoMenuUsuario(semEmail).map((i) => i.chave)).not.toContain('enviar_senha_temporaria');
   });
 });
 

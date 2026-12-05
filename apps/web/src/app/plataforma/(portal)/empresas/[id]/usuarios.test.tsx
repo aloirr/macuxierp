@@ -65,6 +65,25 @@ describe('Bloco Usuários da aba Empresa (Config v4, MC-0212)', () => {
     expect(h).toContain('>Inativar<');
     expect(renderToStaticMarkup(<MenuDoUsuario usuario={u(ANA.id, { acoes: [] })} aoAcionar={() => undefined} />)).toBe('');
   });
+  it('RN-CORE-46: usuário sem acesso (email_mascarado nulo) exibe "Sem acesso" e não oferece senha temporária', () => {
+    const semAcesso = u('7c4d6e8f-1a2b-4c3d-9e5f-0a1b2c3d4e5f', {
+      nome: 'Carlos Vendedor',
+      email_mascarado: null,
+      perfil: 'vendedor',
+      acoes: ['editar', 'inativar', 'excluir'],
+    });
+    const h = bloco([ANA, semAcesso]);
+    expect(h).toContain('Carlos Vendedor');
+    expect(h).toContain('>Sem acesso<');
+    const menu = aberto(semAcesso);
+    expect(menu).not.toContain('Redefinir senha');
+    expect(menu).not.toContain('Enviar senha temporária');
+    const formHtml = renderToStaticMarkup(
+      <FormularioUsuario empresaId={EMP} filiais={[]} formulario={{ tipo: 'editar', usuario: semAcesso }} primeiro={false} chaves={new ChavesIdempotencia()} aoFechar={() => undefined} aoSalvar={() => undefined} aoEnviarSenha={() => undefined} />,
+    );
+    expect(formHtml).toContain('Sem e-mail cadastrado.');
+    expect(formHtml).not.toContain('Enviar senha temporária');
+  });
 });
 
 describe('Entrega da senha por e-mail', () => {
