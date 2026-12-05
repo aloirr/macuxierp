@@ -14,6 +14,7 @@ import {
 import {
   CAMINHO_GUIA_API_PDF,
   EVENTOS_WEBHOOK_DESTAQUE,
+  PLACEHOLDER_NOME_SOFTWARE,
   URL_BASE_API_REST,
   formatarUltimoEnvioWebhook,
   mascararChaveApiRest,
@@ -25,8 +26,8 @@ import { resultadoErro } from '@/lib/resultado-acao';
 import { MatrizEscoposRest } from './matriz-escopos-rest';
 
 /**
- * Modal "Recursos e permissões · <Software>" (960 px, `tamanho="grande"`):
- * - Faixa de resumo: Código, Chave ativa, Base REST + botão Copiar (sem link OpenAPI);
+ * Modal único de gestão da integração existente "Recursos e permissões · <Software>" (960 px, `tamanho="grande"`):
+ * - Topo unificado: campo editável `Nome do software` + Código + Chave ativa + Base REST com Copiar (sem modal Editar redundante);
  * - Grade horizontal 2 colunas (sem cartão aninhado): 10 Cadastros à esquerda, 4 Operacionais + bloco Webhook à direita;
  * - Rodapé único com `Salvar`, `Baixar Guia da API (PDF)`, ações auxiliares à esquerda e `Fechar` à direita.
  */
@@ -55,6 +56,7 @@ export function ModalEndpointsRest({
   const somenteLeitura = !podeEditar || !credencial.ativo;
   const webhookPrincipal = credencial.webhooks[0] ?? null;
 
+  const [nome, setNome] = useState(credencial.nome);
   const [escopos, setEscopos] = useState<EscopoApiRest[]>([...credencial.escopos]);
   const [urlWebhook, setUrlWebhook] = useState(webhookPrincipal?.url ?? '');
   const [eventosWebhook, setEventosWebhook] = useState<EventoWebhookAssinavel[]>(
@@ -66,6 +68,11 @@ export function ModalEndpointsRest({
   const [statusRodape, setStatusRodape] = useState('');
   const [baseCopiada, setBaseCopiada] = useState(false);
   const [retorno, chaveRetorno, mostrarRetorno, limparRetorno] = useResultado();
+
+  useEffect(() => {
+    setNome(credencial.nome);
+    setEscopos([...credencial.escopos]);
+  }, [credencial.id, credencial.nome, credencial.escopos]);
 
   useEffect(() => {
     let ativo = true;
@@ -108,7 +115,7 @@ export function ModalEndpointsRest({
     setStatusRodape('');
     limparRetorno();
 
-    const vEscopos = validarEdicaoCredencialApiRest({ nome: credencial.nome, escopos });
+    const vEscopos = validarEdicaoCredencialApiRest({ nome, escopos });
     if (!vEscopos.ok) return setCampos(vEscopos.campos);
 
     const vWh = validarWebhookModalEndpoints({
@@ -119,10 +126,13 @@ export function ModalEndpointsRest({
     if (!vWh.ok) return setCampos((prev) => ({ ...prev, ...vWh.campos }));
 
     iniciar(async () => {
-      const rCred = await editarCredencialApiRestAcao(empresaId, credencial.id, { escopos: vEscopos.dados.escopos });
+      const rCred = await editarCredencialApiRestAcao(empresaId, credencial.id, {
+        nome: vEscopos.dados.nome,
+        escopos: vEscopos.dados.escopos,
+      });
       if (!rCred.ok) {
         if (Object.keys(rCred.campos).length > 0) setCampos(rCred.campos);
-        mostrarRetorno(resultadoErro(rCred.erro || 'Não foi possível salvar as permissões.'));
+        mostrarRetorno(resultadoErro(rCred.erro || 'Não foi possível salvar a integração.'));
         return;
       }
 
@@ -336,30 +346,52 @@ export function ModalEndpointsRest({
         </div>
       }
     >
-      <dl className="faixa-resumo-modal-rest">
-        <div>
-          <dt>Código</dt>
-          <dd className="mono-rest">{credencial.conector_id}</dd>
-        </div>
-        <div>
-          <dt>Chave ativa</dt>
-          <dd className="mono-rest">
-            {mascararChaveApiRest(credencial.chave_prefixo)}{' '}
-            {situacao.mostrarSelo && situacao.classeSelo && (
-              <span className={`selo ${situacao.classeSelo}`}>{situacao.rotulo}</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Base REST</dt>
-          <dd className="base-rest-linha">
-            <code className="mono-rest">{URL_BASE_API_REST}</code>
-            <button type="button" className="link-atalho" onClick={() => void copiarBaseRest()}>
-              {baseCopiada ? 'Copiada' : 'Copiar'}
-            </button>
-          </dd>
-        </div>
-      </dl>
+      <div className="faixa-resumo-modal-rest faixa-resumo-modal-rest--com-nome">
+        <label className="campo-nome-modal-rest">
+          <span>Nome do software</span>
+          <input
+            type="text"
+            name="nome"
+            className="campo-inline-rest"
+            value={nome}
+            disabled={somenteLeitura || pendente}
+            placeholder={PLACEHOLDER_NOME_SOFTWARE}
+            maxLength={80}
+            autoComplete="off"
+            aria-invalid={campos.nome ? true : undefined}
+            onChange={(ev) => setNome(ev.target.value)}
+          />
+          {campos.nome && (
+            <small className="erro-campo" role="alert">
+              {campos.nome}
+            </small>
+          )}
+        </label>
+        <dl className="faixa-resumo-modal-rest-meta">
+          <div>
+            <dt>Código</dt>
+            <dd className="mono-rest">{credencial.conector_id}</dd>
+          </div>
+          <div>
+            <dt>Chave ativa</dt>
+            <dd className="mono-rest">
+              {mascararChaveApiRest(credencial.chave_prefixo)}{' '}
+              {situacao.mostrarSelo && situacao.classeSelo && (
+                <span className={`selo ${situacao.classeSelo}`}>{situacao.rotulo}</span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Base REST</dt>
+            <dd className="base-rest-linha">
+              <code className="mono-rest">{URL_BASE_API_REST}</code>
+              <button type="button" className="link-atalho" onClick={() => void copiarBaseRest()}>
+                {baseCopiada ? 'Copiada' : 'Copiar'}
+              </button>
+            </dd>
+          </div>
+        </dl>
+      </div>
 
       <MatrizEscoposRest
         titulo="Matriz de escopos (14 recursos)"

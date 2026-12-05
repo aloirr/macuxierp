@@ -65,7 +65,14 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
   const nome = nomeDoTopo(eu.empresa.razao_social, filial.nome);
   const codigoBko = codigoDaEmpresa(eu.empresa.slug);
   // A trilha é do cliente (o layout não renderiza de novo na navegação): o servidor só entrega o menu (perfil × empresa) e as telas fora dele.
-  const { grupos, fora } = montarMenuCasca({ perfil: eu.usuario.perfil, empresa: eu.empresa, modulos: eu.modulos, acessoConfig: eu.acesso_config === true, filtroPlataforma: plataforma?.filtro });
+  const { grupos, fora } = montarMenuCasca({
+    perfil: eu.usuario.perfil,
+    empresa: eu.empresa,
+    modulos: eu.modulos,
+    acessoConfig: eu.acesso_config === true,
+    filtroPlataforma: plataforma?.filtro,
+    empresaAtivaPlataforma: plataforma?.empresaAtiva ?? null,
+  });
 
   const seletorEmpresa = plataforma
     ? caixaDaPlataforma(plataforma, nome, codigoBko)
@@ -115,7 +122,14 @@ function CascaSoPlataforma({
   empresaAtiva?: ResumoEmpresaPlataforma | null;
   empresas?: readonly ResumoEmpresaPlataforma[];
 }) {
-  const { grupos, fora } = montarMenuCasca({ perfil: 'leitura', empresa: { slug: SLUG_EMPRESA_EQUIPE }, modulos: [], acessoConfig: true, filtroPlataforma: filtro });
+  const { grupos, fora } = montarMenuCasca({
+    perfil: 'leitura',
+    empresa: { slug: SLUG_EMPRESA_EQUIPE },
+    modulos: [],
+    acessoConfig: true,
+    filtroPlataforma: filtro,
+    empresaAtivaPlataforma: empresaAtiva ?? null,
+  });
   return (
     <div className="casca casca-menu-unico casca-plataforma">
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>

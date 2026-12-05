@@ -52,7 +52,17 @@ export function JanelaEntidades({ titulo, linhas, fuso, operar, podeZerar, licen
         </span>
       ),
     },
-    { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (l) => <SeloTom tom={l.situacao.tom}>{l.situacao.texto}</SeloTom> },
+    {
+      id: 'situacao',
+      titulo: 'Situação',
+      tipo: 'status',
+      celula: (l) => {
+        if (l.situacao.tom === 'sucesso') {
+          return <span className="situacao-ativa-texto">{l.situacao.texto}</span>;
+        }
+        return <SeloTom tom={l.situacao.tom}>{l.situacao.texto}</SeloTom>;
+      },
+    },
     { id: 'ultimaCarga', titulo: 'Última carga', tipo: 'data', celula: (l) => l.ultimaCarga },
     { id: 'lotes', titulo: 'Lotes', tipo: 'numero', celula: (l) => l.lotes },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (l) => l.registros },

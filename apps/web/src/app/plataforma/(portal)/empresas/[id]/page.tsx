@@ -2,12 +2,11 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { destinoErroEmpresa, lerApoio } from '@/lib/config/empresa';
-import { euPlataforma, lerAssinaturaPlataforma, lerEmpresa, lerSituacaoCnpj, listarFiliais, listarPlanosPlataforma, listarUsuarios } from '@/lib/config/api';
+import { euPlataforma, lerEmpresa, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigNaoAutenticado } from '@/lib/config/erros';
 import { exigirPermissaoConfig } from '@/lib/config/permissao';
 import { exigirTokenConfig, ROTA_ENCERRAR, ROTA_SENHA } from '@/lib/config/sessao';
-import { MANIFESTOS } from '@/lib/manifestos';
 import { SeloSituacao } from '../../selo-situacao';
 import { PainelEmpresa } from './painel';
 
@@ -52,29 +51,22 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const usuarios = (await ler(() => listarUsuarios(token, id))).valor?.itens ?? null;
   // T-0130: as filiais da empresa para o campo Filiais do formulário de usuário; sem a leitura, o campo avisa e o resto segue
   const filiais = (await ler(() => listarFiliais(token, id))).valor?.itens ?? null;
-  // T-0054 (ADR 0022 §7): só consulta planos e assinatura quando a API sinalizar `planos_ativos: true`.
   const eu = (await ler(() => euPlataforma(token))).valor;
   const planosAtivos = eu?.planos_ativos === true;
-  const assinatura = planosAtivos ? (await ler(() => lerAssinaturaPlataforma(token, id))).valor : null;
-  const planos = planosAtivos ? (await ler(() => listarPlanosPlataforma(token))).valor ?? [] : [];
-  const deps = MANIFESTOS.map((m) => ({ id: m.id, depende: m.depende }));
   return (
     <>
       <div className="titulo-selo">
         <h1>{empresa.nome}</h1>
         {empresa.situacao !== 'ativo' && <SeloSituacao situacao={empresa.situacao} />}
       </div>
-      {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Ligue os módulos e crie o 1º administrador.</p>}
+      {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Configure as licenças em Empresa › Licenças e crie o 1º administrador.</p>}
       <PainelEmpresa
         empresa={empresa}
         ficha={empresa.ficha}
         cnpj={situacaoCnpj}
-        deps={deps}
         usuarios={usuarios}
         filiais={filiais}
         planosAtivos={planosAtivos}
-        assinatura={assinatura}
-        planos={planos}
         chaves={{ situacao: randomUUID() }}
       />
     </>

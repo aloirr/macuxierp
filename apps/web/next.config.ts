@@ -64,6 +64,8 @@ const config: NextConfig = {
       ...redirecionamentosBko(),
       // Parâmetros: os slugs da primeira entrega (`vendas-pedido`, `faturamento-nfe`) passam aos canônicos do desenho.
       ...redirecionamentosParametros(),
+      // Licenças por empresa no portal: redireciona para a tela única `/plataforma/licencas` selecionando a empresa na caixinha lateral.
+      { source: '/plataforma/empresas/:id/licencas', destination: '/plataforma/licencas?empresa=:id', permanent: false },
       // Plataforma (T-0152, desenho 1.2): o portal `/config` agora é `/plataforma`; o 308 mantém o método (as cargas e o "zerar" são POST) e o `?`. Depois de `/config/entrar` (login antigo, acima).
       redirecionamentoPlataforma(),
     ];

@@ -141,6 +141,8 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
     expect(html).not.toContain('href="/v1/openapi.json"');
     expect(html).not.toContain('Base REST:');
     expect(html).not.toContain('https://erp.macuxifdv.com.br/v1');
+    expect(html).not.toContain('>Editar</button>');
+    expect(html).not.toContain('Editar integração');
   });
 
   it('mantém a seção separada "Conexão legada (Hub FDV)" e respeita permissões de leitura', () => {
@@ -165,11 +167,12 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
 });
 
 describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Webhooks/DLQ', () => {
-  it('ModalNovaIntegracaoRest: Nome do software obrigatório, sem "Sentido", sem presets/atalhos sugeridos, 14 recursos e imutabilidade de notas-fiscais', () => {
+  it('ModalNovaIntegracaoRest: exclusivo de criação, Nome do software obrigatório, sem "Sentido", sem presets/atalhos sugeridos, 14 recursos e imutabilidade de notas-fiscais', () => {
     const h = renderToStaticMarkup(
       <ModalNovaIntegracaoRest empresaId={EMPRESA} aoFechar={() => undefined} />,
     );
     expect(h).not.toMatch(/\bSentido\b/i);
+    expect(h).toContain('Nova integração');
     expect(h).toContain('Nome do software *');
     expect(h).toContain('Ex.: WinThor, Totvs, Simulador, FDV externo');
     expect(h).toContain('Código identificador *');
@@ -191,14 +194,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).not.toContain('aria-label="Escrever em /v1/notas-fiscais"');
     expect(h).not.toContain('aria-label="Lote em /v1/pedidos"');
     expect(h).toContain('>Gerar chave</button>');
-
-    const hEdit = renderToStaticMarkup(
-      <ModalNovaIntegracaoRest empresaId={EMPRESA} credencialInicial={credAtiva} aoFechar={() => undefined} />,
-    );
-    expect(hEdit).toContain('Editar integração · Macuxi FDV');
-    expect(hEdit).not.toContain('name="conector_id"');
-    expect(hEdit).not.toContain('atalhos-selecao');
-    expect(hEdit).toContain('>Salvar</button>');
+    expect(h).not.toContain('Editar integração');
   });
 
   it('ModalChaveGerada: exibe chave criada, fallback credencial_copiada (🔵1) e segredo de webhook', () => {
@@ -256,7 +252,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hWh).toContain('>Copiar segredo</button>');
   });
 
-  it('ModalEndpointsRest: matriz 10+4, URL base com Copiar (sem OpenAPI), Baixar Guia da API (PDF), Copiar chave, Fechar à direita e bloco Webhook com eventos @v1', () => {
+  it('ModalEndpointsRest: modal único de gestão com Nome do software editável, matriz 10+4, URL base com Copiar (sem OpenAPI), Baixar Guia da API (PDF), Copiar chave, Fechar à direita e bloco Webhook com eventos @v1', () => {
     const h = renderToStaticMarkup(
       <ModalEndpointsRest
         empresaId={EMPRESA}
@@ -271,6 +267,8 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
       />,
     );
     expect(h).toContain('Recursos e permissões · Macuxi FDV');
+    expect(h).toContain('Nome do software');
+    expect(h).toMatch(/<input[^>]*name="nome"[^>]*value="Macuxi FDV"|<input[^>]*value="Macuxi FDV"[^>]*name="nome"/);
     expect(h).toContain('Cadastros (10 recursos)');
     expect(h).toContain('Operacionais (4 recursos)');
     expect(h).toContain('https://erp.macuxifdv.com.br/v1');

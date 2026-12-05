@@ -48,8 +48,8 @@ describe('Ficha da Receita editável na aba Empresa (Simulação Enxuta v4 — R
     expect(h.indexOf('id="rotulo-cnpj"')).toBe(-1); // sem o nó do CNPJ (vem do painel)
     expect([...h.matchAll(/<h3 id="h-ficha-([a-z]+)"/g)].map((m) => m[1])).toEqual(['identificacao', 'endereco', 'atividades', 'contato', 'situacao']);
     expect(h).toContain('class="secao-ficha cartao-12"');
+    expect(h).toContain('class="secao-ficha cartao-7"');
     expect(h).toContain('class="secao-ficha cartao-5"');
-    expect(h).toContain('class="secao-ficha cartao-4"');
     expect(h).toContain('class="campo-ie-linha"');
     expect(h).toContain('id="ficha-ie-isento"');
     expect(h).toMatch(/<option value="DEMAIS" selected="">Demais \(Médio \/ Grande porte\)<\/option>/);

@@ -28,6 +28,8 @@ export const ROTA_PERFIS = DESTINOS_PLATAFORMA.perfis.rota;
 export const rotaPerfilEditar = (perfil: string): string => `${ROTA_PERFIS}?editar=${encodeURIComponent(perfil)}`;
 /** REP (0119): Plataforma › Repositórios de programas (leitura aberta a toda a equipe). */
 export const ROTA_PROGRAMAS = DESTINOS_PLATAFORMA.programas.rota;
+/** Licenças da empresa ativa no portal (paridade 1:1 com o Superadmin do FDV). */
+export const ROTA_LICENCAS_PLATAFORMA = '/plataforma/licencas';
 
 /** Sem o campo `permissoes` (API anterior): as do perfil pela matriz; sem perfil, só o que já tinha tela. */
 const permissoesDe = (f: FiltroPlataforma): readonly string[] =>
@@ -44,14 +46,32 @@ export const mostraPerfis = (permissoes: readonly string[] | undefined): boolean
 
 const item = (chave: DestinoPlataforma): ItemPlataforma => ({ chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
 
+/**
+ * Itens do grupo `Empresa` no portal do Superadmin quando há uma empresa selecionada na caixinha lateral
+ * (paridade 1:1 com o FDV): Dados cadastrais, Integração e Licenças, em ordem alfabética (pt-BR).
+ */
+export function itensEmpresaPlataforma(empresaId: string, filtro?: FiltroPlataforma): { rotulo: string; href: string }[] {
+  const todos = filtro === undefined;
+  const p = filtro === undefined ? undefined : permissoesDe(filtro);
+  const itens: { rotulo: string; href: string }[] = [];
+  if (todos || mostraEmpresas(p)) {
+    itens.push({ rotulo: 'Dados cadastrais', href: `/plataforma/empresas/${empresaId}` });
+    itens.push({ rotulo: 'Licenças', href: ROTA_LICENCAS_PLATAFORMA });
+  }
+  if (todos || mostraIntegracoes(p)) {
+    itens.push({ rotulo: 'Integração', href: DESTINOS_PLATAFORMA.integracao.rota });
+  }
+  return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
+}
+
 /** Itens do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos, menos Perfis (menu do BKO). */
-export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] {
+export function entradasPlataforma(filtro?: FiltroPlataforma, opcoes?: { semIntegracao?: boolean }): ItemPlataforma[] {
   const todos = filtro === undefined;
   const p = filtro === undefined ? undefined : permissoesDe(filtro);
   const itens: ItemPlataforma[] = [];
   if (todos || mostraAuditoria(p)) itens.push(item('auditoria'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));
-  if (todos || mostraIntegracoes(p)) itens.push(item('integracao'));
+  if (!opcoes?.semIntegracao && (todos || mostraIntegracoes(p))) itens.push(item('integracao'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
   if (!todos && mostraPerfis(p)) itens.push(item('perfis'));
   itens.push(item('programas'));

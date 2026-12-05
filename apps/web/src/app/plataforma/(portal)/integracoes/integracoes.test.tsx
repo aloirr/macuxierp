@@ -211,8 +211,20 @@ describe('T-0166: janela Entidades', () => {
     }
     expect(h).toContain('aria-label="Ações de Produtos"');
   });
-  it('só há "Com erro" onde a coluna é maior que zero', () => {
+  it('só há "Com erro" onde a coluna é maior que zero e sucesso ("Em dia") sai em texto limpo sem badge verde decorativo (SYS-07)', () => {
     expect(linhas.filter((l) => l.situacao.texto === 'Com erro').map((l) => l.id)).toEqual(['produto']);
+    const linhaEmDia: LinhaEntidade = {
+      ...linhas[0]!,
+      id: 'cliente',
+      rotulo: 'Clientes',
+      situacao: { texto: 'Em dia', tom: 'sucesso' },
+      motivo: null,
+    };
+    const hOk = renderToStaticMarkup(
+      <JanelaEntidades titulo="Entidades · Em dia" linhas={[linhaEmDia]} fuso={FUSO} operar podeZerar aoAcionar={() => undefined} aoFechar={() => undefined} />,
+    );
+    expect(hOk).toContain('<span class="situacao-ativa-texto">Em dia</span>');
+    expect(hOk).not.toContain('selo-ativo');
   });
 });
 

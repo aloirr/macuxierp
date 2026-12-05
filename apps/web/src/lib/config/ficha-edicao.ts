@@ -39,7 +39,7 @@ interface GrupoFicha {
   id: string;
   titulo: string;
   /** Colunas que o cartão ocupa na grade de 12 da Ficha (a partir de 1101 px; abaixo disso, a linha toda). */
-  colunas: 3 | 4 | 5 | 12;
+  colunas: 3 | 4 | 5 | 6 | 7 | 12;
   campos: DefCampo[];
 }
 
@@ -49,7 +49,7 @@ const M = FORMATO_FICHA.max;
  * Os cartões do formulário, na ordem da tela (Simulação Enxuta v4, grade de 12 colunas, regra 11 MENOS É MAIS):
  * - Identificação: Razão social (6) + Nome fantasia (4) + CNPJ (2) = 12; Inscrição estadual + Isento (4) + Porte (4) + Regime tributário (4) = 12.
  * - Endereço: CEP + Buscar CEP (3) + Logradouro (7) + Número (2) = 12; Complemento (3) + Bairro (3) + Município (3) + Código IBGE (2) + UF (1) = 12.
- * - Atividades (5) + Contato (4) + Módulos (3) = 12 (alturas alinhadas).
+ * - Atividades (7) + Contato (5) = 12 (alturas alinhadas; Módulos e Plano moram em Empresa › Licenças).
  * - Dados da Receita (12): leitura pura em dt/dd (1 linha horizontal no desktop, zero inputs desabilitados).
  */
 export const GRUPOS_FICHA: GrupoFicha[] = [
@@ -81,7 +81,7 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
   },
   {
     id: 'atividades',
-    colunas: 5,
+    colunas: 7,
     titulo: 'Atividades (CNAE)',
     campos: [
       { campo: 'cnae_principal', largo: true, rotulo: 'Principal', tipo: 'texto', max: 9 },
@@ -90,7 +90,7 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
   },
   {
     id: 'contato',
-    colunas: 4,
+    colunas: 5,
     titulo: 'Contato',
     campos: [
       { campo: 'email', largo: true, rotulo: 'E-mail', tipo: 'email', max: 254 },

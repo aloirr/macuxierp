@@ -29,7 +29,18 @@ export function CorpoLogEntradaEntidade({ envios, fuso, aoVerErros }: { envios: 
       tipo: 'data',
       celula: (e) => (e.erro_codigo ? <span>{formatarDataHora(e.em, fuso)}<span className="apoio bloco-proxima">{rotuloDoCodigoErro(e.erro_codigo)}</span></span> : formatarDataHora(e.em, fuso)),
     },
-    { id: 'situacao', titulo: 'Situação', tipo: 'status', celula: (e) => <SeloTom tom={SITUACAO_LOTE_ENTRADA[e.estado].tom}>{SITUACAO_LOTE_ENTRADA[e.estado].texto}</SeloTom> },
+    {
+      id: 'situacao',
+      titulo: 'Situação',
+      tipo: 'status',
+      celula: (e) => {
+        const s = SITUACAO_LOTE_ENTRADA[e.estado];
+        if (s.tom === 'sucesso') {
+          return <span className="situacao-ativa-texto">{s.texto}</span>;
+        }
+        return <SeloTom tom={s.tom}>{s.texto}</SeloTom>;
+      },
+    },
     { id: 'registros', titulo: 'Registros', tipo: 'numero', celula: (e) => e.registros },
     { id: 'aceitos', titulo: 'Aceitos', tipo: 'numero', celula: (e) => (e.aceitos === null ? '—' : e.aceitos) },
     { id: 'com_erro', titulo: 'Com erro', tipo: 'numero', celula: (e) => (e.com_erro ? <strong className="erro-numero">{e.com_erro}</strong> : e.com_erro) },
