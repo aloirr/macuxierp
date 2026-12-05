@@ -21,7 +21,7 @@ describe('Zerar por cadastro, janela limpa (T-0166, padrão de confirmação des
     const h = zerar('produto', previa());
     expect(h).toContain('Zerar Produtos<');
     expect(h).not.toContain('Zerar Produtos?');
-    expect(h).toContain('Apaga produtos no ERP e inativa no Macuxi FDV.');
+    expect(h).toContain('Apaga produtos no ERP e inativa nas integrações conectadas.');
     expect(h).toContain(`Digite <strong class="frase-confirmar">${FRASE_ZERAR_DADOS}</strong> para confirmar`);
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Zerar<\/button>/);
     expect(h).toContain('role="dialog"');
@@ -38,8 +38,8 @@ describe('Zerar por cadastro, janela limpa (T-0166, padrão de confirmação des
     expect(zerar('produto', null)).not.toContain('excecao-zerar');
   });
   it('a frase soma o que a prévia leva junto: "forma e prazo" zeram o mesmo cadastro', () => {
-    expect(fraseDoZerar('Filiais', previa({ efetivos: ['filial', 'vendedor', 'cliente'] }))).toBe('Apaga filiais, vendedores e clientes no ERP e inativa no Macuxi FDV.');
-    expect(fraseDoZerar('Filiais', null)).toBe('Apaga filiais no ERP e inativa no Macuxi FDV.');
+    expect(fraseDoZerar('Filiais', previa({ efetivos: ['filial', 'vendedor', 'cliente'] }))).toBe('Apaga filiais, vendedores e clientes no ERP e inativa nas integrações conectadas.');
+    expect(fraseDoZerar('Filiais', null)).toBe('Apaga filiais no ERP e inativa nas integrações conectadas.');
   });
   it('só o lote em andamento bloqueia, e o bloqueio ocupa a linha de exceção', () => {
     const com = zerar('produto', previa({ bloqueios: [{ cadastro: 'produto', motivo: 'lote_em_andamento' }] }));

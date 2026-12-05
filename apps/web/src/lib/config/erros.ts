@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'modulos' | 'situacao' | 'senha' | 'perfil' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a

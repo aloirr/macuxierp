@@ -45,11 +45,11 @@ describe('Plataforma > Usuários para o Master (T-0165)', () => {
     expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/acesso\?novo=1">\+ Novo<\/a><\/div>/);
     expect(h.indexOf('+ Novo')).toBeGreaterThan(h.indexOf('</table>'));
   });
-  it('cada linha com permissão traz "Editar" à vista e o "Ações ▾"; nenhum outro botão solto', () => {
-    expect(h.match(/>Editar<\/button>/g)).toHaveLength(4);
+  it('cada linha com permissão traz o "Ações ▾" único (Editar dentro do menu, T-0173); nenhum botão solto', () => {
+    expect(h).not.toContain('>Editar</button>');
     expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(4);
     expect(h).toContain('aria-label="Ações de Ana Souza"');
-    expect(h.match(/<button/g)).toHaveLength(8);
+    expect(h.match(/<button/g)).toHaveLength(4);
   });
   it('selo com texto e tom por situação; sem coluna de último acesso', () => {
     expect(h).toContain('<span class="selo selo-ativo">Ativo</span>');
@@ -62,9 +62,9 @@ describe('Plataforma > Usuários para o Master (T-0165)', () => {
 
 describe('Plataforma > Usuários para o Administrador: a própria conta é só leitura (hierarquia, RN-CORE-54)', () => {
   const h = renderToStaticMarkup(<ListaEquipe usuarios={equipe} {...comoAdmin} />);
-  it('Master e a própria conta em "Somente leitura"; os Analistas com Editar e Ações', () => {
+  it('Master e a própria conta em "Somente leitura"; os Analistas com Ações ▾', () => {
     expect(h.match(/Somente leitura/g)).toHaveLength(2);
-    expect(h.match(/>Editar<\/button>/g)).toHaveLength(3);
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(3);
   });
 });
 

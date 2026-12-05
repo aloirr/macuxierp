@@ -84,8 +84,8 @@ describe('guarda do grupo /config (layout)', () => {
   it('SEM sessão do BKO (superadmin só de plataforma): não consulta o BKO e abre a casca só-Plataforma com o avatar do portal', async () => {
     estado.jar = { mx_config: 'tok' };
     bko.eu = undefined as never; // `contexto()` quebraria se fosse chamado
-    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: { nome: string } } } };
-    expect(el.props.plataforma.soPlataforma).toEqual({ nome: 'Operação' });
+    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: { nome: string; fotoDataUrl?: string | null } } } };
+    expect(el.props.plataforma.soPlataforma).toEqual({ nome: 'Operação', fotoDataUrl: null });
   });
   it('SEM sessão do BKO e token recusado (401): encerra o portal', async () => {
     estado.jar = { mx_config: 'velho' };

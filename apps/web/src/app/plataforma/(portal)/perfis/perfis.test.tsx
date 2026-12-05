@@ -38,8 +38,9 @@ describe('Plataforma > Perfis (T-0165)', () => {
     expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Nome', 'Descrição', 'Usuários', 'Ações']);
     expect(h).toContain('<h1>Perfis</h1>');
     expect(h.match(/Somente leitura/g)).toHaveLength(1);
-    expect(h.match(/>Editar<\/button>/g)).toHaveLength(2);
-    expect(h).not.toMatch(/\+ Novo|aria-haspopup="menu"/);
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    expect(h).not.toContain('+ Novo');
+    expect(h).not.toContain('>Editar</button>');
     expect(h).toMatch(/Analista<small[^>]*>[^<]*<\/small><\/td><td[^>]*>[^<]*<\/td><td[^>]*>2<\/td>/); // 2 analistas
   });
   it('?editar=<perfil> abre a janela "Editar perfil: Analista"; perfil desconhecido ou Master: só a lista', async () => {

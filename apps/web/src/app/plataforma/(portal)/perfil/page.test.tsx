@@ -5,6 +5,7 @@ vi.mock('next/navigation', () => ({
   redirect: (d: string) => {
     throw new Error(`REDIRECT ${d}`);
   },
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 vi.mock('@/lib/config/sessao', () => ({ exigirTokenConfig: async () => 'tok' }));
 vi.mock('@/lib/sessao', () => ({ temSessaoBko: async () => estado.bko }));

@@ -19,14 +19,13 @@ const cadastro: CadastroDaLista = {
 const tela = (c: CadastroDaLista = cadastro): TelaLista => ({ ...LISTA_CLIENTES, cadastro: c });
 const render = async (t: TelaLista, perfil: 'gerente' | 'leitura' = 'gerente', busca = '') => renderToStaticMarkup(await ListaGenerica({ tela: t, rota: '/cadastros/clientes', rotaDaPagina: '/cadastros/clientes', busca: new URLSearchParams(busca), perfil, acesso: 't', fuso: 'America/Manaus' }));
 
-describe('lista no padrão de cadastro (T-0147)', () => {
-  it('Editar à vista no fim da linha e o menu "Ações" (fechado) na mesma célula', async () => {
+describe('lista no padrão de cadastro (T-0147 / T-0173)', () => {
+  it('menu "Ações" (fechado) no fim da linha sem botão Editar solto fora do menu (T-0173)', async () => {
     const h = await render(tela());
-    expect(h).toContain('>Editar</button>');
+    expect(h).not.toContain('>Editar</button>');
     expect(h).toContain('aria-haspopup="menu"');
     expect(h).toContain('aria-label="Ações de Bar do Zé Ltda"'); // o nome do registro, não o rótulo de abrir
-    expect(h.indexOf('>Editar</button>')).toBeLessThan(h.indexOf('aria-haspopup="menu"'));
-    expect(h.indexOf('>Editar</button>')).toBeGreaterThan(h.indexOf('Bar do Zé Ltda'));
+    expect(h.indexOf('aria-haspopup="menu"')).toBeGreaterThan(h.indexOf('Bar do Zé Ltda'));
     expect(h).not.toContain('>Duplicar<'); // dentro do menu fechado
   });
 
@@ -47,10 +46,11 @@ describe('lista no padrão de cadastro (T-0147)', () => {
     expect(await render(tela(), 'leitura')).not.toContain('+ Novo');
   });
 
-  it('com Editar e sem Duplicar nem Excluir, só o botão Editar (sem menu)', async () => {
+  it('com Editar como única ação (sem Duplicar nem Excluir), ainda exibe o menu Ações ▾ (T-0173)', async () => {
     const h = await render(tela({ editar: cadastro.editar, permissoes: cadastro.permissoes }));
-    expect(h).toContain('>Editar</button>');
-    expect(h).not.toContain('aria-haspopup');
+    expect(h).not.toContain('>Editar</button>');
+    expect(h).toContain('aria-haspopup="menu"');
+    expect(h).toContain('aria-label="Ações de Bar do Zé Ltda"');
   });
 
   it('só Excluir declarado: sem principal, o menu leva a ação (perigo)', async () => {

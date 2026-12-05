@@ -70,7 +70,7 @@ export function TrocaCnpj({ empresa, situacao: lida }: { empresa: EmpresaPlatafo
         <Dialogo
           titulo={`Trocar o CNPJ de ${empresa.nome}?`}
           aoFechar={fechar}
-          aviso="Os cadastros e o Macuxi FDV passam a usar o CNPJ novo."
+          aviso="Os cadastros e as integrações passam a usar o CNPJ novo."
           rodape={
             <>
               <button type="button" className="mx-botao-secundario" onClick={fechar}>Cancelar</button>

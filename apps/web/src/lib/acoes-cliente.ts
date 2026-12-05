@@ -23,6 +23,8 @@ import { lerLogFdv as lerLogFdvBruta } from '@/app/(shell)/[modulo]/[...pagina]/
 import { buscarOpcoes as buscarOpcoesBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-busca';
 import { pedirEsqueciAction as pedirEsqueciBruta } from '@/app/login/esqueci';
 import { trocarSenhaBkoAction as trocarSenhaBkoBruta } from '@/app/senha/acoes';
+import { salvarFotoPerfilBkoAcao as salvarFotoPerfilBkoBruta } from '@/app/(shell)/perfil/acoes';
+import { salvarFotoPerfilPlataformaAcao as salvarFotoPerfilPlataformaBruta } from '@/app/plataforma/(portal)/perfil/acoes';
 import { listarNotificacoesAcao as listarNotificacoesBruta, marcarLidaAcao as marcarLidaBruta, marcarTodasLidasAcao as marcarTodasLidasBruta } from '@/app/(shell)/notificacoes-acoes';
 import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/plataforma/(portal)/notificacoes/acoes';
 import { salvarParametros as salvarParametrosBruta } from '@/app/(shell)/parametros/[secao]/acoes';
@@ -63,6 +65,8 @@ export const lerHistoricoDaCarteira = comVersao(() => lerHistoricoBruta);
 export const mexerNaCarteira = comVersao(() => mexerNaCarteiraBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
+export const salvarFotoPerfilBkoAcao = comVersao(() => salvarFotoPerfilBkoBruta);
+export const salvarFotoPerfilPlataformaAcao = comVersao(() => salvarFotoPerfilPlataformaBruta);
 
 export const copiarChaveEntradaAcao = comVersao(() => copiarChaveEntradaBruta);
 export const copiarChaveFdvAcao = comVersao(() => copiarChaveFdvBruta);

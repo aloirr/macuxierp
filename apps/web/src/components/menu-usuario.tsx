@@ -16,6 +16,8 @@ interface Props {
   empresa?: string;
   /** Terceira linha: a função da pessoa (perfil por extenso; vazia no /config). */
   detalhe?: string;
+  /** Foto de perfil em data URL (PNG/JPEG/WebP), quando configurada. */
+  fotoDataUrl?: string | null;
   hrefPerfil: string;
   hrefSenha: string;
   comDestino?: boolean;
@@ -30,7 +32,7 @@ const iniciais = (nome: string) => nome.trim().split(/\s+/).filter(Boolean).slic
  * (sem Ajuda). T-0149: o botão mostra nome, empresa e função (sem e-mail e sem cargo), um embaixo do outro; no celular só o avatar, e a
  * empresa e a função passam a um cabeçalho informativo no topo da lista. Teclado: Enter/Espaço/↓ abrem com o foco no 1º item; ↑↓, Home e End andam; Esc e Tab fecham e devolvem o foco ao botão; clique fora fecha.
  */
-export function MenuUsuario({ nome, empresa, detalhe, hrefPerfil, hrefSenha, comDestino = false, sair }: Props) {
+export function MenuUsuario({ nome, empresa, detalhe, fotoDataUrl, hrefPerfil, hrefSenha, comDestino = false, sair }: Props) {
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
   const lista = useRef<HTMLDivElement>(null);
@@ -72,7 +74,9 @@ export function MenuUsuario({ nome, empresa, detalhe, hrefPerfil, hrefSenha, com
         onClick={() => setAberto((v) => !v)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && acaoTeclaGatilho(e.key, aberto) === 'abrir-primeiro') { e.preventDefault(); setAberto(true); } }}
       >
-        <span className="avatar" aria-hidden="true">{iniciais(nome)}</span>
+        <span className="avatar" aria-hidden="true">
+          {fotoDataUrl ? <img src={fotoDataUrl} alt="" className="avatar-foto" /> : iniciais(nome)}
+        </span>
         <span className="identidade">
           <span className="nome">{nome}</span>
           {empresa && <span className="empresa" title={empresa}>{empresa}</span>}

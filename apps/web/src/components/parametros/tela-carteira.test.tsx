@@ -53,9 +53,8 @@ describe('T-0152 PR 10b: Parâmetros › Carteira', () => {
     expect(h).toMatch(/<th[^>]*>Código<\/th>/);
   });
 
-  it('cada linha tem Editar à vista (principal do Ações ▾) e Ações ▾ com o nome da linha', () => {
+  it('cada linha tem Ações ▾ com o nome da linha (T-0173: Editar dentro do menu, sem botão solto)', () => {
     const h = html();
-    expect(h.match(/>Editar<\/button>/g)).toHaveLength(4);
     expect(h).not.toContain('class="mx-botao-secundario" href=');
     expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(4);
     expect(h).toContain('aria-label="Ações de Mercadinho Boa Esperança"');
@@ -84,20 +83,19 @@ describe('T-0152 PR 10b: Parâmetros › Carteira', () => {
     expect(com).not.toMatch(/<button[^>]*disabled=""[^>]*>Retirar selecionados<\/button>/);
   });
 
-  it('perfil sem cadastros.carteira.transferir só vê: sem caixa, sem Ações ▾, sem barra', () => {
+  it('perfil sem cadastros.carteira.transferir só vê: sem caixa, sem barra e com Ações ▾ (Editar única ação no menu, T-0173)', () => {
     const h = html({ podeMexer: false });
     expect(h).not.toContain('type="checkbox"');
     expect(h).not.toContain('Transferir selecionados');
     expect(h).not.toContain('Acrescentar cliente');
     expect(h).not.toContain('Retirar');
-    expect(h).not.toContain('aria-haspopup="menu"');
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(4);
     expect(h).not.toContain('barra-carteira');
     expect(h).toContain('Mercadinho Boa Esperança');
     expect(h).toContain('4 de 14');
-    expect(h.match(/>Editar<\/button>/g)).toHaveLength(4);
   });
 
-  it('sem permissão de editar cliente, a linha não mostra Editar', () => {
+  it('sem permissão de editar cliente, a linha mantém Ações ▾ quando pode mexer e oculta quando não há nenhuma ação', () => {
     const h = html({ podeEditar: false });
     expect(h).not.toContain('>Editar<');
     expect(h).toContain('aria-haspopup="menu"');

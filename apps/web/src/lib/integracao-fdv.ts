@@ -79,7 +79,7 @@ export function colunasStatusFdv<T extends LinhaBaseFdv>(opcoes: { envioSobreNom
 }
 
 /** Alerta do BKO: plural de verdade, sem "cadastro(s)". */
-export const textoAlertaFalha = (n: number): string => (n === 1 ? '1 cadastro não chegou ao FDV. Veja o motivo na tabela.' : `${n} cadastros não chegaram ao FDV. Veja o motivo na tabela.`);
+export const textoAlertaFalha = (n: number): string => (n === 1 ? '1 cadastro falhou na sincronização. Veja o motivo na tabela.' : `${n} cadastros falharam na sincronização. Veja o motivo na tabela.`);
 
 export type LinhaStatusFdv = LinhaBaseFdv;
 

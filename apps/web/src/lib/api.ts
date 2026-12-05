@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { headers as cabecalhosDoPedido } from 'next/headers';
 import type { z } from 'zod';
-import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_SEGUNDO_PLANO, VALOR_SEGUNDO_PLANO, type MotivoExpiracaoSessao, CABECALHO_PROVA_BFF, CODIGO_TROCAR_SENHA, EuResposta, REGRAS_SENHA, type RegraSenhaId, type TrocarSenhaEntrada } from '@macuxierp/platform-sdk';
+import { CABECALHO_CSRF_CONFIG, CABECALHO_IP_CLIENTE, CABECALHO_SEGUNDO_PLANO, VALOR_SEGUNDO_PLANO, type MotivoExpiracaoSessao, CABECALHO_PROVA_BFF, CAMINHO_FOTO_PERFIL_BKO, CODIGO_TROCAR_SENHA, EuResposta, REGRAS_SENHA, type RegraSenhaId, type TrocarSenhaEntrada } from '@macuxierp/platform-sdk';
 import { registrarFalha } from './falha-log';
 import { motivoDoCorpo } from './sessao-expirada';
 import { TrocarSenhaPendente } from './troca-pendente';
@@ -296,4 +296,16 @@ export function resultadoDaTrocaSenha(status: number, corpo: unknown): Resultado
 export async function trocarSenha(acesso: string, refresh: string | undefined, corpo: TrocarSenhaEntrada): Promise<ResultadoTrocaSenha> {
   const r = await escreverJson('POST', '/v1/auth/senha', corpo, acesso, { ...(refresh ? { cookie: refresh } : {}) });
   return resultadoDaTrocaSenha(r.status, r.corpo);
+}
+
+/** PUT /v1/auth/perfil/foto (204). Salva ou remove a foto do perfil do usuário autenticado (T-0171). */
+export async function salvarFotoPerfilBko(acesso: string, foto_data_url: string | null): Promise<{ ok: true } | { ok: false; erro: string }> {
+  if (usaApiFalsa) return { ok: true };
+  const r = await escreverJson('PUT', CAMINHO_FOTO_PERFIL_BKO, { foto_data_url }, acesso);
+  if (r.ok) return { ok: true };
+  const mensagem = (r.corpo as { mensagem?: unknown } | null)?.mensagem;
+  return {
+    ok: false,
+    erro: typeof mensagem === 'string' && mensagem.trim() ? mensagem.trim() : 'Não foi possível salvar a foto agora.',
+  };
 }

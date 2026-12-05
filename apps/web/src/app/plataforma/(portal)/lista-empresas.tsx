@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
-import { AUSENTE, codigoExibido, dataCriacao, filtrarEmpresas, itensAcaoEmpresa, temFdv, type ChaveAcaoEmpresa } from '@/lib/config/empresa';
+import { AUSENTE, codigoExibido, dataCriacao, filtrarEmpresas, itensAcaoEmpresa, type ChaveAcaoEmpresa } from '@/lib/config/empresa';
 import { validarMotivo } from '@/lib/config/formularios';
 import { modulosLigados, nomeModulo, resumoModulos } from '@/lib/config/modulos';
 import { maisEmpresasAcao, redefinirSenhaAdminAcao, situacaoAcao } from '@/lib/acoes-cliente';
@@ -91,7 +91,6 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     { id: 'codigo', titulo: 'Código', celula: (e) => codigoExibido(e) },
     { id: 'cnpj', titulo: 'CNPJ', celula: (e) => <span className="sem-quebra">{e.cnpj ? formatarDocumento(e.cnpj) : AUSENTE}</span> },
     { id: 'situacao', titulo: 'Situação', celula: (e) => <SeloSituacao situacao={e.situacao} /> },
-    { id: 'fdv', titulo: 'Macuxi FDV', celula: (e) => (temFdv(e) ? <span className="selo selo-ativo">Sim</span> : <span className="selo selo-inativo">Não</span>) },
     { id: 'modulos', titulo: 'Módulos', celula: (e) => <CelulaModulos modulos={e.modulos} /> },
     { id: 'criada', titulo: 'Criada em', celula: (e) => <span className="sem-quebra">{dataCriacao(e)}</span> },
     {

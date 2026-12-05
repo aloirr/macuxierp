@@ -56,11 +56,12 @@ describe('lista de pedidos (T-0158)', () => {
     expect(h).not.toContain('⚠ Total');
     expect(98000 + 1960 - 4998).toBe(94962);
   });
-  it('selo "⚠ Total" só com divergência; linha sem divergencia_total_centavos não tem selo; Editar à vista e menu Ações', async () => {
+  it('selo "⚠ Total" só com divergência; linha sem divergencia_total_centavos não tem selo; menu Ações ▾ obrigatório (T-0173)', async () => {
     const h = await renderLista([{ ...item, divergencia_total_centavos: 150 }, { ...item, id: V, numero: 190, numero_exibicao: '000190', status: 'em_analise' }]);
     expect(h.match(/⚠ Total/g)).toHaveLength(1);
     expect(h).toContain('Ações de Abrir pedido 000191');
-    expect(h).toContain('Editar');
+    expect(h).toContain('Ações de Abrir pedido 000190');
+    expect(h).not.toContain('>Editar</button>');
   });
   it('menu Ações da linha (S2): pedido aprovado com permissão traz Duplicar, Faturar e Cancelar pedido por último (em perigo); sem "Abrir pedido"', () => {
     const catalogo = { motivos: [] };

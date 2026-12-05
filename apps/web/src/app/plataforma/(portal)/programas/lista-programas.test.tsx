@@ -26,29 +26,28 @@ const SIMULADOR: ProgramaRepositorio = {
   updated_at: '2026-12-04T00:00:00.000Z',
 };
 
-describe('ListaProgramas (REP aprovado)', () => {
-  it('renderiza a lista com botão Baixar, menu Ações e + Novo no rodapé para quem pode gerir', () => {
+describe('ListaProgramas (REP aprovado / T-0173)', () => {
+  it('renderiza a lista com menu Ações ▾ e + Novo no rodapé para quem pode gerir', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir />);
     expect(html).toContain('Repositórios de programas');
     expect(html).toContain('Simulador Macuxi (Thathyany)');
     expect(html).toContain('v1.0.7');
-    expect(html).toContain('>Baixar</button>');
+    expect(html).not.toContain('>Baixar</button>');
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('mx-acoes-alvo');
     expect(html).toContain('+ Novo');
     expect(html).toContain('Ações');
   });
 
-  it('para membro somente leitura (podeGerir=false), exibe Baixar mas oculta + Novo e menu Ações de escrita', () => {
+  it('para membro somente leitura (podeGerir=false), exibe menu Ações ▾ (com Baixar dentro) mas oculta + Novo e ações de escrita', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={false} />);
-    expect(html).toContain('Baixar');
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).not.toContain('+ Novo');
-    expect(html).not.toContain('Ações ▾');
-    expect(html).not.toContain('aria-haspopup="menu"');
     expect(html).not.toContain('Editar');
     expect(html).not.toContain('Excluir');
   });
 
-  it('recusa renderizar o botão Baixar para URLs inseguras ou locais', () => {
+  it('recusa renderizar ação de download para URLs inseguras ou locais', () => {
     const inseguros: ProgramaRepositorio[] = [
       { ...SIMULADOR, id: '22222222-2222-4222-8222-222222222221', slug: 'js', nome: 'Malicioso JS', url_download: 'javascript:alert(1)' },
       { ...SIMULADOR, id: '22222222-2222-4222-8222-222222222222', slug: 'http', nome: 'Sem HTTPS', url_download: 'http://github.com/aloirr/app.zip' },
@@ -56,7 +55,7 @@ describe('ListaProgramas (REP aprovado)', () => {
     ];
     const html = renderToStaticMarkup(<ListaProgramas programas={inseguros} podeGerir={false} />);
     expect(html).toContain('Malicioso JS');
-    expect(html).not.toContain('Baixar');
+    expect(html).not.toContain('aria-haspopup="menu"');
     expect(html).not.toContain('javascript:');
   });
 });

@@ -1,6 +1,7 @@
 import {
   CABECALHO_CSRF_CONFIG,
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
+  CAMINHO_FOTO_PERFIL_PLATAFORMA,
   ContextoEmpresasPlataforma,
   COOKIE_CONFIG,
   EmailPrimeiroAdminResposta,
@@ -240,6 +241,12 @@ export async function sairPlataforma(token: string): Promise<void> {
 
 export async function trocarSenhaPlataforma(token: string, corpo: TrocarSenhaEntrada): Promise<void> {
   const r = await chamar('POST', '/auth/senha', { token, corpo });
+  if (!r.ok) await recusar(r);
+}
+
+/** PUT /v1/plataforma/auth/perfil/foto (204). Salva ou remove a foto de perfil do operador da Plataforma (T-0171). */
+export async function salvarFotoPerfilPlataforma(token: string, foto_data_url: string | null): Promise<void> {
+  const r = await chamar('PUT', CAMINHO_FOTO_PERFIL_PLATAFORMA, { token, corpo: { foto_data_url } });
   if (!r.ok) await recusar(r);
 }
 

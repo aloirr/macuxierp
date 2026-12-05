@@ -26,7 +26,7 @@ import { SeletorEmpresaLateral } from './seletor-empresa-lateral';
 export interface DadosPlataforma {
   filtro: FiltroPlataforma;
   /** Superadmin só de plataforma, SEM sessão do BKO: a casca não chama `contexto()` e mostra só o grupo Plataforma, com o avatar do portal. */
-  soPlataforma?: { nome: string };
+  soPlataforma?: { nome: string; fotoDataUrl?: string | null };
   empresaAtiva?: ResumoEmpresaPlataforma | null;
   empresas?: readonly ResumoEmpresaPlataforma[];
 }
@@ -50,6 +50,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
     return (
       <CascaSoPlataforma
         nome={plataforma.soPlataforma.nome}
+        fotoDataUrl={plataforma.soPlataforma.fotoDataUrl}
         filtro={plataforma.filtro}
         empresaAtiva={plataforma.empresaAtiva}
         empresas={plataforma.empresas}
@@ -83,7 +84,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
         {eu.filiais.length > 1 && <a className="so-largo" href="/filial">Trocar filial</a>}
         <span className="espaco" />
         <SinoTopo fuso={eu.empresa.fuso} />
-        <MenuUsuario nome={eu.usuario.nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
+        <MenuUsuario nome={eu.usuario.nome} detalhe={ROTULOS_PERFIL[eu.usuario.perfil]} fotoDataUrl={eu.usuario.foto_data_url ?? null} hrefPerfil="/perfil" hrefSenha="/senha" comDestino sair={sairAction} />
       </header>
       <NavLateral grupos={grupos} modo={plataforma ? 'portal' : 'bko'} trocarFilial={eu.filiais.length > 1} topo={<LogoInicio />} seletorEmpresa={seletorEmpresa} />
       <main id="conteudo" className="conteudo">
@@ -101,12 +102,14 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
 function CascaSoPlataforma({
   children,
   nome,
+  fotoDataUrl,
   filtro,
   empresaAtiva,
   empresas,
 }: {
   children: ReactNode;
   nome: string;
+  fotoDataUrl?: string | null;
   filtro: FiltroPlataforma;
   empresaAtiva?: ResumoEmpresaPlataforma | null;
   empresas?: readonly ResumoEmpresaPlataforma[];
@@ -123,7 +126,7 @@ function CascaSoPlataforma({
           <RelogioTopo inicio={new Date().toISOString()} fuso="America/Manaus" />
         </div>
         <span className="espaco" />
-        <MenuUsuario nome={nome} detalhe="Plataforma" hrefPerfil="/plataforma/perfil" hrefSenha="/plataforma/senha" sair={sairConfigAcao} />
+        <MenuUsuario nome={nome} detalhe="Plataforma" fotoDataUrl={fotoDataUrl ?? null} hrefPerfil="/plataforma/perfil" hrefSenha="/plataforma/senha" sair={sairConfigAcao} />
       </header>
       <NavLateral
         grupos={grupos}

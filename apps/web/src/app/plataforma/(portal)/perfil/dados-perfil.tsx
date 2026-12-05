@@ -1,12 +1,16 @@
-/** Dados do superadmin, só leitura. O e-mail só aparece quando a API o manda. */
-export function DadosPerfil({ nome, email }: { nome: string; email?: string }) {
+import { TelaMeuPerfil } from '@/components/tela-meu-perfil';
+
+/** Dados do operador da Plataforma com suporte à troca/remoção de foto (T-0171). */
+export function DadosPerfil({ nome, email, fotoDataUrl = null }: { nome: string; email?: string; fotoDataUrl?: string | null }) {
   return (
-    <section className="bloco" aria-label="Dados cadastrais">
-      <dl className="dados dados-12">
-        <div className="dado-3"><dt>Nome</dt><dd>{nome}</dd></div>
-        {email !== undefined && <div className="dado-3"><dt>E-mail</dt><dd>{email}</dd></div>}
-        <div className="dado-2"><dt>Perfil</dt><dd>Plataforma</dd></div>
-      </dl>
-    </section>
+    <TelaMeuPerfil
+      modo="plataforma"
+      nome={nome}
+      email={email ?? null}
+      perfil="Plataforma"
+      fotoDataUrl={fotoDataUrl}
+      hrefSenha="/plataforma/senha"
+      hrefInicio="/plataforma"
+    />
   );
 }
