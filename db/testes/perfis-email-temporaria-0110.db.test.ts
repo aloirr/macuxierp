@@ -311,6 +311,8 @@ describe.skipIf(!PG_DISPONIVEL)(
         'expira_em',
         'perfil',
         'permissoes',
+        'segundo_fator_pendente',
+        'totp_ativo',
       ]);
     });
 

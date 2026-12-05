@@ -9,9 +9,17 @@ SET LOCAL lock_timeout = '5s';
 -- ---------------------------------------------------------------------------------------------------------------
 -- 1. Papel macuxierp_config com LOGIN próprio (sem senha na migração; sem BYPASSRLS, sem CREATEROLE, sem GRANT em tabela).
 -- ---------------------------------------------------------------------------------------------------------------
-ALTER ROLE macuxierp_config LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION;
 DO $$
 BEGIN
+  -- Serializa alteração no catálogo global pg_authid quando múltiplos bancos migram em paralelo no mesmo cluster.
+  PERFORM pg_advisory_xact_lock(hashtext('macuxierp.0126.macuxierp_config_login'));
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'macuxierp_config'
+      AND (NOT rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
+  ) THEN
+    ALTER ROLE macuxierp_config LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION;
+  END IF;
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO macuxierp_config', current_database());
 END $$;
 GRANT USAGE ON SCHEMA plataforma TO macuxierp_config;

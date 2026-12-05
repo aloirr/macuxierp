@@ -18,9 +18,9 @@ CREATE TABLE IF NOT EXISTS plataforma.plano (
   ordem integer NOT NULL DEFAULT 0,
   ativo boolean NOT NULL DEFAULT true,
   modalidade text NOT NULL CHECK (modalidade IN ('por_usuario', 'combo_fdv', 'interno')),
-  preco_mensal_centavos integer NOT NULL DEFAULT 0 CHECK (preco_mensal_centavos >= 0),
-  preco_por_vendedor_centavos integer NOT NULL DEFAULT 0 CHECK (preco_por_vendedor_centavos >= 0),
-  minimo_mensal_centavos integer NOT NULL DEFAULT 0 CHECK (minimo_mensal_centavos >= 0),
+  preco_mensal_centavos bigint NOT NULL DEFAULT 0 CHECK (preco_mensal_centavos >= 0),
+  preco_por_vendedor_centavos bigint NOT NULL DEFAULT 0 CHECK (preco_por_vendedor_centavos >= 0),
+  minimo_mensal_centavos bigint NOT NULL DEFAULT 0 CHECK (minimo_mensal_centavos >= 0),
   limite_usuarios integer CHECK (limite_usuarios IS NULL OR limite_usuarios >= 1),
   limite_filiais_emissoras integer CHECK (limite_filiais_emissoras IS NULL OR limite_filiais_emissoras >= 1),
   modulos text[] NOT NULL CHECK ('core' = ANY(modulos)),
@@ -35,11 +35,8 @@ CREATE TABLE IF NOT EXISTS plataforma.plano (
   UNIQUE (codigo, versao),
   CONSTRAINT plano_tenant_referencia CHECK (tenant_id = plataforma.tenant_referencia())
 );
-SELECT controle.preparar_tabela('plataforma.plano');
+SELECT controle.preparar_tabela('plataforma.plano', true);
 DROP POLICY IF EXISTS plano_leitura_catalogo ON plataforma.plano;
-CREATE POLICY plano_leitura_catalogo ON plataforma.plano
-  FOR SELECT TO macuxierp_app, macuxierp_leitura
-  USING (deleted_at IS NULL);
 COMMENT ON TABLE plataforma.plano IS
   'Catálogo comercial de planos do Macuxi ERP (RN-PLA-01, ADR 0022): dado oficial por (codigo, versao), no tenant de referência. Sem limite de NF-e. Somente leitura para o app; escrita só por migração. T-0054.';
 
@@ -534,8 +531,8 @@ CREATE OR REPLACE FUNCTION plataforma.assinatura_ficha_json(p_tenant_id uuid) RE
 DECLARE
   v_lic record;
   v_plano plataforma.plano;
-  v_mensal integer := 0;
-  v_anual integer := 0;
+  v_mensal bigint := 0;
+  v_anual bigint := 0;
   v_elem jsonb;
   v_qtd integer;
 BEGIN
@@ -550,17 +547,17 @@ BEGIN
     v_anual := 0;
   ELSE
     IF v_plano.modalidade = 'combo_fdv' THEN
-      v_mensal := greatest(v_plano.minimo_mensal_centavos, coalesce(v_lic.vendedores_fdv, 0) * v_plano.preco_por_vendedor_centavos);
+      v_mensal := greatest(v_plano.minimo_mensal_centavos, coalesce(v_lic.vendedores_fdv, 0)::bigint * v_plano.preco_por_vendedor_centavos);
     ELSE
       v_mensal := v_plano.preco_mensal_centavos;
     END IF;
     FOR v_elem IN SELECT x.value FROM jsonb_array_elements(v_plano.adicionais) x LOOP
       v_qtd := plataforma.adicional_qtd(v_lic.adicionais, v_elem ->> 'codigo');
       IF v_qtd > 0 THEN
-        v_mensal := v_mensal + v_qtd * coalesce((v_elem ->> 'preco_unitario_centavos')::integer, 0);
+        v_mensal := v_mensal + v_qtd::bigint * coalesce((v_elem ->> 'preco_unitario_centavos')::bigint, 0);
       END IF;
     END LOOP;
-    v_anual := (12 - v_plano.meses_gratis_anual) * v_mensal;
+    v_anual := (12 - v_plano.meses_gratis_anual)::bigint * v_mensal;
   END IF;
 
   RETURN jsonb_build_object(

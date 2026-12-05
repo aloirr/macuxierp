@@ -30,7 +30,27 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — plataforma (T-0003, lote 1)
     banco = criarBancoDeTeste();
     migrar(banco.conexao, { oficiais: false });
     permitirSetRole(banco.conexao);
-    executar(banco.conexao, fixturePlataforma(A) + fixturePlataforma(B));
+    executar(
+      banco.conexao,
+      fixturePlataforma(A) +
+        fixturePlataforma(B) +
+        `
+DO $$
+DECLARE
+  v_plano_id uuid;
+  v_tid uuid;
+  v_ass_id uuid;
+BEGIN
+  SELECT id INTO v_plano_id FROM plataforma.plano WHERE codigo = 'essencial' AND deleted_at IS NULL ORDER BY versao DESC LIMIT 1;
+  FOREACH v_tid IN ARRAY ARRAY['${A.id}'::uuid, '${B.id}'::uuid] LOOP
+    v_ass_id := gen_random_uuid();
+    INSERT INTO plataforma.assinatura (id, tenant_id, plano_id, ciclo, paga)
+    VALUES (v_ass_id, v_tid, v_plano_id, 'mensal', true);
+    INSERT INTO plataforma.assinatura_historico (tenant_id, assinatura_id, evento, plano_novo_id, ciclo_novo)
+    VALUES (v_tid, v_ass_id, 'criar', v_plano_id, 'mensal');
+  END LOOP;
+END $$;`,
+    );
   });
 
   afterAll(() => banco?.remover());
