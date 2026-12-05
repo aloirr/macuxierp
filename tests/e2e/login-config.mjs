@@ -115,7 +115,7 @@ try {
     const bloco = portal.getByRole('region', { name: 'Dados cadastrais' });
     const valorDe = async (rotulo) => (await bloco.locator('dl > div', { has: portal.locator('dt', { hasText: new RegExp(`^${rotulo}$`, 'i') }) }).locator('dd').innerText()).trim();
     exigir((await bloco.locator('h2').innerText()).trim() !== '', 'o nome do superadmin está vazio em Meu perfil');
-    exigir((await valorDe('E-mail de acesso')) === sa.email, 'o e-mail do superadmin não aparece em Meu perfil');
+    exigir((await bloco.locator('.perfil-subtitulo').innerText()).trim() === sa.email, 'o e-mail do superadmin não aparece em Meu perfil');
     exigir((await valorDe('Perfil de acesso')) === 'Plataforma', 'o perfil não é "Plataforma"');
     await print(portal, '04-config-meu-perfil.png');
   });

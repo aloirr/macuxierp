@@ -41,8 +41,8 @@ mkdirSync(SAIDA, { recursive: true });
 
 /** Regra 3 de docs/marca/botao-acoes.md: texto do item de perigo em `erroTexto` #A8261B. */
 const COR_PERIGO = 'rgb(168, 38, 27)';
-/** Verbos de perigo da regra (Zerar, Desativar, Excluir, Cancelar "e afins"): item com esse começo tem de vir marcado. */
-const VERBO_PERIGO = /^(Zerar|Desativar|Excluir|Cancelar|Inutilizar|Apagar|Remover|Revogar|Bloquear)\b/;
+/** Verbos de perigo da regra (Zerar, Desativar, Inativar, Excluir, Cancelar "e afins"): item com esse começo tem de vir marcado. */
+const VERBO_PERIGO = /^(Zerar|Desativar|Inativar|Excluir|Cancelar|Inutilizar|Apagar|Remover|Revogar|Bloquear)\b/;
 
 /**
  * Caminho de um pacote do pnpm sem NODE_PATH: o hoist de `node_modules/.pnpm/node_modules`, senão a pasta
