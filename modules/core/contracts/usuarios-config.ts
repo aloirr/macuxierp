@@ -46,11 +46,11 @@ export const MENSAGEM_FILIAL_FORA_DA_EMPRESA = 'Escolha só filiais desta empres
 /** RN-CORE-17: e-mail de usuário não excluído (ativo, bloqueado ou inativo) do mesmo tenant. */
 export const MENSAGEM_EMAIL_EM_USO_NA_EMPRESA = 'Já existe usuário com este e-mail';
 
-/** Linha da tabela Usuários da Config. `email_mascarado`: 2 primeiros caracteres + '****@' + domínio. */
+/** Linha da tabela Usuários da Config. `email_mascarado`: 2 primeiros caracteres + '****@' + domínio, ou `null` para usuário sem acesso ao sistema (RN-CORE-46). */
 export const UsuarioConfig = z.object({
   id: Uuid,
   nome: z.string(),
-  email_mascarado: z.string(),
+  email_mascarado: z.string().nullable(),
   perfil: PerfilUsuario,
   filial_ids: z.array(Uuid),
   situacao: SituacaoUsuario,
