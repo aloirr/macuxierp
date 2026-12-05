@@ -99,9 +99,15 @@ try {
     const textoModal = await novaDlg.innerText();
     exigir(!/\bSentido\b/i.test(textoModal), 'campo Sentido apareceu no modal Nova integração');
     exigir(!/Macuxi FDV/.test(textoModal), 'menção a Macuxi FDV apareceu no modal Nova integração');
+    exigir(
+      !/BI somente leitura|Força de vendas \/ App externo|Banco do cliente \/ Simulador|Conector \/ ERP local|ERP Nuvem|Marcar tudo/i.test(textoModal),
+      `preset/sugestão não autorizada apareceu no modal Nova integração: ${textoModal}`,
+    );
+    exigir((await novaDlg.locator('.atalhos-selecao').count()) === 0, 'barra de atalhos/presets ainda aparece no modal Nova integração');
 
     await novaDlg.getByLabel(/Nome do software/).fill(NOME_SOFTWARE);
     await novaDlg.getByLabel(/Código identificador/).fill(CONECTOR_REST);
+    await novaDlg.getByLabel('Ler em /v1/produtos', { exact: true }).check();
     await novaDlg.getByRole('button', { name: 'Gerar chave', exact: true }).click();
 
     const chaveDlg = portal.getByRole('dialog', { name: /Chave gerada/ });
@@ -124,6 +130,12 @@ try {
     await portal.getByRole('menuitem', { name: 'Endpoints', exact: true }).click();
     const epDlg = portal.getByRole('dialog', { name: `Recursos e permissões · ${NOME_SOFTWARE}` });
     await epDlg.waitFor();
+    const textoEp = await epDlg.innerText();
+    exigir(
+      !/BI somente leitura|Força de vendas \/ App externo|Banco do cliente \/ Simulador|Conector \/ ERP local|ERP Nuvem|Marcar tudo/i.test(textoEp),
+      `preset/sugestão não autorizada apareceu no modal Endpoints: ${textoEp}`,
+    );
+    exigir((await epDlg.locator('.atalhos-selecao').count()) === 0, 'barra de atalhos/presets ainda aparece no modal Endpoints');
     exigir((await epDlg.getByRole('link', { name: 'Baixar Guia da API (PDF)', exact: true }).count()) === 1, 'link Baixar Guia da API (PDF) ausente no modal Endpoints');
     exigir((await epDlg.getByRole('link', { name: 'OpenAPI', exact: true }).count()) === 0, 'link OpenAPI ainda aparece no modal Endpoints');
     await epDlg.locator('[data-rodape-dialogo]').getByRole('button', { name: 'Fechar', exact: true }).click();
