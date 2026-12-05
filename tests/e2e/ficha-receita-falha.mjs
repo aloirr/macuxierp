@@ -38,13 +38,13 @@ for (const { nome: larg, viewport } of LARGURAS_PRINT) {
     await entrar(p, BASE, dados.superadmin);
     await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL));
   });
-  const titulo = p.getByRole('heading', { name: 'Ficha da Receita' });
-  const ficha = () => p.locator('section, div').filter({ has: titulo }).last();
+  const titulo = p.getByRole('heading', { name: 'Identificação' });
+  const ficha = () => p.locator('section[aria-labelledby="h-ficha"]');
   const atualizar = async (caso) => {
     await p.goto(`${BASE}${PORTAL}/empresas/${dados.empresas[caso]}`);
     await titulo.waitFor();
     const antes = await ficha().innerText();
-    await p.getByRole('button', { name: 'Atualizar', exact: true }).click();
+    await p.getByRole('button', { name: 'Atualizar pela Receita', exact: true }).click();
     const aviso = p.locator('[role="alert"], [role="status"]').filter({ hasText: /Receita|Ficha|Consulta/ }).first();
     await aviso.waitFor();
     await aviso.scrollIntoViewIfNeeded();
