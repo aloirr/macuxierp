@@ -41,7 +41,7 @@ export default async function CascaPlataforma({ children }: { children: ReactNod
   // Sem sessão do BKO (superadmin só de plataforma, login único com destino `config`): não há segunda pessoa a conferir; casca só-Plataforma, token do portal segue exigido.
   if (!(await temSessaoBko())) {
     return (
-      <Casca plataforma={{ filtro: { permissoes: eu.permissoes, perfil: eu.superadmin.perfil, matriz: eu.matriz }, soPlataforma: { nome: eu.superadmin.nome }, empresaAtiva: eu.empresa_ativa, empresas: eu.empresas }}>
+      <Casca plataforma={{ filtro: { permissoes: eu.permissoes, perfil: eu.superadmin.perfil, matriz: eu.matriz }, soPlataforma: { nome: eu.superadmin.nome, fotoDataUrl: eu.superadmin.foto_data_url ?? null }, empresaAtiva: eu.empresa_ativa, empresas: eu.empresas }}>
         {children}
         <AvisoSessao app="config" />
       </Casca>

@@ -19,15 +19,16 @@ const html = (perfil: Perfil, configs: Record<string, ConfiguracaoFilialResposta
 const css = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
 
 describe('página da bandeira por filial (T-0088)', () => {
-  it('administrador: um cartão por filial, com selos de situação e ambiente e o botão certo em cada uma', () => {
+  it('administrador: um cartão por filial, com selos de situação e ambiente e o menu Ações ▾ em cada uma (T-0173)', () => {
     const h = html('administrador');
     expect(h.match(/class="cartao-bandeira"/g)).toHaveLength(2);
     expect(h).toContain('Matriz Manaus');
     expect(h).toContain('Filial Parintins');
     expect(h).toContain('Desligada');
     expect(h).toContain('Ligada');
-    expect(h).toMatch(/<button[^>]*>Ligar<\/button>/);
-    expect(h).toMatch(/<button[^>]*>Desligar<\/button>/);
+    expect(h.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    expect(h).toContain('aria-label="Ações de Matriz Manaus"');
+    expect(h).toContain('aria-label="Ações de Filial Parintins"');
   });
   it('gerente, faturista, fiscal e leitura veem a situação sem nenhum botão', () => {
     for (const p of ['gerente', 'faturista', 'fiscal', 'leitura'] as const) {

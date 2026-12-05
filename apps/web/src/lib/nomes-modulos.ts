@@ -10,5 +10,5 @@ export const NOMES_MODULOS: Record<ModuloId, string> = {
   pedido: 'Pedidos',
   faturamento: 'Faturamento',
   fiscal: 'Fiscal',
-  'integracao-fdv': 'Integração FDV',
+  'integracao-fdv': 'Integração',
 };

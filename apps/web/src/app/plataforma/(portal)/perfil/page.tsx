@@ -15,7 +15,7 @@ export default async function PerfilPlataforma() {
   return (
     <>
       <h1>Meu perfil</h1>
-      <DadosPerfil nome={eu.superadmin.nome} email={eu.superadmin.email} />
+      <DadosPerfil nome={eu.superadmin.nome} email={eu.superadmin.email} fotoDataUrl={eu.superadmin.foto_data_url ?? null} />
     </>
   );
 }

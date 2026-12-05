@@ -55,7 +55,7 @@ describe('a Plataforma usa a casca e o avatar do BKO', () => {
   });
   it('com sessão do BKO a prop plataforma não tem nome (avatar do BKO); só o modo só-Plataforma leva o nome do portal', () => {
     const casca = readFileSync(join(__dirname, 'casca.tsx'), 'utf8');
-    expect(casca).toMatch(/filtro: FiltroPlataforma;[^}]*soPlataforma\?: \{ nome: string \};/);
+    expect(casca).toMatch(/filtro: FiltroPlataforma;[^}]*soPlataforma\?: \{ nome: string; fotoDataUrl\?: string \| null \};/);
     expect(casca).not.toMatch(/portal\.nome/);
   });
   it('modo só-Plataforma (sem sessão do BKO): não chama contexto(), só o grupo Plataforma e o avatar do portal', async () => {

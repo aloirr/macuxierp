@@ -54,7 +54,7 @@ describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
     expect(h).not.toContain('cadastro(s)');
     expect(h).not.toContain('Bloqueia');
     expect(h).toMatch(/<p class="faixa-aviso" role="status"/);
-    expect(h).toContain('2 cadastros não chegaram ao FDV. Veja o motivo na tabela.');
+    expect(h).toContain('2 cadastros falharam na sincronização. Veja o motivo na tabela.');
   });
   it('não mostra conector, ambiente nem o começo da chave; sinal em frase inteira; plural do alerta', () => {
     const h = html();
@@ -63,7 +63,7 @@ describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
     expect(h).not.toContain('<dt>Chave</dt>'); // a frase "O FDV recusou a chave do conector." é só o motivo da falha
     expect(h).toMatch(/data-testid="sinal">Último sinal do conector em 22\/11\/2026,? 10:05\.<\/p>/); // frase inteira, sem rótulo (125 B)
     expect(h).not.toContain('Conexão com o FDV:');
-    expect(textoAlertaFalha(1)).toBe('1 cadastro não chegou ao FDV. Veja o motivo na tabela.');
+    expect(textoAlertaFalha(1)).toBe('1 cadastro falhou na sincronização. Veja o motivo na tabela.');
   });
   it('sem credencial: uma frase só (selo), sem a tabela de "Desligado — —" (RD-2394)', () => {
     const vazio = StatusIntegracaoFdvTenant.parse({ conector_id: null, ambiente: null, chave_prefixo: null, ultimo_sinal: null, cadastros: cadastros.map((c) => ({ ...c, ligada: false, falha: null })) });
@@ -99,7 +99,7 @@ describe('BKO: perfil e licença', () => {
   });
   it('com acesso: renderiza o status', async () => {
     const { TelaIntegracaoFdv } = await import('@/app/(shell)/[modulo]/[...pagina]/tela-integracao-fdv');
-    expect(renderToStaticMarkup(await TelaIntegracaoFdv({ acesso: 't', fuso: 'America/Manaus', perfil: 'administrador' }))).toContain('Cadastros enviados ao Macuxi FDV');
+    expect(renderToStaticMarkup(await TelaIntegracaoFdv({ acesso: 't', fuso: 'America/Manaus', perfil: 'administrador' }))).toContain('Cadastros sincronizados via integração');
   });
 });
 

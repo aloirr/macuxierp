@@ -16,7 +16,7 @@ export function VistaIntegracaoFdv({ vista, podeVerLog = false, fuso = 'America/
       </p>
       {vista.comFalha > 0 && <p className="faixa-aviso" role="status" data-testid="alerta-falha">{textoAlertaFalha(vista.comFalha)}</p>}
       <section className="secao-espacada" aria-labelledby="h-ent">
-        <h2 id="h-ent">Cadastros enviados ao Macuxi FDV</h2>
+        <h2 id="h-ent">Cadastros sincronizados via integração</h2>
         {/* Cartão como nas listas: no celular a coluna Cadastro fica fixa (a regra única do globals.css). */}
         <div className="cartao-tabela">
           <div className="tabela-rolavel com-sinal-rolagem tabela-fdv tabela-fdv-bko cabeca-acoes-so-leitor">

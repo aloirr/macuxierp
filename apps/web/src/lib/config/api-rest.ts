@@ -36,8 +36,8 @@ import {
 export const URL_BASE_API_REST = 'https://erp.macuxifdv.com.br/v1' as const;
 export const CAMINHO_OPENAPI_API_REST = '/v1/openapi.json' as const;
 
-export const PLACEHOLDER_NOME_SOFTWARE = 'Ex.: Macuxi FDV, WinThor, Simulador' as const;
-export const PLACEHOLDER_CODIGO_CONECTOR = 'Ex.: macuxi-fdv-prod' as const;
+export const PLACEHOLDER_NOME_SOFTWARE = 'Ex.: WinThor, Totvs, Simulador, FDV externo' as const;
+export const PLACEHOLDER_CODIGO_CONECTOR = 'Ex.: sistema-cliente-prod' as const;
 
 export const ROTULO_ACAO_ESCOPO: Readonly<Record<AcaoEscopoRest, string>> = Object.freeze({
   ler: 'Ler',
@@ -148,9 +148,15 @@ const PRESETS_MATRIZ_OFICIAIS: readonly PresetEscoposRestId[] = [
   'bi_somente_leitura',
 ];
 
+const ROTULO_PRESET_MATRIZ: Readonly<Record<PresetEscoposRestId, string>> = Object.freeze({
+  macuxi_fdv: 'Força de vendas / App externo',
+  erp_legado_simulador: 'Banco do cliente / Simulador',
+  bi_somente_leitura: 'BI somente leitura',
+});
+
 /** Atalhos de seleção no topo da matriz de escopos (sem campo "Sentido"). */
 export const OPCOES_PRESET_MATRIZ: readonly OpcaoPresetMatriz[] = Object.freeze([
-  ...PRESETS_MATRIZ_OFICIAIS.map((id) => ({ id, rotulo: PRESETS_ESCOPOS_REST[id].rotulo })),
+  ...PRESETS_MATRIZ_OFICIAIS.map((id) => ({ id, rotulo: ROTULO_PRESET_MATRIZ[id] })),
   { id: 'tudo', rotulo: 'Marcar tudo' },
   { id: 'limpar', rotulo: 'Limpar' },
 ]);

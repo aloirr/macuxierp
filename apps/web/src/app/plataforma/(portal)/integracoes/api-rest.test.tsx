@@ -156,7 +156,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     );
     expect(h).not.toMatch(/\bSentido\b/i);
     expect(h).toContain('Nome do software *');
-    expect(h).toContain('Ex.: Macuxi FDV, WinThor, Simulador');
+    expect(h).toContain('Ex.: WinThor, Totvs, Simulador, FDV externo');
     expect(h).toContain('Código identificador *');
     expect(h).toContain('Recursos e permissões (14 recursos)');
     expect(h).toContain('BI somente leitura');
@@ -277,7 +277,8 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Fila de falhas (DLQ)');
     expect(h).toContain('faturamento.nota.autorizada@v1');
     expect(h).toContain('HTTP_502');
-    expect(h).toContain('>Reprocessar</button>');
+    expect(h).toContain('aria-haspopup="menu"');
+    expect(h).not.toContain('>Reprocessar</button>');
 
     const hCarregando = renderToStaticMarkup(
       <ModalWebhooksDlq

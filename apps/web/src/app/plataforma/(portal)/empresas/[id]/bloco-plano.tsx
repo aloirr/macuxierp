@@ -24,7 +24,7 @@ interface Props {
 const ROTULO_ADICIONAL: Readonly<Record<string, string>> = {
   usuario_extra: 'Usuário adicional',
   filial_extra: 'Filial emissora adicional',
-  integracao_fdv: 'Integração Macuxi FDV',
+  integracao_fdv: 'Integração (API REST)',
 };
 
 export function formatarReais(centavos: number): string {
@@ -236,7 +236,7 @@ export function BlocoPlano({ empresaId, assinatura, planos, editavel = true }: P
 
             {planoEscolhido.modalidade === 'combo_fdv' && (
               <label className="campo campo-curto">
-                <span>Vendedores ativos no FDV</span>
+                <span>Usuários móveis / força de vendas</span>
                 <input
                   type="number"
                   min={0}

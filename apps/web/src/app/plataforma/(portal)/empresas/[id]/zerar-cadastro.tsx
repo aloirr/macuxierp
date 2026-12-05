@@ -17,7 +17,7 @@ import { usePreviaZerar } from './previa-zerar';
 export function fraseDoZerar(rotulo: string, previa: Pick<ZeragemPlataformaResposta, 'efetivos'> | null): string {
   const nomes = previa && previa.efetivos.length > 0 ? previa.efetivos.map((c) => ROTULO_ZERAR[c].toLowerCase()) : [rotulo.toLowerCase()];
   const texto = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}` : (nomes[0] ?? rotulo.toLowerCase());
-  return `Apaga ${texto} no ERP e inativa no Macuxi FDV.`;
+  return `Apaga ${texto} no ERP e inativa nas integrações conectadas.`;
 }
 
 /** A única linha de exceção: o bloqueio (lote em andamento) ou o que fica ("Mantidos: 5. Produtos: 3 em pedidos."); nada, sem exceção. */

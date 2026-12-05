@@ -91,7 +91,7 @@ const PERFIS: PerfilAcessoItem[] = [
 ];
 
 describe('P2-3: Acesso › Perfis de acesso (RN-CORE-60, prints 04..06 e 08)', () => {
-  it('renderiza tabela com busca, filtro Situação: Ativos, coluna Usuários alinhada à direita, selo só na exceção, Editar + Ações e rodapé único + Novo', () => {
+  it('renderiza tabela com busca, filtro Situação: Ativos, coluna Usuários alinhada à direita, selo só na exceção, Ações ▾ e rodapé único + Novo', () => {
     const html = renderToStaticMarkup(<ListaPerfisAcesso perfis={PERFIS} podeGerir />);
     expect(html).toContain('placeholder="Buscar perfil..."');
     expect(html).toContain('Situação: Ativos');
@@ -102,7 +102,8 @@ describe('P2-3: Acesso › Perfis de acesso (RN-CORE-60, prints 04..06 e 08)', (
     expect(html).not.toContain('Conferente Jr'); // inativo fica oculto quando filtro é Ativos
     expect(html).toContain('Padrão');
     expect(html).toContain('Personalizado');
-    expect(html).toContain('>Editar</button>');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).not.toContain('>Editar</button>');
     expect(html).toContain('+ Novo');
     // Coluna Usuários com tipo: 'numero' alinha cabeçalho e célula à direita
     expect(html).toMatch(/<th[^>]*text-align:right[^>]*>Usuários<\/th>/);
@@ -111,10 +112,10 @@ describe('P2-3: Acesso › Perfis de acesso (RN-CORE-60, prints 04..06 e 08)', (
     expect(html).not.toMatch(/class="selo[^"]*">Ativo</);
   });
 
-  it('em modo somente leitura não exibe Editar, Ações nem + Novo', () => {
+  it('em modo somente leitura não exibe Ações nem + Novo', () => {
     const html = renderToStaticMarkup(<ListaPerfisAcesso perfis={PERFIS} podeGerir={false} />);
     expect(html).toContain('Administrador');
-    expect(html).not.toContain('>Editar</button>');
+    expect(html).not.toContain('aria-haspopup="menu"');
     expect(html).not.toContain('+ Novo');
   });
 

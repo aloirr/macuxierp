@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ESCOPOS_API_REST_VALIDOS, EVENTOS_WEBHOOK_ASSINAVEIS, PRESETS_ESCOPOS_REST } from '@macuxierp/platform-sdk/api-v1';
+import { ESCOPOS_API_REST_VALIDOS, EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
 import {
   CAMINHO_OPENAPI_API_REST,
   EVENTOS_WEBHOOK_DESTAQUE,
@@ -113,11 +113,11 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
     }
   });
 
-  it('presets derivam rótulos oficiais de PRESETS_ESCOPOS_REST (UX-4) e nunca geram escopos proibidos', () => {
+  it('presets usam rótulos agnósticos sem Macuxi FDV (T-0170) e nunca geram escopos proibidos', () => {
     expect(OPCOES_PRESET_MATRIZ.slice(0, 3)).toEqual([
-      { id: 'macuxi_fdv', rotulo: PRESETS_ESCOPOS_REST.macuxi_fdv.rotulo },
-      { id: 'erp_legado_simulador', rotulo: PRESETS_ESCOPOS_REST.erp_legado_simulador.rotulo },
-      { id: 'bi_somente_leitura', rotulo: PRESETS_ESCOPOS_REST.bi_somente_leitura.rotulo },
+      { id: 'macuxi_fdv', rotulo: 'Força de vendas / App externo' },
+      { id: 'erp_legado_simulador', rotulo: 'Banco do cliente / Simulador' },
+      { id: 'bi_somente_leitura', rotulo: 'BI somente leitura' },
     ]);
 
     const tudo = aplicarPresetEscopos('tudo');
@@ -142,7 +142,7 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
   });
 
   it('valida Nome do software obrigatório, Código e escopos na criação e edição (sem campo Sentido)', () => {
-    expect(PLACEHOLDER_NOME_SOFTWARE).toContain('Macuxi FDV');
+    expect(PLACEHOLDER_NOME_SOFTWARE).not.toContain('Macuxi FDV');
     expect(PLACEHOLDER_NOME_SOFTWARE).toContain('WinThor');
     expect(PLACEHOLDER_NOME_SOFTWARE).toContain('Simulador');
 
