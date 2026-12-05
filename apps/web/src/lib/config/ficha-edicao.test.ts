@@ -1,6 +1,10 @@
 import { FichaReceitaPlanaMascarada } from '@macuxierp/core/contracts';
 import { describe, expect, it } from 'vitest';
-import { CAMPOS_FICHA, GRUPOS_FICHA, ROTULO_CAMPO, camposMudados, dataDoForm, dataNaTela, entradaDoForm, formComPrevia, formDaFicha, nomesDosCampos, textoPrevia, textoSalvo, validarFicha } from './ficha-edicao';
+import {
+  CAMPOS_FICHA, GRUPOS_FICHA, OPCOES_PORTE, ROTULO_CAMPO, camposMudados, dataDoForm, dataNaTela,
+  entradaDoForm, formComPrevia, formDaFicha, nomesDosCampos, normalizarPorteEmpresa, porteVeioDaReceita,
+  textoPrevia, textoSalvo, validarFicha,
+} from './ficha-edicao';
 
 /** RN-CORE-16 (v0.3.24): formulário da Ficha da Receita editável. Dados fictícios. */
 const ficha = FichaReceitaPlanaMascarada.parse({
@@ -10,27 +14,45 @@ const ficha = FichaReceitaPlanaMascarada.parse({
 });
 
 describe('formulário da ficha (RN-CORE-16)', () => {
-  it('todo campo editável está em um cartão, uma vez só, com rótulo', () => {
+  it('todo campo editável está em um cartão, uma vez só, com rótulo; porte e regime ficam em Identificação (sem duplicação em Na Receita)', () => {
     const nos = GRUPOS_FICHA.flatMap((g) => g.campos.map((c) => c.campo));
     expect([...nos].sort()).toEqual([...CAMPOS_FICHA].sort());
     expect(new Set(nos).size).toBe(nos.length);
     for (const c of CAMPOS_FICHA) expect(ROTULO_CAMPO[c]).toBeTruthy();
+    const id = GRUPOS_FICHA.find((g) => g.id === 'identificacao')!.campos.map((c) => c.campo);
+    const sit = GRUPOS_FICHA.find((g) => g.id === 'situacao')!.campos.map((c) => c.campo);
+    expect(id).toEqual(['razao_social', 'nome_fantasia', 'ie', 'porte', 'regime_receita']);
+    expect(sit).toEqual(['situacao_cadastral', 'situacao_cadastral_data', 'data_abertura', 'natureza_juridica']);
   });
-  it('da ficha salva: valores nos campos, contatos vazios (o salvo só existe mascarado)', () => {
+  it('da ficha salva: valores nos campos, porte normalizado para MEI/ME/EPP/DEMAIS e contatos vazios', () => {
     const f = formDaFicha(ficha, 'Outra');
-    expect(f).toMatchObject({ razao_social: 'Comércio Fictício Ltda', cep: '69000000', cnae_secundarios: '4712-1/00', email: '', telefone: '' });
+    expect(f).toMatchObject({ razao_social: 'Comércio Fictício Ltda', cep: '69000000', porte: 'DEMAIS', cnae_secundarios: '4712-1/00', email: '', telefone: '' });
+    expect(formDaFicha({ ...ficha, porte: 'MICRO EMPRESA', regime_receita: 'mei' }, null).porte).toBe('MEI');
+    expect(formDaFicha({ ...ficha, porte: null, regime_receita: 'simples' }, null).porte).toBe('');
     expect(formDaFicha(null, 'Razão da Empresa').razao_social).toBe('Razão da Empresa');
+    expect(OPCOES_PORTE.map((o) => o.valor)).toEqual(['', 'MEI', 'ME', 'EPP', 'DEMAIS']);
+    expect(normalizarPorteEmpresa('EMPRESA DE PEQUENO PORTE', 'simples')).toBe('EPP');
   });
-  it('"Atualizar pela Receita" só preenche: a prévia troca os dados da Receita e mantém a IE e o contato digitados', () => {
-    const atual = { ...formDaFicha(ficha, null), ie: 'ISENTO', email: 'novo@exemplo.invalid' };
-    const novo = formComPrevia(atual, { ...ficha, ie: null, logradouro: 'Rua B', razao_social: null });
-    expect(novo).toMatchObject({ logradouro: 'Rua B', ie: 'ISENTO', email: 'novo@exemplo.invalid', razao_social: 'Comércio Fictício Ltda' });
+  it('porteVeioDaReceita: só marca "Veio da Receita" quando a Receita trouxe o valor normalizado e ele coincide com o atual', () => {
+    expect(porteVeioDaReceita(ficha, 'DEMAIS')).toBe(true);
+    expect(porteVeioDaReceita(ficha, 'EPP')).toBe(false);
+    expect(porteVeioDaReceita({ ...ficha, porte: null, regime_receita: 'simples' }, 'ME')).toBe(false);
+    expect(porteVeioDaReceita({ ...ficha, porte: null, regime_receita: 'mei' }, 'MEI')).toBe(true);
+    expect(porteVeioDaReceita({ ...ficha, receita_consultada_em: null }, 'DEMAIS', false)).toBe(false);
+    expect(porteVeioDaReceita({ ...ficha, receita_consultada_em: null }, 'DEMAIS', true)).toBe(true);
+  });
+  it('"Atualizar pela Receita" só preenche: a prévia troca os dados da Receita e mantém IE, contato e porte manual quando a prévia não traz porte', () => {
+    const atual = { ...formDaFicha(ficha, null), ie: 'ISENTO', porte: 'EPP', email: 'novo@exemplo.invalid' };
+    const novo = formComPrevia(atual, { ...ficha, ie: null, porte: null, logradouro: 'Rua B', razao_social: null });
+    expect(novo).toMatchObject({ logradouro: 'Rua B', ie: 'ISENTO', porte: 'EPP', email: 'novo@exemplo.invalid', razao_social: 'Comércio Fictício Ltda' });
     expect(camposMudados(atual, novo)).toEqual(['logradouro']);
+    const comPorteDaReceita = formComPrevia(atual, { ...ficha, porte: 'Micro Empresa', regime_receita: 'simples' });
+    expect(comPorteDaReceita.porte).toBe('ME');
   });
   it('entrada do Salvar: sem máscara, vazio vira nulo, UF e IE em maiúsculas, CNAE sem repetição, contato vazio fica de fora', () => {
-    const f = { ...formDaFicha(ficha, null), cep: '69000-001', uf: 'am', ie: 'isento', complemento: '  ', cnae_principal: '4711-3/02', cnae_secundarios: '4712-1/00\n4712100, 4781400', telefone: '' };
+    const f = { ...formDaFicha(ficha, null), cep: '69000-001', uf: 'am', ie: 'isento', porte: 'EPP', complemento: '  ', cnae_principal: '4711-3/02', cnae_secundarios: '4712-1/00\n4712100, 4781400', telefone: '' };
     const e = entradaDoForm(f, 'manual');
-    expect(e).toMatchObject({ cep: '69000001', uf: 'AM', ie: 'ISENTO', complemento: null, cnae_principal: '4711302', cnae_secundarios: ['4712100', '4781400'], origem: 'manual' });
+    expect(e).toMatchObject({ cep: '69000001', uf: 'AM', ie: 'ISENTO', porte: 'EPP', complemento: null, cnae_principal: '4711302', cnae_secundarios: ['4712100', '4781400'], origem: 'manual' });
     expect(e).not.toHaveProperty('email');
     expect(e).not.toHaveProperty('telefone');
     expect(e).not.toHaveProperty('consultado_em');

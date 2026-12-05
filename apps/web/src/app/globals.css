@@ -976,4 +976,12 @@ thead th { white-space: nowrap; }
 .campo .retorno-cep { display: block; font-weight: var(--mx-peso-normal); font-size: var(--mx-tamanho-micro); margin: 4px 0 0; }
 .campo .retorno-cep--ok { color: var(--mx-cor-ativo-texto); }
 .campo .retorno-cep--erro { color: var(--mx-cor-erro-texto); }
-
+/* Inscrição estadual encurtada + checkbox Isento na mesma linha (Superadmin e BKO, 390px a 1920px). */
+.campo > .rotulo-campo-ie { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.campo-ie-linha { display: flex; gap: 8px; align-items: stretch; }
+.campo-ie-linha > input { flex: 1 1 0; min-width: 0; }
+.formulario--alinhar-base > .campo > .campo-ie-linha { margin-top: auto; }
+.checkbox-isento { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: var(--mx-medida-altura-campo); padding: 0 10px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-perola); color: var(--mx-cor-grafite); font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); white-space: nowrap; cursor: pointer; user-select: none; margin: 0; }
+.campo .checkbox-isento > input.mx-checkbox, .ficha-editavel .campo .checkbox-isento > input.mx-checkbox { width: 16px; height: 16px; padding: 0; margin: 0; flex: 0 0 auto; cursor: pointer; }
+.checkbox-isento:has(> input:checked) { border-color: var(--mx-cor-azul-noite); background: var(--mx-cor-nevoa); color: var(--mx-cor-azul-noite); }
+.checkbox-isento:has(> input:disabled) { opacity: 0.6; cursor: not-allowed; }

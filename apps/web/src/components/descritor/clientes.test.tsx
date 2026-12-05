@@ -39,19 +39,23 @@ describe('Clientes no renderizador genérico', () => {
     expect((h.match(/class="barra-acoes"/g) ?? []).length).toBe(1);
   });
 
-  it('formulário de edição: valores do cliente, sem os campos de endereço, e o botão "Salvar alterações"', () => {
-    const { valores, original } = EDITAR_CLIENTE.edicao!.abrir(cliente(0));
+  it('formulário de edição: valores do cliente, porte PJ, checkbox Isento, sem os campos de endereço, e o botão "Salvar alterações"', () => {
+    const { valores, original } = EDITAR_CLIENTE.edicao!.abrir(cliente(0, { porte: 'EPP', ind_ie_dest: '2', ie: 'ISENTO' }));
     const h = renderToStaticMarkup(<FormularioGenerico rota={ROTA_CLIENTE} opcoes={{ filial_id: [{ valor: F, rotulo: 'Matriz' }] }} produtos={[]} perfil="gerente" campos={EDITAR_CLIENTE.camposDoPerfil!('gerente')} aberto={{ valores, original, id: 'x' }} />);
     expect(h).toContain('value="Bar do Zé Ltda"');
     expect(h).toContain('value="11.222.333/0001-81"');
+    expect(h).toContain('Tipo de empresa (Porte)');
+    expect(h).toMatch(/<option value="EPP" selected="">EPP — Empresa de Pequeno Porte<\/option>/);
+    expect(h).toMatch(/id="campo-ie-isento"[^>]*checked=""/);
     expect(h).toContain('Salvar alterações');
     expect(h).not.toContain('campo-end_cep');
   });
 
   it('só leitura (T-0129): perfil sem a ação editar vê os dados como texto, sem campo, sem Salvar e só com Voltar', () => {
-    const { valores, original } = EDITAR_CLIENTE.edicao!.abrir(cliente(0));
+    const { valores, original } = EDITAR_CLIENTE.edicao!.abrir(cliente(0, { porte: 'MEI' }));
     const h = renderToStaticMarkup(<FormularioGenerico rota={ROTA_CLIENTE} opcoes={{ filial_id: [{ valor: F, rotulo: 'Matriz' }] }} produtos={[]} perfil="leitura" campos={EDITAR_CLIENTE.camposDoPerfil!('leitura')} aberto={{ valores, original, id: 'x' }} somenteLeitura />);
     expect(h).toContain('Bar do Zé Ltda');
+    expect(h).toContain('MEI — Microempreendedor Individual');
     expect(h).toContain('Matriz');
     expect(h).not.toMatch(/<(input|select|textarea)\b/);
     expect(h).not.toContain('Salvar alterações');

@@ -27,6 +27,12 @@ import {
   textoSucessoCep,
   type MapaCamposEndereco,
 } from '@/lib/cep';
+import {
+  alternarIsentoNoFormulario,
+  ehIeIsento,
+  ieEstaIsenta,
+  trocarIndIeDestNoFormulario,
+} from '@/lib/ie-isento';
 
 /** Endereço em duas linhas de 12 colunas (padrão de mercado): CEP 2 + Logradouro 8 + Número 2; Complemento 3 + Bairro 3 + Município 4 + UF 2. Única fonte da largura dos campos end_*: a regex de larguraDoCampo não decide o endereço. */
 export const LARGURA_ENDERECO: Readonly<Record<string, string>> = {
@@ -58,7 +64,7 @@ function larguraBase(c: { nome: string; tipo: string; colunas?: number }): strin
  * Seletor de opções (cadastro ou lista fixa) com o estilo de campo. Cadastro grande (produto, cliente) usa a busca com sugestões (T-0150) em vez da lista de 200;
  * o valor gravado que a lista não traz mostra o nome (consulta por id) ou "removido", nunca o UUID.
  */
-function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro, obrigatorio, fonte, rotulos, lembrar, falhou }: { id: string; rotulo: string; largura?: string; valor: string; opcoes: readonly Opcao[]; onChange: (v: string) => void; erro?: string; obrigatorio?: boolean; fonte?: string; rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean }) {
+function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro, obrigatorio, fonte, rotulos, lembrar, falhou, rotuloVazio = 'Selecione' }: { id: string; rotulo: string; largura?: string; valor: string; opcoes: readonly Opcao[]; onChange: (v: string) => void; erro?: string; obrigatorio?: boolean; fonte?: string; rotulos: ReadonlyMap<string, string>; lembrar: (v: string, r: string) => void; falhou: boolean; rotuloVazio?: string }) {
   const descreve = erro ? `${id}-erro` : undefined;
   return (
     <label className={`campo${largura}`} htmlFor={id}>
@@ -68,7 +74,7 @@ function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro
           aoEscolher={(v, r) => { if (v !== '') lembrar(v, r); onChange(v); }} />
       ) : (
         <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} aria-invalid={erro ? true : undefined} aria-describedby={descreve}>
-          <option value="">Selecione</option>
+          <option value="">{rotuloVazio}</option>
           {valor !== '' && !opcoes.some((o) => o.valor === valor) && <option value={valor}>{rotuloDoValor(fonte ?? '', valor, rotulos, falhou)}</option>}
           {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
         </select>
@@ -125,6 +131,9 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const [retornoCep, setRetornoCep] = useState<Readonly<Record<string, { tom: 'ok' | 'erro'; texto: string }>>>({});
   const [segredo, setSegredo] = useState<{ valor: string; destino: string } | null>(null);
   const chave = useRef<EstadoChave | null>(null); // uma Idempotency-Key por formulário aberto: reenvio do mesmo corpo não duplica
+  const temIndIeDest = campos.some((c) => c.nome === 'ind_ie_dest');
+  const temCampoIe = campos.some((c) => c.nome === 'ie');
+  const ieAnteriorRef = useRef<string>(ehIeIsento(valores.ie) ? '' : (valores.ie ?? ''));
 
   const visiveisAtual = nomesVisiveis(campos, valores);
   // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
@@ -132,7 +141,16 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
   const destinoAoSair = aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar;
   const trocar = (nome: string, v: string) => {
-    setValores((x) => ({ ...x, [nome]: v }));
+    if (nome === 'ind_ie_dest' && temCampoIe) {
+      setValores((x) => {
+        const { proximo, novaIeAnterior } = trocarIndIeDestNoFormulario(x, v, ieAnteriorRef.current);
+        ieAnteriorRef.current = novaIeAnterior;
+        return proximo;
+      });
+    } else {
+      if (nome === 'ie' && !ehIeIsento(v)) ieAnteriorRef.current = v;
+      setValores((x) => ({ ...x, [nome]: v }));
+    }
     if (retornoCep[nome]) {
       setRetornoCep((r) => {
         const n = { ...r };
@@ -229,7 +247,47 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         const id = `campo-${c.nome}`;
         if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
           const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
-          return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} />;
+          return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} rotuloVazio={c.nome === 'porte' ? 'Selecione...' : 'Selecione'} />;
+        }
+        if (c.nome === 'ie' && temIndIeDest) {
+          const isento = ieEstaIsenta(valores, temIndIeDest);
+          return (
+            <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
+              <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</label>
+              <div className="campo-ie-linha">
+                <input
+                  id={id}
+                  type="text"
+                  placeholder={c.marcador}
+                  lang="pt-BR"
+                  value={isento ? 'ISENTO' : (valores[c.nome] ?? '')}
+                  disabled={ocupado || isento}
+                  onChange={(e) => trocar(c.nome, e.target.value)}
+                  aria-invalid={erros[c.nome] ? true : undefined}
+                  aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
+                />
+                <label className="checkbox-isento" htmlFor={`${id}-isento`}>
+                  <input
+                    id={`${id}-isento`}
+                    className="mx-checkbox"
+                    type="checkbox"
+                    checked={isento}
+                    disabled={ocupado}
+                    onChange={(e) => {
+                      setValores((x) => {
+                        const { proximo, novaIeAnterior } = alternarIsentoNoFormulario(x, e.target.checked, ieAnteriorRef.current, temIndIeDest);
+                        ieAnteriorRef.current = novaIeAnterior;
+                        return proximo;
+                      });
+                    }}
+                  />
+                  <span>Isento</span>
+                </label>
+              </div>
+              {c.ajuda && <small className="apoio">{c.ajuda}</small>}
+              {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
+            </div>
+          );
         }
         const mapaCep = c.tipo === 'texto' ? camposEnderecoDoCep(c.nome, visiveisAtual) : null;
         if (mapaCep) {

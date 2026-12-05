@@ -1,3 +1,4 @@
+import { OPCOES_PORTE_EMPRESA, normalizarPorteEmpresa } from '@macuxierp/cadastros/web';
 import { cnaesSecundariosNoCampo, formatarCnae } from './ficha';
 import { EdicaoFicha, FORMATO_FICHA, type FichaReceitaPlanaMascarada, type RegimeFicha } from '@macuxierp/core/contracts';
 
@@ -8,21 +9,23 @@ import { EdicaoFicha, FORMATO_FICHA, type FichaReceitaPlanaMascarada, type Regim
  */
 
 export const CAMPOS_FICHA = [
-  'razao_social', 'nome_fantasia', 'ie',
+  'razao_social', 'nome_fantasia', 'ie', 'porte', 'regime_receita',
   'logradouro', 'numero', 'complemento', 'bairro', 'cep', 'municipio_ibge', 'uf',
-  'situacao_cadastral', 'situacao_cadastral_data', 'data_abertura', 'natureza_juridica', 'porte', 'regime_receita',
+  'situacao_cadastral', 'situacao_cadastral_data', 'data_abertura', 'natureza_juridica',
   'cnae_principal', 'cnae_secundarios',
   'email', 'telefone',
 ] as const;
 export type CampoFicha = (typeof CAMPOS_FICHA)[number];
 export type FormFicha = Record<CampoFicha, string>;
 
-type TipoCampo = 'texto' | 'data' | 'regime' | 'lista' | 'email' | 'telefone';
+type TipoCampo = 'texto' | 'data' | 'regime' | 'porte' | 'lista' | 'email' | 'telefone';
 export interface DefCampo {
   campo: CampoFicha;
   rotulo: string;
   tipo: TipoCampo;
   max?: number;
+  /** Largura explícita na grade de 12 (.formulario): gera `campo-col-N`. Quando ausente, valem curto (2), médio (4), oito (8), largo (12) ou padrão (6). */
+  colunas?: 2 | 3 | 4 | 5 | 6 | 8 | 12;
   /** Largura na grade de 12 (.formulario): curto = 2, médio = 4, largo = 12 e, sem nenhum, 6 (regra 11). */
   curto?: boolean;
   medio?: boolean;
@@ -43,8 +46,9 @@ interface GrupoFicha {
 const M = FORMATO_FICHA.max;
 
 /**
- * Os cartões do formulário, na ordem da tela (Config v4: grade de 12, como a simulação aprovada 445e459; o CNPJ entra depois do nome fantasia).
- * RD-2373: só a dica "Só números ou ISENTO." fica (o limite de caracteres e o erro sob o campo já dizem o resto); a data mostra o formato no placeholder.
+ * Os cartões do formulário, na ordem da tela (grade de 12 colunas, regra 11 MENOS É MAIS):
+ * - Identificação: Razão social (5) + Nome fantasia (4) + CNPJ (3) = 12; Inscrição estadual + Isento (4) + Tipo de empresa (Porte) (4) + Regime tributário (4) = 12.
+ * - Na Receita: Situação cadastral (3) + Data da situação (2) + Abertura (2) + Natureza jurídica (5) = 12 (sem duplicação de porte/regime: uma informação, um lugar).
  */
 export const GRUPOS_FICHA: GrupoFicha[] = [
   {
@@ -52,9 +56,11 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
     colunas: 12,
     titulo: 'Identificação',
     campos: [
-      { campo: 'razao_social', medio: true, rotulo: 'Razão social', tipo: 'texto', max: M.razao },
-      { campo: 'nome_fantasia', medio: true, rotulo: 'Nome fantasia', tipo: 'texto', max: M.razao },
-      { campo: 'ie', curto: true, rotulo: 'Inscrição estadual', tipo: 'texto', max: 14, dica: 'Só números ou ISENTO.' },
+      { campo: 'razao_social', colunas: 5, rotulo: 'Razão social', tipo: 'texto', max: M.razao },
+      { campo: 'nome_fantasia', colunas: 4, rotulo: 'Nome fantasia', tipo: 'texto', max: M.razao },
+      { campo: 'ie', medio: true, rotulo: 'Inscrição estadual', tipo: 'texto', max: 14 },
+      { campo: 'porte', medio: true, rotulo: 'Tipo de empresa (Porte)', tipo: 'porte' },
+      { campo: 'regime_receita', medio: true, rotulo: 'Regime tributário', tipo: 'regime' },
     ],
   },
   {
@@ -94,12 +100,10 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
     colunas: 12,
     titulo: 'Na Receita',
     campos: [
-      { campo: 'situacao_cadastral', curto: true, rotulo: 'Situação cadastral', tipo: 'texto', max: M.situacao },
+      { campo: 'situacao_cadastral', colunas: 3, rotulo: 'Situação cadastral', tipo: 'texto', max: M.situacao },
       { campo: 'situacao_cadastral_data', curto: true, rotulo: 'Data da situação', tipo: 'data' },
       { campo: 'data_abertura', curto: true, rotulo: 'Abertura', tipo: 'data' },
-      { campo: 'porte', curto: true, rotulo: 'Porte', tipo: 'texto', max: M.porte },
-      { campo: 'natureza_juridica', medio: true, rotulo: 'Natureza jurídica', tipo: 'texto', max: M.natureza },
-      { campo: 'regime_receita', curto: true, rotulo: 'Regime', tipo: 'regime' },
+      { campo: 'natureza_juridica', colunas: 5, rotulo: 'Natureza jurídica', tipo: 'texto', max: M.natureza },
     ],
   },
 ];
@@ -112,6 +116,28 @@ export const OPCOES_REGIME: { valor: RegimeFicha | ''; rotulo: string }[] = [
   { valor: 'simples', rotulo: 'Simples Nacional' },
   { valor: 'normal', rotulo: 'Regime normal' },
 ];
+
+export const OPCOES_PORTE: readonly { valor: string; rotulo: string }[] = [
+  { valor: '', rotulo: 'Selecione...' },
+  ...OPCOES_PORTE_EMPRESA,
+];
+
+export { normalizarPorteEmpresa };
+
+/**
+ * Verdadeiro quando o porte normalizado veio preenchido pela consulta da Receita e coincide com o valor atual no formulário.
+ * Se a Receita não trouxer porte (ou o usuário alterar para outro), retorna falso e o badge não aparece.
+ */
+export function porteVeioDaReceita(
+  ficha: Pick<FichaReceitaPlanaMascarada, 'porte' | 'regime_receita' | 'receita_consultada_em'> | null,
+  porteAtual: string,
+  daPrevia = false,
+): boolean {
+  if (!ficha || !porteAtual) return false;
+  if (!daPrevia && !ficha.receita_consultada_em) return false;
+  const normalizado = normalizarPorteEmpresa(ficha.porte, ficha.regime_receita);
+  return normalizado !== '' && normalizado === porteAtual;
+}
 
 const t = (v: string | null | undefined) => v ?? '';
 
@@ -156,7 +182,7 @@ export function formDaFicha(f: FichaReceitaPlanaMascarada | null, razaoEmpresa: 
     situacao_cadastral_data: dataNaTela(f?.situacao_cadastral_data),
     data_abertura: dataNaTela(f?.data_abertura),
     natureza_juridica: t(f?.natureza_juridica),
-    porte: t(f?.porte),
+    porte: normalizarPorteEmpresa(f?.porte, f?.regime_receita),
     regime_receita: t(f?.regime_receita),
     cnae_principal: formatarCnae(t(f?.cnae_principal)),
     cnae_secundarios: cnaesSecundariosNoCampo(f?.cnae_secundarios),
@@ -167,11 +193,12 @@ export function formDaFicha(f: FichaReceitaPlanaMascarada | null, razaoEmpresa: 
 
 /**
  * "Atualizar pela Receita" (RN-CORE-16): a prévia preenche o formulário e nada é gravado. A IE (a Receita não traz) e o
- * e-mail e o telefone digitados ficam como estão; a razão social sem valor na prévia também.
+ * e-mail e o telefone digitados ficam como estão; a razão social sem valor na prévia também. Se a Receita não trouxer porte,
+ * mantém a seleção atual do usuário.
  */
 export function formComPrevia(atual: FormFicha, previa: FichaReceitaPlanaMascarada): FormFicha {
   const daPrevia = formDaFicha(previa, atual.razao_social || null);
-  return { ...daPrevia, ie: atual.ie, email: atual.email, telefone: atual.telefone };
+  return { ...daPrevia, porte: daPrevia.porte || atual.porte, ie: atual.ie, email: atual.email, telefone: atual.telefone };
 }
 
 /** Os campos que mudaram entre dois formulários (para o "Salvar" ficar ativo e para marcar o que a prévia trouxe). */
