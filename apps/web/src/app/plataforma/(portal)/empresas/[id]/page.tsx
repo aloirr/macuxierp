@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { codigoExibido, destinoErroEmpresa, lerApoio, textoCriadaEm } from '@/lib/config/empresa';
+import { destinoErroEmpresa, lerApoio } from '@/lib/config/empresa';
 import { euPlataforma, lerAssinaturaPlataforma, lerEmpresa, lerSituacaoCnpj, listarFiliais, listarPlanosPlataforma, listarUsuarios } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigNaoAutenticado } from '@/lib/config/erros';
@@ -60,12 +60,15 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const deps = MANIFESTOS.map((m) => ({ id: m.id, depende: m.depende }));
   return (
     <>
-      <p className="apoio"><a href="/plataforma">Empresas</a></p>
+      <nav className="trilha-portal" aria-label="Caminho">
+        <a href="/plataforma">Empresas</a>
+        <span aria-hidden="true"> › </span>
+        <span>Dados cadastrais</span>
+      </nav>
       <div className="titulo-selo">
         <h1>{empresa.nome}</h1>
-        <SeloSituacao situacao={empresa.situacao} />
+        {empresa.situacao !== 'ativo' && <SeloSituacao situacao={empresa.situacao} />}
       </div>
-      <p className="apoio">Código: {codigoExibido(empresa)} · {textoCriadaEm(empresa)}</p>
       {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Ligue os módulos e crie o 1º administrador.</p>}
       <PainelEmpresa
         empresa={empresa}

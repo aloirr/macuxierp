@@ -104,27 +104,43 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
     />,
   );
 
-  it('elimina campo "Sentido", não duplica "Nome" no cartão e usa selo somente na exceção', () => {
+  it('renderiza Tabela Padrão Modelo 1 com 7 colunas (1 dado por coluna) e selo apenas na exceção', () => {
     expect(html).not.toMatch(/\bSentido\b/i);
-    expect(html).not.toContain('<dt>Nome</dt>');
-    expect(html).toContain('<h2 class="cartao-integracao-titulo">Macuxi FDV</h2>');
-    expect(html).toContain('<h2 class="cartao-integracao-titulo">Portal BI Comercial</h2>');
-    expect(html).not.toContain('>Ativa</span>');
+    expect([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual([
+      'Sistema',
+      'Tipo',
+      'Código',
+      'Chave',
+      'Último contato',
+      'Situação',
+      'Ações',
+    ]);
+    expect(html).toContain('Macuxi FDV');
+    expect(html).toContain('Portal BI Comercial');
+    expect(html).toContain('REST + Webhook');
+    expect(html).toContain('Somente leitura');
+    // Linha ativa em texto limpo (sem badge verde decorativo); revogada com selo vermelho
+    expect(html).toContain('<span class="situacao-ativa-texto">Ativa</span>');
+    expect(html).not.toContain('selo-ativo');
     expect(html).toContain('<span class="selo selo-inativo">Revogada</span>');
     expect(html).toContain('mk_live_AbCd1234••••••••');
     expect(html).toContain('2 integrações · 1 ativa');
   });
 
-  it('Regra 12: uma única barra de ações no rodapé de cada cartão (5 botões em 1 linha, Revogar à direita) e rodapé fixo da página', () => {
-    expect(html.match(/class="barra-acoes barra-bloco"/g)).toHaveLength(2);
-    expect(html).toMatch(
-      /barra-bloco"><button[^>]*class="mx-botao"[^>]*>Endpoints<\/button><button[^>]*>Editar<\/button><button[^>]*>Testar<\/button><button[^>]*>Trocar chave<\/button><button[^>]*class="mx-botao-destrutivo botao-direita"[^>]*>Revogar<\/button><\/div>/,
-    );
+  it('Simulação Enxuta v4: Endpoints secundário + Ações ▾ por linha (nunca primário nem Revogar solto) e rodapé só com + Nova integração (sem OpenAPI nem Base REST)', () => {
+    expect(html).toContain('class="mx-botao-secundario botao-linha-rest">Endpoints</button>');
+    expect(html).toContain('aria-label="Ações de Macuxi FDV"');
+    expect(html).not.toContain('class="mx-botao">Endpoints</button>');
+    expect(html).not.toContain('>Revogar</button>');
     expect(html).not.toContain('>Webhooks</button>');
     expect(html).toContain('class="rodape-pagina"');
+    // Único botão primário (.mx-botao) da página é "+ Nova integração"
+    expect(html.match(/class="mx-botao"/g)).toHaveLength(1);
     expect(html).toContain('>+ Nova integração</button>');
-    expect(html).toContain('href="/v1/openapi.json"');
-    expect(html).toContain('https://erp.macuxifdv.com.br/v1');
+    expect(html).not.toContain('Documentação OpenAPI 3.1');
+    expect(html).not.toContain('href="/v1/openapi.json"');
+    expect(html).not.toContain('Base REST:');
+    expect(html).not.toContain('https://erp.macuxifdv.com.br/v1');
   });
 
   it('mantém a seção separada "Conexão legada (Hub FDV)" e respeita permissões de leitura', () => {
@@ -142,7 +158,7 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
       />,
     );
     expect(somenteLeitura).toContain('>Endpoints</button>');
-    expect(somenteLeitura).toContain('>Testar</button>');
+    expect(somenteLeitura).toContain('aria-label="Ações de Macuxi FDV"');
     for (const acao of ['>Editar</button>', '>Webhooks</button>', '>Trocar chave</button>', '>Copiar chave</button>', '>Revogar</button>', '>+ Nova integração</button>']) {
       expect(somenteLeitura).not.toContain(acao);
     }
@@ -229,7 +245,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hWh).toContain('>Copiar segredo</button>');
   });
 
-  it('ModalEndpointsRest: matriz 10+4, URL base + /v1/openapi.json, Copiar chave e bloco Webhook com eventos @v1', () => {
+  it('ModalEndpointsRest: matriz 10+4, URL base com Copiar (sem OpenAPI), Baixar Guia da API (PDF), Copiar chave, Fechar à direita e bloco Webhook com eventos @v1', () => {
     const h = renderToStaticMarkup(
       <ModalEndpointsRest
         empresaId={EMPRESA}
@@ -247,13 +263,17 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Cadastros (10 recursos)');
     expect(h).toContain('Operacionais (4 recursos)');
     expect(h).toContain('https://erp.macuxifdv.com.br/v1');
-    expect(h).toContain('href="/v1/openapi.json"');
+    expect(h).toContain('>Copiar</button>');
+    expect(h).not.toContain('href="/v1/openapi.json"');
+    expect(h).toContain('href="/plataforma/integracoes/guia.pdf"');
+    expect(h).toContain('>Baixar Guia da API (PDF)</a>');
     expect(h).toContain('Gerenciar webhooks e fila de falhas');
     expect(h).toContain('cadastros.produto.alterado@v1');
     expect(h).toContain('faturamento.nota.autorizada@v1');
     expect(h).toContain('>Testar webhook</button>');
     expect(h).toContain('>Copiar chave</button>');
     expect(h).toContain('>Salvar</button>');
+    expect(h).toContain('class="mx-botao-secundario botao-direita">Fechar</button>');
   });
 
   it('ModalWebhooksDlq: lista webhooks da credencial e entregas na fila de falhas (DLQ) com ação Reprocessar', () => {
@@ -294,21 +314,19 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hCarregando).toMatch(/<button[^>]*disabled=""[^>]*>↻ Atualizar<\/button>/);
   });
 
-  it('integracoes-rest.css segue tokens @macuxierp/ui e regras UX r2 (UX-1, UX-2, UX-3, RD-5)', () => {
+  it('integracoes-rest.css segue tokens @macuxierp/ui e Simulação Enxuta v4 (tabela Modelo 1, sem cor literal, alvo 44px no mobile)', () => {
     const css = readFileSync(join(__dirname, 'integracoes-rest.css'), 'utf8');
     expect(css).not.toMatch(/rgba?\(/);
     expect(css).not.toMatch(/outline:\s*none/);
     expect(css).not.toContain('ui-monospace');
-    expect(css).toContain('.retorno-inline-rest');
+    expect(css).toContain('.tabela-integracoes-rest');
+    expect(css).toContain('.acoes-linha-rest');
+    expect(css).toContain('.rodape-modal-endpoints');
     expect(css).toContain('var(--mx-cor-ativo-fundo)');
     expect(css).toContain('var(--mx-cor-ativo-texto)');
     expect(css).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.formulario > \.campo\.campo-col-7\s*\{\s*grid-column: 1 \/ -1;/);
-    expect(css).toContain('@media (max-width: 1440px)');
     expect(css).toContain('min-height: 44px');
     expect(css).toContain('flex: 1 1 100%');
-    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(css).toContain('grid-column: 1 / -1');
-    const bloco800 = css.slice(css.indexOf('@media (max-width: 800px)'), css.indexOf('@media (max-width: 640px)', css.indexOf('@media (max-width: 800px)')));
-    expect(bloco800).not.toMatch(/\.grade-integracoes-rest\s*\{[^}]*grid-template-columns/);
   });
 });

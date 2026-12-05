@@ -32,9 +32,10 @@ import {
   type WebhookApiRestResumo,
 } from '@macuxierp/platform-sdk/portal-api-rest';
 
-/** URL base pública canônica da API REST v1 e caminho da especificação OpenAPI 3.1 (ADR 0027 §§1 e 8). */
+/** URL base pública canônica da API REST v1, caminho do OpenAPI 3.1 e caminho do Guia da API em PDF (ADR 0027 §§1 e 8). */
 export const URL_BASE_API_REST = 'https://erp.macuxifdv.com.br/v1' as const;
 export const CAMINHO_OPENAPI_API_REST = '/v1/openapi.json' as const;
+export const CAMINHO_GUIA_API_PDF = '/plataforma/integracoes/guia.pdf' as const;
 
 export const PLACEHOLDER_NOME_SOFTWARE = 'Ex.: WinThor, Totvs, Simulador, FDV externo' as const;
 export const PLACEHOLDER_CODIGO_CONECTOR = 'Ex.: sistema-cliente-prod' as const;
@@ -242,6 +243,18 @@ export function resumirEscoposApiRest(escopos: readonly string[]): string {
   const rotulosAcoes = ACOES_ESCOPO_REST.filter((a) => acoes.has(a)).map((a) => ROTULO_ACAO_ESCOPO[a]);
   const sufixoRecurso = recursos.size === 1 ? 'recurso' : 'recursos';
   return `${recursos.size} ${sufixoRecurso} · ${rotulosAcoes.join(', ')}`;
+}
+
+/** Rótulo curto da coluna "Tipo" na tabela Modelo 1 de Integração (1 dado só por coluna). */
+export function tipoIntegracaoApiRest(
+  cred: Pick<CredencialApiRestComWebhooks, 'escopos' | 'webhooks'>,
+): string {
+  const temWebhook =
+    cred.webhooks.length > 0 || cred.escopos.some((e) => e.endsWith(':webhook'));
+  const temEscrita = cred.escopos.some((e) => e.endsWith(':escrever') || e.endsWith(':lote'));
+  if (temWebhook) return 'REST + Webhook';
+  if (cred.escopos.length > 0 && !temEscrita) return 'Somente leitura';
+  return 'API REST';
 }
 
 export type FiltroSituacaoRest = 'todos' | 'ativa' | 'inativa';

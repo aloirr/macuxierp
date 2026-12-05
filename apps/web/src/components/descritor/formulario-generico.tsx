@@ -190,17 +190,21 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
     limpar();
+    const valoresEnvio =
+      temIndIeDest && temCampoIe && ieEstaIsenta(valores, true)
+        ? { ...valores, ie: 'ISENTO', ind_ie_dest: '2' }
+        : valores;
     const linhas = itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' });
-    const e = tela.validar(valores, linhas, perfil);
+    const e = tela.validar(valoresEnvio, linhas, perfil);
     setErros(e);
     if (temErros(e)) return;
     // Edição: só o que mudou vai no PATCH; sem mudança não há o que enviar.
     const completo = tela.edicao?.metodo === 'PUT'; // PUT leva o corpo inteiro; PATCH, só o que mudou
-    const patch = tela.edicao && !completo && aberto && perfil ? tela.edicao.montarPatch(valores, aberto.original, perfil) : undefined;
+    const patch = tela.edicao && !completo && aberto && perfil ? tela.edicao.montarPatch(valoresEnvio, aberto.original, perfil) : undefined;
     if (tela.edicao && !completo && patch === null) return mostrar(resultadoErro('Nada foi alterado.'));
     setOcupado(true);
     setRecarregar(false);
-    const corpo = tela.edicao && !completo ? patch : tela.montar(valores, linhas, perfil);
+    const corpo = tela.edicao && !completo ? patch : tela.montar(valoresEnvio, linhas, perfil);
     const estado = chaveParaEnvio(chave.current ?? novoEstado(tela.novaChave), corpo, tela.novaChave);
     chave.current = estado;
     const r = await escrever({ metodo: tela.edicao && aberto ? (tela.edicao.metodo ?? 'PATCH') : 'POST', caminho: tela.edicao && aberto ? `${tela.api}/${aberto.id}` : tela.api, corpo, idempotencia: estado.chave, ...(completo && aberto?.versao ? { versao: aberto.versao } : {}) });
@@ -258,9 +262,9 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
                 <input
                   id={id}
                   type="text"
-                  placeholder={c.marcador}
+                  placeholder={isento ? '—' : c.marcador}
                   lang="pt-BR"
-                  value={isento ? 'ISENTO' : (valores[c.nome] ?? '')}
+                  value={isento ? '' : (valores[c.nome] ?? '')}
                   disabled={ocupado || isento}
                   onChange={(e) => trocar(c.nome, e.target.value)}
                   aria-invalid={erros[c.nome] ? true : undefined}

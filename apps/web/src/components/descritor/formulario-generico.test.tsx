@@ -181,7 +181,9 @@ describe('IE + checkbox Isento e Tipo de empresa (Porte) no FormularioGenerico (
       />,
     );
     expect(hIsentoPorInd).toMatch(/id="campo-ie-isento"[^>]*checked=""/);
-    expect(hIsentoPorInd).toMatch(/id="campo-ie"[^>]*value="ISENTO"[^>]*disabled=""|id="campo-ie"[^>]*disabled=""[^>]*value="ISENTO"/);
+    expect(hIsentoPorInd).toMatch(/id="campo-ie"[^>]*placeholder="—"/);
+    expect(hIsentoPorInd).toMatch(/id="campo-ie"[^>]*value=""[^>]*disabled=""|id="campo-ie"[^>]*disabled=""[^>]*value=""/);
+    expect(hIsentoPorInd).not.toMatch(/id="campo-ie"[^>]*value="ISENTO"/);
   });
 
   it('oculta Tipo de empresa (Porte) para cliente PF e não exibe checkbox Isento em Filial (RN-CAD-02)', () => {

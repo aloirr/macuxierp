@@ -18,7 +18,7 @@ const CNPJ_SEM_SITUACAO: SituacaoTrocaCnpj = { permitida: false, motivo: 'consul
 export function CampoCnpj({ empresa, situacao }: { empresa: EmpresaPlataforma; situacao: SituacaoTrocaCnpj | null }) {
   const s = situacao ?? CNPJ_SEM_SITUACAO;
   return (
-    <div className="campo campo-col-3 campo-cnpj">
+    <div className="campo campo-col-2 campo-cnpj">
       <span className="rotulo-campo" id="rotulo-cnpj">CNPJ</span>
       <p className="valor-cnpj" aria-labelledby="rotulo-cnpj">{empresa.cnpj ? formatarDocumento(empresa.cnpj) : AUSENTE}</p>
       {trocaAberta(empresa) && !s.permitida && <p className="apoio motivo-bloqueio" role="note">{s.mensagem}.</p>}

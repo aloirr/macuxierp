@@ -306,12 +306,13 @@ fieldset.campo-filiais { border: 0; padding: 0; margin: 0; min-width: 0; }
 .formulario > .campo.campo-col-4 { grid-column: span 4; }
 .formulario > .campo.campo-col-5 { grid-column: span 5; }
 .formulario > .campo.campo-col-6 { grid-column: span 6; }
+.formulario > .campo.campo-col-7 { grid-column: span 7; }
 .formulario > .campo.campo-col-8 { grid-column: span 8; }
 .formulario > .campo.campo-col-12 { grid-column: span 12; }
-@media (min-width: 1101px) { .formulario > .campo.campo-inicio-linha { grid-column-start: 1; } .formulario > .campo.campo-inicio-linha.campo-col-1 { grid-column: 1 / span 1; } .formulario > .campo.campo-inicio-linha.campo-col-2 { grid-column: 1 / span 2; } .formulario > .campo.campo-inicio-linha.campo-col-3 { grid-column: 1 / span 3; } .formulario > .campo.campo-inicio-linha.campo-col-4 { grid-column: 1 / span 4; } .formulario > .campo.campo-inicio-linha.campo-col-6 { grid-column: 1 / span 6; } .formulario > .campo.campo-inicio-linha.campo-col-8 { grid-column: 1 / span 8; } .formulario > .campo.campo-inicio-linha.campo-col-12 { grid-column: 1 / span 12; } .formulario > .campo.campo-inicio-linha.campo-medio { grid-column: 1 / span 4; } .formulario > .campo.campo-inicio-linha.campo-3 { grid-column: 1 / span 3; } .formulario > .campo.campo-inicio-linha.campo-8 { grid-column: 1 / span 8; } }
+@media (min-width: 1101px) { .formulario > .campo.campo-inicio-linha { grid-column-start: 1; } .formulario > .campo.campo-inicio-linha.campo-col-1 { grid-column: 1 / span 1; } .formulario > .campo.campo-inicio-linha.campo-col-2 { grid-column: 1 / span 2; } .formulario > .campo.campo-inicio-linha.campo-col-3 { grid-column: 1 / span 3; } .formulario > .campo.campo-inicio-linha.campo-col-4 { grid-column: 1 / span 4; } .formulario > .campo.campo-inicio-linha.campo-col-6 { grid-column: 1 / span 6; } .formulario > .campo.campo-inicio-linha.campo-col-7 { grid-column: 1 / span 7; } .formulario > .campo.campo-inicio-linha.campo-col-8 { grid-column: 1 / span 8; } .formulario > .campo.campo-inicio-linha.campo-col-12 { grid-column: 1 / span 12; } .formulario > .campo.campo-inicio-linha.campo-medio { grid-column: 1 / span 4; } .formulario > .campo.campo-inicio-linha.campo-3 { grid-column: 1 / span 3; } .formulario > .campo.campo-inicio-linha.campo-8 { grid-column: 1 / span 8; } }
 @media (max-width: 1100px) { .formulario > .campo { grid-column: 1 / -1; } .formulario > .campo.campo-curto, .formulario > .campo.campo-curto.campo-inicio-linha { grid-column: span 3; } .formulario > .campo.campo-medio, .formulario > .campo.campo-3 { grid-column: span 6; } .formulario > .campo.campo-8 { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .formulario > .campo, .formulario > .campo.campo-curto.campo-inicio-linha, .formulario > .campo.campo-curto, .formulario > .campo.campo-medio, .formulario > .campo.campo-3, .formulario > .campo.campo-8 { grid-column: 1 / -1; } }
-@media (max-width: 1100px) { .formulario > .campo.campo-col-1, .formulario > .campo.campo-col-2, .formulario > .campo.campo-col-3 { grid-column: span 3; } .formulario > .campo.campo-col-4, .formulario > .campo.campo-col-5, .formulario > .campo.campo-col-6 { grid-column: span 6; } .formulario > .campo.campo-col-8, .formulario > .campo.campo-col-12 { grid-column: 1 / -1; } }
+@media (max-width: 1100px) { .formulario > .campo.campo-col-1, .formulario > .campo.campo-col-2, .formulario > .campo.campo-col-3 { grid-column: span 3; } .formulario > .campo.campo-col-4, .formulario > .campo.campo-col-5, .formulario > .campo.campo-col-6 { grid-column: span 6; } .formulario > .campo.campo-col-7, .formulario > .campo.campo-col-8, .formulario > .campo.campo-col-12 { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .formulario > .campo[class*='campo-col-'] { grid-column: 1 / -1; } }
 /* Texto corrido: no máximo 72 caracteres por linha, só nos blocos de texto (nunca no contêiner). */
 .apoio, p.erro, .aviso-sucesso, .faixa-aviso { max-width: 72ch; }
@@ -538,7 +539,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .ficha-editavel .cabecalho-ficha h2 { margin: 0; flex: 1 1 auto; color: var(--mx-cor-rotulo-destaque); }
 .ficha-editavel .cabecalho-ficha { padding-bottom: 8px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
 .veio-da-receita input, .veio-da-receita select, .veio-da-receita textarea { border-color: var(--mx-cor-rotulo-destaque); background: var(--mx-cor-nevoa); }
-.campo-cnpj .valor-cnpj { margin: 0; font-family: var(--mx-fonte-codigo); color: var(--mx-cor-grafite); }
+.campo-cnpj .valor-cnpj { margin: 0; font-family: inherit; font-variant-numeric: var(--mx-fonte-numeros); white-space: nowrap; min-height: var(--mx-medida-altura-campo); display: flex; align-items: center; color: var(--mx-cor-grafite); }
 .campo-cnpj .motivo-bloqueio { margin: 4px 0 0; }
 .ficha-editavel .rodape-cartao { justify-content: flex-end; }
 .ligacao .campo > span { color: var(--mx-cor-rotulo-destaque); }
@@ -590,34 +591,50 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .rodape-pagina.rodape-estatico { position: static; }
 @media (max-width: 640px) { .rodape-pagina { position: static; } }
 
-/* Config v4, passo 2 (v0.3.29): /config na grade de 12 como a simulação aprovada 445e459 (regras 11 e 12). Cartões em span de 12; campo curto 2, médio 4, largo 12. */
+/* Simulação Enxuta v4: /plataforma/empresas/[id] sem cartão dentro de cartão, títulos fora dos cartões e Dados da Receita em leitura pura dt/dd. */
+.trilha-portal { margin: 0 0 6px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
+.trilha-portal a { color: var(--mx-cor-azul-noite); text-decoration: none; }
+.trilha-portal a:hover { text-decoration: underline; }
 .grade-empresa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
-.ficha-editavel .cabecalho-ficha h2 { margin: 0; flex: 1 1 auto; color: var(--mx-cor-rotulo-destaque); }
-.ficha-editavel .cabecalho-ficha { padding-bottom: 8px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
+.ficha-editavel { border: 0; padding: 0; background: none; }
 .ficha-editavel .formulario { margin: 0; }
-.formulario > .cartao-ficha { margin: 0; padding: 12px 16px 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; background: var(--mx-cor-branco); }
+.grade-secoes-ficha { align-items: stretch; gap: 16px; }
+.secao-ficha { grid-column: 1 / -1; display: flex; flex-direction: column; min-width: 0; }
+.titulo-secao-ficha { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px; }
+.formulario > .cartao-ficha, .secao-ficha > .cartao-ficha { margin: 0; padding: 14px 16px 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; background: var(--mx-cor-branco); }
+.secao-ficha > .cartao-ficha { flex: 1 1 auto; align-content: start; }
 .cartao-ficha > .titulo-cartao { font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: 0.04em; margin: 0; }
 .cartao-ficha > .bloco, .cartao-ficha .bloco > h2 { margin: 0; }
 .cartao-ficha .bloco > h2 { border: 0; padding: 0; font-size: var(--mx-tamanho-pequeno); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 12px; }
+.bloco-modulos-interno { display: flex; flex-direction: column; gap: 12px; height: 100%; }
+.bloco-modulos-interno > .barra-acoes { margin-top: auto; }
 .bloco-leitura { display: grid; gap: 12px; }
 .bloco-leitura dl { margin: 0; }
 .bloco-leitura dt { font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
 .bloco-leitura dd { margin: 0; overflow-wrap: anywhere; }
 @media (min-width: 1101px) {
-  .formulario > .cartao-3 { grid-column: span 3; }
-  .formulario > .cartao-4 { grid-column: span 4; }
-  .formulario > .cartao-5 { grid-column: span 5; }
+  .formulario > .cartao-3, .secao-ficha.cartao-3 { grid-column: span 3; }
+  .formulario > .cartao-4, .secao-ficha.cartao-4 { grid-column: span 4; }
+  .formulario > .cartao-5, .secao-ficha.cartao-5 { grid-column: span 5; }
 }
 .ficha-editavel .campo { margin: 0; }
 .ficha-editavel .campo > .rotulo-campo { margin-bottom: 4px; }
 .ficha-editavel .campo input, .ficha-editavel .campo select { height: var(--mx-medida-altura-campo); padding: 0 12px; font-size: var(--mx-tamanho-texto); }
+.ficha-editavel .campo.campo-mono input { font-family: var(--mx-fonte-codigo); }
 .ficha-editavel .campo textarea { font-size: var(--mx-tamanho-texto); }
 .ficha-editavel .campo [aria-invalid="true"] { border-color: var(--mx-cor-erro-texto); }
-.ficha-editavel .campo .dica-campo, .ficha-editavel .campo .marca-receita { display: block; font-weight: var(--mx-peso-normal); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-apoio); margin: 4px 0 0; }
-.ficha-editavel .campo .marca-receita { color: var(--mx-cor-rotulo-destaque); font-weight: var(--mx-peso-rotulo-pequeno); }
+.ficha-editavel .campo .dica-campo { display: block; font-weight: var(--mx-peso-normal); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-apoio); margin: 4px 0 0; }
 .ficha-editavel .campo .lista-cnae { margin: 4px 0 0; gap: 2px; }
 .ficha-editavel .campo .dica-salvo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.ficha-editavel .campo-cnpj { display: flex; flex-direction: column; justify-content: flex-start; }
+.ficha-editavel .campo-cnpj, .ficha-editavel .campo-municipio { display: flex; flex-direction: column; justify-content: flex-start; }
+.ficha-editavel .valor-leitura-campo { margin: 0; min-height: var(--mx-medida-altura-campo); display: flex; align-items: center; font-size: var(--mx-tamanho-texto); color: var(--mx-cor-grafite); }
+.dados-receita-leitura { display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(110px, 1fr) minmax(100px, 0.9fr) minmax(220px, 2.2fr) minmax(150px, 1.3fr); gap: 8px 16px; margin: 0; }
+.dados-receita-leitura > div { min-width: 0; }
+.dados-receita-leitura dt { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); margin: 0 0 2px; }
+.dados-receita-leitura dd { margin: 0; font-size: var(--mx-tamanho-texto); font-weight: var(--mx-peso-normal); color: var(--mx-cor-grafite); overflow-wrap: anywhere; }
+.num-tabular { font-variant-numeric: var(--mx-fonte-numeros); }
+@media (max-width: 900px) { .dados-receita-leitura { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .dados-receita-leitura { grid-template-columns: minmax(0, 1fr); } }
 /* Aba Integrações: dois cartões em 6 colunas cada (um embaixo do outro até 767 px); o selo da situação fica à direita do título; UMA barra por cartão, destrutivos à direita. */
 .integracoes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .cabeca-ligacao { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 8px; min-height: var(--mx-medida-altura-campo); }
