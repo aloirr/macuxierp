@@ -1,6 +1,6 @@
-# Regras de tela: enxuto e confortável, botão Ações
+# Regras de tela: enxuto e confortável, botão Ações e zero sugestões não autorizadas
 
-> Complementa [telas-horizontais.md](telas-horizontais.md) (grade de 12 colunas, MENOS É MAIS, regra 12 dos botões). Manual da marca: `docs/marca/` (não duplicado aqui). Autor: designer-ux · 30/11/2026 (Manaus), v0.3.39.
+> Complementa [telas-horizontais.md](telas-horizontais.md) (grade de 12 colunas, MENOS É MAIS, regra 12 dos botões). Manual da marca: `docs/marca/` (não duplicado aqui). Autor: designer-ux · 30/11/2026 (Manaus), v0.3.39; atualizado em 05/12/2026 (Manaus).
 
 ## 1. ENXUTO E CONFORTÁVEL
 Pedido do dono do produto, 30/11/2026, ~19h55, texto literal: **"Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir"**.
@@ -25,3 +25,12 @@ Pedido do dono do produto, 30/11/2026, ~20h10, texto literal: **"Todas as tabela
 4. Vale para o ERP e para o FDV. O componente é o `MenuAcoes` do `packages/ui`; a regra de marca completa está em [docs/marca/botao-acoes.md](../marca/botao-acoes.md).
 5. Critério: tabela com ação e sem "Ações ▾" é achado 🔴.
 6. **Exceção única**: o link do próprio registro na 1ª coluna (navegação, não ação). Detalhe de uso em [menu-acoes.md](menu-acoes.md). Vale também com ENXUTO E CONFORTÁVEL (coluna do tamanho do botão) e com "Botões embaixo e juntos" (ações da tabela no rodapé da página).
+
+## 3. Proibido criar sugestão de filtro ou escolha sem autorização
+Pedido do dono do produto, 05/12/2026 (Manaus), texto literal: **"Porcaria desnecessaria. Adicione nas regras do design para nao criar nenhuma sugestao de filtro ou escolha sem minna autorizacao. Ja audite tudo e retire. Erp e fdv"**.
+
+1. **Zero presets ou atalhos prontos sem pedido expresso do Alexandre:** é proibido adicionar botões, links, chips ou barras de sugestão/preenchimento rápido de permissões, escopos, papéis, eventos ou filtros — por exemplo: *"Conector / ERP local"*, *"ERP Nuvem (REST)"*, *"BI somente leitura"*, *"Força de vendas / App externo"*, *"Banco do cliente / Simulador"*, *"Principais (6)"*, *"Últimos 7 dias"*, *"Hoje"*, *"Este mês"*, *"Sugestões"* ou combinações prontas de marcação.
+2. **Apenas os controles reais:** a tela exibe somente os controles reais que o usuário precisa para filtrar ou escolher (campo de busca, `<select>` de situação/campo, inputs de data de/até e os checkboxes reais da matriz de recursos/permissões ou eventos), sem pré-selecionar combinações sugeridas por conta própria.
+3. **Vale para ERP e FDV:** aplica-se a todas as telas, modais, listas e formulários do BKO e do portal da plataforma.
+4. **Critério de reprovação:** o `designer-ux` e o `corretor-redundancias` reprovam (achado 🔴) qualquer tela, modal ou lista que traga preset, atalho pronto ou sugestão de filtro ou escolha não autorizada expressamente pelo Alexandre.
+
