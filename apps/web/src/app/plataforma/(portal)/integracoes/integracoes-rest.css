@@ -237,13 +237,6 @@
   letter-spacing: var(--mx-letras-caixa-alta);
 }
 
-.atalhos-selecao {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
 .link-atalho {
   border: 0;
   background: transparent;

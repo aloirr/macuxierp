@@ -7,7 +7,6 @@ import { criarCredencialApiRestAcao, editarCredencialApiRestAcao } from '@/lib/a
 import {
   PLACEHOLDER_CODIGO_CONECTOR,
   PLACEHOLDER_NOME_SOFTWARE,
-  aplicarPresetEscopos,
   gerarSlugConector,
   validarEdicaoCredencialApiRest,
   validarNovaCredencialApiRest,
@@ -19,7 +18,7 @@ import { MatrizEscoposRest } from './matriz-escopos-rest';
  * Modal "Nova integração" e "Editar integração" (960 px, `tamanho="grande"`):
  * - Zero campo "Sentido";
  * - Nome do software obrigatório (ex.: "Macuxi FDV, WinThor, Simulador") + Código identificador;
- * - Matriz dos 14 recursos em grade equilibrada (7+7) com atalhos oficiais.
+ * - Matriz dos 14 recursos em grade equilibrada (7+7).
  */
 export function ModalNovaIntegracaoRest({
   empresaId,
@@ -40,7 +39,7 @@ export function ModalNovaIntegracaoRest({
   const [codigo, setCodigo] = useState(credencialInicial?.conector_id ?? '');
   const [codigoEditado, setCodigoEditado] = useState(editando);
   const [escopos, setEscopos] = useState<EscopoApiRest[]>(
-    credencialInicial ? [...credencialInicial.escopos] : aplicarPresetEscopos('bi_somente_leitura'),
+    credencialInicial ? [...credencialInicial.escopos] : [],
   );
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [pendente, iniciar] = useTransition();

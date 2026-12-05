@@ -18,7 +18,6 @@ import {
   testarWebhookApiRestAcao,
 } from '@/lib/acoes-cliente';
 import {
-  EVENTOS_WEBHOOK_DESTAQUE,
   GRUPOS_EVENTOS_WEBHOOK,
   formatarInstanteApiRest,
   formatarUltimoEnvioWebhook,
@@ -62,7 +61,7 @@ export function ModalWebhooksDlq({
   const [modoForm, setModoForm] = useState<'fechado' | 'novo' | 'editar'>('fechado');
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [url, setUrl] = useState('');
-  const [eventos, setEventos] = useState<EventoWebhookAssinavel[]>([...EVENTOS_WEBHOOK_DESTAQUE]);
+  const [eventos, setEventos] = useState<EventoWebhookAssinavel[]>([]);
   const [ativoForm, setAtivoForm] = useState(true);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [pendente, iniciar] = useTransition();
@@ -145,7 +144,7 @@ export function ModalWebhooksDlq({
     setCampos({});
     setEditandoId(null);
     setUrl('');
-    setEventos([...EVENTOS_WEBHOOK_DESTAQUE]);
+    setEventos([]);
     setAtivoForm(true);
     setModoForm('novo');
   };
@@ -344,25 +343,6 @@ export function ModalWebhooksDlq({
           <div className="campo campo-col-12">
             <div className="matriz-cab">
               <span>Eventos assinados *</span>
-              <div className="atalhos-selecao">
-                <button
-                  type="button"
-                  className="link-atalho"
-                  onClick={() => setEventos([...EVENTOS_WEBHOOK_DESTAQUE])}
-                >
-                  Principais (6)
-                </button>
-                <button
-                  type="button"
-                  className="link-atalho"
-                  onClick={() => setEventos(GRUPOS_EVENTOS_WEBHOOK.flatMap((g) => [...g.eventos]))}
-                >
-                  Todos (19)
-                </button>
-                <button type="button" className="link-atalho" onClick={() => setEventos([])}>
-                  Limpar
-                </button>
-              </div>
             </div>
 
             {GRUPOS_EVENTOS_WEBHOOK.map((grupo) => (

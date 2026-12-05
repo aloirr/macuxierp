@@ -58,7 +58,7 @@ export function ModalEndpointsRest({
   const [escopos, setEscopos] = useState<EscopoApiRest[]>([...credencial.escopos]);
   const [urlWebhook, setUrlWebhook] = useState(webhookPrincipal?.url ?? '');
   const [eventosWebhook, setEventosWebhook] = useState<EventoWebhookAssinavel[]>(
-    webhookPrincipal ? [...webhookPrincipal.eventos] : [...EVENTOS_WEBHOOK_DESTAQUE],
+    webhookPrincipal ? [...webhookPrincipal.eventos] : [],
   );
   const [falhasDlq, setFalhasDlq] = useState<number | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
