@@ -67,12 +67,12 @@ describe('T-0087: telas do core no BKO (RF-CORE-02/03/05)', () => {
     expect(rotuloAcaoAuditoria('cadastros.carga.iniciar')).toBe('Carga de dados iniciada');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.criar')).toBe('Chave da entrada criada');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.trocar')).toBe('Chave da entrada trocada');
-    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.criar')).toBe('Chave do Macuxi FDV criada');
-    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.trocar')).toBe('Chave do Macuxi FDV trocada');
-    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.testar')).toBe('Conexão com o Macuxi FDV testada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.criar')).toBe('Chave de integração criada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.trocar')).toBe('Chave de integração trocada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.testar')).toBe('Conexão de integração testada');
     expect(rotuloEntidadeAuditoria('carga_portal')).toBe('Carga de dados');
     expect(rotuloAcaoAuditoria('cadastros.entrada.credencial.copiar')).toBe('Chave da entrada copiada');
-    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.copiar')).toBe('Chave do Macuxi FDV copiada');
+    expect(rotuloAcaoAuditoria('integracao-fdv.credencial.copiar')).toBe('Chave de integração copiada');
     expect(rotuloAcaoAuditoria('plataforma.superadmin.confirmar_senha_recusada')).toBe('Confirmação de senha recusada');
     expect(rotuloAcaoAuditoria('xpto.coisa.nova')).toBe('Alteração registrada');
     expect(rotuloEntidadeAuditoria('xpto_nova')).toBe('Outro registro');

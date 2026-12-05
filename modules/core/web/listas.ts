@@ -57,9 +57,9 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'cadastros.entrada.credencial.revogar': 'Credencial de entrada revogada',
   'cadastros.entrada.credencial.criar': 'Chave da entrada criada',
   'cadastros.entrada.credencial.trocar': 'Chave da entrada trocada',
-  'integracao-fdv.credencial.criar': 'Chave do Macuxi FDV criada',
-  'integracao-fdv.credencial.trocar': 'Chave do Macuxi FDV trocada',
-  'integracao-fdv.credencial.testar': 'Conexão com o Macuxi FDV testada',
+  'integracao-fdv.credencial.criar': 'Chave de integração criada',
+  'integracao-fdv.credencial.trocar': 'Chave de integração trocada',
+  'integracao-fdv.credencial.testar': 'Conexão de integração testada',
   'cadastros.estoque.movimentar': 'Estoque movimentado',
   'cadastros.external_id.trocar': 'Identificador externo trocado',
   'cadastros.preco.editar': 'Preço editado',
@@ -93,7 +93,7 @@ export const ROTULO_ACAO_AUDITORIA: Readonly<Record<string, string>> = {
   'faturamento.filial.configurar': 'Filial configurada para emitir',
   'faturamento.titulo.baixar': 'Título baixado',
   'faturamento.titulo.estornar': 'Título estornado',
-  'integracao-fdv.credencial.copiar': 'Chave do Macuxi FDV copiada',
+  'integracao-fdv.credencial.copiar': 'Chave de integração copiada',
   'plataforma.superadmin.confirmar_senha_recusada': 'Confirmação de senha recusada',
 };
 export const ROTULO_ACAO_AUDITORIA_GENERICO = 'Alteração registrada';
