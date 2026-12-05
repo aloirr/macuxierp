@@ -222,16 +222,15 @@ try {
   for (const item of URLS.filter((u) => u.contexto === 'portal')) {
     await abrir(portal, vPortal, item);
     if (!item.abas) continue;
+    // T-0175: a aba redundante Integrações foi removida de /plataforma/empresas/[id]; nenhuma aba deve aparecer.
     const caminhos = await abasDaEmpresa(portal, BASE, item.url);
-    if (caminhos.length === 0)
+    if (caminhos.length > 0)
       resultados.push({
         url: item.url,
         contexto: 'portal',
         ok: false,
-        falhas: ['a tela da empresa não listou nenhuma aba'],
+        falhas: [`a tela da empresa listou abas redundantes: ${caminhos.join(', ')}`],
       });
-    for (const href of caminhos)
-      await abrir(portal, vPortal, { ...item, abas: false, origem: `aba de ${item.url}` }, href);
   }
 } catch (e) {
   console.error(`[render] FALHA fora das telas: ${String(e?.message ?? e).split('\n')[0]}`);
