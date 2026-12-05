@@ -27,8 +27,8 @@ describe('Log do BKO (T-0086 D-4)', () => {
     const [a] = linhasDeErrosLog(log());
     expect(a).toEqual({ registro: 'C-1', nome: 'Mercado Sol', campo: 'vendedor_id', motivo: 'Vendedor não existe no FDV.', acao: 'Carregue Vendedores antes.', corrigirHref: '/cadastros/clientes?busca=C-1' });
   });
-  it('RF-INF-04: a legenda diz que os registros não foram enviados ao Macuxi FDV', () => {
-    expect(TEXTO_LEGENDA_ERROS_LOG).toBe('Estes registros não foram enviados ao Macuxi FDV.');
+  it('T-0170: a legenda diz que os registros não foram enviados à integração', () => {
+    expect(TEXTO_LEGENDA_ERROS_LOG).toBe('Estes registros não foram enviados à integração.');
   });
   it('o link Corrigir só existe quando corrigirHref existe (nulo no Zerar, sem link)', () => {
     const l = linhasDeErrosLog(log());
@@ -79,7 +79,7 @@ describe('Recebidos do FDV no Log (RN-INF-09; T-0110)', () => {
 
   it('RN-INF-09: as colunas, na ordem da tela', () => {
     expect(colunasDeRecebidosLog.map((c) => c.titulo)).toEqual(['Situação', 'Cliente', 'Documento', 'Vendedor', 'Recebido em', 'Revisão', 'Motivo', 'Retorno']);
-    expect(TITULO_SECAO_RECEBIDOS_LOG).toBe('Recebidos do FDV');
+    expect(TITULO_SECAO_RECEBIDOS_LOG).toBe('Recebidos pela integração');
     expect(TEXTO_VAZIO_RECEBIDOS_LOG).toMatch(/Nenhum/);
   });
   it('MC-0201: Situação é status (com tom do selo), Recebido em é data e Revisão é número', () => {
@@ -103,7 +103,7 @@ describe('Recebidos do FDV no Log (RN-INF-09; T-0110)', () => {
     expect(linhas).toHaveLength(3);
     expect(linhas[0]).toBe('Situação;Cliente;Documento;Vendedor;Recebido em;Revisão;Motivo;Retorno');
     expect(linhas[2]).toContain('Vendedor inativo');
-    expect(NOME_CSV_RECEBIDOS_LOG).toBe('recebidos-fdv.csv');
+    expect(NOME_CSV_RECEBIDOS_LOG).toBe('recebidos-integracao.csv');
     expect(linhas.join('\n')).not.toMatch(/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{14}/);
   });
   it('RN-INF-09 (RD-2251): o motivo das recusas de vendedor vem só do catálogo do SDK, sem cópia na integração', () => {

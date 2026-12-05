@@ -22,8 +22,8 @@ export const TEXTO_ESTADO_LOG = Object.freeze({
 export const ROTULO_BAIXAR_ERROS = 'Baixar erros (.csv)';
 export const ROTULO_CORRIGIR = 'Corrigir cadastro';
 
-/** Legenda da seção de erros do Log: o registro com erro não chegou ao FDV. */
-export const TEXTO_LEGENDA_ERROS_LOG = 'Estes registros não foram enviados ao Macuxi FDV.';
+/** Legenda da seção de erros do Log: o registro com erro não chegou ao sistema integrado. */
+export const TEXTO_LEGENDA_ERROS_LOG = 'Estes registros não foram enviados à integração.';
 
 /** Rótulos e tons de origem e situação: fonte única no `packages/platform-sdk` (portal-integracao-operacao). */
 export const ROTULO_ORIGEM_LOG = ROTULO_ORIGEM_ENVIO_FDV;
@@ -82,9 +82,9 @@ export const nomeDoCsvDoLog = (entidade: EntidadeEnvioFdv): string => `erros-${e
 
 // ---- Recebidos do FDV (RN-INF-09; T-0110): pré-cadastros aceitos, recusados e reenviados. Documento só mascarado (LGPD). ----
 
-export const TITULO_SECAO_RECEBIDOS_LOG = 'Recebidos do FDV';
+export const TITULO_SECAO_RECEBIDOS_LOG = 'Recebidos pela integração';
 export const TEXTO_VAZIO_RECEBIDOS_LOG = 'Nenhum pré-cadastro recebido ainda.';
-export const NOME_CSV_RECEBIDOS_LOG = 'recebidos-fdv.csv';
+export const NOME_CSV_RECEBIDOS_LOG = 'recebidos-integracao.csv';
 export const ROTULO_BAIXAR_RECEBIDOS = 'Baixar recebidos (.csv)';
 
 /** Aviso quando há mais recebidos do que a lista traz (mesmo texto do BKO; a frase do arquivo completo entra quando o botão baixar o arquivo completo). */

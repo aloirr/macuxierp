@@ -64,8 +64,8 @@ export interface PaginaIntegracaoFdv extends PaginaBase {
  * é uma segunda página do mesmo item de menu (`ocultaNoMenu`), aberta a partir do monitor.
  */
 export const PAGINAS_INTEGRACAO_FDV: readonly PaginaIntegracaoFdv[] = [
-  { id: 'monitor', tipo: 'monitor', menu: 'Macuxi FDV', titulo: 'Macuxi FDV', rota: '/integracao-fdv/integracao-fdv', ver: 'integracao-fdv.ver' },
-  { id: 'lotes', tipo: 'lotes', menu: 'Macuxi FDV', titulo: 'Envios ao FDV', rota: '/integracao-fdv/integracao-fdv/lotes', ver: 'integracao-fdv.ver', ocultaNoMenu: true },
+  { id: 'monitor', tipo: 'monitor', menu: 'Integração', titulo: 'Integração', rota: '/integracao-fdv/integracao-fdv', ver: 'integracao-fdv.ver' },
+  { id: 'lotes', tipo: 'lotes', menu: 'Integração', titulo: 'Envios da integração', rota: '/integracao-fdv/integracao-fdv/lotes', ver: 'integracao-fdv.ver', ocultaNoMenu: true },
 ];
 
 /** A página com as datas no fuso do tenant: a rota `/lotes/exportar` usa no CSV; o descritor `paginaLotes` entrega o ISO cru, que o shell formata no fuso do tenant. */
