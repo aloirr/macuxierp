@@ -186,10 +186,30 @@ class RepoFilhoSql<E extends { id: string }, D> implements RepoFilho<E, D> {
 }
 
 const ENDERECO = ['logradouro', 'numero', 'complemento', 'bairro', 'municipio_ibge', 'uf', 'cep', 'pais_bacen'] as const;
+const ENDERECO_IBGE = ['codigo_uf', 'codigo_municipio'] as const;
 const LOCALIZACAO = ['latitude', 'longitude'] as const;
 const pegar = (o: Dict, cols: readonly string[]) => Object.fromEntries(cols.filter((c) => c in o).map((c) => [c, o[c]]));
 const semIndefinidos = (o: Dict): Dict => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const semExterno = (d: Dict) => ({ ...d });
+
+const normalizarEnderecoLinha = (d: Dict): Dict => {
+  const { municipio: _m, ...resto } = d;
+  const mun = (typeof resto.codigo_municipio === 'string' && resto.codigo_municipio.length === 7
+    ? resto.codigo_municipio
+    : typeof resto.municipio_ibge === 'string' && resto.municipio_ibge.length === 7
+      ? resto.municipio_ibge
+      : undefined);
+  const codUf = (typeof resto.codigo_uf === 'string' && /^\d{2}$/.test(resto.codigo_uf)
+    ? resto.codigo_uf
+    : mun
+      ? mun.slice(0, 2)
+      : undefined);
+  return {
+    ...resto,
+    ...(mun ? { municipio_ibge: mun, codigo_municipio: mun } : {}),
+    ...(codUf ? { codigo_uf: codUf } : {}),
+  };
+};
 
 const mapaFilial: Mapa<Filial, FilialDados> = {
   tabela: 'cadastros.filial',
@@ -198,8 +218,8 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
   padroesCriacao: { industrial_ipi: false, regime_pis_cofins: null },
   paraLinha: (d) => {
     const { endereco, ...resto } = d as Dict & { endereco?: Dict };
-    /** T-0096: a filial não tem coluna de localização (0061 só no cliente_endereco). */
-    const { latitude: _la, longitude: _lo, ...fisico } = endereco ?? {};
+    /** T-0096: a filial não tem coluna de localização nem codigo_uf/codigo_municipio (0061/0129 só no cliente_endereco). */
+    const { latitude: _la, longitude: _lo, codigo_uf: _cuf, codigo_municipio: _cmun, municipio: _m, ...fisico } = endereco ?? {};
     return { ...resto, ...fisico };
   },
   deLinha: (l) => ({
@@ -222,8 +242,9 @@ const mapaCliente: Mapa<Cliente, ClienteDados> = {
 };
 
 const mapaEndereco: Mapa<EnderecoClienteItem, EnderecoCliente> & { pai: string } = {
-  tabela: 'cadastros.cliente_endereco', pai: 'cliente_id', colunas: ['tipo', ...ENDERECO], expressoes: [N('latitude'), N('longitude')], busca: [],
-  paraLinha: (d) => ({ ...d }), deLinha: (l) => pegar(l, ['id', 'external_id', 'tipo', ...ENDERECO, ...LOCALIZACAO]) as unknown as EnderecoClienteItem,
+  tabela: 'cadastros.cliente_endereco', pai: 'cliente_id', colunas: ['tipo', ...ENDERECO, ...ENDERECO_IBGE], expressoes: [N('latitude'), N('longitude')], busca: [],
+  paraLinha: (d) => normalizarEnderecoLinha(d as Dict),
+  deLinha: (l) => pegar(l, ['id', 'external_id', 'tipo', ...ENDERECO, ...ENDERECO_IBGE, ...LOCALIZACAO]) as unknown as EnderecoClienteItem,
 };
 const mapaContato: Mapa<ContatoItem, Contato> & { pai: string } = {
   tabela: 'cadastros.cliente_contato', pai: 'cliente_id', colunas: ['nome', 'email', 'telefone', 'papel'], busca: [],
@@ -250,6 +271,31 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
   protected override async aposInserir(id: string, dados: ClienteDados): Promise<void> {
     for (const e of dados.enderecos) await this.enderecos.inserir(id, e);
   }
+  override async atualizar(id: string, parcial: Partial<ClienteDados>): Promise<Cliente | null> {
+    const r = await super.atualizar(id, parcial);
+    if (!r) return null;
+    if (Array.isArray(parcial.enderecos)) {
+      const atuais = await this.enderecos.listar(id);
+      const porTipo = new Map(atuais.map((e) => [e.tipo, e]));
+      const tiposEnviados = new Set<string>();
+      for (const novo of parcial.enderecos) {
+        tiposEnviados.add(novo.tipo);
+        const existente = porTipo.get(novo.tipo);
+        if (existente) {
+          await this.enderecos.atualizar(id, existente.id, novo);
+        } else {
+          await this.enderecos.inserir(id, novo);
+        }
+      }
+      for (const antigo of atuais) {
+        if (antigo.tipo !== 'principal' && !tiposEnviados.has(antigo.tipo)) {
+          await this.enderecos.inativar(id, antigo.id);
+        }
+      }
+      return this.obter(id);
+    }
+    return r;
+  }
   async principalParaNota(clienteId: string) {
     const l = await executar(
       this.tx,
@@ -268,12 +314,15 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
 const colunasTabelaPreco = { colunas: ['nome', 'padrao'], expressoes: [DATA('vigencia_inicio'), DATA('vigencia_fim')] };
 const mapaProduto: Mapa<Produto, ProdutoDados> = {
   tabela: 'cadastros.produto',
-  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao'],
-  expressoes: [N('fator_tributavel'), N('custo_centavos')],
+  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'caixa_master_unidade', 'caixa_master_ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao'],
+  expressoes: [N('fator_tributavel'), N('custo_centavos'), N('caixa_master_quantidade')],
   busca: ['codigo', 'descricao', 'ean', 'marca'],
   padroesCriacao: { producao_propria: false },
   // referências e "oferece junto" ficam nas tabelas filhas (0096), não na linha do produto
-  paraLinha: ({ referencias: _r, oferece_junto: _o, ...d }) => ({ ...d }),
+  paraLinha: ({ referencias: _r, oferece_junto: _o, ...d }) => ({
+    ...d,
+    ...(typeof d.caixa_master_unidade === 'string' ? { caixa_master_unidade: d.caixa_master_unidade.trim().toUpperCase() } : {}),
+  }),
   deLinha: (l) => l as unknown as Produto,
 };
 
@@ -437,10 +486,11 @@ export function repositoriosSql(tx: Transacao): Repositorios {
         const w = ['tabela_preco_id = $1', 'deleted_at IS NULL'];
         if (q.filial_id) w.push(`filial_id = $${p.push(q.filial_id)}`);
         if (q.produto_id) w.push(`produto_id = $${p.push(q.produto_id)}`);
+        if (q.unidade) w.push(`unidade = $${p.push(q.unidade.trim().toUpperCase())}`);
         if (q.cursor) w.push(`id > $${p.push(q.cursor)}`);
         const linhas = await executar<PrecoItemLista>(
           tx,
-          `SELECT id, external_id, tabela_preco_id, filial_id, produto_id, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE ${w.join(' AND ')} ORDER BY id LIMIT $${p.push(q.limite + 1)}`,
+          `SELECT id, external_id, tabela_preco_id, filial_id, produto_id, unidade, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE ${w.join(' AND ')} ORDER BY id LIMIT $${p.push(q.limite + 1)}`,
           p,
         );
         return paginar(linhas, q.limite);
@@ -448,7 +498,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
       itensDosProdutos: (tabelaId: string, produtoIds: readonly string[], filialIds: readonly string[]) =>
         executar<PrecoItem>(
           tx,
-          `SELECT tabela_preco_id, filial_id, produto_id, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE tabela_preco_id = $1 AND produto_id = ANY($2::uuid[]) AND filial_id = ANY($3::uuid[]) AND deleted_at IS NULL`,
+          `SELECT tabela_preco_id, filial_id, produto_id, unidade, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE tabela_preco_id = $1 AND produto_id = ANY($2::uuid[]) AND filial_id = ANY($3::uuid[]) AND deleted_at IS NULL`,
           [tabelaId, [...produtoIds], [...filialIds]],
         ),
       /** A tabela marcada como padrão, vigente ou não (parâmetro Vendas e pedido). */
@@ -469,16 +519,25 @@ export function repositoriosSql(tx: Transacao): Repositorios {
       gravarLote: (tabelaId: string, itens: readonly Omit<PrecoItem, 'tabela_preco_id'>[]) =>
         executar<PrecoItem>(
           tx,
-          `INSERT INTO cadastros.tabela_preco_item (tenant_id, tabela_preco_id, filial_id, produto_id, preco_centavos, desconto_maximo_bp)
-           SELECT plataforma.tenant_atual(), $1, f, p, pr, d FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::int[]) AS t(f, p, pr, d)
-           ON CONFLICT (tenant_id, tabela_preco_id, filial_id, produto_id) DO UPDATE
+          `INSERT INTO cadastros.tabela_preco_item (tenant_id, tabela_preco_id, filial_id, produto_id, unidade, preco_centavos, desconto_maximo_bp)
+           SELECT plataforma.tenant_atual(), $1, t.f, t.p, COALESCE(NULLIF(BTRIM(t.u), ''), upper(pr.unidade_comercial), 'UN'), t.pr, t.d
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::bigint[], $6::int[]) AS t(f, p, u, pr, d)
+             LEFT JOIN cadastros.produto pr ON pr.id = t.p AND pr.tenant_id = plataforma.tenant_atual()
+           ON CONFLICT (tenant_id, tabela_preco_id, filial_id, produto_id, unidade) DO UPDATE
              SET preco_centavos = EXCLUDED.preco_centavos, desconto_maximo_bp = EXCLUDED.desconto_maximo_bp, desconto_herdado = false, deleted_at = NULL
              WHERE cadastros.tabela_preco_item.preco_centavos IS DISTINCT FROM EXCLUDED.preco_centavos
                 OR cadastros.tabela_preco_item.desconto_maximo_bp IS DISTINCT FROM EXCLUDED.desconto_maximo_bp
                 OR cadastros.tabela_preco_item.deleted_at IS NOT NULL
                 OR cadastros.tabela_preco_item.desconto_herdado
-           RETURNING tabela_preco_id, filial_id, produto_id, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
-          [tabelaId, itens.map((i) => i.filial_id), itens.map((i) => i.produto_id), itens.map((i) => i.preco_centavos), itens.map((i) => i.desconto_maximo_bp)],
+           RETURNING tabela_preco_id, filial_id, produto_id, unidade, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
+          [
+            tabelaId,
+            itens.map((i) => i.filial_id),
+            itens.map((i) => i.produto_id),
+            itens.map((i) => (i.unidade ? i.unidade.trim().toUpperCase() : '')),
+            itens.map((i) => i.preco_centavos),
+            itens.map((i) => i.desconto_maximo_bp),
+          ],
         ),
     },
   );
@@ -691,7 +750,7 @@ function cargaSql(tx: Transacao): RepoCarga {
     id: l.id as string, pai_id: l[f.pai] as string, external_id: (l.external_id as string | null) ?? null, inativo: l.inativo === true,
     atual: pegar(l, [...f.colunas, ...f.numericas]),
   });
-  const colunasItem = `id, external_id, ${N('preco_centavos')}, desconto_maximo_bp, desconto_herdado, (deleted_at IS NOT NULL) AS inativo`;
+  const colunasItem = `id, external_id, unidade, ${N('preco_centavos')}, desconto_maximo_bp, desconto_herdado, (deleted_at IS NOT NULL) AS inativo`;
   const item = async (onde: string, p: unknown[]) => (await executar<ItemPrecoGravado>(tx, `SELECT ${colunasItem} FROM cadastros.tabela_preco_item WHERE ${onde} LIMIT 1`, p))[0] ?? null;
   return {
     async condicoesDaForma(ext) {
@@ -739,17 +798,28 @@ function cargaSql(tx: Transacao): RepoCarga {
       await executar(tx, `UPDATE ${FILHAS[t].tabela} SET deleted_at = NULL WHERE id = $1`, [id]);
     },
     itemPrecoPorExternalId: (ext) => item('external_id = $1', [ext]),
-    itemPrecoPorChave: (t, f, p) => item('tabela_preco_id = $1 AND filial_id = $2 AND produto_id = $3', [t, f, p]),
+    itemPrecoPorChave: (t, f, p, u) =>
+      u
+        ? item('tabela_preco_id = $1 AND filial_id = $2 AND produto_id = $3 AND unidade = $4', [t, f, p, u.trim().toUpperCase()])
+        : item(
+            'tabela_preco_id = $1 AND filial_id = $2 AND produto_id = $3 AND unidade = COALESCE((SELECT upper(unidade_comercial) FROM cadastros.produto WHERE id = $3 LIMIT 1), unidade)',
+            [t, f, p],
+          ),
     async gravarItemPreco(p) {
+      const un = p.unidade ? p.unidade.trim().toUpperCase() : null;
       const r = await executar<PrecoItem>(
         tx,
-        `INSERT INTO cadastros.tabela_preco_item (tenant_id, tabela_preco_id, filial_id, produto_id, preco_centavos, desconto_maximo_bp, desconto_herdado, external_id, deleted_at)
-         VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $8, $6, CASE WHEN $7::boolean THEN now() END)
-         ON CONFLICT (tenant_id, tabela_preco_id, filial_id, produto_id) DO UPDATE
+        `INSERT INTO cadastros.tabela_preco_item (tenant_id, tabela_preco_id, filial_id, produto_id, unidade, preco_centavos, desconto_maximo_bp, desconto_herdado, external_id, deleted_at)
+         VALUES (
+           plataforma.tenant_atual(), $1, $2, $3,
+           COALESCE($9::text, (SELECT upper(unidade_comercial) FROM cadastros.produto WHERE id = $3 LIMIT 1), 'UN'),
+           $4, $5, $8, $6, CASE WHEN $7::boolean THEN now() END
+         )
+         ON CONFLICT (tenant_id, tabela_preco_id, filial_id, produto_id, unidade) DO UPDATE
            SET preco_centavos = EXCLUDED.preco_centavos, desconto_maximo_bp = EXCLUDED.desconto_maximo_bp, desconto_herdado = EXCLUDED.desconto_herdado, external_id = EXCLUDED.external_id,
                deleted_at = CASE WHEN $7::boolean THEN COALESCE(cadastros.tabela_preco_item.deleted_at, now()) END
-         RETURNING tabela_preco_id, filial_id, produto_id, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
-        [p.tabelaId, p.filialId, p.produtoId, p.preco_centavos, p.desconto_maximo_bp, p.externalId, p.inativo, p.desconto_herdado],
+         RETURNING tabela_preco_id, filial_id, produto_id, unidade, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
+        [p.tabelaId, p.filialId, p.produtoId, p.preco_centavos, p.desconto_maximo_bp, p.externalId, p.inativo, p.desconto_herdado, un],
       );
       return r[0] as PrecoItemComChave;
     },
@@ -774,7 +844,7 @@ function cargaSql(tx: Transacao): RepoCarga {
         tx,
         `UPDATE cadastros.tabela_preco_item SET desconto_maximo_bp = $2
          WHERE produto_id = $1 AND desconto_herdado AND deleted_at IS NULL AND desconto_maximo_bp IS DISTINCT FROM $2
-         RETURNING tabela_preco_id, filial_id, produto_id, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
+         RETURNING tabela_preco_id, filial_id, produto_id, unidade, external_id, ${N('preco_centavos')}, desconto_maximo_bp`,
         [produtoId, bp],
       );
     },
@@ -813,7 +883,7 @@ function substituicaoSql(tx: Transacao): RepoSubstituicao {
     async itensPreco(ids) {
       if (ids.length === 0) return [];
       return executar<PrecoItemComChave>(
-        tx, `SELECT tabela_preco_id, filial_id, produto_id, external_id, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE tenant_id = plataforma.tenant_atual() AND id = ANY($1::uuid[]) ORDER BY id`, [[...ids]],
+        tx, `SELECT tabela_preco_id, filial_id, produto_id, unidade, external_id, ${N('preco_centavos')}, desconto_maximo_bp FROM cadastros.tabela_preco_item WHERE tenant_id = plataforma.tenant_atual() AND id = ANY($1::uuid[]) ORDER BY id`, [[...ids]],
       );
     },
   };
@@ -821,12 +891,14 @@ function substituicaoSql(tx: Transacao): RepoSubstituicao {
 
 const VIGENTE = (a: string) => `${a}.vigencia_inicio <= $D::date AND (${a}.vigencia_fim IS NULL OR ${a}.vigencia_fim >= $D::date) AND ${a}.deleted_at IS NULL`;
 
-const OFICIAIS: Record<string, { tabela: string; colunas: string; busca: string[]; uf?: string; tipo?: boolean }> = {
+const OFICIAIS: Record<string, { tabela: string; colunas: string; busca: string[]; uf?: string; ufCodigo?: string; municipioCodigo?: string; tipo?: boolean }> = {
   ncm: { tabela: 'cadastros.ncm', colunas: 'codigo, descricao', busca: ['codigo', 'descricao'] },
   cest: { tabela: 'cadastros.cest', colunas: 'codigo, descricao, segmento', busca: ['codigo', 'descricao'] },
   cfop: { tabela: 'cadastros.cfop', colunas: 'codigo, descricao', busca: ['codigo', 'descricao'] },
   cst: { tabela: 'cadastros.cst', colunas: 'tipo, codigo, descricao', busca: ['codigo', 'descricao'], tipo: true },
+  ufs: { tabela: 'cadastros.uf', colunas: 'codigo, sigla, nome', busca: ['codigo', 'sigla', 'nome'], uf: 'sigla', ufCodigo: 'codigo' },
   municipios: { tabela: 'cadastros.municipio', colunas: 'codigo, nome, uf', busca: ['codigo', 'nome'], uf: 'uf' },
+  bairros: { tabela: 'cadastros.bairro', colunas: 'codigo, nome, municipio_codigo, uf_codigo', busca: ['codigo', 'nome'], ufCodigo: 'uf_codigo', municipioCodigo: 'municipio_codigo' },
   'classificacao-tributaria': { tabela: 'cadastros.classificacao_tributaria', colunas: 'tipo, codigo, cst, nome, descricao, tipo_aliquota', busca: ['codigo', 'nome', 'descricao'], tipo: true },
 };
 
@@ -842,6 +914,11 @@ function oficiaisSql(tx: Transacao): RepoOficiais {
       const w = [VIGENTE('o').replaceAll('$D', '$1')];
       if (q.busca) w.push(`(${cfg.busca.map((c) => `o.${c} ILIKE $${p.push(`%${q.busca}%`)}`).join(' OR ')})`);
       if (q.uf && cfg.uf) w.push(`o.${cfg.uf} = $${p.push(q.uf)}`);
+      if (q.uf_codigo) {
+        if (cfg.ufCodigo) w.push(`o.${cfg.ufCodigo} = $${p.push(q.uf_codigo)}`);
+        else if (tabela === 'municipios') w.push(`left(o.codigo, 2) = $${p.push(q.uf_codigo)}`);
+      }
+      if (q.municipio_codigo && cfg.municipioCodigo) w.push(`o.${cfg.municipioCodigo} = $${p.push(q.municipio_codigo)}`);
       if (q.tipo && cfg.tipo) w.push(`o.tipo = $${p.push(q.tipo)}`);
       if (q.cursor) w.push(`(o.codigo, o.id) > (SELECT c.codigo, c.id FROM ${cfg.tabela} c WHERE c.id = $${p.push(q.cursor)})`);
       const linhas = await executar<{ id: string } & Dict>(
@@ -850,6 +927,41 @@ function oficiaisSql(tx: Transacao): RepoOficiais {
         p,
       );
       return paginar(linhas.map((l) => (typeof l.descricao === 'string' ? { ...l, descricao: limparDescricaoOficial(l.descricao) } : l)), q.limite);
+    },
+    async listarUfs(data = new Date().toISOString().slice(0, 10)) {
+      return executar<{ codigo_uf: string; uf: string; nome: string }>(
+        tx,
+        `SELECT o.codigo AS codigo_uf, o.sigla AS uf, o.nome FROM cadastros.uf o WHERE ${VIGENTE('o').replaceAll('$D', '$1')} ORDER BY o.sigla`,
+        [data],
+      );
+    },
+    async listarMunicipios(filtro, data = new Date().toISOString().slice(0, 10)) {
+      const p: unknown[] = [data];
+      const w = [VIGENTE('o').replaceAll('$D', '$1')];
+      if (filtro.uf) w.push(`o.uf = $${p.push(filtro.uf.toUpperCase())}`);
+      if (filtro.codigo_uf) w.push(`left(o.codigo, 2) = $${p.push(filtro.codigo_uf)}`);
+      if (filtro.busca) {
+        const b = `$${p.push(`%${filtro.busca}%`)}`;
+        w.push(`(o.nome ILIKE ${b} OR o.codigo ILIKE ${b})`);
+      }
+      return executar<{ codigo_municipio: string; nome: string; uf: string; codigo_uf: string }>(
+        tx,
+        `SELECT o.codigo AS codigo_municipio, o.nome, o.uf, left(o.codigo, 2) AS codigo_uf FROM cadastros.municipio o WHERE ${w.join(' AND ')} ORDER BY o.nome, o.codigo LIMIT 6000`,
+        p,
+      );
+    },
+    async listarBairros(codigoMunicipio, busca, data = new Date().toISOString().slice(0, 10)) {
+      const p: unknown[] = [data, codigoMunicipio];
+      const w = [VIGENTE('o').replaceAll('$D', '$1'), 'o.municipio_codigo = $2'];
+      if (busca) {
+        const b = `$${p.push(`%${busca}%`)}`;
+        w.push(`o.nome ILIKE ${b}`);
+      }
+      return executar<{ codigo: string; nome: string; codigo_municipio: string; codigo_uf: string }>(
+        tx,
+        `SELECT o.codigo, o.nome, o.municipio_codigo AS codigo_municipio, o.uf_codigo AS codigo_uf FROM cadastros.bairro o WHERE ${w.join(' AND ')} ORDER BY o.nome, o.codigo LIMIT 2000`,
+        p,
+      );
     },
     async municipiosDaUf(uf, data) {
       return executar<{ ibge: string; nome: string }>(tx, `SELECT o.codigo AS ibge, o.nome FROM cadastros.municipio o WHERE o.uf = $1 AND ${VIGENTE('o').replaceAll('$D', '$2')}`, [uf, data]);

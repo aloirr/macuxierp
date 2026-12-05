@@ -134,8 +134,39 @@ export function repositoriosEmMemoria() {
     override async inserir(dados: Record<string, unknown>) {
       const { enderecos: ends, ...resto } = dados as { enderecos: Record<string, unknown>[] } & Record<string, unknown>;
       const c = await super.inserir(resto);
-      for (const e of ends) await enderecos.inserir(c.id, e as never);
+      for (const e of ends) {
+        const mun = String(e.codigo_municipio ?? e.municipio_ibge ?? '');
+        const codUf = String(e.codigo_uf ?? (mun.length === 7 ? mun.slice(0, 2) : ''));
+        await enderecos.inserir(c.id, { ...e, ...(mun ? { municipio_ibge: mun, codigo_municipio: mun } : {}), ...(codUf ? { codigo_uf: codUf } : {}) } as never);
+      }
       return (await this.obter(c.id)) as { id: string };
+    }
+    override async atualizar(id: string, parcial: Record<string, unknown>) {
+      const { enderecos: ends, ...resto } = parcial as { enderecos?: Record<string, unknown>[] } & Record<string, unknown>;
+      const c = await super.atualizar(id, resto);
+      if (!c) return null;
+      if (Array.isArray(ends)) {
+        const atuais = await enderecos.listar(id) as ({ id: string; tipo: string } & Record<string, unknown>)[];
+        const porTipo = new Map(atuais.map((e) => [e.tipo, e]));
+        const enviados = new Set<string>();
+        for (const e of ends) {
+          const tipo = String(e.tipo ?? 'principal');
+          enviados.add(tipo);
+          const mun = String(e.codigo_municipio ?? e.municipio_ibge ?? '');
+          const codUf = String(e.codigo_uf ?? (mun.length === 7 ? mun.slice(0, 2) : ''));
+          const norm = { ...e, tipo, ...(mun ? { municipio_ibge: mun, codigo_municipio: mun } : {}), ...(codUf ? { codigo_uf: codUf } : {}) };
+          const existente = porTipo.get(tipo);
+          if (existente) await enderecos.atualizar(id, existente.id, norm as never);
+          else await enderecos.inserir(id, norm as never);
+        }
+        for (const antigo of atuais) {
+          if (antigo.tipo !== 'principal' && !enviados.has(antigo.tipo)) {
+            await enderecos.inativar(id, antigo.id);
+          }
+        }
+        return (await this.obter(id)) as { id: string };
+      }
+      return c;
     }
   }
   const baseCliente = new ClientesMemoria({ unicos: ['documento'], texto: ['razao_social', 'documento'] });
@@ -170,7 +201,7 @@ export function repositoriosEmMemoria() {
   const semLocalizacao = <T extends Record<string, unknown>>(d: T): T => {
     const { endereco, ...resto } = d;
     if (!endereco || typeof endereco !== 'object') return d;
-    const { latitude: _la, longitude: _lo, ...fisico } = endereco as Record<string, unknown>;
+    const { latitude: _la, longitude: _lo, codigo_uf: _cuf, codigo_municipio: _cmun, municipio: _m, ...fisico } = endereco as Record<string, unknown>;
     return { ...resto, endereco: fisico } as unknown as T;
   };
   const filiais = Object.assign(colecaoFiliais, {
@@ -182,18 +213,31 @@ export function repositoriosEmMemoria() {
     },
   });
   const itensPreco: (PrecoItem & { alterado?: boolean })[] = [];
+  const unidadeBaseDoProduto = (produtoId: string): string => {
+    const prod = produtos.linhas.find((p) => p.id === produtoId);
+    return typeof prod?.unidade_comercial === 'string' && prod.unidade_comercial.trim() !== ''
+      ? prod.unidade_comercial.trim().toUpperCase()
+      : 'UN';
+  };
+  const normUn = (u: string | undefined, produtoId: string): string => (u && u.trim() !== '' ? u.trim().toUpperCase() : unidadeBaseDoProduto(produtoId));
   /** RN-CAD-11: itens cujo desconto veio do produto (o PUT de itens os tira daqui). */
   const herdados = new WeakSet<object>();
   const tabelasPreco = Object.assign(new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ texto: ['nome'] }), {
     itensPreco,
     async itens(tabelaId: string, q: PrecoItemConsulta): Promise<Pagina<PrecoItem & { id: string }>> {
       const l = itensPreco
-        .filter((i) => i.tabela_preco_id === tabelaId && (!q.filial_id || i.filial_id === q.filial_id) && (!q.produto_id || i.produto_id === q.produto_id))
-        .map((i) => ({ ...i, id: agregadoPreco(i.tabela_preco_id, i.filial_id, i.produto_id) }));
+        .filter((i) => i.tabela_preco_id === tabelaId && (!q.filial_id || i.filial_id === q.filial_id) && (!q.produto_id || i.produto_id === q.produto_id) && (!q.unidade || normUn(i.unidade, i.produto_id) === q.unidade.trim().toUpperCase()))
+        .map((i) => ({
+          ...i,
+          unidade: normUn(i.unidade, i.produto_id),
+          id: agregadoPreco(i.tabela_preco_id, i.filial_id, `${i.produto_id}|${normUn(i.unidade, i.produto_id)}`),
+        }));
       return paginar(depoisDoCursor(l, q.cursor), q.limite);
     },
     async itensDosProdutos(tabelaId: string, produtoIds: readonly string[], filialIds: readonly string[]) {
-      return itensPreco.filter((i) => i.tabela_preco_id === tabelaId && produtoIds.includes(i.produto_id) && filialIds.includes(i.filial_id));
+      return itensPreco
+        .filter((i) => i.tabela_preco_id === tabelaId && produtoIds.includes(i.produto_id) && filialIds.includes(i.filial_id))
+        .map((i) => ({ ...i, unidade: normUn(i.unidade, i.produto_id) }));
     },
     async padrao() {
       const t = tabelasPreco.linhas.find((l) => l.padrao === true && !l.inativo);
@@ -206,14 +250,15 @@ export function repositoriosEmMemoria() {
     async gravarLote(tabelaId: string, itens: readonly Omit<PrecoItem, 'tabela_preco_id'>[]) {
       const mudou: PrecoItem[] = [];
       for (const i of itens) {
-        const atual = itensPreco.find((x) => x.tabela_preco_id === tabelaId && x.filial_id === i.filial_id && x.produto_id === i.produto_id);
+        const u = normUn(i.unidade, i.produto_id);
+        const atual = itensPreco.find((x) => x.tabela_preco_id === tabelaId && x.filial_id === i.filial_id && x.produto_id === i.produto_id && normUn(x.unidade, x.produto_id) === u);
         if (!atual) {
-          const novo = { ...i, tabela_preco_id: tabelaId };
+          const novo = { ...i, unidade: u, tabela_preco_id: tabelaId };
           itensPreco.push(novo);
           mudou.push(novo);
         } else if (atual.preco_centavos !== i.preco_centavos || atual.desconto_maximo_bp !== i.desconto_maximo_bp || herdados.has(atual)) {
           herdados.delete(atual);
-          Object.assign(atual, i);
+          Object.assign(atual, { ...i, unidade: u });
           mudou.push({ ...atual });
         }
       }
@@ -316,6 +361,33 @@ export function repositoriosEmMemoria() {
     todosCests: new Set<string>(),
     /** Municípios vigentes por UF (a carga resolve cidade → IBGE, RN-CAD-03). */
     municipiosPorUf: new Map<string, { ibge: string; nome: string }[]>(),
+    ufs: [
+      { codigo_uf: '13', uf: 'AM', nome: 'Amazonas' },
+      { codigo_uf: '35', uf: 'SP', nome: 'São Paulo' },
+    ] as { codigo_uf: string; uf: string; nome: string }[],
+    bairrosPorMunicipio: new Map<string, { codigo: string; nome: string; codigo_municipio: string; codigo_uf: string }[]>(),
+    async listarUfs() {
+      return [...oficiais.ufs];
+    },
+    async listarMunicipios(filtro: { uf?: string; codigo_uf?: string; busca?: string }) {
+      const out: { codigo_municipio: string; nome: string; uf: string; codigo_uf: string }[] = [];
+      for (const [uf, lista] of oficiais.municipiosPorUf.entries()) {
+        if (filtro.uf && uf !== filtro.uf.toUpperCase()) continue;
+        for (const m of lista) {
+          const codUf = m.ibge.slice(0, 2);
+          if (filtro.codigo_uf && codUf !== filtro.codigo_uf) continue;
+          if (filtro.busca && !m.nome.toLowerCase().includes(filtro.busca.toLowerCase()) && !m.ibge.includes(filtro.busca)) continue;
+          out.push({ codigo_municipio: m.ibge, nome: m.nome, uf, codigo_uf: codUf });
+        }
+      }
+      return out.sort((a, b) => a.nome.localeCompare(b.nome));
+    },
+    async listarBairros(codigoMunicipio: string, busca?: string) {
+      const lista = oficiais.bairrosPorMunicipio.get(codigoMunicipio) ?? [];
+      if (!busca) return [...lista];
+      const t = busca.toLowerCase();
+      return lista.filter((b) => b.nome.toLowerCase().includes(t));
+    },
     async municipiosDaUf(uf: string) {
       return oficiais.municipiosPorUf.get(uf) ?? [];
     },
@@ -341,7 +413,7 @@ export function repositoriosEmMemoria() {
     },
   };
   type Item = PrecoItem & { id: string; external_id: string | null; inativo: boolean };
-  const itemDe = (i: Item) => ({ id: i.id, external_id: i.external_id, preco_centavos: i.preco_centavos, desconto_maximo_bp: i.desconto_maximo_bp, desconto_herdado: herdados.has(i), inativo: i.inativo });
+  const itemDe = (i: Item) => ({ id: i.id, external_id: i.external_id, unidade: i.unidade, preco_centavos: i.preco_centavos, desconto_maximo_bp: i.desconto_maximo_bp, desconto_herdado: herdados.has(i), inativo: i.inativo });
   const filhasMem = { produto_unidade: { col: unidades, pai: 'produto_id' }, cliente_endereco: { col: enderecos, pai: 'cliente_id' } } as const;
   const carga = {
     falharProxima: null as null | (() => Error),
@@ -376,20 +448,22 @@ export function repositoriosEmMemoria() {
       const i = (itensPreco as Item[]).find((x) => x.external_id === ext);
       return i ? itemDe(i) : null;
     },
-    async itemPrecoPorChave(t: string, f: string, p: string) {
-      const i = (itensPreco as Item[]).find((x) => x.tabela_preco_id === t && x.filial_id === f && x.produto_id === p);
+    async itemPrecoPorChave(t: string, f: string, p: string, u?: string) {
+      const alvo = normUn(u, p);
+      const i = (itensPreco as Item[]).find((x) => x.tabela_preco_id === t && x.filial_id === f && x.produto_id === p && normUn(x.unidade, p) === alvo);
       return i ? itemDe(i) : null;
     },
-    async gravarItemPreco(p: { tabelaId: string; filialId: string; produtoId: string; preco_centavos: number; desconto_maximo_bp: number; desconto_herdado: boolean; externalId: string; inativo: boolean }) {
-      let i = (itensPreco as Item[]).find((x) => x.tabela_preco_id === p.tabelaId && x.filial_id === p.filialId && x.produto_id === p.produtoId);
+    async gravarItemPreco(p: { tabelaId: string; filialId: string; produtoId: string; unidade?: string; preco_centavos: number; desconto_maximo_bp: number; desconto_herdado: boolean; externalId: string; inativo: boolean }) {
+      const u = normUn(p.unidade, p.produtoId);
+      let i = (itensPreco as Item[]).find((x) => x.tabela_preco_id === p.tabelaId && x.filial_id === p.filialId && x.produto_id === p.produtoId && normUn(x.unidade, p.produtoId) === u);
       if (!i) {
-        i = { id: randomUUID(), tabela_preco_id: p.tabelaId, filial_id: p.filialId, produto_id: p.produtoId, preco_centavos: 0, desconto_maximo_bp: 0, external_id: null, inativo: false };
+        i = { id: randomUUID(), tabela_preco_id: p.tabelaId, filial_id: p.filialId, produto_id: p.produtoId, unidade: u, preco_centavos: 0, desconto_maximo_bp: 0, external_id: null, inativo: false };
         itensPreco.push(i);
       }
-      Object.assign(i, { preco_centavos: p.preco_centavos, desconto_maximo_bp: p.desconto_maximo_bp, external_id: p.externalId, inativo: p.inativo });
+      Object.assign(i, { unidade: u, preco_centavos: p.preco_centavos, desconto_maximo_bp: p.desconto_maximo_bp, external_id: p.externalId, inativo: p.inativo });
       if (p.desconto_herdado) herdados.add(i);
       else herdados.delete(i);
-      return { tabela_preco_id: p.tabelaId, filial_id: p.filialId, produto_id: p.produtoId, preco_centavos: p.preco_centavos, desconto_maximo_bp: p.desconto_maximo_bp, external_id: p.externalId };
+      return { tabela_preco_id: p.tabelaId, filial_id: p.filialId, produto_id: p.produtoId, unidade: u, preco_centavos: p.preco_centavos, desconto_maximo_bp: p.desconto_maximo_bp, external_id: p.externalId };
     },
     /** Sem transação: o dublê só repassa (o rollback de verdade é testado no PostgreSQL). */
     async comSavepoint<T>(fn: () => Promise<T>) {

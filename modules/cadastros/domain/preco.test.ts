@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { precoVigente, tabelaVigente, validarLotePreco, validarVigenciaTabela } from './preco';
+import {
+  calcularPrecoCaixaMasterCentavos,
+  precoVigente,
+  resolverPrecoProdutoUnidade,
+  tabelaVigente,
+  validarLotePreco,
+  validarUnidadePreco,
+  validarVigenciaTabela,
+} from './preco';
 
 const F1 = '00000000-0000-4000-8000-000000000001'; // padrão
 const F2 = '00000000-0000-4000-8000-000000000002';
 const P1 = '00000000-0000-4000-8000-0000000000a1';
 const tabela = { vigencia_inicio: '2026-01-01', vigencia_fim: '2026-12-31', inativa: false };
 const itens = [
-  { filial_id: F1, produto_id: P1, preco_centavos: 1000, desconto_maximo_bp: 500 },
-  { filial_id: F2, produto_id: P1, preco_centavos: 1200, desconto_maximo_bp: 0 },
+  { filial_id: F1, produto_id: P1, unidade: 'UN', preco_centavos: 1000, desconto_maximo_bp: 500 },
+  { filial_id: F2, produto_id: P1, unidade: 'UN', preco_centavos: 1200, desconto_maximo_bp: 0 },
 ];
 const pedir = (o: Partial<Parameters<typeof precoVigente>[0]> = {}) =>
   precoVigente({ tabela, itens, produto_id: P1, filial_id: F2, filial_padrao_id: F1, data: '2026-06-01', ...o });
@@ -36,10 +44,15 @@ describe('preço vigente', () => {
 });
 
 describe('lote de preços', () => {
-  const item = (produto_id: string, filial_id = F1) => ({ filial_id, produto_id, preco_centavos: 1, desconto_maximo_bp: 0 });
-  it('RN-CAD-06: o mesmo produto duas vezes na mesma filial é recusado', () => {
-    const v = validarLotePreco([item(P1), item(P1)]);
+  const item = (produto_id: string, filial_id = F1, unidade = 'UN') => ({
+    filial_id, produto_id, unidade, preco_centavos: 1, desconto_maximo_bp: 0,
+  });
+  it('RN-CAD-06: o mesmo produto duas vezes na mesma filial e mesma unidade é recusado', () => {
+    const v = validarLotePreco([item(P1, F1, 'UN'), item(P1, F1, 'UN')]);
     expect(v[0]).toMatchObject({ rn: 'RN-CAD-06', campo: 'itens.1' });
+  });
+  it('RN-CAD-24: o mesmo produto na mesma filial em unidade base (UN) e Caixa Master (CX) é aceito', () => {
+    expect(validarLotePreco([item(P1, F1, 'UN'), item(P1, F1, 'CX')])).toEqual([]);
   });
   it('RN-CAD-06: o mesmo produto em filiais diferentes é aceito', () => {
     expect(validarLotePreco([item(P1, F1), item(P1, F2)])).toEqual([]);
@@ -48,6 +61,98 @@ describe('lote de preços', () => {
     const muitos = Array.from({ length: 5001 }, (_, i) => item(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`));
     expect(validarLotePreco(muitos)[0]?.campo).toBe('itens');
     expect(validarLotePreco(muitos.slice(0, 5000))).toEqual([]);
+  });
+});
+
+describe('RN-CAD-24: preço por unidade e cálculo automático da Caixa Master', () => {
+  const prodComCx = { unidade_comercial: 'UN', caixa_master_unidade: 'CX', caixa_master_quantidade: 12 };
+
+  it('RN-CAD-24: retorna o preço cadastrado quando existe registro para a unidade base', () => {
+    const r = resolverPrecoProdutoUnidade({
+      tabela,
+      produto: prodComCx,
+      produto_id: P1,
+      filial_id: F1,
+      filial_padrao_id: F1,
+      data: '2026-06-01',
+      unidade: 'UN',
+      itens: [{ filial_id: F1, produto_id: P1, unidade: 'UN', preco_centavos: 1590, desconto_maximo_bp: 500 }],
+    });
+    expect(r).toEqual({
+      ok: true,
+      unidade: 'UN',
+      preco_centavos: 1590,
+      desconto_maximo_bp: 500,
+      origem: 'proprio',
+      quantidade_embalagem: 1,
+      origem_filial_id: F1,
+    });
+  });
+
+  it('RN-CAD-24: retorna o preço próprio cadastrado da Caixa Master quando existir', () => {
+    const r = resolverPrecoProdutoUnidade({
+      tabela,
+      produto: prodComCx,
+      produto_id: P1,
+      filial_id: F1,
+      filial_padrao_id: F1,
+      data: '2026-06-01',
+      unidade: 'CX',
+      itens: [
+        { filial_id: F1, produto_id: P1, unidade: 'UN', preco_centavos: 1590, desconto_maximo_bp: 500 },
+        { filial_id: F1, produto_id: P1, unidade: 'CX', preco_centavos: 18000, desconto_maximo_bp: 300 },
+      ],
+    });
+    expect(r).toEqual({
+      ok: true,
+      unidade: 'CX',
+      preco_centavos: 18000,
+      desconto_maximo_bp: 300,
+      origem: 'proprio',
+      quantidade_embalagem: 12,
+      origem_filial_id: F1,
+    });
+  });
+
+  it('RN-CAD-24: calcula automaticamente o preço da Caixa Master quando não há preço próprio (arredondamento NF-e em centavos)', () => {
+    const r = resolverPrecoProdutoUnidade({
+      tabela,
+      produto: { unidade_comercial: 'KG', caixa_master_unidade: 'CX', caixa_master_quantidade: 2.5 },
+      produto_id: P1,
+      filial_id: F2,
+      filial_padrao_id: F1,
+      data: '2026-06-01',
+      unidade: 'CX',
+      itens: [{ filial_id: F1, produto_id: P1, unidade: 'KG', preco_centavos: 333, desconto_maximo_bp: 200 }],
+    });
+    // 333 * 2.5 = 832.5 -> 833 centavos (arredondamento metade para cima)
+    expect(calcularPrecoCaixaMasterCentavos(333, 2.5)).toBe(833);
+    expect(r).toEqual({
+      ok: true,
+      unidade: 'CX',
+      preco_centavos: 833,
+      desconto_maximo_bp: 200,
+      origem: 'calculado_caixa_master',
+      quantidade_embalagem: 2.5,
+      origem_filial_id: F1,
+    });
+  });
+
+  it('RN-CAD-24: recusa unidade diferente da base e da Caixa Master do produto', () => {
+    expect(validarUnidadePreco('UN', prodComCx)).toBeNull();
+    expect(validarUnidadePreco('CX', prodComCx)).toBeNull();
+    expect(validarUnidadePreco('FD', prodComCx)).toMatchObject({ rn: 'RN-CAD-24', campo: 'unidade' });
+    const r = resolverPrecoProdutoUnidade({
+      tabela,
+      produto: prodComCx,
+      produto_id: P1,
+      filial_id: F1,
+      filial_padrao_id: F1,
+      data: '2026-06-01',
+      unidade: 'FD',
+      itens: [{ filial_id: F1, produto_id: P1, unidade: 'UN', preco_centavos: 1000, desconto_maximo_bp: 0 }],
+    });
+    expect(r).toEqual({ ok: false, motivo: 'unidade_invalida' });
   });
 });
 

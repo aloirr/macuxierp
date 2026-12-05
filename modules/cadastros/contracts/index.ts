@@ -12,6 +12,7 @@ import { ResumoUsuario } from '@macuxierp/core/contracts';
 import { z } from 'zod';
 
 export { validarFracaoDaQuantidade } from './fracao';
+export * from './preco-unidade';
 export * from './parametros';
 
 export const MODULO = 'cadastros' as const;
@@ -39,6 +40,12 @@ export const Endereco = z.object({
   complemento: z.string().max(60).nullable().default(null),
   bairro: Texto(60),
   municipio_ibge: Ibge,
+  /** Código IBGE da UF (2 dígitos, ex.: '13' = AM); derivado automaticamente de municipio_ibge quando omitido. */
+  codigo_uf: z.string().regex(/^\d{2}$/).optional(),
+  /** Código IBGE do município (7 dígitos, espelho canônico de municipio_ibge). */
+  codigo_municipio: Ibge.optional(),
+  /** Nome do município (opcional na entrada; enriquecido na leitura). */
+  municipio: z.string().max(120).nullish(),
   uf: Uf,
   cep: Cep,
   pais_bacen: z.string().regex(/^\d{1,4}$/).default('1058'),
@@ -120,12 +127,12 @@ export const ClienteDados = z.object({
   vendedor_id: Uuid.nullable().default(null),
   /** RN-CAD-16: prazo médio máximo do cliente (0 a MAX_DIAS), opcional; nulo = sem restrição de prazo. */
   prazo_medio_dias: PrazoMedioDias.nullish(),
-  enderecos: z.array(EnderecoCliente).min(1).max(10),
+  enderecos: z.array(EnderecoCliente).min(1).max(3),
   external_id: IdExterno,
 });
 export type ClienteDados = z.infer<typeof ClienteDados>;
-/** `enderecos` e contatos têm rotas próprias na edição (`/clientes/:id/enderecos|contatos`). */
-export const ClienteAtualizacao = ClienteDados.omit({ enderecos: true }).partial();
+/** Edição do cliente aceita atualização atômica dos 3 endereços (`principal`, `cobranca`, `entrega`). */
+export const ClienteAtualizacao = ClienteDados.partial();
 export type ClienteAtualizacao = z.infer<typeof ClienteAtualizacao>;
 export const Cliente = ClienteDados.extend({ prazo_medio_dias: PrazoMedioDiasLegado.nullish(), id: Uuid, inativo: z.boolean().default(false) });
 export type Cliente = z.infer<typeof Cliente>;
@@ -172,6 +179,7 @@ export const CatalogoNoArvore: z.ZodType<CatalogoNoArvore, z.ZodTypeDef, unknown
   CatalogoNo.extend({ produtos: z.number().int().min(0), filhos: z.array(CatalogoNoArvore) }));
 
 // ---- Produto (RF-CAD-04) ----
+export const UnidadeVenda = z.string().trim().min(1).max(10).transform((s) => s.toUpperCase());
 export const ProdutoDados = z.object({
   codigo: Texto(60),
   descricao: Texto(120),
@@ -182,6 +190,10 @@ export const ProdutoDados = z.object({
   unidade_tributavel: Texto(6),
   fator_tributavel: Qtd4.min(1).default(10_000),
   ean: Ean.nullable().default(null),
+  /** Caixa Master diretamente no produto (0129 / RN-CAD-24): unidade (ex.: CX, CAIXA, FD, FARDO), quantidade base (> 0) e EAN opcional. */
+  caixa_master_unidade: z.string().trim().min(1).max(10).nullable().optional(),
+  caixa_master_quantidade: z.number().finite().positive().nullable().optional(),
+  caixa_master_ean: Ean.nullable().optional(),
   marca: z.string().max(60).nullable().default(null),
   origem: z.enum(['0', '1', '2', '3', '4', '5', '6', '7', '8']).default('0'),
   grupo_tributacao: Texto(30),
@@ -232,6 +244,8 @@ export const PrecoItem = z.object({
   tabela_preco_id: Uuid,
   filial_id: Uuid,
   produto_id: Uuid,
+  /** Unidade de venda do preço (unidade base ou Caixa Master do produto, RN-CAD-24). */
+  unidade: UnidadeVenda.optional(),
   preco_centavos: Centavos,
   /** Pontos-base: 10_000 = 100%. */
   desconto_maximo_bp: z.number().int().min(0).max(10_000),
@@ -244,7 +258,7 @@ export type PrecoItemComChave = z.infer<typeof PrecoItemComChave>;
 export const PrecoItemLista = PrecoItem.extend({ id: Uuid, external_id: IdExterno });
 export type PrecoItemLista = z.infer<typeof PrecoItemLista>;
 /** `GET /tabelas-preco/:id/itens`. */
-export const PrecoItemConsulta = ConsultaPaginada.extend({ filial_id: Uuid.optional(), produto_id: Uuid.optional() });
+export const PrecoItemConsulta = ConsultaPaginada.extend({ filial_id: Uuid.optional(), produto_id: Uuid.optional(), unidade: UnidadeVenda.optional() });
 export type PrecoItemConsulta = z.infer<typeof PrecoItemConsulta>;
 export const MAX_ITENS_LOTE_PRECO = 5000;
 /** Item do `PUT /tabelas-preco/:id/itens` (a tabela vem da rota). */
@@ -258,6 +272,7 @@ export const PrecoVigenteConsulta = z.object({
   produto_id: Uuid,
   filial_id: Uuid,
   tabela_preco_id: Uuid,
+  unidade: UnidadeVenda.optional(),
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export const PrecoVigente = PrecoItem.extend({
@@ -265,6 +280,10 @@ export const PrecoVigente = PrecoItem.extend({
   origem_filial_id: Uuid,
   vigencia_inicio: z.string(),
   vigencia_fim: z.string().nullable(),
+  /** Origem da resolução (RN-CAD-24): próprio na tabela ou calculado automaticamente da Caixa Master. */
+  origem_preco: z.enum(['proprio', 'calculado_caixa_master']).optional(),
+  /** Quantidade de unidades base na embalagem (1 para unidade base; caixa_master_quantidade para Caixa Master). */
+  quantidade_embalagem: z.number().finite().positive().optional(),
 });
 export type PrecoVigente = z.infer<typeof PrecoVigente>;
 
@@ -533,21 +552,26 @@ export type ConsultaIeResposta = z.infer<typeof ConsultaIeResposta>;
 export const TRABALHO_CONSULTAR_IE = 'cadastros.consultar_ie' as const;
 
 // ---- Tabelas oficiais (RF-CAD-10), só leitura ----
-export const TABELAS_OFICIAIS = ['ncm', 'cest', 'cfop', 'cst', 'municipios', 'classificacao-tributaria'] as const;
+export const TABELAS_OFICIAIS = ['ncm', 'cest', 'cfop', 'cst', 'ufs', 'municipios', 'bairros', 'classificacao-tributaria'] as const;
 export const OficialConsulta = ConsultaPaginada.extend({
   busca: ConsultaLista.shape.busca,
   uf: Uf.optional(),
+  uf_codigo: z.string().regex(/^\d{2}$/).optional(),
+  municipio_codigo: Ibge.optional(),
   tipo: z.string().max(10).optional(),
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export type OficialConsulta = z.infer<typeof OficialConsulta>;
-/** Linha da lista das tabelas oficiais (NCM, CEST, CFOP, municípios): só o que a tela lê; o `id` é o cursor. */
+/** Linha da lista das tabelas oficiais (NCM, CEST, CFOP, UFs, municípios, bairros): só o que a tela lê; o `id` é o cursor. */
 export const OficialLinha = z.object({
   id: Uuid,
   codigo: z.string(),
+  sigla: z.string().nullish(),
   descricao: z.string().nullish(),
   nome: z.string().nullish(),
   uf: z.string().nullish(),
+  uf_codigo: z.string().nullish(),
+  municipio_codigo: z.string().nullish(),
   segmento: z.string().nullish(),
   vigencia_inicio: z.string().nullable(),
   vigencia_fim: z.string().nullable(),
@@ -561,8 +585,25 @@ export const CestItem = z.object({ ...OficialBase, codigo: z.string(), descricao
 export type CestItem = z.infer<typeof CestItem>;
 export const CfopItem = z.object({ ...OficialBase, codigo: z.string(), descricao: z.string().nullish() });
 export type CfopItem = z.infer<typeof CfopItem>;
+export const UfItem = z.object({ ...OficialBase, codigo: z.string(), sigla: Uf, nome: z.string() });
+export type UfItem = z.infer<typeof UfItem>;
 export const MunicipioItem = z.object({ ...OficialBase, codigo: z.string(), nome: z.string(), uf: z.string() });
 export type MunicipioItem = z.infer<typeof MunicipioItem>;
+export const BairroItem = z.object({ ...OficialBase, codigo: z.string(), nome: z.string(), municipio_codigo: Ibge, uf_codigo: z.string().regex(/^\d{2}$/) });
+export type BairroItem = z.infer<typeof BairroItem>;
+
+// ---- Cascata IBGE (UF -> Município -> Bairro) ----
+export const IbgeMunicipiosConsulta = z.object({
+  uf: Uf.optional(),
+  codigo_uf: z.string().regex(/^\d{2}$/).optional(),
+  busca: z.string().trim().max(80).optional(),
+});
+export type IbgeMunicipiosConsulta = z.infer<typeof IbgeMunicipiosConsulta>;
+export const IbgeBairrosConsulta = z.object({
+  codigo_municipio: Ibge,
+  busca: z.string().trim().max(80).optional(),
+});
+export type IbgeBairrosConsulta = z.infer<typeof IbgeBairrosConsulta>;
 
 // ---- Carga inicial por CSV (T-0026; docs/desenho/T-0026.md, seções 3 e 6) ----
 /** Ordem de dependência da carga (D13). */

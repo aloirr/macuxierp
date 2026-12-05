@@ -81,11 +81,11 @@ describe.skipIf(!PG_DISPONIVEL)('resolvedor de chave do Hub e guarda do external
     ids.cliente = { kit: cl0.id, erp: cl1.id, inativo: cl2.id };
     // O contrato da API de endereço não tem external_id (só a carga o grava): o teste o grava direto no banco.
     const e0 = await criar(`/clientes/${cl0.id}/enderecos`, { tipo: 'entrega', logradouro: 'Rua A', numero: '1', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });
-    const e1 = await criar(`/clientes/${cl0.id}/enderecos`, { tipo: 'entrega', logradouro: 'Rua B', numero: '2', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });
-    const e2 = await criar(`/clientes/${cl0.id}/enderecos`, { tipo: 'entrega', logradouro: 'Rua C', numero: '3', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });
+    const e1 = await criar(`/clientes/${cl0.id}/enderecos`, { tipo: 'cobranca', logradouro: 'Rua B', numero: '2', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });
+    const e2 = await criar(`/clientes/${cl1.id}/enderecos`, { tipo: 'entrega', logradouro: 'Rua C', numero: '3', bairro: 'Centro', municipio_ibge: '1302603', uf: 'AM', cep: '69050010', pais_bacen: '1058' });
     await efemero.admin.query('UPDATE cadastros.cliente_endereco SET external_id = $2 WHERE id = $1', [e0.id, kit.cliente_endereco]);
     await efemero.admin.query('UPDATE cadastros.cliente_endereco SET external_id = $2 WHERE id = $1', [e2.id, inativoKit.cliente_endereco]);
-    await inativar(`/clientes/${cl0.id}/enderecos/${e2.id}`);
+    await inativar(`/clientes/${cl1.id}/enderecos/${e2.id}`);
     ids.cliente_endereco = { kit: e0.id, erp: e1.id, inativo: e2.id };
   }, 180_000);
   afterAll(async () => {

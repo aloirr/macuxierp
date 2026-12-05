@@ -14,7 +14,7 @@ import { escolher } from './util';
 const CAMPOS_CLIENTE = ['id', 'tipo_pessoa', 'documento', 'razao_social', 'nome_fantasia', 'ind_ie_dest', 'ie', 'limite_credito_centavos', 'prazo_medio_dias', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'enderecos', 'inativo'] as const;
 const CAMPOS_FILIAL = ['id', 'emissora', 'padrao', 'inativo'] as const;
 const CAMPOS_ENDERECO = Object.keys(EnderecoClienteItem.shape) as (keyof EnderecoClienteItem)[];
-const CAMPOS_PRODUTO = ['id', 'codigo', 'descricao', 'unidade_comercial', 'ean', 'ncm', 'origem', 'inativo'] as const;
+const CAMPOS_PRODUTO = ['id', 'codigo', 'descricao', 'unidade_comercial', 'ean', 'ncm', 'origem', 'caixa_master_unidade', 'caixa_master_quantidade', 'caixa_master_ean', 'inativo'] as const;
 
 /** Endereço com o `id` e o nome do IBGE (`null` se o código não está na tabela oficial), como no evento C-1/C-3. */
 export type EnderecoParaPedido = EnderecoClienteItem & { municipio_nome: string | null };
@@ -28,7 +28,7 @@ export interface ConsultaCadastrosParaPedido {
   filialPadrao(tx: Transacao): Promise<string | null>;
   produtos(tx: Transacao, ids: readonly string[]): Promise<ProdutoParaPedido[]>;
   tabelaPadrao(tx: Transacao, data: string): Promise<string | null>;
-  precosVigentes(tx: Transacao, c: { tabela_preco_id: string; filial_id: string; produto_ids: readonly string[]; data: string }): Promise<PrecoVigente[]>;
+  precosVigentes(tx: Transacao, c: { tabela_preco_id: string; filial_id: string; produto_ids: readonly string[]; data: string; unidade?: string }): Promise<PrecoVigente[]>;
   saldos(tx: Transacao, filial_id: string, produto_ids: readonly string[]): Promise<SaldoEstoque[]>;
   condicao(tx: Transacao, id: string): Promise<CondicaoPagamento | null>;
   vendedorDoUsuario(tx: Transacao, usuario_id: string): Promise<string | null>;
@@ -59,15 +59,23 @@ export function criarConsultaParaPedido(repositorios: (tx: Transacao) => Reposit
       const r = repositorios(tx);
       const lista = unicos(ids);
       const [produtos, unidades] = await Promise.all([r.produtos.porIds(lista), r.produtos.unidadesDe(lista)]);
-      return produtos.map((p) => ({
-        ...escolher(p, CAMPOS_PRODUTO),
-        unidades: unidades.filter((u) => u.produto_id === p.id).map(({ unidade, fator }) => ({ unidade, fator })),
-      }));
+      return produtos.map((p) => {
+        const uns = unidades.filter((u) => u.produto_id === p.id).map(({ unidade, fator }) => ({ unidade, fator }));
+        if (
+          p.caixa_master_unidade &&
+          typeof p.caixa_master_quantidade === 'number' &&
+          p.caixa_master_quantidade > 0 &&
+          !uns.some((u) => u.unidade.toUpperCase() === p.caixa_master_unidade!.toUpperCase())
+        ) {
+          uns.push({ unidade: p.caixa_master_unidade.toUpperCase(), fator: Math.round(p.caixa_master_quantidade * 10_000) });
+        }
+        return { ...escolher(p, CAMPOS_PRODUTO), unidades: uns };
+      });
     },
     async tabelaPadrao(tx, data) {
       return (await repositorios(tx).tabelasPreco.padraoEm(data))?.id ?? null;
     },
-    /** RN-CAD-06: preço da filial; sem item nela, o da filial padrão. Tabela inexistente, inativa ou fora da vigência, ou produto sem preço: fica fora do resultado. */
+    /** RN-CAD-06 / RN-CAD-24: preço da filial; sem item nela, o da filial padrão. Tabela inexistente, inativa ou fora da vigência, ou produto sem preço: fica fora do resultado. */
     async precosVigentes(tx, c) {
       const res = await precosVigentesDe(repositorios(tx), c);
       return (res ?? []).flatMap((p) => (p.ok ? [p.preco] : []));

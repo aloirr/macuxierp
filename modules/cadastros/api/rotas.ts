@@ -16,8 +16,8 @@ import {
   TabelaPrecoAtualizacao, TabelaPrecoDados, UnidadeDados, VendedorDados,
 } from '../contracts';
 import {
-  aplicarMovimento, bloqueiosDeInativacao,
-  validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarVigenciaTabela,
+  aplicarMovimento, bloqueiosDeInativacao, normalizarUnidade,
+  validarCaixaMaster, validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarUnidadePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
@@ -406,13 +406,25 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     tabela: 'produto', caminho: '/produtos', editar: 'cadastros.produto.editar', dados: ProdutoDados, atualizacao: ProdutoAtualizacao,
     entidade: 'produto', auditado: false, repo: (r) => r.produtos, emitir: emitirCom(eventoProduto), obrigatoriedade: 'produto',
     ocultar: (s, p) => (pode(s.perfil, 'cadastros.produto.editar') ? p : { ...p, custo_centavos: null }), // o custo não vai a vendedor nem a leitura
+    completar(corpo) {
+      if (typeof corpo.caixa_master_unidade === 'string') {
+        return { ...corpo, caixa_master_unidade: normalizarUnidade(corpo.caixa_master_unidade) };
+      }
+      return corpo;
+    },
     async validar(r, p, parcial, agora) {
       const fracao = await violacaoUnidadeComSaldo(r, p, parcial);
-      if (parcial && !('ncm' in parcial) && !('cest' in parcial)) return fracao;
+      const cm = validarCaixaMaster({
+        unidade_comercial: p.unidade_comercial as string,
+        caixa_master_unidade: (p.caixa_master_unidade as string | null | undefined) ?? null,
+        caixa_master_quantidade: (p.caixa_master_quantidade as number | null | undefined) ?? null,
+        caixa_master_ean: (p.caixa_master_ean as string | null | undefined) ?? null,
+      });
+      if (parcial && !('ncm' in parcial) && !('cest' in parcial)) return [...fracao, ...cm];
       const ncm = p.ncm as string;
       const cest = (p.cest as string | null) ?? null;
       const data = dataIso(agora);
-      return [...fracao, ...validarFiscalProduto({
+      return [...fracao, ...cm, ...validarFiscalProduto({
         ncm, cest, ncmVigente: await r.oficiais.ncmVigente(ncm, data), ncmExigeCest: await r.oficiais.ncmExigeCest(ncm, data),
         cestVigente: cest === null ? true : await r.oficiais.cestVigente(cest, data),
         cestCombinaComNcm: cest === null ? true : await r.oficiais.cestCombinaComNcm(cest, ncm, data),
@@ -429,7 +441,7 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
   }));
 
-  // ---- Tabelas de preço (RF-CAD-05, RN-CAD-06) ----
+  // ---- Tabelas de preço (RF-CAD-05, RN-CAD-06, RN-CAD-24) ----
   rotas.push(...rotasCrud(deps, {
     tabela: 'tabela_preco', caminho: '/tabelas-preco', editar: 'cadastros.preco.editar', dados: TabelaPrecoDados, atualizacao: TabelaPrecoAtualizacao,
     entidade: 'tabela_preco', auditado: true, repo: (r) => r.tabelasPreco, inativavel: 'tabela_preco', padrao: (r) => r.tabelasPreco,
@@ -460,7 +472,6 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
         const r = R(c);
         const t = await r.tabelasPreco.obter(idDe(e));
         if (!t || t.inativo) throw erros.naoEncontrado('Tabela de preço');
-        exigir(validarLotePreco(e.corpo.itens));
         const filiais = new Set<string>();
         const produtos = new Set<string>();
         for (const i of e.corpo.itens) { filiais.add(i.filial_id); produtos.add(i.produto_id); }
@@ -468,10 +479,23 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
         if ([...filiais].some((f) => !filiaisOk.has(f))) throw erros.validacao({ filial_id: 'Filial inexistente' });
         const produtosOk = await r.produtos.idsAtivos([...produtos]);
         if ([...produtos].some((p) => !produtosOk.has(p))) throw erros.validacao({ produto_id: 'Produto inexistente' });
-        const alterados = await r.tabelasPreco.gravarLote(t.id, e.corpo.itens);
+        const listaProdutos = await r.produtos.porIds([...produtos]);
+        const prodPorId = new Map(listaProdutos.map((p) => [p.id, p]));
+        const violacoesUnidade: Violacao[] = [];
+        const itensNormalizados = e.corpo.itens.map((i, idx) => {
+          const prod = prodPorId.get(i.produto_id);
+          const un = normalizarUnidade(i.unidade) || (prod ? normalizarUnidade(prod.unidade_comercial) : 'UN');
+          if (prod) {
+            const vUn = validarUnidadePreco(un, prod, `itens.${idx}.unidade`);
+            if (vUn) violacoesUnidade.push(vUn);
+          }
+          return { ...i, unidade: un };
+        });
+        exigir([...violacoesUnidade, ...validarLotePreco(itensNormalizados)]);
+        const alterados = await r.tabelasPreco.gravarLote(t.id, itensNormalizados);
         for (const i of alterados) await publicarPronto(c, eventoPreco(i, t));
-        await c.auditar({ acao: 'tabela_preco.itens_lote', entidade: 'tabela_preco', entidade_id: t.id, depois: { recebidos: e.corpo.itens.length, alterados: alterados.length } });
-        return { corpo: { recebidos: e.corpo.itens.length, alterados: alterados.length } };
+        await c.auditar({ acao: 'tabela_preco.itens_lote', entidade: 'tabela_preco', entidade_id: t.id, depois: { recebidos: itensNormalizados.length, alterados: alterados.length } });
+        return { corpo: { recebidos: itensNormalizados.length, alterados: alterados.length } };
       },
     }),
     definirRota({
@@ -479,10 +503,15 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       async executar(c, e) {
         const r = R(c);
         const q = e.consulta;
-        const res = await precosVigentesDe(r, { tabela_preco_id: q.tabela_preco_id, filial_id: q.filial_id, produto_ids: [q.produto_id], data: q.data ?? dataIso(c.agora) });
+        const res = await precosVigentesDe(r, { tabela_preco_id: q.tabela_preco_id, filial_id: q.filial_id, produto_ids: [q.produto_id], unidade: q.unidade, data: q.data ?? dataIso(c.agora) });
         const unico = res?.[0];
         if (!unico) throw erros.naoEncontrado('Tabela de preço');
-        if (!unico.ok) throw new ErroApi(404, unico.motivo === 'sem_preco' ? 'SEM_PRECO' : 'FORA_DA_VIGENCIA', unico.motivo === 'sem_preco' ? 'Sem preço para o produto na tabela' : 'Tabela fora da vigência');
+        if (!unico.ok) {
+          if (unico.motivo === 'unidade_invalida') {
+            throw erros.regra('RN-CAD-24', 'Unidade não cadastrada para o produto.', { unidade: 'Unidade inválida para este produto' });
+          }
+          throw new ErroApi(404, unico.motivo === 'sem_preco' ? 'SEM_PRECO' : 'FORA_DA_VIGENCIA', unico.motivo === 'sem_preco' ? 'Sem preço para o produto na tabela' : 'Tabela fora da vigência');
+        }
         return { corpo: unico.preco };
       },
     }),

@@ -7,7 +7,7 @@ import { limparCodigoFiscal, type Perfil } from '@macuxierp/platform-sdk';
 import { formatarCentavos, formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import { Ean, Produto, ProdutoAtualizacao, ProdutoDados } from '../contracts';
-import { formatarNcm } from '../domain';
+import { formatarNcm, normalizarUnidade, validarCaixaMaster } from '../domain';
 import { camposVisiveis, centavosDoTexto, corpoDoPatch, faltandoObrigatorios, simNao, colunaSituacao, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
 
 export const ROTA_PRODUTOS = '/cadastros/produtos';
@@ -40,8 +40,11 @@ export const CAMPOS_PRODUTO: readonly CampoEdicao[] = [
   { nome: 'descricao', rotulo: 'Descrição', tipo: 'texto', obrigatorio: true },
   { nome: 'ncm', rotulo: 'NCM', tipo: 'texto', obrigatorio: true, ajuda: '8 números, vigente na tabela NCM.' },
   { nome: 'cest', rotulo: 'CEST', tipo: 'texto', ajuda: 'Obrigatório quando o produto tem substituição tributária.' },
-  { nome: 'unidade_comercial', rotulo: 'Unidade comercial', tipo: 'texto', obrigatorio: true },
-  { nome: 'ean', rotulo: 'EAN/GTIN', tipo: 'texto', ajuda: '8, 12, 13 ou 14 números, ou "SEM GTIN".' },
+  { nome: 'unidade_comercial', rotulo: 'Unidade base', tipo: 'texto', obrigatorio: true },
+  { nome: 'ean', rotulo: 'EAN/GTIN (Unidade base)', tipo: 'texto', ajuda: '8, 12, 13 ou 14 números, ou "SEM GTIN".' },
+  { nome: 'caixa_master_unidade', rotulo: 'Unidade da Caixa Master', tipo: 'texto' },
+  { nome: 'caixa_master_quantidade', rotulo: 'Qtd. por Caixa Master', tipo: 'texto' },
+  { nome: 'caixa_master_ean', rotulo: 'EAN da Caixa Master', tipo: 'texto' },
   { nome: 'marca', rotulo: 'Marca', tipo: 'texto' },
   { nome: 'origem', rotulo: 'Origem da mercadoria', tipo: 'selecao', obrigatorio: true, opcoes: ORIGENS.map((o) => ({ valor: o, rotulo: o })) },
   { nome: 'grupo_tributacao', rotulo: 'Grupo de tributação', tipo: 'texto', obrigatorio: true },
@@ -51,9 +54,20 @@ export const CAMPOS_PRODUTO: readonly CampoEdicao[] = [
 
 export const camposDoProduto = (perfil: Perfil, modo: Modo) => camposVisiveis(CAMPOS_PRODUTO, perfil, modo);
 
+function numeroCaixaMaster(texto: string | undefined): number | null {
+  const limpo = (texto ?? '').trim().replace(',', '.');
+  if (!limpo) return null;
+  const n = Number(limpo);
+  return Number.isFinite(n) ? n : Number.NaN;
+}
+
 export function valoresDoProduto(p: ProdutoResumo): Valores {
   return {
-    codigo: p.codigo, descricao: p.descricao, ncm: p.ncm, cest: p.cest ?? '', unidade_comercial: p.unidade_comercial, ean: p.ean ?? '', marca: p.marca ?? '', origem: p.origem,
+    codigo: p.codigo, descricao: p.descricao, ncm: p.ncm, cest: p.cest ?? '', unidade_comercial: p.unidade_comercial, ean: p.ean ?? '',
+    caixa_master_unidade: p.caixa_master_unidade ?? '',
+    caixa_master_quantidade: p.caixa_master_quantidade == null ? '' : String(p.caixa_master_quantidade).replace('.', ','),
+    caixa_master_ean: p.caixa_master_ean ?? '',
+    marca: p.marca ?? '', origem: p.origem,
     grupo_tributacao: p.grupo_tributacao, producao_propria: p.producao_propria ? 'true' : 'false', custo_centavos: p.custo_centavos == null ? '' : formatarValorCentavos(p.custo_centavos),
   };
 }
@@ -65,20 +79,41 @@ export function validarProduto(v: Valores, modo: Modo, perfil: Perfil): Erros {
   if (vazioParaNulo(v.cest) !== null && !ProdutoDados.shape.cest.safeParse(limparCodigoFiscal(v.cest ?? '')).success) e.cest = 'Informe o CEST completo, com 7 dígitos';
   const ean = vazioParaNulo(v.ean);
   if (ean !== null && !Ean.safeParse(ean).success) e.ean = 'Informe o código de barras completo ou "SEM GTIN"';
+  const cmQtd = numeroCaixaMaster(v.caixa_master_quantidade);
+  if (cmQtd !== null && Number.isNaN(cmQtd)) {
+    e.caixa_master_quantidade = 'Informe uma quantidade numérica válida (ex.: 12)';
+  } else {
+    const vCm = validarCaixaMaster({
+      unidade_comercial: (v.unidade_comercial ?? '').trim(),
+      caixa_master_unidade: vazioParaNulo(v.caixa_master_unidade),
+      caixa_master_quantidade: cmQtd,
+      caixa_master_ean: vazioParaNulo(v.caixa_master_ean),
+    });
+    for (const viol of vCm) {
+      if (!e[viol.campo]) e[viol.campo] = viol.mensagem;
+    }
+  }
   if (campos.some((c) => c.nome === 'custo_centavos') && centavosDoTexto(v.custo_centavos) === null) e.custo_centavos = 'Informe o custo em reais, como 12,50';
   return e;
 }
 
 function corpoComum(v: Valores, perfil: Perfil, modo: Modo): Corpo {
+  const cmUn = vazioParaNulo(v.caixa_master_unidade);
+  const cmQtd = numeroCaixaMaster(v.caixa_master_quantidade);
   const c: Corpo = {
-    codigo: (v.codigo ?? '').trim(), descricao: (v.descricao ?? '').trim(), ncm: limparCodigoFiscal(v.ncm ?? ''), cest: vazioParaNulo(limparCodigoFiscal(v.cest ?? '')), unidade_comercial: (v.unidade_comercial ?? '').trim(),
-    ean: vazioParaNulo(v.ean), marca: vazioParaNulo(v.marca), origem: v.origem, grupo_tributacao: (v.grupo_tributacao ?? '').trim(), producao_propria: v.producao_propria === 'true',
+    codigo: (v.codigo ?? '').trim(), descricao: (v.descricao ?? '').trim(), ncm: limparCodigoFiscal(v.ncm ?? ''), cest: vazioParaNulo(limparCodigoFiscal(v.cest ?? '')),
+    unidade_comercial: normalizarUnidade(v.unidade_comercial ?? ''),
+    ean: vazioParaNulo(v.ean),
+    caixa_master_unidade: cmUn ? normalizarUnidade(cmUn) : null,
+    caixa_master_quantidade: cmQtd !== null && Number.isFinite(cmQtd) ? cmQtd : null,
+    caixa_master_ean: vazioParaNulo(v.caixa_master_ean),
+    marca: vazioParaNulo(v.marca), origem: v.origem, grupo_tributacao: (v.grupo_tributacao ?? '').trim(), producao_propria: v.producao_propria === 'true',
   };
   if (camposDoProduto(perfil, modo).some((x) => x.nome === 'custo_centavos')) c.custo_centavos = centavosDoTexto(v.custo_centavos) ?? null;
   return c;
 }
 
-/** Corpo do POST; a unidade tributável nasce igual à comercial (fator 1), e a tela de unidades ajusta depois. */
+/** Corpo do POST; a unidade tributável nasce igual à unidade base (fator 1). */
 export function corpoCriarProduto(v: Valores, perfil: Perfil): ProdutoDados | null {
   const c = corpoComum(v, perfil, 'criar');
   const r = ProdutoDados.safeParse({ ...c, unidade_tributavel: c.unidade_comercial });

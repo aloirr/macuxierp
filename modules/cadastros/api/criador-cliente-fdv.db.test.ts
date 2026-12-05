@@ -142,8 +142,8 @@ describe.skipIf(!PG_DISPONIVEL)('CriadorClienteFdv (PostgreSQL real)', () => {
     expect(d).toMatchObject({ status: 'vinculado' });
     if (d.status !== 'vinculado') return;
     expect(await localizacao(d.cliente_id)).toEqual([{ latitude: -3.119, longitude: -60.0217 }]);
-    const ev = await admin<{ payload: unknown }>('SELECT payload FROM plataforma.evento WHERE agregado_id = $1', [d.cliente_id]);
-    expect(JSON.stringify(ev[0]?.payload)).toMatch(/"latitude":-3\.119,"longitude":-60\.0217/);
+    const ev = await admin<{ payload: { payload: { enderecos: Record<string, unknown>[] } } }>('SELECT payload FROM plataforma.evento WHERE agregado_id = $1', [d.cliente_id]);
+    expect(ev[0]?.payload.payload.enderecos[0]).toMatchObject({ latitude: -3.119, longitude: -60.0217, codigo_uf: '13', codigo_municipio: '1302603' });
   });
   it('T-0096: pré-cadastro fora da faixa grava nulo e não recusa', async () => {
     const d = await novoPre('123.456.789-09', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', { latitude: 95, longitude: -60 });
