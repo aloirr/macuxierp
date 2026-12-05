@@ -39,29 +39,55 @@ describe('Ficha da Receita editável na aba Empresa (RN-CORE-16, v0.3.24)', () =
     expect(h).toContain('class="formulario cartao-ficha cartao-5"');
     expect(h).toContain('class="formulario cartao-ficha cartao-4"');
     expect(h).not.toMatch(/grade-cartoes|cartao-campos|cartao-largo|campo-ficha/);
-    expect(h).toContain('<div class="campo campo-curto"><label for="ficha-ie"'); // campo curto em 2 colunas
+    expect(h).toContain('<div class="campo campo-medio"><label for="ficha-ie"'); // IE + Isento em 4 colunas na linha 2 de Identificação
+    expect(h).toContain('class="campo-ie-linha"');
+    expect(h).toContain('id="ficha-ie-isento"');
+    expect(h).toMatch(/<option value="DEMAIS" selected="">Demais \(Médio \/ Grande porte\)<\/option>/);
     expect(h).toMatch(/<option value="simples" selected="">Simples Nacional<\/option>/);
     expect(h).toContain('4712-1/00\n4781-4/00</textarea>');
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Salvar<\/button>/);
     expect(h).not.toContain('>Descartar<');
     expect(h).toContain('Consultada em 24/11/2026 12:00');
   });
-  it('MC-2 e MC-7: Endereço fecha as 12 (CEP 2 + Logradouro 8 + Número 2; Complemento 6 + Bairro 2 + IBGE 2 + UF 2); Na Receita: Situação, Data, Abertura e Porte em 2 e a Natureza em 4, e o Regime em 2', () => {
+  it('grade de 12 colunas: Identificação fecha 2 linhas (5+4+3 e 4+4+4); Endereço fecha 12; Na Receita fecha 12 (3+2+2+5) sem porte duplicado', () => {
     const h = render();
     const classe = (c: string) => new RegExp(`<div class="campo([^"]*)"><label for="ficha-${c}"`).exec(h)?.[1] ?? null;
-    expect(classe('logradouro')).toBe(' campo-8'); // a classe de 8 colunas do main (#924)
+    expect(classe('razao_social')).toBe(' campo-col-5');
+    expect(classe('nome_fantasia')).toBe(' campo-col-4');
+    expect(classe('ie')).toBe(' campo-medio');
+    expect(classe('porte')).toBe(' campo-medio veio-da-receita');
+    expect(classe('regime_receita')).toBe(' campo-medio');
+    expect(classe('logradouro')).toBe(' campo-8');
     expect(classe('complemento')).toBe('');
-    for (const c of ['cep', 'numero', 'bairro', 'municipio_ibge', 'uf', 'situacao_cadastral', 'situacao_cadastral_data', 'data_abertura', 'porte', 'regime_receita']) expect(classe(c)).toBe(' campo-curto');
-    expect(classe('natureza_juridica')).toBe(' campo-medio');
-    expect(h.indexOf('ficha-porte')).toBeLessThan(h.indexOf('ficha-natureza_juridica'));
-    expect(h.indexOf('ficha-natureza_juridica')).toBeLessThan(h.indexOf('ficha-regime_receita'));
+    for (const c of ['cep', 'numero', 'bairro', 'municipio_ibge', 'uf', 'situacao_cadastral_data', 'data_abertura']) expect(classe(c)).toBe(' campo-curto');
+    expect(classe('situacao_cadastral')).toBe(' campo-col-3');
+    expect(classe('natureza_juridica')).toBe(' campo-col-5');
+    // Porte e Regime ficam em Identificação (antes de Endereço), sem duplicação em Na Receita
+    expect(h.indexOf('ficha-ie')).toBeLessThan(h.indexOf('ficha-porte'));
+    expect(h.indexOf('ficha-porte')).toBeLessThan(h.indexOf('ficha-regime_receita'));
+    expect(h.indexOf('ficha-regime_receita')).toBeLessThan(h.indexOf('h-ficha-endereco'));
+    const blocoNaReceita = h.slice(h.indexOf('h-ficha-situacao'));
+    expect(blocoNaReceita).not.toContain('ficha-porte');
+    expect(blocoNaReceita).not.toContain('ficha-regime_receita');
   });
-  it('RD-2373: sem o placeholder "Vazio mantém o salvo" e sem as dicas de quantidade; "Só números ou ISENTO." fica; a data mostra o formato no placeholder', () => {
+  it('IE com checkbox Isento e Tipo de empresa (Porte) com badge Veio da Receita apenas quando a Receita trouxe porte', () => {
+    const comPorte = render();
+    expect(comPorte).toContain('<span class="marca-receita">Veio da Receita</span>');
+    expect(comPorte).not.toMatch(/id="ficha-ie-isento"[^>]*checked=""/);
+
+    const semPorte = render({ ...ficha, porte: null, regime_receita: 'simples' });
+    expect(semPorte).not.toContain('Veio da Receita');
+    expect(semPorte).toMatch(/<option value="" selected="">Selecione\.\.\.<\/option>/);
+
+    const isenta = render({ ...ficha, ie: 'ISENTO' });
+    expect(isenta).toMatch(/id="ficha-ie-isento"[^>]*checked=""/);
+    expect(isenta).toMatch(/id="ficha-ie"[^>]*disabled=""/);
+  });
+  it('RD-2373: sem o placeholder "Vazio mantém o salvo" e sem as dicas de quantidade; a data mostra o formato no placeholder', () => {
     const h = render();
     expect(h).not.toContain('Vazio mantém o salvo');
     expect(h).not.toMatch(/[78] números\./);
     expect(h).not.toContain('<span class="dica-campo">dd/mm/aaaa</span>');
-    expect(h).toContain('Só números ou ISENTO.');
     expect(h).toMatch(/name="data_abertura"[^>]*placeholder="dd\/mm\/aaaa"|placeholder="dd\/mm\/aaaa"[^>]*name="data_abertura"/);
     expect(h).toContain('>Na Receita</h3>');
     expect(h).not.toContain('Situação na Receita');
@@ -100,7 +126,8 @@ describe('Ficha da Receita editável na aba Empresa (RN-CORE-16, v0.3.24)', () =
     const h = render(null);
     expect(h).toContain('Ainda não consultada.');
     expect(valorDe(h, 'logradouro')).toBe('');
-    expect(h).not.toContain('—');
+    expect(h).not.toContain('value="—"');
+    expect(h).not.toContain('>—<');
     const enc = render(ficha, false);
     expect(enc).toMatch(/<button[^>]*disabled=""[^>]*>Atualizar</);
     expect(enc).toMatch(/name="razao_social"[^>]*disabled=""|disabled=""[^>]*name="razao_social"/);

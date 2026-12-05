@@ -10,11 +10,12 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { ERRO_CAMPOS } from '@/lib/textos';
 import { TEXTO_FICHA_VAZIA, estadoDaFicha, origemDaConsulta,textosCnaeSecundarios, cnaesSecundariosNoCampo } from '@/lib/config/ficha';
 import {
-  GRUPOS_FICHA, OPCOES_REGIME, camposMudados, formComPrevia, formDaFicha, textoPrevia, textoSalvo, validarFicha,
+  GRUPOS_FICHA, OPCOES_PORTE, OPCOES_REGIME, camposMudados, formComPrevia, formDaFicha, porteVeioDaReceita, textoPrevia, textoSalvo, validarFicha,
   type CampoFicha, type DefCampo, type FormFicha,
 } from '@/lib/config/ficha-edicao';
 import { previaReceitaAcao, revelarContatoAcao, salvarFichaAcao } from '@/lib/acoes-cliente';
 import { aplicarEnderecoNoFormulario, buscarCepNoCliente, cepCompleto, textoSucessoCep } from '@/lib/cep';
+import { alternarIsentoNoFormulario, ehIeIsento } from '@/lib/ie-isento';
 
 const MAPA_ENDERECO_FICHA = {
   logradouro: 'logradouro',
@@ -55,9 +56,27 @@ function SalvoMascarado({ empresaId, campo, mascarado }: { empresaId: string; ca
   );
 }
 
-function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra, acaoInline }: { def: DefCampo; valor: string; erro?: string; daReceita: boolean; desabilitado: boolean; aoMudar: (v: string) => void; extra?: ReactNode; acaoInline?: ReactNode }) {
+function classeLargura(def: DefCampo): string {
+  if (def.colunas) return ` campo-col-${def.colunas}`;
+  return `${def.curto ? ' campo-curto' : ''}${def.medio ? ' campo-medio' : ''}${def.oito ? ' campo-8' : ''}${def.largo ? ' campo-largo' : ''}`;
+}
+
+function Campo({
+  def, valor, erro, daReceita, desabilitado, entradaDesabilitada = false, aoMudar, extra, acaoInline, classeLinha = 'campo-cep-linha',
+}: {
+  def: DefCampo;
+  valor: string;
+  erro?: string;
+  daReceita: boolean;
+  desabilitado: boolean;
+  entradaDesabilitada?: boolean;
+  aoMudar: (v: string) => void;
+  extra?: ReactNode;
+  acaoInline?: ReactNode;
+  classeLinha?: string;
+}) {
   const id = `ficha-${def.campo}`;
-  const comum = { id, name: def.campo, value: valor, disabled: desabilitado, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : undefined } as const;
+  const comum = { id, name: def.campo, value: valor, disabled: desabilitado || entradaDesabilitada, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : undefined } as const;
   const entrada = (
     <input
       {...comum}
@@ -70,7 +89,7 @@ function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra, acao
     />
   );
   return (
-    <div className={`campo${def.curto ? ' campo-curto' : ''}${def.medio ? ' campo-medio' : ''}${def.oito ? ' campo-8' : ''}${def.largo ? ' campo-largo' : ''}${daReceita ? ' veio-da-receita' : ''}`}>
+    <div className={`campo${classeLargura(def)}${daReceita ? ' veio-da-receita' : ''}`}>
       <label htmlFor={id} className="rotulo-campo">{def.rotulo}</label>
       {def.tipo === 'regime' ? (
         <select {...comum} onChange={(e) => aoMudar(e.target.value)}>
@@ -78,10 +97,16 @@ function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra, acao
             <option key={o.valor} value={o.valor}>{o.rotulo}</option>
           ))}
         </select>
+      ) : def.tipo === 'porte' ? (
+        <select {...comum} onChange={(e) => aoMudar(e.target.value)}>
+          {OPCOES_PORTE.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+          ))}
+        </select>
       ) : def.tipo === 'lista' ? (
         <textarea {...comum} rows={3} onChange={(e) => aoMudar(e.target.value)} />
       ) : acaoInline ? (
-        <div className="campo-cep-linha">
+        <div className={classeLinha}>
           {entrada}
           {acaoInline}
         </div>
@@ -118,12 +143,15 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const [rPrevia, kPrevia, mostrarPrevia, limparPrevia] = useResultado();
   const [rSalvar, kSalvar, mostrarSalvar, limparSalvar] = useResultado();
   const chaves = useRef(new ChavesIdempotencia());
+  const ieAnteriorRef = useRef<string>(ehIeIsento(salvo.ie) ? '' : salvo.ie);
   const consulta = ficha ? origemDaConsulta(ficha, fuso) : null;
   const estado = estadoDaFicha(ficha);
   const mudados = camposMudados(salvo, form);
   const bloqueado = pendente || !editavel;
+  const ieIsento = ehIeIsento(form.ie);
 
   const mudar = (c: CampoFicha, v: string) => {
+    if (c === 'ie' && !ehIeIsento(v)) ieAnteriorRef.current = v;
     setForm((f) => ({ ...f, [c]: v }));
     setOrigem({ tipo: 'manual' });
     setDaReceita((s) => (s.has(c) ? new Set([...s].filter((x) => x !== c)) : s));
@@ -134,6 +162,12 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
         delete n[c];
         return n;
       });
+  };
+
+  const alternarIsento = (marcar: boolean) => {
+    const { proximo, novaIeAnterior } = alternarIsentoNoFormulario(form, marcar, ieAnteriorRef.current, false);
+    ieAnteriorRef.current = novaIeAnterior;
+    mudar('ie', proximo.ie ?? '');
   };
 
   const buscarCep = async () => {
@@ -213,6 +247,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
 
   const descartar = () => {
     setForm(salvo);
+    ieAnteriorRef.current = ehIeIsento(salvo.ie) ? '' : salvo.ie;
     setDescrita(ficha);
     setDaReceita(new Set());
     setOrigem({ tipo: 'manual' });
@@ -265,6 +300,20 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     </button>
   );
 
+  const checkboxIsento = (
+    <label className="checkbox-isento" htmlFor="ficha-ie-isento">
+      <input
+        id="ficha-ie-isento"
+        className="mx-checkbox"
+        type="checkbox"
+        checked={ieIsento}
+        disabled={bloqueado}
+        onChange={(e) => alternarIsento(e.target.checked)}
+      />
+      <span>Isento</span>
+    </label>
+  );
+
   const barra = (
     <>
       <button className={mudados.length > 0 ? 'mx-botao' : 'mx-botao-secundario'} type="submit" form={idForm} disabled={bloqueado || mudados.length === 0}>
@@ -305,22 +354,29 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
             <Fragment key={g.id}>
               <fieldset className={`formulario cartao-ficha cartao-${g.colunas}`} aria-labelledby={`h-ficha-${g.id}`}>
                 <h3 id={`h-ficha-${g.id}`} className="titulo-cartao">{g.titulo}</h3>
-                {g.campos.map((d) => (
-                  <Fragment key={d.campo}>
-                    <Campo
-                      def={d}
-                      valor={form[d.campo]}
-                      erro={erros[d.campo]}
-                      daReceita={daReceita.has(d.campo)}
-                      desabilitado={bloqueado}
-                      aoMudar={(v) => mudar(d.campo, v)}
-                      extra={extra(d.campo)}
-                      acaoInline={d.campo === 'cep' ? botaoCep : undefined}
-                    />
-                    {/* o CNPJ logo depois do nome fantasia, na mesma linha (simulação aprovada) */}
-                    {d.campo === 'nome_fantasia' && cnpj}
-                  </Fragment>
-                ))}
+                {g.campos.map((d) => {
+                  const veioReceita =
+                    daReceita.has(d.campo) ||
+                    (d.campo === 'porte' && porteVeioDaReceita(descrita, form.porte, origem.tipo === 'receita'));
+                  return (
+                    <Fragment key={d.campo}>
+                      <Campo
+                        def={d}
+                        valor={form[d.campo]}
+                        erro={erros[d.campo]}
+                        daReceita={veioReceita}
+                        desabilitado={bloqueado}
+                        entradaDesabilitada={d.campo === 'ie' && ieIsento}
+                        aoMudar={(v) => mudar(d.campo, v)}
+                        extra={extra(d.campo)}
+                        acaoInline={d.campo === 'cep' ? botaoCep : d.campo === 'ie' ? checkboxIsento : undefined}
+                        classeLinha={d.campo === 'ie' ? 'campo-ie-linha' : 'campo-cep-linha'}
+                      />
+                      {/* o CNPJ logo depois do nome fantasia, na mesma linha (5 + 4 + 3 = 12) */}
+                      {d.campo === 'nome_fantasia' && cnpj}
+                    </Fragment>
+                  );
+                })}
               </fieldset>
               {/* os Módulos ficam ao lado de Atividades e Contato, na mesma linha da grade */}
               {g.id === 'contato' && lateral}

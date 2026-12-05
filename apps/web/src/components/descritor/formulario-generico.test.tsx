@@ -153,3 +153,54 @@ describe('botão Buscar CEP no FormularioGenerico (BKO)', () => {
   });
 });
 
+describe('IE + checkbox Isento e Tipo de empresa (Porte) no FormularioGenerico (BKO)', () => {
+  it('exibe checkbox Isento na linha da IE em Clientes, iniciando marcado e input desabilitado quando ie=ISENTO ou ind_ie_dest=2', () => {
+    const hContribuinte = renderToStaticMarkup(
+      <FormularioGenerico
+        rota="/cadastros/clientes/novo"
+        opcoes={{}}
+        produtos={[]}
+        perfil="gerente"
+        copia={{ tipo_pessoa: 'PJ', ie: '012345679', ind_ie_dest: '1' }}
+      />,
+    );
+    expect(hContribuinte).toContain('class="campo-ie-linha"');
+    expect(hContribuinte).toContain('id="campo-ie-isento"');
+    expect(hContribuinte).not.toMatch(/id="campo-ie-isento"[^>]*checked=""/);
+    expect(hContribuinte).toContain('Tipo de empresa (Porte)');
+    expect(hContribuinte).toContain('Selecione...');
+    expect(hContribuinte).toContain('MEI — Microempreendedor Individual');
+
+    const hIsentoPorInd = renderToStaticMarkup(
+      <FormularioGenerico
+        rota="/cadastros/clientes/novo"
+        opcoes={{}}
+        produtos={[]}
+        perfil="gerente"
+        copia={{ tipo_pessoa: 'PJ', ie: '', ind_ie_dest: '2' }}
+      />,
+    );
+    expect(hIsentoPorInd).toMatch(/id="campo-ie-isento"[^>]*checked=""/);
+    expect(hIsentoPorInd).toMatch(/id="campo-ie"[^>]*value="ISENTO"[^>]*disabled=""|id="campo-ie"[^>]*disabled=""[^>]*value="ISENTO"/);
+  });
+
+  it('oculta Tipo de empresa (Porte) para cliente PF e não exibe checkbox Isento em Filial (RN-CAD-02)', () => {
+    const hPf = renderToStaticMarkup(
+      <FormularioGenerico
+        rota="/cadastros/clientes/novo"
+        opcoes={{}}
+        produtos={[]}
+        perfil="gerente"
+        copia={{ tipo_pessoa: 'PF', ind_ie_dest: '9' }}
+      />,
+    );
+    expect(hPf).not.toContain('Tipo de empresa (Porte)');
+    expect(hPf).toContain('id="campo-ie-isento"');
+
+    const hFilial = renderToStaticMarkup(
+      <FormularioGenerico rota="/cadastros/filiais/novo" opcoes={{}} produtos={[]} perfil="administrador" />,
+    );
+    expect(hFilial).not.toContain('campo-ie-isento');
+  });
+});
+
