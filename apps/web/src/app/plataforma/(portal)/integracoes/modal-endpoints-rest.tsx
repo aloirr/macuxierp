@@ -12,7 +12,7 @@ import {
   testarWebhookApiRestAcao,
 } from '@/lib/acoes-cliente';
 import {
-  CAMINHO_OPENAPI_API_REST,
+  CAMINHO_GUIA_API_PDF,
   EVENTOS_WEBHOOK_DESTAQUE,
   URL_BASE_API_REST,
   formatarUltimoEnvioWebhook,
@@ -26,9 +26,9 @@ import { MatrizEscoposRest } from './matriz-escopos-rest';
 
 /**
  * Modal "Recursos e permissões · <Software>" (960 px, `tamanho="grande"`):
- * - Faixa de resumo: Código, Chave ativa, Base REST + link `/v1/openapi.json`;
+ * - Faixa de resumo: Código, Chave ativa, Base REST + botão Copiar (sem link OpenAPI);
  * - Grade horizontal 2 colunas (sem cartão aninhado): 10 Cadastros à esquerda, 4 Operacionais + bloco Webhook à direita;
- * - Rodapé único com `Salvar`, `Testar webhook` (se houver webhook ativo) e `Cancelar`.
+ * - Rodapé único com `Salvar`, `Baixar Guia da API (PDF)`, ações auxiliares à esquerda e `Fechar` à direita.
  */
 export function ModalEndpointsRest({
   empresaId,
@@ -64,6 +64,7 @@ export function ModalEndpointsRest({
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [pendente, iniciar] = useTransition();
   const [statusRodape, setStatusRodape] = useState('');
+  const [baseCopiada, setBaseCopiada] = useState(false);
   const [retorno, chaveRetorno, mostrarRetorno, limparRetorno] = useResultado();
 
   useEffect(() => {
@@ -80,6 +81,16 @@ export function ModalEndpointsRest({
       ativo = false;
     };
   }, [empresaId, webhookPrincipal]);
+
+  const copiarBaseRest = async () => {
+    try {
+      await navigator.clipboard.writeText(URL_BASE_API_REST);
+      setBaseCopiada(true);
+      setStatusRodape('URL base copiada.');
+    } catch {
+      mostrarRetorno(resultadoErro('Não foi possível copiar automaticamente. Selecione a URL base manualmente.'));
+    }
+  };
 
   const alternarEvento = (evento: EventoWebhookAssinavel, marcado: boolean) => {
     if (somenteLeitura) return;
@@ -281,12 +292,19 @@ export function ModalEndpointsRest({
       tamanho="grande"
       aoFechar={aoFechar}
       rodape={
-        <div className="barra-acoes">
+        <div className="barra-acoes rodape-modal-endpoints">
           {!somenteLeitura && (
             <button type="button" className="mx-botao" disabled={pendente} onClick={salvar}>
               {pendente ? 'Salvando…' : 'Salvar'}
             </button>
           )}
+          <a
+            href={CAMINHO_GUIA_API_PDF}
+            download="macuxi-erp-guia-api-v1.pdf"
+            className="mx-botao-secundario"
+          >
+            Baixar Guia da API (PDF)
+          </a>
           {webhookPrincipal && !somenteLeitura && (
             <button
               type="button"
@@ -307,14 +325,14 @@ export function ModalEndpointsRest({
               Copiar chave
             </button>
           )}
-          <button type="button" className="mx-botao-secundario" onClick={aoFechar}>
-            {somenteLeitura ? 'Fechar' : 'Cancelar'}
-          </button>
           {statusRodape && (
             <span className="status-rodape-rest" role="status" aria-live="polite">
               {statusRodape}
             </span>
           )}
+          <button type="button" className="mx-botao-secundario botao-direita" onClick={aoFechar}>
+            Fechar
+          </button>
         </div>
       }
     >
@@ -334,11 +352,11 @@ export function ModalEndpointsRest({
         </div>
         <div>
           <dt>Base REST</dt>
-          <dd className="mono-rest">
-            {URL_BASE_API_REST}{' '}
-            <a href={CAMINHO_OPENAPI_API_REST} target="_blank" rel="noopener noreferrer" className="link-atalho">
-              OpenAPI
-            </a>
+          <dd className="base-rest-linha">
+            <code className="mono-rest">{URL_BASE_API_REST}</code>
+            <button type="button" className="link-atalho" onClick={() => void copiarBaseRest()}>
+              {baseCopiada ? 'Copiada' : 'Copiar'}
+            </button>
           </dd>
         </div>
       </dl>

@@ -8,13 +8,13 @@ import { RevelarMascarado } from '@/components/revelar-mascarado';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { ERRO_CAMPOS } from '@/lib/textos';
-import { TEXTO_FICHA_VAZIA, estadoDaFicha, origemDaConsulta,textosCnaeSecundarios, cnaesSecundariosNoCampo } from '@/lib/config/ficha';
+import { TEXTO_FICHA_VAZIA, estadoDaFicha, origemDaConsulta, textosCnaeSecundarios, cnaesSecundariosNoCampo } from '@/lib/config/ficha';
 import {
-  GRUPOS_FICHA, OPCOES_PORTE, OPCOES_REGIME, camposMudados, formComPrevia, formDaFicha, porteVeioDaReceita, textoPrevia, textoSalvo, validarFicha,
+  GRUPOS_FICHA, OPCOES_PORTE, OPCOES_REGIME, camposMudados, formComPrevia, formDaFicha, textoPrevia, textoSalvo, validarFicha,
   type CampoFicha, type DefCampo, type FormFicha,
 } from '@/lib/config/ficha-edicao';
 import { previaReceitaAcao, revelarContatoAcao, salvarFichaAcao } from '@/lib/acoes-cliente';
-import { aplicarEnderecoNoFormulario, buscarCepNoCliente, cepCompleto, textoSucessoCep } from '@/lib/cep';
+import { aplicarEnderecoNoFormulario, buscarCepNoCliente, cepCompleto } from '@/lib/cep';
 import { alternarIsentoNoFormulario, ehIeIsento } from '@/lib/ie-isento';
 
 const MAPA_ENDERECO_FICHA = {
@@ -29,16 +29,16 @@ interface Props {
   ficha: FichaReceitaPlanaMascarada | null;
   /** Razão social da empresa: vale enquanto a ficha não a traz. */
   razaoEmpresa: string | null;
-  /** "Manaus/AM" (cadastro ou ficha), sob o código IBGE; nulo, nada. */
+  /** "Manaus/AM" (cadastro ou ficha); usado para derivar o nome do município na linha 2 de Endereço. */
   lugar?: string | null;
   fuso: string;
   /** Empresa encerrada não edita nem consulta a Receita. */
   editavel: boolean;
-  /** O CNPJ (com a troca ou o motivo do bloqueio), no topo do cartão Identificação. */
+  /** O CNPJ (com a troca ou o motivo do bloqueio), na linha 1 de Identificação (6 + 4 + 2 = 12). */
   cnpj?: ReactNode;
-  /** Rodapé da página (regra 12, RD-2370): quando existe, Salvar, Descartar, Atualizar, Trocar CNPJ e o estado vão para ele; sem ele ficam no rodapé do cartão. */
+  /** Rodapé da página (regra 12): quando existe, Salvar, Atualizar pela Receita, Descartar, Trocar CNPJ e o estado vão para ele. */
   rodapeAlvo?: HTMLElement | null;
-  /** "Trocar CNPJ" (RD-2370): entra na barra da ficha, depois do Atualizar. */
+  /** "Trocar CNPJ": entra na barra da ficha, depois do Descartar. */
   acaoCnpj?: ReactNode;
   /** Bloco que divide a grade da Ficha com os cartões (os Módulos, ao lado de Atividades e Contato). */
   lateral?: ReactNode;
@@ -46,6 +46,15 @@ interface Props {
 
 type Erros = Partial<Record<CampoFicha, string>>;
 type Origem = { tipo: 'manual' } | { tipo: 'receita'; consultadoEm: string };
+
+/** Extrai apenas o nome do município (sem "/UF") da ficha ou de `lugar`. */
+function extrairNomeMunicipio(descrita: FichaReceitaPlanaMascarada | null, lugar: string | null): string {
+  const daFicha = descrita?.municipio_nome?.trim();
+  if (daFicha) return daFicha;
+  if (!lugar) return '';
+  const parte = lugar.split('/')[0]?.trim() ?? '';
+  return parte.length > 2 ? parte : '';
+}
 
 /** E-mail e telefone: o salvo só aparece mascarado (com o "Mostrar"); o campo vazio mantém o salvo (RD-2373: sem placeholder que explique). */
 function SalvoMascarado({ empresaId, campo, mascarado }: { empresaId: string; campo: CampoContato; mascarado: string }) {
@@ -62,38 +71,59 @@ function classeLargura(def: DefCampo): string {
 }
 
 function Campo({
-  def, valor, erro, daReceita, desabilitado, entradaDesabilitada = false, aoMudar, extra, acaoInline, classeLinha = 'campo-cep-linha',
+  def,
+  valor,
+  erro,
+  desabilitado,
+  entradaDesabilitada = false,
+  placeholder,
+  classeExtra = '',
+  opcoesRegime,
+  aoMudar,
+  extra,
+  acaoInline,
+  classeLinha = 'campo-cep-linha',
 }: {
   def: DefCampo;
   valor: string;
   erro?: string;
-  daReceita: boolean;
   desabilitado: boolean;
   entradaDesabilitada?: boolean;
+  placeholder?: string;
+  classeExtra?: string;
+  opcoesRegime?: typeof OPCOES_REGIME;
   aoMudar: (v: string) => void;
   extra?: ReactNode;
   acaoInline?: ReactNode;
   classeLinha?: string;
 }) {
   const id = `ficha-${def.campo}`;
-  const comum = { id, name: def.campo, value: valor, disabled: desabilitado || entradaDesabilitada, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : undefined } as const;
+  const comum = {
+    id,
+    name: def.campo,
+    value: valor,
+    disabled: desabilitado || entradaDesabilitada,
+    'aria-invalid': erro ? true : undefined,
+    'aria-describedby': erro ? `${id}-erro` : undefined,
+  } as const;
   const entrada = (
     <input
       {...comum}
       type={def.tipo === 'email' ? 'email' : def.tipo === 'telefone' ? 'tel' : 'text'}
       inputMode={def.tipo === 'data' ? 'numeric' : undefined}
       maxLength={def.tipo === 'data' ? 10 : def.max}
-      placeholder={def.tipo === 'data' ? 'dd/mm/aaaa' : undefined}
+      placeholder={placeholder ?? (def.tipo === 'data' ? 'dd/mm/aaaa' : undefined)}
       autoComplete="off"
       onChange={(e) => aoMudar(e.target.value)}
     />
   );
+  const listaRegime = opcoesRegime ?? OPCOES_REGIME;
   return (
-    <div className={`campo${classeLargura(def)}${daReceita ? ' veio-da-receita' : ''}`}>
+    <div className={`campo${classeLargura(def)}${classeExtra ? ` ${classeExtra}` : ''}`}>
       <label htmlFor={id} className="rotulo-campo">{def.rotulo}</label>
       {def.tipo === 'regime' ? (
         <select {...comum} onChange={(e) => aoMudar(e.target.value)}>
-          {OPCOES_REGIME.map((o) => (
+          {listaRegime.map((o) => (
             <option key={o.valor} value={o.valor}>{o.rotulo}</option>
           ))}
         </select>
@@ -113,7 +143,6 @@ function Campo({
       ) : (
         entrada
       )}
-      {daReceita && <span className="marca-receita">Veio da Receita</span>}
       {extra ?? (!erro && def.dica && <span className="dica-campo">{def.dica}</span>)}
       {erro && <span id={`${id}-erro`} className="erro-campo">{erro}</span>}
     </div>
@@ -121,9 +150,11 @@ function Campo({
 }
 
 /**
- * Ficha da Receita editável (T-0101; v0.3.24, RN-CORE-16), bloco largo da aba Empresa. "Atualizar" (pela Receita) só preenche o
- * formulário; "Salvar", na barra do rodapé, grava com auditoria (só nomes de campo). Só o superadmin chega aqui (todo o
- * /config é dele). A API revalida tudo.
+ * Ficha da Receita editável (Simulação Enxuta v4 — RN-CORE-16):
+ * - Zero cartão dentro de cartão: título de seção discreto em caixa alta fora/acima de cada cartão branco.
+ * - Identificação (6+4+2 e 4+4+4), Endereço (3+7+2 e 3+3+3+2+1), Atividades (5) + Contato (4) + Módulos (3) alinhados.
+ * - Dados da Receita em leitura pura dt/dd (1 linha horizontal no desktop, zero inputs desabilitados).
+ * - Barra única no rodapé: Salvar (único botão primário), Atualizar pela Receita, Descartar e Suspender empresa à direita.
  */
 export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fuso, editavel, cnpj, rodapeAlvo = null, acaoCnpj = null, lateral = null }: Props) {
   const router = useRouter();
@@ -131,31 +162,39 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const [salvo, setSalvo] = useState<FormFicha>(() => formDaFicha(ficha, razaoEmpresa));
   const [form, setForm] = useState<FormFicha>(salvo);
   const [origem, setOrigem] = useState<Origem>({ tipo: 'manual' });
-  const [daReceita, setDaReceita] = useState<Set<CampoFicha>>(new Set());
-  /** De onde vêm as descrições dos CNAE: a ficha salva ou a prévia da Receita. */
+  /** De onde vêm as descrições dos CNAE e o nome do município: a ficha salva ou a prévia da Receita. */
   const [descrita, setDescrita] = useState<FichaReceitaPlanaMascarada | null>(ficha);
+  const [municipioCep, setMunicipioCep] = useState<string | null>(null);
   const [erros, setErros] = useState<Erros>({});
   const [acao, setAcao] = useState<'previa' | 'salvar' | null>(null);
   const [buscandoCep, setBuscandoCep] = useState(false);
-  const [retornoCep, setRetornoCep] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
+  const [erroCep, setErroCep] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
-  // 36 A: um retorno por botão, logo abaixo dele
+  // 36 A: um retorno por ação
   const [rPrevia, kPrevia, mostrarPrevia, limparPrevia] = useResultado();
   const [rSalvar, kSalvar, mostrarSalvar, limparSalvar] = useResultado();
   const chaves = useRef(new ChavesIdempotencia());
   const ieAnteriorRef = useRef<string>(ehIeIsento(salvo.ie) ? '' : salvo.ie);
-  const consulta = ficha ? origemDaConsulta(ficha, fuso) : null;
-  const estado = estadoDaFicha(ficha);
+  const consulta = descrita ? origemDaConsulta(descrita, fuso) : null;
+  const estado = estadoDaFicha(descrita);
   const mudados = camposMudados(salvo, form);
   const bloqueado = pendente || !editavel;
   const ieIsento = ehIeIsento(form.ie);
+  const ehMei = form.porte === 'MEI';
+  const municipioExibido = municipioCep ?? extrairNomeMunicipio(descrita, lugar);
 
   const mudar = (c: CampoFicha, v: string) => {
     if (c === 'ie' && !ehIeIsento(v)) ieAnteriorRef.current = v;
-    setForm((f) => ({ ...f, [c]: v }));
+    setForm((f) => {
+      if (c === 'porte') {
+        if (v === 'MEI') return { ...f, porte: v, regime_receita: 'mei' };
+        const proximoRegime = f.regime_receita === 'mei' ? (v ? 'simples' : '') : f.regime_receita;
+        return { ...f, porte: v, regime_receita: proximoRegime };
+      }
+      return { ...f, [c]: v };
+    });
     setOrigem({ tipo: 'manual' });
-    setDaReceita((s) => (s.has(c) ? new Set([...s].filter((x) => x !== c)) : s));
-    if (c === 'cep' && retornoCep) setRetornoCep(null);
+    if (c === 'cep' && erroCep) setErroCep(null);
     if (erros[c])
       setErros((e) => {
         const n = { ...e };
@@ -173,40 +212,39 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const buscarCep = async () => {
     if (bloqueado || buscandoCep || !cepCompleto(form.cep)) return;
     setBuscandoCep(true);
-    setRetornoCep(null);
+    setErroCep(null);
     const r = await buscarCepNoCliente(form.cep, { portal: true });
     setBuscandoCep(false);
     if (!r.ok) {
-      setRetornoCep({ tom: 'erro', texto: r.erro });
+      setErroCep(r.erro);
       return;
     }
     const { proximo, alterados } = aplicarEnderecoNoFormulario(form, MAPA_ENDERECO_FICHA, r.endereco);
     setForm(proximo);
+    if (r.endereco.municipio?.trim()) setMunicipioCep(r.endereco.municipio.trim());
     if (alterados.length > 0) {
       const tocados = new Set<CampoFicha>(alterados as CampoFicha[]);
       setOrigem({ tipo: 'manual' });
-      setDaReceita((s) => new Set([...s].filter((x) => !tocados.has(x))));
       setErros((e) => {
         const n = { ...e };
         for (const c of tocados) delete n[c];
         return n;
       });
     }
-    setRetornoCep({ tom: 'ok', texto: textoSucessoCep(r.endereco) });
   };
 
   const atualizar = () =>
     iniciar(async () => {
       setAcao('previa');
-      setRetornoCep(null);
+      setErroCep(null);
       limparSalvar();
       const r = await previaReceitaAcao(empresaId, chaves.current.de('receita'));
       chaves.current.aposResposta('receita', r);
       if (r.ok) {
         const novo = formComPrevia(form, r.valor.previa);
         setForm(novo);
-        setDaReceita(new Set(camposMudados(form, novo)));
         setDescrita(r.valor.previa);
+        setMunicipioCep(null);
         setOrigem({ tipo: 'receita', consultadoEm: r.valor.consultado_em });
         setErros({});
         mostrarPrevia(resultadoSucesso(textoPrevia(r.valor.diferentes)));
@@ -217,7 +255,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const salvar = () => {
     const consultadoEm = origem.tipo === 'receita' ? origem.consultadoEm : undefined;
     limparPrevia();
-    setRetornoCep(null);
+    setErroCep(null);
     const v = validarFicha(form, origem.tipo, consultadoEm);
     if (!v.ok) {
       setErros(v.campos);
@@ -232,7 +270,6 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
         const limpo = { ...form, email: '', telefone: '' };
         setSalvo(limpo);
         setForm(limpo);
-        setDaReceita(new Set());
         setOrigem({ tipo: 'manual' });
         setErros({});
         mostrarSalvar(resultadoSucesso(textoSalvo(r.valor.campos_alterados)));
@@ -249,10 +286,10 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     setForm(salvo);
     ieAnteriorRef.current = ehIeIsento(salvo.ie) ? '' : salvo.ie;
     setDescrita(ficha);
-    setDaReceita(new Set());
+    setMunicipioCep(null);
     setOrigem({ tipo: 'manual' });
     setErros({});
-    setRetornoCep(null);
+    setErroCep(null);
     limparPrevia();
     limparSalvar();
   };
@@ -273,11 +310,12 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
       </ul>
     );
   };
+
   const extra = (c: CampoFicha): ReactNode => {
-    if (c === 'cep' && retornoCep) {
+    if (c === 'cep' && erroCep) {
       return (
-        <span className={`retorno-cep retorno-cep--${retornoCep.tom}`} role="status">
-          {retornoCep.texto}
+        <span className="retorno-cep retorno-cep--erro" role="alert">
+          {erroCep}
         </span>
       );
     }
@@ -285,7 +323,6 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
       const mascarado = c === 'email' ? ficha?.email_mascarado : ficha?.telefone_mascarado;
       return mascarado ? <SalvoMascarado empresaId={empresaId} campo={c} mascarado={mascarado} /> : undefined;
     }
-    if (c === 'municipio_ibge' && lugar) return <span className="dica-campo">{lugar}</span>;
     return descricaoCnae(c);
   };
 
@@ -314,16 +351,20 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     </label>
   );
 
+  const opcoesRegimeVisiveis = ehMei
+    ? OPCOES_REGIME
+    : OPCOES_REGIME.filter((o) => o.valor !== 'mei' || form.regime_receita === 'mei');
+
   const barra = (
     <>
-      <button className={mudados.length > 0 ? 'mx-botao' : 'mx-botao-secundario'} type="submit" form={idForm} disabled={bloqueado || mudados.length === 0}>
+      <button className="mx-botao" type="submit" form={idForm} disabled={bloqueado || mudados.length === 0}>
         {acao === 'salvar' ? 'Salvando…' : 'Salvar'}
       </button>
-      {mudados.length > 0 && (
-        <button className="mx-botao-secundario" type="button" disabled={bloqueado} onClick={descartar}>Descartar</button>
-      )}
       <button className="mx-botao-secundario" type="button" disabled={bloqueado} onClick={atualizar}>
-        {acao === 'previa' ? 'Consultando a Receita…' : 'Atualizar'}
+        {acao === 'previa' ? 'Consultando a Receita…' : 'Atualizar pela Receita'}
+      </button>
+      <button className="mx-botao-secundario" type="button" disabled={bloqueado || mudados.length === 0} onClick={descartar}>
+        Descartar
       </button>
       {acaoCnpj}
       <span className="rodape-estado apoio" role="status">
@@ -333,12 +374,9 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   );
 
   return (
-    <section className="bloco bloco-largo ficha-editavel" aria-labelledby="h-ficha">
+    <section className="ficha-editavel" aria-labelledby="h-ficha">
+      <h2 id="h-ficha" className="so-leitor">Ficha da Receita</h2>
       <RegiaoErros temErro={Object.keys(erros).length > 0} />
-      <div className="cabecalho-ficha">
-        <h2 id="h-ficha">Ficha da Receita</h2>
-        <p className="apoio">{consulta ?? (estado === 'com_dados' ? '' : TEXTO_FICHA_VAZIA[estado])}</p>
-      </div>
       <ResultadoAcao resultado={rPrevia} chave={kPrevia} />
       <form
         id={idForm}
@@ -349,36 +387,78 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
           if (mudados.length > 0) salvar();
         }}
       >
-        <div className="formulario">
+        <div className="formulario grade-secoes-ficha">
           {GRUPOS_FICHA.map((g) => (
             <Fragment key={g.id}>
-              <fieldset className={`formulario cartao-ficha cartao-${g.colunas}`} aria-labelledby={`h-ficha-${g.id}`}>
-                <h3 id={`h-ficha-${g.id}`} className="titulo-cartao">{g.titulo}</h3>
-                {g.campos.map((d) => {
-                  const veioReceita =
-                    daReceita.has(d.campo) ||
-                    (d.campo === 'porte' && porteVeioDaReceita(descrita, form.porte, origem.tipo === 'receita'));
-                  return (
-                    <Fragment key={d.campo}>
-                      <Campo
-                        def={d}
-                        valor={form[d.campo]}
-                        erro={erros[d.campo]}
-                        daReceita={veioReceita}
-                        desabilitado={bloqueado}
-                        entradaDesabilitada={d.campo === 'ie' && ieIsento}
-                        aoMudar={(v) => mudar(d.campo, v)}
-                        extra={extra(d.campo)}
-                        acaoInline={d.campo === 'cep' ? botaoCep : d.campo === 'ie' ? checkboxIsento : undefined}
-                        classeLinha={d.campo === 'ie' ? 'campo-ie-linha' : 'campo-cep-linha'}
-                      />
-                      {/* o CNPJ logo depois do nome fantasia, na mesma linha (5 + 4 + 3 = 12) */}
-                      {d.campo === 'nome_fantasia' && cnpj}
-                    </Fragment>
-                  );
-                })}
-              </fieldset>
-              {/* os Módulos ficam ao lado de Atividades e Contato, na mesma linha da grade */}
+              <div className={`secao-ficha cartao-${g.colunas}`}>
+                <h3 id={`h-ficha-${g.id}`} className="titulo-secao-ficha">{g.titulo}</h3>
+                {g.id === 'situacao' ? (
+                  <div className="cartao-ficha cartao-leitura-receita" role="region" aria-labelledby={`h-ficha-${g.id}`}>
+                    <dl className="dados-receita-leitura">
+                      <div>
+                        <dt>Situação</dt>
+                        <dd>{form.situacao_cadastral || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Data da situação</dt>
+                        <dd className="num-tabular">{form.situacao_cadastral_data || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Abertura</dt>
+                        <dd className="num-tabular">{form.data_abertura || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Natureza jurídica</dt>
+                        <dd>{form.natureza_juridica || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Última consulta</dt>
+                        <dd className="num-tabular">{consulta ?? (estado === 'com_dados' ? '—' : TEXTO_FICHA_VAZIA[estado])}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                ) : (
+                  <fieldset className="formulario cartao-ficha" aria-labelledby={`h-ficha-${g.id}`}>
+                    {g.campos.map((d) => {
+                      const ehIe = d.campo === 'ie';
+                      const ehRegime = d.campo === 'regime_receita';
+                      const valorExibido = ehIe && ieIsento
+                        ? ''
+                        : ehRegime && ehMei
+                          ? 'mei'
+                          : form[d.campo];
+                      return (
+                        <Fragment key={d.campo}>
+                          <Campo
+                            def={d}
+                            valor={valorExibido}
+                            erro={erros[d.campo]}
+                            desabilitado={bloqueado}
+                            entradaDesabilitada={(ehIe && ieIsento) || (ehRegime && ehMei)}
+                            placeholder={ehIe && ieIsento ? '—' : undefined}
+                            classeExtra={d.campo === 'municipio_ibge' ? 'campo-mono' : ''}
+                            opcoesRegime={ehRegime ? opcoesRegimeVisiveis : undefined}
+                            aoMudar={(v) => mudar(d.campo, v)}
+                            extra={extra(d.campo)}
+                            acaoInline={d.campo === 'cep' ? botaoCep : ehIe ? checkboxIsento : undefined}
+                            classeLinha={ehIe ? 'campo-ie-linha' : 'campo-cep-linha'}
+                          />
+                          {/* CNPJ logo depois do nome fantasia (6 + 4 + 2 = 12) */}
+                          {d.campo === 'nome_fantasia' && cnpj}
+                          {/* Município logo depois do Bairro (3 + 3 + 3 + 2 + 1 = 12) */}
+                          {d.campo === 'bairro' && (
+                            <div className="campo campo-col-3 campo-municipio">
+                              <span className="rotulo-campo" id="rotulo-municipio">Município</span>
+                              <p className="valor-leitura-campo" aria-labelledby="rotulo-municipio">{municipioExibido || '—'}</p>
+                            </div>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </fieldset>
+                )}
+              </div>
+              {/* Módulos ao lado de Atividades e Contato (5 + 4 + 3 = 12), com alturas alinhadas */}
               {g.id === 'contato' && lateral}
             </Fragment>
           ))}

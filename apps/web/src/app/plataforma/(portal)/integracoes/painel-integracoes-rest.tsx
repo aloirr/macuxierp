@@ -1,7 +1,7 @@
 'use client';
 import './integracoes-rest.css';
 import type { CredencialApiRestComWebhooks } from '@macuxierp/platform-sdk/portal-api-rest';
-import { DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type AcaoMenu, type ColunaTabela } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import {
@@ -11,18 +11,16 @@ import {
   rotacionarCredencialApiRestAcao,
 } from '@/lib/acoes-cliente';
 import {
-  CAMINHO_OPENAPI_API_REST,
-  URL_BASE_API_REST,
   contarIntegracoesTexto,
   filtrarCredenciaisApiRest,
   formatarInstanteApiRest,
   mascararChaveApiRest,
-  resumirEscoposApiRest,
   situacaoCredencialApiRest,
+  tipoIntegracaoApiRest,
   type FiltroSituacaoRest,
 } from '@/lib/config/api-rest';
 import { ERRO_SEM_COPIA } from '@/lib/config/copiar-chave-textos';
-import { resultadoSucesso } from '@/lib/resultado-acao';
+import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { DialogoSenha } from '../empresas/[id]/copiar-chave';
 import { ModalChaveGerada, type DadosChaveUnica } from './modal-chave-gerada';
 import { ModalEndpointsRest } from './modal-endpoints-rest';
@@ -31,14 +29,14 @@ import { ModalWebhooksDlq } from './modal-webhooks-dlq';
 import { RevogarIntegracao } from './revogar-integracao';
 
 /**
- * Painel principal da tela `Plataforma › Integração` (T-0168 Fase 4 — API REST v1 e Webhooks).
+ * Painel principal da tela `Plataforma › Integração` (Simulação Enxuta v4 — API REST v1 e Webhooks).
  *
- * - Regra 11 (MENOS É MAIS): grade 2 colunas (última linha esticada se ímpar), zero campo "Sentido",
- *   zero duplicação de "Nome" (título do cartão é o Nome do software), selos só na exceção.
- * - Regra 12 (Botões sempre embaixo e juntos): barra única no rodapé de cada cartão (ações à esquerda,
- *   Revogar em `.mx-botao-destrutivo` à direita) e barra fixa no rodapé da página (`+ Nova integração`,
- *   `Documentação OpenAPI 3.1` e Base REST).
- * - Preserva a seção separada `Conexão legada (Hub FDV)` via `secaoLegada`.
+ * - Tabela Padrão Modelo 1 (Corporativo Denso): 7 colunas (Sistema, Tipo, Código, Chave, Último contato,
+ *   Situação, Ações), 1 dado por coluna, selo apenas na exceção (linha ativa em texto limpo "Ativa").
+ * - Coluna Ações (manual `botao-acoes.md`): 1 botão secundário à vista (`Endpoints`) + `Ações ▾`
+ *   (Editar, Testar, Trocar chave e Revogar em vermelho por último depois do separador).
+ * - Barra única no rodapé da página: apenas `+ Nova integração` (único botão primário da tela).
+ *   URL base + Copiar e `Baixar Guia da API (PDF)` ficam exclusivamente dentro do modal `Endpoints`.
  */
 export function PainelIntegracoesRest({
   empresaId,
@@ -66,7 +64,6 @@ export function PainelIntegracoesRest({
   const [credenciais, setCredenciais] = useState<CredencialApiRestComWebhooks[]>([...credenciaisIniciais]);
   const [busca, setBusca] = useState('');
   const [situacaoFiltro, setSituacaoFiltro] = useState<FiltroSituacaoRest>('todos');
-  const [retornosCartao, setRetornosCartao] = useState<Record<string, { ok: boolean; texto: string }>>({});
   const [rPagina, kPagina, mostrarPagina] = useResultado();
 
   const [novaAberta, setNovaAberta] = useState(false);
@@ -96,25 +93,19 @@ export function PainelIntegracoesRest({
     iniciar(async () => {
       const r = await lerCredenciaisApiRestAcao(empresaId);
       if (!r.ok) {
-        setRetornosCartao((prev) => ({
-          ...prev,
-          [cred.id]: { ok: false, texto: r.erro || 'Não foi possível validar a conexão agora.' },
-        }));
+        mostrarPagina(resultadoErro(r.erro || 'Não foi possível validar a conexão agora.'));
         return;
       }
       setCredenciais(r.valor.itens);
       const atualizada = r.valor.itens.find((c) => c.id === cred.id);
       if (!atualizada || !atualizada.ativo) {
-        setRetornosCartao((prev) => ({
-          ...prev,
-          [cred.id]: { ok: false, texto: 'Credencial revogada ou inativa.' },
-        }));
+        mostrarPagina(resultadoErro(`${cred.nome}: credencial revogada ou inativa.`));
         return;
       }
       const textoUso = atualizada.ultimo_uso_em
-        ? `Conexão ativa · último contato em ${formatarInstanteApiRest(atualizada.ultimo_uso_em, fuso)}.`
-        : 'Chave ativa e pronta para uso · nenhuma chamada recebida ainda.';
-      setRetornosCartao((prev) => ({ ...prev, [cred.id]: { ok: true, texto: textoUso } }));
+        ? `${cred.nome}: conexão ativa · último contato em ${formatarInstanteApiRest(atualizada.ultimo_uso_em, fuso)}.`
+        : `${cred.nome}: chave ativa e pronta para uso · nenhuma chamada recebida ainda.`;
+      mostrarPagina(resultadoSucesso(textoUso));
     });
   };
 
@@ -123,10 +114,7 @@ export function PainelIntegracoesRest({
     iniciar(async () => {
       const r = await rotacionarCredencialApiRestAcao(empresaId, cred.id);
       if (!r.ok) {
-        setRetornosCartao((prev) => ({
-          ...prev,
-          [cred.id]: { ok: false, texto: r.erro || 'Não foi possível trocar a chave agora.' },
-        }));
+        mostrarPagina(resultadoErro(r.erro || 'Não foi possível trocar a chave agora.'));
         return;
       }
       setChaveUnica({
@@ -143,7 +131,7 @@ export function PainelIntegracoesRest({
   const copiarChaveConfirmada = async (cred: CredencialApiRestComWebhooks, valorChave: string) => {
     try {
       await navigator.clipboard.writeText(valorChave);
-      setRetornosCartao((prev) => ({ ...prev, [cred.id]: { ok: true, texto: 'Chave copiada.' } }));
+      mostrarPagina(resultadoSucesso(`${cred.nome}: chave copiada.`));
     } catch {
       setChaveUnica({
         tipo: 'credencial_copiada',
@@ -154,6 +142,99 @@ export function PainelIntegracoesRest({
       });
     }
   };
+
+  const acoesDaLinha = (cred: CredencialApiRestComWebhooks): AcaoMenu[] => {
+    if (!cred.ativo) return [];
+    const itens: AcaoMenu[] = [];
+    if (podeEditar) {
+      itens.push({
+        chave: 'editar',
+        rotulo: 'Editar',
+        desabilitado: pendente,
+        aoAcionar: () => setEditando(cred),
+      });
+    }
+    itens.push({
+      chave: 'testar',
+      rotulo: 'Testar',
+      desabilitado: pendente,
+      aoAcionar: () => testarCredencial(cred),
+    });
+    if (podeEditar) {
+      itens.push({
+        chave: 'trocar-chave',
+        rotulo: 'Trocar chave',
+        desabilitado: pendente,
+        aoAcionar: () => setRotacionarAlvo(cred),
+      });
+    }
+    if (podeRevogar) {
+      itens.push({
+        chave: 'revogar',
+        rotulo: 'Revogar',
+        perigo: true,
+        desabilitado: pendente,
+        aoAcionar: () => setRevogarAlvo(cred),
+      });
+    }
+    return itens;
+  };
+
+  const colunas: ColunaTabela<CredencialApiRestComWebhooks>[] = [
+    {
+      id: 'sistema',
+      titulo: 'Sistema',
+      celula: (c) => <span className="sistema-nome-rest">{c.nome}</span>,
+    },
+    {
+      id: 'tipo',
+      titulo: 'Tipo',
+      celula: (c) => <span className="sem-quebra">{tipoIntegracaoApiRest(c)}</span>,
+    },
+    {
+      id: 'codigo',
+      titulo: 'Código',
+      celula: (c) => <span className="mono-rest">{c.conector_id}</span>,
+    },
+    {
+      id: 'chave',
+      titulo: 'Chave',
+      celula: (c) => <span className="mono-rest sem-quebra">{mascararChaveApiRest(c.chave_prefixo)}</span>,
+    },
+    {
+      id: 'ultimo_contato',
+      titulo: 'Último contato',
+      celula: (c) => <span className="num-rest sem-quebra">{formatarInstanteApiRest(c.ultimo_uso_em, fuso)}</span>,
+    },
+    {
+      id: 'situacao',
+      titulo: 'Situação',
+      celula: (c) => {
+        const st = situacaoCredencialApiRest(c);
+        return st.mostrarSelo && st.classeSelo ? (
+          <span className={`selo ${st.classeSelo}`}>{st.rotulo}</span>
+        ) : (
+          <span className="situacao-ativa-texto">{st.rotulo}</span>
+        );
+      },
+    },
+    {
+      id: 'acoes',
+      titulo: 'Ações',
+      celula: (c) => (
+        <span className="acoes-linha-rest">
+          <button
+            type="button"
+            className="mx-botao-secundario botao-linha-rest"
+            onClick={() => setEndpointsAlvoId(c.id)}
+          >
+            Endpoints
+          </button>
+          <MenuAcoes rotuloLinha={c.nome} acoes={acoesDaLinha(c)} />
+        </span>
+      ),
+    },
+  ];
 
   return (
     <>
@@ -198,120 +279,21 @@ export function PainelIntegracoesRest({
         <span className="contador-lista-rest">{contarIntegracoesTexto(visiveis)}</span>
       </div>
 
-      {visiveis.length === 0 ? (
-        <div className="vazio-integracoes-rest">
-          <p>
-            {credenciais.length === 0
-              ? 'Nenhuma integração REST configurada ainda.'
-              : 'Nenhuma integração encontrada com este filtro.'}
-          </p>
+      <div className="cartao-tabela">
+        <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor tabela-integracoes-rest">
+          <TabelaDensa
+            colunas={colunas}
+            linhas={visiveis}
+            chaveLinha={(c) => c.id}
+            textoVazio={
+              credenciais.length === 0
+                ? 'Nenhuma integração REST configurada ainda.'
+                : 'Nenhuma integração encontrada com este filtro.'
+            }
+            legenda="Integrações REST configuradas"
+          />
         </div>
-      ) : (
-        <section className="grade-integracoes-rest" aria-label="Integrações REST configuradas">
-          {visiveis.map((cred) => {
-            const st = situacaoCredencialApiRest(cred);
-            const retornoCartao = retornosCartao[cred.id];
-            return (
-              <article key={cred.id} className="cartao-integracao-rest" data-codigo={cred.conector_id}>
-                <div className="cartao-integracao-cabeca">
-                  <h2 className="cartao-integracao-titulo">{cred.nome}</h2>
-                  {st.mostrarSelo && st.classeSelo && (
-                    <span className={`selo ${st.classeSelo}`}>{st.rotulo}</span>
-                  )}
-                </div>
-
-                <dl className="ficha-integracao-rest">
-                  <div>
-                    <dt>Código</dt>
-                    <dd className="mono-rest">{cred.conector_id}</dd>
-                  </div>
-                  <div>
-                    <dt>Último contato</dt>
-                    <dd className="num-rest">{formatarInstanteApiRest(cred.ultimo_uso_em, fuso)}</dd>
-                  </div>
-                  <div className="campo-largo-mob">
-                    <dt>Chave</dt>
-                    <dd className="mono-rest">{mascararChaveApiRest(cred.chave_prefixo)}</dd>
-                  </div>
-                  <div className="campo-largo-mob">
-                    <dt>Escopos</dt>
-                    <dd>{resumirEscoposApiRest(cred.escopos)}</dd>
-                  </div>
-                </dl>
-
-                {retornoCartao && (
-                  <p
-                    className={retornoCartao.ok ? 'retorno-inline-rest' : 'erro'}
-                    role={retornoCartao.ok ? 'status' : 'alert'}
-                  >
-                    {retornoCartao.texto}
-                  </p>
-                )}
-
-                <div className="barra-acoes barra-bloco">
-                  {cred.ativo ? (
-                    <>
-                      <button
-                        type="button"
-                        className="mx-botao"
-                        onClick={() => setEndpointsAlvoId(cred.id)}
-                      >
-                        Endpoints
-                      </button>
-                      {podeEditar && (
-                        <button
-                          type="button"
-                          className="mx-botao-secundario"
-                          disabled={pendente}
-                          onClick={() => setEditando(cred)}
-                        >
-                          Editar
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="mx-botao-secundario"
-                        disabled={pendente}
-                        onClick={() => testarCredencial(cred)}
-                      >
-                        Testar
-                      </button>
-                      {podeEditar && (
-                        <button
-                          type="button"
-                          className="mx-botao-secundario"
-                          disabled={pendente}
-                          onClick={() => setRotacionarAlvo(cred)}
-                        >
-                          Trocar chave
-                        </button>
-                      )}
-                      {podeRevogar && (
-                        <button
-                          type="button"
-                          className="mx-botao-destrutivo botao-direita"
-                          disabled={pendente}
-                          onClick={() => setRevogarAlvo(cred)}
-                        >
-                          Revogar
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="mx-botao-secundario"
-                      onClick={() => setEndpointsAlvoId(cred.id)}
-                    >
-                      Endpoints
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      )}
+      </div>
 
       {secaoLegada}
 
@@ -321,18 +303,7 @@ export function PainelIntegracoesRest({
             + Nova integração
           </button>
         )}
-        <a
-          href={CAMINHO_OPENAPI_API_REST}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mx-botao-secundario"
-        >
-          Documentação OpenAPI 3.1
-        </a>
         <ResultadoAcao resultado={rPagina} chave={kPagina} />
-        <span className="rodape-pagina-nota">
-          Base REST: <code className="mono-rest">{URL_BASE_API_REST}</code>
-        </span>
       </div>
 
       {novaAberta && (
@@ -462,10 +433,7 @@ export function PainelIntegracoesRest({
             setCopiarAlvo(null);
             if (chaveObtida) void copiarChaveConfirmada(alvo, chaveObtida);
             else if (semCopia) {
-              setRetornosCartao((prev) => ({
-                ...prev,
-                [alvo.id]: { ok: false, texto: ERRO_SEM_COPIA },
-              }));
+              mostrarPagina(resultadoErro(`${alvo.nome}: ${ERRO_SEM_COPIA}`));
             }
           }}
         />

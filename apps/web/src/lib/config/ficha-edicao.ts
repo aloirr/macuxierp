@@ -25,7 +25,7 @@ export interface DefCampo {
   tipo: TipoCampo;
   max?: number;
   /** Largura explícita na grade de 12 (.formulario): gera `campo-col-N`. Quando ausente, valem curto (2), médio (4), oito (8), largo (12) ou padrão (6). */
-  colunas?: 2 | 3 | 4 | 5 | 6 | 8 | 12;
+  colunas?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 12;
   /** Largura na grade de 12 (.formulario): curto = 2, médio = 4, largo = 12 e, sem nenhum, 6 (regra 11). */
   curto?: boolean;
   medio?: boolean;
@@ -46,9 +46,11 @@ interface GrupoFicha {
 const M = FORMATO_FICHA.max;
 
 /**
- * Os cartões do formulário, na ordem da tela (grade de 12 colunas, regra 11 MENOS É MAIS):
- * - Identificação: Razão social (5) + Nome fantasia (4) + CNPJ (3) = 12; Inscrição estadual + Isento (4) + Tipo de empresa (Porte) (4) + Regime tributário (4) = 12.
- * - Na Receita: Situação cadastral (3) + Data da situação (2) + Abertura (2) + Natureza jurídica (5) = 12 (sem duplicação de porte/regime: uma informação, um lugar).
+ * Os cartões do formulário, na ordem da tela (Simulação Enxuta v4, grade de 12 colunas, regra 11 MENOS É MAIS):
+ * - Identificação: Razão social (6) + Nome fantasia (4) + CNPJ (2) = 12; Inscrição estadual + Isento (4) + Porte (4) + Regime tributário (4) = 12.
+ * - Endereço: CEP + Buscar CEP (3) + Logradouro (7) + Número (2) = 12; Complemento (3) + Bairro (3) + Município (3) + Código IBGE (2) + UF (1) = 12.
+ * - Atividades (5) + Contato (4) + Módulos (3) = 12 (alturas alinhadas).
+ * - Dados da Receita (12): leitura pura em dt/dd (1 linha horizontal no desktop, zero inputs desabilitados).
  */
 export const GRUPOS_FICHA: GrupoFicha[] = [
   {
@@ -56,11 +58,11 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
     colunas: 12,
     titulo: 'Identificação',
     campos: [
-      { campo: 'razao_social', colunas: 5, rotulo: 'Razão social', tipo: 'texto', max: M.razao },
+      { campo: 'razao_social', colunas: 6, rotulo: 'Razão social', tipo: 'texto', max: M.razao },
       { campo: 'nome_fantasia', colunas: 4, rotulo: 'Nome fantasia', tipo: 'texto', max: M.razao },
-      { campo: 'ie', medio: true, rotulo: 'Inscrição estadual', tipo: 'texto', max: 14 },
-      { campo: 'porte', medio: true, rotulo: 'Tipo de empresa (Porte)', tipo: 'porte' },
-      { campo: 'regime_receita', medio: true, rotulo: 'Regime tributário', tipo: 'regime' },
+      { campo: 'ie', colunas: 4, rotulo: 'Inscrição estadual', tipo: 'texto', max: 14 },
+      { campo: 'porte', colunas: 4, rotulo: 'Porte', tipo: 'porte' },
+      { campo: 'regime_receita', colunas: 4, rotulo: 'Regime tributário', tipo: 'regime' },
     ],
   },
   {
@@ -68,13 +70,13 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
     colunas: 12,
     titulo: 'Endereço',
     campos: [
-      { campo: 'cep', curto: true, rotulo: 'CEP', tipo: 'texto', max: 9 },
-      { campo: 'logradouro', oito: true, rotulo: 'Logradouro', tipo: 'texto', max: M.logradouro },
-      { campo: 'numero', curto: true, rotulo: 'Número', tipo: 'texto', max: M.numero },
-      { campo: 'complemento', rotulo: 'Complemento', tipo: 'texto', max: M.complemento },
-      { campo: 'bairro', curto: true, rotulo: 'Bairro', tipo: 'texto', max: M.bairro },
-      { campo: 'municipio_ibge', curto: true, rotulo: 'Código IBGE do município', tipo: 'texto', max: 7 },
-      { campo: 'uf', curto: true, rotulo: 'UF', tipo: 'texto', max: 2 },
+      { campo: 'cep', colunas: 3, rotulo: 'CEP', tipo: 'texto', max: 9 },
+      { campo: 'logradouro', colunas: 7, rotulo: 'Logradouro', tipo: 'texto', max: M.logradouro },
+      { campo: 'numero', colunas: 2, rotulo: 'Número', tipo: 'texto', max: M.numero },
+      { campo: 'complemento', colunas: 3, rotulo: 'Complemento', tipo: 'texto', max: M.complemento },
+      { campo: 'bairro', colunas: 3, rotulo: 'Bairro', tipo: 'texto', max: M.bairro },
+      { campo: 'municipio_ibge', colunas: 2, rotulo: 'Código IBGE', tipo: 'texto', max: 7 },
+      { campo: 'uf', colunas: 1, rotulo: 'UF', tipo: 'texto', max: 2 },
     ],
   },
   {
@@ -82,8 +84,8 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
     colunas: 5,
     titulo: 'Atividades (CNAE)',
     campos: [
-      { campo: 'cnae_principal', medio: true, rotulo: 'CNAE principal', tipo: 'texto', max: 9 },
-      { campo: 'cnae_secundarios', largo: true, rotulo: 'CNAE secundários', tipo: 'lista' },
+      { campo: 'cnae_principal', largo: true, rotulo: 'Principal', tipo: 'texto', max: 9 },
+      { campo: 'cnae_secundarios', largo: true, rotulo: 'Secundários', tipo: 'lista' },
     ],
   },
   {
@@ -98,9 +100,9 @@ export const GRUPOS_FICHA: GrupoFicha[] = [
   {
     id: 'situacao',
     colunas: 12,
-    titulo: 'Na Receita',
+    titulo: 'Dados da Receita',
     campos: [
-      { campo: 'situacao_cadastral', colunas: 3, rotulo: 'Situação cadastral', tipo: 'texto', max: M.situacao },
+      { campo: 'situacao_cadastral', colunas: 3, rotulo: 'Situação', tipo: 'texto', max: M.situacao },
       { campo: 'situacao_cadastral_data', curto: true, rotulo: 'Data da situação', tipo: 'data' },
       { campo: 'data_abertura', curto: true, rotulo: 'Abertura', tipo: 'data' },
       { campo: 'natureza_juridica', colunas: 5, rotulo: 'Natureza jurídica', tipo: 'texto', max: M.natureza },
@@ -112,7 +114,7 @@ export const ROTULO_CAMPO: Record<CampoFicha, string> = Object.fromEntries(GRUPO
 
 export const OPCOES_REGIME: { valor: RegimeFicha | ''; rotulo: string }[] = [
   { valor: '', rotulo: 'Não informado' },
-  { valor: 'mei', rotulo: 'MEI' },
+  { valor: 'mei', rotulo: 'Simples Nacional (SIMEI)' },
   { valor: 'simples', rotulo: 'Simples Nacional' },
   { valor: 'normal', rotulo: 'Regime normal' },
 ];

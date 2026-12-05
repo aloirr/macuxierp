@@ -65,7 +65,14 @@ export function PainelEmpresa({
           cnpj={<CampoCnpj empresa={empresa} situacao={cnpj} />}
           acaoCnpj={<TrocaCnpj empresa={empresa} situacao={cnpj} />}
           rodapeAlvo={rodape}
-          lateral={<div className="cartao-ficha cartao-3"><BlocoModulos empresa={empresa} deps={deps} aoErro={setTemErro} /></div>}
+          lateral={
+            <div className="secao-ficha cartao-3">
+              <h3 id="h-modulos" className="titulo-secao-ficha">Módulos</h3>
+              <div className="cartao-ficha">
+                <BlocoModulos empresa={empresa} deps={deps} aoErro={setTemErro} />
+              </div>
+            </div>
+          }
         />
         {planosAtivos && (
           <BlocoPlano empresaId={empresa.id} assinatura={assinatura} planos={planos} editavel={empresa.situacao !== 'encerrado'} />
@@ -111,8 +118,7 @@ function BlocoModulos({ empresa, deps, aoErro }: Comum & { deps: Dependencia[] }
   const pendencias = pendenciasDe(campos, marcados, deps);
 
   return (
-    <section className="bloco" aria-labelledby="h-modulos">
-      <h2 id="h-modulos">Módulos</h2>
+    <section className="bloco-modulos-interno" aria-labelledby="h-modulos">
       <FaixaPendencias itens={pendencias} />
       <ul className="lista-modulos">
         {linhasModulos(marcados, deps).map((l) => (
@@ -126,7 +132,7 @@ function BlocoModulos({ empresa, deps, aoErro }: Comum & { deps: Dependencia[] }
         ))}
       </ul>
       <div className="barra-acoes">
-        <button className={mudancas.length > 0 ? 'mx-botao' : 'mx-botao-secundario'} type="button" disabled={mudancas.length === 0 || pendente || !editavel} onClick={salvar}>
+        <button className="mx-botao-secundario" type="button" disabled={mudancas.length === 0 || pendente || !editavel} onClick={salvar}>
           {pendente ? 'Salvando…' : 'Salvar'}
         </button>
       </div>
@@ -153,7 +159,7 @@ function BlocoModulos({ empresa, deps, aoErro }: Comum & { deps: Dependencia[] }
 const AVISO_DADO_PESSOAL = 'Não escreva dado pessoal no motivo.';
 
 /**
- * "Suspender" / "Reativar" no rodapé da página (Config v4, regra 12; RD-2367, RD-2368): à direita da barra, em vermelho quando suspende,
+ * "Suspender empresa" / "Reativar empresa" no rodapé da página (Simulação Enxuta v4, regra 12): à direita da barra, em vermelho quando suspende,
  * separado dos botões da Ficha. Pede motivo (sem dado pessoal) e confirma; o retorno aparece logo acima da barra.
  */
 function SuspenderEmpresa({ empresa, chave, aoErro }: Comum & { chave: string }) {
@@ -176,7 +182,7 @@ function SuspenderEmpresa({ empresa, chave, aoErro }: Comum & { chave: string })
   };
   return (
     <>
-      <button className={suspender ? 'mx-botao-destrutivo rodape-suspender' : 'mx-botao-secundario rodape-suspender'} type="button" disabled={pendente} onClick={() => setAberto(true)}>{suspender ? 'Suspender' : 'Reativar'}</button>
+      <button className={suspender ? 'mx-botao-destrutivo rodape-suspender' : 'mx-botao-secundario rodape-suspender'} type="button" disabled={pendente} onClick={() => setAberto(true)}>{suspender ? 'Suspender empresa' : 'Reativar empresa'}</button>
       {(resultado || aberto) && (
         <div className="rodape-retorno">
           <ResultadoAcao resultado={resultado} chave={chaveResultado} />
