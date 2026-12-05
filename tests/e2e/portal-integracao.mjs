@@ -119,7 +119,9 @@ try {
     await linha.waitFor();
     exigir((await linha.getByRole('button', { name: 'Revogar', exact: true }).count()) === 0, 'botão Revogar solto fora de Ações ▾');
 
-    await linha.getByRole('button', { name: 'Endpoints', exact: true }).click();
+    const gatilho = linha.getByRole('button', { name: `Ações de ${NOME_SOFTWARE}`, exact: true });
+    await gatilho.click();
+    await portal.getByRole('menuitem', { name: 'Endpoints', exact: true }).click();
     const epDlg = portal.getByRole('dialog', { name: `Recursos e permissões · ${NOME_SOFTWARE}` });
     await epDlg.waitFor();
     exigir((await epDlg.getByRole('link', { name: 'Baixar Guia da API (PDF)', exact: true }).count()) === 1, 'link Baixar Guia da API (PDF) ausente no modal Endpoints');
@@ -127,7 +129,6 @@ try {
     await epDlg.locator('[data-rodape-dialogo]').getByRole('button', { name: 'Fechar', exact: true }).click();
     await epDlg.waitFor({ state: 'detached' });
 
-    const gatilho = linha.getByRole('button', { name: `Ações de ${NOME_SOFTWARE}`, exact: true });
     await gatilho.click();
     await portal.getByRole('menuitem', { name: 'Testar', exact: true }).click();
     await portal.getByRole('status').filter({ hasText: NOME_SOFTWARE }).first().waitFor();
@@ -143,7 +144,7 @@ try {
     await portal.getByRole('status').filter({ hasText: 'Integração revogada.' }).waitFor();
   });
 
-  await passo('(d) BKO: Empresa › Integração sem Macuxi FDV e Meu perfil com foto editável, e-mail folgado e tabela Filiais vinculadas (T-0170/T-0171)', async () => {
+  await passo('(d) BKO: Empresa › Integração sem Macuxi FDV e Meu perfil com foto editável, e-mail no cabeçalho e tabela Filiais vinculadas (T-0170/T-0171)', async () => {
     await entrar(bko, BASE, dados.administrador);
     await bko.waitForURL((u) => new URL(u).pathname === '/');
     const monitor = telaDoBko('integracao-fdv', 'monitor');
@@ -155,7 +156,7 @@ try {
     await bko.goto(`${BASE}/perfil`, { waitUntil: 'networkidle' });
     await bko.getByRole('heading', { level: 1, name: 'Meu perfil' }).waitFor();
     const textoPerfil = await bko.locator('main').innerText();
-    exigir(/e-mail de acesso/i.test(textoPerfil), 'Meu perfil sem campo E-mail de acesso');
+    exigir(textoPerfil.includes(dados.administrador.email), 'Meu perfil sem o e-mail do administrador');
     exigir(/filiais vinculadas/i.test(textoPerfil), 'Meu perfil sem tabela Filiais vinculadas');
     exigir(!textoPerfil.includes('Conta ativa'), 'Meu perfil ainda exibe texto redundante "Conta ativa"');
     exigir((await bko.getByRole('button', { name: 'Alterar foto', exact: true }).count()) === 1, 'botão Alterar foto ausente em Meu perfil');
