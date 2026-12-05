@@ -656,7 +656,7 @@ try {
     // Nome do módulo na lista de licenças (NOMES_MODULOS do core), que a T-0142 não muda: segue "Integração FDV".
     const nomes = linhas.map((l) => l.match(/^(Cadastros|Pedidos|Faturamento|Fiscal|Integração FDV|Core)/)?.[1] ?? l.slice(0, 30)).sort();
     exigir(JSON.stringify(nomes) === JSON.stringify(['Cadastros', 'Faturamento', 'Pedidos']), `módulos na tela: ${nomes.join(', ')}`);
-    exigir(linhas.every((l) => l.includes('Ativa')), `licença não ativa: ${linhas.join(' | ')}`);
+    exigir(linhas.every((l) => l.includes('Regular')), `licença fora de situação Regular: ${linhas.join(' | ')}`);
     await print(p, '05-licencas-tenant-a.png', { x: 290, y: 70, width: 1030, height: 496 });
   });
 
