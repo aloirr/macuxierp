@@ -5,8 +5,9 @@ export {
 } from './carga';
 export { TROCA_EXTERNAL_ID, podeTrocarExternalId, type CampoTroca, type DescritorTrocaExternalId } from './troca-external-id';
 export {
-  CAMPOS_CLIENTE, ClienteResumo, ROTA_CLIENTE, ROTA_CLIENTE_NOVO, ROTA_CLIENTES, ROTULO_IND_IE, API_CLIENTES, camposDoCliente, corpoAlterarCliente, corpoCriarCliente, indicadorSugerido, paginaClientes, validarCliente, valoresDoCliente,
+  CAMPOS_CLIENTE, ClienteResumo, OPCOES_IND_IE_FORM, ROTA_CLIENTE, ROTA_CLIENTE_NOVO, ROTA_CLIENTES, ROTULO_IND_IE, API_CLIENTES, camposDoCliente, corpoAlterarCliente, corpoCriarCliente, indicadorSugerido, paginaClientes, validarCliente, valoresDoCliente,
 } from './clientes';
+export { OPCOES_PORTE_EMPRESA, ROTULO_PORTE_EMPRESA, normalizarPorteEmpresa } from '../domain/porte';
 export {
   CAMPOS_PRODUTO, ROTA_PRODUTO, ROTA_PRODUTO_NOVO, ROTA_PRODUTOS, API_PRODUTOS, camposDoProduto, corpoAlterarProduto, corpoCriarProduto, paginaProdutos, validarProduto, valoresDoProduto, type ProdutoResumo,
 } from './produtos';

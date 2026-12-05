@@ -21,3 +21,4 @@ export * from './propagacao-cnpj';
 export * from './oficial';
 export * from './catalogo';
 export * from './parametros';
+export * from './porte';

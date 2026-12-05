@@ -368,8 +368,13 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       const cond = p.condicao_cliente_novo === null ? null : await r.condicoesPagamento.obter(p.condicao_cliente_novo);
       return aplicarPadroesClienteNovo(corpo, p, cond !== null && !cond.inativo);
     },
-    // T-0096: a API revalida a localização do endereço (fora da faixa ou incompleta grava nulo)
-    completar: (corpo) => (Array.isArray(corpo.enderecos) ? { ...corpo, enderecos: (corpo.enderecos as Dict[]).map(comCoordenadaNormalizada) } : corpo),
+    // T-0096: a API revalida a localização do endereço (fora da faixa ou incompleta grava nulo); PF nunca leva porte empresarial.
+    completar: (corpo, antes) => {
+      const normalizado: Dict = Array.isArray(corpo.enderecos) ? { ...corpo, enderecos: (corpo.enderecos as Dict[]).map(comCoordenadaNormalizada) } : { ...corpo };
+      const tipo = (normalizado.tipo_pessoa ?? antes?.tipo_pessoa) as string | undefined;
+      if (tipo === 'PF' && ('porte' in normalizado || normalizado.tipo_pessoa === 'PF')) normalizado.porte = null;
+      return normalizado;
+    },
   }));
   rotas.push(...rotasFilho(deps, {
     caminho: '/clientes/:id/enderecos', editar: 'cadastros.cliente.editar', dados: EnderecoCliente, atualizacao: EnderecoCliente.partial(),

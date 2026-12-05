@@ -63,10 +63,13 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     expect((await a.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ padrao: false }) })).status).toBe(409); // índice único do banco
     const vend = await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: f.corpo.id, usuario_id: adm.usuario_id });
     expect(vend.status).toBe(201);
-    const cli = await a.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f.corpo.id, { limite_credito_centavos: 2_500_000_000, vendedor_id: vend.corpo.id }) });
+    const cli = await a.chamar('POST', '/clientes', { sessao: adm, corpo: clienteValido(f.corpo.id, { limite_credito_centavos: 2_500_000_000, vendedor_id: vend.corpo.id, porte: 'EPP' }) });
     expect(cli.status).toBe(201);
-    expect(cli.corpo).toMatchObject({ limite_credito_centavos: 2_500_000_000, documento: CNPJ_B });
+    expect(cli.corpo).toMatchObject({ limite_credito_centavos: 2_500_000_000, documento: CNPJ_B, porte: 'EPP' });
     expect(cli.corpo.enderecos).toHaveLength(1);
+    const cliAlt = await a.chamar('PATCH', `/clientes/${cli.corpo.id}`, { sessao: adm, corpo: { porte: 'ME' } });
+    expect(cliAlt.status).toBe(200);
+    expect(cliAlt.corpo.porte).toBe('ME');
     const meus = await a.chamar('GET', '/clientes', { sessao: sessaoDe('vendedor', adm.usuario_id), consulta: { busca: 'exemplo' } });
     expect(meus.corpo.itens.map((c: { id: string }) => c.id)).toEqual([cli.corpo.id]);
     expect((await a.chamar('GET', '/clientes', { sessao: sessaoDe('vendedor', randomUUID()) })).corpo).toEqual({ itens: [], proximo_cursor: null });

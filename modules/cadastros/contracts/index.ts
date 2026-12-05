@@ -99,6 +99,8 @@ const PrazoMedioDiasLegado = z.number().int().min(0).max(MAX_DIAS_LEGADO);
 /** RN-CAD-15 e RN-CAD-16: prazo médio em dias, digitado (0 a MAX_DIAS). */
 export const PrazoMedioDias = z.number().int().min(0).max(MAX_DIAS);
 export const IndIeDest = z.enum(['1', '2', '9']);
+export const PorteEmpresa = z.enum(['MEI', 'ME', 'EPP', 'DEMAIS']);
+export type PorteEmpresa = z.infer<typeof PorteEmpresa>;
 export const ClienteDados = z.object({
   tipo_pessoa: z.enum(['PJ', 'PF']),
   /** CNPJ ou CPF; a API normaliza e valida pelo `tipo_pessoa` (RN-CAD-01). */
@@ -106,6 +108,8 @@ export const ClienteDados = z.object({
   ie: z.string().trim().toUpperCase().max(14).nullable().default(null),
   /** RN-CAD-02 */
   ind_ie_dest: IndIeDest,
+  /** Tipo de empresa (porte) para clientes PJ (MEI, ME, EPP, DEMAIS); aditivo e opcional. */
+  porte: PorteEmpresa.nullish(),
   razao_social: Texto(60),
   nome_fantasia: z.string().max(60).nullable().default(null),
   email_nfe: z.string().email().max(254).nullable().default(null),

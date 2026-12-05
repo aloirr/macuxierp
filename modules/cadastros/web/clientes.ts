@@ -8,8 +8,8 @@ import { formatarCentavos, formatarDocumento, formatarValorCentavos } from '@mac
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import { ROTULO_PRAZO_MEDIO } from './prazos';
 import { Cliente, ClienteAtualizacao, ClienteDados, Uuid } from '../contracts';
-import { sugerirIndIeDest, validarDocumentoCliente, validarIndIeDest, type IndIeDest } from '../domain';
-import { CAMPOS_ENDERECO, CAMPOS_LOCALIZACAO, camposVisiveis, centavosDoTexto, corpoDoPatch, enderecoDoFormulario, faltandoObrigatorios, localizacaoDoFormulario, opcoes, colunaSituacao, soDigitos, validarEnderecoTela, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
+import { OPCOES_PORTE_EMPRESA, sugerirIndIeDest, validarDocumentoCliente, validarIndIeDest, type IndIeDest } from '../domain';
+import { CAMPOS_ENDERECO, CAMPOS_LOCALIZACAO, camposVisiveis, centavosDoTexto, corpoDoPatch, enderecoDoFormulario, faltandoObrigatorios, localizacaoDoFormulario, colunaSituacao, soDigitos, validarEnderecoTela, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
 
 export const ROTA_CLIENTES = '/cadastros/clientes';
 export const ROTA_CLIENTE_NOVO = '/cadastros/clientes/novo';
@@ -17,6 +17,11 @@ export const ROTA_CLIENTE = '/cadastros/clientes/:id';
 export const API_CLIENTES = '/v1/cadastros/clientes';
 
 export const ROTULO_IND_IE: Readonly<Record<IndIeDest, string>> = { '1': 'Contribuinte', '2': 'Isento', '9': 'Não contribuinte' };
+export const OPCOES_IND_IE_FORM: readonly { valor: IndIeDest; rotulo: string }[] = [
+  { valor: '1', rotulo: '1 — Contribuinte ICMS' },
+  { valor: '2', rotulo: '2 — Contribuinte isento' },
+  { valor: '9', rotulo: '9 — Não contribuinte' },
+];
 
 /** Cliente como a lista e o detalhe devolvem (os endereços têm rota própria). */
 export const ClienteResumo = Cliente.omit({ enderecos: true });
@@ -44,8 +49,10 @@ export const CAMPOS_CLIENTE: readonly CampoEdicao[] = [
   { nome: 'documento', rotulo: 'CNPJ/CPF', tipo: 'texto', obrigatorio: true, colunas: 3 },
   { nome: 'razao_social', rotulo: 'Razão social', tipo: 'texto', obrigatorio: true, colunas: 4 },
   { nome: 'nome_fantasia', rotulo: 'Nome fantasia', tipo: 'texto', colunas: 3 },
-  { nome: 'ind_ie_dest', rotulo: 'Contribuinte ICMS', tipo: 'selecao', obrigatorio: true, opcoes: opcoes(ROTULO_IND_IE), colunas: 3 },
-  { nome: 'ie', rotulo: 'Inscrição estadual', tipo: 'texto', ajuda: 'Contribuinte: IE válida da UF. Isento: ISENTO ou vazio.', colunas: 3 },
+  // Linha fiscal (regra 11 MENOS É MAIS): para PJ, IE (+ Isento) 4 + Porte 4 + Indicador IE 4 = 12; sem Porte (PF), IE 6 + Indicador IE 6 = 12.
+  { nome: 'ie', rotulo: 'Inscrição estadual', tipo: 'texto', ajuda: 'Contribuinte: IE válida da UF. Isento: ISENTO ou vazio.', colunas: 4, colunasSe: (v) => (v.tipo_pessoa === 'PJ' ? 4 : 6) },
+  { nome: 'porte', rotulo: 'Tipo de empresa (Porte)', tipo: 'selecao', opcoes: OPCOES_PORTE_EMPRESA, mostrarSe: (v) => v.tipo_pessoa === 'PJ', colunas: 4 },
+  { nome: 'ind_ie_dest', rotulo: 'Indicador IE (NF-e)', tipo: 'selecao', obrigatorio: true, opcoes: OPCOES_IND_IE_FORM, colunas: 4, colunasSe: (v) => (v.tipo_pessoa === 'PJ' ? 4 : 6) },
   { nome: 'email_nfe', rotulo: 'E-mail da NF-e', tipo: 'texto', colunas: 3 },
   { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', obrigatorio: true, fonte: '/v1/cadastros/filiais', colunas: 3 },
   { nome: 'vendedor_id', rotulo: 'Vendedor', tipo: 'cadastro', fonte: '/v1/cadastros/vendedores', colunas: 3 },
@@ -61,7 +68,7 @@ export const camposDoCliente = (perfil: Perfil, modo: Modo) => camposVisiveis(CA
 export function valoresDoCliente(c: ClienteResumo): Valores {
   return {
     tipo_pessoa: c.tipo_pessoa, documento: formatarDocumento(c.documento), razao_social: c.razao_social, nome_fantasia: c.nome_fantasia ?? '', ind_ie_dest: c.ind_ie_dest,
-    ie: c.ie ?? '', email_nfe: c.email_nfe ?? '', filial_id: c.filial_id, vendedor_id: c.vendedor_id ?? '', condicao_pagamento_id: c.condicao_pagamento_id ?? '',
+    ie: c.ie ?? '', porte: c.porte ?? '', email_nfe: c.email_nfe ?? '', filial_id: c.filial_id, vendedor_id: c.vendedor_id ?? '', condicao_pagamento_id: c.condicao_pagamento_id ?? '',
     tabela_preco_id: c.tabela_preco_id ?? '', limite_credito_centavos: c.limite_credito_centavos == null ? '' : formatarValorCentavos(c.limite_credito_centavos),
   };
 }
@@ -94,7 +101,7 @@ export function validarCliente(v: Valores, modo: Modo, perfil: Perfil, ufPrincip
 function corpoComum(v: Valores, perfil: Perfil, modo: Modo): Corpo {
   const c: Corpo = {
     tipo_pessoa: v.tipo_pessoa, documento: soDigitos(v.documento), razao_social: (v.razao_social ?? '').trim(), nome_fantasia: vazioParaNulo(v.nome_fantasia), ind_ie_dest: v.ind_ie_dest,
-    ie: vazioParaNulo(v.ie)?.toUpperCase() ?? null, email_nfe: vazioParaNulo(v.email_nfe), filial_id: v.filial_id, vendedor_id: vazioParaNulo(v.vendedor_id),
+    ie: vazioParaNulo(v.ie)?.toUpperCase() ?? null, porte: v.tipo_pessoa === 'PJ' ? vazioParaNulo(v.porte) : null, email_nfe: vazioParaNulo(v.email_nfe), filial_id: v.filial_id, vendedor_id: vazioParaNulo(v.vendedor_id),
     condicao_pagamento_id: vazioParaNulo(v.condicao_pagamento_id), tabela_preco_id: vazioParaNulo(v.tabela_preco_id),
   };
   // Sem a permissão do crédito o campo nem vai no corpo (a API recusa com 403 se for).
