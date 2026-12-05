@@ -61,10 +61,11 @@ const ROTA_NOVO = `${ROTA_LISTA}?novo=1`;
 const rotaEditar = (id) => `${ROTA_LISTA}?editar=${id}`;
 /** A janela de cadastro sobre a lista (Dialogo do packages/ui, role="dialog" com o título). */
 const janela = (p, titulo) => p.getByRole('dialog', { name: titulo });
-/** Abre a janela de edição pelo "Editar" da linha (o caminho da tela, não a URL). */
+/** Abre a janela de edição pelo item "Editar" do menu "Ações ▾" da linha (T-0173). */
 async function editarPelaLinha(p, u) {
   await abrir(p, ROTA_LISTA);
-  await p.locator('tbody tr', { hasText: u.email }).getByText('Editar', { exact: true }).click();
+  await p.locator('tbody tr', { hasText: u.email }).getByRole('button', { name: /^Ações de / }).click();
+  await p.getByRole('menuitem', { name: 'Editar', exact: true }).click();
   await janela(p, 'Editar usuário').waitFor();
   exigir(endereco(p) === rotaEditar(u.id), `o "Editar" levou a ${endereco(p)} (esperado ${rotaEditar(u.id)})`);
 }

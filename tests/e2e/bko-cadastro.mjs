@@ -582,8 +582,9 @@ try {
   });
 
   await passo('tenant A: Condições de pagamento, a edição abre com "30/60/90" e grava a parcela de 120 dias e a descrição nova (PATCH)', async () => {
-    // T-0147: "Editar" à vista na linha abre a janela sobre a lista (?editar=<id>).
-    await linhaCom('B306090').first().getByRole('button', { name: 'Editar', exact: true }).click();
+    // T-0173: todas as ações da linha ficam dentro do menu "Ações ▾".
+    await linhaCom('B306090').first().getByRole('button', { name: /^Ações de / }).click();
+    await p.getByRole('menuitem', { name: 'Editar', exact: true }).click();
     const janela = await esperarJanela('Editar condição', (u) => UUID_INTEIRO.test(u.searchParams.get('editar') ?? ''));
     await janela.locator('#campo-parcelas').waitFor();
     // o formulário lê a condição da API depois de abrir: espera o valor chegar antes de conferir
