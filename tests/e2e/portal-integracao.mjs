@@ -82,16 +82,17 @@ try {
     await print(portal, '01-empresas-sem-fdv.png');
   });
 
-  await passo('(b) Plataforma › Integração exibe exclusivamente API REST Padrão sem Conexão legada (Hub FDV) nem menção a Macuxi FDV (T-0170)', async () => {
+  await passo('(b) Plataforma › Integração exibe exclusivamente API REST Padrão sem OpenAPI/Base REST no rodapé nem legado FDV (Simulação Enxuta v4)', async () => {
     await abrirIntegracaoPlataforma();
     await portal.getByRole('button', { name: '+ Nova integração', exact: true }).waitFor();
     const textoMain = await portal.locator('main').innerText();
     exigir(!/Conexão legada|Hub FDV|Macuxi FDV/.test(textoMain), `texto legado/FDV ainda aparece em Integração: ${textoMain}`);
+    exigir(!/Documentação OpenAPI|Base REST:/.test(textoMain), `OpenAPI/Base REST ainda aparece na tela principal de Integração: ${textoMain}`);
     exigir((await portal.locator('.secao-legada').count()) === 0, 'seção legada ainda aparece na tela Integração');
     await print(portal, '02-integracao-padrao-vazia.png');
   });
 
-  await passo('(c) cria, testa, edita e revoga credencial API REST Padrão (sem Sentido e sem preset Macuxi FDV)', async () => {
+  await passo('(c) cria, inspeciona Endpoints (Guia PDF + Base REST), testa e revoga via tabela Modelo 1 + Ações ▾', async () => {
     await portal.getByRole('button', { name: '+ Nova integração', exact: true }).click();
     const novaDlg = portal.getByRole('dialog', { name: 'Nova integração' });
     await novaDlg.waitFor();
@@ -114,13 +115,26 @@ try {
     await confFechar.getByRole('button', { name: 'Fechar sem copiar', exact: true }).click();
     await chaveDlg.waitFor({ state: 'detached' });
 
-    const cartao = portal.locator('article').filter({ hasText: NOME_SOFTWARE }).first();
-    await cartao.waitFor();
-    await cartao.getByRole('button', { name: 'Testar', exact: true }).click();
-    await cartao.getByRole('status').waitFor();
-    await print(portal, '04-integracao-cartao-ativo.png');
+    const linha = portal.getByRole('row').filter({ hasText: NOME_SOFTWARE }).first();
+    await linha.waitFor();
+    exigir((await linha.getByRole('button', { name: 'Revogar', exact: true }).count()) === 0, 'botão Revogar solto fora de Ações ▾');
 
-    await cartao.getByRole('button', { name: 'Revogar', exact: true }).click();
+    await linha.getByRole('button', { name: 'Endpoints', exact: true }).click();
+    const epDlg = portal.getByRole('dialog', { name: `Recursos e permissões · ${NOME_SOFTWARE}` });
+    await epDlg.waitFor();
+    exigir((await epDlg.getByRole('link', { name: 'Baixar Guia da API (PDF)', exact: true }).count()) === 1, 'link Baixar Guia da API (PDF) ausente no modal Endpoints');
+    exigir((await epDlg.getByRole('link', { name: 'OpenAPI', exact: true }).count()) === 0, 'link OpenAPI ainda aparece no modal Endpoints');
+    await epDlg.locator('[data-rodape-dialogo]').getByRole('button', { name: 'Fechar', exact: true }).click();
+    await epDlg.waitFor({ state: 'detached' });
+
+    const gatilho = linha.getByRole('button', { name: `Ações de ${NOME_SOFTWARE}`, exact: true });
+    await gatilho.click();
+    await portal.getByRole('menuitem', { name: 'Testar', exact: true }).click();
+    await portal.getByRole('status').filter({ hasText: NOME_SOFTWARE }).first().waitFor();
+    await print(portal, '04-integracao-tabela-ativa.png');
+
+    await gatilho.click();
+    await portal.getByRole('menuitem', { name: 'Revogar', exact: true }).click();
     const revDlg = portal.getByRole('dialog', { name: `Revogar integração · ${NOME_SOFTWARE}` });
     await revDlg.waitFor();
     await revDlg.getByLabel(/REVOGAR/).fill('REVOGAR');
