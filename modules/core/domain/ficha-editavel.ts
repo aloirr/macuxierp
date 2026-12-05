@@ -29,6 +29,31 @@ const normCampo = (campo: string, v: unknown): string | null => {
   return t !== null && (campo === 'uf' || campo === 'ie') ? t.toUpperCase() : t;
 };
 
+/**
+ * Normalização canônica do porte apenas para comparação em `camposDiferentes` (RN-CORE-16):
+ * a Receita traz textos extensos ("EMPRESA DE PEQUENO PORTE", "MICRO EMPRESA"), enquanto a ficha salva
+ * os códigos padronizados ("MEI", "ME", "EPP", "DEMAIS"). Valores equivalentes não devem disparar falso
+ * positivo na prévia da Receita após o usuário salvar a ficha.
+ */
+const normPorteComparacao = (porte: unknown, regime: unknown): string | null => {
+  const bruto = norm(porte);
+  const reg = String(regime ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toUpperCase();
+  if (bruto === null) return reg === 'MEI' ? 'MEI' : null;
+  const p = bruto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  if (reg === 'MEI' || /(^|[^A-Z])MEI([^A-Z]|$)/.test(p) || p.includes('MICROEMPREENDEDOR')) return 'MEI';
+  if (p === 'ME' || p === '01' || p.includes('MICRO EMPRESA') || p.includes('MICROEMPRESA')) return 'ME';
+  if (p === 'EPP' || p === '03' || p.includes('PEQUENO PORTE')) return 'EPP';
+  if (p === 'DEMAIS' || p === '05' || p.includes('DEMAIS') || p.includes('MEDIO') || p.includes('GRANDE')) return 'DEMAIS';
+  return bruto;
+};
+
 /** "co****@teste.com.br" (mesmo padrão do banco). */
 export const mascararEmail = (email: string): string => {
   const [local = '', dominio = ''] = email.toLowerCase().split('@');
@@ -52,7 +77,9 @@ export function camposDiferentes(salva: FichaComparavel, outra: FichaComparavel)
   const b = outra as Record<string, unknown>;
   for (const c of CAMPOS_TEXTO) {
     if (a[c] === undefined || b[c] === undefined) continue;
-    if (normCampo(c, a[c]) !== normCampo(c, b[c])) dif.push(c);
+    const va = c === 'porte' ? normPorteComparacao(a[c], a.regime_receita) : normCampo(c, a[c]);
+    const vb = c === 'porte' ? normPorteComparacao(b[c], b.regime_receita) : normCampo(c, b[c]);
+    if (va !== vb) dif.push(c);
   }
   if (salva.cnae_secundarios !== undefined && outra.cnae_secundarios !== undefined) {
     const ordenar = (l: readonly string[] | null | undefined) => [...(l ?? [])].map(String).sort().join(',');

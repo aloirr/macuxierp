@@ -115,6 +115,19 @@ describe('RN-CORE-16: previaDaConsulta', () => {
     const { origem: _o, ...base } = FICHA;
     expect(previaDaConsulta(SALVA, base).diferentes).toEqual([]);
   });
+  it('RN-CORE-16: porte salvo padronizado (EPP/ME/DEMAIS/MEI) equivale ao texto extenso da Receita na prévia', () => {
+    const { origem: _o, ...base } = FICHA;
+    expect(previaDaConsulta({ ...SALVA, porte: 'EPP' }, { ...base, porte: 'EMPRESA DE PEQUENO PORTE' }).diferentes).toEqual([]);
+    expect(previaDaConsulta({ ...SALVA, porte: 'ME' }, { ...base, porte: 'MICRO EMPRESA' }).diferentes).toEqual([]);
+    expect(previaDaConsulta({ ...SALVA, porte: 'DEMAIS' }, { ...base, porte: 'Demais' }).diferentes).toEqual([]);
+    expect(
+      previaDaConsulta(
+        { ...SALVA, porte: 'MEI', regime_receita: 'mei' },
+        { ...base, porte: 'MICRO EMPRESA', regime_receita: 'mei' },
+      ).diferentes,
+    ).toEqual([]);
+    expect(previaDaConsulta({ ...SALVA, porte: 'ME' }, { ...base, porte: 'EMPRESA DE PEQUENO PORTE' }).diferentes).toEqual(['porte']);
+  });
 });
 
 describe('RN-CORE-16: situacaoTrocaCnpj', () => {
