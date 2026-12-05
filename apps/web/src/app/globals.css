@@ -967,3 +967,13 @@ thead th { white-space: nowrap; }
   .perfil-barra-acoes .mx-botao-destrutivo { min-height: 44px; flex: 1 1 100%; }
   .perfil-barra-acoes .botao-direita { margin-left: 0; }
 }
+/* Consulta de CEP pela API (Superadmin e BKO): input + botão compacto na mesma linha, sem alterar a largura do campo na grade. */
+.campo > .rotulo-campo-cep { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.campo-cep-linha { display: flex; gap: 6px; align-items: stretch; }
+.campo-cep-linha > input { flex: 1 1 0; min-width: 0; }
+.formulario--alinhar-base > .campo > .campo-cep-linha { margin-top: auto; }
+.botao-buscar-cep { flex: 0 0 auto; white-space: nowrap; height: var(--mx-medida-altura-campo); padding: 0 10px; font-size: var(--mx-tamanho-micro); }
+.campo .retorno-cep { display: block; font-weight: var(--mx-peso-normal); font-size: var(--mx-tamanho-micro); margin: 4px 0 0; }
+.campo .retorno-cep--ok { color: var(--mx-cor-ativo-texto); }
+.campo .retorno-cep--erro { color: var(--mx-cor-erro-texto); }
+
