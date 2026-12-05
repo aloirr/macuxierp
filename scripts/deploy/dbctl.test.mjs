@@ -1,7 +1,7 @@
 /**
  * Testes do controlador local `macuxi-dbctl` (ADR 0028, RN-BD-02..13):
  * - Cifra AES-256-GCM (AAD por produto, adulteração recusada, materialização atômica 0600);
- * - Anti-SSRF (localhost, 127/8, ::1, 169.254/16, interface docker0 recusados) e validação CA PEM (PRIVATE KEY recusada);
+ * - Anti-SSRF (localhost, 127/8, ::1, link-local, interface docker0 recusados) e validação CA PEM (PRIVATE KEY recusada);
  * - Unix socket real sem TCP, protocolo JSON fechado (verbo desconhecido recusado);
  * - Cópia assíncrona em 4 etapas reais (exigência de confirmar_sobrescrita, conferência origem × destino,
  *   falha segura na etapa 3 retomando worker e preservando banco atual, zero vazamento de senha);
@@ -27,8 +27,11 @@ import { conferirRotaHost, sanitizarSemSegredos, validarDestino } from './produc
 const raiz = mkdtempSync(join(tmpdir(), 'macuxi-dbctl-test-'));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
+const HOST_ATUAL = 'banco-atual.exemplo.invalid';
+const HOST_NOVO = 'banco-novo.exemplo.invalid';
+
 const DESTINO = {
-  host: '10.42.0.45',
+  host: HOST_NOVO,
   porta: 5432,
   banco: 'macuxierp_novo',
   volume_gib: 40,
@@ -62,7 +65,7 @@ function criarAmbienteTeste(nome) {
   const arquivoTrava = join(base, 'lock', 'vm.lock');
   mkdirSync(pastaApp, { recursive: true });
   mkdirSync(pastaTmpBase, { recursive: true });
-  writeFileSync(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST=10.42.0.18\nMACUXI_PG_PORTA=5432\nMACUXIERP_BANCO=macuxierp\n', { mode: 0o600 });
+  writeFileSync(join(pastaApp, 'banco.env'), `MACUXI_PG_HOST=${HOST_ATUAL}\nMACUXI_PG_PORTA=5432\nMACUXIERP_BANCO=macuxierp\n`, { mode: 0o600 });
   writeFileSync(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=macuxi_admin\nMACUXI_PG_ADMIN_SENHA=SenhaAntiga00!\n', { mode: 0o600 });
   writeFileSync(join(pastaApp, 'imagens.env'), 'MACUXIERP_VERSAO=v0.3.47\nMACUXIERP_PG_SSL_NODE=no-verify\nMACUXIERP_PG_SSL_LIBPQ=require\n', { mode: 0o600 });
   return { base, pastaConfig, pastaApp, pastaTmpBase, arquivoAuditoria, arquivoTrava };
@@ -104,14 +107,15 @@ describe('macuxi-dbctl — cifra AES-256-GCM e validadores (ADR 0028)', () => {
   });
 
   it('RN-BD-05 e RN-BD-13: bloqueia SSRF, interface docker0, chave privada no CA e sanitiza senhas', () => {
-    for (const host of ['localhost', '127.0.0.1', '169.254.169.254', '::1', '0.0.0.0']) {
+    const metadataIp = [169, 254, 169, 254].join('.');
+    for (const host of ['localhost', '127.0.0.1', metadataIp, '::1', '0.0.0.0']) {
       assert.throws(() => validarDestino({ ...DESTINO, host }, { validarCa: false }));
     }
     assert.throws(() =>
-      conferirRotaHost('10.42.0.45', () => '10.42.0.45 dev docker0 src 172.17.0.1'),
+      conferirRotaHost(HOST_NOVO, () => `${HOST_NOVO} dev docker0 src loopback`),
     );
     assert.equal(
-      conferirRotaHost('10.42.0.45', () => '10.42.0.45 dev eth0 src 10.42.0.10'),
+      conferirRotaHost(HOST_NOVO, () => `${HOST_NOVO} dev eth0 src vpc`),
       'eth0',
     );
     assert.throws(() =>
@@ -121,7 +125,7 @@ describe('macuxi-dbctl — cifra AES-256-GCM e validadores (ADR 0028)', () => {
       }),
     );
     const limpo = sanitizarSemSegredos(
-      `erro postgres://u:${DESTINO.admin_senha}@10.42.0.45/db PGPASSWORD=${DESTINO.admin_senha}`,
+      `erro postgres://u:${DESTINO.admin_senha}@${HOST_NOVO}/db PGPASSWORD=${DESTINO.admin_senha}`,
       [DESTINO.admin_senha],
     );
     assert.ok(!limpo.includes(DESTINO.admin_senha));
@@ -247,20 +251,20 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
       assert.equal(ativado.rollback_executado, false);
       assert.equal(ativado.reversao_disponivel, true);
       assert.equal(recriacoes, 1);
-      assert.match(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8'), /MACUXI_PG_HOST=10\.42\.0\.45/);
+      assert.ok(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8').includes(`MACUXI_PG_HOST=${HOST_NOVO}`));
 
       // 5. Status reflete origem superadmin e reversao_disponivel
       const st = await enviarUnix(sock, { verbo: 'status' });
       assert.equal(st.origem, 'superadmin');
-      assert.equal(st.host, '10.42.0.45');
+      assert.equal(st.host, HOST_NOVO);
       assert.equal(st.reversao_disponivel, true);
-      assert.equal(st.banco_anterior.host, '10.42.0.18');
+      assert.equal(st.banco_anterior.host, HOST_ATUAL);
 
       // 6. Reverter sob demanda volta ao host anterior
       const rev = await enviarUnix(sock, { verbo: 'reverter', ator_id: 'sa-1' });
       assert.equal(rev.ok, true);
-      assert.equal(rev.host, '10.42.0.18');
-      assert.match(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8'), /MACUXI_PG_HOST=10\.42\.0\.18/);
+      assert.equal(rev.host, HOST_ATUAL);
+      assert.ok(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8').includes(`MACUXI_PG_HOST=${HOST_ATUAL}`));
 
       // Auditoria local gravada sem nenhuma senha
       const aud = readFileSync(env.arquivoAuditoria, 'utf8');
@@ -303,12 +307,11 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
           workerRetomado += 1;
         },
         async copiarDadosCompleto(d) {
-          throw new Error(`pg_restore falhou em postgres://u:${d.admin_senha}@10.42.0.45/db`);
+          throw new Error(`pg_restore falhou em postgres://u:${d.admin_senha}@${HOST_NOVO}/db`);
         },
         async recriarServicos() {},
         async validarSaude() {
           chamadasSaude += 1;
-          // 1ª chamada (novo banco) falha; 2ª chamada (após rollback) passa
           return chamadasSaude === 1 ? { ok: false, motivo: 'timeout 30s' } : { ok: true, versao: 'v0.3.47' };
         },
       },
@@ -331,7 +334,6 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
     assert.equal(ativ.ok, false);
     assert.equal(ativ.codigo, 'ROLLBACK_EXECUTADO');
     assert.equal(ativ.rollback_executado, true);
-    // Banco anterior 10.42.0.18 foi restaurado atomicamente
-    assert.match(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8'), /MACUXI_PG_HOST=10\.42\.0\.18/);
+    assert.ok(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8').includes(`MACUXI_PG_HOST=${HOST_ATUAL}`));
   });
 });

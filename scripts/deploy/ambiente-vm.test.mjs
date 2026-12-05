@@ -134,7 +134,7 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
     mkdirSync(join(dbctlDir, 'erp'), { recursive: true });
     const enc = cifrarConfigBanco(
       {
-        host: '10.42.0.99',
+        host: 'banco-erp-proprio.exemplo.invalid',
         porta: 5439,
         banco: 'macuxierp_proprio',
         admin_usuario: 'admin_erp_proprio',
@@ -156,7 +156,7 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
     assert.match(saida, /banco gerenciado pelo Superadmin/);
     assert.ok(!saida.includes('senha-erp-proprio-nao-vazar'), 'senha admin apareceu no log');
     const bancoEnv = readFileSync(join(erp, 'banco.env'), 'utf8');
-    assert.equal(valor(bancoEnv, 'MACUXI_PG_HOST'), '10.42.0.99');
+    assert.equal(valor(bancoEnv, 'MACUXI_PG_HOST'), 'banco-erp-proprio.exemplo.invalid');
     assert.equal(valor(bancoEnv, 'MACUXI_PG_PORTA'), '5439');
     assert.equal(valor(bancoEnv, 'MACUXIERP_BANCO'), 'macuxierp_proprio');
     const adminEnv = readFileSync(join(erp, 'admin.env'), 'utf8');
