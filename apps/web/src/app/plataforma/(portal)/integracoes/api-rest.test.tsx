@@ -167,7 +167,7 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
 });
 
 describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Webhooks/DLQ', () => {
-  it('ModalNovaIntegracaoRest: exclusivo de criação, Nome do software obrigatório, sem "Sentido", sem presets/atalhos sugeridos, 14 recursos e imutabilidade de notas-fiscais', () => {
+  it('ModalNovaIntegracaoRest: exclusivo de criação, Nome do software obrigatório, sem "Sentido", sem presets/atalhos sugeridos, 13 recursos e imutabilidade de notas-fiscais', () => {
     const h = renderToStaticMarkup(
       <ModalNovaIntegracaoRest empresaId={EMPRESA} aoFechar={() => undefined} />,
     );
@@ -176,7 +176,8 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Nome do software *');
     expect(h).toContain('Ex.: WinThor, Totvs, Simulador, FDV externo');
     expect(h).toContain('Código identificador *');
-    expect(h).toContain('Recursos e permissões (14 recursos)');
+    expect(h).toContain('Recursos e permissões (13 recursos)');
+    expect(h).not.toContain('/v1/enderecos');
     for (const proibido of [
       'atalhos-selecao',
       'BI somente leitura',
@@ -252,7 +253,7 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hWh).toContain('>Copiar segredo</button>');
   });
 
-  it('ModalEndpointsRest: modal único de gestão com Nome do software editável, matriz 10+4, URL base com Copiar (sem OpenAPI), Baixar Guia da API (PDF), Copiar chave, Fechar à direita e bloco Webhook com eventos @v1', () => {
+  it('ModalEndpointsRest: modal único de gestão com Nome do software editável, matriz 9+4, URL base com Copiar (sem OpenAPI), Baixar Guia da API (PDF), Copiar chave, Fechar à direita e bloco Webhook com eventos @v1', () => {
     const h = renderToStaticMarkup(
       <ModalEndpointsRest
         empresaId={EMPRESA}
@@ -269,8 +270,9 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(h).toContain('Recursos e permissões · Macuxi FDV');
     expect(h).toContain('Nome do software');
     expect(h).toMatch(/<input[^>]*name="nome"[^>]*value="Macuxi FDV"|<input[^>]*value="Macuxi FDV"[^>]*name="nome"/);
-    expect(h).toContain('Cadastros (10 recursos)');
+    expect(h).toContain('Cadastros (9 recursos)');
     expect(h).toContain('Operacionais (4 recursos)');
+    expect(h).not.toContain('/v1/enderecos');
     expect(h).toContain('https://erp.macuxifdv.com.br/v1');
     expect(h).toContain('>Copiar</button>');
     expect(h).not.toContain('href="/v1/openapi.json"');

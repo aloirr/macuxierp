@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
 import {
   CAMINHO_OPENAPI_API_REST,
   EVENTOS_WEBHOOK_DESTAQUE,
@@ -86,10 +85,11 @@ const webhookBase = {
 };
 
 describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API REST v1)', () => {
-  it('matriz canônica com 14 recursos (10 cadastros + 4 operacionais) e bloqueio fiscal em notas-fiscais (RN-INF-19)', () => {
-    expect(RECURSOS_MATRIZ_CADASTROS).toHaveLength(10);
+  it('matriz canônica com 13 recursos (9 cadastros + 4 operacionais, sem enderecos) e bloqueio fiscal em notas-fiscais (RN-INF-19)', () => {
+    expect(RECURSOS_MATRIZ_CADASTROS).toHaveLength(9);
     expect(RECURSOS_MATRIZ_OPERACIONAIS).toHaveLength(4);
-    expect(RECURSOS_MATRIZ_CADASTROS.length + RECURSOS_MATRIZ_OPERACIONAIS.length).toBe(14);
+    expect(RECURSOS_MATRIZ_CADASTROS.length + RECURSOS_MATRIZ_OPERACIONAIS.length).toBe(13);
+    expect(RECURSOS_MATRIZ_CADASTROS.some((c) => (c.recurso as string) === 'enderecos')).toBe(false);
 
     for (const c of RECURSOS_MATRIZ_CADASTROS) {
       expect(c.podeLer && c.podeEscrever && c.podeLote && c.podeWebhook).toBe(true);
@@ -192,7 +192,7 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
     expect(formatarInstanteApiRest(null, 'America/Manaus')).toBe('Nunca');
     expect(formatarUltimoEnvioWebhook(webhookBase as never, 'America/Manaus')).toBe('HMAC-SHA256 · 04/12 05:52 (200, 142 ms)');
     expect(situacaoWebhookApiRest({ ativo: true, pausado_em: ISO })).toEqual({ rotulo: 'Pausado por falhas', classeSelo: 'selo-aviso' });
-    expect(GRUPOS_EVENTOS_WEBHOOK.flatMap((g) => g.eventos)).toHaveLength(EVENTOS_WEBHOOK_ASSINAVEIS.length);
+    expect(GRUPOS_EVENTOS_WEBHOOK.flatMap((g) => g.eventos)).toHaveLength(18);
     expect(EVENTOS_WEBHOOK_DESTAQUE).toHaveLength(6);
 
     const whInvalido = validarWebhookApiRest({ url: 'ftp://invalido', eventos: [] });

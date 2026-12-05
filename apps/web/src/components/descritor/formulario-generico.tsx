@@ -33,6 +33,8 @@ import {
   ieEstaIsenta,
   trocarIndIeDestNoFormulario,
 } from '@/lib/ie-isento';
+import { BlocoUnidadesProduto, CAMPOS_BLOCO_UNIDADES_PRODUTO } from '@/components/cadastros/bloco-unidades-produto';
+import { BlocoEnderecosCliente, CAMPOS_BLOCO_ENDERECO_PRINCIPAL } from '@/components/cadastros/bloco-enderecos-cliente';
 
 /** Endereço em duas linhas de 12 colunas (padrão de mercado): CEP 2 + Logradouro 8 + Número 2; Complemento 3 + Bairro 3 + Município 4 + UF 2. Única fonte da largura dos campos end_*: a regex de larguraDoCampo não decide o endereço. */
 export const LARGURA_ENDERECO: Readonly<Record<string, string>> = {
@@ -133,13 +135,26 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const chave = useRef<EstadoChave | null>(null); // uma Idempotency-Key por formulário aberto: reenvio do mesmo corpo não duplica
   const temIndIeDest = campos.some((c) => c.nome === 'ind_ie_dest');
   const temCampoIe = campos.some((c) => c.nome === 'ie');
+  const temBlocoUnidades = campos.some((c) => c.nome === 'caixa_master_unidade') && campos.some((c) => c.nome === 'unidade_comercial');
+  const ehFormularioCliente = tela.api === '/v1/cadastros/clientes';
   const ieAnteriorRef = useRef<string>(ehIeIsento(valores.ie) ? '' : (valores.ie ?? ''));
 
-  const visiveisAtual = nomesVisiveis(campos, valores);
+  const visiveisAtual: string[] = [...nomesVisiveis(campos, valores)];
+  if (ehFormularioCliente) {
+    for (const p of ['end', 'end_cob', 'end_ent']) {
+      for (const s of ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'uf', 'codigo_uf', 'municipio_ibge']) {
+        const k = `${p}_${s}`;
+        if (!visiveisAtual.includes(k)) visiveisAtual.push(k);
+      }
+    }
+  }
   // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
   const orfaos = errosForaDoFormulario(erros, visiveisAtual, Boolean(tela.itens));
-  const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
+  const foraDosItens = Object.keys(erros).some((k) => !k.startsWith('itens.'));
   const destinoAoSair = aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar;
+  const aplicarPatchValores = (patch: Record<string, string>) => {
+    setValores((x) => ({ ...x, ...patch }));
+  };
   const trocar = (nome: string, v: string) => {
     if (nome === 'ind_ie_dest' && temCampoIe) {
       setValores((x) => {
@@ -248,6 +263,13 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
       {!tela.itens && <RegiaoErros temErro={temErros(erros) || resultado !== null} />}
       {orfaos.length > 0 && <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultadoErro(orfaos.join(' '))} chave={chaveResultado} /></div>}
       {campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => {
+        if (temBlocoUnidades && CAMPOS_BLOCO_UNIDADES_PRODUTO.has(c.nome)) {
+          if (c.nome !== 'unidade_comercial') return null;
+          return <BlocoUnidadesProduto key="__unidades_produto" valores={valores} erros={erros} ocupado={ocupado} onChange={trocar} />;
+        }
+        if (ehFormularioCliente && CAMPOS_BLOCO_ENDERECO_PRINCIPAL.has(c.nome)) {
+          return null;
+        }
         const id = `campo-${c.nome}`;
         if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
           const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
@@ -334,6 +356,9 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
           </label>
         );
       })}
+      {ehFormularioCliente && (
+        <BlocoEnderecosCliente valores={valores} erros={erros} ocupado={ocupado} onPatch={aplicarPatchValores} />
+      )}
       {tela.itens && <Itens tela={tela.itens} itens={itens} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
       {tela.itens?.totalTexto && <p className="total-pedido" aria-live="polite">Total do pedido: <span data-testid="total-pedido">{tela.itens.totalTexto(itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' }))}</span></p>}
       <BarraDoFormulario>

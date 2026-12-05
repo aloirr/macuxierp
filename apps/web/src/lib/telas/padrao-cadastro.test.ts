@@ -35,7 +35,7 @@ describe('padrão de cadastro nas listas (T-0147, lote 2)', () => {
     expect(ids(LISTA_PRODUTOS)).toEqual({ principal: 'cadastro-editar', menu: ['cadastro-duplicar', 'cadastro-excluir'] });
     expect(ids(LISTA_PRODUTOS, 'leitura')).toEqual({ principal: undefined, menu: [] });
     expect(LISTA_PRODUTOS.cadastro?.janela).toMatchObject({ nome: 'produto' });
-    expect(telaFormulario('/cadastros/produtos/novo')?.copia?.emBranco).toEqual(['codigo', 'ean']);
+    expect(telaFormulario('/cadastros/produtos/novo')?.copia?.emBranco).toEqual(['codigo', 'ean', 'caixa_master_ean']);
     const e = acoesDoCadastro(LISTA_PRODUTOS.cadastro!, linha, 'administrador').menu.find((m) => m.id === 'cadastro-excluir');
     expect(e).toMatchObject({ metodo: 'DELETE', caminho: `/v1/cadastros/produtos/${ID}`, destrutivo: true });
   });

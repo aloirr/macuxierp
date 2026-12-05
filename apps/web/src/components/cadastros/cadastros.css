@@ -1,0 +1,122 @@
+/* Blocos dedicados de Cadastros (Unidades de medida 6+6 e 3 Endereços IBGE do Cliente) — 100% tokens @macuxierp/ui, ZERO cor literal. */
+
+.secao-unidades-produto {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-espaco-3);
+  margin: var(--mx-espaco-2) 0;
+}
+
+.secao-unidades-titulo {
+  margin: 0;
+  font-size: var(--mx-tamanho-subtitulo);
+  font-weight: 600;
+  color: var(--mx-cor-azul-noite);
+}
+
+.grade-unidades-produto {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mx-espaco-4);
+}
+
+.cartao-unidade {
+  border: 1px solid var(--mx-cor-borda);
+  border-radius: 8px;
+  padding: var(--mx-espaco-4);
+  background: var(--mx-cor-branco);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-espaco-3);
+}
+
+.cartao-unidade-cab {
+  margin: 0;
+  font-size: var(--mx-tamanho-texto);
+  font-weight: 600;
+  color: var(--mx-cor-azul-noite);
+}
+
+.cartao-unidade-campos {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--mx-espaco-3);
+}
+
+/* 3 Blocos de Endereço do Cliente (Principal Receita Federal, Cobrança, Entrega) */
+.secao-enderecos-cliente {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-espaco-4);
+  margin: var(--mx-espaco-2) 0;
+}
+
+.bloco-endereco {
+  border: 1px solid var(--mx-cor-borda);
+  border-radius: 8px;
+  padding: var(--mx-espaco-4);
+  background: var(--mx-cor-branco);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-espaco-3);
+}
+
+.bloco-endereco-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mx-espaco-3);
+}
+
+.bloco-endereco-titulo {
+  margin: 0;
+  font-size: var(--mx-tamanho-texto);
+  font-weight: 600;
+  color: var(--mx-cor-azul-noite);
+}
+
+.bloco-endereco-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mx-espaco-3);
+}
+
+.checkbox-mesmo-principal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mx-espaco-2);
+  font-size: var(--mx-tamanho-texto);
+  color: var(--mx-cor-grafite);
+  cursor: pointer;
+}
+
+.bloco-endereco-grade {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--mx-espaco-3);
+}
+
+.campo-codigo-ibge {
+  font-variant-numeric: tabular-nums;
+  background: var(--mx-cor-fundo-suave);
+}
+
+@media (max-width: 800px) {
+  .grade-unidades-produto {
+    grid-template-columns: 1fr;
+  }
+
+  .cartao-unidade-campos,
+  .bloco-endereco-grade {
+    grid-template-columns: 1fr;
+  }
+
+  .cartao-unidade-campos > *,
+  .bloco-endereco-grade > * {
+    grid-column: 1 / -1;
+  }
+}

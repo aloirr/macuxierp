@@ -12,7 +12,7 @@ vi.mock('@/lib/sessao', () => ({ temSessaoBko: mocks.temSessaoBko }));
 import { GET } from '@/app/plataforma/integracoes/guia.pdf/route';
 
 describe('Guia da API REST v1 em PDF (Simulação Enxuta v4)', () => {
-  it('gera PDF 1.4 válido com cabeçalho, URL base, 14 recursos e eventos de webhook', () => {
+  it('gera PDF 1.4 válido com cabeçalho, URL base, 13 recursos (sem /v1/enderecos) e eventos de webhook', () => {
     const bytes = gerarGuiaApiRestPdf();
     const texto = Buffer.from(bytes).toString('latin1');
     expect(texto.startsWith('%PDF-1.4\n')).toBe(true);
@@ -21,6 +21,8 @@ describe('Guia da API REST v1 em PDF (Simulação Enxuta v4)', () => {
     expect(texto).toContain('https://erp.macuxifdv.com.br/v1');
     expect(texto).toContain('/v1/produtos');
     expect(texto).toContain('/v1/notas-fiscais');
+    expect(texto).not.toContain('/v1/enderecos');
+    expect(texto).not.toContain('cadastros.cliente_endereco.alterado@v1');
     expect(texto).toContain('faturamento.nota.autorizada@v1');
     expect(texto).toContain('Pagina 1 de ');
   });
