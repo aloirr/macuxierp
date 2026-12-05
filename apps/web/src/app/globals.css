@@ -62,13 +62,13 @@ a { color: var(--mx-cor-azul-noite); }
 .lateral { --menu-item-altura: 32px; /* padrão do FDV; sem token no packages/ui (pedido ao designer-ux), 44 px só no celular */ background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
 .lateral h2 { font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: .06em; color: var(--mx-cor-sol-claro); margin: 0 20px 4px; }
 .lateral ul { list-style: none; margin: 0; padding: 0; }
-.lateral a, .lateral button.item-menu { display: flex; align-items: center; box-sizing: border-box; min-height: var(--menu-item-altura); padding: 4px 20px; color: var(--mx-cor-branco); font-weight: var(--mx-peso-medio); text-decoration: none; }
+.lateral a, .lateral button.item-menu { display: flex; align-items: center; box-sizing: border-box; min-height: var(--menu-item-altura); padding: 4px 20px; color: var(--mx-cor-branco); font-weight: var(--mx-peso-normal); text-decoration: none; }
 /* O item "Configuração" é um botão (POST) com a cara dos links; `font: inherit` zera o peso, que volta aqui. */
-.lateral button.item-menu { width: 100%; text-align: left; background: none; border: 0; font: inherit; font-weight: var(--mx-peso-medio); cursor: pointer; }
+.lateral button.item-menu { width: 100%; text-align: left; background: none; border: 0; font: inherit; font-weight: var(--mx-peso-normal); cursor: pointer; }
 .lateral li > [data-resultado-acao] { padding: 0 20px; }
 /* T-0159: hover dos itens e grupos: fundo e decoração vêm dos tokens do packages/ui. */
 .lateral a:hover, .lateral button.item-menu:hover:not(:disabled), .lateral .grupo-menu > h2 > button:hover { background: var(--mx-cor-menu-hover); text-decoration: var(--mx-menu-hover-decoracao); text-underline-offset: 3px; }
-.lateral a[aria-current='page'], .lateral a[aria-current='page']:hover { text-decoration: none; margin: 0 8px; padding: 4px 12px 4px 16px; border-radius: 8px; background: linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat, var(--mx-cor-grafite-menu); } /* pílula com barra laranja, como no FDV */
+.lateral a[aria-current='page'], .lateral a[aria-current='page']:hover { font-weight: var(--mx-peso-titulo); text-decoration: none; margin: 0 8px; padding: 4px 12px 4px 16px; border-radius: 8px; background: linear-gradient(var(--mx-cor-sol-claro) 0 0) 6px 50% / 4px 60% no-repeat, var(--mx-cor-grafite-menu); } /* pílula com barra laranja, como no FDV */
 /* T-0138: grupos em acordeão; seta › fechado, ⌄ aberto. O botão ocupa o cabeçalho inteiro (alvo de 44 px). */
 .lateral .grupo-menu > h2 { margin: 0; }
 .lateral .grupo-menu > h2 > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: var(--menu-item-altura); padding: 4px 20px; background: none; border: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; text-align: left; }

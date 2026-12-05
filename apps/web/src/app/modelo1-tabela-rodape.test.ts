@@ -43,4 +43,25 @@ describe('T-0174: Tabela Padrão Modelo 1 e rodapé fixo no apps/web', () => {
     expect(integracoes).toMatch(/\.tabela-dlq th \{[^}]*background: var\(--mx-cor-azul-noite\);[^}]*color: var\(--mx-cor-branco\);/s);
     expect(integracoes).toContain('box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);');
   });
+
+  it('paridade 1:1 FDV — faixa superior do modal Endpoints, Base REST em 1 linha e .tabela-permissoes fixed sem cortar WEBHOOK', () => {
+    expect(integracoes).toMatch(/\.faixa-resumo-modal-rest \{[^}]*grid-template-columns: minmax\(90px, max-content\) minmax\(140px, max-content\) minmax\(0, 1fr\);[^}]*gap: 8px 18px;/s);
+    expect(integracoes).toMatch(/\.faixa-resumo-modal-rest-meta \{[^}]*grid-template-columns: minmax\(90px, max-content\) minmax\(140px, max-content\) minmax\(0, 1fr\);[^}]*gap: 8px 18px;/s);
+    expect(integracoes).toMatch(/@media \(max-width: 760px\) \{[^}]*\.faixa-resumo-modal-rest-meta \{[^}]*grid-template-columns: minmax\(0, 1fr\);/s);
+    expect(integracoes).toMatch(/\.base-rest-linha \{[^}]*flex-wrap: nowrap;[^}]*min-width: 0;/s);
+    expect(integracoes).toMatch(/\.base-rest-linha code\.mono-rest \{[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;[^}]*word-break: normal;/s);
+    expect(integracoes).toMatch(/table\.tabela-permissoes \{[^}]*width: 100%;[^}]*table-layout: fixed;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th \{[^}]*padding: 0 4px;[^}]*letter-spacing: 0\.02em;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th:nth-child\(2\) \{[^}]*width: 40px;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th:nth-child\(3\) \{[^}]*width: 70px;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th:nth-child\(4\) \{[^}]*width: 44px;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes thead th:nth-child\(5\) \{[^}]*width: 70px;/s);
+    expect(integracoes).toMatch(/\.tabela-permissoes tbody tr\.linha-recurso td:first-child \{[^}]*overflow-wrap: anywhere;/s);
+  });
+
+  it('paridade 1:1 FDV — menu lateral com itens inativos em peso normal e item ativo em negrito', () => {
+    expect(globals).toMatch(/\.lateral a, \.lateral button\.item-menu \{[^}]*font-weight: var\(--mx-peso-normal\);/);
+    expect(globals).toMatch(/\.lateral button\.item-menu \{[^}]*font-weight: var\(--mx-peso-normal\);/);
+    expect(globals).toMatch(/\.lateral a\[aria-current='page'\], \.lateral a\[aria-current='page'\]:hover \{[^}]*font-weight: var\(--mx-peso-titulo\);/);
+  });
 });

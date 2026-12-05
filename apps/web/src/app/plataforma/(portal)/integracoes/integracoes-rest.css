@@ -126,8 +126,15 @@
 .base-rest-linha {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.base-rest-linha code.mono-rest {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .rodape-modal-endpoints {
@@ -164,8 +171,8 @@
 /* Modais: faixa de resumo e divisórias sem cartão aninhado */
 .faixa-resumo-modal-rest {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 16px;
+  grid-template-columns: minmax(90px, max-content) minmax(140px, max-content) minmax(0, 1fr);
+  gap: 8px 18px;
   padding: 0 0 12px;
   border-bottom: 1px solid var(--mx-cor-borda-tabela);
   margin: 0;
@@ -194,8 +201,8 @@
 
 .faixa-resumo-modal-rest-meta {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 16px;
+  grid-template-columns: minmax(90px, max-content) minmax(140px, max-content) minmax(0, 1fr);
+  gap: 8px 18px;
   margin: 0;
   min-width: 0;
 }
@@ -300,6 +307,7 @@
 
 table.tabela-permissoes {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   background: var(--mx-cor-branco);
   font-size: var(--mx-tamanho-micro);
@@ -307,13 +315,13 @@ table.tabela-permissoes {
 
 .tabela-permissoes thead th {
   height: 30px;
-  padding: 6px 8px;
+  padding: 0 4px;
   background: var(--mx-cor-azul-noite);
   color: var(--mx-cor-branco);
   font-size: var(--mx-tamanho-micro);
   font-weight: var(--mx-peso-cabecalho-tabela);
   text-transform: uppercase;
-  letter-spacing: .05em;
+  letter-spacing: 0.02em;
   border-bottom: 0;
   text-align: center;
   white-space: nowrap;
@@ -322,6 +330,22 @@ table.tabela-permissoes {
 .tabela-permissoes thead th:first-child {
   text-align: left;
   padding-left: 10px;
+}
+
+.tabela-permissoes thead th:nth-child(2) {
+  width: 40px;
+}
+
+.tabela-permissoes thead th:nth-child(3) {
+  width: 70px;
+}
+
+.tabela-permissoes thead th:nth-child(4) {
+  width: 44px;
+}
+
+.tabela-permissoes thead th:nth-child(5) {
+  width: 70px;
 }
 
 .tabela-permissoes tr.linha-grupo td {
@@ -344,6 +368,7 @@ table.tabela-permissoes {
 .tabela-permissoes tbody tr.linha-recurso td:first-child {
   padding-left: 8px;
   padding-right: 6px;
+  overflow-wrap: anywhere;
 }
 
 .tabela-permissoes tbody tr.linha-recurso:last-child td {
@@ -368,7 +393,6 @@ table.tabela-permissoes {
 
 .tabela-permissoes td.col-check {
   text-align: center;
-  width: 48px;
 }
 
 .recurso-info {
@@ -376,6 +400,7 @@ table.tabela-permissoes {
   flex-direction: column;
   gap: 1px;
   line-height: 1.25;
+  min-width: 0;
 }
 
 .recurso-rota {
@@ -383,7 +408,8 @@ table.tabela-permissoes {
   font-size: var(--mx-tamanho-micro);
   font-weight: var(--mx-peso-rotulo-campo);
   color: var(--mx-cor-azul-noite);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .recurso-nome {
@@ -635,17 +661,27 @@ table.tabela-dlq {
   }
 }
 
+@media (max-width: 760px) {
+  .faixa-resumo-modal-rest,
+  .faixa-resumo-modal-rest--com-nome,
+  .faixa-resumo-modal-rest-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
 @media (max-width: 640px) {
   .botao-linha-rest {
     min-height: 44px;
     height: auto;
     line-height: 1.25;
   }
-  .faixa-resumo-modal-rest,
-  .faixa-resumo-modal-rest--com-nome,
-  .faixa-resumo-modal-rest-meta {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+  .base-rest-linha {
+    flex-wrap: wrap;
+  }
+  .base-rest-linha code.mono-rest {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .lista-eventos-webhook,
   .ficha-webhook-rest {
