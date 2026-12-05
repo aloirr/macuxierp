@@ -114,12 +114,16 @@ button.seletor-empresa-clicavel:hover { background: var(--mx-cor-menu-hover); bo
 .conteudo h1 + p { margin-top: 0; } /* MC-0216: o h1 fica a 4 px da saudação (o p logo abaixo não soma a margem do navegador) */
 .conteudo h2 { margin-top: 24px; /* espaco.xl: respiro acima do título de seção (marca) */ font-size: var(--mx-tamanho-titulo-cartao); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-rotulo-destaque); }
 table { border-collapse: collapse; width: 100%; background: var(--mx-cor-branco); }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--mx-cor-linha-suave); }
-/* Decisões 40 e 44 A (MC-0201/0202): cabeçalho na névoa, 12/700 em caixa-alta azul-noite com linha de 2 px; linha par na linhaAlternada. */
-thead th { font-weight: var(--mx-peso-cabecalho-tabela); font-size: var(--mx-tamanho-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; background: var(--mx-cor-nevoa); border-bottom: 2px solid var(--mx-cor-azul-noite); }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--mx-cor-linha-suave); }
+/* T-0174 (Tabela Padrão Modelo 1 — Corporativo Denso): cabeçalho Azul Noite sólido com texto branco 11/700 caixa-alta, zebra suave e hover com filete Sol. */
+thead th { font-weight: var(--mx-peso-cabecalho-tabela); font-size: 11px; color: var(--mx-cor-branco); text-transform: uppercase; letter-spacing: .05em; background: var(--mx-cor-azul-noite); border-bottom: 0; }
+thead th button, thead th a { color: var(--mx-cor-branco); }
 tbody th { font-weight: var(--mx-peso-cabecalho-tabela); }
 tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
-.selo { white-space: nowrap; padding: 2px 8px; border-radius: 10px; font-size: var(--mx-tamanho-selo); font-weight: var(--mx-peso-rotulo-pequeno); }
+tbody tr:hover { background: var(--mx-cor-linha-hover); }
+tbody tr:hover > td:first-child, tbody tr:hover > th:first-child { box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja); }
+.selo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 2px 9px; border-radius: 999px; font-size: var(--mx-tamanho-selo); font-weight: var(--mx-peso-rotulo-pequeno); }
+.selo::before { content: ''; display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .selo-ativo { background: var(--mx-cor-ativo-fundo); color: var(--mx-cor-ativo-texto); }
 .selo-inativo { background: var(--mx-cor-inativo-fundo); color: var(--mx-cor-texto-secundario); }
 /* Em 1024 px o contêiner tinha 700 px (menu de 260 + paddings de 32) e as tabelas pedem de 733 a 857: o menu e o respiro encolhem entre 801 e 1100 px. */
@@ -136,8 +140,9 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
 .tabela-rolavel.com-sinal-rolagem { background: linear-gradient(to right, var(--mx-cor-branco) 30%, transparent) left center / 24px 100% no-repeat local, linear-gradient(to left, var(--mx-cor-branco) 30%, transparent) right center / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--mx-cor-sinal-rolagem), transparent) left center / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--mx-cor-sinal-rolagem), transparent) right center / 10px 100% no-repeat scroll; }
 /* Se a tabela ainda não couber, a coluna de ações (ex.: "Emitir nota") fica fixa à direita, com fundo e divisória por token; nenhuma coluna é cortada. */
 .tabela-rolavel.com-acoes th:last-child, .tabela-rolavel.com-acoes td:last-child { position: sticky; right: 0; background: var(--mx-cor-branco); border-left: 1px solid var(--mx-cor-borda-tabela); }
-.tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-nevoa); }
+.tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); border-left-color: var(--mx-rodape-borda); }
 .tabela-rolavel.com-acoes tbody tr:nth-child(even) td:last-child { background: var(--mx-cor-linha-alternada); }
+.tabela-rolavel.com-acoes tbody tr:hover td:last-child { background: var(--mx-cor-nevoa); }
 /* Celular (T-0157, T-0160): a tabela rola na horizontal e ficam fixas à esquerda a 1ª coluna e a coluna Código (onde ela não é a 1ª), com fundo e divisória por token.
    Uma regra só, para toda lista: a 1ª coluna tem largura única (--mx-largura-coluna-fixa) e o Código gruda logo depois dela (a posição do Código vem em data-codigo-col). */
 @media (max-width: 800px) {
@@ -146,10 +151,11 @@ tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }
   .cartao-tabela > .tabela-rolavel { scroll-snap-type: x proximity; scroll-padding-left: var(--mx-largura-coluna-fixa); }
   .cartao-tabela > .tabela-rolavel th { scroll-snap-align: start; } /* valor de reserva; a tabela da lista define a largura pelo conteúdo (ui-cliente.tsx) */
   .cartao-tabela > .tabela-rolavel th:first-child, .cartao-tabela > .tabela-rolavel td:first-child { position: sticky; left: 0; z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); width: var(--mx-largura-coluna-fixa); min-width: var(--mx-largura-coluna-fixa); max-width: var(--mx-largura-coluna-fixa); box-sizing: border-box; text-align: left !important; white-space: normal; overflow-wrap: anywhere; }
-  .cartao-tabela > .tabela-rolavel th:first-child { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel th:first-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); border-right-color: var(--mx-rodape-borda); }
   .cartao-tabela > .tabela-rolavel tbody tr:nth-child(even) td:first-child { background: var(--mx-cor-linha-alternada); }
+  .cartao-tabela > .tabela-rolavel tbody tr:hover td:first-child { background: var(--mx-cor-nevoa); }
   .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] td:nth-child(8), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { position: sticky; left: var(--mx-largura-coluna-fixa); z-index: 1; background: var(--mx-cor-branco); border-right: 1px solid var(--mx-cor-borda-tabela); }
-  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { background: var(--mx-cor-nevoa); }
+  .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] th:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] th:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] th:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] th:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] th:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] th:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] th:nth-child(8) { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); border-right-color: var(--mx-rodape-borda); }
   .cartao-tabela > .tabela-rolavel[data-codigo-col="2"] tbody tr:nth-child(even) td:nth-child(2), .cartao-tabela > .tabela-rolavel[data-codigo-col="3"] tbody tr:nth-child(even) td:nth-child(3), .cartao-tabela > .tabela-rolavel[data-codigo-col="4"] tbody tr:nth-child(even) td:nth-child(4), .cartao-tabela > .tabela-rolavel[data-codigo-col="5"] tbody tr:nth-child(even) td:nth-child(5), .cartao-tabela > .tabela-rolavel[data-codigo-col="6"] tbody tr:nth-child(even) td:nth-child(6), .cartao-tabela > .tabela-rolavel[data-codigo-col="7"] tbody tr:nth-child(even) td:nth-child(7), .cartao-tabela > .tabela-rolavel[data-codigo-col="8"] tbody tr:nth-child(even) td:nth-child(8) { background: var(--mx-cor-linha-alternada); }
 }
 /* No BKO Usuários, mantenha as duas ações fixas sem encobrir o endereço na tela estreita. */
@@ -366,17 +372,15 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
    Fixa e rolável por dentro; o véu começa abaixo do topo (o topo nunca escurece). Fecha pelo botão, por Esc e ao navegar (botao-menu.tsx). */
 @media (max-width: 800px) {
   .casca > .topo { height: 52px; padding-block: 4px; box-sizing: border-box; }
-  .casca[data-menu-aberto] > .lateral { position: fixed; top: var(--altura-topo, 52px); bottom: 0; left: 0; z-index: 35; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--mx-sombra-flutuante); }
-  .casca[data-menu-aberto]::after { content: ''; position: fixed; inset: var(--altura-topo, 52px) 0 0 0; z-index: 30; background: var(--mx-cor-veu); }
+  .casca[data-menu-aberto] > .lateral { position: fixed; top: var(--altura-topo, 52px); bottom: 0; left: 0; z-index: 38; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--mx-sombra-flutuante); }
+  .casca[data-menu-aberto]::after { content: ''; position: fixed; inset: var(--altura-topo, 52px) 0 0 0; z-index: 36; background: var(--mx-cor-veu); }
 }
 
 /* Tabelas da Integração FDV (T-0056): a coluna Falha (4ª) não espreme; a tabela rola dentro do contêiner, com a sombra de rolagem. */
 .tabela-fdv table { min-width: 720px; }
 .tabela-fdv th:nth-child(4), .tabela-fdv td:nth-child(4) { min-width: 200px; }
-/* /config: a coluna Ações (5ª) cabe a principal e o "Ações" lado a lado, sem quebra. */
-.tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { min-width: 260px; }
-/* /config, tela larga: respiro entre a ação principal (Log, Reprocessar…) e o "Ações" (+8 px sobre o gap de 8 px do MenuAcoes, que é estilo em linha do packages/ui). Em 390 nada muda. */
-@media (min-width: 801px) { .tabela-fdv td:last-child .mx-acoes-gatilho { margin-inline-start: 8px; } }
+/* T-0174: a coluna Ações (5ª) traz apenas o botão compacto Ações ▾, sem vão vazio. */
+.tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { width: 1%; white-space: nowrap; }
 /* /config: a falha sobe para uma linha sob o nome do cadastro (o BKO não faz mais isso: TST-0011, cada campo na sua coluna). */
 .falha-sob-nome { display: none; }
 /* T-0131: no /config a tabela da ligação não tem coluna de erro; o motivo da falha de um cadastro fica sempre sob o nome. */
@@ -542,6 +546,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 @media (min-width: 801px) and (max-width: 1100px) { .filtros .campo, .filtros .campo[class*='filtro-col-'] { grid-column: span 8; } }
 .cartao-tabela { background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 8px; margin: 0 0 16px; }
 .cartao-tabela > .tabela-rolavel { border-radius: 8px; }
+.cartao-tabela thead th:first-child { border-top-left-radius: 7px; }
+.cartao-tabela thead th:last-child { border-top-right-radius: 7px; }
 /* RD-2381: a barra da lista é a do rodapé da página, com a paginação junta, à direita. */
 .barra-rodape-lista { align-items: center; margin: 0; }
 .barra-rodape-lista > .paginacao { margin: 0 0 0 auto; }
@@ -573,7 +579,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* Busca única das listas que filtram ao digitar (Empresas e Usuários): uma regra só. */
 .busca-lista input, .busca-usuarios { height: var(--mx-medida-altura-campo); width: 100%; padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); box-sizing: border-box; }
 .etiqueta-ultimo-admin { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--mx-cor-nevoa); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-micro); white-space: nowrap; }
-.rodape-pagina { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0; background: var(--mx-cor-perola); border-top: 1px solid var(--mx-cor-borda-tabela); }
+.rodape-pagina { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0; background: var(--mx-cor-perola); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: var(--mx-sombra-rodape); }
 .rodape-alvo { display: contents; }
 .rodape-estado { margin: 0 0 0 8px; }
 /* Botões embaixo e juntos (regra 12): os da ficha à esquerda, o Suspender (vermelho) sozinho à direita. */
@@ -652,6 +658,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 @media (max-width: 640px) {
   .cartao-ligacao .tabela-dados table { min-width: 560px; }
   .tabela-dados th:first-child, .tabela-dados td:first-child { position: sticky; left: 0; z-index: 1; background: var(--mx-cor-branco); white-space: nowrap; }
+  .tabela-dados thead th:first-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); }
 }
 .casca-plataforma .bloco.ligacao, .casca-plataforma .bloco.cadastros-entrada, .casca-plataforma .bloco.cadastros-fdv { border: 0; padding: 0; background: none; }
 
@@ -819,7 +826,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .legal-tabela { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); }
 .legal-tabela table { border-collapse: collapse; width: 100%; font-size: var(--mx-tamanho-pequeno); line-height: 1.4; }
 .legal-tabela th, .legal-tabela td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
-.legal-tabela th { background: var(--mx-cor-nevoa); font-weight: var(--mx-peso-cabecalho-tabela); }
+.legal-tabela th { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: 11px; font-weight: var(--mx-peso-cabecalho-tabela); letter-spacing: .05em; text-transform: uppercase; border-bottom: 0; }
 @media (max-width: 960px) {
   .legal { display: block; padding: 16px; }
   .legal-indice { position: static; margin-bottom: 16px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-cartao); padding: 0 12px; }
@@ -846,8 +853,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 }
 /* Matriz de permissões da tela Perfis: o ✓ dos pares fixos continua visível, em azul-noite, sobre névoa (nunca o branco apagado do desabilitado). */
 .matriz-plataforma { width: 100%; border-collapse: collapse; font-size: var(--mx-tamanho-texto); }
-.matriz-plataforma th, .matriz-plataforma td { height: var(--mx-medida-altura-linha-tabela); padding: 0 12px; border-bottom: 1px solid var(--mx-cor-linha-suave); text-align: center; vertical-align: middle; }
-.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-nevoa); color: var(--mx-cor-rotulo-destaque); font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); border-bottom: 2px solid var(--mx-cor-azul-noite); }
+.matriz-plataforma th, .matriz-plataforma td { height: var(--mx-medida-altura-linha-tabela); padding: 9px 14px; border-bottom: 1px solid var(--mx-cor-linha-suave); text-align: center; vertical-align: middle; }
+.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: 11px; font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: .05em; border-bottom: 0; }
 .matriz-plataforma th:first-child, .matriz-plataforma td:first-child { text-align: left; }
 .matriz-plataforma tbody th { font-weight: normal; white-space: nowrap; }
 .matriz-plataforma .selo-matriz { display: inline-block; margin-left: 12px; padding: 2px 10px; border-radius: 10px; background: var(--mx-cor-nevoa); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-selo); font-weight: var(--mx-peso-rotulo-pequeno); }
