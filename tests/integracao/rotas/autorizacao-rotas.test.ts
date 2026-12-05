@@ -160,6 +160,8 @@ describe('montarModulos de produção (apps/api/src/modulos.ts, o do main.ts) na
       'GET /v1/auth/eu',
       // T-0052: a troca de senha do tenant (RD-1041), fixa
       'POST /v1/auth/senha',
+      // T-0171: foto do próprio perfil do usuário autenticado, fixa
+      'PUT /v1/auth/perfil/foto',
       // T-0076: o esqueci a senha (rotas públicas), fixas
       'GET /v1/auth/esqueci/situacao',
       'POST /v1/auth/esqueci',

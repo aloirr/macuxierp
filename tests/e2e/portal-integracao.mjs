@@ -141,8 +141,8 @@ try {
     await bko.goto(`${BASE}/perfil`, { waitUntil: 'networkidle' });
     await bko.getByRole('heading', { level: 1, name: 'Meu perfil' }).waitFor();
     const textoPerfil = await bko.locator('main').innerText();
-    exigir(textoPerfil.includes('E-mail de acesso'), 'Meu perfil sem campo E-mail de acesso');
-    exigir(textoPerfil.includes('Filiais vinculadas'), 'Meu perfil sem tabela Filiais vinculadas');
+    exigir(/e-mail de acesso/i.test(textoPerfil), 'Meu perfil sem campo E-mail de acesso');
+    exigir(/filiais vinculadas/i.test(textoPerfil), 'Meu perfil sem tabela Filiais vinculadas');
     exigir(!textoPerfil.includes('Conta ativa'), 'Meu perfil ainda exibe texto redundante "Conta ativa"');
     exigir((await bko.getByRole('button', { name: 'Alterar foto', exact: true }).count()) === 1, 'botão Alterar foto ausente em Meu perfil');
     await print(bko, '05-bko-meu-perfil.png');
