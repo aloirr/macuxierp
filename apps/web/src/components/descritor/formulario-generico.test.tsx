@@ -53,9 +53,9 @@ describe('filtros e selo da lista', () => {
     expect(textoTodos('Status')).toBe('Todos');
     expect(textoTodos('Cliente')).toBe('Todos');
   });
-  it('a situação na lista genérica vira selo com tom de acordo com o estado', () => {
+  it('SYS-07: a situação normal fica em texto limpo e só a exceção (Inativo) vira selo', () => {
     const selos = LISTA_CLIENTES.selos?.({ inativo: false }, 'America/Manaus');
-    expect(selos?.inativo?.[0]).toEqual({ texto: 'Ativo', tom: 'ok' });
+    expect(selos?.inativo).toEqual([]);
     expect(LISTA_CLIENTES.selos?.({ inativo: true }, 'America/Manaus')?.inativo?.[0]).toEqual({ texto: 'Inativo', tom: 'neutro' });
   });
   it('dinheiro e número ficam sem quebra de linha', () => {

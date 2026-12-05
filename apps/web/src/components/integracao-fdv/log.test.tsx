@@ -74,12 +74,11 @@ describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
     expect(h).not.toContain(`<span style="${estilo('aviso', 'Com erro')}">Com erro</span>`);
   });
 
-  it('o resumo diz "N erros abertos" e leva o download no topo, antes da tabela', () => {
+  it('o resumo diz "N erros abertos" e sem botão de download solto acima da tabela (downloads ficam no rodapé do diálogo)', () => {
     const h = renderToStaticMarkup(<CorpoLogBko log={log} entidade="cliente" fuso="America/Manaus" />);
     expect(h).toContain('3 erros abertos');
     expect(h).not.toContain('Erros abertos:');
-    expect(h.indexOf(ROTULO_BAIXAR_ERROS)).toBeGreaterThan(-1);
-    expect(h.indexOf(ROTULO_BAIXAR_ERROS)).toBeLessThan(h.indexOf('<table'));
+    expect(h).not.toContain(ROTULO_BAIXAR_ERROS);
     expect(textoErrosAbertos(1)).toBe('1 erro aberto');
     const zero = renderToStaticMarkup(<CorpoLogBko log={{ ...log, total_erros: 0, erros: [] }} entidade="cliente" fuso="America/Manaus" />);
     expect(zero).not.toContain(ROTULO_BAIXAR_ERROS);
@@ -118,11 +117,12 @@ describe('BKO: Log da Integração FDV (T-0086, D-4)', () => {
       expect(h).toContain(`<h3>${TITULO_SECAO_RECEBIDOS_LOG}</h3>`);
     });
 
-    it('o botão do CSV fica no cabeçalho da seção, ao lado do título e acima da tabela', () => {
+    it('a seção de recebidos mantém só o título e a tabela (CSV fica no rodapé do diálogo, regra 12)', () => {
       const h = html(comRecebidos([rec({})]));
       const secao = h.slice(h.indexOf('data-recebidos-fdv'));
-      expect(secao).toContain(`<div class="resumo-log"><h3>${TITULO_SECAO_RECEBIDOS_LOG}</h3><a class="mx-botao-secundario" href="/baixar-recebidos-fdv">Baixar recebidos (.csv)</a></div>`);
-      expect(secao.indexOf('Baixar recebidos')).toBeLessThan(secao.indexOf('<table'));
+      expect(secao).toContain(`<h3>${TITULO_SECAO_RECEBIDOS_LOG}</h3>`);
+      expect(secao).not.toContain('Baixar recebidos');
+      expect(secao).toContain('<table');
     });
 
     it('"Recebido em" é coluna de data, com algarismos tabulares como o "Quando" dos envios', () => {

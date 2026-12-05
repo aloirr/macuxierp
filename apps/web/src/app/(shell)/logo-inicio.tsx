@@ -6,8 +6,8 @@ export const ROTULO_LOGO_INICIO = 'Ir para o Início';
 const ALTURA_LOGO_COMPACTO = 28;
 
 /**
- * T-0159 (S4): o logo Macuxi, com a linha do nome da empresa embaixo, é link para o Início (/) em qualquer tela (BKO e Plataforma).
- * Mora no topo do menu lateral e, no celular, no topo da gaveta (o mesmo logo e a mesma linha da empresa, S4 de 390 px); o cabeçalho não repete o logo.
+ * Decisão Alexandre (05/12/2026): o logo oficial negativo Macuxi ERP mora no cabeçalho superior Azul Noite no desktop
+ * (paridade 1:1 com o FDV), removendo a duplicação da barra lateral escura. No celular, exibe o símbolo compacto oficial.
  * `aria-label` fixo, foco visível (CSS `.logo-inicio:focus-visible`).
  */
 export function LogoInicio({ empresa, compacto }: { empresa?: string; compacto?: boolean }) {
@@ -20,8 +20,8 @@ export function LogoInicio({ empresa, compacto }: { empresa?: string; compacto?:
     );
   }
   return (
-    <Link href="/" className="logo-inicio" aria-label={ROTULO_LOGO_INICIO}>
-      <AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura} fundo="grafite" />
+    <Link href="/" className="logo-inicio logo-inicio-topo" aria-label={ROTULO_LOGO_INICIO}>
+      <AssinaturaErp variante="A" altura={MARCA_TOPO.desktop.altura} fundo="azul-noite" />
       {empresa && <span className="logo-empresa">{empresa}</span>}
     </Link>
   );

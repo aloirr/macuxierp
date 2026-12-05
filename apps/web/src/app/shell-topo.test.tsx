@@ -99,8 +99,8 @@ describe('celular 390 (S4): logo com a empresa no topo da gaveta; na barra só o
     const raiz = (await Casca({ children: null })) as unknown as { props: { children: unknown[] } };
     const filhos = raiz.props.children.filter(Boolean) as { type: { name?: string }; props: { topo?: React.ReactElement; seletorEmpresa?: React.ReactElement } }[];
     const nav = filhos.find((f) => typeof f.type === 'function' && f.type.name === 'NavLateral');
-    const gaveta = renderToStaticMarkup(nav!.props.topo!) + renderToStaticMarkup(nav!.props.seletorEmpresa!);
-    expect(gaveta).toContain('aria-label="Ir para o Início"');
+    expect(nav!.props.topo).toBeUndefined();
+    const gaveta = renderToStaticMarkup(nav!.props.seletorEmpresa!);
     expect(gaveta).toContain('class="seletor-empresa-lateral"');
     expect(gaveta).toContain('Empresa de Demonstração Ltda');
     expect(gaveta).not.toContain('seletor-empresa-seta');
@@ -118,7 +118,9 @@ describe('celular 390 (S4): logo com a empresa no topo da gaveta; na barra só o
     expect(multi).toContain('seletor-empresa-seta');
     expect(multi).toContain('AM1181');
     const barra = /<header.*?<\/header>/.exec(renderToStaticMarkup(await Casca({ children: null })))?.[0] ?? '';
-    expect(barra).toContain('logo-inicio-compacto'); // T-0159: só o símbolo, sem a empresa (a empresa fica no topo da gaveta)
+    expect(barra).toContain('logo-inicio-topo');
+    expect(barra).toContain('logo-inicio-compacto');
+    expect(barra).toContain('aria-label="Ir para o Início"');
     expect(barra).not.toContain('logo-empresa');
     expect(barra).not.toContain('logo-celular');
   });

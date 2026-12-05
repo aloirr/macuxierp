@@ -8,13 +8,13 @@ const integracoes = readFileSync(join(__dirname, 'plataforma/(portal)/integracoe
 describe('T-0174: Tabela Padrão Modelo 1 e rodapé fixo no apps/web', () => {
   it('globals.css aplica Modelo 1 em todas as tabelas (Azul Noite sólido branco, 9px 14px, zebra, hover + filete Sol)', () => {
     expect(globals).toContain('th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--mx-cor-linha-suave); }');
-    expect(globals).toContain('thead th { font-weight: var(--mx-peso-cabecalho-tabela); font-size: 11px; color: var(--mx-cor-branco); text-transform: uppercase; letter-spacing: .05em; background: var(--mx-cor-azul-noite); border-bottom: 0; }');
+    expect(globals).toContain('thead th { font-weight: var(--mx-peso-cabecalho-tabela); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-branco); text-transform: uppercase; letter-spacing: .05em; background: var(--mx-cor-azul-noite); border-bottom: 0; }');
     expect(globals).toContain('thead th button, thead th a { color: var(--mx-cor-branco); }');
     expect(globals).toContain('tbody tr:nth-child(even) { background: var(--mx-cor-linha-alternada); }');
     expect(globals).toContain('tbody tr:hover { background: var(--mx-cor-linha-hover); }');
     expect(globals).toContain('tbody tr:hover > td:first-child, tbody tr:hover > th:first-child { box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja); }');
     expect(globals).toContain('.tabela-rolavel.com-acoes th:last-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); border-left-color: var(--mx-rodape-borda); }');
-    expect(globals).toContain('.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: 11px; font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: .05em; border-bottom: 0; }');
+    expect(globals).toContain('.matriz-plataforma thead th { height: var(--mx-medida-altura-campo); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-cabecalho-tabela); text-transform: uppercase; letter-spacing: .05em; border-bottom: 0; }');
     expect(globals).toContain('.legal-tabela th { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco);');
     expect(globals).toContain('.tabela-dados thead th:first-child { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); }');
   });

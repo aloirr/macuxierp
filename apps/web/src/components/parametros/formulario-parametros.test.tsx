@@ -32,21 +32,19 @@ describe('T-0152: página Parâmetros, painéis por descritor', () => {
     expect(h).toMatch(/type="checkbox"[^>]*checked/);
   });
 
-  it('o selo "a confirmar" fica no título do painel que o pede, e só nele', () => {
+  it('não exibe selo "a confirmar" nos títulos dos painéis (Onda 1)', () => {
     const h = html(ok);
-    expect(h.match(/a confirmar/g)).toHaveLength(1);
-    expect(h.indexOf('a confirmar')).toBeGreaterThan(h.indexOf('>Pedido<'));
-    expect(h.indexOf('a confirmar')).toBeLessThan(h.indexOf('>Padrões<'));
+    expect(h).not.toContain('a confirmar');
   });
 
-  it('Descartar · Salvar só na barra do rodapé da página, juntos e desabilitados sem alteração; nenhum outro botão', () => {
+  it('Salvar · Descartar só na barra do rodapé da página, juntos e desabilitados sem alteração; nenhum outro botão', () => {
     const h = html(ok);
     expect(h.match(/<button/g)).toHaveLength(2);
     expect(h.match(/class="rodape-pagina rodape-acoes-fim"/g)).toHaveLength(1);
     const r = rodape(h);
-    expect([...r.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])).toEqual(['Descartar', 'Salvar']);
-    expect(r).toMatch(/<button[^>]*type="reset"[^>]*disabled/);
+    expect([...r.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])).toEqual(['Salvar', 'Descartar']);
     expect(r).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+    expect(r).toMatch(/<button[^>]*type="reset"[^>]*disabled/);
     expect(h.indexOf('class="paineis-parametros"')).toBeLessThan(h.indexOf('rodape-pagina'));
   });
 

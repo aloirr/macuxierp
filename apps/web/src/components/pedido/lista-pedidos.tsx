@@ -107,8 +107,8 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
       </div>
       {(novo || proxima) && (
         <div className="barra-acoes barra-rodape-lista">
-          {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
           {novo && <Link className="mx-botao botao-novo-pedido" href={novo.rota}>+ {novo.rotulo}</Link>}
+          {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
         </div>
       )}
     </section>

@@ -17,9 +17,9 @@ export { PerfilPlataforma };
 
 /** Acesso da Config (T-0140-B, T-0165): a equipe da Macuxi ERP; o contrato é do platform-sdk. */
 
-/** Tom do selo por situação (o texto vai junto; estado nunca só por cor). */
+/** Tom do selo por situação (SYS-07: ativo em texto limpo; selo só nas exceções). */
 export const TOM_SITUACAO_EQUIPE: Readonly<Record<SituacaoEquipe, string>> = {
-  ativo: 'selo-ativo',
+  ativo: '',
   troca_de_senha: 'selo-aviso',
   bloqueado: 'selo-erro',
   inativo: 'selo-inativo',
@@ -59,7 +59,7 @@ export const AVISOS_EQUIPE = Object.freeze({
   criado: AVISO_USUARIO_CRIADO_COM_EMAIL,
   editado: 'Usuário atualizado.',
   promovido: 'Perfil alterado. O usuário precisa entrar novamente.',
-  inativado: 'Usuário desativado.',
+  inativado: 'Usuário inativado.',
   reativado: 'Usuário reativado.',
   senha_enviada: AVISO_SENHA_ENVIADA,
 } as const);
@@ -72,7 +72,7 @@ type EstadoAuditoria = { perfil: string; ativo: boolean | null } | null;
 /** Texto da ação na auditoria, no vocabulário da tela (a API manda a ação e o antes/depois, sem nome nem e-mail; `depois` é nulo na migração). */
 export function textoAcaoAuditoria(e: { acao: string; antes: EstadoAuditoria; depois: EstadoAuditoria }): string {
   if (e.acao === 'plataforma.equipe.criar') return 'Criou usuário';
-  if (e.acao === 'plataforma.equipe.situacao') return e.depois?.ativo ? 'Reativou usuário' : 'Desativou usuário';
+  if (e.acao === 'plataforma.equipe.situacao') return e.depois?.ativo ? 'Reativou usuário' : 'Inativou usuário';
   if (e.acao === 'plataforma.equipe.trocar_email') return 'Alterou e-mail';
   if (e.acao === 'plataforma.equipe.enviar_senha_temporaria') return 'Enviou senha temporária';
   if (e.acao === 'plataforma.equipe.migrar_perfil') return 'Migrou perfil';

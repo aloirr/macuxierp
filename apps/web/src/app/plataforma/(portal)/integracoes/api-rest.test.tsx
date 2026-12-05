@@ -127,9 +127,9 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
     expect(html).toContain('2 integrações · 1 ativa');
   });
 
-  it('Simulação Enxuta v4: Endpoints secundário + Ações ▾ por linha (nunca primário nem Revogar solto) e rodapé só com + Nova integração (sem OpenAPI nem Base REST)', () => {
-    expect(html).toContain('class="mx-botao-secundario botao-linha-rest">Endpoints</button>');
+  it('T-0159 A2: todas as ações da linha (inclusive Endpoints via principal) ficam no MenuAcoes Ações ▾, sem botão solto na célula e rodapé só com + Nova integração', () => {
     expect(html).toContain('aria-label="Ações de Macuxi FDV"');
+    expect(html).not.toContain('botao-linha-rest');
     expect(html).not.toContain('class="mx-botao">Endpoints</button>');
     expect(html).not.toContain('>Revogar</button>');
     expect(html).not.toContain('>Webhooks</button>');
@@ -157,7 +157,6 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
         podeRevogar={false}
       />,
     );
-    expect(somenteLeitura).toContain('>Endpoints</button>');
     expect(somenteLeitura).toContain('aria-label="Ações de Macuxi FDV"');
     for (const acao of ['>Editar</button>', '>Webhooks</button>', '>Trocar chave</button>', '>Copiar chave</button>', '>Revogar</button>', '>+ Nova integração</button>']) {
       expect(somenteLeitura).not.toContain(acao);

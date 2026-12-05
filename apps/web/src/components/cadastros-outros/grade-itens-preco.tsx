@@ -120,7 +120,7 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
         return (
           <>
             {celulaErro(l, 'linha') && <span className="erro-campo">{celulaErro(l, 'linha')}</span>}
-            <MenuAcoes rotuloLinha={`linha ${linhas.indexOf(l) + 1}`} acoes={[{ chave: 'remover', rotulo: 'Remover linha', perigo: true, aoAcionar: () => descartarNova(l.chave), desabilitado: nova ? false : 'Item já salvo: a remoção não é feita aqui.' }]} />
+            <MenuAcoes rotuloLinha={`linha ${linhas.indexOf(l) + 1}`} acoes={[{ chave: 'remover', rotulo: 'Excluir', perigo: true, aoAcionar: () => descartarNova(l.chave), desabilitado: nova ? false : 'Item já salvo: a exclusão não é feita aqui.' }]} />
           </>
         );
       },
@@ -136,8 +136,8 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
       </div>
       {/* Barra do bloco de itens, no rodapé do bloco (própria); a do cabeçalho vai ao rodapé da página. */}
       <BotoesDoBloco classe="barra-acoes" propria>
-        <button type="button" className="mx-botao-secundario" onClick={nova} disabled={ocupado}>Adicionar linha</button>
         <button type="button" className="mx-botao" onClick={() => void salvar()} disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar itens'}</button>
+        <button type="button" className="mx-botao-secundario" onClick={nova} disabled={ocupado}>Adicionar linha</button>
         {proxima && <Link className="mx-botao-secundario" href={proxima}>Próxima página</Link>}
       </BotoesDoBloco>
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />

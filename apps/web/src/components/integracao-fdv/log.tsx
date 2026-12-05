@@ -66,22 +66,10 @@ export function SecaoRecebidosLog({ recebidos, total, fuso }: { recebidos: reado
   const fora = Math.max(0, total - recebidos.length);
   return (
     <section data-recebidos-fdv>
+      <h3>{TITULO_SECAO_RECEBIDOS_LOG}</h3>
       {linhas.length === 0
-        ? (
-          <>
-            <h3>{TITULO_SECAO_RECEBIDOS_LOG}</h3>
-            <p className="apoio">{TEXTO_VAZIO_RECEBIDOS_LOG}</p>
-          </>
-        )
-        : (
-          <>
-            <div className="resumo-log">
-              <h3>{TITULO_SECAO_RECEBIDOS_LOG}</h3>
-              <a className="mx-botao-secundario" href={CAMINHO_DOWNLOAD_RECEBIDOS}>{ROTULO_BAIXAR_RECEBIDOS}</a>
-            </div>
-            <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => `${l.cliente}|${l.recebidoEm}|${l.revisao}|${l.situacao}`} textoVazio={TEXTO_VAZIO_RECEBIDOS_LOG} legenda={TITULO_SECAO_RECEBIDOS_LOG} /></div>
-          </>
-        )}
+        ? <p className="apoio">{TEXTO_VAZIO_RECEBIDOS_LOG}</p>
+        : <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor"><TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => `${l.cliente}|${l.recebidoEm}|${l.revisao}|${l.situacao}`} textoVazio={TEXTO_VAZIO_RECEBIDOS_LOG} legenda={TITULO_SECAO_RECEBIDOS_LOG} /></div>}
       {fora > 0 && <p className="apoio">{textoRecebidosForaDaLista(recebidos.length, total)}</p>}
     </section>
   );
@@ -107,12 +95,7 @@ export function CorpoLogBko({ log, entidade, fuso, celular = false }: { log: Log
   ];
   return (
     <div className="corpo-log corpo-log-bko" data-entidade={entidade}>
-      {log.total_erros > 0 && (
-        <div className="resumo-log">
-          <h3>{textoErrosAbertos(log.total_erros)}</h3>
-          <a className="mx-botao-secundario" href={caminhoDoDownloadErros(entidade)}>{ROTULO_BAIXAR_ERROS}</a>
-        </div>
-      )}
+      {log.total_erros > 0 && <h3>{textoErrosAbertos(log.total_erros)}</h3>}
       {linhas.length === 0
         ? (log.total_erros === 0 && <p className="apoio">{TEXTO_ESTADO_LOG.vazio}</p>)
         : (
@@ -144,7 +127,7 @@ export function EstadoLog({ r, entidade, fuso, celular = false, aoTentarDeNovo }
   );
 }
 
-/** Janela do Log de um cadastro: lê o Log ao abrir; "Baixar erros (.csv)" fica no resumo do topo, só quando há erro aberto. */
+/** Janela do Log de um cadastro: lê o Log ao abrir; botões de download (erros e recebidos) ficam juntos no rodapé do diálogo (regra 12). */
 export function JanelaLog({ entidade, fuso, aoFechar, ler = lerLogFdv }: { entidade: EntidadeEnvioFdv; fuso: string; aoFechar: () => void; ler?: (e: string) => Promise<ResultadoLogFdv> }) {
   const [r, setR] = useState<ResultadoLogFdv | null>(null);
   const [tentativa, setTentativa] = useState(0);
@@ -155,13 +138,17 @@ export function JanelaLog({ entidade, fuso, aoFechar, ler = lerLogFdv }: { entid
     return () => { vivo = false; };
   }, [entidade, ler, tentativa]);
   const tentarDeNovo = () => { setR(null); setTentativa((t) => t + 1); };
+  const temErros = r?.ok === true && r.log.total_erros > 0;
+  const temRecebidos = r?.ok === true && entidade === 'cliente' && (r.log.recebidos?.length ?? 0) > 0;
   return (
     <Dialogo
       titulo={`Log: ${ROTULO_ENTIDADE[entidade]}`}
       aoFechar={aoFechar}
       rodape={(
-        <div className="rodape-log">
+        <div className="barra-acoes rodape-log">
           <button type="button" className="mx-botao" onClick={aoFechar}>Fechar</button>
+          {temErros && <a className="mx-botao-secundario" href={caminhoDoDownloadErros(entidade)}>{ROTULO_BAIXAR_ERROS}</a>}
+          {temRecebidos && <a className="mx-botao-secundario" href={CAMINHO_DOWNLOAD_RECEBIDOS}>{ROTULO_BAIXAR_RECEBIDOS}</a>}
         </div>
       )}
     >

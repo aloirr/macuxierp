@@ -63,8 +63,9 @@ describe('janela da matriz (T-0165)', () => {
     expect([...h.matchAll(/<th scope="row">([^<]*)</g)].map((m) => m[1])).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários da plataforma', 'Usuários dos clientes']);
     expect(h.match(/nao-se-aplica/g)).toHaveLength(6); // 3 de Auditoria + 2 de Integração + 1 de Notificações (Inativar; Criar = publicar tem caixa)
     expect(h).toContain('<span class="selo-matriz">Só o Master</span>');
+    expect(h).toContain('Exclusivo do perfil Master');
     expect(h).toContain('<span class="selo-matriz">Fixo</span>');
-    expect(h.match(/ disabled=""/g)).toHaveLength(8); // Perfis (4) + Usuários da plataforma (4)
+    expect(h.match(/ disabled=""/g)).toHaveLength(4); // Usuários da plataforma (4); Perfis exibe texto fixo sem checkboxes travados
     expect(h.match(/checked=""/g)).toHaveLength(9); // ver de Auditoria, Empresas, Integração, Notificações e Usuários da plataforma + os 4 de Usuários dos clientes
   });
   it('uma barra só no rodapé: Salvar e Cancelar; sem texto explicativo', () => {

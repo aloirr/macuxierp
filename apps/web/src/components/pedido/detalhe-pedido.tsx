@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { Pedido } from '@macuxierp/pedido/contracts';
 import { dadosDoDetalhe, resumoDoDetalhe, type ReferenciasDetalhe } from '@macuxierp/pedido/web';
 import type { AcaoVista, DetalheVista } from '@/lib/descritor/tipos';
@@ -7,14 +6,14 @@ import { FaixaPendencias, Selo, TabelaVista } from '@/components/descritor/ui-cl
 import './pedido.css';
 
 /**
- * Detalhe do pedido (T-0158, simulação aprovada): nove dados em 3×3 no bloco de 8 colunas, Resumo em 4 (Itens, Desconto, Acréscimo,
- * Financeiro informativo e TOTAL, com o selo do FDV), itens, e Voltar à lista, Cancelar pedido e Faturar só na barra do rodapé da página.
+ * Detalhe do pedido (T-0158 / Onda 1): nove dados em 3×3 no bloco de 8 colunas, Resumo em 4, itens e barra única no
+ * rodapé da página na ordem [Primário] [Secundário] [Destrutivo], sem "Voltar à lista" duplicando a trilha.
  */
-export function DetalhePedido({ pedido, vista, referencias, fuso, voltar, rota, rotaDaPagina, faturar }: { pedido: Pedido; vista: DetalheVista; referencias: ReferenciasDetalhe; fuso: string; voltar: string; rota: string; rotaDaPagina: string; faturar: AcaoVista | null }) {
+export function DetalhePedido({ pedido, vista, referencias, fuso, rota, rotaDaPagina, faturar }: { pedido: Pedido; vista: DetalheVista; referencias: ReferenciasDetalhe; fuso: string; voltar?: string; rota: string; rotaDaPagina: string; faturar: AcaoVista | null }) {
   const dados = dadosDoDetalhe(pedido, referencias, fuso);
   const resumo = resumoDoDetalhe(pedido);
-  // Cancelar (destrutivo) fica depois das demais ações e antes do Faturar, que é a principal do rodapé.
-  const acoes = [...vista.acoes.filter((a) => a.id !== 'cancelar'), ...vista.acoes.filter((a) => a.id === 'cancelar'), ...(faturar ? [faturar] : [])];
+  // Ordem padrão: primário (Faturar) à esquerda, secundários no meio e destrutivo (Cancelar) à direita.
+  const acoes = [...(faturar ? [faturar] : []), ...vista.acoes.filter((a) => a.id !== 'cancelar'), ...vista.acoes.filter((a) => a.id === 'cancelar')];
   return (
     <article className="pedido-detalhe">
       <h1>{vista.titulo} {vista.selo && <Selo selo={vista.selo} />}{resumo.selo && <> <Selo selo={{ texto: resumo.selo.texto, tom: resumo.selo.tom }} /></>}</h1>
@@ -55,12 +54,13 @@ export function DetalhePedido({ pedido, vista, referencias, fuso, voltar, rota, 
           </section>
         )}
       </div>
-      <div className="pedido-rodape">
-        <div className="barra-acoes barra-pagina">
-          <Link className="mx-botao-secundario" href={voltar}>Voltar à lista</Link>
-          <AcoesDetalhe acoes={acoes} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
+      {acoes.length > 0 && (
+        <div className="pedido-rodape">
+          <div className="barra-acoes barra-pagina">
+            <AcoesDetalhe acoes={acoes} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
+          </div>
         </div>
-      </div>
+      )}
     </article>
   );
 }

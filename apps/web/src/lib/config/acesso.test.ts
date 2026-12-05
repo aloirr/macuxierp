@@ -14,9 +14,9 @@ describe('Acesso: equipe da Macuxi ERP (decisão 144 B, só leitura)', () => {
     expect(EquipeMacuxi.safeParse({ usuarios: [semEmail] }).success).toBe(true);
     expect(EquipeMacuxi.safeParse({ usuarios: [{ ...u, situacao: 'outra' }] }).success).toBe(false);
   });
-  it('rótulo e tom por situação, texto sempre junto do selo', () => {
+  it('rótulo e tom por situação, selo só na exceção (SYS-07)', () => {
     expect(SITUACOES_EQUIPE.map((s) => ROTULO_SITUACAO_EQUIPE[s])).toEqual(['Ativo', 'Troca de senha pendente', 'Bloqueado', 'Inativo']);
-    expect(TOM_SITUACAO_EQUIPE).toEqual({ ativo: 'selo-ativo', troca_de_senha: 'selo-aviso', bloqueado: 'selo-erro', inativo: 'selo-inativo' });
+    expect(TOM_SITUACAO_EQUIPE).toEqual({ ativo: '', troca_de_senha: 'selo-aviso', bloqueado: 'selo-erro', inativo: 'selo-inativo' });
   });
   it('último acesso no fuso America/Manaus; nulo vira travessão', () => {
     expect(ultimoAcessoTexto('2026-11-28T14:05:00.000Z')).toBe('28/11/2026 10:05');
@@ -32,7 +32,7 @@ describe('Acesso: equipe da Macuxi ERP (decisão 144 B, só leitura)', () => {
   });
   it('aviso depois de voltar à lista: só as chaves conhecidas valem', () => {
     expect(avisoEquipe('criado')).toBe('Usuário criado. Senha temporária enviada.');
-    expect(avisoEquipe('inativado')).toBe('Usuário desativado.');
+    expect(avisoEquipe('inativado')).toBe('Usuário inativado.');
     expect(avisoEquipe('promovido')).toBe('Perfil alterado. O usuário precisa entrar novamente.');
     expect(avisoEquipe('perfil')).toBeNull(); // o rebaixamento usa só "Usuário atualizado."
     expect(avisoEquipe('<script>')).toBeNull();
@@ -42,7 +42,7 @@ describe('Acesso: equipe da Macuxi ERP (decisão 144 B, só leitura)', () => {
   it('texto da ação na auditoria (depois nulo na migração)', () => {
     const e = { perfil: 'consulta_equipe', ativo: true };
     expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.criar', antes: null, depois: e })).toBe('Criou usuário');
-    expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.situacao', antes: e, depois: { ...e, ativo: false } })).toBe('Desativou usuário');
+    expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.situacao', antes: e, depois: { ...e, ativo: false } })).toBe('Inativou usuário');
     expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.situacao', antes: { ...e, ativo: false }, depois: e })).toBe('Reativou usuário');
     expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.editar', antes: e, depois: { ...e, perfil: 'administrador' } })).toBe('Alterou perfil');
     expect(textoAcaoAuditoria({ acao: 'plataforma.equipe.editar', antes: e, depois: e })).toBe('Editou usuário');

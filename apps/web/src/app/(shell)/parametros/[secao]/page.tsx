@@ -5,7 +5,7 @@ import { FormularioParametros } from '@/components/parametros/formulario-paramet
 import { NOMES_MODULOS } from '@/lib/nomes-modulos';
 import { PERFIL_DOS_PARAMETROS, secaoDeParametros } from '@/lib/parametros';
 import { blocoDoModulo } from '@/lib/parametros-bloco';
-import { TEXTO_BLOQUEIO, TEXTO_EM_MONTAGEM } from '@/lib/parametros-textos';
+import { TEXTO_BLOQUEIO } from '@/lib/parametros-textos';
 import { DESCRITORES_PARAMETROS, descritoresDaSecao } from '@/lib/parametros-descritor';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
 
@@ -27,16 +27,15 @@ export default async function Parametros({ params }: Props) {
   if (!secao || eu.usuario.perfil !== PERFIL_DOS_PARAMETROS) notFound();
   const descritores = descritoresDaSecao(secao.slug, DESCRITORES_PARAMETROS);
   if (descritores.length === 0) {
-    return (
-      <>
-        <h1>{secao.rotulo}</h1>
-        {eu.modulos.some((m) => m.id === secao.modulo) ? (
-          <p className="faixa-aviso" role="status">{TEXTO_EM_MONTAGEM}</p>
-        ) : (
+    if (!eu.modulos.some((m) => m.id === secao.modulo)) {
+      return (
+        <>
+          <h1>{secao.rotulo}</h1>
           <p className="faixa-aviso" role="status">{TEXTO_BLOQUEIO(NOMES_MODULOS[secao.modulo])}</p>
-        )}
-      </>
-    );
+        </>
+      );
+    }
+    notFound();
   }
   const acesso = (await cookies()).get(COOKIE_ACESSO)?.value ?? '';
   const blocos = await Promise.all(descritores.map((d) => blocoDoModulo(d, eu, acesso)));

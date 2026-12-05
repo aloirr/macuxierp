@@ -222,16 +222,11 @@ export function PainelIntegracoesRest({
       id: 'acoes',
       titulo: 'Ações',
       celula: (c) => (
-        <span className="acoes-linha-rest">
-          <button
-            type="button"
-            className="mx-botao-secundario botao-linha-rest"
-            onClick={() => setEndpointsAlvoId(c.id)}
-          >
-            Endpoints
-          </button>
-          <MenuAcoes rotuloLinha={c.nome} acoes={acoesDaLinha(c)} />
-        </span>
+        <MenuAcoes
+          rotuloLinha={c.nome}
+          principal={{ rotulo: 'Endpoints', aoAcionar: () => setEndpointsAlvoId(c.id) }}
+          acoes={acoesDaLinha(c)}
+        />
       ),
     },
   ];

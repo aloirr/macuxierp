@@ -71,23 +71,28 @@ export function JanelaPerfil({ perfil }: { perfil: PerfilPlataformaMatriz }) {
                     {l.tipo === 'perfis' && <span className="selo-matriz">Só o Master</span>}
                     {l.tipo === 'assunto' && assuntoComFixo(perfil, l.assunto) && <span className="selo-matriz">Fixo</span>}
                   </th>
-                  {VERBOS_PLATAFORMA.map((v) => {
-                    if (l.tipo === 'perfis') return <td key={v}><input type="checkbox" className="mx-checkbox" checked={false} disabled aria-label={`${l.rotulo}: ${ROTULO_VERBO_PLATAFORMA[v]}, só o Master`} readOnly /></td>;
-                    if (!verboSeAplica(l.assunto, v)) return <td key={v}><span className="nao-se-aplica" aria-label="Não se aplica">—</span></td>;
-                    const fixo = parFixo(perfil, l.assunto, v);
-                    return (
-                      <td key={v}>
-                        <input
-                          type="checkbox"
-                          className="mx-checkbox"
-                          checked={matriz[l.assunto][v]}
-                          disabled={fixo}
-                          aria-label={`${l.rotulo}: ${ROTULO_VERBO_PLATAFORMA[v]}${fixo ? ', fixo' : ''}`}
-                          onChange={(e) => setMatriz({ ...matriz, [l.assunto]: { ...matriz[l.assunto], [v]: e.target.checked } })}
-                        />
-                      </td>
-                    );
-                  })}
+                  {l.tipo === 'perfis' ? (
+                    <td colSpan={VERBOS_PLATAFORMA.length}>
+                      <span className="apoio">Exclusivo do perfil Master</span>
+                    </td>
+                  ) : (
+                    VERBOS_PLATAFORMA.map((v) => {
+                      if (!verboSeAplica(l.assunto, v)) return <td key={v}><span className="nao-se-aplica" aria-label="Não se aplica">—</span></td>;
+                      const fixo = parFixo(perfil, l.assunto, v);
+                      return (
+                        <td key={v}>
+                          <input
+                            type="checkbox"
+                            className="mx-checkbox"
+                            checked={matriz[l.assunto][v]}
+                            disabled={fixo}
+                            aria-label={`${l.rotulo}: ${ROTULO_VERBO_PLATAFORMA[v]}${fixo ? ', fixo' : ''}`}
+                            onChange={(e) => setMatriz({ ...matriz, [l.assunto]: { ...matriz[l.assunto], [v]: e.target.checked } })}
+                          />
+                        </td>
+                      );
+                    })
+                  )}
                 </tr>
               ))}
             </tbody>

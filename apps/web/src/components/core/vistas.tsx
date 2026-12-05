@@ -1,9 +1,11 @@
+import type { Empresa } from '@macuxierp/core/contracts';
 import type { fichaEmpresa, quadroEmpresaFiscal } from '@macuxierp/core/web';
 import { Selo } from '@/components/descritor/ui-cliente';
+import { FormularioEmpresaBko } from './formulario-empresa';
 
 /**
- * Quadros só de leitura do core: empresa e ambiente fiscal (T-0088, T-0125). Servidor, sem estado: recebem o que
- * o adaptador montou (`lib/telas/core.ts`). O ambiente fiscal NÃO tem botão de troca: produção só pela rota da T-0030 (RN-CORE-08).
+ * Quadros do core: empresa (editável quando permitido pela permissão `core.empresa.editar`) e ambiente fiscal (T-0088, T-0125, Onda 2).
+ * O ambiente fiscal NÃO tem botão de troca: produção só pela rota da T-0030 (RN-CORE-08).
  */
 
 export function VistaAmbienteFiscal({ quadro }: { quadro: Pick<ReturnType<typeof quadroEmpresaFiscal>, 'filiais' | 'texto_homologacao'> }) {
@@ -19,7 +21,13 @@ export function VistaAmbienteFiscal({ quadro }: { quadro: Pick<ReturnType<typeof
               {quadro.filiais.map((f) => (
                 <tr key={f.filial_id}>
                   <th scope="row">{f.filial}</th>
-                  <td><Selo selo={{ texto: f.rotulo, tom: f.ambiente === 'producao' ? 'ok' : 'aviso' }} /></td>
+                  <td>
+                    {f.ambiente === 'producao' ? (
+                      <span className="situacao-ativa-texto">{f.rotulo}</span>
+                    ) : (
+                      <Selo selo={{ texto: f.rotulo, tom: 'aviso' }} />
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -32,24 +40,36 @@ export function VistaAmbienteFiscal({ quadro }: { quadro: Pick<ReturnType<typeof
 }
 
 /**
- * Empresa (T-0125, RF-CORE-01): a ficha do core em 12 colunas, com o Ambiente fiscal como bloco da mesma página (regra 11). Dado só de leitura
- * vira texto, não caixa de campo. Sem botão de produção (RN-CORE-08).
+ * Empresa (T-0125, RF-CORE-01, Onda 2): a ficha do core em 12 colunas, editável quando `editavel && empresa`,
+ * com o Ambiente fiscal como bloco da mesma página (regra 11). Sem botão de produção (RN-CORE-08).
  */
-export function VistaEmpresa({ ficha }: { ficha: ReturnType<typeof fichaEmpresa> }) {
+export function VistaEmpresa({
+  ficha,
+  empresa,
+  editavel = false,
+}: {
+  ficha: ReturnType<typeof fichaEmpresa>;
+  empresa?: Empresa;
+  editavel?: boolean;
+}) {
   return (
     <div className="formulario">
       {ficha.blocos.map((b) => (
         <section key={b.id} className="cartao-ficha bloco-leitura" aria-labelledby={`h-empresa-${b.id}`}>
           <h2 id={`h-empresa-${b.id}`} className="titulo-cartao">{b.titulo}</h2>
           {b.id === 'dados' ? (
-            <dl className="formulario">
-              {b.campos.map((c) => (
-                <div key={c.nome} className={`campo campo-col-${c.colunas}`}>
-                  <dt>{c.rotulo}</dt>
-                  <dd>{c.valor || '—'}</dd>
-                </div>
-              ))}
-            </dl>
+            editavel && empresa ? (
+              <FormularioEmpresaBko empresa={empresa} />
+            ) : (
+              <dl className="formulario">
+                {b.campos.map((c) => (
+                  <div key={c.nome} className={`campo campo-col-${c.colunas}`}>
+                    <dt>{c.rotulo}</dt>
+                    <dd>{c.valor || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+            )
           ) : (
             <VistaAmbienteFiscal quadro={ficha.ambiente} />
           )}

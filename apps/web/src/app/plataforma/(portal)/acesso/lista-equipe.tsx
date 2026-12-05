@@ -40,7 +40,7 @@ export function ListaEquipe({
     iniciar(async () => {
       const r = await situacaoEquipeAcao(u.id, ativo);
       if (!r.ok) return mostrar(resultadoErro(r.erro || 'Não foi possível concluir. Tente de novo.'));
-      mostrar(resultadoSucesso(ativo ? 'Usuário reativado.' : 'Usuário desativado.'));
+      mostrar(resultadoSucesso(ativo ? 'Usuário reativado.' : 'Usuário inativado.'));
       router.refresh();
     });
   };
@@ -66,10 +66,13 @@ export function ListaEquipe({
     ...(permissoes.situacao
       ? [u.situacao === 'inativo'
           ? { chave: 'reativar', rotulo: 'Reativar', desabilitado: pendente, aoAcionar: () => mudarSituacao(u, true) }
-          : { chave: 'desativar', rotulo: 'Desativar', perigo: true, desabilitado: pendente, aoAcionar: () => { limpar(); setDesativando(u); } }]
+          : { chave: 'inativar', rotulo: 'Inativar', perigo: true, desabilitado: pendente, aoAcionar: () => { limpar(); setDesativando(u); } }]
       : []),
   ];
-  const selo = (u: UsuarioEquipe) => <span className={`selo ${TOM_SITUACAO_EQUIPE[u.situacao]}`}>{ROTULO_SITUACAO_EQUIPE[u.situacao]}</span>;
+  const selo = (u: UsuarioEquipe) => {
+    const tom = TOM_SITUACAO_EQUIPE[u.situacao];
+    return tom ? <span className={`selo ${tom}`}>{ROTULO_SITUACAO_EQUIPE[u.situacao]}</span> : <span className="situacao-ativa-texto">{ROTULO_SITUACAO_EQUIPE[u.situacao]}</span>;
+  };
   const colunas: ColunaTabela<UsuarioEquipe>[] = [
     {
       id: 'nome',
@@ -133,11 +136,11 @@ export function ListaEquipe({
       )}
       {desativando && (
         <DialogoMotivo
-          titulo={`Desativar ${desativando.nome}?`}
+          titulo={`Inativar ${desativando.nome}?`}
           aviso="O usuário perde o acesso e as sessões abertas são encerradas."
           semTexto
           destrutivo
-          rotuloConfirmar="Desativar usuário"
+          rotuloConfirmar="Inativar usuário"
           rotuloFechar="Cancelar"
           aoConfirmar={() => mudarSituacao(desativando, false)}
           aoCancelar={() => setDesativando(null)}

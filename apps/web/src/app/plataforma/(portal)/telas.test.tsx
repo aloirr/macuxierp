@@ -14,6 +14,7 @@ import { MANIFESTOS } from '@/lib/manifestos';
 import { FormularioEmpresa } from './empresas/nova/formulario';
 import { ListaEmpresas } from './lista-empresas';
 import { AcessoIndisponivel } from './acesso-indisponivel';
+import { FichaReceita } from './empresas/[id]/ficha-receita';
 import { PainelEmpresa } from './empresas/[id]/painel';
 
 const base = { tem_fdv: false, fuso: 'America/Manaus', created_at: '2026-11-23T12:00:00.000Z', updated_at: '2026-11-23T12:00:00.000Z' };
@@ -128,19 +129,29 @@ describe('empresa: Ficha com o CNPJ (Simulação Enxuta v4)', () => {
     expect(h.indexOf('id="h-ficha"')).toBeLessThan(h.indexOf('id="h-modulos"'));
     expect(h).toContain('value="Acme Comércio Ltda"');
     expect(h).toContain('12.345.678/0001-95');
-    expect(h).toContain('>Trocar CNPJ</button>');
+    expect(h).not.toContain('class="barra-acoes rodape-cartao"'); // no SSR com portal pendente não vaza barra para dentro de h-ficha
     expect(h).toContain('>Manaus</p>');
     expect(h).not.toContain('Manaus/AM');
   });
   it('Simulação Enxuta v4: barra do rodapé é "Salvar · Atualizar pela Receita · Descartar · Trocar CNPJ", com "Suspender empresa" à direita', () => {
-    const h = renderToStaticMarkup(<PainelEmpresa empresa={completa} deps={deps} chaves={chaves} cnpj={{ permitida: true }} />);
-    // no servidor a barra da ficha fica no rodapé do cartão; no navegador ela vai, por portal, para o rodapé da página, antes do Suspender empresa
     const textos = (t: string) => [...t.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
-    const barra = h.slice(h.indexOf('class="barra-acoes rodape-cartao"'));
+    // Isolada (sem rodapeAlvo), FichaReceita renderiza a barra no rodapé do cartão com os 4 botões na ordem oficial
+    const fichaHtml = renderToStaticMarkup(
+      <FichaReceita
+        empresaId={completa.id}
+        ficha={null}
+        razaoEmpresa={completa.razao_social}
+        fuso={completa.fuso}
+        editavel
+        acaoCnpj={<button type="button">Trocar CNPJ</button>}
+      />,
+    );
+    const barra = fichaHtml.slice(fichaHtml.indexOf('class="barra-acoes rodape-cartao"'));
     expect(textos(barra.slice(0, barra.indexOf('</div>')))).toEqual(['Salvar', 'Atualizar pela Receita', 'Descartar', 'Trocar CNPJ']);
-    expect(textos(h.slice(h.indexOf('class="rodape-pagina"')))).toEqual(['Suspender empresa']);
-    const campos = h.slice(h.indexOf('id="h-ficha"'), h.indexOf('class="barra-acoes rodape-cartao"'));
+    const campos = fichaHtml.slice(fichaHtml.indexOf('id="h-ficha"'), fichaHtml.indexOf('class="barra-acoes rodape-cartao"'));
     expect(campos).not.toMatch(/>(Trocar CNPJ|Atualizar pela Receita)<\/button>/);
+    const h = renderToStaticMarkup(<PainelEmpresa empresa={completa} deps={deps} chaves={chaves} cnpj={{ permitida: true }} />);
+    expect(textos(h.slice(h.indexOf('class="rodape-pagina"')))).toEqual(['Suspender empresa']);
     const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
     expect(css).toContain('.rodape-pagina .rodape-suspender { margin-left: auto; }');
   });

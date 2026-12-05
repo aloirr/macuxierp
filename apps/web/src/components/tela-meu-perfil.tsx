@@ -29,7 +29,7 @@ export interface TelaMeuPerfilProps {
   fotoDataUrl?: string | null;
   filiais?: readonly FilialPerfil[];
   hrefSenha: string;
-  hrefInicio: string;
+  hrefInicio?: string;
 }
 
 const TIPOS_IMAGEM_ACEITOS = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -95,12 +95,8 @@ function formatarCidadeUf(f: FilialPerfil): string {
 }
 
 /**
- * Tela "Meu perfil" compartilhada entre BKO e Plataforma (T-0171, simulação v2 aprovada pelo Alexandre):
- * - Cabeçalho com avatar 60 px (foto ou iniciais) + botão discreto de troca, nome e subtítulo (perfil · empresa),
- *   sem redundâncias ("Conta ativa", chip "Ativo" ou nome repetido).
- * - Grade horizontal larga para o e-mail de acesso não espremer (2.2fr 1.2fr 1fr no desktop).
- * - Cartão "Filiais vinculadas" com tabela responsiva abaixo (quando houver filiais).
- * - Barra única de ações embaixo (Alterar foto, Alterar senha, Voltar ao início à esquerda; Remover foto à direita).
+ * Tela "Meu perfil" compartilhada entre BKO e Plataforma (Onda 1 — sem cartão dentro de cartão, sem duplicação de
+ * Perfil/Empresa ou botão Alterar foto, sem selo verde decorativo em Matriz e sem botão Início no rodapé).
  */
 export function TelaMeuPerfil({
   modo,
@@ -113,7 +109,6 @@ export function TelaMeuPerfil({
   fotoDataUrl = null,
   filiais,
   hrefSenha,
-  hrefInicio,
 }: TelaMeuPerfilProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -171,7 +166,7 @@ export function TelaMeuPerfil({
       celula: (f) => (
         <span className="perfil-filial-nome">
           {f.nome}
-          {f.matriz ? <span className="selo selo-ativo perfil-selo-matriz">Matriz</span> : null}
+          {f.matriz ? <span className="apoio">· Matriz</span> : null}
         </span>
       ),
     },
@@ -195,7 +190,6 @@ export function TelaMeuPerfil({
     },
   ];
 
-  const subtitulo = [perfil, empresa].filter(Boolean).join(' · ');
   const ultimoAcessoTexto = ultimoAcesso ? formatarDataHora(ultimoAcesso, fuso) : '—';
 
   return (
@@ -206,19 +200,6 @@ export function TelaMeuPerfil({
             <span className="perfil-avatar" aria-hidden="true">
               {foto ? <img src={foto} alt="" className="avatar-foto" /> : iniciaisDe(nome)}
             </span>
-            <button
-              type="button"
-              className="perfil-avatar-botao"
-              disabled={pendente}
-              aria-label="Alterar foto de perfil"
-              title="Alterar foto de perfil"
-              onClick={() => inputRef.current?.click()}
-            >
-              <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2.5 7.5A1.5 1.5 0 0 1 4 6h1.6l1.1-1.5A1.5 1.5 0 0 1 7.9 4h4.2a1.5 1.5 0 0 1 1.2.5L14.4 6H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-7Z" />
-                <circle cx="10" cy="11" r="2.75" />
-              </svg>
-            </button>
             <input
               ref={inputRef}
               type="file"
@@ -230,39 +211,33 @@ export function TelaMeuPerfil({
           </div>
           <div className="perfil-identidade">
             <h2 className="perfil-nome">{nome}</h2>
-            {subtitulo && <p className="perfil-subtitulo">{subtitulo}</p>}
+            {email && <p className="perfil-subtitulo">{email}</p>}
           </div>
         </div>
 
         <dl className="dados perfil-grade-dados">
-          <div className="perfil-campo-email">
-            <dt>E-mail de acesso</dt>
-            <dd>{email || '—'}</dd>
-          </div>
           <div>
             <dt>Perfil de acesso</dt>
             <dd>{perfil}</dd>
           </div>
-          <div>
-            <dt>Último acesso</dt>
-            <dd className="num">{ultimoAcessoTexto}</dd>
-          </div>
           {empresa && (
-            <div className="dado-linha-inteira">
+            <div>
               <dt>Empresa ativa</dt>
               <dd>{empresa}</dd>
             </div>
           )}
+          <div>
+            <dt>Último acesso</dt>
+            <dd className="num">{ultimoAcessoTexto}</dd>
+          </div>
         </dl>
       </section>
 
       {filiais !== undefined && (
-        <section className="bloco perfil-filiais" aria-labelledby="h-filiais-vinculadas">
-          <div className="cabecalho-bloco">
-            <h2 id="h-filiais-vinculadas">
-              Filiais vinculadas <span className="contagem">· {filiais.length}</span>
-            </h2>
-          </div>
+        <section className="perfil-filiais" aria-labelledby="h-filiais-vinculadas">
+          <h2 id="h-filiais-vinculadas" className="titulo-secao-ficha">
+            Filiais vinculadas <span className="contagem">· {filiais.length}</span>
+          </h2>
           <div className="cartao-tabela">
             <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
               <TabelaDensa
@@ -290,9 +265,6 @@ export function TelaMeuPerfil({
         </button>
         <Link className="mx-botao-secundario" href={hrefSenha}>
           Alterar senha
-        </Link>
-        <Link className="mx-botao-secundario" href={hrefInicio}>
-          Voltar ao início
         </Link>
         {foto && (
           <button

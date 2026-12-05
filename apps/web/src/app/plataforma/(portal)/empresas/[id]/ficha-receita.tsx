@@ -156,7 +156,7 @@ function Campo({
  * - Dados da Receita em leitura pura dt/dd (1 linha horizontal no desktop, zero inputs desabilitados).
  * - Barra única no rodapé: Salvar (único botão primário), Atualizar pela Receita, Descartar e Suspender empresa à direita.
  */
-export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fuso, editavel, cnpj, rodapeAlvo = null, acaoCnpj = null, lateral = null }: Props) {
+export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fuso, editavel, cnpj, rodapeAlvo, acaoCnpj = null, lateral = null }: Props) {
   const router = useRouter();
   const idForm = useId();
   const [salvo, setSalvo] = useState<FormFicha>(() => formDaFicha(ficha, razaoEmpresa));
@@ -463,7 +463,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
             </Fragment>
           ))}
         </div>
-        {rodapeAlvo ? createPortal(barra, rodapeAlvo) : <div className="barra-acoes rodape-cartao">{barra}</div>}
+        {rodapeAlvo === undefined ? <div className="barra-acoes rodape-cartao">{barra}</div> : rodapeAlvo ? createPortal(barra, rodapeAlvo) : null}
         <ResultadoAcao resultado={rSalvar} chave={kSalvar} />
       </form>
     </section>
