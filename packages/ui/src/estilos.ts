@@ -331,7 +331,7 @@ export const avisoErrosCampos = 'Há campos com erro. Confira as mensagens abaix
 
 /** Estilo único das duas tabelas (MC-0013). */
 export const tabela = {
-  raiz: { ...texto('texto'), width: '100%', borderCollapse: 'collapse', background: cor('branco') } as CSSProperties,
+  raiz: { ...texto('texto'), width: '100%', borderCollapse: 'collapse', tableLayout: 'auto', background: cor('branco') } as CSSProperties,
   /** th (decisões 40 e 44 A): névoa, 12/700 caixa-alta azul-noite, 34 px, linha azul-noite de 2 px. */
   cabecalho: { ...texto('rotulo-dado', 'cabecalho-tabela'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', textAlign: 'left', height: 'var(--mx-medida-altura-campo)', padding: `0 ${espaco.md}px`, borderBottom: `2px solid ${cor('azulNoite')}`, background: cor('nevoa'), whiteSpace: 'nowrap' } as CSSProperties,
   /** td: 36 px de altura, linha névoa. */

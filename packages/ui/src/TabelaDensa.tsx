@@ -97,7 +97,13 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
   const ordem = props.ordem !== undefined ? props.ordem : ordemInterna;
   const visiveis = ordenarLinhas(linhas, colunas.find((c) => c.id === ordem?.colunaId), ordem?.direcao ?? 'asc');
   const direita = (c: ColunaTabela<T>) => c.tipo === 'numero' || c.tipo === 'dinheiro';
-  const estiloCelula = (c: ColunaTabela<T>) => (direita(c) ? tabela.celulaNumerica : c.tipo === 'data' || c.tipo === 'status' ? tabela.celulaSemQuebra : {});
+  const compacta = (c: ColunaTabela<T>) => direita(c) || c.tipo === 'data' || c.tipo === 'status' || c.id === 'acoes';
+  const estiloCelula = (c: ColunaTabela<T>) =>
+    direita(c)
+      ? tabela.celulaNumerica
+      : c.tipo === 'data' || c.tipo === 'status' || c.id === 'acoes'
+        ? tabela.celulaSemQuebra
+        : {};
 
   const ordenar = (c: ColunaTabela<T>) => {
     const nova = proximaOrdem(ordem, c.id);
@@ -107,6 +113,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
 
   return (
     <>
+    <div style={{ width: '100%', overflowX: 'auto' }}>
     <table style={tabela.raiz}>
       {legenda ? <caption style={tabela.legenda}>{legenda}</caption> : null}
       <thead>
@@ -119,7 +126,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
                 key={c.id}
                 scope="col"
                 aria-sort={ativa ? (ordem?.direcao === 'asc' ? 'ascending' : 'descending') : ordenavel ? 'none' : undefined}
-                style={{ ...tabela.cabecalho, ...(direita(c) ? numerico : {}), width: c.largura }}
+                style={{ ...tabela.cabecalho, ...(direita(c) ? numerico : {}), width: c.largura ?? (compacta(c) ? '1%' : undefined) }}
               >
                 {ordenavel ? (
                   <button
@@ -164,6 +171,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
         )}
       </tbody>
     </table>
+    </div>
     {aoCarregarMais ? <AnuncioLeitor texto={linhas.length > 0 ? `${linhas.length} ${linhas.length === 1 ? 'registro carregado' : 'registros carregados'}.` : ''} /> : null}
     {temMais && aoCarregarMais ? (
       <button type="button" onClick={aoCarregarMais} disabled={carregandoMais} style={botaoSecundario(carregandoMais)}>
