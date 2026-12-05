@@ -47,6 +47,19 @@ describe('TabelaDensa', () => {
     expect(h).toContain('aria-label="Abrir b"');
     expect(h.indexOf('R$ 15')).toBeLessThan(h.indexOf('R$ 1<'));
   });
+  it('Modelo 1 — Corporativo Denso (T-0174): cabeçalho Azul Noite branco, datas à direita e coluna __acoes compacta', () => {
+    const cols: ColunaTabela<L>[] = [
+      { id: 'nome', titulo: 'Nome', valorOrdem: (l) => l.nome },
+      { id: 'emissao', titulo: 'Emissão', tipo: 'data', celula: () => '04/12/2026' },
+      { id: '__acoes', titulo: 'Ações', celula: () => 'Ações' },
+    ];
+    const h = renderToStaticMarkup(<TabelaDensa colunas={cols} linhas={linhas} chaveLinha={(l) => l.id} />);
+    expect(h).toContain('<table class="mx-tabela"');
+    expect(h).toContain('background:var(--mx-cor-azul-noite)');
+    expect(h).toContain('color:var(--mx-cor-branco)');
+    expect(h).toMatch(/<th[^>]*text-align:right[^>]*>Emissão<\/th>/);
+    expect(h).toMatch(/<th[^>]*width:1%[^>]*>Ações<\/th>/);
+  });
   it('estado vazio', () => {
     const h = renderToStaticMarkup(<TabelaDensa colunas={colunas} linhas={[]} chaveLinha={(l) => l.id} textoVazio="Sem pedidos. Crie um." />);
     expect(h).toContain('Sem pedidos. Crie um.');

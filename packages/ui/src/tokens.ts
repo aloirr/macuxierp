@@ -185,6 +185,18 @@ export const vidro = {
   hover: corA(cores.azulNoite, 0.06),
 } as const;
 
+/** Rodapé legal fixo na base da janela (T-0174, paridade com o Macuxi FDV). */
+export const rodapeLegal = {
+  altura: '44px',
+  borda: corA(cores.branco, 0.1),
+  sombra: `0 -4px 14px ${grafiteA(0.14)}`,
+} as const;
+
+/** Tabela Padrão Modelo 1 — Corporativo Denso (T-0174): destaque suave de hover derivado de `azulNoite`. */
+export const tabelaTema = {
+  hover: corA(cores.azulNoite, 0.05),
+} as const;
+
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 /** Variável CSS -> valor (literal ou `var()` de alias). */
@@ -208,6 +220,10 @@ export function variaveisCss(): Record<string, string> {
   v['--mx-sombra-rodape'] = camadas.sombraRodape;
   v['--mx-cor-sinal-rolagem'] = camadas.sinalRolagem;
   for (const [k, x] of Object.entries(vidro)) v[`--mx-vidro-${kebab(k)}`] = x;
+  v['--mx-altura-rodape-legal'] = rodapeLegal.altura;
+  v['--mx-rodape-borda'] = rodapeLegal.borda;
+  v['--mx-sombra-rodape-legal'] = rodapeLegal.sombra;
+  v['--mx-cor-linha-hover'] = tabelaTema.hover;
   return v;
 }
 

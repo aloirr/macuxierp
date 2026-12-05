@@ -261,12 +261,29 @@ function cssSinoERodape(): string {
     regraCss('.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled)', { background: 'transparent', textDecoration: 'underline' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoSecundario'), opacity: 0.7, cursor: 'default' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:focus-visible', focoVisivel) +
-    regraCss('.mx-rodape', { ...texto('pequeno'), width: '100%', boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
+    regraCss('.mx-rodape', { ...texto('pequeno'), position: 'sticky', bottom: 0, zIndex: 35, width: '100%', minHeight: 'var(--mx-altura-rodape-legal)', boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), borderTop: '1px solid var(--mx-rodape-borda)', boxShadow: 'var(--mx-sombra-rodape-legal)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
     regraCss('.mx-rodape-link', { color: cor('branco'), textDecoration: 'underline', textUnderlineOffset: '3px' }) +
     regraCss('.mx-rodape-link:hover', { color: cor('branco'), opacity: 0.9, textDecorationThickness: '2px' }) +
     regraCss('.mx-rodape-link:focus-visible', focoVisivelEscuro) +
     `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n` +
     `@supports (height: 100dvh) {\n  @media (max-width: ${LARGURA_CELULAR}px) {\n${celularAlto.replace(/^/gm, '  ')}\n  }\n}\n`
+  );
+}
+
+/**
+ * Tabela Padrão Modelo 1 — Corporativo Denso (T-0174): cabeçalho sólido em Azul Noite com texto branco,
+ * zebra suave, divisórias leves e hover com destaque suave + filete lateral esquerdo na cor Sol.
+ */
+function cssTabela(): string {
+  return (
+    regraCss('.mx-tabela thead th', { background: cor('azulNoite'), color: cor('branco'), fontSize: 11, fontWeight: 'var(--mx-peso-cabecalho-tabela)', letterSpacing: '.05em', textTransform: 'uppercase', borderBottom: 0 }) +
+    regraCss('.mx-tabela thead th button, .mx-tabela thead th a', { color: cor('branco') }) +
+    regraCss('.mx-tabela tbody tr:nth-child(even)', { background: cor('linhaAlternada') }) +
+    regraCss('.mx-tabela tbody tr:hover', { background: 'var(--mx-cor-linha-hover)' }) +
+    regraCss('.mx-tabela tbody tr:hover td:first-child', { boxShadow: `inset 3px 0 0 ${cor('solLaranja')}` }) +
+    regraCss('.mx-tabela-fixa tbody td[data-fixa="sim"]', { background: cor('branco') }) +
+    regraCss('.mx-tabela-fixa tbody tr:nth-child(even) td[data-fixa="sim"]', { background: cor('linhaAlternada') }) +
+    regraCss('.mx-tabela-fixa tbody tr:hover td[data-fixa="sim"]', { background: cor('nevoa') })
   );
 }
 
@@ -296,7 +313,8 @@ export function gerarCssBotoes(): string {
     cssMenuAcoes() +
     cssJanela() +
     cssSinoERodape() +
-    cssCamposData()
+    cssCamposData() +
+    cssTabela()
   );
 }
 
@@ -329,20 +347,20 @@ export const soLeitor: CSSProperties = {
 /** Texto único da região de erros (igual ao do shell). */
 export const avisoErrosCampos = 'Há campos com erro. Confira as mensagens abaixo de cada campo.';
 
-/** Estilo único das duas tabelas (MC-0013). */
+/** Estilo único das duas tabelas (MC-0013; Modelo 1 — Corporativo Denso, T-0174). */
 export const tabela = {
   raiz: { ...texto('texto'), width: '100%', borderCollapse: 'collapse', tableLayout: 'auto', background: cor('branco') } as CSSProperties,
-  /** th (decisões 40 e 44 A): névoa, 12/700 caixa-alta azul-noite, 34 px, linha azul-noite de 2 px. */
-  cabecalho: { ...texto('rotulo-dado', 'cabecalho-tabela'), color: cor('rotuloDestaque'), textTransform: 'uppercase', letterSpacing: 'var(--mx-letras-caixa-alta)', textAlign: 'left', height: 'var(--mx-medida-altura-campo)', padding: `0 ${espaco.md}px`, borderBottom: `2px solid ${cor('azulNoite')}`, background: cor('nevoa'), whiteSpace: 'nowrap' } as CSSProperties,
-  /** td: 36 px de altura, linha névoa. */
-  celula: { height: 'var(--mx-medida-altura-linha-tabela)', padding: `0 ${espaco.md}px`, borderBottom: `1px solid ${cor('linhaSuave')}`, verticalAlign: 'middle', overflowWrap: 'normal', wordBreak: 'normal' } as CSSProperties,
+  /** th (T-0174, Modelo 1 — Corporativo Denso): Azul Noite sólido, texto branco 11/700 caixa-alta, letter-spacing .05em, sem borda inferior. */
+  cabecalho: { ...texto('rotulo-dado', 'cabecalho-tabela'), fontSize: '11px', color: cor('branco'), textTransform: 'uppercase', letterSpacing: '.05em', textAlign: 'left', padding: '9px 14px', borderBottom: 0, background: cor('azulNoite'), whiteSpace: 'nowrap' } as CSSProperties,
+  /** td (T-0174): padding equilibrado 9px 14px, divisória horizontal suave. */
+  celula: { height: 'var(--mx-medida-altura-linha-tabela)', padding: '9px 14px', borderBottom: `1px solid ${cor('linhaSuave')}`, verticalAlign: 'middle', overflowWrap: 'normal', wordBreak: 'normal' } as CSSProperties,
   /** Linha par (zebra, decisão 44 A). */
   linhaAlternada: { background: cor('linhaAlternada') } as CSSProperties,
-  /** Célula numérica ou de dinheiro: sem quebra de linha (o `th` continua só com `numerico`). */
+  /** Célula numérica, monetária ou de data: direita, tabular-nums, sem quebra de linha. */
   celulaNumerica: { ...numerico, whiteSpace: 'nowrap' } as CSSProperties,
-  /** Data e selo (MC-0201): sem quebra de linha. O texto comum quebra só entre palavras. */
+  /** Selo e ações (MC-0201): sem quebra de linha. O texto comum quebra só entre palavras. */
   celulaSemQuebra: { ...tabular, whiteSpace: 'nowrap' } as CSSProperties,
-  /** Legenda de tabela: 15 px (base), peso 600, à esquerda. */
+  /** Legenda de tabela: 13 px (texto), peso 600, à esquerda. */
   legenda: { ...texto('texto', 'rotulo-campo'), textAlign: 'left', padding: espaco.sm } as CSSProperties,
   vazio: { textAlign: 'center', color: cor('textoSecundario'), padding: espaco.xl } as CSSProperties,
 };

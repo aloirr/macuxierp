@@ -129,6 +129,16 @@ describe('tokens da marca', () => {
     expect(Object.keys(vidro).length).toBe(7);
     for (const k of Object.keys(vidro)) expect(css).toContain(`--mx-vidro-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:`);
   });
+  it('rodapé legal fixo e hover de tabela Modelo 1 (T-0174): tokens derivados da marca, no CSS', () => {
+    const v = variaveisCss();
+    expect(v['--mx-altura-rodape-legal']).toBe('44px');
+    expect(v['--mx-rodape-borda']).toBe('rgba(255,255,255,0.1)');
+    expect(v['--mx-sombra-rodape-legal']).toBe('0 -4px 14px rgba(22,32,42,0.14)');
+    expect(v['--mx-cor-linha-hover']).toBe('rgba(30,51,80,0.05)');
+    for (const nome of ['--mx-altura-rodape-legal', '--mx-rodape-borda', '--mx-sombra-rodape-legal', '--mx-cor-linha-hover']) {
+      expect(css).toContain(`${nome}: ${v[nome]};`);
+    }
+  });
   it('tokens.css é exatamente o gerado do TS', () => {
     expect(css).toBe(gerarCss());
   });

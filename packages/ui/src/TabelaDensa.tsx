@@ -96,12 +96,12 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
   const [ordemInterna, setOrdemInterna] = useState<OrdemTabela | null>(null);
   const ordem = props.ordem !== undefined ? props.ordem : ordemInterna;
   const visiveis = ordenarLinhas(linhas, colunas.find((c) => c.id === ordem?.colunaId), ordem?.direcao ?? 'asc');
-  const direita = (c: ColunaTabela<T>) => c.tipo === 'numero' || c.tipo === 'dinheiro';
-  const compacta = (c: ColunaTabela<T>) => direita(c) || c.tipo === 'data' || c.tipo === 'status' || c.id === 'acoes';
+  const direita = (c: ColunaTabela<T>) => c.tipo === 'numero' || c.tipo === 'dinheiro' || c.tipo === 'data';
+  const compacta = (c: ColunaTabela<T>) => direita(c) || c.tipo === 'status' || c.id === 'acoes' || c.id === '__acoes';
   const estiloCelula = (c: ColunaTabela<T>) =>
     direita(c)
       ? tabela.celulaNumerica
-      : c.tipo === 'data' || c.tipo === 'status' || c.id === 'acoes'
+      : c.tipo === 'status' || c.id === 'acoes' || c.id === '__acoes'
         ? tabela.celulaSemQuebra
         : {};
 
@@ -114,7 +114,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
   return (
     <>
     <div style={{ width: '100%', overflowX: 'auto' }}>
-    <table style={tabela.raiz}>
+    <table className="mx-tabela" style={tabela.raiz}>
       {legenda ? <caption style={tabela.legenda}>{legenda}</caption> : null}
       <thead>
         <tr>
@@ -132,7 +132,7 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
                   <button
                     type="button"
                     onClick={() => ordenar(c)}
-                    style={{ ...texto('pequeno', 'cabecalho-tabela'), color: 'inherit', textAlign: 'inherit', background: 'none', border: 0, padding: 0, margin: 0, cursor: 'pointer' }}
+                    style={{ ...texto('rotulo-dado', 'cabecalho-tabela'), fontSize: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', color: 'var(--mx-cor-branco)', textAlign: 'inherit', background: 'none', border: 0, padding: 0, margin: 0, cursor: 'pointer' }}
                   >
                     {c.titulo}
                     {ativa ? (ordem?.direcao === 'asc' ? ' ▲' : ' ▼') : ''}
@@ -153,13 +153,13 @@ export function TabelaDensa<T>(props: TabelaDensaProps<T>) {
             </td>
           </tr>
         ) : (
-          visiveis.map((l, i) => (
+          visiveis.map((l) => (
             <tr
               key={chaveLinha(l)}
               tabIndex={aoClicarLinha ? 0 : undefined}
               aria-label={aoClicarLinha ? rotuloLinha?.(l) : undefined}
               {...(aoClicarLinha ? manipuladoresLinha(aoClicarLinha, l) : {})}
-              style={{ cursor: aoClicarLinha ? 'pointer' : undefined, ...(i % 2 === 1 ? tabela.linhaAlternada : {}) }}
+              style={aoClicarLinha ? { cursor: 'pointer' } : undefined}
             >
               {colunas.map((c) => (
                 <td key={c.id} style={{ ...tabela.celula, ...estiloCelula(c) }}>

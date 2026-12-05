@@ -11,9 +11,10 @@ const aberto = (p: Partial<MenuAcoesProps> = {}) => render({ abertoInicial: true
 const rotulosDoMenu = (html: string) => [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
 
 describe('MenuAcoes (T-0099): gatilho', () => {
-  it('rótulo "Ações ▾" (seta aria-hidden, no token de tamanho), com haspopup, expanded e controls', () => {
+  it('rótulo "Ações ▾" (seta aria-hidden, no token de tamanho), compacto (28px, nowrap), com haspopup, expanded e controls', () => {
     const h = render();
     expect(h).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*>Ações<span aria-hidden="true"[^>]*>▾<\/span><\/button>/);
+    expect(h).toMatch(/<button[^>]*height:28px[^>]*white-space:nowrap/);
     expect(h).not.toContain('aria-controls');
     expect(h).not.toContain('⋯');
     expect(h).not.toContain('role="menu"');

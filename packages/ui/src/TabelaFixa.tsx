@@ -65,7 +65,7 @@ export function sinaisRolagem(rolado: number, visivel: number, total: number): {
   return { esquerda: rolado > 0, direita: rolado + visivel < total - 1 };
 }
 
-const alinhaDireita = (c: { tipo?: TipoColunaFixa }) => c.tipo === 'numero' || c.tipo === 'dinheiro' || c.tipo === 'acoes';
+const alinhaDireita = (c: { tipo?: TipoColunaFixa }) => c.tipo === 'numero' || c.tipo === 'dinheiro' || c.tipo === 'data' || c.tipo === 'acoes';
 
 const SINAL = 'var(--mx-cor-sinal-rolagem)';
 const sombra = (lado: 'esquerda' | 'direita', esquerdaPx: number): CSSProperties => ({
@@ -81,8 +81,8 @@ const sombra = (lado: 'esquerda' | 'direita', esquerdaPx: number): CSSProperties
 });
 
 /**
- * Tabela com colunas fixas à esquerda e rolagem horizontal dentro do cartão (T-0158, "S2 aprovado com rolagem").
- * Cabeçalho em 2 linhas (título e unidade), números tabulares no tamanho pequeno, sombra nas bordas que avisa a rolagem.
+ * Tabela com colunas fixas à esquerda e rolagem horizontal dentro do cartão (T-0158, "S2 aprovado com rolagem"; Modelo 1 — Corporativo Denso, T-0174).
+ * Cabeçalho em 2 linhas (título e unidade) em Azul Noite com texto branco, números e datas tabulares à direita, sombra nas bordas que avisa a rolagem.
  */
 export function TabelaFixa<T>(props: TabelaFixaProps<T>) {
   const { colunas, linhas, chaveLinha, fixas, aoClicarLinha, rotuloLinha, legenda, textoVazio = 'Nenhum registro. Ajuste os filtros ou crie o primeiro.' } = props;
@@ -108,15 +108,14 @@ export function TabelaFixa<T>(props: TabelaFixaProps<T>) {
   const ultimaFixa = [...colunas].reverse().find((c) => desloc.has(c.id))?.id;
   const larguraFixas = colunas.filter((c) => desloc.has(c.id)).reduce((s, c) => s + (c.largura ?? 0), 0);
 
-  const estiloFixa = (c: ColunaTabelaFixa<T>, cabecalho: boolean, zebra: boolean): CSSProperties => {
+  const estiloFixa = (c: ColunaTabelaFixa<T>, cabecalho: boolean): CSSProperties => {
     if (!desloc.has(c.id)) return {};
     return {
       position: 'sticky',
       left: desloc.get(c.id),
       zIndex: cabecalho ? 3 : 2,
-      // Fundo opaco: a coluna fixa precisa cobrir o que rola por baixo.
-      background: cabecalho ? cor('nevoa') : zebra ? cor('linhaAlternada') : cor('branco'),
-      boxShadow: c.id === ultimaFixa ? `1px 0 0 ${cor('linhaSuave')}` : undefined,
+      ...(cabecalho ? { background: cor('azulNoite') } : {}),
+      boxShadow: c.id === ultimaFixa ? `1px 0 0 ${cabecalho ? 'var(--mx-rodape-borda)' : cor('linhaSuave')}` : undefined,
     };
   };
   const estiloLargura = (c: ColunaTabelaFixa<T>): CSSProperties =>
@@ -129,7 +128,7 @@ export function TabelaFixa<T>(props: TabelaFixaProps<T>) {
   return (
     <div style={{ position: 'relative', maxWidth: '100%' }}>
       <div ref={rolagem} onScroll={medir} style={{ overflowX: 'auto', overflowY: 'hidden', maxWidth: '100%' }}>
-        <table style={{ ...tabela.raiz, ...tabular, ...texto('pequeno'), width: 'max-content', minWidth: '100%' }}>
+        <table className="mx-tabela mx-tabela-fixa" style={{ ...tabela.raiz, ...tabular, ...texto('pequeno'), width: 'max-content', minWidth: '100%' }}>
           {legenda ? <caption style={tabela.legenda}>{legenda}</caption> : null}
           <thead>
             <tr>
@@ -137,10 +136,10 @@ export function TabelaFixa<T>(props: TabelaFixaProps<T>) {
                 <th
                   key={c.id}
                   scope="col"
-                  style={{ ...tabela.cabecalho, ...texto('pequeno', 'cabecalho-tabela'), color: cor('rotuloDestaque'), height: 'auto', lineHeight: 1.25, padding: '6px', verticalAlign: 'bottom', ...(alinhaDireita(c) ? numerico : {}), ...estiloLargura(c), ...estiloFixa(c, true, false) }}
+                  style={{ ...tabela.cabecalho, height: 'auto', lineHeight: 1.25, padding: '8px 10px', verticalAlign: 'bottom', ...(alinhaDireita(c) ? numerico : {}), ...estiloLargura(c), ...estiloFixa(c, true) }}
                 >
                   <span style={{ display: 'block' }}>{c.titulo}</span>
-                  <span data-unidade style={{ display: 'block', minHeight: '1.25em', textTransform: 'none', fontWeight: 'var(--mx-peso-normal)' }}>
+                  <span data-unidade style={{ display: 'block', minHeight: '1.25em', textTransform: 'none', fontWeight: 'var(--mx-peso-normal)', color: cor('claroNaFaixa') }}>
                     {c.unidade ?? ''}
                   </span>
                 </th>
@@ -155,28 +154,28 @@ export function TabelaFixa<T>(props: TabelaFixaProps<T>) {
                 </td>
               </tr>
             ) : (
-              linhas.map((l, i) => (
+              linhas.map((l) => (
                 <tr
                   key={chaveLinha(l)}
                   tabIndex={aoClicarLinha ? 0 : undefined}
                   aria-label={aoClicarLinha ? rotuloLinha?.(l) : undefined}
                   {...(aoClicarLinha ? manipuladoresLinha(aoClicarLinha, l) : {})}
-                  style={{ cursor: aoClicarLinha ? 'pointer' : undefined }}
+                  style={aoClicarLinha ? { cursor: 'pointer' } : undefined}
                 >
                   {colunas.map((c) => (
                     <td
                       key={c.id}
+                      data-fixa={desloc.has(c.id) ? 'sim' : undefined}
                       style={{
                         ...tabela.celula,
                         ...texto('pequeno'),
                         height: 'auto',
                         minHeight: 'var(--mx-medida-altura-linha-tabela)',
                         lineHeight: 1.25,
-                        padding: '6px',
-                        ...(alinhaDireita(c) ? tabela.celulaNumerica : c.tipo === 'data' || c.tipo === 'status' ? tabela.celulaSemQuebra : {}),
-                        ...(i % 2 === 1 ? tabela.linhaAlternada : {}),
+                        padding: '8px 10px',
+                        ...(alinhaDireita(c) ? tabela.celulaNumerica : c.tipo === 'status' ? tabela.celulaSemQuebra : {}),
                         ...estiloLargura(c),
-                        ...estiloFixa(c, false, i % 2 === 1),
+                        ...estiloFixa(c, false),
                       }}
                     >
                       {c.celula ? c.celula(l) : String((l as Record<string, unknown>)[c.id] ?? '')}

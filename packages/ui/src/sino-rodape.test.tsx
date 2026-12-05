@@ -270,10 +270,15 @@ describe('CSS e pacote', () => {
   });
   it('rodapé em Azul noite (#1E3350), claroNaFaixa (#C9CED5), links brancos, foco escuro e contraste WCAG >= 4,5:1', () => {
     const rod = css.match(/\.mx-rodape \{[^}]*\}/)![0];
+    expect(rod).toMatch(/position: sticky;/);
+    expect(rod).toMatch(/bottom: 0;/);
+    expect(rod).toMatch(/z-index: 35;/);
     expect(rod).toMatch(/width: 100%;/);
     expect(rod).toMatch(/box-sizing: border-box;/);
     expect(rod).toMatch(/background: var\(--mx-cor-azul-noite\);/);
     expect(rod).toMatch(/color: var\(--mx-cor-claro-na-faixa\);/);
+    expect(rod).toMatch(/border-top: 1px solid var\(--mx-rodape-borda\);/);
+    expect(rod).toMatch(/box-shadow: var\(--mx-sombra-rodape-legal\);/);
     expect(rod).toMatch(/padding-bottom: max\(12px, env\(safe-area-inset-bottom\)\);/);
     const link = css.match(/\.mx-rodape-link \{[^}]*\}/)![0];
     expect(link).toMatch(/color: var\(--mx-cor-branco\);/);
@@ -289,6 +294,17 @@ describe('CSS e pacote', () => {
     expect(contraste(claroHex, cores.azulNoite)).toBeGreaterThanOrEqual(8);
     expect(contraste(cores.branco, cores.azulNoite)).toBeGreaterThanOrEqual(12.7);
     expect(contraste(misturar(cores.branco, cores.azulNoite, 0.9), cores.azulNoite)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('Tabela Padrão Modelo 1 no botoes.css (T-0174): cabeçalho Azul Noite branco, zebra e hover com filete Sol', () => {
+    const th = css.match(/\.mx-tabela thead th \{[^}]*\}/)![0];
+    expect(th).toMatch(/background: var\(--mx-cor-azul-noite\);/);
+    expect(th).toMatch(/color: var\(--mx-cor-branco\);/);
+    expect(th).toMatch(/font-size: 11px;/);
+    expect(th).toMatch(/letter-spacing: \.05em;/);
+    expect(th).toMatch(/border-bottom: 0;/);
+    expect(css).toContain('.mx-tabela thead th button, .mx-tabela thead th a {\n  color: var(--mx-cor-branco);\n}');
+    expect(css).toContain('.mx-tabela tbody tr:hover {\n  background: var(--mx-cor-linha-hover);\n}');
+    expect(css).toContain('.mx-tabela tbody tr:hover td:first-child {\n  box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);\n}');
   });
   it('sem cor literal nas regras novas', () => {
     expect(css.slice(css.indexOf('.mx-sino-caixa'))).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);

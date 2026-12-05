@@ -78,4 +78,8 @@
   --mx-vidro-linha: rgba(22,32,42,0.08);
   --mx-vidro-sombra: 0 8px 24px rgba(22,32,42,0.14);
   --mx-vidro-hover: rgba(30,51,80,0.06);
+  --mx-altura-rodape-legal: 44px;
+  --mx-rodape-borda: rgba(255,255,255,0.1);
+  --mx-sombra-rodape-legal: 0 -4px 14px rgba(22,32,42,0.14);
+  --mx-cor-linha-hover: rgba(30,51,80,0.05);
 }
