@@ -43,10 +43,11 @@ dcf() { dc --profile ferramentas "$@"; }
 psqlc() { dcf run --rm --no-deps -T psql psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=terse -At -F '|' "$@"; }
 
 IDENT='^[a-z_][a-z0-9_]{0,62}$'
-BANCO="$(valor_env .env MACUXIERP_BANCO)"
+BANCO="$(valor_env banco.env MACUXIERP_BANCO)"
+[ -n "$BANCO" ] || BANCO="$(valor_env .env MACUXIERP_BANCO)"
 BANCO="${BANCO:-macuxierp}"
 MANUT="${MACUXIERP_BANCO_MANUTENCAO:-postgres}"
-[[ "$BANCO" =~ $IDENT ]] || erro 2 "MACUXIERP_BANCO inválido no .env (só minúsculas, dígitos e _)"
+[[ "$BANCO" =~ $IDENT ]] || erro 2 "MACUXIERP_BANCO inválido em banco.env/.env (só minúsculas, dígitos e _)"
 [[ "$MANUT" =~ $IDENT ]] || erro 2 "MACUXIERP_BANCO_MANUTENCAO inválido"
 
 # ---------- 1. conexão TLS e privilégios do admin ----------

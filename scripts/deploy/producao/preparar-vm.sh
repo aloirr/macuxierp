@@ -135,6 +135,70 @@ elif [ "$mudou" = 1 ]; then
   systemctl restart macuxierp-alerta.timer || echo "::warning::restart do macuxierp-alerta.timer falhou"
 fi
 
+# ---------- 6-B. controlador local macuxi-dbctl (ADR 0028, RN-BD-02..04) ----------
+DBCTL_ETC=/etc/macuxi
+DBCTL_OPT=/opt/macuxi-dbctl
+DBCTL_LOG=/var/log/macuxi-dbctl
+install -d -m 750 -o "$USUARIO" -g "$USUARIO" "$DBCTL_ETC" "$DBCTL_ETC/erp" "$DBCTL_LOG"
+install -d -m 755 -o root -g root "$DBCTL_OPT"
+if [ ! -s "$DBCTL_ETC/dbctl-master.key" ]; then
+  umask 077
+  openssl rand -hex 32 > "$DBCTL_ETC/dbctl-master.key"
+  chown "$USUARIO:$USUARIO" "$DBCTL_ETC/dbctl-master.key"
+  chmod 600 "$DBCTL_ETC/dbctl-master.key"
+  log "dbctl: chave mestra gerada em $DBCTL_ETC/dbctl-master.key (0600)"
+fi
+dbctl_mudou=0
+for arq in dbctl-servidor.mjs dbctl-cripto.mjs dbctl-validar.mjs dbctl-materializar.sh; do
+  if [ -f "$ORIGEM/$arq" ]; then
+    if ! cmp -s "$ORIGEM/$arq" "$DBCTL_OPT/$arq" 2>/dev/null; then
+      install -m 755 -o root -g root "$ORIGEM/$arq" "$DBCTL_OPT/$arq"
+      dbctl_mudou=1
+    fi
+  fi
+done
+gravar_unidade /etc/systemd/system/macuxi-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh do Macuxi ERP (ADR 0028). Não edite à mão.
+[Unit]
+Description=Macuxi ERP: controlador local de banco gerenciado (Unix socket sem TCP)
+After=docker.service network.target
+ConditionPathExists=$DBCTL_OPT/dbctl-servidor.mjs
+
+[Service]
+Type=simple
+User=$USUARIO
+Group=docker
+RuntimeDirectory=macuxi-dbctl
+RuntimeDirectoryMode=0750
+Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-dbctl/erp.sock
+Environment=MACUXI_DBCTL_CONFIG_DIR=$DBCTL_ETC
+Environment=MACUXIERP_DIR=$PASTA
+Environment=MACUXI_DBCTL_SCRIPTS_DIR=$ORIGEM
+Environment=MACUXI_DBCTL_AUDIT=$DBCTL_LOG/auditoria.jsonl
+Environment=MACUXI_DBCTL_LOCK=$TRAVA
+Environment=MACUXI_DBCTL_TMP=/run/macuxi-dbctl/tmp
+ExecStart=/usr/bin/env node $DBCTL_OPT/dbctl-servidor.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=$DBCTL_ETC $PASTA $TRAVA $DBCTL_LOG /run/macuxi-dbctl
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target" && dbctl_mudou=1
+if [ "$dbctl_mudou" = 1 ]; then
+  systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou (dbctl)"
+fi
+if ! systemctl is-enabled --quiet macuxi-dbctl.service || ! systemctl is-active --quiet macuxi-dbctl.service; then
+  systemctl enable --now macuxi-dbctl.service >/dev/null 2>&1 \
+    && log "macuxi-dbctl.service ligado (/run/macuxi-dbctl/erp.sock)" \
+    || echo "::warning::não consegui ligar o macuxi-dbctl.service (systemctl status macuxi-dbctl.service)"
+elif [ "$dbctl_mudou" = 1 ]; then
+  systemctl restart macuxi-dbctl.service || echo "::warning::restart do macuxi-dbctl.service falhou"
+fi
+
 log "pronto: $PASTA (dono $USUARIO), trava $TRAVA, compose $(docker compose version --short)"
 
 # ---------- 7. roteiro do banco (nada é executado aqui; sem senha em argv ou log) ----------

@@ -50,3 +50,4 @@ export * from './portal-api-rest';
 export * from './openapi-v1';
 export * from './planos';
 export * from './totp';
+export * from './banco-dados';

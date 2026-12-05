@@ -25,6 +25,8 @@ const Ambiente = z.object({
   MACUXIERP_SEGREDO_BFF: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
   /** Senha do papel `macuxierp_config` (T-0090, ADR 0012 §7-A): 64 hex; quando presente liga pool próprio e TOTP obrigatório. */
   MACUXIERP_SENHA_CONFIG: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
+  /** Caminho do socket Unix do controlador local `macuxi-dbctl` (ADR 0028); vazio = indisponível. */
+  MACUXIERP_DBCTL_SOCKET: z.preprocess(vazioAusente, z.string().min(1).max(255).optional()),
 });
 
 /**
@@ -104,6 +106,8 @@ export interface ConfigApi {
   chaveTotp: Buffer | null;
   /** `MACUXIERP_PLANOS=1` (T-0054, ADR 0022 §7): bandeira de planos e travas de licença; padrão `false`. */
   planosAtivos: boolean;
+  /** Caminho do Unix socket do controlador `macuxi-dbctl` (ADR 0028); ausente = controlador indisponível. */
+  dbctlSocket?: string | null;
   /** E-mail transacional (T-0076, `MACUXI_EMAIL_TRANSPORTE` e `MACUXI_SMTP_*`); ver `lerConfigEmail` e `email/porta.ts`. */
   email: ConfigEmail;
   /** Avisos da partida (hoje só do e-mail): citam só nomes de variáveis, nunca valores; o `main.ts` os emite no log. */
@@ -146,6 +150,7 @@ export function lerConfigApi(env: NodeJS.ProcessEnv): ConfigApi {
     senhaConfig,
     chaveTotp,
     planosAtivos: planosLigados(env),
+    dbctlSocket: e.MACUXIERP_DBCTL_SOCKET ?? null,
     email: email.email,
     avisos: email.avisos,
   };

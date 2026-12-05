@@ -85,6 +85,10 @@ services:
     env_file:
       - *segredos-env
       - {path: email.env, required: true}
+    volumes:
+      - ./certs:/certs:ro
+      # ADR 0028 (RN-BD-02/03): socket Unix fechado do controlador local (zero root, zero docker.sock; SÓ na api)
+      - /run/macuxi-dbctl/erp.sock:/run/macuxi-dbctl/erp.sock
     environment:
       <<: *ambiente-app
       PGUSER: macuxierp_app
@@ -98,6 +102,8 @@ services:
       MACUXIERP_CHAVE_TOTP: ${MACUXIERP_CHAVE_TOTP:-}
       # T-0054 (ADR 0022 §7): bandeira de planos e travas de licença (padrão desligado)
       MACUXIERP_PLANOS: ${MACUXIERP_PLANOS:-0}
+      # ADR 0028: socket Unix do controlador local macuxi-dbctl (SÓ na api)
+      MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-dbctl/erp.sock}
       MACUXIERP_HOST: 0.0.0.0
       MACUXIERP_PORTA: '8100'
       MACUXIERP_COOKIE_SEGURO: '1'

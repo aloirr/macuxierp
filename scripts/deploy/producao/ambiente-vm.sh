@@ -99,7 +99,7 @@ interruptor_se_faltar() { # nome padrão
 }
 interruptor_se_faltar MACUXIERP_COMPLETAR_PRAZO_MEDIO ligado
 
-# ---------- 3. configuração de produção do FDV (só leitura em $FDV) ----------
+# ---------- 3. banco (cofre do Superadmin prevalece sobre /opt/macuxi; ADR 0028, RN-BD-12) + S3 do FDV ----------
 copiar_do_fdv() { # arquivo "NOME1|NOME2" "obrigatórios separados por espaço"
   local arq="$1" nomes="$2" obrig="$3" origem="$FDV/$1" destino="$PASTA/$1" n
   [ -f "$origem" ] || erro "$origem ausente (configuração de produção do FDV nesta VM): nada foi publicado"
@@ -112,28 +112,41 @@ copiar_do_fdv() { # arquivo "NOME1|NOME2" "obrigatórios separados por espaço"
   mv -f "$destino.tmp" "$destino"
   log "$arq copiado de $origem"
 }
-copiar_do_fdv banco.env 'MACUXI_PG_HOST|MACUXI_PG_PORTA' 'MACUXI_PG_HOST'
-porta="$(valor_env "$PASTA/banco.env" MACUXI_PG_PORTA)"
-[ -z "$porta" ] || [[ "$porta" =~ ^[0-9]{1,5}$ ]] || erro "$FDV/banco.env com MACUXI_PG_PORTA fora do formato (só dígitos)"
-copiar_do_fdv admin.env 'MACUXI_PG_ADMIN_USUARIO|MACUXI_PG_ADMIN_SENHA' 'MACUXI_PG_ADMIN_USUARIO MACUXI_PG_ADMIN_SENHA'
-[[ "$(valor_env "$PASTA/admin.env" MACUXI_PG_ADMIN_USUARIO)" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] \
-  || erro "$FDV/admin.env com MACUXI_PG_ADMIN_USUARIO fora do formato (identificador do PostgreSQL)"
+
+DBCTL_DIR="${MACUXI_DBCTL_DIR:-/etc/macuxi}"
+DBCTL_ENC="$DBCTL_DIR/erp/banco-gerenciado.env.enc"
+install -d -m 755 -o "$USUARIO" -g "$USUARIO" "$PASTA/certs"
+
+if [ -s "$DBCTL_ENC" ]; then
+  MATERIALIZAR="${MACUXI_DBCTL_MATERIALIZAR:-/opt/macuxi-dbctl/dbctl-materializar.sh}"
+  [ -x "$MATERIALIZAR" ] || MATERIALIZAR="$ORIGEM/dbctl-materializar.sh"
+  [ -f "$MATERIALIZAR" ] || erro "dbctl-materializar.sh ausente com $DBCTL_ENC presente: nada foi publicado"
+  MACUXIERP_DIR="$PASTA" MACUXI_DBCTL_DIR="$DBCTL_DIR" bash "$MATERIALIZAR" "$USUARIO"
+  log "banco gerenciado pelo Superadmin ($DBCTL_ENC): banco.env, admin.env e CA do FDV ignorados"
+else
+  copiar_do_fdv banco.env 'MACUXI_PG_HOST|MACUXI_PG_PORTA' 'MACUXI_PG_HOST'
+  porta="$(valor_env "$PASTA/banco.env" MACUXI_PG_PORTA)"
+  [ -z "$porta" ] || [[ "$porta" =~ ^[0-9]{1,5}$ ]] || erro "$FDV/banco.env com MACUXI_PG_PORTA fora do formato (só dígitos)"
+  copiar_do_fdv admin.env 'MACUXI_PG_ADMIN_USUARIO|MACUXI_PG_ADMIN_SENHA' 'MACUXI_PG_ADMIN_USUARIO MACUXI_PG_ADMIN_SENHA'
+  [[ "$(valor_env "$PASTA/admin.env" MACUXI_PG_ADMIN_USUARIO)" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] \
+    || erro "$FDV/admin.env com MACUXI_PG_ADMIN_USUARIO fora do formato (identificador do PostgreSQL)"
+
+  # CA do DBaaS: pública (644), opcional como no FDV; sem ela o implantar.sh usa TLS sem conferir o certificado
+  if [ -s "$FDV/certs/dbaas-ca.pem" ]; then
+    if ! cmp -s "$FDV/certs/dbaas-ca.pem" "$PASTA/certs/dbaas-ca.pem"; then
+      install -m 644 -o "$USUARIO" -g "$USUARIO" "$FDV/certs/dbaas-ca.pem" "$PASTA/certs/dbaas-ca.pem"
+      log "CA do DBaaS copiada de $FDV/certs/dbaas-ca.pem (TLS verify-full)"
+    else
+      chown "$USUARIO:$USUARIO" "$PASTA/certs/dbaas-ca.pem"; chmod 644 "$PASTA/certs/dbaas-ca.pem"
+    fi
+  else
+    rm -f "$PASTA/certs/dbaas-ca.pem"
+    echo "::warning::$FDV/certs/dbaas-ca.pem ausente: TLS com o DBaaS sem conferir o certificado"
+  fi
+fi
+
 # S3: o código do ERP ainda não lê (env.modelo); o arquivo do FDV é exigido, as variáveis não
 copiar_do_fdv segredos.env 'MACUXI_S3_CHAVE_ID|MACUXI_S3_SEGREDO' ''
-
-# CA do DBaaS: pública (644), opcional como no FDV; sem ela o implantar.sh usa TLS sem conferir o certificado
-install -d -m 755 -o "$USUARIO" -g "$USUARIO" "$PASTA/certs"
-if [ -s "$FDV/certs/dbaas-ca.pem" ]; then
-  if ! cmp -s "$FDV/certs/dbaas-ca.pem" "$PASTA/certs/dbaas-ca.pem"; then
-    install -m 644 -o "$USUARIO" -g "$USUARIO" "$FDV/certs/dbaas-ca.pem" "$PASTA/certs/dbaas-ca.pem"
-    log "CA do DBaaS copiada de $FDV/certs/dbaas-ca.pem (TLS verify-full)"
-  else
-    chown "$USUARIO:$USUARIO" "$PASTA/certs/dbaas-ca.pem"; chmod 644 "$PASTA/certs/dbaas-ca.pem"
-  fi
-else
-  rm -f "$PASTA/certs/dbaas-ca.pem"
-  echo "::warning::$FDV/certs/dbaas-ca.pem ausente: TLS com o DBaaS sem conferir o certificado"
-fi
 
 # ---------- 4. demais *.env (imagens.env...): dono o usuário de deploy, 600 ----------
 for f in "$PASTA"/.env "$PASTA"/*.env; do

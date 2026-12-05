@@ -124,4 +124,44 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
     assert.equal(compose.split('\n').filter((l) => l.trim().startsWith('MACUXIERP_COMPLETAR_PRAZO_MEDIO:')).length, 1);
     assert.match(readFileSync(join(dirname(SCRIPT), 'env.modelo'), 'utf8'), /^MACUXIERP_COMPLETAR_PRAZO_MEDIO=ligado$/m);
   });
+
+  it('ADR 0028 (RN-BD-12): banco-gerenciado.env.enc prevalece sobre /opt/macuxi do FDV e preserva segredos.env (S3)', async () => {
+    const { AAD_ERP, cifrarConfigBanco, garantirChaveMestraDbctl } = await import('./producao/dbctl-cripto.mjs');
+    const dbctlDir = join(pasta, 'etc-macuxi');
+    const chavePath = join(dbctlDir, 'dbctl-master.key');
+    const encPath = join(dbctlDir, 'erp', 'banco-gerenciado.env.enc');
+    const chave = garantirChaveMestraDbctl(chavePath);
+    mkdirSync(join(dbctlDir, 'erp'), { recursive: true });
+    const enc = cifrarConfigBanco(
+      {
+        host: 'banco-erp-proprio.exemplo.invalid',
+        porta: 5439,
+        banco: 'macuxierp_proprio',
+        admin_usuario: 'admin_erp_proprio',
+        admin_senha: 'senha-erp-proprio-nao-vazar',
+        ca_pem: '',
+      },
+      chave,
+      AAD_ERP,
+    );
+    writeFileSync(encPath, enc, { mode: 0o600 });
+
+    const r = spawnSync('bash', [SCRIPT, userInfo().username], {
+      env: { PATH: process.env.PATH, MACUXIERP_DIR: erp, MACUXI_FDV_DIR: fdv, MACUXI_DBCTL_DIR: dbctlDir },
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+    const saida = `${r.stdout}\n${r.stderr}`;
+    assert.equal(r.status, 0, saida);
+    assert.match(saida, /banco gerenciado pelo Superadmin/);
+    assert.ok(!saida.includes('senha-erp-proprio-nao-vazar'), 'senha admin apareceu no log');
+    const bancoEnv = readFileSync(join(erp, 'banco.env'), 'utf8');
+    assert.equal(valor(bancoEnv, 'MACUXI_PG_HOST'), 'banco-erp-proprio.exemplo.invalid');
+    assert.equal(valor(bancoEnv, 'MACUXI_PG_PORTA'), '5439');
+    assert.equal(valor(bancoEnv, 'MACUXIERP_BANCO'), 'macuxierp_proprio');
+    const adminEnv = readFileSync(join(erp, 'admin.env'), 'utf8');
+    assert.equal(valor(adminEnv, 'MACUXI_PG_ADMIN_USUARIO'), 'admin_erp_proprio');
+    assert.equal(statSync(join(erp, 'banco.env')).mode & 0o777, 0o600);
+    assert.equal(statSync(join(erp, 'admin.env')).mode & 0o777, 0o600);
+  });
 });
