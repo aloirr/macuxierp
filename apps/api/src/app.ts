@@ -205,7 +205,6 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
                 'body.segredo',
                 'body.otpauth',
                 'body.recuperacao',
-                'codigo',
                 'segredo',
                 'otpauth',
                 'recuperacao',

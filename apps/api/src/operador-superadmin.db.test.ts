@@ -44,8 +44,8 @@ describe('superadmin.mjs: cópias presas às fontes (o contêiner não tem node_
   it('44 B: o alfabeto é o da senha temporária do SDK (48 símbolos)', () => expect(ALFABETO_API).toBe(ALFABETO_SENHA_TEMPORARIA));
   it('RD-1329: o filtro das sessões abertas é uma constante só, usada na contagem e na revogação', () => {
     expect(FONTE_SA.split('revogada_em IS NULL AND deleted_at IS NULL')).toHaveLength(2);
-    expect(FONTE_SA.match(/FROM plataforma\.sessao_superadmin WHERE \$\{SESSOES_ABERTAS\};/g)).toHaveLength(2);
-    expect(FONTE_SA.match(/UPDATE plataforma\.sessao_superadmin SET revogada_em = now\(\) WHERE \$\{SESSOES_ABERTAS\};/g)).toHaveLength(2);
+    expect(FONTE_SA.match(/FROM plataforma\.sessao_superadmin WHERE \$\{SESSOES_ABERTAS\};/g)).toHaveLength(3);
+    expect(FONTE_SA.match(/UPDATE plataforma\.sessao_superadmin SET revogada_em = now\(\) WHERE \$\{SESSOES_ABERTAS\};/g)).toHaveLength(3);
   });
 });
 
@@ -227,8 +227,8 @@ describe.skipIf(!PG_DISPONIVEL)('superadmin.mjs (operador.sh criar-superadmin e 
     expect(r.estado).toBe('estado: alterado');
     expect(await linhas()).toMatchObject([{ falhas_login: 0, bloqueado_ate: null, ativo: true }]);
     const ultima = (await auditoria()).at(-1)!;
-    expect(ultima).toMatchObject({ acao: 'plataforma.superadmin.destravar', antes: { falhas: 5, travado: true } });
-    expect(ultima.depois).toEqual({ falhas: 0, travado: false, operador: 'alexandre', motivo: 'operador.sh' });
+    expect(ultima).toMatchObject({ acao: 'plataforma.superadmin.destravar', antes: { falhas: 5, totp_falhas: 0, travado: true } });
+    expect(ultima.depois).toEqual({ falhas: 0, totp_falhas: 0, travado: false, operador: 'alexandre', motivo: 'operador.sh' });
     const total = (await auditoria()).length;
     expect(sa('destravar', { confirmar: true }).estado).toBe('estado: sem-mudanca');
     expect(await auditoria()).toHaveLength(total);

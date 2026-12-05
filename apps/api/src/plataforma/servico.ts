@@ -18,7 +18,6 @@ import {
   codificarBase32,
   conferirCodigoTotp,
   ContextoEmpresasPlataforma,
-  decidirProximoPassoPlataforma,
   decifrarCampo,
   ErroApi,
   erros,
@@ -32,7 +31,6 @@ import {
   sha256Hex,
   type LinhaEquipeBanco,
   PerfilPlataforma,
-  type ProximoPassoPlataforma,
   type SegundoFatorResposta,
   type TotpAtivarResposta,
   type TotpCadastroResposta,
@@ -100,8 +98,6 @@ export interface LoginPlataforma {
   superadmin_id: string;
   /** `LoginResposta.desbloqueou` do SDK (RN-CORE-15). */
   desbloqueou?: true;
-  /** T-0090 (ADR 0012 §7-A): próximo passo obrigatório (`trocar_senha` | `cadastrar_totp` | `segundo_fator`). */
-  proximo_passo?: ProximoPassoPlataforma;
 }
 
 interface LinhaLogin {
@@ -165,9 +161,7 @@ export class ServicoPlataforma {
     });
     if (r === null) return this.custoIgual.recusarSemConta(senha, this.travaConta, chaveEmail(email), falha, limite);
     if ('recusa' in r) return this.custoIgual.recusarConta(senha, r, falha, limite);
-    const lida = await this.sessaoDoToken(r.token).catch(() => null);
-    const proximo_passo = lida ? decidirProximoPassoPlataforma(lida) : undefined;
-    return proximo_passo ? { ...r, proximo_passo } : r;
+    return r;
   }
 
   /** Pedido de senha temporária (T-0076), pela `superadmin_emitir_temporaria`. Ordem e regras: auth/esqueci.ts. */
@@ -213,9 +207,7 @@ export class ServicoPlataforma {
         throw erroEntrarPeloBko(e) ?? e;
       });
     if (!r) throw erros.naoAutenticado();
-    const lida = await this.sessaoDoToken(token).catch(() => null);
-    const proximo_passo = lida ? decidirProximoPassoPlataforma(lida) : undefined;
-    return { token, expira_em: new Date(r.expira_em), superadmin_id: r.superadmin_id, ...(proximo_passo ? { proximo_passo } : {}) };
+    return { token, expira_em: new Date(r.expira_em), superadmin_id: r.superadmin_id };
   }
 
   /** `acesso_config` do `GET /v1/auth/eu` (45 A): só um boolean, pela `superadmin_acesso_pelo_bko` (0076; nunca o e-mail). */

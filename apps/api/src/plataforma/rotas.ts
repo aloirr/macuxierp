@@ -168,7 +168,6 @@ export function responderLoginPlataforma(reply: FastifyReply, r: LoginPlataforma
       expira_em: r.expira_em.toISOString(),
       ...extra,
       ...(r.desbloqueou ? { desbloqueou: true } : {}),
-      ...(r.proximo_passo ? { proximo_passo: r.proximo_passo } : {}),
     });
 }
 
