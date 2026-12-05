@@ -25,9 +25,11 @@ describe('T-0174: Tabela Padrão Modelo 1 e rodapé fixo no apps/web', () => {
     expect(globals).toContain('.tabela-fdv th:nth-child(5), .tabela-fdv td:nth-child(5) { width: 1%; white-space: nowrap; }');
   });
 
-  it('.rodape-pagina fica posicionado acima do rodapé legal fixo (.mx-rodape) sem sobreposição', () => {
+  it('.rodape-pagina fica posicionado acima do rodapé legal fixo (.mx-rodape) sem sobreposição e diálogos ficam acima de ambos', () => {
     expect(globals).toContain('.rodape-pagina { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25;');
     expect(globals).toContain('box-shadow: var(--mx-sombra-rodape);');
+    expect(globals).toContain('.dialogo-fundo { position: fixed; inset: 0; display: grid; place-items: center; z-index: 60; }');
+    expect(globals).toContain('[data-fundo-dialogo] { z-index: 60; }');
   });
 
   it('globals.css e integracoes-rest.css mantêm zero cor literal fora de tokens (exceto data URI SVG)', () => {

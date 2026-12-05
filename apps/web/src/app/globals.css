@@ -164,7 +164,8 @@ tbody tr:hover > td:first-child, tbody tr:hover > th:first-child { box-shadow: i
   [data-lista="/core/usuarios"] td:nth-child(2) { box-sizing: border-box; width: clamp(3rem, calc(100vw - 17rem), 10rem); min-width: clamp(3rem, calc(100vw - 17rem), 10rem); overflow-wrap: anywhere !important; white-space: normal; }
 }
 /* O diálogo e o menu "Ações ▾" nascem dentro da célula de ações (sticky, com contexto de empilhamento próprio): a célula que os contém sobe acima das demais, senão as células fixas das linhas seguintes ficam por cima (da cortina e dos itens do menu, que não recebem o clique). */
-.tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo), .tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 20; }
+.tabela-rolavel.com-acoes td:last-child:has([role="menu"]) { z-index: 40; }
+.tabela-rolavel.com-acoes td:last-child:has(.dialogo-fundo) { z-index: 60; }
 /* A coluna de ações tem o cabeçalho "Ações" só para o leitor de tela (RD-2451): o botão da linha já diz o que é. Um formato em toda tabela com ações. */
 .cabeca-acoes-so-leitor th:last-child { font-size: 0 !important; color: transparent !important; } /* T-0165: o estilo em linha da TabelaDensa vencia o font-size: o cabeçalho "Ações" fica só para o leitor de tela */
 /* Logs (portal e integração): o cabeçalho "Ações" aparece, à direita como na Carteira; no celular a coluna sobe para a 2ª (corrigirEmSegundo). */
@@ -234,7 +235,7 @@ fieldset.grupo-campos { min-width: 0; /* o fieldset não cresce com a tabela: el
 .grupo-campos input[type="checkbox"] { width: auto; }
 
 /* Diálogo simples do shell (confirmação e baixa de título) e telas do faturamento (T-0021): só tokens. */
-.dialogo-fundo { position: fixed; inset: 0; display: grid; place-items: center; z-index: 10; }
+.dialogo-fundo { position: fixed; inset: 0; display: grid; place-items: center; z-index: 60; }
 .dialogo-cortina { position: absolute; inset: 0; background: var(--mx-cor-veu); }
 .dialogo { position: relative; font-size: var(--mx-tamanho-base); background: var(--mx-cor-branco); padding: 24px; width: min(480px, 92vw); display: grid; gap: 12px; border-radius: 6px; }
 .dialogo h2 { margin: 0; font-size: var(--mx-tamanho-titulo-dialogo); }
@@ -464,7 +465,7 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .carga-numero { color: var(--mx-cor-texto-secundario); text-align: right; }
 .carga-nome { font-weight: var(--mx-peso-rotulo-pequeno); overflow-wrap: anywhere; }
 .carga-situacao { min-width: 0; overflow-wrap: anywhere; }
-[data-fundo-dialogo] { z-index: 10; }
+[data-fundo-dialogo] { z-index: 60; }
 .escolher-arquivo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .escolher-botao { position: relative; cursor: pointer; }
 /* O input de arquivo fica por cima do botão, invisível: o clique cai nele (antes `.so-leitor`, nome que já era o do texto só para leitor). */
