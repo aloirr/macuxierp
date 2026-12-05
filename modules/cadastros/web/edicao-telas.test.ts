@@ -195,4 +195,21 @@ describe('telas de edição do cadastros (T-0088)', () => {
     expect(avisosEnderecoTela({ ...novoCliente, end_latitude: '-3.1', end_longitude: '' }).end_longitude).toMatch(/juntas/);
     expect(validarCliente({ ...novoCliente, end_latitude: '195', end_longitude: '-60.1' }, 'criar', 'faturista')).toEqual({});
   });
+  it('T-0177: Tipo de empresa (Porte) aparece só para PJ, fecha 12 colunas com IE e Indicador IE (NF-e), persiste na criação/edição e zera em PF', () => {
+    const campos = camposDoCliente('gerente', 'editar');
+    const ie = campos.find((c) => c.nome === 'ie')!;
+    const porte = campos.find((c) => c.nome === 'porte')!;
+    const ind = campos.find((c) => c.nome === 'ind_ie_dest')!;
+    expect(porte.rotulo).toBe('Tipo de empresa (Porte)');
+    expect(porte.mostrarSe!({ tipo_pessoa: 'PJ' })).toBe(true);
+    expect(porte.mostrarSe!({ tipo_pessoa: 'PF' })).toBe(false);
+    expect(ie.colunasSe!({ tipo_pessoa: 'PJ' }) + porte.colunas! + ind.colunasSe!({ tipo_pessoa: 'PJ' })).toBe(12);
+    expect(ie.colunasSe!({ tipo_pessoa: 'PF' }) + ind.colunasSe!({ tipo_pessoa: 'PF' })).toBe(12);
+    expect(corpoCriarCliente({ ...novoCliente, porte: 'EPP' }, 'gerente')?.porte).toBe('EPP');
+    expect(corpoCriarCliente({ ...novoCliente, tipo_pessoa: 'PF', documento: '529.982.247-25', porte: 'EPP' }, 'gerente')?.porte).toBeNull();
+    const comPorte: ClienteResumo = { ...cliente, porte: 'ME' };
+    expect(valoresDoCliente(comPorte).porte).toBe('ME');
+    expect(corpoAlterarCliente({ ...valoresDoCliente(comPorte), porte: 'DEMAIS' }, comPorte, 'gerente')).toEqual({ porte: 'DEMAIS' });
+    expect(corpoAlterarCliente({ ...valoresDoCliente(comPorte), porte: '' }, comPorte, 'gerente')).toEqual({ porte: null });
+  });
 });

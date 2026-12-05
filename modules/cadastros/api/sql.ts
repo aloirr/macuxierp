@@ -210,7 +210,7 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
 
 const mapaCliente: Mapa<Cliente, ClienteDados> = {
   tabela: 'cadastros.cliente',
-  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'razao_social', 'nome_fantasia', 'email_nfe', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias'],
+  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'porte', 'razao_social', 'nome_fantasia', 'email_nfe', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias'],
   expressoes: [N('limite_credito_centavos')],
   busca: ['razao_social', 'nome_fantasia', 'documento'],
   filtros: { filial: true, vendedor: true },
