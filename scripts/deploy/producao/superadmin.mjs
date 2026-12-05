@@ -143,7 +143,8 @@ BEGIN
     RAISE EXCEPTION 'hash da senha fora do formato argon2id' USING ERRCODE = 'P0001';
   END IF;
 
-  SELECT id, ativo, perfil, falhas_login, bloqueado_ate, deve_trocar_senha INTO s
+  SELECT id, ativo, perfil, falhas_login, bloqueado_ate, deve_trocar_senha,
+         totp_segredo_cifrado, totp_ativado_em, totp_falhas INTO s
   FROM plataforma.superadmin WHERE email = v_email AND deleted_at IS NULL; -- sem FOR UPDATE: a simulação é READ ONLY
 
   IF v_acao = 'criar' THEN
