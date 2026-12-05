@@ -27,6 +27,18 @@
       "observacao": "Conferir com a API do IBGE quando a VM ou uma sessão com acesso puder baixar (pendência em docs/banco/tabelas-oficiais.md)."
     },
     {
+      "carga": "bairro",
+      "tabela": "bairro",
+      "versao": "2026-12-05",
+      "arquivo": "bairro/2026-12-05.csv",
+      "chave": ["codigo"],
+      "fonte": "IBGE, API de Agregados v3 (agregado 9923, localidades N102 — malha oficial de bairros do Censo), baixada em 2026-12-05; 17.473 bairros oficiais em 895 municípios (municípios sem malha de bairros no IBGE usam digitação livre no cadastro)",
+      "url": "https://servicodados.ibge.gov.br/api/v3/agregados/9923/localidades/N102",
+      "data_referencia": "2026-12-05",
+      "sha256": "a3fdbc3c7cf63322bfabb272f425a0da278e4887ed08fd21d4116f5f0874321c",
+      "registros": 17473
+    },
+    {
       "carga": "ncm",
       "tabela": "ncm",
       "versao": "2026-09-20",

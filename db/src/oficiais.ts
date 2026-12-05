@@ -14,6 +14,7 @@ export const PASTA_OFICIAIS = fileURLToPath(new URL('../tabelas-fiscais/', impor
 const TABELAS_OFICIAIS = [
   'uf',
   'municipio',
+  'bairro',
   'ncm',
   'cest',
   'cest_ncm',
