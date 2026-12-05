@@ -97,12 +97,20 @@ export const ACOES_PLATAFORMA = [
   'plataforma.api.webhook.testar',
   'plataforma.api.webhook.dlq_reprocessar',
   'plataforma.api.lote.confirmar_inativacao',
+  // Frente D (ADR 0028, RN-BD-01): gestão do Banco de Dados no Superadmin (exclusivo Master)
+  'plataforma.banco.status',
+  'plataforma.banco.testar',
+  'plataforma.banco.preparar',
+  'plataforma.banco.copiar',
+  'plataforma.banco.operacao',
+  'plataforma.banco.ativar',
+  'plataforma.banco.reverter',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
 /**
  * O par (assunto, verbo) da matriz de cada ação (ADR 0012 §1-C §2; RN-CORE-55), o mesmo da `permissao_da_funcao()` da
- * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5). Ação nova sem linha aqui não
+ * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028). Ação nova sem linha aqui não
  * compila. Trocar e-mail e enviar senha temporária são `editar` no assunto do alvo. A ação de rota que serve a leitura e a
  * escrita (ex.: `plataforma.cadastros.carga`) tem o par da escrita; o `GET` dela pede só o `ver` (`parDaRotaPlataforma`).
  */
@@ -157,6 +165,13 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.api.webhook.testar': { assunto: 'integracao', verbo: 'editar' },
   'plataforma.api.webhook.dlq_reprocessar': { assunto: 'integracao', verbo: 'editar' },
   'plataforma.api.lote.confirmar_inativacao': { assunto: 'integracao', verbo: 'editar' },
+  'plataforma.banco.status': null,
+  'plataforma.banco.testar': null,
+  'plataforma.banco.preparar': null,
+  'plataforma.banco.copiar': null,
+  'plataforma.banco.operacao': null,
+  'plataforma.banco.ativar': null,
+  'plataforma.banco.reverter': null,
 });
 
 /**

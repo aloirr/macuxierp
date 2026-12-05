@@ -82,6 +82,8 @@ import { CorpoTrocaSenha, corpoTrocarSenha } from '../auth/troca-senha';
 import { entradaDaChamada, responder } from '../execucao-rota';
 import { lerMultipart } from '../multipart';
 import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, type LimitesEnvioTemporaria } from './contas';
+import { pluginBancoDadosPlataforma } from './banco-dados';
+import type { ClienteDbctl } from './dbctl-cliente';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
 import { listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
@@ -119,6 +121,8 @@ export interface DependenciasPlataformaApi {
   planosAtivos?: boolean;
   /** T-0165: limites do envio da senha temporária (RN-CORE-57). Padrão: um par por processo. */
   limitesEnvioTemporaria?: LimitesEnvioTemporaria;
+  /** ADR 0028 (Frente D): cliente do controlador local `macuxi-dbctl` via Unix socket; ausente = indisponível. */
+  dbctl?: ClienteDbctl;
 }
 
 interface Contexto {
@@ -399,8 +403,14 @@ export function montarPlataforma(
   );
 
   const vistas = new Set<string>();
-  // A gestão da equipe (T-0140-B) é da apps/api, como a lista: o superadmin não é dado de módulo (ADR 0012 §1).
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma()]) {
+  // A gestão da equipe (T-0140-B) e o Banco de Dados (ADR 0028) são da apps/api: fora de módulo de tenant.
+  const pluginBancoDados = pluginBancoDadosPlataforma({
+    banco: d.banco,
+    ...(d.dbctl ? { dbctl: d.dbctl } : {}),
+    chaveTotp: d.chaveTotp ?? null,
+    confirmacaoSenha: c.confirmacao,
+  });
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);

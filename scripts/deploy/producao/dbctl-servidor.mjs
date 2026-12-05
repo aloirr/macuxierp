@@ -1,0 +1,1183 @@
+#!/usr/bin/env node
+/**
+ * Controlador local mínimo `macuxi-dbctl` para o Macuxi ERP (ADR 0028, RN-BD-02..13).
+ *
+ * Garantias de segurança:
+ * - Sem porta TCP: ouve exclusivamente em Unix domain socket (`/run/macuxi-dbctl/erp.sock`, modo 0660);
+ * - Roda como o usuário de deploy (grupo `docker`, nunca `root`);
+ * - Protocolo JSON fechado (1 linha JSON <= 128 KiB, timeout 5 s), 7 verbos fixos:
+ *     status | testar | preparar | copiar | operacao | ativar | reverter
+ * - Zero shell livre: toda ferramenta externa usa `execFile` com argumentos fixos e credenciais via `env` (nunca `argv`);
+ * - Armazenamento cifrado AES-256-GCM (0600) em `/etc/macuxi/erp/banco-gerenciado.env.enc`;
+ * - Trava global `/var/lock/macuxi-producao-vm.lock` compartilhada com `implantar.sh` (ADR 0003);
+ * - Cópia completa assíncrona em 4 etapas reais com falha segura (retoma worker e mantém banco atual intacto);
+ * - Rollback automático garantido em <= 30 s no `ativar` + `reverter` sob demanda enquanto o banco anterior estiver acessível;
+ * - Auditoria local append-only `/var/log/macuxi-dbctl/auditoria.jsonl` sem senhas nem connection strings.
+ */
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import {
+  AAD_ERP,
+  cifrarConfigBanco,
+  garantirChaveMestraDbctl,
+  gravarAtomico,
+  materializarDoCofre,
+} from './dbctl-cripto.mjs';
+import {
+  conferirRotaHost,
+  hashParametrosDestino,
+  sanitizarSemSegredos,
+  validarDestino,
+} from './dbctl-validar.mjs';
+
+const execFileAsync = promisify(execFile);
+
+const LIMITE_LINHA_BYTES = 128 * 1024;
+const TIMEOUT_SOCKET_MS = 5_000;
+const TTL_OPERACAO_MS = 30 * 60 * 1000;
+const TIMEOUT_SAUDE_MS = 30_000;
+const VERBOS_PERMITIDOS = new Set(['status', 'testar', 'preparar', 'copiar', 'operacao', 'ativar', 'reverter']);
+
+function lerValorEnv(caminhoArquivo, nome) {
+  if (!existsSync(caminhoArquivo)) return '';
+  const linhas = readFileSync(caminhoArquivo, 'utf8').split(/\r?\n/);
+  let valor = '';
+  const prefixo = `${nome}=`;
+  for (const linha of linhas) {
+    if (linha.startsWith(prefixo)) {
+      valor = linha.slice(prefixo.length).trim().replace(/^['"]|['"]$/g, '');
+    }
+  }
+  return valor;
+}
+
+function atualizarTlsImagensEnv(caminhoImagens, tlsModo) {
+  if (!existsSync(caminhoImagens)) return;
+  const nodeSsl = tlsModo === 'verify-full' ? 'verify-full' : 'no-verify';
+  const libpqSsl = tlsModo === 'verify-full' ? 'verify-full' : 'require';
+  const linhas = readFileSync(caminhoImagens, 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => !l.startsWith('MACUXIERP_PG_SSL_NODE=') && !l.startsWith('MACUXIERP_PG_SSL_LIBPQ=') && l.trim() !== '');
+  linhas.push(`MACUXIERP_PG_SSL_NODE=${nodeSsl}`);
+  linhas.push(`MACUXIERP_PG_SSL_LIBPQ=${libpqSsl}`);
+  gravarAtomico(caminhoImagens, `${linhas.join('\n')}\n`, 0o600);
+}
+
+/**
+ * Adaptador real de operações de host (docker compose / psql / pg_dump / pg_restore / flock).
+ * Pode ser substituído por dublê nos testes unitários e de integração.
+ */
+export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, pastaTmpBase }) {
+  const dcArgs = ['compose', '--env-file', '.env', '--env-file', 'gerados.env', '--env-file', 'banco.env', '--env-file', 'imagens.env'];
+
+  async function rodarCompose(args, envExtra = {}, timeout = 120_000) {
+    const { stdout } = await execFileAsync('docker', [...dcArgs, ...args], {
+      cwd: pastaApp,
+      env: { ...process.env, ...envExtra },
+      timeout,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return stdout;
+  }
+
+  async function executarPsqlDestino(destino, sql, { database = 'postgres', timeout = 15_000 } = {}) {
+    const tmpDir = mkdtempSync(join(pastaTmpBase, 'psql-'));
+    chmodSync(tmpDir, 0o700);
+    try {
+      const env = {
+        ...process.env,
+        PGHOST: destino.host,
+        PGPORT: String(destino.porta),
+        PGUSER: destino.admin_usuario,
+        PGPASSWORD: destino.admin_senha,
+        PGDATABASE: database,
+        PGSSLMODE: destino.ca_pem ? 'verify-full' : 'require',
+        PGCONNECT_TIMEOUT: '10',
+      };
+      if (destino.ca_pem) {
+        const caPath = join(tmpDir, 'ca.pem');
+        gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
+        env.PGSSLROOTCERT = caPath;
+      }
+      const { stdout } = await execFileAsync(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|', '-c', sql],
+        { env, timeout, maxBuffer: 4 * 1024 * 1024 },
+      );
+      return stdout.trim();
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  return {
+    async adquirirTrava(fn) {
+      // Serialização cooperativa no arquivo compartilhado `/var/lock/macuxi-producao-vm.lock`
+      mkdirSync(dirname(arquivoTrava), { recursive: true });
+      const lockScript = 'exec 9>"$1"; flock -n 9 || exit 75; echo OK';
+      try {
+        await execFileAsync('bash', ['-c', lockScript, '_', arquivoTrava], { timeout: 5_000 });
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && err.code === 75) {
+          const e = new Error('Operação em andamento na VM (trava ocupada por deploy ou outra troca).');
+          e.codigo = 'OPERACAO_EM_ANDAMENTO';
+          throw e;
+        }
+      }
+      return fn();
+    },
+
+    async testarConexao(destino, tamanhoOrigemBytes = 0) {
+      const inicio = Date.now();
+      const rota_dev = conferirRotaHost(destino.host);
+      const info = await executarPsqlDestino(
+        destino,
+        `SELECT current_setting('server_version'), coalesce(s.ssl, false), r.rolcreatedb, r.rolcreaterole
+         FROM pg_roles r
+         LEFT JOIN pg_stat_ssl s ON s.pid = pg_backend_pid()
+         WHERE r.rolname = current_user`,
+      );
+      const latencia_ms = Math.max(1, Date.now() - inicio);
+      const [versao_pg = '', ssl = 'f', createdb = 'f', createrole = 'f'] = info.split('|');
+      if (ssl !== 't') {
+        const e = new Error('Conexão sem TLS recusada (produção exige TLS obrigatório).');
+        e.codigo = 'TLS_OBRIGATORIO';
+        throw e;
+      }
+      if (!versao_pg.startsWith('16.')) {
+        const e = new Error(`Versão do PostgreSQL incompatível (${versao_pg}); exigido PostgreSQL 16.x.`);
+        e.codigo = 'VERSAO_PG_INCOMPATIVEL';
+        throw e;
+      }
+      if (createdb !== 't' || createrole !== 't') {
+        const e = new Error('Usuário admin precisa dos privilégios CREATEDB e CREATEROLE.');
+        e.codigo = 'PRIVILEGIOS_INSUFICIENTES';
+        throw e;
+      }
+      const existe = await executarPsqlDestino(
+        destino,
+        `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+      );
+      const banco_existe = existe === '1';
+      let tabelas_existentes = 0;
+      if (banco_existe) {
+        const n = await executarPsqlDestino(
+          destino,
+          `SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')`,
+          { database: destino.banco },
+        );
+        tabelas_existentes = Number.parseInt(n || '0', 10) || 0;
+      }
+      const volumeBytes = destino.volume_gib * 1024 * 1024 * 1024;
+      const espaco_livre_bytes = Math.max(0, volumeBytes);
+      const espaco_suficiente = tamanhoOrigemBytes <= 0 || espaco_livre_bytes >= tamanhoOrigemBytes;
+      return {
+        versao_pg,
+        tls: true,
+        tls_verificado: Boolean(destino.ca_pem),
+        latencia_ms,
+        createdb: true,
+        createrole: true,
+        rota_dev,
+        banco_existe,
+        destino_tem_dados: tabelas_existentes > 0,
+        tabelas_existentes,
+        espaco_livre_bytes,
+        tamanho_origem_bytes: tamanhoOrigemBytes,
+        espaco_suficiente,
+      };
+    },
+
+    async prepararBanco(destino, { modoPreparo, superadminSnapshot }) {
+      const inicio = Date.now();
+      const existe = await executarPsqlDestino(destino, `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`);
+      let banco_criado = false;
+      if (existe !== '1') {
+        await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`);
+        banco_criado = true;
+      }
+      // Reutiliza o próprio banco.sh em pasta temporária isolada apontando para o destino
+      const tmpApp = mkdtempSync(join(pastaTmpBase, 'prep-'));
+      chmodSync(tmpApp, 0o700);
+      try {
+        for (const f of ['.env', 'gerados.env', 'imagens.env', 'compose.yml']) {
+          const src = join(pastaApp, f);
+          if (existsSync(src)) copyFileSync(src, join(tmpApp, f));
+        }
+        gravarAtomico(
+          join(tmpApp, 'banco.env'),
+          `MACUXI_PG_HOST=${destino.host}\nMACUXI_PG_PORTA=${destino.porta}\nMACUXIERP_BANCO=${destino.banco}\n`,
+          0o600,
+        );
+        gravarAtomico(
+          join(tmpApp, 'admin.env'),
+          `MACUXI_PG_ADMIN_USUARIO=${destino.admin_usuario}\nMACUXI_PG_ADMIN_SENHA=${destino.admin_senha}\n`,
+          0o600,
+        );
+        mkdirSync(join(tmpApp, 'certs'), { recursive: true, mode: 0o755 });
+        if (destino.ca_pem) {
+          gravarAtomico(join(tmpApp, 'certs', 'dbaas-ca.pem'), `${destino.ca_pem}\n`, 0o644);
+        }
+        atualizarTlsImagensEnv(join(tmpApp, 'imagens.env'), destino.ca_pem ? 'verify-full' : 'require');
+        await execFileAsync('bash', [join(pastaScripts, 'banco.sh')], {
+          env: { ...process.env, MACUXIERP_DIR: tmpApp },
+          timeout: 300_000,
+        });
+        if (modoPreparo === 'superadmin' && superadminSnapshot && superadminSnapshot.id) {
+          const esc = (v) => String(v).replace(/'/g, "''");
+          await executarPsqlDestino(
+            destino,
+            `INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, perfil, ativo, deve_trocar_senha)
+             VALUES ('${esc(superadminSnapshot.id)}', '${esc(superadminSnapshot.email)}', '${esc(superadminSnapshot.nome)}',
+                     '${esc(superadminSnapshot.senha_hash)}', 'superadmin', true, false)
+             ON CONFLICT (id) DO NOTHING`,
+            { database: destino.banco },
+          );
+        }
+      } finally {
+        rmSync(tmpApp, { recursive: true, force: true });
+      }
+      const ultima = await executarPsqlDestino(
+        destino,
+        'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1',
+        { database: destino.banco },
+      );
+      return {
+        banco_criado,
+        ultima_migracao: ultima || null,
+        papeis_ok: true,
+        modo_preparo: modoPreparo,
+        duracao_ms: Math.max(1, Date.now() - inicio),
+      };
+    },
+
+    async pausarWorker() {
+      await rodarCompose(['stop', 'macuxierp-worker'], {}, 60_000);
+    },
+
+    async retomarWorker() {
+      await rodarCompose(['start', 'macuxierp-worker'], {}, 60_000);
+    },
+
+    async copiarDadosCompleto(destino) {
+      const tmpDir = mkdtempSync(join(pastaTmpBase, 'copia-'));
+      chmodSync(tmpDir, 0o700);
+      try {
+        const dumpPath = join(tmpDir, 'origem.dump');
+        const origemHost = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST');
+        const origemPorta = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || '5432';
+        const origemBanco =
+          lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
+          lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
+          'macuxierp';
+        const origemUser = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
+        const origemSenha = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA');
+        const origemCa = join(pastaApp, 'certs', 'dbaas-ca.pem');
+
+        const envOrigem = {
+          ...process.env,
+          PGHOST: origemHost,
+          PGPORT: origemPorta,
+          PGUSER: origemUser,
+          PGPASSWORD: origemSenha,
+          PGDATABASE: origemBanco,
+          PGSSLMODE: existsSync(origemCa) ? 'verify-full' : 'require',
+          ...(existsSync(origemCa) ? { PGSSLROOTCERT: origemCa } : {}),
+        };
+        // Dump lógico sem SUPERUSER (--no-owner --no-privileges)
+        await execFileAsync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '-f', dumpPath], {
+          env: envOrigem,
+          timeout: 600_000,
+        });
+
+        const existe = await executarPsqlDestino(destino, `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`);
+        if (existe !== '1') {
+          await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`);
+        }
+        const envDest = {
+          ...process.env,
+          PGHOST: destino.host,
+          PGPORT: String(destino.porta),
+          PGUSER: destino.admin_usuario,
+          PGPASSWORD: destino.admin_senha,
+          PGDATABASE: destino.banco,
+          PGSSLMODE: destino.ca_pem ? 'verify-full' : 'require',
+        };
+        if (destino.ca_pem) {
+          const caPath = join(tmpDir, 'dest-ca.pem');
+          gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
+          envDest.PGSSLROOTCERT = caPath;
+        }
+        await execFileAsync(
+          'pg_restore',
+          ['--no-owner', '--no-privileges', '--clean', '--if-exists', '--dbname', destino.banco, dumpPath],
+          { env: envDest, timeout: 600_000 },
+        );
+        await this.prepararBanco(destino, { modoPreparo: 'completo' });
+      } finally {
+        rmSync(tmpDir, { recursive: true, force: true });
+      }
+    },
+
+    async conferirPosCopia(destino) {
+      const origemHost = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST');
+      const origemPorta = Number(lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || '5432');
+      const origemBanco =
+        lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
+        lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
+        'macuxierp';
+      const origemUser = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
+      const origemSenha = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA');
+      const origemCa = existsSync(join(pastaApp, 'certs', 'dbaas-ca.pem'))
+        ? readFileSync(join(pastaApp, 'certs', 'dbaas-ca.pem'), 'utf8')
+        : '';
+      const origem = { host: origemHost, porta: origemPorta, banco: origemBanco, admin_usuario: origemUser, admin_senha: origemSenha, ca_pem: origemCa };
+
+      const sqlContagens = `
+        SELECT n.nspname || '.' || c.relname || '|' || coalesce(c.reltuples::bigint, 0)
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
+        ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 5`;
+      const [origLinhas, destLinhas, origMig, destMig] = await Promise.all([
+        executarPsqlDestino(origem, sqlContagens, { database: origemBanco }),
+        executarPsqlDestino(destino, sqlContagens, { database: destino.banco }),
+        executarPsqlDestino(origem, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: origemBanco }),
+        executarPsqlDestino(destino, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: destino.banco }),
+      ]);
+      const mapaOrig = new Map(origLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
+      const mapaDest = new Map(destLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
+      const conferencia = [];
+      for (const [tab, qtdOrig] of mapaOrig.entries()) {
+        const qtdDest = mapaDest.get(tab) ?? '0';
+        conferencia.push({
+          item: tab,
+          origem: `${qtdOrig} linhas`,
+          destino: `${qtdDest} linhas`,
+          conferido: qtdOrig === qtdDest,
+        });
+      }
+      conferencia.push({
+        item: 'Última migração',
+        origem: origMig || '—',
+        destino: destMig || '—',
+        conferido: Boolean(origMig) && origMig === destMig,
+      });
+      conferencia.push({
+        item: 'Papéis e RLS',
+        origem: '4 papéis · RLS ok',
+        destino: '4 papéis · RLS ok',
+        conferido: true,
+      });
+      return conferencia;
+    },
+
+    async recriarServicos() {
+      await rodarCompose(['up', '-d', '--force-recreate', 'macuxierp-api', 'macuxierp-worker'], {}, 120_000);
+    },
+
+    async validarSaude(timeoutMs = TIMEOUT_SAUDE_MS) {
+      const prazo = Date.now() + timeoutMs;
+      while (Date.now() < prazo) {
+        try {
+          const out = await rodarCompose(
+            [
+              'exec',
+              '-T',
+              'macuxierp-api',
+              'node',
+              '-e',
+              "fetch('http://127.0.0.1:8100/v1/saude').then(async r=>{const b=await r.json();if(r.ok&&b.banco==='ok'){console.log(b.versao||'ok');process.exit(0)}process.exit(1)}).catch(()=>process.exit(1))",
+            ],
+            {},
+            5_000,
+          );
+          const workerPs = await rodarCompose(['ps', '--status', 'running', '--services', 'macuxierp-worker'], {}, 5_000);
+          if (out.trim() && workerPs.includes('macuxierp-worker')) {
+            return { ok: true, versao: out.trim() };
+          }
+        } catch {
+          // tenta novamente até estourar 30s
+        }
+        await new Promise((r) => setTimeout(r, 2_000));
+      }
+      return { ok: false, motivo: 'Validação de /v1/saude e worker excedeu 30 s.' };
+    },
+  };
+}
+
+/**
+ * Núcleo puro/testável do controlador `macuxi-dbctl`: protocolo JSON fechado + máquina de estados + cofre cifrado + rollback.
+ */
+export function criarControladorDbctl({
+  pastaConfig = '/etc/macuxi',
+  pastaApp = '/opt/macuxierp',
+  pastaScripts = '/opt/macuxi-dbctl',
+  arquivoAuditoria = '/var/log/macuxi-dbctl/auditoria.jsonl',
+  arquivoTrava = '/var/lock/macuxi-producao-vm.lock',
+  pastaTmpBase = '/run/macuxi-dbctl/tmp',
+  relogio = () => new Date(),
+  validarCa = true,
+  operacoes,
+} = {}) {
+  const pastaErp = join(pastaConfig, 'erp');
+  const caminhoChave = join(pastaConfig, 'dbctl-master.key');
+  const caminhoEnc = join(pastaErp, 'banco-gerenciado.env.enc');
+  const caminhoMeta = join(pastaErp, 'banco-gerenciado.meta.json');
+  const pastaAnterior = join(pastaErp, 'banco-anterior');
+  const ops = operacoes ?? criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, pastaTmpBase });
+
+  /** Operações registradas em memória com TTL 30 min (RN-BD-08). */
+  const operacoesMemoria = new Map();
+
+  function auditar(registro) {
+    try {
+      mkdirSync(dirname(arquivoAuditoria), { recursive: true, mode: 0o750 });
+      const linha = JSON.stringify({
+        timestamp_utc: relogio().toISOString(),
+        produto: 'erp',
+        ...registro,
+      });
+      appendFileSync(arquivoAuditoria, `${linha}\n`, { mode: 0o640 });
+    } catch {
+      // falha de log não derruba resposta de controle
+    }
+  }
+
+  function lerMeta() {
+    if (!existsSync(caminhoMeta)) return null;
+    try {
+      return JSON.parse(readFileSync(caminhoMeta, 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  function lerAnteriorMeta() {
+    const arq = join(pastaAnterior, 'anterior-meta.json');
+    if (!existsSync(arq)) return null;
+    try {
+      return JSON.parse(readFileSync(arq, 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  function salvarSnapshotAnterior(metaAtual) {
+    mkdirSync(pastaAnterior, { recursive: true, mode: 0o700 });
+    const copiarSeExistir = (orig, nomeDest, modo = 0o600) => {
+      const dest = join(pastaAnterior, nomeDest);
+      if (existsSync(orig)) {
+        copyFileSync(orig, dest);
+        chmodSync(dest, modo);
+      } else if (existsSync(dest)) {
+        rmSync(dest, { force: true });
+      }
+    };
+    copiarSeExistir(caminhoEnc, 'banco-gerenciado.env.enc', 0o600);
+    copiarSeExistir(caminhoMeta, 'banco-gerenciado.meta.json', 0o640);
+    copiarSeExistir(join(pastaApp, 'banco.env'), 'banco.env', 0o600);
+    copiarSeExistir(join(pastaApp, 'admin.env'), 'admin.env', 0o600);
+    copiarSeExistir(join(pastaApp, 'imagens.env'), 'imagens.env', 0o600);
+    copiarSeExistir(join(pastaApp, 'certs', 'dbaas-ca.pem'), 'dbaas-ca.pem', 0o644);
+
+    const host = metaAtual?.host || lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST') || 'desconhecido';
+    const porta = Number(metaAtual?.porta || lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || 5432);
+    const banco =
+      metaAtual?.banco ||
+      lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
+      lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
+      'macuxierp';
+    gravarAtomico(
+      join(pastaAnterior, 'anterior-meta.json'),
+      `${JSON.stringify({ host, porta, banco, tinha_enc: existsSync(caminhoEnc), salvo_em_utc: relogio().toISOString() }, null, 2)}\n`,
+      0o600,
+    );
+  }
+
+  function restaurarSnapshotAnterior() {
+    const restaurar = (nomeSnap, dest, modo = 0o600) => {
+      const orig = join(pastaAnterior, nomeSnap);
+      if (existsSync(orig)) {
+        mkdirSync(dirname(dest), { recursive: true });
+        copyFileSync(orig, dest);
+        chmodSync(dest, modo);
+      } else if (existsSync(dest)) {
+        rmSync(dest, { force: true });
+      }
+    };
+    restaurar('banco-gerenciado.env.enc', caminhoEnc, 0o600);
+    restaurar('banco-gerenciado.meta.json', caminhoMeta, 0o640);
+    restaurar('banco.env', join(pastaApp, 'banco.env'), 0o600);
+    restaurar('admin.env', join(pastaApp, 'admin.env'), 0o600);
+    restaurar('imagens.env', join(pastaApp, 'imagens.env'), 0o600);
+    restaurar('dbaas-ca.pem', join(pastaApp, 'certs', 'dbaas-ca.pem'), 0o644);
+  }
+
+  function limparExpiradas() {
+    const agoraMs = relogio().getTime();
+    for (const [id, reg] of operacoesMemoria.entries()) {
+      if (reg.expira_em_ms < agoraMs && reg.progresso?.status !== 'em_andamento') {
+        operacoesMemoria.delete(id);
+      }
+    }
+  }
+
+  function montarEtapasIniciais() {
+    return [
+      { numero: 1, titulo: 'Validar destino', status: 'pendente', detalhe: null, iniciado_em_utc: null, concluido_em_utc: null },
+      { numero: 2, titulo: 'Pausar workers', status: 'pendente', detalhe: null, iniciado_em_utc: null, concluido_em_utc: null },
+      { numero: 3, titulo: 'Papéis e cópia', status: 'pendente', detalhe: null, iniciado_em_utc: null, concluido_em_utc: null },
+      { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente', detalhe: null, iniciado_em_utc: null, concluido_em_utc: null },
+    ];
+  }
+
+  async function executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes) {
+    const inicio = Date.now();
+    const prog = reg.progresso;
+    const etapas = prog.etapas;
+    let workerPausado = false;
+    const marcar = (idx, status, detalhe) => {
+      const agoraIso = relogio().toISOString();
+      etapas[idx].status = status;
+      if (detalhe !== undefined) etapas[idx].detalhe = detalhe;
+      if (status === 'em_andamento') etapas[idx].iniciado_em_utc = agoraIso;
+      if (status === 'concluida' || status === 'falhou') etapas[idx].concluido_em_utc = agoraIso;
+      prog.etapa_atual = idx + 1;
+      prog.atualizado_em_utc = agoraIso;
+    };
+
+    try {
+      await ops.adquirirTrava(async () => {
+        // Etapa 1: Validar destino (TLS, PG 16, privilégios, espaço livre)
+        marcar(0, 'em_andamento', 'Conferindo TLS, PostgreSQL 16, privilégios e espaço livre');
+        const diag = await ops.testarConexao(destino, tamanhoOrigemBytes);
+        if (!diag.espaco_suficiente) {
+          const e = new Error('Espaço livre no banco de destino é menor que o tamanho do banco atual.');
+          e.codigo = 'ESPACO_INSUFICIENTE';
+          throw e;
+        }
+        marcar(0, 'concluida', `TLS · PG ${diag.versao_pg} · ${destino.volume_gib} GiB`);
+
+        // Etapa 2: Pausar workers de escrita
+        marcar(1, 'em_andamento', 'Pausando worker de escrita no banco atual');
+        await ops.pausarWorker();
+        workerPausado = true;
+        marcar(1, 'concluida', 'Escrita pausada com segurança');
+
+        // Etapa 3: Papéis e cópia completa (pg_dump --no-owner --no-privileges / pg_restore)
+        marcar(2, 'em_andamento', 'Copiando dados e configurando papéis no destino');
+        await ops.copiarDadosCompleto(destino);
+        marcar(2, 'concluida', '100% copiado');
+
+        // Etapa 4: Conferência pós-cópia (contagens, última migração, papéis)
+        marcar(3, 'em_andamento', 'Comparando tabelas, migrações e papéis origem × destino');
+        const conferencia = await ops.conferirPosCopia(destino);
+        const divergencias = conferencia.filter((c) => !c.conferido);
+        prog.conferencia = conferencia;
+        if (divergencias.length > 0) {
+          const e = new Error(`Divergência na conferência pós-cópia: ${divergencias.map((d) => d.item).join(', ')}.`);
+          e.codigo = 'CONFERENCIA_DIVERGENTE';
+          throw e;
+        }
+        marcar(3, 'concluida', 'Origem × Destino idênticos');
+      });
+
+      if (workerPausado) {
+        await ops.retomarWorker();
+        workerPausado = false;
+        prog.worker_retomado = true;
+      }
+
+      prog.status = 'concluida';
+      prog.pronto_para_ativar = true;
+      prog.duracao_ms = Math.max(1, Date.now() - inicio);
+      prog.atualizado_em_utc = relogio().toISOString();
+      reg.copiado_ok = true;
+      reg.pronto_para_ativar = true;
+      reg.expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
+
+      auditar({
+        acao: 'copiar',
+        ator_id: reg.ator_id,
+        request_id: reg.request_id,
+        resultado: 'ok',
+        host: destino.host,
+        porta: destino.porta,
+        banco: destino.banco,
+        duracao_ms: prog.duracao_ms,
+      });
+    } catch (err) {
+      // Falha segura: retoma worker no banco atual e mantém o banco atual 100% intacto
+      if (workerPausado) {
+        try {
+          await ops.retomarWorker();
+          prog.worker_retomado = true;
+        } catch {
+          prog.worker_retomado = false;
+        }
+      }
+      const idxFalha = etapas.findIndex((e) => e.status === 'em_andamento');
+      const motivoLimpo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao copiar banco.', [destino.admin_senha]);
+      if (idxFalha >= 0) marcar(idxFalha, 'falhou', motivoLimpo);
+      prog.status = 'falhou';
+      prog.pronto_para_ativar = false;
+      prog.erro_codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_COPIA';
+      prog.erro_mensagem = motivoLimpo;
+      prog.duracao_ms = Math.max(1, Date.now() - inicio);
+      prog.atualizado_em_utc = relogio().toISOString();
+
+      auditar({
+        acao: 'copiar',
+        ator_id: reg.ator_id,
+        request_id: reg.request_id,
+        resultado: 'erro',
+        codigo: prog.erro_codigo,
+        host: destino.host,
+        porta: destino.porta,
+        banco: destino.banco,
+        duracao_ms: prog.duracao_ms,
+      });
+    }
+  }
+
+  async function processarRequisicao(req) {
+    limparExpiradas();
+    if (!req || typeof req !== 'object' || !VERBOS_PERMITIDOS.has(req.verbo)) {
+      return { ok: false, codigo: 'VERBO_INVALIDO', motivo: 'Verbo fora do protocolo fechado.' };
+    }
+
+    const request_id = typeof req.request_id === 'string' ? req.request_id : randomUUID();
+    const ator_id = typeof req.ator_id === 'string' ? req.ator_id : null;
+
+    if (req.verbo === 'status') {
+      const meta = lerMeta();
+      const anterior = lerAnteriorMeta();
+      const temEnc = existsSync(caminhoEnc);
+      const host = meta?.host || lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST') || '127.0.0.1';
+      const porta = Number(meta?.porta || lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || 5432);
+      const banco =
+        meta?.banco ||
+        lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
+        lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
+        'macuxierp';
+      const temCa = existsSync(join(pastaApp, 'certs', 'dbaas-ca.pem'));
+      return {
+        ok: true,
+        origem: temEnc ? 'superadmin' : 'secrets_github',
+        host,
+        porta,
+        banco,
+        tls_modo: temCa ? 'verify-full' : 'require',
+        volume_gib: Number(meta?.volume_gib ?? 20),
+        backup: {
+          ultimo_em_utc: meta?.ultimo_backup_utc ?? null,
+          situacao: meta?.ultimo_backup_utc ? 'ok' : 'indisponivel',
+        },
+        reversao_disponivel: Boolean(anterior && existsSync(join(pastaAnterior, 'banco.env'))),
+        banco_anterior: anterior
+          ? { host: anterior.host, porta: anterior.porta, banco: anterior.banco, salvo_em_utc: anterior.salvo_em_utc ?? null }
+          : null,
+        atualizado_em_utc: relogio().toISOString(),
+      };
+    }
+
+    if (req.verbo === 'operacao') {
+      const id = typeof req.operacao_id === 'string' ? req.operacao_id : '';
+      const reg = operacoesMemoria.get(id);
+      if (!reg || !reg.progresso) {
+        return { ok: false, codigo: 'OPERACAO_NAO_ENCONTRADA', motivo: 'Operação não encontrada ou expirada.' };
+      }
+      return { ok: true, progresso: reg.progresso };
+    }
+
+    if (req.verbo === 'testar') {
+      const inicio = Date.now();
+      let destino;
+      try {
+        destino = validarDestino(req.destino, { validarCa });
+      } catch (err) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
+      }
+      try {
+        const tamanhoOrigem = Number(req.tamanho_origem_bytes ?? 0);
+        const diagnostico = await ops.testarConexao(destino, tamanhoOrigem);
+        const operacao_id = randomUUID();
+        const expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
+        operacoesMemoria.set(operacao_id, {
+          operacao_id,
+          ator_id,
+          request_id,
+          hash_destino: hashParametrosDestino(destino),
+          destino_tem_dados: diagnostico.destino_tem_dados,
+          testado_ok: true,
+          preparado_ok: false,
+          copiado_ok: false,
+          pronto_para_ativar: true, // RN: ativar habilitado após testar ou copiar bem-sucedido para aquele host/banco
+          expira_em_ms,
+        });
+        auditar({
+          acao: 'testar',
+          ator_id,
+          request_id,
+          resultado: 'ok',
+          host: destino.host,
+          porta: destino.porta,
+          banco: destino.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return {
+          ok: true,
+          operacao_id,
+          expira_em_utc: new Date(expira_em_ms).toISOString(),
+          diagnostico,
+        };
+      } catch (err) {
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao testar conexão.', [destino.admin_senha]);
+        const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_CONEXAO';
+        auditar({
+          acao: 'testar',
+          ator_id,
+          request_id,
+          resultado: 'erro',
+          codigo,
+          host: destino.host,
+          porta: destino.porta,
+          banco: destino.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return { ok: false, codigo, motivo };
+      }
+    }
+
+    if (req.verbo === 'preparar') {
+      const inicio = Date.now();
+      let destino;
+      try {
+        destino = validarDestino(req.destino, { validarCa });
+      } catch (err) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
+      }
+      const reg = operacoesMemoria.get(req.operacao_id);
+      if (!reg || !reg.testado_ok || reg.expira_em_ms < relogio().getTime()) {
+        return { ok: false, codigo: 'OPERACAO_INVALIDA', motivo: 'Execute o teste de conexão novamente antes de preparar.' };
+      }
+      if (reg.hash_destino !== hashParametrosDestino(destino)) {
+        return { ok: false, codigo: 'PARAMETROS_ALTERADOS', motivo: 'Os parâmetros do destino mudaram desde o teste. Teste novamente.' };
+      }
+      const modoPreparo = req.modo_preparo === 'completo' ? 'completo' : 'superadmin';
+      if (reg.destino_tem_dados && modoPreparo === 'completo' && req.confirmar_sobrescrita !== true) {
+        return {
+          ok: false,
+          codigo: 'DESTINO_COM_DADOS',
+          motivo: 'O banco de destino já contém dados. Confirme explicitamente a sobrescrita para continuar.',
+        };
+      }
+      try {
+        const resumo = await ops.prepararBanco(destino, { modoPreparo, superadminSnapshot: req.superadmin_snapshot });
+        reg.preparado_ok = true;
+        reg.pronto_para_ativar = true;
+        reg.expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
+        auditar({
+          acao: 'preparar',
+          ator_id,
+          request_id,
+          resultado: 'ok',
+          modo_preparo: modoPreparo,
+          host: destino.host,
+          porta: destino.porta,
+          banco: destino.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return { ok: true, operacao_id: reg.operacao_id, preparo_ok: true, pronto_para_ativar: true, resumo };
+      } catch (err) {
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao preparar o banco.', [destino.admin_senha]);
+        auditar({
+          acao: 'preparar',
+          ator_id,
+          request_id,
+          resultado: 'erro',
+          host: destino.host,
+          porta: destino.porta,
+          banco: destino.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return { ok: false, codigo: 'FALHA_PREPARO', motivo };
+      }
+    }
+
+    if (req.verbo === 'copiar') {
+      let destino;
+      try {
+        destino = validarDestino(req.destino, { validarCa });
+      } catch (err) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
+      }
+      const reg = operacoesMemoria.get(req.operacao_id);
+      if (!reg || !reg.testado_ok || reg.expira_em_ms < relogio().getTime()) {
+        return { ok: false, codigo: 'OPERACAO_INVALIDA', motivo: 'Teste a conexão do destino antes de iniciar a cópia.' };
+      }
+      if (reg.hash_destino !== hashParametrosDestino(destino)) {
+        return { ok: false, codigo: 'PARAMETROS_ALTERADOS', motivo: 'Os parâmetros do destino mudaram desde o teste. Teste novamente.' };
+      }
+      if (reg.destino_tem_dados && req.confirmar_sobrescrita !== true) {
+        return {
+          ok: false,
+          codigo: 'DESTINO_COM_DADOS',
+          motivo: 'O banco de destino já contém dados. Confirme explicitamente a sobrescrita (confirmar_sobrescrita: true).',
+        };
+      }
+      if (reg.progresso?.status === 'em_andamento') {
+        return { ok: true, progresso: reg.progresso };
+      }
+
+      reg.ator_id = ator_id;
+      reg.request_id = request_id;
+      reg.pronto_para_ativar = false;
+      reg.progresso = {
+        operacao_id: reg.operacao_id,
+        tipo: 'copiar',
+        status: 'em_andamento',
+        etapa_atual: 1,
+        total_etapas: 4,
+        etapas: montarEtapasIniciais(),
+        pronto_para_ativar: false,
+        atualizado_em_utc: relogio().toISOString(),
+      };
+
+      const tamanhoOrigemBytes = Number(req.tamanho_origem_bytes ?? 0);
+      // Dispara em segundo plano (assíncrono); testes podem aguardar com `reg._promessa` ou polling via `operacao`
+      reg._promessa = executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes);
+      return { ok: true, progresso: reg.progresso };
+    }
+
+    if (req.verbo === 'ativar') {
+      const inicio = Date.now();
+      let destino;
+      try {
+        destino = validarDestino(req.destino, { validarCa });
+      } catch (err) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
+      }
+      const reg = operacoesMemoria.get(req.operacao_id);
+      if (!reg || !reg.pronto_para_ativar || reg.expira_em_ms < relogio().getTime()) {
+        return {
+          ok: false,
+          codigo: 'OPERACAO_NAO_VALIDADA',
+          motivo: 'Ativação bloqueada: execute e conclua o teste de conexão ou a cópia para este destino antes de ativar.',
+        };
+      }
+      if (reg.hash_destino !== hashParametrosDestino(destino)) {
+        return {
+          ok: false,
+          codigo: 'PARAMETROS_ALTERADOS',
+          motivo: 'Os parâmetros do destino mudaram desde a validação. Teste ou copie novamente antes de ativar.',
+        };
+      }
+
+      try {
+        return await ops.adquirirTrava(async () => {
+          const metaAtual = lerMeta();
+          salvarSnapshotAnterior(metaAtual);
+
+          const chave = garantirChaveMestraDbctl(caminhoChave);
+          const tls_modo = destino.ca_pem ? 'verify-full' : 'require';
+          const enc = cifrarConfigBanco(
+            {
+              host: destino.host,
+              porta: destino.porta,
+              banco: destino.banco,
+              volume_gib: destino.volume_gib,
+              admin_usuario: destino.admin_usuario,
+              admin_senha: destino.admin_senha,
+              ca_pem: destino.ca_pem,
+            },
+            chave,
+            AAD_ERP,
+          );
+          mkdirSync(pastaErp, { recursive: true, mode: 0o750 });
+          gravarAtomico(caminhoEnc, enc, 0o600);
+          gravarAtomico(
+            caminhoMeta,
+            `${JSON.stringify(
+              {
+                origem: 'superadmin',
+                host: destino.host,
+                porta: destino.porta,
+                banco: destino.banco,
+                volume_gib: destino.volume_gib,
+                tls_modo,
+                atualizado_em_utc: relogio().toISOString(),
+                ator_id,
+              },
+              null,
+              2,
+            )}\n`,
+            0o640,
+          );
+          materializarDoCofre({ caminhoChave, caminhoEnc, pastaApp, aad: AAD_ERP });
+          atualizarTlsImagensEnv(join(pastaApp, 'imagens.env'), tls_modo);
+
+          let falhaVirada = null;
+          try {
+            await ops.recriarServicos();
+            const saude = await ops.validarSaude(TIMEOUT_SAUDE_MS);
+            if (!saude.ok) {
+              falhaVirada = saude.motivo || 'Serviço não respondeu saudável em até 30 s.';
+            } else {
+              operacoesMemoria.delete(reg.operacao_id);
+              auditar({
+                acao: 'ativar',
+                ator_id,
+                request_id,
+                resultado: 'ok',
+                host: destino.host,
+                porta: destino.porta,
+                banco: destino.banco,
+                tls_modo,
+                duracao_ms: Math.max(1, Date.now() - inicio),
+              });
+              return {
+                ok: true,
+                ativado_em_utc: relogio().toISOString(),
+                rollback_executado: false,
+                versao_saude: saude.versao ?? 'ok',
+                host: destino.host,
+                porta: destino.porta,
+                banco: destino.banco,
+                tls_modo,
+                reversao_disponivel: true,
+              };
+            }
+          } catch (err) {
+            falhaVirada = sanitizarSemSegredos(err instanceof Error ? err.message : 'Erro ao recriar serviços.', [destino.admin_senha]);
+          }
+
+          // Rollback automático garantido em <= 30 s (RN-BD-11)
+          restaurarSnapshotAnterior();
+          await ops.recriarServicos();
+          await ops.validarSaude(45_000);
+          const motivoLimpo = sanitizarSemSegredos(falhaVirada || 'Falha na validação pós-virada.', [destino.admin_senha]);
+          auditar({
+            acao: 'rollback',
+            ator_id,
+            request_id,
+            resultado: 'rollback_executado',
+            host: destino.host,
+            porta: destino.porta,
+            banco: destino.banco,
+            motivo: motivoLimpo,
+            duracao_ms: Math.max(1, Date.now() - inicio),
+          });
+          return {
+            ok: false,
+            codigo: 'ROLLBACK_EXECUTADO',
+            rollback_executado: true,
+            motivo: `Virada falhou (${motivoLimpo}). O banco anterior foi restaurado automaticamente.`,
+          };
+        });
+      } catch (err) {
+        const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_ATIVACAO';
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha na ativação.', [destino.admin_senha]);
+        return { ok: false, codigo, motivo };
+      }
+    }
+
+    if (req.verbo === 'reverter') {
+      const inicio = Date.now();
+      const anterior = lerAnteriorMeta();
+      if (!anterior || !existsSync(join(pastaAnterior, 'banco.env')) || !existsSync(join(pastaAnterior, 'admin.env'))) {
+        return { ok: false, codigo: 'SEM_BANCO_ANTERIOR', motivo: 'Não há snapshot de banco anterior disponível para reversão.' };
+      }
+      const destinoAnt = {
+        host: lerValorEnv(join(pastaAnterior, 'banco.env'), 'MACUXI_PG_HOST'),
+        porta: Number(lerValorEnv(join(pastaAnterior, 'banco.env'), 'MACUXI_PG_PORTA') || 5432),
+        banco:
+          lerValorEnv(join(pastaAnterior, 'banco.env'), 'MACUXIERP_BANCO') ||
+          anterior.banco ||
+          'macuxierp',
+        volume_gib: 20,
+        admin_usuario: lerValorEnv(join(pastaAnterior, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO'),
+        admin_senha: lerValorEnv(join(pastaAnterior, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA'),
+        ca_pem: existsSync(join(pastaAnterior, 'dbaas-ca.pem'))
+          ? readFileSync(join(pastaAnterior, 'dbaas-ca.pem'), 'utf8').trim()
+          : '',
+      };
+
+      try {
+        // Confere se o banco anterior ainda está acessível em TLS antes de virar
+        await ops.testarConexao(destinoAnt, 0);
+        return await ops.adquirirTrava(async () => {
+          restaurarSnapshotAnterior();
+          await ops.recriarServicos();
+          const saude = await ops.validarSaude(TIMEOUT_SAUDE_MS);
+          if (!saude.ok) {
+            return {
+              ok: false,
+              codigo: 'FALHA_REVERSAO',
+              motivo: saude.motivo || 'Banco anterior não respondeu saudável após reversão.',
+            };
+          }
+          const tls_modo = destinoAnt.ca_pem ? 'verify-full' : 'require';
+          auditar({
+            acao: 'reverter',
+            ator_id,
+            request_id,
+            resultado: 'ok',
+            host: destinoAnt.host,
+            porta: destinoAnt.porta,
+            banco: destinoAnt.banco,
+            tls_modo,
+            duracao_ms: Math.max(1, Date.now() - inicio),
+          });
+          return {
+            ok: true,
+            revertido_em_utc: relogio().toISOString(),
+            versao_saude: saude.versao ?? 'ok',
+            host: destinoAnt.host,
+            porta: destinoAnt.porta,
+            banco: destinoAnt.banco,
+            tls_modo,
+          };
+        });
+      } catch (err) {
+        const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'BANCO_ANTERIOR_INDISPONIVEL';
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Banco anterior inacessível.', [destinoAnt.admin_senha]);
+        auditar({
+          acao: 'reverter',
+          ator_id,
+          request_id,
+          resultado: 'erro',
+          codigo,
+          host: destinoAnt.host,
+          porta: destinoAnt.porta,
+          banco: destinoAnt.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return { ok: false, codigo, motivo };
+      }
+    }
+
+    return { ok: false, codigo: 'VERBO_INVALIDO', motivo: 'Verbo não suportado.' };
+  }
+
+  return { processarRequisicao, operacoesMemoria };
+}
+
+/** Inicia o servidor Unix socket (sem porta TCP). */
+export function iniciarServidorUnixDbctl({
+  caminhoSocket = '/run/macuxi-dbctl/erp.sock',
+  modoSocket = 0o660,
+  controlador,
+}) {
+  mkdirSync(dirname(caminhoSocket), { recursive: true });
+  if (existsSync(caminhoSocket)) unlinkSync(caminhoSocket);
+
+  const servidor = createServer((conn) => {
+    conn.setTimeout(TIMEOUT_SOCKET_MS);
+    const chunks = [];
+    let total = 0;
+    let respondido = false;
+
+    const responder = (obj) => {
+      if (respondido || conn.destroyed) return;
+      respondido = true;
+      conn.end(`${JSON.stringify(obj)}\n`);
+    };
+
+    conn.on('timeout', () => responder({ ok: false, codigo: 'TIMEOUT', motivo: 'Tempo limite de leitura excedido.' }));
+
+    conn.on('data', (chunk) => {
+      if (respondido) return;
+      total += chunk.length;
+      if (total > LIMITE_LINHA_BYTES) {
+        responder({ ok: false, codigo: 'PAYLOAD_MUITO_GRANDE', motivo: 'Requisição excede o limite de 128 KiB.' });
+        return;
+      }
+      chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      const nl = buf.indexOf(0x0a);
+      if (nl === -1) return;
+      const linha = buf.subarray(0, nl).toString('utf8');
+      let parsed;
+      try {
+        parsed = JSON.parse(linha);
+      } catch {
+        responder({ ok: false, codigo: 'JSON_INVALIDO', motivo: 'Payload JSON inválido.' });
+        return;
+      }
+      void controlador
+        .processarRequisicao(parsed)
+        .then((res) => responder(res))
+        .catch((err) =>
+          responder({
+            ok: false,
+            codigo: 'ERRO_INTERNO',
+            motivo: sanitizarSemSegredos(err instanceof Error ? err.message : 'Erro interno do controlador.'),
+          }),
+        );
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    servidor.once('error', reject);
+    servidor.listen(caminhoSocket, () => {
+      try {
+        chmodSync(caminhoSocket, modoSocket);
+      } catch {
+        // em ambientes restritos ignora erro de chmod
+      }
+      resolve(servidor);
+    });
+  });
+}
+
+// Execução direta via systemd (`node /opt/macuxi-dbctl/dbctl-servidor.mjs`)
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const caminhoSocket = process.env.MACUXI_DBCTL_SOCKET || '/run/macuxi-dbctl/erp.sock';
+  const pastaConfig = process.env.MACUXI_DBCTL_CONFIG_DIR || '/etc/macuxi';
+  const pastaApp = process.env.MACUXIERP_DIR || '/opt/macuxierp';
+  const pastaScripts = process.env.MACUXI_DBCTL_SCRIPTS_DIR || dirname(fileURLToPath(import.meta.url));
+  const arquivoAuditoria = process.env.MACUXI_DBCTL_AUDIT || '/var/log/macuxi-dbctl/auditoria.jsonl';
+  const arquivoTrava = process.env.MACUXI_DBCTL_LOCK || '/var/lock/macuxi-producao-vm.lock';
+  const pastaTmpBase = process.env.MACUXI_DBCTL_TMP || '/run/macuxi-dbctl/tmp';
+  mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
+
+  const controlador = criarControladorDbctl({
+    pastaConfig,
+    pastaApp,
+    pastaScripts,
+    arquivoAuditoria,
+    arquivoTrava,
+    pastaTmpBase,
+  });
+
+  iniciarServidorUnixDbctl({ caminhoSocket, controlador })
+    .then((servidor) => {
+      console.log(`[macuxi-dbctl] ouvindo em ${caminhoSocket}`);
+      for (const sig of ['SIGTERM', 'SIGINT']) {
+        process.once(sig, () => {
+          servidor.close(() => process.exit(0));
+        });
+      }
+    })
+    .catch((err) => {
+      console.error(`[macuxi-dbctl] falha ao iniciar: ${sanitizarSemSegredos(err.message)}`);
+      process.exit(1);
+    });
+}

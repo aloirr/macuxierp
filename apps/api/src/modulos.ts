@@ -88,6 +88,7 @@ import type { ConfigApi } from './config';
 import { ContasBkoDaApi } from './contas-bko';
 import { criarEnvioEmail, emailDisponivel } from './email/porta';
 import { criarPluginPlataformaApiRest } from './plataforma/api-rest';
+import { criarClienteDbctl } from './plataforma/dbctl-cliente';
 import { dependenciasZeragemProducao } from './plataforma/portas-zeragem';
 
 /** @deprecated use o de @macuxierp/platform-sdk */
@@ -336,7 +337,7 @@ export interface EntradaProducao {
    * `email` (T-0076): sem ele, ou `desligado`, o "Esqueci a senha" segue montado com o 202 neutro, sem gravar nem enviar
    * (a situação diz indisponível).
    */
-  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email' | 'chaveTotp' | 'planosAtivos'>>;
+  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email' | 'chaveTotp' | 'planosAtivos' | 'dbctlSocket'>>;
   /** Pino da API para o log dos módulos (o `main.ts` cria; os testes passam um com destino em memória). */
   log?: LogPedido;
   /**
@@ -421,6 +422,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             chaveTotp: e.config.chaveTotp ?? null,
             // T-0054: bandeira MACUXIERP_PLANOS
             planosAtivos: e.config.planosAtivos,
+            // ADR 0028: controlador local macuxi-dbctl via Unix socket
+            dbctl: criarClienteDbctl(e.config.dbctlSocket),
           },
         } : {}),
   };
