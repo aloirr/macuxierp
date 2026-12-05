@@ -79,9 +79,10 @@ async function salvarEVoltar(pg, rotulo) {
     throw new Error(`"${rotulo}" não voltou à lista; a tela mostra: ${(await avisoNaTela(pg)) || '(nada)'}`);
   }
 }
-/** Abre a regra pelo "Editar" à vista na linha (padrão de cadastro da T-0147; a regra fiscal segue como página, sem janela). */
+/** Abre a regra pelo item "Editar" do menu "Ações ▾" da linha (T-0173; a regra fiscal segue como página, sem janela). */
 async function abrirRegra(pg, texto) {
-  await linhaCom(texto, pg).first().getByRole('button', { name: 'Editar', exact: true }).click();
+  await linhaCom(texto, pg).first().getByRole('button', { name: /^Ações de / }).click();
+  await pg.getByRole('menuitem', { name: 'Editar', exact: true }).click();
   await pg.waitForURL((u) => DETALHE.test(new URL(u).pathname));
   await pg.locator('#campo-aliquota_icms').waitFor();
   await pg.waitForLoadState('networkidle').catch(() => undefined);
