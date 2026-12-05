@@ -13,12 +13,15 @@ DO $$
 BEGIN
   -- Serializa alteração no catálogo global pg_authid quando múltiplos bancos migram em paralelo no mesmo cluster.
   PERFORM pg_advisory_xact_lock(hashtext('macuxierp.0126.macuxierp_config_login'));
+  -- No DBaaS (PostgreSQL 16, admin sem SUPERUSER mas com CREATEROLE), passar NOSUPERUSER/NOBYPASSRLS/NOREPLICATION
+  -- em ALTER ROLE falha com "permission denied to alter role". Os atributos restritivos já foram fixados no CREATE ROLE
+  -- da 0033; aqui alteramos apenas LOGIN quando ainda estiver NOLOGIN.
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname = 'macuxierp_config'
-      AND (NOT rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
+      AND NOT rolcanlogin
   ) THEN
-    ALTER ROLE macuxierp_config LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION;
+    ALTER ROLE macuxierp_config LOGIN;
   END IF;
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO macuxierp_config', current_database());
 END $$;
