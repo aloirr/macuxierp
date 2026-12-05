@@ -45,17 +45,18 @@ export const ROTULO_ACAO_ESCOPO: Readonly<Record<AcaoEscopoRest, string>> = Obje
   webhook: 'Webhook',
 });
 
-const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRest, string>> = Object.freeze({
+type RecursoApiRestAtivo = Exclude<RecursoApiRest, 'enderecos'>;
+
+const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRestAtivo, string>> = Object.freeze({
   filiais: 'Filiais',
   vendedores: 'Vendedores',
   catalogo: 'Catálogo',
   'formas-pagamento': 'Formas de pagamento',
   'prazos-pagamento': 'Prazos de pagamento',
-  produtos: 'Produtos e unidades',
+  produtos: 'Produtos',
   precos: 'Tabelas de preço',
   estoque: 'Estoque por filial',
   clientes: 'Clientes',
-  enderecos: 'Endereços',
   pedidos: 'Pedidos',
   'pre-cadastros': 'Pré-cadastros',
   titulos: 'Títulos',
@@ -63,8 +64,8 @@ const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRest, string>> = Object.fre
 });
 
 export interface ItemMatrizRecurso {
-  readonly recurso: RecursoApiRest;
-  readonly rota: `/v1/${RecursoApiRest}`;
+  readonly recurso: RecursoApiRestAtivo;
+  readonly rota: `/v1/${RecursoApiRestAtivo}`;
   readonly nome: string;
   readonly grupo: 'cadastros' | 'operacionais';
   readonly podeLer: boolean;
@@ -74,7 +75,7 @@ export interface ItemMatrizRecurso {
   readonly imutavelFiscal: boolean;
 }
 
-function montarItemMatriz(recurso: RecursoApiRest): ItemMatrizRecurso {
+function montarItemMatriz(recurso: RecursoApiRestAtivo): ItemMatrizRecurso {
   const meta = METADADOS_RECURSOS_REST[recurso];
   return Object.freeze({
     recurso,
@@ -89,9 +90,11 @@ function montarItemMatriz(recurso: RecursoApiRest): ItemMatrizRecurso {
   });
 }
 
-/** 10 recursos de Cadastros (Grupo A, ADR 0027 §2). */
+/** 9 recursos de Cadastros (Grupo A — sem `/v1/enderecos` e sem `/v1/produtos/:id/unidades`). */
 export const RECURSOS_MATRIZ_CADASTROS: readonly ItemMatrizRecurso[] = Object.freeze(
-  RECURSOS_CADASTROS_REST.map(montarItemMatriz),
+  RECURSOS_CADASTROS_REST
+    .filter((r): r is Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos'> => (r as string) !== 'enderecos')
+    .map(montarItemMatriz),
 );
 
 /** 4 recursos Operacionais (Grupo B, ADR 0027 §2). */
@@ -115,22 +118,26 @@ interface GrupoEventosWebhook {
   readonly eventos: readonly EventoWebhookAssinavel[];
 }
 
-/** Todos os 19 eventos assináveis agrupados por módulo (derivado da fonte única `EVENTOS_WEBHOOK_ASSINAVEIS`). */
+/** Todos os 18 eventos assináveis agrupados por módulo (sem `cadastros.cliente_endereco.alterado@v1`). */
+export const EVENTOS_WEBHOOK_ATIVOS: readonly EventoWebhookAssinavel[] = Object.freeze(
+  EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => (e as string) !== 'cadastros.cliente_endereco.alterado@v1'),
+);
+
 export const GRUPOS_EVENTOS_WEBHOOK: readonly GrupoEventosWebhook[] = Object.freeze([
   Object.freeze({
     id: 'cadastros',
     titulo: 'Cadastros',
-    eventos: EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => e.startsWith('cadastros.')),
+    eventos: EVENTOS_WEBHOOK_ATIVOS.filter((e) => e.startsWith('cadastros.')),
   }),
   Object.freeze({
     id: 'pedido',
     titulo: 'Pedidos',
-    eventos: EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => e.startsWith('pedido.')),
+    eventos: EVENTOS_WEBHOOK_ATIVOS.filter((e) => e.startsWith('pedido.')),
   }),
   Object.freeze({
     id: 'faturamento',
     titulo: 'Faturamento e Fiscal',
-    eventos: EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => e.startsWith('faturamento.')),
+    eventos: EVENTOS_WEBHOOK_ATIVOS.filter((e) => e.startsWith('faturamento.')),
   }),
 ]);
 

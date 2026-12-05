@@ -1,13 +1,14 @@
 'use client';
 /**
- * Grade editável dos itens da tabela de preço (T-0123, lote C). Cada linha é filial, produto, preço em reais e desconto máximo em %; o botão
- * Salvar envia só as linhas novas ou alteradas num `PUT` em lote (idempotente) e o erro volta à linha certa. Regras (RN-CAD-06) e corpo vêm do módulo,
- * por `lib/telas/cadastros-outros/itens-preco.ts`; a API revalida. Duas barras (regra 12): a dos itens (Adicionar linha e Salvar itens) no rodapé deste bloco; a da página (Salvar e Cancelar do cabeçalho) fica no rodapé da página.
+ * Grade editável dos itens da tabela de preço (Modelo 1 único, aprovado em 05/12/2026):
+ * - Colunas exatas: Código | Produto | Unidade | Qtd. na Emb. | Preço unitário | Ações (SEM coluna e SEM filtro "Origem do preço").
+ * - Linhas da Caixa Master sem preço próprio salvo aparecem com preço calculado automaticamente (RN-CAD-24) e ação "Definir preço próprio" no MenuAcoes.
+ * - Uma única barra de ações no rodapé do bloco (botões embaixo e juntos).
  */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
+import { MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type AcaoMenu, type ColunaTabela } from '@macuxierp/ui';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { apiItensPreco } from '@macuxierp/cadastros/web';
 import type { Opcao, PartesDoRegistro } from '@/lib/descritor/fontes';
@@ -19,38 +20,84 @@ import './grade-itens-preco.css';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { escrever } from '@/lib/acoes-cliente';
-import { errosDaApiPorLinha, linhaVazia, lotePorLinha, type ErrosPorLinha, type LinhaPreco } from '@/lib/telas/cadastros-outros/itens-preco';
+import {
+  errosDaApiPorLinha,
+  linhaVazia,
+  lotePorLinha,
+  type ErrosPorLinha,
+  type LinhaPreco,
+  type MetadadoProdutoPreco,
+} from '@/lib/telas/cadastros-outros/itens-preco';
 import { novaChave } from '@/lib/telas/comum';
 
-type Campo = 'filial_id' | 'produto_id' | 'preco_centavos' | 'desconto_maximo_bp';
+type Campo = 'filial_id' | 'produto_id' | 'unidade' | 'preco_centavos' | 'desconto_maximo_bp';
 
-const FONTE_FILIAIS = '/v1/cadastros/filiais';
 const FONTE_PRODUTOS = '/v1/cadastros/produtos';
 
-/**
- * `filiais`: lista curta mais as filiais das linhas. `produtos`: só os produtos das linhas da página (por id, T-0150), nunca a lista inteira:
- * a escolha de outro produto é por busca. `falhou`: a consulta por id falhou, então a linha diz que não carregou em vez de "removido".
- */
-export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou = { filiais: false, produtos: false }, perfil, proxima, rota }: {
-  tabelaId: string; iniciais: readonly LinhaPreco[]; filiais: readonly Opcao[]; produtos: readonly Opcao[]; falhou?: { filiais: boolean; produtos: boolean }; perfil: Perfil; proxima: string | null; rota: string;
+function formatarQtdEmbalagem(qtd: number): string {
+  return Number.isInteger(qtd) ? String(qtd) : qtd.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+}
+
+export function GradeItensPreco({
+  tabelaId,
+  iniciais,
+  filiais,
+  produtos,
+  metadadosProdutos = [],
+  falhou = { filiais: false, produtos: false },
+  perfil,
+  proxima,
+  rota,
+}: {
+  tabelaId: string;
+  iniciais: readonly LinhaPreco[];
+  filiais: readonly Opcao[];
+  produtos: readonly Opcao[];
+  metadadosProdutos?: readonly MetadadoProdutoPreco[];
+  falhou?: { filiais: boolean; produtos: boolean };
+  perfil: Perfil;
+  proxima: string | null;
+  rota: string;
 }) {
   const router = useRouter();
   const [linhas, setLinhas] = useState<LinhaPreco[]>([...iniciais]);
   const originais = useRef<readonly LinhaPreco[]>(iniciais);
+  const [buscaTexto, setBuscaTexto] = useState('');
+  const [filialFiltro, setFilialFiltro] = useState<string>(filiais.length === 1 ? (filiais[0]?.valor ?? '') : '');
   const [erros, setErros] = useState<ErrosPorLinha>({});
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
   const [ocupado, setOcupado] = useState(false);
   const chave = useRef<EstadoChave | null>(null);
   const contador = useRef(0);
-  // Rótulos dos produtos conhecidos: os da página e os que a pessoa escolhe na busca (a linha nova mostra o nome logo depois de escolher).
-  const [rotulosProduto, setRotulosProduto] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes(produtos));
-  // Código e descrição do produto em colunas próprias (T-0157): as partes dos produtos da página e dos escolhidos na busca.
-  const [partesProduto, setPartesProduto] = useState<ReadonlyMap<string, PartesDoRegistro>>(() => mapaDePartes(produtos));
-  const rotulosFilial = mapaDeOpcoes(filiais);
 
-  const trocar = (k: string, campo: Campo, v: string) => setLinhas((ls) => ls.map((l) => (l.chave === k ? { ...l, [campo]: v } : l)));
-  const nova = () => setLinhas((ls) => [...ls, linhaVazia(`nova-${++contador.current}`)]);
+  const [rotulosProduto, setRotulosProduto] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes(produtos));
+  const [partesProduto, setPartesProduto] = useState<ReadonlyMap<string, PartesDoRegistro>>(() => mapaDePartes(produtos));
+  const [metaPorId] = useState<ReadonlyMap<string, MetadadoProdutoPreco>>(
+    () => new Map(metadadosProdutos.map((m) => [m.id, m])),
+  );
+
+  const trocar = (k: string, campo: Campo, v: string) =>
+    setLinhas((ls) =>
+      ls.map((l) => {
+        if (l.chave !== k) return l;
+        if (campo === 'unidade') {
+          const meta = metaPorId.get(l.produto_id);
+          const un = v.trim().toUpperCase();
+          const qtd =
+            meta?.caixa_master_unidade && meta.caixa_master_unidade === un && meta.caixa_master_quantidade
+              ? meta.caixa_master_quantidade
+              : 1;
+          return { ...l, unidade: un, quantidade_embalagem: qtd };
+        }
+        return { ...l, [campo]: v };
+      }),
+    );
+
+  const filialPadrao = filialFiltro || filiais[0]?.valor || '';
+  const nova = () => setLinhas((ls) => [...ls, linhaVazia(`nova-${++contador.current}`, filialPadrao)]);
   const descartarNova = (k: string) => setLinhas((ls) => ls.filter((l) => l.chave !== k));
+  const definirPrecoProprio = (k: string) =>
+    setLinhas((ls) => ls.map((l) => (l.chave === k ? { ...l, calculadaCaixaMaster: false } : l)));
 
   async function salvar() {
     limpar();
@@ -74,53 +121,161 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
     mostrar(resultadoErro(geral ?? r.mensagem));
   }
 
+  const termo = buscaTexto.trim().toLowerCase();
+  const linhasVisiveis = linhas.filter((l) => {
+    if (filialFiltro && l.filial_id !== filialFiltro && !l.chave.startsWith('nova-')) return false;
+    if (!termo) return true;
+    const partes = partesProduto.get(l.produto_id);
+    const rotulo = rotulosProduto.get(l.produto_id) ?? '';
+    return (
+      (partes?.codigo ?? '').toLowerCase().includes(termo)
+      || (partes?.nome ?? '').toLowerCase().includes(termo)
+      || rotulo.toLowerCase().includes(termo)
+      || l.unidade.toLowerCase().includes(termo)
+    );
+  });
+
   const celulaErro = (l: LinhaPreco, campo: Campo | 'linha') => erros[l.chave]?.[campo];
-  const campo = (l: LinhaPreco, c: Campo, rotulo: string, extra?: { inputMode?: 'decimal' }) => (
-    <>
-      <input aria-label={`${rotulo}, linha ${linhas.indexOf(l) + 1}`} value={l[c]} onChange={(e) => trocar(l.chave, c, e.target.value)} aria-invalid={celulaErro(l, c) ? true : undefined} {...extra} />
-      {celulaErro(l, c) && <span className="erro-campo">{celulaErro(l, c)}</span>}
-    </>
-  );
   const erroDe = (l: LinhaPreco, c: Campo) => celulaErro(l, c) && <span className="erro-campo">{celulaErro(l, c)}</span>;
-  const seletorFilial = (l: LinhaPreco) => (
-    <>
-      <select aria-label={`Filial, linha ${linhas.indexOf(l) + 1}`} value={l.filial_id} onChange={(e) => trocar(l.chave, 'filial_id', e.target.value)} aria-invalid={celulaErro(l, 'filial_id') ? true : undefined}>
-        <option value="">Selecione</option>
-        {/* a filial gravada que a lista não traz continua com nome (consulta por id), nunca com o UUID */}
-        {l.filial_id !== '' && !rotulosFilial.has(l.filial_id) && <option value={l.filial_id}>{rotuloDoValor(FONTE_FILIAIS, l.filial_id, rotulosFilial, falhou.filiais)}</option>}
-        {filiais.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
-      </select>
-      {erroDe(l, 'filial_id')}
-    </>
-  );
-  const seletorProduto = (l: LinhaPreco) => (
-    <div className="grade-preco-produto">
-      <SeletorBusca
-        fonte={FONTE_PRODUTOS} rotulo={`Produto, linha ${linhas.indexOf(l) + 1}`} valor={l.produto_id}
-        rotuloDoValor={partesProduto.get(l.produto_id)?.nome || rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos)}
-        textoEscolhido={(o) => o.partes?.nome || o.rotulo}
-        aoEscolher={(v, r, o) => {
-          if (v !== '') { setRotulosProduto((m) => new Map(m).set(v, r)); if (o?.partes) setPartesProduto((m) => new Map(m).set(v, o.partes as PartesDoRegistro)); }
-          trocar(l.chave, 'produto_id', v);
-        }}
-        invalido={Boolean(celulaErro(l, 'produto_id'))}
-      />
-      {erroDe(l, 'produto_id')}
-    </div>
-  );
+
+  const celulaProduto = (l: LinhaPreco) => {
+    const idx = linhas.indexOf(l) + 1;
+    const nome = partesProduto.get(l.produto_id)?.nome || rotuloDoValor(FONTE_PRODUTOS, l.produto_id, rotulosProduto, falhou.produtos);
+    if (l.calculadaCaixaMaster) {
+      return <span className="grade-preco-produto-texto">{nome}</span>;
+    }
+    return (
+      <div className="grade-preco-produto">
+        <SeletorBusca
+          fonte={FONTE_PRODUTOS}
+          rotulo={`Produto, linha ${idx}`}
+          valor={l.produto_id}
+          rotuloDoValor={nome}
+          textoEscolhido={(o) => o.partes?.nome || o.rotulo}
+          aoEscolher={(v, r, o) => {
+            if (v !== '') {
+              setRotulosProduto((m) => new Map(m).set(v, r));
+              if (o?.partes) setPartesProduto((m) => new Map(m).set(v, o.partes as PartesDoRegistro));
+            }
+            setLinhas((ls) =>
+              ls.map((item) => {
+                if (item.chave !== l.chave) return item;
+                const meta = metaPorId.get(v);
+                return {
+                  ...item,
+                  produto_id: v,
+                  unidade: item.unidade || meta?.unidade_comercial || 'UN',
+                  quantidade_embalagem: 1,
+                };
+              }),
+            );
+          }}
+          invalido={Boolean(celulaErro(l, 'produto_id'))}
+        />
+        {erroDe(l, 'produto_id')}
+      </div>
+    );
+  };
+
+  const celulaUnidade = (l: LinhaPreco) => {
+    const idx = linhas.indexOf(l) + 1;
+    const meta = metaPorId.get(l.produto_id);
+    const ehNova = l.chave.startsWith('nova-');
+    if (ehNova && meta?.caixa_master_unidade) {
+      return (
+        <>
+          <select
+            aria-label={`Unidade, linha ${idx}`}
+            value={l.unidade || meta.unidade_comercial}
+            onChange={(e) => trocar(l.chave, 'unidade', e.target.value)}
+            aria-invalid={celulaErro(l, 'unidade') ? true : undefined}
+          >
+            <option value={meta.unidade_comercial}>{meta.unidade_comercial}</option>
+            <option value={meta.caixa_master_unidade}>{meta.caixa_master_unidade}</option>
+          </select>
+          {erroDe(l, 'unidade')}
+        </>
+      );
+    }
+    if (ehNova) {
+      return (
+        <>
+          <input
+            aria-label={`Unidade, linha ${idx}`}
+            value={l.unidade}
+            placeholder="UN"
+            maxLength={10}
+            className="grade-preco-unidade"
+            onChange={(e) => trocar(l.chave, 'unidade', e.target.value.toUpperCase())}
+            aria-invalid={celulaErro(l, 'unidade') ? true : undefined}
+          />
+          {erroDe(l, 'unidade')}
+        </>
+      );
+    }
+    return <span className="sem-quebra">{l.unidade || 'UN'}</span>;
+  };
+
+  const celulaPreco = (l: LinhaPreco) => {
+    const idx = linhas.indexOf(l) + 1;
+    if (l.calculadaCaixaMaster) {
+      return <span className="sem-quebra grade-preco-calculado">R$ {l.preco_centavos}</span>;
+    }
+    return (
+      <>
+        <input
+          aria-label={`Preço unitário, linha ${idx}`}
+          value={l.preco_centavos}
+          inputMode="decimal"
+          onChange={(e) => trocar(l.chave, 'preco_centavos', e.target.value)}
+          aria-invalid={celulaErro(l, 'preco_centavos') ? true : undefined}
+        />
+        {erroDe(l, 'preco_centavos')}
+      </>
+    );
+  };
+
   const colunas: ColunaTabela<LinhaPreco>[] = [
-    { id: 'filial_id', titulo: 'Filial', celula: seletorFilial },
-    { id: 'produto_codigo', titulo: 'Código', celula: (l) => <span className="sem-quebra">{partesProduto.get(l.produto_id)?.codigo ?? ''}</span> },
-    { id: 'produto_id', titulo: 'Produto', celula: seletorProduto },
-    { id: 'preco_centavos', titulo: 'Preço (R$)', tipo: 'numero', celula: (l) => campo(l, 'preco_centavos', 'Preço em reais', { inputMode: 'decimal' }) },
-    { id: 'desconto_maximo_bp', titulo: 'Desconto máximo (%)', tipo: 'numero', celula: (l) => campo(l, 'desconto_maximo_bp', 'Desconto máximo em porcentagem', { inputMode: 'decimal' }) },
     {
-      id: 'situacao', titulo: 'Ações', celula: (l) => {
-        const nova = l.chave.startsWith('nova-');
+      id: 'produto_codigo',
+      titulo: 'Código',
+      celula: (l) => <span className="sem-quebra">{partesProduto.get(l.produto_id)?.codigo ?? ''}</span>,
+    },
+    { id: 'produto_id', titulo: 'Produto', celula: celulaProduto },
+    { id: 'unidade', titulo: 'Unidade', celula: celulaUnidade },
+    {
+      id: 'quantidade_embalagem',
+      titulo: 'Qtd. na Emb.',
+      tipo: 'numero',
+      celula: (l) => <span className="sem-quebra">{formatarQtdEmbalagem(l.quantidade_embalagem)}</span>,
+    },
+    { id: 'preco_centavos', titulo: 'Preço unitário', tipo: 'numero', celula: celulaPreco },
+    {
+      id: 'acoes',
+      titulo: 'Ações',
+      celula: (l) => {
+        const idx = linhas.indexOf(l) + 1;
+        const ehNova = l.chave.startsWith('nova-');
+        const ehCalc = Boolean(l.calculadaCaixaMaster);
+        const ehCmHabilitada = l.chave.startsWith('calc-cm:') && !ehCalc;
+        const acoes: AcaoMenu[] = ehCalc
+          ? [{ chave: 'definir-proprio', rotulo: 'Definir preço próprio', aoAcionar: () => definirPrecoProprio(l.chave) }]
+          : [
+              {
+                chave: 'remover',
+                rotulo: ehCmHabilitada ? 'Voltar ao calculado' : 'Excluir',
+                perigo: !ehCmHabilitada,
+                aoAcionar: () =>
+                  ehCmHabilitada
+                    ? setLinhas((ls) => ls.map((item) => (item.chave === l.chave ? { ...item, calculadaCaixaMaster: true } : item)))
+                    : descartarNova(l.chave),
+                desabilitado: ehNova || ehCmHabilitada ? false : 'Item já salvo: a exclusão não é feita aqui.',
+              },
+            ];
         return (
           <>
             {celulaErro(l, 'linha') && <span className="erro-campo">{celulaErro(l, 'linha')}</span>}
-            <MenuAcoes rotuloLinha={`linha ${linhas.indexOf(l) + 1}`} acoes={[{ chave: 'remover', rotulo: 'Excluir', perigo: true, aoAcionar: () => descartarNova(l.chave), desabilitado: nova ? false : 'Item já salvo: a exclusão não é feita aqui.' }]} />
+            <MenuAcoes rotuloLinha={`linha ${idx}`} acoes={acoes} />
           </>
         );
       },
@@ -129,16 +284,56 @@ export function GradeItensPreco({ tabelaId, iniciais, filiais, produtos, falhou 
 
   return (
     <section>
+      <div className="grade-preco-filtros">
+        <label className="campo campo-col-8">
+          <span>Buscar produto</span>
+          <input
+            type="search"
+            aria-label="Buscar por código ou produto"
+            placeholder="Código, produto ou unidade"
+            value={buscaTexto}
+            onChange={(e) => setBuscaTexto(e.target.value)}
+          />
+        </label>
+        <label className="campo campo-col-4">
+          <span>Filial</span>
+          <select
+            aria-label="Filtrar por filial"
+            value={filialFiltro}
+            onChange={(e) => setFilialFiltro(e.target.value)}
+          >
+            <option value="">Todas as filiais</option>
+            {filiais.map((f) => (
+              <option key={f.valor} value={f.valor}>
+                {f.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div className="cartao-tabela">
-        <div className="tabela-rolavel com-acoes grade-preco" data-codigo-col="2">
-        <TabelaDensa colunas={colunas} linhas={linhas} chaveLinha={(l) => l.chave} textoVazio="Nenhum item de preço nesta tabela. Use Adicionar linha." />
+        <div className="tabela-rolavel com-acoes grade-preco" data-codigo-col="1">
+          <TabelaDensa
+            colunas={colunas}
+            linhas={linhasVisiveis}
+            chaveLinha={(l) => l.chave}
+            textoVazio="Nenhum item de preço nesta tabela. Use Adicionar linha."
+          />
         </div>
       </div>
       {/* Barra do bloco de itens, no rodapé do bloco (própria); a do cabeçalho vai ao rodapé da página. */}
       <BotoesDoBloco classe="barra-acoes" propria>
-        <button type="button" className="mx-botao" onClick={() => void salvar()} disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar itens'}</button>
-        <button type="button" className="mx-botao-secundario" onClick={nova} disabled={ocupado}>Adicionar linha</button>
-        {proxima && <Link className="mx-botao-secundario" href={proxima}>Próxima página</Link>}
+        <button type="button" className="mx-botao" onClick={() => void salvar()} disabled={ocupado}>
+          {ocupado ? 'Salvando…' : 'Salvar itens'}
+        </button>
+        <button type="button" className="mx-botao-secundario" onClick={nova} disabled={ocupado}>
+          Adicionar linha
+        </button>
+        {proxima && (
+          <Link className="mx-botao-secundario" href={proxima}>
+            Próxima página
+          </Link>
+        )}
       </BotoesDoBloco>
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     </section>

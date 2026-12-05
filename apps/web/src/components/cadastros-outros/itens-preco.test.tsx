@@ -77,13 +77,25 @@ describe('Itens da tabela de preço: rótulo do produto de cada linha (T-0150)',
     expect(h).not.toContain('Produto removido');
     expect(h).not.toContain(uid(7));
   });
-  it('a coluna Produto é uma busca (combobox), não um select; a filial segue select com o nome', async () => {
-    const h = await tela([item(1, 7)], [prod(7)]);
+  it('exibe as 6 colunas exatas (sem Origem do preço) e expande linha calculada da Caixa Master (RN-CAD-24)', async () => {
+    const prodComCx = { id: uid(7), codigo: 'P7', descricao: 'Produto 7', unidade_comercial: 'UN', caixa_master_unidade: 'CX', caixa_master_quantidade: 12 };
+    const h = await tela([item(1, 7)], [prodComCx]);
+    expect(h).toContain('>Código<');
+    expect(h).toContain('>Produto<');
+    expect(h).toContain('>Unidade<');
+    expect(h).toContain('>Qtd. na Emb.<');
+    expect(h).toContain('>Preço unitário<');
+    expect(h).toContain('>Ações<');
+    // Corte explícito do Alexandre: sem coluna e sem filtro Origem do preço
+    expect(h).not.toMatch(/Origem do pre/i);
     expect(h).toMatch(/role="combobox"[^>]*/);
     expect(h).toContain('aria-label="Produto, linha 1"');
-    expect(h).not.toMatch(/<select[^>]*aria-label="Produto/);
-    expect(h).toMatch(/<select[^>]*aria-label="Filial, linha 1"/);
+    expect(h).toContain('aria-label="Filtrar por filial"');
     expect(h).toContain('>Matriz</option>');
+    // Linha sintetizada da Caixa Master (12,50 * 12 = 150,00)
+    expect(h).toContain('>CX<');
+    expect(h).toContain('>12<');
+    expect(h).toContain('R$ 150,00');
   });
   it('sem itens, nenhuma consulta de produto', async () => {
     await tela([], []);

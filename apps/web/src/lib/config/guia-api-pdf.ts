@@ -1,5 +1,5 @@
-import { EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
 import {
+  EVENTOS_WEBHOOK_ATIVOS,
   RECURSOS_MATRIZ_CADASTROS,
   RECURSOS_MATRIZ_OPERACIONAIS,
   URL_BASE_API_REST,
@@ -294,8 +294,8 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     '- Notas fiscais: recurso imutavel (RN-INF-19) com acesso exclusivamente de leitura e notificacao via webhook.',
   );
 
-  pdf.secao('3. Endpoints disponiveis (14 recursos)');
-  pdf.tabelaRecursos('Grupo A - Cadastros (10 recursos)', RECURSOS_MATRIZ_CADASTROS);
+  pdf.secao('3. Endpoints disponiveis (13 recursos)');
+  pdf.tabelaRecursos('Grupo A - Cadastros (9 recursos)', RECURSOS_MATRIZ_CADASTROS);
   pdf.tabelaRecursos('Grupo B - Operacionais (4 recursos)', RECURSOS_MATRIZ_OPERACIONAIS);
 
   pdf.secao('4. Webhooks e assinatura HMAC-SHA256');
@@ -304,7 +304,7 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
   );
   pdf.blocoCodigo([
     'Eventos assinaveis disponiveis:',
-    ...EVENTOS_WEBHOOK_ASSINAVEIS.map((ev) => `- ${ev}`),
+    ...EVENTOS_WEBHOOK_ATIVOS.map((ev) => `- ${ev}`),
   ]);
 
   pdf.secao('5. Exemplo rapido de chamada');

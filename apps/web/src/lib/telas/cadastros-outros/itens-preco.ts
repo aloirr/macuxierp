@@ -7,6 +7,7 @@
 import {
   ROTA_TABELA_PRECO, ROTA_TABELAS_PRECO, apiItensPreco, corpoLotePreco, validarItemPreco, type Erros, type Valores,
 } from '@macuxierp/cadastros/web';
+import { calcularPrecoCaixaMasterCentavos, normalizarUnidade } from '@macuxierp/cadastros/contracts';
 import { formatarPontosBase, formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import type { TelaQuadro } from '../../descritor/tipos';
@@ -26,26 +27,123 @@ export const TELA_ITENS_PRECO: TelaQuadro = {
   validarAcao: () => ({ ok: false, erro: 'A grade de preços envia pelo próprio botão Salvar.' }),
 };
 
+export interface MetadadoProdutoPreco {
+  readonly id: string;
+  readonly codigo: string;
+  readonly descricao: string;
+  readonly unidade_comercial: string;
+  readonly caixa_master_unidade: string | null;
+  readonly caixa_master_quantidade: number | null;
+}
+
 /** Linha da grade em texto digitado: `chave` é local (a linha nova ainda não tem `id`). */
-export interface LinhaPreco { chave: string; filial_id: string; produto_id: string; preco_centavos: string; desconto_maximo_bp: string }
+export interface LinhaPreco {
+  chave: string;
+  filial_id: string;
+  produto_id: string;
+  unidade: string;
+  quantidade_embalagem: number;
+  preco_centavos: string;
+  desconto_maximo_bp: string;
+  /** Linha sintetizada da Caixa Master (RN-CAD-24) quando não há preço próprio salvo; só vai no PUT após "Definir preço próprio". */
+  calculadaCaixaMaster?: boolean;
+}
 export type ErrosPorLinha = Readonly<Record<string, Erros>>;
 
-const CAMPOS = ['filial_id', 'produto_id', 'preco_centavos', 'desconto_maximo_bp'] as const;
-const valoresDe = (l: LinhaPreco): Valores => ({ filial_id: l.filial_id, produto_id: l.produto_id, preco_centavos: l.preco_centavos, desconto_maximo_bp: l.desconto_maximo_bp });
+const CAMPOS = ['filial_id', 'produto_id', 'unidade', 'preco_centavos', 'desconto_maximo_bp'] as const;
+const valoresDe = (l: LinhaPreco): Valores => ({
+  filial_id: l.filial_id,
+  produto_id: l.produto_id,
+  ...(l.unidade.trim() !== '' ? { unidade: l.unidade.trim().toUpperCase() } : {}),
+  preco_centavos: l.preco_centavos,
+  desconto_maximo_bp: l.desconto_maximo_bp,
+});
+
+function textoParaCentavosSimples(t: string): number | null {
+  const limpo = t.trim().replace(/\./g, '').replace(',', '.');
+  if (!limpo) return null;
+  const n = Number(limpo);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+}
 
 /** Item da lista (centavos e pontos-base inteiros) na linha em texto: "12,50" e "5,5" (sem o %). */
-export function linhaDoItem(i: { id: string; filial_id: string; produto_id: string; preco_centavos: number; desconto_maximo_bp: number }): LinhaPreco {
+export function linhaDoItem(
+  i: { id: string; filial_id: string; produto_id: string; unidade?: string; preco_centavos: number; desconto_maximo_bp: number },
+  meta?: MetadadoProdutoPreco,
+): LinhaPreco {
+  const unidadeBase = normalizarUnidade(meta?.unidade_comercial) || 'UN';
+  const unidade = normalizarUnidade(i.unidade) || unidadeBase;
+  const ehCm =
+    Boolean(meta?.caixa_master_unidade)
+    && normalizarUnidade(meta?.caixa_master_unidade) === unidade
+    && typeof meta?.caixa_master_quantidade === 'number'
+    && meta.caixa_master_quantidade > 0;
   return {
-    chave: i.id, filial_id: i.filial_id, produto_id: i.produto_id, preco_centavos: formatarValorCentavos(i.preco_centavos),
+    chave: i.id,
+    filial_id: i.filial_id,
+    produto_id: i.produto_id,
+    unidade,
+    quantidade_embalagem: ehCm ? (meta!.caixa_master_quantidade as number) : 1,
+    preco_centavos: formatarValorCentavos(i.preco_centavos),
     desconto_maximo_bp: i.desconto_maximo_bp === 0 ? '' : formatarPontosBase(i.desconto_maximo_bp).replace('%', ''),
   };
 }
 
-export const linhaVazia = (chave: string): LinhaPreco => ({ chave, filial_id: '', produto_id: '', preco_centavos: '', desconto_maximo_bp: '' });
+export const linhaVazia = (chave: string, filial_id = ''): LinhaPreco => ({
+  chave,
+  filial_id,
+  produto_id: '',
+  unidade: '',
+  quantidade_embalagem: 1,
+  preco_centavos: '',
+  desconto_maximo_bp: '',
+});
 
-const mudou = (a: LinhaPreco, o: LinhaPreco | undefined): boolean => o === undefined || CAMPOS.some((c) => a[c].trim() !== o[c].trim());
+/**
+ * RN-CAD-24: para cada produto com Caixa Master que tem preço na unidade base mas não tem preço próprio salvo na Caixa Master,
+ * insere logo abaixo a linha da Caixa Master com o preço calculado automaticamente (`round(base * qtd)` em centavos).
+ */
+export function expandirLinhasComCaixaMaster(
+  linhas: readonly LinhaPreco[],
+  metadadosPorId: ReadonlyMap<string, MetadadoProdutoPreco>,
+): LinhaPreco[] {
+  const chavesSalvas = new Set(
+    linhas
+      .filter((l) => !l.calculadaCaixaMaster)
+      .map((l) => `${l.filial_id}|${l.produto_id}|${normalizarUnidade(l.unidade)}`),
+  );
+  const saida: LinhaPreco[] = [];
+  for (const l of linhas) {
+    saida.push(l);
+    if (l.calculadaCaixaMaster) continue;
+    const meta = metadadosPorId.get(l.produto_id);
+    if (!meta?.caixa_master_unidade || !meta.caixa_master_quantidade || meta.caixa_master_quantidade <= 0) continue;
+    const unidadeBase = normalizarUnidade(meta.unidade_comercial) || 'UN';
+    const unidadeCm = normalizarUnidade(meta.caixa_master_unidade);
+    if (normalizarUnidade(l.unidade) !== unidadeBase || unidadeCm === '' || unidadeCm === unidadeBase) continue;
+    if (chavesSalvas.has(`${l.filial_id}|${l.produto_id}|${unidadeCm}`)) continue;
+    const centavosBase = textoParaCentavosSimples(l.preco_centavos);
+    if (centavosBase === null) continue;
+    const centavosCm = calcularPrecoCaixaMasterCentavos(centavosBase, meta.caixa_master_quantidade);
+    saida.push({
+      chave: `calc-cm:${l.filial_id}:${l.produto_id}:${unidadeCm}`,
+      filial_id: l.filial_id,
+      produto_id: l.produto_id,
+      unidade: unidadeCm,
+      quantidade_embalagem: meta.caixa_master_quantidade,
+      preco_centavos: formatarValorCentavos(centavosCm),
+      desconto_maximo_bp: l.desconto_maximo_bp,
+      calculadaCaixaMaster: true,
+    });
+  }
+  return saida;
+}
+
+const mudou = (a: LinhaPreco, o: LinhaPreco | undefined): boolean =>
+  o === undefined || Boolean(o.calculadaCaixaMaster) !== Boolean(a.calculadaCaixaMaster) || CAMPOS.some((c) => a[c].trim() !== o[c].trim());
 /** Linha totalmente em branco (a linha nova que ninguém preencheu não entra no lote nem vira erro). */
-const vazia = (l: LinhaPreco): boolean => CAMPOS.every((c) => l[c].trim() === '');
+const vazia = (l: LinhaPreco): boolean =>
+  l.produto_id.trim() === '' && l.preco_centavos.trim() === '' && l.desconto_maximo_bp.trim() === '';
 
 export interface LoteDeTela {
   /** Corpo do PUT (só linhas novas ou alteradas); `null` se há erro ou nada a enviar. */
@@ -58,10 +156,11 @@ export interface LoteDeTela {
   nada: boolean;
 }
 
-/** Valida linha a linha (regras do módulo) e monta o lote com o que mudou. RN-CAD-06: sem produto repetido na mesma filial. */
+/** Valida linha a linha (regras do módulo) e monta o lote com o que mudou. RN-CAD-06 / RN-CAD-24: sem produto+unidade repetido na mesma filial. */
 export function lotePorLinha(linhas: readonly LinhaPreco[], originais: readonly LinhaPreco[], perfil: Perfil): LoteDeTela {
   const porChave = new Map(originais.map((o) => [o.chave, o]));
-  const candidatas = linhas.filter((l) => !vazia(l) && mudou(l, porChave.get(l.chave)));
+  const editaveis = linhas.filter((l) => !l.calculadaCaixaMaster);
+  const candidatas = editaveis.filter((l) => !vazia(l) && mudou(l, porChave.get(l.chave)));
   const erros: Record<string, Erros> = {};
   for (const l of candidatas) {
     const e = validarItemPreco(valoresDe(l), perfil);
@@ -69,8 +168,8 @@ export function lotePorLinha(linhas: readonly LinhaPreco[], originais: readonly 
   }
   if (candidatas.length === 0) return { corpo: null, erros, chaves: [], nada: true };
   if (Object.keys(erros).length > 0) return { corpo: null, erros, chaves: [], nada: false };
-  // Repetição conta com TODAS as linhas preenchidas, não só as alteradas (a linha antiga também ocupa a filial e o produto).
-  const preenchidas = linhas.filter((l) => !vazia(l));
+  // Repetição conta com TODAS as linhas salvas/editáveis preenchidas (exclui linhas calculadas não salvas).
+  const preenchidas = editaveis.filter((l) => !vazia(l));
   const todas = corpoLotePreco(preenchidas.map(valoresDe));
   if (!todas.corpo) {
     for (const [campo, mensagem] of Object.entries(todas.erros)) {

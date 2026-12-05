@@ -48,7 +48,9 @@ describe('Clientes no renderizador genérico', () => {
     expect(h).toMatch(/<option value="EPP" selected="">EPP — Empresa de Pequeno Porte<\/option>/);
     expect(h).toMatch(/id="campo-ie-isento"[^>]*checked=""/);
     expect(h).toContain('Salvar alterações');
-    expect(h).not.toContain('campo-end_cep');
+    expect(h).toContain('Endereço Principal (Receita Federal)');
+    expect(h).toContain('Endereço de Cobrança');
+    expect(h).toContain('Endereço de Entrega');
   });
 
   it('só leitura (T-0129): perfil sem a ação editar vê os dados como texto, sem campo, sem Salvar e só com Voltar', () => {

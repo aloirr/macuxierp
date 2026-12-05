@@ -394,7 +394,7 @@ export function ModalEndpointsRest({
       </div>
 
       <MatrizEscoposRest
-        titulo="Matriz de escopos (14 recursos)"
+        titulo="Matriz de escopos (13 recursos)"
         prefixo="ep"
         escopos={escopos}
         aoAlterar={setEscopos}
