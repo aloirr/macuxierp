@@ -297,8 +297,10 @@ function criarAmbiente() {
 }
 
 describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25', () => {
-  it('expõe os 7 endpoints canônicos para cada um dos 10 recursos de cadastros + sub-recurso unidades + rotas transversais', () => {
-    for (const recurso of RECURSOS_CADASTROS_REST) {
+  it('expõe os 7 endpoints canônicos para cada um dos 9 recursos de cadastros (sem enderecos e sem produtos/:id/unidades) + rotas transversais', () => {
+    const recursosAtivos = RECURSOS_CADASTROS_REST.filter((r) => (r as string) !== 'enderecos');
+    expect(recursosAtivos).toHaveLength(9);
+    for (const recurso of recursosAtivos) {
       expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === `/${recurso}` && r.recurso === recurso && r.acao === 'ler')).toBeDefined();
       expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === `/${recurso}/:id` && r.recurso === recurso && r.acao === 'ler')).toBeDefined();
       expect(rotasApiRest.find((r) => r.metodo === 'POST' && r.caminho === `/${recurso}` && r.recurso === recurso && r.acao === 'escrever' && r.idempotencia === 'obrigatoria')).toBeDefined();
@@ -307,9 +309,9 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
       expect(rotasApiRest.find((r) => r.metodo === 'DELETE' && r.caminho === `/${recurso}/:id` && r.recurso === recurso && r.acao === 'escrever')).toBeDefined();
       expect(rotasApiRest.find((r) => r.metodo === 'POST' && r.caminho === `/${recurso}/lotes` && r.recurso === recurso && r.acao === 'lote')).toBeDefined();
     }
-    expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === '/produtos/:id/unidades')).toBeDefined();
-    expect(rotasApiRest.find((r) => r.metodo === 'POST' && r.caminho === '/produtos/:id/unidades')).toBeDefined();
-    expect(rotasApiRest.find((r) => r.metodo === 'DELETE' && r.caminho === '/produtos/:id/unidades/:unidade_id')).toBeDefined();
+    expect(rotasApiRest.find((r) => r.caminho.startsWith('/enderecos'))).toBeUndefined();
+    expect(rotasApiRest.find((r) => r.caminho === '/produtos/:id/unidades')).toBeUndefined();
+    expect(rotasApiRest.find((r) => r.caminho === '/produtos/:id/unidades/:unidade_id')).toBeUndefined();
     expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === '/lotes/:id' && r.modulo === 'cadastros')).toBeDefined();
     expect(rotasApiRest.find((r) => r.metodo === 'POST' && r.caminho === '/lotes/:id/confirmar-inativacao' && r.modulo === 'cadastros')).toBeDefined();
     expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === '/cursores/:entidade' && r.modulo === 'cadastros')).toBeDefined();
@@ -414,17 +416,18 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
       }),
     ).rejects.toMatchObject({ status: 403, codigo: 'ESCOPO_INSUFICIENTE', detalhes: { recurso: 'vendedores', escopo_requerido: 'vendedores:lote' } });
 
-    // GET /v1/cursores/:entidade aceita nome REST e legado; sem escopo → 403; desconhecido → 404
+    // GET /v1/cursores/:entidade aceita nome REST e legado; sem escopo → 403; removido/desconhecido → 404
     await expect(
-      env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'enderecos' }, escopos: ['produtos:ler'] }),
-    ).rejects.toMatchObject({ status: 403, codigo: 'ESCOPO_INSUFICIENTE', detalhes: { recurso: 'enderecos' } });
+      env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'clientes' }, escopos: ['produtos:ler'] }),
+    ).rejects.toMatchObject({ status: 403, codigo: 'ESCOPO_INSUFICIENTE', detalhes: { recurso: 'clientes' } });
 
-    const curRest = await env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'enderecos' }, escopos: ['enderecos:ler'] });
-    expect(curRest.resposta.corpo).toMatchObject({ entidade: 'cliente_endereco', recurso: 'enderecos', cursor: null });
+    const curRest = await env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'clientes' }, escopos: ['clientes:ler'] });
+    expect(curRest.resposta.corpo).toMatchObject({ entidade: 'cliente', recurso: 'clientes', cursor: null });
 
     const curLegado = await env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'produto_unidade' }, escopos: ['produtos:lote'] });
     expect(curLegado.resposta.corpo).toMatchObject({ entidade: 'produto_unidade', recurso: 'produtos', cursor: null });
 
+    await expect(env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'enderecos' } })).rejects.toMatchObject({ status: 404 });
     await expect(env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'inexistente' } })).rejects.toMatchObject({ status: 404 });
   });
 

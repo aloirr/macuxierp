@@ -15,7 +15,8 @@ import {
 import {
   ajusteDeCarga, bloqueiosDeInativacao, dadosDaForma as dadosFormaDoLote, descontoNaCargaDoPreco, completarParcelasCartao, completarPrazoMedio, derivarParcelasCartao, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_SO_ADMINISTRADOR, camposAlterados, erroDeViolacao, erroLinha, errosDeZod, prepararCriacao, prepararEnderecoNovo, somarSaldos, validarDocumentoCliente,
   mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, nivelDoNo, validarMoverNo, validarNoDoProduto, type NoArvore,
-  validarCondicaoPagamento, faixaSeAplica, validarEnderecoPrincipal, validarFilial, validarIe, violacao, validarFiscalLinhaProduto, validarIndIeDest, violacaoFracao, type ErroLinha, type IdsConhecidos,
+  validarCondicaoPagamento, faixaSeAplica, validarEnderecoPrincipal, validarFilial, validarIe, violacao, validarFiscalLinhaProduto, validarIndIeDest, violacaoFracao,
+  normalizarUnidade, validarUnidadePreco, type ErroLinha, type IdsConhecidos,
   type FatosFilial, type FormaDoLote,
 } from '../domain';
 import { desativarCondicoesRecusadas } from './formas-recusadas';
@@ -607,11 +608,16 @@ async function preco(l: LinhaPreco, st: Estado): Promise<Saida> {
   const prodId = st.ids.produto.get(extProd) as string;
   const fil = await filialDaLinha(st, l.refs.filial, l.linha);
   if ('erro' in fil) return fil.erro;
+  const prodObj = prodId ? await st.r.produtos.obter(prodId) : null;
+  const comercial = prodObj?.unidade_comercial ?? st.unidadeDoProduto.get(extProd);
+  if (comercial) st.unidadeDoProduto.set(extProd, comercial);
+  const unidadeItem = normalizarUnidade(l.unidade ?? comercial ?? 'UN');
   if (l.unidade !== undefined) {
-    const comercial = st.unidadeDoProduto.get(extProd) ?? (prodId ? (await st.r.produtos.obter(prodId))?.unidade_comercial : undefined);
-    st.unidadeDoProduto.set(extProd, comercial ?? l.unidade);
-    if (comercial !== undefined && comercial.toUpperCase() !== l.unidade.toUpperCase()) {
-      return mover(l.linha, 'unidade', 'CARGA_FORMATO', 'Preço por unidade diferente da comercial não é aceito na v1');
+    if (prodObj) {
+      const vUn = validarUnidadePreco(l.unidade, prodObj);
+      if (vUn) return mover(l.linha, 'unidade', vUn.rn, vUn.mensagem);
+    } else if (comercial !== undefined && normalizarUnidade(comercial) !== unidadeItem) {
+      return mover(l.linha, 'unidade', 'RN-CAD-24', 'A unidade do preço deve corresponder à unidade base ou à Caixa Master do produto.');
     }
   }
   const dados = { nome: l.tabela.nome, vigencia_inicio: l.tabela.vigencia_inicio, vigencia_fim: l.tabela.vigencia_fim };
@@ -620,7 +626,7 @@ async function preco(l: LinhaPreco, st: Estado): Promise<Saida> {
   let ex = await carga.itemPrecoPorExternalId(l.external_id);
   let adotar = false;
   if (!ex && t.id && prodId && fil.id) {
-    const n = await carga.itemPrecoPorChave(t.id, fil.id, prodId);
+    const n = await carga.itemPrecoPorChave(t.id, fil.id, prodId, unidadeItem);
     if (n) {
       if (n.external_id) return conflito(l.linha, 'external_id');
       ex = n;
@@ -632,7 +638,7 @@ async function preco(l: LinhaPreco, st: Estado): Promise<Saida> {
   const desc = descontoNaCargaDoPreco(ex, descontoProduto);
   if (desc.semDesconto) st.precosSemDesconto += 1;
   const patch: Dict = {
-    preco_centavos: l.preco_centavos, desconto_maximo_bp: desc.desconto_maximo_bp, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}),
+    unidade: unidadeItem, preco_centavos: l.preco_centavos, desconto_maximo_bp: desc.desconto_maximo_bp, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}),
   };
   const itemMuda = ex === null || camposAlterados(patch, ex as unknown as Dict).length > 0 || ex.desconto_herdado !== desc.desconto_herdado;
   if (!itemMuda && !tabelaMudou) return { efeito: 'sem_mudanca' };
@@ -660,7 +666,7 @@ async function preco(l: LinhaPreco, st: Estado): Promise<Saida> {
         }
         const inativo = l.ativo === undefined ? (ex?.inativo ?? false) : !l.ativo;
         const item = await carga.gravarItemPreco({
-          tabelaId: t.id, filialId: fil.id, produtoId: prodId, preco_centavos: l.preco_centavos, desconto_maximo_bp: desc.desconto_maximo_bp, desconto_herdado: desc.desconto_herdado,
+          tabelaId: t.id, filialId: fil.id, produtoId: prodId, unidade: unidadeItem, preco_centavos: l.preco_centavos, desconto_maximo_bp: desc.desconto_maximo_bp, desconto_herdado: desc.desconto_herdado,
           externalId: l.external_id, inativo,
         });
         const tabela = await st.r.tabelasPreco.obter(t.id);

@@ -281,41 +281,39 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       percentual_ajuste: -2.5,
     });
 
-    // 6. PRODUTOS + unidades[] no payload + sub-recurso /v1/produtos/:id/unidades (sem expor custo!)
+    // 6. PRODUTOS com Caixa Master embutida (sem sub-recurso /produtos/:id/unidades e sem expor custo!)
     const rProd = await chamar(A, 'POST', '/produtos', {
       corpo: {
         external_id: 'PROD-01',
         sku: 'SKU-001',
         nome: 'Pastilha Dianteira',
         unidade: 'UN',
+        caixa_master_unidade: 'CX',
+        caixa_master_quantidade: 12,
+        caixa_master_ean: '7891234567895',
         ncm: '2202.10.00',
         cest: '03.007.00',
         catalogo_no_external_id: 'CAT-PASTILHA',
-        unidades: [{ external_id: 'UN-CX10', unidade: 'CX', fator: 10, padrao: false, ativo: true }],
         ativo: true,
       },
     });
     expect(rProd.resposta.status).toBe(201);
     const prod = rProd.resposta.corpo as Record<string, unknown>;
-    expect(prod).toMatchObject({ external_id: 'PROD-01', sku: 'SKU-001', ncm: '22021000', cest: '0300700', catalogo_no_external_id: 'CAT-PASTILHA' });
+    expect(prod).toMatchObject({
+      external_id: 'PROD-01',
+      sku: 'SKU-001',
+      unidade: 'UN',
+      caixa_master_unidade: 'CX',
+      caixa_master_quantidade: 12,
+      caixa_master_ean: '7891234567895',
+      ncm: '22021000',
+      cest: '0300700',
+      catalogo_no_external_id: 'CAT-PASTILHA',
+    });
     expect(prod).not.toHaveProperty('custo_centavos');
     expect(prod).not.toHaveProperty('custo_cents');
-    expect((prod.unidades as unknown[]).length).toBe(1);
 
-    // Sub-recurso /v1/produtos/:id/unidades: POST, GET e DELETE
-    const rUn2 = await chamar(A, 'POST', '/produtos/:id/unidades', {
-      params: { id: 'ext:PROD-01' },
-      corpo: { external_id: 'UN-FD20', unidade: 'FD', fator: 20, ativo: true, padrao: false },
-    });
-    expect(rUn2.resposta.status).toBe(201);
-    const listaUn = await chamar(A, 'GET', '/produtos/:id/unidades', { params: { id: 'ext:PROD-01' } });
-    expect(((listaUn.resposta.corpo as { itens: unknown[] }).itens)).toHaveLength(2);
-    const delUn2 = await chamar(A, 'DELETE', '/produtos/:id/unidades/:unidade_id', {
-      params: { id: 'ext:PROD-01', unidade_id: 'ext:UN-FD20' },
-    });
-    expect(delUn2.resposta.status).toBe(200);
-
-    // 7. PREÇOS: POST, PATCH, GET com filtro filial_id/produto_id
+    // 7. PREÇOS: POST unidade base (UN) + POST Caixa Master (CX) para o mesmo produto/filial (RN-CAD-24), PATCH
     const rPreco = await chamar(A, 'POST', '/precos', {
       corpo: {
         external_id: 'PRC-01',
@@ -323,20 +321,48 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
         tabela_nome: 'Tabela Padrão 2026',
         vigencia_inicio: '2026-01-01',
         produto_external_id: 'PROD-01',
+        unidade: 'UN',
         filial_external_id: 'FIL-MATRIZ',
         preco_cents: 15990,
         ativo: true,
       },
     });
     expect(rPreco.resposta.status).toBe(201);
-    expect(rPreco.resposta.corpo).toMatchObject({ external_id: 'PRC-01', preco_cents: 15990, produto_external_id: 'PROD-01', filial_external_id: 'FIL-MATRIZ' });
+    expect(rPreco.resposta.corpo).toMatchObject({
+      external_id: 'PRC-01',
+      unidade: 'UN',
+      preco_cents: 15990,
+      produto_external_id: 'PROD-01',
+      filial_external_id: 'FIL-MATRIZ',
+    });
+
+    const rPrecoCx = await chamar(A, 'POST', '/precos', {
+      corpo: {
+        external_id: 'PRC-01-CX',
+        tabela_external_id: 'TAB-PADRAO',
+        tabela_nome: 'Tabela Padrão 2026',
+        vigencia_inicio: '2026-01-01',
+        produto_external_id: 'PROD-01',
+        unidade: 'CX',
+        filial_external_id: 'FIL-MATRIZ',
+        preco_cents: 180000,
+        ativo: true,
+      },
+    });
+    expect(rPrecoCx.resposta.status).toBe(201);
+    expect(rPrecoCx.resposta.corpo).toMatchObject({
+      external_id: 'PRC-01-CX',
+      unidade: 'CX',
+      preco_cents: 180000,
+      produto_external_id: 'PROD-01',
+    });
 
     const rPrecoPatch = await chamar(A, 'PATCH', '/precos/:id', {
       params: { id: 'ext:PRC-01' },
       corpo: { preco_cents: 16500 },
     });
     expect(rPrecoPatch.resposta.status).toBe(200);
-    expect(rPrecoPatch.resposta.corpo).toMatchObject({ external_id: 'PRC-01', preco_cents: 16500 });
+    expect(rPrecoPatch.resposta.corpo).toMatchObject({ external_id: 'PRC-01', unidade: 'UN', preco_cents: 16500 });
 
     // 8. ESTOQUE: POST, PATCH, GET por ext: e filtro filial_id + RN-CAD-17 (fração recusada em UN)
     const rEst = await chamar(A, 'POST', '/estoque', {
@@ -366,7 +392,7 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(rEstPatch.resposta.status).toBe(200);
     expect(rEstPatch.resposta.corpo).toMatchObject({ external_id: 'EST-01', saldo: 40 });
 
-    // 9. CLIENTES: POST com endereço principal e contatos[], GET por ext:, PATCH parcial
+    // 9. CLIENTES: POST com os 3 endereços embutidos (principal, cobranca, entrega) + IBGE (codigo_uf, codigo_municipio) e contatos[]
     const rCli = await chamar(A, 'POST', '/clientes', {
       corpo: {
         external_id: 'CLI-01',
@@ -377,13 +403,35 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
         vendedor_external_id: 'VEND-01',
         limite_credito_cents: 500000,
         prazo_medio_max_dias: 45,
-        endereco: {
+        endereco_principal: {
           logradouro: 'Av. Constantino Nery',
           numero: '500',
           bairro: 'Flores',
-          cidade: 'Manaus',
+          codigo_uf: '13',
           uf: 'AM',
+          codigo_municipio: '1302603',
+          municipio: 'Manaus',
           cep: '69058795',
+        },
+        endereco_cobranca: {
+          logradouro: 'Av. Eduardo Ribeiro',
+          numero: '120',
+          bairro: 'Centro',
+          codigo_uf: '13',
+          uf: 'AM',
+          codigo_municipio: '1302603',
+          municipio: 'Manaus',
+          cep: '69010001',
+        },
+        endereco_entrega: {
+          logradouro: 'Rua das Flores',
+          numero: '88',
+          bairro: 'Aleixo',
+          codigo_uf: '13',
+          uf: 'AM',
+          codigo_municipio: '1302603',
+          municipio: 'Manaus',
+          cep: '69060000',
         },
         contatos: [{ nome: 'João Comprador', email: 'compras@rionegro.invalid', telefone: '92999990000', papel: 'compras' }],
         ativo: true,
@@ -397,35 +445,38 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       documento: '19131243000197',
       vendedor_external_id: 'VEND-01',
       limite_credito_cents: 500000,
+      endereco_principal: {
+        logradouro: 'Av. Constantino Nery',
+        codigo_uf: '13',
+        uf: 'AM',
+        codigo_municipio: '1302603',
+      },
+      endereco_cobranca: {
+        logradouro: 'Av. Eduardo Ribeiro',
+        codigo_uf: '13',
+        uf: 'AM',
+        codigo_municipio: '1302603',
+      },
+      endereco_entrega: {
+        logradouro: 'Rua das Flores',
+        codigo_uf: '13',
+        uf: 'AM',
+        codigo_municipio: '1302603',
+      },
     });
     expect((cli.contatos as unknown[]).length).toBe(1);
 
-    // 10. ENDEREÇOS: POST entrega, GET com filtro ?cliente_id=..., DELETE lógico
-    const rEnd = await chamar(A, 'POST', '/enderecos', {
-      corpo: {
-        external_id: 'END-ENT-01',
-        cliente_external_id: 'CLI-01',
-        tipo: 'entrega',
-        principal: false,
-        logradouro: 'Rua das Flores',
-        numero: '88',
-        bairro: 'Aleixo',
-        cidade: 'Manaus',
-        uf: 'AM',
-        cep: '69060000',
-        ativo: true,
-      },
+    // PATCH removendo endereco_cobranca (null) mantém principal e entrega
+    const rCliPatch = await chamar(A, 'PATCH', '/clientes/:id', {
+      params: { id: 'ext:CLI-01' },
+      corpo: { endereco_cobranca: null },
     });
-    expect(rEnd.resposta.status).toBe(201);
-    const end = rEnd.resposta.corpo as Record<string, unknown>;
-    const listaEnd = RespostaListaDelta.parse(
-      (await chamar(A, 'GET', '/enderecos', { consulta: { cliente_id: String(cli.id) } })).resposta.corpo,
-    );
-    expect(listaEnd.itens.map((x) => x.external_id)).toContain('END-ENT-01');
-
-    const delEnd = await chamar(A, 'DELETE', '/enderecos/:id', { params: { id: 'ext:END-ENT-01' } });
-    expect(delEnd.resposta.status).toBe(200);
-    expect(delEnd.resposta.corpo).toMatchObject({ id: end.id, external_id: 'END-ENT-01' });
+    expect(rCliPatch.resposta.status).toBe(200);
+    expect(rCliPatch.resposta.corpo).toMatchObject({
+      external_id: 'CLI-01',
+      endereco_cobranca: null,
+      endereco_entrega: { logradouro: 'Rua das Flores' },
+    });
 
     // Eventos gerados na outbox transacional (plataforma.evento)
     const eventos = await admin('SELECT nome FROM plataforma.evento WHERE tenant_id = $1', [A]);

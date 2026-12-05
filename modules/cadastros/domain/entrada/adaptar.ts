@@ -117,6 +117,10 @@ export const adaptarProduto = (bruto: ProdutoEntrada, indice: number, ctx: Conte
   if (p.marca_codigo === null) dados.marca_codigo = null;
   if (p.referencias === null || (Array.isArray(p.referencias) && refs.length === 0)) dados.referencias = [];
   if (p.oferece_junto !== undefined) dados.oferece_junto = [...(p.oferece_junto ?? [])];
+  const cmBruto = bruto as unknown as Record<string, unknown>;
+  if (cmBruto.caixa_master_unidade !== undefined) dados.caixa_master_unidade = cmBruto.caixa_master_unidade;
+  if (cmBruto.caixa_master_quantidade !== undefined) dados.caixa_master_quantidade = cmBruto.caixa_master_quantidade;
+  if (cmBruto.caixa_master_ean !== undefined) dados.caixa_master_ean = cmBruto.caixa_master_ean;
   return { ok: true, linha: { ...r.linha, avisos: [...r.linha.avisos, ...avisos.map((a) => `[${a.codigo}] ${a.mensagem}`.slice(0, 200))] } };
 };
 
@@ -130,12 +134,14 @@ export const adaptarProdutoUnidade = (p: ProdutoUnidadeHub, indice: number, ctx:
     external_id: p.external_id, produto_external_id: p.produto_external_id, unidade: p.unidade, fator: decimal(p.fator), ean: p.ean, ativo: sim(p.ativo),
   }, indice, ctx);
 
-/** RN-CAD-06 e RN-CAD-11: preço em centavos por tabela, vigência e filial (sem filial a referência não é preenchida e a gravação aplica a regra da filial padrão, como no `mapear.ts`). */
-export const adaptarPreco = (p: PrecoHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'preco'> =>
-  mapear('preco', {
+/** RN-CAD-06, RN-CAD-11 e RN-CAD-24: preço em centavos por tabela, vigência, filial e unidade (base ou Caixa Master). */
+export const adaptarPreco = (p: PrecoHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'preco'> => {
+  const unidade = (p as unknown as { unidade?: string }).unidade;
+  return mapear('preco', {
     external_id: p.external_id, tabela_external_id: p.tabela_external_id, tabela_nome: p.tabela_nome, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim,
-    produto_external_id: p.produto_external_id, preco_cents: texto(p.preco_cents), filial_external_id: p.filial_external_id, ativo: sim(p.ativo),
+    produto_external_id: p.produto_external_id, unidade, preco_cents: texto(p.preco_cents), filial_external_id: p.filial_external_id, ativo: sim(p.ativo),
   }, indice, ctx);
+};
 
 /** RN-CAD-07: saldo por filial; o negativo só passa na gravação com a permissão (a carga já trata).  */
 export const adaptarEstoque = (p: EstoqueHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'estoque'> =>
@@ -254,7 +260,24 @@ export function adaptarLote(
     } else if (chave === 'forma_pagamento') {
       formas.push({ ...adaptarForma(v.data as FormaPagamentoHub), indice, linha: numeroDaLinha(indice) });
     } else {
-      resultados.push((TABELA[chave].adaptar as (p: unknown, i: number, c: ContextoAdaptacao) => Adaptacao<EntidadeCarga>)(v.data, indice, ctx));
+      const objBruto = bruto && typeof bruto === 'object' ? (bruto as Record<string, unknown>) : {};
+      let dado: unknown = v.data;
+      if (chave === 'preco' && typeof objBruto.unidade === 'string') {
+        dado = { ...(v.data as Record<string, unknown>), unidade: objBruto.unidade };
+      } else if (
+        chave === 'produto'
+        && (objBruto.caixa_master_unidade !== undefined
+          || objBruto.caixa_master_quantidade !== undefined
+          || objBruto.caixa_master_ean !== undefined)
+      ) {
+        dado = {
+          ...(v.data as Record<string, unknown>),
+          ...(objBruto.caixa_master_unidade !== undefined ? { caixa_master_unidade: objBruto.caixa_master_unidade } : {}),
+          ...(objBruto.caixa_master_quantidade !== undefined ? { caixa_master_quantidade: objBruto.caixa_master_quantidade } : {}),
+          ...(objBruto.caixa_master_ean !== undefined ? { caixa_master_ean: objBruto.caixa_master_ean } : {}),
+        };
+      }
+      resultados.push((TABELA[chave].adaptar as (p: unknown, i: number, c: ContextoAdaptacao) => Adaptacao<EntidadeCarga>)(dado, indice, ctx));
     }
   });
   return { ok: true, entidade: chave === 'forma_pagamento' ? null : TABELA[chave].entidade, resultados, formas };

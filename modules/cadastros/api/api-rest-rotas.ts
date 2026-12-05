@@ -1,8 +1,8 @@
 /**
  * T-0168 Fase 2B (ADR 0027 §§2–6; RF-INF-06..11, RN-INF-15..25):
  * Rotas da API REST Central (`/v1/...`) para o módulo `cadastros`:
- * - 10 recursos de cadastros (`filiais`, `vendedores`, `catalogo`, `formas-pagamento`, `prazos-pagamento`,
- *   `produtos` + sub-recurso `unidades`, `precos`, `estoque`, `clientes`, `enderecos`):
+ * - 9 recursos de cadastros (`filiais`, `vendedores`, `catalogo`, `formas-pagamento`, `prazos-pagamento`,
+ *   `produtos` com Caixa Master embutida, `precos` por unidade, `estoque`, `clientes` com 3 endereços embutidos):
  *   - `GET /v1/<recurso>`: listagem/sincronização delta por cursor opaco `(updated_at, id)`;
  *   - `GET /v1/<recurso>/:id`: consulta determinística por UUID ou `ext:<external_id>` (`RN-INF-24`);
  *   - `POST /v1/<recurso>`: criação unitária síncrona (`201 Created` + `Location`, idempotente);
@@ -65,8 +65,10 @@ import {
   type RespostaSinal,
 } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
-import { Contato, UnidadeDados, type EntidadeCarga } from '../contracts';
+import { Contato, type EntidadeCarga } from '../contracts';
 import {
+  CODIGO_UF,
+  SIGLA_DA_UF,
   TPAG_RECUSADO,
   adaptarLote,
   agruparClientes,
@@ -76,8 +78,10 @@ import {
   conferirFormasDoLote,
   idsVazios,
   nivelDoNo,
+  normalizarUnidade,
   resolverMunicipio,
   resultadoDoLoteRest,
+  validarCaixaMaster,
   validarCondicaoPagamento,
   validarDocumentoCliente,
   validarFilial,
@@ -85,6 +89,7 @@ import {
   validarIe,
   validarIndIeDest,
   validarMoverNo,
+  validarUnidadePreco,
   violacaoFracao,
   type ErroLinha,
   type FatosFilial,
@@ -132,6 +137,10 @@ export interface DependenciasRotasApiRest {
   hierarquia?: PortaHierarquia;
 }
 
+const RECURSOS_CADASTROS_ATIVOS: readonly RecursoCadastroRest[] = RECURSOS_CADASTROS_REST.filter(
+  (r): r is RecursoCadastroRest => (r as string) !== 'enderecos',
+);
+
 const ROTULO_RECURSO: Readonly<Record<RecursoCadastroRest, string>> = Object.freeze({
   filiais: 'Filial',
   vendedores: 'Vendedor',
@@ -142,7 +151,6 @@ const ROTULO_RECURSO: Readonly<Record<RecursoCadastroRest, string>> = Object.fre
   precos: 'Preço',
   estoque: 'Estoque',
   clientes: 'Cliente',
-  enderecos: 'Endereço',
 });
 
 const TABELA_CHAVE_POR_RECURSO: Readonly<Partial<Record<RecursoCadastroRest, TabelaChave>>> = Object.freeze({
@@ -153,7 +161,6 @@ const TABELA_CHAVE_POR_RECURSO: Readonly<Partial<Record<RecursoCadastroRest, Tab
   produtos: 'produto',
   precos: 'tabela_preco_item',
   clientes: 'cliente',
-  enderecos: 'cliente_endereco',
 });
 
 const entidadeLegadaDe = (recurso: RecursoCadastroRest): EntidadeHub =>
@@ -169,22 +176,11 @@ const QueryListaCadastrosRest = QueryListaDelta.extend({
   tabela_preco_id: UuidStr.optional(),
 });
 
-const QueryUnidadesProduto = QueryListaDelta.pick({ incluir_inativos: true });
-
 const QueryLoteRest = z.object({
   limite_erros: z.coerce.number().int().min(0).max(LIMITE_ERROS_RESPOSTA_MAX).default(LIMITE_ERROS_RESPOSTA_PADRAO),
 });
 
 const CorpoObjeto = z.record(z.unknown());
-
-const CorpoUnidadeProdutoRest = z.object({
-  external_id: ExternalId,
-  unidade: z.string().regex(/^[A-Z]{1,4}$/),
-  fator: z.number().finite().positive(),
-  ean: z.string().nullish(),
-  ativo: z.boolean().default(true),
-  padrao: z.boolean().default(false),
-});
 
 type Dict = Record<string, unknown>;
 
@@ -209,7 +205,7 @@ function exigirEscopoTransversal(
 }
 
 function ehRecursoCadastro(recurso: RecursoApiRest | null): recurso is RecursoCadastroRest {
-  return recurso !== null && (RECURSOS_CADASTROS_REST as readonly string[]).includes(recurso);
+  return recurso !== null && (RECURSOS_CADASTROS_ATIVOS as readonly string[]).includes(recurso);
 }
 
 function contextoRotaDeApiRest(c: ContextoApiRest): ContextoRota {
@@ -313,6 +309,9 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         unidade: ex.unidade,
         ...removerNulosParaEntrada({
           ean: ex.ean,
+          caixa_master_unidade: ex.caixa_master_unidade,
+          caixa_master_quantidade: ex.caixa_master_quantidade,
+          caixa_master_ean: ex.caixa_master_ean,
           marca: ex.marca,
           ncm: ex.ncm,
           cest: ex.cest,
@@ -330,6 +329,7 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         tabela_nome: ex.tabela_nome,
         vigencia_inicio: ex.vigencia_inicio,
         produto_external_id: ex.produto_external_id,
+        unidade: ex.unidade,
         preco_cents: ex.preco_cents,
         ...removerNulosParaEntrada({
           vigencia_fim: ex.vigencia_fim,
@@ -345,7 +345,11 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         saldo: ex.saldo,
       };
     case 'clientes': {
-      const end = ex.endereco && typeof ex.endereco === 'object' ? removerNulosParaEntrada(ex.endereco as Dict) : undefined;
+      const end = ex.endereco_principal && typeof ex.endereco_principal === 'object'
+        ? removerNulosParaEntrada(ex.endereco_principal as Dict)
+        : ex.endereco && typeof ex.endereco === 'object'
+          ? removerNulosParaEntrada(ex.endereco as Dict)
+          : undefined;
       return {
         ...base,
         razao_social: ex.razao_social,
@@ -361,22 +365,6 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         ...(end && Object.keys(end).length > 0 ? { endereco: end } : {}),
       };
     }
-    case 'enderecos':
-      return {
-        ...base,
-        cliente_external_id: ex.cliente_external_id,
-        logradouro: ex.logradouro,
-        cidade: ex.cidade,
-        uf: ex.uf,
-        tipo: ex.tipo,
-        principal: ex.principal === true,
-        ...removerNulosParaEntrada({
-          numero: ex.numero,
-          complemento: ex.complemento,
-          bairro: ex.bairro,
-          cep: ex.cep,
-        }),
-      };
   }
 }
 
@@ -397,10 +385,15 @@ function normalizarEntradaUnitaria(recurso: RecursoCadastroRest, bruto: Dict, ex
     if (out.ordem === undefined) out.ordem = 0;
   } else if (recurso === 'estoque') {
     if (out.deposito_external_id === undefined) out.deposito_external_id = 'PRINCIPAL';
-  } else if (recurso === 'enderecos') {
-    if (out.principal === undefined) out.principal = out.tipo === 'principal';
   } else if (recurso === 'clientes') {
     if (out.limite_credito_cents === undefined) out.limite_credito_cents = 0;
+    if (out.endereco === undefined && out.endereco_principal && typeof out.endereco_principal === 'object') {
+      const ep = out.endereco_principal as Dict;
+      out.endereco = {
+        ...ep,
+        cidade: ep.cidade ?? ep.municipio,
+      };
+    }
   }
   return out;
 }
@@ -472,6 +465,135 @@ async function sincronizarContatosCliente(
   }
 }
 
+type TipoEnderecoRest = 'principal' | 'cobranca' | 'entrega';
+const TIPOS_ENDERECO_REST = new Set<TipoEnderecoRest>(['principal', 'cobranca', 'entrega']);
+
+/**
+ * Sincroniza os 3 endereços embutidos do cliente (`endereco_principal`, `endereco_cobranca`, `endereco_entrega`,
+ * além de `endereco` e `enderecos[]` para compatibilidade) com `codigo_uf` e `codigo_municipio` (IBGE).
+ */
+async function sincronizarEnderecosRestCliente(
+  r: Repositorios,
+  hoje: string,
+  clienteId: string,
+  corpo: Dict,
+): Promise<void> {
+  const temCampo =
+    corpo.endereco_principal !== undefined
+    || corpo.endereco_cobranca !== undefined
+    || corpo.endereco_entrega !== undefined
+    || corpo.endereco !== undefined
+    || Array.isArray(corpo.enderecos);
+  if (!temCampo) return;
+
+  const desejados = new Map<TipoEnderecoRest, Dict | null>();
+  if (Array.isArray(corpo.enderecos)) {
+    for (const item of corpo.enderecos) {
+      if (!item || typeof item !== 'object') {
+        throw erros.validacao({ enderecos: 'Cada item de enderecos deve ser um objeto.' });
+      }
+      const obj = item as Dict;
+      const tipo = (typeof obj.tipo === 'string' ? obj.tipo.trim().toLowerCase() : '') as TipoEnderecoRest;
+      if (!TIPOS_ENDERECO_REST.has(tipo)) {
+        throw erros.validacao({ enderecos: 'Tipo de endereço inválido. Use principal, cobranca ou entrega.' });
+      }
+      if (desejados.has(tipo)) {
+        throw erros.validacao({ enderecos: `Endereço duplicado para o tipo ${tipo}.` });
+      }
+      desejados.set(tipo, obj);
+    }
+  }
+  if (corpo.endereco_principal !== undefined) {
+    desejados.set('principal', corpo.endereco_principal === null ? null : (corpo.endereco_principal as Dict));
+  } else if (corpo.endereco !== undefined && !desejados.has('principal')) {
+    desejados.set('principal', corpo.endereco === null ? null : (corpo.endereco as Dict));
+  }
+  if (corpo.endereco_cobranca !== undefined) {
+    desejados.set('cobranca', corpo.endereco_cobranca === null ? null : (corpo.endereco_cobranca as Dict));
+  }
+  if (corpo.endereco_entrega !== undefined) {
+    desejados.set('entrega', corpo.endereco_entrega === null ? null : (corpo.endereco_entrega as Dict));
+  }
+
+  const existentes = await r.clientes.enderecos.listar(clienteId);
+  const existentePorTipo = new Map<TipoEnderecoRest, (typeof existentes)[number]>();
+  for (const ex of existentes) {
+    const t = ex.tipo as TipoEnderecoRest;
+    if (TIPOS_ENDERECO_REST.has(t) && !existentePorTipo.has(t)) {
+      existentePorTipo.set(t, ex);
+    }
+  }
+
+  for (const [tipo, bruto] of desejados.entries()) {
+    const atual = existentePorTipo.get(tipo);
+    if (bruto === null) {
+      if (tipo === 'principal') {
+        throw erros.validacao({ endereco_principal: 'O endereço principal não pode ser removido.' });
+      }
+      if (atual) await r.clientes.enderecos.inativar(clienteId, atual.id);
+      continue;
+    }
+    if (typeof bruto !== 'object') {
+      throw erros.validacao({ [`endereco_${tipo}`]: 'Endereço deve ser um objeto.' });
+    }
+    const codigoUfBruto = typeof bruto.codigo_uf === 'string' ? soDigitos(bruto.codigo_uf) : '';
+    const ufInformada = typeof bruto.uf === 'string' ? bruto.uf.trim().toUpperCase() : '';
+    const uf = ufInformada || (codigoUfBruto ? (SIGLA_DA_UF[codigoUfBruto] ?? '') : '') || atual?.uf || '';
+    const codigoMunicipioBruto = bruto.codigo_municipio ?? bruto.municipio_ibge;
+    const cidadeBruta = bruto.municipio ?? bruto.cidade;
+    const municipioIbge =
+      (await resolverMunicipioIbge(r, hoje, uf || undefined, cidadeBruta, codigoMunicipioBruto))
+      ?? atual?.municipio_ibge;
+
+    const codigoUfFinal =
+      (codigoUfBruto && /^\d{2}$/.test(codigoUfBruto) ? codigoUfBruto : undefined)
+      ?? (municipioIbge ? municipioIbge.slice(0, 2) : undefined)
+      ?? (uf ? CODIGO_UF[uf] : undefined)
+      ?? atual?.codigo_uf;
+
+    const ufFinal = uf || (codigoUfFinal ? SIGLA_DA_UF[codigoUfFinal] : undefined) || atual?.uf;
+    const logradouro = typeof bruto.logradouro === 'string' ? bruto.logradouro.trim() : atual?.logradouro;
+    const numero = typeof bruto.numero === 'string' ? bruto.numero.trim() : atual?.numero;
+    const bairro = typeof bruto.bairro === 'string' ? bruto.bairro.trim() : atual?.bairro;
+    const cep = typeof bruto.cep === 'string' ? soDigitos(bruto.cep) : atual?.cep;
+    const complemento =
+      bruto.complemento === undefined
+        ? (atual?.complemento ?? null)
+        : bruto.complemento === null
+          ? null
+          : String(bruto.complemento).trim() || null;
+
+    if (!logradouro || !numero || !bairro || !ufFinal || !cep || cep.length !== 8 || !municipioIbge) {
+      throw erros.validacao({
+        [`endereco_${tipo}`]: 'Informe logradouro, numero, bairro, uf, cep (8 dígitos) e codigo_municipio/municipio válidos.',
+      });
+    }
+    if (codigoUfFinal && municipioIbge.slice(0, 2) !== codigoUfFinal) {
+      throw erros.validacao({
+        [`endereco_${tipo}`]: 'O codigo_municipio não pertence ao codigo_uf informado.',
+      });
+    }
+
+    const dados = {
+      tipo,
+      logradouro,
+      numero,
+      complemento,
+      bairro,
+      municipio_ibge: municipioIbge,
+      codigo_municipio: municipioIbge,
+      uf: ufFinal,
+      codigo_uf: codigoUfFinal ?? municipioIbge.slice(0, 2),
+      cep,
+    };
+    if (atual) {
+      await r.clientes.enderecos.atualizar(clienteId, atual.id, dados as never);
+    } else {
+      await r.clientes.enderecos.inserir(clienteId, dados as never);
+    }
+  }
+}
+
 /** Impede que `POST /v1/estoque` ou `PUT /v1/estoque/ext:...` novo sobrescreva o `external_id` de um `(filial_id, produto_id)` existente (🔴 #4). */
 async function validarConflitoChaveEstoque(
   r: Repositorios,
@@ -516,8 +638,6 @@ function paiSemExternalId(recurso: RecursoCadastroRest, ex: ItemRestBase): boole
       return ex.filial_external_id === null || ex.produto_external_id === null;
     case 'clientes':
       return ex.filial_external_id === null;
-    case 'enderecos':
-      return ex.cliente_external_id === null;
     default:
       return false;
   }
@@ -839,6 +959,30 @@ async function atualizarExistentePorUuid(
         : typeof corpo.unidade === 'string'
           ? corpo.unidade
           : undefined;
+      const cmUnidade = corpo.caixa_master_unidade === null
+        ? null
+        : typeof corpo.caixa_master_unidade === 'string'
+          ? normalizarUnidade(corpo.caixa_master_unidade) || null
+          : undefined;
+      const cmQtd = corpo.caixa_master_quantidade === null
+        ? null
+        : typeof corpo.caixa_master_quantidade === 'number'
+          ? corpo.caixa_master_quantidade
+          : undefined;
+      const cmEan = corpo.caixa_master_ean === null
+        ? null
+        : typeof corpo.caixa_master_ean === 'string'
+          ? corpo.caixa_master_ean.trim() || null
+          : undefined;
+      if (cmUnidade !== undefined || cmQtd !== undefined || cmEan !== undefined || unidade !== undefined) {
+        const violacoesCm = validarCaixaMaster({
+          unidade_comercial: unidade ?? atual.unidade_comercial,
+          caixa_master_unidade: cmUnidade !== undefined ? cmUnidade : (atual.caixa_master_unidade ?? null),
+          caixa_master_quantidade: cmQtd !== undefined ? cmQtd : (atual.caixa_master_quantidade ?? null),
+          caixa_master_ean: cmEan !== undefined ? cmEan : (atual.caixa_master_ean ?? null),
+        });
+        if (violacoesCm.length > 0) throw erroDeViolacoes(violacoesCm);
+      }
       const ncm = typeof corpo.ncm === 'string' ? soDigitos(corpo.ncm) : undefined;
       const cest = corpo.cest === null ? null : typeof corpo.cest === 'string' ? soDigitos(corpo.cest) : undefined;
       if (ncm !== undefined || cest !== undefined) {
@@ -868,6 +1012,9 @@ async function atualizarExistentePorUuid(
         ...(descricao !== undefined ? { descricao } : {}),
         ...(unidade !== undefined ? { unidade_comercial: unidade } : {}),
         ...(corpo.ean !== undefined ? { ean: corpo.ean } : {}),
+        ...(cmUnidade !== undefined ? { caixa_master_unidade: cmUnidade } : {}),
+        ...(cmQtd !== undefined ? { caixa_master_quantidade: cmQtd } : {}),
+        ...(cmEan !== undefined ? { caixa_master_ean: cmEan } : {}),
         ...(corpo.marca !== undefined ? { marca: corpo.marca } : {}),
         ...(corpo.marca_codigo !== undefined ? { marca_codigo: corpo.marca_codigo } : {}),
         ...(ncm !== undefined ? { ncm } : {}),
@@ -891,8 +1038,17 @@ async function atualizarExistentePorUuid(
       if (precoCents !== undefined && (!Number.isInteger(precoCents) || precoCents <= 0)) {
         throw erros.validacao({ preco_cents: 'O preço em centavos deve ser um inteiro positivo.' });
       }
+      const unidade = typeof corpo.unidade === 'string' ? normalizarUnidade(corpo.unidade) : undefined;
+      if (unidade !== undefined && typeof existente.produto_id === 'string') {
+        const prod = await r.produtos.obter(existente.produto_id);
+        if (prod) {
+          const vUn = validarUnidadePreco(unidade, prod, 'unidade');
+          if (vUn) throw erroDeViolacoes([vUn]);
+        }
+      }
       const descBp = typeof corpo.desconto_maximo_bp === 'number' ? corpo.desconto_maximo_bp : undefined;
       await apiRest.atualizarPrecoPorUuid(existente.id, {
+        ...(unidade !== undefined ? { unidade } : {}),
         ...(precoCents !== undefined ? { preco_centavos: precoCents } : {}),
         ...(descBp !== undefined ? { desconto_maximo_bp: descBp } : {}),
         ...extPatch,
@@ -965,9 +1121,13 @@ async function atualizarExistentePorUuid(
       } else if (typeof corpo.vendedor_id === 'string') {
         vendedorId = corpo.vendedor_id;
       }
-      const endBruto = corpo.endereco && typeof corpo.endereco === 'object' ? (corpo.endereco as Dict) : null;
+      const endPrincipalBruto = (corpo.endereco_principal && typeof corpo.endereco_principal === 'object'
+        ? (corpo.endereco_principal as Dict)
+        : corpo.endereco && typeof corpo.endereco === 'object'
+          ? (corpo.endereco as Dict)
+          : null);
       const principalAtual = atual.enderecos.find((x) => (x as Dict).tipo === 'principal') as (Dict & { id: string; uf?: string }) | undefined;
-      const ufRef = (typeof endBruto?.uf === 'string' ? endBruto.uf.toUpperCase() : undefined) ?? principalAtual?.uf ?? '';
+      const ufRef = (typeof endPrincipalBruto?.uf === 'string' ? endPrincipalBruto.uf.toUpperCase() : undefined) ?? principalAtual?.uf ?? '';
       let ieFinal = corpo.inscricao_estadual !== undefined ? (corpo.inscricao_estadual as string | null) : (corpo.ie as string | null | undefined);
       if (typeof ieFinal === 'string' && ieFinal.trim().length > 0 && ufRef) {
         const vIe = validarIe(ufRef, ieFinal);
@@ -994,6 +1154,7 @@ async function atualizarExistentePorUuid(
         ...(doc !== undefined ? { documento: doc, tipo_pessoa: tipoPessoa } : {}),
         ...(ieFinal !== undefined ? { ie: ieFinal } : {}),
         ...(typeof corpo.ind_ie_dest === 'string' ? { ind_ie_dest: corpo.ind_ie_dest } : {}),
+        ...(corpo.porte !== undefined ? { porte: tipoPessoa === 'PF' ? null : corpo.porte } : {}),
         ...(corpo.email_nfe !== undefined ? { email_nfe: corpo.email_nfe } : {}),
         ...(limiteCents !== undefined ? { limite_credito_centavos: limiteCents } : {}),
         ...(prazoMax !== undefined ? { prazo_medio_dias: prazoMax } : {}),
@@ -1001,56 +1162,13 @@ async function atualizarExistentePorUuid(
         ...(vendedorId !== undefined ? { vendedor_id: vendedorId } : {}),
       };
       if (Object.keys(parcial).length > 0) await r.clientes.atualizar(atual.id, parcial as never);
-      if (endBruto && principalAtual?.id) {
-        const ibgeRes = await resolverMunicipioIbge(r, hoje, ufRef || undefined, endBruto.cidade, endBruto.municipio_ibge);
-        const endPatch: Dict = {
-          ...(typeof endBruto.logradouro === 'string' ? { logradouro: endBruto.logradouro } : {}),
-          ...(typeof endBruto.numero === 'string' ? { numero: endBruto.numero } : {}),
-          ...(endBruto.complemento !== undefined ? { complemento: endBruto.complemento } : {}),
-          ...(typeof endBruto.bairro === 'string' ? { bairro: endBruto.bairro } : {}),
-          ...(typeof endBruto.uf === 'string' ? { uf: endBruto.uf.toUpperCase() } : {}),
-          ...(typeof endBruto.cep === 'string' ? { cep: soDigitos(endBruto.cep) } : {}),
-          ...(ibgeRes !== undefined ? { municipio_ibge: ibgeRes } : {}),
-        };
-        if (Object.keys(endPatch).length > 0) {
-          await r.clientes.enderecos.atualizar(atual.id, principalAtual.id, endPatch as never);
-        }
-      }
+      await sincronizarEnderecosRestCliente(r, hoje, atual.id, corpo);
       if (Array.isArray(corpo.contatos)) {
         await sincronizarContatosCliente(r, atual.id, corpo.contatos);
       }
       await aplicarEstadoAtivoRepo(r.clientes, atual.id, corpo.ativo, atual.inativo);
       const depois = await r.clientes.obter(atual.id);
       if (depois) await publicarPronto(ctxRota, comExternalIdAnterior(await eventoCliente(r, depois), depois, atual));
-      break;
-    }
-
-    case 'enderecos': {
-      const clienteId = String(existente.cliente_id ?? '');
-      if (!clienteId) throw erros.naoEncontrado('Endereço');
-      const ufFinal = typeof corpo.uf === 'string' ? corpo.uf.toUpperCase() : (existente.uf as string | undefined);
-      const ibgeRes = await resolverMunicipioIbge(r, hoje, ufFinal, corpo.cidade, corpo.municipio_ibge);
-      const parcial: Dict = {
-        ...extPatch,
-        ...(typeof corpo.tipo === 'string' ? { tipo: corpo.tipo } : {}),
-        ...(typeof corpo.logradouro === 'string' ? { logradouro: corpo.logradouro } : {}),
-        ...(typeof corpo.numero === 'string' ? { numero: corpo.numero } : {}),
-        ...(corpo.complemento !== undefined ? { complemento: corpo.complemento } : {}),
-        ...(typeof corpo.bairro === 'string' ? { bairro: corpo.bairro } : {}),
-        ...(typeof corpo.uf === 'string' ? { uf: ufFinal } : {}),
-        ...(typeof corpo.cep === 'string' ? { cep: soDigitos(corpo.cep) } : {}),
-        ...(ibgeRes !== undefined ? { municipio_ibge: ibgeRes } : {}),
-      };
-      if (Object.keys(parcial).length > 0) {
-        await r.clientes.enderecos.atualizar(clienteId, existente.id, parcial as never);
-      }
-      if (corpo.ativo === false && existente.deleted_at === null) {
-        await apiRest.inativarLogico('enderecos', existente.id, c.agora);
-      } else if (corpo.ativo === true && existente.deleted_at !== null) {
-        await r.carga.reativarFilho('cliente_endereco', existente.id);
-      }
-      const cli = await r.clientes.obter(clienteId);
-      if (cli) await publicarPronto(ctxRota, await eventoCliente(r, cli));
       break;
     }
   }
@@ -1158,13 +1276,24 @@ async function gravarUnitario(
     }
   }
 
-  if (recurso === 'enderecos') {
-    const cliExt = typeof payloadBruto.cliente_external_id === 'string' ? payloadBruto.cliente_external_id : '';
-    const cliPai = cliExt ? await r.clientes.porExternalId(cliExt) : null;
-    if (!cliPai) {
-      throw erroApiRest(400, 'VALIDACAO', 'Cliente informado em cliente_external_id não foi encontrado.', {
-        campos: { cliente_external_id: 'Cliente não encontrado.' },
+  if (recurso === 'produtos') {
+    const temCm =
+      payloadBruto.caixa_master_unidade !== undefined
+      || payloadBruto.caixa_master_quantidade !== undefined
+      || payloadBruto.caixa_master_ean !== undefined;
+    if (temCm) {
+      const unidadeBase = typeof payloadBruto.unidade === 'string'
+        ? payloadBruto.unidade
+        : typeof payloadBruto.unidade_comercial === 'string'
+          ? payloadBruto.unidade_comercial
+          : 'UN';
+      const vCm = validarCaixaMaster({
+        unidade_comercial: unidadeBase,
+        caixa_master_unidade: typeof payloadBruto.caixa_master_unidade === 'string' ? payloadBruto.caixa_master_unidade : null,
+        caixa_master_quantidade: typeof payloadBruto.caixa_master_quantidade === 'number' ? payloadBruto.caixa_master_quantidade : null,
+        caixa_master_ean: typeof payloadBruto.caixa_master_ean === 'string' ? payloadBruto.caixa_master_ean : null,
       });
+      if (vCm.length > 0) throw erroDeViolacoes(vCm);
     }
   }
 
@@ -1245,12 +1374,6 @@ async function gravarUnitario(
         await apiRest.inativarLogico('estoque', saldoId, c.agora);
       }
     }
-  } else if (recurso === 'enderecos' && payloadBruto.ativo === false) {
-    const gravado = await apiRest.obterPorIdentificador('enderecos', { tipo: 'external_id', externalId });
-    if (gravado && gravado.deleted_at === null) {
-      await apiRest.inativarLogico('enderecos', gravado.id, c.agora);
-      await publicarEventoInativacao(c, r, 'enderecos', gravado, opcoes.hierarquia);
-    }
   } else if (recurso === 'prazos-pagamento' && ajustePctBpSolicitado !== undefined) {
     const gravado = await apiRest.obterPorIdentificador('prazos-pagamento', { tipo: 'external_id', externalId });
     if (gravado) {
@@ -1258,48 +1381,41 @@ async function gravarUnitario(
       const atualizado = await r.condicoesPagamento.obter(gravado.id);
       if (atualizado) await publicarPronto(ctxRota, eventoSimples('cadastros.condicao_pagamento.alterada@1', atualizado));
     }
-  } else if (recurso === 'produtos' && Array.isArray(payloadBruto.unidades) && payloadBruto.unidades.length > 0) {
-    const unidadesNormalizadas = (payloadBruto.unidades as Dict[]).map((u) => ({
-      ativo: true,
-      padrao: false,
-      ...u,
-      produto_external_id: typeof u.produto_external_id === 'string' ? u.produto_external_id : externalId,
-    }));
-    const adaptUn = adaptarLote(
-      { entidade: 'produto_unidade', modo: 'delta', registros: unidadesNormalizadas },
-      { municipiosDaUf: () => [], formas: new Map() },
-    );
-    if (adaptUn.ok) {
-      const errosUn: ErroLinha[] = [];
-      const linhasUn: Linha[] = [];
-      for (const x of adaptUn.resultados) {
-        if (x.ok) linhasUn.push(x.linha as Linha);
-        else errosUn.push(...x.erros);
+  } else if (recurso === 'produtos') {
+    const temCm =
+      payloadBruto.caixa_master_unidade !== undefined
+      || payloadBruto.caixa_master_quantidade !== undefined
+      || payloadBruto.caixa_master_ean !== undefined;
+    if (temCm) {
+      const prod = await apiRest.obterPorIdentificador('produtos', { tipo: 'external_id', externalId });
+      if (prod) {
+        const cmPatch: Dict = {};
+        if (payloadBruto.caixa_master_unidade !== undefined) {
+          cmPatch.caixa_master_unidade =
+            payloadBruto.caixa_master_unidade === null
+              ? null
+              : normalizarUnidade(String(payloadBruto.caixa_master_unidade)) || null;
+        }
+        if (payloadBruto.caixa_master_quantidade !== undefined) {
+          cmPatch.caixa_master_quantidade =
+            payloadBruto.caixa_master_quantidade === null ? null : Number(payloadBruto.caixa_master_quantidade);
+        }
+        if (payloadBruto.caixa_master_ean !== undefined) {
+          cmPatch.caixa_master_ean =
+            payloadBruto.caixa_master_ean === null ? null : String(payloadBruto.caixa_master_ean).trim() || null;
+        }
+        await r.produtos.atualizar(prod.id, cmPatch as never);
+        const atualizado = await r.produtos.obter(prod.id);
+        if (atualizado) await publicarPronto(ctxRota, await eventoProduto(r, atualizado));
       }
-      if (errosUn.length > 0) lancarErrosDeLinha(errosUn);
-      const resUn = {
-        entidade: 'produto_unidade' as const,
-        arquivo: 'api-rest',
-        situacao: 'processado' as const,
-        lidas: linhasUn.length,
-        inseridas: 0,
-        atualizadas: 0,
-        sem_mudanca: 0,
-        recusadas: 0,
-        colunas_ignoradas: [] as string[],
-        avisos: [] as string[],
-      };
-      await gravarLinhas(
-        st,
-        [{ entidade: 'produto_unidade', nome: 'api-rest', linhas: linhasUn, formas: [], resultado: resUn }],
-        { erroLinha: (_a, e) => void errosUn.push(e) },
-      );
-      if (errosUn.length > 0) lancarErrosDeLinha(errosUn);
     }
-  } else if (recurso === 'clientes' && Array.isArray(payloadBruto.contatos)) {
+  } else if (recurso === 'clientes') {
     const cli = await apiRest.obterPorIdentificador('clientes', { tipo: 'external_id', externalId });
     if (cli) {
-      await sincronizarContatosCliente(r, cli.id, payloadBruto.contatos);
+      await sincronizarEnderecosRestCliente(r, hoje, cli.id, payloadBruto);
+      if (Array.isArray(payloadBruto.contatos)) {
+        await sincronizarContatosCliente(r, cli.id, payloadBruto.contatos);
+      }
     }
   }
 
@@ -1313,7 +1429,7 @@ async function gravarUnitario(
   return { item: itemFinal, criado };
 }
 
-/** Constrói todas as rotas REST v1 do módulo `cadastros` (10 recursos + sub-recurso `produtos/:id/unidades` + lotes/cursores/sinal). */
+/** Constrói todas as rotas REST v1 do módulo `cadastros` (9 recursos + lotes/cursores/sinal). */
 export function criarRotasApiRest(d: DependenciasRotasApiRest = {}): RotaApiRest[] {
   const obterRepos = d.repositorios ?? repositoriosSql;
   const obterEntrada = d.entrada ?? entradaSql;
@@ -1321,7 +1437,7 @@ export function criarRotasApiRest(d: DependenciasRotasApiRest = {}): RotaApiRest
 
   const rotas: RotaApiRest[] = [];
 
-  for (const recurso of RECURSOS_CADASTROS_REST) {
+  for (const recurso of RECURSOS_CADASTROS_ATIVOS) {
     const caminhoBase = `/${recurso}`;
     const caminhoItem = `/${recurso}/:id`;
     const caminhoLotes = `/${recurso}/lotes`;
@@ -1594,92 +1710,6 @@ export function criarRotasApiRest(d: DependenciasRotasApiRest = {}): RotaApiRest
       }),
     );
   }
-
-  // Sub-recurso `/v1/produtos/:id/unidades` (ADR 0027 §2.1 e §3.1)
-  rotas.push(
-    definirRotaApiRest({
-      metodo: 'GET',
-      caminho: '/produtos/:id/unidades',
-      recurso: 'produtos',
-      acao: 'ler',
-      consulta: QueryUnidadesProduto,
-      async executar(c, e) {
-        const ident = exigirIdentificadorRest(e.params.id ?? '');
-        const apiRest = obterApiRest(c.tx);
-        const produto = await apiRest.obterPorIdentificador('produtos', ident);
-        if (!produto) throw erros.naoEncontrado('Produto');
-        const itens = await apiRest.listarUnidadesProduto(produto.id, e.consulta.incluir_inativos);
-        return { status: 200, corpo: { itens } };
-      },
-    }),
-
-    definirRotaApiRest({
-      metodo: 'POST',
-      caminho: '/produtos/:id/unidades',
-      recurso: 'produtos',
-      acao: 'escrever',
-      corpo: CorpoUnidadeProdutoRest,
-      idempotencia: 'obrigatoria',
-      async executar(c, e) {
-        const ident = exigirIdentificadorRest(e.params.id ?? '');
-        const apiRest = obterApiRest(c.tx);
-        const r = obterRepos(c.tx);
-        const produto = await apiRest.obterPorIdentificador('produtos', ident);
-        if (!produto) throw erros.naoEncontrado('Produto');
-        const jaExiste = await apiRest.obterUnidadeProduto(produto.id, { tipo: 'external_id', externalId: e.corpo.external_id });
-        if (jaExiste) {
-          throw erroApiRest(409, 'CONFLITO', 'Unidade já cadastrada com este external_id para o produto.', {
-            campos: { external_id: 'Já existe unidade com este external_id.' },
-          });
-        }
-        const dadosUn = UnidadeDados.safeParse({
-          unidade: e.corpo.unidade,
-          fator: Math.round(e.corpo.fator * 10_000),
-          ean: e.corpo.ean ?? null,
-        });
-        if (!dadosUn.success) throw erros.validacao({ fator: 'Dados da unidade inválidos.' });
-        const criada = await r.produtos.unidades.inserir(produto.id, {
-          ...dadosUn.data,
-          external_id: e.corpo.external_id,
-        } as never);
-        if (!e.corpo.ativo) {
-          await r.produtos.unidades.inativar(produto.id, criada.id);
-        }
-        const prodAtual = await r.produtos.obter(produto.id);
-        if (prodAtual) await publicarPronto(contextoRotaDeApiRest(c), await eventoProduto(r, prodAtual));
-        const item = await apiRest.obterUnidadeProduto(produto.id, { tipo: 'uuid', id: criada.id });
-        if (!item) throw new Error('Falha ao ler unidade criada.');
-        return envelopeItemRest(item, {
-          status: 201,
-          location: `${PREFIXO_API_REST}/produtos/${produto.id}/unidades/${item.id}`,
-        });
-      },
-    }),
-
-    definirRotaApiRest({
-      metodo: 'DELETE',
-      caminho: '/produtos/:id/unidades/:unidade_id',
-      recurso: 'produtos',
-      acao: 'escrever',
-      async executar(c, e) {
-        const identProd = exigirIdentificadorRest(e.params.id ?? '');
-        const identUn = exigirIdentificadorRest(e.params.unidade_id ?? '', { campo: 'unidade_id' });
-        const apiRest = obterApiRest(c.tx);
-        const r = obterRepos(c.tx);
-        const produto = await apiRest.obterPorIdentificador('produtos', identProd);
-        if (!produto) throw erros.naoEncontrado('Produto');
-        const un = await apiRest.obterUnidadeProduto(produto.id, identUn);
-        if (!un) throw erros.naoEncontrado('Unidade do produto');
-        const res = await apiRest.inativarUnidadeProduto(produto.id, un.id, c.agora);
-        if (!res) throw erros.naoEncontrado('Unidade do produto');
-        if (!res.jaInativado) {
-          const prodAtual = await r.produtos.obter(produto.id);
-          if (prodAtual) await publicarPronto(contextoRotaDeApiRest(c), await eventoProduto(r, prodAtual));
-        }
-        return envelopeExclusaoLogicaRest(res, e.cabecalhos.prefer);
-      },
-    }),
-  );
 
   // Rotas transversais sob `/v1/` (ADR 0027 §3.1 e §5.1–§5.2)
   rotas.push(

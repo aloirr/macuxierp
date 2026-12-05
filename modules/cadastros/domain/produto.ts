@@ -28,3 +28,37 @@ export function validarFiscalProduto(f: FatosFiscaisProduto): Violacao[] {
   }
   return v;
 }
+
+const PADRAO_EAN = /^(\d{8}|\d{12,14}|SEM GTIN)$/;
+
+/** RN-CAD-24: validação pura da Caixa Master no cadastro do produto. */
+export function validarCaixaMaster(p: {
+  readonly unidade_comercial: string;
+  readonly caixa_master_unidade?: string | null;
+  readonly caixa_master_quantidade?: number | null;
+  readonly caixa_master_ean?: string | null;
+}): Violacao[] {
+  const un = (p.caixa_master_unidade ?? '').trim().toUpperCase();
+  const qtd = p.caixa_master_quantidade ?? null;
+  const ean = (p.caixa_master_ean ?? '').trim();
+  const algumPreenchido = un !== '' || qtd !== null || ean !== '';
+  if (!algumPreenchido) return [];
+
+  const v: Violacao[] = [];
+  if (un === '') {
+    v.push(violacao('RN-CAD-24', 'caixa_master_unidade', 'Informe a unidade da Caixa Master (ex.: CX, CAIXA, FD).'));
+  } else if (un.length > 10) {
+    v.push(violacao('RN-CAD-24', 'caixa_master_unidade', 'A unidade da Caixa Master deve ter até 10 caracteres.'));
+  } else if (un === (p.unidade_comercial ?? '').trim().toUpperCase()) {
+    v.push(violacao('RN-CAD-24', 'caixa_master_unidade', 'A unidade da Caixa Master deve ser diferente da unidade base.'));
+  }
+
+  if (qtd === null || !Number.isFinite(qtd) || qtd <= 0) {
+    v.push(violacao('RN-CAD-24', 'caixa_master_quantidade', 'Informe uma quantidade maior que zero por Caixa Master.'));
+  }
+
+  if (ean !== '' && !PADRAO_EAN.test(ean)) {
+    v.push(violacao('RN-CAD-24', 'caixa_master_ean', 'Informe um EAN válido (8, 12 a 14 dígitos) ou "SEM GTIN".'));
+  }
+  return v;
+}

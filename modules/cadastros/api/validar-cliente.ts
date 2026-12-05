@@ -3,26 +3,30 @@
  * `POST/PATCH /v1/cadastros/clientes` e do `CriadorClienteFdv` (pré-cadastro do FDV, T-0059): um caminho só.
  */
 import {
-  validarDocumentoCliente, validarEnderecoPrincipal, validarIndIeDest, validarMunicipio, violacao, type Violacao,
+  validarDocumentoCliente, validarIndIeDest, validarMunicipio, validarTiposEnderecosCliente, violacao, type Violacao,
 } from '../domain';
 import type { Repositorios } from './portas';
 import type { ClienteDados, EnderecoCliente } from '../contracts';
 
-/** RN-CAD-03: o IBGE existe e pertence à UF do endereço; `campo` é o caminho devolvido na violação. */
-export const verificarMunicipioEndereco = (e: { municipio_ibge: string; uf: string }, campo: string): Violacao[] => {
-  const m = validarMunicipio(e.municipio_ibge, e.uf);
+/** RN-CAD-03: o IBGE existe e pertence à UF do endereço (incluindo codigo_uf quando informado); `campo` é o caminho devolvido na violação. */
+export const verificarMunicipioEndereco = (
+  e: { municipio_ibge: string; codigo_municipio?: string; codigo_uf?: string; uf: string },
+  campo: string,
+): Violacao[] => {
+  const ibge = e.codigo_municipio ?? e.municipio_ibge;
+  const m = validarMunicipio(ibge, e.uf, e.codigo_uf);
   return m.ok ? [] : [{ ...m.violacao, campo }];
 };
 
-/** `parcial === null` é a criação (valida também o endereço principal e os municípios); no PATCH `cli` é o cliente já mesclado. */
+/** `parcial === null` é a criação (valida também os endereços e os municípios); no PATCH `cli` é o cliente já mesclado e valida endereços se enviados. */
 export async function validarCliente(r: Repositorios, cli: Record<string, unknown>, parcial: Record<string, unknown> | null): Promise<Violacao[]> {
   const v: Violacao[] = [];
   const doc = validarDocumentoCliente(cli.tipo_pessoa as 'PJ' | 'PF', cli.documento as string);
   if (!doc.ok) v.push(doc.violacao);
+  const enviouEnderecos = parcial === null || Array.isArray(parcial.enderecos);
   const novos = (cli.enderecos as EnderecoCliente[] | undefined) ?? [];
-  if (parcial === null) {
-    const principal1 = validarEnderecoPrincipal(novos);
-    if (!principal1.ok) v.push(principal1.violacao);
+  if (enviouEnderecos) {
+    v.push(...validarTiposEnderecosCliente(novos));
     novos.forEach((x, i) => v.push(...verificarMunicipioEndereco(x, `enderecos.${i}`)));
   }
   const gravados = typeof cli.id === 'string' ? await r.clientes.enderecos.listar(cli.id) : [];

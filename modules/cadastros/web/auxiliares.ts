@@ -87,10 +87,15 @@ export const paginaCfop = oficial('oficiais-cfop', 'cfop', 'cfop.csv', [col('cod
 export const paginaIbge = oficial('oficiais-ibge', 'municipios', 'municipios-ibge.csv', [col('codigo', 'Código IBGE'), col('nome', 'Município'), col('uf', 'UF')]);
 export type TabelaOficial = 'ncm' | 'cest' | 'cfop' | 'ibge';
 
-// ---- Itens da tabela de preço (RF-CAD-05, RN-CAD-06) ----
+// ---- Itens da tabela de preço (RF-CAD-05, RN-CAD-06, RN-CAD-24) ----
+export const API_IBGE_UFS = '/v1/cadastros/ibge/ufs';
+export const API_IBGE_MUNICIPIOS = '/v1/cadastros/ibge/municipios';
+export const API_IBGE_BAIRROS = '/v1/cadastros/ibge/bairros';
+
 export const CAMPOS_ITEM_PRECO: readonly CampoEdicao[] = [
-  { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', obrigatorio: true, fonte: API_FILIAIS, colunas: 4 },
+  { nome: 'filial_id', rotulo: 'Filial', tipo: 'cadastro', obrigatorio: true, fonte: API_FILIAIS, colunas: 3 },
   { nome: 'produto_id', rotulo: 'Produto', tipo: 'cadastro', obrigatorio: true, fonte: API_PRODUTOS, colunas: 4 },
+  { nome: 'unidade', rotulo: 'Unidade', tipo: 'texto', colunas: 1 },
   { nome: 'preco_centavos', rotulo: 'Preço (R$)', tipo: 'dinheiro', obrigatorio: true, colunas: 2 },
   { nome: 'desconto_maximo_bp', rotulo: 'Desconto máximo (%)', tipo: 'texto', colunas: 2, ajuda: 'Vazio = 0%.' },
 ];
@@ -113,8 +118,10 @@ export function validarItemPreco(v: Valores, perfil: Perfil): Erros {
 
 /** Item do lote (sem `external_id`: a chave do kit é da carga, ADR 0010); `null` se o contrato recusar. */
 export function corpoItemPreco(v: Valores): PrecoItemEntrada | null {
+  const unidade = (v.unidade ?? '').trim().toUpperCase();
   const r = PrecoItemEntrada.safeParse({
     filial_id: (v.filial_id ?? '').trim(), produto_id: (v.produto_id ?? '').trim(),
+    ...(unidade ? { unidade } : {}),
     preco_centavos: centavosDoTexto(v.preco_centavos), desconto_maximo_bp: pontosBaseDoTexto(v.desconto_maximo_bp),
   });
   return r.success ? r.data : null;
@@ -122,7 +129,7 @@ export function corpoItemPreco(v: Valores): PrecoItemEntrada | null {
 
 /**
  * Corpo do `PUT /tabelas-preco/:id/itens`. Mandar o mesmo lote de novo não muda nada (a API só grava o que difere: idempotente).
- * RN-CAD-06: sem produto repetido na mesma filial.
+ * RN-CAD-06 / RN-CAD-24: sem produto+unidade repetido na mesma filial.
  */
 export function corpoLotePreco(linhas: readonly Valores[]): { corpo: PrecoLote | null; erros: Erros } {
   const itens = linhas.map(corpoItemPreco);

@@ -204,6 +204,12 @@ export interface RepoOficiais {
   cestCombinaComNcm(cest: string, ncm: string, data: string): Promise<boolean>;
   /** Municípios vigentes da UF (a carga lê uma vez por UF, RN-CAD-03). */
   municipiosDaUf(uf: string, data: string): Promise<{ ibge: string; nome: string }[]>;
+  /** Cascata IBGE (0129): todas as UFs vigentes com codigo_uf. */
+  listarUfs(data?: string): Promise<{ codigo_uf: string; uf: string; nome: string }[]>;
+  /** Cascata IBGE (0129): municípios vigentes filtrados por UF ou codigo_uf. */
+  listarMunicipios(filtro: { uf?: string; codigo_uf?: string; busca?: string }, data?: string): Promise<{ codigo_municipio: string; nome: string; uf: string; codigo_uf: string }[]>;
+  /** Cascata IBGE (0129): bairros oficiais vigentes do município (lista vazia = libera entrada livre). */
+  listarBairros(codigoMunicipio: string, busca?: string, data?: string): Promise<{ codigo: string; nome: string; codigo_municipio: string; codigo_uf: string }[]>;
 }
 
 /** Cadastros que as linhas da carga referenciam por `external_id` (D13). */
@@ -222,6 +228,7 @@ export interface FilhoGravado {
 export interface ItemPrecoGravado {
   id: string;
   external_id: string | null;
+  unidade?: string;
   preco_centavos: number;
   desconto_maximo_bp: number;
   /** RN-CAD-11: true = o desconto veio do produto e acompanha o dele; false = próprio (PUT de itens). */
@@ -245,9 +252,9 @@ export interface RepoCarga {
   unidadePorChave(produtoId: string, unidade: string): Promise<FilhoGravado | null>;
   reativarFilho(tabela: TabelaFilha, id: string): Promise<void>;
   itemPrecoPorExternalId(externalId: string): Promise<ItemPrecoGravado | null>;
-  itemPrecoPorChave(tabelaId: string, filialId: string, produtoId: string): Promise<ItemPrecoGravado | null>;
-  /** Upsert por (tabela, filial, produto): o `external_id` é adotado e `inativo` marca `deleted_at`. */
-  gravarItemPreco(p: { tabelaId: string; filialId: string; produtoId: string; preco_centavos: number; desconto_maximo_bp: number; desconto_herdado: boolean; externalId: string; inativo: boolean }): Promise<PrecoItemComChave>;
+  itemPrecoPorChave(tabelaId: string, filialId: string, produtoId: string, unidade?: string): Promise<ItemPrecoGravado | null>;
+  /** Upsert por (tabela, filial, produto, unidade): o `external_id` é adotado e `inativo` marca `deleted_at`. */
+  gravarItemPreco(p: { tabelaId: string; filialId: string; produtoId: string; unidade?: string; preco_centavos: number; desconto_maximo_bp: number; desconto_herdado: boolean; externalId: string; inativo: boolean }): Promise<PrecoItemComChave>;
   /** SAVEPOINT por linha (D7): erro de banco na linha desfaz só ela. */
   comSavepoint<T>(fn: () => Promise<T>): Promise<T>;
   /** RN-CAD-11: desconto máximo do produto (pontos-base); nulo = não informado. */

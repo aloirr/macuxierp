@@ -16,7 +16,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { TABELA_ENTIDADE_INATIVACAO } from './entrada-apoio';
 
-export type RecursoCadastroRest = (typeof RECURSOS_CADASTROS_REST)[number];
+export type RecursoCadastroRest = Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos'>;
 
 export interface FiltrosListaRest extends QueryListaDelta {
   readonly filial_id?: string;
@@ -43,6 +43,7 @@ export interface ResultadoInativacaoLogica {
 }
 
 export interface AtualizacaoPrecoPorUuid {
+  readonly unidade?: string;
   readonly preco_centavos?: number;
   readonly desconto_maximo_bp?: number;
   readonly external_id?: string;
@@ -53,9 +54,6 @@ export interface RepositorioApiRestCadastros {
   listarDelta(recurso: RecursoCadastroRest, query: FiltrosListaRest): Promise<ItemRestBase[]>;
   obterPorIdentificador(recurso: RecursoCadastroRest, ident: IdentificadorRest): Promise<ItemRestBase | null>;
   inativarLogico(recurso: RecursoCadastroRest, id: string, agora?: Date): Promise<ResultadoInativacaoLogica | null>;
-  listarUnidadesProduto(produtoId: string, incluirInativos?: boolean): Promise<ItemRestBase[]>;
-  obterUnidadeProduto(produtoId: string, ident: IdentificadorRest): Promise<ItemRestBase | null>;
-  inativarUnidadeProduto(produtoId: string, unidadeId: string, agora?: Date): Promise<ResultadoInativacaoLogica | null>;
   obterEstoquePorChave(filialId: string, produtoId: string): Promise<ItemRestBase | null>;
   atualizarExternalIdEstoque(filialId: string, produtoId: string, externalId: string | null): Promise<string | null>;
   atualizarPrecoPorUuid(id: string, dados: AtualizacaoPrecoPorUuid): Promise<void>;
@@ -74,11 +72,6 @@ export interface RepositorioApiRestCadastros {
 /** Formatação UTC preservando microsegundos do Postgres para paginação delta exata sem pulo nem duplicidade. */
 const ISO_US = (col: string) => `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const DATA = (col: string) => `to_char(${col}, 'YYYY-MM-DD')`;
-
-const SELECT_PRODUTO_UNIDADE = `SELECT u.id, u.external_id, u.produto_id, p.external_id AS produto_external_id, u.unidade, u.fator::float8 AS fator, u.ean,
-                ${ISO_US('u.updated_at')} AS updated_at, ${ISO_US('u.deleted_at')} AS deleted_at
-           FROM cadastros.produto_unidade u
-           JOIN cadastros.produto p ON p.id = u.produto_id`;
 
 type Linha = Record<string, unknown>;
 
@@ -230,6 +223,7 @@ function formatarPreco(l: Linha): ItemRestBase {
     filial_external_id: (l.filial_external_id as string | null) ?? null,
     produto_id: l.produto_id as string,
     produto_external_id: (l.produto_external_id as string | null) ?? null,
+    unidade: (l.unidade as string | null) ?? (l.produto_unidade as string | null) ?? 'UN',
     preco_cents: Number(l.preco_centavos),
     desconto_maximo_bp: Number(l.desconto_maximo_bp ?? 0),
     updated_at: l.updated_at as string,
@@ -254,9 +248,30 @@ function formatarEstoque(l: Linha): ItemRestBase {
   };
 }
 
+function formatarEnderecoEmbutido(l: Linha, municipios: Map<string, string>) {
+  const codigoMunicipio = (l.codigo_municipio as string | null) ?? (l.municipio_ibge as string | null) ?? null;
+  const codigoUf = (l.codigo_uf as string | null) ?? (codigoMunicipio ? codigoMunicipio.slice(0, 2) : null);
+  const nomeMunicipio = codigoMunicipio ? (municipios.get(codigoMunicipio) ?? null) : null;
+  return {
+    codigo_uf: codigoUf,
+    uf: l.uf as string,
+    codigo_municipio: codigoMunicipio,
+    municipio_ibge: codigoMunicipio,
+    municipio: nomeMunicipio,
+    cidade: nomeMunicipio,
+    bairro: l.bairro as string,
+    cep: l.cep as string,
+    logradouro: l.logradouro as string,
+    numero: l.numero as string,
+    complemento: (l.complemento as string | null) ?? null,
+    latitude: l.latitude === null || l.latitude === undefined ? null : Number(l.latitude),
+    longitude: l.longitude === null || l.longitude === undefined ? null : Number(l.longitude),
+  };
+}
+
 function formatarEndereco(l: Linha, municipios: Map<string, string>): ItemRestBase {
-  const ibge = (l.municipio_ibge as string | null) ?? null;
   const tipo = l.tipo as string;
+  const embutido = formatarEnderecoEmbutido(l, municipios);
   return {
     id: l.id as string,
     external_id: (l.external_id as string | null) ?? null,
@@ -265,32 +280,7 @@ function formatarEndereco(l: Linha, municipios: Map<string, string>): ItemRestBa
     cliente_external_id: (l.cliente_external_id as string | null) ?? null,
     tipo,
     principal: tipo === 'principal',
-    logradouro: l.logradouro as string,
-    numero: l.numero as string,
-    complemento: (l.complemento as string | null) ?? null,
-    bairro: l.bairro as string,
-    municipio_ibge: ibge,
-    cidade: ibge ? (municipios.get(ibge) ?? null) : null,
-    uf: l.uf as string,
-    cep: l.cep as string,
-    latitude: l.latitude === null || l.latitude === undefined ? null : Number(l.latitude),
-    longitude: l.longitude === null || l.longitude === undefined ? null : Number(l.longitude),
-    updated_at: l.updated_at as string,
-    deleted_at: (l.deleted_at as string | null) ?? null,
-  };
-}
-
-function formatarUnidade(l: Linha): ItemRestBase {
-  return {
-    id: l.id as string,
-    external_id: (l.external_id as string | null) ?? null,
-    ativo: l.deleted_at === null,
-    produto_id: l.produto_id as string,
-    produto_external_id: (l.produto_external_id as string | null) ?? null,
-    unidade: l.unidade as string,
-    fator: Number(l.fator) / 10_000,
-    ean: (l.ean as string | null) ?? null,
-    padrao: false,
+    ...embutido,
     updated_at: l.updated_at as string,
     deleted_at: (l.deleted_at as string | null) ?? null,
   };
@@ -300,13 +290,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
   async function hidratarProdutos(rows: Linha[]): Promise<ItemRestBase[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id as string);
-    const [unidades, refs, oferece] = await Promise.all([
-      tx.consultar<Linha>(
-        `${SELECT_PRODUTO_UNIDADE}
-          WHERE u.produto_id = ANY($1::uuid[]) AND u.deleted_at IS NULL
-          ORDER BY u.produto_id, u.created_at, u.id`,
-        [ids],
-      ),
+    const [refs, oferece] = await Promise.all([
       tx.consultar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
         'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
         [ids],
@@ -329,6 +313,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         descricao: l.descricao as string,
         unidade: l.unidade_comercial as string,
         ean: (l.ean as string | null) ?? null,
+        caixa_master_unidade: (l.caixa_master_unidade as string | null) ?? null,
+        caixa_master_quantidade: l.caixa_master_quantidade === null || l.caixa_master_quantidade === undefined ? null : Number(l.caixa_master_quantidade),
+        caixa_master_ean: (l.caixa_master_ean as string | null) ?? null,
         marca: (l.marca as string | null) ?? null,
         marca_codigo: (l.marca_codigo as string | null) ?? null,
         ncm: l.ncm as string,
@@ -338,7 +325,6 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         aplicacao: (l.aplicacao as string | null) ?? null,
         referencias: refs.filter((x) => x.produto_id === id).map(({ produto_id: _p, ...r }) => r),
         oferece_junto: oferece.filter((x) => x.produto_id === id).map((x) => x.item_external_id),
-        unidades: unidades.filter((u) => u.produto_id === id).map(formatarUnidade),
         updated_at: l.updated_at as string,
         deleted_at: (l.deleted_at as string | null) ?? null,
       };
@@ -351,7 +337,8 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
     const [enderecosRows, contatosRows] = await Promise.all([
       tx.consultar<Linha>(
         `SELECT e.id, e.external_id, e.cliente_id, c.external_id AS cliente_external_id, e.tipo, e.logradouro, e.numero,
-                e.complemento, e.bairro, e.municipio_ibge, e.uf, e.cep, e.latitude::float8 AS latitude, e.longitude::float8 AS longitude,
+                e.complemento, e.bairro, e.codigo_uf, e.codigo_municipio, e.municipio_ibge, e.uf, e.cep,
+                e.latitude::float8 AS latitude, e.longitude::float8 AS longitude,
                 ${ISO_US('e.updated_at')} AS updated_at, ${ISO_US('e.deleted_at')} AS deleted_at
            FROM cadastros.cliente_endereco e
            JOIN cadastros.cliente c ON c.id = e.cliente_id
@@ -367,11 +354,17 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         [ids],
       ),
     ]);
-    const municipios = await nomesMunicipios(tx, enderecosRows.map((e) => e.municipio_ibge as string | null));
+    const municipios = await nomesMunicipios(tx, enderecosRows.map((e) => (e.codigo_municipio ?? e.municipio_ibge) as string | null));
     return rows.map((l) => {
       const id = l.id as string;
-      const enderecos = enderecosRows.filter((e) => e.cliente_id === id).map((e) => formatarEndereco(e, municipios));
-      const principal = enderecos.find((e) => e.principal === true) ?? enderecos[0] ?? null;
+      const rowsCliente = enderecosRows.filter((e) => e.cliente_id === id);
+      const enderecos = rowsCliente.map((e) => formatarEndereco(e, municipios));
+      const rowPrincipal = rowsCliente.find((e) => e.tipo === 'principal') ?? rowsCliente[0] ?? null;
+      const rowCobranca = rowsCliente.find((e) => e.tipo === 'cobranca') ?? null;
+      const rowEntrega = rowsCliente.find((e) => e.tipo === 'entrega') ?? null;
+      const enderecoPrincipal = rowPrincipal ? formatarEnderecoEmbutido(rowPrincipal, municipios) : null;
+      const enderecoCobranca = rowCobranca ? formatarEnderecoEmbutido(rowCobranca, municipios) : null;
+      const enderecoEntrega = rowEntrega ? formatarEnderecoEmbutido(rowEntrega, municipios) : null;
       const contatos = contatosRows
         .filter((c) => c.cliente_id === id)
         .map(({ cliente_id: _c, ...resto }) => resto);
@@ -385,6 +378,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         documento: l.documento as string,
         inscricao_estadual: (l.ie as string | null) ?? null,
         ind_ie_dest: l.ind_ie_dest as string,
+        porte: (l.porte as string | null) ?? null,
         email_nfe: (l.email_nfe as string | null) ?? null,
         filial_id: l.filial_id as string,
         filial_external_id: (l.filial_external_id as string | null) ?? null,
@@ -392,18 +386,10 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         vendedor_external_id: (l.vendedor_external_id as string | null) ?? null,
         limite_credito_cents: Number(l.limite_credito_centavos ?? 0),
         prazo_medio_max_dias: l.prazo_medio_dias === null || l.prazo_medio_dias === undefined ? null : Number(l.prazo_medio_dias),
-        endereco: principal
-          ? {
-              logradouro: principal.logradouro,
-              numero: principal.numero,
-              complemento: principal.complemento,
-              bairro: principal.bairro,
-              municipio_ibge: principal.municipio_ibge,
-              cidade: principal.cidade,
-              uf: principal.uf,
-              cep: principal.cep,
-            }
-          : null,
+        endereco_principal: enderecoPrincipal,
+        endereco_cobranca: enderecoCobranca,
+        endereco_entrega: enderecoEntrega,
+        endereco: enderecoPrincipal,
         enderecos,
         contatos,
         updated_at: l.updated_at as string,
@@ -495,8 +481,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
       case 'produtos': {
         const onde = montarWhere('t');
         const rows = await tx.consultar<Linha>(
-          `SELECT t.id, t.external_id, t.codigo, t.descricao, t.unidade_comercial, t.ean, t.marca, t.marca_codigo,
-                  t.ncm, t.cest, t.catalogo_no_id, cn.external_id AS catalogo_no_external_id, t.aplicacao,
+          `SELECT t.id, t.external_id, t.codigo, t.descricao, t.unidade_comercial, t.ean,
+                  t.caixa_master_unidade, t.caixa_master_quantidade::float8 AS caixa_master_quantidade, t.caixa_master_ean,
+                  t.marca, t.marca_codigo, t.ncm, t.cest, t.catalogo_no_id, cn.external_id AS catalogo_no_external_id, t.aplicacao,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.produto t
              LEFT JOIN cadastros.catalogo_no cn ON cn.id = t.catalogo_no_id
@@ -519,8 +506,8 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
                   ${DATA('tp.vigencia_inicio')} AS vigencia_inicio, ${DATA('tp.vigencia_fim')} AS vigencia_fim,
                   ${ISO_US('tp.deleted_at')} AS tabela_deleted_at,
                   t.filial_id, f.external_id AS filial_external_id,
-                  t.produto_id, pr.external_id AS produto_external_id,
-                  t.preco_centavos::float8 AS preco_centavos, t.desconto_maximo_bp,
+                  t.produto_id, pr.external_id AS produto_external_id, pr.unidade_comercial AS produto_unidade,
+                  t.unidade, t.preco_centavos::float8 AS preco_centavos, t.desconto_maximo_bp,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.tabela_preco_item t
              JOIN cadastros.tabela_preco tp ON tp.id = t.tabela_preco_id
@@ -560,7 +547,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const onde = montarWhere('t', { extras });
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.tipo_pessoa, t.razao_social, t.nome_fantasia, t.documento, t.ie, t.ind_ie_dest,
-                  t.email_nfe, t.filial_id, f.external_id AS filial_external_id,
+                  t.porte, t.email_nfe, t.filial_id, f.external_id AS filial_external_id,
                   t.vendedor_id, v.external_id AS vendedor_external_id,
                   t.limite_credito_centavos::float8 AS limite_credito_centavos, t.prazo_medio_dias,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
@@ -571,25 +558,6 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
           p,
         );
         return hidratarClientes(rows);
-      }
-      case 'enderecos': {
-        const extras: string[] = [];
-        if (modo.tipo === 'lista' && modo.q.cliente_id) {
-          extras.push(`t.cliente_id = $${p.push(modo.q.cliente_id)}::uuid`);
-        }
-        const onde = montarWhere('t', { extras });
-        const rows = await tx.consultar<Linha>(
-          `SELECT t.id, t.external_id, t.cliente_id, c.external_id AS cliente_external_id, t.tipo,
-                  t.logradouro, t.numero, t.complemento, t.bairro, t.municipio_ibge, t.uf, t.cep,
-                  t.latitude::float8 AS latitude, t.longitude::float8 AS longitude,
-                  ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
-             FROM cadastros.cliente_endereco t
-             JOIN cadastros.cliente c ON c.id = t.cliente_id
-             ${onde} ${sufixo('t')}`,
-          p,
-        );
-        const municipios = await nomesMunicipios(tx, rows.map((r) => r.municipio_ibge as string | null));
-        return rows.map((r) => formatarEndereco(r, municipios));
       }
     }
   }
@@ -638,33 +606,6 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
       return inativarLinha(cfg.tabela, cfg.temAtivo, 'id = $1::uuid', [id], instante);
     },
 
-    async listarUnidadesProduto(produtoId, incluirInativos = false) {
-      const rows = await tx.consultar<Linha>(
-        `${SELECT_PRODUTO_UNIDADE}
-          WHERE u.produto_id = $1::uuid ${incluirInativos ? '' : 'AND u.deleted_at IS NULL'}
-          ORDER BY u.updated_at ASC, u.id ASC`,
-        [produtoId],
-      );
-      return rows.map(formatarUnidade);
-    },
-
-    async obterUnidadeProduto(produtoId, ident) {
-      const p: unknown[] = [produtoId];
-      const onde = clausulaIdent('u', ident, p);
-      const rows = await tx.consultar<Linha>(
-        `${SELECT_PRODUTO_UNIDADE}
-          WHERE u.produto_id = $1::uuid AND ${onde}
-          LIMIT 1`,
-        p,
-      );
-      return rows[0] ? formatarUnidade(rows[0]) : null;
-    },
-
-    async inativarUnidadeProduto(produtoId, unidadeId, instante) {
-      const cfg = TABELA_ENTIDADE_INATIVACAO.produto_unidade!;
-      return inativarLinha(cfg.tabela, cfg.temAtivo, 'produto_id = $1::uuid AND id = $2::uuid', [produtoId, unidadeId], instante);
-    },
-
     async obterEstoquePorChave(filialId, produtoId) {
       const rows = await tx.consultar<Linha>(
         `SELECT t.id, t.external_id, t.filial_id, f.external_id AS filial_external_id,
@@ -696,6 +637,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
     async atualizarPrecoPorUuid(id, dados) {
       const sets: string[] = [];
       const p: unknown[] = [];
+      if (dados.unidade !== undefined) sets.push(`unidade = $${p.push(dados.unidade.trim().toUpperCase())}`);
       if (dados.preco_centavos !== undefined) sets.push(`preco_centavos = $${p.push(dados.preco_centavos)}`);
       if (dados.desconto_maximo_bp !== undefined) {
         sets.push(`desconto_maximo_bp = $${p.push(dados.desconto_maximo_bp)}`);
