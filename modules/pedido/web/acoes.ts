@@ -52,8 +52,8 @@ export const rotaDeEdicao = (id: string): string => `/pedido/pedidos/${encodeURI
 /** Quem pode abrir "Novo pedido" (botão da lista). */
 export const podeLancar = (perfil: Perfil): boolean => pode(perfil, 'pedido.pedido.lancar');
 
-/** Aviso de LGPD sob o campo de texto livre: o texto de "outro" vai ao histórico e, no pedido do FDV, ao vendedor. */
-export const AVISO_MOTIVO_FDV = 'Este texto vai ao vendedor no Macuxi FDV; não escreva dados pessoais.';
+/** Aviso de LGPD sob o campo de texto livre: o texto de "outro" vai ao histórico e, no pedido da integração, ao sistema integrado. */
+export const AVISO_MOTIVO_FDV = 'Este texto vai ao sistema integrado; não escreva dados pessoais.';
 export const AVISO_MOTIVO_HISTORICO = 'Este texto fica no histórico do pedido; não escreva dados pessoais.';
 
 export type DecisaoComMotivo = 'recusar' | 'cancelar';

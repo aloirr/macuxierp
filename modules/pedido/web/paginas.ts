@@ -28,7 +28,7 @@ export const ROTULO_STATUS: Readonly<Record<StatusPedido, string>> = {
   cancelado: 'Cancelado',
 };
 
-export const ROTULO_ORIGEM: Readonly<Record<OrigemPedido, string>> = { fdv: 'Macuxi FDV', bko: 'Manual' };
+export const ROTULO_ORIGEM: Readonly<Record<OrigemPedido, string>> = { fdv: 'Integração (API)', bko: 'Manual' };
 
 /** Selo da célula: o shell desenha; o CSV usa só o `valor`. */
 export interface SeloPedido { texto: string; tom: 'ok' | 'aviso' | 'erro' | 'neutro' }
