@@ -827,3 +827,9 @@ v0.3.46 Lote 2 (`REP aprovado`, 03/12/2026):
 - **Funções**: `plataforma.programas_listar()` (qualquer membro da equipe) e `plataforma.programa_criar`, `plataforma.programa_editar`, `plataforma.programa_excluir` (`integracao × editar` em `plataforma.permissao_da_funcao()`, todas com `SECURITY DEFINER`, `SET search_path = pg_catalog, pg_temp`, `GRANT EXECUTE` apenas a `macuxierp_config` e auditoria em `plataforma.auditoria`).
 - **Rollback**: restaurar `plataforma.permissao_da_funcao()` da 0118, `DROP FUNCTION` das 4 funções novas e `DROP TABLE plataforma.programa_repositorio`.
 - Testes: `db/testes/plataforma-repositorios-0119.db.test.ts`.
+
+## Tipo de empresa (porte) no cliente PJ (0128)
+Adiciona a coluna nullable `cadastros.cliente.porte` (`text`, `CHECK (porte IN ('MEI', 'ME', 'EPP', 'DEMAIS'))`, constraint `cliente_porte_ck`) para registrar o porte de empresas clientes no BKO, em paridade com a ficha da empresa.
+- **Idempotência e DBaaS:** usa `ADD COLUMN IF NOT EXISTS` e checagem prévia em `pg_constraint`, com `SET LOCAL lock_timeout = '5s'`, sem backfill nem comandos de superusuário.
+- **Rollback:** `ALTER TABLE cadastros.cliente DROP CONSTRAINT IF EXISTS cliente_porte_ck; ALTER TABLE cadastros.cliente DROP COLUMN IF EXISTS porte;`
+- **Testes:** `db/testes/cadastros-cliente-porte-0128.db.test.ts` (tipo da coluna, valores válidos, recusa `23514` fora do domínio e reexecução idempotente).
