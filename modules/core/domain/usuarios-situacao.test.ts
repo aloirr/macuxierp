@@ -24,6 +24,10 @@ describe('RN-CORE-01 e RN-CORE-17: ações do menu "Ações ▾" (52 A)', () => 
   it('último administrador ativo: o Excluir some do menu; o Inativar fica e a API recusa', () => {
     expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: true })).toEqual(['editar', 'redefinir_senha', 'inativar']);
   });
+  it('RN-CORE-46: usuário sem e-mail (sem acesso ao sistema) não recebe Redefinir senha', () => {
+    expect(acoesDoUsuario({ situacao: 'ativo', ultimo_admin_ativo: false, email_mascarado: null })).toEqual(['editar', 'inativar', 'excluir']);
+    expect(acoesDoUsuario({ situacao: 'inativo', ultimo_admin_ativo: false, email_mascarado: null })).toEqual(['editar', 'reativar', 'excluir']);
+  });
 });
 
 describe('RN-CORE-01: Excluir o último administrador ativo é recusado', () => {

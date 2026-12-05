@@ -16,8 +16,13 @@ export function situacaoDoUsuario(u: { ativo: boolean; bloqueado_ate: Date | nul
  * Itens do menu "Ações ▾" (52 A). RN-CORE-17: Inativar é reversível (o inativo ganha Reativar). RN-CORE-01: no último
  * administrador ativo o Excluir some; o Inativar fica no menu e a API recusa (MXU01, 422), com a etiqueta (46 A) na linha.
  */
-export function acoesDoUsuario(u: { situacao: SituacaoUsuario; ultimo_admin_ativo: boolean }): AcaoUsuario[] {
-  const acoes: AcaoUsuario[] = u.situacao === 'inativo' ? ['editar', 'reativar'] : ['editar', 'redefinir_senha', 'inativar'];
+export function acoesDoUsuario(u: { situacao: SituacaoUsuario; ultimo_admin_ativo: boolean; email_mascarado?: string | null }): AcaoUsuario[] {
+  const semEmail = u.email_mascarado === null;
+  const acoes: AcaoUsuario[] = u.situacao === 'inativo'
+    ? ['editar', 'reativar']
+    : semEmail
+      ? ['editar', 'inativar']
+      : ['editar', 'redefinir_senha', 'inativar'];
   if (!u.ultimo_admin_ativo) acoes.push('excluir');
   return acoes;
 }

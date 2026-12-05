@@ -1,6 +1,6 @@
 import { CABECALHOS_SENHA_PROVISORIA, ErroApi, type ContasPlataforma, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { ListaFiliaisConfig, MENSAGEM_FILIAL_DO_USUARIO, MENSAGEM_FILIAL_FORA_DA_EMPRESA, MENSAGEM_ULTIMO_ADMIN, ROTAS_USUARIOS_CONFIG, UsuarioConfig, UsuarioConfigEnvioEmail } from '../contracts';
+import { ListaFiliaisConfig, ListaUsuariosConfig, MENSAGEM_FILIAL_DO_USUARIO, MENSAGEM_FILIAL_FORA_DA_EMPRESA, MENSAGEM_ULTIMO_ADMIN, ROTAS_USUARIOS_CONFIG, UsuarioConfig, UsuarioConfigEnvioEmail } from '../contracts';
 import { MANIFESTOS_TESTE } from './manifestos-teste';
 import { criarPluginPlataformaCore, semPrefixoPortal, type ItemUsuarioBanco, type RepositorioPlataforma } from './plataforma';
 
@@ -134,6 +134,23 @@ describe('v0.3.28: Usuários da empresa na Config (0078, RN-CORE-01, RN-CORE-17)
     ]);
     expect(itens[0]).toMatchObject({ email_mascarado: 'pe****@exemplo.test', ultimo_admin_ativo: true });
     expect(JSON.stringify(r.corpo)).not.toContain('"email"');
+  });
+
+  it('RN-CORE-46: lista aceita vendedor sem acesso ao sistema (email_mascarado nulo) e omite redefinir_senha', async () => {
+    const VENDEDOR = '00000000-0000-4000-8000-0000000000a4';
+    const t = montar([
+      item({ id: ADM, perfil: 'administrador', ultimo_admin_ativo: true }),
+      item({ id: VENDEDOR, nome: 'Vendedor Carga', perfil: 'vendedor', email_mascarado: null, deve_trocar_senha: false }),
+    ]);
+    const r = await t.chamar(ROTAS_USUARIOS_CONFIG.listar, { id: EMPRESA });
+    const lista = ListaUsuariosConfig.parse(r.corpo);
+    expect(lista.itens).toHaveLength(2);
+    expect(lista.itens[1]).toMatchObject({
+      id: VENDEDOR,
+      perfil: 'vendedor',
+      email_mascarado: null,
+      acoes: ['editar', 'inativar', 'excluir'],
+    });
   });
 
   // RN-CORE-58: nenhuma resposta devolve senha; a temporária vai por e-mail (porta das contas) e só o hash chega ao banco.
