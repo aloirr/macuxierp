@@ -128,3 +128,28 @@ describe('erro órfão com resultado do envio (v0.3.33)', () => {
     envio.resultado = null;
   });
 });
+
+describe('botão Buscar CEP no FormularioGenerico (BKO)', () => {
+  it('exibe Buscar CEP em formulários com end_cep + campos de endereço, desabilitado sem 8 dígitos e habilitado com 8 dígitos', () => {
+    const hVazio = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/clientes/novo" opcoes={{}} produtos={[]} perfil="gerente" />);
+    expect(hVazio).toContain('class="campo-cep-linha"');
+    expect(hVazio).toMatch(/<button type="button" class="mx-botao-secundario botao-buscar-cep" disabled="">Buscar CEP<\/button>/);
+
+    const hComCep = renderToStaticMarkup(
+      <FormularioGenerico
+        rota="/cadastros/clientes/novo"
+        opcoes={{}}
+        produtos={[]}
+        perfil="gerente"
+        copia={{ end_cep: '69005-010' }}
+      />,
+    );
+    expect(hComCep).toMatch(/<button type="button" class="mx-botao-secundario botao-buscar-cep">Buscar CEP<\/button>/);
+  });
+
+  it('não exibe Buscar CEP em formulários sem campos de endereço', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/pedido/pedidos/novo" opcoes={{}} produtos={[]} />);
+    expect(h).not.toContain('Buscar CEP');
+  });
+});
+

@@ -14,6 +14,14 @@ import {
   type CampoFicha, type DefCampo, type FormFicha,
 } from '@/lib/config/ficha-edicao';
 import { previaReceitaAcao, revelarContatoAcao, salvarFichaAcao } from '@/lib/acoes-cliente';
+import { aplicarEnderecoNoFormulario, buscarCepNoCliente, cepCompleto, textoSucessoCep } from '@/lib/cep';
+
+const MAPA_ENDERECO_FICHA = {
+  logradouro: 'logradouro',
+  bairro: 'bairro',
+  municipio_ibge: 'municipio_ibge',
+  uf: 'uf',
+} as const;
 
 interface Props {
   empresaId: string;
@@ -47,9 +55,20 @@ function SalvoMascarado({ empresaId, campo, mascarado }: { empresaId: string; ca
   );
 }
 
-function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra }: { def: DefCampo; valor: string; erro?: string; daReceita: boolean; desabilitado: boolean; aoMudar: (v: string) => void; extra?: ReactNode }) {
+function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra, acaoInline }: { def: DefCampo; valor: string; erro?: string; daReceita: boolean; desabilitado: boolean; aoMudar: (v: string) => void; extra?: ReactNode; acaoInline?: ReactNode }) {
   const id = `ficha-${def.campo}`;
   const comum = { id, name: def.campo, value: valor, disabled: desabilitado, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : undefined } as const;
+  const entrada = (
+    <input
+      {...comum}
+      type={def.tipo === 'email' ? 'email' : def.tipo === 'telefone' ? 'tel' : 'text'}
+      inputMode={def.tipo === 'data' ? 'numeric' : undefined}
+      maxLength={def.tipo === 'data' ? 10 : def.max}
+      placeholder={def.tipo === 'data' ? 'dd/mm/aaaa' : undefined}
+      autoComplete="off"
+      onChange={(e) => aoMudar(e.target.value)}
+    />
+  );
   return (
     <div className={`campo${def.curto ? ' campo-curto' : ''}${def.medio ? ' campo-medio' : ''}${def.oito ? ' campo-8' : ''}${def.largo ? ' campo-largo' : ''}${daReceita ? ' veio-da-receita' : ''}`}>
       <label htmlFor={id} className="rotulo-campo">{def.rotulo}</label>
@@ -61,16 +80,13 @@ function Campo({ def, valor, erro, daReceita, desabilitado, aoMudar, extra }: { 
         </select>
       ) : def.tipo === 'lista' ? (
         <textarea {...comum} rows={3} onChange={(e) => aoMudar(e.target.value)} />
+      ) : acaoInline ? (
+        <div className="campo-cep-linha">
+          {entrada}
+          {acaoInline}
+        </div>
       ) : (
-        <input
-          {...comum}
-          type={def.tipo === 'email' ? 'email' : def.tipo === 'telefone' ? 'tel' : 'text'}
-          inputMode={def.tipo === 'data' ? 'numeric' : undefined}
-          maxLength={def.tipo === 'data' ? 10 : def.max}
-          placeholder={def.tipo === 'data' ? 'dd/mm/aaaa' : undefined}
-          autoComplete="off"
-          onChange={(e) => aoMudar(e.target.value)}
-        />
+        entrada
       )}
       {daReceita && <span className="marca-receita">Veio da Receita</span>}
       {extra ?? (!erro && def.dica && <span className="dica-campo">{def.dica}</span>)}
@@ -95,6 +111,8 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const [descrita, setDescrita] = useState<FichaReceitaPlanaMascarada | null>(ficha);
   const [erros, setErros] = useState<Erros>({});
   const [acao, setAcao] = useState<'previa' | 'salvar' | null>(null);
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [retornoCep, setRetornoCep] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
   const [pendente, iniciar] = useTransition();
   // 36 A: um retorno por botão, logo abaixo dele
   const [rPrevia, kPrevia, mostrarPrevia, limparPrevia] = useResultado();
@@ -109,6 +127,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     setForm((f) => ({ ...f, [c]: v }));
     setOrigem({ tipo: 'manual' });
     setDaReceita((s) => (s.has(c) ? new Set([...s].filter((x) => x !== c)) : s));
+    if (c === 'cep' && retornoCep) setRetornoCep(null);
     if (erros[c])
       setErros((e) => {
         const n = { ...e };
@@ -117,9 +136,35 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
       });
   };
 
+  const buscarCep = async () => {
+    if (bloqueado || buscandoCep || !cepCompleto(form.cep)) return;
+    setBuscandoCep(true);
+    setRetornoCep(null);
+    const r = await buscarCepNoCliente(form.cep, { portal: true });
+    setBuscandoCep(false);
+    if (!r.ok) {
+      setRetornoCep({ tom: 'erro', texto: r.erro });
+      return;
+    }
+    const { proximo, alterados } = aplicarEnderecoNoFormulario(form, MAPA_ENDERECO_FICHA, r.endereco);
+    setForm(proximo);
+    if (alterados.length > 0) {
+      const tocados = new Set<CampoFicha>(alterados as CampoFicha[]);
+      setOrigem({ tipo: 'manual' });
+      setDaReceita((s) => new Set([...s].filter((x) => !tocados.has(x))));
+      setErros((e) => {
+        const n = { ...e };
+        for (const c of tocados) delete n[c];
+        return n;
+      });
+    }
+    setRetornoCep({ tom: 'ok', texto: textoSucessoCep(r.endereco) });
+  };
+
   const atualizar = () =>
     iniciar(async () => {
       setAcao('previa');
+      setRetornoCep(null);
       limparSalvar();
       const r = await previaReceitaAcao(empresaId, chaves.current.de('receita'));
       chaves.current.aposResposta('receita', r);
@@ -138,6 +183,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const salvar = () => {
     const consultadoEm = origem.tipo === 'receita' ? origem.consultadoEm : undefined;
     limparPrevia();
+    setRetornoCep(null);
     const v = validarFicha(form, origem.tipo, consultadoEm);
     if (!v.ok) {
       setErros(v.campos);
@@ -171,6 +217,7 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     setDaReceita(new Set());
     setOrigem({ tipo: 'manual' });
     setErros({});
+    setRetornoCep(null);
     limparPrevia();
     limparSalvar();
   };
@@ -192,6 +239,13 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     );
   };
   const extra = (c: CampoFicha): ReactNode => {
+    if (c === 'cep' && retornoCep) {
+      return (
+        <span className={`retorno-cep retorno-cep--${retornoCep.tom}`} role="status">
+          {retornoCep.texto}
+        </span>
+      );
+    }
     if (c === 'email' || c === 'telefone') {
       const mascarado = c === 'email' ? ficha?.email_mascarado : ficha?.telefone_mascarado;
       return mascarado ? <SalvoMascarado empresaId={empresaId} campo={c} mascarado={mascarado} /> : undefined;
@@ -199,6 +253,17 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
     if (c === 'municipio_ibge' && lugar) return <span className="dica-campo">{lugar}</span>;
     return descricaoCnae(c);
   };
+
+  const botaoCep = (
+    <button
+      type="button"
+      className="mx-botao-secundario botao-buscar-cep"
+      disabled={bloqueado || buscandoCep || !cepCompleto(form.cep)}
+      onClick={() => void buscarCep()}
+    >
+      {buscandoCep ? 'Buscando…' : 'Buscar CEP'}
+    </button>
+  );
 
   const barra = (
     <>
@@ -242,7 +307,16 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
                 <h3 id={`h-ficha-${g.id}`} className="titulo-cartao">{g.titulo}</h3>
                 {g.campos.map((d) => (
                   <Fragment key={d.campo}>
-                    <Campo def={d} valor={form[d.campo]} erro={erros[d.campo]} daReceita={daReceita.has(d.campo)} desabilitado={bloqueado} aoMudar={(v) => mudar(d.campo, v)} extra={extra(d.campo)} />
+                    <Campo
+                      def={d}
+                      valor={form[d.campo]}
+                      erro={erros[d.campo]}
+                      daReceita={daReceita.has(d.campo)}
+                      desabilitado={bloqueado}
+                      aoMudar={(v) => mudar(d.campo, v)}
+                      extra={extra(d.campo)}
+                      acaoInline={d.campo === 'cep' ? botaoCep : undefined}
+                    />
                     {/* o CNPJ logo depois do nome fantasia, na mesma linha (simulação aprovada) */}
                     {d.campo === 'nome_fantasia' && cnpj}
                   </Fragment>

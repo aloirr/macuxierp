@@ -19,6 +19,14 @@ import { PainelSegredo } from './painel-segredo';
 import { useJanela } from './janela-cadastro';
 import { SeletorBusca } from './seletor-busca';
 import { escrever } from '@/lib/acoes-cliente';
+import {
+  aplicarEnderecoNoFormulario,
+  buscarCepNoCliente,
+  camposEnderecoDoCep,
+  cepCompleto,
+  textoSucessoCep,
+  type MapaCamposEndereco,
+} from '@/lib/cep';
 
 /** Endereço em duas linhas de 12 colunas (padrão de mercado): CEP 2 + Logradouro 8 + Número 2; Complemento 3 + Bairro 3 + Município 4 + UF 2. Única fonte da largura dos campos end_*: a regex de larguraDoCampo não decide o endereço. */
 export const LARGURA_ENDERECO: Readonly<Record<string, string>> = {
@@ -113,14 +121,53 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const [erros, setErros] = useState<ErrosFormulario>(errosIniciais ?? {});
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
   const [ocupado, setOcupado] = useState(false);
+  const [buscandoCep, setBuscandoCep] = useState<string | null>(null);
+  const [retornoCep, setRetornoCep] = useState<Readonly<Record<string, { tom: 'ok' | 'erro'; texto: string }>>>({});
   const [segredo, setSegredo] = useState<{ valor: string; destino: string } | null>(null);
   const chave = useRef<EstadoChave | null>(null); // uma Idempotency-Key por formulário aberto: reenvio do mesmo corpo não duplica
 
+  const visiveisAtual = nomesVisiveis(campos, valores);
   // Erro de um campo que não está no formulário (ex.: cliente_ids): sobe ao topo, no lugar do "Dados inválidos" genérico.
-  const orfaos = errosForaDoFormulario(erros, nomesVisiveis(campos, valores), Boolean(tela.itens));
+  const orfaos = errosForaDoFormulario(erros, visiveisAtual, Boolean(tela.itens));
   const foraDosItens =Object.keys(erros).some((k) => !k.startsWith('itens.'));
   const destinoAoSair = aberto && tela.edicao?.voltarPara ? tela.edicao.voltarPara(aberto.id) : tela.voltar;
-  const trocar = (nome: string, v: string) => setValores((x) => ({ ...x, [nome]: v }));
+  const trocar = (nome: string, v: string) => {
+    setValores((x) => ({ ...x, [nome]: v }));
+    if (retornoCep[nome]) {
+      setRetornoCep((r) => {
+        const n = { ...r };
+        delete n[nome];
+        return n;
+      });
+    }
+  };
+
+  async function consultarEnderecoCep(nomeCampo: string, mapa: MapaCamposEndereco) {
+    const valorCep = valores[nomeCampo] ?? '';
+    if (ocupado || somenteLeitura || buscandoCep === nomeCampo || !cepCompleto(valorCep)) return;
+    setBuscandoCep(nomeCampo);
+    setRetornoCep((r) => {
+      const n = { ...r };
+      delete n[nomeCampo];
+      return n;
+    });
+    const r = await buscarCepNoCliente(valorCep);
+    setBuscandoCep(null);
+    if (!r.ok) {
+      setRetornoCep((atual) => ({ ...atual, [nomeCampo]: { tom: 'erro', texto: r.erro } }));
+      return;
+    }
+    const { proximo, alterados } = aplicarEnderecoNoFormulario(valores, mapa, r.endereco);
+    setValores(proximo);
+    if (alterados.length > 0) {
+      setErros((e) => {
+        const n = { ...e };
+        for (const c of alterados) delete n[c];
+        return n;
+      });
+    }
+    setRetornoCep((atual) => ({ ...atual, [nomeCampo]: { tom: 'ok', texto: textoSucessoCep(r.endereco) } }));
+  }
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
@@ -183,6 +230,38 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
           const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
           return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} />;
+        }
+        const mapaCep = c.tipo === 'texto' ? camposEnderecoDoCep(c.nome, visiveisAtual) : null;
+        if (mapaCep) {
+          const avisoCep = retornoCep[c.nome];
+          return (
+            <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
+              <label className="rotulo-campo-cep" htmlFor={id}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</label>
+              <div className="campo-cep-linha">
+                <input
+                  id={id}
+                  type="text"
+                  placeholder={c.marcador}
+                  lang="pt-BR"
+                  value={valores[c.nome] ?? ''}
+                  onChange={(e) => trocar(c.nome, e.target.value)}
+                  aria-invalid={erros[c.nome] ? true : undefined}
+                  aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
+                />
+                <button
+                  type="button"
+                  className="mx-botao-secundario botao-buscar-cep"
+                  disabled={ocupado || somenteLeitura || buscandoCep === c.nome || !cepCompleto(valores[c.nome])}
+                  onClick={() => void consultarEnderecoCep(c.nome, mapaCep)}
+                >
+                  {buscandoCep === c.nome ? 'Buscando…' : 'Buscar CEP'}
+                </button>
+              </div>
+              {avisoCep && <span className={`retorno-cep retorno-cep--${avisoCep.tom}`} role="status">{avisoCep.texto}</span>}
+              {c.ajuda && <small className="apoio">{c.ajuda}</small>}
+              {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
+            </div>
+          );
         }
         return (
           <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>

@@ -129,4 +129,14 @@ describe('Ficha da Receita editável na aba Empresa (RN-CORE-16, v0.3.24)', () =
       expect(readFileSync(arq, 'utf8')).not.toMatch(/localStorage|sessionStorage|console\.|document\.cookie/);
     }
   });
+  it('botão Buscar CEP fica ao lado do campo cep: habilitado com 8 dígitos e desabilitado sem 8 dígitos ou quando encerrada', () => {
+    const h = render();
+    expect(h).toContain('class="campo-cep-linha"');
+    expect(h).toMatch(/<button type="button" class="mx-botao-secundario botao-buscar-cep">Buscar CEP<\/button>/);
+    const incompleto = render({ ...ficha, cep: '6900' });
+    expect(incompleto).toMatch(/<button type="button" class="mx-botao-secundario botao-buscar-cep" disabled="">Buscar CEP<\/button>/);
+    const encerrada = render(ficha, false);
+    expect(encerrada).toMatch(/<button type="button" class="mx-botao-secundario botao-buscar-cep" disabled="">Buscar CEP<\/button>/);
+  });
 });
+
