@@ -833,3 +833,13 @@ Adiciona a coluna nullable `cadastros.cliente.porte` (`text`, `CHECK (porte IN (
 - **Idempotência e DBaaS:** usa `ADD COLUMN IF NOT EXISTS` e checagem prévia em `pg_constraint`, com `SET LOCAL lock_timeout = '5s'`, sem backfill nem comandos de superusuário.
 - **Rollback:** `ALTER TABLE cadastros.cliente DROP CONSTRAINT IF EXISTS cliente_porte_ck; ALTER TABLE cadastros.cliente DROP COLUMN IF EXISTS porte;`
 - **Testes:** `db/testes/cadastros-cliente-porte-0128.db.test.ts` (tipo da coluna, valores válidos, recusa `23514` fora do domínio e reexecução idempotente).
+
+## IBGE completo, 3 endereços únicos, Caixa Master no produto e unidade na tabela de preço (0129)
+Frente B de Cadastros (05/12/2026):
+- **Tabela oficial `cadastros.bairro`:** malha oficial de bairros do IBGE (17.473 bairros em 895 municípios, carga versionada `db/tabelas-fiscais/bairro/2026-12-05.csv`), Regra 5 + `controle.preparar_tabela('cadastros.bairro', true)` + `GRANT SELECT` aos papéis da aplicação. Municípios sem bairros no IBGE retornam vazio para liberação de texto livre.
+- **`cadastros.cliente_endereco`:** adiciona `codigo_uf` (`^[0-9]{2}$`) e `codigo_municipio` (`^[0-9]{7}$`) com backfill a partir de `municipio_ibge`, trigger `cliente_endereco_sincronizar_ibge` para sincronização bidirecional e índice único `cliente_endereco_tipo_ativo_uq (tenant_id, cliente_id, tipo) WHERE deleted_at IS NULL` garantindo os 3 tipos únicos (`principal`, `cobranca`, `entrega`).
+- **`cadastros.produto`:** adiciona `caixa_master_unidade`, `caixa_master_quantidade numeric(12,4)` e `caixa_master_ean` com constraint de coerência e migração idempotente a partir de `cadastros.produto_unidade`.
+- **`cadastros.tabela_preco_item`:** adiciona `unidade text NOT NULL` (backfill + trigger `tabela_preco_item_preencher_unidade` usando `produto.unidade_comercial`) e troca a chave única para `(tenant_id, tabela_preco_id, filial_id, produto_id, unidade)`.
+- **API REST v1:** remove `enderecos:*` de `plataforma.api_escopos_validos` (47 escopos), `cadastros.cliente_endereco.alterado@v1` de `plataforma.api_eventos_validos` (18 eventos) e `enderecos:*` de `cadastros.entrada_credencial_inserir_api` (27 escopos F2), sanitizando registros legados antes.
+- **Rollback:** restaurar funções da 0122/0124, dropar triggers/constraints/colunas novas e `DROP TABLE cadastros.bairro`.
+- **Testes:** `db/testes/cadastros-ibge-caixa-master-preco-0129.db.test.ts`, `db/testes/oficiais.db.test.ts` e `db/testes/api-rest-0122.db.test.ts`.

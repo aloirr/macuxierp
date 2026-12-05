@@ -34,9 +34,9 @@ describe('fontes das tabelas oficiais (sem banco)', () => {
     }
   });
 
-  it('cobre NCM, CEST, CFOP, CST/CSOSN, municípios do IBGE, cClassTrib e CNAE', () => {
+  it('cobre NCM, CEST, CFOP, CST/CSOSN, municípios e bairros do IBGE, cClassTrib e CNAE', () => {
     expect(new Set(cargas.map((c) => c.tabela))).toEqual(
-      new Set(['uf', 'municipio', 'ncm', 'cest', 'cest_ncm', 'cfop', 'cst', 'classificacao_tributaria', 'cnae']),
+      new Set(['uf', 'municipio', 'bairro', 'ncm', 'cest', 'cest_ncm', 'cfop', 'cst', 'classificacao_tributaria', 'cnae']),
     );
   });
 
