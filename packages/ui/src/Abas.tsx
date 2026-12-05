@@ -46,13 +46,13 @@ const lista: CSSProperties = {
   overflowX: 'auto',
 };
 
-/** Aba ativa: azul-noite, peso 600 e sublinhado laranja de 3 px (a diferença nunca é só cor). Inativa: textoSecundario, peso 400. */
+/** Aba ativa: azul-noite, peso 600 e sublinhado azul-noite de 3 px (a diferença nunca é só cor). Inativa: textoSecundario, peso 400. */
 const aba = (ativa: boolean): CSSProperties => ({
   ...texto('texto', ativa ? 'aba-ativa' : 'normal'),
   color: cor(ativa ? 'azulNoite' : 'textoSecundario'),
   background: 'transparent',
   border: 0,
-  borderBottom: `3px solid ${ativa ? cor('solLaranja') : 'transparent'}`,
+  borderBottom: `3px solid ${ativa ? cor('azulNoite') : 'transparent'}`,
   borderRadius: 0,
   minHeight: 'var(--mx-medida-altura-campo)',
   padding: `0 ${espaco.xs}px`,

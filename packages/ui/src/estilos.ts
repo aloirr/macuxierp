@@ -259,7 +259,7 @@ function cssSinoERodape(): string {
     regraCss('.mx-notif-rodape', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: espaco.sm, padding: `${espaco.sm}px ${espaco.lg}px`, flex: 'none', borderTop: '1px solid var(--mx-vidro-linha)', background: 'transparent' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario', { ...texto('pequeno', 'rotulo-campo'), display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: `${espaco.xs + 2}px ${espaco.xs}px`, boxSizing: 'border-box', background: 'transparent', border: 0, boxShadow: 'none', color: cor('azulNoite'), textDecoration: 'none', borderRadius: 'var(--mx-medida-canto-controle)', cursor: 'pointer' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled)', { background: 'transparent', textDecoration: 'underline' }) +
-    regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoSecundario'), opacity: 0.7, cursor: 'default' }) +
+    regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoApoio'), cursor: 'default' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:focus-visible', focoVisivel) +
     regraCss('.mx-rodape', { ...texto('pequeno'), position: 'sticky', bottom: 0, zIndex: 35, width: '100%', minHeight: 'var(--mx-altura-rodape-legal)', boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), borderTop: '1px solid var(--mx-rodape-borda)', boxShadow: 'var(--mx-sombra-rodape-legal)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
     regraCss('.mx-rodape-link', { color: cor('branco'), textDecoration: 'underline', textUnderlineOffset: '3px' }) +
@@ -276,7 +276,7 @@ function cssSinoERodape(): string {
  */
 function cssTabela(): string {
   return (
-    regraCss('.mx-tabela thead th', { background: cor('azulNoite'), color: cor('branco'), fontSize: 11, fontWeight: 'var(--mx-peso-cabecalho-tabela)', letterSpacing: '.05em', textTransform: 'uppercase', borderBottom: 0 }) +
+    regraCss('.mx-tabela thead th', { background: cor('azulNoite'), color: cor('branco'), fontSize: 'var(--mx-tamanho-micro)', fontWeight: 'var(--mx-peso-cabecalho-tabela)', letterSpacing: '.05em', textTransform: 'uppercase', borderBottom: 0 }) +
     regraCss('.mx-tabela thead th button, .mx-tabela thead th a', { color: cor('branco') }) +
     regraCss('.mx-tabela tbody tr:nth-child(even)', { background: cor('linhaAlternada') }) +
     regraCss('.mx-tabela tbody tr:hover', { background: 'var(--mx-cor-linha-hover)' }) +
@@ -308,7 +308,7 @@ export function gerarCssBotoes(): string {
     regraCss('.mx-fundo-escuro :focus-visible', focoVisivelEscuro) +
     // h1 em azul-noite em todo o BKO e o /config (validação da marca do shell da v0.3.28); o tamanho segue o papel h1.
     regraCss('h1', { color: cor('azulNoite') }) +
-    regraCss('.mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled, .mx-botao[aria-disabled="true"], .mx-botao-secundario[aria-disabled="true"], .mx-botao-destrutivo[aria-disabled="true"]', desabilitadoEstilo(true)) +
+    regraCss('.mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled, .mx-botao[aria-disabled="true"], .mx-botao-secundario[aria-disabled="true"], .mx-botao-destrutivo[aria-disabled="true"]', { background: cor('nevoa'), borderColor: cor('bordaTabela'), color: cor('textoSecundario'), cursor: 'not-allowed' }) +
     regraCss('.mx-checkbox:disabled, .mx-radio:disabled', desabilitadoEstilo(true)) +
     cssMenuAcoes() +
     cssJanela() +
@@ -350,8 +350,8 @@ export const avisoErrosCampos = 'Há campos com erro. Confira as mensagens abaix
 /** Estilo único das duas tabelas (MC-0013; Modelo 1 — Corporativo Denso, T-0174). */
 export const tabela = {
   raiz: { ...texto('texto'), width: '100%', borderCollapse: 'collapse', tableLayout: 'auto', background: cor('branco') } as CSSProperties,
-  /** th (T-0174, Modelo 1 — Corporativo Denso): Azul Noite sólido, texto branco 11/700 caixa-alta, letter-spacing .05em, sem borda inferior. */
-  cabecalho: { ...texto('rotulo-dado', 'cabecalho-tabela'), fontSize: '11px', color: cor('branco'), textTransform: 'uppercase', letterSpacing: '.05em', textAlign: 'left', padding: '9px 14px', borderBottom: 0, background: cor('azulNoite'), whiteSpace: 'nowrap' } as CSSProperties,
+  /** th (T-0174, Modelo 1 — Corporativo Denso; SYS-02): Azul Noite sólido, texto branco 12/700 caixa-alta, letter-spacing .05em, sem borda inferior. */
+  cabecalho: { ...texto('rotulo-dado', 'cabecalho-tabela'), fontSize: 'var(--mx-tamanho-micro)', color: cor('branco'), textTransform: 'uppercase', letterSpacing: '.05em', textAlign: 'left', padding: '9px 14px', borderBottom: 0, background: cor('azulNoite'), whiteSpace: 'nowrap' } as CSSProperties,
   /** td (T-0174): padding equilibrado 9px 14px, divisória horizontal suave. */
   celula: { height: 'var(--mx-medida-altura-linha-tabela)', padding: '9px 14px', borderBottom: `1px solid ${cor('linhaSuave')}`, verticalAlign: 'middle', overflowWrap: 'normal', wordBreak: 'normal' } as CSSProperties,
   /** Linha par (zebra, decisão 44 A). */

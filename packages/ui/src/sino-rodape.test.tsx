@@ -299,7 +299,7 @@ describe('CSS e pacote', () => {
     const th = css.match(/\.mx-tabela thead th \{[^}]*\}/)![0];
     expect(th).toMatch(/background: var\(--mx-cor-azul-noite\);/);
     expect(th).toMatch(/color: var\(--mx-cor-branco\);/);
-    expect(th).toMatch(/font-size: 11px;/);
+    expect(th).toMatch(/font-size: var\(--mx-tamanho-micro\);/);
     expect(th).toMatch(/letter-spacing: \.05em;/);
     expect(th).toMatch(/border-bottom: 0;/);
     expect(css).toContain('.mx-tabela thead th button, .mx-tabela thead th a {\n  color: var(--mx-cor-branco);\n}');
