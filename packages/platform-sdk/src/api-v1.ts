@@ -1130,4 +1130,75 @@ export const GatilhoFreteCif = z.object({
 });
 export type GatilhoFreteCif = z.infer<typeof GatilhoFreteCif>;
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 11. Benchmark Mercos: valor_minimo_cents em prazo, fotos por hash SHA-256, categorias por cliente e estorno reversível
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Metadado de foto de produto indexada por hash SHA-256 (evita reupload ao S3 na sincronização). */
+export const FotoProdutoHashRest = z.object({
+  id: UuidRest.optional(),
+  produto_id: UuidRest,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  url: z.string().url().max(2048),
+  ordem: z.number().int().min(1).max(50),
+  mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']).nullable().optional(),
+  tamanho_bytes: z.number().int().positive().nullable().optional(),
+  principal: z.boolean(),
+  updated_at: Instante.optional(),
+});
+export type FotoProdutoHashRest = z.infer<typeof FotoProdutoHashRest>;
+
+/** Resposta de consulta de hashes de fotos de um produto (`fotos-hash`). */
+export const ConsultaFotosHashResposta = z.object({
+  produto_id: UuidRest,
+  hashes_existentes: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(50),
+  fotos: z.array(FotoProdutoHashRest).max(50),
+});
+export type ConsultaFotosHashResposta = z.infer<typeof ConsultaFotosHashResposta>;
+
+/** Política de liberação/restrição de categorias por cliente (padrão = todas liberadas). */
+export const CategoriasLiberadasClienteRest = z.object({
+  cliente_id: UuidRest,
+  restringir_categorias: z.boolean(),
+  categorias_liberadas: z.array(UuidRest).max(200),
+});
+export type CategoriasLiberadasClienteRest = z.infer<typeof CategoriasLiberadasClienteRest>;
+
+/** Resultado da validação de valor mínimo da condição/prazo de pagamento sobre a base do pedido (sem ST/IPI). */
+export const ValidacaoValorMinimoPrazoRest = z.object({
+  condicao_pagamento_id: UuidRest.optional(),
+  valor_minimo_cents: z.number().int().min(0),
+  valor_base_pedido_cents: z.number().int().min(0),
+  atingido: z.boolean(),
+  faltam_cents: z.number().int().min(0),
+});
+export type ValidacaoValorMinimoPrazoRest = z.infer<typeof ValidacaoValorMinimoPrazoRest>;
+
+/** Item estornado no retorno reversível de cancelamento de NF vinculada a pedido (Qtd4 e centavos). */
+export const ItemEstornoFaturamentoRest = z.object({
+  pedido_item_id: UuidRest,
+  sequencia: z.number().int().min(1),
+  quantidade_estornada_escala4: z.number().int().positive(),
+  quantidade_faturada_restante_escala4: z.number().int().min(0),
+  valor_estornado_cents: z.number().int().min(0),
+});
+export type ItemEstornoFaturamentoRest = z.infer<typeof ItemEstornoFaturamentoRest>;
+
+/** Evento/retorno de estorno reversível de faturamento ao cancelar uma NF vinculada a pedido. */
+export const EstornoFaturamentoNotaRest = z.object({
+  pedido_id: UuidRest,
+  nota_id: UuidRest,
+  nota_numero: z.number().int().positive().nullable().optional(),
+  nota_serie: z.number().int().min(0).max(999).nullable().optional(),
+  nota_chave: z.string().regex(/^\d{44}$/).nullable().optional(),
+  cancelada_em: Instante,
+  motivo_cancelamento: z.string().trim().min(1).max(500).nullable().optional(),
+  status_pedido_anterior: z.enum(['aprovado', 'faturado_parcial', 'faturado']),
+  status_pedido_resultante: z.enum(['aprovado', 'faturado_parcial', 'faturado']),
+  valor_faturado_restante_cents: z.number().int().min(0),
+  itens_estornados: z.array(ItemEstornoFaturamentoRest).min(1).max(500),
+});
+export type EstornoFaturamentoNotaRest = z.infer<typeof EstornoFaturamentoNotaRest>;
+
+
 

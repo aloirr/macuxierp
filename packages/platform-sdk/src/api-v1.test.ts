@@ -691,3 +691,72 @@ describe('RN-INF-23 — Webhooks: assinatura HMAC-SHA256, anti-replay ±5 min, j
     ).toBe(false);
   });
 });
+
+describe('Benchmark Mercos — schemas REST aditivos (api-v1)', () => {
+  it('valida fotos-hash, categorias liberadas por cliente, valor mínimo por prazo e estorno reversível de NF', async () => {
+    const {
+      CategoriasLiberadasClienteRest,
+      ConsultaFotosHashResposta,
+      EstornoFaturamentoNotaRest,
+      ValidacaoValorMinimoPrazoRest,
+    } = await import('./api-v1');
+
+    const sha = 'b'.repeat(64);
+    const fotosResp = ConsultaFotosHashResposta.parse({
+      produto_id: UUID_1,
+      hashes_existentes: [sha],
+      fotos: [
+        {
+          produto_id: UUID_1,
+          sha256: sha,
+          url: 'https://cdn.exemplo.teste/foto.jpg',
+          ordem: 1,
+          mime_type: 'image/jpeg',
+          tamanho_bytes: 20480,
+          principal: true,
+        },
+      ],
+    });
+    expect(fotosResp.hashes_existentes).toEqual([sha]);
+
+    const cats = CategoriasLiberadasClienteRest.parse({
+      cliente_id: UUID_1,
+      restringir_categorias: false,
+      categorias_liberadas: [],
+    });
+    expect(cats.restringir_categorias).toBe(false);
+
+    const minimo = ValidacaoValorMinimoPrazoRest.parse({
+      condicao_pagamento_id: UUID_1,
+      valor_minimo_cents: 100000,
+      valor_base_pedido_cents: 80000,
+      atingido: false,
+      faltam_cents: 20000,
+    });
+    expect(minimo.faltam_cents).toBe(20000);
+
+    const estorno = EstornoFaturamentoNotaRest.parse({
+      pedido_id: UUID_1,
+      nota_id: UUID_2,
+      nota_numero: 10,
+      nota_serie: 1,
+      nota_chave: '2'.repeat(44),
+      cancelada_em: INSTANTE_2,
+      motivo_cancelamento: 'Cancelamento por erro de destinatário',
+      status_pedido_anterior: 'faturado',
+      status_pedido_resultante: 'aprovado',
+      valor_faturado_restante_cents: 0,
+      itens_estornados: [
+        {
+          pedido_item_id: UUID_1,
+          sequencia: 1,
+          quantidade_estornada_escala4: 20000,
+          quantidade_faturada_restante_escala4: 0,
+          valor_estornado_cents: 40000,
+        },
+      ],
+    });
+    expect(estorno.status_pedido_resultante).toBe('aprovado');
+  });
+});
+
