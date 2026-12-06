@@ -59,6 +59,9 @@ export type Endereco = z.infer<typeof Endereco>;
 /** Regime de PIS/COFINS da filial (RN-FIS-02). */
 export const RegimePisCofins = RegimePisCofinsFilial;
 export type RegimePisCofins = z.infer<typeof RegimePisCofins>;
+export const ModalidadeFreteFilial = z.enum(['cif', 'fob', 'retira', 'terceiros']);
+export type ModalidadeFreteFilial = z.infer<typeof ModalidadeFreteFilial>;
+
 export const FilialDados = z.object({
   cnpj: Cnpj,
   ie: z.string().trim().toUpperCase().max(14).nullable().default(null),
@@ -74,6 +77,12 @@ export const FilialDados = z.object({
   industrial_ipi: z.boolean().optional(),
   /** Só vale no CRT 3 (RN-FIS-02). Ausente = null; aditivo no @1. */
   regime_pis_cofins: RegimePisCofins.nullable().optional(),
+  /** T-0225: valor mínimo de pedido em centavos para Frete CIF grátis na filial (0 = sem gatilho). */
+  minimo_cif_cents: z.number().int().min(0).optional(),
+  /** T-0225: valor mínimo de pedido em centavos para faturamento na filial (0 = sem mínimo). */
+  minimo_faturamento_cents: z.number().int().min(0).optional(),
+  /** T-0225: modalidade padrão de frete da filial. */
+  modalidade_frete_padrao: ModalidadeFreteFilial.nullable().optional(),
   external_id: IdExterno,
 });
 export type FilialDados = z.infer<typeof FilialDados>;
@@ -312,8 +321,47 @@ export const MovimentoEstoque = z.object({
   external_id: IdExternoValor.optional(),
 });
 export type MovimentoEstoque = z.infer<typeof MovimentoEstoque>;
-export const SaldoEstoque = z.object({ filial_id: Uuid, produto_id: Uuid, quantidade: Qtd4 });
+export const SaldoEstoque = z.object({
+  filial_id: Uuid,
+  produto_id: Uuid,
+  quantidade: Qtd4,
+  /** T-0223: data civil prevista de chegada (`AAAA-MM-DD`), aditiva e opcional. */
+  previsao_chegada_em: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  /** T-0223: número da OC de reposição, aditivo e opcional. */
+  oc_numero: z.string().max(60).nullable().optional(),
+  /** T-0223: quantidade prevista na OC em escala 4 (`10000` = 1,0000 UN), aditiva e opcional. */
+  oc_quantidade_escala4: z.number().int().min(0).nullable().optional(),
+});
 export type SaldoEstoque = z.infer<typeof SaldoEstoque>;
+
+/** T-0223: produto similar/substituto em estoque retornado para a montagem do pedido. */
+export const ProdutoSimilarItem = z.object({
+  produto_id: Uuid,
+  external_id: z.string().nullable(),
+  codigo: z.string(),
+  descricao: z.string(),
+  marca: z.string().nullable(),
+  unidade: z.string(),
+  caixa_master_unidade: z.string().nullable(),
+  caixa_master_quantidade: z.number().nullable(),
+  ordem: z.number().int().min(1),
+  saldo_escala4: z.number().int(),
+  saldo: z.number(),
+  preco_unitario_cents: z.number().int().min(0).nullable(),
+});
+export type ProdutoSimilarItem = z.infer<typeof ProdutoSimilarItem>;
+
+export const SimilaresProdutoResposta = z.object({
+  produto_id: Uuid,
+  filial_id: Uuid.nullable(),
+  saldo_escala4: z.number().int(),
+  saldo: z.number(),
+  previsao_chegada_em: z.string().nullable(),
+  oc_numero: z.string().nullable(),
+  oc_quantidade_escala4: z.number().int().nullable(),
+  similares: z.array(ProdutoSimilarItem),
+});
+export type SimilaresProdutoResposta = z.infer<typeof SimilaresProdutoResposta>;
 
 // ---- Condição de pagamento (RF-CAD-09) ----
 /** T-0158: faixa do ajuste financeiro do prazo, em pontos-base (-100% a +100%). */

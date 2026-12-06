@@ -838,4 +838,93 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       tabela_preco_external_id: 'TAB-T0218',
     });
   }, 60_000);
+
+  it('T-0223 e T-0225: grava e devolve similares[], previsão de chegada no estoque e regras CIF da filial via REST', async () => {
+    // 1. Filial com regras comerciais e gatilho Frete CIF grátis (T-0225)
+    const patchFil = await chamar(A, 'PATCH', '/filiais/:id', {
+      params: { id: 'ext:FIL-MATRIZ' },
+      corpo: {
+        minimo_cif_cents: 250_000,
+        minimo_faturamento_cents: 50_000,
+        modalidade_frete_padrao: 'cif',
+      },
+    });
+    expect(patchFil.resposta.status).toBe(200);
+    expect(patchFil.resposta.corpo).toMatchObject({
+      external_id: 'FIL-MATRIZ',
+      minimo_cif_cents: 250_000,
+      minimo_faturamento_cents: 50_000,
+      modalidade_frete_padrao: 'cif',
+    });
+
+    // 2. Produtos similares (T-0223)
+    const postSim = await chamar(A, 'POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-t0223-sim-01' },
+      corpo: {
+        external_id: 'FIL-0195',
+        sku: 'FIL-0195',
+        nome: 'Filtro Óleo Blindado 1.0/1.6 Mann',
+        unidade: 'UN',
+        ncm: '2202.10.00',
+        cest: '03.007.00',
+        marca: 'Mann-Filter',
+        ativo: true,
+      },
+    });
+    expect(postSim.resposta.status).toBe(201);
+
+    const postPrinc = await chamar(A, 'POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-t0223-princ-01' },
+      corpo: {
+        external_id: 'FIL-0192',
+        sku: 'FIL-0192',
+        nome: 'Filtro Óleo Blindado 1.0/1.6 Tecfil',
+        unidade: 'UN',
+        ncm: '2202.10.00',
+        cest: '03.007.00',
+        marca: 'Tecfil',
+        similares: ['FIL-0195'],
+        ativo: true,
+      },
+    });
+    expect(postPrinc.resposta.status).toBe(201);
+    expect(postPrinc.resposta.corpo).toMatchObject({
+      external_id: 'FIL-0192',
+      similares: ['FIL-0195'],
+    });
+
+    // 3. Estoque sem saldo + previsão de chegada (OC e quantidade escala 4; T-0223)
+    const postEst = await chamar(A, 'POST', '/estoque', {
+      cabecalhos: { 'idempotency-key': 'chave-t0223-est-01' },
+      corpo: {
+        external_id: 'EST-FIL-0192',
+        deposito_external_id: 'PRINCIPAL',
+        filial_external_id: 'FIL-MATRIZ',
+        produto_external_id: 'FIL-0192',
+        saldo: 0,
+        previsao_chegada_em: '2026-12-12',
+        oc_numero: 'OC #918',
+        oc_quantidade: 400,
+        ativo: true,
+      },
+    });
+    expect(postEst.resposta.status).toBe(201);
+    expect(postEst.resposta.corpo).toMatchObject({
+      external_id: 'EST-FIL-0192',
+      saldo: 0,
+      previsao_chegada_em: '2026-12-12',
+      oc_numero: 'OC #918',
+      oc_quantidade_escala4: 4_000_000,
+      oc_quantidade: 400,
+    });
+
+    const getEst = await chamar(A, 'GET', '/estoque/:id', { params: { id: 'ext:EST-FIL-0192' } });
+    expect(getEst.resposta.status).toBe(200);
+    expect(getEst.resposta.corpo).toMatchObject({
+      previsao_chegada_em: '2026-12-12',
+      oc_numero: 'OC #918',
+      oc_quantidade: 400,
+    });
+  }, 60_000);
 });
+

@@ -440,6 +440,110 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       return v ? [v] : [];
     },
   }));
+  rotas.push(definirRota({
+    metodo: 'GET',
+    caminho: '/produtos/:id/similares',
+    acao: 'cadastros.ver',
+    consulta: z.object({ filial_id: z.string().uuid().optional(), tabela_preco_id: z.string().uuid().optional() }),
+    async executar(c, e) {
+      const parsedId = z.string().uuid().safeParse(e.params.id);
+      if (!parsedId.success) throw erros.validacao({ id: 'Identificador de produto inválido.' });
+      const produtoId = parsedId.data;
+      const r = R(c);
+      const prod = await r.produtos.obter(produtoId);
+      if (!prod) throw erros.naoEncontrado('Produto');
+      const filialId = e.consulta.filial_id ?? (await r.filiais.padrao())?.id ?? null;
+      let saldoEscala4 = 0;
+      let previsaoChegadaEm: string | null = null;
+      let ocNumero: string | null = null;
+      let ocQuantidadeEscala4: number | null = null;
+      if (filialId) {
+        const [s] = await r.estoque.saldos({ filial_id: filialId, produto_id: produtoId });
+        if (s) {
+          saldoEscala4 = s.quantidade;
+          previsaoChegadaEm = s.previsao_chegada_em ?? null;
+          ocNumero = s.oc_numero ?? null;
+          ocQuantidadeEscala4 = s.oc_quantidade_escala4 ?? null;
+        }
+      }
+      const linhasSim = await c.tx.consultar<{
+        produto_id: string;
+        external_id: string | null;
+        codigo: string;
+        descricao: string;
+        marca: string | null;
+        unidade: string;
+        caixa_master_unidade: string | null;
+        caixa_master_quantidade: string | null;
+        ordem: number;
+        saldo_escala4: string;
+      }>(
+        `SELECT p2.id AS produto_id,
+                p2.external_id,
+                p2.codigo,
+                p2.descricao,
+                p2.marca,
+                p2.unidade_comercial AS unidade,
+                p2.caixa_master_unidade,
+                p2.caixa_master_quantidade::text AS caixa_master_quantidade,
+                ps.ordem::int AS ordem,
+                COALESCE(es.quantidade, 0)::text AS saldo_escala4
+           FROM cadastros.produto_similar ps
+           JOIN cadastros.produto p2 ON p2.id = ps.produto_similar_id AND p2.deleted_at IS NULL
+           LEFT JOIN cadastros.estoque_saldo es
+             ON es.produto_id = p2.id
+            AND es.deleted_at IS NULL
+            AND ($2::uuid IS NOT NULL AND es.filial_id = $2::uuid)
+          WHERE ps.produto_id = $1::uuid AND ps.deleted_at IS NULL
+          ORDER BY ps.ordem ASC, p2.codigo ASC`,
+        [produtoId, filialId],
+      );
+      const precosPorProduto = new Map<string, number>();
+      if (e.consulta.tabela_preco_id && filialId && linhasSim.length > 0) {
+        const resPrecos = await precosVigentesDe(r, {
+          tabela_preco_id: e.consulta.tabela_preco_id,
+          filial_id: filialId,
+          produto_ids: linhasSim.map((x) => x.produto_id),
+          data: dataIso(c.agora),
+        });
+        if (resPrecos) {
+          for (const item of resPrecos) {
+            if (item.ok) precosPorProduto.set(item.produto_id, item.preco.preco_centavos);
+          }
+        }
+      }
+      return {
+        status: 200,
+        corpo: {
+          produto_id: produtoId,
+          filial_id: filialId,
+          saldo_escala4: saldoEscala4,
+          saldo: saldoEscala4 / 10_000,
+          previsao_chegada_em: previsaoChegadaEm,
+          oc_numero: ocNumero,
+          oc_quantidade_escala4: ocQuantidadeEscala4,
+          similares: linhasSim.map((s) => {
+            const qtd = Number(s.saldo_escala4);
+            const cmQtd = s.caixa_master_quantidade === null ? null : Number(s.caixa_master_quantidade) / 10_000;
+            return {
+              produto_id: s.produto_id,
+              external_id: s.external_id,
+              codigo: s.codigo,
+              descricao: s.descricao,
+              marca: s.marca,
+              unidade: s.unidade,
+              caixa_master_unidade: s.caixa_master_unidade,
+              caixa_master_quantidade: cmQtd,
+              ordem: s.ordem,
+              saldo_escala4: qtd,
+              saldo: qtd / 10_000,
+              preco_unitario_cents: precosPorProduto.get(s.produto_id) ?? null,
+            };
+          }),
+        },
+      };
+    },
+  }));
 
   // ---- Tabelas de preço (RF-CAD-05, RN-CAD-06, RN-CAD-24) ----
   rotas.push(...rotasCrud(deps, {
