@@ -33,6 +33,7 @@ import {
 import { fixturePlataforma, novoTenant } from './fixture.ts';
 
 const MIGRACAO_0131 = fileURLToPath(new URL('../migrations/0131_mail_schema.sql', import.meta.url));
+const MIGRACAO_0136 = fileURLToPath(new URL('../migrations/0136_mail_grant_connect.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const MAIL = 'macuxierp_mail';
 const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
@@ -421,7 +422,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Macuxi Mail (0131, Frente E
     expect(painelAposRevogar.config.api_key_configurada).toBe(false);
     expect(painelAposRevogar.config.webhook_secret_configurado).toBe(false);
 
-    // Reexecução idempotente da 0131
+    // Reexecução idempotente da 0131 e da 0136 (GRANT CONNECT explícito para DBaaS com REVOKE FROM PUBLIC)
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0131, 'utf8'), { transacao: true });
+    executar(banco.conexao, "DO $$ BEGIN EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', current_database()); END $$;");
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0136, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0136, 'utf8'), { transacao: true });
+    expect(
+      consultar(banco.conexao, "SELECT has_database_privilege('macuxierp_mail', current_database(), 'CONNECT')")[0],
+    ).toEqual({ has_database_privilege: true });
   });
 });
