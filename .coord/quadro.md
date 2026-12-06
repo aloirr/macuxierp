@@ -120,7 +120,7 @@
 | T-0125 | Página Empresa no BKO (o item abre o Ambiente fiscal até lá) | v0.3.32 | modulo-core | pronta (no main, 28/11) | #972 e #984 |
 | T-0126 | Editar pedido no BKO | v0.3.32 | modulo-pedido | pronta (no main, 28/11) | #985 e #986 |
 | T-0127 | Regras fiscais no BKO e catálogo regra_base | v0.3.32 | modulo-fiscal | pronta (no main, inerte) | fiscal T-0127/XML no main, terminado e inerte; ativação em produção no backlog (Alexandre 07h32 e 07h40). Telas #1014, #1017–#1021 |
-| T-0128 | DIFAL e acabamento do cálculo (RN-FIS-06) | backlog | modulo-fiscal | backlog | "backlog" do Alexandre, 28/11 07h32, pelo PO |
+| T-0128 | DIFAL e acabamento do cálculo (RN-FIS-06) | Onda 2 | modulo-fiscal | concluida | 06/12 06h28 (Manaus): migração `0138` #1538 (`b71fc6c1`); domínio `calcularDifal` + integração `documento.ts` #1539 (`9c3913fd`); testes XSD `PL_010g` `<ICMSUFDest>`/`<ICMSTot>` em `nfe-emissor` #1541 (`5356e9f0`) |
 | T-0129 | Formulário só leitura sem a permissão de editar (campo `editar` no descritor; 403 com mensagem do cadastros) | v0.3.32 | engenheiro-software | pronta (no main, 28/11) | #983, #997 e #1007 |
 | T-0130 | Filiais no cadastro de usuário do /config (GET de filiais por empresa na plataforma) | v0.3.32 | modulo-core | pronta (no main, 28/11) | #1003, #1008, #1011 e #1015 (RN-CORE-40) |
 | T-0131 | Integrações da Config: contadores Enviados/Aceitos/Gravados, histórico de envios por ligação e cabeçalho do Contato só leitura | v0.3.32 | modulo-integracao-fdv | pronta (no main, 28/11) | #978, #989, #994, #1000, #1001 e #1009 (RN-INF-13); sem "Gravados" (PO 07h05) |
@@ -179,7 +179,7 @@
 | T-0234 | Benchmark Mercos (Item 6) — Estudo e ADR `0034` do MCP Server Macuxi sobre rotas oficiais `/v1/...` (RLS, perfil, licença, auditoria e proteção fiscal/LGPD) | Mercos | engenheiro-software | concluida | 06/12 05h38 (Manaus): `docs/decisoes/0034-mcp-server-macuxi.md` no PR #1531 (`a98fc10f`) |
 | T-0235 | Backlog Oficial — Páginas públicas `/termos` e `/privacidade` (padrão SaaS/LGPD Brasil, retenção 5 anos, histórico de versões) + `RodapeLegal` no ERP (MENOS É MAIS) | Legal | engenheiro-apps | concluida | 06/12 05h38 (Manaus): `apps/web` #1536 (`3f2f77dc`, layout MENOS É MAIS, barra única de ações no rodapé, `metadata.description`, build + `acoes-tabelas-estatico` verdes) + histórico de versões e baixa no `docs/backlog.md` |
 | [T-0055](tarefas/T-0055.md) | Catálogo: atributos por empresa e compatibilidade por veículo (FDV e ERP; nova versão de produto no Hub + ADR) | backlog | engenheiro-software | backlog | "BACKLOG" do Alexandre (23/11 ~12h20, pelo PO); sem data, depois da v0.3.4 e da T-0054; o lado do FDV vai ao PO do FDV |
-| T-0079 | Cadeia ICP-Brasil obrigatória para o A1 em produção | backlog | engenheiro-software | backlog | "BACKLOG" do Alexandre (23/11 22h17, pelo PO); proposta (C) da brecha do A1 autoassinado aceito no upload |
+| T-0079 | Cadeia ICP-Brasil obrigatória para o A1 em produção | Onda 2 | engenheiro-software | concluida | 06/12 06h28 (Manaus): `validarCadeiaIcpBrasil` (`@macuxierp/platform-sdk`) + `abrirA1` (`@macuxierp/nfe-emissor`) #1541 (`5356e9f0`); upload `POST /v1/core/certificados` + `LeitorPfxTls` (`modulo-core`) #1542 (`6e702b76`) |
 | T-0113 | API pública e documentada de saída do ERP para qualquer força de vendas (lê cadastros, envia pedidos) | backlog | engenheiro-software | backlog | "49) A backlog" do Alexandre (27/11 ~10h22, pelo PO); docs/backlog.md |
 
 ## Travado pela nuvem (21/11, 23h00)

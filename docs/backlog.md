@@ -33,7 +33,7 @@
 ## Mandados ao backlog pelo Alexandre (28/11, pelo PO)
 > Alexandre, 28/11 ~07h32 (Manaus), literal: "Tudo relacionado a utilização efetiva em produção deve ir para backlog. ainda nem apresentei a diretoria o projeto. quero que tudo que precise relacionado a tela, simulação, visuais, integrações esteja rodando antes de ir para essa parte de regras fiscais etc." Às 07h40: "finalize entao essa parte que ja estava no main em paralelo e siga com o que alinhamos".
 - **Ativação do fiscal em produção (T-0127):** as telas, as regras e o "Qual regra vale" estão no main desde a v0.3.32 (#980–#982, #991, #999, #1004, #1014, #1017–#1021) e ficam inertes em produção, com a seed de exemplo só em dev e e2e. Ligar em produção, com regras reais do cliente, fica no backlog.
-- **T-0128 — DIFAL** (colunas da 0089, WIP em `agente/v0332-banco-0089-difal`; fiscal em `agente/v0332-fiscal-t0128`).
+- ~~**T-0128 — DIFAL**~~ — **Entregue na Onda 2 em 06/12/2026** (PR #1538 `b71fc6c1` migração `0138`, PR #1539 `9c3913fd` motor `calcularDifal` + `documento.ts` `RN-FIS-06`, PR #1541 `5356e9f0` testes XSD `PL_010g` no `nfe-emissor`).
 - **T-0046.**
 - **T-0124 — Exportar** dos dados do cliente.
 - *(Retiradas do backlog pelo Alexandre em 04/12/2026 e entregues: **T-0090 — MFA/TOTP** e **T-0054 — Planos A+D + Piloto**, PRs #1410–#1416.)*
@@ -46,5 +46,5 @@
 - **Conector para MySQL** (cenário B, ADR 0014, "a confirmar"): decisão do Alexandre "A (backlog)" às ~18h15 de 24/11 (R-20261124-181533). Só entra quando houver cliente com MySQL. Estimativa da ADR 0014 §16, com +15%: engenheiro-software 345 min, banco-dados 207 min, testes 104 min.
 
 ## Mandados ao backlog pelo Alexandre (23/11, pelo PO)
-- **T-0079** — cadeia ICP-Brasil obrigatória para o A1 em produção (22h17). Hoje o upload aceita A1 autoassinado; a produção fiscal já recusa o A1 de teste (0047).
+- ~~**T-0079** — cadeia ICP-Brasil obrigatória para o A1 em produção (22h17).~~ **Entregue na Onda 2 em 06/12/2026** (PR #1541 `5356e9f0` validador `validarCadeiaIcpBrasil` em `@macuxierp/platform-sdk` + `abrirA1` em `@macuxierp/nfe-emissor`; PR #1542 `6e702b76` extração da cadeia no `LeitorPfxTls` e trava no upload `POST /v1/core/certificados` em produção, preservando compatibilidade com autoassinado em homologação).
 - **Fumaça em produção** (21h41) — usuário só de leitura na AM2808 e os secrets FUMACA_EMAIL, FUMACA_SENHA e FUMACA_EMPRESA_ID. O passo do #456 fica no main, desligado; a conferência das telas depois de cada publicar segue manual (PO e Alexandre).
