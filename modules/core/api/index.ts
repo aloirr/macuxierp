@@ -34,3 +34,12 @@ export { criarConsumidorEmpresaDaFilial, EVENTO_FILIAL_ALTERADA, ID_CONSUMIDOR_E
 // Plugin de plataforma do portal /config (ADR 0012)
 export { criarPluginPlataformaCore, type ConsultaNfeProducao, type DependenciasPlataformaCore, type RepositorioPlataforma } from './plataforma';
 export { RepositorioPlataformaSql } from './repositorio-plataforma-sql';
+export {
+  RepositorioIaPlataformaSql,
+  rotasPlataformaIa,
+  testarProvedorIaHttp,
+  type DependenciasIaPlataforma,
+  type RepositorioIaPlataforma,
+  type ResultadoTesteProvedorIa,
+  type TestadorProvedorIa,
+} from './ia-plataforma';

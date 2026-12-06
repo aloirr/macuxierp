@@ -183,7 +183,7 @@ const LIGADOS_ATE_PEDIDO = [
 ] as const;
 
 describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
-  it('monta as 31 rotas (23 de empresa: 14 + 7 de usuários, 0078, + filiais, 0086; 3 do sino, T-0153; e 5 de planos, T-0054), nenhuma em /auth', () => {
+  it('monta as 36 rotas (23 de empresa + 3 do sino + 5 de planos + 5 do Assistente IA), nenhuma em /auth', () => {
     const { plugin } = montar();
     expect(plugin.rotas.map((r) => `${r.metodo} ${r.caminho}`).sort()).toEqual([
       'DELETE /notificacoes/:publicacao_id',
@@ -193,9 +193,11 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
       'GET /empresas/:id/cnpj',
       'GET /empresas/:id/filiais',
       'GET /empresas/:id/usuarios',
+      'GET /ia/provedores',
       'GET /notificacoes',
       'GET /planos',
       'PATCH /empresas/:id/usuarios/:usuario',
+      'PATCH /ia/provedores/:provedor/ativo',
       'POST /empresas',
       'POST /empresas-com-plano',
       'POST /empresas/:id/cnpj',
@@ -211,12 +213,15 @@ describe('T-0050: plugin de plataforma do core (ADR 0012)', () => {
       'POST /empresas/:id/usuarios/:usuario/reativar',
       'POST /empresas/:id/usuarios/:usuario/senha',
       'POST /empresas/:id/usuarios/:usuario/senha-temporaria',
+      'POST /ia/provedores/:provedor/revogar',
+      'POST /ia/provedores/:provedor/testar',
       'POST /notificacoes',
       'PUT /empresas/:id/assinatura',
       'PUT /empresas/:id/ficha',
       'PUT /empresas/:id/modulos',
       'PUT /empresas/:id/situacao',
       'PUT /empresas/:id/usuarios/:usuario_id/isencao-licenca',
+      'PUT /ia/provedores/:provedor',
     ]);
   });
 
