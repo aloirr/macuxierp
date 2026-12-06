@@ -53,9 +53,58 @@ export interface OpcoesBancoPlataformaPg extends OpcoesBancoPg {
   planosAtivos?: boolean;
 }
 
+const CODIGO_ERRO_PG_SEGURO = /^[A-Za-z0-9_]{1,40}$/;
+
+/**
+ * Parâmetros defensivos padrão do `pg.Pool` (API e worker):
+ * - `keepAlive` + `keepAliveInitialDelayMillis`: detecta conexões TCP half-open no DBaaS antes de travar o pool;
+ * - `connectionTimeoutMillis`: falha rápido ao tentar abrir conexão morta (evita travar `/v1/saude` e `/v1/auth/login`);
+ * - `statement_timeout` e `query_timeout`: impede consultas órfãs de ocuparem vagas indefinidamente.
+ */
+export const CONFIG_POOL_PG_PADRAO = Object.freeze({
+  idleTimeoutMillis: 30_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+  connectionTimeoutMillis: 8_000,
+  statement_timeout: 30_000,
+  query_timeout: 30_000,
+} as const);
+
+export interface OpcoesPoolPg {
+  /** Callback opcional para erros em conexões ociosas do pool (recebe só o nome do pool e o código técnico, sem credenciais). */
+  onErro?: (info: { pool: string; codigo: string }) => void;
+}
+
+function codigoErroPoolSeguro(erro: unknown): string {
+  const bruto = typeof (erro as { code?: unknown })?.code === 'string' ? (erro as { code: string }).code : '';
+  return CODIGO_ERRO_PG_SEGURO.test(bruto) ? bruto : 'DESCONHECIDO';
+}
+
+/**
+ * Registra `pool.on('error')` seguro: sem listener, erro assíncrono em conexão ociosa derruba o processo;
+ * com o listener, o `pg.Pool` descarta imediatamente a conexão morta e o log emite apenas `pool` e `codigo` (nunca
+ * mensagem bruta, host, senha ou URI).
+ */
+function registrarErroSeguroPool(pool: pg.Pool, nome: string, onErro?: OpcoesPoolPg['onErro']): pg.Pool {
+  pool.on('error', (erro) => {
+    const info = { pool: nome, codigo: codigoErroPoolSeguro(erro) };
+    if (onErro) {
+      onErro(info);
+      return;
+    }
+    process.stderr.write(`${JSON.stringify({ nivel: 'warn', evento: 'pg_pool_erro', ...info })}\n`);
+  });
+  return pool;
+}
+
 /** Pool pelas variáveis do libpq (PG*). `max` padrão 10; `application_name` identifica o processo no servidor. */
-export function criarPool(nome: string, max = 10): pg.Pool {
-  return new pg.Pool({ max, application_name: nome, idleTimeoutMillis: 30_000 });
+export function criarPool(nome: string, max = 10, opcoes?: OpcoesPoolPg): pg.Pool {
+  const pool = new pg.Pool({
+    ...CONFIG_POOL_PG_PADRAO,
+    max,
+    application_name: nome,
+  });
+  return registrarErroSeguroPool(pool, nome, opcoes?.onErro);
 }
 
 /** Pool com usuário/senha próprios (ADR 0012 §7-A: `macuxierp_config` atrás de `MACUXIERP_SENHA_CONFIG`), herdando PGHOST/PGPORT/PGDATABASE. */
@@ -63,14 +112,16 @@ export function criarPoolComCredenciais(
   nome: string,
   credenciais: { user: string; password: string },
   max = 5,
+  opcoes?: OpcoesPoolPg,
 ): pg.Pool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
+    ...CONFIG_POOL_PG_PADRAO,
     max,
     application_name: nome,
     user: credenciais.user,
     password: credenciais.password,
-    idleTimeoutMillis: 30_000,
   });
+  return registrarErroSeguroPool(pool, nome, opcoes?.onErro);
 }
 
 export class BancoPg implements Banco {

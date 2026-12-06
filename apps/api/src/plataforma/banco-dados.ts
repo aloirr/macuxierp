@@ -166,10 +166,11 @@ async function auditarForaTransacao(
 
 /**
  * Revalidação forte obrigatória (RN-BD-14): Senha atual do Master (Argon2id + limite de tentativas) + 2FA/TOTP (RFC 6238,
- * janela ±1, anti-reuso). Recusas de senha são auditadas fora da transação (como `confirmar-senha.ts`).
+ * janela ±1, anti-reuso). Executa numa transação curta que fecha imediatamente antes de qualquer chamada longa ao `dbctl`;
+ * recusas de senha são auditadas em transação própria depois do rollback.
  */
-async function exigirConfirmacaoForteMaster(p: {
-  tx: Transacao;
+async function exigirConfirmacaoForteMaster<R = void>(p: {
+  comPlataforma: <T>(fn: (tx: Transacao) => Promise<T>) => Promise<T>;
   banco: BancoPlataforma;
   sessao: SessaoPlataforma;
   acao: string;
@@ -180,7 +181,8 @@ async function exigirConfirmacaoForteMaster(p: {
   chaveTotp: Buffer | null;
   confirmacao: ConfirmacaoSenha;
   log?: { warn(obj: Record<string, unknown>, msg: string): void };
-}): Promise<void> {
+  aposConfirmar?: (tx: Transacao) => Promise<R>;
+}): Promise<R> {
   const registrarRecusa = (motivo: 'senha' | 'limite') =>
     auditarRecusa(
       p.banco,
@@ -189,46 +191,59 @@ async function exigirConfirmacaoForteMaster(p: {
       p.log ?? { warn: () => undefined },
     );
 
-  // 1. Limite + conferência de senha atual (Argon2id)
+  // 1. Limite + preparo da senha fora da transação
   const preparado = await p.confirmacao.preparar({ senha: p.senhaMaster }, p.sessao.superadmin_id, p.agoraMs, registrarRecusa);
+
+  let senhaRecusada = false;
   try {
-    await p.confirmacao.conferir(p.tx, preparado.senha);
+    return await p.comPlataforma(async (tx) => {
+      try {
+        await p.confirmacao.conferir(tx, preparado.senha);
+      } catch (err) {
+        if (err instanceof ErroApi) {
+          senhaRecusada = true;
+        }
+        throw err;
+      }
+
+      // 2. Conferência obrigatória de 2FA/TOTP (nunca dispensada no ERP)
+      if (!p.chaveTotp) {
+        throw new ErroApi(503, 'TOTP_INDISPONIVEL', 'Autenticador 2FA indisponível no servidor.');
+      }
+      const [linhaTotp] = await tx.consultar<{
+        totp_segredo_cifrado: Buffer | null;
+        totp_ultimo_passo: string | number | null;
+        totp_ativado_em: Date | null;
+      }>(SQL_TOTP_CONFERIR);
+
+      if (!linhaTotp?.totp_ativado_em || !linhaTotp.totp_segredo_cifrado) {
+        throw new ErroApi(
+          403,
+          'TOTP_OBRIGATORIO',
+          'Ative o autenticador 2FA (TOTP) na sua conta Master antes de executar operações críticas no banco de dados.',
+        );
+      }
+
+      const segredo = decifrarCampo({
+        chave: p.chaveTotp,
+        tenantId: p.sessao.superadmin_id,
+        cifrado: linhaTotp.totp_segredo_cifrado,
+      });
+      const ultimoPasso = linhaTotp.totp_ultimo_passo === null ? null : Number(linhaTotp.totp_ultimo_passo);
+      const conf = conferirCodigoTotp(segredo, p.codigoTotp, p.agoraMs, hmacSha1, ultimoPasso);
+      if (!conf.valido) {
+        throw new ErroApi(401, 'NAO_AUTENTICADO', MENSAGEM_CODIGO_TOTP_INVALIDO);
+      }
+      await tx.consultar(SQL_TOTP_CONFIRMAR, [conf.passo]);
+
+      return (p.aposConfirmar ? await p.aposConfirmar(tx) : undefined) as R;
+    });
   } catch (err) {
-    if (err instanceof ErroApi) {
+    if (senhaRecusada) {
       await registrarRecusa('senha');
     }
     throw err;
   }
-
-  // 2. Conferência obrigatória de 2FA/TOTP (nunca dispensada no ERP)
-  if (!p.chaveTotp) {
-    throw new ErroApi(503, 'TOTP_INDISPONIVEL', 'Autenticador 2FA indisponível no servidor.');
-  }
-  const [linhaTotp] = await p.tx.consultar<{
-    totp_segredo_cifrado: Buffer | null;
-    totp_ultimo_passo: string | number | null;
-    totp_ativado_em: Date | null;
-  }>(SQL_TOTP_CONFERIR);
-
-  if (!linhaTotp?.totp_ativado_em || !linhaTotp.totp_segredo_cifrado) {
-    throw new ErroApi(
-      403,
-      'TOTP_OBRIGATORIO',
-      'Ative o autenticador 2FA (TOTP) na sua conta Master antes de executar operações críticas no banco de dados.',
-    );
-  }
-
-  const segredo = decifrarCampo({
-    chave: p.chaveTotp,
-    tenantId: p.sessao.superadmin_id,
-    cifrado: linhaTotp.totp_segredo_cifrado,
-  });
-  const ultimoPasso = linhaTotp.totp_ultimo_passo === null ? null : Number(linhaTotp.totp_ultimo_passo);
-  const conf = conferirCodigoTotp(segredo, p.codigoTotp, p.agoraMs, hmacSha1, ultimoPasso);
-  if (!conf.valido) {
-    throw new ErroApi(401, 'NAO_AUTENTICADO', MENSAGEM_CODIGO_TOTP_INVALIDO);
-  }
-  await p.tx.consultar(SQL_TOTP_CONFIRMAR, [conf.passo]);
 }
 
 async function chamarDbctl(
@@ -265,11 +280,14 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'GET',
       caminho: C.status,
       acao: 'plataforma.banco.status',
+      transacoes: 'sem_transacao',
       async executar(c) {
         const inicio = performance.now();
-        const [linha] = await c.tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
+        const sql = await c.comPlataforma(async (tx) => {
+          const [linha] = await tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
+          return linha?.m;
+        });
         const latencia_ms = Math.max(1, Math.round(performance.now() - inicio));
-        const sql = linha?.m;
         if (!sql) {
           throw new ErroApi(503, 'BANCO_INDISPONIVEL', 'Não foi possível ler o monitoramento do PostgreSQL.');
         }
@@ -357,11 +375,13 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           atualizado_em_utc: c.agora.toISOString(),
         };
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.status',
           { resultado: 'ok', controlador_disponivel, banco: sql.banco },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`GET ${PREFIXO_PLATAFORMA}${C.status}`, StatusBancoResposta, corpo));
@@ -373,13 +393,16 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'POST',
       caminho: C.testar,
       acao: 'plataforma.banco.testar',
+      transacoes: 'sem_transacao',
       corpo: TestarBancoEntrada,
       async executar(c, { corpo }) {
         const lim = limiteTestar.registrar(c.sessao.superadmin_id, c.agora.getTime());
         if (!lim.permitido) throw erroMuitasTentativas(lim.retry_after_s);
 
-        const [linha] = await c.tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
-        const tamanhoOrigem = Number(linha?.m?.tamanho_bytes ?? 0);
+        const tamanhoOrigem = await c.comPlataforma(async (tx) => {
+          const [linha] = await tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
+          return Number(linha?.m?.tamanho_bytes ?? 0);
+        });
 
         const res = await chamarDbctl(
           dbctl,
@@ -412,8 +435,9 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           throw erroDoDbctl(res, [corpo.destino.admin_senha]);
         }
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.testar',
           {
             host: corpo.destino.host,
@@ -423,6 +447,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             resultado: 'ok',
           },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.testar}`, TestarBancoResposta, res));
@@ -434,12 +459,12 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'POST',
       caminho: C.preparar,
       acao: 'plataforma.banco.preparar',
-      idempotencia: 'opcional',
+      transacoes: 'sem_transacao',
       corpo: PrepararBancoEntrada,
       async executar(c, { corpo }) {
         if (corpo.modo_preparo === 'completo') {
           await exigirConfirmacaoForteMaster({
-            tx: c.tx,
+            comPlataforma: c.comPlataforma,
             banco: deps.banco,
             sessao: c.sessao,
             acao: 'plataforma.banco.preparar',
@@ -455,7 +480,10 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
 
         let superadmin_snapshot: Record<string, unknown> | undefined;
         if (corpo.modo_preparo === 'superadmin') {
-          const [snap] = await c.tx.consultar<Record<string, unknown>>(SQL_BD_SNAPSHOT);
+          const snap = await c.comPlataforma(async (tx) => {
+            const [linha] = await tx.consultar<Record<string, unknown>>(SQL_BD_SNAPSHOT);
+            return linha;
+          });
           if (snap) superadmin_snapshot = snap;
         }
 
@@ -493,8 +521,9 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           throw erroDoDbctl(res, [corpo.destino.admin_senha, corpo.senha_master]);
         }
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.preparar',
           {
             host: corpo.destino.host,
@@ -505,6 +534,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             resultado: 'ok',
           },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.preparar}`, PrepararBancoResposta, res));
@@ -516,11 +546,11 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'POST',
       caminho: C.copiar,
       acao: 'plataforma.banco.copiar',
-      idempotencia: 'opcional',
+      transacoes: 'sem_transacao',
       corpo: CopiarBancoEntrada,
       async executar(c, { corpo }) {
-        await exigirConfirmacaoForteMaster({
-          tx: c.tx,
+        const tamanhoOrigem = await exigirConfirmacaoForteMaster({
+          comPlataforma: c.comPlataforma,
           banco: deps.banco,
           sessao: c.sessao,
           acao: 'plataforma.banco.copiar',
@@ -531,10 +561,11 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           chaveTotp,
           confirmacao,
           log: c.log,
+          aposConfirmar: async (tx) => {
+            const [linha] = await tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
+            return Number(linha?.m?.tamanho_bytes ?? 0);
+          },
         });
-
-        const [linha] = await c.tx.consultar<{ m: MonitoramentoSqlBruto }>(SQL_BD_MONITORAMENTO);
-        const tamanhoOrigem = Number(linha?.m?.tamanho_bytes ?? 0);
 
         const res = await chamarDbctl(
           dbctl,
@@ -570,8 +601,9 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           throw erroDoDbctl(res, [corpo.destino.admin_senha, corpo.senha_master]);
         }
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.copiar',
           {
             host: corpo.destino.host,
@@ -582,6 +614,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             resultado: 'iniciada',
           },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.copiar}`, CopiarBancoResposta, res.progresso), 202);
@@ -593,10 +626,11 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'GET',
       caminho: C.operacao,
       acao: 'plataforma.banco.operacao',
+      transacoes: 'sem_transacao',
       async executar(c, { params }) {
         const operacao_id = uuidDaRota(params, 'id');
-        // Garante revalidação Master no PostgreSQL antes de consultar o controlador
-        await c.tx.consultar('SELECT plataforma.bd_monitoramento()');
+        // Garante revalidação Master no PostgreSQL em transação curta antes de consultar o controlador
+        await c.comPlataforma((tx) => tx.consultar('SELECT plataforma.bd_monitoramento()'));
         const res = await chamarDbctl(
           dbctl,
           { verbo: 'operacao', request_id: c.request_id, operacao_id },
@@ -612,11 +646,11 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'POST',
       caminho: C.ativar,
       acao: 'plataforma.banco.ativar',
-      idempotencia: 'opcional',
+      transacoes: 'sem_transacao',
       corpo: AtivarBancoEntrada,
       async executar(c, { corpo }) {
         await exigirConfirmacaoForteMaster({
-          tx: c.tx,
+          comPlataforma: c.comPlataforma,
           banco: deps.banco,
           sessao: c.sessao,
           acao: 'plataforma.banco.ativar',
@@ -661,8 +695,9 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           throw erroDoDbctl(res, [corpo.destino.admin_senha, corpo.senha_master]);
         }
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.ativar',
           {
             host: corpo.destino.host,
@@ -672,6 +707,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             resultado: 'ok',
           },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.ativar}`, AtivarBancoResposta, res));
@@ -683,11 +719,11 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       metodo: 'POST',
       caminho: C.reverter,
       acao: 'plataforma.banco.reverter',
-      idempotencia: 'opcional',
+      transacoes: 'sem_transacao',
       corpo: ReverterBancoEntrada,
       async executar(c, { corpo }) {
         await exigirConfirmacaoForteMaster({
-          tx: c.tx,
+          comPlataforma: c.comPlataforma,
           banco: deps.banco,
           sessao: c.sessao,
           acao: 'plataforma.banco.reverter',
@@ -726,8 +762,9 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
           throw erroDoDbctl(res, [corpo.senha_master]);
         }
 
-        await auditarBanco(
-          c.tx,
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
           'plataforma.banco.reverter',
           {
             host: typeof res.host === 'string' ? res.host : 'anterior',
@@ -736,6 +773,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             resultado: 'ok',
           },
           c.request_id,
+          c.log,
         );
 
         return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.reverter}`, ReverterBancoResposta, res));

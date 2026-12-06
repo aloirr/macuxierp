@@ -373,6 +373,15 @@ export interface ContextoPlataformaPorEtapa extends ContextoPlataformaBase {
   comTenant<R>(tenantId: string, fn: (tx: Transacao) => Promise<R>): Promise<R>;
 }
 
+/**
+ * Contexto da rota `transacoes: 'sem_transacao'` (ex.: `/v1/plataforma/banco/*`, que chama o controlador `dbctl` por
+ * 25–120 s): não mantém transação SQL nem conexão do pool aberta enquanto operações externas rodam. Cada consulta ou
+ * escrita no PostgreSQL abre e fecha sua própria transação curta via `comPlataforma`, uma de cada vez.
+ */
+export interface ContextoPlataformaSemTransacao extends ContextoPlataformaBase {
+  comPlataforma<R>(fn: (tx: Transacao) => Promise<R>): Promise<R>;
+}
+
 interface RotaPlataformaBase<TC, TQ> {
   metodo: MetodoHttp;
   /** Relativo a `/v1/plataforma`, começando com `/` (ex.: `/empresas/:id/modulos`). Nunca `/auth/*` (da apps/api). */
@@ -426,20 +435,37 @@ export interface RotaPlataformaPorEtapa<TC = unknown, TQ = unknown> extends Rota
   executar(c: ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
+/**
+ * Rota sem transação envolvente (ex.: `/v1/plataforma/banco/*`): evita manter conexão `idle in transaction` no pool
+ * durante chamadas externas longas (`dbctl`). Abre transações curtas sob demanda via `c.comPlataforma`.
+ */
+export interface RotaPlataformaSemTransacao<TC = unknown, TQ = unknown> extends RotaPlataformaBase<TC, TQ> {
+  transacoes: 'sem_transacao';
+  idempotencia?: undefined;
+  tempoMaximoMs?: undefined;
+  confirmarSenha?: undefined;
+  confirmarSenhaAoTrocarEmail?: undefined;
+  executar(c: ContextoPlataformaSemTransacao, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
+}
+
 /** A rota como o plugin a declara: o `transacoes` escolhe o contexto do `executar`. */
-export type DefinicaoRotaPlataforma<TC = unknown, TQ = unknown> = RotaPlataformaUnica<TC, TQ> | RotaPlataformaPorEtapa<TC, TQ>;
+export type DefinicaoRotaPlataforma<TC = unknown, TQ = unknown> =
+  | RotaPlataformaUnica<TC, TQ>
+  | RotaPlataformaPorEtapa<TC, TQ>
+  | RotaPlataformaSemTransacao<TC, TQ>;
 
 /**
  * A rota "apagada" do plugin, como a apps/api e os testes a recebem: o `executar` aceita o contexto do próprio
- * `transacoes` (a apps/api passa o `ContextoPlataforma` só à rota comum e o `ContextoPlataformaPorEtapa` só à por etapa).
+ * `transacoes` (a apps/api passa o `ContextoPlataforma` só à rota comum, `ContextoPlataformaPorEtapa` só à por etapa e
+ * `ContextoPlataformaSemTransacao` só à sem transação).
  */
 export interface RotaPlataforma<TC = unknown, TQ = unknown> extends RotaPlataformaBase<TC, TQ> {
-  transacoes?: 'unica' | 'por_etapa';
+  transacoes?: 'unica' | 'por_etapa' | 'sem_transacao';
   idempotencia?: 'opcional' | 'obrigatoria';
   tempoMaximoMs?: number;
   confirmarSenha?: true;
   confirmarSenhaAoTrocarEmail?: true;
-  executar(c: ContextoPlataforma | ContextoPlataformaPorEtapa, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
+  executar(c: ContextoPlataforma | ContextoPlataformaPorEtapa | ContextoPlataformaSemTransacao, e: EntradaChamada<TC, TQ>): Promise<RespostaRota>;
 }
 
 /** Ajuda de tipo, como o `definirRota`: infere corpo e consulta e devolve a rota "apagada" para o plugin. */
@@ -456,7 +482,8 @@ const PREFIXO_POR_ETAPA = '/empresas/:id/';
 
 /**
  * Valida no carregamento: caminho com `/`, fora de `/auth`, sem repetição, idempotência só em escrita, multipart como no
- * `definirPlugin` e, na rota por etapa, caminho em `/empresas/:id/`, sem idempotência e `tempoMaximoMs` no limite.
+ * `definirPlugin`, na rota por etapa caminho em `/empresas/:id/` sem idempotência e `tempoMaximoMs` no limite, e na rota
+ * sem transação sem idempotência nem `tempoMaximoMs`.
  */
 export function definirPluginPlataforma(rotas: readonly RotaPlataforma[]): PluginPlataforma {
   const vistas = new Set<string>();
@@ -474,7 +501,7 @@ export function definirPluginPlataforma(rotas: readonly RotaPlataforma[]): Plugi
       if (r.metodo !== 'POST') throw new PluginInvalido(`plataforma: confirmarSenha só em POST (${id})`);
       if (r.idempotencia) throw new PluginInvalido(`plataforma: confirmarSenha sem Idempotency-Key (${id})`);
       if (r.multipart) throw new PluginInvalido(`plataforma: confirmarSenha sem multipart (${id})`);
-      if (r.transacoes === 'por_etapa') throw new PluginInvalido(`plataforma: confirmarSenha só na rota de transação única (${id})`);
+      if (r.transacoes === 'por_etapa' || r.transacoes === 'sem_transacao') throw new PluginInvalido(`plataforma: confirmarSenha só na rota de transação única (${id})`);
     }
     if (r.confirmarSenhaAoTrocarEmail !== undefined) {
       // T-0165: a senha de quem edita vai só no corpo de um PATCH ou POST, nunca em resposta guardada nem em arquivo.
@@ -483,12 +510,15 @@ export function definirPluginPlataforma(rotas: readonly RotaPlataforma[]): Plugi
       if (r.idempotencia) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail sem Idempotency-Key (${id})`);
       if (r.multipart) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail sem multipart (${id})`);
       if (r.confirmarSenha) throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail e confirmarSenha na mesma rota (${id})`);
-      if (r.transacoes === 'por_etapa') throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail só na rota de transação única (${id})`);
+      if (r.transacoes === 'por_etapa' || r.transacoes === 'sem_transacao') throw new PluginInvalido(`plataforma: confirmarSenhaAoTrocarEmail só na rota de transação única (${id})`);
     }
     if (r.transacoes === 'por_etapa') {
       if (!r.caminho.startsWith(PREFIXO_POR_ETAPA)) throw new PluginInvalido(`plataforma: rota por etapa fora de ${PREFIXO_POR_ETAPA} (${id})`);
       if (r.idempotencia) throw new PluginInvalido(`plataforma: rota por etapa sem Idempotency-Key (${id})`);
       validarTempoMaximoDaRota('plataforma', id, r);
+    } else if (r.transacoes === 'sem_transacao') {
+      if (r.idempotencia) throw new PluginInvalido(`plataforma: rota sem transação sem Idempotency-Key (${id})`);
+      if (r.tempoMaximoMs !== undefined) throw new PluginInvalido(`plataforma: tempoMaximoMs só na rota por etapa (${id})`);
     } else if (r.tempoMaximoMs !== undefined) {
       throw new PluginInvalido(`plataforma: tempoMaximoMs só na rota por etapa (${id})`);
     }
@@ -565,6 +595,40 @@ export async function executarPlataformaPorEtapa<R>(p: PedidoPlataformaPorEtapa<
       if (!conferida) return Promise.reject(new Error('plataforma: comTenant antes da etapa de plataforma que confere a empresa'));
       const prazo = p.prazoTenant;
       return uma(() => p.bancoTenant.comTenant(tenantId, (tx) => fn(prazo ? prazo(tx) : tx)));
+    },
+  });
+}
+
+export interface PedidoPlataformaSemTransacao<R> {
+  sessao: SessaoPlataforma | null;
+  banco: BancoPlataforma;
+  request_id: string;
+  agora: Date;
+  log?: LogPlataforma;
+  executar: (c: ContextoPlataformaSemTransacao) => Promise<R>;
+}
+
+/**
+ * Executa rota de plataforma `sem_transacao`: valida sessão (401) e entrega `comPlataforma` para abrir transações
+ * curtas (uma por vez, nunca aninhadas), liberando a conexão do pool imediatamente antes de chamadas externas longas.
+ */
+export async function executarPlataformaSemTransacao<R>(p: PedidoPlataformaSemTransacao<R>): Promise<R> {
+  const { sessao } = p;
+  if (!sessao) throw erros.naoAutenticado();
+  let aberta = false;
+  return p.executar({
+    sessao,
+    request_id: p.request_id,
+    agora: p.agora,
+    ...(p.log ? { log: p.log } : {}),
+    comPlataforma: async (fn) => {
+      if (aberta) throw new Error('plataforma: transação aberta dentro de outra (uma de cada vez)');
+      aberta = true;
+      try {
+        return await p.banco.comPlataforma(sessao, fn);
+      } finally {
+        aberta = false;
+      }
     },
   });
 }
