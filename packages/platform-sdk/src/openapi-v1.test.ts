@@ -209,6 +209,16 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect((doc.components.schemas.ProdutoEntrada?.properties as Record<string, unknown>)).toHaveProperty('similares');
     expect((doc.components.schemas.EstoqueHub?.properties as Record<string, unknown>)).toHaveProperty('previsao_chegada_em');
     expect((doc.components.schemas.FilialEntrada?.properties as Record<string, unknown>)).toHaveProperty('minimo_cif_cents');
+
+    // Rotas e filtros Fase 2 (T-0222, T-0224)
+    const simularOp = doc.paths['/v1/pedidos/simular-impostos']?.post as Record<string, unknown> | undefined;
+    expect(simularOp?.operationId).toBe('simular_impostos_pedido');
+    expect(simularOp?.['x-macuxi-escopo']).toBe('pedidos:ler');
+    expect(simularOp?.['x-macuxi-obrigatorio-mvp']).toBe(false);
+
+    const paramsNotas = ((doc.paths['/v1/notas-fiscais']?.get as Record<string, unknown>)?.parameters as Array<Record<string, unknown>>) ?? [];
+    const nomesParamsNotas = paramsNotas.map((p) => p.name).filter(Boolean);
+    expect(nomesParamsNotas).toEqual(expect.arrayContaining(['emitida_desde', 'dias', 'incluir_itens']));
   });
 
   it('paridade byte-a-byte com o artefato versionado packages/platform-sdk/openapi/v1.openapi.json (trava anti-drift)', () => {

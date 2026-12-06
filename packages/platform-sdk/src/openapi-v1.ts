@@ -562,7 +562,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
   }
 
   // Grupo B — Operacionais (ADR 0027 §2.2 e §3.1)
-  // 11. pedidos (GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar)
+  // 11. pedidos (GET, POST, POST/simular-impostos, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/retorno, POST/:id/cancelar)
   const criarPedidoOp = montarOperacaoCriarItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo);
   paths[`${PREFIXO_API_REST}/pedidos`] = {
     get: montarOperacaoListaDelta('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
@@ -575,6 +575,35 @@ function montarPaths(): Record<string, Record<string, unknown>> {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
         },
         ...(criarPedidoOp.responses as Record<string, unknown>),
+      },
+    },
+  };
+  paths[`${PREFIXO_API_REST}/pedidos/simular-impostos`] = {
+    post: {
+      operationId: 'simular_impostos_pedido',
+      summary: 'Simular impostos por fora do pedido (ICMS-ST, IPI e Desconto SUFRAMA)',
+      description: 'Calcula de forma pura e idempotente (somente leitura, sem gravar pedido) subtotal, ICMS-ST, IPI, desconto SUFRAMA (ZFM) e total com impostos por item e no consolidado (RN-PED-12 / T-0224).',
+      tags: ['pedidos'],
+      security: SEGURANCA_MAQUINA,
+      'x-macuxi-recurso': 'pedidos',
+      'x-macuxi-modulo': METADADOS_RECURSOS_REST.pedidos.modulo,
+      'x-macuxi-escopo': 'pedidos:ler',
+      'x-macuxi-obrigatorio-mvp': false,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/SimulacaoImpostosEntrada' },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description: 'Simulação fiscal calculada por item e total consolidado (centavos inteiros).',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/SimulacaoImpostosResposta' } } },
+        },
+        ...respostasComunsLeitura(false),
+        '422': { $ref: '#/components/responses/RegraNegocio' },
       },
     },
   };
@@ -788,11 +817,36 @@ function montarPaths(): Record<string, Record<string, unknown>> {
 
   // 14. notas-fiscais — ESTRITAMENTE SOMENTE LEITURA (Regra 7 / RN-INF-19)
   const modNf = METADADOS_RECURSOS_REST['notas-fiscais'].modulo;
+  const listaNotasBase = montarOperacaoListaDelta('notas-fiscais', modNf);
   paths[`${PREFIXO_API_REST}/notas-fiscais`] = {
     get: {
-      ...montarOperacaoListaDelta('notas-fiscais', modNf),
+      ...listaNotasBase,
+      parameters: [
+        ...(listaNotasBase.parameters as unknown[]),
+        {
+          name: 'emitida_desde',
+          in: 'query',
+          required: false,
+          description: 'Filtra notas emitidas a partir desta data civil (AAAA-MM-DD) ou timestamp ISO-8601 (T-0222).',
+          schema: { type: 'string' },
+        },
+        {
+          name: 'dias',
+          in: 'query',
+          required: false,
+          description: 'Atalho de período em dias retroativos (ex.: 90 ou 180; omitir para listar todas — T-0222).',
+          schema: { type: 'integer', minimum: 1, maximum: 3650 },
+        },
+        {
+          name: 'incluir_itens',
+          in: 'query',
+          required: false,
+          description: 'Quando true, hidrata itens[] (nota_itens) em cada nota retornada sem N+1 (T-0222).',
+          schema: { type: 'boolean', default: false },
+        },
+      ],
       description:
-        'Somente leitura (RN-INF-19 / Regra 7): POST, PUT, PATCH e DELETE são sempre proibidos (405 METODO_NAO_PERMITIDO). Notas de homologação sem conta_como_real=true ficam fora do padrão (RN-FAT-04).',
+        'Somente leitura (RN-INF-19 / Regra 7): POST, PUT, PATCH e DELETE são sempre proibidos (405 METODO_NAO_PERMITIDO). Notas de homologação sem conta_como_real=true ficam fora do padrão (RN-FAT-04). Suporta emitida_desde, dias (90/180/todas) e incluir_itens=true (T-0222).',
     },
   };
   paths[`${PREFIXO_API_REST}/notas-fiscais/{id}`] = {
