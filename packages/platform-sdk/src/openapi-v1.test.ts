@@ -116,10 +116,10 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc.paths['/v1/produtos/{id}/unidades/{unidade_id}']).toBeUndefined();
     expect(doc.components.parameters).not.toHaveProperty('IdUnidadeProduto');
 
-    // Pedidos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar (motivo maxLength 300)
+    // Pedidos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/POST/:id/retorno, POST/:id/cancelar (motivo maxLength 300)
     expect(Object.keys(doc.paths['/v1/pedidos'] ?? {}).sort()).toEqual(['get', 'post']);
     expect(Object.keys(doc.paths['/v1/pedidos/{id}'] ?? {}).sort()).toEqual(['delete', 'get', 'patch']);
-    expect(Object.keys(doc.paths['/v1/pedidos/{id}/retorno'] ?? {})).toEqual(['get']);
+    expect(Object.keys(doc.paths['/v1/pedidos/{id}/retorno'] ?? {}).sort()).toEqual(['get', 'post']);
     expect(Object.keys(doc.paths['/v1/pedidos/{id}/cancelar'] ?? {})).toEqual(['post']);
     const schemaCancelar = (
       doc.paths['/v1/pedidos/{id}/cancelar'] as {
