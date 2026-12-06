@@ -136,10 +136,12 @@ describe('worker: integracao-fdv ligado (T-0016)', () => {
       'cadastros.estoque-nota',
       ID_CONSUMIDOR_EMPRESA_DA_FILIAL,
       'cadastros.cnpj-empresa',
+      'cadastros.empresa-alterada',
       'plataforma.webhook-enfileirador',
     ]);
-    expect(consumidores.at(-3)!.eventos).toEqual([EVENTO_FILIAL_ALTERADA]);
-    expect(consumidores.at(-2)!.eventos).toEqual(['core.empresa.cnpj_alterado@1']);
+    expect(consumidores.at(-4)!.eventos).toEqual([EVENTO_FILIAL_ALTERADA]);
+    expect(consumidores.at(-3)!.eventos).toEqual(['core.empresa.cnpj_alterado@1']);
+    expect(consumidores.at(-2)!.eventos).toEqual(['core.empresa.alterada@1']);
     expect(consumidores.at(-1)!.eventos).toContain('pedido.pedido.faturado@1');
     expect(consumidores.at(-1)!.eventos).toContain('faturamento.nota.autorizada@v1');
     expect(consumidores[3]!.eventos).toEqual(['pedido.pedido.aprovado@1']);

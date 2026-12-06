@@ -17,7 +17,7 @@
  * - Purga da memória do simulador: purga-simulador.ts (T-0045 §9).
  * - Expurgo diário do pré-cadastro recusado (T-0059, RN-INF-06): expurgo-pre-cadastro.ts.
  */
-import { criarConsumidorCargaInicial, criarConsumidorCnpjEmpresa, criarConsumidorEstoqueNota, criarExecutorCargaInicial, criarExecutorEntradaLote, criarExecutorExpurgoEntrada, entradaSql, exportadorCadastros, repositoriosSql } from '@macuxierp/cadastros/api';
+import { criarConsumidorCargaInicial, criarConsumidorCnpjEmpresa, criarConsumidorEmpresaAlterada, criarConsumidorEstoqueNota, criarExecutorCargaInicial, criarExecutorEntradaLote, criarExecutorExpurgoEntrada, entradaSql, exportadorCadastros, repositoriosSql } from '@macuxierp/cadastros/api';
 import {
   criarConsumidorEmpresaDaFilial,
   criarPortaHierarquia,
@@ -195,6 +195,14 @@ export function montarConsumidores(d: DependenciasConsumidoresWorker): readonly 
       auditoria: new AuditoriaPg(),
       agora: () => d.relogio.agora(),
       log: { warn: (o, msg) => d.log.warn({ ...o, modulo: 'cadastros', consumidor: 'cadastros.cnpj-empresa' }, msg) },
+    }),
+    // T-0113 [A] (RN-CORE-14): core.empresa.alterada@1 propaga razão social e IE para a filial padrão viva (idempotente).
+    criarConsumidorEmpresaAlterada({
+      repositorios: repositoriosSql,
+      outbox,
+      auditoria: new AuditoriaPg(),
+      agora: () => d.relogio.agora(),
+      log: { warn: (o, msg) => d.log.warn({ ...o, modulo: 'cadastros', consumidor: 'cadastros.empresa-alterada' }, msg) },
     }),
     // T-0168 Fase 3C (ADR 0027 §7.3, RN-INF-23): enfileira eventos públicos de domínio para assinaturas ativas de webhook.
     criarConsumidorEnfileiradorWebhooks({ agora: () => d.relogio.agora() }),
