@@ -7,9 +7,53 @@ import {
   MotivoCancelamento,
   MotivoRecusa,
   type MotivoCodigo,
+  type PosicaoOperacionalPedido,
   type StatusPedido,
 } from '../contracts';
 import { possiveis, TERMINAIS, validarTransicao } from './transicao';
+
+/**
+ * T-0220: deriva a posição operacional padrão do pedido a partir do `status` canônico quando
+ * `posicao_operacional` ainda não foi informada explicitamente no retorno operacional.
+ */
+export function derivarPosicaoOperacional(
+  status: StatusPedido,
+  gravada?: PosicaoOperacionalPedido | null,
+): PosicaoOperacionalPedido {
+  if (gravada !== undefined && gravada !== null) return gravada;
+  switch (status) {
+    case 'recebido':
+    case 'em_analise':
+      return 'pendente';
+    case 'aprovado':
+      return 'liberado';
+    case 'faturado_parcial':
+      return 'faturado_parcial';
+    case 'faturado':
+      return 'faturado';
+    case 'cancelado':
+    case 'recusado':
+      return 'cancelado';
+  }
+}
+
+/**
+ * T-0220 (RN-PED-02): decide se o retorno operacional (`POST /v1/pedidos/:id/retorno`) pode ser gravado.
+ * Pedidos inativados logicamente (`deleted_at IS NOT NULL`) não aceitam atualização operacional.
+ */
+export function decidirRetornoOperacionalPedido(entrada: {
+  readonly deletado: boolean;
+}): { readonly ok: true } | { readonly ok: false; readonly rn: 'RN-PED-02'; readonly possiveis: readonly StatusPedido[]; readonly mensagem: string } {
+  if (entrada.deletado) {
+    return {
+      ok: false,
+      rn: 'RN-PED-02',
+      possiveis: [],
+      mensagem: 'Pedido inativado não pode receber atualização de retorno operacional',
+    };
+  }
+  return { ok: true };
+}
 
 export type StatusFaturamentoRest = 'nao_faturado' | 'faturado_parcial' | 'faturado';
 

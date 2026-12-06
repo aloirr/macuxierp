@@ -3,11 +3,18 @@
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  */
 import { z } from 'zod';
-import { QueryListaDelta } from '@macuxierp/platform-sdk';
+import {
+  CriticaPedido,
+  ItemCortadoPedido,
+  PosicaoOperacionalPedido,
+  QueryListaDelta,
+  RetornoOperacionalPedidoEntrada,
+} from '@macuxierp/platform-sdk';
 import { ImpostoCalculado, RegraAplicada, TotalImpostoCalculado } from '@macuxierp/fiscal/contracts';
 import { Centavos, Cliente as ClienteSchema, EnderecoCliente as EnderecoClienteSchema, Produto as ProdutoSchema, Qtd4, Uuid } from '@macuxierp/cadastros/contracts';
 
 export * from './zeragem';
+export { CriticaPedido, ItemCortadoPedido, PosicaoOperacionalPedido, RetornoOperacionalPedidoEntrada };
 
 export const MODULO = 'pedido' as const;
 
@@ -443,6 +450,10 @@ export const Pedido = PedidoAprovado.omit({ itens: true }).extend({
   pendencias: z.array(PendenciaDetalhada),
   historico: z.array(HistoricoPedido),
   decisao: DecisaoPedido.nullable(),
+  /** T-0220 (aditivo): retorno operacional estruturado do pedido. */
+  posicao_operacional: PosicaoOperacionalPedido.nullable().optional(),
+  criticas: z.array(CriticaPedido).optional(),
+  itens_cortados: z.array(ItemCortadoPedido).optional(),
   updated_at: z.string().datetime(),
 });
 export type Pedido = z.infer<typeof Pedido>;

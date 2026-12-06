@@ -117,6 +117,20 @@ class RepoMemoria implements RepoPedidos {
     p.observacao = observacao;
     this.tocar(p);
   }
+  async atualizarRetornoOperacional(
+    id: string,
+    d: {
+      readonly posicao_operacional?: PedidoGravado['posicao_operacional'];
+      readonly criticas?: readonly NonNullable<PedidoGravado['criticas']>[number][];
+      readonly itens_cortados?: readonly NonNullable<PedidoGravado['itens_cortados']>[number][];
+    },
+  ): Promise<void> {
+    const p = this.achar(id, true) as PedidoGravado;
+    if (d.posicao_operacional !== undefined) p.posicao_operacional = d.posicao_operacional;
+    if (d.criticas !== undefined) p.criticas = structuredClone([...d.criticas]);
+    if (d.itens_cortados !== undefined) p.itens_cortados = structuredClone([...d.itens_cortados]);
+    this.tocar(p);
+  }
   async inativarLogicamente(id: string): Promise<string> {
     const p = this.achar(id, true) as PedidoGravado;
     const agora = this.a.carimbo();

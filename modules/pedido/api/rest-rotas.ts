@@ -24,6 +24,7 @@ import {
   PedidoRestCriarEntrada,
   PedidoRestPatchEntrada,
   QueryPedidosRest,
+  RetornoOperacionalPedidoEntrada,
   type CodigoRecusaRecebimento,
   type Pedido,
   type PedidoFdvEntrada,
@@ -31,6 +32,7 @@ import {
 } from '../contracts';
 import {
   calcularRetornoFaturamento,
+  derivarPosicaoOperacional,
   descontoLiquidoItem,
   divergenciaDoTotal,
   normalizarMotivoCancelamentoRest,
@@ -146,6 +148,9 @@ function serializarListaItemRest(p: PedidoGravado, prefixo: string) {
     resumo: serializarResumoValores(p),
     itens: p.itens.map(serializarItemRest),
     pendencias: p.pendencias,
+    posicao_operacional: derivarPosicaoOperacional(p.status, p.posicao_operacional),
+    criticas: p.criticas ?? [],
+    itens_cortados: p.itens_cortados ?? [],
     updated_at: p.updated_at,
     deleted_at: deletedAt,
   };
@@ -161,6 +166,7 @@ function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido) {
     numero_erp: detalhe.numero_exibicao ?? String(detalhe.numero),
     origem: detalhe.origem,
     status: detalhe.status,
+    posicao_operacional: derivarPosicaoOperacional(detalhe.status, gravado.posicao_operacional),
     ativo: deletedAt === null,
     filial_id: detalhe.filial_id,
     cliente_id: detalhe.cliente_id,
@@ -185,6 +191,8 @@ function serializarDetalheRest(gravado: PedidoGravado, detalhe: Pedido) {
     resumo: serializarResumoDoDetalhe(detalhe),
     itens: detalhe.itens.map(serializarItemRest),
     pendencias: detalhe.pendencias,
+    criticas: gravado.criticas ?? [],
+    itens_cortados: gravado.itens_cortados ?? [],
     historico: detalhe.historico,
     decisao: detalhe.decisao,
     updated_at: gravado.updated_at,
@@ -202,6 +210,7 @@ function serializarRetornoRest(gravado: PedidoGravado, detalhe: Pedido) {
     numero_erp: detalhe.numero_exibicao ?? String(detalhe.numero),
     origem: detalhe.origem,
     status: detalhe.status,
+    posicao_operacional: derivarPosicaoOperacional(detalhe.status, gravado.posicao_operacional),
     ativo: deletedAt === null,
     total_centavos: detalhe.total_centavos,
     total_cents: detalhe.total_centavos,
@@ -210,6 +219,8 @@ function serializarRetornoRest(gravado: PedidoGravado, detalhe: Pedido) {
     faturamento: calcularRetornoFaturamento(detalhe.total_centavos, detalhe.valor_faturado_centavos),
     motivo_codigo: ultimoComMotivo?.motivo_codigo ?? detalhe.decisao?.motivo_codigo ?? null,
     motivo_texto: ultimoComMotivo?.motivo_texto ?? detalhe.decisao?.motivo_texto ?? null,
+    criticas: gravado.criticas ?? [],
+    itens_cortados: gravado.itens_cortados ?? [],
     itens: detalhe.itens.map((i) => ({
       sequencia: i.sequencia,
       produto_id: i.produto_id,
@@ -367,6 +378,25 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const gravado = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
         const detalhe = await servico.detalhar(c.tx, repo, gravado);
+        return envelopeItemRest(serializarRetornoRest(gravado, detalhe));
+      },
+    }),
+
+    definirRotaApiRest({
+      metodo: 'POST',
+      caminho: '/pedidos/:id/retorno',
+      recurso: 'pedidos',
+      acao: 'escrever',
+      idempotencia: 'opcional',
+      corpo: RetornoOperacionalPedidoEntrada,
+      async executar(c, e) {
+        const identificador = exigirIdentificadorRest(e.params.id ?? '');
+        const { gravado, detalhe } = await servico.registrarRetornoOperacionalViaRest(
+          c.tx,
+          efeitosRest(c),
+          identificador,
+          e.corpo,
+        );
         return envelopeItemRest(serializarRetornoRest(gravado, detalhe));
       },
     }),
