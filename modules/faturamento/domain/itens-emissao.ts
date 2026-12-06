@@ -69,7 +69,19 @@ function icmsDe(c: IcmsItem, campo: string, v: Violacao[]): Icms | null {
     }
     return exige(['v_bc', 'p_icms', 'v_icms'], 'CST 00') ? { CST: '00', orig, modBC: c.mod_bc ?? 3, vBC: c.v_bc ?? 0, pICMS: pct(c.p_icms ?? 0), vICMS: c.v_icms ?? 0 } : null;
   }
-  if ((CST_SEM_TRIBUTO as readonly string[]).includes(c.cst)) return { CST: c.cst as (typeof CST_SEM_TRIBUTO)[number], orig };
+  if ((CST_SEM_TRIBUTO as readonly string[]).includes(c.cst)) {
+    return {
+      CST: c.cst as (typeof CST_SEM_TRIBUTO)[number],
+      orig,
+      ...(c.v_icms_deson !== undefined && c.mot_des_icms !== undefined
+        ? {
+            vICMSDeson: c.v_icms_deson,
+            motDesICMS: c.mot_des_icms,
+            ...(c.ind_deduz_deson !== undefined ? { indDeduzDeson: c.ind_deduz_deson } : {}),
+          }
+        : {}),
+    };
+  }
   v.push(violacao('RF-FAT-01', campo, `CST ${c.cst} sem suporte no emissor (só 00, 40, 41 e 50; 10, 20, 30, 51, 60, 70 e 90 não são montados ainda).`));
   return null;
 }
@@ -109,30 +121,84 @@ function pisCofinsDe(nome: 'pis' | 'cofins', rotulo: string, g: ItemResultado['p
   return null;
 }
 
-/** IBS/CBS (UB12) e IS (UB01) do cálculo: o emissor aceita os grupos (NT 2025.002-RTC v1.53), então não há mais trava no faturamento. */
+/** IBS/CBS (UB12) e IS (UB01) do cálculo: inclui gDif, gRed, gIBSCBSMono (CST 620) e gCredPresOper (ZFM/ALC, T-0228 / ADR 0032). */
 function rtcDe(r: ItemResultado, campo: (f: string) => string, v: Violacao[]): Pick<Imposto, 'IS' | 'IBSCBS'> {
   const saida: Pick<Imposto, 'IS' | 'IBSCBS'> = {};
   if ((r.ibs || r.cbs) && !r.ibs_cbs) v.push(violacao('RF-FAT-01', campo('ibs_cbs'), 'Grupos ibs/cbs são obsoletos no fiscal.calculo@1: use ibs_cbs.'));
   const g = r.ibs_cbs;
   if (g) {
-    const comValor = g.v_bc !== undefined || g.g_ibs_uf || g.g_ibs_mun || g.g_cbs;
-    if (!comValor) saida.IBSCBS = { CST: g.cst, cClassTrib: g.c_class_trib };
-    else if (g.v_bc === undefined || !g.g_ibs_uf || !g.g_ibs_mun || !g.g_cbs) {
-      v.push(violacao('RF-FAT-01', campo('ibs_cbs'), 'IBS/CBS exige v_bc, g_ibs_uf, g_ibs_mun e g_cbs (fiscal.calculo@1).'));
-    } else {
+    const cp = g.g_cred_pres_oper
+      ? {
+          vBCCredPres: g.g_cred_pres_oper.v_bc_cred_pres,
+          cCredPres: g.g_cred_pres_oper.c_cred_pres,
+          ...(g.g_cred_pres_oper.g_ibs_cred_pres
+            ? {
+                gIBSCredPres: {
+                  pCredPres: pct(g.g_cred_pres_oper.g_ibs_cred_pres.p_cred_pres),
+                  ...(g.g_cred_pres_oper.g_ibs_cred_pres.v_cred_pres !== undefined ? { vCredPres: g.g_cred_pres_oper.g_ibs_cred_pres.v_cred_pres } : {}),
+                  ...(g.g_cred_pres_oper.g_ibs_cred_pres.v_cred_pres_cond_sus !== undefined
+                    ? { vCredPresCondSus: g.g_cred_pres_oper.g_ibs_cred_pres.v_cred_pres_cond_sus }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(g.g_cred_pres_oper.g_cbs_cred_pres
+            ? {
+                gCBSCredPres: {
+                  pCredPres: pct(g.g_cred_pres_oper.g_cbs_cred_pres.p_cred_pres),
+                  ...(g.g_cred_pres_oper.g_cbs_cred_pres.v_cred_pres !== undefined ? { vCredPres: g.g_cred_pres_oper.g_cbs_cred_pres.v_cred_pres } : {}),
+                  ...(g.g_cred_pres_oper.g_cbs_cred_pres.v_cred_pres_cond_sus !== undefined
+                    ? { vCredPresCondSus: g.g_cred_pres_oper.g_cbs_cred_pres.v_cred_pres_cond_sus }
+                    : {}),
+                },
+              }
+            : {}),
+        }
+      : undefined;
+
+    if (g.g_ibs_cbs_mono) {
+      const m = g.g_ibs_cbs_mono;
       saida.IBSCBS = {
         CST: g.cst,
         cClassTrib: g.c_class_trib,
-        gIBSCBS: {
-          vBC: g.v_bc,
-          pIBSUF: pct(g.g_ibs_uf.p_ibs_uf),
-          vIBSUF: g.g_ibs_uf.v_ibs_uf,
-          pIBSMun: pct(g.g_ibs_mun.p_ibs_mun),
-          vIBSMun: g.g_ibs_mun.v_ibs_mun,
-          pCBS: pct(g.g_cbs.p_cbs),
-          vCBS: g.g_cbs.v_cbs,
+        gIBSCBSMono: {
+          ...(m.ad_rem_ibs_escala4 !== undefined
+            ? { gIBSMonoAdRem: { qBCMono: quantidade(m.q_bc_mono_escala4), adRemIBS: quantidade(m.ad_rem_ibs_escala4), vIBSMono: m.v_ibs_mono } }
+            : {}),
+          ...(m.ad_rem_cbs_escala4 !== undefined
+            ? { gCBSMonoAdRem: { qBCMono: quantidade(m.q_bc_mono_escala4), adRemCBS: quantidade(m.ad_rem_cbs_escala4), vCBSMono: m.v_cbs_mono } }
+            : {}),
         },
+        ...(cp ? { gCredPresOper: cp } : {}),
       };
+    } else {
+      const comValor = g.v_bc !== undefined || g.g_ibs_uf || g.g_ibs_mun || g.g_cbs;
+      if (!comValor) {
+        saida.IBSCBS = { CST: g.cst, cClassTrib: g.c_class_trib, ...(cp ? { gCredPresOper: cp } : {}) };
+      } else if (g.v_bc === undefined || !g.g_ibs_uf || !g.g_ibs_mun || !g.g_cbs) {
+        v.push(violacao('RF-FAT-01', campo('ibs_cbs'), 'IBS/CBS exige v_bc, g_ibs_uf, g_ibs_mun e g_cbs (fiscal.calculo@1).'));
+      } else {
+        saida.IBSCBS = {
+          CST: g.cst,
+          cClassTrib: g.c_class_trib,
+          gIBSCBS: {
+            vBC: g.v_bc,
+            pIBSUF: pct(g.g_ibs_uf.p_ibs_uf),
+            ...(g.g_ibs_uf.g_dif ? { gDifUF: { pDif: pct(g.g_ibs_uf.g_dif.p_dif), vDif: g.g_ibs_uf.g_dif.v_dif_centavos } } : {}),
+            ...(g.g_ibs_uf.g_red ? { gRedUF: { pRedAliq: pct(g.g_ibs_uf.g_red.p_red_aliq), pAliqEfet: pct(g.g_ibs_uf.g_red.p_aliq_efet) } } : {}),
+            vIBSUF: g.g_ibs_uf.v_ibs_uf,
+            pIBSMun: pct(g.g_ibs_mun.p_ibs_mun),
+            ...(g.g_ibs_mun.g_dif ? { gDifMun: { pDif: pct(g.g_ibs_mun.g_dif.p_dif), vDif: g.g_ibs_mun.g_dif.v_dif_centavos } } : {}),
+            ...(g.g_ibs_mun.g_red ? { gRedMun: { pRedAliq: pct(g.g_ibs_mun.g_red.p_red_aliq), pAliqEfet: pct(g.g_ibs_mun.g_red.p_aliq_efet) } } : {}),
+            vIBSMun: g.g_ibs_mun.v_ibs_mun,
+            pCBS: pct(g.g_cbs.p_cbs),
+            ...(g.g_cbs.g_dif ? { gDifCBS: { pDif: pct(g.g_cbs.g_dif.p_dif), vDif: g.g_cbs.g_dif.v_dif_centavos } } : {}),
+            ...(g.g_cbs.g_red ? { gRedCBS: { pRedAliq: pct(g.g_cbs.g_red.p_red_aliq), pAliqEfet: pct(g.g_cbs.g_red.p_aliq_efet) } } : {}),
+            vCBS: g.g_cbs.v_cbs,
+          },
+          ...(cp ? { gCredPresOper: cp } : {}),
+        };
+      }
     }
   }
   if (r.is) {

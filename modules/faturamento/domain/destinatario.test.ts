@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinatarioDoRetrato } from './destinatario';
+import { destinatarioDoRetrato, destParaEmissao } from './destinatario';
 import { retratoCliente } from './fixtures';
 
 describe('destinatário a partir do retrato do pedido', () => {
@@ -24,5 +24,11 @@ describe('destinatário a partir do retrato do pedido', () => {
   it('RF-FAT-01: indIEDest do retrato (texto) vira número', () => {
     const r = destinatarioDoRetrato({ ...retratoCliente, ind_ie_dest: '9', ie: null }, null);
     expect(r.ok && r.destinatario.ind_ie_dest).toBe(9);
+  });
+  it('T-0227 / RN-FIS-07: destParaEmissao normaliza inscricao_suframa válida para ISUF no XML', () => {
+    const r = destinatarioDoRetrato(retratoCliente, null);
+    if (!r.ok) throw new Error('esperava ok');
+    const dest = destParaEmissao({ ...r.destinatario, inscricao_suframa: '20.012.345-6' });
+    expect(dest.ISUF).toBe('200123456');
   });
 });

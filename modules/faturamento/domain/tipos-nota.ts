@@ -22,6 +22,8 @@ export interface DestinatarioNota {
   nome: string;
   ind_ie_dest: IndIeDest;
   ie?: string | null;
+  /** Inscrição SUFRAMA (ISUF, 8 ou 9 dígitos; T-0227, ADR 0031). */
+  inscricao_suframa?: string | null;
   endereco: EnderecoNota;
 }
 
