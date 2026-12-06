@@ -10,7 +10,11 @@
  * mesmo banco) e cancela: 135, com o nProt da autorização guardado no simulador, e o nProt seguinte não repete.
  * Sem Postgres o teste pula (falha com `MACUXI_PG_EXIGIR=1`). Local: `bash db/scripts/pg-local.sh`.
  */
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { validarXsd, XNOME_HOMOLOGACAO, type DestinoSimulador } from '@macuxierp/nfe-sefaz';
 import { gerarA1DeTeste } from '@macuxierp/nfe-sefaz/teste';
@@ -27,6 +31,56 @@ import { criarSefazDoWorker, montarFaturamentoWorker } from './faturamento';
 import { montarConsumidores, montarExecutores } from './modulos';
 import { FilaOutboxPg, RegistroConsumoPg, ReservaTrabalhosPg } from './pg';
 import { ciclo, type DependenciasWorker } from './worker';
+
+/** Gera PFX A1 sintético com cadeia ICP-Brasil (T-0079 / RN-CORE-06) para a filial de produção. */
+function gerarA1IcpBrasilDeTeste(cnpj: string): { pfx: Buffer; senha: string } {
+  const senha = `icp-${randomUUID()}`;
+  const dir = mkdtempSync(join(tmpdir(), 'a1-icp-worker-'));
+  try {
+    execFileSync(
+      'openssl',
+      [
+        'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3650',
+        '-subj', '/C=BR/O=ICP-Brasil/CN=Autoridade Certificadora Raiz Brasileira v5',
+        '-addext', 'basicConstraints=critical,CA:TRUE',
+        '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+        '-keyout', join(dir, 'ca.key'), '-out', join(dir, 'ca.pem'),
+      ],
+      { stdio: 'ignore' },
+    );
+    execFileSync(
+      'openssl',
+      [
+        'req', '-newkey', 'rsa:2048', '-nodes',
+        '-subj', `/C=BR/O=ICP-Brasil/CN=FILIAL PRODUCAO TESTE LTDA:${cnpj}`,
+        '-keyout', join(dir, 'tit.key'), '-out', join(dir, 'tit.csr'),
+      ],
+      { stdio: 'ignore' },
+    );
+    writeFileSync(join(dir, 'ext.cnf'), 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n');
+    execFileSync(
+      'openssl',
+      [
+        'x509', '-req', '-in', join(dir, 'tit.csr'), '-CA', join(dir, 'ca.pem'), '-CAkey', join(dir, 'ca.key'),
+        '-CAcreateserial', '-days', '365',
+        '-extfile', join(dir, 'ext.cnf'),
+        '-out', join(dir, 'tit.pem'),
+      ],
+      { stdio: 'ignore' },
+    );
+    execFileSync(
+      'openssl',
+      [
+        'pkcs12', '-export', '-inkey', join(dir, 'tit.key'), '-in', join(dir, 'tit.pem'),
+        '-certfile', join(dir, 'ca.pem'), '-out', join(dir, 'icp.pfx'), '-passout', `pass:${senha}`,
+      ],
+      { stdio: 'ignore' },
+    );
+    return { pfx: readFileSync(join(dir, 'icp.pfx')), senha };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /** CNPJs fictícios da mesma raiz (o core exige a raiz da empresa no A1, RN-CORE-06). */
 const CNPJ = { matriz: '11222333000181', mei: '11222333000262', producao: '11222333000343' } as const;
@@ -49,7 +103,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0045 lote A: API → fila → worker → simu
   /** Cada destino que a fábrica do simulador atendeu (o seletor do worker só a chama para filial em homologação). */
   const destinos: DestinoSimulador[] = [];
   const linhasLog: string[] = [];
-  const a1s = { matriz: gerarA1DeTeste({ cnpj: CNPJ.matriz }), mei: gerarA1DeTeste({ cnpj: CNPJ.mei }), producao: gerarA1DeTeste({ cnpj: CNPJ.producao }) };
+  const a1s = { matriz: gerarA1DeTeste({ cnpj: CNPJ.matriz }), mei: gerarA1DeTeste({ cnpj: CNPJ.mei }), producao: gerarA1IcpBrasilDeTeste(CNPJ.producao) };
 
   const admin = async <T extends Record<string, unknown>>(sql: string, p: unknown[] = []): Promise<T[]> => (await b.admin.query<T>(sql, p)).rows;
 
