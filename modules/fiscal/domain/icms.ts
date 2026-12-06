@@ -105,8 +105,11 @@ export function calcularIcmsItem(c: ContextoIcmsItem): ResultadoIcmsItem {
   const simples = ehCsosn(cod);
   const icms: IcmsItem = { orig: item.origem, ...(simples ? { csosn: cod } : { cst: cod }) };
   if (item.desconto_centavos > item.valor_bruto_centavos) return { ok: false, codigo: 'BASE_NEGATIVA', mensagem: 'O desconto é maior que o valor bruto do item.' };
-  // DIFAL (ICMSUFDest) fica para um lote seguinte: venda interestadual a consumidor final não contribuinte não é calculada.
-  if (c.interestadual && c.destinatario_nao_contribuinte_final) return { ok: false, codigo: 'CODIGO_NAO_SUPORTADO', mensagem: 'Venda interestadual a consumidor final não contribuinte (DIFAL/ICMSUFDest) ainda não é calculada pelo motor.' };
+  // DIFAL (RN-FIS-06, T-0128): em Regime Normal, exige aliquota_uf_dest_bps configurada na regra (fail-closed, nunca inventa alíquota);
+  // Simples Nacional (CSOSN) segue sem cobrança de DIFAL pela ADI 5464 do STF.
+  if (c.interestadual && c.destinatario_nao_contribuinte_final && !simples && regra.aliquota_uf_dest_bps === null) {
+    return { ok: false, codigo: 'CODIGO_NAO_SUPORTADO', mensagem: 'Venda interestadual a consumidor final não contribuinte (DIFAL/ICMSUFDest) exige aliquota_uf_dest_bps na regra tributária.' };
+  }
   if (ST_RETIDO.includes(cod) && item.st_retido) {
     const { p_red_bc_efet, ...retido } = item.st_retido;
     // Os valores vêm da nota de compra: o motor só valida a coerência e repassa (erro da entrada, não da regra). FCP-ST retido: os três campos juntos ou nenhum.

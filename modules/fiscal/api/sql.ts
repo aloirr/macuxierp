@@ -17,6 +17,7 @@ const COLUNAS_REGRA = `id, tributo, ncm_prefixo, uf_origem, uf_destino, tipo_cli
   suframa_desoneracao, mot_des_icms, ind_deduz_deson,
   c_cred_pres, p_cred_pres_ibs_bp, p_cred_pres_cbs_bp, cred_pres_cond_sus,
   p_dif_ibs_bp, p_dif_cbs_bp, ad_rem_ibs_escala4::float8 AS ad_rem_ibs_escala4, ad_rem_cbs_escala4::float8 AS ad_rem_cbs_escala4,
+  aliquota_uf_dest_bps, aliquota_fcp_dest_bps, difal_base_dupla,
   excluir_icms_bc, fonte_tipo, fonte_referencia, versao,
   ${D('vigencia_inicio')} AS vigencia_inicio, ${D('vigencia_fim')} AS vigencia_fim`;
 
