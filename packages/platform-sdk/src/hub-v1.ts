@@ -114,8 +114,24 @@ export const PrazoPagamentoHub = Base.extend({
   /** `"28/56"` ou `[28, 56]` na entrada; sempre `"28/56"` na saída (à vista = `"0"`). */
   parcelas_dias: ParcelasDiasEntrada,
   descricao: Texto(60).optional(),
+  /** Benchmark Mercos: valor mínimo base do pedido (sem ST/IPI) em centavos para usar este prazo (0 = sem mínimo). */
+  valor_minimo_cents: Centavos.optional(),
 });
 export type PrazoPagamentoHub = z.infer<typeof PrazoPagamentoHub>;
+
+/** Hash SHA-256 em hexadecimal minúsculo (64 chars) usado para deduplicação de fotos sem reupload ao S3. */
+export const Sha256HexHub = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** Benchmark Mercos: metadado de foto de produto com hash SHA-256 para sincronização incremental sem reenvio S3. */
+export const FotoProdutoHashHub = z.object({
+  sha256: Sha256HexHub,
+  url: z.string().url().max(2048).optional(),
+  ordem: z.number().int().min(1).max(50).default(1),
+  mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
+  tamanho_bytes: z.number().int().positive().optional(),
+  principal: z.boolean().default(false),
+});
+export type FotoProdutoHashHub = z.infer<typeof FotoProdutoHashHub>;
 
 /**
  * Nó da árvore do catálogo (`CatalogoNoPayload` do FDV 40f5752, T-0146): o ERP é a fonte do cadastro do catálogo publicado ao
@@ -166,6 +182,8 @@ export const ProdutoHub = Base.extend({
   similares: z.array(ExternalId).max(50).nullish(),
   /** T-0218: etiquetas comerciais/catálogo do produto (até 10 itens), aditivo e opcional. */
   etiquetas: z.array(z.string().min(1).max(40)).max(10).nullish(),
+  /** Benchmark Mercos: fotos do produto indexadas por sha256 (até 50 itens) para sincronização sem reupload S3. */
+  fotos: z.array(FotoProdutoHashHub).max(50).nullish(),
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
 
@@ -238,6 +256,31 @@ export const NotaFiscalHub = Base.extend({
 });
 export type NotaFiscalHub = z.infer<typeof NotaFiscalHub>;
 
+/** Benchmark Mercos: item estornado no retorno reversível de NF cancelada vinculada a pedido (quantidades em Qtd4, dinheiro em centavos). */
+export const EstornoFaturamentoItemHub = z.object({
+  sequencia: z.number().int().min(1),
+  produto_external_id: ExternalId.optional(),
+  quantidade_estornada_escala4: z.number().int().positive(),
+  quantidade_faturada_restante_escala4: z.number().int().min(0),
+  valor_estornado_cents: Centavos,
+});
+export type EstornoFaturamentoItemHub = z.infer<typeof EstornoFaturamentoItemHub>;
+
+/** Benchmark Mercos: evento/retorno reversível de faturamento ao cancelar NF vinculada a pedido (100% aditivo). */
+export const EstornoFaturamentoNotaHub = z.object({
+  pedido_external_id: ExternalId,
+  nota_id: Uuid,
+  nota_numero: z.number().int().positive().optional(),
+  nota_serie: z.number().int().min(0).max(999).optional(),
+  nota_chave: z.string().regex(/^\d{44}$/).nullish(),
+  cancelada_em: Instante,
+  motivo_cancelamento: z.string().trim().min(1).max(500).optional(),
+  status_pedido_resultante: z.enum(['aprovado', 'faturado_parcial', 'faturado']),
+  valor_faturado_restante_cents: Centavos,
+  itens_estornados: z.array(EstornoFaturamentoItemHub).min(1).max(500),
+});
+export type EstornoFaturamentoNotaHub = z.infer<typeof EstornoFaturamentoNotaHub>;
+
 export const EnderecoClienteHub = z.object({
   logradouro: z.string().optional(),
   numero: z.string().optional(),
@@ -287,6 +330,10 @@ export const ClienteHub = Base.extend({
   /** Códigos de forma do Hub da condição do cliente (premissa P-1: lista). */
   formas_pagamento: z.array(z.string()).optional(),
   prazo_medio_max_dias: z.number().int().min(0).optional(),
+  /** Benchmark Mercos: false/ausente = todas as categorias liberadas; true = restringe às listadas em categorias_liberadas. */
+  restringir_categorias: z.boolean().optional(),
+  /** Benchmark Mercos: external_ids das categorias (catalogo_no) liberadas ao cliente quando restringir_categorias = true. */
+  categorias_liberadas: z.array(ExternalId).max(200).nullish(),
 });
 export type ClienteHub = z.infer<typeof ClienteHub>;
 

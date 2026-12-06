@@ -326,3 +326,72 @@ describe('Fase 2 — contratos aditivos Hub v1 (T-0222, T-0223, T-0225)', () => 
   });
 });
 
+describe('Benchmark Mercos — contratos aditivos Hub v1 (valor mínimo, fotos sha256, categorias, estorno reversível)', () => {
+  it('aceita valor_minimo_cents em PrazoPagamentoHub, fotos por sha256 em ProdutoHub, categorias em ClienteHub e EstornoFaturamentoNotaHub', async () => {
+    const {
+      ClienteHub,
+      EstornoFaturamentoNotaHub,
+      PrazoPagamentoHub,
+      ProdutoHub,
+    } = await import('./hub-v1');
+
+    const prazo = PrazoPagamentoHub.parse({
+      external_id: 'PRZ-30-60',
+      ativo: true,
+      forma_external_id: 'BOL',
+      codigo: '30/60',
+      parcelas_dias: [30, 60],
+      valor_minimo_cents: 150000,
+    });
+    expect(prazo.valor_minimo_cents).toBe(150000);
+
+    const sha = 'a'.repeat(64);
+    const prod = ProdutoHub.parse({
+      external_id: 'PROD-01',
+      ativo: true,
+      sku: 'SKU-01',
+      nome: 'Pastilha de Freio',
+      unidade: 'UN',
+      fotos: [{ sha256: sha, url: 'https://cdn.exemplo.teste/p1.webp', ordem: 1, mime_type: 'image/webp', tamanho_bytes: 12000, principal: true }],
+    });
+    expect(prod.fotos?.[0]?.sha256).toBe(sha);
+    expect(prod.fotos?.[0]?.principal).toBe(true);
+
+    const cli = ClienteHub.parse({
+      external_id: 'CLI-01',
+      ativo: true,
+      razao_social: 'Oficina Exemplo Ltda',
+      filial_external_id: 'FIL-01',
+      limite_credito_cents: 500000,
+      restringir_categorias: true,
+      categorias_liberadas: ['CAT-FREIO', 'CAT-FILTROS'],
+    });
+    expect(cli.restringir_categorias).toBe(true);
+    expect(cli.categorias_liberadas).toEqual(['CAT-FREIO', 'CAT-FILTROS']);
+
+    const estorno = EstornoFaturamentoNotaHub.parse({
+      pedido_external_id: 'PED-100',
+      nota_id: '0193c9a4-7b2e-7000-8000-1a2b3c4d5e99',
+      nota_numero: 42,
+      nota_serie: 1,
+      nota_chave: '1'.repeat(44),
+      cancelada_em: '2026-12-06T12:00:00.000Z',
+      motivo_cancelamento: 'Cancelamento autorizado SEFAZ',
+      status_pedido_resultante: 'faturado_parcial',
+      valor_faturado_restante_cents: 25000,
+      itens_estornados: [
+        {
+          sequencia: 1,
+          produto_external_id: 'PROD-01',
+          quantidade_estornada_escala4: 10000,
+          quantidade_faturada_restante_escala4: 10000,
+          valor_estornado_cents: 25000,
+        },
+      ],
+    });
+    expect(estorno.status_pedido_resultante).toBe('faturado_parcial');
+    expect(estorno.itens_estornados).toHaveLength(1);
+  });
+});
+
+

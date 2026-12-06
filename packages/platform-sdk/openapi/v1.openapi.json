@@ -442,11 +442,53 @@
         "type": "object",
         "x-macuxi-obrigatorio-mvp": false
       },
+      "CategoriasLiberadasClienteRest": {
+        "properties": {
+          "categorias_liberadas": {
+            "items": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "cliente_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "restringir_categorias": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "categorias_liberadas",
+          "cliente_id",
+          "restringir_categorias"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
       "ClienteHub": {
         "properties": {
           "ativo": {
             "type": "boolean",
             "x-macuxi-obrigatorio-mvp": true
+          },
+          "categorias_liberadas": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "contatos": {
             "items": {
@@ -620,6 +662,10 @@
             "type": "string",
             "x-macuxi-obrigatorio-mvp": true
           },
+          "restringir_categorias": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "tabela_preco_external_id": {
             "maxLength": 200,
             "minLength": 1,
@@ -673,6 +719,95 @@
           "TEMPO_ESGOTADO"
         ],
         "type": "string"
+      },
+      "ConsultaFotosHashResposta": {
+        "properties": {
+          "fotos": {
+            "items": {
+              "properties": {
+                "id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "mime_type": {
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ordem": {
+                  "maximum": 50,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "principal": {
+                  "type": "boolean"
+                },
+                "produto_id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "sha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "tamanho_bytes": {
+                  "exclusiveMinimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "url": {
+                  "format": "uri",
+                  "maxLength": 2048,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ordem",
+                "principal",
+                "produto_id",
+                "sha256",
+                "url"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "hashes_existentes": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "produto_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "fotos",
+          "hashes_existentes",
+          "produto_id"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "CorpoSinal": {
         "properties": {
@@ -1360,6 +1495,131 @@
         "type": "object",
         "x-macuxi-obrigatorio-mvp": true
       },
+      "EstornoFaturamentoNotaRest": {
+        "properties": {
+          "cancelada_em": {
+            "format": "date-time",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "itens_estornados": {
+            "items": {
+              "properties": {
+                "pedido_item_id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "quantidade_estornada_escala4": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "quantidade_faturada_restante_escala4": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "sequencia": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "valor_estornado_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "pedido_item_id",
+                "quantidade_estornada_escala4",
+                "quantidade_faturada_restante_escala4",
+                "sequencia",
+                "valor_estornado_cents"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "motivo_cancelamento": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "nota_chave": {
+            "pattern": "^\\d{44}$",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "nota_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "nota_numero": {
+            "exclusiveMinimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "nota_serie": {
+            "maximum": 999,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "pedido_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "status_pedido_anterior": {
+            "enum": [
+              "aprovado",
+              "faturado_parcial",
+              "faturado"
+            ],
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "status_pedido_resultante": {
+            "enum": [
+              "aprovado",
+              "faturado_parcial",
+              "faturado"
+            ],
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_faturado_restante_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "cancelada_em",
+          "itens_estornados",
+          "nota_id",
+          "pedido_id",
+          "status_pedido_anterior",
+          "status_pedido_resultante",
+          "valor_faturado_restante_cents"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
       "EventoWebhookApiRest": {
         "enum": [
           "cadastros.filial.alterada@v1",
@@ -1570,6 +1830,75 @@
         "type": "object",
         "x-macuxi-obrigatorio-mvp": true
       },
+      "FotoProdutoHashRest": {
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "mime_type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "ordem": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "principal": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "produto_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "tamanho_bytes": {
+            "exclusiveMinimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2048,
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "ordem",
+          "principal",
+          "produto_id",
+          "sha256",
+          "url"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
       "GatilhoFreteCif": {
         "properties": {
           "atingido": {
@@ -1696,6 +2025,44 @@
           "quantidade_cortada",
           "quantidade_pedida",
           "sequencia"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
+      "ItemEstornoFaturamentoRest": {
+        "properties": {
+          "pedido_item_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_estornada_escala4": {
+            "exclusiveMinimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_faturada_restante_escala4": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "sequencia": {
+            "minimum": 1,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_estornado_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "pedido_item_id",
+          "quantidade_estornada_escala4",
+          "quantidade_faturada_restante_escala4",
+          "sequencia",
+          "valor_estornado_cents"
         ],
         "type": "object",
         "x-macuxi-obrigatorio-mvp": false
@@ -2151,6 +2518,11 @@
               }
             ],
             "x-macuxi-obrigatorio-mvp": true
+          },
+          "valor_minimo_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -2294,6 +2666,53 @@
             "minLength": 1,
             "type": "string",
             "x-macuxi-obrigatorio-mvp": true
+          },
+          "fotos": {
+            "items": {
+              "properties": {
+                "mime_type": {
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                  ],
+                  "type": "string"
+                },
+                "ordem": {
+                  "default": 1,
+                  "maximum": 50,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "principal": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "sha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "tamanho_bytes": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "url": {
+                  "format": "uri",
+                  "maxLength": 2048,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "marca": {
             "maxLength": 80,
@@ -3486,6 +3905,42 @@
           "updated_at",
           "valor_cents",
           "vencimento"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
+      "ValidacaoValorMinimoPrazoRest": {
+        "properties": {
+          "atingido": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "condicao_pagamento_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "faltam_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_base_pedido_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_minimo_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "atingido",
+          "faltam_cents",
+          "valor_base_pedido_cents",
+          "valor_minimo_cents"
         ],
         "type": "object",
         "x-macuxi-obrigatorio-mvp": false
