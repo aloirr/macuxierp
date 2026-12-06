@@ -97,21 +97,10 @@ export async function criarBancoEfemero(): Promise<BancoEfemero> {
   const nome = `macuxi_teste_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const raiz = new pg.Client({ ...ADMIN, database: 'postgres' });
   await raiz.connect();
-  let r: Awaited<ReturnType<typeof migrar>>;
-  try {
-    await raiz.query(`CREATE DATABASE ${nome}`);
-    // Serializa a migração de bancos efêmeros no mesmo cluster: migrações com CREATE/ALTER ROLE mexem no catálogo
-    // global pg_authid (pg_advisory_xact_lock dentro da migração é por banco e não impede "tuple concurrently updated").
-    await raiz.query("SELECT pg_advisory_lock(hashtext('macuxierp.pg_testes.migrar_cluster'))");
-    try {
-      const cli = join(dirname(createRequire(import.meta.url).resolve('@macuxierp/db/package.json')), 'src', 'cli', 'migrar.ts');
-      r = await migrar(cli, nome);
-    } finally {
-      await raiz.query("SELECT pg_advisory_unlock(hashtext('macuxierp.pg_testes.migrar_cluster'))").catch(() => undefined);
-    }
-  } finally {
-    await raiz.end().catch(() => undefined);
-  }
+  await raiz.query(`CREATE DATABASE ${nome}`).finally(() => raiz.end());
+
+  const cli = join(dirname(createRequire(import.meta.url).resolve('@macuxierp/db/package.json')), 'src', 'cli', 'migrar.ts');
+  const r = await migrar(cli, nome);
   if (r.status !== 0) throw new Error(`migração do banco de teste falhou: ${(r.stderr || r.stdout).trim()}`);
 
   const admin = new pg.Pool({ ...ADMIN, database: nome });
