@@ -1093,6 +1093,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/ia/provedores",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/notificacoes",
       "area": "plataforma"
     },
