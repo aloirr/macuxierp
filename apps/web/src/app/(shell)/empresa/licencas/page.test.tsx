@@ -5,6 +5,11 @@ import { SemPermissao } from '@/lib/api';
 let resposta: () => unknown = () => ({ itens: [] });
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'token' }) }) }));
+vi.mock('@/lib/acoes-cliente', () => ({
+  alterarModulosAcao: vi.fn(),
+  trocarPlanoAcao: vi.fn(),
+  alterarAssinaturaBkoAcao: vi.fn(),
+}));
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), getValidado: async () => resposta() }));
 // A Fiscal venceu: `eu.modulos` traz só as vigentes, então ela não está na lista.
 vi.mock('@/lib/sessao', async (orig) => ({
