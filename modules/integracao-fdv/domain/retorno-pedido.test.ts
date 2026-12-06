@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RetornoErp } from '../contracts';
-import { corpoCanonicoDoRetorno, ORDEM_HUB, PayloadPedidoLido, PRAZO_AGUARDAR_CHAVE_MS, retornoDoPedido, retornoRejeitadoErp, semStIpi, type EventoPedido } from './retorno-pedido';
+import { corpoCanonicoDoRetorno, ORDEM_HUB, PayloadPedidoLido, PRAZO_AGUARDAR_CHAVE_MS, retornoDoPedido, retornoOperacionalDoPedido, retornoRejeitadoErp, semStIpi, type EventoPedido } from './retorno-pedido';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ev = (nome: string, extra: Record<string, unknown> = {}): EventoPedido => ({
@@ -246,5 +246,80 @@ describe('T-0132 (63 A): ST e IPI no retorno faturado', () => {
     const c = semStIpi(fat([com(1, 360, 500)], 'faturado', { calc_st: { v_bc: 1200, v_valor: 360 }, calc_ipi: { v_bc: 1000, v_valor: 500 } }));
     expect(JSON.stringify(c)).not.toMatch(/v_icms_st_cents|v_ipi_cents/);
     expect(c.itens_faturados?.[0]).toEqual({ sequencia: 1, produto_external_id: 'P001', quantidade: 1, valor_cents: 1000 });
+  });
+});
+
+describe('T-0220: estágios operacionais, críticas estruturadas e itens cortados no retorno do pedido', () => {
+  const criticas = [
+    {
+      codigo: 'BLOQ_CREDITO',
+      severidade: 'erro' as const,
+      mensagem: 'Limite de crédito excedido',
+      registrado_em: '2026-11-21T18:00:00.000Z',
+    },
+  ];
+  const itensCortados = [
+    {
+      sequencia: 1,
+      produto_external_id: 'P001',
+      quantidade_pedida: 10,
+      quantidade_atendida: 6,
+      quantidade_cortada: 4,
+      motivo: 'Saldo insuficiente no estoque',
+    },
+  ];
+
+  it('T-0220: evento legado sem campos operacionais omite chaves novas e preserva hash idêntico', () => {
+    const legado = retornoDoPedido(ev('pedido.pedido.recebido@1'), null);
+    const comVazios = retornoDoPedido(ev('pedido.pedido.recebido@1', { posicao_operacional: null, criticas: [], itens_cortados: [] }), null);
+    if (legado.acao !== 'enviar' || comVazios.acao !== 'enviar') throw new Error('esperava enviar');
+    expect(legado.corpo).not.toHaveProperty('posicao_operacional');
+    expect(legado.corpo).not.toHaveProperty('criticas');
+    expect(legado.corpo).not.toHaveProperty('itens_cortados');
+    expect(corpoCanonicoDoRetorno(legado.corpo)).toBe(corpoCanonicoDoRetorno(comVazios.corpo));
+  });
+
+  it('T-0220: evento com posicao_operacional, criticas e itens_cortados repassa no RetornoErp e diferencia o hash', () => {
+    const legado = retornoDoPedido(ev('pedido.pedido.recebido@1'), null);
+    const rico = retornoDoPedido(
+      ev('pedido.pedido.recebido@1', { posicao_operacional: 'bloqueado_credito', criticas, itens_cortados: itensCortados }),
+      null,
+    );
+    if (legado.acao !== 'enviar' || rico.acao !== 'enviar') throw new Error('esperava enviar');
+    expect(RetornoErp.safeParse(rico.corpo).success).toBe(true);
+    expect(rico.corpo).toMatchObject({
+      status: 'integrado',
+      posicao_operacional: 'bloqueado_credito',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+    expect(corpoCanonicoDoRetorno(rico.corpo)).not.toBe(corpoCanonicoDoRetorno(legado.corpo));
+  });
+
+  it('T-0220: retornoOperacionalDoPedido constrói e valida payload v1 completo e omite listas vazias', () => {
+    const r = retornoOperacionalDoPedido({
+      pedido_uuid: U(2),
+      status: 'integrado',
+      numero_erp: '42',
+      posicao_operacional: 'em_separacao',
+      criticas,
+      itens_cortados: itensCortados,
+      ocorrido_em: '2026-11-21T18:00:00.000Z',
+    });
+    expect(RetornoErp.safeParse(r).success).toBe(true);
+    expect(r.posicao_operacional).toBe('em_separacao');
+    expect(r.criticas).toEqual(criticas);
+    expect(r.itens_cortados).toEqual(itensCortados);
+
+    const minimo = retornoOperacionalDoPedido({
+      pedido_uuid: U(2),
+      status: 'integrado',
+      criticas: [],
+      itens_cortados: [],
+      ocorrido_em: '2026-11-21T18:00:00.000Z',
+    });
+    expect(minimo).not.toHaveProperty('posicao_operacional');
+    expect(minimo).not.toHaveProperty('criticas');
+    expect(minimo).not.toHaveProperty('itens_cortados');
   });
 });

@@ -6,7 +6,13 @@
  */
 import { z } from 'zod';
 import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV } from '@macuxierp/platform-sdk';
-import { CatalogoNoHub, ExternalId, LIMITE_CODIGO_FORMA_PAGAMENTO, ProdutoHub as ProdutoHubSdk } from '@macuxierp/platform-sdk/hub-v1';
+import {
+  CatalogoNoHub,
+  ClienteHub as ClienteHubSdk,
+  ExternalId,
+  LIMITE_CODIGO_FORMA_PAGAMENTO,
+  ProdutoHub as ProdutoHubSdk,
+} from '@macuxierp/platform-sdk/hub-v1';
 
 /** As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (`ENTIDADES_ENVIO_FDV`, ADR 0013; T-0146 o `catalogo_no`), título e nota são da F4. */
 export const ENTIDADES_HUB = [...ENTIDADES_ENVIO_FDV, 'titulo', 'nota'] as const;
@@ -133,15 +139,24 @@ export const PrazoPagamentoHubV2 = z
   });
 export type PrazoPagamentoHubV2 = z.infer<typeof PrazoPagamentoHubV2>;
 
-/** Sem custo e sem preço de venda, por construção (M8). */
+/** Sem custo e sem preço de venda, por construção (M8). T-0218: nome até 200, marca até 80, desconto_maximo_pct e etiquetas opcionais. */
 export const ProdutoHub = Base.extend({
   sku: Texto(60),
-  nome: Texto(120),
+  nome: Texto(200),
   unidade: SiglaMedida,
   ean: z.string().optional(),
-  marca: Texto(60).optional(),
-  // T-0146 (catálogo publicado ao FDV, 40f5752): aditivos; ausente = não altera, `null` ou `[]` = limpa. Tetos de negócio: `limitarCatalogoDoProduto`.
-  ...ProdutoHubSdk.pick({ marca_codigo: true, categoria: true, catalogo_no_external_id: true, aplicacao: true, referencias: true, oferece_junto: true }).shape,
+  marca: Texto(80).optional(),
+  // T-0146 (catálogo publicado ao FDV, 40f5752) + T-0218: aditivos; ausente = não altera, `null` ou `[]` = limpa.
+  ...ProdutoHubSdk.pick({
+    marca_codigo: true,
+    categoria: true,
+    catalogo_no_external_id: true,
+    aplicacao: true,
+    referencias: true,
+    oferece_junto: true,
+    desconto_maximo_pct: true,
+    etiquetas: true,
+  }).shape,
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
 
@@ -185,10 +200,14 @@ export const EnderecoClienteHub = z.object({
   cep: z.string().optional(),
 });
 
-/** Minimização (M9): sem e-mail, contato, coordenadas nem observação. `vendedor_external_id` é a carteira (D7). */
+/**
+ * Contrato de cliente no Hub v1. Minimização (M9) segue ativa no `mapearCliente` do ERP;
+ * T-0218 amplia `razao_social`/`nome_fantasia` para 160 chars e adiciona os campos opcionais de paridade
+ * (incluindo `credito_disponivel_cents` e `credito_devolucao_cents` separados — NCC).
+ */
 export const ClienteHub = Base.extend({
-  razao_social: Texto(60),
-  nome_fantasia: Texto(60).optional(),
+  razao_social: Texto(160),
+  nome_fantasia: Texto(160).optional(),
   documento: z.string().optional(),
   inscricao_estadual: z.string().optional(),
   vendedor_external_id: ExternalId.optional(),
@@ -197,6 +216,17 @@ export const ClienteHub = Base.extend({
   limite_credito_cents: Centavos,
   /** RN-CAD-16: prazo médio máximo do cliente; ausente = sem limite. `formas_pagamento` deixou de sair (T-0085 lote 2). */
   prazo_medio_max_dias: PrazoMedioDiasHub.optional(),
+  ...ClienteHubSdk.pick({
+    telefone: true,
+    email: true,
+    contatos: true,
+    latitude: true,
+    longitude: true,
+    observacao: true,
+    tabela_preco_external_id: true,
+    credito_disponivel_cents: true,
+    credito_devolucao_cents: true,
+  }).shape,
 });
 export type ClienteHub = z.infer<typeof ClienteHub>;
 

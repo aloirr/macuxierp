@@ -147,3 +147,80 @@ describe('T-0085 lote 2: prazo no Hub', () => {
     expect(ClienteHub.strict().safeParse({ ...cli, formas_pagamento: ['BOLETO'] }).success).toBe(false);
   });
 });
+
+describe('T-0218 e T-0220: paridade aditiva ClienteHub, ProdutoHub e RetornoErp', () => {
+  it('T-0218: ClienteHub aceita razao_social até 160 chars, crédito disponível, NCC separado e contatos opcionais', () => {
+    const cli = {
+      external_id: 'CLI-160',
+      ativo: true,
+      razao_social: 'A'.repeat(160),
+      nome_fantasia: 'B'.repeat(160),
+      filial_external_id: 'FIL-1',
+      limite_credito_cents: 1_000_000,
+      credito_disponivel_cents: 650_000,
+      credito_devolucao_cents: 35_000,
+      tabela_preco_external_id: 'TAB-01',
+      telefone: '(92) 98888-0000',
+      email: 'financeiro@cliente.invalid',
+      latitude: -3.119,
+      longitude: -60.021,
+      observacao: 'Entrega pela manhã',
+      contatos: [{ nome: 'Maria', cargo: 'Compras', telefone: '(92) 98888-0000', email: 'maria@cliente.invalid' }],
+    };
+    expect(ClienteHub.strict().safeParse(cli).success).toBe(true);
+    expect(ClienteHub.safeParse({ ...cli, razao_social: 'A'.repeat(161) }).success).toBe(false);
+  });
+
+  it('T-0218: ProdutoHub aceita nome até 200 chars, marca até 80 chars, desconto_maximo_pct e etiquetas (sem custo/preço M8)', () => {
+    const prod = {
+      external_id: 'PRD-200',
+      ativo: true,
+      sku: 'SKU-200',
+      nome: 'P'.repeat(200),
+      unidade: 'UN',
+      marca: 'M'.repeat(80),
+      desconto_maximo_pct: 12.5,
+      etiquetas: ['promocao', 'linha-pesada'],
+    };
+    expect(c.ProdutoHub.strict().safeParse(prod).success).toBe(true);
+    expect(c.ProdutoHub.safeParse({ ...prod, nome: 'P'.repeat(201) }).success).toBe(false);
+    expect(c.ProdutoHub.safeParse({ ...prod, marca: 'M'.repeat(81) }).success).toBe(false);
+    expect(c.ProdutoHub.strict().safeParse({ ...prod, custo_cents: 100 }).success).toBe(false);
+  });
+
+  it('T-0220: RetornoErp aceita posicao_operacional, criticas e itens_cortados mantendo retrocompatibilidade sem eles', () => {
+    const base = {
+      versao_contrato: 'v1' as const,
+      pedido_uuid: '11111111-1111-4111-8111-111111111111',
+      status: 'integrado' as const,
+      numero_erp: '42',
+      ocorrido_em: '2026-12-01T14:00:00.000Z',
+    };
+    expect(c.RetornoErp.safeParse(base).success).toBe(true);
+    expect(
+      c.RetornoErp.safeParse({
+        ...base,
+        posicao_operacional: 'bloqueado_credito',
+        criticas: [
+          {
+            codigo: 'LIMITE_CREDITO',
+            severidade: 'erro',
+            mensagem: 'Limite insuficiente',
+            registrado_em: '2026-12-01T14:00:00.000Z',
+          },
+        ],
+        itens_cortados: [
+          {
+            sequencia: 1,
+            produto_external_id: 'P001',
+            quantidade_pedida: 10,
+            quantidade_atendida: 7,
+            quantidade_cortada: 3,
+            motivo: 'Sem saldo em estoque',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(c.RetornoErp.safeParse({ ...base, posicao_operacional: 'invalido' }).success).toBe(false);
+  });
+});
