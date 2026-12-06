@@ -65,11 +65,13 @@ export function enderecoParaEmissao(e: EnderecoNota): EnderEmissao {
  */
 export function destParaEmissao(d: DestinatarioNota): Dest {
   const doc = normalizarDocumento(d.documento);
+  const isuf = d.inscricao_suframa?.replace(/\D/g, '');
   return {
     ...(doc.length === 14 ? { CNPJ: doc } : { CPF: doc }),
     xNome: textoNfe(d.nome),
     enderDest: enderecoParaEmissao(d.endereco),
     indIEDest: d.ind_ie_dest,
     ...(d.ind_ie_dest === 1 && d.ie ? { IE: d.ie.replace(/\D/g, '') } : {}),
+    ...(isuf && /^\d{8,9}$/.test(isuf) ? { ISUF: isuf } : {}),
   };
 }

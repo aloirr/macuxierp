@@ -105,4 +105,84 @@ describe('item da nota no formato da NotaParaEmissao', () => {
     });
     expect(r.ok && r.item.imposto.IBSCBS).toEqual({ CST: '000', cClassTrib: '000001', gIBSCBS: { vBC: 1000, pIBSUF: '0.1000', vIBSUF: 1, pIBSMun: '0.0000', vIBSMun: 0, pCBS: '0.9000', vCBS: 9 } });
   });
+  it('T-0227 / RN-FIS-07: ICMS40 com desoneração SUFRAMA leva vICMSDeson, motDesICMS=7 e indDeduzDeson=1 ao emissor', () => {
+    const r = item({
+      icms: { orig: '0', cst: '40', v_icms_deson: 700, mot_des_icms: '7', ind_deduz_deson: 1 },
+      pis: { cst: '06' },
+      cofins: { cst: '06' },
+    });
+    expect(r.ok && r.item.imposto.ICMS).toEqual({ CST: '40', orig: 0, vICMSDeson: 700, motDesICMS: '7', indDeduzDeson: 1 });
+    expect(r.ok && r.item.imposto.PIS).toEqual({ CST: '06' });
+    expect(r.ok && r.item.imposto.COFINS).toEqual({ CST: '06' });
+  });
+  it('T-0228 / RN-FIS-08: mapeia diferimento (gDif + gRed), crédito presumido ZFM (gCredPresOper) e monofásica (gIBSCBSMono) para o nfe-emissor', () => {
+    const rDif = item({
+      ibs_cbs: {
+        cst: '515',
+        c_class_trib: '515001',
+        v_bc: 100_000,
+        g_ibs_uf: { p_ibs_uf: 90_000, g_dif: { p_dif_bp: 5000, p_dif: 500_000, v_dif_centavos: 1_800, v_dev_trib_centavos: 1_800 }, g_red: { p_red_aliq: 600_000, p_aliq_efet: 36_000 }, v_ibs_uf: 1_800 },
+        g_ibs_mun: { p_ibs_mun: 60_000, g_dif: { p_dif_bp: 5000, p_dif: 500_000, v_dif_centavos: 1_200, v_dev_trib_centavos: 1_200 }, g_red: { p_red_aliq: 600_000, p_aliq_efet: 24_000 }, v_ibs_mun: 1_200 },
+        v_ibs: 3_000,
+        g_cbs: { p_cbs: 88_000, g_dif: { p_dif_bp: 2500, p_dif: 250_000, v_dif_centavos: 880, v_dev_trib_centavos: 2_640 }, g_red: { p_red_aliq: 600_000, p_aliq_efet: 35_200 }, v_cbs: 2_640 },
+      },
+    });
+    expect(rDif.ok && rDif.item.imposto.IBSCBS).toMatchObject({
+      CST: '515',
+      cClassTrib: '515001',
+      gIBSCBS: {
+        vBC: 100_000,
+        gDifUF: { pDif: '50.0000', vDif: 1_800 },
+        gRedUF: { pRedAliq: '60.0000', pAliqEfet: '3.6000' },
+        vIBSUF: 1_800,
+        gDifCBS: { pDif: '25.0000', vDif: 880 },
+        vCBS: 2_640,
+      },
+    });
+
+    const rZfm = item({
+      ibs_cbs: {
+        cst: '410',
+        c_class_trib: '410001',
+        g_cred_pres_oper: {
+          v_bc_cred_pres: 100_000,
+          c_cred_pres: '01',
+          g_ibs_cred_pres: { p_cred_pres_bp: 750, p_cred_pres: 75_000, v_cred_pres: 7_500 },
+          g_cbs_cred_pres: { p_cred_pres_bp: 1000, p_cred_pres: 100_000, v_cred_pres_cond_sus: 10_000 },
+        },
+      },
+    });
+    expect(rZfm.ok && rZfm.item.imposto.IBSCBS).toEqual({
+      CST: '410',
+      cClassTrib: '410001',
+      gCredPresOper: {
+        vBCCredPres: 100_000,
+        cCredPres: '01',
+        gIBSCredPres: { pCredPres: '7.5000', vCredPres: 7_500 },
+        gCBSCredPres: { pCredPres: '10.0000', vCredPresCondSus: 10_000 },
+      },
+    });
+
+    const rMono = item({
+      ibs_cbs: {
+        cst: '620',
+        c_class_trib: '620001',
+        g_ibs_cbs_mono: {
+          q_bc_mono_escala4: 100_000,
+          ad_rem_ibs_escala4: 12_500,
+          v_ibs_mono: 1_250,
+          ad_rem_cbs_escala4: 7_500,
+          v_cbs_mono: 750,
+        },
+      },
+    });
+    expect(rMono.ok && rMono.item.imposto.IBSCBS).toEqual({
+      CST: '620',
+      cClassTrib: '620001',
+      gIBSCBSMono: {
+        gIBSMonoAdRem: { qBCMono: '10.0000', adRemIBS: '1.2500', vIBSMono: 1_250 },
+        gCBSMonoAdRem: { qBCMono: '10.0000', adRemCBS: '0.7500', vCBSMono: 750 },
+      },
+    });
+  });
 });
