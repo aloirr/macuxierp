@@ -50,6 +50,7 @@ export function mensagemLicencasEsgotadas(item: ItemLicenca): string {
 export const AdicionalCatalogoSchema = z.object({
   codigo: z.string().min(1).max(40),
   preco_unitario_centavos: z.number().int().min(0),
+  unit_plano_centavos: z.number().int().min(0).optional(),
   incluidos: z.number().int().min(0).default(0),
 });
 export type AdicionalCatalogo = z.infer<typeof AdicionalCatalogoSchema>;
@@ -158,6 +159,7 @@ export const CAMINHOS_PLANOS_PLATAFORMA = Object.freeze({
 } as const);
 
 export const CAMINHO_CORE_ASSINATURA = '/assinatura';
+export const CAMINHO_CORE_PLANOS = '/planos';
 
 /** Bandeira `MACUXIERP_PLANOS` (ADR 0022 §7): desligada por padrão; liga só com `'1'`. */
 export function planosLigados(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
@@ -327,3 +329,137 @@ export function assinaturaPermiteIntegracaoFdv(
 ): boolean {
   return modulosDaAssinatura(plano, adicionais).includes('integracao-fdv');
 }
+
+/** Percentual do preço unitário adicional sobre o unitário do pacote (+15%, RN-PLA-06). */
+export const PERCENTUAL_ADICIONAL_PACOTE = 115;
+
+/** Códigos de adicionais que pertencem ao pacote do plano (usuários e filiais emissoras). */
+export const CODIGOS_ADICIONAL_PACOTE = Object.freeze(['usuario_extra', 'filial_extra'] as const);
+
+/**
+ * RN-PLA-06: calcula o preço unitário adicional (+15%) em centavos inteiros com arredondamento HALF_UP
+ * (`(unitPlanoCentavos * 115 + 50) / 100` em aritmética inteira BigInt, zero float).
+ */
+export function calcularUnitarioAdicionalCentavos(unitPlanoCentavos: number): number {
+  const base = Math.max(0, Math.trunc(unitPlanoCentavos));
+  return Number((BigInt(base) * BigInt(PERCENTUAL_ADICIONAL_PACOTE) + 50n) / 100n);
+}
+
+export interface ComposicaoUnitariaPlano {
+  usuarioCentavos: number;
+  filialCentavos: number;
+}
+
+/**
+ * RN-PLA-01 / RN-PLA-06: obtém o preço unitário no pacote para Usuários BKO e Filiais emissoras (centavos inteiros).
+ * Prioriza `unit_plano_centavos` vindo do catálogo no banco (`plataforma.plano.adicionais`); quando ausente (versões
+ * legadas), deriva proporcionalmente em centavos inteiros na razão 6:11 (usuário:filial).
+ */
+export function comporUnitariosNoPlano(
+  plano: Pick<
+    Plano,
+    'modalidade' | 'preco_mensal_centavos' | 'limite_usuarios' | 'limite_filiais_emissoras' | 'adicionais'
+  >,
+): ComposicaoUnitariaPlano {
+  if (plano.modalidade !== 'por_usuario' || plano.preco_mensal_centavos <= 0) {
+    return { usuarioCentavos: 0, filialCentavos: 0 };
+  }
+  const adicUsuario = plano.adicionais.find((a) => a.codigo === 'usuario_extra');
+  const adicFilial = plano.adicionais.find((a) => a.codigo === 'filial_extra');
+  if (adicUsuario?.unit_plano_centavos !== undefined && adicFilial?.unit_plano_centavos !== undefined) {
+    return {
+      usuarioCentavos: Math.max(0, Math.trunc(adicUsuario.unit_plano_centavos)),
+      filialCentavos: Math.max(0, Math.trunc(adicFilial.unit_plano_centavos)),
+    };
+  }
+  const u = plano.limite_usuarios ?? 0;
+  const f = plano.limite_filiais_emissoras ?? 0;
+  const preco = Math.max(0, Math.trunc(plano.preco_mensal_centavos));
+  if (u > 0 && f > 0) {
+    const denom = BigInt(6 * u + 11 * f);
+    const usuarioCentavos = Number((BigInt(preco) * 6n + denom / 2n) / denom);
+    const restante = Math.max(0, preco - u * usuarioCentavos);
+    const filialCentavos = Math.floor(restante / f);
+    return { usuarioCentavos, filialCentavos };
+  }
+  if (u > 0) return { usuarioCentavos: Math.floor(preco / u), filialCentavos: 0 };
+  if (f > 0) return { usuarioCentavos: 0, filialCentavos: Math.floor(preco / f) };
+  return { usuarioCentavos: 0, filialCentavos: 0 };
+}
+
+export interface ResumoFinanceiroLicencas {
+  planoBaseCentavos: number;
+  adicionaisPacoteCentavos: number;
+  qtdAdicionaisPacote: number;
+  modulosAvulsosCentavos: number;
+  qtdModulosAvulsos: number;
+  totalMensalCentavos: number;
+  totalAnualCentavos: number;
+}
+
+/**
+ * RN-PLA-06: decompõe o valor mensal e anual da assinatura em 4 blocos exatos em centavos inteiros:
+ * Plano atual + Licenças adicionais do pacote (+15%) + Módulos avulsos = Total mensal.
+ */
+export function calcularResumoFinanceiroLicencas(
+  plano: Pick<
+    Plano,
+    | 'modalidade'
+    | 'cobranca'
+    | 'preco_mensal_centavos'
+    | 'preco_por_vendedor_centavos'
+    | 'minimo_mensal_centavos'
+    | 'adicionais'
+    | 'meses_gratis_anual'
+  >,
+  adicionais: AdicionaisContratados = {},
+  vendedoresFdv = 0,
+): ResumoFinanceiroLicencas {
+  if (plano.modalidade === 'interno' || !plano.cobranca) {
+    return {
+      planoBaseCentavos: 0,
+      adicionaisPacoteCentavos: 0,
+      qtdAdicionaisPacote: 0,
+      modulosAvulsosCentavos: 0,
+      qtdModulosAvulsos: 0,
+      totalMensalCentavos: 0,
+      totalAnualCentavos: 0,
+    };
+  }
+  const planoBaseCentavos =
+    plano.modalidade === 'combo_fdv'
+      ? Math.max(plano.minimo_mensal_centavos, Math.max(0, Math.trunc(vendedoresFdv)) * plano.preco_por_vendedor_centavos)
+      : plano.preco_mensal_centavos;
+
+  let adicionaisPacoteCentavos = 0;
+  let qtdAdicionaisPacote = 0;
+  let modulosAvulsosCentavos = 0;
+  let qtdModulosAvulsos = 0;
+
+  for (const item of plano.adicionais) {
+    const qtd = Math.max(0, Math.trunc(adicionais[item.codigo] ?? 0));
+    if (qtd === 0) continue;
+    const subtotal = qtd * item.preco_unitario_centavos;
+    if ((CODIGOS_ADICIONAL_PACOTE as readonly string[]).includes(item.codigo)) {
+      adicionaisPacoteCentavos += subtotal;
+      qtdAdicionaisPacote += qtd;
+    } else {
+      modulosAvulsosCentavos += subtotal;
+      qtdModulosAvulsos += qtd;
+    }
+  }
+
+  const totalMensalCentavos = planoBaseCentavos + adicionaisPacoteCentavos + modulosAvulsosCentavos;
+  const totalAnualCentavos = totalMensalCentavos === 0 ? 0 : (12 - plano.meses_gratis_anual) * totalMensalCentavos;
+
+  return {
+    planoBaseCentavos,
+    adicionaisPacoteCentavos,
+    qtdAdicionaisPacote,
+    modulosAvulsosCentavos,
+    qtdModulosAvulsos,
+    totalMensalCentavos,
+    totalAnualCentavos,
+  };
+}
+

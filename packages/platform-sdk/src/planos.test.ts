@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   assinaturaPermiteIntegracaoFdv,
+  calcularResumoFinanceiroLicencas,
+  calcularUnitarioAdicionalCentavos,
   CODIGOS_ERRO_PLANOS,
+  comporUnitariosNoPlano,
   conferirNovoUsuario,
   conferirTrocaDePlano,
   fimDoTeste,
@@ -172,4 +175,93 @@ describe('platform-sdk/planos (T-0054, ADR 0022)', () => {
     expect(planosLigados({ MACUXIERP_PLANOS: 'true' })).toBe(false);
     expect(planosLigados({ MACUXIERP_PLANOS: '1' })).toBe(true);
   });
+
+  it('RN-PLA-06: calcularUnitarioAdicionalCentavos aplica +15% HALF_UP em centavos inteiros sem float', () => {
+    // Essencial (6000 / 11000)
+    expect(calcularUnitarioAdicionalCentavos(6000)).toBe(6900);
+    expect(calcularUnitarioAdicionalCentavos(11000)).toBe(12650);
+    // Profissional (5000 / 9500)
+    expect(calcularUnitarioAdicionalCentavos(5000)).toBe(5750);
+    expect(calcularUnitarioAdicionalCentavos(9500)).toBe(10925);
+    // Empresarial (3400 / 6200)
+    expect(calcularUnitarioAdicionalCentavos(3400)).toBe(3910);
+    expect(calcularUnitarioAdicionalCentavos(6200)).toBe(7130);
+    // Caso de arredondamento HALF_UP exato (.50 sobe para cima): 10 * 115 = 1150 -> 11.50 -> 12
+    expect(calcularUnitarioAdicionalCentavos(10)).toBe(12);
+    // 333 * 115 = 38295 -> 382.95 -> 383
+    expect(calcularUnitarioAdicionalCentavos(333)).toBe(383);
+    expect(calcularUnitarioAdicionalCentavos(0)).toBe(0);
+    expect(calcularUnitarioAdicionalCentavos(-500)).toBe(0);
+  });
+
+  it('RN-PLA-01 / RN-PLA-06: comporUnitariosNoPlano usa unit_plano_centavos do catálogo e deriva soma exata no fallback', () => {
+    const essencialV2: Plano = {
+      ...PLANO_A,
+      codigo: 'essencial',
+      versao: 2,
+      preco_mensal_centavos: 29000,
+      limite_usuarios: 3,
+      limite_filiais_emissoras: 1,
+      adicionais: [
+        { codigo: 'usuario_extra', preco_unitario_centavos: 6900, unit_plano_centavos: 6000, incluidos: 0 },
+        { codigo: 'filial_extra', preco_unitario_centavos: 12650, unit_plano_centavos: 11000, incluidos: 0 },
+        { codigo: 'integracao_fdv', preco_unitario_centavos: 14900, incluidos: 0 },
+      ],
+    };
+    expect(comporUnitariosNoPlano(essencialV2)).toEqual({ usuarioCentavos: 6000, filialCentavos: 11000 });
+    expect(3 * 6000 + 1 * 11000).toBe(29000);
+
+    // Fallback sem unit_plano_centavos (ex.: assinatura v1)
+    const essencialV1: Plano = {
+      ...essencialV2,
+      versao: 1,
+      adicionais: [
+        { codigo: 'usuario_extra', preco_unitario_centavos: 3900, incluidos: 0 },
+        { codigo: 'filial_extra', preco_unitario_centavos: 9900, incluidos: 0 },
+      ],
+    };
+    const compV1 = comporUnitariosNoPlano(essencialV1);
+    expect(compV1).toEqual({ usuarioCentavos: 6000, filialCentavos: 11000 });
+    expect(comporUnitariosNoPlano(PLANO_INTERNO)).toEqual({ usuarioCentavos: 0, filialCentavos: 0 });
+  });
+
+  it('RN-PLA-06: calcularResumoFinanceiroLicencas decompõe Plano + Adicionais (+15%) + Avulsos = Total (bate com valorMensal)', () => {
+    const essencialV2: Plano = {
+      ...PLANO_A,
+      codigo: 'essencial',
+      versao: 2,
+      preco_mensal_centavos: 29000,
+      limite_usuarios: 3,
+      limite_filiais_emissoras: 1,
+      adicionais: [
+        { codigo: 'usuario_extra', preco_unitario_centavos: 6900, unit_plano_centavos: 6000, incluidos: 0 },
+        { codigo: 'filial_extra', preco_unitario_centavos: 12650, unit_plano_centavos: 11000, incluidos: 0 },
+        { codigo: 'integracao_fdv', preco_unitario_centavos: 14900, incluidos: 0 },
+      ],
+    };
+    const adicionais = { usuario_extra: 3, filial_extra: 1, integracao_fdv: 1 };
+    const resumo = calcularResumoFinanceiroLicencas(essencialV2, adicionais);
+    expect(resumo).toEqual({
+      planoBaseCentavos: 29000,
+      adicionaisPacoteCentavos: 33350, // 3*6900 (20700) + 1*12650
+      qtdAdicionaisPacote: 4,
+      modulosAvulsosCentavos: 14900,
+      qtdModulosAvulsos: 1,
+      totalMensalCentavos: 77250,
+      totalAnualCentavos: 772500,
+    });
+    expect(resumo.totalMensalCentavos).toBe(valorMensal(essencialV2, adicionais));
+    expect(resumo.totalAnualCentavos).toBe(valorAnual(essencialV2, adicionais));
+
+    expect(calcularResumoFinanceiroLicencas(PLANO_INTERNO, {})).toEqual({
+      planoBaseCentavos: 0,
+      adicionaisPacoteCentavos: 0,
+      qtdAdicionaisPacote: 0,
+      modulosAvulsosCentavos: 0,
+      qtdModulosAvulsos: 0,
+      totalMensalCentavos: 0,
+      totalAnualCentavos: 0,
+    });
+  });
 });
+
