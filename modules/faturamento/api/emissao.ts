@@ -289,7 +289,8 @@ export function criarServicoEmissao(deps: DepsEmissao) {
 
     const cliente = await deps.cadastros.cliente(tx, pedido.cliente_id);
     // Endereço do cadastro; sem ele, o endereço principal do retrato (reserva), com o `municipio_nome` do próprio retrato.
-    const dest = destinatarioDoRetrato(pedido.pedido.cliente_retrato, cliente?.endereco ?? null);
+    // T-0081: leva também o e-mail do cliente para `<dest><email>` na NF-e quando informado e válido.
+    const dest = destinatarioDoRetrato(pedido.pedido.cliente_retrato, cliente?.endereco ?? null, cliente?.email ?? null);
     if (!dest.ok) return dest;
 
     let prazos: number[] | null = null;

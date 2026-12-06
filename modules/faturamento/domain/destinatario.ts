@@ -29,16 +29,34 @@ function enderecoDoRetrato(retrato: ClienteRetrato): EnderecoNota | Violacao[] {
   };
 }
 
+const EMAIL_NFE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Normaliza o e-mail para `<dest><email>` (T-0081, Manual da NF-e: até 60 caracteres, formato válido). */
+function normalizarEmailNfe(email?: string | null): string | undefined {
+  const limpo = email?.trim();
+  if (!limpo || limpo.length > 60 || !EMAIL_NFE_RE.test(limpo)) return undefined;
+  return limpo;
+}
+
 /** `endereco` do cadastro tem preferência; sem ele, o endereço principal do retrato. */
 export function destinatarioDoRetrato(
   retrato: ClienteRetrato,
   endereco: EnderecoNota | null,
+  email?: string | null,
 ): { ok: true; destinatario: DestinatarioNota } | { ok: false; violacoes: Violacao[] } {
   const end = endereco ?? enderecoDoRetrato(retrato);
   if (Array.isArray(end)) return { ok: false, violacoes: end };
+  const emailValido = normalizarEmailNfe(email);
   return {
     ok: true,
-    destinatario: { documento: retrato.documento, nome: retrato.razao_social, ind_ie_dest: Number(retrato.ind_ie_dest) as IndIeDest, ie: retrato.ie, endereco: end },
+    destinatario: {
+      documento: retrato.documento,
+      nome: retrato.razao_social,
+      ind_ie_dest: Number(retrato.ind_ie_dest) as IndIeDest,
+      ie: retrato.ie,
+      ...(emailValido ? { email: emailValido } : {}),
+      endereco: end,
+    },
   };
 }
 
@@ -60,12 +78,13 @@ export function enderecoParaEmissao(e: EnderecoNota): EnderEmissao {
 }
 
 /**
- * `dest` da `NotaParaEmissao` (CNPJ ou CPF, `enderDest`, `indIEDest`; IE só do contribuinte). Em homologação o emissor troca o xNome pelo
+ * `dest` da `NotaParaEmissao` (CNPJ ou CPF, `enderDest`, `indIEDest`; IE só do contribuinte; `email` opcional). Em homologação o emissor troca o xNome pelo
  * texto do Manual (RN-FAT-04): aqui vai o nome real.
  */
 export function destParaEmissao(d: DestinatarioNota): Dest {
   const doc = normalizarDocumento(d.documento);
   const isuf = d.inscricao_suframa?.replace(/\D/g, '');
+  const email = normalizarEmailNfe(d.email);
   return {
     ...(doc.length === 14 ? { CNPJ: doc } : { CPF: doc }),
     xNome: textoNfe(d.nome),
@@ -73,5 +92,6 @@ export function destParaEmissao(d: DestinatarioNota): Dest {
     indIEDest: d.ind_ie_dest,
     ...(d.ind_ie_dest === 1 && d.ie ? { IE: d.ie.replace(/\D/g, '') } : {}),
     ...(isuf && /^\d{8,9}$/.test(isuf) ? { ISUF: isuf } : {}),
+    ...(email ? { email } : {}),
   };
 }
