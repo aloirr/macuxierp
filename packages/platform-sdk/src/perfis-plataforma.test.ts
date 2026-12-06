@@ -117,7 +117,7 @@ describe('RN-CORE-55: matriz de permissões (T-0165)', () => {
     for (const acao of ACOES_PLATAFORMA) {
       const par = ASSUNTO_DA_ACAO_PLATAFORMA[acao];
       if (par === null) {
-        expect(acao.startsWith('plataforma.perfil.') || acao.startsWith('plataforma.banco.')).toBe(true);
+        expect(acao.startsWith('plataforma.perfil.') || acao.startsWith('plataforma.banco.') || acao.startsWith('plataforma.email.')).toBe(true);
         continue;
       }
       expect(ASSUNTOS_PLATAFORMA).toContain(par.assunto);

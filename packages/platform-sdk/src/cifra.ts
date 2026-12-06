@@ -40,9 +40,21 @@ export function chaveIntegracaoDoAmbiente(env: Readonly<Record<string, string | 
   return bruto?.trim() ? lerChaveMestra(VAR_CHAVE_INTEGRACAO, bruto) : null;
 }
 
+/** Variável da chave mestra do cofre do Macuxi Mail (ADR 0029): 32 bytes (hex ou base64). */
+export const VAR_CHAVE_MAIL = 'MACUXIERP_CHAVE_MAIL';
+
+/**
+ * `MACUXIERP_CHAVE_MAIL` do ambiente (ADR 0029): ausente ou em branco = `null` (API sobe; rotas de credenciais Resend
+ * respondem 503); presente e inválida = `ErroCifra` citando apenas o nome da variável.
+ */
+export function chaveMailDoAmbiente(env: Readonly<Record<string, string | undefined>>): Buffer | null {
+  const bruto = env[VAR_CHAVE_MAIL];
+  return bruto?.trim() ? lerChaveMestra(VAR_CHAVE_MAIL, bruto) : null;
+}
+
 /**
  * Finalidades da subchave (ADR 0024 §2, decisão K2 a de 30/11/2026): todo cifrado novo feito com a
- * `MACUXIERP_CHAVE_INTEGRACAO` usa a subchave da própria finalidade, nunca a chave mestra crua, para que o cifrado de uma
+ * `MACUXIERP_CHAVE_INTEGRACAO` ou `MACUXIERP_CHAVE_MAIL` usa a subchave da própria finalidade, nunca a chave mestra crua, para que o cifrado de uma
  * finalidade não abra em outra. Lista fechada: finalidade nova = linha aqui + ADR. O texto entra no `info` do HKDF e nunca
  * muda depois de haver dado cifrado com ele (mudar = `@v2` e recifrar). A credencial do FDV (0007,
  * `integracao_fdv.credencial.chave_cifrada`) é anterior à regra e segue na chave mestra crua (versão 1), como o worker a abre.
@@ -55,11 +67,20 @@ export const FINALIDADE_AUDITORIA_EMAIL = 'auditoria-email';
 export const FINALIDADE_COPIA_API_REST = 'api.credencial.copia@v1';
 /** Finalidade do cifrado do segredo de assinatura de webhooks da API REST Central (T-0168, ADR 0027 §7.2, RN-INF-23). */
 export const FINALIDADE_SEGREDO_WEBHOOK = 'webhook.segredo@v1';
+/** Finalidade do cifrado da API Key do Resend no Macuxi Mail (ADR 0029). */
+export const FINALIDADE_MAIL_RESEND_API_KEY = 'mail.resend.api_key@v1';
+/** Finalidade do cifrado do Webhook Signing Secret (Svix) do Resend no Macuxi Mail (ADR 0029). */
+export const FINALIDADE_MAIL_RESEND_WEBHOOK = 'mail.resend.webhook_secret@v1';
+/** Finalidade do cifrado do segredo TOTP 2FA de conta de funcionário no Macuxi Mail (ADR 0029). */
+export const FINALIDADE_MAIL_CONTA_TOTP = 'mail.conta.totp@v1';
 export const FINALIDADES_SUBCHAVE = Object.freeze([
   FINALIDADE_COPIA_ENTRADA,
   FINALIDADE_AUDITORIA_EMAIL,
   FINALIDADE_COPIA_API_REST,
   FINALIDADE_SEGREDO_WEBHOOK,
+  FINALIDADE_MAIL_RESEND_API_KEY,
+  FINALIDADE_MAIL_RESEND_WEBHOOK,
+  FINALIDADE_MAIL_CONTA_TOTP,
 ] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 

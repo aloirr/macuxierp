@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+# Imagem isolada do Macuxi Mail (`https://mail.macuxifdv.com.br`, ADR 0029): ghcr.io/aloirr/macuxierp-mail.
+# Contexto = RAIZ do monorepo:
+#   docker build -f Dockerfile.mail -t macuxierp-mail .
+
+FROM node:24-bookworm-slim AS base
+ENV CI=1 \
+    PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    TURBO_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@12.11.2 --activate
+WORKDIR /app
+
+FROM base AS manifestos
+COPY . .
+RUN find . ! -type d ! \( -name package.json -o -name pnpm-lock.yaml -o -name pnpm-workspace.yaml -o -name .npmrc \
+        -o -name .pnpmfile.cjs -o -path './patches/*' \) -delete && \
+    find . -mindepth 1 -depth -type d -empty -delete
+
+FROM base AS build
+COPY --from=manifestos /app/ ./
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm config set store-dir /pnpm/store && \
+    pnpm install --frozen-lockfile --filter "mail..."
+COPY . .
+ARG ESBUILD_VERSAO=0.28.2
+RUN set -eu; \
+    ESBUILD="node_modules/.pnpm/esbuild@${ESBUILD_VERSAO}/node_modules/esbuild/bin/esbuild"; \
+    test -x "$ESBUILD" || { echo "esbuild ${ESBUILD_VERSAO} não está no node_modules" >&2; exit 1; }; \
+    "$ESBUILD" apps/mail/src/main.ts --bundle --platform=node --target=node24 --format=esm \
+      --external:pg-native --log-level=warning \
+      --banner:js="import{createRequire as __cr}from'node:module';import{fileURLToPath as __fu}from'node:url';import{dirname as __dn}from'node:path';const require=__cr(import.meta.url);const __filename=__fu(import.meta.url);const __dirname=__dn(__filename);" \
+      --outfile="dist/mail.mjs"
+
+FROM node:24-bookworm-slim AS final
+LABEL org.opencontainers.image.source=https://github.com/aloirr/macuxierp
+ENV NODE_ENV=production \
+    TZ=UTC \
+    MACUXIERP_MAIL_PUBLIC_DIR=/app/public
+WORKDIR /app
+COPY --from=build /app/dist/mail.mjs ./dist/mail.mjs
+COPY apps/mail/public ./public
+USER node
+EXPOSE 8200
+CMD ["node", "dist/mail.mjs"]
