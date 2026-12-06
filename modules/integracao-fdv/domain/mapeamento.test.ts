@@ -439,3 +439,45 @@ describe('T-0158 RN-VEN-45: percentual_ajuste do prazo', () => {
     expect('percentual_ajuste' in p()).toBe(false);
   });
 });
+
+describe('T-0223 e T-0225: previsão de chegada no estoque e regras CIF da filial preservam hash legado', () => {
+  it('T-0225: mapearFilial propaga regras CIF só quando configuradas e mantém o mesmo hash quando zero/ausentes', () => {
+    const legada = mapearFilial(filial(), EM).registro;
+    const comZero = mapearFilial(filial({ minimo_cif_cents: 0, minimo_faturamento_cents: 0, modalidade_frete_padrao: null }), EM).registro;
+    expect(comZero.hash).toBe(legada.hash);
+    expect('minimo_cif_cents' in comZero.payload).toBe(false);
+
+    const comCif = mapearFilial(
+      filial({ minimo_cif_cents: 300_000, minimo_faturamento_cents: 80_000, modalidade_frete_padrao: 'cif' }),
+      EM,
+    ).registro;
+    expect(comCif.payload).toMatchObject({
+      minimo_cif_cents: 300_000,
+      minimo_faturamento_cents: 80_000,
+      modalidade_frete_padrao: 'cif',
+    });
+    expect(validarRegistro(comCif, () => true)).toBeNull();
+  });
+
+  it('T-0223: mapearEstoque propaga previsão de chegada e OC quando presentes e mantém hash legado sem eles', () => {
+    const base = { filial_id: U(1), produto_id: U(2), quantidade: 0 };
+    const legado = mapearEstoque(U(30), base, EM, { depositoNome: 'CD Manaus' });
+    const comNulos = mapearEstoque(U(30), { ...base, previsao_chegada_em: null, oc_numero: null, oc_quantidade_escala4: null }, EM, { depositoNome: 'CD Manaus' });
+    expect(comNulos.hash).toBe(legado.hash);
+    expect('previsao_chegada_em' in comNulos.payload).toBe(false);
+
+    const comPrevisao = mapearEstoque(
+      U(30),
+      { ...base, previsao_chegada_em: '2026-12-22', oc_numero: 'OC-4410', oc_quantidade_escala4: 250_000 },
+      EM,
+      { depositoNome: 'CD Manaus' },
+    );
+    expect(comPrevisao.payload).toMatchObject({
+      saldo: 0,
+      previsao_chegada_em: '2026-12-22',
+      oc_numero: 'OC-4410',
+      oc_quantidade: 25,
+    });
+    expect(validarRegistro(comPrevisao, () => true)).toBeNull();
+  });
+});
