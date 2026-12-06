@@ -23,6 +23,7 @@ export * from './hub';
 export * from './agenda';
 export * from './cifra';
 export * from './certificado-icp';
+export * from './certificado-cadeia-icp';
 export * from './certificado-origem';
 export * from './paginas';
 export * from './ler-ate-teto';

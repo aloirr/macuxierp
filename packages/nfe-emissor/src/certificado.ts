@@ -7,7 +7,13 @@
  */
 import { X509Certificate } from 'node:crypto';
 import { inspect } from 'node:util';
-import { ErroCertificado, cnpjDoTitularIcp, impressaoDigitalSha256 } from '@macuxierp/platform-sdk';
+import {
+  ErroCertificado,
+  cnpjDoTitularIcp,
+  impressaoDigitalSha256,
+  validarCadeiaIcpBrasil,
+  type AmbienteCertificado,
+} from '@macuxierp/platform-sdk';
 import forge from 'node-forge';
 
 /** Tipos de "bag" do PKCS#12 (RFC 7292). */
@@ -17,6 +23,8 @@ const BAG = Object.freeze({ chave: '1.2.840.113549.1.12.10.1.1', chaveCifrada: '
  * `A1_CHAVE_NAO_RSA`: o PKCS#12 traz chave privada de outro algoritmo (EC, por exemplo); a NF-e só assina com RSA.
  * `A1_SEM_CNPJ`: o titular foi recusado por `cnpjDoTitularIcp` (SDK). O `ErroCertificado` original vai no `cause`, com
  * o código fino (`cnpj_ausente`, `dv_invalido`, `cnpj_divergente`); na SEFAZ, o mesmo caso é o 292.
+ * Códigos `A1_AUTOASSINADO_PRODUCAO`, `A1_CADEIA_ICP_AUSENTE`, `A1_CADEIA_ICP_INVALIDA` e `A1_KEY_USAGE_INVALIDO`
+ * vêm da validação de cadeia ICP-Brasil em produção (T-0079, RN-CORE-06).
  */
 export type CodigoErroCertificadoA1 =
   | 'A1_ILEGIVEL'
@@ -24,7 +32,16 @@ export type CodigoErroCertificadoA1 =
   | 'A1_CHAVE_NAO_RSA'
   | 'A1_SEM_CERTIFICADO'
   | 'A1_FORA_DA_VALIDADE'
-  | 'A1_SEM_CNPJ';
+  | 'A1_SEM_CNPJ'
+  | 'A1_AUTOASSINADO_PRODUCAO'
+  | 'A1_CADEIA_ICP_AUSENTE'
+  | 'A1_CADEIA_ICP_INVALIDA'
+  | 'A1_KEY_USAGE_INVALIDO';
+
+export interface OpcoesAbrirA1 {
+  /** Quando `'producao'`, exige cadeia ICP-Brasil válida e `digitalSignature` (T-0079, RN-CORE-06). */
+  readonly ambiente?: AmbienteCertificado;
+}
 
 export class ErroCertificadoA1 extends Error {
   constructor(
@@ -70,8 +87,14 @@ function protegido(dados: CertificadoA1EmMemoria): CertificadoA1EmMemoria {
 /**
  * Abre o PKCS#12 (bytes já decifrados) e devolve o material em memória.
  * `agora` só serve para conferir a validade (injetável nos testes).
+ * Com `opcoes.ambiente === 'producao'`, valida obrigatoriamente a cadeia ICP-Brasil (T-0079).
  */
-export function abrirA1(pfx: Uint8Array, senha: string, agora: Date = new Date()): CertificadoA1EmMemoria {
+export function abrirA1(
+  pfx: Uint8Array,
+  senha: string,
+  agora: Date = new Date(),
+  opcoes?: OpcoesAbrirA1,
+): CertificadoA1EmMemoria {
   let p12: forge.pkcs12.Pkcs12Pfx;
   try {
     const asn = forge.asn1.fromDer(forge.util.binary.raw.encode(pfx));
@@ -96,6 +119,14 @@ export function abrirA1(pfx: Uint8Array, senha: string, agora: Date = new Date()
 
   const der = forge.asn1.toDer(forge.pki.certificateToAsn1(doTitular)).getBytes();
   const x509 = new X509Certificate(Buffer.from(der, 'binary'));
+  const cadeiaCerts = certs.filter((c) => c !== doTitular);
+  if (opcoes?.ambiente === 'producao') {
+    const cadeiaX509 = cadeiaCerts.map(
+      (c) => new X509Certificate(Buffer.from(forge.asn1.toDer(forge.pki.certificateToAsn1(c)).getBytes(), 'binary')),
+    );
+    const validacao = validarCadeiaIcpBrasil({ titular: x509, cadeia: cadeiaX509, ambiente: 'producao', agora });
+    if (!validacao.ok) throw new ErroCertificadoA1(validacao.codigo);
+  }
   let cnpj: string;
   try {
     cnpj = cnpjDoTitularIcp(x509).cnpj;
@@ -107,7 +138,7 @@ export function abrirA1(pfx: Uint8Array, senha: string, agora: Date = new Date()
     chavePrivadaPem: forge.pki.privateKeyInfoToPem(forge.pki.wrapRsaPrivateKey(forge.pki.privateKeyToAsn1(chave))),
     certificadoPem: forge.pki.certificateToPem(doTitular),
     certificadoBase64: forge.util.encode64(der),
-    cadeiaPem: certs.filter((c) => c !== doTitular).map((c) => forge.pki.certificateToPem(c)),
+    cadeiaPem: cadeiaCerts.map((c) => forge.pki.certificateToPem(c)),
     cnpj,
     impressaoDigital: impressaoDigitalSha256(x509),
     validoDe: doTitular.validity.notBefore,
