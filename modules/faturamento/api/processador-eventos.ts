@@ -5,7 +5,7 @@ import { CUF, Uf, type ProtocoloEvento, type RespostaConsultaProtocolo, type Sef
 import type { Banco, Transacao } from '@macuxierp/platform-sdk';
 import { NotaCanceladaPayload } from '../contracts';
 import {
-  digestValueDoXml, emTransmissao, FUSO_MANAUS_MINUTOS, interpretarRetornoEvento, interpretarRetornoInutilizacao, prazoDeCancelamentoEsgotado, PRAZO_CANCELAMENTO_HORAS, reconciliarConsulta, TAMANHO_JUSTIFICATIVA, type AcaoConsulta, type SituacaoSefaz,
+  digestValueDoXml, emTransmissao, FUSO_MANAUS_MINUTOS, interpretarRetornoEvento, interpretarRetornoInutilizacao, montarEstornoReversivelDaNotaCancelada, prazoDeCancelamentoEsgotado, PRAZO_CANCELAMENTO_HORAS, reconciliarConsulta, TAMANHO_JUSTIFICATIVA, type AcaoConsulta, type SituacaoSefaz,
 } from '../domain';
 import { criarProcessadorRetorno } from './emissao';
 import { cancelarTitulosDaNotaCancelada, contaComoRealDaNota, type LogFaturamento, type ResultadoCancelamentoTitulos } from './titulos';
@@ -183,8 +183,9 @@ export function criarProcessadorEventos(deps: DepsProcessadorEventos) {
         const registrado = (await deps.eventos.obterEvento(tx, atual.id)) ?? atual;
         let depois = (await deps.notas.obter(tx, nota.id)) ?? travada;
         if (atual.tipo === 'cancelamento') {
+          const dhCancelamento = new Date(registro.dhRegEvento).toISOString();
           depois = { ...depois, status: 'cancelada' };
-          await publicarCancelada(tx, depois, registro.nProt, atual.texto);
+          await publicarCancelada(tx, depois, registro.nProt, atual.texto, dhCancelamento);
           const titulos = await aoCancelar(tx, tenant_id, depois);
           return { resultado: 'registrado', evento: registrado, nota: depois, titulos };
         }
@@ -195,9 +196,26 @@ export function criarProcessadorEventos(deps: DepsProcessadorEventos) {
     });
   }
 
-  /** `faturamento.nota.cancelada@1`: só depois da guarda; o pedido devolve as quantidades pelo payload (P-2). */
-  async function publicarCancelada(tx: Transacao, nota: NotaRegistro, protocoloCancelamento: string, motivo: string): Promise<void> {
-    const payload = NotaCanceladaPayload.parse({ ...baseEventoDaNota(nota, nota.protocolo, contaComoRealDaNota(await deps.notas.lerConteudo(tx, nota.id), nota)), pedido_uuid: nota.pedido_uuid, protocolo_cancelamento: protocoloCancelamento, motivo });
+  /** `faturamento.nota.cancelada@1`: só depois da guarda; o pedido devolve as quantidades pelo payload (P-2, RN-FAT-10). */
+  async function publicarCancelada(tx: Transacao, nota: NotaRegistro, protocoloCancelamento: string, motivo: string, canceladaEm: string): Promise<void> {
+    const estorno = montarEstornoReversivelDaNotaCancelada({
+      nota_id: nota.id,
+      nota_numero: nota.numero,
+      nota_serie: nota.serie,
+      nota_chave: nota.chave_acesso,
+      pedido_id: nota.pedido_id,
+      pedido_uuid: nota.pedido_uuid,
+      cancelada_em: canceladaEm,
+      motivo_cancelamento: motivo,
+      itens: nota.itens,
+    });
+    const payload = NotaCanceladaPayload.parse({
+      ...baseEventoDaNota(nota, nota.protocolo, contaComoRealDaNota(await deps.notas.lerConteudo(tx, nota.id), nota)),
+      pedido_uuid: nota.pedido_uuid,
+      protocolo_cancelamento: protocoloCancelamento,
+      motivo,
+      ...(estorno ? { estorno_reversivel: estorno } : {}),
+    });
     await deps.notas.publicarEvento(tx, { nome: EVENTO_NOTA_CANCELADA, agregado_id: nota.id, payload });
   }
 
@@ -319,9 +337,10 @@ export function criarProcessadorEventos(deps: DepsProcessadorEventos) {
         const evento = !existente
           ? await deps.eventos.criarEvento(tx, { nota_id, tipo: 'cancelamento', n_seq_evento: 1, texto: xJust })
           : existente.status === 'rejeitado' ? await deps.eventos.reabrirEvento(tx, existente.id, xJust) : existente;
-        await deps.eventos.guardarXmlEvento(tx, evento, { conteudo: proc, protocolo: prot.nProt, dhRegistro: new Date(prot.dhRegEvento).toISOString() });
+        const dhCancelamento = new Date(prot.dhRegEvento).toISOString();
+        await deps.eventos.guardarXmlEvento(tx, evento, { conteudo: proc, protocolo: prot.nProt, dhRegistro: dhCancelamento });
         const cancelada: NotaRegistro = { ...atual, status: 'cancelada' };
-        await publicarCancelada(tx, cancelada, prot.nProt, xJust);
+        await publicarCancelada(tx, cancelada, prot.nProt, xJust, dhCancelamento);
         await aoCancelar(tx, tenant_id, cancelada);
         return fim('marcar_cancelada', rec.mensagem, 'cancelada');
       }
