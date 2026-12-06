@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  CAMINHOS_BANCO_DADOS_PLATAFORMA,
   CAMINHOS_CARGAS_PLATAFORMA,
   CAMINHOS_ENTRADA_PLATAFORMA,
   CAMINHOS_PERFIS_PLATAFORMA,
@@ -211,6 +212,11 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
     'webhooks API REST da empresa (CAMINHOS_API_REST_PLATAFORMA.webhooks, T-0168)',
   'apps/web/src/lib/config/api-rest-api.ts :: `${base}${sufixo}`':
     'fila de falhas (DLQ) de webhooks API REST (CAMINHOS_API_REST_PLATAFORMA.webhookDlq, T-0168)',
+  // Frente D (ADR 0028): tela Plataforma › Banco de Dados (status e progresso de operação).
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_BANCO_DADOS_PLATAFORMA.status':
+    'status do servidor de banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.status, ADR 0028)',
+  'apps/web/src/lib/config/api.ts :: caminho':
+    'progresso de operação do banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao, ADR 0028)',
 };
 
 // ---------------------------------------------------------------- 2. fontes estruturadas
@@ -292,6 +298,9 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   { origem: 'credenciais API REST da empresa (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.credenciais}` },
   { origem: 'webhooks API REST da empresa (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.webhooks}` },
   { origem: 'fila de falhas (DLQ) de webhooks API REST (T-0168)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_API_REST_PLATAFORMA.webhookDlq}` },
+  // Frente D (ADR 0028): tela Plataforma › Banco de Dados (status e progresso de operação).
+  { origem: 'status do banco de dados no /config (ADR 0028)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_BANCO_DADOS_PLATAFORMA.status}` },
+  { origem: 'progresso de operação do banco de dados no /config (ADR 0028)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao}` },
 ];
 
 // ---------------------------------------------------------------- 3. a lista
@@ -484,6 +493,14 @@ describe.skipIf(!PG_DISPONIVEL)('fumaça das telas: todo GET do web existe na AP
     const url = preencher(caminho);
     const r = await get(url);
     expect(ehRotaInexistente(r.statusCode, r.body), `GET ${url}: rota inexistente na API (${r.body})`).toBe(false);
-    expect(r.statusCode, `GET ${url}: ${r.body}`).toBeLessThan(500);
+    // Frente D (ADR 0028): sem o daemon macuxi-dbctl no container de teste, a consulta de operação responde 503 CONTROLADOR_INDISPONIVEL
+    // após passar por autenticação e perfil Master (prova que a rota existe e executa; qualquer outro 5xx continua falhando).
+    const controladorAusenteNoTeste =
+      caminho === `${PREFIXO_PLATAFORMA}${CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao}` &&
+      r.statusCode === 503 &&
+      r.body.includes('"CONTROLADOR_INDISPONIVEL"');
+    if (!controladorAusenteNoTeste) {
+      expect(r.statusCode, `GET ${url}: ${r.body}`).toBeLessThan(500);
+    }
   });
 });

@@ -158,18 +158,24 @@ async function abrirItensPa1() {
   await p.waitForLoadState('networkidle').catch(() => undefined);
   exigir((await p.getByRole('link', { name: 'Itens de preço', exact: true }).count()) + (await p.getByRole('button', { name: 'Itens de preço', exact: true }).count()) === 0, 'o botão "Itens de preço" voltou (T-0155)');
 }
-/** Linhas da grade de preços: filial (texto da opção escolhida), código (coluna própria, T-0157), produto (texto do combobox) e preço. */
+/** Linhas da grade de preços (Modelo 1, Frente B): código, produto (combobox), unidade, qtd. na embalagem e preço unitário. */
 const linhasDaGrade = () =>
   p.locator('main tbody tr').evaluateAll((trs) =>
     trs.map((tr) => {
-      const sel = tr.querySelector('select');
       const ths = [...(tr.closest('table')?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim());
       const iCodigo = ths.indexOf('Código');
+      const iUnidade = ths.indexOf('Unidade');
+      const iQtd = ths.indexOf('Qtd. na Emb.');
+      const celUnidade = iUnidade >= 0 ? tr.children[iUnidade] : null;
+      const selUn = celUnidade?.querySelector('select');
+      const inpUn = celUnidade?.querySelector('input');
+      const unidade = selUn ? (selUn.selectedOptions[0]?.textContent ?? '').trim() : inpUn ? inpUn.value.trim() : (celUnidade?.textContent ?? '').trim();
       return {
-        filial: sel ? (sel.selectedOptions[0]?.textContent ?? '').trim() : '',
         codigo: iCodigo >= 0 ? (tr.children[iCodigo]?.textContent ?? '').trim() : null,
         produto: tr.querySelector('input[role="combobox"]')?.value ?? '',
-        preco: tr.querySelector('input[aria-label^="Preço em reais"]')?.value ?? '',
+        unidade,
+        qtdEmbalagem: iQtd >= 0 ? (tr.children[iQtd]?.textContent ?? '').trim() : '',
+        preco: tr.querySelector('input[aria-label^="Preço unitário"]')?.value ?? '',
       };
     }),
   );
@@ -401,15 +407,18 @@ try {
     exigir((await linhasDaLista()).length === 2, `sem o filtro de produto: ${JSON.stringify(await linhasDaLista())}`);
   });
 
-  await passo(`tenant A: Itens de preço da PA1 (T-0150, T-0155 e T-0157), na página da tabela, base com mais de 250 produtos: cada linha mostra o código (coluna própria) e a descrição do próprio produto (o inativado também), nenhum UUID`, async () => {
+  await passo(`tenant A: Itens de preço da PA1 (T-0150, T-0155, T-0157 e Frente B), na página da tabela, base com mais de 250 produtos: cada linha mostra código, produto, unidade, qtd. na embalagem e preço unitário (o inativado também), filtro de filial com Matriz Manaus, nenhum UUID`, async () => {
     await abrirItensPa1();
+    const filtroFilial = p.getByLabel('Filtrar por filial', { exact: true });
+    const opcoesFilial = await filtroFilial.locator('option').allInnerTexts();
+    exigir(opcoesFilial.some((o) => o.trim().startsWith('Matriz Manaus')), `filtro de filial sem Matriz Manaus: ${JSON.stringify(opcoesFilial)}`);
     const linhas = await linhasDaGrade();
     exigir(linhas.length === PRECOS.itens.length, `esperava ${PRECOS.itens.length} linhas: ${JSON.stringify(linhas)}`);
     for (const item of PRECOS.itens) {
       const l = linhas.find((x) => x.preco === reais(item.preco_centavos));
       exigir(l, `sem a linha do preço ${reais(item.preco_centavos)}: ${JSON.stringify(linhas)}`);
       exigir(l.codigo === item.codigo && l.produto === item.descricao, `linha de ${reais(item.preco_centavos)}: Código "${l.codigo}", Produto "${l.produto}", esperado "${item.codigo}", "${item.descricao}"`);
-      exigir(l.filial.startsWith('Matriz Manaus'), `linha de ${reais(item.preco_centavos)}: Filial "${l.filial}"`);
+      exigir(l.unidade.length > 0 && l.qtdEmbalagem.length > 0, `linha de ${reais(item.preco_centavos)}: Unidade "${l.unidade}", Qtd. na Emb. "${l.qtdEmbalagem}"`);
     }
     await semUuidNaTela('Itens de preço da PA1');
     await print(p, '04j-itens-preco-pa1.png');
