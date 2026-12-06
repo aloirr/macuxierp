@@ -106,7 +106,6 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — planos e licenças (0125, T
     ]);
     const porCodigo = Object.fromEntries(planos.map((p) => [p.codigo, p]));
     expect(porCodigo.essencial).toMatchObject({
-      versao: 1,
       modalidade: 'por_usuario',
       preco_mensal_centavos: 29000,
       limite_usuarios: 3,
@@ -116,7 +115,16 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — planos e licenças (0125, T
       cobranca: true,
     });
     expect(porCodigo.essencial!.modulos).not.toContain('integracao-fdv');
-    expect(porCodigo.essencial!.adicionais.map((a) => [a.codigo, a.preco_unitario_centavos])).toEqual([
+    expect(porCodigo.essencial!.adicionais.map((a) => a.codigo)).toEqual([
+      'usuario_extra',
+      'filial_extra',
+      'integracao_fdv',
+    ]);
+    // Versão 1 original da 0125 permanece imutável no catálogo (RN-PLA-01).
+    const essV1 = um<{ adicionais: Array<{ codigo: string; preco_unitario_centavos: number }> }>(
+      `SELECT adicionais FROM plataforma.plano WHERE codigo = 'essencial' AND versao = 1`,
+    )!;
+    expect(essV1.adicionais.map((a) => [a.codigo, a.preco_unitario_centavos])).toEqual([
       ['usuario_extra', 3900],
       ['filial_extra', 9900],
       ['integracao_fdv', 14900],
@@ -352,7 +360,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — planos e licenças (0125, T
     const sql = readFileSync(MIGRACAO_0125, 'utf8');
     rodarScript(banco.conexao, sql, { transacao: true });
     rodarScript(banco.conexao, sql, { transacao: true });
-    expect(um<{ n: number }>(`SELECT count(*)::int AS n FROM plataforma.plano`)!.n).toBe(5);
+    expect(um<{ n: number }>(`SELECT count(*)::int AS n FROM plataforma.plano WHERE versao = 1`)!.n).toBe(5);
     expect(
       rodarComo(banco.conexao, `SELECT count(*)::int AS n FROM plataforma.assinatura`, {
         papel: 'macuxierp_app',
