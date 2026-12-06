@@ -71,7 +71,8 @@ function casos(): { casos: Caso[]; semClasse: string[] } {
     const folhas = Object.entries(valor).flatMap(([chave, v]): [string, unknown][] =>
       v && typeof v === 'object' ? Object.entries(v).map(([sub, w]): [string, unknown] => [`${chave}.${sub}`, w]) : [[chave, v]],
     );
-    for (const [chave, v] of folhas) {
+    for (const [chave, bruto] of folhas) {
+      const v = typeof bruto === 'function' ? (bruto as (id: string) => unknown)(':id') : bruto;
       if (typeof v !== 'string') semClasse.push(`${constante}.${chave}: não é texto`);
       else if (v.startsWith('/v1/')) r.push({ constante, chave, caminhos: [v] });
       else if (constante.endsWith('_PLATAFORMA') && v.startsWith('/')) r.push({ constante, chave, caminhos: [`${sdk.PREFIXO_PLATAFORMA}${v}`] });
