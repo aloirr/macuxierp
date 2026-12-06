@@ -167,6 +167,7 @@ function repoFake(sobrepor: Partial<RepositorioApiRestFaturamento> = {}): Reposi
       epec_autorizada_em: null,
     }),
     itensDaNota: async () => [],
+    itensDasNotas: async () => new Map(),
     eventosDaNota: async () => [],
     lerXmlAutorizado: async () => ({ xml: '<nfeProc/>', chave_acesso: notaPadrao.chave }),
     lerUltimoXmlAssinado: async () => null,
@@ -470,4 +471,72 @@ describe('api/api-rest — rotas REST v1 de títulos e notas fiscais (T-0168 Fas
       }),
     ).rejects.toMatchObject({ status: 422, codigo: 'RN-FAT-03' });
   });
+
+  it('T-0222: GET /notas-fiscais suporta incluir_itens=true (nota_itens) e filtro dias=90 preservando retrocompatibilidade', async () => {
+    const listarNotasDelta = vi.fn(repoFake().listarNotasDelta);
+    const itensDasNotas = vi.fn(async () =>
+      new Map([
+        [
+          NOTA_ID,
+          [
+            {
+              sequencia: 1,
+              produto_id: '0193c9a4-7b2e-7000-8000-000000000055',
+              codigo: 'PAST-4410',
+              descricao: 'Pastilha Freio Diant. Cerâmica',
+              ncm: '87083019',
+              unidade: 'JG',
+              cfop: '5102',
+              cst: '00',
+              quantidade: 120_000,
+              quantidade_escala4: 120_000,
+              valor_unitario_cents: 11_850,
+              valor_produto_cents: 142_200,
+              subtotal_cents: 142_200,
+              desconto_cents: 0,
+              frete_cents: 0,
+              outras_cents: 0,
+              valor_total_cents: 142_200,
+            },
+          ],
+        ],
+      ]),
+    );
+    const rotas = criarRotasApiRest({ repo: repoFake({ listarNotasDelta, itensDasNotas }) });
+    const getLista = acharRota(rotas, 'GET', '/notas-fiscais');
+    const ctx = contextoFake();
+
+    // Sem incluir_itens: não consulta itensDasNotas (retrocompatível)
+    const rSemItens = await getLista.executar(ctx, {
+      corpo: undefined,
+      consulta: { limite: 50, incluir_inativos: false, ambiente: 'producao', incluir_itens: false },
+      params: {},
+      cabecalhos: {},
+      arquivos: {},
+      todosArquivos: {},
+    });
+    expect(rSemItens.status).toBe(200);
+    expect(itensDasNotas).not.toHaveBeenCalled();
+
+    // Com incluir_itens=true e dias=90: deriva emitida_desde de c.agora e hidrata itens[]
+    const rComItens = await getLista.executar(ctx, {
+      corpo: undefined,
+      consulta: { limite: 50, incluir_inativos: false, ambiente: 'producao', dias: 90, incluir_itens: true },
+      params: {},
+      cabecalhos: {},
+      arquivos: {},
+      todosArquivos: {},
+    });
+    expect(rComItens.status).toBe(200);
+    expect(itensDasNotas).toHaveBeenCalledTimes(1);
+    const filtroPassado = listarNotasDelta.mock.calls[1]?.[1];
+    expect(filtroPassado?.emitida_desde).toBe(new Date(ctx.agora.getTime() - 90 * 86_400_000).toISOString());
+    const corpo = rComItens.corpo as { itens: Array<{ id: string; itens?: Array<{ codigo: string; quantidade_escala4?: number; subtotal_cents?: number }> }> };
+    expect(corpo.itens[0]?.itens?.[0]).toMatchObject({
+      codigo: 'PAST-4410',
+      quantidade_escala4: 120_000,
+      subtotal_cents: 142_200,
+    });
+  });
 });
+

@@ -462,7 +462,21 @@ export function criarRotasApiRest(deps: DepsApiRestFaturamento = {}): readonly R
       consulta: QueryNotasFiscaisRest,
       async executar(c, e) {
         const cursor = e.consulta.cursor ? decodificarCursorDelta(e.consulta.cursor) : null;
-        const itens = await repo.listarNotasDelta(c.tx, e.consulta, cursor);
+        const emitidaDesde =
+          e.consulta.emitida_desde
+          ?? (e.consulta.dias !== undefined
+            ? new Date(c.agora.getTime() - e.consulta.dias * 86_400_000).toISOString()
+            : undefined);
+        const filtro = emitidaDesde ? { ...e.consulta, emitida_desde: emitidaDesde } : e.consulta;
+        const notas = await repo.listarNotasDelta(c.tx, filtro, cursor);
+        let itens = notas;
+        if (e.consulta.incluir_itens && notas.length > 0) {
+          const porNota = await repo.itensDasNotas(
+            c.tx,
+            notas.slice(0, e.consulta.limite).map((n) => n.id),
+          );
+          itens = notas.map((n, idx) => (idx < e.consulta.limite ? { ...n, itens: porNota.get(n.id) ?? [] } : n));
+        }
         return envelopeListaDeltaRest({ itens, limite: e.consulta.limite, servidorEm: c.agora });
       },
     }),
