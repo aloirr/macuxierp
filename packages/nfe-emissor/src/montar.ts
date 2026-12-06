@@ -100,6 +100,15 @@ function fcpStRetido(it: ItemNota): number {
   return 'CSOSN' in icms && icms.CSOSN === '500' ? (icms.FCPSTRet?.vFCPSTRet ?? 0) : 0;
 }
 
+/** ICMS desonerado do item (CST 40/41/50, ex.: SUFRAMA motDesICMS = '7'). */
+function icmsDeson(it: ItemNota): { vICMSDeson: number; indDeduzDeson: 0 | 1 | undefined } | undefined {
+  const icms = it.imposto.ICMS;
+  if ('CST' in icms && icms.CST !== '00' && icms.vICMSDeson !== undefined) {
+    return { vICMSDeson: icms.vICMSDeson, indDeduzDeson: icms.indDeduzDeson };
+  }
+  return undefined;
+}
+
 /**
  * Confere vProd e tributos contra o calculado. Arredondamento (RN-CORE-03 e RN-FIS-03; adendo da ADR 0002): ICMS, IPI,
  * PIS, COFINS e vProd em meio para cima; IBS, CBS e IS em meio-para-par. `modoRtc` não é opção da montagem: o parâmetro
@@ -109,6 +118,22 @@ export function conferirValores(nota: NotaParaEmissao, tol: number, modoRtc: Mod
   const erros: string[] = [];
   const confere = (caminho: string, informado: number, esperado: number) => {
     if (Math.abs(informado - esperado) > tol) erros.push(`${caminho}: difere do calculado (tolerância ${tol} centavo)`);
+  };
+  const confereEsferaRtc = (
+    caminho: string,
+    vBC: number,
+    pAliq: string,
+    gRed: { pAliqEfet: string } | undefined,
+    gDif: { pDif: string; vDif: number } | undefined,
+    vInformado: number,
+  ) => {
+    const bruto = aplicarAliquotaCentavos(vBC, gRed?.pAliqEfet ?? pAliq, modoRtc);
+    if (gDif) {
+      confere(`${caminho}.gDif.vDif`, gDif.vDif, aplicarAliquotaCentavos(bruto, gDif.pDif, modoRtc));
+      confere(caminho, vInformado, Math.max(0, bruto - gDif.vDif));
+    } else {
+      confere(caminho, vInformado, bruto);
+    }
   };
   nota.itens.forEach((it, i) => {
     const c = `itens[${i}]`;
@@ -127,9 +152,25 @@ export function conferirValores(nota: NotaParaEmissao, tol: number, modoRtc: Mod
     if (is) confere(`${c}.imposto.IS.vIS`, is.vIS, aplicarAliquotaCentavos(is.vBCIS, is.pIS, modoRtc));
     const g = it.imposto.IBSCBS?.gIBSCBS;
     if (g) {
-      confere(`${c}.imposto.IBSCBS.vIBSUF`, g.vIBSUF, aplicarAliquotaCentavos(g.vBC, g.pIBSUF, modoRtc));
-      confere(`${c}.imposto.IBSCBS.vIBSMun`, g.vIBSMun, aplicarAliquotaCentavos(g.vBC, g.pIBSMun, modoRtc));
-      confere(`${c}.imposto.IBSCBS.vCBS`, g.vCBS, aplicarAliquotaCentavos(g.vBC, g.pCBS, modoRtc));
+      confereEsferaRtc(`${c}.imposto.IBSCBS.vIBSUF`, g.vBC, g.pIBSUF, g.gRedUF, g.gDifUF, g.vIBSUF);
+      confereEsferaRtc(`${c}.imposto.IBSCBS.vIBSMun`, g.vBC, g.pIBSMun, g.gRedMun, g.gDifMun, g.vIBSMun);
+      confereEsferaRtc(`${c}.imposto.IBSCBS.vCBS`, g.vBC, g.pCBS, g.gRedCBS, g.gDifCBS, g.vCBS);
+    }
+    const mono = it.imposto.IBSCBS?.gIBSCBSMono;
+    if (mono?.gIBSMonoAdRem) {
+      confere(`${c}.imposto.IBSCBS.gIBSCBSMono.vIBSMono`, mono.gIBSMonoAdRem.vIBSMono, multiplicarParaCentavos(mono.gIBSMonoAdRem.qBCMono, mono.gIBSMonoAdRem.adRemIBS, modoRtc));
+    }
+    if (mono?.gCBSMonoAdRem) {
+      confere(`${c}.imposto.IBSCBS.gIBSCBSMono.vCBSMono`, mono.gCBSMonoAdRem.vCBSMono, multiplicarParaCentavos(mono.gCBSMonoAdRem.qBCMono, mono.gCBSMonoAdRem.adRemCBS, modoRtc));
+    }
+    const cp = it.imposto.IBSCBS?.gCredPresOper;
+    if (cp?.gIBSCredPres) {
+      const val = cp.gIBSCredPres.vCredPres ?? cp.gIBSCredPres.vCredPresCondSus ?? 0;
+      confere(`${c}.imposto.IBSCBS.gCredPresOper.gIBSCredPres`, val, aplicarAliquotaCentavos(cp.vBCCredPres, cp.gIBSCredPres.pCredPres, modoRtc));
+    }
+    if (cp?.gCBSCredPres) {
+      const val = cp.gCBSCredPres.vCredPres ?? cp.gCBSCredPres.vCredPresCondSus ?? 0;
+      confere(`${c}.imposto.IBSCBS.gCredPresOper.gCBSCredPres`, val, aplicarAliquotaCentavos(cp.vBCCredPres, cp.gCBSCredPres.pCredPres, modoRtc));
     }
   });
   return erros;
@@ -209,7 +250,19 @@ function icmsXml(icms: ItemNota['imposto']['ICMS']): Elemento {
       grupo('ICMS00', [el('orig', String(icms.orig)), el('CST', '00'), el('modBC', String(icms.modBC)), el('vBC', v(icms.vBC)), el('pICMS', pct(icms.pICMS)), el('vICMS', v(icms.vICMS))]),
     ]);
   }
-  return grupo('ICMS', [grupo('ICMS40', [el('orig', String(icms.orig)), el('CST', icms.CST)])]);
+  return grupo('ICMS', [
+    grupo('ICMS40', [
+      el('orig', String(icms.orig)),
+      el('CST', icms.CST),
+      ...(icms.vICMSDeson !== undefined && icms.motDesICMS !== undefined
+        ? [
+            el('vICMSDeson', v(icms.vICMSDeson)),
+            el('motDesICMS', icms.motDesICMS),
+            icms.indDeduzDeson !== undefined ? el('indDeduzDeson', String(icms.indDeduzDeson)) : undefined,
+          ]
+        : []),
+    ]),
+  ]);
 }
 
 /** PIS e COFINS: `<T>Aliq` (01/02), `<T>NT` (04–09) e `<T>Outr` (49–99, base em % ou por quantidade, aceita zero). */
@@ -253,33 +306,80 @@ function isXml(is: NonNullable<ItemNota['imposto']['IS']>): Elemento {
   return grupo('IS', [el('CSTIS', is.CSTIS), el('cClassTribIS', is.cClassTribIS), el('vBCIS', v(is.vBCIS)), el('pIS', pct(is.pIS)), el('vIS', v(is.vIS))]);
 }
 
+function credPresXml(nome: 'gIBSCredPres' | 'gCBSCredPres', cp: { pCredPres: string; vCredPres?: number; vCredPresCondSus?: number }): Elemento {
+  return grupo(nome, [
+    el('pCredPres', pct(cp.pCredPres)),
+    cp.vCredPres !== undefined ? el('vCredPres', v(cp.vCredPres)) : undefined,
+    cp.vCredPresCondSus !== undefined ? el('vCredPresCondSus', v(cp.vCredPresCondSus)) : undefined,
+  ]);
+}
+
 function ibsCbsXml(t: NonNullable<ItemNota['imposto']['IBSCBS']>): Elemento {
   const g = t.gIBSCBS;
+  const m = t.gIBSCBSMono;
+  const cp = t.gCredPresOper;
+  const gDif = (d: { pDif: string; vDif: number } | undefined) => (d ? grupo('gDif', [el('pDif', pct(d.pDif)), el('vDif', v(d.vDif))]) : undefined);
+  const gRed = (r: { pRedAliq: string; pAliqEfet: string } | undefined) => (r ? grupo('gRed', [el('pRedAliq', pct(r.pRedAliq)), el('pAliqEfet', pct(r.pAliqEfet))]) : undefined);
   return grupo('IBSCBS', [
     el('CST', t.CST),
     el('cClassTrib', t.cClassTrib),
     g &&
       grupo('gIBSCBS', [
         el('vBC', v(g.vBC)),
-        grupo('gIBSUF', [el('pIBSUF', pct(g.pIBSUF)), el('vIBSUF', v(g.vIBSUF))]),
-        grupo('gIBSMun', [el('pIBSMun', pct(g.pIBSMun)), el('vIBSMun', v(g.vIBSMun))]),
+        grupo('gIBSUF', [el('pIBSUF', pct(g.pIBSUF)), gDif(g.gDifUF), gRed(g.gRedUF), el('vIBSUF', v(g.vIBSUF))]),
+        grupo('gIBSMun', [el('pIBSMun', pct(g.pIBSMun)), gDif(g.gDifMun), gRed(g.gRedMun), el('vIBSMun', v(g.vIBSMun))]),
         el('vIBS', v(g.vIBSUF + g.vIBSMun)),
-        grupo('gCBS', [el('pCBS', pct(g.pCBS)), el('vCBS', v(g.vCBS))]),
+        grupo('gCBS', [el('pCBS', pct(g.pCBS)), gDif(g.gDifCBS), gRed(g.gRedCBS), el('vCBS', v(g.vCBS))]),
+      ]),
+    m &&
+      grupo('gIBSCBSMono', [
+        m.gIBSMonoAdRem &&
+          grupo('gIBSMonoAdRem', [
+            grupo('gMonoPadrao', [
+              el('qBCMono', qtd(m.gIBSMonoAdRem.qBCMono)),
+              el('adRemIBS', pct(m.gIBSMonoAdRem.adRemIBS)),
+              el('vIBSMono', v(m.gIBSMonoAdRem.vIBSMono)),
+            ]),
+          ]),
+        m.gCBSMonoAdRem &&
+          grupo('gCBSMonoAdRem', [
+            grupo('gMonoPadrao', [
+              el('qBCMono', qtd(m.gCBSMonoAdRem.qBCMono)),
+              el('adRemCBS', pct(m.gCBSMonoAdRem.adRemCBS)),
+              el('vCBSMono', v(m.gCBSMonoAdRem.vCBSMono)),
+            ]),
+          ]),
+        el('vTotIBSMonoItem', v(m.gIBSMonoAdRem?.vIBSMono ?? 0)),
+        el('vTotCBSMonoItem', v(m.gCBSMonoAdRem?.vCBSMono ?? 0)),
+      ]),
+    cp &&
+      grupo('gCredPresOper', [
+        el('vBCCredPres', v(cp.vBCCredPres)),
+        el('cCredPres', cp.cCredPres),
+        cp.gIBSCredPres && credPresXml('gIBSCredPres', cp.gIBSCredPres),
+        cp.gCBSCredPres && credPresXml('gCBSCredPres', cp.gCBSCredPres),
       ]),
   ]);
 }
 
 /**
- * Valor total do item (vItem, grupo VB da NT 2025.002-RTC) no subconjunto do spike: vProd - vDesc + vICMSST + vFCPST +
- * vFrete + vSeg + vOutro + vIPI (sem II e desoneração; igual ao `calculateTtensValues1` do sped-nfe). IS, IBS e CBS entram só com fato gerador a partir de 2027 (regra VB01-10,
- * fonte secundária: sinete `reforma.json`). "A conferir" na T-0046.
+ * Valor total do item (vItem, grupo VB da NT 2025.002-RTC): vProd - vDesc - vICMSDeson(se indDeduzDeson=1) + vICMSST + vFCPST +
+ * vFrete + vSeg + vOutro + vIPI. IS, IBS e CBS entram só com fato gerador a partir de 2027 (regra VB01-10).
  */
 function valorDoItem(it: ItemNota, comTributosRtc: boolean): number {
   const st = icmsSt(it);
-  const base = it.vProd - (it.vDesc ?? 0) + (st?.vICMSST ?? 0) + (st?.FCPST?.vFCPST ?? 0) + (it.vFrete ?? 0) + (it.vSeg ?? 0) + (it.vOutro ?? 0) + vIpi(it);
+  const deson = icmsDeson(it);
+  const deduzDeson = deson?.indDeduzDeson === 1 ? deson.vICMSDeson : 0;
+  const base = Math.max(0, it.vProd - (it.vDesc ?? 0) - deduzDeson + (st?.vICMSST ?? 0) + (st?.FCPST?.vFCPST ?? 0) + (it.vFrete ?? 0) + (it.vSeg ?? 0) + (it.vOutro ?? 0) + vIpi(it));
   if (!comTributosRtc) return base;
   const g = it.imposto.IBSCBS?.gIBSCBS;
-  return base + (it.imposto.IS?.vIS ?? 0) + (g ? g.vIBSUF + g.vIBSMun + g.vCBS : 0);
+  const m = it.imposto.IBSCBS?.gIBSCBSMono;
+  return (
+    base +
+    (it.imposto.IS?.vIS ?? 0) +
+    (g ? g.vIBSUF + g.vIBSMun + g.vCBS : 0) +
+    (m ? (m.gIBSMonoAdRem?.vIBSMono ?? 0) + (m.gCBSMonoAdRem?.vCBSMono ?? 0) : 0)
+  );
 }
 
 function detXml(it: ItemNota, nItem: number, comTributosRtc: boolean): Elemento {
@@ -328,6 +428,7 @@ function detXml(it: ItemNota, nItem: number, comTributosRtc: boolean): Elemento 
 interface Totais {
   vBC: number;
   vICMS: number;
+  vICMSDeson: number;
   vBCST: number;
   vST: number;
   vFCPST: number;
@@ -347,15 +448,27 @@ interface Totais {
   /** Totais do ICMSUFDest (W04c, W04e e W04g), só quando algum item traz o grupo. */
   icmsUfDest: { vFCPUFDest: number; vICMSUFDest: number; vICMSUFRemet: number } | undefined;
   vIS: number | undefined;
-  ibsCbs: { vBC: number; vIBSUF: number; vIBSMun: number; vCBS: number } | undefined;
+  ibsCbs:
+    | {
+        vBC: number;
+        vDifUF: number;
+        vIBSUF: number;
+        vDifMun: number;
+        vIBSMun: number;
+        vCredPresIBS: number;
+        vCredPresCondSusIBS: number;
+        vDifCBS: number;
+        vCBS: number;
+        vCredPresCBS: number;
+        vCredPresCondSusCBS: number;
+        mono: { vIBSMono: number; vCBSMono: number } | undefined;
+      }
+    | undefined;
 }
 
 /**
- * Totais (grupo W): sempre calculados a partir dos itens (sem II e desoneração no spike); o vIPI soma o IPITrib dos itens e
- * entra no vNF (W16 e W28). Simples (sped-nfe,
- * `tagICMSSN`): vBC e vICMS só do ICMS próprio (CST 00 e CSOSN 900 com o sub-grupo), 0 nos demais CSOSN; vBCST, vST e
- * vFCPST do 201, 202/203 e 900; vFCPSTRet do 500. vST e vFCPST entram no vNF. Os totais do ICMSUFDest (DIFAL) ficam
- * fora do vNF e do vItem: se entram é decisão pendente do modulo-fiscal e do faturamento (T-0128).
+ * Totais (grupo W): sempre calculados a partir dos itens; o vIPI soma o IPITrib dos itens e entra no vNF (W16 e W28).
+ * vICMSDeson soma a desoneração de ICMS40 (SUFRAMA, ADR 0031) e deduz do vNF quando indDeduzDeson = 1.
  */
 function calcularTotais(itens: readonly ItemNota[], comTributosRtc = false): Totais {
   const soma = (f: (it: ItemNota) => number | undefined) => itens.reduce((s, it) => s + (f(it) ?? 0), 0);
@@ -363,6 +476,7 @@ function calcularTotais(itens: readonly ItemNota[], comTributosRtc = false): Tot
   const t = {
     vBC: soma((it) => icmsProprio(it)?.vBC),
     vICMS: soma((it) => icmsProprio(it)?.vICMS),
+    vICMSDeson: soma((it) => icmsDeson(it)?.vICMSDeson),
     vBCST: soma((it) => icmsSt(it)?.vBCST),
     vST: soma((it) => icmsSt(it)?.vICMSST),
     vFCPST: soma((it) => icmsSt(it)?.FCPST?.vFCPST),
@@ -376,11 +490,16 @@ function calcularTotais(itens: readonly ItemNota[], comTributosRtc = false): Tot
     vCOFINS: soma((it) => ('valor' in it.imposto.COFINS ? it.imposto.COFINS.valor : 0)),
     vOutro: soma((it) => it.vOutro),
   };
-  const vNF = t.vProd - t.vDesc + t.vST + t.vFCPST + t.vFrete + t.vSeg + t.vOutro + t.vIPI;
+  const vICMSDesonDeduz = soma((it) => {
+    const d = icmsDeson(it);
+    return d?.indDeduzDeson === 1 ? d.vICMSDeson : 0;
+  });
+  const vNF = Math.max(0, t.vProd - t.vDesc - vICMSDesonDeduz + t.vST + t.vFCPST + t.vFrete + t.vSeg + t.vOutro + t.vIPI);
   const comTotTrib = itens.some((it) => it.imposto.vTotTrib !== undefined);
   const comIs = itens.some((it) => it.imposto.IS);
   const comIcmsUfDest = itens.some((it) => it.imposto.ICMSUFDest);
   const comIbsCbs = itens.some((it) => it.imposto.IBSCBS);
+  const comMono = itens.some((it) => it.imposto.IBSCBS?.gIBSCBSMono);
   return {
     ...t,
     vNF,
@@ -397,9 +516,22 @@ function calcularTotais(itens: readonly ItemNota[], comTributosRtc = false): Tot
     ibsCbs: comIbsCbs
       ? {
           vBC: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.vBC),
+          vDifUF: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.gDifUF?.vDif),
           vIBSUF: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.vIBSUF),
+          vDifMun: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.gDifMun?.vDif),
           vIBSMun: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.vIBSMun),
+          vCredPresIBS: soma((it) => it.imposto.IBSCBS?.gCredPresOper?.gIBSCredPres?.vCredPres),
+          vCredPresCondSusIBS: soma((it) => it.imposto.IBSCBS?.gCredPresOper?.gIBSCredPres?.vCredPresCondSus),
+          vDifCBS: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.gDifCBS?.vDif),
           vCBS: soma((it) => it.imposto.IBSCBS?.gIBSCBS?.vCBS),
+          vCredPresCBS: soma((it) => it.imposto.IBSCBS?.gCredPresOper?.gCBSCredPres?.vCredPres),
+          vCredPresCondSusCBS: soma((it) => it.imposto.IBSCBS?.gCredPresOper?.gCBSCredPres?.vCredPresCondSus),
+          mono: comMono
+            ? {
+                vIBSMono: soma((it) => it.imposto.IBSCBS?.gIBSCBSMono?.gIBSMonoAdRem?.vIBSMono),
+                vCBSMono: soma((it) => it.imposto.IBSCBS?.gIBSCBSMono?.gCBSMonoAdRem?.vCBSMono),
+              }
+            : undefined,
         }
       : undefined,
   };
@@ -413,7 +545,7 @@ function totalXml(t: Totais): Elemento {
     grupo('ICMSTot', [
       el('vBC', v(t.vBC)),
       el('vICMS', v(t.vICMS)),
-      el('vICMSDeson', zero),
+      el('vICMSDeson', v(t.vICMSDeson)),
       ...(difal ? [el('vFCPUFDest', v(difal.vFCPUFDest)), el('vICMSUFDest', v(difal.vICMSUFDest)), el('vICMSUFRemet', v(difal.vICMSUFRemet))] : []),
       el('vFCP', zero),
       el('vBCST', v(t.vBCST)),
@@ -438,13 +570,28 @@ function totalXml(t: Totais): Elemento {
       grupo('IBSCBSTot', [
         el('vBCIBSCBS', v(ib.vBC)),
         grupo('gIBS', [
-          grupo('gIBSUF', [el('vDif', zero), el('vDevTrib', zero), el('vIBSUF', v(ib.vIBSUF))]),
-          grupo('gIBSMun', [el('vDif', zero), el('vDevTrib', zero), el('vIBSMun', v(ib.vIBSMun))]),
+          grupo('gIBSUF', [el('vDif', v(ib.vDifUF)), el('vDevTrib', zero), el('vIBSUF', v(ib.vIBSUF))]),
+          grupo('gIBSMun', [el('vDif', v(ib.vDifMun)), el('vDevTrib', zero), el('vIBSMun', v(ib.vIBSMun))]),
           el('vIBS', v(ib.vIBSUF + ib.vIBSMun)),
-          el('vCredPres', zero),
-          el('vCredPresCondSus', zero),
+          el('vCredPres', v(ib.vCredPresIBS)),
+          el('vCredPresCondSus', v(ib.vCredPresCondSusIBS)),
         ]),
-        grupo('gCBS', [el('vDif', zero), el('vDevTrib', zero), el('vCBS', v(ib.vCBS)), el('vCredPres', zero), el('vCredPresCondSus', zero)]),
+        grupo('gCBS', [
+          el('vDif', v(ib.vDifCBS)),
+          el('vDevTrib', zero),
+          el('vCBS', v(ib.vCBS)),
+          el('vCredPres', v(ib.vCredPresCBS)),
+          el('vCredPresCondSus', v(ib.vCredPresCondSusCBS)),
+        ]),
+        ib.mono &&
+          grupo('gMono', [
+            el('vIBSMono', v(ib.mono.vIBSMono)),
+            el('vCBSMono', v(ib.mono.vCBSMono)),
+            el('vIBSMonoReten', zero),
+            el('vCBSMonoReten', zero),
+            el('vIBSMonoRet', zero),
+            el('vCBSMonoRet', zero),
+          ]),
       ]),
     el('vNFTot', v(t.vNFTot)),
   ]);
@@ -519,6 +666,7 @@ export function montarNFe(entrada: NotaParaEmissaoEntrada, opcoes: OpcoesMontage
           enderecoXml('enderDest', dest.enderDest),
           el('indIEDest', String(dest.indIEDest)),
           opt('IE', dest.IE),
+          opt('ISUF', dest.ISUF),
           opt('email', dest.email),
         ]),
       ...nota.itens.map((it, i) => detXml(it, i + 1, comTributosRtc)),
