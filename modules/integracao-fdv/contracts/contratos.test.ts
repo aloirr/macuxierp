@@ -223,4 +223,78 @@ describe('T-0218 e T-0220: paridade aditiva ClienteHub, ProdutoHub e RetornoErp'
     ).toBe(true);
     expect(c.RetornoErp.safeParse({ ...base, posicao_operacional: 'invalido' }).success).toBe(false);
   });
+
+  it('T-0222: NotaFiscalHub reexportado aceita itens[] de nota fiscal sem perder retrocompatibilidade', () => {
+    const notaBase = {
+      external_id: 'NF-501',
+      alterado_em: '2026-12-01T10:00:00.000Z',
+      ativo: true,
+      filial_external_id: 'FIL-1',
+      cliente_external_id: 'CLI-1',
+      numero: 501,
+      serie: 1,
+      chave_acesso: '1'.repeat(44),
+      status: 'autorizada' as const,
+      emitida_em: '2026-12-01T10:00:00.000Z',
+      valor_total_cents: 125_000,
+    };
+    expect(c.NotaFiscalHub.safeParse(notaBase).success).toBe(true);
+    expect(
+      c.NotaFiscalHub.safeParse({
+        ...notaBase,
+        itens: [
+          {
+            sequencia: 1,
+            produto_external_id: 'PRD-1',
+            codigo: 'SKU-1',
+            descricao: 'Filtro de óleo',
+            unidade: 'UN',
+            quantidade: 2,
+            quantidade_escala4: 20_000,
+            valor_unitario_cents: 62_500,
+            subtotal_cents: 125_000,
+            cfop: '5102',
+            cst: '060',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('T-0223 e T-0225: ProdutoHub.similares[], EstoqueHub previsão de chegada e FilialHub regras CIF são aditivos', () => {
+    expect(
+      c.ProdutoHub.strict().safeParse({
+        external_id: 'P1',
+        ativo: true,
+        sku: 'SKU-1',
+        nome: 'Filtro',
+        unidade: 'UN',
+        similares: ['P2', 'P3'],
+      }).success,
+    ).toBe(true);
+    expect(
+      EstoqueHub.strict().safeParse({
+        external_id: 'E1',
+        ativo: true,
+        deposito_external_id: 'D1',
+        produto_external_id: 'P1',
+        saldo: 0,
+        filial_external_id: 'F1',
+        previsao_chegada_em: '2026-12-20',
+        oc_numero: 'OC-901',
+        oc_quantidade: 120,
+      }).success,
+    ).toBe(true);
+    expect(
+      c.FilialHub.strict().safeParse({
+        external_id: 'F1',
+        ativo: true,
+        codigo: '0001',
+        nome: 'Matriz Manaus',
+        minimo_cif_cents: 250_000,
+        minimo_faturamento_cents: 50_000,
+        modalidade_frete_padrao: 'cif',
+      }).success,
+    ).toBe(true);
+  });
 });

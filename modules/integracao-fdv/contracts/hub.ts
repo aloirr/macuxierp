@@ -9,8 +9,12 @@ import { CampoErroFdv, CodigoErroFdv, ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE
 import {
   CatalogoNoHub,
   ClienteHub as ClienteHubSdk,
+  EstoqueHub as EstoqueHubSdk,
   ExternalId,
+  FilialHub as FilialHubSdk,
   LIMITE_CODIGO_FORMA_PAGAMENTO,
+  NotaFiscalHub,
+  NotaFiscalItemHub,
   ProdutoHub as ProdutoHubSdk,
 } from '@macuxierp/platform-sdk/hub-v1';
 
@@ -83,6 +87,12 @@ export const FilialHub = Base.extend({
   bairro: Texto(80).optional(),
   cep: z.string().regex(/^\d{8}$/).optional(),
   telefone: Texto(30).optional(),
+  // T-0225 (aditivo): regras comerciais de frete CIF grátis e mínimo de faturamento da filial.
+  ...FilialHubSdk.pick({
+    minimo_cif_cents: true,
+    minimo_faturamento_cents: true,
+    modalidade_frete_padrao: true,
+  }).shape,
 });
 export type FilialHub = z.infer<typeof FilialHub>;
 
@@ -156,6 +166,7 @@ export const ProdutoHub = Base.extend({
     oferece_junto: true,
     desconto_maximo_pct: true,
     etiquetas: true,
+    similares: true,
   }).shape,
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
@@ -187,6 +198,12 @@ export const EstoqueHub = Base.extend({
   produto_external_id: ExternalId,
   saldo: Quantidade,
   filial_external_id: ExternalId,
+  // T-0223 (aditivo): previsão de chegada no estoque para produtos sem saldo.
+  ...EstoqueHubSdk.pick({
+    previsao_chegada_em: true,
+    oc_numero: true,
+    oc_quantidade: true,
+  }).shape,
 });
 export type EstoqueHub = z.infer<typeof EstoqueHub>;
 
@@ -244,7 +261,7 @@ export const ClienteEnderecoHub = Base.extend({
 });
 export type ClienteEnderecoHub = z.infer<typeof ClienteEnderecoHub>;
 
-export { CatalogoNoHub };
+export { CatalogoNoHub, NotaFiscalHub, NotaFiscalItemHub };
 
 export const PAYLOADS_HUB = {
   filial: FilialHub,

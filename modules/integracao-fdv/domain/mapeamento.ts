@@ -135,6 +135,10 @@ export function mapearFilial(ev: EventoFilial, ocorridoEm: string): { registro: 
     complemento: ev.endereco.complemento,
     bairro: ev.endereco.bairro,
     cep: ev.endereco.cep.replace(/\D/g, ''),
+    // T-0225 (aditivo): só inclui quando configurado, preservando o hash de filiais legadas sem regra CIF.
+    ...(typeof ev.minimo_cif_cents === 'number' && ev.minimo_cif_cents > 0 ? { minimo_cif_cents: ev.minimo_cif_cents } : {}),
+    ...(typeof ev.minimo_faturamento_cents === 'number' && ev.minimo_faturamento_cents > 0 ? { minimo_faturamento_cents: ev.minimo_faturamento_cents } : {}),
+    ...(ev.modalidade_frete_padrao ? { modalidade_frete_padrao: ev.modalidade_frete_padrao } : {}),
   }, ev.id);
   const referencia = ev.padrao && !ev.inativo ? { tipo: 'filial_padrao' as const, erp_id: ev.id, dados: { filial_id: ev.id }, fonte_ocorrido_em: r.alterado_em } : null;
   return { registro: r, referencia };
@@ -355,6 +359,10 @@ export function mapearEstoque(agregadoId: string, ev: EventoEstoque, ocorridoEm:
       produto_external_id: ev.produto_id,
       saldo: quantidade4(ev.quantidade),
       filial_external_id: ev.filial_id,
+      // T-0223 (aditivo): previsão de chegada só vai quando preenchida, mantendo o hash de saldos sem OC.
+      ...(ev.previsao_chegada_em ? { previsao_chegada_em: ev.previsao_chegada_em } : {}),
+      ...(ev.oc_numero ? { oc_numero: ev.oc_numero } : {}),
+      ...(typeof ev.oc_quantidade_escala4 === 'number' ? { oc_quantidade: quantidade4(ev.oc_quantidade_escala4) } : {}),
     },
     agregadoId,
     { filial_id: ev.filial_id, produto_id: ev.produto_id },
