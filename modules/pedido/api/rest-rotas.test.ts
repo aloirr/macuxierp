@@ -35,6 +35,7 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
       'POST /pedidos',
       'POST /pedidos/:id/cancelar',
       'POST /pedidos/:id/retorno',
+      'POST /pedidos/simular-impostos',
     ]);
     expect(rotas.every((r) => r.recurso === 'pedidos' && (r.acao === 'ler' || r.acao === 'escrever'))).toBe(true);
   });
@@ -477,4 +478,39 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
     expect(postInativo.status).toBe(422);
     expect(postInativo.corpo.codigo).toBe('RN-PED-02');
   });
+
+  it('T-0224: POST /pedidos/simular-impostos calcula ICMS-ST, IPI e desconto SUFRAMA em centavos e valida entrada', async () => {
+    const ok = await api.chamar('POST', '/pedidos/simular-impostos', {
+      corpo: {
+        uf_destino: 'AM',
+        suframa_ativo: true,
+        itens: [
+          {
+            sequencia: 1,
+            codigo: 'PAST-4410',
+            quantidade_escala4: 100_000,
+            valor_unitario_cents: 10_000,
+            desconto_cents: 0,
+            mva_bp: 4000,
+            aliquota_icms_proprio_bp: 1200,
+            aliquota_icms_st_bp: 2000,
+            aliquota_ipi_bp: 300,
+            desconto_suframa_bp: 700,
+          },
+        ],
+      },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.corpo).toMatchObject({
+      subtotal_cents: 100_000,
+      icms_st_cents: 16_840,
+      ipi_cents: 3_000,
+      desconto_suframa_cents: 7_000,
+      total_com_impostos_cents: 112_840,
+    });
+
+    const invalido = await api.chamar('POST', '/pedidos/simular-impostos', { corpo: { itens: [] } });
+    expect(invalido.status).toBe(400);
+  });
 });
+
