@@ -3,7 +3,7 @@
  * banco usa as variáveis do libpq (`PGHOST`, `PGPORT`, `PGUSER=macuxierp_app`, `PGPASSWORD`, `PGDATABASE`).
  */
 import { lerChaveA1 } from '@macuxierp/core/api';
-import { chaveIntegracaoDoAmbiente, lerChaveMestra, PADRAO_HEX_32, planosLigados } from '@macuxierp/platform-sdk';
+import { chaveIntegracaoDoAmbiente, chaveMailDoAmbiente, lerChaveMestra, PADRAO_HEX_32, planosLigados } from '@macuxierp/platform-sdk';
 import { lerPepperEntrada } from './entrada/autenticacao';
 import { z } from 'zod';
 import type { ConfigEmail } from './email/porta';
@@ -106,6 +106,8 @@ export interface ConfigApi {
   chaveTotp: Buffer | null;
   /** `MACUXIERP_PLANOS=1` (T-0054, ADR 0022 §7): bandeira de planos e travas de licença; padrão `false`. */
   planosAtivos: boolean;
+  /** `MACUXIERP_CHAVE_MAIL` (ADR 0029): 32 bytes para o cofre do Macuxi Mail; ausente = `null`. */
+  chaveMail?: Buffer | null;
   /** Caminho do Unix socket do controlador `macuxi-dbctl` (ADR 0028); ausente = controlador indisponível. */
   dbctlSocket?: string | null;
   /** E-mail transacional (T-0076, `MACUXI_EMAIL_TRANSPORTE` e `MACUXI_SMTP_*`); ver `lerConfigEmail` e `email/porta.ts`. */
@@ -149,6 +151,7 @@ export function lerConfigApi(env: NodeJS.ProcessEnv): ConfigApi {
     segredoBff: e.MACUXIERP_SEGREDO_BFF ?? null,
     senhaConfig,
     chaveTotp,
+    chaveMail: chaveMailDoAmbiente(env),
     planosAtivos: planosLigados(env),
     dbctlSocket: e.MACUXIERP_DBCTL_SOCKET ?? null,
     email: email.email,

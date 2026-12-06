@@ -84,6 +84,7 @@ import { lerMultipart } from '../multipart';
 import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, type LimitesEnvioTemporaria } from './contas';
 import { pluginBancoDadosPlataforma } from './banco-dados';
 import type { ClienteDbctl } from './dbctl-cliente';
+import { pluginEmailPlataforma, type VerificarDominioResend } from './email';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
 import { listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
@@ -123,6 +124,10 @@ export interface DependenciasPlataformaApi {
   limitesEnvioTemporaria?: LimitesEnvioTemporaria;
   /** ADR 0028 (Frente D): cliente do controlador local `macuxi-dbctl` via Unix socket; ausente = indisponível. */
   dbctl?: ClienteDbctl;
+  /** ADR 0029 (Frente E): chave mestra `MACUXIERP_CHAVE_MAIL` (32 bytes) para o cofre do Macuxi Mail. */
+  chaveMail?: Buffer | null;
+  /** ADR 0029 (Frente E): verificador Resend injetável para testes sem rede. */
+  verificarDominioResend?: VerificarDominioResend;
 }
 
 interface Contexto {
@@ -410,7 +415,11 @@ export function montarPlataforma(
     chaveTotp: d.chaveTotp ?? null,
     confirmacaoSenha: c.confirmacao,
   });
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados]) {
+  const pluginEmail = pluginEmailPlataforma({
+    chaveMail: d.chaveMail ?? null,
+    ...(d.verificarDominioResend ? { verificarDominioResend: d.verificarDominioResend } : {}),
+  });
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);

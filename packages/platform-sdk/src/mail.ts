@@ -1,0 +1,378 @@
+/**
+ * Contratos Zod e constantes do Macuxi Mail (Frente E, ADR 0029):
+ * - Gestão no Superadmin (`/v1/plataforma/email/*`, exclusivo do perfil Master);
+ * - Webmail corporativo isolado (`https://mail.macuxifdv.com.br`, `/api/mail/*` e `/webhook/resend`);
+ * - Sem Node: pode ser importado pela `apps/web`, `apps/api` e `apps/mail`.
+ */
+import { z } from 'zod';
+import { PADRAO_UUID } from './banco';
+
+const Uuid = z.string().regex(PADRAO_UUID, 'UUID inválido');
+
+/** Cookie exclusivo do webmail (isolado de `macuxierp_config` e `macuxierp_refresh`). */
+export const COOKIE_MAIL = 'mx_mail';
+/** AAD fixo da cifra AES-256-GCM das credenciais Resend no cofre do Macuxi Mail. */
+export const AAD_MAIL_RESEND = 'macuxi-mail/config-resend@v1';
+/** Limite por anexo: 15 MB. */
+export const TAMANHO_MAXIMO_ANEXO_MAIL = 15 * 1024 * 1024;
+/** Limite total por e-mail (soma dos anexos): 25 MB. */
+export const TAMANHO_MAXIMO_EMAIL_MAIL = 25 * 1024 * 1024;
+/** Domínio padrão do Macuxi Mail. */
+export const DOMINIO_MAIL_PADRAO = 'macuxifdv.com.br';
+
+/** Extensões bloqueadas em anexos (executáveis, scripts e SVG executável). */
+export const EXTENSOES_PROIBIDAS_MAIL = Object.freeze([
+  '.exe',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.msi',
+  '.scr',
+  '.pif',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.vbs',
+  '.ps1',
+  '.sh',
+  '.jar',
+  '.dll',
+  '.hta',
+  '.svg',
+] as const);
+
+/** Pastas do webmail (na ordem lateral do layout aprovado). */
+export const PASTAS_MAIL = ['entrada', 'enviados', 'rascunhos', 'arquivados', 'lixeira'] as const;
+export const PastaMail = z.enum(PASTAS_MAIL);
+export type PastaMail = z.infer<typeof PastaMail>;
+
+/** Situação do 2FA exibida na aba Contas e caixas. */
+export const StatusTotpMail = z.enum(['ativo', 'pendente', 'desligado']);
+export type StatusTotpMail = z.infer<typeof StatusTotpMail>;
+
+/** Papel de membro em caixa compartilhada. */
+export const PapelMembroCaixaMail = z.enum(['leitura', 'envio']);
+export type PapelMembroCaixaMail = z.infer<typeof PapelMembroCaixaMail>;
+
+/** Tipos de evento de telemetria Resend. */
+export const TipoEventoEntregaMail = z.enum(['sent', 'delivered', 'bounced', 'complained', 'received', 'failed']);
+export type TipoEventoEntregaMail = z.infer<typeof TipoEventoEntregaMail>;
+
+/** Caminhos relativos a `/v1/plataforma` para gestão no Superadmin. */
+export const CAMINHOS_EMAIL_PLATAFORMA = Object.freeze({
+  painel: '/email/painel',
+  contas: '/email/contas',
+  conta: (id: string) => `/email/contas/${id}`,
+  contaRedefinirSenha: (id: string) => `/email/contas/${id}/redefinir-senha`,
+  caixas: '/email/caixas',
+  caixa: (id: string) => `/email/caixas/${id}`,
+  caixaMembros: (id: string) => `/email/caixas/${id}/membros`,
+  assinaturaPadrao: '/email/assinatura-padrao',
+  config: '/email/config',
+  configTestar: '/email/config/testar',
+  configRevogar: '/email/config/revogar',
+  entregas: '/email/entregas',
+} as const);
+
+const EmailCorporativo = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Informe um e-mail válido.')
+  .max(180);
+
+const DominioMail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Informe um domínio válido (ex.: macuxifdv.com.br).')
+  .max(120);
+
+/** Mascara um segredo preservando prefixo conhecido e os 4 últimos caracteres (nunca expõe o meio). */
+export function mascararSegredoMail(segredo: string): string {
+  const limpo = segredo.trim();
+  if (limpo.length <= 8) return '••••••••';
+  const prefixo = limpo.startsWith('whsec_') ? 'whsec_' : limpo.startsWith('re_') ? 're_' : '';
+  const cauda = limpo.slice(-4);
+  return `${prefixo}••••••••••••••••••••${cauda}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Contratos Superadmin (`/v1/plataforma/email/*`)
+// ---------------------------------------------------------------------------------------------------------------
+export const ContaMail = z.object({
+  id: Uuid,
+  nome: z.string().min(2).max(120),
+  email: EmailCorporativo,
+  totp_status: StatusTotpMail,
+  ativa: z.boolean(),
+  deve_trocar_senha: z.boolean(),
+  assinatura_texto: z.string(),
+  assinatura_html: z.string(),
+  ultimo_acesso_em: z.string().nullable(),
+  created_at: z.string(),
+});
+export type ContaMail = z.infer<typeof ContaMail>;
+
+export const CriarContaMailEntrada = z
+  .object({
+    nome: z.string().trim().min(2, 'Informe o nome completo.').max(120),
+    email: EmailCorporativo,
+    senha_temporaria: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres.').max(128).optional(),
+    assinatura_texto: z.string().max(4000).optional().default(''),
+    assinatura_html: z.string().max(8000).optional().default(''),
+  })
+  .strict();
+export type CriarContaMailEntrada = z.infer<typeof CriarContaMailEntrada>;
+
+export const CriarContaMailResposta = z.object({
+  id: Uuid,
+  email: EmailCorporativo,
+  senha_temporaria: z.string().min(8),
+});
+export type CriarContaMailResposta = z.infer<typeof CriarContaMailResposta>;
+
+export const AtualizarContaMailEntrada = z
+  .object({
+    nome: z.string().trim().min(2).max(120).optional(),
+    assinatura_texto: z.string().max(4000).optional(),
+    assinatura_html: z.string().max(8000).optional(),
+    ativa: z.boolean().optional(),
+  })
+  .strict();
+export type AtualizarContaMailEntrada = z.infer<typeof AtualizarContaMailEntrada>;
+
+export const RedefinirSenhaMailEntrada = z
+  .object({
+    senha_temporaria: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres.').max(128).optional(),
+  })
+  .strict();
+export type RedefinirSenhaMailEntrada = z.infer<typeof RedefinirSenhaMailEntrada>;
+
+export const RedefinirSenhaMailResposta = z.object({
+  id: Uuid,
+  senha_temporaria: z.string().min(8),
+});
+export type RedefinirSenhaMailResposta = z.infer<typeof RedefinirSenhaMailResposta>;
+
+export const MembroCaixaMail = z.object({
+  conta_id: Uuid,
+  nome: z.string(),
+  email: EmailCorporativo,
+  papel: PapelMembroCaixaMail,
+});
+export type MembroCaixaMail = z.infer<typeof MembroCaixaMail>;
+
+export const MembroCaixaEntrada = z
+  .object({
+    conta_id: Uuid,
+    papel: PapelMembroCaixaMail.default('envio'),
+  })
+  .strict();
+
+export const CaixaCompartilhadaMail = z.object({
+  id: Uuid,
+  nome: z.string().min(2).max(120),
+  email: EmailCorporativo,
+  assinatura_nome: z.string(),
+  assinatura_texto: z.string(),
+  assinatura_html: z.string(),
+  ativa: z.boolean(),
+  membros: z.array(MembroCaixaMail),
+});
+export type CaixaCompartilhadaMail = z.infer<typeof CaixaCompartilhadaMail>;
+
+export const CriarCaixaMailEntrada = z
+  .object({
+    nome: z.string().trim().min(2, 'Informe o nome da caixa.').max(120),
+    email: EmailCorporativo,
+    assinatura_nome: z.string().trim().max(120).optional(),
+    assinatura_texto: z.string().max(4000).optional().default(''),
+    assinatura_html: z.string().max(8000).optional().default(''),
+    membros: z.array(MembroCaixaEntrada).optional().default([]),
+  })
+  .strict();
+export type CriarCaixaMailEntrada = z.infer<typeof CriarCaixaMailEntrada>;
+
+export const AtualizarCaixaMailEntrada = z
+  .object({
+    nome: z.string().trim().min(2).max(120).optional(),
+    assinatura_nome: z.string().trim().max(120).optional(),
+    assinatura_texto: z.string().max(4000).optional(),
+    assinatura_html: z.string().max(8000).optional(),
+    ativa: z.boolean().optional(),
+  })
+  .strict();
+export type AtualizarCaixaMailEntrada = z.infer<typeof AtualizarCaixaMailEntrada>;
+
+export const DefinirMembrosCaixaMailEntrada = z
+  .object({
+    membros: z.array(MembroCaixaEntrada),
+  })
+  .strict();
+export type DefinirMembrosCaixaMailEntrada = z.infer<typeof DefinirMembrosCaixaMailEntrada>;
+
+export const AssinaturaPadraoMailEntrada = z
+  .object({
+    texto: z.string().max(4000),
+    html: z.string().max(8000).optional().default(''),
+  })
+  .strict();
+export type AssinaturaPadraoMailEntrada = z.infer<typeof AssinaturaPadraoMailEntrada>;
+
+export const ConfigResendMail = z.object({
+  dominio: z.string(),
+  api_key_configurada: z.boolean(),
+  api_key_mascara: z.string(),
+  webhook_secret_configurado: z.boolean(),
+  webhook_secret_mascara: z.string(),
+  aviso_externo_email: z.string().nullable(),
+  assinatura_padrao_texto: z.string(),
+  assinatura_padrao_html: z.string(),
+  limite_diario: z.number().int().positive(),
+  limite_mensal: z.number().int().positive(),
+  dominio_verificado: z.boolean(),
+  mx_ativo: z.boolean(),
+  ultimo_teste_em: z.string().nullable(),
+  ultimo_teste_ok: z.boolean().nullable(),
+  ultimo_teste_mensagem: z.string().nullable(),
+});
+export type ConfigResendMail = z.infer<typeof ConfigResendMail>;
+
+export const SalvarConfigResendMailEntrada = z
+  .object({
+    dominio: DominioMail.default(DOMINIO_MAIL_PADRAO),
+    api_key: z.string().trim().min(8).max(256).optional(),
+    webhook_secret: z.string().trim().min(8).max(256).optional(),
+    aviso_externo_email: z.union([EmailCorporativo, z.literal('')]).nullable().optional(),
+    limite_diario: z.number().int().min(1).max(1_000_000).optional().default(100),
+    limite_mensal: z.number().int().min(1).max(10_000_000).optional().default(3000),
+  })
+  .strict();
+export type SalvarConfigResendMailEntrada = z.infer<typeof SalvarConfigResendMailEntrada>;
+
+export const TestarConexaoResendResposta = z.object({
+  ok: z.boolean(),
+  dominio: z.string(),
+  dominio_verificado: z.boolean(),
+  mx_ativo: z.boolean(),
+  mensagem: z.string(),
+});
+export type TestarConexaoResendResposta = z.infer<typeof TestarConexaoResendResposta>;
+
+export const EventoEntregaMail = z.object({
+  id: Uuid,
+  resend_email_id: z.string(),
+  tipo_evento: TipoEventoEntregaMail,
+  remetente_email: z.string(),
+  destinatario_email: z.string(),
+  assunto: z.string(),
+  codigo_erro: z.string().nullable(),
+  motivo: z.string().nullable(),
+  ocorrido_em: z.string(),
+});
+export type EventoEntregaMail = z.infer<typeof EventoEntregaMail>;
+
+export const MetricasMail = z.object({
+  envios_hoje: z.number().int().nonnegative(),
+  envios_mes: z.number().int().nonnegative(),
+  entregues_30d: z.number().int().nonnegative(),
+  bounces_30d: z.number().int().nonnegative(),
+});
+export type MetricasMail = z.infer<typeof MetricasMail>;
+
+export const PainelEmailPlataformaResposta = z.object({
+  contas: z.array(ContaMail),
+  caixas_compartilhadas: z.array(CaixaCompartilhadaMail),
+  config: ConfigResendMail,
+  metricas: MetricasMail,
+  ultimos_eventos: z.array(EventoEntregaMail),
+});
+export type PainelEmailPlataformaResposta = z.infer<typeof PainelEmailPlataformaResposta>;
+
+export const ListarEntregasMailConsulta = z.object({
+  tipo: TipoEventoEntregaMail.optional(),
+  busca: z.string().trim().max(120).optional(),
+  limite: z.coerce.number().int().min(1).max(200).optional().default(50),
+});
+export type ListarEntregasMailConsulta = z.infer<typeof ListarEntregasMailConsulta>;
+
+export const ListarEntregasMailResposta = z.object({
+  eventos: z.array(EventoEntregaMail),
+});
+export type ListarEntregasMailResposta = z.infer<typeof ListarEntregasMailResposta>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Contratos Webmail (`https://mail.macuxifdv.com.br` · `/api/mail/*`)
+// ---------------------------------------------------------------------------------------------------------------
+export const EnderecoEmailMail = z.object({
+  nome: z.string().max(120).optional().default(''),
+  email: EmailCorporativo,
+});
+export type EnderecoEmailMail = z.infer<typeof EnderecoEmailMail>;
+
+export const LoginWebmailEntrada = z
+  .object({
+    email: EmailCorporativo,
+    senha: z.string().min(1, 'Informe a senha.').max(128),
+  })
+  .strict();
+export type LoginWebmailEntrada = z.infer<typeof LoginWebmailEntrada>;
+
+export const TrocarSenhaWebmailEntrada = z
+  .object({
+    senha_atual: z.string().min(1).max(128).optional(),
+    senha_nova: z.string().min(8, 'A nova senha precisa ter ao menos 8 caracteres.').max(128),
+  })
+  .strict();
+export type TrocarSenhaWebmailEntrada = z.infer<typeof TrocarSenhaWebmailEntrada>;
+
+export const SegundoFatorWebmailEntrada = z
+  .object({
+    codigo: z.string().trim().regex(/^\d{6}$/, 'Informe o código de 6 dígitos.'),
+  })
+  .strict();
+export type SegundoFatorWebmailEntrada = z.infer<typeof SegundoFatorWebmailEntrada>;
+
+export const EnviarEmailEntrada = z
+  .object({
+    de_caixa_tipo: z.enum(['pessoal', 'compartilhada']).default('pessoal'),
+    de_caixa_id: Uuid,
+    para: z.array(EmailCorporativo).min(1, 'Informe ao menos um destinatário.').max(50),
+    cc: z.array(EmailCorporativo).max(50).optional().default([]),
+    cco: z.array(EmailCorporativo).max(50).optional().default([]),
+    assunto: z.string().trim().min(1, 'Informe o assunto.').max(300),
+    corpo_texto: z.string().max(200_000).optional().default(''),
+    corpo_html: z.string().max(400_000).optional().default(''),
+    thread_id: Uuid.optional(),
+    in_reply_to: z.string().max(500).optional(),
+    references: z.array(z.string().max(500)).max(30).optional().default([]),
+    rascunho_id: Uuid.optional(),
+    anexos_ids: z.array(Uuid).max(20).optional().default([]),
+  })
+  .strict();
+export type EnviarEmailEntrada = z.infer<typeof EnviarEmailEntrada>;
+
+export const SalvarRascunhoEntrada = z
+  .object({
+    rascunho_id: Uuid.optional(),
+    de_caixa_tipo: z.enum(['pessoal', 'compartilhada']).default('pessoal'),
+    de_caixa_id: Uuid,
+    para: z.array(EmailCorporativo).max(50).optional().default([]),
+    cc: z.array(EmailCorporativo).max(50).optional().default([]),
+    cco: z.array(EmailCorporativo).max(50).optional().default([]),
+    assunto: z.string().max(300).optional().default(''),
+    corpo_texto: z.string().max(200_000).optional().default(''),
+    corpo_html: z.string().max(400_000).optional().default(''),
+    thread_id: Uuid.optional(),
+  })
+  .strict();
+export type SalvarRascunhoEntrada = z.infer<typeof SalvarRascunhoEntrada>;
+
+export const AtualizarThreadEntrada = z
+  .object({
+    pasta: PastaMail.optional(),
+    lida: z.boolean().optional(),
+  })
+  .strict();
+export type AtualizarThreadEntrada = z.infer<typeof AtualizarThreadEntrada>;

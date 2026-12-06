@@ -105,12 +105,24 @@ export const ACOES_PLATAFORMA = [
   'plataforma.banco.operacao',
   'plataforma.banco.ativar',
   'plataforma.banco.reverter',
+  // Frente E (ADR 0029): gestão do Macuxi Mail no Superadmin (exclusivo Master)
+  'plataforma.email.ver',
+  'plataforma.email.conta_criar',
+  'plataforma.email.conta_editar',
+  'plataforma.email.conta_redefinir_senha',
+  'plataforma.email.caixa_criar',
+  'plataforma.email.caixa_editar',
+  'plataforma.email.caixa_membros',
+  'plataforma.email.assinatura_salvar',
+  'plataforma.email.config_salvar',
+  'plataforma.email.config_testar',
+  'plataforma.email.config_revogar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
 /**
  * O par (assunto, verbo) da matriz de cada ação (ADR 0012 §1-C §2; RN-CORE-55), o mesmo da `permissao_da_funcao()` da
- * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028). Ação nova sem linha aqui não
+ * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028; E-mail, ADR 0029). Ação nova sem linha aqui não
  * compila. Trocar e-mail e enviar senha temporária são `editar` no assunto do alvo. A ação de rota que serve a leitura e a
  * escrita (ex.: `plataforma.cadastros.carga`) tem o par da escrita; o `GET` dela pede só o `ver` (`parDaRotaPlataforma`).
  */
@@ -172,6 +184,17 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.banco.operacao': null,
   'plataforma.banco.ativar': null,
   'plataforma.banco.reverter': null,
+  'plataforma.email.ver': null,
+  'plataforma.email.conta_criar': null,
+  'plataforma.email.conta_editar': null,
+  'plataforma.email.conta_redefinir_senha': null,
+  'plataforma.email.caixa_criar': null,
+  'plataforma.email.caixa_editar': null,
+  'plataforma.email.caixa_membros': null,
+  'plataforma.email.assinatura_salvar': null,
+  'plataforma.email.config_salvar': null,
+  'plataforma.email.config_testar': null,
+  'plataforma.email.config_revogar': null,
 });
 
 /**

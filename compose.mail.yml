@@ -1,0 +1,65 @@
+# Serviço satélite isolado Macuxi Mail (`https://mail.macuxifdv.com.br`, ADR 0029).
+# Sobe e troca de forma 100% independente via `scripts/deploy/producao/implantar-mail.sh`,
+# sem reiniciar `macuxierp-api`, `macuxierp-worker`, `macuxierp-web` nem `/opt/macuxi` (FDV).
+# Sem porta exposta no host: roteado pela rede externa do Cloudflare Tunnel via alias `macuxierp-mail:8200`.
+
+services:
+  macuxierp-mail:
+    image: ${MACUXIERP_IMAGEM_MAIL:?defina MACUXIERP_IMAGEM_MAIL em imagens.mail.env (implantar-mail.sh)}
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+    volumes:
+      - ./certs:/certs:ro
+    environment:
+      PGHOST: ${MACUXI_PG_HOST:?banco.env sem MACUXI_PG_HOST}
+      PGPORT: ${MACUXI_PG_PORTA:-5432}
+      PGDATABASE: ${MACUXIERP_BANCO:-macuxierp}
+      PGUSER: macuxierp_mail
+      PGPASSWORD: ${MACUXIERP_SENHA_MAIL:?gerados.env sem MACUXIERP_SENHA_MAIL}
+      PGSSLMODE: ${MACUXIERP_PG_SSL_NODE:-require}
+      PGSSLROOTCERT: /certs/dbaas-ca.pem
+      MACUXIERP_CHAVE_MAIL: ${MACUXIERP_CHAVE_MAIL:?env sem MACUXIERP_CHAVE_MAIL}
+      MACUXI_S3_ENDPOINT: ${MACUXI_S3_ENDPOINT:-}
+      MACUXI_S3_BUCKET: ${MACUXI_S3_BUCKET:-}
+      MACUXI_S3_REGIAO: ${MACUXI_S3_REGIAO:-us-east-1}
+      MACUXI_S3_CHAVE_ID: ${MACUXI_S3_CHAVE_ID:-}
+      MACUXI_S3_SEGREDO: ${MACUXI_S3_SEGREDO:-}
+      MACUXIERP_HOST: 0.0.0.0
+      MACUXIERP_MAIL_PORTA: '8200'
+      MACUXIERP_COOKIE_SEGURO: '1'
+      MACUXIERP_MAIL_PG_POOL: '5'
+      MACUXIERP_VERSAO: ${MACUXIERP_VERSAO_MAIL:-dev}
+      NODE_OPTIONS: --max-old-space-size=192
+    networks:
+      padrao: {}
+      tunel:
+        aliases: [macuxierp-mail]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8200/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+networks:
+  padrao: {}
+  tunel:
+    external: true
+    name: ${MACUXIERP_REDE_TUNEL:?defina MACUXIERP_REDE_TUNEL (rede externa do Cloudflare Tunnel do FDV)}

@@ -60,6 +60,7 @@ acrescentar() { # nome valor: só se a variável ainda não existir (nunca regen
 acrescentar MACUXIERP_SENHA_APP "$(openssl rand -hex 32)"
 acrescentar MACUXIERP_SENHA_WORKER "$(openssl rand -hex 32)"
 acrescentar MACUXIERP_SENHA_LEITURA "$(openssl rand -hex 32)"
+acrescentar MACUXIERP_SENHA_MAIL "$(openssl rand -hex 32)"
 acrescentar MACUXIERP_JWT_SEGREDO "$(openssl rand -hex 48)"
 acrescentar MACUXIERP_SEGREDO_BFF "$(openssl rand -hex 32)"
 acrescentar MACUXIERP_PEPPER_ENTRADA "$(openssl rand -hex 32)"
@@ -88,6 +89,7 @@ chave_se_faltar() { # nome: gera só se ausente ou vazia; presente (válida ou n
 chave_se_faltar MACUXIERP_CHAVE_A1
 chave_se_faltar MACUXIERP_CHAVE_INTEGRACAO
 chave_se_faltar MACUXIERP_CHAVE_TOTP
+chave_se_faltar MACUXIERP_CHAVE_MAIL
 # Interruptor (não é segredo, fora da sentinela): grava o padrão só se ausente; o valor que o operador pôs nunca é trocado.
 interruptor_se_faltar() { # nome padrão
   [ -n "$(valor_env "$ENVF" "$1")" ] && return 0

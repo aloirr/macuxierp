@@ -337,7 +337,7 @@ export interface EntradaProducao {
    * `email` (T-0076): sem ele, ou `desligado`, o "Esqueci a senha" segue montado com o 202 neutro, sem gravar nem enviar
    * (a situação diz indisponível).
    */
-  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email' | 'chaveTotp' | 'planosAtivos' | 'dbctlSocket'>>;
+  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro' | 'segredoBff'> & Partial<Pick<ConfigApi, 'email' | 'chaveTotp' | 'chaveMail' | 'planosAtivos' | 'dbctlSocket'>>;
   /** Pino da API para o log dos módulos (o `main.ts` cria; os testes passam um com destino em memória). */
   log?: LogPedido;
   /**
@@ -420,6 +420,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             chaveIntegracao: e.chaveIntegracao ?? null,
             // T-0090: chave de cifra do segredo TOTP
             chaveTotp: e.config.chaveTotp ?? null,
+            // ADR 0029: chave mestra do cofre do Macuxi Mail
+            chaveMail: e.config.chaveMail ?? null,
             // T-0054: bandeira MACUXIERP_PLANOS
             planosAtivos: e.config.planosAtivos,
             // ADR 0028: controlador local macuxi-dbctl via Unix socket

@@ -99,6 +99,9 @@ const papeis = [
 if ((process.env.MACUXIERP_SENHA_CONFIG ?? '').trim() !== '') {
   papeis.push(['macuxierp_config', 'MACUXIERP_SENHA_CONFIG']);
 }
+if ((process.env.MACUXIERP_SENHA_MAIL ?? '').trim() !== '') {
+  papeis.push(['macuxierp_mail', 'MACUXIERP_SENHA_MAIL']);
+}
 const psql = (args, opcoes) => spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', ...args],
   { encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], ...opcoes });
 const iteracoes = 4096;
