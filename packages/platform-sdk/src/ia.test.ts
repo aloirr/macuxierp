@@ -24,6 +24,10 @@ describe('contratos e cofre HKDF do Assistente IA (paridade ADR 0090)', () => {
       chatgpt: 'api.openai.com',
       gemini: 'generativelanguage.googleapis.com',
     });
+    const gemini = CATALOGO_PROVEDORES_IA.find((p) => p.codigo === 'gemini')!;
+    expect(gemini.modelosOficiais).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-2.5-flash-lite']);
+    expect(gemini.modeloPadraoSugerido).toBe('gemini-3.5-flash-lite');
+    expect(gemini.modeloComplexoSugerido).toBe('gemini-3.8-flash');
   });
 
   it('mascara chave exibindo apenas prefixo e sufixo, nunca o miolo do segredo', () => {
