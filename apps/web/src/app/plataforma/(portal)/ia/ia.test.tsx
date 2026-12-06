@@ -92,12 +92,14 @@ describe('Plataforma › Assistente IA (/plataforma/ia, ADR 0090)', () => {
     expect(html).toContain('Gemini');
   });
 
-  it('exibe apenas prefixo mascarado e barra única de botões no rodapé (MENOS É MAIS)', () => {
+  it('exibe apenas prefixo mascarado e barra única fixa de botões no rodapé com Atualizar (MENOS É MAIS)', () => {
     const html = renderToStaticMarkup(<TelaIaPlataforma inicial={DADOS_MOCK} />);
     expect(html).toContain('sk-ant...9f1a');
     expect(html).toContain('AIzaSy...8c2b');
-    expect(html).toContain('rodape-acoes bd-rodape');
+    expect(html).toContain('rodape-pagina bd-rodape');
     expect(html).toContain('Testar conexão');
+    expect(html).toContain('data-botao-atualizar=""');
+    expect(html).toContain('>Atualizar</button>');
     expect(html).toContain('Revogar chave');
     expect(html).not.toContain('Cofre de IA indisponível');
   });

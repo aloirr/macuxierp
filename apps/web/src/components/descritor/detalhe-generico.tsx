@@ -1,16 +1,16 @@
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import type { DetalheVista } from '@/lib/descritor/tipos';
 import { AcoesDetalhe } from './acoes-detalhe';
 import { FaixaPendencias, Selo, TabelaVista } from './ui-cliente';
 
 /**
  * Detalhe genérico a partir da vista (Onda 1 — regras 11 e 12): cabeçalho, pendências, tabelas em `.cartao-tabela`,
- * decisão, histórico e uma única barra de ações no rodapé (downloads disponíveis + ações disponíveis, sem botões mortos
- * nem link "Voltar para a lista" duplicando a trilha).
+ * decisão, histórico e uma única barra de ações fixa no rodapé (downloads disponíveis + ações disponíveis + Atualizar,
+ * sem botões mortos nem link "Voltar para a lista" duplicando a trilha).
  */
 export function DetalheGenerico({ vista, rota, rotaDaPagina }: { vista: DetalheVista; rota: string; rotaDaPagina: string; voltar?: string }) {
   const downloadsAtivos = (vista.downloads ?? []).filter((d) => !d.desabilitado);
   const acoesAtivas = vista.acoes.filter((a) => !a.desabilitada);
-  const temRodape = downloadsAtivos.length > 0 || acoesAtivas.length > 0;
 
   return (
     <article>
@@ -37,22 +37,21 @@ export function DetalheGenerico({ vista, rota, rotaDaPagina }: { vista: DetalheV
           {vista.historico.length === 0 ? <p className="apoio">Sem eventos.</p> : <ol>{vista.historico.map((e, i) => <li key={i}><span className="num">{e.quando}</span> · {e.texto}</li>)}</ol>}
         </section>
       )}
-      {temRodape && (
-        <div className="rodape-pagina">
-          <div className="barra-acoes" style={{ margin: 0 }}>
-            {downloadsAtivos.map((d) => (
-              <a
-                key={d.rotulo}
-                className={d.principal ? 'mx-botao' : 'mx-botao-secundario'}
-                href={`/baixar-arquivo?${new URLSearchParams({ caminho: d.href }).toString()}`}
-              >
-                {d.rotulo}
-              </a>
-            ))}
-            <AcoesDetalhe acoes={acoesAtivas} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
-          </div>
+      <div className="rodape-pagina" role="region" aria-label="Ações da página">
+        <div className="barra-acoes" style={{ margin: 0 }}>
+          {downloadsAtivos.map((d) => (
+            <a
+              key={d.rotulo}
+              className={d.principal ? 'mx-botao' : 'mx-botao-secundario'}
+              href={`/baixar-arquivo?${new URLSearchParams({ caminho: d.href }).toString()}`}
+            >
+              {d.rotulo}
+            </a>
+          ))}
+          <BotaoAtualizar />
+          {acoesAtivas.length > 0 && <AcoesDetalhe acoes={acoesAtivas} rota={rota} rotaDaPagina={rotaDaPagina} compacta />}
         </div>
-      )}
+      </div>
     </article>
   );
 }

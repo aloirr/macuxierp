@@ -19,6 +19,7 @@ import {
 } from '@macuxierp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import {
   ativarBancoAcao,
   atualizarStatusBancoAcao,
@@ -153,17 +154,15 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     };
   }, [copiaEmAndamento, progressoCopia, mostrar]);
 
-  const atualizarLeitura = useCallback(() => {
+  const atualizarLeitura = useCallback(async () => {
     limpar();
-    iniciar(async () => {
-      const r = await atualizarStatusBancoAcao();
-      if (r.ok) {
-        setStatus(r.valor);
-        mostrar(resultadoSucesso('Leitura atualizada.'));
-      } else {
-        mostrar(resultadoErro(r.erro));
-      }
-    });
+    const r = await atualizarStatusBancoAcao();
+    if (r.ok) {
+      setStatus(r.valor);
+      mostrar(resultadoSucesso('Leitura atualizada.'));
+    } else {
+      mostrar(resultadoErro(r.erro));
+    }
   }, [limpar, mostrar]);
 
   const executarTestar = () => {
@@ -463,9 +462,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
       </section>
 
       <div className="rodape-pagina bd-rodape">
-        <button type="button" className="mx-botao-primario" disabled={pendente} onClick={atualizarLeitura}>
-          {pendente ? 'Atualizando…' : 'Atualizar'}
-        </button>
+        <BotaoAtualizar className="mx-botao-primario" desabilitado={pendente} aoAtualizar={atualizarLeitura} />
       </div>
     </>
   );
@@ -663,6 +660,12 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         >
           Ativar novo banco
         </button>
+
+        <BotaoAtualizar
+          className="mx-botao-secundario"
+          desabilitado={pendente || copiaEmAndamento}
+          aoAtualizar={atualizarLeitura}
+        />
 
         {status.reversao_disponivel && (
           <button

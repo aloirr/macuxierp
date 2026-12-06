@@ -17,6 +17,7 @@ import {
   type ColunaTabela,
 } from '@macuxierp/ui';
 import { useMemo, useState, useTransition } from 'react';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
   atualizarCaixaEmailAcao,
@@ -450,19 +451,33 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     });
   };
 
-  const buscarEntregas = () => {
-    iniciar(async () => {
-      const r = await listarEntregasEmailAcao({
-        ...(filtroTipo ? { tipo: filtroTipo } : {}),
-        ...(filtroBusca.trim() ? { busca: filtroBusca.trim() } : {}),
-        limite: 100,
-      });
-      if (!r.ok) {
-        mostrar(resultadoErro(r.erro));
-        return;
-      }
-      setEntregas(r.valor.eventos);
+  const atualizarPainel = async () => {
+    limpar();
+    const r = await recarregarPainelEmailAcao();
+    if (!r.ok) {
+      mostrar(resultadoErro(r.erro));
+      return;
+    }
+    setPainel(r.valor);
+    setEntregas(r.valor.ultimos_eventos);
+    setDominio(r.valor.config.dominio || 'macuxifdv.com.br');
+    setAvisoEmail(r.valor.config.aviso_externo_email ?? '');
+    setAssinaturaPadrao(r.valor.config.assinatura_padrao_texto);
+    mostrar(resultadoSucesso('Painel de e-mail atualizado.'));
+  };
+
+  const atualizarEntregas = async () => {
+    limpar();
+    const r = await listarEntregasEmailAcao({
+      ...(filtroTipo ? { tipo: filtroTipo } : {}),
+      ...(filtroBusca.trim() ? { busca: filtroBusca.trim() } : {}),
+      limite: 100,
     });
+    if (!r.ok) {
+      mostrar(resultadoErro(r.erro));
+      return;
+    }
+    setEntregas(r.valor.eventos);
   };
 
   return (
@@ -518,7 +533,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                   />
                 </section>
 
-                <div className="rodape-acoes bd-rodape">
+                <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
                   <button type="button" className="botao" disabled={pendente} onClick={() => setModalNovaConta(true)}>
                     + Nova conta
                   </button>
@@ -528,6 +543,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                   <button type="button" className="botao-secundario" disabled={pendente} onClick={() => setModalAssinatura(true)}>
                     Assinatura padrão
                   </button>
+                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
                 </div>
               </>
             ),
@@ -647,13 +663,14 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                   />
                 </section>
 
-                <div className="rodape-acoes bd-rodape">
+                <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
                   <button type="button" className="botao" disabled={pendente} onClick={salvarResend}>
                     Salvar
                   </button>
                   <button type="button" className="botao-secundario" disabled={pendente} onClick={testarResend}>
                     Testar conexão
                   </button>
+                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
                   <button
                     type="button"
                     className="botao-destrutivo rodape-destrutivo"
@@ -711,10 +728,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                   />
                 </section>
 
-                <div className="rodape-acoes bd-rodape">
-                  <button type="button" className="botao" disabled={pendente} onClick={buscarEntregas}>
-                    Atualizar entregas
-                  </button>
+                <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
+                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarEntregas} />
                 </div>
               </>
             ),

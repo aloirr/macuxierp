@@ -71,7 +71,7 @@ describe('auditoria', () => {
       ]}
     />,
   );
-  it('Quando, Quem, Ação e Alvo; horário de Manaus; nome da lista ou início do identificador; sem botão; depois nulo não quebra', () => {
+  it('Quando, Quem, Ação e Alvo; horário de Manaus; nome da lista ou início do identificador; botão Atualizar único no rodapé fixo; depois nulo não quebra', () => {
     expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Quando', 'Quem', 'Ação', 'Alvo']);
     expect(h).toContain('28/11/2026 11:05');
     expect(h).toContain('Luana Exemplo');
@@ -80,6 +80,8 @@ describe('auditoria', () => {
     expect(h).toContain('Criou usuário');
     expect(h).toContain('Alterou perfil');
     expect(h).toContain('Migrou perfil');
-    expect(h).not.toMatch(/<button|@/);
+    expect(h).not.toContain('@');
+    expect(h.match(/<button/g)).toHaveLength(1);
+    expect(h).toMatch(/class="rodape-pagina"[^>]*><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
   });
 });

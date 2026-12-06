@@ -12,6 +12,7 @@ import type { FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { ordenarLinhas, ordenarPorRotulo } from '@/lib/ordem';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { AcoesDetalhe } from '@/components/descritor/acoes-detalhe';
 import { FiltrosLista } from '@/components/descritor/filtros-lista';
 import { TabelaNotasExpansivel, type LinhaNotaTabela } from './tabela-notas-expansivel';
@@ -215,23 +216,22 @@ export async function ListaNotasFiscais({
         <TabelaNotasExpansivel colunas={todasColunas} linhas={linhas} vazio={textoVazio} />
       </div>
 
-      {(barra || csv || proxima) && (
-        <div className="barra-acoes barra-rodape-lista">
-          {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}
-          {csv && (
-            <a className="mx-botao-secundario" href={csv}>
-              Exportar CSV
-            </a>
-          )}
-          {proxima && (
-            <nav className="paginacao" aria-label="Paginação">
-              <Link className="mx-botao-secundario" href={proxima}>
-                Próxima página
-              </Link>
-            </nav>
-          )}
-        </div>
-      )}
+      <div className="barra-acoes barra-rodape-lista">
+        {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}
+        <BotaoAtualizar />
+        {csv && (
+          <a className="mx-botao-secundario" href={csv}>
+            Exportar CSV
+          </a>
+        )}
+        {proxima && (
+          <nav className="paginacao" aria-label="Paginação">
+            <Link className="mx-botao-secundario" href={proxima}>
+              Próxima página
+            </Link>
+          </nav>
+        )}
+      </div>
     </section>
   );
 }

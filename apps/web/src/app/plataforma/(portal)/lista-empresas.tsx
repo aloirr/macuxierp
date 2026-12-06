@@ -5,7 +5,8 @@ import { resultadoErro } from '@/lib/resultado-acao';
 import { acumularPagina } from '@macuxierp/ui/paginacao';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { AUSENTE, codigoExibido, dataCriacao, filtrarEmpresas, itensAcaoEmpresa, type ChaveAcaoEmpresa } from '@/lib/config/empresa';
 import { validarMotivo } from '@/lib/config/formularios';
@@ -47,6 +48,10 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
   const [pendente, iniciar] = useTransition();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const chaves = useRef(new ChavesIdempotencia());
+  useEffect(() => {
+    setLinhas(empresas);
+    setCursor(proximo);
+  }, [empresas, proximo]);
   const visiveis = filtrarEmpresas(linhas, termo);
   const carregarMais = () => {
     if (!cursor) return;
@@ -141,6 +146,7 @@ export function ListaEmpresas({ empresas, vazio, proximo = null, busca = '' }: {
     <ResultadoAcao resultado={resultado} chave={chaveResultado} />
     <div className="barra-acoes barra-rodape-lista">
       <Link className="mx-botao" href="/plataforma/empresas/nova">{ROTULO_NOVO}</Link>
+      <BotaoAtualizar desabilitado={pendente} />
     </div>
     {pedido && pedido.chave === 'redefinir_senha' && (
       <DialogoMotivo

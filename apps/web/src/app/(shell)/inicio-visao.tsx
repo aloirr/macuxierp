@@ -1,3 +1,4 @@
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import type { AtalhoInicio } from '@/lib/inicio';
 
 /** Início do BKO: um cartão por atalho; com menos de 3, os cartões esticam e preenchem a linha (decisão 59). */
@@ -22,6 +23,7 @@ export function InicioVisao({ atalhos }: { atalhos: readonly AtalhoInicio[] }) {
           ))}
         </ul>
       )}
+      <BarraRodapeAtualizar />
     </>
   );
 }

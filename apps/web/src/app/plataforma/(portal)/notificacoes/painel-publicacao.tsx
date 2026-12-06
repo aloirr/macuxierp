@@ -5,6 +5,7 @@ import { linhaPublicacao, TEXTOS_PUBLICACAO as T, TOM_TIPO_NOTIFICACAO, type Des
 import { FUSO_PADRAO } from '@macuxierp/platform-sdk';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { publicarNotificacaoAcao, retirarNotificacaoAcao } from '@/lib/acoes-cliente';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { TOM_CHIP, ROTULO_TIPO } from '@/lib/notificacoes-pagina';
@@ -137,8 +138,9 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
         {campo('Link (opcional)', 'campo-medio', 'link', <input value={f.link} maxLength={LIMITES_NOTIFICACAO.link} placeholder="/caminho ou https://" onChange={(e) => mudar('link', e.target.value)} />)}
       </form>
       <ResultadoAcao resultado={resultado} chave={chave} />
-      <div className="barra-acoes barra-bloco">
+      <div className="rodape-pagina" role="region" aria-label="Ações da página">
         <button className="mx-botao" type="submit" form="form-publicacao" disabled={ocupado || id === ''}>{T.publicar}</button>
+        <BotaoAtualizar desabilitado={ocupado} />
         {proximoCursor && (
           <a className="mx-botao-secundario" href={`/plataforma/notificacoes?cursor=${encodeURIComponent(proximoCursor)}`}>Mais antigas</a>
         )}

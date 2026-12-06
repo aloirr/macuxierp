@@ -552,9 +552,10 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .cartao-tabela > .tabela-rolavel { border-radius: 8px; }
 .cartao-tabela thead th:first-child { border-top-left-radius: 7px; }
 .cartao-tabela thead th:last-child { border-top-right-radius: 7px; }
-/* RD-2381: a barra da lista é a do rodapé da página, com a paginação junta, à direita. */
-.barra-rodape-lista { align-items: center; margin: 0; }
+/* RD-2381: a barra da lista é a do rodapé da página, fixa acima do rodapé legal, com a paginação junta à direita. */
+.barra-rodape-lista { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25; align-items: center; margin: 16px 0 0; padding: 12px 0; background: var(--mx-cor-perola); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: var(--mx-sombra-rodape); }
 .barra-rodape-lista > .paginacao { margin: 0 0 0 auto; }
+@media (max-width: 640px) { .barra-rodape-lista { position: static; } }
 /* Topo: em 801-1023 px o nome do usuário sai para o topo caber numa linha. */
 @media (max-width: 1023px) { .casca > .topo .nome-usuario { display: none; } }
 /* /config em 390 px: o topo fica numa linha como o do BKO (assinatura, selo, Empresas, Sair); o nome do superadmin sai. */

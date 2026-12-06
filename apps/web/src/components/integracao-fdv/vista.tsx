@@ -1,14 +1,22 @@
 'use client';
 import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { SELO_SEM_CONECTOR, colunasStatusFdv, textoAlertaFalha, type LinhaStatusFdv, type VistaStatusFdv } from '@/lib/integracao-fdv';
 import { BotaoLog } from './log';
 
-/** Status da Integração FDV no BKO (T-0056) e Log por cadastro (T-0086, D-4): a tela só lê; o "Ações ▾" da linha abre o Log do cadastro. Credencial e ações são do /config. */
+/** Status da Integração FDV no BKO (T-0056) e Log por cadastro (T-0086, D-4): a tela só lê; o "Ações ▾" da linha abre o Log do cadastro e o rodapé traz o botão padrão Atualizar. Credencial e ações de escrita são do /config. */
 export function VistaIntegracaoFdv({ vista, podeVerLog = false, fuso = 'America/Manaus' }: { vista: VistaStatusFdv; podeVerLog?: boolean; fuso?: string }) {
   const colunas: ColunaTabela<LinhaStatusFdv>[] = colunasStatusFdv<LinhaStatusFdv>();
   if (podeVerLog) colunas.push({ id: 'log', titulo: 'Ações', celula: (l) => <BotaoLog entidade={l.entidade} fuso={fuso} /> });
-  // RD-2394: sem conector, o mesmo fato não se repete em 10 linhas "Desligado — —"; fica uma frase só, como selo.
-  if (vista.semConector) return <p role="status" data-testid="sinal"><span className="selo selo-aviso">{SELO_SEM_CONECTOR}</span></p>;
+  // RD-2394: sem conector, o mesmo fato não se repete em 10 linhas "Desligado — —"; fica uma frase só, como selo, com Atualizar no rodapé fixo.
+  if (vista.semConector) {
+    return (
+      <>
+        <p role="status" data-testid="sinal"><span className="selo selo-aviso">{SELO_SEM_CONECTOR}</span></p>
+        <BarraRodapeAtualizar />
+      </>
+    );
+  }
   return (
     <div>
       <p className={`faixa-sinal faixa-sinal-${vista.sinal.tom}`} role="status" data-testid="sinal">
@@ -24,6 +32,7 @@ export function VistaIntegracaoFdv({ vista, podeVerLog = false, fuso = 'America/
           </div>
         </div>
       </section>
+      <BarraRodapeAtualizar />
     </div>
   );
 }
