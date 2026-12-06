@@ -20,6 +20,7 @@ import { FalhaIndisponivel } from '@/components/falha-indisponivel';
 import { ListaPedidos } from '@/components/pedido/lista-pedidos';
 import { NovoPedido } from '@/components/pedido/novo-pedido';
 import { DetalhePedido } from '@/components/pedido/detalhe-pedido';
+import { ListaNotasFiscais } from '@/components/faturamento/lista-notas-fiscais';
 import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDaTabela, nomeDoVendedor, registrosPorIds } from '@/lib/pedido-refs';
 import { temAcessoAoModulo } from '@/lib/acesso-modulo';
 import type { Pedido } from '@macuxierp/pedido/contracts';
@@ -47,6 +48,7 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
   try {
     if (tela.tipo === 'quadro') return null; // quadros têm componente próprio, escolhido pela página (page.tsx)
     if (tela.tipo === 'lista' && tela.visual === 'pedido') return <ListaPedidos tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
+    if (tela.tipo === 'lista' && tela.visual === 'notas') return <ListaNotasFiscais tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
     if (tela.tipo === 'lista') return <ListaGenerica outrasSecoes={outrasSecoes} tela={tela} rota={rota} rotaDaPagina={rotaDaPagina} busca={busca} perfil={perfil} acesso={acesso} fuso={fuso} />;
     if (tela.tipo === 'detalhe') {
       const id = params.id ?? '';
@@ -81,9 +83,17 @@ export async function TelaGenerica({ tela, titulo, rotaDaPagina, rota, params, b
           registrosPorIds('/v1/cadastros/tabelas-preco', un(p.tabela_preco_id), acesso),
         ]);
         const vendedor = Object.fromEntries([...vendedores].map(([id, r]) => [id, [codigoDe(r), nomeDoVendedor(r)].filter(Boolean).join(' · ')]));
+        const regFilial = filiais.get(p.filial_id);
+        const regraFilial = regFilial
+          ? {
+              minimo_cif_cents: typeof regFilial.minimo_cif_cents === 'number' ? regFilial.minimo_cif_cents : 0,
+              minimo_faturamento_cents: typeof regFilial.minimo_faturamento_cents === 'number' ? regFilial.minimo_faturamento_cents : 0,
+              modalidade_frete_padrao: typeof regFilial.modalidade_frete_padrao === 'string' ? regFilial.modalidade_frete_padrao : null,
+            }
+          : null;
         // Faturar leva ao pedido na lista de a faturar; só com o faturamento licenciado e o pedido aprovado ou faturado em parte.
         const faturar = podeFaturar(p.status) && (await temAcessoAoModulo('faturamento', 'faturamento.ver')) ? acaoFaturar(p.id) : null;
-        return <DetalhePedido pedido={p} vista={vista} referencias={{ filiais: mapaDe(filiais, nomeDaFilial), vendedores: vendedor, condicoes: mapaDe(condicoes, nomeDaCondicao), tabelas: mapaDe(tabelas, nomeDaTabela) }} fuso={fuso} voltar={tela.voltar} rota={rota} rotaDaPagina={rotaDaPagina} faturar={faturar} />;
+        return <DetalhePedido pedido={p} vista={vista} referencias={{ filiais: mapaDe(filiais, nomeDaFilial), vendedores: vendedor, condicoes: mapaDe(condicoes, nomeDaCondicao), tabelas: mapaDe(tabelas, nomeDaTabela) }} fuso={fuso} voltar={tela.voltar} rota={rota} rotaDaPagina={rotaDaPagina} faturar={faturar} regraFilial={regraFilial} />;
       }
       return <DetalheGenerico vista={vista} rota={rota} rotaDaPagina={rotaDaPagina} voltar={tela.voltar} />;
     }

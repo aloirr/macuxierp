@@ -1,0 +1,171 @@
+/* T-0222: filtro segmentado 90 dias | 180 dias | Todas e subtabela expandida nota_itens (tokens do packages/ui). */
+.notas-barra-periodo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.filtro-segmentado {
+  display: inline-flex;
+  align-items: center;
+  background: var(--mx-cor-perola, #F8F6F1);
+  border: 1px solid var(--mx-cor-borda-tabela);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.filtro-segmentado-op {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mx-cor-texto-secundario);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.filtro-segmentado-op:hover {
+  color: var(--mx-cor-azul-noite);
+}
+
+.filtro-segmentado-op.ativo {
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
+}
+
+.notas-tabela-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table.tabela-notas {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--mx-cor-branco);
+  font-size: var(--mx-tamanho-texto);
+}
+
+table.tabela-notas thead th {
+  height: 36px;
+  padding: 0 12px;
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+table.tabela-notas thead th.col-num,
+table.tabela-notas tbody td.col-num {
+  text-align: right;
+  font-variant-numeric: var(--mx-fonte-numeros);
+}
+
+table.tabela-notas tbody td {
+  height: 40px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--mx-cor-linha-suave);
+  color: var(--mx-cor-grafite);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+table.tabela-notas tbody tr.linha-expandida {
+  background: var(--mx-cor-superficie-suave, #F4F6F9);
+}
+
+table.tabela-notas tbody tr.linha-expandida td:first-child {
+  box-shadow: inset 3px 0 0 var(--mx-cor-azul-noite);
+}
+
+.btn-expandir-nota {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mx-cor-azul-noite);
+  font-family: var(--mx-fonte-codigo);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px 2px 0;
+}
+
+.link-nota-detalhe {
+  color: var(--mx-cor-azul-noite);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+tr.linha-detalhe > td {
+  padding: 0;
+  background: var(--mx-cor-superficie-suave, #F4F6F9);
+  white-space: normal;
+}
+
+.subbloco-itens {
+  padding: 10px 14px 12px 18px;
+  border-left: 3px solid var(--mx-cor-azul-noite);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.subbloco-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.subbloco-titulo {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mx-cor-azul-noite);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+table.subtabela-nota-itens {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--mx-cor-branco);
+  border: 1px solid var(--mx-cor-borda-tabela);
+  font-size: 12px;
+}
+
+table.subtabela-nota-itens thead th {
+  height: 30px;
+  padding: 0 10px;
+  background: var(--mx-cor-nevoa);
+  color: var(--mx-cor-azul-noite);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+table.subtabela-nota-itens thead th.col-num,
+table.subtabela-nota-itens tbody td.col-num {
+  text-align: right;
+  font-variant-numeric: var(--mx-fonte-numeros);
+}
+
+table.subtabela-nota-itens tbody td {
+  height: 34px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--mx-cor-linha-suave);
+  white-space: nowrap;
+}

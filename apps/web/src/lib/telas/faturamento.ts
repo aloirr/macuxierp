@@ -166,7 +166,10 @@ const ambienteDaConfiguracao = (dados: unknown): AmbienteVista | null => {
   return r.success ? ambienteDaConfirmacao(r.data.ambiente) : null;
 };
 
-const ACAO_INUTILIZAR = { acao: acaoInutilizar, validarAcao: validarInutilizar, escritas: ESCRITAS_INUTILIZAR, novaChave, leituras: [LEITURA_CONFIGURACAO], ambienteDaLeitura: ambienteDaConfiguracao };
+/** T-0222: leitura do detalhe da nota para expandir `nota_itens` direto na linha da lista de notas fiscais. */
+const LEITURA_NOTA_DETALHE: Leitura = { caminho: `${NOTAS}/:id`, schema: NotaDetalhe };
+
+const ACAO_INUTILIZAR = { acao: acaoInutilizar, validarAcao: validarInutilizar, escritas: ESCRITAS_INUTILIZAR, novaChave, leituras: [LEITURA_CONFIGURACAO, LEITURA_NOTA_DETALHE], ambienteDaLeitura: ambienteDaConfiguracao };
 
 export const LISTA_PEDIDOS_A_FATURAR: TelaLista = lista(
   'pedidos-a-faturar',
@@ -185,7 +188,7 @@ export const LISTA_NOTAS: TelaLista = lista(
     { chave: 'status', rotulo: 'Situação', tipo: 'selecao', opcoes: StatusNota.options.map((s) => ({ valor: s, rotulo: rotuloDeStatusNota(s) })) },
     AMBIENTE, FILIAL, { chave: 'serie', rotulo: 'Série', tipo: 'texto' }, { chave: 'numero', rotulo: 'Número', tipo: 'texto' }, DE, ATE,
   ],
-  { rotaDaLinha: (l) => `${ROTA_NOTAS}/${String(l.id)}`, rotuloDaLinha: rotuloDaLinha('notas'), acaoDaBarra: ACAO_INUTILIZAR },
+  { visual: 'notas', rotaDaLinha: (l) => `${ROTA_NOTAS}/${String(l.id)}`, rotuloDaLinha: rotuloDaLinha('notas'), acaoDaBarra: ACAO_INUTILIZAR },
 );
 
 export const LISTA_REJEICOES: TelaLista = lista('rejeicoes', paginaRejeicoes as unknown as TelaLista['pagina'], [FILIAL], { rotaDaLinha: (l) => `${ROTA_NOTAS}/${String(l.id)}`, rotuloDaLinha: rotuloDaLinha('rejeicoes') });

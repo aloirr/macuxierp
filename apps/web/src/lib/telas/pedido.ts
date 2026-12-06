@@ -237,8 +237,25 @@ const ENDERECOS_DO_CLIENTE = { caminho: '/v1/cadastros/clientes/:id/enderecos', 
 /** Preço vigente do produto na tabela e filial escolhidas (RN-PED-10: base do preço do item); a consulta é `produto_id`, `filial_id` e `tabela_preco_id`. */
 const PRECO_VIGENTE = { caminho: '/v1/cadastros/precos/vigente', comConsulta: true, schema: z.object({ preco_centavos: z.number().int().nonnegative() }).passthrough() } as const;
 
+/** T-0223: saldo na filial, previsão de chegada (OC) e produtos similares em estoque para troca rápida no pedido. */
+const SIMILARES_DO_PRODUTO = {
+  caminho: '/v1/cadastros/produtos/:id/similares',
+  comConsulta: true,
+  schema: z
+    .object({
+      produto_id: z.string(),
+      filial_id: z.string(),
+      saldo_escala4: z.number().int(),
+      previsao_chegada_em: z.string().nullable().optional(),
+      oc_numero: z.string().nullable().optional(),
+      oc_quantidade_escala4: z.number().int().nullable().optional(),
+      similares: z.array(z.unknown()),
+    })
+    .passthrough(),
+} as const;
+
 /** Novo pedido: o desenho próprio da T-0158 (bloco Pedido, Resumo e Itens); a validação e o corpo são do módulo, no componente. */
-export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido', leituras: [ENDERECOS_DO_CLIENTE, PRECO_VIGENTE] };
+export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido', leituras: [ENDERECOS_DO_CLIENTE, PRECO_VIGENTE, SIMILARES_DO_PRODUTO] };
 
 /**
  * Editar pedido (T-0126, RF-PED-02): o mesmo formulário do "Novo", aberto com o pedido (GET), itens preenchidos e `PUT /pedidos/:id`
