@@ -31,6 +31,7 @@ export interface CatalogoProvedorIa {
   readonly placeholderChave: string;
   readonly modelosOficiais: readonly string[];
   readonly modeloPadraoSugerido: string;
+  readonly modeloComplexoSugerido: string;
 }
 
 export const CATALOGO_PROVEDORES_IA: readonly CatalogoProvedorIa[] = Object.freeze([
@@ -41,6 +42,7 @@ export const CATALOGO_PROVEDORES_IA: readonly CatalogoProvedorIa[] = Object.free
     placeholderChave: 'sk-ant-api03-...',
     modelosOficiais: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
     modeloPadraoSugerido: 'claude-haiku-5-5',
+    modeloComplexoSugerido: 'claude-sonnet-5-5',
   },
   {
     codigo: 'chatgpt',
@@ -49,14 +51,16 @@ export const CATALOGO_PROVEDORES_IA: readonly CatalogoProvedorIa[] = Object.free
     placeholderChave: 'sk-proj-...',
     modelosOficiais: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-5-mini'],
     modeloPadraoSugerido: 'gpt-4.1-mini',
+    modeloComplexoSugerido: 'gpt-5-mini',
   },
   {
     codigo: 'gemini',
     nome: 'Gemini',
     empresa: 'Google',
     placeholderChave: 'AIzaSy...',
-    modelosOficiais: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.1-pro'],
-    modeloPadraoSugerido: 'gemini-2.5-flash-lite',
+    modelosOficiais: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-2.5-flash-lite'],
+    modeloPadraoSugerido: 'gemini-3.5-flash-lite',
+    modeloComplexoSugerido: 'gemini-3.8-flash',
   },
 ]);
 
