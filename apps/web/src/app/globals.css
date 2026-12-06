@@ -1089,8 +1089,6 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 }
 /* Frente D — Plataforma › Banco de Dados (ADR 0028; MENOS É MAIS; 100% tokens, zero cor literal). */
 .bd-pagina { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.bd-trilha { display: flex; align-items: center; gap: 6px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
-.bd-trilha a { color: var(--mx-cor-texto-secundario); text-decoration: underline; }
 .bd-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
 .bd-topo h1 { margin: 0; }
 .bd-atualizado { font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }

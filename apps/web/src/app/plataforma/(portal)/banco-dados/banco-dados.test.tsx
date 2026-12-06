@@ -108,7 +108,9 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
   it('renderiza 4 KPIs, Maiores tabelas, Papéis, 5 botões juntos, Ativar desabilitado antes do teste e ZERO badge verde', () => {
     const html = renderToStaticMarkup(<TelaBancoDados statusInicial={STATUS_SAUDAVEL} />);
 
-    // Trilha e título
+    // Título sem trilha duplicada (TrilhaTela já vem do layout do portal)
+    expect(html).not.toContain('bd-trilha');
+    expect(html).not.toContain('aria-label="Caminho"');
     expect(html).toContain('Banco de Dados');
     expect(html).toContain('Atualizado em 05/12/2026 às 18:02 (Manaus)');
 
