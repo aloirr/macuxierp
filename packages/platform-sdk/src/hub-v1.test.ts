@@ -245,3 +245,84 @@ describe('prazo: parcelas_dias em texto ou lista (decisão 35 = A, sem @v2)', ()
     for (const entrada of [[], [-1], [1000], [28.5], '28//56', 'abc', ['28']]) expect(prazo(entrada).success, JSON.stringify(entrada)).toBe(false);
   });
 });
+
+describe('Fase 2 — contratos aditivos Hub v1 (T-0222, T-0223, T-0225)', () => {
+  it('T-0222: NotaFiscalHub aceita itens[] (nota_itens) e preserva retrocompatibilidade sem itens', async () => {
+    const { NotaFiscalHub } = await import('./hub-v1');
+    const base = {
+      external_id: 'NF-4812',
+      ativo: true,
+      filial_external_id: 'FIL-01',
+      cliente_external_id: 'CLI-1042',
+      pedido_external_id: 'PED-4690',
+      numero: 4812,
+      serie: 1,
+      chave_acesso: '1'.repeat(44),
+      status: 'autorizada' as const,
+      emitida_em: EM,
+      valor_total_cents: 462000,
+    };
+    expect(NotaFiscalHub.safeParse(base).success).toBe(true);
+    const comItens = NotaFiscalHub.parse({
+      ...base,
+      itens: [
+        {
+          sequencia: 1,
+          produto_external_id: 'PAST-4410',
+          codigo: 'PAST-4410',
+          descricao: 'Pastilha Freio Diant. Cerâmica',
+          unidade: 'JG',
+          quantidade_escala4: 120000,
+          valor_unitario_cents: 11850,
+          subtotal_cents: 142200,
+          cfop: '5102',
+          cst: '00',
+        },
+      ],
+    });
+    expect(comItens.itens).toHaveLength(1);
+    expect(comItens.itens?.[0]?.quantidade_escala4).toBe(120000);
+  });
+
+  it('T-0223 e T-0225: ProdutoHub.similares, EstoqueHub previsão de chegada e FilialHub regras CIF são aditivos', async () => {
+    const { EstoqueHub, FilialHub, ProdutoHub } = await import('./hub-v1');
+    const prod = ProdutoHub.parse({
+      external_id: 'FIL-0192',
+      ativo: true,
+      sku: 'FIL-0192',
+      nome: 'Filtro Óleo Blindado',
+      unidade: 'UN',
+      similares: ['FIL-0195', 'FIL-0201'],
+    });
+    expect(prod.similares).toEqual(['FIL-0195', 'FIL-0201']);
+
+    const est = EstoqueHub.parse({
+      external_id: 'EST-01',
+      ativo: true,
+      deposito_external_id: 'DEP-01',
+      produto_external_id: 'FIL-0192',
+      saldo: 0,
+      filial_external_id: 'FIL-01',
+      previsao_chegada_em: '2026-12-12',
+      oc_numero: 'OC-918',
+      oc_quantidade: 400,
+    });
+    expect(est.previsao_chegada_em).toBe('2026-12-12');
+    expect(est.oc_numero).toBe('OC-918');
+    expect(est.oc_quantidade).toBe(400);
+
+    const fil = FilialHub.parse({
+      external_id: 'FIL-01',
+      ativo: true,
+      codigo: '01',
+      nome: 'Filial Manaus',
+      minimo_cif_cents: 250000,
+      minimo_faturamento_cents: 50000,
+      modalidade_frete_padrao: 'cif',
+    });
+    expect(fil.minimo_cif_cents).toBe(250000);
+    expect(fil.minimo_faturamento_cents).toBe(50000);
+    expect(fil.modalidade_frete_padrao).toBe('cif');
+  });
+});
+

@@ -1034,3 +1034,100 @@ export const RetornoOperacionalPedidoEntrada = z
   );
 export type RetornoOperacionalPedidoEntrada = z.infer<typeof RetornoOperacionalPedidoEntrada>;
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 10. Fase 2: nota_itens (T-0222), simulação de impostos por fora (T-0224) e gatilho de Frete CIF grátis (T-0225)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Item da NF-e na API REST Central (`/v1/notas-fiscais`, T-0222; dinheiro em centavos, quantidade em escala 4). */
+export const NotaFiscalItemRest = z.object({
+  sequencia: z.number().int().min(1),
+  produto_id: UuidRest.nullable().optional(),
+  codigo: z.string().nullable(),
+  descricao: z.string().nullable(),
+  ncm: z.string().nullable().optional(),
+  unidade: z.string().nullable(),
+  cfop: z.string().nullable().optional(),
+  cst: z.string().nullable().optional(),
+  quantidade: z.number().int().min(0),
+  quantidade_escala4: z.number().int().min(0).optional(),
+  valor_unitario_cents: z.number().int().min(0),
+  valor_produto_cents: z.number().int().min(0).optional(),
+  subtotal_cents: z.number().int().min(0).optional(),
+  desconto_cents: z.number().int().min(0).optional(),
+  frete_cents: z.number().int().min(0).optional(),
+  outras_cents: z.number().int().min(0).optional(),
+  valor_total_cents: z.number().int().min(0),
+});
+export type NotaFiscalItemRest = z.infer<typeof NotaFiscalItemRest>;
+
+/** Item de entrada para simulação de impostos por fora (`POST /v1/pedidos/simular-impostos`, T-0224). */
+export const SimulacaoImpostosItemEntrada = z.object({
+  sequencia: z.number().int().min(1).optional(),
+  produto_id: UuidRest.optional(),
+  codigo: z.string().trim().min(1).max(60).optional(),
+  /** Quantidade em escala 4 (10000 = 1,0000 UN). Alternativamente aceita `quantidade` decimal positiva. */
+  quantidade_escala4: z.number().int().positive().optional(),
+  quantidade: z.number().finite().positive().optional(),
+  /** Preço unitário em centavos inteiros. */
+  valor_unitario_cents: z.number().int().min(0),
+  /** Desconto total do item em centavos inteiros. */
+  desconto_cents: z.number().int().min(0).default(0),
+  /** MVA-ST em pontos-base (`4000` = 40,00%). */
+  mva_bp: z.number().int().min(0).max(50000).default(0),
+  /** Alíquota de ICMS próprio em pontos-base (`1200` = 12,00%). */
+  aliquota_icms_proprio_bp: z.number().int().min(0).max(10000).default(0),
+  /** Alíquota interna / ICMS-ST em pontos-base (`2000` = 20,00%). */
+  aliquota_icms_st_bp: z.number().int().min(0).max(10000).default(0),
+  /** Alíquota de IPI por fora em pontos-base (`300` = 3,00%). */
+  aliquota_ipi_bp: z.number().int().min(0).max(10000).default(0),
+  /** Percentual de desconto SUFRAMA (ZFM/ALC) em pontos-base (`700` = 7,00%). */
+  desconto_suframa_bp: z.number().int().min(0).max(10000).default(0),
+});
+export type SimulacaoImpostosItemEntrada = z.infer<typeof SimulacaoImpostosItemEntrada>;
+
+/** Corpo de `POST /v1/pedidos/simular-impostos` (T-0224). */
+export const SimulacaoImpostosEntrada = z.object({
+  filial_id: UuidRest.optional(),
+  cliente_id: UuidRest.optional(),
+  uf_destino: z.string().regex(/^[A-Z]{2}$/).optional(),
+  suframa_ativo: z.boolean().default(false),
+  itens: z.array(SimulacaoImpostosItemEntrada).min(1).max(500),
+});
+export type SimulacaoImpostosEntrada = z.infer<typeof SimulacaoImpostosEntrada>;
+
+/** Resultado por item da simulação de impostos por fora (100% em centavos inteiros, T-0224). */
+export const SimulacaoImpostosItemResposta = z.object({
+  sequencia: z.number().int().min(1),
+  produto_id: UuidRest.nullable().optional(),
+  codigo: z.string().nullable().optional(),
+  subtotal_cents: z.number().int().min(0),
+  icms_st_cents: z.number().int().min(0),
+  ipi_cents: z.number().int().min(0),
+  desconto_suframa_cents: z.number().int().min(0),
+  total_com_impostos_cents: z.number().int().min(0),
+});
+export type SimulacaoImpostosItemResposta = z.infer<typeof SimulacaoImpostosItemResposta>;
+
+/** Resposta de `POST /v1/pedidos/simular-impostos` (T-0224). */
+export const SimulacaoImpostosResposta = z.object({
+  subtotal_cents: z.number().int().min(0),
+  icms_st_cents: z.number().int().min(0),
+  ipi_cents: z.number().int().min(0),
+  desconto_suframa_cents: z.number().int().min(0),
+  total_com_impostos_cents: z.number().int().min(0),
+  itens: z.array(SimulacaoImpostosItemResposta),
+});
+export type SimulacaoImpostosResposta = z.infer<typeof SimulacaoImpostosResposta>;
+
+/** Resultado do cálculo do gatilho de Frete CIF grátis da filial (T-0225). */
+export const GatilhoFreteCif = z.object({
+  minimo_cif_cents: z.number().int().min(0),
+  valor_pedido_cents: z.number().int().min(0),
+  atingido: z.boolean(),
+  faltam_cents: z.number().int().min(0),
+  /** Progresso em pontos-base (0 a 10000 = 0,00% a 100,00%). */
+  percentual_bps: z.number().int().min(0).max(10000),
+});
+export type GatilhoFreteCif = z.infer<typeof GatilhoFreteCif>;
+
+

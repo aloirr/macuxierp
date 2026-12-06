@@ -199,6 +199,16 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc.components.schemas).toHaveProperty('CriticaPedido');
     expect(doc.components.schemas).toHaveProperty('ItemCortadoPedido');
     expect(doc.components.schemas).toHaveProperty('RetornoOperacionalPedidoEntrada');
+
+    // Schemas Fase 2 (T-0222, T-0223, T-0224, T-0225) presentes e aditivos
+    expect(doc.components.schemas).toHaveProperty('NotaFiscalItemRest');
+    expect(doc.components.schemas).toHaveProperty('SimulacaoImpostosEntrada');
+    expect(doc.components.schemas).toHaveProperty('SimulacaoImpostosResposta');
+    expect(doc.components.schemas).toHaveProperty('GatilhoFreteCif');
+    expect((doc.components.schemas.NotaFiscalRest?.properties as Record<string, unknown>)).toHaveProperty('itens');
+    expect((doc.components.schemas.ProdutoEntrada?.properties as Record<string, unknown>)).toHaveProperty('similares');
+    expect((doc.components.schemas.EstoqueHub?.properties as Record<string, unknown>)).toHaveProperty('previsao_chegada_em');
+    expect((doc.components.schemas.FilialEntrada?.properties as Record<string, unknown>)).toHaveProperty('minimo_cif_cents');
   });
 
   it('paridade byte-a-byte com o artefato versionado packages/platform-sdk/openapi/v1.openapi.json (trava anti-drift)', () => {
