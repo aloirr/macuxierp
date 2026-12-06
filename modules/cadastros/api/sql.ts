@@ -231,12 +231,12 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
 
 const mapaCliente: Mapa<Cliente, ClienteDados> = {
   tabela: 'cadastros.cliente',
-  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'porte', 'razao_social', 'nome_fantasia', 'email_nfe', 'telefone', 'email', 'observacao', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias'],
+  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'porte', 'razao_social', 'nome_fantasia', 'email_nfe', 'telefone', 'email', 'observacao', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias', 'restringir_categorias'],
   expressoes: [N('limite_credito_centavos'), N('latitude'), N('longitude'), N('credito_disponivel_cents'), N('credito_devolucao_cents')],
   busca: ['razao_social', 'nome_fantasia', 'documento'],
   filtros: { filial: true, vendedor: true },
   paraLinha: (d) => {
-    const { enderecos: _e, ...resto } = d as Dict;
+    const { enderecos: _e, categorias_liberadas: _c, ...resto } = d as Dict;
     return semExterno(resto);
   },
   deLinha: (l) => ({ ...l, enderecos: [] }) as unknown as Cliente,
@@ -550,7 +550,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     },
   );
 
-  const condicoesPagamentoRepo = simples('cadastros.condicao_pagamento', COLUNAS_CONDICAO, ['codigo', 'descricao']) as unknown as RepoSimples<CondicaoPagamento, CondicaoPagamentoDados>;
+  const condicoesPagamentoRepo = simples('cadastros.condicao_pagamento', COLUNAS_CONDICAO, ['codigo', 'descricao'], [N('valor_minimo_cents')]) as unknown as RepoSimples<CondicaoPagamento, CondicaoPagamentoDados>;
 
   /** Filtros comuns de `estoque_saldo` (excluídos fora, filial e produto), usados por `listar` e `saldos`. */
   const filtroSaldo = (q: { filial_id?: string; produto_id?: string }, par: (v: unknown) => string): string[] => {

@@ -544,6 +544,55 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       };
     },
   }));
+  rotas.push(definirRota({
+    metodo: 'GET',
+    caminho: '/produtos/:id/fotos-hash',
+    acao: 'cadastros.ver',
+    async executar(c, e) {
+      const parsedId = z.string().uuid().safeParse(e.params.id);
+      if (!parsedId.success) throw erros.validacao({ id: 'Identificador de produto inválido.' });
+      const produtoId = parsedId.data;
+      const r = R(c);
+      const prod = await r.produtos.obter(produtoId);
+      if (!prod) throw erros.naoEncontrado('Produto');
+      const linhas = c.tx
+        ? await c.tx.consultar<{
+            id: string;
+            produto_id: string;
+            sha256: string;
+            url: string;
+            ordem: number;
+            mime_type: 'image/jpeg' | 'image/png' | 'image/webp' | null;
+            tamanho_bytes: string | null;
+            principal: boolean;
+          }>(
+            `SELECT id, produto_id, sha256, url, ordem::int AS ordem, mime_type, tamanho_bytes::text AS tamanho_bytes, principal
+               FROM cadastros.produto_foto
+              WHERE produto_id = $1::uuid AND deleted_at IS NULL
+              ORDER BY principal DESC, ordem ASC, created_at ASC`,
+            [produtoId],
+          )
+        : [];
+      const fotos = linhas.map((f) => ({
+        id: f.id,
+        produto_id: f.produto_id,
+        sha256: f.sha256,
+        url: f.url,
+        ordem: f.ordem,
+        mime_type: f.mime_type,
+        tamanho_bytes: f.tamanho_bytes === null ? null : Number(f.tamanho_bytes),
+        principal: f.principal,
+      }));
+      return {
+        status: 200,
+        corpo: {
+          produto_id: produtoId,
+          hashes_existentes: fotos.map((f) => f.sha256),
+          fotos,
+        },
+      };
+    },
+  }));
 
   // ---- Tabelas de preço (RF-CAD-05, RN-CAD-06, RN-CAD-24) ----
   rotas.push(...rotasCrud(deps, {

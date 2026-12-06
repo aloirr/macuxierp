@@ -225,6 +225,7 @@ function formatarPrazo(l: Linha): ItemRestBase {
     prazo_medio_dias: l.prazo_medio_dias === null || l.prazo_medio_dias === undefined ? null : Number(l.prazo_medio_dias),
     percentual_ajuste: ajusteBp / 100,
     ajuste_pct_bp: ajusteBp,
+    valor_minimo_cents: Number(l.valor_minimo_cents ?? 0),
     updated_at: l.updated_at as string,
     deleted_at: (l.deleted_at as string | null) ?? null,
   };
@@ -447,6 +448,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         credito_disponivel_cents: l.credito_disponivel_cents === null || l.credito_disponivel_cents === undefined ? null : Number(l.credito_disponivel_cents),
         credito_devolucao_cents: l.credito_devolucao_cents === null || l.credito_devolucao_cents === undefined ? null : Number(l.credito_devolucao_cents),
         prazo_medio_max_dias: l.prazo_medio_dias === null || l.prazo_medio_dias === undefined ? null : Number(l.prazo_medio_dias),
+        restringir_categorias: Boolean(l.restringir_categorias ?? false),
         endereco_principal: enderecoPrincipal,
         endereco_cobranca: enderecoCobranca,
         endereco_entrega: enderecoEntrega,
@@ -535,6 +537,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.codigo, t.descricao, t.forma_external_id, t.forma_codigo, t.forma_nome,
                   t.forma_tpag, t.prazos_dias, t.prazo_medio_dias, t.ajuste_pct_bp,
+                  t.valor_minimo_cents::float8 AS valor_minimo_cents,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.condicao_pagamento t
              ${onde} ${sufixo('t')}`,
@@ -622,7 +625,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
                   t.limite_credito_centavos::float8 AS limite_credito_centavos,
                   t.credito_disponivel_cents::float8 AS credito_disponivel_cents,
                   t.credito_devolucao_cents::float8 AS credito_devolucao_cents,
-                  t.prazo_medio_dias,
+                  t.prazo_medio_dias, t.restringir_categorias,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.cliente t
              LEFT JOIN cadastros.filial f ON f.id = t.filial_id

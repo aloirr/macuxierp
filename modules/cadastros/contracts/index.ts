@@ -146,6 +146,10 @@ export const ClienteDados = z.object({
   vendedor_id: Uuid.nullable().default(null),
   /** RN-CAD-16: prazo médio máximo do cliente (0 a MAX_DIAS), opcional; nulo = sem restrição de prazo. */
   prazo_medio_dias: PrazoMedioDias.nullish(),
+  /** RN-CAD-27 (Benchmark Mercos): false/ausente = todas as categorias liberadas; true = restringe às categorias liberadas. */
+  restringir_categorias: z.boolean().optional(),
+  /** RN-CAD-27 (Benchmark Mercos): IDs das categorias (catalogo_no) liberadas ao cliente quando restringir_categorias = true. */
+  categorias_liberadas: z.array(Uuid).max(200).optional(),
   enderecos: z.array(EnderecoCliente).min(1).max(3),
   external_id: IdExterno,
 });
@@ -363,6 +367,26 @@ export const SimilaresProdutoResposta = z.object({
 });
 export type SimilaresProdutoResposta = z.infer<typeof SimilaresProdutoResposta>;
 
+/** RN-CAD-28 (Benchmark Mercos): metadado de foto de produto por hash SHA-256. */
+export const FotoProdutoHashItem = z.object({
+  id: Uuid,
+  produto_id: Uuid,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  url: z.string().url().max(2048),
+  ordem: z.number().int().min(1).max(50),
+  mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']).nullable(),
+  tamanho_bytes: z.number().int().positive().nullable(),
+  principal: z.boolean(),
+});
+export type FotoProdutoHashItem = z.infer<typeof FotoProdutoHashItem>;
+
+export const ConsultaFotosHashProdutoResposta = z.object({
+  produto_id: Uuid,
+  hashes_existentes: z.array(z.string().regex(/^[0-9a-f]{64}$/)),
+  fotos: z.array(FotoProdutoHashItem),
+});
+export type ConsultaFotosHashProdutoResposta = z.infer<typeof ConsultaFotosHashProdutoResposta>;
+
 // ---- Condição de pagamento (RF-CAD-09) ----
 /** T-0158: faixa do ajuste financeiro do prazo, em pontos-base (-100% a +100%). */
 export const AJUSTE_PCT_BP_MIN = -10_000;
@@ -383,6 +407,8 @@ export const CondicaoPagamentoDados = z.object({
   forma_nome: z.string().max(60).nullable().default(null),
   /** T-0158, RN-VEN-45 (espelho do `prazo_percentual_ajuste` do FDV): "Desc./Acrésc. (%)" em pontos-base com sinal (positivo = acréscimo, negativo = desconto). Aditivo e opcional (ausente = 0, o padrão da coluna), para não quebrar quem monta a condição sem ele; `@1` continua valendo. */
   ajuste_pct_bp: z.number().int().min(AJUSTE_PCT_BP_MIN).max(AJUSTE_PCT_BP_MAX).optional(),
+  /** RN-CAD-26 (Benchmark Mercos): valor mínimo base do pedido (sem ST/IPI) em centavos inteiros (0 = sem mínimo). */
+  valor_minimo_cents: z.number().int().min(0).optional(),
   external_id: IdExterno,
 });
 export type CondicaoPagamentoDados = z.infer<typeof CondicaoPagamentoDados>;
