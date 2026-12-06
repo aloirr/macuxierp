@@ -347,26 +347,6 @@ export function ModalEndpointsRest({
       }
     >
       <div className="faixa-resumo-modal-rest faixa-resumo-modal-rest--com-nome">
-        <label className="campo-nome-modal-rest">
-          <span>Nome do software</span>
-          <input
-            type="text"
-            name="nome"
-            className="campo-inline-rest"
-            value={nome}
-            disabled={somenteLeitura || pendente}
-            placeholder={PLACEHOLDER_NOME_SOFTWARE}
-            maxLength={80}
-            autoComplete="off"
-            aria-invalid={campos.nome ? true : undefined}
-            onChange={(ev) => setNome(ev.target.value)}
-          />
-          {campos.nome && (
-            <small className="erro-campo" role="alert">
-              {campos.nome}
-            </small>
-          )}
-        </label>
         <dl className="faixa-resumo-modal-rest-meta">
           <div>
             <dt>Código</dt>
@@ -391,6 +371,26 @@ export function ModalEndpointsRest({
             </dd>
           </div>
         </dl>
+        <label className="campo-nome-modal-rest">
+          <span>Nome do software</span>
+          <input
+            type="text"
+            name="nome"
+            className="campo-inline-rest"
+            value={nome}
+            disabled={somenteLeitura || pendente}
+            placeholder={PLACEHOLDER_NOME_SOFTWARE}
+            maxLength={80}
+            autoComplete="off"
+            aria-invalid={campos.nome ? true : undefined}
+            onChange={(ev) => setNome(ev.target.value)}
+          />
+          {campos.nome && (
+            <small className="erro-campo" role="alert">
+              {campos.nome}
+            </small>
+          )}
+        </label>
       </div>
 
       <MatrizEscoposRest

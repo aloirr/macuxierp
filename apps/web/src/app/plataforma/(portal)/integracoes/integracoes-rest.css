@@ -140,6 +140,7 @@
 .rodape-modal-endpoints {
   width: 100%;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .rodape-modal-endpoints .botao-direita {
@@ -179,9 +180,9 @@
 }
 
 .faixa-resumo-modal-rest--com-nome {
-  grid-template-columns: minmax(220px, 1.15fr) minmax(0, 2fr);
-  align-items: end;
-  gap: 12px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
 }
 
 .campo-nome-modal-rest {
@@ -202,6 +203,7 @@
 .faixa-resumo-modal-rest-meta {
   display: grid;
   grid-template-columns: minmax(90px, max-content) minmax(140px, max-content) minmax(0, 1fr);
+  align-items: start;
   gap: 8px 18px;
   margin: 0;
   min-width: 0;
@@ -287,6 +289,8 @@
   color: var(--mx-cor-azul-noite);
   text-decoration: underline;
   text-underline-offset: 2px;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
 
@@ -333,19 +337,19 @@ table.tabela-permissoes {
 }
 
 .tabela-permissoes thead th:nth-child(2) {
-  width: 40px;
-}
-
-.tabela-permissoes thead th:nth-child(3) {
-  width: 70px;
-}
-
-.tabela-permissoes thead th:nth-child(4) {
   width: 44px;
 }
 
+.tabela-permissoes thead th:nth-child(3) {
+  width: 78px;
+}
+
+.tabela-permissoes thead th:nth-child(4) {
+  width: 46px;
+}
+
 .tabela-permissoes thead th:nth-child(5) {
-  width: 70px;
+  width: 78px;
 }
 
 .tabela-permissoes tr.linha-grupo td {
@@ -661,6 +665,16 @@ table.tabela-dlq {
   }
 }
 
+@media (max-width: 860px) {
+  .faixa-resumo-modal-rest-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+  }
+  .faixa-resumo-modal-rest-meta > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 760px) {
   .faixa-resumo-modal-rest,
   .faixa-resumo-modal-rest--com-nome,
@@ -668,9 +682,18 @@ table.tabela-dlq {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
+  .faixa-resumo-modal-rest-meta > div:last-child {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 640px) {
+  .rodape-modal-endpoints .mx-botao,
+  .rodape-modal-endpoints .mx-botao-secundario {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
   .botao-linha-rest {
     min-height: 44px;
     height: auto;
