@@ -4,8 +4,10 @@
  */
 import { z } from 'zod';
 import { EXTERNAL_ID_MAX } from '@macuxierp/platform-sdk/hub-v1';
-import type { Transacao } from '@macuxierp/platform-sdk';
+import { CriticaPedido, ItemCortadoPedido, PosicaoOperacionalPedido, type Transacao } from '@macuxierp/platform-sdk';
 import { QuantidadeAte4, type EntidadeHub } from './hub';
+
+export { CriticaPedido, ItemCortadoPedido, PosicaoOperacionalPedido };
 
 export const MODULO = 'integracao-fdv' as const;
 
@@ -120,6 +122,10 @@ export const RetornoErp = z.object({
     .min(1)
     .nullable()
     .optional(),
+  /** T-0220 (aditivo): estágio operacional, críticas estruturadas e itens cortados. */
+  posicao_operacional: PosicaoOperacionalPedido.optional(),
+  criticas: z.array(CriticaPedido).max(100).optional(),
+  itens_cortados: z.array(ItemCortadoPedido).max(500).optional(),
   ocorrido_em: z.string().datetime(),
 });
 export type RetornoErp = z.infer<typeof RetornoErp>;

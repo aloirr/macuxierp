@@ -8,7 +8,14 @@ import { jsonCanonico } from './canonico';
 import { quantidade4 } from './mapeamento';
 import type { CodigoRejeicao } from './pedido-fdv';
 import { PedidoFaturadoV1 } from '@macuxierp/pedido/contracts';
-import { CHAVE_ACESSO_HUB_REGEX, type RetornoErp, type StatusRetornoHub } from '../contracts';
+import {
+  CHAVE_ACESSO_HUB_REGEX,
+  CriticaPedido,
+  ItemCortadoPedido,
+  PosicaoOperacionalPedido,
+  RetornoErp,
+  type StatusRetornoHub,
+} from '../contracts';
 
 /** Catálogo de motivos do pedido (T-0013 §4.3): ao FDV vai o texto do catálogo; em `outro`, o texto livre. */
 const TEXTO_DO_MOTIVO: Readonly<Record<string, string>> = {
@@ -62,6 +69,10 @@ export const PayloadPedidoLido = z
     ambiente: z.enum(['producao', 'homologacao']).optional(),
     /** RN-FAT-04/M7: ver PedidoFaturadoV1.conta_como_real (pedido/contracts). Ausente = false. */
     conta_como_real: PedidoFaturadoV1.shape.conta_como_real,
+    /** T-0220 (aditivo): estágio operacional, críticas estruturadas e itens cortados. */
+    posicao_operacional: PosicaoOperacionalPedido.nullable().optional(),
+    criticas: z.array(CriticaPedido).max(100).optional(),
+    itens_cortados: z.array(ItemCortadoPedido).max(500).optional(),
     nota: z
       .object({
         id: Uuid.optional(),
@@ -162,6 +173,18 @@ function motivoDe(p: PayloadPedidoLido): string | undefined {
 }
 
 /**
+ * T-0220: extrai os campos operacionais aditivos SOMENTE quando preenchidos; quando ausentes/vazios,
+ * omite todas as chaves para manter intacto o hash canônico dos eventos legados (`corpoCanonicoDoRetorno`).
+ */
+function extrasOperacionais(p: Pick<PayloadPedidoLido, 'posicao_operacional' | 'criticas' | 'itens_cortados'>): Pick<RetornoErp, 'posicao_operacional' | 'criticas' | 'itens_cortados'> {
+  return {
+    ...(p.posicao_operacional !== undefined && p.posicao_operacional !== null ? { posicao_operacional: p.posicao_operacional } : {}),
+    ...(p.criticas !== undefined && p.criticas.length > 0 ? { criticas: p.criticas } : {}),
+    ...(p.itens_cortados !== undefined && p.itens_cortados.length > 0 ? { itens_cortados: p.itens_cortados } : {}),
+  };
+}
+
+/**
  * `chavesProduto`: UUID do produto no ERP -> chave do Hub (`registro_external_id` do espelho, achada pelo `erp_id`; ADR 0010,
  * item 1). Só o faturado usa. `ultimoStatusHub` é o maior status ACEITO pelo Hub (estado `enviado`), não o último tentado; `chaveNotaUltimoAceito` é a chave da nota desse retorno
  * (parcial depois de parcial vai se a nota for diferente ou desconhecida; com a mesma nota é ignorado). `agora` (relógio do consumidor) decide o prazo `PRAZO_AGUARDAR_CHAVE_MS`; sem ele o retorno sempre aguarda.
@@ -171,7 +194,13 @@ export function retornoDoPedido(evento: EventoPedido, ultimoStatusHub: StatusRet
   if (p.origem !== 'fdv' || !p.pedido_uuid) return { acao: 'ignorar', motivo: 'origem_nao_fdv' };
   const cancelaFaturado = evento.nome === 'pedido.pedido.cancelado@1' && ultimoStatusHub === 'faturado_total';
   if (ultimoStatusHub && TERMINAIS.has(ultimoStatusHub) && !cancelaFaturado) return { acao: 'ignorar', motivo: 'hub_ja_terminal' };
-  const comum = { versao_contrato: 'v1' as const, pedido_uuid: p.pedido_uuid, numero_erp: String(p.numero), ocorrido_em: evento.ocorrido_em };
+  const comum = {
+    versao_contrato: 'v1' as const,
+    pedido_uuid: p.pedido_uuid,
+    numero_erp: String(p.numero),
+    ocorrido_em: evento.ocorrido_em,
+    ...extrasOperacionais(p),
+  };
 
   switch (evento.nome) {
     case 'pedido.pedido.recebido@1':
@@ -218,6 +247,36 @@ export function retornoDoPedido(evento: EventoPedido, ultimoStatusHub: StatusRet
     default:
       return { acao: 'ignorar', motivo: 'evento_sem_retorno' };
   }
+}
+
+/**
+ * T-0220: constrói e valida um `RetornoErp` enriquecido com estágio operacional, críticas estruturadas e itens cortados.
+ * Mantém o contrato `v1` retrocompatível omitindo os campos aditivos quando ausentes/vazios.
+ */
+export function retornoOperacionalDoPedido(entrada: {
+  readonly pedido_uuid: string;
+  readonly status: StatusRetornoHub;
+  readonly numero_erp?: string;
+  readonly motivo?: string;
+  readonly posicao_operacional?: PosicaoOperacionalPedido | null;
+  readonly criticas?: readonly CriticaPedido[];
+  readonly itens_cortados?: readonly ItemCortadoPedido[];
+  readonly ocorrido_em: string | Date;
+}): RetornoErp {
+  const ocorridoEm = entrada.ocorrido_em instanceof Date ? entrada.ocorrido_em.toISOString() : entrada.ocorrido_em;
+  return RetornoErp.parse({
+    versao_contrato: 'v1',
+    pedido_uuid: entrada.pedido_uuid,
+    status: entrada.status,
+    ...(entrada.numero_erp !== undefined ? { numero_erp: entrada.numero_erp } : {}),
+    ...(entrada.motivo !== undefined ? { motivo: entrada.motivo.slice(0, 300) } : {}),
+    ...extrasOperacionais({
+      posicao_operacional: entrada.posicao_operacional,
+      criticas: entrada.criticas ? [...entrada.criticas] : undefined,
+      itens_cortados: entrada.itens_cortados ? [...entrada.itens_cortados] : undefined,
+    }),
+    ocorrido_em: ocorridoEm,
+  });
 }
 
 /**
