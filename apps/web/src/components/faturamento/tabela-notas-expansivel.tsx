@@ -3,10 +3,11 @@
  * Tabela expansível de Notas Fiscais (T-0222): mantém as colunas oficiais do faturamento e permite expandir
  * qualquer NF-e para consultar os itens (`nota_itens`) via `GET /v1/faturamento/notas/:id`, fiel à simulação aprovada.
  */
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { z } from 'zod';
 import { formatarCentavos, formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
+import { MenuAcoes } from '@macuxierp/ui';
 import { ler } from '@/lib/acoes-cliente';
 import type { SeloVista } from '@/lib/descritor/tipos';
 import { Selo } from '@/components/descritor/ui-cliente';
@@ -74,6 +75,7 @@ export function TabelaNotasExpansivel({
   expandidaInicial?: string | null;
   itensIniciais?: Readonly<Record<string, readonly ItemNotaExpandido[]>>;
 }) {
+  const router = useRouter();
   const [expandidas, setExpandidas] = useState<ReadonlySet<string>>(
     () => new Set(expandidaInicial ? [expandidaInicial] : []),
   );
@@ -145,22 +147,11 @@ export function TabelaNotasExpansivel({
             return (
               <Fragment key={linha.id}>
                 <tr className={aberta ? 'linha-expandida' : undefined}>
-                  {colunas.map((c, idx) => {
+                  {colunas.map((c) => {
                     const selosCelula = linha.selos?.[c.id];
                     const ehNum = c.tipo === 'numero' || c.tipo === 'dinheiro';
                     return (
                       <td key={c.id} className={ehNum ? 'col-num' : undefined}>
-                        {idx === 0 && (
-                          <button
-                            type="button"
-                            className="btn-expandir-nota"
-                            aria-expanded={aberta}
-                            aria-label={`${aberta ? 'Recolher' : 'Expandir'} itens da ${linha.numeroRotulo}`}
-                            onClick={() => void alternar(linha.id)}
-                          >
-                            {aberta ? '▾' : '▸'}
-                          </button>
-                        )}
                         {selosCelula && selosCelula.length > 0
                           ? selosCelula.map((s, si) => <Selo key={si} selo={s} />)
                           : linha.celulas[c.id] || '—'}
@@ -168,9 +159,20 @@ export function TabelaNotasExpansivel({
                     );
                   })}
                   <td className="col-num">
-                    <Link className="link-nota-detalhe" href={linha.destino}>
-                      Abrir nota
-                    </Link>
+                    <MenuAcoes
+                      rotuloLinha={linha.numeroRotulo}
+                      principal={{
+                        rotulo: aberta ? 'Recolher itens' : 'Expandir itens',
+                        aoAcionar: () => void alternar(linha.id),
+                      }}
+                      acoes={[
+                        {
+                          chave: 'abrir-nota',
+                          rotulo: 'Abrir nota',
+                          aoAcionar: () => router.push(linha.destino),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
                 {aberta && (

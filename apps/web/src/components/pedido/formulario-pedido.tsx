@@ -470,7 +470,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
                       <th scope="col" className="col-num">Preço unit.</th>
                       <th scope="col">UN</th>
                       <th scope="col">Produto similar</th>
-                      <th scope="col" className="col-num">Ação</th>
+                      <th scope="col" className="col-num">Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -487,13 +487,14 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
                         <td>{sim.unidade_comercial}</td>
                         <td>{sim.descricao}</td>
                         <td className="col-num">
-                          <button
-                            type="button"
-                            className="link-linha"
-                            onClick={() => trocarPorSimilar(itemSemEstoque.item.chave, sim)}
-                          >
-                            Trocar por similar
-                          </button>
+                          <MenuAcoes
+                            rotuloLinha={sim.codigo || sim.descricao}
+                            principal={{
+                              rotulo: 'Trocar por similar',
+                              aoAcionar: () => trocarPorSimilar(itemSemEstoque.item.chave, sim),
+                            }}
+                            acoes={[]}
+                          />
                         </td>
                       </tr>
                     ))}
