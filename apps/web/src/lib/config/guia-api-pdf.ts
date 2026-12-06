@@ -1,4 +1,10 @@
 import {
+  LIMITE_DESCOMPRESSAO_REST_BYTES,
+  METADADOS_RECURSOS_REST,
+  RECURSOS_API_REST,
+  RECURSOS_OBRIGATORIOS_MVP,
+} from '@macuxierp/platform-sdk';
+import {
   EVENTOS_WEBHOOK_ATIVOS,
   RECURSOS_MATRIZ_CADASTROS,
   RECURSOS_MATRIZ_OPERACIONAIS,
@@ -277,6 +283,13 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     'Content-Type: application/json',
   ]);
 
+  const tetoMib = Math.round(LIMITE_DESCOMPRESSAO_REST_BYTES / (1024 * 1024));
+  const recursosMvp = RECURSOS_OBRIGATORIOS_MVP.map((r) => `/v1/${r}`).join(', ');
+  const recursosAvancados = RECURSOS_API_REST
+    .filter((r) => !METADADOS_RECURSOS_REST[r].obrigatorioMvp)
+    .map((r) => `/v1/${r}`)
+    .join(', ');
+
   pdf.secao('2. Convencoes obrigatorias');
   pdf.paragrafo(
     '- Valores monetarios: sempre em centavos inteiros (campos *_cents ou *_centavos). Exemplo: R$ 28,99 = 2899.',
@@ -291,14 +304,35 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     '- Envio em lote: recursos de cadastro com permissao Lote aceitam ate 5.000 registros por requisicao com retorno item a item.',
   );
   pdf.paragrafo(
+    `- Compressao HTTP (opcional): aceita Accept-Encoding e Content-Encoding com gzip ou br, sujeito ao teto estrito de ${tetoMib} MiB apos descompressao (HTTP 413 acima do limite).`,
+  );
+  pdf.paragrafo(
     '- Notas fiscais: recurso imutavel (RN-INF-19) com acesso exclusivamente de leitura e notificacao via webhook.',
   );
 
-  pdf.secao('3. Endpoints disponiveis (13 recursos)');
+  pdf.secao('3. Integracao Minima (Dia 1)');
+  pdf.paragrafo(
+    'Para conectar um ERP terceiro no Dia 1 sem implementar recursos avancados, filtre a especificacao OpenAPI 3.1 (/v1/openapi.json) pela extensao x-macuxi-obrigatorio-mvp: true.',
+  );
+  pdf.paragrafo(
+    `- Recursos obrigatorios no Dia 1 (${RECURSOS_OBRIGATORIOS_MVP.length}): ${recursosMvp}.`,
+  );
+  pdf.paragrafo(
+    `- Recursos avancados opcionais (x-macuxi-obrigatorio-mvp: false): ${recursosAvancados}.`,
+  );
+  pdf.blocoCodigo([
+    'Fluxo minimo para entrar em producao no Dia 1:',
+    '1) Autenticar com Authorization: Bearer mk_live_... + X-Macuxi-Conector-Id',
+    '2) Enviar cadastros na ordem (filiais -> vendedores -> formas -> prazos -> produtos -> precos -> estoque -> clientes)',
+    '   via POST /v1/<recurso>/lotes e conferir o resultado em GET /v1/lotes/{id}',
+    '3) Consumir pedidos em GET /v1/pedidos e reportar estagios, criticas e cortes em POST /v1/pedidos/{id}/retorno',
+  ]);
+
+  pdf.secao('4. Endpoints disponiveis (13 recursos)');
   pdf.tabelaRecursos('Grupo A - Cadastros (9 recursos)', RECURSOS_MATRIZ_CADASTROS);
   pdf.tabelaRecursos('Grupo B - Operacionais (4 recursos)', RECURSOS_MATRIZ_OPERACIONAIS);
 
-  pdf.secao('4. Webhooks e assinatura HMAC-SHA256');
+  pdf.secao('5. Webhooks e assinatura HMAC-SHA256');
   pdf.paragrafo(
     'Configure uma URL HTTPS na janela Endpoints da credencial para receber eventos em tempo real. Cada entrega inclui assinatura HMAC-SHA256 calculada com o segredo gerado (whsec_) e suporte a rotacao dupla por 24 horas. Falhas persistentes seguem para a fila de falhas (DLQ) com reprocessamento manual.',
   );
@@ -307,11 +341,12 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     ...EVENTOS_WEBHOOK_ATIVOS.map((ev) => `- ${ev}`),
   ]);
 
-  pdf.secao('5. Exemplo rapido de chamada');
+  pdf.secao('6. Exemplo rapido de chamada');
   pdf.blocoCodigo([
     `curl -X GET "${URL_BASE_API_REST}/produtos?limite=50" \\`,
     '  -H "Authorization: Bearer mk_live_..." \\',
-    '  -H "X-Macuxi-Conector-Id: meu-erp-prod"',
+    '  -H "X-Macuxi-Conector-Id: meu-erp-prod" \\',
+    '  -H "Accept-Encoding: br, gzip"',
   ]);
 
   return pdf.finalizar();
