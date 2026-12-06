@@ -194,6 +194,18 @@
 - **RN-BD-15** Proteção contra sobrescrita e falha segura no `copiar`: se o destino já possuir tabelas/dados, `copiar` exige `confirmar_sobrescrita: true` (`409 DESTINO_COM_DADOS` caso contrário); qualquer erro nas 4 etapas retoma imediatamente o `macuxierp-worker` no banco atual, mantendo o banco atual 100% intacto.
 - **RN-BD-16** Reversão sob demanda (`reverter`): enquanto existir snapshot em `/etc/macuxi/erp/banco-anterior/` e o banco anterior estiver acessível via TLS, o Master pode reverter sob demanda mediante confirmação forte (Senha + 2FA/TOTP).
 
+### Macuxi Mail (`mail.macuxifdv.com.br` e `/plataforma/email`, Frente E, ADR 0029)
+- **RN-MAIL-01** Exclusividade Master no Superadmin: a gestão de contas, caixas compartilhadas, assinatura padrão e credenciais Resend (`/v1/plataforma/email/*`) é exclusiva do perfil Master (`superadmin`), validada na API e no banco (`plataforma.exigir_perfil_master()`), sem GRANT direto em tabelas para `macuxierp_config`.
+- **RN-MAIL-02** Isolamento de banco e papel dedicado: todos os dados do webmail residem no schema `mail` (migração `0131`) acessado pelo papel dedicado `macuxierp_mail` (`LOGIN`, sem `SUPERUSER`/`BYPASSRLS`/`CREATEDB`/`CREATEROLE`, zero acesso aos schemas do ERP).
+- **RN-MAIL-03** Isolamento entre funcionários por RLS: toda consulta autenticada do webmail aplica `SET LOCAL app.mail_conta_id = '<uuid>'` (falha fechada); nenhum funcionário lê ou grava em e-mails de outro funcionário nem em caixas compartilhadas sem vínculo ativo em `mail.caixa_membro`.
+- **RN-MAIL-04** Permissão de envio por remetente: só é permitido enviar como a própria conta pessoal ou por caixa compartilhada em que a conta seja membro ativo com papel `envio`.
+- **RN-MAIL-05** Histórico permanente: mensagens e metadados permanecem no PostgreSQL e anexos no S3 (`mail/anexos/{ano}/{mes}/{uuid}`), independentemente da retenção de 30 dias do Resend.
+- **RN-MAIL-06** Verificação criptográfica Svix e idempotência: `POST /webhook/resend` valida `svix-id`, `svix-timestamp` (±5 min) e `svix-signature` (HMAC-SHA256 sobre corpo bruto) antes de qualquer escrita (`401` imediato em falha); eventos e entregas inbound são idempotentes por `(resend_email_id, tipo_evento)` e por caixa dona.
+- **RN-MAIL-07** Cofre HKDF + AES-256-GCM sem vazamento: `MACUXIERP_CHAVE_MAIL` deriva subchaves isoladas (`mail.resend.api_key@v1`, `mail.resend.webhook_secret@v1`, `mail.conta.totp@v1`); nenhum segredo aparece em HTTP, logs, erros ou auditoria.
+- **RN-MAIL-08** Bloqueio de executáveis e limites de anexos: anexos passam por verificação de extensão e *magic bytes*, bloqueando executáveis/scripts (`.exe`, `.bat`, `.cmd`, `.com`, `.msi`, `.scr`, `.pif`, `.js`, `.mjs`, `.cjs`, `.vbs`, `.ps1`, `.sh`, `.jar`, `.dll`, `.hta`, `.svg`) e respeitando 15 MB por arquivo e 25 MB total por e-mail; downloads sempre incluem `Content-Disposition: attachment` e `X-Content-Type-Options: nosniff`.
+- **RN-MAIL-09** Sanitização estrita de HTML e bloqueio de rastreadores: todo HTML recebido/enviado passa por allowlist que elimina scripts, iframes, objetos, atributos `on*`, `javascript:` e `data:text/html`; imagens externas ficam neutralizadas (`data-mx-src`) até autorização explícita do usuário.
+- **RN-MAIL-10** Isolamento operacional na VM: o contêiner `macuxierp-mail` (porta interna `8200`, `mem_limit: 256m`, `cpus: 0.5`, `cap_drop: [ALL]`) tem deploy independente (`implantar-mail.sh` com `flock`), sem reiniciar ERP/FDV e sem abrir portas SMTP (25/465/587/993).
+
 ## Permissões (matriz da v1)
 | Ação | administrador | gerente | supervisor | faturista | fiscal | vendedor | administrativo | leitura | analista de implantação |
 |---|---|---|---|---|---|---|---|---|---|
