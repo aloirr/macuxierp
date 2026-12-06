@@ -64,7 +64,7 @@ describe.skipIf(!PG_DISPONIVEL)('simulador com estado no PostgreSQL (sefaz_simul
     b = await criarBancoEfemero();
     banco = b.banco('macuxierp_worker', 4);
     a1DeTeste();
-  }, 60_000); // o banco efêmero migra tudo: com a suíte inteira em paralelo, passa dos 10 s padrão
+  }, 120_000); // o banco efêmero migra tudo: com a suíte inteira em paralelo, passa dos 60 s no runner do CI
   afterAll(async () => {
     await b?.remover();
   });
