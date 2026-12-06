@@ -57,6 +57,7 @@ const CABECALHO = [
   'cliente_id',
   'cliente_retrato',
   'condicao_pagamento_id',
+  'criticas', // 0132 (T-0220): retorno operacional de pedido
   'deleted_at',
   'desconto_cabecalho_centavos', // 0106
   'desconto_pct_bp', // 0106
@@ -68,8 +69,10 @@ const CABECALHO = [
   'frete',
   'gerente_id', // 0099 (T-0151): retrato da hierarquia (RN-CAD-22)
   'hierarquia_em', // 0099
+  'itens_cortados', // 0132 (T-0220)
   'observacao',
   'pendencias',
+  'posicao_operacional', // 0132 (T-0220)
   'status',
   'subtotal_itens_centavos', // 0106
   'supervisor_id', // 0099

@@ -158,20 +158,20 @@ BEGIN
   END IF;
 END $$;
 
-ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS desconto_maximo_pct numeric(5,2);
+ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS desconto_maximo_pct integer;
 ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS etiquetas text[] NOT NULL DEFAULT '{}';
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'cadastros.produto'::regclass AND conname = 'produto_desconto_maximo_pct_0132_ck') THEN
-    ALTER TABLE cadastros.produto ADD CONSTRAINT produto_desconto_maximo_pct_0132_ck CHECK (desconto_maximo_pct IS NULL OR (desconto_maximo_pct >= 0 AND desconto_maximo_pct <= 100));
+    ALTER TABLE cadastros.produto ADD CONSTRAINT produto_desconto_maximo_pct_0132_ck CHECK (desconto_maximo_pct IS NULL OR desconto_maximo_pct BETWEEN 0 AND 10000);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'cadastros.produto'::regclass AND conname = 'produto_etiquetas_0132_ck') THEN
     ALTER TABLE cadastros.produto ADD CONSTRAINT produto_etiquetas_0132_ck CHECK (cardinality(etiquetas) <= 10);
   END IF;
 END $$;
 
-COMMENT ON COLUMN cadastros.produto.desconto_maximo_pct IS 'Percentual máximo de desconto comercial do produto (0 a 100; 0132, T-0218).';
+COMMENT ON COLUMN cadastros.produto.desconto_maximo_pct IS 'Percentual máximo de desconto comercial do produto em pontos-base (0 a 10000 = 0,00% a 100,00%; 0132, T-0218).';
 COMMENT ON COLUMN cadastros.produto.etiquetas IS 'Etiquetas comerciais/catálogo do produto (até 10 itens; 0132, T-0218).';
 
 -- =====================================================================================================================

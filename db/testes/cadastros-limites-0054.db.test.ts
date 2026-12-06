@@ -36,6 +36,7 @@ const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
 /** [tabela, coluna, limite novo]: todas as do schema cadastros com external_id, mais as duas colunas da forma. */
 const ALARGADAS: readonly (readonly [string, string, number])[] = [
   ...[
+    'bairro', // 0129: nasce com 200
     'carga_portal',
     'carteira_movimento', // 0098 (T-0151): nasce com 200
     'catalogo_no', // 0096 (T-0146): nasce com 200

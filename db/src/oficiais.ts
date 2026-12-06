@@ -94,6 +94,8 @@ function scriptDaCarga(c: CargaOficial, caminho: string, colunas: string[]): str
   const cols = colunas.join(', ');
   const data = literal(c.data_referencia);
   return `SELECT pg_advisory_xact_lock(${TRAVA_MIGRACAO});
+SELECT to_regclass(${literal(t)}) IS NOT NULL AS existe \\gset
+\\if :existe
 SELECT count(*) > 0 AS ja FROM cadastros.tabela_oficial_versao WHERE carga = ${literal(c.carga)} AND versao = ${literal(c.versao)} \\gset
 \\if :ja
 \\else
@@ -113,6 +115,7 @@ INSERT INTO ${t} (${cols}${temInicio ? '' : ', vigencia_inicio'}, versao_id)
   SELECT ${colunas.map((k) => `s.${k}`).join(', ')}${temInicio ? '' : `, ${data}`}, :'versao_id' FROM carga_oficial s
   WHERE NOT EXISTS (SELECT 1 FROM ${t} a WHERE ${casa} AND ${daCarga});
 SELECT 'carregada';
+\\endif
 \\endif
 `;
 }
