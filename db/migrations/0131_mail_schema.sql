@@ -16,8 +16,28 @@ CREATE SCHEMA IF NOT EXISTS mail;
 
 DO $$
 BEGIN
-  BEGIN
-    CREATE ROLE macuxierp_mail
+  -- Serializa operações no catálogo global pg_authid quando múltiplos bancos efêmeros migram em paralelo no CI.
+  PERFORM pg_advisory_xact_lock(hashtext('macuxierp_mail_role'));
+
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'macuxierp_mail') THEN
+    BEGIN
+      CREATE ROLE macuxierp_mail
+        LOGIN
+        NOSUPERUSER
+        NOCREATEDB
+        NOCREATEROLE
+        NOINHERIT
+        NOBYPASSRLS
+        NOREPLICATION;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN
+      NULL;
+    END;
+  ELSIF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+    WHERE rolname = 'macuxierp_mail'
+      AND (NOT rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolbypassrls OR rolreplication)
+  ) THEN
+    ALTER ROLE macuxierp_mail
       LOGIN
       NOSUPERUSER
       NOCREATEDB
@@ -25,18 +45,7 @@ BEGIN
       NOINHERIT
       NOBYPASSRLS
       NOREPLICATION;
-  EXCEPTION WHEN duplicate_object OR unique_violation THEN
-    NULL;
-  END;
-
-  ALTER ROLE macuxierp_mail
-    LOGIN
-    NOSUPERUSER
-    NOCREATEDB
-    NOCREATEROLE
-    NOINHERIT
-    NOBYPASSRLS
-    NOREPLICATION;
+  END IF;
 END $$;
 
 REVOKE ALL ON SCHEMA mail FROM PUBLIC;
