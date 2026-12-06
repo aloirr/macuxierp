@@ -1080,17 +1080,84 @@ export function criarControladorDbctl({
   return { processarRequisicao, operacoesMemoria };
 }
 
+/**
+ * Monta o SQL idempotente de persistência do snapshot do Master em `plataforma.superadmin`,
+ * preservando as 4 colunas de 2FA/TOTP (`totp_segredo_cifrado`, `totp_ativado_em`,
+ * `totp_ultimo_passo`, `recuperacao_hashes`).
+ */
+export function montarSqlSnapshotSuperadmin(snap) {
+  const esc = (v) => String(v).replace(/'/g, "''");
+
+  let sqlTotpSegredo = 'NULL';
+  const seg = snap.totp_segredo_cifrado;
+  if (seg != null) {
+    let hex = null;
+    if (Buffer.isBuffer(seg) || seg instanceof Uint8Array) {
+      hex = Buffer.from(seg).toString('hex');
+    } else if (typeof seg === 'object' && seg.type === 'Buffer' && Array.isArray(seg.data)) {
+      hex = Buffer.from(seg.data).toString('hex');
+    } else if (typeof seg === 'string') {
+      const limpo = seg.trim();
+      if (/^\\x[0-9a-fA-F]+$/.test(limpo)) {
+        hex = limpo.slice(2);
+      } else if (limpo.length > 0) {
+        hex = Buffer.from(limpo, 'base64').toString('hex');
+      }
+    }
+    if (hex !== null) {
+      sqlTotpSegredo = `decode('${hex}', 'hex')`;
+    }
+  }
+
+  let sqlTotpAtivadoEm = 'NULL';
+  if (snap.totp_ativado_em != null) {
+    const iso = snap.totp_ativado_em instanceof Date ? snap.totp_ativado_em.toISOString() : String(snap.totp_ativado_em).trim();
+    if (iso) sqlTotpAtivadoEm = `'${esc(iso)}'::timestamptz`;
+  }
+
+  let sqlTotpUltimoPasso = 'NULL';
+  if (snap.totp_ultimo_passo != null && String(snap.totp_ultimo_passo).trim() !== '') {
+    const passo = String(snap.totp_ultimo_passo).trim();
+    if (/^-?\d+$/.test(passo)) {
+      sqlTotpUltimoPasso = `${passo}::bigint`;
+    }
+  }
+
+  let sqlRecuperacaoHashes = 'NULL';
+  if (Array.isArray(snap.recuperacao_hashes)) {
+    sqlRecuperacaoHashes =
+      snap.recuperacao_hashes.length === 0
+        ? 'ARRAY[]::text[]'
+        : `ARRAY[${snap.recuperacao_hashes.map((h) => `'${esc(h)}'`).join(', ')}]::text[]`;
+  }
+
+  return `INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, perfil, ativo, deve_trocar_senha, totp_segredo_cifrado, totp_ativado_em, totp_ultimo_passo, recuperacao_hashes)
+VALUES ('${esc(snap.id)}', '${esc(snap.email)}', '${esc(snap.nome)}', '${esc(snap.senha_hash)}', 'superadmin', true, false, ${sqlTotpSegredo}, ${sqlTotpAtivadoEm}, ${sqlTotpUltimoPasso}, ${sqlRecuperacaoHashes})
+ON CONFLICT (id) DO UPDATE SET
+  email = EXCLUDED.email,
+  nome = EXCLUDED.nome,
+  senha_hash = EXCLUDED.senha_hash,
+  perfil = EXCLUDED.perfil,
+  ativo = EXCLUDED.ativo,
+  deve_trocar_senha = EXCLUDED.deve_trocar_senha,
+  totp_segredo_cifrado = EXCLUDED.totp_segredo_cifrado,
+  totp_ativado_em = EXCLUDED.totp_ativado_em,
+  totp_ultimo_passo = EXCLUDED.totp_ultimo_passo,
+  recuperacao_hashes = EXCLUDED.recuperacao_hashes`;
+}
+
 /** Inicia o servidor Unix socket (sem porta TCP). */
 export function iniciarServidorUnixDbctl({
   caminhoSocket = '/run/macuxi-erp-dbctl/erp.sock',
   modoSocket = 0o660,
+  timeoutLeituraMs = TIMEOUT_SOCKET_MS,
   controlador,
 }) {
   mkdirSync(dirname(caminhoSocket), { recursive: true });
   if (existsSync(caminhoSocket)) unlinkSync(caminhoSocket);
 
   const servidor = createServer((conn) => {
-    conn.setTimeout(TIMEOUT_SOCKET_MS);
+    conn.setTimeout(timeoutLeituraMs);
     const chunks = [];
     let total = 0;
     let respondido = false;
@@ -1114,6 +1181,8 @@ export function iniciarServidorUnixDbctl({
       const buf = Buffer.concat(chunks);
       const nl = buf.indexOf(0x0a);
       if (nl === -1) return;
+      // Payload completo recebido: desliga timeout de leitura para não derrubar psql/banco.sh/docker compose longos
+      conn.setTimeout(0);
       const linha = buf.subarray(0, nl).toString('utf8');
       let parsed;
       try {
