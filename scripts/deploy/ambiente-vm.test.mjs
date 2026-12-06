@@ -69,9 +69,43 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
 
   it('sentinela: grava o nome (nunca o valor) de cada segredo gerado, em 600', () => {
     const sentinela = readFileSync(join(erp, '.chaves-geradas'), 'utf8').split('\n').filter(Boolean);
-    for (const n of ['MACUXIERP_PEPPER_ENTRADA', 'MACUXIERP_SEGREDO_BFF', 'MACUXIERP_JWT_SEGREDO', 'MACUXIERP_CHAVE_A1', 'MACUXIERP_CHAVE_INTEGRACAO']) assert.ok(sentinela.includes(n), n);
+    for (const n of [
+      'MACUXIERP_PEPPER_ENTRADA',
+      'MACUXIERP_SEGREDO_BFF',
+      'MACUXIERP_JWT_SEGREDO',
+      'MACUXIERP_SENHA_MAIL',
+      'MACUXIERP_CHAVE_A1',
+      'MACUXIERP_CHAVE_INTEGRACAO',
+      'MACUXIERP_CHAVE_TOTP',
+      'MACUXIERP_CHAVE_MAIL',
+    ]) assert.ok(sentinela.includes(n), n);
     assert.ok(sentinela.every((l) => /^MACUXIERP_[A-Z0-9_]+$/.test(l)), 'a sentinela levou um valor');
     assert.equal(statSync(join(erp, '.chaves-geradas')).mode & 0o777, 0o600);
+  });
+
+  it('chaves de cofre (.env): MACUXIERP_CHAVE_A1, INTEGRACAO, TOTP e MAIL geradas (64 hex, 600), sem default vazio no compose.yml e validadas no implantar.sh', () => {
+    const envTexto = readFileSync(join(erp, '.env'), 'utf8');
+    assert.equal(statSync(join(erp, '.env')).mode & 0o777, 0o600);
+    const chaves = ['MACUXIERP_CHAVE_A1', 'MACUXIERP_CHAVE_INTEGRACAO', 'MACUXIERP_CHAVE_TOTP', 'MACUXIERP_CHAVE_MAIL'];
+    const valores = new Set();
+    for (const nome of chaves) {
+      const v = valor(envTexto, nome);
+      assert.match(v ?? '', /^[0-9a-f]{64}$/, `${nome} ausente ou fora de 64 hex`);
+      assert.ok(!valores.has(v), `${nome} reutilizou valor de outra chave`);
+      valores.add(v);
+    }
+    // MACUXIERP_SENHA_MAIL no gerados.env
+    assert.match(valor(gerados(), 'MACUXIERP_SENHA_MAIL') ?? '', /^[0-9a-f]{64}$/);
+    // compose.yml exige todas as 4 chaves de cofre com `:?` (nunca default vazio `:-`)
+    const compose = readFileSync(resolve(dirname(SCRIPT), '..', '..', '..', 'compose.yml'), 'utf8');
+    for (const nome of chaves) {
+      assert.match(compose, new RegExp(`${nome}:\\s*\\$\\{${nome}:\\?\\.env sem ${nome}`), `${nome} sem :? no compose.yml`);
+    }
+    // implantar.sh confere todas as 4 chaves com chave_32_ok
+    const implantar = readFileSync(join(dirname(SCRIPT), 'implantar.sh'), 'utf8');
+    for (const nome of chaves) {
+      assert.match(implantar, new RegExp(`chave_32_ok ${nome}`), `${nome} não validada no implantar.sh`);
+    }
   });
 
   it('chave do .env que sumiu depois de gerada: PARA a publicação e não gera outra', () => {
@@ -82,6 +116,14 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
     assert.equal(r.status, 1, r.saida);
     assert.match(r.saida, /MACUXIERP_CHAVE_INTEGRACAO já foi gerada nesta VM/);
     assert.doesNotMatch(readFileSync(envf, 'utf8'), /^MACUXIERP_CHAVE_INTEGRACAO=/m);
+    writeFileSync(envf, antes);
+    assert.equal(rodar().status, 0);
+
+    // Mesma proteção para MACUXIERP_CHAVE_MAIL
+    writeFileSync(envf, antes.replace(/^MACUXIERP_CHAVE_MAIL=.*\n/m, ''));
+    const rMail = rodar();
+    assert.equal(rMail.status, 1, rMail.saida);
+    assert.match(rMail.saida, /MACUXIERP_CHAVE_MAIL já foi gerada nesta VM/);
     writeFileSync(envf, antes);
     assert.equal(rodar().status, 0);
   });
@@ -128,7 +170,7 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
   it('ADR 0028 (RN-BD-12): banco-gerenciado.env.enc prevalece sobre /opt/macuxi do FDV e preserva segredos.env (S3)', async () => {
     const { AAD_ERP, cifrarConfigBanco, garantirChaveMestraDbctl } = await import('./producao/dbctl-cripto.mjs');
     const dbctlDir = join(pasta, 'etc-macuxi');
-    const chavePath = join(dbctlDir, 'dbctl-master.key');
+    const chavePath = join(dbctlDir, 'erp', 'dbctl-master.key');
     const encPath = join(dbctlDir, 'erp', 'banco-gerenciado.env.enc');
     const chave = garantirChaveMestraDbctl(chavePath);
     mkdirSync(join(dbctlDir, 'erp'), { recursive: true });
@@ -163,5 +205,12 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
     assert.equal(valor(adminEnv, 'MACUXI_PG_ADMIN_USUARIO'), 'admin_erp_proprio');
     assert.equal(statSync(join(erp, 'banco.env')).mode & 0o777, 0o600);
     assert.equal(statSync(join(erp, 'admin.env')).mode & 0o777, 0o600);
+
+    // compose.yml monta o DIRETÓRIO /run/macuxi-erp-dbctl (nunca arquivo único .sock) só na api
+    const compose = readFileSync(resolve(dirname(SCRIPT), '..', '..', '..', 'compose.yml'), 'utf8');
+    const api = compose.slice(compose.indexOf('macuxierp-api:'), compose.indexOf('macuxierp-worker:'));
+    assert.ok(api.includes('- /run/macuxi-erp-dbctl:/run/macuxi-erp-dbctl'), 'compose.yml deve montar o diretório /run/macuxi-erp-dbctl');
+    assert.ok(!compose.includes('/run/macuxi-dbctl'), 'compose.yml não deve referenciar /run/macuxi-dbctl legado');
+    assert.ok(api.includes('MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-erp-dbctl/erp.sock}'));
   });
 });

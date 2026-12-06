@@ -19,29 +19,29 @@ O Macuxi ERP (`/opt/macuxierp`) convive com o Macuxi FDV (`/opt/macuxi`) na mesm
 
 ## 2. Decisão Arquitetural
 
-### 2.1. Controlador local mínimo no host (`macuxi-dbctl`) sobre Unix socket dedicado
+### 2.1. Controlador local mínimo no host (`macuxi-erp-dbctl`) sobre Unix socket dedicado
 
 Opções descartadas:
 - **Montar `/var/run/docker.sock` na API:** equivaleria a dar `root` no host a um contêiner exposto à internet, violando `cap_drop: [ALL]`, `no-new-privileges:true` e o isolamento ERP ↔ FDV.
 - **Disparar workflow do GitHub Actions a partir da API:** exigiria token de escrita no GitHub na API, trafegaria credenciais de banco pela API externa e não ofereceria diagnóstico instantâneo nem rollback sub-minuto.
 
 Opção escolhida:
-- Serviço systemd mínimo `macuxi-dbctl.service` no host, sem nenhuma porta TCP, rodando como o usuário de deploy (membro do grupo `docker`, nunca `root`), com sandboxing systemd (`NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict`, `ReadWritePaths=/etc/macuxi /opt/macuxierp /var/lock/macuxi-producao-vm.lock /var/log/macuxi-dbctl /run/macuxi-dbctl`).
-- Socket Unix dedicado exclusivo do ERP: `/run/macuxi-dbctl/erp.sock` (`0660`), montado **apenas** no contêiner `macuxierp-api` (nunca em `macuxierp-worker` nem `macuxierp-web`). O socket do ERP opera exclusivamente sobre `/etc/macuxi/erp/` e `/opt/macuxierp/`.
+- Serviço systemd mínimo e exclusivo do ERP `macuxi-erp-dbctl.service` no host (zero colisão com o FDV), sem nenhuma porta TCP, rodando como `User=$USUARIO`, `Group=<GID 1000>` e `SupplementaryGroups=docker` (nunca `root`), com sandboxing systemd (`NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict`, `ReadWritePaths=/etc/macuxi/erp /opt/macuxierp /var/lock/macuxi-producao-vm.lock /var/log/macuxi-erp-dbctl /run/macuxi-erp-dbctl`).
+- Socket Unix dedicado exclusivo do ERP: `/run/macuxi-erp-dbctl/erp.sock` (`0660`, grupo GID `1000` para compatibilidade com o usuário `node` UID/GID `1000` do contêiner `macuxierp-api`). O `compose.yml` monta o **diretório** `/run/macuxi-erp-dbctl:/run/macuxi-erp-dbctl` **apenas** em `macuxierp-api` (nunca em `macuxierp-worker` nem `macuxierp-web`), garantindo continuidade mesmo após reinício do daemon. O controlador do ERP opera exclusivamente sobre `/etc/macuxi/erp/` e `/opt/macuxierp/`.
 - Protocolo JSON fechado (uma linha JSON por mensagem, limite 128 KiB, timeout de leitura 5 s) aceitando apenas os 7 verbos fechados: `status`, `testar`, `preparar`, `copiar`, `operacao`, `ativar` e `reverter`. Proibido shell livre, caminhos arbitrários ou flags extras.
 
 ### 2.2. Armazenamento cifrado fora do código (`0600`)
 
 ```text
-/etc/macuxi/
-├── dbctl-master.key                      # 0600 — 32 bytes AES-256-GCM (gerada 1x no preparar-vm.sh)
-└── erp/
-    ├── banco-gerenciado.env.enc          # 0600 — AES-256-GCM (IV 12B + tag 16B + ciphertext, AAD="macuxi-dbctl:erp:v1")
-    ├── banco-gerenciado.meta.json        # 0640 — metadados sem segredo (origem, host, porta, banco, volume_gib, tls_modo, atualizado_em_utc)
-    ├── dbaas-ca.pem                      # 0644 — CA pública opcional
-    └── banco-anterior/                   # 0700 — snapshot atômico para rollback automático e reversão sob demanda
+/etc/macuxi/erp/
+├── dbctl-master.key                      # 0600 — 32 bytes AES-256-GCM própria do ERP (gerada/migrada no preparar-vm.sh)
+├── banco-gerenciado.env.enc              # 0600 — AES-256-GCM (IV 12B + tag 16B + ciphertext, AAD="macuxi-dbctl:erp:v1")
+├── banco-gerenciado.meta.json            # 0640 — metadados sem segredo (origem, host, porta, banco, volume_gib, tls_modo, atualizado_em_utc)
+├── dbaas-ca.pem                          # 0644 — CA pública opcional
+└── banco-anterior/                       # 0700 — snapshot atômico para rollback automático e reversão sob demanda
 
-/var/log/macuxi-dbctl/
+/opt/macuxi-erp-dbctl/                    # scripts instalados do controlador do ERP
+/var/log/macuxi-erp-dbctl/
 └── auditoria.jsonl                       # 0640 — log local append-only sem segredos
 ```
 
@@ -63,15 +63,16 @@ Para permitir migração assistida com segurança máxima (complemento aprovado 
 
 ### 2.4. Rollback automático (≤ 30 s) e reversão sob demanda (`reverter`)
 
-- Antes da virada em `ativar`, o `macuxi-dbctl` adquire `/var/lock/macuxi-producao-vm.lock` e salva snapshot atômico em `/etc/macuxi/erp/banco-anterior/`.
+- Antes da virada em `ativar`, o `macuxi-erp-dbctl` adquire `/var/lock/macuxi-producao-vm.lock` e salva snapshot atômico em `/etc/macuxi/erp/banco-anterior/`.
 - Após recriar `macuxierp-api` e `macuxierp-worker`, o controlador valida `GET /v1/saude` (`banco: "ok"`), sanidade de conexão e estado do worker em até **30 segundos**. Qualquer falha restaura automaticamente `banco-anterior/`, reinicia `api`/`worker` no banco anterior, confirma saúde, audita `plataforma.banco.rollback` e devolve `503 ROLLBACK_EXECUTADO`.
 - Enquanto `/etc/macuxi/erp/banco-anterior/` existir e o banco anterior responder em TLS, o Master pode acionar `POST /v1/plataforma/banco/reverter` (com Senha + 2FA/TOTP) para voltar sob demanda.
 
 ### 2.5. Convivência com os scripts de deploy e Escape Hatch operacional
 
-- `scripts/deploy/producao/ambiente-vm.sh`: ao detectar `/etc/macuxi/erp/banco-gerenciado.env.enc`, **não** sobrescreve `banco.env`, `admin.env` nem `certs/dbaas-ca.pem` a partir de `/opt/macuxi`; executa `dbctl-materializar.sh` e copia do FDV apenas `segredos.env` (S3).
+- `scripts/deploy/producao/ambiente-vm.sh`: ao detectar `/etc/macuxi/erp/banco-gerenciado.env.enc`, **não** sobrescreve `banco.env`, `admin.env` nem `certs/dbaas-ca.pem` a partir de `/opt/macuxi`; executa `/opt/macuxi-erp-dbctl/dbctl-materializar.sh` e copia do FDV apenas `segredos.env` (S3).
 - `scripts/deploy/producao/banco.sh`: resolve `MACUXIERP_BANCO` com precedência `banco.env` > `.env` > `macuxierp`.
-- `scripts/deploy/producao/preparar-vm.sh`: prepara `/etc/macuxi/erp`, `/var/log/macuxi-dbctl`, gera `/etc/macuxi/dbctl-master.key` (`0600`) apenas se ausente, instala `/opt/macuxi-dbctl/` e garante `macuxi-dbctl.service` ativo.
+- `scripts/deploy/producao/preparar-vm.sh`: garante Node.js 22 LTS e `postgresql-client-16` (`psql`/`pg_dump`/`pg_restore`) no host sem reiniciar o Docker, prepara `/etc/macuxi/erp` e `/var/log/macuxi-erp-dbctl`, migra ou gera `/etc/macuxi/erp/dbctl-master.key` (`0600`), instala `/opt/macuxi-erp-dbctl/`, remove unit legada `macuxi-dbctl.service`, garante grupo GID `1000`, sobe `macuxi-erp-dbctl.service` e valida com sonda JSON `status` (falha explícita com `exit 1` se indisponível).
+- `scripts/deploy/producao/implantar.sh`: após subir e conferir `api`/`web`, executa sonda real de dentro do contêiner `macuxierp-api` no socket `/run/macuxi-erp-dbctl/erp.sock`; falha aciona rollback automático.
 - Os arquivos do controlador ficam planos em `scripts/deploy/producao/dbctl-*`, aproveitando o `scp scripts/deploy/producao/*` já existente em `.github/workflows/producao-publicar.yml` sem exigir alterações de governança no workflow.
 - **Escape hatch via SSH:** remover `/etc/macuxi/erp/banco-gerenciado.env.enc` e `banco-gerenciado.meta.json` faz o próximo deploy voltar automaticamente a herdar de `/opt/macuxi`.
 
@@ -81,7 +82,7 @@ Para permitir migração assistida com segurança máxima (complemento aprovado 
 
 Todas as rotas exigem sessão de plataforma válida de **Master (`superadmin`)**, cabeçalho anti-CSRF `x-macuxierp-config: 1` nas escritas e devolvem `Cache-Control: no-store`:
 
-- `GET /v1/plataforma/banco/status` — telemetria SQL (`plataforma.bd_monitoramento()`, migração 0130) + estado do `macuxi-dbctl`.
+- `GET /v1/plataforma/banco/status` — telemetria SQL (`plataforma.bd_monitoramento()`, migração 0130) + estado do `macuxi-erp-dbctl`.
 - `POST /v1/plataforma/banco/testar` — valida conexão TLS, PG 16, privilégios, espaço e presença de dados no destino (rate limit 10 req/min); emite `operacao_id`.
 - `POST /v1/plataforma/banco/preparar` — prepara novo banco (`superadmin` ou `completo`, este último exigindo Senha + 2FA/TOTP).
 - `POST /v1/plataforma/banco/copiar` — inicia cópia assíncrona em 4 etapas (exige Senha + 2FA/TOTP e `confirmar_sobrescrita: true` se destino tiver dados); retorna `202 Accepted`.
@@ -96,4 +97,4 @@ Todas as rotas exigem sessão de plataforma válida de **Master (`superadmin`)**
 - Exclusivo do perfil Master (`superadmin`), validado na API e revalidado no PostgreSQL (`plataforma.exigir_perfil_master()` → `MXS13`).
 - Proteção SSRF/rota: bloqueio de `localhost`, loopback, link-local/metadata (`169.254.0.0/16`) e rotas locais/Docker (`ip -o route get`).
 - TLS obrigatório sempre; `ca_pem` validado via `openssl x509 -noout` com rejeição explícita de `PRIVATE KEY`.
-- Auditoria dupla (`plataforma.bd_auditar` no banco + `/var/log/macuxi-dbctl/auditoria.jsonl` no host) com recusa em banco e sanitização em código contra qualquer senha, token, chave ou string de conexão.
+- Auditoria dupla (`plataforma.bd_auditar` no banco + `/var/log/macuxi-erp-dbctl/auditoria.jsonl` no host) com recusa em banco e sanitização em código contra qualquer senha, token, chave ou string de conexão.

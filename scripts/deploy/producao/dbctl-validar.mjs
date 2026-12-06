@@ -1,6 +1,6 @@
 /**
  * Validações de destino, proteção anti-SSRF/rota VPC, conferência de CA PEM (openssl x509),
- * hash canônico de parâmetros e sanitização sem segredos para o `macuxi-dbctl` (ADR 0028, RN-BD-05, RN-BD-08, RN-BD-13).
+ * hash canônico de parâmetros e sanitização sem segredos para o `macuxi-erp-dbctl` (ADR 0028, RN-BD-05, RN-BD-08, RN-BD-13).
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -99,7 +99,7 @@ export function validarCaPem(caBruto, executar = execFileSync) {
   return ca;
 }
 
-/** Valida e normaliza o objeto `destino` recebido pelo protocolo JSON fechado do `macuxi-dbctl`. */
+/** Valida e normaliza o objeto `destino` recebido pelo protocolo JSON fechado do `macuxi-erp-dbctl`. */
 export function validarDestino(destino, { validarCa = true, executar = execFileSync } = {}) {
   if (!destino || typeof destino !== 'object') throw new Error('Parâmetros de destino ausentes.');
   const host = validarHostEstatico(destino.host);

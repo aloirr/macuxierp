@@ -424,7 +424,7 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             chaveMail: e.config.chaveMail ?? null,
             // T-0054: bandeira MACUXIERP_PLANOS
             planosAtivos: e.config.planosAtivos,
-            // ADR 0028: controlador local macuxi-dbctl via Unix socket
+            // ADR 0028: controlador local macuxi-erp-dbctl via Unix socket
             dbctl: criarClienteDbctl(e.config.dbctlSocket),
           },
         } : {}),

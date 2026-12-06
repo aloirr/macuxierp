@@ -72,6 +72,86 @@ else
   chmod g+rw "$TRAVA"
 fi
 
+# ---------- 3-B. pré-requisitos do controlador macuxi-erp-dbctl (Node.js 22 LTS, pg-client, chave isolada) ----------
+# Roda ANTES do ambiente-vm.sh porque, se o cofre /etc/macuxi/erp/banco-gerenciado.env.enc já existir, o
+# ambiente-vm.sh aciona dbctl-materializar.sh (precisa de node e da chave /etc/macuxi/erp/dbctl-master.key).
+# 100% idempotente e NUNCA reinicia o Docker.
+node_major=0
+if command -v node >/dev/null 2>&1; then
+  node_major="$(node -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)"
+  [[ "$node_major" =~ ^[0-9]+$ ]] || node_major=0
+fi
+if [ "$node_major" -lt 20 ]; then
+  log "dbctl: instalando Node.js 22 LTS via NodeSource (versão atual: ${node_major})"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends ca-certificates curl gnupg
+  install -d -m 755 /etc/apt/keyrings
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+    | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+  chmod 644 /etc/apt/keyrings/nodesource.gpg
+  printf 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main\n' \
+    > /etc/apt/sources.list.d/nodesource.list
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends nodejs
+fi
+NODE_BIN="$(command -v node || true)"
+if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
+  echo "[preparar-vm] node ausente no host após instalação do Node.js 22 LTS" >&2
+  exit 1
+fi
+node_major="$("$NODE_BIN" -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)"
+if ! [[ "$node_major" =~ ^[0-9]+$ ]] || [ "$node_major" -lt 20 ]; then
+  echo "[preparar-vm] versão do Node.js insuficiente em $NODE_BIN (major=${node_major}, mínimo 20)" >&2
+  exit 1
+fi
+log "dbctl: node pronto em $NODE_BIN ($("$NODE_BIN" -v))"
+
+if ! command -v psql >/dev/null 2>&1 || ! command -v pg_dump >/dev/null 2>&1 || ! command -v pg_restore >/dev/null 2>&1; then
+  log "dbctl: instalando postgresql-client-16 (fallback postgresql-client) para psql, pg_dump e pg_restore"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  if ! apt-get install -y -q --no-install-recommends postgresql-client-16; then
+    apt-get install -y -q --no-install-recommends postgresql-client
+  fi
+fi
+for pg_bin in psql pg_dump pg_restore; do
+  if ! command -v "$pg_bin" >/dev/null 2>&1; then
+    echo "[preparar-vm] $pg_bin ausente no host após instalação do postgresql-client" >&2
+    exit 1
+  fi
+done
+
+DBCTL_ETC=/etc/macuxi
+DBCTL_ERP_ETC="$DBCTL_ETC/erp"
+DBCTL_KEY="$DBCTL_ERP_ETC/dbctl-master.key"
+DBCTL_KEY_LEGADA="$DBCTL_ETC/dbctl-master.key"
+DBCTL_OPT=/opt/macuxi-erp-dbctl
+DBCTL_LOG=/var/log/macuxi-erp-dbctl
+DBCTL_SOCK=/run/macuxi-erp-dbctl/erp.sock
+
+install -d -m 750 -o "$USUARIO" -g "$USUARIO" "$DBCTL_ETC" "$DBCTL_ERP_ETC" "$DBCTL_LOG"
+install -d -m 755 -o root -g root "$DBCTL_OPT"
+if [ ! -s "$DBCTL_KEY" ]; then
+  if [ -s "$DBCTL_KEY_LEGADA" ]; then
+    cp -p "$DBCTL_KEY_LEGADA" "$DBCTL_KEY"
+    chown "$USUARIO:$USUARIO" "$DBCTL_KEY"
+    chmod 600 "$DBCTL_KEY"
+    log "dbctl: chave mestra migrada de $DBCTL_KEY_LEGADA para $DBCTL_KEY (0600)"
+  else
+    (
+      umask 077
+      openssl rand -hex 32 > "$DBCTL_KEY"
+    )
+    chown "$USUARIO:$USUARIO" "$DBCTL_KEY"
+    chmod 600 "$DBCTL_KEY"
+    log "dbctl: chave mestra gerada em $DBCTL_KEY (0600)"
+  fi
+else
+  chown "$USUARIO:$USUARIO" "$DBCTL_KEY"
+  chmod 600 "$DBCTL_KEY"
+fi
+
 # ---------- 4. arquivos de ambiente (gerados, chaves do .env e configuração do FDV) ----------
 bash "$ORIGEM/ambiente-vm.sh" "$USUARIO"
 
@@ -135,29 +215,48 @@ elif [ "$mudou" = 1 ]; then
   systemctl restart macuxierp-alerta.timer || echo "::warning::restart do macuxierp-alerta.timer falhou"
 fi
 
-# ---------- 6-B. controlador local macuxi-dbctl (ADR 0028, RN-BD-02..04) ----------
-DBCTL_ETC=/etc/macuxi
-DBCTL_OPT=/opt/macuxi-dbctl
-DBCTL_LOG=/var/log/macuxi-dbctl
-install -d -m 750 -o "$USUARIO" -g "$USUARIO" "$DBCTL_ETC" "$DBCTL_ETC/erp" "$DBCTL_LOG"
-install -d -m 755 -o root -g root "$DBCTL_OPT"
-if [ ! -s "$DBCTL_ETC/dbctl-master.key" ]; then
-  umask 077
-  openssl rand -hex 32 > "$DBCTL_ETC/dbctl-master.key"
-  chown "$USUARIO:$USUARIO" "$DBCTL_ETC/dbctl-master.key"
-  chmod 600 "$DBCTL_ETC/dbctl-master.key"
-  log "dbctl: chave mestra gerada em $DBCTL_ETC/dbctl-master.key (0600)"
-fi
+# ---------- 6-B. controlador local macuxi-erp-dbctl (ADR 0028, RN-BD-02..04, isolamento ERP/FDV) ----------
+falhar_dbctl() {
+  echo "[preparar-vm] ERRO (macuxi-erp-dbctl): $1" >&2
+  systemctl status macuxi-erp-dbctl.service --no-pager >&2 || true
+  journalctl -u macuxi-erp-dbctl.service -n 40 --no-pager >&2 || true
+  exit 1
+}
+
+# Grupo com GID 1000 para o usuário `node` (UID 1000 / GID 1000) do contêiner macuxierp-api ler/escrever o socket 0660
 dbctl_mudou=0
+SOCK_GRP="$(getent group 1000 | cut -d: -f1 || true)"
+if [ -z "$SOCK_GRP" ]; then
+  groupadd -g 1000 macuxi-erp-sock
+  SOCK_GRP=macuxi-erp-sock
+  dbctl_mudou=1
+  log "dbctl: grupo $SOCK_GRP (GID 1000) criado para o socket do contêiner macuxierp-api"
+fi
+if ! id -nG "$USUARIO" | tr ' ' '\n' | grep -qx "$SOCK_GRP"; then
+  usermod -aG "$SOCK_GRP" "$USUARIO"
+  dbctl_mudou=1
+  log "dbctl: usuário $USUARIO adicionado ao grupo $SOCK_GRP (GID 1000)"
+fi
+
+# Desabilita e remove a unit legada (evita colisão com o FDV na mesma VM)
+if [ -f /etc/systemd/system/macuxi-dbctl.service ]; then
+  systemctl disable --now macuxi-dbctl.service >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/macuxi-dbctl.service
+  dbctl_mudou=1
+  log "dbctl: unidade legada macuxi-dbctl.service desabilitada e removida"
+fi
+
 for arq in dbctl-servidor.mjs dbctl-cripto.mjs dbctl-validar.mjs dbctl-materializar.sh; do
   if [ -f "$ORIGEM/$arq" ]; then
     if ! cmp -s "$ORIGEM/$arq" "$DBCTL_OPT/$arq" 2>/dev/null; then
       install -m 755 -o root -g root "$ORIGEM/$arq" "$DBCTL_OPT/$arq"
       dbctl_mudou=1
     fi
+  else
+    falhar_dbctl "arquivo obrigatório $ORIGEM/$arq ausente"
   fi
 done
-gravar_unidade /etc/systemd/system/macuxi-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh do Macuxi ERP (ADR 0028). Não edite à mão.
+gravar_unidade /etc/systemd/system/macuxi-erp-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh do Macuxi ERP (ADR 0028). Não edite à mão.
 [Unit]
 Description=Macuxi ERP: controlador local de banco gerenciado (Unix socket sem TCP)
 After=docker.service network.target
@@ -166,38 +265,80 @@ ConditionPathExists=$DBCTL_OPT/dbctl-servidor.mjs
 [Service]
 Type=simple
 User=$USUARIO
-Group=docker
-RuntimeDirectory=macuxi-dbctl
+Group=$SOCK_GRP
+SupplementaryGroups=docker
+RuntimeDirectory=macuxi-erp-dbctl
 RuntimeDirectoryMode=0750
-Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-dbctl/erp.sock
+Environment=MACUXI_DBCTL_SOCKET=$DBCTL_SOCK
 Environment=MACUXI_DBCTL_CONFIG_DIR=$DBCTL_ETC
+Environment=MACUXI_DBCTL_MASTER_KEY=$DBCTL_KEY
 Environment=MACUXIERP_DIR=$PASTA
 Environment=MACUXI_DBCTL_SCRIPTS_DIR=$ORIGEM
 Environment=MACUXI_DBCTL_AUDIT=$DBCTL_LOG/auditoria.jsonl
 Environment=MACUXI_DBCTL_LOCK=$TRAVA
-Environment=MACUXI_DBCTL_TMP=/run/macuxi-dbctl/tmp
-ExecStart=/usr/bin/env node $DBCTL_OPT/dbctl-servidor.mjs
+Environment=MACUXI_DBCTL_TMP=/run/macuxi-erp-dbctl/tmp
+ExecStart=$NODE_BIN $DBCTL_OPT/dbctl-servidor.mjs
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=$DBCTL_ETC $PASTA $TRAVA $DBCTL_LOG /run/macuxi-dbctl
+ReadWritePaths=$DBCTL_ERP_ETC $PASTA $TRAVA $DBCTL_LOG /run/macuxi-erp-dbctl
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target" && dbctl_mudou=1
 if [ "$dbctl_mudou" = 1 ]; then
-  systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou (dbctl)"
+  systemctl daemon-reload || falhar_dbctl "systemctl daemon-reload falhou"
 fi
-if ! systemctl is-enabled --quiet macuxi-dbctl.service || ! systemctl is-active --quiet macuxi-dbctl.service; then
-  systemctl enable --now macuxi-dbctl.service >/dev/null 2>&1 \
-    && log "macuxi-dbctl.service ligado (/run/macuxi-dbctl/erp.sock)" \
-    || echo "::warning::não consegui ligar o macuxi-dbctl.service (systemctl status macuxi-dbctl.service)"
+if ! systemctl is-enabled --quiet macuxi-erp-dbctl.service || ! systemctl is-active --quiet macuxi-erp-dbctl.service; then
+  systemctl enable --now macuxi-erp-dbctl.service || falhar_dbctl "não consegui ligar o macuxi-erp-dbctl.service"
 elif [ "$dbctl_mudou" = 1 ]; then
-  systemctl restart macuxi-dbctl.service || echo "::warning::restart do macuxi-dbctl.service falhou"
+  systemctl restart macuxi-erp-dbctl.service || falhar_dbctl "restart do macuxi-erp-dbctl.service falhou"
 fi
+
+# Aguarda até 10 s o socket aparecer, confere serviço ativo, GID 1000 e sonda JSON status real
+sock_pronto=0
+for _ in $(seq 1 20); do
+  if [ -S "$DBCTL_SOCK" ] && systemctl is-active --quiet macuxi-erp-dbctl.service; then
+    sock_pronto=1
+    break
+  fi
+  sleep 0.5
+done
+[ "$sock_pronto" = 1 ] || falhar_dbctl "socket $DBCTL_SOCK não apareceu em 10 s ou serviço inativo"
+systemctl is-active --quiet macuxi-erp-dbctl.service || falhar_dbctl "macuxi-erp-dbctl.service não está ativo"
+sock_gid="$(stat -c '%g' "$DBCTL_SOCK" 2>/dev/null || echo '')"
+[ "$sock_gid" = "1000" ] || falhar_dbctl "socket $DBCTL_SOCK com GID '${sock_gid}' (esperado 1000 para o usuário node do contêiner macuxierp-api)"
+
+if ! DBCTL_SOCK="$DBCTL_SOCK" "$NODE_BIN" -e '
+  const net = require("node:net");
+  const sock = process.env.DBCTL_SOCK;
+  const c = net.createConnection(sock);
+  let buf = "";
+  const t = setTimeout(() => { console.error("timeout no status do macuxi-erp-dbctl"); process.exit(1); }, 5000);
+  c.once("connect", () => c.write(JSON.stringify({ verbo: "status", request_id: "preparar-vm" }) + "\n"));
+  c.on("data", (d) => {
+    buf += d.toString("utf8");
+    const nl = buf.indexOf("\n");
+    if (nl === -1) return;
+    clearTimeout(t);
+    c.destroy();
+    try {
+      const r = JSON.parse(buf.slice(0, nl));
+      if (r && r.ok === true) process.exit(0);
+      console.error("resposta inesperada do macuxi-erp-dbctl:", JSON.stringify({ ok: r && r.ok, codigo: r && r.codigo }));
+    } catch {
+      console.error("JSON inválido do macuxi-erp-dbctl");
+    }
+    process.exit(1);
+  });
+  c.once("error", (e) => { clearTimeout(t); console.error("erro no socket:", e.code || e.message); process.exit(1); });
+'; then
+  falhar_dbctl "sonda JSON status em $DBCTL_SOCK falhou"
+fi
+log "macuxi-erp-dbctl.service ativo e respondendo status em $DBCTL_SOCK (grupo $SOCK_GRP, GID 1000)"
 
 log "pronto: $PASTA (dono $USUARIO), trava $TRAVA, compose $(docker compose version --short)"
 

@@ -25,7 +25,7 @@ const Ambiente = z.object({
   MACUXIERP_SEGREDO_BFF: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
   /** Senha do papel `macuxierp_config` (T-0090, ADR 0012 §7-A): 64 hex; quando presente liga pool próprio e TOTP obrigatório. */
   MACUXIERP_SENHA_CONFIG: z.preprocess(vazioAusente, z.string().regex(PADRAO_HEX_32, 'precisa de 64 caracteres hex').optional()),
-  /** Caminho do socket Unix do controlador local `macuxi-dbctl` (ADR 0028); vazio = indisponível. */
+  /** Caminho do socket Unix do controlador local `macuxi-erp-dbctl` (ADR 0028); vazio = indisponível. */
   MACUXIERP_DBCTL_SOCKET: z.preprocess(vazioAusente, z.string().min(1).max(255).optional()),
 });
 
@@ -108,7 +108,7 @@ export interface ConfigApi {
   planosAtivos: boolean;
   /** `MACUXIERP_CHAVE_MAIL` (ADR 0029): 32 bytes para o cofre do Macuxi Mail; ausente = `null`. */
   chaveMail?: Buffer | null;
-  /** Caminho do Unix socket do controlador `macuxi-dbctl` (ADR 0028); ausente = controlador indisponível. */
+  /** Caminho do Unix socket do controlador `macuxi-erp-dbctl` (ADR 0028); ausente = controlador indisponível. */
   dbctlSocket?: string | null;
   /** E-mail transacional (T-0076, `MACUXI_EMAIL_TRANSPORTE` e `MACUXI_SMTP_*`); ver `lerConfigEmail` e `email/porta.ts`. */
   email: ConfigEmail;

@@ -6,7 +6,7 @@
  *   `administrador` e `consulta_equipe` com `403 PERFIL_SEM_PERMISSAO` antes do corpo, TOTP ou socket; o PostgreSQL
  *   revalida via `plataforma.exigir_perfil_master()` (`MXS13`, migração 0130).
  * - RN-BD-02/03/04: nenhuma execução de shell ou Docker na API; toda operação de VM passa pelo protocolo JSON fechado
- *   do `macuxi-dbctl` via `ClienteDbctl`.
+ *   do `macuxi-erp-dbctl` via `ClienteDbctl`.
  * - RN-BD-13 (Regra 9): ZERO senha, hash, CA privada ou connection string em respostas, logs ou auditoria; todas as
  *   respostas carregam `Cache-Control: no-store`.
  * - RN-BD-14: `copiar`, `ativar`, `reverter` e `preparar` (modo `completo`) exigem confirmação forte obrigatória:
@@ -260,7 +260,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
   const poolWorker = deps.poolWorker ?? 5;
 
   return definirPluginPlataforma([
-    // 1. GET /v1/plataforma/banco/status — monitoramento SQL real + estado do controlador macuxi-dbctl
+    // 1. GET /v1/plataforma/banco/status — monitoramento SQL real + estado do controlador macuxi-erp-dbctl
     definirRotaPlataforma({
       metodo: 'GET',
       caminho: C.status,
