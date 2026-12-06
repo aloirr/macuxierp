@@ -86,7 +86,7 @@ describe.skipIf(!PG_DISPONIVEL)('CriadorClienteFdv (PostgreSQL real)', () => {
   it('recusado junta todas as recusas e não grava cliente, evento nem auditoria', async () => {
     const conta = async () => (await admin<{ n: string }>("SELECT (SELECT count(*) FROM cadastros.cliente WHERE tenant_id = $1)::text || '/' || (SELECT count(*) FROM plataforma.evento WHERE tenant_id = $1) || '/' || (SELECT count(*) FROM plataforma.auditoria WHERE tenant_id = $1 AND acao = 'cliente.criar') AS n", [A]))[0]?.n;
     const antes = await conta();
-    const d = await decidir(A, pre({ documento: '123', cidade: 'Atlantida', cep: '1', filial_external_id: 'F99', razao_social: 'X'.repeat(61), numero: '9'.repeat(61) }));
+    const d = await decidir(A, pre({ documento: '123', cidade: 'Atlantida', cep: '1', filial_external_id: 'F99', razao_social: 'X'.repeat(161), numero: '9'.repeat(61) }));
     expect(d.status).toBe('rejeitado_erp');
     if (d.status !== 'rejeitado_erp') return;
     expect(d.erros.map((e) => e.codigo)).toEqual(['documento_invalido', 'municipio_nao_encontrado', 'cep_invalido', 'tamanho_maximo', 'tamanho_maximo', 'filial_nao_encontrada']);
