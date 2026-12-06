@@ -30,6 +30,7 @@ vi.mock('@/lib/config/api', () => ({
 vi.mock('@/lib/acoes-cliente', () => ({
   alterarModulosAcao: vi.fn(),
   trocarPlanoAcao: vi.fn(),
+  alterarAssinaturaBkoAcao: vi.fn(),
 }));
 
 import LicencasPlataforma from './page';

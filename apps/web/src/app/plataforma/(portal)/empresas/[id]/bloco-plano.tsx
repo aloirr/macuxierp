@@ -236,7 +236,7 @@ export function BlocoPlano({ empresaId, assinatura, planos, editavel = true }: P
 
             {planoEscolhido.modalidade === 'combo_fdv' && (
               <label className="campo campo-curto">
-                <span>Usuários móveis / força de vendas</span>
+                <span>Usuários móveis ativos</span>
                 <input
                   type="number"
                   min={0}

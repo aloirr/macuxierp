@@ -6,24 +6,21 @@ import {
   type CicloAssinatura,
   type FichaAssinatura,
   type Plano,
+  type TrocarPlanoEntrada,
 } from '@macuxierp/platform-sdk';
 import { Dialogo } from '@macuxierp/ui';
 import { useState, useTransition } from 'react';
-import { trocarPlanoAcao } from '@/lib/acoes-cliente';
-
-const ROTULO_ADICIONAL: Readonly<Record<string, string>> = {
-  usuario_extra: 'Usuário adicional',
-  filial_extra: 'Filial emissora adicional',
-  integracao_fdv: 'Integração (API REST)',
-};
+import { alterarAssinaturaBkoAcao, trocarPlanoAcao } from '@/lib/acoes-cliente';
+import { formatarReaisCentavos, ROTULO_ADICIONAL_COMERCIAL } from './modelo-licencas';
 
 export function formatarReaisLicenca(centavos: number): string {
-  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return formatarReaisCentavos(centavos);
 }
 
 /**
  * Modal real de troca/definição de plano da empresa (catálogo `plataforma.plano`, ADR 0022).
- * Zero preços hardcoded, zero presets/sugestões não autorizadas, botões juntos no rodapé do diálogo.
+ * Funciona tanto no Superadmin (`empresaId` informado) quanto no BKO (`empresaId` omitido).
+ * Zero preços hardcoded, zero menção a marca externa, botões juntos no rodapé do diálogo.
  */
 export function ModalTrocarPlano({
   empresaId,
@@ -32,7 +29,7 @@ export function ModalTrocarPlano({
   aoSalvar,
   aoFechar,
 }: {
-  empresaId: string;
+  empresaId?: string;
   assinatura: FichaAssinatura | null;
   planos: readonly Plano[];
   aoSalvar: (atualizada: FichaAssinatura) => void;
@@ -41,7 +38,7 @@ export function ModalTrocarPlano({
   const [planoId, setPlanoId] = useState(() => assinatura?.plano.id ?? planos[0]?.id ?? '');
   const [ciclo, setCiclo] = useState<CicloAssinatura>(() => assinatura?.ciclo ?? 'mensal');
   const [adicionais, setAdicionais] = useState<Record<string, number>>(() => assinatura?.adicionais ?? {});
-  const [vendedoresFdv, setVendedoresFdv] = useState<string>(() =>
+  const [vendedoresMovel, setVendedoresMovel] = useState<string>(() =>
     assinatura?.vendedores_fdv !== null && assinatura?.vendedores_fdv !== undefined ? String(assinatura.vendedores_fdv) : '',
   );
   const [erroModal, setErroModal] = useState('');
@@ -57,7 +54,7 @@ export function ModalTrocarPlano({
       })
     : { ok: true as const };
 
-  const qtdVendedores = vendedoresFdv.trim() === '' ? 0 : Math.max(0, Number.parseInt(vendedoresFdv, 10) || 0);
+  const qtdVendedores = vendedoresMovel.trim() === '' ? 0 : Math.max(0, Number.parseInt(vendedoresMovel, 10) || 0);
   const previaMensal = valorMensal(planoEscolhido, adicionais, qtdVendedores);
   const previaAnual = valorAnual(planoEscolhido, adicionais, qtdVendedores);
 
@@ -67,12 +64,13 @@ export function ModalTrocarPlano({
       const limpos = Object.fromEntries(
         Object.entries(adicionais).filter(([, qtd]) => Number.isInteger(qtd) && qtd > 0),
       );
-      const r = await trocarPlanoAcao(empresaId, {
+      const entrada: TrocarPlanoEntrada = {
         plano_id: planoEscolhido.id,
         ciclo,
         adicionais: limpos,
         vendedores_fdv: planoEscolhido.modalidade === 'combo_fdv' ? qtdVendedores : null,
-      });
+      };
+      const r = empresaId ? await trocarPlanoAcao(empresaId, entrada) : await alterarAssinaturaBkoAcao(entrada);
       if (!r.ok) {
         setErroModal(r.erro || 'Não foi possível trocar o plano.');
         return;
@@ -135,13 +133,13 @@ export function ModalTrocarPlano({
 
         {planoEscolhido.modalidade === 'combo_fdv' && (
           <label className="campo campo-curto">
-            <span>Usuários móveis / força de vendas</span>
+            <span>Usuários móveis ativos</span>
             <input
               type="number"
               min={0}
-              value={vendedoresFdv}
+              value={vendedoresMovel}
               disabled={pendente}
-              onChange={(e) => setVendedoresFdv(e.target.value)}
+              onChange={(e) => setVendedoresMovel(e.target.value)}
             />
           </label>
         )}
@@ -152,12 +150,12 @@ export function ModalTrocarPlano({
             {planoEscolhido.adicionais.map((a) => (
               <label key={a.codigo} className="campo campo-curto">
                 <span>
-                  {ROTULO_ADICIONAL[a.codigo] ?? a.codigo} ({formatarReaisLicenca(a.preco_unitario_centavos)}/mês)
+                  {ROTULO_ADICIONAL_COMERCIAL[a.codigo] ?? a.codigo} ({formatarReaisLicenca(a.preco_unitario_centavos)}/mês)
                 </span>
                 <input
                   type="number"
                   min={0}
-                  max={a.codigo === 'integracao_fdv' ? 1 : 999}
+                  max={a.codigo === 'integracao_fdv' ? 99 : 999}
                   value={adicionais[a.codigo] ?? 0}
                   disabled={pendente}
                   onChange={(e) => {
