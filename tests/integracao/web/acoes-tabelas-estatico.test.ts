@@ -38,7 +38,20 @@ const COMPONENTES = new Map(TELAS.flatMap((t) => [...corposDeComponentes(t.texto
  * grade de itens do pedido; "Ver erros" do log de cadastro da Plataforma) vão para o `MenuAcoes` na T-0159 (engenheiro-apps).
  * Entrada nova só com decisão do design-de-marca/designer-ux citada no motivo; a exceção que deixar de casar quebra o teste.
  */
-const EXCECOES: ReadonlyArray<{ arquivo: string; rotulo: string; motivo: string }> = [];
+const EXCECOES: ReadonlyArray<{ arquivo: string; rotulo: string; motivo: string }> = [
+  {
+    arquivo: 'apps/web/src/components/licencas/tela-licencas.tsx',
+    rotulo: '−',
+    motivo:
+      'Stepper inline de quantidade de licenças (− / +) em todas as linhas, aprovado pelo Alexandre na simulação Frente H (05/12/2026) com validação de designer-ux e design-de-marca.',
+  },
+  {
+    arquivo: 'apps/web/src/components/licencas/tela-licencas.tsx',
+    rotulo: '+',
+    motivo:
+      'Stepper inline de quantidade de licenças (− / +) em todas as linhas, aprovado pelo Alexandre na simulação Frente H (05/12/2026) com validação de designer-ux e design-de-marca.',
+  },
+];
 
 const ehExcecao = (arquivo: string, rotulo: string) => EXCECOES.some((e) => e.arquivo === arquivo && e.rotulo === rotulo);
 
