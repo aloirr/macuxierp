@@ -90,6 +90,7 @@ chave_se_faltar MACUXIERP_CHAVE_A1
 chave_se_faltar MACUXIERP_CHAVE_INTEGRACAO
 chave_se_faltar MACUXIERP_CHAVE_TOTP
 chave_se_faltar MACUXIERP_CHAVE_MAIL
+chave_se_faltar MACUXIERP_CHAVE_IA
 # Interruptor (não é segredo, fora da sentinela): grava o padrão só se ausente; o valor que o operador pôs nunca é trocado.
 interruptor_se_faltar() { # nome padrão
   [ -n "$(valor_env "$ENVF" "$1")" ] && return 0

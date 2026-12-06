@@ -260,12 +260,13 @@ export const PERMISSOES_PLATAFORMA = [
   'plataforma.perfis',
   'plataforma.banco_dados',
   'plataforma.email',
+  'plataforma.ia',
 ] as const;
 export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
 /** As do Master: todas (RN-CORE-53). */
 export const PERMISSOES_SUPERADMIN: readonly PermissaoPlataforma[] = Object.freeze([...PERMISSOES_PLATAFORMA]);
 
-/** O "ver" da matriz que mostra cada item do menu; `null` = fora da matriz (Perfis, Banco de Dados e E-mail: só o Master). */
+/** O "ver" da matriz que mostra cada item do menu; `null` = fora da matriz (Perfis, Banco de Dados, E-mail e Assistente IA: só o Master). */
 const VER_DA_PERMISSAO: Readonly<Record<PermissaoPlataforma, ParPermissaoPlataforma | null>> = Object.freeze({
   'plataforma.empresas': { assunto: 'empresas', verbo: 'ver' },
   'plataforma.integracoes': { assunto: 'integracao', verbo: 'ver' },
@@ -275,6 +276,7 @@ const VER_DA_PERMISSAO: Readonly<Record<PermissaoPlataforma, ParPermissaoPlatafo
   'plataforma.perfis': null,
   'plataforma.banco_dados': null,
   'plataforma.email': null,
+  'plataforma.ia': null,
 });
 
 /**

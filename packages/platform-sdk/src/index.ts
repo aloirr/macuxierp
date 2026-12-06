@@ -53,3 +53,4 @@ export * from './planos';
 export * from './totp';
 export * from './banco-dados';
 export * from './mail';
+export * from './ia';

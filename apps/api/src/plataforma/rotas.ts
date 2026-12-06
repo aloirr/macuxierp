@@ -128,6 +128,8 @@ export interface DependenciasPlataformaApi {
   chaveMail?: Buffer | null;
   /** ADR 0029 (Frente E): verificador Resend injetável para testes sem rede. */
   verificarDominioResend?: VerificarDominioResend;
+  /** Paridade ADR 0090: chave mestra `MACUXIERP_CHAVE_IA` (32 bytes) para o cofre de provedores de IA. */
+  chaveIa?: Buffer | null;
 }
 
 interface Contexto {
@@ -139,6 +141,7 @@ interface Contexto {
   relogio: Relogio;
   cronometro: () => number;
   cookieSeguro: boolean;
+  chaveIa: Buffer | null;
 }
 
 type Lido = { corpo: unknown; todosArquivos: Record<string, ArquivoRecebido[]> };
@@ -197,7 +200,7 @@ export function montarPlataforma(
     limites: d.limitesEnvioTemporaria ?? novosLimitesEnvioTemporaria(),
     relogio: o.relogio,
   };
-  const c: Contexto = { servico, contas, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro };
+  const c: Contexto = { servico, contas, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro, chaveIa: d.chaveIa ?? null };
   const limite = d.limiteLogin ?? new LimitePorChave();
   const caminhoCookie = PREFIXO_PLATAFORMA;
 
@@ -501,6 +504,7 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
         log: req.log,
         ...(contas ? { contas } : {}),
         ...(lida ? { ator: { perfil: lida.perfil, matriz: lida.matriz } } : {}),
+        chaveIa: c.chaveIa,
         // A 0033 grava a auditoria do portal dentro de cada função (autor = superadmin_id); o papel de plataforma não
         // tem INSERT em plataforma.auditoria. Rota que precisar auditar à parte pede função nova na lista fechada (ADR).
         auditar: () => Promise.reject(new Error('plataforma: a auditoria do portal é gravada pelas funções da 0033')),
