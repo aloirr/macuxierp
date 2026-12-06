@@ -169,6 +169,18 @@ BEGIN
 ${fixtureCatalogo(t)}
   END IF;
 END $catalogo$;
+-- 0137: fotos por hash e liberação de categorias por cliente
+DO $mercos0137$
+BEGIN
+  IF to_regclass('cadastros.produto_foto') IS NOT NULL THEN
+    INSERT INTO cadastros.produto_foto (tenant_id, produto_id, ordem, url, sha256, mime_type, tamanho_bytes, principal)
+    VALUES ('${id}', '${t.produto}', 1, 'https://cdn.exemplo.teste/fotos/${t.slug}.jpg', repeat('a', 64), 'image/jpeg', 12345, true);
+  END IF;
+  IF to_regclass('cadastros.cliente_categoria_liberada') IS NOT NULL AND to_regclass('cadastros.catalogo_no') IS NOT NULL THEN
+    INSERT INTO cadastros.cliente_categoria_liberada (tenant_id, cliente_id, categoria_id)
+    SELECT '${id}', '${t.cliente}', c.id FROM cadastros.catalogo_no c WHERE c.tenant_id = '${id}' LIMIT 1;
+  END IF;
+END $mercos0137$;
 ${fixtureParametro(t, 'cadastros')}`;
 }
 
@@ -288,6 +300,18 @@ INSERT INTO pedido.pedido_evento (tenant_id, pedido_id, de, para, ator_tipo, ato
     ('${id}', '${t.pedidoBko}', 'recebido', 'aprovado', 'sistema', NULL, '[]');
 INSERT INTO pedido.aprovacao (tenant_id, pedido_id, decisao, automatica)
   VALUES ('${id}', '${t.pedidoBko}', 'aprovado', true);
+DO $pedido_fat_0137$
+BEGIN
+  IF to_regclass('pedido.pedido_faturamento_nota') IS NOT NULL THEN
+    INSERT INTO pedido.pedido_faturamento_nota (
+      tenant_id, pedido_id, pedido_item_id, nota_id, nota_numero, nota_serie, quantidade_faturada, valor_faturado_centavos
+    )
+    SELECT '${id}', i.pedido_id, i.id, '${t.nota}', 1, 1, 10000, 1990
+      FROM pedido.pedido_item i
+     WHERE i.tenant_id = '${id}' AND i.pedido_id = '${t.pedido}'
+     LIMIT 1;
+  END IF;
+END $pedido_fat_0137$;
 ${fixtureParametro(t, 'pedido')}`;
 }
 

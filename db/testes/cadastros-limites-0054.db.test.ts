@@ -45,6 +45,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'cfop',
     'classificacao_tributaria',
     'cliente',
+    'cliente_categoria_liberada', // 0137 (Mercos): nasce com 200
     'cliente_contato',
     'cliente_endereco',
     'cnae', // 0066 (T-0106): nasce com 200
@@ -64,6 +65,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'ncm',
     'parametro', // 0100 (T-0152): nasce com 200
     'produto',
+    'produto_foto', // 0137 (Mercos): nasce com 200
     'produto_oferece_junto', // 0096 (T-0146): nasce com 200
     'produto_referencia', // 0096 (T-0146): nasce com 200
     'produto_similar', // 0133 (T-0223): nasce com 200
@@ -132,7 +134,11 @@ INSERT INTO cadastros.produto (id, tenant_id, codigo, descricao, ncm, unidade_co
 VALUES ('11111111-1111-4111-8111-111111111199', '${A.id}', 'SIM-0054', 'Produto similar teste 0054', '84212300', 'UN', 'UN', 'padrao', 1000)
 ON CONFLICT DO NOTHING;
 INSERT INTO cadastros.produto_similar (tenant_id, produto_id, produto_similar_id, ordem)
-VALUES ('${A.id}', '${A.produto}', '11111111-1111-4111-8111-111111111199', 1);`,
+VALUES ('${A.id}', '${A.produto}', '11111111-1111-4111-8111-111111111199', 1);
+INSERT INTO cadastros.produto_foto (tenant_id, produto_id, ordem, url, sha256)
+VALUES ('${A.id}', '${A.produto}', 1, 'https://cdn.exemplo.teste/0054.jpg', repeat('f', 64));
+INSERT INTO cadastros.cliente_categoria_liberada (tenant_id, cliente_id, categoria_id)
+SELECT '${A.id}', '${A.cliente}', id FROM cadastros.catalogo_no WHERE tenant_id = '${A.id}' LIMIT 1;`,
     );
   }, 300_000);
 

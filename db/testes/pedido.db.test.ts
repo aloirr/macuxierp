@@ -35,7 +35,15 @@ const APP_A = { papel: 'macuxierp_app', tenant: A.id };
 const WORKER_A = { papel: 'macuxierp_worker', tenant: A.id };
 const WORKER_B = { papel: 'macuxierp_worker', tenant: B.id };
 
-const TABELAS = ['aprovacao', 'numeracao', 'parametro', 'pedido', 'pedido_evento', 'pedido_item'] as const;
+const TABELAS = [
+  'aprovacao',
+  'numeracao',
+  'parametro',
+  'pedido',
+  'pedido_evento',
+  'pedido_faturamento_nota',
+  'pedido_item',
+] as const;
 type TabelaPedido = (typeof TABELAS)[number];
 
 /** Privilégios de tabela (S, I, U, D, T; "-" = nenhum). UPDATE é só por coluna (teste próprio). */
@@ -45,6 +53,7 @@ const PRIVILEGIOS: Record<TabelaPedido, Record<(typeof PAPEIS_APP)[number], stri
   parametro: { macuxierp_app: 'SIU', macuxierp_worker: 'S', macuxierp_leitura: 'S' }, // 0100 (T-0152)
   pedido: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
   pedido_evento: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
+  pedido_faturamento_nota: { macuxierp_app: 'SIU', macuxierp_worker: 'SIU', macuxierp_leitura: 'S' }, // 0137 (Mercos)
   pedido_item: { macuxierp_app: 'SI', macuxierp_worker: 'SI', macuxierp_leitura: 'S' },
 };
 
@@ -179,6 +188,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — pedido (T-0014)', () => {
     expect(compostas.map((c) => c.t)).toEqual([
       'pedido.aprovacao',
       'pedido.pedido_evento',
+      'pedido.pedido_faturamento_nota',
       'pedido.pedido_item',
     ]);
     const [p] = consultar<{ n: number }>(
