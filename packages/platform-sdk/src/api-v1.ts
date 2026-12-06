@@ -103,6 +103,8 @@ export interface MetadadosRecursoRest {
   readonly grupo: GrupoRecursoRest;
   readonly modulo: ModuloId;
   readonly acoesPermitidas: readonly AcaoEscopoRest[];
+  /** T-0221: indica se o recurso faz parte da Integração Mínima (Dia 1) para um ERP terceiro (`x-macuxi-obrigatorio-mvp`). */
+  readonly obrigatorioMvp: boolean;
   /** Nome legado em `hub-v1` / `/v1/entrada`, quando houver mapeamento direto (ADR 0027 §5.2). */
   readonly entidadeLegada?: EntidadeHubTipo;
   /** `true` apenas para `notas-fiscais` (RN-INF-19 / Regra 7: imutabilidade fiscal). */
@@ -115,23 +117,24 @@ const ACOES_NOTA_FISCAL: readonly AcaoEscopoRest[] = Object.freeze(['ler', 'webh
 
 /** Metadados congelados por recurso: fonte única para middleware de escopos, licença, OpenAPI e UI. */
 export const METADADOS_RECURSOS_REST: Readonly<Record<RecursoApiRest, MetadadosRecursoRest>> = Object.freeze({
-  filiais: Object.freeze({ recurso: 'filiais', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'filial' }),
-  vendedores: Object.freeze({ recurso: 'vendedores', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'vendedor' }),
-  catalogo: Object.freeze({ recurso: 'catalogo', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'catalogo_no' }),
-  'formas-pagamento': Object.freeze({ recurso: 'formas-pagamento', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'forma_pagamento' }),
-  'prazos-pagamento': Object.freeze({ recurso: 'prazos-pagamento', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'prazo_pagamento' }),
-  produtos: Object.freeze({ recurso: 'produtos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'produto' }),
-  precos: Object.freeze({ recurso: 'precos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'preco' }),
-  estoque: Object.freeze({ recurso: 'estoque', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'estoque' }),
-  clientes: Object.freeze({ recurso: 'clientes', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'cliente' }),
-  pedidos: Object.freeze({ recurso: 'pedidos', grupo: 'operacionais', modulo: 'pedido', acoesPermitidas: ACOES_OPERACIONAL }),
-  'pre-cadastros': Object.freeze({ recurso: 'pre-cadastros', grupo: 'operacionais', modulo: 'cadastros', acoesPermitidas: ACOES_OPERACIONAL }),
-  titulos: Object.freeze({ recurso: 'titulos', grupo: 'operacionais', modulo: 'faturamento', acoesPermitidas: ACOES_OPERACIONAL, entidadeLegada: 'titulo' }),
+  filiais: Object.freeze({ recurso: 'filiais', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'filial' }),
+  vendedores: Object.freeze({ recurso: 'vendedores', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'vendedor' }),
+  catalogo: Object.freeze({ recurso: 'catalogo', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: false, entidadeLegada: 'catalogo_no' }),
+  'formas-pagamento': Object.freeze({ recurso: 'formas-pagamento', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'forma_pagamento' }),
+  'prazos-pagamento': Object.freeze({ recurso: 'prazos-pagamento', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'prazo_pagamento' }),
+  produtos: Object.freeze({ recurso: 'produtos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'produto' }),
+  precos: Object.freeze({ recurso: 'precos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'preco' }),
+  estoque: Object.freeze({ recurso: 'estoque', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'estoque' }),
+  clientes: Object.freeze({ recurso: 'clientes', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, obrigatorioMvp: true, entidadeLegada: 'cliente' }),
+  pedidos: Object.freeze({ recurso: 'pedidos', grupo: 'operacionais', modulo: 'pedido', acoesPermitidas: ACOES_OPERACIONAL, obrigatorioMvp: true }),
+  'pre-cadastros': Object.freeze({ recurso: 'pre-cadastros', grupo: 'operacionais', modulo: 'cadastros', acoesPermitidas: ACOES_OPERACIONAL, obrigatorioMvp: false }),
+  titulos: Object.freeze({ recurso: 'titulos', grupo: 'operacionais', modulo: 'faturamento', acoesPermitidas: ACOES_OPERACIONAL, obrigatorioMvp: false, entidadeLegada: 'titulo' }),
   'notas-fiscais': Object.freeze({
     recurso: 'notas-fiscais',
     grupo: 'operacionais',
     modulo: 'faturamento',
     acoesPermitidas: ACOES_NOTA_FISCAL,
+    obrigatorioMvp: false,
     entidadeLegada: 'nota',
     imutavelFiscal: true,
   }),
@@ -965,3 +968,69 @@ export function allowParaRecursoRest(recurso: RecursoApiRest, rotaDeItem = false
   }
   return rotaDeItem ? 'GET, HEAD, PUT, PATCH, DELETE' : 'GET, HEAD, POST';
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 9. Fase 1: compressão anti-zip-bomb (T-0219), retorno operacional de pedido (T-0220) e MVP Dia 1 (T-0221)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Teto estrito pós-descompressão (`Content-Encoding: gzip | br`) para proteção contra zip bomb (8 MiB; T-0219). */
+export const LIMITE_DESCOMPRESSAO_REST_BYTES = 8 * 1024 * 1024;
+
+/** Recursos obrigatórios para subir uma integração mínima de ERP terceiro no Dia 1 (T-0221). */
+export const RECURSOS_OBRIGATORIOS_MVP: readonly RecursoApiRest[] = Object.freeze(
+  RECURSOS_API_REST.filter((r) => METADADOS_RECURSOS_REST[r].obrigatorioMvp),
+);
+
+/** Estágios operacionais aceitos e devolvidos no retorno de pedido (T-0220, 100% aditivo/retrocompatível). */
+export const POSICOES_OPERACIONAIS_PEDIDO = [
+  'pendente',
+  'bloqueado_credito',
+  'bloqueado_comercial',
+  'liberado',
+  'em_separacao',
+  'faturado_parcial',
+  'faturado',
+  'cancelado',
+] as const;
+export const PosicaoOperacionalPedido = z.enum(POSICOES_OPERACIONAIS_PEDIDO);
+export type PosicaoOperacionalPedido = z.infer<typeof PosicaoOperacionalPedido>;
+
+/** Severidade de uma crítica operacional de pedido (T-0220). */
+export const SEVERIDADES_CRITICA_PEDIDO = ['info', 'aviso', 'erro'] as const;
+export const SeveridadeCriticaPedido = z.enum(SEVERIDADES_CRITICA_PEDIDO);
+export type SeveridadeCriticaPedido = z.infer<typeof SeveridadeCriticaPedido>;
+
+/** Crítica estruturada associada ao pedido ou a um item específico (T-0220). */
+export const CriticaPedido = z.object({
+  codigo: z.string().trim().min(1).max(60),
+  severidade: SeveridadeCriticaPedido,
+  mensagem: z.string().trim().min(1).max(300),
+  sequencia_item: z.number().int().min(1).optional(),
+  registrado_em: Instante,
+});
+export type CriticaPedido = z.infer<typeof CriticaPedido>;
+
+/** Item cortado parcial ou totalmente no atendimento do pedido (T-0220). */
+export const ItemCortadoPedido = z.object({
+  sequencia: z.number().int().min(1),
+  produto_external_id: ExternalId,
+  quantidade_pedida: z.number().finite().positive(),
+  quantidade_atendida: z.number().finite().min(0),
+  quantidade_cortada: z.number().finite().positive(),
+  motivo: z.string().trim().min(1).max(300),
+});
+export type ItemCortadoPedido = z.infer<typeof ItemCortadoPedido>;
+
+/** Corpo aceito em `POST /v1/pedidos/:id/retorno` (T-0220; todos os campos opcionais e aditivos). */
+export const RetornoOperacionalPedidoEntrada = z
+  .object({
+    posicao_operacional: PosicaoOperacionalPedido.optional(),
+    criticas: z.array(CriticaPedido).max(100).optional(),
+    itens_cortados: z.array(ItemCortadoPedido).max(500).optional(),
+  })
+  .refine(
+    (v) => v.posicao_operacional !== undefined || v.criticas !== undefined || v.itens_cortados !== undefined,
+    { message: 'Informe ao menos posicao_operacional, criticas ou itens_cortados.' },
+  );
+export type RetornoOperacionalPedidoEntrada = z.infer<typeof RetornoOperacionalPedidoEntrada>;
+

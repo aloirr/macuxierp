@@ -104,9 +104,41 @@ describe('hub-v1: envelope e payloads (ADR 0014 §2)', () => {
     });
   }
 
-  it('cliente descarta campo fora do contrato, como o e-mail (M9)', () => {
-    const lido = PAYLOADS_HUB.cliente.parse({ ...CASOS.cliente.valido, email: 'x@y.z' });
-    expect(lido).not.toHaveProperty('email');
+  it('T-0218: cliente aceita razao_social 160 chars, contato, coordenadas, crédito/NCC e descarta campo fora do contrato', () => {
+    const lido = PAYLOADS_HUB.cliente.parse({
+      ...CASOS.cliente.valido,
+      razao_social: 'R'.repeat(160),
+      nome_fantasia: 'F'.repeat(160),
+      telefone: '+55 (92) 99999-0000',
+      email: 'compras@exemplo-ficticio.test',
+      contatos: [{ nome: 'Contato Fictício', cargo: 'Compras', telefone: '92999990000', email: 'c@exemplo.test' }],
+      latitude: -3.119028,
+      longitude: -60.021731,
+      observacao: 'Entrega em horário comercial',
+      tabela_preco_external_id: 'TAB-01',
+      credito_disponivel_cents: 250000,
+      credito_devolucao_cents: 15000,
+      campo_desconhecido_futuro: 'ignorar',
+    });
+    expect(lido.razao_social).toHaveLength(160);
+    expect(lido.credito_disponivel_cents).toBe(250000);
+    expect(lido.credito_devolucao_cents).toBe(15000);
+    expect(lido.tabela_preco_external_id).toBe('TAB-01');
+    expect(lido).not.toHaveProperty('campo_desconhecido_futuro');
+  });
+
+  it('T-0218: produto aceita nome 200 chars, marca 80 chars, desconto_maximo_pct e etiquetas', () => {
+    const lido = PAYLOADS_HUB.produto.parse({
+      ...CASOS.produto.valido,
+      nome: 'P'.repeat(200),
+      marca: 'M'.repeat(80),
+      desconto_maximo_pct: 12.5,
+      etiquetas: ['linha-leve', 'promocao'],
+    });
+    expect(lido.nome).toHaveLength(200);
+    expect(lido.marca).toHaveLength(80);
+    expect(lido.desconto_maximo_pct).toBe(12.5);
+    expect(lido.etiquetas).toEqual(['linha-leve', 'promocao']);
   });
 
   it('CorpoLote aceita 5.000 registros e recusa 5.001', () => {

@@ -11,6 +11,7 @@ import {
   BACKOFF_WEBHOOK_SEGUNDOS,
   CABECALHOS_API_REST,
   CODIGOS_ERRO_API_REST,
+  CriticaPedido,
   EnvelopeWebhookRest,
   ErroApiRest,
   ESCOPOS_API_REST_VALIDOS,
@@ -18,9 +19,11 @@ import {
   EstadoLoteRest,
   EVENTOS_WEBHOOK_API_REST,
   InativacaoLoteRest,
+  ItemCortadoPedido,
   JANELA_ANTI_REPLAY_WEBHOOK_S,
   JANELA_CONFIRMACAO_INATIVACAO_DIAS,
   JANELA_ROTACAO_SEGREDO_WEBHOOK_H,
+  LIMITE_DESCOMPRESSAO_REST_BYTES,
   LIMITE_INATIVACAO_PADRAO_PCT,
   LIMITE_LISTA_DELTA_MAX,
   LIMITE_LISTA_DELTA_MIN,
@@ -29,14 +32,17 @@ import {
   LoteAceitoRest,
   MAX_TENTATIVAS_WEBHOOK,
   METADADOS_RECURSOS_REST,
+  PosicaoOperacionalPedido,
   PREFIXO_API_REST,
   QueryListaDelta,
   RecursoApiRest,
   RECURSOS_API_REST,
   RECURSOS_CADASTROS_REST,
+  RECURSOS_OBRIGATORIOS_MVP,
   RequisicaoLoteRest,
   RespostaListaDelta,
   RespostaLoteRest,
+  RetornoOperacionalPedidoEntrada,
   type EscopoApiRest,
   type EventoWebhookApiRest,
 } from './api-v1';
@@ -322,6 +328,7 @@ function montarOperacaoListaDelta(recurso: RecursoApiRest, modulo: string): Reco
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': METADADOS_RECURSOS_REST[recurso].obrigatorioMvp,
     parameters: [...PARAMETROS_DELTA],
     responses: {
       '200': {
@@ -348,6 +355,7 @@ function montarOperacaoObterItem(recurso: RecursoApiRest, modulo: string): Recor
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': recurso === 'pedidos',
     parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
     responses: {
       '200': {
@@ -374,6 +382,7 @@ function montarOperacaoCriarItem(recurso: RecursoApiRest, modulo: string): Recor
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': METADADOS_RECURSOS_REST[recurso].obrigatorioMvp,
     parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
     requestBody: {
       required: true,
@@ -412,6 +421,7 @@ function montarOperacaoPutItem(recurso: RecursoApiRest, modulo: string): Record<
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': METADADOS_RECURSOS_REST[recurso].obrigatorioMvp,
     parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
     requestBody: {
       required: true,
@@ -447,6 +457,7 @@ function montarOperacaoPatchItem(recurso: RecursoApiRest, modulo: string): Recor
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': false,
     parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
     requestBody: {
       required: true,
@@ -477,6 +488,7 @@ function montarOperacaoDeleteItem(recurso: RecursoApiRest, modulo: string): Reco
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': false,
     parameters: [
       { $ref: '#/components/parameters/IdRecurso' },
       { $ref: '#/components/parameters/PreferRetorno' },
@@ -497,12 +509,13 @@ function montarOperacaoLote(recurso: RecursoApiRest, modulo: string): Record<str
   return {
     operationId: `enviar_lote_${recurso.replace(/-/g, '_')}`,
     summary: `Enviar lote assíncrono de ${recurso}`,
-    description: `Aceita até ${LIMITE_REGISTROS_LOTE_REST} registros em modo delta ou completo (trava de ${Math.round(LIMITE_INATIVACAO_PADRAO_PCT * 100)}%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo ${escopo}.`,
+    description: `Aceita até ${LIMITE_REGISTROS_LOTE_REST} registros em modo delta ou completo (trava de ${Math.round(LIMITE_INATIVACAO_PADRAO_PCT * 100)}%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de ${Math.round(LIMITE_DESCOMPRESSAO_REST_BYTES / (1024 * 1024))} MiB pós-descompressão). Exige escopo ${escopo}.`,
     tags: [recurso, 'lotes'],
     security: SEGURANCA_MAQUINA,
     'x-macuxi-recurso': recurso,
     'x-macuxi-modulo': modulo,
     'x-macuxi-escopo': escopo,
+    'x-macuxi-obrigatorio-mvp': METADADOS_RECURSOS_REST[recurso].obrigatorioMvp,
     parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }],
     requestBody: {
       required: true,
@@ -569,16 +582,18 @@ function montarPaths(): Record<string, Record<string, unknown>> {
   paths[`${PREFIXO_API_REST}/pedidos/{id}/retorno`] = {
     get: {
       operationId: 'obter_retorno_pedido',
-      summary: 'Consultar retorno de faturamento do pedido',
+      summary: 'Consultar retorno operacional e de faturamento do pedido',
+      description: 'Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e progresso de faturamento do pedido (T-0220).',
       tags: ['pedidos'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-recurso': 'pedidos',
       'x-macuxi-modulo': METADADOS_RECURSOS_REST.pedidos.modulo,
       'x-macuxi-escopo': 'pedidos:ler',
+      'x-macuxi-obrigatorio-mvp': true,
       parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
       responses: {
         '200': {
-          description: 'Situação e retorno de faturamento do pedido.',
+          description: 'Situação, estágio operacional, críticas, cortes e retorno de faturamento do pedido.',
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
         },
         ...respostasComunsLeitura(true),
@@ -594,6 +609,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'pedidos',
       'x-macuxi-modulo': METADADOS_RECURSOS_REST.pedidos.modulo,
       'x-macuxi-escopo': 'pedidos:escrever',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [
         { $ref: '#/components/parameters/IdRecurso' },
         { $ref: '#/components/parameters/IdempotencyKey' },
@@ -707,6 +723,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'titulos',
       'x-macuxi-modulo': modTit,
       'x-macuxi-escopo': 'titulos:escrever',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [
         { $ref: '#/components/parameters/IdRecurso' },
         { $ref: '#/components/parameters/IdempotencyKey' },
@@ -756,6 +773,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'notas-fiscais',
       'x-macuxi-modulo': modNf,
       'x-macuxi-escopo': 'notas-fiscais:ler',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
       responses: {
         '200': {
@@ -775,6 +793,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'notas-fiscais',
       'x-macuxi-modulo': modNf,
       'x-macuxi-escopo': 'notas-fiscais:ler',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
       responses: {
         '200': {
@@ -794,6 +813,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       'x-macuxi-recurso': 'notas-fiscais',
       'x-macuxi-modulo': modNf,
       'x-macuxi-escopo': 'notas-fiscais:ler',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [{ $ref: '#/components/parameters/IdRecurso' }],
       responses: {
         '200': {
@@ -823,6 +843,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       tags: ['lotes'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-modulo': 'cadastros',
+      'x-macuxi-obrigatorio-mvp': true,
       parameters: [
         {
           name: 'id',
@@ -857,6 +878,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       tags: ['lotes'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-modulo': 'cadastros',
+      'x-macuxi-obrigatorio-mvp': false,
       parameters: [
         {
           name: 'id',
@@ -885,6 +907,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       tags: ['lotes'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-modulo': 'cadastros',
+      'x-macuxi-obrigatorio-mvp': true,
       parameters: [
         {
           name: 'entidade',
@@ -911,6 +934,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       tags: ['plataforma'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-modulo': 'cadastros',
+      'x-macuxi-obrigatorio-mvp': true,
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/CorpoSinal' } } },
@@ -932,6 +956,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       description: 'Servida da memória no boot da API com Cache-Control: public, max-age=300 e ETag SHA-256 (ADR 0027 §8). Contém apenas especificação e exemplos fictícios.',
       tags: ['documentacao'],
       security: [],
+      'x-macuxi-obrigatorio-mvp': true,
       responses: {
         '200': {
           description: 'Documento OpenAPI 3.1.0 em JSON.',
@@ -1075,39 +1100,62 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     estatisticas: EstatisticasCursorEntidade.optional(),
   });
 
+  /** Anota `x-macuxi-obrigatorio-mvp` em cada campo do JSON Schema (obrigatórios de recursos MVP = true; demais = false; T-0221). */
+  const anotarCamposMvp = (schemaObj: JsonSchemaObjeto, recursoMvp: boolean): JsonSchemaObjeto => {
+    const props = schemaObj.properties as Record<string, JsonSchemaObjeto> | undefined;
+    if (!props) return { ...schemaObj, 'x-macuxi-obrigatorio-mvp': recursoMvp };
+    const obrigatorios = new Set<string>(Array.isArray(schemaObj.required) ? (schemaObj.required as string[]) : []);
+    const anotadas: Record<string, JsonSchemaObjeto> = {};
+    for (const [campo, definicao] of Object.entries(props)) {
+      anotadas[campo] = {
+        ...definicao,
+        'x-macuxi-obrigatorio-mvp': recursoMvp && obrigatorios.has(campo),
+      };
+    }
+    return {
+      ...schemaObj,
+      'x-macuxi-obrigatorio-mvp': recursoMvp,
+      properties: anotadas,
+    };
+  };
+
   return {
-    AtualizarTituloRestEntrada: zodParaJsonSchema(AtualizarTituloRestEntrada),
-    BaixaTituloRestEntrada: zodParaJsonSchema(BaixaTituloRestEntrada),
-    CatalogoNoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.catalogo_no),
-    ClienteHub: zodParaJsonSchema(PAYLOADS_ENTRADA.cliente),
+    AtualizarTituloRestEntrada: anotarCamposMvp(zodParaJsonSchema(AtualizarTituloRestEntrada), false),
+    BaixaTituloRestEntrada: anotarCamposMvp(zodParaJsonSchema(BaixaTituloRestEntrada), false),
+    CatalogoNoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.catalogo_no), METADADOS_RECURSOS_REST.catalogo.obrigatorioMvp),
+    ClienteHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.cliente), METADADOS_RECURSOS_REST.clientes.obrigatorioMvp),
     CodigoErroTecnicoApiRest: { type: 'string', enum: [...CODIGOS_ERRO_API_REST] },
-    CorpoSinal: zodParaJsonSchema(CorpoSinal),
-    CriarTituloRestEntrada: zodParaJsonSchema(CriarTituloRestEntrada),
+    CorpoSinal: anotarCamposMvp(zodParaJsonSchema(CorpoSinal), true),
+    CriarTituloRestEntrada: anotarCamposMvp(zodParaJsonSchema(CriarTituloRestEntrada), false),
+    CriticaPedido: anotarCamposMvp(zodParaJsonSchema(CriticaPedido), false),
     CursorEntidadeRest: zodParaJsonSchema(CursorEntidadeRest),
     EnvelopeWebhookRest: zodParaJsonSchema(EnvelopeWebhookRest),
     ErroApiRest: zodParaJsonSchema(ErroApiRest),
     EscopoApiRest: { type: 'string', enum: [...ESCOPOS_API_REST_VALIDOS] },
     EstatisticasCursorEntidade: zodParaJsonSchema(EstatisticasCursorEntidade),
-    EstoqueHub: zodParaJsonSchema(PAYLOADS_ENTRADA.estoque),
+    EstoqueHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.estoque), METADADOS_RECURSOS_REST.estoque.obrigatorioMvp),
     EventoWebhookApiRest: { type: 'string', enum: [...EVENTOS_WEBHOOK_API_REST] },
     ExclusaoLogicaResposta: zodParaJsonSchema(ExclusaoLogicaResposta),
-    FilialEntrada: zodParaJsonSchema(PAYLOADS_ENTRADA.filial),
-    FormaPagamentoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.forma_pagamento),
+    FilialEntrada: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.filial), METADADOS_RECURSOS_REST.filiais.obrigatorioMvp),
+    FormaPagamentoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.forma_pagamento), METADADOS_RECURSOS_REST['formas-pagamento'].obrigatorioMvp),
     InativacaoLoteRest: zodParaJsonSchema(InativacaoLoteRest),
+    ItemCortadoPedido: anotarCamposMvp(zodParaJsonSchema(ItemCortadoPedido), false),
     ItemRecursoOperacional: zodParaJsonSchema(ItemRecursoOperacional),
     LoteAceitoRest: zodParaJsonSchema(LoteAceitoRest),
-    NotaFiscalRest: zodParaJsonSchema(NotaFiscalRest),
-    PrazoPagamentoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.prazo_pagamento),
-    PrecoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.preco),
-    ProdutoEntrada: zodParaJsonSchema(PAYLOADS_ENTRADA.produto),
+    NotaFiscalRest: anotarCamposMvp(zodParaJsonSchema(NotaFiscalRest), METADADOS_RECURSOS_REST['notas-fiscais'].obrigatorioMvp),
+    PosicaoOperacionalPedido: zodParaJsonSchema(PosicaoOperacionalPedido),
+    PrazoPagamentoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.prazo_pagamento), METADADOS_RECURSOS_REST['prazos-pagamento'].obrigatorioMvp),
+    PrecoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.preco), METADADOS_RECURSOS_REST.precos.obrigatorioMvp),
+    ProdutoEntrada: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.produto), METADADOS_RECURSOS_REST.produtos.obrigatorioMvp),
     QueryListaDelta: zodParaJsonSchema(QueryListaDelta),
     RecursoApiRest: { type: 'string', enum: [...RECURSOS_API_REST] },
     RequisicaoLoteRest: zodParaJsonSchema(RequisicaoLoteRest),
     RespostaListaDelta: zodParaJsonSchema(RespostaListaDelta),
     RespostaLoteRest: zodParaJsonSchema(RespostaLoteRest),
     RespostaSinal: zodParaJsonSchema(RespostaSinal),
-    TituloRest: zodParaJsonSchema(TituloRest),
-    VendedorHub: zodParaJsonSchema(PAYLOADS_ENTRADA.vendedor),
+    RetornoOperacionalPedidoEntrada: anotarCamposMvp(zodParaJsonSchema(RetornoOperacionalPedidoEntrada), true),
+    TituloRest: anotarCamposMvp(zodParaJsonSchema(TituloRest), METADADOS_RECURSOS_REST.titulos.obrigatorioMvp),
+    VendedorHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.vendedor), METADADOS_RECURSOS_REST.vendedores.obrigatorioMvp),
   };
 }
 
@@ -1123,6 +1171,7 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
       grupo: m.grupo,
       modulo: m.modulo,
       acoes_permitidas: [...m.acoesPermitidas],
+      'x-macuxi-obrigatorio-mvp': m.obrigatorioMvp,
       ...(m.entidadeLegada ? { entidade_legada: m.entidadeLegada } : {}),
       ...(m.imutavelFiscal ? { imutavel_fiscal: true } : {}),
     };
@@ -1139,6 +1188,10 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
     { name: 'documentacao', description: 'Especificação pública OpenAPI 3.1.0.' },
   ];
 
+  const recursosMvpLista = RECURSOS_OBRIGATORIOS_MVP.join(', ');
+  const recursosAvancadosLista = RECURSOS_API_REST.filter((r) => !METADADOS_RECURSOS_REST[r].obrigatorioMvp).join(', ');
+  const tetoDescompressaoMib = Math.round(LIMITE_DESCOMPRESSAO_REST_BYTES / (1024 * 1024));
+
   const doc: DocumentoOpenApiV1 = {
     openapi: '3.1.0',
     jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
@@ -1149,7 +1202,16 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
       description:
         'Especificação oficial OpenAPI 3.1.0 da API REST Central do Macuxi ERP (ADR 0027; RF-INF-06 a RF-INF-11; RN-INF-15 a RN-INF-25). ' +
         'Autenticação de máquina por Authorization: Bearer <chave> + X-Macuxi-Conector-Id, escopos granulares <recurso>:<acao>, ' +
-        'isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros e webhooks HMAC-SHA256.',
+        'isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros, compressão HTTP gzip/br ' +
+        `(teto estrito de ${tetoDescompressaoMib} MiB pós-descompressão) e webhooks HMAC-SHA256.\n\n` +
+        '## Integração Mínima (Dia 1)\n' +
+        'Para conectar um ERP terceiro no Dia 1 sem implementar recursos avançados, filtre a especificação por `x-macuxi-obrigatorio-mvp: true`.\n' +
+        `- **Recursos obrigatórios no Dia 1 (${RECURSOS_OBRIGATORIOS_MVP.length}):** ${recursosMvpLista}.\n` +
+        `- **Recursos avançados opcionais (\`x-macuxi-obrigatorio-mvp: false\`):** ${recursosAvancadosLista}.\n` +
+        '- **Fluxo mínimo:** (1) autenticar com `Authorization: Bearer mk_live_...` + `X-Macuxi-Conector-Id`; ' +
+        '(2) enviar cadastros na ordem (`filiais` → `vendedores` → `formas-pagamento` → `prazos-pagamento` → `produtos` → `precos` → `estoque` → `clientes`) via `POST /v1/<recurso>/lotes` e consultar `GET /v1/lotes/{id}`; ' +
+        '(3) consumir pedidos via `GET /v1/pedidos` (ou `POST /v1/pedidos`) e reportar estágios/críticas/cortes via `POST /v1/pedidos/{id}/retorno`; ' +
+        `(4) opcionalmente ativar compressão HTTP com \`Accept-Encoding: br, gzip\` e \`Content-Encoding: br, gzip\` (limite de ${tetoDescompressaoMib} MiB após descomprimir).`,
     },
     servers: [{ url: servidorUrl, description: 'Servidor da API REST Central do Macuxi ERP' }],
     security: SEGURANCA_MAQUINA,

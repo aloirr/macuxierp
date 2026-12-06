@@ -132,25 +132,28 @@ export const ReferenciaCruzada = z.object({
 export type ReferenciaCruzada = z.infer<typeof ReferenciaCruzada>;
 
 /**
- * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752) são aditivos e opcionais:
- * ausente = não altera; `null` ou `[]` = limpa. Os tetos aqui são só de proteção; os de negócio (`LIMITES_CATALOGO_HUB` e
- * `LIMITES_CATALOGO_ERP`) são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`). Fotos e
- * argumentos (ficam no FDV), `desconto_maximo_pct`, `etiquetas` e compatibilidade por veículo (T-0055) ficam fora.
- * O `marca` segue `Texto(60)`, sem `null`, até a contração da T-0146 (mudar agora quebraria o cadastros).
+ * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752) e de paridade
+ * comercial (`desconto_maximo_pct`, `etiquetas`, T-0218) são aditivos e opcionais: ausente = não altera; `null` ou
+ * `[]` = limpa. Os tetos aqui são só de proteção; os de negócio (`LIMITES_CATALOGO_HUB` e `LIMITES_CATALOGO_ERP`)
+ * são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`).
  */
 export const ProdutoHub = Base.extend({
   sku: Texto(60),
-  nome: Texto(120),
+  nome: Texto(200),
   unidade: SiglaMedida,
   ean: z.string().optional(),
-  marca: Texto(60).optional(),
+  marca: Texto(80).optional(),
   marca_codigo: z.string().max(30).nullish(),
   categoria: z.string().max(80).nullish(),
   /** Referência fraca: nó ausente no Hub gera aviso `referencia_fraca_ausente` e o produto entra sem nó. */
   catalogo_no_external_id: ExternalId.nullish(),
+  /** T-0218: percentual máximo de desconto comercial do produto (0 a 100), aditivo e opcional. */
+  desconto_maximo_pct: z.number().min(0).max(100).nullish(),
   aplicacao: z.string().max(20000).nullish(),
   referencias: z.array(ReferenciaCruzada).max(10).nullish(),
   oferece_junto: z.array(ExternalId).max(20).nullish(),
+  /** T-0218: etiquetas comerciais/catálogo do produto (até 10 itens), aditivo e opcional. */
+  etiquetas: z.array(z.string().min(1).max(40)).max(10).nullish(),
 });
 export type ProdutoHub = z.infer<typeof ProdutoHub>;
 
@@ -194,16 +197,42 @@ export const EnderecoClienteHub = z.object({
   cep: z.string().optional(),
 });
 
-/** Minimização (M9): sem e-mail, contato, coordenadas nem observação. `vendedor_external_id` é a carteira (D7). */
+/** Contato do cliente (T-0218, paridade com ContatoCliente do FDV; dado pessoal em PF — nunca logar). */
+export const ContatoClienteHub = z.object({
+  nome: Texto(120),
+  cargo: z.string().max(80).nullish(),
+  papel: z.string().max(80).nullish(),
+  telefone: z.string().max(30).nullish(),
+  email: z.string().max(160).nullish(),
+});
+export type ContatoClienteHub = z.infer<typeof ContatoClienteHub>;
+
+/**
+ * Cliente no contrato v1 (T-0218: 100% aditivo/retrocompatível).
+ * Amplia `razao_social` e `nome_fantasia` para 160 caracteres e aceita campos opcionais de contato, localização,
+ * observação, tabela de preço e saldos de crédito (`credito_disponivel_cents` e `credito_devolucao_cents` / NCC).
+ * LGPD: campos pessoais (`documento`, `telefone`, `email`, `contatos`, `observacao`) nunca devem ir para logs.
+ */
 export const ClienteHub = Base.extend({
-  razao_social: Texto(60),
-  nome_fantasia: Texto(60).optional(),
+  razao_social: Texto(160),
+  nome_fantasia: Texto(160).optional(),
   documento: z.string().optional(),
   inscricao_estadual: z.string().optional(),
   vendedor_external_id: ExternalId.optional(),
   filial_external_id: ExternalId,
   endereco: EnderecoClienteHub.optional(),
+  telefone: z.string().max(30).nullish(),
+  email: z.string().max(160).nullish(),
+  contatos: z.array(ContatoClienteHub).max(20).optional(),
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+  observacao: z.string().max(1000).nullish(),
+  tabela_preco_external_id: ExternalId.nullish(),
   limite_credito_cents: Centavos,
+  /** Saldo de crédito disponível em centavos (distinto do limite total e do crédito de devolução/NCC; T-0218). */
+  credito_disponivel_cents: Centavos.nullish(),
+  /** Saldo de crédito de devolução (NCC) em centavos, separado do limite de crédito (T-0218). */
+  credito_devolucao_cents: Centavos.nullish(),
   /** Códigos de forma do Hub da condição do cliente (premissa P-1: lista). */
   formas_pagamento: z.array(z.string()).optional(),
   prazo_medio_max_dias: z.number().int().min(0).optional(),
