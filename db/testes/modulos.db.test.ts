@@ -14,7 +14,7 @@ import {
   PG_DISPONIVEL,
   permitirSetRole,
 } from './apoio.ts';
-import { fixtureModulos, fixturePlataforma, novoTenant } from './fixture.ts';
+import { fixtureModulos, fixturePlataforma, fixtureProdutoSimilar, novoTenant } from './fixture.ts';
 import { verificarVazamento } from './vazamento.ts';
 
 const A = novoTenant('modulos-a');
@@ -28,7 +28,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — core e cadastros (T-0003, l
     banco = criarBancoDeTeste();
     migrar(banco.conexao, { oficiais: false });
     permitirSetRole(banco.conexao);
-    executar(banco.conexao, [A, B].map((t) => fixturePlataforma(t) + fixtureModulos(t)).join('\n'));
+    executar(banco.conexao, [A, B].map((t) => fixturePlataforma(t) + fixtureModulos(t) + fixtureProdutoSimilar(t)).join('\n'));
   });
 
   afterAll(() => banco?.remover());

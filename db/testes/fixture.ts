@@ -169,7 +169,16 @@ BEGIN
 ${fixtureCatalogo(t)}
   END IF;
 END $catalogo$;
--- 0133: cadastros.produto_similar (T-0223)
+${fixtureParametro(t, 'cadastros')}`;
+}
+
+/**
+ * Massa da cadastros.produto_similar (0133, T-0223): segundo produto + relação de similaridade por tenant.
+ * Fica fora de fixtureModulos porque testes de carga/zerar/similares contam exatamente 1 produto em fixtureModulos.
+ */
+export function fixtureProdutoSimilar(t: Tenant): string {
+  const id = t.id;
+  return `
 DO $similar$
 DECLARE
   v_sim uuid := gen_random_uuid();
@@ -182,7 +191,7 @@ BEGIN
     VALUES ('${id}', '${t.produto}', v_sim, 1);
   END IF;
 END $similar$;
-${fixtureParametro(t, 'cadastros')}`;
+`;
 }
 
 /**
