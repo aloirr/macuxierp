@@ -50,7 +50,7 @@ Repositório: `aloirr/macuxierp`. Recados: `aloirr/macuxierp-recados`. **Time 10
 ## Time de agentes
 A sessão principal roda como **`gerente-projetos`** (`.claude/settings.json`), que comanda: `engenheiro-software` (plataforma, API, worker, SDK, contratos, CI, ADRs, revisão final), `engenheiro-apps` (só o shell web do BKO, sem mobile), `designer-ux` (`packages/ui`, `docs/design/`), `design-de-marca` (a mesma marca Macuxi do FDV; o manual da marca do FDV é a fonte), `banco-dados`, `testes`, `corretor-redundancias` e os agentes `modulo-core`, `modulo-cadastros`, `modulo-pedido`, `modulo-faturamento`, `modulo-fiscal`, `modulo-integracao-fdv`.
 **Cada agente altera só os próprios caminhos (`.coord/donos.json`) e fala com os outros por recados** (skill `protocolo-recados`). O guardião (`.claude/hooks/`) bloqueia o resto. **Nunca use `MACUXI_GUARDA=off`.**
-Sessões fixas: **"MacuxiERP - Gerente Projeto"** (rondas a cada 15–20 min) e **"MacuxiERP - Agente PO"** (skill `agente-po`).
+Sessão fixa: **"MacuxiERP - Gerente Projeto"** (rondas a cada 15–20 min; o Agente PO separado foi descontinuado em 06/12/2026).
 **Sessões de agente** (Alexandre, R-20261124-173112): toda sessão nova que o gerente abre usa **Opus 5.5 com esforço médio** (`model: claude-opus-5-5`, `effort: medium`). A sessão trabalha como o dono da tarefa: não abre outras sessões e não faz merge (merge comum é do gerente).
 Skills: `/status`, `/feature <RF ou descrição>`, `/entrega`, `/design-de-marca`.
 **Chat do Alexandre vira recado** `aviso` para `todos`, com o texto literal, a data e a hora de Manaus.

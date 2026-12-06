@@ -1,9 +1,14 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em 01/12/2026, ~09h20 (Manaus), na pausa do Claude (limite semanal a 98%; volta em 07/12 às 07h00). O mesmo arquivo está no ERP, no FDV e na BAP Central. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **06/12/2026 (Manaus, UTC−4)** após a Diretriz Executiva do Alexandre. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Por que existe
-Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% salve tudo, atualize os recados e pause tudo. após isso, inicie imediatamente o ajuste para poder seguir com o projeto no CODEX. de forma alguma as tarefas, merge, pr, squashs e commits, podem travar lá." O limite do Claude zera em 07/12/2026, às 07h00 (Manaus).
+## Consolidação Executiva (`v0.3.58+` — 06/12/2026)
+- **Marco base do Macuxi ERP:** `v0.3.58` (Onda 2 do Backlog concluída: `T-0128` DIFAL, `T-0079` cadeia ICP-Brasil obrigatória em produção, Benchmark Mercos `0137`, Páginas legais `/termos` e `/privacidade` `T-0235`, Paridade Fases 1–3 `T-0218..T-0230`).
+- **Diretriz Executiva 06/12/2026:**
+  - **PR de governança aberto** (aguardando autorização explícita do Alexandre): workflow CI/CD independente do satélite `macuxierp-mail` (`.github/workflows/mail-publicar.yml`, `ADR 0029`) + remoção da skill `.claude/skills/agente-po/`.
+  - **Assistente IA no Superadmin (`/plataforma/ia`, paridade `ADR 0090`):** migração `0140_plataforma_ia_provedores.sql`, cofre HKDF `MACUXIERP_CHAVE_IA`, rotas `/v1/plataforma/ia/provedores` e tela `/plataforma/ia` no Superadmin.
+  - **Pontas soltas fechadas:** `T-0081` (`<dest><email>` na NF-e + validação XSD `PL_010g`), `T-0082` (tela `/core/empresa/certificado` no BKO), `T-0113` (propagação Razão Social/IE para filial padrão; removida a colisão duplicada de backlog).
+  - **Arquivadas/superadas pelo ERP agnóstico (`T-0170` / `ADR 0027`):** `T-0011`, `T-0012`, `T-0016`, `T-0017`, `T-0027`, `T-0061`, `T-0089`, `T-0107`, `T-0110`, `T-0136`, `T-0140`, `T-0145a`, `T-0166 Fase 2`. `T-0060` e `T-0091` concluídas/absorvidas por `T-0146` e `T-0218..T-0230`. Emulador `/compat/mercos/api` fora da fila ativa.
 
 ## O que trava e como não travar
 | Risco | Como seguir |
@@ -24,10 +29,10 @@ Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% sal
 - `liberar.sh <vX.Y.Z> <sha>` (ERP e FDV): espera o CI de push e dispara o `producao — liberar`.
 - Publicar: comentar `aprovado vX.Y.Z` na issue "Aprovar deploy vX.Y.Z" e acompanhar o `producao — publicar` até "publicado: vX.Y.Z" e a `/v1/saude` no ar. App do FDV: `android-build.yml` (ref=vX.Y.Z, variante=ambas, versao, perfil=producao) e depois `apk-publicar.yml` (run_id, variante=ambas, versao). Só há build do app quando muda `apps/mobile` ou módulo de app.
 
-## Em produção
-- ERP: **v0.3.43** (no ar às 08h26 de 01/12). FDV: **v1.0.47** (site) e app **1.0.46**.
+## Em produção / Marco atual
+- ERP: **`v0.3.58`** (próxima release `v0.3.59` após aprovação de governança/liberar).
 
-## Em andamento (heads no remoto; nada ficou só em disco)
+## Histórico anterior (01/12/2026 — preservado para referência)
 ### ERP (aloirr/macuxierp)
 - **v0.3.44 — T-0165, perfis da Plataforma** (Master, Administrador, Analista; troca de e-mail com a senha de quem edita; senha temporária só por e-mail; auditoria com HMAC). Tarefa e plano: `.coord/tarefas/T-0165.md`; estado: `nuvem/T-0165-gerente-projetos-estado`. **Merge em bloco único, nesta ordem, só quando todos estiverem verdes juntos** (sozinho nenhum passa no typecheck), e um PR por dono:
   1. banco-dados `nuvem/T-0165-banco-dados-0110` @ a9e96089 (migração 0110)

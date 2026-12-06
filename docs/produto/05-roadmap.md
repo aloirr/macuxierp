@@ -3,28 +3,21 @@
 > Dono: gerente-projetos. Previsão montada **etapa por etapa**, com o tempo do **dono** de cada etapa mais 15% (regra 5 de "Entrega e previsão", doc 07). Ela só muda por motivo novo, escrito aqui com a data.
 > Horários em Manaus (UTC−4). Tempos em horas de sessão do dono (trabalho efetivo, não calendário).
 
-## Plano até o fim (revisto em 30/11/2026)
-> Revisão RM1 (Alexandre, 30/11/2026, ~15h10: "RM1 sim"). Todas as previsões abaixo são **[estimativa do gerente, 30/11]** e mudam só por motivo novo, escrito aqui com a data.
+## Estado atual e próximos marcos (`v0.3.58+` — consolidado em 06/12/2026)
+> Consolidado em 06/12/2026 (Manaus, UTC−4) conforme Diretriz Executiva do Alexandre.
 
-**Em produção:** v0.3.36, desde 30/11 às 15h06 (catálogo no produto até o FDV, T-0146; janela de cadastro, T-0147).
+**Última versão liberada / marco base:** **`v0.3.58`** (com evoluções da Diretriz Executiva 06/12/2026 já em curso para `v0.3.59`).
 
-| Versão ou marco | Conteúdo | Previsão | Dependência |
-|---|---|---|---|
-| v0.3.37 | T-0149 cabeçalho do BKO; T-0150 itens de preço com nome do produto e busca | 30/11 à noite ou 01/12 de manhã **[estimativa do gerente, 30/11]** | v0.3.36 em produção; "aprovo deploy v0.3.37" |
-| v0.3.38 | Menu Empresa/Acesso/Parâmetros e hierarquia vendedor/supervisor/gerente (~31 h) | 02 a 03/12 **[estimativa do gerente, 30/11]** | v0.3.37; FDV v1.0.46 usa a mesma hierarquia |
-| v0.3.39 | T-0143 Copiar chave; T-0145 log da integração; T-0144 escala visual do FDV | 04 a 05/12 **[estimativa do gerente, 30/11]** | v0.3.38 |
-| Depois (sem versão) | T-0062 cadastro bloqueado; T-0060 produto genérico; T-0082 tela de certificados A1; T-0057 cenário B | sem data | fila após a v0.3.39 |
-| F5 Produção piloto (thathyany) | Primeira empresa em produção fiscal | sem data | ver pré-requisitos abaixo |
+| Marco / Frente | Status (06/12/2026) | Principais entregas |
+|---|---|---|
+| `v0.3.48`–`v0.3.55` | Concluído | Superadmin MFA/TOTP (`T-0090`), Planos e Licenças (`T-0054`), API REST Central agnóstica 93 endpoints / 47 caminhos (`T-0168`/`T-0170`, `ADR 0027`), Banco de Dados Superadmin (`ADR 0028`), Macuxi Mail (`ADR 0029`) |
+| `v0.3.56`–`v0.3.58` | Concluído | Paridade Fases 1–3 (`T-0218`..`T-0230`: retorno de pedido, similares, CIF, SUFRAMA/ZFM, IBS/CBS), Benchmark Mercos aditivo (`0137`), Páginas legais `/termos` e `/privacidade` (`T-0235`), Onda 2 do Backlog (`T-0128` DIFAL `RN-FIS-06`, `T-0079` cadeia ICP-Brasil obrigatória em produção) |
+| `v0.3.58+` (Diretriz 06/12) | Entregue / em fechamento | Paridade Superadmin Assistente IA (`/plataforma/ia`, `0140`, cofre HKDF `MACUXIERP_CHAVE_IA`), tela `/core/empresa/certificado` (`T-0082`), `<dest><email>` na NF-e (`T-0081`), propagação Razão Social/IE para filial padrão (`T-0113`), workflow CI/CD satélite `macuxierp-mail` (PR de governança), remoção do Agente PO separado e higienização do quadro/backlog |
+| F5 Produção piloto (`thathyany`) | No backlog (aguardando sinal do Alexandre) | Homologação real e credenciamento SEFAZ-AM (`T-0046`), ativação do fiscal em produção (`T-0127`) e "aprovo produção fiscal <empresa>" |
 
-**Fim do projeto:** F5 concluída, com NF-e real autorizada na empresa piloto.
-
-**Pré-requisitos da produção real (F5):**
-- "aprovo produção fiscal <empresa>" do Alexandre;
-- A1 com cadeia ICP-Brasil (T-0079);
-- homologação real e credenciamento na SEFAZ-AM (T-0046);
-- ativação do fiscal em produção (T-0127).
-
-Todos estão no backlog por decisão do Alexandre de 28/11 ("Tudo relacionado a utilização efetiva em produção deve ir para backlog"); por isso a F5 não tem data.
+**Tarefas arquivadas/superadas pelo ERP agnóstico (`T-0170` / `ADR 0027`):** `T-0011`, `T-0012`, `T-0016`, `T-0017`, `T-0027`, `T-0061`, `T-0089`, `T-0107`, `T-0110`, `T-0136`, `T-0140`, `T-0145a`, `T-0166 Fase 2`.  
+**Concluídas/absorvidas:** `T-0060` e `T-0091` (absorvidas por `T-0146` e `T-0218..T-0230`; mantida apenas `T-0055` no backlog).  
+**Fora da fila ativa:** emulador `/compat/mercos/api`.
 
 **Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre priorizar.
 

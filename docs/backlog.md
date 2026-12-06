@@ -12,7 +12,7 @@
 - Produção
 - App mobile
 - Notas recebidas (Distribuição DF-e) — citada como fase 2 no prompt de abertura
-- Telegram no repositório de recados (como o do FDV)
+- Emulador `/compat/mercos/api` — fora da fila ativa (Diretriz Executiva 06/12/2026)
 
 ## Mandados ao backlog pelo Alexandre (30/11)
 - **Cabeçalho do BKO**: virou T-0149 (v0.3.37), 30/11. O texto literal do pedido e a especificação estão em `.coord/tarefas/T-0149.md`.
@@ -30,7 +30,7 @@
 - `entrada-rotas` do cadastros sem `detalhes.codigo`.
 - Tolerância `entraNaT0140B` do `fumaca-telas`.
 
-## Mandados ao backlog pelo Alexandre (28/11, pelo PO)
+## Mandados ao backlog pelo Alexandre (28/11)
 > Alexandre, 28/11 ~07h32 (Manaus), literal: "Tudo relacionado a utilização efetiva em produção deve ir para backlog. ainda nem apresentei a diretoria o projeto. quero que tudo que precise relacionado a tela, simulação, visuais, integrações esteja rodando antes de ir para essa parte de regras fiscais etc." Às 07h40: "finalize entao essa parte que ja estava no main em paralelo e siga com o que alinhamos".
 - **Ativação do fiscal em produção (T-0127):** as telas, as regras e o "Qual regra vale" estão no main desde a v0.3.32 (#980–#982, #991, #999, #1004, #1014, #1017–#1021) e ficam inertes em produção, com a seed de exemplo só em dev e e2e. Ligar em produção, com regras reais do cliente, fica no backlog.
 - ~~**T-0128 — DIFAL**~~ — **Entregue na Onda 2 em 06/12/2026** (PR #1538 `b71fc6c1` migração `0138`, PR #1539 `9c3913fd` motor `calcularDifal` + `documento.ts` `RN-FIS-06`, PR #1541 `5356e9f0` testes XSD `PL_010g` no `nfe-emissor`).
@@ -40,11 +40,11 @@
 - **Chave de ST/IPI** por regra.
 - **Relatórios > Vendas** (Alexandre, 30/11/2026 ~19h25, literal: "R1 backlog"). Os 9 relatórios: vendas por período; por vendedor (com supervisor/gerente); por cliente (curva ABC, quem parou de comprar); por produto (ABC); por filial/UF; pedidos por situação; faturamento (notas emitidas, canceladas e devolvidas, por CFOP); descontos e acréscimos; positivação. Todos com filtro de período, filial e vendedor, exportação para Excel e PDF e escopo da hierarquia (T-0151).
 - **Rotina de atualização de NCM, CEST e CFOP** a partir da fonte oficial (Alexandre, 30/11/2026 ~19h25, literal: "TO1 backlog"). Até lá, Códigos fiscais fica somente leitura, com a carga de 20/09/2026 (TO2 sim, T-0155).
+- **T-0055 — Catálogo: atributos por empresa e compatibilidade por veículo** (mantida no backlog; `T-0060` e `T-0091` concluídas/absorvidas por `T-0146` e `T-0218..T-0230`).
 
-## Mandados ao backlog pelo Alexandre (pelo PO)
-- 27/11 — **T-0113 — API pública e documentada de saída do ERP para qualquer força de vendas** ("49) A backlog", ~10h22, recado do PO após o R-20261127-101915). Outra força de vendas, que não o Macuxi FDV, lê os cadastros do ERP e envia os pedidos por essa API.
+## Mandados ao backlog pelo Alexandre (24/11)
 - **Conector para MySQL** (cenário B, ADR 0014, "a confirmar"): decisão do Alexandre "A (backlog)" às ~18h15 de 24/11 (R-20261124-181533). Só entra quando houver cliente com MySQL. Estimativa da ADR 0014 §16, com +15%: engenheiro-software 345 min, banco-dados 207 min, testes 104 min.
 
-## Mandados ao backlog pelo Alexandre (23/11, pelo PO)
+## Mandados ao backlog pelo Alexandre (23/11)
 - ~~**T-0079** — cadeia ICP-Brasil obrigatória para o A1 em produção (22h17).~~ **Entregue na Onda 2 em 06/12/2026** (PR #1541 `5356e9f0` validador `validarCadeiaIcpBrasil` em `@macuxierp/platform-sdk` + `abrirA1` em `@macuxierp/nfe-emissor`; PR #1542 `6e702b76` extração da cadeia no `LeitorPfxTls` e trava no upload `POST /v1/core/certificados` em produção, preservando compatibilidade com autoassinado em homologação).
-- **Fumaça em produção** (21h41) — usuário só de leitura na AM2808 e os secrets FUMACA_EMAIL, FUMACA_SENHA e FUMACA_EMPRESA_ID. O passo do #456 fica no main, desligado; a conferência das telas depois de cada publicar segue manual (PO e Alexandre).
+- **Fumaça em produção** (21h41) — usuário só de leitura na AM2808 e os secrets FUMACA_EMAIL, FUMACA_SENHA e FUMACA_EMPRESA_ID. O passo do #456 fica no main, desligado; a conferência das telas depois de cada publicar segue manual.
