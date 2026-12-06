@@ -122,6 +122,19 @@ export function calcularIcmsItem(c: ContextoIcmsItem): ResultadoIcmsItem {
       Object.assign(icms, { p_red_bc_efet: p_red_bc_efet ?? 0, v_bc_efet: e.v_bc, p_icms_efet: regra.p_icms_efet, v_icms_efet: e.v_icms });
     }
   }
+  // T-0227 (ADR 0031, RN-FIS-07): CST 40/41/50 com desoneração (ex.: SUFRAMA motDesICMS = 7).
+  if (!simples && ['40', '41', '50'].includes(cod) && (regra.suframa_desoneracao || regra.mot_des_icms !== null)) {
+    const baseDeson = baseIcms(item, c.ipi_na_bc);
+    if (baseDeson < 0) return { ok: false, codigo: 'BASE_NEGATIVA', mensagem: 'O desconto é maior que o valor do item: base de desoneração negativa.' };
+    const aliqDeson = c.interestadual ? aliquotaInterestadual(item.origem, regra.aliquota_icms) : regra.aliquota_icms;
+    if (aliqDeson === null) {
+      return { ok: false, codigo: 'REGRA_INCOMPLETA', mensagem: `A regra ${regra.id} (desoneração CST ${cod}) exige aliquota_icms.` };
+    }
+    icms.v_icms_deson = aplicarPercentual(baseDeson, aliqDeson);
+    icms.mot_des_icms = regra.mot_des_icms ?? '7';
+    icms.ind_deduz_deson = regra.ind_deduz_deson ? 1 : 0;
+    return { ok: true, icms };
+  }
   // Sem st_retido o 60/500 sai só com orig e CST/CSOSN: os grupos de ST retido e de ICMS efetivo são opcionais no leiaute.
   if (SEM_CALCULO.includes(cod)) return { ok: true, icms };
 

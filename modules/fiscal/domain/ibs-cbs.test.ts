@@ -4,7 +4,16 @@ import { calcularCargaAproximada } from './carga-aproximada';
 import { calcularDocumento } from './documento';
 import { aplicarPercentual, divArredonda, valorPorUnidade } from './dinheiro';
 import { item, regra } from './fixtures';
-import { aliquotaEfetiva, baseIbsCbs, calcularIbsCbsItem, calcularIsItem, validarCabecalhoRtc } from './ibs-cbs';
+import {
+  aliquotaEfetiva,
+  baseIbsCbs,
+  calcularCreditoPresumidoZfmRtc,
+  calcularDiferimentoRtc,
+  calcularIbsCbsItem,
+  calcularIsItem,
+  calcularMonofasiaIbsCbs,
+  validarCabecalhoRtc,
+} from './ibs-cbs';
 
 const NT = '2025.002-RTC v1.60';
 /** Linha dedicada de IBS/CBS; 2026 em teste: CBS 0,9% e IBS 0,1% (a alíquota vem da regra). */
@@ -253,5 +262,208 @@ describe('contrato do lote 3 (aditivo)', () => {
     expect(() => RegraTributaria.parse({ ...rIbs(), c_class_trib: '1234' })).toThrow();
     expect(() => RegraTributaria.parse({ ...rIbs(), cst_ibs_cbs: '00' })).toThrow();
     expect(() => RegraTributaria.parse({ ...rIbs(), p_cbs: 1_000_001 })).toThrow();
+  });
+});
+
+describe('T-0228 — Reforma Tributária IBS/CBS: ZFM crédito presumido, Monofásica e Diferimento (RN-FIS-08, ADR 0032)', () => {
+  it('RN-FIS-08: calcularDiferimentoRtc é determinístico em inteiros (meio-para-par) e preserva v_dif + v_dev_trib === bruto', () => {
+    expect(calcularDiferimentoRtc(3600, 5000)).toEqual({
+      p_dif_bp: 5000,
+      p_dif: 500_000,
+      v_dif_centavos: 1800,
+      v_dev_trib_centavos: 1800,
+    });
+    // 100% diferido zera saldo devido
+    expect(calcularDiferimentoRtc(999, 10_000)).toEqual({
+      p_dif_bp: 10_000,
+      p_dif: 1_000_000,
+      v_dif_centavos: 999,
+      v_dev_trib_centavos: 0,
+    });
+    // Empate 0,5 centavo: 1 × 50% = 0,5 → 0 no meio-para-par; 3 × 50% = 1,5 → 2 no meio-para-par
+    expect(calcularDiferimentoRtc(1, 5000)).toMatchObject({ v_dif_centavos: 0, v_dev_trib_centavos: 1 });
+    expect(calcularDiferimentoRtc(3, 5000)).toMatchObject({ v_dif_centavos: 2, v_dev_trib_centavos: 1 });
+  });
+
+  it('RN-FIS-08: CST 510 (diferimento) e CST 515 (diferimento + redução) calculam g_dif e devolvem saldo devido em v_ibs_uf/v_ibs_mun/v_cbs', () => {
+    const r510 = calcularIbsCbsItem({
+      item: item(),
+      regra: rIbs({
+        cst_ibs_cbs: '510',
+        c_class_trib: '510001',
+        p_ibs_uf: 100_000,
+        p_ibs_mun: 50_000,
+        p_cbs: 88_000,
+        p_dif_ibs_bp: 5000,
+        p_dif_cbs_bp: 2500,
+      }),
+      ...zero,
+    });
+    expect(r510).toMatchObject({
+      ok: true,
+      v_bc: 100_000,
+      v_ibs_uf: 5_000,
+      v_ibs_mun: 2_500,
+      v_ibs: 7_500,
+      v_cbs: 6_600,
+      v_dif_ibs_uf: 5_000,
+      v_dif_ibs_mun: 2_500,
+      v_dif_cbs: 2_200,
+    });
+
+    const r515 = calcularIbsCbsItem({
+      item: item(),
+      regra: rIbs({
+        cst_ibs_cbs: '515',
+        c_class_trib: '515001',
+        p_ibs_uf: 90_000,
+        p_ibs_mun: 60_000,
+        p_cbs: 88_000,
+        p_red_ibs: 600_000,
+        p_red_cbs: 600_000,
+        p_dif_ibs_bp: 5000,
+        p_dif_cbs_bp: 2500,
+      }),
+      ...zero,
+    });
+    expect(r515).toMatchObject({
+      ok: true,
+      v_ibs_uf: 1_800,
+      v_ibs_mun: 1_200,
+      v_ibs: 3_000,
+      v_cbs: 2_640,
+      v_dif_ibs_uf: 1_800,
+      v_dif_ibs_mun: 1_200,
+      v_dif_cbs: 880,
+    });
+    // CST 510 sem p_dif_ibs_bp/p_dif_cbs_bp é REGRA_INCOMPLETA
+    expect(
+      calcularIbsCbsItem({
+        item: item(),
+        regra: rIbs({ cst_ibs_cbs: '510', c_class_trib: '510001' }),
+        ...zero,
+      }),
+    ).toMatchObject({ ok: false, codigo: 'REGRA_INCOMPLETA' });
+  });
+
+  it('RN-FIS-08: crédito presumido ZFM/ALC (gCredPresOper: gIBSCredPres / gCBSCredPres) em bps, normal e com condição suspensiva', () => {
+    const cp = calcularCreditoPresumidoZfmRtc({
+      v_bc_centavos: 100_000,
+      c_cred_pres: '01',
+      p_cred_pres_ibs_bp: 750,
+      p_cred_pres_cbs_bp: 1000,
+    });
+    expect(cp).toEqual({
+      v_cred_pres_ibs: 7_500,
+      v_cred_pres_cbs: 10_000,
+      g_cred_pres_oper: {
+        v_bc_cred_pres: 100_000,
+        c_cred_pres: '01',
+        g_ibs_cred_pres: { p_cred_pres_bp: 750, p_cred_pres: 75_000, v_cred_pres: 7_500 },
+        g_cbs_cred_pres: { p_cred_pres_bp: 1000, p_cred_pres: 100_000, v_cred_pres: 10_000 },
+      },
+    });
+
+    // CST 410 ZFM com condição suspensiva gera g_cred_pres_oper com v_cred_pres_cond_sus
+    const rZfm = calcularIbsCbsItem({
+      item: item(),
+      regra: rIbs({
+        cst_ibs_cbs: '410',
+        c_class_trib: '410001',
+        p_ibs_uf: null,
+        p_ibs_mun: null,
+        p_cbs: null,
+        c_cred_pres: '01',
+        p_cred_pres_ibs_bp: 750,
+        p_cred_pres_cbs_bp: 1000,
+        cred_pres_cond_sus: true,
+      }),
+      ...zero,
+    });
+    expect(rZfm).toMatchObject({
+      ok: true,
+      v_cred_pres_ibs: 7_500,
+      v_cred_pres_cbs: 10_000,
+      ibs_cbs: {
+        cst: '410',
+        c_class_trib: '410001',
+        g_cred_pres_oper: {
+          v_bc_cred_pres: 100_000,
+          c_cred_pres: '01',
+          g_ibs_cred_pres: { p_cred_pres_bp: 750, p_cred_pres: 75_000, v_cred_pres_cond_sus: 7_500 },
+          g_cbs_cred_pres: { p_cred_pres_bp: 1000, p_cred_pres: 100_000, v_cred_pres_cond_sus: 10_000 },
+        },
+      },
+    });
+  });
+
+  it('RN-FIS-08: tributação monofásica ad rem (CST 620, gIBSCBSMono) calcula sem float com quantidade em escala 4', () => {
+    // 10,5000 litros (105000 escala 4) × R$ 1,2500/L (12500) = R$ 13,125 → 1312 centavos (meio-para-par!)
+    const mono = calcularMonofasiaIbsCbs({
+      quantidade_escala4: 105_000,
+      ad_rem_ibs_escala4: 12_500,
+      ad_rem_cbs_escala4: 7_500,
+    });
+    expect(mono).toEqual({
+      v_ibs_mono: 1_312,
+      v_cbs_mono: 788, // 10,5 × 0,75 = 7,875 → 788 (par)
+      g_ibs_cbs_mono: {
+        q_bc_mono_escala4: 105_000,
+        ad_rem_ibs_escala4: 12_500,
+        v_ibs_mono: 1_312,
+        ad_rem_cbs_escala4: 7_500,
+        v_cbs_mono: 788,
+      },
+    });
+
+    const rMono = calcularIbsCbsItem({
+      item: item({ quantidade: 10 }),
+      regra: rIbs({
+        cst_ibs_cbs: '620',
+        c_class_trib: '620001',
+        p_ibs_uf: null,
+        p_ibs_mun: null,
+        p_cbs: null,
+        ad_rem_ibs_escala4: 12_500,
+        ad_rem_cbs_escala4: 7_500,
+      }),
+      ...zero,
+    });
+    expect(rMono).toMatchObject({
+      ok: true,
+      v_ibs_mono: 1_250,
+      v_cbs_mono: 750,
+      ibs_cbs: {
+        cst: '620',
+        c_class_trib: '620001',
+        g_ibs_cbs_mono: { q_bc_mono_escala4: 100_000, ad_rem_ibs_escala4: 12_500, v_ibs_mono: 1_250, ad_rem_cbs_escala4: 7_500, v_cbs_mono: 750 },
+      },
+    });
+    // CST 620 sem nenhuma alíquota ad rem é REGRA_INCOMPLETA
+    expect(
+      calcularIbsCbsItem({
+        item: item(),
+        regra: rIbs({ cst_ibs_cbs: '620', c_class_trib: '620001', p_ibs_uf: null, p_ibs_mun: null, p_cbs: null }),
+        ...zero,
+      }),
+    ).toMatchObject({ ok: false, codigo: 'REGRA_INCOMPLETA' });
+  });
+
+  it('RN-FIS-08: calcularDocumento acumula totais de diferimento, crédito presumido ZFM e monofásica no v_nf_tot', () => {
+    const rDocMono = calcularDocumento(
+      doc({
+        itens: [item({ id: 'm1', quantidade: 10, valor_unitario_centavos: 5_000, valor_bruto_centavos: 50_000 })],
+        regras: [
+          regra({ codigo: '40', aliquota_icms: null, cst_pis: '04', aliquota_pis: null, cst_cofins: '04', aliquota_cofins: null }),
+          rIbs({ cst_ibs_cbs: '620', c_class_trib: '620001', p_ibs_uf: null, p_ibs_mun: null, p_cbs: null, ad_rem_ibs_escala4: 12_500, ad_rem_cbs_escala4: 7_500 }),
+        ],
+      }),
+    );
+    expect(rDocMono).toMatchObject({
+      ok: true,
+      valor: {
+        totais: { v_nf: 50_000, v_ibs_mono: 1_250, v_cbs_mono: 750, v_nf_tot: 52_000 },
+      },
+    });
   });
 });
