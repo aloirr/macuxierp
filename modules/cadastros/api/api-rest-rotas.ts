@@ -1060,12 +1060,16 @@ async function atualizarExistentePorUuid(
         : typeof corpo.percentual_ajuste === 'number'
           ? Math.round(corpo.percentual_ajuste * 100)
           : undefined;
+      const valorMinimoCents = corpo.valor_minimo_cents !== undefined
+        ? (typeof corpo.valor_minimo_cents === 'number' ? corpo.valor_minimo_cents : Number.NaN)
+        : undefined;
       const parcialBase: Dict = {
         ...extPatch,
         ...(typeof corpo.codigo === 'string' ? { codigo: corpo.codigo } : {}),
         ...(typeof corpo.descricao === 'string' ? { descricao: corpo.descricao } : {}),
         ...(prazosDias !== undefined ? { prazos_dias: prazosDias } : {}),
         ...(ajustePctBp !== undefined ? { ajuste_pct_bp: ajustePctBp } : {}),
+        ...(valorMinimoCents !== undefined ? { valor_minimo_cents: valorMinimoCents } : {}),
       };
       const comParcelas = completarParcelasCartao({ ...parcialBase, forma_tpag: atual.forma_tpag }, atual);
       const comPrazo = (prazosDias === undefined
@@ -1077,6 +1081,7 @@ async function atualizarExistentePorUuid(
         parcelas_cartao: (comPrazo.parcelas_cartao === undefined ? atual.parcelas_cartao : comPrazo.parcelas_cartao) as number | null,
         prazo_medio_dias: (comPrazo.prazo_medio_dias === undefined ? atual.prazo_medio_dias ?? null : comPrazo.prazo_medio_dias) as number | null,
         ajuste_pct_bp: ajustePctBp ?? atual.ajuste_pct_bp,
+        valor_minimo_cents: valorMinimoCents ?? atual.valor_minimo_cents,
         inativa: corpo.ativo === false,
       });
       if (vCond.length > 0) throw erroDeViolacoes(vCond);

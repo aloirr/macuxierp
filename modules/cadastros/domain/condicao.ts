@@ -1,5 +1,6 @@
 import { AJUSTE_PCT_BP_MAX, AJUSTE_PCT_BP_MIN, MAX_DIAS, MAX_PARCELAS, MAX_PARCELAS_CARTAO, classeForma, type ClasseForma } from '../contracts';
 import { camposAlterados } from './carga/diferenca';
+import { validarValorMinimoCondicao } from './mercos';
 import { violacao, type Violacao } from './violacao';
 
 /**
@@ -33,6 +34,8 @@ export interface EntradaCondicao {
   semFaixa?: boolean;
   /** T-0158, RN-VEN-45: ajuste financeiro em pontos-base com sinal; vazio = 0. Inteiro entre -10000 e 10000. */
   ajuste_pct_bp?: number | null;
+  /** RN-CAD-26 (Benchmark Mercos): valor mínimo base do pedido (sem ST/IPI) em centavos inteiros (>= 0). */
+  valor_minimo_cents?: number | null;
   /** Só confere quando vem (o PATCH parcial pode não trazer). */
   descricao?: string | null;
   /** T-0112: a linha deixa a condição inativa (carga com `ativo = não`); a faixa do prazo médio não se aplica, as demais regras seguem. */
@@ -93,6 +96,7 @@ export function validarCondicaoPagamento(c: EntradaCondicao): Violacao[] {
   if (medio !== undefined && medio !== null && !diasValidos(medio)) erros.push(violacao('RN-CAD-15', 'prazo_medio_dias', MOTIVO_PRAZO_MEDIO));
   const ajuste = c.ajuste_pct_bp;
   if (ajuste !== undefined && ajuste !== null && !(Number.isInteger(ajuste) && ajuste >= AJUSTE_PCT_BP_MIN && ajuste <= AJUSTE_PCT_BP_MAX)) erros.push(violacao('RN-VEN-45', 'ajuste_pct_bp', MOTIVO_AJUSTE_PCT));
+  erros.push(...validarValorMinimoCondicao(c.valor_minimo_cents));
   switch (classe) {
     case 'a_vista':
       if (parcelas !== null || prazos.length !== 1 || prazos[0] !== 0) erros.push(violacao('RN-CAD-15', 'prazos_dias', MOTIVO_A_VISTA));

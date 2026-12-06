@@ -23,3 +23,4 @@ export * from './catalogo';
 export * from './parametros';
 export * from './porte';
 export * from './frete-cif';
+export * from './mercos';
