@@ -12,6 +12,6 @@ export { assinarDocumento, assinarNFe, ErroAssinaturaNFe } from './assinatura';
 export type { DocumentoAssinado } from './assinatura';
 export { montarCancelamento, montarCartaCorrecao, montarEpec, montarInutilizacao, PedidoCancelamento, PedidoCartaCorrecao, PedidoEpec, PedidoInutilizacaoEmissor } from './eventos';
 export { abrirA1, ErroCertificadoA1 } from './certificado';
-export type { CertificadoA1EmMemoria } from './certificado';
+export type { CertificadoA1EmMemoria, CodigoErroCertificadoA1, OpcoesAbrirA1 } from './certificado';
 export { criarFabricaTransporteEpecSoap, criarFabricaTransporteSoap } from './transporte';
 export type { OpcoesTransporteSoap } from './transporte';
