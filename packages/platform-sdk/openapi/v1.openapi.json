@@ -6298,7 +6298,7 @@
     },
     "/v1/notas-fiscais": {
       "get": {
-        "description": "Somente leitura (RN-INF-19 / Regra 7): POST, PUT, PATCH e DELETE são sempre proibidos (405 METODO_NAO_PERMITIDO). Notas de homologação sem conta_como_real=true ficam fora do padrão (RN-FAT-04).",
+        "description": "Somente leitura (RN-INF-19 / Regra 7): POST, PUT, PATCH e DELETE são sempre proibidos (405 METODO_NAO_PERMITIDO). Notas de homologação sem conta_como_real=true ficam fora do padrão (RN-FAT-04). Suporta emitida_desde, dias (90/180/todas) e incluir_itens=true (T-0222).",
         "operationId": "listar_notas_fiscais",
         "parameters": [
           {
@@ -6312,6 +6312,36 @@
           },
           {
             "$ref": "#/components/parameters/LimiteDelta"
+          },
+          {
+            "description": "Filtra notas emitidas a partir desta data civil (AAAA-MM-DD) ou timestamp ISO-8601 (T-0222).",
+            "in": "query",
+            "name": "emitida_desde",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Atalho de período em dias retroativos (ex.: 90 ou 180; omitir para listar todas — T-0222).",
+            "in": "query",
+            "name": "dias",
+            "required": false,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Quando true, hidrata itens[] (nota_itens) em cada nota retornada sem N+1 (T-0222).",
+            "in": "query",
+            "name": "incluir_itens",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6795,6 +6825,69 @@
         "x-macuxi-escopo": "pedidos:escrever",
         "x-macuxi-modulo": "pedido",
         "x-macuxi-obrigatorio-mvp": true,
+        "x-macuxi-recurso": "pedidos"
+      }
+    },
+    "/v1/pedidos/simular-impostos": {
+      "post": {
+        "description": "Calcula de forma pura e idempotente (somente leitura, sem gravar pedido) subtotal, ICMS-ST, IPI, desconto SUFRAMA (ZFM) e total com impostos por item e no consolidado (RN-PED-12 / T-0224).",
+        "operationId": "simular_impostos_pedido",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulacaoImpostosEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulacaoImpostosResposta"
+                }
+              }
+            },
+            "description": "Simulação fiscal calculada por item e total consolidado (centavos inteiros)."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "422": {
+            "$ref": "#/components/responses/RegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Simular impostos por fora do pedido (ICMS-ST, IPI e Desconto SUFRAMA)",
+        "tags": [
+          "pedidos"
+        ],
+        "x-macuxi-escopo": "pedidos:ler",
+        "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pedidos"
       }
     },
