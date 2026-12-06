@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { agruparMenu } from '../grupos-menu';
 import { ativoDoMenu } from '../menu';
 import { compararTexto } from '../ordem';
-import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraBancoDados, mostraEmail, mostraEmpresas, mostraIntegracoes, mostraPerfis } from './menu-config';
+import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraBancoDados, mostraEmail, mostraEmpresas, mostraIa, mostraIntegracoes, mostraPerfis } from './menu-config';
 
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
@@ -19,15 +19,15 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
       '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/integracoes', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
     ]);
   });
-  it('o Analista vê Usuários e Repositórios de programas; o Master vê tudo, com Banco de Dados, E-mail e Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
+  it('o Analista vê Usuários e Repositórios de programas; o Master vê tudo, com Assistente IA, Banco de Dados, E-mail e Perfis (só ele); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(rotulos(consulta)).toEqual(['Repositórios de programas', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Auditoria', 'Banco de Dados', 'E-mail', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }, { semIntegracao: true }))).toEqual(['Auditoria', 'Banco de Dados', 'E-mail', 'Empresas', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual(['Assistente IA', 'Auditoria', 'Banco de Dados', 'E-mail', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }, { semIntegracao: true }))).toEqual(['Assistente IA', 'Auditoria', 'Banco de Dados', 'E-mail', 'Empresas', 'Notificações', 'Perfis', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Integração', 'Repositórios de programas', 'Usuários']);
   });
-  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações, Banco de Dados, E-mail e Perfis pela permissão (Banco de Dados, E-mail e Perfis só o Master)', () => {
+  it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações, Assistente IA, Banco de Dados, E-mail e Perfis pela permissão (Master only)', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
     expect([mostraEmpresas(undefined), mostraIntegracoes(undefined), mostraAcesso(undefined)]).toEqual([true, true, true]);
     expect(mostraAuditoria(['plataforma.auditoria'])).toBe(true);
@@ -40,6 +40,9 @@ describe('grupo Plataforma, fonte única (T-0159)', () => {
     expect(mostraEmail(['plataforma.acesso', 'plataforma.perfis'])).toBe(false);
     expect(mostraEmail(['plataforma.email'])).toBe(true);
     expect(mostraEmail(undefined)).toBe(false);
+    expect(mostraIa(['plataforma.acesso', 'plataforma.perfis'])).toBe(false);
+    expect(mostraIa(['plataforma.ia'])).toBe(true);
+    expect(mostraIa(undefined)).toBe(false);
     expect(mostraAuditoria(['plataforma.acesso'])).toBe(false);
   });
   it('sem acesso_config não há grupo Plataforma; com ele, o grupo entra em ordem alfabética (entre Parâmetros e Vendas) e o filtro do portal vale no lugar do true', () => {

@@ -1,5 +1,5 @@
 import { fichaEmpresa, quadroEmpresaFiscal } from '@macuxierp/core/web';
-import { Empresa, ListaAmbientes, ListaPerfisAcesso as ListaPerfisAcessoSchema } from '@macuxierp/core/contracts';
+import { Empresa, ListaAmbientes, ListaCertificados, ListaPerfisAcesso as ListaPerfisAcessoSchema } from '@macuxierp/core/contracts';
 import { ConfiguracaoFilialResposta } from '@macuxierp/faturamento/contracts';
 import { urlDaConfiguracaoDaFilial } from '@macuxierp/faturamento/web';
 import { pode, type Perfil } from '@macuxierp/platform-sdk';
@@ -10,6 +10,7 @@ import { RespostaFonte, opcoesDaResposta } from '@/lib/descritor/fontes';
 import { cartoesDaBandeira } from '@/lib/telas/bandeira';
 import { ambientesComPadrao } from '@/lib/telas/ambiente';
 import { ListaPerfisAcesso } from '@/components/core/lista-perfis-acesso';
+import { VistaCertificados } from '@/components/core/vista-certificados';
 import { VistaAmbienteFiscal, VistaEmpresa } from '@/components/core/vistas';
 import { VistaBandeira } from '@/components/faturamento/vista-bandeira';
 
@@ -89,6 +90,29 @@ export async function TelaBandeira({ acesso, perfil, rota, rotaDaPagina }: { ace
       }
     }));
     return <VistaBandeira cartoes={cartoesDaBandeira(perfil, filiais, Object.fromEntries(lidas))} rota={rota} rotaDaPagina={rotaDaPagina} />;
+  } catch (e) {
+    return falhaDaTela(e);
+  }
+}
+
+/** Certificado A1 (T-0082 / RF-CORE-04): lista certificados instalados por filial e permite envio `.pfx`/`.p12`. */
+export async function TelaCertificados({ acesso, perfil, fuso }: { acesso: string; perfil: Perfil; fuso: string }) {
+  try {
+    const [lista, nomes] = await Promise.all([
+      getValidado('/v1/core/certificados', ListaCertificados, acesso, 'certificados', true),
+      nomesDasFiliais(acesso, perfil),
+    ]);
+    const filiais = Object.entries(nomes)
+      .map(([id, nome]) => ({ id, nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    return (
+      <VistaCertificados
+        certificadosIniciais={lista.itens}
+        filiais={filiais}
+        fuso={fuso}
+        podeEnviar={pode(perfil, 'core.certificado.gerir')}
+      />
+    );
   } catch (e) {
     return falhaDaTela(e);
   }

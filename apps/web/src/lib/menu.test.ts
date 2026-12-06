@@ -40,12 +40,13 @@ describe('montarMenu (RN-CORE-02, RD-11)', () => {
     const m = montarMenu([{ id: 'cadastros', menus: ['Equipe e carteira', 'Filiais'] }], MANIFESTOS, 'administrador', []);
     expect(m[0]?.itens.map((i) => i.rotulo)).toEqual(['Filiais']);
   });
-  it('a rota aninhada de uma página resolve para o rótulo do menu (/core/empresa/ambiente-fiscal -> Empresa); as sem tela ficam fora (v0.3.28)', () => {
+  it('a rota aninhada de uma página resolve para o rótulo do menu (/core/empresa/ambiente-fiscal e /core/empresa/certificado -> Empresa); as sem tela ficam fora (v0.3.28)', () => {
     const m = montarMenu(EU_FALSO.modulos, MANIFESTOS, 'administrador');
     expect(resolverPagina(m, '/core/empresa/ambiente-fiscal', 'administrador')?.rotulo).toBe('Empresa');
     expect(resolverPagina(m, '/core/empresa/ambiente-fiscal', 'administrador')?.pagina?.titulo).toBeDefined();
     expect(resolverPagina(m, '/core/empresa', 'administrador')?.rotulo).toBe('Empresa'); // T-0125: a Empresa tem tela
-    expect(resolverPagina(m, '/core/empresa/certificado', 'administrador')).toBeUndefined();
+    expect(resolverPagina(m, '/core/empresa/certificado', 'administrador')?.rotulo).toBe('Empresa'); // T-0082: Certificado A1 habilitado
+    expect(resolverPagina(m, '/core/empresa/exportacao', 'administrador')).toBeUndefined();
     expect(resolverPagina(m, '/core/inexistente', 'administrador')).toBeUndefined();
   });
   it('resolverPagina devolve undefined para o que não está no menu e o rótulo para módulo sem páginas', () => {
