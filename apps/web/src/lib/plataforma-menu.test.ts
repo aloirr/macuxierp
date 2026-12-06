@@ -11,7 +11,7 @@ describe('T-0152: Plataforma em /plataforma (desenho 1.2)', () => {
   });
 
   it('destinos da lista fechada: todos dentro de /plataforma, sem query e sem URL externa', () => {
-    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'bancoDados', 'email', 'empresas', 'integracao', 'notificacoes', 'perfis', 'programas', 'usuarios']);
+    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'bancoDados', 'email', 'empresas', 'ia', 'integracao', 'notificacoes', 'perfis', 'programas', 'usuarios']);
     for (const d of Object.values(DESTINOS_PLATAFORMA)) expect(d.rota).toMatch(/^\/plataforma(\/[a-z-]+)*$/);
   });
 
@@ -20,6 +20,7 @@ describe('T-0152: Plataforma em /plataforma (desenho 1.2)', () => {
     expect(rotaDoDestinoPlataforma('auditoria')).toBe('/plataforma/acesso/auditoria');
     expect(rotaDoDestinoPlataforma('bancoDados')).toBe('/plataforma/banco-dados');
     expect(rotaDoDestinoPlataforma('email')).toBe('/plataforma/email');
+    expect(rotaDoDestinoPlataforma('ia')).toBe('/plataforma/ia');
     expect(rotaDoDestinoPlataforma('programas')).toBe('/plataforma/programas');
     for (const ruim of ['https://evil.com', '//evil.com', '/plataforma/acesso', '__proto__', 'toString', '', null, undefined, 3, {}]) expect(rotaDoDestinoPlataforma(ruim), String(ruim)).toBe('/plataforma');
   });

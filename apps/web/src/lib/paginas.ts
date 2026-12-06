@@ -32,7 +32,7 @@ function registrar(modulo: ModuloId, p: PaginaBase, extra: { ocultaNoMenu?: bool
 export const ROTAS_SEM_TELA: ReadonlySet<string> = new Set([
   // cadastros: Estoque, Tabelas oficiais e Condições entraram na T-0123; a Equipe e carteira saiu na T-0151 (ADR 0025: vendedor é usuário). A rota segue declarada pelo módulo, oculta do menu, e o shell a redireciona em 308 para /parametros/carteira (`rotas-bko.ts`, T-0152).
   '/cadastros/equipe',
-  '/core/empresa/certificado', '/core/empresa/exportacao', // core: a Empresa (com o Ambiente fiscal) fica; certificado e exportação ainda sem tela
+  '/core/empresa/exportacao', // core: Empresa (T-0125) e Certificado A1 (T-0082) prontos; exportação LGPD ainda aguarda S3
 ]);
 const semTela = (p: PaginaBase) => ROTAS_SEM_TELA.has(p.rota);
 

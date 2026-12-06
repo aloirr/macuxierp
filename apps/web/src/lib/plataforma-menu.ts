@@ -11,6 +11,7 @@ export const DESTINOS_PLATAFORMA = {
   bancoDados: { rotulo: 'Banco de Dados', rota: `${BASE_PLATAFORMA}/banco-dados` },
   email: { rotulo: 'E-mail', rota: `${BASE_PLATAFORMA}/email` },
   empresas: { rotulo: 'Empresas', rota: BASE_PLATAFORMA },
+  ia: { rotulo: 'Assistente IA', rota: `${BASE_PLATAFORMA}/ia` },
   integracao: { rotulo: 'Integração', rota: `${BASE_PLATAFORMA}/integracoes` },
   notificacoes: { rotulo: 'Notificações', rota: `${BASE_PLATAFORMA}/notificacoes` },
   perfis: { rotulo: 'Perfis', rota: `${BASE_PLATAFORMA}/perfis` },

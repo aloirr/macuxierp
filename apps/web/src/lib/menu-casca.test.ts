@@ -77,6 +77,7 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
     ]);
     const rotulosPlataforma = (grupos[1]!.entradas ?? []).map((f) => f.rotulo);
     expect(rotulosPlataforma).toEqual([
+      'Assistente IA',
       'Auditoria',
       'Banco de Dados',
       'E-mail',

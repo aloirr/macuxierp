@@ -244,6 +244,21 @@ export async function escreverJson(
   return { ok: r.ok, status: r.status, corpo: await r.json().catch(() => null) };
 }
 
+/**
+ * POST multipart autenticado na API (ex.: `POST /v1/core/certificados`, T-0082).
+ * Não define `content-type` manualmente para que o `fetch` gere o boundary do FormData. Nunca registra o corpo em log.
+ */
+export async function escreverMultipart(caminho: string, form: FormData, acesso: string): Promise<RespostaEscrita> {
+  if (usaApiFalsa) throw new ApiIndisponivel('o envio precisa da API real: configure MACUXIERP_API_URL');
+  const r = await chamarAutenticado(caminho, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${acesso}` },
+    body: form,
+  });
+  if (r.status === 401) throw new NaoAutenticado();
+  return { ok: r.ok, status: r.status, corpo: await r.json().catch(() => null) };
+}
+
 /** GET de um CSV na API (exportação da lista), com o token. Devolve o corpo e o tipo, ou `null` se a API falhar. Modo falso: `null`. */
 export async function baixarCsv(caminho: string, acesso: string): Promise<{ corpo: ArrayBuffer; tipo: string } | null> {
   if (usaApiFalsa || !CAMINHO_CSV.test(caminho.split('?')[0] ?? '')) return null;

@@ -88,6 +88,14 @@ import {
   type DefinirMembrosCaixaMailEntrada,
   type AssinaturaPadraoMailEntrada,
   type SalvarConfigResendMailEntrada,
+  CAMINHOS_IA_PLATAFORMA,
+  ListarProvedoresIaResposta,
+  ProvedorIaResumo,
+  ProvedorIaSchema,
+  TestarProvedorIaResposta,
+  type DefinirAtivoProvedorIaEntrada,
+  type ProvedorIa,
+  type SalvarProvedorIaEntrada,
 } from '@macuxierp/platform-sdk';
 import { ListaPublicacoes, type NotificacaoPublicar } from '@macuxierp/core/contracts';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
@@ -628,4 +636,57 @@ export async function listarEntregasEmail(
   if (filtro.limite) qs.set('limite', String(filtro.limite));
   const sufixo = qs.toString() ? `?${qs.toString()}` : '';
   return validado(await chamar('GET', `${CAMINHOS_EMAIL_PLATAFORMA.entregas}${sufixo}`, { token }), ListarEntregasMailResposta);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Paridade ADR 0090 — Plataforma › Assistente IA (0140)
+// ---------------------------------------------------------------------------------------------------------------
+function provedorIaValido(provedor: ProvedorIa): ProvedorIa {
+  const r = ProvedorIaSchema.safeParse(provedor);
+  if (!r.success) throw new ErroPlataforma(400, 'VALIDACAO');
+  return r.data;
+}
+
+export async function listarProvedoresIa(token: string): Promise<ListarProvedoresIaResposta> {
+  return validado(await chamar('GET', CAMINHOS_IA_PLATAFORMA.provedores, { token }), ListarProvedoresIaResposta);
+}
+
+export async function salvarProvedorIa(
+  token: string,
+  provedor: ProvedorIa,
+  corpo: SalvarProvedorIaEntrada,
+): Promise<ProvedorIaResumo> {
+  const p = provedorIaValido(provedor);
+  return validado(
+    await chamar('PUT', CAMINHOS_IA_PLATAFORMA.provedor.replace(':provedor', p), { token, corpo }),
+    ProvedorIaResumo,
+  );
+}
+
+export async function definirAtivoProvedorIa(
+  token: string,
+  provedor: ProvedorIa,
+  corpo: DefinirAtivoProvedorIaEntrada,
+): Promise<ProvedorIaResumo> {
+  const p = provedorIaValido(provedor);
+  return validado(
+    await chamar('PATCH', CAMINHOS_IA_PLATAFORMA.ativo.replace(':provedor', p), { token, corpo }),
+    ProvedorIaResumo,
+  );
+}
+
+export async function testarProvedorIa(token: string, provedor: ProvedorIa): Promise<TestarProvedorIaResposta> {
+  const p = provedorIaValido(provedor);
+  return validado(
+    await chamar('POST', CAMINHOS_IA_PLATAFORMA.testar.replace(':provedor', p), { token }),
+    TestarProvedorIaResposta,
+  );
+}
+
+export async function revogarProvedorIa(token: string, provedor: ProvedorIa): Promise<ProvedorIaResumo> {
+  const p = provedorIaValido(provedor);
+  return validado(
+    await chamar('POST', CAMINHOS_IA_PLATAFORMA.revogar.replace(':provedor', p), { token }),
+    ProvedorIaResumo,
+  );
 }

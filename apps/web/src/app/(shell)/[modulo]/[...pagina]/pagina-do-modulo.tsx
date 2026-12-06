@@ -17,19 +17,19 @@ import { PAGINAS_INTEGRACAO_FDV } from '@macuxierp/integracao-fdv/web';
 import { ROTA_BANDEIRA } from '@/lib/telas/bandeira';
 import { paraInterna, paraPublica, tituloBko } from '@/lib/rotas-bko';
 import { AbasIntegracao } from './abas-integracao';
-import { ROTA_AMBIENTE_FISCAL, ROTA_EMPRESA, ROTA_PERFIS, ROTA_USUARIOS } from '@/lib/telas/core';
+import { ROTA_AMBIENTE_FISCAL, ROTA_CERTIFICADO, ROTA_EMPRESA, ROTA_PERFIS, ROTA_USUARIOS } from '@/lib/telas/core';
 import { JanelaDoUsuario } from '@/components/usuarios/janela-do-usuario';
 import { RodapeUnico } from '@/components/descritor/rodape-da-pagina';
 import { TEXTO_FONTE_CODIGOS_FISCAIS } from '@/lib/telas/cadastros-outros';
 import { ROTA_ITENS_PRECO, rotaDaTabela } from '@/lib/telas/cadastros-outros/itens-preco';
 import { ROTA_TABELA_PRECO } from '@macuxierp/cadastros/web';
 import { TelaItensPreco } from '@/components/cadastros-outros/itens-preco';
-import { TelaAmbienteFiscal, TelaBandeira, TelaEmpresa, TelaPerfis } from './telas-quadro';
+import { TelaAmbienteFiscal, TelaBandeira, TelaCertificados, TelaEmpresa, TelaPerfis } from './telas-quadro';
 import { QualRegraVale, TelaRegraDetalhe, TelaRegraNova } from './tela-fiscal';
 import { ROTA_REGRAS_FISCAIS, ROTA_REGRA, ROTA_REGRA_NOVA } from '@/lib/telas/fiscal';
 
 /** Páginas que têm componente próprio (não passam pelo renderizador genérico nem mostram "Disponível em breve"). */
-const QUADROS: ReadonlySet<string> = new Set([ROTA_PERFIS, ROTA_EMPRESA, ROTA_AMBIENTE_FISCAL, ROTA_BANDEIRA, ROTA_ITENS_PRECO, ROTA_REGRA_NOVA, ROTA_REGRA]);
+const QUADROS: ReadonlySet<string> = new Set([ROTA_PERFIS, ROTA_EMPRESA, ROTA_CERTIFICADO, ROTA_AMBIENTE_FISCAL, ROTA_BANDEIRA, ROTA_ITENS_PRECO, ROTA_REGRA_NOVA, ROTA_REGRA]);
 
 /** Título da aba do navegador: o mesmo da página (e do botão da seção), não o nome do item de menu. `rotaPublica` é a URL que o cliente vê. */
 export async function metadataDaPagina(rotaPublica: string): Promise<Metadata> {
@@ -101,6 +101,7 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {/* Telas com componente próprio (T-0088, T-0125, P2): perfis editáveis, empresa/ambiente fiscal (só leitura) e bandeira da NF-e simulada. */}
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}
+      {declarada?.rota === ROTA_CERTIFICADO && <TelaCertificados acesso={acesso} perfil={perfil} fuso={eu.empresa.fuso} />}
       {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}
       {/* Fiscal (T-0127): "qual regra vale" abaixo da lista; nova regra e regra aberta têm formulário próprio, com a barra única no rodapé. */}
