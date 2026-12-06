@@ -230,8 +230,8 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
 
 const mapaCliente: Mapa<Cliente, ClienteDados> = {
   tabela: 'cadastros.cliente',
-  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'porte', 'razao_social', 'nome_fantasia', 'email_nfe', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias'],
-  expressoes: [N('limite_credito_centavos')],
+  colunas: ['tipo_pessoa', 'documento', 'ie', 'ind_ie_dest', 'porte', 'razao_social', 'nome_fantasia', 'email_nfe', 'telefone', 'email', 'observacao', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'prazo_medio_dias'],
+  expressoes: [N('limite_credito_centavos'), N('latitude'), N('longitude'), N('credito_disponivel_cents'), N('credito_devolucao_cents')],
   busca: ['razao_social', 'nome_fantasia', 'documento'],
   filtros: { filial: true, vendedor: true },
   paraLinha: (d) => {
@@ -314,8 +314,8 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
 const colunasTabelaPreco = { colunas: ['nome', 'padrao'], expressoes: [DATA('vigencia_inicio'), DATA('vigencia_fim')] };
 const mapaProduto: Mapa<Produto, ProdutoDados> = {
   tabela: 'cadastros.produto',
-  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'caixa_master_unidade', 'caixa_master_ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao'],
-  expressoes: [N('fator_tributavel'), N('custo_centavos'), N('caixa_master_quantidade')],
+  colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'caixa_master_unidade', 'caixa_master_ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao', 'etiquetas'],
+  expressoes: [N('fator_tributavel'), N('custo_centavos'), N('caixa_master_quantidade'), N('desconto_maximo_pct')],
   busca: ['codigo', 'descricao', 'ean', 'marca'],
   padroesCriacao: { producao_propria: false },
   // referências e "oferece junto" ficam nas tabelas filhas (0096), não na linha do produto

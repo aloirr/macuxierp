@@ -113,9 +113,9 @@ describe('pré-cadastro do FDV (RN-CAD-01/02/03)', () => {
     expect(r.ok && r.dados.enderecos[0]).toMatchObject({ numero: 'S/N', complemento: 'Sala 2' });
   });
 
-  it('razão social acima de 60 recusa com tamanho_maximo', () => {
-    expect(codigos(validarPreCadastroFdv(pre({ razao_social: 'A'.repeat(61) }), ctx()))).toEqual(['razao_social:tamanho_maximo']);
-    expect(validarPreCadastroFdv(pre({ razao_social: 'A'.repeat(60) }), ctx()).ok).toBe(true);
+  it('razão social acima de 160 recusa com tamanho_maximo (T-0218)', () => {
+    expect(codigos(validarPreCadastroFdv(pre({ razao_social: 'A'.repeat(161) }), ctx()))).toEqual(['razao_social:tamanho_maximo']);
+    expect(validarPreCadastroFdv(pre({ razao_social: 'A'.repeat(160) }), ctx()).ok).toBe(true);
   });
 
   it('filial: sem filial resolvida (informada inexistente ou sem padrão) recusa com filial_nao_encontrada', () => {
@@ -123,7 +123,7 @@ describe('pré-cadastro do FDV (RN-CAD-01/02/03)', () => {
   });
 
   it('todas as recusas saem juntas, na ordem dos campos, e nenhuma mensagem leva o valor recusado', () => {
-    const r = validarPreCadastroFdv(pre({ documento: '123', inscricao_estadual: '999', cidade: 'Zzz', cep: 'x', logradouro: null, razao_social: 'B'.repeat(70) }), ctx({ filialId: null }));
+    const r = validarPreCadastroFdv(pre({ documento: '123', inscricao_estadual: '999', cidade: 'Zzz', cep: 'x', logradouro: null, razao_social: 'B'.repeat(170) }), ctx({ filialId: null }));
     expect(codigos(r)).toEqual([
       'documento:documento_invalido', 'cidade:municipio_nao_encontrado', 'inscricao_estadual:ie_invalida', 'cep:cep_invalido',
       'logradouro:campo_obrigatorio', 'razao_social:tamanho_maximo', 'filial_external_id:filial_nao_encontrada',

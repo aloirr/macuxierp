@@ -322,6 +322,8 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         cest: (l.cest as string | null) ?? null,
         catalogo_no_id: (l.catalogo_no_id as string | null) ?? null,
         catalogo_no_external_id: (l.catalogo_no_external_id as string | null) ?? null,
+        desconto_maximo_pct: l.desconto_maximo_pct === null || l.desconto_maximo_pct === undefined ? null : Number(l.desconto_maximo_pct),
+        etiquetas: Array.isArray(l.etiquetas) ? (l.etiquetas as string[]) : [],
         aplicacao: (l.aplicacao as string | null) ?? null,
         referencias: refs.filter((x) => x.produto_id === id).map(({ produto_id: _p, ...r }) => r),
         oferece_junto: oferece.filter((x) => x.produto_id === id).map((x) => x.item_external_id),
@@ -367,7 +369,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
       const enderecoEntrega = rowEntrega ? formatarEnderecoEmbutido(rowEntrega, municipios) : null;
       const contatos = contatosRows
         .filter((c) => c.cliente_id === id)
-        .map(({ cliente_id: _c, ...resto }) => resto);
+        .map(({ cliente_id: _c, ...resto }) => ({ ...resto, cargo: (resto.papel as string | null) ?? null }));
       return {
         id,
         external_id: (l.external_id as string | null) ?? null,
@@ -380,11 +382,20 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         ind_ie_dest: l.ind_ie_dest as string,
         porte: (l.porte as string | null) ?? null,
         email_nfe: (l.email_nfe as string | null) ?? null,
+        telefone: (l.telefone as string | null) ?? null,
+        email: (l.email as string | null) ?? null,
+        latitude: l.latitude === null || l.latitude === undefined ? null : Number(l.latitude),
+        longitude: l.longitude === null || l.longitude === undefined ? null : Number(l.longitude),
+        observacao: (l.observacao as string | null) ?? null,
+        tabela_preco_id: (l.tabela_preco_id as string | null) ?? null,
+        tabela_preco_external_id: (l.tabela_preco_external_id as string | null) ?? null,
         filial_id: l.filial_id as string,
         filial_external_id: (l.filial_external_id as string | null) ?? null,
         vendedor_id: (l.vendedor_id as string | null) ?? null,
         vendedor_external_id: (l.vendedor_external_id as string | null) ?? null,
         limite_credito_cents: Number(l.limite_credito_centavos ?? 0),
+        credito_disponivel_cents: l.credito_disponivel_cents === null || l.credito_disponivel_cents === undefined ? null : Number(l.credito_disponivel_cents),
+        credito_devolucao_cents: l.credito_devolucao_cents === null || l.credito_devolucao_cents === undefined ? null : Number(l.credito_devolucao_cents),
         prazo_medio_max_dias: l.prazo_medio_dias === null || l.prazo_medio_dias === undefined ? null : Number(l.prazo_medio_dias),
         endereco_principal: enderecoPrincipal,
         endereco_cobranca: enderecoCobranca,
@@ -483,7 +494,8 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.codigo, t.descricao, t.unidade_comercial, t.ean,
                   t.caixa_master_unidade, t.caixa_master_quantidade::float8 AS caixa_master_quantidade, t.caixa_master_ean,
-                  t.marca, t.marca_codigo, t.ncm, t.cest, t.catalogo_no_id, cn.external_id AS catalogo_no_external_id, t.aplicacao,
+                  t.marca, t.marca_codigo, t.ncm, t.cest, t.catalogo_no_id, cn.external_id AS catalogo_no_external_id,
+                  t.desconto_maximo_pct::float8 AS desconto_maximo_pct, t.etiquetas, t.aplicacao,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.produto t
              LEFT JOIN cadastros.catalogo_no cn ON cn.id = t.catalogo_no_id
@@ -547,13 +559,19 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const onde = montarWhere('t', { extras });
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.tipo_pessoa, t.razao_social, t.nome_fantasia, t.documento, t.ie, t.ind_ie_dest,
-                  t.porte, t.email_nfe, t.filial_id, f.external_id AS filial_external_id,
+                  t.porte, t.email_nfe, t.telefone, t.email, t.latitude::float8 AS latitude, t.longitude::float8 AS longitude,
+                  t.observacao, t.tabela_preco_id, tp.external_id AS tabela_preco_external_id,
+                  t.filial_id, f.external_id AS filial_external_id,
                   t.vendedor_id, v.external_id AS vendedor_external_id,
-                  t.limite_credito_centavos::float8 AS limite_credito_centavos, t.prazo_medio_dias,
+                  t.limite_credito_centavos::float8 AS limite_credito_centavos,
+                  t.credito_disponivel_cents::float8 AS credito_disponivel_cents,
+                  t.credito_devolucao_cents::float8 AS credito_devolucao_cents,
+                  t.prazo_medio_dias,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.cliente t
              LEFT JOIN cadastros.filial f ON f.id = t.filial_id
              LEFT JOIN cadastros.vendedor v ON v.id = t.vendedor_id
+             LEFT JOIN cadastros.tabela_preco tp ON tp.id = t.tabela_preco_id
              ${onde} ${sufixo('t')}`,
           p,
         );
