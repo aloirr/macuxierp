@@ -6,7 +6,7 @@ import type { DestinoAuditoria, RegistroAuditoria } from './auditoria';
 import type { Banco, Relogio, Transacao } from './banco';
 import type { EnvelopeEvento, Outbox } from './eventos';
 import type { ChaveIdempotencia, ConclusaoIdempotencia, RegistroIdempotencia, RepositorioIdempotencia, ReservaIdempotencia } from './idempotencia';
-import { executarPlataformaPorEtapa, type DadosAuditoriaPlataforma, type RotaPlataforma, type SessaoPlataforma } from './plataforma-rotas';
+import { executarPlataformaPorEtapa, executarPlataformaSemTransacao, type DadosAuditoriaPlataforma, type RotaPlataforma, type SessaoPlataforma } from './plataforma-rotas';
 import type { EntradaChamada, RespostaRota } from './rotas';
 import type { FilaDeTrabalhos, PedidoTrabalho } from './trabalhos';
 
@@ -136,6 +136,13 @@ export async function executarRotaPlataformaDeTeste<TC = unknown, TQ = unknown>(
   t: TransacoesRotaPlataformaDeTeste,
 ): Promise<RespostaRota> {
   const base = { sessao: t.sessao, request_id: t.request_id ?? crypto.randomUUID(), agora: t.agora ?? new Date() };
+  if (rota.transacoes === 'sem_transacao') {
+    return executarPlataformaSemTransacao({
+      ...base,
+      banco: { comPlataforma: (_sessao, fn) => t.comPlataforma(fn) },
+      executar: (c) => rota.executar(c, entrada),
+    });
+  }
   if (rota.transacoes !== 'por_etapa') {
     return t.comPlataforma((tx) => rota.executar({ ...base, tx, auditar: t.auditar ?? (async () => {}) }, entrada));
   }

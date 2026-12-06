@@ -234,3 +234,22 @@ describe('confirmarSenha (ADR 0024 §3, T-0143, RN-CORE-42): só POST de transa�
     for (const r of recusadas) expect(() => definirPluginPlataforma([definirRotaPlataforma(r as never)]), JSON.stringify(r)).toThrow(PluginInvalido);
   });
 });
+
+describe('sem_transacao: rota de plataforma sem transação envolvente', () => {
+  it('aceita rota fora de /empresas/:id/ e recusa Idempotency-Key, tempoMaximoMs ou confirmarSenha', () => {
+    const semTx = (extra: Record<string, unknown> = {}) =>
+      definirRotaPlataforma({
+        metodo: 'POST',
+        caminho: '/banco/testar',
+        acao: 'plataforma.banco.testar',
+        transacoes: 'sem_transacao',
+        executar: async () => ({}),
+        ...extra,
+      } as never);
+
+    expect(definirPluginPlataforma([semTx()]).rotas).toHaveLength(1);
+    expect(() => definirPluginPlataforma([semTx({ idempotencia: 'opcional' })])).toThrow(PluginInvalido);
+    expect(() => definirPluginPlataforma([semTx({ tempoMaximoMs: 30_000 })])).toThrow(PluginInvalido);
+    expect(() => definirPluginPlataforma([semTx({ confirmarSenha: true })])).toThrow(PluginInvalido);
+  });
+});

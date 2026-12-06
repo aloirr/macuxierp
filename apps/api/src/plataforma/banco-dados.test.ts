@@ -202,16 +202,26 @@ function criarBancoDuble(o: {
     return [];
   };
 
+  let transacoesAbertas = 0;
   const tx: Transacao = { consultar };
+  const rastrear = async <R>(fn: (t: Transacao) => Promise<R>): Promise<R> => {
+    transacoesAbertas += 1;
+    try {
+      return await fn(tx);
+    } finally {
+      transacoesAbertas -= 1;
+    }
+  };
   const banco: BancoPlataformaComLogin = {
-    antesDaSessao: (fn) => fn(tx),
-    comPlataforma: (_s, fn) => fn(tx),
+    antesDaSessao: (fn) => rastrear(fn),
+    comPlataforma: (_s, fn) => rastrear(fn),
   };
 
   return {
     banco,
     auditorias,
     recusasSenha,
+    transacoesAbertasAgora: () => transacoesAbertas,
     setTotpAtivo: (v: boolean) => {
       totpAtivo = v;
     },
@@ -658,6 +668,179 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
       expect(rRollback.body).not.toContain(SENHA_DESTINO);
       expect(rRollback.body).not.toContain(SENHA_MASTER);
       expect(duble.auditorias.some((a) => a.acao === 'plataforma.banco.rollback')).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('blindagem do pool: nenhuma transação SQL fica aberta durante chamadas ao dbctl (testar, preparar, copiar, ativar, reverter, status, operacao)', async () => {
+    const duble = criarBancoDuble({ hashMaster });
+    const operacaoId = '550e8400-e29b-41d4-a716-446655440777';
+    const observados: Array<{ verbo: string; transacoesAbertas: number }> = [];
+    const progressoFalso = {
+      operacao_id: operacaoId,
+      tipo: 'copiar' as const,
+      status: 'concluida' as const,
+      etapa_atual: 4,
+      total_etapas: 4 as const,
+      etapas: [
+        { numero: 1, titulo: 'Validar', status: 'concluida' as const },
+        { numero: 2, titulo: 'Copiar', status: 'concluida' as const },
+        { numero: 3, titulo: 'Conferir', status: 'concluida' as const },
+        { numero: 4, titulo: 'Concluir', status: 'concluida' as const },
+      ],
+      conferencia: [],
+      pronto_para_ativar: true,
+      atualizado_em_utc: AGORA.toISOString(),
+    };
+    const dbctlEspiao: ClienteDbctl = {
+      async enviar(payload) {
+        const verbo = String(payload.verbo ?? '');
+        observados.push({ verbo, transacoesAbertas: duble.transacoesAbertasAgora() });
+        switch (verbo) {
+          case 'status':
+            return { ok: true, origem: 'superadmin', host: '10.42.0.18', porta: 5432, volume_gib: 40, tls_modo: 'require', reversao_disponivel: true };
+          case 'testar':
+            return {
+              ok: true,
+              operacao_id: operacaoId,
+              expira_em_utc: new Date(AGORA.getTime() + 900_000).toISOString(),
+              diagnostico: {
+                versao_pg: '16.4',
+                tls: true,
+                tls_verificado: true,
+                latencia_ms: 4,
+                createdb: true,
+                createrole: true,
+                rota_dev: 'eth0',
+                banco_existe: true,
+                destino_tem_dados: false,
+                tabelas_existentes: 0,
+                espaco_livre_bytes: 40 * 1024 ** 3,
+                tamanho_origem_bytes: MONITORAMENTO_SQL.tamanho_bytes,
+                espaco_suficiente: true,
+              },
+            };
+          case 'preparar':
+            return {
+              ok: true,
+              operacao_id: operacaoId,
+              preparo_ok: true,
+              pronto_para_ativar: true,
+              resumo: {
+                banco_criado: true,
+                ultima_migracao: '0130_plataforma_banco_dados.sql',
+                papeis_ok: true,
+                modo_preparo: 'superadmin',
+                duracao_ms: 1500,
+              },
+            };
+          case 'copiar':
+            return { ok: true, progresso: progressoFalso };
+          case 'operacao':
+            return { ok: true, progresso: progressoFalso };
+          case 'ativar':
+            return {
+              ok: true,
+              ativado_em_utc: AGORA.toISOString(),
+              rollback_executado: false,
+              versao_saude: 'v0.3.60',
+              host: DESTINO.host,
+              porta: DESTINO.porta,
+              banco: DESTINO.banco,
+              tls_modo: 'require',
+              reversao_disponivel: true,
+            };
+          case 'reverter':
+            return {
+              ok: true,
+              revertido_em_utc: AGORA.toISOString(),
+              versao_saude: 'v0.3.60',
+              host: '10.42.0.18',
+              porta: 5432,
+              banco: 'macuxierp',
+              tls_modo: 'require',
+            };
+          default:
+            return { ok: true };
+        }
+      },
+    };
+
+    let agoraAtual = AGORA;
+    const app = await montarAppTeste({
+      banco: duble.banco,
+      dbctl: dbctlEspiao,
+      relogio: () => agoraAtual,
+    });
+    try {
+      const rStatus = await app.inject({ method: 'GET', url: `${PREFIXO_PLATAFORMA}/banco/status`, cookies: { [COOKIE_CONFIG]: TOK_MASTER } });
+      expect(rStatus.statusCode).toBe(200);
+
+      const rTestar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/testar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { destino: DESTINO },
+      });
+      expect(rTestar.statusCode).toBe(200);
+
+      const rPreparar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/preparar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { operacao_id: operacaoId, destino: DESTINO, modo_preparo: 'superadmin' },
+      });
+      expect(rPreparar.statusCode).toBe(200);
+
+      const tCopiar = codigoTotpValido();
+      agoraAtual = tCopiar.agora;
+      const rCopiar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/copiar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { operacao_id: operacaoId, destino: DESTINO, confirmar_sobrescrita: true, senha_master: SENHA_MASTER, codigo_totp: tCopiar.codigo },
+      });
+      expect(rCopiar.statusCode).toBe(202);
+
+      const rOp = await app.inject({ method: 'GET', url: `${PREFIXO_PLATAFORMA}/banco/operacoes/${operacaoId}`, cookies: { [COOKIE_CONFIG]: TOK_MASTER } });
+      expect(rOp.statusCode).toBe(200);
+
+      const tAtivar = codigoTotpValido();
+      agoraAtual = tAtivar.agora;
+      const rAtivar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/ativar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { operacao_id: operacaoId, destino: DESTINO, senha_master: SENHA_MASTER, codigo_totp: tAtivar.codigo },
+      });
+      expect(rAtivar.statusCode).toBe(200);
+
+      const tReverter = codigoTotpValido();
+      agoraAtual = tReverter.agora;
+      const rReverter = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/reverter`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { senha_master: SENHA_MASTER, codigo_totp: tReverter.codigo },
+      });
+      expect(rReverter.statusCode).toBe(200);
+
+      expect(observados).toEqual([
+        { verbo: 'status', transacoesAbertas: 0 },
+        { verbo: 'testar', transacoesAbertas: 0 },
+        { verbo: 'preparar', transacoesAbertas: 0 },
+        { verbo: 'copiar', transacoesAbertas: 0 },
+        { verbo: 'operacao', transacoesAbertas: 0 },
+        { verbo: 'ativar', transacoesAbertas: 0 },
+        { verbo: 'reverter', transacoesAbertas: 0 },
+      ]);
+      expect(duble.transacoesAbertasAgora()).toBe(0);
     } finally {
       await app.close();
     }

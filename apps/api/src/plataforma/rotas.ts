@@ -56,6 +56,7 @@ import {
   vePerfilDaEquipe,
   executarPlataforma,
   executarPlataformaPorEtapa,
+  executarPlataformaSemTransacao,
   CAMINHOS_ESQUECI_SENHA,
   PedirSenhaTemporariaPlataformaEntrada,
   hashDoPedido,
@@ -428,7 +429,10 @@ export function montarPlataforma(
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
       // ADR 0024 §3: a senha é conferida só na transação única; a rota por etapa a pularia (o plugin montado sem o
       // `definirPluginPlataforma` não passa pela validação do SDK, então a API recusa de novo aqui)
-      if ((rota.confirmarSenha || rota.confirmarSenhaAoTrocarEmail) && rota.transacoes === 'por_etapa') throw new Error(`plataforma: rota por etapa ${id} com confirmação de senha`);
+      if ((rota.confirmarSenha || rota.confirmarSenhaAoTrocarEmail) && (rota.transacoes === 'por_etapa' || rota.transacoes === 'sem_transacao')) {
+        const rotulo = rota.transacoes === 'por_etapa' ? 'por etapa' : 'sem transação';
+        throw new Error(`plataforma: rota ${rotulo} ${id} com confirmação de senha`);
+      }
       if (rota.transacoes === 'por_etapa' && !d.bancoTenant) throw new Error(`plataforma: rota por etapa ${id} sem o bancoTenant na API`);
       vistas.add(id);
       app.route({ method: rota.metodo, url: `${PREFIXO_PLATAFORMA}${rota.caminho}`, handler: (req, reply) => traduzido(() => executarRotaPlataforma(req, reply, rota, c)) });
@@ -490,6 +494,7 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
     lido = rota.multipart ? await lerMultipart(req, rota.multipart) : { corpo: req.body, todosArquivos: {} };
   }
   if (rota.transacoes === 'por_etapa') return executarPorEtapa(req, reply, rota, c, { sessao, lido, agora, inicio });
+  if (rota.transacoes === 'sem_transacao') return executarSemTransacao(req, reply, rota, c, { sessao, lido, agora });
   const contas = sessao ? new ContasDoPedido(c.contas, sessao.superadmin_id) : null;
   const resultado = await executarPlataforma({
     sessao,
@@ -566,6 +571,30 @@ async function executarPorEtapa(
     ...(limite === undefined
       ? {}
       : { prazoTenant: (tx: Transacao) => transacaoComPrazo(tx, { restanteMs: limite - (c.cronometro() - p.inicio), limiteRotaMs: limite }, c.cronometro) }),
+    executar: (ctx) => rota.executar(ctx, e),
+  });
+  return responder(reply, resposta, false);
+}
+
+/**
+ * Rota sem transação envolvente (ex.: `/v1/plataforma/banco/*`): evita segurar conexão do pool `macuxierp_config` /
+ * `macuxierp_app` aberta durante chamadas longas ao `dbctl`. A própria rota abre transações curtas via `c.comPlataforma`.
+ */
+async function executarSemTransacao(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  rota: RotaPlataforma,
+  c: Contexto,
+  p: { sessao: { superadmin_id: string; sessao_id: string } | null; lido: Lido; agora: Date },
+) {
+  if (!p.sessao) throw erros.naoAutenticado();
+  const e = entradaDaChamada(req, rota, p.lido);
+  const resposta = await executarPlataformaSemTransacao({
+    sessao: p.sessao,
+    banco: comRetentativaEmDeadlock(c.banco, req.log),
+    request_id: req.id,
+    agora: p.agora,
+    log: req.log,
     executar: (ctx) => rota.executar(ctx, e),
   });
   return responder(reply, resposta, false);
