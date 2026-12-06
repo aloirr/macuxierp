@@ -17,3 +17,4 @@ export * from './numeracao';
 export * from './resumo';
 export * from './rest';
 export * from './simulacao-impostos';
+export * from './mercos';
