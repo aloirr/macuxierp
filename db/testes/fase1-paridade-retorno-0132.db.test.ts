@@ -109,7 +109,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Fase 1 paridade cadastros e
              UPDATE cadastros.produto
                 SET descricao = '${desc200}',
                     marca = '${marca80}',
-                    desconto_maximo_pct = 12.50,
+                    desconto_maximo_pct = 1250,
                     etiquetas = ARRAY['linha-leve', 'promocao']::text[]
               WHERE id = '${A.produto}'
               RETURNING 1
@@ -135,7 +135,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Fase 1 paridade cadastros e
     );
     recusaDetalhada(
       banco.conexao,
-      `UPDATE cadastros.produto SET desconto_maximo_pct = 100.01 WHERE id = '${A.produto}';`,
+      `UPDATE cadastros.produto SET desconto_maximo_pct = 10001 WHERE id = '${A.produto}';`,
       '23514',
       /produto_desconto_maximo_pct_0132_ck/,
       COMO('macuxierp_app', A),

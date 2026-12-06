@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS cadastros.bairro (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  external_id text CHECK (length(external_id) <= 64),
+  external_id text CHECK (length(external_id) <= 200),
   UNIQUE (tenant_id, codigo, vigencia_inicio)
 );
 SELECT controle.preparar_tabela('cadastros.bairro', true);
@@ -142,7 +142,7 @@ COMMENT ON COLUMN cadastros.cliente_endereco.codigo_municipio IS
 -- 3. Caixa Master diretamente em cadastros.produto (com migração idempotente de cadastros.produto_unidade)
 -- ===============================================================================================================
 ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS caixa_master_unidade text;
-ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS caixa_master_quantidade numeric(12,4);
+ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS caixa_master_quantidade bigint;
 ALTER TABLE cadastros.produto ADD COLUMN IF NOT EXISTS caixa_master_ean text;
 
 DO $$
@@ -192,13 +192,13 @@ BEGIN
 END $$;
 
 -- Migração idempotente de registros ativos existentes em cadastros.produto_unidade para cadastros.produto
--- (fator em produto_unidade usa escala × 10^4; divide por 10000.0 para numeric(12,4)).
+-- (escala × 10^4, mesmo padrão de produto.fator_tributavel e produto_unidade.fator).
 WITH unidade_escolhida AS (
   SELECT DISTINCT ON (pu.tenant_id, pu.produto_id)
          pu.tenant_id,
          pu.produto_id,
          upper(btrim(pu.unidade)) AS unidade,
-         round((pu.fator::numeric / 10000.0), 4) AS quantidade,
+         pu.fator AS quantidade,
          pu.ean
     FROM cadastros.produto_unidade pu
     JOIN cadastros.produto p
@@ -221,7 +221,7 @@ UPDATE cadastros.produto p
 COMMENT ON COLUMN cadastros.produto.caixa_master_unidade IS
   'Sigla/nome da embalagem Caixa Master (ex.: CX, CAIXA, FD, FARDO; 1..10 caracteres, 0129).';
 COMMENT ON COLUMN cadastros.produto.caixa_master_quantidade IS
-  'Quantidade de unidades base contidas em 1 Caixa Master (> 0, até 4 casas decimais, 0129).';
+  'Quantidade de unidades base contidas em 1 Caixa Master em escala 4 (× 10^4, > 0, ex.: 120000 = 12 unidades; 0129).';
 COMMENT ON COLUMN cadastros.produto.caixa_master_ean IS
   'Código de barras EAN/GTIN opcional da Caixa Master (8, 12..14 dígitos ou SEM GTIN, 0129).';
 
@@ -230,7 +230,8 @@ COMMENT ON COLUMN cadastros.produto.caixa_master_ean IS
 -- ===============================================================================================================
 ALTER TABLE cadastros.tabela_preco_item ADD COLUMN IF NOT EXISTS unidade text;
 
--- Backfill idempotente com a unidade_comercial do produto
+-- Backfill idempotente com a unidade_comercial do produto (sem tocar updated_at, mesmo padrão da 0041)
+ALTER TABLE cadastros.tabela_preco_item DISABLE TRIGGER tocar_updated_at;
 UPDATE cadastros.tabela_preco_item i
    SET unidade = upper(coalesce(nullif(btrim(p.unidade_comercial), ''), 'UN'))
   FROM cadastros.produto p
@@ -241,6 +242,7 @@ UPDATE cadastros.tabela_preco_item i
 UPDATE cadastros.tabela_preco_item
    SET unidade = 'UN'
  WHERE unidade IS NULL OR btrim(unidade) = '';
+ALTER TABLE cadastros.tabela_preco_item ENABLE TRIGGER tocar_updated_at;
 
 CREATE OR REPLACE FUNCTION cadastros.tabela_preco_item_preencher_unidade() RETURNS trigger
   LANGUAGE plpgsql

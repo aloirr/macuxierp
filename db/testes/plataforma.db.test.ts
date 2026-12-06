@@ -135,8 +135,8 @@ END $$;`,
        FROM information_schema.columns WHERE table_schema = ANY ('{${SCHEMAS.join(',')}}')
          AND (data_type IN ('real', 'double precision', 'numeric', 'money')
            OR (column_name LIKE '%centavos' AND data_type <> 'bigint'))
-         -- T-0096: coordenada não é dinheiro nem quantidade; numeric(9,6) é exato (decisão do gerente, 24/11 23h33)
-         AND NOT (table_schema = 'cadastros' AND table_name = 'cliente_endereco' AND column_name IN ('latitude', 'longitude')
+         -- T-0096 / T-0218 (0132): coordenada não é dinheiro nem quantidade; numeric(9,6) é exato (decisão do gerente, 24/11 23h33)
+         AND NOT (table_schema = 'cadastros' AND table_name IN ('cliente_endereco', 'cliente') AND column_name IN ('latitude', 'longitude')
                   AND data_type = 'numeric')`,
     );
     expect(colunas).toEqual([]);

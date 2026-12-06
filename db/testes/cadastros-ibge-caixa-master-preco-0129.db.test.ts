@@ -138,7 +138,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Frente B IBGE, Caixa Master
          caixa_master_unidade, caixa_master_quantidade, caixa_master_ean
        ) VALUES (
          '${prodId}', '${B.id}', 'FIL-001', 'Filtro de Óleo', '84212300', 'UN', 'UN', 'GERAL',
-         'CX', 12, '17891234567890'
+         'CX', 120000, '17891234567890'
        );`,
     );
 
@@ -234,7 +234,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Frente B IBGE, Caixa Master
         bUp.conexao,
         `SELECT caixa_master_unidade, caixa_master_quantidade::text, caixa_master_ean FROM cadastros.produto WHERE id = '${prodId}'`,
       );
-      expect(prod).toEqual({ caixa_master_unidade: 'CX', caixa_master_quantidade: '24.0000', caixa_master_ean: '7890000000019' });
+      expect(prod).toEqual({ caixa_master_unidade: 'CX', caixa_master_quantidade: '240000', caixa_master_ean: '7890000000019' });
 
       const [preco] = consultar<{ unidade: string }>(
         bUp.conexao,
