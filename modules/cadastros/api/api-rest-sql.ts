@@ -493,9 +493,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const onde = montarWhere('t');
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.codigo, t.descricao, t.unidade_comercial, t.ean,
-                  t.caixa_master_unidade, t.caixa_master_quantidade::float8 AS caixa_master_quantidade, t.caixa_master_ean,
+                  t.caixa_master_unidade, (t.caixa_master_quantidade::float8 / 10000.0) AS caixa_master_quantidade, t.caixa_master_ean,
                   t.marca, t.marca_codigo, t.ncm, t.cest, t.catalogo_no_id, cn.external_id AS catalogo_no_external_id,
-                  t.desconto_maximo_pct::float8 AS desconto_maximo_pct, t.etiquetas, t.aplicacao,
+                  (t.desconto_maximo_pct::float8 / 100.0) AS desconto_maximo_pct, t.etiquetas, t.aplicacao,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.produto t
              LEFT JOIN cadastros.catalogo_no cn ON cn.id = t.catalogo_no_id

@@ -315,13 +315,20 @@ const colunasTabelaPreco = { colunas: ['nome', 'padrao'], expressoes: [DATA('vig
 const mapaProduto: Mapa<Produto, ProdutoDados> = {
   tabela: 'cadastros.produto',
   colunas: ['codigo', 'descricao', 'ncm', 'cest', 'unidade_comercial', 'unidade_tributavel', 'ean', 'caixa_master_unidade', 'caixa_master_ean', 'marca', 'origem', 'grupo_tributacao', 'producao_propria', 'catalogo_no_id', 'marca_codigo', 'aplicacao', 'etiquetas'],
-  expressoes: [N('fator_tributavel'), N('custo_centavos'), N('caixa_master_quantidade'), N('desconto_maximo_pct')],
+  expressoes: [
+    N('fator_tributavel'),
+    N('custo_centavos'),
+    '(caixa_master_quantidade::float8 / 10000.0) AS caixa_master_quantidade',
+    '(desconto_maximo_pct::float8 / 100.0) AS desconto_maximo_pct',
+  ],
   busca: ['codigo', 'descricao', 'ean', 'marca'],
   padroesCriacao: { producao_propria: false },
   // referências e "oferece junto" ficam nas tabelas filhas (0096), não na linha do produto
   paraLinha: ({ referencias: _r, oferece_junto: _o, ...d }) => ({
     ...d,
     ...(typeof d.caixa_master_unidade === 'string' ? { caixa_master_unidade: d.caixa_master_unidade.trim().toUpperCase() } : {}),
+    ...(typeof d.caixa_master_quantidade === 'number' ? { caixa_master_quantidade: Math.round(d.caixa_master_quantidade * 10_000) } : {}),
+    ...(typeof d.desconto_maximo_pct === 'number' ? { desconto_maximo_pct: Math.round(d.desconto_maximo_pct * 100) } : {}),
   }),
   deLinha: (l) => l as unknown as Produto,
 };
