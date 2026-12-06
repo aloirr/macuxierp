@@ -272,6 +272,10 @@ export const CamposRegra = z.object({
   p_dif_cbs_bp: z.number().int().min(0).max(10_000).nullable().default(null),
   ad_rem_ibs_escala4: ValorUnidade4.nullable().default(null),
   ad_rem_cbs_escala4: ValorUnidade4.nullable().default(null),
+  /** T-0128 (RN-FIS-06, 0138): alíquota interna UF destino (bps 0..10000), FCP destino (bps 0..200) e opção base dupla. */
+  aliquota_uf_dest_bps: z.number().int().min(0).max(10_000).nullable().default(null),
+  aliquota_fcp_dest_bps: z.number().int().min(0).max(200).nullable().default(null),
+  difal_base_dupla: z.boolean().default(false),
   /** Tema 69 do STF: exclui o vICMS do item da BC de PIS/COFINS. Padrão false (BC cheia). */
   excluir_icms_bc: z.boolean().default(false),
   fonte: FonteRegra.nullable(),
@@ -446,6 +450,21 @@ export type TotalImpostoCalculado = z.infer<typeof TotalImpostoCalculado>;
 export const RegraAplicada = z.object({ st: z.boolean(), ipi: z.boolean() });
 export type RegraAplicada = z.infer<typeof RegraAplicada>;
 
+/** T-0128 (RN-FIS-06, EC 87/2015 / LC 190/2022): grupo ICMSUFDest calculado por item (centavos e bps/escala 4). */
+export const DifalItem = z.object({
+  v_bc_uf_dest: CentavosNaoNeg,
+  v_bc_fcp_uf_dest: CentavosNaoNeg.optional(),
+  p_fcp_uf_dest: Percentual.optional(),
+  p_icms_uf_dest: Percentual,
+  p_icms_inter: Percentual,
+  p_icms_inter_part: Percentual,
+  v_fcp_uf_dest: CentavosNaoNeg,
+  v_icms_uf_dest: CentavosNaoNeg,
+  v_icms_uf_remet: CentavosNaoNeg,
+  base_dupla: z.boolean().optional(),
+});
+export type DifalItem = z.infer<typeof DifalItem>;
+
 export const ItemResultado = z.object({
   item_id: z.string(),
   /** RN-FIS-05 (aditivo no @1): indicador de regra aplicada por imposto. Ausente = emissor antigo, sem informação. */
@@ -454,6 +473,8 @@ export const ItemResultado = z.object({
   calc_st: ImpostoCalculado.optional(),
   calc_ipi: ImpostoCalculado.optional(),
   icms: IcmsItem,
+  /** T-0128 (RN-FIS-06, aditivo no @1): DIFAL para consumidor final não contribuinte em operação interestadual. */
+  difal: DifalItem.optional(),
   /** Reservados: IPI/PIS/COFINS (lote 2) e IBS/CBS/IS (lote 3). */
   ipi: IpiItem.optional(),
   pis: PisCofinsItem.optional(),
@@ -500,6 +521,10 @@ export const TotaisCalculo = z.object({
   /** Lotes 2 e 3: opcionais para não quebrar o @1. */
   v_pis: CentavosNaoNeg.optional(),
   v_cofins: CentavosNaoNeg.optional(),
+  /** T-0128 (RN-FIS-06, aditivo no @1): totais de DIFAL (ICMSTot.vFCPUFDest, vICMSUFDest, vICMSUFRemet), omitidos quando não aplicável. */
+  totalFcpUfDestCents: CentavosNaoNeg.optional(),
+  totalIcmsUfDestCents: CentavosNaoNeg.optional(),
+  totalIcmsUfRemetCents: CentavosNaoNeg.optional(),
   /** IBSCBSTot (NT 2025.002-RTC): base, IBS UF, IBS Mun, IBS total e CBS. */
   v_bc_ibs_cbs: CentavosNaoNeg.optional(),
   v_ibs_uf: CentavosNaoNeg.optional(),

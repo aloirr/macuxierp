@@ -1,8 +1,9 @@
-import type { CalculoEntrada, CalculoResultado, CargaAproximadaItem, ErroFiscal, ItemResultado, RegraRtcUsada, RegraTributaria, TotaisCalculo, TributoRegra } from '../contracts';
+import type { CalculoEntrada, CalculoResultado, CargaAproximadaItem, DifalItem, ErroFiscal, ItemResultado, RegraRtcUsada, RegraTributaria, TotaisCalculo, TributoRegra } from '../contracts';
 import { calcularCargaAproximada, type ResultadoCarga } from './carga-aproximada';
+import { calcularDifal } from './difal';
 import type { ModoArredondamento } from './dinheiro';
 import { calcularIbsCbsItem, calcularIsItem, MODO_RTC } from './ibs-cbs';
-import { calcStDoIcms, calcularIcmsItem, ipiEntraNaBc } from './icms';
+import { baseIcms, calcStDoIcms, calcularIcmsItem, ipiEntraNaBc } from './icms';
 import { calcIpiDoGrupo, calcularIpiItem } from './ipi';
 import { calcularPisCofinsItem } from './pis-cofins';
 import { pisCofinsNoDas, selecionarRegra, type AlvoRegra, type Resultado } from './regra';
@@ -38,17 +39,18 @@ export interface OpcoesDocumento {
 /**
  * RF-FIS-02/03/04: aplica a regra de cada item (RN-FIS-01/02/04), por tributo (ICMS, IPI, PIS, COFINS), e soma os totais. Os totais são a soma
  * dos itens já arredondados (Manual da NF-e), nunca um cálculo novo sobre o total. Erros de negócio voltam como resultado tipado, de todos os itens.
- * Ordem: IPI (alimenta a BC do ICMS/ST) → ICMS → PIS/COFINS (a exclusão do ICMS usa o vICMS do item) → IS → IBS/CBS (a BC tira ICMS, PIS e COFINS e soma o IS)
+ * Ordem: IPI (alimenta a BC do ICMS/ST) → ICMS → DIFAL (RN-FIS-06) → PIS/COFINS (a exclusão do ICMS usa o vICMS do item) → IS → IBS/CBS (a BC tira ICMS, DIFAL, PIS e COFINS e soma o IS)
  * → carga aproximada (RF-FIS-04, só se o item traz `carga_aproximada`). IS e IBS/CBS são opcionais: sem regra vigente o grupo não sai.
  */
 export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumento = {}): CalculoResultado {
   const modo = opcoes.arredondamento ?? MODO_RTC;
   const interestadual = entrada.emitente.uf !== entrada.destinatario.uf;
   const ipi_na_bc = ipiEntraNaBc(entrada.destinatario.tipo_contribuinte, entrada.destinatario.consumidor_final);
+  const indIEDest = entrada.destinatario.tipo_contribuinte === 'contribuinte' ? 1 : entrada.destinatario.tipo_contribuinte === 'isento' ? 2 : 9;
   const itens: ItemResultado[] = [];
   const erros: ErroFiscal[] = [];
   const t: TotaisCalculo = { ...ZERO };
-  // Totais opcionais: só saem quando houver cálculo (sem regra RTC, sem IS ou sem tabela do IBPT ficam ausentes, não 0).
+  // Totais opcionais: só saem quando houver cálculo (sem regra RTC, sem IS, sem DIFAL ou sem tabela do IBPT ficam ausentes, não 0).
   const rtcT = {
     v_bc: 0,
     v_ibs_uf: 0,
@@ -67,6 +69,10 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
   let temDifRtc = false;
   let temCredPres = false;
   let temMonoRtc = false;
+  let temDifal = false;
+  let totalFcpUfDestCents = 0;
+  let totalIcmsUfDestCents = 0;
+  let totalIcmsUfRemetCents = 0;
   let vIcmsDeson = 0;
   let vIcmsDesonDeduz = 0;
   let temIs = false;
@@ -120,6 +126,36 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
     const ri = calcularIcmsItem({ item, regra, interestadual, ipi_na_bc, destinatario_nao_contribuinte_final: entrada.destinatario.consumidor_final && entrada.destinatario.tipo_contribuinte !== 'contribuinte', consumidor_final: entrada.destinatario.consumidor_final });
     if (!ri.ok) erroCalculo(ri, [regra.id]);
 
+    // DIFAL (RN-FIS-06, T-0128): interestadual + consumidor final não contribuinte + Regime Normal com aliquota_uf_dest_bps.
+    let difalItem: DifalItem | undefined;
+    if (ri.ok && regra.aliquota_uf_dest_bps !== null) {
+      const difal = calcularDifal({
+        ufOrigem: entrada.emitente.uf,
+        ufDestino: entrada.destinatario.uf,
+        indIEDest,
+        consumidorFinal: entrada.destinatario.consumidor_final,
+        crt: entrada.emitente.crt,
+        baseCalculoCents: ri.icms.v_bc ?? baseIcms(item, ipi_na_bc),
+        origemMercadoria: item.origem,
+        pICMSUFDestBps: regra.aliquota_uf_dest_bps,
+        pFCPUFDestBps: regra.aliquota_fcp_dest_bps ?? 0,
+        baseDupla: regra.difal_base_dupla,
+      });
+      if (difal.aplicavel) {
+        difalItem = {
+          v_bc_uf_dest: difal.vBCUFDest,
+          ...(difal.pFCPUFDestBps > 0 ? { v_bc_fcp_uf_dest: difal.vBCFCPUFDest, p_fcp_uf_dest: difal.pFCPUFDestBps * 100 } : {}),
+          p_icms_uf_dest: difal.pICMSUFDestBps * 100,
+          p_icms_inter: difal.pICMSInterBps * 100,
+          p_icms_inter_part: difal.pICMSInterPartBps * 100,
+          v_fcp_uf_dest: difal.vFCPUFDest,
+          v_icms_uf_dest: difal.vICMSUFDest,
+          v_icms_uf_remet: difal.vICMSUFRemet,
+          ...(difal.baseDupla ? { base_dupla: true } : {}),
+        };
+      }
+    }
+
     // PIS e COFINS: a regra só é obrigatória no CRT 3; no DAS (CRT 1/2/4), sem regra sai CST 99 sem valor.
     const pc: Partial<Record<'pis' | 'cofins', { grupo: NonNullable<ItemResultado['pis']>; v: number }>> = {};
     for (const tr of ['pis', 'cofins'] as const) {
@@ -133,23 +169,30 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
       if (!r.ok) erroCalculo(r, s.valor ? [s.valor.id] : []);
       else pc[tr] = { grupo: r.grupo, v: r.v_valor };
     }
-    // IS e IBS/CBS (RN-FIS-03/08): regra opcional; o IS entra na BC do IBS/CBS.
+    // IS e IBS/CBS (RN-FIS-03/08): regra opcional; o IS entra na BC do IBS/CBS e o DIFAL apurado sai dela na transição.
     const regras_rtc: RegraRtcUsada[] = [];
     const usada = (tributo: RegraRtcUsada['tributo'], r: RegraTributaria, versao_nt_rtc: string) => regras_rtc.push({ tributo, id: r.id, fonte: r.fonte as NonNullable<typeof r.fonte>, versao: r.versao, versao_nt_rtc });
     let isRes: ReturnType<typeof calcularIsItem> | undefined;
     let rtc: ReturnType<typeof calcularIbsCbsItem> | undefined;
     if (ri.ok) {
+      const itemRtc = difalItem
+        ? {
+            ...item,
+            v_icms_uf_dest: item.v_icms_uf_dest > 0 ? item.v_icms_uf_dest : difalItem.v_icms_uf_dest,
+            v_fcp_uf_dest: item.v_fcp_uf_dest > 0 ? item.v_fcp_uf_dest : difalItem.v_fcp_uf_dest,
+          }
+        : item;
       const sIs = selecionarOpcional(entrada.regras, alvo('is'));
       if (!sIs.ok) falha(sIs.erros);
       else if (sIs.valor) {
-        isRes = calcularIsItem({ item, regra: sIs.valor, modo });
+        isRes = calcularIsItem({ item: itemRtc, regra: sIs.valor, modo });
         if (!isRes.ok) erroCalculo(isRes, [sIs.valor.id], 'RN-FIS-03');
         else usada('is', sIs.valor, isRes.versao_nt_rtc);
       }
       const sIbs = selecionarOpcional(entrada.regras, alvo('ibs_cbs'));
       if (!sIbs.ok) falha(sIbs.erros);
       else if (sIbs.valor) {
-        rtc = calcularIbsCbsItem({ item, regra: sIbs.valor, data_emissao: entrada.operacao.data_emissao, v_icms: ri.icms.v_icms ?? 0, v_fcp: ri.icms.v_fcp ?? 0, v_pis: pc.pis?.v ?? 0, v_cofins: pc.cofins?.v ?? 0, v_is: isRes?.ok ? isRes.v_is : 0, modo });
+        rtc = calcularIbsCbsItem({ item: itemRtc, regra: sIbs.valor, data_emissao: entrada.operacao.data_emissao, v_icms: ri.icms.v_icms ?? 0, v_fcp: ri.icms.v_fcp ?? 0, v_pis: pc.pis?.v ?? 0, v_cofins: pc.cofins?.v ?? 0, v_is: isRes?.ok ? isRes.v_is : 0, modo });
         if (!rtc.ok) erroCalculo(rtc, [sIbs.valor.id], 'RN-FIS-03');
         else usada('ibs_cbs', sIbs.valor, rtc.versao_nt_rtc);
       }
@@ -169,6 +212,7 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
       ...(calcSt ? { calc_st: calcSt } : {}),
       ...(calcIpi ? { calc_ipi: calcIpi } : {}),
       icms: i,
+      ...(difalItem ? { difal: difalItem } : {}),
       ...(ipi ? { ipi } : {}),
       ...(pc.pis ? { pis: pc.pis.grupo } : {}),
       ...(pc.cofins ? { cofins: pc.cofins.grupo } : {}),
@@ -181,6 +225,12 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
       regra: { id: regra.id, fonte: regra.fonte as NonNullable<typeof regra.fonte>, versao: regra.versao },
       ...(regras_rtc.length > 0 ? { regras_rtc } : {}),
     });
+    if (difalItem) {
+      temDifal = true;
+      totalFcpUfDestCents += difalItem.v_fcp_uf_dest;
+      totalIcmsUfDestCents += difalItem.v_icms_uf_dest;
+      totalIcmsUfRemetCents += difalItem.v_icms_uf_remet;
+    }
     t.v_bc += i.v_bc ?? 0;
     t.v_icms += i.v_icms ?? 0;
     if (i.v_icms_deson !== undefined && i.v_icms_deson > 0) {
@@ -238,6 +288,11 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
   }
   if (erros.length > 0) return { ok: false, erros: erros as [ErroFiscal, ...ErroFiscal[]] };
   if (vIcmsDeson > 0) t.v_icms_deson = vIcmsDeson;
+  if (temDifal) {
+    t.totalFcpUfDestCents = totalFcpUfDestCents;
+    t.totalIcmsUfDestCents = totalIcmsUfDestCents;
+    t.totalIcmsUfRemetCents = totalIcmsUfRemetCents;
+  }
   t.v_nf = Math.max(0, t.v_prod - t.v_desc - vIcmsDesonDeduz + t.v_frete + t.v_seg + t.v_outro + t.v_st + t.v_fcp_st + t.v_ipi);
   if (temIbsCbs) Object.assign(t, { v_bc_ibs_cbs: rtcT.v_bc, v_ibs_uf: rtcT.v_ibs_uf, v_ibs_mun: rtcT.v_ibs_mun, v_ibs: rtcT.v_ibs, v_cbs: rtcT.v_cbs });
   if (temDifRtc) Object.assign(t, { v_dif_ibs_uf: rtcT.v_dif_ibs_uf, v_dif_ibs_mun: rtcT.v_dif_ibs_mun, v_dif_cbs: rtcT.v_dif_cbs });

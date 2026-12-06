@@ -10,3 +10,4 @@ export * from './carga-aproximada';
 export * from './cfop';
 export * from './catalogo';
 export * from './suframa';
+export * from './difal';
