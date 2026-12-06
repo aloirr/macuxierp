@@ -75,9 +75,9 @@ describe('api-v1 + portal-api-rest (T-0168 Fase 3C, RN-INF-15..25)', () => {
     ).toMatchObject({ ok: false, motivo: 'assinatura_invalida' });
   });
 
-  it('RN-INF-23: EVENTOS_WEBHOOK_ASSINAVEIS tem os 19 eventos de domínio (exclui plataforma.webhook.teste@v1)', () => {
-    expect(EVENTOS_WEBHOOK_ASSINAVEIS).toHaveLength(19);
-    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(20);
+  it('RN-INF-23: EVENTOS_WEBHOOK_ASSINAVEIS tem os 18 eventos de domínio (exclui plataforma.webhook.teste@v1)', () => {
+    expect(EVENTOS_WEBHOOK_ASSINAVEIS).toHaveLength(18);
+    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(19);
     expect(EVENTOS_WEBHOOK_ASSINAVEIS).not.toContain('plataforma.webhook.teste@v1');
     expect(EVENTOS_WEBHOOK_API_REST).toContain('plataforma.webhook.teste@v1');
   });

@@ -1,8 +1,8 @@
 /**
- * Teste unitário de fiação final da API REST Central (T-0168 Fase 3F, ADR 0027 §§1–8):
- * - Prova que `criarApp` com `montarDependenciasProducao` sobe todos os 14 recursos REST v1 dos 4 módulos
- *   (`cadastros`, `pedido`, `faturamento`, `integracao-fdv`) + sub-recurso `/v1/produtos/:id/unidades`,
- *   rotas transversais (`/v1/lotes`, `/v1/cursores`, `/v1/sinal`) e `GET /v1/openapi.json` sem conflito de rota;
+ * Teste unitário de fiação final da API REST Central (T-0168 Fase 3F, ADR 0027 §§1–8; 0129):
+ * - Prova que `criarApp` com `montarDependenciasProducao` sobe todos os 13 recursos REST v1 dos 4 módulos
+ *   (`cadastros`, `pedido`, `faturamento`, `integracao-fdv`), rotas transversais (`/v1/lotes`, `/v1/cursores`,
+ *   `/v1/sinal`) e `GET /v1/openapi.json` sem conflito de rota;
  * - Prova paridade 100% entre os `(método, path)` publicados no OpenAPI 3.1 (`gerarOpenApiV1()`) e as rotas
  *   montadas no Fastify;
  * - Prova convivência sem quebra com as rotas existentes (`/v1/saude`, `/v1/auth/*`, `/v1/entrada/*`,
@@ -44,7 +44,7 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((a) => a.close()));
 });
 
-/** Converte caminho OpenAPI (`/v1/produtos/{id}/unidades/{unidade_id}`) para formato Fastify (`/v1/produtos/:id/unidades/:unidade_id`). */
+/** Converte caminho OpenAPI (`/v1/pedidos/{id}/cancelar`) para formato Fastify (`/v1/pedidos/:id/cancelar`). */
 function openApiParaFastify(pathOpenApi: string): string {
   return pathOpenApi.replace(/\{([^}]+)\}/g, ':$1');
 }
@@ -76,11 +76,11 @@ async function subirAppProducaoMemoria() {
 }
 
 describe('T-0168 Fase 3F — Fiação final da API REST v1 dos 4 módulos + OpenAPI 3.1', () => {
-  it('monta todos os 14 recursos, rotas transversais e /v1/openapi.json em criarApp sem conflito de rota duplicada', async () => {
+  it('monta todos os 13 recursos, rotas transversais e /v1/openapi.json em criarApp sem conflito de rota duplicada', async () => {
     const { app, producao } = await subirAppProducaoMemoria();
-    expect(producao.apiRest?.rotas.length).toBeGreaterThanOrEqual(118);
+    expect(producao.apiRest?.rotas.length).toBeGreaterThanOrEqual(109);
 
-    // 1. Os 10 recursos de cadastros: lista/criação, item CRUD e lotes
+    // 1. Os 9 recursos de cadastros: lista/criação, item CRUD e lotes
     for (const r of RECURSOS_CADASTROS_REST) {
       for (const [method, url] of [
         ['GET', `/v1/${r}`],
@@ -95,11 +95,13 @@ describe('T-0168 Fase 3F — Fiação final da API REST v1 dos 4 módulos + Open
       }
     }
 
-    // 2. Sub-recurso de unidades do produto + rotas transversais
+    // Rotas aposentadas pela Frente B (0129) não existem no Fastify
+    expect(app.hasRoute({ method: 'GET', url: '/v1/enderecos' })).toBe(false);
+    expect(app.hasRoute({ method: 'GET', url: '/v1/produtos/:id/unidades' })).toBe(false);
+    expect(app.hasRoute({ method: 'DELETE', url: '/v1/produtos/:id/unidades/:unidade_id' })).toBe(false);
+
+    // 2. Rotas transversais
     for (const [method, url] of [
-      ['GET', '/v1/produtos/:id/unidades'],
-      ['POST', '/v1/produtos/:id/unidades'],
-      ['DELETE', '/v1/produtos/:id/unidades/:unidade_id'],
       ['GET', '/v1/lotes/:id'],
       ['POST', '/v1/lotes/:id/confirmar-inativacao'],
       ['GET', '/v1/cursores/:entidade'],
@@ -182,7 +184,7 @@ describe('T-0168 Fase 3F — Fiação final da API REST v1 dos 4 módulos + Open
         expect(app.hasRoute({ method, url: urlFastify }), `OpenAPI declara ${method} ${pathOpenApi}, ausente no Fastify`).toBe(true);
       }
     }
-    expect(totalOperacoes).toBeGreaterThanOrEqual(98);
+    expect(totalOperacoes).toBeGreaterThanOrEqual(88);
 
     // Endpoint público GET /v1/openapi.json responde 200 sem autenticação
     const rSpec = await app.inject({ method: 'GET', url: CAMINHO_OPENAPI_V1 });

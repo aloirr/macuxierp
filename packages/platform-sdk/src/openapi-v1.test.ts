@@ -26,7 +26,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ARTEFATO_OPENAPI = join(HERE, '..', 'openapi', 'v1.openapi.json');
 
 describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF-10)', () => {
-  it('gera OpenAPI 3.1.0 determinístico cobrindo os 14 recursos, 51 escopos, 20 webhooks e esquemas de segurança', () => {
+  it('gera OpenAPI 3.1.0 determinístico cobrindo os 13 recursos, 47 escopos, 19 webhooks e esquemas de segurança', () => {
     const doc1 = gerarOpenApiV1();
     const doc2 = gerarOpenApiV1();
     const json1 = serializarOpenApiV1(doc1);
@@ -38,10 +38,10 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(etagOpenApiV1(json1)).toBe(etagOpenApiV1(json2));
     expect(etagOpenApiV1(json1)).toMatch(/^"sha256-[0-9a-f]{64}"$/);
 
-    // 14 recursos e 51 escopos derivados diretamente de api-v1.ts (sem duplicação)
+    // 13 recursos e 47 escopos derivados diretamente de api-v1.ts (sem duplicação)
     expect(Object.keys(doc1['x-macuxi-recursos']).sort()).toEqual([...RECURSOS_API_REST].sort());
     expect(doc1['x-macuxi-escopos']).toEqual([...ESCOPOS_API_REST_VALIDOS]);
-    expect(doc1['x-macuxi-escopos']).toHaveLength(51);
+    expect(doc1['x-macuxi-escopos']).toHaveLength(47);
 
     // Esquemas de segurança obrigatórios: BearerAuth + X-Macuxi-Conector-Id
     expect(doc1.components.securitySchemes).toHaveProperty('BearerAuth');
@@ -72,7 +72,7 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
       expect(doc1.components.responses).toHaveProperty(nome);
     }
 
-    // Todos os 10 recursos de cadastros têm lista/criação, item CRUD e lotes
+    // Todos os 9 recursos de cadastros têm lista/criação, item CRUD e lotes
     for (const r of RECURSOS_CADASTROS_REST) {
       expect(Object.keys(doc1.paths[`/v1/${r}`] ?? {}).sort()).toEqual(['get', 'post']);
       expect(Object.keys(doc1.paths[`/v1/${r}/{id}`] ?? {}).sort()).toEqual(['delete', 'get', 'patch', 'put']);
@@ -87,9 +87,9 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc1.paths['/v1/openapi.json']).toHaveProperty('get');
     expect((doc1.paths['/v1/openapi.json'] as { get: { security: unknown[] } }).get.security).toEqual([]);
 
-    // Todos os 20 eventos de webhook publicados na seção OpenAPI 3.1 `webhooks`
+    // Todos os 19 eventos de webhook publicados na seção OpenAPI 3.1 `webhooks`
     expect(Object.keys(doc1.webhooks).sort()).toEqual([...EVENTOS_WEBHOOK_API_REST].sort());
-    expect(Object.keys(doc1.webhooks)).toHaveLength(20);
+    expect(Object.keys(doc1.webhooks)).toHaveLength(19);
   });
 
   it('RN-INF-19: /v1/notas-fiscais no OpenAPI 3.1 é estritamente somente leitura (sem POST/PUT/PATCH/DELETE nem lotes)', () => {
@@ -105,13 +105,16 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(allowParaRecursoRest('notas-fiscais', true)).toBe('GET, HEAD');
   });
 
-  it('T-0168 Fase 3F: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais dos 4 módulos (unidades, pedidos, pre-cadastros, titulos, cursores)', () => {
+  it('T-0168 Fase 3F: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais dos 4 módulos (sem /v1/enderecos nem /produtos/{id}/unidades)', () => {
     const doc = gerarOpenApiV1();
 
-    // Produtos / unidades: GET, POST e DELETE /:unidade_id
-    expect(Object.keys(doc.paths['/v1/produtos/{id}/unidades'] ?? {}).sort()).toEqual(['get', 'post']);
-    expect(Object.keys(doc.paths['/v1/produtos/{id}/unidades/{unidade_id}'] ?? {})).toEqual(['delete']);
-    expect(doc.components.parameters).toHaveProperty('IdUnidadeProduto');
+    // Rotas aposentadas pela Frente B (0129): endereços trafegam em /v1/clientes e Caixa Master em /v1/produtos
+    expect(doc.paths['/v1/enderecos']).toBeUndefined();
+    expect(doc.paths['/v1/enderecos/{id}']).toBeUndefined();
+    expect(doc.paths['/v1/enderecos/lotes']).toBeUndefined();
+    expect(doc.paths['/v1/produtos/{id}/unidades']).toBeUndefined();
+    expect(doc.paths['/v1/produtos/{id}/unidades/{unidade_id}']).toBeUndefined();
+    expect(doc.components.parameters).not.toHaveProperty('IdUnidadeProduto');
 
     // Pedidos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar (motivo maxLength 300)
     expect(Object.keys(doc.paths['/v1/pedidos'] ?? {}).sort()).toEqual(['get', 'post']);

@@ -81,7 +81,6 @@ const VERSAO_PADRAO_OPENAPI = '1.0.0';
 
 const EVENTOS_THIN_EVENT = new Set<EventoWebhookApiRest>([
   'cadastros.cliente.alterado@v1',
-  'cadastros.cliente_endereco.alterado@v1',
   'cadastros.pre_cadastro.decidido@v1',
 ]);
 
@@ -306,7 +305,6 @@ const SCHEMA_ITEM_POR_RECURSO: Readonly<Record<RecursoApiRest, string>> = Object
   precos: 'PrecoHub',
   estoque: 'EstoqueHub',
   clientes: 'ClienteHub',
-  enderecos: 'ClienteEnderecoHub',
   pedidos: 'ItemRecursoOperacional',
   'pre-cadastros': 'ItemRecursoOperacional',
   titulos: 'TituloRest',
@@ -528,7 +526,7 @@ function montarOperacaoLote(recurso: RecursoApiRest, modulo: string): Record<str
 function montarPaths(): Record<string, Record<string, unknown>> {
   const paths: Record<string, Record<string, unknown>> = {};
 
-  // Grupo A — 10 recursos de Cadastros (CRUD unitário + delta + lotes)
+  // Grupo A — 9 recursos de Cadastros (CRUD unitário + delta + lotes; endereços em /v1/clientes e Caixa Master em /v1/produtos)
   for (const recurso of RECURSOS_CADASTROS_REST) {
     const meta = METADADOS_RECURSOS_REST[recurso];
     paths[`${PREFIXO_API_REST}/${recurso}`] = {
@@ -545,90 +543,6 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       post: montarOperacaoLote(recurso, meta.modulo),
     };
   }
-
-  // Sub-recurso opcional de embalagens/unidades de produtos (ADR 0027 §2.1 e §3.1)
-  paths[`${PREFIXO_API_REST}/produtos/{id}/unidades`] = {
-    get: {
-      operationId: 'listar_unidades_produto',
-      summary: 'Listar unidades/embalagens do produto',
-      tags: ['produtos'],
-      security: SEGURANCA_MAQUINA,
-      'x-macuxi-recurso': 'produtos',
-      'x-macuxi-modulo': 'cadastros',
-      'x-macuxi-escopo': 'produtos:ler',
-      parameters: [
-        { $ref: '#/components/parameters/IdRecurso' },
-        { $ref: '#/components/parameters/IncluirInativos' },
-      ],
-      responses: {
-        '200': {
-          description: 'Unidades do produto.',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['itens'],
-                properties: {
-                  itens: { type: 'array', items: { $ref: '#/components/schemas/ProdutoUnidadeHub' } },
-                },
-              },
-            },
-          },
-        },
-        ...respostasComunsLeitura(true),
-      },
-    },
-    post: {
-      operationId: 'criar_unidade_produto',
-      summary: 'Adicionar unidade/embalagem ao produto',
-      tags: ['produtos'],
-      security: SEGURANCA_MAQUINA,
-      'x-macuxi-recurso': 'produtos',
-      'x-macuxi-modulo': 'cadastros',
-      'x-macuxi-escopo': 'produtos:escrever',
-      parameters: [
-        { $ref: '#/components/parameters/IdRecurso' },
-        { $ref: '#/components/parameters/IdempotencyKey' },
-      ],
-      requestBody: {
-        required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/ProdutoUnidadeHub' } } },
-      },
-      responses: {
-        '201': {
-          description: 'Unidade criada.',
-          headers: { Location: { $ref: '#/components/headers/Location' } },
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/ProdutoUnidadeHub' } } },
-        },
-        ...respostasComunsEscrita({ comItem: true, comIdempotencia: true }),
-      },
-    },
-  };
-  paths[`${PREFIXO_API_REST}/produtos/{id}/unidades/{unidade_id}`] = {
-    delete: {
-      operationId: 'inativar_unidade_produto',
-      summary: 'Exclusão lógica (inativação) de unidade/embalagem do produto',
-      description: 'Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Aceita UUID ou ext:<external_id> tanto no produto quanto na unidade (RN-INF-24). Retorna 204 quando Prefer: return=minimal. Exige escopo produtos:escrever.',
-      tags: ['produtos'],
-      security: SEGURANCA_MAQUINA,
-      'x-macuxi-recurso': 'produtos',
-      'x-macuxi-modulo': 'cadastros',
-      'x-macuxi-escopo': 'produtos:escrever',
-      parameters: [
-        { $ref: '#/components/parameters/IdRecurso' },
-        { $ref: '#/components/parameters/IdUnidadeProduto' },
-        { $ref: '#/components/parameters/PreferRetorno' },
-      ],
-      responses: {
-        '200': {
-          description: 'Unidade inativada logicamente.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/ExclusaoLogicaResposta' } } },
-        },
-        '204': { description: 'Unidade inativada logicamente (Prefer: return=minimal).' },
-        ...respostasComunsEscrita({ comItem: true }),
-      },
-    },
-  };
 
   // Grupo B — Operacionais (ADR 0027 §2.2 e §3.1)
   // 11. pedidos (GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/:id/retorno, POST/:id/cancelar)
@@ -976,7 +890,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
           name: 'entidade',
           in: 'path',
           required: true,
-          description: 'Nome do recurso REST (ex.: produtos, enderecos) ou entidade legada (ex.: produto_unidade, cliente_endereco).',
+          description: 'Nome do recurso REST (ex.: produtos, clientes) ou entidade legada (ex.: produto, cliente).',
           schema: { type: 'string', minLength: 1, maxLength: 60 },
         },
       ],
@@ -1165,7 +1079,6 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     AtualizarTituloRestEntrada: zodParaJsonSchema(AtualizarTituloRestEntrada),
     BaixaTituloRestEntrada: zodParaJsonSchema(BaixaTituloRestEntrada),
     CatalogoNoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.catalogo_no),
-    ClienteEnderecoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.cliente_endereco),
     ClienteHub: zodParaJsonSchema(PAYLOADS_ENTRADA.cliente),
     CodigoErroTecnicoApiRest: { type: 'string', enum: [...CODIGOS_ERRO_API_REST] },
     CorpoSinal: zodParaJsonSchema(CorpoSinal),
@@ -1187,7 +1100,6 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     PrazoPagamentoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.prazo_pagamento),
     PrecoHub: zodParaJsonSchema(PAYLOADS_ENTRADA.preco),
     ProdutoEntrada: zodParaJsonSchema(PAYLOADS_ENTRADA.produto),
-    ProdutoUnidadeHub: zodParaJsonSchema(PAYLOADS_ENTRADA.produto_unidade),
     QueryListaDelta: zodParaJsonSchema(QueryListaDelta),
     RecursoApiRest: { type: 'string', enum: [...RECURSOS_API_REST] },
     RequisicaoLoteRest: zodParaJsonSchema(RequisicaoLoteRest),
@@ -1285,13 +1197,6 @@ export function gerarOpenApiV1(opcoes: OpcoesOpenApiV1 = {}): DocumentoOpenApiV1
           in: 'path',
           required: true,
           description: 'UUID (chave primária id no ERP) ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24, sem fallback silencioso).',
-          schema: { type: 'string', minLength: 5, maxLength: 256 },
-        },
-        IdUnidadeProduto: {
-          name: 'unidade_id',
-          in: 'path',
-          required: true,
-          description: 'UUID da unidade do produto ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24).',
           schema: { type: 'string', minLength: 5, maxLength: 256 },
         },
         IdempotencyKey: {

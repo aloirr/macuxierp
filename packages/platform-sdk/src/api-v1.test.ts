@@ -51,12 +51,12 @@ const UUID_2 = '550e8400-e29b-41d4-a716-446655440000';
 const INSTANTE_1 = '2026-12-04T09:55:12.340Z';
 const INSTANTE_2 = '2026-12-04T09:57:05.412Z';
 
-describe('ADR 0027 — Catálogo dos 14 recursos REST e metadados', () => {
-  it('expõe exatamente 14 recursos (10 cadastros + 4 operacionais) e prefixo /v1', () => {
+describe('ADR 0027 — Catálogo dos 13 recursos REST e metadados', () => {
+  it('expõe exatamente 13 recursos (9 cadastros + 4 operacionais) e prefixo /v1', () => {
     expect(PREFIXO_API_REST).toBe('/v1');
-    expect(RECURSOS_CADASTROS_REST).toHaveLength(10);
+    expect(RECURSOS_CADASTROS_REST).toHaveLength(9);
     expect(RECURSOS_OPERACIONAIS_REST).toHaveLength(4);
-    expect(RECURSOS_API_REST).toHaveLength(14);
+    expect(RECURSOS_API_REST).toHaveLength(13);
     expect(Object.isFrozen(CABECALHOS_API_REST)).toBe(true);
     expect(Object.isFrozen(METADADOS_RECURSOS_REST)).toBe(true);
 
@@ -97,17 +97,17 @@ describe('ADR 0027 — Catálogo dos 14 recursos REST e metadados', () => {
   it('mapeia entidades legadas do /v1/entrada e hub-v1 para o recurso REST canônico', () => {
     expect(MAPA_ENTIDADE_LEGADA_PARA_RECURSO_REST.catalogo_no).toBe('catalogo');
     expect(MAPA_ENTIDADE_LEGADA_PARA_RECURSO_REST.produto_unidade).toBe('produtos');
-    expect(MAPA_ENTIDADE_LEGADA_PARA_RECURSO_REST.cliente_endereco).toBe('enderecos');
-    expect(resolverRecursoRest('cliente_endereco')).toBe('enderecos');
-    expect(resolverRecursoRest('enderecos')).toBe('enderecos');
+    expect(MAPA_ENTIDADE_LEGADA_PARA_RECURSO_REST.cliente_endereco).toBe('clientes');
+    expect(resolverRecursoRest('cliente_endereco')).toBe('clientes');
+    expect(resolverRecursoRest('enderecos')).toBeNull();
     expect(resolverRecursoRest('desconhecido')).toBeNull();
   });
 });
 
 describe('RN-INF-16 e RN-INF-19 — Escopos, autorização estrita e presets de UI', () => {
-  it('gera 51 escopos válidos na matriz fechada e normaliza duplicatas em ListaEscoposApiRest', () => {
-    // 10 cadastros * 4 + 3 operacionais * 3 + 1 notas-fiscais * 2 = 51
-    expect(ESCOPOS_API_REST_VALIDOS).toHaveLength(51);
+  it('gera 47 escopos válidos na matriz fechada e normaliza duplicatas em ListaEscoposApiRest', () => {
+    // 9 cadastros * 4 + 3 operacionais * 3 + 1 notas-fiscais * 2 = 47
+    expect(ESCOPOS_API_REST_VALIDOS).toHaveLength(47);
     expect(ESCOPOS_API_REST_VALIDOS).not.toContain('pedidos:lote');
     expect(ESCOPOS_API_REST_VALIDOS).not.toContain('pre-cadastros:lote');
     expect(ESCOPOS_API_REST_VALIDOS).not.toContain('titulos:lote');
@@ -204,13 +204,13 @@ describe('RN-INF-16 e RN-INF-19 — Escopos, autorização estrita e presets de 
     expect(escopoPermitido(PRESETS_ESCOPOS_REST.macuxi_fdv.escopos, 'pre-cadastros', 'escrever')).toBe(true);
     expect(escopoPermitido(PRESETS_ESCOPOS_REST.macuxi_fdv.escopos, 'notas-fiscais', 'webhook')).toBe(true);
 
-    // ERP legado / Simulador recebe lote nos 10 cadastros
+    // ERP legado / Simulador recebe lote nos 9 cadastros
     expect(escopoPermitido(PRESETS_ESCOPOS_REST.erp_legado_simulador.escopos, 'produtos', 'lote')).toBe(true);
     expect(escopoPermitido(PRESETS_ESCOPOS_REST.erp_legado_simulador.escopos, 'clientes', 'escrever')).toBe(true);
 
     // BI somente leitura filtrado por licença: empresa sem faturamento e sem pedido fica só com cadastros + pre-cadastros
     const filtrados = filtrarEscoposPorLicencas(PRESETS_ESCOPOS_REST.bi_somente_leitura.escopos, ['core', 'cadastros']);
-    expect(filtrados).toHaveLength(11);
+    expect(filtrados).toHaveLength(10);
     expect(filtrados).toContain('clientes:ler');
     expect(filtrados).toContain('pre-cadastros:ler');
     expect(filtrados).not.toContain('pedidos:ler');
@@ -667,7 +667,7 @@ describe('RN-INF-23 — Webhooks: assinatura HMAC-SHA256, anti-replay ±5 min, j
       expect(ev.endsWith('@v1')).toBe(true);
       expect(EventoWebhookApiRest.safeParse(ev).success).toBe(true);
     }
-    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(20);
+    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(19);
     for (const ev of EVENTOS_WEBHOOK_API_REST) {
       expect(ev.endsWith('@v1')).toBe(true);
       expect(ESCOPOS_POR_EVENTO_WEBHOOK[ev]).toBeDefined();

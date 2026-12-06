@@ -82,17 +82,6 @@
           "type": "string"
         }
       },
-      "IdUnidadeProduto": {
-        "description": "UUID da unidade do produto ou prefixo explícito ext:<external_id_url_encoded> (RN-INF-24).",
-        "in": "path",
-        "name": "unidade_id",
-        "required": true,
-        "schema": {
-          "maxLength": 256,
-          "minLength": 5,
-          "type": "string"
-        }
-      },
       "IdempotencyKey": {
         "description": "Chave idempotente válida por 24 horas em plataforma.idempotencia (RN-INF-17).",
         "in": "header",
@@ -432,71 +421,6 @@
           "external_id",
           "nivel",
           "nome"
-        ],
-        "type": "object"
-      },
-      "ClienteEnderecoHub": {
-        "properties": {
-          "ativo": {
-            "type": "boolean"
-          },
-          "bairro": {
-            "type": "string"
-          },
-          "cep": {
-            "type": "string"
-          },
-          "cidade": {
-            "maxLength": 60,
-            "minLength": 1,
-            "type": "string"
-          },
-          "cliente_external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "complemento": {
-            "type": "string"
-          },
-          "external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "logradouro": {
-            "maxLength": 60,
-            "minLength": 1,
-            "type": "string"
-          },
-          "numero": {
-            "type": "string"
-          },
-          "principal": {
-            "type": "boolean"
-          },
-          "tipo": {
-            "enum": [
-              "principal",
-              "entrega",
-              "cobranca"
-            ],
-            "type": "string"
-          },
-          "uf": {
-            "pattern": "^[A-Z]{2}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ativo",
-          "cidade",
-          "cliente_external_id",
-          "external_id",
-          "logradouro",
-          "principal",
-          "tipo",
-          "uf"
         ],
         "type": "object"
       },
@@ -894,7 +818,6 @@
               "precos",
               "estoque",
               "clientes",
-              "enderecos",
               "pedidos",
               "pre-cadastros",
               "titulos",
@@ -927,7 +850,6 @@
               "cadastros.preco.alterado@v1",
               "cadastros.estoque.alterado@v1",
               "cadastros.cliente.alterado@v1",
-              "cadastros.cliente_endereco.alterado@v1",
               "cadastros.pre_cadastro.decidido@v1",
               "pedido.pedido.recebido@v1",
               "pedido.pedido.aprovado@v1",
@@ -1088,10 +1010,6 @@
           "clientes:escrever",
           "clientes:lote",
           "clientes:webhook",
-          "enderecos:ler",
-          "enderecos:escrever",
-          "enderecos:lote",
-          "enderecos:webhook",
           "pedidos:ler",
           "pedidos:escrever",
           "pedidos:webhook",
@@ -1213,7 +1131,6 @@
           "cadastros.preco.alterado@v1",
           "cadastros.estoque.alterado@v1",
           "cadastros.cliente.alterado@v1",
-          "cadastros.cliente_endereco.alterado@v1",
           "cadastros.pre_cadastro.decidido@v1",
           "pedido.pedido.recebido@v1",
           "pedido.pedido.aprovado@v1",
@@ -1482,7 +1399,6 @@
               "precos",
               "estoque",
               "clientes",
-              "enderecos",
               "pedidos",
               "pre-cadastros",
               "titulos",
@@ -1807,46 +1723,6 @@
         ],
         "type": "object"
       },
-      "ProdutoUnidadeHub": {
-        "properties": {
-          "ativo": {
-            "type": "boolean"
-          },
-          "ean": {
-            "type": "string"
-          },
-          "external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "fator": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "padrao": {
-            "type": "boolean"
-          },
-          "produto_external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "unidade": {
-            "pattern": "^[A-Z]{1,4}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ativo",
-          "external_id",
-          "fator",
-          "padrao",
-          "produto_external_id",
-          "unidade"
-        ],
-        "type": "object"
-      },
       "QueryListaDelta": {
         "properties": {
           "alterado_desde": {
@@ -1893,7 +1769,6 @@
           "precos",
           "estoque",
           "clientes",
-          "enderecos",
           "pedidos",
           "pre-cadastros",
           "titulos",
@@ -1937,7 +1812,6 @@
                   "precos",
                   "estoque",
                   "clientes",
-                  "enderecos",
                   "pedidos",
                   "pre-cadastros",
                   "titulos",
@@ -2410,7 +2284,6 @@
               "precos",
               "estoque",
               "clientes",
-              "enderecos",
               "pedidos",
               "pre-cadastros",
               "titulos",
@@ -3678,7 +3551,7 @@
         "operationId": "consultar_cursor_entidade",
         "parameters": [
           {
-            "description": "Nome do recurso REST (ex.: produtos, enderecos) ou entidade legada (ex.: produto_unidade, cliente_endereco).",
+            "description": "Nome do recurso REST (ex.: produtos, clientes) ou entidade legada (ex.: produto, cliente).",
             "in": "path",
             "name": "entidade",
             "required": true,
@@ -3733,506 +3606,6 @@
           "lotes"
         ],
         "x-macuxi-modulo": "cadastros"
-      }
-    },
-    "/v1/enderecos": {
-      "get": {
-        "description": "Retorna página ordenada por (updated_at ASC, id ASC). Use incluir_inativos=true em ciclos delta (RN-INF-18). Exige escopo enderecos:ler e licença do módulo cadastros.",
-        "operationId": "listar_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/CursorDelta"
-          },
-          {
-            "$ref": "#/components/parameters/AlteradoDesde"
-          },
-          {
-            "$ref": "#/components/parameters/IncluirInativos"
-          },
-          {
-            "$ref": "#/components/parameters/LimiteDelta"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
-                }
-              }
-            },
-            "description": "Página delta de registros."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Listar enderecos (paginação delta por cursor)",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:ler",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      },
-      "post": {
-        "description": "Criação unitária idempotente (Idempotency-Key obrigatória por 24 h, RN-INF-17). Exige escopo enderecos:escrever e licença do módulo cadastros.",
-        "operationId": "criar_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClienteEnderecoHub"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClienteEnderecoHub"
-                }
-              }
-            },
-            "description": "Registro criado com cabeçalho Location.",
-            "headers": {
-              "Idempotency-Replayed": {
-                "$ref": "#/components/headers/IdempotencyReplayed"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Criar registro em enderecos",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      }
-    },
-    "/v1/enderecos/lotes": {
-      "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo enderecos:lote.",
-        "operationId": "enviar_lote_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RequisicaoLoteRest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoteAceitoRest"
-                }
-              }
-            },
-            "description": "Lote enfileirado para processamento assíncrono.",
-            "headers": {
-              "Idempotency-Replayed": {
-                "$ref": "#/components/headers/IdempotencyReplayed"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "413": {
-            "$ref": "#/components/responses/ErroPayloadGrande"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Enviar lote assíncrono de enderecos",
-        "tags": [
-          "enderecos",
-          "lotes"
-        ],
-        "x-macuxi-escopo": "enderecos:lote",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      }
-    },
-    "/v1/enderecos/{id}": {
-      "delete": {
-        "description": "Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Retorna 204 quando Prefer: return=minimal. Exige escopo enderecos:escrever.",
-        "operationId": "inativar_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          },
-          {
-            "$ref": "#/components/parameters/PreferRetorno"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
-                }
-              }
-            },
-            "description": "Registro inativado logicamente."
-          },
-          "204": {
-            "description": "Registro inativado logicamente (Prefer: return=minimal)."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Exclusão lógica (inativação) em enderecos",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      },
-      "get": {
-        "description": "Resolve :id deterministicamente (UUID -> id; ext:<external_id> -> external_id, RN-INF-24). Exige escopo enderecos:ler.",
-        "operationId": "obter_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClienteEnderecoHub"
-                }
-              }
-            },
-            "description": "Registro encontrado no tenant autenticado."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Consultar enderecos por UUID ou ext:<external_id>",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:ler",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      },
-      "patch": {
-        "description": "Atualiza apenas os campos informados no corpo. Exige escopo enderecos:escrever e licença do módulo cadastros.",
-        "operationId": "atualizar_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClienteEnderecoHub"
-                }
-              }
-            },
-            "description": "Registro atualizado."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Atualização parcial em enderecos",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
-      },
-      "put": {
-        "description": "Com prefixo ext:<external_id>, cria (201) se ausente, atualiza (200) se ativo ou reativa (200) se inativo com ativo=true (RN-INF-18, RN-INF-24). Exige escopo enderecos:escrever.",
-        "operationId": "substituir_enderecos",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClienteEnderecoHub"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClienteEnderecoHub"
-                }
-              }
-            },
-            "description": "Registro atualizado ou reativado."
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClienteEnderecoHub"
-                }
-              }
-            },
-            "description": "Registro criado via upsert ext:<external_id>.",
-            "headers": {
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Substituir ou fazer upsert em enderecos",
-        "tags": [
-          "enderecos"
-        ],
-        "x-macuxi-escopo": "enderecos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "enderecos"
       }
     },
     "/v1/estoque": {
@@ -8593,226 +7966,6 @@
         "x-macuxi-recurso": "produtos"
       }
     },
-    "/v1/produtos/{id}/unidades": {
-      "get": {
-        "operationId": "listar_unidades_produto",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          },
-          {
-            "$ref": "#/components/parameters/IncluirInativos"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "itens": {
-                      "items": {
-                        "$ref": "#/components/schemas/ProdutoUnidadeHub"
-                      },
-                      "type": "array"
-                    }
-                  },
-                  "required": [
-                    "itens"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Unidades do produto."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Listar unidades/embalagens do produto",
-        "tags": [
-          "produtos"
-        ],
-        "x-macuxi-escopo": "produtos:ler",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "produtos"
-      },
-      "post": {
-        "operationId": "criar_unidade_produto",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProdutoUnidadeHub"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProdutoUnidadeHub"
-                }
-              }
-            },
-            "description": "Unidade criada.",
-            "headers": {
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Adicionar unidade/embalagem ao produto",
-        "tags": [
-          "produtos"
-        ],
-        "x-macuxi-escopo": "produtos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "produtos"
-      }
-    },
-    "/v1/produtos/{id}/unidades/{unidade_id}": {
-      "delete": {
-        "description": "Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Aceita UUID ou ext:<external_id> tanto no produto quanto na unidade (RN-INF-24). Retorna 204 quando Prefer: return=minimal. Exige escopo produtos:escrever.",
-        "operationId": "inativar_unidade_produto",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          },
-          {
-            "$ref": "#/components/parameters/IdUnidadeProduto"
-          },
-          {
-            "$ref": "#/components/parameters/PreferRetorno"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
-                }
-              }
-            },
-            "description": "Unidade inativada logicamente."
-          },
-          "204": {
-            "description": "Unidade inativada logicamente (Prefer: return=minimal)."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Exclusão lógica (inativação) de unidade/embalagem do produto",
-        "tags": [
-          "produtos"
-        ],
-        "x-macuxi-escopo": "produtos:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-recurso": "produtos"
-      }
-    },
     "/v1/sinal": {
       "post": {
         "operationId": "registrar_sinal_conector",
@@ -9868,10 +9021,6 @@
       "name": "clientes"
     },
     {
-      "description": "Recurso enderecos (grupo cadastros, módulo cadastros).",
-      "name": "enderecos"
-    },
-    {
       "description": "Recurso pedidos (grupo operacionais, módulo pedido).",
       "name": "pedidos"
     },
@@ -9998,55 +9147,6 @@
         ],
         "x-macuxi-escopos": [
           "clientes:webhook"
-        ],
-        "x-macuxi-thin-event": true
-      }
-    },
-    "cadastros.cliente_endereco.alterado@v1": {
-      "post": {
-        "description": "Notificação assinada por HMAC-SHA256 sobre \"${timestamp}.${raw_body_utf8}\" com janela anti-replay de ±300s, rotação dupla de 24h e até 10 tentativas (backoff: 10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200s; RN-INF-23). Padrão thin event (LGPD): apenas identificadores e metadados mínimos, sem dados pessoais.",
-        "operationId": "webhook_cadastros_cliente_endereco_alterado_v1",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WebhookId"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookEvent"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookTimestamp"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookSignature"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnvelopeWebhookRest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Evento recebido e confirmado pelo receptor."
-          },
-          "202": {
-            "description": "Evento aceito para processamento assíncrono pelo receptor."
-          },
-          "204": {
-            "description": "Evento recebido sem corpo de resposta."
-          }
-        },
-        "summary": "Webhook cadastros.cliente_endereco.alterado@v1",
-        "tags": [
-          "webhooks"
-        ],
-        "x-macuxi-escopos": [
-          "enderecos:webhook"
         ],
         "x-macuxi-thin-event": true
       }
@@ -10905,10 +10005,6 @@
     "clientes:escrever",
     "clientes:lote",
     "clientes:webhook",
-    "enderecos:ler",
-    "enderecos:escrever",
-    "enderecos:lote",
-    "enderecos:webhook",
     "pedidos:ler",
     "pedidos:escrever",
     "pedidos:webhook",
@@ -10941,17 +10037,6 @@
         "webhook"
       ],
       "entidade_legada": "cliente",
-      "grupo": "cadastros",
-      "modulo": "cadastros"
-    },
-    "enderecos": {
-      "acoes_permitidas": [
-        "ler",
-        "escrever",
-        "lote",
-        "webhook"
-      ],
-      "entidade_legada": "cliente_endereco",
       "grupo": "cadastros",
       "modulo": "cadastros"
     },

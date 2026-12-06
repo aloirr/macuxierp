@@ -2,7 +2,7 @@
  * Contrato oficial e utilitários puros da API REST Central do Macuxi ERP (`/v1/...`, ADR 0027; RF-INF-06..11, RN-INF-15..25).
  *
  * Fonte única de verdade para:
- * - Os 14 recursos REST (10 cadastros + 4 operacionais) e seus metadados (grupo, módulo licenciado, ações permitidas);
+ * - Os 13 recursos REST (9 cadastros + 4 operacionais) e seus metadados (grupo, módulo licenciado, ações permitidas);
  * - Matriz de escopos granulares `<recurso>:<acao>`, validação estrita (RN-INF-16 / RN-INF-19) e presets de seleção;
  * - Desambiguação determinística do parâmetro `:id` (UUID vs `ext:<external_id>`, RN-INF-24);
  * - Paginação por cursor delta opaco `(updated_at, id)`, query e envelope paginado;
@@ -61,7 +61,7 @@ export const CABECALHOS_API_REST = Object.freeze({
 const UuidRest = z.string().regex(PADRAO_UUID, 'UUID inválido');
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 1. Catálogo canônico dos 14 recursos REST e metadados (ADR 0027 §2 e §6)
+// 1. Catálogo canônico dos 13 recursos REST e metadados (ADR 0027 §2 e §6; Frente B / 0129)
 // ---------------------------------------------------------------------------------------------------------------------
 
 export const GRUPOS_RECURSO_REST = ['cadastros', 'operacionais'] as const;
@@ -72,7 +72,7 @@ export const ACOES_ESCOPO_REST = ['ler', 'escrever', 'lote', 'webhook'] as const
 export const AcaoEscopoRest = z.enum(ACOES_ESCOPO_REST);
 export type AcaoEscopoRest = z.infer<typeof AcaoEscopoRest>;
 
-/** Grupo A — 10 recursos de Cadastros (módulo `cadastros`). */
+/** Grupo A — 9 recursos de Cadastros (módulo `cadastros`; endereços trafegam embutidos em `clientes` e Caixa Master em `produtos`). */
 export const RECURSOS_CADASTROS_REST = [
   'filiais',
   'vendedores',
@@ -83,7 +83,6 @@ export const RECURSOS_CADASTROS_REST = [
   'precos',
   'estoque',
   'clientes',
-  'enderecos',
 ] as const;
 
 /** Grupo B — 4 recursos Operacionais (`pedido`, `cadastros`, `faturamento`). */
@@ -94,7 +93,7 @@ export const RECURSOS_OPERACIONAIS_REST = [
   'notas-fiscais',
 ] as const;
 
-/** Os 14 recursos oficiais da API REST `/v1/<recurso>` (ADR 0027 §2). */
+/** Os 13 recursos oficiais da API REST `/v1/<recurso>` (ADR 0027 §2; 0129). */
 export const RECURSOS_API_REST = [...RECURSOS_CADASTROS_REST, ...RECURSOS_OPERACIONAIS_REST] as const;
 export const RecursoApiRest = z.enum(RECURSOS_API_REST);
 export type RecursoApiRest = z.infer<typeof RecursoApiRest>;
@@ -125,7 +124,6 @@ export const METADADOS_RECURSOS_REST: Readonly<Record<RecursoApiRest, MetadadosR
   precos: Object.freeze({ recurso: 'precos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'preco' }),
   estoque: Object.freeze({ recurso: 'estoque', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'estoque' }),
   clientes: Object.freeze({ recurso: 'clientes', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'cliente' }),
-  enderecos: Object.freeze({ recurso: 'enderecos', grupo: 'cadastros', modulo: 'cadastros', acoesPermitidas: ACOES_CADASTRO, entidadeLegada: 'cliente_endereco' }),
   pedidos: Object.freeze({ recurso: 'pedidos', grupo: 'operacionais', modulo: 'pedido', acoesPermitidas: ACOES_OPERACIONAL }),
   'pre-cadastros': Object.freeze({ recurso: 'pre-cadastros', grupo: 'operacionais', modulo: 'cadastros', acoesPermitidas: ACOES_OPERACIONAL }),
   titulos: Object.freeze({ recurso: 'titulos', grupo: 'operacionais', modulo: 'faturamento', acoesPermitidas: ACOES_OPERACIONAL, entidadeLegada: 'titulo' }),
@@ -151,7 +149,7 @@ export const MAPA_ENTIDADE_LEGADA_PARA_RECURSO_REST: Readonly<Record<EntidadeHub
   preco: 'precos',
   estoque: 'estoque',
   cliente: 'clientes',
-  cliente_endereco: 'enderecos',
+  cliente_endereco: 'clientes',
   titulo: 'titulos',
   nota: 'notas-fiscais',
 });
@@ -171,7 +169,7 @@ export function resolverRecursoRest(nome: string): RecursoApiRest | null {
 
 export type EscopoApiRest = `${RecursoApiRest}:${AcaoEscopoRest}`;
 
-/** Lista fechada de todos os escopos válidos da matriz (51 escopos; exclui `notas-fiscais:escrever` e `<operacional>:lote`). */
+/** Lista fechada de todos os escopos válidos da matriz (47 escopos; exclui `notas-fiscais:escrever` e `<operacional>:lote`). */
 export const ESCOPOS_API_REST_VALIDOS: readonly EscopoApiRest[] = Object.freeze(
   RECURSOS_API_REST.flatMap((recurso) =>
     METADADOS_RECURSOS_REST[recurso].acoesPermitidas.map((acao) => `${recurso}:${acao}` as EscopoApiRest),
@@ -710,7 +708,7 @@ export const SegredoWebhookApiRest = z
   .regex(/^whsec_[A-Za-z0-9_-]{43}$/, 'Segredo de webhook inválido');
 export type SegredoWebhookApiRest = z.infer<typeof SegredoWebhookApiRest>;
 
-/** Os 19 eventos de domínio assináveis em `plataforma.api_webhook.eventos` (exclui o sintético `plataforma.webhook.teste@v1`). */
+/** Os 18 eventos de domínio assináveis em `plataforma.api_webhook.eventos` (exclui o sintético `plataforma.webhook.teste@v1`; 0129). */
 export const EVENTOS_WEBHOOK_ASSINAVEIS = Object.freeze([
   'cadastros.filial.alterada@v1',
   'cadastros.vendedor.alterado@v1',
@@ -720,7 +718,6 @@ export const EVENTOS_WEBHOOK_ASSINAVEIS = Object.freeze([
   'cadastros.preco.alterado@v1',
   'cadastros.estoque.alterado@v1',
   'cadastros.cliente.alterado@v1',
-  'cadastros.cliente_endereco.alterado@v1',
   'cadastros.pre_cadastro.decidido@v1',
   'pedido.pedido.recebido@v1',
   'pedido.pedido.aprovado@v1',
@@ -765,7 +762,6 @@ export const ESCOPOS_POR_EVENTO_WEBHOOK: Readonly<Record<EventoWebhookApiRest, r
   'cadastros.preco.alterado@v1': Object.freeze(['precos:webhook'] as const),
   'cadastros.estoque.alterado@v1': Object.freeze(['estoque:webhook'] as const),
   'cadastros.cliente.alterado@v1': Object.freeze(['clientes:webhook'] as const),
-  'cadastros.cliente_endereco.alterado@v1': Object.freeze(['enderecos:webhook'] as const),
   'cadastros.pre_cadastro.decidido@v1': Object.freeze(['pre-cadastros:webhook'] as const),
   'pedido.pedido.recebido@v1': Object.freeze(['pedidos:webhook'] as const),
   'pedido.pedido.aprovado@v1': Object.freeze(['pedidos:webhook'] as const),

@@ -7,7 +7,7 @@
  * - Cria credencial `mk_live_` pelo portal `/config` (`POST /v1/plataforma/empresas/:id/integracoes/credenciais`,
  *   `plataforma.config_api_credencial_criar` da migração 0123);
  * - Autentica com a credencial real e opera ponta-a-ponta em:
- *   - `/v1/filiais`, `/v1/vendedores`, `/v1/formas-pagamento`, `/v1/prazos-pagamento`, `/v1/produtos` (+ `/unidades`),
+ *   - `/v1/filiais`, `/v1/vendedores`, `/v1/formas-pagamento`, `/v1/prazos-pagamento`, `/v1/produtos` (Caixa Master),
  *     `/v1/precos`, `/v1/estoque`, `/v1/clientes`;
  *   - `/v1/filiais/lotes` (provando a FK `cadastros.entrada_lote → plataforma.api_credencial` da migração 0124),
  *     `/v1/lotes/:id`, `/v1/cursores/filiais` e `/v1/sinal`;
@@ -229,22 +229,15 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3F — Integração ponta-a-ponta d
         sku: 'SKU-F3F-01',
         nome: 'Filtro de Óleo Sintético',
         unidade: 'UN',
+        caixa_master_unidade: 'CX',
+        caixa_master_quantidade: 10,
         ncm: '2202.10.00',
         cest: '03.007.00',
-        unidades: [{ external_id: 'UN-F3F-CX10', unidade: 'CX', fator: 10, ativo: true, padrao: false }],
         ativo: true,
       },
     });
     expect(rProd.statusCode, rProd.body).toBe(201);
     const produtoId = rProd.json<{ id: string }>().id;
-
-    const rDelUn = await app.inject({
-      method: 'DELETE',
-      url: '/v1/produtos/ext:PRD-F3F-01/unidades/ext:UN-F3F-CX10',
-      headers: cabRest(credA),
-    });
-    expect(rDelUn.statusCode, rDelUn.body).toBe(200);
-    expect(rDelUn.json().deleted_at).toBeTruthy();
 
     const rPreco = await app.inject({
       method: 'POST',
