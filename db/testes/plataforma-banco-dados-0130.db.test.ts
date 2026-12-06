@@ -130,7 +130,8 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Banco de Dados no Superadmi
     expect(dados.versao_pg).toMatch(/^16\./);
     expect(dados.tamanho_bytes).toBeGreaterThan(0);
     expect(dados.conexoes_maximas).toBeGreaterThan(0);
-    expect(dados.ultima_migracao?.nome).toMatch(/^0130_plataforma_banco_dados\.sql$/);
+    expect(dados.ultima_migracao?.nome).toMatch(/^\d{4}_.+\.sql$/);
+    expect((dados.ultima_migracao?.nome ?? '') >= '0130_plataforma_banco_dados.sql').toBe(true);
     expect(dados.maiores_tabelas.length).toBeGreaterThan(0);
     expect(dados.maiores_tabelas.length).toBeLessThanOrEqual(15);
     expect(dados.papeis.map((p) => p.papel)).toEqual([
