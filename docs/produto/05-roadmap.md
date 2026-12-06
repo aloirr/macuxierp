@@ -28,6 +28,16 @@ Todos estão no backlog por decisão do Alexandre de 28/11 ("Tudo relacionado a 
 
 **Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre priorizar.
 
+## Evolução comercial — Benchmark Mercos (aditivo no contrato canônico)
+> Registrado em 06/12/2026 00h38 (Manaus), a pedido do Alexandre. Evoluções **sempre aditivas e retrocompatíveis** no contrato canônico do Macuxi ERP (cadastros, pedidos, faturamento, BKO e API).
+
+1. **`valor_minimo_cents` em Prazos/Condições de Pagamento (`prazo_pagamento`):** permitir definir pedido mínimo (sem ST/IPI) para liberar prazos mais longos no BKO, no app integrado e na API.
+2. **Sincronização de Fotos por Hash:** endpoint para consultar os hashes das fotos atuais de cada produto antes de enviar novas imagens para o S3, evitando reenvio desnecessário em cargas.
+3. **Restrição/Liberação de Categorias por Cliente:** opção de limitar quais categorias/nós do catálogo um cliente pode comprar (padrão = todas liberadas).
+4. **Estorno reversível de Faturamento no retorno do pedido:** ao cancelar no ERP uma NF vinculada ao pedido, estornar as quantidades faturadas daquela nota e recalcular automaticamente o status do pedido pela quantidade acumulada restante.
+5. **Estudo/ADR de Multi-representadas e Divisões:** avaliar suporte a `representada` / `divisao` para escritórios de representação comercial e grupos multi-marca.
+6. **Estudo/ADR de MCP Server Macuxi:** expor servidor MCP seguro (respeitando RLS, carteira, perfil e licença) sobre nossas rotas oficiais para uso com Claude/ChatGPT corporativo.
+
 ## Histórico: fases e previsões anteriores (até 28/11/2026)
 
 ## Fases e critérios de pronto
