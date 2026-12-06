@@ -51,6 +51,7 @@ export function montarEntrada(
       method: rota.metodo,
       url: `${prefixo}${rota.caminho}`,
       bodyLimit: LIMITE_BYTES_LOTE_ENTRADA,
+      config: { entrada: true },
       handler: async (req, reply) => {
         req.log = reply.log = req.log.child({ modulo: MODULO_ENTRADA, entrada: true });
         const agora = d.relogio.agora();

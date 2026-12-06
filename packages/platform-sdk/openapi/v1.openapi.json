@@ -333,78 +333,94 @@
             "required": [
               "valor_cents"
             ],
-            "type": "object"
+            "type": "object",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "status": {
             "const": "cancelado",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "vencimento": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "BaixaTituloRestEntrada": {
         "properties": {
           "data_baixa": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 64,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "forma": {
             "default": "externo",
             "maxLength": 30,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "pago_em": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "valor_cents": {
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
           "valor_cents"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "CatalogoNoHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "codigo": {
             "maxLength": 60,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nivel": {
             "maximum": 8,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nome": {
             "maxLength": 120,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "ordem": {
             "default": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "pai_external_id": {
             "maxLength": 200,
@@ -412,7 +428,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -422,15 +439,88 @@
           "nivel",
           "nome"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "ClienteHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
+          },
+          "contatos": {
+            "items": {
+              "properties": {
+                "cargo": {
+                  "maxLength": 80,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "maxLength": 160,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nome": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "papel": {
+                  "maxLength": 80,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "telefone": {
+                  "maxLength": 30,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "nome"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "credito_devolucao_cents": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "credito_disponivel_cents": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "documento": {
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "email": {
+            "maxLength": 160,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "endereco": {
             "properties": {
@@ -456,49 +546,102 @@
                 "type": "string"
               }
             },
-            "type": "object"
+            "type": "object",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "filial_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "formas_pagamento": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "inscricao_estadual": {
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "limite_credito_cents": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": true
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nome_fantasia": {
-            "maxLength": 60,
+            "maxLength": 160,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "observacao": {
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "prazo_medio_max_dias": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "razao_social": {
-            "maxLength": 60,
+            "maxLength": 160,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
+          },
+          "tabela_preco_external_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "telefone": {
+            "maxLength": 30,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "vendedor_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -508,7 +651,8 @@
           "limite_credito_cents",
           "razao_social"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "CodigoErroTecnicoApiRest": {
         "enum": [
@@ -535,11 +679,13 @@
           "conector_id": {
             "maxLength": 100,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "em": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "entidades": {
             "items": {
@@ -593,7 +739,8 @@
               ],
               "type": "object"
             },
-            "type": "array"
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "fila": {
             "items": {
@@ -625,18 +772,22 @@
               ],
               "type": "object"
             },
-            "type": "array"
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "parado_por_versao": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "versao_conector": {
             "pattern": "^\\d+\\.\\d+\\.\\d+$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "versao_contrato": {
             "const": "v1",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -647,7 +798,8 @@
           "versao_conector",
           "versao_contrato"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "CriarTituloRestEntrada": {
         "properties": {
@@ -656,47 +808,57 @@
               "producao",
               "homologacao"
             ],
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cliente_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "conta_como_real": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 64,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "filial_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nota_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "parcela": {
             "default": 1,
             "maximum": 999,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "total_parcelas": {
             "default": 1,
             "maximum": 999,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "valor_cents": {
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "vencimento": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -704,7 +866,51 @@
           "valor_cents",
           "vencimento"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
+      "CriticaPedido": {
+        "properties": {
+          "codigo": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "mensagem": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "registrado_em": {
+            "format": "date-time",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "sequencia_item": {
+            "minimum": 1,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "severidade": {
+            "enum": [
+              "info",
+              "aviso",
+              "erro"
+            ],
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "codigo",
+          "mensagem",
+          "registrado_em",
+          "severidade"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "CursorEntidadeRest": {
         "properties": {
@@ -1080,35 +1286,42 @@
       "EstoqueHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "deposito_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "deposito_nome": {
             "maxLength": 120,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "filial_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "produto_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "saldo": {
-            "type": "number"
+            "type": "number",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -1119,7 +1332,8 @@
           "produto_external_id",
           "saldo"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "EventoWebhookApiRest": {
         "enum": [
@@ -1173,36 +1387,43 @@
       "FilialEntrada": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "bairro": {
             "maxLength": 80,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cep": {
             "pattern": "^\\d{8}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cidade": {
             "maxLength": 80,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cnpj": {
             "maxLength": 18,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "codigo": {
             "maxLength": 20,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "complemento": {
             "maxLength": 80,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "crt": {
             "enum": [
@@ -1211,43 +1432,51 @@
               "3",
               "4"
             ],
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "logradouro": {
             "maxLength": 160,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nome": {
             "maxLength": 60,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "numero": {
             "maxLength": 20,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "regime_pis_cofins": {
             "enum": [
               "cumulativo",
               "nao_cumulativo"
             ],
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "telefone": {
             "maxLength": 30,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "uf": {
             "pattern": "^[A-Z]{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -1256,27 +1485,32 @@
           "external_id",
           "nome"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "FormaPagamentoHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "codigo": {
             "maxLength": 30,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "nome": {
             "maxLength": 60,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -1285,7 +1519,8 @@
           "external_id",
           "nome"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "InativacaoLoteRest": {
         "properties": {
@@ -1332,6 +1567,52 @@
           "situacao"
         ],
         "type": "object"
+      },
+      "ItemCortadoPedido": {
+        "properties": {
+          "motivo": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "produto_external_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_atendida": {
+            "minimum": 0,
+            "type": "number",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_cortada": {
+            "exclusiveMinimum": 0,
+            "type": "number",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_pedida": {
+            "exclusiveMinimum": 0,
+            "type": "number",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "sequencia": {
+            "minimum": 1,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "motivo",
+          "produto_external_id",
+          "quantidade_atendida",
+          "quantidade_cortada",
+          "quantidade_pedida",
+          "sequencia"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "ItemRecursoOperacional": {
         "properties": {
@@ -1431,7 +1712,8 @@
               "producao",
               "homologacao"
             ],
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "chave": {
             "maxLength": 44,
@@ -1439,47 +1721,57 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "conta_como_real": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "emitida_em": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "numero": {
             "exclusiveMinimum": 0,
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "pedido_id": {
             "format": "uuid",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "serie": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "updated_at": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "valor_total_cents": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -1494,32 +1786,51 @@
           "updated_at",
           "valor_total_cents"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
+      "PosicaoOperacionalPedido": {
+        "enum": [
+          "pendente",
+          "bloqueado_credito",
+          "bloqueado_comercial",
+          "liberado",
+          "em_separacao",
+          "faturado_parcial",
+          "faturado",
+          "cancelado"
+        ],
+        "type": "string"
       },
       "PrazoPagamentoHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "codigo": {
             "maxLength": 20,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "descricao": {
             "maxLength": 60,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "forma_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "parcelas_dias": {
             "anyOf": [
@@ -1536,7 +1847,8 @@
                 "minItems": 1,
                 "type": "array"
               }
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -1546,49 +1858,59 @@
           "forma_external_id",
           "parcelas_dias"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "PrecoHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "filial_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "preco_cents": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "produto_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "tabela_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "tabela_nome": {
             "maxLength": 120,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "vigencia_fim": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "vigencia_inicio": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -1600,7 +1922,8 @@
           "tabela_nome",
           "vigencia_inicio"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "ProdutoEntrada": {
         "properties": {
@@ -1609,10 +1932,12 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "catalogo_no_external_id": {
             "maxLength": 200,
@@ -1620,47 +1945,78 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "categoria": {
             "maxLength": 80,
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cest": {
             "pattern": "^\\d{7}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "desconto_maximo_pct": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "ean": {
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "etiquetas": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "marca": {
-            "maxLength": 60,
+            "maxLength": 80,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "marca_codigo": {
             "maxLength": 30,
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "ncm": {
             "pattern": "^\\d{8}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nome": {
-            "maxLength": 120,
+            "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "oferece_junto": {
             "items": {
@@ -1672,7 +2028,8 @@
             "type": [
               "array",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "referencias": {
             "items": {
@@ -1702,16 +2059,19 @@
             "type": [
               "array",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "sku": {
             "maxLength": 60,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "unidade": {
             "pattern": "^[A-Z]{1,4}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -1721,7 +2081,8 @@
           "sku",
           "unidade"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "QueryListaDelta": {
         "properties": {
@@ -2406,6 +2767,112 @@
         },
         "type": "object"
       },
+      "RetornoOperacionalPedidoEntrada": {
+        "properties": {
+          "criticas": {
+            "items": {
+              "properties": {
+                "codigo": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mensagem": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "registrado_em": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sequencia_item": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "severidade": {
+                  "enum": [
+                    "info",
+                    "aviso",
+                    "erro"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "codigo",
+                "mensagem",
+                "registrado_em",
+                "severidade"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "itens_cortados": {
+            "items": {
+              "properties": {
+                "motivo": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "produto_external_id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantidade_atendida": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "quantidade_cortada": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "quantidade_pedida": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "sequencia": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "motivo",
+                "produto_external_id",
+                "quantidade_atendida",
+                "quantidade_cortada",
+                "quantidade_pedida",
+                "sequencia"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "posicao_operacional": {
+            "enum": [
+              "pendente",
+              "bloqueado_credito",
+              "bloqueado_comercial",
+              "liberado",
+              "em_separacao",
+              "faturado_parcial",
+              "faturado",
+              "cancelado"
+            ],
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
+      },
       "TituloRest": {
         "properties": {
           "ambiente": {
@@ -2413,74 +2880,91 @@
               "producao",
               "homologacao"
             ],
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "cliente_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "conta_como_real": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "created_at": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "deleted_at": {
             "format": "date-time",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "external_id": {
             "maxLength": 200,
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           },
           "filial_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nota_id": {
             "format": "uuid",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "parcela": {
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "saldo_cents": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "total_parcelas": {
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "updated_at": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "valor_cents": {
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "vencimento": {
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [
@@ -2492,27 +2976,32 @@
           "valor_cents",
           "vencimento"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "VendedorHub": {
         "properties": {
           "ativo": {
-            "type": "boolean"
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           },
           "filial_external_id": {
             "maxLength": 200,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
           },
           "nome": {
             "maxLength": 80,
             "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
           }
         },
         "required": [
@@ -2520,7 +3009,8 @@
           "external_id",
           "nome"
         ],
-        "type": "object"
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "securitySchemes": {
@@ -2538,7 +3028,7 @@
     }
   },
   "info": {
-    "description": "Especificação oficial OpenAPI 3.1.0 da API REST Central do Macuxi ERP (ADR 0027; RF-INF-06 a RF-INF-11; RN-INF-15 a RN-INF-25). Autenticação de máquina por Authorization: Bearer <chave> + X-Macuxi-Conector-Id, escopos granulares <recurso>:<acao>, isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros e webhooks HMAC-SHA256.",
+    "description": "Especificação oficial OpenAPI 3.1.0 da API REST Central do Macuxi ERP (ADR 0027; RF-INF-06 a RF-INF-11; RN-INF-15 a RN-INF-25). Autenticação de máquina por Authorization: Bearer <chave> + X-Macuxi-Conector-Id, escopos granulares <recurso>:<acao>, isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros, compressão HTTP gzip/br (teto estrito de 8 MiB pós-descompressão) e webhooks HMAC-SHA256.\n\n## Integração Mínima (Dia 1)\nPara conectar um ERP terceiro no Dia 1 sem implementar recursos avançados, filtre a especificação por `x-macuxi-obrigatorio-mvp: true`.\n- **Recursos obrigatórios no Dia 1 (9):** filiais, vendedores, formas-pagamento, prazos-pagamento, produtos, precos, estoque, clientes, pedidos.\n- **Recursos avançados opcionais (`x-macuxi-obrigatorio-mvp: false`):** catalogo, pre-cadastros, titulos, notas-fiscais.\n- **Fluxo mínimo:** (1) autenticar com `Authorization: Bearer mk_live_...` + `X-Macuxi-Conector-Id`; (2) enviar cadastros na ordem (`filiais` → `vendedores` → `formas-pagamento` → `prazos-pagamento` → `produtos` → `precos` → `estoque` → `clientes`) via `POST /v1/<recurso>/lotes` e consultar `GET /v1/lotes/{id}`; (3) consumir pedidos via `GET /v1/pedidos` (ou `POST /v1/pedidos`) e reportar estágios/críticas/cortes via `POST /v1/pedidos/{id}/retorno`; (4) opcionalmente ativar compressão HTTP com `Accept-Encoding: br, gzip` e `Content-Encoding: br, gzip` (limite de 8 MiB após descomprimir).",
     "summary": "API REST central multiempresa do Macuxi ERP (/v1/...)",
     "title": "Macuxi ERP — API REST Central",
     "version": "1.0.0"
@@ -2606,6 +3096,7 @@
         ],
         "x-macuxi-escopo": "catalogo:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       },
       "post": {
@@ -2682,12 +3173,13 @@
         ],
         "x-macuxi-escopo": "catalogo:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       }
     },
     "/v1/catalogo/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo catalogo:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo catalogo:lote.",
         "operationId": "enviar_lote_catalogo",
         "parameters": [
           {
@@ -2761,6 +3253,7 @@
         ],
         "x-macuxi-escopo": "catalogo:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       }
     },
@@ -2830,6 +3323,7 @@
         ],
         "x-macuxi-escopo": "catalogo:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       },
       "get": {
@@ -2885,6 +3379,7 @@
         ],
         "x-macuxi-escopo": "catalogo:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       },
       "patch": {
@@ -2957,6 +3452,7 @@
         ],
         "x-macuxi-escopo": "catalogo:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       },
       "put": {
@@ -3043,6 +3539,7 @@
         ],
         "x-macuxi-escopo": "catalogo:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "catalogo"
       }
     },
@@ -3106,6 +3603,7 @@
         ],
         "x-macuxi-escopo": "clientes:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "clientes"
       },
       "post": {
@@ -3182,12 +3680,13 @@
         ],
         "x-macuxi-escopo": "clientes:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "clientes"
       }
     },
     "/v1/clientes/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo clientes:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo clientes:lote.",
         "operationId": "enviar_lote_clientes",
         "parameters": [
           {
@@ -3261,6 +3760,7 @@
         ],
         "x-macuxi-escopo": "clientes:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "clientes"
       }
     },
@@ -3330,6 +3830,7 @@
         ],
         "x-macuxi-escopo": "clientes:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "clientes"
       },
       "get": {
@@ -3385,6 +3886,7 @@
         ],
         "x-macuxi-escopo": "clientes:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "clientes"
       },
       "patch": {
@@ -3457,6 +3959,7 @@
         ],
         "x-macuxi-escopo": "clientes:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "clientes"
       },
       "put": {
@@ -3543,6 +4046,7 @@
         ],
         "x-macuxi-escopo": "clientes:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "clientes"
       }
     },
@@ -3605,7 +4109,8 @@
         "tags": [
           "lotes"
         ],
-        "x-macuxi-modulo": "cadastros"
+        "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/v1/estoque": {
@@ -3668,6 +4173,7 @@
         ],
         "x-macuxi-escopo": "estoque:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "estoque"
       },
       "post": {
@@ -3744,12 +4250,13 @@
         ],
         "x-macuxi-escopo": "estoque:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "estoque"
       }
     },
     "/v1/estoque/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo estoque:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo estoque:lote.",
         "operationId": "enviar_lote_estoque",
         "parameters": [
           {
@@ -3823,6 +4330,7 @@
         ],
         "x-macuxi-escopo": "estoque:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "estoque"
       }
     },
@@ -3892,6 +4400,7 @@
         ],
         "x-macuxi-escopo": "estoque:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "estoque"
       },
       "get": {
@@ -3947,6 +4456,7 @@
         ],
         "x-macuxi-escopo": "estoque:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "estoque"
       },
       "patch": {
@@ -4019,6 +4529,7 @@
         ],
         "x-macuxi-escopo": "estoque:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "estoque"
       },
       "put": {
@@ -4105,6 +4616,7 @@
         ],
         "x-macuxi-escopo": "estoque:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "estoque"
       }
     },
@@ -4168,6 +4680,7 @@
         ],
         "x-macuxi-escopo": "filiais:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "filiais"
       },
       "post": {
@@ -4244,12 +4757,13 @@
         ],
         "x-macuxi-escopo": "filiais:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "filiais"
       }
     },
     "/v1/filiais/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo filiais:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo filiais:lote.",
         "operationId": "enviar_lote_filiais",
         "parameters": [
           {
@@ -4323,6 +4837,7 @@
         ],
         "x-macuxi-escopo": "filiais:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "filiais"
       }
     },
@@ -4392,6 +4907,7 @@
         ],
         "x-macuxi-escopo": "filiais:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "filiais"
       },
       "get": {
@@ -4447,6 +4963,7 @@
         ],
         "x-macuxi-escopo": "filiais:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "filiais"
       },
       "patch": {
@@ -4519,6 +5036,7 @@
         ],
         "x-macuxi-escopo": "filiais:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "filiais"
       },
       "put": {
@@ -4605,6 +5123,7 @@
         ],
         "x-macuxi-escopo": "filiais:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "filiais"
       }
     },
@@ -4668,6 +5187,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "formas-pagamento"
       },
       "post": {
@@ -4744,12 +5264,13 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "formas-pagamento"
       }
     },
     "/v1/formas-pagamento/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo formas-pagamento:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo formas-pagamento:lote.",
         "operationId": "enviar_lote_formas_pagamento",
         "parameters": [
           {
@@ -4823,6 +5344,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "formas-pagamento"
       }
     },
@@ -4892,6 +5414,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "formas-pagamento"
       },
       "get": {
@@ -4947,6 +5470,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "formas-pagamento"
       },
       "patch": {
@@ -5019,6 +5543,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "formas-pagamento"
       },
       "put": {
@@ -5105,6 +5630,7 @@
         ],
         "x-macuxi-escopo": "formas-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "formas-pagamento"
       }
     },
@@ -5178,7 +5704,8 @@
         "tags": [
           "lotes"
         ],
-        "x-macuxi-modulo": "cadastros"
+        "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/v1/lotes/{id}/confirmar-inativacao": {
@@ -5254,7 +5781,8 @@
         "tags": [
           "lotes"
         ],
-        "x-macuxi-modulo": "cadastros"
+        "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false
       }
     },
     "/v1/notas-fiscais": {
@@ -5317,6 +5845,7 @@
         ],
         "x-macuxi-escopo": "notas-fiscais:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "notas-fiscais"
       }
     },
@@ -5374,6 +5903,7 @@
         ],
         "x-macuxi-escopo": "notas-fiscais:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "notas-fiscais"
       }
     },
@@ -5431,6 +5961,7 @@
         ],
         "x-macuxi-escopo": "notas-fiscais:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "notas-fiscais"
       }
     },
@@ -5498,6 +6029,7 @@
         ],
         "x-macuxi-escopo": "notas-fiscais:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "notas-fiscais"
       }
     },
@@ -5554,6 +6086,7 @@
         ],
         "x-macuxi-escopo": "notas-fiscais:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "notas-fiscais"
       }
     },
@@ -5594,7 +6127,8 @@
         "summary": "Especificação OpenAPI 3.1.0 da API REST Central (pública)",
         "tags": [
           "documentacao"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/v1/pedidos": {
@@ -5657,6 +6191,7 @@
         ],
         "x-macuxi-escopo": "pedidos:ler",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "pedidos"
       },
       "post": {
@@ -5748,6 +6283,7 @@
         ],
         "x-macuxi-escopo": "pedidos:escrever",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "pedidos"
       }
     },
@@ -5817,6 +6353,7 @@
         ],
         "x-macuxi-escopo": "pedidos:escrever",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pedidos"
       },
       "get": {
@@ -5872,6 +6409,7 @@
         ],
         "x-macuxi-escopo": "pedidos:ler",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "pedidos"
       },
       "patch": {
@@ -5944,6 +6482,7 @@
         ],
         "x-macuxi-escopo": "pedidos:escrever",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pedidos"
       }
     },
@@ -6057,11 +6596,13 @@
         ],
         "x-macuxi-escopo": "pedidos:escrever",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pedidos"
       }
     },
     "/v1/pedidos/{id}/retorno": {
       "get": {
+        "description": "Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e progresso de faturamento do pedido (T-0220).",
         "operationId": "obter_retorno_pedido",
         "parameters": [
           {
@@ -6077,7 +6618,7 @@
                 }
               }
             },
-            "description": "Situação e retorno de faturamento do pedido."
+            "description": "Situação, estágio operacional, críticas, cortes e retorno de faturamento do pedido."
           },
           "400": {
             "$ref": "#/components/responses/ErroValidacao"
@@ -6107,12 +6648,13 @@
             "ConectorId": []
           }
         ],
-        "summary": "Consultar retorno de faturamento do pedido",
+        "summary": "Consultar retorno operacional e de faturamento do pedido",
         "tags": [
           "pedidos"
         ],
         "x-macuxi-escopo": "pedidos:ler",
         "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "pedidos"
       }
     },
@@ -6176,6 +6718,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "prazos-pagamento"
       },
       "post": {
@@ -6252,12 +6795,13 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "prazos-pagamento"
       }
     },
     "/v1/prazos-pagamento/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo prazos-pagamento:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo prazos-pagamento:lote.",
         "operationId": "enviar_lote_prazos_pagamento",
         "parameters": [
           {
@@ -6331,6 +6875,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "prazos-pagamento"
       }
     },
@@ -6400,6 +6945,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "prazos-pagamento"
       },
       "get": {
@@ -6455,6 +7001,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "prazos-pagamento"
       },
       "patch": {
@@ -6527,6 +7074,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "prazos-pagamento"
       },
       "put": {
@@ -6613,6 +7161,7 @@
         ],
         "x-macuxi-escopo": "prazos-pagamento:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "prazos-pagamento"
       }
     },
@@ -6676,6 +7225,7 @@
         ],
         "x-macuxi-escopo": "pre-cadastros:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pre-cadastros"
       },
       "post": {
@@ -6767,6 +7317,7 @@
         ],
         "x-macuxi-escopo": "pre-cadastros:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pre-cadastros"
       }
     },
@@ -6836,6 +7387,7 @@
         ],
         "x-macuxi-escopo": "pre-cadastros:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pre-cadastros"
       },
       "get": {
@@ -6891,6 +7443,7 @@
         ],
         "x-macuxi-escopo": "pre-cadastros:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pre-cadastros"
       },
       "patch": {
@@ -6963,6 +7516,7 @@
         ],
         "x-macuxi-escopo": "pre-cadastros:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "pre-cadastros"
       }
     },
@@ -7026,6 +7580,7 @@
         ],
         "x-macuxi-escopo": "precos:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "precos"
       },
       "post": {
@@ -7102,12 +7657,13 @@
         ],
         "x-macuxi-escopo": "precos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "precos"
       }
     },
     "/v1/precos/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo precos:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo precos:lote.",
         "operationId": "enviar_lote_precos",
         "parameters": [
           {
@@ -7181,6 +7737,7 @@
         ],
         "x-macuxi-escopo": "precos:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "precos"
       }
     },
@@ -7250,6 +7807,7 @@
         ],
         "x-macuxi-escopo": "precos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "precos"
       },
       "get": {
@@ -7305,6 +7863,7 @@
         ],
         "x-macuxi-escopo": "precos:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "precos"
       },
       "patch": {
@@ -7377,6 +7936,7 @@
         ],
         "x-macuxi-escopo": "precos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "precos"
       },
       "put": {
@@ -7463,6 +8023,7 @@
         ],
         "x-macuxi-escopo": "precos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "precos"
       }
     },
@@ -7526,6 +8087,7 @@
         ],
         "x-macuxi-escopo": "produtos:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "produtos"
       },
       "post": {
@@ -7602,12 +8164,13 @@
         ],
         "x-macuxi-escopo": "produtos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "produtos"
       }
     },
     "/v1/produtos/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo produtos:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo produtos:lote.",
         "operationId": "enviar_lote_produtos",
         "parameters": [
           {
@@ -7681,6 +8244,7 @@
         ],
         "x-macuxi-escopo": "produtos:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "produtos"
       }
     },
@@ -7750,6 +8314,7 @@
         ],
         "x-macuxi-escopo": "produtos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "produtos"
       },
       "get": {
@@ -7805,6 +8370,7 @@
         ],
         "x-macuxi-escopo": "produtos:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "produtos"
       },
       "patch": {
@@ -7877,6 +8443,7 @@
         ],
         "x-macuxi-escopo": "produtos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "produtos"
       },
       "put": {
@@ -7963,6 +8530,7 @@
         ],
         "x-macuxi-escopo": "produtos:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "produtos"
       }
     },
@@ -8022,7 +8590,8 @@
         "tags": [
           "plataforma"
         ],
-        "x-macuxi-modulo": "cadastros"
+        "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/v1/titulos": {
@@ -8085,6 +8654,7 @@
         ],
         "x-macuxi-escopo": "titulos:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       },
       "post": {
@@ -8176,6 +8746,7 @@
         ],
         "x-macuxi-escopo": "titulos:escrever",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       }
     },
@@ -8245,6 +8816,7 @@
         ],
         "x-macuxi-escopo": "titulos:escrever",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       },
       "get": {
@@ -8300,6 +8872,7 @@
         ],
         "x-macuxi-escopo": "titulos:ler",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       },
       "patch": {
@@ -8371,6 +8944,7 @@
         ],
         "x-macuxi-escopo": "titulos:escrever",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       }
     },
@@ -8467,6 +9041,7 @@
         ],
         "x-macuxi-escopo": "titulos:escrever",
         "x-macuxi-modulo": "faturamento",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "titulos"
       }
     },
@@ -8530,6 +9105,7 @@
         ],
         "x-macuxi-escopo": "vendedores:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "vendedores"
       },
       "post": {
@@ -8606,12 +9182,13 @@
         ],
         "x-macuxi-escopo": "vendedores:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "vendedores"
       }
     },
     "/v1/vendedores/lotes": {
       "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Exige escopo vendedores:lote.",
+        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo vendedores:lote.",
         "operationId": "enviar_lote_vendedores",
         "parameters": [
           {
@@ -8685,6 +9262,7 @@
         ],
         "x-macuxi-escopo": "vendedores:lote",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "vendedores"
       }
     },
@@ -8754,6 +9332,7 @@
         ],
         "x-macuxi-escopo": "vendedores:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "vendedores"
       },
       "get": {
@@ -8809,6 +9388,7 @@
         ],
         "x-macuxi-escopo": "vendedores:ler",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "vendedores"
       },
       "patch": {
@@ -8881,6 +9461,7 @@
         ],
         "x-macuxi-escopo": "vendedores:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": false,
         "x-macuxi-recurso": "vendedores"
       },
       "put": {
@@ -8967,6 +9548,7 @@
         ],
         "x-macuxi-escopo": "vendedores:escrever",
         "x-macuxi-modulo": "cadastros",
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "vendedores"
       }
     }
@@ -10027,7 +10609,8 @@
       ],
       "entidade_legada": "catalogo_no",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": false
     },
     "clientes": {
       "acoes_permitidas": [
@@ -10038,7 +10621,8 @@
       ],
       "entidade_legada": "cliente",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "estoque": {
       "acoes_permitidas": [
@@ -10049,7 +10633,8 @@
       ],
       "entidade_legada": "estoque",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "filiais": {
       "acoes_permitidas": [
@@ -10060,7 +10645,8 @@
       ],
       "entidade_legada": "filial",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "formas-pagamento": {
       "acoes_permitidas": [
@@ -10071,7 +10657,8 @@
       ],
       "entidade_legada": "forma_pagamento",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "notas-fiscais": {
       "acoes_permitidas": [
@@ -10081,7 +10668,8 @@
       "entidade_legada": "nota",
       "grupo": "operacionais",
       "imutavel_fiscal": true,
-      "modulo": "faturamento"
+      "modulo": "faturamento",
+      "x-macuxi-obrigatorio-mvp": false
     },
     "pedidos": {
       "acoes_permitidas": [
@@ -10090,7 +10678,8 @@
         "webhook"
       ],
       "grupo": "operacionais",
-      "modulo": "pedido"
+      "modulo": "pedido",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "prazos-pagamento": {
       "acoes_permitidas": [
@@ -10101,7 +10690,8 @@
       ],
       "entidade_legada": "prazo_pagamento",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "pre-cadastros": {
       "acoes_permitidas": [
@@ -10110,7 +10700,8 @@
         "webhook"
       ],
       "grupo": "operacionais",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": false
     },
     "precos": {
       "acoes_permitidas": [
@@ -10121,7 +10712,8 @@
       ],
       "entidade_legada": "preco",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "produtos": {
       "acoes_permitidas": [
@@ -10132,7 +10724,8 @@
       ],
       "entidade_legada": "produto",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     },
     "titulos": {
       "acoes_permitidas": [
@@ -10142,7 +10735,8 @@
       ],
       "entidade_legada": "titulo",
       "grupo": "operacionais",
-      "modulo": "faturamento"
+      "modulo": "faturamento",
+      "x-macuxi-obrigatorio-mvp": false
     },
     "vendedores": {
       "acoes_permitidas": [
@@ -10153,7 +10747,8 @@
       ],
       "entidade_legada": "vendedor",
       "grupo": "cadastros",
-      "modulo": "cadastros"
+      "modulo": "cadastros",
+      "x-macuxi-obrigatorio-mvp": true
     }
   }
 }

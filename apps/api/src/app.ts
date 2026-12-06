@@ -87,6 +87,7 @@ import { diagnosticoBanco } from './erro-banco';
 import { enfileirarDoModulo, entradaDaChamada, responder } from './execucao-rota';
 import { lerMultipart } from './multipart';
 import { ipDoCliente } from './plataforma/ip-cliente';
+import { instalarCompressaoHttp } from './api-rest/compressao';
 import { montarApiRest, type DependenciasApiRest } from './api-rest/montar';
 import { montarEntrada, type DependenciasEntrada } from './entrada/montar';
 import { LimitePorChave, novosLimitesEsqueci, type LimitesEsqueci } from './plataforma/limite-ip';
@@ -172,6 +173,7 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     apiRest?: boolean;
     apiRestPublica?: boolean;
+    entrada?: boolean;
   }
 }
 
@@ -186,7 +188,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
         ? false
         : {
             level: 'info',
-            // O corpo nunca vai ao log (serializer abaixo); se um log trouxer o corpo, as senhas saem mesmo assim (T-0165).
+            // O corpo nunca vai ao log (serializer abaixo); se um log trouxer o corpo, as senhas e PII saem mesmo assim (T-0165, T-0218).
             redact: {
               paths: [
                 'req.headers.authorization',
@@ -209,6 +211,16 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
                 'body.recuperacao',
                 'req.body.foto_data_url',
                 'body.foto_data_url',
+                'req.body.documento',
+                'req.body.telefone',
+                'req.body.email',
+                'req.body.contatos',
+                'req.body.observacao',
+                'body.documento',
+                'body.telefone',
+                'body.email',
+                'body.contatos',
+                'body.observacao',
                 'segredo',
                 'otpauth',
                 'recuperacao',
@@ -230,6 +242,8 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   });
   // Antes de tudo: o hook dos cabeçalhos do dreno vale para todas as rotas (main.ts liga o SIGUSR2; dreno.ts).
   app.decorate('dreno', instalarDreno(app));
+  // T-0219: compressão HTTP gzip/br ponta a ponta (saída + entrada com trava anti-zip-bomb de 8 MiB pós-descompressão).
+  instalarCompressaoHttp(app);
   const servico = new ServicoAuth(d.banco, d.repoAuth, d.auth, d.relogio);
   const inatividade = new ConferenciaInatividade(d.banco, d.repoAuth, d.relogio);
 

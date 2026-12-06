@@ -41,9 +41,9 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
     expect(ProdutoHub.parse(produto)).toEqual(produto);
     const limpar = { marca_codigo: null, categoria: null, catalogo_no_external_id: null, aplicacao: null, referencias: [], oferece_junto: [] };
     expect(ProdutoHub.parse({ ...produto, ...limpar })).toEqual({ ...produto, ...limpar });
-    // marca segue como estava (Texto(60), sem null): mudar quebraria o cadastros.
-    expect(ProdutoHub.safeParse({ ...produto, marca: 'x'.repeat(60) }).success).toBe(true);
-    expect(ProdutoHub.safeParse({ ...produto, marca: 'x'.repeat(61) }).success).toBe(false);
+    // T-0218: marca ampliada de 60 para 80 chars (paridade com FDV), ainda sem null.
+    expect(ProdutoHub.safeParse({ ...produto, marca: 'x'.repeat(80) }).success).toBe(true);
+    expect(ProdutoHub.safeParse({ ...produto, marca: 'x'.repeat(81) }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, marca: null }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, marca_codigo: 'x'.repeat(31) }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, categoria: 'x'.repeat(81) }).success).toBe(false);
@@ -57,9 +57,11 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
     expect(ProdutoHub.safeParse({ ...produto, referencias: [ref('x'.repeat(31))] }).success).toBe(true);
   });
 
-  it('M8: o produto do Hub segue sem custo e sem preço de venda', () => {
+  it('M8: o produto do Hub segue sem custo e sem preço de venda (aceitando desconto_maximo_pct e etiquetas da T-0218)', () => {
     const lido = ProdutoHub.parse({ ...produto, custo_cents: 100, preco_venda_cents: 200, desconto_maximo_pct: 10, etiquetas: ['x'] });
-    for (const campo of ['custo_cents', 'preco_venda_cents', 'desconto_maximo_pct', 'etiquetas']) expect(lido).not.toHaveProperty(campo);
+    for (const campo of ['custo_cents', 'preco_venda_cents']) expect(lido).not.toHaveProperty(campo);
+    expect(lido.desconto_maximo_pct).toBe(10);
+    expect(lido.etiquetas).toEqual(['x']);
   });
 
   it('/v1/entrada: o ProdutoEntrada herda os campos novos, com os mesmos tetos', () => {

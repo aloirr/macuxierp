@@ -158,6 +158,49 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(allowParaRecursoRest('clientes', true)).toBe('GET, HEAD, PUT, PATCH, DELETE');
   });
 
+  it('T-0221: expõe x-macuxi-obrigatorio-mvp em recursos, rotas e campos + seção Integração Mínima (Dia 1)', () => {
+    const doc = gerarOpenApiV1();
+    expect(doc.info.description).toContain('Integração Mínima (Dia 1)');
+    expect(doc.info.description).toContain('x-macuxi-obrigatorio-mvp: true');
+
+    // Recursos: 9 MVP (true) vs 4 avançados (false)
+    for (const r of RECURSOS_API_REST) {
+      const meta = doc['x-macuxi-recursos'][r] as Record<string, unknown>;
+      expect(typeof meta['x-macuxi-obrigatorio-mvp']).toBe('boolean');
+      expect(meta['x-macuxi-obrigatorio-mvp']).toBe(METADADOS_RECURSOS_REST[r].obrigatorioMvp);
+    }
+    expect((doc['x-macuxi-recursos'].clientes as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(true);
+    expect((doc['x-macuxi-recursos'].catalogo as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(false);
+    expect((doc['x-macuxi-recursos']['notas-fiscais'] as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(false);
+
+    // Toda operação em paths possui x-macuxi-obrigatorio-mvp booleano
+    for (const [, metodos] of Object.entries(doc.paths)) {
+      for (const [, op] of Object.entries(metodos)) {
+        expect(typeof (op as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe('boolean');
+      }
+    }
+
+    // Campos de ClienteHub e ProdutoEntrada têm x-macuxi-obrigatorio-mvp (obrigatórios=true, opcionais=false)
+    const propsCliente = doc.components.schemas.ClienteHub?.properties as Record<string, Record<string, unknown>>;
+    expect(propsCliente.razao_social?.['x-macuxi-obrigatorio-mvp']).toBe(true);
+    expect(propsCliente.razao_social?.maxLength).toBe(160);
+    expect(propsCliente.credito_disponivel_cents?.['x-macuxi-obrigatorio-mvp']).toBe(false);
+    expect(propsCliente.credito_devolucao_cents?.['x-macuxi-obrigatorio-mvp']).toBe(false);
+
+    const propsProduto = doc.components.schemas.ProdutoEntrada?.properties as Record<string, Record<string, unknown>>;
+    expect(propsProduto.nome?.['x-macuxi-obrigatorio-mvp']).toBe(true);
+    expect(propsProduto.nome?.maxLength).toBe(200);
+    expect(propsProduto.marca?.maxLength).toBe(80);
+    expect(propsProduto.desconto_maximo_pct?.['x-macuxi-obrigatorio-mvp']).toBe(false);
+    expect(propsProduto.etiquetas?.['x-macuxi-obrigatorio-mvp']).toBe(false);
+
+    // Schemas T-0220 presentes
+    expect(doc.components.schemas).toHaveProperty('PosicaoOperacionalPedido');
+    expect(doc.components.schemas).toHaveProperty('CriticaPedido');
+    expect(doc.components.schemas).toHaveProperty('ItemCortadoPedido');
+    expect(doc.components.schemas).toHaveProperty('RetornoOperacionalPedidoEntrada');
+  });
+
   it('paridade byte-a-byte com o artefato versionado packages/platform-sdk/openapi/v1.openapi.json (trava anti-drift)', () => {
     const artefato = readFileSync(ARTEFATO_OPENAPI, 'utf8');
     const gerado = serializarOpenApiV1(gerarOpenApiV1());
