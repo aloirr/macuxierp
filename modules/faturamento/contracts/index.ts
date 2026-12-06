@@ -705,8 +705,39 @@ export const QueryNotasFiscaisRest = QueryListaDelta.extend({
   ambiente: FiltroAmbienteNotaRest,
   serie: z.coerce.number().int().min(0).max(999).optional(),
   numero: z.coerce.number().int().min(1).max(999_999_999).optional(),
+  /** T-0222: filtra notas emitidas a partir desta data-hora ISO UTC. */
+  emitida_desde: z.string().datetime().optional(),
+  /** T-0222: atalho em dias corridos (ex.: 90 ou 180 para filtro 90 dias | 180 dias | Todas). */
+  dias: z.coerce.number().int().min(1).max(3650).optional(),
+  /** T-0222: quando true, hidrata `itens[]` (`nota_itens`) em cada nota retornada na listagem. */
+  incluir_itens: z.preprocess(
+    (v) => (v === 'true' || v === '1' || v === true ? true : v === 'false' || v === '0' || v === false ? false : v),
+    z.boolean().optional().default(false),
+  ),
 });
 export type QueryNotasFiscaisRest = z.infer<typeof QueryNotasFiscaisRest>;
+
+/** Item fiscal da nota em `GET /v1/notas-fiscais/:id` e `GET /v1/notas-fiscais?incluir_itens=true` (centavos e quantidade escala 4; T-0222). */
+export const NotaFiscalRestItemDetalhe = z.object({
+  sequencia: z.number().int().min(1),
+  produto_id: Uuid,
+  codigo: z.string().nullable(),
+  descricao: z.string().nullable(),
+  ncm: z.string().nullable(),
+  unidade: z.string().nullable(),
+  cfop: z.string(),
+  cst: z.string().nullable().optional(),
+  quantidade: Qtd4,
+  quantidade_escala4: Qtd4.optional(),
+  valor_unitario_cents: Centavos,
+  valor_produto_cents: Centavos,
+  subtotal_cents: Centavos.optional(),
+  desconto_cents: Centavos,
+  frete_cents: Centavos,
+  outras_cents: Centavos,
+  valor_total_cents: Centavos,
+});
+export type NotaFiscalRestItemDetalhe = z.infer<typeof NotaFiscalRestItemDetalhe>;
 
 /** Item de `/v1/notas-fiscais` (alinhado a `NotaFiscalRest` do OpenAPI 3.1, Simulador e RN-INF-19/20; sem segredos/certificados). */
 export const NotaFiscalRestItem = z.object({
@@ -745,27 +776,9 @@ export const NotaFiscalRestItem = z.object({
   created_at: z.string().datetime(),
   updated_at: z.string().datetime(),
   deleted_at: z.string().datetime().nullable(),
+  itens: z.array(NotaFiscalRestItemDetalhe).optional(),
 });
 export type NotaFiscalRestItem = z.infer<typeof NotaFiscalRestItem>;
-
-/** Item fiscal da nota em `GET /v1/notas-fiscais/:id` (centavos e quantidade escala 4). */
-export const NotaFiscalRestItemDetalhe = z.object({
-  sequencia: z.number().int().min(1),
-  produto_id: Uuid,
-  codigo: z.string().nullable(),
-  descricao: z.string().nullable(),
-  ncm: z.string().nullable(),
-  unidade: z.string().nullable(),
-  cfop: z.string(),
-  quantidade: Qtd4,
-  valor_unitario_cents: Centavos,
-  valor_produto_cents: Centavos,
-  desconto_cents: Centavos,
-  frete_cents: Centavos,
-  outras_cents: Centavos,
-  valor_total_cents: Centavos,
-});
-export type NotaFiscalRestItemDetalhe = z.infer<typeof NotaFiscalRestItemDetalhe>;
 
 /** Evento fiscal da nota em `GET /v1/notas-fiscais/:id` e `GET /v1/notas-fiscais/:id/eventos`. */
 export const NotaFiscalRestEvento = z.object({

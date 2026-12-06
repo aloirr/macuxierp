@@ -98,6 +98,7 @@ export interface RepositorioApiRestFaturamento {
   obterNota(tx: Transacao, id: IdentificadorRest): Promise<NotaFiscalRestItem | null>;
   obterNotaParaDanfe(tx: Transacao, id: IdentificadorRest): Promise<NotaParaDanfeRest | null>;
   itensDaNota(tx: Transacao, notaId: string): Promise<NotaFiscalRestItemDetalhe[]>;
+  itensDasNotas(tx: Transacao, notaIds: readonly string[]): Promise<Map<string, NotaFiscalRestItemDetalhe[]>>;
   eventosDaNota(tx: Transacao, notaId: string): Promise<NotaFiscalRestEvento[]>;
   lerXmlAutorizado(tx: Transacao, notaId: string): Promise<{ readonly xml: string; readonly chave_acesso: string } | null>;
   lerUltimoXmlAssinado(tx: Transacao, notaId: string): Promise<{ readonly xml: string } | null>;
@@ -318,6 +319,7 @@ function mapearNota(l: LinhaNotaCrua): NotaFiscalRestItem {
 }
 
 interface LinhaItemNotaCrua {
+  nota_id?: string;
   sequencia: number;
   produto_id: string;
   codigo: string | null;
@@ -325,6 +327,7 @@ interface LinhaItemNotaCrua {
   ncm: string | null;
   unidade: string | null;
   cfop: string;
+  cst: string | null;
   quantidade: string;
   valor_unitario_centavos: string;
   valor_produto_centavos: string;
@@ -564,8 +567,9 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
           AND ($9::text IS NULL OR n.status = $9::text)
           AND ($10::int IS NULL OR n.serie = $10::int)
           AND ($11::int IS NULL OR n.numero = $11::int)
+          AND ($12::timestamptz IS NULL OR n.emitida_em >= $12::timestamptz)
         ORDER BY date_trunc('milliseconds', n.updated_at) ASC, n.id ASC
-        LIMIT $12`,
+        LIMIT $13`,
       [
         f.incluir_inativos,
         alteradoDesde,
@@ -578,6 +582,7 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
         f.status ?? null,
         f.serie ?? null,
         f.numero ?? null,
+        f.emitida_desde ?? null,
         f.limite + 1,
       ],
     );
@@ -616,6 +621,7 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
               i.produto_retrato->>'ncm' AS ncm,
               i.produto_retrato->>'unidade' AS unidade,
               i.cfop,
+              COALESCE(i.tributos->'icms'->>'cst', i.tributos->'icms'->>'csosn') AS cst,
               i.quantidade::text AS quantidade,
               i.valor_unitario_centavos::text AS valor_unitario_centavos,
               i.valor_produto_centavos::text AS valor_produto_centavos,
@@ -628,22 +634,84 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
         ORDER BY i.n_item ASC`,
       [notaId],
     );
-    return linhas.map((l) => ({
-      sequencia: l.sequencia,
-      produto_id: l.produto_id,
-      codigo: l.codigo,
-      descricao: l.descricao,
-      ncm: l.ncm,
-      unidade: l.unidade,
-      cfop: l.cfop,
-      quantidade: inteiroSeguro(l.quantidade),
-      valor_unitario_cents: inteiroSeguro(l.valor_unitario_centavos),
-      valor_produto_cents: inteiroSeguro(l.valor_produto_centavos),
-      desconto_cents: inteiroSeguro(l.desconto_centavos),
-      frete_cents: inteiroSeguro(l.frete_centavos),
-      outras_cents: inteiroSeguro(l.outras_centavos),
-      valor_total_cents: inteiroSeguro(l.valor_total_centavos),
-    }));
+    return linhas.map((l) => {
+      const qtd = inteiroSeguro(l.quantidade);
+      const totalCents = inteiroSeguro(l.valor_total_centavos);
+      return {
+        sequencia: l.sequencia,
+        produto_id: l.produto_id,
+        codigo: l.codigo,
+        descricao: l.descricao,
+        ncm: l.ncm,
+        unidade: l.unidade,
+        cfop: l.cfop,
+        cst: l.cst ?? null,
+        quantidade: qtd,
+        quantidade_escala4: qtd,
+        valor_unitario_cents: inteiroSeguro(l.valor_unitario_centavos),
+        valor_produto_cents: inteiroSeguro(l.valor_produto_centavos),
+        subtotal_cents: totalCents,
+        desconto_cents: inteiroSeguro(l.desconto_centavos),
+        frete_cents: inteiroSeguro(l.frete_centavos),
+        outras_cents: inteiroSeguro(l.outras_centavos),
+        valor_total_cents: totalCents,
+      };
+    });
+  },
+
+  async itensDasNotas(tx, notaIds) {
+    const mapa = new Map<string, NotaFiscalRestItemDetalhe[]>();
+    if (notaIds.length === 0) return mapa;
+    const linhas = await tx.consultar<LinhaItemNotaCrua>(
+      `SELECT i.nota_id,
+              i.n_item::int AS sequencia,
+              i.produto_id,
+              i.produto_retrato->>'codigo' AS codigo,
+              i.produto_retrato->>'descricao' AS descricao,
+              i.produto_retrato->>'ncm' AS ncm,
+              i.produto_retrato->>'unidade' AS unidade,
+              i.cfop,
+              COALESCE(i.tributos->'icms'->>'cst', i.tributos->'icms'->>'csosn') AS cst,
+              i.quantidade::text AS quantidade,
+              i.valor_unitario_centavos::text AS valor_unitario_centavos,
+              i.valor_produto_centavos::text AS valor_produto_centavos,
+              i.desconto_centavos::text AS desconto_centavos,
+              i.frete_centavos::text AS frete_centavos,
+              i.outras_centavos::text AS outras_centavos,
+              i.valor_total_centavos::text AS valor_total_centavos
+         FROM faturamento.nota_item i
+        WHERE i.nota_id = ANY($1::uuid[]) AND i.deleted_at IS NULL
+        ORDER BY i.nota_id ASC, i.n_item ASC`,
+      [[...notaIds]],
+    );
+    for (const l of linhas) {
+      const notaId = l.nota_id;
+      if (!notaId) continue;
+      const qtd = inteiroSeguro(l.quantidade);
+      const totalCents = inteiroSeguro(l.valor_total_centavos);
+      const lista = mapa.get(notaId) ?? [];
+      lista.push({
+        sequencia: l.sequencia,
+        produto_id: l.produto_id,
+        codigo: l.codigo,
+        descricao: l.descricao,
+        ncm: l.ncm,
+        unidade: l.unidade,
+        cfop: l.cfop,
+        cst: l.cst ?? null,
+        quantidade: qtd,
+        quantidade_escala4: qtd,
+        valor_unitario_cents: inteiroSeguro(l.valor_unitario_centavos),
+        valor_produto_cents: inteiroSeguro(l.valor_produto_centavos),
+        subtotal_cents: totalCents,
+        desconto_cents: inteiroSeguro(l.desconto_centavos),
+        frete_cents: inteiroSeguro(l.frete_centavos),
+        outras_cents: inteiroSeguro(l.outras_centavos),
+        valor_total_cents: totalCents,
+      });
+      mapa.set(notaId, lista);
+    }
+    return mapa;
   },
 
   async eventosDaNota(tx, notaId) {
