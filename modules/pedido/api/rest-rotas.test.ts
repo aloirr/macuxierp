@@ -34,6 +34,7 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
       'PATCH /pedidos/:id',
       'POST /pedidos',
       'POST /pedidos/:id/cancelar',
+      'POST /pedidos/:id/retorno',
     ]);
     expect(rotas.every((r) => r.recurso === 'pedidos' && (r.acao === 'ler' || r.acao === 'escrever'))).toBe(true);
   });
@@ -385,5 +386,95 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
       expect(rDelBloq.corpo.codigo).toBe('RN-PED-02');
       expect(gravado.deleted_at).toBeNull();
     }
+  });
+
+  it('T-0220: POST e GET /v1/pedidos/:id/retorno persistem e devolvem posicao_operacional, criticas e itens_cortados', async () => {
+    const p = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-t0220-1' },
+      corpo: pedidoManual({ external_id: 'RET-OP-1' }),
+    });
+    expect(p.status).toBe(201);
+
+    // Antes de gravar posição explícita: deriva de status (aprovado -> liberado) e listas vazias
+    const antes = await api.chamar('GET', '/pedidos/ext:RET-OP-1/retorno');
+    expect(antes.status).toBe(200);
+    expect(antes.corpo).toMatchObject({
+      status: 'aprovado',
+      posicao_operacional: 'liberado',
+      criticas: [],
+      itens_cortados: [],
+    });
+
+    const criticas = [
+      {
+        codigo: 'LIMITE_CREDITO_EXCEDIDO',
+        severidade: 'aviso',
+        mensagem: 'Cliente acima de 80% do limite',
+        registrado_em: '2026-12-01T14:00:00.000Z',
+      },
+      {
+        codigo: 'ESTOQUE_PARCIAL',
+        severidade: 'erro',
+        mensagem: 'Saldo insuficiente no depósito principal',
+        sequencia_item: 1,
+        registrado_em: '2026-12-01T14:01:00.000Z',
+      },
+    ];
+    const itensCortados = [
+      {
+        sequencia: 1,
+        produto_external_id: 'PROD-01',
+        quantidade_pedida: 10,
+        quantidade_atendida: 6,
+        quantidade_cortada: 4,
+        motivo: 'Falta de estoque no lote atual',
+      },
+    ];
+
+    const postRet = await api.chamar('POST', '/pedidos/ext:RET-OP-1/retorno', {
+      corpo: {
+        posicao_operacional: 'em_separacao',
+        criticas,
+        itens_cortados: itensCortados,
+      },
+    });
+    expect(postRet.status).toBe(200);
+    expect(postRet.corpo).toMatchObject({
+      posicao_operacional: 'em_separacao',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    // GET detalhe e GET retorno refletem os dados gravados
+    const detalhe = await api.chamar('GET', '/pedidos/ext:RET-OP-1');
+    expect(detalhe.status).toBe(200);
+    expect(detalhe.corpo).toMatchObject({
+      posicao_operacional: 'em_separacao',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    // Atualização parcial de apenas posicao_operacional preserva criticas e itens_cortados
+    const postParc = await api.chamar('POST', '/pedidos/ext:RET-OP-1/retorno', {
+      corpo: { posicao_operacional: 'bloqueado_comercial' },
+    });
+    expect(postParc.status).toBe(200);
+    expect(postParc.corpo).toMatchObject({
+      posicao_operacional: 'bloqueado_comercial',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    // Corpo vazio é rejeitado com 400 VALIDACAO
+    const postVazio = await api.chamar('POST', '/pedidos/ext:RET-OP-1/retorno', { corpo: {} });
+    expect(postVazio.status).toBe(400);
+
+    // Pedido inativado bloqueia atualização operacional com 422 RN-PED-02
+    expect((await api.chamar('DELETE', '/pedidos/ext:RET-OP-1')).status).toBe(200);
+    const postInativo = await api.chamar('POST', '/pedidos/ext:RET-OP-1/retorno', {
+      corpo: { posicao_operacional: 'cancelado' },
+    });
+    expect(postInativo.status).toBe(422);
+    expect(postInativo.corpo.codigo).toBe('RN-PED-02');
   });
 });

@@ -11,7 +11,7 @@ import { STATUS_COMPROMETEM, divergenciaDoTotal, proximaNumeracao, resumoDaLista
 import { FUSO_TENANT, RecuoRecusadoPeloBanco, erroTransicao } from './util';
 import { NUMERO_INICIAL_PADRAO, ParametrosVendasEPedido, StatusPedido, type DecisaoPedido, type HistoricoPedido, type Pendencia } from '../contracts';
 import type {
-  DadosCabecalho, FiltroDeltaPedidosRest, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
+  AtualizacaoRetornoOperacional, DadosCabecalho, FiltroDeltaPedidosRest, FiltroPedidos, ItemGravado, LinhaLista, NovaAprovacao, NovoEvento, NovoItem, NovoPedido, PedidoGravado, RepoPedidos,
 } from './portas';
 
 type Dict = Record<string, unknown>;
@@ -34,6 +34,8 @@ const COLUNAS_PEDIDO = [
   'desconto_pct_bp', 'acrescimo_pct_bp', `${N('desconto_valor_centavos')} AS desconto_valor_centavos`, `${N('acrescimo_valor_centavos')} AS acrescimo_valor_centavos`,
   'ajuste_em', 'financeiro_pct_bp', `${N('subtotal_itens_centavos')} AS subtotal_itens_centavos`, `${N('desconto_cabecalho_centavos')} AS desconto_cabecalho_centavos`,
   `${N('acrescimo_cabecalho_centavos')} AS acrescimo_cabecalho_centavos`, `${N('financeiro_info_centavos')} AS financeiro_info_centavos`,
+  // T-0220 (0132): retorno operacional estruturado do pedido.
+  'posicao_operacional', 'criticas', 'itens_cortados',
 ].join(', ');
 
 const COLUNAS_ITEM = [
@@ -234,6 +236,22 @@ class RepoPedidosSql implements RepoPedidos {
 
   async atualizarObservacao(id: string, observacao: string | null): Promise<void> {
     await executar(this.tx, 'UPDATE pedido.pedido SET observacao = $2 WHERE id = $1', [id, observacao]);
+  }
+
+  async atualizarRetornoOperacional(id: string, d: AtualizacaoRetornoOperacional): Promise<void> {
+    const sets: string[] = [];
+    const p: unknown[] = [id];
+    if (d.posicao_operacional !== undefined) {
+      sets.push(`posicao_operacional = $${p.push(d.posicao_operacional)}`);
+    }
+    if (d.criticas !== undefined) {
+      sets.push(`criticas = $${p.push(JSON.stringify(d.criticas))}::jsonb`);
+    }
+    if (d.itens_cortados !== undefined) {
+      sets.push(`itens_cortados = $${p.push(JSON.stringify(d.itens_cortados))}::jsonb`);
+    }
+    if (sets.length === 0) return;
+    await executar(this.tx, `UPDATE pedido.pedido SET ${sets.join(', ')} WHERE id = $1`, p);
   }
 
   async inativarLogicamente(id: string): Promise<string> {

@@ -10,12 +10,12 @@ import type { CondicaoPagamento, PrecoVigente } from '@macuxierp/cadastros/contr
 import {
   ClienteRetrato, ParametrosVendasEPedido, Pedido, ProdutoRetrato,
   type AprovarEntrada, type CancelarEntrada, type ClienteParaPedido, type EnderecoEntrega, type MotivoCodigo, type MotivoRecusa, type PedidoFdvEntrada,
-  type PedidoManualEntrada, type PedidoRestPatchEntrada, type Pendencia, type PendenciaDetalhada, type ProdutoParaPedido, type RecusarEntrada, type ResultadoRecebimentoFdv,
-  type StatusPedido,
+  type PedidoManualEntrada, type PedidoRestPatchEntrada, type Pendencia, type PendenciaDetalhada, type ProdutoParaPedido, type RecusarEntrada,
+  type ResultadoRecebimentoFdv, type RetornoOperacionalPedidoEntrada, type StatusPedido,
 } from '../contracts';
 import {
   avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, decidirAprovacao, decidirInativacaoLogicaPedido, decidirPatchPedidoRest,
-  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decisaoAutomatica, descontoLiquidoItem, divergenciaDoTotal, foraDoCredito,
+  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decidirRetornoOperacionalPedido, decisaoAutomatica, descontoLiquidoItem, divergenciaDoTotal, foraDoCredito,
   normalizarMotivoCancelamentoRest, normalizarMotivoRecusaRest, numeroParaExibicao, possiveis, precoBase, regravarRetratoHierarquia,
   resumoDosItens, TEXTO_PRAZO, totalItem, totalizarAjuste, travaCliente, validarTransicao, verificarFracaoDosItens, violacao,
   type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
@@ -240,6 +240,9 @@ export function criarServico(deps: Dependencias) {
       pendencias,
       historico,
       decisao,
+      posicao_operacional: p.posicao_operacional ?? null,
+      criticas: p.criticas ?? [],
+      itens_cortados: p.itens_cortados ?? [],
     });
   };
 
@@ -955,6 +958,61 @@ export function criarServico(deps: Dependencias) {
     return { id: p.id, external_id: p.external_id, deleted_at: deletedAt };
   }
 
-  return { lancar, lancarViaRest, editar, revalidar, aprovar, recusar, cancelar, receberFdv, patchViaRest, inativarViaRest, detalhar };
+  // ---- Retorno operacional estruturado via API REST (`POST /v1/pedidos/:id/retorno`, T-0220) ----
+  async function registrarRetornoOperacionalViaRest(
+    tx: Transacao,
+    fx: Efeitos,
+    identificador: IdentificadorRest,
+    entrada: RetornoOperacionalPedidoEntrada,
+  ): Promise<{ gravado: PedidoGravado; detalhe: Pedido }> {
+    const repo = deps.repositorios(tx);
+    const p = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true, paraAtualizar: true });
+    if (!p) throw erros.naoEncontrado('Pedido');
+
+    const decisao = decidirRetornoOperacionalPedido({ deletado: (p.deleted_at ?? null) !== null });
+    if (!decisao.ok) throw erroTransicao(decisao.possiveis, decisao.mensagem);
+
+    await repo.atualizarRetornoOperacional(p.id, {
+      ...(entrada.posicao_operacional !== undefined ? { posicao_operacional: entrada.posicao_operacional } : {}),
+      ...(entrada.criticas !== undefined ? { criticas: entrada.criticas } : {}),
+      ...(entrada.itens_cortados !== undefined ? { itens_cortados: entrada.itens_cortados } : {}),
+    });
+
+    await fx.auditar({
+      acao: 'pedido.retorno_operacional',
+      entidade: 'pedido',
+      entidade_id: p.id,
+      antes: {
+        posicao_operacional: p.posicao_operacional ?? null,
+        qtd_criticas: p.criticas?.length ?? 0,
+        qtd_itens_cortados: p.itens_cortados?.length ?? 0,
+      },
+      depois: {
+        posicao_operacional: entrada.posicao_operacional !== undefined ? entrada.posicao_operacional : (p.posicao_operacional ?? null),
+        qtd_criticas: entrada.criticas !== undefined ? entrada.criticas.length : (p.criticas?.length ?? 0),
+        qtd_itens_cortados: entrada.itens_cortados !== undefined ? entrada.itens_cortados.length : (p.itens_cortados?.length ?? 0),
+      },
+    });
+    log(
+      fx,
+      {
+        pedido_id: p.id,
+        acao: 'retorno_operacional_rest',
+        posicao_operacional: entrada.posicao_operacional ?? p.posicao_operacional ?? null,
+        qtd_criticas: entrada.criticas?.length ?? p.criticas?.length ?? 0,
+        qtd_itens_cortados: entrada.itens_cortados?.length ?? p.itens_cortados?.length ?? 0,
+      },
+      'retorno operacional do pedido atualizado via API REST',
+    );
+
+    const final = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: p.id }, { incluirInativos: true });
+    if (!final) throw erros.naoEncontrado('Pedido');
+    return { gravado: final, detalhe: await detalhar(tx, repo, final) };
+  }
+
+  return {
+    lancar, lancarViaRest, editar, revalidar, aprovar, recusar, cancelar, receberFdv,
+    patchViaRest, inativarViaRest, registrarRetornoOperacionalViaRest, detalhar,
+  };
 }
 

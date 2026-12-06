@@ -347,4 +347,62 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       expect(idsBko).not.toContain(pDel.corpo.id);
     });
   });
+
+  it('T-0220: POST e GET /v1/pedidos/:id/retorno em Postgres real persistem posicao_operacional, criticas e itens_cortados com macuxierp_app + RLS', async () => {
+    const T = await criarTenant(efemero.admin, 'rest-pedido-t0220', ['core', 'cadastros', 'pedido']);
+    const criado = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 't0220-pg-001' },
+      corpo: pedidoManual({ external_id: 'PG-RET-OP-1' }),
+    });
+    expect(criado.status).toBe(201);
+
+    const criticas = [
+      {
+        codigo: 'BLOQ_CREDITO',
+        severidade: 'erro',
+        mensagem: 'Título vencido há 15 dias',
+        registrado_em: AGORA.toISOString(),
+      },
+    ];
+    const itensCortados = [
+      {
+        sequencia: 1,
+        produto_external_id: 'PROD-PG-01',
+        quantidade_pedida: 5,
+        quantidade_atendida: 3,
+        quantidade_cortada: 2,
+        motivo: 'Corte parcial de separação',
+      },
+    ];
+
+    const gravado = await chamarRest(T, 'POST', '/pedidos/ext:PG-RET-OP-1/retorno', {
+      corpo: {
+        posicao_operacional: 'bloqueado_credito',
+        criticas,
+        itens_cortados: itensCortados,
+      },
+    });
+    expect(gravado.status).toBe(200);
+    expect(gravado.corpo).toMatchObject({
+      posicao_operacional: 'bloqueado_credito',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    const lido = await chamarRest(T, 'GET', '/pedidos/ext:PG-RET-OP-1/retorno');
+    expect(lido.status).toBe(200);
+    expect(lido.corpo).toMatchObject({
+      posicao_operacional: 'bloqueado_credito',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    // Verifica persistência física no PostgreSQL (colunas da migração 0132)
+    const [row] = await admin('SELECT posicao_operacional, criticas, itens_cortados FROM pedido.pedido WHERE id = $1', [criado.corpo.id]);
+    expect(row).toEqual({
+      posicao_operacional: 'bloqueado_credito',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+  });
 });

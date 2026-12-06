@@ -3,6 +3,8 @@ import {
   calcularRetornoFaturamento,
   decidirInativacaoLogicaPedido,
   decidirPatchPedidoRest,
+  decidirRetornoOperacionalPedido,
+  derivarPosicaoOperacional,
   normalizarMotivoCancelamentoRest,
   normalizarMotivoRecusaRest,
 } from './rest';
@@ -154,6 +156,29 @@ describe('domain/rest — regras puras do recurso REST /v1/pedidos', () => {
         motivo_texto: null,
       });
       expect(normalizarMotivoRecusaRest({ motivo_codigo: 'solicitacao_cliente' })).toMatchObject({ ok: false, campo: 'motivo_codigo' });
+    });
+  });
+
+  describe('T-0220: derivarPosicaoOperacional e decidirRetornoOperacionalPedido', () => {
+    it('deriva a posição operacional padrão a partir do status canônico quando não gravada explicitamente', () => {
+      expect(derivarPosicaoOperacional('recebido')).toBe('pendente');
+      expect(derivarPosicaoOperacional('em_analise')).toBe('pendente');
+      expect(derivarPosicaoOperacional('aprovado')).toBe('liberado');
+      expect(derivarPosicaoOperacional('faturado_parcial')).toBe('faturado_parcial');
+      expect(derivarPosicaoOperacional('faturado')).toBe('faturado');
+      expect(derivarPosicaoOperacional('cancelado')).toBe('cancelado');
+      expect(derivarPosicaoOperacional('recusado')).toBe('cancelado');
+    });
+
+    it('prioriza a posição operacional gravada quando presente', () => {
+      expect(derivarPosicaoOperacional('em_analise', 'bloqueado_credito')).toBe('bloqueado_credito');
+      expect(derivarPosicaoOperacional('aprovado', 'em_separacao')).toBe('em_separacao');
+      expect(derivarPosicaoOperacional('em_analise', 'bloqueado_comercial')).toBe('bloqueado_comercial');
+    });
+
+    it('RN-PED-02: bloqueia atualização de retorno operacional apenas quando o pedido está inativado', () => {
+      expect(decidirRetornoOperacionalPedido({ deletado: false })).toEqual({ ok: true });
+      expect(decidirRetornoOperacionalPedido({ deletado: true })).toMatchObject({ ok: false, rn: 'RN-PED-02', possiveis: [] });
     });
   });
 });

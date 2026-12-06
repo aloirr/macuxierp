@@ -9,8 +9,8 @@ import type { z } from 'zod';
 import type { MotivoSistema } from '../domain';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
 import type {
-  ClienteParaPedido, ClienteRetrato, DecisaoPedido, EnderecoEntrega, Frete, HistoricoPedido, MotivoCodigo, OrigemPedido,
-  Pendencia, ProdutoParaPedido, ProdutoRetrato, StatusPedido,
+  ClienteParaPedido, ClienteRetrato, CriticaPedido, DecisaoPedido, EnderecoEntrega, Frete, HistoricoPedido, ItemCortadoPedido,
+  MotivoCodigo, OrigemPedido, Pendencia, PosicaoOperacionalPedido, ProdutoParaPedido, ProdutoRetrato, StatusPedido,
 } from '../contracts';
 import type { ItemListaPedido, paginaPedidos } from '../web/paginas';
 
@@ -121,7 +121,17 @@ export interface PedidoGravado {
   updated_at: string;
   /** Preenchido apenas quando inativado logicamente (RN-INF-18); nulo nos pedidos ativos. */
   deleted_at?: string | null;
+  /** T-0220 (0132): retorno operacional estruturado do pedido. */
+  posicao_operacional?: PosicaoOperacionalPedido | null;
+  criticas?: CriticaPedido[];
+  itens_cortados?: ItemCortadoPedido[];
   itens: ItemGravado[];
+}
+
+export interface AtualizacaoRetornoOperacional {
+  readonly posicao_operacional?: PosicaoOperacionalPedido | null;
+  readonly criticas?: readonly CriticaPedido[];
+  readonly itens_cortados?: readonly ItemCortadoPedido[];
 }
 
 export type NovoItem = Omit<ItemGravado, 'id' | 'quantidade_faturada'>;
@@ -241,6 +251,8 @@ export interface RepoPedidos {
   listarDeltaRest(f: FiltroDeltaPedidosRest): Promise<PedidoGravado[]>;
   /** Atualiza somente a observação no cabeçalho (PATCH REST controlado, RN-PED-02). */
   atualizarObservacao(id: string, observacao: string | null): Promise<void>;
+  /** Atualiza retorno operacional estruturado do pedido (T-0220): posição operacional, críticas e itens cortados. */
+  atualizarRetornoOperacional(id: string, d: AtualizacaoRetornoOperacional): Promise<void>;
   /** Exclusão lógica (RN-INF-18): marca `deleted_at = now()` sem remover fisicamente e devolve o carimbo UTC. */
   inativarLogicamente(id: string): Promise<string>;
   /** Transição pelo gatilho `pedido.validar_status`: transição fora da tabela vira 422 `RN-PED-02` com `possiveis`. */
