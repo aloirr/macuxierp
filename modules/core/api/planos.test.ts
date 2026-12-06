@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   ArmazenamentoMemoria,
   CAMINHO_CORE_ASSINATURA,
+  CAMINHO_CORE_PLANOS,
   CAMINHOS_PLANOS_PLATAFORMA,
   CODIGOS_ERRO_PLANOS,
   ErroApi,
@@ -155,9 +156,28 @@ function montarPlataforma(assAtual: FichaAssinatura | null = fichaMock()) {
 }
 
 function montarBko(situacao: SituacaoLicencasTenant | null, ficha: FichaAssinatura | null = fichaMock()) {
+  let fichaAtual = ficha;
   const repo = Object.assign(new RepositorioCoreMemoria(), {
     situacaoLicencas: async () => situacao,
-    fichaAssinatura: async () => ficha,
+    fichaAssinatura: async () => fichaAtual,
+    listarPlanos: async () => [PLANO_ESSENCIAL, PLANO_EMPRESARIAL],
+    alterarAssinatura: async (
+      _tx: Transacao,
+      p: { planoId: string; ciclo: 'mensal' | 'anual'; adicionais: Record<string, number> },
+    ) => {
+      const plano = p.planoId === PLANO_EMPRESARIAL_ID ? PLANO_EMPRESARIAL : PLANO_ESSENCIAL;
+      fichaAtual = fichaMock({
+        ...(fichaAtual ?? {}),
+        plano,
+        ciclo: p.ciclo,
+        adicionais: p.adicionais,
+        usuarios: {
+          contratado: (plano.limite_usuarios ?? 0) + (p.adicionais.usuario_extra ?? 0),
+          em_uso: fichaAtual?.usuarios.em_uso ?? 2,
+        },
+      });
+      return fichaAtual;
+    },
   });
   repo.filiaisVivas = new Set([FILIAL]);
   repo.usuarios.push({
@@ -331,4 +351,50 @@ describe('T-0054: rotas de planos e travas de licença no core (RN-PLA-02, 04, 0
     const resAdm = await bko.chamar('GET', CAMINHO_CORE_ASSINATURA, { perfil: 'administrador' });
     expect(resAdm).toMatchObject({ corpo: { assinatura: { id: ASSINATURA_ID } } });
   });
+
+  it('0135 (RN-PLA-05): BKO GET /planos e PUT /assinatura ajustam adicionais sem mudar plano e recusam abaixo do uso', async () => {
+    delete process.env.MACUXIERP_PLANOS;
+    const bkoOff = montarBko(null, fichaMock());
+    await expect(bkoOff.chamar('GET', CAMINHO_CORE_PLANOS)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      bkoOff.chamar('PUT', CAMINHO_CORE_ASSINATURA, {
+        corpo: { plano_id: PLANO_ESSENCIAL_ID, ciclo: 'mensal', adicionais: { usuario_extra: 2 } },
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    process.env.MACUXIERP_PLANOS = '1';
+    const bko = montarBko(null, fichaMock({ usuarios: { contratado: 5, em_uso: 4 } }));
+    await expect(bko.chamar('GET', CAMINHO_CORE_PLANOS, { perfil: 'vendedor' })).rejects.toMatchObject({ status: 403 });
+    await expect(
+      bko.chamar('PUT', CAMINHO_CORE_ASSINATURA, {
+        perfil: 'vendedor',
+        corpo: { plano_id: PLANO_ESSENCIAL_ID, ciclo: 'mensal', adicionais: { usuario_extra: 3 } },
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    const rPlanos = await bko.chamar('GET', CAMINHO_CORE_PLANOS);
+    expect((rPlanos.corpo as { planos: Plano[] }).planos).toHaveLength(2);
+
+    // Reduzir adicionais abaixo do uso (limite 2 + 1 = 3 < 4 em uso) -> 422 PLANO_ABAIXO_DO_USO
+    await expect(
+      bko.chamar('PUT', CAMINHO_CORE_ASSINATURA, {
+        corpo: { plano_id: PLANO_ESSENCIAL_ID, ciclo: 'mensal', adicionais: { usuario_extra: 1 } },
+      }),
+    ).rejects.toMatchObject({ status: 422, codigo: CODIGOS_ERRO_PLANOS.planoAbaixoDoUso });
+
+    // Aumentar adicionais mantendo o MESMO plano Essencial -> 200 sem trocar plano
+    const rOk = await bko.chamar('PUT', CAMINHO_CORE_ASSINATURA, {
+      corpo: { plano_id: PLANO_ESSENCIAL_ID, ciclo: 'mensal', adicionais: { usuario_extra: 3 } },
+    });
+    expect(rOk).toMatchObject({
+      corpo: {
+        assinatura: {
+          plano: { id: PLANO_ESSENCIAL_ID, codigo: 'essencial' },
+          adicionais: { usuario_extra: 3 },
+          usuarios: { contratado: 5, em_uso: 4 },
+        },
+      },
+    });
+  });
 });
+
