@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoEfemero, PG_DISPONIVEL, type BancoEfemero } from '../../../packages/platform-sdk/src/pg-testes';
-import { fixtureModulos, fixturePlataforma, novoTenant } from '../../../db/testes/fixture';
+import { fixtureModulos, fixturePlataforma, fixtureProdutoSimilar, novoTenant } from '../../../db/testes/fixture';
 
 /** O que o teste usa do cliente do pool do admin (a raiz não tem @types/pg). */
 interface ClientePg {
@@ -71,7 +71,7 @@ describe.skipIf(!PG_DISPONIVEL)('RLS de core e cadastros no PostgreSQL (papel ma
 
   beforeAll(async () => {
     b = await criarBancoEfemero();
-    await b.admin.query([A, B].map((t) => fixturePlataforma(t) + fixtureModulos(t)).join('\n'));
+    await b.admin.query([A, B].map((t) => fixturePlataforma(t) + fixtureModulos(t) + fixtureProdutoSimilar(t)).join('\n'));
     const r = await b.admin.query<{ nome: string; oficial: boolean }>(
       `SELECT n.nspname || '.' || k.relname AS nome,
               EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = k.relname
