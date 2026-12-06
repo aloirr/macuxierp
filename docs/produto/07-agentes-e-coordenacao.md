@@ -6,9 +6,8 @@
 ```
                          Alexandre (dono do produto)
                                    │  recados (aloirr/macuxierp-recados) e chat
-              ┌────────────────────┴────────────────────┐
-   "MacuxiERP - Agente PO" (skill agente-po)   "MacuxiERP - Gerente Projeto" (gerente-projetos)
-              └──────── pedidos e decisões ────────────►│
+                                   ▼
+                     "MacuxiERP - Gerente Projeto" (gerente-projetos)
      ┌──────────────────┬──────────────────┬────────────┴─────┬──────────────────┬───────────────┐
   Engenheiro de      Engenheiro de      Designer UX        Banco de Dados     Testes            Design de marca
   Software Sênior    Aplicativos        (packages/ui,      (macuxierp, RLS,   (integração,      (marca Macuxi;
@@ -23,8 +22,7 @@
 ## Papéis
 | Agente | Responsabilidade | Não faz |
 |---|---|---|
-| **gerente-projetos** | Comanda o time: tarefas `T-nnnn`, delega (sessões filhas), acompanha recados e bloqueios, quadro, roadmap, previsão e docs de produto; faz os merges pela regra; reporta ao Alexandre | Não escreve código |
-| **Agente PO** (sessão fixa, skill `agente-po`) | Conversa com o Alexandre sobre o produto; transforma pedidos em RF/RN e critérios; grava o chat como recado | Não escreve código nem arquivo do repositório |
+| **gerente-projetos** | Comanda o time: tarefas `T-nnnn`, delega (sessões filhas), acompanha recados e bloqueios, quadro, roadmap, previsão e docs de produto; faz os merges pela regra; reporta diretamente ao Alexandre (Agente PO separado descontinuado em 06/12/2026) | Não escreve código |
 | **engenheiro-software** | Plataforma: `apps/api`, `apps/worker`, `platform-sdk`, `config`, contratos, fronteiras, CI e deploy (`.github/`), `scripts/`, raiz; ADRs; **revisão final** | Não implementa regra de módulo |
 | **engenheiro-apps** | **Só o shell web do BKO** (`apps/web`); revisão técnica das telas | Sem mobile; não mexe em `packages/ui`, API, CI ou raiz |
 | **designer-ux** | `packages/ui` e `docs/design/`; revisão de visual, hierarquia e textos | Não escreve regra nem tela de módulo |
@@ -94,8 +92,7 @@ criado_em: 2026-11-21T14:05:12-04:00
 - **Início de sessão**: commit vazio com o trailer `Agente: <dono>` no último bloco (`git commit --allow-empty`); a entrega entra nele por `--amend`, e o PR sai com um commit só.
 
 ## Sessões fixas
-- **"MacuxiERP - Gerente Projeto"**: rondas a cada 15–20 min — caixas, PRs `[PRONTO PARA MERGE]`, CI do `main`, quadro, vagas.
-- **"MacuxiERP - Agente PO"**: conversa de produto com o Alexandre (skill `agente-po`).
+- **"MacuxiERP - Gerente Projeto"**: rondas a cada 15–20 min — caixas, PRs `[PRONTO PARA MERGE]`, CI do `main`, quadro, vagas. *(O Agente PO separado foi descontinuado em 06/12/2026.)*
 
 ## Prompt de sessão filha (regra do Alexandre no prompt de abertura, anexo do R-20261120-213835-gerente-projetos)
 - Começa pela **tarefa concreta de código, com caminhos de arquivo**.
