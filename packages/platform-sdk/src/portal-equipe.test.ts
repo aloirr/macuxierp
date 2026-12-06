@@ -152,6 +152,7 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
       'plataforma.perfis',
       'plataforma.banco_dados',
       'plataforma.email',
+      'plataforma.ia',
     ]);
     expect(() => EuPlataforma.parse({ ...eu, permissoes: ['plataforma.tudo'] })).toThrow();
     expect(PERMISSOES_SUPERADMIN).toEqual([...PERMISSOES_PLATAFORMA]);
@@ -172,10 +173,12 @@ describe('T-0140-B — gestão da equipe de plataforma', () => {
     expect(permiteAcaoPlataforma('administrador', 'plataforma.perfil.ver')).toBe(false);
     expect(permiteAcaoPlataforma('administrador', 'plataforma.banco.status')).toBe(false);
     expect(permiteAcaoPlataforma('administrador', 'plataforma.email.ver')).toBe(false);
+    expect(permiteAcaoPlataforma('administrador', 'plataforma.ia.ver')).toBe(false);
     expect(permissoesDoPerfilPlataforma('consulta_equipe')).toEqual(['plataforma.empresas', 'plataforma.integracoes', 'plataforma.acesso', 'plataforma.auditoria', 'plataforma.notificacoes']);
     expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.perfis');
     expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.banco_dados');
     expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.email');
+    expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.ia');
     const semEmpresas = { ...sdk.MATRIZ_PADRAO_PLATAFORMA.consulta_equipe, empresas: { ver: false, criar: false, editar: false, inativar: false } };
     expect(permissoesDoPerfilPlataforma('consulta_equipe', semEmpresas)).not.toContain('plataforma.empresas');
     expect(permissoesDoPerfilPlataforma('superadmin')).toEqual(PERMISSOES_SUPERADMIN);

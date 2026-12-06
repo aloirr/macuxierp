@@ -152,6 +152,8 @@ export function erroDaPlataforma(e: unknown): unknown {
       return new ErroApi(403, CODIGO_HIERARQUIA, MENSAGEM_HIERARQUIA);
     case SQLSTATES_EQUIPE.emailAtualDivergente:
       return new ErroApi(409, 'CONFLITO', MENSAGEM_EMAIL_ATUAL_DIVERGENTE, undefined, { codigo: CODIGO_EMAIL_ATUAL_DIVERGENTE });
+    case 'MXA10': // 0140: tentar ativar provedor de IA sem chave cadastrada
+      return new ErroApi(422, 'IA_SEM_CHAVE', 'Cadastre a chave de API antes de ativar o provedor.');
     case 'P0002': // no_data_found: empresa ou administrador inexistente
       return erros.naoEncontrado('Registro');
     case '23505': // unique_violation: empresa que já tem administrador, slug ou e-mail em uso

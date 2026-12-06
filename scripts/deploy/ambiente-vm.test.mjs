@@ -78,15 +78,16 @@ describe('ambiente-vm.sh: gerados.env (T-0057, pepper da entrada)', () => {
       'MACUXIERP_CHAVE_INTEGRACAO',
       'MACUXIERP_CHAVE_TOTP',
       'MACUXIERP_CHAVE_MAIL',
+      'MACUXIERP_CHAVE_IA',
     ]) assert.ok(sentinela.includes(n), n);
     assert.ok(sentinela.every((l) => /^MACUXIERP_[A-Z0-9_]+$/.test(l)), 'a sentinela levou um valor');
     assert.equal(statSync(join(erp, '.chaves-geradas')).mode & 0o777, 0o600);
   });
 
-  it('chaves de cofre (.env): MACUXIERP_CHAVE_A1, INTEGRACAO, TOTP e MAIL geradas (64 hex, 600), sem default vazio no compose.yml e validadas no implantar.sh', () => {
+  it('chaves de cofre (.env): MACUXIERP_CHAVE_A1, INTEGRACAO, TOTP, MAIL e IA geradas (64 hex, 600), sem default vazio no compose.yml e validadas no implantar.sh', () => {
     const envTexto = readFileSync(join(erp, '.env'), 'utf8');
     assert.equal(statSync(join(erp, '.env')).mode & 0o777, 0o600);
-    const chaves = ['MACUXIERP_CHAVE_A1', 'MACUXIERP_CHAVE_INTEGRACAO', 'MACUXIERP_CHAVE_TOTP', 'MACUXIERP_CHAVE_MAIL'];
+    const chaves = ['MACUXIERP_CHAVE_A1', 'MACUXIERP_CHAVE_INTEGRACAO', 'MACUXIERP_CHAVE_TOTP', 'MACUXIERP_CHAVE_MAIL', 'MACUXIERP_CHAVE_IA'];
     const valores = new Set();
     for (const nome of chaves) {
       const v = valor(envTexto, nome);

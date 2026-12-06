@@ -117,12 +117,18 @@ export const ACOES_PLATAFORMA = [
   'plataforma.email.config_salvar',
   'plataforma.email.config_testar',
   'plataforma.email.config_revogar',
+  // Paridade ADR 0090: gestão dos provedores de Assistente IA no Superadmin (exclusivo Master)
+  'plataforma.ia.ver',
+  'plataforma.ia.provedor_salvar',
+  'plataforma.ia.provedor_ativar',
+  'plataforma.ia.provedor_testar',
+  'plataforma.ia.provedor_revogar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
 /**
  * O par (assunto, verbo) da matriz de cada ação (ADR 0012 §1-C §2; RN-CORE-55), o mesmo da `permissao_da_funcao()` da
- * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028; E-mail, ADR 0029). Ação nova sem linha aqui não
+ * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028; E-mail, ADR 0029; IA, paridade ADR 0090). Ação nova sem linha aqui não
  * compila. Trocar e-mail e enviar senha temporária são `editar` no assunto do alvo. A ação de rota que serve a leitura e a
  * escrita (ex.: `plataforma.cadastros.carga`) tem o par da escrita; o `GET` dela pede só o `ver` (`parDaRotaPlataforma`).
  */
@@ -195,6 +201,11 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.email.config_salvar': null,
   'plataforma.email.config_testar': null,
   'plataforma.email.config_revogar': null,
+  'plataforma.ia.ver': null,
+  'plataforma.ia.provedor_salvar': null,
+  'plataforma.ia.provedor_ativar': null,
+  'plataforma.ia.provedor_testar': null,
+  'plataforma.ia.provedor_revogar': null,
 });
 
 /**
@@ -342,6 +353,8 @@ export interface ContextoPlataforma extends ContextoPlataformaBase {
   contas?: ContasPlataforma;
   /** T-0165: o perfil e a matriz vigentes de quem pede (lidos com a sessão, neste pedido), para a hierarquia na rota. */
   ator?: { perfil: PerfilPlataforma; matriz: MatrizPermissoesPlataforma };
+  /** Paridade ADR 0090: chave mestra do cofre de IA (`MACUXIERP_CHAVE_IA`, 32 bytes); ausente = cofre indisponível (503). */
+  chaveIa?: Buffer | null;
 }
 
 /**

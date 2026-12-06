@@ -52,9 +52,21 @@ export function chaveMailDoAmbiente(env: Readonly<Record<string, string | undefi
   return bruto?.trim() ? lerChaveMestra(VAR_CHAVE_MAIL, bruto) : null;
 }
 
+/** Variável da chave mestra do cofre de provedores de IA (paridade ADR 0090): 32 bytes (hex ou base64). */
+export const VAR_CHAVE_IA = 'MACUXIERP_CHAVE_IA';
+
+/**
+ * `MACUXIERP_CHAVE_IA` do ambiente (paridade ADR 0090): ausente ou em branco = `null` (API sobe; rotas de chaves de IA
+ * respondem 503); presente e inválida = `ErroCifra` citando apenas o nome da variável.
+ */
+export function chaveIaDoAmbiente(env: Readonly<Record<string, string | undefined>>): Buffer | null {
+  const bruto = env[VAR_CHAVE_IA];
+  return bruto?.trim() ? lerChaveMestra(VAR_CHAVE_IA, bruto) : null;
+}
+
 /**
  * Finalidades da subchave (ADR 0024 §2, decisão K2 a de 30/11/2026): todo cifrado novo feito com a
- * `MACUXIERP_CHAVE_INTEGRACAO` ou `MACUXIERP_CHAVE_MAIL` usa a subchave da própria finalidade, nunca a chave mestra crua, para que o cifrado de uma
+ * `MACUXIERP_CHAVE_INTEGRACAO`, `MACUXIERP_CHAVE_MAIL` ou `MACUXIERP_CHAVE_IA` usa a subchave da própria finalidade, nunca a chave mestra crua, para que o cifrado de uma
  * finalidade não abra em outra. Lista fechada: finalidade nova = linha aqui + ADR. O texto entra no `info` do HKDF e nunca
  * muda depois de haver dado cifrado com ele (mudar = `@v2` e recifrar). A credencial do FDV (0007,
  * `integracao_fdv.credencial.chave_cifrada`) é anterior à regra e segue na chave mestra crua (versão 1), como o worker a abre.
@@ -73,6 +85,8 @@ export const FINALIDADE_MAIL_RESEND_API_KEY = 'mail.resend.api_key@v1';
 export const FINALIDADE_MAIL_RESEND_WEBHOOK = 'mail.resend.webhook_secret@v1';
 /** Finalidade do cifrado do segredo TOTP 2FA de conta de funcionário no Macuxi Mail (ADR 0029). */
 export const FINALIDADE_MAIL_CONTA_TOTP = 'mail.conta.totp@v1';
+/** Finalidade do cifrado da chave de API dos provedores de IA em `plataforma.ia_provedor` (paridade ADR 0090). */
+export const FINALIDADE_IA_PROVEDOR_CHAVE_API = 'plataforma.ia_provedor.chave_api@v1';
 export const FINALIDADES_SUBCHAVE = Object.freeze([
   FINALIDADE_COPIA_ENTRADA,
   FINALIDADE_AUDITORIA_EMAIL,
@@ -81,6 +95,7 @@ export const FINALIDADES_SUBCHAVE = Object.freeze([
   FINALIDADE_MAIL_RESEND_API_KEY,
   FINALIDADE_MAIL_RESEND_WEBHOOK,
   FINALIDADE_MAIL_CONTA_TOTP,
+  FINALIDADE_IA_PROVEDOR_CHAVE_API,
 ] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 
