@@ -636,6 +636,19 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/plataforma/banco/operacoes/:id",
+      "area": "plataforma",
+      "origem": {
+        "tipo": "ficticio"
+      }
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/banco/status",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/plataforma/empresas",
       "area": "plataforma"
     },
