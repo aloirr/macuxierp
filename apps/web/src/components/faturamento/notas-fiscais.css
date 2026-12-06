@@ -88,24 +88,6 @@ table.tabela-notas tbody tr.linha-expandida td:first-child {
   box-shadow: inset 3px 0 0 var(--mx-cor-azul-noite);
 }
 
-.btn-expandir-nota {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--mx-cor-azul-noite);
-  font-family: var(--mx-fonte-codigo);
-  font-weight: 700;
-  cursor: pointer;
-  padding: 2px 6px 2px 0;
-}
-
-.link-nota-detalhe {
-  color: var(--mx-cor-azul-noite);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 tr.linha-detalhe > td {
   padding: 0;
   background: var(--mx-cor-superficie-suave, #F4F6F9);

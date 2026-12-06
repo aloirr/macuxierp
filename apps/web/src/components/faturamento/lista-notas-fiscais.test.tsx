@@ -113,7 +113,7 @@ describe('T-0222: ListaNotasFiscais com filtro 90 dias | 180 dias | Todas e expa
       ),
     );
 
-    for (const t of ['Itens da NF-e 4812/1 (1)', 'PAST-4410', 'Pastilha Freio Diant. Cerâmica', '12', 'R$ 118,50', 'R$ 1.422,00', '5102 / 060']) {
+    for (const t of ['Ações de NF-e 4812/1', 'Itens da NF-e 4812/1 (1)', 'PAST-4410', 'Pastilha Freio Diant. Cerâmica', '12', 'R$ 118,50', 'R$ 1.422,00', '5102 / 060']) {
       expect(h, t).toContain(t);
     }
   });
