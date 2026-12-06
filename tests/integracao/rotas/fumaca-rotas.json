@@ -267,6 +267,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/planos",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/usuarios",
       "area": "bko"
     },

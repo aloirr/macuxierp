@@ -130,6 +130,51 @@ describe.skipIf(!PG_DISPONIVEL)('T-0054 e T-0090: integração ponta a ponta (Pl
     expect(rIsencao.statusCode).toBe(200);
     const rAssDepois = await api.chamar('a', 'GET', '/v1/core/assinatura', undefined, 'administrador');
     expect(rAssDepois.json<{ assinatura: FichaAssinatura }>().assinatura.usuarios.em_uso).toBe(0);
+
+    // 0135 (RN-PLA-05 / RN-PLA-06): catálogo v2 (+15%) + ajuste de adicionais no BKO sem mudar o plano
+    expect(essencial.versao).toBe(2);
+    expect(essencial.adicionais.find((a) => a.codigo === 'usuario_extra')?.preco_unitario_centavos).toBe(6900);
+    expect(essencial.adicionais.find((a) => a.codigo === 'filial_extra')?.preco_unitario_centavos).toBe(12650);
+
+    // BKO GET /v1/core/planos: 403 vendedor, 200 administrador (sem plano piloto)
+    const rPlanosVend = await api.chamar('a', 'GET', '/v1/core/planos', undefined, 'vendedor');
+    expect(rPlanosVend.statusCode).toBe(403);
+    const rPlanosBko = await api.chamar('a', 'GET', '/v1/core/planos', undefined, 'administrador');
+    expect(rPlanosBko.statusCode).toBe(200);
+    const planosBko = rPlanosBko.json<{ planos: Plano[] }>().planos;
+    expect(planosBko.map((p) => p.codigo)).toEqual(expect.arrayContaining(['essencial', 'profissional', 'empresarial']));
+    expect(planosBko.map((p) => p.codigo)).not.toContain('piloto');
+
+    // BKO PUT /v1/core/assinatura: aumenta +3 usuários, +1 filial e +1 integração mantendo o MESMO plano Essencial
+    const rPutVend = await api.chamar(
+      'a',
+      'PUT',
+      '/v1/core/assinatura',
+      { plano_id: essencial.id, ciclo: 'mensal', adicionais: { usuario_extra: 3 } },
+      'vendedor',
+    );
+    expect(rPutVend.statusCode).toBe(403);
+
+    const rPutAdm = await api.chamar(
+      'a',
+      'PUT',
+      '/v1/core/assinatura',
+      {
+        plano_id: essencial.id,
+        ciclo: 'mensal',
+        adicionais: { usuario_extra: 3, filial_extra: 1, integracao_fdv: 1 },
+      },
+      'administrador',
+    );
+    expect(rPutAdm.statusCode).toBe(200);
+    const assBko = rPutAdm.json<{ assinatura: FichaAssinatura }>().assinatura;
+    expect(assBko.plano.id).toBe(essencial.id);
+    expect(assBko.plano.codigo).toBe('essencial');
+    expect(assBko.usuarios.contratado).toBe(6);
+    expect(assBko.filiais_emissoras.contratado).toBe(2);
+    // 29000 + 3*6900 (20700) + 1*12650 + 14900 = 77250 centavos (R$ 772,50/mês)
+    expect(assBko.valor_mensal_centavos).toBe(77250);
+    expect(assBko.valor_anual_centavos).toBe(772500);
   });
 
   it('T-0090 (ADR 0012 §7-A): ciclo completo de TOTP e códigos de recuperação no banco real (0126)', async () => {
