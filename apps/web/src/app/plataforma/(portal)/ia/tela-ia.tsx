@@ -9,6 +9,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { CampoSenha, Chip, Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useMemo, useState, useTransition } from 'react';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
   definirAtivoProvedorIaAcao,
@@ -159,6 +160,22 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
     });
   };
 
+  const atualizarProvedores = async () => {
+    limpar();
+    const r = await recarregarProvedoresIaAcao();
+    if (!r.ok) {
+      mostrar(resultadoErro(r.erro));
+      return;
+    }
+    setDados(r.valor);
+    setModelos((atuais) => ({
+      claude: r.valor.provedores.find((p) => p.provedor === 'claude')?.modelo_padrao ?? atuais.claude,
+      chatgpt: r.valor.provedores.find((p) => p.provedor === 'chatgpt')?.modelo_padrao ?? atuais.chatgpt,
+      gemini: r.valor.provedores.find((p) => p.provedor === 'gemini')?.modelo_padrao ?? atuais.gemini,
+    }));
+    mostrar(resultadoSucesso('Provedores de IA atualizados.'));
+  };
+
   return (
     <div className="bd-pagina">
       <header className="bd-cabecalho">
@@ -291,7 +308,7 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
         </section>
       ) : null}
 
-      <div className="rodape-acoes bd-rodape">
+      <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
         <button
           type="button"
           className="botao"
@@ -316,6 +333,11 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
         >
           Testar conexão
         </button>
+        <BotaoAtualizar
+          className="botao-secundario"
+          desabilitado={pendente}
+          aoAtualizar={atualizarProvedores}
+        />
         <ResultadoAcao resultado={resultado} chave={chaveResultado} />
         <button
           type="button"

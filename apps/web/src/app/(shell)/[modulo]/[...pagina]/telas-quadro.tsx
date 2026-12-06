@@ -9,6 +9,7 @@ import { TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { RespostaFonte, opcoesDaResposta } from '@/lib/descritor/fontes';
 import { cartoesDaBandeira } from '@/lib/telas/bandeira';
 import { ambientesComPadrao } from '@/lib/telas/ambiente';
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { ListaPerfisAcesso } from '@/components/core/lista-perfis-acesso';
 import { VistaCertificados } from '@/components/core/vista-certificados';
 import { VistaAmbienteFiscal, VistaEmpresa } from '@/components/core/vistas';
@@ -50,7 +51,12 @@ export async function TelaAmbienteFiscal({ acesso, perfil }: { acesso: string; p
       getValidado('/v1/core/ambientes-fiscais', ListaAmbientes, acesso, 'ambientes', true),
       nomesDasFiliais(acesso, perfil),
     ]);
-    return <VistaAmbienteFiscal quadro={quadroEmpresaFiscal(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes)} />;
+    return (
+      <>
+        <VistaAmbienteFiscal quadro={quadroEmpresaFiscal(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes)} />
+        <BarraRodapeAtualizar />
+      </>
+    );
   } catch (e) {
     return falhaDaTela(e);
   }
@@ -89,7 +95,12 @@ export async function TelaBandeira({ acesso, perfil, rota, rotaDaPagina }: { ace
         return [f.id, null] as const;
       }
     }));
-    return <VistaBandeira cartoes={cartoesDaBandeira(perfil, filiais, Object.fromEntries(lidas))} rota={rota} rotaDaPagina={rotaDaPagina} />;
+    return (
+      <>
+        <VistaBandeira cartoes={cartoesDaBandeira(perfil, filiais, Object.fromEntries(lidas))} rota={rota} rotaDaPagina={rotaDaPagina} />
+        <BarraRodapeAtualizar />
+      </>
+    );
   } catch (e) {
     return falhaDaTela(e);
   }

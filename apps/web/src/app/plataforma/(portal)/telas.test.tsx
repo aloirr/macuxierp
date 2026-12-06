@@ -54,7 +54,7 @@ describe('lista de empresas', () => {
     expect(h).toContain('placeholder="Buscar por código ou nome"');
     expect(h).not.toMatch(/>Buscar<\/button>|Nova empresa|Buscar por código</);
     expect(h.indexOf('>+ Novo</a>')).toBeGreaterThan(h.indexOf('</table>'));
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/empresas\/nova">\+ Novo<\/a><\/div>/);
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/empresas\/nova">\+ Novo<\/a><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
     const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
     expect(css).toContain('.titulo-lista h1 { grid-column: span 8;');
     expect(css).toContain('.titulo-lista .busca-lista { grid-column: span 4;');

@@ -7,7 +7,7 @@ import { montarVistaStatus, textoAlertaFalha } from '@/lib/integracao-fdv';
 import { VistaIntegracaoFdv } from './vista';
 
 const estado = vi.hoisted(() => ({ falha: null as unknown, status: null as unknown }));
-vi.mock('next/navigation', () => ({ redirect: (d: string) => { throw new Error(`REDIRECT ${d}`); } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), redirect: (d: string) => { throw new Error(`REDIRECT ${d}`); } }));
 vi.mock('@/lib/api', async () => {
   class NaoAutenticado extends Error {}
   class SemPermissao extends Error {}
@@ -28,9 +28,11 @@ const status = StatusIntegracaoFdvTenant.parse({
 const html = () => renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(status, 'America/Manaus')} />);
 
 describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
-  it('nenhum botão, formulário, campo nem texto de escrita', () => {
+  it('nenhum formulário, campo nem texto de escrita; único botão é Atualizar no rodapé fixo', () => {
     const h = html();
-    expect(h).not.toMatch(/<button|<form|<input|<select/);
+    expect(h).not.toMatch(/<form|<input|<select/);
+    expect(h.match(/<button/g)).toHaveLength(1);
+    expect(h).toMatch(/class="rodape-pagina"[^>]*><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
     for (const t of ['Salvar', 'Testar conexão', 'Tentar de novo', 'Reenviar tudo', 'password']) expect(h, t).not.toContain(t);
   });
   it('Ligado e Desligado por cadastro, com o último envio no fuso da empresa (10:05 em Manaus)', () => {
@@ -65,10 +67,11 @@ describe('BKO: status da Integração FDV (T-0056), só leitura', () => {
     expect(h).not.toContain('Conexão com o FDV:');
     expect(textoAlertaFalha(1)).toBe('1 cadastro falhou na sincronização. Veja o motivo na tabela.');
   });
-  it('sem credencial: uma frase só (selo), sem a tabela de "Desligado — —" (RD-2394)', () => {
+  it('sem credencial: uma frase só (selo), sem a tabela de "Desligado — —" (RD-2394), com Atualizar no rodapé fixo', () => {
     const vazio = StatusIntegracaoFdvTenant.parse({ conector_id: null, ambiente: null, chave_prefixo: null, ultimo_sinal: null, cadastros: cadastros.map((c) => ({ ...c, ligada: false, falha: null })) });
     const h = renderToStaticMarkup(<VistaIntegracaoFdv vista={montarVistaStatus(vazio, 'America/Manaus')} podeVerLog />);
-    expect(h).toBe('<p role="status" data-testid="sinal"><span class="selo selo-aviso">Sem conector · fale com a Macuxi</span></p>');
+    expect(h).toContain('<p role="status" data-testid="sinal"><span class="selo selo-aviso">Sem conector · fale com a Macuxi</span></p>');
+    expect(h).toMatch(/class="rodape-pagina"[^>]*><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
     expect(h).not.toMatch(/<table|Desligado|>Log</);
   });
   it('com conector a tabela volta, com Ligado e Desligado (RD-2394)', () => {

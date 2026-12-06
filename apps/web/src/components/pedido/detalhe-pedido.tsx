@@ -11,6 +11,7 @@ import {
 } from '@macuxierp/pedido/web';
 import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import type { AcaoVista, DetalheVista } from '@/lib/descritor/tipos';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { AcoesDetalhe } from '@/components/descritor/acoes-detalhe';
 import { FaixaPendencias, Selo, TabelaVista } from '@/components/descritor/ui-cliente';
 import './pedido.css';
@@ -346,13 +347,17 @@ export function DetalhePedido({
           </section>
         )}
       </div>
-      {acoes.length > 0 && (
-        <div className="pedido-rodape">
-          <div className="barra-acoes barra-pagina">
-            <AcoesDetalhe acoes={acoes} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
-          </div>
+      <div className="pedido-rodape rodape-pagina" role="region" aria-label="Ações da página">
+        <div className="barra-acoes barra-pagina">
+          {acoes.filter((a) => a.id !== 'cancelar').length > 0 && (
+            <AcoesDetalhe acoes={acoes.filter((a) => a.id !== 'cancelar')} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
+          )}
+          <BotaoAtualizar />
+          {acoes.filter((a) => a.id === 'cancelar').length > 0 && (
+            <AcoesDetalhe acoes={acoes.filter((a) => a.id === 'cancelar')} rota={rota} rotaDaPagina={rotaDaPagina} compacta />
+          )}
         </div>
-      )}
+      </div>
     </article>
   );
 }

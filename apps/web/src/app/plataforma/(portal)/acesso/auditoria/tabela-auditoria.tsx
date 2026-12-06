@@ -1,6 +1,7 @@
 'use client';
 import { TabelaDensa, type ColunaTabela } from '@macuxierp/ui';
 import { formatarDataHora, FUSO_PADRAO, type AuditoriaEquipe } from '@macuxierp/platform-sdk';
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { textoAcaoAuditoria } from '@/lib/config/acesso';
 
 type Evento = AuditoriaEquipe['eventos'][number];
@@ -9,8 +10,8 @@ type Evento = AuditoriaEquipe['eventos'][number];
 const quem = (nomes: Readonly<Record<string, string>>, id: string | null): string => (id === null ? 'Sistema' : (nomes[id] ?? `Conta ${id.slice(0, 8)}`));
 
 /**
- * Auditoria da equipe (T-0140-B, simulação aprovada): até 100 eventos recentes na largura toda, sem botão. Horário no fuso de
- * Manaus; ator e alvo pelo nome da lista (ou o início do identificador); nunca e-mail, senha nem token.
+ * Auditoria da equipe (T-0140-B, simulação aprovada): até 100 eventos recentes na largura toda e botão padrão Atualizar no rodapé fixo.
+ * Horário no fuso de Manaus; ator e alvo pelo nome da lista (ou o início do identificador); nunca e-mail, senha nem token.
  */
 export function TabelaAuditoria({ eventos, nomes }: { eventos: Evento[]; nomes: Readonly<Record<string, string>> }) {
   const colunas: ColunaTabela<Evento>[] = [
@@ -29,6 +30,7 @@ export function TabelaAuditoria({ eventos, nomes }: { eventos: Evento[]; nomes: 
           <TabelaDensa colunas={colunas} linhas={eventos} chaveLinha={(e) => e.id} textoVazio="Nenhum evento registrado." legenda="Eventos da equipe" />
         </div>
       </div>
+      <BarraRodapeAtualizar />
     </>
   );
 }

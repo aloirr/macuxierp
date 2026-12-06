@@ -20,6 +20,7 @@ import {
   type FiltroSituacaoRest,
 } from '@/lib/config/api-rest';
 import { ERRO_SEM_COPIA } from '@/lib/config/copiar-chave-textos';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { DialogoSenha } from '../empresas/[id]/copiar-chave';
 import { ModalChaveGerada, type DadosChaveUnica } from './modal-chave-gerada';
@@ -85,6 +86,16 @@ export function PainelIntegracoesRest({
   const recarregarCredenciais = async () => {
     const r = await lerCredenciaisApiRestAcao(empresaId);
     if (r.ok) setCredenciais(r.valor.itens);
+    router.refresh();
+  };
+
+  const atualizarManualmente = async () => {
+    const r = await lerCredenciaisApiRestAcao(empresaId);
+    if (!r.ok) {
+      mostrarPagina(resultadoErro(r.erro || 'Não foi possível atualizar as integrações agora.'));
+      return;
+    }
+    setCredenciais(r.valor.itens);
     router.refresh();
   };
 
@@ -289,6 +300,7 @@ export function PainelIntegracoesRest({
             + Nova integração
           </button>
         )}
+        <BotaoAtualizar desabilitado={pendente} aoAtualizar={atualizarManualmente} />
         <ResultadoAcao resultado={rPagina} chave={kPagina} />
       </div>
 

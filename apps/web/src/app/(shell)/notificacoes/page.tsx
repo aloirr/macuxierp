@@ -3,6 +3,7 @@ import { Chip } from '@macuxierp/ui';
 import { formatarDataHora } from '@macuxierp/platform-sdk/formatar';
 import { contexto } from '@/lib/sessao';
 import { cursorDaUrl, ROTULO_TIPO, TEXTOS_PAGINA_NOTIFICACOES as T, TOM_TIPO } from '@/lib/notificacoes-pagina';
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { listarNotificacoesAcao } from '../notificacoes-acoes';
 import { BarraNotificacoes } from './barra-notificacoes';
 
@@ -44,7 +45,7 @@ export default async function Notificacoes({ searchParams }: { searchParams: Pro
             </table>
           </div>
         )}
-        {r.ok && <BarraNotificacoes naoLidas={r.lista.nao_lidas} proximoCursor={r.lista.proximo_cursor} />}
+        {r.ok ? <BarraNotificacoes naoLidas={r.lista.nao_lidas} proximoCursor={r.lista.proximo_cursor} /> : <BarraRodapeAtualizar />}
       </section>
     </>
   );

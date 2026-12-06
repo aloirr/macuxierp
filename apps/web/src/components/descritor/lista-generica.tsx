@@ -13,6 +13,7 @@ import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { AcaoVista, FiltroTela, TelaLista } from '@/lib/descritor/tipos';
 import { acoesDoCadastro, liberada, ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import { urlDaJanela, type AlvoDaJanela } from '@/lib/descritor/janela';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { AcoesDetalhe } from './acoes-detalhe';
 import { AvisoCadastroSalvo } from './janela-cadastro';
 import { TabelaVista } from './ui-cliente';
@@ -156,16 +157,15 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
       />
       </div>
       {naJanela && <AvisoCadastroSalvo />}
-      {/* RD-2381: uma barra só, no rodapé da página, com as ações da lista e a paginação juntas. */}
-      {(novo || csv || barra || proxima || outrasSecoes.length > 0) && (
-        <div className="barra-acoes barra-rodape-lista">
-          {novo && <Link className="mx-botao" href={rotaDoNovo}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
-          {csv && <a className="mx-botao-secundario" href={csv}>Exportar CSV</a>}
-          {outrasSecoes.map((o) => <Link key={o.rota} className="mx-botao-secundario" href={o.rota}>{o.titulo}</Link>)}
-          {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}
-          {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
-        </div>
-      )}
+      {/* RD-2381: uma barra só, no rodapé da página, com as ações da lista, Atualizar e a paginação juntas. */}
+      <div className="barra-acoes barra-rodape-lista">
+        {novo && <Link className="mx-botao" href={rotaDoNovo}>{ehCadastro ? ROTULO_NOVO : novo.rotulo}</Link>}
+        <BotaoAtualizar />
+        {csv && <a className="mx-botao-secundario" href={csv}>Exportar CSV</a>}
+        {outrasSecoes.map((o) => <Link key={o.rota} className="mx-botao-secundario" href={o.rota}>{o.titulo}</Link>)}
+        {barra && <AcoesDetalhe acoes={[barra]} rota={rota} rotaDaPagina={rotaDaPagina} origem="barra" compacta />}
+        {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
+      </div>
     </section>
   );
 }

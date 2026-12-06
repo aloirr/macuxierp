@@ -1,5 +1,6 @@
 'use client';
 import type { PortalEntradaLeitura, SituacaoCargasPlataforma } from '@macuxierp/platform-sdk';
+import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { AbaDados } from './aba-dados';
 import { LigacaoEntrada } from './ligacao-entrada';
 
@@ -13,6 +14,7 @@ export function AbaIntegracao({ empresaId, fuso, entrada = null, cargas = null }
     <div className="integracoes">
       <LigacaoEntrada empresaId={empresaId} dados={entrada} fuso={fuso} />
       <AbaDados empresaId={empresaId} dados={cargas} fuso={fuso} entrada={entrada} />
+      <BarraRodapeAtualizar />
     </div>
   );
 }

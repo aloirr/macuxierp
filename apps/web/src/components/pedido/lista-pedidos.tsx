@@ -16,6 +16,7 @@ import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { TelaListaPropria } from '@/lib/descritor/tipos';
 import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDoVendedor, registrosPorIds, type RegistroDoCadastro } from '@/lib/pedido-refs';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { FiltrosLista } from '@/components/descritor/filtros-lista';
 import { TabelaPedidos, type LinhaDaTabela } from './tabela-pedidos';
 import './pedido.css';
@@ -105,12 +106,11 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
       <div className="cartao-tabela">
         <TabelaPedidos linhas={linhas} rota={rota} rotaDaPagina={rotaDaPagina} textoVazio={filtrada ? TEXTO_VAZIO_COM_FILTRO : TEXTO_VAZIO} />
       </div>
-      {(novo || proxima) && (
-        <div className="barra-acoes barra-rodape-lista">
-          {novo && <Link className="mx-botao botao-novo-pedido" href={novo.rota}>+ {novo.rotulo}</Link>}
-          {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
-        </div>
-      )}
+      <div className="barra-acoes barra-rodape-lista">
+        {novo && <Link className="mx-botao botao-novo-pedido" href={novo.rota}>+ {novo.rotulo}</Link>}
+        <BotaoAtualizar />
+        {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
+      </div>
     </section>
   );
 }
