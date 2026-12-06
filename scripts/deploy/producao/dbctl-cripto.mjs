@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Cifra AES-256-GCM e materialização atômica (0600) do controlador local `macuxi-dbctl` (ADR 0028 §2.2).
- * - Chave mestra: 32 bytes em `/etc/macuxi/dbctl-master.key` (modo 0600).
+ * Cifra AES-256-GCM e materialização atômica (0600) do controlador local `macuxi-erp-dbctl` (ADR 0028 §2.2).
+ * - Chave mestra: 32 bytes em `/etc/macuxi/erp/dbctl-master.key` (modo 0600, isolada do FDV).
  * - Payload cifrado: versão(1B=0x01) || IV(12B) || authTag(16B) || ciphertext, com AAD fixo por produto
  *   (`macuxi-dbctl:erp:v1`).
  * - Gravação atômica: arquivo temporário na mesma pasta + chmod + fsync + rename (nunca arquivo parcial ou 0644 para segredos).
@@ -13,21 +13,28 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const AAD_ERP = Buffer.from('macuxi-dbctl:erp:v1', 'utf8');
+export const CAMINHO_CHAVE_MESTRA_PADRAO = '/etc/macuxi/erp/dbctl-master.key';
 const VERSAO_CIPHER = 1;
 const TAM_IV = 12;
 const TAM_TAG = 16;
 
+/** Resolve o caminho da chave mestra do ERP (env `MACUXI_DBCTL_MASTER_KEY` ou `<configDir>/erp/dbctl-master.key`). */
+export function resolverCaminhoChaveMestra(pastaConfig = '/etc/macuxi', env = process.env) {
+  const viaEnv = typeof env?.MACUXI_DBCTL_MASTER_KEY === 'string' ? env.MACUXI_DBCTL_MASTER_KEY.trim() : '';
+  return viaEnv || join(pastaConfig, 'erp', 'dbctl-master.key');
+}
+
 /** Lê a chave mestra (32 bytes raw ou 64 hex) sem nunca imprimir o valor. */
-export function lerChaveMestraDbctl(caminhoChave) {
+export function lerChaveMestraDbctl(caminhoChave = resolverCaminhoChaveMestra()) {
   const bruto = readFileSync(caminhoChave);
   if (bruto.length === 32) return bruto;
   const texto = bruto.toString('utf8').trim();
   if (/^[0-9a-fA-F]{64}$/.test(texto)) return Buffer.from(texto, 'hex');
-  throw new Error('chave mestra do macuxi-dbctl fora do formato (esperado 32 bytes ou 64 hex)');
+  throw new Error('chave mestra do macuxi-erp-dbctl fora do formato (esperado 32 bytes ou 64 hex)');
 }
 
 /** Gera chave mestra de 32 bytes (64 hex) em modo 0600 somente se ainda não existir. */
-export function garantirChaveMestraDbctl(caminhoChave) {
+export function garantirChaveMestraDbctl(caminhoChave = resolverCaminhoChaveMestra()) {
   if (existsSync(caminhoChave)) return lerChaveMestraDbctl(caminhoChave);
   mkdirSync(dirname(caminhoChave), { recursive: true, mode: 0o750 });
   const chave = randomBytes(32);

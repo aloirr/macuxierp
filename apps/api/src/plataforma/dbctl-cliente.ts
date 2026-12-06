@@ -1,6 +1,6 @@
 /**
- * Cliente Unix domain socket do controlador local `macuxi-dbctl` (ADR 0028, RN-BD-02..04).
- * - Comunica-se exclusivamente por Unix socket (`/run/macuxi-dbctl/erp.sock`), sem TCP, sem shell e sem Docker socket.
+ * Cliente Unix domain socket do controlador local `macuxi-erp-dbctl` (ADR 0028, RN-BD-02..04).
+ * - Comunica-se exclusivamente por Unix socket (`/run/macuxi-erp-dbctl/erp.sock`), sem TCP, sem shell e sem Docker socket.
  * - Protocolo JSON fechado: uma linha JSON terminada em `\n`, com timeout configurável e limite de resposta.
  * - Qualquer erro de rede/socket é sanitizado contra vazamento de senhas ou connection strings (RN-BD-13).
  */
@@ -12,7 +12,7 @@ const TIMEOUT_PADRAO_MS = 15_000;
 
 export class DbctlIndisponivelErro extends Error {
   readonly codigo = 'CONTROLADOR_INDISPONIVEL';
-  constructor(mensagem = 'Controlador local macuxi-dbctl indisponível neste ambiente.') {
+  constructor(mensagem = 'Controlador local macuxi-erp-dbctl indisponível neste ambiente.') {
     super(mensagem);
     this.name = 'DbctlIndisponivelErro';
   }
@@ -64,7 +64,7 @@ export class ClienteDbctlUnixSocket implements ClienteDbctl {
 
       const conn = createConnection(this.caminhoSocket);
       const timer = setTimeout(() => {
-        finalizar(new DbctlIndisponivelErro('Tempo limite excedido na comunicação com o controlador macuxi-dbctl.'));
+        finalizar(new DbctlIndisponivelErro('Tempo limite excedido na comunicação com o controlador macuxi-erp-dbctl.'));
       }, timeoutMs);
 
       conn.once('connect', () => {
@@ -74,7 +74,7 @@ export class ClienteDbctlUnixSocket implements ClienteDbctl {
       conn.on('data', (chunk: Buffer) => {
         total += chunk.length;
         if (total > LIMITE_RESPOSTA_BYTES) {
-          finalizar(new DbctlIndisponivelErro('Resposta do controlador macuxi-dbctl excedeu o limite permitido.'));
+          finalizar(new DbctlIndisponivelErro('Resposta do controlador macuxi-erp-dbctl excedeu o limite permitido.'));
           return;
         }
         chunks.push(chunk);
@@ -86,7 +86,7 @@ export class ClienteDbctlUnixSocket implements ClienteDbctl {
           const parsed = JSON.parse(linha) as RespostaBrutaDbctl;
           finalizar(null, parsed);
         } catch {
-          finalizar(new DbctlIndisponivelErro('Resposta inválida do controlador macuxi-dbctl.'));
+          finalizar(new DbctlIndisponivelErro('Resposta inválida do controlador macuxi-erp-dbctl.'));
         }
       });
 
@@ -94,13 +94,13 @@ export class ClienteDbctlUnixSocket implements ClienteDbctl {
         if (concluido) return;
         const texto = Buffer.concat(chunks).toString('utf8').trim();
         if (!texto) {
-          finalizar(new DbctlIndisponivelErro('Conexão encerrada sem resposta do controlador macuxi-dbctl.'));
+          finalizar(new DbctlIndisponivelErro('Conexão encerrada sem resposta do controlador macuxi-erp-dbctl.'));
           return;
         }
         try {
           finalizar(null, JSON.parse(texto) as RespostaBrutaDbctl);
         } catch {
-          finalizar(new DbctlIndisponivelErro('Resposta incompleta do controlador macuxi-dbctl.'));
+          finalizar(new DbctlIndisponivelErro('Resposta incompleta do controlador macuxi-erp-dbctl.'));
         }
       });
 
@@ -111,7 +111,7 @@ export class ClienteDbctlUnixSocket implements ClienteDbctl {
         }
         finalizar(
           new DbctlIndisponivelErro(
-            sanitizarTextoSemSegredos(`Falha no controlador macuxi-dbctl: ${err.code ?? 'erro de socket'}.`, segredos),
+            sanitizarTextoSemSegredos(`Falha no controlador macuxi-erp-dbctl: ${err.code ?? 'erro de socket'}.`, segredos),
           ),
         );
       });

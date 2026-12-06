@@ -3,7 +3,7 @@
  *
  * Prova:
  * - RN-BD-01: bloqueio de não-autenticado (401), não-Master (`administrador` e `consulta_equipe` → 403) e escrita sem CSRF (403);
- * - RF-BD-02..05: `GET /status` combina monitoramento SQL + `macuxi-dbctl` (e degrada graciosamente sem controlador), `Cache-Control: no-store`;
+ * - RF-BD-02..05: `GET /status` combina monitoramento SQL + `macuxi-erp-dbctl` (e degrada graciosamente sem controlador), `Cache-Control: no-store`;
  * - RN-BD-05: recusa host local/metadata/SSRF e chave privada em `ca_pem`;
  * - RN-BD-14: `copiar`, `ativar`, `reverter` e `preparar` completo exigem Senha atual do Master + 2FA/TOTP válido (recusa sem TOTP ativo, código errado, código reusado ou senha errada);
  * - Complemento Alexandre: `copiar` exige `confirmar_sobrescrita: true` quando destino tem dados (`409 DESTINO_COM_DADOS`), executa em 4 etapas consultáveis via `GET /operacoes/:id`, retoma worker em erro sem vazar senha;
@@ -353,7 +353,7 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
     }
   });
 
-  it('fluxo real sobre Unix socket macuxi-dbctl: testar → copiar (sobrescrita + 4 etapas + Senha+2FA) → operacoes/:id → ativar → reverter + ZERO vazamento de senha', async () => {
+  it('fluxo real sobre Unix socket macuxi-erp-dbctl: testar → copiar (sobrescrita + 4 etapas + Senha+2FA) → operacoes/:id → ativar → reverter + ZERO vazamento de senha', async () => {
     const base = join(pastaTmp, 'socket-fluxo');
     const pastaConfig = join(base, 'etc');
     const pastaApp = join(base, 'app');

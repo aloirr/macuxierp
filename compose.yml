@@ -43,7 +43,7 @@ x-ambiente-app: &ambiente-app
   MACUXIERP_S3_BUCKET: ${MACUXIERP_S3_BUCKET:-}
   MACUXIERP_CHAVE_A1: ${MACUXIERP_CHAVE_A1:?.env sem MACUXIERP_CHAVE_A1 (preparar-vm.sh)}
   # Chave do Conector do Hub (api e worker), obrigatória; ver T-0002 "Virada"
-  MACUXIERP_CHAVE_INTEGRACAO: ${MACUXIERP_CHAVE_INTEGRACAO:-}
+  MACUXIERP_CHAVE_INTEGRACAO: ${MACUXIERP_CHAVE_INTEGRACAO:?.env sem MACUXIERP_CHAVE_INTEGRACAO (preparar-vm.sh)}
 
 # Ferramentas (docker compose --profile ferramentas run --rm ...), como o admin do DBaaS. libpq: require ou verify-full.
 # A senha do admin vai pelo ambiente (env_file), nunca no argv; sai do ambiente antes do exec.
@@ -87,8 +87,8 @@ services:
       - {path: email.env, required: true}
     volumes:
       - ./certs:/certs:ro
-      # ADR 0028 (RN-BD-02/03): socket Unix fechado do controlador local (zero root, zero docker.sock; SÓ na api)
-      - /run/macuxi-dbctl/erp.sock:/run/macuxi-dbctl/erp.sock
+      # ADR 0028 (RN-BD-02/03): diretório do socket Unix fechado do controlador local macuxi-erp-dbctl (zero root, zero docker.sock; SÓ na api; montar diretório preserva acesso após restart do daemon)
+      - /run/macuxi-erp-dbctl:/run/macuxi-erp-dbctl
     environment:
       <<: *ambiente-app
       PGUSER: macuxierp_app
@@ -97,15 +97,15 @@ services:
       MACUXIERP_SEGREDO_BFF: ${MACUXIERP_SEGREDO_BFF:?gerados.env sem MACUXIERP_SEGREDO_BFF (preparar-vm.sh)}
       # pepper da /entrada/v1 (ADR 0014, emenda de 26/11)
       MACUXIERP_PEPPER_ENTRADA: ${MACUXIERP_PEPPER_ENTRADA:?gerados.env sem MACUXIERP_PEPPER_ENTRADA (preparar-vm.sh)}
-      # T-0090 (ADR 0012 §7-A): senha do papel macuxierp_config (só o operador cria) e chave do segredo TOTP (só na api)
+      # T-0090 (ADR 0012 §7-A): senha do papel macuxierp_config (só o operador cria) e chave do segredo TOTP (gerada no preparar-vm.sh; só na api)
       MACUXIERP_SENHA_CONFIG: ${MACUXIERP_SENHA_CONFIG:-}
-      MACUXIERP_CHAVE_TOTP: ${MACUXIERP_CHAVE_TOTP:-}
-      # ADR 0029 (Frente E): chave mestra do cofre do Macuxi Mail (gestão Superadmin)
-      MACUXIERP_CHAVE_MAIL: ${MACUXIERP_CHAVE_MAIL:-}
+      MACUXIERP_CHAVE_TOTP: ${MACUXIERP_CHAVE_TOTP:?.env sem MACUXIERP_CHAVE_TOTP (preparar-vm.sh)}
+      # ADR 0029 (Frente E): chave mestra do cofre do Macuxi Mail (gerada no preparar-vm.sh; obrigatória para /plataforma/email)
+      MACUXIERP_CHAVE_MAIL: ${MACUXIERP_CHAVE_MAIL:?.env sem MACUXIERP_CHAVE_MAIL (preparar-vm.sh)}
       # T-0054 (ADR 0022 §7): bandeira de planos e travas de licença (padrão desligado)
       MACUXIERP_PLANOS: ${MACUXIERP_PLANOS:-0}
-      # ADR 0028: socket Unix do controlador local macuxi-dbctl (SÓ na api)
-      MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-dbctl/erp.sock}
+      # ADR 0028: socket Unix do controlador local macuxi-erp-dbctl (SÓ na api)
+      MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-erp-dbctl/erp.sock}
       MACUXIERP_HOST: 0.0.0.0
       MACUXIERP_PORTA: '8100'
       MACUXIERP_COOKIE_SEGURO: '1'

@@ -8,7 +8,7 @@ set +x
 ORIGEM="$(cd "$(dirname "$0")" && pwd)"
 PASTA_APP="${MACUXIERP_DIR:-/opt/macuxierp}"
 PASTA_DBCTL="${MACUXI_DBCTL_DIR:-/etc/macuxi}"
-CHAVE="${PASTA_DBCTL}/dbctl-master.key"
+CHAVE="${MACUXI_DBCTL_MASTER_KEY:-${PASTA_DBCTL}/erp/dbctl-master.key}"
 ENC="${PASTA_DBCTL}/erp/banco-gerenciado.env.enc"
 USUARIO="${1:-}"
 

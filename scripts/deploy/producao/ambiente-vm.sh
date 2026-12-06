@@ -7,8 +7,8 @@
 #   1. gerados.env: senhas dos papéis, segredo do JWT, prova do BFF (MACUXIERP_SEGREDO_BFF, T-0050) e o pepper da
 #      entrada (MACUXIERP_PEPPER_ENTRADA, ADR 0014, emenda de 26/11), gerados UMA vez (openssl rand), cada um só se
 #      faltar; nunca regenerados;
-#   2. .env: criado se faltar; MACUXIERP_CHAVE_A1 e MACUXIERP_CHAVE_INTEGRACAO geradas (openssl rand -hex 32) SÓ se
-#      faltarem ou estiverem vazias. Valor presente NUNCA é trocado (perder a chave do A1 é irreversível);
+#   2. .env: criado se faltar; MACUXIERP_CHAVE_A1, MACUXIERP_CHAVE_INTEGRACAO, MACUXIERP_CHAVE_TOTP e MACUXIERP_CHAVE_MAIL
+#      geradas (openssl rand -hex 32) SÓ se faltarem ou estiverem vazias. Valor presente NUNCA é trocado (perder chave de cofre é irreversível);
 #   3. banco.env, admin.env e segredos.env: copiados a cada publicação da configuração de produção do FDV, na mesma VM
 #      (/opt/macuxi/{banco,admin,segredos}.env), SÓ com as variáveis de nome conhecido; a CA do DBaaS
 #      (/opt/macuxi/certs/dbaas-ca.pem, opcional) vai para certs/ com 644. /opt/macuxi é SÓ LIDO (ADR 0003, item 3);
@@ -120,7 +120,7 @@ DBCTL_ENC="$DBCTL_DIR/erp/banco-gerenciado.env.enc"
 install -d -m 755 -o "$USUARIO" -g "$USUARIO" "$PASTA/certs"
 
 if [ -s "$DBCTL_ENC" ]; then
-  MATERIALIZAR="${MACUXI_DBCTL_MATERIALIZAR:-/opt/macuxi-dbctl/dbctl-materializar.sh}"
+  MATERIALIZAR="${MACUXI_DBCTL_MATERIALIZAR:-/opt/macuxi-erp-dbctl/dbctl-materializar.sh}"
   [ -x "$MATERIALIZAR" ] || MATERIALIZAR="$ORIGEM/dbctl-materializar.sh"
   [ -f "$MATERIALIZAR" ] || erro "dbctl-materializar.sh ausente com $DBCTL_ENC presente: nada foi publicado"
   MACUXIERP_DIR="$PASTA" MACUXI_DBCTL_DIR="$DBCTL_DIR" bash "$MATERIALIZAR" "$USUARIO"

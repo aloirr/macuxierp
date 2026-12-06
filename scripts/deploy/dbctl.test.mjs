@@ -1,5 +1,5 @@
 /**
- * Testes do controlador local `macuxi-dbctl` (ADR 0028, RN-BD-02..13):
+ * Testes do controlador local `macuxi-erp-dbctl` (ADR 0028, RN-BD-02..13):
  * - Cifra AES-256-GCM (AAD por produto, adulteração recusada, materialização atômica 0600);
  * - Anti-SSRF (localhost, 127/8, ::1, link-local, interface docker0 recusados) e validação CA PEM (PRIVATE KEY recusada);
  * - Unix socket real sem TCP, protocolo JSON fechado (verbo desconhecido recusado);
@@ -9,22 +9,33 @@
  * - Rollback automático <= 30 s no ativar + reversão sob demanda (`reverter`) + auditoria local sem senhas.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 import {
   AAD_ERP,
+  CAMINHO_CHAVE_MESTRA_PADRAO,
   cifrarConfigBanco,
   decifrarConfigBanco,
   garantirChaveMestraDbctl,
   materializarDoCofre,
+  resolverCaminhoChaveMestra,
 } from './producao/dbctl-cripto.mjs';
 import { criarControladorDbctl, iniciarServidorUnixDbctl } from './producao/dbctl-servidor.mjs';
 import { conferirRotaHost, sanitizarSemSegredos, validarDestino } from './producao/dbctl-validar.mjs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const raiz = mkdtempSync(join(tmpdir(), 'macuxi-dbctl-test-'));
+const PRODUCAO_DIR = resolve(dirname(fileURLToPath(import.meta.url)), 'producao');
+const REPO_RAIZ = resolve(PRODUCAO_DIR, '..', '..', '..');
+
+const raiz = mkdtempSync(join(tmpdir(), 'macuxi-erp-dbctl-test-'));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const HOST_ATUAL = 'banco-atual.exemplo.invalid';
@@ -71,10 +82,19 @@ function criarAmbienteTeste(nome) {
   return { base, pastaConfig, pastaApp, pastaTmpBase, arquivoAuditoria, arquivoTrava };
 }
 
-describe('macuxi-dbctl — cifra AES-256-GCM e validadores (ADR 0028)', () => {
+describe('macuxi-erp-dbctl — cifra AES-256-GCM e validadores (ADR 0028)', () => {
+  it('resolve chave mestra isolada em /etc/macuxi/erp/dbctl-master.key com override por MACUXI_DBCTL_MASTER_KEY', () => {
+    assert.equal(CAMINHO_CHAVE_MESTRA_PADRAO, '/etc/macuxi/erp/dbctl-master.key');
+    assert.equal(resolverCaminhoChaveMestra('/etc/macuxi', {}), '/etc/macuxi/erp/dbctl-master.key');
+    assert.equal(
+      resolverCaminhoChaveMestra('/etc/macuxi', { MACUXI_DBCTL_MASTER_KEY: '/tmp/custom.key' }),
+      '/tmp/custom.key',
+    );
+  });
+
   it('cifra, decifra, rejeita AAD/adulteração e materializa arquivos 0600 sem vazar senha', () => {
     const dir = join(raiz, 'cripto');
-    const chavePath = join(dir, 'dbctl-master.key');
+    const chavePath = join(dir, 'erp', 'dbctl-master.key');
     const chave = garantirChaveMestraDbctl(chavePath);
     assert.equal(statSync(chavePath).mode & 0o777, 0o600);
 
@@ -132,7 +152,7 @@ describe('macuxi-dbctl — cifra AES-256-GCM e validadores (ADR 0028)', () => {
   });
 });
 
-describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-ativar, rollback e reverter', () => {
+describe('macuxi-erp-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-ativar, rollback e reverter', () => {
   it('executa testar → copiar (4 etapas + sobrescrita) → ativar (sucesso) → reverter sobre Unix socket real', async () => {
     const env = criarAmbienteTeste('fluxo-ok');
     let workerPausado = 0;
@@ -190,6 +210,9 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
     const sock = join(env.base, 'erp.sock');
     const servidor = await iniciarServidorUnixDbctl({ caminhoSocket: sock, controlador });
     try {
+      // Socket criado com modo 0660 para acesso pelo grupo GID 1000 do contêiner macuxierp-api
+      assert.equal(statSync(sock).mode & 0o777, 0o660);
+
       // Verbo fora do protocolo fechado é recusado
       const invalido = await enviarUnix(sock, { verbo: 'exec_shell', cmd: 'id' });
       assert.equal(invalido.ok, false);
@@ -252,6 +275,11 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
       assert.equal(ativado.reversao_disponivel, true);
       assert.equal(recriacoes, 1);
       assert.ok(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8').includes(`MACUXI_PG_HOST=${HOST_NOVO}`));
+
+      // Chave mestra fica isolada em <pastaConfig>/erp/dbctl-master.key (nunca na raiz de /etc/macuxi)
+      assert.equal(existsSync(join(env.pastaConfig, 'erp', 'dbctl-master.key')), true);
+      assert.equal(existsSync(join(env.pastaConfig, 'dbctl-master.key')), false);
+      assert.equal(statSync(join(env.pastaConfig, 'erp', 'dbctl-master.key')).mode & 0o777, 0o600);
 
       // 5. Status reflete origem superadmin e reversao_disponivel
       const st = await enviarUnix(sock, { verbo: 'status' });
@@ -335,5 +363,85 @@ describe('macuxi-dbctl — Unix socket fechado, 4 etapas do copiar, trava pré-a
     assert.equal(ativ.codigo, 'ROLLBACK_EXECUTADO');
     assert.equal(ativ.rollback_executado, true);
     assert.ok(readFileSync(join(env.pastaApp, 'banco.env'), 'utf8').includes(`MACUXI_PG_HOST=${HOST_ATUAL}`));
+  });
+});
+
+describe('macuxi-erp-dbctl — contrato de deploy, isolamento ERP/FDV, GID 1000 e sonda obrigatória', () => {
+  it('preparar-vm.sh garante Node 22 LTS, postgresql-client, isolamento total, GID 1000 e falha explícita sem warning silencioso', () => {
+    const sh = readFileSync(join(PRODUCAO_DIR, 'preparar-vm.sh'), 'utf8');
+    // 1. Node 22 LTS + postgresql-client-16 (sem reiniciar Docker)
+    assert.match(sh, /deb\.nodesource\.com\/node_22\.x nodistro main/);
+    assert.match(sh, /postgresql-client-16/);
+    assert.match(sh, /psql pg_dump pg_restore/);
+    assert.doesNotMatch(sh, /systemctl\s+restart\s+docker/);
+    // 2. Isolamento total ERP x FDV + migração segura da chave + remoção da unit legada
+    assert.match(sh, /DBCTL_OPT=\/opt\/macuxi-erp-dbctl/);
+    assert.match(sh, /DBCTL_LOG=\/var\/log\/macuxi-erp-dbctl/);
+    assert.match(sh, /DBCTL_SOCK=\/run\/macuxi-erp-dbctl\/erp\.sock/);
+    assert.match(sh, /DBCTL_KEY="\$DBCTL_ERP_ETC\/dbctl-master\.key"/);
+    assert.match(sh, /cp -p "\$DBCTL_KEY_LEGADA" "\$DBCTL_KEY"/);
+    assert.match(sh, /\/etc\/systemd\/system\/macuxi-erp-dbctl\.service/);
+    assert.match(sh, /rm -f \/etc\/systemd\/system\/macuxi-dbctl\.service/);
+    assert.match(sh, /RuntimeDirectory=macuxi-erp-dbctl/);
+    assert.match(sh, /RuntimeDirectoryMode=0750/);
+    // 3. GID 1000 para contêiner macuxierp-api (usuário node)
+    assert.match(sh, /getent group 1000/);
+    assert.match(sh, /groupadd -g 1000 macuxi-erp-sock/);
+    assert.match(sh, /Group=\$SOCK_GRP/);
+    assert.match(sh, /SupplementaryGroups=docker/);
+    // 4. Sem falha silenciosa + sonda JSON status + journalctl + exit 1
+    assert.doesNotMatch(sh, /::warning::não consegui ligar o macuxi-.*dbctl/);
+    assert.match(sh, /journalctl -u macuxi-erp-dbctl\.service -n 40 --no-pager/);
+    assert.match(sh, /verbo:\s*"status"/);
+  });
+
+  it('implantar.sh executa sonda real de macuxi-erp-dbctl de dentro do contêiner macuxierp-api e aciona rollback se falhar', () => {
+    const sh = readFileSync(join(PRODUCAO_DIR, 'implantar.sh'), 'utf8');
+    assert.match(sh, /conferir_dbctl_api\(\)/);
+    assert.match(sh, /dc exec -T macuxierp-api node -e/);
+    assert.match(sh, /MACUXIERP_DBCTL_SOCKET \|\| "\/run\/macuxi-erp-dbctl\/erp\.sock"/);
+    assert.match(sh, /verbo:\s*"status"/);
+    assert.match(sh, /controlador_disponivel: false — macuxi-erp-dbctl inacessível de dentro do contêiner macuxierp-api/);
+    assert.match(sh, /if subir "\$VERSAO" && conferir "\$VERSAO" && conferir_dbctl_api; then/);
+  });
+
+  it('compose.yml monta diretório /run/macuxi-erp-dbctl e dbctl-materializar.sh usa /etc/macuxi/erp/dbctl-master.key', () => {
+    const compose = readFileSync(join(REPO_RAIZ, 'compose.yml'), 'utf8');
+    assert.match(compose, /- \/run\/macuxi-erp-dbctl:\/run\/macuxi-erp-dbctl/);
+    assert.doesNotMatch(compose, /\/run\/macuxi-dbctl/);
+    assert.match(compose, /MACUXIERP_DBCTL_SOCKET:\s*\$\{MACUXIERP_DBCTL_SOCKET:-\/run\/macuxi-erp-dbctl\/erp\.sock\}/);
+
+    const mat = readFileSync(join(PRODUCAO_DIR, 'dbctl-materializar.sh'), 'utf8');
+    assert.match(mat, /CHAVE="\$\{MACUXI_DBCTL_MASTER_KEY:-\$\{PASTA_DBCTL\}\/erp\/dbctl-master\.key\}"/);
+  });
+
+  it('sonda real do implantar.sh retorna controlador_disponivel:true contra socket ativo e falha contra socket ausente', async () => {
+    const sh = readFileSync(join(PRODUCAO_DIR, 'implantar.sh'), 'utf8');
+    const m = sh.match(/script_sonda='([\s\S]*?)'\n\s*for i in/);
+    assert.ok(m && m[1], 'não encontrou script_sonda em implantar.sh');
+    const scriptSonda = m[1];
+
+    const env = criarAmbienteTeste('sonda-real');
+    const controlador = criarControladorDbctl({ ...env, validarCa: false });
+    const sock = join(env.base, 'erp.sock');
+    const servidor = await iniciarServidorUnixDbctl({ caminhoSocket: sock, controlador });
+    try {
+      const { stdout } = await execFileAsync(process.execPath, ['-e', scriptSonda], {
+        env: { ...process.env, MACUXIERP_DBCTL_SOCKET: sock },
+        timeout: 10_000,
+      });
+      const parsed = JSON.parse(stdout.trim());
+      assert.equal(parsed.controlador_disponivel, true);
+      assert.equal(parsed.origem, 'secrets_github');
+    } finally {
+      servidor.close();
+    }
+
+    await assert.rejects(
+      execFileAsync(process.execPath, ['-e', scriptSonda], {
+        env: { ...process.env, MACUXIERP_DBCTL_SOCKET: join(env.base, 'nao-existe.sock') },
+        timeout: 10_000,
+      }),
+    );
   });
 });

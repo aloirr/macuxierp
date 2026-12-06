@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * Controlador local mínimo `macuxi-dbctl` para o Macuxi ERP (ADR 0028, RN-BD-02..13).
+ * Controlador local mínimo `macuxi-erp-dbctl` para o Macuxi ERP (ADR 0028, RN-BD-02..13).
  *
  * Garantias de segurança:
- * - Sem porta TCP: ouve exclusivamente em Unix domain socket (`/run/macuxi-dbctl/erp.sock`, modo 0660);
- * - Roda como o usuário de deploy (grupo `docker`, nunca `root`);
+ * - Sem porta TCP: ouve exclusivamente em Unix domain socket (`/run/macuxi-erp-dbctl/erp.sock`, modo 0660, GID 1000);
+ * - Roda como o usuário de deploy (grupo GID 1000 + `SupplementaryGroups=docker`, nunca `root`);
  * - Protocolo JSON fechado (1 linha JSON <= 128 KiB, timeout 5 s), 7 verbos fixos:
  *     status | testar | preparar | copiar | operacao | ativar | reverter
  * - Zero shell livre: toda ferramenta externa usa `execFile` com argumentos fixos e credenciais via `env` (nunca `argv`);
- * - Armazenamento cifrado AES-256-GCM (0600) em `/etc/macuxi/erp/banco-gerenciado.env.enc`;
+ * - Armazenamento cifrado AES-256-GCM (0600) em `/etc/macuxi/erp/banco-gerenciado.env.enc` com chave própria em `/etc/macuxi/erp/dbctl-master.key`;
  * - Trava global `/var/lock/macuxi-producao-vm.lock` compartilhada com `implantar.sh` (ADR 0003);
  * - Cópia completa assíncrona em 4 etapas reais com falha segura (retoma worker e mantém banco atual intacto);
  * - Rollback automático garantido em <= 30 s no `ativar` + `reverter` sob demanda enquanto o banco anterior estiver acessível;
- * - Auditoria local append-only `/var/log/macuxi-dbctl/auditoria.jsonl` sem senhas nem connection strings.
+ * - Auditoria local append-only `/var/log/macuxi-erp-dbctl/auditoria.jsonl` sem senhas nem connection strings.
  */
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -422,21 +422,22 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
 }
 
 /**
- * Núcleo puro/testável do controlador `macuxi-dbctl`: protocolo JSON fechado + máquina de estados + cofre cifrado + rollback.
+ * Núcleo puro/testável do controlador `macuxi-erp-dbctl`: protocolo JSON fechado + máquina de estados + cofre cifrado + rollback.
  */
 export function criarControladorDbctl({
   pastaConfig = '/etc/macuxi',
+  caminhoChave: caminhoChaveParam,
   pastaApp = '/opt/macuxierp',
-  pastaScripts = '/opt/macuxi-dbctl',
-  arquivoAuditoria = '/var/log/macuxi-dbctl/auditoria.jsonl',
+  pastaScripts = '/opt/macuxi-erp-dbctl',
+  arquivoAuditoria = '/var/log/macuxi-erp-dbctl/auditoria.jsonl',
   arquivoTrava = '/var/lock/macuxi-producao-vm.lock',
-  pastaTmpBase = '/run/macuxi-dbctl/tmp',
+  pastaTmpBase = '/run/macuxi-erp-dbctl/tmp',
   relogio = () => new Date(),
   validarCa = true,
   operacoes,
 } = {}) {
   const pastaErp = join(pastaConfig, 'erp');
-  const caminhoChave = join(pastaConfig, 'dbctl-master.key');
+  const caminhoChave = caminhoChaveParam || join(pastaErp, 'dbctl-master.key');
   const caminhoEnc = join(pastaErp, 'banco-gerenciado.env.enc');
   const caminhoMeta = join(pastaErp, 'banco-gerenciado.meta.json');
   const pastaAnterior = join(pastaErp, 'banco-anterior');
@@ -1081,7 +1082,7 @@ export function criarControladorDbctl({
 
 /** Inicia o servidor Unix socket (sem porta TCP). */
 export function iniciarServidorUnixDbctl({
-  caminhoSocket = '/run/macuxi-dbctl/erp.sock',
+  caminhoSocket = '/run/macuxi-erp-dbctl/erp.sock',
   modoSocket = 0o660,
   controlador,
 }) {
@@ -1147,19 +1148,21 @@ export function iniciarServidorUnixDbctl({
   });
 }
 
-// Execução direta via systemd (`node /opt/macuxi-dbctl/dbctl-servidor.mjs`)
+// Execução direta via systemd (`node /opt/macuxi-erp-dbctl/dbctl-servidor.mjs`)
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const caminhoSocket = process.env.MACUXI_DBCTL_SOCKET || '/run/macuxi-dbctl/erp.sock';
+  const caminhoSocket = process.env.MACUXI_DBCTL_SOCKET || '/run/macuxi-erp-dbctl/erp.sock';
   const pastaConfig = process.env.MACUXI_DBCTL_CONFIG_DIR || '/etc/macuxi';
+  const caminhoChave = process.env.MACUXI_DBCTL_MASTER_KEY || join(pastaConfig, 'erp', 'dbctl-master.key');
   const pastaApp = process.env.MACUXIERP_DIR || '/opt/macuxierp';
   const pastaScripts = process.env.MACUXI_DBCTL_SCRIPTS_DIR || dirname(fileURLToPath(import.meta.url));
-  const arquivoAuditoria = process.env.MACUXI_DBCTL_AUDIT || '/var/log/macuxi-dbctl/auditoria.jsonl';
+  const arquivoAuditoria = process.env.MACUXI_DBCTL_AUDIT || '/var/log/macuxi-erp-dbctl/auditoria.jsonl';
   const arquivoTrava = process.env.MACUXI_DBCTL_LOCK || '/var/lock/macuxi-producao-vm.lock';
-  const pastaTmpBase = process.env.MACUXI_DBCTL_TMP || '/run/macuxi-dbctl/tmp';
+  const pastaTmpBase = process.env.MACUXI_DBCTL_TMP || '/run/macuxi-erp-dbctl/tmp';
   mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
 
   const controlador = criarControladorDbctl({
     pastaConfig,
+    caminhoChave,
     pastaApp,
     pastaScripts,
     arquivoAuditoria,
@@ -1169,7 +1172,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 
   iniciarServidorUnixDbctl({ caminhoSocket, controlador })
     .then((servidor) => {
-      console.log(`[macuxi-dbctl] ouvindo em ${caminhoSocket}`);
+      console.log(`[macuxi-erp-dbctl] ouvindo em ${caminhoSocket}`);
       for (const sig of ['SIGTERM', 'SIGINT']) {
         process.once(sig, () => {
           servidor.close(() => process.exit(0));
@@ -1177,7 +1180,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }
     })
     .catch((err) => {
-      console.error(`[macuxi-dbctl] falha ao iniciar: ${sanitizarSemSegredos(err.message)}`);
+      console.error(`[macuxi-erp-dbctl] falha ao iniciar: ${sanitizarSemSegredos(err.message)}`);
       process.exit(1);
     });
 }

@@ -122,7 +122,7 @@ export interface DependenciasPlataformaApi {
   planosAtivos?: boolean;
   /** T-0165: limites do envio da senha temporária (RN-CORE-57). Padrão: um par por processo. */
   limitesEnvioTemporaria?: LimitesEnvioTemporaria;
-  /** ADR 0028 (Frente D): cliente do controlador local `macuxi-dbctl` via Unix socket; ausente = indisponível. */
+  /** ADR 0028 (Frente D): cliente do controlador local `macuxi-erp-dbctl` via Unix socket; ausente = indisponível. */
   dbctl?: ClienteDbctl;
   /** ADR 0029 (Frente E): chave mestra `MACUXIERP_CHAVE_MAIL` (32 bytes) para o cofre do Macuxi Mail. */
   chaveMail?: Buffer | null;

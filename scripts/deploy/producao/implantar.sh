@@ -83,6 +83,8 @@ chave_32_ok() { # nome
 }
 chave_32_ok MACUXIERP_CHAVE_A1 || { echo "[implantar] $PASTA/.env sem MACUXIERP_CHAVE_A1 válida (32 bytes em hex ou base64; o preparar-vm.sh gera só se faltar)" >&2; exit 1; }
 chave_32_ok MACUXIERP_CHAVE_INTEGRACAO || { echo "[implantar] $PASTA/.env sem MACUXIERP_CHAVE_INTEGRACAO válida (32 bytes em hex ou base64; o preparar-vm.sh gera só se faltar ou estiver vazia; obrigatória desde a v0.2.0; sem ela, o worker não sobe; ver T-0002)" >&2; exit 1; }
+chave_32_ok MACUXIERP_CHAVE_TOTP || { echo "[implantar] $PASTA/.env sem MACUXIERP_CHAVE_TOTP válida (32 bytes em hex ou base64; o preparar-vm.sh gera só se faltar)" >&2; exit 1; }
+chave_32_ok MACUXIERP_CHAVE_MAIL || { echo "[implantar] $PASTA/.env sem MACUXIERP_CHAVE_MAIL válida (32 bytes em hex ou base64; o preparar-vm.sh gera só se faltar; obrigatória para o cofre do Macuxi Mail em /plataforma/email)" >&2; exit 1; }
 for v in MACUXIERP_HUB_URL_PRODUCAO MACUXIERP_HUB_URL_TESTE; do
   [ -z "$(valor_env .env "$v")" ] || echo "::warning::$PASTA/.env com $v: ignorada (a URL do Hub é fixa no compose.yml); apague a linha"
 done
@@ -177,6 +179,47 @@ conferir() { # 0 = cada api com banco ok e a versão esperada, e cada web respon
   return 1
 }
 
+conferir_dbctl_api() { # 0 = sonda real de dentro do contêiner macuxierp-api recebe ok:true no status do macuxi-erp-dbctl
+  local i saida script_sonda
+  script_sonda='
+    const net = require("node:net");
+    const sock = process.env.MACUXIERP_DBCTL_SOCKET || "/run/macuxi-erp-dbctl/erp.sock";
+    const c = net.createConnection(sock);
+    let buf = "";
+    const t = setTimeout(() => { console.error("timeout_dbctl"); process.exit(1); }, 5000);
+    c.once("connect", () => c.write(JSON.stringify({ verbo: "status", request_id: "implantar-sonda" }) + "\n"));
+    c.on("data", (d) => {
+      buf += d.toString("utf8");
+      const nl = buf.indexOf("\n");
+      if (nl === -1) return;
+      clearTimeout(t);
+      c.destroy();
+      try {
+        const r = JSON.parse(buf.slice(0, nl));
+        if (r && r.ok === true) {
+          console.log(JSON.stringify({ controlador_disponivel: true, origem: r.origem || null }));
+          process.exit(0);
+        }
+        console.error("resposta_invalida:" + JSON.stringify({ ok: r && r.ok, codigo: r && r.codigo }));
+      } catch {
+        console.error("json_invalido");
+      }
+      process.exit(1);
+    });
+    c.once("error", (e) => { clearTimeout(t); console.error("erro_socket:" + (e.code || "desconhecido")); process.exit(1); });
+  '
+  for i in $(seq 1 5); do
+    if saida="$(dc exec -T macuxierp-api node -e "$script_sonda" 2>&1)"; then
+      log "api: macuxi-erp-dbctl ok de dentro do contêiner macuxierp-api ($saida)"
+      return 0
+    fi
+    [ "$i" = 5 ] && break
+    sleep 2
+  done
+  echo "[implantar] controlador_disponivel: false — macuxi-erp-dbctl inacessível de dentro do contêiner macuxierp-api (${saida:-sem detalhe})" >&2
+  return 1
+}
+
 subir() { # versão → 0 = no ar. Com versão anterior e memória, troca sem parada; senão, recria (janela de 502).
   VERSAO_ALVO="$1"
   if [ "$TEM_ANTERIOR" = 1 ] && memoria_para_troca; then
@@ -190,7 +233,7 @@ subir() { # versão → 0 = no ar. Com versão anterior e memória, troca sem pa
 }
 
 log "subindo os serviços"
-if subir "$VERSAO" && conferir "$VERSAO"; then
+if subir "$VERSAO" && conferir "$VERSAO" && conferir_dbctl_api; then
   :
 else
   echo "[implantar] a versão $VERSAO não passou na conferência" >&2
