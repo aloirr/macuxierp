@@ -79,6 +79,7 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
     expect(rotulosPlataforma).toEqual([
       'Auditoria',
       'Banco de Dados',
+      'E-mail',
       'Empresas',
       'Notificações',
       'Perfis',

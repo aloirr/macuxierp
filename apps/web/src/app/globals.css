@@ -1048,6 +1048,7 @@ thead th { white-space: nowrap; }
 .bd-grade-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px 14px; }
 .bd-col-2 { grid-column: span 2; }
 .bd-col-3 { grid-column: span 3; }
+.bd-col-4 { grid-column: span 4; }
 .bd-col-5 { grid-column: span 5; }
 .bd-col-6 { grid-column: span 6; }
 .bd-col-12 { grid-column: span 12; }
@@ -1071,7 +1072,7 @@ thead th { white-space: nowrap; }
 @media (max-width: 640px) {
   .bd-grade-kpi, .bd-etapas, .bd-modal-auth { grid-template-columns: minmax(0, 1fr); }
   .bd-grade-12 { grid-template-columns: minmax(0, 1fr); }
-  .bd-col-2, .bd-col-3, .bd-col-5, .bd-col-6, .bd-col-12 { grid-column: span 1; }
+  .bd-col-2, .bd-col-3, .bd-col-4, .bd-col-5, .bd-col-6, .bd-col-12 { grid-column: span 1; }
   .bd-rodape button { width: 100%; min-height: 44px; }
   .bd-rodape .rodape-destrutivo { margin-left: 0; }
 }

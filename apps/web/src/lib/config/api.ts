@@ -74,6 +74,20 @@ import {
   type CopiarBancoEntrada,
   type AtivarBancoEntrada,
   type ReverterBancoEntrada,
+  CAMINHOS_EMAIL_PLATAFORMA,
+  PainelEmailPlataformaResposta,
+  CriarContaMailResposta,
+  RedefinirSenhaMailResposta,
+  TestarConexaoResendResposta,
+  ListarEntregasMailResposta,
+  type CriarContaMailEntrada,
+  type AtualizarContaMailEntrada,
+  type RedefinirSenhaMailEntrada,
+  type CriarCaixaMailEntrada,
+  type AtualizarCaixaMailEntrada,
+  type DefinirMembrosCaixaMailEntrada,
+  type AssinaturaPadraoMailEntrada,
+  type SalvarConfigResendMailEntrada,
 } from '@macuxierp/platform-sdk';
 import { ListaPublicacoes, type NotificacaoPublicar } from '@macuxierp/core/contracts';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
@@ -548,4 +562,70 @@ export async function ativarBanco(token: string, corpo: AtivarBancoEntrada, chav
 
 export async function reverterBanco(token: string, corpo: ReverterBancoEntrada, chave: string): Promise<ReverterBancoResposta> {
   return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.reverter, { token, corpo, chave }), ReverterBancoResposta);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Frente E — Plataforma › E-mail (Macuxi Mail, ADR 0029)
+// ---------------------------------------------------------------------------------------------------------------
+const RespostaOkMail = z.object({ ok: z.literal(true) });
+const RespostaCaixaCriada = z.object({ id: z.string(), email: z.string() });
+
+export async function lerPainelEmail(token: string): Promise<PainelEmailPlataformaResposta> {
+  return validado(await chamar('GET', CAMINHOS_EMAIL_PLATAFORMA.painel, { token }), PainelEmailPlataformaResposta);
+}
+
+export async function criarContaEmail(token: string, corpo: CriarContaMailEntrada): Promise<CriarContaMailResposta> {
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.contas, { token, corpo }), CriarContaMailResposta);
+}
+
+export async function atualizarContaEmail(token: string, id: string, corpo: AtualizarContaMailEntrada): Promise<{ ok: true }> {
+  if (!PADRAO_UUID.test(id)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('PATCH', CAMINHOS_EMAIL_PLATAFORMA.conta(id), { token, corpo }), RespostaOkMail);
+}
+
+export async function redefinirSenhaContaEmail(token: string, id: string, corpo: RedefinirSenhaMailEntrada): Promise<RedefinirSenhaMailResposta> {
+  if (!PADRAO_UUID.test(id)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.contaRedefinirSenha(id), { token, corpo }), RedefinirSenhaMailResposta);
+}
+
+export async function criarCaixaEmail(token: string, corpo: CriarCaixaMailEntrada): Promise<{ id: string; email: string }> {
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.caixas, { token, corpo }), RespostaCaixaCriada);
+}
+
+export async function atualizarCaixaEmail(token: string, id: string, corpo: AtualizarCaixaMailEntrada): Promise<{ ok: true }> {
+  if (!PADRAO_UUID.test(id)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('PATCH', CAMINHOS_EMAIL_PLATAFORMA.caixa(id), { token, corpo }), RespostaOkMail);
+}
+
+export async function definirMembrosCaixaEmail(token: string, id: string, corpo: DefinirMembrosCaixaMailEntrada): Promise<{ ok: true }> {
+  if (!PADRAO_UUID.test(id)) throw new ErroPlataforma(400, 'VALIDACAO');
+  return validado(await chamar('PUT', CAMINHOS_EMAIL_PLATAFORMA.caixaMembros(id), { token, corpo }), RespostaOkMail);
+}
+
+export async function salvarAssinaturaPadraoEmail(token: string, corpo: AssinaturaPadraoMailEntrada): Promise<{ ok: true }> {
+  return validado(await chamar('PUT', CAMINHOS_EMAIL_PLATAFORMA.assinaturaPadrao, { token, corpo }), RespostaOkMail);
+}
+
+export async function salvarConfigResendEmail(token: string, corpo: SalvarConfigResendMailEntrada): Promise<PainelEmailPlataformaResposta> {
+  return validado(await chamar('PUT', CAMINHOS_EMAIL_PLATAFORMA.config, { token, corpo }), PainelEmailPlataformaResposta);
+}
+
+export async function testarConexaoResendEmail(token: string): Promise<TestarConexaoResendResposta> {
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.configTestar, { token }), TestarConexaoResendResposta);
+}
+
+export async function revogarChavesResendEmail(token: string): Promise<{ ok: true }> {
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.configRevogar, { token }), RespostaOkMail);
+}
+
+export async function listarEntregasEmail(
+  token: string,
+  filtro: { tipo?: string; busca?: string; limite?: number } = {},
+): Promise<ListarEntregasMailResposta> {
+  const qs = new URLSearchParams();
+  if (filtro.tipo) qs.set('tipo', filtro.tipo);
+  if (filtro.busca) qs.set('busca', filtro.busca);
+  if (filtro.limite) qs.set('limite', String(filtro.limite));
+  const sufixo = qs.toString() ? `?${qs.toString()}` : '';
+  return validado(await chamar('GET', `${CAMINHOS_EMAIL_PLATAFORMA.entregas}${sufixo}`, { token }), ListarEntregasMailResposta);
 }
