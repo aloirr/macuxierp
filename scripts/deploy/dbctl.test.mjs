@@ -27,7 +27,7 @@ import {
   materializarDoCofre,
   resolverCaminhoChaveMestra,
 } from './producao/dbctl-cripto.mjs';
-import { criarControladorDbctl, iniciarServidorUnixDbctl } from './producao/dbctl-servidor.mjs';
+import { criarControladorDbctl, iniciarServidorUnixDbctl, montarSqlSnapshotSuperadmin } from './producao/dbctl-servidor.mjs';
 import { conferirRotaHost, sanitizarSemSegredos, validarDestino } from './producao/dbctl-validar.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -443,5 +443,61 @@ describe('macuxi-erp-dbctl — contrato de deploy, isolamento ERP/FDV, GID 1000 
         timeout: 10_000,
       }),
     );
+  });
+
+  it('desliga timeout de leitura após receber \\n: operação demorando > 6 s completa sem cair em TIMEOUT', async () => {
+    const env = criarAmbienteTeste('operacao-lenta');
+    const sock = join(env.base, 'erp.sock');
+    const controlador = {
+      async processarRequisicao(req) {
+        await new Promise((r) => setTimeout(r, 6_200));
+        return { ok: true, eco: req.verbo };
+      },
+    };
+    const servidor = await iniciarServidorUnixDbctl({ caminhoSocket: sock, controlador });
+    try {
+      const inicio = Date.now();
+      const res = await enviarUnix(sock, { verbo: 'preparar' });
+      assert.equal(res.ok, true);
+      assert.equal(res.eco, 'preparar');
+      assert.ok(Date.now() - inicio >= 6_000, 'operação deve ter superado o TIMEOUT_SOCKET_MS padrão de 5 s');
+    } finally {
+      servidor.close();
+    }
+  });
+
+  it('preserva totp_segredo_cifrado, totp_ativado_em, totp_ultimo_passo e recuperacao_hashes no INSERT ... ON CONFLICT DO UPDATE do Master', () => {
+    const segredoBytes = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x01, 0x02]);
+    const sqlComTotp = montarSqlSnapshotSuperadmin({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'master@exemplo.invalid',
+      nome: "Master D'Ávila",
+      senha_hash: '$argon2id$v=19$hash',
+      totp_segredo_cifrado: JSON.parse(JSON.stringify(segredoBytes)),
+      totp_ativado_em: '2026-12-05T15:30:00.000Z',
+      totp_ultimo_passo: '59880123',
+      recuperacao_hashes: ['$argon2id$rec1', '$argon2id$rec2'],
+    });
+    assert.match(sqlComTotp, /totp_segredo_cifrado,\s*totp_ativado_em,\s*totp_ultimo_passo,\s*recuperacao_hashes/);
+    assert.match(sqlComTotp, /decode\('deadbeef0102',\s*'hex'\)/);
+    assert.match(sqlComTotp, /'2026-12-05T15:30:00\.000Z'::timestamptz/);
+    assert.match(sqlComTotp, /59880123::bigint/);
+    assert.match(sqlComTotp, /ARRAY\['\$argon2id\$rec1',\s*'\$argon2id\$rec2'\]::text\[\]/);
+    assert.match(sqlComTotp, /ON CONFLICT \(id\) DO UPDATE SET[\s\S]*totp_segredo_cifrado = EXCLUDED\.totp_segredo_cifrado/);
+    assert.match(sqlComTotp, /totp_ativado_em = EXCLUDED\.totp_ativado_em/);
+    assert.match(sqlComTotp, /totp_ultimo_passo = EXCLUDED\.totp_ultimo_passo/);
+    assert.match(sqlComTotp, /recuperacao_hashes = EXCLUDED\.recuperacao_hashes/);
+
+    const sqlSemTotp = montarSqlSnapshotSuperadmin({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'master@exemplo.invalid',
+      nome: 'Master',
+      senha_hash: '$argon2id$v=19$hash',
+      totp_segredo_cifrado: null,
+      totp_ativado_em: null,
+      totp_ultimo_passo: null,
+      recuperacao_hashes: null,
+    });
+    assert.match(sqlSemTotp, /NULL,\s*NULL,\s*NULL,\s*NULL\)/);
   });
 });
