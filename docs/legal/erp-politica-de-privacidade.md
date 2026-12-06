@@ -105,3 +105,9 @@ Podemos atualizar esta Política. A versão e a data de vigência ficam no topo.
 ## 15. Contato
 
 Encarregado e contato: pelos canais indicados no contrato.
+
+## 16. Histórico de versões
+
+| Versão | Vigência | Resumo |
+|---|---|---|
+| 1.0 | 06/12/2026 | Publicação oficial da Política de privacidade (LGPD) do Macuxi ERP, com papel de operadora/controladora, retenção fiscal de 5 anos e cookies essenciais. |

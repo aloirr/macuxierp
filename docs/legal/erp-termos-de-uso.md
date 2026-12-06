@@ -81,3 +81,9 @@ Fica eleito o foro da comarca da sede da Macuxi, com renúncia a qualquer outro.
 ## 14. Contato
 
 Pelos canais indicados no contrato.
+
+## 15. Histórico de versões
+
+| Versão | Vigência | Resumo |
+|---|---|---|
+| 1.0 | 06/12/2026 | Publicação oficial dos Termos de uso do Macuxi ERP (SaaS Brasil), com guarda fiscal mínima de 5 anos para XMLs. |
