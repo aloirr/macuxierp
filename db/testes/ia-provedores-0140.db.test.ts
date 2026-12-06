@@ -155,7 +155,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Cofre de provedores de IA (
     expect(inicial).toEqual([
       { provedor: 'claude', modelo_padrao: 'claude-haiku-5-5', ativo: false, tem_chave: false },
       { provedor: 'chatgpt', modelo_padrao: 'gpt-4.1-mini', ativo: false, tem_chave: false },
-      { provedor: 'gemini', modelo_padrao: 'gemini-2.5-flash-lite', ativo: false, tem_chave: false },
+      { provedor: 'gemini', modelo_padrao: 'gemini-3.5-flash-lite', ativo: false, tem_chave: false },
     ]);
 
     // Ativar sem chave recusa com MXA10
