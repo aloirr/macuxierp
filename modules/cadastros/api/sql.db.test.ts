@@ -100,7 +100,21 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     expect(await a.chamar('POST', '/estoque/movimentos', { sessao: sessaoDe('faturista'), corpo: { filial_id: f.corpo.id, produto_id: prod.corpo.id, tipo: 'saida', quantidade: 20_0000, motivo: 'Venda' } })).toMatchObject({ status: 422, corpo: { codigo: 'RN-CAD-07' } });
     expect((await a.chamar('POST', '/estoque/movimentos', { sessao: adm, corpo: { filial_id: f.corpo.id, produto_id: prod.corpo.id, tipo: 'entrada', quantidade: 12_5000, motivo: 'Compra', external_id: 'm1' } })).status).toBe(200);
     const lista = (await a.chamar('GET', '/estoque', { sessao: adm })).corpo;
-    expect(lista).toEqual({ itens: [{ id: expect.any(String), filial_id: f.corpo.id, produto_id: prod.corpo.id, quantidade: 12_5000, produto_codigo: 'P001', produto_descricao: expect.any(String), filial_nome: expect.any(String) }], proximo_cursor: null });
+    expect(lista).toEqual({
+      itens: [{
+        id: expect.any(String),
+        filial_id: f.corpo.id,
+        produto_id: prod.corpo.id,
+        quantidade: 12_5000,
+        previsao_chegada_em: null,
+        oc_numero: null,
+        oc_quantidade_escala4: null,
+        produto_codigo: 'P001',
+        produto_descricao: expect.any(String),
+        filial_nome: expect.any(String),
+      }],
+      proximo_cursor: null,
+    });
     expect((await a.chamar('GET', '/estoque', { sessao: adm, consulta: { busca: 'refrigerante', limite: 1 } })).corpo.itens).toHaveLength(1); // D-05: busca pelo produto
     expect((await a.chamar('GET', '/estoque', { sessao: adm, consulta: { busca: 'nada-disso' } })).corpo.itens).toEqual([]);
     expect((await a.chamar('GET', '/estoque', { sessao: adm, consulta: { cursor: lista.itens[0].id } })).corpo.itens).toEqual([]);

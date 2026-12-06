@@ -117,7 +117,10 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
 
   it('saldos: em lote por filial; produto sem linha de saldo fica fora', async () => {
     const r = await consulta.saldos(txA(), ids.filialPadrao as string, [ids.p1 as string, ids.p2 as string, ids.p3 as string]);
-    expect(r).toEqual(expect.arrayContaining([{ filial_id: ids.filialPadrao, produto_id: ids.p1, quantidade: 10_0000 }, { filial_id: ids.filialPadrao, produto_id: ids.p2, quantidade: 5_0000 }]));
+    expect(r).toEqual(expect.arrayContaining([
+      { filial_id: ids.filialPadrao, produto_id: ids.p1, quantidade: 10_0000, previsao_chegada_em: null, oc_numero: null, oc_quantidade_escala4: null },
+      { filial_id: ids.filialPadrao, produto_id: ids.p2, quantidade: 5_0000, previsao_chegada_em: null, oc_numero: null, oc_quantidade_escala4: null },
+    ]));
     expect(r).toHaveLength(2);
     expect(await consulta.saldos(txA(), ids.filialOutra as string, [ids.p1 as string])).toEqual([]);
     expect(await consulta.saldos(txA(), ids.filialPadrao as string, [])).toEqual([]);
