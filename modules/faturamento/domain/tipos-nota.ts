@@ -24,6 +24,8 @@ export interface DestinatarioNota {
   ie?: string | null;
   /** Inscrição SUFRAMA (ISUF, 8 ou 9 dígitos; T-0227, ADR 0031). */
   inscricao_suframa?: string | null;
+  /** E-mail do destinatário para `<dest><email>` na NF-e (T-0081, até 60 caracteres conforme Manual da NF-e). */
+  email?: string | null;
   endereco: EnderecoNota;
 }
 

@@ -31,4 +31,23 @@ describe('destinatário a partir do retrato do pedido', () => {
     const dest = destParaEmissao({ ...r.destinatario, inscricao_suframa: '20.012.345-6' });
     expect(dest.ISUF).toBe('200123456');
   });
+  it('T-0081: repassa e-mail válido do cliente para dest.email e omite quando ausente, inválido ou acima de 60 chars', () => {
+    const com = destinatarioDoRetrato(retratoCliente, null, '  fiscal@cliente.exemplo.br  ');
+    if (!com.ok) throw new Error('esperava ok');
+    expect(com.destinatario.email).toBe('fiscal@cliente.exemplo.br');
+    expect(destParaEmissao(com.destinatario).email).toBe('fiscal@cliente.exemplo.br');
+
+    const sem = destinatarioDoRetrato(retratoCliente, null, null);
+    if (!sem.ok) throw new Error('esperava ok');
+    expect(sem.destinatario.email).toBeUndefined();
+    expect('email' in destParaEmissao(sem.destinatario)).toBe(false);
+
+    const invalido = destinatarioDoRetrato(retratoCliente, null, 'sem-arroba');
+    if (!invalido.ok) throw new Error('esperava ok');
+    expect(destParaEmissao(invalido.destinatario).email).toBeUndefined();
+
+    const longo = destinatarioDoRetrato(retratoCliente, null, `${'a'.repeat(55)}@exemplo.com`);
+    if (!longo.ok) throw new Error('esperava ok');
+    expect(destParaEmissao(longo.destinatario).email).toBeUndefined();
+  });
 });
