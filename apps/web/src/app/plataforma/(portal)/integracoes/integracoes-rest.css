@@ -279,6 +279,21 @@
   letter-spacing: var(--mx-letras-caixa-alta);
 }
 
+.matriz-selecionar-todos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--mx-tamanho-micro);
+  font-weight: var(--mx-peso-rotulo-campo);
+  color: var(--mx-cor-azul-noite);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.matriz-selecionar-todos input.mx-checkbox {
+  flex: none;
+}
+
 .link-atalho {
   border: 0;
   background: transparent;
@@ -397,6 +412,18 @@ table.tabela-permissoes {
 
 .tabela-permissoes td.col-check {
   text-align: center;
+}
+
+.recurso-linha-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.recurso-linha-check input.mx-checkbox {
+  flex: none;
 }
 
 .recurso-info {

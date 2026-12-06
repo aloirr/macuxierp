@@ -349,4 +349,51 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(css).toMatch(/\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest\s*\{\s*scroll-snap-type: none;/);
     expect(css).toMatch(/\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest th:first-child,\s*\.cartao-tabela > \.tabela-rolavel\.tabela-integracoes-rest td:first-child\s*\{[^}]*position: static;/s);
   });
+
+  it('selecionar todos da linha e selecionar todos os endpoints respeitam RN-INF-19 e exibem controles na matriz', async () => {
+    const {
+      TODOS_ESCOPOS_MATRIZ,
+      alternarLinhaMatriz,
+      alternarTodosEscoposMatriz,
+      escoposDoRecursoMatriz,
+      estadoSelecaoEscopos,
+    } = await import('@/lib/config/api-rest');
+
+    const linhaFiliais = alternarLinhaMatriz([], 'filiais', true);
+    expect(linhaFiliais).toEqual(['filiais:ler', 'filiais:escrever', 'filiais:lote', 'filiais:webhook']);
+    expect(alternarLinhaMatriz(linhaFiliais, 'filiais', false)).toEqual([]);
+
+    // RN-INF-19: notas-fiscais nunca ganha escrever nem lote ao marcar toda a linha
+    const linhaNotas = alternarLinhaMatriz([], 'notas-fiscais', true);
+    expect(linhaNotas).toEqual(['notas-fiscais:ler', 'notas-fiscais:webhook']);
+
+    const todos = alternarTodosEscoposMatriz(true);
+    expect(todos).toEqual([...TODOS_ESCOPOS_MATRIZ]);
+    expect(todos).not.toContain('notas-fiscais:escrever');
+    expect(todos).not.toContain('notas-fiscais:lote');
+    expect(alternarTodosEscoposMatriz(false)).toEqual([]);
+
+    expect(estadoSelecaoEscopos(new Set(todos), TODOS_ESCOPOS_MATRIZ)).toEqual({ todos: true, parcial: false });
+    expect(estadoSelecaoEscopos(new Set(['filiais:ler']), escoposDoRecursoMatriz('filiais'))).toEqual({
+      todos: false,
+      parcial: true,
+    });
+
+    const html = renderToStaticMarkup(
+      <ModalEndpointsRest
+        empresaId={EMPRESA}
+        credencial={credAtiva}
+        fuso={FUSO}
+        podeEditar
+        aoSalvar={() => undefined}
+        aoGerarSegredoWebhook={() => undefined}
+        aoAbrirWebhooksDlq={() => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(html).toContain('Selecionar todos os endpoints');
+    expect(html).toContain('data-testid="integracao.matriz-selecionar-todos"');
+    expect(html).toContain('aria-label="Selecionar todos em /v1/filiais"');
+    expect(html).toContain('aria-label="Selecionar todos em /v1/notas-fiscais"');
+  });
 });

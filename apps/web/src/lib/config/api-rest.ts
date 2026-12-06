@@ -156,6 +156,58 @@ export function alternarEscopoMatriz(
   return ESCOPOS_API_REST_VALIDOS.filter((e) => conjunto.has(e));
 }
 
+/** Lista todos os escopos válidos de uma linha da matriz, respeitando bloqueios (ex.: RN-INF-19 em notas-fiscais). */
+export function escoposDoRecursoMatriz(recurso: RecursoApiRest): EscopoApiRest[] {
+  const resultado: EscopoApiRest[] = [];
+  for (const acao of ACOES_ESCOPO_REST) {
+    const escopo = montarEscopoRest(recurso, acao);
+    if (escopo) resultado.push(escopo);
+  }
+  return resultado;
+}
+
+/** Todos os escopos válidos dos 13 recursos visíveis na matriz (sem `/v1/enderecos`). */
+export const TODOS_ESCOPOS_MATRIZ: readonly EscopoApiRest[] = Object.freeze(
+  [...RECURSOS_MATRIZ_CADASTROS, ...RECURSOS_MATRIZ_OPERACIONAIS].flatMap((item) =>
+    escoposDoRecursoMatriz(item.recurso),
+  ),
+);
+
+/** Marca ou desmarca todos os escopos permitidos de um recurso (linha inteira da matriz). */
+export function alternarLinhaMatriz(
+  escoposAtuais: readonly EscopoApiRest[],
+  recurso: RecursoApiRest,
+  marcado: boolean,
+): EscopoApiRest[] {
+  const conjunto = new Set<EscopoApiRest>(escoposAtuais);
+  for (const escopo of escoposDoRecursoMatriz(recurso)) {
+    if (marcado) conjunto.add(escopo);
+    else conjunto.delete(escopo);
+  }
+  return ESCOPOS_API_REST_VALIDOS.filter((e) => conjunto.has(e));
+}
+
+/** Marca ou desmarca todos os escopos válidos dos 13 recursos da matriz. */
+export function alternarTodosEscoposMatriz(marcado: boolean): EscopoApiRest[] {
+  return marcado ? [...TODOS_ESCOPOS_MATRIZ] : [];
+}
+
+/** Calcula o estado tri-state (todos / parcial) para checkboxes de linha ou da matriz inteira. */
+export function estadoSelecaoEscopos(
+  selecionados: ReadonlySet<EscopoApiRest>,
+  alvo: readonly EscopoApiRest[],
+): { readonly todos: boolean; readonly parcial: boolean } {
+  if (alvo.length === 0) return { todos: false, parcial: false };
+  let marcados = 0;
+  for (const escopo of alvo) {
+    if (selecionados.has(escopo)) marcados += 1;
+  }
+  return {
+    todos: marcados === alvo.length,
+    parcial: marcados > 0 && marcados < alvo.length,
+  };
+}
+
 /** Gera slug padrão de `conector_id` a partir do nome do software (igual à simulação r2). */
 export function gerarSlugConector(nome: string): string {
   return nome
