@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CAMINHOS_BANCO_DADOS_PLATAFORMA,
   CAMINHOS_CARGAS_PLATAFORMA,
+  CAMINHOS_EMAIL_PLATAFORMA,
   CAMINHOS_ENTRADA_PLATAFORMA,
   CAMINHOS_PERFIS_PLATAFORMA,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
@@ -217,6 +218,11 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
     'status do servidor de banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.status, ADR 0028)',
   'apps/web/src/lib/config/api.ts :: caminho':
     'progresso de operação do banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao, ADR 0028)',
+  // Frente E (ADR 0029): tela Plataforma › E-mail (painel e histórico de entregas).
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_EMAIL_PLATAFORMA.painel':
+    'painel do Macuxi Mail no /config (CAMINHOS_EMAIL_PLATAFORMA.painel, ADR 0029)',
+  'apps/web/src/lib/config/api.ts :: `${CAMINHOS_EMAIL_PLATAFORMA.entregas}${sufixo}`':
+    'histórico de entregas do Macuxi Mail no /config (CAMINHOS_EMAIL_PLATAFORMA.entregas, ADR 0029)',
 };
 
 // ---------------------------------------------------------------- 2. fontes estruturadas
@@ -301,6 +307,9 @@ const GETS_ESTRUTURADOS = (): { origem: string; caminho: string }[] => [
   // Frente D (ADR 0028): tela Plataforma › Banco de Dados (status e progresso de operação).
   { origem: 'status do banco de dados no /config (ADR 0028)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_BANCO_DADOS_PLATAFORMA.status}` },
   { origem: 'progresso de operação do banco de dados no /config (ADR 0028)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao}` },
+  // Frente E (ADR 0029): tela Plataforma › E-mail (painel e histórico de entregas).
+  { origem: 'painel do Macuxi Mail no /config (ADR 0029)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EMAIL_PLATAFORMA.painel}` },
+  { origem: 'histórico de entregas do Macuxi Mail no /config (ADR 0029)', caminho: `${PREFIXO_PLATAFORMA}${CAMINHOS_EMAIL_PLATAFORMA.entregas}` },
 ];
 
 // ---------------------------------------------------------------- 3. a lista
