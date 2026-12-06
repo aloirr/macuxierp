@@ -10,6 +10,7 @@
  * E-mail do 1º admin: mascarado no GET (pelo banco); o completo só no POST .../primeiro-admin/email, com no-store e sem idempotência (nada a guardar).
  */
 import { z } from 'zod';
+import { rotasPlataformaIa, type DependenciasIaPlataforma } from './ia-plataforma';
 import { rotasPlataformaNotificacoes } from './notificacoes-plataforma';
 import {
   AlterarModulosEntrada,
@@ -208,6 +209,8 @@ export interface DependenciasPlataformaCore {
   manifestos: readonly DependenciasModulo[];
   hashSenha(senha: string): Promise<string>;
   aleatorios?: (n: number) => Uint8Array;
+  /** Rotas `/v1/plataforma/ia/provedores*` (ADR 0090 / 0140): padrão usa SQL + HTTP oficial. */
+  ia?: DependenciasIaPlataforma;
 }
 
 function idDoParam(params: Record<string, string>): string {
@@ -784,6 +787,7 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
       },
     }),
     ...rotasPlataformaNotificacoes(repo),
+    ...rotasPlataformaIa(deps.ia),
   ]);
 
   /** RN-CORE-40: ao menos uma filial, e só filiais vivas desta empresa (a lista da 0086 já filtra tenant e excluídas). */

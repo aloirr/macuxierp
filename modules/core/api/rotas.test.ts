@@ -188,6 +188,20 @@ describe('RF-CORE-01: empresa', () => {
     expect(payload).toMatchObject({ fuso: 'America/Sao_Paulo' });
     expect(EventoEmpresaAlterada.safeParse(payload).success).toBe(true);
   });
+
+  it('T-0113 [A]: PATCH /empresa publica razao_social e ie atualizados no core.empresa.alterada@1 para propagacao a filial padrao', async () => {
+    const t = montar();
+    await t.chamar('PATCH', '/empresa', {
+      corpo: { razao_social: 'Macuxi Matriz Atualizada LTDA', nome_fantasia: 'Macuxi Matriz', ie: '041234567' },
+    });
+    const evento = t.outbox.eventos[0];
+    expect(evento?.nome).toBe('core.empresa.alterada@1');
+    expect(evento?.payload).toMatchObject({
+      razao_social: 'Macuxi Matriz Atualizada LTDA',
+      ie: '041234567',
+    });
+    expect(EventoEmpresaAlterada.safeParse(evento?.payload).success).toBe(true);
+  });
 });
 
 describe('RF-CORE-02: usuários', () => {
