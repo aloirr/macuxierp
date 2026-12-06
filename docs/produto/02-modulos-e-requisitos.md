@@ -92,3 +92,15 @@
 - **RF-BD-13** Padrão visual e responsividade: seguir `MENOS É MAIS`, Tabela Modelo 1, abas com sublinhado Azul Noite (zero laranja), **Selo só na exceção** (zero badge verde), **Botões sempre embaixo e juntos** e zero overflow em 1920 px, 1366 px e 390 px.
 - **RF-BD-14** Independência de marca: tela identificada exclusivamente como **Macuxi ERP** sem botão de aplicativo mobile no rodapé legal.
 
+### 10. Plataforma › E-mail e Webmail Macuxi Mail (`https://mail.macuxifdv.com.br`, Frente E, ADR 0029)
+- **RF-MAIL-01** Acesso exclusivo Master no Superadmin: tela **`Plataforma › E-mail`** (`/plataforma/email`) listada em ordem alfabética e acessível apenas ao perfil Master (`superadmin`), com 3 abas (`Contas e caixas`, `Domínio e Resend`, `Entregas`).
+- **RF-MAIL-02** Gestão de contas pessoais `@macuxifdv.com.br`: criar, editar nome/assinatura, redefinir senha temporária (exibida uma única vez com `no-store`) e inativar/reativar contas corporativas.
+- **RF-MAIL-03** Gestão de caixas compartilhadas: criar, editar nome/assinatura, inativar/reativar e gerenciar membros (`suporte@`, `financeiro@`, `comercial@`) com papéis `envio` ou `leitura`.
+- **RF-MAIL-04** Assinatura padrão institucional: configurar assinatura padrão aplicada automaticamente às contas sem assinatura própria.
+- **RF-MAIL-05** Configuração Resend cifrada no cofre: salvar domínio, Chave API Resend, Segredo do webhook (Svix) e e-mail opcional de aviso externo; exibir apenas máscaras (`re_••••8f2a`), testar conexão com a API de domínios do Resend e revogar chaves.
+- **RF-MAIL-06** Painel de entregas e bounces: 4 KPIs (`Domínio`, `Envios hoje`, `Envios no mês`, `Entregas`) + histórico filtrável por situação e busca.
+- **RF-MAIL-07** Autenticação isolada no webmail (`mail.macuxifdv.com.br`): login por e-mail corporativo e senha (Argon2id), troca obrigatória no 1º acesso, 2FA TOTP opcional e cookie `mx_mail` isolado (funcionário nunca acessa `/plataforma` nem o BKO do ERP).
+- **RF-MAIL-08** Webmail 3 painéis (desktop 1366/1920 px) e PWA mobile (390 px): seletor de caixa pessoal e caixas compartilhadas autorizadas com contadores, 5 pastas (`Caixa de Entrada`, `Enviados`, `Rascunhos`, `Arquivados`, `Lixeira`), filtro `Todas` / `Não lidas`, busca por assunto/remetente/anexo e leitura encadeada de threads.
+- **RF-MAIL-09** Envio, rascunhos, respostas e anexos seguros: modal `Novo e-mail` com `De/Para/Cc/Cco/Assunto`, assinatura automática, anexos até 15 MB/arquivo e 25 MB/e-mail, cabeçalhos RFC 5322 (`Message-ID`, `In-Reply-To`, `References`) e barra única no rodapé (`Enviar`, `Salvar rascunho`, `Anexar` | `Descartar`).
+- **RF-MAIL-10** Privacidade e segurança na leitura: HTML sanitizado por allowlist (bloqueio de XSS) e imagens externas bloqueadas por padrão até clique explícito em **`Carregar imagens`**.
+
