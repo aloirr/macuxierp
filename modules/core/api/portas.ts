@@ -299,6 +299,9 @@ export interface DadosPfx {
   valido_de: Date;
   valido_ate: Date;
   impressao_digital: string;
+  /** DER do certificado do titular e dos intermediários/raiz do .pfx (T-0079, cadeia ICP-Brasil em produção). */
+  certificado_der?: Buffer;
+  cadeia_der?: readonly Buffer[];
 }
 
 export class PfxInvalido extends Error {

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -629,6 +629,81 @@ describe('RF-CORE-04: leitura real do .pfx (certificado de teste gerado no próp
     const t = montar(new LeitorPfxTls());
     const d = await new LeitorPfxTls().abrir(pfxOutraRaiz, 'x-teste');
     await regra(t.chamar('POST', '/certificados', { corpo: { filial_id: FILIAL, senha: 'x-teste' }, arquivos: { arquivo: new ArquivoRecebido('arquivo', 'a1.pfx', 'application/x-pkcs12', pfxOutraRaiz) }, agora: new Date(d.valido_de.getTime() + 86_400_000) }), 'RN-CORE-06');
+  });
+
+  it.skipIf(!temOpenssl)('T-0079 (RN-CORE-06): em produção, recusa A1 autoassinado (A1_AUTOASSINADO_PRODUCAO) e aceita cadeia ICP-Brasil válida', async () => {
+    const t = montar(new LeitorPfxTls());
+    // Coloca a filial em produção fiscal no repositório de teste
+    t.repo.ambientesLinhas.push({ filial_id: FILIAL, ambiente: 'producao', recado_aprovacao: 'R-20261206-teste' });
+    const dadosAuto = await new LeitorPfxTls().abrir(pfx, 'senha-gerada-no-teste');
+    const dentroAuto = new Date(dadosAuto.valido_de.getTime() + 86_400_000);
+    const eAuto = (await regra(
+      t.chamar('POST', '/certificados', {
+        corpo: { filial_id: FILIAL, senha: 'senha-gerada-no-teste' },
+        arquivos: { arquivo: new ArquivoRecebido('arquivo', 'a1.pfx', 'application/x-pkcs12', pfx) },
+        agora: dentroAuto,
+      }),
+      'RN-CORE-06',
+    )) as ErroApi;
+    expect(eAuto.detalhes).toEqual({ motivo: 'A1_AUTOASSINADO_PRODUCAO' });
+    expect(eAuto.message).not.toContain('11222333000262');
+
+    // Gera cadeia sintética ICP-Brasil (AC Raiz Brasileira -> Titular com digitalSignature)
+    const dir = mkdtempSync(join(tmpdir(), 'pfx-icp-'));
+    let pfxIcp: Buffer;
+    try {
+      execFileSync(
+        'openssl',
+        [
+          'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '365',
+          '-subj', '/C=BR/O=ICP-Brasil/CN=Autoridade Certificadora Raiz Brasileira v5',
+          '-addext', 'basicConstraints=critical,CA:TRUE',
+          '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+          '-keyout', join(dir, 'ca.key'), '-out', join(dir, 'ca.pem'),
+        ],
+        { stdio: 'ignore' },
+      );
+      execFileSync(
+        'openssl',
+        [
+          'req', '-newkey', 'rsa:2048', '-nodes',
+          '-subj', '/C=BR/O=ICP-Brasil/CN=EMPRESA PILOTO LTDA:11222333000262',
+          '-keyout', join(dir, 'tit.key'), '-out', join(dir, 'tit.csr'),
+        ],
+        { stdio: 'ignore' },
+      );
+      writeFileSync(join(dir, 'ext.cnf'), 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n');
+      execFileSync(
+        'openssl',
+        [
+          'x509', '-req', '-in', join(dir, 'tit.csr'), '-CA', join(dir, 'ca.pem'), '-CAkey', join(dir, 'ca.key'),
+          '-CAcreateserial', '-days', '365',
+          '-extfile', join(dir, 'ext.cnf'),
+          '-out', join(dir, 'tit.pem'),
+        ],
+        { stdio: 'ignore' },
+      );
+      execFileSync(
+        'openssl',
+        [
+          'pkcs12', '-export', '-inkey', join(dir, 'tit.key'), '-in', join(dir, 'tit.pem'),
+          '-certfile', join(dir, 'ca.pem'), '-out', join(dir, 'icp.pfx'), '-passout', 'pass:senha-icp-teste',
+        ],
+        { stdio: 'ignore' },
+      );
+      pfxIcp = readFileSync(join(dir, 'icp.pfx'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    const dadosIcp = await new LeitorPfxTls().abrir(pfxIcp, 'senha-icp-teste');
+    expect(dadosIcp.cadeia_der?.length).toBeGreaterThanOrEqual(1);
+    const res = await t.chamar('POST', '/certificados', {
+      corpo: { filial_id: FILIAL, senha: 'senha-icp-teste' },
+      arquivos: { arquivo: new ArquivoRecebido('arquivo', 'icp.pfx', 'application/x-pkcs12', pfxIcp) },
+      agora: new Date(dadosIcp.valido_de.getTime() + 86_400_000),
+    });
+    expect(res.status).toBe(201);
   });
 });
 

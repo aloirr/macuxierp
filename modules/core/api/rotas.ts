@@ -3,7 +3,7 @@
  * aqui cada rota declara a `acao` e REVALIDA a regra no `domain` (a API sempre revalida). Auditoria nas ações (A);
  * logs nunca recebem corpo, e-mail, senha nem `.pfx` (nenhuma rota loga).
  */
-import { randomUUID } from 'node:crypto';
+import { randomUUID, X509Certificate } from 'node:crypto';
 import {
   CABECALHOS_SENHA_PROVISORIA,
   CAMINHO_CORE_ASSINATURA,
@@ -31,6 +31,7 @@ import {
   paginar,
   PERFIS,
   PERMISSOES,
+  validarCadeiaIcpBrasil,
   type ContextoRota,
   type PluginModulo,
 } from '@macuxierp/platform-sdk';
@@ -851,14 +852,28 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         }
         const av = avaliarCertificado({ cnpjEmpresa: empresa.cnpj, cnpjCertificado: dados.cnpj, validoDe: dados.valido_de, validoAte: dados.valido_ate, agora: c.agora, fuso: fusoDaRota(c) });
         if (!av.ok) throw erros.regra('RN-CORE-06', av.mensagem);
+        // T-0079 (RN-CORE-06, ADR 0005): em produção, exige cadeia ICP-Brasil válida e keyUsage digitalSignature;
+        // em homologação mantém compatibilidade com certificado autoassinado/de teste.
+        const { certificado_der, cadeia_der, ...metadados } = dados;
+        if (certificado_der) {
+          const [ambienteLinha] = await repo.ambientes(c.tx, corpo.filial_id);
+          const ambienteAtual = ambienteLinha?.ambiente ?? AMBIENTE_PADRAO;
+          const vCadeia = validarCadeiaIcpBrasil({
+            titular: new X509Certificate(certificado_der),
+            cadeia: (cadeia_der ?? []).map((b) => new X509Certificate(b)),
+            ambiente: ambienteAtual,
+            agora: c.agora,
+          });
+          if (!vCadeia.ok) throw erros.regra('RN-CORE-06', vCadeia.mensagem, undefined, { motivo: vCadeia.codigo });
+        }
         const id = novoId();
         const cifrado = cifrarColunasA1({ chave: deps.chaveA1, tenantId: c.sessao.tenant_id, pfx, senha: corpo.senha });
         try {
-          await repo.substituirCertificado(c.tx, { id, filial_id: corpo.filial_id, ...dados, ...cifrado, chave_versao: deps.chaveVersao ?? 1 }, c.agora);
+          await repo.substituirCertificado(c.tx, { id, filial_id: corpo.filial_id, ...metadados, ...cifrado, chave_versao: deps.chaveVersao ?? 1 }, c.agora);
         } catch (e) {
           throw traduzirA1DeTeste(e);
         }
-        const resumo = certificadoDto({ id, filial_id: corpo.filial_id, ...dados, ativo: true, origem: ORIGEM_CERTIFICADO_PADRAO }, c.agora);
+        const resumo = certificadoDto({ id, filial_id: corpo.filial_id, ...metadados, ativo: true, origem: ORIGEM_CERTIFICADO_PADRAO }, c.agora);
         await c.auditar({ acao: 'core.certificado.enviado', entidade: 'certificado', entidade_id: id, depois: { filial_id: resumo.filial_id, cnpj: resumo.cnpj, valido_ate: resumo.valido_ate, impressao_digital: resumo.impressao_digital } });
         await publicar(c, EVENTO_CERTIFICADO, id, { id, filial_id: resumo.filial_id, cnpj: resumo.cnpj, valido_ate: resumo.valido_ate, impressao_digital: resumo.impressao_digital, ativo: true });
         return { status: 201, corpo: resumo };
