@@ -49,8 +49,26 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
   const erros: ErroFiscal[] = [];
   const t: TotaisCalculo = { ...ZERO };
   // Totais opcionais: só saem quando houver cálculo (sem regra RTC, sem IS ou sem tabela do IBPT ficam ausentes, não 0).
-  const rtcT = { v_bc: 0, v_ibs_uf: 0, v_ibs_mun: 0, v_ibs: 0, v_cbs: 0 };
+  const rtcT = {
+    v_bc: 0,
+    v_ibs_uf: 0,
+    v_ibs_mun: 0,
+    v_ibs: 0,
+    v_cbs: 0,
+    v_dif_ibs_uf: 0,
+    v_dif_ibs_mun: 0,
+    v_dif_cbs: 0,
+    v_cred_pres_ibs: 0,
+    v_cred_pres_cbs: 0,
+    v_ibs_mono: 0,
+    v_cbs_mono: 0,
+  };
   let temIbsCbs = false;
+  let temDifRtc = false;
+  let temCredPres = false;
+  let temMonoRtc = false;
+  let vIcmsDeson = 0;
+  let vIcmsDesonDeduz = 0;
   let temIs = false;
   let vIs = 0;
   let temCarga = false;
@@ -115,7 +133,7 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
       if (!r.ok) erroCalculo(r, s.valor ? [s.valor.id] : []);
       else pc[tr] = { grupo: r.grupo, v: r.v_valor };
     }
-    // IS e IBS/CBS (RN-FIS-03): regra opcional; o IS entra na BC do IBS/CBS.
+    // IS e IBS/CBS (RN-FIS-03/08): regra opcional; o IS entra na BC do IBS/CBS.
     const regras_rtc: RegraRtcUsada[] = [];
     const usada = (tributo: RegraRtcUsada['tributo'], r: RegraTributaria, versao_nt_rtc: string) => regras_rtc.push({ tributo, id: r.id, fonte: r.fonte as NonNullable<typeof r.fonte>, versao: r.versao, versao_nt_rtc });
     let isRes: ReturnType<typeof calcularIsItem> | undefined;
@@ -165,6 +183,10 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
     });
     t.v_bc += i.v_bc ?? 0;
     t.v_icms += i.v_icms ?? 0;
+    if (i.v_icms_deson !== undefined && i.v_icms_deson > 0) {
+      vIcmsDeson += i.v_icms_deson;
+      if (i.ind_deduz_deson === 1) vIcmsDesonDeduz += i.v_icms_deson;
+    }
     t.v_bc_st += i.v_bc_st ?? 0;
     t.v_st += i.v_icms_st ?? 0;
     t.v_fcp += i.v_fcp ?? 0;
@@ -188,6 +210,22 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
       rtcT.v_ibs_mun += rtc.v_ibs_mun;
       rtcT.v_ibs += rtc.v_ibs;
       rtcT.v_cbs += rtc.v_cbs;
+      if (rtc.v_dif_ibs_uf !== undefined || rtc.v_dif_ibs_mun !== undefined || rtc.v_dif_cbs !== undefined) {
+        temDifRtc = true;
+        rtcT.v_dif_ibs_uf += rtc.v_dif_ibs_uf ?? 0;
+        rtcT.v_dif_ibs_mun += rtc.v_dif_ibs_mun ?? 0;
+        rtcT.v_dif_cbs += rtc.v_dif_cbs ?? 0;
+      }
+      if (rtc.v_cred_pres_ibs !== undefined || rtc.v_cred_pres_cbs !== undefined) {
+        temCredPres = true;
+        rtcT.v_cred_pres_ibs += rtc.v_cred_pres_ibs ?? 0;
+        rtcT.v_cred_pres_cbs += rtc.v_cred_pres_cbs ?? 0;
+      }
+      if (rtc.v_ibs_mono !== undefined || rtc.v_cbs_mono !== undefined) {
+        temMonoRtc = true;
+        rtcT.v_ibs_mono += rtc.v_ibs_mono ?? 0;
+        rtcT.v_cbs_mono += rtc.v_cbs_mono ?? 0;
+      }
     }
     if (isRes?.ok) {
       temIs = true;
@@ -199,13 +237,17 @@ export function calcularDocumento(entrada: CalculoEntrada, opcoes: OpcoesDocumen
     }
   }
   if (erros.length > 0) return { ok: false, erros: erros as [ErroFiscal, ...ErroFiscal[]] };
-  t.v_nf = t.v_prod - t.v_desc + t.v_frete + t.v_seg + t.v_outro + t.v_st + t.v_fcp_st + t.v_ipi;
+  if (vIcmsDeson > 0) t.v_icms_deson = vIcmsDeson;
+  t.v_nf = Math.max(0, t.v_prod - t.v_desc - vIcmsDesonDeduz + t.v_frete + t.v_seg + t.v_outro + t.v_st + t.v_fcp_st + t.v_ipi);
   if (temIbsCbs) Object.assign(t, { v_bc_ibs_cbs: rtcT.v_bc, v_ibs_uf: rtcT.v_ibs_uf, v_ibs_mun: rtcT.v_ibs_mun, v_ibs: rtcT.v_ibs, v_cbs: rtcT.v_cbs });
+  if (temDifRtc) Object.assign(t, { v_dif_ibs_uf: rtcT.v_dif_ibs_uf, v_dif_ibs_mun: rtcT.v_dif_ibs_mun, v_dif_cbs: rtcT.v_dif_cbs });
+  if (temCredPres) Object.assign(t, { v_cred_pres_ibs: rtcT.v_cred_pres_ibs, v_cred_pres_cbs: rtcT.v_cred_pres_cbs });
+  if (temMonoRtc) Object.assign(t, { v_ibs_mono: rtcT.v_ibs_mono, v_cbs_mono: rtcT.v_cbs_mono });
   if (temIs) t.v_is = vIs;
   // Total por regra só se TODOS os itens têm regra daquele imposto (item misto → omitido); v_st e v_ipi continuam sempre.
   if (itens.length > 0 && itens.every((x) => x.regra_aplicada?.st) && totSt) t.calc_st = totSt;
   if (itens.length > 0 && itens.every((x) => x.regra_aplicada?.ipi) && totIpi) t.calc_ipi = totIpi;
   if (temCarga) t.v_tot_trib = vTotTrib;
-  if (temRtc) t.v_nf_tot = t.v_nf + rtcT.v_ibs + rtcT.v_cbs + vIs;
+  if (temRtc) t.v_nf_tot = t.v_nf + rtcT.v_ibs + rtcT.v_cbs + rtcT.v_ibs_mono + rtcT.v_cbs_mono + vIs;
   return { ok: true, valor: { operacao: interestadual ? 'interestadual' : 'interna', itens, totais: t } };
 }

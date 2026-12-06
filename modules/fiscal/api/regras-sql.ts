@@ -14,7 +14,7 @@ const D = (c: string) => `to_char(${c}, 'YYYY-MM-DD')`;
 /** Campos que o banco guarda com outro nome ou tipo; o resto tem a coluna com o mesmo nome do campo. */
 const ESPECIAIS = new Set(['id', 'fonte', 'vigencia_inicio', 'vigencia_fim']);
 const CAMPOS = Object.keys(CamposRegra.shape).filter((k) => !ESPECIAIS.has(k));
-const FLOAT8 = new Set(['valor_unidade_ipi', 'valor_unidade_pis', 'valor_unidade_cofins', 'valor_unidade_is']);
+const FLOAT8 = new Set(['valor_unidade_ipi', 'valor_unidade_pis', 'valor_unidade_cofins', 'valor_unidade_is', 'ad_rem_ibs_escala4', 'ad_rem_cbs_escala4']);
 const INT = new Set(['crt', 'mod_bc', 'mod_bc_st']);
 /** Colunas gravadas, na ordem dos parâmetros $1... */
 const ESCRITA = [...CAMPOS, 'fonte_tipo', 'fonte_referencia', 'vigencia_inicio', 'vigencia_fim'];

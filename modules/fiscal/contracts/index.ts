@@ -85,6 +85,12 @@ export const DestinatarioCalculo = z.object({
   tipo_contribuinte: TipoContribuinte,
   consumidor_final: z.boolean(),
   tipo_pessoa: z.enum(['PF', 'PJ']),
+  /** Código IBGE do município do destinatário (7 dígitos) para elegibilidade ZFM/ALC (T-0227, RN-FIS-07). */
+  municipio_ibge: z.string().regex(/^\d{7}$/).optional(),
+  /** Inscrição SUFRAMA (ISUF, 8 ou 9 dígitos; T-0227, ADR 0031). */
+  inscricao_suframa: z.string().regex(/^\d{8,9}$/).optional(),
+  /** Indica se a inscrição SUFRAMA do destinatário está ativa/regular (T-0227). */
+  suframa_ativo: z.boolean().optional(),
 });
 export const OperacaoCalculo = z.object({
   finalidade: FinalidadeNfe,
@@ -253,6 +259,19 @@ export const CamposRegra = z.object({
   valor_unidade_is: ValorUnidade4.nullable().default(null),
   /** RN-FIS-03: versão da NT 2025.002-RTC em que a regra de IBS/CBS/IS se apoia (aparece na tela de regras). Obrigatória para calcular. */
   versao_nt_rtc: z.string().min(1).nullable().default(null),
+  /** T-0227 (ADR 0031, RN-FIS-07): desoneração de ICMS para ZFM/ALC sob controle da SUFRAMA. */
+  suframa_desoneracao: z.boolean().default(false),
+  mot_des_icms: z.enum(['1', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '16', '90']).nullable().default(null),
+  ind_deduz_deson: z.boolean().default(true),
+  /** T-0228 (ADR 0032, RN-FIS-08): crédito presumido ZFM/ALC (cCredPres 2 dígitos, alíquotas em bps 0..10000), diferimento (bps 0..10000) e monofásica (ad rem ×10^4). */
+  c_cred_pres: z.string().regex(/^\d{2}$/).nullable().default(null),
+  p_cred_pres_ibs_bp: z.number().int().min(0).max(10_000).nullable().default(null),
+  p_cred_pres_cbs_bp: z.number().int().min(0).max(10_000).nullable().default(null),
+  cred_pres_cond_sus: z.boolean().default(false),
+  p_dif_ibs_bp: z.number().int().min(0).max(10_000).nullable().default(null),
+  p_dif_cbs_bp: z.number().int().min(0).max(10_000).nullable().default(null),
+  ad_rem_ibs_escala4: ValorUnidade4.nullable().default(null),
+  ad_rem_cbs_escala4: ValorUnidade4.nullable().default(null),
   /** Tema 69 do STF: exclui o vICMS do item da BC de PIS/COFINS. Padrão false (BC cheia). */
   excluir_icms_bc: z.boolean().default(false),
   fonte: FonteRegra.nullable(),
@@ -274,6 +293,9 @@ export const CalculoEntrada = z.object({
 export type CalculoEntrada = z.infer<typeof CalculoEntrada>;
 export type ItemCalculo = z.infer<typeof ItemCalculo>;
 
+export const MotDesIcms = z.enum(['1', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '16', '90']);
+export type MotDesIcms = z.infer<typeof MotDesIcms>;
+
 export const IcmsItem = z.object({
   orig: OrigemMercadoria,
   cst: z.string().optional(),
@@ -283,6 +305,10 @@ export const IcmsItem = z.object({
   v_bc: CentavosNaoNeg.optional(),
   p_icms: Percentual.optional(),
   v_icms: CentavosNaoNeg.optional(),
+  /** T-0227 (ADR 0031, RN-FIS-07): ICMS desonerado (ex.: SUFRAMA mot_des_icms = '7') e indicador de dedução no vNF. */
+  v_icms_deson: CentavosNaoNeg.optional(),
+  mot_des_icms: MotDesIcms.optional(),
+  ind_deduz_deson: z.union([z.literal(0), z.literal(1)]).optional(),
   mod_bc_st: z.number().int().optional(),
   p_mva_st: Aliquota.optional(),
   p_red_bc_st: Percentual.optional(),
@@ -343,13 +369,46 @@ export type IbsCbsItem = z.infer<typeof IbsCbsItem>;
 /** gRed da NT: pRedAliq e pAliqEfet (4 casas). */
 export const GRed = z.object({ p_red_aliq: Percentual, p_aliq_efet: Percentual });
 export type GRed = z.infer<typeof GRed>;
-/** gIBSUF, gIBSMun e gCBS (NT 2025.002-RTC): alíquota, redução (só nos CST com redução) e valor. */
-export const GIbsUf = z.object({ p_ibs_uf: Percentual, g_red: GRed.optional(), v_ibs_uf: CentavosNaoNeg });
-export const GIbsMun = z.object({ p_ibs_mun: Percentual, g_red: GRed.optional(), v_ibs_mun: CentavosNaoNeg });
-export const GCbs = z.object({ p_cbs: Percentual, g_red: GRed.optional(), v_cbs: CentavosNaoNeg });
+/** gDif da NT 2025.002-RTC (T-0228, ADR 0032): diferimento em bps (0..10000), escala 4 (p_dif), valor diferido e saldo devido. */
+export const GDif = z.object({
+  p_dif_bp: z.number().int().min(0).max(10_000),
+  p_dif: Percentual,
+  v_dif_centavos: CentavosNaoNeg,
+  v_dev_trib_centavos: CentavosNaoNeg,
+});
+export type GDif = z.infer<typeof GDif>;
+/** gIBSCredPres / gCBSCredPres (T-0228, ADR 0032): crédito presumido em bps e centavos. */
+export const GCredPres = z.object({
+  p_cred_pres_bp: z.number().int().min(0).max(10_000),
+  p_cred_pres: Percentual,
+  v_cred_pres: CentavosNaoNeg.optional(),
+  v_cred_pres_cond_sus: CentavosNaoNeg.optional(),
+});
+export type GCredPres = z.infer<typeof GCredPres>;
+/** gCredPresOper (T-0228, ADR 0032): crédito presumido ZFM/ALC na operação. */
+export const GCredPresOper = z.object({
+  v_bc_cred_pres: CentavosNaoNeg,
+  c_cred_pres: z.string().regex(/^\d{2}$/),
+  g_ibs_cred_pres: GCredPres.optional(),
+  g_cbs_cred_pres: GCredPres.optional(),
+});
+export type GCredPresOper = z.infer<typeof GCredPresOper>;
+/** gIBSCBSMono (T-0228, ADR 0032, CST 620): tributação monofásica ad rem em inteiros (quantidade e alíquota em escala 4). */
+export const GIbsCbsMono = z.object({
+  q_bc_mono_escala4: z.number().int().nonnegative(),
+  ad_rem_ibs_escala4: ValorUnidade4.optional(),
+  v_ibs_mono: CentavosNaoNeg,
+  ad_rem_cbs_escala4: ValorUnidade4.optional(),
+  v_cbs_mono: CentavosNaoNeg,
+});
+export type GIbsCbsMono = z.infer<typeof GIbsCbsMono>;
+/** gIBSUF, gIBSMun e gCBS (NT 2025.002-RTC): alíquota, diferimento (g_dif), redução (g_red) e valor devido. */
+export const GIbsUf = z.object({ p_ibs_uf: Percentual, g_dif: GDif.optional(), g_red: GRed.optional(), v_ibs_uf: CentavosNaoNeg });
+export const GIbsMun = z.object({ p_ibs_mun: Percentual, g_dif: GDif.optional(), g_red: GRed.optional(), v_ibs_mun: CentavosNaoNeg });
+export const GCbs = z.object({ p_cbs: Percentual, g_dif: GDif.optional(), g_red: GRed.optional(), v_cbs: CentavosNaoNeg });
 /**
- * Grupo IBSCBS do item no leiaute da NT 2025.002-RTC. Nos CST sem valor (400, 410, 550) saem só cst e c_class_trib. A versão da NT fica em
- * `ItemResultado.versao_nt_rtc`.
+ * Grupo IBSCBS do item no leiaute da NT 2025.002-RTC (T-0020 + T-0228: gIBSCBS, gIBSCBSMono e gCredPresOper).
+ * Nos CST sem valor (400, 410, 550) saem só cst, c_class_trib e, quando aplicável, g_cred_pres_oper.
  */
 export const IbsCbsGrupo = z.object({
   cst: z.string(),
@@ -360,6 +419,10 @@ export const IbsCbsGrupo = z.object({
   /** vIBS = vIBSUF + vIBSMun. */
   v_ibs: CentavosNaoNeg.optional(),
   g_cbs: GCbs.optional(),
+  /** CST 620: tributação monofásica ad rem (gIBSCBSMono). */
+  g_ibs_cbs_mono: GIbsCbsMono.optional(),
+  /** ZFM/ALC: crédito presumido IBS/CBS da operação (gCredPresOper). */
+  g_cred_pres_oper: GCredPresOper.optional(),
 });
 export type IbsCbsGrupo = z.infer<typeof IbsCbsGrupo>;
 /**
@@ -398,7 +461,7 @@ export const ItemResultado = z.object({
   /** OBSOLETOS (saem no @2): não são mais preenchidos; use `ibs_cbs`. */
   ibs: IbsCbsItem.optional(),
   cbs: IbsCbsItem.optional(),
-  /** Grupo IBSCBS no leiaute da NT (lote 3). */
+  /** Grupo IBSCBS no leiaute da NT (lote 3 + T-0228). */
   ibs_cbs: IbsCbsGrupo.optional(),
   is: IsItem.optional(),
   /** Versão da NT 2025.002-RTC usada no item (IBS/CBS/IS), uma vez por item (RN-FIS-03). */
@@ -417,6 +480,8 @@ export type ItemResultado = z.infer<typeof ItemResultado>;
 export const TotaisCalculo = z.object({
   v_bc: CentavosNaoNeg,
   v_icms: CentavosNaoNeg,
+  /** T-0227 (ADR 0031, RN-FIS-07): total do ICMS desonerado (ICMSTot.vICMSDeson); omitido quando 0. */
+  v_icms_deson: CentavosNaoNeg.optional(),
   v_bc_st: CentavosNaoNeg,
   v_st: CentavosNaoNeg,
   v_fcp: CentavosNaoNeg,
@@ -429,7 +494,7 @@ export const TotaisCalculo = z.object({
   v_seg: CentavosNaoNeg,
   v_outro: CentavosNaoNeg,
   v_ipi: CentavosNaoNeg,
-  /** vProd − vDesc + vFrete + vSeg + vOutro + vST + vFCPST + vIPI. Não soma IBS/CBS/IS (ver o cabeçalho do contrato). */
+  /** vProd − vDesc − vICMSDeson(se deduz) + vFrete + vSeg + vOutro + vST + vFCPST + vIPI. Não soma IBS/CBS/IS. */
   v_nf: CentavosNaoNeg,
   v_cred_icms_sn: CentavosNaoNeg,
   /** Lotes 2 e 3: opcionais para não quebrar o @1. */
@@ -441,8 +506,16 @@ export const TotaisCalculo = z.object({
   v_ibs_mun: CentavosNaoNeg.optional(),
   v_ibs: CentavosNaoNeg.optional(),
   v_cbs: CentavosNaoNeg.optional(),
+  /** T-0228 (ADR 0032): totais opcionais de diferimento, crédito presumido ZFM e monofásica ad rem (omitidos quando 0/ausentes). */
+  v_dif_ibs_uf: CentavosNaoNeg.optional(),
+  v_dif_ibs_mun: CentavosNaoNeg.optional(),
+  v_dif_cbs: CentavosNaoNeg.optional(),
+  v_cred_pres_ibs: CentavosNaoNeg.optional(),
+  v_cred_pres_cbs: CentavosNaoNeg.optional(),
+  v_ibs_mono: CentavosNaoNeg.optional(),
+  v_cbs_mono: CentavosNaoNeg.optional(),
   v_is: CentavosNaoNeg.optional(),
-  /** vNFTot da NT: total da NF com IBS, CBS e IS por fora = vNF + vIBS + vCBS + vIS. Só sai quando há IBS/CBS ou IS no documento. */
+  /** vNFTot da NT: total da NF com IBS, CBS e IS por fora = vNF + vIBS + vCBS + vIS + vIBSMono + vCBSMono. Só sai quando há IBS/CBS ou IS no documento. */
   v_nf_tot: CentavosNaoNeg.optional(),
   v_tot_trib: CentavosNaoNeg.optional(),
   /** RN-FIS-05 (aditivo no @1): total de ST e de IPI por regra. Omitidos se algum item não tem regra (os `v_st` e `v_ipi` acima continuam). */

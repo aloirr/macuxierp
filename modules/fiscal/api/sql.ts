@@ -13,7 +13,11 @@ const COLUNAS_REGRA = `id, tributo, ncm_prefixo, uf_origem, uf_destino, tipo_cli
   p_fcp, p_fcp_st, p_cred_sn, p_dif, p_icms_efet, cst_ipi, aliquota_ipi, c_enq, valor_unidade_ipi::float8 AS valor_unidade_ipi,
   cst_pis, aliquota_pis, valor_unidade_pis::float8 AS valor_unidade_pis, cst_cofins, aliquota_cofins, valor_unidade_cofins::float8 AS valor_unidade_cofins,
   cst_ibs_cbs, c_class_trib, p_ibs_uf, p_ibs_mun, p_cbs, p_red_ibs, p_red_cbs, cst_is, c_class_trib_is, p_is,
-  valor_unidade_is::float8 AS valor_unidade_is, versao_nt_rtc, excluir_icms_bc, fonte_tipo, fonte_referencia, versao,
+  valor_unidade_is::float8 AS valor_unidade_is, versao_nt_rtc,
+  suframa_desoneracao, mot_des_icms, ind_deduz_deson,
+  c_cred_pres, p_cred_pres_ibs_bp, p_cred_pres_cbs_bp, cred_pres_cond_sus,
+  p_dif_ibs_bp, p_dif_cbs_bp, ad_rem_ibs_escala4::float8 AS ad_rem_ibs_escala4, ad_rem_cbs_escala4::float8 AS ad_rem_cbs_escala4,
+  excluir_icms_bc, fonte_tipo, fonte_referencia, versao,
   ${D('vigencia_inicio')} AS vigencia_inicio, ${D('vigencia_fim')} AS vigencia_fim`;
 
 type Linha = Record<string, unknown>;
