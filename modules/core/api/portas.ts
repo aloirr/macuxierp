@@ -246,8 +246,21 @@ export interface RepositorioCore {
   excluirPerfilAcesso(tx: Transacao, id: string, agora: Date): Promise<boolean>;
   /** T-0054 (0125, RN-PLA-02/04): situação das licenças da empresa corrente via `plataforma.licencas_do_tenant()`. */
   situacaoLicencas?(tx: Transacao): Promise<import('@macuxierp/platform-sdk').SituacaoLicencasTenant | null>;
-  /** T-0054 (0125, ADR 0022 §8): ficha somente leitura da assinatura da empresa corrente (sob RLS). */
+  /** T-0054 (0125, ADR 0022 §8): ficha da assinatura da empresa corrente (sob RLS). */
   fichaAssinatura?(tx: Transacao, tenantId: string): Promise<import('@macuxierp/platform-sdk').FichaAssinatura | null>;
+  /** 0135: lista planos comerciais ativos (última versão de cada código, sem internos) para o BKO. */
+  listarPlanos?(tx: Transacao): Promise<import('@macuxierp/platform-sdk').Plano[]>;
+  /** 0135: ajusta adicionais ou troca o plano da empresa corrente via `plataforma.tenant_alterar_assinatura`. */
+  alterarAssinatura?(
+    tx: Transacao,
+    entrada: {
+      planoId: string;
+      ciclo: import('@macuxierp/platform-sdk').CicloAssinatura;
+      adicionais: import('@macuxierp/platform-sdk').AdicionaisContratados;
+      vendedoresFdv: number | null;
+      pedidoId: string | null;
+    },
+  ): Promise<import('@macuxierp/platform-sdk').FichaAssinatura>;
 }
 
 export interface LinhaPerfilAcesso {

@@ -7,14 +7,19 @@ import { randomUUID } from 'node:crypto';
 import {
   CABECALHOS_SENHA_PROVISORIA,
   CAMINHO_CORE_ASSINATURA,
+  CAMINHO_CORE_PLANOS,
   CODIGOS_ERRO_PLANOS,
   conferirNovoUsuario,
+  conferirTrocaDePlano,
   definirPlugin,
   ErroApi,
   erroSenhaConfirmacaoNaoConfere,
+  MENSAGEM_PLANO_ABAIXO_DO_USO,
+  MENSAGEM_PLANO_INATIVO,
   MENSAGEM_TESTE_VENCIDO,
   mensagemLicencasEsgotadas,
   planosLigados,
+  TrocarPlanoSchema,
   VALIDADE_SENHA_TEMPORARIA_ENVIO_HORAS,
   ErroCertificado,
   csvDaLista,
@@ -735,7 +740,17 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return csvDaLista(paginaLicencas, c.sessao.perfil, itens, c.fuso);
       },
     }),
-    // Plano da empresa no BKO (T-0054, ADR 0022 §6.2): só leitura, só administrador, 404 quando MACUXIERP_PLANOS está desligada.
+    // Plano e assinatura da empresa no BKO (T-0054 / 0135): só administrador, 404 quando MACUXIERP_PLANOS está desligada.
+    definirRota({
+      metodo: 'GET',
+      caminho: CAMINHO_CORE_PLANOS,
+      acao: 'core.licenca.ver',
+      async executar(c) {
+        if (!planosLigados()) throw erros.naoEncontrado('Planos');
+        if (!repo.listarPlanos) throw erros.indisponivel('Catálogo de planos');
+        return { corpo: { planos: await repo.listarPlanos(c.tx) } };
+      },
+    }),
     definirRota({
       metodo: 'GET',
       caminho: CAMINHO_CORE_ASSINATURA,
@@ -744,6 +759,60 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         if (!planosLigados()) throw erros.naoEncontrado('Assinatura');
         if (!repo.fichaAssinatura) throw erros.indisponivel('Assinatura');
         const assinatura = await repo.fichaAssinatura(c.tx, c.sessao.tenant_id);
+        return { corpo: { assinatura } };
+      },
+    }),
+    definirRota({
+      metodo: 'PUT',
+      caminho: CAMINHO_CORE_ASSINATURA,
+      acao: 'core.licenca.ver',
+      corpo: TrocarPlanoSchema,
+      async executar(c, { corpo }) {
+        if (!planosLigados()) throw erros.naoEncontrado('Assinatura');
+        if (!repo.fichaAssinatura || !repo.listarPlanos || !repo.alterarAssinatura) {
+          throw erros.indisponivel('Assinatura');
+        }
+        const atual = await repo.fichaAssinatura(c.tx, c.sessao.tenant_id);
+        if (!atual) throw erros.naoEncontrado('Assinatura');
+        const planos = await repo.listarPlanos(c.tx);
+        const planoNovo =
+          corpo.plano_id === atual.plano.id
+            ? atual.plano
+            : planos.find((p) => p.id === corpo.plano_id && p.ativo && p.modalidade !== 'interno');
+        if (!planoNovo || !planoNovo.ativo) {
+          throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoInativo, MENSAGEM_PLANO_INATIVO);
+        }
+        // RN-PLA-05: a API sempre revalida antes de gravar (o banco confere de novo com FOR UPDATE).
+        const conf = conferirTrocaDePlano(planoNovo, corpo.adicionais, {
+          usuarios_em_uso: atual.usuarios.em_uso,
+          filiais_emissoras_em_uso: atual.filiais_emissoras.em_uso,
+        });
+        if (!conf.ok) {
+          const primeiro = conf.itens[0];
+          throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoAbaixoDoUso, MENSAGEM_PLANO_ABAIXO_DO_USO, undefined, {
+            ...(primeiro ? { item: primeiro.item, contratado: primeiro.contratado, em_uso: primeiro.em_uso } : {}),
+            itens: conf.itens.map((x) => `${x.item}:${x.em_uso}/${x.contratado}`),
+          });
+        }
+        const assinatura = await repo.alterarAssinatura(c.tx, {
+          planoId: corpo.plano_id,
+          ciclo: corpo.ciclo,
+          adicionais: corpo.adicionais,
+          vendedoresFdv: corpo.vendedores_fdv ?? null,
+          pedidoId: corpo.pedido_id ?? null,
+        });
+        await c.auditar({
+          acao: 'plataforma.assinatura.trocar',
+          entidade: 'assinatura',
+          entidade_id: assinatura.id,
+          antes: { plano: atual.plano.codigo, versao: atual.plano.versao, ciclo: atual.ciclo, adicionais: atual.adicionais },
+          depois: {
+            plano: assinatura.plano.codigo,
+            versao: assinatura.plano.versao,
+            ciclo: assinatura.ciclo,
+            adicionais: assinatura.adicionais,
+          },
+        });
         return { corpo: { assinatura } };
       },
     }),

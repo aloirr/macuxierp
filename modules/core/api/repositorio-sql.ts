@@ -8,7 +8,7 @@ import { erros, FUSO_PADRAO, type Transacao } from '@macuxierp/platform-sdk';
 import type { HierarquiaDoUsuario, ResumoUsuario } from '../contracts';
 import { ORIGEM_CERTIFICADO_PADRAO } from '@macuxierp/platform-sdk/certificado-origem';
 import { MENSAGEM_FUSO_INVALIDO } from '../domain/parametros-geral';
-import { ehCodigoPerfilEmUso, ehEmailEmUso, ehExternalIdEmUso, ehNomePerfilEmUso, sqlstate } from './erro-pg';
+import { ehCodigoPerfilEmUso, ehEmailEmUso, ehExternalIdEmUso, ehNomePerfilEmUso, erroPgPlano, sqlstate } from './erro-pg';
 import type {
   CandidatoSuperiorLinha,
   FiltroUsuarios,
@@ -570,4 +570,49 @@ export class RepositorioCoreSql implements RepositorioCore {
       valor_anual_centavos: valorAnual(p, r.adicionais ?? {}, r.vendedores_fdv ?? 0),
     };
   }
+
+  async listarPlanos(tx: Transacao): Promise<import('@macuxierp/platform-sdk').Plano[]> {
+    const linhas = await tx.consultar<import('@macuxierp/platform-sdk').Plano>(
+      `SELECT id, codigo, versao, nome, ordem, ativo, modalidade,
+              preco_mensal_centavos::int AS preco_mensal_centavos,
+              preco_por_vendedor_centavos::int AS preco_por_vendedor_centavos,
+              minimo_mensal_centavos::int AS minimo_mensal_centavos,
+              limite_usuarios, limite_filiais_emissoras, modulos, adicionais,
+              meses_gratis_anual, dias_teste, cobranca
+         FROM (
+           SELECT DISTINCT ON (codigo) *
+             FROM plataforma.plano
+            WHERE ativo AND deleted_at IS NULL AND modalidade <> 'interno'
+            ORDER BY codigo, versao DESC
+         ) p
+        ORDER BY p.ordem, p.codigo`,
+    );
+    return linhas;
+  }
+
+  async alterarAssinatura(
+    tx: Transacao,
+    entrada: {
+      planoId: string;
+      ciclo: import('@macuxierp/platform-sdk').CicloAssinatura;
+      adicionais: import('@macuxierp/platform-sdk').AdicionaisContratados;
+      vendedoresFdv: number | null;
+      pedidoId: string | null;
+    },
+  ): Promise<import('@macuxierp/platform-sdk').FichaAssinatura> {
+    try {
+      const [row] = await tx.consultar<{ ficha: import('@macuxierp/platform-sdk').FichaAssinatura }>(
+        'SELECT plataforma.tenant_alterar_assinatura($1::uuid, $2::text, $3::jsonb, $4::integer, $5::uuid) AS ficha',
+        [entrada.planoId, entrada.ciclo, JSON.stringify(entrada.adicionais), entrada.vendedoresFdv, entrada.pedidoId],
+      );
+      if (!row?.ficha) throw erros.naoEncontrado('Assinatura');
+      return row.ficha;
+    } catch (e) {
+      const planoErro = erroPgPlano(e);
+      if (planoErro) throw planoErro;
+      if (sqlstate(e) === 'P0002') throw erros.naoEncontrado('Assinatura');
+      throw e;
+    }
+  }
 }
+
