@@ -57,6 +57,23 @@ fi
 command -v openssl >/dev/null 2>&1 || { echo "[preparar-vm] openssl ausente (vem com o preparo do FDV)" >&2; exit 1; }
 command -v flock >/dev/null 2>&1 || { echo "[preparar-vm] flock ausente (pacote util-linux)" >&2; exit 1; }
 
+# ---------- 1-B. espaço livre em disco (evita ENOSPC com imagens Docker/apt/journal antigos) ----------
+livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+if [ "${livre_mib:-0}" -lt 3072 ]; then
+  log "espaço livre em / baixo (${livre_mib:-0} MiB < 3072 MiB): limpando cache apt, journal >100M e imagens Docker ociosas"
+  apt-get clean -qq 2>/dev/null || true
+  journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+  docker builder prune -af >/dev/null 2>&1 || true
+  docker image prune -a -f --filter "label=org.opencontainers.image.source=https://github.com/aloirr/macuxierp" >/dev/null 2>&1 || true
+  docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
+  livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+  if [ "${livre_mib:-0}" -lt 1536 ]; then
+    docker image prune -a -f --filter "until=1h" >/dev/null 2>&1 || true
+    livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+  fi
+  log "espaço livre em / após limpeza: ${livre_mib:-0} MiB"
+fi
+
 # ---------- 2. pastas ----------
 install -d -m 750 -o "$USUARIO" -g "$USUARIO" "$PASTA"
 # certs/: só a CA pública do DBaaS (644), lida pelo usuário node dos contêineres pelo volume ./certs:/certs:ro
