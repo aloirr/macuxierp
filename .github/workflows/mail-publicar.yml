@@ -1,0 +1,227 @@
+name: mail — publicar
+
+# Deploy independente do contêiner satélite Macuxi Mail (`https://mail.macuxifdv.com.br`, ADR 0029).
+# - Acionado exclusivamente sob demanda (`workflow_dispatch`), no commit escolhido do `main`.
+# - Gera e publica `ghcr.io/<dono>/macuxierp-mail` por digest (`@sha256:...`).
+# - Aciona `scripts/deploy/producao/implantar-mail.sh` na VM sob `flock /var/lock/macuxi-producao-vm.lock` (ADR 0003),
+#   atualizando APENAS o contêiner `macuxierp-mail`, sem reiniciar `macuxierp-api`, `macuxierp-worker`, `macuxierp-web`
+#   nem `/opt/macuxi` (FDV).
+# - Nenhum segredo vai para log: secrets só em variável de ambiente e no stdin do ssh; nenhum `set -x`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Rótulo da versão do Macuxi Mail (vazio = mail-<sha7>)'
+        type: string
+        required: false
+        default: ''
+
+permissions: {}
+
+# Compartilha o grupo de concorrência da VM com `producao-publicar.yml`: nunca dois deploys simultâneos na VM.
+concurrency:
+  group: producao-vm
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  imagem:
+    name: imagem macuxierp-mail (build e digest no GHCR)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      versao: ${{ steps.meta.outputs.versao }}
+      imagem: ${{ steps.ref.outputs.imagem }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: conferir ref e metadados
+        id: meta
+        env:
+          INPUT_VERSAO: ${{ inputs.versao }}
+          REF_ATUAL: ${{ github.ref }}
+        run: |
+          if [ "$REF_ATUAL" != "refs/heads/main" ]; then
+            echo "::error::mail — publicar deve ser disparado apenas a partir do branch main (recebido: $REF_ATUAL)"
+            exit 1
+          fi
+          for f in Dockerfile.mail compose.mail.yml scripts/deploy/producao/implantar-mail.sh; do
+            test -f "$f" || { echo "::error::$f ausente"; exit 1; }
+          done
+          SHA="$(git rev-parse HEAD)"
+          DONO="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          VERSAO="${INPUT_VERSAO:-mail-${SHA:0:7}}"
+          if ! [[ "$VERSAO" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "::error::versão inválida: use apenas letras, números, ponto, hífen ou underscore (até 64 chars)"
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "dono=$DONO" >> "$GITHUB_OUTPUT"
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "Build macuxierp-mail: sha=$SHA versao=$VERSAO"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: imagem macuxierp-mail (build)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.mail
+          push: false
+          load: true
+          provenance: false
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.dono }}/macuxierp-mail:${{ steps.meta.outputs.sha }}
+            ghcr.io/${{ steps.meta.outputs.dono }}/macuxierp-mail:${{ steps.meta.outputs.versao }}
+          cache-from: type=gha,scope=macuxierp-mail
+          cache-to: type=gha,scope=macuxierp-mail,mode=max
+
+      - name: imagem macuxierp-mail (envio ao GHCR, com novas tentativas)
+        env:
+          IMG: ghcr.io/${{ steps.meta.outputs.dono }}/macuxierp-mail
+          SHA: ${{ steps.meta.outputs.sha }}
+          VERSAO: ${{ steps.meta.outputs.versao }}
+        run: |
+          bash scripts/deploy/producao/ghcr-tentar.sh "envio do Macuxi Mail ($SHA)" -- docker push "$IMG:$SHA"
+          bash scripts/deploy/producao/ghcr-tentar.sh "envio do Macuxi Mail ($VERSAO)" -- docker push "$IMG:$VERSAO"
+
+      - name: referência por digest
+        id: ref
+        env:
+          IMG: ghcr.io/${{ steps.meta.outputs.dono }}/macuxierp-mail:${{ steps.meta.outputs.sha }}
+          DONO: ${{ steps.meta.outputs.dono }}
+        run: |
+          DIGEST="$(docker image inspect "$IMG" --format '{{range .RepoDigests}}{{println .}}{{end}}' | sed -n "s|^ghcr.io/$DONO/macuxierp-mail@||p" | head -n1)"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::digest da imagem macuxierp-mail inválido"; exit 1; }
+          echo "imagem=ghcr.io/$DONO/macuxierp-mail@$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Mail: ghcr.io/$DONO/macuxierp-mail@$DIGEST"
+
+  deploy:
+    name: deploy satélite macuxierp-mail na VM (sem reiniciar ERP nem FDV)
+    needs: imagem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: PRODUCAO
+      url: https://mail.macuxifdv.com.br
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGEM: ${{ needs.imagem.outputs.imagem }}
+      VERSAO: ${{ needs.imagem.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.imagem.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/deploy/producao
+            .github/scripts
+
+      - name: secrets do environment presentes (só os nomes)
+        env:
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+        run: |
+          falta=()
+          for n in PROD_SSH_KEY PROD_HOST PROD_USER; do
+            [ -n "${!n}" ] || falta+=("$n")
+          done
+          [ ${#falta[@]} -eq 0 ] || { echo "::error::faltam secrets no environment PRODUCAO: ${falta[*]}"; exit 1; }
+          for n in PROD_HOST PROD_USER; do
+            v="$(printf '%s' "${!n}" | tr -d '\r')"
+            case "$v" in *$'\n'*) echo "::error::$n tem quebra de linha"; exit 1;; esac
+          done
+          [[ "$PROD_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "::error::PROD_USER inválido"; exit 1; }
+          echo "secrets obrigatórios presentes"
+
+      - name: chave SSH
+        env:
+          CHAVE: ${{ secrets.PROD_SSH_KEY }}
+          HOST: ${{ secrets.PROD_HOST }}
+          CONHECIDOS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          bruto="$(printf '%s' "$CHAVE" | tr -d '\r')"
+          cab="$(printf '%s' "$bruto" | grep -o -- '-----BEGIN [A-Z0-9 ]*-----' | head -n1 || true)"
+          if [ -n "$cab" ]; then
+            tipo="${cab#-----BEGIN }"; tipo="${tipo%-----}"
+            rod="-----END $tipo-----"
+            corpo="${bruto#*"$cab"}"; corpo="${corpo%%"$rod"*}"
+            corpo="$(printf '%s' "$corpo" | tr -d ' \t\n')"
+            { printf '%s\n' "$cab"; printf '%s' "$corpo" | fold -w 70; printf '\n%s\n' "$rod"; } > ~/.ssh/prod
+          else
+            printf '%s\n' "$bruto" > ~/.ssh/prod
+          fi
+          chmod 600 ~/.ssh/prod
+          if ! ssh-keygen -y -P '' -f ~/.ssh/prod >/dev/null 2>&1; then
+            echo "::error::PROD_SSH_KEY inválida ou com passphrase"
+            exit 1
+          fi
+          if [ -n "$CONHECIDOS" ]; then
+            printf '%s\n' "$CONHECIDOS" > "$RUNNER_TEMP/chave-host"
+            fonte="secret PROD_SSH_KNOWN_HOSTS"
+          else
+            ssh-keyscan -T 15 -t ed25519 "$HOST" 2>/dev/null > "$RUNNER_TEMP/chave-host" || true
+            fonte="ssh-keyscan"
+          fi
+          bash .github/scripts/chave-host.sh "$RUNNER_TEMP/chave-host" "$fonte" ~/.ssh/known_hosts
+          printf 'Host prod\n  HostName %s\n  HostKeyAlias macuxierp-prod\n  HostKeyAlgorithms ssh-ed25519\n  CheckHostIP no\n  UpdateHostKeys no\n  IdentityFile ~/.ssh/prod\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: sincronizar scripts e compose.mail.yml na VM (sem reiniciar ERP nem FDV)
+        env:
+          USUARIO: ${{ secrets.PROD_USER }}
+        run: |
+          ssh -l "$USUARIO" prod 'rm -rf ~/macuxierp-mail-deploy && mkdir -p ~/macuxierp-mail-deploy'
+          scp -q -o User="$USUARIO" scripts/deploy/producao/* compose.mail.yml prod:macuxierp-mail-deploy/
+          ssh -l "$USUARIO" prod 'sudo bash ~/macuxierp-mail-deploy/preparar-vm.sh "$USER" && install -m 640 -o "$USER" -g "$USER" ~/macuxierp-mail-deploy/compose.mail.yml /opt/macuxierp/compose.mail.yml'
+
+      - name: implantar macuxierp-mail sob flock (sem reiniciar ERP nem FDV)
+        env:
+          USUARIO: ${{ secrets.PROD_USER }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ATOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | ssh -l "$USUARIO" prod "docker login ghcr.io -u '$ATOR' --password-stdin >/dev/null"
+          set +e
+          ssh -l "$USUARIO" prod "bash ~/macuxierp-mail-deploy/implantar-mail.sh '$IMAGEM' '$VERSAO'"
+          saida=$?
+          ssh -l "$USUARIO" prod 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          exit $saida
+
+      - name: conferir saúde pelo domínio
+        run: |
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -fsS -m 10 https://mail.macuxifdv.com.br/saude >/dev/null 2>&1; then
+              ok=1
+              echo "mail.macuxifdv.com.br/saude: ok ($VERSAO)"
+              break
+            fi
+            sleep 4
+          done
+          [ "$ok" = 1 ] || { echo "::error::mail.macuxifdv.com.br/saude não respondeu 200 (confira rota mail.macuxifdv.com.br → http://macuxierp-mail:8200 no túnel Cloudflare)"; exit 1; }
+
+      - name: limpar a chave do runner
+        if: ${{ always() }}
+        run: rm -rf ~/.ssh/prod ~/.ssh/config ~/.ssh/known_hosts "$RUNNER_TEMP/chave-host"
