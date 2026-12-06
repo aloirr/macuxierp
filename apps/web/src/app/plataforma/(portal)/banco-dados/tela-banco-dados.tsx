@@ -17,7 +17,6 @@ import {
   useResultado,
   type ColunaTabela,
 } from '@macuxierp/ui';
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
@@ -695,12 +694,6 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
 
   return (
     <div className="bd-pagina">
-      <nav className="bd-trilha" aria-label="Caminho">
-        <Link href="/plataforma">Plataforma</Link>
-        <span aria-hidden="true">›</span>
-        <span>Banco de Dados</span>
-      </nav>
-
       <div className="bd-topo">
         <h1>Banco de Dados</h1>
         <span className="bd-atualizado">Atualizado em {formatarDataManaus(status.atualizado_em_utc)}</span>
