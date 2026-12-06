@@ -291,8 +291,8 @@ describe('RN-INF-23 / ADR 0027 §7.3 — backoff exponencial, jitter, Retry-Afte
     expect((comRetryTeto.getTime() - agora.getTime()) / 1000).toBe(MAX_RETRY_AFTER_WEBHOOK_S);
   });
 
-  it('enfileirador consome os 19 eventos assináveis tanto no formato interno (@1) quanto público (@v1)', () => {
-    expect(EVENTOS_CONSUMIDOS_ENFILEIRADOR_WEBHOOKS).toHaveLength(38);
+  it('enfileirador consome os 18 eventos assináveis tanto no formato interno (@1) quanto público (@v1)', () => {
+    expect(EVENTOS_CONSUMIDOS_ENFILEIRADOR_WEBHOOKS).toHaveLength(36);
     expect(EVENTOS_CONSUMIDOS_ENFILEIRADOR_WEBHOOKS).toContain('pedido.pedido.faturado@1');
     expect(EVENTOS_CONSUMIDOS_ENFILEIRADOR_WEBHOOKS).toContain('pedido.pedido.faturado@v1');
     expect(EVENTOS_CONSUMIDOS_ENFILEIRADOR_WEBHOOKS).not.toContain('plataforma.webhook.teste@v1');
