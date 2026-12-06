@@ -223,3 +223,161 @@ describe('CSS do pedido: caixa alta só no rótulo (T-0161)', () => {
     expect(regra).not.toMatch(/\.grade-12 > \.campo > span\s*[,{]/);
   });
 });
+
+describe('T-0220 e Fase 2: retorno operacional, cortes, críticas, similares, previsão, CIF e impostos', () => {
+  const vista = {
+    titulo: 'Pedido 000184',
+    selo: { texto: 'Aprovado', tom: 'ok' as const },
+    cabecalho: [],
+    tabelas: [],
+    pendencias: [],
+    acoes: [{ id: 'cancelar', rotulo: 'Cancelar pedido', metodo: 'POST' as const, caminho: '/x', entrada: 'nenhum' as const }],
+  };
+
+  it('T-0220/T-0224/T-0225: DetalhePedido mostra stepper, críticas (só quando houver), tabela de cortes, Frete CIF sem badge verde e Resumo fiscal', () => {
+    const pComCortes = pedido({
+      total_centavos: 387_200,
+      posicao_operacional: 'em_separacao',
+      criticas: [
+        { codigo: 'LIMITE_CREDITO', severidade: 'erro', mensagem: 'Limite excedido em R$ 420,00', registrado_em: '2026-12-05T14:22:00.000Z' },
+        { codigo: 'ESTOQUE_INSUFICIENTE', severidade: 'aviso', mensagem: 'Item FIL-0192 com corte de 4 UN', registrado_em: '2026-12-05T14:23:00.000Z' },
+      ],
+      itens_cortados: [
+        { sequencia: 2, produto_external_id: 'FIL-0192', quantidade_pedida: 12, quantidade_atendida: 8, quantidade_cortada: 4, motivo: 'Saldo insuficiente' },
+      ],
+      itens: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          sequencia: 1,
+          produto_id: '22222222-2222-4222-8222-222222222222',
+          produto_retrato: { codigo: 'PAST-4410', descricao: 'Pastilha Freio Diant. Cerâmica', unidade_comercial: 'JG' },
+          unidade_venda: 'JG',
+          quantidade: 100_000,
+          preco_unitario_centavos: 11_850,
+          desconto_centavos: 0,
+          total_centavos: 118_500,
+        },
+        {
+          id: '33333333-3333-4333-8333-333333333333',
+          sequencia: 2,
+          produto_id: '44444444-4444-4444-8444-444444444444',
+          produto_retrato: { codigo: 'FIL-0192', descricao: 'Filtro Óleo Blindado 1.0/1.6', unidade_comercial: 'UN' },
+          unidade_venda: 'UN',
+          quantidade: 120_000,
+          preco_unitario_centavos: 2_400,
+          desconto_centavos: 0,
+          total_centavos: 19_200,
+        },
+      ] as never,
+    });
+
+    const h = semEspacoDuro(
+      renderToStaticMarkup(
+        <DetalhePedido
+          pedido={pComCortes}
+          vista={vista}
+          referencias={{ filiais: { [F]: '01 · Manaus-AM' }, vendedores: { [V]: 'V-07 · Maria' }, condicoes: {}, tabelas: {} }}
+          fuso={FUSO}
+          rota="/pedido/pedidos/x"
+          rotaDaPagina="/pedido/pedidos/:id"
+          faturar={null}
+          regraFilial={{ minimo_cif_cents: 250_000, minimo_faturamento_cents: 50_000, modalidade_frete_padrao: 'cif' }}
+        />,
+      ),
+    );
+
+    // Stepper operacional + selo de exceção Corte parcial
+    for (const etapa of ['Recebido', 'Liberado', 'Separação', 'Faturado', 'Corte parcial']) expect(h, etapa).toContain(etapa);
+    // Críticas estruturadas
+    expect(h).toContain('Críticas do pedido (2)');
+    expect(h).toContain('LIMITE_CREDITO');
+    expect(h).toContain('ESTOQUE_INSUFICIENTE');
+    // Tabela Modelo 1 de cortes
+    for (const col of ['Qtd pedida', 'Qtd atendida', 'Corte', 'FIL-0192', '4 · Corte parcial', 'linha-excecao']) expect(h, col).toContain(col);
+    // Frete CIF grátis atingido (texto limpo, sem selo verde) + Resumo fiscal por fora
+    expect(h).toContain('Frete CIF grátis atingido');
+    expect(h).toContain('class="cif-destaque-ok"');
+    expect(h).toContain('Resumo fiscal (impostos por fora)');
+    expect(h).toContain('ICMS-ST');
+    expect(h).toContain('Desconto SUFRAMA (ZFM)');
+    expect(h).toContain('Total com impostos');
+    // Independência de marca ERP
+    expect(h).not.toContain('Macuxi FDV');
+    expect(h).not.toContain('Baixar app oficial');
+
+    // Sem críticas: bloco de críticas não é renderizado; com valor abaixo do mínimo CIF: mostra quanto falta
+    const hSemCritica = semEspacoDuro(
+      renderToStaticMarkup(
+        <DetalhePedido
+          pedido={pedido({ total_centavos: 100_000 })}
+          vista={vista}
+          referencias={{ filiais: { [F]: '01 · Manaus-AM' }, vendedores: {}, condicoes: {}, tabelas: {} }}
+          fuso={FUSO}
+          rota="/pedido/pedidos/x"
+          rotaDaPagina="/pedido/pedidos/:id"
+          faturar={null}
+          regraFilial={{ minimo_cif_cents: 250_000 }}
+        />,
+      ),
+    );
+    expect(hSemCritica).not.toContain('Críticas do pedido');
+    expect(hSemCritica).toContain('Faltam R$ 1.500,00 para Frete CIF grátis');
+  });
+
+  it('T-0223/T-0224/T-0225: FormularioPedido exibe produto sem estoque, previsão de chegada, similares com Trocar por similar, gatilho CIF e simulação fiscal', () => {
+    const inicial = {
+      cliente: { id: C, rotulo: 'Auto Peças Rio Negro Ltda' },
+      filial: 'f1',
+      vendedor: '',
+      condicao: '',
+      tabela: '',
+      observacao: '',
+      itens: [{ produto_id: 'p-zero', codigo: 'FIL-0192', descricao: 'Filtro Óleo Blindado 1.0/1.6', quantidade: '10', preco: '232,00', desconto: '' }],
+    };
+    const h = semEspacoDuro(
+      renderToStaticMarkup(
+        <FormularioPedido
+          rota="/pedido/pedidos/novo"
+          filiais={[{ valor: 'f1', rotulo: 'Filial 01 · Manaus-AM', minimoCifCents: 250_000, minimoFaturamentoCents: 50_000 }]}
+          vendedores={[]}
+          condicoes={[]}
+          tabelas={[]}
+          fretePadrao="CIF"
+          inicial={inicial}
+          consultasIniciais={{
+            'f1|p-zero': {
+              produto_id: 'p-zero',
+              filial_id: 'f1',
+              saldo_escala4: 0,
+              previsao_chegada_em: '2026-12-12',
+              oc_numero: 'OC-918',
+              oc_quantidade_escala4: 4_000_000,
+              similares: [
+                { produto_id: 'p-sim-1', codigo: 'FIL-0195', descricao: 'Filtro Óleo Blindado Mann', marca: 'Mann-Filter', unidade_comercial: 'UN', saldo_escala4: 1_480_000, preco_centavos: 2_540 },
+                { produto_id: 'p-sim-2', codigo: 'FIL-0201', descricao: 'Filtro Óleo Blindado Mahle', marca: 'Mahle', unidade_comercial: 'UN', saldo_escala4: 960_000, preco_centavos: 2_490 },
+              ],
+            },
+          }}
+        />,
+      ),
+    );
+
+    for (const texto of [
+      'Sem estoque',
+      'Previsto: 12/12/2026',
+      'OC OC-918 · 400 UN',
+      'Produtos similares em estoque (2)',
+      'FIL-0195',
+      'Mann-Filter',
+      'Trocar por similar',
+      'Regra da filial e Frete CIF grátis',
+      'Faltam R$ 180,00 para Frete CIF grátis',
+      'Simulação fiscal (ST / IPI / SUFRAMA)',
+      'Total estimado com impostos',
+    ]) {
+      expect(h, texto).toContain(texto);
+    }
+    expect(h).not.toContain('Macuxi FDV');
+    expect(h).not.toContain('Baixar app oficial');
+  });
+});

@@ -9,10 +9,25 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
-import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
+import { formatarValorCentavos, interpretarCentavos, interpretarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import {
-  AJUSTE_VAZIO, OPCOES_FRETE, textoCentavos, ajusteDoTexto, camposDesabilitados, entradaCompleta, itensParaEnvio, linhasDoResumo, precoDoItem, opcoesDeEndereco, totalDoFormulario, validarFormulario,
-  type AjusteTexto, type CampoAjuste, type LinhaItemFormulario,
+  AJUSTE_VAZIO,
+  OPCOES_FRETE,
+  ajusteDoTexto,
+  calcularGatilhoFreteCifPedido,
+  camposDesabilitados,
+  entradaCompleta,
+  itensParaEnvio,
+  linhasDoResumo,
+  opcoesDeEndereco,
+  precoDoItem,
+  simularImpostosPedido,
+  textoCentavos,
+  totalDoFormulario,
+  validarFormulario,
+  type AjusteTexto,
+  type CampoAjuste,
+  type LinhaItemFormulario,
 } from '@macuxierp/pedido/web';
 
 import { telaFormulario } from '@/lib/telas';
@@ -23,7 +38,32 @@ import { SeletorBusca } from '@/components/descritor/seletor-busca';
 import './pedido.css';
 
 export interface OpcaoPedido { valor: string; rotulo: string }
+export interface OpcaoFilial extends OpcaoPedido {
+  minimoCifCents?: number;
+  minimoFaturamentoCents?: number;
+  modalidadeFretePadrao?: string | null;
+}
 export interface OpcaoCondicao extends OpcaoPedido { financeiroBp: number }
+
+export interface SimilarProdutoResumo {
+  readonly produto_id: string;
+  readonly codigo: string;
+  readonly descricao: string;
+  readonly marca?: string | null;
+  readonly unidade_comercial: string;
+  readonly saldo_escala4: number;
+  readonly preco_centavos?: number | null;
+}
+
+export interface ConsultaSimilaresProduto {
+  readonly produto_id: string;
+  readonly filial_id: string;
+  readonly saldo_escala4: number;
+  readonly previsao_chegada_em?: string | null;
+  readonly oc_numero?: string | null;
+  readonly oc_quantidade_escala4?: number | null;
+  readonly similares: readonly SimilarProdutoResumo[];
+}
 
 /** `editado`: o usuário digitou o preço (vale como está); sem edição o preço é o base da tabela (RN-PED-10) e a API o calcula quando vem nulo. */
 interface Item extends LinhaItemFormulario { chave: string; codigo: string; descricao: string; editado: boolean }
@@ -32,9 +72,39 @@ const FONTE_CLIENTE = '/v1/cadastros/clientes';
 const FONTE_PRODUTO = '/v1/cadastros/produtos';
 const PrecoVigenteResposta = z.object({ preco_centavos: z.number().int().nonnegative() }).passthrough();
 const Enderecos = z.object({ itens: z.array(z.object({ id: z.string(), logradouro: z.string(), numero: z.string(), bairro: z.string(), uf: z.string(), tipo: z.string().optional(), municipio_nome: z.string().nullish() }).passthrough()) });
+const SimilarItemSchema = z
+  .object({
+    produto_id: z.string(),
+    codigo: z.string(),
+    descricao: z.string(),
+    marca: z.string().nullable().optional(),
+    unidade_comercial: z.string().default('UN'),
+    saldo_escala4: z.number().int().default(0),
+    preco_centavos: z.number().int().nullable().optional(),
+  })
+  .passthrough();
+const SimilaresRespostaSchema = z
+  .object({
+    produto_id: z.string(),
+    filial_id: z.string(),
+    saldo_escala4: z.number().int(),
+    previsao_chegada_em: z.string().nullable().optional(),
+    oc_numero: z.string().nullable().optional(),
+    oc_quantidade_escala4: z.number().int().nullable().optional(),
+    similares: z.array(SimilarItemSchema).default([]),
+  })
+  .passthrough();
 
 const vazio = (n: number): Item => ({ chave: `item-${n}`, produto_id: '', codigo: '', descricao: '', quantidade: '', preco: '', desconto: '', editado: false });
 const reais = (c: number): string => `R$\u00a0${formatarValorCentavos(c)}`;
+const dataBr = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+};
+const qtdEscala4Texto = (q: number): string => {
+  const n = q / 10_000;
+  return Number.isInteger(n) ? String(n) : n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+};
 
 const ROTULO_AJUSTE: Readonly<Record<CampoAjuste, string>> = { desconto_pct: 'Desconto %', desconto_valor: 'Desconto R$', acrescimo_pct: 'Acréscimo %', acrescimo_valor: 'Acréscimo R$' };
 
@@ -55,8 +125,15 @@ export interface PedidoInicial {
   itens: readonly { produto_id: string; codigo: string; descricao: string; quantidade: string; preco: string; desconto: string }[];
 }
 
-export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao, inicial }: {
-  inicial?: PedidoInicial; rota: string; filiais: readonly OpcaoPedido[]; vendedores: readonly OpcaoPedido[]; condicoes: readonly OpcaoCondicao[]; tabelas: readonly OpcaoPedido[]; fretePadrao: 'CIF' | 'FOB';
+export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao, inicial, consultasIniciais }: {
+  inicial?: PedidoInicial;
+  consultasIniciais?: Readonly<Record<string, ConsultaSimilaresProduto>>;
+  rota: string;
+  filiais: readonly OpcaoFilial[];
+  vendedores: readonly OpcaoPedido[];
+  condicoes: readonly OpcaoCondicao[];
+  tabelas: readonly OpcaoPedido[];
+  fretePadrao: 'CIF' | 'FOB';
 }) {
   const tela = telaFormulario(rota);
   const router = useRouter();
@@ -74,7 +151,10 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const [itens, setItens] = useState<Item[]>(() => (inicial && inicial.itens.length > 0 ? inicial.itens.map((i, n) => ({ ...i, chave: `item-${n + 1}`, editado: true })) : [vazio(1)]));
   /** Preço vigente da tabela (centavos) por tabela, filial e produto; ausente = ainda não lido ou sem preço na tabela. */
   const [precosTabela, setPrecosTabela] = useState<Readonly<Record<string, number>>>({});
+  /** T-0223: estoque, previsão de chegada e similares consultados por `${filial}|${produto_id}`. */
+  const [similaresPorChave, setSimilaresPorChave] = useState<Readonly<Record<string, ConsultaSimilaresProduto>>>(consultasIniciais ?? {});
   const pedidos = useRef(new Set<string>());
+  const pedidosSimilares = useRef(new Set<string>());
   const proxima = useRef(inicial ? inicial.itens.length + 1 : 2);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
@@ -114,6 +194,22 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
     }
   }, [tabela, filial, produtos]);
 
+  // T-0223: consulta estoque, previsão de chegada e similares para cada produto selecionado na filial.
+  useEffect(() => {
+    if (!filial) return;
+    for (const produto of new Set(produtos.split(',').filter(Boolean))) {
+      const k = `${filial}|${produto}`;
+      if (pedidosSimilares.current.has(k) || similaresPorChave[k]) continue;
+      pedidosSimilares.current.add(k);
+      const q = new URLSearchParams({ filial_id: filial, ...(tabela ? { tabela_preco_id: tabela } : {}) });
+      void ler(`/v1/cadastros/produtos/${produto}/similares?${q}`).then((r) => {
+        const lido = r.ok ? SimilaresRespostaSchema.safeParse(r.dados) : null;
+        if (lido?.success) setSimilaresPorChave((m) => ({ ...m, [k]: lido.data }));
+        else pedidosSimilares.current.delete(k);
+      });
+    }
+  }, [filial, tabela, produtos, similaresPorChave]);
+
   const desligado = camposDesabilitados(ajuste);
   const financeiroBp = condicoes.find((c) => c.valor === condicao)?.financeiroBp ?? 0;
   /** Linhas com o preço que a tela mostra: o digitado ou, sem edição, o preço base = tabela × (1 ± financeiro). */
@@ -122,11 +218,64 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const precosVigentes = Object.fromEntries(itens.flatMap((i) => { const v = i.produto_id ? precosTabela[`${tabela}|${filial}|${i.produto_id}`] : undefined; return i.produto_id && v !== undefined ? [[i.produto_id, v]] : []; }));
   const resumo = linhasDoResumo(linhas, ajuste, financeiroBp, precosVigentes);
 
+  // T-0225: regra comercial da filial selecionada e gatilho de Frete CIF grátis
+  const filialAtual = filiais.find((f) => f.valor === filial) ?? (filiais.length === 1 ? filiais[0] : undefined);
+  const subtotalAtualCents = totalDoFormulario(linhas).centavos;
+  const minimoCifCents = filialAtual?.minimoCifCents ?? 0;
+  const minimoFatCents = filialAtual?.minimoFaturamentoCents ?? 0;
+  const cif = calcularGatilhoFreteCifPedido({ valor_pedido_cents: subtotalAtualCents, minimo_cif_cents: minimoCifCents });
+  const pctCif = Math.min(100, Math.round(cif.percentual_bps / 100));
+
+  // T-0224: simulação fiscal por fora (ICMS-ST, IPI, SUFRAMA) sobre as linhas válidas do pedido
+  const itensSimulacao = linhas
+    .map((l, idx) => {
+      const qtd = interpretarQuantidade(l.quantidade) ?? 0;
+      const preco = interpretarCentavos(l.preco) ?? 0;
+      const desc = l.desconto ? (interpretarCentavos(l.desconto) ?? 0) : 0;
+      if (qtd <= 0 || preco <= 0) return null;
+      return {
+        sequencia: idx + 1,
+        ...(l.produto_id ? { produto_id: l.produto_id } : {}),
+        quantidade_escala4: qtd,
+        valor_unitario_cents: preco,
+        desconto_cents: Math.min(desc, Math.round((qtd * preco) / 10_000)),
+        mva_bp: 0,
+        aliquota_icms_proprio_bp: 0,
+        aliquota_icms_st_bp: 0,
+        aliquota_ipi_bp: 0,
+        desconto_suframa_bp: 0,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const simulacaoFiscal =
+    itensSimulacao.length > 0
+      ? simularImpostosPedido({ suframa_ativo: false, itens: itensSimulacao })
+      : { subtotal_cents: 0, icms_st_cents: 0, ipi_cents: 0, desconto_suframa_cents: 0, total_com_impostos_cents: 0, itens: [] };
+
+  // T-0223: primeiro item do pedido com estoque zerado na filial selecionada (exibe exceção + previsão + similares)
+  const itemSemEstoque = linhas
+    .map((l) => {
+      if (!l.produto_id || !filial) return null;
+      const consulta = similaresPorChave[`${filial}|${l.produto_id}`];
+      if (!consulta || consulta.saldo_escala4 > 0) return null;
+      return { item: l, consulta };
+    })
+    .find((x): x is NonNullable<typeof x> => x !== null);
+
   const mudaAjuste = (c: CampoAjuste, v: string) => setAjuste((a) => ({ ...a, [c]: v }));
   const mudaItem = (chaveItem: string, p: Partial<Item>) => setItens((l) => l.map((i) => (i.chave === chaveItem ? { ...i, ...p } : i)));
   const escolherProduto = (chaveItem: string, v: string, r: string) => {
     const [codigo, ...resto] = r.split(' · ');
     mudaItem(chaveItem, { produto_id: v, editado: false, preco: '', codigo: resto.length > 0 ? (codigo ?? '') : '', descricao: resto.length > 0 ? resto.join(' · ') : r });
+  };
+  const trocarPorSimilar = (chaveItem: string, sim: SimilarProdutoResumo) => {
+    mudaItem(chaveItem, {
+      produto_id: sim.produto_id,
+      codigo: sim.codigo,
+      descricao: sim.descricao,
+      preco: typeof sim.preco_centavos === 'number' ? textoCentavos(sim.preco_centavos) : '',
+      editado: typeof sim.preco_centavos === 'number',
+    });
   };
   const remover = (chaveItem: string) => setItens((l) => (l.length === 1 ? [vazio(proxima.current++)] : l.filter((i) => i.chave !== chaveItem)));
 
@@ -262,6 +411,175 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
           </div>
         </div>
       </section>
+
+      {/* T-0223: Produto sem estoque + Previsão de chegada + Produtos similares em estoque */}
+      {itemSemEstoque && (
+        <section className="bloco-pedido bloco-12" aria-labelledby={idc('t-similares')}>
+          <h2 id={idc('t-similares')}>Estoque, previsão de chegada e similares</h2>
+          <div className="produto-sem-estoque" aria-label="Produto sem estoque">
+            <div className="prod-ident">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="cod-cell">{itemSemEstoque.item.codigo || itemSemEstoque.item.produto_id}</span>
+                <span className="selo-excecao selo-excecao-erro">Sem estoque</span>
+              </div>
+              <span className="prod-nome">{itemSemEstoque.item.descricao}</span>
+            </div>
+            <div className="regra-item">
+              <span className="rotulo-micro">Saldo na filial</span>
+              <span className="regra-valor">0 UN</span>
+            </div>
+            <div className="previsao-box">
+              <span className="rotulo-micro">Previsão de chegada</span>
+              <span className="previsao-data">
+                {itemSemEstoque.consulta.previsao_chegada_em
+                  ? `Previsto: ${dataBr(itemSemEstoque.consulta.previsao_chegada_em)}`
+                  : 'Sem previsão informada'}
+              </span>
+              {(itemSemEstoque.consulta.oc_numero || itemSemEstoque.consulta.oc_quantidade_escala4) && (
+                <span className="texto-sec">
+                  {[
+                    itemSemEstoque.consulta.oc_numero ? `OC ${itemSemEstoque.consulta.oc_numero}` : null,
+                    typeof itemSemEstoque.consulta.oc_quantidade_escala4 === 'number'
+                      ? `${qtdEscala4Texto(itemSemEstoque.consulta.oc_quantidade_escala4)} UN`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {itemSemEstoque.consulta.similares.length > 0 && (
+            <div className="cartao-pedido">
+              <div className="cif-linha-topo">
+                <span className="rotulo-micro">
+                  Produtos similares em estoque ({itemSemEstoque.consulta.similares.length})
+                </span>
+                <span className="texto-sec">
+                  Substitutos diretos para {itemSemEstoque.item.codigo || itemSemEstoque.item.descricao}
+                </span>
+              </div>
+              <div className="tabela-modelo1-wrap">
+                <table className="tabela-modelo1">
+                  <thead>
+                    <tr>
+                      <th scope="col">Código</th>
+                      <th scope="col">Marca</th>
+                      <th scope="col" className="col-num">Saldo</th>
+                      <th scope="col" className="col-num">Preço unit.</th>
+                      <th scope="col">UN</th>
+                      <th scope="col">Produto similar</th>
+                      <th scope="col" className="col-num">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itemSemEstoque.consulta.similares.map((sim) => (
+                      <tr key={sim.produto_id}>
+                        <td className="cod-cell">{sim.codigo}</td>
+                        <td>{sim.marca ?? '—'}</td>
+                        <td className="col-num">
+                          {qtdEscala4Texto(sim.saldo_escala4)} {sim.unidade_comercial}
+                        </td>
+                        <td className="col-num texto-forte">
+                          {typeof sim.preco_centavos === 'number' ? reais(sim.preco_centavos) : '—'}
+                        </td>
+                        <td>{sim.unidade_comercial}</td>
+                        <td>{sim.descricao}</td>
+                        <td className="col-num">
+                          <button
+                            type="button"
+                            className="link-linha"
+                            onClick={() => trocarPorSimilar(itemSemEstoque.item.chave, sim)}
+                          >
+                            Trocar por similar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* T-0225 + T-0224: Bloco inferior 12 colunas — Regra da filial e Frete CIF grátis (7) + Simulação fiscal (5) */}
+      <section className="bloco-pedido bloco-7" aria-labelledby={idc('t-cif')}>
+        <h2 id={idc('t-cif')}>Regra da filial e Frete CIF grátis</h2>
+        <div className="cartao-pedido">
+          <div className="cif-linha-topo">
+            <span className="rotulo-micro">Gatilho CIF</span>
+            {minimoCifCents > 0 ? (
+              cif.atingido ? (
+                <span className="cif-destaque-ok">Frete CIF grátis atingido</span>
+              ) : (
+                <span className="cif-destaque-falta">Faltam {reais(cif.faltam_cents)} para Frete CIF grátis</span>
+              )
+            ) : (
+              <span className="cif-destaque-ok">Sem mínimo CIF configurado</span>
+            )}
+          </div>
+          {minimoCifCents > 0 && (
+            <div
+              className="cif-barra-trilha"
+              role="progressbar"
+              aria-valuenow={pctCif}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso para Frete CIF grátis"
+            >
+              <div className={`cif-barra-fill${cif.atingido ? '' : ' falta'}`} style={{ width: `${pctCif}%` }} />
+            </div>
+          )}
+          <div className="regra-grid">
+            <div className="regra-item">
+              <span className="rotulo-micro">Pedido atual</span>
+              <span className="regra-valor">{reais(subtotalAtualCents)}</span>
+            </div>
+            <div className="regra-item">
+              <span className="rotulo-micro">Mínimo CIF grátis</span>
+              <span className="regra-valor">{minimoCifCents > 0 ? reais(minimoCifCents) : '—'}</span>
+            </div>
+            <div className="regra-item">
+              <span className="rotulo-micro">Mínimo faturamento</span>
+              <span className="regra-valor">{minimoFatCents > 0 ? reais(minimoFatCents) : '—'}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="bloco-pedido bloco-5" aria-labelledby={idc('t-sim-fiscal')}>
+        <h2 id={idc('t-sim-fiscal')}>Simulação fiscal (ST / IPI / SUFRAMA)</h2>
+        <div className="cartao-pedido">
+          <div className="resumo-fiscal-lista">
+            <div className="fiscal-linha">
+              <span className="texto-sec">Subtotal mercadorias</span>
+              <span className="num texto-forte">{reais(simulacaoFiscal.subtotal_cents)}</span>
+            </div>
+            <div className="fiscal-linha">
+              <span className="texto-sec">ICMS-ST (por fora)</span>
+              <span className="num">{reais(simulacaoFiscal.icms_st_cents)}</span>
+            </div>
+            <div className="fiscal-linha">
+              <span className="texto-sec">IPI</span>
+              <span className="num">{reais(simulacaoFiscal.ipi_cents)}</span>
+            </div>
+            <div className="fiscal-linha">
+              <span className="texto-sec">Desconto SUFRAMA (ZFM)</span>
+              <span className="num">
+                {simulacaoFiscal.desconto_suframa_cents > 0 ? `- ${reais(simulacaoFiscal.desconto_suframa_cents)}` : reais(0)}
+              </span>
+            </div>
+            <div className="fiscal-linha total">
+              <span>Total estimado com impostos</span>
+              <span className="num">{reais(simulacaoFiscal.total_com_impostos_cents)}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div className="pedido-rodape">
         <ResultadoAcao resultado={resultado} chave={chaveResultado} />
         <div className="barra-acoes barra-pagina">

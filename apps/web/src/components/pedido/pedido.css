@@ -3,6 +3,8 @@
 @media (max-width: 640px) { .filtros .campo.filtro-meia[class*='filtro-col-'] { grid-column: span 12; } .filtros .campo.filtro-cheia[class*='filtro-col-'] { grid-column: span 24; } }
 .pedido-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 16px; align-items: start; margin: 0 0 16px; }
 .pedido-grade > .bloco-8 { grid-column: span 8; }
+.pedido-grade > .bloco-7 { grid-column: span 7; }
+.pedido-grade > .bloco-5 { grid-column: span 5; }
 .pedido-grade > .bloco-4 { grid-column: span 4; }
 .pedido-grade > .bloco-12, .pedido-grade > .pedido-rodape { grid-column: 1 / -1; }
 .pedido-grade > .bloco-pedido, .pedido-grade > .bloco-12 { min-width: 0; }
@@ -43,7 +45,7 @@
 .item-pedido > .cod { font-family: var(--mx-fonte-codigo); }
 .item-pedido input { width: 100%; height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); box-sizing: border-box; background: var(--mx-cor-branco); color: var(--mx-cor-grafite); }
 .item-cabeca { font-size: var(--mx-tamanho-rotulo-dado); font-weight: var(--mx-peso-cabecalho-tabela); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; border-bottom: 2px solid var(--mx-cor-borda-tabela); }
-.link-linha { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.link-linha { background: none; border: 0; padding: 0; font: inherit; color: var(--mx-cor-azul-noite); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .cartao-itens .barra-bloco { margin: 8px 0 0; justify-content: flex-start; }
 .pedido-rodape { margin: 16px 0 0; }
 .pedido-grade > .bloco-8 > h2, .pedido-grade > .bloco-4 > h2, .conteudo .pedido-grade > .bloco-8 > h2, .conteudo .pedido-grade > .bloco-4 > h2 { margin-top: 0; }
@@ -53,9 +55,79 @@
 .pedido-rodape button[data-acao='cancelar'] { color: var(--mx-cor-erro-texto); border-color: var(--mx-cor-erro-texto); }
 .pedido-rodape button[data-acao='cancelar']:hover:not(:disabled) { background: var(--mx-cor-erro-fundo); }
 .historico-pedido { padding-left: 32px; }
+
+/* T-0220 + Fase 2 (simulações aprovadas 01 e 03): selos apenas para exceções (zero selo verde) */
+.selo-excecao { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+.selo-excecao-aviso { background: var(--mx-cor-aviso-fundo, #FFF1D6); color: var(--mx-cor-aviso-texto, #7A4F00); border: 1px solid var(--mx-cor-aviso-borda, #EBC986); }
+.selo-excecao-erro { background: var(--mx-cor-erro-fundo, #FDE8E6); color: var(--mx-cor-erro-texto, #A8261B); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); }
+
+/* Stepper operacional horizontal 4 colunas */
+.stepper-operacional { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-cartao); overflow: hidden; margin-top: 16px; }
+.step-item { padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-right: 1px solid var(--mx-cor-borda-tabela); background: var(--mx-cor-branco); min-width: 0; }
+.step-item:last-child { border-right: 0; }
+.step-item.step-concluido { background: var(--mx-cor-superficie-suave, #F4F6F9); }
+.step-item.step-atual { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); }
+.step-num { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex: none; border: 1.5px solid var(--mx-cor-borda-tabela); color: var(--mx-cor-texto-secundario); background: var(--mx-cor-branco); }
+.step-item.step-concluido .step-num { border-color: var(--mx-cor-azul-noite); color: var(--mx-cor-azul-noite); }
+.step-item.step-atual .step-num { border-color: var(--mx-cor-branco); background: var(--mx-cor-branco); color: var(--mx-cor-azul-noite); }
+.step-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.step-titulo { font-size: 13px; font-weight: 700; color: var(--mx-cor-grafite); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.step-item.step-pendente .step-titulo { color: var(--mx-cor-texto-secundario); font-weight: 600; }
+.step-item.step-atual .step-titulo { color: var(--mx-cor-branco); }
+.step-apoio { font-size: 11px; color: var(--mx-cor-texto-secundario); font-variant-numeric: var(--mx-fonte-numeros); }
+.step-item.step-atual .step-apoio { color: var(--mx-cor-borda-tabela); }
+
+/* Bloco de críticas estruturadas (exibido somente quando houver críticas) */
+.bloco-criticas { background: var(--mx-cor-erro-fundo, #FDE8E6); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); border-left: 4px solid var(--mx-cor-erro-texto, #A8261B); border-radius: var(--mx-medida-canto-cartao); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.criticas-titulo { margin: 0; font-size: 13px; font-weight: 700; color: var(--mx-cor-erro-texto, #A8261B); }
+.criticas-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.critica-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(168, 38, 27, 0.16); border-radius: 6px; padding: 7px 10px; }
+.critica-principal { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.critica-codigo { font-family: var(--mx-fonte-codigo); font-size: 11px; font-weight: 700; color: var(--mx-cor-erro-texto, #A8261B); background: var(--mx-cor-erro-fundo, #FDE8E6); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.critica-msg { font-size: 13px; color: var(--mx-cor-grafite); font-weight: 500; }
+.critica-severidade { font-size: 12px; font-weight: 600; color: var(--mx-cor-erro-texto, #A8261B); white-space: nowrap; }
+
+/* Tabela Modelo 1 (cortes e similares) */
+.tabela-modelo1-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--mx-cor-borda-tabela); border-radius: 6px; }
+table.tabela-modelo1 { width: 100%; border-collapse: collapse; background: var(--mx-cor-branco); font-size: var(--mx-tamanho-texto); }
+table.tabela-modelo1 thead th { height: 36px; padding: 0 12px; background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; text-align: left; white-space: nowrap; }
+table.tabela-modelo1 thead th.col-num, table.tabela-modelo1 tbody td.col-num { text-align: right; font-variant-numeric: var(--mx-fonte-numeros); }
+table.tabela-modelo1 tbody td { height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--mx-cor-linha-suave); color: var(--mx-cor-grafite); vertical-align: middle; white-space: nowrap; }
+table.tabela-modelo1 tbody tr:last-child td { border-bottom: 0; }
+table.tabela-modelo1 tbody tr.linha-excecao { background: #FFFBF2; }
+table.tabela-modelo1 tbody tr.linha-excecao td:first-child { box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja, #C2540A); }
+.cod-cell { font-family: var(--mx-fonte-codigo); font-weight: 600; color: var(--mx-cor-azul-noite); }
+.texto-sec { color: var(--mx-cor-texto-secundario); }
+.texto-forte { font-weight: 600; color: var(--mx-cor-grafite); }
+
+/* Frete CIF grátis (texto limpo quando atingido, zero badge verde) e Resumo fiscal */
+.cif-linha-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cif-destaque-ok { font-size: 13px; font-weight: 700; color: var(--mx-cor-azul-noite); }
+.cif-destaque-falta { font-size: 13px; font-weight: 700; color: var(--mx-cor-aviso-texto, #7A4F00); }
+.cif-barra-trilha { width: 100%; height: 8px; border-radius: 4px; background: var(--mx-cor-nevoa); overflow: hidden; margin-bottom: 12px; }
+.cif-barra-fill { height: 100%; border-radius: 4px; background: var(--mx-cor-azul-noite); }
+.cif-barra-fill.falta { background: var(--mx-cor-sol-laranja, #C2540A); }
+.regra-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; padding-top: 8px; border-top: 1px solid var(--mx-cor-linha-suave); }
+.regra-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rotulo-micro { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mx-cor-azul-noite); }
+.regra-valor { font-size: 13px; font-weight: 600; color: var(--mx-cor-grafite); font-variant-numeric: var(--mx-fonte-numeros); }
+.resumo-fiscal-lista { display: flex; flex-direction: column; gap: 6px; }
+.fiscal-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--mx-tamanho-texto); }
+.fiscal-linha .num { white-space: nowrap; font-variant-numeric: var(--mx-fonte-numeros); }
+.fiscal-linha.total { margin-top: 4px; padding-top: 8px; border-top: 1.5px solid var(--mx-cor-borda-tabela); font-size: 15px; font-weight: 700; color: var(--mx-cor-azul-noite); }
+
+/* Produto sem estoque + previsão de chegada (T-0223) */
+.produto-sem-estoque { background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); border-left: 4px solid var(--mx-cor-erro-texto, #A8261B); border-radius: var(--mx-medida-canto-cartao); padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr)); gap: 10px 18px; align-items: center; margin-bottom: 12px; }
+.prod-ident { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.prod-nome { font-size: 14px; font-weight: 700; color: var(--mx-cor-grafite); }
+.previsao-box { background: var(--mx-cor-superficie-suave, #F4F6F9); border: 1px solid var(--mx-cor-borda-tabela); border-radius: 6px; padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; }
+.previsao-data { font-size: 13px; font-weight: 700; color: var(--mx-cor-azul-noite); font-variant-numeric: var(--mx-fonte-numeros); }
+
 @media (max-width: 1000px) {
-  .pedido-grade > .bloco-8, .pedido-grade > .bloco-4 { grid-column: 1 / -1; }
+  .pedido-grade > .bloco-8, .pedido-grade > .bloco-7, .pedido-grade > .bloco-5, .pedido-grade > .bloco-4 { grid-column: 1 / -1; }
   .dados-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stepper-operacional { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .produto-sem-estoque { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .grade-12 > .campo { grid-column: 1 / -1; }

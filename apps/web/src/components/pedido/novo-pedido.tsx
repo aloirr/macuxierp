@@ -6,10 +6,29 @@ import { ehFalhaDeSessao, getValidado } from '@/lib/api';
 import { RespostaFonte, urlDaFonte } from '@/lib/descritor/fontes';
 import { opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { buscarRegistro } from '@/lib/api';
-import { nomeDaCondicao } from '@/lib/pedido-refs';
-import { FormularioPedido, type OpcaoCondicao, type PedidoInicial } from './formulario-pedido';
+import { nomeDaCondicao, nomeDaFilial } from '@/lib/pedido-refs';
+import { FormularioPedido, type OpcaoCondicao, type OpcaoFilial, type PedidoInicial } from './formulario-pedido';
 
 const CADASTROS = '/v1/cadastros';
+
+/** Filiais com as regras comerciais de Frete CIF grátis e mínimo de faturamento (T-0225). */
+async function filiaisDoPedido(acesso: string): Promise<OpcaoFilial[]> {
+  try {
+    const r = await getValidado('/v1/cadastros/filiais?limite=200', RespostaFonte, acesso, 'fonte', true);
+    return ordenarPorRotulo(
+      r.itens.map((f) => ({
+        valor: f.id,
+        rotulo: nomeDaFilial(f) || f.id,
+        minimoCifCents: typeof f.minimo_cif_cents === 'number' ? f.minimo_cif_cents : 0,
+        minimoFaturamentoCents: typeof f.minimo_faturamento_cents === 'number' ? f.minimo_faturamento_cents : 0,
+        modalidadeFretePadrao: typeof f.modalidade_frete_padrao === 'string' ? f.modalidade_frete_padrao : null,
+      })),
+    );
+  } catch (e) {
+    if (ehFalhaDeSessao(e)) throw e;
+    return [];
+  }
+}
 
 /** Condições com o financeiro do prazo (`ajuste_pct_bp`, pontos-base com sinal), para o campo só de leitura e o Resumo. Falha que não é de sessão: lista vazia. */
 async function condicoesDoPedido(acesso: string): Promise<OpcaoCondicao[]> {
@@ -52,12 +71,12 @@ async function inicialDaCopia(de: string | undefined, acesso: string): Promise<P
 /** Novo pedido com as listas curtas do cadastros (filial, vendedor, condição e tabela, em ordem alfabética) e o frete padrão do tenant. */
 export async function NovoPedido({ rota, acesso, perfil, de }: { rota: string; acesso: string; perfil: Perfil; de?: string | undefined }) {
   const [filiais, vendedores, condicoes, tabelas, frete, inicial] = await Promise.all([
-    opcoesDaFonte(`${CADASTROS}/filiais`, acesso, perfil),
+    filiaisDoPedido(acesso),
     opcoesDaFonte(`${CADASTROS}/vendedores`, acesso, perfil),
     condicoesDoPedido(acesso),
     opcoesDaFonte(`${CADASTROS}/tabelas-preco`, acesso, perfil),
     fretePadrao(acesso),
     inicialDaCopia(de, acesso),
   ]);
-  return <FormularioPedido key={de ?? 'novo'} {...(inicial ? { inicial } : {})} rota={rota} filiais={ordenarPorRotulo(filiais)} vendedores={ordenarPorRotulo(vendedores)} condicoes={condicoes} tabelas={ordenarPorRotulo(tabelas)} fretePadrao={frete} />;
+  return <FormularioPedido key={de ?? 'novo'} {...(inicial ? { inicial } : {})} rota={rota} filiais={filiais} vendedores={ordenarPorRotulo(vendedores)} condicoes={condicoes} tabelas={ordenarPorRotulo(tabelas)} fretePadrao={frete} />;
 }

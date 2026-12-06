@@ -134,9 +134,9 @@ export interface TelaListaBase {
   cadastro?: CadastroDaLista;
 }
 
-/** Lista genérica (desenhada por `ListaGenerica`): exige `colunas` e `linha`. */
+/** Lista genérica (desenhada por `ListaGenerica`) ou lista de notas fiscais expansível (`visual: 'notas'`, T-0222): exige `colunas` e `linha`. */
 export interface TelaLista extends TelaListaBase {
-  visual?: undefined;
+  visual?: 'notas' | undefined;
   /** Colunas da tabela para o perfil (id e título). */
   colunas: (perfil: Perfil, fuso: string) => readonly { id: string; rotulo: string; tipo?: 'texto' | 'numero' | 'dinheiro' | 'data' | 'status'; largura?: string }[];
   /** Linha pronta para exibir (texto por id de coluna), no fuso do tenant. */
