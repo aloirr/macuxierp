@@ -25,3 +25,4 @@ export * from './fechar-erros';
 export * from './situacao-cadastro';
 export * from './bandeiras';
 export * from './parametros';
+export * from './mercos';

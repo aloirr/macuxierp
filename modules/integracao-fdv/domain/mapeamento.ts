@@ -212,6 +212,8 @@ export function mapearCondicaoOpcional(ev: EventoCondicao, ocorridoEm: string, c
       prazo_medio_dias: ev.prazo_medio_dias as number,
       // T-0158 (RN-VEN-45): bp -> % decimal com sinal; omitido quando 0 (ausente = sem ajuste)
       ...(ev.ajuste_pct_bp ? { percentual_ajuste: ev.ajuste_pct_bp / 100 } : {}),
+      // Benchmark Mercos: valor mínimo base do pedido (sem ST/IPI) em centavos; omitido quando 0/ausente
+      ...(typeof ev.valor_minimo_cents === 'number' && ev.valor_minimo_cents > 0 ? { valor_minimo_cents: ev.valor_minimo_cents } : {}),
     },
     ev.id,
   );
@@ -250,8 +252,17 @@ export function mapearCatalogoNo(ev: EventoCatalogoNo, ocorridoEm: string): Regi
  * evento. Produto inativo leva as unidades com `ativo = false`. Unidade retirada de `unidades[]` é inativada pelo
  * consumidor com `inativarRegistro` sobre o espelho.
  */
+export interface FotoProdutoEvento {
+  readonly sha256: string;
+  readonly url?: string;
+  readonly ordem?: number;
+  readonly mime_type?: 'image/jpeg' | 'image/png' | 'image/webp';
+  readonly tamanho_bytes?: number;
+  readonly principal?: boolean;
+}
+
 export function mapearProduto(
-  ev: EventoProduto,
+  ev: EventoProduto & { readonly fotos?: readonly FotoProdutoEvento[] | null },
   ocorridoEm: string,
 ): { produto: RegistroEspelho; unidades: RegistroEspelho[]; avisos: AvisoCatalogoProduto[] } {
   const ean = ev.ean && ev.ean !== 'SEM GTIN' ? ev.ean : undefined;
@@ -264,6 +275,19 @@ export function mapearProduto(
     },
     LIMITES_CATALOGO_HUB,
   );
+  const fotosNormalizadas =
+    Array.isArray(ev.fotos) && ev.fotos.length > 0
+      ? ev.fotos.slice(0, 50).map((f, idx) =>
+          limpar({
+            sha256: f.sha256.trim().toLowerCase(),
+            url: f.url,
+            ordem: f.ordem ?? idx + 1,
+            mime_type: f.mime_type,
+            tamanho_bytes: f.tamanho_bytes,
+            principal: f.principal ?? idx === 0,
+          }),
+        )
+      : undefined;
   const produto = registro(
     'produto',
     ocorridoEm,
@@ -281,6 +305,7 @@ export function mapearProduto(
       aplicacao: catalogo.aplicacao,
       referencias: catalogo.referencias?.map((r) => limpar(r)),
       oferece_junto: catalogo.oferece_junto,
+      ...(fotosNormalizadas ? { fotos: fotosNormalizadas } : {}),
     },
     ev.id,
     {},
@@ -405,6 +430,13 @@ export function mapearCliente(ev: EventoCliente, ocorridoEm: string): { cliente:
       limite_credito_cents: ev.limite_credito_centavos,
       // RN-CAD-16: o prazo médio máximo é o do cliente; nulo = sem limite (o campo sai omitido).
       prazo_medio_max_dias: ev.prazo_medio_dias ?? undefined,
+      // Benchmark Mercos: restrição de categorias só entra no payload quando ativa (padrão = todas liberadas).
+      ...(ev.restringir_categorias === true
+        ? {
+            restringir_categorias: true,
+            categorias_liberadas: [...new Set((ev.categorias_liberadas ?? []).map((c) => c.trim()).filter(Boolean))].slice(0, 200),
+          }
+        : {}),
     },
     ev.id,
     { vendedor_id: ev.vendedor_id, filial_id: ev.filial_id },
