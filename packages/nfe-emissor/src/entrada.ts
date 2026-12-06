@@ -131,6 +131,8 @@ const Destinatario = z
     enderDest: Endereco,
     indIEDest: z.union([z.literal(1), z.literal(2), z.literal(9)]),
     IE: z.string().regex(/^\d{2,14}$/).optional(),
+    /** Inscrição na SUFRAMA (ISUF, 8 ou 9 dígitos; obrigatório em operações com incentivos ZFM/ALC, ADR 0031 / T-0227). */
+    ISUF: z.string().regex(/^\d{8,9}$/).optional(),
     email: z.string().email().max(60).optional(),
   })
   .refine((d) => (d.CNPJ ? 1 : 0) + (d.CPF ? 1 : 0) === 1, 'informe CNPJ ou CPF do destinatário')
@@ -138,8 +140,17 @@ const Destinatario = z
   .refine((d) => d.IE === undefined || ieComDvValido(d.enderDest.UF, d.IE) !== false, IE_COM_DV);
 
 const Orig = z.number().int().min(0).max(8);
+const MotDesIcms = z.enum(['1', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '16', '90']);
 const Icms00 = z.object({ CST: z.literal('00'), orig: Orig, modBC: z.number().int().min(0).max(3), vBC: Centavos, pICMS: Aliquota, vICMS: Centavos });
-const IcmsIsento = z.object({ CST: z.enum(['40', '41', '50']), orig: Orig });
+const IcmsIsento = z.object({
+  CST: z.enum(['40', '41', '50']),
+  orig: Orig,
+  /** Desoneração condicional do ICMS (ex.: SUFRAMA motDesICMS = '7', ADR 0031 / T-0227). */
+  vICMSDeson: Centavos.optional(),
+  motDesICMS: MotDesIcms.optional(),
+  /** 0 = não deduz do vItem/vNF; 1 = deduz do vItem/vNF (NT 2023.004 / Convênio ICMS 65/88). */
+  indDeduzDeson: z.union([z.literal(0), z.literal(1)]).optional(),
+});
 
 /*
  * ICMS do Simples Nacional (CRT 1, 2 e 4): um grupo por CSOSN, como no XSD do PL_010g (leiauteNFe_v4.00.xsd, a partir
@@ -183,7 +194,18 @@ const IcmsSn900 = z.object({
 });
 const IcmsSn = z.discriminatedUnion('CSOSN', [IcmsSn101, IcmsSn102, IcmsSn201, IcmsSn202, IcmsSn500, IcmsSn900]);
 /** Regime normal (CST) ou Simples (CSOSN): cada lado discriminado pelo próprio código, para o erro citar o campo. */
-const Icms = z.union([z.discriminatedUnion('CST', [Icms00, IcmsIsento]), IcmsSn]);
+const Icms = z
+  .union([z.discriminatedUnion('CST', [Icms00, IcmsIsento]), IcmsSn])
+  .superRefine((g, ctx) => {
+    if ('CST' in g && g.CST !== '00') {
+      if ((g.vICMSDeson === undefined) !== (g.motDesICMS === undefined)) {
+        ctx.addIssue({ code: 'custom', path: ['motDesICMS'], message: 'vICMSDeson e motDesICMS vão juntos' });
+      }
+      if (g.indDeduzDeson !== undefined && g.vICMSDeson === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['indDeduzDeson'], message: 'indDeduzDeson exige vICMSDeson e motDesICMS' });
+      }
+    }
+  });
 
 /*
  * PIS e COFINS: os grupos `<T>Aliq` (CST 01/02), `<T>NT` (04 a 09) e `<T>Outr` (49 a 99, XSD a partir da linha 4718).
@@ -246,22 +268,85 @@ const ImpostoSeletivo = z.object({
   vIS: Centavos,
 });
 
-/** IBS e CBS do item (grupo UB12 `IBSCBS`, tipo TTribNFe), só a tributação integral (`gIBSCBS`) no spike. */
-const IbsCbs = z.object({
-  CST: Cst,
-  cClassTrib: CClassTrib,
-  gIBSCBS: z
-    .object({
-      vBC: Centavos,
-      pIBSUF: Aliquota,
-      vIBSUF: Centavos,
-      pIBSMun: Aliquota,
-      vIBSMun: Centavos,
-      pCBS: Aliquota,
-      vCBS: Centavos,
-    })
-    .optional(),
-});
+/** gRed (TRed): redução de alíquota (pRedAliq) e alíquota efetiva (pAliqEfet). */
+const IbsCbsRed = z.object({ pRedAliq: Aliquota, pAliqEfet: Aliquota });
+/** gDif (TDif): percentual e valor do diferimento (ADR 0032 / T-0228). */
+const IbsCbsDif = z.object({ pDif: Aliquota, vDif: Centavos });
+/** gIBSCredPres / gCBSCredPres (TCredPres): percentual e valor do crédito presumido ou condição suspensiva. */
+const IbsCbsCredPres = z
+  .object({
+    pCredPres: Aliquota,
+    vCredPres: Centavos.optional(),
+    vCredPresCondSus: Centavos.optional(),
+  })
+  .refine((g) => (g.vCredPres !== undefined ? 1 : 0) + (g.vCredPresCondSus !== undefined ? 1 : 0) === 1, {
+    message: 'informe vCredPres ou vCredPresCondSus (um só)',
+    path: ['vCredPres'],
+  });
+/** gIBSCBSMono (TMonofasia, CST 620): tributação monofásica ad rem padrão (ADR 0032 / T-0228). */
+const IbsCbsMono = z
+  .object({
+    gIBSMonoAdRem: z
+      .object({
+        qBCMono: Quantidade,
+        adRemIBS: Aliquota,
+        vIBSMono: Centavos,
+      })
+      .optional(),
+    gCBSMonoAdRem: z
+      .object({
+        qBCMono: Quantidade,
+        adRemCBS: Aliquota,
+        vCBSMono: Centavos,
+      })
+      .optional(),
+  })
+  .refine((g) => g.gIBSMonoAdRem !== undefined || g.gCBSMonoAdRem !== undefined, {
+    message: 'gIBSCBSMono exige gIBSMonoAdRem e/ou gCBSMonoAdRem',
+    path: ['gIBSMonoAdRem'],
+  });
+/** gCredPresOper (TCredPresOper): crédito presumido da operação (ZFM/ALC, ADR 0032 / T-0228). */
+const IbsCbsCredPresOper = z
+  .object({
+    vBCCredPres: Centavos,
+    cCredPres: Digitos(2),
+    gIBSCredPres: IbsCbsCredPres.optional(),
+    gCBSCredPres: IbsCbsCredPres.optional(),
+  })
+  .refine((g) => g.gIBSCredPres !== undefined || g.gCBSCredPres !== undefined, {
+    message: 'gCredPresOper exige gIBSCredPres e/ou gCBSCredPres',
+    path: ['gIBSCredPres'],
+  });
+
+/** IBS e CBS do item (grupo UB12 `IBSCBS`, tipo TTribNFe do XSD PL_010g: gIBSCBS, gIBSCBSMono e gCredPresOper). */
+const IbsCbs = z
+  .object({
+    CST: Cst,
+    cClassTrib: CClassTrib,
+    gIBSCBS: z
+      .object({
+        vBC: Centavos,
+        pIBSUF: Aliquota,
+        gDifUF: IbsCbsDif.optional(),
+        gRedUF: IbsCbsRed.optional(),
+        vIBSUF: Centavos,
+        pIBSMun: Aliquota,
+        gDifMun: IbsCbsDif.optional(),
+        gRedMun: IbsCbsRed.optional(),
+        vIBSMun: Centavos,
+        pCBS: Aliquota,
+        gDifCBS: IbsCbsDif.optional(),
+        gRedCBS: IbsCbsRed.optional(),
+        vCBS: Centavos,
+      })
+      .optional(),
+    gIBSCBSMono: IbsCbsMono.optional(),
+    gCredPresOper: IbsCbsCredPresOper.optional(),
+  })
+  .refine((g) => !(g.gIBSCBS !== undefined && g.gIBSCBSMono !== undefined), {
+    message: 'IBSCBS leva gIBSCBS ou gIBSCBSMono, nunca os dois (XSD TTribNFe)',
+    path: ['gIBSCBSMono'],
+  });
 
 /**
  * ICMS de partilha para a UF de destino (grupo NA01 `ICMSUFDest`, EC 87/2015 e LC 190/2022; XSD do PL_010g,
