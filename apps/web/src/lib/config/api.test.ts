@@ -132,3 +132,31 @@ describe('rotas da fase 1 do FDV (T-0166)', () => {
     await expect(definirEmpresaAtivaPlataforma('tok', '../x')).rejects.toBeInstanceOf(ErroPlataforma);
   });
 });
+
+describe('Plataforma › Banco de Dados: timeouts explícitos e sanitização de mensagens em recusar()', () => {
+  it('define timeouts compatíveis com o controlador dbctl (preparar 180 s, ativar/reverter 150 s, testar 35 s)', async () => {
+    const mod = await import('./api');
+    expect(mod.TIMEOUTS_BANCO_DADOS_MS).toEqual({
+      status: 15_000,
+      testar: 35_000,
+      preparar: 180_000,
+      copiar: 30_000,
+      operacao: 15_000,
+      ativar: 150_000,
+      reverter: 150_000,
+    });
+  });
+
+  it('recusar() sanitiza quebras de linha e trunca em 200 chars em vez de descartar mensagens reais do controlador', async () => {
+    const { recusar } = await import('./api');
+    const msgMultilinha = 'Falha ao preparar banco:\npsql: erro de conexão\tna linha 2.\n' + 'x'.repeat(250);
+    const err = await recusar(json({ codigo: 'DBCTL_FALHA', mensagem: msgMultilinha }, 503)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ErroPlataforma);
+    const ep = err as ErroPlataforma;
+    expect(ep.status).toBe(503);
+    expect(ep.codigo).toBe('DBCTL_FALHA');
+    expect(ep.mensagem).not.toMatch(/[\r\n]/);
+    expect(ep.mensagem.startsWith('Falha ao preparar banco: psql: erro de conexão na linha 2.')).toBe(true);
+    expect(ep.mensagem.length).toBe(200);
+  });
+});

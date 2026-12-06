@@ -176,8 +176,8 @@ export async function recusar(r: Response): Promise<never> {
   // 503 com código (ex.: CHAVE_INTEGRACAO_AUSENTE, ADR 0013 §3) é erro da plataforma, com mensagem própria; 5xx sem código segue indisponível.
   if ((r.status >= 400 && r.status < 500) || (r.status === 503 && codigo)) {
     const campos = Object.fromEntries(Object.entries(corpo.campos ?? {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
-    // a mensagem da API (409 MXI01/MXI02 etc.) só passa se for curta e de uma linha; nunca o corpo cru
-    const m = typeof corpo.mensagem === 'string' && corpo.mensagem.length <= 200 && !/[\r\n]/.test(corpo.mensagem) ? corpo.mensagem : '';
+    // a mensagem da API é sanitizada para uma linha curta (até 200 chars); nunca o corpo cru
+    const m = typeof corpo.mensagem === 'string' ? corpo.mensagem.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     // só o código e os bloqueios curtos ('cadastro:motivo') passam dos detalhes; o resto da API fica de fora
     const d = corpo.detalhes;
     const detalhes: DetalhesErro = {};
@@ -542,34 +542,44 @@ export async function marcarIsencaoLicencaPlataforma(
 }
 
 /** Frente D (ADR 0028): monitoramento e troca/cópia/reversão de servidor PostgreSQL (exclusivo Master). */
+export const TIMEOUTS_BANCO_DADOS_MS = {
+  status: 15_000,
+  testar: 35_000,
+  preparar: 180_000,
+  copiar: 30_000,
+  operacao: 15_000,
+  ativar: 150_000,
+  reverter: 150_000,
+} as const;
+
 export async function lerStatusBanco(token: string): Promise<StatusBancoResposta> {
-  return validado(await chamar('GET', CAMINHOS_BANCO_DADOS_PLATAFORMA.status, { token }), StatusBancoResposta);
+  return validado(await chamar('GET', CAMINHOS_BANCO_DADOS_PLATAFORMA.status, { token, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.status }), StatusBancoResposta);
 }
 
 export async function testarBanco(token: string, corpo: TestarBancoEntrada): Promise<TestarBancoResposta> {
-  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.testar, { token, corpo }), TestarBancoResposta);
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.testar, { token, corpo, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.testar }), TestarBancoResposta);
 }
 
 export async function prepararBanco(token: string, corpo: PrepararBancoEntrada, chave: string): Promise<PrepararBancoResposta> {
-  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.preparar, { token, corpo, chave }), PrepararBancoResposta);
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.preparar, { token, corpo, chave, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.preparar }), PrepararBancoResposta);
 }
 
 export async function copiarBanco(token: string, corpo: CopiarBancoEntrada, chave: string): Promise<CopiarBancoResposta> {
-  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.copiar, { token, corpo, chave }), CopiarBancoResposta);
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.copiar, { token, corpo, chave, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.copiar }), CopiarBancoResposta);
 }
 
 export async function lerOperacaoBanco(token: string, operacaoId: string): Promise<ProgressoOperacaoBanco> {
   if (!PADRAO_UUID.test(operacaoId)) throw new ErroPlataforma(400, 'VALIDACAO');
   const caminho = CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao.replace(':id', operacaoId);
-  return validado(await chamar('GET', caminho, { token }), ProgressoOperacaoBanco);
+  return validado(await chamar('GET', caminho, { token, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.operacao }), ProgressoOperacaoBanco);
 }
 
 export async function ativarBanco(token: string, corpo: AtivarBancoEntrada, chave: string): Promise<AtivarBancoResposta> {
-  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.ativar, { token, corpo, chave }), AtivarBancoResposta);
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.ativar, { token, corpo, chave, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.ativar }), AtivarBancoResposta);
 }
 
 export async function reverterBanco(token: string, corpo: ReverterBancoEntrada, chave: string): Promise<ReverterBancoResposta> {
-  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.reverter, { token, corpo, chave }), ReverterBancoResposta);
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.reverter, { token, corpo, chave, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.reverter }), ReverterBancoResposta);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
