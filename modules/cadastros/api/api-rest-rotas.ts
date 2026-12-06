@@ -89,6 +89,7 @@ import {
   validarIe,
   validarIndIeDest,
   validarMoverNo,
+  validarRegrasComerciaisFilial,
   validarUnidadePreco,
   violacaoFracao,
   type ErroLinha,
@@ -253,6 +254,122 @@ function removerNulosParaEntrada(obj: Dict): Dict {
  * Converte um item lido da API REST (`ItemRestBase`) de volta para um registro compatível com `PAYLOADS_ENTRADA`
  * para suportar `PATCH` (mesclando os campos existentes com o delta parcial enviado pelo cliente).
  */
+const DATA_CIVIL_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function extrairRegrasFilialRest(corpo: Dict): {
+  minimo_cif_cents?: number;
+  minimo_faturamento_cents?: number;
+  modalidade_frete_padrao?: string | null;
+} | null {
+  const tem =
+    corpo.minimo_cif_cents !== undefined
+    || corpo.minimo_faturamento_cents !== undefined
+    || corpo.modalidade_frete_padrao !== undefined;
+  if (!tem) return null;
+  const dados: {
+    minimo_cif_cents?: number;
+    minimo_faturamento_cents?: number;
+    modalidade_frete_padrao?: string | null;
+  } = {};
+  if (corpo.minimo_cif_cents !== undefined) {
+    if (typeof corpo.minimo_cif_cents !== 'number') {
+      throw erros.validacao({ minimo_cif_cents: 'O mínimo para Frete CIF grátis deve ser número inteiro em centavos.' });
+    }
+    dados.minimo_cif_cents = corpo.minimo_cif_cents;
+  }
+  if (corpo.minimo_faturamento_cents !== undefined) {
+    if (typeof corpo.minimo_faturamento_cents !== 'number') {
+      throw erros.validacao({ minimo_faturamento_cents: 'O mínimo de faturamento deve ser número inteiro em centavos.' });
+    }
+    dados.minimo_faturamento_cents = corpo.minimo_faturamento_cents;
+  }
+  if (corpo.modalidade_frete_padrao !== undefined) {
+    if (corpo.modalidade_frete_padrao === null || corpo.modalidade_frete_padrao === '') {
+      dados.modalidade_frete_padrao = null;
+    } else if (typeof corpo.modalidade_frete_padrao === 'string') {
+      dados.modalidade_frete_padrao = corpo.modalidade_frete_padrao.trim().toLowerCase();
+    } else {
+      throw erros.validacao({ modalidade_frete_padrao: 'Modalidade de frete inválida.' });
+    }
+  }
+  const violacoes = validarRegrasComerciaisFilial(dados);
+  if (violacoes.length > 0) throw erroDeViolacoes(violacoes);
+  return dados;
+}
+
+function extrairPrevisaoEstoqueRest(corpo: Dict): {
+  previsao_chegada_em?: string | null;
+  oc_numero?: string | null;
+  oc_quantidade_escala4?: number | null;
+} | null {
+  const tem =
+    corpo.previsao_chegada_em !== undefined
+    || corpo.oc_numero !== undefined
+    || corpo.oc_quantidade !== undefined
+    || corpo.oc_quantidade_escala4 !== undefined;
+  if (!tem) return null;
+  const dados: {
+    previsao_chegada_em?: string | null;
+    oc_numero?: string | null;
+    oc_quantidade_escala4?: number | null;
+  } = {};
+  if (corpo.previsao_chegada_em !== undefined) {
+    if (corpo.previsao_chegada_em === null || corpo.previsao_chegada_em === '') {
+      dados.previsao_chegada_em = null;
+    } else if (typeof corpo.previsao_chegada_em === 'string' && DATA_CIVIL_RE.test(corpo.previsao_chegada_em)) {
+      dados.previsao_chegada_em = corpo.previsao_chegada_em;
+    } else {
+      throw erros.validacao({ previsao_chegada_em: 'Use data civil AAAA-MM-DD.' });
+    }
+  }
+  if (corpo.oc_numero !== undefined) {
+    if (corpo.oc_numero === null || corpo.oc_numero === '') {
+      dados.oc_numero = null;
+    } else if (typeof corpo.oc_numero === 'string' && corpo.oc_numero.trim().length <= 60) {
+      dados.oc_numero = corpo.oc_numero.trim();
+    } else {
+      throw erros.validacao({ oc_numero: 'Número da OC deve ter até 60 caracteres.' });
+    }
+  }
+  if (corpo.oc_quantidade_escala4 !== undefined) {
+    if (corpo.oc_quantidade_escala4 === null) {
+      dados.oc_quantidade_escala4 = null;
+    } else if (typeof corpo.oc_quantidade_escala4 === 'number' && Number.isSafeInteger(corpo.oc_quantidade_escala4) && corpo.oc_quantidade_escala4 >= 0) {
+      dados.oc_quantidade_escala4 = corpo.oc_quantidade_escala4;
+    } else {
+      throw erros.validacao({ oc_quantidade_escala4: 'Quantidade em escala 4 deve ser inteiro não negativo.' });
+    }
+  } else if (corpo.oc_quantidade !== undefined) {
+    if (corpo.oc_quantidade === null) {
+      dados.oc_quantidade_escala4 = null;
+    } else if (typeof corpo.oc_quantidade === 'number' && Number.isFinite(corpo.oc_quantidade) && corpo.oc_quantidade >= 0) {
+      dados.oc_quantidade_escala4 = Math.round(corpo.oc_quantidade * 10_000);
+    } else {
+      throw erros.validacao({ oc_quantidade: 'Quantidade prevista na OC deve ser número não negativo.' });
+    }
+  }
+  return dados;
+}
+
+function extrairSimilaresRest(corpo: Dict): string[] | undefined {
+  if (corpo.similares === undefined) return undefined;
+  if (corpo.similares === null) return [];
+  if (!Array.isArray(corpo.similares)) {
+    throw erros.validacao({ similares: 'Informe uma lista de códigos/external_ids de produtos similares.' });
+  }
+  const lista: string[] = [];
+  for (const item of corpo.similares) {
+    if (typeof item !== 'string' || item.trim().length === 0 || item.trim().length > 200) {
+      throw erros.validacao({ similares: 'Cada item em similares deve ser texto não vazio de até 200 caracteres.' });
+    }
+    lista.push(item.trim());
+  }
+  if (lista.length > 50) {
+    throw erros.validacao({ similares: 'Máximo de 50 produtos similares por produto.' });
+  }
+  return lista;
+}
+
 function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase): Dict {
   const base: Dict = { ativo: ex.ativo, ...(ex.external_id !== null ? { external_id: ex.external_id } : {}) };
   switch (recurso) {
@@ -272,6 +389,9 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
           cidade: ex.cidade,
           uf: ex.uf,
           cep: ex.cep,
+          minimo_cif_cents: ex.minimo_cif_cents,
+          minimo_faturamento_cents: ex.minimo_faturamento_cents,
+          modalidade_frete_padrao: ex.modalidade_frete_padrao,
         }),
       };
     case 'vendedores':
@@ -323,6 +443,7 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         etiquetas: Array.isArray(ex.etiquetas) ? ex.etiquetas : undefined,
         referencias: Array.isArray(ex.referencias) ? ex.referencias : undefined,
         oferece_junto: Array.isArray(ex.oferece_junto) ? ex.oferece_junto : undefined,
+        similares: Array.isArray(ex.similares) ? ex.similares : undefined,
       };
     case 'precos':
       return {
@@ -345,6 +466,11 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         produto_external_id: ex.produto_external_id,
         filial_external_id: ex.filial_external_id,
         saldo: ex.saldo,
+        ...removerNulosParaEntrada({
+          previsao_chegada_em: ex.previsao_chegada_em,
+          oc_numero: ex.oc_numero,
+          oc_quantidade: ex.oc_quantidade,
+        }),
       };
     case 'clientes': {
       const end = ex.endereco_principal && typeof ex.endereco_principal === 'object'
@@ -825,8 +951,10 @@ async function atualizarExistentePorUuid(
         regime_pis_cofins: (parcial.regime_pis_cofins !== undefined ? parcial.regime_pis_cofins : atual.regime_pis_cofins) as FatosFilial['regime_pis_cofins'],
       });
       if (corpo.ativo === false && !atual.inativo) v.push(...bloqueiosDeInativacao('filial', { padrao: atual.padrao }));
+      const regrasFilial = extrairRegrasFilialRest(corpo);
       if (v.length > 0) throw erroDeViolacoes(v);
       await r.filiais.atualizar(atual.id, parcial as never);
+      if (regrasFilial) await apiRest.atualizarRegrasFilial(atual.id, regrasFilial);
       await aplicarEstadoAtivoRepo(r.filiais, atual.id, corpo.ativo, atual.inativo);
       const depois = await r.filiais.obter(atual.id);
       if (depois) await publicarPronto(ctxRota, comExternalIdAnterior(await eventoFilial(r, depois), depois, atual));
@@ -1053,7 +1181,9 @@ async function atualizarExistentePorUuid(
         ...(corpo.aplicacao !== undefined ? { aplicacao: corpo.aplicacao } : {}),
         ...(catalogoNoId !== undefined ? { catalogo_no_id: catalogoNoId } : {}),
       };
+      const similares = extrairSimilaresRest(corpo);
       if (Object.keys(parcial).length > 0) await r.produtos.atualizar(atual.id, parcial as never);
+      if (similares !== undefined) await apiRest.sincronizarSimilaresProduto(atual.id, similares);
       await aplicarEstadoAtivoRepo(r.produtos, atual.id, corpo.ativo, atual.inativo);
       const depois = await r.produtos.obter(atual.id);
       if (depois) await publicarPronto(ctxRota, comExternalIdAnterior(await eventoProduto(r, depois), depois, atual));
@@ -1099,6 +1229,7 @@ async function atualizarExistentePorUuid(
     case 'estoque': {
       const filialId = String(existente.filial_id ?? '');
       const produtoId = String(existente.produto_id ?? '');
+      const previsaoEstoque = extrairPrevisaoEstoqueRest(corpo);
       if (typeof corpo.saldo === 'number') {
         const saldoInt = Math.round(corpo.saldo * 10_000);
         if (saldoInt < 0) throw erroApiRest(422, 'RN-CAD-07', 'Saldo negativo não permitido.', { campos: { saldo: 'Não pode ser negativo.' } });
@@ -1115,6 +1246,9 @@ async function atualizarExistentePorUuid(
           );
           await publicarPronto(ctxRota, eventoEstoque(agregadoEstoque(filialId, produtoId), { filial_id: filialId, produto_id: produtoId, quantidade: saldoInt }));
         }
+      }
+      if (previsaoEstoque) {
+        await apiRest.atualizarPrevisaoEstoque(filialId, produtoId, previsaoEstoque);
       }
       if (opcoes.novoExternalId !== undefined || (corpo.ativo === true && existente.deleted_at !== null)) {
         await apiRest.atualizarExternalIdEstoque(filialId, produtoId, opcoes.novoExternalId ?? null);
@@ -1420,7 +1554,16 @@ async function gravarUnitario(
   const externalId = String(payloadBruto.external_id);
 
   // Pós-tratamentos específicos por recurso (preservando 100% da ADR 0027 §2.1 e RN-INF-18)
-  if (recurso === 'estoque') {
+  if (recurso === 'filiais') {
+    const regrasFilial = extrairRegrasFilialRest(payloadBruto);
+    if (regrasFilial) {
+      const fil = await apiRest.obterPorIdentificador('filiais', { tipo: 'external_id', externalId });
+      if (fil) {
+        await apiRest.atualizarRegrasFilial(fil.id, regrasFilial);
+      }
+    }
+  } else if (recurso === 'estoque') {
+    const previsaoEstoque = extrairPrevisaoEstoqueRest(payloadBruto);
     const filialExt = String(payloadBruto.filial_external_id);
     const produtoExt = String(payloadBruto.produto_external_id);
     const filialId = st.ids.filial.get(filialExt) ?? (await r.filiais.porExternalId(filialExt))?.id;
@@ -1436,6 +1579,9 @@ async function gravarUnitario(
           saldoNum,
         );
         saldoId = await apiRest.atualizarExternalIdEstoque(filialId, produtoId, externalId);
+      }
+      if (previsaoEstoque) {
+        await apiRest.atualizarPrevisaoEstoque(filialId, produtoId, previsaoEstoque);
       }
       if (payloadBruto.ativo === false && saldoId) {
         await apiRest.inativarLogico('estoque', saldoId, c.agora);
@@ -1453,27 +1599,33 @@ async function gravarUnitario(
       payloadBruto.caixa_master_unidade !== undefined
       || payloadBruto.caixa_master_quantidade !== undefined
       || payloadBruto.caixa_master_ean !== undefined;
-    if (temCm) {
+    const similares = extrairSimilaresRest(payloadBruto);
+    if (temCm || similares !== undefined) {
       const prod = await apiRest.obterPorIdentificador('produtos', { tipo: 'external_id', externalId });
       if (prod) {
-        const cmPatch: Dict = {};
-        if (payloadBruto.caixa_master_unidade !== undefined) {
-          cmPatch.caixa_master_unidade =
-            payloadBruto.caixa_master_unidade === null
-              ? null
-              : normalizarUnidade(String(payloadBruto.caixa_master_unidade)) || null;
+        if (temCm) {
+          const cmPatch: Dict = {};
+          if (payloadBruto.caixa_master_unidade !== undefined) {
+            cmPatch.caixa_master_unidade =
+              payloadBruto.caixa_master_unidade === null
+                ? null
+                : normalizarUnidade(String(payloadBruto.caixa_master_unidade)) || null;
+          }
+          if (payloadBruto.caixa_master_quantidade !== undefined) {
+            cmPatch.caixa_master_quantidade =
+              payloadBruto.caixa_master_quantidade === null ? null : Number(payloadBruto.caixa_master_quantidade);
+          }
+          if (payloadBruto.caixa_master_ean !== undefined) {
+            cmPatch.caixa_master_ean =
+              payloadBruto.caixa_master_ean === null ? null : String(payloadBruto.caixa_master_ean).trim() || null;
+          }
+          await r.produtos.atualizar(prod.id, cmPatch as never);
+          const atualizado = await r.produtos.obter(prod.id);
+          if (atualizado) await publicarPronto(ctxRota, await eventoProduto(r, atualizado));
         }
-        if (payloadBruto.caixa_master_quantidade !== undefined) {
-          cmPatch.caixa_master_quantidade =
-            payloadBruto.caixa_master_quantidade === null ? null : Number(payloadBruto.caixa_master_quantidade);
+        if (similares !== undefined) {
+          await apiRest.sincronizarSimilaresProduto(prod.id, similares);
         }
-        if (payloadBruto.caixa_master_ean !== undefined) {
-          cmPatch.caixa_master_ean =
-            payloadBruto.caixa_master_ean === null ? null : String(payloadBruto.caixa_master_ean).trim() || null;
-        }
-        await r.produtos.atualizar(prod.id, cmPatch as never);
-        const atualizado = await r.produtos.obter(prod.id);
-        if (atualizado) await publicarPronto(ctxRota, await eventoProduto(r, atualizado));
       }
     }
   } else if (recurso === 'clientes') {

@@ -213,9 +213,10 @@ const normalizarEnderecoLinha = (d: Dict): Dict => {
 
 const mapaFilial: Mapa<Filial, FilialDados> = {
   tabela: 'cadastros.filial',
-  colunas: ['cnpj', 'ie', 'razao_social', 'nome_fantasia', 'crt', ...ENDERECO, 'padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi', 'regime_pis_cofins'],
+  colunas: ['cnpj', 'ie', 'razao_social', 'nome_fantasia', 'crt', ...ENDERECO, 'padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi', 'regime_pis_cofins', 'modalidade_frete_padrao'],
+  expressoes: [N('minimo_cif_cents'), N('minimo_faturamento_cents')],
   busca: ['razao_social', 'nome_fantasia', 'cnpj'],
-  padroesCriacao: { industrial_ipi: false, regime_pis_cofins: null },
+  padroesCriacao: { industrial_ipi: false, regime_pis_cofins: null, minimo_cif_cents: 0, minimo_faturamento_cents: 0, modalidade_frete_padrao: null },
   paraLinha: (d) => {
     const { endereco, ...resto } = d as Dict & { endereco?: Dict };
     /** T-0096: a filial não tem coluna de localização nem codigo_uf/codigo_municipio (0061/0129 só no cliente_endereco). */
@@ -223,7 +224,7 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
     return { ...resto, ...fisico };
   },
   deLinha: (l) => ({
-    ...pegar(l, ['id', 'external_id', 'inativo', 'cnpj', 'ie', 'razao_social', 'nome_fantasia', 'crt', 'padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi', 'regime_pis_cofins']),
+    ...pegar(l, ['id', 'external_id', 'inativo', 'cnpj', 'ie', 'razao_social', 'nome_fantasia', 'crt', 'padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi', 'regime_pis_cofins', 'minimo_cif_cents', 'minimo_faturamento_cents', 'modalidade_frete_padrao']),
     endereco: pegar(l, ENDERECO),
   }) as unknown as Filial,
 };
@@ -569,17 +570,17 @@ export function repositoriosSql(tx: Transacao): Repositorios {
         w.push(`(e.produto_id IN (SELECT id FROM cadastros.produto WHERE deleted_at IS NULL AND (codigo ILIKE ${b} OR descricao ILIKE ${b})) OR e.filial_id IN (SELECT id FROM cadastros.filial WHERE deleted_at IS NULL AND (razao_social ILIKE ${b} OR nome_fantasia ILIKE ${b})))`);
       }
       if (q.cursor) w.push(`e.id > ${par(q.cursor)}`);
-      const linhas = await executar<SaldoEstoqueItem>(tx, `SELECT e.id, e.filial_id, e.produto_id, e.quantidade::float8 AS quantidade, pr.codigo AS produto_codigo, pr.descricao AS produto_descricao, coalesce(nullif(btrim(fi.nome_fantasia), ''), fi.razao_social) AS filial_nome FROM cadastros.estoque_saldo e LEFT JOIN cadastros.produto pr ON pr.id = e.produto_id LEFT JOIN cadastros.filial fi ON fi.id = e.filial_id WHERE ${w.join(' AND ')} ORDER BY e.id LIMIT ${par(q.limite + 1)}`, p);
+      const linhas = await executar<SaldoEstoqueItem>(tx, `SELECT e.id, e.filial_id, e.produto_id, e.quantidade::float8 AS quantidade, to_char(e.previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, e.oc_numero, e.oc_quantidade_escala4::float8 AS oc_quantidade_escala4, pr.codigo AS produto_codigo, pr.descricao AS produto_descricao, coalesce(nullif(btrim(fi.nome_fantasia), ''), fi.razao_social) AS filial_nome FROM cadastros.estoque_saldo e LEFT JOIN cadastros.produto pr ON pr.id = e.produto_id LEFT JOIN cadastros.filial fi ON fi.id = e.filial_id WHERE ${w.join(' AND ')} ORDER BY e.id LIMIT ${par(q.limite + 1)}`, p);
       return paginar(linhas, q.limite);
     },
     saldosDe: (filialId: string, produtoIds: readonly string[]) =>
       produtoIds.length === 0
         ? Promise.resolve([])
-        : executar<SaldoEstoque>(tx, `SELECT filial_id, produto_id, ${N('quantidade')} FROM cadastros.estoque_saldo WHERE filial_id = $1 AND produto_id = ANY($2::uuid[]) AND deleted_at IS NULL ORDER BY produto_id`, [filialId, [...produtoIds]]),
+        : executar<SaldoEstoque>(tx, `SELECT filial_id, produto_id, ${N('quantidade')}, to_char(previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, oc_numero, ${N('oc_quantidade_escala4')} FROM cadastros.estoque_saldo WHERE filial_id = $1 AND produto_id = ANY($2::uuid[]) AND deleted_at IS NULL ORDER BY produto_id`, [filialId, [...produtoIds]]),
     saldos: (q: { filial_id?: string; produto_id?: string }) => {
       const p: unknown[] = [];
       const w = filtroSaldo(q, (v) => `$${p.push(v)}`);
-      return executar<{ filial_id: string; produto_id: string; quantidade: number }>(tx, `SELECT filial_id, produto_id, ${N('quantidade')} FROM cadastros.estoque_saldo WHERE ${w.join(' AND ')} ORDER BY produto_id, filial_id`, p);
+      return executar<{ filial_id: string; produto_id: string; quantidade: number; previsao_chegada_em?: string | null; oc_numero?: string | null; oc_quantidade_escala4?: number | null }>(tx, `SELECT filial_id, produto_id, ${N('quantidade')}, to_char(previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, oc_numero, ${N('oc_quantidade_escala4')} FROM cadastros.estoque_saldo WHERE ${w.join(' AND ')} ORDER BY produto_id, filial_id`, p);
     },
     // Sem `inativo` no saldo: o evento não expressa saldo apagado, por isso o cursor (diferente das demais entidades) pula `deleted_at`.
     paginaPorCursor: (apos: { filial_id: string; produto_id: string } | null, limite: number) =>

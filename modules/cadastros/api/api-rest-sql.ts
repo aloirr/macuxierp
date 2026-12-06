@@ -67,6 +67,24 @@ export interface RepositorioApiRestCadastros {
     tpag: string | null;
     ativo: boolean;
   }): Promise<{ id: string; criada: boolean }>;
+  atualizarRegrasFilial(
+    filialId: string,
+    dados: {
+      readonly minimo_cif_cents?: number;
+      readonly minimo_faturamento_cents?: number;
+      readonly modalidade_frete_padrao?: string | null;
+    },
+  ): Promise<void>;
+  atualizarPrevisaoEstoque(
+    filialId: string,
+    produtoId: string,
+    dados: {
+      readonly previsao_chegada_em?: string | null;
+      readonly oc_numero?: string | null;
+      readonly oc_quantidade_escala4?: number | null;
+    },
+  ): Promise<void>;
+  sincronizarSimilaresProduto(produtoId: string, similares: readonly string[]): Promise<void>;
 }
 
 /** Formatação UTC preservando microsegundos do Postgres para paginação delta exata sem pulo nem duplicidade. */
@@ -138,6 +156,9 @@ function formatarFilial(l: Linha, municipios: Map<string, string>): ItemRestBase
     cidade: ibge ? (municipios.get(ibge) ?? null) : null,
     uf: l.uf as string,
     cep: l.cep as string,
+    minimo_cif_cents: Number(l.minimo_cif_cents ?? 0),
+    minimo_faturamento_cents: Number(l.minimo_faturamento_cents ?? 0),
+    modalidade_frete_padrao: (l.modalidade_frete_padrao as string | null) ?? null,
     updated_at: l.updated_at as string,
     deleted_at: (l.deleted_at as string | null) ?? null,
   };
@@ -233,6 +254,10 @@ function formatarPreco(l: Linha): ItemRestBase {
 
 function formatarEstoque(l: Linha): ItemRestBase {
   const quantidade = Number(l.quantidade ?? 0);
+  const ocQtdEscala4 =
+    l.oc_quantidade_escala4 === null || l.oc_quantidade_escala4 === undefined
+      ? null
+      : Number(l.oc_quantidade_escala4);
   return {
     id: l.id as string,
     external_id: (l.external_id as string | null) ?? null,
@@ -243,6 +268,10 @@ function formatarEstoque(l: Linha): ItemRestBase {
     produto_external_id: (l.produto_external_id as string | null) ?? null,
     saldo: quantidade / 10_000,
     quantidade,
+    previsao_chegada_em: (l.previsao_chegada_em as string | null) ?? null,
+    oc_numero: (l.oc_numero as string | null) ?? null,
+    oc_quantidade_escala4: ocQtdEscala4,
+    oc_quantidade: ocQtdEscala4 === null ? null : ocQtdEscala4 / 10_000,
     updated_at: l.updated_at as string,
     deleted_at: (l.deleted_at as string | null) ?? null,
   };
@@ -290,7 +319,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
   async function hidratarProdutos(rows: Linha[]): Promise<ItemRestBase[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id as string);
-    const [refs, oferece] = await Promise.all([
+    const [refs, oferece, similares] = await Promise.all([
       tx.consultar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
         'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
         [ids],
@@ -299,9 +328,28 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         'SELECT produto_id, item_external_id FROM cadastros.produto_oferece_junto WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
         [ids],
       ),
+      tx.consultar<{
+        produto_id: string;
+        produto_similar_id: string;
+        external_id: string | null;
+        codigo: string;
+        descricao: string;
+        marca: string | null;
+        unidade: string;
+        ordem: number;
+      }>(
+        `SELECT ps.produto_id, ps.produto_similar_id, p2.external_id, p2.codigo, p2.descricao, p2.marca,
+                p2.unidade_comercial AS unidade, ps.ordem::int AS ordem
+           FROM cadastros.produto_similar ps
+           JOIN cadastros.produto p2 ON p2.id = ps.produto_similar_id AND p2.deleted_at IS NULL
+          WHERE ps.produto_id = ANY($1::uuid[]) AND ps.deleted_at IS NULL
+          ORDER BY ps.produto_id, ps.ordem, p2.codigo`,
+        [ids],
+      ),
     ]);
     return rows.map((l) => {
       const id = l.id as string;
+      const simsDoProduto = similares.filter((x) => x.produto_id === id);
       // ADR 0027 §2.1 / M8: custo_centavos nunca é exposto na saída REST padrão.
       return {
         id,
@@ -327,6 +375,8 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         aplicacao: (l.aplicacao as string | null) ?? null,
         referencias: refs.filter((x) => x.produto_id === id).map(({ produto_id: _p, ...r }) => r),
         oferece_junto: oferece.filter((x) => x.produto_id === id).map((x) => x.item_external_id),
+        similares: simsDoProduto.map((x) => x.external_id ?? x.codigo),
+        similares_detalhes: simsDoProduto.map(({ produto_id: _p, ...s }) => s),
         updated_at: l.updated_at as string,
         deleted_at: (l.deleted_at as string | null) ?? null,
       };
@@ -431,6 +481,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         const rows = await tx.consultar<Linha>(
           `SELECT t.id, t.external_id, t.cnpj, t.ie, t.razao_social, t.nome_fantasia, t.crt, t.regime_pis_cofins,
                   t.padrao, t.emissora, t.logradouro, t.numero, t.complemento, t.bairro, t.municipio_ibge, t.uf, t.cep,
+                  t.minimo_cif_cents::float8 AS minimo_cif_cents,
+                  t.minimo_faturamento_cents::float8 AS minimo_faturamento_cents,
+                  t.modalidade_frete_padrao,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.filial t
              ${onde} ${sufixo('t')}`,
@@ -541,6 +594,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
           `SELECT t.id, t.external_id, t.filial_id, f.external_id AS filial_external_id,
                   t.produto_id, pr.external_id AS produto_external_id,
                   t.quantidade::float8 AS quantidade,
+                  ${DATA('t.previsao_chegada_em')} AS previsao_chegada_em,
+                  t.oc_numero,
+                  t.oc_quantidade_escala4::float8 AS oc_quantidade_escala4,
                   ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
              FROM cadastros.estoque_saldo t
              JOIN cadastros.filial f ON f.id = t.filial_id
@@ -629,6 +685,9 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         `SELECT t.id, t.external_id, t.filial_id, f.external_id AS filial_external_id,
                 t.produto_id, pr.external_id AS produto_external_id,
                 t.quantidade::float8 AS quantidade,
+                ${DATA('t.previsao_chegada_em')} AS previsao_chegada_em,
+                t.oc_numero,
+                t.oc_quantidade_escala4::float8 AS oc_quantidade_escala4,
                 ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
            FROM cadastros.estoque_saldo t
            JOIN cadastros.filial f ON f.id = t.filial_id
@@ -708,6 +767,64 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         [f.conector_id, f.external_id, f.codigo, f.nome, f.tpag, f.ativo],
       );
       return { id: r[0]!.id, criada: r[0]!.nova };
+    },
+
+    async atualizarRegrasFilial(filialId, dados) {
+      const sets: string[] = [];
+      const p: unknown[] = [];
+      if (dados.minimo_cif_cents !== undefined) sets.push(`minimo_cif_cents = $${p.push(dados.minimo_cif_cents)}::bigint`);
+      if (dados.minimo_faturamento_cents !== undefined) sets.push(`minimo_faturamento_cents = $${p.push(dados.minimo_faturamento_cents)}::bigint`);
+      if (dados.modalidade_frete_padrao !== undefined) sets.push(`modalidade_frete_padrao = $${p.push(dados.modalidade_frete_padrao)}`);
+      if (sets.length === 0) return;
+      p.push(filialId);
+      await tx.consultar(`UPDATE cadastros.filial SET ${sets.join(', ')} WHERE id = $${p.length}::uuid`, p);
+    },
+
+    async atualizarPrevisaoEstoque(filialId, produtoId, dados) {
+      const sets: string[] = [];
+      const p: unknown[] = [];
+      if (dados.previsao_chegada_em !== undefined) sets.push(`previsao_chegada_em = $${p.push(dados.previsao_chegada_em)}::date`);
+      if (dados.oc_numero !== undefined) sets.push(`oc_numero = $${p.push(dados.oc_numero)}`);
+      if (dados.oc_quantidade_escala4 !== undefined) sets.push(`oc_quantidade_escala4 = $${p.push(dados.oc_quantidade_escala4)}::bigint`);
+      if (sets.length === 0) return;
+      p.push(filialId, produtoId);
+      await tx.consultar(
+        `UPDATE cadastros.estoque_saldo SET ${sets.join(', ')} WHERE filial_id = $${p.length - 1}::uuid AND produto_id = $${p.length}::uuid`,
+        p,
+      );
+    },
+
+    async sincronizarSimilaresProduto(produtoId, similares) {
+      await tx.consultar(
+        'UPDATE cadastros.produto_similar SET deleted_at = now() WHERE produto_id = $1::uuid AND deleted_at IS NULL',
+        [produtoId],
+      );
+      if (similares.length === 0) return;
+      const vistos = new Set<string>();
+      let ordem = 1;
+      for (const ref of similares) {
+        const limpo = ref.trim();
+        if (!limpo) continue;
+        const encontrados = await tx.consultar<{ id: string }>(
+          `SELECT id
+             FROM cadastros.produto
+            WHERE deleted_at IS NULL
+              AND id <> $1::uuid
+              AND (external_id = $2 OR codigo = $2 OR id::text = $2)
+            LIMIT 1`,
+          [produtoId, limpo],
+        );
+        const alvo = encontrados[0]?.id;
+        if (!alvo || vistos.has(alvo)) continue;
+        vistos.add(alvo);
+        await tx.consultar(
+          `INSERT INTO cadastros.produto_similar (tenant_id, produto_id, produto_similar_id, ordem)
+           VALUES (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3::integer)`,
+          [produtoId, alvo, ordem],
+        );
+        ordem += 1;
+        if (ordem > 50) break;
+      }
     },
   };
 }

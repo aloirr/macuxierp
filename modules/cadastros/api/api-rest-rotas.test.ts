@@ -216,6 +216,10 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
     this.formas.set(id, item);
     return { id, criada: !existente };
   }
+
+  async atualizarRegrasFilial(): Promise<void> {}
+  async atualizarPrevisaoEstoque(): Promise<void> {}
+  async sincronizarSimilaresProduto(): Promise<void> {}
 }
 
 function criarAmbiente() {
