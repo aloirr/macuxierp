@@ -33,6 +33,7 @@ function Blocos({ blocos }: { blocos: Bloco[] }) {
 /** T-0154: página pública (sem login, sem tenant, sem API). Topo claro (simulação T1 aprovada) com a assinatura positiva, índice "Nesta página" e texto de leitura. */
 export function PaginaLegal({ qual }: { qual: DocumentoLegal }) {
   const doc = lerDocumentoLegal(qual);
+  const outro: DocumentoLegal = qual === 'termos' ? 'privacidade' : 'termos';
   return (
     <>
       <header className="topo topo-bko topo-claro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
@@ -62,6 +63,14 @@ export function PaginaLegal({ qual }: { qual: DocumentoLegal }) {
               <Blocos blocos={s.blocos} />
             </section>
           ))}
+          <div className="legal-rodape-acoes" role="navigation" aria-label="Ações da página legal">
+            <a className="mx-botao mx-botao-secundario" href={DOCUMENTOS_LEGAIS[outro].rota}>
+              Ler {DOCUMENTOS_LEGAIS[outro].rotulo}
+            </a>
+            <a className="mx-botao mx-botao-neutro" href="/">
+              Voltar ao início
+            </a>
+          </div>
         </main>
       </div>
     </>

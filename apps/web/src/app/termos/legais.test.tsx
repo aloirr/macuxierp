@@ -88,4 +88,19 @@ describe('T-0154: texto inline e topo', () => {
     expect(h).toContain('>Política de privacidade</a>');
     expect(h).not.toContain('>Privacidade</a>');
   });
+
+  it('MENOS É MAIS: exibe barra única de ações juntas no rodapé do documento legal e cobre LGPD / retenção de 5 anos', () => {
+    const hTermos = renderToStaticMarkup(<PaginaLegal qual="termos" />);
+    expect(hTermos).toContain('class="legal-rodape-acoes"');
+    expect(hTermos).toContain('Ler Política de privacidade');
+    expect(hTermos).toContain('Voltar ao início');
+    expect(hTermos).toContain('5 anos');
+
+    const hPriv = renderToStaticMarkup(<PaginaLegal qual="privacidade" />);
+    expect(hPriv).toContain('class="legal-rodape-acoes"');
+    expect(hPriv).toContain('Ler Termos de uso');
+    expect(hPriv).toContain('Operadora');
+    expect(hPriv).toContain('5 anos');
+    expect(hPriv).toContain('cookies essenciais');
+  });
 });

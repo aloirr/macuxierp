@@ -829,7 +829,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .topo .legal-nav a { color: var(--mx-cor-azul-noite); text-decoration: none; font-size: var(--mx-tamanho-pequeno); font-weight: var(--mx-peso-rotulo-campo); min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; border-bottom: 2px solid transparent; }
 @media (max-width: 480px) { .topo .legal-nav { gap: 8px; } .topo-claro .legal-topo-miolo { gap: 8px; } .topo.topo-claro { padding-inline: 16px; } .topo-claro .legal-topo-miolo .marca img { height: 24px !important; } }
 .topo .legal-nav a[aria-current='page'] { border-bottom-color: var(--mx-cor-sol-laranja); }
-.legal { flex: 1 0 auto; display: grid; grid-template-columns: minmax(220px, 18rem) minmax(0, 72ch); justify-content: center; gap: 0 48px; padding: 24px 20px; background: var(--mx-cor-perola); }
+.legal { flex: 1 0 auto; width: 100%; max-width: var(--mx-largura-pagina, 1320px); margin: 0 auto; display: grid; grid-template-columns: minmax(220px, 19rem) minmax(0, 1fr); gap: 0 40px; padding: 24px 20px; background: var(--mx-cor-perola); }
 .legal-indice { grid-column: 1; align-self: start; position: sticky; top: 16px; }
 .legal-indice summary { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); color: var(--mx-cor-texto-secundario); padding: 8px 0; cursor: default; list-style: none; }
 .legal-indice summary::-webkit-details-marker { display: none; }
@@ -846,6 +846,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .legal-tabela table { border-collapse: collapse; width: 100%; font-size: var(--mx-tamanho-pequeno); line-height: 1.4; }
 .legal-tabela th, .legal-tabela td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
 .legal-tabela th { background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-cabecalho-tabela); letter-spacing: .05em; text-transform: uppercase; border-bottom: 0; }
+.legal-rodape-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--mx-cor-borda-cinza); }
+.legal-rodape-acoes a { text-decoration: none; }
 @media (max-width: 960px) {
   .legal { display: block; padding: 16px; }
   .legal-indice { position: static; margin-bottom: 16px; background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-cartao); padding: 0 12px; }
@@ -858,10 +860,10 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
   .legal-indice::details-content { content-visibility: visible; display: block; }
   .legal-indice summary { pointer-events: none; }
 }
-/* T-0154: o miolo do topo legal tem a mesma largura central do conteúdo (índice + gap + texto), como na simulação T1. */
-.topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(18rem + 48px + 72ch); margin: 0 auto; }
+/* T-0154 + MENOS É MAIS: o miolo do topo legal acompanha a mesma largura útil da página. */
+.topo-claro .legal-topo-miolo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: var(--mx-largura-pagina, 1320px); margin: 0 auto; }
 .topo-claro .legal-topo-miolo .espaco { flex: 1; }
-.legal-texto a { color: var(--mx-cor-azul-noite); text-decoration: underline; }
+.legal-texto a:not(.mx-botao) { color: var(--mx-cor-azul-noite); text-decoration: underline; }
 
 /* T-0165 (Plataforma > Usuários e Perfis): só tokens do packages/ui. Em 640 px ou menos, perfil e situação descem para baixo do nome. */
 .equipe-sub { display: none; margin-top: 2px; color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-rotulo-dado); }
