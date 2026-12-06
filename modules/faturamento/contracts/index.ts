@@ -131,7 +131,32 @@ export const NotaEmitidaContingenciaPayload = BaseEventoNota.extend({
 });
 export type NotaEmitidaContingenciaPayload = z.infer<typeof NotaEmitidaContingenciaPayload>;
 
-/** `faturamento.nota.cancelada@1`: o pedido devolve as quantidades (T-0013 §2, P-2). */
+/** RN-FAT-10 (Benchmark Mercos): item de estorno reversível emitido ao cancelar NF vinculada a pedido. */
+export const EstornoReversivelItemCancelada = z.object({
+  sequencia: z.number().int().min(1),
+  produto_id: Uuid.optional(),
+  quantidade_escala4: z.number().int().positive(),
+  valor_centavos: Centavos,
+});
+export type EstornoReversivelItemCancelada = z.infer<typeof EstornoReversivelItemCancelada>;
+
+/** RN-FAT-10 (Benchmark Mercos): registro de estorno reversível de faturamento para pedido e retorno ao FDV. */
+export const EstornoReversivelNotaCancelada = z.object({
+  reversivel: z.literal(true),
+  nota_id: Uuid,
+  nota_numero: z.number().int().min(1),
+  nota_serie: z.number().int().min(0).max(999),
+  nota_chave: z.string().regex(/^[0-9]{44}$/).nullable().optional(),
+  pedido_id: Uuid,
+  pedido_uuid: Uuid.nullable(),
+  cancelada_em: z.string().datetime(),
+  motivo_cancelamento: z.string().min(1).max(500),
+  total_estornado_centavos: Centavos,
+  itens_estornados: z.array(EstornoReversivelItemCancelada).min(1).max(990),
+});
+export type EstornoReversivelNotaCancelada = z.infer<typeof EstornoReversivelNotaCancelada>;
+
+/** `faturamento.nota.cancelada@1`: o pedido devolve as quantidades (T-0013 §2, P-2; estorno reversível RN-FAT-10). */
 export const NotaCanceladaPayload = BaseEventoNota.extend({
   nota: NotaEventoAutorizada,
   pedido_uuid: Uuid.nullable(),
@@ -142,6 +167,8 @@ export const NotaCanceladaPayload = BaseEventoNota.extend({
    * consumidores (FDV, estoque) tratam como produção. Ausente = false (decisão do Alexandre, 22/11, 02h31).
    */
   conta_como_real: z.boolean().optional(),
+  /** RN-FAT-10: metadados de estorno reversível quando a NF cancelada está vinculada a um pedido (100% aditivo). */
+  estorno_reversivel: EstornoReversivelNotaCancelada.optional(),
 });
 export type NotaCanceladaPayload = z.infer<typeof NotaCanceladaPayload>;
 
