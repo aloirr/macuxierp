@@ -302,6 +302,23 @@ jobs:
           PROD_SMTP_SENHA: ${{ secrets.PROD_SMTP_SENHA }}
           PROD_SMTP_REMETENTE: ${{ secrets.PROD_SMTP_REMETENTE }}
         run: |
+          ssh -l "$USUARIO" prod 'sudo sh -s' <<'EOF'
+          set -e
+          docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
+          docker builder prune -a -f >/dev/null 2>&1 || true
+          apt-get clean >/dev/null 2>&1 || true
+          journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+          livre=$(df -Pm / | awk 'NR==2 {print $4}')
+          if [ "${livre:-0}" -lt 512 ]; then
+            docker image prune -a -f --filter "until=1h" >/dev/null 2>&1 || true
+            journalctl --vacuum-size=50M >/dev/null 2>&1 || true
+            livre=$(df -Pm / | awk 'NR==2 {print $4}')
+          fi
+          if [ "${livre:-0}" -lt 256 ]; then
+            docker image prune -a -f >/dev/null 2>&1 || true
+          fi
+          df -h /
+          EOF
           ssh -l "$USUARIO" prod 'rm -rf ~/macuxierp-deploy && mkdir -p ~/macuxierp-deploy'
           scp -q -o User="$USUARIO" scripts/deploy/producao/* compose.yml prod:macuxierp-deploy/
           ssh -l "$USUARIO" prod 'sudo bash ~/macuxierp-deploy/preparar-vm.sh "$USER"'
