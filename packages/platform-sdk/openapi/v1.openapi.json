@@ -6656,6 +6656,81 @@
         "x-macuxi-modulo": "pedido",
         "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-recurso": "pedidos"
+      },
+      "post": {
+        "description": "Atualiza de forma aditiva o estágio operacional (posicao_operacional), críticas estruturadas (criticas) e/ou itens cortados (itens_cortados) do pedido (T-0220).",
+        "operationId": "registrar_retorno_operacional_pedido",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdRecurso"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyOpcional"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetornoOperacionalPedidoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                }
+              }
+            },
+            "description": "Retorno operacional atualizado do pedido."
+          },
+          "400": {
+            "$ref": "#/components/responses/ErroValidacao"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErroNaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErroAcessoNegado"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErroNaoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErroConflito"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErroRegraNegocio"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErroMuitasTentativas"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErroIndisponivel"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": [],
+            "ConectorId": []
+          }
+        ],
+        "summary": "Registrar retorno operacional do pedido (estágio, críticas e cortes)",
+        "tags": [
+          "pedidos"
+        ],
+        "x-macuxi-escopo": "pedidos:escrever",
+        "x-macuxi-modulo": "pedido",
+        "x-macuxi-obrigatorio-mvp": true,
+        "x-macuxi-recurso": "pedidos"
       }
     },
     "/v1/prazos-pagamento": {

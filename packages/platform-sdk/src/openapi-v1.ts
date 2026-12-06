@@ -599,6 +599,36 @@ function montarPaths(): Record<string, Record<string, unknown>> {
         ...respostasComunsLeitura(true),
       },
     },
+    post: {
+      operationId: 'registrar_retorno_operacional_pedido',
+      summary: 'Registrar retorno operacional do pedido (estágio, críticas e cortes)',
+      description: 'Atualiza de forma aditiva o estágio operacional (posicao_operacional), críticas estruturadas (criticas) e/ou itens cortados (itens_cortados) do pedido (T-0220).',
+      tags: ['pedidos'],
+      security: SEGURANCA_MAQUINA,
+      'x-macuxi-recurso': 'pedidos',
+      'x-macuxi-modulo': METADADOS_RECURSOS_REST.pedidos.modulo,
+      'x-macuxi-escopo': 'pedidos:escrever',
+      'x-macuxi-obrigatorio-mvp': true,
+      parameters: [
+        { $ref: '#/components/parameters/IdRecurso' },
+        { $ref: '#/components/parameters/IdempotencyKeyOpcional' },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/RetornoOperacionalPedidoEntrada' },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description: 'Retorno operacional atualizado do pedido.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
+        },
+        ...respostasComunsEscrita({ comItem: true, comIdempotencia: true }),
+      },
+    },
   };
   paths[`${PREFIXO_API_REST}/pedidos/{id}/cancelar`] = {
     post: {
