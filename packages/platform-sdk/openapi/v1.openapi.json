@@ -1313,6 +1313,31 @@
             "type": "string",
             "x-macuxi-obrigatorio-mvp": true
           },
+          "oc_numero": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "oc_quantidade": {
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "previsao_chegada_em": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "produto_external_id": {
             "maxLength": 200,
             "minLength": 1,
@@ -1447,6 +1472,29 @@
             "type": "string",
             "x-macuxi-obrigatorio-mvp": false
           },
+          "minimo_cif_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "minimo_faturamento_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "modalidade_frete_padrao": {
+            "enum": [
+              "cif",
+              "fob",
+              "retira",
+              "terceiros"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "nome": {
             "maxLength": 60,
             "minLength": 1,
@@ -1521,6 +1569,44 @@
         ],
         "type": "object",
         "x-macuxi-obrigatorio-mvp": true
+      },
+      "GatilhoFreteCif": {
+        "properties": {
+          "atingido": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "faltam_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "minimo_cif_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "percentual_bps": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_pedido_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "atingido",
+          "faltam_cents",
+          "minimo_cif_cents",
+          "percentual_bps",
+          "valor_pedido_cents"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "InativacaoLoteRest": {
         "properties": {
@@ -1705,6 +1791,121 @@
         ],
         "type": "object"
       },
+      "NotaFiscalItemRest": {
+        "properties": {
+          "cfop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "cst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "desconto_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "descricao": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "frete_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "ncm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "outras_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "produto_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "quantidade_escala4": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "sequencia": {
+            "minimum": 1,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "subtotal_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "unidade": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_produto_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_total_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "valor_unitario_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "codigo",
+          "descricao",
+          "quantidade",
+          "sequencia",
+          "unidade",
+          "valor_total_cents",
+          "valor_unitario_cents"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
       "NotaFiscalRest": {
         "properties": {
           "ambiente": {
@@ -1736,6 +1937,107 @@
           "id": {
             "format": "uuid",
             "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "itens": {
+            "items": {
+              "properties": {
+                "cfop": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "codigo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cst": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "desconto_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "descricao": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "frete_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "ncm": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outras_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "produto_id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantidade": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "quantidade_escala4": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "sequencia": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "subtotal_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unidade": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "valor_produto_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "valor_total_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "valor_unitario_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "codigo",
+                "descricao",
+                "quantidade",
+                "sequencia",
+                "unidade",
+                "valor_total_cents",
+                "valor_unitario_cents"
+              ],
+              "type": "object"
+            },
+            "type": "array",
             "x-macuxi-obrigatorio-mvp": false
           },
           "numero": {
@@ -2056,6 +2358,19 @@
               "type": "object"
             },
             "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "similares": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
             "type": [
               "array",
               "null"
@@ -2872,6 +3187,202 @@
         },
         "type": "object",
         "x-macuxi-obrigatorio-mvp": true
+      },
+      "SimulacaoImpostosEntrada": {
+        "properties": {
+          "cliente_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "filial_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "itens": {
+            "items": {
+              "properties": {
+                "aliquota_icms_proprio_bp": {
+                  "default": 0,
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "aliquota_icms_st_bp": {
+                  "default": 0,
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "aliquota_ipi_bp": {
+                  "default": 0,
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "codigo": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "desconto_cents": {
+                  "default": 0,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "desconto_suframa_bp": {
+                  "default": 0,
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mva_bp": {
+                  "default": 0,
+                  "maximum": 50000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "produto_id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "quantidade": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "quantidade_escala4": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "sequencia": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "valor_unitario_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "valor_unitario_cents"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "suframa_ativo": {
+            "default": false,
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "uf_destino": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
+      },
+      "SimulacaoImpostosResposta": {
+        "properties": {
+          "desconto_suframa_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "icms_st_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "ipi_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "itens": {
+            "items": {
+              "properties": {
+                "codigo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "desconto_suframa_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "icms_st_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "ipi_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "produto_id": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sequencia": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "subtotal_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "total_com_impostos_cents": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "desconto_suframa_cents",
+                "icms_st_cents",
+                "ipi_cents",
+                "sequencia",
+                "subtotal_cents",
+                "total_com_impostos_cents"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "subtotal_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "total_com_impostos_cents": {
+            "minimum": 0,
+            "type": "integer",
+            "x-macuxi-obrigatorio-mvp": false
+          }
+        },
+        "required": [
+          "desconto_suframa_cents",
+          "icms_st_cents",
+          "ipi_cents",
+          "itens",
+          "subtotal_cents",
+          "total_com_impostos_cents"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": false
       },
       "TituloRest": {
         "properties": {

@@ -62,6 +62,10 @@ export const ConectorIdHub = z.string().min(1).max(100);
 /** Campos de todo registro, além dos da entidade. `alterado_em` fica fora do hash (RN-INF-03). */
 const Base = z.object({ external_id: ExternalId, ativo: z.boolean() });
 
+export const MODALIDADES_FRETE_FILIAL = ['cif', 'fob', 'retira', 'terceiros'] as const;
+export const ModalidadeFreteFilialHub = z.enum(MODALIDADES_FRETE_FILIAL);
+export type ModalidadeFreteFilialHub = z.infer<typeof ModalidadeFreteFilialHub>;
+
 export const FilialHub = Base.extend({
   codigo: Texto(20),
   nome: Texto(60),
@@ -77,6 +81,12 @@ export const FilialHub = Base.extend({
   bairro: Texto(80).optional(),
   cep: z.string().regex(/^\d{8}$/).optional(),
   telefone: Texto(30).optional(),
+  /** T-0225: valor mínimo de pedido em centavos para Frete CIF grátis na filial (0 = sem gatilho). */
+  minimo_cif_cents: Centavos.optional(),
+  /** T-0225: valor mínimo de pedido em centavos para faturamento na filial (0 = sem mínimo). */
+  minimo_faturamento_cents: Centavos.optional(),
+  /** T-0225: modalidade padrão de frete da filial (`cif | fob | retira | terceiros`). */
+  modalidade_frete_padrao: ModalidadeFreteFilialHub.nullish(),
 });
 export type FilialHub = z.infer<typeof FilialHub>;
 
@@ -132,10 +142,10 @@ export const ReferenciaCruzada = z.object({
 export type ReferenciaCruzada = z.infer<typeof ReferenciaCruzada>;
 
 /**
- * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752) e de paridade
- * comercial (`desconto_maximo_pct`, `etiquetas`, T-0218) são aditivos e opcionais: ausente = não altera; `null` ou
- * `[]` = limpa. Os tetos aqui são só de proteção; os de negócio (`LIMITES_CATALOGO_HUB` e `LIMITES_CATALOGO_ERP`)
- * são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`).
+ * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752), de paridade
+ * comercial (`desconto_maximo_pct`, `etiquetas`, T-0218) e de substitutos (`similares`, T-0223) são aditivos e
+ * opcionais: ausente = não altera; `null` ou `[]` = limpa. Os tetos aqui são só de proteção; os de negócio
+ * (`LIMITES_CATALOGO_HUB` e `LIMITES_CATALOGO_ERP`) são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`).
  */
 export const ProdutoHub = Base.extend({
   sku: Texto(60),
@@ -152,6 +162,8 @@ export const ProdutoHub = Base.extend({
   aplicacao: z.string().max(20000).nullish(),
   referencias: z.array(ReferenciaCruzada).max(10).nullish(),
   oferece_junto: z.array(ExternalId).max(20).nullish(),
+  /** T-0223: lista ordenada de `external_id` de produtos similares/substitutos diretos (até 50 itens), aditivo e opcional. */
+  similares: z.array(ExternalId).max(50).nullish(),
   /** T-0218: etiquetas comerciais/catálogo do produto (até 10 itens), aditivo e opcional. */
   etiquetas: z.array(z.string().min(1).max(40)).max(10).nullish(),
 });
@@ -184,8 +196,47 @@ export const EstoqueHub = Base.extend({
   produto_external_id: ExternalId,
   saldo: Quantidade,
   filial_external_id: ExternalId,
+  /** T-0223: data civil prevista de chegada de reposição na filial (`AAAA-MM-DD`), aditiva e opcional. */
+  previsao_chegada_em: DataCivil.nullish(),
+  /** T-0223: número da Ordem de Compra (OC) de reposição (até 60 chars), aditivo e opcional. */
+  oc_numero: z.string().trim().min(1).max(60).nullish(),
+  /** T-0223: quantidade prevista na OC (número finito >= 0, até 4 casas), aditiva e opcional. */
+  oc_quantidade: Quantidade.min(0).nullish(),
 });
 export type EstoqueHub = z.infer<typeof EstoqueHub>;
+
+/** T-0222: item da nota fiscal faturada (`nota_itens`, 100% aditivo no contrato v1; dinheiro em centavos inteiros e quantidade em escala 4). */
+export const NotaFiscalItemHub = z.object({
+  sequencia: z.number().int().min(1),
+  produto_external_id: ExternalId.optional(),
+  codigo: Texto(60),
+  descricao: Texto(200),
+  unidade: Texto(10),
+  quantidade_escala4: z.number().int().min(0),
+  quantidade: Quantidade.min(0).optional(),
+  valor_unitario_cents: Centavos,
+  subtotal_cents: Centavos,
+  desconto_cents: Centavos.optional(),
+  cfop: z.string().regex(/^\d{4}$/).optional(),
+  cst: z.string().max(4).optional(),
+  ncm: z.string().max(8).optional(),
+});
+export type NotaFiscalItemHub = z.infer<typeof NotaFiscalItemHub>;
+
+/** T-0222: nota fiscal emitida no contrato Hub v1, com `itens[]` (`nota_itens`) opcional e retrocompatível. */
+export const NotaFiscalHub = Base.extend({
+  filial_external_id: ExternalId,
+  cliente_external_id: ExternalId,
+  pedido_external_id: ExternalId.nullish(),
+  numero: z.number().int().positive(),
+  serie: z.number().int().min(0),
+  chave_acesso: z.string().length(44).nullish(),
+  status: z.enum(['autorizada', 'cancelada', 'denegada', 'inutilizada']),
+  emitida_em: Instante,
+  valor_total_cents: Centavos,
+  itens: z.array(NotaFiscalItemHub).max(990).optional(),
+});
+export type NotaFiscalHub = z.infer<typeof NotaFiscalHub>;
 
 export const EnderecoClienteHub = z.object({
   logradouro: z.string().optional(),
