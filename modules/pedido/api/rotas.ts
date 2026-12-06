@@ -5,8 +5,8 @@
  */
 import { csvDaLista, definirParametros, definirRota, erros, fusoDaRota, type ContextoRota, type RotaModulo } from '@macuxierp/platform-sdk';
 import { escopoDoPerfil, restritoA } from '@macuxierp/core/contracts';
-import { AprovarEntrada, CancelarEntrada, ParametrosVendasEPedido, PedidoManualEntrada, RecusarEntrada } from '../contracts';
-import { buscaSemPrefixo, CATALOGO_MOTIVOS, numeroParaExibicao, ocultarDocumento, podeVerDocumentoCliente, validarNumeroInicial } from '../domain';
+import { AprovarEntrada, CancelarEntrada, ParametrosVendasEPedido, PedidoManualEntrada, RecusarEntrada, SimulacaoImpostosEntrada } from '../contracts';
+import { buscaSemPrefixo, CATALOGO_MOTIVOS, numeroParaExibicao, ocultarDocumento, podeVerDocumentoCliente, simularImpostosPedido, validarNumeroInicial } from '../domain';
 import { MotivoCancelamento, MotivoRecusa } from '../contracts';
 import { COLUNA_DOCUMENTO, paginaPedidos, paginaPedidosNoFuso } from '../web/paginas';
 import type { Dependencias, FiltroPedidos, RepoPedidos } from './portas';
@@ -174,6 +174,12 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
         if (mudados.numero_inicial !== undefined) exigir(validarNumeroInicial({ numero_inicial: mudados.numero_inicial, proximo: await R(c).contadorAtual() }));
       },
       gravar: (c, mudados) => R(c).gravarParametrosVendas(mudados),
+    }),
+    definirRota({
+      metodo: 'POST', caminho: '/pedidos/simular-impostos', acao: 'pedido.ver', corpo: SimulacaoImpostosEntrada,
+      async executar(_c, e) {
+        return { corpo: simularImpostosPedido(e.corpo) };
+      },
     }),
     definirRota({
       metodo: 'GET', caminho: '/motivos', acao: 'pedido.ver',

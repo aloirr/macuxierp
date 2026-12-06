@@ -5,16 +5,27 @@
 import { z } from 'zod';
 import {
   CriticaPedido,
+  GatilhoFreteCif,
   ItemCortadoPedido,
   PosicaoOperacionalPedido,
   QueryListaDelta,
   RetornoOperacionalPedidoEntrada,
+  SimulacaoImpostosEntrada,
+  SimulacaoImpostosResposta,
 } from '@macuxierp/platform-sdk';
 import { ImpostoCalculado, RegraAplicada, TotalImpostoCalculado } from '@macuxierp/fiscal/contracts';
 import { Centavos, Cliente as ClienteSchema, EnderecoCliente as EnderecoClienteSchema, Produto as ProdutoSchema, Qtd4, Uuid } from '@macuxierp/cadastros/contracts';
 
 export * from './zeragem';
-export { CriticaPedido, ItemCortadoPedido, PosicaoOperacionalPedido, RetornoOperacionalPedidoEntrada };
+export {
+  CriticaPedido,
+  GatilhoFreteCif,
+  ItemCortadoPedido,
+  PosicaoOperacionalPedido,
+  RetornoOperacionalPedidoEntrada,
+  SimulacaoImpostosEntrada,
+  SimulacaoImpostosResposta,
+};
 
 export const MODULO = 'pedido' as const;
 

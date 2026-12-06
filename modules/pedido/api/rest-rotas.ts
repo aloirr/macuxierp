@@ -25,6 +25,7 @@ import {
   PedidoRestPatchEntrada,
   QueryPedidosRest,
   RetornoOperacionalPedidoEntrada,
+  SimulacaoImpostosEntrada,
   type CodigoRecusaRecebimento,
   type Pedido,
   type PedidoFdvEntrada,
@@ -38,6 +39,7 @@ import {
   normalizarMotivoCancelamentoRest,
   numeroParaExibicao,
   resumoDosItens,
+  simularImpostosPedido,
   valorItem,
 } from '../domain';
 import type { Dependencias, ItemGravado, PedidoGravado, RepoPedidos } from './portas';
@@ -485,6 +487,17 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const gravado = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: encontrado.id }, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
         return envelopeItemRest(serializarDetalheRest(gravado, detalhe));
+      },
+    }),
+
+    definirRotaApiRest({
+      metodo: 'POST',
+      caminho: '/pedidos/simular-impostos',
+      recurso: 'pedidos',
+      acao: 'ler',
+      corpo: SimulacaoImpostosEntrada,
+      async executar(_c, e) {
+        return envelopeItemRest(simularImpostosPedido(e.corpo));
       },
     }),
 

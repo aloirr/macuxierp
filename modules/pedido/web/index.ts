@@ -18,3 +18,13 @@ export { AJUSTE_VAZIO, CAMPOS_AJUSTE, OPCOES_FRETE, ajusteDoTexto, camposDesabil
 export { dadosDoDetalhe, resumoDoDetalhe, type DadoDoDetalhe, type ReferenciasDetalhe, type ResumoDoDetalhe } from './detalhe-tela';
 export { precoBase } from '../domain/ajuste';
 export { itensParaEnvio, precoDoItem, type ItemDoPreco } from './preco-do-item';
+export {
+  calcularGatilhoFreteCifPedido,
+  criticasDoDetalhe,
+  itensComCortesDoDetalhe,
+  passosStepperOperacional,
+  simularImpostosPedido,
+  type EstadoPassoStepper,
+  type LinhaItemComCorte,
+  type PassoStepperOperacional,
+} from './retorno-operacional';
