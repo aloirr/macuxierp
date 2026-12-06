@@ -71,9 +71,10 @@ export function migrar(c: Conexao, opcoes: { pasta?: string; oficiais?: boolean 
       continue;
     }
     // A conferência de novo dentro da trava cobre duas execuções ao mesmo tempo.
-    const saida = rodarScript(
-      c,
-      `SELECT pg_advisory_xact_lock(${TRAVA_MIGRACAO});
+    // Em testes paralelos no mesmo cluster Postgres, migrações com ALTER ROLE/GRANT ON DATABASE podem
+    // colidir em pg_authid/pg_database ("tuple concurrently updated") entre bancos efêmeros distintos;
+    // como a transação sofre rollback limpo, repetir após curta pausa elimina o flake sem alterar a semântica.
+    const scriptMigracao = `SELECT pg_advisory_xact_lock(${TRAVA_MIGRACAO});
 SELECT count(*) > 0 AS ja FROM controle.migracao WHERE nome = ${literal(m.nome)} \\gset
 \\if :ja
 \\else
@@ -81,9 +82,21 @@ SELECT count(*) > 0 AS ja FROM controle.migracao WHERE nome = ${literal(m.nome)}
 INSERT INTO controle.migracao (nome, sha256) VALUES (${literal(m.nome)}, ${literal(m.sha256)});
 SELECT 'aplicada';
 \\endif
-`,
-      { transacao: true },
-    );
+`;
+    let saida = '';
+    for (let tentativa = 1; tentativa <= 4; tentativa += 1) {
+      try {
+        saida = rodarScript(c, scriptMigracao, { transacao: true });
+        break;
+      } catch (erro) {
+        const msg = erro instanceof Error ? erro.message : String(erro);
+        if (tentativa < 4 && msg.includes('tuple concurrently updated')) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150 * tentativa);
+          continue;
+        }
+        throw erro;
+      }
+    }
     if (saida.includes('aplicada')) feitas.push(m.nome);
   }
   if (opcoes.oficiais !== false) feitas.push(...carregarOficiais(c));
