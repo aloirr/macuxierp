@@ -66,6 +66,7 @@ const ALARGADAS: readonly (readonly [string, string, number])[] = [
     'produto',
     'produto_oferece_junto', // 0096 (T-0146): nasce com 200
     'produto_referencia', // 0096 (T-0146): nasce com 200
+    'produto_similar', // 0133 (T-0223): nasce com 200
     'produto_unidade',
     'tabela_oficial_versao',
     'tabela_preco',
@@ -122,7 +123,16 @@ UPDATE cadastros.condicao_pagamento SET forma_external_id = repeat('f', 64), for
     expect(migrar(banco.conexao, { oficiais: true })).toContain(MIGRACAO);
     executar(
       banco.conexao,
-      fixtureEntrada(A) + fixtureEntradaForma(A) + fixtureCatalogo(A) + fixtureParametro(A, 'cadastros'),
+      fixtureEntrada(A) +
+        fixtureEntradaForma(A) +
+        fixtureCatalogo(A) +
+        fixtureParametro(A, 'cadastros') +
+        `
+INSERT INTO cadastros.produto (id, tenant_id, codigo, descricao, ncm, unidade_comercial, unidade_tributavel, grupo_tributacao, custo_centavos)
+VALUES ('11111111-1111-4111-8111-111111111199', '${A.id}', 'SIM-0054', 'Produto similar teste 0054', '84212300', 'UN', 'UN', 'padrao', 1000)
+ON CONFLICT DO NOTHING;
+INSERT INTO cadastros.produto_similar (tenant_id, produto_id, produto_similar_id, ordem)
+VALUES ('${A.id}', '${A.produto}', '11111111-1111-4111-8111-111111111199', 1);`,
     );
   }, 300_000);
 
