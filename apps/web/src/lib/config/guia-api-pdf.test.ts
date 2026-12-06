@@ -24,6 +24,10 @@ describe('Guia da API REST v1 em PDF (Simulação Enxuta v4)', () => {
     expect(texto).not.toContain('/v1/enderecos');
     expect(texto).not.toContain('cadastros.cliente_endereco.alterado@v1');
     expect(texto).toContain('faturamento.nota.autorizada@v1');
+    expect(texto).toContain('Integracao Minima \\(Dia 1\\)');
+    expect(texto).toContain('x-macuxi-obrigatorio-mvp');
+    expect(texto).toContain('POST /v1/pedidos/{id}/retorno');
+    expect(texto).toContain('8 MiB');
     expect(texto).toContain('Pagina 1 de ');
   });
 
