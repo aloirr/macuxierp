@@ -169,6 +169,19 @@ BEGIN
 ${fixtureCatalogo(t)}
   END IF;
 END $catalogo$;
+-- 0133: cadastros.produto_similar (T-0223)
+DO $similar$
+DECLARE
+  v_sim uuid := gen_random_uuid();
+BEGIN
+  IF to_regclass('cadastros.produto_similar') IS NOT NULL THEN
+    INSERT INTO cadastros.produto (id, tenant_id, codigo, descricao, ncm, unidade_comercial, unidade_tributavel,
+      grupo_tributacao, custo_centavos)
+    VALUES (v_sim, '${id}', 'P1-SIM', 'Refrigerante 2 L Similar', '22021000', 'UN', 'UN', 'padrao', 499);
+    INSERT INTO cadastros.produto_similar (tenant_id, produto_id, produto_similar_id, ordem)
+    VALUES ('${id}', '${t.produto}', v_sim, 1);
+  END IF;
+END $similar$;
 ${fixtureParametro(t, 'cadastros')}`;
 }
 
