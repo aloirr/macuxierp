@@ -315,10 +315,12 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
           marca: ex.marca,
           ncm: ex.ncm,
           cest: ex.cest,
+          desconto_maximo_pct: ex.desconto_maximo_pct,
         }),
         marca_codigo: ex.marca_codigo ?? null,
         catalogo_no_external_id: ex.catalogo_no_external_id ?? null,
         aplicacao: ex.aplicacao ?? null,
+        etiquetas: Array.isArray(ex.etiquetas) ? ex.etiquetas : undefined,
         referencias: Array.isArray(ex.referencias) ? ex.referencias : undefined,
         oferece_junto: Array.isArray(ex.oferece_junto) ? ex.oferece_junto : undefined,
       };
@@ -360,6 +362,14 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
           documento: ex.documento,
           inscricao_estadual: ex.inscricao_estadual,
           vendedor_external_id: ex.vendedor_external_id,
+          tabela_preco_external_id: ex.tabela_preco_external_id,
+          telefone: ex.telefone,
+          email: ex.email,
+          latitude: ex.latitude,
+          longitude: ex.longitude,
+          observacao: ex.observacao,
+          credito_disponivel_cents: ex.credito_disponivel_cents,
+          credito_devolucao_cents: ex.credito_devolucao_cents,
           prazo_medio_max_dias: ex.prazo_medio_max_dias,
         }),
         ...(end && Object.keys(end).length > 0 ? { endereco: end } : {}),
@@ -429,7 +439,7 @@ async function sincronizarContatosCliente(
       nome: obj.nome,
       email: obj.email ?? null,
       telefone: obj.telefone ?? null,
-      papel: obj.papel ?? null,
+      papel: obj.papel ?? obj.cargo ?? null,
     });
     if (!parsed.success) {
       throw erros.validacao({ contatos: 'Dados de contato inválidos.' });
@@ -1006,6 +1016,25 @@ async function atualizarExistentePorUuid(
       } else if (typeof corpo.catalogo_no_id === 'string') {
         catalogoNoId = corpo.catalogo_no_id;
       }
+      const descMaxPct =
+        corpo.desconto_maximo_pct === null
+          ? null
+          : typeof corpo.desconto_maximo_pct === 'number' && Number.isFinite(corpo.desconto_maximo_pct)
+            ? corpo.desconto_maximo_pct
+            : undefined;
+      if (descMaxPct !== undefined && descMaxPct !== null && (descMaxPct < 0 || descMaxPct > 100)) {
+        throw erros.validacao({ desconto_maximo_pct: 'O desconto máximo deve estar entre 0 e 100.' });
+      }
+      const etiquetas =
+        corpo.etiquetas === null
+          ? []
+          : Array.isArray(corpo.etiquetas)
+            ? corpo.etiquetas
+                .filter((x): x is string => typeof x === 'string')
+                .map((x) => x.trim())
+                .filter((x) => x.length > 0 && x.length <= 40)
+                .slice(0, 10)
+            : undefined;
       const parcial: Dict = {
         ...extPatch,
         ...(codigo !== undefined ? { codigo } : {}),
@@ -1017,6 +1046,8 @@ async function atualizarExistentePorUuid(
         ...(cmEan !== undefined ? { caixa_master_ean: cmEan } : {}),
         ...(corpo.marca !== undefined ? { marca: corpo.marca } : {}),
         ...(corpo.marca_codigo !== undefined ? { marca_codigo: corpo.marca_codigo } : {}),
+        ...(descMaxPct !== undefined ? { desconto_maximo_pct: descMaxPct } : {}),
+        ...(etiquetas !== undefined ? { etiquetas } : {}),
         ...(ncm !== undefined ? { ncm } : {}),
         ...(cest !== undefined ? { cest } : {}),
         ...(corpo.aplicacao !== undefined ? { aplicacao: corpo.aplicacao } : {}),
@@ -1121,6 +1152,16 @@ async function atualizarExistentePorUuid(
       } else if (typeof corpo.vendedor_id === 'string') {
         vendedorId = corpo.vendedor_id;
       }
+      let tabelaPrecoId: string | null | undefined;
+      if (corpo.tabela_preco_external_id === null || corpo.tabela_preco_id === null) {
+        tabelaPrecoId = null;
+      } else if (typeof corpo.tabela_preco_external_id === 'string' && corpo.tabela_preco_external_id.length > 0) {
+        const tab = await r.tabelasPreco.porExternalId(corpo.tabela_preco_external_id);
+        if (!tab) throw erros.validacao({ tabela_preco_external_id: 'Tabela de preço não encontrada.' });
+        tabelaPrecoId = tab.id;
+      } else if (typeof corpo.tabela_preco_id === 'string') {
+        tabelaPrecoId = corpo.tabela_preco_id;
+      }
       const endPrincipalBruto = (corpo.endereco_principal && typeof corpo.endereco_principal === 'object'
         ? (corpo.endereco_principal as Dict)
         : corpo.endereco && typeof corpo.endereco === 'object'
@@ -1144,6 +1185,24 @@ async function atualizarExistentePorUuid(
         : typeof corpo.limite_credito_centavos === 'number'
           ? corpo.limite_credito_centavos
           : undefined;
+      const creditoDispCents =
+        corpo.credito_disponivel_cents === null
+          ? null
+          : typeof corpo.credito_disponivel_cents === 'number'
+            ? corpo.credito_disponivel_cents
+            : undefined;
+      if (creditoDispCents !== undefined && creditoDispCents !== null && (!Number.isInteger(creditoDispCents) || creditoDispCents < 0)) {
+        throw erros.validacao({ credito_disponivel_cents: 'O crédito disponível em centavos deve ser inteiro não negativo.' });
+      }
+      const creditoDevCents =
+        corpo.credito_devolucao_cents === null
+          ? null
+          : typeof corpo.credito_devolucao_cents === 'number'
+            ? corpo.credito_devolucao_cents
+            : undefined;
+      if (creditoDevCents !== undefined && creditoDevCents !== null && (!Number.isInteger(creditoDevCents) || creditoDevCents < 0)) {
+        throw erros.validacao({ credito_devolucao_cents: 'O crédito de devolução em centavos deve ser inteiro não negativo.' });
+      }
       const prazoMax = corpo.prazo_medio_max_dias !== undefined
         ? corpo.prazo_medio_max_dias
         : corpo.prazo_medio_dias;
@@ -1156,8 +1215,16 @@ async function atualizarExistentePorUuid(
         ...(typeof corpo.ind_ie_dest === 'string' ? { ind_ie_dest: corpo.ind_ie_dest } : {}),
         ...(corpo.porte !== undefined ? { porte: tipoPessoa === 'PF' ? null : corpo.porte } : {}),
         ...(corpo.email_nfe !== undefined ? { email_nfe: corpo.email_nfe } : {}),
+        ...(corpo.telefone !== undefined ? { telefone: corpo.telefone } : {}),
+        ...(corpo.email !== undefined ? { email: corpo.email } : {}),
+        ...(corpo.latitude !== undefined ? { latitude: corpo.latitude } : {}),
+        ...(corpo.longitude !== undefined ? { longitude: corpo.longitude } : {}),
+        ...(corpo.observacao !== undefined ? { observacao: corpo.observacao } : {}),
         ...(limiteCents !== undefined ? { limite_credito_centavos: limiteCents } : {}),
+        ...(creditoDispCents !== undefined ? { credito_disponivel_cents: creditoDispCents } : {}),
+        ...(creditoDevCents !== undefined ? { credito_devolucao_cents: creditoDevCents } : {}),
         ...(prazoMax !== undefined ? { prazo_medio_dias: prazoMax } : {}),
+        ...(tabelaPrecoId !== undefined ? { tabela_preco_id: tabelaPrecoId } : {}),
         ...(filialId !== undefined ? { filial_id: filialId } : {}),
         ...(vendedorId !== undefined ? { vendedor_id: vendedorId } : {}),
       };

@@ -711,4 +711,131 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     );
     expect(precosComInativos.itens.find((x) => x.external_id === 'PRC-01')).toMatchObject({ ativo: false });
   }, 90_000);
+
+  it('T-0218: paridade aditiva de clientes (160 chars, crédito/NCC, contatos, localização) e produtos (200/80 chars, desconto_maximo_pct, etiquetas)', async () => {
+    // 1. Produto com descrição 200 chars, marca 80 chars, desconto_maximo_pct e etiquetas (POST + GET + PATCH)
+    const desc200 = `${'Filtro de Óleo Sintético Linha Pesada Diesel Turbinado '.repeat(3)}Alta Performance 200c`.slice(0, 200);
+    const marca80 = `${'Fabricante Automotivo Internacional '.repeat(2)}OEM 80c`.slice(0, 80);
+    expect(desc200.length).toBeLessThanOrEqual(200);
+    expect(desc200.length).toBeGreaterThan(120);
+    expect(marca80.length).toBeGreaterThan(60);
+
+    const postProd = await chamar(A, 'POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-t0218-prod-01' },
+      corpo: {
+        external_id: 'PROD-T0218',
+        sku: 'SKU-T0218',
+        nome: desc200,
+        unidade: 'UN',
+        ncm: '2202.10.00',
+        cest: '03.007.00',
+        marca: marca80,
+        desconto_maximo_pct: 12.5,
+        etiquetas: ['linha-pesada', 'promocao'],
+        ativo: true,
+      },
+    });
+    expect(postProd.resposta.status).toBe(201);
+    expect(postProd.resposta.corpo).toMatchObject({
+      external_id: 'PROD-T0218',
+      descricao: desc200,
+      marca: marca80,
+      desconto_maximo_pct: 12.5,
+      etiquetas: ['linha-pesada', 'promocao'],
+    });
+
+    const patchProd = await chamar(A, 'PATCH', '/produtos/:id', {
+      params: { id: 'ext:PROD-T0218' },
+      corpo: { desconto_maximo_pct: 15, etiquetas: ['destaque'] },
+    });
+    expect(patchProd.resposta.status).toBe(200);
+    expect(patchProd.resposta.corpo).toMatchObject({
+      desconto_maximo_pct: 15,
+      etiquetas: ['destaque'],
+    });
+
+    // Cria tabela de preço ativa para vincular via tabela_preco_external_id
+    const postPrecoT = await chamar(A, 'POST', '/precos', {
+      cabecalhos: { 'idempotency-key': 'chave-t0218-prc-01' },
+      corpo: {
+        external_id: 'PRC-T0218',
+        tabela_external_id: 'TAB-T0218',
+        tabela_nome: 'Tabela T-0218',
+        vigencia_inicio: '2026-01-01',
+        produto_external_id: 'PROD-T0218',
+        unidade: 'UN',
+        filial_external_id: 'FIL-MATRIZ',
+        preco_cents: 8990,
+        ativo: true,
+      },
+    });
+    expect(postPrecoT.resposta.status).toBe(201);
+
+    // 2. Cliente com razão social 160 chars, contatos com cargo, localização, observação, tabela_preco e crédito disponível / NCC separados
+    const razao160 = `${'Distribuidora Amazônica de Peças Automotivas e Acessórios Comerciais '.repeat(2)}Manaus AM Ltda`.slice(0, 160);
+    expect(razao160.length).toBeGreaterThan(100);
+    expect(razao160.length).toBeLessThanOrEqual(160);
+
+    const postCli = await chamar(A, 'POST', '/clientes', {
+      cabecalhos: { 'idempotency-key': 'chave-t0218-cli-01' },
+      corpo: {
+        external_id: 'CLI-T0218',
+        razao_social: razao160,
+        nome_fantasia: 'Amazônica Peças T-0218 Matriz',
+        documento: '11222333000181',
+        filial_external_id: 'FIL-MATRIZ',
+        vendedor_external_id: 'VEND-01',
+        tabela_preco_external_id: 'TAB-T0218',
+        limite_credito_cents: 1_000_000,
+        credito_disponivel_cents: 750_000,
+        credito_devolucao_cents: 45_250,
+        telefone: '(92) 98888-1234',
+        email: 'compras@amazonica.invalid',
+        latitude: -3.119028,
+        longitude: -60.021731,
+        observacao: 'Entregar somente em horário comercial',
+        endereco: { logradouro: 'Av. Djalma Batista', numero: '1000', bairro: 'Chapada', cidade: 'Manaus', uf: 'AM', cep: '69050010' },
+        contatos: [{ nome: 'Marcos Compras', email: 'marcos@amazonica.invalid', telefone: '(92) 98888-1234', cargo: 'Gerente de Compras' }],
+        ativo: true,
+      },
+    });
+    expect(postCli.resposta.status).toBe(201);
+    expect(postCli.resposta.corpo).toMatchObject({
+      external_id: 'CLI-T0218',
+      razao_social: razao160,
+      tabela_preco_external_id: 'TAB-T0218',
+      limite_credito_cents: 1_000_000,
+      credito_disponivel_cents: 750_000,
+      credito_devolucao_cents: 45_250,
+      telefone: '(92) 98888-1234',
+      email: 'compras@amazonica.invalid',
+      latitude: -3.119028,
+      longitude: -60.021731,
+      observacao: 'Entregar somente em horário comercial',
+    });
+    expect((postCli.resposta.corpo as { contatos: Record<string, unknown>[] }).contatos).toEqual([
+      expect.objectContaining({ nome: 'Marcos Compras', papel: 'Gerente de Compras', cargo: 'Gerente de Compras' }),
+    ]);
+
+    const patchCli = await chamar(A, 'PATCH', '/clientes/:id', {
+      params: { id: 'ext:CLI-T0218' },
+      corpo: { credito_disponivel_cents: 600_000, credito_devolucao_cents: 90_000, observacao: 'Atualizado via PATCH' },
+    });
+    expect(patchCli.resposta.status).toBe(200);
+    expect(patchCli.resposta.corpo).toMatchObject({
+      credito_disponivel_cents: 600_000,
+      credito_devolucao_cents: 90_000,
+      observacao: 'Atualizado via PATCH',
+    });
+
+    // GET delta preserva todos os campos aditivos
+    const getCli = await chamar(A, 'GET', '/clientes/:id', { params: { id: 'ext:CLI-T0218' } });
+    expect(getCli.resposta.status).toBe(200);
+    expect(getCli.resposta.corpo).toMatchObject({
+      razao_social: razao160,
+      credito_disponivel_cents: 600_000,
+      credito_devolucao_cents: 90_000,
+      tabela_preco_external_id: 'TAB-T0218',
+    });
+  }, 60_000);
 });

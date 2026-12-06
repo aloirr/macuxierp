@@ -87,10 +87,10 @@ export const TipoEndereco = z.enum(['principal', 'entrega', 'cobranca']);
 export const EnderecoCliente = Endereco.extend({ tipo: TipoEndereco.default('principal') });
 export type EnderecoCliente = z.infer<typeof EnderecoCliente>;
 export const Contato = z.object({
-  nome: Texto(80),
+  nome: Texto(120),
   email: z.string().email().max(254).nullable().default(null),
-  telefone: z.string().regex(/^\d{10,13}$/).nullable().default(null),
-  papel: z.string().max(40).nullable().default(null),
+  telefone: z.string().trim().min(10).max(30).refine((v) => /^\d{10,13}$/.test(v.replace(/\D/g, '')), 'Telefone inválido').nullable().default(null),
+  papel: z.string().max(80).nullable().default(null),
 });
 export type Contato = z.infer<typeof Contato>;
 
@@ -117,10 +117,20 @@ export const ClienteDados = z.object({
   ind_ie_dest: IndIeDest,
   /** Tipo de empresa (porte) para clientes PJ (MEI, ME, EPP, DEMAIS); aditivo e opcional. */
   porte: PorteEmpresa.nullish(),
-  razao_social: Texto(60),
-  nome_fantasia: z.string().max(60).nullable().default(null),
+  razao_social: Texto(160),
+  nome_fantasia: z.string().max(160).nullable().default(null),
   email_nfe: z.string().email().max(254).nullable().default(null),
+  /** T-0218: campos opcionais aditivos de paridade com o FDV (LGPD: nunca logar). */
+  telefone: z.string().max(30).nullish(),
+  email: z.string().max(254).nullish(),
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+  observacao: z.string().max(1000).nullish(),
   limite_credito_centavos: Centavos.default(0),
+  /** T-0218: saldo de crédito disponível em centavos (distinto do limite e do NCC). */
+  credito_disponivel_cents: Centavos.nullish(),
+  /** T-0218: saldo de crédito de devolução / NCC em centavos (separado do limite de crédito). */
+  credito_devolucao_cents: Centavos.nullish(),
   condicao_pagamento_id: Uuid.nullable().default(null),
   tabela_preco_id: Uuid.nullable().default(null),
   filial_id: Uuid,
@@ -182,7 +192,7 @@ export const CatalogoNoArvore: z.ZodType<CatalogoNoArvore, z.ZodTypeDef, unknown
 export const UnidadeVenda = z.string().trim().min(1).max(10).transform((s) => s.toUpperCase());
 export const ProdutoDados = z.object({
   codigo: Texto(60),
-  descricao: Texto(120),
+  descricao: Texto(200),
   ncm: z.string().regex(/^\d{8}$/),
   /** RN-CAD-04 */
   cest: CodigoCest.nullable().default(null),
@@ -194,7 +204,7 @@ export const ProdutoDados = z.object({
   caixa_master_unidade: z.string().trim().min(1).max(10).nullable().optional(),
   caixa_master_quantidade: z.number().finite().positive().nullable().optional(),
   caixa_master_ean: Ean.nullable().optional(),
-  marca: z.string().max(60).nullable().default(null),
+  marca: z.string().max(80).nullable().default(null),
   origem: z.enum(['0', '1', '2', '3', '4', '5', '6', '7', '8']).default('0'),
   grupo_tributacao: Texto(30),
   /** Nunca vai ao FDV; a API só o mostra a quem edita produto. */
@@ -205,6 +215,10 @@ export const ProdutoDados = z.object({
   catalogo_no_id: Uuid.nullish(),
   /** T-0146, RN-CAD-19: código da marca (`LIMITE_MARCA_CODIGO`; a API recusa acima). */
   marca_codigo: z.string().trim().min(1).max(200).nullish(),
+  /** T-0218: percentual máximo de desconto comercial do produto (0 a 100), aditivo e opcional. */
+  desconto_maximo_pct: z.number().min(0).max(100).nullish(),
+  /** T-0218: etiquetas comerciais/catálogo do produto (até 10 itens), aditivo e opcional. */
+  etiquetas: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.aplicacao` caracteres (a API recusa acima; o Zod só protege). */
   aplicacao: z.string().trim().min(1).max(20_000).nullish(),
   /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.referencias` referências cruzadas, na ordem; ausente não altera, `[]` limpa. */

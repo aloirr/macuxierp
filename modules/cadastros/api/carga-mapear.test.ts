@@ -103,8 +103,9 @@ describe('mapeamento da fixture (os 8 arquivos)', () => {
     expect(mapear('vendedor', { external_id: 'x'.repeat(201) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'external_id' }] });
     expect(mapear('vendedor', { external_id: 'x'.repeat(200) })).toMatchObject({ ok: true });
   });
-  it('D3: texto acima do limite da NF-e (60) é recusado, nunca cortado', () => {
-    expect(mapear('cliente', { razao_social: 'A'.repeat(61) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'razao_social' }] });
+  it('D3/T-0218: texto acima do limite (160 razão social cliente, 60 logradouro NF-e) é recusado, nunca cortado', () => {
+    expect(mapear('cliente', { razao_social: 'A'.repeat(161) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'razao_social' }] });
+    expect(mapear('cliente', { razao_social: 'A'.repeat(160) })).toMatchObject({ ok: true });
     expect(mapear('filial', { logradouro: 'A'.repeat(61) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'logradouro' }] });
   });
   it('external_id vazio é recusado como obrigatório', () => {
@@ -265,7 +266,7 @@ describe('relatório sem dado digitado (RN-CORE-07, D9)', () => {
       ['cliente', { inscricao_estadual: SENT }],
       ['cliente', { 'endereco.municipio_ibge': `13${SENT}` }],
       ['cliente', { email: `${SENT}` }],
-      ['cliente', { razao_social: SENT.repeat(10) }],
+      ['cliente', { razao_social: SENT.repeat(12) }],
       ['filial', { cnpj: SENT, ie: SENT }],
       ['produto', { ean: SENT, desconto_maximo_pct: SENT }],
       ['estoque', { saldo: SENT }],

@@ -121,6 +121,8 @@ export const adaptarProduto = (bruto: ProdutoEntrada, indice: number, ctx: Conte
   if (cmBruto.caixa_master_unidade !== undefined) dados.caixa_master_unidade = cmBruto.caixa_master_unidade;
   if (cmBruto.caixa_master_quantidade !== undefined) dados.caixa_master_quantidade = cmBruto.caixa_master_quantidade;
   if (cmBruto.caixa_master_ean !== undefined) dados.caixa_master_ean = cmBruto.caixa_master_ean;
+  if (p.desconto_maximo_pct !== undefined) dados.desconto_maximo_pct = p.desconto_maximo_pct;
+  if (p.etiquetas !== undefined) dados.etiquetas = p.etiquetas === null ? [] : [...p.etiquetas];
   return { ok: true, linha: { ...r.linha, avisos: [...r.linha.avisos, ...avisos.map((a) => `[${a.codigo}] ${a.mensagem}`.slice(0, 200))] } };
 };
 
@@ -149,16 +151,27 @@ export const adaptarEstoque = (p: EstoqueHub, indice: number, ctx: ContextoMapea
     external_id: p.external_id, produto_external_id: p.produto_external_id, saldo: decimal(p.saldo), filial_external_id: p.filial_external_id,
   }, indice, ctx);
 
-/** RN-CAD-01, RN-CAD-02 e RN-CAD-03 (documento, IE e município); RN-CAD-16: `prazo_medio_max_dias` é o prazo médio do cliente. */
+/** RN-CAD-01, RN-CAD-02 e RN-CAD-03 (documento, IE e município); RN-CAD-16: `prazo_medio_max_dias` é o prazo médio do cliente; T-0218: campos de paridade e crédito/NCC. */
 export const adaptarCliente = (p: ClienteHub, indice: number, ctx: ContextoMapeamento): Adaptacao<'cliente'> => {
   const e = p.endereco;
-  return mapear('cliente', {
+  const r = mapear('cliente', {
     external_id: p.external_id, razao_social: p.razao_social, nome_fantasia: p.nome_fantasia, ativo: sim(p.ativo), documento: p.documento,
     inscricao_estadual: p.inscricao_estadual, vendedor_external_id: p.vendedor_external_id, filial_external_id: p.filial_external_id,
+    tabela_preco_external_id: p.tabela_preco_external_id ?? undefined,
     limite_credito_cents: texto(p.limite_credito_cents), prazo_medio_dias: p.prazo_medio_max_dias === undefined ? undefined : texto(p.prazo_medio_max_dias),
     'endereco.logradouro': e?.logradouro, 'endereco.numero': e?.numero, 'endereco.complemento': e?.complemento, 'endereco.bairro': e?.bairro,
     'endereco.cidade': e?.cidade, 'endereco.uf': e?.uf, 'endereco.cep': e?.cep, tipo_endereco: e === undefined ? undefined : 'principal',
   }, indice, ctx);
+  if (!r.ok) return r;
+  const dados: Record<string, unknown> = r.linha.dados;
+  if (p.telefone !== undefined) dados.telefone = p.telefone;
+  if (p.email !== undefined) dados.email = p.email;
+  if (p.latitude !== undefined) dados.latitude = p.latitude;
+  if (p.longitude !== undefined) dados.longitude = p.longitude;
+  if (p.observacao !== undefined) dados.observacao = p.observacao;
+  if (p.credito_disponivel_cents !== undefined) dados.credito_disponivel_cents = p.credito_disponivel_cents;
+  if (p.credito_devolucao_cents !== undefined) dados.credito_devolucao_cents = p.credito_devolucao_cents;
+  return r;
 };
 
 /**

@@ -74,7 +74,7 @@ export const LAYOUT: Readonly<Record<EntidadeCarga, LayoutArquivo>> = {
 
 /** Tamanhos do contrato do ERP (limite da NF-e): excedeu, `CARGA_TAMANHO`. `external_id` e `*_external_id`: `EXTERNAL_ID_MAX` (ADR 0019). */
 export const LIMITES = {
-  id_externo: EXTERNAL_ID_MAX, texto60: 60, codigo20: 20, codigo_forma: LIMITE_CODIGO_FORMA_PAGAMENTO, nome80: 80, descricao120: 120, unidade6: 6, grupo30: 30,
+  id_externo: EXTERNAL_ID_MAX, texto60: 60, razao160: 160, codigo20: 20, codigo_forma: LIMITE_CODIGO_FORMA_PAGAMENTO, nome80: 80, marca80: 80, descricao120: 120, descricao200: 200, unidade6: 6, grupo30: 30,
 } as const;
 
 /** UF: 2 letras maiúsculas (a coluna é normalizada antes). */
