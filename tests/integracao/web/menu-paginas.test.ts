@@ -34,8 +34,8 @@ const paginas: readonly { menu: string; rota: string }[] = [...PAGINAS, ...PAGIN
 
 /** Decisão do PO (v0.3.28, revista na T-0123 e na T-0127): nenhum item sai do menu (as Regras fiscais ganharam tela, #1018). */
 const ITENS_OCULTOS: readonly string[] = [];
-/** Decisão do PO (v0.3.28, revista na T-0123, T-0125 e T-0127): rotas sem tela (certificado e exportação da Empresa). */
-const ROTAS_OCULTAS = ['/core/empresa/certificado', '/core/empresa/exportacao'];
+/** Decisão do PO (v0.3.28, revista na T-0123, T-0125, T-0127 e T-0082 #1555): rotas sem tela (exportação da Empresa). */
+const ROTAS_OCULTAS = ['/core/empresa/exportacao'];
 /** T-0123: itens do cadastros que ganharam tela (lote A: Estoque e Tabelas oficiais; lote B: Condições) e a rota de cada um. */
 const ITENS_T0123 = {
   Estoque: '/cadastros/estoque',
