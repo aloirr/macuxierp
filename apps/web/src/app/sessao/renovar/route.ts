@@ -11,6 +11,70 @@ import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH, destinoSeguro, opcoesAces
 import { avisoDoMotivo } from '@/lib/sessao-expirada';
 import { consultarSessao } from '@/lib/sessao-situacao';
 
+/** Rotas internas de autenticação/sessão que nunca devem ser usadas como destino de retorno (evita loops). */
+function ehRotaInternaSessao(caminho: string): boolean {
+  const pathname = caminho.split('?')[0]?.split('#')[0] ?? '';
+  const normalizado = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return (
+    normalizado === '/login' ||
+    normalizado.startsWith('/login/') ||
+    normalizado === '/sessao' ||
+    normalizado.startsWith('/sessao/') ||
+    normalizado === '/plataforma/sessao' ||
+    normalizado.startsWith('/plataforma/sessao/') ||
+    normalizado === '/plataforma/segundo-fator' ||
+    normalizado.startsWith('/plataforma/segundo-fator/') ||
+    normalizado === '/senha' ||
+    normalizado.startsWith('/senha/') ||
+    normalizado === '/plataforma/senha' ||
+    normalizado.startsWith('/plataforma/senha/')
+  );
+}
+
+function normalizarCabecalhoHost(valor: string | null | undefined): string | null {
+  const primeiro = valor?.split(',')[0]?.trim().toLowerCase();
+  return primeiro && primeiro.length > 0 ? primeiro : null;
+}
+
+function hostDaRequisicao(req: NextRequest): string | null {
+  const bruto =
+    normalizarCabecalhoHost(req.headers?.get?.('x-forwarded-host')) ??
+    normalizarCabecalhoHost(req.headers?.get?.('host')) ??
+    normalizarCabecalhoHost(req.nextUrl?.host);
+  if (!bruto) return null;
+  const proto = normalizarCabecalhoHost(req.headers?.get?.('x-forwarded-proto')) ?? (req.nextUrl?.protocol?.replace(/:$/, '') || 'https');
+  try {
+    return new URL(`${proto === 'http' ? 'http' : 'https'}://${bruto}`).host.toLowerCase();
+  } catch {
+    return bruto;
+  }
+}
+
+/**
+ * Extrai `pathname + search` do cabeçalho `Referer` apenas quando o host coincide com o da requisição
+ * (ou quando é caminho relativo interno) e fora de rotas internas de autenticação/sessão — prevenindo open-redirect e loops.
+ */
+function destinoDoReferer(req: NextRequest): string {
+  const referer = req.headers?.get?.('referer')?.trim();
+  if (!referer) return '/';
+
+  if (referer.startsWith('/') && !referer.startsWith('//')) {
+    const relativo = destinoSeguro(referer);
+    return ehRotaInternaSessao(relativo) ? '/' : relativo;
+  }
+
+  try {
+    const url = new URL(referer);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return '/';
+    const hostEsperado = hostDaRequisicao(req);
+    if (!hostEsperado || url.host.toLowerCase() !== hostEsperado) return '/';
+    const candidato = destinoSeguro(`${url.pathname}${url.search}`);
+    return ehRotaInternaSessao(candidato) ? '/' : candidato;
+  } catch {
+    return '/';
+  }
+}
+
 /**
  * Acesso vencido:
  * - Com `mx_refresh` (BKO): troca o refresh por novo acesso + refresh e volta ao destino;
@@ -19,7 +83,8 @@ import { consultarSessao } from '@/lib/sessao-situacao';
  * - Sem sessão válida: limpa cookies e vai ao login.
  */
 export async function GET(req: NextRequest) {
-  const destino = destinoSeguro(req.nextUrl?.searchParams?.get('destino'));
+  const destinoParam = req.nextUrl?.searchParams?.get('destino')?.trim();
+  const destino = destinoParam ? destinoSeguro(destinoParam) : destinoDoReferer(req);
   const refresh = req.cookies.get(COOKIE_REFRESH)?.value;
   const todosConfig = typeof req.cookies.getAll === 'function' ? req.cookies.getAll(COOKIE_CONFIG_WEB).map((c) => c.value).filter(Boolean) : [];
   const config = todosConfig.at(-1) ?? req.cookies.get(COOKIE_CONFIG_WEB)?.value;
@@ -68,9 +133,9 @@ export async function GET(req: NextRequest) {
       if (e instanceof ErroPlataforma) {
         if (e.codigo === CODIGO_TROCAR_SENHA) return redirecionar(ROTA_SENHA_CONFIG);
         if (e.status === 401 && e.codigo === 'SEGUNDO_FATOR_PENDENTE') return redirecionar(ROTA_SEGUNDO_FATOR);
-        // Sem empresa ativa cadastrada (404) ou empresa encerrada (403): mantém mx_config vivo e volta à raiz (Início + Plataforma).
+        // Sem empresa ativa cadastrada (404) ou empresa encerrada (403): mantém mx_config vivo e preserva rotas /plataforma/*.
         if (e.status === 404 || e.status === 403) {
-          const r = redirecionar('/');
+          const r = redirecionar(destino.startsWith('/plataforma/') ? destino : '/');
           r.cookies.delete(COOKIE_ACESSO);
           r.cookies.delete(COOKIE_FILIAL);
           return r;

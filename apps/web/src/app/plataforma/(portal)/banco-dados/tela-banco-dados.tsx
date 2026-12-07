@@ -37,6 +37,8 @@ import {
   bancoTemDadosInspecionado,
   calcularPercentualCopia,
   calcularSegundosDecorridos,
+  descreverModalCopia,
+  ehOrigemBancoLimpo,
   erroExigeSobrescrita,
   formatarBackupCurto,
   formatarBytes,
@@ -46,12 +48,15 @@ import {
   formatarFalhaCopia,
   formatarInteiro,
   opcoesBancosUnicos,
+  ORIGEM_BANCO_LIMPO,
+  resolverBancoPadraoModal,
   rotuloPrivilegioPapel,
   rotuloSituacaoBanco,
   tomSituacaoExcecaoBanco,
   type FormularioDestinoBanco,
 } from './formatar';
 import {
+  executarAcaoModalCopia,
   executarSubmissaoVirada,
   iniciarPollingOperacaoVm,
   iniciarPollingVirada,
@@ -59,7 +64,7 @@ import {
   type ViradaEmAndamento,
 } from './virada';
 
-export type AcaoModalBanco = 'preparar' | 'copiar' | 'ativar' | 'reverter' | null;
+export type AcaoModalBanco = 'copiar' | 'ativar' | 'reverter' | null;
 
 function novaChaveIdempotencia(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -70,10 +75,12 @@ export interface PropsTelaBancoDados {
   statusInicial: StatusBancoResposta;
   /** Props opcionais de estado inicial para testes determinísticos SSR. */
   abaInicial?: 'monitoramento' | 'trocar';
+  bancoInicial?: string;
   inspecaoInicial?: InspecionarBancoResposta | null;
   progressoInicial?: ProgressoOperacaoBanco | null;
   agoraInicialMs?: number;
   modalInicial?: AcaoModalBanco;
+  origemInicialModal?: string;
   destinoTemDadosInicial?: boolean;
   viradaInicial?: ViradaEmAndamento | null;
 }
@@ -83,16 +90,18 @@ export interface PropsTelaBancoDados {
  * - Aba Monitoramento: 4 KPIs largura total (`MENOS É MAIS`), Tabelas Modelo 1 e rodapé único com `Atualizar`.
  * - Aba Configurar e trocar servidor: formulário enxuto em 12 colunas (2 linhas alinhadas em 34 px),
  *   Tabela 1 clicável `Bancos em <host>:<porta>`, Tabela 2 `Tabelas em <banco>`,
- *   progresso vivo da cópia em 4 etapas (spinner, barra 4 px, cronômetro), modais sem redundância e rodapé único com 6 botões curtos.
+ *   progresso vivo da cópia em 4 etapas (spinner, barra 4 px, cronômetro), modal unificado de cópia / banco limpo e rodapé único.
  * - ZERO badge verde (selo só na exceção), ZERO cor literal, ZERO texto repetido.
  */
 export function TelaBancoDados({
   statusInicial,
   abaInicial = 'monitoramento',
+  bancoInicial,
   inspecaoInicial = null,
   progressoInicial = null,
   agoraInicialMs,
   modalInicial = null,
+  origemInicialModal,
   destinoTemDadosInicial = false,
   viradaInicial = null,
 }: PropsTelaBancoDados) {
@@ -104,10 +113,15 @@ export function TelaBancoDados({
   const [viradaEmAndamento, setViradaEmAndamento] = useState<ViradaEmAndamento | null>(viradaInicial);
   const [viradaExpirou, setViradaExpirou] = useState(false);
 
+  const bancoFormInicial =
+    bancoInicial !== undefined
+      ? bancoInicial
+      : resolverBancoPadraoModal('', inspecaoInicial, statusInicial.servidor.banco);
+
   const [form, setForm] = useState<FormularioDestinoBanco>(() => ({
     host: inspecaoInicial?.host ?? '',
     porta: inspecaoInicial ? String(inspecaoInicial.porta) : '5432',
-    banco: inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
+    banco: bancoFormInicial,
     volume_gib: String(statusInicial.uso.volume_gib || 40),
     admin_usuario: '',
     admin_senha: '',
@@ -125,7 +139,7 @@ export function TelaBancoDados({
   const [progressoCopia, setProgressoCopia] = useState<ProgressoOperacaoBanco | null>(progressoInicial);
   const [agoraCopiaMs, setAgoraCopiaMs] = useState<number>(() => agoraInicialMs ?? Date.now());
 
-  // Modais (Preparar, Copiar, Ativar, Reverter)
+  // Modais (Copiar / Banco limpo, Ativar, Reverter)
   const [modalAcao, setModalAcao] = useState<AcaoModalBanco>(modalInicial);
   const [senhaAdminVisivel, setSenhaAdminVisivel] = useState(false);
   const [senhaMaster, setSenhaMaster] = useState('');
@@ -133,12 +147,11 @@ export function TelaBancoDados({
   const [codigoTotp, setCodigoTotp] = useState('');
   const [confirmarSobrescrita, setConfirmarSobrescrita] = useState(false);
   const [forcarAvisoSobrescrita, setForcarAvisoSobrescrita] = useState(destinoTemDadosInicial);
-  const [bancoPrepararModal, setBancoPrepararModal] = useState<string>(
-    inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
+  const [bancoOrigemModal, setBancoOrigemModal] = useState<string>(
+    origemInicialModal ?? (statusInicial.servidor.banco || 'macuxierp'),
   );
-  const [bancoOrigemModal, setBancoOrigemModal] = useState<string>(statusInicial.servidor.banco || 'macuxierp');
   const [bancoDestinoModal, setBancoDestinoModal] = useState<string>(
-    inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
+    resolverBancoPadraoModal(bancoFormInicial, inspecaoInicial, statusInicial.servidor.banco),
   );
   const [erroModal, setErroModal] = useState<string | null>(null);
   const chaveIdemRef = useRef<string>(novaChaveIdempotencia());
@@ -158,7 +171,7 @@ export function TelaBancoDados({
     viradaEmAndamento,
     operacaoVmEmAndamento && !viradaExpirou,
   );
-  // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais e sem virada ativa
+  // Trava: Ativar só habilita após Testar conexão ou Copiar/Criar banco limpo bem-sucedido para os parâmetros atuais e sem virada ativa
   const podeAtivar =
     testeValidoAtual &&
     !copiaEmAndamento &&
@@ -194,20 +207,6 @@ export function TelaBancoDados({
     Boolean(
       testeValidoAtual &&
         bancoDestinoModal === form.banco.trim() &&
-        operacaoValidada.diagnostico.destino_tem_dados,
-    );
-
-  const bancoPrepararInspecionado = useMemo(
-    () => inspecao?.bancos_destino.find((b) => b.nome === bancoPrepararModal),
-    [inspecao, bancoPrepararModal],
-  );
-
-  const bancoPrepararTemDados =
-    forcarAvisoSobrescrita ||
-    bancoTemDadosInspecionado(bancoPrepararInspecionado) ||
-    Boolean(
-      testeValidoAtual &&
-        bancoPrepararModal === form.banco.trim() &&
         operacaoValidada.diagnostico.destino_tem_dados,
     );
 
@@ -408,13 +407,12 @@ export function TelaBancoDados({
   };
 
   const abrirModal = (acao: Exclude<AcaoModalBanco, null>) => {
-    const bancoPadrao = inspecao?.banco_selecionado || form.banco.trim() || status.servidor.banco;
+    const bancoPadrao = resolverBancoPadraoModal(form.banco, inspecao, status.servidor.banco);
     setModalAcao(acao);
     setSenhaMaster('');
     setSenhaMasterVisivel(false);
     setCodigoTotp('');
     setConfirmarSobrescrita(false);
-    setBancoPrepararModal(bancoPadrao);
     setBancoOrigemModal(status.servidor.banco);
     setBancoDestinoModal(bancoPadrao);
     setErroModal(null);
@@ -458,14 +456,21 @@ export function TelaBancoDados({
     if (!modalAcao) return;
     setErroModal(null);
 
-    if (modalAcao === 'preparar') {
-      const bancoAlvo = bancoPrepararModal.trim();
+    const modoBancoLimpo = modalAcao === 'copiar' && ehOrigemBancoLimpo(bancoOrigemModal);
+    const totpLimpo = codigoTotp.replace(/\s+/g, '');
+
+    if (modalAcao === 'copiar') {
+      const bancoAlvo = bancoDestinoModal.trim();
       if (!bancoAlvo) {
-        setErroModal('Selecione o banco a preparar.');
+        setErroModal('Selecione o banco de destino.');
         return;
       }
-      if (bancoPrepararTemDados && !confirmarSobrescrita) {
+      if (destinoCopiaTemDados && !confirmarSobrescrita) {
         setErroModal('Marque a confirmação de sobrescrita para continuar.');
+        return;
+      }
+      if (!modoBancoLimpo && (!senhaMaster || !/^\d{6}$/.test(totpLimpo))) {
+        setErroModal('Informe a senha de login do Master e o código 2FA (6 dígitos).');
         return;
       }
       iniciar(async () => {
@@ -474,71 +479,42 @@ export function TelaBancoDados({
           setErroModal(op.erro);
           return;
         }
-        const r = await prepararBancoAcao(
-          {
-            operacao_id: op.operacaoId,
-            destino: op.destino,
-            modo_preparo: 'superadmin',
-            ...(bancoPrepararTemDados ? { confirmar_sobrescrita: confirmarSobrescrita } : {}),
-          },
-          chaveIdemRef.current,
-        );
-        if (!r.ok) {
-          if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
-          setErroModal(r.erro);
-          return;
-        }
-        // Bug fix sobrescrita: após Preparar, o banco destino passa a conter tabelas/migrações
-        setOperacaoValidada({
+        const exec = await executarAcaoModalCopia({
+          origem: bancoOrigemModal,
           operacaoId: op.operacaoId,
-          assinatura: op.assinatura,
-          diagnostico: {
-            ...op.diagnostico,
-            banco_existe: true,
-            destino_tem_dados: true,
-          },
+          destino: op.destino,
+          destinoTemDados: destinoCopiaTemDados,
+          confirmarSobrescrita,
+          senhaMaster,
+          codigoTotp: totpLimpo,
+          chaveIdempotencia: chaveIdemRef.current,
+          preparar: prepararBancoAcao,
+          copiar: copiarBancoAcao,
         });
-        setModalAcao(null);
-        const insp = await inspecionarBancoAcao({ destino: op.destino, banco_alvo: bancoAlvo });
-        if (insp.ok) setInspecao(insp.valor);
-        mostrar(resultadoSucesso(`Banco ${bancoAlvo} preparado com migrações, papéis e Superadmin.`));
-      });
-      return;
-    }
-
-    const totpLimpo = codigoTotp.replace(/\s+/g, '');
-    if (!senhaMaster || !/^\d{6}$/.test(totpLimpo)) {
-      setErroModal('Informe a senha de login do Master e o código 2FA (6 dígitos).');
-      return;
-    }
-    if (modalAcao === 'copiar' && destinoCopiaTemDados && !confirmarSobrescrita) {
-      setErroModal('Marque a confirmação de sobrescrita para continuar.');
-      return;
-    }
-
-    iniciar(async () => {
-      if (modalAcao === 'copiar') {
-        const bancoAlvo = bancoDestinoModal.trim();
-        if (!bancoAlvo) {
-          setErroModal('Selecione o banco de destino.');
+        if (exec.modo === 'limpo') {
+          const r = exec.resultado;
+          if (!r.ok) {
+            if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
+            setErroModal(r.erro);
+            return;
+          }
+          setOperacaoValidada({
+            operacaoId: op.operacaoId,
+            assinatura: op.assinatura,
+            diagnostico: {
+              ...op.diagnostico,
+              banco_existe: true,
+              destino_tem_dados: true,
+            },
+          });
+          setProgressoCopia(null);
+          setModalAcao(null);
+          const insp = await inspecionarBancoAcao({ destino: op.destino, banco_alvo: bancoAlvo });
+          if (insp.ok) setInspecao(insp.valor);
+          mostrar(resultadoSucesso(`Banco ${bancoAlvo} criado (estrutura e Superadmin). Pronto para ativar.`));
           return;
         }
-        const op = await resolverOperacaoParaBanco(bancoAlvo);
-        if (!op.ok) {
-          setErroModal(op.erro);
-          return;
-        }
-        const r = await copiarBancoAcao(
-          {
-            operacao_id: op.operacaoId,
-            destino: op.destino,
-            ...(bancoOrigemModal.trim() ? { banco_origem: bancoOrigemModal.trim() } : {}),
-            confirmar_sobrescrita: confirmarSobrescrita,
-            senha_master: senhaMaster,
-            codigo_totp: totpLimpo,
-          },
-          chaveIdemRef.current,
-        );
+        const r = exec.resultado;
         if (!r.ok) {
           if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
           if (('exigeSobrescrita' in r && r.exigeSobrescrita) || erroExigeSobrescrita(r.erro)) {
@@ -552,8 +528,16 @@ export function TelaBancoDados({
         setSenhaMaster('');
         setCodigoTotp('');
         mostrar(resultadoSucesso('Cópia iniciada. Acompanhe o progresso das 4 etapas abaixo.'));
-        return;
-      }
+      });
+      return;
+    }
+
+    if (!senhaMaster || !/^\d{6}$/.test(totpLimpo)) {
+      setErroModal('Informe a senha de login do Master e o código 2FA (6 dígitos).');
+      return;
+    }
+
+    iniciar(async () => {
 
       if (modalAcao === 'ativar' && testeValidoAtual) {
         const destino = montarPayloadDestino();
@@ -851,7 +835,7 @@ export function TelaBancoDados({
       </section>
 
       <div className="rodape-pagina bd-rodape">
-        <BotaoAtualizar className="mx-botao-primario" desabilitado={pendente} aoAtualizar={atualizarLeitura} />
+        <BotaoAtualizar className="mx-botao-secundario" desabilitado={pendente} aoAtualizar={atualizarLeitura} />
       </div>
     </>
   );
@@ -1129,15 +1113,6 @@ export function TelaBancoDados({
           type="button"
           className="mx-botao-secundario"
           disabled={pendente || copiaEmAndamento || bloqueioVirada || !testeValidoAtual}
-          onClick={() => abrirModal('preparar')}
-        >
-          Preparar banco
-        </button>
-
-        <button
-          type="button"
-          className="mx-botao-secundario"
-          disabled={pendente || copiaEmAndamento || bloqueioVirada || !testeValidoAtual}
           onClick={() => abrirModal('copiar')}
         >
           Copiar banco
@@ -1145,7 +1120,7 @@ export function TelaBancoDados({
 
         <button
           type="button"
-          className="mx-botao-primario"
+          className="mx-botao"
           disabled={pendente || !podeAtivar}
           onClick={() => abrirModal('ativar')}
         >
@@ -1172,28 +1147,28 @@ export function TelaBancoDados({
     </>
   );
 
+  const descCopia = descreverModalCopia(bancoOrigemModal);
+
   const tituloModal =
-    modalAcao === 'preparar'
-      ? 'Confirmar preparo'
-      : modalAcao === 'copiar'
-        ? 'Confirmar cópia'
-        : modalAcao === 'ativar'
-          ? 'Ativar banco'
-          : 'Reverter banco';
+    modalAcao === 'copiar'
+      ? descCopia.titulo
+      : modalAcao === 'ativar'
+        ? 'Ativar banco'
+        : 'Reverter banco';
 
   const rotuloConfirmarModal =
-    modalAcao === 'preparar'
-      ? 'Confirmar preparo'
-      : modalAcao === 'copiar'
-        ? 'Confirmar cópia'
-        : modalAcao === 'ativar'
-          ? 'Confirmar ativação'
-          : 'Confirmar reversão';
+    modalAcao === 'copiar'
+      ? descCopia.rotuloConfirmar
+      : modalAcao === 'ativar'
+        ? 'Confirmar ativação'
+        : 'Confirmar reversão';
 
-  const exigirConfirmacaoForte = modalAcao === 'copiar' || modalAcao === 'ativar' || modalAcao === 'reverter';
+  const exigirConfirmacaoForte =
+    (modalAcao === 'copiar' && descCopia.exigeConfirmacaoForte) ||
+    modalAcao === 'ativar' ||
+    modalAcao === 'reverter';
   const desabilitarConfirmar =
     pendente ||
-    (modalAcao === 'preparar' && (!bancoPrepararModal.trim() || (bancoPrepararTemDados && !confirmarSobrescrita))) ||
     (exigirConfirmacaoForte && (!senhaMaster || !/^\d{6}$/.test(codigoTotp.replace(/\s+/g, '')))) ||
     (modalAcao === 'copiar' && (!bancoDestinoModal.trim() || (destinoCopiaTemDados && !confirmarSobrescrita)));
 
@@ -1234,7 +1209,7 @@ export function TelaBancoDados({
             <div className="bd-modal-rodape">
               <button
                 type="button"
-                className="mx-botao-primario"
+                className="mx-botao"
                 disabled={desabilitarConfirmar}
                 onClick={confirmarModal}
               >
@@ -1247,47 +1222,6 @@ export function TelaBancoDados({
           }
         >
           <div className="bd-modal-corpo">
-            {modalAcao === 'preparar' && (
-              <>
-                <div className="campo">
-                  <label htmlFor="bd-modal-banco-preparar">
-                    {form.host.trim() ? `Banco a preparar · ${form.host.trim()}` : 'Banco a preparar'}
-                  </label>
-                  <select
-                    id="bd-modal-banco-preparar"
-                    value={bancoPrepararModal}
-                    onChange={(e) => {
-                      setBancoPrepararModal(e.target.value);
-                      setConfirmarSobrescrita(false);
-                      setForcarAvisoSobrescrita(false);
-                    }}
-                  >
-                    {opcoesDestino.map((nome) => (
-                      <option key={nome} value={nome}>
-                        {nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {bancoPrepararTemDados && (
-                  <>
-                    <div className="bd-aviso-prevalencia" role="alert">
-                      O banco selecionado já possui dados e será sobrescrito.
-                    </div>
-                    <label className="bd-checkbox-sobrescrita">
-                      <input
-                        type="checkbox"
-                        checked={confirmarSobrescrita}
-                        onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
-                      />
-                      <span>Confirmo sobrescrever o banco.</span>
-                    </label>
-                  </>
-                )}
-              </>
-            )}
-
             {modalAcao === 'copiar' && (
               <>
                 <div className="bd-modal-seletores">
@@ -1298,13 +1232,17 @@ export function TelaBancoDados({
                     <select
                       id="bd-modal-banco-origem"
                       value={bancoOrigemModal}
-                      onChange={(e) => setBancoOrigemModal(e.target.value)}
+                      onChange={(e) => {
+                        setBancoOrigemModal(e.target.value);
+                        setErroModal(null);
+                      }}
                     >
                       {opcoesOrigem.map((nome) => (
                         <option key={nome} value={nome}>
-                          {nome === status.servidor.banco ? `${nome} (atual)` : nome}
+                          {nome === status.servidor.banco ? `${nome} (atual · cópia completa)` : nome}
                         </option>
                       ))}
+                      <option value={ORIGEM_BANCO_LIMPO}>Banco limpo (só estrutura e Superadmin)</option>
                     </select>
                   </div>
 

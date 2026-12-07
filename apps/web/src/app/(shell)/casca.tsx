@@ -1,5 +1,6 @@
 import { CODIGO_TROCAR_SENHA, codigoDaEmpresa, ROTULOS_PERFIL, type EuResposta, type ResumoEmpresaPlataforma } from '@macuxierp/platform-sdk';
 import { SeloPlataforma } from '@macuxierp/ui';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type CSSProperties, type ReactNode } from 'react';
 import { euPlataforma } from '@/lib/config/api';
@@ -9,7 +10,8 @@ import { ROTA_ENCERRAR, ROTA_SEGUNDO_FATOR, ROTA_SENHA as ROTA_SENHA_CONFIG, tok
 import { ALTURA_TOPO } from '@/lib/marca-topo';
 import { montarMenuCasca, SLUG_EMPRESA_EQUIPE } from '@/lib/menu-casca';
 import { nomeDoTopo } from '@/lib/nome-topo';
-import { contexto, temRefreshBko } from '@/lib/sessao';
+import * as sessao from '@/lib/sessao';
+import type { Contexto } from '@/lib/sessao';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { MenuUsuario } from '@/components/menu-usuario';
 import { RelogioTopo } from '@/components/relogio-topo';
@@ -46,6 +48,35 @@ function caixaDaPlataforma(plataforma: DadosPlataforma, fallbackNome: string, fa
   return <SeletorEmpresaLateral atual={{ nome: fallbackNome, codigo: fallbackCodigo }} />;
 }
 
+/** Lê contexto BKO de forma não-destrutiva (sem redirect) para não expulsar o Superadmin de `/plataforma/*` após 15 min. */
+async function tentarContextoOpcional(): Promise<Contexto | null> {
+  if (typeof sessao.contextoOpcional === 'function') {
+    return sessao.contextoOpcional();
+  }
+  try {
+    return await sessao.contexto();
+  } catch {
+    return null;
+  }
+}
+
+/** Monta `/sessao/renovar` preservando a rota atual quando disponível nos headers da requisição (complementa o fallback via `Referer`). */
+async function rotaRenovarAtual(): Promise<string> {
+  try {
+    const h = await headers();
+    const bruto = h.get('next-url')?.trim();
+    if (bruto && bruto.startsWith('/') && !bruto.startsWith('//') && bruto !== '/') {
+      const destino = typeof sessao.destinoSeguro === 'function' ? sessao.destinoSeguro(bruto) : bruto;
+      if (destino !== '/' && !destino.startsWith('/sessao') && !destino.startsWith('/login')) {
+        return `/sessao/renovar?destino=${encodeURIComponent(destino)}`;
+      }
+    }
+  } catch {
+    // Fora de contexto HTTP ou mock parcial: `/sessao/renovar` resolve via cabeçalho `Referer`.
+  }
+  return '/sessao/renovar';
+}
+
 /** Quando a Casca renderiza fora de `/plataforma/*` (ex.: `/` ou `/cadastros/*`), detecta `mx_config` para manter menu modular e seletor unificados. */
 async function carregarPlataformaDaSessao(temRefresh: boolean): Promise<DadosPlataforma | undefined> {
   const token = await tokenConfig();
@@ -80,7 +111,8 @@ async function carregarPlataformaDaSessao(temRefresh: boolean): Promise<DadosPla
  * e o seletor de empresas para o Superadmin.
  */
 export async function Casca({ children, plataforma }: { children: ReactNode; plataforma?: DadosPlataforma }) {
-  const temRefresh = await temRefreshBko();
+  const temRefresh = await sessao.temRefreshBko();
+  const ehRotaPlataforma = Boolean(plataforma);
   const dadosPlataforma = plataforma ?? (await carregarPlataformaDaSessao(temRefresh));
   const ehSuperadminEfemero = Boolean(dadosPlataforma && !temRefresh);
 
@@ -90,13 +122,23 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
   if (ehSuperadminEfemero) {
     const empresaAtiva = dadosPlataforma?.empresaAtiva ?? null;
     if (empresaAtiva && empresaAtiva.situacao !== 'encerrado') {
-      const ctx = await contexto();
-      if (ctx.eu.empresa.id !== empresaAtiva.id) redirect('/sessao/renovar');
-      eu = ctx.eu;
-      filial = ctx.filial ?? ctx.eu.filiais[0] ?? null;
+      if (ehRotaPlataforma) {
+        // Nas rotas `/plataforma/*`, `mx_config` (8 h) é a sessão soberana: se o `mx_acesso` efêmero (15 min)
+        // venceu ou difere da empresa ativa, mantém a Casca com menu da Plataforma e seletor sem redirecionar para `/`.
+        const ctx = await tentarContextoOpcional();
+        if (ctx && ctx.eu.empresa.id === empresaAtiva.id) {
+          eu = ctx.eu;
+          filial = ctx.filial ?? ctx.eu.filiais[0] ?? null;
+        }
+      } else {
+        const ctx = await sessao.contexto();
+        if (ctx.eu.empresa.id !== empresaAtiva.id) redirect(await rotaRenovarAtual());
+        eu = ctx.eu;
+        filial = ctx.filial ?? ctx.eu.filiais[0] ?? null;
+      }
     }
   } else {
-    const ctx = await contexto();
+    const ctx = await sessao.contexto();
     if (ctx.eu.usuario.deve_trocar_senha) redirect(ROTA_SENHA); // troca obrigatória: nada do shell antes dela
     if (!ctx.filial) redirect('/filial');
     eu = ctx.eu;
