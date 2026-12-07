@@ -136,13 +136,13 @@ function TabelaMatrizColuna({
 }
 
 /**
- * Matriz canônica dos 13 recursos REST × 4 permissões (Ler, Escrever, Lote, Webhook).
+ * Matriz canônica dos 12 recursos REST × 4 permissões (Ler, Escrever, Lote, Webhook; ADR 0035).
  *
- * - `layout="equilibrado"` (Nova integração / Edição): 6 recursos à esquerda + 7 à direita.
- * - `layout="dividido"` (Recursos e permissões + Webhook): 9 Cadastros à esquerda + 4 Operacionais (com slot à direita para Webhook).
+ * - `layout="equilibrado"` (Nova integração): 6 recursos à esquerda + 6 à direita.
+ * - `layout="dividido"` (Recursos e permissões + Webhook): 8 Cadastros à esquerda + 4 Operacionais (com slot à direita para Webhook).
  */
 export function MatrizEscoposRest({
-  titulo = 'Recursos e permissões (13 recursos)',
+  titulo = 'Recursos e permissões (12 recursos)',
   prefixo,
   escopos,
   aoAlterar,
@@ -162,16 +162,17 @@ export function MatrizEscoposRest({
 }) {
   const selecionados = new Set<EscopoApiRest>(escopos);
   const estadoTodos = estadoSelecaoEscopos(selecionados, TODOS_ESCOPOS_MATRIZ);
+  const cadastrosVisiveis = RECURSOS_MATRIZ_CADASTROS.filter((item) => (item.recurso as string) !== 'catalogo');
 
   const secoesEsquerda: SecaoMatriz[] =
     layout === 'equilibrado'
-      ? [{ titulo: 'Cadastros (1 a 6)', itens: RECURSOS_MATRIZ_CADASTROS.slice(0, 6) }]
-      : [{ titulo: 'Cadastros (9 recursos)', itens: RECURSOS_MATRIZ_CADASTROS }];
+      ? [{ titulo: 'Cadastros (1 a 6)', itens: cadastrosVisiveis.slice(0, 6) }]
+      : [{ titulo: 'Cadastros (8 recursos)', itens: cadastrosVisiveis }];
 
   const secoesDireita: SecaoMatriz[] =
     layout === 'equilibrado'
       ? [
-          { titulo: 'Cadastros (7 a 9)', itens: RECURSOS_MATRIZ_CADASTROS.slice(6, 9) },
+          { titulo: 'Cadastros (7 a 8)', itens: cadastrosVisiveis.slice(6, 8) },
           { titulo: 'Operacionais (4 recursos)', itens: RECURSOS_MATRIZ_OPERACIONAIS },
         ]
       : [{ titulo: 'Operacionais (4 recursos)', itens: RECURSOS_MATRIZ_OPERACIONAIS }];

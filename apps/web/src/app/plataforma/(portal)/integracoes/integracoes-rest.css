@@ -260,7 +260,7 @@
   align-content: start;
 }
 
-/* Matriz de Recursos e Permissões (14 recursos × 4 ações) */
+/* Matriz de Recursos e Permissões (12 recursos × 4 ações) */
 .matriz-cab {
   display: flex;
   align-items: center;

@@ -2,14 +2,13 @@
  * Lógica pura da nova tela `Plataforma › Integração` (API REST v1 e Webhooks — T-0168 Fase 4, ADR 0027).
  *
  * 100% browser-safe (sem `node:*`, importando apenas subpaths limpos do `@macuxierp/platform-sdk`).
- * Fonte única para a matriz de 14 recursos × 4 permissões, validação de formulários,
+ * Fonte única para a matriz de 12 recursos × 4 permissões, validação de formulários,
  * filtros, formatação de chave/instantes e resumos de escopos/webhooks.
  *
  * Estrutura mantida limpa e consistente para paridade 1:1 com a Fase 4 do Macuxi FDV.
  */
 import {
   ACOES_ESCOPO_REST,
-  ESCOPOS_API_REST_VALIDOS,
   EVENTOS_WEBHOOK_ASSINAVEIS,
   METADADOS_RECURSOS_REST,
   PREFIXO_CHAVE_API_REST,
@@ -45,12 +44,11 @@ export const ROTULO_ACAO_ESCOPO: Readonly<Record<AcaoEscopoRest, string>> = Obje
   webhook: 'Webhook',
 });
 
-type RecursoApiRestAtivo = Exclude<RecursoApiRest, 'enderecos'>;
+type RecursoApiRestAtivo = Exclude<RecursoApiRest, 'enderecos' | 'catalogo'>;
 
-const ROTULO_RECURSO_REST: Readonly<Record<RecursoApiRestAtivo, string>> = Object.freeze({
+const ROTULO_RECURSO_REST: Readonly<Partial<Record<RecursoApiRest, string>>> = Object.freeze({
   filiais: 'Filiais',
   vendedores: 'Vendedores',
-  catalogo: 'Catálogo',
   'formas-pagamento': 'Formas de pagamento',
   'prazos-pagamento': 'Prazos de pagamento',
   produtos: 'Produtos',
@@ -80,7 +78,7 @@ function montarItemMatriz(recurso: RecursoApiRestAtivo): ItemMatrizRecurso {
   return Object.freeze({
     recurso,
     rota: `/v1/${recurso}` as const,
-    nome: ROTULO_RECURSO_REST[recurso],
+    nome: ROTULO_RECURSO_REST[recurso] ?? recurso,
     grupo: meta.grupo,
     podeLer: meta.acoesPermitidas.includes('ler'),
     podeEscrever: meta.acoesPermitidas.includes('escrever'),
@@ -90,10 +88,13 @@ function montarItemMatriz(recurso: RecursoApiRestAtivo): ItemMatrizRecurso {
   });
 }
 
-/** 9 recursos de Cadastros (Grupo A — sem `/v1/enderecos` e sem `/v1/produtos/:id/unidades`). */
+/** 8 recursos de Cadastros (Grupo A — sem `/v1/enderecos`, sem `/v1/catalogo` e sem `/v1/produtos/:id/unidades`; ADR 0035). */
 export const RECURSOS_MATRIZ_CADASTROS: readonly ItemMatrizRecurso[] = Object.freeze(
   RECURSOS_CADASTROS_REST
-    .filter((r): r is Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos'> => (r as string) !== 'enderecos')
+    .filter(
+      (r): r is Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos' | 'catalogo'> =>
+        (r as string) !== 'enderecos' && (r as string) !== 'catalogo',
+    )
     .map(montarItemMatriz),
 );
 
@@ -118,9 +119,13 @@ interface GrupoEventosWebhook {
   readonly eventos: readonly EventoWebhookAssinavel[];
 }
 
-/** Todos os 18 eventos assináveis agrupados por módulo (sem `cadastros.cliente_endereco.alterado@v1`). */
+/** Todos os 17 eventos assináveis agrupados por módulo (sem `cadastros.cliente_endereco.alterado@v1` nem `cadastros.catalogo_no.alterado@v1`; ADR 0035). */
 export const EVENTOS_WEBHOOK_ATIVOS: readonly EventoWebhookAssinavel[] = Object.freeze(
-  EVENTOS_WEBHOOK_ASSINAVEIS.filter((e) => (e as string) !== 'cadastros.cliente_endereco.alterado@v1'),
+  EVENTOS_WEBHOOK_ASSINAVEIS.filter(
+    (e) =>
+      (e as string) !== 'cadastros.cliente_endereco.alterado@v1' &&
+      (e as string) !== 'cadastros.catalogo_no.alterado@v1',
+  ),
 );
 
 export const GRUPOS_EVENTOS_WEBHOOK: readonly GrupoEventosWebhook[] = Object.freeze([
@@ -148,16 +153,18 @@ export function alternarEscopoMatriz(
   acao: AcaoEscopoRest,
   marcado: boolean,
 ): EscopoApiRest[] {
+  if ((recurso as string) === 'catalogo') return TODOS_ESCOPOS_MATRIZ.filter((e) => escoposAtuais.includes(e));
   const alvo = montarEscopoRest(recurso, acao);
   if (!alvo) return [...escoposAtuais];
   const conjunto = new Set<EscopoApiRest>(escoposAtuais);
   if (marcado) conjunto.add(alvo);
   else conjunto.delete(alvo);
-  return ESCOPOS_API_REST_VALIDOS.filter((e) => conjunto.has(e));
+  return TODOS_ESCOPOS_MATRIZ.filter((e) => conjunto.has(e));
 }
 
 /** Lista todos os escopos válidos de uma linha da matriz, respeitando bloqueios (ex.: RN-INF-19 em notas-fiscais). */
 export function escoposDoRecursoMatriz(recurso: RecursoApiRest): EscopoApiRest[] {
+  if ((recurso as string) === 'catalogo') return [];
   const resultado: EscopoApiRest[] = [];
   for (const acao of ACOES_ESCOPO_REST) {
     const escopo = montarEscopoRest(recurso, acao);
@@ -166,7 +173,7 @@ export function escoposDoRecursoMatriz(recurso: RecursoApiRest): EscopoApiRest[]
   return resultado;
 }
 
-/** Todos os escopos válidos dos 13 recursos visíveis na matriz (sem `/v1/enderecos`). */
+/** Todos os escopos válidos dos 12 recursos visíveis na matriz (sem `/v1/enderecos` nem `/v1/catalogo`; ADR 0035). */
 export const TODOS_ESCOPOS_MATRIZ: readonly EscopoApiRest[] = Object.freeze(
   [...RECURSOS_MATRIZ_CADASTROS, ...RECURSOS_MATRIZ_OPERACIONAIS].flatMap((item) =>
     escoposDoRecursoMatriz(item.recurso),
@@ -184,10 +191,10 @@ export function alternarLinhaMatriz(
     if (marcado) conjunto.add(escopo);
     else conjunto.delete(escopo);
   }
-  return ESCOPOS_API_REST_VALIDOS.filter((e) => conjunto.has(e));
+  return TODOS_ESCOPOS_MATRIZ.filter((e) => conjunto.has(e));
 }
 
-/** Marca ou desmarca todos os escopos válidos dos 13 recursos da matriz. */
+/** Marca ou desmarca todos os escopos válidos dos 12 recursos da matriz. */
 export function alternarTodosEscoposMatriz(marcado: boolean): EscopoApiRest[] {
   return marcado ? [...TODOS_ESCOPOS_MATRIZ] : [];
 }
@@ -251,7 +258,7 @@ export function situacaoCredencialApiRest(
   return { codigo: 'ativa', rotulo: 'Ativa', mostrarSelo: false, classeSelo: null };
 }
 
-/** Resumo enxuto de escopos no cartão e no modal de chave gerada: ex. `"14 recursos · Ler, Escrever, Webhook"`. */
+/** Resumo enxuto de escopos no cartão e no modal de chave gerada: ex. `"12 recursos · Ler, Escrever, Webhook"`. */
 export function resumirEscoposApiRest(escopos: readonly string[]): string {
   const recursos = new Set<string>();
   const acoes = new Set<AcaoEscopoRest>();

@@ -286,7 +286,7 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
   const tetoMib = Math.round(LIMITE_DESCOMPRESSAO_REST_BYTES / (1024 * 1024));
   const recursosMvp = RECURSOS_OBRIGATORIOS_MVP.map((r) => `/v1/${r}`).join(', ');
   const recursosAvancados = RECURSOS_API_REST
-    .filter((r) => !METADADOS_RECURSOS_REST[r].obrigatorioMvp)
+    .filter((r) => (r as string) !== 'catalogo' && !METADADOS_RECURSOS_REST[r].obrigatorioMvp)
     .map((r) => `/v1/${r}`)
     .join(', ');
 
@@ -328,8 +328,12 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     '3) Consumir pedidos em GET /v1/pedidos e reportar estagios, criticas e cortes em POST /v1/pedidos/{id}/retorno',
   ]);
 
-  pdf.secao('4. Endpoints disponiveis (13 recursos)');
-  pdf.tabelaRecursos('Grupo A - Cadastros (9 recursos)', RECURSOS_MATRIZ_CADASTROS);
+  const cadastrosPdf = RECURSOS_MATRIZ_CADASTROS.filter((item) => (item.recurso as string) !== 'catalogo');
+  pdf.secao('4. Endpoints disponiveis (12 recursos)');
+  pdf.tabelaRecursos('Grupo A - Cadastros (8 recursos)', cadastrosPdf);
+  pdf.paragrafo(
+    '- Campo arvore_catalogo em /v1/produtos (ADR 0035): a arvore de catalogo trafega embutida em produtos como lista ordenada de ate 8 niveis (ex.: ["Freios", "Pastilhas"]). Campo ausente preserva o vinculo; null ou [] desvincula e remove nos orfaos automaticamente.',
+  );
   pdf.tabelaRecursos('Grupo B - Operacionais (4 recursos)', RECURSOS_MATRIZ_OPERACIONAIS);
 
   pdf.secao('5. Webhooks e assinatura HMAC-SHA256');
