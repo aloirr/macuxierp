@@ -27,7 +27,13 @@ import {
   materializarDoCofre,
   resolverCaminhoChaveMestra,
 } from './producao/dbctl-cripto.mjs';
-import { criarControladorDbctl, iniciarServidorUnixDbctl, montarSqlSnapshotSuperadmin } from './producao/dbctl-servidor.mjs';
+import {
+  criarControladorDbctl,
+  criarOperacoesReaisHost,
+  diagnosticarErroPsql,
+  iniciarServidorUnixDbctl,
+  montarSqlSnapshotSuperadmin,
+} from './producao/dbctl-servidor.mjs';
 import { conferirRotaHost, sanitizarSemSegredos, validarDestino } from './producao/dbctl-validar.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -382,8 +388,9 @@ describe('macuxi-erp-dbctl — contrato de deploy, isolamento ERP/FDV, GID 1000 
     assert.match(sh, /cp -p "\$DBCTL_KEY_LEGADA" "\$DBCTL_KEY"/);
     assert.match(sh, /\/etc\/systemd\/system\/macuxi-erp-dbctl\.service/);
     assert.match(sh, /rm -f \/etc\/systemd\/system\/macuxi-dbctl\.service/);
-    assert.match(sh, /RuntimeDirectory=macuxi-erp-dbctl/);
+    assert.match(sh, /RuntimeDirectory=macuxi-erp-dbctl macuxi-erp-dbctl\/tmp/);
     assert.match(sh, /RuntimeDirectoryMode=0750/);
+    assert.match(sh, /apt-cache show postgresql-client-16/);
     // 3. GID 1000 para contêiner macuxierp-api (usuário node)
     assert.match(sh, /getent group 1000/);
     assert.match(sh, /groupadd -g 1000 macuxi-erp-sock/);
@@ -488,6 +495,16 @@ describe('macuxi-erp-dbctl — contrato de deploy, isolamento ERP/FDV, GID 1000 
     assert.match(sqlComTotp, /totp_ultimo_passo = EXCLUDED\.totp_ultimo_passo/);
     assert.match(sqlComTotp, /recuperacao_hashes = EXCLUDED\.recuperacao_hashes/);
 
+    // Também aceita o alias totp_codigos_recuperacao_hash
+    const sqlAlias = montarSqlSnapshotSuperadmin({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'master@exemplo.invalid',
+      nome: 'Master',
+      senha_hash: '$argon2id$v=19$hash',
+      totp_codigos_recuperacao_hash: ['$argon2id$alias1'],
+    });
+    assert.match(sqlAlias, /ARRAY\['\$argon2id\$alias1'\]::text\[\]/);
+
     const sqlSemTotp = montarSqlSnapshotSuperadmin({
       id: '11111111-1111-4111-8111-111111111111',
       email: 'master@exemplo.invalid',
@@ -499,5 +516,330 @@ describe('macuxi-erp-dbctl — contrato de deploy, isolamento ERP/FDV, GID 1000 
       recuperacao_hashes: null,
     });
     assert.match(sqlSemTotp, /NULL,\s*NULL,\s*NULL,\s*NULL\)/);
+  });
+});
+
+describe('macuxi-erp-dbctl — diagnóstico claro do psql/pg_dump/pg_restore, mkdirSync tmp, fallback de banco e 2FA no prepararBanco', () => {
+  it('traduz todos os 7 erros clássicos de libpq/psql, limpa erros SQL sem Command failed: psql -X e nunca vaza senha', () => {
+    const casos = [
+      {
+        nome: 'ENOENT binário ausente',
+        err: Object.assign(new Error('spawn psql ENOENT'), { code: 'ENOENT', path: 'psql', stderr: '' }),
+        codigo: 'PSQL_AUSENTE',
+        mensagem: 'Cliente PostgreSQL (psql) não encontrado na VM.',
+      },
+      {
+        nome: 'server does not support SSL',
+        err: Object.assign(new Error('Command failed: psql -X -d postgres -c "SELECT 1"'), {
+          stderr: `psql: error: connection to server at "${HOST_NOVO}", port 5432 failed: server does not support SSL, but SSL was required`,
+        }),
+        codigo: 'TLS_NAO_SUPORTADO',
+        mensagem: `O servidor PostgreSQL destino (${HOST_NOVO}:5432) está com SSL/TLS desligado; ative TLS no servidor destino.`,
+      },
+      {
+        nome: 'certificate verify failed',
+        err: Object.assign(new Error('Command failed: psql -X ...'), {
+          stderr: 'psql: error: SSL error: certificate verify failed (self-signed certificate in certificate chain)',
+        }),
+        codigo: 'TLS_CERTIFICADO_INVALIDO',
+        mensagem: 'Falha na validação do certificado TLS do servidor destino; confira o Certificado CA PEM.',
+      },
+      {
+        nome: 'Connection refused',
+        err: Object.assign(new Error('Command failed: psql -X ...'), {
+          stderr: `psql: error: connection to server at "${HOST_NOVO}", port 5432 failed: Connection refused`,
+        }),
+        codigo: 'CONEXAO_RECUSADA',
+        mensagem: `Conexão recusada em ${HOST_NOVO}:5432 (verifique se o PostgreSQL está ativo, listen_addresses e firewall/Security Group).`,
+      },
+      {
+        nome: 'timeout expired',
+        err: Object.assign(new Error('Command failed: psql -X ...'), {
+          stderr: `psql: error: connection to server at "${HOST_NOVO}", port 5432 failed: timeout expired`,
+        }),
+        codigo: 'TIMEOUT_CONEXAO',
+        mensagem: `Tempo esgotado ao conectar em ${HOST_NOVO}:5432 (verifique rota privada VPC e Security Group/firewall na porta informada).`,
+      },
+      {
+        nome: 'password authentication failed',
+        err: Object.assign(new Error(`Command failed: psql -X PGPASSWORD=${DESTINO.admin_senha}`), {
+          stderr: `psql: error: FATAL: password authentication failed for user "${DESTINO.admin_usuario}" (PGPASSWORD=${DESTINO.admin_senha})`,
+        }),
+        codigo: 'CREDENCIAIS_INVALIDAS',
+        mensagem: 'Usuário ou senha admin recusados pelo servidor PostgreSQL destino.',
+      },
+      {
+        nome: 'no pg_hba.conf entry',
+        err: Object.assign(new Error('Command failed: psql -X ...'), {
+          stderr: 'psql: error: FATAL: no pg_hba.conf entry for host "vm-prod.exemplo.invalid", user "macuxi_admin", database "postgres", SSL off',
+        }),
+        codigo: 'PG_HBA_BLOQUEADO',
+        mensagem: 'O servidor PostgreSQL destino recusou o IP desta VM no pg_hba.conf (ou exige SSL/regra de rede).',
+      },
+    ];
+
+    for (const caso of casos) {
+      const res = diagnosticarErroPsql(caso.err, DESTINO);
+      assert.equal(res.codigo, caso.codigo, `falha em ${caso.nome}`);
+      assert.equal(res.mensagem, caso.mensagem, `mensagem incorreta em ${caso.nome}`);
+      assert.ok(!res.mensagem.includes('Command failed:'), `vazou Command failed em ${caso.nome}`);
+      assert.ok(!res.mensagem.includes('psql -X'), `vazou psql -X em ${caso.nome}`);
+      assert.ok(!res.mensagem.includes(DESTINO.admin_senha), `vazou senha em ${caso.nome}`);
+    }
+
+    // Erro SQL genérico: devolve linha limpa do stderr sanitizado, sem Command failed: psql -X ... e sem senha
+    const erroSql = Object.assign(
+      new Error(`Command failed: psql -X -d postgres -c "CREATE DATABASE x"\nERROR: permission denied to create database`),
+      {
+        stderr: `ERROR: permission denied to create database (postgres://u:${DESTINO.admin_senha}@${HOST_NOVO}/db PGPASSWORD=${DESTINO.admin_senha})`,
+      },
+    );
+    const diagSql = diagnosticarErroPsql(erroSql, DESTINO);
+    assert.equal(diagSql.codigo, 'ERRO_PSQL');
+    assert.match(diagSql.mensagem, /ERROR: permission denied to create database/);
+    assert.ok(!diagSql.mensagem.includes('Command failed:'));
+    assert.ok(!diagSql.mensagem.includes('psql -X'));
+    assert.ok(!diagSql.mensagem.includes(DESTINO.admin_senha));
+  });
+
+  it('cria pastaTmpBase automaticamente antes de testarConexao, prepararBanco e copiarDadosCompleto sem ENOENT', async () => {
+    const env = criarAmbienteTeste('tmp-inexistente');
+    const tmpAusente = join(env.base, 'sub', 'tmp-que-nao-existe');
+
+    const chamadas = [];
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: tmpAusente,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        chamadas.push({ bin, args });
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|t|t\n', stderr: '' };
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('count(*)::int')) return { stdout: '0\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0142_migracao.sql\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    // Remove pastaTmpBase antes de CADA operação para garantir que cada mkdtempSync recria pastaTmpBase
+    rmSync(tmpAusente, { recursive: true, force: true });
+    assert.equal(existsSync(tmpAusente), false);
+    const diag = await ops.testarConexao(DESTINO, 0);
+    assert.equal(diag.versao_pg, '16.6');
+    assert.equal(existsSync(tmpAusente), true);
+
+    rmSync(tmpAusente, { recursive: true, force: true });
+    assert.equal(existsSync(tmpAusente), false);
+    const prep = await ops.prepararBanco(DESTINO, { modoPreparo: 'completo' });
+    assert.equal(prep.ultima_migracao, '0142_migracao.sql');
+    assert.equal(existsSync(tmpAusente), true);
+
+    rmSync(tmpAusente, { recursive: true, force: true });
+    assert.equal(existsSync(tmpAusente), false);
+    await ops.copiarDadosCompleto(DESTINO);
+    assert.equal(existsSync(tmpAusente), true);
+    assert.ok(chamadas.some((c) => c.bin === 'pg_dump'));
+    assert.ok(chamadas.some((c) => c.bin === 'pg_restore'));
+  });
+
+  it('fallback de banco de manutenção: -d postgres -> -d <destino.banco> -> -d template1 na sonda e reaproveitado no CREATE DATABASE', async () => {
+    const env = criarAmbienteTeste('fallback-manutencao');
+
+    // Cenário 1: postgres não existe e destino.banco ainda não existe -> cai em template1 e reaproveita template1 no CREATE DATABASE
+    const dbsSonda = [];
+    const dbsPreparo = [];
+    const opsTemplate1 = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin !== 'psql') return { stdout: '', stderr: '' };
+        const idxD = args.indexOf('-d');
+        const db = idxD >= 0 ? args[idxD + 1] : '';
+        const sql = args[args.length - 1] || '';
+
+        if (sql.includes("current_setting('server_version')")) {
+          dbsSonda.push(db);
+          if (db === 'postgres' || db === DESTINO.banco) {
+            throw Object.assign(new Error(`Command failed: psql -X -d ${db}`), {
+              stderr: `psql: error: FATAL:  database "${db}" does not exist`,
+            });
+          }
+          return { stdout: '16.5|t|t|t\n', stderr: '' };
+        }
+        if (sql.includes('FROM pg_database')) {
+          dbsPreparo.push({ acao: 'check', db });
+          if (db === 'postgres' || db === DESTINO.banco) {
+            throw Object.assign(new Error(`Command failed: psql -X -d ${db}`), {
+              stderr: `psql: error: FATAL:  database "${db}" does not exist`,
+            });
+          }
+          return { stdout: '\n', stderr: '' };
+        }
+        if (sql.includes('CREATE DATABASE')) {
+          dbsPreparo.push({ acao: 'create', db });
+          return { stdout: 'CREATE DATABASE\n', stderr: '' };
+        }
+        if (sql.includes('controle.migracao')) {
+          return { stdout: '0142_teste.sql\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const diag = await opsTemplate1.testarConexao(DESTINO, 0);
+    assert.deepEqual(dbsSonda, ['postgres', DESTINO.banco, 'template1']);
+    assert.equal(diag.banco_existe, false);
+    assert.equal(dbsPreparo[0].db, 'template1');
+
+    dbsPreparo.length = 0;
+    const prep = await opsTemplate1.prepararBanco(DESTINO, { modoPreparo: 'completo' });
+    assert.equal(prep.banco_criado, true);
+    assert.deepEqual(dbsPreparo, [
+      { acao: 'check', db: 'postgres' },
+      { acao: 'check', db: DESTINO.banco },
+      { acao: 'check', db: 'template1' },
+      { acao: 'create', db: 'template1' },
+    ]);
+
+    // Cenário 2: postgres não existe mas destino.banco já existe -> para em destino.banco sem precisar ir até template1
+    const dbsDestinoExiste = [];
+    const opsDestinoExiste = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin !== 'psql') return { stdout: '', stderr: '' };
+        const db = args[args.indexOf('-d') + 1];
+        const sql = args[args.length - 1] || '';
+        dbsDestinoExiste.push(db);
+        if (db === 'postgres') {
+          throw Object.assign(new Error('Command failed: psql -X -d postgres'), {
+            stderr: 'psql: error: FATAL:  database "postgres" does not exist',
+          });
+        }
+        if (sql.includes("current_setting('server_version')")) return { stdout: '16.5|t|t|t\n', stderr: '' };
+        if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+        if (sql.includes('count(*)::int')) return { stdout: '3\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const diag2 = await opsDestinoExiste.testarConexao(DESTINO, 0);
+    assert.deepEqual(dbsDestinoExiste, ['postgres', DESTINO.banco, DESTINO.banco, DESTINO.banco]);
+    assert.equal(diag2.banco_existe, true);
+    assert.equal(diag2.tabelas_existentes, 3);
+  });
+
+  it('prepararBanco (modo superadmin) executa montarSqlSnapshotSuperadmin preservando colunas 2FA/TOTP e propaga erros traduzidos de psql/pg_dump/pg_restore', async () => {
+    const env = criarAmbienteTeste('preparar-totp-e-erros');
+    const sqlsExecutados = [];
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          sqlsExecutados.push(sql);
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0142_teste.sql\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const segredoBytes = Buffer.from([0xaa, 0xbb, 0xcc, 0xdd]);
+    await ops.prepararBanco(DESTINO, {
+      modoPreparo: 'superadmin',
+      superadminSnapshot: {
+        id: '22222222-2222-4222-8222-222222222222',
+        email: 'master@exemplo.invalid',
+        nome: 'Master TOTP',
+        senha_hash: '$argon2id$hash',
+        totp_segredo_cifrado: segredoBytes,
+        totp_ativado_em: '2026-12-06T12:00:00.000Z',
+        totp_ultimo_passo: '59880999',
+        totp_codigos_recuperacao_hash: ['$argon2id$r1', '$argon2id$r2'],
+      },
+    });
+
+    const insertSql = sqlsExecutados.find((s) => s.includes('INSERT INTO plataforma.superadmin'));
+    assert.ok(insertSql, 'prepararBanco deve executar INSERT em plataforma.superadmin');
+    assert.match(insertSql, /totp_segredo_cifrado,\s*totp_ativado_em,\s*totp_ultimo_passo,\s*recuperacao_hashes/);
+    assert.match(insertSql, /decode\('aabbccdd',\s*'hex'\)/);
+    assert.match(insertSql, /'2026-12-06T12:00:00\.000Z'::timestamptz/);
+    assert.match(insertSql, /59880999::bigint/);
+    assert.match(insertSql, /ARRAY\['\$argon2id\$r1',\s*'\$argon2id\$r2'\]::text\[\]/);
+    assert.match(insertSql, /ON CONFLICT \(id\) DO UPDATE SET/);
+
+    // Erro traduzido em pg_dump / pg_restore sem Command failed e sem vazar senha
+    const opsErroRestore = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin === 'pg_dump') return { stdout: '', stderr: '' };
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        if (bin === 'pg_restore') {
+          throw Object.assign(new Error(`Command failed: pg_restore PGPASSWORD=${DESTINO.admin_senha}`), {
+            stderr: `pg_restore: error: connection to server at "${HOST_NOVO}", port 5432 failed: server does not support SSL`,
+          });
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    await assert.rejects(
+      () => opsErroRestore.copiarDadosCompleto(DESTINO),
+      (err) => {
+        assert.equal(err.codigo, 'TLS_NAO_SUPORTADO');
+        assert.ok(!err.message.includes('Command failed:'));
+        assert.ok(!err.message.includes(DESTINO.admin_senha));
+        return true;
+      },
+    );
+
+    const opsErroDumpAusente = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin) {
+        if (bin === 'pg_dump') {
+          throw Object.assign(new Error('spawn pg_dump ENOENT'), { code: 'ENOENT', path: 'pg_dump', stderr: '' });
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    await assert.rejects(
+      () => opsErroDumpAusente.copiarDadosCompleto(DESTINO),
+      (err) => {
+        assert.equal(err.codigo, 'PSQL_AUSENTE');
+        assert.equal(err.message, 'Cliente PostgreSQL (psql) não encontrado na VM.');
+        return true;
+      },
+    );
   });
 });
