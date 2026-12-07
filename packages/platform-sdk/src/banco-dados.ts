@@ -430,6 +430,8 @@ export const ProgressoOperacaoBanco = z.object({
   status: z.enum(['pendente', 'em_andamento', 'concluida', 'falhou', 'revertida']),
   etapa_atual: z.number().int().min(1).max(4),
   total_etapas: z.literal(4),
+  progresso_pct: z.number().int().min(0).max(100).optional(),
+  iniciada_em_utc: InstanteIso.optional(),
   etapas: z.array(EtapaOperacaoBanco).length(4),
   conferencia: z.array(ItemConferenciaPosCopia).optional(),
   pronto_para_ativar: z.boolean(),
