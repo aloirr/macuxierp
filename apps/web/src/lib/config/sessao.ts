@@ -28,6 +28,11 @@ export async function tokenConfig(): Promise<string | null> {
   return v && v.length > 0 ? v : null;
 }
 
+/** Há cookie de sessão do portal `/plataforma` (`mx_config`)? Só presença; a validade é conferida em `euPlataforma()`. */
+export async function temSessaoConfig(): Promise<boolean> {
+  return Boolean(await tokenConfig());
+}
+
 /** Token para uma página ou ação: sem sessão de superadmin, vai ao login da plataforma. */
 export async function exigirTokenConfig(): Promise<string> {
   const t = await tokenConfig();

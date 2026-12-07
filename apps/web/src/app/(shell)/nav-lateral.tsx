@@ -19,8 +19,9 @@ import type { EstadoEntrarConfig } from './entrar-config';
  */
 export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo, seletorEmpresa }: { grupos: GrupoVisual[]; modo?: 'bko' | 'portal'; trocarFilial?: boolean; topo?: ReactNode; seletorEmpresa?: ReactNode }) {
   const atual = usePathname();
+  const hrefInicio = modo === 'portal' ? '/plataforma/inicio' : '/';
   // UM cálculo de ativo para todo o menu (exatamente um `aria-current` por rota). O detalhe (`notas/:id`) deixa marcado o item da lista de origem.
-  const ativo = ativoDoMenu(atual, ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
+  const ativo = ativoDoMenu(atual, [hrefInicio, ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
   const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? null;
   // Acordeão: um grupo aberto por vez; o da tela atual abre sozinho (T-0138). Tela sem item (Meu perfil) não fecha o que está aberto.
   const [aberto, setAberto] = useState<string | null>(grupoDoAtivo);
@@ -67,7 +68,7 @@ export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo, s
           {seletorEmpresa}
         </div>
       )}
-      <ul>{link('/', 'Início')}</ul>
+      <ul>{link(hrefInicio, 'Início')}</ul>
       {trocarFilial && (
         <section className="conta-menu" aria-label="Sua conta">
           <ul><li><a href="/filial">Trocar filial</a></li></ul>

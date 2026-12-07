@@ -30,9 +30,10 @@ describe('"/" é o login sem sessão e o BKO com sessão (v0.3.27, decisão 42 =
     expect(h).not.toContain('name="empresa"');
     expect(await generateMetadata()).toEqual({});
   });
-  it('só o cookie do /config não abre o BKO', async () => {
+  it('só o cookie do /config redireciona para /plataforma/inicio (nunca abre o BKO nem cai na tela de login)', async () => {
     cookies.valores = { mx_config: 'x' };
-    expect(renderToStaticMarkup(await Raiz())).toContain('name="empresa"');
+    await expect(Raiz()).rejects.toThrow('REDIRECT /plataforma/inicio');
+    expect(await generateMetadata()).toEqual({});
   });
   it('/login e /config/entrar redirecionam em 308 (permanent) para "/"', async () => {
     expect(ROTAS_ANTIGAS_DO_LOGIN).toEqual(['/login', '/config/entrar']);
