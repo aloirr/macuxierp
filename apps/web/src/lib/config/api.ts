@@ -2,6 +2,7 @@ import {
   CABECALHO_CSRF_CONFIG,
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_FOTO_PERFIL_PLATAFORMA,
+  CAMINHO_TOKEN_EMPRESA_PLATAFORMA,
   ContextoEmpresasPlataforma,
   COOKIE_CONFIG,
   EmailPrimeiroAdminResposta,
@@ -9,6 +10,7 @@ import {
   EuPlataforma,
   PADRAO_UUID,
   PREFIXO_PLATAFORMA,
+  TokenEmpresaPlataformaResposta,
   paginaDe,
   CODIGO_TROCAR_SENHA,
   AuditoriaEquipe,
@@ -209,6 +211,16 @@ export async function euPlataforma(token: string): Promise<EuPlataforma> {
 /** v0.3.46 (caixinha lateral): define a empresa ativa da sessão de plataforma (`ultima_empresa_id`). */
 export async function definirEmpresaAtivaPlataforma(token: string, empresaId: string): Promise<ContextoEmpresasPlataforma> {
   return validado(await chamar('PUT', CAMINHO_EMPRESA_ATIVA_PLATAFORMA, { token, corpo: { empresa_id: idEmpresa(empresaId) } }), ContextoEmpresasPlataforma);
+}
+
+const CAMINHO_RELATIVO_TOKEN_EMPRESA = CAMINHO_TOKEN_EMPRESA_PLATAFORMA.startsWith(PREFIXO_PLATAFORMA)
+  ? CAMINHO_TOKEN_EMPRESA_PLATAFORMA.slice(PREFIXO_PLATAFORMA.length)
+  : CAMINHO_TOKEN_EMPRESA_PLATAFORMA;
+
+/** Fase ERP-1C: emite JWT efêmero BKO (15 min, `sup: true`) para a empresa ativa/informada sob RLS, mantendo `mx_config` isolado em `/v1/plataforma/*`. */
+export async function emitirTokenEmpresaPlataforma(token: string, empresaId?: string): Promise<TokenEmpresaPlataformaResposta> {
+  const corpo = empresaId !== undefined ? { empresa_id: idEmpresa(empresaId) } : {};
+  return validado(await chamar('POST', CAMINHO_RELATIVO_TOKEN_EMPRESA, { token, corpo }), TokenEmpresaPlataformaResposta);
 }
 
 /** Acesso (T-0140-B): a equipe da Macuxi ERP. Os caminhos vêm do SDK (`CAMINHOS_EQUIPE_PLATAFORMA`); o UUID é conferido na ação. */

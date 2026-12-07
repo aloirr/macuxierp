@@ -2,6 +2,7 @@
 import { redirect } from 'next/navigation';
 import { ativarTotp, confirmarSegundoFator, iniciarCadastroTotp } from '@/lib/config/api';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
+import { emitirEGravarTokenEmpresa } from '@/lib/sessao';
 
 const CODIGO_6 = /^\d{6}$/;
 
@@ -24,14 +25,20 @@ export async function confirmarSegundoFatorAcao(entrada: {
   if (entrada.modo === 'totp') {
     const digitos = limpo.replace(/\s+/g, '');
     if (!CODIGO_6.test(digitos)) return falha('Informe os 6 dígitos do autenticador.', { codigo: 'Use exatamente 6 dígitos.' });
-    const r = await executarConfig('segundo_fator', (t) => confirmarSegundoFator(t, { codigo: digitos }));
+    const r = await executarConfig('segundo_fator', async (t) => {
+      await confirmarSegundoFator(t, { codigo: digitos });
+      await emitirEGravarTokenEmpresa(t, { limparFilial: true });
+    });
     if (!r.ok) return r;
-    redirect('/plataforma');
+    redirect('/');
   }
   if (limpo.length < 8 || limpo.length > 32) {
     return falha('Informe um código de recuperação válido.', { recuperacao: 'Confira o código guardado.' });
   }
-  const r = await executarConfig('segundo_fator', (t) => confirmarSegundoFator(t, { recuperacao: limpo }));
+  const r = await executarConfig('segundo_fator', async (t) => {
+    await confirmarSegundoFator(t, { recuperacao: limpo });
+    await emitirEGravarTokenEmpresa(t, { limparFilial: true });
+  });
   if (!r.ok) return r;
-  redirect('/plataforma');
+  redirect('/');
 }

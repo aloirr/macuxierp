@@ -65,7 +65,7 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
           <button
             type="button"
             className="mx-botao"
-            onClick={() => router.push('/plataforma')}
+            onClick={() => router.push('/')}
           >
             Já guardei, entrar
           </button>

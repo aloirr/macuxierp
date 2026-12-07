@@ -11,7 +11,11 @@ vi.mock('next/navigation', () => ({
   },
 }));
 const bko = vi.hoisted(() => ({ eu: { usuario: { email: 'a@macuxi.com' }, empresa: { slug: 'macuxifdv' }, acesso_config: true } as Record<string, unknown> }));
-vi.mock('@/lib/sessao', () => ({ contexto: async () => ({ eu: bko.eu }), temSessaoBko: async () => Boolean(estado.jar.mx_refresh) }));
+vi.mock('@/lib/sessao', () => ({
+  contexto: async () => ({ eu: bko.eu }),
+  temSessaoBko: async () => Boolean(estado.jar.mx_acesso || estado.jar.mx_refresh),
+  temRefreshBko: async () => Boolean(estado.jar.mx_refresh),
+}));
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: async () => {
     if (estado.falha) throw estado.falha;
@@ -36,8 +40,15 @@ beforeEach(() => {
 });
 
 describe('guarda do grupo /config (layout)', () => {
-  it('sem sessão de superadmin: redireciona ao login da plataforma (caminho relativo)', async () => {
+  it('sem sessão nenhuma: redireciona ao login (caminho relativo)', async () => {
     await expect(abrir()).rejects.toThrow('REDIRECT /');
+  });
+  it('usuário comum do BKO (sem mx_config) tentando acessar /plataforma/*: bloqueia com AcessoIndisponivel sem derrubar sessão BKO', async () => {
+    estado.jar = { mx_acesso: 'a', mx_refresh: 'r' };
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const h = renderToStaticMarkup((await abrir()) as never);
+    expect(h).toContain('Acesso indisponível');
+    expect(h).not.toMatch(/<nav|Usuários|Empresas/);
   });
   it('token recusado pela API (401): limpa o cookie pela rota de encerramento', async () => {
     estado.jar = { mx_config: 'velho' };
@@ -81,21 +92,21 @@ describe('guarda do grupo /config (layout)', () => {
     estado.falha = new ErroPlataforma(403, CODIGO_TROCAR_SENHA);
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/senha');
   });
-  it('SEM sessão do BKO (superadmin só de plataforma): não consulta o BKO e abre a casca só-Plataforma com o avatar do portal', async () => {
-    estado.jar = { mx_config: 'tok' };
-    bko.eu = undefined as never; // `contexto()` quebraria se fosse chamado
-    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: { nome: string; fotoDataUrl?: string | null } } } };
-    expect(el.props.plataforma.soPlataforma).toEqual({ nome: 'Operação', fotoDataUrl: null });
+  it('Superadmin unificado (mx_config sem mx_refresh, mesmo com mx_acesso efêmero de empresa cliente): abre a Casca única com operador', async () => {
+    estado.jar = { mx_config: 'tok', mx_acesso: 'efemero' };
+    bko.eu = undefined as never; // `contexto()` não é chamado na guarda quando não há mx_refresh
+    const el = (await abrir()) as { props: { plataforma: { operador?: { nome: string; fotoDataUrl?: string | null } } } };
+    expect(el.props.plataforma.operador).toEqual({ nome: 'Operação', fotoDataUrl: null });
   });
   it('SEM sessão do BKO e token recusado (401): encerra o portal', async () => {
     estado.jar = { mx_config: 'velho' };
     estado.falha = new ConfigNaoAutenticado();
     await expect(abrir()).rejects.toThrow('REDIRECT /plataforma/sessao/encerrar');
   });
-  it('COM sessão do BKO válida: casca do BKO, sem o modo só-Plataforma', async () => {
+  it('COM sessão do BKO própria (mx_refresh): casca do BKO, sem operador de plataforma', async () => {
     estado.jar = { mx_config: 'tok', mx_refresh: 'r' };
-    const el = (await abrir()) as { props: { plataforma: { soPlataforma?: unknown } } };
-    expect(el.props.plataforma.soPlataforma).toBeUndefined();
+    const el = (await abrir()) as { props: { plataforma: { operador?: unknown } } };
+    expect(el.props.plataforma.operador).toBeUndefined();
   });
   it('com sessão válida abre o portal', async () => {
     estado.jar = { mx_config: 'tok' };

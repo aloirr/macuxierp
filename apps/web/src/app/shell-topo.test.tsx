@@ -5,7 +5,8 @@ import { EU_FALSO, EU_FALSO_MEI, RAZAO_MEI_FALSA } from '@/lib/falso';
 import { nomeDoTopo } from '@/lib/nome-topo';
 
 const ctx = vi.hoisted(() => ({ valor: null as unknown }));
-vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor }));
+vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor, temRefreshBko: async () => true }));
+vi.mock('@/lib/config/sessao', () => ({ tokenConfig: async () => null, ROTA_ENCERRAR: '/plataforma/sessao/encerrar', ROTA_SEGUNDO_FATOR: '/plataforma/segundo-fator', ROTA_SENHA: '/plataforma/senha' }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('./(shell)/nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./(shell)/botao-menu', () => ({ BotaoMenu: () => null }));

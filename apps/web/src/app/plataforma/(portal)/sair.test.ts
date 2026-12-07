@@ -24,17 +24,18 @@ import { ROTA_LOGIN } from '@/lib/rota-login';
 beforeEach(() => Object.assign(estado, { cookie: 'tok', apagados: [], chamadas: [] }));
 
 describe('GET /plataforma/sessao/encerrar não desloga sessão válida', () => {
-  it('sessão válida: volta ao portal e NÃO apaga o cookie', async () => {
+  it('sessão válida: volta à raiz "/" e NÃO apaga o cookie', async () => {
     const r = await encerrar();
-    expect(r.headers.get('location')).toBe('/plataforma');
+    expect(r.headers.get('location')).toBe('/');
     expect(r.headers.get('set-cookie')).toBeNull();
   });
-  it('API confirma 401: apaga o cookie do /config e vai ao login (Location relativo)', async () => {
+  it('API confirma 401: apaga mx_config em "/" e legado "/plataforma" e vai ao login (Location relativo)', async () => {
     estado.cookie = 'velho';
     const r = await encerrar();
     expect(r.headers.get('location')).toBe(ROTA_LOGIN);
-    const set = r.headers.get('set-cookie') ?? '';
+    const set = r.headers.getSetCookie().join(' ');
     expect(set).toContain('mx_config=;');
+    expect(set).toContain('Path=/;');
     expect(set).toContain('Path=/plataforma');
   });
   it('sem cookie: só vai ao login, sem chamar a API', async () => {

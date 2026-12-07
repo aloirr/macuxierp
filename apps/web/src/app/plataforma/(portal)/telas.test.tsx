@@ -64,16 +64,17 @@ describe('lista de empresas', () => {
   });
 });
 
-describe('portal na casca única (T-0159)', () => {
+describe('portal na casca única (T-0159 + Fase ERP-1C)', () => {
   const casca = readFileSync(join(__dirname, '../../(shell)/casca.tsx'), 'utf8');
   const layout = readFileSync(join(__dirname, 'layout.tsx'), 'utf8');
-  it('o layout do portal compõe a casca do BKO e mantém a guarda; NavConfig e TopoPlataforma saíram', () => {
-    expect(layout).toContain('<Casca plataforma=');
-    expect(layout).toMatch(/exigirTokenConfig[\s\S]*euPlataforma/);
+  it('o layout do portal compõe a casca única do BKO e mantém a guarda; NavConfig, TopoPlataforma e CascaSoPlataforma saíram', () => {
+    expect(layout).toMatch(/<Casca\s+plataforma=/);
+    expect(layout).toMatch(/tokenConfig[\s\S]*euPlataforma/);
     expect(layout).not.toMatch(/NavConfig|TopoPlataforma/);
+    expect(casca).not.toContain('CascaSoPlataforma');
   });
-  it('o selo "Plataforma" só aparece no portal (sem trocar a cor do cabeçalho)', () => {
-    expect(casca).toContain('{plataforma && <SeloPlataforma />}');
+  it('o selo "Plataforma" só aparece com sessão de plataforma (sem trocar a cor do cabeçalho)', () => {
+    expect(casca).toContain('{dadosPlataforma && <SeloPlataforma />}');
     expect(casca).not.toContain('topo-plataforma');
   });
 });

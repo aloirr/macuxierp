@@ -55,12 +55,39 @@ describe('T-0141: refresh e redirecionamento', () => {
   it('a rota /sessao/renovar leva ao login com o aviso do motivo e apaga os cookies', async () => {
     vi.resetModules();
     vi.doMock('@/lib/api', () => ({ ApiIndisponivel: class extends Error {}, buscarEu: vi.fn(), renovarComMotivo: vi.fn(async () => ({ expirou: 'inatividade' })) }));
+    vi.doMock('@/lib/config/api', () => ({ emitirTokenEmpresaPlataforma: vi.fn() }));
     const { GET } = await import('../app/sessao/renovar/route');
-    const r = await GET({ cookies: { get: () => ({ value: 'macuxierp_refresh=t' }) } } as never);
+    const r = await GET({ cookies: { get: (n: string) => (n === 'mx_refresh' ? { value: 'macuxierp_refresh=t' } : undefined) } } as never);
     expect(r.headers.get('location')).toBe('/?aviso=sessao-expirada');
     expect(r.headers.getSetCookie().join(' ')).toContain('mx_refresh=;');
     vi.doUnmock('@/lib/api');
-  });
+    vi.doUnmock('@/lib/config/api');
+  }, 15_000);
+  it('Fase ERP-1C: /sessao/renovar sem mx_refresh mas com mx_config renova mx_acesso efêmero via token-empresa (sem gravar mx_refresh)', async () => {
+    vi.resetModules();
+    const emitir = vi.fn(async () => ({
+      token_acesso: 'jwt-renovado',
+      expira_em_segundos: 900,
+      empresa_id: '11111111-1111-4111-8111-111111111111',
+      perfil: 'administrador',
+    }));
+    const buscarEu = vi.fn(async () => ({ empresa: { id: '11111111-1111-4111-8111-111111111111' } }));
+    vi.doMock('@/lib/api', () => ({ ApiIndisponivel: class extends Error {}, buscarEu, renovarComMotivo: vi.fn() }));
+    vi.doMock('@/lib/config/api', () => ({ emitirTokenEmpresaPlataforma: emitir }));
+    const { GET } = await import('../app/sessao/renovar/route');
+    const r = await GET({
+      nextUrl: new URL('http://x/sessao/renovar?destino=/cadastros/produtos'),
+      cookies: { get: (n: string) => (n === 'mx_config' ? { value: 'tok-sa' } : undefined) },
+    } as never);
+    expect(emitir).toHaveBeenCalledWith('tok-sa');
+    expect(buscarEu).toHaveBeenCalledWith('jwt-renovado');
+    expect(r.headers.get('location')).toBe('/cadastros/produtos');
+    const cookies = r.headers.getSetCookie().join(' ');
+    expect(cookies).toContain('mx_acesso=jwt-renovado');
+    expect(cookies).not.toContain('mx_refresh=');
+    vi.doUnmock('@/lib/api');
+    vi.doUnmock('@/lib/config/api');
+  }, 15_000);
   it('a rota /sessao/expirou usa o motivo; sem motivo válido, inatividade', async () => {
     vi.resetModules();
     const { GET } = await import('../app/sessao/expirou/route');

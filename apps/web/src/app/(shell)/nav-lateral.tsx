@@ -19,7 +19,7 @@ import type { EstadoEntrarConfig } from './entrar-config';
  */
 export function NavLateral({ grupos, modo = 'bko', trocarFilial = false, topo, seletorEmpresa }: { grupos: GrupoVisual[]; modo?: 'bko' | 'portal'; trocarFilial?: boolean; topo?: ReactNode; seletorEmpresa?: ReactNode }) {
   const atual = usePathname();
-  const hrefInicio = modo === 'portal' ? '/plataforma/inicio' : '/';
+  const hrefInicio = '/';
   // UM cálculo de ativo para todo o menu (exatamente um `aria-current` por rota). O detalhe (`notas/:id`) deixa marcado o item da lista de origem.
   const ativo = ativoDoMenu(atual, [hrefInicio, ...grupos.flatMap((g) => g.itens.map((i) => i.href))]);
   const grupoDoAtivo = grupos.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? null;
