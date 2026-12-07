@@ -39,6 +39,7 @@ import {
   materializarDoCofre,
 } from './dbctl-cripto.mjs';
 import {
+  PADRAO_IDENTIFICADOR_PG,
   conferirRotaHost,
   hashParametrosDestino,
   sanitizarSemSegredos,
@@ -51,7 +52,21 @@ const LIMITE_LINHA_BYTES = 128 * 1024;
 const TIMEOUT_SOCKET_MS = 5_000;
 const TTL_OPERACAO_MS = 30 * 60 * 1000;
 const TIMEOUT_SAUDE_MS = 30_000;
-const VERBOS_PERMITIDOS = new Set(['status', 'testar', 'preparar', 'copiar', 'operacao', 'ativar', 'reverter']);
+const VERBOS_PERMITIDOS = new Set(['status', 'testar', 'inspecionar', 'preparar', 'copiar', 'operacao', 'ativar', 'reverter']);
+
+/**
+ * Filtra a saída de `pg_restore --list` removendo objetos privilegiados de DBaaS que exigem SUPERUSER/owner:
+ * `EXTENSION`, `EVENT TRIGGER`, `COMMENT - EXTENSION` e `SCHEMA - public`.
+ * Função pura: preserva comentários `;`, demais schemas (ex.: `plataforma`, `public_extra`), tabelas, triggers e dados.
+ */
+export function filtrarTocRestore(tocTexto) {
+  const linhas = String(tocTexto ?? '').split(/\r?\n/);
+  const reRemover =
+    /^\s*\d+;\s+\d+\s+\d+\s+(?:EXTENSION\b|EVENT\s+TRIGGER\b|COMMENT\s+-\s+EXTENSION\b|SCHEMA\s+-\s+public(?:\s|$))/;
+  const filtradas = linhas.filter((linha) => !reRemover.test(linha));
+  const texto = filtradas.join('\n');
+  return texto.length > 0 && !texto.endsWith('\n') ? `${texto}\n` : texto;
+}
 
 function lerValorEnv(caminhoArquivo, nome) {
   if (!existsSync(caminhoArquivo)) return '';
@@ -293,6 +308,60 @@ export function criarOperacoesReaisHost({
     throw criarErroPg(ultimoErro, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
   }
 
+  function resolverOrigemAtual(bancoOrigemOpcional) {
+    const origemHost = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST');
+    const origemPorta = Number(lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || '5432');
+    const bancoPadrao =
+      lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
+      lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
+      'macuxierp';
+    let origemBanco = bancoPadrao;
+    if (bancoOrigemOpcional !== undefined && bancoOrigemOpcional !== null && String(bancoOrigemOpcional).trim() !== '') {
+      const candidato = String(bancoOrigemOpcional).trim();
+      if (!PADRAO_IDENTIFICADOR_PG.test(candidato)) {
+        const e = new Error('Banco de origem fora do padrão PostgreSQL.');
+        e.codigo = 'DESTINO_INVALIDO';
+        throw e;
+      }
+      origemBanco = candidato;
+    }
+    const origemUser = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
+    const origemSenha = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA');
+    const origemCaPath = join(pastaApp, 'certs', 'dbaas-ca.pem');
+    const origemCa = existsSync(origemCaPath) ? readFileSync(origemCaPath, 'utf8').trim() : '';
+    return {
+      host: origemHost,
+      porta: origemPorta,
+      banco: origemBanco,
+      admin_usuario: origemUser,
+      admin_senha: origemSenha,
+      ca_pem: origemCa,
+      ca_path: origemCaPath,
+    };
+  }
+
+  async function listarBancosOrigem() {
+    const origem = resolverOrigemAtual();
+    if (!origem.host || !origem.admin_usuario || !origem.admin_senha) {
+      return [origem.banco];
+    }
+    try {
+      const { saida } = await executarPsqlManutencao(
+        origem,
+        'SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname',
+        { timeout: 10_000 },
+      );
+      const lista = saida
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lista.length === 0) return [origem.banco];
+      return lista.includes(origem.banco) ? [origem.banco, ...lista.filter((n) => n !== origem.banco)] : lista;
+    } catch {
+      return [origem.banco];
+    }
+  }
+
   return {
     async adquirirTrava(fn) {
       // Serialização cooperativa no arquivo compartilhado `/var/lock/macuxi-producao-vm.lock`
@@ -373,6 +442,146 @@ export function criarOperacoesReaisHost({
       };
     },
 
+    async inspecionarServidor(destino, { bancoAlvo } = {}) {
+      const inicio = Date.now();
+      conferirRota(destino.host);
+      const bancoSelecionado =
+        bancoAlvo && String(bancoAlvo).trim() !== '' ? String(bancoAlvo).trim() : destino.banco;
+      if (!PADRAO_IDENTIFICADOR_PG.test(bancoSelecionado)) {
+        const e = new Error('Banco selecionado fora do padrão PostgreSQL.');
+        e.codigo = 'DESTINO_INVALIDO';
+        throw e;
+      }
+      const { saida: info, bancoManutencao } = await executarPsqlManutencao(
+        destino,
+        `SELECT current_setting('server_version'), coalesce(s.ssl, false)
+         FROM pg_stat_ssl s
+         WHERE s.pid = pg_backend_pid()`,
+      );
+      const latencia_ms = Math.max(1, Date.now() - inicio);
+      const [versao_pg = '', ssl = 'f'] = info.split('|');
+      if (ssl !== 't') {
+        const e = new Error('Conexão sem TLS recusada (produção exige TLS obrigatório).');
+        e.codigo = 'TLS_OBRIGATORIO';
+        throw e;
+      }
+
+      const listaBruta = await executarPsqlDestino(
+        destino,
+        `SELECT d.datname, pg_database_size(d.datname)::bigint
+         FROM pg_database d
+         WHERE d.datistemplate = false
+         ORDER BY d.datname`,
+        { database: bancoManutencao },
+      );
+
+      const bancos_destino = [];
+      for (const linha of listaBruta.split(/\r?\n/).filter(Boolean)) {
+        const [nome = '', tamanhoStr = '0'] = linha.split('|');
+        if (!nome) continue;
+        const tamanho_bytes = Math.max(0, Number.parseInt(tamanhoStr, 10) || 0);
+        try {
+          const resumoDb = await executarPsqlDestino(
+            destino,
+            `SELECT
+               (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')),
+               (SELECT count(*)::int FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+                WHERE c.relkind IN ('r','p')
+                  AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast','controle','plataforma')
+                  AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)),
+               CASE WHEN to_regclass('controle.migracao') IS NOT NULL THEN '1' ELSE '0' END`,
+            { database: nome, timeout: 10_000 },
+          );
+          const [tabsStr = '0', rlsStr = '0', temMig = '0'] = resumoDb.split('|');
+          const tabelas_qtd = Math.max(0, Number.parseInt(tabsStr, 10) || 0);
+          const rls_violacoes = Math.max(0, Number.parseInt(rlsStr, 10) || 0);
+          let ultima_migracao = null;
+          if (temMig === '1') {
+            const mig = await executarPsqlDestino(
+              destino,
+              'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1',
+              { database: nome, timeout: 10_000 },
+            );
+            ultima_migracao = mig || null;
+          }
+          const situacao =
+            tabelas_qtd === 0
+              ? 'vazio'
+              : rls_violacoes > 0
+                ? 'rls_pendente'
+                : ultima_migracao
+                  ? 'pronto'
+                  : 'com_tabelas';
+          bancos_destino.push({
+            nome,
+            tamanho_bytes,
+            tabelas_qtd,
+            ultima_migracao,
+            rls_violacoes,
+            situacao,
+          });
+        } catch {
+          bancos_destino.push({
+            nome,
+            tamanho_bytes,
+            tabelas_qtd: 0,
+            ultima_migracao: null,
+            rls_violacoes: 0,
+            situacao: 'inacessivel',
+          });
+        }
+      }
+
+      const alvoInfo = bancos_destino.find((b) => b.nome === bancoSelecionado);
+      let maiores_tabelas = [];
+      if (alvoInfo && alvoInfo.situacao !== 'inacessivel') {
+        try {
+          const tabsBruto = await executarPsqlDestino(
+            destino,
+            `SELECT n.nspname, c.relname, pg_total_relation_size(c.oid)::bigint, greatest(coalesce(c.reltuples::bigint, 0), 0)
+             FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
+             ORDER BY pg_total_relation_size(c.oid) DESC
+             LIMIT 20`,
+            { database: bancoSelecionado, timeout: 10_000 },
+          );
+          maiores_tabelas = tabsBruto
+            .split(/\r?\n/)
+            .filter(Boolean)
+            .map((l) => {
+              const [schema = '', tabela = '', tam = '0', lin = '0'] = l.split('|');
+              return {
+                schema,
+                tabela,
+                tamanho_bytes: Math.max(0, Number.parseInt(tam, 10) || 0),
+                linhas_estimadas: Math.max(0, Number.parseInt(lin, 10) || 0),
+              };
+            })
+            .filter((t) => t.schema && t.tabela);
+        } catch {
+          maiores_tabelas = [];
+        }
+      }
+
+      const bancos_origem = await listarBancosOrigem();
+      return {
+        host: destino.host,
+        porta: destino.porta,
+        banco_selecionado: bancoSelecionado,
+        versao_pg,
+        tls: true,
+        tls_verificado: Boolean(destino.ca_pem),
+        latencia_ms,
+        bancos_destino,
+        bancos_origem,
+        maiores_tabelas,
+      };
+    },
+
     async prepararBanco(destino, { modoPreparo, superadminSnapshot }) {
       const inicio = Date.now();
       const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
@@ -447,43 +656,39 @@ export function criarOperacoesReaisHost({
       await rodarCompose(['start', 'macuxierp-worker'], {}, 60_000);
     },
 
-    async copiarDadosCompleto(destino) {
+    async copiarDadosCompleto(destino, opcoes = {}) {
+      const origem = resolverOrigemAtual(opcoes?.banco_origem);
       mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
       const tmpDir = mkdtempSync(join(pastaTmpBase, 'copia-'));
       chmodSync(tmpDir, 0o700);
       try {
         const dumpPath = join(tmpDir, 'origem.dump');
-        const origemHost = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST');
-        const origemPorta = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || '5432';
-        const origemBanco =
-          lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
-          lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
-          'macuxierp';
-        const origemUser = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
-        const origemSenha = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA');
-        const origemCa = join(pastaApp, 'certs', 'dbaas-ca.pem');
-
+        const listaPath = join(tmpDir, 'restore.list');
         const envOrigem = {
           ...process.env,
-          PGHOST: origemHost,
-          PGPORT: origemPorta,
-          PGUSER: origemUser,
-          PGPASSWORD: origemSenha,
-          PGDATABASE: origemBanco,
-          PGSSLMODE: existsSync(origemCa) ? 'verify-full' : 'require',
-          ...(existsSync(origemCa) ? { PGSSLROOTCERT: origemCa } : {}),
+          PGHOST: origem.host,
+          PGPORT: String(origem.porta),
+          PGUSER: origem.admin_usuario,
+          PGPASSWORD: origem.admin_senha,
+          PGDATABASE: origem.banco,
+          PGSSLMODE: existsSync(origem.ca_path) ? 'verify-full' : 'require',
+          ...(existsSync(origem.ca_path) ? { PGSSLROOTCERT: origem.ca_path } : {}),
         };
-        // Dump lógico sem SUPERUSER (--no-owner --no-privileges)
+        // Dump lógico sem SUPERUSER (--no-owner --no-privileges --enable-row-security)
         try {
-          await executarComando('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '-f', dumpPath], {
-            env: envOrigem,
-            timeout: 600_000,
-          });
+          await executarComando(
+            'pg_dump',
+            ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '-f', dumpPath],
+            {
+              env: envOrigem,
+              timeout: 600_000,
+            },
+          );
         } catch (err) {
           throw criarErroPg(
             err,
-            { host: origemHost, porta: Number(origemPorta) || 5432, admin_senha: origemSenha },
-            { ferramenta: 'pg_dump', segredos: [origemSenha, destino.admin_senha] },
+            { host: origem.host, porta: origem.porta, admin_senha: origem.admin_senha },
+            { ferramenta: 'pg_dump', segredos: [origem.admin_senha, destino.admin_senha] },
           );
         }
 
@@ -495,6 +700,14 @@ export function criarOperacoesReaisHost({
           const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
           await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
         }
+
+        // Garante extensões necessárias no destino antes do pg_restore (evita erro de owner em extensões gerenciadas do DBaaS)
+        await executarPsqlDestino(
+          destino,
+          'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;',
+          { database: destino.banco },
+        );
+
         const envDest = {
           ...process.env,
           PGHOST: destino.host,
@@ -509,14 +722,41 @@ export function criarOperacoesReaisHost({
           gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
           envDest.PGSSLROOTCERT = caPath;
         }
+
+        // Gera lista TOC filtrada removendo EXTENSION, EVENT TRIGGER, COMMENT - EXTENSION e SCHEMA - public
+        let tocBruto = '';
+        try {
+          const resLista = await executarComando('pg_restore', ['--list', dumpPath], {
+            env: envDest,
+            timeout: 60_000,
+            maxBuffer: 16 * 1024 * 1024,
+          });
+          tocBruto = resLista?.stdout ?? '';
+        } catch (err) {
+          throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origem.admin_senha, destino.admin_senha] });
+        }
+        gravarAtomico(listaPath, filtrarTocRestore(tocBruto), 0o600);
+
         try {
           await executarComando(
             'pg_restore',
-            ['--no-owner', '--no-privileges', '--clean', '--if-exists', '--dbname', destino.banco, dumpPath],
+            [
+              '--use-list',
+              listaPath,
+              '--no-comments',
+              '--no-owner',
+              '--no-privileges',
+              '--clean',
+              '--if-exists',
+              '--exit-on-error',
+              '--dbname',
+              destino.banco,
+              dumpPath,
+            ],
             { env: envDest, timeout: 600_000 },
           );
         } catch (err) {
-          throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origemSenha, destino.admin_senha] });
+          throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origem.admin_senha, destino.admin_senha] });
         }
         await this.prepararBanco(destino, { modoPreparo: 'completo' });
       } finally {
@@ -524,19 +764,8 @@ export function criarOperacoesReaisHost({
       }
     },
 
-    async conferirPosCopia(destino) {
-      const origemHost = lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST');
-      const origemPorta = Number(lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXI_PG_PORTA') || '5432');
-      const origemBanco =
-        lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
-        lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
-        'macuxierp';
-      const origemUser = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
-      const origemSenha = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_SENHA');
-      const origemCa = existsSync(join(pastaApp, 'certs', 'dbaas-ca.pem'))
-        ? readFileSync(join(pastaApp, 'certs', 'dbaas-ca.pem'), 'utf8')
-        : '';
-      const origem = { host: origemHost, porta: origemPorta, banco: origemBanco, admin_usuario: origemUser, admin_senha: origemSenha, ca_pem: origemCa };
+    async conferirPosCopia(destino, opcoes = {}) {
+      const origem = resolverOrigemAtual(opcoes?.banco_origem);
 
       const sqlContagens = `
         SELECT n.nspname || '.' || c.relname || '|' || coalesce(c.reltuples::bigint, 0)
@@ -544,9 +773,9 @@ export function criarOperacoesReaisHost({
         WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
         ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 5`;
       const [origLinhas, destLinhas, origMig, destMig] = await Promise.all([
-        executarPsqlDestino(origem, sqlContagens, { database: origemBanco }),
+        executarPsqlDestino(origem, sqlContagens, { database: origem.banco }),
         executarPsqlDestino(destino, sqlContagens, { database: destino.banco }),
-        executarPsqlDestino(origem, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: origemBanco }),
+        executarPsqlDestino(origem, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: origem.banco }),
         executarPsqlDestino(destino, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: destino.banco }),
       ]);
       const mapaOrig = new Map(origLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
@@ -737,7 +966,7 @@ export function criarControladorDbctl({
     ];
   }
 
-  async function executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes) {
+  async function executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes, { bancoOrigem, confirmarSobrescrita = false } = {}) {
     const inicio = Date.now();
     const prog = reg.progresso;
     const etapas = prog.etapas;
@@ -754,9 +983,15 @@ export function criarControladorDbctl({
 
     try {
       await ops.adquirirTrava(async () => {
-        // Etapa 1: Validar destino (TLS, PG 16, privilégios, espaço livre)
+        // Etapa 1: Validar destino (TLS, PG 16, privilégios, espaço livre, proteção contra sobrescrita)
         marcar(0, 'em_andamento', 'Conferindo TLS, PostgreSQL 16, privilégios e espaço livre');
         const diag = await ops.testarConexao(destino, tamanhoOrigemBytes);
+        if (diag.destino_tem_dados && !confirmarSobrescrita) {
+          reg.destino_tem_dados = true;
+          const e = new Error('O banco de destino já contém dados. Confirme explicitamente a sobrescrita para continuar.');
+          e.codigo = 'DESTINO_COM_DADOS';
+          throw e;
+        }
         if (!diag.espaco_suficiente) {
           const e = new Error('Espaço livre no banco de destino é menor que o tamanho do banco atual.');
           e.codigo = 'ESPACO_INSUFICIENTE';
@@ -770,14 +1005,15 @@ export function criarControladorDbctl({
         workerPausado = true;
         marcar(1, 'concluida', 'Escrita pausada com segurança');
 
-        // Etapa 3: Papéis e cópia completa (pg_dump --no-owner --no-privileges / pg_restore)
+        // Etapa 3: Papéis e cópia completa (pg_dump --no-owner --no-privileges --enable-row-security / pg_restore --use-list)
         marcar(2, 'em_andamento', 'Copiando dados e configurando papéis no destino');
-        await ops.copiarDadosCompleto(destino);
+        const opcoesOrigem = bancoOrigem ? { banco_origem: bancoOrigem } : undefined;
+        await (opcoesOrigem ? ops.copiarDadosCompleto(destino, opcoesOrigem) : ops.copiarDadosCompleto(destino));
         marcar(2, 'concluida', '100% copiado');
 
         // Etapa 4: Conferência pós-cópia (contagens, última migração, papéis)
         marcar(3, 'em_andamento', 'Comparando tabelas, migrações e papéis origem × destino');
-        const conferencia = await ops.conferirPosCopia(destino);
+        const conferencia = await (opcoesOrigem ? ops.conferirPosCopia(destino, opcoesOrigem) : ops.conferirPosCopia(destino));
         const divergencias = conferencia.filter((c) => !c.conferido);
         prog.conferencia = conferencia;
         if (divergencias.length > 0) {
@@ -799,6 +1035,7 @@ export function criarControladorDbctl({
       prog.duracao_ms = Math.max(1, Date.now() - inicio);
       prog.atualizado_em_utc = relogio().toISOString();
       reg.copiado_ok = true;
+      reg.destino_tem_dados = true;
       reg.pronto_para_ativar = true;
       reg.expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
 
@@ -810,6 +1047,7 @@ export function criarControladorDbctl({
         host: destino.host,
         porta: destino.porta,
         banco: destino.banco,
+        ...(bancoOrigem ? { banco_origem: bancoOrigem } : {}),
         duracao_ms: prog.duracao_ms,
       });
     } catch (err) {
@@ -841,6 +1079,7 @@ export function criarControladorDbctl({
         host: destino.host,
         porta: destino.porta,
         banco: destino.banco,
+        ...(bancoOrigem ? { banco_origem: bancoOrigem } : {}),
         duracao_ms: prog.duracao_ms,
       });
     }
@@ -896,6 +1135,56 @@ export function criarControladorDbctl({
       return { ok: true, progresso: reg.progresso };
     }
 
+    if (req.verbo === 'inspecionar') {
+      const inicio = Date.now();
+      let destino;
+      try {
+        destino = validarDestino(req.destino, { validarCa });
+      } catch (err) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
+      }
+      const bancoAlvoBruto = typeof req.banco_alvo === 'string' ? req.banco_alvo.trim() : '';
+      if (bancoAlvoBruto && !PADRAO_IDENTIFICADOR_PG.test(bancoAlvoBruto)) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: 'Banco selecionado fora do padrão PostgreSQL.' };
+      }
+      if (typeof ops.inspecionarServidor !== 'function') {
+        return { ok: false, codigo: 'FALHA_CONEXAO', motivo: 'Inspeção multibanco indisponível neste controlador.' };
+      }
+      try {
+        const res = await ops.inspecionarServidor(destino, { bancoAlvo: bancoAlvoBruto || destino.banco });
+        auditar({
+          acao: 'inspecionar',
+          ator_id,
+          request_id,
+          resultado: 'ok',
+          host: destino.host,
+          porta: destino.porta,
+          banco: res.banco_selecionado,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return {
+          ok: true,
+          ...res,
+          atualizado_em_utc: relogio().toISOString(),
+        };
+      } catch (err) {
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao inspecionar servidor.', [destino.admin_senha]);
+        const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_CONEXAO';
+        auditar({
+          acao: 'inspecionar',
+          ator_id,
+          request_id,
+          resultado: 'erro',
+          codigo,
+          host: destino.host,
+          porta: destino.porta,
+          banco: bancoAlvoBruto || destino.banco,
+          duracao_ms: Math.max(1, Date.now() - inicio),
+        });
+        return { ok: false, codigo, motivo };
+      }
+    }
+
     if (req.verbo === 'testar') {
       const inicio = Date.now();
       let destino;
@@ -907,6 +1196,19 @@ export function criarControladorDbctl({
       try {
         const tamanhoOrigem = Number(req.tamanho_origem_bytes ?? 0);
         const diagnostico = await ops.testarConexao(destino, tamanhoOrigem);
+        let bancos_destino;
+        let bancos_origem;
+        let maiores_tabelas;
+        if (typeof ops.inspecionarServidor === 'function') {
+          try {
+            const insp = await ops.inspecionarServidor(destino, { bancoAlvo: destino.banco });
+            bancos_destino = insp.bancos_destino;
+            bancos_origem = insp.bancos_origem;
+            maiores_tabelas = insp.maiores_tabelas;
+          } catch {
+            // Inspeção multibanco complementar não bloqueia o resultado principal do testar
+          }
+        }
         const operacao_id = randomUUID();
         const expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
         operacoesMemoria.set(operacao_id, {
@@ -936,6 +1238,9 @@ export function criarControladorDbctl({
           operacao_id,
           expira_em_utc: new Date(expira_em_ms).toISOString(),
           diagnostico,
+          ...(bancos_destino ? { bancos_destino } : {}),
+          ...(bancos_origem ? { bancos_origem } : {}),
+          ...(maiores_tabelas ? { maiores_tabelas } : {}),
         };
       } catch (err) {
         const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao testar conexão.', [destino.admin_senha]);
@@ -981,6 +1286,7 @@ export function criarControladorDbctl({
       try {
         const resumo = await ops.prepararBanco(destino, { modoPreparo, superadminSnapshot: req.superadmin_snapshot });
         reg.preparado_ok = true;
+        reg.destino_tem_dados = true;
         reg.pronto_para_ativar = true;
         reg.expira_em_ms = relogio().getTime() + TTL_OPERACAO_MS;
         auditar({
@@ -1020,6 +1326,10 @@ export function criarControladorDbctl({
       } catch (err) {
         return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: sanitizarSemSegredos(err.message, [req.destino?.admin_senha]) };
       }
+      const bancoOrigem = typeof req.banco_origem === 'string' && req.banco_origem.trim() !== '' ? req.banco_origem.trim() : undefined;
+      if (bancoOrigem && !PADRAO_IDENTIFICADOR_PG.test(bancoOrigem)) {
+        return { ok: false, codigo: 'DESTINO_INVALIDO', motivo: 'Banco de origem fora do padrão PostgreSQL.' };
+      }
       const reg = operacoesMemoria.get(req.operacao_id);
       if (!reg || !reg.testado_ok || reg.expira_em_ms < relogio().getTime()) {
         return { ok: false, codigo: 'OPERACAO_INVALIDA', motivo: 'Teste a conexão do destino antes de iniciar a cópia.' };
@@ -1054,7 +1364,10 @@ export function criarControladorDbctl({
 
       const tamanhoOrigemBytes = Number(req.tamanho_origem_bytes ?? 0);
       // Dispara em segundo plano (assíncrono); testes podem aguardar com `reg._promessa` ou polling via `operacao`
-      reg._promessa = executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes);
+      reg._promessa = executarCopiaAssincrona(reg, destino, tamanhoOrigemBytes, {
+        bancoOrigem,
+        confirmarSobrescrita: req.confirmar_sobrescrita === true,
+      });
       return { ok: true, progresso: reg.progresso };
     }
 

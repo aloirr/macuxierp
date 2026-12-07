@@ -15,6 +15,7 @@ import { PADRAO_UUID } from './banco';
 export const CAMINHOS_BANCO_DADOS_PLATAFORMA = Object.freeze({
   status: '/banco/status',
   testar: '/banco/testar',
+  inspecionar: '/banco/inspecionar',
   preparar: '/banco/preparar',
   copiar: '/banco/copiar',
   operacao: '/banco/operacoes/:id',
@@ -26,6 +27,7 @@ export const CAMINHOS_BANCO_DADOS_PLATAFORMA = Object.freeze({
 export const ACOES_BANCO_DADOS_PLATAFORMA = Object.freeze([
   'plataforma.banco.status',
   'plataforma.banco.testar',
+  'plataforma.banco.inspecionar',
   'plataforma.banco.preparar',
   'plataforma.banco.copiar',
   'plataforma.banco.operacao',
@@ -176,6 +178,18 @@ export const TestarBancoEntrada = z
   .strict();
 export type TestarBancoEntrada = z.infer<typeof TestarBancoEntrada>;
 
+export const InspecionarBancoEntrada = z
+  .object({
+    destino: DestinoBancoEntrada,
+    banco_alvo: z
+      .string()
+      .trim()
+      .regex(PADRAO_IDENTIFICADOR_PG, 'Identificador PostgreSQL inválido para banco selecionado.')
+      .optional(),
+  })
+  .strict();
+export type InspecionarBancoEntrada = z.infer<typeof InspecionarBancoEntrada>;
+
 export const PrepararBancoEntrada = z
   .object({
     operacao_id: Uuid,
@@ -203,6 +217,11 @@ export const CopiarBancoEntrada = z
   .object({
     operacao_id: Uuid,
     destino: DestinoBancoEntrada,
+    banco_origem: z
+      .string()
+      .trim()
+      .regex(PADRAO_IDENTIFICADOR_PG, 'Identificador PostgreSQL inválido para banco de origem.')
+      .optional(),
     confirmar_sobrescrita: z.boolean().default(false),
     senha_master: z.string().min(1, 'Informe sua senha atual.').max(256),
     codigo_totp: z
@@ -332,11 +351,43 @@ export const DiagnosticoTesteBanco = z.object({
 });
 export type DiagnosticoTesteBanco = z.infer<typeof DiagnosticoTesteBanco>;
 
+export const SituacaoBancoInspecionado = z.enum(['vazio', 'pronto', 'com_tabelas', 'rls_pendente', 'inacessivel']);
+export type SituacaoBancoInspecionado = z.infer<typeof SituacaoBancoInspecionado>;
+
+export const BancoInspecionado = z.object({
+  nome: z.string(),
+  tamanho_bytes: z.number().int().min(0),
+  tabelas_qtd: z.number().int().min(0),
+  ultima_migracao: z.string().nullable(),
+  rls_violacoes: z.number().int().min(0),
+  situacao: SituacaoBancoInspecionado,
+});
+export type BancoInspecionado = z.infer<typeof BancoInspecionado>;
+
+export const InspecionarBancoResposta = z.object({
+  ok: z.literal(true),
+  host: z.string(),
+  porta: z.number().int(),
+  banco_selecionado: z.string(),
+  versao_pg: z.string(),
+  tls: z.boolean(),
+  tls_verificado: z.boolean(),
+  latencia_ms: z.number().int().min(0),
+  bancos_destino: z.array(BancoInspecionado),
+  bancos_origem: z.array(z.string()),
+  maiores_tabelas: z.array(MaiorTabelaBanco),
+  atualizado_em_utc: InstanteIso,
+});
+export type InspecionarBancoResposta = z.infer<typeof InspecionarBancoResposta>;
+
 export const TestarBancoResposta = z.object({
   ok: z.literal(true),
   operacao_id: Uuid,
   expira_em_utc: InstanteIso,
   diagnostico: DiagnosticoTesteBanco,
+  bancos_destino: z.array(BancoInspecionado).optional(),
+  bancos_origem: z.array(z.string()).optional(),
+  maiores_tabelas: z.array(MaiorTabelaBanco).optional(),
 });
 export type TestarBancoResposta = z.infer<typeof TestarBancoResposta>;
 

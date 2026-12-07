@@ -31,6 +31,7 @@ import {
   criarControladorDbctl,
   criarOperacoesReaisHost,
   diagnosticarErroPsql,
+  filtrarTocRestore,
   iniciarServidorUnixDbctl,
   montarSqlSnapshotSuperadmin,
 } from './producao/dbctl-servidor.mjs';
@@ -841,5 +842,246 @@ describe('macuxi-erp-dbctl — diagnóstico claro do psql/pg_dump/pg_restore, mk
         return true;
       },
     );
+  });
+});
+
+describe('macuxi-erp-dbctl — filtrarTocRestore (pgaudit DBaaS), banco_origem e inspeção multibanco', () => {
+  it('filtrarTocRestore remove EXTENSION, EVENT TRIGGER, COMMENT - EXTENSION e SCHEMA - public preservando demais itens', () => {
+    const toc = [
+      '; Archive created at 2026-12-07 10:00:00 UTC',
+      '2; 3079 16384 EXTENSION - pgaudit ',
+      '3; 3079 16395 EXTENSION - pgcrypto ',
+      '4; 0 0 COMMENT - EXTENSION pgaudit ',
+      '5; 3466 16500 EVENT TRIGGER - pgaudit_ddl_command_end postgres',
+      '6; 2615 2200 SCHEMA - public pg_database_owner',
+      '7; 2615 16600 SCHEMA - public_extra macuxi_admin',
+      '8; 2615 16601 SCHEMA - plataforma macuxi_admin',
+      '9; 1259 16602 TABLE plataforma superadmin macuxi_admin',
+      '10; 2620 16603 TRIGGER plataforma trg_audit macuxi_admin',
+      '11; 0 0 COMMENT - TABLE plataforma superadmin',
+      '12; 0 16602 TABLE DATA plataforma superadmin macuxi_admin',
+    ].join('\n');
+
+    const filtrado = filtrarTocRestore(toc);
+    assert.ok(!filtrado.includes('EXTENSION - pgaudit'));
+    assert.ok(!filtrado.includes('EXTENSION - pgcrypto'));
+    assert.ok(!filtrado.includes('COMMENT - EXTENSION pgaudit'));
+    assert.ok(!filtrado.includes('EVENT TRIGGER - pgaudit_ddl_command_end'));
+    assert.ok(!filtrado.includes('SCHEMA - public pg_database_owner'));
+
+    assert.ok(filtrado.includes('; Archive created'));
+    assert.ok(filtrado.includes('SCHEMA - public_extra'));
+    assert.ok(filtrado.includes('SCHEMA - plataforma'));
+    assert.ok(filtrado.includes('TABLE plataforma superadmin'));
+    assert.ok(filtrado.includes('TRIGGER plataforma trg_audit'));
+    assert.ok(filtrado.includes('COMMENT - TABLE plataforma superadmin'));
+    assert.ok(filtrado.includes('TABLE DATA plataforma superadmin'));
+  });
+
+  it('copiarDadosCompleto usa --enable-row-security, cria extensões, filtra restore.list via pg_restore --list e aceita banco_origem em dump e conferirPosCopia', async () => {
+    const env = criarAmbienteTeste('pg-restore-toc-origem');
+    const chamadas = [];
+    let conteudoListaRestore = '';
+
+    const tocExemplo = [
+      '; Archive',
+      '2; 3079 16384 EXTENSION - pgaudit',
+      '3; 0 0 COMMENT - EXTENSION pgaudit',
+      '4; 3466 16500 EVENT TRIGGER - pgaudit_ddl_command_end postgres',
+      '5; 2615 2200 SCHEMA - public pg_database_owner',
+      '6; 2615 16601 SCHEMA - plataforma macuxi_admin',
+      '7; 1259 16602 TABLE plataforma superadmin macuxi_admin',
+    ].join('\n');
+
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args, opts) {
+        chamadas.push({ bin, args: [...args], pgDatabase: opts?.env?.PGDATABASE });
+        if (bin === 'pg_restore' && args[0] === '--list') {
+          return { stdout: tocExemplo, stderr: '' };
+        }
+        if (bin === 'pg_restore' && args.includes('--use-list')) {
+          const listaPath = args[args.indexOf('--use-list') + 1];
+          conteudoListaRestore = readFileSync(listaPath, 'utf8');
+          return { stdout: '', stderr: '' };
+        }
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0142_teste.sql\n', stderr: '' };
+          if (sql.includes('reltuples')) return { stdout: 'plataforma.superadmin|1\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    await ops.copiarDadosCompleto(DESTINO, { banco_origem: 'macuxierp_homolog' });
+
+    const dumpCall = chamadas.find((c) => c.bin === 'pg_dump');
+    assert.ok(dumpCall, 'pg_dump deve ser chamado');
+    assert.equal(dumpCall.pgDatabase, 'macuxierp_homolog');
+    assert.ok(dumpCall.args.includes('--format=custom'));
+    assert.ok(dumpCall.args.includes('--no-owner'));
+    assert.ok(dumpCall.args.includes('--no-privileges'));
+    assert.ok(dumpCall.args.includes('--enable-row-security'));
+
+    const extCall = chamadas.find((c) => c.bin === 'psql' && c.args.some((a) => a.includes('CREATE EXTENSION IF NOT EXISTS pgcrypto')));
+    assert.ok(extCall, 'deve garantir extensões pgcrypto, pg_trgm e unaccent antes do pg_restore');
+    assert.match(extCall.args[extCall.args.length - 1], /pg_trgm/);
+    assert.match(extCall.args[extCall.args.length - 1], /unaccent/);
+
+    const listCall = chamadas.find((c) => c.bin === 'pg_restore' && c.args[0] === '--list');
+    assert.ok(listCall, 'pg_restore --list deve ser executado');
+
+    const restoreCall = chamadas.find((c) => c.bin === 'pg_restore' && c.args.includes('--use-list'));
+    assert.ok(restoreCall, 'pg_restore --use-list deve ser executado');
+    assert.ok(restoreCall.args.includes('--no-comments'));
+    assert.ok(restoreCall.args.includes('--no-owner'));
+    assert.ok(restoreCall.args.includes('--no-privileges'));
+    assert.ok(restoreCall.args.includes('--clean'));
+    assert.ok(restoreCall.args.includes('--if-exists'));
+    assert.ok(restoreCall.args.includes('--exit-on-error'));
+    assert.ok(restoreCall.args.includes('--dbname'));
+    assert.equal(restoreCall.args[restoreCall.args.indexOf('--dbname') + 1], DESTINO.banco);
+
+    assert.ok(!conteudoListaRestore.includes('pgaudit'));
+    assert.ok(!conteudoListaRestore.includes('EVENT TRIGGER'));
+    assert.ok(!conteudoListaRestore.includes('SCHEMA - public'));
+    assert.ok(conteudoListaRestore.includes('SCHEMA - plataforma'));
+
+    // conferirPosCopia respeita banco_origem
+    chamadas.length = 0;
+    const conf = await ops.conferirPosCopia(DESTINO, { banco_origem: 'macuxierp_homolog' });
+    assert.ok(conf.every((i) => i.conferido));
+    assert.ok(chamadas.some((c) => c.bin === 'psql' && c.args.includes('macuxierp_homolog')));
+
+    // Recusa banco_origem inválido
+    await assert.rejects(
+      () => ops.copiarDadosCompleto(DESTINO, { banco_origem: 'Banco;DROP' }),
+      (err) => err.codigo === 'DESTINO_INVALIDO',
+    );
+  });
+
+  it('inspecionarServidor lista bancos destino/origem + maiores tabelas, e controlador suporta verbo inspecionar, testar multibanco e preparar marcando destino_tem_dados', async () => {
+    const env = criarAmbienteTeste('multibanco-inspecionar');
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args, opts) {
+        if (bin !== 'psql') return { stdout: '', stderr: '' };
+        const host = opts?.env?.PGHOST;
+        const db = args[args.indexOf('-d') + 1];
+        const sql = args[args.length - 1] || '';
+
+        if (host === HOST_ATUAL) {
+          if (sql.includes('FROM pg_database WHERE datistemplate = false')) {
+            return { stdout: 'macuxierp\nmacuxierp_hml\npostgres\n', stderr: '' };
+          }
+        }
+        if (sql.includes("current_setting('server_version')")) {
+          return { stdout: '16.6|t|t|t\n', stderr: '' };
+        }
+        if (sql.includes('pg_database_size(d.datname)')) {
+          return { stdout: 'macuxierp_novo|104857600\nmacuxierp_vazio|8388608\npostgres|7340032\n', stderr: '' };
+        }
+        if (sql.includes("to_regclass('controle.migracao')")) {
+          if (db === 'macuxierp_novo') return { stdout: '45|0|1\n', stderr: '' };
+          if (db === 'macuxierp_vazio') return { stdout: '0|0|0\n', stderr: '' };
+          if (db === 'postgres') return { stdout: '2|0|0\n', stderr: '' };
+        }
+        if (sql.includes('FROM controle.migracao')) {
+          return { stdout: '0142_multibanco.sql\n', stderr: '' };
+        }
+        if (sql.includes('pg_total_relation_size(c.oid)::bigint')) {
+          return { stdout: 'fiscal|nfe_xml|4096000|1200\npedido|pedido_item|2048000|8500\n', stderr: '' };
+        }
+        if (sql.includes('FROM pg_database WHERE datname =')) {
+          return { stdout: '1\n', stderr: '' };
+        }
+        if (sql.includes('count(*)::int')) {
+          return { stdout: '0\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const insp = await ops.inspecionarServidor(DESTINO, { bancoAlvo: 'macuxierp_novo' });
+    assert.equal(insp.banco_selecionado, 'macuxierp_novo');
+    assert.equal(insp.versao_pg, '16.6');
+    assert.equal(insp.bancos_destino.length, 3);
+    assert.deepEqual(
+      insp.bancos_destino.map((b) => [b.nome, b.situacao, b.ultima_migracao]),
+      [
+        ['macuxierp_novo', 'pronto', '0142_multibanco.sql'],
+        ['macuxierp_vazio', 'vazio', null],
+        ['postgres', 'com_tabelas', null],
+      ],
+    );
+    assert.deepEqual(insp.bancos_origem, ['macuxierp', 'macuxierp_hml', 'postgres']);
+    assert.equal(insp.maiores_tabelas.length, 2);
+    assert.equal(insp.maiores_tabelas[0].tabela, 'nfe_xml');
+
+    // Testa controlador com verbo inspecionar, testar enriquecido e preparar -> copiar exigindo sobrescrita
+    const controlador = criarControladorDbctl({
+      ...env,
+      validarCa: false,
+      operacoes: {
+        ...ops,
+        adquirirTrava: (fn) => fn(),
+        async prepararBanco() {
+          return { banco_criado: false, ultima_migracao: '0142_multibanco.sql', papeis_ok: true, modo_preparo: 'superadmin', duracao_ms: 5 };
+        },
+        async pausarWorker() {},
+        async retomarWorker() {},
+      },
+    });
+
+    const resInsp = await controlador.processarRequisicao({
+      verbo: 'inspecionar',
+      ator_id: 'sa-1',
+      destino: DESTINO,
+      banco_alvo: 'macuxierp_novo',
+    });
+    assert.equal(resInsp.ok, true);
+    assert.equal(resInsp.bancos_destino.length, 3);
+    assert.deepEqual(resInsp.bancos_origem, ['macuxierp', 'macuxierp_hml', 'postgres']);
+
+    const resTestar = await controlador.processarRequisicao({
+      verbo: 'testar',
+      ator_id: 'sa-1',
+      destino: DESTINO,
+    });
+    assert.equal(resTestar.ok, true);
+    assert.equal(resTestar.diagnostico.destino_tem_dados, false);
+    assert.equal(resTestar.bancos_destino.length, 3);
+    assert.deepEqual(resTestar.bancos_origem, ['macuxierp', 'macuxierp_hml', 'postgres']);
+
+    // Preparar marca destino_tem_dados = true; copiar em seguida sem confirmar_sobrescrita é bloqueado com DESTINO_COM_DADOS
+    const resPrep = await controlador.processarRequisicao({
+      verbo: 'preparar',
+      ator_id: 'sa-1',
+      operacao_id: resTestar.operacao_id,
+      destino: DESTINO,
+      modo_preparo: 'superadmin',
+    });
+    assert.equal(resPrep.ok, true);
+
+    const resCopiarSemConf = await controlador.processarRequisicao({
+      verbo: 'copiar',
+      ator_id: 'sa-1',
+      operacao_id: resTestar.operacao_id,
+      destino: DESTINO,
+      confirmar_sobrescrita: false,
+    });
+    assert.equal(resCopiarSemConf.ok, false);
+    assert.equal(resCopiarSemConf.codigo, 'DESTINO_COM_DADOS');
   });
 });

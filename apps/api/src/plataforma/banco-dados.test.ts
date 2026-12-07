@@ -845,4 +845,161 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
       await app.close();
     }
   });
+
+  it('multibanco: POST /v1/plataforma/banco/inspecionar exige Master (sem senha/TOTP), fecha transação antes do dbctl, testa banco_origem no copiar e não vaza senha', async () => {
+    const duble = criarBancoDuble({ hashMaster });
+    const payloadsRecebidos: Array<Record<string, unknown>> = [];
+    const operacaoId = '550e8400-e29b-41d4-a716-446655440888';
+
+    const BANCOS_DESTINO = [
+      { nome: 'macuxierp', tamanho_bytes: 512 * 1024 * 1024, tabelas_qtd: 48, ultima_migracao: '0140_ia.sql', rls_violacoes: 0, situacao: 'pronto' },
+      { nome: 'macuxierp_hml', tamanho_bytes: 12 * 1024 * 1024, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: 0, situacao: 'vazio' },
+    ];
+    const BANCOS_ORIGEM = ['macuxierp', 'macuxierp_staging'];
+    const MAIORES_TABELAS = [
+      { schema: 'fiscal', tabela: 'nfe_xml', tamanho_bytes: 2048000, linhas_estimadas: 4500 },
+    ];
+
+    const dbctlMock: ClienteDbctl = {
+      async enviar(payload) {
+        expect(duble.transacoesAbertasAgora()).toBe(0);
+        payloadsRecebidos.push(payload);
+        if (payload.verbo === 'inspecionar') {
+          return {
+            ok: true,
+            host: DESTINO.host,
+            porta: DESTINO.porta,
+            banco_selecionado: String(payload.banco_alvo ?? DESTINO.banco),
+            versao_pg: '16.6',
+            tls: true,
+            tls_verificado: false,
+            latencia_ms: 6,
+            bancos_destino: BANCOS_DESTINO,
+            bancos_origem: BANCOS_ORIGEM,
+            maiores_tabelas: MAIORES_TABELAS,
+            atualizado_em_utc: AGORA.toISOString(),
+          };
+        }
+        if (payload.verbo === 'testar') {
+          return {
+            ok: true,
+            operacao_id: operacaoId,
+            expira_em_utc: new Date(AGORA.getTime() + 1_800_000).toISOString(),
+            diagnostico: {
+              versao_pg: '16.6',
+              tls: true,
+              tls_verificado: false,
+              latencia_ms: 5,
+              createdb: true,
+              createrole: true,
+              rota_dev: 'eth0',
+              banco_existe: true,
+              destino_tem_dados: true,
+              tabelas_existentes: 48,
+              espaco_livre_bytes: 40 * 1024 ** 3,
+              tamanho_origem_bytes: MONITORAMENTO_SQL.tamanho_bytes,
+              espaco_suficiente: true,
+            },
+            bancos_destino: BANCOS_DESTINO,
+            bancos_origem: BANCOS_ORIGEM,
+            maiores_tabelas: MAIORES_TABELAS,
+          };
+        }
+        if (payload.verbo === 'copiar') {
+          return {
+            ok: true,
+            progresso: {
+              operacao_id: operacaoId,
+              tipo: 'copiar',
+              status: 'em_andamento',
+              etapa_atual: 1,
+              total_etapas: 4,
+              etapas: [1, 2, 3, 4].map((numero) => ({ numero, titulo: `Etapa ${numero}`, status: 'pendente' })),
+              pronto_para_ativar: false,
+              atualizado_em_utc: AGORA.toISOString(),
+            },
+          };
+        }
+        return { ok: true };
+      },
+    };
+
+    let agoraAtual = AGORA;
+    const app = await montarAppTeste({ banco: duble.banco, dbctl: dbctlMock, relogio: () => agoraAtual });
+    try {
+      // 401 sem autenticação
+      const r401 = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/inspecionar`,
+        headers: CSRF,
+        payload: { destino: DESTINO },
+      });
+      expect(r401.statusCode).toBe(401);
+
+      // 403 para administrador e consulta_equipe
+      for (const tok of [TOK_ADMIN, TOK_ANALISTA]) {
+        const r403 = await app.inject({
+          method: 'POST',
+          url: `${PREFIXO_PLATAFORMA}/banco/inspecionar`,
+          headers: CSRF,
+          cookies: { [COOKIE_CONFIG]: tok },
+          payload: { destino: DESTINO },
+        });
+        expect(r403.statusCode).toBe(403);
+      }
+
+      // 200 para Master sem senha_master nem TOTP
+      const rInsp = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/inspecionar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { destino: DESTINO, banco_alvo: 'macuxierp_hml' },
+      });
+      expect(rInsp.statusCode).toBe(200);
+      expect(rInsp.headers['cache-control']).toBe('no-store');
+      expect(rInsp.body).not.toContain(SENHA_DESTINO);
+      const bodyInsp = rInsp.json();
+      expect(bodyInsp.banco_selecionado).toBe('macuxierp_hml');
+      expect(bodyInsp.bancos_destino).toHaveLength(2);
+      expect(bodyInsp.bancos_origem).toEqual(BANCOS_ORIGEM);
+      expect(bodyInsp.maiores_tabelas).toEqual(MAIORES_TABELAS);
+
+      // Testar já retorna bancos_destino e bancos_origem
+      const rTestar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/testar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { destino: DESTINO },
+      });
+      expect(rTestar.statusCode).toBe(200);
+      const bodyTestar = rTestar.json();
+      expect(bodyTestar.bancos_destino).toHaveLength(2);
+      expect(bodyTestar.bancos_origem).toEqual(BANCOS_ORIGEM);
+
+      // Copiar encaminha banco_origem opcional ao dbctl
+      const tCopiar = codigoTotpValido();
+      agoraAtual = tCopiar.agora;
+      const rCopiar = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/copiar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: {
+          operacao_id: operacaoId,
+          destino: DESTINO,
+          banco_origem: 'macuxierp_staging',
+          confirmar_sobrescrita: true,
+          senha_master: SENHA_MASTER,
+          codigo_totp: tCopiar.codigo,
+        },
+      });
+      expect(rCopiar.statusCode).toBe(202);
+      const payloadCopiar = payloadsRecebidos.find((p) => p.verbo === 'copiar');
+      expect(payloadCopiar?.banco_origem).toBe('macuxierp_staging');
+    } finally {
+      await app.close();
+    }
+  });
 });
