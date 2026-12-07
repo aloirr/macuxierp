@@ -27,7 +27,7 @@ const SIMULADOR: ProgramaRepositorio = {
 };
 
 describe('ListaProgramas (REP aprovado / T-0173)', () => {
-  it('renderiza a lista com menu Ações ▾ e + Novo no rodapé para quem pode gerir', () => {
+  it('renderiza a lista com menu Ações ▾ e + Novo junto com Atualizar na barra fixa do rodapé para quem pode gerir', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir />);
     expect(html).toContain('Repositórios de programas');
     expect(html).toContain('Simulador Macuxi (Thathyany)');
@@ -35,13 +35,20 @@ describe('ListaProgramas (REP aprovado / T-0173)', () => {
     expect(html).not.toContain('>Baixar</button>');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('mx-acoes-alvo');
+    expect(html).toContain('barra-acoes barra-rodape-lista');
     expect(html).toContain('+ Novo');
+    expect(html).toContain('data-botao-atualizar=""');
+    expect(html).toContain('>Atualizar</button>');
     expect(html).toContain('Ações');
+    expect(html.indexOf('+ Novo')).toBeLessThan(html.indexOf('>Atualizar</button>'));
   });
 
-  it('para membro somente leitura (podeGerir=false), exibe menu Ações ▾ (com Baixar dentro) mas oculta + Novo e ações de escrita', () => {
+  it('para membro somente leitura (podeGerir=false), exibe menu Ações ▾ e Atualizar no rodapé, ocultando + Novo e ações de escrita', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={false} />);
     expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('barra-acoes barra-rodape-lista');
+    expect(html).toContain('data-botao-atualizar=""');
+    expect(html).toContain('>Atualizar</button>');
     expect(html).not.toContain('+ Novo');
     expect(html).not.toContain('Editar');
     expect(html).not.toContain('Excluir');
