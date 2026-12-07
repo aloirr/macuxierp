@@ -4,7 +4,7 @@ import { ApiIndisponivel, buscarEu, renovarComMotivo } from '@/lib/api';
 import { emitirTokenEmpresaPlataforma } from '@/lib/config/api';
 import { COOKIE_CONFIG_WEB, ROTA_SEGUNDO_FATOR, ROTA_SENHA as ROTA_SENHA_CONFIG } from '@/lib/config/constantes';
 import { ConfigIndisponivel, ConfigNaoAutenticado, ErroPlataforma } from '@/lib/config/erros';
-import { apagarCookieConfig } from '@/lib/config/sessao';
+import { apagarCookieConfigNaResposta } from '@/lib/config/sessao';
 import { redirecionar } from '@/lib/redirecionar';
 import { ROTA_LOGIN } from '@/lib/rota-login';
 import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH, destinoSeguro, opcoesAcesso, opcoesAcessoComTtl, opcoesLongas } from '@/lib/sessao';
@@ -21,14 +21,15 @@ import { consultarSessao } from '@/lib/sessao-situacao';
 export async function GET(req: NextRequest) {
   const destino = destinoSeguro(req.nextUrl?.searchParams?.get('destino'));
   const refresh = req.cookies.get(COOKIE_REFRESH)?.value;
-  const config = req.cookies.get(COOKIE_CONFIG_WEB)?.value;
+  const todosConfig = typeof req.cookies.getAll === 'function' ? req.cookies.getAll(COOKIE_CONFIG_WEB).map((c) => c.value).filter(Boolean) : [];
+  const config = todosConfig.at(-1) ?? req.cookies.get(COOKIE_CONFIG_WEB)?.value;
   const aoLogin = (aviso?: string, limparConfig = false) => {
     const r = redirecionar(aviso ? `${ROTA_LOGIN}?aviso=${aviso}` : ROTA_LOGIN);
     r.cookies.delete(COOKIE_ACESSO);
     r.cookies.delete(COOKIE_REFRESH);
     if (limparConfig) {
       r.cookies.delete(COOKIE_FILIAL);
-      apagarCookieConfig(r.cookies);
+      apagarCookieConfigNaResposta(r);
     }
     return r;
   };

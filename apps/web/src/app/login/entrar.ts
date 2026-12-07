@@ -24,6 +24,8 @@ async function gravarSessao(s: SessaoAberta): Promise<void> {
   const jar = await cookies();
   if (s.destino === 'config') {
     jar.set(COOKIE_CONFIG_WEB, s.token, opcoesConfig(s.expira_em));
+    // Evita que um mx_refresh residual de sessão BKO anterior conflite com o superadmin recém-autenticado.
+    jar.delete?.(COOKIE_REFRESH);
   } else {
     jar.set(COOKIE_ACESSO, s.acesso, opcoesAcesso);
     jar.set(COOKIE_REFRESH, s.refresh, opcoesLongas);
