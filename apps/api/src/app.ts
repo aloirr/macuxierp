@@ -31,6 +31,7 @@ import {
   CAMINHO_FOTO_PERFIL_BKO,
   CAMINHOS_SESSAO,
   SESSAO_MAXIMA_BKO_MS,
+  FotoPerfilDataUrl,
   FotoPerfilEntrada,
   LoginEntrada,
   type LoginResposta,
@@ -246,6 +247,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   instalarCompressaoHttp(app);
   const servico = new ServicoAuth(d.banco, d.repoAuth, d.auth, d.relogio);
   const inatividade = new ConferenciaInatividade(d.banco, d.repoAuth, d.relogio);
+  const plataformaRef: { atual: ServicoPlataforma | undefined } = { atual: undefined };
 
   await app.register(cookie);
   // Tetos globais do multipart; o limite de cada arquivo, a quantidade e o total são os da rota (`lerMultipart`).
@@ -268,10 +270,23 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     if (req.sessao) req.log = reply.log = req.log.child({ tenant_id: req.sessao.tenant_id, usuario_id: req.sessao.usuario_id });
     // RN-CORE-41: antes da rota e da troca de senha; a revogação já está gravada quando o 401 sai.
     if (req.sessao && confereInatividade(req.method, req.routeOptions.url)) {
-      const expirou = await inatividade.conferir(req.sessao, req.method, req.headers[CABECALHO_SEGUNDO_PLANO], req.log);
-      if (expirou) {
-        req.sessao = null;
-        return reply.status(expirou.status).header('cache-control', 'no-store').send(corpoErroApi(expirou));
+      if (req.sessao.suporte) {
+        // Fase ERP-1A: JWT `sup: true` usa `sid` de `plataforma.sessao_superadmin`; nunca consulta `plataforma.sessao` do tenant.
+        const ativa =
+          plataformaRef.atual && req.sessao.sessao_id
+            ? await plataformaRef.atual.sessaoAtivaPorId({ superadmin_id: req.sessao.usuario_id, sessao_id: req.sessao.sessao_id })
+            : false;
+        if (!ativa) {
+          req.sessao = null;
+          const erro = erros.naoAutenticado();
+          return reply.status(erro.status).header('cache-control', 'no-store').send(corpoErroApi(erro));
+        }
+      } else {
+        const expirou = await inatividade.conferir(req.sessao, req.method, req.headers[CABECALHO_SEGUNDO_PLANO], req.log);
+        if (expirou) {
+          req.sessao = null;
+          return reply.status(expirou.status).header('cache-control', 'no-store').send(corpoErroApi(expirou));
+        }
       }
     }
     // 403 `SenhaATrocarResposta` com o motivo da sessão (e, na temporária, o fim dela), não o corpo genérico do ErroApi.
@@ -327,8 +342,17 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   // T-0165: a mesma porta de e-mail e o mesmo argon2id do /config (sem SMTP, o envio só é registrado, RN-CORE-13)
   d.contasBko?.ligar({ argon2: d.auth.argon2, envio: esqueci.envio, relogio: d.relogio });
   const plataforma = d.plataforma
-    ? montarPlataforma(app, d.plataforma, { auth: d.auth, relogio: d.relogio, cookieSeguro: d.cookieSeguro, ...(d.cronometro ? { cronometro: d.cronometro } : {}), esqueci, cookieRefreshBko: COOKIE_REFRESH })
+    ? montarPlataforma(app, d.plataforma, {
+        auth: d.auth,
+        relogio: d.relogio,
+        cookieSeguro: d.cookieSeguro,
+        ...(d.cronometro ? { cronometro: d.cronometro } : {}),
+        esqueci,
+        cookieRefreshBko: COOKIE_REFRESH,
+        repoAuth: d.repoAuth,
+      })
     : undefined;
+  plataformaRef.atual = plataforma;
   if (plataforma) montarSessaoPlataforma(app, plataforma);
   const segredoBff = d.plataforma?.segredoBff ?? null;
   const limiteLogin = d.limiteLogin ?? new LimitePorChave();
@@ -430,6 +454,47 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     // Posto antes de tudo, vale também para o 401 e o 500.
     reply.header('cache-control', 'no-store');
     const agora = d.relogio.agora();
+    if (req.sessao?.suporte) {
+      // Fase ERP-1A: o superadmin não existe em `plataforma.usuario` do tenant. Dados dele saem de `plataforma` FORA
+      // da transação do tenant (sem disputa de pool), e os dados da empresa saem em `banco.comTenant` (100% RLS).
+      if (!plataforma || !req.sessao.sessao_id) throw erros.naoAutenticado();
+      const superadmin = await plataforma.dadosDoSuperadminParaEu({ superadmin_id: req.sessao.usuario_id, sessao_id: req.sessao.sessao_id });
+      const foto = FotoPerfilDataUrl.safeParse(superadmin.foto_data_url);
+      return executarAutorizado({
+        sessao: req.sessao,
+        acao: 'sessao',
+        agora,
+        banco: d.banco,
+        licencas: d.licencas,
+        executar: async (tx, s) => {
+          const [tenant, licencas, filiais, avisos] = await Promise.all([
+            d.repoAuth.tenantPorId(tx, s.tenant_id),
+            d.licencas.ler(tx, s.tenant_id),
+            d.repoAuth.filiaisDoTenant(tx),
+            (d.avisosA1 ?? semAvisosA1)(tx, agora),
+          ]);
+          if (!tenant || tenant.situacao === 'encerrado') throw erros.naoAutenticado();
+          const ativos = new Set(modulosLicenciados(licencas, agora));
+          const eu = EuResposta.safeParse({
+            usuario: {
+              id: s.usuario_id,
+              nome: superadmin.nome,
+              perfil: s.perfil,
+              ...emailDoEu(superadmin.email),
+              ...(foto.success ? { foto_data_url: foto.data } : {}),
+              deve_trocar_senha: false,
+            },
+            empresa: { id: tenant.id, slug: tenant.slug, razao_social: tenant.razao_social, fuso: tenant.fuso },
+            filiais,
+            modulos: d.modulos.filter((m) => ativos.has(m.manifesto.id)).map((m) => ({ id: m.manifesto.id, menus: [...(m.manifesto.web?.menus ?? [])] })),
+            avisos_a1: avisos.map((a) => ({ filial_id: a.filial_id, dias: a.dias, valido_ate: a.valido_ate.toISOString() })),
+            acesso_config: true,
+          } satisfies EuResposta);
+          if (!eu.success) throw new Error(`GET /v1/auth/eu fora do contrato EuResposta: ${eu.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+          return eu.data;
+        },
+      });
+    }
     const eu = await executarAutorizado({
       sessao: req.sessao,
       acao: 'sessao',

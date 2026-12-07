@@ -281,3 +281,43 @@ describe('entrar no /config pela sessão do BKO (45 A, ADR 0012 §1-A)', () => {
     expect(eu.empresas).toHaveLength(1);
   });
 });
+
+describe('token efêmero de contexto de empresa da plataforma (Fase ERP-1A)', () => {
+  it('valida caminho, entrada opcional/strict e resposta do contrato', async () => {
+    const { CAMINHO_TOKEN_EMPRESA_PLATAFORMA, TokenEmpresaPlataformaEntrada, TokenEmpresaPlataformaResposta } = await import('./portal-config');
+    expect(CAMINHO_TOKEN_EMPRESA_PLATAFORMA).toBe('/v1/plataforma/auth/token-empresa');
+    expect(CAMINHO_TOKEN_EMPRESA_PLATAFORMA.startsWith(`${PREFIXO_PLATAFORMA}/`)).toBe(true);
+
+    expect(TokenEmpresaPlataformaEntrada.parse({})).toEqual({});
+    expect(TokenEmpresaPlataformaEntrada.parse({ empresa_id: ID })).toEqual({ empresa_id: ID });
+    expect(TokenEmpresaPlataformaEntrada.safeParse({ empresa_id: 'invalido' }).success).toBe(false);
+    expect(TokenEmpresaPlataformaEntrada.safeParse({ empresa_id: ID, extra: 1 }).success).toBe(false);
+
+    const ok = TokenEmpresaPlataformaResposta.parse({
+      token_acesso: 'jwt.fake.sig',
+      expira_em_segundos: 900,
+      empresa_id: ID,
+      perfil: 'administrador',
+    });
+    expect(ok.perfil).toBe('administrador');
+    expect(TokenEmpresaPlataformaResposta.safeParse({ ...ok, perfil: 'vendedor' }).success).toBe(false);
+    expect(TokenEmpresaPlataformaResposta.safeParse({ ...ok, expira_em_segundos: 0 }).success).toBe(false);
+  });
+
+  it('perfilNoTenantDaPlataforma deriva administrador para gestão e leitura para somente leitura', async () => {
+    const { perfilNoTenantDaPlataforma } = await import('./portal-config');
+    const { MATRIZ_PADRAO_PLATAFORMA, montarMatrizPlataforma } = await import('./perfis-plataforma');
+
+    expect(perfilNoTenantDaPlataforma('superadmin')).toBe('administrador');
+    expect(perfilNoTenantDaPlataforma('administrador', MATRIZ_PADRAO_PLATAFORMA.administrador)).toBe('administrador');
+    expect(perfilNoTenantDaPlataforma('consulta_equipe', MATRIZ_PADRAO_PLATAFORMA.consulta_equipe)).toBe('leitura');
+
+    const somenteLeitura = montarMatrizPlataforma(({ verbo }) => verbo === 'ver');
+    expect(perfilNoTenantDaPlataforma('administrador', somenteLeitura)).toBe('leitura');
+    expect(perfilNoTenantDaPlataforma('superadmin', somenteLeitura)).toBe('administrador');
+
+    const analistaComEdicao = montarMatrizPlataforma(({ assunto, verbo }) => verbo === 'ver' || (assunto === 'empresas' && verbo === 'editar'));
+    expect(perfilNoTenantDaPlataforma('consulta_equipe', analistaComEdicao)).toBe('administrador');
+  });
+});
+

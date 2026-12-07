@@ -52,6 +52,9 @@ export class RepositorioAuthMemoria implements RepositorioAuth {
     const visiveis = this.visivel(tx, this.filiais);
     return ids.flatMap((id) => visiveis.filter((f) => f.id === id));
   }
+  async filiaisDoTenant(tx: Transacao) {
+    return [...this.visivel(tx, this.filiais)].sort((a, b) => a.nome.localeCompare(b.nome) || a.id.localeCompare(b.id));
+  }
   async registrarFalha(tx: Transacao, usuarioId: string, falhas: number, bloqueadoAte: Date | null) {
     Object.assign(this.usuario(tx, usuarioId), { falhas_login: falhas, bloqueado_ate: bloqueadoAte });
   }

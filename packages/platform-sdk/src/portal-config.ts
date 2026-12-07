@@ -319,6 +319,40 @@ export type ContextoEmpresasPlataforma = z.infer<typeof ContextoEmpresasPlatafor
 
 export const CAMINHO_EMPRESA_ATIVA_PLATAFORMA = '/auth/empresa-ativa';
 
+/**
+ * Unificação Casca/Menu (Fase ERP-1A): emissão de JWT efêmero (15 min, `sup: true`) pela sessão autenticada da
+ * plataforma (`COOKIE_CONFIG` + `CABECALHO_CSRF_CONFIG`) para o superadmin operar as telas do BKO da empresa ativa,
+ * preservando o isolamento de credenciais (ADR 0012) e a RLS (`banco.comTenant`) em `/v1/<modulo>/*` e `/v1/auth/eu`.
+ */
+export const CAMINHO_TOKEN_EMPRESA_PLATAFORMA = '/v1/plataforma/auth/token-empresa';
+
+export const TokenEmpresaPlataformaEntrada = z.object({ empresa_id: Id.optional() }).strict();
+export type TokenEmpresaPlataformaEntrada = z.infer<typeof TokenEmpresaPlataformaEntrada>;
+
+export const PerfilTokenEmpresaPlataforma = z.enum(['administrador', 'leitura']);
+export type PerfilTokenEmpresaPlataforma = z.infer<typeof PerfilTokenEmpresaPlataforma>;
+
+export const TokenEmpresaPlataformaResposta = z.object({
+  token_acesso: z.string().min(1),
+  expira_em_segundos: z.number().int().positive(),
+  empresa_id: Id,
+  perfil: PerfilTokenEmpresaPlataforma,
+});
+export type TokenEmpresaPlataformaResposta = z.infer<typeof TokenEmpresaPlataformaResposta>;
+
+/**
+ * Perfil efetivo do membro da plataforma ao operar um tenant via token efêmero (`sup: true`):
+ * `'administrador'` para o Master (`superadmin`) e perfis com permissão de gestão de empresas (`empresas.editar` ou
+ * `empresas.criar` na matriz vigente); `'leitura'` para perfis somente leitura. Função pura.
+ */
+export function perfilNoTenantDaPlataforma(perfil: PerfilPlataforma, matriz?: MatrizPermissoesPlataforma): PerfilTokenEmpresaPlataforma {
+  if (perfil === 'superadmin') return 'administrador';
+  if (permiteParPlataforma(perfil, { assunto: 'empresas', verbo: 'editar' }, matriz) || permiteParPlataforma(perfil, { assunto: 'empresas', verbo: 'criar' }, matriz)) {
+    return 'administrador';
+  }
+  return 'leitura';
+}
+
 export const EuPlataforma = z.object({
   superadmin: z.object({
     id: Id,

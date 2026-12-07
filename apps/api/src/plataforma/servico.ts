@@ -26,9 +26,12 @@ import {
   MatrizPermissoesPlataforma,
   MENSAGEM_CODIGO_TOTP_INVALIDO,
   montarMatrizPlataforma,
+  PADRAO_UUID,
   pareceCodigoRecuperacao,
   pareceCodigoTotp,
+  SESSAO_TOQUE_MS,
   sha256Hex,
+  SITUACOES_EMPRESA,
   type LinhaEquipeBanco,
   PerfilPlataforma,
   type SegundoFatorResposta,
@@ -39,6 +42,7 @@ import {
   type Relogio,
   type SessaoPlataforma,
 } from '@macuxierp/platform-sdk';
+import { z } from 'zod';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
@@ -46,7 +50,7 @@ import type { MensagemEmail } from '../email/porta';
 import { chaveEmail, TravaContaMemoria } from './limite-ip';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from '../auth/apoio-login';
 import { conferirSenha, gerarHashSenha } from '../auth/senha';
-import { erroEntrarPeloBko } from './erros';
+import { erroEntrarPeloBko, SQLSTATE_SESSAO_INVALIDA } from './erros';
 import { SQL_EQUIPE_LISTAR } from './equipe';
 import { erroSenhaAtualIncorreta, erroSenhaNova, exigirSenhaAtual, type ConfigAuth } from '../auth/servico';
 
@@ -57,6 +61,10 @@ const MATRIZ_NENHUMA: MatrizPermissoesPlataforma = Object.freeze(montarMatrizPla
 
 /** 32 bytes em base64url, sem preenchimento; com `<marcaTemporaria>.` na frente = sessão aberta pela temporária (T-0076). */
 const PADRAO_TOKEN = /^(?:(t\d{1,12})\.)?[A-Za-z0-9_-]{43}$/;
+
+const MAXIMO_CACHE_SESSOES_PLATAFORMA = 10_000;
+const UUID_SENTINELA_EMPRESA = '00000000-0000-0000-0000-000000000000';
+const ResumoEmpresaParaToken = z.object({ id: z.string().regex(PADRAO_UUID), situacao: z.enum(SITUACOES_EMPRESA) });
 
 const hashToken = sha256Hex;
 
@@ -116,6 +124,10 @@ const SQL_PARA_LOGIN =
 export class ServicoPlataforma {
   private readonly custoIgual: ConferenciaCustoIgual;
   private readonly travaConta: TravaContaMemoria;
+  /** Cache curto de 30 s (`SESSAO_TOQUE_MS`) para validar `sid` de JWT `sup: true` sem bater no banco a cada pedido. */
+  private readonly sessoesAtivasCache = new Map<string, number>();
+  /** Nome do superadmin indexado por `sessao_id` (evita chamada extra a `equipe_listar` no `/v1/auth/eu`). */
+  private readonly nomesPorSessao = new Map<string, string>();
 
   constructor(
     private readonly banco: BancoPlataformaComLogin,
@@ -245,7 +257,93 @@ export class ServicoPlataforma {
       segundo_fator_pendente: Boolean(segundo_fator_pendente),
       totp_ativo: Boolean(totp_ativo),
     };
+    this.guardarLimitado(this.nomesPorSessao, sessao.sessao_id, sessao.nome);
     return sessao.deve_trocar_senha ? { ...sessao, ...lerMarcaTemporaria(formato[1]) } : sessao;
+  }
+
+  /**
+   * Fase ERP-1A: valida que a sessão de superadmin (`sid` de um JWT `sup: true`) segue ativa em `plataforma.sessao_superadmin`,
+   * sem troca de senha nem 2FA pendentes (via `plataforma.exigir_superadmin()`, chamado dentro de `plataforma.empresa_ler`),
+   * com cache curto de 30 s (`SESSAO_TOQUE_MS`) invalidado imediatamente em `sair()` ou ao detectar `MXS01`.
+   */
+  async sessaoAtivaPorId(sessao: SessaoPlataforma): Promise<boolean> {
+    if (!PADRAO_UUID.test(sessao.sessao_id) || !PADRAO_UUID.test(sessao.superadmin_id)) return false;
+    const agoraMs = this.relogio.agora().getTime();
+    const salvo = this.sessoesAtivasCache.get(sessao.sessao_id);
+    if (salvo !== undefined && agoraMs - salvo < SESSAO_TOQUE_MS) return true;
+    try {
+      await this.banco.comPlataforma(sessao, (tx) => tx.consultar('SELECT plataforma.empresa_ler($1::uuid) AS ok', [UUID_SENTINELA_EMPRESA]));
+      this.guardarLimitado(this.sessoesAtivasCache, sessao.sessao_id, agoraMs);
+      return true;
+    } catch (e: unknown) {
+      if ((e as { code?: unknown } | null)?.code === SQLSTATE_SESSAO_INVALIDA) {
+        this.esquecerSessao(sessao.sessao_id);
+        return false;
+      }
+      throw e;
+    }
+  }
+
+  /** Limpa o cache curto da sessão de plataforma (logout, revogação detectada). */
+  esquecerSessao(sessaoId: string): void {
+    this.sessoesAtivasCache.delete(sessaoId);
+    this.nomesPorSessao.delete(sessaoId);
+  }
+
+  /**
+   * Lê o resumo mínimo da empresa alvo para emissão do token efêmero (`POST /v1/plataforma/auth/token-empresa`),
+   * pela `plataforma.empresa_ler` (0033/0063, `exigir_superadmin()` + `empresa_visivel`). `null` = inexistente/excluída/referência.
+   */
+  async resumoEmpresaParaToken(
+    sessao: SessaoPlataforma,
+    empresaId: string,
+  ): Promise<{ id: string; situacao: (typeof SITUACOES_EMPRESA)[number] } | null> {
+    const [linha] = await this.banco.comPlataforma(sessao, (tx) =>
+      tx.consultar<{ r: unknown }>('SELECT plataforma.empresa_ler($1::uuid) AS r', [empresaId]),
+    );
+    if (linha?.r === null || linha?.r === undefined) return null;
+    const lido = ResumoEmpresaParaToken.safeParse(linha.r);
+    return lido.success ? lido.data : null;
+  }
+
+  /**
+   * Dados do superadmin para montar `usuario` no `GET /v1/auth/eu` quando `req.sessao.suporte === true`,
+   * rodando em transações curtas de plataforma (FORA da transação `comTenant` do tenant, evitando deadlock de pool).
+   */
+  async dadosDoSuperadminParaEu(sessao: SessaoPlataforma): Promise<{ nome: string; email: string | null; foto_data_url: string | null }> {
+    const email = await this.emailDaSessao(sessao).catch((e: unknown) => {
+      if ((e as { code?: unknown } | null)?.code === SQLSTATE_SESSAO_INVALIDA) {
+        this.esquecerSessao(sessao.sessao_id);
+        throw erros.naoAutenticado();
+      }
+      return null;
+    });
+    const foto_data_url = await this.lerFotoPerfil(sessao).catch((e: unknown) => {
+      if ((e as { code?: unknown } | null)?.code === SQLSTATE_SESSAO_INVALIDA) {
+        this.esquecerSessao(sessao.sessao_id);
+        throw erros.naoAutenticado();
+      }
+      return null;
+    });
+    let nome = this.nomesPorSessao.get(sessao.sessao_id);
+    if (!nome) {
+      const equipe = await this.equipeListar(sessao).catch(() => null);
+      const proprio = equipe?.find((m) => m.id === sessao.superadmin_id);
+      if (proprio?.nome) {
+        nome = proprio.nome;
+        this.guardarLimitado(this.nomesPorSessao, sessao.sessao_id, nome);
+      }
+    }
+    return { nome: nome ?? 'Equipe Macuxi', email, foto_data_url };
+  }
+
+  private guardarLimitado<V>(mapa: Map<string, V>, chave: string, valor: V): void {
+    mapa.delete(chave);
+    if (mapa.size >= MAXIMO_CACHE_SESSOES_PLATAFORMA) {
+      const maisAntiga = mapa.keys().next().value;
+      if (maisAntiga !== undefined) mapa.delete(maisAntiga);
+    }
+    mapa.set(chave, valor);
   }
 
   /**
@@ -314,7 +412,11 @@ export class ServicoPlataforma {
   }
 
   async sair(sessao: SessaoPlataforma): Promise<void> {
-    await this.banco.comPlataforma(sessao, (tx) => tx.consultar('SELECT plataforma.superadmin_sair($1::uuid)', [sessao.sessao_id]));
+    try {
+      await this.banco.comPlataforma(sessao, (tx) => tx.consultar('SELECT plataforma.superadmin_sair($1::uuid)', [sessao.sessao_id]));
+    } finally {
+      this.esquecerSessao(sessao.sessao_id);
+    }
   }
 
   /**

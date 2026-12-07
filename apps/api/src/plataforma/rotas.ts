@@ -32,6 +32,7 @@ import {
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_ENTRAR_PELO_BKO,
   CAMINHO_FOTO_PERFIL_PLATAFORMA,
+  CAMINHO_TOKEN_EMPRESA_PLATAFORMA,
   CAMINHOS_PROGRAMAS_PLATAFORMA,
   CAMINHOS_TOTP_PLATAFORMA,
   chaveDoPedido,
@@ -46,10 +47,13 @@ import {
   EquipeMacuxi,
   EuPlataforma,
   FotoPerfilEntrada,
+  perfilNoTenantDaPlataforma,
   permissoesDoPerfilPlataforma,
   SegundoFatorEntrada,
   separarSenhaConfirmacao,
   erroSenhaConfirmacaoNaoConfere,
+  TokenEmpresaPlataformaEntrada,
+  TokenEmpresaPlataformaResposta,
   TotpAtivarEntrada,
   usuarioEquipeDaLinha,
   veEmailDaEquipe,
@@ -71,11 +75,14 @@ import {
   type Relogio,
   type RespostaRota,
   type RotaPlataforma,
+  type SessaoPlataforma,
   type Transacao,
   transacaoComPrazo,
 } from '@macuxierp/platform-sdk';
 import { bancoComTransacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { emitirTokenAcesso } from '../auth/jwt';
+import type { RepositorioAuth } from '../auth/portas';
 import type { ConfigAuth } from '../auth/servico';
 import { opcoesCookieSessao } from '../auth/apoio-login';
 import { envioAposResposta, erroMuitasTentativas, limitarEsqueciPorIp, type EsqueciMontado } from '../auth/esqueci';
@@ -190,7 +197,15 @@ export function responderLoginPlataforma(reply: FastifyReply, r: LoginPlataforma
 export function montarPlataforma(
   app: FastifyInstance,
   d: DependenciasPlataformaApi,
-  o: { auth: ConfigAuth; relogio: Relogio; cookieSeguro: boolean; cronometro?: () => number; esqueci: EsqueciMontado; cookieRefreshBko?: string },
+  o: {
+    auth: ConfigAuth;
+    relogio: Relogio;
+    cookieSeguro: boolean;
+    cronometro?: () => number;
+    esqueci: EsqueciMontado;
+    cookieRefreshBko?: string;
+    repoAuth?: Pick<RepositorioAuth, 'filiaisDoTenant'>;
+  },
 ): ServicoPlataforma {
   // O serviço (sair, troca de senha) loga pelo log da app; as rotas dos plugins, pelo do pedido (request_id, superadmin_id).
   const servico = new ServicoPlataforma(comRetentativaEmDeadlock(d.banco, app.log), o.auth, o.relogio);
@@ -360,6 +375,52 @@ export function montarPlataforma(
       const { empresa_id } = EmpresaAtivaPlataformaEntrada.parse(req.body);
       const atualizado = await c.servico.definirEmpresaAtiva(s, empresa_id);
       return reply.header('cache-control', 'no-store').send(atualizado);
+    }),
+  );
+
+  // Fase ERP-1A (Unificação Casca/Menu): emite JWT de acesso BKO curto (15 min, `sup: true`) para a empresa selecionada,
+  // mantendo o cookie `COOKIE_CONFIG` isolado em `/v1/plataforma/*` (ADR 0012) e 100% de RLS em `/v1/<modulo>/*`.
+  app.post(CAMINHO_TOKEN_EMPRESA_PLATAFORMA, async (req, reply) =>
+    traduzido(async () => {
+      exigirCsrf(req);
+      const s = await sessaoDoPedido(req, reply, c);
+      if (!s || s.segundo_fator_pendente) throw erros.naoAutenticado();
+      if (s.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(s));
+      const { empresa_id } = TokenEmpresaPlataformaEntrada.parse(req.body ?? {});
+      const sessao: SessaoPlataforma = { superadmin_id: s.superadmin_id, sessao_id: s.sessao_id };
+      const alvo =
+        empresa_id !== undefined
+          ? await c.servico.resumoEmpresaParaToken(sessao, empresa_id)
+          : (await c.servico.contextoEmpresas(sessao)).empresa_ativa;
+      if (!alvo) throw erros.naoEncontrado('Empresa');
+      if (alvo.situacao === 'encerrado') throw new ErroApi(403, 'EMPRESA_ENCERRADA', 'A empresa selecionada está encerrada.');
+      if (!c.bancoTenant) throw new ErroApi(503, 'SERVICO_INDISPONIVEL', 'Contexto de empresa indisponível.');
+      const filiais = await c.bancoTenant.comTenant(alvo.id, async (tx) =>
+        o.repoAuth
+          ? (await o.repoAuth.filiaisDoTenant(tx)).map((f) => f.id)
+          : (await tx.consultar<{ id: string }>('SELECT id FROM cadastros.filial_resumo ORDER BY nome, id')).map((f) => f.id),
+      );
+      const perfil = perfilNoTenantDaPlataforma(s.perfil, s.matriz);
+      const { token } = emitirTokenAcesso(
+        {
+          usuario_id: s.superadmin_id,
+          tenant_id: alvo.id,
+          perfil,
+          filial_ids: filiais,
+          sessao_id: s.sessao_id,
+          suporte: true,
+        },
+        o.auth.jwtSegredo,
+        c.relogio.agora(),
+        o.auth.acessoSegundos,
+      );
+      const corpo = TokenEmpresaPlataformaResposta.parse({
+        token_acesso: token,
+        expira_em_segundos: o.auth.acessoSegundos,
+        empresa_id: alvo.id,
+        perfil,
+      });
+      return reply.header('cache-control', 'no-store').send(corpo);
     }),
   );
 
