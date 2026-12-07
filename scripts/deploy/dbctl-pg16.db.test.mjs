@@ -174,6 +174,7 @@ describe('macuxi-erp-dbctl — integração REAL em PostgreSQL 16 (Bloco 1: BD-0
     worker: 'b2'.repeat(32),
     leitura: 'c3'.repeat(32),
     config: 'd4'.repeat(32),
+    mail: 'e5'.repeat(32),
   };
 
   let tls;
@@ -352,10 +353,11 @@ describe('macuxi-erp-dbctl — integração REAL em PostgreSQL 16 (Bloco 1: BD-0
         `MACUXIERP_SENHA_APP=${senhasPapeis.app}`,
         `MACUXIERP_SENHA_WORKER=${senhasPapeis.worker}`,
         `MACUXIERP_SENHA_LEITURA=${senhasPapeis.leitura}`,
-        `MACUXIERP_SENHA_CONFIG=${senhasPapeis.config}`,
+        `MACUXIERP_SENHA_MAIL=${senhasPapeis.mail}`,
       ].join('\n') + '\n',
       { mode: 0o600 },
     );
+    writeFileSync(join(appDir, '.env'), `MACUXIERP_SENHA_CONFIG=${senhasPapeis.config}\n`, { mode: 0o600 });
     writeFileSync(
       join(appDir, 'imagens.env'),
       'MACUXIERP_VERSAO=v0.3.47\nMACUXIERP_PG_SSL_NODE=verify-full\nMACUXIERP_PG_SSL_LIBPQ=verify-full\n',
@@ -525,7 +527,7 @@ node --experimental-transform-types -e "import { migrar } from './db/src/migrar.
     assert.equal(conf.find((c) => c.item === 'pedido.pedido')?.destino, '2 linhas');
     assert.equal(conf.find((c) => c.item === 'Checksum determinístico (tabelas críticas)')?.conferido, true);
     assert.equal(conf.find((c) => c.item === 'Políticas RLS')?.conferido, true);
-    assert.equal(conf.find((c) => c.item === 'Papéis autenticados (4)')?.destino, '4/4 autenticados e íntegros');
+    assert.equal(conf.find((c) => c.item === 'Papéis autenticados (5)')?.destino, '5/5 autenticados e íntegros');
     assert.match(conf.find((c) => c.item === 'Isolamento RLS (macuxierp_app)')?.destino ?? '', /isolamento validado entre 2 empresas/);
 
     // 3. Verificação independente direta via psql real como macuxierp_app no destino:
@@ -676,5 +678,167 @@ node --experimental-transform-types -e "import { migrar } from './db/src/migrar.
     assert.equal(slugsAposSwap, 'emp-alfa\nemp-beta');
     const restos = psqlAdmin('postgres', "SELECT count(*) FROM pg_database WHERE datname LIKE 'macuxierp_dest_existente_%'");
     assert.equal(restos, '0');
+  });
+
+  it('BD-02 (PG 16 real · cenários reais da VM): MACUXIERP_SENHA_CONFIG vazia/ausente (NOLOGIN + SET LOCAL ROLE via macuxierp_app) e preenchida em .env (LOGIN + SCRAM), ambos com MACUXIERP_SENHA_MAIL em gerados.env', async () => {
+    const appDirVm = join(baseDir, 'app-vm-real');
+    mkdirSync(join(appDirVm, 'certs'), { recursive: true, mode: 0o755 });
+    writeFileSync(
+      join(appDirVm, 'banco.env'),
+      `MACUXI_PG_HOST=${host}\nMACUXI_PG_PORTA=${porta}\nMACUXIERP_BANCO=macuxierp_origem\n`,
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(appDirVm, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=${adminUser}\nMACUXI_PG_ADMIN_SENHA=${adminSenha}\n`,
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(appDirVm, 'gerados.env'),
+      [
+        `MACUXIERP_SENHA_APP=${senhasPapeis.app}`,
+        `MACUXIERP_SENHA_WORKER=${senhasPapeis.worker}`,
+        `MACUXIERP_SENHA_LEITURA=${senhasPapeis.leitura}`,
+        `MACUXIERP_SENHA_MAIL=${senhasPapeis.mail}`,
+      ].join('\n') + '\n',
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(appDirVm, 'imagens.env'),
+      'MACUXIERP_VERSAO=v0.3.47\nMACUXIERP_PG_SSL_NODE=verify-full\nMACUXIERP_PG_SSL_LIBPQ=verify-full\n',
+      { mode: 0o600 },
+    );
+    writeFileSync(join(appDirVm, 'certs', 'dbaas-ca.pem'), `${tls.caPem}\n`, { mode: 0o644 });
+
+    const opsVm = criarOperacoesReaisHost({
+      pastaApp: appDirVm,
+      pastaScripts: scriptsDir,
+      arquivoTrava: lockFile,
+      pastaTmpBase: tmpDir,
+      conferirRota: () => iface,
+      async executarComando(bin, args, opts) {
+        if (bin === 'docker') {
+          if (args.includes('ps')) return { stdout: 'macuxierp-worker\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return execFileAsync(bin, args, opts);
+      },
+    });
+
+    // Cenário 1: .env com MACUXIERP_SENHA_CONFIG vazia (layout padrão da VM real)
+    writeFileSync(join(appDirVm, '.env'), 'MACUXIERP_SENHA_CONFIG=\n', { mode: 0o600 });
+
+    const prepSemConfig = await opsVm.prepararBanco(destinoBase, { modoPreparo: 'completo' });
+    assert.equal(prepSemConfig.papeis_ok, true);
+
+    // Catálogo real do PG 16: macuxierp_config deve estar NOLOGIN e sem privilégios elevados
+    const attrsSemConfig = psqlAdmin(
+      'macuxierp_dest',
+      "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = 'macuxierp_config'",
+    );
+    assert.equal(attrsSemConfig, 'macuxierp_config|f|f|f|f|f');
+
+    // Login direto como macuxierp_config DEVE falhar no PG 16 real (scram-sha-256 rejeita role NOLOGIN PASSWORD NULL)
+    assert.throws(
+      () =>
+        execFileSync('psql', ['-X', '-At', '-c', 'SELECT current_user'], {
+          env: { ...envAdmin('macuxierp_dest'), PGUSER: 'macuxierp_config', PGPASSWORD: senhasPapeis.config },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }),
+      /(?:not permitted to log in|password authentication failed)/i,
+    );
+
+    // SET LOCAL ROLE macuxierp_config via macuxierp_app DEVE funcionar e expor privilégios reais
+    const setRoleRes = execFileSync(
+      'psql',
+      [
+        '-X',
+        '-q',
+        '-At',
+        '-F',
+        '|',
+        '--single-transaction',
+        '-c',
+        "SET LOCAL ROLE macuxierp_config; SELECT current_user, has_schema_privilege(current_user, 'plataforma', 'USAGE'), has_function_privilege(current_user, 'plataforma.superadmin_para_login(text)', 'EXECUTE')",
+      ],
+      {
+        env: { ...envAdmin('macuxierp_dest'), PGUSER: 'macuxierp_app', PGPASSWORD: senhasPapeis.app },
+        encoding: 'utf8',
+      },
+    ).trim();
+    assert.equal(setRoleRes, 'macuxierp_config|t|t');
+
+    // Login real como macuxierp_mail (de gerados.env) DEVE funcionar no PG 16 real
+    const mailRes = execFileSync(
+      'psql',
+      ['-X', '-At', '-F', '|', '-c', "SELECT current_user, has_schema_privilege(current_user, 'mail', 'USAGE')"],
+      {
+        env: { ...envAdmin('macuxierp_dest'), PGUSER: 'macuxierp_mail', PGPASSWORD: senhasPapeis.mail },
+        encoding: 'utf8',
+      },
+    ).trim();
+    assert.equal(mailRes, 'macuxierp_mail|t');
+
+    // conferirPosCopia aprova 100% com MACUXIERP_SENHA_CONFIG vazia
+    const confSemConfig = await opsVm.conferirPosCopia(destinoBase, { banco_origem: 'macuxierp_origem' });
+    assert.ok(
+      confSemConfig.every((c) => c.conferido),
+      `divergência sem MACUXIERP_SENHA_CONFIG: ${JSON.stringify(confSemConfig.filter((c) => !c.conferido))}`,
+    );
+    assert.equal(
+      confSemConfig.find((c) => c.item === 'Papéis autenticados (5)')?.destino,
+      '5/5 verificados e íntegros (macuxierp_config NOLOGIN via SET LOCAL ROLE)',
+    );
+
+    // Também funciona quando .env nem existe (MACUXIERP_SENHA_CONFIG ausente)
+    rmSync(join(appDirVm, '.env'));
+    const confAusente = await opsVm.conferirPosCopia(destinoBase, { banco_origem: 'macuxierp_origem' });
+    assert.ok(confAusente.every((c) => c.conferido));
+
+    // Se macuxierp_config ganhar LOGIN indevidamente no PG 16 enquanto MACUXIERP_SENHA_CONFIG está ausente -> reprova!
+    psqlAdmin('macuxierp_dest', 'ALTER ROLE macuxierp_config LOGIN;');
+    const confViolacao = await opsVm.conferirPosCopia(destinoBase, { banco_origem: 'macuxierp_origem' });
+    const itemViolacao = confViolacao.find((c) => c.item === 'Papéis autenticados (5)');
+    assert.equal(itemViolacao?.conferido, false);
+    assert.match(itemViolacao?.destino ?? '', /macuxierp_config atributos fora do padrão/);
+
+    // Cenário 2: .env com MACUXIERP_SENHA_CONFIG preenchida (transição NOLOGIN -> LOGIN + SCRAM no PG 16 real)
+    psqlAdmin('macuxierp_dest', 'ALTER ROLE macuxierp_config NOLOGIN PASSWORD NULL;');
+    writeFileSync(join(appDirVm, '.env'), `MACUXIERP_SENHA_CONFIG=${senhasPapeis.config}\n`, { mode: 0o600 });
+
+    const prepComConfig = await opsVm.prepararBanco(destinoBase, { modoPreparo: 'completo' });
+    assert.equal(prepComConfig.papeis_ok, true);
+
+    const attrsComConfig = psqlAdmin(
+      'macuxierp_dest',
+      "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = 'macuxierp_config'",
+    );
+    assert.equal(attrsComConfig, 'macuxierp_config|t|f|f|f|f');
+
+    // Login direto como macuxierp_config com a senha do .env DEVE funcionar no PG 16 real
+    const configRes = execFileSync(
+      'psql',
+      [
+        '-X',
+        '-At',
+        '-F',
+        '|',
+        '-c',
+        "SELECT current_user, has_schema_privilege(current_user, 'plataforma', 'USAGE'), has_function_privilege(current_user, 'plataforma.superadmin_para_login(text)', 'EXECUTE')",
+      ],
+      {
+        env: { ...envAdmin('macuxierp_dest'), PGUSER: 'macuxierp_config', PGPASSWORD: senhasPapeis.config },
+        encoding: 'utf8',
+      },
+    ).trim();
+    assert.equal(configRes, 'macuxierp_config|t|t');
+
+    const confComConfig = await opsVm.conferirPosCopia(destinoBase, { banco_origem: 'macuxierp_origem' });
+    assert.ok(
+      confComConfig.every((c) => c.conferido),
+      `divergência com MACUXIERP_SENHA_CONFIG em .env: ${JSON.stringify(confComConfig.filter((c) => !c.conferido))}`,
+    );
+    assert.equal(confComConfig.find((c) => c.item === 'Papéis autenticados (5)')?.destino, '5/5 autenticados e íntegros');
   });
 });

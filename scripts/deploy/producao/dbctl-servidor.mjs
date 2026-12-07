@@ -92,12 +92,11 @@ export const TABELAS_CHECKSUM_CRITICAS = Object.freeze([
   ...TABELAS_MULTITENANT_CRITICAS,
 ]);
 
-/** Os 4 papéis obrigatórios verificados com autenticação real pós-restore (BD-02). */
+/** Os 3 papéis obrigatórios da aplicação com senha em `gerados.env` (alinhado a `banco.sh` e `env.modelo`). */
 export const PAPEIS_OBRIGATORIOS_BANCO = Object.freeze([
   { papel: 'macuxierp_app', envVar: 'MACUXIERP_SENHA_APP' },
   { papel: 'macuxierp_worker', envVar: 'MACUXIERP_SENHA_WORKER' },
   { papel: 'macuxierp_leitura', envVar: 'MACUXIERP_SENHA_LEITURA' },
-  { papel: 'macuxierp_config', envVar: 'MACUXIERP_SENHA_CONFIG' },
 ]);
 
 /** Gera verificador SCRAM-SHA-256 (PostgreSQL 16) sem expor a senha em texto puro no SQL. */
@@ -149,10 +148,14 @@ function lerValorEnv(caminhoArquivo, nome) {
   const prefixo = `${nome}=`;
   for (const linha of linhas) {
     if (linha.startsWith(prefixo)) {
-      valor = linha.slice(prefixo.length).trim().replace(/^['"]|['"]$/g, '');
+      valor = linha.slice(prefixo.length).trim().replace(/^['"]|['"]$/g, '').trim();
     }
   }
   return valor;
+}
+
+function lerValorEnvComFallback(caminhoPrimario, caminhoSecundario, nome) {
+  return lerValorEnv(caminhoPrimario, nome) || lerValorEnv(caminhoSecundario, nome);
 }
 
 function atualizarTlsImagensEnv(caminhoImagens, tlsModo) {
@@ -393,10 +396,11 @@ export function criarOperacoesReaisHost({
 
   function lerCredenciaisPapeisObrigatorios() {
     const caminhoGerados = join(pastaApp, 'gerados.env');
+    const caminhoEnv = join(pastaApp, '.env');
     const faltantes = [];
     const lista = [];
     for (const { papel, envVar } of PAPEIS_OBRIGATORIOS_BANCO) {
-      const senha = lerValorEnv(caminhoGerados, envVar);
+      const senha = lerValorEnvComFallback(caminhoGerados, caminhoEnv, envVar);
       if (!senha) {
         faltantes.push(envVar);
       } else {
@@ -405,16 +409,33 @@ export function criarOperacoesReaisHost({
     }
     if (faltantes.length > 0) {
       const e = new Error(
-        `Credenciais obrigatórias dos papéis da aplicação ausentes em gerados.env: ${faltantes.join(', ')}.`,
+        `Credenciais obrigatórias dos papéis da aplicação ausentes em gerados.env/.env: ${faltantes.join(', ')}.`,
       );
       e.codigo = 'CREDENCIAIS_PAPEIS_AUSENTES';
       throw e;
     }
-    const senhaMail = lerValorEnv(caminhoGerados, 'MACUXIERP_SENHA_MAIL');
-    const opcionais = senhaMail ? [{ papel: 'macuxierp_mail', envVar: 'MACUXIERP_SENHA_MAIL', senha: senhaMail }] : [];
-    const mapa = new Map([...lista, ...opcionais].map((c) => [c.papel, c.senha]));
-    const segredos = [...lista, ...opcionais].map((c) => c.senha);
-    return { obrigatorios: lista, todos: [...lista, ...opcionais], mapa, segredos };
+    // Alinhado a banco.sh e env.modelo: MACUXIERP_SENHA_CONFIG fica em .env (opcional; fallback gerados.env)
+    const senhaConfig = lerValorEnvComFallback(caminhoEnv, caminhoGerados, 'MACUXIERP_SENHA_CONFIG');
+    // MACUXIERP_SENHA_MAIL fica em gerados.env (opcional; fallback .env)
+    const senhaMail = lerValorEnvComFallback(caminhoGerados, caminhoEnv, 'MACUXIERP_SENHA_MAIL');
+    const opcionais = [];
+    if (senhaConfig) {
+      opcionais.push({ papel: 'macuxierp_config', envVar: 'MACUXIERP_SENHA_CONFIG', senha: senhaConfig });
+    }
+    if (senhaMail) {
+      opcionais.push({ papel: 'macuxierp_mail', envVar: 'MACUXIERP_SENHA_MAIL', senha: senhaMail });
+    }
+    const todos = [...lista, ...opcionais];
+    const mapa = new Map(todos.map((c) => [c.papel, c.senha]));
+    const segredos = todos.map((c) => c.senha);
+    return {
+      obrigatorios: lista,
+      todos,
+      mapa,
+      segredos,
+      configComLogin: Boolean(senhaConfig),
+      mailComLogin: Boolean(senhaMail),
+    };
   }
 
   async function executarPsqlDestino(
@@ -455,7 +476,7 @@ export function criarOperacoesReaisHost({
         gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
         env.PGSSLROOTCERT = caPath;
       }
-      const args = ['-X', '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|'];
+      const args = ['-X', '-q', '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|'];
       if (singleTransaction) args.push('--single-transaction');
       if (arquivoSql) {
         args.push('-f', arquivoSql);
@@ -510,11 +531,18 @@ export function criarOperacoesReaisHost({
     });
   }
 
-  /** Aplica senhas SCRAM-SHA-256 nos 4 papéis obrigatórios (e macuxierp_mail se configurado), sem senha em texto puro no SQL. */
+  /**
+   * Aplica senhas SCRAM-SHA-256 nos papéis com credencial (`macuxierp_app`, `macuxierp_worker`, `macuxierp_leitura`,
+   * e os opcionais `macuxierp_config` e `macuxierp_mail` quando preenchidos), sem senha em texto puro no SQL.
+   * Quando `MACUXIERP_SENHA_CONFIG` está vazia/ausente, fixa `macuxierp_config` como `NOLOGIN PASSWORD NULL`.
+   */
   async function aplicarSenhasPapeisDestino(destino, credenciais, database = destino.banco) {
     const comandos = credenciais.todos.map(
       ({ papel, senha }) => `ALTER ROLE ${papel} LOGIN PASSWORD '${gerarVerificadorScramSha256(senha)}';`,
     );
+    if (!credenciais.configComLogin) {
+      comandos.push('ALTER ROLE macuxierp_config NOLOGIN PASSWORD NULL;');
+    }
     await executarPsqlDestino(destino, comandos.join('\n'), {
       database,
       timeout: 30_000,
@@ -523,9 +551,10 @@ export function criarOperacoesReaisHost({
   }
 
   /**
-   * Executa verificação REAL autenticada com os 4 papéis obrigatórios (`macuxierp_app`, `macuxierp_worker`,
-   * `macuxierp_leitura`, `macuxierp_config`), checa `pg_roles` / `pg_auth_members` e testa isolamento RLS
-   * real como `macuxierp_app` (0 linhas sem `app.tenant_id` e isolamento entre até 2 empresas).
+   * Executa verificação REAL autenticada dos papéis obrigatórios (`macuxierp_app`, `macuxierp_worker`, `macuxierp_leitura`),
+   * valida `macuxierp_config` (login próprio quando `MACUXIERP_SENHA_CONFIG` preenchida; `NOLOGIN` + `SET LOCAL ROLE`
+   * via `macuxierp_app` quando vazia/ausente) e `macuxierp_mail` quando `MACUXIERP_SENHA_MAIL` presente, checa `pg_roles` /
+   * `pg_auth_members` e testa isolamento RLS real como `macuxierp_app` (0 linhas sem `app.tenant_id` e entre até 2 empresas).
    */
   async function verificarPapeisERlsAutenticado(
     destino,
@@ -535,13 +564,20 @@ export function criarOperacoesReaisHost({
     const falhasPapeis = [];
     let papeisAutenticados = 0;
 
-    // 1. Confere atributos de segurança dos 4 papéis e ausência de membresia cruzada indevida no catálogo
+    const papeisCatalogo = [
+      ...PAPEIS_OBRIGATORIOS_BANCO.map(({ papel }) => ({ papel, esperaLogin: true })),
+      { papel: 'macuxierp_config', esperaLogin: credenciais.configComLogin },
+      ...(credenciais.mailComLogin ? [{ papel: 'macuxierp_mail', esperaLogin: true }] : []),
+    ];
+    const listaInSql = papeisCatalogo.map(({ papel }) => `'${papel}'`).join(', ');
+
+    // 1. Confere atributos de segurança dos papéis e ausência de membresia cruzada indevida no catálogo
     try {
       const catRoles = await executarPsqlDestino(
         destino,
         `SELECT r.rolname, r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole
            FROM pg_roles r
-          WHERE r.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
+          WHERE r.rolname IN (${listaInSql})
           ORDER BY r.rolname`,
         { database, timeout: 15_000, segredosExtras: credenciais.segredos },
       );
@@ -550,11 +586,18 @@ export function criarOperacoesReaisHost({
         const [nome, login, superu, bypass, cdb, crole] = linha.split('|');
         encontrados.set(nome, { login, superu, bypass, cdb, crole });
       }
-      for (const { papel } of PAPEIS_OBRIGATORIOS_BANCO) {
+      for (const { papel, esperaLogin } of papeisCatalogo) {
         const info = encontrados.get(papel);
+        const loginEsperado = esperaLogin ? 't' : 'f';
         if (!info) {
           falhasPapeis.push(`${papel} inexistente`);
-        } else if (info.login !== 't' || info.superu !== 'f' || info.bypass !== 'f' || info.cdb !== 'f' || info.crole !== 'f') {
+        } else if (
+          info.login !== loginEsperado ||
+          info.superu !== 'f' ||
+          info.bypass !== 'f' ||
+          info.cdb !== 'f' ||
+          info.crole !== 'f'
+        ) {
           falhasPapeis.push(`${papel} atributos fora do padrão`);
         }
       }
@@ -570,8 +613,8 @@ export function criarOperacoesReaisHost({
            FROM cadeia c
            JOIN pg_roles a ON a.oid = c.membro
            JOIN pg_roles b ON b.oid = c.papel
-          WHERE a.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
-            AND b.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
+          WHERE a.rolname IN (${listaInSql})
+            AND b.rolname IN (${listaInSql})
             AND NOT (a.rolname = 'macuxierp_app' AND b.rolname = 'macuxierp_config' AND c.herda = false)
           ORDER BY 1`,
         { database, timeout: 15_000, segredosExtras: credenciais.segredos },
@@ -583,10 +626,15 @@ export function criarOperacoesReaisHost({
       falhasPapeis.push(`catálogo de papéis (${err instanceof Error ? err.message : 'erro'})`);
     }
 
-    // 2. Autenticação REAL com cada um dos 4 papéis e conferência dos privilégios mínimos
+    // 2. Autenticação REAL dos papéis e conferência dos privilégios mínimos (inclusive macuxierp_config e macuxierp_mail)
+    const sqlSondaConfig = `SELECT current_user,
+                     has_schema_privilege(current_user, 'plataforma', 'USAGE'),
+                     has_function_privilege(current_user, 'plataforma.superadmin_para_login(text)', 'EXECUTE')`;
     const sondasPapeis = [
       {
         papel: 'macuxierp_app',
+        usuarioLogin: 'macuxierp_app',
+        singleTransaction: false,
         sql: `SELECT current_user,
                      has_schema_privilege(current_user, 'cadastros', 'USAGE'),
                      has_table_privilege(current_user, 'cadastros.produto', 'SELECT')`,
@@ -594,6 +642,8 @@ export function criarOperacoesReaisHost({
       },
       {
         papel: 'macuxierp_worker',
+        usuarioLogin: 'macuxierp_worker',
+        singleTransaction: false,
         sql: `SELECT current_user,
                      has_schema_privilege(current_user, 'plataforma', 'USAGE'),
                      has_table_privilege(current_user, 'plataforma.trabalho', 'SELECT')`,
@@ -601,6 +651,8 @@ export function criarOperacoesReaisHost({
       },
       {
         papel: 'macuxierp_leitura',
+        usuarioLogin: 'macuxierp_leitura',
+        singleTransaction: false,
         sql: `SELECT current_user,
                      has_schema_privilege(current_user, 'cadastros', 'USAGE'),
                      has_table_privilege(current_user, 'cadastros.produto', 'SELECT'),
@@ -609,20 +661,34 @@ export function criarOperacoesReaisHost({
       },
       {
         papel: 'macuxierp_config',
-        sql: `SELECT current_user,
-                     has_schema_privilege(current_user, 'plataforma', 'USAGE'),
-                     has_function_privilege(current_user, 'plataforma.superadmin_para_login(text)', 'EXECUTE')`,
+        usuarioLogin: credenciais.configComLogin ? 'macuxierp_config' : 'macuxierp_app',
+        singleTransaction: !credenciais.configComLogin,
+        sql: credenciais.configComLogin ? sqlSondaConfig : `SET LOCAL ROLE macuxierp_config;\n${sqlSondaConfig}`,
         esperado: 'macuxierp_config|t|t',
       },
+      ...(credenciais.mailComLogin
+        ? [
+            {
+              papel: 'macuxierp_mail',
+              usuarioLogin: 'macuxierp_mail',
+              singleTransaction: false,
+              sql: `SELECT current_user,
+                           CASE WHEN to_regnamespace('mail') IS NULL THEN true
+                                ELSE has_schema_privilege(current_user, 'mail', 'USAGE') END`,
+              esperado: 'macuxierp_mail|t',
+            },
+          ]
+        : []),
     ];
 
     for (const sonda of sondasPapeis) {
-      const senhaPapel = credenciais.mapa.get(sonda.papel);
+      const senhaPapel = credenciais.mapa.get(sonda.usuarioLogin);
       try {
         const res = await executarPsqlDestino(destino, sonda.sql, {
           database,
-          usuario: sonda.papel,
+          usuario: sonda.usuarioLogin,
           senha: senhaPapel,
+          singleTransaction: sonda.singleTransaction,
           timeout: 15_000,
           segredosExtras: credenciais.segredos,
         });
@@ -640,7 +706,8 @@ export function criarOperacoesReaisHost({
       }
     }
 
-    const papeisOk = falhasPapeis.length === 0 && papeisAutenticados === PAPEIS_OBRIGATORIOS_BANCO.length;
+    const totalPapeis = sondasPapeis.length;
+    const papeisOk = falhasPapeis.length === 0 && papeisAutenticados === totalPapeis;
 
     // 3. Verificação REAL de isolamento RLS autenticado como macuxierp_app
     let rlsOk = true;
@@ -738,10 +805,17 @@ export function criarOperacoesReaisHost({
       }
     }
 
+    const detalhePapeis = !papeisOk
+      ? falhasPapeis.join('; ')
+      : credenciais.configComLogin
+        ? `${papeisAutenticados}/${totalPapeis} autenticados e íntegros`
+        : `${papeisAutenticados}/${totalPapeis} verificados e íntegros (macuxierp_config NOLOGIN via SET LOCAL ROLE)`;
+
     return {
       papeisOk,
       papeisAutenticados,
-      detalhePapeis: papeisOk ? `${papeisAutenticados}/4 autenticados e íntegros` : falhasPapeis.join('; '),
+      totalPapeis,
+      detalhePapeis,
       rlsOk,
       detalheRls,
     };
@@ -1127,7 +1201,7 @@ export function criarOperacoesReaisHost({
             segredos: [destino.admin_senha, ...credenciais.segredos],
           });
         }
-        // BD-02: chama sempre a rotina oficial idempotente de GRANTs pós-restore (#1608) e aplica senhas SCRAM dos 4 papéis
+        // BD-02: chama sempre a rotina oficial idempotente de GRANTs pós-restore (#1608) e aplica senhas SCRAM dos papéis
         await reaplicarGrantsOficial(destino, destino.banco);
         await aplicarSenhasPapeisDestino(destino, credenciais, destino.banco);
 
@@ -1145,7 +1219,7 @@ export function criarOperacoesReaisHost({
         database: destino.banco,
       });
       if (!verif.papeisOk) {
-        const e = new Error(`Falha na validação autenticada dos 4 papéis no destino: ${verif.detalhePapeis}.`);
+        const e = new Error(`Falha na validação dos papéis no destino: ${verif.detalhePapeis}.`);
         e.codigo = 'FALHA_PAPEIS_RLS';
         throw e;
       }
@@ -1197,7 +1271,7 @@ export function criarOperacoesReaisHost({
 
     async copiarDadosCompleto(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
-      // BD-02: valida credenciais dos 4 papéis antes de iniciar a cópia (sem engolir credenciais ausentes)
+      // BD-02: valida credenciais obrigatórias dos papéis antes de iniciar a cópia (sem engolir credenciais ausentes)
       const credenciais = lerCredenciaisPapeisObrigatorios();
       const notificarProgresso = typeof opcoes?.aoProgresso === 'function' ? opcoes.aoProgresso : () => {};
       mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
@@ -1395,7 +1469,7 @@ export function criarOperacoesReaisHost({
 
     async conferirPosCopia(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
-      // BD-02: credenciais dos 4 papéis são obrigatórias na conferência pós-cópia (sem engolir ausências)
+      // BD-02: credenciais obrigatórias dos papéis são exigidas na conferência pós-cópia (sem engolir ausências)
       const credenciais = lerCredenciaisPapeisObrigatorios();
       const listaObrigatoriasSql = TABELAS_OBRIGATORIAS_CONFERENCIA.map((t) => `'${t}'`).join(', ');
 
@@ -1627,14 +1701,21 @@ export function criarOperacoesReaisHost({
         conferido: rlsPoliticasOk,
       });
 
-      // 6. BD-02: verificação REAL autenticada dos 4 papéis + isolamento RLS entre 2 empresas (ZERO conferido: true fixo!)
+      // 6. BD-02: verificação REAL autenticada dos papéis + isolamento RLS entre 2 empresas (ZERO conferido: true fixo!)
       const verif = await verificarPapeisERlsAutenticado(destino, credenciais, {
         validarIsolamentoRls: true,
         database: destino.banco,
       });
+      const origemPapeis = credenciais.configComLogin
+        ? credenciais.mailComLogin
+          ? '5 papéis (app, worker, leitura, config, mail)'
+          : '4 papéis (app, worker, leitura, config)'
+        : credenciais.mailComLogin
+          ? '4 papéis com login + macuxierp_config NOLOGIN'
+          : '3 papéis obrigatórios + macuxierp_config NOLOGIN';
       conferencia.push({
-        item: 'Papéis autenticados (4)',
-        origem: '4 papéis obrigatórios',
+        item: `Papéis autenticados (${verif.totalPapeis})`,
+        origem: origemPapeis,
         destino: verif.detalhePapeis,
         conferido: verif.papeisOk,
       });
