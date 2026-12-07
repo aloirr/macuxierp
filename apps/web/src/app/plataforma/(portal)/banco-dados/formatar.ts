@@ -1,4 +1,4 @@
-import type { BancoInspecionado, SituacaoBancoInspecionado } from '@macuxierp/platform-sdk';
+import type { BancoInspecionado, ProgressoOperacaoBanco, SituacaoBancoInspecionado } from '@macuxierp/platform-sdk';
 
 /**
  * Formatação e helpers puros da tela `/plataforma › Banco de Dados` (Frente D, ADR 0028).
@@ -152,4 +152,31 @@ export function opcoesBancosUnicos(principal: string, lista: readonly string[]):
   incluir(principal);
   for (const item of lista) incluir(item);
   return saida;
+}
+
+/** Formata segundos decorridos no padrão `mm:ss` para o cronômetro ao vivo da cópia. */
+export function formatarCronometro(segundos: number): string {
+  const total = Math.max(0, Math.floor(segundos));
+  const min = Math.floor(total / 60);
+  const seg = total % 60;
+  return `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
+}
+
+export function calcularSegundosDecorridos(iniciadaEmUtc: string | undefined, agoraMs: number): number {
+  if (!iniciadaEmUtc) return 0;
+  const inicioMs = Date.parse(iniciadaEmUtc);
+  if (Number.isNaN(inicioMs)) return 0;
+  return Math.max(0, Math.floor((agoraMs - inicioMs) / 1000));
+}
+
+export function calcularPercentualCopia(
+  progresso: Pick<ProgressoOperacaoBanco, 'status' | 'etapa_atual' | 'etapas' | 'progresso_pct'>,
+): number {
+  if (typeof progresso.progresso_pct === 'number' && Number.isFinite(progresso.progresso_pct)) {
+    return Math.max(0, Math.min(100, Math.round(progresso.progresso_pct)));
+  }
+  if (progresso.status === 'concluida') return 100;
+  const concluidas = progresso.etapas.filter((e) => e.status === 'concluida').length;
+  const ativa = progresso.etapas.some((e) => e.status === 'em_andamento') ? 10 : 0;
+  return Math.max(5, Math.min(95, concluidas * 25 + ativa));
 }

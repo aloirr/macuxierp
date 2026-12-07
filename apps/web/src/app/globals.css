@@ -1132,8 +1132,19 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-faixa-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 12px; margin-bottom: 12px; background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-grafite); }
 .bd-faixa-diag strong { color: var(--mx-cor-azul-noite); font-weight: var(--mx-peso-rotulo-dado); }
 .bd-banco-celula { display: inline-flex; align-items: center; gap: 8px; }
+@keyframes bd-girar {
+  to { transform: rotate(360deg); }
+}
+.bd-spinner { display: inline-block; border-radius: 50%; border: 2px solid var(--mx-cor-borda-tabela); border-top-color: var(--mx-cor-marca, var(--mx-cor-azul-noite)); animation: bd-girar 0.8s linear infinite; box-sizing: border-box; flex: none; }
+.bd-spinner--sm { width: 14px; height: 14px; }
+.bd-spinner--etapa { width: 24px; height: 24px; border-width: 2.5px; }
+.bd-status-vivo { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.bd-barra-copia { height: 4px; width: 100%; border-radius: var(--mx-medida-canto-pilula, 999px); background: var(--mx-cor-nevoa); overflow: hidden; margin-bottom: 12px; }
+.bd-barra-copia-fill { height: 100%; background: var(--mx-cor-marca, var(--mx-cor-azul-noite)); border-radius: var(--mx-medida-canto-pilula, 999px); transition: width 0.35s ease; }
+.bd-barra-copia-fill--erro { background: var(--mx-cor-erro-texto); }
 .bd-etapas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .bd-etapa { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-perola); min-width: 0; }
+.bd-etapa--ativa { border-color: var(--mx-cor-marca, var(--mx-cor-azul-noite)); background: var(--mx-cor-branco); }
 .bd-etapa--erro { background: var(--mx-cor-erro-fundo); border-color: var(--mx-cor-erro-texto); }
 .bd-etapa-num { width: 24px; height: 24px; flex: 0 0 24px; border-radius: var(--mx-medida-canto-pilula, 999px); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: inline-flex; align-items: center; justify-content: center; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-titulo); }
 .bd-etapa-texto { display: flex; flex-direction: column; gap: 2px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); min-width: 0; overflow-wrap: anywhere; }

@@ -35,10 +35,13 @@ import {
 import {
   assinaturaDestino,
   bancoTemDadosInspecionado,
+  calcularPercentualCopia,
+  calcularSegundosDecorridos,
   ehSituacaoExcecaoBanco,
   erroExigeSobrescrita,
   formatarBackupCurto,
   formatarBytes,
+  formatarCronometro,
   formatarDataManaus,
   formatarDuracao,
   formatarInteiro,
@@ -60,6 +63,8 @@ export interface PropsTelaBancoDados {
   /** Props opcionais de estado inicial para testes determinísticos SSR. */
   abaInicial?: 'monitoramento' | 'trocar';
   inspecaoInicial?: InspecionarBancoResposta | null;
+  progressoInicial?: ProgressoOperacaoBanco | null;
+  agoraInicialMs?: number;
   modalInicial?: AcaoModalBanco;
   destinoTemDadosInicial?: boolean;
 }
@@ -69,13 +74,15 @@ export interface PropsTelaBancoDados {
  * - Aba Monitoramento: 4 KPIs largura total (`MENOS É MAIS`), Tabelas Modelo 1 e rodapé único com `Atualizar`.
  * - Aba Configurar e trocar servidor: formulário enxuto em 12 colunas (2 linhas alinhadas em 34 px),
  *   Tabela 1 clicável `Bancos em <host>:<porta>`, Tabela 2 `Tabelas em <banco>`,
- *   progresso da cópia em 4 etapas, modais com seletores explícitos e rodapé único com 6 botões curtos.
+ *   progresso vivo da cópia em 4 etapas (spinner, barra 4 px, cronômetro), modais sem redundância e rodapé único com 6 botões curtos.
  * - ZERO badge verde (selo só na exceção), ZERO cor literal, ZERO texto repetido.
  */
 export function TelaBancoDados({
   statusInicial,
   abaInicial = 'monitoramento',
   inspecaoInicial = null,
+  progressoInicial = null,
+  agoraInicialMs,
   modalInicial = null,
   destinoTemDadosInicial = false,
 }: PropsTelaBancoDados) {
@@ -103,9 +110,10 @@ export function TelaBancoDados({
     diagnostico: DiagnosticoTesteBanco;
   } | null>(null);
   const [inspecao, setInspecao] = useState<InspecionarBancoResposta | null>(inspecaoInicial);
-  const [progressoCopia, setProgressoCopia] = useState<ProgressoOperacaoBanco | null>(null);
+  const [progressoCopia, setProgressoCopia] = useState<ProgressoOperacaoBanco | null>(progressoInicial);
+  const [agoraCopiaMs, setAgoraCopiaMs] = useState<number>(() => agoraInicialMs ?? Date.now());
 
-  // Modais (Preparar, Copiar / Migrar, Ativar, Reverter)
+  // Modais (Preparar, Copiar, Ativar, Reverter)
   const [modalAcao, setModalAcao] = useState<AcaoModalBanco>(modalInicial);
   const [senhaAdminVisivel, setSenhaAdminVisivel] = useState(false);
   const [senhaMaster, setSenhaMaster] = useState('');
@@ -135,6 +143,10 @@ export function TelaBancoDados({
   // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais
   const podeAtivar = testeValidoAtual && !copiaEmAndamento && (progressoCopia === null || copiaConcluidaAtual);
 
+  const inicioCopiaUtc = progressoCopia?.iniciada_em_utc ?? progressoCopia?.etapas[0]?.iniciado_em_utc ?? undefined;
+  const percentualCopia = progressoCopia ? calcularPercentualCopia(progressoCopia) : 0;
+  const cronometroCopia = formatarCronometro(calcularSegundosDecorridos(inicioCopiaUtc, agoraCopiaMs));
+
   const opcoesDestino = useMemo(
     () =>
       opcoesBancosUnicos(
@@ -160,6 +172,20 @@ export function TelaBancoDados({
     Boolean(
       testeValidoAtual &&
         bancoDestinoModal === form.banco.trim() &&
+        operacaoValidada.diagnostico.destino_tem_dados,
+    );
+
+  const bancoPrepararInspecionado = useMemo(
+    () => inspecao?.bancos_destino.find((b) => b.nome === bancoPrepararModal),
+    [inspecao, bancoPrepararModal],
+  );
+
+  const bancoPrepararTemDados =
+    forcarAvisoSobrescrita ||
+    bancoTemDadosInspecionado(bancoPrepararInspecionado) ||
+    Boolean(
+      testeValidoAtual &&
+        bancoPrepararModal === form.banco.trim() &&
         operacaoValidada.diagnostico.destino_tem_dados,
     );
 
@@ -215,6 +241,16 @@ export function TelaBancoDados({
     },
     [credenciaisDestinoPreenchidas, montarPayloadDestino, mostrar],
   );
+
+  // Cronômetro ao vivo (1 s) contando a partir de iniciada_em_utc enquanto a cópia está em andamento
+  useEffect(() => {
+    if (!copiaEmAndamento) return;
+    setAgoraCopiaMs(Date.now());
+    const timer = setInterval(() => {
+      setAgoraCopiaMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [copiaEmAndamento, inicioCopiaUtc]);
 
   // Polling assíncrono das 4 etapas da cópia
   useEffect(() => {
@@ -368,6 +404,10 @@ export function TelaBancoDados({
         setErroModal('Selecione o banco a preparar.');
         return;
       }
+      if (bancoPrepararTemDados && !confirmarSobrescrita) {
+        setErroModal('Marque a confirmação de sobrescrita para continuar.');
+        return;
+      }
       iniciar(async () => {
         const op = await resolverOperacaoParaBanco(bancoAlvo);
         if (!op.ok) {
@@ -379,6 +419,7 @@ export function TelaBancoDados({
             operacao_id: op.operacaoId,
             destino: op.destino,
             modo_preparo: 'superadmin',
+            ...(bancoPrepararTemDados ? { confirmar_sobrescrita: confirmarSobrescrita } : {}),
           },
           chaveIdemRef.current,
         );
@@ -879,23 +920,52 @@ export function TelaBancoDados({
           <div className="bd-cartao-topo">
             <h2>Copiar banco</h2>
             <span className="bd-cartao-meta">
-              {progressoCopia.status === 'concluida'
-                ? `Concluída em ${formatarDuracao(progressoCopia.duracao_ms)} · pronto para ativar`
-                : progressoCopia.status === 'em_andamento'
-                  ? `Em andamento · etapa ${progressoCopia.etapa_atual}/4`
-                  : <Chip tom="erro">Falhou</Chip>}
+              {progressoCopia.status === 'concluida' ? (
+                `Concluída em ${formatarDuracao(progressoCopia.duracao_ms)} · pronto para ativar`
+              ) : progressoCopia.status === 'em_andamento' ? (
+                <span className="bd-status-vivo">
+                  <span className="bd-spinner bd-spinner--sm" aria-hidden="true" />
+                  <span>{`Em andamento · ${percentualCopia}% · ${cronometroCopia}`}</span>
+                </span>
+              ) : (
+                <Chip tom="erro">Falhou</Chip>
+              )}
             </span>
+          </div>
+
+          <div
+            className="bd-barra-copia"
+            role="progressbar"
+            aria-label="Progresso da cópia do banco"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percentualCopia}
+          >
+            <div
+              className={`bd-barra-copia-fill ${progressoCopia.status === 'falhou' ? 'bd-barra-copia-fill--erro' : ''}`}
+              style={{ width: `${percentualCopia}%` }}
+            />
           </div>
 
           <div className="bd-etapas">
             {progressoCopia.etapas.map((etapa) => (
               <div
                 key={etapa.numero}
-                className={`bd-etapa ${etapa.status === 'falhou' ? 'bd-etapa--erro' : ''}`}
+                className={`bd-etapa ${
+                  etapa.status === 'falhou'
+                    ? 'bd-etapa--erro'
+                    : etapa.status === 'em_andamento'
+                      ? 'bd-etapa--ativa'
+                      : ''
+                }`}
               >
-                <span className="bd-etapa-num" aria-hidden="true">
-                  {etapa.numero}
-                </span>
+                {etapa.status === 'em_andamento' ? (
+                  <span className="bd-spinner bd-spinner--etapa" aria-hidden="true" />
+                ) : (
+                  <span className="bd-etapa-num" aria-hidden="true">
+                    {etapa.numero}
+                  </span>
+                )}
                 <div className="bd-etapa-texto">
                   <strong>{etapa.titulo}</strong>
                   <span>{etapa.detalhe ?? (etapa.status === 'pendente' ? 'Aguardando' : etapa.status)}</span>
@@ -982,7 +1052,7 @@ export function TelaBancoDados({
     modalAcao === 'preparar'
       ? 'Confirmar preparo'
       : modalAcao === 'copiar'
-        ? 'Confirmar cópia / migração'
+        ? 'Confirmar cópia'
         : modalAcao === 'ativar'
           ? 'Ativar banco'
           : 'Reverter banco';
@@ -999,7 +1069,7 @@ export function TelaBancoDados({
   const exigirConfirmacaoForte = modalAcao === 'copiar' || modalAcao === 'ativar' || modalAcao === 'reverter';
   const desabilitarConfirmar =
     pendente ||
-    (modalAcao === 'preparar' && !bancoPrepararModal.trim()) ||
+    (modalAcao === 'preparar' && (!bancoPrepararModal.trim() || (bancoPrepararTemDados && !confirmarSobrescrita))) ||
     (exigirConfirmacaoForte && (!senhaMaster || !/^\d{6}$/.test(codigoTotp.replace(/\s+/g, '')))) ||
     (modalAcao === 'copiar' && (!bancoDestinoModal.trim() || (destinoCopiaTemDados && !confirmarSobrescrita)));
 
@@ -1046,20 +1116,18 @@ export function TelaBancoDados({
           <div className="bd-modal-corpo">
             {modalAcao === 'preparar' && (
               <>
-                <div className="bd-modal-resumo">
-                  <div>
-                    <strong>Servidor:</strong>{' '}
-                    <span className="bd-num">
-                      {form.host.trim()}:{form.porta.trim() || '5432'}
-                    </span>
-                  </div>
-                </div>
                 <div className="campo">
-                  <label htmlFor="bd-modal-banco-preparar">Banco a preparar</label>
+                  <label htmlFor="bd-modal-banco-preparar">
+                    {form.host.trim() ? `Banco a preparar · ${form.host.trim()}` : 'Banco a preparar'}
+                  </label>
                   <select
                     id="bd-modal-banco-preparar"
                     value={bancoPrepararModal}
-                    onChange={(e) => setBancoPrepararModal(e.target.value)}
+                    onChange={(e) => {
+                      setBancoPrepararModal(e.target.value);
+                      setConfirmarSobrescrita(false);
+                      setForcarAvisoSobrescrita(false);
+                    }}
                   >
                     {opcoesDestino.map((nome) => (
                       <option key={nome} value={nome}>
@@ -1068,6 +1136,22 @@ export function TelaBancoDados({
                     ))}
                   </select>
                 </div>
+
+                {bancoPrepararTemDados && (
+                  <>
+                    <div className="bd-aviso-prevalencia" role="alert">
+                      O banco selecionado já possui dados e será sobrescrito.
+                    </div>
+                    <label className="bd-checkbox-sobrescrita">
+                      <input
+                        type="checkbox"
+                        checked={confirmarSobrescrita}
+                        onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
+                      />
+                      <span>Confirmo sobrescrever o banco.</span>
+                    </label>
+                  </>
+                )}
               </>
             )}
 
@@ -1075,7 +1159,9 @@ export function TelaBancoDados({
               <>
                 <div className="bd-modal-seletores">
                   <div className="campo">
-                    <label htmlFor="bd-modal-banco-origem">Banco de origem</label>
+                    <label htmlFor="bd-modal-banco-origem">
+                      {`Origem · ${status.servidor.host}`}
+                    </label>
                     <select
                       id="bd-modal-banco-origem"
                       value={bancoOrigemModal}
@@ -1083,14 +1169,16 @@ export function TelaBancoDados({
                     >
                       {opcoesOrigem.map((nome) => (
                         <option key={nome} value={nome}>
-                          {nome}
+                          {nome === status.servidor.banco ? `${nome} (atual)` : nome}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="campo">
-                    <label htmlFor="bd-modal-banco-destino">Banco de destino</label>
+                    <label htmlFor="bd-modal-banco-destino">
+                      {form.host.trim() ? `Destino · ${form.host.trim()}` : 'Destino'}
+                    </label>
                     <select
                       id="bd-modal-banco-destino"
                       value={bancoDestinoModal}
@@ -1109,26 +1197,10 @@ export function TelaBancoDados({
                   </div>
                 </div>
 
-                <div className="bd-modal-resumo">
-                  <div>
-                    <strong>Origem:</strong>{' '}
-                    <span className="bd-num">
-                      {status.servidor.host}:{status.servidor.porta} · {bancoOrigemModal}
-                    </span>
-                  </div>
-                  <div>
-                    <strong>Destino:</strong>{' '}
-                    <span className="bd-num">
-                      {form.host.trim()}:{form.porta.trim() || '5432'} · {bancoDestinoModal}
-                    </span>
-                  </div>
-                </div>
-
                 {destinoCopiaTemDados && (
                   <>
                     <div className="bd-aviso-prevalencia" role="alert">
-                      <strong>O banco de destino já contém dados — confirme a sobrescrita</strong>
-                      <div>Os dados existentes no destino serão substituídos. O banco atual permanece intacto.</div>
+                      O destino já possui dados e será sobrescrito.
                     </div>
                     <label className="bd-checkbox-sobrescrita">
                       <input
@@ -1136,7 +1208,7 @@ export function TelaBancoDados({
                         checked={confirmarSobrescrita}
                         onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
                       />
-                      <span>Confirmo que desejo sobrescrever os dados existentes no banco de destino.</span>
+                      <span>Confirmo sobrescrever o destino.</span>
                     </label>
                   </>
                 )}
