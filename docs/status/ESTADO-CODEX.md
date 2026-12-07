@@ -1,22 +1,22 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **07/12/2026 10h55 (Manaus, UTC−4)** — reconciliação documental `ERP-03` até a **`v0.3.69`** e registro da Ata Formal de Desvio de Governança e Ratificação `ERP-02` (`PR #1547`), após a Diretriz Executiva do Alexandre (`R-20261207-141447-gerente-projetos`, `07/12/2026 10h14 Manaus`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **07/12/2026 15h06 (Manaus, UTC−4)** — reconciliação documental até **`v0.3.71`** (incluindo **`v0.3.70`** e **`v0.3.71`** publicadas em produção), preservação da Ata Formal de Desvio de Governança e Ratificação `ERP-02` (`PR #1547`) e fechamento do reteste de auditoria para `v0.3.72`. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Consolidação Executiva (`v0.3.58`..`v0.3.69` e Diretriz Pós-`v0.3.69` — 07/12/2026, Manaus)
-- **Marco em produção no Macuxi ERP:** **`v0.3.69`** (no ar em **07/12/2026 09h55 Manaus**, SHA `5eee2b09338d45505a29ffe666ba974136eaf048`, issue `#1606`, `producao-liberar` run `47829503829`, `producao-publicar` run `47834601451`).
-- **Principais entregas consolidadas entre `v0.3.58` e `v0.3.69`:**
+## Consolidação Executiva (`v0.3.58`..`v0.3.71` — 07/12/2026, Manaus)
+- **Marco em produção no Macuxi ERP:** **`v0.3.71`** (no ar em **07/12/2026 15h06 Manaus**, SHA `bfcfbecfcf5a49b0a070b110b8b2f18209db0575`, issue `#1618`, `producao-liberar` run `47892141488`, `producao-publicar` run `47896934604`).
+- **Principais entregas consolidadas entre `v0.3.58` e `v0.3.71`:**
   - `v0.3.58`: Onda 2 do Backlog (`T-0128` DIFAL `0138`, `T-0079` cadeia ICP-Brasil obrigatória em produção, Benchmark Mercos `0137`, `/termos` e `/privacidade` `T-0235`, Paridade Fases 1–3 `T-0218..T-0230`).
   - `v0.3.59`: Assistente IA no Superadmin (`/plataforma/ia`, `0140`, cofre HKDF `MACUXIERP_CHAVE_IA`), `T-0081` (`<dest><email>` na NF-e + XSD `PL_010g`), `T-0082` (`/core/empresa/certificado`), `T-0113` (propagação Razão Social/IE para filial padrão) e CD `macuxierp-mail` (`PR #1547`, `ADR 0029`).
   - `v0.3.60`..`v0.3.65`: blindagem `pg.Pool`/`dbctl` + preservação 2FA/TOTP do Master, catálogo ativo Google Gemini (`0141`), botão padrão `Atualizar`, versão automática do Simulador via Release GitHub (`0142`), `postgresql-client-16` e diagnóstico `psql` no `dbctl`, Macuxi Mail (`0143` `email_secundario`, troca obrigatória `macuxi@email`, Esqueci minha senha, assinatura HTML/CID, SSE) e remoção de `FORCE RLS` nas 4 tabelas fora do padrão (`0144`) para `pg_dump` em DBaaS.
   - `v0.3.67` (absorveu `v0.3.66`): `ADR 0035` (`arvore_catalogo` embutida em `produtos`, 12 recursos REST, remoção `/v1/catalogo`, migração `0145`) + Unificação completa da casca na raiz `/`, menu modular, telas unificadas Superadmin/BKO e drenagem IPC no Vitest (`#1594`–`#1599`).
   - `v0.3.68` e `v0.3.69`: correção `pg_restore` TOC/`pgaudit` no `dbctl`, inspeção multibanco, tela `Banco de Dados` multibanco enxuta, filtro de ruído Docker Compose e sub-etapas/progresso vivo na cópia sem redundância nos modais (`#1601`–`#1605`).
+  - `v0.3.70`: fechamento da Diretriz pós-`v0.3.69` — `BD-01..BD-05` (`dbctl` staging atômico, rotina oficial idempotente de `GRANT`s pós-restore, validação por papel + RLS, worker `ps --status running`), `CICLO-01` (`tabela_preco_external_id` em `mapearCliente` + recomposição), `CICLO-02/03` (`codigo` da filial na API REST), `ERP-01` (FNV-1a em `arvore_catalogo` para `Suporte+` vs `Suporte-`) e `ERP-02`/`ERP-03` (`#1607`–`#1613`).
+  - `v0.3.71`: correção do loop `ERR_TOO_MANY_REDIRECTS` no login superadmin (`#1615`, `NextResponse.cookies` + precedência RFC 6265) e ativação/reversão resiliente do banco ao reinício da API (`#1616`, `#1617`).
 - **Arquivadas/superadas pelo ERP agnóstico (`T-0170` / `ADR 0027`):** `T-0011`, `T-0012`, `T-0016`, `T-0017`, `T-0027`, `T-0061`, `T-0089`, `T-0107`, `T-0110`, `T-0136`, `T-0140`, `T-0145a`, `T-0166 Fase 2`. `T-0060` e `T-0091` concluídas/absorvidas por `T-0146` e `T-0218..T-0230`. Emulador `/compat/mercos/api` fora da fila ativa.
-- **Diretriz Executiva pós-`v0.3.69` (`R-20261207-141447-gerente-projetos`, 07/12/2026 10h14 Manaus):**
-  - **Bloco 1 (`BD-01..BD-05`):** `BD-02` (rotina SQL idempotente oficial de GRANTs pós-restore) já no `main` no `PR #1608` (`fb6ae810`); demais itens (`BD-01`, `BD-03`, `BD-04`, `BD-05`) em execução/revisão.
-  - **Bloco 2 (`CICLO-01`, `CICLO-02/03`, `ERP-01`):** 100% no `main` — `CICLO-01` (`modulo-integracao-fdv`, `PR #1607`, `806db223`) e `CICLO-02/03 + ERP-01` (`modulo-cadastros`, `PR #1609`, `e9bf296a`).
-  - **Bloco 3 (`ERP-02`, `ERP-03`):** Ata de governança `ERP-02` (`PR #1547`) e reconciliação documental `ERP-03` concluídas em `07/12/2026 10h55 (Manaus)`.
+- **Diretriz Executiva de Fechamento do Reteste (`07/12/2026 14h38 Manaus`, `v0.3.72`):**
+  - Regressões permanentes de ordem inversa (`Suporte-` antes de `Suporte+`), carga delta, reenvio isolado e reimportação idempotente de clientes antigos com `tabela_preco_external_id` no `main` (`#1619`, `#1620`), procedimento oficial documentado em `docs/produto/06-integracao-fdv.md` e reconciliação de releases atualizada até `v0.3.71`.
 
-## Reconciliação de Releases (`v0.3.58`..`v0.3.69` — horário de Manaus, UTC−4)
+## Reconciliação de Releases (`v0.3.58`..`v0.3.71` — horário de Manaus, UTC−4)
 | Versão | Situação | Data/hora (Manaus) | SHA (40 caracteres) | Issue de aprovação | `producao-liberar` | `producao-publicar` | Escopo resumido |
 |---|---|---|---|---|---|---|---|
 | `v0.3.58` | Publicada | 06/12/2026 07h19 | `bfce6fcfeb4813a3e3841d701d30bac400beb896` | `#1546` | `47640754905` | `47642623899` | Onda 2 (DIFAL `0138`, ICP-Brasil `T-0079`, Benchmark Mercos `0137`, `/termos`/`/privacidade`, Paridade Fases 1–3) |
@@ -31,6 +31,9 @@ Atualizado em **07/12/2026 10h55 (Manaus, UTC−4)** — reconciliação documen
 | `v0.3.67` | Publicada | 07/12/2026 06h14 | `642a4c8d46b5266b0da569597415b56323f1ed38` | `#1600` | `47786675198` | `47797195890` | Escopo `v0.3.66` (`ADR 0035`, `0145`) + Casca Unificada na raiz `/`, menu modular, telas unificadas Superadmin/BKO e drenagem IPC Vitest (`#1594`–`#1599`) |
 | `v0.3.68` | Publicada | 07/12/2026 07h59 | `20124541d4c32542b99a36fc8e66b59476d91a31` | `#1603` | `47810666940` | `47814503132` | Correção `pg_restore` TOC/`pgaudit` no `dbctl`, inspeção multibanco (`#1601`) e tela `Banco de Dados` multibanco enxuta (`#1602`) |
 | `v0.3.69` | Publicada | 07/12/2026 09h55 | `5eee2b09338d45505a29ffe666ba974136eaf048` | `#1606` | `47829503829` | `47834601451` | Filtro de ruído Docker Compose e sub-etapas vivas no `dbctl` (`#1604`) + progresso vivo na cópia e modais sem redundância (`#1605`) |
+| `v0.3.70` | Publicada | 07/12/2026 13h35 | `cad9f8c3cac80c9ff61c89f03c93e90c8a18a51c` | `#1614` | `47868931749` | `47877966379` | Diretriz pós-`v0.3.69`: `BD-01..BD-05` (staging atômico, GRANTs pós-restore, RLS, worker), `CICLO-01..03`, `ERP-01` FNV-1a e `ERP-02`/`ERP-03` (`#1607`–`#1613`) |
+| `v0.3.71` | Publicada | 07/12/2026 15h06 | `bfcfbecfcf5a49b0a070b110b8b2f18209db0575` | `#1618` | `47892141488` | `47896934604` | Fix loop `ERR_TOO_MANY_REDIRECTS` no login superadmin (`#1615`) + ativação/reversão resiliente do banco (`#1616`, `#1617`) |
+
 
 ## Ata Formal de Desvio de Governança e Ratificação (`ERP-02` — `PR #1547`)
 - **Registro do desvio:** em **06/12/2026 às 13h16 (Manaus)**, o **`PR #1547`** (caminhos de governança `.github/workflows/mail-publicar.yml`, `.claude/skills/agente-po/SKILL.md` e `.claude/agents/testes.md`; head `ff945409af4a14eaa585edd7383de6eaabd778ba`; squash no `main` `6ba24fce22b26808324cc47cbbc96533a3ce3d43`) foi mergeado com aprovação genérica (`"Tudo aprovado"`), em **desvio ao protocolo de governança** que exige autorização nominal prévia contendo número do PR e SHA completo de 40 caracteres.
@@ -58,7 +61,7 @@ Atualizado em **07/12/2026 10h55 (Manaus, UTC−4)** — reconciliação documen
 - Publicar: comentar `aprovado vX.Y.Z` na issue "Aprovar deploy vX.Y.Z" e acompanhar o `producao — publicar` até "publicado: vX.Y.Z" e a `/v1/saude` no ar. App do FDV: `android-build.yml` (ref=vX.Y.Z, variante=ambas, versao, perfil=producao) e depois `apk-publicar.yml` (run_id, variante=ambas, versao). Só há build do app quando muda `apps/mobile` ou módulo de app.
 
 ## Em produção / Marco atual
-- ERP: **`v0.3.69`** em produção desde **07/12/2026 09h55 (Manaus)** — SHA `5eee2b09338d45505a29ffe666ba974136eaf048` (issue `#1606`, `producao-liberar` `47829503829`, `producao-publicar` `47834601451`). Próxima release (`v0.3.70`) reunirá os blocos pós-`v0.3.69` (`BD-01..BD-05`, `CICLO-01..03`, `ERP-01..03`) após reteste integrado e aprovação de deploy do Alexandre.
+- ERP: **`v0.3.71`** em produção desde **07/12/2026 15h06 (Manaus)** — SHA `bfcfbecfcf5a49b0a070b110b8b2f18209db0575` (issue `#1618`, `producao-liberar` `47892141488`, `producao-publicar` `47896934604`). Próxima release (`v0.3.72`) consolidará as regressões permanentes e a documentação da Diretriz Executiva de Fechamento do Reteste (`#1619`, `#1620`, docs/quadro).
 
 ## Histórico anterior (01/12/2026 — preservado para referência)
 ### ERP (aloirr/macuxierp)
