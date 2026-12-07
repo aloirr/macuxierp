@@ -7,6 +7,7 @@ export interface AnexoEnvioResend {
   filename: string;
   contentBase64: string;
   contentType?: string;
+  contentId?: string;
 }
 
 export interface PayloadEnvioResend {
@@ -89,6 +90,7 @@ export function criarMotorResend(fetchFn: typeof fetch = fetch): MotorResend {
           filename: a.filename,
           content: a.contentBase64,
           ...(a.contentType ? { content_type: a.contentType } : {}),
+          ...(a.contentId ? { content_id: a.contentId } : {}),
         }));
       }
 

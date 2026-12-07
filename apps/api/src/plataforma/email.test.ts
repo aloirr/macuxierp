@@ -220,32 +220,78 @@ describe('pluginEmailPlataforma (/v1/plataforma/email/*, ADR 0029)', () => {
     expect(r401.mensagem).not.toContain('re_invalida_0000');
   });
 
-  it('POST /email/contas cria conta com hash Argon2id e devolve senha temporária com no-store', async () => {
+  it('POST /email/contas usa primeira senha padrão macuxi@email e grava email_secundario com no-store', async () => {
     const hashSenha = vi.fn().mockResolvedValue('$argon2id$v=19$m=19456,t=2,p=1$sal$hashficticio');
+    const chamadas: Array<{ sql: string; params: readonly unknown[] }> = [];
     const plugin = pluginEmailPlataforma({
       chaveMail: CHAVE_MAIL,
       hashSenha,
-      gerarSenha: () => 'SenhaTemp#2026abcd',
     });
     const rota = plugin.rotas.find((r) => r.metodo === 'POST' && r.caminho === '/email/contas')!;
 
     const res = await rota.executar(
-      contexto(async () => [{ id: ID_CONTA }]),
+      contexto(async (sql, params = []) => {
+        chamadas.push({ sql, params });
+        return [{ id: ID_CONTA }];
+      }),
       {
-        corpo: { nome: 'Camila Nogueira', email: 'camila@macuxifdv.com.br', assinatura_texto: '', assinatura_html: '' },
+        corpo: {
+          nome: 'Camila Nogueira',
+          email: 'camila@macuxifdv.com.br',
+          email_secundario: 'camila.pessoal@exemplo.invalid',
+          assinatura_texto: '',
+          assinatura_html: '',
+        },
         consulta: undefined,
         params: {},
         cabecalhos: {},
       },
     );
 
-    expect(hashSenha).toHaveBeenCalledWith('SenhaTemp#2026abcd');
+    expect(hashSenha).toHaveBeenCalledWith('macuxi@email');
     expect(res.status).toBe(201);
     expect(res.cabecalhos?.['cache-control']).toContain('no-store');
     expect(res.corpo).toEqual({
       id: ID_CONTA,
       email: 'camila@macuxifdv.com.br',
-      senha_temporaria: 'SenhaTemp#2026abcd',
+      senha_temporaria: 'macuxi@email',
     });
+    expect(chamadas[0]?.params[6]).toBe('camila.pessoal@exemplo.invalid');
+  });
+
+  it('PATCH /email/contas/:id atualiza ou limpa email_secundario corretamente', async () => {
+    const chamadas: Array<{ sql: string; params: readonly unknown[] }> = [];
+    const plugin = pluginEmailPlataforma({ chaveMail: CHAVE_MAIL });
+    const rota = plugin.rotas.find((r) => r.metodo === 'PATCH' && r.caminho === '/email/contas/:id')!;
+
+    await rota.executar(
+      contexto(async (sql, params = []) => {
+        chamadas.push({ sql, params });
+        return [{}];
+      }),
+      {
+        corpo: { email_secundario: 'novo.sec@exemplo.invalid' },
+        consulta: undefined,
+        params: { id: ID_CONTA },
+        cabecalhos: {},
+      },
+    );
+    expect(chamadas[0]?.params[6]).toBe('novo.sec@exemplo.invalid');
+    expect(chamadas[0]?.params[7]).toBe(false);
+
+    await rota.executar(
+      contexto(async (sql, params = []) => {
+        chamadas.push({ sql, params });
+        return [{}];
+      }),
+      {
+        corpo: { email_secundario: '' },
+        consulta: undefined,
+        params: { id: ID_CONTA },
+        cabecalhos: {},
+      },
+    );
+    expect(chamadas[1]?.params[6]).toBeNull();
+    expect(chamadas[1]?.params[7]).toBe(true);
   });
 });

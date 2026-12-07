@@ -37,6 +37,7 @@ import {
   RedefinirSenhaMailEntrada,
   RedefinirSenhaMailResposta,
   SalvarConfigResendMailEntrada,
+  SENHA_INICIAL_CONTA_MAIL,
   TestarConexaoResendResposta,
   uuidDaRota,
   type PluginPlataforma,
@@ -170,11 +171,22 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
       acao: 'plataforma.email.conta_criar',
       corpo: CriarContaMailEntrada,
       async executar(c, e) {
-        const senhaTemp = e.corpo.senha_temporaria ?? gerarSenha();
+        const senhaTemp = e.corpo.senha_temporaria ?? SENHA_INICIAL_CONTA_MAIL;
         const hash = await hashSenha(senhaTemp);
+        const emailSecundario = e.corpo.email_secundario?.trim()
+          ? e.corpo.email_secundario.trim().toLowerCase()
+          : null;
         const [r] = await c.tx.consultar<{ id: string }>(
-          'SELECT plataforma.mail_conta_criar($1, $2, $3, $4, $5, $6) AS id',
-          [e.corpo.nome, e.corpo.email, hash, e.corpo.assinatura_texto, e.corpo.assinatura_html, c.request_id],
+          'SELECT plataforma.mail_conta_criar($1, $2, $3, $4, $5, $6, $7) AS id',
+          [
+            e.corpo.nome,
+            e.corpo.email,
+            hash,
+            e.corpo.assinatura_texto,
+            e.corpo.assinatura_html,
+            c.request_id,
+            emailSecundario,
+          ],
         );
         return noStore(
           noContrato(`POST ${CAMINHOS_EMAIL_PLATAFORMA.contas}`, CriarContaMailResposta, {
@@ -194,13 +206,20 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
       corpo: AtualizarContaMailEntrada,
       async executar(c, e) {
         const id = uuidDaRota(e.params);
-        await c.tx.consultar('SELECT plataforma.mail_conta_atualizar($1::uuid, $2, $3, $4, $5, $6)', [
+        const limparEmailSecundario = e.corpo.email_secundario === '' || e.corpo.email_secundario === null;
+        const emailSecundario =
+          !limparEmailSecundario && typeof e.corpo.email_secundario === 'string' && e.corpo.email_secundario.trim() !== ''
+            ? e.corpo.email_secundario.trim().toLowerCase()
+            : null;
+        await c.tx.consultar('SELECT plataforma.mail_conta_atualizar($1::uuid, $2, $3, $4, $5, $6, $7, $8)', [
           id,
           e.corpo.nome ?? null,
           e.corpo.assinatura_texto ?? null,
           e.corpo.assinatura_html ?? null,
           e.corpo.ativa ?? null,
           c.request_id,
+          emailSecundario,
+          limparEmailSecundario,
         ]);
         return noStore({ ok: true });
       },

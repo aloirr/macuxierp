@@ -118,6 +118,7 @@ const PROPRIEDADES_CSS_PERMITIDAS = new Set([
   'border-collapse',
   'line-height',
   'max-width',
+  'height',
 ]);
 
 export interface ResultadoSanitizacaoHtml {
@@ -347,4 +348,41 @@ export function textoParaHtmlSeguro(texto: string): string {
     .split(/\r?\n\r?\n/)
     .map((p) => `<p>${p.replace(/\r?\n/g, '<br>')}</p>`)
     .join('');
+}
+
+export interface AnexoInlineCid {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
+  contentId: string;
+}
+
+/**
+ * Converte `<img src="data:image/(png|jpeg|jpg|gif|webp);base64,...">` em `src="cid:mx-assinatura-<idx>"`
+ * com os respectivos anexos inline para compatibilidade com Gmail, Outlook e Apple Mail via Resend.
+ */
+export function extrairImagensInlineParaCid(html: string): {
+  html: string;
+  anexosInline: AnexoInlineCid[];
+} {
+  const anexosInline: AnexoInlineCid[] = [];
+  let idx = 0;
+  const convertido = html.replace(
+    /(<img\b[^>]*?\bsrc=)(["'])data:image\/(png|jpeg|jpg|gif|webp);base64,([a-zA-Z0-9+/=]+)\2/gi,
+    (_m, antes: string, aspa: string, tipoBruto: string, base64: string) => {
+      idx += 1;
+      const tipo = tipoBruto.toLowerCase();
+      const mime = tipo === 'jpg' ? 'image/jpeg' : `image/${tipo}`;
+      const ext = tipo === 'jpeg' ? 'jpg' : tipo;
+      const contentId = `mx-assinatura-${idx}`;
+      anexosInline.push({
+        filename: `assinatura-${idx}.${ext}`,
+        contentBase64: base64,
+        contentType: mime,
+        contentId,
+      });
+      return `${antes}${aspa}cid:${contentId}${aspa}`;
+    },
+  );
+  return { html: convertido, anexosInline };
 }
