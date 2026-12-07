@@ -13,6 +13,7 @@ import { createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import {
   AAD_MAIL_RESEND,
   AtualizarThreadEntrada,
@@ -46,6 +47,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { cabecalhoContentDisposition, validarAnexoMail, validarTetoTotalAnexos } from './anexos';
 import type { BancoMail, TxMail } from './banco';
+import { HEARTBEAT_SSE_MS_PADRAO, HubEventosMail } from './eventos-realtime';
 import { criarMotorResend, type MotorResend } from './resend';
 import { criarArmazenamentoMemoria, gerarChaveS3Anexo, type ArmazenamentoAnexos } from './s3';
 import { extrairImagensInlineParaCid, sanitizarHtmlEmail, textoParaHtmlSeguro } from './sanitizar-html';
@@ -53,6 +55,22 @@ import { conferirSenhaMail, gerarHashSenhaMail, hashTokenSessaoMail } from './se
 import { verificarAssinaturaSvix } from './svix';
 
 const DURACAO_SESSAO_MS = 12 * 60 * 60 * 1000;
+const LIMITE_ASSINATURA_TEXTO = 4_000;
+const LIMITE_ASSINATURA_HTML = 500_000;
+
+const AtualizarAssinaturaWebmailEntrada = z.object({
+  assinatura_texto: z
+    .string()
+    .max(LIMITE_ASSINATURA_TEXTO, 'O texto da assinatura ultrapassa o limite de 4.000 caracteres.')
+    .nullable()
+    .optional(),
+  assinatura_html: z
+    .string()
+    .max(LIMITE_ASSINATURA_HTML, 'O conteúdo da assinatura ultrapassa o limite permitido.')
+    .nullable()
+    .optional(),
+});
+
 const hmacSha1 = (chave: Uint8Array, dado: Uint8Array): Uint8Array => createHmac('sha1', chave).update(dado).digest();
 
 const ARQUIVOS_ESTATICOS: Readonly<Record<string, { caminho: string; mime: string }>> = {
@@ -70,6 +88,8 @@ export interface DependenciasServidorMail {
   chaveMail: Buffer | null;
   resend?: MotorResend;
   armazenamento?: ArmazenamentoAnexos;
+  hubEventos?: HubEventosMail;
+  heartbeatSseMs?: number;
   cookieSeguro?: boolean;
   versao?: string;
   publicDir?: string;
@@ -127,12 +147,18 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
   const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 30 * 1024 * 1024 });
   const resend = deps.resend ?? criarMotorResend();
   const armazenamento = deps.armazenamento ?? criarArmazenamentoMemoria();
+  const hubEventos = deps.hubEventos ?? new HubEventosMail();
+  const heartbeatSseMs = Math.max(100, deps.heartbeatSseMs ?? HEARTBEAT_SSE_MS_PADRAO);
   const cookieSeguro = deps.cookieSeguro ?? true;
   const versao = deps.versao ?? 'dev';
   const agoraFn = deps.agora ?? (() => new Date());
   const publicDir =
     deps.publicDir ??
     join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+  app.addHook('onClose', async () => {
+    hubEventos.fecharTodos();
+  });
 
   // Anexos enviados antes do disparo do e-mail (escopados por conta_id em memória, expiram ou vinculam no envio)
   const anexosPendentes = new Map<
@@ -185,8 +211,8 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     }
   });
 
-  // Cabeçalhos de segurança (CSP estrita + nosniff + frame-ancestors none)
-  app.addHook('onSend', async (_req, reply, payload) => {
+  // Cabeçalhos de segurança (CSP estrita + nosniff + frame-ancestors none) e no-store obrigatório em `/api/mail/*`
+  app.addHook('onSend', async (req, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('x-frame-options', 'DENY');
@@ -194,6 +220,9 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       'content-security-policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
     );
+    if (req.url.startsWith('/api/mail/') && !reply.getHeader('cache-control')) {
+      reply.header('cache-control', 'no-store');
+    }
     return payload;
   });
 
@@ -713,14 +742,19 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       const caixas = [];
       if (pessoal) {
         const st = mapa('pessoal', pessoal.id);
+        const temAssinaturaPessoal = Boolean(pessoal.assinatura_texto?.trim() || pessoal.assinatura_html?.trim());
         caixas.push({
           tipo: 'pessoal' as const,
           id: pessoal.id,
           nome: pessoal.nome,
           email: pessoal.email,
           papel: 'envio' as const,
-          assinatura_texto: pessoal.assinatura_texto || cfg?.assinatura_padrao_texto || `${pessoal.nome} · Macuxi`,
-          assinatura_html: pessoal.assinatura_html || cfg?.assinatura_padrao_html || '',
+          assinatura_texto: temAssinaturaPessoal
+            ? (pessoal.assinatura_texto || '')
+            : (cfg?.assinatura_padrao_texto || `${pessoal.nome} · Macuxi`),
+          assinatura_html: temAssinaturaPessoal
+            ? (pessoal.assinatura_html || '')
+            : (cfg?.assinatura_padrao_html || ''),
           nao_lidas: st.nao_lidas,
           pastas: st.pastas,
         });
@@ -745,6 +779,138 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     });
 
     return reply.header('cache-control', 'no-store').send(dados);
+  });
+
+  // Atualização da própria assinatura (texto + imagem inline sanitizada) pelo funcionário no webmail
+  app.put('/api/mail/assinatura', async (req, reply) => {
+    const s = await exigirSessaoCompleta(req, reply);
+    if (!s) return;
+
+    const parsed = AtualizarAssinaturaWebmailEntrada.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        codigo: 'VALIDACAO',
+        mensagem: parsed.error.issues[0]?.message ?? 'Assinatura inválida.',
+      });
+    }
+
+    const assinaturaTexto = (parsed.data.assinatura_texto ?? '').trim();
+    const htmlBruto = parsed.data.assinatura_html ?? '';
+    const assinaturaHtml = htmlBruto.trim() ? sanitizarHtmlEmail(htmlBruto).html : '';
+
+    if (assinaturaHtml.length > LIMITE_ASSINATURA_HTML) {
+      return reply.status(400).send({
+        codigo: 'VALIDACAO',
+        mensagem: 'O conteúdo da assinatura ultrapassa o limite permitido.',
+      });
+    }
+
+    await deps.banco.comConta(s.conta_id, (tx) =>
+      tx.consultar(
+        'UPDATE mail.conta SET assinatura_texto = $1, assinatura_html = $2, updated_at = now() WHERE id = $3::uuid',
+        [assinaturaTexto, assinaturaHtml, s.conta_id],
+      ),
+    );
+
+    hubEventos.publicar({ contasIds: [s.conta_id] }, 'atualizado', agoraFn());
+
+    return reply.header('cache-control', 'no-store').send({
+      ok: true,
+      assinatura_texto: assinaturaTexto,
+      assinatura_html: assinaturaHtml,
+    });
+  });
+
+  // Fluxo SSE em tempo real autenticado (`GET /api/mail/eventos`) com heartbeat 25s
+  app.get('/api/mail/eventos', async (req, reply) => {
+    const s = await exigirSessaoCompleta(req, reply);
+    if (!s) return;
+
+    const caixasCompartilhadas = await deps.banco.comConta(s.conta_id, (tx) =>
+      tx.consultar<{ id: string }>(
+        `SELECT cx.id
+           FROM mail.caixa_compartilhada cx
+           JOIN mail.caixa_membro m ON m.caixa_compartilhada_id = cx.id AND m.conta_id = $1::uuid AND m.ativo AND m.deleted_at IS NULL
+          WHERE cx.ativa AND cx.deleted_at IS NULL`,
+        [s.conta_id],
+      ),
+    );
+    const caixasIds = caixasCompartilhadas.map((c) => c.id);
+
+    if (req.raw.destroyed) {
+      return;
+    }
+
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    raw.flushHeaders?.();
+    raw.write(`event: conectado\ndata: ${JSON.stringify({ ok: true, em: agoraFn().toISOString() })}\n\n`);
+
+    let encerrada = false;
+    let cancelarInscricao: (() => void) | null = null;
+    let timerHeartbeat: ReturnType<typeof setInterval> | null = null;
+
+    const encerrar = () => {
+      if (encerrada) return;
+      encerrada = true;
+      if (timerHeartbeat) {
+        clearInterval(timerHeartbeat);
+        timerHeartbeat = null;
+      }
+      if (cancelarInscricao) {
+        const fn = cancelarInscricao;
+        cancelarInscricao = null;
+        fn();
+      }
+      if (!raw.writableEnded && !raw.destroyed) {
+        try {
+          raw.end();
+        } catch {
+          // ignora erro ao finalizar socket já fechado
+        }
+      }
+    };
+
+    cancelarInscricao = hubEventos.inscrever(
+      s.conta_id,
+      caixasIds,
+      (ev) => {
+        if (encerrada || raw.writableEnded || raw.destroyed) {
+          encerrar();
+          return;
+        }
+        try {
+          raw.write(`event: ${ev.tipo}\ndata: ${JSON.stringify({ motivo: ev.motivo, em: ev.em })}\n\n`);
+        } catch {
+          encerrar();
+        }
+      },
+      encerrar,
+    );
+
+    timerHeartbeat = setInterval(() => {
+      if (encerrada || raw.writableEnded || raw.destroyed) {
+        encerrar();
+        return;
+      }
+      try {
+        raw.write(': ping\n\n');
+      } catch {
+        encerrar();
+      }
+    }, heartbeatSseMs);
+    timerHeartbeat.unref?.();
+
+    req.raw.once('close', encerrar);
+    raw.once('close', encerrar);
+    raw.once('error', encerrar);
   });
 
   app.get('/api/mail/pastas', async (req, reply) => {
@@ -918,11 +1084,11 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     if (!parsed.success) return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Atualização inválida.' });
 
     const atualizado = await deps.banco.comConta(s.conta_id, async (tx) => {
-      const [existe] = await tx.consultar<{ id: string }>(
-        'SELECT id FROM mail.thread WHERE id = $1::uuid AND deleted_at IS NULL',
+      const [existe] = await tx.consultar<{ id: string; conta_id?: string | null; caixa_compartilhada_id?: string | null }>(
+        'SELECT id, conta_id, caixa_compartilhada_id FROM mail.thread WHERE id = $1::uuid AND deleted_at IS NULL',
         [id],
       );
-      if (!existe) return false;
+      if (!existe) return null;
       if (parsed.data.pasta) {
         await tx.consultar('UPDATE mail.thread SET pasta = $1 WHERE id = $2::uuid', [parsed.data.pasta, id]);
       }
@@ -933,10 +1099,18 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
           [parsed.data.lida, id],
         );
       }
-      return true;
+      return existe;
     });
 
     if (!atualizado) return reply.status(404).send({ codigo: 'NAO_ENCONTRADO', mensagem: 'Conversa não encontrada.' });
+    hubEventos.publicar(
+      {
+        contasIds: atualizado.conta_id ? [atualizado.conta_id] : atualizado.caixa_compartilhada_id ? [] : [s.conta_id],
+        caixasCompartilhadasIds: atualizado.caixa_compartilhada_id ? [atualizado.caixa_compartilhada_id] : [],
+      },
+      'atualizado',
+      agoraFn(),
+    );
     return reply.header('cache-control', 'no-store').send({ ok: true });
   });
 
@@ -946,20 +1120,28 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     const id = anexoUploadTemporarioId(req);
     if (!id) return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'UUID inválido.' });
 
-    const ok = await deps.banco.comConta(s.conta_id, async (tx) => {
-      const [t] = await tx.consultar<{ pasta: string }>(
-        'SELECT pasta FROM mail.thread WHERE id = $1::uuid AND deleted_at IS NULL',
+    const removida = await deps.banco.comConta(s.conta_id, async (tx) => {
+      const [t] = await tx.consultar<{ pasta: string; conta_id?: string | null; caixa_compartilhada_id?: string | null }>(
+        'SELECT pasta, conta_id, caixa_compartilhada_id FROM mail.thread WHERE id = $1::uuid AND deleted_at IS NULL',
         [id],
       );
-      if (!t) return false;
+      if (!t) return null;
       if (t.pasta === 'lixeira') {
         await tx.consultar('UPDATE mail.thread SET deleted_at = now() WHERE id = $1::uuid', [id]);
       } else {
         await tx.consultar("UPDATE mail.thread SET pasta = 'lixeira' WHERE id = $1::uuid", [id]);
       }
-      return true;
+      return t;
     });
-    if (!ok) return reply.status(404).send({ codigo: 'NAO_ENCONTRADO', mensagem: 'Conversa não encontrada.' });
+    if (!removida) return reply.status(404).send({ codigo: 'NAO_ENCONTRADO', mensagem: 'Conversa não encontrada.' });
+    hubEventos.publicar(
+      {
+        contasIds: removida.conta_id ? [removida.conta_id] : removida.caixa_compartilhada_id ? [] : [s.conta_id],
+        caixasCompartilhadasIds: removida.caixa_compartilhada_id ? [removida.caixa_compartilhada_id] : [],
+      },
+      'atualizado',
+      agoraFn(),
+    );
     return reply.header('cache-control', 'no-store').send({ ok: true });
   });
 
@@ -1178,8 +1360,9 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
         if (ct) {
           remetenteNome = ct.nome;
           remetenteEmail = ct.email;
-          assinaturaTexto = ct.assinatura_texto || cfg.assinatura_padrao_texto;
-          assinaturaHtml = ct.assinatura_html || cfg.assinatura_padrao_html;
+          const temAssinaturaConta = Boolean(ct.assinatura_texto?.trim() || ct.assinatura_html?.trim());
+          assinaturaTexto = temAssinaturaConta ? (ct.assinatura_texto || '') : cfg.assinatura_padrao_texto;
+          assinaturaHtml = temAssinaturaConta ? (ct.assinatura_html || '') : cfg.assinatura_padrao_html;
         }
       } else if (caixaIdDono) {
         const [cx] = await tx.consultar<{
@@ -1195,8 +1378,9 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
         if (cx) {
           remetenteNome = cx.assinatura_nome || cx.nome;
           remetenteEmail = cx.email;
-          assinaturaTexto = cx.assinatura_texto || cfg.assinatura_padrao_texto;
-          assinaturaHtml = cx.assinatura_html || cfg.assinatura_padrao_html;
+          const temAssinaturaCaixa = Boolean(cx.assinatura_texto?.trim() || cx.assinatura_html?.trim());
+          assinaturaTexto = temAssinaturaCaixa ? (cx.assinatura_texto || '') : cfg.assinatura_padrao_texto;
+          assinaturaHtml = temAssinaturaCaixa ? (cx.assinatura_html || '') : cfg.assinatura_padrao_html;
         }
       }
 
@@ -1347,6 +1531,15 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       return { thread_id: threadId, mensagem_id: m!.id, resend_email_id: enviado.id, message_id: messageId };
     });
 
+    hubEventos.publicar(
+      {
+        contasIds: contaIdDono ? [contaIdDono] : [],
+        caixasCompartilhadasIds: caixaIdDono ? [caixaIdDono] : [],
+      },
+      'enviado',
+      agoraFn(),
+    );
+
     return reply.status(201).header('cache-control', 'no-store').send(salvo);
   });
 
@@ -1426,6 +1619,21 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     });
 
     if (tipo !== 'email.received') {
+      if (novoEvento && remetente) {
+        const alvosStatus = await deps.banco
+          .semConta((tx) =>
+            tx.consultar<{ conta_id: string | null; caixa_compartilhada_id: string | null }>(
+              'SELECT conta_id, caixa_compartilhada_id FROM mail.resolver_destinatarios($1::text[])',
+              [[remetente]],
+            ),
+          )
+          .catch(() => []);
+        const contasStatus = alvosStatus.map((a) => a.conta_id).filter((x): x is string => Boolean(x));
+        const caixasStatus = alvosStatus.map((a) => a.caixa_compartilhada_id).filter((x): x is string => Boolean(x));
+        if (contasStatus.length > 0 || caixasStatus.length > 0) {
+          hubEventos.publicar({ contasIds: contasStatus, caixasCompartilhadasIds: caixasStatus }, 'atualizado', agoraFn());
+        }
+      }
       return reply.status(200).send({ ok: true, duplicado: !novoEvento });
     }
 
@@ -1464,14 +1672,14 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     const ccArr = parseEnderecosJson(recebido.cc);
     const todosDest = [...paraArr, ...ccArr].map((x) => x.email);
 
-    const entregas = await deps.banco.semConta(async (tx) => {
-      const alvos = await tx.consultar<{
+    const { resultados: entregas, alvos } = await deps.banco.semConta(async (tx) => {
+      const destinos = await tx.consultar<{
         conta_id: string | null;
         caixa_compartilhada_id: string | null;
       }>('SELECT conta_id, caixa_compartilhada_id FROM mail.resolver_destinatarios($1::text[])', [todosDest]);
 
-      const resultados = [];
-      for (const alvo of alvos) {
+      const entregues = [];
+      for (const alvo of destinos) {
         const [ent] = await tx.consultar<{ thread_id: string; mensagem_id: string; duplicada: boolean }>(
           `SELECT * FROM mail.entregar_mensagem_inbound(
             $1::uuid, $2::uuid, $3, $4, $5, $6::text[],
@@ -1497,10 +1705,16 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
             JSON.stringify(anexosValidados),
           ],
         );
-        if (ent) resultados.push(ent);
+        if (ent) entregues.push(ent);
       }
-      return resultados;
+      return { resultados: entregues, alvos: destinos };
     });
+
+    const contasAfetadas = alvos.map((a) => a.conta_id).filter((x): x is string => Boolean(x));
+    const caixasAfetadas = alvos.map((a) => a.caixa_compartilhada_id).filter((x): x is string => Boolean(x));
+    if (contasAfetadas.length > 0 || caixasAfetadas.length > 0) {
+      hubEventos.publicar({ contasIds: contasAfetadas, caixasCompartilhadasIds: caixasAfetadas }, 'recebido', agoraFn());
+    }
 
     return reply.status(200).send({ ok: true, entregas: entregas.length });
   });
