@@ -1585,3 +1585,178 @@ describe('macuxi-erp-dbctl — Bloco 1 (BD-01..BD-05): credenciais, staging atô
   });
 });
 
+describe('macuxi-erp-dbctl — virada resiliente (operacao_vm_em_andamento e ultima_virada)', () => {
+  const diagnosticoOk = {
+    versao_pg: '16.6',
+    tls: true,
+    tls_verificado: false,
+    latencia_ms: 4,
+    createdb: true,
+    createrole: true,
+    rota_dev: 'eth0',
+    banco_existe: true,
+    destino_tem_dados: false,
+    tabelas_existentes: 0,
+    espaco_livre_bytes: 40 * 1024 ** 3,
+    tamanho_origem_bytes: 1024 ** 3,
+    espaco_suficiente: true,
+  };
+
+  it('a) expõe operacao_vm_em_andamento:true durante ativar, volta a false ao concluir, persiste ultima-virada.json (0640) e c) atualiza ao reverter', async () => {
+    const env = criarAmbienteTeste('virada-resiliente-ok');
+    let liberarRecriacao;
+    let entrouNaRecriacao;
+    const recriacaoIniciada = new Promise((r) => {
+      entrouNaRecriacao = r;
+    });
+    let bloquearProximaRecriacao = true;
+
+    const operacoes = {
+      adquirirTrava: (fn) => fn(),
+      async testarConexao() {
+        return diagnosticoOk;
+      },
+      async recriarServicos() {
+        if (bloquearProximaRecriacao) {
+          bloquearProximaRecriacao = false;
+          entrouNaRecriacao();
+          await new Promise((r) => {
+            liberarRecriacao = r;
+          });
+        }
+      },
+      async validarSaude() {
+        return { ok: true, versao: 'v0.3.60' };
+      },
+    };
+
+    const controlador = criarControladorDbctl({
+      ...env,
+      validarCa: false,
+      operacoes,
+    });
+
+    // Estado inicial antes de qualquer virada
+    const stInicial = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(stInicial.ok, true);
+    assert.equal(stInicial.operacao_vm_em_andamento, false);
+    assert.equal(stInicial.ultima_virada, null);
+
+    const teste = await controlador.processarRequisicao({ verbo: 'testar', ator_id: 'sa-1', destino: DESTINO });
+    assert.equal(teste.ok, true);
+
+    // Dispara ativar sem aguardar; pausa em ops.recriarServicos
+    const promessaAtivar = controlador.processarRequisicao({
+      verbo: 'ativar',
+      ator_id: 'sa-1',
+      operacao_id: teste.operacao_id,
+      destino: DESTINO,
+    });
+    await recriacaoIniciada;
+
+    const stDurante = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(stDurante.ok, true);
+    assert.equal(stDurante.operacao_vm_em_andamento, true);
+
+    liberarRecriacao();
+    const resAtivar = await promessaAtivar;
+    assert.equal(resAtivar.ok, true);
+
+    const stAposAtivar = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(stAposAtivar.operacao_vm_em_andamento, false);
+    assert.ok(stAposAtivar.ultima_virada);
+    assert.equal(stAposAtivar.ultima_virada.tipo, 'ativar');
+    assert.equal(stAposAtivar.ultima_virada.resultado, 'ok');
+    assert.equal(stAposAtivar.ultima_virada.host, DESTINO.host);
+    assert.equal(stAposAtivar.ultima_virada.porta, DESTINO.porta);
+    assert.equal(stAposAtivar.ultima_virada.banco, DESTINO.banco);
+    assert.equal(stAposAtivar.ultima_virada.motivo, null);
+    assert.equal(stAposAtivar.ultima_virada.concluida_em_utc, resAtivar.ativado_em_utc);
+
+    // Persistência em disco com modo 0640 e leitura após reinício do controlador
+    const caminhoUltimaVirada = join(env.pastaConfig, 'erp', 'ultima-virada.json');
+    assert.equal(existsSync(caminhoUltimaVirada), true);
+    assert.equal(statSync(caminhoUltimaVirada).mode & 0o777, 0o640);
+    const arquivoBruto = readFileSync(caminhoUltimaVirada, 'utf8');
+    assert.ok(!arquivoBruto.includes(DESTINO.admin_senha));
+
+    const controladorReiniciado = criarControladorDbctl({ ...env, validarCa: false, operacoes });
+    const stReiniciado = await controladorReiniciado.processarRequisicao({ verbo: 'status' });
+    assert.equal(stReiniciado.operacao_vm_em_andamento, false);
+    assert.deepEqual(stReiniciado.ultima_virada, stAposAtivar.ultima_virada);
+
+    // Reverter atualiza ultima_virada para tipo: 'reverter', resultado: 'ok'
+    const resReverter = await controlador.processarRequisicao({ verbo: 'reverter', ator_id: 'sa-1' });
+    assert.equal(resReverter.ok, true);
+
+    const stAposReverter = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(stAposReverter.operacao_vm_em_andamento, false);
+    assert.ok(stAposReverter.ultima_virada);
+    assert.equal(stAposReverter.ultima_virada.tipo, 'reverter');
+    assert.equal(stAposReverter.ultima_virada.resultado, 'ok');
+    assert.equal(stAposReverter.ultima_virada.host, HOST_ATUAL);
+    assert.equal(stAposReverter.ultima_virada.porta, 5432);
+    assert.equal(stAposReverter.ultima_virada.banco, 'macuxierp');
+    assert.equal(stAposReverter.ultima_virada.motivo, null);
+    assert.equal(stAposReverter.ultima_virada.concluida_em_utc, resReverter.revertido_em_utc);
+  });
+
+  it('b) quando ativar falha saúde e executa rollback, registra ultima_virada com rollback_executado e motivo sanitizado sem senha', async () => {
+    const env = criarAmbienteTeste('virada-resiliente-rollback');
+    let chamadasSaude = 0;
+
+    const controlador = criarControladorDbctl({
+      ...env,
+      validarCa: false,
+      operacoes: {
+        adquirirTrava: (fn) => fn(),
+        async testarConexao() {
+          return diagnosticoOk;
+        },
+        async recriarServicos() {},
+        async validarSaude() {
+          chamadasSaude += 1;
+          if (chamadasSaude === 1) {
+            return {
+              ok: false,
+              motivo: `Saúde falhou com postgres://macuxi_admin:${DESTINO.admin_senha}@${HOST_NOVO}:5432/${DESTINO.banco} PGPASSWORD=${DESTINO.admin_senha}`,
+            };
+          }
+          return { ok: true, versao: 'v0.3.60' };
+        },
+      },
+    });
+
+    const teste = await controlador.processarRequisicao({ verbo: 'testar', ator_id: 'sa-1', destino: DESTINO });
+    assert.equal(teste.ok, true);
+
+    const ativ = await controlador.processarRequisicao({
+      verbo: 'ativar',
+      ator_id: 'sa-1',
+      operacao_id: teste.operacao_id,
+      destino: DESTINO,
+    });
+    assert.equal(ativ.ok, false);
+    assert.equal(ativ.codigo, 'ROLLBACK_EXECUTADO');
+
+    const st = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(st.operacao_vm_em_andamento, false);
+    assert.ok(st.ultima_virada);
+    assert.equal(st.ultima_virada.tipo, 'ativar');
+    assert.equal(st.ultima_virada.resultado, 'rollback_executado');
+    assert.equal(st.ultima_virada.host, DESTINO.host);
+    assert.equal(st.ultima_virada.porta, DESTINO.porta);
+    assert.equal(st.ultima_virada.banco, DESTINO.banco);
+    assert.equal(typeof st.ultima_virada.motivo, 'string');
+    assert.ok(st.ultima_virada.motivo.length > 0);
+    assert.ok(!st.ultima_virada.motivo.includes(DESTINO.admin_senha));
+    assert.ok(!st.ultima_virada.motivo.includes('postgres://macuxi_admin'));
+
+    const caminhoUltimaVirada = join(env.pastaConfig, 'erp', 'ultima-virada.json');
+    const disco = readFileSync(caminhoUltimaVirada, 'utf8');
+    assert.ok(!disco.includes(DESTINO.admin_senha));
+    assert.ok(!disco.includes('postgres://macuxi_admin'));
+  });
+});
+
+
