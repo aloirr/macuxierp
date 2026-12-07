@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "migrar": "node src/cli/migrar.ts",
+    "reaplicar-grants": "node src/cli/reaplicar-grants.ts",
     "admin-sem-superusuario": "node src/cli/admin-sem-superusuario.ts"
   },
   "devDependencies": {
