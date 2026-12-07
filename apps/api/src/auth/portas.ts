@@ -91,6 +91,8 @@ export interface RepositorioAuth {
   usuarioPorId(tx: Transacao, id: string): Promise<UsuarioAuth | null>;
   /** Filiais do tenant com esses ids (as do usuário), na ordem dos ids; id sem filial fica de fora. */
   filiaisPorIds(tx: Transacao, ids: readonly string[]): Promise<FilialAuth[]>;
+  /** Todas as filiais ativas (não excluídas) do tenant atual sob RLS (`cadastros.filial_resumo`), ordenadas por nome e id. */
+  filiaisDoTenant(tx: Transacao): Promise<FilialAuth[]>;
   registrarFalha(tx: Transacao, usuarioId: string, falhas: number, bloqueadoAte: Date | null): Promise<void>;
   /** Zera as falhas, solta a trava e grava `ultimo_acesso_em`. */
   registrarAcesso(tx: Transacao, usuarioId: string, agora: Date): Promise<void>;

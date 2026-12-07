@@ -67,6 +67,10 @@ export class RepositorioAuthPg implements RepositorioAuth {
     return ids.flatMap((id) => linhas.filter((f) => f.id === id));
   }
 
+  filiaisDoTenant(tx: Transacao) {
+    return tx.consultar<FilialAuth>('SELECT id, tenant_id, nome, cnpj FROM cadastros.filial_resumo ORDER BY nome, id');
+  }
+
   async registrarFalha(tx: Transacao, usuarioId: string, falhas: number, bloqueadoAte: Date | null) {
     await tx.consultar('UPDATE plataforma.usuario SET falhas_login = $2, bloqueado_ate = $3 WHERE id = $1', [usuarioId, falhas, bloqueadoAte]);
   }
