@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { AppSessao } from '@macuxierp/platform-sdk';
 import { ApiIndisponivel } from './api';
-import { COOKIE_CONFIG_WEB, PATH_CONFIG, PATH_CONFIG_LEGADO } from './config/constantes';
+import { apagarCookieConfigNaResposta } from './config/sessao';
 import { redirecionar } from './redirecionar';
 import { ROTA_LOGIN } from './rota-login';
 import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH } from './sessao';
@@ -28,12 +28,12 @@ export function encerrarPorExpiracao(app: AppSessao, motivo: string | null, opco
   if (app === 'bko') {
     for (const n of [COOKIE_ACESSO, COOKIE_REFRESH, COOKIE_FILIAL]) r.cookies.delete(n);
   } else {
-    r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
-    r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG_LEGADO });
     if (!opcoes.manterBko) {
       r.cookies.delete(COOKIE_ACESSO);
       r.cookies.delete(COOKIE_FILIAL);
     }
+    // Sempre por último: mutações posteriores em r.cookies reconstroem Set-Cookie e apagam o header extra do legado /plataforma.
+    apagarCookieConfigNaResposta(r);
   }
   return r;
 }

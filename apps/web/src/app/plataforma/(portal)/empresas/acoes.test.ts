@@ -76,13 +76,10 @@ describe('ações do portal', () => {
     expect(corpo.modulos.map((m) => m.modulo)).toEqual(['pedido']);
     expect(chamadas[0]?.corpo).not.toContain('"core"');
   });
-  it('401 apaga mx_config em "/" e legado "/plataforma" e volta ao login; sem cookie, vai direto ao login', async () => {
+  it('401 apaga mx_config em "/" sem sobrescrita por "/plataforma" e volta ao login; sem cookie, vai direto ao login', async () => {
     resposta = () => json({}, 401);
     await expect(situacaoAcao(ID, 'ativo', 'volta', 'k')).rejects.toThrow('REDIRECT /');
-    expect(estado.apagados).toEqual([
-      { name: 'mx_config', path: '/' },
-      { name: 'mx_config', path: '/plataforma' },
-    ]);
+    expect(estado.apagados).toEqual([{ name: 'mx_config', path: '/' }]);
     estado.cookie = undefined;
     chamadas.length = 0;
     await expect(situacaoAcao(ID, 'ativo', 'volta', 'k')).rejects.toThrow('REDIRECT /');

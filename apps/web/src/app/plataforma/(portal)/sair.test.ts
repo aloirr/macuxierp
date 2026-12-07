@@ -14,6 +14,7 @@ vi.mock('@/lib/config/api', () => ({
   euPlataforma: async (t: string) => {
     estado.chamadas.push(`eu:${t}`);
     if (t === 'velho') throw new (await import('@/lib/config/erros')).ConfigNaoAutenticado();
+    if (t === 'sem-perm') throw new (await import('@/lib/config/erros')).ConfigSemPermissao();
     return {};
   },
 }));
@@ -29,14 +30,21 @@ describe('GET /plataforma/sessao/encerrar não desloga sessão válida', () => {
     expect(r.headers.get('location')).toBe('/');
     expect(r.headers.get('set-cookie')).toBeNull();
   });
-  it('API confirma 401: apaga mx_config em "/" e legado "/plataforma" e vai ao login (Location relativo)', async () => {
+  it('API confirma 401: emite Set-Cookie de exclusão de mx_config TANTO em "/" QUANTO no legado "/plataforma" e vai ao login', async () => {
     estado.cookie = 'velho';
     const r = await encerrar();
     expect(r.headers.get('location')).toBe(ROTA_LOGIN);
-    const set = r.headers.getSetCookie().join(' ');
-    expect(set).toContain('mx_config=;');
-    expect(set).toContain('Path=/;');
-    expect(set).toContain('Path=/plataforma');
+    const cookies = r.headers.getSetCookie();
+    expect(cookies.some((c) => c.startsWith('mx_config=;') && c.includes('Path=/;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('mx_config=;') && c.includes('Path=/plataforma;'))).toBe(true);
+  });
+  it('API confirma 403 (ConfigSemPermissao): também apaga mx_config em "/" e "/plataforma" sem loop', async () => {
+    estado.cookie = 'sem-perm';
+    const r = await encerrar();
+    expect(r.headers.get('location')).toBe(ROTA_LOGIN);
+    const cookies = r.headers.getSetCookie();
+    expect(cookies.some((c) => c.startsWith('mx_config=;') && c.includes('Path=/;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('mx_config=;') && c.includes('Path=/plataforma;'))).toBe(true);
   });
   it('sem cookie: só vai ao login, sem chamar a API', async () => {
     estado.cookie = undefined;

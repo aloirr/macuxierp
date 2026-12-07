@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const jar = vi.hoisted(() => ({ valores: {} as Record<string, string>, apagados: [] as unknown[] }));
+const jar = vi.hoisted(() => ({ valores: {} as Record<string, string>, todos: {} as Record<string, string[]>, apagados: [] as unknown[] }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (n: string) => (jar.valores[n] ? { value: jar.valores[n] } : undefined),
+    getAll: (n: string) => (jar.todos[n] ? jar.todos[n]!.map((value) => ({ value })) : jar.valores[n] ? [{ value: jar.valores[n]! }] : []),
     delete: (x: unknown) => jar.apagados.push(x),
   }),
 }));
@@ -18,11 +19,13 @@ const situacao = vi.hoisted(() => ({ r: { tipo: 'sem-sessao' } as unknown }));
 vi.mock('../sessao-situacao', () => ({ consultarSessao: vi.fn(async () => situacao.r) }));
 vi.mock('../api', () => ({ buscarEu: vi.fn(async () => ({ filiais: [] })), NaoAutenticado: class extends Error {} }));
 
+import { NextResponse } from 'next/server';
 import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH, contexto } from '../sessao';
-import { COOKIE_CONFIG_WEB, PATH_CONFIG, PATH_CONFIG_LEGADO, opcoesConfig, tokenConfig, exigirTokenConfig, encerrarEVoltar } from './sessao';
+import { COOKIE_CONFIG_WEB, PATH_CONFIG, PATH_CONFIG_LEGADO, apagarCookieConfigNaResposta, opcoesConfig, tokenConfig, exigirTokenConfig, encerrarEVoltar } from './sessao';
 
 beforeEach(() => {
   jar.valores = {};
+  jar.todos = {};
   jar.apagados = [];
 });
 
@@ -58,25 +61,37 @@ describe('sessão de superadmin separada do BKO (ADR 0012 + Fase ERP-1C)', () =>
     jar.valores = { [COOKIE_CONFIG_WEB]: 'tok' };
     await expect(contexto()).rejects.toThrow('REDIRECT /sessao/renovar');
   });
-  it('com o cookie próprio, devolve o token', async () => {
+  it('com o cookie próprio, devolve o token; com legado + atual (RFC 6265), prioriza o último (Path=/)', async () => {
     jar.valores = { [COOKIE_CONFIG_WEB]: 'tok' };
     expect(await tokenConfig()).toBe('tok');
+    jar.todos = { [COOKIE_CONFIG_WEB]: ['tok-legado-plataforma', 'tok-atual-raiz'] };
+    expect(await tokenConfig()).toBe('tok-atual-raiz');
   });
-  it('sessão terminada apaga mx_config em "/" e no legado "/plataforma" e volta ao login', async () => {
+  it('sessão terminada apaga mx_config em "/" sem sobrescrever com "/plataforma" e volta ao login', async () => {
     await expect(encerrarEVoltar()).rejects.toThrow('REDIRECT /');
-    expect(jar.apagados).toEqual([
-      { name: 'mx_config', path: '/' },
-      { name: 'mx_config', path: '/plataforma' },
-    ]);
+    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/' }]);
+  });
+  it('apagarCookieConfigNaResposta emite dois Set-Cookie distintos (Path=/ e Path=/plataforma) sem sobrescrita no NextResponse', () => {
+    const r = NextResponse.redirect('https://erp.macuxifdv.com.br/');
+    apagarCookieConfigNaResposta(r);
+    const headers = r.headers.getSetCookie();
+    expect(headers.some((h) => h.startsWith('mx_config=;') && h.includes('Path=/;'))).toBe(true);
+    expect(headers.some((h) => h.startsWith('mx_config=;') && h.includes('Path=/plataforma;'))).toBe(true);
+  });
+  it('encerrarPorExpiracao("config") emite Set-Cookie de exclusão para mx_acesso, mx_filial e mx_config em "/" e "/plataforma"', async () => {
+    const { encerrarPorExpiracao } = await import('../sessao-rotas');
+    const r = encerrarPorExpiracao('config', 'inatividade');
+    const headers = r.headers.getSetCookie();
+    expect(headers.some((h) => h.startsWith('mx_acesso=;'))).toBe(true);
+    expect(headers.some((h) => h.startsWith('mx_filial=;'))).toBe(true);
+    expect(headers.some((h) => h.startsWith('mx_config=;') && h.includes('Path=/;'))).toBe(true);
+    expect(headers.some((h) => h.startsWith('mx_config=;') && h.includes('Path=/plataforma;'))).toBe(true);
   });
   it('ação de servidor com 401 SESSAO_EXPIRADA leva ao login com a mensagem do motivo', async () => {
     jar.valores = { [COOKIE_CONFIG_WEB]: 'tok' };
     situacao.r = { tipo: 'expirou', motivo: 'inatividade' };
     await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-expirada');
-    expect(jar.apagados).toEqual([
-      { name: 'mx_config', path: '/' },
-      { name: 'mx_config', path: '/plataforma' },
-    ]);
+    expect(jar.apagados).toEqual([{ name: 'mx_config', path: '/' }]);
     situacao.r = { tipo: 'expirou', motivo: 'limite' };
     await expect(encerrarEVoltar(true)).rejects.toThrow('REDIRECT /?aviso=sessao-limite');
   });
