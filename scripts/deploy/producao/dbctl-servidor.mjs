@@ -97,54 +97,107 @@ function escapeRegex(texto) {
   return String(texto).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function extrairLinhaLimpaPg(stderrLimpo, msgLimpa) {
+// eslint-disable-next-line no-control-regex
+const RE_ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/**
+ * Identifica linhas de progresso/ruído operacional do Docker Compose (`Container ... Creating/Created/Starting/Started/...`,
+ * `Network ...`, `Volume ...`, `Image ...`, `[+] Running ...`) que nunca devem ser devolvidas como mensagem de erro.
+ */
+export function ehLinhaRuidoDocker(linha) {
+  const s = String(linha ?? '').replace(RE_ANSI, '').trim();
+  if (!s) return true;
+  if (
+    /^(?:[✔✓✖✗⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏●•+-]\s*)?(?:Container|Network|Volume|Image)\s+\S+\s+(?:Creating|Created|Starting|Started|Stopping|Stopped|Restarting|Restarted|Recreating|Recreated|Removing|Removed|Running|Waiting|Healthy|Pulling|Pulled|Building|Built|Downloading|Extracting)\b/i.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  if (/^\[\+\]\s+(?:Running|Building|Pulling|Stopping|Removing)\b/i.test(s)) {
+    return true;
+  }
+  if (/^time="[^"]*"\s+level=(?:warning|info)\b/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+/** Remove linhas de progresso do Docker Compose e sequências ANSI de um texto bruto. */
+export function filtrarRuidoDocker(texto) {
+  return String(texto ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(RE_ANSI, '').trim())
+    .filter((l) => l.length > 0 && !ehLinhaRuidoDocker(l))
+    .join('\n');
+}
+
+function textoDeStream(valor) {
+  if (typeof valor === 'string') return valor;
+  if (Buffer.isBuffer(valor)) return valor.toString('utf8');
+  return '';
+}
+
+function extrairLinhaLimpaPg(stderrLimpo, msgLimpa, stdoutLimpo = '') {
   const limparLinhas = (texto) =>
     String(texto || '')
       .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0 && !/^Command failed:/i.test(l) && !/^(?:psql|pg_dump|pg_restore)\s+-X\b/i.test(l))
+      .map((l) => l.replace(RE_ANSI, '').trim())
+      .filter(
+        (l) =>
+          l.length > 0 &&
+          !ehLinhaRuidoDocker(l) &&
+          !/^Command failed:/i.test(l) &&
+          !/^(?:psql|pg_dump|pg_restore)\s+-X\b/i.test(l) &&
+          !/^docker\s+compose\b/i.test(l),
+      )
       .map((l) => l.replace(/Command failed:\s*[^\r\n]*/gi, '').trim())
-      .filter((l) => l.length > 0);
+      .filter((l) => l.length > 0 && !ehLinhaRuidoDocker(l));
 
   const doStderr = limparLinhas(stderrLimpo);
-  if (doStderr.length > 0) return doStderr.join(' | ');
+  const doStdout = limparLinhas(stdoutLimpo);
   const daMsg = limparLinhas(msgLimpa);
+
+  const ehLinhaErroExplicito = (l) =>
+    /\b(?:error|erro|fatal|exception|failed|falhou|denied|refused|incompatível|ausente|inválid[oa])\b/i.test(l);
+
+  if (doStderr.length > 0) {
+    const errosStdoutExtras = doStdout.filter((l) => ehLinhaErroExplicito(l) && !doStderr.includes(l));
+    return [...doStderr, ...errosStdoutExtras].join(' | ');
+  }
+  if (doStdout.length > 0) {
+    const errosStdout = doStdout.filter(ehLinhaErroExplicito);
+    return (errosStdout.length > 0 ? errosStdout : doStdout.slice(-5)).join(' | ');
+  }
   if (daMsg.length > 0) return daMsg.join(' | ');
   return '';
 }
 
 function ehErroBancoInexistente(err, nomeBanco) {
-  const stderr =
-    typeof err?.stderr === 'string'
-      ? err.stderr
-      : Buffer.isBuffer(err?.stderr)
-        ? err.stderr.toString('utf8')
-        : '';
-  const texto = `${stderr}\n${typeof err?.message === 'string' ? err.message : ''}`;
+  const stderr = textoDeStream(err?.stderr);
+  const stdout = textoDeStream(err?.stdout);
+  const texto = `${stderr}\n${stdout}\n${typeof err?.message === 'string' ? err.message : ''}`;
   const alvo = escapeRegex(nomeBanco);
   return new RegExp(`database\\s+["']?${alvo}["']?\\s+does not exist`, 'i').test(texto);
 }
 
 /**
- * Traduz erros de `psql` / `pg_dump` / `pg_restore` (libpq / child_process) para
- * `{ codigo, mensagem }` claros e acionáveis em português, sem expor `Command failed: psql -X ...`
- * nem segredos (`PGPASSWORD`, senha ou string de conexão).
+ * Traduz erros de `psql` / `pg_dump` / `pg_restore` / `docker compose` (libpq / child_process) para
+ * `{ codigo, mensagem }` claros e acionáveis em português, filtrando linhas de progresso do Docker,
+ * analisando `stderr` + `stdout` e nunca expondo `Command failed: ...` nem segredos.
  */
 export function diagnosticarErroPsql(err, destino = {}, { ferramenta = 'psql', segredos = [] } = {}) {
   const host = destino?.host || 'destino';
   const porta = destino?.porta ?? 5432;
   const listaSegredos = [destino?.admin_senha, ...segredos].filter((s) => typeof s === 'string' && s.length > 0);
 
-  const stderrBruto =
-    typeof err?.stderr === 'string'
-      ? err.stderr
-      : Buffer.isBuffer(err?.stderr)
-        ? err.stderr.toString('utf8')
-        : '';
+  const stderrBruto = textoDeStream(err?.stderr);
+  const stdoutBruto = textoDeStream(err?.stdout);
   const msgBruta = typeof err?.message === 'string' ? err.message : '';
   const stderrLimpo = sanitizarSemSegredos(stderrBruto, listaSegredos);
+  const stdoutLimpo = sanitizarSemSegredos(stdoutBruto, listaSegredos);
   const msgLimpa = sanitizarSemSegredos(msgBruta, listaSegredos);
-  const textoAnalise = `${stderrLimpo}\n${msgLimpa}`;
+  const textoAnalise = `${filtrarRuidoDocker(stderrLimpo)}\n${filtrarRuidoDocker(stdoutLimpo)}\n${filtrarRuidoDocker(msgLimpa)}`;
 
   const ehEnoentPg =
     (err?.code === 'ENOENT' && (!err?.path || /(?:^|\/)(?:psql|pg_dump|pg_restore)$/.test(String(err.path)))) ||
@@ -203,7 +256,7 @@ export function diagnosticarErroPsql(err, destino = {}, { ferramenta = 'psql', s
     };
   }
 
-  const linhaLimpa = extrairLinhaLimpaPg(stderrLimpo, msgLimpa);
+  const linhaLimpa = extrairLinhaLimpaPg(stderrLimpo, msgLimpa, stdoutLimpo);
   return {
     codigo: ferramenta === 'psql' ? 'ERRO_PSQL' : 'FALHA_COPIA',
     mensagem: linhaLimpa || `Falha ao executar ${ferramenta} no servidor PostgreSQL destino (${host}:${porta}).`,
@@ -214,6 +267,16 @@ function criarErroPg(err, destino, opts) {
   const { codigo, mensagem } = diagnosticarErroPsql(err, destino, opts);
   const erro = new Error(mensagem);
   erro.codigo = codigo;
+  return erro;
+}
+
+function criarErroCompose(err, subcomando = 'compose', segredos = []) {
+  const stderrLimpo = sanitizarSemSegredos(textoDeStream(err?.stderr), segredos);
+  const stdoutLimpo = sanitizarSemSegredos(textoDeStream(err?.stdout), segredos);
+  const msgLimpa = sanitizarSemSegredos(typeof err?.message === 'string' ? err.message : '', segredos);
+  const linhaLimpa = extrairLinhaLimpaPg(stderrLimpo, msgLimpa, stdoutLimpo);
+  const erro = new Error(linhaLimpa || `Falha ao executar docker compose ${subcomando}.`);
+  erro.codigo = 'FALHA_DOCKER_COMPOSE';
   return erro;
 }
 
@@ -238,13 +301,17 @@ export function criarOperacoesReaisHost({
   }
 
   async function rodarCompose(args, envExtra = {}, timeout = 120_000) {
-    const { stdout } = await executarComando('docker', [...dcArgs, ...args], {
-      cwd: pastaApp,
-      env: { ...process.env, ...envExtra },
-      timeout,
-      maxBuffer: 8 * 1024 * 1024,
-    });
-    return stdout;
+    try {
+      const { stdout } = await executarComando('docker', [...dcArgs, ...args], {
+        cwd: pastaApp,
+        env: { ...process.env, ...envExtra },
+        timeout,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+      return stdout;
+    } catch (err) {
+      throw criarErroCompose(err, args[0] || 'compose');
+    }
   }
 
   async function executarPsqlDestino(destino, sql, { database = 'postgres', timeout = 15_000, propagarErroBruto = false } = {}) {
@@ -658,12 +725,34 @@ export function criarOperacoesReaisHost({
 
     async copiarDadosCompleto(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
+      const notificarProgresso = typeof opcoes?.aoProgresso === 'function' ? opcoes.aoProgresso : () => {};
       mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
       const tmpDir = mkdtempSync(join(pastaTmpBase, 'copia-'));
       chmodSync(tmpDir, 0o700);
       try {
         const dumpPath = join(tmpDir, 'origem.dump');
         const listaPath = join(tmpDir, 'restore.list');
+
+        // Passo 1/4: prepara banco e extensões no destino antes do dump/restore
+        notificarProgresso(45, 'Passo 1/4 · Preparando extensões no destino…');
+        const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
+          destino,
+          `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+        );
+        if (existe !== '1') {
+          const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+          await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
+        }
+
+        // Garante extensões necessárias no destino antes do pg_restore (evita erro de owner em extensões gerenciadas do DBaaS)
+        await executarPsqlDestino(
+          destino,
+          'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;',
+          { database: destino.banco },
+        );
+
+        // Passo 2/4: dump lógico sem SUPERUSER (--no-owner --no-privileges --enable-row-security)
+        notificarProgresso(55, 'Passo 2/4 · Gerando backup da origem (pg_dump)…');
         const envOrigem = {
           ...process.env,
           PGHOST: origem.host,
@@ -674,7 +763,6 @@ export function criarOperacoesReaisHost({
           PGSSLMODE: existsSync(origem.ca_path) ? 'verify-full' : 'require',
           ...(existsSync(origem.ca_path) ? { PGSSLROOTCERT: origem.ca_path } : {}),
         };
-        // Dump lógico sem SUPERUSER (--no-owner --no-privileges --enable-row-security)
         try {
           await executarComando(
             'pg_dump',
@@ -692,22 +780,8 @@ export function criarOperacoesReaisHost({
           );
         }
 
-        const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
-          destino,
-          `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
-        );
-        if (existe !== '1') {
-          const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
-          await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
-        }
-
-        // Garante extensões necessárias no destino antes do pg_restore (evita erro de owner em extensões gerenciadas do DBaaS)
-        await executarPsqlDestino(
-          destino,
-          'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;',
-          { database: destino.banco },
-        );
-
+        // Passo 3/4: filtra TOC (remove pgaudit/EXTENSION/EVENT TRIGGER/SCHEMA public) e restaura no destino
+        notificarProgresso(68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
         const envDest = {
           ...process.env,
           PGHOST: destino.host,
@@ -723,7 +797,6 @@ export function criarOperacoesReaisHost({
           envDest.PGSSLROOTCERT = caPath;
         }
 
-        // Gera lista TOC filtrada removendo EXTENSION, EVENT TRIGGER, COMMENT - EXTENSION e SCHEMA - public
         let tocBruto = '';
         try {
           const resLista = await executarComando('pg_restore', ['--list', dumpPath], {
@@ -758,7 +831,15 @@ export function criarOperacoesReaisHost({
         } catch (err) {
           throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origem.admin_senha, destino.admin_senha] });
         }
+
+        // Passo 4/4: reaplica migrações, papéis e atualiza estatísticas de contagem no destino
+        notificarProgresso(76, 'Passo 4/4 · Reaplicando migrações e papéis…');
         await this.prepararBanco(destino, { modoPreparo: 'completo' });
+        try {
+          await executarPsqlDestino(destino, 'ANALYZE;', { database: destino.banco, timeout: 60_000 });
+        } catch {
+          // Atualização de estatísticas é best-effort; não bloqueia a cópia concluída.
+        }
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -767,16 +848,30 @@ export function criarOperacoesReaisHost({
     async conferirPosCopia(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
 
+      // Consulta dinâmica via catálogo pg_class (nenhuma tabela hardcoded, zero risco de erro de parse por tabela ausente)
       const sqlContagens = `
-        SELECT n.nspname || '.' || c.relname || '|' || coalesce(c.reltuples::bigint, 0)
+        SELECT n.nspname || '.' || c.relname || '|' || greatest(coalesce(c.reltuples::bigint, 0), 0)
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
         ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 5`;
+      const lerUltimaMigracaoSegura = async (alvo) => {
+        try {
+          return await executarPsqlDestino(alvo, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', {
+            database: alvo.banco,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (/(?:relation|schema)\s+["']?controle(?:\.migracao)?["']?\s+does not exist/i.test(msg)) {
+            return '';
+          }
+          throw err;
+        }
+      };
       const [origLinhas, destLinhas, origMig, destMig] = await Promise.all([
         executarPsqlDestino(origem, sqlContagens, { database: origem.banco }),
         executarPsqlDestino(destino, sqlContagens, { database: destino.banco }),
-        executarPsqlDestino(origem, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: origem.banco }),
-        executarPsqlDestino(destino, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', { database: destino.banco }),
+        lerUltimaMigracaoSegura(origem),
+        lerUltimaMigracaoSegura(destino),
       ]);
       const mapaOrig = new Map(origLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
       const mapaDest = new Map(destLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
@@ -971,12 +1066,15 @@ export function criarControladorDbctl({
     const prog = reg.progresso;
     const etapas = prog.etapas;
     let workerPausado = false;
-    const marcar = (idx, status, detalhe) => {
+    const marcar = (idx, status, detalhe, pct) => {
       const agoraIso = relogio().toISOString();
       etapas[idx].status = status;
       if (detalhe !== undefined) etapas[idx].detalhe = detalhe;
       if (status === 'em_andamento') etapas[idx].iniciado_em_utc = agoraIso;
       if (status === 'concluida' || status === 'falhou') etapas[idx].concluido_em_utc = agoraIso;
+      if (typeof pct === 'number' && Number.isFinite(pct)) {
+        prog.progresso_pct = Math.max(0, Math.min(100, Math.round(pct)));
+      }
       prog.etapa_atual = idx + 1;
       prog.atualizado_em_utc = agoraIso;
     };
@@ -984,7 +1082,7 @@ export function criarControladorDbctl({
     try {
       await ops.adquirirTrava(async () => {
         // Etapa 1: Validar destino (TLS, PG 16, privilégios, espaço livre, proteção contra sobrescrita)
-        marcar(0, 'em_andamento', 'Conferindo TLS, PostgreSQL 16, privilégios e espaço livre');
+        marcar(0, 'em_andamento', 'Conferindo TLS, PostgreSQL 16, privilégios e espaço livre', 10);
         const diag = await ops.testarConexao(destino, tamanhoOrigemBytes);
         if (diag.destino_tem_dados && !confirmarSobrescrita) {
           reg.destino_tem_dados = true;
@@ -997,22 +1095,32 @@ export function criarControladorDbctl({
           e.codigo = 'ESPACO_INSUFICIENTE';
           throw e;
         }
-        marcar(0, 'concluida', `TLS · PG ${diag.versao_pg} · ${destino.volume_gib} GiB`);
+        marcar(0, 'concluida', `TLS · PG ${diag.versao_pg} · ${destino.volume_gib} GiB`, 20);
 
         // Etapa 2: Pausar workers de escrita
-        marcar(1, 'em_andamento', 'Pausando worker de escrita no banco atual');
+        marcar(1, 'em_andamento', 'Pausando worker de escrita no banco atual', 25);
         await ops.pausarWorker();
         workerPausado = true;
-        marcar(1, 'concluida', 'Escrita pausada com segurança');
+        marcar(1, 'concluida', 'Escrita pausada com segurança', 35);
 
         // Etapa 3: Papéis e cópia completa (pg_dump --no-owner --no-privileges --enable-row-security / pg_restore --use-list)
-        marcar(2, 'em_andamento', 'Copiando dados e configurando papéis no destino');
+        marcar(2, 'em_andamento', 'Copiando dados e configurando papéis no destino', 40);
+        const aoProgresso = (pct, detalhe) => {
+          if (typeof pct === 'number' && Number.isFinite(pct)) {
+            prog.progresso_pct = Math.max(0, Math.min(100, Math.round(pct)));
+          }
+          if (typeof detalhe === 'string' && detalhe.length > 0) {
+            etapas[2].detalhe = detalhe;
+          }
+          prog.atualizado_em_utc = relogio().toISOString();
+        };
         const opcoesOrigem = bancoOrigem ? { banco_origem: bancoOrigem } : undefined;
-        await (opcoesOrigem ? ops.copiarDadosCompleto(destino, opcoesOrigem) : ops.copiarDadosCompleto(destino));
-        marcar(2, 'concluida', '100% copiado');
+        const opcoesCopia = { ...(opcoesOrigem ?? {}), aoProgresso };
+        await ops.copiarDadosCompleto(destino, opcoesCopia);
+        marcar(2, 'concluida', '100% copiado', 85);
 
         // Etapa 4: Conferência pós-cópia (contagens, última migração, papéis)
-        marcar(3, 'em_andamento', 'Comparando tabelas, migrações e papéis origem × destino');
+        marcar(3, 'em_andamento', 'Comparando tabelas, migrações e papéis origem × destino', 90);
         const conferencia = await (opcoesOrigem ? ops.conferirPosCopia(destino, opcoesOrigem) : ops.conferirPosCopia(destino));
         const divergencias = conferencia.filter((c) => !c.conferido);
         prog.conferencia = conferencia;
@@ -1021,7 +1129,7 @@ export function criarControladorDbctl({
           e.codigo = 'CONFERENCIA_DIVERGENTE';
           throw e;
         }
-        marcar(3, 'concluida', 'Origem × Destino idênticos');
+        marcar(3, 'concluida', 'Origem × Destino idênticos', 95);
       });
 
       if (workerPausado) {
@@ -1031,6 +1139,7 @@ export function criarControladorDbctl({
       }
 
       prog.status = 'concluida';
+      prog.progresso_pct = 100;
       prog.pronto_para_ativar = true;
       prog.duracao_ms = Math.max(1, Date.now() - inicio);
       prog.atualizado_em_utc = relogio().toISOString();
@@ -1061,7 +1170,8 @@ export function criarControladorDbctl({
         }
       }
       const idxFalha = etapas.findIndex((e) => e.status === 'em_andamento');
-      const motivoLimpo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao copiar banco.', [destino.admin_senha]);
+      const erroSanitizado = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao copiar banco.', [destino.admin_senha]);
+      const motivoLimpo = extrairLinhaLimpaPg('', erroSanitizado) || 'Falha ao copiar banco.';
       if (idxFalha >= 0) marcar(idxFalha, 'falhou', motivoLimpo);
       prog.status = 'falhou';
       prog.pronto_para_ativar = false;
@@ -1348,6 +1458,7 @@ export function criarControladorDbctl({
         return { ok: true, progresso: reg.progresso };
       }
 
+      const agoraCopiaIso = relogio().toISOString();
       reg.ator_id = ator_id;
       reg.request_id = request_id;
       reg.pronto_para_ativar = false;
@@ -1357,9 +1468,11 @@ export function criarControladorDbctl({
         status: 'em_andamento',
         etapa_atual: 1,
         total_etapas: 4,
+        progresso_pct: 5,
+        iniciada_em_utc: agoraCopiaIso,
         etapas: montarEtapasIniciais(),
         pronto_para_ativar: false,
-        atualizado_em_utc: relogio().toISOString(),
+        atualizado_em_utc: agoraCopiaIso,
       };
 
       const tamanhoOrigemBytes = Number(req.tamanho_origem_bytes ?? 0);

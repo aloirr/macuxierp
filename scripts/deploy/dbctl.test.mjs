@@ -31,6 +31,8 @@ import {
   criarControladorDbctl,
   criarOperacoesReaisHost,
   diagnosticarErroPsql,
+  ehLinhaRuidoDocker,
+  filtrarRuidoDocker,
   filtrarTocRestore,
   iniciarServidorUnixDbctl,
   montarSqlSnapshotSuperadmin,
@@ -1083,5 +1085,233 @@ describe('macuxi-erp-dbctl — filtrarTocRestore (pgaudit DBaaS), banco_origem e
     });
     assert.equal(resCopiarSemConf.ok, false);
     assert.equal(resCopiarSemConf.codigo, 'DESTINO_COM_DADOS');
+  });
+});
+
+describe('macuxi-erp-dbctl — filtro de ruído Docker Compose, sub-etapas vivas (Etapa 3) e conferirPosCopia resiliente', () => {
+  it('filtra linhas de progresso do Docker Compose analisando stderr + stdout e nunca devolve ruído como mensagem de erro', async () => {
+    assert.equal(ehLinhaRuidoDocker(' Container macuxierp-api  Creating'), true);
+    assert.equal(ehLinhaRuidoDocker(' ✔ Container macuxierp-api  Started'), true);
+    assert.equal(ehLinhaRuidoDocker(' Network macuxierp_default  Created'), true);
+    assert.equal(ehLinhaRuidoDocker('[+] Running 2/2'), true);
+    assert.equal(ehLinhaRuidoDocker('ERROR: permission denied for schema plataforma'), false);
+
+    const ruidoPuro = [
+      '\x1b[1A\x1b[2K Container prep-1-migrar-run-1  Creating',
+      ' Container prep-1-migrar-run-1  Created',
+      ' Container prep-1-migrar-run-1  Starting',
+      ' Container prep-1-migrar-run-1  Started',
+      '[+] Running 1/1',
+    ].join('\n');
+    assert.equal(filtrarRuidoDocker(ruidoPuro), '');
+
+    // 1. stderr só com ruído do Docker, erro real no stdout -> extrai o erro do stdout sem ruído do Docker
+    const errRuidoStderrErroStdout = Object.assign(
+      new Error(`Command failed: bash /opt/macuxi-erp-dbctl/banco.sh\n${ruidoPuro}`),
+      {
+        stderr: ruidoPuro,
+        stdout: `[banco] 12:00:00 DBaaS: PostgreSQL 16.6\n[banco] ERRO: migrações falharam 3 vezes\nERROR: relation "x" already exists`,
+      },
+    );
+    const diag1 = diagnosticarErroPsql(errRuidoStderrErroStdout, DESTINO, { ferramenta: 'psql' });
+    assert.equal(diag1.codigo, 'ERRO_PSQL');
+    assert.match(diag1.mensagem, /migrações falharam 3 vezes/);
+    assert.ok(!/Container\s+\S+\s+(?:Creating|Created|Starting|Started)/i.test(diag1.mensagem));
+
+    // 2. stderr mistura ruído do Docker + erro real de pg_restore -> devolve apenas o erro real
+    const errMisturado = Object.assign(new Error('Command failed: pg_restore ...'), {
+      stderr: `${ruidoPuro}\npg_restore: error: could not execute query: ERROR: role "foo" does not exist`,
+      stdout: '',
+    });
+    const diag2 = diagnosticarErroPsql(errMisturado, DESTINO, { ferramenta: 'pg_restore' });
+    assert.equal(diag2.codigo, 'CREDENCIAIS_INVALIDAS');
+    assert.ok(!/Container\s+prep-1/i.test(diag2.mensagem));
+
+    // 3. stderr e stdout contendo APENAS ruído do Docker -> fallback limpo sem ruído
+    const errSoRuido = Object.assign(new Error(`Command failed: psql -X\n${ruidoPuro}`), {
+      stderr: ruidoPuro,
+      stdout: ' Container macuxierp-api  Running\n',
+    });
+    const diag3 = diagnosticarErroPsql(errSoRuido, DESTINO, { ferramenta: 'pg_restore' });
+    assert.equal(diag3.codigo, 'FALHA_COPIA');
+    assert.match(diag3.mensagem, /Falha ao executar pg_restore no servidor PostgreSQL destino/);
+    assert.ok(!/Container\s+/i.test(diag3.mensagem));
+
+    // 4. rodarCompose (pausarWorker) com ruído do Docker no stderr e erro real no stdout
+    const env = criarAmbienteTeste('compose-ruido');
+    const opsCompose = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin) {
+        if (bin === 'docker') {
+          throw Object.assign(new Error(`Command failed: docker compose stop macuxierp-worker\n${ruidoPuro}`), {
+            stderr: ' Container macuxierp-worker  Stopping\n Container macuxierp-worker  Stopped\n',
+            stdout: 'Error response from daemon: container is restarting',
+          });
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+    await assert.rejects(
+      () => opsCompose.pausarWorker(),
+      (err) => {
+        assert.equal(err.codigo, 'FALHA_DOCKER_COMPOSE');
+        assert.match(err.message, /container is restarting/i);
+        assert.ok(!/Container macuxierp-worker\s+Stopping/i.test(err.message));
+        return true;
+      },
+    );
+
+    // 5. rodarCompose quando há APENAS ruído do Docker (sem erro em stdout/stderr) -> fallback limpo
+    const opsComposeSoRuido = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin) {
+        if (bin === 'docker') {
+          throw Object.assign(new Error(`Command failed: docker compose up -d\n${ruidoPuro}`), {
+            stderr: ruidoPuro,
+            stdout: '',
+          });
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+    await assert.rejects(
+      () => opsComposeSoRuido.recriarServicos(),
+      (err) => {
+        assert.equal(err.codigo, 'FALHA_DOCKER_COMPOSE');
+        assert.equal(err.message, 'Falha ao executar docker compose up.');
+        return true;
+      },
+    );
+  });
+
+  it('copiarDadosCompleto reporta sub-etapas vivas via aoProgresso (45%, 55%, 68%, 76%) e controlador propaga progresso_pct, iniciada_em_utc e detalhe em tempo real', async () => {
+    const env = criarAmbienteTeste('subetapas-vivas');
+    const eventos = [];
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin === 'pg_restore' && args[0] === '--list') {
+          return { stdout: '6; 2615 16601 SCHEMA - plataforma macuxi_admin\n', stderr: '' };
+        }
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0142_teste.sql\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    await ops.copiarDadosCompleto(DESTINO, {
+      aoProgresso(pct, detalhe) {
+        eventos.push([pct, detalhe]);
+      },
+    });
+
+    assert.deepEqual(eventos, [
+      [45, 'Passo 1/4 · Preparando extensões no destino…'],
+      [55, 'Passo 2/4 · Gerando backup da origem (pg_dump)…'],
+      [68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…'],
+      [76, 'Passo 4/4 · Reaplicando migrações e papéis…'],
+    ]);
+
+    // Verifica propagação ao vivo no controlador (progresso_pct, iniciada_em_utc e etapas[2].detalhe)
+    const snapshotsDuranteEtapa3 = [];
+    const controlador = criarControladorDbctl({
+      ...env,
+      validarCa: false,
+      operacoes: {
+        adquirirTrava: (fn) => fn(),
+        async testarConexao() {
+          return {
+            versao_pg: '16.6',
+            tls: true,
+            tls_verificado: false,
+            latencia_ms: 4,
+            createdb: true,
+            createrole: true,
+            rota_dev: 'eth0',
+            banco_existe: true,
+            destino_tem_dados: false,
+            tabelas_existentes: 0,
+            espaco_livre_bytes: 40 * 1024 ** 3,
+            tamanho_origem_bytes: 1024 ** 3,
+            espaco_suficiente: true,
+          };
+        },
+        async pausarWorker() {},
+        async retomarWorker() {},
+        async copiarDadosCompleto(_dest, opcoes) {
+          opcoes.aoProgresso(45, 'Passo 1/4 · Preparando extensões no destino…');
+          const reg = [...controlador.operacoesMemoria.values()][0];
+          snapshotsDuranteEtapa3.push({ pct: reg.progresso.progresso_pct, detalhe: reg.progresso.etapas[2].detalhe });
+          opcoes.aoProgresso(68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
+          snapshotsDuranteEtapa3.push({ pct: reg.progresso.progresso_pct, detalhe: reg.progresso.etapas[2].detalhe });
+        },
+        async conferirPosCopia() {
+          return [{ item: 'Última migração', origem: '0142.sql', destino: '0142.sql', conferido: true }];
+        },
+      },
+    });
+
+    const t = await controlador.processarRequisicao({ verbo: 'testar', ator_id: 'sa-1', destino: DESTINO });
+    const c = await controlador.processarRequisicao({ verbo: 'copiar', ator_id: 'sa-1', operacao_id: t.operacao_id, destino: DESTINO });
+    assert.equal(c.ok, true);
+    assert.ok(typeof c.progresso.iniciada_em_utc === 'string' && c.progresso.iniciada_em_utc.length > 0);
+    await controlador.operacoesMemoria.get(t.operacao_id)._promessa;
+
+    assert.deepEqual(snapshotsDuranteEtapa3, [
+      { pct: 45, detalhe: 'Passo 1/4 · Preparando extensões no destino…' },
+      { pct: 68, detalhe: 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…' },
+    ]);
+    const final = await controlador.processarRequisicao({ verbo: 'operacao', operacao_id: t.operacao_id });
+    assert.equal(final.progresso.status, 'concluida');
+    assert.equal(final.progresso.progresso_pct, 100);
+    assert.equal(final.progresso.iniciada_em_utc, c.progresso.iniciada_em_utc);
+  });
+
+  it('conferirPosCopia não falha com erro de parse quando tabela controle.migracao está ausente e usa pg_class dinâmico', async () => {
+    const env = criarAmbienteTeste('conferencia-tabela-ausente');
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args) {
+        if (bin !== 'psql') return { stdout: '', stderr: '' };
+        const sql = args[args.length - 1] || '';
+        if (sql.includes('controle.migracao')) {
+          throw Object.assign(new Error('Command failed: psql -X'), {
+            stderr: 'ERROR:  relation "controle.migracao" does not exist',
+          });
+        }
+        if (sql.includes('pg_class')) {
+          assert.match(sql, /greatest\(coalesce\(c\.reltuples::bigint,\s*0\),\s*0\)/);
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const conf = await ops.conferirPosCopia(DESTINO);
+    const itemMig = conf.find((c) => c.item === 'Última migração');
+    assert.ok(itemMig);
+    assert.equal(itemMig.origem, '—');
+    assert.equal(itemMig.destino, '—');
+    assert.equal(itemMig.conferido, false);
   });
 });
