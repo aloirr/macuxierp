@@ -138,6 +138,8 @@ INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, deve_trocar_senh
        WHERE contype = 'c' AND conname LIKE '%senha\\_temporaria%' ORDER BY 1, 2`,
       );
       expect(nomes).toEqual([
+        { t: 'mail.conta', n: 'mail_conta_senha_temporaria_formato' },
+        { t: 'mail.conta', n: 'mail_conta_senha_temporaria_par' },
         { t: 'plataforma.superadmin', n: 'superadmin_senha_temporaria_formato' },
         { t: 'plataforma.superadmin', n: 'superadmin_senha_temporaria_par' },
         { t: 'plataforma.usuario', n: 'usuario_senha_temporaria_formato' },
