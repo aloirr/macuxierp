@@ -20,5 +20,10 @@ export const SCHEMAS = [
 export const TENANT_REFERENCIA = '00000000-0000-0000-0000-000000000000' as const;
 
 export { migrar, listarMigracoes } from './migrar.ts';
+export {
+  CAMINHO_SQL_GRANTS_POS_RESTORE,
+  lerSqlGrantsPosRestore,
+  reaplicarGrantsPosRestore,
+} from './grants.ts';
 export { carregarOficiais, lerFontes } from './oficiais.ts';
 export { type Conexao, type Contexto, conexaoDoAmbiente, consultar, executar } from './psql.ts';
