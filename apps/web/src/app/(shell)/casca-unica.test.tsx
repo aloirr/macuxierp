@@ -91,7 +91,7 @@ describe('Casca única unificada (BKO e Superadmin na mesma raiz /)', () => {
     expect(nav.props.modo).toBe('portal');
     expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
     const mu = achar(raiz, 'MenuUsuario')[0]!;
-    expect(mu.props).toMatchObject({ nome: 'Operação', detalhe: 'Plataforma', hrefPerfil: '/plataforma/perfil', hrefSenha: '/plataforma/senha', comDestino: false });
+    expect(mu.props).toMatchObject({ nome: 'Operação', detalhe: 'Plataforma', hrefPerfil: '/perfil', hrefSenha: '/plataforma/senha', comDestino: false });
   });
   it('Superadmin sem nenhuma empresa cadastrada: Casca única não chama contexto(), exibe apenas Plataforma e oculta SinoTopo', async () => {
     ctx.refresh = false;
@@ -112,7 +112,7 @@ describe('Casca única unificada (BKO e Superadmin na mesma raiz /)', () => {
     expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
     const mu = achar(raiz, 'MenuUsuario');
     expect(mu).toHaveLength(1);
-    expect(mu[0]!.props).toMatchObject({ nome: 'Operação', hrefPerfil: '/plataforma/perfil', hrefSenha: '/plataforma/senha' });
+    expect(mu[0]!.props).toMatchObject({ nome: 'Operação', hrefPerfil: '/perfil', hrefSenha: '/plataforma/senha' });
     const html = renderToStaticMarkup(raiz as never);
     expect(html).toContain('Plataforma');
     expect(html).toContain('casca-plataforma');
@@ -146,8 +146,8 @@ describe('guarda estática: uma casca, um avatar, uma função de menu', () => {
     const chamadores = arquivos(lib).filter((f) => /\b(agruparMenu|telasForaDoMenu)\(/.test(readFileSync(f, 'utf8')) && !/(grupos-menu|trilha-dados)\.ts$/.test(f));
     expect(chamadores.map((f) => f.slice(lib.length + 1))).toEqual(['menu-casca.ts']);
   });
-  it('/plataforma/perfil só mostra dados próprios sem sessão própria do BKO (mx_refresh); com ela redireciona ao /perfil', () => {
+  it('/plataforma/perfil redireciona permanentemente para a tela canônica /perfil (Fase ERP-1D)', () => {
     const page = readFileSync(join(APP, 'plataforma', '(portal)', 'perfil', 'page.tsx'), 'utf8');
-    expect(page).toMatch(/temRefreshBko\(\)\) redirect\('\/perfil'\)/);
+    expect(page).toMatch(/permanentRedirect\('\/perfil'\)/);
   });
 });

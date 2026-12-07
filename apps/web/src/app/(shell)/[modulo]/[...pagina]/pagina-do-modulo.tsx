@@ -16,7 +16,7 @@ import { TelaIntegracaoFdv } from './tela-integracao-fdv';
 import { PAGINAS_INTEGRACAO_FDV } from '@macuxierp/integracao-fdv/web';
 import { ROTA_BANDEIRA } from '@/lib/telas/bandeira';
 import { paraInterna, paraPublica, tituloBko } from '@/lib/rotas-bko';
-import { AbasIntegracao } from './abas-integracao';
+import { AbasIntegracao } from '../../empresa/integracao/abas-integracao';
 import { ROTA_AMBIENTE_FISCAL, ROTA_CERTIFICADO, ROTA_EMPRESA, ROTA_PERFIS, ROTA_USUARIOS } from '@/lib/telas/core';
 import { JanelaDoUsuario } from '@/components/usuarios/janela-do-usuario';
 import { RodapeUnico } from '@/components/descritor/rodape-da-pagina';
@@ -100,7 +100,7 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {tela?.tipo === 'lista' && declarada?.rota === ROTA_USUARIOS && <JanelaDoUsuario tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Telas com componente próprio (T-0088, T-0125, P2): perfis editáveis, empresa/ambiente fiscal (só leitura) e bandeira da NF-e simulada. */}
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} />}
-      {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} />}
+      {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} criada={busca.get('criada') === '1'} />}
       {declarada?.rota === ROTA_CERTIFICADO && <TelaCertificados acesso={acesso} perfil={perfil} fuso={eu.empresa.fuso} />}
       {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_BANDEIRA && <TelaBandeira acesso={acesso} perfil={perfil} rota={rota} rotaDaPagina={declarada.rota} />}

@@ -2,19 +2,32 @@
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Abas } from '@macuxierp/ui';
-import { ABAS_INTEGRACAO, abaDaUrl, urlDaAba } from '@/lib/abas-integracao';
+import { ABAS_INTEGRACAO, ABA_PADRAO_INTEGRACAO, abaDaUrl, urlDaAba, type AbaIntegracao } from '@/lib/abas-integracao';
 
 /**
- * Empresa > Integração (T-0152 / Onda 1): API | Conector, com a aba na URL (`?aba=api|conector`).
- * Sem placeholder "Em montagem": a gestão de credenciais da API REST fica no portal da Plataforma; no BKO o cliente
- * acompanha o status do Conector FDV e recebe orientação limpa sobre a API da empresa.
+ * Empresa › Integração unificada (T-0152 + Fase ERP-1D): API | Conector, com a aba na URL (`?aba=api|conector`).
+ * - Para operador com `plataforma.integracoes`: aba `API` recebe o `PainelIntegracoesRest` completo (chaves REST v1, escopos, webhooks, DLQ, modal Endpoints e Guia PDF).
+ * - Para usuário comum do BKO: aba `API` exibe orientação limpa e a aba `Conector` acompanha o status do Conector FDV.
  */
-export function AbasIntegracao({ rota, ativa, conector, api }: { rota: string; ativa: string | null | undefined; conector: ReactNode; api?: ReactNode }) {
+export function AbasIntegracao({
+  rota,
+  ativa,
+  padrao,
+  conector,
+  api,
+}: {
+  rota: string;
+  ativa: string | null | undefined;
+  padrao?: AbaIntegracao;
+  conector: ReactNode;
+  api?: ReactNode;
+}) {
   const router = useRouter();
+  const selecionada = ativa ? abaDaUrl(ativa) : (padrao ?? ABA_PADRAO_INTEGRACAO);
   return (
     <Abas
       rotulo="Integração"
-      ativa={abaDaUrl(ativa)}
+      ativa={selecionada}
       aoMudar={(id) => router.replace(urlDaAba(rota, id), { scroll: false })}
       abas={[
         {

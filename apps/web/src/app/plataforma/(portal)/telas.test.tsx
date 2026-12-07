@@ -79,26 +79,26 @@ describe('portal na casca única (T-0159 + Fase ERP-1C)', () => {
   });
 });
 
-describe('empresa: ficha, usuários e situação', () => {
-  it('módulos e plano não duplicam na ficha cadastral (moram em Empresa › Licenças)', () => {
+describe('empresa: ficha e situação (Fase ERP-1D: sem duplicar Usuários nem Licenças)', () => {
+  it('módulos, plano e usuários não duplicam na ficha cadastral (moram em Empresa › Licenças e Acesso › Usuários)', () => {
     const h = renderToStaticMarkup(<PainelEmpresa empresa={beta} chaves={chaves} />);
     expect(beta.modulos.some((m) => m.modulo === 'core')).toBe(true); // a API devolve o core
     expect(h).not.toContain('id="h-modulos"');
     expect(h).not.toContain('id="h-plano"');
+    expect(h).not.toContain('id="h-usuarios"');
     expect(h).toContain('id="h-ficha"');
-    expect(h).toContain('id="h-usuarios"');
   });
 
-  it('Config v4: o 1º administrador saiu do painel (vira a linha de Usuários); o Suspender empresa fica no rodapé fixo da página, em vermelho', () => {
+  it('Config v4 + ERP-1D: o Suspender empresa fica no rodapé fixo da página, em vermelho, sem BlocoUsuarios duplicado', () => {
     const h = renderToStaticMarkup(<PainelEmpresa empresa={acme} chaves={chaves} />);
     expect(h).not.toContain('1º administrador');
     expect(h).not.toContain('Criar administrador');
     expect(h).not.toContain('Entrar como');
-    expect(h).toContain('id="h-usuarios"');
+    expect(h).not.toContain('id="h-usuarios"');
     const rodape = h.slice(h.indexOf('class="rodape-pagina"'));
     expect(rodape).toMatch(/class="mx-botao-destrutivo rodape-suspender"[^>]*>Suspender empresa</);
     expect(h).not.toContain('id="h-situacao"'); // RD-2368: sem o bloco Situação
-    expect(h.indexOf('id="h-usuarios"')).toBeLessThan(h.indexOf('class="rodape-pagina"'));
+    expect(h.indexOf('id="h-ficha"')).toBeLessThan(h.indexOf('class="rodape-pagina"'));
     expect(renderToStaticMarkup(<PainelEmpresa empresa={beta} chaves={chaves} />)).toContain('>Reativar empresa<');
   });
   it('nenhum diálogo aberto de saída; cada ação destrutiva usa o DialogoMotivo da spec', () => {
@@ -118,7 +118,6 @@ describe('empresa: Ficha com o CNPJ (Simulação Enxuta v4)', () => {
     expect(h).not.toContain('Dados da empresa');
     expect(h).toContain('class="ficha-editavel"');
     expect(h).not.toContain('class="bloco bloco-largo ficha-editavel"');
-    expect(h.indexOf('id="h-ficha"')).toBeLessThan(h.indexOf('id="h-usuarios"'));
     expect(h).toContain('value="Acme Comércio Ltda"');
     expect(h).toContain('12.345.678/0001-95');
     expect(h).not.toContain('class="barra-acoes rodape-cartao"'); // no SSR com portal pendente não vaza barra para dentro de h-ficha

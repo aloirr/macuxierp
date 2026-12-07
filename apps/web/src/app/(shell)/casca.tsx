@@ -154,7 +154,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
           nome={nomeUsuario}
           detalhe={detalheUsuario}
           fotoDataUrl={fotoUsuario}
-          hrefPerfil={ehSuperadminEfemero ? '/plataforma/perfil' : '/perfil'}
+          hrefPerfil="/perfil"
           hrefSenha={ehSuperadminEfemero ? '/plataforma/senha' : '/senha'}
           comDestino={!ehSuperadminEfemero}
           sair={sairAction}

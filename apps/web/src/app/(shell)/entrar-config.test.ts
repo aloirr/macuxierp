@@ -28,8 +28,8 @@ describe('C1 (45 A): ação "Configuração" do menu', () => {
   });
   it.each([
     ['empresas', '/plataforma'],
-    ['integracao', '/plataforma/integracoes'],
     ['notificacoes', '/plataforma/notificacoes'],
+    ['programas', '/plataforma/programas'],
     ['usuarios', '/plataforma/acesso'],
     ['auditoria', '/plataforma/acesso/auditoria'],
   ])('destino "%s" (lista fechada) vai a %s', async (chave, rota) => {

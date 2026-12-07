@@ -17,6 +17,8 @@ const atualizar = (id: string) => {
   revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
   revalidatePath('/plataforma/licencas');
+  revalidatePath('/empresa/dados-cadastrais');
+  revalidatePath('/empresa/licencas');
 };
 
 export async function criarEmpresaAcao(entrada: { codigo: string; nome: string; fuso: string }, chave: string): Promise<Resultado<never>> {

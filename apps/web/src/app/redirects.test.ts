@@ -89,4 +89,10 @@ describe('menu único (T-0152): rotas antigas no next.config', () => {
       expect(x?.permanent, antiga).toBe(true);
     }
   });
+  it('Fase ERP-1D: /plataforma/empresas/:id/licencas passa pelo Route Handler de ativação rumo a /empresa/licencas', async () => {
+    const r = await config.redirects!();
+    const x = r.find((y) => y.source === '/plataforma/empresas/:id/licencas');
+    expect(x?.destination).toBe('/plataforma/sessao/empresa/:id?destino=%2Fempresa%2Flicencas');
+    expect(x?.permanent).toBe(false);
+  });
 });

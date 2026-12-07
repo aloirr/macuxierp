@@ -30,6 +30,12 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       empresaAtivaPlataforma: { id: '11111111-1111-4111-8111-111111111111' },
     });
     expect(grupos.map((g) => g.id)).toEqual(['acesso', 'cadastros', 'empresa', 'faturamento', 'parametros', 'plataforma', 'vendas']);
+    const empresa = grupos.find((g) => g.id === 'empresa')!;
+    expect(empresa.itens).toEqual([
+      { rotulo: 'Dados cadastrais', href: '/empresa/dados-cadastrais' },
+      { rotulo: 'Integração', href: '/empresa/integracao' },
+      { rotulo: 'Licenças', href: '/empresa/licencas' },
+    ]);
     const plat = grupos.find((g) => g.id === 'plataforma')!;
     expect((plat.entradas ?? []).map((f) => f.rotulo)).toEqual([
       'Assistente IA',
@@ -37,11 +43,26 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Banco de Dados',
       'E-mail',
       'Empresas',
-      'Integração',
       'Notificações',
       'Perfis',
       'Repositórios de programas',
       'Usuários',
+    ]);
+    expect(JSON.stringify(grupos)).not.toMatch(/\/plataforma\/(empresas\/|licencas|integracoes)/);
+  });
+  it('Superadmin com permissão plataforma.integracoes vê Empresa › Integração mesmo quando o módulo integracao-fdv não está licenciado', () => {
+    const semFdv = EU_FALSO_TODOS.modulos.filter((m) => m.id !== 'integracao-fdv');
+    const { grupos } = montarMenuCasca({
+      perfil: 'administrador',
+      empresa: { slug: 'acme-cliente' },
+      modulos: semFdv,
+      acessoConfig: true,
+      filtroPlataforma: { permissoes: ['plataforma.empresas', 'plataforma.integracoes'], perfil: 'superadmin' },
+    });
+    expect(grupos.find((g) => g.id === 'empresa')?.itens).toEqual([
+      { rotulo: 'Dados cadastrais', href: '/empresa/dados-cadastrais' },
+      { rotulo: 'Integração', href: '/empresa/integracao' },
+      { rotulo: 'Licenças', href: '/empresa/licencas' },
     ]);
   });
   it('Superadmin com consulta_equipe (perfil leitura + permissão plataforma.acesso): vê módulos de leitura da empresa ativa + Plataforma filtrada', () => {
@@ -85,14 +106,21 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
     expect(ids(' MacuxiFDV ', true)).toContain('plataforma');
     expect(ehEmpresaEquipe({ slug: 'macuxifdv2' })).toBe(false);
   });
-  it('as telas fora do menu seguem as do perfil no BKO e incluem o detalhe de Empresas na Plataforma', () => {
+  it('as telas fora do menu seguem as do perfil no BKO e incluem Criar empresa na Plataforma; Dados cadastrais/Licenças/Integração usam trilha de Empresa', () => {
     expect(monta('macuxifdv', false).fora).toEqual(monta('demo', false).fora);
     expect(monta('demo', true).fora).toEqual(monta('demo', false).fora);
     const { grupos, fora } = monta('macuxifdv', true);
-    expect(montarTrilha('/plataforma/empresas/11111111-1111-4111-8111-111111111111', grupos, fora)).toEqual([
-      { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' },
-      { rotulo: 'Empresas', href: '/plataforma' },
+    expect(montarTrilha('/empresa/dados-cadastrais', grupos, fora)).toEqual([
+      { rotulo: 'Empresa' },
       { rotulo: 'Dados cadastrais' },
+    ]);
+    expect(montarTrilha('/empresa/licencas', grupos, fora)).toEqual([
+      { rotulo: 'Empresa', href: '/empresa/dados-cadastrais' },
+      { rotulo: 'Licenças' },
+    ]);
+    expect(montarTrilha('/empresa/integracao', grupos, fora)).toEqual([
+      { rotulo: 'Empresa', href: '/empresa/dados-cadastrais' },
+      { rotulo: 'Integração' },
     ]);
     expect(montarTrilha('/plataforma/empresas/nova', grupos, fora)).toEqual([
       { rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' },

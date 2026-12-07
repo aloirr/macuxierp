@@ -44,6 +44,7 @@ import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 const atualizar = (empresaId: string) => {
   revalidatePath('/plataforma/integracoes');
   revalidatePath(`/plataforma/empresas/${empresaId}`);
+  revalidatePath('/empresa/integracao');
 };
 
 function validarUuid(valor: string, rotulo: string): Resultado<never> | null {
