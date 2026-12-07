@@ -291,6 +291,17 @@ export const ResumoBancoAnterior = z.object({
 });
 export type ResumoBancoAnterior = z.infer<typeof ResumoBancoAnterior>;
 
+export const UltimaViradaBanco = z.object({
+  tipo: z.enum(['ativar', 'reverter']),
+  resultado: z.enum(['ok', 'rollback_executado', 'falhou']),
+  host: z.string(),
+  porta: z.number().int(),
+  banco: z.string(),
+  motivo: z.string().nullable(),
+  concluida_em_utc: InstanteIso,
+});
+export type UltimaViradaBanco = z.infer<typeof UltimaViradaBanco>;
+
 export const StatusBancoResposta = z.object({
   conexao: z.object({
     conectado: z.boolean(),
@@ -330,6 +341,8 @@ export const StatusBancoResposta = z.object({
   controlador_disponivel: z.boolean(),
   reversao_disponivel: z.boolean(),
   banco_anterior: ResumoBancoAnterior.nullable(),
+  operacao_vm_em_andamento: z.boolean().optional(),
+  ultima_virada: UltimaViradaBanco.nullable().optional(),
   atualizado_em_utc: InstanteIso,
 });
 export type StatusBancoResposta = z.infer<typeof StatusBancoResposta>;

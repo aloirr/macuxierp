@@ -1701,11 +1701,28 @@ export function criarControladorDbctl({
   const caminhoChave = caminhoChaveParam || join(pastaErp, 'dbctl-master.key');
   const caminhoEnc = join(pastaErp, 'banco-gerenciado.env.enc');
   const caminhoMeta = join(pastaErp, 'banco-gerenciado.meta.json');
+  const caminhoUltimaVirada = join(pastaErp, 'ultima-virada.json');
   const pastaAnterior = join(pastaErp, 'banco-anterior');
   const ops = operacoes ?? criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, pastaTmpBase });
 
   /** Operações registradas em memória com TTL 30 min (RN-BD-08). */
   const operacoesMemoria = new Map();
+  let operacoesVmAtivas = 0;
+  let operacaoVmEmAndamento = false;
+  let ultimaViradaMemoria = null;
+
+  async function executarComTravaVm(fn) {
+    return await ops.adquirirTrava(async () => {
+      operacoesVmAtivas += 1;
+      operacaoVmEmAndamento = true;
+      try {
+        return await fn();
+      } finally {
+        operacoesVmAtivas = Math.max(0, operacoesVmAtivas - 1);
+        operacaoVmEmAndamento = operacoesVmAtivas > 0;
+      }
+    });
+  }
 
   function auditar(registro) {
     try {
@@ -1728,6 +1745,59 @@ export function criarControladorDbctl({
     } catch {
       return null;
     }
+  }
+
+  function lerUltimaVirada() {
+    if (ultimaViradaMemoria) return ultimaViradaMemoria;
+    if (!existsSync(caminhoUltimaVirada)) return null;
+    try {
+      const parsed = JSON.parse(readFileSync(caminhoUltimaVirada, 'utf8'));
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        (parsed.tipo === 'ativar' || parsed.tipo === 'reverter') &&
+        (parsed.resultado === 'ok' || parsed.resultado === 'rollback_executado' || parsed.resultado === 'falhou') &&
+        typeof parsed.host === 'string' &&
+        typeof parsed.porta === 'number' &&
+        Number.isInteger(parsed.porta) &&
+        typeof parsed.banco === 'string' &&
+        typeof parsed.concluida_em_utc === 'string'
+      ) {
+        ultimaViradaMemoria = {
+          tipo: parsed.tipo,
+          resultado: parsed.resultado,
+          host: parsed.host,
+          porta: parsed.porta,
+          banco: parsed.banco,
+          motivo: typeof parsed.motivo === 'string' ? parsed.motivo : null,
+          concluida_em_utc: parsed.concluida_em_utc,
+        };
+        return ultimaViradaMemoria;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function registrarUltimaVirada({ tipo, resultado, host, porta, banco, motivo = null, segredos = [], concluidaEmUtc }) {
+    const registro = {
+      tipo,
+      resultado,
+      host: String(host || ''),
+      porta: Number.isInteger(Number(porta)) ? Number(porta) : 5432,
+      banco: String(banco || ''),
+      motivo: typeof motivo === 'string' && motivo.trim() ? sanitizarSemSegredos(motivo.trim(), segredos) : null,
+      concluida_em_utc: concluidaEmUtc || relogio().toISOString(),
+    };
+    ultimaViradaMemoria = registro;
+    try {
+      mkdirSync(pastaErp, { recursive: true, mode: 0o750 });
+      gravarAtomico(caminhoUltimaVirada, `${JSON.stringify(registro, null, 2)}\n`, 0o640);
+    } catch {
+      // falha ao gravar telemetria de virada não interrompe a resposta
+    }
+    return registro;
   }
 
   function lerAnteriorMeta() {
@@ -1828,7 +1898,7 @@ export function criarControladorDbctl({
     };
 
     try {
-      await ops.adquirirTrava(async () => {
+      await executarComTravaVm(async () => {
         // Etapa 1: Validar destino (TLS, PG 16, privilégios, espaço livre, proteção contra sobrescrita)
         marcar(0, 'em_andamento', 'Conferindo TLS, PostgreSQL 16, privilégios e espaço livre', 10);
         const diag = await ops.testarConexao(destino, tamanhoOrigemBytes);
@@ -2000,6 +2070,8 @@ export function criarControladorDbctl({
         banco_anterior: anterior
           ? { host: anterior.host, porta: anterior.porta, banco: anterior.banco, salvo_em_utc: anterior.salvo_em_utc ?? null }
           : null,
+        operacao_vm_em_andamento: Boolean(operacaoVmEmAndamento),
+        ultima_virada: lerUltimaVirada(),
         atualizado_em_utc: relogio().toISOString(),
       };
     }
@@ -2276,8 +2348,10 @@ export function criarControladorDbctl({
         };
       }
 
+      let ativacaoIniciada = false;
       try {
-        return await ops.adquirirTrava(async () => {
+        return await executarComTravaVm(async () => {
+          ativacaoIniciada = true;
           const metaAtual = lerMeta();
           salvarSnapshotAnterior(metaAtual);
 
@@ -2327,6 +2401,16 @@ export function criarControladorDbctl({
               falhaVirada = saude.motivo || 'Serviço não respondeu saudável em até 30 s.';
             } else {
               operacoesMemoria.delete(reg.operacao_id);
+              const ativadoEmUtc = relogio().toISOString();
+              registrarUltimaVirada({
+                tipo: 'ativar',
+                resultado: 'ok',
+                host: destino.host,
+                porta: destino.porta,
+                banco: destino.banco,
+                motivo: null,
+                concluidaEmUtc: ativadoEmUtc,
+              });
               auditar({
                 acao: 'ativar',
                 ator_id,
@@ -2340,7 +2424,7 @@ export function criarControladorDbctl({
               });
               return {
                 ok: true,
-                ativado_em_utc: relogio().toISOString(),
+                ativado_em_utc: ativadoEmUtc,
                 rollback_executado: false,
                 versao_saude: saude.versao ?? 'ok',
                 host: destino.host,
@@ -2359,6 +2443,15 @@ export function criarControladorDbctl({
           await ops.recriarServicos();
           await ops.validarSaude(45_000);
           const motivoLimpo = sanitizarSemSegredos(falhaVirada || 'Falha na validação pós-virada.', [destino.admin_senha]);
+          registrarUltimaVirada({
+            tipo: 'ativar',
+            resultado: 'rollback_executado',
+            host: destino.host,
+            porta: destino.porta,
+            banco: destino.banco,
+            motivo: motivoLimpo,
+            segredos: [destino.admin_senha],
+          });
           auditar({
             acao: 'rollback',
             ator_id,
@@ -2380,6 +2473,17 @@ export function criarControladorDbctl({
       } catch (err) {
         const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_ATIVACAO';
         const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha na ativação.', [destino.admin_senha]);
+        if (ativacaoIniciada && codigo !== 'OPERACAO_EM_ANDAMENTO') {
+          registrarUltimaVirada({
+            tipo: 'ativar',
+            resultado: 'falhou',
+            host: destino.host,
+            porta: destino.porta,
+            banco: destino.banco,
+            motivo,
+            segredos: [destino.admin_senha],
+          });
+        }
         return { ok: false, codigo, motivo };
       }
     }
@@ -2408,18 +2512,41 @@ export function criarControladorDbctl({
       try {
         // Confere se o banco anterior ainda está acessível em TLS antes de virar
         await ops.testarConexao(destinoAnt, 0);
-        return await ops.adquirirTrava(async () => {
+        return await executarComTravaVm(async () => {
           restaurarSnapshotAnterior();
           await ops.recriarServicos();
           const saude = await ops.validarSaude(TIMEOUT_SAUDE_MS);
           if (!saude.ok) {
+            const motivoFalha = sanitizarSemSegredos(
+              saude.motivo || 'Banco anterior não respondeu saudável após reversão.',
+              [destinoAnt.admin_senha],
+            );
+            registrarUltimaVirada({
+              tipo: 'reverter',
+              resultado: 'falhou',
+              host: destinoAnt.host,
+              porta: destinoAnt.porta,
+              banco: destinoAnt.banco,
+              motivo: motivoFalha,
+              segredos: [destinoAnt.admin_senha],
+            });
             return {
               ok: false,
               codigo: 'FALHA_REVERSAO',
-              motivo: saude.motivo || 'Banco anterior não respondeu saudável após reversão.',
+              motivo: motivoFalha,
             };
           }
           const tls_modo = destinoAnt.ca_pem ? 'verify-full' : 'require';
+          const revertidoEmUtc = relogio().toISOString();
+          registrarUltimaVirada({
+            tipo: 'reverter',
+            resultado: 'ok',
+            host: destinoAnt.host,
+            porta: destinoAnt.porta,
+            banco: destinoAnt.banco,
+            motivo: null,
+            concluidaEmUtc: revertidoEmUtc,
+          });
           auditar({
             acao: 'reverter',
             ator_id,
@@ -2433,7 +2560,7 @@ export function criarControladorDbctl({
           });
           return {
             ok: true,
-            revertido_em_utc: relogio().toISOString(),
+            revertido_em_utc: revertidoEmUtc,
             versao_saude: saude.versao ?? 'ok',
             host: destinoAnt.host,
             porta: destinoAnt.porta,
@@ -2444,6 +2571,17 @@ export function criarControladorDbctl({
       } catch (err) {
         const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'BANCO_ANTERIOR_INDISPONIVEL';
         const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Banco anterior inacessível.', [destinoAnt.admin_senha]);
+        if (codigo !== 'OPERACAO_EM_ANDAMENTO') {
+          registrarUltimaVirada({
+            tipo: 'reverter',
+            resultado: 'falhou',
+            host: destinoAnt.host,
+            porta: destinoAnt.porta,
+            banco: destinoAnt.banco,
+            motivo,
+            segredos: [destinoAnt.admin_senha],
+          });
+        }
         auditar({
           acao: 'reverter',
           ator_id,

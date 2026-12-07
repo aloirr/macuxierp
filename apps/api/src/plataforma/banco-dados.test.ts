@@ -1093,4 +1093,91 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
       await app.close();
     }
   });
+
+  it('virada resiliente: GET /status repassa operacao_vm_em_andamento e ultima_virada sanitizada (e cai para false/null se ausente ou inválido)', async () => {
+    const duble = criarBancoDuble({ hashMaster });
+    let respostaCtl: Record<string, unknown> = {
+      ok: true,
+      origem: 'superadmin',
+      host: '10.42.0.45',
+      porta: 5432,
+      volume_gib: 40,
+      tls_modo: 'require',
+      reversao_disponivel: true,
+      operacao_vm_em_andamento: true,
+      ultima_virada: {
+        tipo: 'ativar',
+        resultado: 'rollback_executado',
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp',
+        motivo: `Falha em postgres://macuxi_admin:${SENHA_DESTINO}@10.42.0.45:5432/macuxierp`,
+        concluida_em_utc: AGORA.toISOString(),
+      },
+    };
+    const dbctlMock: ClienteDbctl = {
+      async enviar() {
+        return respostaCtl as { ok: boolean; [chave: string]: unknown };
+      },
+    };
+
+    const app = await montarAppTeste({ banco: duble.banco, dbctl: dbctlMock, relogio: () => AGORA });
+    try {
+      // 1. Repassa operacao_vm_em_andamento:true e ultima_virada válida com motivo sanitizado
+      const r1 = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/status`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(r1.statusCode).toBe(200);
+      const b1 = r1.json();
+      expect(b1.operacao_vm_em_andamento).toBe(true);
+      expect(b1.ultima_virada).toEqual({
+        tipo: 'ativar',
+        resultado: 'rollback_executado',
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp',
+        motivo: 'Falha em postgresql://[oculto]',
+        concluida_em_utc: AGORA.toISOString(),
+      });
+      expect(r1.body).not.toContain(SENHA_DESTINO);
+
+      // 2. Payload de ultima_virada malformado no controlador degrada com segurança para null sem quebrar GET /status
+      respostaCtl = {
+        ok: true,
+        origem: 'superadmin',
+        host: '10.42.0.45',
+        porta: 5432,
+        volume_gib: 40,
+        tls_modo: 'require',
+        reversao_disponivel: false,
+        operacao_vm_em_andamento: false,
+        ultima_virada: { tipo: 'invalido', resultado: 'desconhecido' },
+      };
+      const r2 = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/status`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(r2.statusCode).toBe(200);
+      expect(r2.json().operacao_vm_em_andamento).toBe(false);
+      expect(r2.json().ultima_virada).toBeNull();
+
+      // 3. Controlador indisponível -> operacao_vm_em_andamento: false e ultima_virada: null
+      respostaCtl = { ok: false, codigo: 'CONTROLADOR_INDISPONIVEL' };
+      const r3 = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/status`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(r3.statusCode).toBe(200);
+      expect(r3.json().controlador_disponivel).toBe(false);
+      expect(r3.json().operacao_vm_em_andamento).toBe(false);
+      expect(r3.json().ultima_virada).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
 });
+

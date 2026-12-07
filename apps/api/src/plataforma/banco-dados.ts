@@ -36,6 +36,7 @@ import {
   StatusBancoResposta,
   TestarBancoEntrada,
   TestarBancoResposta,
+  UltimaViradaBanco,
   conferirCodigoTotp,
   sanitizarTextoSemSegredos,
   uuidDaRota,
@@ -325,6 +326,19 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
 
         const backupBruto = ctlStatus?.backup as { ultimo_em_utc?: string | null; situacao?: 'ok' | 'atrasado' | 'indisponivel' } | undefined;
         const anteriorBruto = ctlStatus?.banco_anterior as { host?: string; porta?: number; banco?: string; salvo_em_utc?: string | null } | null | undefined;
+        const ultimaViradaParse =
+          controlador_disponivel && ctlStatus?.ultima_virada != null
+            ? UltimaViradaBanco.safeParse(ctlStatus.ultima_virada)
+            : null;
+        const ultima_virada = ultimaViradaParse?.success
+          ? {
+              ...ultimaViradaParse.data,
+              motivo:
+                ultimaViradaParse.data.motivo !== null
+                  ? sanitizarTextoSemSegredos(ultimaViradaParse.data.motivo)
+                  : null,
+            }
+          : null;
         const pg_auth_members_ok = sql.papeis.every((p) => !p.membro_cruzado);
 
         const corpo = {
@@ -374,6 +388,8 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
                   salvo_em_utc: anteriorBruto.salvo_em_utc ?? null,
                 }
               : null,
+          operacao_vm_em_andamento: Boolean(controlador_disponivel && ctlStatus?.operacao_vm_em_andamento),
+          ultima_virada,
           atualizado_em_utc: c.agora.toISOString(),
         };
 

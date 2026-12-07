@@ -222,4 +222,85 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
     expect(limpo).toContain('postgresql://[oculto]');
     expect(limpo).toContain('PGPASSWORD=[oculto]');
   });
+
+  it('virada resiliente: UltimaViradaBanco valida resultados e StatusBancoResposta aceita campos novos opcionalmente', async () => {
+    const { StatusBancoResposta, UltimaViradaBanco } = await import('./index');
+    const viradaOk = UltimaViradaBanco.parse({
+      tipo: 'ativar',
+      resultado: 'ok',
+      host: '10.42.0.45',
+      porta: 5432,
+      banco: 'macuxierp',
+      motivo: null,
+      concluida_em_utc: '2026-12-07T18:00:00.000Z',
+    });
+    expect(viradaOk.resultado).toBe('ok');
+
+    const viradaRollback = UltimaViradaBanco.parse({
+      tipo: 'ativar',
+      resultado: 'rollback_executado',
+      host: '10.42.0.45',
+      porta: 5432,
+      banco: 'macuxierp',
+      motivo: 'Validação de /v1/saude excedeu 30 s.',
+      concluida_em_utc: '2026-12-07T18:01:00.000Z',
+    });
+    expect(viradaRollback.resultado).toBe('rollback_executado');
+
+    expect(
+      UltimaViradaBanco.safeParse({
+        tipo: 'reverter',
+        resultado: 'falhou',
+        host: '10.42.0.18',
+        porta: 5432,
+        banco: 'macuxierp',
+        motivo: 'Banco anterior indisponível',
+        concluida_em_utc: '2026-12-07T18:02:00.000Z',
+      }).success,
+    ).toBe(true);
+
+    const statusBase = {
+      conexao: { conectado: true, latencia_ms: 4, pool_app: 10, pool_worker: 5 },
+      servidor: {
+        origem: 'superadmin' as const,
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp',
+        versao_pg: '16.6',
+        tls_ativo: true,
+        tls_modo: 'require' as const,
+        tls_versao: 'TLSv1.3',
+      },
+      uso: {
+        tamanho_bytes: 1024,
+        volume_gib: 20,
+        percentual_uso: 0.1,
+        conexoes_ativas: 2,
+        conexoes_totais: 6,
+        conexoes_maximas: 100,
+      },
+      migracoes: { ultima_migracao: '0145.sql', aplicada_em_utc: '2026-12-07T10:00:00.000Z' },
+      backup: { ultimo_em_utc: null, situacao: 'indisponivel' as const },
+      maiores_tabelas: [],
+      papeis: [],
+      pg_auth_members_ok: true,
+      controlador_disponivel: true,
+      reversao_disponivel: true,
+      banco_anterior: null,
+      atualizado_em_utc: '2026-12-07T18:05:00.000Z',
+    };
+
+    // Retrocompatível sem os novos campos
+    expect(StatusBancoResposta.safeParse(statusBase).success).toBe(true);
+    // Com os novos campos preenchidos e com ultima_virada null
+    const parsed = StatusBancoResposta.parse({
+      ...statusBase,
+      operacao_vm_em_andamento: true,
+      ultima_virada: viradaRollback,
+    });
+    expect(parsed.operacao_vm_em_andamento).toBe(true);
+    expect(parsed.ultima_virada).toEqual(viradaRollback);
+    expect(StatusBancoResposta.parse({ ...statusBase, operacao_vm_em_andamento: false, ultima_virada: null }).ultima_virada).toBeNull();
+  });
 });
+
