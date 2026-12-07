@@ -297,4 +297,14 @@ describe('T-0218 e T-0220: paridade aditiva ClienteHub, ProdutoHub e RetornoErp'
       }).success,
     ).toBe(true);
   });
+
+  it('ADR 0035: ProdutoHub aceita arvore_catalogo (preenchida, null, [] ou omitida) e rejeita >8 níveis ou segmento vazio', () => {
+    const base = { external_id: 'P-ARV', ativo: true, sku: 'SKU-ARV', nome: 'Pastilha', unidade: 'UN' };
+    expect(c.ProdutoHub.strict().safeParse(base).success).toBe(true);
+    expect(c.ProdutoHub.strict().safeParse({ ...base, arvore_catalogo: ['Autopeças', 'Freios', 'Pastilhas'] }).success).toBe(true);
+    expect(c.ProdutoHub.strict().safeParse({ ...base, arvore_catalogo: null }).success).toBe(true);
+    expect(c.ProdutoHub.strict().safeParse({ ...base, arvore_catalogo: [] }).success).toBe(true);
+    expect(c.ProdutoHub.strict().safeParse({ ...base, arvore_catalogo: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] }).success).toBe(false);
+    expect(c.ProdutoHub.strict().safeParse({ ...base, arvore_catalogo: ['Autopeças', '   '] }).success).toBe(false);
+  });
 });

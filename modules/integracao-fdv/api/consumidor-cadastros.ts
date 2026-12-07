@@ -33,11 +33,16 @@ import {
   type ReferenciaEspelho,
   type RegistroEspelho,
 } from '../domain';
-import type { EntidadeHub } from '../contracts';
+import { ProdutoHub, type EntidadeHub } from '../contracts';
 import { reterSeAguardaVinculo } from './retorno-clientes';
 import { aplicarCarteira, aplicarRegistros, aplicarTrocaDeChave, gravarReferencia, inativarRetirados, outroPrazoAtivoDaForma, recomporDependentes, registrarConflito, removerReferencia, situacaoDaChave, agendarEnvio } from './espelho';
 
 export const CONSUMIDOR_PUBLICAR_CADASTROS = 'integracao-fdv.publicar-cadastros';
+
+/** ADR 0035: aceita `arvore_catalogo` no evento mesmo durante a janela Expand→Migrate entre `cadastros` e `integracao-fdv`. */
+const EventoProdutoAlterado = EVENTOS['cadastros.produto.alterado@1'].extend({
+  arvore_catalogo: ProdutoHub.shape.arvore_catalogo,
+});
 
 export const EVENTOS_CADASTROS_PUBLICADOS = [
   'cadastros.filial.alterada@1',
@@ -204,7 +209,7 @@ async function tratarEvento(tx: Transacao, evento: EnvelopeEvento, t: string, em
       return;
     }
     case 'cadastros.produto.alterado@1': {
-      const p = EVENTOS['cadastros.produto.alterado@1'].safeParse(evento.payload);
+      const p = EventoProdutoAlterado.safeParse(evento.payload);
       if (!p.success) return;
       const { produto, unidades, avisos } = mapearProduto(p.data, emIso);
       // só código e campo, nunca o valor: sem dado pessoal em log
