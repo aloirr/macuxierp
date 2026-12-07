@@ -34,6 +34,7 @@ import { fixturePlataforma, novoTenant } from './fixture.ts';
 
 const MIGRACAO_0131 = fileURLToPath(new URL('../migrations/0131_mail_schema.sql', import.meta.url));
 const MIGRACAO_0136 = fileURLToPath(new URL('../migrations/0136_mail_grant_connect.sql', import.meta.url));
+const MIGRACAO_0143 = fileURLToPath(new URL('../migrations/0143_mail_email_secundario_esqueci.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const MAIL = 'macuxierp_mail';
 const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv';
@@ -55,8 +56,8 @@ const TABELAS_MAIL = [
 
 const FUNCOES_SUPERADMIN = [
   'plataforma.mail_painel()',
-  'plataforma.mail_conta_criar(text, text, text, text, text, text)',
-  'plataforma.mail_conta_atualizar(uuid, text, text, text, boolean, text)',
+  'plataforma.mail_conta_criar(text, text, text, text, text, text, text)',
+  'plataforma.mail_conta_atualizar(uuid, text, text, text, boolean, text, text, boolean)',
   'plataforma.mail_conta_redefinir_senha(uuid, text, text)',
   'plataforma.mail_caixa_criar(text, text, text, text, text, jsonb, text)',
   'plataforma.mail_caixa_atualizar(uuid, text, text, text, text, boolean, text)',
@@ -422,11 +423,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Macuxi Mail (0131, Frente E
     expect(painelAposRevogar.config.api_key_configurada).toBe(false);
     expect(painelAposRevogar.config.webhook_secret_configurado).toBe(false);
 
-    // Reexecução idempotente da 0131 e da 0136 (GRANT CONNECT explícito para DBaaS com REVOKE FROM PUBLIC)
+    // Reexecução idempotente da 0131, 0136 e 0143 (a 0143 ampliou o retorno de mail.autenticar_por_email)
+    executar(banco.conexao, 'DROP FUNCTION mail.autenticar_por_email(text);');
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0131, 'utf8'), { transacao: true });
     executar(banco.conexao, "DO $$ BEGIN EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', current_database()); END $$;");
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0136, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0136, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0143, 'utf8'), { transacao: true });
     expect(
       consultar(banco.conexao, "SELECT has_database_privilege('macuxierp_mail', current_database(), 'CONNECT')")[0],
     ).toEqual({ has_database_privilege: true });
