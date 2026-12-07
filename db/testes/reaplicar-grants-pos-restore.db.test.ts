@@ -13,7 +13,7 @@
  *    suas consultas/operações normalmente, com isolamento RLS intacto entre 2 empresas e 0 linhas sem `app.tenant_id`.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,11 +29,25 @@ import {
 } from './apoio.ts';
 import { fixtureModulos, fixturePedido, fixturePlataforma, novoTenant } from './fixture.ts';
 
+function binPg(nome: 'pg_dump' | 'pg_restore' | 'psql'): string {
+  const pg16 = `/usr/lib/postgresql/16/bin/${nome}`;
+  return existsSync(pg16) ? pg16 : nome;
+}
+
+const PG_DUMP = binPg('pg_dump');
+const PG_RESTORE = binPg('pg_restore');
+const PSQL = binPg('psql');
+
 function filtrarToc(tocTexto: string): string {
   const reRemover =
     /^\s*\d+;\s+\d+\s+\d+\s+(?:EXTENSION\b|EVENT\s+TRIGGER\b|COMMENT\s+-\s+EXTENSION\b|SCHEMA\s+-\s+public(?:\s|$))/;
   const filtradas = tocTexto.split(/\r?\n/).filter((l) => !reRemover.test(l));
   return `${filtradas.join('\n')}\n`;
+}
+
+/** Remove parâmetros de sessão exclusivos de PG 17+ (ex.: transaction_timeout) ao restaurar em PG 16. */
+function sanitizarSqlRestoreParaPg16(sql: string): string {
+  return sql.replace(/^\s*SET\s+transaction_timeout\s*=\s*[^;]+;\s*$/gim, '-- SET transaction_timeout removido para PG 16');
 }
 
 function envConexao(c: Conexao): NodeJS.ProcessEnv {
@@ -121,8 +135,9 @@ describe.skipIf(!PG_DISPONIVEL)('BD-02 — rotina idempotente de reaplicação d
         // Dump lógico real sem owner e sem privileges (idêntico ao dbctl em DBaaS).
         const dumpArq = join(pastaTmp, 'origem.dump');
         const tocArq = join(pastaTmp, 'restore.list');
+        const sqlArq = join(pastaTmp, 'restore.sql');
         execFileSync(
-          'pg_dump',
+          PG_DUMP,
           ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '-f', dumpArq],
           { env: envConexao(origem.conexao), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
         );
@@ -133,27 +148,23 @@ describe.skipIf(!PG_DISPONIVEL)('BD-02 — rotina idempotente de reaplicação d
           'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;',
         );
 
-        const tocBruto = execFileSync('pg_restore', ['--list', dumpArq], {
+        const tocBruto = execFileSync(PG_RESTORE, ['--list', dumpArq], {
           env: envConexao(destino.conexao),
           encoding: 'utf8',
           maxBuffer: 16 * 1024 * 1024,
         });
         writeFileSync(tocArq, filtrarToc(tocBruto), 'utf8');
 
+        const sqlBruto = execFileSync(
+          PG_RESTORE,
+          ['--use-list', tocArq, '--no-comments', '--no-owner', '--no-privileges', '-f', '-', dumpArq],
+          { env: envConexao(destino.conexao), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+        );
+        writeFileSync(sqlArq, sanitizarSqlRestoreParaPg16(sqlBruto), 'utf8');
+
         execFileSync(
-          'pg_restore',
-          [
-            '--use-list',
-            tocArq,
-            '--no-comments',
-            '--no-owner',
-            '--no-privileges',
-            '--exit-on-error',
-            '--single-transaction',
-            '--dbname',
-            destino.conexao.banco!,
-            dumpArq,
-          ],
+          PSQL,
+          ['-X', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '--dbname', destino.conexao.banco!, '-f', sqlArq],
           { env: envConexao(destino.conexao), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
         );
 
