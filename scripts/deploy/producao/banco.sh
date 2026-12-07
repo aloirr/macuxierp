@@ -84,6 +84,14 @@ for t in 1 2 3; do
   sleep 10
 done
 
+# ---------- 3-B. rotina oficial idempotente de GRANTs pós-restore (BD-02, #1608) ----------
+for t in 1 2 3; do
+  dcf run --rm --no-deps -T migrar db/src/cli/reaplicar-grants.ts && break
+  [ "$t" = 3 ] && erro 1 "reaplicação de GRANTs pós-restore falhou 3 vezes"
+  log "reaplicação de GRANTs pós-restore falhou (tentativa $t); de novo em 10 s"
+  sleep 10
+done
+
 # ---------- 4. senhas dos papéis ----------
 # O script vai pelo stdin (não é segredo); as senhas vêm do ambiente do contêiner papeis (compose.yml). O psql recebe só
 # o verificador SCRAM (sal aleatório, 4096 iterações), nunca a senha em texto.

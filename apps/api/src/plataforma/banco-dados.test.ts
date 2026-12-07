@@ -1002,4 +1002,95 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
       await app.close();
     }
   });
+
+  it('BD-04 e BD-05: API valida e repassa erro_worker na falha dupla e as novas situações (incompleto, preparado, com_dados, outro_sistema, historico_ilegivel)', async () => {
+    const duble = criarBancoDuble({ hashMaster });
+    const operacaoId = '77777777-7777-4777-8777-777777777777';
+    const dbctlMock: ClienteDbctl = {
+      async enviar(payload) {
+        if (payload.verbo === 'inspecionar') {
+          return {
+            ok: true,
+            host: DESTINO.host,
+            porta: DESTINO.porta,
+            banco_selecionado: 'macuxierp_prep',
+            versao_pg: '16.15',
+            tls: true,
+            tls_verificado: true,
+            latencia_ms: 4,
+            bancos_destino: [
+              { nome: 'macuxierp_prep', tamanho_bytes: 1024, tabelas_qtd: 45, ultima_migracao: '0145.sql', rls_violacoes: 0, situacao: 'preparado' },
+              { nome: 'macuxierp_prod', tamanho_bytes: 4096, tabelas_qtd: 45, ultima_migracao: '0145.sql', rls_violacoes: 0, situacao: 'com_dados' },
+              { nome: 'macuxierp_inc', tamanho_bytes: 512, tabelas_qtd: 1, ultima_migracao: '0001.sql', rls_violacoes: 0, situacao: 'incompleto' },
+              { nome: 'outro_app', tamanho_bytes: 512, tabelas_qtd: 3, ultima_migracao: null, rls_violacoes: 0, situacao: 'outro_sistema' },
+              { nome: 'corrompido', tamanho_bytes: 512, tabelas_qtd: 2, ultima_migracao: null, rls_violacoes: 0, situacao: 'historico_ilegivel' },
+            ],
+            bancos_origem: ['macuxierp'],
+            maiores_tabelas: [],
+            atualizado_em_utc: AGORA.toISOString(),
+          };
+        }
+        if (payload.verbo === 'operacao') {
+          return {
+            ok: true,
+            progresso: {
+              operacao_id: operacaoId,
+              tipo: 'copiar',
+              status: 'falhou',
+              etapa_atual: 3,
+              total_etapas: 4,
+              etapas: [
+                { numero: 1, titulo: 'Validar destino', status: 'concluida' },
+                { numero: 2, titulo: 'Pausar workers', status: 'concluida' },
+                { numero: 3, titulo: 'Papéis e cópia', status: 'falhou', detalhe: 'pg_restore interrompido' },
+                { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente' },
+              ],
+              pronto_para_ativar: false,
+              worker_retomado: false,
+              erro_codigo: 'FALHA_COPIA',
+              erro_mensagem: 'pg_restore interrompido',
+              erro_worker: 'Serviço macuxierp-worker não atingiu estado running após retomada.',
+              atualizado_em_utc: AGORA.toISOString(),
+            },
+          };
+        }
+        return { ok: true };
+      },
+    };
+
+    const app = await montarAppTeste({ banco: duble.banco, dbctl: dbctlMock, relogio: () => AGORA });
+    try {
+      const rInsp = await app.inject({
+        method: 'POST',
+        url: `${PREFIXO_PLATAFORMA}/banco/inspecionar`,
+        headers: CSRF,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+        payload: { destino: DESTINO },
+      });
+      expect(rInsp.statusCode).toBe(200);
+      expect(rInsp.json().bancos_destino.map((b: { situacao: string }) => b.situacao)).toEqual([
+        'preparado',
+        'com_dados',
+        'incompleto',
+        'outro_sistema',
+        'historico_ilegivel',
+      ]);
+
+      const rOp = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/operacoes/${operacaoId}`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(rOp.statusCode).toBe(200);
+      expect(rOp.json()).toMatchObject({
+        status: 'falhou',
+        erro_codigo: 'FALHA_COPIA',
+        erro_mensagem: 'pg_restore interrompido',
+        worker_retomado: false,
+        erro_worker: 'Serviço macuxierp-worker não atingiu estado running após retomada.',
+      });
+    } finally {
+      await app.close();
+    }
+  });
 });

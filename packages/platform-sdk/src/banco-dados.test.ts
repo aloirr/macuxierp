@@ -185,6 +185,34 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
     ).toBe(true);
   });
 
+  it('BD-04 e BD-05: ProgressoOperacaoBanco aceita erro_worker e SituacaoBancoInspecionado cobre todas as situações reais', async () => {
+    const { ProgressoOperacaoBanco, SituacaoBancoInspecionado } = await import('./index');
+    for (const sit of ['vazio', 'incompleto', 'preparado', 'com_dados', 'outro_sistema', 'historico_ilegivel', 'rls_pendente', 'inacessivel']) {
+      expect(SituacaoBancoInspecionado.parse(sit)).toBe(sit);
+    }
+    const prog = ProgressoOperacaoBanco.parse({
+      operacao_id: OPERACAO_ID,
+      tipo: 'copiar',
+      status: 'falhou',
+      etapa_atual: 3,
+      total_etapas: 4,
+      etapas: [
+        { numero: 1, titulo: 'Validar destino', status: 'concluida' },
+        { numero: 2, titulo: 'Pausar workers', status: 'concluida' },
+        { numero: 3, titulo: 'Papéis e cópia', status: 'falhou', detalhe: 'pg_restore interrompido' },
+        { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente' },
+      ],
+      pronto_para_ativar: false,
+      worker_retomado: false,
+      erro_codigo: 'FALHA_COPIA',
+      erro_mensagem: 'pg_restore interrompido',
+      erro_worker: 'Serviço macuxierp-worker não atingiu estado running.',
+      atualizado_em_utc: '2026-12-07T12:00:00.000Z',
+    });
+    expect(prog.erro_worker).toBe('Serviço macuxierp-worker não atingiu estado running.');
+    expect(prog.worker_retomado).toBe(false);
+  });
+
   it('RN-BD-13: sanitizarTextoSemSegredos remove senhas, DSNs, PGPASSWORD e PRIVATE KEY', () => {
     const bruto =
       'erro ao conectar postgres://macuxi_admin:SuperSecreta99@10.42.0.45:5432/macuxierp com PGPASSWORD=SuperSecreta99 e senha SuperSecreta99';

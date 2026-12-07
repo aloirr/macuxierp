@@ -344,7 +344,20 @@ function montarOperacaoListaDelta(recurso: RecursoApiRest, modulo: string): Reco
         description: 'Página delta de registros.',
         content: {
           'application/json': {
-            schema: { $ref: '#/components/schemas/RespostaListaDelta' },
+            schema: {
+              allOf: [
+                { $ref: '#/components/schemas/RespostaListaDelta' },
+                {
+                  type: 'object',
+                  properties: {
+                    itens: {
+                      type: 'array',
+                      items: { $ref: `#/components/schemas/${SCHEMA_ITEM_POR_RECURSO[recurso]}` },
+                    },
+                  },
+                },
+              ],
+            },
           },
         },
       },

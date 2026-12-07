@@ -221,7 +221,44 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
       'x-macuxi-obrigatorio-mvp': false,
     });
     expect((doc.components.schemas.EstoqueHub?.properties as Record<string, unknown>)).toHaveProperty('previsao_chegada_em');
-    expect((doc.components.schemas.FilialEntrada?.properties as Record<string, unknown>)).toHaveProperty('minimo_cif_cents');
+    const propsFilial = doc.components.schemas.FilialEntrada?.properties as Record<string, Record<string, unknown>>;
+    expect(propsFilial).toHaveProperty('minimo_cif_cents');
+    expect(propsFilial).toHaveProperty('codigo');
+    expect(propsFilial.codigo).toMatchObject({ type: 'string', minLength: 1, maxLength: 20, 'x-macuxi-obrigatorio-mvp': true });
+    const getFilialItemSchema = (
+      doc.paths['/v1/filiais/{id}']?.get as {
+        responses: { '200': { content: { 'application/json': { schema: { $ref: string } } } } };
+      }
+    ).responses['200'].content['application/json'].schema;
+    expect(getFilialItemSchema.$ref).toBe('#/components/schemas/FilialEntrada');
+    const getFilialListaSchema = (
+      doc.paths['/v1/filiais']?.get as {
+        responses: {
+          '200': {
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: Array<{ $ref?: string; properties?: { itens?: { items?: { $ref?: string } } } }>;
+                };
+              };
+            };
+          };
+        };
+      }
+    ).responses['200'].content['application/json'].schema;
+    expect(getFilialListaSchema.allOf).toEqual(
+      expect.arrayContaining([
+        { $ref: '#/components/schemas/RespostaListaDelta' },
+        expect.objectContaining({
+          properties: {
+            itens: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/FilialEntrada' },
+            },
+          },
+        }),
+      ]),
+    );
 
     // Rotas e filtros Fase 2 (T-0222, T-0224)
     const simularOp = doc.paths['/v1/pedidos/simular-impostos']?.post as Record<string, unknown> | undefined;

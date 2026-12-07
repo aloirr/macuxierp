@@ -92,6 +92,7 @@ COPY docs/marca/ativos/2026-11-22-v1 /app/ativos-marca
 # Migrações (dono banco-dados): o migrar.ts lê db/migrations e db/tabelas-fiscais ao lado do db/src
 COPY db/package.json ./db/package.json
 COPY db/src ./db/src
+COPY db/sql ./db/sql
 COPY db/migrations ./db/migrations
 COPY db/tabelas-fiscais ./db/tabelas-fiscais
 USER node

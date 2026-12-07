@@ -351,7 +351,18 @@ export const DiagnosticoTesteBanco = z.object({
 });
 export type DiagnosticoTesteBanco = z.infer<typeof DiagnosticoTesteBanco>;
 
-export const SituacaoBancoInspecionado = z.enum(['vazio', 'pronto', 'com_tabelas', 'rls_pendente', 'inacessivel']);
+export const SituacaoBancoInspecionado = z.enum([
+  'vazio',
+  'incompleto',
+  'preparado',
+  'com_dados',
+  'outro_sistema',
+  'historico_ilegivel',
+  'rls_pendente',
+  'inacessivel',
+  'pronto',
+  'com_tabelas',
+]);
 export type SituacaoBancoInspecionado = z.infer<typeof SituacaoBancoInspecionado>;
 
 export const BancoInspecionado = z.object({
@@ -439,6 +450,7 @@ export const ProgressoOperacaoBanco = z.object({
   duracao_ms: z.number().int().min(0).optional(),
   erro_codigo: z.string().nullable().optional(),
   erro_mensagem: z.string().nullable().optional(),
+  erro_worker: z.string().nullable().optional(),
   atualizado_em_utc: InstanteIso,
 });
 export type ProgressoOperacaoBanco = z.infer<typeof ProgressoOperacaoBanco>;
