@@ -1,6 +1,15 @@
-import type { PainelEmailPlataformaResposta } from '@macuxierp/platform-sdk';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { SENHA_INICIAL_CONTA_MAIL, type PainelEmailPlataformaResposta } from '@macuxierp/platform-sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CampoAssinaturaEmail,
+  extrairImagemAssinaturaHtml,
+  montarAssinaturaHtml,
+  TAMANHO_MAXIMO_IMAGEM_ASSINATURA,
+  validarArquivoImagemAssinatura,
+} from './campo-assinatura';
 import { TelaEmailPlataforma } from './tela-email';
 
 const { redirecionar, lerEu, lerPainel } = vi.hoisted(() => ({
@@ -26,17 +35,21 @@ vi.mock('@/lib/config/api', () => ({
 
 import EmailPlataformaPagina from './page';
 
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const DATA_URL_PNG = `data:image/png;base64,${PNG_BASE64}`;
+
 const PAINEL_MOCK: PainelEmailPlataformaResposta = {
   contas: [
     {
       id: '11111111-1111-4111-8111-111111111111',
       nome: 'João Silva',
       email: 'joao@macuxifdv.com.br',
+      email_secundario: 'joao.pessoal@exemplo.invalid',
       totp_status: 'ativo',
       ativa: true,
       deve_trocar_senha: false,
       assinatura_texto: 'João · Macuxi',
-      assinatura_html: '',
+      assinatura_html: `<p>João · Macuxi</p><img src="${DATA_URL_PNG}" alt="Imagem da assinatura" style="max-width:360px;height:auto" />`,
       ultimo_acesso_em: '2026-12-05T19:00:00.000Z',
       created_at: '2026-12-05T18:00:00.000Z',
     },
@@ -44,6 +57,7 @@ const PAINEL_MOCK: PainelEmailPlataformaResposta = {
       id: '11111111-1111-4111-8111-111111111112',
       nome: 'Camila Nogueira',
       email: 'camila@macuxifdv.com.br',
+      email_secundario: null,
       totp_status: 'pendente',
       ativa: true,
       deve_trocar_senha: true,
@@ -56,6 +70,7 @@ const PAINEL_MOCK: PainelEmailPlataformaResposta = {
       id: '11111111-1111-4111-8111-111111111113',
       nome: 'Lucas Ferreira',
       email: 'lucas@macuxifdv.com.br',
+      email_secundario: null,
       totp_status: 'desligado',
       ativa: false,
       deve_trocar_senha: false,
@@ -85,7 +100,7 @@ const PAINEL_MOCK: PainelEmailPlataformaResposta = {
     webhook_secret_mascara: 'whsec_••••••••••••••••••••3c91',
     aviso_externo_email: 'alertas@macuxifdv.com.br',
     assinatura_padrao_texto: 'Equipe Macuxi',
-    assinatura_padrao_html: '',
+    assinatura_padrao_html: `<p>Equipe Macuxi</p><img src="${DATA_URL_PNG}" alt="Imagem da assinatura" style="max-width:360px;height:auto" />`,
     limite_diario: 100,
     limite_mensal: 3000,
     dominio_verificado: true,
@@ -123,7 +138,7 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(lerPainel).not.toHaveBeenCalled();
   });
 
-  it('carrega o painel para Master (superadmin) e renderiza as 3 abas, contas, caixas e barra única no rodapé', async () => {
+  it('carrega o painel para Master (superadmin) e renderiza coluna E-mail secundário, contas, caixas e botões da marca', async () => {
     lerEu.mockResolvedValue({ superadmin: { perfil: 'superadmin' } });
     lerPainel.mockResolvedValue(PAINEL_MOCK);
 
@@ -133,6 +148,9 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(html).toContain('Contas e caixas');
     expect(html).toContain('Domínio e Resend');
     expect(html).toContain('Entregas');
+    expect(html).toContain('E-mail secundário');
+    expect(html).toContain('joao.pessoal@exemplo.invalid');
+    expect(html).toContain('—');
     expect(html).toContain('João Silva');
     expect(html).toContain('joao@macuxifdv.com.br');
     expect(html).toContain('• Pendente');
@@ -141,6 +159,10 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(html).toContain('+ Nova conta');
     expect(html).toContain('+ Nova caixa compartilhada');
     expect(html).toContain('Assinatura padrão');
+    expect(html).toContain('mx-botao-primario');
+    expect(html).toContain('mx-botao-secundario');
+    expect(html).not.toMatch(/class="botao"/);
+    expect(html).not.toMatch(/class="botao-secundario"/);
   });
 
   it('TelaEmailPlataforma nunca renderiza chaves em claro no HTML SSR', () => {
@@ -148,5 +170,76 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(html).toContain('Contas pessoais (@macuxifdv.com.br)');
     expect(html).toContain('3 contas · 2 ativas');
     expect(html).not.toContain('whsec_segredo');
+  });
+
+  it('CampoAssinaturaEmail suporta anexo de imagem até 350 KB, pré-visualização, remoção e extração de HTML', () => {
+    // Validação de tipo e teto de 350 KB
+    expect(validarArquivoImagemAssinatura({ type: 'image/png', size: 120_000 })).toBeNull();
+    expect(validarArquivoImagemAssinatura({ type: 'image/webp', size: TAMANHO_MAXIMO_IMAGEM_ASSINATURA })).toBeNull();
+    expect(validarArquivoImagemAssinatura({ type: 'image/svg+xml', size: 1024 })).toContain('PNG, JPG, WEBP ou GIF');
+    expect(validarArquivoImagemAssinatura({ type: 'image/png', size: TAMANHO_MAXIMO_IMAGEM_ASSINATURA + 1 })).toContain('350 KB');
+
+    // Montagem e extração round-trip
+    const htmlGerado = montarAssinaturaHtml('Equipe Macuxi\nManaus - AM', DATA_URL_PNG);
+    expect(htmlGerado).toContain('<p>Equipe Macuxi<br>Manaus - AM</p>');
+    expect(htmlGerado).toContain(`src="${DATA_URL_PNG}"`);
+    expect(htmlGerado).toContain('style="max-width:360px;height:auto"');
+    expect(extrairImagemAssinaturaHtml(htmlGerado)).toBe(DATA_URL_PNG);
+    expect(extrairImagemAssinaturaHtml('<p>Sem imagem</p>')).toBeNull();
+
+    // Render sem imagem: mostra Anexar imagem, não mostra Remover imagem nem pré-visualização
+    const semImg = renderToStaticMarkup(
+      <CampoAssinaturaEmail
+        id="ass-teste"
+        rotulo="Assinatura institucional"
+        texto="Equipe Macuxi"
+        aoMudarTexto={() => {}}
+        imagemDataUrl={null}
+        aoMudarImagem={() => {}}
+      />,
+    );
+    expect(semImg).toContain('accept="image/png,image/jpeg,image/webp,image/gif"');
+    expect(semImg).toContain('Anexar imagem');
+    expect(semImg).toContain('mx-botao-secundario');
+    expect(semImg).not.toContain('Remover imagem');
+
+    // Render com imagem: mostra pré-visualização e botão Remover imagem
+    const comImg = renderToStaticMarkup(
+      <CampoAssinaturaEmail
+        id="ass-teste-2"
+        rotulo="Assinatura institucional"
+        texto="Equipe Macuxi"
+        aoMudarTexto={() => {}}
+        imagemDataUrl={DATA_URL_PNG}
+        aoMudarImagem={() => {}}
+      />,
+    );
+    expect(comImg).toContain('Remover imagem');
+    expect(comImg).toContain(`src="${DATA_URL_PNG}"`);
+    expect(comImg).toContain('Pré-visualização da imagem da assinatura');
+  });
+
+  it('modais de tela-email.tsx e globals.css seguem padrão de marca (botões mx-botao*, primeira senha macuxi@email, E-mail secundário e espaçamento de label)', () => {
+    const fonteTela = readFileSync(fileURLToPath(new URL('./tela-email.tsx', import.meta.url)), 'utf8');
+    const fonteCss = readFileSync(fileURLToPath(new URL('../../../globals.css', import.meta.url)), 'utf8');
+
+    // Zero className="botao" ou className="botao-secundario" cru em tela-email.tsx
+    expect(fonteTela).not.toMatch(/className="botao"/);
+    expect(fonteTela).not.toMatch(/className="botao-secundario"/);
+    expect(fonteTela).toContain('mx-botao-primario');
+    expect(fonteTela).toContain('mx-botao-secundario');
+
+    // Campos de e-mail secundário, nota de primeira senha padrão e bloco de assinatura com imagem nos 5 modais
+    expect(fonteTela).toContain('nova-conta-email-secundario');
+    expect(fonteTela).toContain('edit-conta-email-secundario');
+    expect(fonteTela).toContain('SENHA_INICIAL_CONTA_MAIL');
+    expect(SENHA_INICIAL_CONTA_MAIL).toBe('macuxi@email');
+    expect(fonteTela).toContain('Primeira senha padrão:');
+    expect(fonteTela).toContain('Copiar senha');
+    expect((fonteTela.match(/<CampoAssinaturaEmail/g) ?? []).length).toBe(5);
+
+    // Espaçamento de label e campos em modais no globals.css
+    expect(fonteCss).toContain('.campo > label { display: block;');
+    expect(fonteCss).toContain('.bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }');
   });
 });
