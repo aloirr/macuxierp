@@ -26,6 +26,7 @@ import {
 import { hashSql } from './fixture.ts';
 
 const MIGRACAO = fileURLToPath(new URL('../migrations/0119_plataforma_repositorios_programas.sql', import.meta.url));
+const MIGRACAO_0142 = fileURLToPath(new URL('../migrations/0142_programa_simulador_v1013.sql', import.meta.url));
 const CONFIG = 'macuxierp_config';
 const SA_MASTER = '5a000000-0000-4000-8000-000000001191';
 const SA_CONSULTA = '5a000000-0000-4000-8000-000000001192';
@@ -62,16 +63,17 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Repositórios de programas 
 
   afterAll(() => banco?.remover());
 
-  it('(a) seed do Simulador Macuxi em Python v1.0.7 e listagem aberta a qualquer membro da equipe', () => {
-    const lista = json<{ itens: { slug: string; nome: string; plataforma: string; versao: string; url_download: string }[] }>(
+  it('(a) seed do Simulador Macuxi em Python v1.0.13 (após 0142) e listagem aberta a qualquer membro da equipe', () => {
+    const lista = json<{ itens: { slug: string; nome: string; descricao: string; plataforma: string; versao: string; url_download: string }[] }>(
       'SELECT plataforma.programas_listar();',
       sessaoConsulta,
     );
     expect(lista.itens).toHaveLength(1);
     expect(lista.itens[0]).toMatchObject({
       slug: 'simulador-thathyany',
+      descricao: 'Simulador do banco do cliente em Python (sem .exe) para testes e demonstrações da API REST v1 (93 endpoints).',
       plataforma: 'Windows',
-      versao: 'v1.0.7',
+      versao: 'v1.0.13',
       url_download: 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador-python.zip',
     });
 
@@ -152,9 +154,19 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Repositórios de programas 
       });
     }
 
-    // Reexecutar a 0119 não duplica o seed nem muda os dados
+    // Reexecutar a 0119 e a 0142 não duplica o seed nem muda os dados
     const antes = json('SELECT plataforma.programas_listar();');
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0142, 'utf8'), { transacao: true });
     expect(json('SELECT plataforma.programas_listar();')).toEqual(antes);
+
+    // 0142 atualiza v1.0.7 -> v1.0.13, mas preserva versão superior já gravada (>= v1.0.14)
+    executar(
+      banco.conexao,
+      `UPDATE plataforma.programa_repositorio SET versao = 'v1.0.14' WHERE slug = 'simulador-thathyany' AND deleted_at IS NULL;`,
+    );
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0142, 'utf8'), { transacao: true });
+    const aposNova = json<{ itens: { slug: string; versao: string }[] }>('SELECT plataforma.programas_listar();');
+    expect(aposNova.itens.find((x) => x.slug === 'simulador-thathyany')?.versao).toBe('v1.0.14');
   });
 });
