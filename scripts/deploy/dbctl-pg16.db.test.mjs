@@ -165,8 +165,8 @@ describe('macuxi-erp-dbctl — integração REAL em PostgreSQL 16 (Bloco 1: BD-0
   const lockFile = join(baseDir, 'lock', 'vm.lock');
 
   const porta = 15432 + (process.pid % 1000);
-  const host = netInfo?.ip ?? '192.168.0.2';
-  const iface = netInfo?.iface ?? 'enp0s3';
+  const host = netInfo?.ip ?? '';
+  const iface = netInfo?.iface ?? 'eth0';
   const adminUser = 'macuxi_admin';
   const adminSenha = 'AdminDbctlRealPg16#2026';
   const senhasPapeis = {
