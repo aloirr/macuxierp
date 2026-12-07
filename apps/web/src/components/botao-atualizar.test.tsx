@@ -164,7 +164,7 @@ describe('BotaoAtualizar e BarraRodapeAtualizar (MENOS É MAIS + Botões sempre 
     expect(h.match(/data-botao-atualizar=""/g)).toHaveLength(2);
     // Na aba Trocar, Atualizar fica antes do botão destrutivo à direita
     const segundaBarra = h.slice(h.lastIndexOf('class="rodape-pagina bd-rodape"'));
-    expect(segundaBarra.indexOf('data-botao-atualizar=""')).toBeLessThan(segundaBarra.indexOf('Reverter para banco anterior'));
+    expect(segundaBarra.indexOf('data-botao-atualizar=""')).toBeLessThan(segundaBarra.indexOf('>Reverter</button>'));
   });
 
   it('TelaIaPlataforma usa rodapé fixo rodape-pagina com Atualizar antes do destrutivo à direita', () => {
