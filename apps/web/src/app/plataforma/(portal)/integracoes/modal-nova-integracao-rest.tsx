@@ -17,7 +17,7 @@ import { MatrizEscoposRest } from './matriz-escopos-rest';
  * Modal exclusivo de criação "Nova integração" (960 px, `tamanho="grande"`):
  * - A edição de integrações existentes acontece exclusivamente no modal unificado `Endpoints` (`ModalEndpointsRest`).
  * - Zero campo "Sentido", zero presets/sugestões não autorizadas.
- * - Nome do software obrigatório + Código identificador + matriz dos 14 recursos em grade equilibrada (7+7).
+ * - Nome do software obrigatório + Código identificador + matriz dos 12 recursos em grade equilibrada (6+6).
  */
 export function ModalNovaIntegracaoRest({
   empresaId,

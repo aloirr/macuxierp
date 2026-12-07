@@ -28,9 +28,17 @@ import { MatrizEscoposRest } from './matriz-escopos-rest';
 /**
  * Modal único de gestão da integração existente "Recursos e permissões · <Software>" (960 px, `tamanho="grande"`):
  * - Topo unificado: campo editável `Nome do software` + Código + Chave ativa + Base REST com Copiar (sem modal Editar redundante);
- * - Grade horizontal 2 colunas (sem cartão aninhado): 10 Cadastros à esquerda, 4 Operacionais + bloco Webhook à direita;
+ * - Grade horizontal 2 colunas (sem cartão aninhado): 8 Cadastros à esquerda, 4 Operacionais + bloco Webhook à direita;
  * - Rodapé único com `Salvar`, `Baixar Guia da API (PDF)`, ações auxiliares à esquerda e `Fechar` à direita.
  */
+function filtrarEscoposVisiveis(lista: readonly EscopoApiRest[]): EscopoApiRest[] {
+  return lista.filter((e) => !e.startsWith('catalogo:'));
+}
+
+function filtrarEventosVisiveis(lista: readonly EventoWebhookAssinavel[]): EventoWebhookAssinavel[] {
+  return lista.filter((ev) => (ev as string) !== 'cadastros.catalogo_no.alterado@v1');
+}
+
 export function ModalEndpointsRest({
   empresaId,
   credencial,
@@ -57,10 +65,10 @@ export function ModalEndpointsRest({
   const webhookPrincipal = credencial.webhooks[0] ?? null;
 
   const [nome, setNome] = useState(credencial.nome);
-  const [escopos, setEscopos] = useState<EscopoApiRest[]>([...credencial.escopos]);
+  const [escopos, setEscopos] = useState<EscopoApiRest[]>(() => filtrarEscoposVisiveis(credencial.escopos));
   const [urlWebhook, setUrlWebhook] = useState(webhookPrincipal?.url ?? '');
-  const [eventosWebhook, setEventosWebhook] = useState<EventoWebhookAssinavel[]>(
-    webhookPrincipal ? [...webhookPrincipal.eventos] : [],
+  const [eventosWebhook, setEventosWebhook] = useState<EventoWebhookAssinavel[]>(() =>
+    webhookPrincipal ? filtrarEventosVisiveis(webhookPrincipal.eventos) : [],
   );
   const [falhasDlq, setFalhasDlq] = useState<number | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
@@ -71,7 +79,7 @@ export function ModalEndpointsRest({
 
   useEffect(() => {
     setNome(credencial.nome);
-    setEscopos([...credencial.escopos]);
+    setEscopos(filtrarEscoposVisiveis(credencial.escopos));
   }, [credencial.id, credencial.nome, credencial.escopos]);
 
   useEffect(() => {
@@ -394,7 +402,7 @@ export function ModalEndpointsRest({
       </div>
 
       <MatrizEscoposRest
-        titulo="Matriz de escopos (13 recursos)"
+        titulo="Matriz de escopos (12 recursos)"
         prefixo="ep"
         escopos={escopos}
         aoAlterar={setEscopos}
