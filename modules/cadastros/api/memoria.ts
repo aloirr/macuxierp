@@ -1,8 +1,9 @@
 /** Repositórios em memória: dublê das portas para os testes de rota (sem PostgreSQL). Não entra em produção. */
 import { randomUUID } from 'node:crypto';
 import { ErroApi, paginar, type Pagina } from '@macuxierp/platform-sdk';
-import { classeForma, type CatalogoNo, type EstoqueConsulta, type PrecoItem, type PrecoItemComChave, type PrecoItemConsulta, type SaldoEstoqueItem } from '../contracts';
-import { tabelaVigente } from '../domain';
+import { classeForma, NIVEL_MAXIMO_CATALOGO, type CatalogoNo, type EstoqueConsulta, type PrecoItem, type PrecoItemComChave, type PrecoItemConsulta, type SaldoEstoqueItem } from '../contracts';
+import { planejarArvoreCatalogo, PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO, tabelaVigente } from '../domain';
+import { erroDeViolacoes } from './util';
 import { agregadoPreco } from './uuid';
 import { carteiraEmMemoria } from './carteira-memoria';
 import type {
@@ -515,7 +516,7 @@ export function repositoriosEmMemoria() {
     async contarProdutos(id: string) { return produtos.linhas.filter((p) => p.catalogo_no_id === id && !p.inativo).length; },
     async cadeia(id: string) {
       const out: unknown[] = [];
-      for (let n = catalogoBase.linhas.find((x) => x.id === id); n && out.length < 9; n = catalogoBase.linhas.find((x) => x.id === n?.pai_id)) out.push(structuredClone(n));
+      for (let n = catalogoBase.linhas.find((x) => x.id === id && !x.excluido); n && out.length < 9; n = catalogoBase.linhas.find((x) => x.id === n?.pai_id && !x.excluido)) out.push(structuredClone(n));
       return out;
     },
     async paginaPorCursor(apos: string | null, limite: number) {
@@ -524,6 +525,66 @@ export function repositoriosEmMemoria() {
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .slice(0, limite)
         .map((n) => structuredClone(n) as unknown as CatalogoNo);
+    },
+    async garantirArvore(segmentos: readonly string[]) {
+      const plano = planejarArvoreCatalogo(segmentos);
+      if (!plano.ok) throw erroDeViolacoes(plano.violacoes);
+      if (plano.nos.length === 0) return null;
+
+      let paiId: string | null = null;
+      for (const no of plano.nos) {
+        const ativo = catalogoBase.irmao(paiId, no.codigo);
+        if (ativo) {
+          ativo.inativo = false;
+          ativo.nome = no.nome;
+          paiId = ativo.id;
+          continue;
+        }
+        const soft = catalogoBase.linhas.find(
+          (n) => n.excluido && (
+            n.external_id === no.external_id
+            || ((n.pai_id ?? null) === paiId && n.codigo === no.codigo && String(n.external_id ?? '').startsWith(PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO))
+          ),
+        );
+        if (soft) {
+          soft.excluido = false;
+          soft.inativo = false;
+          soft.pai_id = paiId;
+          soft.nivel = no.nivel;
+          soft.codigo = no.codigo;
+          soft.nome = no.nome;
+          soft.external_id = no.external_id;
+          paiId = soft.id;
+          continue;
+        }
+        const novo = await catalogoBase.inserir({
+          codigo: no.codigo,
+          nome: no.nome,
+          pai_id: paiId,
+          nivel: no.nivel,
+          ordem: 0,
+          external_id: no.external_id,
+        });
+        paiId = novo.id;
+      }
+      return paiId;
+    },
+    async limparNosOrfaos(noIdAnterior: string | null | undefined) {
+      if (!noIdAnterior) return [];
+      const limpos: string[] = [];
+      let atualId: string | null = noIdAnterior;
+      for (let passo = 0; atualId && passo < NIVEL_MAXIMO_CATALOGO; passo += 1) {
+        const no = catalogoBase.linhas.find((x) => x.id === atualId && !x.excluido);
+        if (!no || !String(no.external_id ?? '').startsWith(PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO)) break;
+        const temProduto = produtos.linhas.some((p) => p.catalogo_no_id === atualId && !p.inativo);
+        const temFilho = catalogoBase.linhas.some((f) => f.pai_id === atualId && !f.excluido);
+        if (temProduto || temFilho) break;
+        no.excluido = true;
+        no.inativo = true;
+        limpos.push(atualId);
+        atualId = (no.pai_id as string | null) ?? null;
+      }
+      return limpos;
     },
   });
   const colecaoDe = (t: TabelaChave): readonly Reg[] =>

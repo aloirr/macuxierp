@@ -14,7 +14,7 @@ import {
 } from '../contracts';
 import {
   ajusteDeCarga, bloqueiosDeInativacao, dadosDaForma as dadosFormaDoLote, descontoNaCargaDoPreco, completarParcelasCartao, completarPrazoMedio, derivarParcelasCartao, MOTIVO_FORMA_NAO_ACEITA, MOTIVO_SO_ADMINISTRADOR, camposAlterados, erroDeViolacao, erroLinha, errosDeZod, prepararCriacao, prepararEnderecoNovo, somarSaldos, validarDocumentoCliente,
-  mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, nivelDoNo, validarMoverNo, validarNoDoProduto, type NoArvore,
+  mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, nivelDoNo, planejarArvoreCatalogo, validarMoverNo, validarNoDoProduto, type NoArvore,
   validarCondicaoPagamento, faixaSeAplica, validarEnderecoPrincipal, validarFilial, validarIe, violacao, validarFiscalLinhaProduto, validarIndIeDest, violacaoFracao,
   normalizarUnidade, validarUnidadePreco, type ErroLinha, type IdsConhecidos,
   type FatosFilial, type FormaDoLote,
@@ -457,13 +457,28 @@ function fato(st: Estado, chave: string, consulta: () => Promise<boolean>): Prom
 
 async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   const repo = st.r.produtos;
-  const d = l.dados;
+  const { arvore_catalogo: arvoreCatalogo, ...d } = l.dados;
   const { ex, adotar, conflito: cf } = await casar(repo, l.external_id, 'codigo', d.codigo);
   if (cf) return conflito(l.linha, 'codigo');
   if (l.desconto_maximo_bp !== undefined) st.descontos.set(l.external_id, l.desconto_maximo_bp);
-  // T-0146, RN-CAD-18: o nó é referência fraca (ausente = produto segue sem nó, com aviso); achado, precisa estar ativo e ser folha
-  let noId: string | undefined;
-  if (l.refs?.catalogo_no !== undefined) {
+
+  // ADR 0035: `arvore_catalogo` (array não vazio = upsert hierárquico; null/[] = desvincula; undefined = não altera).
+  let planoArvore: readonly string[] | null | undefined;
+  if (arvoreCatalogo !== undefined) {
+    if (arvoreCatalogo === null || arvoreCatalogo.length === 0) {
+      planoArvore = null;
+    } else {
+      const pArv = planejarArvoreCatalogo(arvoreCatalogo);
+      if (!pArv.ok) return violacoes(l.linha, pArv.violacoes);
+      planoArvore = pArv.nos.length === 0 ? null : pArv.nos.map((n) => n.nome);
+    }
+  }
+
+  // Fallback legado (`/v1/entrada` com `catalogo_no_external_id` quando `arvore_catalogo` não foi informado).
+  let noId: string | null | undefined;
+  if (planoArvore === null) {
+    noId = null;
+  } else if (planoArvore === undefined && l.refs?.catalogo_no !== undefined) {
     const ext = l.refs.catalogo_no;
     noId = st.ids.catalogo_no.get(ext) || (await st.r.catalogo.porExternalId(ext))?.id;
     if (noId === undefined) l.avisos.push('[referencia_fraca_ausente] Nó do catálogo ainda ausente: o produto segue sem nó.');
@@ -473,6 +488,7 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
       if (v.length > 0) return violacoes(l.linha, v);
     }
   }
+
   const fiscal = async (ncm: string, cest: string | null): Promise<ErroLinha[]> => {
     const o = st.r.oficiais;
     const data = st.hoje;
@@ -487,9 +503,22 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   if (ex) {
     const alvo = { tipo: 'produto' as const, id: ex.id };
     st.unidadeDoProduto.set(l.external_id, d.unidade_comercial ?? ex.unidade_comercial);
+    let arvoreMudou = false;
+    if (planoArvore === null) {
+      arvoreMudou = (ex.catalogo_no_id ?? null) !== null;
+    } else if (planoArvore !== undefined) {
+      if (!ex.catalogo_no_id) {
+        arvoreMudou = true;
+      } else {
+        const cadeiaAtual = await st.r.catalogo.cadeia(ex.catalogo_no_id);
+        const nomesAtuais = [...cadeiaAtual].sort((a, b) => a.nivel - b.nivel).map((n) => n.nome);
+        const todosAtivos = cadeiaAtual.length === planoArvore.length && cadeiaAtual.every((n) => !n.inativo);
+        arvoreMudou = !todosAtivos || nomesAtuais.length !== planoArvore.length || nomesAtuais.some((nome, i) => nome !== planoArvore![i]);
+      }
+    }
     const patch: Dict = { ...d, ...(noId === undefined ? {} : { catalogo_no_id: noId }), ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
     const descontoMudou = l.desconto_maximo_bp !== undefined && l.desconto_maximo_bp !== (await st.r.carga.descontoDoProduto(ex.id));
-    if (camposAlterados(patch, ex as unknown as Dict).length === 0 && !descontoMudou) return { efeito: 'sem_mudanca', alvo };
+    if (camposAlterados(patch, ex as unknown as Dict).length === 0 && !descontoMudou && !arvoreMudou) return { efeito: 'sem_mudanca', alvo };
     if (d.ncm !== undefined || d.cest !== undefined) {
       const erros = await fiscal(d.ncm ?? ex.ncm, d.cest ?? ex.cest ?? null);
       if (erros.length > 0) return { erros };
@@ -497,16 +526,25 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
     return {
       efeito: 'atualizada', alvo,
       async aplicar() {
+        const noAnterior = ex.catalogo_no_id ?? null;
+        let noFinal = noId;
+        if (planoArvore !== undefined) {
+          noFinal = planoArvore === null ? null : await st.r.catalogo.garantirArvore(planoArvore);
+        }
         const { inativo: _i, ...parcial } = patch;
+        if (noFinal !== undefined) parcial.catalogo_no_id = noFinal;
         if (Object.keys(parcial).length > 0) await repo.atualizar(ex.id, parcial as never);
         await aplicarAtivo(repo, ex.id, l.ativo, ex.inativo);
+        if (noAnterior && ((noFinal !== undefined && noFinal !== noAnterior) || l.ativo === false)) {
+          await st.r.catalogo.limparNosOrfaos(noAnterior);
+        }
         await publicarProdutoPorId(st, ex.id, ex);
         await propagarDesconto(st, ex.id, l.desconto_maximo_bp);
         return ex.id;
       },
     };
   }
-  const p = prepararCriacao('produto', l);
+  const p = prepararCriacao('produto', { ...l, dados: d });
   if (!p.ok) return { erros: p.erros };
   const f = p.linha.dados;
   const r = ProdutoDados.safeParse({ ...f, catalogo_no_id: noId ?? null, cest: f.cest ?? null, unidade_tributavel: f.unidade_comercial, fator_tributavel: 10_000, ean: f.ean ?? null, marca: f.marca ?? null, custo_centavos: f.custo_centavos ?? null, external_id: l.external_id });
@@ -517,7 +555,8 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   return {
     efeito: 'inserida',
     async aplicar() {
-      const criado = await repo.inserir(r.data);
+      const noFinal = planoArvore ? await st.r.catalogo.garantirArvore(planoArvore) : (noId ?? null);
+      const criado = await repo.inserir({ ...r.data, catalogo_no_id: noFinal });
       await aplicarAtivo(repo, criado.id, l.ativo, false);
       await publicarProdutoPorId(st, criado.id);
       await propagarDesconto(st, criado.id, l.desconto_maximo_bp);

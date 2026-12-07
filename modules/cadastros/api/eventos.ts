@@ -40,15 +40,17 @@ export async function eventoCliente(r: Repositorios, c: Cliente): Promise<Evento
   return pronto('cadastros.cliente.alterado@1', c.id, { ...c, enderecos, inativo: c.inativo });
 }
 
-/** T-0146 (RN-CAD-18): `catalogo_no_external_id` e `categoria` (nome do nó de nível 1) derivados da árvore; o resto vem do produto. */
+/** T-0146 / ADR 0035 (RN-CAD-18): `catalogo_no_external_id`, `arvore_catalogo` e `categoria` (nome do nó de nível 1) derivados da árvore; o resto vem do produto. */
 export async function eventoProduto(r: Repositorios, p: Produto): Promise<EventoPronto> {
   const cadeia = p.catalogo_no_id ? await r.catalogo.cadeia(p.catalogo_no_id) : [];
+  const arvore = cadeia.length > 0 ? [...cadeia].sort((a, b) => a.nivel - b.nivel).map((n) => n.nome) : null;
   return pronto('cadastros.produto.alterado@1', p.id, {
     ...p,
     unidades: await r.produtos.unidades.listar(p.id),
     inativo: p.inativo,
     catalogo_no_external_id: cadeia[0]?.external_id ?? null,
     categoria: p.catalogo_no_id ? categoriaDoProduto(p.catalogo_no_id, new Map(cadeia.map((n) => [n.id, { id: n.id, nome: n.nome, pai_id: n.pai_id, nivel: n.nivel, ativo: !n.inativo }]))) : null,
+    arvore_catalogo: arvore,
     referencias: p.referencias ?? [],
     oferece_junto: p.oferece_junto ?? [],
   });

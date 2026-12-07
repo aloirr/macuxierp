@@ -98,6 +98,18 @@ export interface RepoCatalogo {
   cadeia(id: string): Promise<CatalogoNo[]>;
   /** Página por cursor (id crescente), inativos incluídos (não excluídos): carga inicial (C-4, T-0166). */
   paginaPorCursor(apos: string | null, limite: number): Promise<CatalogoNo[]>;
+  /**
+   * ADR 0035 / RN-CAD-18: percorre `nivel = 1..N` fazendo upsert idempotente e seguro contra concorrência
+   * por `(tenant_id, pai_id, codigo)` (índice `catalogo_no_pai_codigo_uq`), reativando nós soft-deleted
+   * e preenchendo `external_id` `ARV:...`. Retorna o `id` da folha (ou `null` se vazio).
+   */
+  garantirArvore(segmentos: readonly string[]): Promise<string | null>;
+  /**
+   * ADR 0035: sobe da folha antiga até a raiz fazendo soft delete (`deleted_at = now(), ativo = false`)
+   * apenas de nós gerenciados por `arvore_catalogo` (`external_id LIKE 'ARV:%'`) sem produtos ativos e sem filhos ativos,
+   * parando no primeiro ancestral ainda em uso. Retorna os IDs limpos.
+   */
+  limparNosOrfaos(noIdAnterior: string | null | undefined): Promise<string[]>;
 }
 
 export interface RepoTabelasPreco extends RepoSimples<TabelaPreco, TabelaPrecoDados> {

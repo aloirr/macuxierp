@@ -112,6 +112,33 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
         deleted_at: c.inativo ? AGORA.toISOString() : null,
       };
     }
+    if (recurso === 'produtos') {
+      const p = ident.tipo === 'uuid'
+        ? await this.repos.produtos.obter(ident.id)
+        : await this.repos.produtos.porExternalId(ident.externalId);
+      if (!p) return null;
+      const cadeia = p.catalogo_no_id ? await this.repos.catalogo.cadeia(p.catalogo_no_id) : [];
+      const arvoreCatalogo = [...cadeia].sort((a, b) => a.nivel - b.nivel).map((n) => n.nome);
+      return {
+        id: p.id,
+        external_id: p.external_id ?? null,
+        ativo: !p.inativo,
+        sku: p.codigo,
+        codigo: p.codigo,
+        nome: p.descricao,
+        descricao: p.descricao,
+        unidade: p.unidade_comercial,
+        ncm: p.ncm,
+        cest: p.cest ?? null,
+        marca: p.marca ?? null,
+        catalogo_no_id: p.catalogo_no_id ?? null,
+        catalogo_no_external_id: cadeia[0]?.external_id ?? null,
+        arvore_catalogo: arvoreCatalogo,
+        categoria: arvoreCatalogo[0] ?? null,
+        updated_at: AGORA.toISOString(),
+        deleted_at: p.inativo ? AGORA.toISOString() : null,
+      };
+    }
     return null;
   }
 
@@ -194,8 +221,6 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
       ...(dados.ativo !== undefined ? { ativo: dados.ativo, deleted_at: dados.ativo ? null : AGORA.toISOString() } : {}),
     };
   }
-
-  async reativarCatalogoNo(): Promise<void> {}
 
   async gravarFormaUnitaria(p: Parameters<RepositorioApiRestCadastros['gravarFormaUnitaria']>[0]) {
     const existente = p.id
@@ -301,9 +326,9 @@ function criarAmbiente() {
 }
 
 describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25', () => {
-  it('expõe os 7 endpoints canônicos para cada um dos 9 recursos de cadastros (sem enderecos e sem produtos/:id/unidades) + rotas transversais', () => {
-    const recursosAtivos = RECURSOS_CADASTROS_REST.filter((r) => (r as string) !== 'enderecos');
-    expect(recursosAtivos).toHaveLength(9);
+  it('expõe os 7 endpoints canônicos para cada um dos 8 recursos de cadastros (sem enderecos, sem catalogo e sem produtos/:id/unidades) + rotas transversais', () => {
+    const recursosAtivos = RECURSOS_CADASTROS_REST.filter((r) => (r as string) !== 'enderecos' && (r as string) !== 'catalogo');
+    expect(recursosAtivos).toHaveLength(8);
     for (const recurso of recursosAtivos) {
       expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === `/${recurso}` && r.recurso === recurso && r.acao === 'ler')).toBeDefined();
       expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === `/${recurso}/:id` && r.recurso === recurso && r.acao === 'ler')).toBeDefined();
@@ -314,6 +339,7 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
       expect(rotasApiRest.find((r) => r.metodo === 'POST' && r.caminho === `/${recurso}/lotes` && r.recurso === recurso && r.acao === 'lote')).toBeDefined();
     }
     expect(rotasApiRest.find((r) => r.caminho.startsWith('/enderecos'))).toBeUndefined();
+    expect(rotasApiRest.find((r) => r.caminho.startsWith('/catalogo'))).toBeUndefined();
     expect(rotasApiRest.find((r) => r.caminho === '/produtos/:id/unidades')).toBeUndefined();
     expect(rotasApiRest.find((r) => r.caminho === '/produtos/:id/unidades/:unidade_id')).toBeUndefined();
     expect(rotasApiRest.find((r) => r.metodo === 'GET' && r.caminho === '/lotes/:id' && r.modulo === 'cadastros')).toBeDefined();
@@ -823,5 +849,133 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
     expect(env.entrada.inativados).toEqual([{ entidade: 'vendedor', ids: [v4.id] }]);
     expect(env.outbox.eventos.some((e) => e.nome === 'cadastros.vendedor.alterado@1' && e.agregado_id === v4.id)).toBe(true);
     expect(env.outbox.eventos.some((e) => e.agregado_id === vManual.id)).toBe(false);
+  });
+
+  it('ADR 0035: POST/PUT/PATCH /v1/produtos com arvore_catalogo cria 3 níveis, limpa órfãos preservando ancestral, desvincula e bloqueia /v1/catalogo', async () => {
+    const env = criarAmbiente();
+    env.repos.oficiais.ncms.add('87083019');
+
+    // Ausência/404 em /v1/catalogo e /v1/cursores/catalogo
+    expect(env.rotas.find((r) => r.caminho.startsWith('/catalogo'))).toBeUndefined();
+    await expect(env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'catalogo' } })).rejects.toMatchObject({ status: 404 });
+    await expect(env.chamar('GET', '/cursores/:entidade', { params: { entidade: 'catalogo_no' } })).rejects.toMatchObject({ status: 404 });
+
+    // 1. POST com 3 níveis cria árvore e devolve arvore_catalogo ordenada + categoria
+    const rPost = await env.chamar('POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-arv-01' },
+      corpo: {
+        external_id: 'PROD-ARV-1',
+        sku: 'SKU-ARV-1',
+        nome: 'Pastilha Cerâmica',
+        unidade: 'UN',
+        ncm: '87083019',
+        arvore_catalogo: ['Freios', 'Pastilhas', 'Cerâmica'],
+      },
+    });
+    expect(rPost.resposta.status).toBe(201);
+    expect(rPost.resposta.corpo).toMatchObject({
+      external_id: 'PROD-ARV-1',
+      arvore_catalogo: ['Freios', 'Pastilhas', 'Cerâmica'],
+      categoria: 'Freios',
+      catalogo_no_external_id: 'ARV:FREIOS/PASTILHAS/CERAMICA',
+    });
+    expect(await env.repos.catalogo.listar()).toHaveLength(3);
+    const evProd = env.outbox.eventos.find((e) => e.nome === 'cadastros.produto.alterado@1');
+    expect(evProd?.payload).toMatchObject({
+      arvore_catalogo: ['Freios', 'Pastilhas', 'Cerâmica'],
+      categoria: 'Freios',
+    });
+
+    // 2. PATCH sem arvore_catalogo preserva vínculo atual intacto
+    const rPatchNome = await env.chamar('PATCH', '/produtos/:id', {
+      params: { id: 'ext:PROD-ARV-1' },
+      corpo: { nome: 'Pastilha Cerâmica Pro' },
+    });
+    expect(rPatchNome.resposta.status).toBe(200);
+    expect(rPatchNome.resposta.corpo).toMatchObject({
+      nome: 'Pastilha Cerâmica Pro',
+      arvore_catalogo: ['Freios', 'Pastilhas', 'Cerâmica'],
+      categoria: 'Freios',
+    });
+
+    // 3. PUT trocando para ['Freios', 'Discos'] limpa Pastilhas e Cerâmica e preserva Freios
+    const rPutTroca = await env.chamar('PUT', '/produtos/:id', {
+      params: { id: 'ext:PROD-ARV-1' },
+      corpo: {
+        sku: 'SKU-ARV-1',
+        nome: 'Disco Ventilado',
+        unidade: 'UN',
+        ncm: '87083019',
+        arvore_catalogo: ['Freios', 'Discos'],
+      },
+    });
+    expect(rPutTroca.resposta.status).toBe(200);
+    expect(rPutTroca.resposta.corpo).toMatchObject({
+      arvore_catalogo: ['Freios', 'Discos'],
+      categoria: 'Freios',
+    });
+    const nosAposTroca = await env.repos.catalogo.listar();
+    expect(nosAposTroca.map((n) => n.external_id)).toEqual(['ARV:FREIOS', 'ARV:FREIOS/DISCOS']);
+
+    // 4. PATCH com arvore_catalogo: null desvincula e limpa todos os órfãos
+    const rPatchNull = await env.chamar('PATCH', '/produtos/:id', {
+      params: { id: 'ext:PROD-ARV-1' },
+      corpo: { arvore_catalogo: null },
+    });
+    expect(rPatchNull.resposta.status).toBe(200);
+    expect(rPatchNull.resposta.corpo).toMatchObject({
+      catalogo_no_id: null,
+      arvore_catalogo: [],
+      categoria: null,
+    });
+    expect(await env.repos.catalogo.listar()).toHaveLength(0);
+
+    // 5. Reativação + desvinculação via []
+    await env.chamar('PATCH', '/produtos/:id', {
+      params: { id: 'ext:PROD-ARV-1' },
+      corpo: { arvore_catalogo: ['Freios', 'Discos'] },
+    });
+    expect(await env.repos.catalogo.listar()).toHaveLength(2);
+    const rPatchVazio = await env.chamar('PATCH', '/produtos/:id', {
+      params: { id: 'ext:PROD-ARV-1' },
+      corpo: { arvore_catalogo: [] },
+    });
+    expect(rPatchVazio.resposta.corpo).toMatchObject({
+      catalogo_no_id: null,
+      arvore_catalogo: [],
+      categoria: null,
+    });
+    expect(await env.repos.catalogo.listar()).toHaveLength(0);
+  });
+
+  it('ADR 0035: /v1/entrada legada preserva compatibilidade silenciosa para entidade catalogo_no', async () => {
+    const env = criarAmbiente();
+    const rotasLegadas = criarRotasEntrada({ entrada: () => env.entrada });
+    const rotaLoteLegado = rotasLegadas.find((r) => r.metodo === 'POST' && r.caminho === '/lotes');
+    expect(rotaLoteLegado).toBeDefined();
+    const corpo = rotaLoteLegado!.corpo!.parse({
+      versao_contrato: 'v1',
+      entidade: 'catalogo_no',
+      modo: 'delta',
+      enviado_em: AGORA.toISOString(),
+      cursor: null,
+      registros: [{ external_id: 'LEG-1', alterado_em: AGORA.toISOString(), ativo: true, codigo: 'MOT', nome: 'Motor', nivel: 1 }],
+      linhas_invalidas: [],
+      linhas_invalidas_omitidas: 0,
+    });
+    const resp = await rotaLoteLegado!.executar(
+      {
+        conector: { tenant_id: TENANT_ID, credencial_id: CRED_ID, conector_id: 'conector-legado' },
+        tx: TX_FAKE,
+        request_id: 'req-legado',
+        agora: AGORA,
+        enfileirar: async (p) => {
+          await env.fila.enfileirar(TX_FAKE, { ...p, tenant_id: TENANT_ID });
+          return { id: 'job-legado' };
+        },
+      },
+      { corpo, consulta: undefined, params: {}, cabecalhos: { 'idempotency-key': 'chave-legado-cat-1' }, arquivos: {}, todosArquivos: {} },
+    );
+    expect(resp.status).toBe(202);
   });
 });

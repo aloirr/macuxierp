@@ -1,7 +1,8 @@
 /**
- * T-0146: regras puras do catálogo do produto publicado ao Macuxi FDV (decisão do Alexandre de 30/11/2026: o ERP é a fonte).
- * - RN-CAD-18: árvore de até 8 níveis; filho = pai + 1; sem ciclo; o produto aponta só para nó ativo e folha; a categoria do Hub
- *   é o nome do nó de nível 1 (sem campo próprio).
+ * T-0146 / ADR 0035: regras puras do catálogo do produto publicado ao Macuxi FDV (decisão do Alexandre de 30/11/2026: o ERP é a fonte).
+ * - RN-CAD-18: árvore de até 8 níveis; filho = pai + 1; sem ciclo; código único entre irmãos; a categoria do Hub é o nome do nó
+ *   de nível 1 (sem campo próprio). Na árvore heterogênea gerida por `arvore_catalogo` (ADR 0035), o produto vincula-se ao último
+ *   segmento mesmo quando outro produto possui subnós abaixo daquele segmento; no fluxo legado (`catalogo_no_external_id`), segue folha.
  * - RN-CAD-19: aplicação, referências, código e marca dentro de `LIMITES_CATALOGO` e `LIMITES_REFERENCIA`. Na API recusa (422); na entrada corta com aviso.
  * - RN-CAD-20: oferece junto até `LIMITES_CATALOGO.ofereceJunto`, sem o próprio produto e sem repetido. Na API recusa; na entrada corta com aviso.
  * O teto do "oferece junto" é regra deste módulo (não vem do SDK).
@@ -13,6 +14,10 @@ import { violacao, type Violacao } from './violacao';
 /** Tetos de negócio do ERP (RN-CAD-19 e RN-CAD-20). */
 export const LIMITES_CATALOGO: LimitesCatalogo = Object.freeze({ aplicacao: 2000, referencias: 3, ofereceJunto: 3 });
 export const LIMITE_MARCA_CODIGO = 30;
+export const LIMITE_SEGMENTO_ARVORE_CATALOGO = 120;
+export const LIMITE_CODIGO_NO_CATALOGO = 60;
+export const LIMITE_EXTERNAL_ID_NO_CATALOGO = 200;
+export const PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO = 'ARV:' as const;
 
 export interface NoArvore {
   id: string;
@@ -20,6 +25,86 @@ export interface NoArvore {
   pai_id: string | null;
   nivel: number;
   ativo: boolean;
+}
+
+export interface NoArvorePlanejado {
+  readonly nivel: number;
+  readonly nome: string;
+  readonly codigo: string;
+  readonly external_id: string;
+}
+
+/** Hash determinístico FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos (puro, sem I/O). */
+function hashCurtoArvore(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i += 1) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+
+function codigoSegmentoCatalogo(nomeTrimado: string): string {
+  const semAcento = nomeTrimado.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const slug = semAcento.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (slug.length === 0) {
+    return `SEG-${hashCurtoArvore(nomeTrimado.normalize('NFC'))}`;
+  }
+  if (slug.length <= LIMITE_CODIGO_NO_CATALOGO) {
+    return slug;
+  }
+  const baseHash = semAcento.replace(/\s+/g, ' ').trim();
+  const sufixo = hashCurtoArvore(baseHash);
+  const maxPrefixo = LIMITE_CODIGO_NO_CATALOGO - sufixo.length - 1;
+  const prefixo = slug.slice(0, maxPrefixo).replace(/-+$/, '');
+  return `${prefixo || 'SEG'}-${sufixo}`;
+}
+
+function externalIdArvoreCatalogo(codigosAteNivel: readonly string[]): string {
+  const bruto = `${PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO}${codigosAteNivel.join('/')}`;
+  if (bruto.length <= LIMITE_EXTERNAL_ID_NO_CATALOGO) {
+    return bruto;
+  }
+  const sufixo = hashCurtoArvore(bruto);
+  const maxPrefixo = LIMITE_EXTERNAL_ID_NO_CATALOGO - sufixo.length - 1;
+  const prefixo = bruto.slice(0, maxPrefixo).replace(/[-/]+$/, '');
+  return `${prefixo}-${sufixo}`;
+}
+
+/**
+ * ADR 0035 / RN-CAD-18: planeja os nós `1..N` da árvore de catálogo embutida em `produtos`.
+ * - Aplica `trim()`, descarta segmentos vazios e valida no máximo `NIVEL_MAXIMO_CATALOGO` (8) níveis e `1..120` chars por segmento;
+ * - Deriva `codigo` determinístico (`[A-Z0-9-]`, <= 60 chars) e `external_id` determinístico (`ARV:<slug1>/...`, <= 200 chars).
+ */
+export function planejarArvoreCatalogo(
+  arvore: readonly string[],
+): { readonly ok: true; readonly nos: NoArvorePlanejado[] } | { readonly ok: false; readonly violacoes: Violacao[] } {
+  const segmentos = arvore.map((s) => s.trim()).filter((s) => s.length > 0);
+  const v: Violacao[] = [];
+  if (segmentos.length > NIVEL_MAXIMO_CATALOGO) {
+    v.push(violacao('RN-CAD-18', 'arvore_catalogo', `A árvore do catálogo tem até ${NIVEL_MAXIMO_CATALOGO} níveis.`));
+  }
+  segmentos.forEach((seg, i) => {
+    if (seg.length > LIMITE_SEGMENTO_ARVORE_CATALOGO) {
+      v.push(violacao('RN-CAD-18', `arvore_catalogo[${i}]`, `Cada nível da árvore do catálogo tem de 1 a ${LIMITE_SEGMENTO_ARVORE_CATALOGO} caracteres.`));
+    }
+  });
+  if (v.length > 0) return { ok: false, violacoes: v };
+
+  const codigos: string[] = [];
+  const nos: NoArvorePlanejado[] = [];
+  for (let i = 0; i < segmentos.length; i += 1) {
+    const nome = segmentos[i]!;
+    const codigo = codigoSegmentoCatalogo(nome);
+    codigos.push(codigo);
+    nos.push({
+      nivel: i + 1,
+      nome,
+      codigo,
+      external_id: externalIdArvoreCatalogo(codigos),
+    });
+  }
+  return { ok: true, nos };
 }
 
 /** RN-CAD-18: nível do nó novo a partir do pai (`null` = raiz, nível 1). Pai inativo ou no nível 8 não recebe filho. */
@@ -63,11 +148,20 @@ export function validarMoverNo(id: string, novoPaiId: string | null, nos: Readon
   return [];
 }
 
-/** RN-CAD-18: o produto só aponta para nó ativo e folha (sem filhos). */
-export function validarNoDoProduto(no: { ativo: boolean; temFilhos: boolean } | null): Violacao[] {
+/**
+ * RN-CAD-18 (alinhada à ADR 0035): o produto aponta para nó ativo.
+ * Na árvore heterogênea gerida por `arvore_catalogo` (`permitirComFilhos: true`), permite vincular ao último segmento mesmo
+ * quando outro produto possuir subnós abaixo dele; no fluxo legado (`catalogo_no_external_id`), mantém a exigência de nó folha.
+ */
+export function validarNoDoProduto(
+  no: { ativo: boolean; temFilhos: boolean } | null,
+  opcoes?: { readonly permitirComFilhos?: boolean },
+): Violacao[] {
   if (no === null) return [violacao('RN-CAD-18', 'catalogo_no_id', 'O nó do catálogo não existe.')];
   if (!no.ativo) return [violacao('RN-CAD-18', 'catalogo_no_id', 'O nó do catálogo está inativo.')];
-  if (no.temFilhos) return [violacao('RN-CAD-18', 'catalogo_no_id', 'O produto fica num nó sem filhos (a última folha da árvore).')];
+  if (no.temFilhos && !opcoes?.permitirComFilhos) {
+    return [violacao('RN-CAD-18', 'catalogo_no_id', 'O produto fica num nó sem filhos (a última folha da árvore).')];
+  }
   return [];
 }
 

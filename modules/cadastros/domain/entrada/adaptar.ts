@@ -123,6 +123,9 @@ export const adaptarProduto = (bruto: ProdutoEntrada, indice: number, ctx: Conte
   if (cmBruto.caixa_master_ean !== undefined) dados.caixa_master_ean = cmBruto.caixa_master_ean;
   if (p.desconto_maximo_pct !== undefined) dados.desconto_maximo_pct = p.desconto_maximo_pct;
   if (p.etiquetas !== undefined) dados.etiquetas = p.etiquetas === null ? [] : [...p.etiquetas];
+  if (p.arvore_catalogo !== undefined) {
+    dados.arvore_catalogo = p.arvore_catalogo === null ? null : p.arvore_catalogo.map((s) => s.trim());
+  }
   return { ok: true, linha: { ...r.linha, avisos: [...r.linha.avisos, ...avisos.map((a) => `[${a.codigo}] ${a.mensagem}`.slice(0, 200))] } };
 };
 
