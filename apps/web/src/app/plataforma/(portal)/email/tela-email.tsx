@@ -1,9 +1,10 @@
 'use client';
-import type {
-  CaixaCompartilhadaMail,
-  ContaMail,
-  EventoEntregaMail,
-  PainelEmailPlataformaResposta,
+import {
+  SENHA_INICIAL_CONTA_MAIL,
+  type CaixaCompartilhadaMail,
+  type ContaMail,
+  type EventoEntregaMail,
+  type PainelEmailPlataformaResposta,
 } from '@macuxierp/platform-sdk';
 import {
   Abas,
@@ -33,6 +34,11 @@ import {
   salvarConfigResendEmailAcao,
   testarConexaoResendEmailAcao,
 } from './acoes';
+import {
+  CampoAssinaturaEmail,
+  extrairImagemAssinaturaHtml,
+  montarAssinaturaHtml,
+} from './campo-assinatura';
 
 export interface PropsTelaEmailPlataforma {
   painelInicial: PainelEmailPlataformaResposta;
@@ -66,7 +72,7 @@ function textoCurtoRemetente(email: string): string {
  * Plataforma › E-mail (Frente E, ADR 0029 — fiel às simulações 01 e 02 aprovadas em 05/12/2026):
  * - 3 abas (`Contas e caixas`, `Domínio e Resend`, `Entregas`) com sublinhado Azul Noite (`@macuxierp/ui`).
  * - Tabelas Modelo 1 (`<TabelaDensa>` + `<MenuAcoes>`), selo apenas na exceção (zero badge verde decorativo).
- * - Barra única de botões no rodapé (ação principal à esquerda, destrutivo à direita).
+ * - Barra única de botões no rodapé (ação principal à esquerda, destrutivo à direita) usando classes `mx-botao*`.
  * - Zero cor literal fora de tokens `--mx-*`.
  */
 export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma) {
@@ -88,33 +94,52 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
   const [filtroTipo, setFiltroTipo] = useState<string>('');
   const [filtroBusca, setFiltroBusca] = useState<string>('');
 
-  // Modais
+  // Modais de contas
   const [modalNovaConta, setModalNovaConta] = useState(false);
   const [novaContaNome, setNovaContaNome] = useState('');
   const [novaContaLocal, setNovaContaLocal] = useState('');
+  const [novaContaEmailSecundario, setNovaContaEmailSecundario] = useState('');
   const [novaContaAssinatura, setNovaContaAssinatura] = useState('');
+  const [novaContaImagem, setNovaContaImagem] = useState<string | null>(null);
 
   const [contaEditando, setContaEditando] = useState<ContaMail | null>(null);
   const [editContaNome, setEditContaNome] = useState('');
+  const [editContaEmailSecundario, setEditContaEmailSecundario] = useState('');
   const [editContaAssinatura, setEditContaAssinatura] = useState('');
+  const [editContaImagem, setEditContaImagem] = useState<string | null>(null);
 
-  const [senhaGeradaModal, setSenhaGeradaModal] = useState<{ email: string; senha: string } | null>(null);
+  const [senhaGeradaModal, setSenhaGeradaModal] = useState<{
+    origem: 'criacao' | 'redefinicao';
+    email: string;
+    emailSecundario?: string | null;
+    senha: string;
+  } | null>(null);
+  const [senhaCopiada, setSenhaCopiada] = useState(false);
 
+  // Modais de caixas compartilhadas
   const [modalNovaCaixa, setModalNovaCaixa] = useState(false);
   const [novaCaixaNome, setNovaCaixaNome] = useState('');
   const [novaCaixaLocal, setNovaCaixaLocal] = useState('');
   const [novaCaixaAssinaturaNome, setNovaCaixaAssinaturaNome] = useState('');
+  const [novaCaixaAssinatura, setNovaCaixaAssinatura] = useState('');
+  const [novaCaixaImagem, setNovaCaixaImagem] = useState<string | null>(null);
   const [novaCaixaMembros, setNovaCaixaMembros] = useState<string[]>([]);
 
   const [caixaEditando, setCaixaEditando] = useState<CaixaCompartilhadaMail | null>(null);
   const [editCaixaNome, setEditCaixaNome] = useState('');
   const [editCaixaAssinaturaNome, setEditCaixaAssinaturaNome] = useState('');
+  const [editCaixaAssinatura, setEditCaixaAssinatura] = useState('');
+  const [editCaixaImagem, setEditCaixaImagem] = useState<string | null>(null);
 
   const [caixaMembrosModal, setCaixaMembrosModal] = useState<CaixaCompartilhadaMail | null>(null);
   const [membrosSelecionados, setMembrosSelecionados] = useState<Record<string, 'envio' | 'leitura'>>({});
 
+  // Modal de assinatura padrão institucional
   const [modalAssinatura, setModalAssinatura] = useState(false);
   const [assinaturaPadrao, setAssinaturaPadrao] = useState(painelInicial.config.assinatura_padrao_texto);
+  const [assinaturaPadraoImagem, setAssinaturaPadraoImagem] = useState<string | null>(
+    extrairImagemAssinaturaHtml(painelInicial.config.assinatura_padrao_html),
+  );
 
   const [modalRevogar, setModalRevogar] = useState(false);
 
@@ -126,6 +151,23 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
       setDominio(r.valor.config.dominio || 'macuxifdv.com.br');
       setAvisoEmail(r.valor.config.aviso_externo_email ?? '');
       setAssinaturaPadrao(r.valor.config.assinatura_padrao_texto);
+      setAssinaturaPadraoImagem(extrairImagemAssinaturaHtml(r.valor.config.assinatura_padrao_html));
+    }
+  };
+
+  const abrirModalAssinaturaPadrao = () => {
+    setAssinaturaPadrao(painel.config.assinatura_padrao_texto);
+    setAssinaturaPadraoImagem(extrairImagemAssinaturaHtml(painel.config.assinatura_padrao_html));
+    setModalAssinatura(true);
+  };
+
+  const copiarSenhaModal = async () => {
+    if (!senhaGeradaModal) return;
+    try {
+      await navigator.clipboard.writeText(senhaGeradaModal.senha);
+      setSenhaCopiada(true);
+    } catch {
+      setSenhaCopiada(false);
     }
   };
 
@@ -141,6 +183,11 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
   const colunasContas: ColunaTabela<ContaMail>[] = [
     { id: 'nome', titulo: 'Nome', celula: (c) => <strong>{c.nome}</strong> },
     { id: 'email', titulo: 'E-mail', celula: (c) => <span className="bd-codigo">{c.email}</span> },
+    {
+      id: 'email_secundario',
+      titulo: 'E-mail secundário',
+      celula: (c) => (c.email_secundario ? <span className="bd-codigo">{c.email_secundario}</span> : '—'),
+    },
     {
       id: 'totp',
       titulo: '2FA',
@@ -167,7 +214,9 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
               aoAcionar: () => {
                 setContaEditando(c);
                 setEditContaNome(c.nome);
+                setEditContaEmailSecundario(c.email_secundario ?? '');
                 setEditContaAssinatura(c.assinatura_texto);
+                setEditContaImagem(extrairImagemAssinaturaHtml(c.assinatura_html));
               },
             },
             {
@@ -180,7 +229,13 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                     mostrar(resultadoErro(r.erro));
                     return;
                   }
-                  setSenhaGeradaModal({ email: c.email, senha: r.valor.senha_temporaria });
+                  setSenhaCopiada(false);
+                  setSenhaGeradaModal({
+                    origem: 'redefinicao',
+                    email: c.email,
+                    emailSecundario: c.email_secundario ?? null,
+                    senha: r.valor.senha_temporaria,
+                  });
                   mostrar(resultadoSucesso('Senha temporária gerada.'));
                   await recarregar();
                 });
@@ -235,6 +290,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                 setCaixaEditando(cx);
                 setEditCaixaNome(cx.nome);
                 setEditCaixaAssinaturaNome(cx.assinatura_nome || cx.nome);
+                setEditCaixaAssinatura(cx.assinatura_texto);
+                setEditCaixaImagem(extrairImagemAssinaturaHtml(cx.assinatura_html));
               },
             },
             {
@@ -292,11 +349,14 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     const emailCompleto = novaContaLocal.includes('@')
       ? novaContaLocal.trim().toLowerCase()
       : `${novaContaLocal.trim().toLowerCase()}@${painel.config.dominio}`;
+    const emailSec = novaContaEmailSecundario.trim().toLowerCase();
     iniciar(async () => {
       const r = await criarContaEmailAcao({
         nome: novaContaNome.trim(),
         email: emailCompleto,
+        ...(emailSec ? { email_secundario: emailSec } : {}),
         assinatura_texto: novaContaAssinatura,
+        assinatura_html: montarAssinaturaHtml(novaContaAssinatura, novaContaImagem),
       });
       if (!r.ok) {
         mostrar(resultadoErro(r.erro));
@@ -305,8 +365,16 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
       setModalNovaConta(false);
       setNovaContaNome('');
       setNovaContaLocal('');
+      setNovaContaEmailSecundario('');
       setNovaContaAssinatura('');
-      setSenhaGeradaModal({ email: r.valor.email, senha: r.valor.senha_temporaria });
+      setNovaContaImagem(null);
+      setSenhaCopiada(false);
+      setSenhaGeradaModal({
+        origem: 'criacao',
+        email: r.valor.email,
+        emailSecundario: emailSec || null,
+        senha: r.valor.senha_temporaria,
+      });
       mostrar(resultadoSucesso('Conta corporativa criada.'));
       await recarregar();
     });
@@ -317,7 +385,9 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     iniciar(async () => {
       const r = await atualizarContaEmailAcao(contaEditando.id, {
         nome: editContaNome.trim(),
+        email_secundario: editContaEmailSecundario.trim().toLowerCase(),
         assinatura_texto: editContaAssinatura,
+        assinatura_html: montarAssinaturaHtml(editContaAssinatura, editContaImagem),
       });
       if (!r.ok) {
         mostrar(resultadoErro(r.erro));
@@ -338,6 +408,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
         nome: novaCaixaNome.trim(),
         email: emailCompleto,
         assinatura_nome: novaCaixaAssinaturaNome.trim() || novaCaixaNome.trim(),
+        assinatura_texto: novaCaixaAssinatura,
+        assinatura_html: montarAssinaturaHtml(novaCaixaAssinatura, novaCaixaImagem),
         membros: novaCaixaMembros.map((conta_id) => ({ conta_id, papel: 'envio' })),
       });
       if (!r.ok) {
@@ -348,6 +420,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
       setNovaCaixaNome('');
       setNovaCaixaLocal('');
       setNovaCaixaAssinaturaNome('');
+      setNovaCaixaAssinatura('');
+      setNovaCaixaImagem(null);
       setNovaCaixaMembros([]);
       mostrar(resultadoSucesso('Caixa compartilhada criada.'));
       await recarregar();
@@ -360,6 +434,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
       const r = await atualizarCaixaEmailAcao(caixaEditando.id, {
         nome: editCaixaNome.trim(),
         assinatura_nome: editCaixaAssinaturaNome.trim(),
+        assinatura_texto: editCaixaAssinatura,
+        assinatura_html: montarAssinaturaHtml(editCaixaAssinatura, editCaixaImagem),
       });
       if (!r.ok) {
         mostrar(resultadoErro(r.erro));
@@ -388,7 +464,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
 
   const salvarAssinatura = () => {
     iniciar(async () => {
-      const r = await salvarAssinaturaPadraoEmailAcao({ texto: assinaturaPadrao, html: '' });
+      const r = await salvarAssinaturaPadraoEmailAcao({
+        texto: assinaturaPadrao,
+        html: montarAssinaturaHtml(assinaturaPadrao, assinaturaPadraoImagem),
+      });
       if (!r.ok) {
         mostrar(resultadoErro(r.erro));
         return;
@@ -463,6 +542,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     setDominio(r.valor.config.dominio || 'macuxifdv.com.br');
     setAvisoEmail(r.valor.config.aviso_externo_email ?? '');
     setAssinaturaPadrao(r.valor.config.assinatura_padrao_texto);
+    setAssinaturaPadraoImagem(extrairImagemAssinaturaHtml(r.valor.config.assinatura_padrao_html));
     mostrar(resultadoSucesso('Painel de e-mail atualizado.'));
   };
 
@@ -534,16 +614,16 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                 </section>
 
                 <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
-                  <button type="button" className="botao" disabled={pendente} onClick={() => setModalNovaConta(true)}>
+                  <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={() => setModalNovaConta(true)}>
                     + Nova conta
                   </button>
-                  <button type="button" className="botao-secundario" disabled={pendente} onClick={() => setModalNovaCaixa(true)}>
+                  <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => setModalNovaCaixa(true)}>
                     + Nova caixa compartilhada
                   </button>
-                  <button type="button" className="botao-secundario" disabled={pendente} onClick={() => setModalAssinatura(true)}>
+                  <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={abrirModalAssinaturaPadrao}>
                     Assinatura padrão
                   </button>
-                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
+                  <BotaoAtualizar className="mx-botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
                 </div>
               </>
             ),
@@ -664,16 +744,16 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                 </section>
 
                 <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
-                  <button type="button" className="botao" disabled={pendente} onClick={salvarResend}>
+                  <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={salvarResend}>
                     Salvar
                   </button>
-                  <button type="button" className="botao-secundario" disabled={pendente} onClick={testarResend}>
+                  <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={testarResend}>
                     Testar conexão
                   </button>
-                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
+                  <BotaoAtualizar className="mx-botao-secundario" desabilitado={pendente} aoAtualizar={atualizarPainel} />
                   <button
                     type="button"
-                    className="botao-destrutivo rodape-destrutivo"
+                    className="mx-botao-destrutivo botao-destrutivo rodape-destrutivo"
                     disabled={pendente}
                     onClick={() => setModalRevogar(true)}
                   >
@@ -729,7 +809,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                 </section>
 
                 <div className="rodape-pagina bd-rodape" role="region" aria-label="Ações da página">
-                  <BotaoAtualizar className="botao-secundario" desabilitado={pendente} aoAtualizar={atualizarEntregas} />
+                  <BotaoAtualizar className="mx-botao-secundario" desabilitado={pendente} aoAtualizar={atualizarEntregas} />
                 </div>
               </>
             ),
@@ -743,10 +823,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setModalNovaConta(false)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={criarConta}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={criarConta}>
                 Criar conta
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setModalNovaConta(false)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setModalNovaConta(false)}>
                 Cancelar
               </button>
             </div>
@@ -767,15 +847,28 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
               />
             </div>
             <div className="campo">
-              <label htmlFor="nova-conta-ass">Assinatura pessoal (opcional)</label>
-              <textarea
-                id="nova-conta-ass"
-                className="bd-textarea-ca"
-                rows={3}
-                value={novaContaAssinatura}
-                onChange={(e) => setNovaContaAssinatura(e.target.value)}
+              <label htmlFor="nova-conta-email-secundario">E-mail secundário (para &quot;Esqueci minha senha&quot;)</label>
+              <input
+                id="nova-conta-email-secundario"
+                type="email"
+                value={novaContaEmailSecundario}
+                onChange={(e) => setNovaContaEmailSecundario(e.target.value)}
+                placeholder="colaborador@exemplo.com"
               />
             </div>
+            <p className="mail-nota-senha-inicial">
+              Primeira senha padrão: <code className="bd-codigo">{SENHA_INICIAL_CONTA_MAIL}</code> (troca obrigatória no 1º acesso).
+            </p>
+            <CampoAssinaturaEmail
+              id="nova-conta-ass"
+              rotulo="Assinatura pessoal (opcional)"
+              rows={3}
+              texto={novaContaAssinatura}
+              aoMudarTexto={setNovaContaAssinatura}
+              imagemDataUrl={novaContaImagem}
+              aoMudarImagem={setNovaContaImagem}
+              desabilitado={pendente}
+            />
           </div>
         </Dialogo>
       ) : null}
@@ -786,10 +879,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setContaEditando(null)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={salvarEdicaoConta}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={salvarEdicaoConta}>
                 Salvar
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setContaEditando(null)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setContaEditando(null)}>
                 Cancelar
               </button>
             </div>
@@ -801,26 +894,36 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
               <input id="edit-conta-nome" value={editContaNome} onChange={(e) => setEditContaNome(e.target.value)} />
             </div>
             <div className="campo">
-              <label htmlFor="edit-conta-ass">Assinatura pessoal</label>
-              <textarea
-                id="edit-conta-ass"
-                className="bd-textarea-ca"
-                rows={3}
-                value={editContaAssinatura}
-                onChange={(e) => setEditContaAssinatura(e.target.value)}
+              <label htmlFor="edit-conta-email-secundario">E-mail secundário (para &quot;Esqueci minha senha&quot;)</label>
+              <input
+                id="edit-conta-email-secundario"
+                type="email"
+                value={editContaEmailSecundario}
+                onChange={(e) => setEditContaEmailSecundario(e.target.value)}
+                placeholder="colaborador@exemplo.com"
               />
             </div>
+            <CampoAssinaturaEmail
+              id="edit-conta-ass"
+              rotulo="Assinatura pessoal"
+              rows={3}
+              texto={editContaAssinatura}
+              aoMudarTexto={setEditContaAssinatura}
+              imagemDataUrl={editContaImagem}
+              aoMudarImagem={setEditContaImagem}
+              desabilitado={pendente}
+            />
           </div>
         </Dialogo>
       ) : null}
 
       {senhaGeradaModal ? (
         <Dialogo
-          titulo="Senha temporária gerada"
+          titulo={senhaGeradaModal.origem === 'criacao' ? 'Conta criada' : 'Senha temporária gerada'}
           aoFechar={() => setSenhaGeradaModal(null)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" onClick={() => setSenhaGeradaModal(null)}>
+              <button type="button" className="mx-botao mx-botao-primario" onClick={() => setSenhaGeradaModal(null)}>
                 Fechar
               </button>
             </div>
@@ -829,8 +932,22 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           <div className="bd-modal-corpo">
             <div className="bd-modal-resumo">
               <strong>{senhaGeradaModal.email}</strong>
-              <span>Entregue esta senha temporária ao funcionário. A troca será obrigatória no primeiro acesso ao Macuxi Mail.</span>
-              <code className="bd-codigo">{senhaGeradaModal.senha}</code>
+              {senhaGeradaModal.emailSecundario ? (
+                <span>
+                  E-mail secundário: <code className="bd-codigo">{senhaGeradaModal.emailSecundario}</code>
+                </span>
+              ) : null}
+              <span>
+                {senhaGeradaModal.origem === 'criacao'
+                  ? 'Entregue esta primeira senha ao colaborador. A troca será obrigatória no primeiro acesso ao Macuxi Mail.'
+                  : 'Entregue esta senha temporária ao colaborador. A troca será obrigatória no próximo acesso ao Macuxi Mail.'}
+              </span>
+              <div className="mail-senha-copia-linha">
+                <code className="bd-codigo">{senhaGeradaModal.senha}</code>
+                <button type="button" className="mx-botao-secundario" onClick={copiarSenhaModal}>
+                  {senhaCopiada ? 'Copiada' : 'Copiar senha'}
+                </button>
+              </div>
             </div>
           </div>
         </Dialogo>
@@ -842,10 +959,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setModalNovaCaixa(false)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={criarCaixa}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={criarCaixa}>
                 Criar caixa
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setModalNovaCaixa(false)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setModalNovaCaixa(false)}>
                 Cancelar
               </button>
             </div>
@@ -864,6 +981,16 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
               <label htmlFor="nova-caixa-ass">Nome na assinatura</label>
               <input id="nova-caixa-ass" value={novaCaixaAssinaturaNome} onChange={(e) => setNovaCaixaAssinaturaNome(e.target.value)} />
             </div>
+            <CampoAssinaturaEmail
+              id="nova-caixa-assinatura-texto"
+              rotulo="Assinatura da caixa (opcional)"
+              rows={3}
+              texto={novaCaixaAssinatura}
+              aoMudarTexto={setNovaCaixaAssinatura}
+              imagemDataUrl={novaCaixaImagem}
+              aoMudarImagem={setNovaCaixaImagem}
+              desabilitado={pendente}
+            />
             <div className="campo">
               <label>Membros iniciais</label>
               {painel.contas.map((c) => (
@@ -891,10 +1018,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setCaixaEditando(null)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={salvarEdicaoCaixa}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={salvarEdicaoCaixa}>
                 Salvar
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setCaixaEditando(null)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setCaixaEditando(null)}>
                 Cancelar
               </button>
             </div>
@@ -909,6 +1036,16 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
               <label htmlFor="edit-caixa-ass">Nome na assinatura</label>
               <input id="edit-caixa-ass" value={editCaixaAssinaturaNome} onChange={(e) => setEditCaixaAssinaturaNome(e.target.value)} />
             </div>
+            <CampoAssinaturaEmail
+              id="edit-caixa-assinatura-texto"
+              rotulo="Assinatura da caixa"
+              rows={3}
+              texto={editCaixaAssinatura}
+              aoMudarTexto={setEditCaixaAssinatura}
+              imagemDataUrl={editCaixaImagem}
+              aoMudarImagem={setEditCaixaImagem}
+              desabilitado={pendente}
+            />
           </div>
         </Dialogo>
       ) : null}
@@ -919,10 +1056,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setCaixaMembrosModal(null)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={salvarMembrosCaixa}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={salvarMembrosCaixa}>
                 Salvar membros
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setCaixaMembrosModal(null)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setCaixaMembrosModal(null)}>
                 Cancelar
               </button>
             </div>
@@ -959,26 +1096,26 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setModalAssinatura(false)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao" disabled={pendente} onClick={salvarAssinatura}>
+              <button type="button" className="mx-botao mx-botao-primario" disabled={pendente} onClick={salvarAssinatura}>
                 Salvar assinatura
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setModalAssinatura(false)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setModalAssinatura(false)}>
                 Cancelar
               </button>
             </div>
           }
         >
           <div className="bd-modal-corpo">
-            <div className="campo">
-              <label htmlFor="ass-padrao-texto">Texto padrão para contas sem assinatura própria</label>
-              <textarea
-                id="ass-padrao-texto"
-                className="bd-textarea-ca"
-                rows={4}
-                value={assinaturaPadrao}
-                onChange={(e) => setAssinaturaPadrao(e.target.value)}
-              />
-            </div>
+            <CampoAssinaturaEmail
+              id="ass-padrao-texto"
+              rotulo="Texto padrão para contas sem assinatura própria"
+              rows={4}
+              texto={assinaturaPadrao}
+              aoMudarTexto={setAssinaturaPadrao}
+              imagemDataUrl={assinaturaPadraoImagem}
+              aoMudarImagem={setAssinaturaPadraoImagem}
+              desabilitado={pendente}
+            />
           </div>
         </Dialogo>
       ) : null}
@@ -989,10 +1126,10 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           aoFechar={() => setModalRevogar(false)}
           rodape={
             <div className="bd-modal-rodape">
-              <button type="button" className="botao-destrutivo" disabled={pendente} onClick={revogarResend}>
+              <button type="button" className="mx-botao-destrutivo botao-destrutivo" disabled={pendente} onClick={revogarResend}>
                 Confirmar revogação
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setModalRevogar(false)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setModalRevogar(false)}>
                 Cancelar
               </button>
             </div>

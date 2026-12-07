@@ -39,7 +39,9 @@ export async function recarregarPainelEmailAcao() {
 
 export async function criarContaEmailAcao(entrada: unknown) {
   const p = CriarContaMailEntrada.safeParse(entrada);
-  if (!p.success) return falha('Confira o nome e o e-mail corporativo.', errosZod(p.error.issues));
+  if (!p.success) {
+    return falha(p.error.issues[0]?.message ?? 'Confira o nome, o e-mail corporativo e o e-mail secundário.', errosZod(p.error.issues));
+  }
   const r = await executarConfig('email', (token) => criarContaEmail(token, p.data));
   if (r.ok) revalidatePath(ROTA_EMAIL);
   return r;
@@ -47,7 +49,9 @@ export async function criarContaEmailAcao(entrada: unknown) {
 
 export async function atualizarContaEmailAcao(id: string, entrada: unknown) {
   const p = AtualizarContaMailEntrada.safeParse(entrada);
-  if (!p.success) return falha('Confira os dados da conta.', errosZod(p.error.issues));
+  if (!p.success) {
+    return falha(p.error.issues[0]?.message ?? 'Confira os dados da conta.', errosZod(p.error.issues));
+  }
   const r = await executarConfig('email', (token) => atualizarContaEmail(token, id, p.data));
   if (r.ok) revalidatePath(ROTA_EMAIL);
   return r;

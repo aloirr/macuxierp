@@ -25,6 +25,7 @@ a { color: var(--mx-cor-azul-noite); }
 /* Botões: estilo único de @macuxierp/ui/botoes.css (MC-0008); aqui só o que é do shell. */
 .campo { display: block; margin-bottom: 16px; }
 .campo span { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.campo > label { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); margin-bottom: 6px; }
 .campo input, .campo select { width: 100%; padding: 0 12px; height: var(--mx-medida-altura-campo); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); }
 .campo input[type='checkbox'], .campo input[type='radio'] { height: auto; padding: 0; }
 .erro { color: var(--mx-cor-erro-texto); background: var(--mx-cor-erro-fundo); border: 1px solid var(--mx-cor-erro-texto); border-radius: 6px; padding: 8px 12px; margin: 0 0 16px; }
@@ -1124,7 +1125,8 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-col-5 { grid-column: span 5; }
 .bd-col-6 { grid-column: span 6; }
 .bd-col-12 { grid-column: span 12; }
-.bd-textarea-ca { width: 100%; font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-pequeno); padding: 8px 10px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); resize: vertical; box-sizing: border-box; }
+.bd-textarea-ca { width: 100%; font-family: var(--mx-fonte-texto); font-size: var(--mx-tamanho-texto); padding: 10px 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); resize: vertical; box-sizing: border-box; line-height: 1.45; }
+.bd-textarea-ca:focus-visible { outline: 2px solid var(--mx-cor-azul-noite); outline-offset: 2px; border-color: var(--mx-cor-azul-noite); }
 .bd-etapas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .bd-etapa { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-perola); min-width: 0; }
 .bd-etapa--erro { background: var(--mx-cor-erro-fundo); border-color: var(--mx-cor-erro-texto); }
@@ -1133,10 +1135,20 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-etapa-texto strong { color: var(--mx-cor-grafite); font-weight: var(--mx-peso-titulo); }
 .bd-conferencia h3 { margin: 0 0 10px; font-size: var(--mx-tamanho-texto); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-grafite); }
 .bd-modal-corpo { display: flex; flex-direction: column; gap: 14px; }
-.bd-modal-resumo { background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); padding: 12px 14px; font-size: var(--mx-tamanho-pequeno); display: flex; flex-direction: column; gap: 4px; }
+.bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.bd-modal-corpo .campo:last-child { margin-bottom: 0; }
+.bd-modal-corpo .campo > label { margin-bottom: 0; }
+.bd-modal-resumo { background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); padding: 12px 14px; font-size: var(--mx-tamanho-pequeno); display: flex; flex-direction: column; gap: 6px; }
 .bd-checkbox-sobrescrita { display: flex; align-items: flex-start; gap: 8px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-grafite); cursor: pointer; }
 .bd-modal-auth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .bd-modal-rodape { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.mail-assinatura-imagem-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.mail-assinatura-nota { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); }
+.mail-assinatura-erro { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-erro-texto); background: var(--mx-cor-erro-fundo); border: 1px solid var(--mx-cor-erro-texto); border-radius: var(--mx-medida-canto-controle); padding: 6px 10px; }
+.mail-assinatura-preview { margin-top: 6px; padding: 10px; border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-perola); }
+.mail-assinatura-preview img { display: block; max-width: 100%; max-height: 160px; height: auto; border-radius: 4px; }
+.mail-nota-senha-inicial { margin: 0; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); padding: 8px 12px; }
+.mail-senha-copia-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
 @media (max-width: 1024px) {
   .bd-grade-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bd-etapas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
