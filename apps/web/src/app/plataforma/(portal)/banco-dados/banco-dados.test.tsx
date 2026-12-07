@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { InspecionarBancoResposta, StatusBancoResposta } from '@macuxierp/platform-sdk';
+import type { InspecionarBancoResposta, ProgressoOperacaoBanco, StatusBancoResposta } from '@macuxierp/platform-sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assinaturaDestino,
   bancoTemDadosInspecionado,
+  calcularPercentualCopia,
+  calcularSegundosDecorridos,
   ehSituacaoExcecaoBanco,
   erroExigeSobrescrita,
   formatarBackupCurto,
   formatarBytes,
+  formatarCronometro,
   formatarDataManaus,
   formatarDuracao,
   formatarInteiro,
@@ -166,6 +169,24 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
       'macuxierp_hml',
       'macuxierp_vazio',
     ]);
+
+    expect(formatarCronometro(0)).toBe('00:00');
+    expect(formatarCronometro(65)).toBe('01:05');
+    expect(formatarCronometro(612)).toBe('10:12');
+    expect(calcularSegundosDecorridos('2026-12-07T12:00:00.000Z', Date.parse('2026-12-07T12:01:23.000Z'))).toBe(83);
+    expect(
+      calcularPercentualCopia({
+        status: 'em_andamento',
+        etapa_atual: 3,
+        progresso_pct: 68,
+        etapas: [
+          { numero: 1, titulo: 'Validar destino', status: 'concluida' },
+          { numero: 2, titulo: 'Pausar workers', status: 'concluida' },
+          { numero: 3, titulo: 'Papéis e cópia', status: 'em_andamento' },
+          { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente' },
+        ],
+      }),
+    ).toBe(68);
   });
 
   it('RN-BD-01: redireciona Administrador e Analista para Usuários; Master renderiza a tela', async () => {
@@ -251,7 +272,58 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
     expect(html).toContain('4.210');
   });
 
-  it('modais claros e enxutos: Confirmar preparo (seletor) e Confirmar cópia / migração (origem, destino, senha Master + legenda e sobrescrita automática)', () => {
+  it('progresso vivo na cópia: spinner no topo direito com pct e cronômetro mm:ss, barra 4px e spinner na etapa em andamento', () => {
+    const progressoEmAndamento: ProgressoOperacaoBanco = {
+      operacao_id: '550e8400-e29b-41d4-a716-446655440000',
+      tipo: 'copiar',
+      status: 'em_andamento',
+      etapa_atual: 3,
+      total_etapas: 4,
+      progresso_pct: 68,
+      iniciada_em_utc: '2026-12-07T12:00:00.000Z',
+      etapas: [
+        { numero: 1, titulo: 'Validar destino', status: 'concluida', detalhe: 'TLS · PG 16.6 · 40 GiB' },
+        { numero: 2, titulo: 'Pausar workers', status: 'concluida', detalhe: 'Escrita pausada com segurança' },
+        {
+          numero: 3,
+          titulo: 'Papéis e cópia',
+          status: 'em_andamento',
+          detalhe: 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…',
+        },
+        { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente', detalhe: null },
+      ],
+      pronto_para_ativar: false,
+      atualizado_em_utc: '2026-12-07T12:01:05.000Z',
+    };
+
+    const html = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        progressoInicial={progressoEmAndamento}
+        agoraInicialMs={Date.parse('2026-12-07T12:01:05.000Z')}
+      />,
+    );
+
+    // Topo direito: spinner + Em andamento · 68% · 01:05
+    expect(html).toContain('bd-status-vivo');
+    expect(html).toContain('bd-spinner bd-spinner--sm');
+    expect(html).toContain('Em andamento · 68% · 01:05');
+
+    // Barra fina 4px animada
+    expect(html).toContain('class="bd-barra-copia" role="progressbar"');
+    expect(html).toContain('aria-valuenow="68"');
+    expect(html).toContain('class="bd-barra-copia-fill " style="width:68%"');
+
+    // Etapa 3 em andamento troca círculo numérico pelo spinner e mostra sub-etapa viva
+    expect(html).toContain('bd-etapa bd-etapa--ativa');
+    expect(html).toContain('bd-spinner bd-spinner--etapa');
+    expect(html).toContain('Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
+    expect(html).not.toContain('class="bd-etapa-num" aria-hidden="true">3<');
+  });
+
+  it('ZERO redundância nos modais: cada IP aparece 1 única vez em Confirmar preparo e Confirmar cópia (paridade 1:1 com FDV)', () => {
     const htmlPreparar = renderToStaticMarkup(
       <TelaBancoDados
         statusInicial={STATUS_SAUDAVEL}
@@ -260,11 +332,14 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
         modalInicial="preparar"
       />,
     );
-    expect(htmlPreparar).toContain('Confirmar preparo');
-    expect(htmlPreparar).toContain('Banco a preparar');
-    expect(htmlPreparar).toContain('id="bd-modal-banco-preparar"');
-    expect(htmlPreparar).toContain('macuxierp_hml');
-    expect(htmlPreparar).toContain('macuxierp_vazio');
+    const dialogoPreparar = htmlPreparar.slice(htmlPreparar.indexOf('role="dialog"'));
+    expect(dialogoPreparar).toContain('Confirmar preparo');
+    expect(dialogoPreparar).not.toContain('bd-modal-resumo');
+    expect(dialogoPreparar).toContain('Banco a preparar · 10.42.0.45');
+    expect(dialogoPreparar).toContain('id="bd-modal-banco-preparar"');
+    expect(dialogoPreparar.match(/10\.42\.0\.45/g)?.length).toBe(1);
+    expect(dialogoPreparar).toContain('O banco selecionado já possui dados e será sobrescrito.');
+    expect(dialogoPreparar).toContain('Confirmo sobrescrever o banco.');
 
     const htmlCopiar = renderToStaticMarkup(
       <TelaBancoDados
@@ -274,19 +349,32 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
         modalInicial="copiar"
       />,
     );
-    expect(htmlCopiar).toContain('Confirmar cópia / migração');
-    expect(htmlCopiar).toContain('Banco de origem');
-    expect(htmlCopiar).toContain('Banco de destino');
-    expect(htmlCopiar).toContain('macuxierp_prod');
-    expect(htmlCopiar).toContain('Senha de login do Master (Macuxi ERP)');
-    expect(htmlCopiar).toContain('Não é a senha do PostgreSQL.');
-    // Como macuxierp_hml tem 42 tabelas, a caixa de sobrescrita aparece automaticamente
-    expect(htmlCopiar).toContain('O banco de destino já contém dados — confirme a sobrescrita');
-    expect(htmlCopiar).toContain('Confirmo que desejo sobrescrever os dados existentes no banco de destino.');
+    const dialogoCopiar = htmlCopiar.slice(htmlCopiar.indexOf('role="dialog"'));
+    expect(dialogoCopiar).toContain('>Confirmar cópia<');
+    expect(dialogoCopiar).not.toContain('Confirmar cópia / migração');
+    expect(dialogoCopiar).not.toContain('bd-modal-resumo');
+    expect(dialogoCopiar).toContain('Origem · 10.42.0.18');
+    expect(dialogoCopiar).toContain('Destino · 10.42.0.45');
+    expect(dialogoCopiar).toContain('>macuxierp (atual)</option>');
+    expect(dialogoCopiar).toContain('>macuxierp_prod</option>');
+    expect(dialogoCopiar).toContain('>macuxierp_hml</option>');
+    expect(dialogoCopiar).not.toContain('macuxierp_hml (atual)');
+    // Cada IP aparece exatamente 1 única vez no modal
+    expect(dialogoCopiar.match(/10\.42\.0\.18/g)?.length).toBe(1);
+    expect(dialogoCopiar.match(/10\.42\.0\.45/g)?.length).toBe(1);
+    // Sobrescrita enxuta sem repetir IP nem banco
+    expect(dialogoCopiar).toContain('O destino já possui dados e será sobrescrito.');
+    expect(dialogoCopiar).toContain('Confirmo sobrescrever o destino.');
+    // Senha Master + micro legenda
+    expect(dialogoCopiar).toContain('Senha de login do Master (Macuxi ERP)');
+    expect(dialogoCopiar).toContain('Não é a senha do PostgreSQL.');
   });
 
-  it('globals.css alinha altura exata de CampoSenha (4 px margem rótulo) e textarea CA compacto em altura padrão', () => {
+  it('globals.css define spinner girando, barra 4px e alinha altura de CampoSenha e textarea CA', () => {
     const css = readFileSync(join(__dirname, '../../../globals.css'), 'utf8');
+    expect(css).toContain('@keyframes bd-girar');
+    expect(css).toContain('border-top-color: var(--mx-cor-marca, var(--mx-cor-azul-noite))');
+    expect(css).toContain('.bd-barra-copia { height: 4px;');
     expect(css).toContain('.bd-grade-12 .campo > label { margin-bottom: 4px; line-height: 1.5; }');
     expect(css).toContain('height: var(--mx-medida-altura-campo); min-height: var(--mx-medida-altura-campo);');
     expect(css).toContain('.bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }');
