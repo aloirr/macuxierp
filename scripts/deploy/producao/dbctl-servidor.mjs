@@ -2134,6 +2134,8 @@ export function criarControladorDbctl({
         lerValorEnv(join(pastaApp, 'banco.env'), 'MACUXIERP_BANCO') ||
         lerValorEnv(join(pastaApp, '.env'), 'MACUXIERP_BANCO') ||
         'macuxierp';
+      const adminUsuarioBruto = lerValorEnv(join(pastaApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO');
+      const admin_usuario = PADRAO_IDENTIFICADOR_PG.test(adminUsuarioBruto) ? adminUsuarioBruto : undefined;
       const temCa = existsSync(join(pastaApp, 'certs', 'dbaas-ca.pem'));
       return {
         ok: true,
@@ -2141,6 +2143,7 @@ export function criarControladorDbctl({
         host,
         porta,
         banco,
+        ...(admin_usuario ? { admin_usuario } : {}),
         tls_modo: temCa ? 'verify-full' : 'require',
         volume_gib: Number(meta?.volume_gib ?? 20),
         backup: {

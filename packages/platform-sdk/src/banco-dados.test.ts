@@ -290,8 +290,21 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
       atualizado_em_utc: '2026-12-07T18:05:00.000Z',
     };
 
-    // Retrocompatível sem os novos campos
+    // Retrocompatível sem os novos campos (inclusive sem admin_usuario)
     expect(StatusBancoResposta.safeParse(statusBase).success).toBe(true);
+    expect(StatusBancoResposta.parse(statusBase).servidor.admin_usuario).toBeUndefined();
+    // Com admin_usuario opcional preenchido e com string vazia recusada
+    const comAdminUsuario = StatusBancoResposta.parse({
+      ...statusBase,
+      servidor: { ...statusBase.servidor, admin_usuario: 'macuxi_admin' },
+    });
+    expect(comAdminUsuario.servidor.admin_usuario).toBe('macuxi_admin');
+    expect(
+      StatusBancoResposta.safeParse({
+        ...statusBase,
+        servidor: { ...statusBase.servidor, admin_usuario: '' },
+      }).success,
+    ).toBe(false);
     // Com os novos campos preenchidos e com ultima_virada null
     const parsed = StatusBancoResposta.parse({
       ...statusBase,
@@ -303,4 +316,3 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
     expect(StatusBancoResposta.parse({ ...statusBase, operacao_vm_em_andamento: false, ultima_virada: null }).ultima_virada).toBeNull();
   });
 });
-

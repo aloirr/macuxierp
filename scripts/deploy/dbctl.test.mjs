@@ -1929,6 +1929,56 @@ describe('macuxi-erp-dbctl — virada resiliente (operacao_vm_em_andamento e ult
     assert.ok(!disco.includes(DESTINO.admin_senha));
     assert.ok(!disco.includes('postgres://macuxi_admin'));
   });
+
+  it('status expõe admin_usuario opcional de admin.env quando válido e jamais vaza MACUXI_PG_ADMIN_SENHA nem CA PEM', async () => {
+    const env = criarAmbienteTeste('status-admin-usuario');
+    const senhaSecreta = 'SenhaSuperSecretaAdminEnv#2026!';
+    const caFake = '-----BEGIN CERTIFICATE-----\nMIIFAKECERTIFICADOSTATUS2026\n-----END CERTIFICATE-----\n';
+    mkdirSync(join(env.pastaApp, 'certs'), { recursive: true });
+    writeFileSync(join(env.pastaApp, 'certs', 'dbaas-ca.pem'), caFake, { mode: 0o600 });
+    writeFileSync(
+      join(env.pastaApp, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=doadmin\nMACUXI_PG_ADMIN_SENHA=${senhaSecreta}\n`,
+      { mode: 0o600 },
+    );
+
+    const controlador = criarControladorDbctl({
+      pastaConfig: env.pastaConfig,
+      pastaApp: env.pastaApp,
+      pastaTmpBase: env.pastaTmpBase,
+      arquivoAuditoria: env.arquivoAuditoria,
+      arquivoTrava: env.arquivoTrava,
+      validarCa: false,
+      operacoes: {},
+    });
+
+    // 1) admin.env válido -> devolve admin_usuario, tls_modo verify-full, ZERO senha/PEM
+    const st1 = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(st1.ok, true);
+    assert.equal(st1.admin_usuario, 'doadmin');
+    assert.equal(st1.tls_modo, 'verify-full');
+    const json1 = JSON.stringify(st1);
+    assert.ok(!json1.includes(senhaSecreta));
+    assert.ok(!json1.includes('BEGIN CERTIFICATE'));
+    assert.ok(!json1.includes('MIIFAKECERTIFICADOSTATUS2026'));
+    assert.ok(!('admin_senha' in st1));
+    assert.ok(!('ca_pem' in st1));
+
+    // 2) MACUXI_PG_ADMIN_USUARIO fora do padrão PG -> omite admin_usuario
+    writeFileSync(
+      join(env.pastaApp, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=Usuario-Invalido!\nMACUXI_PG_ADMIN_SENHA=${senhaSecreta}\n`,
+      { mode: 0o600 },
+    );
+    const st2 = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(st2.ok, true);
+    assert.equal('admin_usuario' in st2, false);
+    assert.ok(!JSON.stringify(st2).includes(senhaSecreta));
+
+    // 3) admin.env ausente -> omite admin_usuario sem falhar
+    rmSync(join(env.pastaApp, 'admin.env'), { force: true });
+    const st3 = await controlador.processarRequisicao({ verbo: 'status' });
+    assert.equal(st3.ok, true);
+    assert.equal('admin_usuario' in st3, false);
+  });
 });
-
-

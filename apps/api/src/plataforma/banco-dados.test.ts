@@ -1179,5 +1179,60 @@ describe('API /v1/plataforma/banco/* — Frente D (ADR 0028, RN-BD-01..16)', () 
       await app.close();
     }
   });
-});
 
+  it('GET /status repassa admin_usuario não-sensível do dbctl (admin.env real via Unix socket), omite quando ausente/vazio e jamais vaza senha ou CA PEM', async () => {
+    const base = join(pastaTmp, 'status-admin-usuario-api');
+    const pastaConfig = join(base, 'etc');
+    const pastaApp = join(base, 'app');
+    const pastaTmpBase = join(base, 'tmp');
+    const senhaAdminReal = 'SenhaAdminEnvNaoVazar#2026';
+    const caPemReal = '-----BEGIN CERTIFICATE-----\nMIIFAKECAAPISTATUS2026\n-----END CERTIFICATE-----\n';
+    mkdirSync(join(pastaApp, 'certs'), { recursive: true });
+    mkdirSync(pastaTmpBase, { recursive: true });
+    writeFileSync(join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST=10.42.0.18\nMACUXI_PG_PORTA=5432\nMACUXIERP_BANCO=macuxierp\n');
+    writeFileSync(join(pastaApp, 'admin.env'), `MACUXI_PG_ADMIN_USUARIO=macuxi_admin\nMACUXI_PG_ADMIN_SENHA=${senhaAdminReal}\n`);
+    writeFileSync(join(pastaApp, 'certs', 'dbaas-ca.pem'), caPemReal);
+
+    const controlador = criarControladorDbctl({
+      pastaConfig,
+      pastaApp,
+      pastaTmpBase,
+      arquivoAuditoria: join(base, 'log', 'auditoria.jsonl'),
+      arquivoTrava: join(base, 'lock', 'vm.lock'),
+      validarCa: false,
+      operacoes: {},
+    });
+    const sock = join(base, 'erp.sock');
+    const servidor = await iniciarServidorUnixDbctl({ caminhoSocket: sock, controlador });
+    const duble = criarBancoDuble({ hashMaster });
+    const app = await montarAppTeste({ banco: duble.banco, dbctl: criarClienteDbctl(sock), relogio: () => AGORA });
+
+    try {
+      const r1 = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/status`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(r1.statusCode).toBe(200);
+      const b1 = r1.json();
+      expect(b1.servidor.admin_usuario).toBe('macuxi_admin');
+      expect(b1.servidor.tls_modo).toBe('verify-full');
+      expect(r1.body).not.toContain(senhaAdminReal);
+      expect(r1.body).not.toContain('BEGIN CERTIFICATE');
+      expect(r1.body).not.toContain('MIIFAKECAAPISTATUS2026');
+
+      // Remove admin.env -> admin_usuario omitido do status.servidor
+      rmSync(join(pastaApp, 'admin.env'), { force: true });
+      const r2 = await app.inject({
+        method: 'GET',
+        url: `${PREFIXO_PLATAFORMA}/banco/status`,
+        cookies: { [COOKIE_CONFIG]: TOK_MASTER },
+      });
+      expect(r2.statusCode).toBe(200);
+      expect('admin_usuario' in r2.json().servidor).toBe(false);
+    } finally {
+      await app.close();
+      await new Promise<void>((res) => servidor.close(() => res()));
+    }
+  });
+});

@@ -27,6 +27,7 @@ import {
   ErroApi,
   LIMITE_TESTAR_BANCO,
   MENSAGEM_CODIGO_TOTP_INVALIDO,
+  PADRAO_IDENTIFICADOR_PG,
   PREFIXO_PLATAFORMA,
   PrepararBancoEntrada,
   PrepararBancoResposta,
@@ -340,6 +341,8 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             }
           : null;
         const pg_auth_members_ok = sql.papeis.every((p) => !p.membro_cruzado);
+        const adminUsuarioBruto = typeof ctlStatus?.admin_usuario === 'string' ? ctlStatus.admin_usuario.trim() : '';
+        const admin_usuario = PADRAO_IDENTIFICADOR_PG.test(adminUsuarioBruto) ? adminUsuarioBruto : undefined;
 
         const corpo = {
           conexao: {
@@ -353,6 +356,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             host,
             porta,
             banco: sql.banco,
+            ...(admin_usuario ? { admin_usuario } : {}),
             versao_pg: sql.versao_pg,
             tls_ativo: Boolean(sql.tls_ativo),
             tls_modo,
