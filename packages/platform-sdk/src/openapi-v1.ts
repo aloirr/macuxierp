@@ -314,7 +314,6 @@ const PARAMETROS_DELTA = [
 const SCHEMA_ITEM_POR_RECURSO: Readonly<Record<RecursoApiRest, string>> = Object.freeze({
   filiais: 'FilialEntrada',
   vendedores: 'VendedorHub',
-  catalogo: 'CatalogoNoHub',
   'formas-pagamento': 'FormaPagamentoHub',
   'prazos-pagamento': 'PrazoPagamentoHub',
   produtos: 'ProdutoEntrada',
@@ -549,7 +548,7 @@ function montarOperacaoLote(recurso: RecursoApiRest, modulo: string): Record<str
 function montarPaths(): Record<string, Record<string, unknown>> {
   const paths: Record<string, Record<string, unknown>> = {};
 
-  // Grupo A — 9 recursos de Cadastros (CRUD unitário + delta + lotes; endereços em /v1/clientes e Caixa Master em /v1/produtos)
+  // Grupo A — 8 recursos de Cadastros (CRUD unitário + delta + lotes; endereços em /v1/clientes, Caixa Master e arvore_catalogo em /v1/produtos — ADR 0035)
   for (const recurso of RECURSOS_CADASTROS_REST) {
     const meta = METADADOS_RECURSOS_REST[recurso];
     paths[`${PREFIXO_API_REST}/${recurso}`] = {
@@ -1217,7 +1216,6 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
   return {
     AtualizarTituloRestEntrada: anotarCamposMvp(zodParaJsonSchema(AtualizarTituloRestEntrada), false),
     BaixaTituloRestEntrada: anotarCamposMvp(zodParaJsonSchema(BaixaTituloRestEntrada), false),
-    CatalogoNoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.catalogo_no), METADADOS_RECURSOS_REST.catalogo.obrigatorioMvp),
     CategoriasLiberadasClienteRest: anotarCamposMvp(zodParaJsonSchema(CategoriasLiberadasClienteRest), false),
     ClienteHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.cliente), METADADOS_RECURSOS_REST.clientes.obrigatorioMvp),
     CodigoErroTecnicoApiRest: { type: 'string', enum: [...CODIGOS_ERRO_API_REST] },
