@@ -37,17 +37,18 @@ import {
   bancoTemDadosInspecionado,
   calcularPercentualCopia,
   calcularSegundosDecorridos,
-  ehSituacaoExcecaoBanco,
   erroExigeSobrescrita,
   formatarBackupCurto,
   formatarBytes,
   formatarCronometro,
   formatarDataManaus,
   formatarDuracao,
+  formatarFalhaCopia,
   formatarInteiro,
   opcoesBancosUnicos,
   rotuloPrivilegioPapel,
   rotuloSituacaoBanco,
+  tomSituacaoExcecaoBanco,
   type FormularioDestinoBanco,
 } from './formatar';
 
@@ -272,7 +273,7 @@ export function TelaBancoDados({
             if (erroExigeSobrescrita(r.valor.erro_mensagem) || erroExigeSobrescrita(etapa1?.detalhe)) {
               setForcarAvisoSobrescrita(true);
             }
-            mostrar(resultadoErro(r.valor.erro_mensagem || 'A cópia falhou. O banco atual permanece intacto.'));
+            mostrar(resultadoErro(formatarFalhaCopia(r.valor).mensagemToast));
           }
         }
       });
@@ -606,12 +607,14 @@ export function TelaBancoDados({
       {
         id: 'situacao',
         titulo: 'Situação',
-        celula: (b) =>
-          ehSituacaoExcecaoBanco(b.situacao) ? (
-            <Chip tom={b.situacao === 'inacessivel' ? 'erro' : 'aviso'}>{rotuloSituacaoBanco(b.situacao)}</Chip>
+        celula: (b) => {
+          const tom = tomSituacaoExcecaoBanco(b.situacao);
+          return tom ? (
+            <Chip tom={tom}>{rotuloSituacaoBanco(b.situacao)}</Chip>
           ) : (
             <span>{rotuloSituacaoBanco(b.situacao)}</span>
-          ),
+          );
+        },
       },
     ],
     [bancoSelecionadoNome, consultarBanco],
@@ -973,6 +976,24 @@ export function TelaBancoDados({
               </div>
             ))}
           </div>
+
+          {progressoCopia.status === 'falhou' &&
+            (() => {
+              const falha = formatarFalhaCopia(progressoCopia);
+              return (
+                <div className="bd-falha-copia" role="alert">
+                  <p>
+                    <strong>Falha na cópia:</strong> {falha.erroPrincipal}
+                  </p>
+                  {falha.erroWorker && (
+                    <p>
+                      <Chip tom="erro">Worker não retomado</Chip>{' '}
+                      <strong>Falha ao retomar worker:</strong> {falha.erroWorker}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
           {progressoCopia.conferencia && progressoCopia.conferencia.length > 0 && (
             <div className="bd-conferencia">

@@ -109,10 +109,28 @@ export function assinaturaDestino(f: FormularioDestinoBanco): string {
   ]);
 }
 
-export function rotuloSituacaoBanco(situacao: SituacaoBancoInspecionado): string {
+export type SituacaoBancoExibicao =
+  | SituacaoBancoInspecionado
+  | 'incompleto'
+  | 'preparado'
+  | 'com_dados'
+  | 'outro_sistema'
+  | 'historico_ilegivel';
+
+export function rotuloSituacaoBanco(situacao: SituacaoBancoExibicao): string {
   switch (situacao) {
     case 'vazio':
       return 'Vazio';
+    case 'incompleto':
+      return 'Incompleto';
+    case 'preparado':
+      return 'Preparado';
+    case 'com_dados':
+      return 'Com dados';
+    case 'outro_sistema':
+      return 'Outro sistema';
+    case 'historico_ilegivel':
+      return 'Histórico ilegível';
     case 'pronto':
       return 'Pronto';
     case 'com_tabelas':
@@ -124,14 +142,59 @@ export function rotuloSituacaoBanco(situacao: SituacaoBancoInspecionado): string
   }
 }
 
-/** Selo só na exceção: estados normais (`vazio`, `pronto`, `com_tabelas`) ficam em texto limpo Grafite. */
-export function ehSituacaoExcecaoBanco(situacao: SituacaoBancoInspecionado): boolean {
-  return situacao === 'rls_pendente' || situacao === 'inacessivel';
+/** Selo só na exceção (ZERO badge verde): erros críticos em `erro`, alertas em `aviso`, estados normais em texto limpo. */
+export function tomSituacaoExcecaoBanco(situacao: SituacaoBancoExibicao): 'erro' | 'aviso' | null {
+  switch (situacao) {
+    case 'incompleto':
+    case 'historico_ilegivel':
+    case 'inacessivel':
+      return 'erro';
+    case 'rls_pendente':
+    case 'outro_sistema':
+      return 'aviso';
+    default:
+      return null;
+  }
 }
 
-export function bancoTemDadosInspecionado(banco: BancoInspecionado | undefined): boolean {
+/** Selo só na exceção: estados normais (`vazio`, `preparado`, `com_dados`, `pronto`, `com_tabelas`) ficam em texto limpo Grafite. */
+export function ehSituacaoExcecaoBanco(situacao: SituacaoBancoExibicao): boolean {
+  return tomSituacaoExcecaoBanco(situacao) !== null;
+}
+
+export function bancoTemDadosInspecionado(
+  banco: (Omit<BancoInspecionado, 'situacao'> & { situacao: SituacaoBancoExibicao }) | undefined,
+): boolean {
   if (!banco) return false;
-  return banco.tabelas_qtd > 0 || banco.situacao === 'pronto' || banco.situacao === 'com_tabelas' || banco.situacao === 'rls_pendente';
+  return (
+    banco.tabelas_qtd > 0 ||
+    banco.situacao === 'pronto' ||
+    banco.situacao === 'preparado' ||
+    banco.situacao === 'com_dados' ||
+    banco.situacao === 'com_tabelas' ||
+    banco.situacao === 'outro_sistema' ||
+    banco.situacao === 'incompleto' ||
+    banco.situacao === 'historico_ilegivel' ||
+    banco.situacao === 'rls_pendente'
+  );
+}
+
+export type ProgressoComErroWorker = Pick<ProgressoOperacaoBanco, 'erro_mensagem' | 'worker_retomado'> & {
+  erro_worker?: string | null;
+};
+
+/** Formata a falha principal e eventual falha dupla ao retomar o worker (BD-04) para banner e cartão de cópia. */
+export function formatarFalhaCopia(progresso: ProgressoComErroWorker): {
+  erroPrincipal: string;
+  erroWorker: string | null;
+  mensagemToast: string;
+} {
+  const erroPrincipal = progresso.erro_mensagem?.trim() || 'A cópia falhou. O banco atual permanece intacto.';
+  const erroWorker = progresso.erro_worker?.trim() || null;
+  const mensagemToast = erroWorker
+    ? `${erroPrincipal} Falha adicional ao retomar o worker: ${erroWorker}`
+    : erroPrincipal;
+  return { erroPrincipal, erroWorker, mensagemToast };
 }
 
 const RE_SOBRESCRITA = /sobrescrit|j[aá]\s+cont[eé]m\s+dados|DESTINO_COM_DADOS/i;
