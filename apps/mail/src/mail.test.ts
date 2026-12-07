@@ -18,7 +18,7 @@ import {
   TAMANHO_MAXIMO_ANEXO_MAIL,
 } from '@macuxierp/platform-sdk';
 import { cabecalhoContentDisposition, validarAnexoMail, validarTetoTotalAnexos } from './anexos';
-import type { BancoMail, TxMail } from './banco';
+import { BancoMailPg, type BancoMail, type TxMail } from './banco';
 import { criarArmazenamentoMemoria, gerarChaveS3Anexo } from './s3';
 import { sanitizarHtmlEmail } from './sanitizar-html';
 import { gerarHashSenhaMail } from './senha';
@@ -241,6 +241,14 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
 
     const saude = await app.inject({ method: 'GET', url: '/saude' });
     expect(saude.statusCode).toBe(200);
+    expect(saude.json()).toEqual({
+      ok: true,
+      banco: 'ok',
+      servico: 'macuxierp-mail',
+      versao: 'test',
+      agora: agoraFixo.toISOString(),
+    });
+    expect(consultas.some((c) => c.includes('SELECT 1 AS ok'))).toBe(true);
     expect(saude.headers['x-content-type-options']).toBe('nosniff');
     expect(saude.headers['content-security-policy']).toContain("script-src 'self'");
 
@@ -276,6 +284,73 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
     // Só 1 anexo válido (danfe.pdf) entrou no S3; trojan.exe foi descartado!
     expect(s3.itens.size).toBe(1);
     await app.close();
+  });
+
+  it('GET /saude retorna 503 sem vazar erro TLS quando banco falha e setErrorHandler mascara erros 500', async () => {
+    const erroTls = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+    });
+    const bancoQuebrado: BancoMail = {
+      async comConta() {
+        throw erroTls;
+      },
+      async semConta() {
+        throw erroTls;
+      },
+      async fechar() {},
+    };
+    const agoraFixo = new Date('2026-12-06T12:00:00.000Z');
+    const app = criarServidorMail({
+      banco: bancoQuebrado,
+      chaveMail: CHAVE_MAIL,
+      cookieSeguro: false,
+      versao: 'test-503',
+      agora: () => agoraFixo,
+    });
+
+    const saude = await app.inject({ method: 'GET', url: '/saude' });
+    expect(saude.statusCode).toBe(503);
+    expect(saude.json()).toEqual({
+      ok: false,
+      banco: 'indisponivel',
+      servico: 'macuxierp-mail',
+      versao: 'test-503',
+      agora: agoraFixo.toISOString(),
+    });
+    expect(saude.body).not.toContain('DEPTH_ZERO_SELF_SIGNED_CERT');
+    expect(saude.body).not.toContain('self-signed');
+
+    const loginFalha = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/entrar',
+      payload: { email: 'joao@macuxifdv.com.br', senha: 'SenhaValida#2026' },
+    });
+    expect(loginFalha.statusCode).toBe(500);
+    expect(loginFalha.json()).toEqual({
+      codigo: 'SERVICO_INDISPONIVEL',
+      mensagem: 'Serviço temporariamente indisponível. Tente novamente em instantes.',
+    });
+    expect(loginFalha.body).not.toContain('DEPTH_ZERO_SELF_SIGNED_CERT');
+    expect(loginFalha.body).not.toContain('self-signed');
+    await app.close();
+  });
+
+  it('BancoMailPg configura keepAlive, keepAliveInitialDelayMillis, query_timeout e trata erro ocioso do pool', async () => {
+    const banco = new BancoMailPg();
+    const pool = (banco as unknown as {
+      pool: {
+        options: { keepAlive?: boolean; keepAliveInitialDelayMillis?: number; query_timeout?: number };
+        listenerCount: (evento: string) => number;
+        emit: (evento: string, erro: Error) => boolean;
+      };
+    }).pool;
+
+    expect(pool.options.keepAlive).toBe(true);
+    expect(pool.options.keepAliveInitialDelayMillis).toBe(10_000);
+    expect(pool.options.query_timeout).toBe(15_000);
+    expect(pool.listenerCount('error')).toBeGreaterThanOrEqual(1);
+    expect(() => pool.emit('error', new Error('idle connection reset'))).not.toThrow();
+    await banco.fechar();
   });
 
   it('login isolado emite cookie mx_mail HttpOnly e bloqueia uso antes da troca obrigatória no 1º acesso', async () => {

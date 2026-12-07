@@ -73,14 +73,18 @@
       ...opts,
     });
     if (res.status === 204) return null;
-    const data = await res.json().catch(() => ({}));
+    const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.mensagem || `Erro HTTP ${res.status}`);
+      const mensagem =
+        json && typeof json.mensagem === 'string' && json.mensagem.trim()
+          ? json.mensagem.trim()
+          : `Erro HTTP ${res.status}`;
+      const err = new Error(mensagem);
       err.status = res.status;
-      err.codigo = data.codigo;
+      err.codigo = json?.codigo;
       throw err;
     }
-    return data;
+    return json;
   }
 
   function caixaAtual() {
@@ -89,14 +93,20 @@
 
   async function iniciar() {
     estado.carregando = true;
+    estado.erro = '';
     render();
     try {
       estado.usuario = await api('/api/mail/auth/eu');
       if (!estado.usuario.deve_trocar_senha && !estado.usuario.segundo_fator_pendente) {
         await carregarCaixasEThreads();
       }
-    } catch {
-      estado.usuario = null;
+    } catch (e) {
+      if (e && e.status === 401) {
+        estado.usuario = null;
+      } else {
+        estado.erro = e?.message || 'Serviço temporariamente indisponível. Tente novamente em instantes.';
+        if (!estado.usuario) estado.usuario = null;
+      }
     } finally {
       estado.carregando = false;
       render();
@@ -137,16 +147,21 @@
   }
 
   async function abrirThread(id) {
-    estado.threadSelecionadaId = id;
-    estado.detalhe = await api(`/api/mail/threads/${id}`);
-    estado.mensagensExpandidas = new Set();
-    const msgs = estado.detalhe?.mensagens || [];
-    if (msgs.length > 0) estado.mensagensExpandidas.add(msgs[msgs.length - 1].id);
-    estado.mobileLeitura = true;
-    // Atualiza contadores sem reabrir a thread
-    const r = await api('/api/mail/caixas').catch(() => null);
-    if (r?.caixas) estado.caixas = r.caixas;
-    estado.threads = estado.threads.map((t) => (t.id === id ? { ...t, nao_lidas: 0 } : t));
+    try {
+      estado.erro = '';
+      estado.threadSelecionadaId = id;
+      estado.detalhe = await api(`/api/mail/threads/${id}`);
+      estado.mensagensExpandidas = new Set();
+      const msgs = estado.detalhe?.mensagens || [];
+      if (msgs.length > 0) estado.mensagensExpandidas.add(msgs[msgs.length - 1].id);
+      estado.mobileLeitura = true;
+      // Atualiza contadores sem reabrir a thread
+      const r = await api('/api/mail/caixas').catch(() => null);
+      if (r?.caixas) estado.caixas = r.caixas;
+      estado.threads = estado.threads.map((t) => (t.id === id ? { ...t, nao_lidas: 0 } : t));
+    } catch (e) {
+      estado.erro = e?.message || 'Erro ao carregar conversa.';
+    }
     render();
   }
 
@@ -523,6 +538,7 @@
           <button class="mail-link-sair" id="btn-sair">Sair</button>
         </div>
       </header>
+      ${estado.erro ? `<div class="mail-erro" role="alert" style="margin:8px 16px 0">${esc(estado.erro)}</div>` : ''}
 
       <main class="mail-shell ${estado.mobileLeitura ? 'mobile-leitura' : ''}">
         <aside class="mail-rail">
@@ -562,59 +578,68 @@
       ${modalComporHtml}
     `;
 
-    // Bind eventos
-    document.getElementById('btn-sair').onclick = async () => {
-      await api('/api/mail/auth/sair', { method: 'POST' });
-      estado.usuario = null;
+    const executarAcao = async (fn) => {
+      try {
+        estado.erro = '';
+        await fn();
+      } catch (e) {
+        estado.erro = e?.message || 'Serviço temporariamente indisponível. Tente novamente em instantes.';
+      }
       render();
     };
+
+    // Bind eventos
+    document.getElementById('btn-sair').onclick = () =>
+      executarAcao(async () => {
+        await api('/api/mail/auth/sair', { method: 'POST' });
+        estado.usuario = null;
+      });
     const buscaEl = document.getElementById('mail-busca');
     if (buscaEl) {
       buscaEl.onkeydown = async (ev) => {
         if (ev.key === 'Enter') {
           estado.busca = buscaEl.value.trim();
-          await carregarThreads();
-          render();
+          await executarAcao(() => carregarThreads());
         }
       };
     }
     const mobileSel = document.getElementById('mobile-caixa-sel');
     if (mobileSel) {
-      mobileSel.onchange = async () => {
-        estado.caixaAtivaIdx = Number(mobileSel.value);
-        estado.threadSelecionadaId = null;
-        estado.detalhe = null;
-        estado.mobileLeitura = false;
-        await carregarThreads();
-        render();
-      };
+      mobileSel.onchange = () =>
+        executarAcao(async () => {
+          estado.caixaAtivaIdx = Number(mobileSel.value);
+          estado.threadSelecionadaId = null;
+          estado.detalhe = null;
+          estado.mobileLeitura = false;
+          await carregarThreads();
+        });
     }
     document.querySelectorAll('[data-caixa-idx]').forEach((el) => {
-      el.onclick = async () => {
-        estado.caixaAtivaIdx = Number(el.getAttribute('data-caixa-idx'));
-        estado.threadSelecionadaId = null;
-        estado.detalhe = null;
-        estado.mobileLeitura = false;
-        await carregarThreads();
-        render();
-      };
+      el.onclick = () =>
+        executarAcao(async () => {
+          estado.caixaAtivaIdx = Number(el.getAttribute('data-caixa-idx'));
+          estado.threadSelecionadaId = null;
+          estado.detalhe = null;
+          estado.mobileLeitura = false;
+          await carregarThreads();
+        });
     });
     document.querySelectorAll('[data-pasta]').forEach((el) => {
-      el.onclick = async () => {
-        estado.pasta = el.getAttribute('data-pasta');
-        estado.threadSelecionadaId = null;
-        estado.detalhe = null;
-        estado.mobileLeitura = false;
-        await carregarThreads();
-        render();
-      };
+      el.onclick = () =>
+        executarAcao(async () => {
+          estado.pasta = el.getAttribute('data-pasta');
+          estado.threadSelecionadaId = null;
+          estado.detalhe = null;
+          estado.mobileLeitura = false;
+          await carregarThreads();
+        });
     });
     document.querySelectorAll('[data-filtro]').forEach((el) => {
-      el.onclick = async () => {
-        estado.filtro = el.getAttribute('data-filtro');
-        await carregarThreads();
-        render();
-      };
+      el.onclick = () =>
+        executarAcao(async () => {
+          estado.filtro = el.getAttribute('data-filtro');
+          await carregarThreads();
+        });
     });
     document.querySelectorAll('[data-thread-id]').forEach((el) => {
       el.onclick = () => abrirThread(el.getAttribute('data-thread-id'));
@@ -676,25 +701,25 @@
             : `Enc: ${estado.detalhe.thread.assunto}`,
           corpo: `\n\n--- Mensagem encaminhada ---\nDe: ${ultimaMsg.remetente_email}\n\n${ultimaMsg.corpo_texto || ''}`,
         });
-      document.getElementById('btn-arquivar').onclick = async () => {
-        await api(`/api/mail/threads/${estado.detalhe.thread.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ pasta: 'arquivados' }),
+      document.getElementById('btn-arquivar').onclick = () =>
+        executarAcao(async () => {
+          await api(`/api/mail/threads/${estado.detalhe.thread.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ pasta: 'arquivados' }),
+          });
+          estado.threadSelecionadaId = null;
+          estado.detalhe = null;
+          estado.mobileLeitura = false;
+          await carregarCaixasEThreads();
         });
-        estado.threadSelecionadaId = null;
-        estado.detalhe = null;
-        estado.mobileLeitura = false;
-        await carregarCaixasEThreads();
-        render();
-      };
-      document.getElementById('btn-excluir').onclick = async () => {
-        await api(`/api/mail/threads/${estado.detalhe.thread.id}`, { method: 'DELETE' });
-        estado.threadSelecionadaId = null;
-        estado.detalhe = null;
-        estado.mobileLeitura = false;
-        await carregarCaixasEThreads();
-        render();
-      };
+      document.getElementById('btn-excluir').onclick = () =>
+        executarAcao(async () => {
+          await api(`/api/mail/threads/${estado.detalhe.thread.id}`, { method: 'DELETE' });
+          estado.threadSelecionadaId = null;
+          estado.detalhe = null;
+          estado.mobileLeitura = false;
+          await carregarCaixasEThreads();
+        });
     }
 
     if (estado.modalCompor) {

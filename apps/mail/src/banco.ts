@@ -26,8 +26,14 @@ export class BancoMailPg implements BancoMail {
       max: Number(process.env.MACUXIERP_MAIL_PG_POOL ?? 5),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+      query_timeout: 15_000,
       application_name: 'macuxierp-mail',
       ...config,
+    });
+    this.pool.on('error', () => {
+      // descarta conexão ociosa morta sem derrubar processo nem vazar segredo
     });
   }
 
