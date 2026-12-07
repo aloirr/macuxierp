@@ -25,8 +25,8 @@ import { etagOpenApiV1, gerarOpenApiV1, serializarOpenApiV1 } from './openapi-v1
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ARTEFATO_OPENAPI = join(HERE, '..', 'openapi', 'v1.openapi.json');
 
-describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF-10)', () => {
-  it('gera OpenAPI 3.1.0 determinístico cobrindo os 13 recursos, 47 escopos, 19 webhooks e esquemas de segurança', () => {
+describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF-10, ADR 0035)', () => {
+  it('gera OpenAPI 3.1.0 determinístico cobrindo os 12 recursos, 43 escopos, 18 webhooks e esquemas de segurança', () => {
     const doc1 = gerarOpenApiV1();
     const doc2 = gerarOpenApiV1();
     const json1 = serializarOpenApiV1(doc1);
@@ -38,10 +38,11 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(etagOpenApiV1(json1)).toBe(etagOpenApiV1(json2));
     expect(etagOpenApiV1(json1)).toMatch(/^"sha256-[0-9a-f]{64}"$/);
 
-    // 13 recursos e 47 escopos derivados diretamente de api-v1.ts (sem duplicação)
+    // 12 recursos e 43 escopos derivados diretamente de api-v1.ts (sem duplicação)
     expect(Object.keys(doc1['x-macuxi-recursos']).sort()).toEqual([...RECURSOS_API_REST].sort());
+    expect(Object.keys(doc1['x-macuxi-recursos'])).toHaveLength(12);
     expect(doc1['x-macuxi-escopos']).toEqual([...ESCOPOS_API_REST_VALIDOS]);
-    expect(doc1['x-macuxi-escopos']).toHaveLength(47);
+    expect(doc1['x-macuxi-escopos']).toHaveLength(43);
 
     // Esquemas de segurança obrigatórios: BearerAuth + X-Macuxi-Conector-Id
     expect(doc1.components.securitySchemes).toHaveProperty('BearerAuth');
@@ -72,7 +73,7 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
       expect(doc1.components.responses).toHaveProperty(nome);
     }
 
-    // Todos os 9 recursos de cadastros têm lista/criação, item CRUD e lotes
+    // Todos os 8 recursos de cadastros têm lista/criação, item CRUD e lotes
     for (const r of RECURSOS_CADASTROS_REST) {
       expect(Object.keys(doc1.paths[`/v1/${r}`] ?? {}).sort()).toEqual(['get', 'post']);
       expect(Object.keys(doc1.paths[`/v1/${r}/{id}`] ?? {}).sort()).toEqual(['delete', 'get', 'patch', 'put']);
@@ -87,9 +88,10 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc1.paths['/v1/openapi.json']).toHaveProperty('get');
     expect((doc1.paths['/v1/openapi.json'] as { get: { security: unknown[] } }).get.security).toEqual([]);
 
-    // Todos os 19 eventos de webhook publicados na seção OpenAPI 3.1 `webhooks`
+    // Todos os 18 eventos de webhook (17 assináveis + 1 sintético) publicados na seção OpenAPI 3.1 `webhooks`
     expect(Object.keys(doc1.webhooks).sort()).toEqual([...EVENTOS_WEBHOOK_API_REST].sort());
-    expect(Object.keys(doc1.webhooks)).toHaveLength(19);
+    expect(Object.keys(doc1.webhooks)).toHaveLength(18);
+    expect(doc1.webhooks['cadastros.catalogo_no.alterado@v1']).toBeUndefined();
   });
 
   it('RN-INF-19: /v1/notas-fiscais no OpenAPI 3.1 é estritamente somente leitura (sem POST/PUT/PATCH/DELETE nem lotes)', () => {
@@ -105,16 +107,20 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(allowParaRecursoRest('notas-fiscais', true)).toBe('GET, HEAD');
   });
 
-  it('T-0168 Fase 3F: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais dos 4 módulos (sem /v1/enderecos nem /produtos/{id}/unidades)', () => {
+  it('T-0168 Fase 3F / ADR 0035: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais (sem /v1/enderecos, /v1/catalogo nem /produtos/{id}/unidades)', () => {
     const doc = gerarOpenApiV1();
 
-    // Rotas aposentadas pela Frente B (0129): endereços trafegam em /v1/clientes e Caixa Master em /v1/produtos
+    // Rotas aposentadas pela Frente B (0129) e ADR 0035: endereços em /v1/clientes, Caixa Master e arvore_catalogo em /v1/produtos
     expect(doc.paths['/v1/enderecos']).toBeUndefined();
     expect(doc.paths['/v1/enderecos/{id}']).toBeUndefined();
     expect(doc.paths['/v1/enderecos/lotes']).toBeUndefined();
+    expect(doc.paths['/v1/catalogo']).toBeUndefined();
+    expect(doc.paths['/v1/catalogo/{id}']).toBeUndefined();
+    expect(doc.paths['/v1/catalogo/lotes']).toBeUndefined();
     expect(doc.paths['/v1/produtos/{id}/unidades']).toBeUndefined();
     expect(doc.paths['/v1/produtos/{id}/unidades/{unidade_id}']).toBeUndefined();
     expect(doc.components.parameters).not.toHaveProperty('IdUnidadeProduto');
+    expect(doc.components.schemas).not.toHaveProperty('CatalogoNoHub');
 
     // Pedidos: GET, POST, GET/:id, PATCH/:id, DELETE/:id, GET/POST/:id/retorno, POST/:id/cancelar (motivo maxLength 300)
     expect(Object.keys(doc.paths['/v1/pedidos'] ?? {}).sort()).toEqual(['get', 'post']);
@@ -163,14 +169,15 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc.info.description).toContain('Integração Mínima (Dia 1)');
     expect(doc.info.description).toContain('x-macuxi-obrigatorio-mvp: true');
 
-    // Recursos: 9 MVP (true) vs 4 avançados (false)
+    // Recursos: 9 MVP (true) vs 3 avançados (false)
     for (const r of RECURSOS_API_REST) {
       const meta = doc['x-macuxi-recursos'][r] as Record<string, unknown>;
       expect(typeof meta['x-macuxi-obrigatorio-mvp']).toBe('boolean');
       expect(meta['x-macuxi-obrigatorio-mvp']).toBe(METADADOS_RECURSOS_REST[r].obrigatorioMvp);
     }
     expect((doc['x-macuxi-recursos'].clientes as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(true);
-    expect((doc['x-macuxi-recursos'].catalogo as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(false);
+    expect(doc['x-macuxi-recursos'].catalogo).toBeUndefined();
+    expect((doc['x-macuxi-recursos']['pre-cadastros'] as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(false);
     expect((doc['x-macuxi-recursos']['notas-fiscais'] as Record<string, unknown>)['x-macuxi-obrigatorio-mvp']).toBe(false);
 
     // Toda operação em paths possui x-macuxi-obrigatorio-mvp booleano

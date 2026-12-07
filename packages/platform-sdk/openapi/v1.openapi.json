@@ -387,61 +387,6 @@
         "type": "object",
         "x-macuxi-obrigatorio-mvp": false
       },
-      "CatalogoNoHub": {
-        "properties": {
-          "ativo": {
-            "type": "boolean",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "codigo": {
-            "maxLength": 60,
-            "minLength": 1,
-            "type": "string",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "nivel": {
-            "maximum": 8,
-            "minimum": 1,
-            "type": "integer",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "nome": {
-            "maxLength": 120,
-            "minLength": 1,
-            "type": "string",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "ordem": {
-            "default": 0,
-            "type": "integer",
-            "x-macuxi-obrigatorio-mvp": false
-          },
-          "pai_external_id": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-macuxi-obrigatorio-mvp": false
-          }
-        },
-        "required": [
-          "ativo",
-          "codigo",
-          "external_id",
-          "nivel",
-          "nome"
-        ],
-        "type": "object",
-        "x-macuxi-obrigatorio-mvp": false
-      },
       "CategoriasLiberadasClienteRest": {
         "properties": {
           "categorias_liberadas": {
@@ -1152,7 +1097,6 @@
             "enum": [
               "filiais",
               "vendedores",
-              "catalogo",
               "formas-pagamento",
               "prazos-pagamento",
               "produtos",
@@ -1185,7 +1129,6 @@
             "enum": [
               "cadastros.filial.alterada@v1",
               "cadastros.vendedor.alterado@v1",
-              "cadastros.catalogo_no.alterado@v1",
               "cadastros.condicao_pagamento.alterada@v1",
               "cadastros.produto.alterado@v1",
               "cadastros.preco.alterado@v1",
@@ -1323,10 +1266,6 @@
           "vendedores:escrever",
           "vendedores:lote",
           "vendedores:webhook",
-          "catalogo:ler",
-          "catalogo:escrever",
-          "catalogo:lote",
-          "catalogo:webhook",
           "formas-pagamento:ler",
           "formas-pagamento:escrever",
           "formas-pagamento:lote",
@@ -1624,7 +1563,6 @@
         "enum": [
           "cadastros.filial.alterada@v1",
           "cadastros.vendedor.alterado@v1",
-          "cadastros.catalogo_no.alterado@v1",
           "cadastros.condicao_pagamento.alterada@v1",
           "cadastros.produto.alterado@v1",
           "cadastros.preco.alterado@v1",
@@ -2126,7 +2064,6 @@
             "enum": [
               "filiais",
               "vendedores",
-              "catalogo",
               "formas-pagamento",
               "prazos-pagamento",
               "produtos",
@@ -2870,7 +2807,6 @@
         "enum": [
           "filiais",
           "vendedores",
-          "catalogo",
           "formas-pagamento",
           "prazos-pagamento",
           "produtos",
@@ -2913,7 +2849,6 @@
                 "enum": [
                   "filiais",
                   "vendedores",
-                  "catalogo",
                   "formas-pagamento",
                   "prazos-pagamento",
                   "produtos",
@@ -3385,7 +3320,6 @@
             "enum": [
               "filiais",
               "vendedores",
-              "catalogo",
               "formas-pagamento",
               "prazos-pagamento",
               "produtos",
@@ -4007,7 +3941,7 @@
     }
   },
   "info": {
-    "description": "Especificação oficial OpenAPI 3.1.0 da API REST Central do Macuxi ERP (ADR 0027; RF-INF-06 a RF-INF-11; RN-INF-15 a RN-INF-25). Autenticação de máquina por Authorization: Bearer <chave> + X-Macuxi-Conector-Id, escopos granulares <recurso>:<acao>, isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros, compressão HTTP gzip/br (teto estrito de 8 MiB pós-descompressão) e webhooks HMAC-SHA256.\n\n## Integração Mínima (Dia 1)\nPara conectar um ERP terceiro no Dia 1 sem implementar recursos avançados, filtre a especificação por `x-macuxi-obrigatorio-mvp: true`.\n- **Recursos obrigatórios no Dia 1 (9):** filiais, vendedores, formas-pagamento, prazos-pagamento, produtos, precos, estoque, clientes, pedidos.\n- **Recursos avançados opcionais (`x-macuxi-obrigatorio-mvp: false`):** catalogo, pre-cadastros, titulos, notas-fiscais.\n- **Fluxo mínimo:** (1) autenticar com `Authorization: Bearer mk_live_...` + `X-Macuxi-Conector-Id`; (2) enviar cadastros na ordem (`filiais` → `vendedores` → `formas-pagamento` → `prazos-pagamento` → `produtos` → `precos` → `estoque` → `clientes`) via `POST /v1/<recurso>/lotes` e consultar `GET /v1/lotes/{id}`; (3) consumir pedidos via `GET /v1/pedidos` (ou `POST /v1/pedidos`) e reportar estágios/críticas/cortes via `POST /v1/pedidos/{id}/retorno`; (4) opcionalmente ativar compressão HTTP com `Accept-Encoding: br, gzip` e `Content-Encoding: br, gzip` (limite de 8 MiB após descomprimir).",
+    "description": "Especificação oficial OpenAPI 3.1.0 da API REST Central do Macuxi ERP (ADR 0027; RF-INF-06 a RF-INF-11; RN-INF-15 a RN-INF-25). Autenticação de máquina por Authorization: Bearer <chave> + X-Macuxi-Conector-Id, escopos granulares <recurso>:<acao>, isolamento RLS por tenant, paginação delta por cursor opaco, lotes assíncronos de até 5.000 registros, compressão HTTP gzip/br (teto estrito de 8 MiB pós-descompressão) e webhooks HMAC-SHA256.\n\n## Integração Mínima (Dia 1)\nPara conectar um ERP terceiro no Dia 1 sem implementar recursos avançados, filtre a especificação por `x-macuxi-obrigatorio-mvp: true`.\n- **Recursos obrigatórios no Dia 1 (9):** filiais, vendedores, formas-pagamento, prazos-pagamento, produtos, precos, estoque, clientes, pedidos.\n- **Recursos avançados opcionais (`x-macuxi-obrigatorio-mvp: false`):** pre-cadastros, titulos, notas-fiscais.\n- **Fluxo mínimo:** (1) autenticar com `Authorization: Bearer mk_live_...` + `X-Macuxi-Conector-Id`; (2) enviar cadastros na ordem (`filiais` → `vendedores` → `formas-pagamento` → `prazos-pagamento` → `produtos` → `precos` → `estoque` → `clientes`) via `POST /v1/<recurso>/lotes` e consultar `GET /v1/lotes/{id}`; (3) consumir pedidos via `GET /v1/pedidos` (ou `POST /v1/pedidos`) e reportar estágios/críticas/cortes via `POST /v1/pedidos/{id}/retorno`; (4) opcionalmente ativar compressão HTTP com `Accept-Encoding: br, gzip` e `Content-Encoding: br, gzip` (limite de 8 MiB após descomprimir).",
     "summary": "API REST central multiempresa do Macuxi ERP (/v1/...)",
     "title": "Macuxi ERP — API REST Central",
     "version": "1.0.0"
@@ -4015,513 +3949,6 @@
   "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
   "openapi": "3.1.0",
   "paths": {
-    "/v1/catalogo": {
-      "get": {
-        "description": "Retorna página ordenada por (updated_at ASC, id ASC). Use incluir_inativos=true em ciclos delta (RN-INF-18). Exige escopo catalogo:ler e licença do módulo cadastros.",
-        "operationId": "listar_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/CursorDelta"
-          },
-          {
-            "$ref": "#/components/parameters/AlteradoDesde"
-          },
-          {
-            "$ref": "#/components/parameters/IncluirInativos"
-          },
-          {
-            "$ref": "#/components/parameters/LimiteDelta"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
-                }
-              }
-            },
-            "description": "Página delta de registros."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Listar catalogo (paginação delta por cursor)",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:ler",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      },
-      "post": {
-        "description": "Criação unitária idempotente (Idempotency-Key obrigatória por 24 h, RN-INF-17). Exige escopo catalogo:escrever e licença do módulo cadastros.",
-        "operationId": "criar_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CatalogoNoHub"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogoNoHub"
-                }
-              }
-            },
-            "description": "Registro criado com cabeçalho Location.",
-            "headers": {
-              "Idempotency-Replayed": {
-                "$ref": "#/components/headers/IdempotencyReplayed"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Criar registro em catalogo",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      }
-    },
-    "/v1/catalogo/lotes": {
-      "post": {
-        "description": "Aceita até 5000 registros em modo delta ou completo (trava de 30%, RN-INF-22). Idempotency-Key obrigatória (RN-INF-17). Suporta Content-Encoding: gzip ou br (teto de 8 MiB pós-descompressão). Exige escopo catalogo:lote.",
-        "operationId": "enviar_lote_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RequisicaoLoteRest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoteAceitoRest"
-                }
-              }
-            },
-            "description": "Lote enfileirado para processamento assíncrono.",
-            "headers": {
-              "Idempotency-Replayed": {
-                "$ref": "#/components/headers/IdempotencyReplayed"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "413": {
-            "$ref": "#/components/responses/ErroPayloadGrande"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Enviar lote assíncrono de catalogo",
-        "tags": [
-          "catalogo",
-          "lotes"
-        ],
-        "x-macuxi-escopo": "catalogo:lote",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      }
-    },
-    "/v1/catalogo/{id}": {
-      "delete": {
-        "description": "Nunca remove fisicamente: grava deleted_at = now() (RN-INF-18). Retorna 204 quando Prefer: return=minimal. Exige escopo catalogo:escrever.",
-        "operationId": "inativar_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          },
-          {
-            "$ref": "#/components/parameters/PreferRetorno"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExclusaoLogicaResposta"
-                }
-              }
-            },
-            "description": "Registro inativado logicamente."
-          },
-          "204": {
-            "description": "Registro inativado logicamente (Prefer: return=minimal)."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Exclusão lógica (inativação) em catalogo",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      },
-      "get": {
-        "description": "Resolve :id deterministicamente (UUID -> id; ext:<external_id> -> external_id, RN-INF-24). Exige escopo catalogo:ler.",
-        "operationId": "obter_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogoNoHub"
-                }
-              }
-            },
-            "description": "Registro encontrado no tenant autenticado."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Consultar catalogo por UUID ou ext:<external_id>",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:ler",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      },
-      "patch": {
-        "description": "Atualiza apenas os campos informados no corpo. Exige escopo catalogo:escrever e licença do módulo cadastros.",
-        "operationId": "atualizar_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogoNoHub"
-                }
-              }
-            },
-            "description": "Registro atualizado."
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Atualização parcial em catalogo",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      },
-      "put": {
-        "description": "Com prefixo ext:<external_id>, cria (201) se ausente, atualiza (200) se ativo ou reativa (200) se inativo com ativo=true (RN-INF-18, RN-INF-24). Exige escopo catalogo:escrever.",
-        "operationId": "substituir_catalogo",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdRecurso"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CatalogoNoHub"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogoNoHub"
-                }
-              }
-            },
-            "description": "Registro atualizado ou reativado."
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogoNoHub"
-                }
-              }
-            },
-            "description": "Registro criado via upsert ext:<external_id>.",
-            "headers": {
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ErroValidacao"
-          },
-          "401": {
-            "$ref": "#/components/responses/ErroNaoAutenticado"
-          },
-          "403": {
-            "$ref": "#/components/responses/ErroAcessoNegado"
-          },
-          "404": {
-            "$ref": "#/components/responses/ErroNaoEncontrado"
-          },
-          "409": {
-            "$ref": "#/components/responses/ErroConflito"
-          },
-          "422": {
-            "$ref": "#/components/responses/ErroRegraNegocio"
-          },
-          "429": {
-            "$ref": "#/components/responses/ErroMuitasTentativas"
-          },
-          "500": {
-            "$ref": "#/components/responses/ErroInterno"
-          },
-          "503": {
-            "$ref": "#/components/responses/ErroIndisponivel"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": [],
-            "ConectorId": []
-          }
-        ],
-        "summary": "Substituir ou fazer upsert em catalogo",
-        "tags": [
-          "catalogo"
-        ],
-        "x-macuxi-escopo": "catalogo:escrever",
-        "x-macuxi-modulo": "cadastros",
-        "x-macuxi-obrigatorio-mvp": false,
-        "x-macuxi-recurso": "catalogo"
-      }
-    },
     "/v1/clientes": {
       "get": {
         "description": "Retorna página ordenada por (updated_at ASC, id ASC). Use incluir_inativos=true em ciclos delta (RN-INF-18). Exige escopo clientes:ler e licença do módulo cadastros.",
@@ -10722,10 +10149,6 @@
       "name": "vendedores"
     },
     {
-      "description": "Recurso catalogo (grupo cadastros, módulo cadastros).",
-      "name": "catalogo"
-    },
-    {
       "description": "Recurso formas-pagamento (grupo cadastros, módulo cadastros).",
       "name": "formas-pagamento"
     },
@@ -10783,54 +10206,6 @@
     }
   ],
   "webhooks": {
-    "cadastros.catalogo_no.alterado@v1": {
-      "post": {
-        "description": "Notificação assinada por HMAC-SHA256 sobre \"${timestamp}.${raw_body_utf8}\" com janela anti-replay de ±300s, rotação dupla de 24h e até 10 tentativas (backoff: 10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200s; RN-INF-23).",
-        "operationId": "webhook_cadastros_catalogo_no_alterado_v1",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WebhookId"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookEvent"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookTimestamp"
-          },
-          {
-            "$ref": "#/components/parameters/WebhookSignature"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnvelopeWebhookRest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Evento recebido e confirmado pelo receptor."
-          },
-          "202": {
-            "description": "Evento aceito para processamento assíncrono pelo receptor."
-          },
-          "204": {
-            "description": "Evento recebido sem corpo de resposta."
-          }
-        },
-        "summary": "Webhook cadastros.catalogo_no.alterado@v1",
-        "tags": [
-          "webhooks"
-        ],
-        "x-macuxi-escopos": [
-          "catalogo:webhook"
-        ]
-      }
-    },
     "cadastros.cliente.alterado@v1": {
       "post": {
         "description": "Notificação assinada por HMAC-SHA256 sobre \"${timestamp}.${raw_body_utf8}\" com janela anti-replay de ±300s, rotação dupla de 24h e até 10 tentativas (backoff: 10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200s; RN-INF-23). Padrão thin event (LGPD): apenas identificadores e metadados mínimos, sem dados pessoais.",
@@ -11706,10 +11081,6 @@
     "vendedores:escrever",
     "vendedores:lote",
     "vendedores:webhook",
-    "catalogo:ler",
-    "catalogo:escrever",
-    "catalogo:lote",
-    "catalogo:webhook",
     "formas-pagamento:ler",
     "formas-pagamento:escrever",
     "formas-pagamento:lote",
@@ -11747,18 +11118,6 @@
     "notas-fiscais:webhook"
   ],
   "x-macuxi-recursos": {
-    "catalogo": {
-      "acoes_permitidas": [
-        "ler",
-        "escrever",
-        "lote",
-        "webhook"
-      ],
-      "entidade_legada": "catalogo_no",
-      "grupo": "cadastros",
-      "modulo": "cadastros",
-      "x-macuxi-obrigatorio-mvp": false
-    },
     "clientes": {
       "acoes_permitidas": [
         "ler",
