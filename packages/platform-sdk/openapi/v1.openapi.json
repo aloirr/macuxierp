@@ -2609,6 +2609,19 @@
             ],
             "x-macuxi-obrigatorio-mvp": false
           },
+          "arvore_catalogo": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "ativo": {
             "type": "boolean",
             "x-macuxi-obrigatorio-mvp": true

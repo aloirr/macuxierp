@@ -207,6 +207,12 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc.components.schemas).toHaveProperty('GatilhoFreteCif');
     expect((doc.components.schemas.NotaFiscalRest?.properties as Record<string, unknown>)).toHaveProperty('itens');
     expect((doc.components.schemas.ProdutoEntrada?.properties as Record<string, unknown>)).toHaveProperty('similares');
+    expect(propsProduto.arvore_catalogo).toEqual({
+      type: ['array', 'null'],
+      maxItems: 8,
+      items: { type: 'string', minLength: 1, maxLength: 120 },
+      'x-macuxi-obrigatorio-mvp': false,
+    });
     expect((doc.components.schemas.EstoqueHub?.properties as Record<string, unknown>)).toHaveProperty('previsao_chegada_em');
     expect((doc.components.schemas.FilialEntrada?.properties as Record<string, unknown>)).toHaveProperty('minimo_cif_cents');
 

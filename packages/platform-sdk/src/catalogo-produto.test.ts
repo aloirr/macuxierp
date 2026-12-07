@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITES_CATALOGO_ERP, LIMITES_CATALOGO_HUB, LIMITES_REFERENCIA, limitarCatalogoDoProduto } from './catalogo-produto';
-import { CatalogoNoHub, PAYLOADS_HUB, PAYLOADS_HUB_CATALOGO, ProdutoHub } from './hub-v1';
-import { PAYLOADS_ENTRADA, PAYLOADS_ENTRADA_CATALOGO } from './entrada';
+import { CatalogoNoHub, NIVEL_MAXIMO_ARVORE_CATALOGO, PAYLOADS_HUB, PAYLOADS_HUB_CATALOGO, ProdutoHub } from './hub-v1';
+import { NIVEL_MAXIMO_ARVORE_CATALOGO as NIVEL_MAXIMO_ENTRADA, PAYLOADS_ENTRADA, PAYLOADS_ENTRADA_CATALOGO, ProdutoEntrada } from './entrada';
 import { ENTIDADES_ENVIO_FDV, ENTIDADES_ENVIO_FDV_CATALOGO } from './portal-integracao';
 
 const produto = { external_id: 'P1', ativo: true, sku: 'SKU1', nome: 'Produto 1', unidade: 'UN' };
@@ -68,6 +68,35 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
     const p = { ...produto, marca: 'Bosch', marca_codigo: 'BOS', categoria: 'Filtros', catalogo_no_external_id: 'N1', aplicacao: 'Gol 1.0', referencias: [ref('123')], oferece_junto: ['P2'] };
     expect(PAYLOADS_ENTRADA.produto.parse(p)).toEqual(p);
     expect(PAYLOADS_ENTRADA.produto.safeParse({ ...p, aplicacao: 'x'.repeat(20001) }).success).toBe(false);
+  });
+
+  it('ADR 0035: arvore_catalogo em ProdutoHub e ProdutoEntrada (1..8 níveis, [], null, undefined, trim e limites)', () => {
+    expect(NIVEL_MAXIMO_ARVORE_CATALOGO).toBe(8);
+    expect(NIVEL_MAXIMO_ENTRADA).toBe(8);
+
+    const niveis8 = Array.from({ length: 8 }, (_, i) => `Nivel ${i + 1}`);
+    const niveis9 = Array.from({ length: 9 }, (_, i) => `Nivel ${i + 1}`);
+
+    for (const schema of [ProdutoHub, ProdutoEntrada]) {
+      // undefined (ausente) = não altera
+      expect(schema.parse(produto)).not.toHaveProperty('arvore_catalogo');
+      // null e [] = desvincula
+      expect(schema.parse({ ...produto, arvore_catalogo: null }).arvore_catalogo).toBeNull();
+      expect(schema.parse({ ...produto, arvore_catalogo: [] }).arvore_catalogo).toEqual([]);
+      // 1 nível com espaços nas pontas (aplica trim)
+      expect(schema.parse({ ...produto, arvore_catalogo: ['  Freios  '] }).arvore_catalogo).toEqual(['Freios']);
+      // 8 níveis válidos e segmento no limite exato de 120 caracteres
+      expect(schema.parse({ ...produto, arvore_catalogo: niveis8 }).arvore_catalogo).toEqual(niveis8);
+      expect(schema.safeParse({ ...produto, arvore_catalogo: ['x'.repeat(120)] }).success).toBe(true);
+      // rejeita > 8 níveis
+      expect(schema.safeParse({ ...produto, arvore_catalogo: niveis9 }).success).toBe(false);
+      // rejeita segmento vazio ou apenas espaços
+      expect(schema.safeParse({ ...produto, arvore_catalogo: [''] }).success).toBe(false);
+      expect(schema.safeParse({ ...produto, arvore_catalogo: ['   '] }).success).toBe(false);
+      expect(schema.safeParse({ ...produto, arvore_catalogo: ['Freios', '   '] }).success).toBe(false);
+      // rejeita segmento > 120 caracteres
+      expect(schema.safeParse({ ...produto, arvore_catalogo: ['x'.repeat(121)] }).success).toBe(false);
+    }
   });
 });
 

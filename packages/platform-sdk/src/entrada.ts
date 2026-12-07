@@ -9,7 +9,20 @@
  * - O banco guarda só o HMAC da chave com o pepper; log e auditoria levam só o prefixo.
  */
 import { z } from 'zod';
-import { ConectorIdHub, ENTIDADES_HUB_F2, EstadoLoteHub, FilialHub, Instante, ModoLote, PAYLOADS_HUB, ProdutoHub, VersaoSemver, type EntidadeHub } from './hub-v1';
+import {
+  ConectorIdHub,
+  ENTIDADES_HUB_F2,
+  EstadoLoteHub,
+  FilialHub,
+  Instante,
+  ModoLote,
+  NIVEL_MAXIMO_ARVORE_CATALOGO,
+  PAYLOADS_HUB,
+  ProdutoHub,
+  VersaoSemver,
+  type EntidadeHub,
+} from './hub-v1';
+export { NIVEL_MAXIMO_ARVORE_CATALOGO };
 import type { Transacao } from './banco';
 import { CABECALHO_IDEMPOTENCIA, PADRAO_CHAVE_IDEMPOTENCIA } from './idempotencia-constantes';
 import { NomeIntegracao } from './portal-integracao';
