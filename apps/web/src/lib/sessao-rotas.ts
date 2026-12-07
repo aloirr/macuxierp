@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { AppSessao } from '@macuxierp/platform-sdk';
 import { ApiIndisponivel } from './api';
-import { COOKIE_CONFIG_WEB, PATH_CONFIG } from './config/constantes';
+import { COOKIE_CONFIG_WEB, PATH_CONFIG, PATH_CONFIG_LEGADO } from './config/constantes';
 import { redirecionar } from './redirecionar';
 import { ROTA_LOGIN } from './rota-login';
 import { COOKIE_ACESSO, COOKIE_FILIAL, COOKIE_REFRESH } from './sessao';
@@ -23,9 +23,17 @@ export async function responderSituacao(app: AppSessao): Promise<NextResponse> {
 }
 
 /** Sessão expirada: apaga os cookies do app e vai ao login com a mensagem do motivo (Location relativo, T-0021). */
-export function encerrarPorExpiracao(app: AppSessao, motivo: string | null): NextResponse {
+export function encerrarPorExpiracao(app: AppSessao, motivo: string | null, opcoes: { manterBko?: boolean } = {}): NextResponse {
   const r = redirecionar(`${ROTA_LOGIN}?aviso=${avisoDoMotivo(motivoDeParametro(motivo))}`);
-  if (app === 'bko') for (const n of [COOKIE_ACESSO, COOKIE_REFRESH, COOKIE_FILIAL]) r.cookies.delete(n);
-  else r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
+  if (app === 'bko') {
+    for (const n of [COOKIE_ACESSO, COOKIE_REFRESH, COOKIE_FILIAL]) r.cookies.delete(n);
+  } else {
+    r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG });
+    r.cookies.delete({ name: COOKIE_CONFIG_WEB, path: PATH_CONFIG_LEGADO });
+    if (!opcoes.manterBko) {
+      r.cookies.delete(COOKIE_ACESSO);
+      r.cookies.delete(COOKIE_FILIAL);
+    }
+  }
   return r;
 }

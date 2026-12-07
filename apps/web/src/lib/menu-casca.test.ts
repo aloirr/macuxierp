@@ -9,23 +9,67 @@ const monta = (slug: string, acessoConfig: boolean, perfil: Perfil = 'administra
   montarMenuCasca({ perfil, empresa: { slug }, modulos: EU_FALSO_TODOS.modulos, acessoConfig, filtroPlataforma });
 const ids = (slug: string, acessoConfig: boolean, perfil?: Perfil, filtro?: Parameters<typeof monta>[3]) => monta(slug, acessoConfig, perfil, filtro).grupos.map((g) => g.id);
 
-describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () => {
+describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ERP-1C)', () => {
   it('a constante da empresa da equipe é macuxifdv', () => expect(SLUG_EMPRESA_EQUIPE).toBe('macuxifdv'));
 
-  it('equipe com acesso_config: SÓ o grupo Plataforma, em todo perfil do BKO', () => {
-    for (const perfil of PERFIS) expect(ids('macuxifdv', true, perfil), perfil).toEqual(['plataforma']);
+  it('equipe com acesso_config no BKO mantém os módulos licenciados do perfil + grupo Plataforma (sem suprimir módulos)', () => {
+    for (const perfil of PERFIS) {
+      const g = ids('macuxifdv', true, perfil);
+      expect(g, perfil).toContain('plataforma');
+      expect(g, perfil).toContain('cadastros');
+    }
+    expect(ids('macuxifdv', true, 'administrador')).toEqual(['acesso', 'cadastros', 'empresa', 'faturamento', 'parametros', 'plataforma', 'vendas']);
   });
-  it('equipe no portal: só Plataforma, filtrada pelo EuPlataforma (consulta_equipe vê Usuários e Repositórios de programas)', () => {
-    const { grupos } = monta('macuxifdv', true, 'administrador', { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
+  it('Superadmin com empresa cliente ativa (filtroPlataforma): mostra TODOS os módulos licenciados da empresa ativa + grupo Plataforma filtrado', () => {
+    const { grupos } = montarMenuCasca({
+      perfil: 'administrador',
+      empresa: { slug: 'acme-cliente' },
+      modulos: EU_FALSO_TODOS.modulos,
+      acessoConfig: true,
+      filtroPlataforma: { permissoes: undefined, perfil: 'superadmin' },
+      empresaAtivaPlataforma: { id: '11111111-1111-4111-8111-111111111111' },
+    });
+    expect(grupos.map((g) => g.id)).toEqual(['acesso', 'cadastros', 'empresa', 'faturamento', 'parametros', 'plataforma', 'vendas']);
+    const plat = grupos.find((g) => g.id === 'plataforma')!;
+    expect((plat.entradas ?? []).map((f) => f.rotulo)).toEqual([
+      'Assistente IA',
+      'Auditoria',
+      'Banco de Dados',
+      'E-mail',
+      'Empresas',
+      'Integração',
+      'Notificações',
+      'Perfis',
+      'Repositórios de programas',
+      'Usuários',
+    ]);
+  });
+  it('Superadmin com consulta_equipe (perfil leitura + permissão plataforma.acesso): vê módulos de leitura da empresa ativa + Plataforma filtrada', () => {
+    const { grupos } = monta('acme-cliente', true, 'leitura', { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
+    expect(grupos.map((g) => g.id)).toContain('plataforma');
+    expect(grupos.map((g) => g.id)).toContain('cadastros');
+    expect(grupos.map((g) => g.id)).not.toContain('acesso');
+    const plat = grupos.find((g) => g.id === 'plataforma')!;
+    expect((plat.entradas ?? []).map((f) => f.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
+  });
+  it('Superadmin sem nenhuma empresa cadastrada (semEmpresaAtiva: true): exibe apenas o grupo Plataforma', () => {
+    const { grupos } = montarMenuCasca({
+      perfil: 'leitura',
+      empresa: { slug: SLUG_EMPRESA_EQUIPE },
+      modulos: [],
+      acessoConfig: true,
+      filtroPlataforma: { permissoes: ['plataforma.empresas', 'plataforma.acesso'], perfil: 'administrador' },
+      empresaAtivaPlataforma: null,
+      semEmpresaAtiva: true,
+    });
     expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
-    expect((grupos[0]!.entradas ?? []).map((f) => f.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
   });
   it('equipe sem acesso_config: menu do perfil, sem Plataforma', () => {
     const g = ids('macuxifdv', false);
     expect(g).not.toContain('plataforma');
     expect(g).toContain('cadastros');
   });
-  it('cliente, com e sem acesso_config: nunca o grupo Plataforma (e o menu do perfil segue inteiro)', () => {
+  it('usuário comum de cliente (sem mx_config / filtroPlataforma): nunca vê o grupo Plataforma (e o menu do perfil segue inteiro)', () => {
     for (const acesso of [false, true]) for (const perfil of PERFIS) {
       const g = ids('demo', acesso, perfil);
       expect(g, `${perfil}/${acesso}`).not.toContain('plataforma');
@@ -33,12 +77,12 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
     expect(ids('demo', true)).toEqual(ids('demo', false));
     expect(ids('demo', true)).toContain('cadastros');
   });
-  it('cliente com filtro de plataforma também não vê Plataforma', () => {
-    expect(ids('demo', true, 'administrador', { permissoes: [], perfil: 'superadmin' })).not.toContain('plataforma');
+  it('sem acesso_config, mesmo com filtroPlataforma presente, nunca exibe Plataforma', () => {
+    expect(ids('demo', false, 'administrador', { permissoes: ['plataforma.empresas'], perfil: 'superadmin' })).not.toContain('plataforma');
   });
   it('slug com espaços e maiúsculas conta como equipe', () => {
     expect(ehEmpresaEquipe({ slug: ' MacuxiFDV ' })).toBe(true);
-    expect(ids(' MacuxiFDV ', true)).toEqual(['plataforma']);
+    expect(ids(' MacuxiFDV ', true)).toContain('plataforma');
     expect(ehEmpresaEquipe({ slug: 'macuxifdv2' })).toBe(false);
   });
   it('as telas fora do menu seguem as do perfil no BKO e incluem o detalhe de Empresas na Plataforma', () => {
@@ -55,66 +99,5 @@ describe('montarMenuCasca: perfil × empresa (ADR 0012 §2-B.2, TST-0016)', () =
       { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Criar empresa' },
     ]);
-  });
-
-  it('portal com empresa ativa: exibe grupo Empresa (Dados cadastrais, Integração, Licenças) acima de Plataforma, sem duplicar Integração', async () => {
-    const { ativoDoMenu } = await import('./menu');
-    const empId = '11111111-1111-4111-8111-111111111111';
-    const { grupos, fora } = montarMenuCasca({
-      perfil: 'administrador',
-      empresa: { slug: 'macuxifdv' },
-      modulos: EU_FALSO_TODOS.modulos,
-      acessoConfig: true,
-      filtroPlataforma: { permissoes: undefined, perfil: 'superadmin' },
-      empresaAtivaPlataforma: { id: empId },
-    });
-    expect(grupos.map((g) => g.id)).toEqual(['empresa', 'plataforma']);
-    expect(grupos[0]!.nome).toBe('Empresa');
-    expect(grupos[0]!.itens).toEqual([
-      { rotulo: 'Dados cadastrais', href: `/plataforma/empresas/${empId}` },
-      { rotulo: 'Integração', href: '/plataforma/integracoes' },
-      { rotulo: 'Licenças', href: '/plataforma/licencas' },
-    ]);
-    const rotulosPlataforma = (grupos[1]!.entradas ?? []).map((f) => f.rotulo);
-    expect(rotulosPlataforma).toEqual([
-      'Assistente IA',
-      'Auditoria',
-      'Banco de Dados',
-      'E-mail',
-      'Empresas',
-      'Notificações',
-      'Perfis',
-      'Repositórios de programas',
-      'Usuários',
-    ]);
-    expect(rotulosPlataforma).not.toContain('Integração');
-
-    const hrefs = ['/', ...grupos.flatMap((g) => g.itens.map((i) => i.href))];
-    expect(ativoDoMenu(`/plataforma/empresas/${empId}`, hrefs)).toBe(`/plataforma/empresas/${empId}`);
-    expect(ativoDoMenu('/plataforma/licencas', hrefs)).toBe('/plataforma/licencas');
-    expect(ativoDoMenu('/plataforma/integracoes', hrefs)).toBe('/plataforma/integracoes');
-    expect(ativoDoMenu('/plataforma', hrefs)).toBe('/plataforma');
-    expect(ativoDoMenu('/plataforma/empresas/22222222-2222-4222-8222-222222222222', hrefs)).toBe('/plataforma');
-
-    expect(montarTrilha('/plataforma/licencas', grupos, fora)).toEqual([
-      { rotulo: 'Empresa', href: `/plataforma/empresas/${empId}` },
-      { rotulo: 'Licenças' },
-    ]);
-    expect(montarTrilha(`/plataforma/empresas/${empId}`, grupos, fora)).toEqual([
-      { rotulo: 'Empresa' },
-      { rotulo: 'Dados cadastrais' },
-    ]);
-  });
-
-  it('portal com consulta_equipe (sem permissão de empresas/integrações) não exibe grupo Empresa mesmo com empresa ativa', () => {
-    const { grupos } = montarMenuCasca({
-      perfil: 'administrador',
-      empresa: { slug: 'macuxifdv' },
-      modulos: EU_FALSO_TODOS.modulos,
-      acessoConfig: true,
-      filtroPlataforma: { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' },
-      empresaAtivaPlataforma: { id: '11111111-1111-4111-8111-111111111111' },
-    });
-    expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
   });
 });

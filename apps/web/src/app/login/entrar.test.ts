@@ -2,13 +2,15 @@ import { MENSAGEM_EMPRESA_SUSPENSA, MENSAGEM_LOGIN_INVALIDO } from '@macuxierp/p
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const set = vi.hoisted(() => vi.fn());
+const del = vi.hoisted(() => vi.fn());
 const loginUnico = vi.hoisted(() => vi.fn());
-vi.mock('next/headers', () => ({ cookies: async () => ({ set }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ set, delete: del }) }));
 const buscarEu = vi.hoisted(() => vi.fn());
 const euPlataforma = vi.hoisted(() => vi.fn());
+const emitirTokenEmpresaPlataforma = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/login-unico', () => ({ loginUnico }));
 vi.mock('@/lib/api', () => ({ buscarEu }));
-vi.mock('@/lib/config/api', () => ({ euPlataforma }));
+vi.mock('@/lib/config/api', () => ({ euPlataforma, emitirTokenEmpresaPlataforma }));
 
 import { entrarAction } from './entrar';
 
@@ -16,9 +18,19 @@ const form = (v: Record<string, string>) => { const f = new FormData(); for (con
 const ok = { email: 'A@B.co', senha: 'Segredo#1' };
 const bko = { destino: 'bko' as const, acesso: 'a', refresh: 'macuxierp_refresh=r' };
 const config = { destino: 'config' as const, token: 'tok', expira_em: '2026-11-23T20:00:00.000Z' };
+const EMP_ID = '11111111-1111-4111-8111-111111111111';
 
 describe('login único: navegação pelo destino que a API devolve', () => {
-  beforeEach(() => { set.mockClear(); loginUnico.mockReset(); buscarEu.mockReset(); euPlataforma.mockReset(); buscarEu.mockResolvedValue({ usuario: {} }); euPlataforma.mockResolvedValue({ deve_trocar_senha: false }); });
+  beforeEach(() => {
+    set.mockClear();
+    del.mockClear();
+    loginUnico.mockReset();
+    buscarEu.mockReset();
+    euPlataforma.mockReset();
+    emitirTokenEmpresaPlataforma.mockReset();
+    buscarEu.mockResolvedValue({ usuario: {} });
+    euPlataforma.mockResolvedValue({ deve_trocar_senha: false, empresa_ativa: null });
+  });
 
   it('manda só e-mail em minúsculas e senha (sem empresa); destino bko vai à raiz e grava os cookies do BKO', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: bko });
@@ -26,10 +38,29 @@ describe('login único: navegação pelo destino que a API devolve', () => {
     expect(loginUnico).toHaveBeenCalledWith({ email: 'a@b.co', senha: 'Segredo#1' });
     expect(set.mock.calls.map((c) => c[0])).toEqual(['mx_acesso', 'mx_refresh']);
   });
-  it('destino config vai a /config e grava só o cookie do superadmin', async () => {
+  it('destino config sem empresa ativa vai à raiz "/" e grava mx_config (path "/") sem mx_refresh', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
-    await expect(entrarAction(form({ ...ok, destino: '/pedido' }))).resolves.toEqual({ entrou: { destino: 'config', para: '/plataforma' } });
+    await expect(entrarAction(form({ ...ok, destino: '/pedido' }))).resolves.toEqual({ entrou: { destino: 'config', para: '/' } });
     expect(set.mock.calls.map((c) => c[0])).toEqual(['mx_config']);
+    expect(set.mock.calls[0]?.[2]).toMatchObject({ path: '/', httpOnly: true, sameSite: 'strict' });
+  });
+  it('destino config com empresa ativa já emite e grava mx_acesso efêmero (sem mx_refresh) e navega para "/"', async () => {
+    loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
+    euPlataforma.mockResolvedValue({
+      deve_trocar_senha: false,
+      empresa_ativa: { id: EMP_ID, slug: 'acme', nome: 'Acme', situacao: 'ativo' },
+    });
+    emitirTokenEmpresaPlataforma.mockResolvedValue({
+      token_acesso: 'jwt-efemero',
+      expira_em_segundos: 900,
+      empresa_id: EMP_ID,
+      perfil: 'administrador',
+    });
+    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/' } });
+    expect(emitirTokenEmpresaPlataforma).toHaveBeenCalledWith('tok', EMP_ID);
+    expect(set.mock.calls.map((c) => c[0])).toEqual(['mx_config', 'mx_acesso']);
+    expect(set.mock.calls[1]).toEqual(['mx_acesso', 'jwt-efemero', expect.objectContaining({ path: '/', maxAge: 900 })]);
+    expect(del).toHaveBeenCalledWith('mx_filial');
   });
   it('troca pendente no eu do BKO (provisória ou temporária): vai a /senha, sem ?motivo na URL', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: bko });
@@ -47,12 +78,13 @@ describe('login único: navegação pelo destino que a API devolve', () => {
     expect(euPlataforma).toHaveBeenCalledWith('tok');
     expect(buscarEu).not.toHaveBeenCalled();
   });
-  it('eu sem troca pendente ou fora do ar: segue ao destino normal', async () => {
+  it('eu sem troca pendente ou fora do ar: segue à raiz "/" nos dois destinos', async () => {
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: bko });
     buscarEu.mockRejectedValue(new Error('fora'));
     await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'bko', para: '/' } });
     loginUnico.mockResolvedValue({ tipo: 'ok', sessao: config });
-    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/plataforma' } });
+    euPlataforma.mockRejectedValue(new Error('fora'));
+    await expect(entrarAction(form(ok))).resolves.toEqual({ entrou: { destino: 'config', para: '/' } });
   });
   it('401 neutro, sem dizer qual campo', async () => {
     loginUnico.mockResolvedValue({ tipo: 'credencial' });

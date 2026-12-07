@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import config from '../../next.config';
 import { BASE_PLATAFORMA, CHAVES_DESTINO_PLATAFORMA, DESTINOS_PLATAFORMA, redirecionamentoPlataforma, rotaDoDestinoPlataforma } from './plataforma-menu';
-import { PATH_CONFIG, ROTA_ACESSO_INDISPONIVEL, ROTA_ENCERRAR, ROTA_SENHA } from './config/constantes';
+import { PATH_CONFIG, PATH_CONFIG_LEGADO, ROTA_ACESSO_INDISPONIVEL, ROTA_ENCERRAR, ROTA_SENHA } from './config/constantes';
 
-describe('T-0152: Plataforma em /plataforma (desenho 1.2)', () => {
-  it('o portal mora em /plataforma: o path do cookie da sessão e as rotas fixas seguem a base', () => {
+describe('T-0152 + Fase ERP-1C: Plataforma em /plataforma e cookie na raiz /', () => {
+  it('o portal mora em /plataforma; PATH_CONFIG fica em "/" (com legado "/plataforma") e as rotas fixas seguem a base', () => {
     expect(BASE_PLATAFORMA).toBe('/plataforma');
-    expect(PATH_CONFIG).toBe(BASE_PLATAFORMA);
+    expect(PATH_CONFIG).toBe('/');
+    expect(PATH_CONFIG_LEGADO).toBe(BASE_PLATAFORMA);
     for (const r of [ROTA_ENCERRAR, ROTA_SENHA, ROTA_ACESSO_INDISPONIVEL]) expect(r.startsWith(`${BASE_PLATAFORMA}/`), r).toBe(true);
   });
 

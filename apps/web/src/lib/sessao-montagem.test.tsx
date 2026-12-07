@@ -18,9 +18,9 @@ describe('T-0141: onde o aviso e a mensagem entram', () => {
     expect(renderToStaticMarkup(<VisaoLogin valores={v} aviso={MENSAGEM_SESSAO_LIMITE} />)).toContain(MENSAGEM_SESSAO_LIMITE);
     expect(renderToStaticMarkup(<VisaoLogin valores={v} />)).not.toContain('faixa-aviso');
   });
-  it('AvisoSessao montado no shell do BKO e no layout do /config', () => {
-    expect(fonte('../app/(shell)/casca.tsx')).toContain('<AvisoSessao app="bko" />');
-    expect(fonte('../app/plataforma/(portal)/layout.tsx')).toContain('<AvisoSessao app="config" />'); // T-0159: dentro da casca única
+  it('AvisoSessao montado uma única vez na Casca unificada (config para plataforma, bko para tenant)', () => {
+    expect(fonte('../app/(shell)/casca.tsx')).toContain("<AvisoSessao app={dadosPlataforma ? 'config' : 'bko'} />");
+    expect(fonte('../app/plataforma/(portal)/layout.tsx')).not.toContain('<AvisoSessao');
   });
   it('a página "/" lê ?aviso= (e a tela de login não lê searchParams)', () => {
     expect(fonte('../app/page.tsx')).toContain('mensagemDoAvisoSessao((await searchParams)?.aviso)');

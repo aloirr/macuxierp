@@ -1,20 +1,38 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EU_FALSO_TODOS } from '@/lib/falso';
 
-// T-0159, ADR 0012 §2-B.4 (TST-0016): falha se a Plataforma montar casca, avatar ou perfil diferentes do BKO.
-const ctx = vi.hoisted(() => ({ valor: null as unknown }));
-vi.mock('@/lib/sessao', () => ({ contexto: async () => ctx.valor }));
+// T-0159 + Fase ERP-1C: Casca única para Superadmin e BKO, sem CascaSoPlataforma.
+const ctx = vi.hoisted(() => ({ valor: null as unknown, refresh: true, tokenConfig: null as string | null, euPlat: null as unknown }));
+vi.mock('@/lib/sessao', () => ({
+  contexto: async () => ctx.valor,
+  temRefreshBko: async () => ctx.refresh,
+}));
+vi.mock('@/lib/config/sessao', () => ({
+  tokenConfig: async () => ctx.tokenConfig,
+  ROTA_ENCERRAR: '/plataforma/sessao/encerrar',
+  ROTA_SEGUNDO_FATOR: '/plataforma/segundo-fator',
+  ROTA_SENHA: '/plataforma/senha',
+}));
+vi.mock('@/lib/config/api', () => ({
+  euPlataforma: async () => ctx.euPlat,
+}));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('./nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./aviso-senha-trocada', () => ({ AvisoSenhaTrocada: () => null }));
 
 type No = { type: unknown; props: Record<string, unknown> };
-let Casca: (p: { children: null; plataforma?: { filtro: object } }) => Promise<unknown>;
+let Casca: (p: { children: null; plataforma?: Record<string, unknown> }) => Promise<unknown>;
 beforeAll(async () => { Casca = (await import('./casca')).Casca as unknown as typeof Casca; }, 30_000);
+beforeEach(() => {
+  ctx.valor = null;
+  ctx.refresh = true;
+  ctx.tokenConfig = null;
+  ctx.euPlat = null;
+});
 
 const eu = { ...EU_FALSO_TODOS, empresa: { ...EU_FALSO_TODOS.empresa, slug: 'macuxifdv' }, acesso_config: true };
 const filial = eu.filiais[0];
@@ -27,14 +45,14 @@ function achar(no: unknown, nome: string, achados: No[] = []): No[] {
   achar(n.props?.children, nome, achados);
   return achados;
 }
-async function monta(plataforma?: { filtro: object }) {
+async function monta(plataforma?: Record<string, unknown>) {
   ctx.valor = { eu, filial };
   const raiz = await Casca({ children: null, ...(plataforma ? { plataforma } : {}) });
   return { raiz, html: renderToStaticMarkup(raiz as never) };
 }
 
-describe('a Plataforma usa a casca e o avatar do BKO', () => {
-  it('o MenuUsuario recebe as MESMAS props nas duas áreas: nome e perfil do BKO, /perfil, /senha e o mesmo Sair', async () => {
+describe('Casca única unificada (BKO e Superadmin na mesma raiz /)', () => {
+  it('com sessão BKO própria (mx_refresh): MenuUsuario recebe as MESMAS props nas duas áreas (/perfil, /senha e sairAction)', async () => {
     const bko = achar((await monta()).raiz, 'MenuUsuario');
     const plat = achar((await monta({ filtro: { permissoes: ['plataforma.acesso'], perfil: 'administrador' } })).raiz, 'MenuUsuario');
     expect(bko).toHaveLength(1);
@@ -43,32 +61,67 @@ describe('a Plataforma usa a casca e o avatar do BKO', () => {
     expect(bko[0]!.props).toMatchObject({ nome: eu.usuario.nome, detalhe: 'Administrador', hrefPerfil: '/perfil', hrefSenha: '/senha', comDestino: true });
     expect(typeof bko[0]!.props.sair).toBe('function');
   });
-  it('o cabeçalho só difere pelo selo "Plataforma"; não há "Sair da Plataforma" nem perfil próprio', async () => {
-    const bko = (await monta()).html;
-    const plat = (await monta({ filtro: {} })).html;
-    expect(bko).not.toContain('Plataforma');
-    expect(plat).toContain('Plataforma');
-    const semSelo = (h: string) => h.replace(/<span[^>]*selo[^>]*>.*?<\/span>/, '');
-    expect(semSelo(plat).replace(/ casca-plataforma/, '')).toContain(eu.usuario.nome);
-    expect(plat).not.toContain('Sair da Plataforma');
-    expect(plat).not.toContain('/plataforma/perfil');
+  it('usuário comum (sem mx_config) na raiz "/": NÃO vê grupo Plataforma, vê SinoTopo e não há selo Plataforma', async () => {
+    ctx.valor = { eu: { ...EU_FALSO_TODOS, empresa: { ...EU_FALSO_TODOS.empresa, slug: 'cliente-demo' }, acesso_config: false }, filial };
+    const raiz = await Casca({ children: null });
+    const nav = achar(raiz, 'NavLateral')[0]!;
+    const grupos = nav.props.grupos as { id: string }[];
+    expect(grupos.map((g) => g.id)).not.toContain('plataforma');
+    expect(grupos.map((g) => g.id)).toContain('cadastros');
+    expect(nav.props.modo).toBe('bko');
+    expect(achar(raiz, 'SinoTopo')).toHaveLength(1);
+    expect(renderToStaticMarkup(raiz as never)).not.toContain('Plataforma');
   });
-  it('com sessão do BKO a prop plataforma não tem nome (avatar do BKO); só o modo só-Plataforma leva o nome do portal', () => {
-    const casca = readFileSync(join(__dirname, 'casca.tsx'), 'utf8');
-    expect(casca).toMatch(/filtro: FiltroPlataforma;[^}]*soPlataforma\?: \{ nome: string; fotoDataUrl\?: string \| null \};/);
-    expect(casca).not.toMatch(/portal\.nome/);
+  it('Superadmin na raiz "/" com empresa ativa: Casca única mostra módulos da empresa ativa + Plataforma (links diretos) e oculta SinoTopo', async () => {
+    ctx.refresh = false;
+    ctx.tokenConfig = 'tok-sa';
+    const empCliente = { ...EU_FALSO_TODOS.empresa, id: '11111111-1111-4111-8111-111111111111', slug: 'acme', razao_social: 'Acme Ltda' };
+    ctx.euPlat = {
+      superadmin: { id: 'sa-1', nome: 'Operação', perfil: 'superadmin', foto_data_url: null },
+      deve_trocar_senha: false,
+      permissoes: ['plataforma.empresas', 'plataforma.acesso', 'plataforma.perfis'],
+      empresa_ativa: { id: empCliente.id, slug: 'acme', nome: 'Acme Ltda', codigo: 'AM0001', situacao: 'ativo' },
+      empresas: [{ id: empCliente.id, slug: 'acme', nome: 'Acme Ltda', codigo: 'AM0001', situacao: 'ativo' }],
+    };
+    ctx.valor = { eu: { ...EU_FALSO_TODOS, empresa: empCliente, acesso_config: true }, filial };
+    const raiz = await Casca({ children: null });
+    const nav = achar(raiz, 'NavLateral')[0]!;
+    const grupos = nav.props.grupos as { id: string }[];
+    expect(grupos.map((g) => g.id)).toEqual(['acesso', 'cadastros', 'empresa', 'faturamento', 'parametros', 'plataforma', 'vendas']);
+    expect(nav.props.modo).toBe('portal');
+    expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
+    const mu = achar(raiz, 'MenuUsuario')[0]!;
+    expect(mu.props).toMatchObject({ nome: 'Operação', detalhe: 'Plataforma', hrefPerfil: '/plataforma/perfil', hrefSenha: '/plataforma/senha', comDestino: false });
   });
-  it('modo só-Plataforma (sem sessão do BKO): não chama contexto(), só o grupo Plataforma e o avatar do portal', async () => {
-    ctx.valor = null; // contexto() quebraria
-    const el = (await Casca({ children: null, plataforma: { filtro: { permissoes: ['plataforma.acesso'], perfil: 'administrador' }, soPlataforma: { nome: 'Operação' } } } as never)) as No;
-    const raiz = (el.type as (p: unknown) => unknown)(el.props); // CascaSoPlataforma é síncrona
+  it('Superadmin sem nenhuma empresa cadastrada: Casca única não chama contexto(), exibe apenas Plataforma e oculta SinoTopo', async () => {
+    ctx.refresh = false;
+    ctx.valor = null; // contexto() quebraria se fosse chamado
+    const raiz = await Casca({
+      children: null,
+      plataforma: {
+        filtro: { permissoes: ['plataforma.acesso'], perfil: 'administrador' },
+        operador: { nome: 'Operação' },
+        empresaAtiva: null,
+        empresas: [],
+      },
+    });
+    const nav = achar(raiz, 'NavLateral')[0]!;
+    const grupos = nav.props.grupos as { id: string }[];
+    expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
+    expect(nav.props.modo).toBe('portal');
+    expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
     const mu = achar(raiz, 'MenuUsuario');
     expect(mu).toHaveLength(1);
     expect(mu[0]!.props).toMatchObject({ nome: 'Operação', hrefPerfil: '/plataforma/perfil', hrefSenha: '/plataforma/senha' });
-    expect(typeof mu[0]!.props.sair).toBe('function');
     const html = renderToStaticMarkup(raiz as never);
     expect(html).toContain('Plataforma');
     expect(html).toContain('casca-plataforma');
+  });
+  it('não existe mais CascaSoPlataforma em casca.tsx', () => {
+    const casca = readFileSync(join(__dirname, 'casca.tsx'), 'utf8');
+    expect(casca).not.toContain('CascaSoPlataforma');
+    expect(casca).not.toMatch(/soPlataforma/);
+    expect(casca).not.toMatch(/portal\.nome/);
   });
 });
 
@@ -93,8 +146,8 @@ describe('guarda estática: uma casca, um avatar, uma função de menu', () => {
     const chamadores = arquivos(lib).filter((f) => /\b(agruparMenu|telasForaDoMenu)\(/.test(readFileSync(f, 'utf8')) && !/(grupos-menu|trilha-dados)\.ts$/.test(f));
     expect(chamadores.map((f) => f.slice(lib.length + 1))).toEqual(['menu-casca.ts']);
   });
-  it('/plataforma/perfil só mostra dados próprios sem sessão do BKO; com ela redireciona ao /perfil', () => {
+  it('/plataforma/perfil só mostra dados próprios sem sessão própria do BKO (mx_refresh); com ela redireciona ao /perfil', () => {
     const page = readFileSync(join(APP, 'plataforma', '(portal)', 'perfil', 'page.tsx'), 'utf8');
-    expect(page).toMatch(/temSessaoBko\(\)\) redirect\('\/perfil'\)/);
+    expect(page).toMatch(/temRefreshBko\(\)\) redirect\('\/perfil'\)/);
   });
 });

@@ -1,11 +1,6 @@
-import type { Metadata } from 'next';
-import { TelaBoasVindasInicio } from '@/components/tela-boas-vindas-inicio';
-import { exigirTokenConfig } from '@/lib/config/sessao';
+import { permanentRedirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'Início' };
-
-/** Tela de Início do Portal Plataforma (Superadmin): renderizada dentro da casca `/plataforma`. */
-export default async function InicioPlataforma() {
-  await exigirTokenConfig();
-  return <TelaBoasVindasInicio />;
+/** Fase ERP-1C: a Tela de Início do Superadmin e do BKO foi unificada na raiz `/`. */
+export default function InicioPlataforma() {
+  permanentRedirect('/');
 }

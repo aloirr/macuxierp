@@ -1,11 +1,13 @@
 'use server';
 import { AlterarModulosEntrada, CriarEmpresaEntrada, SituacaoEmpresaEntrada } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { alterarModulos, alterarSituacao, criarEmpresa, definirEmpresaAtivaPlataforma, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
 import { EMPRESA_NAO_ENCONTRADA } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 import { MOTIVO_INVALIDO, traduzirCriarEmpresa } from '@/lib/config/formularios';
+import { COOKIE_ACESSO, COOKIE_FILIAL, emitirEGravarTokenEmpresa, temRefreshBko } from '@/lib/sessao';
 
 /**
  * Ações do portal. Cada uma refaz a validação do contrato (a API revalida de novo, regra 2) e manda a Idempotency-Key.
@@ -59,10 +61,25 @@ export async function maisEmpresasAcao(busca: string, cursor: string) {
   return executarConfig('carregar', (t) => listarEmpresas(t, { busca: b || undefined, cursor }));
 }
 
-/** Troca a empresa ativa da caixinha lateral do superadmin (`ultima_empresa_id`). */
+/**
+ * Troca a empresa ativa da caixinha lateral do superadmin (`ultima_empresa_id`).
+ * Fase ERP-1C: após `PUT /v1/plataforma/auth/empresa-ativa`, emite e grava novo `mx_acesso` efêmero
+ * (`POST /v1/plataforma/auth/token-empresa`), limpa `mx_filial` anterior e revalida o layout raiz `/`.
+ */
 export async function definirEmpresaAtivaAcao(empresaId: string) {
   if (!UUID.test(empresaId)) return falha(EMPRESA_NAO_ENCONTRADA);
-  const r = await executarConfig('carregar', (t) => definirEmpresaAtivaPlataforma(t, empresaId));
-  if (r.ok) revalidatePath('/plataforma', 'layout');
+  const r = await executarConfig('carregar', async (t) => {
+    const contexto = await definirEmpresaAtivaPlataforma(t, empresaId);
+    if (!(await temRefreshBko())) {
+      const emitido = await emitirEGravarTokenEmpresa(t, { empresaId, limparFilial: true });
+      if (!emitido) {
+        const jar = await cookies();
+        jar.delete(COOKIE_ACESSO);
+        jar.delete(COOKIE_FILIAL);
+      }
+    }
+    return contexto;
+  });
+  if (r.ok) revalidatePath('/', 'layout');
   return r;
 }

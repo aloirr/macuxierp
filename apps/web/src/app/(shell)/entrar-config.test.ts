@@ -19,11 +19,11 @@ beforeAll(async () => { acao = (await import('./entrar-config')).entrarConfigAct
 beforeEach(() => { m.set.mockClear(); m.redirect.mockClear(); m.chamada.mockClear(); m.refresh = 'macuxierp_refresh=r1'; });
 
 describe('C1 (45 A): ação "Configuração" do menu', () => {
-  it('ok: grava o mx_config (Path=/plataforma, prazo da API) e vai ao /plataforma', async () => {
+  it('ok: grava o mx_config (Path=/, prazo da API) e vai ao /plataforma', async () => {
     m.r = { tipo: 'ok', token: 'tk1', expira_em: new Date(Date.now() + 3_600_000).toISOString() };
     await expect(acao({})).rejects.toThrow(/^redirect:\/plataforma$/);
     expect(m.chamada).toHaveBeenCalledWith('macuxierp_refresh=r1');
-    expect(m.set).toHaveBeenCalledWith('mx_config', 'tk1', expect.objectContaining({ path: '/plataforma', httpOnly: true, sameSite: 'strict' }));
+    expect(m.set).toHaveBeenCalledWith('mx_config', 'tk1', expect.objectContaining({ path: '/', httpOnly: true, sameSite: 'strict' }));
     expect(m.set.mock.calls[0]![2].maxAge).toBeLessThanOrEqual(3600);
   });
   it.each([

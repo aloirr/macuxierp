@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const estado = vi.hoisted(() => ({ cookie: 'tok' as string | undefined, apagados: [] as unknown[], redirecionou: [] as string[] }));
+const estado = vi.hoisted(() => ({ cookie: 'tok' as string | undefined, gravados: [] as unknown[], apagados: [] as unknown[], redirecionou: [] as string[] }));
+const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ get: (n: string) => (n === 'mx_config' && estado.cookie ? { value: estado.cookie } : undefined), delete: (x: unknown) => estado.apagados.push(x) }),
+  cookies: async () => ({
+    get: (n: string) => (n === 'mx_config' && estado.cookie ? { value: estado.cookie } : undefined),
+    set: (...args: unknown[]) => estado.gravados.push(args),
+    delete: (x: unknown) => estado.apagados.push(x),
+  }),
 }));
 vi.mock('next/navigation', () => ({
   redirect: (d: string) => {
@@ -10,24 +15,25 @@ vi.mock('next/navigation', () => ({
     throw new Error(`REDIRECT ${d}`);
   },
 }));
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath }));
 
-import { criarEmpresaAcao, situacaoAcao, alterarModulosAcao, maisEmpresasAcao } from './acoes';
+import { criarEmpresaAcao, definirEmpresaAtivaAcao, situacaoAcao, alterarModulosAcao, maisEmpresasAcao } from './acoes';
 import { FALHA } from '@/lib/textos';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const chamadas: { url: string; metodo: string; corpo: string; h: Record<string, string> }[] = [];
-let resposta: () => Response;
+let resposta: (url?: string) => Response;
 const json = (c: unknown, s = 200) => new Response(JSON.stringify(c), { status: s, headers: { 'content-type': 'application/json' } });
 const empresa = { id: ID, slug: 'acme', codigo: 'ACME', nome: 'Acme', fuso: 'America/Manaus', situacao: 'suspenso', modulos: [], primeiro_admin: null, created_at: '2026-11-23T12:00:00.000Z', updated_at: '2026-11-23T12:00:00.000Z' };
 
 beforeEach(() => {
-  Object.assign(estado, { cookie: 'tok', apagados: [], redirecionou: [] });
+  Object.assign(estado, { cookie: 'tok', gravados: [], apagados: [], redirecionou: [] });
+  revalidatePath.mockClear();
   chamadas.length = 0;
   process.env.MACUXIERP_API_URL = 'https://api.exemplo.invalid';
   vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
     chamadas.push({ url, metodo: init.method, corpo: init.body ?? '', h: init.headers });
-    return resposta();
+    return resposta(url);
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -70,10 +76,13 @@ describe('ações do portal', () => {
     expect(corpo.modulos.map((m) => m.modulo)).toEqual(['pedido']);
     expect(chamadas[0]?.corpo).not.toContain('"core"');
   });
-  it('401 apaga o cookie do /config e volta ao login; sem cookie, vai direto ao login', async () => {
+  it('401 apaga mx_config em "/" e legado "/plataforma" e volta ao login; sem cookie, vai direto ao login', async () => {
     resposta = () => json({}, 401);
     await expect(situacaoAcao(ID, 'ativo', 'volta', 'k')).rejects.toThrow('REDIRECT /');
-    expect(estado.apagados).toEqual([{ name: 'mx_config', path: '/plataforma' }]);
+    expect(estado.apagados).toEqual([
+      { name: 'mx_config', path: '/' },
+      { name: 'mx_config', path: '/plataforma' },
+    ]);
     estado.cookie = undefined;
     chamadas.length = 0;
     await expect(situacaoAcao(ID, 'ativo', 'volta', 'k')).rejects.toThrow('REDIRECT /');
@@ -86,6 +95,31 @@ describe('ações do portal', () => {
     const r = await situacaoAcao(ID, 'ativo', 'volta', 'k');
     expect(r).toMatchObject({ ok: false, erro: FALHA, chaveNova: false });
     expect(JSON.stringify(r)).not.toContain('dado@');
+  });
+});
+
+describe('definirEmpresaAtivaAcao (Fase ERP-1C)', () => {
+  it('define empresa ativa, emite novo token efêmero de empresa, limpa mx_filial e revalida layout raiz "/"', async () => {
+    const resumo = { id: ID, slug: 'acme', codigo: 'AM2808', nome: 'Acme Ltda', situacao: 'ativo' };
+    resposta = (url) => {
+      if (url?.endsWith('/v1/plataforma/auth/token-empresa')) {
+        return json({ token_acesso: 'jwt-nova-empresa', expira_em_segundos: 900, empresa_id: ID, perfil: 'administrador' });
+      }
+      return json({ empresa_ativa: resumo, empresas: [resumo] });
+    };
+    const r = await definirEmpresaAtivaAcao(ID);
+    expect(r.ok).toBe(true);
+    expect(chamadas.map((c) => `${c.metodo} ${new URL(c.url).pathname}`)).toEqual([
+      'PUT /v1/plataforma/auth/empresa-ativa',
+      'POST /v1/plataforma/auth/token-empresa',
+    ]);
+    expect(chamadas[1]?.h['x-macuxierp-config']).toBe('1');
+    expect(chamadas[1]?.h.cookie).toBe('macuxierp_config=tok');
+    expect(estado.gravados).toEqual([
+      ['mx_acesso', 'jwt-nova-empresa', expect.objectContaining({ path: '/', maxAge: 900, httpOnly: true })],
+    ]);
+    expect(estado.apagados).toContain('mx_filial');
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
   });
 });
 

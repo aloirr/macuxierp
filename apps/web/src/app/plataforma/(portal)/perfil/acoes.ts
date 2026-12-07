@@ -14,6 +14,6 @@ export async function salvarFotoPerfilPlataformaAcao(fotoDataUrl: string | null)
   const r = await executarConfig('perfil', (t) => salvarFotoPerfilPlataforma(t, validado.data.foto_data_url));
   if (!r.ok) return { ok: false, erro: r.erro || 'Não foi possível salvar a foto agora.' };
   revalidatePath('/plataforma/perfil');
-  revalidatePath('/plataforma', 'layout');
+  revalidatePath('/', 'layout');
   return { ok: true, fotoDataUrl: validado.data.foto_data_url };
 }
