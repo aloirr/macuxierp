@@ -29,13 +29,13 @@ function montar(quantas = 5) {
     chaveA1: lerChaveA1(randomBytes(32).toString('hex')),
     armazenamento: new ArmazenamentoMemoria(),
   });
-  async function chamar(metodo: string, caminho: string, o: { usuario?: string; perfil?: (typeof PERFIS)[number]; consulta?: unknown; params?: Record<string, string> } = {}): Promise<RespostaRota> {
+  async function chamar(metodo: string, caminho: string, o: { usuario?: string; perfil?: (typeof PERFIS)[number]; suporte?: true; consulta?: unknown; params?: Record<string, string> } = {}): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
     const perfil = o.perfil ?? 'vendedor';
     if (!pode(perfil, rota.acao)) throw erros.perfilSemPermissao();
     const c = {
-      sessao: { usuario_id: o.usuario ?? U1, tenant_id: TENANT, perfil, filial_ids: [] },
+      sessao: { usuario_id: o.usuario ?? U1, tenant_id: TENANT, perfil, filial_ids: [], ...(o.suporte ? { suporte: true as const } : {}) },
       tx: { consultar: async () => [] } as unknown as Transacao,
       request_id: 'req-1',
       agora: AGORA,
@@ -146,5 +146,28 @@ describe.skipIf(!SDK_COM_ACAO)('T-0153: rotas do sino da empresa (RN-CORE-48 a 5
     expect(e).toBeInstanceOf(ErroApi);
     expect((e as ErroApi).status).toBe(404);
     await expect(t.chamar('POST', '/notificacoes/:id/lida', { params: { id: 'x' } })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('Fase ERP-1B: com sessao.suporte === true devolve lista vazia/contagem 0 e não grava leitura em core.notificacao_leitura', async () => {
+    const t = montar(5);
+    const superadminId = '99999999-9999-4999-8999-999999999999';
+    t.repo.notificacoes = async () => { throw new Error('não deveria listar notificações em modo suporte'); };
+    t.repo.contarNotificacoesNaoLidas = async () => { throw new Error('não deveria contar não lidas em modo suporte'); };
+    t.repo.marcarNotificacoesLidas = async () => { throw new Error('não deveria inserir em core.notificacao_leitura'); };
+    t.repo.marcarNotificacaoLida = async () => { throw new Error('não deveria inserir em core.notificacao_leitura'); };
+
+    const get = await t.chamar('GET', '/notificacoes', { usuario: superadminId, perfil: 'administrador', suporte: true });
+    expect(lista(get)).toEqual({ itens: [], nao_lidas: 0, proximo_cursor: null });
+    expect(get.cabecalhos).toMatchObject({ 'Cache-Control': 'no-store' });
+
+    const todas = await t.chamar('POST', '/notificacoes/lidas', { usuario: superadminId, perfil: 'administrador', suporte: true });
+    expect(todas.corpo).toEqual({ marcadas: 0, nao_lidas: 0 });
+
+    const uma = await t.chamar('POST', '/notificacoes/:id/lida', { usuario: superadminId, perfil: 'administrador', suporte: true, params: { id: id(1) } });
+    expect(uma.corpo).toEqual({ id: id(1), lida: true, nao_lidas: 0 });
+
+    // Validação de entrada continua ativa mesmo em modo suporte
+    await expect(t.chamar('GET', '/notificacoes', { usuario: superadminId, perfil: 'administrador', suporte: true, consulta: { cursor: 'lixo' } })).rejects.toMatchObject({ status: 400 });
+    await expect(t.chamar('POST', '/notificacoes/:id/lida', { usuario: superadminId, perfil: 'administrador', suporte: true, params: { id: 'x' } })).rejects.toMatchObject({ status: 400 });
   });
 });

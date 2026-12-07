@@ -4,13 +4,16 @@
  * Banco efêmero de `@macuxierp/platform-sdk/pg-testes`; sem Postgres o teste pula (falha com `MACUXI_PG_EXIGIR=1`).
  * Local: `bash db/scripts/pg-local.sh`.
  */
-import { randomUUID } from 'node:crypto';
-import { erros, type Transacao } from '@macuxierp/platform-sdk';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { ArmazenamentoMemoria, criarEvento, erros, type ContextoRota, type Transacao } from '@macuxierp/platform-sdk';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MENSAGEM_ULTIMO_ADMIN } from '../contracts';
 import { alterarUsuarioComTrava } from './alterar-usuario';
+import { lerChaveA1 } from './index';
+import { PfxInvalido } from './portas';
 import { RepositorioCoreSql } from './repositorio-sql';
+import { criarPluginCore } from './rotas';
 
 /** O que a sessão usa da conexão do pool do admin (`pg.PoolClient`). */
 interface Conexao {
@@ -364,5 +367,83 @@ describe.skipIf(!PG_DISPONIVEL)('concorrência do adaptador SQL do core (Postgre
     const t = await abrir();
     await expect(t.consultar("UPDATE plataforma.usuario SET senha_temporaria_hash = '$argon2id$so' WHERE id = $1", [U1])).rejects.toMatchObject({ code: '23514' });
     await t.descartar();
+  });
+
+  it('Fase ERP-1B (0101): sessao.suporte === true não dispara FK 23503 em core.notificacao_leitura e opera rotas do core no PostgreSQL real', async () => {
+    const superadminId = randomUUID(); // UUID ausente em plataforma.usuario do tenant T
+    const notifId = (
+      await b.admin.query(
+        "INSERT INTO core.notificacao (tenant_id, publicacao_id, tipo, titulo) VALUES ($1, $2, 'aviso', 'Aviso Suporte DB') RETURNING id",
+        [T, randomUUID()],
+      )
+    ).rows[0]!.id as string;
+
+    // Prova que sem o desvio de modo suporte, o INSERT direto em core.notificacao_leitura violaria a FK 23503
+    const agora = new Date('2030-01-01T12:00:00Z');
+    const tFk = await abrir();
+    await expect(repo.marcarNotificacoesLidas(tFk, { usuario_id: superadminId, agora })).rejects.toMatchObject({ code: '23503' });
+    await tFk.descartar();
+
+    const plugin = criarPluginCore({
+      repo,
+      hashSenha: async (s) => s,
+      leitorPfx: { abrir: async () => { throw new PfxInvalido('x'); } },
+      chaveA1: lerChaveA1(randomBytes(32).toString('hex')),
+      armazenamento: new ArmazenamentoMemoria(),
+    });
+    const chamar = async (metodo: string, caminho: string, o: { corpo?: unknown; consulta?: unknown; params?: Record<string, string> } = {}) => {
+      const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
+      if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
+      const tx = await abrir();
+      try {
+        const fuso = await repo.fusoDoTenant(tx);
+        const c = {
+          sessao: { usuario_id: superadminId, tenant_id: T, perfil: 'administrador', filial_ids: [], suporte: true as const },
+          tx,
+          request_id: 'req-suporte-db',
+          agora,
+          fuso,
+          publicar: async (e: Parameters<ContextoRota['publicar']>[0]) =>
+            criarEvento({ ...e, tenant_id: T, ator: superadminId, request_id: 'req-suporte-db' }, agora),
+          auditar: async () => undefined,
+          enfileirar: async () => undefined,
+        } as unknown as ContextoRota;
+        const corpo = rota.corpo ? rota.corpo.parse(o.corpo) : undefined;
+        const consulta = rota.consulta ? rota.consulta.parse(o.consulta ?? {}) : undefined;
+        const res = await rota.executar(c, { corpo, consulta, params: o.params ?? {}, cabecalhos: {}, arquivos: {} });
+        await tx.confirmar();
+        return res;
+      } catch (e) {
+        await tx.descartar();
+        throw e;
+      }
+    };
+
+    // Notificações em modo suporte: vazio / 0 / lida: true sem INSERT em core.notificacao_leitura
+    expect((await chamar('GET', '/notificacoes')).corpo).toEqual({ itens: [], nao_lidas: 0, proximo_cursor: null });
+    expect((await chamar('POST', '/notificacoes/lidas')).corpo).toEqual({ marcadas: 0, nao_lidas: 0 });
+    expect((await chamar('POST', '/notificacoes/:id/lida', { params: { id: notifId } })).corpo).toEqual({ id: notifId, lida: true, nao_lidas: 0 });
+    const { rows: leituras } = await b.admin.query('SELECT 1 FROM core.notificacao_leitura WHERE tenant_id = $1 AND usuario_id = $2', [T, superadminId]);
+    expect(leituras).toHaveLength(0);
+
+    // Rotas de leitura e gestão do core funcionam limpas com sessao.suporte === true
+    const emp = (await chamar('GET', '/empresa')).corpo as { razao_social: string; updated_at: string };
+    expect(emp.razao_social).toBeTruthy();
+    const empEdit = (await chamar('PATCH', '/empresa', { corpo: { razao_social: 'Empresa Suporte DB LTDA', nome_fantasia: null, ie: null } })).corpo as { razao_social: string };
+    expect(empEdit.razao_social).toBe('Empresa Suporte DB LTDA');
+    expect((await chamar('GET', '/licencas')).corpo).toHaveProperty('itens');
+    expect(((await chamar('GET', '/usuarios')).corpo as { itens: unknown[] }).itens.length).toBeGreaterThanOrEqual(2);
+    expect(((await chamar('GET', '/usuarios/resumo')).corpo as { itens: unknown[] }).itens.length).toBeGreaterThanOrEqual(2);
+    expect((await chamar('GET', '/parametros/geral')).corpo).toHaveProperty('valores.fuso');
+    expect((await chamar('PUT', '/parametros/geral', { corpo: { fuso: 'America/Manaus' } })).corpo).toMatchObject({ valores: { fuso: 'America/Manaus' } });
+
+    // Troca de e-mail em modo suporte é barrada com 403 claro (sem erro obscuro por ausência em plataforma.usuario)
+    await expect(
+      chamar('PATCH', '/usuarios/:id', { params: { id: U2 }, corpo: { email: 'novo-sup@piloto.test', senha_confirmacao: 'qualquer' } }),
+    ).rejects.toMatchObject({ status: 403, codigo: 'ACAO_INDISPONIVEL_EM_SUPORTE' });
+
+    // Edição de usuário sem troca de e-mail funciona normalmente no PostgreSQL real
+    const editU2 = (await chamar('PATCH', '/usuarios/:id', { params: { id: U2 }, corpo: { nome: 'Admin Dois Suporte' } })).corpo as { nome: string };
+    expect(editU2.nome).toBe('Admin Dois Suporte');
   });
 });

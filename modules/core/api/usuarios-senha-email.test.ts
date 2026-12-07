@@ -49,14 +49,14 @@ function montar() {
     novoId: () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`,
   });
   const fora: Array<{ acao: string; entidade: string; entidade_id: string; depois?: unknown }> = [];
-  async function chamar(metodo: string, caminho: string, o: { ator?: string; perfil?: Perfil; corpo?: unknown; params?: Record<string, string>; agora?: Date } = {}): Promise<RespostaRota> {
+  async function chamar(metodo: string, caminho: string, o: { ator?: string; perfil?: Perfil; suporte?: true; corpo?: unknown; params?: Record<string, string>; agora?: Date } = {}): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
     const tx = { consultar: async () => [] };
     const ator = o.ator ?? ADM;
     const agora = o.agora ?? AGORA;
     const c: ContextoRota = {
-      sessao: { usuario_id: ator, tenant_id: TENANT, perfil: (o.perfil ?? 'administrador') as never, filial_ids: [FILIAL] },
+      sessao: { usuario_id: ator, tenant_id: TENANT, perfil: (o.perfil ?? 'administrador') as never, filial_ids: [FILIAL], ...(o.suporte ? { suporte: true as const } : {}) } as ContextoRota['sessao'],
       tx,
       request_id: 'req-1',
       agora,
@@ -166,6 +166,38 @@ describe('RN-CORE-56: trocar o e-mail com a senha de quem edita (BKO)', () => {
     await t.chamar('PATCH', '/usuarios/:id', { params: { id: VEN }, corpo: { email: 'VendedorUm@piloto.test', senha_confirmacao: SENHA_DE_TESTE } });
     expect(t.contas.envios).toEqual([]);
     await recusa(t.chamar('PATCH', '/usuarios/:id', { params: { id: ADM }, corpo: { email: 'novo.adm@piloto.test', senha_confirmacao: SENHA_DE_TESTE } }), 'propria_conta');
+  });
+
+  it('RN-CORE-56 (Fase ERP-1B): em modo suporte, trocar e-mail retorna 403 claro orientando usar /config sem consultar hashDaSenha nem gravar recusa de senha', async () => {
+    const t = montar();
+    const superadminId = ID(999);
+    t.repo.hashDaSenha = async () => { throw new Error('não deveria consultar hashDaSenha em modo suporte'); };
+
+    const e = await erro(
+      t.chamar('PATCH', '/usuarios/:id', {
+        ator: superadminId,
+        perfil: 'administrador',
+        suporte: true,
+        params: { id: VEN },
+        corpo: { email: 'outro@piloto.test', senha_confirmacao: SENHA_DE_TESTE },
+      }),
+    );
+    expect(e).toBeInstanceOf(ErroApi);
+    expect([e.status, e.codigo]).toEqual([403, 'ACAO_INDISPONIVEL_EM_SUPORTE']);
+    expect(e.message).toContain('/config');
+    expect(t.repo.usuarios.find((u) => u.id === VEN)?.email).toBe('vendedorum@piloto.test');
+    expect(t.fora).toEqual([]);
+    expect(t.contas.envios).toEqual([]);
+
+    // Edição sem troca de e-mail funciona normalmente em modo suporte (sem gravar superadmin_id como autor de usuário do tenant)
+    const editado = await t.chamar('PATCH', '/usuarios/:id', {
+      ator: superadminId,
+      perfil: 'administrador',
+      suporte: true,
+      params: { id: VEN },
+      corpo: { nome: 'Vendedor Editado Pelo Suporte' },
+    });
+    expect(editado.corpo).toMatchObject({ id: VEN, nome: 'Vendedor Editado Pelo Suporte' });
   });
 });
 

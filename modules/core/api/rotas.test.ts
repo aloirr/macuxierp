@@ -70,7 +70,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
   async function chamar(
     metodo: string,
     caminho: string,
-    o: { ator?: string; perfil?: Perfil; corpo?: unknown; consulta?: unknown; params?: Record<string, string>; arquivos?: Record<string, ArquivoRecebido>; agora?: Date } = {},
+    o: { ator?: string; perfil?: Perfil; suporte?: true; corpo?: unknown; consulta?: unknown; params?: Record<string, string>; arquivos?: Record<string, ArquivoRecebido>; agora?: Date } = {},
   ): Promise<RespostaRota> {
     const rota = plugin.rotas.find((r) => r.metodo === metodo && r.caminho === caminho);
     if (!rota) throw new Error(`rota inexistente ${metodo} ${caminho}`);
@@ -79,7 +79,7 @@ function montar(leitor: LeitorPfx = new LeitorFalso(), armazenamentoDoTeste?: Ar
     const agora = o.agora ?? AGORA;
     const tx = { consultar: async () => [] };
     const c: ContextoRota = {
-      sessao: { usuario_id: o.ator ?? ADM_ID, tenant_id: TENANT, perfil, filial_ids: [FILIAL] },
+      sessao: { usuario_id: o.ator ?? ADM_ID, tenant_id: TENANT, perfil, filial_ids: [FILIAL], ...(o.suporte ? { suporte: true as const } : {}) } as ContextoRota['sessao'],
       tx,
       request_id: 'req-1',
       agora,
@@ -898,5 +898,48 @@ describe('T-0087 (RF-CORE-02/03/05): telas de usuários, perfis, licenças e aud
     expect(csv).not.toContain('senha');
     expect(csv).toContain(';Leitura;;;sim;Ativo;');
     expect(String((await t.chamar('GET', '/licencas/exportar')).corpo)).toContain('Cadastros;sim;Sem prazo');
+  });
+});
+
+describe('Fase ERP-1B: sessão em modo suporte (suporte: true, superadmin_id fora de plataforma.usuario)', () => {
+  const SUPERADMIN_ID = '88888888-8888-4888-8888-888888888888';
+
+  it('GET/PATCH /empresa, GET /licencas, GET /usuarios, GET /usuarios/resumo e GET/PUT /parametros/geral funcionam limpos em modo suporte', async () => {
+    const t = montar();
+    t.repo.licencasLinhas = [
+      { modulo: 'core', ativo: true, valido_ate: null },
+      { modulo: 'cadastros', ativo: true, valido_ate: null },
+    ];
+    const sup = { ator: SUPERADMIN_ID, perfil: 'administrador' as Perfil, suporte: true as const };
+
+    const emp = await t.chamar('GET', '/empresa', sup);
+    expect(emp.corpo).toMatchObject({ razao_social: 'Empresa Piloto LTDA', cnpj: CNPJ_EMPRESA });
+
+    const empEdit = await t.chamar('PATCH', '/empresa', {
+      ...sup,
+      corpo: { razao_social: 'Empresa Piloto Suporte LTDA', nome_fantasia: 'Piloto', ie: null, updated_at: AGORA.toISOString() },
+    });
+    expect(empEdit.corpo).toMatchObject({ razao_social: 'Empresa Piloto Suporte LTDA', nome_fantasia: 'Piloto' });
+
+    const lics = await t.chamar('GET', '/licencas', sup);
+    expect((lics.corpo as { itens: { modulo: string }[] }).itens.map((l) => l.modulo)).toEqual(['core', 'cadastros']);
+
+    const us = await t.chamar('GET', '/usuarios', sup);
+    expect((us.corpo as { itens: { id: string }[] }).itens.map((u) => u.id)).toEqual([ADM_ID]);
+
+    const resumo = await t.chamar('GET', '/usuarios/resumo', sup);
+    expect((resumo.corpo as { itens: { id: string }[] }).itens.map((u) => u.id)).toEqual([ADM_ID]);
+
+    const parGet = await t.chamar('GET', '/parametros/geral', sup);
+    expect(parGet.corpo).toEqual({ valores: { fuso: 'America/Manaus' }, padroes: [] });
+
+    const parPut = await t.chamar('PUT', '/parametros/geral', { ...sup, corpo: { fuso: 'America/Sao_Paulo' } });
+    expect(parPut.corpo).toEqual({ valores: { fuso: 'America/Sao_Paulo' }, padroes: [] });
+
+    // Perfil leitura em modo suporte lê empresa e resumo de usuários sem erro e leva 403 em escrita
+    const leituraSup = { ator: SUPERADMIN_ID, perfil: 'leitura' as Perfil, suporte: true as const };
+    expect((await t.chamar('GET', '/empresa', leituraSup)).corpo).toMatchObject({ razao_social: 'Empresa Piloto Suporte LTDA' });
+    expect((await t.chamar('GET', '/usuarios/resumo', leituraSup)).corpo).toMatchObject({ itens: [{ id: ADM_ID }] });
+    await expect(t.chamar('PATCH', '/empresa', { ...leituraSup, corpo: { razao_social: 'Bloqueado', nome_fantasia: null, ie: null } })).rejects.toMatchObject({ status: 403 });
   });
 });
