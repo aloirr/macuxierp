@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InspecionarBancoResposta, ProgressoOperacaoBanco, StatusBancoResposta } from '@macuxierp/platform-sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfigIndisponivel, ErroPlataforma } from '@/lib/config/erros';
+import { ativarBancoAcao, atualizarStatusBancoAcao, reverterBancoAcao } from './acoes';
 import {
   assinaturaDestino,
   bancoTemDadosInspecionado,
@@ -22,26 +24,53 @@ import {
   tomSituacaoExcecaoBanco,
 } from './formatar';
 import { TelaBancoDados } from './tela-banco-dados';
+import {
+  INTERVALO_POLLING_VIRADA_MS,
+  MENSAGEM_OPERACAO_VM_EM_ANDAMENTO,
+  MENSAGEM_TIMEOUT_VIRADA,
+  TIMEOUT_POLLING_VIRADA_MS,
+  executarSubmissaoVirada,
+  iniciarPollingOperacaoVm,
+  iniciarPollingVirada,
+  mensagemViradaEmAndamento,
+  type DesfechoViradaBanco,
+} from './virada';
 
-const { redirecionar, lerEu, lerStatus } = vi.hoisted(() => ({
+const { redirecionar, lerEu, lerStatus, ativarBancoMock, reverterBancoMock, revalidarCaminho } = vi.hoisted(() => ({
   redirecionar: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
   }),
   lerEu: vi.fn(),
   lerStatus: vi.fn(),
+  ativarBancoMock: vi.fn(),
+  reverterBancoMock: vi.fn(),
+  revalidarCaminho: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
   redirect: redirecionar,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
+vi.mock('next/cache', () => ({
+  revalidatePath: revalidarCaminho,
+}));
 vi.mock('@/lib/config/sessao', () => ({
   exigirTokenConfig: async () => 'token-teste',
   ROTA_ENCERRAR: '/plataforma/sessao/encerrar',
+  ROTA_SEGUNDO_FATOR: '/plataforma/segundo-fator',
+  ROTA_SENHA: '/plataforma/senha',
+  encerrarEVoltar: vi.fn(),
 }));
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: lerEu,
   lerStatusBanco: lerStatus,
+  ativarBanco: ativarBancoMock,
+  reverterBanco: reverterBancoMock,
+  copiarBanco: vi.fn(),
+  inspecionarBanco: vi.fn(),
+  lerOperacaoBanco: vi.fn(),
+  prepararBanco: vi.fn(),
+  testarBanco: vi.fn(),
 }));
 
 import BancoDadosPagina from './page';
@@ -504,3 +533,404 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
     expect(html).not.toContain('chip-sucesso');
   });
 });
+
+const PAYLOAD_ATIVAR_VALIDO = {
+  operacao_id: '550e8400-e29b-41d4-a716-446655440000',
+  destino: {
+    host: '10.42.0.45',
+    porta: 5432,
+    banco: 'macuxierp_hml',
+    volume_gib: 40,
+    admin_usuario: 'pgadmin',
+    admin_senha: 'segredo-teste-nao-real',
+  },
+  senha_master: 'senha-master-teste',
+  codigo_totp: '123456',
+};
+
+const PAYLOAD_REVERTER_VALIDO = {
+  senha_master: 'senha-master-teste',
+  codigo_totp: '123456',
+};
+
+describe('Virada resiliente (Ativar e Reverter durante reinício da API)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('acoes.ts marca reconectar: true em ConfigIndisponivel e ErroPlataforma 502/503/504, mas nunca em 401/403/409/422', async () => {
+    ativarBancoMock.mockRejectedValueOnce(new ConfigIndisponivel('HTTP 502'));
+    const r502 = await ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, 'idem-1');
+    expect(r502.ok).toBe(false);
+    expect('reconectar' in r502 && r502.reconectar).toBe(true);
+
+    for (const status of [502, 503, 504]) {
+      ativarBancoMock.mockRejectedValueOnce(new ErroPlataforma(status, 'INDISPONIVEL', {}, 'API reiniciando'));
+      const r = await ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, `idem-${status}`);
+      expect(r.ok).toBe(false);
+      expect('reconectar' in r && r.reconectar).toBe(true);
+    }
+
+    reverterBancoMock.mockRejectedValueOnce(new ConfigIndisponivel('API não respondeu'));
+    const rRev = await reverterBancoAcao(PAYLOAD_REVERTER_VALIDO, 'idem-rev-1');
+    expect(rRev.ok).toBe(false);
+    expect('reconectar' in rRev && rRev.reconectar).toBe(true);
+
+    // Erros definitivos de negócio/credencial NUNCA entram em reconectar
+    const definitivos = [
+      new ErroPlataforma(401, 'TOTP_INVALIDO', {}, 'Código 2FA inválido.'),
+      new ErroPlataforma(403, 'TOTP_OBRIGATORIO', {}, 'Ative o 2FA antes de continuar.'),
+      new ErroPlataforma(409, 'OPERACAO_EM_ANDAMENTO', {}, 'Já existe uma operação em andamento.'),
+      new ErroPlataforma(422, 'BANCO_INCOMPATIVEL', {}, 'Migração pendente no destino.'),
+    ];
+    for (const err of definitivos) {
+      ativarBancoMock.mockRejectedValueOnce(err);
+      const r = await ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, `idem-def-${err.status}`);
+      expect(r.ok).toBe(false);
+      expect('reconectar' in r && r.reconectar).toBeFalsy();
+    }
+  });
+
+  it('Caso 1: ativarBancoAcao retorna reconectar: true -> fecha modal, exibe spinner vivo, tolera !st.ok, aguarda operacao_vm_em_andamento e confirma novo host', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+
+    // 1) Ação falha com 502/ConfigIndisponivel durante reinício esperado do container api
+    ativarBancoMock.mockRejectedValueOnce(new ConfigIndisponivel('HTTP 502'));
+    const sub = await executarSubmissaoVirada({
+      tipo: 'ativar',
+      alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxierp_hml' },
+      executar: () => ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, 'idem-caso-1'),
+    });
+
+    expect(sub.modo).toBe('reconectar');
+    if (sub.modo !== 'reconectar') throw new Error('Esperava modo reconectar');
+
+    // Renderização durante a virada: modal fechado, spinner vivo exibido e botões de virada/destrutivos desabilitados
+    const htmlDurante = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        viradaInicial={sub.virada}
+      />,
+    );
+    expect(htmlDurante).not.toContain('role="dialog"');
+    expect(htmlDurante).toContain('bd-spinner bd-spinner--sm');
+    expect(htmlDurante).toContain(
+      'Ativando 10.42.0.45:5432/macuxierp_hml e reiniciando a API… aguardando confirmação.',
+    );
+    expect(htmlDurante).toMatch(/disabled=""[^>]*>Preparar banco</);
+    expect(htmlDurante).toMatch(/disabled=""[^>]*>Copiar banco</);
+    expect(htmlDurante).toMatch(/disabled=""[^>]*>Ativar banco</);
+    expect(htmlDurante).toMatch(/disabled=""[^>]*>Reverter</);
+
+    // 2) Polling resiliente:
+    //    - 1ª consulta: API ainda fora (!st.ok) -> ignorado
+    //    - 2ª consulta: API voltou, mas dbctl ainda valida /v1/saude (operacao_vm_em_andamento: true) -> aguarda
+    //    - 3ª consulta: novo host ativo e operacao_vm_em_andamento: false -> sucesso!
+    const statusAindaNaVm: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      operacao_vm_em_andamento: true,
+    };
+    const statusAtivado: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      servidor: {
+        ...STATUS_SAUDAVEL.servidor,
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp_hml',
+      },
+      operacao_vm_em_andamento: false,
+      ultima_virada: {
+        tipo: 'ativar',
+        resultado: 'ok',
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp_hml',
+        motivo: null,
+        concluida_em_utc: '2026-12-07T18:00:06.000Z',
+      },
+    };
+
+    lerStatus
+      .mockRejectedValueOnce(new ConfigIndisponivel('HTTP 502'))
+      .mockResolvedValueOnce(statusAindaNaVm)
+      .mockResolvedValueOnce(statusAtivado);
+
+    const atualizacoes: StatusBancoResposta[] = [];
+    let desfecho: DesfechoViradaBanco | null = null;
+    const parar = iniciarPollingVirada({
+      virada: sub.virada,
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: (st) => atualizacoes.push(st),
+      aoConcluir: (d) => {
+        desfecho = d;
+      },
+    });
+
+    // 1º ciclo (2 s): !st.ok tolerado
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(atualizacoes).toHaveLength(0);
+    expect(desfecho).toBeNull();
+
+    // 2º ciclo (4 s): operacao_vm_em_andamento: true -> atualiza status mas segue aguardando
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(atualizacoes).toHaveLength(1);
+    expect(atualizacoes[0]?.operacao_vm_em_andamento).toBe(true);
+    expect(desfecho).toBeNull();
+
+    // 3º ciclo (6 s): novo host ativo + operacao_vm_em_andamento: false -> conclui com sucesso
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(atualizacoes).toHaveLength(2);
+    expect(desfecho).toEqual({
+      tipo: 'sucesso',
+      mensagem: 'Banco ativado (10.42.0.45:5432 · macuxierp_hml).',
+      status: statusAtivado,
+    });
+    parar();
+  });
+
+  it('Caso 2: ativarBancoAcao retorna reconectar: true -> status volta com host anterior e rollback_executado -> exibe motivo real do rollback', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:10:00.000Z'));
+
+    ativarBancoMock.mockRejectedValueOnce(new ErroPlataforma(503, 'API_REINICIANDO', {}, 'Reiniciando'));
+    const sub = await executarSubmissaoVirada({
+      tipo: 'ativar',
+      alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxierp_hml' },
+      executar: () => ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, 'idem-caso-2'),
+    });
+    expect(sub.modo).toBe('reconectar');
+    if (sub.modo !== 'reconectar') throw new Error('Esperava modo reconectar');
+
+    const statusRollback: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      operacao_vm_em_andamento: false,
+      ultima_virada: {
+        tipo: 'ativar',
+        resultado: 'rollback_executado',
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp_hml',
+        motivo: 'Falha no /v1/saude',
+        concluida_em_utc: '2026-12-07T18:10:04.000Z',
+      },
+    };
+    lerStatus.mockResolvedValueOnce(statusRollback);
+
+    let desfecho: DesfechoViradaBanco | null = null;
+    const parar = iniciarPollingVirada({
+      virada: sub.virada,
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: vi.fn(),
+      aoConcluir: (d) => {
+        desfecho = d;
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(desfecho).not.toBeNull();
+    expect(desfecho!.tipo).toBe('erro');
+    expect(desfecho!.mensagem).toContain('Falha no /v1/saude');
+    parar();
+  });
+
+  it('Caso 3: ativarBancoAcao retorna erro de credenciais (sem reconectar) -> NÃO entra em polling e mantém erro para o modal', async () => {
+    ativarBancoMock.mockRejectedValueOnce(new ErroPlataforma(401, 'TOTP_INVALIDO', {}, 'Código 2FA (TOTP) inválido.'));
+    const sub = await executarSubmissaoVirada({
+      tipo: 'ativar',
+      alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxierp_hml' },
+      executar: () => ativarBancoAcao(PAYLOAD_ATIVAR_VALIDO, 'idem-caso-3'),
+    });
+
+    expect(sub).toEqual({
+      modo: 'erro',
+      erro: 'Código 2FA (TOTP) inválido.',
+      chaveNova: false,
+    });
+    expect(lerStatus).not.toHaveBeenCalled();
+
+    // Modal continua aberto (nenhum spinner de virada renderizado)
+    const htmlModalAberto = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        modalInicial="ativar"
+      />,
+    );
+    expect(htmlModalAberto).toContain('role="dialog"');
+    expect(htmlModalAberto).not.toContain('reiniciando a API');
+  });
+
+  it('Caso 4: reverterBancoAcao retorna reconectar: true -> polling confirma reversão para banco_anterior', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:20:00.000Z'));
+
+    reverterBancoMock.mockRejectedValueOnce(new ConfigIndisponivel('HTTP 502'));
+    const alvoAnterior = {
+      host: STATUS_SAUDAVEL.banco_anterior!.host,
+      porta: STATUS_SAUDAVEL.banco_anterior!.porta,
+      banco: STATUS_SAUDAVEL.banco_anterior!.banco,
+    };
+
+    const sub = await executarSubmissaoVirada({
+      tipo: 'reverter',
+      alvo: alvoAnterior,
+      executar: () => reverterBancoAcao(PAYLOAD_REVERTER_VALIDO, 'idem-caso-4'),
+    });
+    expect(sub.modo).toBe('reconectar');
+    if (sub.modo !== 'reconectar') throw new Error('Esperava modo reconectar');
+
+    expect(mensagemViradaEmAndamento(sub.virada, false)).toBe(
+      'Revertendo para 10.42.0.10:5432/macuxierp e reiniciando a API… aguardando confirmação.',
+    );
+
+    const statusRevertido: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      servidor: {
+        ...STATUS_SAUDAVEL.servidor,
+        host: '10.42.0.10',
+        porta: 5432,
+        banco: 'macuxierp',
+      },
+      operacao_vm_em_andamento: false,
+      ultima_virada: {
+        tipo: 'reverter',
+        resultado: 'ok',
+        host: '10.42.0.10',
+        porta: 5432,
+        banco: 'macuxierp',
+        motivo: null,
+        concluida_em_utc: '2026-12-07T18:20:04.000Z',
+      },
+    };
+    lerStatus
+      .mockRejectedValueOnce(new ConfigIndisponivel('API não respondeu'))
+      .mockResolvedValueOnce(statusRevertido);
+
+    let desfecho: DesfechoViradaBanco | null = null;
+    const parar = iniciarPollingVirada({
+      virada: sub.virada,
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: vi.fn(),
+      aoConcluir: (d) => {
+        desfecho = d;
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(desfecho).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(desfecho).toEqual({
+      tipo: 'sucesso',
+      mensagem: 'Banco anterior restaurado (10.42.0.10:5432 · macuxierp).',
+      status: statusRevertido,
+    });
+    parar();
+  });
+
+  it('Caso 5: carregamento inicial com operacao_vm_em_andamento: true mostra aviso com spinner e desabilita Reverter até liberar', async () => {
+    vi.useFakeTimers();
+    const statusOcupado: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      operacao_vm_em_andamento: true,
+    };
+
+    const htmlBloqueado = renderToStaticMarkup(
+      <TelaBancoDados statusInicial={statusOcupado} abaInicial="trocar" />,
+    );
+    expect(htmlBloqueado).toContain('bd-spinner bd-spinner--sm');
+    expect(htmlBloqueado).toContain(MENSAGEM_OPERACAO_VM_EM_ANDAMENTO);
+    expect(htmlBloqueado).toMatch(/disabled=""[^>]*>Preparar banco</);
+    expect(htmlBloqueado).toMatch(/disabled=""[^>]*>Copiar banco</);
+    expect(htmlBloqueado).toMatch(/disabled=""[^>]*>Ativar banco</);
+    expect(htmlBloqueado).toMatch(/disabled=""[^>]*>Reverter</);
+
+    // Polling de operação na VM continua até operacao_vm_em_andamento virar false
+    const statusLiberado: StatusBancoResposta = {
+      ...STATUS_SAUDAVEL,
+      operacao_vm_em_andamento: false,
+    };
+    lerStatus
+      .mockRejectedValueOnce(new ConfigIndisponivel('HTTP 502'))
+      .mockResolvedValueOnce(statusOcupado)
+      .mockResolvedValueOnce(statusLiberado);
+
+    let ultimoStatus: StatusBancoResposta = statusOcupado;
+    let concluiu = false;
+    const parar = iniciarPollingOperacaoVm({
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: (st) => {
+        ultimoStatus = st;
+      },
+      aoConcluir: () => {
+        concluiu = true;
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(concluiu).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(concluiu).toBe(false);
+    expect(ultimoStatus.operacao_vm_em_andamento).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(concluiu).toBe(true);
+    expect(ultimoStatus.operacao_vm_em_andamento).toBe(false);
+    parar();
+
+    // Após liberar, aviso some e Reverter volta habilitado
+    const htmlLiberado = renderToStaticMarkup(
+      <TelaBancoDados statusInicial={ultimoStatus} abaInicial="trocar" />,
+    );
+    expect(htmlLiberado).not.toContain(MENSAGEM_OPERACAO_VM_EM_ANDAMENTO);
+    expect(htmlLiberado).not.toMatch(/disabled=""[^>]*>Reverter</);
+    expect(htmlLiberado).toContain('>Reverter</button>');
+  });
+
+  it('tolera exceção de transporte na Server Action e encerra com aviso orientando Atualizar após 90 s', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:30:00.000Z'));
+
+    // Exceção crua de rede no browser também aciona reconectar
+    const sub = await executarSubmissaoVirada({
+      tipo: 'ativar',
+      alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxierp_hml' },
+      executar: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    expect(sub.modo).toBe('reconectar');
+    if (sub.modo !== 'reconectar') throw new Error('Esperava modo reconectar');
+
+    lerStatus.mockRejectedValue(new ConfigIndisponivel('HTTP 502'));
+
+    let desfecho: DesfechoViradaBanco | null = null;
+    const parar = iniciarPollingVirada({
+      virada: sub.virada,
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: vi.fn(),
+      aoConcluir: (d) => {
+        desfecho = d;
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(TIMEOUT_POLLING_VIRADA_MS - INTERVALO_POLLING_VIRADA_MS);
+    expect(desfecho).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+    expect(desfecho).toEqual({
+      tipo: 'timeout',
+      mensagem: MENSAGEM_TIMEOUT_VIRADA,
+    });
+    expect(desfecho!.mensagem).toContain('Atualizar');
+    parar();
+  });
+});
+

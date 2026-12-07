@@ -18,9 +18,14 @@ import {
   reverterBanco,
   testarBanco,
 } from '@/lib/config/api';
-import { ErroPlataforma } from '@/lib/config/erros';
+import { ConfigIndisponivel, ErroPlataforma } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 import { ROTA_BANCO_DADOS } from '@/lib/config/menu-config';
+
+function ehQuedaTransitoriaApi(e: unknown): boolean {
+  if (e instanceof ConfigIndisponivel) return true;
+  return e instanceof ErroPlataforma && (e.status === 502 || e.status === 503 || e.status === 504);
+}
 
 function errosZod(issues: readonly { path: (string | number)[]; message: string }[]): Record<string, string> {
   return Object.fromEntries(issues.map((i) => [i.path.join('.') || '_', i.message]));
@@ -80,18 +85,56 @@ export async function consultarOperacaoBancoAcao(operacaoId: string) {
   return executarConfig('banco_dados', (token) => lerOperacaoBanco(token, operacaoId));
 }
 
-export async function ativarBancoAcao(entrada: unknown, chave: string) {
+export type ResultadoViradaBancoAcao<
+  T = Awaited<ReturnType<typeof ativarBanco>> | Awaited<ReturnType<typeof reverterBanco>>,
+> =
+  | Resultado<T>
+  | { ok: false; erro: string; campos: Record<string, string>; chaveNova: boolean; reconectar?: true };
+
+export async function ativarBancoAcao(
+  entrada: unknown,
+  chave: string,
+): Promise<ResultadoViradaBancoAcao<Awaited<ReturnType<typeof ativarBanco>>>> {
   const p = AtivarBancoEntrada.safeParse(entrada);
   if (!p.success) return falha('Informe sua senha atual e o código 2FA (6 dígitos).', errosZod(p.error.issues));
-  const r = await executarConfig('banco_dados', (token) => ativarBanco(token, p.data, chave));
+  let reconectar = false;
+  const r = await executarConfig('banco_dados', async (token) => {
+    try {
+      return await ativarBanco(token, p.data, chave);
+    } catch (e) {
+      if (ehQuedaTransitoriaApi(e)) {
+        reconectar = true;
+      }
+      throw e;
+    }
+  });
   if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  if (!r.ok && reconectar) {
+    return { ...r, reconectar: true };
+  }
   return r;
 }
 
-export async function reverterBancoAcao(entrada: unknown, chave: string) {
+export async function reverterBancoAcao(
+  entrada: unknown,
+  chave: string,
+): Promise<ResultadoViradaBancoAcao<Awaited<ReturnType<typeof reverterBanco>>>> {
   const p = ReverterBancoEntrada.safeParse(entrada);
   if (!p.success) return falha('Informe sua senha atual e o código 2FA (6 dígitos).', errosZod(p.error.issues));
-  const r = await executarConfig('banco_dados', (token) => reverterBanco(token, p.data, chave));
+  let reconectar = false;
+  const r = await executarConfig('banco_dados', async (token) => {
+    try {
+      return await reverterBanco(token, p.data, chave);
+    } catch (e) {
+      if (ehQuedaTransitoriaApi(e)) {
+        reconectar = true;
+      }
+      throw e;
+    }
+  });
   if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
+  if (!r.ok && reconectar) {
+    return { ...r, reconectar: true };
+  }
   return r;
 }
