@@ -1266,5 +1266,153 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       ).toMatchObject({ arvore_catalogo: ['Fixacao', 'Suporte'] });
     }
   }, 90_000);
+
+  it('RN-CAD-18 (ERP-01 — regressões permanentes REST, PostgreSQL 16): ordem inversa (Suporte- → Suporte+), carga delta em Suporte+ e reenvio isolado de AUDSUP2 preservando AUDSUP1 sem duplicação de nós', async () => {
+    const tenantId = await criarTenant(efemero.admin, 'erp01-audsup-rest', ['cadastros']);
+    const credId = (
+      await admin(
+        `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+         VALUES ($1, 'conector-audsup', decode($2, 'hex'), 'audsup01') RETURNING id`,
+        [tenantId, 'dd'.repeat(32)],
+      )
+    )[0]!.id as string;
+    const opts = { conectorId: 'conector-audsup', credencialId: credId };
+
+    // (a) Ordem inversa: AUDSUP2 (Suporte-) criado antes de AUDSUP1 (Suporte+)
+    const rSup2 = await chamar(tenantId, 'POST', '/produtos', {
+      ...opts,
+      corpo: {
+        external_id: 'AUDSUP2',
+        sku: 'SKU-AUDSUP2',
+        nome: 'Suporte Negativo Inicial',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        marca: 'BAP',
+        marca_codigo: 'MRC-SUP2',
+        aplicacao: 'Aplicação inicial AUDSUP2',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+        ativo: true,
+      },
+    });
+    expect(rSup2.resposta.status).toBe(201);
+    expect(rSup2.resposta.corpo).toMatchObject({
+      external_id: 'AUDSUP2',
+      arvore_catalogo: ['Suspensão', 'Suporte-'],
+      catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+    });
+
+    const rSup1 = await chamar(tenantId, 'POST', '/produtos', {
+      ...opts,
+      corpo: {
+        external_id: 'AUDSUP1',
+        sku: 'SKU-AUDSUP1',
+        nome: 'Suporte Positivo Inicial',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        marca: 'BAP',
+        marca_codigo: 'MRC-SUP1',
+        aplicacao: 'Aplicação inicial AUDSUP1',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+        ativo: true,
+      },
+    });
+    expect(rSup1.resposta.status).toBe(201);
+    expect(rSup1.resposta.corpo).toMatchObject({
+      external_id: 'AUDSUP1',
+      arvore_catalogo: ['Suspensão', 'Suporte+'],
+      catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+    });
+
+    const listarNos = () =>
+      admin(
+        `SELECT id, nivel, nome, codigo, external_id, ativo, deleted_at
+           FROM cadastros.catalogo_no
+          WHERE tenant_id = $1
+          ORDER BY nivel, codigo COLLATE "C"`,
+        [tenantId],
+      );
+
+    const nosIniciais = await listarNos();
+    expect(nosIniciais.map(({ nivel, nome, codigo, external_id }) => ({ nivel, nome, codigo, external_id }))).toEqual([
+      { nivel: 1, nome: 'Suspensão', codigo: 'SUSPENSAO', external_id: 'ARV:SUSPENSAO' },
+      { nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' },
+      { nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' },
+    ]);
+    const idsIniciais = nosIniciais.map((n) => `${n.external_id}:${n.id}`);
+    const noMenosInicial = nosIniciais.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C')!;
+
+    // (b) Carga delta incremental alterando nome e atributos de AUDSUP1 (Suporte+) sem colidir/sobrescrever Suporte-
+    const rDeltaSup1 = await chamar(tenantId, 'PATCH', '/produtos/:id', {
+      ...opts,
+      params: { id: 'ext:AUDSUP1' },
+      corpo: {
+        nome: 'Suporte Positivo Delta',
+        marca: 'BAP PRO',
+        marca_codigo: 'MRC-SUP1-DELTA',
+        aplicacao: 'Aplicação delta AUDSUP1',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+      },
+    });
+    expect(rDeltaSup1.resposta.status).toBe(200);
+    expect(rDeltaSup1.resposta.corpo).toMatchObject({
+      external_id: 'AUDSUP1',
+      nome: 'Suporte Positivo Delta',
+      marca: 'BAP PRO',
+      marca_codigo: 'MRC-SUP1-DELTA',
+      aplicacao: 'Aplicação delta AUDSUP1',
+      arvore_catalogo: ['Suspensão', 'Suporte+'],
+      catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+    });
+
+    const nosAposDelta = await listarNos();
+    expect(nosAposDelta).toHaveLength(3);
+    expect(nosAposDelta.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C')).toEqual(noMenosInicial);
+    expect(nosAposDelta.map((n) => `${n.external_id}:${n.id}`)).toEqual(idsIniciais);
+
+    // Snapshot de AUDSUP1 antes do reenvio isolado de AUDSUP2
+    const audSup1Antes = (await chamar(tenantId, 'GET', '/produtos/:id', { ...opts, params: { id: 'ext:AUDSUP1' } })).resposta.corpo;
+
+    // (c) Reenvio isolado de AUDSUP2 (Suporte-) via PUT e PATCH preservando intacto AUDSUP1 sem duplicação de nós
+    const rReenvioPut = await chamar(tenantId, 'PUT', '/produtos/:id', {
+      ...opts,
+      params: { id: 'ext:AUDSUP2' },
+      corpo: {
+        sku: 'SKU-AUDSUP2',
+        nome: 'Suporte Negativo Reenviado',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        marca: 'BAP',
+        marca_codigo: 'MRC-SUP2-R1',
+        aplicacao: 'Aplicação reenviada AUDSUP2',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+        ativo: true,
+      },
+    });
+    expect(rReenvioPut.resposta.status).toBe(200);
+    expect(rReenvioPut.resposta.corpo).toMatchObject({
+      external_id: 'AUDSUP2',
+      nome: 'Suporte Negativo Reenviado',
+      arvore_catalogo: ['Suspensão', 'Suporte-'],
+      catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+    });
+
+    const rReenvioPatch = await chamar(tenantId, 'PATCH', '/produtos/:id', {
+      ...opts,
+      params: { id: 'ext:AUDSUP2' },
+      corpo: { arvore_catalogo: ['Suspensão', 'Suporte-'] },
+    });
+    expect(rReenvioPatch.resposta.status).toBe(200);
+
+    const audSup1Depois = (await chamar(tenantId, 'GET', '/produtos/:id', { ...opts, params: { id: 'ext:AUDSUP1' } })).resposta.corpo;
+    expect(audSup1Depois).toEqual(audSup1Antes);
+
+    const nosFinais = await listarNos();
+    expect(nosFinais).toHaveLength(3);
+    expect(nosFinais.every((n) => n.ativo === true && n.deleted_at === null)).toBe(true);
+    expect(nosFinais.map((n) => `${n.external_id}:${n.id}`)).toEqual(idsIniciais);
+  }, 60_000);
 });
 

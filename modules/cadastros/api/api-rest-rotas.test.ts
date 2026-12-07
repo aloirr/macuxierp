@@ -131,6 +131,8 @@ class ApiRestCadastrosMemoria implements RepositorioApiRestCadastros {
         ncm: p.ncm,
         cest: p.cest ?? null,
         marca: p.marca ?? null,
+        marca_codigo: p.marca_codigo ?? null,
+        aplicacao: p.aplicacao ?? null,
         catalogo_no_id: p.catalogo_no_id ?? null,
         catalogo_no_external_id: cadeia[0]?.external_id ?? null,
         arvore_catalogo: arvoreCatalogo,
@@ -1028,5 +1030,169 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
         expect(g.resposta.corpo).toMatchObject({ arvore_catalogo: ['Suspensão', ordem[i]] });
       }
     }
+  });
+
+  describe('ERP-01 (RN-CAD-18): regressões permanentes FNV-1a (ordem inversa, carga delta e reenvio isolado)', () => {
+    const criarProdutoAud = (
+      env: ReturnType<typeof criarAmbiente>,
+      ext: 'AUDSUP1' | 'AUDSUP2',
+      seg: 'Suporte+' | 'Suporte-',
+      extra: Record<string, unknown> = {},
+    ) =>
+      env.chamar('POST', '/produtos', {
+        corpo: {
+          external_id: ext,
+          sku: `SKU-${ext}`,
+          nome: `Produto ${ext} (${seg})`,
+          unidade: 'UN',
+          ncm: '87083019',
+          marca: 'BAP',
+          marca_codigo: `MRC-${ext}`,
+          aplicacao: `Aplicação inicial ${ext}`,
+          arvore_catalogo: ['Suspensão', seg],
+          ativo: true,
+          ...extra,
+        },
+      });
+
+    const resumoNos = async (env: ReturnType<typeof criarAmbiente>) =>
+      (await env.repos.catalogo.listar())
+        .map((n) => ({ nivel: n.nivel, nome: n.nome, codigo: n.codigo, external_id: n.external_id }))
+        .sort((a, b) => a.nivel - b.nivel || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
+
+    it('RN-CAD-18 (ERP-01 — ordem inversa): Suporte- processado antes de Suporte+ gera exatamente os mesmos códigos/external_ids FNV-1a distintos e estáveis', async () => {
+      const envDireto = criarAmbiente();
+      envDireto.repos.oficiais.ncms.add('87083019');
+      await criarProdutoAud(envDireto, 'AUDSUP1', 'Suporte+');
+      await criarProdutoAud(envDireto, 'AUDSUP2', 'Suporte-');
+
+      const envInverso = criarAmbiente();
+      envInverso.repos.oficiais.ncms.add('87083019');
+      const rMenos = await criarProdutoAud(envInverso, 'AUDSUP2', 'Suporte-');
+      const rMais = await criarProdutoAud(envInverso, 'AUDSUP1', 'Suporte+');
+
+      expect(rMenos.resposta.status).toBe(201);
+      expect(rMais.resposta.status).toBe(201);
+      expect(rMenos.resposta.corpo).toMatchObject({
+        external_id: 'AUDSUP2',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+      });
+      expect(rMais.resposta.corpo).toMatchObject({
+        external_id: 'AUDSUP1',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+      });
+
+      const nosDireto = await resumoNos(envDireto);
+      const nosInverso = await resumoNos(envInverso);
+      expect(nosInverso).toEqual(nosDireto);
+      expect(nosInverso).toEqual([
+        { nivel: 1, nome: 'Suspensão', codigo: 'SUSPENSAO', external_id: 'ARV:SUSPENSAO' },
+        { nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' },
+        { nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' },
+      ]);
+    });
+
+    it('RN-CAD-18 (ERP-01 — carga delta): atualização incremental de atributos e nome em Suporte+ não colide nem sobrescreve o nó Suporte-', async () => {
+      const env = criarAmbiente();
+      env.repos.oficiais.ncms.add('87083019');
+      await criarProdutoAud(env, 'AUDSUP1', 'Suporte+');
+      await criarProdutoAud(env, 'AUDSUP2', 'Suporte-');
+
+      const noMenosAntes = (await env.repos.catalogo.listar()).find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C');
+      const noMaisAntes = (await env.repos.catalogo.listar()).find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6');
+      expect(noMenosAntes).toBeDefined();
+      expect(noMaisAntes).toBeDefined();
+
+      // Carga delta incremental (PATCH) alterando nome e atributos do produto em Suporte+
+      const deltaPatch = await env.chamar('PATCH', '/produtos/:id', {
+        params: { id: 'ext:AUDSUP1' },
+        corpo: {
+          nome: 'Suporte Positivo Delta',
+          marca: 'BAP PRO',
+          marca_codigo: 'MRC-DELTA-1',
+          aplicacao: 'Aplicação incremental atualizada',
+          arvore_catalogo: ['Suspensão', 'Suporte+'],
+        },
+      });
+      expect(deltaPatch.resposta.status).toBe(200);
+      expect(deltaPatch.resposta.corpo).toMatchObject({
+        external_id: 'AUDSUP1',
+        nome: 'Suporte Positivo Delta',
+        marca: 'BAP PRO',
+        marca_codigo: 'MRC-DELTA-1',
+        aplicacao: 'Aplicação incremental atualizada',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+      });
+
+      const nosDepois = await env.repos.catalogo.listar();
+      expect(nosDepois).toHaveLength(3);
+      const noMenosDepois = nosDepois.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C');
+      const noMaisDepois = nosDepois.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6');
+      expect(noMenosDepois).toEqual(noMenosAntes);
+      expect(noMaisDepois?.id).toBe(noMaisAntes?.id);
+
+      const getAudSup2 = await env.chamar('GET', '/produtos/:id', { params: { id: 'ext:AUDSUP2' } });
+      expect(getAudSup2.resposta.corpo).toMatchObject({
+        external_id: 'AUDSUP2',
+        nome: 'Produto AUDSUP2 (Suporte-)',
+        marca: 'BAP',
+        marca_codigo: 'MRC-AUDSUP2',
+        aplicacao: 'Aplicação inicial AUDSUP2',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+      });
+    });
+
+    it('RN-CAD-18 (ERP-01 — reenvio isolado): reenvio isolado de AUDSUP2 (Suporte-) preserva intacto AUDSUP1 (Suporte+) sem duplicação de nós', async () => {
+      const env = criarAmbiente();
+      env.repos.oficiais.ncms.add('87083019');
+      await criarProdutoAud(env, 'AUDSUP1', 'Suporte+');
+      await criarProdutoAud(env, 'AUDSUP2', 'Suporte-');
+
+      const idsAntes = (await env.repos.catalogo.listar())
+        .map((n) => `${n.external_id}:${n.id}`)
+        .sort();
+      const audSup1Antes = (await env.chamar('GET', '/produtos/:id', { params: { id: 'ext:AUDSUP1' } })).resposta.corpo;
+
+      // Reenvio isolado de AUDSUP2 via PUT e PATCH repetidos
+      const reenvioPut = await env.chamar('PUT', '/produtos/:id', {
+        params: { id: 'ext:AUDSUP2' },
+        corpo: {
+          sku: 'SKU-AUDSUP2',
+          nome: 'Produto AUDSUP2 Reenviado',
+          unidade: 'UN',
+          ncm: '87083019',
+          marca: 'BAP',
+          marca_codigo: 'MRC-AUDSUP2-R1',
+          aplicacao: 'Reenvio isolado AUDSUP2',
+          arvore_catalogo: ['Suspensão', 'Suporte-'],
+          ativo: true,
+        },
+      });
+      expect(reenvioPut.resposta.status).toBe(200);
+      expect(reenvioPut.resposta.corpo).toMatchObject({
+        external_id: 'AUDSUP2',
+        nome: 'Produto AUDSUP2 Reenviado',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+      });
+
+      const reenvioPatch = await env.chamar('PATCH', '/produtos/:id', {
+        params: { id: 'ext:AUDSUP2' },
+        corpo: { arvore_catalogo: ['Suspensão', 'Suporte-'] },
+      });
+      expect(reenvioPatch.resposta.status).toBe(200);
+
+      // AUDSUP1 preservado intacto e zero duplicação de nós (mesmos IDs)
+      const audSup1Depois = (await env.chamar('GET', '/produtos/:id', { params: { id: 'ext:AUDSUP1' } })).resposta.corpo;
+      expect(audSup1Depois).toEqual(audSup1Antes);
+
+      const nosDepois = await env.repos.catalogo.listar();
+      expect(nosDepois).toHaveLength(3);
+      expect(nosDepois.map((n) => `${n.external_id}:${n.id}`).sort()).toEqual(idsAntes);
+    });
   });
 });
