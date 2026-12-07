@@ -69,21 +69,28 @@ const GERADOS_ENV_PADRAO = [
   'MACUXIERP_SENHA_CONFIG=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
 ].join('\n');
 
-function responderPsqlPapeisERlsOk(sql, opts) {
+function responderPsqlPapeisERlsOk(sql, opts, { configComLogin = true, mailComLogin = false } = {}) {
   const user = opts?.env?.PGUSER;
   if (sql.includes('FROM pg_roles r') && sql.includes('macuxierp_app')) {
-    return {
-      stdout:
-        'macuxierp_app|t|f|f|f|f\nmacuxierp_config|t|f|f|f|f\nmacuxierp_leitura|t|f|f|f|f\nmacuxierp_worker|t|f|f|f|f\n',
-      stderr: '',
-    };
+    const linhas = [
+      'macuxierp_app|t|f|f|f|f',
+      `macuxierp_config|${configComLogin ? 't' : 'f'}|f|f|f|f`,
+      'macuxierp_leitura|t|f|f|f|f',
+      ...(mailComLogin ? ['macuxierp_mail|t|f|f|f|f'] : []),
+      'macuxierp_worker|t|f|f|f|f',
+    ];
+    return { stdout: `${linhas.join('\n')}\n`, stderr: '' };
   }
   if (sql.includes('pg_auth_members')) return { stdout: '\n', stderr: '' };
+  if (sql.includes('SET LOCAL ROLE macuxierp_config') && user === 'macuxierp_app') {
+    return { stdout: 'macuxierp_config|t|t\n', stderr: '' };
+  }
   if (sql.includes('has_schema_privilege') || sql.includes('has_function_privilege')) {
     if (user === 'macuxierp_app') return { stdout: 'macuxierp_app|t|t\n', stderr: '' };
     if (user === 'macuxierp_worker') return { stdout: 'macuxierp_worker|t|t\n', stderr: '' };
     if (user === 'macuxierp_leitura') return { stdout: 'macuxierp_leitura|t|t|t\n', stderr: '' };
     if (user === 'macuxierp_config') return { stdout: 'macuxierp_config|t|t\n', stderr: '' };
+    if (user === 'macuxierp_mail') return { stdout: 'macuxierp_mail|t\n', stderr: '' };
   }
   if (sql.includes('FROM cadastros.produto') && user === 'macuxierp_app' && !sql.includes('set_config')) {
     return { stdout: '0|0|0|0\n', stderr: '' };
@@ -1453,6 +1460,171 @@ describe('macuxi-erp-dbctl — Bloco 1 (BD-01..BD-05): credenciais, staging atô
     await assert.rejects(() => ops.prepararBanco(DESTINO, { modoPreparo: 'completo' }), (e) => e.codigo === 'CREDENCIAIS_PAPEIS_AUSENTES');
     await assert.rejects(() => ops.copiarDadosCompleto(DESTINO), (e) => e.codigo === 'CREDENCIAIS_PAPEIS_AUSENTES');
     await assert.rejects(() => ops.conferirPosCopia(DESTINO), (e) => e.codigo === 'CREDENCIAIS_PAPEIS_AUSENTES');
+  });
+
+  it('BD-02 (VM real · MACUXIERP_SENHA_CONFIG vazia/ausente + MACUXIERP_SENHA_MAIL em gerados.env): aplica NOLOGIN, exige rolcanlogin=f, valida SET LOCAL ROLE via macuxierp_app e autentica macuxierp_mail', async () => {
+    const env = criarAmbienteTeste('vm-real-config-vazia', { comGeradosEnv: false });
+    const senhaApp = '11'.repeat(32);
+    const senhaWorker = '22'.repeat(32);
+    const senhaLeitura = '33'.repeat(32);
+    const senhaMail = '55'.repeat(32);
+    writeFileSync(
+      join(env.pastaApp, 'gerados.env'),
+      [
+        `MACUXIERP_SENHA_APP=${senhaApp}`,
+        `MACUXIERP_SENHA_WORKER=${senhaWorker}`,
+        `MACUXIERP_SENHA_LEITURA=${senhaLeitura}`,
+        `MACUXIERP_SENHA_MAIL=${senhaMail}`,
+      ].join('\n') + '\n',
+      { mode: 0o600 },
+    );
+    writeFileSync(join(env.pastaApp, '.env'), 'MACUXIERP_SENHA_CONFIG=\n', { mode: 0o600 });
+
+    const chamadasPsql = [];
+    let forcarConfigComLogin = false;
+
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args, opts) {
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          chamadasPsql.push({ args: [...args], sql, pgUser: opts?.env?.PGUSER, pgPassword: opts?.env?.PGPASSWORD });
+          if (forcarConfigComLogin && sql.includes('FROM pg_roles r') && sql.includes('macuxierp_app')) {
+            return responderPsqlPapeisERlsOk(sql, opts, { configComLogin: true, mailComLogin: true });
+          }
+          const resp = responderPsqlPapeisERlsOk(sql, opts, { configComLogin: false, mailComLogin: true });
+          if (resp) return resp;
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0145_teste.sql\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const prep = await ops.prepararBanco(DESTINO, { modoPreparo: 'completo' });
+    assert.equal(prep.papeis_ok, true);
+
+    const alterRoles = chamadasPsql.find((c) => c.sql.includes('ALTER ROLE macuxierp_app LOGIN PASSWORD'));
+    assert.ok(alterRoles, 'deve aplicar SCRAM nos papéis obrigatórios');
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_worker LOGIN PASSWORD 'SCRAM-SHA-256\$/);
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_leitura LOGIN PASSWORD 'SCRAM-SHA-256\$/);
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_mail LOGIN PASSWORD 'SCRAM-SHA-256\$/);
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_config NOLOGIN PASSWORD NULL;/);
+    assert.ok(!alterRoles.sql.includes('ALTER ROLE macuxierp_config LOGIN PASSWORD'));
+
+    // Nunca autentica diretamente como macuxierp_config; valida via SET LOCAL ROLE em macuxierp_app com --single-transaction
+    assert.ok(!chamadasPsql.some((c) => c.pgUser === 'macuxierp_config'));
+    const sondaSetRole = chamadasPsql.find(
+      (c) => c.pgUser === 'macuxierp_app' && c.sql.includes('SET LOCAL ROLE macuxierp_config'),
+    );
+    assert.ok(sondaSetRole, 'deve validar macuxierp_config via SET LOCAL ROLE em macuxierp_app');
+    assert.ok(sondaSetRole.args.includes('--single-transaction'));
+
+    const sondaMail = chamadasPsql.find((c) => c.pgUser === 'macuxierp_mail');
+    assert.ok(sondaMail, 'deve autenticar como macuxierp_mail quando MACUXIERP_SENHA_MAIL está presente');
+    assert.equal(sondaMail.pgPassword, senhaMail);
+
+    // conferirPosCopia aprova 5/5 com detalhe explícito de NOLOGIN
+    const conf = await ops.conferirPosCopia(DESTINO);
+    const itemPapeis = conf.find((c) => c.item === 'Papéis autenticados (5)');
+    assert.ok(itemPapeis);
+    assert.equal(itemPapeis.conferido, true);
+    assert.match(itemPapeis.destino, /5\/5 verificados e íntegros \(macuxierp_config NOLOGIN via SET LOCAL ROLE\)/);
+
+    // Se pg_roles devolver macuxierp_config com rolcanlogin=t quando MACUXIERP_SENHA_CONFIG está vazia -> reprova!
+    forcarConfigComLogin = true;
+    await assert.rejects(
+      () => ops.prepararBanco(DESTINO, { modoPreparo: 'completo' }),
+      (err) => err.codigo === 'FALHA_PAPEIS_RLS' && /macuxierp_config atributos fora do padrão/.test(err.message),
+    );
+  });
+
+  it('BD-02 (VM real · MACUXIERP_SENHA_CONFIG preenchida em .env + MACUXIERP_SENHA_MAIL em gerados.env): aplica SCRAM LOGIN, exige rolcanlogin=t e autentica macuxierp_config com senha do .env', async () => {
+    const env = criarAmbienteTeste('vm-real-config-env', { comGeradosEnv: false });
+    const senhaApp = '11'.repeat(32);
+    const senhaWorker = '22'.repeat(32);
+    const senhaLeitura = '33'.repeat(32);
+    const senhaConfigEnv = '44'.repeat(32);
+    const senhaConfigGeradosAntiga = '99'.repeat(32);
+    const senhaMail = '55'.repeat(32);
+
+    // .env guarda MACUXIERP_SENHA_CONFIG (prevalece sobre gerados.env) e também serve de fallback para obrigatória ausente em gerados.env
+    writeFileSync(
+      join(env.pastaApp, 'gerados.env'),
+      [
+        `MACUXIERP_SENHA_APP=${senhaApp}`,
+        `MACUXIERP_SENHA_WORKER=${senhaWorker}`,
+        `MACUXIERP_SENHA_MAIL=${senhaMail}`,
+        `MACUXIERP_SENHA_CONFIG=${senhaConfigGeradosAntiga}`,
+      ].join('\n') + '\n',
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(env.pastaApp, '.env'),
+      [
+        `MACUXIERP_SENHA_LEITURA=${senhaLeitura}`,
+        `MACUXIERP_SENHA_CONFIG=${senhaConfigEnv}`,
+      ].join('\n') + '\n',
+      { mode: 0o600 },
+    );
+
+    const chamadasPsql = [];
+    let forcarConfigSemLogin = false;
+
+    const ops = criarOperacoesReaisHost({
+      pastaApp: env.pastaApp,
+      pastaScripts: env.base,
+      arquivoTrava: env.arquivoTrava,
+      pastaTmpBase: env.pastaTmpBase,
+      conferirRota: () => 'eth0',
+      async executarComando(bin, args, opts) {
+        if (bin === 'psql') {
+          const sql = args[args.length - 1] || '';
+          chamadasPsql.push({ args: [...args], sql, pgUser: opts?.env?.PGUSER, pgPassword: opts?.env?.PGPASSWORD });
+          if (forcarConfigSemLogin && sql.includes('FROM pg_roles r') && sql.includes('macuxierp_app')) {
+            return responderPsqlPapeisERlsOk(sql, opts, { configComLogin: false, mailComLogin: true });
+          }
+          const resp = responderPsqlPapeisERlsOk(sql, opts, { configComLogin: true, mailComLogin: true });
+          if (resp) return resp;
+          if (sql.includes('FROM pg_database')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('controle.migracao')) return { stdout: '0145_teste.sql\n', stderr: '' };
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const prep = await ops.prepararBanco(DESTINO, { modoPreparo: 'completo' });
+    assert.equal(prep.papeis_ok, true);
+
+    const alterRoles = chamadasPsql.find((c) => c.sql.includes('ALTER ROLE macuxierp_app LOGIN PASSWORD'));
+    assert.ok(alterRoles);
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_config LOGIN PASSWORD 'SCRAM-SHA-256\$/);
+    assert.match(alterRoles.sql, /ALTER ROLE macuxierp_mail LOGIN PASSWORD 'SCRAM-SHA-256\$/);
+    assert.ok(!alterRoles.sql.includes('NOLOGIN'));
+
+    const sondaConfig = chamadasPsql.find((c) => c.pgUser === 'macuxierp_config');
+    assert.ok(sondaConfig, 'deve autenticar diretamente como macuxierp_config');
+    assert.equal(sondaConfig.pgPassword, senhaConfigEnv, 'MACUXIERP_SENHA_CONFIG do .env deve prevalecer sobre gerados.env');
+    assert.ok(!chamadasPsql.some((c) => c.sql.includes('SET LOCAL ROLE macuxierp_config')));
+
+    const conf = await ops.conferirPosCopia(DESTINO);
+    const itemPapeis = conf.find((c) => c.item === 'Papéis autenticados (5)');
+    assert.ok(itemPapeis);
+    assert.equal(itemPapeis.conferido, true);
+    assert.equal(itemPapeis.destino, '5/5 autenticados e íntegros');
+
+    // Se pg_roles devolver macuxierp_config com rolcanlogin=f quando MACUXIERP_SENHA_CONFIG está preenchida -> reprova!
+    forcarConfigSemLogin = true;
+    await assert.rejects(
+      () => ops.prepararBanco(DESTINO, { modoPreparo: 'completo' }),
+      (err) => err.codigo === 'FALHA_PAPEIS_RLS' && /macuxierp_config atributos fora do padrão/.test(err.message),
+    );
   });
 
   it('BD-03: destino existente com dados + CREATEDB usa staging temporário, promove atomicamente e descarta staging em falha preservando destino', async () => {
