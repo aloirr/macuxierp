@@ -41,10 +41,9 @@ const HMAC_B = `decode('${'22'.repeat(32)}', 'hex')`;
 const CIF_A = `decode('${'aa'.repeat(36)}', 'hex')`;
 const CIF_B = `decode('${'bb'.repeat(36)}', 'hex')`;
 
-const ESCOPOS_47 = [
+const ESCOPOS_43 = [
   'filiais:ler', 'filiais:escrever', 'filiais:lote', 'filiais:webhook',
   'vendedores:ler', 'vendedores:escrever', 'vendedores:lote', 'vendedores:webhook',
-  'catalogo:ler', 'catalogo:escrever', 'catalogo:lote', 'catalogo:webhook',
   'formas-pagamento:ler', 'formas-pagamento:escrever', 'formas-pagamento:lote', 'formas-pagamento:webhook',
   'prazos-pagamento:ler', 'prazos-pagamento:escrever', 'prazos-pagamento:lote', 'prazos-pagamento:webhook',
   'produtos:ler', 'produtos:escrever', 'produtos:lote', 'produtos:webhook',
@@ -57,10 +56,9 @@ const ESCOPOS_47 = [
   'notas-fiscais:ler', 'notas-fiscais:webhook',
 ] as const;
 
-const EVENTOS_18 = [
+const EVENTOS_17 = [
   'cadastros.filial.alterada@v1',
   'cadastros.vendedor.alterado@v1',
-  'cadastros.catalogo_no.alterado@v1',
   'cadastros.condicao_pagamento.alterada@v1',
   'cadastros.produto.alterado@v1',
   'cadastros.preco.alterado@v1',
@@ -182,14 +180,14 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
     expect(reproc).toEqual({ estado: 'pendente', tentativas: 0, ultimo_http: null, ultimo_erro_codigo: null });
   });
 
-  it('(b) matriz dos 47 escopos, travas de plataforma.api_credencial, unicidade de nome e plataforma.api_autenticar', () => {
-    // Matriz completa dos 47 escopos válidos aceita; inválidos/vazio/nulos/duplicatas recusados
-    const sql47 = `ARRAY[${ESCOPOS_47.map((e) => `'${e}'`).join(', ')}]::text[]`;
-    const [ok47] = consultar<{ ok: boolean; qtd: number }>(
+  it('(b) matriz dos 43 escopos, travas de plataforma.api_credencial, unicidade de nome e plataforma.api_autenticar', () => {
+    // Matriz completa dos 43 escopos válidos aceita; inválidos/vazio/nulos/duplicatas recusados
+    const sql43 = `ARRAY[${ESCOPOS_43.map((e) => `'${e}'`).join(', ')}]::text[]`;
+    const [ok43] = consultar<{ ok: boolean; qtd: number }>(
       banco.conexao,
-      `SELECT plataforma.api_escopos_validos(${sql47}) AS ok, cardinality(${sql47})::int AS qtd`,
+      `SELECT plataforma.api_escopos_validos(${sql43}) AS ok, cardinality(${sql43})::int AS qtd`,
     );
-    expect(ok47).toEqual({ ok: true, qtd: 47 });
+    expect(ok43).toEqual({ ok: true, qtd: 43 });
 
     const escoposInvalidos = [
       "ARRAY['banana:ler']::text[]",
@@ -387,7 +385,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
           ativo: false,
           chave_cifrada_nula: true,
           chave_mestra_nula: true,
-          qtd_escopos: 27,
+          qtd_escopos: 24,
         },
         {
           id: idAtivaMesmoNome,
@@ -396,7 +394,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
           ativo: true,
           chave_cifrada_nula: true,
           chave_mestra_nula: true,
-          qtd_escopos: 27,
+          qtd_escopos: 24,
         },
         {
           id: idSubstituida,
@@ -405,7 +403,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
           ativo: false,
           chave_cifrada_nula: true,
           chave_mestra_nula: true,
-          qtd_escopos: 27,
+          qtd_escopos: 24,
         },
         {
           id: idAtiva,
@@ -414,7 +412,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
           ativo: true,
           chave_cifrada_nula: true,
           chave_mestra_nula: true,
-          qtd_escopos: 27,
+          qtd_escopos: 24,
         },
       ]);
 
@@ -437,13 +435,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST Central (T-0168 Fa
       `SELECT id FROM plataforma.api_credencial WHERE tenant_id = '${A.id}' AND ativo = true LIMIT 1`,
     );
 
-    // Todos os 18 eventos de domínio são válidos em api_webhook.eventos
-    const sql18 = `ARRAY[${EVENTOS_18.map((e) => `'${e}'`).join(', ')}]::text[]`;
-    const [ok18] = consultar<{ ok: boolean; qtd: number }>(
+    // Todos os 17 eventos de domínio são válidos em api_webhook.eventos
+    const sql17 = `ARRAY[${EVENTOS_17.map((e) => `'${e}'`).join(', ')}]::text[]`;
+    const [ok17] = consultar<{ ok: boolean; qtd: number }>(
       banco.conexao,
-      `SELECT plataforma.api_eventos_validos(${sql18}) AS ok, cardinality(${sql18})::int AS qtd`,
+      `SELECT plataforma.api_eventos_validos(${sql17}) AS ok, cardinality(${sql17})::int AS qtd`,
     );
-    expect(ok18).toEqual({ ok: true, qtd: 18 });
+    expect(ok17).toEqual({ ok: true, qtd: 17 });
 
     // Eventos inválidos em api_webhook.eventos: @1, @v0, sintético teste@v1, desconhecido, vazio e duplicado
     const eventosInvalidosAssinatura = [
