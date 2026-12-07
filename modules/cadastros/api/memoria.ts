@@ -533,10 +533,19 @@ export function repositoriosEmMemoria() {
 
       let paiId: string | null = null;
       for (const no of plano.nos) {
+        const porExt = catalogoBase.linhas.find((n) => !n.excluido && n.external_id === no.external_id);
+        if (porExt) {
+          porExt.inativo = false;
+          porExt.nome = no.nome;
+          paiId = porExt.id;
+          continue;
+        }
         const ativo = catalogoBase.irmao(paiId, no.codigo);
         if (ativo) {
           ativo.inativo = false;
-          ativo.nome = no.nome;
+          if (!ativo.external_id || ativo.external_id === no.external_id) {
+            ativo.nome = no.nome;
+          }
           paiId = ativo.id;
           continue;
         }

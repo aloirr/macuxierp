@@ -371,7 +371,11 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
     case 'filiais':
       return {
         ...base,
-        ...(ex.external_id ? { codigo: ex.external_id.slice(0, 20) } : {}),
+        ...(typeof ex.codigo === 'string' && ex.codigo.length > 0
+          ? { codigo: ex.codigo }
+          : ex.external_id
+            ? { codigo: ex.external_id.slice(0, 20) }
+            : {}),
         nome: ex.nome ?? ex.razao_social,
         ...removerNulosParaEntrada({
           cnpj: ex.cnpj,

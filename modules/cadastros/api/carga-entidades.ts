@@ -375,15 +375,16 @@ async function catalogoNo(l: LinhaCatalogoNo, st: Estado): Promise<Saida> {
       return { erros: [{ ...erroLinha(l.linha, 'pai_external_id', 'CARGA_DEPENDENCIA', 'Nó pai ainda não existe: envie o pai antes (ou no mesmo lote).'), entidade_faltante: 'catalogo_no' }] };
     }
   }
-  // RN-CAD-18: primeiro o external_id; depois (pai, código), pois o código é único só entre irmãos (as raízes são irmãs entre si)
+  // RN-CAD-18 / ERP-01: primeiro o external_id; depois (pai, código), pois o código é único só entre irmãos (as raízes são irmãs entre si).
+  // Dois external_id distintos NUNCA sobrescrevem o mesmo nó por colisão de código irmão.
   const porExt = await repo.porExternalId(l.external_id);
   const porCod = porExt ? null : d.codigo === undefined ? null : await repo.porPaiECodigo(paiId ?? null, d.codigo);
-  if (porCod?.external_id) {
+  if (porCod && porCod.external_id !== null && porCod.external_id !== l.external_id) {
     const m = mensagemCodigoDeIrmao(porCod.nome, porCod.external_id);
     return { erros: [{ ...erroLinha(l.linha, 'codigo', 'CARGA_CONFLITO', m), mensagem_hub: m }] };
   }
   const ex = porExt ?? porCod;
-  const adotar = !porExt && ex !== null;
+  const adotar = !porExt && ex !== null && ex.external_id === null;
   const aplicarAtivoNo = async (id: string, inativoAntes: boolean) => {
     if (l.ativo !== undefined && l.ativo === inativoAntes) await repo.definirAtivo(id, l.ativo);
   };

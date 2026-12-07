@@ -978,4 +978,55 @@ describe('API REST v1 de cadastros — inventário, escopos, RN-INF-18/22/24/25'
     );
     expect(resp.status).toBe(202);
   });
+
+  it('ERP-01 / RN-CAD-18: Suporte, Suporte+ e Suporte- coexistem sem colisão nas duas ordens (Suporte+ → Suporte- e Suporte- → Suporte+) e em reenvio isolado', async () => {
+    for (const ordem of [
+      ['Suporte+', 'Suporte-', 'Suporte'],
+      ['Suporte-', 'Suporte+', 'Suporte'],
+    ] as const) {
+      const env = criarAmbiente();
+      env.repos.oficiais.ncms.add('87083019');
+      for (let i = 0; i < ordem.length; i += 1) {
+        const seg = ordem[i]!;
+        const r = await env.chamar('POST', '/produtos', {
+          corpo: {
+            external_id: `ERP01-${i + 1}`,
+            sku: `SKU-ERP01-${i + 1}`,
+            nome: `Produto ${seg}`,
+            unidade: 'UN',
+            ncm: '87083019',
+            arvore_catalogo: ['Suspensão', seg],
+            ativo: true,
+          },
+        });
+        expect(r.resposta.status).toBe(201);
+        expect(r.resposta.corpo).toMatchObject({ arvore_catalogo: ['Suspensão', seg] });
+      }
+      // Reenvio isolado via PUT não sobrescreve o irmão
+      const rReenvio = await env.chamar('PUT', '/produtos/:id', {
+        params: { id: 'ext:ERP01-1' },
+        corpo: {
+          sku: 'SKU-ERP01-1',
+          nome: `Produto ${ordem[0]} v2`,
+          unidade: 'UN',
+          ncm: '87083019',
+          arvore_catalogo: ['Suspensão', ordem[0]],
+          ativo: true,
+        },
+      });
+      expect(rReenvio.resposta.status).toBe(200);
+      expect(rReenvio.resposta.corpo).toMatchObject({ arvore_catalogo: ['Suspensão', ordem[0]] });
+
+      const nos = (await env.repos.catalogo.listar()).filter((n) => n.nivel === 2).sort((a, b) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
+      expect(nos.map((n) => ({ nome: n.nome, codigo: n.codigo, external_id: n.external_id }))).toEqual([
+        { nome: 'Suporte', codigo: 'SUPORTE', external_id: 'ARV:SUSPENSAO/SUPORTE' },
+        { nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' },
+        { nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' },
+      ]);
+      for (let i = 0; i < ordem.length; i += 1) {
+        const g = await env.chamar('GET', '/produtos/:id', { params: { id: `ext:ERP01-${i + 1}` } });
+        expect(g.resposta.corpo).toMatchObject({ arvore_catalogo: ['Suspensão', ordem[i]] });
+      }
+    }
+  });
 });

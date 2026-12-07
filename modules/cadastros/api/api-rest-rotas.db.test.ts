@@ -162,7 +162,7 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(rFil1.resposta.status).toBe(201);
     expect(rFil1.resposta.cabecalhos?.location).toMatch(/^\/v1\/filiais\//);
     const fil1 = rFil1.resposta.corpo as Record<string, unknown>;
-    expect(fil1).toMatchObject({ external_id: 'FIL-MATRIZ', cnpj: '11222333000181', crt: '3', regime_pis_cofins: 'nao_cumulativo', padrao: true, ativo: true });
+    expect(fil1).toMatchObject({ external_id: 'FIL-MATRIZ', codigo: '0001', cnpj: '11222333000181', crt: '3', regime_pis_cofins: 'nao_cumulativo', padrao: true, ativo: true });
 
     // Conflito no POST com mesmo external_id → 409 CONFLITO
     await expect(
@@ -171,9 +171,11 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       }),
     ).rejects.toMatchObject({ status: 409, codigo: 'CONFLITO' });
 
-    // GET por UUID e por ext: (RN-INF-24)
-    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: String(fil1.id) } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ' });
-    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ' });
+    // GET por UUID, por ext: (RN-INF-24) e GET /filiais (CICLO-02/03: devolve codigo da filial)
+    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: String(fil1.id) } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ', codigo: '0001' });
+    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-MATRIZ' } })).resposta.corpo).toMatchObject({ id: fil1.id, external_id: 'FIL-MATRIZ', codigo: '0001' });
+    const listaFiliais = RespostaListaDelta.parse((await chamar(A, 'GET', '/filiais', { consulta: { limite: 20 } })).resposta.corpo);
+    expect(listaFiliais.itens).toEqual([expect.objectContaining({ id: fil1.id, external_id: 'FIL-MATRIZ', codigo: '0001' })]);
 
     // Isolamento RLS: Tenant B não enxerga filial do Tenant A (404)
     await expect(chamar(B, 'GET', '/filiais/:id', { params: { id: String(fil1.id) } })).rejects.toMatchObject({ status: 404 });
@@ -1123,6 +1125,146 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(porExt.get('ARV-LOTE-2')).toMatchObject({ arvore_catalogo: ['Motor', 'Distribuição', 'Tensores'], categoria: 'Motor' });
     expect(porExt.get('ARV-P1')).toMatchObject({ arvore_catalogo: ['Suspensão', 'Molas'], categoria: 'Suspensão' });
     expect(porExt.get('ARV-P2')).toMatchObject({ arvore_catalogo: [], categoria: null });
+  }, 90_000);
+
+  it('ERP-01 e CICLO-02/03: Suporte/Suporte+/Suporte- nas duas ordens (primeira carga, delta e reenvio isolado) e GET /v1/filiais com codigo', async () => {
+    // 1. CICLO-02/03: GET /v1/filiais e GET /v1/filiais/:id devolvem codigo (ordem do CNPJ, 4 dígitos)
+    const rFil02 = await chamar(A, 'PUT', '/filiais/:id', {
+      params: { id: 'ext:FIL-ORDEM-02' },
+      corpo: {
+        codigo: '99',
+        nome: 'Filial Ordem 0002',
+        cnpj: '11222333000262',
+        crt: '3',
+        regime_pis_cofins: 'nao_cumulativo',
+        logradouro: 'Av. Brasil',
+        numero: '200',
+        bairro: 'Compensa',
+        cidade: 'Manaus',
+        uf: 'AM',
+        cep: '69036110',
+        ativo: true,
+      },
+    });
+    expect(rFil02.resposta.status).toBe(201);
+    expect(rFil02.resposta.corpo).toMatchObject({ external_id: 'FIL-ORDEM-02', codigo: '0002', cnpj: '11222333000262' });
+    expect((await chamar(A, 'GET', '/filiais/:id', { params: { id: 'ext:FIL-ORDEM-02' } })).resposta.corpo).toMatchObject({
+      external_id: 'FIL-ORDEM-02',
+      codigo: '0002',
+    });
+    const listaFil = RespostaListaDelta.parse((await chamar(A, 'GET', '/filiais', { consulta: { limite: 50 } })).resposta.corpo);
+    const filPorExt = new Map(listaFil.itens.map((f) => [f.external_id, f]));
+    expect(filPorExt.get('FIL-ORDEM-02')).toMatchObject({ codigo: '0002' });
+
+    // 2. ERP-01: executor de lotes para primeira carga (completo), delta e reenvio isolado nas duas ordens, em tenants limpos
+    const executor = criarExecutorEntradaLote({
+      repositorios: repositoriosSql,
+      entrada: entradaSql,
+      outbox,
+      auditoria,
+      fila,
+      agora: () => new Date(),
+    });
+    const itemProd = (ext: string, sku: string, nome: string, arvore: string[]) => ({
+      external_id: ext,
+      alterado_em: new Date().toISOString(),
+      ativo: true,
+      sku,
+      nome,
+      unidade: 'UN',
+      ncm: '22021000',
+      cest: '0300700',
+      arvore_catalogo: arvore,
+    });
+
+    for (const [slug, prefixo, ordem] of [
+      ['orda', 'erp01aa1', ['Suporte+', 'Suporte-'] as const],
+      ['ordb', 'erp01bb2', ['Suporte-', 'Suporte+'] as const],
+    ] as const) {
+      const tenantId = await criarTenant(efemero.admin, `erp01-${slug}`, ['cadastros']);
+      const credId = (
+        await admin(
+          `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+           VALUES ($1, $2, decode($3, 'hex'), $4) RETURNING id`,
+          [tenantId, `conector-${slug}`, 'cc'.repeat(32), prefixo],
+        )
+      )[0]!.id as string;
+      const rodarLote = async (chave: string, modo: 'completo' | 'delta', registros: Record<string, unknown>[]) => {
+        const r = await chamar(tenantId, 'POST', '/produtos/lotes', {
+          conectorId: `conector-${slug}`,
+          credencialId: credId,
+          cabecalhos: { 'idempotency-key': chave },
+          corpo: {
+            versao_contrato: 'v1',
+            modo,
+            enviado_em: new Date().toISOString(),
+            ...(modo === 'completo' ? { sessao: { id: randomUUID(), parte: 1, ultimo: true } } : {}),
+            registros,
+          },
+        });
+        expect(r.resposta.status).toBe(202);
+        const loteId = LoteAceitoRest.parse(r.resposta.corpo).lote_id;
+        await worker.comTenant(tenantId, (tx) =>
+          executor.executar({ id: `tr-${chave}`, tipo: TRABALHO_ENTRADA_LOTE, tenant_id: tenantId, payload: { lote_id: loteId }, tentativas: 0 }, tx),
+        );
+        return RespostaLoteRest.parse(
+          (await chamar(tenantId, 'GET', '/lotes/:id', { conectorId: `conector-${slug}`, credencialId: credId, params: { id: loteId } })).resposta.corpo,
+        );
+      };
+
+      // Primeira carga (modo completo) na ordem definida
+      const primeira = await rodarLote(`chave-erp01-${slug}-completo`, 'completo', [
+        itemProd(`ERP01-${slug}-1`, `SKU-${slug}-1`, `Produto ${ordem[0]}`, ['Fixacao', ordem[0]]),
+        itemProd(`ERP01-${slug}-2`, `SKU-${slug}-2`, `Produto ${ordem[1]}`, ['Fixacao', ordem[1]]),
+      ]);
+      expect(primeira).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+      // Delta acrescentando "Suporte" e atualizando o primeiro item
+      const delta = await rodarLote(`chave-erp01-${slug}-delta`, 'delta', [
+        itemProd(`ERP01-${slug}-BASE`, `SKU-${slug}-BASE`, 'Produto Suporte', ['Fixacao', 'Suporte']),
+        itemProd(`ERP01-${slug}-1`, `SKU-${slug}-1`, `Produto ${ordem[0]} Delta`, ['Fixacao', ordem[0]]),
+      ]);
+      expect(delta).toMatchObject({ status: 'concluido', erros: [] });
+
+      // Reenvio isolado via PUT e PATCH /v1/produtos/:id
+      const reenvioPut = await chamar(tenantId, 'PUT', '/produtos/:id', {
+        conectorId: `conector-${slug}`,
+        credencialId: credId,
+        params: { id: `ext:ERP01-${slug}-2` },
+        corpo: { sku: `SKU-${slug}-2`, nome: `Produto ${ordem[1]} Reenvio`, unidade: 'UN', ncm: '22021000', cest: '0300700', arvore_catalogo: ['Fixacao', ordem[1]], ativo: true },
+      });
+      expect(reenvioPut.resposta.status).toBe(200);
+      expect(reenvioPut.resposta.corpo).toMatchObject({ arvore_catalogo: ['Fixacao', ordem[1]] });
+
+      const reenvioPatch = await chamar(tenantId, 'PATCH', '/produtos/:id', {
+        conectorId: `conector-${slug}`,
+        credencialId: credId,
+        params: { id: `ext:ERP01-${slug}-1` },
+        corpo: { arvore_catalogo: ['Fixacao', ordem[0]] },
+      });
+      expect(reenvioPatch.resposta.status).toBe(200);
+      expect(reenvioPatch.resposta.corpo).toMatchObject({ arvore_catalogo: ['Fixacao', ordem[0]] });
+
+      // Conferência no PostgreSQL real: 3 nós distintos sob Fixacao, sem colisão nem sobrescrita
+      const nos = await admin(
+        `SELECT external_id, codigo, nome FROM cadastros.catalogo_no WHERE tenant_id = $1 AND deleted_at IS NULL AND external_id LIKE 'ARV:FIXACAO/%' ORDER BY codigo COLLATE "C"`,
+        [tenantId],
+      );
+      expect(nos).toEqual([
+        { external_id: 'ARV:FIXACAO/SUPORTE', codigo: 'SUPORTE', nome: 'Suporte' },
+        { external_id: 'ARV:FIXACAO/SUPORTE-F6FDD5E6', codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+' },
+        { external_id: 'ARV:FIXACAO/SUPORTE-F8FDD90C', codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-' },
+      ]);
+      expect(
+        (await chamar(tenantId, 'GET', '/produtos/:id', { conectorId: `conector-${slug}`, credencialId: credId, params: { id: `ext:ERP01-${slug}-1` } })).resposta.corpo,
+      ).toMatchObject({ arvore_catalogo: ['Fixacao', ordem[0]] });
+      expect(
+        (await chamar(tenantId, 'GET', '/produtos/:id', { conectorId: `conector-${slug}`, credencialId: credId, params: { id: `ext:ERP01-${slug}-2` } })).resposta.corpo,
+      ).toMatchObject({ arvore_catalogo: ['Fixacao', ordem[1]] });
+      expect(
+        (await chamar(tenantId, 'GET', '/produtos/:id', { conectorId: `conector-${slug}`, credencialId: credId, params: { id: `ext:ERP01-${slug}-BASE` } })).resposta.corpo,
+      ).toMatchObject({ arvore_catalogo: ['Fixacao', 'Suporte'] });
+    }
   }, 90_000);
 });
 

@@ -34,8 +34,8 @@ export interface NoArvorePlanejado {
   readonly external_id: string;
 }
 
-/** Hash determinístico FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos (puro, sem I/O). */
-function hashCurtoArvore(texto: string): string {
+/** Hash determinístico FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos (puro, sem I/O; idêntico ao FDV). */
+function fnv1a32Hex8(texto: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < texto.length; i += 1) {
     h ^= texto.charCodeAt(i);
@@ -44,20 +44,23 @@ function hashCurtoArvore(texto: string): string {
   return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
 }
 
-function codigoSegmentoCatalogo(nomeTrimado: string): string {
-  const semAcento = nomeTrimado.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+/**
+ * ERP-01 (100% idêntico ao FDV): gera código ASCII determinístico (`<= 60` chars) preservando distinção
+ * quando o segmento contém símbolos (ex.: `"Suporte"`, `"Suporte+"`, `"Suporte-"` nunca colidem).
+ */
+export function codigoSegmentoCatalogo(nome: string): string {
+  const semAcento = nome.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+  const hash8 = fnv1a32Hex8(semAcento);
+  const temSimbolo = /[^A-Z0-9 ]/.test(semAcento);
   const slug = semAcento.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  if (slug.length === 0) {
-    return `SEG-${hashCurtoArvore(nomeTrimado.normalize('NFC'))}`;
-  }
-  if (slug.length <= LIMITE_CODIGO_NO_CATALOGO) {
+  if (!temSimbolo && slug.length > 0 && slug.length <= LIMITE_CODIGO_NO_CATALOGO) {
     return slug;
   }
-  const baseHash = semAcento.replace(/\s+/g, ' ').trim();
-  const sufixo = hashCurtoArvore(baseHash);
-  const maxPrefixo = LIMITE_CODIGO_NO_CATALOGO - sufixo.length - 1;
-  const prefixo = slug.slice(0, maxPrefixo).replace(/-+$/, '');
-  return `${prefixo || 'SEG'}-${sufixo}`;
+  if (!slug) {
+    return `NO-${hash8}`;
+  }
+  const prefixo = slug.slice(0, LIMITE_CODIGO_NO_CATALOGO - 9).replace(/-+$/, '');
+  return prefixo ? `${prefixo}-${hash8}` : `NO-${hash8}`;
 }
 
 function externalIdArvoreCatalogo(codigosAteNivel: readonly string[]): string {
@@ -65,7 +68,7 @@ function externalIdArvoreCatalogo(codigosAteNivel: readonly string[]): string {
   if (bruto.length <= LIMITE_EXTERNAL_ID_NO_CATALOGO) {
     return bruto;
   }
-  const sufixo = hashCurtoArvore(bruto);
+  const sufixo = fnv1a32Hex8(bruto);
   const maxPrefixo = LIMITE_EXTERNAL_ID_NO_CATALOGO - sufixo.length - 1;
   const prefixo = bruto.slice(0, maxPrefixo).replace(/[-/]+$/, '');
   return `${prefixo}-${sufixo}`;

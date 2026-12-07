@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIMITES_CATALOGO, categoriaDoProduto, cortarCatalogoDaEntrada, nivelDoNo, planejarArvoreCatalogo,
+  LIMITES_CATALOGO, categoriaDoProduto, codigoSegmentoCatalogo, cortarCatalogoDaEntrada, nivelDoNo, planejarArvoreCatalogo,
   validarCatalogoDoProduto, validarMoverNo, validarNoDoProduto, ordenarNosPaiPrimeiro, validarOfereceJunto,
   mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, type NoArvore,
 } from './catalogo';
@@ -56,15 +56,42 @@ describe('RN-CAD-18: árvore do catálogo', () => {
 });
 
 describe('RN-CAD-18 (ADR 0035): planejarArvoreCatalogo determinística', () => {
-  it('RN-CAD-18: aplica trim, descarta vazios e gera código ASCII [A-Z0-9-] e external_id ARV:... para cada nível', () => {
+  it('RN-CAD-18: aplica trim, descarta vazios e gera código ASCII [A-Z0-9-] e external_id ARV:... (com hash FNV-1a em símbolos)', () => {
     const r = planejarArvoreCatalogo(['  Freios  ', '   ', 'Pastilhas Dianteiras', 'Cerâmica / Premium']);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.nos).toEqual([
       { nivel: 1, nome: 'Freios', codigo: 'FREIOS', external_id: 'ARV:FREIOS' },
       { nivel: 2, nome: 'Pastilhas Dianteiras', codigo: 'PASTILHAS-DIANTEIRAS', external_id: 'ARV:FREIOS/PASTILHAS-DIANTEIRAS' },
-      { nivel: 3, nome: 'Cerâmica / Premium', codigo: 'CERAMICA-PREMIUM', external_id: 'ARV:FREIOS/PASTILHAS-DIANTEIRAS/CERAMICA-PREMIUM' },
+      {
+        nivel: 3,
+        nome: 'Cerâmica / Premium',
+        codigo: 'CERAMICA-PREMIUM-7E0FD012',
+        external_id: 'ARV:FREIOS/PASTILHAS-DIANTEIRAS/CERAMICA-PREMIUM-7E0FD012',
+      },
     ]);
+  });
+
+  it('RN-CAD-18 (ERP-01): Suporte, Suporte+ e Suporte- geram códigos e ARV:* distintos e idênticos ao FDV (FNV-1a 32-bit)', () => {
+    expect(codigoSegmentoCatalogo('Suporte')).toBe('SUPORTE');
+    expect(codigoSegmentoCatalogo('Suporte+')).toBe('SUPORTE-F6FDD5E6');
+    expect(codigoSegmentoCatalogo('Suporte-')).toBe('SUPORTE-F8FDD90C');
+    expect(codigoSegmentoCatalogo('###')).toBe('NO-DDBAB000');
+    expect(codigoSegmentoCatalogo('***')).toBe('NO-E22C13CD');
+
+    const pBase = planejarArvoreCatalogo(['Suspensão', 'Suporte']);
+    const pMais = planejarArvoreCatalogo(['Suspensão', 'Suporte+']);
+    const pMenos = planejarArvoreCatalogo(['Suspensão', 'Suporte-']);
+    expect(pBase.ok && pMais.ok && pMenos.ok).toBe(true);
+    if (!pBase.ok || !pMais.ok || !pMenos.ok) return;
+
+    const codigos = new Set([pBase.nos[1]!.codigo, pMais.nos[1]!.codigo, pMenos.nos[1]!.codigo]);
+    const exts = new Set([pBase.nos[1]!.external_id, pMais.nos[1]!.external_id, pMenos.nos[1]!.external_id]);
+    expect(codigos.size).toBe(3);
+    expect(exts.size).toBe(3);
+    expect(pBase.nos[1]).toEqual({ nivel: 2, nome: 'Suporte', codigo: 'SUPORTE', external_id: 'ARV:SUSPENSAO/SUPORTE' });
+    expect(pMais.nos[1]).toEqual({ nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' });
+    expect(pMenos.nos[1]).toEqual({ nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' });
   });
 
   it('RN-CAD-18: array vazio ou apenas espaços devolve lista vazia sem erro', () => {
