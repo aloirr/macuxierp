@@ -23,14 +23,14 @@ exec 9>"$TRAVA"
 flock -w 300 9 || { echo "[implantar-mail] outra publicação em andamento ($TRAVA)" >&2; exit 1; }
 
 cd "$PASTA"
-for f in .env gerados.env banco.env segredos.env compose.mail.yml; do
+for f in .env gerados.env banco.env compose.mail.yml; do
   [ -f "$f" ] || { echo "[implantar-mail] $PASTA/$f ausente" >&2; exit 2; }
 done
 
 REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-$(valor_env .env MACUXIERP_REDE_TUNEL)}"
 REDE_TUNEL="${REDE_TUNEL:-macuxi-prod_macuxi}"
 
-SSL_NODE="require"
+SSL_NODE="no-verify"
 if [ -s "$PASTA/certs/dbaas-ca.pem" ]; then
   SSL_NODE="verify-full"
 fi
@@ -44,21 +44,27 @@ MACUXIERP_REDE_TUNEL=$REDE_TUNEL
 EOF
 mv -f "$PASTA/imagens.mail.env.tmp" "$PASTA/imagens.mail.env"
 
+ENV_FILES=(
+  --env-file "$PASTA/.env"
+  --env-file "$PASTA/gerados.env"
+  --env-file "$PASTA/banco.env"
+)
+if [ -f "$PASTA/segredos.env" ]; then
+  ENV_FILES+=(--env-file "$PASTA/segredos.env")
+fi
+ENV_FILES+=(--env-file "$PASTA/imagens.mail.env")
+
 docker pull "$IMAGEM"
 
 MACUXIERP_REDE_TUNEL="$REDE_TUNEL" \
 docker compose \
   --project-name macuxierp-mail \
   -f "$PASTA/compose.mail.yml" \
-  --env-file "$PASTA/.env" \
-  --env-file "$PASTA/gerados.env" \
-  --env-file "$PASTA/banco.env" \
-  --env-file "$PASTA/segredos.env" \
-  --env-file "$PASTA/imagens.mail.env" \
+  "${ENV_FILES[@]}" \
   up -d --no-deps --remove-orphans macuxierp-mail
 
 for i in $(seq 1 30); do
-  cid="$(docker compose --project-name macuxierp-mail -f "$PASTA/compose.mail.yml" ps -q macuxierp-mail | head -n 1)"
+  cid="$(MACUXIERP_REDE_TUNEL="$REDE_TUNEL" docker compose --project-name macuxierp-mail -f "$PASTA/compose.mail.yml" "${ENV_FILES[@]}" ps -q macuxierp-mail | head -n 1)"
   if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1; then
     echo "[implantar-mail] macuxierp-mail saudável (versao=$VERSAO, sem reiniciar ERP/FDV)"
     exit 0

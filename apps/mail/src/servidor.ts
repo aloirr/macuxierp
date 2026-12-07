@@ -200,15 +200,45 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     return decifrarCampo({ chave: sub, tenantId: AAD_MAIL_RESEND, cifrado }).toString('utf8');
   }
 
+  app.setErrorHandler((err, _req, reply) => {
+    const statusBruto = (err as { statusCode?: unknown }).statusCode;
+    const statusCode =
+      typeof statusBruto === 'number' && statusBruto >= 400 && statusBruto < 600 ? statusBruto : 500;
+    if (statusCode < 500) {
+      const codigoBruto = (err as { code?: unknown }).code;
+      const codigo = typeof codigoBruto === 'string' ? codigoBruto : 'REQUISICAO_INVALIDA';
+      const mensagem = err instanceof Error && err.message ? err.message : 'Requisição inválida.';
+      return reply.status(statusCode).send({ codigo, mensagem });
+    }
+    return reply.status(500).send({
+      codigo: 'SERVICO_INDISPONIVEL',
+      mensagem: 'Serviço temporariamente indisponível. Tente novamente em instantes.',
+    });
+  });
+
   // -------------------------------------------------------------------------------------------------------------
   // Healthcheck
   // -------------------------------------------------------------------------------------------------------------
-  app.get('/saude', async () => ({
-    ok: true,
-    servico: 'macuxierp-mail',
-    versao,
-    agora: agoraFn().toISOString(),
-  }));
+  app.get('/saude', async (_req, reply) => {
+    try {
+      await deps.banco.semConta((tx) => tx.consultar('SELECT 1 AS ok'));
+      return reply.status(200).send({
+        ok: true,
+        banco: 'ok',
+        servico: 'macuxierp-mail',
+        versao,
+        agora: agoraFn().toISOString(),
+      });
+    } catch {
+      return reply.status(503).send({
+        ok: false,
+        banco: 'indisponivel',
+        servico: 'macuxierp-mail',
+        versao,
+        agora: agoraFn().toISOString(),
+      });
+    }
+  });
 
   // -------------------------------------------------------------------------------------------------------------
   // Autenticação isolada de funcionário (`/api/mail/auth/*`)

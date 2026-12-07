@@ -23,8 +23,8 @@ services:
       PGDATABASE: ${MACUXIERP_BANCO:-macuxierp}
       PGUSER: macuxierp_mail
       PGPASSWORD: ${MACUXIERP_SENHA_MAIL:?gerados.env sem MACUXIERP_SENHA_MAIL}
-      PGSSLMODE: ${MACUXIERP_PG_SSL_NODE:-require}
-      PGSSLROOTCERT: /certs/dbaas-ca.pem
+      PGSSLMODE: ${MACUXIERP_PG_SSL_NODE:-no-verify}
+      NODE_EXTRA_CA_CERTS: /certs/dbaas-ca.pem
       MACUXIERP_CHAVE_MAIL: ${MACUXIERP_CHAVE_MAIL:?env sem MACUXIERP_CHAVE_MAIL}
       MACUXI_S3_ENDPOINT: ${MACUXI_S3_ENDPOINT:-}
       MACUXI_S3_BUCKET: ${MACUXI_S3_BUCKET:-}
