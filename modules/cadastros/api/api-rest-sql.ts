@@ -1,7 +1,7 @@
 /**
  * T-0168 Fase 2B (ADR 0027 §§2, 4, 9.1): consultas SQL paginadas por cursor delta `(updated_at, id)`,
  * busca determinística por UUID ou `ext:<external_id>` (`RN-INF-24`, sem fallback silencioso) e
- * exclusão lógica (`deleted_at = now()`, `RN-INF-18`) para os 10 recursos de Cadastros + sub-recurso `produtos/:id/unidades`.
+ * exclusão lógica (`deleted_at = now()`, `RN-INF-18`) para os 8 recursos de Cadastros (ADR 0035: `arvore_catalogo` embutida em `produtos`).
  *
  * Roda sempre dentro da transação do tenant (`comTenant` com RLS `app.tenant_id`).
  * Aproveita diretamente os índices `*_delta_idx ON cadastros.<tabela> (tenant_id, updated_at, id)` da migração `0122`.
@@ -16,7 +16,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { TABELA_ENTIDADE_INATIVACAO } from './entrada-apoio';
 
-export type RecursoCadastroRest = Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos'>;
+export type RecursoCadastroRest = Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos' | 'catalogo'>;
 
 export interface FiltrosListaRest extends QueryListaDelta {
   readonly filial_id?: string;
@@ -57,7 +57,6 @@ export interface RepositorioApiRestCadastros {
   obterEstoquePorChave(filialId: string, produtoId: string): Promise<ItemRestBase | null>;
   atualizarExternalIdEstoque(filialId: string, produtoId: string, externalId: string | null): Promise<string | null>;
   atualizarPrecoPorUuid(id: string, dados: AtualizacaoPrecoPorUuid): Promise<void>;
-  reativarCatalogoNo(id: string): Promise<void>;
   gravarFormaUnitaria(p: {
     id?: string;
     conector_id: string;
@@ -173,22 +172,6 @@ function formatarVendedor(l: Linha): ItemRestBase {
     nome: l.nome as string,
     filial_id: (l.filial_id as string | null) ?? null,
     filial_external_id: (l.filial_external_id as string | null) ?? null,
-    updated_at: l.updated_at as string,
-    deleted_at: (l.deleted_at as string | null) ?? null,
-  };
-}
-
-function formatarCatalogoNo(l: Linha): ItemRestBase {
-  return {
-    id: l.id as string,
-    external_id: (l.external_id as string | null) ?? null,
-    ativo: l.deleted_at === null && l.ativo === true,
-    codigo: l.codigo as string,
-    nome: l.nome as string,
-    pai_id: (l.pai_id as string | null) ?? null,
-    pai_external_id: (l.pai_external_id as string | null) ?? null,
-    nivel: Number(l.nivel),
-    ordem: Number(l.ordem),
     updated_at: l.updated_at as string,
     deleted_at: (l.deleted_at as string | null) ?? null,
   };
@@ -320,7 +303,14 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
   async function hidratarProdutos(rows: Linha[]): Promise<ItemRestBase[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id as string);
-    const [refs, oferece, similares] = await Promise.all([
+    const catalogoNoIds = [
+      ...new Set(
+        rows
+          .map((r) => r.catalogo_no_id)
+          .filter((x): x is string => typeof x === 'string' && x.length > 0),
+      ),
+    ];
+    const [refs, oferece, similares, nosArvore] = await Promise.all([
       tx.consultar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
         'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
         [ids],
@@ -347,10 +337,36 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
           ORDER BY ps.produto_id, ps.ordem, p2.codigo`,
         [ids],
       ),
+      catalogoNoIds.length === 0
+        ? Promise.resolve([])
+        : tx.consultar<{ folha_id: string; nome: string; nivel: number }>(
+            `WITH RECURSIVE cadeia AS (
+               SELECT id AS folha_id, id, pai_id, nome, nivel::int AS nivel
+                 FROM cadastros.catalogo_no
+                WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+               UNION ALL
+               SELECT c.folha_id, n.id, n.pai_id, n.nome, n.nivel::int AS nivel
+                 FROM cadastros.catalogo_no n
+                 JOIN cadeia c ON n.id = c.pai_id
+                WHERE n.deleted_at IS NULL AND c.nivel > 1
+             )
+             SELECT folha_id, nome, nivel
+               FROM cadeia
+              ORDER BY folha_id, nivel ASC`,
+            [catalogoNoIds],
+          ),
     ]);
+    const arvoresPorNo = new Map<string, string[]>();
+    for (const no of nosArvore) {
+      const lista = arvoresPorNo.get(no.folha_id);
+      if (lista) lista.push(no.nome);
+      else arvoresPorNo.set(no.folha_id, [no.nome]);
+    }
     return rows.map((l) => {
       const id = l.id as string;
       const simsDoProduto = similares.filter((x) => x.produto_id === id);
+      const catalogoNoId = (l.catalogo_no_id as string | null) ?? null;
+      const arvoreCatalogo = catalogoNoId ? (arvoresPorNo.get(catalogoNoId) ?? []) : [];
       // ADR 0027 §2.1 / M8: custo_centavos nunca é exposto na saída REST padrão.
       return {
         id,
@@ -369,8 +385,10 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         marca_codigo: (l.marca_codigo as string | null) ?? null,
         ncm: l.ncm as string,
         cest: (l.cest as string | null) ?? null,
-        catalogo_no_id: (l.catalogo_no_id as string | null) ?? null,
+        catalogo_no_id: catalogoNoId,
         catalogo_no_external_id: (l.catalogo_no_external_id as string | null) ?? null,
+        arvore_catalogo: arvoreCatalogo,
+        categoria: arvoreCatalogo[0] ?? null,
         desconto_maximo_pct: l.desconto_maximo_pct === null || l.desconto_maximo_pct === undefined ? null : Number(l.desconto_maximo_pct),
         etiquetas: Array.isArray(l.etiquetas) ? (l.etiquetas as string[]) : [],
         aplicacao: (l.aplicacao as string | null) ?? null,
@@ -507,19 +525,6 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
           p,
         );
         return rows.map(formatarVendedor);
-      }
-      case 'catalogo': {
-        const onde = montarWhere('t', { colunaAtivo: true });
-        const rows = await tx.consultar<Linha>(
-          `SELECT t.id, t.external_id, t.codigo, t.nome, t.pai_id, pai.external_id AS pai_external_id,
-                  t.nivel::int AS nivel, t.ordem, t.ativo,
-                  ${ISO_US('t.updated_at')} AS updated_at, ${ISO_US('t.deleted_at')} AS deleted_at
-             FROM cadastros.catalogo_no t
-             LEFT JOIN cadastros.catalogo_no pai ON pai.id = t.pai_id
-             ${onde} ${sufixo('t')}`,
-          p,
-        );
-        return rows.map(formatarCatalogoNo);
       }
       case 'formas-pagamento': {
         const onde = montarWhere('t', { colunaAtivo: true });
@@ -729,13 +734,6 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
       if (sets.length === 0) return;
       p.push(id);
       await tx.consultar(`UPDATE cadastros.tabela_preco_item SET ${sets.join(', ')} WHERE id = $${p.length}::uuid`, p);
-    },
-
-    async reativarCatalogoNo(id) {
-      await tx.consultar(
-        'UPDATE cadastros.catalogo_no SET deleted_at = NULL, ativo = true WHERE id = $1::uuid AND deleted_at IS NOT NULL',
-        [id],
-      );
     },
 
     async gravarFormaUnitaria(f) {

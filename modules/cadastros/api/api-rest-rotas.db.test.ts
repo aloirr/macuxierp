@@ -233,24 +233,8 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(reativado.resposta.status).toBe(200);
     expect(reativado.resposta.corpo).toMatchObject({ id: vend.id, nome: 'Carlos Silva Reativado', ativo: true, deleted_at: null });
 
-    // 3. CATÁLOGO: nó raiz + filho, DELETE lógico e reativação via PUT ext:
-    const rCatRaiz = await chamar(A, 'POST', '/catalogo', {
-      corpo: { external_id: 'CAT-FREIO', codigo: 'FREIO', nome: 'Freios', nivel: 1, ordem: 1, ativo: true },
-    });
-    expect(rCatRaiz.resposta.status).toBe(201);
-    const rCatFilho = await chamar(A, 'POST', '/catalogo', {
-      corpo: { external_id: 'CAT-PASTILHA', codigo: 'PAST', nome: 'Pastilhas', pai_external_id: 'CAT-FREIO', nivel: 2, ordem: 1, ativo: true },
-    });
-    expect(rCatFilho.resposta.status).toBe(201);
-    expect(rCatFilho.resposta.corpo).toMatchObject({ external_id: 'CAT-PASTILHA', pai_external_id: 'CAT-FREIO', nivel: 2 });
-
-    await chamar(A, 'DELETE', '/catalogo/:id', { params: { id: 'ext:CAT-PASTILHA' } });
-    const catReativado = await chamar(A, 'PUT', '/catalogo/:id', {
-      params: { id: 'ext:CAT-PASTILHA' },
-      corpo: { codigo: 'PAST', nome: 'Pastilhas de Freio', pai_external_id: 'CAT-FREIO', nivel: 2, ordem: 1, ativo: true },
-    });
-    expect(catReativado.resposta.status).toBe(200);
-    expect(catReativado.resposta.corpo).toMatchObject({ external_id: 'CAT-PASTILHA', nome: 'Pastilhas de Freio', ativo: true, deleted_at: null });
+    // 3. ADR 0035: recurso REST separado `/v1/catalogo` foi removido (substituído por `arvore_catalogo` embutida em `/v1/produtos`)
+    expect(rotas.find((r) => r.caminho.startsWith('/catalogo'))).toBeUndefined();
 
     // 4. FORMAS DE PAGAMENTO: POST 201 (BOLETO) + PATCH + GET
     const rForma = await chamar(A, 'POST', '/formas-pagamento', {
@@ -281,7 +265,7 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       percentual_ajuste: -2.5,
     });
 
-    // 6. PRODUTOS com Caixa Master embutida (sem sub-recurso /produtos/:id/unidades e sem expor custo!)
+    // 6. PRODUTOS com Caixa Master e arvore_catalogo embutidas (ADR 0035, sem /v1/catalogo e sem expor custo!)
     const rProd = await chamar(A, 'POST', '/produtos', {
       corpo: {
         external_id: 'PROD-01',
@@ -293,7 +277,7 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
         caixa_master_ean: '7891234567895',
         ncm: '2202.10.00',
         cest: '03.007.00',
-        catalogo_no_external_id: 'CAT-PASTILHA',
+        arvore_catalogo: ['Freios', 'Pastilhas de Freio'],
         ativo: true,
       },
     });
@@ -308,7 +292,9 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       caixa_master_ean: '7891234567895',
       ncm: '22021000',
       cest: '0300700',
-      catalogo_no_external_id: 'CAT-PASTILHA',
+      catalogo_no_external_id: 'ARV:FREIOS/PASTILHAS-DE-FREIO',
+      arvore_catalogo: ['Freios', 'Pastilhas de Freio'],
+      categoria: 'Freios',
     });
     expect(prod).not.toHaveProperty('custo_centavos');
     expect(prod).not.toHaveProperty('custo_cents');
@@ -479,16 +465,20 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     });
 
     // Eventos gerados na outbox transacional (plataforma.evento)
-    const eventos = await admin('SELECT nome FROM plataforma.evento WHERE tenant_id = $1', [A]);
+    const eventos = await admin('SELECT nome, payload FROM plataforma.evento WHERE tenant_id = $1', [A]);
     const nomesEventos = new Set(eventos.map((e) => e.nome));
     expect(nomesEventos.has('cadastros.filial.alterada@1')).toBe(true);
     expect(nomesEventos.has('cadastros.vendedor.alterado@1')).toBe(true);
-    expect(nomesEventos.has('cadastros.catalogo_no.alterado@1')).toBe(true);
     expect(nomesEventos.has('cadastros.condicao_pagamento.alterada@1')).toBe(true);
     expect(nomesEventos.has('cadastros.produto.alterado@1')).toBe(true);
     expect(nomesEventos.has('cadastros.preco.alterado@1')).toBe(true);
     expect(nomesEventos.has('cadastros.estoque.alterado@1')).toBe(true);
     expect(nomesEventos.has('cadastros.cliente.alterado@1')).toBe(true);
+    const evProd01 = eventos.find((e) => e.nome === 'cadastros.produto.alterado@1' && e.payload?.payload?.external_id === 'PROD-01');
+    expect(evProd01?.payload?.payload).toMatchObject({
+      arvore_catalogo: ['Freios', 'Pastilhas de Freio'],
+      categoria: 'Freios',
+    });
   }, 90_000);
 
   it('pagina delta determinístico por cursor (updated_at, id), executa lote completo com trava 30% em PG real, cursores e sinal', async () => {
@@ -926,5 +916,213 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       oc_quantidade: 400,
     });
   }, 60_000);
+
+  it('ADR 0035: arvore_catalogo embutida em POST/PUT/PATCH/GET /v1/produtos e /v1/produtos/lotes, árvore heterogênea, limpeza de órfãos e 404 em /v1/catalogo', async () => {
+    // 0. Ausência/404 em /v1/catalogo e /v1/cursores/catalogo
+    expect(rotas.find((r) => r.caminho.startsWith('/catalogo'))).toBeUndefined();
+    await expect(chamar(A, 'GET', '/cursores/:entidade', { params: { entidade: 'catalogo' } })).rejects.toMatchObject({ status: 404 });
+
+    // 1. POST /v1/produtos com 3 níveis cria 3 nós ARV:... e devolve arvore_catalogo ordenada raiz → folha + categoria
+    const r1 = await chamar(A, 'POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-adr35-01' },
+      corpo: {
+        external_id: 'ARV-P1',
+        sku: 'ARV-SKU-1',
+        nome: 'Amortecedor Dianteiro',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        arvore_catalogo: ['Suspensão', 'Amortecedores', 'Dianteiros'],
+        ativo: true,
+      },
+    });
+    expect(r1.resposta.status).toBe(201);
+    expect(r1.resposta.corpo).toMatchObject({
+      external_id: 'ARV-P1',
+      arvore_catalogo: ['Suspensão', 'Amortecedores', 'Dianteiros'],
+      categoria: 'Suspensão',
+      catalogo_no_external_id: 'ARV:SUSPENSAO/AMORTECEDORES/DIANTEIROS',
+    });
+
+    // 2. Idempotência + árvore heterogênea (RN-CAD-18): outro produto no nó intermediário ['Suspensão', 'Amortecedores']
+    const r2 = await chamar(A, 'POST', '/produtos', {
+      cabecalhos: { 'idempotency-key': 'chave-adr35-02' },
+      corpo: {
+        external_id: 'ARV-P2',
+        sku: 'ARV-SKU-2',
+        nome: 'Kit Amortecedor Genérico',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        arvore_catalogo: ['  Suspensão  ', 'Amortecedores'],
+        ativo: true,
+      },
+    });
+    expect(r2.resposta.status).toBe(201);
+    expect(r2.resposta.corpo).toMatchObject({
+      external_id: 'ARV-P2',
+      arvore_catalogo: ['Suspensão', 'Amortecedores'],
+      categoria: 'Suspensão',
+    });
+    const nosSusp = await admin(
+      "SELECT external_id, nivel, deleted_at, ativo FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id LIKE 'ARV:SUSPENSAO%' ORDER BY nivel",
+      [A],
+    );
+    expect(nosSusp.map((n) => `${n.external_id}:${n.nivel}:${n.ativo}`)).toEqual([
+      'ARV:SUSPENSAO:1:true',
+      'ARV:SUSPENSAO/AMORTECEDORES:2:true',
+      'ARV:SUSPENSAO/AMORTECEDORES/DIANTEIROS:3:true',
+    ]);
+
+    // 3. Troca de pasta via PUT /v1/produtos/:id: limpa Dianteiros (órfão), preserva Amortecedores (usado por ARV-P2) e Suspensão
+    const rPut = await chamar(A, 'PUT', '/produtos/:id', {
+      params: { id: 'ext:ARV-P1' },
+      corpo: {
+        sku: 'ARV-SKU-1',
+        nome: 'Mola Helicoidal',
+        unidade: 'UN',
+        ncm: '22021000',
+        cest: '0300700',
+        arvore_catalogo: ['Suspensão', 'Molas'],
+        ativo: true,
+      },
+    });
+    expect(rPut.resposta.status).toBe(200);
+    expect(rPut.resposta.corpo).toMatchObject({
+      arvore_catalogo: ['Suspensão', 'Molas'],
+      categoria: 'Suspensão',
+    });
+    const dianteirosAposTroca = (await admin(
+      "SELECT deleted_at, ativo FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id = 'ARV:SUSPENSAO/AMORTECEDORES/DIANTEIROS'",
+      [A],
+    ))[0]!;
+    expect(dianteirosAposTroca.deleted_at).not.toBeNull();
+    expect(dianteirosAposTroca.ativo).toBe(false);
+    const amortAposTroca = (await admin(
+      "SELECT deleted_at, ativo FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id = 'ARV:SUSPENSAO/AMORTECEDORES'",
+      [A],
+    ))[0]!;
+    expect(amortAposTroca.deleted_at).toBeNull();
+    expect(amortAposTroca.ativo).toBe(true);
+
+    // 4. PATCH com arvore_catalogo: null desvincula ARV-P2 e limpa Amortecedores, preservando Suspensão (ainda tem Molas!)
+    const rPatchNull = await chamar(A, 'PATCH', '/produtos/:id', {
+      params: { id: 'ext:ARV-P2' },
+      corpo: { arvore_catalogo: null },
+    });
+    expect(rPatchNull.resposta.status).toBe(200);
+    expect(rPatchNull.resposta.corpo).toMatchObject({
+      catalogo_no_id: null,
+      arvore_catalogo: [],
+      categoria: null,
+    });
+    const suspAposNull = await admin(
+      "SELECT external_id, deleted_at, ativo FROM cadastros.catalogo_no WHERE tenant_id = $1 AND external_id IN ('ARV:SUSPENSAO', 'ARV:SUSPENSAO/AMORTECEDORES', 'ARV:SUSPENSAO/MOLAS') ORDER BY external_id",
+      [A],
+    );
+    expect(suspAposNull.map((n) => `${n.external_id}:${n.deleted_at === null}:${n.ativo}`)).toEqual([
+      'ARV:SUSPENSAO:true:true',
+      'ARV:SUSPENSAO/AMORTECEDORES:false:false',
+      'ARV:SUSPENSAO/MOLAS:true:true',
+    ]);
+
+    // 5. Reativação automática de nós soft-deleted + desvinculação via []
+    const rReativar = await chamar(A, 'PATCH', '/produtos/:id', {
+      params: { id: 'ext:ARV-P2' },
+      corpo: { arvore_catalogo: ['Suspensão', 'Amortecedores', 'Dianteiros'] },
+    });
+    expect(rReativar.resposta.status).toBe(200);
+    expect(rReativar.resposta.corpo).toMatchObject({
+      arvore_catalogo: ['Suspensão', 'Amortecedores', 'Dianteiros'],
+      categoria: 'Suspensão',
+    });
+    const rPatchVazio = await chamar(A, 'PATCH', '/produtos/:id', {
+      params: { id: 'ext:ARV-P2' },
+      corpo: { arvore_catalogo: [] },
+    });
+    expect(rPatchVazio.resposta.status).toBe(200);
+    expect(rPatchVazio.resposta.corpo).toMatchObject({
+      catalogo_no_id: null,
+      arvore_catalogo: [],
+      categoria: null,
+    });
+
+    // 6. PATCH sem arvore_catalogo (só nome) mantém a árvore de ARV-P1 intacta
+    const rPatchNome = await chamar(A, 'PATCH', '/produtos/:id', {
+      params: { id: 'ext:ARV-P1' },
+      corpo: { nome: 'Mola Helicoidal Reforçada' },
+    });
+    expect(rPatchNome.resposta.status).toBe(200);
+    expect(rPatchNome.resposta.corpo).toMatchObject({
+      nome: 'Mola Helicoidal Reforçada',
+      arvore_catalogo: ['Suspensão', 'Molas'],
+      categoria: 'Suspensão',
+    });
+
+    // 7. Lote assíncrono POST /v1/produtos/lotes com árvore heterogênea + GET /v1/produtos e GET /v1/produtos/:id
+    const rLote = await chamar(A, 'POST', '/produtos/lotes', {
+      cabecalhos: { 'idempotency-key': 'chave-adr35-lote-01' },
+      corpo: {
+        versao_contrato: 'v1',
+        modo: 'delta',
+        enviado_em: new Date().toISOString(),
+        registros: [
+          {
+            external_id: 'ARV-LOTE-1',
+            alterado_em: new Date().toISOString(),
+            ativo: true,
+            sku: 'ARV-L1',
+            nome: 'Correia Dentada',
+            unidade: 'UN',
+            ncm: '22021000',
+            cest: '0300700',
+            arvore_catalogo: ['Motor', 'Distribuição'],
+          },
+          {
+            external_id: 'ARV-LOTE-2',
+            alterado_em: new Date().toISOString(),
+            ativo: true,
+            sku: 'ARV-L2',
+            nome: 'Tensor da Correia',
+            unidade: 'UN',
+            ncm: '22021000',
+            cest: '0300700',
+            arvore_catalogo: ['Motor', 'Distribuição', 'Tensores'],
+          },
+        ],
+      },
+    });
+    expect(rLote.resposta.status).toBe(202);
+    const loteId = LoteAceitoRest.parse(rLote.resposta.corpo).lote_id;
+    const executor = criarExecutorEntradaLote({
+      repositorios: repositoriosSql,
+      entrada: entradaSql,
+      outbox,
+      auditoria,
+      fila,
+      agora: () => new Date(),
+    });
+    await worker.comTenant(A, (tx) =>
+      executor.executar({ id: 'tr-adr35-1', tipo: TRABALHO_ENTRADA_LOTE, tenant_id: A, payload: { lote_id: loteId }, tentativas: 0 }, tx),
+    );
+    const resLote = RespostaLoteRest.parse((await chamar(A, 'GET', '/lotes/:id', { params: { id: loteId } })).resposta.corpo);
+    expect(resLote).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+    // GET /v1/produtos/:id e GET /v1/produtos devolvem arvore_catalogo ordenada raiz → folha
+    const getL2 = await chamar(A, 'GET', '/produtos/:id', { params: { id: 'ext:ARV-LOTE-2' } });
+    expect(getL2.resposta.status).toBe(200);
+    expect(getL2.resposta.corpo).toMatchObject({
+      external_id: 'ARV-LOTE-2',
+      arvore_catalogo: ['Motor', 'Distribuição', 'Tensores'],
+      categoria: 'Motor',
+    });
+
+    const listaProds = RespostaListaDelta.parse((await chamar(A, 'GET', '/produtos', { consulta: { limite: 100 } })).resposta.corpo);
+    const porExt = new Map(listaProds.itens.map((p) => [p.external_id, p]));
+    expect(porExt.get('ARV-LOTE-1')).toMatchObject({ arvore_catalogo: ['Motor', 'Distribuição'], categoria: 'Motor' });
+    expect(porExt.get('ARV-LOTE-2')).toMatchObject({ arvore_catalogo: ['Motor', 'Distribuição', 'Tensores'], categoria: 'Motor' });
+    expect(porExt.get('ARV-P1')).toMatchObject({ arvore_catalogo: ['Suspensão', 'Molas'], categoria: 'Suspensão' });
+    expect(porExt.get('ARV-P2')).toMatchObject({ arvore_catalogo: [], categoria: null });
+  }, 90_000);
 });
 

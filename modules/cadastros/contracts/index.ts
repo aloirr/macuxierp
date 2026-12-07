@@ -763,7 +763,10 @@ export const LinhaCatalogoNo = z.object({
 });
 export const LinhaProduto = z.object({
   ...LinhaBase, ...AvisosLinha,
-  dados: ProdutoDados.omit({ external_id: true, unidade_tributavel: true, fator_tributavel: true, catalogo_no_id: true }).partial(),
+  dados: ProdutoDados.omit({ external_id: true, unidade_tributavel: true, fator_tributavel: true, catalogo_no_id: true }).partial().extend({
+    /** ADR 0035: árvore de catálogo embutida (`undefined` = não altera, `null`/`[]` = desvincula, `1..8` = upsert hierárquico). */
+    arvore_catalogo: z.array(z.string().trim().min(1).max(120)).max(NIVEL_MAXIMO_CATALOGO).nullish(),
+  }),
   /** T-0146: `catalogo_no` = `catalogo_no_external_id` (referência fraca: nó ausente = produto sem nó, com aviso). */
   refs: Refs('catalogo_no').optional(),
   /** Pontos-base (D11 da T-0002): 12,5% = 1250. */
@@ -906,13 +909,14 @@ export const EVENTOS = {
   /** C-2: publicado na criação e na alteração da tabela; `agregado_id` = id da tabela. */
   'cadastros.tabela_preco.alterada@1': TabelaPreco.merge(Inativo).merge(ExternalIdAnterior),
   /**
-   * T-0146 (ADR 0017 §1, aditivo no @1): `catalogo_no_external_id` e `categoria` (nome do nó de nível 1, RN-CAD-18) derivados no
-   * publicador; `marca_codigo`, `aplicacao`, `referencias` e `oferece_junto` (external_ids) vêm do próprio produto. Sem custo (M8).
+   * T-0146 / ADR 0035 (aditivo no @1): `catalogo_no_external_id`, `arvore_catalogo` (raiz → folha) e `categoria` (nome do nó de nível 1, RN-CAD-18)
+   * derivados no publicador; `marca_codigo`, `aplicacao`, `referencias` e `oferece_junto` (external_ids) vêm do próprio produto. Sem custo (M8).
    */
   'cadastros.produto.alterado@1': Produto.merge(Inativo).extend({
     unidades: z.array(UnidadeItem),
     catalogo_no_external_id: z.string().nullable().optional(),
     categoria: z.string().nullable().optional(),
+    arvore_catalogo: z.array(z.string().trim().min(1).max(120)).max(NIVEL_MAXIMO_CATALOGO).nullable().optional(),
   }).merge(ExternalIdAnterior),
   /** T-0146: nó da árvore do catálogo; `agregado_id` = id do nó; `pai_external_id` nulo = raiz. */
   'cadastros.catalogo_no.alterado@1': CatalogoNo.merge(Inativo).extend({ pai_external_id: z.string().nullable().optional() }).merge(ExternalIdAnterior),

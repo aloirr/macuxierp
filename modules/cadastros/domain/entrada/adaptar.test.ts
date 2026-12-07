@@ -190,7 +190,33 @@ describe('T-0146: catálogo na entrada', () => {
     const r = adaptarCatalogoNo({ external_id: 'N2', ativo: true, codigo: 'C2', nome: 'Filtros', pai_external_id: 'N1', nivel: 5, ordem: 3 }, 0, ctx);
     expect(r.ok && r.linha).toMatchObject({ external_id: 'N2', dados: { codigo: 'C2', nome: 'Filtros', ordem: 3 }, refs: { pai: 'N1' } });
   });
-  it('a entrada aceita a entidade catalogo_no', () => {
+  it('a entrada aceita a entidade catalogo_no (compatibilidade silenciosa na /v1/entrada legada)', () => {
     expect(adaptarLote({ entidade: 'catalogo_no' as never, modo: 'delta', registros: [{ external_id: 'N1', alterado_em: '2026-11-26T10:00:00.000Z', ativo: true, codigo: 'C1', nome: 'Motor', nivel: 1 }] }, ctx)).toMatchObject({ ok: true, entidade: 'catalogo_no' });
+  });
+  it('ADR 0035: adaptarProduto e adaptarLote propagam arvore_catalogo (1..8 níveis, [], null, undefined)', () => {
+    const comArvore = adaptarProduto({ ...prod, arvore_catalogo: ['  Freios  ', 'Pastilhas', 'Cerâmica'] }, 0, ctx);
+    expect(comArvore.ok && comArvore.linha.dados.arvore_catalogo).toEqual(['Freios', 'Pastilhas', 'Cerâmica']);
+
+    const desvinculaNull = adaptarProduto({ ...prod, arvore_catalogo: null }, 0, ctx);
+    expect(desvinculaNull.ok && desvinculaNull.linha.dados.arvore_catalogo).toBeNull();
+
+    const desvinculaVazio = adaptarProduto({ ...prod, arvore_catalogo: [] }, 0, ctx);
+    expect(desvinculaVazio.ok && desvinculaVazio.linha.dados.arvore_catalogo).toEqual([]);
+
+    const ausente = adaptarProduto(prod, 0, ctx);
+    expect(ausente.ok && 'arvore_catalogo' in ausente.linha.dados).toBe(false);
+
+    const lote = adaptarLote({
+      entidade: 'produto',
+      modo: 'delta',
+      registros: [
+        { ...prod, alterado_em: '2026-12-06T10:00:00.000Z', arvore_catalogo: ['Freios', 'Pastilhas'] },
+        { ...prod, external_id: 'P2', sku: 'S2', alterado_em: '2026-12-06T10:00:00.000Z', arvore_catalogo: Array.from({ length: 9 }, (_, i) => `N${i + 1}`) },
+      ],
+    }, ctx);
+    expect(lote.ok).toBe(true);
+    if (!lote.ok) return;
+    expect(lote.resultados[0]).toMatchObject({ ok: true, linha: { dados: { arvore_catalogo: ['Freios', 'Pastilhas'] } } });
+    expect(lote.resultados[1]).toMatchObject({ ok: false });
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIMITES_CATALOGO, categoriaDoProduto, cortarCatalogoDaEntrada, nivelDoNo, validarCatalogoDoProduto, validarMoverNo, validarNoDoProduto,
-  ordenarNosPaiPrimeiro, validarOfereceJunto, mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, type NoArvore,
+  LIMITES_CATALOGO, categoriaDoProduto, cortarCatalogoDaEntrada, nivelDoNo, planejarArvoreCatalogo,
+  validarCatalogoDoProduto, validarMoverNo, validarNoDoProduto, ordenarNosPaiPrimeiro, validarOfereceJunto,
+  mensagemCodigoDeIrmao, MSG_PAI_RECUSADO, type NoArvore,
 } from './catalogo';
 
 const no = (id: string, pai: string | null, nivel: number, extra: Partial<NoArvore> = {}): NoArvore => ({ id, nome: `n-${id}`, pai_id: pai, nivel, ativo: true, ...extra });
@@ -37,10 +38,12 @@ describe('RN-CAD-18: árvore do catálogo', () => {
     expect(validarMoverNo('b', null, nos)).toEqual([]);
     expect(validarMoverNo('b', 'c', nos)).toEqual([]);
   });
-  it('RN-CAD-18: o produto só aponta para nó ativo e sem filhos (folha)', () => {
+  it('RN-CAD-18: produto legado aponta para nó ativo folha; árvore heterogênea (ADR 0035) permite nó ativo com filhos', () => {
     expect(validarNoDoProduto({ ativo: true, temFilhos: false })).toEqual([]);
     expect(validarNoDoProduto({ ativo: false, temFilhos: false })).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
     expect(validarNoDoProduto({ ativo: true, temFilhos: true })).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
+    expect(validarNoDoProduto({ ativo: true, temFilhos: true }, { permitirComFilhos: true })).toEqual([]);
+    expect(validarNoDoProduto({ ativo: false, temFilhos: true }, { permitirComFilhos: true })).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
     expect(validarNoDoProduto(null)).toMatchObject([{ rn: 'RN-CAD-18', campo: 'catalogo_no_id' }]);
   });
   it('RN-CAD-18: a categoria enviada ao Hub é o nome do nó de nível 1 da árvore', () => {
@@ -49,6 +52,63 @@ describe('RN-CAD-18: árvore do catálogo', () => {
     expect(categoriaDoProduto('a', nos)).toBe('Motor');
     expect(categoriaDoProduto(null, nos)).toBeNull();
     expect(categoriaDoProduto('zz', nos)).toBeNull();
+  });
+});
+
+describe('RN-CAD-18 (ADR 0035): planejarArvoreCatalogo determinística', () => {
+  it('RN-CAD-18: aplica trim, descarta vazios e gera código ASCII [A-Z0-9-] e external_id ARV:... para cada nível', () => {
+    const r = planejarArvoreCatalogo(['  Freios  ', '   ', 'Pastilhas Dianteiras', 'Cerâmica / Premium']);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.nos).toEqual([
+      { nivel: 1, nome: 'Freios', codigo: 'FREIOS', external_id: 'ARV:FREIOS' },
+      { nivel: 2, nome: 'Pastilhas Dianteiras', codigo: 'PASTILHAS-DIANTEIRAS', external_id: 'ARV:FREIOS/PASTILHAS-DIANTEIRAS' },
+      { nivel: 3, nome: 'Cerâmica / Premium', codigo: 'CERAMICA-PREMIUM', external_id: 'ARV:FREIOS/PASTILHAS-DIANTEIRAS/CERAMICA-PREMIUM' },
+    ]);
+  });
+
+  it('RN-CAD-18: array vazio ou apenas espaços devolve lista vazia sem erro', () => {
+    expect(planejarArvoreCatalogo([])).toEqual({ ok: true, nos: [] });
+    expect(planejarArvoreCatalogo(['   ', '\t'])).toEqual({ ok: true, nos: [] });
+  });
+
+  it('RN-CAD-18: gera sufixo hash determinístico quando o slug excede 60 chars ou fica vazio, e quando o external_id excede 200 chars', () => {
+    const longoA = `${'Linha Pesada Componentes Especiais De Transmissao Hidraulica '.trim()} Alpha`;
+    const longoB = `${'Linha Pesada Componentes Especiais De Transmissao Hidraulica '.trim()} Beta`;
+    const rA = planejarArvoreCatalogo([longoA, '###']);
+    const rA2 = planejarArvoreCatalogo([longoA, '###']);
+    const rB = planejarArvoreCatalogo([longoB, '***']);
+    expect(rA).toEqual(rA2);
+    expect(rA.ok && rB.ok).toBe(true);
+    if (!rA.ok || !rB.ok) return;
+    for (const item of [...rA.nos, ...rB.nos]) {
+      expect(item.codigo).toMatch(/^[A-Z0-9-]+$/);
+      expect(item.codigo.length).toBeLessThanOrEqual(60);
+      expect(item.external_id.startsWith('ARV:')).toBe(true);
+      expect(item.external_id.length).toBeLessThanOrEqual(200);
+    }
+    expect(rA.nos[0]!.codigo).not.toBe(rB.nos[0]!.codigo);
+    expect(rA.nos[1]!.codigo).not.toBe(rB.nos[1]!.codigo);
+
+    // 8 níveis com segmentos de 50 caracteres → external_id completo ultrapassa 200 e recebe hash curto determinístico
+    const oitoLongos = Array.from({ length: 8 }, (_, i) => `Categoria Nivel ${i + 1} `.padEnd(50, 'X'));
+    const r8 = planejarArvoreCatalogo(oitoLongos);
+    expect(r8.ok).toBe(true);
+    if (!r8.ok) return;
+    expect(r8.nos).toHaveLength(8);
+    expect(r8.nos[7]!.external_id.startsWith('ARV:')).toBe(true);
+    expect(r8.nos[7]!.external_id.length).toBeLessThanOrEqual(200);
+    expect(planejarArvoreCatalogo(oitoLongos)).toEqual(r8);
+  });
+
+  it('RN-CAD-18: recusa mais de 8 níveis e segmento acima de 120 caracteres', () => {
+    const r9 = planejarArvoreCatalogo(Array.from({ length: 9 }, (_, i) => `N${i + 1}`));
+    expect(r9.ok).toBe(false);
+    if (!r9.ok) expect(r9.violacoes).toMatchObject([{ rn: 'RN-CAD-18', campo: 'arvore_catalogo' }]);
+
+    const r121 = planejarArvoreCatalogo(['Freios', 'x'.repeat(121)]);
+    expect(r121.ok).toBe(false);
+    if (!r121.ok) expect(r121.violacoes).toMatchObject([{ rn: 'RN-CAD-18', campo: 'arvore_catalogo[1]' }]);
   });
 });
 

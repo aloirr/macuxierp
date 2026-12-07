@@ -8,14 +8,15 @@ import type {
   CondicaoPagamento, CondicaoPagamentoDados, Cliente, ClienteDados, Contato, ContatoItem, EnderecoCliente, EstoqueConsulta, SaldoEstoqueItem, EnderecoClienteItem, Filial, FilialDados, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto, SaldoEstoque, TabelaPreco,
   ProdutoDados, UnidadeDados, UnidadeItem, CatalogoNo,
 } from '../contracts';
-import { CLASSE_FORMA } from '../contracts';
+import { CLASSE_FORMA, NIVEL_MAXIMO_CATALOGO } from '../contracts';
+import { planejarArvoreCatalogo, PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO } from '../domain/catalogo';
 import { MOTIVO_PARCELAS_FORMA } from '../domain/condicao';
 import { limparDescricaoOficial } from '../domain/oficial';
 import type {
   RepoCatalogo, CatalogoNoComProdutos, FilhoGravado, RepoChaves, TabelaChave, ItemPrecoGravado, RepoCarga, RepoSubstituicao, TabelaSubstituivel, TabelaFilha, ConsultaGravada, FiltroLista, MovimentoGravado, RepoFilho, RepoOficiais, RepoSimples, Repositorios, TipoConsulta,
 } from './portas';
 import { carteiraSql } from './carteira-sql';
-import { SEM_PERMISSAO_LEITURA } from './util';
+import { erroDeViolacoes, SEM_PERMISSAO_LEITURA } from './util';
 
 type Dict = Record<string, unknown>;
 /** Colunas da condição de pagamento (inclui a forma, D12): o repositório e a leitura da carga usam as mesmas. */
@@ -476,6 +477,132 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
         `SELECT ${COLUNAS_NO} FROM cadastros.catalogo_no WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`,
         [apos, limite],
       )) as unknown as CatalogoNo[];
+    },
+    async garantirArvore(segmentos) {
+      const plano = planejarArvoreCatalogo(segmentos);
+      if (!plano.ok) throw erroDeViolacoes(plano.violacoes);
+      if (plano.nos.length === 0) return null;
+
+      let paiId: string | null = null;
+      for (const no of plano.nos) {
+        const existente: { id: string; nome: string; ativo: boolean }[] = await tx.consultar(
+          `SELECT id, nome, ativo
+             FROM cadastros.catalogo_no
+            WHERE deleted_at IS NULL
+              AND pai_id IS NOT DISTINCT FROM $1::uuid
+              AND codigo = $2
+            LIMIT 1`,
+          [paiId, no.codigo],
+        );
+        if (existente[0]) {
+          if (!existente[0].ativo || existente[0].nome !== no.nome) {
+            await tx.consultar(
+              'UPDATE cadastros.catalogo_no SET ativo = true, nome = $2 WHERE id = $1::uuid',
+              [existente[0].id, no.nome],
+            );
+          }
+          paiId = existente[0].id;
+          continue;
+        }
+
+        const soft: { id: string }[] = await tx.consultar(
+          `SELECT id
+             FROM cadastros.catalogo_no
+            WHERE deleted_at IS NOT NULL
+              AND (external_id = $1 OR (pai_id IS NOT DISTINCT FROM $2::uuid AND codigo = $3 AND external_id LIKE $4))
+            ORDER BY (external_id = $1) DESC, updated_at DESC
+            LIMIT 1`,
+          [no.external_id, paiId, no.codigo, `${PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO}%`],
+        );
+        if (soft[0]) {
+          await tx.consultar('SAVEPOINT garantir_arvore_no');
+          try {
+            const reativado: { id: string }[] = await tx.consultar(
+              `UPDATE cadastros.catalogo_no
+                  SET deleted_at = NULL, ativo = true, pai_id = $2::uuid, nivel = $3::smallint, codigo = $4, nome = $5, external_id = $6
+                WHERE id = $1::uuid
+                RETURNING id`,
+              [soft[0].id, paiId, no.nivel, no.codigo, no.nome, no.external_id],
+            );
+            await tx.consultar('RELEASE SAVEPOINT garantir_arvore_no');
+            paiId = reativado[0]!.id;
+            continue;
+          } catch (e) {
+            await tx.consultar('ROLLBACK TO SAVEPOINT garantir_arvore_no');
+            const pg = e as { code?: string };
+            if (pg.code !== '23505') throw e;
+            const concorrente: { id: string }[] = await tx.consultar(
+              `SELECT id
+                 FROM cadastros.catalogo_no
+                WHERE deleted_at IS NULL
+                  AND pai_id IS NOT DISTINCT FROM $1::uuid
+                  AND codigo = $2
+                LIMIT 1`,
+              [paiId, no.codigo],
+            );
+            if (!concorrente[0]) throw e;
+            paiId = concorrente[0].id;
+            continue;
+          }
+        }
+
+        await tx.consultar('SAVEPOINT garantir_arvore_no');
+        try {
+          const inserido: { id: string }[] = await tx.consultar(
+            `INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, pai_id, nivel, ordem, ativo, external_id)
+             VALUES (plataforma.tenant_atual(), $1, $2, $3::uuid, $4::smallint, 0, true, $5)
+             ON CONFLICT (tenant_id, pai_id, codigo) WHERE deleted_at IS NULL
+             DO UPDATE SET ativo = true, nome = EXCLUDED.nome
+             RETURNING id`,
+            [no.codigo, no.nome, paiId, no.nivel, no.external_id],
+          );
+          await tx.consultar('RELEASE SAVEPOINT garantir_arvore_no');
+          paiId = inserido[0]!.id;
+        } catch (e) {
+          await tx.consultar('ROLLBACK TO SAVEPOINT garantir_arvore_no');
+          const pg = e as { code?: string };
+          if (pg.code !== '23505') throw e;
+          const concorrente: { id: string }[] = await tx.consultar(
+            `UPDATE cadastros.catalogo_no
+                SET deleted_at = NULL, ativo = true, nome = $3
+              WHERE (pai_id IS NOT DISTINCT FROM $1::uuid AND codigo = $2 AND deleted_at IS NULL)
+                 OR external_id = $4
+              RETURNING id`,
+            [paiId, no.codigo, no.nome, no.external_id],
+          );
+          if (!concorrente[0]) throw e;
+          paiId = concorrente[0].id;
+        }
+      }
+      return paiId;
+    },
+    async limparNosOrfaos(noIdAnterior) {
+      if (!noIdAnterior) return [];
+      const limpos: string[] = [];
+      let atualId: string | null = noIdAnterior;
+      for (let passo = 0; atualId && passo < NIVEL_MAXIMO_CATALOGO; passo += 1) {
+        const res: { pai_id: string | null }[] = await tx.consultar(
+          `UPDATE cadastros.catalogo_no
+              SET deleted_at = now(), ativo = false
+            WHERE id = $1::uuid
+              AND deleted_at IS NULL
+              AND external_id LIKE $2
+              AND NOT EXISTS (
+                SELECT 1 FROM cadastros.produto p
+                 WHERE p.catalogo_no_id = $1::uuid AND p.deleted_at IS NULL
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM cadastros.catalogo_no f
+                 WHERE f.pai_id = $1::uuid AND f.deleted_at IS NULL
+              )
+            RETURNING pai_id`,
+          [atualId, `${PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO}%`],
+        );
+        if (!res[0]) break;
+        limpos.push(atualId);
+        atualId = res[0].pai_id;
+      }
+      return limpos;
     },
   };
 }

@@ -1,8 +1,8 @@
 /**
  * T-0168 Fase 2B (ADR 0027 §§2–6; RF-INF-06..11, RN-INF-15..25):
  * Rotas da API REST Central (`/v1/...`) para o módulo `cadastros`:
- * - 9 recursos de cadastros (`filiais`, `vendedores`, `catalogo`, `formas-pagamento`, `prazos-pagamento`,
- *   `produtos` com Caixa Master embutida, `precos` por unidade, `estoque`, `clientes` com 3 endereços embutidos):
+ * - 8 recursos de cadastros (`filiais`, `vendedores`, `formas-pagamento`, `prazos-pagamento`,
+ *   `produtos` com Caixa Master e `arvore_catalogo` embutidas, `precos` por unidade, `estoque`, `clientes` com 3 endereços embutidos):
  *   - `GET /v1/<recurso>`: listagem/sincronização delta por cursor opaco `(updated_at, id)`;
  *   - `GET /v1/<recurso>/:id`: consulta determinística por UUID ou `ext:<external_id>` (`RN-INF-24`);
  *   - `POST /v1/<recurso>`: criação unitária síncrona (`201 Created` + `Location`, idempotente);
@@ -65,9 +65,10 @@ import {
   type RespostaSinal,
 } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
-import { Contato, type EntidadeCarga } from '../contracts';
+import { Contato, NIVEL_MAXIMO_CATALOGO, type EntidadeCarga } from '../contracts';
 import {
   CODIGO_UF,
+  LIMITE_SEGMENTO_ARVORE_CATALOGO,
   SIGLA_DA_UF,
   TPAG_RECUSADO,
   adaptarLote,
@@ -77,7 +78,6 @@ import {
   completarPrazoMedio,
   conferirFormasDoLote,
   idsVazios,
-  nivelDoNo,
   normalizarUnidade,
   resolverMunicipio,
   resultadoDoLoteRest,
@@ -88,7 +88,6 @@ import {
   validarFiscalLinhaProduto,
   validarIe,
   validarIndIeDest,
-  validarMoverNo,
   validarRegrasComerciaisFilial,
   validarUnidadePreco,
   violacaoFracao,
@@ -96,7 +95,6 @@ import {
   type FatosFilial,
   type FormaDoLote,
   type MunicipioOficial,
-  type NoArvore,
 } from '../domain';
 import {
   apiRestCadastrosSql,
@@ -116,7 +114,6 @@ import {
 import { entradaSql, type RepositorioEntrada } from './entrada-sql';
 import {
   comExternalIdAnterior,
-  eventoCatalogoNo,
   eventoCliente,
   eventoDoVendedor,
   eventoEstoque,
@@ -139,13 +136,12 @@ export interface DependenciasRotasApiRest {
 }
 
 const RECURSOS_CADASTROS_ATIVOS: readonly RecursoCadastroRest[] = RECURSOS_CADASTROS_REST.filter(
-  (r): r is RecursoCadastroRest => (r as string) !== 'enderecos',
+  (r): r is RecursoCadastroRest => (r as string) !== 'enderecos' && (r as string) !== 'catalogo',
 );
 
 const ROTULO_RECURSO: Readonly<Record<RecursoCadastroRest, string>> = Object.freeze({
   filiais: 'Filial',
   vendedores: 'Vendedor',
-  catalogo: 'Nó do catálogo',
   'formas-pagamento': 'Forma de pagamento',
   'prazos-pagamento': 'Prazo de pagamento',
   produtos: 'Produto',
@@ -157,7 +153,6 @@ const ROTULO_RECURSO: Readonly<Record<RecursoCadastroRest, string>> = Object.fre
 const TABELA_CHAVE_POR_RECURSO: Readonly<Partial<Record<RecursoCadastroRest, TabelaChave>>> = Object.freeze({
   filiais: 'filial',
   vendedores: 'vendedor',
-  catalogo: 'catalogo_no',
   'prazos-pagamento': 'condicao_pagamento',
   produtos: 'produto',
   precos: 'tabela_preco_item',
@@ -400,15 +395,6 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
         nome: ex.nome,
         ...removerNulosParaEntrada({ filial_external_id: ex.filial_external_id }),
       };
-    case 'catalogo':
-      return {
-        ...base,
-        codigo: ex.codigo,
-        nome: ex.nome,
-        pai_external_id: ex.pai_external_id ?? null,
-        nivel: ex.nivel,
-        ordem: ex.ordem ?? 0,
-      };
     case 'formas-pagamento':
       return { ...base, codigo: ex.codigo, nome: ex.nome };
     case 'prazos-pagamento':
@@ -438,7 +424,6 @@ function baseExistenteParaPatch(recurso: RecursoCadastroRest, ex: ItemRestBase):
           desconto_maximo_pct: ex.desconto_maximo_pct,
         }),
         marca_codigo: ex.marca_codigo ?? null,
-        catalogo_no_external_id: ex.catalogo_no_external_id ?? null,
         aplicacao: ex.aplicacao ?? null,
         etiquetas: Array.isArray(ex.etiquetas) ? ex.etiquetas : undefined,
         referencias: Array.isArray(ex.referencias) ? ex.referencias : undefined,
@@ -516,9 +501,6 @@ function normalizarEntradaUnitaria(recurso: RecursoCadastroRest, bruto: Dict, ex
   } else if (recurso === 'produtos') {
     if (out.sku === undefined && typeof out.codigo === 'string') out.sku = out.codigo;
     if (out.nome === undefined && typeof out.descricao === 'string') out.nome = out.descricao;
-  } else if (recurso === 'catalogo') {
-    if (out.nivel === undefined) out.nivel = 1;
-    if (out.ordem === undefined) out.ordem = 0;
   } else if (recurso === 'estoque') {
     if (out.deposito_external_id === undefined) out.deposito_external_id = 'PRINCIPAL';
   } else if (recurso === 'clientes') {
@@ -985,50 +967,6 @@ async function atualizarExistentePorUuid(
       break;
     }
 
-    case 'catalogo': {
-      if (existente.deleted_at !== null && corpo.ativo === true) {
-        await apiRest.reativarCatalogoNo(existente.id);
-      }
-      const atual = await r.catalogo.obter(existente.id);
-      if (!atual) throw erros.naoEncontrado('Nó do catálogo');
-      let novoPaiId: string | null | undefined;
-      if (corpo.pai_external_id === null || corpo.pai_id === null) {
-        novoPaiId = null;
-      } else if (typeof corpo.pai_external_id === 'string' && corpo.pai_external_id.length > 0) {
-        const pai = await r.catalogo.porExternalId(corpo.pai_external_id);
-        if (!pai) throw erros.validacao({ pai_external_id: 'Nó pai não encontrado.' });
-        novoPaiId = pai.id;
-      } else if (typeof corpo.pai_id === 'string' && corpo.pai_id.length > 0) {
-        novoPaiId = corpo.pai_id;
-      }
-      const mudaPai = novoPaiId !== undefined && novoPaiId !== atual.pai_id;
-      let delta = 0;
-      if (mudaPai) {
-        const todos = new Map<string, NoArvore>(
-          (await r.catalogo.listar()).map((n) => [n.id, { id: n.id, nome: n.nome, pai_id: n.pai_id, nivel: n.nivel, ativo: !n.inativo }]),
-        );
-        const vMover = validarMoverNo(atual.id, novoPaiId ?? null, todos);
-        if (vMover.length > 0) throw erroDeViolacoes(vMover);
-        const novoNivel = nivelDoNo(novoPaiId ? (todos.get(novoPaiId) ?? null) : null);
-        if (!novoNivel.ok) throw erroDeViolacoes([novoNivel.violacao]);
-        delta = novoNivel.nivel - atual.nivel;
-      }
-      const parcial: Dict = {
-        ...extPatch,
-        ...(typeof corpo.codigo === 'string' ? { codigo: corpo.codigo } : {}),
-        ...(typeof corpo.nome === 'string' ? { nome: corpo.nome } : {}),
-        ...(typeof corpo.ordem === 'number' ? { ordem: corpo.ordem } : {}),
-      };
-      if (Object.keys(parcial).length > 0) await r.catalogo.atualizar(atual.id, parcial as never);
-      if (mudaPai) await r.catalogo.mover(atual.id, novoPaiId ?? null, delta);
-      if (typeof corpo.ativo === 'boolean' && corpo.ativo === atual.inativo) {
-        await r.catalogo.definirAtivo(atual.id, corpo.ativo);
-      }
-      const depois = await r.catalogo.obter(atual.id);
-      if (depois) await publicarPronto(ctxRota, comExternalIdAnterior(await eventoCatalogoNo(r, depois), depois, atual));
-      break;
-    }
-
     case 'formas-pagamento': {
       const extFinal = opcoes.novoExternalId ?? existente.external_id;
       if (!extFinal) {
@@ -1142,7 +1080,27 @@ async function atualizarExistentePorUuid(
         if (errosFiscais.length > 0) lancarErrosDeLinha(errosFiscais);
       }
       let catalogoNoId: string | null | undefined;
-      if (corpo.catalogo_no_external_id === null || corpo.catalogo_no_id === null) {
+      if (corpo.arvore_catalogo !== undefined) {
+        if (corpo.arvore_catalogo === null) {
+          catalogoNoId = null;
+        } else if (Array.isArray(corpo.arvore_catalogo)) {
+          if (corpo.arvore_catalogo.length > NIVEL_MAXIMO_CATALOGO) {
+            throw erros.validacao({ arvore_catalogo: `A árvore do catálogo tem no máximo ${NIVEL_MAXIMO_CATALOGO} níveis.` });
+          }
+          const segmentos: string[] = [];
+          for (const item of corpo.arvore_catalogo) {
+            if (typeof item !== 'string' || item.trim().length === 0 || item.trim().length > LIMITE_SEGMENTO_ARVORE_CATALOGO) {
+              throw erros.validacao({
+                arvore_catalogo: `Cada nível da árvore do catálogo deve ter de 1 a ${LIMITE_SEGMENTO_ARVORE_CATALOGO} caracteres.`,
+              });
+            }
+            segmentos.push(item.trim());
+          }
+          catalogoNoId = segmentos.length === 0 ? null : await r.catalogo.garantirArvore(segmentos);
+        } else {
+          throw erros.validacao({ arvore_catalogo: 'Informe uma lista de até 8 níveis ou null.' });
+        }
+      } else if (corpo.catalogo_no_external_id === null || corpo.catalogo_no_id === null) {
         catalogoNoId = null;
       } else if (typeof corpo.catalogo_no_external_id === 'string' && corpo.catalogo_no_external_id.length > 0) {
         catalogoNoId = (await r.catalogo.porExternalId(corpo.catalogo_no_external_id))?.id;
@@ -1187,9 +1145,13 @@ async function atualizarExistentePorUuid(
         ...(catalogoNoId !== undefined ? { catalogo_no_id: catalogoNoId } : {}),
       };
       const similares = extrairSimilaresRest(corpo);
+      const noAnterior = atual.catalogo_no_id ?? null;
       if (Object.keys(parcial).length > 0) await r.produtos.atualizar(atual.id, parcial as never);
       if (similares !== undefined) await apiRest.sincronizarSimilaresProduto(atual.id, similares);
       await aplicarEstadoAtivoRepo(r.produtos, atual.id, corpo.ativo, atual.inativo);
+      if (noAnterior && ((catalogoNoId !== undefined && catalogoNoId !== noAnterior) || corpo.ativo === false)) {
+        await r.catalogo.limparNosOrfaos(noAnterior);
+      }
       const depois = await r.produtos.obter(atual.id);
       if (depois) await publicarPronto(ctxRota, comExternalIdAnterior(await eventoProduto(r, depois), depois, atual));
       break;
@@ -1445,11 +1407,6 @@ async function gravarUnitario(
       depois: { codigo: forma.codigo, ativo: forma.ativo },
     });
     return { item, criado: gravada.criada };
-  }
-
-  // Reativação prévia de nó de catálogo excluído logicamente (RN-INF-18: `r.catalogo.porExternalId` filtra `deleted_at IS NULL`)
-  if (recurso === 'catalogo' && opcoes.existente && opcoes.existente.deleted_at !== null && payloadBruto.ativo === true) {
-    await apiRest.reativarCatalogoNo(opcoes.existente.id);
   }
 
   // Municípios das UFs e formas (para prazos-pagamento)
@@ -1836,7 +1793,11 @@ export function criarRotasApiRest(d: DependenciasRotasApiRest = {}): RotaApiRest
           const res = await apiRest.inativarLogico(recurso, existente.id, c.agora);
           if (!res) throw erros.naoEncontrado(ROTULO_RECURSO[recurso]);
           if (!res.jaInativado) {
-            await publicarEventoInativacao(c, obterRepos(c.tx), recurso, existente, d.hierarquia);
+            const r = obterRepos(c.tx);
+            await publicarEventoInativacao(c, r, recurso, existente, d.hierarquia);
+            if (recurso === 'produtos' && typeof existente.catalogo_no_id === 'string') {
+              await r.catalogo.limparNosOrfaos(existente.catalogo_no_id);
+            }
             await c.auditar({
               acao: `api_rest.${recurso}.inativar`,
               entidade: entidadeLegadaDe(recurso),
