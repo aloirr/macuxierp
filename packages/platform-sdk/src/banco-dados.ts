@@ -314,6 +314,7 @@ export const StatusBancoResposta = z.object({
     host: z.string(),
     porta: z.number().int(),
     banco: z.string(),
+    admin_usuario: z.string().min(1).optional(),
     versao_pg: z.string(),
     tls_ativo: z.boolean(),
     tls_modo: z.enum(['verify-full', 'require', 'no-verify']),
