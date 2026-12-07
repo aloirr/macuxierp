@@ -178,12 +178,9 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
 
   return (
     <div className="bd-pagina">
-      <header className="bd-cabecalho">
+      <div className="bd-topo">
         <h1>Assistente IA</h1>
-        <p className="apoio">
-          Chaves corporativas cifradas no cofre do servidor (AES-256-GCM + HKDF). Apenas um provedor permanece ativo por vez.
-        </p>
-      </header>
+      </div>
 
       {!dados.cofre_disponivel ? (
         <p className="faixa-aviso" role="status">

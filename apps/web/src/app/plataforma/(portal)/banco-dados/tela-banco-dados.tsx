@@ -55,7 +55,7 @@ export interface PropsTelaBancoDados {
  * Plataforma › Banco de Dados (Frente D, ADR 0028, simulações 01..04 aprovadas em 05/12/2026):
  * - Aba Monitoramento: 4 KPIs largura total (`MENOS É MAIS`), Tabela Modelo 1 de Maiores tabelas/schemas,
  *   Tabela Modelo 1 de Papéis do PostgreSQL e barra única no rodapé com `Atualizar`.
- * - Aba Configurar e trocar servidor: aviso curto de prevalência sobre Secrets do GitHub, formulário em grade 12 colunas
+ * - Aba Configurar e trocar servidor: formulário em grade 12 colunas
  *   (sem presets), progresso assíncrono em 4 etapas do `Copiar banco atual → novo banco` + mini-tabela `Conferência pós-cópia`,
  *   modal de confirmação forte (Senha + 2FA/TOTP + sobrescrita explícita) e barra única no rodapé com os 5 botões juntos.
  * - ZERO badge verde (selo só na exceção), ZERO cor literal, ZERO presets.
@@ -469,10 +469,6 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
 
   const abaTrocar = (
     <>
-      <div className="bd-aviso-prevalencia" role="note">
-        A configuração salva na VM prevalece sobre os Secrets do GitHub em deploys futuros.
-      </div>
-
       {!status.controlador_disponivel && (
         <div className="bd-aviso-prevalencia" role="alert">
           <Chip tom="aviso">Controlador indisponível</Chip>{' '}
