@@ -1,4 +1,4 @@
-const CACHE_NOME = 'macuxi-mail-shell-v1';
+const CACHE_NOME = 'macuxi-mail-shell-v2';
 const ATIVOS = ['/', '/app.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
