@@ -133,6 +133,9 @@ export const FotoProdutoHashHub = z.object({
 });
 export type FotoProdutoHashHub = z.infer<typeof FotoProdutoHashHub>;
 
+/** Profundidade máxima da árvore do catálogo (`RN-CAD-18`, ADR 0035): níveis 1 a 8. */
+export const NIVEL_MAXIMO_ARVORE_CATALOGO = 8;
+
 /**
  * Nó da árvore do catálogo (`CatalogoNoPayload` do FDV 40f5752, T-0146): o ERP é a fonte do cadastro do catálogo publicado ao
  * FDV (decisão de 30/11). `pai_external_id` ausente = raiz; é referência fraca (pai ausente no Hub gera aviso).
@@ -141,7 +144,7 @@ export const CatalogoNoHub = Base.extend({
   codigo: Texto(60),
   nome: Texto(120),
   pai_external_id: ExternalId.nullish(),
-  nivel: z.number().int().min(1).max(8),
+  nivel: z.number().int().min(1).max(NIVEL_MAXIMO_ARVORE_CATALOGO),
   ordem: z.number().int().default(0),
 });
 export type CatalogoNoHub = z.infer<typeof CatalogoNoHub>;
@@ -159,9 +162,10 @@ export type ReferenciaCruzada = z.infer<typeof ReferenciaCruzada>;
 
 /**
  * Sem custo e sem preço de venda, por construção (M8). Os campos de catálogo (T-0146, FDV 40f5752), de paridade
- * comercial (`desconto_maximo_pct`, `etiquetas`, T-0218) e de substitutos (`similares`, T-0223) são aditivos e
- * opcionais: ausente = não altera; `null` ou `[]` = limpa. Os tetos aqui são só de proteção; os de negócio
- * (`LIMITES_CATALOGO_HUB` e `LIMITES_CATALOGO_ERP`) são aplicados por corte com aviso (`limitarCatalogoDoProduto`, `./catalogo-produto`).
+ * comercial (`desconto_maximo_pct`, `etiquetas`, T-0218), de substitutos (`similares`, T-0223) e de árvore embutida
+ * (`arvore_catalogo`, ADR 0035) são aditivos e opcionais: ausente = não altera; `null` ou `[]` = limpa. Os tetos aqui
+ * são só de proteção; os de negócio (`LIMITES_CATALOGO_HUB` e `LIMITES_CATALOGO_ERP`) são aplicados por corte com aviso
+ * (`limitarCatalogoDoProduto`, `./catalogo-produto`).
  */
 export const ProdutoHub = Base.extend({
   sku: Texto(60),
@@ -173,6 +177,8 @@ export const ProdutoHub = Base.extend({
   categoria: z.string().max(80).nullish(),
   /** Referência fraca: nó ausente no Hub gera aviso `referencia_fraca_ausente` e o produto entra sem nó. */
   catalogo_no_external_id: ExternalId.nullish(),
+  /** ADR 0035: caminho hierárquico do produto na árvore do catálogo (1..8 níveis, cada segmento 1..120 chars; `undefined` = não altera, `null` ou `[]` = desvincula). */
+  arvore_catalogo: z.array(z.string().trim().min(1).max(120)).max(NIVEL_MAXIMO_ARVORE_CATALOGO).nullish(),
   /** T-0218: percentual máximo de desconto comercial do produto (0 a 100), aditivo e opcional. */
   desconto_maximo_pct: z.number().min(0).max(100).nullish(),
   aplicacao: z.string().max(20000).nullish(),
