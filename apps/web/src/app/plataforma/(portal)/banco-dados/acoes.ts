@@ -2,6 +2,7 @@
 import {
   AtivarBancoEntrada,
   CopiarBancoEntrada,
+  InspecionarBancoEntrada,
   PrepararBancoEntrada,
   ReverterBancoEntrada,
   TestarBancoEntrada,
@@ -10,6 +11,7 @@ import { revalidatePath } from 'next/cache';
 import {
   ativarBanco,
   copiarBanco,
+  inspecionarBanco,
   lerOperacaoBanco,
   lerStatusBanco,
   prepararBanco,
@@ -34,6 +36,12 @@ export async function testarBancoAcao(entrada: unknown) {
   const p = TestarBancoEntrada.safeParse(entrada);
   if (!p.success) return falha('Confira os dados do servidor e tente de novo.', errosZod(p.error.issues));
   return executarConfig('banco_dados', (token) => testarBanco(token, p.data));
+}
+
+export async function inspecionarBancoAcao(entrada: unknown) {
+  const p = InspecionarBancoEntrada.safeParse(entrada);
+  if (!p.success) return falha('Confira os dados do servidor e tente de novo.', errosZod(p.error.issues));
+  return executarConfig('banco_dados', (token) => inspecionarBanco(token, p.data));
 }
 
 export async function prepararBancoAcao(entrada: unknown, chave: string) {

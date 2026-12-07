@@ -1,3 +1,5 @@
+import type { BancoInspecionado, SituacaoBancoInspecionado } from '@macuxierp/platform-sdk';
+
 /**
  * Formatação e helpers puros da tela `/plataforma › Banco de Dados` (Frente D, ADR 0028).
  * Horários sempre exibidos no fuso de Manaus (`America/Manaus`, UTC−4).
@@ -105,4 +107,49 @@ export function assinaturaDestino(f: FormularioDestinoBanco): string {
     f.admin_usuario.trim(),
     f.ca_pem.trim(),
   ]);
+}
+
+export function rotuloSituacaoBanco(situacao: SituacaoBancoInspecionado): string {
+  switch (situacao) {
+    case 'vazio':
+      return 'Vazio';
+    case 'pronto':
+      return 'Pronto';
+    case 'com_tabelas':
+      return 'Com tabelas';
+    case 'rls_pendente':
+      return 'RLS pendente';
+    case 'inacessivel':
+      return 'Inacessível';
+  }
+}
+
+/** Selo só na exceção: estados normais (`vazio`, `pronto`, `com_tabelas`) ficam em texto limpo Grafite. */
+export function ehSituacaoExcecaoBanco(situacao: SituacaoBancoInspecionado): boolean {
+  return situacao === 'rls_pendente' || situacao === 'inacessivel';
+}
+
+export function bancoTemDadosInspecionado(banco: BancoInspecionado | undefined): boolean {
+  if (!banco) return false;
+  return banco.tabelas_qtd > 0 || banco.situacao === 'pronto' || banco.situacao === 'com_tabelas' || banco.situacao === 'rls_pendente';
+}
+
+const RE_SOBRESCRITA = /sobrescrit|j[aá]\s+cont[eé]m\s+dados|DESTINO_COM_DADOS/i;
+
+export function erroExigeSobrescrita(mensagem: string | null | undefined): boolean {
+  return Boolean(mensagem && RE_SOBRESCRITA.test(mensagem));
+}
+
+export function opcoesBancosUnicos(principal: string, lista: readonly string[]): string[] {
+  const vistos = new Set<string>();
+  const saida: string[] = [];
+  const incluir = (nome: string) => {
+    const limpo = nome.trim();
+    if (!limpo || vistos.has(limpo)) return;
+    vistos.add(limpo);
+    saida.push(limpo);
+  };
+  incluir(principal);
+  for (const item of lista) incluir(item);
+  return saida;
 }

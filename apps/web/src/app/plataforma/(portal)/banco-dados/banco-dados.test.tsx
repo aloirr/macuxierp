@@ -1,7 +1,21 @@
-import type { StatusBancoResposta } from '@macuxierp/platform-sdk';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { InspecionarBancoResposta, StatusBancoResposta } from '@macuxierp/platform-sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assinaturaDestino, formatarBackupCurto, formatarBytes, formatarDataManaus, formatarDuracao, formatarInteiro } from './formatar';
+import {
+  assinaturaDestino,
+  bancoTemDadosInspecionado,
+  ehSituacaoExcecaoBanco,
+  erroExigeSobrescrita,
+  formatarBackupCurto,
+  formatarBytes,
+  formatarDataManaus,
+  formatarDuracao,
+  formatarInteiro,
+  opcoesBancosUnicos,
+  rotuloSituacaoBanco,
+} from './formatar';
 import { TelaBancoDados } from './tela-banco-dados';
 
 const { redirecionar, lerEu, lerStatus } = vi.hoisted(() => ({
@@ -72,12 +86,47 @@ const STATUS_SAUDAVEL: StatusBancoResposta = {
   atualizado_em_utc: '2026-12-05T22:02:00.000Z',
 };
 
-describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
+const INSPECAO_MULTIBANCO: InspecionarBancoResposta = {
+  ok: true,
+  host: '10.42.0.45',
+  porta: 5432,
+  banco_selecionado: 'macuxierp_hml',
+  versao_pg: '16.6',
+  tls: true,
+  tls_verificado: true,
+  latencia_ms: 8,
+  bancos_destino: [
+    {
+      nome: 'macuxierp_hml',
+      tamanho_bytes: 52_428_800,
+      tabelas_qtd: 42,
+      ultima_migracao: '0140_ia.sql',
+      rls_violacoes: 0,
+      situacao: 'pronto',
+    },
+    {
+      nome: 'macuxierp_vazio',
+      tamanho_bytes: 8_388_608,
+      tabelas_qtd: 0,
+      ultima_migracao: null,
+      rls_violacoes: 0,
+      situacao: 'vazio',
+    },
+  ],
+  bancos_origem: ['macuxierp', 'macuxierp_prod'],
+  maiores_tabelas: [
+    { schema: 'fiscal', tabela: 'nfe_xml', tamanho_bytes: 12_582_912, linhas_estimadas: 4210 },
+    { schema: 'cadastros', tabela: 'cliente', tamanho_bytes: 4_194_304, linhas_estimadas: 980 },
+  ],
+  atualizado_em_utc: '2026-12-07T10:00:00.000Z',
+};
+
+describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco FDV)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('formatadores puros formatam bytes, números pt-BR, fuso de Manaus e assinatura de destino sem senha', () => {
+  it('formatadores puros e helpers multibanco/sobrescrita', () => {
     expect(formatarBytes(2_340_757_504)).toBe('2,18 GB');
     expect(formatarBytes(6_871_947_674, 1)).toBe('6,4 GB');
     expect(formatarBytes(890 * 1024 * 1024)).toBe('890 MB');
@@ -91,6 +140,32 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
     const a2 = assinaturaDestino({ host: '10.0.0.1', porta: '5432', banco: 'macuxierp', volume_gib: '40', admin_usuario: 'adm', admin_senha: 'S2', ca_pem: '' });
     expect(a1).toBe(a2);
     expect(a1).not.toContain('S1');
+
+    expect(rotuloSituacaoBanco('pronto')).toBe('Pronto');
+    expect(rotuloSituacaoBanco('vazio')).toBe('Vazio');
+    expect(rotuloSituacaoBanco('com_tabelas')).toBe('Com tabelas');
+    expect(rotuloSituacaoBanco('rls_pendente')).toBe('RLS pendente');
+    expect(rotuloSituacaoBanco('inacessivel')).toBe('Inacessível');
+
+    expect(ehSituacaoExcecaoBanco('pronto')).toBe(false);
+    expect(ehSituacaoExcecaoBanco('vazio')).toBe(false);
+    expect(ehSituacaoExcecaoBanco('com_tabelas')).toBe(false);
+    expect(ehSituacaoExcecaoBanco('rls_pendente')).toBe(true);
+    expect(ehSituacaoExcecaoBanco('inacessivel')).toBe(true);
+
+    expect(bancoTemDadosInspecionado(INSPECAO_MULTIBANCO.bancos_destino[0])).toBe(true);
+    expect(bancoTemDadosInspecionado(INSPECAO_MULTIBANCO.bancos_destino[1])).toBe(false);
+    expect(bancoTemDadosInspecionado(undefined)).toBe(false);
+
+    expect(erroExigeSobrescrita('O banco de destino já contém dados. Confirme explicitamente a sobrescrita.')).toBe(true);
+    expect(erroExigeSobrescrita('DESTINO_COM_DADOS')).toBe(true);
+    expect(erroExigeSobrescrita('Falha de rede')).toBe(false);
+
+    expect(opcoesBancosUnicos('macuxierp_novo', ['macuxierp_hml', 'macuxierp_novo', 'macuxierp_vazio'])).toEqual([
+      'macuxierp_novo',
+      'macuxierp_hml',
+      'macuxierp_vazio',
+    ]);
   });
 
   it('RN-BD-01: redireciona Administrador e Analista para Usuários; Master renderiza a tela', async () => {
@@ -105,10 +180,10 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
     expect(html).toContain('Configurar e trocar servidor');
   });
 
-  it('renderiza 4 KPIs, Maiores tabelas, Papéis, 5 botões juntos, Ativar desabilitado antes do teste e ZERO badge verde', () => {
+  it('renderiza 4 KPIs, formulário 12 colunas em 2 linhas, 6 botões curtos juntos, Ativar desabilitado e ZERO badge verde', () => {
     const html = renderToStaticMarkup(<TelaBancoDados statusInicial={STATUS_SAUDAVEL} />);
 
-    // Título sem trilha duplicada (TrilhaTela já vem do layout do portal)
+    // Título sem trilha duplicada
     expect(html).not.toContain('bd-trilha');
     expect(html).not.toContain('aria-label="Caminho"');
     expect(html).toContain('Banco de Dados');
@@ -121,30 +196,100 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
     expect(html).toContain('18 / 100 conexões');
     expect(html).toContain('0130_plataforma_banco_dados.sql');
 
-    // Tabelas Modelo 1
-    expect(html).toContain('Maiores tabelas / schemas');
-    expect(html).toContain('nfe_xml');
-    expect(html).toContain('148.920');
-    expect(html).toContain('Papéis do PostgreSQL');
-    expect(html).toContain('pg_auth_members sem filiação cruzada');
-    expect(html).toContain('macuxierp_app');
-    expect(html).toContain('macuxierp_config');
+    // Formulário 12 colunas: Linha 1 (4/2/4/2) e Linha 2 (4/4/4) com CA compacto 1 linha
+    expect(html).toContain('class="campo bd-col-4"><label for="bd-host">Host / IP privado</label>');
+    expect(html).toContain('class="campo bd-col-2"><label for="bd-porta">Porta</label>');
+    expect(html).toContain('class="campo bd-col-4"><label for="bd-banco">Banco</label>');
+    expect(html).toContain('class="campo bd-col-2"><label for="bd-volume">Volume (GiB)</label>');
+    expect(html).toContain('class="campo bd-col-4"><label for="bd-usuario">Usuário admin do PostgreSQL</label>');
+    expect(html).toContain('Senha admin do PostgreSQL');
+    expect(html).toContain('class="campo bd-col-4"><label for="bd-ca">Certificado CA PEM (opcional)</label><textarea id="bd-ca" rows="1" class="bd-textarea-ca"');
 
-    // Aba Configurar e trocar servidor (montada no DOM pelo componente Abas) — sem aviso fixo de bastidores
+    // Rodapé único com 6 rótulos curtos e sem aviso de bastidores
     expect(html).not.toContain('prevalece sobre os Secrets');
-    expect(html).not.toContain('role="note"');
-    expect(html).toContain('Testar conexão');
-    expect(html).toContain('Preparar novo banco');
-    expect(html).toContain('Copiar banco atual → novo banco');
-    expect(html).toContain('Ativar novo banco');
-    expect(html).toContain('Reverter para banco anterior');
+    expect(html).toContain('>Testar conexão</button>');
+    expect(html).toContain('>Preparar banco</button>');
+    expect(html).toContain('>Copiar banco</button>');
+    expect(html).toContain('>Ativar banco</button>');
+    expect(html).toContain('>Atualizar</button>');
+    expect(html).toContain('>Reverter</button>');
 
-    // Ativar novo banco nasce desabilitado antes de testar/copiar
-    expect(html).toMatch(/disabled=""[^>]*>Ativar novo banco</);
+    // Ativar banco nasce desabilitado antes de testar/copiar
+    expect(html).toMatch(/disabled=""[^>]*>Ativar banco</);
 
-    // ZERO badge verde (em estado saudável não há Chip de exceção)
+    // ZERO badge verde em estado saudável
     expect(html).not.toContain('Filiação cruzada detectada');
     expect(html).not.toContain('Sem conexão');
+  });
+
+  it('renderiza Tabela 1 clicável (Bancos em host:porta) e Tabela 2 (Tabelas em banco) sem badge verde em estados normais', () => {
+    const html = renderToStaticMarkup(
+      <TelaBancoDados statusInicial={STATUS_SAUDAVEL} abaInicial="trocar" inspecaoInicial={INSPECAO_MULTIBANCO} />,
+    );
+
+    // Tabela 1 clicável
+    expect(html).toContain('Bancos em 10.42.0.45:5432');
+    expect(html).toContain('Clique em um banco para consultar');
+    expect(html).toContain('<strong>PostgreSQL</strong> 16.6');
+    expect(html).toContain('<strong>TLS</strong> Verificado');
+    expect(html).toContain('<strong>Latência</strong> 8 ms');
+    expect(html).toContain('type="radio"');
+    expect(html).toContain('macuxierp_hml');
+    expect(html).toContain('macuxierp_vazio');
+    expect(html).toContain('0140_ia.sql');
+    expect(html).toContain('<span>Pronto</span>');
+    expect(html).toContain('<span>Vazio</span>');
+    expect(html).toContain('<span>Ok</span>');
+
+    // Tabela 2 (Tabelas em <banco>)
+    expect(html).toContain('Tabelas em macuxierp_hml');
+    expect(html).toContain('>Schema</th>');
+    expect(html).toContain('>Tabela</th>');
+    expect(html).toContain('>Tamanho</th>');
+    expect(html).toContain('>Linhas</th>');
+    expect(html).toContain('cadastros');
+    expect(html).toContain('4.210');
+  });
+
+  it('modais claros e enxutos: Confirmar preparo (seletor) e Confirmar cópia / migração (origem, destino, senha Master + legenda e sobrescrita automática)', () => {
+    const htmlPreparar = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        modalInicial="preparar"
+      />,
+    );
+    expect(htmlPreparar).toContain('Confirmar preparo');
+    expect(htmlPreparar).toContain('Banco a preparar');
+    expect(htmlPreparar).toContain('id="bd-modal-banco-preparar"');
+    expect(htmlPreparar).toContain('macuxierp_hml');
+    expect(htmlPreparar).toContain('macuxierp_vazio');
+
+    const htmlCopiar = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        modalInicial="copiar"
+      />,
+    );
+    expect(htmlCopiar).toContain('Confirmar cópia / migração');
+    expect(htmlCopiar).toContain('Banco de origem');
+    expect(htmlCopiar).toContain('Banco de destino');
+    expect(htmlCopiar).toContain('macuxierp_prod');
+    expect(htmlCopiar).toContain('Senha de login do Master (Macuxi ERP)');
+    expect(htmlCopiar).toContain('Não é a senha do PostgreSQL.');
+    // Como macuxierp_hml tem 42 tabelas, a caixa de sobrescrita aparece automaticamente
+    expect(htmlCopiar).toContain('O banco de destino já contém dados — confirme a sobrescrita');
+    expect(htmlCopiar).toContain('Confirmo que desejo sobrescrever os dados existentes no banco de destino.');
+  });
+
+  it('globals.css alinha altura exata de CampoSenha (4 px margem rótulo) e textarea CA compacto em altura padrão', () => {
+    const css = readFileSync(join(__dirname, '../../../globals.css'), 'utf8');
+    expect(css).toContain('.bd-grade-12 .campo > label { margin-bottom: 4px; line-height: 1.5; }');
+    expect(css).toContain('height: var(--mx-medida-altura-campo); min-height: var(--mx-medida-altura-campo);');
+    expect(css).toContain('.bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }');
   });
 
   it('Selo só na exceção: exibe selo de erro quando há desvio de papel ou filiação cruzada', () => {

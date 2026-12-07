@@ -1,6 +1,8 @@
 'use client';
 import type {
+  BancoInspecionado,
   DiagnosticoTesteBanco,
+  InspecionarBancoResposta,
   ItemConferenciaPosCopia,
   MaiorTabelaBanco,
   PapelBancoStatus,
@@ -18,29 +20,35 @@ import {
   type ColunaTabela,
 } from '@macuxierp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
+import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
   ativarBancoAcao,
   atualizarStatusBancoAcao,
   consultarOperacaoBancoAcao,
   copiarBancoAcao,
+  inspecionarBancoAcao,
   prepararBancoAcao,
   reverterBancoAcao,
   testarBancoAcao,
 } from './acoes';
 import {
   assinaturaDestino,
+  bancoTemDadosInspecionado,
+  ehSituacaoExcecaoBanco,
+  erroExigeSobrescrita,
   formatarBackupCurto,
   formatarBytes,
   formatarDataManaus,
   formatarDuracao,
   formatarInteiro,
+  opcoesBancosUnicos,
   rotuloPrivilegioPapel,
+  rotuloSituacaoBanco,
   type FormularioDestinoBanco,
 } from './formatar';
 
-type AcaoModal = 'copiar' | 'ativar' | 'reverter' | null;
+export type AcaoModalBanco = 'preparar' | 'copiar' | 'ativar' | 'reverter' | null;
 
 function novaChaveIdempotencia(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -49,27 +57,38 @@ function novaChaveIdempotencia(): string {
 
 export interface PropsTelaBancoDados {
   statusInicial: StatusBancoResposta;
+  /** Props opcionais de estado inicial para testes determinísticos SSR. */
+  abaInicial?: 'monitoramento' | 'trocar';
+  inspecaoInicial?: InspecionarBancoResposta | null;
+  modalInicial?: AcaoModalBanco;
+  destinoTemDadosInicial?: boolean;
 }
 
 /**
- * Plataforma › Banco de Dados (Frente D, ADR 0028, simulações 01..04 aprovadas em 05/12/2026):
- * - Aba Monitoramento: 4 KPIs largura total (`MENOS É MAIS`), Tabela Modelo 1 de Maiores tabelas/schemas,
- *   Tabela Modelo 1 de Papéis do PostgreSQL e barra única no rodapé com `Atualizar`.
- * - Aba Configurar e trocar servidor: formulário em grade 12 colunas
- *   (sem presets), progresso assíncrono em 4 etapas do `Copiar banco atual → novo banco` + mini-tabela `Conferência pós-cópia`,
- *   modal de confirmação forte (Senha + 2FA/TOTP + sobrescrita explícita) e barra única no rodapé com os 5 botões juntos.
- * - ZERO badge verde (selo só na exceção), ZERO cor literal, ZERO presets.
+ * Plataforma › Banco de Dados (Frente D, ADR 0028, paridade 1:1 com Macuxi FDV):
+ * - Aba Monitoramento: 4 KPIs largura total (`MENOS É MAIS`), Tabelas Modelo 1 e rodapé único com `Atualizar`.
+ * - Aba Configurar e trocar servidor: formulário enxuto em 12 colunas (2 linhas alinhadas em 34 px),
+ *   Tabela 1 clicável `Bancos em <host>:<porta>`, Tabela 2 `Tabelas em <banco>`,
+ *   progresso da cópia em 4 etapas, modais com seletores explícitos e rodapé único com 6 botões curtos.
+ * - ZERO badge verde (selo só na exceção), ZERO cor literal, ZERO texto repetido.
  */
-export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
+export function TelaBancoDados({
+  statusInicial,
+  abaInicial = 'monitoramento',
+  inspecaoInicial = null,
+  modalInicial = null,
+  destinoTemDadosInicial = false,
+}: PropsTelaBancoDados) {
   const [status, setStatus] = useState<StatusBancoResposta>(statusInicial);
-  const [abaAtiva, setAbaAtiva] = useState<string>('monitoramento');
+  const [abaAtiva, setAbaAtiva] = useState<string>(abaInicial);
   const [pendente, iniciar] = useTransition();
+  const [inspecionando, setInspecionando] = useState(false);
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
 
   const [form, setForm] = useState<FormularioDestinoBanco>(() => ({
-    host: '',
-    porta: '5432',
-    banco: statusInicial.servidor.banco || 'macuxierp',
+    host: inspecaoInicial?.host ?? '',
+    porta: inspecaoInicial ? String(inspecaoInicial.porta) : '5432',
+    banco: inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
     volume_gib: String(statusInicial.uso.volume_gib || 40),
     admin_usuario: '',
     admin_senha: '',
@@ -83,16 +102,24 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     assinatura: string;
     diagnostico: DiagnosticoTesteBanco;
   } | null>(null);
+  const [inspecao, setInspecao] = useState<InspecionarBancoResposta | null>(inspecaoInicial);
   const [progressoCopia, setProgressoCopia] = useState<ProgressoOperacaoBanco | null>(null);
 
-  // Modal de confirmação forte (Senha + 2FA/TOTP + sobrescrita explícita)
-  const [modalAcao, setModalAcao] = useState<AcaoModal>(null);
+  // Modais (Preparar, Copiar / Migrar, Ativar, Reverter)
+  const [modalAcao, setModalAcao] = useState<AcaoModalBanco>(modalInicial);
   const [senhaAdminVisivel, setSenhaAdminVisivel] = useState(false);
   const [senhaMaster, setSenhaMaster] = useState('');
   const [senhaMasterVisivel, setSenhaMasterVisivel] = useState(false);
   const [codigoTotp, setCodigoTotp] = useState('');
   const [confirmarSobrescrita, setConfirmarSobrescrita] = useState(false);
-  const [forcarAvisoSobrescrita, setForcarAvisoSobrescrita] = useState(false);
+  const [forcarAvisoSobrescrita, setForcarAvisoSobrescrita] = useState(destinoTemDadosInicial);
+  const [bancoPrepararModal, setBancoPrepararModal] = useState<string>(
+    inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
+  );
+  const [bancoOrigemModal, setBancoOrigemModal] = useState<string>(statusInicial.servidor.banco || 'macuxierp');
+  const [bancoDestinoModal, setBancoDestinoModal] = useState<string>(
+    inspecaoInicial?.banco_selecionado || statusInicial.servidor.banco || 'macuxierp',
+  );
   const [erroModal, setErroModal] = useState<string | null>(null);
   const chaveIdemRef = useRef<string>(novaChaveIdempotencia());
 
@@ -105,12 +132,43 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     progressoCopia.status === 'concluida' &&
     progressoCopia.pronto_para_ativar;
   const copiaEmAndamento = progressoCopia !== null && progressoCopia.status === 'em_andamento';
-  // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais (e sem cópia falhada/em andamento)
+  // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais
   const podeAtivar = testeValidoAtual && !copiaEmAndamento && (progressoCopia === null || copiaConcluidaAtual);
-  const destinoTemDados = forcarAvisoSobrescrita || Boolean(testeValidoAtual && operacaoValidada.diagnostico.destino_tem_dados);
+
+  const opcoesDestino = useMemo(
+    () =>
+      opcoesBancosUnicos(
+        form.banco.trim() || status.servidor.banco,
+        inspecao?.bancos_destino.map((b) => b.nome) ?? [],
+      ),
+    [form.banco, status.servidor.banco, inspecao],
+  );
+
+  const opcoesOrigem = useMemo(
+    () => opcoesBancosUnicos(status.servidor.banco, inspecao?.bancos_origem ?? []),
+    [status.servidor.banco, inspecao],
+  );
+
+  const bancoDestinoInspecionado = useMemo(
+    () => inspecao?.bancos_destino.find((b) => b.nome === bancoDestinoModal),
+    [inspecao, bancoDestinoModal],
+  );
+
+  const destinoCopiaTemDados =
+    forcarAvisoSobrescrita ||
+    bancoTemDadosInspecionado(bancoDestinoInspecionado) ||
+    Boolean(
+      testeValidoAtual &&
+        bancoDestinoModal === form.banco.trim() &&
+        operacaoValidada.diagnostico.destino_tem_dados,
+    );
 
   const atualizarCampo = (campo: keyof FormularioDestinoBanco, valor: string) => {
     setForm((prev) => ({ ...prev, [campo]: valor }));
+    if (campo === 'host' || campo === 'porta') {
+      setInspecao(null);
+      setForcarAvisoSobrescrita(false);
+    }
     setErrosCampos((prev) => {
       if (!prev[campo] && !prev[`destino.${campo}`]) return prev;
       const prox = { ...prev };
@@ -120,17 +178,45 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     });
   };
 
-  const montarPayloadDestino = () => ({
-    host: form.host.trim(),
-    porta: Number(form.porta || 5432),
-    banco: form.banco.trim(),
-    volume_gib: Number(form.volume_gib || 20),
-    admin_usuario: form.admin_usuario.trim(),
-    admin_senha: form.admin_senha,
-    ...(form.ca_pem.trim() ? { ca_pem: form.ca_pem.trim() } : {}),
-  });
+  const montarPayloadDestino = useCallback(
+    (bancoSobrescrito?: string) => ({
+      host: form.host.trim(),
+      porta: Number(form.porta || 5432),
+      banco: (bancoSobrescrito ?? form.banco).trim(),
+      volume_gib: Number(form.volume_gib || 20),
+      admin_usuario: form.admin_usuario.trim(),
+      admin_senha: form.admin_senha,
+      ...(form.ca_pem.trim() ? { ca_pem: form.ca_pem.trim() } : {}),
+    }),
+    [form],
+  );
 
-  // Polling assíncrono das 4 etapas do `Copiar banco atual → novo banco`
+  const credenciaisDestinoPreenchidas = Boolean(
+    form.host.trim() && form.admin_usuario.trim() && form.admin_senha,
+  );
+
+  const consultarBanco = useCallback(
+    async (bancoAlvo: string) => {
+      if (!credenciaisDestinoPreenchidas) return;
+      setInspecionando(true);
+      try {
+        const r = await inspecionarBancoAcao({
+          destino: montarPayloadDestino(),
+          banco_alvo: bancoAlvo,
+        });
+        if (r.ok) {
+          setInspecao(r.valor);
+        } else {
+          mostrar(resultadoErro(r.erro));
+        }
+      } finally {
+        setInspecionando(false);
+      }
+    },
+    [credenciaisDestinoPreenchidas, montarPayloadDestino, mostrar],
+  );
+
+  // Polling assíncrono das 4 etapas da cópia
   useEffect(() => {
     if (!copiaEmAndamento || !progressoCopia) return;
     let ativo = true;
@@ -141,8 +227,15 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         if (r.ok) {
           setProgressoCopia(r.valor);
           if (r.valor.status === 'concluida') {
-            mostrar(resultadoSucesso('Cópia concluída e conferida. Pronto para ativar o novo banco.'));
+            mostrar(resultadoSucesso('Cópia concluída e conferida. Pronto para ativar o banco.'));
+            if (credenciaisDestinoPreenchidas) {
+              void consultarBanco(bancoDestinoModal || form.banco.trim());
+            }
           } else if (r.valor.status === 'falhou') {
+            const etapa1 = r.valor.etapas.find((e) => e.numero === 1 && e.status === 'falhou');
+            if (erroExigeSobrescrita(r.valor.erro_mensagem) || erroExigeSobrescrita(etapa1?.detalhe)) {
+              setForcarAvisoSobrescrita(true);
+            }
             mostrar(resultadoErro(r.valor.erro_mensagem || 'A cópia falhou. O banco atual permanece intacto.'));
           }
         }
@@ -152,25 +245,29 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
       ativo = false;
       clearInterval(timer);
     };
-  }, [copiaEmAndamento, progressoCopia, mostrar]);
+  }, [copiaEmAndamento, progressoCopia, mostrar, credenciaisDestinoPreenchidas, consultarBanco, bancoDestinoModal, form.banco]);
 
   const atualizarLeitura = useCallback(async () => {
     limpar();
     const r = await atualizarStatusBancoAcao();
     if (r.ok) {
       setStatus(r.valor);
+      if (abaAtiva === 'trocar' && inspecao && credenciaisDestinoPreenchidas) {
+        await consultarBanco(inspecao.banco_selecionado);
+      }
       mostrar(resultadoSucesso('Leitura atualizada.'));
     } else {
       mostrar(resultadoErro(r.erro));
     }
-  }, [limpar, mostrar]);
+  }, [limpar, mostrar, abaAtiva, inspecao, credenciaisDestinoPreenchidas, consultarBanco]);
 
   const executarTestar = () => {
     limpar();
     setErrosCampos({});
     setForcarAvisoSobrescrita(false);
     iniciar(async () => {
-      const r = await testarBancoAcao({ destino: montarPayloadDestino(), modo_preparo: 'completo' });
+      const destino = montarPayloadDestino();
+      const r = await testarBancoAcao({ destino, modo_preparo: 'completo' });
       if (!r.ok) {
         setErrosCampos(r.campos);
         mostrar(resultadoErro(r.erro));
@@ -182,6 +279,27 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         diagnostico: r.valor.diagnostico,
       });
       setProgressoCopia(null);
+
+      if (r.valor.bancos_destino) {
+        setInspecao({
+          ok: true,
+          host: destino.host,
+          porta: destino.porta,
+          banco_selecionado: destino.banco,
+          versao_pg: r.valor.diagnostico.versao_pg,
+          tls: r.valor.diagnostico.tls,
+          tls_verificado: r.valor.diagnostico.tls_verificado,
+          latencia_ms: r.valor.diagnostico.latencia_ms,
+          bancos_destino: r.valor.bancos_destino,
+          bancos_origem: r.valor.bancos_origem ?? [status.servidor.banco],
+          maiores_tabelas: r.valor.maiores_tabelas ?? [],
+          atualizado_em_utc: new Date().toISOString(),
+        });
+      } else {
+        const insp = await inspecionarBancoAcao({ destino, banco_alvo: destino.banco });
+        if (insp.ok) setInspecao(insp.valor);
+      }
+
       const avisoDados = r.valor.diagnostico.destino_tem_dados
         ? ` Destino contém ${r.valor.diagnostico.tabelas_existentes} tabela(s).`
         : '';
@@ -193,34 +311,16 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     });
   };
 
-  const executarPreparar = () => {
-    if (!testeValidoAtual) return;
-    limpar();
-    chaveIdemRef.current = novaChaveIdempotencia();
-    iniciar(async () => {
-      const r = await prepararBancoAcao(
-        {
-          operacao_id: operacaoValidada.operacaoId,
-          destino: montarPayloadDestino(),
-          modo_preparo: 'superadmin',
-        },
-        chaveIdemRef.current,
-      );
-      if (!r.ok) {
-        setErrosCampos(r.campos);
-        mostrar(resultadoErro(r.erro));
-        return;
-      }
-      mostrar(resultadoSucesso('Novo banco preparado com migrações, papéis e conta Superadmin.'));
-    });
-  };
-
-  const abrirModal = (acao: Exclude<AcaoModal, null>) => {
+  const abrirModal = (acao: Exclude<AcaoModalBanco, null>) => {
+    const bancoPadrao = inspecao?.banco_selecionado || form.banco.trim() || status.servidor.banco;
     setModalAcao(acao);
     setSenhaMaster('');
     setSenhaMasterVisivel(false);
     setCodigoTotp('');
     setConfirmarSobrescrita(false);
+    setBancoPrepararModal(bancoPadrao);
+    setBancoOrigemModal(status.servidor.banco);
+    setBancoDestinoModal(bancoPadrao);
     setErroModal(null);
     chaveIdemRef.current = novaChaveIdempotencia();
   };
@@ -235,25 +335,103 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     setErroModal(null);
   };
 
+  /** Garante `operacao_id` alinhado ao banco escolhido no modal (dbctl exige hash do destino igual ao testado). */
+  const resolverOperacaoParaBanco = async (bancoAlvo: string) => {
+    const destinoAlvo = montarPayloadDestino(bancoAlvo);
+    const formAlvo: FormularioDestinoBanco = { ...form, banco: bancoAlvo };
+    const assinaturaAlvo = assinaturaDestino(formAlvo);
+
+    if (operacaoValidada && operacaoValidada.assinatura === assinaturaAlvo) {
+      return { ok: true as const, operacaoId: operacaoValidada.operacaoId, destino: destinoAlvo, assinatura: assinaturaAlvo, diagnostico: operacaoValidada.diagnostico };
+    }
+
+    const rTeste = await testarBancoAcao({ destino: destinoAlvo, modo_preparo: 'completo' });
+    if (!rTeste.ok) {
+      return { ok: false as const, erro: rTeste.erro };
+    }
+    setForm(formAlvo);
+    setOperacaoValidada({
+      operacaoId: rTeste.valor.operacao_id,
+      assinatura: assinaturaAlvo,
+      diagnostico: rTeste.valor.diagnostico,
+    });
+    return { ok: true as const, operacaoId: rTeste.valor.operacao_id, destino: destinoAlvo, assinatura: assinaturaAlvo, diagnostico: rTeste.valor.diagnostico };
+  };
+
   const confirmarModal = () => {
     if (!modalAcao) return;
     setErroModal(null);
-    const totpLimpo = codigoTotp.replace(/\s+/g, '');
-    if (!senhaMaster || !/^\d{6}$/.test(totpLimpo)) {
-      setErroModal('Informe sua senha atual e o código 2FA (6 dígitos).');
+
+    if (modalAcao === 'preparar') {
+      const bancoAlvo = bancoPrepararModal.trim();
+      if (!bancoAlvo) {
+        setErroModal('Selecione o banco a preparar.');
+        return;
+      }
+      iniciar(async () => {
+        const op = await resolverOperacaoParaBanco(bancoAlvo);
+        if (!op.ok) {
+          setErroModal(op.erro);
+          return;
+        }
+        const r = await prepararBancoAcao(
+          {
+            operacao_id: op.operacaoId,
+            destino: op.destino,
+            modo_preparo: 'superadmin',
+          },
+          chaveIdemRef.current,
+        );
+        if (!r.ok) {
+          if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
+          setErroModal(r.erro);
+          return;
+        }
+        // Bug fix sobrescrita: após Preparar, o banco destino passa a conter tabelas/migrações
+        setOperacaoValidada({
+          operacaoId: op.operacaoId,
+          assinatura: op.assinatura,
+          diagnostico: {
+            ...op.diagnostico,
+            banco_existe: true,
+            destino_tem_dados: true,
+          },
+        });
+        setModalAcao(null);
+        const insp = await inspecionarBancoAcao({ destino: op.destino, banco_alvo: bancoAlvo });
+        if (insp.ok) setInspecao(insp.valor);
+        mostrar(resultadoSucesso(`Banco ${bancoAlvo} preparado com migrações, papéis e Superadmin.`));
+      });
       return;
     }
-    if (modalAcao === 'copiar' && destinoTemDados && !confirmarSobrescrita) {
+
+    const totpLimpo = codigoTotp.replace(/\s+/g, '');
+    if (!senhaMaster || !/^\d{6}$/.test(totpLimpo)) {
+      setErroModal('Informe a senha de login do Master e o código 2FA (6 dígitos).');
+      return;
+    }
+    if (modalAcao === 'copiar' && destinoCopiaTemDados && !confirmarSobrescrita) {
       setErroModal('Marque a confirmação de sobrescrita para continuar.');
       return;
     }
 
     iniciar(async () => {
-      if (modalAcao === 'copiar' && testeValidoAtual) {
+      if (modalAcao === 'copiar') {
+        const bancoAlvo = bancoDestinoModal.trim();
+        if (!bancoAlvo) {
+          setErroModal('Selecione o banco de destino.');
+          return;
+        }
+        const op = await resolverOperacaoParaBanco(bancoAlvo);
+        if (!op.ok) {
+          setErroModal(op.erro);
+          return;
+        }
         const r = await copiarBancoAcao(
           {
-            operacao_id: operacaoValidada.operacaoId,
-            destino: montarPayloadDestino(),
+            operacao_id: op.operacaoId,
+            destino: op.destino,
+            ...(bancoOrigemModal.trim() ? { banco_origem: bancoOrigemModal.trim() } : {}),
             confirmar_sobrescrita: confirmarSobrescrita,
             senha_master: senhaMaster,
             codigo_totp: totpLimpo,
@@ -262,7 +440,9 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         );
         if (!r.ok) {
           if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
-          if ('exigeSobrescrita' in r && r.exigeSobrescrita) setForcarAvisoSobrescrita(true);
+          if (('exigeSobrescrita' in r && r.exigeSobrescrita) || erroExigeSobrescrita(r.erro)) {
+            setForcarAvisoSobrescrita(true);
+          }
           setErroModal(r.erro);
           return;
         }
@@ -295,10 +475,11 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         // Nunca manter senha admin em memória após ativação
         setForm((prev) => ({ ...prev, admin_senha: '' }));
         setOperacaoValidada(null);
+        setInspecao(null);
         const st = await atualizarStatusBancoAcao();
         if (st.ok) setStatus(st.valor);
         setAbaAtiva('monitoramento');
-        mostrar(resultadoSucesso(`Novo banco ativado (${r.valor.host}:${r.valor.porta} · ${r.valor.banco}).`));
+        mostrar(resultadoSucesso(`Banco ativado (${r.valor.host}:${r.valor.porta} · ${r.valor.banco}).`));
         return;
       }
 
@@ -323,7 +504,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
     });
   };
 
-  // Colunas da Tabela Modelo 1: Maiores tabelas / schemas
+  // Colunas da Tabela Modelo 1: Maiores tabelas / schemas (Monitoramento)
   const colunasTabelas = useMemo<ColunaTabela<MaiorTabelaBanco>[]>(
     () => [
       { id: 'schema', titulo: 'Schema', celula: (l) => <span className="bd-codigo">{l.schema}</span> },
@@ -332,6 +513,67 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
       { id: 'linhas', titulo: 'Linhas estimadas', tipo: 'numero', celula: (l) => <span className="bd-num">{formatarInteiro(l.linhas_estimadas)}</span> },
     ],
     [],
+  );
+
+  // Colunas da Tabela 2 (Inspeção multibanco): Tabelas em <banco>
+  const colunasTabelasInspecao = useMemo<ColunaTabela<MaiorTabelaBanco>[]>(
+    () => [
+      { id: 'schema', titulo: 'Schema', celula: (l) => <span className="bd-codigo">{l.schema}</span> },
+      { id: 'tabela', titulo: 'Tabela', celula: (l) => <span className="bd-codigo">{l.tabela}</span> },
+      { id: 'tamanho', titulo: 'Tamanho', tipo: 'numero', celula: (l) => <span className="bd-num">{formatarBytes(l.tamanho_bytes)}</span> },
+      { id: 'linhas', titulo: 'Linhas', tipo: 'numero', celula: (l) => <span className="bd-num">{formatarInteiro(l.linhas_estimadas)}</span> },
+    ],
+    [],
+  );
+
+  // Colunas da Tabela 1 clicável (Inspeção multibanco): Bancos em <host>:<porta>
+  const bancoSelecionadoNome = inspecao?.banco_selecionado ?? '';
+  const colunasBancosDestino = useMemo<ColunaTabela<BancoInspecionado>[]>(
+    () => [
+      {
+        id: 'banco',
+        titulo: 'Banco',
+        celula: (b) => (
+          <span className="bd-banco-celula">
+            <input
+              type="radio"
+              name="bd-banco-selecionado"
+              className="mx-radio"
+              checked={b.nome === bancoSelecionadoNome}
+              onChange={() => void consultarBanco(b.nome)}
+              aria-label={`Consultar banco ${b.nome}`}
+            />
+            <span className="bd-codigo">{b.nome}</span>
+          </span>
+        ),
+      },
+      { id: 'tamanho', titulo: 'Tamanho', tipo: 'numero', celula: (b) => <span className="bd-num">{formatarBytes(b.tamanho_bytes)}</span> },
+      { id: 'tabelas', titulo: 'Tabelas', tipo: 'numero', celula: (b) => <span className="bd-num">{formatarInteiro(b.tabelas_qtd)}</span> },
+      { id: 'migracao', titulo: 'Última migração', celula: (b) => <span className="bd-codigo">{b.ultima_migracao ?? '—'}</span> },
+      {
+        id: 'rls',
+        titulo: 'RLS',
+        celula: (b) =>
+          b.rls_violacoes === 0 ? (
+            <span>Ok</span>
+          ) : (
+            <Chip tom="erro">
+              {b.rls_violacoes} {b.rls_violacoes === 1 ? 'violação' : 'violações'}
+            </Chip>
+          ),
+      },
+      {
+        id: 'situacao',
+        titulo: 'Situação',
+        celula: (b) =>
+          ehSituacaoExcecaoBanco(b.situacao) ? (
+            <Chip tom={b.situacao === 'inacessivel' ? 'erro' : 'aviso'}>{rotuloSituacaoBanco(b.situacao)}</Chip>
+          ) : (
+            <span>{rotuloSituacaoBanco(b.situacao)}</span>
+          ),
+      },
+    ],
+    [bancoSelecionadoNome, consultarBanco],
   );
 
   // Colunas da Tabela Modelo 1: Papéis do PostgreSQL (Selo só na exceção!)
@@ -482,7 +724,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         </div>
 
         <div className="bd-grade-12">
-          <div className="campo bd-col-5">
+          <div className="campo bd-col-4">
             <label htmlFor="bd-host">Host / IP privado</label>
             <input
               id="bd-host"
@@ -508,8 +750,8 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
             {erroDe('porta') && <span className="erro-campo">{erroDe('porta')}</span>}
           </div>
 
-          <div className="campo bd-col-3">
-            <label htmlFor="bd-banco">Nome do banco</label>
+          <div className="campo bd-col-4">
+            <label htmlFor="bd-banco">Banco</label>
             <input
               id="bd-banco"
               type="text"
@@ -533,8 +775,8 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
             {erroDe('volume_gib') && <span className="erro-campo">{erroDe('volume_gib')}</span>}
           </div>
 
-          <div className="campo bd-col-6">
-            <label htmlFor="bd-usuario">Usuário admin</label>
+          <div className="campo bd-col-4">
+            <label htmlFor="bd-usuario">Usuário admin do PostgreSQL</label>
             <input
               id="bd-usuario"
               type="text"
@@ -545,10 +787,10 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
             {erroDe('admin_usuario') && <span className="erro-campo">{erroDe('admin_usuario')}</span>}
           </div>
 
-          <div className="campo bd-col-6">
+          <div className="campo bd-col-4">
             <CampoSenha
               id="bd-senha"
-              rotulo="Senha admin"
+              rotulo="Senha admin do PostgreSQL"
               valor={form.admin_senha}
               aoMudar={(v) => atualizarCampo('admin_senha', v)}
               visivel={senhaAdminVisivel}
@@ -558,25 +800,84 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
             />
           </div>
 
-          <div className="campo bd-col-12">
+          <div className="campo bd-col-4">
             <label htmlFor="bd-ca">Certificado CA PEM (opcional)</label>
             <textarea
               id="bd-ca"
-              rows={3}
+              rows={1}
               className="bd-textarea-ca"
               value={form.ca_pem}
               onChange={(e) => atualizarCampo('ca_pem', e.target.value)}
               placeholder="-----BEGIN CERTIFICATE-----"
+              spellCheck={false}
             />
             {erroDe('ca_pem') && <span className="erro-campo">{erroDe('ca_pem')}</span>}
           </div>
         </div>
       </section>
 
+      {inspecao && (
+        <>
+          <section className="bd-cartao">
+            <div className="bd-cartao-topo">
+              <h2>
+                Bancos em {inspecao.host}:{inspecao.porta}
+              </h2>
+              <span className="bd-cartao-meta">Clique em um banco para consultar</span>
+            </div>
+
+            <div className="bd-faixa-diag">
+              <span>
+                <strong>PostgreSQL</strong> {inspecao.versao_pg}
+              </span>
+              <span>
+                <strong>TLS</strong>{' '}
+                {inspecao.tls ? (
+                  inspecao.tls_verificado ? 'Verificado' : 'Ativo'
+                ) : (
+                  <Chip tom="aviso">Sem TLS</Chip>
+                )}
+              </span>
+              <span className="bd-num">
+                <strong>Latência</strong> {inspecao.latencia_ms} ms
+              </span>
+            </div>
+
+            <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
+              <TabelaDensa
+                colunas={colunasBancosDestino}
+                linhas={inspecao.bancos_destino}
+                chaveLinha={(b) => b.nome}
+                aoClicarLinha={(b) => void consultarBanco(b.nome)}
+                rotuloLinha={(b) => `Consultar banco ${b.nome}`}
+                textoVazio="Nenhum banco encontrado neste servidor."
+                legenda={`Bancos em ${inspecao.host}:${inspecao.porta}`}
+              />
+            </div>
+          </section>
+
+          <section className="bd-cartao">
+            <div className="bd-cartao-topo">
+              <h2>Tabelas em {inspecao.banco_selecionado}</h2>
+              {inspecionando && <span className="bd-cartao-meta">Consultando…</span>}
+            </div>
+            <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor">
+              <TabelaDensa
+                colunas={colunasTabelasInspecao}
+                linhas={inspecao.maiores_tabelas}
+                chaveLinha={(l) => `${l.schema}.${l.tabela}`}
+                textoVazio="Nenhuma tabela de aplicação neste banco."
+                legenda={`Tabelas em ${inspecao.banco_selecionado}`}
+              />
+            </div>
+          </section>
+        </>
+      )}
+
       {progressoCopia && (
         <section className="bd-cartao" aria-live="polite">
           <div className="bd-cartao-topo">
-            <h2>Copiar banco atual → novo banco</h2>
+            <h2>Copiar banco</h2>
             <span className="bd-cartao-meta">
               {progressoCopia.status === 'concluida'
                 ? `Concluída em ${formatarDuracao(progressoCopia.duracao_ms)} · pronto para ativar`
@@ -624,7 +925,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
         <button
           type="button"
           className="mx-botao-secundario"
-          disabled={pendente || copiaEmAndamento || !form.host.trim() || !form.admin_usuario.trim() || !form.admin_senha}
+          disabled={pendente || copiaEmAndamento || !credenciaisDestinoPreenchidas}
           onClick={executarTestar}
         >
           Testar conexão
@@ -634,9 +935,9 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
           type="button"
           className="mx-botao-secundario"
           disabled={pendente || copiaEmAndamento || !testeValidoAtual}
-          onClick={executarPreparar}
+          onClick={() => abrirModal('preparar')}
         >
-          Preparar novo banco
+          Preparar banco
         </button>
 
         <button
@@ -645,7 +946,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
           disabled={pendente || copiaEmAndamento || !testeValidoAtual}
           onClick={() => abrirModal('copiar')}
         >
-          Copiar banco atual → novo banco
+          Copiar banco
         </button>
 
         <button
@@ -654,12 +955,12 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
           disabled={pendente || !podeAtivar}
           onClick={() => abrirModal('ativar')}
         >
-          Ativar novo banco
+          Ativar banco
         </button>
 
         <BotaoAtualizar
           className="mx-botao-secundario"
-          desabilitado={pendente || copiaEmAndamento}
+          desabilitado={pendente || copiaEmAndamento || inspecionando}
           aoAtualizar={atualizarLeitura}
         />
 
@@ -670,7 +971,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
             disabled={pendente || copiaEmAndamento}
             onClick={() => abrirModal('reverter')}
           >
-            Reverter para banco anterior
+            Reverter
           </button>
         )}
       </div>
@@ -678,18 +979,29 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
   );
 
   const tituloModal =
-    modalAcao === 'copiar'
-      ? 'Copiar banco atual → novo banco'
-      : modalAcao === 'ativar'
-        ? 'Ativar novo banco'
-        : 'Reverter para banco anterior';
+    modalAcao === 'preparar'
+      ? 'Confirmar preparo'
+      : modalAcao === 'copiar'
+        ? 'Confirmar cópia / migração'
+        : modalAcao === 'ativar'
+          ? 'Ativar banco'
+          : 'Reverter banco';
 
   const rotuloConfirmarModal =
-    modalAcao === 'copiar'
-      ? 'Confirmar e copiar'
-      : modalAcao === 'ativar'
-        ? 'Confirmar e ativar'
-        : 'Confirmar e reverter';
+    modalAcao === 'preparar'
+      ? 'Confirmar preparo'
+      : modalAcao === 'copiar'
+        ? 'Confirmar cópia'
+        : modalAcao === 'ativar'
+          ? 'Confirmar ativação'
+          : 'Confirmar reversão';
+
+  const exigirConfirmacaoForte = modalAcao === 'copiar' || modalAcao === 'ativar' || modalAcao === 'reverter';
+  const desabilitarConfirmar =
+    pendente ||
+    (modalAcao === 'preparar' && !bancoPrepararModal.trim()) ||
+    (exigirConfirmacaoForte && (!senhaMaster || !/^\d{6}$/.test(codigoTotp.replace(/\s+/g, '')))) ||
+    (modalAcao === 'copiar' && (!bancoDestinoModal.trim() || (destinoCopiaTemDados && !confirmarSobrescrita)));
 
   return (
     <div className="bd-pagina">
@@ -720,12 +1032,7 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
               <button
                 type="button"
                 className="mx-botao-primario"
-                disabled={
-                  pendente ||
-                  !senhaMaster ||
-                  !/^\d{6}$/.test(codigoTotp.replace(/\s+/g, '')) ||
-                  (modalAcao === 'copiar' && destinoTemDados && !confirmarSobrescrita)
-                }
+                disabled={desabilitarConfirmar}
                 onClick={confirmarModal}
               >
                 {pendente ? 'Confirmando…' : rotuloConfirmarModal}
@@ -737,70 +1044,156 @@ export function TelaBancoDados({ statusInicial }: PropsTelaBancoDados) {
           }
         >
           <div className="bd-modal-corpo">
-            <div className="bd-modal-resumo">
-              <div>
-                <strong>Origem:</strong>{' '}
-                <span className="bd-num">
-                  {status.servidor.host}:{status.servidor.porta} · {status.servidor.banco} (
-                  {formatarBytes(status.uso.tamanho_bytes, 1)})
-                </span>
-              </div>
-              <div>
-                <strong>Destino:</strong>{' '}
-                <span className="bd-num">
-                  {modalAcao === 'reverter' && status.banco_anterior
-                    ? `${status.banco_anterior.host}:${status.banco_anterior.porta} · ${status.banco_anterior.banco}`
-                    : `${form.host.trim()}:${form.porta.trim() || '5432'} · ${form.banco.trim()} (${form.volume_gib || '20'} GiB)`}
-                </span>
-              </div>
-              {modalAcao === 'ativar' && (
-                <div>Rollback automático em até 30 s caso a saúde da API falhe após a virada.</div>
-              )}
-            </div>
-
-            {modalAcao === 'copiar' && destinoTemDados && (
+            {modalAcao === 'preparar' && (
               <>
-                <div className="bd-aviso-prevalencia" role="alert">
-                  <strong>O banco de destino já contém dados — confirme a sobrescrita</strong>
-                  <div>Os dados existentes no destino serão substituídos. O banco atual permanece intacto.</div>
+                <div className="bd-modal-resumo">
+                  <div>
+                    <strong>Servidor:</strong>{' '}
+                    <span className="bd-num">
+                      {form.host.trim()}:{form.porta.trim() || '5432'}
+                    </span>
+                  </div>
                 </div>
-                <label className="bd-checkbox-sobrescrita">
-                  <input
-                    type="checkbox"
-                    checked={confirmarSobrescrita}
-                    onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
-                  />
-                  <span>Confirmo que desejo sobrescrever os dados existentes no banco de destino.</span>
-                </label>
+                <div className="campo">
+                  <label htmlFor="bd-modal-banco-preparar">Banco a preparar</label>
+                  <select
+                    id="bd-modal-banco-preparar"
+                    value={bancoPrepararModal}
+                    onChange={(e) => setBancoPrepararModal(e.target.value)}
+                  >
+                    {opcoesDestino.map((nome) => (
+                      <option key={nome} value={nome}>
+                        {nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </>
             )}
 
-            <div className="bd-modal-auth">
-              <div className="campo">
-                <CampoSenha
-                  id="bd-modal-senha"
-                  rotulo="Senha atual"
-                  valor={senhaMaster}
-                  aoMudar={setSenhaMaster}
-                  visivel={senhaMasterVisivel}
-                  aoAlternar={() => setSenhaMasterVisivel((v) => !v)}
-                  finalidade="entrada"
-                />
+            {modalAcao === 'copiar' && (
+              <>
+                <div className="bd-modal-seletores">
+                  <div className="campo">
+                    <label htmlFor="bd-modal-banco-origem">Banco de origem</label>
+                    <select
+                      id="bd-modal-banco-origem"
+                      value={bancoOrigemModal}
+                      onChange={(e) => setBancoOrigemModal(e.target.value)}
+                    >
+                      {opcoesOrigem.map((nome) => (
+                        <option key={nome} value={nome}>
+                          {nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="campo">
+                    <label htmlFor="bd-modal-banco-destino">Banco de destino</label>
+                    <select
+                      id="bd-modal-banco-destino"
+                      value={bancoDestinoModal}
+                      onChange={(e) => {
+                        setBancoDestinoModal(e.target.value);
+                        setConfirmarSobrescrita(false);
+                        setForcarAvisoSobrescrita(false);
+                      }}
+                    >
+                      {opcoesDestino.map((nome) => (
+                        <option key={nome} value={nome}>
+                          {nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="bd-modal-resumo">
+                  <div>
+                    <strong>Origem:</strong>{' '}
+                    <span className="bd-num">
+                      {status.servidor.host}:{status.servidor.porta} · {bancoOrigemModal}
+                    </span>
+                  </div>
+                  <div>
+                    <strong>Destino:</strong>{' '}
+                    <span className="bd-num">
+                      {form.host.trim()}:{form.porta.trim() || '5432'} · {bancoDestinoModal}
+                    </span>
+                  </div>
+                </div>
+
+                {destinoCopiaTemDados && (
+                  <>
+                    <div className="bd-aviso-prevalencia" role="alert">
+                      <strong>O banco de destino já contém dados — confirme a sobrescrita</strong>
+                      <div>Os dados existentes no destino serão substituídos. O banco atual permanece intacto.</div>
+                    </div>
+                    <label className="bd-checkbox-sobrescrita">
+                      <input
+                        type="checkbox"
+                        checked={confirmarSobrescrita}
+                        onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
+                      />
+                      <span>Confirmo que desejo sobrescrever os dados existentes no banco de destino.</span>
+                    </label>
+                  </>
+                )}
+              </>
+            )}
+
+            {(modalAcao === 'ativar' || modalAcao === 'reverter') && (
+              <div className="bd-modal-resumo">
+                <div>
+                  <strong>Origem:</strong>{' '}
+                  <span className="bd-num">
+                    {status.servidor.host}:{status.servidor.porta} · {status.servidor.banco}
+                  </span>
+                </div>
+                <div>
+                  <strong>Destino:</strong>{' '}
+                  <span className="bd-num">
+                    {modalAcao === 'reverter' && status.banco_anterior
+                      ? `${status.banco_anterior.host}:${status.banco_anterior.porta} · ${status.banco_anterior.banco}`
+                      : `${form.host.trim()}:${form.porta.trim() || '5432'} · ${form.banco.trim()}`}
+                  </span>
+                </div>
+                {modalAcao === 'ativar' && (
+                  <div>Rollback automático em até 30 s se a saúde da API falhar.</div>
+                )}
               </div>
-              <div className="campo">
-                <label htmlFor="bd-modal-totp">Código 2FA (TOTP)</label>
-                <input
-                  id="bd-modal-totp"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={7}
-                  value={codigoTotp}
-                  onChange={(e) => setCodigoTotp(e.target.value)}
-                  placeholder="000 000"
-                  autoComplete="one-time-code"
-                />
+            )}
+
+            {exigirConfirmacaoForte && (
+              <div className="bd-modal-auth">
+                <div className="campo">
+                  <CampoSenha
+                    id="bd-modal-senha"
+                    rotulo="Senha de login do Master (Macuxi ERP)"
+                    valor={senhaMaster}
+                    aoMudar={setSenhaMaster}
+                    visivel={senhaMasterVisivel}
+                    aoAlternar={() => setSenhaMasterVisivel((v) => !v)}
+                    finalidade="entrada"
+                  />
+                  <span className="bd-legenda-micro">Não é a senha do PostgreSQL.</span>
+                </div>
+                <div className="campo">
+                  <label htmlFor="bd-modal-totp">Código 2FA (TOTP)</label>
+                  <input
+                    id="bd-modal-totp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={7}
+                    value={codigoTotp}
+                    onChange={(e) => setCodigoTotp(e.target.value)}
+                    placeholder="000 000"
+                    autoComplete="one-time-code"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {erroModal && (
               <p className="erro" role="alert">

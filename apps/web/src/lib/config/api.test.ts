@@ -139,6 +139,7 @@ describe('Plataforma › Banco de Dados: timeouts explícitos e sanitização de
     expect(mod.TIMEOUTS_BANCO_DADOS_MS).toEqual({
       status: 15_000,
       testar: 35_000,
+      inspecionar: 35_000,
       preparar: 180_000,
       copiar: 30_000,
       operacao: 15_000,
@@ -158,5 +159,50 @@ describe('Plataforma › Banco de Dados: timeouts explícitos e sanitização de
     expect(ep.mensagem).not.toMatch(/[\r\n]/);
     expect(ep.mensagem.startsWith('Falha ao preparar banco: psql: erro de conexão na linha 2.')).toBe(true);
     expect(ep.mensagem.length).toBe(200);
+  });
+
+  it('inspecionarBanco chama POST /v1/plataforma/banco/inspecionar com cookie e valida InspecionarBancoResposta', async () => {
+    const { inspecionarBanco } = await import('./api');
+    resposta = () =>
+      json({
+        ok: true,
+        host: '10.42.0.45',
+        porta: 5432,
+        banco_selecionado: 'macuxierp_hml',
+        versao_pg: '16.6',
+        tls: true,
+        tls_verificado: true,
+        latencia_ms: 9,
+        bancos_destino: [
+          {
+            nome: 'macuxierp_hml',
+            tamanho_bytes: 1048576,
+            tabelas_qtd: 12,
+            ultima_migracao: '0140_ia.sql',
+            rls_violacoes: 0,
+            situacao: 'pronto',
+          },
+        ],
+        bancos_origem: ['macuxierp', 'macuxierp_hml'],
+        maiores_tabelas: [{ schema: 'fiscal', tabela: 'nfe_xml', tamanho_bytes: 512000, linhas_estimadas: 320 }],
+        atualizado_em_utc: '2026-12-07T10:00:00.000Z',
+      });
+    const res = await inspecionarBanco('tok', {
+      destino: {
+        host: '10.42.0.45',
+        porta: 5432,
+        banco: 'macuxierp',
+        volume_gib: 40,
+        admin_usuario: 'pg_admin',
+        admin_senha: 'segredo-teste-invalido',
+      },
+      banco_alvo: 'macuxierp_hml',
+    });
+    expect(res.banco_selecionado).toBe('macuxierp_hml');
+    expect(res.bancos_destino).toHaveLength(1);
+    expect(chamadas[0]?.url).toMatch(/\/v1\/plataforma\/banco\/inspecionar$/);
+    expect(chamadas[0]?.init.method).toBe('POST');
+    expect(chamadas[0]?.init.headers['x-macuxierp-config']).toBe('1');
+    expect(chamadas[0]?.init.headers.cookie).toBe('macuxierp_config=tok');
   });
 });

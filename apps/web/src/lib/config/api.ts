@@ -66,12 +66,14 @@ import {
   CAMINHOS_BANCO_DADOS_PLATAFORMA,
   StatusBancoResposta,
   TestarBancoResposta,
+  InspecionarBancoResposta,
   PrepararBancoResposta,
   CopiarBancoResposta,
   ProgressoOperacaoBanco,
   AtivarBancoResposta,
   ReverterBancoResposta,
   type TestarBancoEntrada,
+  type InspecionarBancoEntrada,
   type PrepararBancoEntrada,
   type CopiarBancoEntrada,
   type AtivarBancoEntrada,
@@ -557,6 +559,7 @@ export async function marcarIsencaoLicencaPlataforma(
 export const TIMEOUTS_BANCO_DADOS_MS = {
   status: 15_000,
   testar: 35_000,
+  inspecionar: 35_000,
   preparar: 180_000,
   copiar: 30_000,
   operacao: 15_000,
@@ -570,6 +573,10 @@ export async function lerStatusBanco(token: string): Promise<StatusBancoResposta
 
 export async function testarBanco(token: string, corpo: TestarBancoEntrada): Promise<TestarBancoResposta> {
   return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.testar, { token, corpo, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.testar }), TestarBancoResposta);
+}
+
+export async function inspecionarBanco(token: string, corpo: InspecionarBancoEntrada): Promise<InspecionarBancoResposta> {
+  return validado(await chamar('POST', CAMINHOS_BANCO_DADOS_PLATAFORMA.inspecionar, { token, corpo, timeoutMs: TIMEOUTS_BANCO_DADOS_MS.inspecionar }), InspecionarBancoResposta);
 }
 
 export async function prepararBanco(token: string, corpo: PrepararBancoEntrada, chave: string): Promise<PrepararBancoResposta> {
