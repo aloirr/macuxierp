@@ -710,6 +710,36 @@ html, body {
   font-size: 12px;
   font-weight: 500;
 }
+.mail-aviso {
+  background: var(--mx-cor-perola);
+  border: 1px solid var(--mx-cor-borda-tabela);
+  color: var(--mx-cor-grafite);
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mail-auth-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mail-auth-acoes .mx-botao,
+.mail-auth-acoes .mx-botao-secundario {
+  flex: 1 1 auto;
+}
+.mx-assinatura {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mx-cor-linha-suave);
+}
+.mx-assinatura img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 8px;
+}
 .mail-vazio {
   flex: 1;
   display: flex;

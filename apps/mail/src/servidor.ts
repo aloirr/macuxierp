@@ -9,7 +9,7 @@
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,24 +23,32 @@ import {
   decifrarCampo,
   derivarSubchave,
   DOMINIO_MAIL_PADRAO,
+  emailSenhaTemporariaMail,
   EnviarEmailEntrada,
   FINALIDADE_MAIL_CONTA_TOTP,
   FINALIDADE_MAIL_RESEND_API_KEY,
   FINALIDADE_MAIL_RESEND_WEBHOOK,
+  gerarSenhaTemporaria,
   gerarUriOtpAuth,
+  LIMITES_ESQUECI_SENHA,
   LoginWebmailEntrada,
+  MENSAGEM_ESQUECI_NEUTRA,
   PADRAO_UUID,
   PastaMail,
+  PedirSenhaTemporariaMailEntrada,
   SalvarRascunhoEntrada,
   SegundoFatorWebmailEntrada,
+  SENHA_INICIAL_CONTA_MAIL,
   TAMANHO_MAXIMO_ANEXO_MAIL,
+  textoMuitasTentativas,
   TrocarSenhaWebmailEntrada,
+  VALIDADE_SENHA_TEMPORARIA_HORAS,
 } from '@macuxierp/platform-sdk';
 import { cabecalhoContentDisposition, validarAnexoMail, validarTetoTotalAnexos } from './anexos';
 import type { BancoMail, TxMail } from './banco';
 import { criarMotorResend, type MotorResend } from './resend';
 import { criarArmazenamentoMemoria, gerarChaveS3Anexo, type ArmazenamentoAnexos } from './s3';
-import { sanitizarHtmlEmail, textoParaHtmlSeguro } from './sanitizar-html';
+import { extrairImagensInlineParaCid, sanitizarHtmlEmail, textoParaHtmlSeguro } from './sanitizar-html';
 import { conferirSenhaMail, gerarHashSenhaMail, hashTokenSessaoMail } from './senha';
 import { verificarAssinaturaSvix } from './svix';
 
@@ -132,6 +140,33 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     { contaId: string; nomeArquivo: string; mimeType: string; tamanhoBytes: number; chaveS3: string; sha256: string }
   >();
 
+  // Rate limit anti-spam em memória por IP para "Esqueci minha senha" (20 pedidos / 15 min, zero limite por conta — RN-CORE-13)
+  const tentativasEsqueciPorIp = new Map<string, number[]>();
+  // Rastreia sessões abertas via senha temporária para informar motivo_troca = 'temporaria' no /eu
+  const motivoTrocaSessao = new Map<string, 'temporaria' | 'provisoria'>();
+
+  function ipDaRequisicao(req: FastifyRequest): string {
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      const primeiro = xff.split(',')[0]?.trim();
+      if (primeiro) return primeiro;
+    }
+    return req.ip || 'desconhecido';
+  }
+
+  function checarLimiteEsqueciPorIp(ip: string, agoraMs: number): number | null {
+    const janelaMs = LIMITES_ESQUECI_SENHA.por_ip.janela_s * 1000;
+    const corte = agoraMs - janelaMs;
+    const lista = (tentativasEsqueciPorIp.get(ip) ?? []).filter((t) => t > corte);
+    if (lista.length >= LIMITES_ESQUECI_SENHA.por_ip.maximo) {
+      tentativasEsqueciPorIp.set(ip, lista);
+      return Math.max(1, Math.ceil((lista[0]! + janelaMs - agoraMs) / 1000));
+    }
+    lista.push(agoraMs);
+    tentativasEsqueciPorIp.set(ip, lista);
+    return null;
+  }
+
   app.register(cookie);
   app.register(multipart, { limits: { fileSize: TAMANHO_MAXIMO_ANEXO_MAIL + 1024, files: 1 } });
 
@@ -179,7 +214,10 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       return null;
     }
     if (s.deve_trocar_senha) {
-      reply.status(403).send({ codigo: 'TROCAR_SENHA', mensagem: 'Troque sua senha temporária para continuar.' });
+      reply.status(403).send({
+        codigo: 'TROCA_SENHA_OBRIGATORIA',
+        mensagem: 'Troque sua senha para continuar.',
+      });
       return null;
     }
     if (s.segundo_fator_pendente) {
@@ -243,6 +281,85 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
   // -------------------------------------------------------------------------------------------------------------
   // Autenticação isolada de funcionário (`/api/mail/auth/*`)
   // -------------------------------------------------------------------------------------------------------------
+  app.get('/api/mail/auth/esqueci/situacao', async (_req, reply) => {
+    const cfg = await deps.banco.semConta((tx) => lerConfigMotor(tx)).catch(() => null);
+    return reply.header('cache-control', 'no-store').send({
+      esqueci_disponivel: Boolean(deps.chaveMail && cfg?.api_key_cifrada),
+    });
+  });
+
+  app.post('/api/mail/auth/esqueci', async (req, reply) => {
+    const agora = agoraFn();
+    const retryAfterS = checarLimiteEsqueciPorIp(ipDaRequisicao(req), agora.getTime());
+    if (retryAfterS !== null) {
+      return reply
+        .status(429)
+        .header('retry-after', String(retryAfterS))
+        .header('cache-control', 'no-store')
+        .send({
+          codigo: 'MUITAS_TENTATIVAS',
+          mensagem: textoMuitasTentativas(retryAfterS),
+          detalhes: { retry_after_s: retryAfterS },
+        });
+    }
+
+    const parsed = PedirSenhaTemporariaMailEntrada.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Informe um e-mail válido.' });
+    }
+
+    const { email } = parsed.data;
+    if (deps.chaveMail) {
+      const senhaTemp = gerarSenhaTemporaria((limite) => randomInt(0, limite));
+      const hashTemp = await gerarHashSenhaMail(senhaTemp);
+      const expiraEm = new Date(agora.getTime() + VALIDADE_SENHA_TEMPORARIA_HORAS * 3_600_000);
+
+      const preparo = await deps.banco
+        .semConta(async (tx) => {
+          const [destino] = await tx.consultar<{ conta_id: string; email: string; email_secundario: string }>(
+            'SELECT * FROM mail.gravar_senha_temporaria($1, $2, $3::timestamptz)',
+            [email, hashTemp, expiraEm.toISOString()],
+          );
+          if (!destino?.email_secundario) return null;
+          const cfg = await lerConfigMotor(tx);
+          if (!cfg?.api_key_cifrada) return null;
+          return { destino, cfg };
+        })
+        .catch(() => null);
+
+      if (preparo) {
+        // Disparo assíncrono após a gravação para não atrasar a resposta neutra 202 e nunca logar senha/e-mail
+        void (async () => {
+          try {
+            const apiKey = decifrarSegredo(preparo.cfg.api_key_cifrada!, FINALIDADE_MAIL_RESEND_API_KEY);
+            const dominio = preparo.cfg.dominio || DOMINIO_MAIL_PADRAO;
+            const conteudo = emailSenhaTemporariaMail({
+              senha: senhaTemp,
+              validade_horas: VALIDADE_SENHA_TEMPORARIA_HORAS,
+              email: preparo.destino.email,
+            });
+            await resend.enviar({
+              apiKey,
+              from: `Macuxi Mail <nao-responda@${dominio}>`,
+              to: [preparo.destino.email_secundario],
+              subject: conteudo.assunto,
+              text: conteudo.texto,
+              html: conteudo.html,
+              messageId: `<${randomUUID()}@${dominio}>`,
+            });
+          } catch {
+            // Falha no provedor de e-mail não pode vazar detalhes nem derrubar o servidor
+          }
+        })();
+      }
+    }
+
+    return reply
+      .status(202)
+      .header('cache-control', 'no-store')
+      .send({ mensagem: MENSAGEM_ESQUECI_NEUTRA });
+  });
+
   app.post('/api/mail/auth/entrar', async (req, reply) => {
     const parsed = LoginWebmailEntrada.safeParse(req.body);
     if (!parsed.success) {
@@ -261,6 +378,9 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
         totp_ativo: boolean;
         ativa: boolean;
         bloqueada_ate: string | null;
+        email_secundario?: string | null;
+        senha_temporaria_hash?: string | null;
+        senha_temporaria_expira_em?: string | null;
       }>('SELECT * FROM mail.autenticar_por_email($1)', [email]);
       return c ?? null;
     });
@@ -268,29 +388,53 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     if (!conta || !conta.ativa) {
       return reply.status(401).send({ codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'E-mail ou senha inválidos.' });
     }
-    if (conta.bloqueada_ate && new Date(conta.bloqueada_ate).getTime() > agora.getTime()) {
-      return reply.status(423).send({
-        codigo: 'CONTA_BLOQUEADA',
-        mensagem: 'Conta temporariamente bloqueada por excesso de tentativas. Aguarde alguns minutos.',
-      });
-    }
 
-    const ok = await conferirSenhaMail(senha, conta.senha_hash);
-    await deps.banco.semConta((tx) => tx.consultar('SELECT mail.registrar_tentativa_login($1::uuid, $2)', [conta.id, ok]));
-    if (!ok) {
-      return reply.status(401).send({ codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'E-mail ou senha inválidos.' });
+    const temporariaValida =
+      Boolean(conta.senha_temporaria_hash) &&
+      Boolean(conta.senha_temporaria_expira_em) &&
+      new Date(conta.senha_temporaria_expira_em!).getTime() > agora.getTime();
+    const entrouComTemporaria = temporariaValida
+      ? await conferirSenhaMail(senha, conta.senha_temporaria_hash!)
+      : false;
+
+    let deveTrocarSenha = conta.deve_trocar_senha;
+    let motivoTroca: 'temporaria' | 'provisoria' | undefined;
+
+    if (entrouComTemporaria) {
+      // RN-CORE-15: senha temporária válida desbloqueia a conta mesmo se bloqueada_ate estiver ativa
+      await deps.banco.semConta((tx) => tx.consultar('SELECT mail.consumir_senha_temporaria($1::uuid)', [conta.id]));
+      deveTrocarSenha = true;
+      motivoTroca = 'temporaria';
+    } else {
+      if (conta.bloqueada_ate && new Date(conta.bloqueada_ate).getTime() > agora.getTime()) {
+        return reply.status(423).send({
+          codigo: 'CONTA_BLOQUEADA',
+          mensagem: 'Conta temporariamente bloqueada por excesso de tentativas. Aguarde alguns minutos.',
+        });
+      }
+
+      const ok = await conferirSenhaMail(senha, conta.senha_hash);
+      await deps.banco.semConta((tx) => tx.consultar('SELECT mail.registrar_tentativa_login($1::uuid, $2)', [conta.id, ok]));
+      if (!ok) {
+        return reply.status(401).send({ codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'E-mail ou senha inválidos.' });
+      }
+      if (deveTrocarSenha) {
+        motivoTroca = 'provisoria';
+      }
     }
 
     const token = randomBytes(32).toString('hex');
     const expira = new Date(agora.getTime() + DURACAO_SESSAO_MS);
-    await deps.banco.semConta((tx) =>
-      tx.consultar('SELECT mail.criar_sessao($1::uuid, $2, $3, $4::timestamptz)', [
-        conta.id,
-        hashTokenSessaoMail(token),
-        conta.totp_ativo,
-        expira.toISOString(),
-      ]),
+    const [criada] = await deps.banco.semConta((tx) =>
+      tx.consultar<{ id?: string; criar_sessao?: string }>(
+        'SELECT mail.criar_sessao($1::uuid, $2, $3, $4::timestamptz) AS id',
+        [conta.id, hashTokenSessaoMail(token), conta.totp_ativo, expira.toISOString()],
+      ),
     );
+    const sessaoIdCriada = criada?.id ?? criada?.criar_sessao;
+    if (sessaoIdCriada && motivoTroca) {
+      motivoTrocaSessao.set(sessaoIdCriada, motivoTroca);
+    }
 
     return reply
       .setCookie(COOKIE_MAIL, token, {
@@ -303,15 +447,18 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       .header('cache-control', 'no-store')
       .send({
         conta: { id: conta.id, nome: conta.nome, email: conta.email },
-        deve_trocar_senha: conta.deve_trocar_senha,
+        deve_trocar_senha: deveTrocarSenha,
+        ...(motivoTroca ? { motivo_troca: motivoTroca } : {}),
         segundo_fator_pendente: conta.totp_ativo,
         totp_ativo: conta.totp_ativo,
+        expira_em: expira.toISOString(),
       });
   });
 
   app.post('/api/mail/auth/sair', async (req, reply) => {
     const s = await lerSessao(req);
     if (s) {
+      motivoTrocaSessao.delete(s.sessao_id);
       await deps.banco.comConta(s.conta_id, (tx) =>
         tx.consultar('UPDATE mail.sessao SET revogada_em = now() WHERE id = $1::uuid', [s.sessao_id]),
       );
@@ -322,9 +469,11 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
   app.get('/api/mail/auth/eu', async (req, reply) => {
     const s = await lerSessao(req);
     if (!s) return reply.status(401).send({ codigo: 'NAO_AUTENTICADO', mensagem: 'Sessão encerrada.' });
+    const motivoTroca = s.deve_trocar_senha ? (motivoTrocaSessao.get(s.sessao_id) ?? 'provisoria') : undefined;
     return reply.header('cache-control', 'no-store').send({
       conta: { id: s.conta_id, nome: s.nome, email: s.email },
       deve_trocar_senha: s.deve_trocar_senha,
+      ...(motivoTroca ? { motivo_troca: motivoTroca } : {}),
       segundo_fator_pendente: s.segundo_fator_pendente,
       totp_ativo: s.totp_ativo,
       expira_em: s.expira_em,
@@ -338,24 +487,62 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     if (!parsed.success) {
       return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'A nova senha precisa ter ao menos 8 caracteres.' });
     }
-    if (!s.deve_trocar_senha) {
+
+    if (parsed.data.senha_nova.trim().toLowerCase() === SENHA_INICIAL_CONTA_MAIL) {
+      return reply.status(400).send({
+        codigo: 'SENHA_INICIAL_PROIBIDA',
+        mensagem: 'Escolha uma nova senha diferente da senha inicial padrão.',
+      });
+    }
+
+    const agora = agoraFn();
+    const [atual] = await deps.banco.comConta(s.conta_id, (tx) =>
+      tx.consultar<{
+        senha_hash: string;
+        senha_temporaria_hash?: string | null;
+        senha_temporaria_expira_em?: string | null;
+      }>(
+        'SELECT senha_hash, senha_temporaria_hash, senha_temporaria_expira_em FROM mail.conta WHERE id = $1::uuid',
+        [s.conta_id],
+      ),
+    );
+
+    const tempValida =
+      Boolean(atual?.senha_temporaria_hash) &&
+      Boolean(atual?.senha_temporaria_expira_em) &&
+      new Date(atual!.senha_temporaria_expira_em!).getTime() > agora.getTime();
+
+    const deveConferirAtual = !s.deve_trocar_senha || Boolean(parsed.data.senha_atual);
+    if (deveConferirAtual) {
       if (!parsed.data.senha_atual) {
         return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Informe a senha atual.' });
       }
-      const [atual] = await deps.banco.comConta(s.conta_id, (tx) =>
-        tx.consultar<{ senha_hash: string }>('SELECT senha_hash FROM mail.conta WHERE id = $1::uuid', [s.conta_id]),
-      );
-      if (!atual || !(await conferirSenhaMail(parsed.data.senha_atual, atual.senha_hash))) {
+      const bateNormal = atual ? await conferirSenhaMail(parsed.data.senha_atual, atual.senha_hash) : false;
+      const bateTemp = tempValida ? await conferirSenhaMail(parsed.data.senha_atual, atual!.senha_temporaria_hash!) : false;
+      if (!atual || (!bateNormal && !bateTemp)) {
         return reply.status(400).send({ codigo: 'SENHA_ATUAL_INVALIDA', mensagem: 'Senha atual incorreta.' });
       }
     }
+
+    if (atual) {
+      const igualAtual = await conferirSenhaMail(parsed.data.senha_nova, atual.senha_hash);
+      const igualTemp = tempValida ? await conferirSenhaMail(parsed.data.senha_nova, atual.senha_temporaria_hash!) : false;
+      if (igualAtual || igualTemp) {
+        return reply.status(400).send({
+          codigo: 'SENHA_REPETIDA',
+          mensagem: 'A nova senha não pode ser igual à senha atual.',
+        });
+      }
+    }
+
     const novoHash = await gerarHashSenhaMail(parsed.data.senha_nova);
     await deps.banco.comConta(s.conta_id, (tx) =>
-      tx.consultar('UPDATE mail.conta SET senha_hash = $1, deve_trocar_senha = false WHERE id = $2::uuid', [
-        novoHash,
-        s.conta_id,
-      ]),
+      tx.consultar(
+        'UPDATE mail.conta SET senha_hash = $1, deve_trocar_senha = false, senha_temporaria_hash = NULL, senha_temporaria_expira_em = NULL WHERE id = $2::uuid',
+        [novoHash, s.conta_id],
+      ),
     );
+    motivoTrocaSessao.delete(s.sessao_id);
     return reply.header('cache-control', 'no-store').send({ ok: true });
   });
 
@@ -977,29 +1164,43 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       let remetenteNome = s.nome;
       let remetenteEmail = s.email;
       let assinaturaTexto = '';
+      let assinaturaHtml = '';
       if (contaIdDono) {
-        const [ct] = await tx.consultar<{ nome: string; email: string; assinatura_texto: string }>(
-          'SELECT nome, email, assinatura_texto FROM mail.conta WHERE id = $1::uuid',
+        const [ct] = await tx.consultar<{
+          nome: string;
+          email: string;
+          assinatura_texto: string;
+          assinatura_html?: string;
+        }>(
+          'SELECT nome, email, assinatura_texto, assinatura_html FROM mail.conta WHERE id = $1::uuid',
           [contaIdDono],
         );
         if (ct) {
           remetenteNome = ct.nome;
           remetenteEmail = ct.email;
           assinaturaTexto = ct.assinatura_texto || cfg.assinatura_padrao_texto;
+          assinaturaHtml = ct.assinatura_html || cfg.assinatura_padrao_html;
         }
       } else if (caixaIdDono) {
-        const [cx] = await tx.consultar<{ nome: string; email: string; assinatura_nome: string; assinatura_texto: string }>(
-          'SELECT nome, email, assinatura_nome, assinatura_texto FROM mail.caixa_compartilhada WHERE id = $1::uuid',
+        const [cx] = await tx.consultar<{
+          nome: string;
+          email: string;
+          assinatura_nome: string;
+          assinatura_texto: string;
+          assinatura_html?: string;
+        }>(
+          'SELECT nome, email, assinatura_nome, assinatura_texto, assinatura_html FROM mail.caixa_compartilhada WHERE id = $1::uuid',
           [caixaIdDono],
         );
         if (cx) {
           remetenteNome = cx.assinatura_nome || cx.nome;
           remetenteEmail = cx.email;
           assinaturaTexto = cx.assinatura_texto || cfg.assinatura_padrao_texto;
+          assinaturaHtml = cx.assinatura_html || cfg.assinatura_padrao_html;
         }
       }
 
-      return { erro: null, cfg, remetenteNome, remetenteEmail, assinaturaTexto };
+      return { erro: null, cfg, remetenteNome, remetenteEmail, assinaturaTexto, assinaturaHtml };
     });
 
     if (preparo.erro === 403) return reply.status(403).send({ codigo: 'SEM_PERMISSAO', mensagem: preparo.mensagem });
@@ -1012,10 +1213,19 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       preparo.assinaturaTexto && !d.corpo_texto.includes(preparo.assinaturaTexto)
         ? `${d.corpo_texto.trimEnd()}\n\n--\n${preparo.assinaturaTexto}`
         : d.corpo_texto;
-    const htmlBruto = d.corpo_html?.trim()
+    const htmlCorpoBruto = d.corpo_html?.trim()
       ? d.corpo_html
-      : textoParaHtmlSeguro(corpoTextoFinal);
-    const htmlSanitizado = sanitizarHtmlEmail(htmlBruto);
+      : textoParaHtmlSeguro(preparo.assinaturaHtml?.trim() ? d.corpo_texto : corpoTextoFinal);
+    const corpoSanitizado = sanitizarHtmlEmail(htmlCorpoBruto);
+    const assinaturaHtmlSanitizada = preparo.assinaturaHtml?.trim()
+      ? sanitizarHtmlEmail(preparo.assinaturaHtml)
+      : null;
+    const htmlFinalBanco = assinaturaHtmlSanitizada?.html
+      ? `${corpoSanitizado.html}<div class="mx-assinatura">${assinaturaHtmlSanitizada.html}</div>`
+      : corpoSanitizado.html || textoParaHtmlSeguro(corpoTextoFinal);
+    const temImagemExterna = corpoSanitizado.temImagemExterna || Boolean(assinaturaHtmlSanitizada?.temImagemExterna);
+    const paraResend = extrairImagensInlineParaCid(htmlFinalBanco);
+
     const fromHeader = preparo.remetenteNome
       ? `${preparo.remetenteNome} <${preparo.remetenteEmail}>`
       : preparo.remetenteEmail;
@@ -1028,15 +1238,18 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       bcc: d.cco,
       subject: d.assunto,
       text: corpoTextoFinal,
-      html: htmlSanitizado.html || textoParaHtmlSeguro(corpoTextoFinal),
+      html: paraResend.html,
       messageId,
       ...(d.in_reply_to ? { inReplyTo: d.in_reply_to } : {}),
       references: d.references,
-      attachments: anexosParaEnvio.map((a) => ({
-        filename: a.nomeArquivo,
-        contentBase64: a.conteudo.toString('base64'),
-        contentType: a.mimeType,
-      })),
+      attachments: [
+        ...anexosParaEnvio.map((a) => ({
+          filename: a.nomeArquivo,
+          contentBase64: a.conteudo.toString('base64'),
+          contentType: a.mimeType,
+        })),
+        ...paraResend.anexosInline,
+      ],
     });
 
     const salvo = await deps.banco.comConta(s.conta_id, async (tx) => {
@@ -1105,8 +1318,8 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
           JSON.stringify(d.cco.map((email) => ({ nome: '', email }))),
           d.assunto,
           corpoTextoFinal,
-          htmlSanitizado.html,
-          htmlSanitizado.temImagemExterna,
+          htmlFinalBanco,
+          temImagemExterna,
           s.conta_id,
         ],
       );

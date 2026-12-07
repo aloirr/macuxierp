@@ -6,6 +6,8 @@
  */
 import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
+import { MODELO_HTML_SENHA_TEMPORARIA } from './email-senha-temporaria-html';
+import { escaparHtmlEmail, type EmailSenhaTemporaria } from './esqueci-senha';
 
 const Uuid = z.string().regex(PADRAO_UUID, 'UUID inválido');
 
@@ -19,6 +21,12 @@ export const TAMANHO_MAXIMO_ANEXO_MAIL = 15 * 1024 * 1024;
 export const TAMANHO_MAXIMO_EMAIL_MAIL = 25 * 1024 * 1024;
 /** Domínio padrão do Macuxi Mail. */
 export const DOMINIO_MAIL_PADRAO = 'macuxifdv.com.br';
+/** Primeira senha padrão para novas contas corporativas do Macuxi Mail (troca obrigatória no 1º acesso). */
+export const SENHA_INICIAL_CONTA_MAIL = 'macuxi@email';
+/** Endereço público do Webmail Macuxi Mail. */
+export const URL_MACUXI_MAIL = 'https://mail.macuxifdv.com.br';
+/** Limite de tamanho do HTML de assinatura (permite imagem inline até ~350 KB em base64). */
+export const TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL = 500_000;
 
 /** Extensões bloqueadas em anexos (executáveis, scripts e SVG executável). */
 export const EXTENSOES_PROIBIDAS_MAIL = Object.freeze([
@@ -104,6 +112,7 @@ export const ContaMail = z.object({
   id: Uuid,
   nome: z.string().min(2).max(120),
   email: EmailCorporativo,
+  email_secundario: z.string().nullable().optional(),
   totp_status: StatusTotpMail,
   ativa: z.boolean(),
   deve_trocar_senha: z.boolean(),
@@ -114,15 +123,25 @@ export const ContaMail = z.object({
 });
 export type ContaMail = z.infer<typeof ContaMail>;
 
+const EmailSecundarioOpcional = z.union([EmailCorporativo, z.literal('')]).nullable().optional();
+
 export const CriarContaMailEntrada = z
   .object({
     nome: z.string().trim().min(2, 'Informe o nome completo.').max(120),
     email: EmailCorporativo,
+    email_secundario: EmailSecundarioOpcional,
     senha_temporaria: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres.').max(128).optional(),
     assinatura_texto: z.string().max(4000).optional().default(''),
-    assinatura_html: z.string().max(8000).optional().default(''),
+    assinatura_html: z.string().max(TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL).optional().default(''),
   })
-  .strict();
+  .strict()
+  .refine(
+    (d) => !d.email_secundario || d.email_secundario.trim().toLowerCase() !== d.email,
+    {
+      path: ['email_secundario'],
+      message: 'O e-mail secundário não pode ser igual ao e-mail da conta.',
+    },
+  );
 export type CriarContaMailEntrada = z.infer<typeof CriarContaMailEntrada>;
 
 export const CriarContaMailResposta = z.object({
@@ -135,8 +154,9 @@ export type CriarContaMailResposta = z.infer<typeof CriarContaMailResposta>;
 export const AtualizarContaMailEntrada = z
   .object({
     nome: z.string().trim().min(2).max(120).optional(),
+    email_secundario: EmailSecundarioOpcional,
     assinatura_texto: z.string().max(4000).optional(),
-    assinatura_html: z.string().max(8000).optional(),
+    assinatura_html: z.string().max(TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL).optional(),
     ativa: z.boolean().optional(),
   })
   .strict();
@@ -188,7 +208,7 @@ export const CriarCaixaMailEntrada = z
     email: EmailCorporativo,
     assinatura_nome: z.string().trim().max(120).optional(),
     assinatura_texto: z.string().max(4000).optional().default(''),
-    assinatura_html: z.string().max(8000).optional().default(''),
+    assinatura_html: z.string().max(TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL).optional().default(''),
     membros: z.array(MembroCaixaEntrada).optional().default([]),
   })
   .strict();
@@ -199,7 +219,7 @@ export const AtualizarCaixaMailEntrada = z
     nome: z.string().trim().min(2).max(120).optional(),
     assinatura_nome: z.string().trim().max(120).optional(),
     assinatura_texto: z.string().max(4000).optional(),
-    assinatura_html: z.string().max(8000).optional(),
+    assinatura_html: z.string().max(TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL).optional(),
     ativa: z.boolean().optional(),
   })
   .strict();
@@ -215,7 +235,7 @@ export type DefinirMembrosCaixaMailEntrada = z.infer<typeof DefinirMembrosCaixaM
 export const AssinaturaPadraoMailEntrada = z
   .object({
     texto: z.string().max(4000),
-    html: z.string().max(8000).optional().default(''),
+    html: z.string().max(TAMANHO_MAXIMO_ASSINATURA_HTML_MAIL).optional().default(''),
   })
   .strict();
 export type AssinaturaPadraoMailEntrada = z.infer<typeof AssinaturaPadraoMailEntrada>;
@@ -376,3 +396,77 @@ export const AtualizarThreadEntrada = z
   })
   .strict();
 export type AtualizarThreadEntrada = z.infer<typeof AtualizarThreadEntrada>;
+
+/** Pedido de senha temporária do Macuxi Mail ("Esqueci minha senha", paridade RN-CORE-13). */
+export const PedirSenhaTemporariaMailEntrada = z
+  .object({
+    email: EmailCorporativo,
+  })
+  .strict();
+export type PedirSenhaTemporariaMailEntrada = z.infer<typeof PedirSenhaTemporariaMailEntrada>;
+
+export const RODAPE_EMAIL_MACUXI_MAIL = `Equipe Macuxi Mail · Boa Vista, RR · ${URL_MACUXI_MAIL.replace('https://', '')}`;
+
+/**
+ * Link do botão "Abrir o Macuxi Mail": tela de login com o e-mail preenchido no fragmento (`#email=…`).
+ * LGPD-safe: o fragmento nunca vai ao servidor nem a logs, e a senha/token nunca entram na URL.
+ */
+export function urlEntrarMailPreenchida(email: string): string {
+  return `${URL_MACUXI_MAIL}/#${new URLSearchParams({ email }).toString()}`;
+}
+
+const LINHAS_CODIGO_EMPRESA_MAIL_HTML =
+  /\n {4}<tr><td class="mx-rotulo"[^\n]*>Código da empresa<\/td><\/tr>\n {4}<tr><td class="mx-valor"[^\n]*>\{\{codigo_empresa\}\}<\/td><\/tr>/;
+
+/**
+ * E-mail da senha temporária do Macuxi Mail (paridade 1:1 com `emailSenhaTemporaria` de `esqueci-senha.ts`):
+ * enviado para o `email_secundario` da conta, sem link mágico nem token, informando o e-mail corporativo,
+ * a senha temporária e o aviso de validade de 72 h com desbloqueio automático da conta. Função pura.
+ */
+export function emailSenhaTemporariaMail(e: {
+  senha: string;
+  validade_horas: number;
+  email: string;
+}): EmailSenhaTemporaria {
+  if (e.senha.trim() === '' || /[\r\n]/.test(e.senha)) {
+    throw new RangeError('emailSenhaTemporariaMail: senha vazia ou com quebra de linha');
+  }
+  if (!Number.isInteger(e.validade_horas) || e.validade_horas < 1) {
+    throw new RangeError('emailSenhaTemporariaMail: validade_horas precisa ser inteiro ≥ 1');
+  }
+  if (e.email.trim() === '') {
+    throw new RangeError('emailSenhaTemporariaMail: o e-mail é obrigatório');
+  }
+
+  const assunto = 'Sua senha temporária do Macuxi Mail';
+  const email = e.email.trim();
+  const campos = { email, senha_temporaria: e.senha, url_entrar: urlEntrarMailPreenchida(email) };
+  const aviso = `Vale por ${e.validade_horas} horas e serve para entrar uma vez só. Ela também desbloqueia a conta.`;
+  const texto = [
+    'Sua senha temporária',
+    '',
+    'Recebemos um pedido de senha temporária para entrar no Macuxi Mail. Se não foi você, ignore este e-mail.',
+    '',
+    `E-mail: ${campos.email}`,
+    `Senha temporária: ${campos.senha_temporaria}`,
+    '',
+    aviso,
+    '',
+    `Abrir o Macuxi Mail: ${campos.url_entrar}`,
+    '',
+    '--',
+    RODAPE_EMAIL_MACUXI_MAIL,
+  ].join('\n');
+
+  const valores: Record<string, string> = { assunto, ...campos };
+  const html = MODELO_HTML_SENHA_TEMPORARIA.replace(LINHAS_CODIGO_EMPRESA_MAIL_HTML, '')
+    .replaceAll('entrar no Macuxi ERP', 'entrar no Macuxi Mail')
+    .replaceAll('Abrir o Macuxi ERP', 'Abrir o Macuxi Mail')
+    .replaceAll('Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br', RODAPE_EMAIL_MACUXI_MAIL)
+    .replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) => escaparHtmlEmail(valores[k]!))
+    .replace('Vale por 72 horas e serve para entrar uma vez só. Ela também desbloqueia a conta.', escaparHtmlEmail(aviso))
+    .replace('Vale por 72 horas.', `Vale por ${e.validade_horas} horas.`);
+
+  return { assunto, texto, html };
+}
+

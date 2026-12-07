@@ -15,12 +15,14 @@ import {
   derivarSubchave,
   FINALIDADE_MAIL_RESEND_API_KEY,
   FINALIDADE_MAIL_RESEND_WEBHOOK,
+  MENSAGEM_ESQUECI_NEUTRA,
   TAMANHO_MAXIMO_ANEXO_MAIL,
 } from '@macuxierp/platform-sdk';
 import { cabecalhoContentDisposition, validarAnexoMail, validarTetoTotalAnexos } from './anexos';
 import { BancoMailPg, type BancoMail, type TxMail } from './banco';
+import { criarMotorResend } from './resend';
 import { criarArmazenamentoMemoria, gerarChaveS3Anexo } from './s3';
-import { sanitizarHtmlEmail } from './sanitizar-html';
+import { extrairImagensInlineParaCid, sanitizarHtmlEmail } from './sanitizar-html';
 import { gerarHashSenhaMail } from './senha';
 import { criarServidorMail } from './servidor';
 import { assinarSvix, verificarAssinaturaSvix } from './svix';
@@ -353,14 +355,34 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
     await banco.fechar();
   });
 
-  it('login isolado emite cookie mx_mail HttpOnly e bloqueia uso antes da troca obrigatória no 1º acesso', async () => {
-    const hash = await gerarHashSenhaMail('SenhaInicial#2026');
+  it('1º acesso com macuxi@email exige troca obrigatória (403 TROCA_SENHA_OBRIGATORIA), recusa manter macuxi@email e libera caixas/threads após trocar', async () => {
+    const hashInicial = await gerarHashSenhaMail('macuxi@email');
+    let hashAtual = hashInicial;
+    let deveTrocar = true;
     let sessaoTokenHash = '';
     const contaId = '11111111-1111-4111-8111-111111111111';
 
     const bancoFake: BancoMail = {
       async comConta(_c, fn) {
-        return fn({ consultar: async () => [] });
+        return fn({
+          async consultar<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
+            if (sql.includes('SELECT senha_hash, senha_temporaria_hash')) {
+              return [{ senha_hash: hashAtual, senha_temporaria_hash: null, senha_temporaria_expira_em: null }] as unknown as T[];
+            }
+            if (sql.includes('UPDATE mail.conta SET senha_hash')) {
+              hashAtual = String(params[0]);
+              deveTrocar = false;
+              return [] as T[];
+            }
+            if (sql.includes('FROM mail.conta WHERE id')) {
+              return [{ id: contaId, nome: 'João Silva', email: 'joao@macuxifdv.com.br', assinatura_texto: '' }] as unknown as T[];
+            }
+            if (sql.includes('ler_config_ativa_motor')) {
+              return [{ dominio: 'macuxifdv.com.br', api_key_cifrada: null, webhook_secret_cifrado: null, assinatura_padrao_texto: '', assinatura_padrao_html: '' }] as unknown as T[];
+            }
+            return [] as T[];
+          },
+        });
       },
       async semConta(fn) {
         return fn({
@@ -370,8 +392,8 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
                 id: contaId,
                 nome: 'João Silva',
                 email: 'joao@macuxifdv.com.br',
-                senha_hash: hash,
-                deve_trocar_senha: true,
+                senha_hash: hashAtual,
+                deve_trocar_senha: deveTrocar,
                 totp_ativo: false,
                 ativa: true,
                 bloqueada_ate: null,
@@ -387,7 +409,7 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
                 conta_id: contaId,
                 nome: 'João Silva',
                 email: 'joao@macuxifdv.com.br',
-                deve_trocar_senha: true,
+                deve_trocar_senha: deveTrocar,
                 totp_ativo: false,
                 totp_pendente: false,
                 segundo_fator_pendente: false,
@@ -402,27 +424,428 @@ describe('criarServidorMail — integração HTTP, webhook Svix, auth isolada e 
     };
 
     const app = criarServidorMail({ banco: bancoFake, chaveMail: CHAVE_MAIL, cookieSeguro: false });
+
+    // 1) Login com senha inicial padrão macuxi@email retorna deve_trocar_senha: true
     const login = await app.inject({
       method: 'POST',
       url: '/api/mail/auth/entrar',
-      payload: { email: 'joao@macuxifdv.com.br', senha: 'SenhaInicial#2026' },
+      payload: { email: 'joao@macuxifdv.com.br', senha: 'macuxi@email' },
     });
     expect(login.statusCode).toBe(200);
-    expect(login.json()).toMatchObject({ deve_trocar_senha: true });
+    expect(login.json()).toMatchObject({ deve_trocar_senha: true, motivo_troca: 'provisoria' });
     const cookieHeader = login.headers['set-cookie'];
     const cookieStr = Array.isArray(cookieHeader) ? cookieHeader[0]! : String(cookieHeader);
     expect(cookieStr).toContain(`${COOKIE_MAIL}=`);
     expect(cookieStr).toContain('HttpOnly');
 
     const valorCookie = cookieStr.split(';')[0]!;
-    // Antes de trocar a senha do 1º acesso, rotas do webmail retornam 403 TROCAR_SENHA
-    const bloqueado = await app.inject({
+
+    // 2) Qualquer rota autenticada do webmail antes da troca retorna 403 TROCA_SENHA_OBRIGATORIA
+    const caixasBloq = await app.inject({
       method: 'GET',
       url: '/api/mail/caixas',
       headers: { cookie: valorCookie },
     });
-    expect(bloqueado.statusCode).toBe(403);
-    expect(bloqueado.json()).toMatchObject({ codigo: 'TROCAR_SENHA' });
+    expect(caixasBloq.statusCode).toBe(403);
+    expect(caixasBloq.json()).toMatchObject({ codigo: 'TROCA_SENHA_OBRIGATORIA' });
+
+    const threadsBloq = await app.inject({
+      method: 'GET',
+      url: `/api/mail/threads?caixa_tipo=pessoal&caixa_id=${contaId}&pasta=entrada`,
+      headers: { cookie: valorCookie },
+    });
+    expect(threadsBloq.statusCode).toBe(403);
+    expect(threadsBloq.json()).toMatchObject({ codigo: 'TROCA_SENHA_OBRIGATORIA' });
+
+    // 3) Tentar trocar para a própria macuxi@email é rejeitado (400)
+    const trocaMesma = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/trocar-senha',
+      headers: { cookie: valorCookie },
+      payload: { senha_nova: 'macuxi@email' },
+    });
+    expect(trocaMesma.statusCode).toBe(400);
+    expect(trocaMesma.json()).toMatchObject({ codigo: 'SENHA_INICIAL_PROIBIDA' });
+
+    // 4) Trocar para nova senha definitiva válida limpa deve_trocar_senha e libera caixas/threads
+    const trocaOk = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/trocar-senha',
+      headers: { cookie: valorCookie },
+      payload: { senha_nova: 'MinhaSenhaForte#2026' },
+    });
+    expect(trocaOk.statusCode).toBe(200);
+    expect(deveTrocar).toBe(false);
+
+    const euDepois = await app.inject({
+      method: 'GET',
+      url: '/api/mail/auth/eu',
+      headers: { cookie: valorCookie },
+    });
+    expect(euDepois.statusCode).toBe(200);
+    expect(euDepois.json()).toMatchObject({ deve_trocar_senha: false });
+
+    const caixasOk = await app.inject({
+      method: 'GET',
+      url: '/api/mail/caixas',
+      headers: { cookie: valorCookie },
+    });
+    expect(caixasOk.statusCode).toBe(200);
+
+    const threadsOk = await app.inject({
+      method: 'GET',
+      url: `/api/mail/threads?caixa_tipo=pessoal&caixa_id=${contaId}&pasta=entrada`,
+      headers: { cookie: valorCookie },
+    });
+    expect(threadsOk.statusCode).toBe(200);
+
+    await app.close();
+  });
+
+  it('Esqueci minha senha: situacao, 202 neutro com envio ao email_secundario, 429 após 20 reqs/IP, login temporária desbloqueando 423 e troca limpando temporária', async () => {
+    const agoraFixo = new Date('2026-12-06T12:00:00.000Z');
+    const contaId = '11111111-1111-4111-8111-111111111111';
+    const sessaoId = '99999999-9999-4999-8999-999999999998';
+    const hashAtual = await gerarHashSenhaMail('SenhaAtual#2026');
+    const apiCifrada = cifrarCampo({
+      chave: derivarSubchave(CHAVE_MAIL, FINALIDADE_MAIL_RESEND_API_KEY),
+      tenantId: AAD_MAIL_RESEND,
+      claro: API_KEY,
+    });
+
+    let senhaTempHashGravado: string | null = null;
+    let senhaTempExpiraGravado: string | null = null;
+    let bloqueadaAte: string | null = '2026-12-06T12:15:00.000Z';
+    let deveTrocar = false;
+    let consumiuTemp = false;
+    let sessaoTokenHash = '';
+
+    const bancoFake: BancoMail = {
+      async comConta(_c, fn) {
+        return fn({
+          async consultar<T = Record<string, unknown>>(sql: string) {
+            if (sql.includes('SELECT senha_hash, senha_temporaria_hash')) {
+              return [{
+                senha_hash: hashAtual,
+                senha_temporaria_hash: senhaTempHashGravado,
+                senha_temporaria_expira_em: senhaTempExpiraGravado,
+              }] as unknown as T[];
+            }
+            if (sql.includes('UPDATE mail.conta SET senha_hash')) {
+              expect(sql).toContain('senha_temporaria_hash = NULL');
+              expect(sql).toContain('senha_temporaria_expira_em = NULL');
+              senhaTempHashGravado = null;
+              senhaTempExpiraGravado = null;
+              deveTrocar = false;
+              return [] as T[];
+            }
+            return [] as T[];
+          },
+        });
+      },
+      async semConta(fn) {
+        return fn({
+          async consultar<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
+            if (sql.includes('ler_config_ativa_motor')) {
+              return [{
+                dominio: 'macuxifdv.com.br',
+                api_key_cifrada: apiCifrada,
+                webhook_secret_cifrado: null,
+                assinatura_padrao_texto: '',
+                assinatura_padrao_html: '',
+              }] as unknown as T[];
+            }
+            if (sql.includes('gravar_senha_temporaria')) {
+              if (String(params[0]).toLowerCase() === 'carlos@macuxifdv.com.br') {
+                senhaTempHashGravado = String(params[1]);
+                senhaTempExpiraGravado = String(params[2]);
+                return [{
+                  conta_id: contaId,
+                  email: 'carlos@macuxifdv.com.br',
+                  email_secundario: 'carlos.pessoal@exemplo.invalid',
+                }] as unknown as T[];
+              }
+              return [] as T[];
+            }
+            if (sql.includes('autenticar_por_email')) {
+              return [{
+                id: contaId,
+                nome: 'Carlos Dias',
+                email: 'carlos@macuxifdv.com.br',
+                senha_hash: hashAtual,
+                deve_trocar_senha: deveTrocar,
+                totp_ativo: false,
+                ativa: true,
+                bloqueada_ate: bloqueadaAte,
+                email_secundario: 'carlos.pessoal@exemplo.invalid',
+                senha_temporaria_hash: senhaTempHashGravado,
+                senha_temporaria_expira_em: senhaTempExpiraGravado,
+              }] as unknown as T[];
+            }
+            if (sql.includes('consumir_senha_temporaria')) {
+              consumiuTemp = true;
+              bloqueadaAte = null;
+              deveTrocar = true;
+              return [{ consumir_senha_temporaria: true }] as unknown as T[];
+            }
+            if (sql.includes('criar_sessao')) {
+              sessaoTokenHash = String(params[1]);
+              return [{ id: sessaoId }] as unknown as T[];
+            }
+            if (sql.includes('sessao_por_token') && params[0] === sessaoTokenHash) {
+              return [{
+                sessao_id: sessaoId,
+                conta_id: contaId,
+                nome: 'Carlos Dias',
+                email: 'carlos@macuxifdv.com.br',
+                deve_trocar_senha: deveTrocar,
+                totp_ativo: false,
+                totp_pendente: false,
+                segundo_fator_pendente: false,
+                expira_em: '2026-12-07T00:00:00.000Z',
+              }] as unknown as T[];
+            }
+            return [] as T[];
+          },
+        });
+      },
+      async fechar() {},
+    };
+
+    const resendMock = {
+      enviar: vi.fn().mockResolvedValue({ id: 're_rec_1' }),
+      obterRecebido: vi.fn(),
+      listarAnexosRecebidos: vi.fn(),
+    };
+
+    const app = criarServidorMail({
+      banco: bancoFake,
+      chaveMail: CHAVE_MAIL,
+      resend: resendMock,
+      cookieSeguro: false,
+      agora: () => agoraFixo,
+    });
+
+    // 1) Situacao disponivel
+    const sit = await app.inject({ method: 'GET', url: '/api/mail/auth/esqueci/situacao' });
+    expect(sit.statusCode).toBe(200);
+    expect(sit.json()).toEqual({ esqueci_disponivel: true });
+
+    // 2) Pedido de senha temporária -> 202 neutro + envio para email_secundario
+    const ped = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/esqueci',
+      headers: { 'x-forwarded-for': '203.0.113.10' },
+      payload: { email: 'carlos@macuxifdv.com.br' },
+    });
+    expect(ped.statusCode).toBe(202);
+    expect(ped.headers['cache-control']).toBe('no-store');
+    expect(ped.json()).toEqual({ mensagem: MENSAGEM_ESQUECI_NEUTRA });
+
+    // Aguarda microtask do disparo assíncrono
+    await new Promise((r) => setTimeout(r, 10));
+    expect(resendMock.enviar).toHaveBeenCalledTimes(1);
+    const envioRec = resendMock.enviar.mock.calls[0]![0] as {
+      from: string;
+      to: string[];
+      subject: string;
+      text: string;
+      html: string;
+    };
+    expect(envioRec.from).toBe('Macuxi Mail <nao-responda@macuxifdv.com.br>');
+    expect(envioRec.to).toEqual(['carlos.pessoal@exemplo.invalid']);
+    expect(envioRec.subject).toBe('Sua senha temporária do Macuxi Mail');
+    expect(envioRec.html).toContain('https://mail.macuxifdv.com.br/#email=carlos%40macuxifdv.com.br');
+
+    // Extrai a senha temporária do texto do e-mail enviado
+    const matchSenha = /Senha temporária: (.+)/.exec(envioRec.text);
+    expect(matchSenha?.[1]).toBeTruthy();
+    const senhaTempClara = matchSenha![1]!.trim();
+
+    // 3) Com conta bloqueada (423), senha normal continua 423, mas senha temporária desbloqueia (200 + motivo_troca: 'temporaria')
+    const bloq = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/entrar',
+      payload: { email: 'carlos@macuxifdv.com.br', senha: 'SenhaAtual#2026' },
+    });
+    expect(bloq.statusCode).toBe(423);
+
+    const loginTemp = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/entrar',
+      payload: { email: 'carlos@macuxifdv.com.br', senha: senhaTempClara },
+    });
+    expect(loginTemp.statusCode).toBe(200);
+    expect(consumiuTemp).toBe(true);
+    expect(loginTemp.json()).toMatchObject({
+      deve_trocar_senha: true,
+      motivo_troca: 'temporaria',
+    });
+    expect(loginTemp.json().expira_em).toBeTruthy();
+
+    const cookieHeader = loginTemp.headers['set-cookie'];
+    const valorCookie = (Array.isArray(cookieHeader) ? cookieHeader[0]! : String(cookieHeader)).split(';')[0]!;
+
+    // /eu também expõe motivo_troca = 'temporaria'
+    const eu = await app.inject({ method: 'GET', url: '/api/mail/auth/eu', headers: { cookie: valorCookie } });
+    expect(eu.statusCode).toBe(200);
+    expect(eu.json()).toMatchObject({ deve_trocar_senha: true, motivo_troca: 'temporaria' });
+
+    // 4) Trocar senha aceita senha_atual = senha temporária e limpa a temporária
+    const troca = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/trocar-senha',
+      headers: { cookie: valorCookie },
+      payload: { senha_atual: senhaTempClara, senha_nova: 'NovaSenhaDefinitiva#2026' },
+    });
+    expect(troca.statusCode).toBe(200);
+    expect(senhaTempHashGravado).toBeNull();
+    expect(senhaTempExpiraGravado).toBeNull();
+
+    // 5) Rate limit por IP: 19 requisições adicionais (total 20) passam 202; a 21ª retorna 429
+    for (let i = 0; i < 19; i++) {
+      const r = await app.inject({
+        method: 'POST',
+        url: '/api/mail/auth/esqueci',
+        headers: { 'x-forwarded-for': '203.0.113.10' },
+        payload: { email: 'inexistente@macuxifdv.com.br' },
+      });
+      expect(r.statusCode).toBe(202);
+    }
+    const estourado = await app.inject({
+      method: 'POST',
+      url: '/api/mail/auth/esqueci',
+      headers: { 'x-forwarded-for': '203.0.113.10' },
+      payload: { email: 'inexistente@macuxifdv.com.br' },
+    });
+    expect(estourado.statusCode).toBe(429);
+    expect(estourado.json()).toMatchObject({
+      codigo: 'MUITAS_TENTATIVAS',
+      detalhes: { retry_after_s: expect.any(Number) },
+    });
+    await app.close();
+  });
+
+  it('envio converte imagem data:image/... da assinatura HTML em anexo inline cid: no Resend e mantém data:image no banco', async () => {
+    const contaId = '11111111-1111-4111-8111-111111111111';
+    const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const apiCifrada = cifrarCampo({
+      chave: derivarSubchave(CHAVE_MAIL, FINALIDADE_MAIL_RESEND_API_KEY),
+      tenantId: AAD_MAIL_RESEND,
+      claro: API_KEY,
+    });
+
+    // Verifica helper puro e serialização content_id no motor Resend
+    const cidTeste = extrairImagensInlineParaCid(`<p>Oi</p><img src="data:image/png;base64,${pngBase64}" alt="Logo">`);
+    expect(cidTeste.html).toContain('src="cid:mx-assinatura-1"');
+    expect(cidTeste.anexosInline).toEqual([
+      { filename: 'assinatura-1.png', contentBase64: pngBase64, contentType: 'image/png', contentId: 'mx-assinatura-1' },
+    ]);
+
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 're_cid_1' }) });
+    const motor = criarMotorResend(fetchMock as unknown as typeof fetch);
+    await motor.enviar({
+      apiKey: API_KEY,
+      from: 'Ana <ana@macuxifdv.com.br>',
+      to: ['cliente@exemplo.invalid'],
+      subject: 'Proposta',
+      text: 'Oi',
+      html: cidTeste.html,
+      messageId: '<m@macuxifdv.com.br>',
+      attachments: cidTeste.anexosInline,
+    });
+    const corpoFetch = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body)) as {
+      attachments: Array<{ filename: string; content_id?: string; content_type?: string }>;
+    };
+    expect(corpoFetch.attachments[0]?.content_id).toBe('mx-assinatura-1');
+    expect(corpoFetch.attachments[0]?.content_type).toBe('image/png');
+
+    // Fluxo completo via POST /api/mail/enviar
+    let htmlSalvoNoBanco = '';
+    const resendMock = {
+      enviar: vi.fn().mockResolvedValue({ id: 're_env_cid' }),
+      obterRecebido: vi.fn(),
+      listarAnexosRecebidos: vi.fn(),
+    };
+    const bancoFake: BancoMail = {
+      async comConta(_c, fn) {
+        return fn({
+          async consultar<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
+            if (sql.includes('pode_enviar_caixa')) return [{ pode: true }] as unknown as T[];
+            if (sql.includes('ler_config_ativa_motor')) {
+              return [{
+                dominio: 'macuxifdv.com.br',
+                api_key_cifrada: apiCifrada,
+                webhook_secret_cifrado: null,
+                assinatura_padrao_texto: 'Equipe Macuxi',
+                assinatura_padrao_html: `<p>Equipe Macuxi</p><img src="data:image/png;base64,${pngBase64}" alt="Assinatura" style="max-width:360px;height:auto" />`,
+              }] as unknown as T[];
+            }
+            if (sql.includes('FROM mail.conta WHERE id')) {
+              return [{ nome: 'Ana Lima', email: 'ana@macuxifdv.com.br', assinatura_texto: '', assinatura_html: '' }] as unknown as T[];
+            }
+            if (sql.includes('INSERT INTO mail.thread')) return [{ id: '33333333-3333-4333-8333-333333333333' }] as unknown as T[];
+            if (sql.includes('INSERT INTO mail.mensagem')) {
+              htmlSalvoNoBanco = String(params[14] ?? '');
+              return [{ id: '44444444-4444-4444-8444-444444444444' }] as unknown as T[];
+            }
+            return [] as T[];
+          },
+        });
+      },
+      async semConta(fn) {
+        return fn({
+          async consultar<T = Record<string, unknown>>(sql: string) {
+            if (sql.includes('sessao_por_token')) {
+              return [{
+                sessao_id: '99999999-9999-4999-8999-999999999991',
+                conta_id: contaId,
+                nome: 'Ana Lima',
+                email: 'ana@macuxifdv.com.br',
+                deve_trocar_senha: false,
+                totp_ativo: false,
+                totp_pendente: false,
+                segundo_fator_pendente: false,
+                expira_em: '2026-12-07T00:00:00.000Z',
+              }] as unknown as T[];
+            }
+            return [] as T[];
+          },
+        });
+      },
+      async fechar() {},
+    };
+
+    const app = criarServidorMail({ banco: bancoFake, chaveMail: CHAVE_MAIL, resend: resendMock, cookieSeguro: false });
+    const resp = await app.inject({
+      method: 'POST',
+      url: '/api/mail/enviar',
+      headers: { cookie: `${COOKIE_MAIL}=${'a'.repeat(64)}` },
+      payload: {
+        de_caixa_tipo: 'pessoal',
+        de_caixa_id: contaId,
+        para: ['cliente@exemplo.invalid'],
+        assunto: 'Proposta comercial',
+        corpo_texto: 'Segue nossa proposta.',
+      },
+    });
+    expect(resp.statusCode).toBe(201);
+    const envioPayload = resendMock.enviar.mock.calls[0]![0] as {
+      html: string;
+      attachments: Array<{ contentId?: string; contentBase64: string; contentType?: string }>;
+    };
+    expect(envioPayload.html).toContain('<div class="mx-assinatura">');
+    expect(envioPayload.html).toContain('src="cid:mx-assinatura-1"');
+    expect(envioPayload.html).not.toContain('data:image/png;base64');
+    expect(envioPayload.attachments).toHaveLength(1);
+    expect(envioPayload.attachments[0]).toMatchObject({
+      contentId: 'mx-assinatura-1',
+      contentBase64: pngBase64,
+      contentType: 'image/png',
+    });
+    // Banco mantém data:image/png;base64 para exibição imediata no Webmail
+    expect(htmlSalvoNoBanco).toContain('<div class="mx-assinatura">');
+    expect(htmlSalvoNoBanco).toContain(`data:image/png;base64,${pngBase64}`);
     await app.close();
   });
 });

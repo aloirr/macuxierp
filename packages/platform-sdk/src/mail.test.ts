@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
   AAD_MAIL_RESEND,
+  AssinaturaPadraoMailEntrada,
   chaveMailDoAmbiente,
   cifrarCampo,
   CriarContaMailEntrada,
   decifrarCampo,
   derivarSubchave,
+  emailSenhaTemporariaMail,
   EnviarEmailEntrada,
   EXTENSOES_PROIBIDAS_MAIL,
   FINALIDADE_MAIL_CONTA_TOTP,
   FINALIDADE_MAIL_RESEND_API_KEY,
   FINALIDADE_MAIL_RESEND_WEBHOOK,
   mascararSegredoMail,
+  PedirSenhaTemporariaMailEntrada,
   PERMISSOES_PLATAFORMA,
   permissoesDoPerfilPlataforma,
   SalvarConfigResendMailEntrada,
+  SENHA_INICIAL_CONTA_MAIL,
   TAMANHO_MAXIMO_ANEXO_MAIL,
   TAMANHO_MAXIMO_EMAIL_MAIL,
+  URL_MACUXI_MAIL,
+  urlEntrarMailPreenchida,
 } from './index';
 
 const CHAVE_MESTRA = Buffer.from('a'.repeat(64), 'hex');
@@ -57,15 +63,55 @@ describe('platform-sdk/mail (ADR 0029)', () => {
     expect(mascararSegredoMail('curta')).toBe('••••••••');
   });
 
-  it('valida contratos de entrada e mantém limites de anexo e extensões proibidas', () => {
+  it('valida contratos de entrada, email_secundario, assinatura_html 500 KB e emailSenhaTemporariaMail', () => {
     expect(TAMANHO_MAXIMO_ANEXO_MAIL).toBe(15 * 1024 * 1024);
     expect(TAMANHO_MAXIMO_EMAIL_MAIL).toBe(25 * 1024 * 1024);
+    expect(SENHA_INICIAL_CONTA_MAIL).toBe('macuxi@email');
+    expect(URL_MACUXI_MAIL).toBe('https://mail.macuxifdv.com.br');
     expect(EXTENSOES_PROIBIDAS_MAIL).toContain('.exe');
     expect(EXTENSOES_PROIBIDAS_MAIL).toContain('.ps1');
     expect(EXTENSOES_PROIBIDAS_MAIL).toContain('.svg');
 
-    const conta = CriarContaMailEntrada.parse({ nome: 'João Silva', email: 'JOAO@macuxifdv.com.br' });
+    const conta = CriarContaMailEntrada.parse({
+      nome: 'João Silva',
+      email: 'JOAO@macuxifdv.com.br',
+      email_secundario: 'JOAO.SEC@exemplo.invalid',
+    });
     expect(conta.email).toBe('joao@macuxifdv.com.br');
+    expect(conta.email_secundario).toBe('joao.sec@exemplo.invalid');
+
+    const igual = CriarContaMailEntrada.safeParse({
+      nome: 'João Silva',
+      email: 'joao@macuxifdv.com.br',
+      email_secundario: 'JOAO@macuxifdv.com.br',
+    });
+    expect(igual.success).toBe(false);
+
+    // Assinatura HTML com imagem base64 (~200 KB) aceita até 500 KB
+    const assGrande = AssinaturaPadraoMailEntrada.parse({
+      texto: 'Equipe Macuxi',
+      html: `<p>Equipe</p><img src="data:image/png;base64,${'A'.repeat(200_000)}" />`,
+    });
+    expect(assGrande.html.length).toBeGreaterThan(200_000);
+
+    expect(PedirSenhaTemporariaMailEntrada.parse({ email: ' ANA@macuxifdv.com.br ' })).toEqual({
+      email: 'ana@macuxifdv.com.br',
+    });
+
+    const msg = emailSenhaTemporariaMail({
+      senha: 'Temp#2026Mail',
+      validade_horas: 72,
+      email: 'ana@macuxifdv.com.br',
+    });
+    expect(msg.assunto).toBe('Sua senha temporária do Macuxi Mail');
+    expect(msg.texto).toContain('E-mail: ana@macuxifdv.com.br');
+    expect(msg.texto).toContain('Senha temporária: Temp#2026Mail');
+    expect(msg.texto).toContain('Vale por 72 horas e serve para entrar uma vez só. Ela também desbloqueia a conta.');
+    expect(msg.texto).toContain(`Abrir o Macuxi Mail: ${urlEntrarMailPreenchida('ana@macuxifdv.com.br')}`);
+    expect(msg.html).toContain('Abrir o Macuxi Mail');
+    expect(msg.html).toContain('https://mail.macuxifdv.com.br/#email=ana%40macuxifdv.com.br');
+    expect(msg.html).not.toContain('Código da empresa');
+    expect(msg.html).not.toContain('Temp#2026Mail#');
 
     const cfg = SalvarConfigResendMailEntrada.parse({ dominio: 'MACUXIFDV.COM.BR', aviso_externo_email: '' });
     expect(cfg.dominio).toBe('macuxifdv.com.br');

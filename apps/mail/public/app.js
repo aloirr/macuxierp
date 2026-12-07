@@ -28,6 +28,11 @@
     erro: '',
     aviso: '',
     mobileLeitura: false,
+    telaAuth: 'entrar',
+    esqueciDisponivel: false,
+    esqueciEnviado: false,
+    esqueciMensagem: '',
+    emailLogin: '',
   };
 
   const $app = document.getElementById('app');
@@ -91,7 +96,23 @@
     return estado.caixas[estado.caixaAtivaIdx] || null;
   }
 
+  function lerEmailDoHash() {
+    const bruto = (window.location.hash || '').replace(/^#/, '');
+    if (!bruto) return;
+    const params = new URLSearchParams(bruto);
+    const email = (params.get('email') || '').trim().toLowerCase();
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      estado.emailLogin = email;
+    }
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      // ignora em contextos sem history API
+    }
+  }
+
   async function iniciar() {
+    lerEmailDoHash();
     estado.carregando = true;
     estado.erro = '';
     render();
@@ -106,6 +127,14 @@
       } else {
         estado.erro = e?.message || 'Serviço temporariamente indisponível. Tente novamente em instantes.';
         if (!estado.usuario) estado.usuario = null;
+      }
+      if (!estado.usuario) {
+        try {
+          const sit = await api('/api/mail/auth/esqueci/situacao');
+          estado.esqueciDisponivel = Boolean(sit && sit.esqueci_disponivel);
+        } catch {
+          estado.esqueciDisponivel = false;
+        }
       }
     } finally {
       estado.carregando = false;
@@ -188,15 +217,24 @@
 
   function renderAuth() {
     if (estado.usuario && estado.usuario.deve_trocar_senha) {
+      const ehTemporaria = estado.usuario.motivo_troca === 'temporaria';
       $app.innerHTML = `
         <div class="mail-auth-wrap">
           <form class="mail-auth-card" id="form-troca-senha">
             <div class="mail-auth-topo">
               <img src="/icon.svg" alt="Macuxi Mail">
-              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Primeiro acesso · Troca obrigatória</div></div>
+              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">${ehTemporaria ? 'Recuperação · Troca obrigatória' : 'Primeiro acesso · Troca obrigatória'}</div></div>
             </div>
             <div class="mail-auth-corpo">
               ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
+              ${
+                ehTemporaria
+                  ? `<div class="mail-campo">
+                      <label>Senha temporária</label>
+                      <input class="mail-input" type="password" name="senha_atual" required autocomplete="current-password">
+                    </div>`
+                  : ''
+              }
               <div class="mail-campo">
                 <label>Nova senha (mínimo 8 caracteres)</label>
                 <input class="mail-input" type="password" name="senha_nova" required minlength="8" autocomplete="new-password">
@@ -205,13 +243,16 @@
                 <label>Confirmar nova senha</label>
                 <input class="mail-input" type="password" name="senha_conf" required minlength="8" autocomplete="new-password">
               </div>
-              <button class="mx-botao" type="submit">Salvar nova senha</button>
+              <div class="mail-auth-acoes">
+                <button class="mx-botao" type="submit">Salvar nova senha</button>
+              </div>
             </div>
           </form>
         </div>`;
       document.getElementById('form-troca-senha').onsubmit = async (ev) => {
         ev.preventDefault();
         const fd = new FormData(ev.currentTarget);
+        const atual = String(fd.get('senha_atual') || '');
         const nova = String(fd.get('senha_nova') || '');
         const conf = String(fd.get('senha_conf') || '');
         if (nova !== conf) {
@@ -221,7 +262,8 @@
         }
         try {
           estado.erro = '';
-          await api('/api/mail/auth/trocar-senha', { method: 'POST', body: JSON.stringify({ senha_nova: nova }) });
+          const payload = ehTemporaria ? { senha_atual: atual, senha_nova: nova } : { senha_nova: nova };
+          await api('/api/mail/auth/trocar-senha', { method: 'POST', body: JSON.stringify(payload) });
           await iniciar();
         } catch (e) {
           estado.erro = e.message;
@@ -245,7 +287,9 @@
                 <label>Código do autenticador (6 dígitos)</label>
                 <input class="mail-input mono" type="text" name="codigo" inputmode="numeric" maxlength="6" required>
               </div>
-              <button class="mx-botao" type="submit">Verificar</button>
+              <div class="mail-auth-acoes">
+                <button class="mx-botao" type="submit">Verificar</button>
+              </div>
             </div>
           </form>
         </div>`;
@@ -264,6 +308,68 @@
       return;
     }
 
+    if (estado.telaAuth === 'esqueci') {
+      $app.innerHTML = `
+        <div class="mail-auth-wrap">
+          <form class="mail-auth-card" id="form-esqueci">
+            <div class="mail-auth-topo">
+              <img src="/icon.svg" alt="Macuxi Mail">
+              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Recuperar acesso</div></div>
+            </div>
+            <div class="mail-auth-corpo">
+              ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
+              ${
+                estado.esqueciEnviado
+                  ? `<div class="mail-aviso">${esc(estado.esqueciMensagem || 'Se o e-mail estiver cadastrado, enviamos as instruções.')}</div>
+                     <div class="mail-auth-acoes">
+                       <button class="mx-botao" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
+                     </div>`
+                  : `<div class="mail-campo">
+                       <label>E-mail corporativo</label>
+                       <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="nome@macuxifdv.com.br" required autocomplete="username">
+                     </div>
+                     <div class="mail-auth-acoes">
+                       <button class="mx-botao" type="submit">Enviar senha temporária</button>
+                       <button class="mx-botao-secundario" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
+                     </div>`
+              }
+            </div>
+          </form>
+        </div>`;
+      const btnVoltar = document.getElementById('btn-voltar-entrar');
+      if (btnVoltar) {
+        btnVoltar.onclick = () => {
+          estado.telaAuth = 'entrar';
+          estado.esqueciEnviado = false;
+          estado.esqueciMensagem = '';
+          estado.erro = '';
+          render();
+        };
+      }
+      const formEsqueci = document.getElementById('form-esqueci');
+      if (formEsqueci && !estado.esqueciEnviado) {
+        formEsqueci.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const email = String(new FormData(ev.currentTarget).get('email') || '').trim().toLowerCase();
+          estado.emailLogin = email;
+          try {
+            estado.erro = '';
+            const res = await api('/api/mail/auth/esqueci', {
+              method: 'POST',
+              body: JSON.stringify({ email }),
+            });
+            estado.esqueciEnviado = true;
+            estado.esqueciMensagem = (res && res.mensagem) || 'Se o e-mail estiver cadastrado, enviamos as instruções.';
+            render();
+          } catch (e) {
+            estado.erro = e.message;
+            render();
+          }
+        };
+      }
+      return;
+    }
+
     $app.innerHTML = `
       <div class="mail-auth-wrap">
         <form class="mail-auth-card" id="form-login">
@@ -275,24 +381,45 @@
             ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
             <div class="mail-campo">
               <label>E-mail corporativo</label>
-              <input class="mail-input" type="email" name="email" placeholder="nome@macuxifdv.com.br" required autocomplete="username">
+              <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="nome@macuxifdv.com.br" required autocomplete="username">
             </div>
             <div class="mail-campo">
               <label>Senha</label>
               <input class="mail-input" type="password" name="senha" required autocomplete="current-password">
             </div>
-            <button class="mx-botao" type="submit">Entrar</button>
+            <div class="mail-auth-acoes">
+              <button class="mx-botao" type="submit">Entrar</button>
+              ${
+                estado.esqueciDisponivel
+                  ? '<button class="mx-botao-secundario" type="button" id="btn-esqueci-senha">Esqueci minha senha</button>'
+                  : ''
+              }
+            </div>
           </div>
         </form>
       </div>`;
+    const btnEsqueci = document.getElementById('btn-esqueci-senha');
+    if (btnEsqueci) {
+      btnEsqueci.onclick = () => {
+        const inputEmail = document.querySelector('#form-login input[name="email"]');
+        if (inputEmail && inputEmail.value) estado.emailLogin = String(inputEmail.value).trim().toLowerCase();
+        estado.telaAuth = 'esqueci';
+        estado.esqueciEnviado = false;
+        estado.esqueciMensagem = '';
+        estado.erro = '';
+        render();
+      };
+    }
     document.getElementById('form-login').onsubmit = async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.currentTarget);
+      const emailDigitado = String(fd.get('email') || '').trim().toLowerCase();
+      estado.emailLogin = emailDigitado;
       try {
         estado.erro = '';
         await api('/api/mail/auth/entrar', {
           method: 'POST',
-          body: JSON.stringify({ email: fd.get('email'), senha: fd.get('senha') }),
+          body: JSON.stringify({ email: emailDigitado, senha: fd.get('senha') }),
         });
         await iniciar();
       } catch (e) {
