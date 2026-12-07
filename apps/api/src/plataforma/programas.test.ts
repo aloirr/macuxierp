@@ -19,11 +19,18 @@ import {
 } from '@macuxierp/platform-sdk';
 import { RelogioFixo } from '@macuxierp/platform-sdk/testes';
 import Fastify from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { ARGON2_RAPIDO, JWT_SEGREDO_DE_TESTE } from '../apoio-teste';
 import { CONFIG_AUTH_PADRAO } from '../auth/servico';
 import { erroDaPlataforma } from './erros';
+import {
+  enriquecerVersoesProgramas,
+  extrairRepoGitHubReleaseLatest,
+  extrairTagDoRedirectGitHub,
+  limparCacheVersoesGitHub,
+  resolverVersaoGitHubRelease,
+} from './programas';
 import { montarPlataforma } from './rotas';
 
 const SA = '5a000000-0000-4000-8000-000000001191';
@@ -293,5 +300,130 @@ describe('REP (0119) — rotas /v1/plataforma/programas', () => {
       headers,
     });
     expect(del.statusCode).toBe(204);
+  });
+});
+
+describe('resolução automática da última Release do GitHub', () => {
+  afterEach(() => {
+    limparCacheVersoesGitHub();
+  });
+
+  const URL_SIMULADOR = 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador-python.zip';
+
+  it('extrai owner/repo de URL releases/latest/download e rejeita URLs fora do padrão (SSRF-safe)', () => {
+    expect(extrairRepoGitHubReleaseLatest(URL_SIMULADOR)).toEqual({
+      owner: 'aloirr',
+      repo: 'macuxifdv-simulador',
+    });
+
+    // URLs fora do padrão / potenciais vetores de SSRF
+    expect(extrairRepoGitHubReleaseLatest('http://github.com/aloirr/macuxifdv-simulador/releases/latest/download/a.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://github.com.evil.teste/aloirr/repo/releases/latest/download/a.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://user:pass@github.com/aloirr/repo/releases/latest/download/a.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://github.com:8443/aloirr/repo/releases/latest/download/a.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://github.com/../repo/releases/latest/download/a.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://github.com/aloirr/repo/releases/tag/v1.0.14')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://exemplo.com/downloads/app.zip')).toBeNull();
+    expect(extrairRepoGitHubReleaseLatest('https://127.0.0.1/aloirr/repo/releases/latest/download/a.zip')).toBeNull();
+  });
+
+  it('extrai e sanitiza tag do cabeçalho Location de redirect do GitHub', () => {
+    expect(extrairTagDoRedirectGitHub('https://github.com/aloirr/macuxifdv-simulador/releases/tag/v1.0.14')).toBe('v1.0.14');
+    expect(extrairTagDoRedirectGitHub('/aloirr/macuxifdv-simulador/releases/tag/v2.3.4-rc.1')).toBe('v2.3.4-rc.1');
+    expect(extrairTagDoRedirectGitHub('https://github.com/aloirr/repo/releases/tag/' + 'v'.repeat(41))).toBeNull();
+    expect(extrairTagDoRedirectGitHub('https://evil.teste/aloirr/repo/releases/tag/v1.0.14')).toBeNull();
+    expect(extrairTagDoRedirectGitHub('https://github.com/aloirr/repo/releases/tag/v1.0.14%20x')).toBeNull();
+    expect(extrairTagDoRedirectGitHub(null)).toBeNull();
+  });
+
+  it('resolve redirect 302 com HEAD/manual e respeita cache em memória de 5 minutos', async () => {
+    let tempo = 1_700_000_000_000;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://github.com/aloirr/macuxifdv-simulador/releases/tag/v1.0.14' },
+      }),
+    );
+
+    const v1 = await resolverVersaoGitHubRelease(URL_SIMULADOR, { fetchImpl: fetchMock, agora: () => tempo });
+    expect(v1).toBe('v1.0.14');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://github.com/aloirr/macuxifdv-simulador/releases/latest',
+      expect.objectContaining({ method: 'HEAD', redirect: 'manual' }),
+    );
+
+    // 2ª chamada dentro da janela de 5 min: usa cache sem refazer fetch
+    tempo += 4 * 60 * 1000;
+    const v2 = await resolverVersaoGitHubRelease(URL_SIMULADOR, { fetchImpl: fetchMock, agora: () => tempo });
+    expect(v2).toBe('v1.0.14');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Após expirar 5 min: consulta novamente e atualiza para v1.0.15
+    tempo += 2 * 60 * 1000;
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://github.com/aloirr/macuxifdv-simulador/releases/tag/v1.0.15' },
+      }),
+    );
+    const v3 = await resolverVersaoGitHubRelease(URL_SIMULADOR, { fetchImpl: fetchMock, agora: () => tempo });
+    expect(v3).toBe('v1.0.15');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('enriquece a lista com a tag resolvida e faz fallback silencioso para item.versao do banco em erro ou timeout', async () => {
+    const listaBase = {
+      itens: [
+        {
+          id: ID_SIM,
+          slug: 'simulador-thathyany',
+          nome: 'Simulador Macuxi (Thathyany)',
+          descricao: 'Simulador',
+          plataforma: 'Windows' as const,
+          versao: 'v1.0.13',
+          url_download: URL_SIMULADOR,
+          ordem: 10,
+          created_at: '2026-12-04T00:00:00.000Z',
+          updated_at: '2026-12-04T00:00:00.000Z',
+        },
+        {
+          id: ID_NOVO,
+          slug: null,
+          nome: 'Outro Programa',
+          descricao: 'Download direto',
+          plataforma: 'Linux' as const,
+          versao: 'v2.0.0',
+          url_download: 'https://exemplo.com/downloads/outro.tar.gz',
+          ordem: 20,
+          created_at: '2026-12-04T00:00:00.000Z',
+          updated_at: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+    };
+
+    // Sucesso: sobrescreve apenas o item com releases/latest/download
+    const fetchOk = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://github.com/aloirr/macuxifdv-simulador/releases/tag/v1.0.14' },
+      }),
+    );
+    const enriquecida = await enriquecerVersoesProgramas(listaBase, { fetchImpl: fetchOk });
+    expect(enriquecida.itens[0]?.versao).toBe('v1.0.14');
+    expect(enriquecida.itens[1]?.versao).toBe('v2.0.0');
+    expect(fetchOk).toHaveBeenCalledTimes(1);
+
+    // Erro de rede / timeout: fallback silencioso para a versão salva no banco
+    limparCacheVersoesGitHub();
+    const fetchTimeout = vi.fn<typeof fetch>().mockRejectedValue(new DOMException('Tempo esgotado', 'TimeoutError'));
+    const fallbackErro = await enriquecerVersoesProgramas(listaBase, { fetchImpl: fetchTimeout });
+    expect(fallbackErro.itens[0]?.versao).toBe('v1.0.13');
+    expect(fallbackErro.itens[1]?.versao).toBe('v2.0.0');
+
+    // Em ambiente de teste sem fetchImpl injetado, não faz rede real e mantém versão do banco
+    limparCacheVersoesGitHub();
+    const semRedeEmTeste = await enriquecerVersoesProgramas(listaBase);
+    expect(semRedeEmTeste.itens[0]?.versao).toBe('v1.0.13');
   });
 });

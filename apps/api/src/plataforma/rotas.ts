@@ -88,7 +88,7 @@ import type { ClienteDbctl } from './dbctl-cliente';
 import { pluginEmailPlataforma, type VerificarDominioResend } from './email';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
-import { listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
+import { enriquecerVersoesProgramas, listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
@@ -372,7 +372,8 @@ export function montarPlataforma(
       if (!lida || lida.segundo_fator_pendente) throw erros.naoAutenticado();
       if (lida.deve_trocar_senha) return reply.status(403).send(corpoTrocarSenha(lida));
       const sessao = { superadmin_id: lida.superadmin_id, sessao_id: lida.sessao_id };
-      const corpo = await d.banco.comPlataforma(sessao, (tx) => listarProgramasPlataforma(tx));
+      const lista = await d.banco.comPlataforma(sessao, (tx) => listarProgramasPlataforma(tx));
+      const corpo = await enriquecerVersoesProgramas(lista);
       return reply.send(corpo);
     }),
   );
