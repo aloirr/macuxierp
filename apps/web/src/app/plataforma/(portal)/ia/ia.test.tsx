@@ -101,6 +101,7 @@ describe('Plataforma › Assistente IA (/plataforma/ia, ADR 0090)', () => {
     expect(html).toContain('data-botao-atualizar=""');
     expect(html).toContain('>Atualizar</button>');
     expect(html).toContain('Revogar chave');
+    expect(html).not.toContain('AES-256-GCM');
     expect(html).not.toContain('Cofre de IA indisponível');
   });
 

@@ -130,8 +130,9 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028)', () => {
     expect(html).toContain('macuxierp_app');
     expect(html).toContain('macuxierp_config');
 
-    // Aba Configurar e trocar servidor (montada no DOM pelo componente Abas)
-    expect(html).toContain('A configuração salva na VM prevalece sobre os Secrets do GitHub em deploys futuros.');
+    // Aba Configurar e trocar servidor (montada no DOM pelo componente Abas) — sem aviso fixo de bastidores
+    expect(html).not.toContain('prevalece sobre os Secrets');
+    expect(html).not.toContain('role="note"');
     expect(html).toContain('Testar conexão');
     expect(html).toContain('Preparar novo banco');
     expect(html).toContain('Copiar banco atual → novo banco');
