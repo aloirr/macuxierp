@@ -34,12 +34,18 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
   });
   const rota = (metodo: 'GET' | 'POST', caminho: string) => rotasEntrada.find((r) => r.metodo === metodo && r.caminho === caminho) as RotaEntrada;
   /** A rota como o plugin da apps/api a chama: tx do tenant no papel `macuxierp_app`. */
-  const chamar = (tenant: string, conector: string, metodo: 'GET' | 'POST', caminho: string, o: { corpo?: unknown; consulta?: unknown; params?: Record<string, string>; chave?: string } = {}) =>
+  const chamar = (
+    tenant: string,
+    conector: string,
+    metodo: 'GET' | 'POST',
+    caminho: string,
+    o: { corpo?: unknown; consulta?: unknown; params?: Record<string, string>; chave?: string; credencialId?: string } = {},
+  ) =>
     app.comTenant(tenant, async (tx: Transacao) => {
       const r = rota(metodo, caminho);
       const pedidos: PedidoTrabalho[] = [];
       const ctx: ContextoEntrada = {
-        conector: { tenant_id: tenant, credencial_id: credA, conector_id: conector }, tx, request_id: 'req', agora: AGORA,
+        conector: { tenant_id: tenant, credencial_id: o.credencialId ?? credA, conector_id: conector }, tx, request_id: 'req', agora: AGORA,
         enfileirar: async (p) => { pedidos.push({ ...p, tenant_id: tenant }); return { id: 'x' }; },
       };
       const resposta = await r.executar(ctx, {
@@ -50,10 +56,10 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
     });
   const trabalho = (tenant: string, loteId: string): Trabalho => ({ id: randomBytes(4).toString('hex'), tipo: TRABALHO_ENTRADA_LOTE, tenant_id: tenant, payload: { lote_id: loteId }, tentativas: 0 });
   const processar = (tenant: string, loteId: string) => worker.comTenant(tenant, (tx) => executor.executar(trabalho(tenant, loteId), tx));
-  const receber = async (tenant: string, conector: string, c: unknown, chave: string) =>
-    ((await chamar(tenant, conector, 'POST', '/lotes', { corpo: c, chave })).resposta.corpo as { lote_id: string }).lote_id;
-  const resultado = async (tenant: string, conector: string, id: string) =>
-    (await chamar(tenant, conector, 'GET', '/lotes/:id', { params: { id } })).resposta.corpo as LoteResultado;
+  const receber = async (tenant: string, conector: string, c: unknown, chave: string, credencialId?: string) =>
+    ((await chamar(tenant, conector, 'POST', '/lotes', { corpo: c, chave, credencialId })).resposta.corpo as { lote_id: string }).lote_id;
+  const resultado = async (tenant: string, conector: string, id: string, credencialId?: string) =>
+    (await chamar(tenant, conector, 'GET', '/lotes/:id', { params: { id }, credencialId })).resposta.corpo as LoteResultado;
 
   beforeAll(async () => {
     efemero = await criarBancoEfemero();
@@ -150,4 +156,269 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
     await processar(A, id);
     expect((await resultado(A, 'conector-1', id)).erros).toMatchObject([{ external_id: 'PC9', codigo: 'regra_invalida' }]);
   }, 60_000);
+
+  describe('ERP-01 (RN-CAD-18): regressões permanentes FNV-1a em arvore_catalogo (PostgreSQL 16 real)', () => {
+    const prepararTenant = async (slug: string, prefixo: string) => {
+      const tenantId = await criarTenant(efemero.admin, `entrada-erp01-${slug}`, ['cadastros']);
+      const credId = (
+        await admin(
+          `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+           VALUES ($1, $2, decode($3, 'hex'), $4) RETURNING id`,
+          [tenantId, `conector-${slug}`, 'cd'.repeat(32), prefixo],
+        )
+      )[0]!.id as string;
+      await admin(
+        `INSERT INTO cadastros.filial (tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf, cep, padrao)
+         VALUES ($1, '12345678000195', 'Filial ERP01', '3', 'Rua A', '1', 'Centro', '1302603', 'AM', '69000000', true)`,
+        [tenantId],
+      );
+      const enviarProdutos = async (chave: string, registros: Record<string, unknown>[]) => {
+        const loteId = await receber(tenantId, `conector-${slug}`, corpo(registros, { entidade: 'produto', modo: 'delta' }), chave, credId);
+        await processar(tenantId, loteId);
+        return resultado(tenantId, `conector-${slug}`, loteId, credId);
+      };
+      return { tenantId, enviarProdutos };
+    };
+
+    const listarNosArvore = (tenantId: string) =>
+      admin(
+        `SELECT id, nivel, nome, codigo, external_id, ativo, deleted_at
+           FROM cadastros.catalogo_no
+          WHERE tenant_id = $1
+          ORDER BY nivel, codigo COLLATE "C"`,
+        [tenantId],
+      );
+
+    it('RN-CAD-18 (ERP-01 — ordem inversa): Suporte- processado antes de Suporte+ produz exatamente os mesmos códigos e external_ids FNV-1a distintos e estáveis', async () => {
+      const direto = await prepararTenant('dir', 'erp1dir1');
+      const inverso = await prepararTenant('inv', 'erp1inv1');
+
+      const rDir = await direto.enviarProdutos('chave-erp01-dir-0001', [
+        prod('AUDSUP1', { nome: 'Suporte Positivo', arvore_catalogo: ['Suspensão', 'Suporte+'] }),
+        prod('AUDSUP2', { nome: 'Suporte Negativo', arvore_catalogo: ['Suspensão', 'Suporte-'] }),
+      ]);
+      expect(rDir).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+      const rInv = await inverso.enviarProdutos('chave-erp01-inv-0001', [
+        prod('AUDSUP2', { nome: 'Suporte Negativo', arvore_catalogo: ['Suspensão', 'Suporte-'] }),
+        prod('AUDSUP1', { nome: 'Suporte Positivo', arvore_catalogo: ['Suspensão', 'Suporte+'] }),
+      ]);
+      expect(rInv).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+      const normalizar = (linhas: Record<string, unknown>[]) =>
+        linhas.map(({ nivel, nome, codigo, external_id }) => ({ nivel, nome, codigo, external_id }));
+
+      const nosDir = normalizar(await listarNosArvore(direto.tenantId));
+      const nosInv = normalizar(await listarNosArvore(inverso.tenantId));
+
+      expect(nosInv).toEqual(nosDir);
+      expect(nosInv).toEqual([
+        { nivel: 1, nome: 'Suspensão', codigo: 'SUSPENSAO', external_id: 'ARV:SUSPENSAO' },
+        { nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' },
+        { nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' },
+      ]);
+
+      const vinculosInv = await admin(
+        `SELECT p.external_id AS prod_ext, n.external_id AS no_ext, n.codigo, n.nome
+           FROM cadastros.produto p
+           JOIN cadastros.catalogo_no n ON n.id = p.catalogo_no_id
+          WHERE p.tenant_id = $1
+          ORDER BY p.external_id`,
+        [inverso.tenantId],
+      );
+      expect(vinculosInv).toEqual([
+        { prod_ext: 'AUDSUP1', no_ext: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6', codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+' },
+        { prod_ext: 'AUDSUP2', no_ext: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C', codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-' },
+      ]);
+    }, 60_000);
+
+    it('RN-CAD-18 (ERP-01 — carga delta): atualização incremental alterando nome e atributos de produto em Suporte+ não colide nem sobrescreve o nó Suporte-', async () => {
+      const t = await prepararTenant('delta', 'erp1del1');
+
+      const inicial = await t.enviarProdutos('chave-erp01-delta-0001', [
+        prod('AUDSUP1', {
+          nome: 'Suporte Positivo v1',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP1',
+          aplicacao: 'Aplicação inicial Suporte+',
+          arvore_catalogo: ['Suspensão', 'Suporte+'],
+        }),
+        prod('AUDSUP2', {
+          nome: 'Suporte Negativo v1',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP2',
+          aplicacao: 'Aplicação inicial Suporte-',
+          arvore_catalogo: ['Suspensão', 'Suporte-'],
+        }),
+      ]);
+      expect(inicial).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+      const nosAntes = await listarNosArvore(t.tenantId);
+      const noMenosAntes = nosAntes.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C');
+      const noMaisAntes = nosAntes.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6');
+      expect(noMenosAntes).toBeDefined();
+      expect(noMaisAntes).toBeDefined();
+
+      const audSup2Antes = (
+        await admin(
+          `SELECT id, descricao, marca, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP2'`,
+          [t.tenantId],
+        )
+      )[0]!;
+
+      // Carga delta incremental alterando nome e atributos de AUDSUP1 em Suporte+
+      const delta = await t.enviarProdutos('chave-erp01-delta-0002', [
+        prod('AUDSUP1', {
+          alterado_em: '2026-11-26T12:00:00.000Z',
+          nome: 'Suporte Positivo Delta v2',
+          marca: 'BAP PRO',
+          marca_codigo: 'MRC-SUP1-DELTA',
+          aplicacao: 'Aplicação atualizada no delta',
+          arvore_catalogo: ['Suspensão', 'Suporte+'],
+        }),
+      ]);
+      expect(delta).toMatchObject({ status: 'concluido', erros: [], contagens: { atualizadas: 1 } });
+
+      const nosDepois = await listarNosArvore(t.tenantId);
+      expect(nosDepois).toHaveLength(3);
+      expect(nosDepois.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C')).toEqual(noMenosAntes);
+      expect(nosDepois.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6')?.id).toBe(noMaisAntes!.id);
+
+      const audSup1Depois = (
+        await admin(
+          `SELECT descricao, marca, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP1'`,
+          [t.tenantId],
+        )
+      )[0]!;
+      expect(audSup1Depois).toEqual({
+        descricao: 'Suporte Positivo Delta v2',
+        marca: 'BAP PRO',
+        marca_codigo: 'MRC-SUP1-DELTA',
+        aplicacao: 'Aplicação atualizada no delta',
+        catalogo_no_id: noMaisAntes!.id,
+      });
+
+      const audSup2Depois = (
+        await admin(
+          `SELECT id, descricao, marca, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP2'`,
+          [t.tenantId],
+        )
+      )[0]!;
+      expect(audSup2Depois).toEqual(audSup2Antes);
+
+      const ev = (
+        await admin(
+          `SELECT payload FROM plataforma.evento
+            WHERE tenant_id = $1 AND nome = 'cadastros.produto.alterado@1'
+              AND payload->'payload'->>'external_id' = 'AUDSUP1'
+            ORDER BY created_at DESC LIMIT 1`,
+          [t.tenantId],
+        )
+      )[0]!.payload.payload;
+      expect(ev).toMatchObject({
+        external_id: 'AUDSUP1',
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+        categoria: 'Suspensão',
+      });
+    }, 60_000);
+
+    it('RN-CAD-18 (ERP-01 — reenvio isolado): reenvio isolado de AUDSUP2 (Suporte-) preserva intacto AUDSUP1 (Suporte+) sem duplicação de nós', async () => {
+      const t = await prepararTenant('reenv', 'erp1rnv1');
+
+      const inicial = await t.enviarProdutos('chave-erp01-reenvio-0001', [
+        prod('AUDSUP1', {
+          nome: 'Suporte Positivo Intacto',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP1',
+          aplicacao: 'Aplicação preservada AUDSUP1',
+          arvore_catalogo: ['Suspensão', 'Suporte+'],
+        }),
+        prod('AUDSUP2', {
+          nome: 'Suporte Negativo Inicial',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP2',
+          aplicacao: 'Aplicação inicial AUDSUP2',
+          arvore_catalogo: ['Suspensão', 'Suporte-'],
+        }),
+      ]);
+      expect(inicial).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+
+      const nosAntes = await listarNosArvore(t.tenantId);
+      expect(nosAntes).toHaveLength(3);
+      const idsNosAntes = nosAntes.map((n) => `${n.external_id}:${n.id}`);
+      const noMenosId = nosAntes.find((n) => n.external_id === 'ARV:SUSPENSAO/SUPORTE-F8FDD90C')!.id;
+
+      const audSup1Antes = (
+        await admin(
+          `SELECT id, descricao, marca, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP1'`,
+          [t.tenantId],
+        )
+      )[0]!;
+
+      // Reenvio isolado de AUDSUP2 (alterando atributos) seguido de novo reenvio idempotente isolado
+      const reenvio1 = await t.enviarProdutos('chave-erp01-reenvio-0002', [
+        prod('AUDSUP2', {
+          alterado_em: '2026-11-26T13:00:00.000Z',
+          nome: 'Suporte Negativo Reenviado',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP2-R1',
+          aplicacao: 'Aplicação reenviada AUDSUP2',
+          arvore_catalogo: ['Suspensão', 'Suporte-'],
+        }),
+      ]);
+      expect(reenvio1).toMatchObject({ status: 'concluido', erros: [], contagens: { atualizadas: 1 } });
+
+      const reenvio2 = await t.enviarProdutos('chave-erp01-reenvio-0003', [
+        prod('AUDSUP2', {
+          alterado_em: '2026-11-26T14:00:00.000Z',
+          nome: 'Suporte Negativo Reenviado',
+          marca: 'BAP',
+          marca_codigo: 'MRC-SUP2-R1',
+          aplicacao: 'Aplicação reenviada AUDSUP2',
+          arvore_catalogo: ['Suspensão', 'Suporte-'],
+        }),
+      ]);
+      expect(reenvio2).toMatchObject({ status: 'concluido', erros: [] });
+
+      // AUDSUP1 permanece intacto; AUDSUP2 mantém o mesmo nó; zero duplicação (mesmos 3 UUIDs no banco)
+      const audSup1Depois = (
+        await admin(
+          `SELECT id, descricao, marca, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP1'`,
+          [t.tenantId],
+        )
+      )[0]!;
+      expect(audSup1Depois).toEqual(audSup1Antes);
+
+      const audSup2Depois = (
+        await admin(
+          `SELECT descricao, marca_codigo, aplicacao, catalogo_no_id
+             FROM cadastros.produto
+            WHERE tenant_id = $1 AND external_id = 'AUDSUP2'`,
+          [t.tenantId],
+        )
+      )[0]!;
+      expect(audSup2Depois).toEqual({
+        descricao: 'Suporte Negativo Reenviado',
+        marca_codigo: 'MRC-SUP2-R1',
+        aplicacao: 'Aplicação reenviada AUDSUP2',
+        catalogo_no_id: noMenosId,
+      });
+
+      const nosDepois = await listarNosArvore(t.tenantId);
+      expect(nosDepois).toHaveLength(3);
+      expect(nosDepois.every((n) => n.ativo === true && n.deleted_at === null)).toBe(true);
+      expect(nosDepois.map((n) => `${n.external_id}:${n.id}`)).toEqual(idsNosAntes);
+    }, 60_000);
+  });
 });

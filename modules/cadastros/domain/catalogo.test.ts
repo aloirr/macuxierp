@@ -94,6 +94,41 @@ describe('RN-CAD-18 (ADR 0035): planejarArvoreCatalogo determinística', () => {
     expect(pMenos.nos[1]).toEqual({ nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' });
   });
 
+  it('RN-CAD-18 (ERP-01 — ordem inversa): Suporte- processado antes de Suporte+ produz exatamente os mesmos códigos e external_ids FNV-1a estáveis', () => {
+    const direta = {
+      mais: planejarArvoreCatalogo(['Suspensão', 'Suporte+']),
+      menos: planejarArvoreCatalogo(['Suspensão', 'Suporte-']),
+    };
+    const inversa = {
+      menos: planejarArvoreCatalogo(['Suspensão', 'Suporte-']),
+      mais: planejarArvoreCatalogo(['Suspensão', 'Suporte+']),
+    };
+    expect(direta.mais.ok && direta.menos.ok && inversa.menos.ok && inversa.mais.ok).toBe(true);
+    if (!direta.mais.ok || !direta.menos.ok || !inversa.menos.ok || !inversa.mais.ok) return;
+
+    expect(codigoSegmentoCatalogo('Suporte-')).toBe('SUPORTE-F8FDD90C');
+    expect(codigoSegmentoCatalogo('Suporte+')).toBe('SUPORTE-F6FDD5E6');
+    expect(inversa.menos.nos).toEqual(direta.menos.nos);
+    expect(inversa.mais.nos).toEqual(direta.mais.nos);
+    expect(inversa.menos.nos[1]).toEqual({
+      nivel: 2,
+      nome: 'Suporte-',
+      codigo: 'SUPORTE-F8FDD90C',
+      external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+    });
+    expect(inversa.mais.nos[1]).toEqual({
+      nivel: 2,
+      nome: 'Suporte+',
+      codigo: 'SUPORTE-F6FDD5E6',
+      external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+    });
+    // Reenvio isolado repetido mantém códigos e external_ids idênticos e distintos entre si
+    const reenvioMenos = planejarArvoreCatalogo(['Suspensão', 'Suporte-']);
+    expect(reenvioMenos).toEqual(inversa.menos);
+    expect(inversa.menos.nos[1]!.codigo).not.toBe(inversa.mais.nos[1]!.codigo);
+    expect(inversa.menos.nos[1]!.external_id).not.toBe(inversa.mais.nos[1]!.external_id);
+  });
+
   it('RN-CAD-18: array vazio ou apenas espaços devolve lista vazia sem erro', () => {
     expect(planejarArvoreCatalogo([])).toEqual({ ok: true, nos: [] });
     expect(planejarArvoreCatalogo(['   ', '\t'])).toEqual({ ok: true, nos: [] });
