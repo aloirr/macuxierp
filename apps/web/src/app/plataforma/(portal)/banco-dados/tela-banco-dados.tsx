@@ -51,6 +51,13 @@ import {
   tomSituacaoExcecaoBanco,
   type FormularioDestinoBanco,
 } from './formatar';
+import {
+  executarSubmissaoVirada,
+  iniciarPollingOperacaoVm,
+  iniciarPollingVirada,
+  mensagemViradaEmAndamento,
+  type ViradaEmAndamento,
+} from './virada';
 
 export type AcaoModalBanco = 'preparar' | 'copiar' | 'ativar' | 'reverter' | null;
 
@@ -68,6 +75,7 @@ export interface PropsTelaBancoDados {
   agoraInicialMs?: number;
   modalInicial?: AcaoModalBanco;
   destinoTemDadosInicial?: boolean;
+  viradaInicial?: ViradaEmAndamento | null;
 }
 
 /**
@@ -86,12 +94,15 @@ export function TelaBancoDados({
   agoraInicialMs,
   modalInicial = null,
   destinoTemDadosInicial = false,
+  viradaInicial = null,
 }: PropsTelaBancoDados) {
   const [status, setStatus] = useState<StatusBancoResposta>(statusInicial);
   const [abaAtiva, setAbaAtiva] = useState<string>(abaInicial);
   const [pendente, iniciar] = useTransition();
   const [inspecionando, setInspecionando] = useState(false);
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
+  const [viradaEmAndamento, setViradaEmAndamento] = useState<ViradaEmAndamento | null>(viradaInicial);
+  const [viradaExpirou, setViradaExpirou] = useState(false);
 
   const [form, setForm] = useState<FormularioDestinoBanco>(() => ({
     host: inspecaoInicial?.host ?? '',
@@ -141,8 +152,18 @@ export function TelaBancoDados({
     progressoCopia.status === 'concluida' &&
     progressoCopia.pronto_para_ativar;
   const copiaEmAndamento = progressoCopia !== null && progressoCopia.status === 'em_andamento';
-  // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais
-  const podeAtivar = testeValidoAtual && !copiaEmAndamento && (progressoCopia === null || copiaConcluidaAtual);
+  const operacaoVmEmAndamento = Boolean(status.operacao_vm_em_andamento);
+  const bloqueioVirada = viradaEmAndamento !== null || operacaoVmEmAndamento;
+  const mensagemViradaAtiva = mensagemViradaEmAndamento(
+    viradaEmAndamento,
+    operacaoVmEmAndamento && !viradaExpirou,
+  );
+  // Trava: Ativar só habilita após Testar conexão ou Copiar bem-sucedido para os parâmetros atuais e sem virada ativa
+  const podeAtivar =
+    testeValidoAtual &&
+    !copiaEmAndamento &&
+    !bloqueioVirada &&
+    (progressoCopia === null || copiaConcluidaAtual);
 
   const inicioCopiaUtc = progressoCopia?.iniciada_em_utc ?? progressoCopia?.etapas[0]?.iniciado_em_utc ?? undefined;
   const percentualCopia = progressoCopia ? calcularPercentualCopia(progressoCopia) : 0;
@@ -284,10 +305,48 @@ export function TelaBancoDados({
     };
   }, [copiaEmAndamento, progressoCopia, mostrar, credenciaisDestinoPreenchidas, consultarBanco, bancoDestinoModal, form.banco]);
 
+  // Polling resiliente após queda/reinício esperado da API durante Ativar ou Reverter
+  useEffect(() => {
+    if (!viradaEmAndamento) return;
+    return iniciarPollingVirada({
+      virada: viradaEmAndamento,
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: (st) => setStatus(st),
+      aoConcluir: (desfecho) => {
+        setViradaEmAndamento(null);
+        if (desfecho.tipo === 'sucesso') {
+          setViradaExpirou(false);
+          setOperacaoValidada(null);
+          setInspecao(null);
+          setAbaAtiva('monitoramento');
+          mostrar(resultadoSucesso(desfecho.mensagem));
+          return;
+        }
+        if (desfecho.tipo === 'timeout') {
+          setViradaExpirou(true);
+          mostrar({ tom: 'aviso', texto: desfecho.mensagem });
+          return;
+        }
+        setViradaExpirou(false);
+        mostrar(resultadoErro(desfecho.mensagem));
+      },
+    });
+  }, [viradaEmAndamento, mostrar]);
+
+  // Polling quando a página já carrega com operação de banco em andamento na VM (ex.: F5 no meio da virada)
+  useEffect(() => {
+    if (viradaEmAndamento || !operacaoVmEmAndamento || viradaExpirou) return;
+    return iniciarPollingOperacaoVm({
+      consultarStatus: atualizarStatusBancoAcao,
+      aoAtualizarStatus: (st) => setStatus(st),
+    });
+  }, [viradaEmAndamento, operacaoVmEmAndamento, viradaExpirou]);
+
   const atualizarLeitura = useCallback(async () => {
     limpar();
     const r = await atualizarStatusBancoAcao();
     if (r.ok) {
+      setViradaExpirou(false);
       setStatus(r.valor);
       if (abaAtiva === 'trocar' && inspecao && credenciaisDestinoPreenchidas) {
         await consultarBanco(inspecao.banco_selecionado);
@@ -497,22 +556,42 @@ export function TelaBancoDados({
       }
 
       if (modalAcao === 'ativar' && testeValidoAtual) {
-        const r = await ativarBancoAcao(
-          {
-            operacao_id: operacaoValidada.operacaoId,
-            destino: montarPayloadDestino(),
-            senha_master: senhaMaster,
-            codigo_totp: totpLimpo,
-          },
-          chaveIdemRef.current,
-        );
-        if (!r.ok) {
-          if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
-          setErroModal(r.erro);
+        const destino = montarPayloadDestino();
+        const sub = await executarSubmissaoVirada({
+          tipo: 'ativar',
+          alvo: { host: destino.host, porta: destino.porta, banco: destino.banco },
+          executar: () =>
+            ativarBancoAcao(
+              {
+                operacao_id: operacaoValidada.operacaoId,
+                destino,
+                senha_master: senhaMaster,
+                codigo_totp: totpLimpo,
+              },
+              chaveIdemRef.current,
+            ),
+        });
+        if (sub.modo === 'reconectar') {
+          limpar();
+          setModalAcao(null);
+          setSenhaMaster('');
+          setSenhaMasterVisivel(false);
+          setCodigoTotp('');
+          setErroModal(null);
+          // Nunca manter senha admin em memória após iniciar ativação
+          setForm((prev) => ({ ...prev, admin_senha: '' }));
+          setViradaExpirou(false);
+          setViradaEmAndamento(sub.virada);
+          return;
+        }
+        if (sub.modo === 'erro') {
+          if (sub.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
+          setErroModal(sub.erro);
           return;
         }
         setModalAcao(null);
         setSenhaMaster('');
+        setSenhaMasterVisivel(false);
         setCodigoTotp('');
         // Nunca manter senha admin em memória após ativação
         setForm((prev) => ({ ...prev, admin_senha: '' }));
@@ -521,27 +600,51 @@ export function TelaBancoDados({
         const st = await atualizarStatusBancoAcao();
         if (st.ok) setStatus(st.valor);
         setAbaAtiva('monitoramento');
-        mostrar(resultadoSucesso(`Banco ativado (${r.valor.host}:${r.valor.porta} · ${r.valor.banco}).`));
+        mostrar(resultadoSucesso(`Banco ativado (${sub.valor.host}:${sub.valor.porta} · ${sub.valor.banco}).`));
         return;
       }
 
       if (modalAcao === 'reverter') {
-        const r = await reverterBancoAcao(
-          { senha_master: senhaMaster, codigo_totp: totpLimpo },
-          chaveIdemRef.current,
-        );
-        if (!r.ok) {
-          if (r.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
-          setErroModal(r.erro);
+        const alvoAnterior = status.banco_anterior
+          ? {
+              host: status.banco_anterior.host,
+              porta: status.banco_anterior.porta,
+              banco: status.banco_anterior.banco,
+            }
+          : null;
+        const sub = await executarSubmissaoVirada({
+          tipo: 'reverter',
+          alvo: alvoAnterior,
+          executar: () =>
+            reverterBancoAcao(
+              { senha_master: senhaMaster, codigo_totp: totpLimpo },
+              chaveIdemRef.current,
+            ),
+        });
+        if (sub.modo === 'reconectar') {
+          limpar();
+          setModalAcao(null);
+          setSenhaMaster('');
+          setSenhaMasterVisivel(false);
+          setCodigoTotp('');
+          setErroModal(null);
+          setViradaExpirou(false);
+          setViradaEmAndamento(sub.virada);
+          return;
+        }
+        if (sub.modo === 'erro') {
+          if (sub.chaveNova) chaveIdemRef.current = novaChaveIdempotencia();
+          setErroModal(sub.erro);
           return;
         }
         setModalAcao(null);
         setSenhaMaster('');
+        setSenhaMasterVisivel(false);
         setCodigoTotp('');
         const st = await atualizarStatusBancoAcao();
         if (st.ok) setStatus(st.valor);
         setAbaAtiva('monitoramento');
-        mostrar(resultadoSucesso(`Banco anterior restaurado (${r.valor.host}:${r.valor.porta} · ${r.valor.banco}).`));
+        mostrar(resultadoSucesso(`Banco anterior restaurado (${sub.valor.host}:${sub.valor.porta} · ${sub.valor.banco}).`));
       }
     });
   };
@@ -1025,7 +1128,7 @@ export function TelaBancoDados({
         <button
           type="button"
           className="mx-botao-secundario"
-          disabled={pendente || copiaEmAndamento || !testeValidoAtual}
+          disabled={pendente || copiaEmAndamento || bloqueioVirada || !testeValidoAtual}
           onClick={() => abrirModal('preparar')}
         >
           Preparar banco
@@ -1034,7 +1137,7 @@ export function TelaBancoDados({
         <button
           type="button"
           className="mx-botao-secundario"
-          disabled={pendente || copiaEmAndamento || !testeValidoAtual}
+          disabled={pendente || copiaEmAndamento || bloqueioVirada || !testeValidoAtual}
           onClick={() => abrirModal('copiar')}
         >
           Copiar banco
@@ -1059,7 +1162,7 @@ export function TelaBancoDados({
           <button
             type="button"
             className="mx-botao-secundario botao-perigo-contorno rodape-destrutivo"
-            disabled={pendente || copiaEmAndamento}
+            disabled={pendente || copiaEmAndamento || bloqueioVirada}
             onClick={() => abrirModal('reverter')}
           >
             Reverter
@@ -1102,6 +1205,15 @@ export function TelaBancoDados({
       </div>
 
       <ResultadoAcao resultado={resultado} chave={chaveResultado} />
+
+      {mensagemViradaAtiva && (
+        <div className="bd-aviso-prevalencia" role="status" aria-live="polite">
+          <span className="bd-status-vivo">
+            <span className="bd-spinner bd-spinner--sm" aria-hidden="true" />
+            <span>{mensagemViradaAtiva}</span>
+          </span>
+        </div>
+      )}
 
       <Abas
         rotulo="Banco de Dados"
