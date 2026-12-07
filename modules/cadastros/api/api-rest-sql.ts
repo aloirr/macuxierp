@@ -130,18 +130,25 @@ async function nomesMunicipios(tx: Transacao, codigos: readonly (string | null |
   return new Map(rows.map((r) => [r.codigo, r.nome]));
 }
 
+/** RN-INF-02/T-0009 2.1 (CICLO-02/03): código da filial alinhado ao Hub (ordem do CNPJ, posições 9-12). */
+function codigoFilialDoCnpj(cnpj: string): string {
+  return cnpj.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(8, 12);
+}
+
 function formatarFilial(l: Linha, municipios: Map<string, string>): ItemRestBase {
   const ibge = (l.municipio_ibge as string | null) ?? null;
   const razao = l.razao_social as string;
   const fantasia = (l.nome_fantasia as string | null) ?? null;
+  const cnpj = l.cnpj as string;
   return {
     id: l.id as string,
     external_id: (l.external_id as string | null) ?? null,
     ativo: l.deleted_at === null,
+    codigo: codigoFilialDoCnpj(cnpj),
     nome: fantasia && fantasia.trim().length > 0 ? fantasia : razao,
     razao_social: razao,
     nome_fantasia: fantasia,
-    cnpj: l.cnpj as string,
+    cnpj,
     ie: (l.ie as string | null) ?? null,
     crt: l.crt as string,
     regime_pis_cofins: (l.regime_pis_cofins as string | null) ?? null,

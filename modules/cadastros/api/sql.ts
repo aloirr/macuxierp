@@ -485,8 +485,27 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
 
       let paiId: string | null = null;
       for (const no of plano.nos) {
-        const existente: { id: string; nome: string; ativo: boolean }[] = await tx.consultar(
-          `SELECT id, nome, ativo
+        const porExt: { id: string; nome: string; ativo: boolean; pai_id: string | null; codigo: string }[] = await tx.consultar(
+          `SELECT id, nome, ativo, pai_id, codigo
+             FROM cadastros.catalogo_no
+            WHERE deleted_at IS NULL
+              AND external_id = $1
+            LIMIT 1`,
+          [no.external_id],
+        );
+        if (porExt[0]) {
+          if (!porExt[0].ativo || porExt[0].nome !== no.nome) {
+            await tx.consultar(
+              'UPDATE cadastros.catalogo_no SET ativo = true, nome = $2 WHERE id = $1::uuid',
+              [porExt[0].id, no.nome],
+            );
+          }
+          paiId = porExt[0].id;
+          continue;
+        }
+
+        const existente: { id: string; nome: string; ativo: boolean; external_id: string | null }[] = await tx.consultar(
+          `SELECT id, nome, ativo, external_id
              FROM cadastros.catalogo_no
             WHERE deleted_at IS NULL
               AND pai_id IS NOT DISTINCT FROM $1::uuid
@@ -495,10 +514,13 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
           [paiId, no.codigo],
         );
         if (existente[0]) {
-          if (!existente[0].ativo || existente[0].nome !== no.nome) {
+          const mesmoExternalId = existente[0].external_id === null || existente[0].external_id === no.external_id;
+          if (!existente[0].ativo || (mesmoExternalId && existente[0].nome !== no.nome)) {
             await tx.consultar(
-              'UPDATE cadastros.catalogo_no SET ativo = true, nome = $2 WHERE id = $1::uuid',
-              [existente[0].id, no.nome],
+              mesmoExternalId
+                ? 'UPDATE cadastros.catalogo_no SET ativo = true, nome = $2 WHERE id = $1::uuid'
+                : 'UPDATE cadastros.catalogo_no SET ativo = true WHERE id = $1::uuid',
+              mesmoExternalId ? [existente[0].id, no.nome] : [existente[0].id],
             );
           }
           paiId = existente[0].id;
@@ -552,7 +574,13 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
             `INSERT INTO cadastros.catalogo_no (tenant_id, codigo, nome, pai_id, nivel, ordem, ativo, external_id)
              VALUES (plataforma.tenant_atual(), $1, $2, $3::uuid, $4::smallint, 0, true, $5)
              ON CONFLICT (tenant_id, pai_id, codigo) WHERE deleted_at IS NULL
-             DO UPDATE SET ativo = true, nome = EXCLUDED.nome
+             DO UPDATE SET
+               ativo = true,
+               nome = CASE
+                 WHEN cadastros.catalogo_no.external_id IS NULL OR cadastros.catalogo_no.external_id = EXCLUDED.external_id
+                 THEN EXCLUDED.nome
+                 ELSE cadastros.catalogo_no.nome
+               END
              RETURNING id`,
             [no.codigo, no.nome, paiId, no.nivel, no.external_id],
           );
@@ -562,13 +590,25 @@ function catalogoSql(tx: Transacao): RepoCatalogo {
           await tx.consultar('ROLLBACK TO SAVEPOINT garantir_arvore_no');
           const pg = e as { code?: string };
           if (pg.code !== '23505') throw e;
-          const concorrente: { id: string }[] = await tx.consultar(
+          const porMesmoExt: { id: string }[] = await tx.consultar(
             `UPDATE cadastros.catalogo_no
-                SET deleted_at = NULL, ativo = true, nome = $3
-              WHERE (pai_id IS NOT DISTINCT FROM $1::uuid AND codigo = $2 AND deleted_at IS NULL)
-                 OR external_id = $4
+                SET deleted_at = NULL, ativo = true, nome = $2
+              WHERE external_id = $1
               RETURNING id`,
-            [paiId, no.codigo, no.nome, no.external_id],
+            [no.external_id, no.nome],
+          );
+          if (porMesmoExt[0]) {
+            paiId = porMesmoExt[0].id;
+            continue;
+          }
+          const concorrente: { id: string }[] = await tx.consultar(
+            `SELECT id
+               FROM cadastros.catalogo_no
+              WHERE pai_id IS NOT DISTINCT FROM $1::uuid
+                AND codigo = $2
+                AND deleted_at IS NULL
+              LIMIT 1`,
+            [paiId, no.codigo],
           );
           if (!concorrente[0]) throw e;
           paiId = concorrente[0].id;

@@ -70,14 +70,17 @@ describe('T-0162: nó do catálogo casa por (pai, código)', () => {
     expect(t.codigos()).toHaveLength(2);
   });
 
-  it('RN-CAD-18: código repetido entre irmãos com outro external_id é CARGA_CONFLITO com o irmão na mensagem, e o Hub a mostra', async () => {
+  it('RN-CAD-18: código repetido entre irmãos com outro external_id é CARGA_CONFLITO com o irmão na mensagem, preserva o irmão intacto e o Hub a mostra', async () => {
     const t = montar();
     await t.enviar([no('P', 'P', 1), no('F1', 'LEVE', 2, 'P', { nome: 'Freio leve' })]);
-    const l = await t.enviar([no('F2', 'LEVE', 2, 'P', DEPOIS)]);
+    const l = await t.enviar([no('F2', 'LEVE', 2, 'P', { ...DEPOIS, nome: 'Outro nome invasor' })]);
     const esperado = 'O código já é usado pelo nó irmão "Freio leve" (external_id F1) debaixo do mesmo pai.';
     expect(l.erros).toMatchObject([{ external_id: 'F2', campo: 'codigo', codigo: 'regra_invalida', mensagem_hub: esperado }]);
     const r = resultadoDoLote({ ...l, erros: l.erros } as never, 10);
     expect(r.erros[0]).toMatchObject({ codigo: 'regra_invalida', campo: 'codigo', mensagem: esperado });
+    const f1 = t.repos.catalogo.linhas.find((x) => x.external_id === 'F1');
+    expect(f1).toMatchObject({ external_id: 'F1', nome: 'Freio leve', codigo: 'LEVE' });
+    expect(t.repos.catalogo.linhas.find((x) => x.external_id === 'F2')).toBeUndefined();
   });
 
   it('RN-CAD-18: as raízes são irmãs entre si (código repetido na raiz é conflito)', async () => {
