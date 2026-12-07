@@ -87,3 +87,18 @@ As seções anteriores deste documento permanecem válidas durante toda a transi
 3. **Virada empresa a empresa (Fase 5):** o Macuxi FDV passa a operar como cliente ativo da API REST do ERP (delta por cursor + `POST /v1/pedidos` + `POST /v1/pre-cadastros`) e receptor de Webhooks. A "Conexão legada (Hub FDV)" de uma empresa só é revogada após validação de `testar-webhook`, 3 ciclos delta consecutivos com 100% de paridade nas contagens de ativos e 1 ciclo completo de pedido/faturamento/webhook sem duplicação.
 4. **Remoção definitiva (`contract`, Fase 6):** executada somente após 30 dias corridos com zero empresas ativas na "Conexão legada (Hub FDV)", zero requisições autenticadas em `/v1/entrada/*` e `/entrada/v1/*`, Simulador estável publicado sobre `/v1/<recurso>/lotes` e autorização escrita explícita do Alexandre.
 
+---
+
+## Procedimento Operacional — Reimportação/Reenvio Idempotente de Clientes Antigos (`cliente → tabela de preços`)
+
+Aplicável sempre que uma empresa possuir clientes já cadastrados anteriormente sem `tabela_preco_external_id` preenchido (ou quando a tabela de preços for associada depois da carga inicial):
+
+1. **Garantir tabelas de preço ativas antes ou durante a carga:** certifique-se de que as tabelas de preços (ex.: `THA-TAB-AM1`) estejam cadastradas e ativas em `/v1/tabelas-preco` (ou na carga do Simulador/Conector). Caso algum cliente chegue antes da sua tabela, o ERP registra `fonte_refs.tabela_preco_id` e recompõe o vínculo automaticamente assim que a tabela for recebida (`RN-INF-03`).
+2. **Reimportar clientes no ERP preservando o mesmo `external_id`:** envie os clientes antigos pelo mesmo identificador externo original (`PUT /v1/clientes/ext:<external_id>`, `POST /v1/clientes/lotes` com `modo: "delta"` ou `/v1/entrada` do Simulador) informando `tabela_preco_external_id`. A escrita é **100% idempotente por `(tenant_id, external_id)`** — atualiza o registro existente sem criar duplicatas e preserva `id` UUID, pedidos e histórico.
+3. **Propagação ao Macuxi FDV (REST ou Hub):**
+   - No modo **Consumidor REST (`consumidor_erp_rest`)**, a atualização de `updated_at` faz o próximo ciclo delta (`GET /v1/clientes?alterado_desde=...`) ou webhook sincronizar apenas os clientes alterados com `tabela_preco_external_id` preenchido.
+   - Na **Conexão legada (Hub FDV)**, o evento `cadastros.cliente.atualizado@1` enfileira automaticamente o lote delta apenas dos clientes cujo hash de payload mudou; para reenvio manual isolado, acione `Reenviar` na entidade `clientes` em `Plataforma › Integração` — clientes já idênticos são ignorados sem duplicação.
+4. **Conferência pós-execução (aceite operacional):**
+   - Conferir que a contagem de clientes ativos permanece idêntica à anterior (**0 duplicatas** por `external_id`);
+   - Conferir o preenchimento do vínculo `tabela_preco_id` no ERP e `tabela_preco_external_id` no FDV (validado na base piloto com **4.466** clientes atualizados sem duplicação e no ciclo `THA-CLI-000001` → `THA-TAB-AM1` com `AUDSUP1` R$ 102,49 e `AUDSUP2` R$ 386,12).
+

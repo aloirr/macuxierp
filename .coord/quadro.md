@@ -1,8 +1,8 @@
 # Quadro — Macuxi ERP
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada). Horários de Manaus (UTC−4).
-> Fase atual: **v0.3.69 em produção** desde **07/12/2026 09h55 (Manaus)** — SHA `5eee2b09338d45505a29ffe666ba974136eaf048`, issue `#1606`, `producao-liberar` run `47829503829`, `producao-publicar` run `47834601451`. Reconciliação documental completa `v0.3.58`..`v0.3.69` e Ata Formal de Desvio de Governança / Ratificação (`ERP-02`, `PR #1547`) registradas em **07/12/2026 10h55 (Manaus)** (`ERP-03`).
-> Pós-`v0.3.69` (Diretriz Executiva `07/12/2026 10h14 Manaus`, `R-20261207-141447-gerente-projetos`): já no `main` `CICLO-01` (`#1607`, `806db223`), `BD-02` (`#1608`, `fb6ae810`) e `CICLO-02/03 + ERP-01` (`#1609`, `e9bf296a`); em fechamento `ERP-03` e frente `BD-01/03/04/05`.
+> Fase atual: **v0.3.71 em produção** desde **07/12/2026 15h06 (Manaus)** — SHA `bfcfbecfcf5a49b0a070b110b8b2f18209db0575`, issue `#1618`, `producao-liberar` run `47892141488`, `producao-publicar` run `47896934604` (anterior **`v0.3.70`** publicada em **07/12/2026 13h35 Manaus**, SHA `cad9f8c3cac80c9ff61c89f03c93e90c8a18a51c`, issue `#1614`, `producao-liberar` `47868931749`, `producao-publicar` `47877966379`). Ata Formal de Desvio de Governança e Ratificação (`ERP-02`, `PR #1547`, `ff945409af4a14eaa585edd7383de6eaabd778ba`) preservada integralmente.
+> Diretriz Executiva de Fechamento do Reteste (`07/12/2026 14h38 Manaus`, `v0.3.72`): regressões permanentes de ordem inversa (`Suporte-`/`Suporte+`), carga delta, reenvio isolado e reimportação idempotente de `cliente → tabela_preco_external_id` no `main` (`#1619`, `#1620`), procedimento oficial documentado em `docs/produto/06-integracao-fdv.md` e reconciliação de releases até `v0.3.71` em `docs/status/ESTADO-CODEX.md`.
 > Empresa piloto: **thathyany** (R-20261120-231848-gerente-projetos). Biblioteca NF-e: ADR 0002 opção A (R-20261120-231934-gerente-projetos).
 
 | Tarefa | Título | Fase | Dono | Status | Onde |
