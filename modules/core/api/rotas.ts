@@ -91,6 +91,7 @@ import { rotasNotificacoes } from './notificacoes';
 import { rotasPerfisAcesso } from './perfis-acesso';
 import { sqlstate } from './erro-pg';
 import { escopoNaTransacao } from './porta-hierarquia';
+import { CODIGO_ACAO_INDISPONIVEL_EM_SUPORTE, ehSessaoSuporte, MENSAGEM_TROCA_EMAIL_EM_SUPORTE } from './sessao-suporte';
 import {
   PfxInvalido,
   type ContasBko,
@@ -288,6 +289,10 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
    * Ausente, vazia ou errada = o mesmo 400 em `campos.senha_confirmacao` (não revela qual).
    */
   async function confirmarSenhaDeQuemEdita(c: ContextoRota, senha: string | undefined): Promise<void> {
+    // Modo suporte (Fase ERP-1B): `usuario_id` é `superadmin_id` (sem linha em `plataforma.usuario`); nunca burlar RN-CORE-56.
+    if (ehSessaoSuporte(c.sessao)) {
+      throw new ErroApi(403, CODIGO_ACAO_INDISPONIVEL_EM_SUPORTE, MENSAGEM_TROCA_EMAIL_EM_SUPORTE);
+    }
     // Fora da transação (sobrevive ao ROLLBACK da recusa); só o motivo, nunca senha, e-mail ou hash.
     const recusar = (motivo: 'senha' | 'limite'): void =>
       c.auditarForaDaTransacao?.({ acao: 'core.usuario.confirmar_senha_recusada', entidade: 'usuario', entidade_id: c.sessao.usuario_id, depois: { motivo } });
@@ -378,9 +383,14 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     }
   }
 
+  /** Em modo suporte `usuario_id` é um `superadmin_id` (fora de `plataforma.usuario`); não gravar como `app.usuario_id`. */
+  async function definirAutorSeUsuario(c: ContextoRota): Promise<void> {
+    if (!ehSessaoSuporte(c.sessao)) await repo.definirAutor(c.tx, c.sessao.usuario_id);
+  }
+
   /** RN-CORE-01: a sequência (trava, leitura, contagem, domain, gravação) é a de `alterarUsuarioComTrava`. */
   async function mudarUsuario(c: ContextoRota, params: Record<string, string>, patch: PatchUsuario, acao: string, opcoes: OpcoesAlterarUsuario = {}): Promise<LinhaUsuario | null> {
-    await repo.definirAutor(c.tx, c.sessao.usuario_id);
+    await definirAutorSeUsuario(c);
     if (patch.ativo === false) await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
     const r = await alterarUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), patch, c.agora, opcoes);
     if (r.tipo === 'nao_encontrado') throw erros.naoEncontrado('Usuário');
@@ -485,7 +495,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         const contas = acessa && email ? contasOuErro(c) : null;
         if (contas && email) limitar(`envio:${c.sessao.usuario_id}`, LIMITES_BKO.envio_por_remetente, c.agora);
         const temporaria = contas && email ? await contas.senhaTemporaria({ para: email, modelo: 'boas_vindas' }) : null;
-        await repo.definirAutor(c.tx, c.sessao.usuario_id);
+        await definirAutorSeUsuario(c);
         const criado = await repo.criarUsuario(
           c.tx,
           {
@@ -630,7 +640,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       async executar(c, { params }) {
         await exigirPodeAgirSobre(c, params, 'excluir');
         await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
-        await repo.definirAutor(c.tx, c.sessao.usuario_id);
+        await definirAutorSeUsuario(c);
         const r = await excluirUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), c.agora);
         if (r.tipo === 'nao_encontrado') throw erros.naoEncontrado('Usuário');
         if (r.tipo === 'recusado') throw erros.regra('RN-CORE-01', r.mensagem);

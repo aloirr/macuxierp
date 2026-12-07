@@ -8,6 +8,7 @@ import { definirRota, erros, type Acao, type RotaModulo } from '@macuxierp/platf
 import { Id, NotificacoesConsulta, type ListaNotificacoes, type Notificacao } from '../contracts';
 import { codificarCursorNotificacao, cortarPagina, decodificarCursorNotificacao, limiteDeNotificacoes } from '../domain';
 import type { LinhaNotificacao, RepositorioCore } from './portas';
+import { ehSessaoSuporte } from './sessao-suporte';
 
 /**
  * Ação do sino (RN-CORE-50): `core.notificacao.ver`, de todos os perfis, inclusive o analista de implantação.
@@ -36,6 +37,11 @@ export function rotasNotificacoes(repo: RepositorioCore): RotaModulo[] {
         const limite = limiteDeNotificacoes(consulta.limite);
         const cursor = consulta.cursor ? decodificarCursorNotificacao(consulta.cursor) : null;
         if (consulta.cursor && !cursor) throw erros.validacao({ cursor: 'Cursor inválido' });
+        // Modo suporte (Fase ERP-1B): `usuario_id` é um `superadmin_id` sem linha em `plataforma.usuario`.
+        if (ehSessaoSuporte(c.sessao)) {
+          const corpo: ListaNotificacoes = { itens: [], nao_lidas: 0, proximo_cursor: null };
+          return { corpo, cabecalhos: { 'Cache-Control': 'no-store' } };
+        }
         const linhas = await repo.notificacoes(c.tx, { usuario_id: c.sessao.usuario_id, cursor: cursor ? codificarCursorNotificacao(cursor) : null, limite: limite + 1 });
         const pagina = cortarPagina(linhas, limite);
         const corpo: ListaNotificacoes = {
@@ -52,6 +58,10 @@ export function rotasNotificacoes(repo: RepositorioCore): RotaModulo[] {
       caminho: '/notificacoes/lidas',
       acao: ACAO_NOTIFICACAO,
       async executar(c) {
+        // Modo suporte (Fase ERP-1B): evita INSERT em `core.notificacao_leitura` (FK para `plataforma.usuario`, 23503).
+        if (ehSessaoSuporte(c.sessao)) {
+          return { corpo: { marcadas: 0, nao_lidas: 0 } };
+        }
         const marcadas = await repo.marcarNotificacoesLidas(c.tx, { usuario_id: c.sessao.usuario_id, agora: c.agora });
         return { corpo: { marcadas, nao_lidas: await repo.contarNotificacoesNaoLidas(c.tx, c.sessao.usuario_id) } };
       },
@@ -63,6 +73,10 @@ export function rotasNotificacoes(repo: RepositorioCore): RotaModulo[] {
       async executar(c, { params }) {
         const id = Id.safeParse(params.id);
         if (!id.success) throw erros.validacao({ id: 'UUID inválido' });
+        // Modo suporte (Fase ERP-1B): evita INSERT em `core.notificacao_leitura` (FK para `plataforma.usuario`, 23503).
+        if (ehSessaoSuporte(c.sessao)) {
+          return { corpo: { id: id.data, lida: true, nao_lidas: 0 } };
+        }
         const achou = await repo.marcarNotificacaoLida(c.tx, { id: id.data, usuario_id: c.sessao.usuario_id, agora: c.agora });
         if (!achou) throw erros.naoEncontrado('Notificação');
         return { corpo: { id: id.data, lida: true, nao_lidas: await repo.contarNotificacoesNaoLidas(c.tx, c.sessao.usuario_id) } };
