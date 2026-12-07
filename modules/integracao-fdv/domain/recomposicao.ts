@@ -29,8 +29,14 @@ export interface FontesRecomposicao {
   nomeFilial(erpId: string): string | null;
 }
 
-function limpo(o: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
+const CAMPOS_NULOS_MANTIDOS: Readonly<Partial<Record<EntidadeHub, readonly string[]>>> = {
+  cliente: ['tabela_preco_external_id'],
+};
+
+function limpo(o: Record<string, unknown>, manterNulos: readonly string[] = []): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(o).filter(([k, v]) => v !== undefined && (v !== null || manterNulos.includes(k))),
+  );
 }
 
 /** Recompõe os campos de referência do registro a partir de `fonte_refs` e das fontes. */
@@ -88,12 +94,20 @@ export function recomporRegistro(r: RegistroEspelho, f: FontesRecomposicao): Reg
       // T-0151 (RN-CAD-21): carteira retirada = sem `vendedor_id` na referência; o campo sai do payload
       if (refs.vendedor_id) poe('vendedor_external_id', chave('vendedor', refs.vendedor_id));
       else delete p.vendedor_external_id;
+      // CICLO-01: tabela de preço do cliente resolvida via `referencia('tabela_preco')`; sem vínculo = `null` explícito
+      if (refs.tabela_preco_id) {
+        const t = f.tabela(refs.tabela_preco_id);
+        if (t) p.tabela_preco_external_id = t.external_id;
+        else delete p.tabela_preco_external_id;
+      } else {
+        p.tabela_preco_external_id = null;
+      }
       break;
     }
     default:
       break;
   }
-  const payload = limpo(p);
+  const payload = limpo(p, CAMPOS_NULOS_MANTIDOS[r.entidade] ?? []);
   return { ...r, ativo, payload, hash: hashRegistro(payload) };
 }
 

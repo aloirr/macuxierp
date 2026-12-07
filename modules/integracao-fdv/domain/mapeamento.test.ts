@@ -270,12 +270,30 @@ describe('RF-INF-01 cliente com carteira (D7) e LGPD (M9)', () => {
     expect(cliente.payload).not.toHaveProperty('formas_pagamento');
     expect((cliente.payload.endereco as Record<string, unknown>).cidade).toBe('Manaus');
     expect(cliente.erp_id).toBe(U(20));
-    expect(cliente.fonte_refs).toEqual({ vendedor_id: U(5), filial_id: U(1) });
+    expect(cliente.fonte_refs).toEqual({ vendedor_id: U(5), filial_id: U(1), tabela_preco_id: U(10) });
   });
 
-  it('M9: sem e-mail, contato, coordenada, observação nem tabela de preço do cliente', () => {
+  it('CICLO-01: tabela_preco_id resolvido vai em tabela_preco_external_id; sem referência aguarda recomposição; desvinculado vai null', () => {
+    const resolvido = mapearCliente(ev, EM, { tabela: { chave: 'TAB-ATACADO' } }).cliente;
+    expect(resolvido.payload.tabela_preco_external_id).toBe('TAB-ATACADO');
+    expect(resolvido.fonte_refs.tabela_preco_id).toBe(U(10));
+    expect(validarRegistro(resolvido, () => true)).toBeNull();
+
+    const pendente = mapearCliente(ev, EM, { tabela: null }).cliente;
+    expect(pendente.payload.tabela_preco_external_id).toBeUndefined();
+    expect(pendente.fonte_refs.tabela_preco_id).toBe(U(10));
+    expect(validarRegistro(pendente, () => true)).toBeNull();
+
+    const desvinculado = mapearCliente({ ...ev, tabela_preco_id: null }, EM).cliente;
+    expect(desvinculado.payload.tabela_preco_external_id).toBeNull();
+    expect('tabela_preco_external_id' in desvinculado.payload).toBe(true);
+    expect(desvinculado.fonte_refs).toEqual({ vendedor_id: U(5), filial_id: U(1) });
+    expect(validarRegistro(desvinculado, () => true)).toBeNull();
+  });
+
+  it('M9: sem e-mail, contato, coordenada nem observação do cliente (tabela de preço é dado comercial)', () => {
     const texto = JSON.stringify(mapearCliente(ev, EM));
-    expect(texto).not.toMatch(/a@b\.com|email|latitude|longitude|observacao|contatos|tabela_preco|ind_ie_dest|tipo_pessoa/);
+    expect(texto).not.toMatch(/a@b\.com|email|latitude|longitude|observacao|contatos|ind_ie_dest|tipo_pessoa/);
     expect(mapearCliente(ev, EM).cliente.payload).not.toHaveProperty('prazo_medio_max_dias'); // RN-CAD-16: sem prazo médio no cliente, o campo é omitido
   });
 
