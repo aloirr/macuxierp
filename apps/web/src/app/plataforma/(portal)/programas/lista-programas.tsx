@@ -3,6 +3,7 @@ import { Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResul
 import { PLATAFORMAS_PROGRAMA, UrlHttpsPrograma, type PlataformaPrograma, type ProgramaRepositorio } from '@macuxierp/platform-sdk';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, useTransition } from 'react';
+import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
@@ -207,13 +208,14 @@ export function ListaProgramas({
           />
         </div>
       </div>
-      {podeGerir && (
-        <div className="barra-acoes barra-rodape-lista">
+      <div className="barra-acoes barra-rodape-lista">
+        {podeGerir && (
           <button type="button" className="mx-botao" onClick={abrirNovo}>
             {ROTULO_NOVO}
           </button>
-        </div>
-      )}
+        )}
+        <BotaoAtualizar desabilitado={pendente} />
+      </div>
       {form && (
         <Dialogo
           tamanho="media"
