@@ -40,27 +40,32 @@ bko.setDefaultTimeout(90_000);
 const MENU = portal.locator('nav[aria-label="Menu principal"]');
 const CAIXA_EMPRESA = MENU.locator('.seletor-empresa-lateral');
 
+async function selecionarEmpresaLateral(nomeEmpresa) {
+  const atual = ((await CAIXA_EMPRESA.locator('.seletor-empresa-nome').textContent()) ?? '').trim();
+  if (atual === nomeEmpresa) return;
+  const botaoCaixa = MENU.locator('button.seletor-empresa-clicavel');
+  await botaoCaixa.click();
+  const modal = portal.getByRole('dialog', { name: 'Trocar empresa' });
+  await modal.waitFor();
+  await modal.getByLabel('Buscar empresa ou código').fill(nomeEmpresa);
+  await modal.getByRole('button', { name: new RegExp(nomeEmpresa) }).first().click();
+  await modal.waitFor({ state: 'detached' });
+  await portal.waitForFunction(
+    (esperado) => document.querySelector('.seletor-empresa-nome')?.textContent?.trim() === esperado,
+    nomeEmpresa,
+  );
+}
+
 async function abrirIntegracaoPlataforma() {
   await portal.goto(`${BASE}${PORTAL}/integracoes`, { waitUntil: 'networkidle' });
+  const u = new URL(portal.url());
+  exigir(u.pathname === '/empresa/integracao' && u.searchParams.get('aba') === 'api', `/plataforma/integracoes foi para ${u.pathname}${u.search}`);
   await portal.getByRole('heading', { level: 1, name: 'Integração' }).waitFor();
-  const atual = ((await CAIXA_EMPRESA.locator('.seletor-empresa-nome').textContent()) ?? '').trim();
-  if (atual !== dados.empresa.nome) {
-    const botaoCaixa = MENU.locator('button.seletor-empresa-clicavel');
-    await botaoCaixa.click();
-    const modal = portal.getByRole('dialog', { name: 'Trocar empresa' });
-    await modal.waitFor();
-    await modal.getByLabel('Buscar empresa ou código').fill(dados.empresa.nome);
-    await modal.getByRole('button', { name: new RegExp(dados.empresa.nome) }).first().click();
-    await modal.waitFor({ state: 'detached' });
-    await portal.waitForFunction(
-      (esperado) => document.querySelector('.seletor-empresa-nome')?.textContent?.trim() === esperado,
-      dados.empresa.nome,
-    );
-  }
+  await selecionarEmpresaLateral(dados.empresa.nome);
 }
 
 try {
-  await passo('(a) superadmin troca senha provisória e lista de Empresas vem sem coluna Macuxi FDV e com Ações ▾ (T-0170/T-0173)', async () => {
+  await passo('(a) superadmin troca senha provisória, entra na casca unificada e lista de Empresas vem sem coluna Macuxi FDV e com Ações ▾ (T-0170/T-0173)', async () => {
     await entrar(portal, BASE, dados.superadmin);
     await portal.getByRole('heading', { level: 1, name: 'Defina uma senha nova' }).waitFor();
     const definir = portal.getByRole('button', { name: 'Definir senha' });
@@ -72,6 +77,8 @@ try {
       await portal.waitForTimeout(500);
     }
     await definir.click();
+    await portal.locator('.casca-plataforma header.topo').waitFor();
+    await abrirItemDoMenu(portal, PORTAL);
     await portal.waitForURL((u) => new URL(u).pathname === PORTAL);
     const linhaEmpresa = portal.getByRole('row').filter({ hasText: dados.empresa.nome }).first();
     await linhaEmpresa.waitFor();
@@ -82,7 +89,7 @@ try {
     await print(portal, '01-empresas-sem-fdv.png');
   });
 
-  await passo('(b) Plataforma › Integração exibe exclusivamente API REST Padrão sem OpenAPI/Base REST no rodapé nem legado FDV (Simulação Enxuta v4)', async () => {
+  await passo('(b) Plataforma › Integração redireciona para /empresa/integracao?aba=api com API REST Padrão sem legado FDV (Simulação Enxuta v4)', async () => {
     await abrirIntegracaoPlataforma();
     await portal.getByRole('button', { name: '+ Nova integração', exact: true }).waitFor();
     const textoMain = await portal.locator('main').innerText();
@@ -154,6 +161,38 @@ try {
     await revDlg.getByRole('button', { name: 'Revogar', exact: true }).click();
     await revDlg.waitFor({ state: 'detached' });
     await portal.getByRole('status').filter({ hasText: 'Integração revogada.' }).waitFor();
+  });
+
+  await passo('(c2) trocar empresa no seletor lateral recarrega a tela BKO atual (/empresa/dados-cadastrais) com dados da nova empresa (novo token efêmero)', async () => {
+    await abrirItemDoMenu(portal, '/empresa/dados-cadastrais');
+    await portal.waitForURL((u) => new URL(u).pathname === '/empresa/dados-cadastrais');
+    await portal.getByRole('heading', { name: 'Identificação' }).waitFor();
+    const campoRazao = portal.locator('#ficha-razao_social');
+    await campoRazao.waitFor();
+    const razaoAntes = (await campoRazao.inputValue()).trim();
+    exigir(razaoAntes === dados.empresa.nome, `tela /empresa/dados-cadastrais trouxe "${razaoAntes}", esperado "${dados.empresa.nome}"`);
+
+    await selecionarEmpresaLateral(dados.outra.nome);
+    await portal.waitForFunction(
+      (esperado) => document.querySelector('#ficha-razao_social')?.value?.trim() === esperado,
+      dados.outra.nome,
+      { timeout: 30_000 },
+    );
+    exigir(new URL(portal.url()).pathname === '/empresa/dados-cadastrais', `troca de empresa saiu de /empresa/dados-cadastrais para ${new URL(portal.url()).pathname}`);
+    const razaoDepois = (await campoRazao.inputValue()).trim();
+    exigir(razaoDepois === dados.outra.nome, `ficha não recarregou para "${dados.outra.nome}" (ficou "${razaoDepois}")`);
+
+    await portal.goto(`${BASE}${PORTAL}/empresas/${dados.empresa.id}`, { waitUntil: 'networkidle' });
+    exigir(new URL(portal.url()).pathname === '/empresa/dados-cadastrais', `/plataforma/empresas/[id] foi para ${new URL(portal.url()).pathname}`);
+    await portal.waitForFunction(
+      (esperado) => document.querySelector('.seletor-empresa-nome')?.textContent?.trim() === esperado,
+      dados.empresa.nome,
+    );
+    await portal.waitForFunction(
+      (esperado) => document.querySelector('#ficha-razao_social')?.value?.trim() === esperado,
+      dados.empresa.nome,
+      { timeout: 30_000 },
+    );
   });
 
   await passo('(d) BKO: Empresa › Integração sem Macuxi FDV e Meu perfil com foto editável, e-mail no cabeçalho e tabela Filiais vinculadas (T-0170/T-0171)', async () => {

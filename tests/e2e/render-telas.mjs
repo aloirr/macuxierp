@@ -18,7 +18,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { abasDaEmpresa, abrirNavegador, argumento, carregadoSemData, ehNaoEncontrada, entrar, exigirQuandoLigada, novoContexto, urlsDasTelas, PORTAL } from './apoio-e2e.mjs';
+import { abasDaEmpresa, abrirNavegador, argumento, carregadoSemData, ehNaoEncontrada, entrar, exigirQuandoLigada, novoContexto, urlsDasTelas } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -215,14 +215,16 @@ try {
   const vBko = vigiar(bko);
   for (const item of URLS.filter((u) => u.contexto === 'bko')) await abrir(bko, vBko, item);
 
-  const portal = await sessao(dados.superadmin, 'superadmin', (p) =>
-    p.waitForURL((x) => new URL(x).pathname === PORTAL),
-  );
+  const portal = await sessao(dados.superadmin, 'superadmin', async (p) => {
+    await p.locator('.casca-plataforma header.topo').waitFor();
+    const atual = new URL(p.url()).pathname;
+    if (atual !== '/') throw new Error(`superadmin abriu ${atual} em vez da raiz "/"`);
+  });
   const vPortal = vigiar(portal);
   for (const item of URLS.filter((u) => u.contexto === 'portal')) {
     await abrir(portal, vPortal, item);
     if (!item.abas) continue;
-    // T-0175: a aba redundante Integrações foi removida de /plataforma/empresas/[id]; nenhuma aba deve aparecer.
+    // T-0175 / Fase ERP-1D: /plataforma/empresas/[id] redireciona para /empresa/dados-cadastrais sem abas redundantes.
     const caminhos = await abasDaEmpresa(portal, BASE, item.url);
     if (caminhos.length > 0)
       resultados.push({
@@ -231,6 +233,10 @@ try {
         ok: false,
         falhas: [`a tela da empresa listou abas redundantes: ${caminhos.join(', ')}`],
       });
+  }
+  // Fase ERP-1D: telas canônicas unificadas abrem limpas também com sessão de superadmin (token efêmero).
+  for (const url of ['/', '/empresa/dados-cadastrais', '/empresa/licencas', '/empresa/integracao', '/perfil']) {
+    await abrir(portal, vPortal, { url, contexto: 'portal', origem: 'unificação superadmin' });
   }
 } catch (e) {
   console.error(`[render] FALHA fora das telas: ${String(e?.message ?? e).split('\n')[0]}`);

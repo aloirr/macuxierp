@@ -168,11 +168,13 @@ describe.runIf(BASE !== '' && DADOS !== '')('T-0133: as telas do login sem empre
     await p.context().close();
   }, 180_000);
 
-  it(`o e-mail só de superadmin: só e-mail e senha, e a tela abre o ${PORTAL}`, async () => {
+  it('o e-mail só de superadmin: só e-mail e senha, e a tela abre a casca unificada na raiz "/" com grupo Plataforma', async () => {
     const p = await novaPagina();
     await entrar(p, BASE, dados.superadmin);
-    await p.waitForURL((u) => u.pathname.startsWith(PORTAL), { timeout: 60_000 });
-    expect(caminho(p).startsWith(PORTAL)).toBe(true);
+    await p.locator('.casca-plataforma header.topo').waitFor({ timeout: 60_000 });
+    await p.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 60_000 });
+    expect(caminho(p)).toBe('/');
+    expect(await p.locator(`nav#menu-principal a[href="${PORTAL}"]`).count()).toBeGreaterThan(0);
     await p.context().close();
   }, 180_000);
 

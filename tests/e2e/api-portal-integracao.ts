@@ -40,8 +40,12 @@ await subirApiE2e({
 });
 
 /** Outra empresa (licenciada no FDV) com chave fictícia, um lote concluído com erro e um erro por linha com código próprio. */
-async function outraEmpresaComLote(admin: Parameters<typeof criarTenant>[0]): Promise<{ id: string; lote: string; registro: string }> {
-  const id = await criarTenant(admin, 'e2e-ifdv-outra', ['core', 'integracao-fdv']);
+async function outraEmpresaComLote(admin: Parameters<typeof criarTenant>[0]): Promise<{ id: string; slug: string; nome: string; lote: string; registro: string }> {
+  const slug = 'e2e-ifdv-outra';
+  const nome = 'Distribuidora Secundária Fictícia Ltda';
+  const id = await criarTenant(admin, slug, ['core', 'integracao-fdv']);
+  await admin.query('UPDATE plataforma.tenant SET nome = $2 WHERE id = $1', [id, nome]);
+  await admin.query('INSERT INTO core.empresa (tenant_id, razao_social, cnpj) VALUES ($1, $2, $3)', [id, nome, '00000000000272']);
   const registro = 'OUTRA-REG-77';
   const cred = await admin.query<{ id: string }>(
     "INSERT INTO integracao_fdv.credencial (tenant_id, conector_id, ambiente, chave_cifrada, chave_prefixo) VALUES ($1, 'erp-e2e-outra', 'teste', $2, 'mxc_out') RETURNING id",
@@ -56,5 +60,5 @@ async function outraEmpresaComLote(admin: Parameters<typeof criarTenant>[0]): Pr
     "INSERT INTO integracao_fdv.lote_erro (tenant_id, lote_envio_id, indice, origem, entidade, registro_external_id, codigo, campo) VALUES ($1, $2, 0, 'hub', 'produto', $3, 'campo_invalido', 'nome')",
     [id, lote.rows[0]!.id, registro],
   );
-  return { id, lote: lote.rows[0]!.id, registro };
+  return { id, slug, nome, lote: lote.rows[0]!.id, registro };
 }
