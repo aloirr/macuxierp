@@ -1,16 +1,28 @@
 'use client';
 import { RegiaoErros } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition, type FormEvent } from 'react';
+import { useMemo, useState, useTransition, type FormEvent } from 'react';
 import {
   ativarTotpAcao,
   confirmarSegundoFatorAcao,
   iniciarCadastroTotpAcao,
 } from '@/lib/acoes-cliente';
+import { gerarMatrizQr, gerarPathQr } from './qr-svg';
+
+export interface CadastroTotpUi {
+  chave_base32: string;
+  otpauth_uri: string;
+}
 
 interface Props {
   modo: 'cadastrar' | 'verificar';
-  cadastroInicial?: { segredo_base32: string; otpauth_uri: string } | null;
+  cadastroInicial?: CadastroTotpUi | null;
+  /** Quando `true` (dentro do portal `/plataforma/autenticador`), adapta barra do rodapé (Voltar e destino do portal). */
+  emPortal?: boolean;
+  rotaRetorno?: string;
+  rotuloRetorno?: string;
+  /** Prop opcional para testes determinísticos SSR da etapa pós-ativação (10 códigos). */
+  codigosRecuperacaoInicial?: string[] | null;
 }
 
 /** Formata a chave Base32 em grupos de 4 caracteres para digitação manual no autenticador. */
@@ -19,20 +31,41 @@ export function formatarChaveBase32(segredo: string): string {
 }
 
 /**
- * Formulário de segundo fator do `/plataforma` (T-0090, ADR 0012 §7-A; Regras 11 e 12).
- * - Modo `cadastrar`: exibe a chave Base32 + link `otpauth://` (sem e-mail), ativa com 6 dígitos e mostra 10 códigos de recuperação uma única vez.
+ * Formulário de segundo fator do `/plataforma` (T-0090 / ERP-04, ADR 0012 §7-A; Regras 11 e 12).
+ * - Modo `cadastrar`: exibe QR Code SVG 100% local + chave Base32 formatada + link `otpauth://` (sem e-mail), ativa com 6 dígitos e mostra 10 códigos de recuperação uma única vez.
  * - Modo `verificar`: pede código de 6 dígitos do autenticador ou alterna para código de recuperação.
  * - Todos os botões ficam juntos na barra do rodapé do bloco.
  */
-export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) {
+export function FormularioSegundoFator({
+  modo,
+  cadastroInicial = null,
+  emPortal = false,
+  rotaRetorno = '/plataforma/banco-dados',
+  rotuloRetorno = 'Ir para Banco de Dados',
+  codigosRecuperacaoInicial = null,
+}: Props) {
   const router = useRouter();
-  const [cadastro, setCadastro] = useState(cadastroInicial);
-  const [codigosRecuperacao, setCodigosRecuperacao] = useState<string[] | null>(null);
+  const [cadastro, setCadastro] = useState<CadastroTotpUi | null>(cadastroInicial);
+  const [codigosRecuperacao, setCodigosRecuperacao] = useState<string[] | null>(codigosRecuperacaoInicial);
   const [usarRecuperacao, setUsarRecuperacao] = useState(false);
   const [valor, setValor] = useState('');
   const [erro, setErro] = useState('');
   const [avisoCopia, setAvisoCopia] = useState('');
   const [pendente, iniciar] = useTransition();
+
+  const qrDados = useMemo(() => {
+    if (!cadastro?.otpauth_uri) return null;
+    try {
+      const margem = 4;
+      const { tamanho, modulos } = gerarMatrizQr(cadastro.otpauth_uri);
+      return {
+        view: tamanho + margem * 2,
+        d: gerarPathQr(modulos, margem),
+      };
+    } catch {
+      return null;
+    }
+  }, [cadastro?.otpauth_uri]);
 
   const copiarTexto = async (texto: string, rotulo: string) => {
     try {
@@ -44,6 +77,10 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
   };
 
   if (codigosRecuperacao) {
+    const concluir = () => {
+      router.push(emPortal ? rotaRetorno : '/');
+      if (emPortal) router.refresh();
+    };
     return (
       <div className="formulario">
         <p className="faixa-aviso" role="status">
@@ -62,12 +99,8 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
           </p>
         )}
         <div className="barra-acoes barra-bloco">
-          <button
-            type="button"
-            className="mx-botao"
-            onClick={() => router.push('/')}
-          >
-            Já guardei, entrar
+          <button type="button" className="mx-botao" onClick={concluir}>
+            {emPortal ? rotuloRetorno : 'Já guardei, entrar'}
           </button>
           <button
             type="button"
@@ -112,24 +145,42 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
       <form method="post" onSubmit={ativar} className="formulario" noValidate>
         <RegiaoErros temErro={erro !== ''} />
         <p className="apoio">
-          Adicione a conta no seu aplicativo autenticador (Google Authenticator, Authy, 1Password) usando a chave abaixo e digite o código de 6 dígitos para concluir.
+          Escaneie o QR Code no seu aplicativo autenticador (Google Authenticator, Authy, 1Password) ou digite a chave manual abaixo e confirme com o código de 6 dígitos.
         </p>
         {erro && <p className="erro" role="alert">{erro}</p>}
         {cadastro ? (
-          <div className="bloco-chave-totp">
-            <span className="rotulo-campo">Chave manual</span>
-            <p className="chave-totp-valor">
-              <code>{formatarChaveBase32(cadastro.segredo_base32)}</code>
-            </p>
-            <p className="apoio">
-              Emissor: <strong>Macuxi ERP</strong> · Código de 6 dígitos a cada 30 s ·{' '}
-              <a href={cadastro.otpauth_uri}>Abrir no autenticador</a>
-            </p>
-            {avisoCopia && (
-              <p className="apoio" role="status">
-                {avisoCopia}
-              </p>
+          <div className="bloco-chave-totp totp-cadastro-grade">
+            {qrDados && (
+              <div className="totp-qr-caixa">
+                <svg
+                  className="totp-qr-svg"
+                  role="img"
+                  aria-label="QR Code do autenticador Macuxi ERP"
+                  viewBox={`0 0 ${qrDados.view} ${qrDados.view}`}
+                  width={168}
+                  height={168}
+                  shapeRendering="crispEdges"
+                >
+                  <rect width={qrDados.view} height={qrDados.view} fill="var(--mx-cor-branco, #FFFFFF)" />
+                  <path d={qrDados.d} fill="var(--mx-cor-azul-noite, #1E3350)" />
+                </svg>
+              </div>
             )}
+            <div className="totp-detalhes">
+              <span className="rotulo-campo">Chave manual</span>
+              <p className="chave-totp-valor">
+                <code>{formatarChaveBase32(cadastro.chave_base32)}</code>
+              </p>
+              <p className="apoio">
+                Emissor: <strong>Macuxi ERP</strong> · Código de 6 dígitos a cada 30 s ·{' '}
+                <a href={cadastro.otpauth_uri}>Abrir no autenticador</a>
+              </p>
+              {avisoCopia && (
+                <p className="apoio" role="status">
+                  {avisoCopia}
+                </p>
+              )}
+            </div>
           </div>
         ) : (
           <p className="erro" role="alert">Não foi possível gerar a chave do autenticador agora.</p>
@@ -141,6 +192,7 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
+            placeholder="000000"
             value={valor}
             onChange={(e) => setValor(e.target.value.replace(/\D/g, '').slice(0, 6))}
             disabled={pendente || !cadastro}
@@ -156,7 +208,7 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
               type="button"
               className="mx-botao-secundario"
               disabled={pendente}
-              onClick={() => void copiarTexto(cadastro.segredo_base32, 'Chave')}
+              onClick={() => void copiarTexto(cadastro.chave_base32, 'Chave')}
             >
               Copiar chave
             </button>
@@ -165,8 +217,8 @@ export function FormularioSegundoFator({ modo, cadastroInicial = null }: Props) 
               Tentar gerar novamente
             </button>
           )}
-          <a className="mx-botao-secundario" href="/plataforma/sessao/encerrar">
-            Sair
+          <a className="mx-botao-secundario" href={emPortal ? rotaRetorno : '/plataforma/sessao/encerrar'}>
+            {emPortal ? 'Voltar' : 'Sair'}
           </a>
         </div>
       </form>

@@ -506,12 +506,29 @@ export async function lerErrosLoteFdv(token: string, id: string, lote: string): 
   return validado(await chamar('GET', rotaFdv(CAMINHOS_INTEGRACAO_FDV_PLATAFORMA.loteErros, id).replace(':lote', lote), { token }), ErrosLoteFdvPlataforma);
 }
 
-/** T-0090 (ADR 0012 §7-A): segundo fator (TOTP + códigos de recuperação). Nunca logar segredo, URI ou códigos. */
-const CadastroTotpResposta = z.object({ segredo_base32: z.string().min(16), otpauth_uri: z.string().startsWith('otpauth://totp/') });
+/** T-0090 / ERP-04 (ADR 0012 §7-A): segundo fator (TOTP + códigos de recuperação). Nunca logar segredo, URI ou códigos. */
+export interface CadastroTotpNormalizado {
+  chave_base32: string;
+  otpauth_uri: string;
+}
+
+const CadastroTotpResposta = z
+  .object({
+    chave_base32: z.string().min(16).optional(),
+    segredo_base32: z.string().min(16).optional(),
+    otpauth_uri: z.string().startsWith('otpauth://totp/'),
+  })
+  .refine((d) => Boolean(d.chave_base32 ?? d.segredo_base32), {
+    message: 'Chave Base32 ausente na resposta do autenticador.',
+  })
+  .transform((d): CadastroTotpNormalizado => ({
+    chave_base32: (d.chave_base32 ?? d.segredo_base32)!,
+    otpauth_uri: d.otpauth_uri,
+  }));
 const AtivarTotpResposta = z.object({ codigos_recuperacao: z.array(z.string().min(8)).min(1) });
 const OkResposta = z.object({ ok: z.boolean() });
 
-export async function iniciarCadastroTotp(token: string): Promise<z.infer<typeof CadastroTotpResposta>> {
+export async function iniciarCadastroTotp(token: string): Promise<CadastroTotpNormalizado> {
   return validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.cadastrar, { token }), CadastroTotpResposta);
 }
 
@@ -520,7 +537,8 @@ export async function ativarTotp(token: string, codigo: string): Promise<z.infer
 }
 
 export async function confirmarSegundoFator(token: string, corpo: { codigo?: string; recuperacao?: string }): Promise<void> {
-  await validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.segundoFator, { token, corpo }), OkResposta);
+  const codigo = (corpo.codigo ?? corpo.recuperacao ?? '').trim();
+  await validado(await chamar('POST', CAMINHOS_TOTP_PLATAFORMA.segundoFator, { token, corpo: { codigo } }), OkResposta);
 }
 
 /** T-0054 (ADR 0022): catálogo de planos, assinatura da empresa e isenção de licença. Com bandeira desligada respondem 404. */

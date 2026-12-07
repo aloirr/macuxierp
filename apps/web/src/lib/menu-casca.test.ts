@@ -43,6 +43,7 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Banco de Dados',
       'E-mail',
       'Empresas',
+      'Meu autenticador (2FA)',
       'Notificações',
       'Perfis',
       'Repositórios de programas',

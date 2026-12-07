@@ -206,3 +206,35 @@ describe('Plataforma › Banco de Dados: timeouts explícitos e sanitização de
     expect(chamadas[0]?.init.headers.cookie).toBe('macuxierp_config=tok');
   });
 });
+
+describe('ERP-04: contrato TOTP em api.ts (chave_base32 da API e confirmação de segundo fator)', () => {
+  it('iniciarCadastroTotp lê chave_base32 do contrato real da API e aceita segredo_base32 como fallback normalizado', async () => {
+    const { iniciarCadastroTotp } = await import('./api');
+    const uri = 'otpauth://totp/Macuxi%20ERP?secret=JBSWY3DPEHPK3PXP&issuer=Macuxi%20ERP';
+
+    resposta = () => json({ chave_base32: 'JBSWY3DPEHPK3PXP', otpauth_uri: uri });
+    await expect(iniciarCadastroTotp('tok')).resolves.toEqual({
+      chave_base32: 'JBSWY3DPEHPK3PXP',
+      otpauth_uri: uri,
+    });
+    expect(chamadas[0]?.url).toMatch(/\/v1\/plataforma\/auth\/totp\/cadastro$/);
+
+    resposta = () => json({ segredo_base32: 'NB2HI4DTHIXS633U', otpauth_uri: uri });
+    await expect(iniciarCadastroTotp('tok')).resolves.toEqual({
+      chave_base32: 'NB2HI4DTHIXS633U',
+      otpauth_uri: uri,
+    });
+
+    resposta = () => json({ otpauth_uri: uri });
+    await expect(iniciarCadastroTotp('tok')).rejects.toBeInstanceOf(ConfigIndisponivel);
+  });
+
+  it('confirmarSegundoFator sempre envia { codigo } compatível com SegundoFatorEntrada.strict()', async () => {
+    const { confirmarSegundoFator } = await import('./api');
+    resposta = () => json({ ok: true });
+    await confirmarSegundoFator('tok', { codigo: '123456' });
+    await confirmarSegundoFator('tok', { recuperacao: 'ABCD1234EFGH5678IJ' });
+    expect(JSON.parse(String(chamadas[0]?.init.body))).toEqual({ codigo: '123456' });
+    expect(JSON.parse(String(chamadas[1]?.init.body))).toEqual({ codigo: 'ABCD1234EFGH5678IJ' });
+  });
+});

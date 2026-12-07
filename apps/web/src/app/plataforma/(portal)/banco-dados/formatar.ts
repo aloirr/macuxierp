@@ -87,6 +87,45 @@ export function rotuloPrivilegioPapel(papel: string): string {
   }
 }
 
+/**
+ * Extrai a versão numérica limpa do PostgreSQL, removendo sufixos de pacote de sistema operacional.
+ * Ex.: `"16.14 (Ubuntu 16.14-1.pgdg22.04+1)"` → `"16.14"`; `"PostgreSQL 16.4 (Debian ...)"` → `"16.4"`.
+ */
+export function versaoPgCurta(versao: string | null | undefined): string {
+  const limpo = (versao ?? '').trim().replace(/^PostgreSQL\s+/i, '');
+  const m = limpo.match(/^(\d+(?:\.\d+)*)/);
+  return m ? m[1]! : limpo || '—';
+}
+
+/** Remove o sufixo `.sql` do identificador da última migração para exibição limpa no cartão KPI. */
+export function formatarMigracaoCurta(migracao: string | null | undefined): string {
+  const limpo = (migracao ?? '').trim();
+  if (!limpo) return '—';
+  return limpo.replace(/\.sql$/i, '');
+}
+
+/** Lê `admin_usuario` opcional do servidor atual de forma segura, com fallback honesto. */
+export function resolverAdminUsuarioAtual(
+  servidor: { admin_usuario?: string | null } | null | undefined,
+): string {
+  const u = servidor?.admin_usuario?.trim();
+  return u || 'Configurado na VM';
+}
+
+/** Rótulo somente leitura do certificado CA / TLS do servidor atual no Bloco 1 do popup. */
+export function rotuloCertificadoAtual(servidor: { tls_ativo: boolean; tls_modo: string }): string {
+  if (!servidor.tls_ativo) return 'Sem TLS';
+  return servidor.tls_modo === 'verify-full'
+    ? 'Certificado CA configurado (verify-full)'
+    : 'TLS ativo (padrão do servidor)';
+}
+
+export type ModoCopiaServidor = 'completo' | 'limpo';
+
+export function rotuloBotaoCopia(modo: ModoCopiaServidor): string {
+  return modo === 'limpo' ? 'Criar banco limpo' : 'Copiar banco';
+}
+
 export interface FormularioDestinoBanco {
   host: string;
   porta: string;
