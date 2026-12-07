@@ -15,7 +15,7 @@
  * - Auditoria local append-only `/var/log/macuxi-erp-dbctl/auditoria.jsonl` sem senhas nem connection strings.
  */
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, createHmac, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   chmodSync,
@@ -28,7 +28,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
@@ -55,6 +55,62 @@ const TIMEOUT_SAUDE_MS = 30_000;
 const VERBOS_PERMITIDOS = new Set(['status', 'testar', 'inspecionar', 'preparar', 'copiar', 'operacao', 'ativar', 'reverter']);
 
 /**
+ * Tabelas obrigatórias reais dos 7 schemas de domínio do Macuxi ERP (`db/migrations/`).
+ * Usadas na conferência exata pós-cópia (BD-01) e na classificação estrutural da inspeção (BD-05).
+ */
+export const TABELAS_OBRIGATORIAS_CONFERENCIA = Object.freeze([
+  'plataforma.tenant',
+  'plataforma.usuario',
+  'plataforma.superadmin',
+  'core.empresa',
+  'cadastros.filial',
+  'cadastros.produto',
+  'cadastros.cliente',
+  'pedido.pedido',
+  'pedido.pedido_item',
+  'faturamento.nota',
+  'faturamento.titulo',
+  'fiscal.regra_tributaria',
+  'integracao_fdv.credencial',
+]);
+
+/**
+ * Tabelas multi-tenant críticas reconciliadas por `tenant_id` (BD-01) e por checksum determinístico (BD-05).
+ * Nota: o schema real do Macuxi ERP armazena usuários em `plataforma.usuario` (`0002_plataforma.sql`).
+ */
+export const TABELAS_MULTITENANT_CRITICAS = Object.freeze([
+  'plataforma.usuario',
+  'core.empresa',
+  'cadastros.produto',
+  'cadastros.cliente',
+  'pedido.pedido',
+]);
+
+/** Tabelas verificadas no checksum determinístico (inclui `plataforma.tenant` + multi-tenant críticas). */
+export const TABELAS_CHECKSUM_CRITICAS = Object.freeze([
+  'plataforma.tenant',
+  ...TABELAS_MULTITENANT_CRITICAS,
+]);
+
+/** Os 4 papéis obrigatórios verificados com autenticação real pós-restore (BD-02). */
+export const PAPEIS_OBRIGATORIOS_BANCO = Object.freeze([
+  { papel: 'macuxierp_app', envVar: 'MACUXIERP_SENHA_APP' },
+  { papel: 'macuxierp_worker', envVar: 'MACUXIERP_SENHA_WORKER' },
+  { papel: 'macuxierp_leitura', envVar: 'MACUXIERP_SENHA_LEITURA' },
+  { papel: 'macuxierp_config', envVar: 'MACUXIERP_SENHA_CONFIG' },
+]);
+
+/** Gera verificador SCRAM-SHA-256 (PostgreSQL 16) sem expor a senha em texto puro no SQL. */
+export function gerarVerificadorScramSha256(senha) {
+  const iteracoes = 4096;
+  const sal = randomBytes(16);
+  const salgada = pbkdf2Sync(String(senha), sal, iteracoes, 32, 'sha256');
+  const guardada = createHash('sha256').update(createHmac('sha256', salgada).update('Client Key').digest()).digest();
+  const servidor = createHmac('sha256', salgada).update('Server Key').digest();
+  return `SCRAM-SHA-256$${iteracoes}:${sal.toString('base64')}$${guardada.toString('base64')}:${servidor.toString('base64')}`;
+}
+
+/**
  * Filtra a saída de `pg_restore --list` removendo objetos privilegiados de DBaaS que exigem SUPERUSER/owner:
  * `EXTENSION`, `EVENT TRIGGER`, `COMMENT - EXTENSION` e `SCHEMA - public`.
  * Função pura: preserva comentários `;`, demais schemas (ex.: `plataforma`, `public_extra`), tabelas, triggers e dados.
@@ -66,6 +122,24 @@ export function filtrarTocRestore(tocTexto) {
   const filtradas = linhas.filter((linha) => !reRemover.test(linha));
   const texto = filtradas.join('\n');
   return texto.length > 0 && !texto.endsWith('\n') ? `${texto}\n` : texto;
+}
+
+/**
+ * Resolve o arquivo SQL oficial idempotente de reaplicação de GRANTs pós-restore (BD-02, #1608).
+ * Nunca silencia ausência: lança `ROTINA_GRANTS_AUSENTE` se não encontrar o arquivo oficial.
+ */
+export function resolverSqlGrantsPosRestore(pastaScripts, caminhoExplicito) {
+  const candidatos = [
+    caminhoExplicito,
+    pastaScripts ? join(pastaScripts, 'reaplicar-grants-pos-restore.sql') : null,
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../../db/sql/reaplicar-grants-pos-restore.sql'),
+  ].filter((c) => typeof c === 'string' && c.trim() !== '');
+  for (const c of candidatos) {
+    if (existsSync(c)) return c;
+  }
+  const e = new Error('Rotina SQL oficial de GRANTs pós-restore (reaplicar-grants-pos-restore.sql) não encontrada.');
+  e.codigo = 'ROTINA_GRANTS_AUSENTE';
+  throw e;
 }
 
 function lerValorEnv(caminhoArquivo, nome) {
@@ -289,6 +363,9 @@ export function criarOperacoesReaisHost({
   pastaScripts,
   arquivoTrava,
   pastaTmpBase,
+  caminhoSqlGrants,
+  tentativasConfirmacaoWorker = 10,
+  intervaloConfirmacaoWorkerMs = 500,
   executarComando = execFileAsync,
   conferirRota = conferirRotaHost,
 }) {
@@ -314,35 +391,82 @@ export function criarOperacoesReaisHost({
     }
   }
 
-  async function executarPsqlDestino(destino, sql, { database = 'postgres', timeout = 15_000, propagarErroBruto = false } = {}) {
+  function lerCredenciaisPapeisObrigatorios() {
+    const caminhoGerados = join(pastaApp, 'gerados.env');
+    const faltantes = [];
+    const lista = [];
+    for (const { papel, envVar } of PAPEIS_OBRIGATORIOS_BANCO) {
+      const senha = lerValorEnv(caminhoGerados, envVar);
+      if (!senha) {
+        faltantes.push(envVar);
+      } else {
+        lista.push({ papel, envVar, senha });
+      }
+    }
+    if (faltantes.length > 0) {
+      const e = new Error(
+        `Credenciais obrigatórias dos papéis da aplicação ausentes em gerados.env: ${faltantes.join(', ')}.`,
+      );
+      e.codigo = 'CREDENCIAIS_PAPEIS_AUSENTES';
+      throw e;
+    }
+    const senhaMail = lerValorEnv(caminhoGerados, 'MACUXIERP_SENHA_MAIL');
+    const opcionais = senhaMail ? [{ papel: 'macuxierp_mail', envVar: 'MACUXIERP_SENHA_MAIL', senha: senhaMail }] : [];
+    const mapa = new Map([...lista, ...opcionais].map((c) => [c.papel, c.senha]));
+    const segredos = [...lista, ...opcionais].map((c) => c.senha);
+    return { obrigatorios: lista, todos: [...lista, ...opcionais], mapa, segredos };
+  }
+
+  async function executarPsqlDestino(
+    destino,
+    sql,
+    {
+      database = 'postgres',
+      timeout = 15_000,
+      propagarErroBruto = false,
+      usuario = destino.admin_usuario,
+      senha = destino.admin_senha,
+      arquivoSql = null,
+      singleTransaction = false,
+      segredosExtras = [],
+    } = {},
+  ) {
     mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
     const tmpDir = mkdtempSync(join(pastaTmpBase, 'psql-'));
     chmodSync(tmpDir, 0o700);
+    const listaSegredos = [destino.admin_senha, senha, ...segredosExtras].filter(
+      (s) => typeof s === 'string' && s.length > 0,
+    );
     try {
       const env = {
         ...process.env,
         PGHOST: destino.host,
         PGPORT: String(destino.porta),
-        PGUSER: destino.admin_usuario,
-        PGPASSWORD: destino.admin_senha,
+        PGUSER: usuario,
+        PGPASSWORD: senha,
         PGDATABASE: database,
         PGSSLMODE: destino.ca_pem ? 'verify-full' : 'require',
         PGCONNECT_TIMEOUT: '10',
+        PGTZ: 'UTC',
+        PGCLIENTENCODING: 'UTF8',
       };
       if (destino.ca_pem) {
         const caPath = join(tmpDir, 'ca.pem');
         gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
         env.PGSSLROOTCERT = caPath;
       }
-      const { stdout } = await executarComando(
-        'psql',
-        ['-X', '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|', '-c', sql],
-        { env, timeout, maxBuffer: 4 * 1024 * 1024 },
-      );
+      const args = ['-X', '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|'];
+      if (singleTransaction) args.push('--single-transaction');
+      if (arquivoSql) {
+        args.push('-f', arquivoSql);
+      } else {
+        args.push('-c', sql);
+      }
+      const { stdout } = await executarComando('psql', args, { env, timeout, maxBuffer: 8 * 1024 * 1024 });
       return stdout.trim();
     } catch (err) {
       if (propagarErroBruto) throw err;
-      throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
+      throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: listaSegredos });
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -352,9 +476,9 @@ export function criarOperacoesReaisHost({
    * Executa consulta administrativa em banco de manutenção com fallback automático:
    * `-d postgres` → `-d <destino.banco>` → `-d template1` quando `database "..." does not exist`.
    */
-  async function executarPsqlManutencao(destino, sql, { timeout = 15_000 } = {}) {
+  async function executarPsqlManutencao(destino, sql, { timeout = 15_000, evitarBancoDestino = false } = {}) {
     const candidatos = ['postgres'];
-    if (destino.banco && !candidatos.includes(destino.banco)) candidatos.push(destino.banco);
+    if (!evitarBancoDestino && destino.banco && !candidatos.includes(destino.banco)) candidatos.push(destino.banco);
     if (!candidatos.includes('template1')) candidatos.push('template1');
 
     let ultimoErro;
@@ -373,6 +497,254 @@ export function criarOperacoesReaisHost({
       }
     }
     throw criarErroPg(ultimoErro, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
+  }
+
+  /** Executa a rotina SQL idempotente oficial de reaplicação de GRANTs pós-restore (BD-02, #1608). */
+  async function reaplicarGrantsOficial(destino, database = destino.banco) {
+    const arquivoGrants = resolverSqlGrantsPosRestore(pastaScripts, caminhoSqlGrants);
+    await executarPsqlDestino(destino, null, {
+      database,
+      arquivoSql: arquivoGrants,
+      singleTransaction: true,
+      timeout: 60_000,
+    });
+  }
+
+  /** Aplica senhas SCRAM-SHA-256 nos 4 papéis obrigatórios (e macuxierp_mail se configurado), sem senha em texto puro no SQL. */
+  async function aplicarSenhasPapeisDestino(destino, credenciais, database = destino.banco) {
+    const comandos = credenciais.todos.map(
+      ({ papel, senha }) => `ALTER ROLE ${papel} LOGIN PASSWORD '${gerarVerificadorScramSha256(senha)}';`,
+    );
+    await executarPsqlDestino(destino, comandos.join('\n'), {
+      database,
+      timeout: 30_000,
+      segredosExtras: credenciais.segredos,
+    });
+  }
+
+  /**
+   * Executa verificação REAL autenticada com os 4 papéis obrigatórios (`macuxierp_app`, `macuxierp_worker`,
+   * `macuxierp_leitura`, `macuxierp_config`), checa `pg_roles` / `pg_auth_members` e testa isolamento RLS
+   * real como `macuxierp_app` (0 linhas sem `app.tenant_id` e isolamento entre até 2 empresas).
+   */
+  async function verificarPapeisERlsAutenticado(
+    destino,
+    credenciais,
+    { validarIsolamentoRls = true, database = destino.banco } = {},
+  ) {
+    const falhasPapeis = [];
+    let papeisAutenticados = 0;
+
+    // 1. Confere atributos de segurança dos 4 papéis e ausência de membresia cruzada indevida no catálogo
+    try {
+      const catRoles = await executarPsqlDestino(
+        destino,
+        `SELECT r.rolname, r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole
+           FROM pg_roles r
+          WHERE r.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
+          ORDER BY r.rolname`,
+        { database, timeout: 15_000, segredosExtras: credenciais.segredos },
+      );
+      const encontrados = new Map();
+      for (const linha of catRoles.split(/\r?\n/).filter(Boolean)) {
+        const [nome, login, superu, bypass, cdb, crole] = linha.split('|');
+        encontrados.set(nome, { login, superu, bypass, cdb, crole });
+      }
+      for (const { papel } of PAPEIS_OBRIGATORIOS_BANCO) {
+        const info = encontrados.get(papel);
+        if (!info) {
+          falhasPapeis.push(`${papel} inexistente`);
+        } else if (info.login !== 't' || info.superu !== 'f' || info.bypass !== 'f' || info.cdb !== 'f' || info.crole !== 'f') {
+          falhasPapeis.push(`${papel} atributos fora do padrão`);
+        }
+      }
+      const membrosIndevidos = await executarPsqlDestino(
+        destino,
+        `WITH RECURSIVE cadeia(membro, papel, herda) AS (
+           SELECT m.member, m.roleid, m.inherit_option FROM pg_auth_members m
+           UNION
+           SELECT c.membro, m.roleid, (c.herda AND m.inherit_option)
+             FROM cadeia c JOIN pg_auth_members m ON m.member = c.papel
+         )
+         SELECT a.rolname || '->' || b.rolname
+           FROM cadeia c
+           JOIN pg_roles a ON a.oid = c.membro
+           JOIN pg_roles b ON b.oid = c.papel
+          WHERE a.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
+            AND b.rolname IN ('macuxierp_app', 'macuxierp_worker', 'macuxierp_leitura', 'macuxierp_config')
+            AND NOT (a.rolname = 'macuxierp_app' AND b.rolname = 'macuxierp_config' AND c.herda = false)
+          ORDER BY 1`,
+        { database, timeout: 15_000, segredosExtras: credenciais.segredos },
+      );
+      if (membrosIndevidos) {
+        falhasPapeis.push(`membresia cruzada (${membrosIndevidos.replace(/\r?\n/g, ', ')})`);
+      }
+    } catch (err) {
+      falhasPapeis.push(`catálogo de papéis (${err instanceof Error ? err.message : 'erro'})`);
+    }
+
+    // 2. Autenticação REAL com cada um dos 4 papéis e conferência dos privilégios mínimos
+    const sondasPapeis = [
+      {
+        papel: 'macuxierp_app',
+        sql: `SELECT current_user,
+                     has_schema_privilege(current_user, 'cadastros', 'USAGE'),
+                     has_table_privilege(current_user, 'cadastros.produto', 'SELECT')`,
+        esperado: 'macuxierp_app|t|t',
+      },
+      {
+        papel: 'macuxierp_worker',
+        sql: `SELECT current_user,
+                     has_schema_privilege(current_user, 'plataforma', 'USAGE'),
+                     has_table_privilege(current_user, 'plataforma.trabalho', 'SELECT')`,
+        esperado: 'macuxierp_worker|t|t',
+      },
+      {
+        papel: 'macuxierp_leitura',
+        sql: `SELECT current_user,
+                     has_schema_privilege(current_user, 'cadastros', 'USAGE'),
+                     has_table_privilege(current_user, 'cadastros.produto', 'SELECT'),
+                     NOT has_table_privilege(current_user, 'cadastros.produto', 'INSERT')`,
+        esperado: 'macuxierp_leitura|t|t|t',
+      },
+      {
+        papel: 'macuxierp_config',
+        sql: `SELECT current_user,
+                     has_schema_privilege(current_user, 'plataforma', 'USAGE'),
+                     has_function_privilege(current_user, 'plataforma.superadmin_para_login(text)', 'EXECUTE')`,
+        esperado: 'macuxierp_config|t|t',
+      },
+    ];
+
+    for (const sonda of sondasPapeis) {
+      const senhaPapel = credenciais.mapa.get(sonda.papel);
+      try {
+        const res = await executarPsqlDestino(destino, sonda.sql, {
+          database,
+          usuario: sonda.papel,
+          senha: senhaPapel,
+          timeout: 15_000,
+          segredosExtras: credenciais.segredos,
+        });
+        if (res === sonda.esperado) {
+          papeisAutenticados += 1;
+        } else {
+          falhasPapeis.push(`${sonda.papel} privilégios divergentes (${res || 'vazio'})`);
+        }
+      } catch (err) {
+        const msg = sanitizarSemSegredos(err instanceof Error ? err.message : 'falha de autenticação', [
+          destino.admin_senha,
+          ...credenciais.segredos,
+        ]);
+        falhasPapeis.push(`${sonda.papel}: ${msg}`);
+      }
+    }
+
+    const papeisOk = falhasPapeis.length === 0 && papeisAutenticados === PAPEIS_OBRIGATORIOS_BANCO.length;
+
+    // 3. Verificação REAL de isolamento RLS autenticado como macuxierp_app
+    let rlsOk = true;
+    let detalheRls = 'não solicitado';
+    if (validarIsolamentoRls) {
+      const falhasRls = [];
+      const senhaApp = credenciais.mapa.get('macuxierp_app');
+      try {
+        // 3a. Sem app.tenant_id: DEVE retornar 0 linhas em todas as tabelas multi-tenant críticas
+        const semTenant = await executarPsqlDestino(
+          destino,
+          `SELECT (SELECT count(*)::bigint FROM cadastros.produto),
+                  (SELECT count(*)::bigint FROM cadastros.cliente),
+                  (SELECT count(*)::bigint FROM pedido.pedido),
+                  (SELECT count(*)::bigint FROM core.empresa)`,
+          {
+            database,
+            usuario: 'macuxierp_app',
+            senha: senhaApp,
+            timeout: 15_000,
+            segredosExtras: credenciais.segredos,
+          },
+        );
+        if (semTenant !== '0|0|0|0') {
+          falhasRls.push(`sem app.tenant_id retornou linhas (${semTenant})`);
+        }
+
+        // 3b. Isolamento entre 2 empresas reais (exclui tenant de sistema 'referencia' de 0002_plataforma.sql)
+        const tenantsBruto = await executarPsqlDestino(
+          destino,
+          "SELECT id::text FROM plataforma.tenant WHERE situacao <> 'referencia' ORDER BY id LIMIT 2",
+          { database, timeout: 15_000, segredosExtras: credenciais.segredos },
+        );
+        const tenants = tenantsBruto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const uuidControle = '00000000-0000-0000-0000-000000000000';
+        const alvosRls = tenants.length >= 2 ? tenants.slice(0, 2) : tenants.length === 1 ? [tenants[0], uuidControle] : [];
+
+        for (const tid of alvosRls) {
+          if (!/^[0-9a-f-]{36}$/i.test(tid)) continue;
+          const esperadoAdmin = await executarPsqlDestino(
+            destino,
+            `SELECT (SELECT count(*)::bigint FROM cadastros.produto WHERE tenant_id = '${tid}'::uuid),
+                    (SELECT count(*)::bigint FROM cadastros.cliente WHERE tenant_id = '${tid}'::uuid),
+                    (SELECT count(*)::bigint FROM pedido.pedido WHERE tenant_id = '${tid}'::uuid),
+                    (SELECT count(*)::bigint FROM core.empresa WHERE tenant_id = '${tid}'::uuid)`,
+            { database, timeout: 15_000, segredosExtras: credenciais.segredos },
+          );
+          const visivelApp = await executarPsqlDestino(
+            destino,
+            `WITH cfg AS MATERIALIZED (SELECT set_config('app.tenant_id', '${tid}', true)::uuid AS tid)
+             SELECT (SELECT count(*)::bigint FROM cadastros.produto WHERE tenant_id = cfg.tid),
+                    (SELECT count(*)::bigint FROM cadastros.produto WHERE tenant_id <> cfg.tid),
+                    (SELECT count(*)::bigint FROM cadastros.cliente WHERE tenant_id = cfg.tid),
+                    (SELECT count(*)::bigint FROM cadastros.cliente WHERE tenant_id <> cfg.tid),
+                    (SELECT count(*)::bigint FROM pedido.pedido WHERE tenant_id = cfg.tid),
+                    (SELECT count(*)::bigint FROM pedido.pedido WHERE tenant_id <> cfg.tid),
+                    (SELECT count(*)::bigint FROM core.empresa WHERE tenant_id = cfg.tid),
+                    (SELECT count(*)::bigint FROM core.empresa WHERE tenant_id <> cfg.tid)
+               FROM cfg`,
+            {
+              database,
+              usuario: 'macuxierp_app',
+              senha: senhaApp,
+              timeout: 15_000,
+              segredosExtras: credenciais.segredos,
+            },
+          );
+          const [pOk, pVaz, cOk, cVaz, pedOk, pedVaz, empOk, empVaz] = visivelApp.split('|');
+          const [pExp, cExp, pedExp, empExp] = esperadoAdmin.split('|');
+          if (pVaz !== '0' || cVaz !== '0' || pedVaz !== '0' || empVaz !== '0') {
+            falhasRls.push(`vazamento entre tenants para ${tid.slice(0, 8)} (${visivelApp})`);
+          } else if (`${pOk}|${cOk}|${pedOk}|${empOk}` !== `${pExp}|${cExp}|${pedExp}|${empExp}`) {
+            falhasRls.push(`contagem RLS divergente para ${tid.slice(0, 8)} (app=${pOk}|${cOk}|${pedOk}|${empOk}, admin=${esperadoAdmin})`);
+          }
+        }
+
+        if (falhasRls.length > 0) {
+          rlsOk = false;
+          detalheRls = falhasRls.join('; ');
+        } else {
+          rlsOk = true;
+          detalheRls =
+            tenants.length >= 2
+              ? `0 linhas sem tenant · isolamento validado entre ${tenants.length} empresas`
+              : tenants.length === 1
+                ? '0 linhas sem tenant · isolamento validado (1 empresa + controle)'
+                : '0 linhas sem tenant · sem empresas cadastradas';
+        }
+      } catch (err) {
+        rlsOk = false;
+        detalheRls = sanitizarSemSegredos(err instanceof Error ? err.message : 'erro ao validar RLS', [
+          destino.admin_senha,
+          ...credenciais.segredos,
+        ]);
+      }
+    }
+
+    return {
+      papeisOk,
+      papeisAutenticados,
+      detalhePapeis: papeisOk ? `${papeisAutenticados}/4 autenticados e íntegros` : falhasPapeis.join('; '),
+      rlsOk,
+      detalheRls,
+    };
   }
 
   function resolverOrigemAtual(bancoOrigemOpcional) {
@@ -426,6 +798,27 @@ export function criarOperacoesReaisHost({
       return lista.includes(origem.banco) ? [origem.banco, ...lista.filter((n) => n !== origem.banco)] : lista;
     } catch {
       return [origem.banco];
+    }
+  }
+
+  async function descartarBancoTemporario(destino, nomeBancoTmp, bancoManutencao) {
+    if (!nomeBancoTmp || !PADRAO_IDENTIFICADOR_PG.test(nomeBancoTmp)) return;
+    try {
+      await executarPsqlDestino(
+        destino,
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${nomeBancoTmp}' AND pid <> pg_backend_pid();`,
+        { database: bancoManutencao, timeout: 15_000 },
+      );
+    } catch {
+      // ignora erro de terminação de sessões no descarte de staging
+    }
+    try {
+      await executarPsqlDestino(destino, `DROP DATABASE IF EXISTS ${nomeBancoTmp};`, {
+        database: bancoManutencao,
+        timeout: 30_000,
+      });
+    } catch {
+      // limpeza de staging é best-effort no bloco finally
     }
   }
 
@@ -542,12 +935,16 @@ export function criarOperacoesReaisHost({
         { database: bancoManutencao },
       );
 
+      const listaObrigatoriasSql = TABELAS_OBRIGATORIAS_CONFERENCIA.map((t) => `'${t}'`).join(', ');
+      const totalObrigatorias = TABELAS_OBRIGATORIAS_CONFERENCIA.length;
+
       const bancos_destino = [];
       for (const linha of listaBruta.split(/\r?\n/).filter(Boolean)) {
         const [nome = '', tamanhoStr = '0'] = linha.split('|');
         if (!nome) continue;
         const tamanho_bytes = Math.max(0, Number.parseInt(tamanhoStr, 10) || 0);
         try {
+          // BD-05: consulta estrutural exata sem pg_class.reltuples e seguindo o padrão 0144 (ENABLE RLS + política)
           const resumoDb = await executarPsqlDestino(
             destino,
             `SELECT
@@ -558,30 +955,61 @@ export function criarOperacoesReaisHost({
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
                 WHERE c.relkind IN ('r','p')
                   AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast','controle','plataforma')
-                  AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)),
-               CASE WHEN to_regclass('controle.migracao') IS NOT NULL THEN '1' ELSE '0' END`,
+                  AND (NOT c.relrowsecurity OR NOT EXISTS (
+                    SELECT 1 FROM pg_policies pol WHERE pol.schemaname = n.nspname AND pol.tablename = c.relname
+                  ))),
+               CASE WHEN to_regclass('controle.migracao') IS NOT NULL THEN '1' ELSE '0' END,
+               (SELECT count(*)::int FROM unnest(ARRAY[${listaObrigatoriasSql}]) AS ob WHERE to_regclass(ob) IS NOT NULL),
+               CASE WHEN to_regclass('plataforma.tenant') IS NOT NULL THEN '1' ELSE '0' END`,
             { database: nome, timeout: 10_000 },
           );
-          const [tabsStr = '0', rlsStr = '0', temMig = '0'] = resumoDb.split('|');
+          const [tabsStr = '0', rlsStr = '0', temMig = '0', obStr = '0', temTenant = '0'] = resumoDb.split('|');
           const tabelas_qtd = Math.max(0, Number.parseInt(tabsStr, 10) || 0);
           const rls_violacoes = Math.max(0, Number.parseInt(rlsStr, 10) || 0);
+          const obrigatorias_qtd = Math.max(0, Number.parseInt(obStr, 10) || 0);
+
           let ultima_migracao = null;
-          if (temMig === '1') {
-            const mig = await executarPsqlDestino(
-              destino,
-              'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1',
-              { database: nome, timeout: 10_000 },
-            );
-            ultima_migracao = mig || null;
+          let situacao;
+
+          if (tabelas_qtd === 0) {
+            situacao = 'vazio';
+          } else if (temMig !== '1') {
+            situacao = 'outro_sistema';
+          } else {
+            // BD-05: NUNCA engolir erro ao ler controle.migracao — erro explícito classifica como 'historico_ilegivel'
+            let historicoIlegivel = false;
+            try {
+              const mig = await executarPsqlDestino(
+                destino,
+                'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1',
+                { database: nome, timeout: 10_000 },
+              );
+              ultima_migracao = mig || null;
+            } catch {
+              historicoIlegivel = true;
+              ultima_migracao = null;
+            }
+
+            if (historicoIlegivel) {
+              situacao = 'historico_ilegivel';
+            } else if (!ultima_migracao || obrigatorias_qtd < totalObrigatorias) {
+              // BD-05: só controle.migracao sem schemas/tabelas obrigatórias é 'incompleto', NUNCA 'preparado'
+              situacao = 'incompleto';
+            } else if (rls_violacoes > 0) {
+              situacao = 'rls_pendente';
+            } else if (temTenant === '1') {
+              // BD-05: substitui reltuples por SELECT EXISTS em plataforma.tenant (desconsiderando o tenant de sistema 'referencia')
+              const temDados = await executarPsqlDestino(
+                destino,
+                "SELECT EXISTS (SELECT 1 FROM plataforma.tenant WHERE situacao <> 'referencia' LIMIT 1)",
+                { database: nome, timeout: 10_000 },
+              );
+              situacao = temDados === 't' ? 'com_dados' : 'preparado';
+            } else {
+              situacao = 'incompleto';
+            }
           }
-          const situacao =
-            tabelas_qtd === 0
-              ? 'vazio'
-              : rls_violacoes > 0
-                ? 'rls_pendente'
-                : ultima_migracao
-                  ? 'pronto'
-                  : 'com_tabelas';
+
           bancos_destino.push({
             nome,
             tamanho_bytes,
@@ -608,7 +1036,7 @@ export function criarOperacoesReaisHost({
         try {
           const tabsBruto = await executarPsqlDestino(
             destino,
-            `SELECT n.nspname, c.relname, pg_total_relation_size(c.oid)::bigint, greatest(coalesce(c.reltuples::bigint, 0), 0)
+            `SELECT n.nspname, c.relname, pg_total_relation_size(c.oid)::bigint, greatest(coalesce(pg_stat_get_live_tuples(c.oid), 0), 0)
              FROM pg_class c
              JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
@@ -651,6 +1079,9 @@ export function criarOperacoesReaisHost({
 
     async prepararBanco(destino, { modoPreparo, superadminSnapshot }) {
       const inicio = Date.now();
+      // BD-02: nunca engolir credenciais ausentes
+      const credenciais = lerCredenciaisPapeisObrigatorios();
+
       const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
         destino,
         `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
@@ -691,8 +1122,15 @@ export function criarOperacoesReaisHost({
             timeout: 300_000,
           });
         } catch (err) {
-          throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
+          throw criarErroPg(err, destino, {
+            ferramenta: 'psql',
+            segredos: [destino.admin_senha, ...credenciais.segredos],
+          });
         }
+        // BD-02: chama sempre a rotina oficial idempotente de GRANTs pós-restore (#1608) e aplica senhas SCRAM dos 4 papéis
+        await reaplicarGrantsOficial(destino, destino.banco);
+        await aplicarSenhasPapeisDestino(destino, credenciais, destino.banco);
+
         if (modoPreparo === 'superadmin' && superadminSnapshot && superadminSnapshot.id) {
           await executarPsqlDestino(destino, montarSqlSnapshotSuperadmin(superadminSnapshot), {
             database: destino.banco,
@@ -701,6 +1139,17 @@ export function criarOperacoesReaisHost({
       } finally {
         rmSync(tmpApp, { recursive: true, force: true });
       }
+
+      const verif = await verificarPapeisERlsAutenticado(destino, credenciais, {
+        validarIsolamentoRls: false,
+        database: destino.banco,
+      });
+      if (!verif.papeisOk) {
+        const e = new Error(`Falha na validação autenticada dos 4 papéis no destino: ${verif.detalhePapeis}.`);
+        e.codigo = 'FALHA_PAPEIS_RLS';
+        throw e;
+      }
+
       const ultima = await executarPsqlDestino(
         destino,
         'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1',
@@ -709,7 +1158,7 @@ export function criarOperacoesReaisHost({
       return {
         banco_criado,
         ultima_migracao: ultima || null,
-        papeis_ok: true,
+        papeis_ok: verif.papeisOk,
         modo_preparo: modoPreparo,
         duracao_ms: Math.max(1, Date.now() - inicio),
       };
@@ -721,34 +1170,94 @@ export function criarOperacoesReaisHost({
 
     async retomarWorker() {
       await rodarCompose(['start', 'macuxierp-worker'], {}, 60_000);
+      // BD-04: confirma retomada real do worker via `docker compose ps --status running --services macuxierp-worker`
+      const maxTentativas = Math.max(1, Number(tentativasConfirmacaoWorker) || 1);
+      const intervaloMs = Math.max(0, Number(intervaloConfirmacaoWorkerMs) || 0);
+      let ultimaSaida = '';
+      for (let tentativa = 1; tentativa <= maxTentativas; tentativa += 1) {
+        const saida = await rodarCompose(['ps', '--status', 'running', '--services', 'macuxierp-worker'], {}, 10_000);
+        ultimaSaida = String(saida ?? '').trim();
+        const servicosAtivos = ultimaSaida
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (servicosAtivos.includes('macuxierp-worker')) {
+          return;
+        }
+        if (tentativa < maxTentativas && intervaloMs > 0) {
+          await new Promise((r) => setTimeout(r, intervaloMs));
+        }
+      }
+      const e = new Error(
+        `Serviço macuxierp-worker não atingiu estado running após retomada${ultimaSaida ? ` (${ultimaSaida})` : ''}.`,
+      );
+      e.codigo = 'FALHA_RETOMAR_WORKER';
+      throw e;
     },
 
     async copiarDadosCompleto(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
+      // BD-02: valida credenciais dos 4 papéis antes de iniciar a cópia (sem engolir credenciais ausentes)
+      const credenciais = lerCredenciaisPapeisObrigatorios();
       const notificarProgresso = typeof opcoes?.aoProgresso === 'function' ? opcoes.aoProgresso : () => {};
       mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
       const tmpDir = mkdtempSync(join(pastaTmpBase, 'copia-'));
       chmodSync(tmpDir, 0o700);
+
+      let bancoStaging = null;
+      let bancoBackup = null;
+      let bancoManutencaoStaging = 'postgres';
+      let trocaConcluida = false;
+
       try {
         const dumpPath = join(tmpDir, 'origem.dump');
         const listaPath = join(tmpDir, 'restore.list');
 
-        // Passo 1/4: prepara banco e extensões no destino antes do dump/restore
+        // Passo 1/4: verifica existência, tabelas e privilégio CREATEDB; prepara staging atômico quando aplicável (BD-03)
         notificarProgresso(45, 'Passo 1/4 · Preparando extensões no destino…');
-        const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
+        const { saida: estadoDestBruto, bancoManutencao } = await executarPsqlManutencao(
           destino,
-          `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+          `SELECT (SELECT count(*)::int FROM pg_database WHERE datname = '${destino.banco}'),
+                  coalesce((SELECT r.rolcreatedb FROM pg_roles r WHERE r.rolname = current_user), false)`,
         );
-        if (existe !== '1') {
+        const [existeStr = '0', createdbStr = 'f'] = estadoDestBruto.split('|');
+        const bancoExiste = existeStr === '1';
+        const adminTemCreatedb = createdbStr === 't';
+
+        let destinoTemTabelas = false;
+        if (bancoExiste) {
+          const nTabs = await executarPsqlDestino(
+            destino,
+            `SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')`,
+            { database: destino.banco },
+          );
+          destinoTemTabelas = (Number.parseInt(nTabs || '0', 10) || 0) > 0;
+        }
+
+        // BD-03: se o destino já existe com dados e o admin possui CREATEDB (com banco de manutenção separado),
+        // restaura em banco staging temporário para nunca mutilar o destino em caso de falha ou interrupção.
+        const usarStaging = bancoExiste && destinoTemTabelas && adminTemCreatedb && bancoManutencao !== destino.banco;
+        let bancoAlvoRestore = destino.banco;
+
+        if (usarStaging) {
+          bancoManutencaoStaging = bancoManutencao;
+          const sufixo = randomUUID().replace(/-/g, '').slice(0, 8);
+          const prefixo = destino.banco.slice(0, 46);
+          bancoStaging = `${prefixo}_stg_${sufixo}`;
+          bancoBackup = `${prefixo}_bak_${sufixo}`;
+          await executarPsqlDestino(destino, `CREATE DATABASE ${bancoStaging}`, { database: bancoManutencaoStaging });
+          bancoAlvoRestore = bancoStaging;
+        } else if (!bancoExiste) {
           const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
           await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
         }
 
-        // Garante extensões necessárias no destino antes do pg_restore (evita erro de owner em extensões gerenciadas do DBaaS)
+        // Garante extensões necessárias antes do pg_restore (evita erro de owner em extensões gerenciadas do DBaaS)
         await executarPsqlDestino(
           destino,
           'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;',
-          { database: destino.banco },
+          { database: bancoAlvoRestore },
         );
 
         // Passo 2/4: dump lógico sem SUPERUSER (--no-owner --no-privileges --enable-row-security)
@@ -780,7 +1289,7 @@ export function criarOperacoesReaisHost({
           );
         }
 
-        // Passo 3/4: filtra TOC (remove pgaudit/EXTENSION/EVENT TRIGGER/SCHEMA public) e restaura no destino
+        // Passo 3/4: filtra TOC e restaura em transação única (--single-transaction, BD-03)
         notificarProgresso(68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
         const envDest = {
           ...process.env,
@@ -788,7 +1297,7 @@ export function criarOperacoesReaisHost({
           PGPORT: String(destino.porta),
           PGUSER: destino.admin_usuario,
           PGPASSWORD: destino.admin_senha,
-          PGDATABASE: destino.banco,
+          PGDATABASE: bancoAlvoRestore,
           PGSSLMODE: destino.ca_pem ? 'verify-full' : 'require',
         };
         if (destino.ca_pem) {
@@ -810,30 +1319,63 @@ export function criarOperacoesReaisHost({
         }
         gravarAtomico(listaPath, filtrarTocRestore(tocBruto), 0o600);
 
+        const argsRestore = [
+          '--use-list',
+          listaPath,
+          '--no-comments',
+          '--no-owner',
+          '--no-privileges',
+          '--single-transaction',
+          ...(!usarStaging && destinoTemTabelas ? ['--clean', '--if-exists'] : []),
+          '--exit-on-error',
+          '--dbname',
+          bancoAlvoRestore,
+          dumpPath,
+        ];
         try {
-          await executarComando(
-            'pg_restore',
-            [
-              '--use-list',
-              listaPath,
-              '--no-comments',
-              '--no-owner',
-              '--no-privileges',
-              '--clean',
-              '--if-exists',
-              '--exit-on-error',
-              '--dbname',
-              destino.banco,
-              dumpPath,
-            ],
-            { env: envDest, timeout: 600_000 },
-          );
+          await executarComando('pg_restore', argsRestore, { env: envDest, timeout: 600_000 });
         } catch (err) {
           throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origem.admin_senha, destino.admin_senha] });
         }
 
-        // Passo 4/4: reaplica migrações, papéis e atualiza estatísticas de contagem no destino
+        // Passo 4/4: reaplica rotina oficial de GRANTs pós-restore (#1608), migrações, papéis e promove staging atomicamente
         notificarProgresso(76, 'Passo 4/4 · Reaplicando migrações e papéis…');
+        await reaplicarGrantsOficial(destino, bancoAlvoRestore);
+        await aplicarSenhasPapeisDestino(destino, credenciais, bancoAlvoRestore);
+
+        if (usarStaging && bancoStaging && bancoBackup) {
+          // Promove staging -> destino.banco atomicamente com rollback automático para bancoBackup em caso de falha
+          await executarPsqlDestino(
+            destino,
+            `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('${destino.banco}', '${bancoStaging}') AND pid <> pg_backend_pid();`,
+            { database: bancoManutencaoStaging, timeout: 15_000 },
+          );
+          await executarPsqlDestino(destino, `ALTER DATABASE ${destino.banco} RENAME TO ${bancoBackup};`, {
+            database: bancoManutencaoStaging,
+            timeout: 30_000,
+          });
+          try {
+            await executarPsqlDestino(destino, `ALTER DATABASE ${bancoStaging} RENAME TO ${destino.banco};`, {
+              database: bancoManutencaoStaging,
+              timeout: 30_000,
+            });
+            trocaConcluida = true;
+          } catch (errSwap) {
+            // Reverte imediatamente o backup para o nome oficial do destino
+            try {
+              await executarPsqlDestino(destino, `ALTER DATABASE ${bancoBackup} RENAME TO ${destino.banco};`, {
+                database: bancoManutencaoStaging,
+                timeout: 30_000,
+              });
+            } catch {
+              // preserva o erro original do swap
+            }
+            throw errSwap;
+          }
+          await descartarBancoTemporario(destino, bancoBackup, bancoManutencaoStaging);
+          bancoBackup = null;
+        }
+
         await this.prepararBanco(destino, { modoPreparo: 'completo' });
         try {
           await executarPsqlDestino(destino, 'ANALYZE;', { database: destino.banco, timeout: 60_000 });
@@ -841,62 +1383,268 @@ export function criarOperacoesReaisHost({
           // Atualização de estatísticas é best-effort; não bloqueia a cópia concluída.
         }
       } finally {
+        if (bancoStaging && !trocaConcluida) {
+          await descartarBancoTemporario(destino, bancoStaging, bancoManutencaoStaging);
+        }
+        if (bancoBackup && trocaConcluida) {
+          await descartarBancoTemporario(destino, bancoBackup, bancoManutencaoStaging);
+        }
         rmSync(tmpDir, { recursive: true, force: true });
       }
     },
 
     async conferirPosCopia(destino, opcoes = {}) {
       const origem = resolverOrigemAtual(opcoes?.banco_origem);
+      // BD-02: credenciais dos 4 papéis são obrigatórias na conferência pós-cópia (sem engolir ausências)
+      const credenciais = lerCredenciaisPapeisObrigatorios();
+      const listaObrigatoriasSql = TABELAS_OBRIGATORIAS_CONFERENCIA.map((t) => `'${t}'`).join(', ');
 
-      // Consulta dinâmica via catálogo pg_class (nenhuma tabela hardcoded, zero risco de erro de parse por tabela ausente)
-      const sqlContagens = `
-        SELECT n.nspname || '.' || c.relname || '|' || greatest(coalesce(c.reltuples::bigint, 0), 0)
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
-        ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 5`;
-      const lerUltimaMigracaoSegura = async (alvo) => {
+      // BD-01: verifica existência obrigatória de todas as tabelas dos 7 schemas na origem e no destino
+      const consultarExistencia = async (alvo) => {
+        const bruto = await executarPsqlDestino(
+          alvo,
+          `SELECT t, CASE WHEN to_regclass(t) IS NOT NULL THEN '1' ELSE '0' END
+             FROM unnest(ARRAY[${listaObrigatoriasSql}]) AS t`,
+          { database: alvo.banco, timeout: 20_000 },
+        );
+        const mapa = new Map();
+        for (const linha of bruto.split(/\r?\n/).filter(Boolean)) {
+          const [tab, existe] = linha.split('|');
+          if (tab) mapa.set(tab, existe === '1');
+        }
+        return mapa;
+      };
+
+      // BD-01: COUNT(*) exato para todas as tabelas obrigatórias existentes (ZERO reltuples, ZERO LIMIT 5)
+      const consultarContagensExatas = async (alvo, existentes) => {
+        const tabs = TABELAS_OBRIGATORIAS_CONFERENCIA.filter((t) => existentes.get(t));
+        if (tabs.length === 0) return new Map();
+        const sql = tabs.map((t) => `SELECT '${t}' AS tabela, count(*)::bigint AS total FROM ${t}`).join(' UNION ALL ');
+        const bruto = await executarPsqlDestino(alvo, sql, { database: alvo.banco, timeout: 60_000 });
+        const mapa = new Map();
+        for (const linha of bruto.split(/\r?\n/).filter(Boolean)) {
+          const [tab, total] = linha.split('|');
+          if (tab) mapa.set(tab, total ?? '0');
+        }
+        return mapa;
+      };
+
+      // BD-01: reconciliação exata por tenant_id nas tabelas multi-tenant críticas
+      const consultarContagensPorTenant = async (alvo, existentes) => {
+        const tabs = TABELAS_MULTITENANT_CRITICAS.filter((t) => existentes.get(t));
+        if (tabs.length === 0) return new Map();
+        const sql = tabs
+          .map(
+            (t) =>
+              `SELECT '${t}' AS tabela, tenant_id::text AS tenant_id, count(*)::bigint AS total FROM ${t} GROUP BY tenant_id`,
+          )
+          .join(' UNION ALL ');
+        const bruto = await executarPsqlDestino(
+          alvo,
+          `SELECT tabela, tenant_id, total FROM (${sql}) q ORDER BY tabela, tenant_id`,
+          { database: alvo.banco, timeout: 60_000 },
+        );
+        const porTabela = new Map();
+        for (const t of tabs) porTabela.set(t, new Map());
+        for (const linha of bruto.split(/\r?\n/).filter(Boolean)) {
+          const [tab, tid, total] = linha.split('|');
+          if (!tab || !tid) continue;
+          if (!porTabela.has(tab)) porTabela.set(tab, new Map());
+          porTabela.get(tab).set(tid, total ?? '0');
+        }
+        return porTabela;
+      };
+
+      // BD-05: checksum determinístico das tabelas críticas (PGTZ=UTC + ORDER BY id)
+      const consultarChecksums = async (alvo, existentes) => {
+        const tabs = TABELAS_CHECKSUM_CRITICAS.filter((t) => existentes.get(t));
+        if (tabs.length === 0) return new Map();
+        const sql = tabs
+          .map(
+            (t) =>
+              `SELECT '${t}' AS tabela, md5(coalesce(string_agg(md5(row_to_json(r)::text), '' ORDER BY r.id), '')) AS hash FROM ${t} r`,
+          )
+          .join(' UNION ALL ');
+        const bruto = await executarPsqlDestino(alvo, sql, { database: alvo.banco, timeout: 60_000 });
+        const mapa = new Map();
+        for (const linha of bruto.split(/\r?\n/).filter(Boolean)) {
+          const [tab, hash] = linha.split('|');
+          if (tab) mapa.set(tab, hash || '');
+        }
+        return mapa;
+      };
+
+      // BD-05: políticas RLS (pg_policies + pg_class.relrowsecurity)
+      const consultarPoliticasRls = async (alvo) => {
+        const bruto = await executarPsqlDestino(
+          alvo,
+          `SELECT count(*)::int,
+                  md5(coalesce(string_agg(
+                    schemaname || '.' || tablename || '|' || policyname || '|' || permissive || '|' || cmd || '|' ||
+                    coalesce(array_to_string(roles, ','), '') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, ''),
+                    E'\\n' ORDER BY schemaname, tablename, policyname
+                  ), '')),
+                  (SELECT count(*)::int
+                     FROM pg_class c
+                     JOIN pg_namespace n ON n.oid = c.relnamespace
+                     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+                    WHERE c.relkind IN ('r','p')
+                      AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast','controle','plataforma')
+                      AND NOT c.relrowsecurity)
+             FROM pg_policies
+            WHERE schemaname NOT IN ('pg_catalog','information_schema')`,
+          { database: alvo.banco, timeout: 20_000 },
+        );
+        const [qtdStr = '0', hash = '', semRlsStr = '0'] = bruto.split('|');
+        return {
+          qtd: Number.parseInt(qtdStr, 10) || 0,
+          hash,
+          semRls: Number.parseInt(semRlsStr, 10) || 0,
+        };
+      };
+
+      // BD-05: leitura estrita de controle.migracao — nunca confunde erro com sucesso, e null === null é sempre false
+      const lerUltimaMigracaoEstrita = async (alvo) => {
         try {
-          return await executarPsqlDestino(alvo, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', {
+          const mig = await executarPsqlDestino(alvo, 'SELECT nome FROM controle.migracao ORDER BY nome DESC LIMIT 1', {
             database: alvo.banco,
+            timeout: 15_000,
           });
+          return { valor: mig || null, erro: null };
         } catch (err) {
           const msg = err instanceof Error ? err.message : '';
           if (/(?:relation|schema)\s+["']?controle(?:\.migracao)?["']?\s+does not exist/i.test(msg)) {
-            return '';
+            return { valor: null, erro: 'ausente' };
           }
-          throw err;
+          return { valor: null, erro: 'historico_ilegivel' };
         }
       };
-      const [origLinhas, destLinhas, origMig, destMig] = await Promise.all([
-        executarPsqlDestino(origem, sqlContagens, { database: origem.banco }),
-        executarPsqlDestino(destino, sqlContagens, { database: destino.banco }),
-        lerUltimaMigracaoSegura(origem),
-        lerUltimaMigracaoSegura(destino),
+
+      const [existOrig, existDest, origMigRes, destMigRes, rlsPolOrig, rlsPolDest] = await Promise.all([
+        consultarExistencia(origem),
+        consultarExistencia(destino),
+        lerUltimaMigracaoEstrita(origem),
+        lerUltimaMigracaoEstrita(destino),
+        consultarPoliticasRls(origem),
+        consultarPoliticasRls(destino),
       ]);
-      const mapaOrig = new Map(origLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
-      const mapaDest = new Map(destLinhas.split('\n').filter(Boolean).map((l) => l.split('|')));
+
+      const [contOrig, contDest, tenantOrig, tenantDest, chkOrig, chkDest] = await Promise.all([
+        consultarContagensExatas(origem, existOrig),
+        consultarContagensExatas(destino, existDest),
+        consultarContagensPorTenant(origem, existOrig),
+        consultarContagensPorTenant(destino, existDest),
+        consultarChecksums(origem, existOrig),
+        consultarChecksums(destino, existDest),
+      ]);
+
       const conferencia = [];
-      for (const [tab, qtdOrig] of mapaOrig.entries()) {
-        const qtdDest = mapaDest.get(tab) ?? '0';
+
+      // 1. Contagens exatas COUNT(*) de todas as tabelas obrigatórias (ausência => conferido: false)
+      for (const tab of TABELAS_OBRIGATORIAS_CONFERENCIA) {
+        const temOrig = existOrig.get(tab) === true;
+        const temDest = existDest.get(tab) === true;
+        const qtdOrig = temOrig ? (contOrig.get(tab) ?? '0') : null;
+        const qtdDest = temDest ? (contDest.get(tab) ?? '0') : null;
         conferencia.push({
           item: tab,
-          origem: `${qtdOrig} linhas`,
-          destino: `${qtdDest} linhas`,
-          conferido: qtdOrig === qtdDest,
+          origem: temOrig ? `${qtdOrig} linhas` : 'ausente',
+          destino: temDest ? `${qtdDest} linhas` : 'ausente',
+          conferido: temOrig && temDest && qtdOrig === qtdDest,
         });
       }
+
+      // 2. Reconciliação exata por tenant_id nas tabelas multi-tenant críticas
+      for (const tab of TABELAS_MULTITENANT_CRITICAS) {
+        const temOrig = existOrig.get(tab) === true;
+        const temDest = existDest.get(tab) === true;
+        const mOrig = tenantOrig.get(tab) ?? new Map();
+        const mDest = tenantDest.get(tab) ?? new Map();
+        const todosTenants = [...new Set([...mOrig.keys(), ...mDest.keys()])].sort();
+        const bateTenants =
+          temOrig &&
+          temDest &&
+          mOrig.size === mDest.size &&
+          todosTenants.every((tid) => (mOrig.get(tid) ?? null) === (mDest.get(tid) ?? null));
+        const resumir = (m, existe) => {
+          if (!existe) return 'ausente';
+          if (m.size === 0) return '0 tenants';
+          const soma = [...m.values()].reduce((acc, v) => acc + Number(v), 0);
+          return `${m.size} tenant(s) · ${soma} linhas`;
+        };
+        conferencia.push({
+          item: `Reconciliação tenant · ${tab}`,
+          origem: resumir(mOrig, temOrig),
+          destino: resumir(mDest, temDest),
+          conferido: bateTenants,
+        });
+      }
+
+      // 3. Checksum determinístico das tabelas críticas (BD-05)
+      const todasChkPresentes = TABELAS_CHECKSUM_CRITICAS.every((t) => existOrig.get(t) === true && existDest.get(t) === true);
+      const digestOrig = createHash('sha256')
+        .update(TABELAS_CHECKSUM_CRITICAS.map((t) => `${t}=${chkOrig.get(t) ?? 'AUSENTE'}`).join('\n'))
+        .digest('hex')
+        .slice(0, 16);
+      const digestDest = createHash('sha256')
+        .update(TABELAS_CHECKSUM_CRITICAS.map((t) => `${t}=${chkDest.get(t) ?? 'AUSENTE'}`).join('\n'))
+        .digest('hex')
+        .slice(0, 16);
+      conferencia.push({
+        item: 'Checksum determinístico (tabelas críticas)',
+        origem: todasChkPresentes ? `sha256:${digestOrig}` : 'incompleto',
+        destino: todasChkPresentes ? `sha256:${digestDest}` : 'incompleto',
+        conferido:
+          todasChkPresentes &&
+          TABELAS_CHECKSUM_CRITICAS.every((t) => Boolean(chkOrig.get(t)) && chkOrig.get(t) === chkDest.get(t)),
+      });
+
+      // 4. Última migração (BD-05: proibido null === null dar conferido: true)
+      const rotuloMig = (r) => (r.erro === 'historico_ilegivel' ? 'histórico ilegível' : r.valor || '—');
       conferencia.push({
         item: 'Última migração',
-        origem: origMig || '—',
-        destino: destMig || '—',
-        conferido: Boolean(origMig) && origMig === destMig,
+        origem: rotuloMig(origMigRes),
+        destino: rotuloMig(destMigRes),
+        conferido:
+          origMigRes.erro === null &&
+          destMigRes.erro === null &&
+          Boolean(origMigRes.valor) &&
+          origMigRes.valor === destMigRes.valor,
+      });
+
+      // 5. Políticas RLS (BD-05)
+      const rlsPoliticasOk =
+        rlsPolOrig.qtd > 0 &&
+        rlsPolOrig.qtd === rlsPolDest.qtd &&
+        Boolean(rlsPolOrig.hash) &&
+        rlsPolOrig.hash === rlsPolDest.hash &&
+        rlsPolOrig.semRls === 0 &&
+        rlsPolDest.semRls === 0;
+      conferencia.push({
+        item: 'Políticas RLS',
+        origem: `${rlsPolOrig.qtd} políticas · ${rlsPolOrig.hash.slice(0, 12) || '—'}${rlsPolOrig.semRls > 0 ? ` (${rlsPolOrig.semRls} sem RLS)` : ''}`,
+        destino: `${rlsPolDest.qtd} políticas · ${rlsPolDest.hash.slice(0, 12) || '—'}${rlsPolDest.semRls > 0 ? ` (${rlsPolDest.semRls} sem RLS)` : ''}`,
+        conferido: rlsPoliticasOk,
+      });
+
+      // 6. BD-02: verificação REAL autenticada dos 4 papéis + isolamento RLS entre 2 empresas (ZERO conferido: true fixo!)
+      const verif = await verificarPapeisERlsAutenticado(destino, credenciais, {
+        validarIsolamentoRls: true,
+        database: destino.banco,
       });
       conferencia.push({
-        item: 'Papéis e RLS',
-        origem: '4 papéis · RLS ok',
-        destino: '4 papéis · RLS ok',
-        conferido: true,
+        item: 'Papéis autenticados (4)',
+        origem: '4 papéis obrigatórios',
+        destino: verif.detalhePapeis,
+        conferido: verif.papeisOk,
       });
+      conferencia.push({
+        item: 'Isolamento RLS (macuxierp_app)',
+        origem: '0 linhas sem tenant · isolamento entre tenants',
+        destino: verif.detalheRls,
+        conferido: verif.rlsOk,
+      });
+
       return conferencia;
     },
 
@@ -1133,9 +1881,20 @@ export function criarControladorDbctl({
       });
 
       if (workerPausado) {
-        await ops.retomarWorker();
         workerPausado = false;
-        prog.worker_retomado = true;
+        try {
+          await ops.retomarWorker();
+          prog.worker_retomado = true;
+          prog.erro_worker = null;
+        } catch (errWorker) {
+          prog.worker_retomado = false;
+          const msgWorkerSan = sanitizarSemSegredos(
+            errWorker instanceof Error ? errWorker.message : 'Falha ao retomar o serviço macuxierp-worker.',
+            [destino.admin_senha],
+          );
+          prog.erro_worker = extrairLinhaLimpaPg('', msgWorkerSan) || 'Falha ao retomar o serviço macuxierp-worker.';
+          throw errWorker;
+        }
       }
 
       prog.status = 'concluida';
@@ -1160,13 +1919,20 @@ export function criarControladorDbctl({
         duracao_ms: prog.duracao_ms,
       });
     } catch (err) {
-      // Falha segura: retoma worker no banco atual e mantém o banco atual 100% intacto
+      // Falha segura: retoma worker no banco atual e mantém o banco atual 100% intacto; registra erro_worker em falha dupla (BD-04)
       if (workerPausado) {
+        workerPausado = false;
         try {
           await ops.retomarWorker();
           prog.worker_retomado = true;
-        } catch {
+          prog.erro_worker = null;
+        } catch (errWorker) {
           prog.worker_retomado = false;
+          const msgWorkerSan = sanitizarSemSegredos(
+            errWorker instanceof Error ? errWorker.message : 'Falha ao retomar o serviço macuxierp-worker.',
+            [destino.admin_senha],
+          );
+          prog.erro_worker = extrairLinhaLimpaPg('', msgWorkerSan) || 'Falha ao retomar o serviço macuxierp-worker.';
         }
       }
       const idxFalha = etapas.findIndex((e) => e.status === 'em_andamento');
@@ -1186,6 +1952,8 @@ export function criarControladorDbctl({
         request_id: reg.request_id,
         resultado: 'erro',
         codigo: prog.erro_codigo,
+        ...(typeof prog.worker_retomado === 'boolean' ? { worker_retomado: prog.worker_retomado } : {}),
+        ...(prog.erro_worker ? { erro_worker: prog.erro_worker } : {}),
         host: destino.host,
         porta: destino.porta,
         banco: destino.banco,

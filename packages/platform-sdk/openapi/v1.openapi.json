@@ -3972,7 +3972,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/ClienteHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -4542,7 +4557,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/EstoqueHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -5049,7 +5079,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/FilialEntrada"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -5556,7 +5601,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/FormaPagamentoHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -6244,7 +6304,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/NotaFiscalRest"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -6590,7 +6665,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/ItemRecursoOperacional"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -7255,7 +7345,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/PrazoPagamentoHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -7762,7 +7867,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/ItemRecursoOperacional"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -8117,7 +8237,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/PrecoHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -8624,7 +8759,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/ProdutoEntrada"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -9191,7 +9341,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/TituloRest"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -9642,7 +9807,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaListaDelta"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RespostaListaDelta"
+                    },
+                    {
+                      "properties": {
+                        "itens": {
+                          "items": {
+                            "$ref": "#/components/schemas/VendedorHub"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },

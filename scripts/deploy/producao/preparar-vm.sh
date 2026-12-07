@@ -274,6 +274,18 @@ for arq in dbctl-servidor.mjs dbctl-cripto.mjs dbctl-validar.mjs dbctl-materiali
     falhar_dbctl "arquivo obrigatório $ORIGEM/$arq ausente"
   fi
 done
+GRANTS_SQL_ORIG=""
+if [ -f "$ORIGEM/reaplicar-grants-pos-restore.sql" ]; then
+  GRANTS_SQL_ORIG="$ORIGEM/reaplicar-grants-pos-restore.sql"
+elif [ -f "$ORIGEM/../../../db/sql/reaplicar-grants-pos-restore.sql" ]; then
+  GRANTS_SQL_ORIG="$ORIGEM/../../../db/sql/reaplicar-grants-pos-restore.sql"
+fi
+if [ -n "$GRANTS_SQL_ORIG" ]; then
+  if ! cmp -s "$GRANTS_SQL_ORIG" "$DBCTL_OPT/reaplicar-grants-pos-restore.sql" 2>/dev/null; then
+    install -m 644 -o root -g root "$GRANTS_SQL_ORIG" "$DBCTL_OPT/reaplicar-grants-pos-restore.sql"
+    dbctl_mudou=1
+  fi
+fi
 gravar_unidade /etc/systemd/system/macuxi-erp-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh do Macuxi ERP (ADR 0028). Não edite à mão.
 [Unit]
 Description=Macuxi ERP: controlador local de banco gerenciado (Unix socket sem TCP)
