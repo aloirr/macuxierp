@@ -78,13 +78,15 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
     ? caixaDaPlataforma(plataforma, nome, codigoBko)
     : <SeletorEmpresaLateral atual={{ id: eu.empresa.id, nome, codigo: codigoBko }} />;
 
+  const hrefInicio = plataforma ? '/plataforma/inicio' : '/';
+
   return (
     <div className={plataforma ? 'casca casca-menu-unico casca-plataforma' : 'casca casca-menu-unico'}>
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
-        <LogoInicio compacto />
-        <LogoInicio />
+        <LogoInicio compacto href={hrefInicio} />
+        <LogoInicio href={hrefInicio} />
         {plataforma && <SeloPlataforma />}
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso={eu.empresa.fuso} />
@@ -135,8 +137,8 @@ function CascaSoPlataforma({
       <a className="pular" href="#conteudo">Pular para o conteúdo</a>
       <header className="topo topo-bko mx-fundo-escuro" style={{ '--altura-topo': `${ALTURA_TOPO}px` } as CSSProperties}>
         <BotaoMenu />
-        <LogoInicio compacto />
-        <LogoInicio />
+        <LogoInicio compacto href="/plataforma/inicio" />
+        <LogoInicio href="/plataforma/inicio" />
         <SeloPlataforma />
         <div className="topo-contexto">
           <RelogioTopo inicio={new Date().toISOString()} fuso="America/Manaus" />

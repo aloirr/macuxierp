@@ -78,6 +78,7 @@ describe('T-0149: trilha da tela atual', () => {
   });
   it('início e Empresa › Licenças (a antiga /licencas não existe mais: 308 para /empresa/licencas)', () => {
     expect(montarTrilha('/', GRUPOS, FORA)).toEqual([{ rotulo: 'Início' }]);
+    expect(montarTrilha('/plataforma/inicio', GRUPOS, FORA)).toEqual([{ rotulo: 'Início' }]);
     expect(montarTrilha('/empresa/licencas', GRUPOS, FORA)).toEqual([{ rotulo: 'Empresa', href: '/empresa/dados-cadastrais' }, { rotulo: 'Licenças' }]);
     expect(montarTrilha('/licencas', GRUPOS, FORA)).toEqual([]);
   });

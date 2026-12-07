@@ -47,7 +47,7 @@ function casa(molde: string, caminho: string): boolean {
  */
 export function montarTrilha(caminhoBruto: string, grupos: readonly GrupoTrilha[], fora: readonly TelaForaDoMenu[]): Migalha[] {
   const caminho = semBarraFinal(caminhoBruto.split('?')[0]?.split('#')[0] ?? caminhoBruto);
-  if (caminho === '/') return [{ rotulo: 'Início' }];
+  if (caminho === '/' || caminho === '/plataforma/inicio') return [{ rotulo: 'Início' }];
   const avulsa = TELAS_AVULSAS.find((t) => t.rota === caminho);
   if (avulsa) return [{ rotulo: avulsa.titulo }];
 

@@ -80,14 +80,21 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h).not.toContain('Plataforma');
     expect(h).not.toContain('Equipe Macuxi');
   });
-  it('Plataforma no portal: links na mesma casca (sem botão POST), só o grupo aberto no item atual e exatamente um aria-current', () => {
+  it('Plataforma no portal: links na mesma casca (sem botão POST), Início leva a /plataforma/inicio com aria-current, e exatamente um aria-current por rota', () => {
     rota = '/plataforma/acesso/auditoria';
     const h = renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />);
     expect(h).not.toContain('name="destino"');
+    expect(h).toContain('<a href="/plataforma/inicio">Início</a>');
+    expect(h).not.toContain('href="/"');
     expect(h).toMatch(/<a aria-current="page" href="\/plataforma\/acesso\/auditoria">Auditoria<\/a>/);
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
     expect(abertos(h)).toEqual(['Plataforma']);
-    for (const href of ['/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes', '/plataforma/notificacoes']) {
+    rota = '/plataforma/inicio';
+    const hInicio = renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />);
+    expect(hInicio).toMatch(/<a aria-current="page" href="\/plataforma\/inicio">Início<\/a>/);
+    expect(hInicio.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(abertos(hInicio)).toEqual([]);
+    for (const href of ['/plataforma', '/plataforma/inicio', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes', '/plataforma/notificacoes']) {
       rota = href;
       expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />).match(/aria-current="page"/g), href).toHaveLength(1);
     }
@@ -99,13 +106,17 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
       expect(html(TODOS, r).match(/aria-current="page"/g), r).toHaveLength(1);
     }
   });
-  it('o logo do topo (Início) é link para "/" com aria-label e a linha da empresa embaixo', async () => {
+  it('o logo do topo (Início) é link para "/" no BKO e aceita "/plataforma/inicio" no portal com aria-label', async () => {
     const { LogoInicio } = await import('./logo-inicio');
     const h = renderToStaticMarkup(<LogoInicio empresa="Distribuidora Exemplo Ltda" />);
     expect(h).toMatch(/<a [^>]*href="\/"/);
     expect(h).toContain('aria-label="Ir para o Início"');
     expect(h).toMatch(/<img[^>]*alt="Macuxi ERP"/);
     expect(h.indexOf('<img')).toBeLessThan(h.indexOf('Distribuidora Exemplo Ltda'));
+    const hPortal = renderToStaticMarkup(<LogoInicio href="/plataforma/inicio" />);
+    expect(hPortal).toMatch(/<a [^>]*href="\/plataforma\/inicio"/);
+    const hPortalCompacto = renderToStaticMarkup(<LogoInicio compacto href="/plataforma/inicio" />);
+    expect(hPortalCompacto).toMatch(/<a [^>]*href="\/plataforma\/inicio"/);
     rota = '/';
     const nav = renderToStaticMarkup(<NavLateral grupos={[]} topo={<LogoInicio empresa="Distribuidora Exemplo Ltda" />} />);
     expect(nav.indexOf('logo-inicio')).toBeLessThan(nav.indexOf('Início</a>'));
@@ -120,7 +131,7 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(h).toMatch(/<img[^>]*alt=""/); // o nome acessível é só o do link
     expect(h).not.toContain('logo-empresa');
     const casca = readFileSync(`${__dirname}/casca.tsx`, 'utf8');
-    expect(casca.match(/<BotaoMenu \/>\s*<LogoInicio compacto \/>/g)).toHaveLength(2); // ☰, logo, selo, sino, avatar
+    expect(casca.match(/<BotaoMenu \/>\s*<LogoInicio compacto href=/g)).toHaveLength(2); // ☰, logo, selo, sino, avatar
     const css = readFileSync(`${__dirname}/../globals.css`, 'utf8');
     expect(css).toMatch(/\.botao-menu, \.conta-menu, \.logo-inicio-compacto \{ display: none; \}/); // desktop sem mudança
     expect(css).toMatch(/max-width: 800px\) \{[^@]*\.casca > \.topo a\.logo-inicio-compacto \{ display: inline-flex;[^}]*flex: none;/);

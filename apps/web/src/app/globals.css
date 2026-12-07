@@ -563,6 +563,16 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* Sem JS o botão Menu não funciona: o menu fica sempre à mostra. */
 @media (scripting: none) { .casca > .lateral { display: block; } .botao-menu { display: none; } }
 
+/* Tela de Início padrão (BKO `/` e Superadmin `/plataforma/inicio`): marca centralizada + "Seja bem vindo!" (MENOS É MAIS). */
+.tela-inicio-boas-vindas { min-height: calc(100dvh - 180px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; padding: 24px 16px; }
+.tela-inicio-marca { width: min(50%, 520px); min-width: 220px; display: flex; justify-content: center; }
+.tela-inicio-marca img { width: 100% !important; height: auto !important; display: block; }
+.tela-inicio-mensagem { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-azul-noite); letter-spacing: -0.01em; }
+@media (max-width: 640px) {
+  .tela-inicio-boas-vindas { min-height: calc(100dvh - 160px); gap: 20px; }
+  .tela-inicio-marca { width: min(74%, 300px); min-width: 0; }
+}
+
 /* Início do BKO (decisões 58 e 59): atalhos em uma linha que distribui o espaço; em 390 px, um por linha. */
 .atalhos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) { .atalhos-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .atalhos-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
