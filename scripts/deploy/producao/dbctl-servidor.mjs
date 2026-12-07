@@ -78,15 +78,152 @@ function atualizarTlsImagensEnv(caminhoImagens, tlsModo) {
   gravarAtomico(caminhoImagens, `${linhas.join('\n')}\n`, 0o600);
 }
 
+function escapeRegex(texto) {
+  return String(texto).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extrairLinhaLimpaPg(stderrLimpo, msgLimpa) {
+  const limparLinhas = (texto) =>
+    String(texto || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !/^Command failed:/i.test(l) && !/^(?:psql|pg_dump|pg_restore)\s+-X\b/i.test(l))
+      .map((l) => l.replace(/Command failed:\s*[^\r\n]*/gi, '').trim())
+      .filter((l) => l.length > 0);
+
+  const doStderr = limparLinhas(stderrLimpo);
+  if (doStderr.length > 0) return doStderr.join(' | ');
+  const daMsg = limparLinhas(msgLimpa);
+  if (daMsg.length > 0) return daMsg.join(' | ');
+  return '';
+}
+
+function ehErroBancoInexistente(err, nomeBanco) {
+  const stderr =
+    typeof err?.stderr === 'string'
+      ? err.stderr
+      : Buffer.isBuffer(err?.stderr)
+        ? err.stderr.toString('utf8')
+        : '';
+  const texto = `${stderr}\n${typeof err?.message === 'string' ? err.message : ''}`;
+  const alvo = escapeRegex(nomeBanco);
+  return new RegExp(`database\\s+["']?${alvo}["']?\\s+does not exist`, 'i').test(texto);
+}
+
+/**
+ * Traduz erros de `psql` / `pg_dump` / `pg_restore` (libpq / child_process) para
+ * `{ codigo, mensagem }` claros e acionáveis em português, sem expor `Command failed: psql -X ...`
+ * nem segredos (`PGPASSWORD`, senha ou string de conexão).
+ */
+export function diagnosticarErroPsql(err, destino = {}, { ferramenta = 'psql', segredos = [] } = {}) {
+  const host = destino?.host || 'destino';
+  const porta = destino?.porta ?? 5432;
+  const listaSegredos = [destino?.admin_senha, ...segredos].filter((s) => typeof s === 'string' && s.length > 0);
+
+  const stderrBruto =
+    typeof err?.stderr === 'string'
+      ? err.stderr
+      : Buffer.isBuffer(err?.stderr)
+        ? err.stderr.toString('utf8')
+        : '';
+  const msgBruta = typeof err?.message === 'string' ? err.message : '';
+  const stderrLimpo = sanitizarSemSegredos(stderrBruto, listaSegredos);
+  const msgLimpa = sanitizarSemSegredos(msgBruta, listaSegredos);
+  const textoAnalise = `${stderrLimpo}\n${msgLimpa}`;
+
+  const ehEnoentPg =
+    (err?.code === 'ENOENT' && (!err?.path || /(?:^|\/)(?:psql|pg_dump|pg_restore)$/.test(String(err.path)))) ||
+    /spawn\s+(?:psql|pg_dump|pg_restore)\s+ENOENT/i.test(textoAnalise) ||
+    /(?:psql|pg_dump|pg_restore):\s*(?:not found|No such file or directory)/i.test(textoAnalise);
+  if (ehEnoentPg) {
+    return {
+      codigo: 'PSQL_AUSENTE',
+      mensagem: 'Cliente PostgreSQL (psql) não encontrado na VM.',
+    };
+  }
+
+  if (/server does not support SSL/i.test(textoAnalise)) {
+    return {
+      codigo: 'TLS_NAO_SUPORTADO',
+      mensagem: `O servidor PostgreSQL destino (${host}:${porta}) está com SSL/TLS desligado; ative TLS no servidor destino.`,
+    };
+  }
+
+  if (/certificate verify failed|SSL error|SSL SYSCALL error|self[- ]signed certificate/i.test(textoAnalise)) {
+    return {
+      codigo: 'TLS_CERTIFICADO_INVALIDO',
+      mensagem: 'Falha na validação do certificado TLS do servidor destino; confira o Certificado CA PEM.',
+    };
+  }
+
+  if (/no pg_hba\.conf entry/i.test(textoAnalise)) {
+    return {
+      codigo: 'PG_HBA_BLOQUEADO',
+      mensagem: 'O servidor PostgreSQL destino recusou o IP desta VM no pg_hba.conf (ou exige SSL/regra de rede).',
+    };
+  }
+
+  if (/password authentication failed|role\s+["']?[^"'\r\n]+["']?\s+does not exist/i.test(textoAnalise)) {
+    return {
+      codigo: 'CREDENCIAIS_INVALIDAS',
+      mensagem: 'Usuário ou senha admin recusados pelo servidor PostgreSQL destino.',
+    };
+  }
+
+  if (/connection refused|ECONNREFUSED/i.test(textoAnalise)) {
+    return {
+      codigo: 'CONEXAO_RECUSADA',
+      mensagem: `Conexão recusada em ${host}:${porta} (verifique se o PostgreSQL está ativo, listen_addresses e firewall/Security Group).`,
+    };
+  }
+
+  if (
+    err?.code === 'ETIMEDOUT' ||
+    Boolean(err?.killed && err?.signal === 'SIGTERM') ||
+    /timeout expired|ETIMEDOUT|timed out/i.test(textoAnalise)
+  ) {
+    return {
+      codigo: 'TIMEOUT_CONEXAO',
+      mensagem: `Tempo esgotado ao conectar em ${host}:${porta} (verifique rota privada VPC e Security Group/firewall na porta informada).`,
+    };
+  }
+
+  const linhaLimpa = extrairLinhaLimpaPg(stderrLimpo, msgLimpa);
+  return {
+    codigo: ferramenta === 'psql' ? 'ERRO_PSQL' : 'FALHA_COPIA',
+    mensagem: linhaLimpa || `Falha ao executar ${ferramenta} no servidor PostgreSQL destino (${host}:${porta}).`,
+  };
+}
+
+function criarErroPg(err, destino, opts) {
+  const { codigo, mensagem } = diagnosticarErroPsql(err, destino, opts);
+  const erro = new Error(mensagem);
+  erro.codigo = codigo;
+  return erro;
+}
+
 /**
  * Adaptador real de operações de host (docker compose / psql / pg_dump / pg_restore / flock).
  * Pode ser substituído por dublê nos testes unitários e de integração.
  */
-export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, pastaTmpBase }) {
+export function criarOperacoesReaisHost({
+  pastaApp,
+  pastaScripts,
+  arquivoTrava,
+  pastaTmpBase,
+  executarComando = execFileAsync,
+  conferirRota = conferirRotaHost,
+}) {
   const dcArgs = ['compose', '--env-file', '.env', '--env-file', 'gerados.env', '--env-file', 'banco.env', '--env-file', 'imagens.env'];
 
+  try {
+    mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
+  } catch {
+    // Em instanciações ociosas sem permissão no caminho padrão, a criação é refeita antes de cada mkdtempSync.
+  }
+
   async function rodarCompose(args, envExtra = {}, timeout = 120_000) {
-    const { stdout } = await execFileAsync('docker', [...dcArgs, ...args], {
+    const { stdout } = await executarComando('docker', [...dcArgs, ...args], {
       cwd: pastaApp,
       env: { ...process.env, ...envExtra },
       timeout,
@@ -95,7 +232,8 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
     return stdout;
   }
 
-  async function executarPsqlDestino(destino, sql, { database = 'postgres', timeout = 15_000 } = {}) {
+  async function executarPsqlDestino(destino, sql, { database = 'postgres', timeout = 15_000, propagarErroBruto = false } = {}) {
+    mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
     const tmpDir = mkdtempSync(join(pastaTmpBase, 'psql-'));
     chmodSync(tmpDir, 0o700);
     try {
@@ -114,15 +252,45 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
         gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
         env.PGSSLROOTCERT = caPath;
       }
-      const { stdout } = await execFileAsync(
+      const { stdout } = await executarComando(
         'psql',
-        ['-X', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|', '-c', sql],
+        ['-X', '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-At', '-F', '|', '-c', sql],
         { env, timeout, maxBuffer: 4 * 1024 * 1024 },
       );
       return stdout.trim();
+    } catch (err) {
+      if (propagarErroBruto) throw err;
+      throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * Executa consulta administrativa em banco de manutenção com fallback automático:
+   * `-d postgres` → `-d <destino.banco>` → `-d template1` quando `database "..." does not exist`.
+   */
+  async function executarPsqlManutencao(destino, sql, { timeout = 15_000 } = {}) {
+    const candidatos = ['postgres'];
+    if (destino.banco && !candidatos.includes(destino.banco)) candidatos.push(destino.banco);
+    if (!candidatos.includes('template1')) candidatos.push('template1');
+
+    let ultimoErro;
+    for (let i = 0; i < candidatos.length; i += 1) {
+      const db = candidatos[i];
+      try {
+        const saida = await executarPsqlDestino(destino, sql, { database: db, timeout, propagarErroBruto: true });
+        return { saida, bancoManutencao: db };
+      } catch (err) {
+        ultimoErro = err;
+        const temProximo = i < candidatos.length - 1;
+        if (temProximo && ehErroBancoInexistente(err, db)) {
+          continue;
+        }
+        throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
+      }
+    }
+    throw criarErroPg(ultimoErro, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
   }
 
   return {
@@ -131,7 +299,7 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
       mkdirSync(dirname(arquivoTrava), { recursive: true });
       const lockScript = 'exec 9>"$1"; flock -n 9 || exit 75; echo OK';
       try {
-        await execFileAsync('bash', ['-c', lockScript, '_', arquivoTrava], { timeout: 5_000 });
+        await executarComando('bash', ['-c', lockScript, '_', arquivoTrava], { timeout: 5_000 });
       } catch (err) {
         if (err && typeof err === 'object' && 'code' in err && err.code === 75) {
           const e = new Error('Operação em andamento na VM (trava ocupada por deploy ou outra troca).');
@@ -144,8 +312,8 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
 
     async testarConexao(destino, tamanhoOrigemBytes = 0) {
       const inicio = Date.now();
-      const rota_dev = conferirRotaHost(destino.host);
-      const info = await executarPsqlDestino(
+      const rota_dev = conferirRota(destino.host);
+      const { saida: info, bancoManutencao } = await executarPsqlManutencao(
         destino,
         `SELECT current_setting('server_version'), coalesce(s.ssl, false), r.rolcreatedb, r.rolcreaterole
          FROM pg_roles r
@@ -172,6 +340,7 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
       const existe = await executarPsqlDestino(
         destino,
         `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+        { database: bancoManutencao },
       );
       const banco_existe = existe === '1';
       let tabelas_existentes = 0;
@@ -206,13 +375,18 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
 
     async prepararBanco(destino, { modoPreparo, superadminSnapshot }) {
       const inicio = Date.now();
-      const existe = await executarPsqlDestino(destino, `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`);
+      const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
+        destino,
+        `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+      );
       let banco_criado = false;
       if (existe !== '1') {
-        await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`);
+        const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+        await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
         banco_criado = true;
       }
       // Reutiliza o próprio banco.sh em pasta temporária isolada apontando para o destino
+      mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
       const tmpApp = mkdtempSync(join(pastaTmpBase, 'prep-'));
       chmodSync(tmpApp, 0o700);
       try {
@@ -235,20 +409,18 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
           gravarAtomico(join(tmpApp, 'certs', 'dbaas-ca.pem'), `${destino.ca_pem}\n`, 0o644);
         }
         atualizarTlsImagensEnv(join(tmpApp, 'imagens.env'), destino.ca_pem ? 'verify-full' : 'require');
-        await execFileAsync('bash', [join(pastaScripts, 'banco.sh')], {
-          env: { ...process.env, MACUXIERP_DIR: tmpApp },
-          timeout: 300_000,
-        });
+        try {
+          await executarComando('bash', [join(pastaScripts, 'banco.sh')], {
+            env: { ...process.env, MACUXIERP_DIR: tmpApp },
+            timeout: 300_000,
+          });
+        } catch (err) {
+          throw criarErroPg(err, destino, { ferramenta: 'psql', segredos: [destino.admin_senha] });
+        }
         if (modoPreparo === 'superadmin' && superadminSnapshot && superadminSnapshot.id) {
-          const esc = (v) => String(v).replace(/'/g, "''");
-          await executarPsqlDestino(
-            destino,
-            `INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, perfil, ativo, deve_trocar_senha)
-             VALUES ('${esc(superadminSnapshot.id)}', '${esc(superadminSnapshot.email)}', '${esc(superadminSnapshot.nome)}',
-                     '${esc(superadminSnapshot.senha_hash)}', 'superadmin', true, false)
-             ON CONFLICT (id) DO NOTHING`,
-            { database: destino.banco },
-          );
+          await executarPsqlDestino(destino, montarSqlSnapshotSuperadmin(superadminSnapshot), {
+            database: destino.banco,
+          });
         }
       } finally {
         rmSync(tmpApp, { recursive: true, force: true });
@@ -276,6 +448,7 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
     },
 
     async copiarDadosCompleto(destino) {
+      mkdirSync(pastaTmpBase, { recursive: true, mode: 0o700 });
       const tmpDir = mkdtempSync(join(pastaTmpBase, 'copia-'));
       chmodSync(tmpDir, 0o700);
       try {
@@ -301,14 +474,26 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
           ...(existsSync(origemCa) ? { PGSSLROOTCERT: origemCa } : {}),
         };
         // Dump lógico sem SUPERUSER (--no-owner --no-privileges)
-        await execFileAsync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '-f', dumpPath], {
-          env: envOrigem,
-          timeout: 600_000,
-        });
+        try {
+          await executarComando('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '-f', dumpPath], {
+            env: envOrigem,
+            timeout: 600_000,
+          });
+        } catch (err) {
+          throw criarErroPg(
+            err,
+            { host: origemHost, porta: Number(origemPorta) || 5432, admin_senha: origemSenha },
+            { ferramenta: 'pg_dump', segredos: [origemSenha, destino.admin_senha] },
+          );
+        }
 
-        const existe = await executarPsqlDestino(destino, `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`);
+        const { saida: existe, bancoManutencao } = await executarPsqlManutencao(
+          destino,
+          `SELECT 1 FROM pg_database WHERE datname = '${destino.banco}'`,
+        );
         if (existe !== '1') {
-          await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`);
+          const dbCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+          await executarPsqlDestino(destino, `CREATE DATABASE ${destino.banco}`, { database: dbCriacao });
         }
         const envDest = {
           ...process.env,
@@ -324,11 +509,15 @@ export function criarOperacoesReaisHost({ pastaApp, pastaScripts, arquivoTrava, 
           gravarAtomico(caPath, `${destino.ca_pem}\n`, 0o600);
           envDest.PGSSLROOTCERT = caPath;
         }
-        await execFileAsync(
-          'pg_restore',
-          ['--no-owner', '--no-privileges', '--clean', '--if-exists', '--dbname', destino.banco, dumpPath],
-          { env: envDest, timeout: 600_000 },
-        );
+        try {
+          await executarComando(
+            'pg_restore',
+            ['--no-owner', '--no-privileges', '--clean', '--if-exists', '--dbname', destino.banco, dumpPath],
+            { env: envDest, timeout: 600_000 },
+          );
+        } catch (err) {
+          throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origemSenha, destino.admin_senha] });
+        }
         await this.prepararBanco(destino, { modoPreparo: 'completo' });
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
@@ -808,17 +997,19 @@ export function criarControladorDbctl({
         return { ok: true, operacao_id: reg.operacao_id, preparo_ok: true, pronto_para_ativar: true, resumo };
       } catch (err) {
         const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao preparar o banco.', [destino.admin_senha]);
+        const codigo = (err && typeof err === 'object' && 'codigo' in err && typeof err.codigo === 'string') ? err.codigo : 'FALHA_PREPARO';
         auditar({
           acao: 'preparar',
           ator_id,
           request_id,
           resultado: 'erro',
+          codigo,
           host: destino.host,
           porta: destino.porta,
           banco: destino.banco,
           duracao_ms: Math.max(1, Date.now() - inicio),
         });
-        return { ok: false, codigo: 'FALHA_PREPARO', motivo };
+        return { ok: false, codigo, motivo };
       }
     }
 
@@ -1124,11 +1315,12 @@ export function montarSqlSnapshotSuperadmin(snap) {
   }
 
   let sqlRecuperacaoHashes = 'NULL';
-  if (Array.isArray(snap.recuperacao_hashes)) {
+  const recuperacaoHashes = snap.recuperacao_hashes ?? snap.totp_codigos_recuperacao_hash;
+  if (Array.isArray(recuperacaoHashes)) {
     sqlRecuperacaoHashes =
-      snap.recuperacao_hashes.length === 0
+      recuperacaoHashes.length === 0
         ? 'ARRAY[]::text[]'
-        : `ARRAY[${snap.recuperacao_hashes.map((h) => `'${esc(h)}'`).join(', ')}]::text[]`;
+        : `ARRAY[${recuperacaoHashes.map((h) => `'${esc(h)}'`).join(', ')}]::text[]`;
   }
 
   return `INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, perfil, ativo, deve_trocar_senha, totp_segredo_cifrado, totp_ativado_em, totp_ultimo_passo, recuperacao_hashes)

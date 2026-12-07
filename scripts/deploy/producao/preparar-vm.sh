@@ -128,7 +128,7 @@ if ! command -v psql >/dev/null 2>&1 || ! command -v pg_dump >/dev/null 2>&1 || 
   log "dbctl: instalando postgresql-client-16 (fallback postgresql-client) para psql, pg_dump e pg_restore"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  if ! apt-get install -y -q --no-install-recommends postgresql-client-16; then
+  if ! (apt-cache show postgresql-client-16 >/dev/null 2>&1 && apt-get install -y -q --no-install-recommends postgresql-client-16); then
     apt-get install -y -q --no-install-recommends postgresql-client
   fi
 fi
@@ -138,6 +138,7 @@ for pg_bin in psql pg_dump pg_restore; do
     exit 1
   fi
 done
+log "dbctl: $(psql --version)"
 
 DBCTL_ETC=/etc/macuxi
 DBCTL_ERP_ETC="$DBCTL_ETC/erp"
@@ -284,7 +285,7 @@ Type=simple
 User=$USUARIO
 Group=$SOCK_GRP
 SupplementaryGroups=docker
-RuntimeDirectory=macuxi-erp-dbctl
+RuntimeDirectory=macuxi-erp-dbctl macuxi-erp-dbctl/tmp
 RuntimeDirectoryMode=0750
 Environment=MACUXI_DBCTL_SOCKET=$DBCTL_SOCK
 Environment=MACUXI_DBCTL_CONFIG_DIR=$DBCTL_ETC
