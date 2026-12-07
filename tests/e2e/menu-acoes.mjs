@@ -23,7 +23,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { abasDaEmpresa, abrirNavegador, argumento, entrar, LARGURAS_PRINT, novoContexto, urlsDasTelas, PORTAL } from './apoio-e2e.mjs';
+import { abasDaEmpresa, abrirNavegador, argumento, entrar, LARGURAS_PRINT, novoContexto, urlsDasTelas } from './apoio-e2e.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -441,14 +441,14 @@ try {
     const urls = urlsDasTelas(dados).filter((u) => u.contexto !== 'sem-sessao');
     for (const { nome, viewport } of LARGURAS_PRINT) {
       const opcoes = { viewport, deviceScaleFactor: 1 };
-      const sessao = async (u, chegou) => {
+      const sessao = async (u, seletor) => {
         const p = await (await novoContexto(navegador, opcoes)).newPage();
         p.setDefaultTimeout(30_000);
         await entrar(p, BASE, u);
-        await p.waitForURL((x) => chegou(new URL(x).pathname));
+        await p.locator(seletor).waitFor();
         return p;
       };
-      const paginas = { bko: await sessao(dados.administrador, (c) => !c.startsWith('/login')), portal: await sessao(dados.superadmin, (c) => c === PORTAL) };
+      const paginas = { bko: await sessao(dados.administrador, 'header.topo'), portal: await sessao(dados.superadmin, '.casca-plataforma header.topo') };
       const visitar = async (p, url) => {
         await p.goto(`${BASE}${url}`, { waitUntil: 'load' });
         await p.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});

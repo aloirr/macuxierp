@@ -76,6 +76,17 @@ try {
     await entrar(pagina, BASE, adm);
     await pagina.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
     exigir(caminho(pagina) === '/', `BKO em ${caminho(pagina)}`);
+    exigir((await pagina.locator(`nav#menu-principal a[href="${PORTAL}"]`).count()) === 0, 'usuário BKO sem mx_config viu link do grupo Plataforma');
+  });
+
+  await passo('(1b) usuário comum do BKO tentando acessar /plataforma/acesso recebe Acesso indisponível sem perder a sessão BKO', async () => {
+    await pagina.goto(`${BASE}${PORTAL}/acesso`, { waitUntil: 'networkidle' });
+    await pagina.getByRole('heading', { level: 1, name: 'Acesso indisponível' }).waitFor({ timeout: 30_000 });
+    exigir(!(await pagina.content()).includes(sa.email), 'usuário BKO viu dado de superadmin em /plataforma/acesso');
+    await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await pagina.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
+    exigir(caminho(pagina) === '/', `sessão BKO não preservada ao voltar para "/": caiu em ${caminho(pagina)}`);
+    await pagina.context().close();
   });
 
   await passo('(2) rotas antigas do login: /login, /login?destino=/config e /config/entrar respondem 308 para "/"', async () => {
@@ -98,19 +109,28 @@ try {
     await print(portal, '01-config-vai-ao-login.png');
   });
 
-  await passo('(4) o e-mail só de superadmin entra só com e-mail e senha e abre o portal /config, nunca a tela do BKO', async () => {
+  await passo('(4) o e-mail só de superadmin entra só com e-mail e senha e abre a casca unificada na raiz "/" com menu modular (módulos da empresa + Plataforma)', async () => {
     await campo(portal, 'email').fill(sa.email);
     await portal.getByLabel('Senha', { exact: true }).fill(sa.senha);
     await portal.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await portal.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
+    await portal.locator('.casca-plataforma header.topo').waitFor({ timeout: 30_000 });
+    await portal.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
     await portal.waitForLoadState('networkidle').catch(() => undefined);
-    exigir(caminho(portal).startsWith(PORTAL), `abriu ${caminho(portal)}`);
-    exigir((await portal.getByText('Boas-vindas ao Macuxi ERP').count()) === 0, 'abriu a tela do BKO');
+    exigir(caminho(portal) === '/', `superadmin abriu ${caminho(portal)} em vez da raiz "/"`);
+    const menu = portal.locator('nav#menu-principal');
+    const hrefs = await menu.locator('a[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    for (const esperado of ['/empresa/dados-cadastrais', '/empresa/licencas', '/empresa/integracao', PORTAL, `${PORTAL}/acesso`]) {
+      exigir(hrefs.includes(esperado), `menu modular sem link canônico ${esperado}: ${hrefs.join(', ')}`);
+    }
+    for (const duplicado of [`${PORTAL}/licencas`, `${PORTAL}/integracoes`, `${PORTAL}/perfil`, `${PORTAL}/inicio`]) {
+      exigir(!hrefs.includes(duplicado), `menu modular ainda traz link legado duplicado ${duplicado}`);
+    }
     await print(portal, '02-portal-config-aberto.png');
   });
 
-  await passo('(4a) Meu perfil do /config mostra o nome e o e-mail do superadmin da sessão (migração 0091, #1042)', async () => {
-    await portal.goto(`${BASE}${PORTAL}/perfil`);
+  await passo('(4a) /plataforma/perfil redireciona para /perfil (tela canônica) com nome, e-mail e perfil Plataforma', async () => {
+    await portal.goto(`${BASE}${PORTAL}/perfil`, { waitUntil: 'networkidle' });
+    exigir(caminho(portal) === '/perfil', `/plataforma/perfil ficou em ${caminho(portal)} em vez de /perfil`);
     await portal.getByRole('heading', { name: 'Meu perfil', level: 1 }).waitFor({ timeout: 30_000 });
     const bloco = portal.getByRole('region', { name: 'Dados cadastrais' });
     const valorDe = async (rotulo) => (await bloco.locator('dl > div', { has: portal.locator('dt', { hasText: new RegExp(`^${rotulo}$`, 'i') }) }).locator('dd').innerText()).trim();
@@ -120,9 +140,9 @@ try {
     await print(portal, '04-config-meu-perfil.png');
   });
 
-  await passo('(4b) Acesso: o menu abre /config/acesso e a lista traz o superadmin com Nome, E-mail, Perfil "Master", Situação "Ativo" e "Somente leitura"', async () => {
-    await portal.goto(`${BASE}${PORTAL}`);
-    await abrirItemDoMenu(portal, `${PORTAL}/acesso`); // grupo Acesso > Usuários (acordeão, T-0140-B)
+  await passo('(4b) Acesso: o menu abre /plataforma/acesso e a lista traz o superadmin com Nome, E-mail, Perfil "Master", Situação "Ativo" e "Somente leitura"', async () => {
+    await portal.goto(`${BASE}/`);
+    await abrirItemDoMenu(portal, `${PORTAL}/acesso`); // grupo Plataforma > Usuários (acordeão, T-0140-B)
     await portal.waitForURL((u) => new URL(u).pathname === `${PORTAL}/acesso`, { timeout: 30_000 });
     await portal.getByRole('heading', { name: /^Usuários/, level: 1 }).waitFor({ timeout: 30_000 }); // título da tela desde o #1091 (T-0140-B)
     exigir((await portal.getByText('Não foi possível carregar a equipe.').count()) === 0, 'a tela Acesso mostrou o erro de carga');
@@ -163,6 +183,25 @@ try {
     const html = await portal.content();
     exigir(!/\$argon2|totp_segredo|senha_hash/i.test(html), 'o HTML da tela Acesso traz hash ou segredo');
     exigir(!html.includes(sa.senha), 'o HTML da tela Acesso traz a senha');
+  });
+
+  await passo('(4d) URLs legadas (/plataforma/inicio, /licencas, /integracoes, /empresas/[id]) redirecionam para telas canônicas preservando empresa', async () => {
+    await portal.goto(`${BASE}${PORTAL}/inicio`, { waitUntil: 'networkidle' });
+    exigir(caminho(portal) === '/', `/plataforma/inicio foi para ${caminho(portal)}`);
+
+    await portal.goto(`${BASE}${PORTAL}/licencas`, { waitUntil: 'networkidle' });
+    exigir(caminho(portal) === '/empresa/licencas', `/plataforma/licencas foi para ${caminho(portal)}`);
+    await portal.getByRole('heading', { level: 1, name: 'Licenças' }).waitFor({ timeout: 30_000 });
+
+    await portal.goto(`${BASE}${PORTAL}/integracoes`, { waitUntil: 'networkidle' });
+    const urlInt = new URL(portal.url());
+    exigir(urlInt.pathname === '/empresa/integracao' && urlInt.searchParams.get('aba') === 'api', `/plataforma/integracoes foi para ${urlInt.pathname}${urlInt.search}`);
+    await portal.getByRole('heading', { level: 1, name: 'Integração' }).waitFor({ timeout: 30_000 });
+
+    await portal.goto(`${BASE}${PORTAL}/empresas/${dados.empresa.id}`, { waitUntil: 'networkidle' });
+    exigir(caminho(portal) === '/empresa/dados-cadastrais', `/plataforma/empresas/[id] foi para ${caminho(portal)}`);
+    const nomeSeletor = ((await portal.locator('.seletor-empresa-nome').textContent()) ?? '').trim();
+    exigir(nomeSeletor === dados.empresa.nome, `empresa selecionada no seletor "${nomeSeletor}", esperado "${dados.empresa.nome}"`);
     await portal.context().close();
   });
 

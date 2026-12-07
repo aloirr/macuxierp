@@ -34,15 +34,17 @@ const r = criarRoteiro(SAIDA);
 for (const { nome: larg, viewport } of LARGURAS_PRINT) {
   const p = await (await novoContexto(nav, { viewport, deviceScaleFactor: 2 })).newPage();
   p.setDefaultTimeout(60_000);
-  await r.passo(`[${larg}] superadmin entra no /config`, async () => {
+  await r.passo(`[${larg}] superadmin entra na casca unificada em "/"`, async () => {
     await entrar(p, BASE, dados.superadmin);
-    await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL));
+    await p.locator('.casca-plataforma header.topo').waitFor();
+    exigir(new URL(p.url()).pathname === '/', `superadmin caiu em ${new URL(p.url()).pathname}`);
   });
   const titulo = p.getByRole('heading', { name: 'Identificação' });
   const ficha = () => p.locator('section[aria-labelledby="h-ficha"]');
   const atualizar = async (caso) => {
     await p.goto(`${BASE}${PORTAL}/empresas/${dados.empresas[caso]}`);
     await titulo.waitFor();
+    exigir(new URL(p.url()).pathname === '/empresa/dados-cadastrais', `${caso}: /empresas/[id] ficou em ${new URL(p.url()).pathname}`);
     const antes = await ficha().innerText();
     await p.getByRole('button', { name: 'Atualizar pela Receita', exact: true }).click();
     const aviso = p.locator('[role="alert"], [role="status"]').filter({ hasText: /Receita|Ficha|Consulta/ }).first();

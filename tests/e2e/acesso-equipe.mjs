@@ -103,7 +103,7 @@ try {
   consulta = await novaPagina();
   await passo('(C1) a Consulta entra pela raiz e cai no Acesso: só a lista, sem coluna Perfil, sem "+ Novo" nem link de edição', async () => {
     await entrarPelaRaiz(consulta, luana);
-    await consulta.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
+    await consulta.locator('.casca-plataforma header.topo').waitFor({ timeout: 30_000 });
     await abrir(consulta, PORTAL);
     exigir(caminho(consulta) === `${PORTAL}/acesso`, `/config levou a ${caminho(consulta)}`);
     const cab = (await consulta.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
@@ -140,7 +140,7 @@ try {
   const p = await novaPagina();
   await passo('(A1) a Administradora entra e vê a lista com Perfil, "Ações" por linha, "+ Novo" (janela) no rodapé e Auditoria; o menu da Plataforma tem um nível só', async () => {
     await entrarPelaRaiz(p, helena);
-    await p.waitForURL((u) => new URL(u).pathname.startsWith(PORTAL), { timeout: 30_000 });
+    await p.locator('.casca-plataforma header.topo').waitFor({ timeout: 30_000 });
     await abrir(p, `${PORTAL}/acesso`);
     const cab = (await p.locator('th').allInnerTexts()).map((t) => t.trim().toLowerCase());
     // T-0140-B: a coluna "Ações" (cabeçalho só para o leitor de tela) com "Editar" e "Ações de <usuário>" em cada linha.
@@ -286,7 +286,7 @@ try {
   await p.context().close();
 
   // ------------------------------------------------------------------ identidade de empresa
-  await passo('(E1) a administradora da empresa (sem identidade de plataforma) entra no BKO e não chega ao Acesso', async () => {
+  await passo('(E1) a administradora da empresa (sem identidade de plataforma) entra no BKO, recebe Acesso indisponível em /plataforma/acesso e mantém a sessão BKO', async () => {
     const e = await novaPagina();
     await entrarPelaRaiz(e, adm);
     // a raiz é também o login: espera o BKO (o título "Início"), não só o caminho
@@ -297,9 +297,11 @@ try {
     const html = await e.content();
     exigir(!html.includes(helena.email) && !html.includes('Helena Exemplo'), 'a identidade de empresa viu a equipe');
     const indisponivel = (await e.getByRole('heading', { name: 'Acesso indisponível' }).count()) === 1;
-    if (!indisponivel) divergencias.push(`identidade de empresa em /config/acesso: a tela real leva a "${ficou}" (sem sessão do /config), não à página "Acesso indisponível" da simulação`);
-    exigir(indisponivel || !ficou.startsWith(`${PORTAL}/acesso`), `ficou em ${ficou} sem a página de acesso indisponível`);
+    exigir(indisponivel, `identidade de empresa em ${PORTAL}/acesso ficou em ${ficou} sem a página "Acesso indisponível"`);
     await print(e, 'empresa-sem-acesso-1366.png');
+    await abrir(e, '/');
+    await e.getByRole('heading', { name: 'Início' }).waitFor({ timeout: 30_000 });
+    exigir(caminho(e) === '/', `sessão BKO não preservada após Acesso indisponível: caiu em ${caminho(e)}`);
     await e.context().close();
   });
 } finally {
