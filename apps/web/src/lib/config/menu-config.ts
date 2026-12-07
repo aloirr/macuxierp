@@ -22,6 +22,8 @@ export const ROTA_ACESSO = DESTINOS_PLATAFORMA.usuarios.rota;
 export const ROTA_NOVO_USUARIO = `${ROTA_ACESSO}?novo=1`;
 export const rotaUsuarioEquipe = (id: string): string => `${ROTA_ACESSO}?editar=${encodeURIComponent(id)}`;
 export const ROTA_AUDITORIA = DESTINOS_PLATAFORMA.auditoria.rota;
+/** ERP-04 (ADR 0012 §7-A): Plataforma › Meu autenticador (2FA) (Master/Superadmin). */
+export const ROTA_AUTENTICADOR = DESTINOS_PLATAFORMA.autenticador.rota;
 /** Frente D (ADR 0028, RF-BD-01): Plataforma › Banco de Dados (exclusivo Master). */
 export const ROTA_BANCO_DADOS = DESTINOS_PLATAFORMA.bancoDados.rota;
 /** Frente E (ADR 0029): Plataforma › E-mail (Macuxi Mail, exclusivo Master). */
@@ -54,6 +56,9 @@ export const mostraBancoDados = (permissoes: readonly string[] | undefined): boo
 export const mostraEmail = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.email') === true;
 /** Assistente IA: só o Master (fora da matriz, ADR 0090); sem o campo `permissoes`, nunca. */
 export const mostraIa = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.ia') === true;
+/** Meu autenticador (2FA): visível para Master/Superadmin autenticado na Plataforma (ERP-04). */
+export const mostraAutenticador = (filtro: FiltroPlataforma | undefined): boolean =>
+  filtro !== undefined && (filtro.perfil === 'superadmin' || mostraBancoDados(filtro.permissoes));
 
 /** O operador da plataforma tem permissão para gerenciar integrações REST da empresa ativa no grupo `Empresa` (`/empresa/integracao`)? */
 export function podeVerIntegracaoPlataforma(acessoConfig: boolean | FiltroPlataforma): boolean {
@@ -70,6 +75,7 @@ export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] 
   const p = filtro === undefined ? undefined : permissoesDe(filtro);
   const itens: ItemPlataforma[] = [];
   if (todos || mostraAuditoria(p)) itens.push(item('auditoria'));
+  if (!todos && mostraAutenticador(filtro)) itens.push(item('autenticador'));
   if (!todos && mostraBancoDados(p)) itens.push(item('bancoDados'));
   if (!todos && mostraEmail(p)) itens.push(item('email'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));

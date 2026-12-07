@@ -27,21 +27,22 @@ function Falha({ e }: { e: unknown }) {
  */
 export default async function BancoDadosPagina() {
   const token = await exigirTokenConfig();
-  let status: Awaited<ReturnType<typeof carregar>>;
+  let dados: Awaited<ReturnType<typeof carregar>>;
   try {
-    status = await carregar(token);
+    dados = await carregar(token);
   } catch (e) {
     if (e instanceof ConfigNaoAutenticado) redirect(ROTA_ENCERRAR);
     if (e instanceof ConfigSemPermissao) redirect(ROTA_ACESSO);
     return <Falha e={e} />;
   }
-  if (status === null) redirect(ROTA_ACESSO);
-  return <TelaBancoDados statusInicial={status} />;
+  if (dados === null) redirect(ROTA_ACESSO);
+  return <TelaBancoDados statusInicial={dados.status} totpAtivo={dados.totpAtivo} />;
 }
 
 /** `null` = não é Master (volta a Usuários). */
 async function carregar(token: string) {
   const eu = await euPlataforma(token);
   if (eu.superadmin.perfil !== 'superadmin') return null;
-  return lerStatusBanco(token);
+  const status = await lerStatusBanco(token);
+  return { status, totpAtivo: Boolean(eu.totp_ativo) };
 }

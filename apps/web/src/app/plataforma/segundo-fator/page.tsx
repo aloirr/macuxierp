@@ -23,7 +23,7 @@ export default async function PaginaSegundoFator() {
     throw e;
   }
   if (eu.deve_trocar_senha) redirect(ROTA_SENHA);
-  if (!eu.segundo_fator_pendente && eu.proximo_passo === undefined) redirect('/plataforma');
+  if (eu.totp_ativo && !eu.segundo_fator_pendente && eu.proximo_passo === undefined) redirect('/plataforma');
 
   const modo = eu.totp_ativo ? 'verificar' : 'cadastrar';
   const cadastroInicial =

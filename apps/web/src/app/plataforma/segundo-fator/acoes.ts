@@ -1,20 +1,27 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { ativarTotp, confirmarSegundoFator, iniciarCadastroTotp } from '@/lib/config/api';
+import { ativarTotp, confirmarSegundoFator, iniciarCadastroTotp, type CadastroTotpNormalizado } from '@/lib/config/api';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
+import { ROTA_AUTENTICADOR, ROTA_BANCO_DADOS } from '@/lib/config/menu-config';
 import { emitirEGravarTokenEmpresa } from '@/lib/sessao';
 
 const CODIGO_6 = /^\d{6}$/;
 
-/** T-0090 (ADR 0012 §7-A): ações de servidor do segundo fator (TOTP e códigos de recuperação). */
-export async function iniciarCadastroTotpAcao(): Promise<Resultado<{ segredo_base32: string; otpauth_uri: string }>> {
+/** T-0090 / ERP-04 (ADR 0012 §7-A): ações de servidor do segundo fator (TOTP e códigos de recuperação). */
+export async function iniciarCadastroTotpAcao(): Promise<Resultado<CadastroTotpNormalizado>> {
   return executarConfig('segundo_fator', (t) => iniciarCadastroTotp(t));
 }
 
 export async function ativarTotpAcao(codigo: string): Promise<Resultado<{ codigos_recuperacao: string[] }>> {
   const limpo = codigo.replace(/\s+/g, '');
   if (!CODIGO_6.test(limpo)) return falha('Informe os 6 dígitos do autenticador.', { codigo: 'Use exatamente 6 dígitos.' });
-  return executarConfig('segundo_fator', (t) => ativarTotp(t, limpo));
+  const r = await executarConfig('segundo_fator', (t) => ativarTotp(t, limpo));
+  if (r.ok) {
+    revalidatePath(ROTA_AUTENTICADOR);
+    revalidatePath(ROTA_BANCO_DADOS);
+  }
+  return r;
 }
 
 export async function confirmarSegundoFatorAcao(entrada: {

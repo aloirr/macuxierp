@@ -158,13 +158,13 @@ describe('BotaoAtualizar e BarraRodapeAtualizar (MENOS É MAIS + Botões sempre 
     expect(h.match(/data-botao-atualizar=""/g)).toHaveLength(3);
   });
 
-  it('TelaBancoDados exibe exatamente 1 botão Atualizar por aba no rodapé fixo (Monitoramento e Trocar/Migrar)', () => {
+  it('TelaBancoDados (tela única sem abas) exibe exatamente 1 botão Atualizar no rodapé fixo entre Alterar servidor e Reverter', () => {
     const h = renderToStaticMarkup(<TelaBancoDados statusInicial={STATUS_BANCO} />);
-    expect(h.match(/class="rodape-pagina bd-rodape"/g)).toHaveLength(2);
-    expect(h.match(/data-botao-atualizar=""/g)).toHaveLength(2);
-    // Na aba Trocar, Atualizar fica antes do botão destrutivo à direita
-    const segundaBarra = h.slice(h.lastIndexOf('class="rodape-pagina bd-rodape"'));
-    expect(segundaBarra.indexOf('data-botao-atualizar=""')).toBeLessThan(segundaBarra.indexOf('>Reverter</button>'));
+    expect(h.match(/class="rodape-pagina bd-rodape"/g)).toHaveLength(1);
+    expect(h.match(/data-botao-atualizar=""/g)).toHaveLength(1);
+    const barra = h.slice(h.indexOf('class="rodape-pagina bd-rodape"'));
+    expect(barra.indexOf('>Alterar servidor</button>')).toBeLessThan(barra.indexOf('data-botao-atualizar=""'));
+    expect(barra.indexOf('data-botao-atualizar=""')).toBeLessThan(barra.indexOf('>Reverter</button>'));
   });
 
   it('TelaIaPlataforma usa rodapé fixo rodape-pagina com Atualizar antes do destrutivo à direita', () => {
