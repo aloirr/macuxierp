@@ -499,3 +499,92 @@ describe('T-0223 e T-0225: previsão de chegada no estoque e regras CIF da filia
     expect(validarRegistro(comPrevisao, () => true)).toBeNull();
   });
 });
+
+describe('CICLO-01 / ERP-01: carga delta, desvinculação/revinculação e cenário THA-CLI-000001 / THA-TAB-AM1 / AUDSUP1 / AUDSUP2', () => {
+  const tabAm1Id = U(301);
+  const tabAm2Id = U(302);
+  const filialId = U(1);
+  const prodAudsup1Id = U(311);
+  const prodAudsup2Id = U(312);
+  const clienteId = U(320);
+
+  const clienteBase: EventoCliente = {
+    id: clienteId,
+    tipo_pessoa: 'PJ',
+    documento: CNPJ_OK,
+    ie: '123456',
+    ind_ie_dest: '1',
+    razao_social: 'Auto Pecas Modelo LTDA',
+    nome_fantasia: 'Modelo Pecas',
+    email_nfe: null,
+    limite_credito_centavos: 1_000_000,
+    condicao_pagamento_id: null,
+    tabela_preco_id: tabAm1Id,
+    filial_id: filialId,
+    vendedor_id: U(5),
+    external_id: 'THA-CLI-000001',
+    inativo: false,
+    enderecos: [{ id: U(321), tipo: 'principal', ...end }],
+  };
+
+  it('RN-INF-02 / RN-INF-03 (CICLO-01): delta de tabela_preco_id (troca -> null -> revinculação) preserva tabela_preco_external_id e idempotência de hash', () => {
+    const inicial = mapearCliente(clienteBase, '2026-12-07T10:00:00.000Z', { tabela: { chave: 'THA-TAB-AM1' } }).cliente;
+    expect(inicial.external_id).toBe('THA-CLI-000001');
+    expect(inicial.payload.tabela_preco_external_id).toBe('THA-TAB-AM1');
+    expect(inicial.fonte_refs.tabela_preco_id).toBe(tabAm1Id);
+    expect(validarRegistro(inicial, () => true)).toBeNull();
+
+    // Delta 1: troca de tabela de preço
+    const trocado = mapearCliente(
+      { ...clienteBase, tabela_preco_id: tabAm2Id },
+      '2026-12-07T10:05:00.000Z',
+      { tabela: { chave: 'THA-TAB-AM2' } },
+    ).cliente;
+    expect(trocado.payload.tabela_preco_external_id).toBe('THA-TAB-AM2');
+    expect(trocado.fonte_refs.tabela_preco_id).toBe(tabAm2Id);
+    expect(trocado.hash).not.toBe(inicial.hash);
+    expect(validarRegistro(trocado, () => true)).toBeNull();
+
+    // Delta 2: desvinculação (null explícito vai ao Hub para limpar o vínculo no FDV)
+    const desvinculado = mapearCliente({ ...clienteBase, tabela_preco_id: null }, '2026-12-07T10:10:00.000Z').cliente;
+    expect(desvinculado.payload.tabela_preco_external_id).toBeNull();
+    expect('tabela_preco_external_id' in desvinculado.payload).toBe(true);
+    expect('tabela_preco_id' in desvinculado.fonte_refs).toBe(false);
+    expect(desvinculado.hash).not.toBe(trocado.hash);
+    expect(validarRegistro(desvinculado, () => true)).toBeNull();
+
+    // Delta 3: revinculação volta exatamente ao mesmo hash inicial (idempotente independente de ocorrido_em)
+    const revinculado = mapearCliente(clienteBase, '2026-12-07T10:15:00.000Z', { tabela: { chave: 'THA-TAB-AM1' } }).cliente;
+    expect(revinculado.payload.tabela_preco_external_id).toBe('THA-TAB-AM1');
+    expect(revinculado.fonte_refs.tabela_preco_id).toBe(tabAm1Id);
+    expect(revinculado.hash).toBe(inicial.hash);
+    expect(validarRegistro(revinculado, () => true)).toBeNull();
+  });
+
+  it('RN-INF-02 (CICLO-01): THA-TAB-AM1 com preços de AUDSUP1 (R$ 102,49 = 10249) e AUDSUP2 (R$ 386,12 = 38612) mapeiam sem perda', () => {
+    const refTab = mapearTabelaPreco(
+      { id: tabAm1Id, nome: 'Tabela AM 1', vigencia_inicio: '2026-01-01', vigencia_fim: null, padrao: false, external_id: 'THA-TAB-AM1', inativo: false },
+      EM,
+    );
+    expect(refTab.dados).toMatchObject({ chave: 'THA-TAB-AM1', nome: 'Tabela AM 1' });
+
+    const ctxPreco = { tabela: { chave: String(refTab.dados.chave), nome: String(refTab.dados.nome) }, filialPadraoId: filialId };
+    const pAudsup1 = mapearPreco(
+      U(331),
+      { tabela_preco_id: tabAm1Id, filial_id: filialId, produto_id: prodAudsup1Id, preco_centavos: 10_249, desconto_maximo_bp: 0, inativo: false, vigencia_inicio: '2026-01-01', vigencia_fim: null, external_id: 'THA-PRC-AUDSUP1-AM1' },
+      EM,
+      ctxPreco,
+    );
+    const pAudsup2 = mapearPreco(
+      U(332),
+      { tabela_preco_id: tabAm1Id, filial_id: filialId, produto_id: prodAudsup2Id, preco_centavos: 38_612, desconto_maximo_bp: 0, inativo: false, vigencia_inicio: '2026-01-01', vigencia_fim: null, external_id: 'THA-PRC-AUDSUP2-AM1' },
+      EM,
+      ctxPreco,
+    );
+
+    expect(pAudsup1.payload).toMatchObject({ external_id: 'THA-PRC-AUDSUP1-AM1', tabela_external_id: 'THA-TAB-AM1', preco_cents: 10_249 });
+    expect(pAudsup2.payload).toMatchObject({ external_id: 'THA-PRC-AUDSUP2-AM1', tabela_external_id: 'THA-TAB-AM1', preco_cents: 38_612 });
+    expect(validarRegistro(pAudsup1, () => true)).toBeNull();
+    expect(validarRegistro(pAudsup2, () => true)).toBeNull();
+  });
+});

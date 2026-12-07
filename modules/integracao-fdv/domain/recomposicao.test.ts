@@ -139,3 +139,116 @@ describe('referência da tabela de preço (a mesma leitura no espelho e no consu
     expect(Object.keys(ALVO_DA_CHAVE_REFS)).toHaveLength(Object.keys(CHAVE_FONTE_REFS).length + 1);
   });
 });
+
+describe('CICLO-01: reenvio isolado, reimportação de cliente antigo e delta via recomposição', () => {
+  const filialId = U(1);
+  const vendedorId = U(5);
+  const tabAm1Id = U(401);
+  const tabAm2Id = U(402);
+  const prodAudsup1Id = U(411);
+  const prodAudsup2Id = U(412);
+  const clienteId = U(420);
+
+  const tabAm1 = tabelaDaReferencia({ chave: 'THA-TAB-AM1', nome: 'Tabela AM 1', vigencia_inicio: '2026-01-01' })!;
+  const tabAm2 = tabelaDaReferencia({ chave: 'THA-TAB-AM2', nome: 'Tabela AM 2', vigencia_inicio: '2026-01-01' })!;
+  const fontesComTabelas = comFontes({
+    chave: (e, id) => {
+      if (e === 'filial' && id === filialId) return 'THA-FIL-1';
+      if (e === 'vendedor' && id === vendedorId) return 'THA-VEN-1';
+      if (e === 'produto' && id === prodAudsup1Id) return 'AUDSUP1';
+      if (e === 'produto' && id === prodAudsup2Id) return 'AUDSUP2';
+      return null;
+    },
+    tabela: (id) => (id === tabAm1Id ? tabAm1 : id === tabAm2Id ? tabAm2 : null),
+    filialPadraoId: filialId,
+  });
+
+  const eventoCliente = (tabelaPrecoId: string | null): EventoCliente => ({
+    id: clienteId,
+    tipo_pessoa: 'PJ',
+    documento: '12345678000195',
+    ie: null,
+    ind_ie_dest: '1',
+    razao_social: 'Auto Pecas Modelo LTDA',
+    nome_fantasia: 'Modelo Pecas',
+    email_nfe: null,
+    limite_credito_centavos: 1_000_000,
+    condicao_pagamento_id: null,
+    prazo_medio_dias: 30,
+    tabela_preco_id: tabelaPrecoId,
+    filial_id: filialId,
+    vendedor_id: vendedorId,
+    external_id: 'THA-CLI-000001',
+    inativo: false,
+    enderecos: [{ id: U(421), tipo: 'principal', ...end }],
+  });
+
+  it('RN-INF-02 / RN-INF-03 (CICLO-01): cliente antigo THA-CLI-000001 reenviado isoladamente após THA-TAB-AM1 já cadastrada preenche tabela_preco_external_id de forma idempotente', () => {
+    // Estado legado (anterior à CICLO-01): registro no espelho sem tabela_preco_external_id
+    const legadoBruto = mapearCliente(eventoCliente(tabAm1Id), '2026-11-20T10:00:00.000Z').cliente;
+    const espelhoLegado = recomporRegistro(legadoBruto, semFontes);
+    expect('tabela_preco_external_id' in espelhoLegado.payload).toBe(false);
+
+    // Reenvio isolado do cliente quando THA-TAB-AM1 já está na referência
+    const reenvio1 = recomporRegistro(
+      mapearCliente(eventoCliente(tabAm1Id), '2026-12-07T10:00:00.000Z').cliente,
+      fontesComTabelas,
+    );
+    expect(reenvio1.payload).toMatchObject({
+      external_id: 'THA-CLI-000001',
+      filial_external_id: 'THA-FIL-1',
+      vendedor_external_id: 'THA-VEN-1',
+      tabela_preco_external_id: 'THA-TAB-AM1',
+    });
+    expect(reenvio1.hash).not.toBe(espelhoLegado.hash);
+    expect(validarRegistro(reenvio1, () => true)).toBeNull();
+
+    // Reenvio isolado repetido (timestamp posterior): idempotente, mesmo hash
+    const reenvio2 = recomporRegistro(
+      mapearCliente(eventoCliente(tabAm1Id), '2026-12-07T10:30:00.000Z').cliente,
+      fontesComTabelas,
+    );
+    expect(reenvio2.hash).toBe(reenvio1.hash);
+    expect(reenvio2.payload.tabela_preco_external_id).toBe('THA-TAB-AM1');
+  });
+
+  it('RN-INF-02 / RN-INF-03 (CICLO-01): delta via recomposição (THA-TAB-AM1 -> THA-TAB-AM2 -> null -> THA-TAB-AM1) e preços AUDSUP1 (R$ 102,49) / AUDSUP2 (R$ 386,12)', () => {
+    const v1 = recomporRegistro(mapearCliente(eventoCliente(tabAm1Id), EM).cliente, fontesComTabelas);
+    const v2 = recomporRegistro(mapearCliente(eventoCliente(tabAm2Id), EM).cliente, fontesComTabelas);
+    const vNull = recomporRegistro(mapearCliente(eventoCliente(null), EM).cliente, fontesComTabelas);
+    const vVolta = recomporRegistro(mapearCliente(eventoCliente(tabAm1Id), '2026-12-07T12:00:00.000Z').cliente, fontesComTabelas);
+
+    expect(v1.payload.tabela_preco_external_id).toBe('THA-TAB-AM1');
+    expect(v2.payload.tabela_preco_external_id).toBe('THA-TAB-AM2');
+    expect(vNull.payload.tabela_preco_external_id).toBeNull();
+    expect('tabela_preco_external_id' in vNull.payload).toBe(true);
+    expect(vVolta.payload.tabela_preco_external_id).toBe('THA-TAB-AM1');
+    expect(vVolta.hash).toBe(v1.hash);
+    expect(new Set([v1.hash, v2.hash, vNull.hash]).size).toBe(3);
+
+    // Preços na tabela THA-TAB-AM1 recompostos com as chaves dos produtos AUDSUP1 e AUDSUP2
+    const p1 = recomporRegistro(
+      mapearPreco(
+        U(431),
+        { tabela_preco_id: tabAm1Id, filial_id: filialId, produto_id: prodAudsup1Id, preco_centavos: 10_249, desconto_maximo_bp: 0, inativo: false, vigencia_inicio: '2026-01-01', vigencia_fim: null, external_id: 'THA-PRC-AUDSUP1-AM1' },
+        EM,
+        { tabela: null, filialPadraoId: null },
+      ),
+      fontesComTabelas,
+    );
+    const p2 = recomporRegistro(
+      mapearPreco(
+        U(432),
+        { tabela_preco_id: tabAm1Id, filial_id: filialId, produto_id: prodAudsup2Id, preco_centavos: 38_612, desconto_maximo_bp: 0, inativo: false, vigencia_inicio: '2026-01-01', vigencia_fim: null, external_id: 'THA-PRC-AUDSUP2-AM1' },
+        EM,
+        { tabela: null, filialPadraoId: null },
+      ),
+      fontesComTabelas,
+    );
+
+    expect(p1.payload).toMatchObject({ tabela_external_id: 'THA-TAB-AM1', produto_external_id: 'AUDSUP1', preco_cents: 10_249 });
+    expect(p2.payload).toMatchObject({ tabela_external_id: 'THA-TAB-AM1', produto_external_id: 'AUDSUP2', preco_cents: 38_612 });
+    expect(validarRegistro(p1, () => true)).toBeNull();
+    expect(validarRegistro(p2, () => true)).toBeNull();
+  });
+});

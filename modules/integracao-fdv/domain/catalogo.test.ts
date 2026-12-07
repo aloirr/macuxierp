@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mapearCatalogoNo, mapearProduto, validarRegistro, type EventoProduto } from './mapeamento';
+import type { RegistroLote } from '../contracts';
+import { mapearCatalogoNo, mapearProduto, validarRegistro, type EventoProduto, type RegistroEspelho } from './mapeamento';
 import type { EventoCatalogoNo } from './mapeamento';
 import { entidadesEfetivas } from './configuracao';
+import { montarLotes } from './lote';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const EM = '2026-11-30T15:00:00.123Z';
@@ -139,5 +141,164 @@ describe('T-0166 habilitação independente do catalogo_no (0112)', () => {
   });
   it('RN-INF-02 / T-0166: envia catalogo_no somente quando explicitamente habilitado, sem repetir', () => {
     expect(entidadesEfetivas(['produto', 'catalogo_no', 'catalogo_no'])).toEqual(['produto', 'catalogo_no']);
+  });
+});
+
+describe('CICLO-01 / ERP-01: ordem inversa (Suporte- antes de Suporte+) e delta de arvore_catalogo', () => {
+  const paraRegistroLote = (r: RegistroEspelho): RegistroLote => ({ ...r.payload, alterado_em: r.alterado_em }) as RegistroLote;
+  const baseProduto: EventoProduto = {
+    id: U(20),
+    codigo: 'AUDSUP1',
+    descricao: 'Suporte Dianteiro',
+    ncm: '87088000',
+    cest: null,
+    unidade_comercial: 'UN',
+    unidade_tributavel: 'UN',
+    fator_tributavel: 10_000,
+    ean: null,
+    marca: 'BAP',
+    origem: '0',
+    grupo_tributacao: 'G',
+    custo_centavos: 1000,
+    external_id: 'AUDSUP1',
+    inativo: false,
+    unidades: [],
+  };
+
+  it('RN-CAD-18 / RN-INF-02 (ERP-01): mapearCatalogoNo e montarLotes preservam Suporte-, Suporte+ e Suporte distintos e determinísticos na ordem inversa', () => {
+    const raiz = mapearCatalogoNo(
+      no({ id: U(100), external_id: 'ARV:SUSPENSAO', codigo: 'SUSPENSAO', nome: 'Suspensão', pai_id: null, pai_external_id: null, nivel: 1, ordem: 0 }),
+      EM,
+    );
+    const suporteMenos = mapearCatalogoNo(
+      no({ id: U(101), external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C', codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', pai_id: U(100), pai_external_id: 'ARV:SUSPENSAO', nivel: 2, ordem: 1 }),
+      EM,
+    );
+    const suporteMais = mapearCatalogoNo(
+      no({ id: U(102), external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6', codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', pai_id: U(100), pai_external_id: 'ARV:SUSPENSAO', nivel: 2, ordem: 2 }),
+      EM,
+    );
+    const suporteBase = mapearCatalogoNo(
+      no({ id: U(103), external_id: 'ARV:SUSPENSAO/SUPORTE', codigo: 'SUPORTE', nome: 'Suporte', pai_id: U(100), pai_external_id: 'ARV:SUSPENSAO', nivel: 2, ordem: 3 }),
+      EM,
+    );
+
+    for (const r of [raiz, suporteMenos, suporteMais, suporteBase]) {
+      expect(validarRegistro(r, () => true)).toBeNull();
+    }
+    expect(new Set([suporteMenos.external_id, suporteMais.external_id, suporteBase.external_id]).size).toBe(3);
+    expect(new Set([suporteMenos.hash, suporteMais.hash, suporteBase.hash]).size).toBe(3);
+
+    // Ordem inversa (Suporte- antes de Suporte+) vs ordem direta (Suporte+ antes de Suporte-) gera o mesmo lote canônico
+    const loteInverso = montarLotes({
+      entidade: 'catalogo_no',
+      modo: 'delta',
+      registros: [suporteMenos, suporteMais, suporteBase, raiz].map(paraRegistroLote),
+      enviadoEm: EM,
+    });
+    const loteDireto = montarLotes({
+      entidade: 'catalogo_no',
+      modo: 'delta',
+      registros: [raiz, suporteBase, suporteMais, suporteMenos].map(paraRegistroLote),
+      enviadoEm: EM,
+    });
+
+    expect(loteInverso).toHaveLength(1);
+    expect(loteDireto).toHaveLength(1);
+    expect(loteInverso[0]!.chave_idempotencia).toBe(loteDireto[0]!.chave_idempotencia);
+    expect(loteInverso[0]!.corpo.registros.map((r) => [r.external_id, r.nome])).toEqual([
+      ['ARV:SUSPENSAO', 'Suspensão'],
+      ['ARV:SUSPENSAO/SUPORTE', 'Suporte'],
+      ['ARV:SUSPENSAO/SUPORTE-F6FDD5E6', 'Suporte+'],
+      ['ARV:SUSPENSAO/SUPORTE-F8FDD90C', 'Suporte-'],
+    ]);
+  });
+
+  it('RN-CAD-18 / RN-INF-02 / RN-INF-03 (ERP-01): produtos AUDSUP2 (Suporte-) antes de AUDSUP1 (Suporte+) mantêm arvore_catalogo distinta, determinística e idempotente em delta', () => {
+    const audsup2 = mapearProduto(
+      {
+        ...baseProduto,
+        id: U(22),
+        codigo: 'AUDSUP2',
+        descricao: 'Suporte Traseiro Negativo',
+        external_id: 'AUDSUP2',
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+      },
+      EM,
+    ).produto;
+    const audsup1 = mapearProduto(
+      {
+        ...baseProduto,
+        id: U(21),
+        codigo: 'AUDSUP1',
+        descricao: 'Suporte Dianteiro Positivo',
+        external_id: 'AUDSUP1',
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6',
+        arvore_catalogo: ['Suspensão', 'Suporte+'],
+      },
+      EM,
+    ).produto;
+
+    expect(validarRegistro(audsup2, () => true)).toBeNull();
+    expect(validarRegistro(audsup1, () => true)).toBeNull();
+    expect(audsup2.payload.arvore_catalogo).toEqual(['Suspensão', 'Suporte-']);
+    expect(audsup1.payload.arvore_catalogo).toEqual(['Suspensão', 'Suporte+']);
+    expect(audsup2.payload.catalogo_no_external_id).toBe('ARV:SUSPENSAO/SUPORTE-F8FDD90C');
+    expect(audsup1.payload.catalogo_no_external_id).toBe('ARV:SUSPENSAO/SUPORTE-F6FDD5E6');
+    expect(audsup2.hash).not.toBe(audsup1.hash);
+
+    // Montagem de lote com ordem inversa (Suporte- primeiro) produz exatamente a mesma saída determinística da ordem direta
+    const sessaoId = U(900);
+    const inverso = montarLotes({
+      entidade: 'produto',
+      modo: 'completo',
+      sessaoId,
+      registros: [audsup2, audsup1].map(paraRegistroLote),
+      enviadoEm: EM,
+    });
+    const direto = montarLotes({
+      entidade: 'produto',
+      modo: 'completo',
+      sessaoId,
+      registros: [audsup1, audsup2].map(paraRegistroLote),
+      enviadoEm: EM,
+    });
+
+    expect(inverso[0]!.chave_idempotencia).toBe(direto[0]!.chave_idempotencia);
+    expect(inverso[0]!.corpo.registros.map((r) => ({ id: r.external_id, arvore: r.arvore_catalogo, no: r.catalogo_no_external_id }))).toEqual([
+      { id: 'AUDSUP1', arvore: ['Suspensão', 'Suporte+'], no: 'ARV:SUSPENSAO/SUPORTE-F6FDD5E6' },
+      { id: 'AUDSUP2', arvore: ['Suspensão', 'Suporte-'], no: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C' },
+    ]);
+
+    // Delta de produto: atualizar descrição mantendo Suporte- muda o hash; reenvio sem alteração mantém hash idêntico
+    const audsup2Delta = mapearProduto(
+      {
+        ...baseProduto,
+        id: U(22),
+        codigo: 'AUDSUP2',
+        descricao: 'Suporte Traseiro Negativo V2',
+        external_id: 'AUDSUP2',
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+      },
+      '2026-12-01T10:00:00.000Z',
+    ).produto;
+    const audsup2Repetido = mapearProduto(
+      {
+        ...baseProduto,
+        id: U(22),
+        codigo: 'AUDSUP2',
+        descricao: 'Suporte Traseiro Negativo V2',
+        external_id: 'AUDSUP2',
+        catalogo_no_external_id: 'ARV:SUSPENSAO/SUPORTE-F8FDD90C',
+        arvore_catalogo: ['Suspensão', 'Suporte-'],
+      },
+      '2026-12-01T11:00:00.000Z',
+    ).produto;
+
+    expect(audsup2Delta.hash).not.toBe(audsup2.hash);
+    expect(audsup2Delta.payload.arvore_catalogo).toEqual(['Suspensão', 'Suporte-']);
+    expect(audsup2Repetido.hash).toBe(audsup2Delta.hash);
   });
 });
