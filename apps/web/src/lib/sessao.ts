@@ -88,3 +88,22 @@ export const contexto = cache(async (): Promise<Contexto> => {
     throw e;
   }
 });
+
+/**
+ * Lê a sessão BKO sem redirecionar: retorna `null` quando `mx_acesso` está ausente ou expirou (401).
+ * Usado pela `Casca` em rotas `/plataforma/*` onde `mx_config` já foi validado, evitando expulsar o Superadmin após 15 min.
+ */
+export const contextoOpcional = cache(async (): Promise<Contexto | null> => {
+  const jar = await cookies();
+  const acesso = jar.get(COOKIE_ACESSO)?.value;
+  if (!acesso) return null;
+  try {
+    const eu = await buscarEu(acesso);
+    const f = jar.get(COOKIE_FILIAL)?.value;
+    const filial = eu.filiais.find((x) => x.id === f) ?? (eu.filiais.length === 1 ? eu.filiais[0] : undefined) ?? null;
+    return { eu, filial };
+  } catch (e) {
+    if (e instanceof NaoAutenticado) return null;
+    throw e;
+  }
+});

@@ -275,3 +275,47 @@ export function iniciarPollingOperacaoVm(params: {
     if (timer !== null) clearTimeout(timer);
   };
 }
+
+/**
+ * Despacha o modal unificado de `Copiar banco`:
+ * - Quando `origem === '__limpo__'`: executa `preparar` com `modo_preparo: 'superadmin'` (cria banco limpo com estrutura e Superadmin);
+ * - Caso contrário: executa `copiar` a partir do banco de origem escolhido.
+ */
+export async function executarAcaoModalCopia<TPreparar, TCopiar>(params: {
+  origem: string;
+  operacaoId: string;
+  destino: Record<string, unknown>;
+  destinoTemDados: boolean;
+  confirmarSobrescrita: boolean;
+  senhaMaster: string;
+  codigoTotp: string;
+  chaveIdempotencia: string;
+  preparar: (entrada: unknown, chave: string) => Promise<TPreparar>;
+  copiar: (entrada: unknown, chave: string) => Promise<TCopiar>;
+}): Promise<{ modo: 'limpo'; resultado: TPreparar } | { modo: 'copiar'; resultado: TCopiar }> {
+  if (params.origem === '__limpo__') {
+    const resultado = await params.preparar(
+      {
+        operacao_id: params.operacaoId,
+        destino: params.destino,
+        modo_preparo: 'superadmin',
+        ...(params.destinoTemDados ? { confirmar_sobrescrita: params.confirmarSobrescrita } : {}),
+      },
+      params.chaveIdempotencia,
+    );
+    return { modo: 'limpo', resultado };
+  }
+
+  const resultado = await params.copiar(
+    {
+      operacao_id: params.operacaoId,
+      destino: params.destino,
+      ...(params.origem.trim() ? { banco_origem: params.origem.trim() } : {}),
+      confirmar_sobrescrita: params.confirmarSobrescrita,
+      senha_master: params.senhaMaster,
+      codigo_totp: params.codigoTotp,
+    },
+    params.chaveIdempotencia,
+  );
+  return { modo: 'copiar', resultado };
+}

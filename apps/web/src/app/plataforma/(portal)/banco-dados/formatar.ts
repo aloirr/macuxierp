@@ -217,6 +217,60 @@ export function opcoesBancosUnicos(principal: string, lista: readonly string[]):
   return saida;
 }
 
+export const ORIGEM_BANCO_LIMPO = '__limpo__' as const;
+
+export function ehOrigemBancoLimpo(origem: string): boolean {
+  return origem === ORIGEM_BANCO_LIMPO;
+}
+
+/** Rótulos e modo de execução do modal unificado de `Copiar banco` (cópia completa × banco limpo). */
+export function descreverModalCopia(origem: string): {
+  modo: 'limpo' | 'copiar';
+  titulo: string;
+  rotuloConfirmar: string;
+  exigeConfirmacaoForte: boolean;
+} {
+  if (ehOrigemBancoLimpo(origem)) {
+    return {
+      modo: 'limpo',
+      titulo: 'Criar banco limpo',
+      rotuloConfirmar: 'Confirmar banco limpo',
+      exigeConfirmacaoForte: false,
+    };
+  }
+  return {
+    modo: 'copiar',
+    titulo: 'Confirmar cópia',
+    rotuloConfirmar: 'Confirmar cópia',
+    exigeConfirmacaoForte: true,
+  };
+}
+
+/**
+ * Resolve o banco pré-selecionado no campo `Destino` do modal unificado:
+ * 1. Prioriza sempre o banco digitado no formulário (`form.banco.trim()`);
+ * 2. Se o formulário estiver vazio, só aceita `inspecao.banco_selecionado` quando a situação NÃO for `'outro_sistema'`
+ *    (impede pré-selecionar por acidente um banco de outro sistema, como `macuxi` do FDV);
+ * 3. Caso contrário, usa o banco atual do servidor (`servidorBanco`).
+ */
+export function resolverBancoPadraoModal(
+  formBanco: string,
+  inspecao?: {
+    banco_selecionado?: string | null;
+    bancos_destino?: readonly { nome: string; situacao: string }[];
+  } | null,
+  servidorBanco?: string | null,
+): string {
+  const digitado = formBanco.trim();
+  if (digitado) return digitado;
+  const selecionado = inspecao?.banco_selecionado?.trim();
+  if (selecionado) {
+    const info = inspecao?.bancos_destino?.find((b) => b.nome === selecionado);
+    if (info?.situacao !== 'outro_sistema') return selecionado;
+  }
+  return servidorBanco?.trim() || 'macuxierp';
+}
+
 /** Formata segundos decorridos no padrão `mm:ss` para o cronômetro ao vivo da cópia. */
 export function formatarCronometro(segundos: number): string {
   const total = Math.max(0, Math.floor(segundos));

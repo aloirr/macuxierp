@@ -32,9 +32,7 @@ function errosZod(issues: readonly { path: (string | number)[]; message: string 
 }
 
 export async function atualizarStatusBancoAcao() {
-  const r = await executarConfig('banco_dados', (token) => lerStatusBanco(token));
-  if (r.ok) revalidatePath(ROTA_BANCO_DADOS);
-  return r;
+  return executarConfig('banco_dados', (token) => lerStatusBanco(token));
 }
 
 export async function testarBancoAcao(entrada: unknown) {

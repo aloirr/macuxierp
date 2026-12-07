@@ -5,9 +5,17 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EU_FALSO_TODOS } from '@/lib/falso';
 
 // T-0159 + Fase ERP-1C: Casca única para Superadmin e BKO, sem CascaSoPlataforma.
-const ctx = vi.hoisted(() => ({ valor: null as unknown, refresh: true, tokenConfig: null as string | null, euPlat: null as unknown }));
+const ctx = vi.hoisted(() => ({
+  valor: null as unknown,
+  opcional: undefined as unknown,
+  refresh: true,
+  tokenConfig: null as string | null,
+  euPlat: null as unknown,
+  redirectMock: vi.fn(),
+}));
 vi.mock('@/lib/sessao', () => ({
   contexto: async () => ctx.valor,
+  contextoOpcional: async () => (ctx.opcional !== undefined ? ctx.opcional : ctx.valor),
   temRefreshBko: async () => ctx.refresh,
 }));
 vi.mock('@/lib/config/sessao', () => ({
@@ -19,19 +27,21 @@ vi.mock('@/lib/config/sessao', () => ({
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: async () => ctx.euPlat,
 }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn(), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ redirect: ctx.redirectMock, usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('./nav-lateral', () => ({ NavLateral: () => null }));
 vi.mock('./botao-menu', () => ({ BotaoMenu: () => null }));
 vi.mock('./aviso-senha-trocada', () => ({ AvisoSenhaTrocada: () => null }));
 
 type No = { type: unknown; props: Record<string, unknown> };
-let Casca: (p: { children: null; plataforma?: Record<string, unknown> }) => Promise<unknown>;
+let Casca: (p: { children: unknown; plataforma?: Record<string, unknown> }) => Promise<unknown>;
 beforeAll(async () => { Casca = (await import('./casca')).Casca as unknown as typeof Casca; }, 30_000);
 beforeEach(() => {
   ctx.valor = null;
+  ctx.opcional = undefined;
   ctx.refresh = true;
   ctx.tokenConfig = null;
   ctx.euPlat = null;
+  ctx.redirectMock.mockReset();
 });
 
 const eu = { ...EU_FALSO_TODOS, empresa: { ...EU_FALSO_TODOS.empresa, slug: 'macuxifdv' }, acesso_config: true };
@@ -92,6 +102,29 @@ describe('Casca única unificada (BKO e Superadmin na mesma raiz /)', () => {
     expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
     const mu = achar(raiz, 'MenuUsuario')[0]!;
     expect(mu.props).toMatchObject({ nome: 'Operação', detalhe: 'Plataforma', hrefPerfil: '/perfil', hrefSenha: '/plataforma/senha', comDestino: false });
+  });
+  it('Superadmin em /plataforma/banco-dados com mx_config válido e mx_acesso expirado (após 15 min): NÃO redireciona para "/" nem para /sessao/renovar', async () => {
+    ctx.refresh = false;
+    ctx.opcional = null; // simula mx_acesso expirado após 15 min
+    ctx.valor = null;
+    const empAtiva = { id: '11111111-1111-4111-8111-111111111111', slug: 'acme', nome: 'Acme Ltda', codigo: 'AM0001', situacao: 'ativo' as const };
+    const raiz = await Casca({
+      children: <section data-tela="banco-dados">Banco de Dados</section>,
+      plataforma: {
+        filtro: { permissoes: ['plataforma.empresas', 'plataforma.acesso'], perfil: 'superadmin' },
+        operador: { nome: 'Operação', fotoDataUrl: null },
+        empresaAtiva: empAtiva,
+        empresas: [empAtiva],
+      },
+    });
+    expect(ctx.redirectMock).not.toHaveBeenCalled();
+    const nav = achar(raiz, 'NavLateral')[0]!;
+    const grupos = nav.props.grupos as { id: string }[];
+    expect(grupos.map((g) => g.id)).toEqual(['plataforma']);
+    expect(nav.props.modo).toBe('portal');
+    const html = renderToStaticMarkup(raiz as never);
+    expect(html).toContain('data-tela="banco-dados"');
+    expect(html).toContain('Banco de Dados');
   });
   it('Superadmin sem nenhuma empresa cadastrada: Casca única não chama contexto(), exibe apenas Plataforma e oculta SinoTopo', async () => {
     ctx.refresh = false;

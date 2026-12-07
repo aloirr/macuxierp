@@ -70,18 +70,22 @@ export async function maisEmpresasAcao(busca: string, cursor: string) {
  */
 export async function definirEmpresaAtivaAcao(empresaId: string) {
   if (!UUID.test(empresaId)) return falha(EMPRESA_NAO_ENCONTRADA);
-  const r = await executarConfig('carregar', async (t) => {
-    const contexto = await definirEmpresaAtivaPlataforma(t, empresaId);
-    if (!(await temRefreshBko())) {
-      const emitido = await emitirEGravarTokenEmpresa(t, { empresaId, limparFilial: true });
-      if (!emitido) {
-        const jar = await cookies();
-        jar.delete(COOKIE_ACESSO);
-        jar.delete(COOKIE_FILIAL);
+  const r = await executarConfig(
+    'carregar',
+    async (t) => {
+      const contexto = await definirEmpresaAtivaPlataforma(t, empresaId);
+      if (!(await temRefreshBko())) {
+        const emitido = await emitirEGravarTokenEmpresa(t, { empresaId, limparFilial: true });
+        if (!emitido) {
+          const jar = await cookies();
+          jar.delete(COOKIE_ACESSO);
+          jar.delete(COOKIE_FILIAL);
+        }
       }
-    }
-    return contexto;
-  });
+      return contexto;
+    },
+    { renovarAcesso: false },
+  );
   if (r.ok) revalidatePath('/', 'layout');
   return r;
 }

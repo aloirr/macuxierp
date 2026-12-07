@@ -1165,6 +1165,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-modal-auth .campo > label { line-height: 1.5; }
 .bd-legenda-micro { display: block; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-normal); color: var(--mx-cor-texto-secundario); margin-top: 2px; }
 .bd-modal-rodape { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.bd-rodape .mx-botao:disabled, .bd-modal-rodape .mx-botao:disabled { background: var(--mx-cor-azul-noite); border-color: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); opacity: 0.55; }
 .mail-assinatura-imagem-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .mail-assinatura-nota { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); }
 .mail-assinatura-erro { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-erro-texto); background: var(--mx-cor-erro-fundo); border: 1px solid var(--mx-cor-erro-texto); border-radius: var(--mx-medida-canto-controle); padding: 6px 10px; }
