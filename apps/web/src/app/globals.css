@@ -1149,6 +1149,8 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-etapa-num { width: 24px; height: 24px; flex: 0 0 24px; border-radius: var(--mx-medida-canto-pilula, 999px); background: var(--mx-cor-azul-noite); color: var(--mx-cor-branco); display: inline-flex; align-items: center; justify-content: center; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-titulo); }
 .bd-etapa-texto { display: flex; flex-direction: column; gap: 2px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); min-width: 0; overflow-wrap: anywhere; }
 .bd-etapa-texto strong { color: var(--mx-cor-grafite); font-weight: var(--mx-peso-titulo); }
+.bd-falha-copia { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--mx-cor-erro-texto); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-erro-fundo); color: var(--mx-cor-grafite); font-size: var(--mx-tamanho-pequeno); }
+.bd-falha-copia p { margin: 0; line-height: 1.45; }
 .bd-conferencia h3 { margin: 0 0 10px; font-size: var(--mx-tamanho-texto); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-grafite); }
 .bd-modal-corpo { display: flex; flex-direction: column; gap: 14px; }
 .bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }

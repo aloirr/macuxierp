@@ -15,9 +15,11 @@ import {
   formatarCronometro,
   formatarDataManaus,
   formatarDuracao,
+  formatarFalhaCopia,
   formatarInteiro,
   opcoesBancosUnicos,
   rotuloSituacaoBanco,
+  tomSituacaoExcecaoBanco,
 } from './formatar';
 import { TelaBancoDados } from './tela-banco-dados';
 
@@ -392,5 +394,113 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, paridade multibanco
     const html = renderToStaticMarkup(<TelaBancoDados statusInicial={degradado} />);
     expect(html).toContain('Filiação cruzada detectada');
     expect(html).toContain('Filiação cruzada');
+  });
+
+  it('BD-05: exibe incompleto e historico_ilegivel como Chip tom="erro" e mantém zero badge verde', () => {
+    expect(rotuloSituacaoBanco('incompleto')).toBe('Incompleto');
+    expect(rotuloSituacaoBanco('historico_ilegivel')).toBe('Histórico ilegível');
+    expect(rotuloSituacaoBanco('preparado')).toBe('Preparado');
+    expect(rotuloSituacaoBanco('com_dados')).toBe('Com dados');
+    expect(rotuloSituacaoBanco('outro_sistema')).toBe('Outro sistema');
+
+    expect(tomSituacaoExcecaoBanco('incompleto')).toBe('erro');
+    expect(tomSituacaoExcecaoBanco('historico_ilegivel')).toBe('erro');
+    expect(tomSituacaoExcecaoBanco('inacessivel')).toBe('erro');
+    expect(tomSituacaoExcecaoBanco('rls_pendente')).toBe('aviso');
+    expect(tomSituacaoExcecaoBanco('outro_sistema')).toBe('aviso');
+    expect(tomSituacaoExcecaoBanco('vazio')).toBeNull();
+    expect(tomSituacaoExcecaoBanco('preparado')).toBeNull();
+    expect(tomSituacaoExcecaoBanco('com_dados')).toBeNull();
+
+    expect(ehSituacaoExcecaoBanco('incompleto')).toBe(true);
+    expect(ehSituacaoExcecaoBanco('historico_ilegivel')).toBe(true);
+    expect(ehSituacaoExcecaoBanco('preparado')).toBe(false);
+    expect(ehSituacaoExcecaoBanco('com_dados')).toBe(false);
+
+    const inspecaoExcecoes = {
+      ...INSPECAO_MULTIBANCO,
+      bancos_destino: [
+        {
+          nome: 'macuxierp_incompleto',
+          tamanho_bytes: 1_048_576,
+          tabelas_qtd: 1,
+          ultima_migracao: '0145_api_rest.sql',
+          rls_violacoes: 0,
+          situacao: 'incompleto',
+        },
+        {
+          nome: 'macuxierp_ilegivel',
+          tamanho_bytes: 2_097_152,
+          tabelas_qtd: 4,
+          ultima_migracao: null,
+          rls_violacoes: 0,
+          situacao: 'historico_ilegivel',
+        },
+        {
+          nome: 'macuxierp_preparado',
+          tamanho_bytes: 8_388_608,
+          tabelas_qtd: 90,
+          ultima_migracao: '0145_api_rest.sql',
+          rls_violacoes: 0,
+          situacao: 'preparado',
+        },
+      ],
+    } as unknown as InspecionarBancoResposta;
+
+    const html = renderToStaticMarkup(
+      <TelaBancoDados statusInicial={STATUS_SAUDAVEL} abaInicial="trocar" inspecaoInicial={inspecaoExcecoes} />,
+    );
+    expect(html).toContain('Incompleto');
+    expect(html).toContain('Histórico ilegível');
+    expect(html).toContain('<span>Preparado</span>');
+    expect(html).toMatch(/erro[^>]*>Incompleto</);
+    expect(html).toMatch(/erro[^>]*>Histórico ilegível</);
+    expect(html).not.toContain('chip-sucesso');
+  });
+
+  it('BD-04: exibe claramente a falha principal e a falha adicional ao retomar o worker', () => {
+    const falhaDupla = {
+      operacao_id: '550e8400-e29b-41d4-a716-446655440001',
+      tipo: 'copiar' as const,
+      status: 'falhou' as const,
+      etapa_atual: 3,
+      total_etapas: 4 as const,
+      progresso_pct: 68,
+      iniciada_em_utc: '2026-12-07T12:00:00.000Z',
+      etapas: [
+        { numero: 1, titulo: 'Validar destino', status: 'concluida' as const, detalhe: 'TLS · PG 16.15' },
+        { numero: 2, titulo: 'Pausar workers', status: 'concluida' as const, detalhe: 'Escrita pausada' },
+        { numero: 3, titulo: 'Papéis e cópia', status: 'falhou' as const, detalhe: 'Falha no pg_restore' },
+        { numero: 4, titulo: 'Conferência pós-cópia', status: 'pendente' as const, detalhe: null },
+      ],
+      pronto_para_ativar: false,
+      worker_retomado: false,
+      erro_codigo: 'FALHA_COPIA',
+      erro_mensagem: 'Falha no pg_restore ao restaurar staging.',
+      erro_worker: 'Container macuxierp-worker não atingiu estado running.',
+      atualizado_em_utc: '2026-12-07T12:01:05.000Z',
+    } as ProgressoOperacaoBanco;
+
+    const resumo = formatarFalhaCopia(falhaDupla);
+    expect(resumo.erroPrincipal).toBe('Falha no pg_restore ao restaurar staging.');
+    expect(resumo.erroWorker).toBe('Container macuxierp-worker não atingiu estado running.');
+    expect(resumo.mensagemToast).toContain(resumo.erroPrincipal);
+    expect(resumo.mensagemToast).toContain(resumo.erroWorker!);
+
+    const html = renderToStaticMarkup(
+      <TelaBancoDados
+        statusInicial={STATUS_SAUDAVEL}
+        abaInicial="trocar"
+        inspecaoInicial={INSPECAO_MULTIBANCO}
+        progressoInicial={falhaDupla}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Falha na cópia:');
+    expect(html).toContain('Falha no pg_restore ao restaurar staging.');
+    expect(html).toContain('Worker não retomado');
+    expect(html).toContain('Falha ao retomar worker:');
+    expect(html).toContain('Container macuxierp-worker não atingiu estado running.');
+    expect(html).not.toContain('chip-sucesso');
   });
 });
