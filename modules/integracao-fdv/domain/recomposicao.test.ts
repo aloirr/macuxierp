@@ -38,11 +38,41 @@ describe('RN-INF-02: chaves cruzadas pelo external_id da carga (23h22)', () => {
       chave: (e, id) => ({ filial: 'FIL-01', vendedor: 'VEN-5', cliente: 'CLI-20' } as Record<string, string>)[e] ?? id,
     });
     const c = recomporRegistro(cliente, f);
-    expect(c.payload).toMatchObject({ external_id: 'CLI-20', filial_external_id: 'FIL-01', vendedor_external_id: 'VEN-5', prazo_medio_max_dias: 30 });
+    expect(c.payload).toMatchObject({ external_id: 'CLI-20', filial_external_id: 'FIL-01', vendedor_external_id: 'VEN-5', prazo_medio_max_dias: 30, tabela_preco_external_id: null });
     expect(c.payload).not.toHaveProperty('formas_pagamento');
     expect(recomporRegistro(enderecos[0]!, f).payload.cliente_external_id).toBe('CLI-20');
-    // o prazo médio não depende das fontes: recompor sem elas o mantém
+    // o prazo médio não depende das fontes: recompor sem elas o mantém; desvinculado mantém tabela_preco_external_id null
     expect(recomporRegistro(c, semFontes).payload.prazo_medio_max_dias).toBe(30);
+    expect(recomporRegistro(c, semFontes).payload.tabela_preco_external_id).toBeNull();
+  });
+
+  it('CICLO-01: tabela de preço chegando depois do cliente recompõe tabela_preco_external_id automaticamente', () => {
+    const ev: EventoCliente = {
+      id: U(20), tipo_pessoa: 'PJ', documento: '12345678000195', ie: null, ind_ie_dest: '1', razao_social: 'Mercado', nome_fantasia: null, email_nfe: null,
+      limite_credito_centavos: 0, condicao_pagamento_id: null, prazo_medio_dias: null, tabela_preco_id: U(10), filial_id: U(1), vendedor_id: U(5), external_id: 'CLI-20', inativo: false,
+      enderecos: [{ id: U(21), tipo: 'principal', ...end }],
+    };
+    const { cliente } = mapearCliente(ev, EM);
+    expect(cliente.fonte_refs.tabela_preco_id).toBe(U(10));
+
+    // antes da tabela chegar, o campo fica ausente (não envia UUID cru nem null)
+    const antesDaTabela = recomporRegistro(cliente, semFontes);
+    expect(antesDaTabela.payload.tabela_preco_external_id).toBeUndefined();
+
+    // quando a tabela chega, a recomposição resolve a chave do Hub e muda o hash
+    const tabelaA = tabelaDaReferencia({ chave: 'TAB-VIP', nome: 'VIP', vigencia_inicio: '2026-01-01' })!;
+    const aposTabela = recomporRegistro(antesDaTabela, comFontes({ tabela: (id) => (id === U(10) ? tabelaA : null) }));
+    expect(aposTabela.payload.tabela_preco_external_id).toBe('TAB-VIP');
+    expect(aposTabela.hash).not.toBe(antesDaTabela.hash);
+    expect(validarRegistro(aposTabela, () => true)).toBeNull();
+    // idempotência
+    expect(recomporRegistro(aposTabela, comFontes({ tabela: (id) => (id === U(10) ? tabelaA : null) })).hash).toBe(aposTabela.hash);
+
+    // troca de chave da tabela recompõe para a chave nova
+    const tabelaB = tabelaDaReferencia({ chave: 'TAB-VIP-2', nome: 'VIP', vigencia_inicio: '2026-01-01' })!;
+    const aposTroca = recomporRegistro(aposTabela, comFontes({ tabela: (id) => (id === U(10) ? tabelaB : null) }));
+    expect(aposTroca.payload.tabela_preco_external_id).toBe('TAB-VIP-2');
+    expect(aposTroca.hash).not.toBe(aposTabela.hash);
   });
 });
 

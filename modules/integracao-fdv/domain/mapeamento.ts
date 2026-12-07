@@ -415,12 +415,25 @@ export function mapearEstoque(agregadoId: string, ev: EventoEstoque, ocorridoEm:
 
 // ---- 2.7 cliente e 2.8 cliente_endereco ----
 
+export interface ContextoCliente {
+  /** `referencia(tabela_preco)` (`tabelaDaReferencia`); ausente = a recomposição preenche quando a tabela chegar (M10). */
+  tabela?: { chave: string } | null;
+}
+
+/** Campos de cliente em que `null` vai ao Hub (limpa vínculo no FDV). */
+const CAMPOS_CLIENTE_LIMPAVEIS = ['tabela_preco_external_id'] as const;
+
 /**
- * Minimização (M9, RN-CAD LGPD): só documento, nome, IE, carteira, filial, endereço principal, limite e prazo médio máximo. Sem
- * e-mail, contato, coordenada nem observação. A carteira (D7) é `vendedor_external_id`. Endereço sem `id` (evento antigo,
- * C-3 opcional) não gera `cliente_endereco`; com `id` e sem `municipio_nome` gera o registro e `validarRegistro` aponta `cidade`.
+ * Minimização (M9, RN-CAD LGPD): só documento, nome, IE, carteira, filial, endereço principal, limite, prazo médio máximo e
+ * tabela de preço comercial (`tabela_preco_external_id`). Sem e-mail, contato, coordenada nem observação. A carteira (D7) é
+ * `vendedor_external_id`. Endereço sem `id` (evento antigo, C-3 opcional) não gera `cliente_endereco`; com `id` e sem
+ * `municipio_nome` gera o registro e `validarRegistro` aponta `cidade`.
  */
-export function mapearCliente(ev: EventoCliente, ocorridoEm: string): { cliente: RegistroEspelho; enderecos: RegistroEspelho[] } {
+export function mapearCliente(
+  ev: EventoCliente,
+  ocorridoEm: string,
+  ctx: ContextoCliente = {},
+): { cliente: RegistroEspelho; enderecos: RegistroEspelho[] } {
   const principal = ev.enderecos.find((e) => e.tipo === 'principal');
   const endereco = principal
     ? limpar({
@@ -433,6 +446,8 @@ export function mapearCliente(ev: EventoCliente, ocorridoEm: string): { cliente:
         cep: principal.cep,
       })
     : undefined;
+  // CICLO-01: tabela de preço do cliente resolvida via `referencia('tabela_preco')`; sem vínculo = `null` explícito para limpar no Hub.
+  const tabelaPrecoExternalId = ev.tabela_preco_id ? ctx.tabela?.chave : null;
   const cliente = registro(
     'cliente',
     ocorridoEm,
@@ -449,6 +464,7 @@ export function mapearCliente(ev: EventoCliente, ocorridoEm: string): { cliente:
       limite_credito_cents: ev.limite_credito_centavos,
       // RN-CAD-16: o prazo médio máximo é o do cliente; nulo = sem limite (o campo sai omitido).
       prazo_medio_max_dias: ev.prazo_medio_dias ?? undefined,
+      tabela_preco_external_id: tabelaPrecoExternalId,
       // Benchmark Mercos: restrição de categorias só entra no payload quando ativa (padrão = todas liberadas).
       ...(ev.restringir_categorias === true
         ? {
@@ -458,7 +474,8 @@ export function mapearCliente(ev: EventoCliente, ocorridoEm: string): { cliente:
         : {}),
     },
     ev.id,
-    { vendedor_id: ev.vendedor_id, filial_id: ev.filial_id },
+    { vendedor_id: ev.vendedor_id, filial_id: ev.filial_id, tabela_preco_id: ev.tabela_preco_id },
+    CAMPOS_CLIENTE_LIMPAVEIS,
   );
   const enderecos = ev.enderecos.flatMap((e) =>
     e.id
