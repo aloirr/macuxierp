@@ -1,12 +1,13 @@
 import { permissoesDoPerfilPlataforma, type MatrizPermissoesPlataforma, type PerfilPlataforma } from '@macuxierp/platform-sdk';
-import { compararTexto } from '@/lib/ordem';
-import { DESTINOS_PLATAFORMA, type DestinoPlataforma } from '@/lib/plataforma-menu';
+import { compararTexto } from '../ordem';
+import { DESTINOS_PLATAFORMA, type DestinoPlataforma } from '../plataforma-menu';
 
 /**
- * Grupo Plataforma do menu único (T-0159; docs/design/menu-padrao.md): FONTE ÚNICA da árvore, do BKO (botões POST, sem a sessão do portal) e do
- * portal (links, mesma casca). Nome único "Plataforma", UM nível só (sem subgrupo, sem "Macuxi ERP"/"Macuxi FDV"):
- * Auditoria, Empresas, Integração, Notificações, Perfis (só o Master), Repositórios de programas e Usuários, em ordem alfabética (pt-BR). Os rótulos e rotas vêm de `DESTINOS_PLATAFORMA` (lista fechada do POST).
- * Os itens do portal seguem `EuPlataforma.permissoes`, que a API deriva da matriz vigente do perfil (T-0165, RN-CORE-53 a 55); sem filtro (menu do BKO, só com `acesso_config`) vêm todos, menos Perfis, e a API revalida.
+ * Grupo Plataforma do menu único (T-0159 + Fase ERP-1D; docs/design/menu-padrao.md): FONTE ÚNICA da árvore exclusiva da Plataforma,
+ * do BKO (botões POST, sem a sessão do portal) e do portal (links, mesma casca). Nome único "Plataforma", UM nível só:
+ * Assistente IA, Auditoria, Banco de Dados, E-mail, Empresas, Notificações, Perfis, Repositórios de programas e Usuários, em ordem alfabética (pt-BR).
+ * Dados cadastrais, Integração e Licenças moram sempre no grupo canônico `Empresa` (`/empresa/*`).
+ * Os itens do portal seguem `EuPlataforma.permissoes`, que a API deriva da matriz vigente do perfil (T-0165, RN-CORE-53 a 55); sem filtro (menu do BKO, só com `acesso_config`) vêm os de equipe, menos os exclusivos do Master, e a API revalida.
  */
 export interface ItemPlataforma { chave: DestinoPlataforma; rotulo: string; href: string }
 export interface FiltroPlataforma {
@@ -34,8 +35,6 @@ export const ROTA_PERFIS = DESTINOS_PLATAFORMA.perfis.rota;
 export const rotaPerfilEditar = (perfil: string): string => `${ROTA_PERFIS}?editar=${encodeURIComponent(perfil)}`;
 /** REP (0119): Plataforma › Repositórios de programas (leitura aberta a toda a equipe). */
 export const ROTA_PROGRAMAS = DESTINOS_PLATAFORMA.programas.rota;
-/** Licenças da empresa ativa no portal (paridade 1:1 com o Superadmin do FDV). */
-export const ROTA_LICENCAS_PLATAFORMA = '/plataforma/licencas';
 
 /** Sem o campo `permissoes` (API anterior): as do perfil pela matriz; sem perfil, só o que já tinha tela. */
 const permissoesDe = (f: FiltroPlataforma): readonly string[] =>
@@ -56,28 +55,17 @@ export const mostraEmail = (permissoes: readonly string[] | undefined): boolean 
 /** Assistente IA: só o Master (fora da matriz, ADR 0090); sem o campo `permissoes`, nunca. */
 export const mostraIa = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.ia') === true;
 
-const item = (chave: DestinoPlataforma): ItemPlataforma => ({ chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
-
-/**
- * Itens do grupo `Empresa` no portal do Superadmin quando há uma empresa selecionada na caixinha lateral
- * (paridade 1:1 com o FDV): Dados cadastrais, Integração e Licenças, em ordem alfabética (pt-BR).
- */
-export function itensEmpresaPlataforma(empresaId: string, filtro?: FiltroPlataforma): { rotulo: string; href: string }[] {
-  const todos = filtro === undefined;
-  const p = filtro === undefined ? undefined : permissoesDe(filtro);
-  const itens: { rotulo: string; href: string }[] = [];
-  if (todos || mostraEmpresas(p)) {
-    itens.push({ rotulo: 'Dados cadastrais', href: `/plataforma/empresas/${empresaId}` });
-    itens.push({ rotulo: 'Licenças', href: ROTA_LICENCAS_PLATAFORMA });
-  }
-  if (todos || mostraIntegracoes(p)) {
-    itens.push({ rotulo: 'Integração', href: DESTINOS_PLATAFORMA.integracao.rota });
-  }
-  return itens.sort((a, b) => compararTexto(a.rotulo, b.rotulo));
+/** O operador da plataforma tem permissão para gerenciar integrações REST da empresa ativa no grupo `Empresa` (`/empresa/integracao`)? */
+export function podeVerIntegracaoPlataforma(acessoConfig: boolean | FiltroPlataforma): boolean {
+  if (acessoConfig === false) return false;
+  if (acessoConfig === true) return true;
+  return mostraIntegracoes(permissoesDe(acessoConfig));
 }
 
-/** Itens do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos, menos Perfis, Banco de Dados, E-mail e Assistente IA (menu do BKO). */
-export function entradasPlataforma(filtro?: FiltroPlataforma, opcoes?: { semIntegracao?: boolean }): ItemPlataforma[] {
+const item = (chave: DestinoPlataforma): ItemPlataforma => ({ chave, rotulo: DESTINOS_PLATAFORMA[chave].rotulo, href: DESTINOS_PLATAFORMA[chave].rota });
+
+/** Itens exclusivos do grupo Plataforma em ordem alfabética (pt-BR), um nível só; `filtro` ausente = todos da equipe, menos os exclusivos do Master (menu do BKO). */
+export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] {
   const todos = filtro === undefined;
   const p = filtro === undefined ? undefined : permissoesDe(filtro);
   const itens: ItemPlataforma[] = [];
@@ -86,7 +74,6 @@ export function entradasPlataforma(filtro?: FiltroPlataforma, opcoes?: { semInte
   if (!todos && mostraEmail(p)) itens.push(item('email'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));
   if (!todos && mostraIa(p)) itens.push(item('ia'));
-  if (!opcoes?.semIntegracao && (todos || mostraIntegracoes(p))) itens.push(item('integracao'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
   if (!todos && mostraPerfis(p)) itens.push(item('perfis'));
   itens.push(item('programas'));

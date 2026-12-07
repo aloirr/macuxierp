@@ -1,15 +1,14 @@
 'use client';
-import type { FichaReceitaPlanaMascarada, FilialConfig, SituacaoTrocaCnpj, UsuarioConfig } from '@macuxierp/core/contracts';
+import type { FichaReceitaPlanaMascarada, SituacaoTrocaCnpj } from '@macuxierp/core/contracts';
 import type { EmpresaPlataforma } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { lugarDaEmpresa } from '@/lib/config/empresa';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { validarMotivo } from '@/lib/config/formularios';
 import { situacaoAcao } from '@/lib/acoes-cliente';
 import { FichaReceita } from './ficha-receita';
 import { CampoCnpj, TrocaCnpj } from './troca-cnpj';
-import { BlocoUsuarios } from './usuarios';
 
 export interface ChavesPainel {
   situacao: string;
@@ -20,28 +19,24 @@ interface Comum {
   aoErro: (tem: boolean) => void;
 }
 /**
- * Empresa › Dados cadastrais (`/plataforma/empresas/[id]`, regras 11 e 12): Ficha da Receita em grade de 12 colunas
- * (Identificação, Endereço, Atividades + Contato = 7+5, Dados da Receita) e Usuários na largura toda abaixo.
- * Módulos e Plano moram na tela dedicada `Empresa › Licenças` (`/plataforma/licencas`).
+ * Empresa › Dados cadastrais unificada (`/empresa/dados-cadastrais`, Fase ERP-1D, regras 11 e 12):
+ * Ficha completa da Receita em grade de 12 colunas (Identificação, Endereço, Atividades + Contato, Dados da Receita)
+ * e Ambiente fiscal abaixo (sem duplicar Usuários, que já mora em `/acesso/usuarios`, nem Licenças, em `/empresa/licencas`).
  * O rodapé da página é uma barra fixa (RD-2368, RD-2370): à esquerda Salvar, Atualizar pela Receita, Descartar e Trocar CNPJ;
- * à direita, em vermelho, Suspender empresa.
+ * à direita, em vermelho, Suspender empresa / Reativar empresa.
  */
 export function PainelEmpresa({
   empresa,
   chaves,
   ficha = null,
   cnpj = null,
-  usuarios = null,
-  filiais = null,
-  planosAtivos = false,
+  ambiente = null,
 }: {
   empresa: EmpresaPlataforma;
   chaves: ChavesPainel;
   ficha?: FichaReceitaPlanaMascarada | null;
   cnpj?: SituacaoTrocaCnpj | null;
-  usuarios?: UsuarioConfig[] | null;
-  filiais?: FilialConfig[] | null;
-  planosAtivos?: boolean;
+  ambiente?: ReactNode;
 }) {
   const [temErro, setTemErro] = useState(false);
   const [rodape, setRodape] = useState<HTMLElement | null>(null);
@@ -60,7 +55,7 @@ export function PainelEmpresa({
           acaoCnpj={<TrocaCnpj empresa={empresa} situacao={cnpj} />}
           rodapeAlvo={rodape}
         />
-        <BlocoUsuarios empresaId={empresa.id} itens={usuarios} filiais={filiais} fuso={empresa.fuso} editavel={empresa.situacao !== 'encerrado'} planosAtivos={planosAtivos} />
+        {ambiente}
       </div>
       <div className="rodape-pagina">
         <div ref={setRodape} className="rodape-alvo" />

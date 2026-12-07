@@ -1,9 +1,18 @@
 import { redirect } from 'next/navigation';
 import { UUID_COMPLETO } from '@/lib/uuid';
 
-/** A tela do FDV virou a tela única Plataforma › Integração (T-0166): o endereço antigo (e o `?empresa=`) segue para ela. */
-export default async function IntegracaoFdvAntiga({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** A tela do FDV foi unificada em Empresa › Integração (`/empresa/integracao?aba=api`, Fase ERP-1D): o endereço antigo (e o `?empresa=`) segue para ela. */
+export default async function IntegracaoFdvAntiga({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const sp = await searchParams;
   const e = Array.isArray(sp.empresa) ? sp.empresa[0] : sp.empresa;
-  redirect(e && UUID_COMPLETO.test(e) ? `/plataforma/integracoes?empresa=${e}` : '/plataforma/integracoes');
+  const destino = '/empresa/integracao?aba=api';
+  redirect(
+    e && UUID_COMPLETO.test(e)
+      ? `/plataforma/sessao/empresa/${encodeURIComponent(e)}?destino=${encodeURIComponent(destino)}`
+      : destino,
+  );
 }

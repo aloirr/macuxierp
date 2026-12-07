@@ -70,7 +70,7 @@ export function SeletorEmpresaLateral({
       if (!r.ok) return mostrar(resultadoErro(r.erro || 'Não foi possível trocar a empresa agora.'));
       fechar();
       if (/^\/plataforma\/empresas\/[0-9a-f-]{36}(?:\/|$)/i.test(caminho)) {
-        router.push(`/plataforma/empresas/${empresa.id}`);
+        router.push('/empresa/dados-cadastrais');
       } else {
         router.refresh();
       }

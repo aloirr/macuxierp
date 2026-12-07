@@ -1,12 +1,38 @@
 import type { Metadata } from 'next';
 import { ROTULOS_PERFIL } from '@macuxierp/platform-sdk';
-import { contexto } from '@/lib/sessao';
+import { lerSessaoPlataformaOpcional } from '@/lib/config/sessao-opcional';
+import { contexto, temRefreshBko } from '@/lib/sessao';
 import { TelaMeuPerfil } from '@/components/tela-meu-perfil';
 
 export const metadata: Metadata = { title: 'Meu perfil' };
 
-/** T-0171: tela Meu perfil (paridade ERP ↔ FDV) com troca/remoção de foto, dados sem redundância e tabela Filiais vinculadas. */
+/**
+ * Tela canônica unificada `/perfil` (T-0171 + Fase ERP-1D):
+ * - Superadmin puro (`!temRefreshBko()` com `mx_config`): lê `euPlataforma`, liga `salvarFotoPerfilPlataformaAcao` (`modo="plataforma"`) e `hrefSenha="/plataforma/senha"`.
+ * - Usuário BKO (ou sessão dupla com `mx_refresh`): lê `contexto()`, mostra filiais vinculadas e liga `salvarFotoPerfilBkoAcao` (`modo="bko"`).
+ */
 export default async function Perfil() {
+  if (!(await temRefreshBko())) {
+    const plat = await lerSessaoPlataformaOpcional();
+    if (plat) {
+      return (
+        <>
+          <h1>Meu perfil</h1>
+          <TelaMeuPerfil
+            modo="plataforma"
+            nome={plat.eu.superadmin.nome}
+            email={plat.eu.superadmin.email ?? null}
+            perfil="Plataforma"
+            empresa={plat.eu.empresa_ativa?.nome ?? null}
+            fotoDataUrl={plat.eu.superadmin.foto_data_url ?? null}
+            hrefSenha="/plataforma/senha"
+            hrefInicio="/"
+          />
+        </>
+      );
+    }
+  }
+
   const { eu } = await contexto();
   return (
     <>

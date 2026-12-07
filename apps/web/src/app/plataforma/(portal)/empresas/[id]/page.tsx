@@ -1,74 +1,33 @@
-import type { Metadata } from 'next';
-import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { destinoErroEmpresa, lerApoio } from '@/lib/config/empresa';
-import { euPlataforma, lerEmpresa, lerSituacaoCnpj, listarFiliais, listarUsuarios } from '@/lib/config/api';
-import { CodigoDoErro } from '@/components/codigo-do-erro';
-import { ConfigNaoAutenticado } from '@/lib/config/erros';
 import { exigirPermissaoConfig } from '@/lib/config/permissao';
-import { exigirTokenConfig, ROTA_ENCERRAR, ROTA_SENHA } from '@/lib/config/sessao';
-import { SeloSituacao } from '../../selo-situacao';
-import { PainelEmpresa } from './painel';
+import { exigirTokenConfig } from '@/lib/config/sessao';
+import { UUID_COMPLETO } from '@/lib/uuid';
 
-export const metadata: Metadata = { title: 'Empresa' };
-
-export default async function Empresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ criada?: string; aba?: string }> }) {
+/**
+ * Rota legada `/plataforma/empresas/[id]` (Fase ERP-1D):
+ * ativa a empresa no contexto do Superadmin via Route Handler (`/plataforma/sessao/empresa/[id]`, que persiste
+ * `empresa_ativa` e emite `mx_acesso`) e redireciona para a tela canônica do BKO (`/empresa/dados-cadastrais`,
+ * ou `/empresa/integracao?aba=api` para links antigos `?aba=integracao|dados|cargas`).
+ */
+export default async function Empresa({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ criada?: string; aba?: string }>;
+}) {
   const { id } = await params;
   const { criada, aba } = await searchParams;
-  // T-0175 (paridade FDV): a aba Integrações dentro de Plataforma › Empresas era redundante com Empresa › Integração;
-  // links antigos (?aba=integracao|dados|cargas) vão direto para /plataforma/integracoes?empresa=<id>.
-  if (aba === 'integracao' || aba === 'dados' || aba === 'cargas') {
-    redirect(`/plataforma/integracoes?empresa=${encodeURIComponent(id)}`);
-  }
   const token = await exigirTokenConfig();
   await exigirPermissaoConfig('plataforma.empresas', token);
-  let empresa;
-  try {
-    empresa = await lerEmpresa(token, id);
-  } catch (e) {
-    if (e instanceof ConfigNaoAutenticado) redirect(ROTA_ENCERRAR);
-    const d = destinoErroEmpresa(e);
-    if (d.tipo === 'senha') redirect(ROTA_SENHA);
-    const naoAchou = d.naoAchou;
-    return (
-      <>
-        <h1>Empresa</h1>
-        <p className="erro">{d.texto}</p>
-        <CodigoDoErro id={d.requestId} />
-        <a className="mx-botao-secundario" href={naoAchou ? '/plataforma' : `/plataforma/empresas/${encodeURIComponent(id)}`}>{naoAchou ? 'Voltar às empresas' : 'Recarregar'}</a>
-      </>
-    );
-  }
-  /** Leitura de apoio da ficha: sessão vencida encerra; qualquer outra falha deixa a tela seguir sem o dado, cada uma com o id da própria falha. */
-  const ler = async <T,>(f: () => Promise<T>) => {
-    const r = await lerApoio(f);
-    if (r.naoAutenticado) redirect(ROTA_ENCERRAR);
-    return r;
-  };
-  // RN-CORE-16: a ficha da empresa sabe antes se o CNPJ pode ser trocado (sem a leitura, a troca fica fechada)
-  const situacaoCnpj = empresa.cnpj ? (await ler(() => lerSituacaoCnpj(token, id))).valor : null;
-  // Usuários da empresa (v0.3.29): a lista já vem com `acoes` e `ultimo_admin_ativo`; falha na leitura deixa o bloco com "Recarregar"
-  const usuarios = (await ler(() => listarUsuarios(token, id))).valor?.itens ?? null;
-  // T-0130: as filiais da empresa para o campo Filiais do formulário de usuário; sem a leitura, o campo avisa e o resto segue
-  const filiais = (await ler(() => listarFiliais(token, id))).valor?.itens ?? null;
-  const eu = (await ler(() => euPlataforma(token))).valor;
-  const planosAtivos = eu?.planos_ativos === true;
-  return (
-    <>
-      <div className="titulo-selo">
-        <h1>{empresa.nome}</h1>
-        {empresa.situacao !== 'ativo' && <SeloSituacao situacao={empresa.situacao} />}
-      </div>
-      {criada === '1' && <p className="faixa-aviso" role="status">Empresa criada. Configure as licenças em Empresa › Licenças e crie o 1º administrador.</p>}
-      <PainelEmpresa
-        empresa={empresa}
-        ficha={empresa.ficha}
-        cnpj={situacaoCnpj}
-        usuarios={usuarios}
-        filiais={filiais}
-        planosAtivos={planosAtivos}
-        chaves={{ situacao: randomUUID() }}
-      />
-    </>
-  );
+  if (!UUID_COMPLETO.test(id)) redirect('/plataforma');
+
+  const destino =
+    aba === 'integracao' || aba === 'dados' || aba === 'cargas'
+      ? '/empresa/integracao?aba=api'
+      : criada === '1'
+        ? '/empresa/dados-cadastrais?criada=1'
+        : '/empresa/dados-cadastrais';
+
+  redirect(`/plataforma/sessao/empresa/${encodeURIComponent(id)}?destino=${encodeURIComponent(destino)}`);
 }

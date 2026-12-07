@@ -69,8 +69,8 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     const h = renderToStaticMarkup(<NavLateral grupos={grupos} modo="bko" />);
     expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
     expect(h).not.toContain('href="/plataforma');
-    expect(h.match(/<button class="item-menu"/g)).toHaveLength(6);
-    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['auditoria', 'empresas', 'integracao', 'notificacoes', 'programas', 'usuarios']);
+    expect(h.match(/<button class="item-menu"/g)).toHaveLength(5);
+    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['auditoria', 'empresas', 'notificacoes', 'programas', 'usuarios']);
     expect(h).not.toContain('Equipe Macuxi');
     expect(h).not.toMatch(/Macuxi FDV|Macuxi ERP/);
   });
@@ -94,11 +94,11 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     expect(hInicio).toMatch(/<a aria-current="page" href="\/">Início<\/a>/);
     expect(hInicio.match(/aria-current="page"/g)).toHaveLength(1);
     expect(abertos(hInicio)).toEqual([]);
-    for (const href of ['/', '/plataforma', '/plataforma/empresas/abc', '/plataforma/acesso', '/plataforma/integracoes', '/plataforma/notificacoes']) {
+    for (const href of ['/', '/plataforma', '/plataforma/empresas/nova', '/plataforma/acesso', '/plataforma/notificacoes', '/empresa/dados-cadastrais', '/empresa/integracao', '/empresa/licencas']) {
       rota = href;
       expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />).match(/aria-current="page"/g), href).toHaveLength(1);
     }
-    rota = '/plataforma/perfil'; // tela sem item: nenhum ativo
+    rota = '/perfil'; // tela sem item: nenhum ativo
     expect(renderToStaticMarkup(<NavLateral grupos={comPlataforma()} modo="portal" />)).not.toContain('aria-current');
   });
   it('exatamente um aria-current por rota do menu do BKO (Início incluso)', () => {

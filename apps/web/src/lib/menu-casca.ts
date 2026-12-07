@@ -5,7 +5,7 @@ import { montarMenu } from './menu';
 import { PAGINAS_REGISTRADAS } from './paginas';
 import { telasForaDoMenu } from './trilha-dados';
 import type { TelaForaDoMenu } from './trilha';
-import { ROTA_LICENCAS_PLATAFORMA, type FiltroPlataforma } from './config/menu-config';
+import type { FiltroPlataforma } from './config/menu-config';
 
 /**
  * Código (slug) da empresa da equipe Macuxi no BKO (ADR 0012 §2-B.3, T-0159). PREMISSA a confirmar pelo Alexandre antes do deploy da v0.3.41:
@@ -32,12 +32,9 @@ export interface EntradaMenuCasca {
   paginas?: Parameters<typeof montarMenu>[3];
 }
 
-/** Telas da Plataforma que abrem pela URL sob "Empresas" (sem item próprio no menu): alimentam a trilha única da Casca. */
+/** Telas exclusivas da Plataforma fora do menu sob "Empresas": alimentam a trilha única da Casca. */
 const TELAS_FORA_PLATAFORMA: readonly TelaForaDoMenu[] = [
   { rota: '/plataforma/empresas/nova', titulo: 'Criar empresa', origem: '/plataforma' },
-  { rota: '/plataforma/empresas/:id', titulo: 'Dados cadastrais', origem: '/plataforma' },
-  { rota: '/plataforma/empresas/:id/licencas', titulo: 'Licenças', origem: '/plataforma' },
-  { rota: ROTA_LICENCAS_PLATAFORMA, titulo: 'Licenças', origem: '/plataforma' },
 ];
 
 /**

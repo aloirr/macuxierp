@@ -10,6 +10,7 @@ const atualizar = (id: string) => {
   revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
   revalidatePath('/plataforma/licencas');
+  revalidatePath('/empresa/licencas');
 };
 
 export async function trocarPlanoAcao(

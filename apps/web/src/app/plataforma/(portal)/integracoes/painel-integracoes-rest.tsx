@@ -49,6 +49,7 @@ export function PainelIntegracoesRest({
   podeRevogar,
   erroInicial,
   secaoLegada,
+  embutido = false,
 }: {
   empresaId: string;
   empresaNome: string;
@@ -59,6 +60,7 @@ export function PainelIntegracoesRest({
   podeRevogar: boolean;
   erroInicial?: string | null;
   secaoLegada?: ReactNode;
+  embutido?: boolean;
 }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
@@ -235,18 +237,20 @@ export function PainelIntegracoesRest({
 
   return (
     <>
-      <div className="cabecalho-integracao-rest">
-        <h1>Integração</h1>
-        <p className="contexto-empresa-mobile">
-          {empresaNome}
-          {empresaCodigo ? (
-            <>
-              {' '}
-              · <span className="mono-rest">{empresaCodigo}</span>
-            </>
-          ) : null}
-        </p>
-      </div>
+      {!embutido && (
+        <div className="cabecalho-integracao-rest">
+          <h1>Integração</h1>
+          <p className="contexto-empresa-mobile">
+            {empresaNome}
+            {empresaCodigo ? (
+              <>
+                {' '}
+                · <span className="mono-rest">{empresaCodigo}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
+      )}
 
       {erroInicial && (
         <p className="erro" role="alert">

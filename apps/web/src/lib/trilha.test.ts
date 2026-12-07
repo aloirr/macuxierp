@@ -169,18 +169,17 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
     expect(p.itens).toEqual([
       { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
       { rotulo: 'Empresas', href: '/plataforma' },
-      { rotulo: 'Integração', href: '/plataforma/integracoes' },
       { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
       { rotulo: 'Repositórios de programas', href: '/plataforma/programas' },
       { rotulo: 'Usuários', href: '/plataforma/acesso' },
     ]);
-    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Repositórios de programas', 'Usuários']); // um nível só, sem "Macuxi FDV"
+    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']); // um nível só, sem "Macuxi FDV"
     expect(JSON.stringify(g)).not.toMatch(/Macuxi FDV|Integrações FDV/);
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {
     const grupos = agruparMenu(menu, 'administrador', undefined, true);
     expect(montarTrilha('/plataforma/acesso/auditoria', grupos, [])).toEqual([{ rotulo: 'Plataforma' }, { rotulo: 'Auditoria' }]);
-    expect(montarTrilha('/plataforma/integracoes', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Integração' }]);
+    expect(montarTrilha('/empresa/integracao', grupos, [])).toEqual([{ rotulo: 'Empresa', href: '/empresa/dados-cadastrais' }, { rotulo: 'Integração' }]);
     expect(montarTrilha('/plataforma/acesso', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Usuários' }]);
     // O detalhe de uma empresa (/plataforma/empresas/<id>) fica em Empresas; Meu perfil não marca item (a raiz do portal não vale como prefixo).
     expect(montarTrilha('/plataforma/empresas/abc', grupos, [])).toEqual([{ rotulo: 'Plataforma', href: '/plataforma/acesso/auditoria' }, { rotulo: 'Empresas' }]);

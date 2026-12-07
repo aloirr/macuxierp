@@ -2,7 +2,7 @@ import type { ModuloId, Perfil } from '@macuxierp/platform-sdk';
 import type { GrupoMenu, ItemMenu } from './menu';
 import { PAGINAS_REGISTRADAS, paginaDaRota, paginaVisivel, type PaginaRegistrada } from './paginas';
 import { PERFIL_DOS_PARAMETROS, SECOES_PARAMETROS, rotaParametros } from './parametros';
-import { entradasPlataforma, type FiltroPlataforma, type ItemPlataforma } from './config/menu-config';
+import { entradasPlataforma, podeVerIntegracaoPlataforma, type FiltroPlataforma, type ItemPlataforma } from './config/menu-config';
 import { compararTexto, ordenarPorRotulo } from './ordem';
 import { ROTA_LICENCAS, paraPublica } from './rotas-bko';
 
@@ -73,8 +73,15 @@ export function agruparMenu(menu: readonly GrupoMenu[], perfil: Perfil, paginas:
       const pagina = paginaDaRota(i.rota, paginas);
       return pagina && paginaVisivel(pagina, perfil) ? [{ rotulo: i.rotulo, href: paraPublica(i.rota) }] : [];
     });
-  // Licenças é só leitura e vale para todo perfil: fica entre Dados cadastrais e Integração.
-  const empresa: ItemMenu[] = [...deConta('Dados cadastrais'), { rotulo: 'Licenças', href: ROTA_LICENCAS }, ...deConta('Integração')];
+  // Licenças vale para todo perfil; Integração aparece com módulo FDV licenciado ou com permissão `plataforma.integracoes` (API REST v1).
+  const integracaoConta = deConta('Integração');
+  const integracaoEmpresa: ItemMenu[] =
+    integracaoConta.length > 0
+      ? integracaoConta
+      : podeVerIntegracaoPlataforma(acessoConfig)
+        ? [{ rotulo: 'Integração', href: paraPublica('/integracao-fdv/integracao-fdv') }]
+        : [];
+  const empresa: ItemMenu[] = [...deConta('Dados cadastrais'), { rotulo: 'Licenças', href: ROTA_LICENCAS }, ...integracaoEmpresa];
   const parametros: ItemMenu[] = perfil === PERFIL_DOS_PARAMETROS ? SECOES_PARAMETROS.filter((s) => noMenu(s.modulo)).map((s) => ({ rotulo: s.rotulo, href: rotaParametros(s.slug) })) : [];
   const itens: Record<GrupoMenuId, ItemMenu[]> = {
     cadastros: [], vendas: [], faturamento: [],

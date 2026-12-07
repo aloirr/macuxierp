@@ -7,84 +7,36 @@ const mocks = vi.hoisted(() => ({
   }),
   exigirTokenConfig: vi.fn(),
   exigirPermissaoConfig: vi.fn(),
-  definirEmpresaAtivaPlataforma: vi.fn(),
-  lerEmpresa: vi.fn(),
-  listarUsuarios: vi.fn(),
-  lerAssinaturaPlataforma: vi.fn(),
-  listarPlanosPlataforma: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect, useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock('@/lib/config/sessao', () => ({
-  exigirTokenConfig: mocks.exigirTokenConfig,
-  ROTA_ENCERRAR: '/plataforma/sessao',
-}));
+vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
+vi.mock('@/lib/config/sessao', () => ({ exigirTokenConfig: mocks.exigirTokenConfig }));
 vi.mock('@/lib/config/permissao', () => ({ exigirPermissaoConfig: mocks.exigirPermissaoConfig }));
-vi.mock('@/lib/config/api', () => ({
-  definirEmpresaAtivaPlataforma: mocks.definirEmpresaAtivaPlataforma,
-  lerEmpresa: mocks.lerEmpresa,
-  listarUsuarios: mocks.listarUsuarios,
-  lerAssinaturaPlataforma: mocks.lerAssinaturaPlataforma,
-  listarPlanosPlataforma: mocks.listarPlanosPlataforma,
-}));
-vi.mock('@/lib/acoes-cliente', () => ({
-  alterarModulosAcao: vi.fn(),
-  trocarPlanoAcao: vi.fn(),
-  alterarAssinaturaBkoAcao: vi.fn(),
-}));
 
 import LicencasPlataforma from './page';
 
 const EMP_ID = '11111111-1111-4111-8111-111111111111';
 
-describe('Empresa › Licenças no portal (/plataforma/licencas)', () => {
+describe('Fase ERP-1D: /plataforma/licencas redireciona para a tela canônica /empresa/licencas', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.exigirTokenConfig.mockResolvedValue('tok');
-    mocks.exigirPermissaoConfig.mockResolvedValue({
-      empresa_ativa: { id: EMP_ID, nome: 'Distribuidora Norte', slug: 'am0001', codigo: 'AM0001' },
-      planos_ativos: false,
-    });
-    mocks.lerEmpresa.mockResolvedValue({
-      id: EMP_ID,
-      nome: 'Distribuidora Norte',
-      slug: 'am0001',
-      codigo: 'AM0001',
-      situacao: 'ativo',
-      fuso: 'America/Manaus',
-      modulos: [
-        { modulo: 'core', ativo: true, valido_ate: null },
-        { modulo: 'cadastros', ativo: true, valido_ate: null },
-      ],
-    });
-    mocks.listarUsuarios.mockResolvedValue({ itens: [{ perfil: 'administrador', situacao: 'ativo' }] });
+    mocks.exigirPermissaoConfig.mockResolvedValue({});
   });
 
-  it('renderiza a tela de Licenças para a empresa selecionada no seletor lateral', async () => {
-    const el = await LicencasPlataforma({ searchParams: Promise.resolve({}) });
-    const html = renderToStaticMarkup(el);
-    expect(html).toContain('<h1>Licenças</h1>');
-    expect(html).toContain('Distribuidora Norte');
-    expect(html).toContain('AM0001');
-    expect(html).toContain('Cadastros');
-    expect(html).toContain('1 usuário');
-    expect(html).toContain('Ilimitado');
-    expect(html).toContain('<span class="situacao-ativa-texto">Regular</span>');
+  it('sem ?empresa=, redireciona direto para /empresa/licencas', async () => {
+    await expect(LicencasPlataforma({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT:/empresa/licencas');
   });
 
-  it('com ?empresa=<uuid>, persiste empresa ativa e redireciona para /plataforma/licencas', async () => {
-    mocks.definirEmpresaAtivaPlataforma.mockResolvedValue({});
+  it('com ?empresa=<uuid>, passa pelo Route Handler de sessão de empresa e vai para /empresa/licencas', async () => {
     await expect(
       LicencasPlataforma({ searchParams: Promise.resolve({ empresa: EMP_ID }) }),
-    ).rejects.toThrow('NEXT_REDIRECT:/plataforma/licencas');
-    expect(mocks.definirEmpresaAtivaPlataforma).toHaveBeenCalledWith('tok', EMP_ID);
+    ).rejects.toThrow(`NEXT_REDIRECT:/plataforma/sessao/empresa/${EMP_ID}?destino=%2Fempresa%2Flicencas`);
   });
 
-  it('sem empresa ativa selecionada, orienta ir para Empresas', async () => {
-    mocks.exigirPermissaoConfig.mockResolvedValue({ empresa_ativa: null, planos_ativos: false });
-    const el = await LicencasPlataforma({ searchParams: Promise.resolve({}) });
+  it('com ?empresa inválido (não UUID), exibe mensagem de erro sem redirecionar', async () => {
+    const el = await LicencasPlataforma({ searchParams: Promise.resolve({ empresa: 'invalido' }) });
     const html = renderToStaticMarkup(el);
-    expect(html).toContain('Selecione uma empresa em Empresas');
-    expect(html).toContain('href="/plataforma"');
+    expect(html).toContain('Não foi possível abrir a empresa escolhida.');
   });
 });

@@ -42,4 +42,41 @@ describe('Empresa no BKO (T-0125, RF-CORE-01): a ficha do core com o Ambiente fi
     expect(h).toContain('Matriz Manaus');
     expect(h).toContain(TEXTO_AMBIENTE_HOMOLOGACAO);
   });
+  it('Fase ERP-1D: com dados de plataforma, renderiza Ficha completa, Suspender empresa e Ambiente fiscal sem duplicar BlocoUsuarios', () => {
+    const platHtml = renderToStaticMarkup(
+      <VistaEmpresa
+        ficha={fichaEmpresa(empresa, [amb(F1, 'homologacao')], { [F1]: 'Matriz Manaus' })}
+        empresa={empresa}
+        editavel
+        plataforma={{
+          empresa: {
+            id: F1,
+            slug: 'am0001',
+            codigo: 'AM0001',
+            nome: 'Distribuidora Rio Negro Ltda',
+            razao_social: 'Distribuidora Rio Negro Ltda',
+            cnpj: '11222333000181',
+            situacao: 'ativo',
+            fuso: 'America/Manaus',
+            tem_fdv: false,
+            created_at: '2026-11-24T12:00:00.000Z',
+            updated_at: '2026-11-24T12:00:00.000Z',
+            modulos: [],
+            primeiro_admin: null,
+          },
+          ficha: null,
+          cnpj: { permitida: true },
+          chaveSituacao: 'k-sit',
+          criada: true,
+        }}
+      />,
+    );
+    expect(platHtml).toContain('id="h-ficha"');
+    expect(platHtml).toContain('11.222.333/0001-81');
+    expect(platHtml).toContain('Suspender empresa');
+    expect(platHtml).toContain('Ambiente fiscal');
+    expect(platHtml).toContain('Matriz Manaus');
+    expect(platHtml).toContain('Empresa criada.');
+    expect(platHtml).not.toContain('id="h-usuarios"');
+  });
 });

@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto';
+import { redirect } from 'next/navigation';
 import { fichaEmpresa, quadroEmpresaFiscal } from '@macuxierp/core/web';
 import { Empresa, ListaAmbientes, ListaCertificados, ListaPerfisAcesso as ListaPerfisAcessoSchema } from '@macuxierp/core/contracts';
 import { ConfiguracaoFilialResposta } from '@macuxierp/faturamento/contracts';
 import { urlDaConfiguracaoDaFilial } from '@macuxierp/faturamento/web';
 import { pode, type Perfil } from '@macuxierp/platform-sdk';
 import { NaoAutenticado, SemPermissao, getValidado } from '@/lib/api';
+import { lerEmpresa, lerSituacaoCnpj } from '@/lib/config/api';
+import { lerApoio } from '@/lib/config/empresa';
+import { mostraEmpresas } from '@/lib/config/menu-config';
+import { ROTA_ENCERRAR } from '@/lib/config/sessao';
+import { lerSessaoPlataformaOpcional } from '@/lib/config/sessao-opcional';
 import { falhaDaTela } from '@/lib/falha-tela';
 import { TrocarSenhaPendente } from '@/lib/troca-pendente';
 import { RespostaFonte, opcoesDaResposta } from '@/lib/descritor/fontes';
@@ -12,7 +19,7 @@ import { ambientesComPadrao } from '@/lib/telas/ambiente';
 import { BarraRodapeAtualizar } from '@/components/botao-atualizar';
 import { ListaPerfisAcesso } from '@/components/core/lista-perfis-acesso';
 import { VistaCertificados } from '@/components/core/vista-certificados';
-import { VistaAmbienteFiscal, VistaEmpresa } from '@/components/core/vistas';
+import { VistaAmbienteFiscal, VistaEmpresa, type DadosEmpresaPlataformaVista } from '@/components/core/vistas';
 import { VistaBandeira } from '@/components/faturamento/vista-bandeira';
 
 /**
@@ -62,19 +69,47 @@ export async function TelaAmbienteFiscal({ acesso, perfil }: { acesso: string; p
   }
 }
 
-/** Empresa (T-0125 / Onda 2): dados da empresa (editáveis com `core.empresa.editar`) e o Ambiente fiscal na mesma página. */
-export async function TelaEmpresa({ acesso, perfil }: { acesso: string; perfil: Perfil }) {
+/**
+ * Empresa › Dados cadastrais unificada (T-0125 + Fase ERP-1D):
+ * - Com sessão de plataforma e permissão `plataforma.empresas`: carrega Ficha completa da Receita + controles de plataforma
+ *   (Trocar CNPJ, Suspender/Reativar empresa) junto com o Ambiente fiscal;
+ * - Usuário comum do BKO: ficha editável do core (`core.empresa.editar`) + Ambiente fiscal na mesma página.
+ */
+export async function TelaEmpresa({ acesso, perfil, criada = false }: { acesso: string; perfil: Perfil; criada?: boolean }) {
   try {
-    const [empresa, ambientes, nomes] = await Promise.all([
+    const [empresa, ambientes, nomes, plat] = await Promise.all([
       getValidado('/v1/core/empresa', Empresa, acesso, 'empresa', true),
       getValidado('/v1/core/ambientes-fiscais', ListaAmbientes, acesso, 'ambientes', true),
       nomesDasFiliais(acesso, perfil),
+      lerSessaoPlataformaOpcional(),
     ]);
+    const ficha = fichaEmpresa(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes);
+    const podePlataformaEmpresas = Boolean(plat && mostraEmpresas(plat.eu.permissoes));
+    let dadosPlataforma: DadosEmpresaPlataformaVista | undefined;
+    if (podePlataformaEmpresas && plat) {
+      const empresaId = plat.eu.empresa_ativa?.id ?? empresa.id;
+      const empLida = await lerApoio(() => lerEmpresa(plat.token, empresaId));
+      if (empLida.naoAutenticado) redirect(ROTA_ENCERRAR);
+      if (empLida.valor) {
+        const emp = empLida.valor;
+        const cnpjLido = emp.cnpj ? await lerApoio(() => lerSituacaoCnpj(plat.token, empresaId)) : { valor: null, naoAutenticado: false };
+        if (cnpjLido.naoAutenticado) redirect(ROTA_ENCERRAR);
+        dadosPlataforma = {
+          empresa: emp,
+          ficha: emp.ficha,
+          cnpj: cnpjLido.valor,
+          chaveSituacao: randomUUID(),
+          criada,
+        };
+      }
+    }
     return (
       <VistaEmpresa
-        ficha={fichaEmpresa(empresa, ambientesComPadrao(ambientes.itens, Object.keys(nomes)), nomes)}
+        key={dadosPlataforma?.empresa.id ?? empresa.id}
+        ficha={ficha}
         empresa={empresa}
         editavel={pode(perfil, 'core.empresa.editar')}
+        plataforma={dadosPlataforma}
       />
     );
   } catch (e) {
