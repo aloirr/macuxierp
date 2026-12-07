@@ -4,12 +4,16 @@ import {
   ACOES_PLATAFORMA,
   ASSUNTO_DA_ACAO_PLATAFORMA,
   AtivarBancoEntrada,
+  CAMINHOS_BANCO_DADOS_PLATAFORMA,
   CopiarBancoEntrada,
   DestinoBancoEntrada,
+  InspecionarBancoEntrada,
+  InspecionarBancoResposta,
   PERMISSOES_PLATAFORMA,
   PrepararBancoEntrada,
   ReverterBancoEntrada,
   TestarBancoEntrada,
+  TestarBancoResposta,
   permiteAcaoPlataforma,
   permissoesDoPerfilPlataforma,
   sanitizarTextoSemSegredos,
@@ -29,11 +33,12 @@ const DESTINO_VALIDO = {
 const OPERACAO_ID = '550e8400-e29b-41d4-a716-446655440000';
 
 describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)', () => {
-  it('RN-BD-01: permissão plataforma.banco_dados e as 7 ações são exclusivas do Master', () => {
+  it('RN-BD-01: permissão plataforma.banco_dados e as 8 ações são exclusivas do Master', () => {
     expect(PERMISSOES_PLATAFORMA).toContain('plataforma.banco_dados');
     expect(permissoesDoPerfilPlataforma('superadmin')).toContain('plataforma.banco_dados');
     expect(permissoesDoPerfilPlataforma('administrador')).not.toContain('plataforma.banco_dados');
     expect(permissoesDoPerfilPlataforma('consulta_equipe')).not.toContain('plataforma.banco_dados');
+    expect(CAMINHOS_BANCO_DADOS_PLATAFORMA.inspecionar).toBe('/banco/inspecionar');
 
     for (const acao of ACOES_BANCO_DADOS_PLATAFORMA) {
       expect(ACOES_PLATAFORMA).toContain(acao);
@@ -76,13 +81,18 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
     expect(validarCaPemBanco(`-----BEGIN CERTIFICATE-----\n${'A'.repeat(70_000)}\n-----END CERTIFICATE-----`).valido).toBe(false);
   });
 
-  it('RN-BD-05 e RN-BD-14: schemas Zod validam destino, confirmação forte (senha + TOTP 6 dígitos) e modo de preparo', () => {
+  it('RN-BD-05 e RN-BD-14: schemas Zod validam destino, confirmação forte (senha + TOTP 6 dígitos), banco_origem e multibanco', () => {
     expect(DestinoBancoEntrada.parse(DESTINO_VALIDO).porta).toBe(5432);
     expect(DestinoBancoEntrada.safeParse({ ...DESTINO_VALIDO, porta: 80 }).success).toBe(false);
     expect(DestinoBancoEntrada.safeParse({ ...DESTINO_VALIDO, banco: 'Banco-Invalido!' }).success).toBe(false);
     expect(DestinoBancoEntrada.safeParse({ ...DESTINO_VALIDO, volume_gib: 2 }).success).toBe(false);
 
     expect(TestarBancoEntrada.parse({ destino: DESTINO_VALIDO }).modo_preparo).toBe('completo');
+
+    // Inspecionar valida destino e banco_alvo opcional (sem exigir senha do Master)
+    expect(InspecionarBancoEntrada.safeParse({ destino: DESTINO_VALIDO }).success).toBe(true);
+    expect(InspecionarBancoEntrada.parse({ destino: DESTINO_VALIDO, banco_alvo: 'macuxierp_hml' }).banco_alvo).toBe('macuxierp_hml');
+    expect(InspecionarBancoEntrada.safeParse({ destino: DESTINO_VALIDO, banco_alvo: 'INVALIDO!' }).success).toBe(false);
 
     // Preparar superadmin não exige TOTP, mas completo exige senha + TOTP
     expect(PrepararBancoEntrada.safeParse({ operacao_id: OPERACAO_ID, destino: DESTINO_VALIDO, modo_preparo: 'superadmin' }).success).toBe(true);
@@ -97,21 +107,82 @@ describe('platform-sdk — Banco de Dados no Superadmin (ADR 0028, RN-BD-01..16)
       }).success,
     ).toBe(true);
 
-    // Copiar, Ativar e Reverter exigem senha_master + codigo_totp
+    // Copiar, Ativar e Reverter exigem senha_master + codigo_totp; Copiar aceita banco_origem opcional
     const copia = CopiarBancoEntrada.parse({
       operacao_id: OPERACAO_ID,
       destino: DESTINO_VALIDO,
+      banco_origem: 'macuxierp_prod',
       confirmar_sobrescrita: true,
       senha_master: 'minha-senha',
       codigo_totp: '482 917',
     });
     expect(copia.codigo_totp).toBe('482917');
     expect(copia.confirmar_sobrescrita).toBe(true);
+    expect(copia.banco_origem).toBe('macuxierp_prod');
+    expect(
+      CopiarBancoEntrada.safeParse({
+        operacao_id: OPERACAO_ID,
+        destino: DESTINO_VALIDO,
+        banco_origem: 'Banco-Ruim!',
+        senha_master: 'minha-senha',
+        codigo_totp: '482917',
+      }).success,
+    ).toBe(false);
     expect(CopiarBancoEntrada.safeParse({ operacao_id: OPERACAO_ID, destino: DESTINO_VALIDO }).success).toBe(false);
 
     expect(AtivarBancoEntrada.safeParse({ operacao_id: OPERACAO_ID, destino: DESTINO_VALIDO, senha_master: 'x', codigo_totp: '12345' }).success).toBe(false);
     expect(AtivarBancoEntrada.safeParse({ operacao_id: OPERACAO_ID, destino: DESTINO_VALIDO, senha_master: 'x', codigo_totp: '123456' }).success).toBe(true);
     expect(ReverterBancoEntrada.safeParse({ senha_master: 'x', codigo_totp: '654321' }).success).toBe(true);
+
+    // Respostas multibanco (retrocompatível no TestarBancoResposta e completo em InspecionarBancoResposta)
+    const insp = InspecionarBancoResposta.parse({
+      ok: true,
+      host: DESTINO_VALIDO.host,
+      porta: 5432,
+      banco_selecionado: 'macuxierp',
+      versao_pg: '16.6',
+      tls: true,
+      tls_verificado: false,
+      latencia_ms: 8,
+      bancos_destino: [
+        {
+          nome: 'macuxierp',
+          tamanho_bytes: 1024 * 1024,
+          tabelas_qtd: 42,
+          ultima_migracao: '0140_ia.sql',
+          rls_violacoes: 0,
+          situacao: 'pronto',
+        },
+      ],
+      bancos_origem: ['macuxierp', 'macuxierp_hml'],
+      maiores_tabelas: [{ schema: 'fiscal', tabela: 'nfe_xml', tamanho_bytes: 512000, linhas_estimadas: 1200 }],
+      atualizado_em_utc: '2026-12-07T10:00:00.000Z',
+    });
+    expect(insp.bancos_destino).toHaveLength(1);
+    expect(
+      TestarBancoResposta.safeParse({
+        ok: true,
+        operacao_id: OPERACAO_ID,
+        expira_em_utc: '2026-12-07T10:30:00.000Z',
+        diagnostico: {
+          versao_pg: '16.6',
+          tls: true,
+          tls_verificado: false,
+          latencia_ms: 8,
+          createdb: true,
+          createrole: true,
+          rota_dev: 'eth0',
+          banco_existe: true,
+          destino_tem_dados: true,
+          tabelas_existentes: 42,
+          espaco_livre_bytes: 40 * 1024 ** 3,
+          tamanho_origem_bytes: 1024 ** 3,
+          espaco_suficiente: true,
+        },
+        bancos_destino: insp.bancos_destino,
+        bancos_origem: insp.bancos_origem,
+      }).success,
+    ).toBe(true);
   });
 
   it('RN-BD-13: sanitizarTextoSemSegredos remove senhas, DSNs, PGPASSWORD e PRIVATE KEY', () => {

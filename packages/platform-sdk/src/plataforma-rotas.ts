@@ -100,6 +100,7 @@ export const ACOES_PLATAFORMA = [
   // Frente D (ADR 0028, RN-BD-01): gestão do Banco de Dados no Superadmin (exclusivo Master)
   'plataforma.banco.status',
   'plataforma.banco.testar',
+  'plataforma.banco.inspecionar',
   'plataforma.banco.preparar',
   'plataforma.banco.copiar',
   'plataforma.banco.operacao',
@@ -185,6 +186,7 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.api.lote.confirmar_inativacao': { assunto: 'integracao', verbo: 'editar' },
   'plataforma.banco.status': null,
   'plataforma.banco.testar': null,
+  'plataforma.banco.inspecionar': null,
   'plataforma.banco.preparar': null,
   'plataforma.banco.copiar': null,
   'plataforma.banco.operacao': null,

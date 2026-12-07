@@ -19,6 +19,8 @@ import {
   CAMINHOS_BANCO_DADOS_PLATAFORMA,
   CopiarBancoEntrada,
   CopiarBancoResposta,
+  InspecionarBancoEntrada,
+  InspecionarBancoResposta,
   decifrarCampo,
   definirPluginPlataforma,
   definirRotaPlataforma,
@@ -454,6 +456,70 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
       },
     }),
 
+    // 2b. POST /v1/plataforma/banco/inspecionar — consulta multibanco + tabelas internas do destino (exclusivo Master, somente leitura)
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: C.inspecionar,
+      acao: 'plataforma.banco.inspecionar',
+      transacoes: 'sem_transacao',
+      corpo: InspecionarBancoEntrada,
+      async executar(c, { corpo }) {
+        const lim = limiteTestar.registrar(c.sessao.superadmin_id, c.agora.getTime());
+        if (!lim.permitido) throw erroMuitasTentativas(lim.retry_after_s);
+
+        // Revalida perfil Master no banco antes de consultar o controlador local (mesmo gate do testar/operacao)
+        await c.comPlataforma((tx) => tx.consultar(SQL_BD_MONITORAMENTO));
+
+        const res = await chamarDbctl(
+          dbctl,
+          {
+            verbo: 'inspecionar',
+            request_id: c.request_id,
+            ator_id: c.sessao.superadmin_id,
+            destino: corpo.destino,
+            ...(corpo.banco_alvo ? { banco_alvo: corpo.banco_alvo } : {}),
+          },
+          { timeoutMs: 25_000, segredos: [corpo.destino.admin_senha] },
+        );
+
+        if (!res.ok) {
+          await auditarForaTransacao(
+            deps.banco,
+            c.sessao,
+            'plataforma.banco.status',
+            {
+              subacao: 'inspecionar',
+              host: corpo.destino.host,
+              porta: corpo.destino.porta,
+              banco: corpo.banco_alvo ?? corpo.destino.banco,
+              resultado: 'erro',
+              codigo: typeof res.codigo === 'string' ? res.codigo : 'FALHA_CONEXAO',
+            },
+            c.request_id,
+            c.log,
+          );
+          throw erroDoDbctl(res, [corpo.destino.admin_senha]);
+        }
+
+        await auditarForaTransacao(
+          deps.banco,
+          c.sessao,
+          'plataforma.banco.status',
+          {
+            subacao: 'inspecionar',
+            host: corpo.destino.host,
+            porta: corpo.destino.porta,
+            banco: corpo.banco_alvo ?? corpo.destino.banco,
+            resultado: 'ok',
+          },
+          c.request_id,
+          c.log,
+        );
+
+        return noStore(noContrato(`POST ${PREFIXO_PLATAFORMA}${C.inspecionar}`, InspecionarBancoResposta, res));
+      },
+    }),
+
     // 3. POST /v1/plataforma/banco/preparar — prepara banco novo (modo superadmin ou completo com Senha + 2FA)
     definirRotaPlataforma({
       metodo: 'POST',
@@ -575,6 +641,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             ator_id: c.sessao.superadmin_id,
             operacao_id: corpo.operacao_id,
             destino: corpo.destino,
+            ...(corpo.banco_origem ? { banco_origem: corpo.banco_origem } : {}),
             confirmar_sobrescrita: corpo.confirmar_sobrescrita,
             tamanho_origem_bytes: tamanhoOrigem,
           },
@@ -590,6 +657,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
               host: corpo.destino.host,
               porta: corpo.destino.porta,
               banco: corpo.destino.banco,
+              ...(corpo.banco_origem ? { banco_origem: corpo.banco_origem } : {}),
               operacao_id: corpo.operacao_id,
               confirmar_sobrescrita: corpo.confirmar_sobrescrita,
               resultado: 'erro',
@@ -609,6 +677,7 @@ export function pluginBancoDadosPlataforma(deps: DependenciasBancoDadosPlataform
             host: corpo.destino.host,
             porta: corpo.destino.porta,
             banco: corpo.destino.banco,
+            ...(corpo.banco_origem ? { banco_origem: corpo.banco_origem } : {}),
             operacao_id: corpo.operacao_id,
             confirmar_sobrescrita: corpo.confirmar_sobrescrita,
             resultado: 'iniciada',
