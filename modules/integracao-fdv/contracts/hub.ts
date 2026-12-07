@@ -156,11 +156,12 @@ export const ProdutoHub = Base.extend({
   unidade: SiglaMedida,
   ean: z.string().optional(),
   marca: Texto(80).optional(),
-  // T-0146 (catálogo publicado ao FDV, 40f5752) + T-0218: aditivos; ausente = não altera, `null` ou `[]` = limpa.
+  // T-0146 (catálogo publicado ao FDV, 40f5752) + T-0218 + ADR 0035: aditivos; ausente = não altera, `null` ou `[]` = limpa.
   ...ProdutoHubSdk.pick({
     marca_codigo: true,
     categoria: true,
     catalogo_no_external_id: true,
+    arvore_catalogo: true,
     aplicacao: true,
     referencias: true,
     oferece_junto: true,

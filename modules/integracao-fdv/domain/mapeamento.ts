@@ -228,7 +228,15 @@ export function mapearCondicao(ev: EventoCondicao, ocorridoEm: string, ctx: { te
 }
 
 /** Campos de catálogo do produto em que `null` vai ao Hub (limpa). */
-const CAMPOS_CATALOGO_LIMPAVEIS = ['marca_codigo', 'categoria', 'catalogo_no_external_id', 'aplicacao', 'referencias', 'oferece_junto'] as const;
+const CAMPOS_CATALOGO_LIMPAVEIS = [
+  'marca_codigo',
+  'categoria',
+  'catalogo_no_external_id',
+  'arvore_catalogo',
+  'aplicacao',
+  'referencias',
+  'oferece_junto',
+] as const;
 
 // ---- 2.3b catalogo_no (T-0146) ----
 /**
@@ -262,7 +270,10 @@ export interface FotoProdutoEvento {
 }
 
 export function mapearProduto(
-  ev: EventoProduto & { readonly fotos?: readonly FotoProdutoEvento[] | null },
+  ev: EventoProduto & {
+    readonly fotos?: readonly FotoProdutoEvento[] | null;
+    readonly arvore_catalogo?: readonly string[] | null;
+  },
   ocorridoEm: string,
 ): { produto: RegistroEspelho; unidades: RegistroEspelho[]; avisos: AvisoCatalogoProduto[] } {
   const ean = ev.ean && ev.ean !== 'SEM GTIN' ? ev.ean : undefined;
@@ -275,6 +286,13 @@ export function mapearProduto(
     },
     LIMITES_CATALOGO_HUB,
   );
+  // ADR 0035: `undefined` = não altera (ausente), `null` ou `[]` = limpa, array = propaga segmentos normalizados.
+  const arvoreCatalogo =
+    ev.arvore_catalogo === null
+      ? null
+      : Array.isArray(ev.arvore_catalogo)
+        ? ev.arvore_catalogo.map((segmento) => segmento.trim())
+        : undefined;
   const fotosNormalizadas =
     Array.isArray(ev.fotos) && ev.fotos.length > 0
       ? ev.fotos.slice(0, 50).map((f, idx) =>
@@ -302,6 +320,7 @@ export function mapearProduto(
       marca_codigo: ev.marca_codigo,
       categoria: ev.categoria,
       catalogo_no_external_id: ev.catalogo_no_external_id,
+      arvore_catalogo: arvoreCatalogo,
       aplicacao: catalogo.aplicacao,
       referencias: catalogo.referencias?.map((r) => limpar(r)),
       oferece_junto: catalogo.oferece_junto,

@@ -79,6 +79,55 @@ describe('T-0146 produto com catálogo', () => {
     const { produto } = mapearProduto({ ...base, categoria: 'Autopeças', aplicacao: 'Gol' }, EM);
     expect(JSON.stringify(produto.payload)).not.toMatch(/custo|7771777|preco|desconto/);
   });
+
+  it('RN-INF-02 / ADR 0035: propaga arvore_catalogo preenchida (com trim) mantendo compatibilidade com catalogo_no_external_id', () => {
+    const { produto } = mapearProduto(
+      {
+        ...base,
+        categoria: 'Autopeças',
+        catalogo_no_external_id: 'NO-11',
+        arvore_catalogo: [' Autopeças ', 'Freios', 'Pastilhas'],
+      },
+      EM,
+    );
+    expect(produto.payload.arvore_catalogo).toEqual(['Autopeças', 'Freios', 'Pastilhas']);
+    expect(produto.payload.catalogo_no_external_id).toBe('NO-11');
+    expect(validarRegistro(produto, () => true)).toBeNull();
+  });
+
+  it('RN-INF-02 / ADR 0035: arvore_catalogo null ou [] vai ao Hub (limpeza explícita) e passa na validação', () => {
+    const comNull = mapearProduto({ ...base, arvore_catalogo: null }, EM).produto;
+    expect(comNull.payload.arvore_catalogo).toBeNull();
+    expect(validarRegistro(comNull, () => true)).toBeNull();
+
+    const comVazio = mapearProduto({ ...base, arvore_catalogo: [] }, EM).produto;
+    expect(comVazio.payload.arvore_catalogo).toEqual([]);
+    expect(validarRegistro(comVazio, () => true)).toBeNull();
+  });
+
+  it('RN-INF-03 / ADR 0035: arvore_catalogo undefined não entra no payload e preserva o hash legado', () => {
+    const legado = mapearProduto(base, EM).produto;
+    const comUndefined = mapearProduto({ ...base, arvore_catalogo: undefined }, EM).produto;
+    expect('arvore_catalogo' in comUndefined.payload).toBe(false);
+    expect(comUndefined.hash).toBe(legado.hash);
+  });
+
+  it('RN-CAD-18 / ADR 0035: arvore_catalogo com mais de 8 níveis ou segmento vazio falha em validarRegistro sem ecoar valor', () => {
+    const profunda = mapearProduto(
+      { ...base, arvore_catalogo: ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9-SEGREDO'] },
+      EM,
+    ).produto;
+    const erroProfunda = validarRegistro(profunda, () => true);
+    expect(erroProfunda).toEqual({ external_id: U(2), codigo: 'campo_invalido', campo: 'arvore_catalogo' });
+    expect(JSON.stringify(erroProfunda)).not.toContain('N9-SEGREDO');
+
+    const segmentoVazio = mapearProduto({ ...base, arvore_catalogo: ['Autopeças', '   '] }, EM).produto;
+    expect(validarRegistro(segmentoVazio, () => true)).toEqual({
+      external_id: U(2),
+      codigo: 'campo_invalido',
+      campo: 'arvore_catalogo',
+    });
+  });
 });
 
 describe('T-0166 habilitação independente do catalogo_no (0112)', () => {
