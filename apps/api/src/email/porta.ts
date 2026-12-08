@@ -132,3 +132,12 @@ export function criarEnvioEmail(config: ConfigEmail, opcoes: OpcoesEnvioEmail = 
     }
   }
 }
+
+/** Adaptador de e-mail que resolve dinamicamente a configuração SMTP vigente em runtime (recarregável em memória/arquivo). */
+export function criarEnvioEmailDinamico(obterConfig: () => ConfigEmail, opcoes: OpcoesEnvioEmail = {}): EnvioEmail {
+  return {
+    enviar(m) {
+      return criarEnvioEmail(obterConfig(), opcoes).enviar(m);
+    },
+  };
+}

@@ -25,17 +25,21 @@ x-app: &app
   env_file:
     # S3: contrato para o core e o faturamento; o código ainda não lê. quem grava: env.modelo; required: false = Compose 2.24+
     - &segredos-env {path: segredos.env, required: false}
+    - &banco-env {path: banco.env, required: false}
+    - &gerados-env {path: gerados.env, required: false}
   volumes:
     - ./certs:/certs:ro
 
 x-ambiente-app: &ambiente-app
-  PGHOST: ${MACUXI_PG_HOST:?banco.env sem MACUXI_PG_HOST (preparar-vm.sh)}
+  PGHOST: ${MACUXI_PG_HOST:-}
   PGPORT: ${MACUXI_PG_PORTA:-5432}
   PGDATABASE: ${MACUXIERP_BANCO:-macuxierp}
   # TLS sempre (node-postgres lê o PGSSLMODE): verify-full com certs/dbaas-ca.pem, senão no-verify. Nunca "disable".
   PGSSLMODE: ${MACUXIERP_PG_SSL_NODE:-no-verify}
   NODE_EXTRA_CA_CERTS: /certs/dbaas-ca.pem
   MACUXIERP_VERSAO: ${MACUXIERP_VERSAO:?rode o implantar.sh (grava imagens.env)}
+  MACUXI_MODO_SETUP: ${MACUXI_MODO_SETUP:-}
+  MACUXIERP_SETUP_DIR: ${MACUXIERP_SETUP_DIR:-/etc/macuxi/erp}
   # arquivos no S3 do FDV, prefixo macuxierp/<tenant>/: contrato para o core e o faturamento; o código ainda não lê
   MACUXIERP_ARQUIVOS_PREFIXO: macuxierp/
   MACUXIERP_S3_ENDPOINT: ${MACUXIERP_S3_ENDPOINT:-}
@@ -51,7 +55,9 @@ x-ferramenta: &ferramenta
   <<: *imagem-api
   profiles: [ferramentas]
   restart: 'no'
-  env_file: [banco.env, admin.env]
+  env_file:
+    - {path: banco.env, required: false}
+    - {path: admin.env, required: false}
   entrypoint:
     - sh
     - -c
@@ -81,10 +87,12 @@ x-ambiente-ferramenta: &ambiente-ferramenta
 services:
   macuxierp-api:
     <<: *app
-    # email.env (SMTP, T-0076) SÓ na api; required: true (sem ele a api não sobe)
+    # email.env (SMTP, T-0076) SÓ na api; required: false permite boot inicial sem SMTP configurado (modo pendente)
     env_file:
       - *segredos-env
-      - {path: email.env, required: true}
+      - *banco-env
+      - *gerados-env
+      - {path: email.env, required: false}
     volumes:
       - ./certs:/certs:ro
       # ADR 0028 (RN-BD-02/03): diretório do socket Unix fechado do controlador local macuxi-erp-dbctl (zero root, zero docker.sock; SÓ na api; montar diretório preserva acesso após restart do daemon)
@@ -92,7 +100,7 @@ services:
     environment:
       <<: *ambiente-app
       PGUSER: macuxierp_app
-      PGPASSWORD: ${MACUXIERP_SENHA_APP:?gerados.env sem MACUXIERP_SENHA_APP (preparar-vm.sh)}
+      PGPASSWORD: ${MACUXIERP_SENHA_APP:-}
       MACUXIERP_JWT_SEGREDO: ${MACUXIERP_JWT_SEGREDO:?gerados.env sem MACUXIERP_JWT_SEGREDO (preparar-vm.sh)}
       MACUXIERP_SEGREDO_BFF: ${MACUXIERP_SEGREDO_BFF:?gerados.env sem MACUXIERP_SEGREDO_BFF (preparar-vm.sh)}
       # pepper da /entrada/v1 (ADR 0014, emenda de 26/11)
@@ -144,7 +152,7 @@ services:
     environment:
       <<: *ambiente-app
       PGUSER: macuxierp_worker
-      PGPASSWORD: ${MACUXIERP_SENHA_WORKER:?gerados.env sem MACUXIERP_SENHA_WORKER (preparar-vm.sh)}
+      PGPASSWORD: ${MACUXIERP_SENHA_WORKER:-}
       MACUXIERP_PG_POOL: '5'
       MACUXIERP_WORKER_INTERVALO_MS: '1000'
       # URLs do Hub do FDV: fixas, só por PR; ver T-0002 "Virada"
@@ -236,7 +244,8 @@ services:
 networks:
   # rede própria do projeto (macuxierp_padrao), com saída para o DBaaS e o S3
   padrao: {}
-  # rede do túnel da Cloudflare do FDV: externa, o ERP só entra (nunca cria nem apaga). Nome: dc() do comum.sh
+  # rede de borda/túnel: local padrão em instalação standalone/Lightsail; em VM compartilhada com FDV, defina
+  # MACUXIERP_REDE_TUNEL_EXTERNA=true e MACUXIERP_REDE_TUNEL=macuxi-prod_macuxi
   tunel:
-    external: true
-    name: ${MACUXIERP_REDE_TUNEL:?use o dc() do comum.sh (define a rede do túnel do FDV)}
+    external: ${MACUXIERP_REDE_TUNEL_EXTERNA:-false}
+    name: ${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}

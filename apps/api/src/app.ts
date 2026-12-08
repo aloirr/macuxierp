@@ -95,12 +95,18 @@ import { LimitePorChave, novosLimitesEsqueci, type LimitesEsqueci } from './plat
 import { montarPlataforma, responderLoginPlataforma, traduzido, type DependenciasPlataformaApi } from './plataforma/rotas';
 import type { ServicoPlataforma } from './plataforma/servico';
 import { montarSessaoPlataforma } from './plataforma/sessao-situacao';
+import { montarRotasSetup, type DependenciasRotasSetup } from './setup/rotas';
 
 export const COOKIE_REFRESH = 'macuxierp_refresh';
 const CAMINHO_COOKIE = '/v1/auth';
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 /** Campos de texto aceitos num multipart (teto global). */
 const CAMPOS_MULTIPART = 50;
+
+export interface DependenciasSetupApp extends Omit<DependenciasRotasSetup, 'banco' | 'jwtSegredo' | 'cookieSeguro' | 'relogio'> {
+  /** Quando `true`, rotas de negócio fora de `/v1/saude` e `/v1/setup/*` são bloqueadas com 503 enquanto o banco não responder. */
+  interceptarSemBanco?: boolean;
+}
 
 export interface DependenciasApp {
   versao: string;
@@ -144,6 +150,8 @@ export interface DependenciasApp {
   entrada?: DependenciasEntrada;
   /** API REST Central (`/v1/...`, T-0168 Fase 1D, ADR 0027): autenticação de máquina, rotas REST e OpenAPI 3.1. Ausente = não montada. */
   apiRest?: DependenciasApiRest;
+  /** Primeira configuração (`/v1/setup/*`) e detecção de `primeira_configuracao` / `manutencao_banco`. */
+  setup?: DependenciasSetupApp;
   /** Opções do pino; `false` desliga (testes). */
   logger?: boolean | Record<string, unknown>;
 }
@@ -175,6 +183,7 @@ declare module 'fastify' {
     apiRest?: boolean;
     apiRestPublica?: boolean;
     entrada?: boolean;
+    setupPublico?: boolean;
   }
 }
 
@@ -259,6 +268,38 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (req, reply) => {
     reply.header('x-request-id', req.id);
+    const ehSaude = req.routeOptions.url === '/v1/saude';
+    const ehSetup = req.routeOptions.config?.setupPublico === true;
+    if (d.setup?.interceptarSemBanco && !ehSaude && !ehSetup) {
+      const bancoOk = await d.banco.ping().catch(() => false);
+      if (!bancoOk) {
+        const modo = await d.setup.gerenciador.modoAtual(false);
+        if (modo === 'manutencao_banco') {
+          return reply
+            .status(503)
+            .header('cache-control', 'no-store')
+            .send({
+              codigo: 'MANUTENCAO_BANCO',
+              mensagem: 'Banco de dados temporariamente indisponível. O sistema está em manutenção de banco.',
+              request_id: req.id,
+            });
+        }
+        if (modo === 'primeira_configuracao') {
+          return reply
+            .status(503)
+            .header('cache-control', 'no-store')
+            .send({
+              codigo: 'PRIMEIRA_CONFIGURACAO',
+              mensagem: 'Servidor aguardando conclusão da primeira configuração em /v1/setup.',
+              request_id: req.id,
+            });
+        }
+      }
+    }
+    if (ehSetup) {
+      req.sessao = null;
+      return;
+    }
     if (req.routeOptions.config?.apiRest || req.routeOptions.config?.apiRestPublica) {
       // RN-INF-15 / ADR 0027 §8: rotas da API REST Central ignoram JWT de sessão de usuário.
       req.sessao = null;
@@ -332,9 +373,51 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       .send({ destino: 'bko', token_acesso: r.token_acesso, expira_em: r.expira_em.toISOString(), ...(r.desbloqueou ? { desbloqueou: true as const } : {}) } satisfies LoginResposta);
 
   app.get('/v1/saude', async (_req, reply) => {
-    const banco = await d.banco.ping().catch(() => false);
-    return reply.status(banco ? 200 : 503).send({ status: banco ? 'ok' : 'degradado', versao: d.versao, banco: banco ? 'ok' : 'fora' });
+    const bancoOk = await d.banco.ping().catch(() => false);
+    if (d.setup) {
+      const modo = await d.setup.gerenciador.modoAtual(bancoOk);
+      const smtpStatus = (await d.setup.gerenciador.statusSmtp()).status;
+      if (modo === 'primeira_configuracao') {
+        return reply.status(200).send({
+          ok: true,
+          status: 'ok',
+          modo,
+          versao: d.versao,
+          banco: bancoOk ? 'ok' : 'pendente',
+          smtp: smtpStatus,
+        });
+      }
+      if (modo === 'manutencao_banco') {
+        return reply.status(503).send({
+          ok: false,
+          status: 'degradado',
+          modo,
+          versao: d.versao,
+          banco: 'fora',
+          smtp: smtpStatus,
+        });
+      }
+      return reply.status(bancoOk ? 200 : 503).send({
+        ok: bancoOk,
+        status: bancoOk ? 'ok' : 'degradado',
+        modo: 'operacao',
+        versao: d.versao,
+        banco: bancoOk ? 'ok' : 'fora',
+        smtp: smtpStatus,
+      });
+    }
+    return reply.status(bancoOk ? 200 : 503).send({ status: bancoOk ? 'ok' : 'degradado', versao: d.versao, banco: bancoOk ? 'ok' : 'fora' });
   });
+
+  if (d.setup) {
+    montarRotasSetup(app, {
+      ...d.setup,
+      banco: d.banco,
+      jwtSegredo: d.auth.jwtSegredo,
+      cookieSeguro: d.cookieSeguro,
+      relogio: d.relogio,
+    });
+  }
 
   // Portal /config (ADR 0012): fora do /v1/<modulo>, sem ContextoRota de tenant e sem licença. Montado antes do login
   // porque a tela única usa o mesmo serviço quando o e-mail é só de superadmin (ADR 0021).

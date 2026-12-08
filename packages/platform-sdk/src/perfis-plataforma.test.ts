@@ -121,7 +121,8 @@ describe('RN-CORE-55: matriz de permissões (T-0165)', () => {
           acao.startsWith('plataforma.perfil.') ||
             acao.startsWith('plataforma.banco.') ||
             acao.startsWith('plataforma.email.') ||
-            acao.startsWith('plataforma.ia.'),
+            acao.startsWith('plataforma.ia.') ||
+            acao.startsWith('plataforma.smtp.'),
         ).toBe(true);
         continue;
       }

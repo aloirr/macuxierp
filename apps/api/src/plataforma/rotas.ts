@@ -96,12 +96,14 @@ import { pluginEmailPlataforma, type VerificarDominioResend } from './email';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
 import { enriquecerVersoesProgramas, listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
+import { pluginSmtpPlataforma } from './smtp';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
 import { LimitePorChave } from './limite-ip';
 import { auditarRecusa, ConfirmacaoSenha } from './confirmar-senha';
 import { comRetentativaEmDeadlock } from './retentativa';
 import { ServicoPlataforma, type LoginPlataforma, type SessaoPlataformaLida } from './servico';
+import { GerenciadorSetupESmtp } from '../setup/estado';
 
 const ESCRITAS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -138,6 +140,8 @@ export interface DependenciasPlataformaApi {
   verificarDominioResend?: VerificarDominioResend;
   /** Paridade ADR 0090: chave mestra `MACUXIERP_CHAVE_IA` (32 bytes) para o cofre de provedores de IA. */
   chaveIa?: Buffer | null;
+  /** Gerenciador do painel E-mail SMTP (`/v1/plataforma/smtp/*`) compartilhado com o setup inicial. */
+  gerenciadorSetupSmtp?: GerenciadorSetupESmtp;
 }
 
 interface Contexto {
@@ -485,7 +489,15 @@ export function montarPlataforma(
     chaveMail: d.chaveMail ?? null,
     ...(d.verificarDominioResend ? { verificarDominioResend: d.verificarDominioResend } : {}),
   });
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail]) {
+  const gerenciadorSmtp =
+    d.gerenciadorSetupSmtp ??
+    new GerenciadorSetupESmtp({
+      setupDir: process.env.MACUXIERP_SETUP_DIR || '/etc/macuxi/erp',
+      ...(d.dbctl ? { dbctl: d.dbctl } : {}),
+      relogio: o.relogio,
+    });
+  const pluginSmtp = pluginSmtpPlataforma({ gerenciador: gerenciadorSmtp });
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail, pluginSmtp]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);

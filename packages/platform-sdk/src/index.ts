@@ -54,3 +54,4 @@ export * from './totp';
 export * from './banco-dados';
 export * from './mail';
 export * from './ia';
+export * from './setup-smtp';
