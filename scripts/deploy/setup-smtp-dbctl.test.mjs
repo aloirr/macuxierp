@@ -339,7 +339,7 @@ describe('dbctl-cripto e dbctl-servidor: cofre SMTP, setup, token e SCHEMA_INCON
     assert.deepEqual(incompleto.ausentes, ['integracao_fdv.credencial']);
 
     const destino = {
-      host: '10.20.30.40',
+      host: 'banco-teste.internal',
       porta: 5432,
       banco: 'macuxierp_novo',
       volume_gib: 20,
