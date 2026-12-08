@@ -22,11 +22,14 @@ import { JanelaDoUsuario } from '@/components/usuarios/janela-do-usuario';
 import { RodapeUnico } from '@/components/descritor/rodape-da-pagina';
 import { TEXTO_FONTE_CODIGOS_FISCAIS } from '@/lib/telas/cadastros-outros';
 import { ROTA_ITENS_PRECO, rotaDaTabela } from '@/lib/telas/cadastros-outros/itens-preco';
-import { ROTA_TABELA_PRECO } from '@macuxierp/cadastros/web';
+import { ROTA_TABELA_PRECO, ROTA_TABELAS_PRECO } from '@macuxierp/cadastros/web';
 import { TelaItensPreco } from '@/components/cadastros-outros/itens-preco';
+import { JanelaDaTabelaPreco } from '@/components/cadastros-outros/janela-da-tabela-preco';
 import { TelaAmbienteFiscal, TelaBandeira, TelaCertificados, TelaEmpresa, TelaPerfis } from './telas-quadro';
-import { QualRegraVale, TelaRegraDetalhe, TelaRegraNova } from './tela-fiscal';
+import { JanelaDaRegraFiscal, QualRegraVale, TelaRegraDetalhe, TelaRegraNova } from './tela-fiscal';
 import { ROTA_REGRAS_FISCAIS, ROTA_REGRA, ROTA_REGRA_NOVA } from '@/lib/telas/fiscal';
+import { ROTA_PEDIDO_DETALHE, ROTA_PEDIDOS } from '@/lib/telas/pedido';
+import { JanelaDoPedido, JanelaEditarPedidoDetalhe } from '@/components/pedido/janela-do-pedido';
 
 /** Páginas que têm componente próprio (não passam pelo renderizador genérico nem mostram "Disponível em breve"). */
 const QUADROS: ReadonlySet<string> = new Set([ROTA_PERFIS, ROTA_EMPRESA, ROTA_CERTIFICADO, ROTA_AMBIENTE_FISCAL, ROTA_BANDEIRA, ROTA_ITENS_PRECO, ROTA_REGRA_NOVA, ROTA_REGRA]);
@@ -98,6 +101,13 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {tela?.tipo === 'lista' && <JanelaDoCadastro tela={tela} menu={menu} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
       {/* Usuários (T-0151): janela em abas (Dados cadastrais e Carteira) por `?editar=`/`?novo=1` e "Transferir carteira" por `?transferir=<id>`. */}
       {tela?.tipo === 'lista' && declarada?.rota === ROTA_USUARIOS && <JanelaDoUsuario tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} fuso={eu.empresa.fuso} />}
+      {/* Tabelas de preço (ERP-UI-01/02): janela em abas ("Dados cadastrais" e "Itens de preço") sobre a lista filtrada. */}
+      {tela?.tipo === 'lista' && declarada?.rota === ROTA_TABELAS_PRECO && <JanelaDaTabelaPreco tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
+      {/* Regras fiscais (ERP-UI-03): janela em abas sobre a lista filtrada de regras fiscais. */}
+      {tela?.tipo === 'lista' && declarada?.rota === ROTA_REGRAS_FISCAIS && <JanelaDaRegraFiscal tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
+      {/* Pedidos (ERP-UI-04): janela sobre a lista filtrada e janela de edição sobre o detalhe do pedido. */}
+      {tela?.tipo === 'lista' && declarada?.rota === ROTA_PEDIDOS && <JanelaDoPedido tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
+      {tela?.tipo === 'detalhe' && declarada?.rota === ROTA_PEDIDO_DETALHE && resolvida.params?.id && <JanelaEditarPedidoDetalhe id={resolvida.params.id} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
       {/* Telas com componente próprio (T-0088, T-0125, P2): perfis editáveis, empresa/ambiente fiscal (só leitura) e bandeira da NF-e simulada. */}
       {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} criada={busca.get('criada') === '1'} />}

@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BotoesDoBloco } from './rodape-da-pagina';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,6 +62,32 @@ function larguraBase(c: { nome: string; tipo: string; colunas?: number }): strin
   return '';
 }
 
+/** Regra pura: detecta se algum valor ou linha de item mudou em relação ao estado inicial do formulário. */
+export function formularioAlterado(
+  inicial: ValoresFormulario,
+  atual: ValoresFormulario,
+  itensIniciais: readonly ItemLinha[] = [],
+  itensAtuais: readonly ItemLinha[] = [],
+): boolean {
+  const chaves = new Set([...Object.keys(inicial), ...Object.keys(atual)]);
+  for (const k of chaves) {
+    if ((inicial[k] ?? '') !== (atual[k] ?? '')) return true;
+  }
+  if (itensIniciais.length !== itensAtuais.length) return true;
+  for (let i = 0; i < itensAtuais.length; i++) {
+    const a = itensAtuais[i];
+    const b = itensIniciais[i];
+    if (!a || !b) return true;
+    if (
+      (a.produtoId ?? '') !== (b.produtoId ?? '')
+      || a.quantidade !== b.quantidade
+      || a.precoUnitarioCentavos !== b.precoUnitarioCentavos
+      || a.descontoCentavos !== b.descontoCentavos
+    ) return true;
+  }
+  return false;
+}
+
 /**
  * Seletor de opções (cadastro ou lista fixa) com o estilo de campo. Cadastro grande (produto, cliente) usa a busca com sugestões (T-0150) em vez da lista de 200;
  * o valor gravado que a lista não traz mostra o nome (consulta por id) ou "removido", nunca o UUID.
@@ -104,27 +130,29 @@ function BarraDoFormulario({ children }: { children: ReactNode }) {
   return rodape ? createPortal(children, rodape) : <BotoesDoBloco>{children}</BotoesDoBloco>;
 }
 
-/** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha pelo mesmo caminho do X e do Esc; na página, o destino do formulário. */
+/** Cancelar (e Voltar, só leitura): na janela é um link para a lista, que também funciona sem JS e fecha passando pela guarda de `alterado` (igual ao X, ← Voltar e Esc); na página, o destino do formulário. */
 function SairDoFormulario({ rotulo, destino }: { rotulo: string; destino: string }) {
   const janela = useJanela();
   if (!janela) return <Link className="mx-botao-secundario" href={destino}>{rotulo}</Link>;
-  return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{rotulo}</Link>;
+  return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>{rotulo}</Link>;
 }
 
 function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; falhou: boolean; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
   const janela = useJanela();
   const idForm = useId();
-  const [valores, setValores] = useState<ValoresFormulario>(aberto?.valores ?? copia ?? {});
+  const valoresIniciais = useMemo<ValoresFormulario>(() => aberto?.valores ?? copia ?? {}, [aberto?.valores, copia]);
+  const [valores, setValores] = useState<ValoresFormulario>(valoresIniciais);
   // Rótulos conhecidos (valor → nome): os das opções carregadas e os que a pessoa escolhe na busca. O UUID nunca vai à tela.
   const [rotulos, setRotulos] = useState<ReadonlyMap<string, string>>(() => mapaDeOpcoes([...Object.values(opcoes).flat(), ...produtos]));
   const lembrar = (v: string, r: string) => setRotulos((m) => new Map(m).set(v, r));
-  const [itens, setItens] = useState<ItemLinha[]>(() => {
+  const itensIniciais = useMemo<ItemLinha[]>(() => {
     const t = tela.itens;
     if (!t) return [];
     const doRegistro = aberto?.itens && t.daTexto ? aberto.itens.map((i, n) => (t.daTexto as NonNullable<typeof t.daTexto>)(i, `item-${n + 1}`)) : [];
     return doRegistro.length > 0 ? doRegistro : [t.novoItem('item-1')];
-  });
+  }, [tela.itens, aberto?.itens]);
+  const [itens, setItens] = useState<ItemLinha[]>(itensIniciais);
   const [recarregar, setRecarregar] = useState(false); // a versão do registro ficou velha: a barra oferece recarregar
   const [erros, setErros] = useState<ErrosFormulario>(errosIniciais ?? {});
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
@@ -132,6 +160,12 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const [buscandoCep, setBuscandoCep] = useState<string | null>(null);
   const [retornoCep, setRetornoCep] = useState<Readonly<Record<string, { tom: 'ok' | 'erro'; texto: string }>>>({});
   const [segredo, setSegredo] = useState<{ valor: string; destino: string } | null>(null);
+  const estaAlterado = !somenteLeitura && !segredo && formularioAlterado(valoresIniciais, valores, itensIniciais, itens);
+  useEffect(() => {
+    if (!janela) return;
+    janela.marcarAlterado(estaAlterado);
+    return () => janela.marcarAlterado(false);
+  }, [estaAlterado, janela]);
   const chave = useRef<EstadoChave | null>(null); // uma Idempotency-Key por formulário aberto: reenvio do mesmo corpo não duplica
   const temIndIeDest = campos.some((c) => c.nome === 'ind_ie_dest');
   const temCampoIe = campos.some((c) => c.nome === 'ie');
@@ -227,7 +261,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
     setOcupado(false);
     // Senha provisória (RN-CORE-10): aparece uma vez; a tela só segue depois que a pessoa a anotar.
     if (r.ok && r.segredo) return setSegredo({ valor: r.segredo, destino: r.id ? tela.depois(r.id) : tela.voltar });
-    if (r.ok && janela) return janela.salvou(); // dentro da janela: fecha, atualiza a lista e avisa (não vai a outra página)
+    if (r.ok && janela) { janela.marcarAlterado(false); return janela.salvou(); } // dentro da janela: fecha, atualiza a lista e avisa (não vai a outra página)
     if (r.ok && r.id) return router.push(tela.depois(r.id));
     if (r.ok) return router.push(tela.voltar);
     setErros(r.campos ?? {});

@@ -108,7 +108,8 @@ describe('cadastros com janela (opt-in no descritor)', () => {
     const { LISTA_CLIENTES } = await import('@/lib/telas/cadastros');
     expect(LISTA_CLIENTES.cadastro?.janela).toEqual({ nome: 'cliente', salvo: 'Cliente salvo.' });
     expect(LISTA_FILIAIS.cadastro?.janela).toEqual({ nome: 'filial', salvo: 'Filial salva.' });
-    expect(LISTA_TABELAS_PRECO.cadastro?.janela).toBeUndefined(); // a página dela tem a grade de itens de preço
+    expect(LISTA_TABELAS_PRECO.cadastro?.janela).toEqual({ nome: 'tabela de preço', salvo: 'Tabela de preço salva.' });
+    expect(LISTA_TABELAS_PRECO.cadastro?.janelaPropria).toBe(true); // janela própria em abas (Dados cadastrais + Itens de preço)
     expect(LISTA_CONDICOES.cadastro?.janela).toEqual({ nome: 'condição', salvo: 'Condição salva.' }); // um nome só: "Editar condição", "Nova condição", "Condição salva."
     expect(LISTA_CONDICOES.novo?.rotulo).toBe('Nova condição');
   });

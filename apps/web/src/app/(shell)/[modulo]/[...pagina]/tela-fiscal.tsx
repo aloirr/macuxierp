@@ -1,15 +1,21 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { RegraDetalhe, FonteRegra } from '@macuxierp/fiscal/contracts';
 import { CAMPOS_REGRA, ROTULO_COLUNA, ROTULO_TRIBUTO, TIPOS_CLIENTE, opcoesDoCampo, paginaRegras, textoPercentual, valoresDaRegra } from '@macuxierp/fiscal/web';
-import type { Perfil } from '@macuxierp/platform-sdk';
-import { DadosInvalidos, buscarRegistro, ehFalhaDeSessao, getValidado } from '@/lib/api';
+import { pode, type Perfil } from '@macuxierp/platform-sdk';
+import { filtrosDaUrl } from '@macuxierp/platform-sdk/listas';
+import { DadosInvalidos, NaoAutenticado, buscarRegistro, ehFalhaDeSessao, getValidado } from '@/lib/api';
 import { falhaDaTela } from '@/lib/falha-tela';
 import { UUID_COMPLETO } from '@/lib/uuid';
 import { FormularioRegra } from '@/components/fiscal/formulario-regra';
 import { Selo } from '@/components/descritor/ui-cliente';
+import { JanelaCadastro, RegistroNaoEncontrado } from '@/components/descritor/janela-cadastro';
+import { liberada } from '@/lib/descritor/cadastro';
+import { alvoDaUrl, urlDaJanela } from '@/lib/descritor/janela';
 import { idDaOrigem, lerOrigem } from '@/lib/descritor/origem';
+import type { TelaListaBase } from '@/lib/descritor/tipos';
 import { API_REGRA, COPIA_DA_REGRA, valoresDaCopiaDaRegra } from '@/lib/telas/fiscal';
+import { ROTA_SENHA } from '@/lib/troca-pendente';
 
 /**
  * Nova regra (T-0127): formulário vazio, com os padrões do módulo. Com `?de=<id>` (Duplicar, T-0147) abre preenchido com a regra de origem,
@@ -30,6 +36,71 @@ export async function TelaRegraDetalhe({ acesso, perfil, id }: { acesso: string;
     return <FormularioRegra modo="editar" perfil={perfil} valores={valoresDaRegra(regra)} id={regra.id} versao={regra.updated_at} />;
   } catch (e) {
     return falhaDaTela(e);
+  }
+}
+
+/**
+ * Janela da lista de regras fiscais (ERP-UI-03): abre `?novo=1`, `?novo=1&de=<id>` e `?editar=<id>` em `Dialogo tamanho="grande"`
+ * sobre a lista filtrada, preservando busca (NCM/CFOP) e filtros de tributo, UF origem/destino, CRT e situação.
+ */
+export async function JanelaDaRegraFiscal({
+  tela,
+  rota,
+  busca,
+  perfil,
+  acesso,
+}: {
+  tela: TelaListaBase;
+  rota: string;
+  busca: URLSearchParams;
+  perfil: Perfil;
+  acesso: string;
+}) {
+  const alvo = alvoDaUrl(busca);
+  if (!alvo) return null;
+
+  const filtros = filtrosDaUrl(tela.pagina, busca);
+  const urlDaLista = urlDaJanela(rota, filtros);
+
+  try {
+    if ('novo' in alvo) {
+      if (!liberada(perfil, 'fiscal.regra.editar')) return null;
+      const origem = alvo.de ? await lerOrigem(alvo.de, COPIA_DA_REGRA.ler, RegraDetalhe, acesso) : null;
+      const valores = origem ? valoresDaCopiaDaRegra(origem) : valoresDaRegra();
+      return (
+        <JanelaCadastro titulo="Nova regra fiscal" tamanho="grande" urlDaLista={urlDaLista} salvo="Regra fiscal salva.">
+          <FormularioRegra key={alvo.de ? `de-${alvo.de}` : 'nova'} modo="criar" perfil={perfil} valores={valores} filtrosAtivos={filtros} />
+        </JanelaCadastro>
+      );
+    }
+
+    const id = alvo.editar;
+    const regra = await buscarRegistro(API_REGRA.replace(':id', id), RegraDetalhe, acesso, 'regra fiscal');
+    if (regra === null) {
+      return (
+        <JanelaCadastro titulo="Editar regra fiscal" tamanho="grande" urlDaLista={urlDaLista} salvo="Regra fiscal salva.">
+          <RegistroNaoEncontrado />
+        </JanelaCadastro>
+      );
+    }
+    const nome = `${regra.tributo.toUpperCase()} ${regra.ncm_prefixo ?? 'Todos os NCM'}`;
+    const titulo = pode(perfil, 'fiscal.regra.editar') ? `Editar regra fiscal · ${nome}` : `Regra fiscal · ${nome}`;
+    return (
+      <JanelaCadastro titulo={titulo} tamanho="grande" urlDaLista={urlDaLista} salvo="Regra fiscal salva.">
+        <FormularioRegra
+          key={`${regra.id}-${regra.updated_at}`}
+          modo="editar"
+          perfil={perfil}
+          valores={valoresDaRegra(regra)}
+          id={regra.id}
+          versao={regra.updated_at}
+          filtrosAtivos={filtros}
+        />
+      </JanelaCadastro>
+    );
+  } catch (e) {
+    if (ehFalhaDeSessao(e)) redirect(e instanceof NaoAutenticado ? '/sessao/renovar' : ROTA_SENHA);
+    return null;
   }
 }
 

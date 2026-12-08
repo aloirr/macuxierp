@@ -5,7 +5,8 @@
  * ajustes (RN-PED-09), conta do Resumo (RN-PED-10) e validação; a API revalida tudo.
  */
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
@@ -17,6 +18,7 @@ import {
   calcularGatilhoFreteCifPedido,
   camposDesabilitados,
   entradaCompleta,
+  falhaDaEdicao,
   itensParaEnvio,
   linhasDoResumo,
   opcoesDeEndereco,
@@ -35,6 +37,7 @@ import { resultadoErro } from '@/lib/resultado-acao';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { escrever, ler } from '@/lib/acoes-cliente';
 import { SeletorBusca } from '@/components/descritor/seletor-busca';
+import { avisoSalvoComFiltro, useJanela } from '@/components/descritor/janela-cadastro';
 import './pedido.css';
 
 export interface OpcaoPedido { valor: string; rotulo: string }
@@ -119,15 +122,73 @@ function Campo({ id, rotulo, coluna, erro, obrigatorio, children }: { id: string
   );
 }
 
-/** Preenchimento inicial (Duplicar): dados e itens de um pedido lido; o preço dos itens vale como está (`editado`). */
+/** Preenchimento inicial (Duplicar ou Editar): dados e itens de um pedido lido; o preço dos itens vale como está (`editado`). */
 export interface PedidoInicial {
   cliente: { id: string; rotulo: string }; filial: string; vendedor: string; condicao: string; tabela: string; observacao: string; frete?: 'CIF' | 'FOB';
+  entrega?: string;
+  ajuste?: AjusteTexto;
   itens: readonly { produto_id: string; codigo: string; descricao: string; quantidade: string; preco: string; desconto: string }[];
 }
 
-export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao, inicial, consultasIniciais }: {
+export interface SnapshotPedidoFormulario {
+  clienteId: string;
+  filial: string;
+  vendedor: string;
+  condicao: string;
+  tabela: string;
+  ajuste: AjusteTexto;
+  entrega: string;
+  frete: 'CIF' | 'FOB';
+  observacao: string;
+  itens: readonly { produto_id: string; quantidade: string; preco: string; desconto: string }[];
+}
+
+/** Regra pura: detecta se houve qualquer alteração não salva no cabeçalho ou nos itens do pedido. */
+export function pedidoAlterado(inicial: SnapshotPedidoFormulario, atual: SnapshotPedidoFormulario): boolean {
+  if (
+    inicial.clienteId !== atual.clienteId
+    || inicial.filial !== atual.filial
+    || inicial.vendedor !== atual.vendedor
+    || inicial.condicao !== atual.condicao
+    || inicial.tabela !== atual.tabela
+    || inicial.entrega !== atual.entrega
+    || inicial.frete !== atual.frete
+    || inicial.observacao !== atual.observacao
+    || inicial.ajuste.desconto_pct !== atual.ajuste.desconto_pct
+    || inicial.ajuste.desconto_valor !== atual.ajuste.desconto_valor
+    || inicial.ajuste.acrescimo_pct !== atual.ajuste.acrescimo_pct
+    || inicial.ajuste.acrescimo_valor !== atual.ajuste.acrescimo_valor
+  ) return true;
+  if (inicial.itens.length !== atual.itens.length) return true;
+  for (let i = 0; i < atual.itens.length; i++) {
+    const a = atual.itens[i];
+    const b = inicial.itens[i];
+    if (!a || !b) return true;
+    if (a.produto_id !== b.produto_id || a.quantidade !== b.quantidade || a.preco !== b.preco || a.desconto !== b.desconto) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Regra pura: verifica se o pedido salvo continua atendendo aos filtros ativos da lista de pedidos. */
+export function pedidoAtendeFiltrosLista(
+  dados: { filial_id: string; vendedor_id: string; status?: string },
+  filtros: Readonly<Record<string, string>>,
+): boolean {
+  if (filtros.filial_id && dados.filial_id !== filtros.filial_id) return false;
+  if (filtros.vendedor_id && dados.vendedor_id !== filtros.vendedor_id) return false;
+  if (filtros.status && dados.status && dados.status !== filtros.status) return false;
+  return true;
+}
+
+export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas, fretePadrao, inicial, consultasIniciais, edicao, filtrosAtivos }: {
   inicial?: PedidoInicial;
   consultasIniciais?: Readonly<Record<string, ConsultaSimilaresProduto>>;
+  /** Presente na edição (`PUT /v1/pedido/pedidos/:id` com `If-Match = versao`). */
+  edicao?: { id: string; versao: string };
+  /** Filtros ativos na lista de pedidos (para manter filtros e avisar caso o registro salvo saia do filtro). */
+  filtrosAtivos?: Readonly<Record<string, string>>;
   rota: string;
   filiais: readonly OpcaoFilial[];
   vendedores: readonly OpcaoPedido[];
@@ -137,18 +198,23 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
 }) {
   const tela = telaFormulario(rota);
   const router = useRouter();
+  const janela = useJanela();
   const idForm = useId();
   const [cliente, setCliente] = useState(inicial?.cliente ?? { id: '', rotulo: '' });
   const [filial, setFilial] = useState(inicial?.filial ?? '');
   const [vendedor, setVendedor] = useState(inicial?.vendedor ?? '');
   const [condicao, setCondicao] = useState(inicial?.condicao ?? '');
   const [tabela, setTabela] = useState(inicial?.tabela ?? '');
-  const [ajuste, setAjuste] = useState<AjusteTexto>(AJUSTE_VAZIO);
-  const [entrega, setEntrega] = useState('');
+  const [ajuste, setAjuste] = useState<AjusteTexto>(inicial?.ajuste ?? AJUSTE_VAZIO);
+  const [entrega, setEntrega] = useState(inicial?.entrega ?? '');
   const [enderecos, setEnderecos] = useState<readonly OpcaoPedido[]>([]);
   const [frete, setFrete] = useState<'CIF' | 'FOB'>(inicial?.frete ?? fretePadrao);
   const [observacao, setObservacao] = useState(inicial?.observacao ?? '');
-  const [itens, setItens] = useState<Item[]>(() => (inicial && inicial.itens.length > 0 ? inicial.itens.map((i, n) => ({ ...i, chave: `item-${n + 1}`, editado: true })) : [vazio(1)]));
+  const itensIniciais = useMemo<Item[]>(
+    () => (inicial && inicial.itens.length > 0 ? inicial.itens.map((i, n) => ({ ...i, chave: `item-${n + 1}`, editado: true })) : [vazio(1)]),
+    [inicial],
+  );
+  const [itens, setItens] = useState<Item[]>(itensIniciais);
   /** Preço vigente da tabela (centavos) por tabela, filial e produto; ausente = ainda não lido ou sem preço na tabela. */
   const [precosTabela, setPrecosTabela] = useState<Readonly<Record<string, number>>>({});
   /** T-0223: estoque, previsão de chegada e similares consultados por `${filial}|${produto_id}`. */
@@ -158,14 +224,57 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
   const proxima = useRef(inicial ? inicial.itens.length + 1 : 2);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
+  const [recarregar, setRecarregar] = useState(false);
+  const enviandoRef = useRef(false);
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
   const chave = useRef<EstadoChave | null>(null);
+  const entregaInicialRef = useRef<string>(inicial?.entrega ?? '');
 
-  // Endereços do cliente escolhido: o principal já vem marcado (sem escolha vale o principal, na API também).
+  const snapshotInicial = useMemo<SnapshotPedidoFormulario>(
+    () => ({
+      clienteId: inicial?.cliente.id ?? '',
+      filial: inicial?.filial ?? '',
+      vendedor: inicial?.vendedor ?? '',
+      condicao: inicial?.condicao ?? '',
+      tabela: inicial?.tabela ?? '',
+      ajuste: inicial?.ajuste ?? AJUSTE_VAZIO,
+      entrega: entregaInicialRef.current,
+      frete: inicial?.frete ?? fretePadrao,
+      observacao: inicial?.observacao ?? '',
+      itens: itensIniciais.map(({ produto_id, quantidade, preco, desconto }) => ({ produto_id, quantidade, preco, desconto })),
+    }),
+    [inicial, fretePadrao, itensIniciais],
+  );
+
+  const estaAlterado = useMemo(
+    () =>
+      pedidoAlterado(snapshotInicial, {
+        clienteId: cliente.id,
+        filial,
+        vendedor,
+        condicao,
+        tabela,
+        ajuste,
+        entrega,
+        frete,
+        observacao,
+        itens: itens.map(({ produto_id, quantidade, preco, desconto }) => ({ produto_id, quantidade, preco, desconto })),
+      }),
+    [snapshotInicial, cliente.id, filial, vendedor, condicao, tabela, ajuste, entrega, frete, observacao, itens],
+  );
+
+  useEffect(() => {
+    if (!janela) return;
+    janela.marcarAlterado(estaAlterado);
+    return () => janela.marcarAlterado(false);
+  }, [estaAlterado, janela]);
+
+  // Endereços do cliente escolhido: o principal já vem marcado (ou o endereço salvo na edição).
   useEffect(() => {
     let atual = true;
     setEnderecos([]);
-    setEntrega('');
+    const manterEntregaSalva = Boolean(inicial?.entrega && cliente.id === inicial.cliente.id);
+    if (!manterEntregaSalva) setEntrega('');
     if (!cliente.id) return;
     void ler(`${FONTE_CLIENTE}/${cliente.id}/enderecos`).then((r) => {
       if (!atual || !r.ok) return;
@@ -173,10 +282,17 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
       if (!lido.success) return;
       const lista = lido.data.itens.map((e) => ({ id: e.id, logradouro: e.logradouro, numero: e.numero, bairro: e.bairro, uf: e.uf, tipo: e.tipo === 'principal' ? ('principal' as const) : ('entrega' as const), municipio_nome: e.municipio_nome ?? null }));
       setEnderecos(opcoesDeEndereco(lista));
-      setEntrega(lista.find((e) => e.tipo === 'principal')?.id ?? lista[0]?.id ?? '');
+      const padrao = (manterEntregaSalva && lista.some((e) => e.id === inicial?.entrega) ? inicial?.entrega : undefined)
+        ?? lista.find((e) => e.tipo === 'principal')?.id
+        ?? lista[0]?.id
+        ?? '';
+      setEntrega(padrao);
+      if (cliente.id === (inicial?.cliente.id ?? '') && !entregaInicialRef.current) {
+        entregaInicialRef.current = padrao;
+      }
     });
     return () => { atual = false; };
-  }, [cliente.id]);
+  }, [cliente.id, inicial?.cliente.id, inicial?.entrega]);
 
   // Preço vigente da tabela escolhida, por produto (API de preços do cadastros); sem tabela escolhida o preço é digitado.
   const produtos = itens.map((i) => i.produto_id).join(',');
@@ -281,7 +397,7 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
-    if (!tela) return;
+    if (!tela || enviandoRef.current || ocupado) return;
     limpar();
     const base = validarFormulario({ filial_id: filial, cliente_id: cliente.id, condicao_pagamento_id: condicao, endereco_entrega_id: entrega, observacao, itens: linhas.map(({ produto_id, quantidade, preco, desconto }) => ({ produto_id, quantidade, preco, desconto })) });
     const lido = ajusteDoTexto(ajuste);
@@ -297,15 +413,33 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
     } catch {
       return mostrar(resultadoErro('Confira os dados do pedido e tente de novo.'));
     }
+    enviandoRef.current = true;
     setOcupado(true);
+    setRecarregar(false);
     const estado = chaveParaEnvio(chave.current ?? novoEstado(tela.novaChave), corpo, tela.novaChave);
     chave.current = estado;
-    const r = await escrever({ metodo: 'POST', caminho: tela.api, corpo, idempotencia: estado.chave });
+    const r = await escrever(
+      edicao
+        ? { metodo: 'PUT', caminho: `${tela.api}/${edicao.id}`, corpo, idempotencia: estado.chave, versao: edicao.versao, recarregar: janela?.urlDaLista ?? tela.voltar }
+        : { metodo: 'POST', caminho: tela.api, corpo, idempotencia: estado.chave, recarregar: janela?.urlDaLista ?? tela.voltar },
+    );
     chave.current = aposResposta(estado, Boolean(r.definitivo));
+    enviandoRef.current = false;
     setOcupado(false);
-    if (r.ok) return router.push(r.id ? tela.depois(r.id) : tela.voltar);
+    if (r.ok) {
+      if (janela) {
+        janela.marcarAlterado(false);
+        const atende = pedidoAtendeFiltrosLista({ filial_id: filial, vendedor_id: vendedor, status: 'em_analise' }, filtrosAtivos ?? {});
+        const avisoBase = edicao ? 'Pedido salvo.' : 'Pedido lançado.';
+        return janela.salvou(avisoSalvoComFiltro(avisoBase, atende));
+      }
+      if (edicao) return router.push(tela.edicao?.voltarPara ? tela.edicao.voltarPara(edicao.id) : tela.voltar);
+      return router.push(r.id ? tela.depois(r.id) : tela.voltar);
+    }
     setErros(r.campos ?? {});
-    mostrar(resultadoErro(r.mensagem));
+    const falha = edicao ? falhaDaEdicao({ status: r.status ?? (r.desatualizado ? 412 : 0), codigo: r.codigo ?? '', message: r.mensagem }) : null;
+    if (falha?.recarregar) setRecarregar(true);
+    mostrar(resultadoErro(falha?.mensagem ?? r.mensagem));
   }
 
   if (!tela) return <p className="erro" role="alert">Formulário não encontrado.</p>;
@@ -583,10 +717,49 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
 
       <div className="pedido-rodape">
         <ResultadoAcao resultado={resultado} chave={chaveResultado} />
-        <div className="barra-acoes barra-pagina">
-          <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? 'Enviando…' : tela.enviar}</button>
-          <Link className="mx-botao-secundario" href={tela.voltar}>Cancelar</Link>
-        </div>
+        {janela ? (
+          janela.rodape ? (
+            createPortal(
+              <>
+                <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>
+                  {ocupado ? 'Enviando…' : edicao ? 'Salvar alterações' : tela.enviar}
+                </button>
+                {recarregar && (
+                  <button className="mx-botao-secundario" type="button" onClick={() => router.refresh()}>
+                    Recarregar pedido
+                  </button>
+                )}
+                <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={() => janela.pedirFechar()}>
+                  Cancelar
+                </button>
+              </>,
+              janela.rodape,
+            )
+          ) : (
+            <div className="barra-acoes barra-pagina">
+              <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>
+                {ocupado ? 'Enviando…' : edicao ? 'Salvar alterações' : tela.enviar}
+              </button>
+              <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>
+                Cancelar
+              </Link>
+            </div>
+          )
+        ) : (
+          <div className="barra-acoes barra-pagina">
+            <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>
+              {ocupado ? 'Enviando…' : edicao ? 'Salvar alterações' : tela.enviar}
+            </button>
+            {recarregar && (
+              <button className="mx-botao-secundario" type="button" onClick={() => router.refresh()}>
+                Recarregar pedido
+              </button>
+            )}
+            <Link className="mx-botao-secundario" href={edicao && tela.edicao?.voltarPara ? tela.edicao.voltarPara(edicao.id) : tela.voltar}>
+              Cancelar
+            </Link>
+          </div>
+        )}
       </div>
     </form>
   );

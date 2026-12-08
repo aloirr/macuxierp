@@ -151,7 +151,14 @@ export async function ListaGenerica({ tela, rota, rotaDaPagina, busca, perfil, a
             })),
             ...acoesDaLinha(tela, item, perfil, daJanela),
             ...(nome ? { nomeMenu: nome } : {}),
-            ...(tela.rotaDaLinha ? { destino: tela.rotaDaLinha(item), rotulo: tela.rotuloDaLinha?.(item) ?? 'Abrir' } : {}),
+            ...(tela.rotaDaLinha
+              ? {
+                  destino: naJanela && typeof item.id === 'string' && liberada(perfil, tela.cadastro?.permissoes.editar)
+                    ? daJanela({ editar: item.id })
+                    : tela.rotaDaLinha(item),
+                  rotulo: tela.rotuloDaLinha?.(item) ?? 'Abrir',
+                }
+              : {}),
           };
         })}
       />

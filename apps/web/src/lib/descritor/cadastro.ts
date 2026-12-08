@@ -63,6 +63,8 @@ export interface CadastroDeclarado {
   outras?: CadastroDaLista['outras']; excluir?: Partial<NonNullable<CadastroDaLista['excluir']>>;
   /** Editar, "+ Novo" e Duplicar abrem a janela sobre a lista (opt-in; ver `CadastroDaLista.janela`). */
   janela?: CadastroDaLista['janela'];
+  /** A janela tem componente próprio (ex.: Tabela de preço em abas, Regra fiscal em abas, Usuário). */
+  janelaPropria?: boolean;
 }
 
 /**
@@ -76,6 +78,7 @@ export function cadastroDe(o: CadastroDeclarado): CadastroDaLista {
     ...(o.formularioNovo?.copia ? { duplicar: (l: Linha) => `${o.novo}?de=${id(l)}` } : {}),
     ...(o.outras ? { outras: o.outras } : {}),
     ...(o.janela ? { janela: o.janela } : {}),
+    ...(o.janelaPropria ? { janelaPropria: true } : {}),
     excluir: { caminho: `${o.api}/:id`, ...o.excluir },
     permissoes: { editar: o.editar, duplicar: o.editar, excluir: o.editar },
   };
