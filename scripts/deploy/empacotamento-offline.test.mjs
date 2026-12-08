@@ -149,7 +149,7 @@ describe('empacotamento offline, instalador, macuxi-setup e ambiente-vm standalo
     );
     const saidaInst1 = `${inst1.stdout}\n${inst1.stderr}`;
     assert.equal(inst1.status, 0, saidaInst1);
-    assert.match(saidaInst1, /https:\/\/erp-novo\.exemplo\.invalid\/setup/);
+    assert.match(saidaInst1, /https:\/\/erp-novo\.exemplo\.invalid\/primeira-configuracao/);
     assert.match(saidaInst1, /Código temporário de primeira configuração \(uso único\): MX-[0-9A-F-]+/);
     assert.equal(statSync(join(configDir, 'erp', 'dbctl-master.key')).mode & 0o777, 0o600);
     assert.equal(statSync(join(configDir, 'erp', 'setup-token.json')).mode & 0o777, 0o600);
