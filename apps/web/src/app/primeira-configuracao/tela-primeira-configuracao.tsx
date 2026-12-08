@@ -759,14 +759,15 @@ export function TelaPrimeiraConfiguracao({
                     <div className="bd-col-4">
                       <div className="campo">
                         <label htmlFor="setup-pg-ca">Certificado CA PEM (opcional)</label>
-                        <input
+                        <textarea
                           id="setup-pg-ca"
                           name="ca_pem"
-                          type="text"
+                          rows={3}
                           className="bd-input-ca"
                           value={formBanco.ca_pem}
                           placeholder="-----BEGIN CERTIFICATE----- (opcional)"
                           autoComplete="off"
+                          spellCheck={false}
                           disabled={pendente}
                           onChange={(e) => atualizarCampoBanco('ca_pem', e.target.value)}
                         />
