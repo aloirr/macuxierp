@@ -124,12 +124,16 @@ export const ACOES_PLATAFORMA = [
   'plataforma.ia.provedor_ativar',
   'plataforma.ia.provedor_testar',
   'plataforma.ia.provedor_revogar',
+  // Painel E-mail SMTP transacional no Superadmin (exclusivo Master)
+  'plataforma.smtp.ver',
+  'plataforma.smtp.testar',
+  'plataforma.smtp.salvar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
 /**
  * O par (assunto, verbo) da matriz de cada ação (ADR 0012 §1-C §2; RN-CORE-55), o mesmo da `permissao_da_funcao()` da
- * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028; E-mail, ADR 0029; IA, paridade ADR 0090). Ação nova sem linha aqui não
+ * 0110 para as funções que a ação chama. `null` = fora da matriz: só o Master (Perfis, §3.5; Banco de Dados, ADR 0028; E-mail, ADR 0029; IA, paridade ADR 0090; SMTP). Ação nova sem linha aqui não
  * compila. Trocar e-mail e enviar senha temporária são `editar` no assunto do alvo. A ação de rota que serve a leitura e a
  * escrita (ex.: `plataforma.cadastros.carga`) tem o par da escrita; o `GET` dela pede só o `ver` (`parDaRotaPlataforma`).
  */
@@ -208,6 +212,9 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.ia.provedor_ativar': null,
   'plataforma.ia.provedor_testar': null,
   'plataforma.ia.provedor_revogar': null,
+  'plataforma.smtp.ver': null,
+  'plataforma.smtp.testar': null,
+  'plataforma.smtp.salvar': null,
 });
 
 /**

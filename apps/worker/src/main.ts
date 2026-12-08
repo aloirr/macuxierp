@@ -31,9 +31,23 @@ import { configurarHub, versaoDoErp } from './hub';
 import { montarAgendas, montarConsumidores, montarExecutores, montarPeriodicas, montarRotinas } from './modulos';
 import { conferirRecebimentoFdv, configurarRecebimentoFdv, criarAlertaMonitor, montarPedidosFdv, resolvedorChaveErpDeProducao } from './pedidos-fdv';
 import { FilaOutboxPg, FonteReentregaPg, RegistroConsumoPg, ReservaTrabalhosPg } from './pg';
+import { aguardarPrimeiraConfiguracao, deveAguardarPrimeiraConfiguracao } from './modo-setup';
 import { iniciarWorker } from './worker';
 
 const log = pino({ level: 'info', base: { servico: 'macuxierp-worker' } });
+
+if (deveAguardarPrimeiraConfiguracao(process.env)) {
+  const ac = new AbortController();
+  for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(sinal, () => {
+      log.info({ sinal }, 'encerrando o worker em espera de primeira configuração');
+      ac.abort();
+    });
+  }
+  await aguardarPrimeiraConfiguracao(log, { signal: ac.signal });
+  process.exit(0);
+}
+
 const pool = criarPool('macuxierp-worker', poolDoWorker(process.env));
 const banco = new BancoPg(pool);
 await banco.conferirPapel('macuxierp_worker');

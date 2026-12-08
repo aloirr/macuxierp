@@ -64,6 +64,7 @@ import {
   armazenamentoIndisponivel,
   criarEvento,
   definirPlugin,
+  ErroApi,
   MODULOS,
   relogioDoSistema,
   type Banco,
@@ -76,7 +77,7 @@ import {
 } from '@macuxierp/platform-sdk';
 import { AuditoriaPg, FilaDeTrabalhosPg, IdempotenciaPg, LicencasPg, OutboxPg } from '@macuxierp/platform-sdk/pg';
 import { noTenantCorrente, transacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
-import type { DependenciasApp } from './app';
+import type { DependenciasApp, DependenciasSetupApp } from './app';
 import { RepositorioAuthPg } from './auth/repositorio-pg';
 import { gerarHashSenha } from './auth/senha';
 import { CONFIG_AUTH_PADRAO } from './auth/servico';
@@ -84,12 +85,13 @@ import { AutenticadorApiRest, PortaCredencialApiRestPg } from './api-rest';
 import { AutenticadorEntrada } from './entrada/autenticacao';
 import { PortaCredencialEntradaPg } from './entrada/porta-pg';
 import { criarPluginPlataformaEntrada } from './entrada/portal';
-import type { ConfigApi } from './config';
+import type { ConfigApi, ConfigEmailRuntime } from './config';
 import { ContasBkoDaApi } from './contas-bko';
-import { criarEnvioEmail, emailDisponivel } from './email/porta';
+import { criarEnvioEmail, criarEnvioEmailDinamico, emailDisponivel } from './email/porta';
 import { criarPluginPlataformaApiRest } from './plataforma/api-rest';
-import { criarClienteDbctl } from './plataforma/dbctl-cliente';
+import { criarClienteDbctl, type ClienteDbctl } from './plataforma/dbctl-cliente';
 import { dependenciasZeragemProducao } from './plataforma/portas-zeragem';
+import type { GerenciadorSetupESmtp } from './setup/estado';
 
 /** @deprecated use o de @macuxierp/platform-sdk */
 export { armazenamentoIndisponivel } from '@macuxierp/platform-sdk';
@@ -345,6 +347,56 @@ export interface EntradaProducao {
    * de plataforma só na transação). Sem nenhum dos dois, `/v1/plataforma/*` não é montado.
    */
   bancoPlataforma?: BancoPlataformaComLogin;
+  /** Gerenciador de setup + painel SMTP (`/v1/setup/*` e `/v1/plataforma/smtp/*`), quando habilitado. */
+  setup?: DependenciasSetupApp;
+  /** Cliente `dbctl` compartilhado entre setup e plataforma. */
+  dbctl?: ClienteDbctl;
+  /** ConfigEmailRuntime para recarregamento dinâmico de SMTP. */
+  emailRuntime?: ConfigEmailRuntime;
+}
+
+/** Banco stub usado no boot sem PostgreSQL (`primeira_configuracao` ou `manutencao_banco`). */
+export function criarBancoPendente(): Banco {
+  const indisponivel = () =>
+    Promise.reject(new ErroApi(503, 'BANCO_NAO_CONFIGURADO', 'Banco de dados ainda não configurado ou indisponível.'));
+  return {
+    ping: async () => false,
+    comTenant: indisponivel,
+    semTenant: indisponivel,
+  };
+}
+
+/**
+ * Monta dependências mínimas da API para boot limpo sem PostgreSQL e sem SMTP (`primeira_configuracao` ou
+ * `manutencao_banco`): não toca em `conferirPapel` nem `plataforma.plano`, expõe `/v1/saude` e `/v1/setup/*`,
+ * e bloqueia rotas de negócio com 503 até o banco estar ativo.
+ */
+export function montarDependenciasModoSetup(e: {
+  config: Pick<ConfigApi, 'versao' | 'jwtSegredo' | 'cookieSeguro'>;
+  gerenciador: GerenciadorSetupESmtp;
+  dbctl?: ClienteDbctl;
+  banco?: Banco;
+}): DependenciasApp {
+  const banco = e.banco ?? criarBancoPendente();
+  return {
+    versao: e.config.versao,
+    auth: { ...CONFIG_AUTH_PADRAO, jwtSegredo: e.config.jwtSegredo },
+    cookieSeguro: e.config.cookieSeguro,
+    banco,
+    repoAuth: new RepositorioAuthPg(),
+    licencas: new LicencasPg(),
+    outbox: new OutboxPg(),
+    auditoria: new AuditoriaPg(),
+    trabalhos: new FilaDeTrabalhosPg(),
+    idempotencia: new IdempotenciaPg(),
+    relogio: relogioDoSistema,
+    modulos: [],
+    setup: {
+      gerenciador: e.gerenciador,
+      ...(e.dbctl ? { dbctl: e.dbctl } : {}),
+      interceptarSemBanco: true,
+    },
+  };
 }
 
 /**
@@ -385,7 +437,16 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
   const bancoPlataforma = e.bancoPlataforma ?? (temPlataforma(e.banco) ? e.banco.plataforma() : undefined);
   // "Esqueci a senha" (T-0076): a porta só com o e-mail ligado (`smtp` ou `arquivo`), que loga pelo pino da API sem dado
   // pessoal; sem ela, as rotas respondem o 202 neutro sem gravar nem enviar.
-  const email = e.config.email;
+  const emailRuntime = e.emailRuntime;
+  const emailConfig = e.config.email;
+  const envioEmail = emailRuntime
+    ? emailDisponivel(emailRuntime.obter())
+      ? criarEnvioEmailDinamico(() => emailRuntime.obter(), e.log ? { log: e.log } : {})
+      : null
+    : emailConfig && emailDisponivel(emailConfig)
+      ? criarEnvioEmail(emailConfig, e.log ? { log: e.log } : {})
+      : null;
+  const dbctl = e.dbctl ?? criarClienteDbctl(e.config.dbctlSocket);
   return {
     versao: e.config.versao,
     auth: { ...CONFIG_AUTH_PADRAO, jwtSegredo: e.config.jwtSegredo },
@@ -408,7 +469,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
       rotas: montarRotasApiRest({ cadastros, pedido: depsPedido }),
       autenticador: new AutenticadorApiRest(e.banco, new PortaCredencialApiRestPg(), e.pepperEntrada ?? null),
     },
-    ...(email && emailDisponivel(email) ? { esqueci: { envio: criarEnvioEmail(email, e.log ? { log: e.log } : {}), repoCore } } : {}),
+    ...(envioEmail ? { esqueci: { envio: envioEmail, repoCore } } : {}),
+    ...(e.setup ? { setup: e.setup } : {}),
     ...(bancoPlataforma ? {
           plataforma: {
             banco: bancoPlataforma,
@@ -427,7 +489,8 @@ export function montarDependenciasProducao(e: EntradaProducao): DependenciasApp 
             // T-0054: bandeira MACUXIERP_PLANOS
             planosAtivos: e.config.planosAtivos,
             // ADR 0028: controlador local macuxi-erp-dbctl via Unix socket
-            dbctl: criarClienteDbctl(e.config.dbctlSocket),
+            dbctl,
+            ...(e.setup ? { gerenciadorSetupSmtp: e.setup.gerenciador } : {}),
           },
         } : {}),
   };

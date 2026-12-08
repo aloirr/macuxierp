@@ -13,6 +13,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const AAD_ERP = Buffer.from('macuxi-dbctl:erp:v1', 'utf8');
+export const AAD_EMAIL_ERP = Buffer.from('macuxi-dbctl-email:erp:v1', 'utf8');
+export const AAD_EMAIL_FDV = Buffer.from('macuxi-dbctl-email:fdv:v1', 'utf8');
 export const CAMINHO_CHAVE_MESTRA_PADRAO = '/etc/macuxi/erp/dbctl-master.key';
 const VERSAO_CIPHER = 1;
 const TAM_IV = 12;
@@ -155,16 +157,117 @@ export function materializarDoCofre({
   };
 }
 
+/** Formata linha `NOME='valor'` (ou `"valor"` escapado) compatível com compose-go/dotenv sem quebras de linha. */
+export function formatarLinhaEnvCompose(nome, valorBruto) {
+  const valor = String(valorBruto ?? '');
+  if (/[\r\n\0]/.test(valor)) {
+    throw new Error(`valor de ${nome} contém quebra de linha`);
+  }
+  if (valor.includes("'") || valor.includes('\\')) {
+    const escapado = valor.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$');
+    return `${nome}="${escapado}"`;
+  }
+  return `${nome}='${valor}'`;
+}
+
+/** Cifra objeto JSON de configuração SMTP com AES-256-GCM e AAD fixo (`macuxi-dbctl-email:erp:v1`). */
+export function cifrarConfigEmail(payload, chave, aad = AAD_EMAIL_ERP) {
+  return cifrarConfigBanco(payload, chave, aad);
+}
+
+/** Decifra payload SMTP AES-256-GCM validando versão, AAD e autenticação GCM. */
+export function decifrarConfigEmail(buf, chave, aad = AAD_EMAIL_ERP) {
+  return decifrarConfigBanco(buf, chave, aad);
+}
+
+/**
+ * Materializa `email.env` (0600) em `pastaApp` (`/opt/macuxierp`) a partir de `email-gerenciado.env.enc`.
+ * Se o cofre não existir ou estiver com status `pendente`, grava `MACUXI_EMAIL_TRANSPORTE='desligado'`.
+ */
+export function materializarEmailDoCofre({
+  caminhoChave,
+  caminhoEnc,
+  pastaApp,
+  aad = AAD_EMAIL_ERP,
+}) {
+  mkdirSync(pastaApp, { recursive: true });
+  const destino = join(pastaApp, 'email.env');
+  if (!existsSync(caminhoEnc)) {
+    gravarAtomico(destino, `${formatarLinhaEnvCompose('MACUXI_EMAIL_TRANSPORTE', 'desligado')}\n`, 0o600);
+    return { status: 'pendente' };
+  }
+  const chave = lerChaveMestraDbctl(caminhoChave);
+  const enc = readFileSync(caminhoEnc);
+  const cfg = decifrarConfigEmail(enc, chave, aad);
+
+  if (!cfg || cfg.status === 'pendente') {
+    gravarAtomico(destino, `${formatarLinhaEnvCompose('MACUXI_EMAIL_TRANSPORTE', 'desligado')}\n`, 0o600);
+    return { status: 'pendente' };
+  }
+
+  const porta = Number(cfg.porta);
+  if (
+    typeof cfg.host !== 'string' ||
+    !cfg.host.trim() ||
+    !Number.isInteger(porta) ||
+    porta < 1 ||
+    porta > 65_535 ||
+    (cfg.tls !== 'starttls' && cfg.tls !== 'tls') ||
+    typeof cfg.usuario !== 'string' ||
+    !cfg.usuario.trim() ||
+    typeof cfg.senha !== 'string' ||
+    !cfg.senha ||
+    typeof cfg.remetente !== 'string' ||
+    !cfg.remetente.trim()
+  ) {
+    throw new Error('configuração SMTP decifrada incompleta');
+  }
+
+  const linhas = [
+    formatarLinhaEnvCompose('MACUXI_EMAIL_TRANSPORTE', 'smtp'),
+    formatarLinhaEnvCompose('MACUXI_SMTP_HOST', cfg.host.trim()),
+    formatarLinhaEnvCompose('MACUXI_SMTP_PORTA', String(porta)),
+    formatarLinhaEnvCompose('MACUXI_SMTP_TLS', cfg.tls),
+    formatarLinhaEnvCompose('MACUXI_SMTP_USUARIO', cfg.usuario.trim()),
+    formatarLinhaEnvCompose('MACUXI_SMTP_SENHA', cfg.senha),
+    formatarLinhaEnvCompose('MACUXI_SMTP_REMETENTE', cfg.remetente.trim()),
+  ];
+  gravarAtomico(destino, `${linhas.join('\n')}\n`, 0o600);
+
+  return {
+    status: 'ativo',
+    host: cfg.host.trim(),
+    porta,
+    tls: cfg.tls,
+    usuario: cfg.usuario.trim(),
+    remetente: cfg.remetente.trim(),
+    escopo: cfg.escopo === 'ambos' ? 'ambos' : 'produto',
+  };
+}
+
+/** Grava `email.env` (0600) em modo desligado/pendente na pasta de destino. */
+export function materializarEmailPendente({ pastaApp }) {
+  mkdirSync(pastaApp, { recursive: true });
+  gravarAtomico(join(pastaApp, 'email.env'), `${formatarLinhaEnvCompose('MACUXI_EMAIL_TRANSPORTE', 'desligado')}\n`, 0o600);
+  return { status: 'pendente' };
+}
+
 // CLI: `node dbctl-cripto.mjs materializar <chave> <enc> <pastaApp>`
+//      `node dbctl-cripto.mjs materializar-email <chave> <enc> <pastaApp>`
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [cmd, caminhoChave, caminhoEnc, pastaApp] = process.argv.slice(2);
-  if (cmd !== 'materializar' || !caminhoChave || !caminhoEnc || !pastaApp) {
-    console.error('[dbctl-cripto] uso: node dbctl-cripto.mjs materializar <chave> <enc> <pastaApp>');
+  if ((cmd !== 'materializar' && cmd !== 'materializar-email') || !caminhoChave || !caminhoEnc || !pastaApp) {
+    console.error('[dbctl-cripto] uso: node dbctl-cripto.mjs materializar|materializar-email <chave> <enc> <pastaApp>');
     process.exit(2);
   }
   try {
-    const res = materializarDoCofre({ caminhoChave, caminhoEnc, pastaApp });
-    console.log(`[dbctl-cripto] materializado: ${res.host}:${res.porta}/${res.banco} (TLS ${res.tls_modo})`);
+    if (cmd === 'materializar-email') {
+      const res = materializarEmailDoCofre({ caminhoChave, caminhoEnc, pastaApp });
+      console.log(`[dbctl-cripto] email materializado: status=${res.status}`);
+    } else {
+      const res = materializarDoCofre({ caminhoChave, caminhoEnc, pastaApp });
+      console.log(`[dbctl-cripto] materializado: ${res.host}:${res.porta}/${res.banco} (TLS ${res.tls_modo})`);
+    }
   } catch (err) {
     console.error(`[dbctl-cripto] ERRO: ${err instanceof Error ? err.message : 'falha ao materializar'}`);
     process.exit(1);

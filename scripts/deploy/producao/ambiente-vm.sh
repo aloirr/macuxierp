@@ -102,10 +102,13 @@ interruptor_se_faltar() { # nome padrão
 }
 interruptor_se_faltar MACUXIERP_COMPLETAR_PRAZO_MEDIO ligado
 
-# ---------- 3. banco (cofre do Superadmin prevalece sobre /opt/macuxi; ADR 0028, RN-BD-12) + S3 do FDV ----------
+# ---------- 3. banco (cofre do Superadmin prevalece sobre /opt/macuxi; ADR 0028, RN-BD-12) + S3 opcional do FDV ----------
 copiar_do_fdv() { # arquivo "NOME1|NOME2" "obrigatórios separados por espaço"
   local arq="$1" nomes="$2" obrig="$3" origem="$FDV/$1" destino="$PASTA/$1" n
-  [ -f "$origem" ] || erro "$origem ausente (configuração de produção do FDV nesta VM): nada foi publicado"
+  if [ ! -f "$origem" ]; then
+    log "$origem ausente: prosseguindo em modo standalone (sem herdar $arq do FDV)"
+    return 1
+  fi
   [ -r "$origem" ] || erro "$origem sem permissão de leitura: nada foi publicado"
   grep -E "^($nomes)=" "$origem" | tr -d '\r' > "$destino.tmp" || :
   for n in $obrig; do
@@ -114,6 +117,7 @@ copiar_do_fdv() { # arquivo "NOME1|NOME2" "obrigatórios separados por espaço"
   dono_600 "$destino.tmp"
   mv -f "$destino.tmp" "$destino"
   log "$arq copiado de $origem"
+  return 0
 }
 
 DBCTL_DIR="${MACUXI_DBCTL_DIR:-/etc/macuxi}"
@@ -127,12 +131,19 @@ if [ -s "$DBCTL_ENC" ]; then
   MACUXIERP_DIR="$PASTA" MACUXI_DBCTL_DIR="$DBCTL_DIR" bash "$MATERIALIZAR" "$USUARIO"
   log "banco gerenciado pelo Superadmin ($DBCTL_ENC): banco.env, admin.env e CA do FDV ignorados"
 else
-  copiar_do_fdv banco.env 'MACUXI_PG_HOST|MACUXI_PG_PORTA' 'MACUXI_PG_HOST'
-  porta="$(valor_env "$PASTA/banco.env" MACUXI_PG_PORTA)"
-  [ -z "$porta" ] || [[ "$porta" =~ ^[0-9]{1,5}$ ]] || erro "$FDV/banco.env com MACUXI_PG_PORTA fora do formato (só dígitos)"
-  copiar_do_fdv admin.env 'MACUXI_PG_ADMIN_USUARIO|MACUXI_PG_ADMIN_SENHA' 'MACUXI_PG_ADMIN_USUARIO MACUXI_PG_ADMIN_SENHA'
-  [[ "$(valor_env "$PASTA/admin.env" MACUXI_PG_ADMIN_USUARIO)" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] \
-    || erro "$FDV/admin.env com MACUXI_PG_ADMIN_USUARIO fora do formato (identificador do PostgreSQL)"
+  if copiar_do_fdv banco.env 'MACUXI_PG_HOST|MACUXI_PG_PORTA' 'MACUXI_PG_HOST'; then
+    porta="$(valor_env "$PASTA/banco.env" MACUXI_PG_PORTA)"
+    [ -z "$porta" ] || [[ "$porta" =~ ^[0-9]{1,5}$ ]] || erro "$FDV/banco.env com MACUXI_PG_PORTA fora do formato (só dígitos)"
+  elif [ ! -f "$PASTA/banco.env" ]; then
+    : > "$PASTA/banco.env"
+    dono_600 "$PASTA/banco.env"
+    log "banco.env inicializado vazio (modo primeira configuração)"
+  fi
+
+  if copiar_do_fdv admin.env 'MACUXI_PG_ADMIN_USUARIO|MACUXI_PG_ADMIN_SENHA' 'MACUXI_PG_ADMIN_USUARIO MACUXI_PG_ADMIN_SENHA'; then
+    [[ "$(valor_env "$PASTA/admin.env" MACUXI_PG_ADMIN_USUARIO)" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] \
+      || erro "$FDV/admin.env com MACUXI_PG_ADMIN_USUARIO fora do formato (identificador do PostgreSQL)"
+  fi
 
   # CA do DBaaS: pública (644), opcional como no FDV; sem ela o implantar.sh usa TLS sem conferir o certificado
   if [ -s "$FDV/certs/dbaas-ca.pem" ]; then
@@ -142,14 +153,14 @@ else
     else
       chown "$USUARIO:$USUARIO" "$PASTA/certs/dbaas-ca.pem"; chmod 644 "$PASTA/certs/dbaas-ca.pem"
     fi
-  else
+  elif [ -f "$PASTA/certs/dbaas-ca.pem" ] && [ -d "$FDV" ]; then
     rm -f "$PASTA/certs/dbaas-ca.pem"
     echo "::warning::$FDV/certs/dbaas-ca.pem ausente: TLS com o DBaaS sem conferir o certificado"
   fi
 fi
 
-# S3: o código do ERP ainda não lê (env.modelo); o arquivo do FDV é exigido, as variáveis não
-copiar_do_fdv segredos.env 'MACUXI_S3_CHAVE_ID|MACUXI_S3_SEGREDO' ''
+# S3: opcional; copiado do FDV somente se o arquivo existir
+copiar_do_fdv segredos.env 'MACUXI_S3_CHAVE_ID|MACUXI_S3_SEGREDO' '' || true
 
 # ---------- 4. demais *.env (imagens.env...): dono o usuário de deploy, 600 ----------
 for f in "$PASTA"/.env "$PASTA"/*.env; do
