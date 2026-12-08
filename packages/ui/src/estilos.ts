@@ -160,6 +160,11 @@ function cssJanela(): string {
   const controle = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent', color: cor('grafite'), font: 'inherit', flex: 'none', cursor: 'pointer', borderRadius: 'var(--mx-medida-canto-controle)' } as CSSProperties;
   const corpo = { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '16px 20px', display: 'grid', gap: espaco.lg, alignContent: 'start' } as CSSProperties;
   const rodape = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: espaco.sm, padding: '12px 20px', flex: 'none', borderTop: `1px solid ${cor('bordaCinza')}`, background: cor('branco'), boxShadow: 'var(--mx-sombra-rodape)' } as CSSProperties;
+  const descarteVeu = { position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: espaco.lg, boxSizing: 'border-box', background: 'var(--mx-cor-veu)' } as CSSProperties;
+  const descarte = { ...texto('texto'), background: cor('branco'), padding: espaco.xl, width: 'min(480px, 92vw)', boxSizing: 'border-box', borderRadius: 'var(--mx-medida-canto-cartao)', boxShadow: 'var(--mx-sombra-janela)', display: 'flex', flexDirection: 'column', gap: espaco.md, position: 'relative' } as CSSProperties;
+  const descarteTitulo = { ...texto('titulo-dialogo', 'titulo'), color: cor('azulNoite'), margin: 0, lineHeight: 1.25 } as CSSProperties;
+  const descarteTexto = { ...texto('texto'), margin: 0, color: cor('textoSecundario') } as CSSProperties;
+  const descarteRodape = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: espaco.sm, paddingTop: espaco.xs } as CSSProperties;
   const celular = [
     regraCss('.mx-janela-veu', { top: 52, display: 'block', padding: 0, background: cor('branco') }),
     regraCss('.mx-janela, .mx-janela-media, .mx-janela-grande', { width: '100%', height: '100%', maxHeight: 'none', borderRadius: 0, boxShadow: 'none' }),
@@ -170,6 +175,7 @@ function cssJanela(): string {
     regraCss('.mx-janela-rodape', { padding: '12px 16px' }),
     // MC-0217: os botões do rodapé também têm alvo de 44 px no celular (min-height vence a altura de 34 px).
     regraCss('.mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo', { minHeight: 44 }),
+    regraCss('.mx-descarte-rodape .mx-botao-destrutivo, .mx-descarte-rodape .mx-botao-secundario', { minHeight: 44 }),
   ]
     .join('')
     .trimEnd()
@@ -191,6 +197,11 @@ function cssJanela(): string {
     regraCss('.mx-janela-x:focus-visible, .mx-janela-voltar:focus-visible', focoVisivel) +
     regraCss('.mx-janela-corpo', corpo) +
     regraCss('.mx-janela-rodape', rodape) +
+    regraCss('.mx-descarte-veu', descarteVeu) +
+    regraCss('.mx-descarte', descarte) +
+    regraCss('.mx-descarte-titulo', descarteTitulo) +
+    regraCss('.mx-descarte-texto', descarteTexto) +
+    regraCss('.mx-descarte-rodape', descarteRodape) +
     `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n`
   );
 }
