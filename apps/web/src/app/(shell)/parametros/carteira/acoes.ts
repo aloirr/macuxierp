@@ -5,9 +5,13 @@ import { z } from 'zod';
 import { paginaDe, pode } from '@macuxierp/platform-sdk';
 import { CarteiraAcrescentar, CarteiraResultado, CarteiraResumo, CarteiraRetirar, ListaCarteira, ListaMovimentosCarteira } from '@macuxierp/cadastros/contracts';
 import { ListaUsuariosResumo } from '@macuxierp/core/contracts';
-import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, escreverJson, getValidado, textoSemPermissao } from '@/lib/api';
+import { ApiIndisponivel, DadosInvalidos, NaoAutenticado, SemPermissao, buscarRegistro, escreverJson, getValidado, textoSemPermissao } from '@/lib/api';
 import { SESSAO_EXPIRADA, escritaPermitida, leituraPermitida, resultadoDaResposta, type ResultadoEscrita } from '@/lib/descritor/escrita';
+import type { Opcao } from '@/lib/descritor/fontes';
+import { opcoesComUsados } from '@/lib/descritor/opcoes-servidor';
+import type { ValoresFormulario } from '@/lib/descritor/tipos';
 import { MANIFESTOS } from '@/lib/manifestos';
+import { EDITAR_CLIENTE } from '@/lib/telas/cadastros';
 import { caminhoEscrita, consultaCarteira, consultaClientesParaAcrescentar, consultaHistorico, consultaResumo, consultaVendedores, idValido } from '@/lib/carteira-api';
 import type { MovimentoDeEscrita } from '@/lib/carteira';
 import { COOKIE_ACESSO, contexto } from '@/lib/sessao';
@@ -124,6 +128,55 @@ export async function mexerNaCarteira(p: PedidoMovimento): Promise<ResultadoMovi
   } catch (e) {
     if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);
     if (e instanceof NaoAutenticado) return { ok: false, mensagem: SESSAO_EXPIRADA };
+    if (e instanceof ApiIndisponivel) return { ok: false, mensagem: SEM_RESPOSTA };
+    throw e;
+  }
+}
+
+export interface ClienteParaEdicaoCarteira {
+  id: string;
+  valores: ValoresFormulario;
+  original: unknown;
+  opcoes: Readonly<Record<string, readonly Opcao[]>>;
+  falhou: boolean;
+}
+
+/**
+ * ERP-UI-07: carrega o cliente e as opções de cadastro para o popup de edição dentro de Parâmetros › Carteira,
+ * sem sair da tela nem desmontar vendedor/busca/seleção. Respeita licença, perfil (`cadastros.cliente.editar`) e permissões por campo.
+ */
+export async function lerClienteParaEdicaoNaCarteira(id: string): Promise<Leitura<ClienteParaEdicaoCarteira>> {
+  if (!idValido(id)) return NAO_RECONHECIDO;
+  const { eu } = await contexto();
+  const perfil = eu.usuario.perfil;
+  if (!pode(perfil, 'cadastros.cliente.editar') || !leituraPermitida('/v1/cadastros/clientes', eu, MANIFESTOS)) {
+    return { ok: false, mensagem: SEM_PERMISSAO };
+  }
+  const acesso = (await cookies()).get(COOKIE_ACESSO)?.value;
+  if (!acesso) return { ok: false, mensagem: SESSAO_EXPIRADA };
+  try {
+    const dados = await buscarRegistro(`/v1/cadastros/clientes/${id}`, z.unknown(), acesso, 'cliente');
+    if (dados === null) return { ok: false, mensagem: 'Registro não encontrado.' };
+    if (!EDITAR_CLIENTE.edicao) return { ok: false, mensagem: 'Formulário não encontrado.' };
+    const aberto = EDITAR_CLIENTE.edicao.abrir(dados);
+    const camposCadastro = (EDITAR_CLIENTE.camposDoPerfil?.(perfil) ?? EDITAR_CLIENTE.campos).filter((c) => c.tipo === 'cadastro' && c.fonte);
+    const listas = await Promise.all(
+      camposCadastro.map((c) => {
+        const valorGravado = aberto.valores[c.nome];
+        const usados = typeof valorGravado === 'string' && valorGravado !== '' ? [valorGravado] : [];
+        return opcoesComUsados(c.fonte ?? '', usados, acesso, perfil);
+      }),
+    );
+    const opcoes = Object.fromEntries(camposCadastro.map((c, i) => [c.nome, listas[i]?.opcoes ?? []]));
+    const falhou = listas.some((l) => l.falhou);
+    return {
+      ok: true,
+      dados: { id, valores: aberto.valores, original: aberto.original, opcoes, falhou },
+    };
+  } catch (e) {
+    if (e instanceof TrocarSenhaPendente) redirect(ROTA_SENHA);
+    if (e instanceof NaoAutenticado) return { ok: false, mensagem: SESSAO_EXPIRADA };
+    if (e instanceof SemPermissao) return { ok: false, mensagem: textoSemPermissao(e, SEM_PERMISSAO) };
     if (e instanceof ApiIndisponivel) return { ok: false, mensagem: SEM_RESPOSTA };
     throw e;
   }

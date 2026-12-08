@@ -28,7 +28,7 @@ describe('lista de empresas', () => {
     expect([...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(['Empresa', 'Código', 'CNPJ', 'Situação', 'Módulos', 'Criada em', 'Ações']);
     expect(h).toContain('AM2808'); expect(h).not.toContain('class="codigo"'); // o código é texto; o link é o nome
     expect(h).toContain('Abrir empresa AM2808');
-    expect(h).toMatch(/<a [^>]*href="\/plataforma\/empresas\/11111111-1111-4111-8111-111111111111"[^>]*>Acme Ltda<\/a>/);
+    expect(h).toMatch(/<a [^>]*href="\/plataforma\?editar=11111111-1111-4111-8111-111111111111"[^>]*>Acme Ltda<\/a>/);
     expect(h).toContain('tabela-rolavel com-sinal-rolagem');
     expect(h).not.toContain('>acme<');
     expect(readFileSync(join(__dirname, '../../globals.css'), 'utf8')).toMatch(/\.tabela-rolavel\.com-sinal-rolagem \{[^}]*local/);
@@ -54,7 +54,7 @@ describe('lista de empresas', () => {
     expect(h).toContain('placeholder="Buscar por código ou nome"');
     expect(h).not.toMatch(/>Buscar<\/button>|Nova empresa|Buscar por código</);
     expect(h.indexOf('>+ Novo</a>')).toBeGreaterThan(h.indexOf('</table>'));
-    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\/empresas\/nova">\+ Novo<\/a><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
+    expect(h).toMatch(/class="barra-acoes barra-rodape-lista"><a class="mx-botao" href="\/plataforma\?novo=1">\+ Novo<\/a><button[^>]*data-botao-atualizar=""[^>]*>Atualizar<\/button><\/div>/);
     const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
     expect(css).toContain('.titulo-lista h1 { grid-column: span 8;');
     expect(css).toContain('.titulo-lista .busca-lista { grid-column: span 4;');

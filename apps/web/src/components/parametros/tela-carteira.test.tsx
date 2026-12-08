@@ -4,7 +4,7 @@ import type { ClienteDaCarteira, MovimentoCarteira } from '@macuxierp/cadastros/
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/acoes-cliente', () => ({
-  lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(), ler: vi.fn(), escrever: vi.fn(),
+  lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(), lerClienteParaEdicaoNaCarteira: vi.fn(), ler: vi.fn(), escrever: vi.fn(),
 }));
 
 import { JanelaAcrescentar } from './janelas-carteira';

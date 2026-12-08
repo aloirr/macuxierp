@@ -1,19 +1,13 @@
 import type { Metadata } from 'next';
-import { randomUUID } from 'node:crypto';
+import { redirect } from 'next/navigation';
 import { exigirPermissaoConfig } from '@/lib/config/permissao';
 import { exigirTokenConfig } from '@/lib/config/sessao';
-import { FormularioEmpresa } from './formulario';
 
 export const metadata: Metadata = { title: 'Criar empresa' };
 
-export default async function NovaEmpresa() {
+/** ERP-UI-05: a criação abre em popup sobre a lista de empresas; a rota legada preserva favoritos com guarda própria. */
+export default async function NovaEmpresa(): Promise<never> {
   const token = await exigirTokenConfig(); // guarda própria: o layout não é a única barreira (a API revalida)
   await exigirPermissaoConfig('plataforma.empresas', token);
-  // A chave nasce no servidor, por visita: o reenvio do mesmo envio reusa a chave; a página nova gera outra.
-  return (
-    <>
-      <h1>Criar empresa</h1>
-      <FormularioEmpresa chaveInicial={randomUUID()} />
-    </>
-  );
+  redirect('/plataforma?novo=1');
 }

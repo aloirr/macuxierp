@@ -1,5 +1,5 @@
 import { comVersao } from './acao-versao';
-import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, definirEmpresaAtivaAcao as definirEmpresaAtivaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
+import { alterarModulosAcao as alterarModulosBruta, criarEmpresaAcao as criarEmpresaBruta, definirEmpresaAtivaAcao as definirEmpresaAtivaBruta, lerEmpresaPlataformaAcao as lerEmpresaPlataformaBruta, maisEmpresasAcao as maisEmpresasBruta, redefinirSenhaAdminAcao as redefinirSenhaAdminBruta, situacaoAcao as situacaoBruta } from '@/app/plataforma/(portal)/empresas/acoes';
 import { criarUsuarioAcao as criarUsuarioBruta, editarUsuarioAcao as editarUsuarioBruta, excluirUsuarioAcao as excluirUsuarioBruta, inativarUsuarioAcao as inativarUsuarioBruta, reativarUsuarioAcao as reativarUsuarioBruta, redefinirSenhaUsuarioAcao as redefinirSenhaUsuarioBruta, enviarSenhaTemporariaUsuarioAcao as enviarSenhaTemporariaUsuarioBruta } from '@/app/plataforma/(portal)/empresas/acoes-usuarios';
 import { gerarChaveEntradaAcao as gerarChaveBruta, lerEntradaAcao as lerEntradaBruta, lerEntidadesEntradaAcao as lerEntidadesEntradaBruta, lerErrosLoteEntradaAcao as lerErrosLoteEntradaBruta, lerLogEntradaAcao as lerLogEntradaBruta, renomearEntradaAcao as renomearEntradaBruta, revogarChaveEntradaAcao as revogarChaveBruta } from '@/app/plataforma/(portal)/empresas/acoes-entrada';
 import { copiarChaveEntradaAcao as copiarChaveEntradaBruta, copiarChaveFdvAcao as copiarChaveFdvBruta } from '@/app/plataforma/(portal)/empresas/acoes-copiar-chave';
@@ -31,7 +31,7 @@ import { salvarFotoPerfilPlataformaAcao as salvarFotoPerfilPlataformaBruta } fro
 import { listarNotificacoesAcao as listarNotificacoesBruta, marcarLidaAcao as marcarLidaBruta, marcarTodasLidasAcao as marcarTodasLidasBruta } from '@/app/(shell)/notificacoes-acoes';
 import { listarPublicacoesAcao as listarPublicacoesBruta, publicarNotificacaoAcao as publicarNotificacaoBruta, retirarNotificacaoAcao as retirarNotificacaoBruta } from '@/app/plataforma/(portal)/notificacoes/acoes';
 import { salvarParametros as salvarParametrosBruta } from '@/app/(shell)/parametros/[secao]/acoes';
-import { lerClientesDaCarteira as lerClientesCarteiraBruta, lerClientesParaAcrescentar as lerClientesAcrescentarBruta, lerHistoricoDaCarteira as lerHistoricoBruta, lerResumoDaCarteira as lerResumoBruta, lerVendedores as lerVendedoresBruta, mexerNaCarteira as mexerNaCarteiraBruta } from '@/app/(shell)/parametros/carteira/acoes';
+import { lerClienteParaEdicaoNaCarteira as lerClienteParaEdicaoNaCarteiraBruta, lerClientesDaCarteira as lerClientesCarteiraBruta, lerClientesParaAcrescentar as lerClientesAcrescentarBruta, lerHistoricoDaCarteira as lerHistoricoBruta, lerResumoDaCarteira as lerResumoBruta, lerVendedores as lerVendedoresBruta, mexerNaCarteira as mexerNaCarteiraBruta } from '@/app/(shell)/parametros/carteira/acoes';
 import {
   copiarChaveApiRestAcao as copiarChaveApiRestBruta,
   criarCredencialApiRestAcao as criarCredencialApiRestBruta,
@@ -66,6 +66,7 @@ export const lerClientesParaAcrescentar = comVersao(() => lerClientesAcrescentar
 export const lerResumoDaCarteira = comVersao(() => lerResumoBruta);
 export const lerHistoricoDaCarteira = comVersao(() => lerHistoricoBruta);
 export const mexerNaCarteira = comVersao(() => mexerNaCarteiraBruta);
+export const lerClienteParaEdicaoNaCarteira = comVersao(() => lerClienteParaEdicaoNaCarteiraBruta);
 export const trocarSenhaBkoAction = comVersao(() => trocarSenhaBkoBruta);
 export const trocarSenhaAcao = comVersao(() => trocarSenhaConfigBruta);
 export const salvarFotoPerfilBkoAcao = comVersao(() => salvarFotoPerfilBkoBruta);
@@ -89,7 +90,8 @@ export const situacaoEquipeAcao = comVersao(() => situacaoEquipeBruta);
 export const enviarSenhaTemporariaAcao = comVersao(() => enviarSenhaTemporariaBruta);
 export const editarPerfilAcao = comVersao(() => editarPerfilBruta);
 
-export const criarEmpresaAcao =comVersao(() => criarEmpresaBruta);
+export const criarEmpresaAcao = comVersao(() => criarEmpresaBruta);
+export const lerEmpresaPlataformaAcao = comVersao(() => lerEmpresaPlataformaBruta);
 export const alterarModulosAcao = comVersao(() => alterarModulosBruta);
 export const situacaoAcao = comVersao(() => situacaoBruta);
 export const redefinirSenhaAdminAcao = comVersao(() => redefinirSenhaAdminBruta);

@@ -2,7 +2,7 @@
 import type { CampoContato, FichaReceitaPlanaMascarada } from '@macuxierp/core/contracts';
 import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
-import { Fragment, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { RevelarMascarado } from '@/components/revelar-mascarado';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
@@ -42,6 +42,11 @@ interface Props {
   acaoCnpj?: ReactNode;
   /** Bloco que divide a grade da Ficha com os cartões (os Módulos, ao lado de Atividades e Contato). */
   lateral?: ReactNode;
+  /** Modo popup sobre a lista da Plataforma (ERP-UI-06): conecta `alterado`, Cancelar e atualização da linha ao fundo. */
+  emJanela?: boolean;
+  aoMudarAlterado?: (alterado: boolean) => void;
+  aoSalvarSucesso?: (dados: { form: FormFicha; camposAlterados: string[] }) => void;
+  botaoCancelar?: ReactNode;
 }
 
 type Erros = Partial<Record<CampoFicha, string>>;
@@ -156,7 +161,22 @@ function Campo({
  * - Dados da Receita em leitura pura dt/dd (1 linha horizontal no desktop, zero inputs desabilitados).
  * - Barra única no rodapé: Salvar (único botão primário), Atualizar pela Receita, Descartar e Suspender empresa à direita.
  */
-export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fuso, editavel, cnpj, rodapeAlvo, acaoCnpj = null, lateral = null }: Props) {
+export function FichaReceita({
+  empresaId,
+  ficha,
+  razaoEmpresa,
+  lugar = null,
+  fuso,
+  editavel,
+  cnpj,
+  rodapeAlvo,
+  acaoCnpj = null,
+  lateral = null,
+  emJanela = false,
+  aoMudarAlterado,
+  aoSalvarSucesso,
+  botaoCancelar = null,
+}: Props) {
   const router = useRouter();
   const idForm = useId();
   const [salvo, setSalvo] = useState<FormFicha>(() => formDaFicha(ficha, razaoEmpresa));
@@ -182,6 +202,10 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
   const ieIsento = ehIeIsento(form.ie);
   const ehMei = form.porte === 'MEI';
   const municipioExibido = municipioCep ?? extrairNomeMunicipio(descrita, lugar);
+
+  useEffect(() => {
+    aoMudarAlterado?.(editavel && mudados.length > 0);
+  }, [editavel, mudados.length, aoMudarAlterado]);
 
   const mudar = (c: CampoFicha, v: string) => {
     if (c === 'ie' && !ehIeIsento(v)) ieAnteriorRef.current = v;
@@ -272,7 +296,12 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
         setForm(limpo);
         setOrigem({ tipo: 'manual' });
         setErros({});
-        mostrarSalvar(resultadoSucesso(textoSalvo(r.valor.campos_alterados)));
+        aoMudarAlterado?.(false);
+        if (aoSalvarSucesso) {
+          aoSalvarSucesso({ form: limpo, camposAlterados: r.valor.campos_alterados });
+        } else {
+          mostrarSalvar(resultadoSucesso(textoSalvo(r.valor.campos_alterados)));
+        }
         router.refresh();
       } else {
         setErros(r.campos as Erros);
@@ -363,10 +392,13 @@ export function FichaReceita({ empresaId, ficha, razaoEmpresa, lugar = null, fus
       <button className="mx-botao-secundario" type="button" disabled={bloqueado} onClick={atualizar}>
         {acao === 'previa' ? 'Consultando a Receita…' : 'Atualizar pela Receita'}
       </button>
-      <button className="mx-botao-secundario" type="button" disabled={bloqueado || mudados.length === 0} onClick={descartar}>
-        Descartar
-      </button>
+      {!emJanela && (
+        <button className="mx-botao-secundario" type="button" disabled={bloqueado || mudados.length === 0} onClick={descartar}>
+          Descartar
+        </button>
+      )}
       {acaoCnpj}
+      {botaoCancelar}
       <span className="rodape-estado apoio" role="status">
         {mudados.length === 0 ? '' : mudados.length === 1 ? '1 campo alterado' : `${mudados.length} campos alterados`}
       </span>
