@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type ChangeEvent } from 'react';
 import { salvarFotoPerfilBkoAcao, salvarFotoPerfilPlataformaAcao } from '@/lib/acoes-cliente';
+import type { EstadoTrocaSenha } from '@/components/formulario-troca-senha';
+import { JanelaAlterarSenha } from '@/components/janela-alterar-senha';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 
 export interface FilialPerfil {
@@ -30,6 +32,8 @@ export interface TelaMeuPerfilProps {
   filiais?: readonly FilialPerfil[];
   hrefSenha: string;
   hrefInicio?: string;
+  /** Injeção opcional para testes unitários da troca de senha em popup. */
+  acaoAlterarSenha?: (estado: EstadoTrocaSenha, dados: FormData) => Promise<EstadoTrocaSenha>;
 }
 
 const TIPOS_IMAGEM_ACEITOS = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -109,10 +113,12 @@ export function TelaMeuPerfil({
   fotoDataUrl = null,
   filiais,
   hrefSenha,
+  acaoAlterarSenha,
 }: TelaMeuPerfilProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [foto, setFoto] = useState<string | null>(fotoDataUrl ?? null);
+  const [senhaAberta, setSenhaAberta] = useState(false);
   const [pendente, iniciar] = useTransition();
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
 
@@ -263,7 +269,15 @@ export function TelaMeuPerfil({
         >
           {pendente ? 'Salvando…' : 'Alterar foto'}
         </button>
-        <Link className="mx-botao-secundario" href={hrefSenha}>
+        <Link
+          className="mx-botao-secundario"
+          href={hrefSenha}
+          onClick={(ev) => {
+            ev.preventDefault();
+            limpar();
+            setSenhaAberta(true);
+          }}
+        >
           Alterar senha
         </Link>
         {foto && (
@@ -277,6 +291,17 @@ export function TelaMeuPerfil({
           </button>
         )}
       </div>
+      {senhaAberta && (
+        <JanelaAlterarSenha
+          modo={modo}
+          acao={acaoAlterarSenha}
+          aoFechar={() => setSenhaAberta(false)}
+          aoSucesso={(mensagem) => {
+            setSenhaAberta(false);
+            mostrar(resultadoSucesso(mensagem));
+          }}
+        />
+      )}
     </div>
   );
 }

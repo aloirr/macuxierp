@@ -1203,3 +1203,21 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
   .bd-rodape button, .bd-modal-rodape button { width: 100%; min-height: 44px; }
   .bd-rodape .rodape-destrutivo, .bd-rodape-direita { margin-left: 0; }
 }
+/* Lote B (ERP-UI-05..08): popups de Empresas, Carteira -> Editar cliente e realce de linha criada/salva (nevoa + filete 3px azulMedio). */
+.empresa-celula-nome { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.selo-destaque-linha { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--mx-medida-canto-pilula, 999px); background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-azul-medio); color: var(--mx-cor-azul-noite); font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-titulo); line-height: 1.4; white-space: nowrap; }
+.tabela-empresas tbody tr:has([data-empresa-destaque="true"]) td,
+.painel-carteira-clientes tbody tr.linha-salva td { background: var(--mx-cor-nevoa); }
+.tabela-empresas tbody tr:has([data-empresa-destaque="true"]) td:first-child,
+.painel-carteira-clientes tbody tr.linha-salva td:first-child { box-shadow: inset 3px 0 0 var(--mx-cor-azul-medio); }
+.formulario-em-janela { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.rodape-janela-empresa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.rodape-janela-empresa .rodape-alvo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rodape-janela-empresa .rodape-suspender { margin-left: auto; }
+.grade-empresa-janela .cartao-ficha { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+.grade-empresa-janela .secao-ficha + .secao-ficha { margin-top: 8px; }
+.formulario-cliente-abas { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.formulario-aba { padding-top: 12px; width: 100%; }
+@media (max-width: 640px) {
+  .rodape-janela-empresa .rodape-suspender { margin-left: 0; }
+}

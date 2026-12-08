@@ -59,7 +59,10 @@ describe('ações do portal', () => {
     expect(await criarEmpresaAcao({ ...base, codigo: 'AM0001', nome: ' ' }, 'k')).toMatchObject({ campos: { nome: 'Informe o nome da empresa (2 a 120 caracteres).' } });
     expect(chamadas).toHaveLength(0);
     resposta = () => json(empresa, 201);
-    await expect(criarEmpresaAcao({ ...base, codigo: 'am2808' }, 'chave-criar')).rejects.toThrow(`REDIRECT /plataforma/empresas/${ID}?criada=1`);
+    const criada = await criarEmpresaAcao({ ...base, codigo: 'am2808' }, 'chave-criar');
+    expect(criada).toMatchObject({ ok: true, valor: empresa });
+    expect(estado.redirecionou).toEqual([]);
+    expect(revalidatePath).toHaveBeenCalledWith('/plataforma');
     expect(chamadas[0]?.h['idempotency-key']).toBe('chave-criar');
     expect(JSON.parse(chamadas[0]?.corpo ?? '{}')).toMatchObject({ slug: 'am2808', uf: null });
   });

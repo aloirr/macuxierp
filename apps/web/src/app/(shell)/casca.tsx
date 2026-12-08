@@ -198,6 +198,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
           fotoDataUrl={fotoUsuario}
           hrefPerfil="/perfil"
           hrefSenha={ehSuperadminEfemero ? '/plataforma/senha' : '/senha'}
+          modoSenha={ehSuperadminEfemero ? 'plataforma' : 'bko'}
           comDestino={!ehSuperadminEfemero}
           sair={sairAction}
         />

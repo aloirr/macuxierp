@@ -128,7 +128,7 @@ describe('páginas do portal têm guarda própria', () => {
     const { default: NovaEmpresa } = await import('./empresas/nova/page');
     await expect(NovaEmpresa()).rejects.toThrow('REDIRECT /');
     estado.jar = { mx_config: 'tok' };
-    await expect(NovaEmpresa()).resolves.toBeTruthy();
+    await expect(NovaEmpresa()).rejects.toThrow('REDIRECT /plataforma?novo=1');
   });
   it('a Consulta de equipe (sem plataforma.empresas) não abre Empresas nem criar empresa: vai ao Acesso', async () => {
     estado.jar = { mx_config: 'tok' };

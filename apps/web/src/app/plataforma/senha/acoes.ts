@@ -17,6 +17,11 @@ export async function trocarSenhaAcao(_: EstadoTrocaSenha, dados: FormData): Pro
   if (estadoDaTroca(informouAtual && atual.success ? atual.data : '', nova, confirmacao, informouAtual).difere) return { campos: { confirmacao: SENHAS_NAO_CONFEREM } };
   const corpo = { ...(informouAtual && atual.success ? { senha_atual: atual.data } : {}), senha_nova: novaOk.data };
   const r = await executarConfig('senha', (t) => trocarSenhaPlataforma(t, corpo));
-  if (r.ok) redirect('/plataforma');
+  if (r.ok) {
+    if (String(dados.get('modo') ?? '') === 'popup') {
+      return { ok: true, mensagem: 'Senha alterada com sucesso.' };
+    }
+    redirect('/plataforma');
+  }
   return { erro: r.erro };
 }

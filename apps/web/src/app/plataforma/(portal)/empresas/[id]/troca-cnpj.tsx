@@ -33,7 +33,15 @@ const trocaAberta = (e: EmpresaPlataforma) => Boolean(e.cnpj) && e.situacao !== 
  * diz antes se pode (`situacao`) e revalida na troca; o motivo do bloqueio é o texto do core, junto do CNPJ (`CampoCnpj`). Sem a situação,
  * a troca fica fechada. O botão e o retorno ficam na barra do rodapé da ficha (RD-2370).
  */
-export function TrocaCnpj({ empresa, situacao: lida }: { empresa: EmpresaPlataforma; situacao: SituacaoTrocaCnpj | null }) {
+export function TrocaCnpj({
+  empresa,
+  situacao: lida,
+  aoTrocar,
+}: {
+  empresa: EmpresaPlataforma;
+  situacao: SituacaoTrocaCnpj | null;
+  aoTrocar?: (cnpjNovo: string) => void;
+}) {
   const situacao = lida ?? CNPJ_SEM_SITUACAO;
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
@@ -55,6 +63,7 @@ export function TrocaCnpj({ empresa, situacao: lida }: { empresa: EmpresaPlatafo
       if (r.ok) {
         fechar();
         mostrar(resultadoSucesso('CNPJ trocado.'));
+        aoTrocar?.(r.valor.cnpj);
         router.refresh();
       } else if (r.campos.cnpj_novo) setErroCampo(r.campos.cnpj_novo);
       else {

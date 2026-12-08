@@ -26,6 +26,7 @@ export async function salvarFichaAcao(id: string, form: FormFicha, origem: 'manu
   if (!v.ok) return falha(ERRO_CAMPOS, v.campos as Record<string, string>);
   const r = await executarConfig('ficha', (t) => salvarFicha(t, id, v.edicao, chave));
   if (!r.ok) return r;
+  revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
   revalidatePath('/empresa/dados-cadastrais');
   return { ok: true, valor: { campos_alterados: r.valor.estado === 'ok' ? r.valor.campos_alterados : [] } };
@@ -38,6 +39,7 @@ export async function trocarCnpjAcao(id: string, cnpj: string, chave: string): P
   const r = await executarConfig('ficha', (t) => trocarCnpj(t, id, { cnpj_novo: novo, confirmacao: true }, chave));
   if (!r.ok) return r;
   if (r.valor.estado === 'bloqueado') return { ok: false, erro: r.valor.mensagem, campos: {}, chaveNova: true };
+  revalidatePath('/plataforma');
   revalidatePath(`/plataforma/empresas/${id}`);
   revalidatePath('/empresa/dados-cadastrais');
   return { ok: true, valor: { cnpj: r.valor.cnpj } };

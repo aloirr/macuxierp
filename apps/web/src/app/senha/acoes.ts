@@ -60,6 +60,11 @@ export async function trocarSenhaBkoAction(_: EstadoTrocaSenha, dados: FormData)
   jar.set(COOKIE_ACESSO, sessaoNova.acesso, opcoesAcesso);
   jar.set(COOKIE_REFRESH, sessaoNova.refresh, opcoesLongas);
 
+  // ERP-UI-08: troca voluntária em popup renova os cookies no lugar e retorna sucesso sem desmontar a página de fundo.
+  if (String(dados.get('modo') ?? '') === 'popup') {
+    return { ok: true, mensagem: 'Senha alterada com sucesso.' };
+  }
+
   const destino = String(dados.get('destino') ?? '');
   if (!destino) redirect('/');
   const seguro = destinoSeguro(destino);

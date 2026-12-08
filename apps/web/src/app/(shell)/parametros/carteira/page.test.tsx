@@ -5,7 +5,7 @@ const m = vi.hoisted(() => ({ perfil: 'administrador' as string, modulos: [{ id:
 class NaoEncontrado extends Error {}
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), notFound: () => { throw new NaoEncontrado('404'); } }));
 vi.mock('@/lib/acoes-cliente', () => ({
-  lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(),
+  lerVendedores: vi.fn(), lerClientesDaCarteira: vi.fn(), lerClientesParaAcrescentar: vi.fn(), lerResumoDaCarteira: vi.fn(), lerHistoricoDaCarteira: vi.fn(), mexerNaCarteira: vi.fn(), lerClienteParaEdicaoNaCarteira: vi.fn(), escrever: vi.fn(),
 }));
 vi.mock('@/lib/sessao', async (orig) => ({
   ...(await orig<typeof import('@/lib/sessao')>()),

@@ -1,11 +1,11 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import type { CarteiraResumo, ClienteDaCarteira, MovimentoCarteira } from '@macuxierp/cadastros/contracts';
+import type { Perfil } from '@macuxierp/platform-sdk';
 import { Dialogo, MenuAcoes, ResultadoAcao, type Resultado } from '@macuxierp/ui';
 import { Selo } from '@/components/descritor/ui-cliente';
 import {
-  lerClientesDaCarteira, lerClientesParaAcrescentar, lerHistoricoDaCarteira, lerResumoDaCarteira, lerVendedores, mexerNaCarteira,
+  escrever, lerClienteParaEdicaoNaCarteira, lerClientesDaCarteira, lerClientesParaAcrescentar, lerHistoricoDaCarteira, lerResumoDaCarteira, lerVendedores, mexerNaCarteira,
 } from '@/lib/acoes-cliente';
 import type { ResultadoMovimento } from '@/app/(shell)/parametros/carteira/acoes';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
@@ -15,6 +15,7 @@ import {
 } from '@/lib/carteira';
 import { resultadoSucesso } from '@/lib/resultado-acao';
 import { JanelaTransferirCarteira } from '@/components/carteira/transferir-carteira';
+import { JanelaEditarClienteCarteira, type ClienteSalvoNaCarteira } from './janela-editar-cliente-carteira';
 import { JanelaAcrescentar } from './janelas-carteira';
 import { ESPERA_BUSCA_MS, SeletorVendedor } from './seletor-vendedor';
 
@@ -26,34 +27,71 @@ export interface AcoesCarteira {
   historico: typeof lerHistoricoDaCarteira;
   candidatos: typeof lerClientesParaAcrescentar;
   mexer: (p: Parameters<typeof mexerNaCarteira>[0]) => Promise<ResultadoMovimento>;
+  clienteParaEdicao?: typeof lerClienteParaEdicaoNaCarteira;
+  escreverCliente?: typeof escrever;
 }
-const ACOES_PADRAO: AcoesCarteira = { vendedores: lerVendedores, clientes: lerClientesDaCarteira, resumo: lerResumoDaCarteira, historico: lerHistoricoDaCarteira, candidatos: lerClientesParaAcrescentar, mexer: mexerNaCarteira };
+const ACOES_PADRAO: AcoesCarteira = {
+  vendedores: lerVendedores,
+  clientes: lerClientesDaCarteira,
+  resumo: lerResumoDaCarteira,
+  historico: lerHistoricoDaCarteira,
+  candidatos: lerClientesParaAcrescentar,
+  mexer: mexerNaCarteira,
+  clienteParaEdicao: lerClienteParaEdicaoNaCarteira,
+  escreverCliente: escrever,
+};
 
 type Alvo = { tipo: 'transferir' | 'retirar'; ids: readonly string[] } | { tipo: 'acrescentar' };
 
 export interface EstadoInicialCarteira {
   vendedor?: VendedorOpcao | null;
+  busca?: string;
   clientes?: readonly ClienteDaCarteira[];
   proximo?: string | null;
   resumo?: CarteiraResumo | null;
   historico?: readonly MovimentoCarteira[];
   selecionados?: readonly string[];
   alvo?: Alvo | null;
+  editarClienteId?: string | null;
   erro?: string | null;
 }
 
 const gerar = (): string => crypto.randomUUID();
 
+function sincronizarEditarNaUrlCarteira(clienteId: string | null) {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
+  const atual = new URL(window.location.href);
+  if (clienteId) atual.searchParams.set('editar', clienteId);
+  else atual.searchParams.delete('editar');
+  const qs = atual.searchParams.toString();
+  window.history.replaceState(null, '', qs ? `${atual.pathname}?${qs}` : atual.pathname);
+}
+
 /**
- * Parâmetros › Carteira (T-0152, PR 10b; simulação 10 e 11): a busca de vendedor no topo do bloco Clientes, a tabela com seleção (caixa por linha e no cabeçalho),
- * a faixa "3 selecionados · 6 de 14", Editar e Ações ▾ por linha, a barra única do bloco (Transferir selecionados, Acrescentar cliente e, à direita, Retirar
- * selecionados) e o Histórico ao lado. Os dois botões de seleção ficam cinza enquanto nada estiver marcado. Sem `podeMexer` (perfil sem
- * `cadastros.carteira.transferir`) a tela só mostra: sem caixa, sem Ações ▾ e sem barra. A API decide o escopo da equipe; o 403 aparece como veio.
+ * Parâmetros › Carteira (T-0152, PR 10b; ERP-UI-07): a busca de vendedor no topo do bloco Clientes, a tabela com seleção (caixa por linha e no cabeçalho),
+ * a faixa "3 selecionados · 6 de 14", Editar (abre popup sobre a carteira sem sair da tela) e Ações ▾ por linha, a barra única do bloco
+ * (Transferir selecionados, Acrescentar cliente e, à direita, Retirar selecionados) e o Histórico ao lado. Os dois botões de seleção ficam cinza enquanto nada estiver marcado.
+ * Sem `podeMexer` (perfil sem `cadastros.carteira.transferir`) a tela só mostra: sem caixa, sem Ações ▾ de carteira e sem barra. A API decide o escopo da equipe; o 403 aparece como veio.
  */
-export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO, inicial = {} }: { podeMexer: boolean; podeEditar: boolean; fuso: string; acoes?: AcoesCarteira; inicial?: EstadoInicialCarteira }) {
-  const router = useRouter();
+export function TelaCarteira({
+  podeMexer,
+  podeEditar,
+  fuso,
+  perfil = 'administrador',
+  editarInicialId = null,
+  acoes = ACOES_PADRAO,
+  inicial = {},
+}: {
+  podeMexer: boolean;
+  podeEditar: boolean;
+  fuso: string;
+  perfil?: Perfil;
+  editarInicialId?: string | null;
+  acoes?: AcoesCarteira;
+  inicial?: EstadoInicialCarteira;
+}) {
   const [vendedor, setVendedor] = useState<VendedorOpcao | null>(inicial.vendedor ?? null);
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(inicial.busca ?? '');
   const [clientes, setClientes] = useState<readonly ClienteDaCarteira[]>(inicial.clientes ?? []);
   const [proximo, setProximo] = useState<string | null>(inicial.proximo ?? null);
   const [resumo, setResumo] = useState<CarteiraResumo | null>(inicial.resumo ?? null);
@@ -61,6 +99,13 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
   const [proximoHistorico, setProximoHistorico] = useState<string | null>(null);
   const [selecionados, setSelecionados] = useState<Selecao>(new Set(inicial.selecionados ?? []));
   const [alvo, setAlvo] = useState<Alvo | null>(inicial.alvo ?? null);
+  const [clienteEditando, setClienteEditando] = useState<{ id: string; nome?: string } | null>(() => {
+    const idInicial = inicial.editarClienteId ?? editarInicialId;
+    if (!podeEditar || !idInicial) return null;
+    const encontrado = (inicial.clientes ?? []).find((c) => c.id === idInicial);
+    return { id: idInicial, ...(encontrado ? { nome: encontrado.nome } : {}) };
+  });
+  const [clienteSalvoId, setClienteSalvoId] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(inicial.erro ?? null);
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -195,8 +240,10 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
                     {clientes.length === 0 && (
                       <tr><td colSpan={colunasTotal} className="apoio">{carregando ? TEXTOS_CARTEIRA.carregando : busca.trim() !== '' ? TEXTOS_CARTEIRA.semClientesNaBusca : TEXTOS_CARTEIRA.semClientes}</td></tr>
                     )}
-                    {clientes.map((c) => (
-                      <tr key={c.id} className={selecionados.has(c.id) ? 'linha-marcada' : undefined}>
+                    {clientes.map((c) => {
+                      const classes = [selecionados.has(c.id) ? 'linha-marcada' : '', clienteSalvoId === c.id ? 'linha-salva' : ''].filter(Boolean).join(' ') || undefined;
+                      return (
+                      <tr key={c.id} className={classes} data-cliente-salvo={clienteSalvoId === c.id ? 'true' : undefined}>
                         {podeMexer && (
                           <td className="col-marca">
                             <input type="checkbox" className="mx-checkbox" aria-label={TEXTOS_CARTEIRA.selecionarLinha(c.nome)} checked={selecionados.has(c.id)} onChange={() => setSelecionados(alternarLinha(selecionados, c.id))} />
@@ -207,13 +254,24 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
                           {c.nome}
                           {c.bloqueado && <> <Selo selo={{ texto: TEXTOS_CARTEIRA.bloqueado, tom: 'neutro' }} /></>}
                           {c.inativo && <> <Selo selo={{ texto: TEXTOS_CARTEIRA.inativo, tom: 'neutro' }} /></>}
+                          {clienteSalvoId === c.id && <span className="selo-destaque-linha">Salvo</span>}
                         </td>
                         <td className="col-cidade">{cidadeUf(c)}</td>
                         {(podeMexer || podeEditar) && (
                           <td className="col-acoes">
                             <MenuAcoes
                               rotuloLinha={c.nome}
-                              {...(podeEditar ? { principal: { rotulo: TEXTOS_CARTEIRA.editar, aoAcionar: () => router.push(`/cadastros/clientes?editar=${c.id}`) } } : {})}
+                              {...(podeEditar
+                                ? {
+                                    principal: {
+                                      rotulo: TEXTOS_CARTEIRA.editar,
+                                      aoAcionar: () => {
+                                        setClienteEditando({ id: c.id, nome: c.nome });
+                                        sincronizarEditarNaUrlCarteira(c.id);
+                                      },
+                                    },
+                                  }
+                                : {})}
                               acoes={podeMexer ? [
                                 { chave: 'transferir', rotulo: TEXTOS_CARTEIRA.transferir, aoAcionar: () => setAlvo({ tipo: 'transferir', ids: [c.id] }) },
                                 { chave: 'retirar', rotulo: TEXTOS_CARTEIRA.retirarDaCarteira, perigo: true, aoAcionar: () => setAlvo({ tipo: 'retirar', ids: [c.id] }) },
@@ -222,18 +280,21 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
                           </td>
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
               {proximo && <p className="carteira-mais"><button type="button" className="link-linha" onClick={() => void maisClientes()}>{TEXTOS_CARTEIRA.carregarMais}</button></p>}
-              {podeMexer && (
+              {podeMexer ? (
                 <div className="rodape-bloco barra-bloco barra-carteira">
                   <button type="button" className="mx-botao-secundario" disabled={semSelecao} onClick={() => setAlvo({ tipo: 'transferir', ids: [...selecionados] })}>{TEXTOS_CARTEIRA.transferirSelecionados}</button>
                   <button type="button" className="mx-botao-secundario" onClick={() => setAlvo({ tipo: 'acrescentar' })}>{TEXTOS_CARTEIRA.acrescentarCliente}</button>
                   <button type="button" className="mx-botao-destrutivo botao-direita" disabled={semSelecao} onClick={() => setAlvo({ tipo: 'retirar', ids: [...selecionados] })}>{TEXTOS_CARTEIRA.retirarSelecionados}</button>
                   <ResultadoAcao resultado={resultado} chave={envios} />
                 </div>
+              ) : (
+                resultado && <ResultadoAcao resultado={resultado} chave={envios} />
               )}
             </>
           )}
@@ -281,6 +342,37 @@ export function TelaCarteira({ podeMexer, podeEditar, fuso, acoes = ACOES_PADRAO
       )}
       {vendedor && alvo?.tipo === 'retirar' && (
         <JanelaRetirar origem={vendedor} quantidade={idsDaAcao.length} aoFechar={() => setAlvo(null)} aoConfirmar={() => executar('retirar', { cliente_ids: idsDaAcao })} />
+      )}
+      {podeEditar && clienteEditando && (
+        <JanelaEditarClienteCarteira
+          clienteId={clienteEditando.id}
+          nomeInicial={clienteEditando.nome}
+          perfil={perfil}
+          lerCliente={acoes.clienteParaEdicao ?? lerClienteParaEdicaoNaCarteira}
+          escreverCliente={acoes.escreverCliente ?? escrever}
+          aoFechar={() => {
+            setClienteEditando(null);
+            sincronizarEditarNaUrlCarteira(null);
+          }}
+          aoSalvar={(salvo: ClienteSalvoNaCarteira) => {
+            setClientes((atuais) =>
+              atuais.map((c) =>
+                c.id === salvo.id
+                  ? {
+                      ...c,
+                      nome: salvo.nome || c.nome,
+                      ...(salvo.uf ? { uf: salvo.uf } : {}),
+                    }
+                  : c,
+              ),
+            );
+            setClienteEditando(null);
+            sincronizarEditarNaUrlCarteira(null);
+            setClienteSalvoId(salvo.id);
+            setResultado(resultadoSucesso('Cliente salvo.'));
+            setEnvios((x) => x + 1);
+          }}
+        />
       )}
     </>
   );

@@ -2,12 +2,13 @@
 import { AlterarModulosEntrada, CriarEmpresaEntrada, SituacaoEmpresaEntrada } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { alterarModulos, alterarSituacao, criarEmpresa, definirEmpresaAtivaPlataforma, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
-import { EMPRESA_NAO_ENCONTRADA } from '@/lib/config/erros';
+import { alterarModulos, alterarSituacao, criarEmpresa, definirEmpresaAtivaPlataforma, lerEmpresa, lerSituacaoCnpj, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
+import { ConfigNaoAutenticado, EMPRESA_NAO_ENCONTRADA } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 import { MOTIVO_INVALIDO, traduzirCriarEmpresa } from '@/lib/config/formularios';
 import { COOKIE_ACESSO, COOKIE_FILIAL, emitirEGravarTokenEmpresa, temRefreshBko } from '@/lib/sessao';
+import type { EmpresaPlataforma } from '@macuxierp/platform-sdk';
+import type { FichaReceitaPlanaMascarada, SituacaoTrocaCnpj } from '@macuxierp/core/contracts';
 
 /**
  * Ações do portal. Cada uma refaz a validação do contrato (a API revalida de novo, regra 2) e manda a Idempotency-Key.
@@ -21,13 +22,40 @@ const atualizar = (id: string) => {
   revalidatePath('/empresa/licencas');
 };
 
-export async function criarEmpresaAcao(entrada: { codigo: string; nome: string; fuso: string }, chave: string): Promise<Resultado<never>> {
+export async function criarEmpresaAcao(entrada: { codigo: string; nome: string; fuso: string }, chave: string): Promise<Resultado<EmpresaPlataforma>> {
   const p = CriarEmpresaEntrada.safeParse({ codigo: entrada.codigo.trim() || undefined, nome: entrada.nome, fuso: entrada.fuso.trim() || undefined });
   if (entrada.codigo.trim() === '' || !p.success) return falha('', traduzirCriarEmpresa(p.success ? null : p.error, entrada.codigo));
   const r = await executarConfig('criar_empresa', (t) => criarEmpresa(t, p.data, chave));
   if (!r.ok) return r;
   revalidatePath('/plataforma');
-  return redirect(`/plataforma/empresas/${r.valor.id}?criada=1`);
+  return { ok: true, valor: r.valor };
+}
+
+export interface EmpresaPlataformaAberta {
+  empresa: EmpresaPlataforma;
+  ficha: FichaReceitaPlanaMascarada | null;
+  cnpj: SituacaoTrocaCnpj | null;
+}
+
+/**
+ * Leitura isolada da empresa para edição no popup da Plataforma (ERP-UI-06):
+ * usa EXCLUSIVAMENTE rotas `/v1/plataforma/empresas/:id` com token `mx_config` e `empresaId` explícito,
+ * sem nunca chamar `definirEmpresaAtivaPlataforma` nem alterar `mx_acesso` ou `mx_filial`.
+ */
+export async function lerEmpresaPlataformaAcao(id: string): Promise<Resultado<EmpresaPlataformaAberta>> {
+  if (!UUID.test(id)) return falha(EMPRESA_NAO_ENCONTRADA);
+  return executarConfig('carregar', async (t) => {
+    const lida = await lerEmpresa(t, id);
+    const { ficha, ...empresa } = lida;
+    let cnpj: SituacaoTrocaCnpj | null = null;
+    try {
+      cnpj = await lerSituacaoCnpj(t, id);
+    } catch (e) {
+      if (e instanceof ConfigNaoAutenticado) throw e;
+      cnpj = null;
+    }
+    return { empresa, ficha, cnpj };
+  });
 }
 
 export async function alterarModulosAcao(id: string, modulos: unknown) {
