@@ -70,10 +70,14 @@ export const acaoDuplicar = (id: string): AcaoVista => ({ id: 'duplicar', rotulo
  * Menu "Ações ▾" da linha da lista (S2): Duplicar, Faturar e, por último, Cancelar pedido, com as mesmas ações e regras do detalhe
  * (`acoesDoPedido` do módulo decide Cancelar por perfil, situação e origem). Ação sem permissão ou fora da situação não vem.
  */
-export function acoesDoMenuDaLinha(item: { id: string; status: StatusPedido; origem: Pedido['origem'] }, perfil: Parameters<typeof acoesDoPedido>[0], ctx: { duplicar: boolean; faturar: boolean; catalogo: unknown }): AcaoVista[] {
+export function acoesDoMenuDaLinha(
+  item: { id: string; status: StatusPedido; origem: Pedido['origem'] },
+  perfil: Parameters<typeof acoesDoPedido>[0],
+  ctx: { duplicar: boolean; faturar: boolean; catalogo: unknown; rotaDuplicar?: string },
+): AcaoVista[] {
   const a = acoesDoPedido(perfil, { status: item.status, origem: item.origem, pendencias: [] });
   return [
-    ...(ctx.duplicar ? [acaoDuplicar(item.id)] : []),
+    ...(ctx.duplicar ? [ctx.rotaDuplicar ? { ...acaoDuplicar(item.id), rota: ctx.rotaDuplicar } : acaoDuplicar(item.id)] : []),
     ...(ctx.faturar && podeFaturar(item.status) ? [acaoFaturar(item.id)] : []),
     ...(a.cancelar ? [acaoCancelar(item.id, item.origem, ctx.catalogo)] : []),
   ];
@@ -263,6 +267,7 @@ export const NOVO_PEDIDO: TelaFormulario = { ...FORMULARIO_BASE, visual: 'pedido
  */
 export const EDITAR_PEDIDO: TelaFormulario = {
   ...FORMULARIO_BASE,
+  leituras: [ENDERECOS_DO_CLIENTE, PRECO_VIGENTE, SIMILARES_DO_PRODUTO],
   edicao: {
     metodo: 'PUT',
     ler: (id) => `${BASE}/${encodeURIComponent(id)}`,
@@ -282,4 +287,6 @@ export const EDITAR_PEDIDO: TelaFormulario = {
   enviar: 'Salvar alterações',
 };
 
+export const ROTA_PEDIDOS = LISTA;
+export const ROTA_PEDIDO_DETALHE = DETALHE;
 export const TELAS_PEDIDO: Readonly<Record<string, TelaDescrita>> = { [LISTA]: LISTA_PEDIDOS, [NOVO]: NOVO_PEDIDO, [EDITAR]: EDITAR_PEDIDO, [DETALHE]: DETALHE_PEDIDO };

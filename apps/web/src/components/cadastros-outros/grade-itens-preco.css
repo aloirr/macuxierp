@@ -8,6 +8,12 @@
 .grade-preco td > input, .grade-preco td > select, .grade-preco .seletor-busca input[role='combobox'] { width: 100%; box-sizing: border-box; height: var(--mx-medida-altura-campo); padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); }
 .grade-preco td > input[aria-invalid="true"], .grade-preco .seletor-busca input[aria-invalid="true"], .grade-preco td > select[aria-invalid="true"] { border-color: var(--mx-cor-erro-texto); }
 .grade-preco td > input[inputmode="decimal"] { width: 7.5rem; min-width: 0; text-align: right; }
+.grade-preco-paginacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mx-espaco-2); margin-top: var(--mx-espaco-3); font-size: var(--mx-tamanho-texto); color: var(--mx-cor-texto-secundario); }
+.grade-preco-paginacao-controles { display: flex; align-items: center; gap: var(--mx-espaco-2); }
+.grade-preco-abas-novo { display: flex; gap: var(--mx-espaco-4); border-bottom: 1px solid var(--mx-cor-borda-tabela); margin-bottom: var(--mx-espaco-4); overflow-x: auto; }
+.grade-preco-aba-ativa { font: inherit; font-size: var(--mx-tamanho-texto); font-weight: 600; color: var(--mx-cor-azul-noite); background: transparent; border: 0; border-bottom: 3px solid var(--mx-cor-sol-laranja); min-height: var(--mx-medida-altura-campo); padding: 0 var(--mx-espaco-1); margin-bottom: -1px; white-space: nowrap; }
+.grade-preco-aba-desab { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--mx-tamanho-texto); font-weight: 400; color: var(--mx-cor-texto-apoio); background: transparent; border: 0; border-bottom: 3px solid transparent; min-height: var(--mx-medida-altura-campo); padding: 0 var(--mx-espaco-1); margin-bottom: -1px; white-space: nowrap; cursor: not-allowed; }
+.grade-preco-aba-dica { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-apoio); background: var(--mx-cor-nevoa); border: 1px solid var(--mx-cor-borda-cinza); border-radius: var(--mx-medida-canto-controle); padding: 1px 6px; }
 
 @media (max-width: 800px) {
   .grade-preco-filtros { grid-template-columns: 1fr; }

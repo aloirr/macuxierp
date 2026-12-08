@@ -12,12 +12,14 @@ import { ROTA_SENHA } from '@/lib/troca-pendente';
 import { opcoesDaFonte } from '@/lib/descritor/opcoes-servidor';
 import { filtrosParaApi, textoTodos } from '@/lib/descritor/lista';
 import { liberada } from '@/lib/descritor/cadastro';
+import { urlDaJanela } from '@/lib/descritor/janela';
 import { urlDaLista, urlProxima } from '@/lib/listas-url';
 import type { TelaListaPropria } from '@/lib/descritor/tipos';
 import { codigoDe, mapaDe, nomeDaCondicao, nomeDaFilial, nomeDoVendedor, registrosPorIds, type RegistroDoCadastro } from '@/lib/pedido-refs';
 import { TEXTO_SEM_PERMISSAO, TEXTO_VAZIO, TEXTO_VAZIO_COM_FILTRO } from '@/lib/telas/comum';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { FiltrosLista } from '@/components/descritor/filtros-lista';
+import { AvisoCadastroSalvo } from '@/components/descritor/janela-cadastro';
 import { TabelaPedidos, type LinhaDaTabela } from './tabela-pedidos';
 import './pedido.css';
 
@@ -26,8 +28,8 @@ const CADASTROS = '/v1/cadastros';
 const texto = (r: RegistroDoCadastro | undefined, k: string): string => (r && typeof r[k] === 'string' ? (r[k] as string) : '');
 
 /**
- * Lista de pedidos do BKO (T-0158): filtros De, Até, Filial, Situação e Vendedor numa linha de 12 colunas, a `TabelaFixa` de 18 colunas
- * e "+ Novo pedido" na barra do rodapé. Filial, vendedor, cliente e condição vêm por id das listas do cadastros (a API só traz ids).
+ * Lista de pedidos do BKO (T-0158 / ERP-UI-04): filtros De, Até, Filial, Situação e Vendedor numa linha de 12 colunas, a `TabelaFixa` de 18 colunas
+ * e "+ Novo pedido" na barra do rodapé abrindo a janela sobre a lista filtrada. Filial, vendedor, cliente e condição vêm por id das listas do cadastros.
  */
 export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, acesso, fuso }: { tela: TelaListaPropria; rota: string; rotaDaPagina: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   const filtros = filtrosDaUrl(tela.pagina, busca);
@@ -72,12 +74,20 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
   }
   const linhas: LinhaDaTabela[] = itens.map((p) => {
     const l = linhaDaLista(p, ref, fuso);
-    const editar = tela.acaoDaLinha?.acao(p as unknown as Record<string, unknown>, perfil) ?? null;
+    const editarBase = tela.acaoDaLinha?.acao(p as unknown as Record<string, unknown>, perfil) ?? null;
+    const editar = editarBase ? { ...editarBase, rota: urlDaJanela(rota, filtros, { editar: p.id }) } : null;
     return {
       id: l.id,
       celulas: l.celulas,
       selos: l.selos,
-      acoes: [...(editar ? [editar] : []), ...acoesDoMenuDaLinha({ id: p.id, status: p.status, origem: p.origem }, perfil, { duplicar: Boolean(novo), faturar: podeVerFaturamento, catalogo: catalogoDeMotivos })],
+      acoes: [
+        ...(editar ? [editar] : []),
+        ...acoesDoMenuDaLinha(
+          { id: p.id, status: p.status, origem: p.origem },
+          perfil,
+          { duplicar: Boolean(novo), faturar: podeVerFaturamento, catalogo: catalogoDeMotivos, rotaDuplicar: urlDaJanela(rota, filtros, { novo: true, de: p.id }) },
+        ),
+      ],
       destino: `/pedido/pedidos/${p.id}`,
       rotulo: `Abrir pedido ${l.celulas.numero ?? ''}`.trim(),
     };
@@ -86,6 +96,7 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
     ordenarPorRotulo(chave === 'filial_id' ? dados.opcFilial : chave === 'vendedor_id' ? dados.opcVendedor : (FILTROS_LISTA.find((f) => f.chave === chave)?.opcoes ?? []));
   const filtrada = Object.keys(filtros).some((k) => k !== 'cursor' && k !== 'limite');
   const proxima = urlProxima(rota, filtros, pagina.proximo_cursor);
+  const rotaDoNovo = novo ? urlDaJanela(rota, filtros, { novo: true }) : '';
   return (
     <section>
       <FiltrosLista rota={rota}>
@@ -106,8 +117,9 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
       <div className="cartao-tabela">
         <TabelaPedidos linhas={linhas} rota={rota} rotaDaPagina={rotaDaPagina} textoVazio={filtrada ? TEXTO_VAZIO_COM_FILTRO : TEXTO_VAZIO} />
       </div>
+      <AvisoCadastroSalvo />
       <div className="barra-acoes barra-rodape-lista">
-        {novo && <Link className="mx-botao botao-novo-pedido" href={novo.rota}>+ {novo.rotulo}</Link>}
+        {novo && <Link className="mx-botao botao-novo-pedido" href={rotaDoNovo}>+ {novo.rotulo}</Link>}
         <BotaoAtualizar />
         {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
       </div>

@@ -304,11 +304,11 @@ const FILIAL = formularios({
   // vivem nos Parâmetros e a cópia não os leva (regra 7, numeração sem buraco).
   copiaEmBranco: ['cnpj', 'ie'],
 });
-/** Cabeçalho da tabela de preço na grade de 12 colunas (v0.3.39): Nome em 3 e Início e Fim da vigência lado a lado, 2 colunas cada, tudo numa linha. Sem a dica "Vazio = sem fim.": o rótulo do Fim diz "(opcional)"; vazio é sem fim. */
-const COLUNAS_TABELA_PRECO: Readonly<Record<string, 2 | 3>> = { nome: 3, vigencia_inicio: 2, vigencia_fim: 2 };
+/** Cabeçalho da tabela de preço na grade de 12 colunas (MENOS É MAIS, ERP-UI-01/02): Nome em 6, Início em 3 e Fim em 3, fechando 12 colunas numa linha sem sobra lateral. */
+const COLUNAS_TABELA_PRECO: Readonly<Record<string, 3 | 6>> = { nome: 6, vigencia_inicio: 3, vigencia_fim: 3 };
 const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map(({ ajuda: _ajuda, ...c }) => ({ ...c, ...(c.nome === 'vigencia_fim' ? { rotulo: 'Fim (opcional)' } : {}), ...(c.nome in COLUNAS_TABELA_PRECO ? { colunas: COLUNAS_TABELA_PRECO[c.nome]! } : {}) }));
 const TABELA = formularios({
-  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', campos: camposDaTabelaPrecoNaGrade, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
+  api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', tamanho: 'grande', campos: camposDaTabelaPrecoNaGrade, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
   abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },
   patch: (v, o) => corpoAlterarTabelaPreco(v, o),
   copiaEmBranco: [], // a tabela padrão saiu do formulário (T-0152, ADR 0026): é parâmetro; a cópia não a leva
@@ -323,8 +323,8 @@ export const LISTA_TABELAS_PRECO = listaDe(paginaTabelasPreco, {
   rotuloBusca: 'Nome da tabela', tipos: { inativo: 'status' }, rota: ROTA_TABELA_PRECO, rotuloLinha: 'Abrir tabela de preço', campoRotulo: 'nome',
   novo: { rota: ROTA_TABELA_PRECO_NOVA, rotulo: 'Nova tabela de preço', criar: 'cadastros.preco.editar' },
   cadastro: {
-    // Sem `janela`: a página da tabela leva a grade dos itens de preço abaixo do cabeçalho (T-0155), que a janela não traz.
-    api: API_TABELAS_PRECO, formularioNovo: TABELA.novo,
+    // ERP-UI-01/02: janela própria em abas ("Dados cadastrais" e "Itens de preço") sobre a lista, preservando busca e filtros.
+    api: API_TABELAS_PRECO, formularioNovo: TABELA.novo, janela: { nome: 'tabela de preço', salvo: 'Tabela de preço salva.' }, janelaPropria: true,
     excluir: { titulo: tituloExcluir('a tabela', 'nome'), desabilitada: (l) => (l.padrao === true ? 'A tabela padrão não se exclui: marque outra como padrão antes.' : undefined) },
   },
 });

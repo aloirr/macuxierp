@@ -142,3 +142,7 @@ table.tabela-modelo1 tbody tr.linha-excecao td:first-child { box-shadow: inset 3
   .item-pedido > [data-rotulo]::before { content: attr(data-rotulo); display: block; font-size: var(--mx-tamanho-micro); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; }
 }
 .botao-novo-pedido { margin-left: auto; }
+.mx-janela .pedido-grade { margin: 0; }
+.mx-janela .pedido-grade > .bloco-8, .mx-janela .pedido-grade > .bloco-4 { grid-column: 1 / -1; }
+.mx-janela .pedido-grade .cartao-pedido { border: 0; padding: 8px 0 12px; border-radius: 0; }
+.mx-janela .pedido-rodape { margin: 8px 0 0; }

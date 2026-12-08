@@ -13,6 +13,7 @@ import { formatarValorCentavos } from '@macuxierp/platform-sdk/formatar';
 import type { AcaoVista, DetalheVista } from '@/lib/descritor/tipos';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { AcoesDetalhe } from '@/components/descritor/acoes-detalhe';
+import { AvisoCadastroSalvo } from '@/components/descritor/janela-cadastro';
 import { FaixaPendencias, Selo, TabelaVista } from '@/components/descritor/ui-cliente';
 import './pedido.css';
 
@@ -347,6 +348,7 @@ export function DetalhePedido({
           </section>
         )}
       </div>
+      <AvisoCadastroSalvo />
       <div className="pedido-rodape rodape-pagina" role="region" aria-label="Ações da página">
         <div className="barra-acoes barra-pagina">
           {acoes.filter((a) => a.id !== 'cancelar').length > 0 && (

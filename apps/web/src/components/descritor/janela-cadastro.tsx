@@ -4,7 +4,7 @@
  * tela cheia no celular são dele). Aqui só se liga à URL: fechar tira `?editar=`/`?novo=`/`?de=` e salvar fecha, atualiza a lista e avisa.
  * O formulário é o `FormularioGenerico`, que ao estar dentro desta janela põe os botões no rodapé dela (Salvar à esquerda, Cancelar).
  */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,10 +12,16 @@ import { Dialogo, ResultadoAcao, useResultado, type Resultado } from '@macuxierp
 import { EVENTO_CADASTRO_SALVO } from '@/lib/descritor/janela';
 import { resultadoSucesso } from '@/lib/resultado-acao';
 
-/** O que o formulário usa da janela em que está: a URL da lista (o Cancelar é um link para ela, que funciona sem JS), fechar, avisar que salvou e o rodapé onde pôr os botões (nulo antes de montar e sem JavaScript). */
+/** O que o formulário usa da janela em que está: a URL da lista (o Cancelar é um link para ela, que funciona sem JS), fechar, pedirFechar (com guarda de descarte), marcarAlterado, avisar que salvou e o rodapé onde pôr os botões (nulo antes de montar e sem JavaScript). */
 export interface JanelaAberta {
   urlDaLista: string;
   fechar: () => void;
+  /** Solicita fechar a janela passando pela confirmação de descarte ("Descartar as alterações?") quando `alterado === true`. */
+  pedirFechar: () => void;
+  /** Sinaliza à janela que há alterações não salvas (conecta à prop `alterado` do `Dialogo`). */
+  marcarAlterado: (alterado: boolean) => void;
+  /** Atualiza o título da janela sem desmontá-la (ex.: transição pós-criação de Tabela de preço). */
+  definirTitulo: (titulo: string) => void;
   salvou: (aviso?: string) => void;
   naoEncontrado: () => void;
   rodape: HTMLElement | null;
@@ -29,6 +35,14 @@ export const useJanela = (): JanelaAberta | null => useContext(Contexto);
 interface Navegador { replace: (url: string, opcoes: { scroll: boolean }) => void; back: () => void; refresh: () => void }
 
 export const TEXTO_NAO_ENCONTRADO = 'Registro não encontrado.';
+
+/**
+ * Monta a mensagem de status após salvar: quando a edição faz o registro deixar de atender ao filtro ativo da lista,
+ * mantém o filtro e informa claramente que o registro foi salvo e não atende mais ao filtro atual.
+ */
+export function avisoSalvoComFiltro(avisoBase: string, atendeFiltro: boolean): string {
+  return atendeFiltro ? avisoBase : `${avisoBase} O registro não atende mais ao filtro atual.`;
+}
 
 /**
  * Fechar e salvar da janela, sem React (testável). Fechar com a janela aberta a partir da lista volta uma entrada do histórico (`back`: o
@@ -61,16 +75,53 @@ export function abridorDe(alvo: Pick<Element, 'closest'> | null): HTMLElement | 
 /** A lista do cadastro está montada nesta página (a janela aberta por ela tem a lista na entrada anterior do histórico) e quem abriu a janela. */
 const estado = { listaMontada: false, abridor: null as HTMLElement | null };
 
-const emitirAviso = (r: Resultado) => window.dispatchEvent(new CustomEvent<Resultado>(EVENTO_CADASTRO_SALVO, { detail: r }));
+export const emitirAvisoJanela = (r: Resultado) => window.dispatchEvent(new CustomEvent<Resultado>(EVENTO_CADASTRO_SALVO, { detail: r }));
 
 /** Janela sobre a lista com o formulário dentro. `urlDaLista` é a URL da lista sem a janela (filtros preservados); `salvo` é o aviso ("Cliente salvo."). */
-export function JanelaCadastro({ titulo, tamanho, urlDaLista, salvo, children }: { titulo: string; tamanho: 'media' | 'grande'; urlDaLista: string; salvo: string; children: ReactNode }) {
+export function JanelaCadastro({
+  titulo,
+  tamanho,
+  urlDaLista,
+  salvo,
+  alterado = false,
+  children,
+}: {
+  titulo: string;
+  tamanho: 'media' | 'grande';
+  urlDaLista: string;
+  salvo: string;
+  alterado?: boolean;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [rodape, setRodape] = useState<HTMLElement | null>(null);
+  const [alteradoInterno, setAlteradoInterno] = useState(false);
+  const [tituloAtual, setTituloAtual] = useState(titulo);
   const [veioDaLista] = useState(() => estado.listaMontada);
   const [abridor] = useState(() => estado.abridor);
-  const acoes = useMemo(() => acoesDaJanela({ urlDaLista, veioDaLista, aviso: salvo, navegador: router, emitir: emitirAviso }), [urlDaLista, veioDaLista, salvo, router]);
-  const valor = useMemo<JanelaAberta>(() => ({ urlDaLista, ...acoes, rodape }), [urlDaLista, acoes, rodape]);
+  const acoes = useMemo(() => acoesDaJanela({ urlDaLista, veioDaLista, aviso: salvo, navegador: router, emitir: emitirAvisoJanela }), [urlDaLista, veioDaLista, salvo, router]);
+  const pedirFecharRef = useRef<() => void>(acoes.fechar);
+  pedirFecharRef.current = acoes.fechar;
+
+  useEffect(() => {
+    setTituloAtual(titulo);
+  }, [titulo]);
+
+  const pedirFechar = useCallback(() => {
+    pedirFecharRef.current();
+  }, []);
+
+  const valor = useMemo<JanelaAberta>(
+    () => ({
+      urlDaLista,
+      ...acoes,
+      pedirFechar,
+      marcarAlterado: setAlteradoInterno,
+      definirTitulo: setTituloAtual,
+      rodape,
+    }),
+    [urlDaLista, acoes, pedirFechar, rodape],
+  );
   // O Dialogo devolve o foco a quem estava focado ao abrir; se a página perdeu o foco (Safari não foca botão ao clicar), vale quem abriu.
   useEffect(() => () => {
     queueMicrotask(() => {
@@ -79,7 +130,16 @@ export function JanelaCadastro({ titulo, tamanho, urlDaLista, salvo, children }:
   }, [abridor]);
   return (
     <Contexto.Provider value={valor}>
-      <Dialogo titulo={titulo} tamanho={tamanho} aoFechar={acoes.fechar} rodape={<div ref={setRodape} style={{ display: 'contents' }} />}>
+      <Dialogo
+        titulo={tituloAtual}
+        tamanho={tamanho}
+        alterado={Boolean(alterado || alteradoInterno)}
+        aoFechar={acoes.fechar}
+        rodape={({ pedirFechar: pf }) => {
+          pedirFecharRef.current = pf;
+          return <div ref={setRodape} style={{ display: 'contents' }} />;
+        }}
+      >
         {children}
       </Dialogo>
     </Contexto.Provider>

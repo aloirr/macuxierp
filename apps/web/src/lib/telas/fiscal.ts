@@ -79,10 +79,10 @@ export const LISTA_REGRAS: TelaLista = lista(paginaRegras, FILTROS_REGRAS, {
   rotuloBusca: 'NCM ou CFOP',
   novo: { rota: ROTA_REGRA_NOVA, rotulo: 'Nova regra', criar: 'fiscal.regra.editar' },
   rotaDaLinha: (l) => ROTA_REGRA.replace(':id', String(l.id)),
-  // T-0147: Editar, Duplicar (copia e a pessoa ajusta vigência, alíquota e fonte) e Excluir. Todas pedem `fiscal.regra.editar`. O DELETE leva o `updated_at` no
-  // If-Match. A linha não diz se a regra já foi aplicada em nota: "Encerrar vigência" no lugar de Excluir fica para quando a API trouxer esse dado.
+  // T-0147 / ERP-UI-03: Editar, Duplicar e + Novo abrem na janela em abas sobre a lista, preservando busca e filtros. O DELETE leva o `updated_at` no If-Match.
   cadastro: cadastroDe({
     rota: ROTA_REGRA, novo: ROTA_REGRA_NOVA, api: API_REGRAS, editar: 'fiscal.regra.editar', formularioNovo: { copia: COPIA_DA_REGRA },
+    janela: { nome: 'regra fiscal', salvo: 'Regra fiscal salva.' }, janelaPropria: true,
     excluir: {
       caminho: API_REGRA, versao: (l) => (typeof l.updated_at === 'string' ? l.updated_at : undefined), rotuloConfirmar: 'Excluir', textoCarregando: 'Excluindo…',
       titulo: (l) => `Excluir a regra ${nomeDaRegra(l)}?`,

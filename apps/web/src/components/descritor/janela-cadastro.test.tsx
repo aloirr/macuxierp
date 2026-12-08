@@ -1,7 +1,8 @@
 /** Janela do cadastro (T-0147): fechar (X, Esc e Cancelar passam pelo mesmo `fechar`), salvar (fecha, atualiza e avisa), registro inexistente e foco. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { JanelaCadastro, TEXTO_NAO_ENCONTRADO, abridorDe, acoesDaJanela } from './janela-cadastro';
+import { JanelaCadastro, TEXTO_NAO_ENCONTRADO, abridorDe, acoesDaJanela, avisoSalvoComFiltro } from './janela-cadastro';
+import { formularioAlterado } from './formulario-generico';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }));
 
@@ -49,6 +50,11 @@ describe('acoesDaJanela', () => {
     expect(a.emitir).toHaveBeenCalledWith({ tom: 'aviso', texto: TEXTO_NAO_ENCONTRADO });
     expect(TEXTO_NAO_ENCONTRADO).toBe('Registro não encontrado.');
   });
+
+  it('avisoSalvoComFiltro mantém o filtro e informa quando o registro salvo saiu do filtro ativo', () => {
+    expect(avisoSalvoComFiltro('Cliente salvo.', true)).toBe('Cliente salvo.');
+    expect(avisoSalvoComFiltro('Cliente salvo.', false)).toBe('Cliente salvo. O registro não atende mais ao filtro atual.');
+  });
 });
 
 describe('abridorDe (foco devolvido a quem abriu)', () => {
@@ -62,7 +68,7 @@ describe('abridorDe (foco devolvido a quem abriu)', () => {
   });
 });
 
-describe('JanelaCadastro', () => {
+describe('JanelaCadastro e guarda de descarte (alterado)', () => {
   it('é um diálogo modal com título, conteúdo, X e o rodapé onde o formulário põe os botões; o tamanho vai ao Dialogo', () => {
     const h = renderToStaticMarkup(<JanelaCadastro titulo="Editar cliente" tamanho="media" urlDaLista="/cadastros/clientes" salvo="Cliente salvo."><p>corpo</p></JanelaCadastro>);
     expect(h).toContain('role="dialog"');
@@ -74,5 +80,13 @@ describe('JanelaCadastro', () => {
     expect(h).toContain('data-rodape-dialogo');
     expect(h).toContain('display:contents'); // os botões do formulário viram filhos diretos do rodapé da janela
     expect(renderToStaticMarkup(<JanelaCadastro titulo="x" tamanho="grande" urlDaLista="/c" salvo="x"><p /></JanelaCadastro>)).toContain('data-janela="grande"');
+  });
+
+  it('formularioAlterado detecta alterações em campos ou itens para alimentar alterado do Dialogo', () => {
+    expect(formularioAlterado({ nome: 'A' }, { nome: 'A' })).toBe(false);
+    expect(formularioAlterado({ nome: 'A' }, { nome: 'B' })).toBe(true);
+    const item = { chave: '1', produtoId: 'p1', quantidade: 2, precoUnitarioCentavos: 1000, descontoCentavos: 0 };
+    expect(formularioAlterado({}, {}, [item], [{ ...item }])).toBe(false);
+    expect(formularioAlterado({}, {}, [item], [{ ...item, quantidade: 3 }])).toBe(true);
   });
 });
