@@ -464,23 +464,23 @@ export function TelaSmtp({
 
       {/* Regra F12: barra única no rodapé, botões JUNTOS sem vão gigante, ação principal à esquerda e destrutivo à direita */}
       <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações de E-mail (SMTP)">
-        <button type="button" className="botao" disabled={pendente} onClick={executarSalvar}>
+        <button type="button" className="mx-botao" disabled={pendente} onClick={executarSalvar}>
           {acaoAtiva === 'salvar' ? 'Salvando…' : 'Salvar e ativar SMTP'}
         </button>
-        <button type="button" className="botao-secundario" disabled={pendente} onClick={executarTestarConexao}>
+        <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={executarTestarConexao}>
           {acaoAtiva === 'testar' ? 'Testando…' : 'Testar conexão e autenticação'}
         </button>
-        <button type="button" className="botao-secundario" disabled={pendente} onClick={executarEnviarTeste}>
+        <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={executarEnviarTeste}>
           {acaoAtiva === 'enviar' ? 'Enviando…' : 'Enviar e-mail de teste'}
         </button>
         {aoVoltar ? (
-          <button type="button" className="botao-secundario" disabled={pendente} onClick={aoVoltar}>
+          <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={aoVoltar}>
             Voltar ao painel
           </button>
         ) : null}
         <button
           type="button"
-          className="botao-destrutivo"
+          className="mx-botao-destrutivo"
           disabled={pendente}
           onClick={() => setModalPendente(true)}
         >
@@ -494,10 +494,10 @@ export function TelaSmtp({
           aoFechar={() => setModalPendente(false)}
           rodape={
             <div className="setup-barra-botoes">
-              <button type="button" className="botao-destrutivo" disabled={pendente} onClick={confirmarDeixarPendente}>
+              <button type="button" className="mx-botao-destrutivo" disabled={pendente} onClick={confirmarDeixarPendente}>
                 Confirmar e deixar pendente
               </button>
-              <button type="button" className="botao-secundario" onClick={() => setModalPendente(false)}>
+              <button type="button" className="mx-botao-secundario" onClick={() => setModalPendente(false)}>
                 Cancelar
               </button>
             </div>

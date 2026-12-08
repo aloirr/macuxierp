@@ -1,3 +1,4 @@
+import { AssinaturaErp } from '@macuxierp/ui/marca';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { consultarEstadoSetup, lerTokenSetup } from '@/lib/setup/api';
@@ -22,11 +23,9 @@ export default async function PrimeiraConfiguracaoPagina() {
         <div className="setup-shell">
           <header className="setup-barra-marca">
             <div className="setup-marca-esq">
-              <span className="setup-logo-box" aria-hidden="true">M</span>
-              <div>
-                <div className="setup-marca-titulo">Macuxi ERP · Primeira configuração</div>
-                <div className="setup-marca-sub">Consulta ao estado do servidor</div>
-              </div>
+              <AssinaturaErp variante="A" altura={24} fundo="azul-noite" />
+              <span className="setup-marca-sep" aria-hidden="true">·</span>
+              <span className="setup-marca-titulo">Primeira configuração</span>
             </div>
           </header>
           <main className="setup-corpo">
@@ -37,10 +36,10 @@ export default async function PrimeiraConfiguracaoPagina() {
             </div>
           </main>
           <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações da página">
-            <a className="botao" href="/primeira-configuracao">
+            <a className="mx-botao" href="/primeira-configuracao">
               Tentar novamente
             </a>
-            <a className="botao-secundario" href="/">
+            <a className="mx-botao-secundario" href="/">
               Ir para o login
             </a>
           </div>

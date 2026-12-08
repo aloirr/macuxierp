@@ -83,30 +83,30 @@ beforeEach(() => {
 describe('Primeira configuração — Etapa 1 (acesso por código temporário local)', () => {
   it('exibe comando local da VM, campo de código temporário e barra única no rodapé (Regra F12)', () => {
     const html = renderToStaticMarkup(<TelaPrimeiraConfiguracao estadoInicial={ESTADO_NAO_AUTENTICADO} />);
-    expect(html).toContain('Autorização temporária de instalação');
+    expect(html).toContain('Autorização da instalação');
     expect(html).toContain('sudo macuxi-setup codigo --produto erp');
-    expect(html).toContain('Código temporário da instalação');
-    expect(html).toContain('Validar código e iniciar configuração');
+    expect(html).toContain('2. Código temporário');
+    expect(html).toContain('Validar código e continuar');
     expect(html).toContain('rodape-pagina setup-barra-botoes');
+    expect(html).toContain('class="mx-botao"');
+    expect(html).not.toContain('class="botao"');
+    expect(html).not.toContain('Pré-condição verificada');
     expect(html).not.toContain('Primeira configuração do servidor');
   });
 });
 
 describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem)', () => {
-  it('renderiza os 3 cartões horizontais, 4 etapas do banco e bloqueia o 1º Superadmin enquanto banco está pendente', () => {
+  it('renderiza os 3 cartões horizontais enxutos e bloqueia o 1º Superadmin enquanto banco está pendente', () => {
     const html = renderToStaticMarkup(<TelaPrimeiraConfiguracao estadoInicial={ESTADO_AUTENTICADO_PENDENTE} />);
     expect(html).toContain('Primeira configuração do servidor');
-    expect(html).toContain('1. Banco de Dados (PostgreSQL)');
-    expect(html).toContain('2. E-mail transacional (SMTP)');
-    expect(html).toContain('3. Primeiro Superadmin');
+    expect(html).toContain('1. Banco de Dados');
+    expect(html).toContain('2. E-mail (SMTP)');
+    expect(html).toContain('3. 1º Superadmin');
     expect(html).toContain('0 de 3 etapas prontas');
     expect(html).toContain('Aguardando banco');
 
-    // 4 etapas do preparo do banco
-    expect(html).toContain('1. Conectar e testar');
-    expect(html).toContain('2. Criar/preparar banco');
-    expect(html).toContain('3. Validar 13 tabelas + RLS');
-    expect(html).toContain('4. Ativar');
+    // Régua de 4 etapas do banco não polui o painel principal quando banco está fechado
+    expect(html).not.toContain('2. Criar/preparar banco');
 
     // Botão Criar Superadmin e encerrar desabilitado enquanto banco está pendente
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Criar Superadmin e encerrar<\/button>/);
@@ -129,9 +129,10 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
     expect(html).toContain('Testar conexão e autenticação');
     expect(html).toContain('Enviar e-mail de teste');
     expect(html).toContain('Deixar pendente');
+    expect(html).not.toContain('class="botao"');
   });
 
-  it('painel de Banco de Dados inicia sem presets não autorizados e calcula as 4 etapas corretamente', () => {
+  it('painel de Banco de Dados inicia sem presets não autorizados e exibe as 4 etapas quando aberto', () => {
     const formInicial = criarFormularioBancoSetupInicial(ESTADO_AUTENTICADO_PENDENTE);
     expect(formInicial.host).toBe('');
     expect(formInicial.admin_usuario).toBe('');
@@ -140,7 +141,11 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
     const html = renderToStaticMarkup(
       <TelaPrimeiraConfiguracao estadoInicial={ESTADO_AUTENTICADO_PENDENTE} painelAbertoInicial="banco" />,
     );
-    expect(html).toContain('Configurar Banco de Dados (PostgreSQL)');
+    expect(html).toContain('Banco de Dados (PostgreSQL)');
+    expect(html).toContain('1. Conectar e testar');
+    expect(html).toContain('2. Criar/preparar banco');
+    expect(html).toContain('3. Validar tabelas + RLS');
+    expect(html).toContain('4. Ativar');
     expect(html).toContain('1. Testar conexão');
     expect(html).toContain('2. Preparar banco');
     expect(html).toContain('3. Ativar banco');
@@ -155,14 +160,16 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
     ).toEqual({ conectar: 'feita', preparar: 'feita', validar: 'feita', ativar: 'feita' });
   });
 
-  it('libera criação do 1º Superadmin assim que banco fica ativo e exige senha >= 12 caracteres', () => {
+  it('libera criação do 1º Superadmin como ação principal assim que banco fica ativo e exige senha >= 12 caracteres', () => {
     expect(contarEtapasProntas(ESTADO_BANCO_ATIVO)).toBe(1);
     expect(rotuloProgressoSetup(ESTADO_BANCO_ATIVO)).toBe('1 de 3 etapas prontas (SMTP opcional)');
 
     const html = renderToStaticMarkup(<TelaPrimeiraConfiguracao estadoInicial={ESTADO_BANCO_ATIVO} />);
-    expect(html).toContain('10.42.0.18:5432/macuxierp');
-    expect(html).toContain('Liberado');
+    expect(html).toContain('macuxierp');
+    expect(html).toContain('10.42.0.18:5432');
+    expect(html).toContain('Falta criar');
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Criar Superadmin e encerrar<\/button>/);
+    expect(html).toMatch(/class="mx-botao"[^>]*>Criar Superadmin e encerrar<\/button>/);
 
     // Senha curta (< 12 caracteres) é rejeitada
     const curta = validarPrimeiroSuperadmin({ nome: 'Maria Silva', email: 'maria@empresa.com.br', senha: 'curta' });

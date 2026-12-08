@@ -1,6 +1,7 @@
 'use client';
 import type { EstadoSetup, ProgressoOperacaoBanco, StatusSmtp } from '@macuxierp/platform-sdk';
 import { Chip, IconeOlho } from '@macuxierp/ui';
+import { AssinaturaErp } from '@macuxierp/ui/marca';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { TelaSmtp } from '@/components/plataforma/tela-smtp';
@@ -76,11 +77,9 @@ export function AvisoManutencaoBanco() {
       <div className="setup-shell">
         <header className="setup-barra-marca">
           <div className="setup-marca-esq">
-            <span className="setup-logo-box" aria-hidden="true">M</span>
-            <div>
-              <div className="setup-marca-titulo">Macuxi ERP · Manutenção do banco de dados</div>
-              <div className="setup-marca-sub">Primeira configuração já encerrada neste servidor</div>
-            </div>
+            <AssinaturaErp variante="A" altura={24} fundo="azul-noite" />
+            <span className="setup-marca-sep" aria-hidden="true">·</span>
+            <span className="setup-marca-titulo">Manutenção do banco</span>
           </div>
           <Chip tom="aviso">Manutenção de banco</Chip>
         </header>
@@ -99,7 +98,7 @@ export function AvisoManutencaoBanco() {
           </div>
         </main>
         <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações de manutenção">
-          <a className="botao" href="/">
+          <a className="mx-botao" href="/">
             Ir para o login
           </a>
         </div>
@@ -123,13 +122,9 @@ export function TelaPrimeiraConfiguracao({
   const [estado, setEstado] = useState<EstadoSetup>(estadoInicial);
   const [painelAberto, setPainelAberto] = useState<PainelSetupAberto>(painelAbertoInicial);
 
-  // Etapa 1: código temporário
+  // Etapa 1: código temporário (sem caixa de aviso fixa; exibe apenas erro/retorno real)
   const [codigo, setCodigo] = useState('');
-  const [diagAcesso, setDiagAcesso] = useState<{ tom: 'neutro' | 'ok' | 'aviso' | 'erro'; titulo: string; detalhe: string }>({
-    tom: 'aviso',
-    titulo: 'Pré-condição verificada:',
-    detalhe: 'Esta tela abre sem banco de dados e sem servidor SMTP configurados.',
-  });
+  const [diagAcesso, setDiagAcesso] = useState<{ tom: 'neutro' | 'ok' | 'aviso' | 'erro'; titulo: string; detalhe: string } | null>(null);
 
   // Etapa 2: banco em 4 etapas
   const [formBanco, setFormBanco] = useState<FormularioBancoSetup>(() => criarFormularioBancoSetupInicial(estadoInicial));
@@ -149,15 +144,8 @@ export function TelaPrimeiraConfiguracao({
   const [senhaAdminVisivel, setSenhaAdminVisivel] = useState(false);
   const [setupConcluidoLocal, setSetupConcluidoLocal] = useState(false);
 
-  // Diagnóstico geral do painel
-  const [diagPainel, setDiagPainel] = useState<{ tom: 'neutro' | 'ok' | 'aviso' | 'erro'; titulo: string; detalhe: string }>({
-    tom: 'neutro',
-    titulo: 'Status:',
-    detalhe:
-      estadoInicial.etapas.banco === 'ativo'
-        ? 'Banco ativo. Preencha os dados do 1º Superadmin para concluir ou configure o E-mail (SMTP).'
-        : 'Conecte e ative o banco para liberar a criação do primeiro Superadmin.',
-  });
+  // Diagnóstico geral do painel (somente quando houver retorno de ação ou erro)
+  const [diagPainel, setDiagPainel] = useState<{ tom: 'neutro' | 'ok' | 'aviso' | 'erro'; titulo: string; detalhe: string } | null>(null);
 
   const [pendente, iniciar] = useTransition();
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -444,49 +432,44 @@ export function TelaPrimeiraConfiguracao({
   return (
     <div className="setup-pagina" data-setup-etapa={estado.sessao_autenticada ? 'painel' : 'acesso'}>
       <div className="setup-shell">
-        {/* Cabeçalho da marca Macuxi ERP */}
+        {/* Cabeçalho institucional Macuxi ERP (limpo, sem pílula duplicada) */}
         <header className="setup-barra-marca">
           <div className="setup-marca-esq">
-            <span className="setup-logo-box" aria-hidden="true">M</span>
-            <div>
-              <div className="setup-marca-titulo">Macuxi ERP · Primeira configuração</div>
-              <div className="setup-marca-sub">Instalação local sem GitHub · Configuração guiada do servidor</div>
-            </div>
+            <AssinaturaErp variante="A" altura={24} fundo="azul-noite" />
+            <span className="setup-marca-sep" aria-hidden="true">·</span>
+            <span className="setup-marca-titulo">Primeira configuração</span>
           </div>
-          <Chip tom="neutro">Modo primeira configuração</Chip>
         </header>
 
         {/* ETAPA 1 — AUTORIZAÇÃO TEMPORÁRIA LOCAL */}
         {!estado.sessao_autenticada ? (
-          <section aria-label="Autorização temporária de instalação">
+          <section aria-label="Autorização da instalação">
             <div className="setup-corpo">
               <div className="bd-topo">
                 <div>
-                  <h1>Autorização temporária de instalação</h1>
-                  <p className="bd-atualizado">Informe o código de uso único exibido no terminal da VM após instalar o pacote.</p>
+                  <h1>Autorização da instalação</h1>
+                  <p className="bd-atualizado">Gere o código no terminal da VM e informe abaixo para abrir o painel.</p>
                 </div>
-                <Chip tom="aviso">
-                  {bancoAtivo ? 'PostgreSQL ativo' : 'PostgreSQL desligado'} · {smtpAtivo ? 'SMTP ativo' : 'Sem e-mail'}
+                <Chip tom={bancoAtivo && smtpAtivo ? 'sucesso' : 'aviso'}>
+                  {bancoAtivo ? 'PostgreSQL ativo' : 'PostgreSQL pendente'} · {smtpAtivo ? 'SMTP ativo' : 'SMTP pendente'}
                 </Chip>
               </div>
 
               <div className="bd-grade-12">
                 <div className="bd-col-6">
                   <div className="bd-cartao setup-cartao-suave">
-                    <span className="bd-kpi-rotulo">Comando de geração / recuperação na VM</span>
+                    <span className="bd-kpi-rotulo">1. Gerar código na VM</span>
                     <div className="setup-cmd" data-comando-vm>
                       sudo macuxi-setup codigo --produto erp
                     </div>
-                    <span className="bd-kpi-sub">
-                      Uso único · expira em 30 min · bloqueado após concluir o 1º Superadmin.
-                    </span>
+                    <span className="bd-kpi-sub">Válido por 30 min (uso único).</span>
                   </div>
                 </div>
 
                 <div className="bd-col-6">
                   <div className="bd-cartao">
                     <div className="campo">
-                      <label htmlFor="setup-codigo">Código temporário da instalação</label>
+                      <label htmlFor="setup-codigo">2. Código temporário</label>
                       <input
                         id="setup-codigo"
                         name="codigo"
@@ -500,32 +483,38 @@ export function TelaPrimeiraConfiguracao({
                         disabled={pendente}
                         onChange={(e) => setCodigo(e.target.value)}
                       />
-                      <small className="bd-cartao-meta">Gerado localmente na VM. Uso único.</small>
+                      <small className="bd-cartao-meta">Cole exatamente como exibido no terminal.</small>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className={`setup-diag setup-diag--${diagAcesso.tom}`} role={diagAcesso.tom === 'erro' ? 'alert' : 'status'}>
-                <strong>{diagAcesso.titulo}</strong>
-                <span>{diagAcesso.detalhe}</span>
-              </div>
+              {diagAcesso ? (
+                <div className={`setup-diag setup-diag--${diagAcesso.tom}`} role={diagAcesso.tom === 'erro' ? 'alert' : 'status'}>
+                  <strong>{diagAcesso.titulo}</strong>
+                  <span>{diagAcesso.detalhe}</span>
+                </div>
+              ) : null}
             </div>
 
             <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações de autorização">
-              <button type="button" className="botao" disabled={pendente} onClick={validarCodigo}>
-                {pendente ? 'Validando…' : 'Validar código e iniciar configuração'}
+              <button type="button" className="mx-botao" disabled={pendente} onClick={validarCodigo}>
+                {pendente ? 'Validando…' : 'Validar código e continuar'}
               </button>
             </div>
           </section>
         ) : (
           /* ETAPA 2 — PAINEL PRIMEIRA CONFIGURAÇÃO (QUALQUER ORDEM) */
-          <section aria-label="Primeira configuração do servidor">
+          <section aria-label="Concluir instalação">
             <div className="setup-corpo">
               <div className="bd-topo">
                 <div>
-                  <h1>Primeira configuração do servidor</h1>
-                  <p className="bd-atualizado">Configure Banco de Dados e E-mail (SMTP) em qualquer ordem.</p>
+                  <h1>{bancoAtivo ? 'Concluir instalação' : 'Primeira configuração do servidor'}</h1>
+                  <p className="bd-atualizado">
+                    {bancoAtivo
+                      ? 'Banco pronto. Crie o 1º Superadmin para entrar em operação.'
+                      : 'Configure Banco de Dados e E-mail (SMTP) em qualquer ordem.'}
+                  </p>
                 </div>
                 <Chip tom={bancoAtivo ? 'sucesso' : 'aviso'}>{rotuloProgressoSetup(estado)}</Chip>
               </div>
@@ -533,101 +522,89 @@ export function TelaPrimeiraConfiguracao({
               {/* 3 cartões horizontais lado a lado (MENOS É MAIS) */}
               <div className="bd-grade-12" aria-label="Etapas da primeira configuração">
                 <div className="bd-col-4">
-                  <article className="bd-kpi" data-cartao-etapa="banco">
-                    <span className="bd-kpi-rotulo">1. Banco de Dados (PostgreSQL)</span>
+                  <article className={`bd-kpi${bancoAtivo ? ' setup-kpi--ok' : ''}`} data-cartao-etapa="banco">
                     <div className="setup-kpi-linha">
-                      <span className="bd-kpi-valor">{bancoAtivo ? 'Ativo' : 'Pendente'}</span>
-                      <Chip tom={bancoAtivo ? 'sucesso' : 'aviso'}>{bancoAtivo ? 'Pronto' : 'Obrigatório'}</Chip>
+                      <span className="bd-kpi-rotulo">1. Banco de Dados</span>
+                      <Chip tom={bancoAtivo ? 'sucesso' : 'aviso'}>{bancoAtivo ? 'Ativo' : 'Obrigatório'}</Chip>
                     </div>
                     <span className="bd-kpi-sub">
                       {bancoAtivo && estado.banco_resumo
-                        ? `${estado.banco_resumo.host}:${estado.banco_resumo.porta}/${estado.banco_resumo.banco} · 13 tabelas e RLS ativos.`
+                        ? `${estado.banco_resumo.banco} · TLS ${estado.banco_resumo.tls_modo ?? 'ativo'} (${estado.banco_resumo.host}:${estado.banco_resumo.porta})`
                         : bancoAtivo
-                          ? 'Migrações aplicadas · 13 tabelas conferidas · papéis e RLS ativos.'
-                          : 'Nenhum servidor ativo. Aceita banco local, Lightsail ou externo.'}
+                          ? 'PostgreSQL ativo · tabelas e RLS validados.'
+                          : 'PostgreSQL pendente. Conecte e ative o banco.'}
                     </span>
                   </article>
                 </div>
 
                 <div className="bd-col-4">
-                  <article className="bd-kpi" data-cartao-etapa="smtp">
-                    <span className="bd-kpi-rotulo">2. E-mail transacional (SMTP)</span>
+                  <article className={`bd-kpi${smtpAtivo ? ' setup-kpi--ok' : ''}`} data-cartao-etapa="smtp">
                     <div className="setup-kpi-linha">
-                      <span className="bd-kpi-valor">{smtpAtivo ? 'Ativo' : 'Pendente'}</span>
-                      <Chip tom={smtpAtivo ? 'sucesso' : 'aviso'}>{smtpAtivo ? 'Configurado' : 'Opcional agora'}</Chip>
+                      <span className="bd-kpi-rotulo">2. E-mail (SMTP)</span>
+                      <Chip tom={smtpAtivo ? 'sucesso' : 'aviso'}>{smtpAtivo ? 'Ativo' : 'Opcional agora'}</Chip>
                     </div>
                     <span className="bd-kpi-sub">
                       {smtpAtivo && estado.smtp_resumo?.host
-                        ? `${estado.smtp_resumo.host}:${estado.smtp_resumo.porta ?? ''} · envio transacional habilitado.`
-                        : 'Envio desativado. Pode ser configurado agora ou depois pela Plataforma.'}
+                        ? `${estado.smtp_resumo.host}:${estado.smtp_resumo.porta ?? ''} · envio ativo.`
+                        : 'Envio desativado. Pode ser configurado agora ou depois.'}
                     </span>
                   </article>
                 </div>
 
                 <div className="bd-col-4">
-                  <article className="bd-kpi" data-cartao-etapa="superadmin">
-                    <span className="bd-kpi-rotulo">3. Primeiro Superadmin</span>
+                  <article className={`bd-kpi${bancoAtivo ? ' setup-kpi--destaque' : ''}`} data-cartao-etapa="superadmin">
                     <div className="setup-kpi-linha">
-                      <span className="bd-kpi-valor">
+                      <span className="bd-kpi-rotulo">3. 1º Superadmin</span>
+                      <Chip tom={estado.etapas.superadmin === 'concluido' ? 'sucesso' : bancoAtivo ? 'aviso' : 'neutro'}>
                         {estado.etapas.superadmin === 'concluido'
                           ? 'Concluído'
                           : bancoAtivo
-                            ? 'Liberado'
+                            ? 'Falta criar'
                             : 'Aguardando banco'}
-                      </span>
-                      <Chip tom={bancoAtivo ? 'sucesso' : 'aviso'}>
-                        {bancoAtivo ? 'Pode criar' : 'Encerra o assistente'}
                       </Chip>
                     </div>
                     <span className="bd-kpi-sub">
-                      Ao concluir, esta tela fecha permanentemente e não reabre em queda do banco.
+                      {bancoAtivo ? 'Encerra a primeira configuração.' : 'Libera após ativar o banco de dados.'}
                     </span>
                   </article>
                 </div>
               </div>
 
-              {/* 4 etapas do preparo do banco */}
-              <div className="bd-cartao">
-                <div className="bd-cartao-topo">
-                  <h2>Preparo do banco em 4 etapas</h2>
-                  {progressoBanco ? (
-                    <span className="bd-cartao-meta">Status da operação: {progressoBanco.status}</span>
-                  ) : null}
-                </div>
-                <div className="bd-etapas">
-                  <div className={classeEtapa(etapasBanco.conectar)}>
-                    <span className="bd-etapa-num">1</span>
-                    <span className="bd-etapa-texto">
-                      <strong>1. Conectar e testar</strong>
-                    </span>
-                  </div>
-                  <div className={classeEtapa(etapasBanco.preparar)}>
-                    <span className="bd-etapa-num">2</span>
-                    <span className="bd-etapa-texto">
-                      <strong>2. Criar/preparar banco</strong>
-                    </span>
-                  </div>
-                  <div className={classeEtapa(etapasBanco.validar)}>
-                    <span className="bd-etapa-num">3</span>
-                    <span className="bd-etapa-texto">
-                      <strong>3. Validar 13 tabelas + RLS</strong>
-                    </span>
-                  </div>
-                  <div className={classeEtapa(etapasBanco.ativar)}>
-                    <span className="bd-etapa-num">4</span>
-                    <span className="bd-etapa-texto">
-                      <strong>4. Ativar</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Seção de configuração do Banco de Dados (4 etapas) */}
+              {/* Seção de configuração do Banco de Dados (4 etapas exibidas SOMENTE quando aberta) */}
               {painelAberto === 'banco' ? (
                 <section className="bd-cartao" aria-label="Configuração do Banco de Dados PostgreSQL">
                   <div className="bd-cartao-topo">
-                    <h2>Configurar Banco de Dados (PostgreSQL)</h2>
-                    <span className="bd-cartao-meta">Modo primeira instalação · sem dados prévios exigidos</span>
+                    <h2>Banco de Dados (PostgreSQL)</h2>
+                    {progressoBanco ? (
+                      <span className="bd-cartao-meta">Status: {progressoBanco.status}</span>
+                    ) : null}
+                  </div>
+
+                  <div className="bd-etapas" style={{ marginBottom: 12 }}>
+                    <div className={classeEtapa(etapasBanco.conectar)}>
+                      <span className="bd-etapa-num">1</span>
+                      <span className="bd-etapa-texto">
+                        <strong>1. Conectar e testar</strong>
+                      </span>
+                    </div>
+                    <div className={classeEtapa(etapasBanco.preparar)}>
+                      <span className="bd-etapa-num">2</span>
+                      <span className="bd-etapa-texto">
+                        <strong>2. Criar/preparar banco</strong>
+                      </span>
+                    </div>
+                    <div className={classeEtapa(etapasBanco.validar)}>
+                      <span className="bd-etapa-num">3</span>
+                      <span className="bd-etapa-texto">
+                        <strong>3. Validar tabelas + RLS</strong>
+                      </span>
+                    </div>
+                    <div className={classeEtapa(etapasBanco.ativar)}>
+                      <span className="bd-etapa-num">4</span>
+                      <span className="bd-etapa-texto">
+                        <strong>4. Ativar</strong>
+                      </span>
+                    </div>
                   </div>
 
                   <div className="bd-grade-12">
@@ -788,12 +765,12 @@ export function TelaPrimeiraConfiguracao({
                   ) : null}
 
                   <div className="setup-barra-botoes setup-barra-interna" role="region" aria-label="Ações do banco de dados">
-                    <button type="button" className="botao" disabled={pendente} onClick={testarBanco}>
+                    <button type="button" className="mx-botao" disabled={pendente} onClick={testarBanco}>
                       {executandoBanco === 'testar' ? 'Testando…' : '1. Testar conexão'}
                     </button>
                     <button
                       type="button"
-                      className="botao-secundario"
+                      className="mx-botao-secundario"
                       disabled={pendente || !operacaoBancoId}
                       onClick={prepararBanco}
                     >
@@ -801,14 +778,14 @@ export function TelaPrimeiraConfiguracao({
                     </button>
                     <button
                       type="button"
-                      className="botao-secundario"
+                      className="mx-botao-secundario"
                       disabled={pendente || !operacaoBancoId || !validacaoBancoOk}
                       onClick={ativarBanco}
                     >
                       {executandoBanco === 'ativar' ? 'Ativando…' : '3. Ativar banco'}
                     </button>
-                    <button type="button" className="botao-secundario" disabled={pendente} onClick={() => setPainelAberto('nenhum')}>
-                      Fechar
+                    <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={() => setPainelAberto('nenhum')}>
+                      Voltar ao painel
                     </button>
                   </div>
                 </section>
@@ -914,38 +891,71 @@ export function TelaPrimeiraConfiguracao({
                 </div>
               </section>
 
-              <div className={`setup-diag setup-diag--${diagPainel.tom}`} role={diagPainel.tom === 'erro' ? 'alert' : 'status'}>
-                <strong>{diagPainel.titulo}</strong>
-                <span>{diagPainel.detalhe}</span>
-              </div>
+              {diagPainel ? (
+                <div className={`setup-diag setup-diag--${diagPainel.tom}`} role={diagPainel.tom === 'erro' ? 'alert' : 'status'}>
+                  <strong>{diagPainel.titulo}</strong>
+                  <span>{diagPainel.detalhe}</span>
+                </div>
+              ) : null}
             </div>
 
-            {/* Regra F12: barra única no rodapé, botões JUNTOS */}
+            {/* Regra F12: barra única no rodapé, botões JUNTOS, principal à esquerda */}
             <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações da primeira configuração">
-              <button
-                type="button"
-                className="botao"
-                disabled={pendente || setupConcluidoLocal}
-                onClick={() => setPainelAberto((p) => (p === 'banco' ? 'nenhum' : 'banco'))}
-              >
-                Configurar Banco de Dados
-              </button>
-              <button
-                type="button"
-                className="botao-secundario"
-                disabled={pendente || setupConcluidoLocal}
-                onClick={() => setPainelAberto((p) => (p === 'smtp' ? 'nenhum' : 'smtp'))}
-              >
-                Configurar E-mail (SMTP)
-              </button>
-              <button
-                type="button"
-                className="botao-secundario"
-                disabled={!bancoAtivo || pendente || setupConcluidoLocal}
-                onClick={concluirPrimeiroSuperadmin}
-              >
-                Criar Superadmin e encerrar
-              </button>
+              {bancoAtivo ? (
+                <>
+                  <button
+                    type="button"
+                    className="mx-botao"
+                    disabled={pendente || setupConcluidoLocal}
+                    onClick={concluirPrimeiroSuperadmin}
+                  >
+                    Criar Superadmin e encerrar
+                  </button>
+                  <button
+                    type="button"
+                    className="mx-botao-secundario"
+                    disabled={pendente || setupConcluidoLocal}
+                    onClick={() => setPainelAberto((p) => (p === 'banco' ? 'nenhum' : 'banco'))}
+                  >
+                    Banco de Dados
+                  </button>
+                  <button
+                    type="button"
+                    className="mx-botao-secundario"
+                    disabled={pendente || setupConcluidoLocal}
+                    onClick={() => setPainelAberto((p) => (p === 'smtp' ? 'nenhum' : 'smtp'))}
+                  >
+                    E-mail (SMTP)
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="mx-botao"
+                    disabled={pendente || setupConcluidoLocal}
+                    onClick={() => setPainelAberto((p) => (p === 'banco' ? 'nenhum' : 'banco'))}
+                  >
+                    Configurar Banco de Dados
+                  </button>
+                  <button
+                    type="button"
+                    className="mx-botao-secundario"
+                    disabled={pendente || setupConcluidoLocal}
+                    onClick={() => setPainelAberto((p) => (p === 'smtp' ? 'nenhum' : 'smtp'))}
+                  >
+                    Configurar E-mail (SMTP)
+                  </button>
+                  <button
+                    type="button"
+                    className="mx-botao-secundario"
+                    disabled={!bancoAtivo || pendente || setupConcluidoLocal}
+                    onClick={concluirPrimeiroSuperadmin}
+                  >
+                    Criar Superadmin e encerrar
+                  </button>
+                </>
+              )}
             </div>
           </section>
         )}
