@@ -100,6 +100,16 @@ import {
   type DefinirAtivoProvedorIaEntrada,
   type ProvedorIa,
   type SalvarProvedorIaEntrada,
+  CAMINHOS_SMTP_PLATAFORMA,
+  StatusSmtpSchema,
+  TestarConexaoSmtpRespostaSchema,
+  EnviarTesteSmtpRespostaSchema,
+  type ConfigSmtpEntrada,
+  type EnviarTesteSmtpEntrada,
+  type EnviarTesteSmtpResposta,
+  type StatusSmtp,
+  type TestarConexaoSmtpEntrada,
+  type TestarConexaoSmtpResposta,
 } from '@macuxierp/platform-sdk';
 import { ListaPublicacoes, type NotificacaoPublicar } from '@macuxierp/core/contracts';
 import { LigacoesResposta } from '@macuxierp/integracao-fdv/contracts';
@@ -735,5 +745,72 @@ export async function revogarProvedorIa(token: string, provedor: ProvedorIa): Pr
   return validado(
     await chamar('POST', CAMINHOS_IA_PLATAFORMA.revogar.replace(':provedor', p), { token }),
     ProvedorIaResumo,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Primeira configuração e Painel E-mail transacional (SMTP) — /v1/plataforma/smtp/*
+// ---------------------------------------------------------------------------------------------------------------
+const TIMEOUTS_SMTP_MS = {
+  status: 15_000,
+  testarConexao: 25_000,
+  enviarTeste: 30_000,
+  salvar: 25_000,
+  pendente: 15_000,
+} as const;
+
+/** Literal '/smtp' garante extração estática no fumaca-telas e mantém paridade com CAMINHOS_SMTP_PLATAFORMA.status. */
+export async function lerStatusSmtp(token: string): Promise<StatusSmtp> {
+  const rotaStatus: typeof CAMINHOS_SMTP_PLATAFORMA.status = '/smtp';
+  void rotaStatus;
+  return validado(await chamar('GET', '/smtp', { token, timeoutMs: TIMEOUTS_SMTP_MS.status }), StatusSmtpSchema);
+}
+
+export async function testarConexaoSmtpPlataforma(
+  token: string,
+  corpo: TestarConexaoSmtpEntrada,
+): Promise<TestarConexaoSmtpResposta> {
+  return validado(
+    await chamar('POST', CAMINHOS_SMTP_PLATAFORMA.testarConexao, {
+      token,
+      corpo,
+      timeoutMs: TIMEOUTS_SMTP_MS.testarConexao,
+    }),
+    TestarConexaoSmtpRespostaSchema,
+  );
+}
+
+export async function enviarTesteSmtpPlataforma(
+  token: string,
+  corpo: EnviarTesteSmtpEntrada,
+): Promise<EnviarTesteSmtpResposta> {
+  return validado(
+    await chamar('POST', CAMINHOS_SMTP_PLATAFORMA.enviarTeste, {
+      token,
+      corpo,
+      timeoutMs: TIMEOUTS_SMTP_MS.enviarTeste,
+    }),
+    EnviarTesteSmtpRespostaSchema,
+  );
+}
+
+export async function salvarSmtpPlataforma(token: string, corpo: ConfigSmtpEntrada): Promise<StatusSmtp> {
+  return validado(
+    await chamar('POST', CAMINHOS_SMTP_PLATAFORMA.salvar, {
+      token,
+      corpo,
+      timeoutMs: TIMEOUTS_SMTP_MS.salvar,
+    }),
+    StatusSmtpSchema,
+  );
+}
+
+export async function marcarSmtpPendentePlataforma(token: string): Promise<StatusSmtp> {
+  return validado(
+    await chamar('POST', CAMINHOS_SMTP_PLATAFORMA.pendente, {
+      token,
+      timeoutMs: TIMEOUTS_SMTP_MS.pendente,
+    }),
+    StatusSmtpSchema,
   );
 }
