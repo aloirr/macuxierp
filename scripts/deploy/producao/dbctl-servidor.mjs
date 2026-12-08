@@ -37,6 +37,7 @@ import {
   AAD_ERP,
   cifrarConfigBanco,
   cifrarConfigEmail,
+  decifrarConfigBanco,
   decifrarConfigEmail,
   garantirChaveMestraDbctl,
   gravarAtomico,
@@ -64,7 +65,7 @@ const LIMITE_LINHA_BYTES = 128 * 1024;
 const TIMEOUT_SOCKET_MS = 5_000;
 const TTL_OPERACAO_MS = 30 * 60 * 1000;
 const TTL_TOKEN_SETUP_PADRAO_MS = 30 * 60 * 1000;
-const TIMEOUT_SAUDE_MS = 30_000;
+const TIMEOUT_SAUDE_MS = Number(process.env.MACUXI_DBCTL_TIMEOUT_SAUDE_MS || 90_000);
 const VERBOS_PERMITIDOS = new Set([
   'status',
   'testar',
@@ -77,6 +78,7 @@ const VERBOS_PERMITIDOS = new Set([
   'setup_status',
   'setup_gerar_codigo',
   'setup_consumir_codigo',
+  'setup_criar_superadmin',
   'setup_concluir',
   'email_status',
   'email_testar_conexao',
@@ -587,10 +589,17 @@ export function criarOperacoesReaisHost({
    * Quando `MACUXIERP_SENHA_CONFIG` está vazia/ausente, fixa `macuxierp_config` como `NOLOGIN PASSWORD NULL`.
    */
   async function aplicarSenhasPapeisDestino(destino, credenciais, database = destino.banco) {
-    const comandos = credenciais.todos.map(
-      ({ papel, senha }) => `ALTER ROLE ${papel} LOGIN PASSWORD '${gerarVerificadorScramSha256(senha)}';`,
-    );
+    const comandos = [];
+    for (const { papel, senha } of credenciais.todos) {
+      comandos.push(
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${papel}') THEN CREATE ROLE ${papel} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; END IF; END $$;`,
+      );
+      comandos.push(`ALTER ROLE ${papel} LOGIN PASSWORD '${gerarVerificadorScramSha256(senha)}';`);
+    }
     if (!credenciais.configComLogin) {
+      comandos.push(
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'macuxierp_config') THEN CREATE ROLE macuxierp_config NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; END IF; END $$;`,
+      );
       comandos.push('ALTER ROLE macuxierp_config NOLOGIN PASSWORD NULL;');
     }
     await executarPsqlDestino(destino, comandos.join('\n'), {
@@ -1242,7 +1251,7 @@ export function criarOperacoesReaisHost({
         atualizarTlsImagensEnv(join(tmpApp, 'imagens.env'), destino.ca_pem ? 'verify-full' : 'require');
         try {
           await executarComando('bash', [join(pastaScripts, 'banco.sh')], {
-            env: { ...process.env, MACUXIERP_DIR: tmpApp },
+            env: { ...process.env, MACUXIERP_DIR: tmpApp, COMPOSE_FILE: 'compose.yml' },
             timeout: 300_000,
           });
         } catch (err) {
@@ -1470,6 +1479,9 @@ export function criarOperacoesReaisHost({
           throw criarErroPg(err, destino, { ferramenta: 'pg_restore', segredos: [origem.admin_senha, destino.admin_senha] });
         }
         gravarAtomico(listaPath, filtrarTocRestore(tocBruto), 0o600);
+
+        // Garante que os papéis da aplicação (macuxierp_app/worker/config) existam no servidor destino antes do pg_restore (CREATE POLICY ... TO macuxierp_app)
+        await aplicarSenhasPapeisDestino(destino, credenciais, bancoAlvoRestore);
 
         const argsRestore = [
           '--use-list',
@@ -1815,6 +1827,32 @@ export function criarOperacoesReaisHost({
       await rodarCompose(['up', '-d', '--force-recreate', 'macuxierp-api'], {}, 120_000);
     },
 
+    async criarPrimeiroSuperadmin(destino, { nome, email, senha_hash }) {
+      const id = randomUUID();
+      const sqlEsc = (v) => `'${String(v).replace(/'/g, "''")}'`;
+      const sql = `
+        WITH upd AS (
+          UPDATE plataforma.superadmin
+             SET nome = ${sqlEsc(nome)},
+                 senha_hash = ${sqlEsc(senha_hash)},
+                 perfil = 'superadmin',
+                 ativo = true,
+                 deve_trocar_senha = false,
+                 updated_at = now()
+           WHERE lower(email) = lower(${sqlEsc(email)})
+          RETURNING id
+        ), ins AS (
+          INSERT INTO plataforma.superadmin (id, email, nome, senha_hash, perfil, ativo, deve_trocar_senha)
+          SELECT ${sqlEsc(id)}, ${sqlEsc(email.trim().toLowerCase())}, ${sqlEsc(nome)}, ${sqlEsc(senha_hash)}, 'superadmin', true, false
+          WHERE NOT EXISTS (SELECT 1 FROM upd)
+          RETURNING id
+        )
+        SELECT id FROM upd UNION ALL SELECT id FROM ins LIMIT 1;
+      `;
+      const out = await executarPsqlDestino(destino, sql, { database: destino.banco, timeout: 20_000 });
+      return { id: out.trim() || id };
+    },
+
     async validarSaude(timeoutMs = TIMEOUT_SAUDE_MS) {
       const prazo = Date.now() + timeoutMs;
       while (Date.now() < prazo) {
@@ -1826,7 +1864,7 @@ export function criarOperacoesReaisHost({
               'macuxierp-api',
               'node',
               '-e',
-              "fetch('http://127.0.0.1:8100/v1/saude').then(async r=>{const b=await r.json();if(r.ok&&b.banco==='ok'){console.log(b.versao||'ok');process.exit(0)}process.exit(1)}).catch(()=>process.exit(1))",
+              "fetch('http://127.0.0.1:8100/v1/saude').then(async r=>{const b=await r.json();if(r.ok&&(b.banco==='ok'||b.modo==='primeira_configuracao')){console.log(b.versao||'ok');process.exit(0)}process.exit(1)}).catch(()=>process.exit(1))",
             ],
             {},
             5_000,
@@ -2960,7 +2998,9 @@ export function criarControladorDbctl({
         produto: 'erp',
         concluido: Boolean(concluido),
         concluido_em_utc: concluido?.concluido_em_utc ?? null,
+        token_existe: existsSync(caminhoSetupToken),
         banco_configurado: bancoConfigurado,
+        banco_ativo: bancoConfigurado,
         banco_resumo: bancoConfigurado
           ? {
               host: hostBanco,
@@ -3041,6 +3081,36 @@ export function criarControladorDbctl({
       return { ok: true, consumido_em_utc: usado_em };
     }
 
+    if (req.verbo === 'setup_criar_superadmin') {
+      if (lerSetupConcluido()) {
+        return {
+          ok: false,
+          codigo: 'SETUP_ENCERRADO',
+          motivo: 'A primeira configuração já foi concluída definitivamente neste servidor.',
+        };
+      }
+      const nome = String(req.nome ?? '').trim();
+      const email = String(req.email ?? '').trim().toLowerCase();
+      const senha_hash = String(req.senha_hash ?? '').trim();
+      if (!nome || !email || !senha_hash.startsWith('$argon2id$')) {
+        return { ok: false, codigo: 'VALIDACAO', motivo: 'Dados inválidos para criação do primeiro Superadmin.' };
+      }
+      if (!existsSync(caminhoEnc)) {
+        return { ok: false, codigo: 'BANCO_NAO_ATIVO', motivo: 'Configure e ative o banco de dados antes de criar o primeiro Superadmin.' };
+      }
+      try {
+        const chave = lerChaveMestraDbctl(caminhoChave);
+        const cfgBanco = decifrarConfigBanco(readFileSync(caminhoEnc), chave, AAD_ERP);
+        const criado = await ops.criarPrimeiroSuperadmin(cfgBanco, { nome, email, senha_hash });
+        auditar({ acao: 'setup_criar_superadmin', ator_id, request_id, resultado: 'ok' });
+        return { ok: true, superadmin_id: criado.id };
+      } catch (err) {
+        const motivo = sanitizarSemSegredos(err instanceof Error ? err.message : 'Falha ao criar o primeiro Superadmin.', [senha_hash]);
+        auditar({ acao: 'setup_criar_superadmin', ator_id, request_id, resultado: 'erro' });
+        return { ok: false, codigo: 'FALHA_BANCO', motivo };
+      }
+    }
+
     if (req.verbo === 'setup_concluir') {
       if (lerSetupConcluido()) {
         return {
@@ -3061,6 +3131,11 @@ export function criarControladorDbctl({
       gravarAtomico(caminhoSetupConcluido, `${JSON.stringify(registro, null, 2)}\n`, 0o640);
       if (existsSync(caminhoSetupToken)) {
         rmSync(caminhoSetupToken, { force: true });
+      }
+      if (req.recriar_servicos === true && typeof ops.recriarServicos === 'function') {
+        setTimeout(() => {
+          ops.recriarServicos().catch(() => {});
+        }, 600);
       }
       auditar({ acao: 'setup_concluir', ator_id, request_id, resultado: 'ok' });
       return { ok: true, concluido: true, concluido_em_utc };

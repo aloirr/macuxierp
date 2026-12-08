@@ -107,6 +107,7 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 
 mkdir -p "$PASTA/certs" "$PASTA/scripts/deploy/producao" "$PASTA/db/migrations" "$PASTA/db/sql" "$CONFIG_DIR/erp"
+chmod 755 "$CONFIG_DIR"
 chmod 750 "$PASTA" "$CONFIG_DIR/erp" "$PASTA/certs"
 if [ "$(id -u)" -eq 0 ]; then
   chown "$USUARIO:$SOCK_GRP" "$PASTA" "$PASTA/certs" "$CONFIG_DIR/erp" 2>/dev/null || true
@@ -126,6 +127,9 @@ cp -a "$RAIZ_EXTRAIDA/scripts/deploy/producao/." "$PASTA/scripts/deploy/producao
 cp -a "$RAIZ_EXTRAIDA/db/migrations/." "$PASTA/db/migrations/"
 if [ -d "$RAIZ_EXTRAIDA/db/sql" ]; then
   cp -a "$RAIZ_EXTRAIDA/db/sql/." "$PASTA/db/sql/"
+fi
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R "$USUARIO:$SOCK_GRP" "$PASTA/db" "$PASTA/scripts" "$PASTA/certs" 2>/dev/null || true
 fi
 
 # Overlay standalone de portas locais (preserva compose.yml compatível com ADR 0003)
@@ -166,6 +170,7 @@ if [ "$(id -u)" -eq 0 ]; then
   done
   if [ -f "$PASTA/db/sql/reaplicar-grants-pos-restore.sql" ]; then
     install -m 644 "$PASTA/db/sql/reaplicar-grants-pos-restore.sql" "$DBCTL_OPT/reaplicar-grants-pos-restore.sql"
+    install -m 644 "$PASTA/db/sql/reaplicar-grants-pos-restore.sql" "$PASTA/scripts/deploy/producao/reaplicar-grants-pos-restore.sql"
   fi
   cat > /usr/local/bin/macuxi-setup <<'WRAP'
 #!/usr/bin/env bash
@@ -209,6 +214,7 @@ Group=${SOCK_GRP}
 SupplementaryGroups=docker
 RuntimeDirectory=macuxi-erp-dbctl macuxi-erp-dbctl/tmp
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-erp-dbctl/erp.sock
 Environment=MACUXI_DBCTL_CONFIG_DIR=${CONFIG_DIR}
 Environment=MACUXI_DBCTL_MASTER_KEY=${CHAVE_DBCTL}

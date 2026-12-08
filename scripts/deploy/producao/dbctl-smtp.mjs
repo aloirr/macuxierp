@@ -9,7 +9,7 @@
  */
 import { lookup } from 'node:dns/promises';
 import { createConnection, isIP } from 'node:net';
-import { connect as tlsConnect } from 'node:tls';
+import { checkServerIdentity as tlsCheckServerIdentity, connect as tlsConnect } from 'node:tls';
 import { sanitizarSemSegredos } from './dbctl-validar.mjs';
 
 export const MENSAGEM_ACEITA_SERVIDOR_SMTP =
@@ -167,8 +167,14 @@ async function executarSessaoSmtp(cfg, { destinatario = null } = {}) {
   const timeoutMs = cfg.timeoutMs ?? TIMEOUT_PADRAO_MS;
   const host = cfg.host.trim();
   const porta = Number(cfg.porta);
-  const servername = isIP(host) === 0 ? host : undefined;
+  const ehIp = isIP(host) !== 0;
+  const servername = ehIp ? undefined : host;
   const rejectUnauthorized = cfg.rejectUnauthorized !== false;
+  const opcoesTlsBase = {
+    ...(servername ? { servername } : {}),
+    rejectUnauthorized,
+    ...(ehIp && rejectUnauthorized ? { checkServerIdentity: (_h, cert) => tlsCheckServerIdentity(host, cert) } : {}),
+  };
 
   const dns = await resolverHost(host);
   if (!dns.ok) {
@@ -190,7 +196,7 @@ async function executarSessaoSmtp(cfg, { destinatario = null } = {}) {
   try {
     if (cfg.tls === 'tls') {
       try {
-        sock = await abrirTls({ socket: sock, servername, rejectUnauthorized }, timeoutMs);
+        sock = await abrirTls({ socket: sock, ...opcoesTlsBase }, timeoutMs);
       } catch {
         return {
           ok: false,
@@ -234,7 +240,7 @@ async function executarSessaoSmtp(cfg, { destinatario = null } = {}) {
       sock.removeAllListeners('error');
       sock.removeAllListeners('close');
       try {
-        sock = await abrirTls({ socket: sock, servername, rejectUnauthorized }, timeoutMs);
+        sock = await abrirTls({ socket: sock, ...opcoesTlsBase }, timeoutMs);
       } catch {
         return {
           ok: false,

@@ -34,7 +34,8 @@ const gerenciadorSetup = new GerenciadorSetupESmtp({
 });
 
 const setupConcluido = await gerenciadorSetup.setupConcluido();
-const iniciarEmSetup = !setupConcluido && (cfg.modoSetupForcado === true || !bancoConfigurado);
+const setupTokenExiste = !setupConcluido && (await gerenciadorSetup.setupTokenExiste());
+const iniciarEmSetup = !setupConcluido && (cfg.modoSetupForcado === true || !bancoConfigurado || setupTokenExiste);
 
 let pool: ReturnType<typeof criarPool> | null = null;
 let poolConfig: ReturnType<typeof criarPoolComCredenciais> | null = null;

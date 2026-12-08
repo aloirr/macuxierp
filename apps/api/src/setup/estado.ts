@@ -40,19 +40,20 @@ export interface EntradaDeteccaoModo {
   bancoConfigurado: boolean;
   bancoAcessivel: boolean;
   modoSetupForcado?: boolean;
+  setupTokenExiste?: boolean;
 }
 
 /**
  * Regra determinística de modo do servidor:
  * - Com `setup-concluido.json`: `operacao` (banco acessível) ou `manutencao_banco` (banco fora) — NUNCA `primeira_configuracao`.
- * - Sem `setup-concluido.json`: `primeira_configuracao` quando `modoSetupForcado` ou sem banco configurado;
+ * - Sem `setup-concluido.json`: `primeira_configuracao` quando `modoSetupForcado`, `setupTokenExiste` ou sem banco configurado;
  *   caso contrário `operacao` (retrocompatibilidade com servidores legados já ativos).
  */
 export function resolverModoServidor(e: EntradaDeteccaoModo): ModoServidor {
   if (e.setupConcluido) {
     return e.bancoAcessivel ? 'operacao' : 'manutencao_banco';
   }
-  if (e.modoSetupForcado || !e.bancoConfigurado) {
+  if (e.modoSetupForcado || e.setupTokenExiste || !e.bancoConfigurado) {
     return 'primeira_configuracao';
   }
   return 'operacao';
@@ -213,17 +214,33 @@ export class GerenciadorSetupESmtp {
     return false;
   }
 
+  /** Verifica se `setup-token.json` existe no disco local ou no controlador `dbctl` (setup em andamento). */
+  async setupTokenExiste(): Promise<boolean> {
+    if (existsSync(this.caminhoSetupToken())) return true;
+    if (this.dbctl) {
+      try {
+        const r = await this.dbctl.enviar({ verbo: 'setup_status' });
+        if (r.ok && r.token_existe === true) return true;
+      } catch (err) {
+        if (!(err instanceof DbctlIndisponivelErro)) throw err;
+      }
+    }
+    return false;
+  }
+
   marcarBancoAtivo(): void {
     this.bancoConfigurado = true;
   }
 
   async modoAtual(bancoAcessivel: boolean): Promise<ModoServidor> {
     const concluido = await this.setupConcluido();
+    const tokenExiste = concluido ? false : await this.setupTokenExiste();
     return resolverModoServidor({
       setupConcluido: concluido,
       bancoConfigurado: this.bancoConfigurado || bancoAcessivel,
       bancoAcessivel,
       modoSetupForcado: this.modoSetupForcado,
+      setupTokenExiste: tokenExiste,
     });
   }
 
@@ -300,7 +317,7 @@ export class GerenciadorSetupESmtp {
     }
     if (this.dbctl) {
       try {
-        const r = await this.dbctl.enviar({ verbo: 'setup_concluir', superadmin_email: superadminEmail });
+        const r = await this.dbctl.enviar({ verbo: 'setup_concluir', superadmin_email: superadminEmail, recriar_servicos: true });
         if (r.ok) {
           return { concluido_em: typeof r.concluido_em_utc === 'string' ? r.concluido_em_utc : this.relogio.agora().toISOString() };
         }
