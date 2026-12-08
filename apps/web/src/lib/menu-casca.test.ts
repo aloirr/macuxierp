@@ -42,6 +42,7 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Auditoria',
       'Banco de Dados',
       'E-mail',
+      'E-mail (SMTP)',
       'Empresas',
       'Meu autenticador (2FA)',
       'Notificações',

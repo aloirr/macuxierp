@@ -37,6 +37,8 @@ export const ROTA_PERFIS = DESTINOS_PLATAFORMA.perfis.rota;
 export const rotaPerfilEditar = (perfil: string): string => `${ROTA_PERFIS}?editar=${encodeURIComponent(perfil)}`;
 /** REP (0119): Plataforma › Repositórios de programas (leitura aberta a toda a equipe). */
 export const ROTA_PROGRAMAS = DESTINOS_PLATAFORMA.programas.rota;
+/** Primeira configuração / SMTP transacional: Plataforma › E-mail (SMTP) (exclusivo Master ou permissão plataforma.smtp.ver). */
+export const ROTA_SMTP = DESTINOS_PLATAFORMA.smtp.rota;
 
 /** Sem o campo `permissoes` (API anterior): as do perfil pela matriz; sem perfil, só o que já tinha tela. */
 const permissoesDe = (f: FiltroPlataforma): readonly string[] =>
@@ -56,6 +58,12 @@ export const mostraBancoDados = (permissoes: readonly string[] | undefined): boo
 export const mostraEmail = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.email') === true;
 /** Assistente IA: só o Master (fora da matriz, ADR 0090); sem o campo `permissoes`, nunca. */
 export const mostraIa = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.ia') === true;
+/** E-mail (SMTP): exclusivo do Master (`superadmin`) ou permissão `plataforma.smtp.ver` (separado do Macuxi Mail). */
+export const mostraSmtp = (filtro: FiltroPlataforma | undefined): boolean =>
+  filtro !== undefined &&
+  (filtro.perfil === 'superadmin' ||
+    filtro.permissoes?.includes('plataforma.smtp.ver') === true ||
+    mostraBancoDados(filtro.permissoes));
 /** Meu autenticador (2FA): visível para Master/Superadmin autenticado na Plataforma (ERP-04). */
 export const mostraAutenticador = (filtro: FiltroPlataforma | undefined): boolean =>
   filtro !== undefined && (filtro.perfil === 'superadmin' || mostraBancoDados(filtro.permissoes));
@@ -78,6 +86,7 @@ export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] 
   if (!todos && mostraAutenticador(filtro)) itens.push(item('autenticador'));
   if (!todos && mostraBancoDados(p)) itens.push(item('bancoDados'));
   if (!todos && mostraEmail(p)) itens.push(item('email'));
+  if (!todos && mostraSmtp(filtro)) itens.push(item('smtp'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));
   if (!todos && mostraIa(p)) itens.push(item('ia'));
   if (todos || mostraNotificacoes(p)) itens.push(item('notificacoes'));
