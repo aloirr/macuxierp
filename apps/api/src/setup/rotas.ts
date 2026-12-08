@@ -169,18 +169,21 @@ export function montarRotasSetup(app: FastifyInstance, d: DependenciasRotasSetup
   // GET /v1/setup/estado — público para o front decidir entre tela de setup, manutenção ou login
   app.get(CAMINHOS_SETUP.estado, { config: { setupPublico: true } }, async (req, reply) => {
     noStore(reply);
-    const bancoOk = await d.banco.ping().catch(() => false);
+    let bancoOk = await d.banco.ping().catch(() => false);
     const concluido = await d.gerenciador.setupConcluido();
     const modo = await d.gerenciador.modoAtual(bancoOk);
     const autenticado = modo === 'primeira_configuracao' && sessaoValida(req);
     const smtpStatus = await d.gerenciador.statusSmtp();
 
     let bancoResumo: { host: string; porta: number; banco: string; tls_modo?: 'verify-full' | 'require' } | undefined;
-    if (autenticado && d.dbctl) {
+    if (d.dbctl) {
       try {
         const st = await d.dbctl.enviar({ verbo: 'setup_status' });
+        if (st.ok && st.banco_ativo === true) {
+          bancoOk = true;
+        }
         const br = st.banco_resumo as { host?: unknown; porta?: unknown; banco?: unknown; tls_modo?: unknown } | null | undefined;
-        if (st.ok && br && typeof br.host === 'string' && br.host && typeof br.banco === 'string') {
+        if (autenticado && st.ok && br && typeof br.host === 'string' && br.host && typeof br.banco === 'string') {
           bancoResumo = {
             host: br.host,
             porta: typeof br.porta === 'number' ? br.porta : 5432,
@@ -334,12 +337,33 @@ export function montarRotasSetup(app: FastifyInstance, d: DependenciasRotasSetup
     noStore(reply);
     await exigirSessaoSetup(req);
     const entrada = ConcluirSetupEntradaSchema.parse(req.body);
-    const bancoOk = await d.banco.ping().catch(() => false);
+    let bancoOk = await d.banco.ping().catch(() => false);
+    if (!bancoOk && d.dbctl) {
+      const st = await d.dbctl.enviar({ verbo: 'setup_status', request_id: req.id, ator_id: 'setup' }).catch(() => null);
+      if (st?.ok && st.banco_ativo === true) bancoOk = true;
+    }
     if (!bancoOk) {
       throw new ErroApi(409, 'BANCO_NAO_ATIVO', 'Configure e ative o banco de dados antes de concluir a primeira configuração.');
     }
     const senhaHash = await hashSenha(entrada.senha);
-    const criado = await criarSuperadmin({ nome: entrada.nome, email: entrada.email, senhaHash });
+    let criado: { id: string };
+    if (!d.criarPrimeiroSuperadmin && d.dbctl) {
+      const resSa = await chamarDbctl(
+        {
+          verbo: 'setup_criar_superadmin',
+          nome: entrada.nome,
+          email: entrada.email,
+          senha_hash: senhaHash,
+          request_id: req.id,
+          ator_id: 'setup',
+        },
+        [entrada.senha, senhaHash],
+        30_000,
+      );
+      criado = { id: typeof resSa.superadmin_id === 'string' ? resSa.superadmin_id : randomUUID() };
+    } else {
+      criado = await criarSuperadmin({ nome: entrada.nome, email: entrada.email, senhaHash });
+    }
     const { concluido_em } = await d.gerenciador.concluirSetupDefinitivamente(entrada.email);
     return reply
       .clearCookie(COOKIE_SETUP_SESSAO, { path: '/v1/setup' })
