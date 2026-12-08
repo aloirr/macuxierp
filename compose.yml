@@ -95,6 +95,7 @@ services:
       - {path: email.env, required: false}
     volumes:
       - ./certs:/certs:ro
+      - /etc/macuxi/erp:/etc/macuxi/erp:ro
       # ADR 0028 (RN-BD-02/03): diretório do socket Unix fechado do controlador local macuxi-erp-dbctl (zero root, zero docker.sock; SÓ na api; montar diretório preserva acesso após restart do daemon)
       - /run/macuxi-erp-dbctl:/run/macuxi-erp-dbctl
     environment:
@@ -118,7 +119,7 @@ services:
       MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-erp-dbctl/erp.sock}
       MACUXIERP_HOST: 0.0.0.0
       MACUXIERP_PORTA: '8100'
-      MACUXIERP_COOKIE_SEGURO: '1'
+      MACUXIERP_COOKIE_SEGURO: ${MACUXIERP_COOKIE_SEGURO:-1}
       # pool: api 10 + worker 5 = 15 conexões no DBaaS, somadas às do FDV
       MACUXIERP_PG_POOL: '10'
       NODE_OPTIONS: --max-old-space-size=384
@@ -148,6 +149,9 @@ services:
   macuxierp-worker:
     <<: *app
     command: ['node', 'dist/worker.mjs']
+    volumes:
+      - ./certs:/certs:ro
+      - /etc/macuxi/erp:/etc/macuxi/erp:ro
     # o worker assina a NF-e e abre o mTLS com o A1 da filial (ADR 0005, item 4): recebe a mesma chave da api
     environment:
       <<: *ambiente-app
@@ -155,9 +159,9 @@ services:
       PGPASSWORD: ${MACUXIERP_SENHA_WORKER:-}
       MACUXIERP_PG_POOL: '5'
       MACUXIERP_WORKER_INTERVALO_MS: '1000'
-      # URLs do Hub do FDV: fixas, só por PR; ver T-0002 "Virada"
-      MACUXIERP_HUB_URL_PRODUCAO: https://api.macuxifdv.com.br/integracao/v1
-      MACUXIERP_HUB_URL_TESTE: https://hub-teste.invalid/integracao/v1
+      # URLs do Hub do FDV: padrão produção, parametrizável em instalação standalone/Lightsail
+      MACUXIERP_HUB_URL_PRODUCAO: ${MACUXIERP_HUB_URL_PRODUCAO:-https://api.macuxifdv.com.br/integracao/v1}
+      MACUXIERP_HUB_URL_TESTE: ${MACUXIERP_HUB_URL_TESTE:-https://hub-teste.invalid/integracao/v1}
       # Recebimento e envio do FDV: ligados juntos na virada (decisão do PO; ver T-0002 "Virada"). Fixos aqui, só por PR,
       # NÃO lidos do .env; desligar à mão segue T-0002 "Desligamento" (apps/worker/src/envio-fdv.ts).
       MACUXIERP_FDV_RECEBIMENTO: ligado
