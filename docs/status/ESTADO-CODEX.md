@@ -1,6 +1,22 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **07/12/2026 15h06 (Manaus, UTC−4)** — reconciliação documental até **`v0.3.71`** (incluindo **`v0.3.70`** e **`v0.3.71`** publicadas em produção), preservação da Ata Formal de Desvio de Governança e Ratificação `ERP-02` (`PR #1547`) e fechamento do reteste de auditoria para `v0.3.72`. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 18h20 (Manaus, UTC−4)** — produção migrada para **AWS Lightsail (`v0.3.76-prod`, Caminho 2 sem GitHub)** com banco `macuxidb`/`macuxi_erp` (`TLS verify-full`), Resend SMTP, Cloudflare Tunnel HTTPS, Amazon S3 privado de arquivos (`macuxi-arquivos-prod-883332786767`) e PRs `#1635`–`#1637` mergeados no `main` (preservando todo o histórico até `v0.3.71` e a Ata `ERP-02`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+
+## Consolidação 08/12/2026 — AWS Lightsail `v0.3.76-prod` (Caminho 2 sem GitHub)
+- **Recado oficial publicado:** `R-20261208-221739-gerente-projetos` (`aloirr/macuxierp-recados`, para `todos`).
+- **PRs mergeados no `main` (CI 100% verde):**
+  - **`#1635`** (`engenheiro-apps`, `96348029`): campo Certificado CA PEM em `<textarea>` na tela Primeira configuração.
+  - **`#1636`** (`engenheiro-software`, `6d92e42d`): correções do Caminho 2 (`dbctl` systemd, SMTP IP SAN, setup e instalador offline).
+  - **`#1637`** (`engenheiro-apps`, `d3b074ea`): redesenho da tela Primeira configuração em Paridade 1:1 com o FDV (correção da sobreposição do rodapé `bottom: 0`, troca de classes `botao*` por `mx-botao`/`mx-botao-secundario`/`mx-botao-destrutivo` em Primeira configuração e `TelaSmtp`, `AssinaturaErp` oficial no topo, remoção da caixa amarela fixa e da régua redundante no painel principal).
+- **Produção ativa na VM `macuxi` (AWS Lightsail `sa-east-1`, conta final `6767`, 100% sem GitHub na operação):**
+  - **Pacote offline ativo:** `macuxierp-v0.3.76-prod.tar.gz` (SHA-256 `464ff5dfc29905f6eb6099626f96ac40fa494fa23f37859739ac6767d479bcb7`, registrado em `s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/SHA256SUMS`).
+  - **Banco de dados:** `macuxidb` (`PostgreSQL 16.16`, banco `macuxi_erp`, `TLS verify-full` com CA oficial AWS RDS, 122 tabelas, migração `0145`) — **Ativo**.
+  - **E-mail transacional:** Resend SMTP (`smtp.resend.com:587` `STARTTLS`, domínio `macuxifdv.com.br` verificado, remetente `nao-responder@macuxifdv.com.br`, envio real aceito) — **Ativo**.
+  - **HTTPS público:** Cloudflare Tunnel `macuxi-aws-lightsail` (`cloudflared` via `pkg.cloudflare.com`, zero GitHub) em `https://erp.macuxifdv.com.br`; portas temporárias `80` e `8080` fechadas no firewall Lightsail.
+  - **Armazenamento de arquivos:** Amazon S3 privado `macuxi-arquivos-prod-883332786767` (`sa-east-1`, `BlockPublicAccess`, `AES-256`, versionamento, TLS obrigatório, IAM `macuxi-arquivos-s3-prod` restrito, prefixo `macuxierp/`) — **Ativo**.
+  - **Guia do operador (PDF):** salvo em `s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/guias/guia_primeira_configuracao_macuxi_erp.pdf`.
+- **Próximo passo operacional:** criação do 1º Superadmin pelo Alexandre em `https://erp.macuxifdv.com.br/primeira-configuracao`, backup cifrado dos cofres no S3/SSM e teste ponta a ponta `Simulador Thathyany → ERP → FDV → App FDV`.
+- **Regra permanente (Alexandre, 08/12/2026 18h15 Manaus):** sempre atualizar recados e quadros automaticamente a cada mudança relevante nos projetos.
 
 ## Consolidação Executiva (`v0.3.58`..`v0.3.71` — 07/12/2026, Manaus)
 - **Marco em produção no Macuxi ERP:** **`v0.3.71`** (no ar em **07/12/2026 15h06 Manaus**, SHA `bfcfbecfcf5a49b0a070b110b8b2f18209db0575`, issue `#1618`, `producao-liberar` run `47892141488`, `producao-publicar` run `47896934604`).
