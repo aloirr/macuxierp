@@ -261,6 +261,53 @@ h1 {
   background: var(--mx-cor-branco);
   box-shadow: var(--mx-sombra-rodape);
 }
+.mx-descarte-veu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--mx-cor-veu);
+}
+.mx-descarte {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-texto);
+  color: var(--mx-cor-grafite);
+  background: var(--mx-cor-branco);
+  padding: 24px;
+  width: min(480px, 92vw);
+  box-sizing: border-box;
+  border-radius: var(--mx-medida-canto-cartao);
+  box-shadow: var(--mx-sombra-janela);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+.mx-descarte-titulo {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-titulo-dialogo);
+  font-weight: var(--mx-peso-titulo);
+  color: var(--mx-cor-azul-noite);
+  margin: 0;
+  line-height: 1.25;
+}
+.mx-descarte-texto {
+  font-family: var(--mx-fonte-texto);
+  font-size: var(--mx-tamanho-texto);
+  color: var(--mx-cor-texto-secundario);
+  margin: 0;
+}
+.mx-descarte-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-top: 4px;
+}
 @media (max-width: 640px) {
   .mx-janela-veu {
     top: 52px;
@@ -294,6 +341,9 @@ h1 {
     padding: 12px 16px;
   }
   .mx-janela-rodape .mx-botao, .mx-janela-rodape .mx-botao-secundario, .mx-janela-rodape .mx-botao-destrutivo {
+    min-height: 44px;
+  }
+  .mx-descarte-rodape .mx-botao-destrutivo, .mx-descarte-rodape .mx-botao-secundario {
     min-height: 44px;
   }
 }
