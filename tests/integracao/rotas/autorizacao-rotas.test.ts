@@ -165,6 +165,13 @@ describe('montarModulos de produção (apps/api/src/modulos.ts, o do main.ts) na
       // T-0076: o esqueci a senha (rotas públicas), fixas
       'GET /v1/auth/esqueci/situacao',
       'POST /v1/auth/esqueci',
+      // T-0238: diretório de identidades Hub (assinado por HMAC)
+      'POST /integracao/v1/identidades/consultar',
+      'POST /integracao/v1/identidades/sincronizar',
+      'POST /v1/identidades/consultar',
+      'POST /v1/identidades/sincronizar',
+      // T-0239: suporte técnico (e-mail interno suporte@macuxifdv.com.br)
+      'POST /v1/suporte/chamados',
     ];
     // T-0141 (RN-CORE-41): situação e "Continuar" da sessão do BKO, fixas, pelo cookie de refresh (CAMINHOS_SESSAO.bko).
     // Entram juntas ou nenhuma: o teste passa antes e depois da API da T-0141; meia entrega cai aqui.
