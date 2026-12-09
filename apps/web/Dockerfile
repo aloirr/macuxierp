@@ -31,7 +31,7 @@ RUN find . ! -type d ! \( -name package.json -o -name pnpm-lock.yaml -o -name pn
 FROM base AS build
 COPY --from=manifestos /app/ ./
 # Só o BKO e o que ele importa. --frozen-lockfile: exatamente o lock do commit.
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --filter "web..."
 COPY . .
@@ -39,13 +39,13 @@ ENV NODE_ENV=production
 ARG MACUXI_BUILD_ID
 ARG MACUXI_VERSAO
 # Chave das Server Actions: vem de um secret do BuildKit (id next_actions_key), só dentro deste RUN; nunca ARG/ENV,
-# nunca em camada ou log. O Next a grava em .next/server/server-reference-manifest.json; em runtime não precisa
-# (encryption-utils.js usa o env OU o manifesto) e o runtime NÃO deve receber outra chave (encryption-utils-server.js
-# acusa divergência). Sem o secret (build local, CI do PR) o build segue sem a variável.
+# nunca em camada ou log. O cache BuildKit fica restrito a .next/cache (artefatos de compilação sem segredos) e
+# nunca é copiado para a imagem final (`final` leva só .next/standalone, .next/static, public/ e dreno.cjs).
 RUN --mount=type=secret,id=next_actions_key,required=false \
+    --mount=type=cache,id=macuxierp-next-cache,target=/app/apps/web/.next/cache,sharing=locked \
     NEXT_PUBLIC_BUILD_ID="${MACUXI_BUILD_ID:-dev}" \
     MACUXI_VERSAO="${MACUXI_VERSAO:-}" \
-    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/next_actions_key 2>/dev/null)" \
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/next_actions_key 2>/dev/null || true)" \
     pnpm --filter web exec next build
 
 FROM node:24-bookworm-slim AS final
