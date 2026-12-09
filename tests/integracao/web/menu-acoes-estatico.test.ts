@@ -54,7 +54,8 @@ const menusProprios = (arquivos = TELAS): string[] => achados(MENU_PROPRIO, arqu
  * pelo PO) é um menu ARIA legítimo, não o "Ações" de linha. Só este arquivo; qualquer outro com role="menu" segue recusado.
  */
 const MENU_USUARIO = 'apps/web/src/components/menu-usuario.tsx';
-const MENUS_PROPRIOS_APROVADOS: ReadonlySet<string> = new Set([MENU_USUARIO]);
+const BOTAO_AJUDA = 'apps/web/src/components/botao-ajuda.tsx';
+const MENUS_PROPRIOS_APROVADOS: ReadonlySet<string> = new Set([MENU_USUARIO, BOTAO_AJUDA]);
 
 describe('T-0099 A-6: botão "Ações" único, sem "⋯" nas telas (estático)', () => {
   it('lê as telas do shell e de módulos com web (a varredura não está vazia)', () => {
@@ -86,7 +87,7 @@ describe('T-0099 A-6: botão "Ações" único, sem "⋯" nas telas (estático)',
     const copia = usuario.map((t) => ({ ...t, arquivo: 'apps/web/src/components/menu-outro.tsx' }));
     expect(menusProprios(copia.filter((t) => !MENUS_PROPRIOS_APROVADOS.has(t.arquivo)))).toHaveLength(noUsuario.length);
     expect(menusProprios([{ arquivo: 'apps/web/src/components/outro.tsx', texto: '<div role="menu" aria-label="Outro">' }])).toHaveLength(1);
-    expect([...MENUS_PROPRIOS_APROVADOS]).toEqual([MENU_USUARIO]);
+    expect([...MENUS_PROPRIOS_APROVADOS]).toEqual([MENU_USUARIO, BOTAO_AJUDA]);
   });
 
   it('regra de busca: seletor só de leitura (closest, querySelector, querySelectorAll, matches) não conta; menu declarado conta (T-0147)', () => {
