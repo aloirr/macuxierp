@@ -865,7 +865,7 @@ export function TelaPrimeiraConfiguracao({
                           name="senha"
                           type={senhaAdminVisivel ? 'text' : 'password'}
                           value={formAdmin.senha}
-                          placeholder="Mínimo 12 caracteres"
+                          placeholder="Mínimo 8 caracteres, letras e especial"
                           autoComplete="new-password"
                           autoCapitalize="none"
                           autoCorrect="off"

@@ -152,7 +152,7 @@ export function validarPrimeiroSuperadmin(
   if (!parsed.success) {
     return {
       ok: false,
-      erro: 'Revise os dados do primeiro Superadmin (senha mínima de 12 caracteres).',
+      erro: 'Revise os dados do primeiro Superadmin (senha mínima de 8 caracteres, com letras e caractere especial).',
       campos: extrairErrosZod(parsed.error.issues),
     };
   }

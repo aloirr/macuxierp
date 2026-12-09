@@ -203,7 +203,7 @@ export async function concluirSetupAcao(entrada: unknown): Promise<ResultadoSetu
   if (!p.success) {
     return {
       ok: false,
-      erro: 'Confira nome completo, e-mail válido e senha com no mínimo 12 caracteres.',
+      erro: 'Confira nome completo, e-mail válido e senha com no mínimo 8 caracteres, com letras e caractere especial.',
       campos: errosZod(p.error.issues),
     };
   }
