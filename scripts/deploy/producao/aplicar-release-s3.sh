@@ -151,6 +151,7 @@ if [ -f "$CONFIG_DIR/erp/setup-concluido.json" ]; then
   log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD, mail=$MAIL_INCLUIDO)"
   if ! node "$VERIFICADOR_BIN" \
     --versao "$VERSAO" \
+    --pasta "$PASTA" \
     --api-url "$API_URL" \
     --web-url "$WEB_URL" \
     --mail-url "$MAIL_URL" \
