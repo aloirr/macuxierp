@@ -409,4 +409,59 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     p.updated_at = agora;
     return true;
   }
+
+  /** T-0238: subdomínio único do tenant em memória para testes de identidade única. */
+  slugSubdominioTenant: string | null = null;
+
+  async subdominioDoTenant(): Promise<string | null> {
+    return this.slugSubdominioTenant;
+  }
+
+  async liberarAcessoIdentidade(
+    _tx: Transacao,
+    entrada: {
+      tenantId: string;
+      email: string;
+      nome: string;
+      perfil: import('../contracts').Perfil;
+      senhaHash: string;
+      filialIds: string[];
+      requestId: string;
+    },
+    agora: Date,
+  ): Promise<LinhaUsuario> {
+    const emailNorm = entrada.email.trim().toLowerCase();
+    if (this.emailsEmOutrasContas.has(emailNorm)) {
+      throw erros.conflito('Este e-mail já está em uso em outra empresa.');
+    }
+    const existente = this.vivos().find((u) => (u.email ?? '').toLowerCase() === emailNorm);
+    if (existente) {
+      existente.nome = entrada.nome;
+      existente.perfil = entrada.perfil;
+      existente.senha_hash = entrada.senhaHash;
+      existente.filial_ids = [...entrada.filialIds];
+      existente.acessa_sistema = true;
+      existente.ativo = true;
+      existente.updated_at = agora;
+      return { ...existente };
+    }
+    const novoId = `11111111-1111-4111-8111-${String(this.usuarios.length + 1).padStart(12, '0')}`;
+    const criado = {
+      id: novoId,
+      nome: entrada.nome,
+      email: emailNorm,
+      perfil: entrada.perfil,
+      filial_ids: [...entrada.filialIds],
+      ativo: true,
+      external_id: null,
+      acessa_sistema: true,
+      telefone: null,
+      superior_id: null,
+      ultimo_acesso_em: null,
+      updated_at: agora,
+      senha_hash: entrada.senhaHash,
+    };
+    this.usuarios.push(criado);
+    return { ...criado };
+  }
 }
