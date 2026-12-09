@@ -1,15 +1,15 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **08/12/2026 22h05 (Manaus, UTC−4)** — produção atualizada na VM `macuxi` para **`v0.3.77-prod` + `macuxierp-mail:v0.3.77-prod`** (Caminho 2 sem GitHub), **`https://mail.macuxifdv.com.br`** conectado ao túnel `macuxi-aws-lightsail` (`HTTP 200 OK`), regra global única de senha aplicada (`#1639`, `#1642`), blindagem enxuta das Regras Fixas mergeada (`#1640`, `#1643`) e PR de governança **`#1641`** aberto com CI verde aguardando autorização nominal do Alexandre. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 22h10 (Manaus, UTC−4)** — produção atualizada na VM `macuxi` para **`v0.3.77-prod` + `macuxierp-mail:v0.3.77-prod`** (Caminho 2 sem GitHub), **`https://mail.macuxifdv.com.br`** conectado ao túnel `macuxi-aws-lightsail` (`HTTP 200 OK`), regra global única de senha aplicada (`#1639`, `#1642`) e blindagem pós-compactação **100% concluída no `main`** (Frente 1 `#1640`/`#1643` + Governança Frente 2 `#1641` autorizado pelo Alexandre em `b2170874`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Consolidação 08/12/2026 22h05 (Manaus) — `v0.3.77-prod` + Macuxi Mail + Regra Global de Senha + Blindagem
+## Consolidação 08/12/2026 22h10 (Manaus) — `v0.3.77-prod` + Macuxi Mail + Regra Global de Senha + Blindagem 100% no `main`
 - **Regra global única de senha (mínimo 8 caracteres, letras e caractere especial, todos os perfis):**
   - **`#1639`** (`engenheiro-software`, `78c92289`): `packages/platform-sdk/src/senha.ts`, `setup-smtp.ts`, `apps/mail/src/servidor.ts`, `scripts/deploy/producao/{empresa,superadmin}.mjs` + testes (`674/674` SDK, `13/13` Mail, `5/5` operador-senha).
   - **`#1642`** (`engenheiro-apps`, `150036a2`): `apps/web/src/app/primeira-configuracao/*` e checklist de senha (`15/15` testes verdes).
   - Recado oficial: `R-20261209-012336-gerente-projetos`.
-- **Blindagem contra compactação (zero duplicação):**
+- **Blindagem contra compactação (100% concluída no `main`, zero duplicação):**
   - Frente 1 mergeada: **`#1640`** (`66485df0`) + **`#1643`** (`f6b70bd8`, `gerente-projetos` — mesclagem cirúrgica em `AGENTS.md` + espelho idêntico `CLAUDE.md`, zero duplicação).
-  - Frente 2 (**Governança — NÃO mergeado, aguarda frase nominal do Alexandre**): **`PR #1641`** (`alexandre`, head **`4bd899bb5a97dc840f91899165a86ff757bcebfd`**, CI `ci-ok = pass`) — hook `SessionStart` (`matcher: "compact"`) `.claude/hooks/pos-compactacao.mjs` ultra-leve (4 linhas, zero rede, `< 30 ms`).
+  - Frente 2 (**Governança — MERGEADA com autorização nominal do Alexandre**): **`PR #1641`** (`alexandre`, autorizado em `4bd899bb5a97dc840f91899165a86ff757bcebfd` → squash `b2170874`, recado `R-20261209-020918-gerente-projetos`) — hook `SessionStart` (`matcher: "compact"`) `.claude/hooks/pos-compactacao.mjs` ultra-leve (4 linhas, zero rede, `< 30 ms`).
 - **Produção AWS Lightsail (`v0.3.77-prod` + `macuxierp-mail:v0.3.77-prod`):**
   - Pacotes offline salvos no S3 privado (`s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/SHA256SUMS-v77`): `macuxierp-v0.3.77-prod.tar.gz` (`0a87c806...`) e `macuxierp-mail-v0.3.77-prod.tar.gz` (`dea6ddd8...`).
   - Contêiner satélite `macuxierp-mail:v0.3.77-prod` ativo na porta `127.0.0.1:8300:8200` com `TLS verify-full`, papel `macuxierp_mail` e S3 `macuxi-arquivos-prod-883332786767`.
