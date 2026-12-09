@@ -39,13 +39,26 @@ Repositório: `aloirr/macuxierp`. Recados: `aloirr/macuxierp-recados`. **Time 10
 8. **LGPD** (a Macuxi ERP é operadora dos dados do cliente): sem dado pessoal em log; o cliente exporta os próprios dados a qualquer hora; a exclusão segue o prazo fiscal de guarda.
 9. **Segredos**: nada em código, recado ou log. O certificado A1 e a senha dele ficam criptografados no banco, com a chave no secret do servidor. Secret do GitHub e `.env` de produção só o Alexandre cria. O A1 nunca é colado em chat ou recado.
 10. Commit, push e PR só pelo fluxo de PR: um PR por dono e por lote.
-11. **MENOS É MAIS** (Alexandre, 27/11/2026, R-20261127-174851):
-   - toda página preenche a largura antes de descer, na grade de 12 colunas, com o campo curto em 1 a 2 colunas e os cartões lado a lado;
-   - os tamanhos padrão vêm dos tokens do `packages/ui` e são iguais em todas as páginas;
+11. **MENOS É MAIS ("Enxuto e confortável")** (Alexandre, 27/11/2026, R-20261127-174851):
+   - toda página preenche 100% da largura horizontal na grade de 12 colunas antes de descer, com campos curtos em poucas colunas (1 a 2 colunas), cartões lado a lado e a última linha de cartões esticando sem sobra lateral;
+   - os tamanhos e tokens padrão vêm do `packages/ui` e são iguais em todas as páginas;
    - a tela segue o padrão de mercado e de marca, sem redundância;
    - a regra vale para quem **monta** a tela (`engenheiro-apps` e módulos), não só para quem revisa;
-   - a simulação sai em 1366 e 1920 px.
-12. **Botões embaixo e juntos** (Alexandre, 27/11/2026 17h58, regra de marca e design): uma barra de botões por bloco, no rodapé do bloco; as ações da página ficam na barra do rodapé da página; fora dela, só a busca e os links de linha.
+   - a simulação sai em 1366 px, 1920 px (ERP) e 390 px (celular).
+12. **Botões sempre embaixo e juntos** (Alexandre, 27/11/2026 17h58, regra de marca e design): barra única de botões no rodapé de cada bloco e barra fixa no rodapé da página (ação principal à esquerda, secundários/destrutivos à direita); fora dela, apenas busca, filtros e links/`Ações ▾` de linha.
+
+## Regras fixas permanentes do Alexandre (blindadas contra compactação)
+Valem em todos os turnos (Claude Code e Codex), antes e depois de qualquer compactação de conversa, em **Paridade 1:1** entre `aloirr/macuxierp` e `aloirr/macuxifdv`:
+1. **Comando único:** um único **Gerente de Projetos** comanda ERP e FDV (papel de PO separado extinto em 06/12/2026). Decisões pendentes ao Alexandre vão sempre acumuladas ao final da resposta com contexto em 1–2 linhas, recomendação clara e bloco ` ```txt ` pronto para copiar e colar.
+2. **Simule = mostrar antes no chat:** toda tela, layout, card, PDF ou e-mail passa antes pelos critérios de `corretor-redundancias`, `designer-ux` e `design-de-marca`, validada em **1366 px**, **1920 px** (ERP) e **390 px** (celular).
+3. **MENOS É MAIS ("Enxuto e confortável", 27/11/2026):** preenchimento 100% horizontal na grade de 12 colunas antes de descer, campos curtos em poucas colunas, última linha de cartões esticando sem sobra lateral e tamanhos/tokens padrão em todas as páginas.
+4. **Botões sempre embaixo e juntos (27/11/2026):** barra única de botões no rodapé de cada bloco e barra fixa no rodapé da página (ação principal à esquerda, secundários/destrutivos à direita); fora dela, apenas busca, filtros e links/`Ações ▾` de linha.
+5. **Inclusão e edição sempre em Popup sobre a origem (07–08/12/2026):** `+ Novo`, `Incluir`, `Editar` e `Alterar` abrem janela modal sobre a consulta atual preservando busca, filtros, empresa ativa, seleção, página, rolagem e foco ao fechar (em `<= 640 px`, folha em tela cheia abaixo do topo com cabeçalho Azul noite e botão `← Voltar` de 44 px).
+6. **Paridade 1:1 entre Macuxi ERP e Macuxi FDV** em todas as superfícies equivalentes (Login, Primeira configuração, Banco de Dados + popup Alterar servidor, E-mail SMTP, Usuários, Pedidos, Cadastros e Biblioteca).
+7. **Zero redundância e Marca:** uma informação em um só lugar, zero jargão técnico/explicação de bastidor para usuário final, apenas SVGs/ativos oficiais com área de proteção livre e zero nomes comerciais de marcas de terceiros nos textos visíveis de tela.
+8. **Produção AWS Lightsail (Caminho 2, 08/12/2026):** operação da VM `macuxi` 100% por pacotes offline (`.tar.gz` no S3 privado) e túnel `macuxi-aws-lightsail`, sem dependência do GitHub em tempo de execução.
+9. **Atualização automática permanente (08/12/2026 18h15 Manaus):** toda mudança relevante nos projetos atualiza imediatamente os repositórios `*-recados` e os quadros/status (`.coord/quadro.md` e `docs/status/ESTADO-CODEX.md`).
+10. **Regra global única de senha (08/12/2026 21h20 Manaus):** mínimo de **8 caracteres**, com **letras** e **caractere especial**, para todas as senhas de todos os projetos e perfis (incluindo Superadmin).
 
 ## Time de agentes
 A sessão principal roda como **`gerente-projetos`** (`.claude/settings.json`), que comanda: `engenheiro-software` (plataforma, API, worker, SDK, contratos, CI, ADRs, revisão final), `engenheiro-apps` (só o shell web do BKO, sem mobile), `designer-ux` (`packages/ui`, `docs/design/`), `design-de-marca` (a mesma marca Macuxi do FDV; o manual da marca do FDV é a fonte), `banco-dados`, `testes`, `corretor-redundancias` e os agentes `modulo-core`, `modulo-cadastros`, `modulo-pedido`, `modulo-faturamento`, `modulo-fiscal`, `modulo-integracao-fdv`.
