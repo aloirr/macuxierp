@@ -8,7 +8,7 @@ import { consultar, criarBancoDeTeste, PG_DISPONIVEL, permitirSetRole, rodarComo
 
 describe.skipIf(!PG_DISPONIVEL)('0148 suporte_chamado e caixa suporte@macuxifdv.com.br (banco)', () => {
   it('garante caixa compartilhada suporte@macuxifdv.com.br de forma idempotente e registra chamado sob papel macuxierp_app', async () => {
-    const banco = await criarBancoDeTeste('sup0148');
+    const banco = await criarBancoDeTeste();
     try {
       migrar(banco.conexao);
       permitirSetRole(banco.conexao);
