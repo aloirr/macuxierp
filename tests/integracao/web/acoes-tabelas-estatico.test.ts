@@ -51,6 +51,24 @@ const EXCECOES: ReadonlyArray<{ arquivo: string; rotulo: string; motivo: string 
     motivo:
       'Stepper inline de quantidade de licenças (− / +) em todas as linhas, aprovado pelo Alexandre na simulação Frente H (05/12/2026) com validação de designer-ux e design-de-marca.',
   },
+  {
+    arquivo: 'apps/web/src/app/plataforma/(portal)/contas/tela-contas.tsx',
+    rotulo: 'Editar',
+    motivo:
+      'Ação direta única da linha no Painel Unificado Plataforma › Contas, especificada literalmente pelo Alexandre na T-0238 (09/12/2026) com validação de designer-ux e design-de-marca.',
+  },
+  {
+    arquivo: 'apps/web/src/app/plataforma/(portal)/email/tela-email.tsx',
+    rotulo: "{u.caixa_ativa ? 'Inativar' : 'Ativar'}",
+    motivo:
+      'Ação direta única da linha na aba Contas e caixas de Plataforma › E-mail, especificada literalmente pelo Alexandre na T-0238 (09/12/2026) com validação de designer-ux e design-de-marca.',
+  },
+  {
+    arquivo: 'apps/web/src/app/plataforma/(portal)/email/tela-email.tsx',
+    rotulo: "{temId ? 'Revalidar' : 'Provisionar DNS'}",
+    motivo:
+      'Ação direta única da linha na tabela Subdomínios por empresa em Plataforma › E-mail, especificada literalmente pelo Alexandre na T-0238 (09/12/2026) com validação de designer-ux e design-de-marca.',
+  },
 ];
 
 const ehExcecao = (arquivo: string, rotulo: string) => EXCECOES.some((e) => e.arquivo === arquivo && e.rotulo === rotulo);

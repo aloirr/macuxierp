@@ -307,6 +307,11 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/v1/core/usuarios/contexto-subdominio",
+      "area": "bko"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/v1/core/usuarios/exportar",
       "area": "bko"
     },
@@ -650,6 +655,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/banco/status",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/contas",
       "area": "plataforma"
     },
     {
@@ -1114,6 +1124,11 @@
     {
       "metodo": "GET",
       "caminho": "/v1/plataforma/programas",
+      "area": "plataforma"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/v1/plataforma/smtp",
       "area": "plataforma"
     }
   ]

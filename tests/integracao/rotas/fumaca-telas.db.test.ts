@@ -219,9 +219,11 @@ const NAO_EXTRAIVEIS: Readonly<Record<string, string>> = {
     'status do servidor de banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.status, ADR 0028)',
   'apps/web/src/lib/config/api.ts :: caminho':
     'progresso de operação do banco de dados no /config (CAMINHOS_BANCO_DADOS_PLATAFORMA.operacao, ADR 0028)',
-  // Frente E (ADR 0029): tela Plataforma › E-mail (painel e histórico de entregas).
+  // Frente E (ADR 0029 + T-0238): tela Plataforma › E-mail (painel, usuários elegíveis e histórico de entregas).
   'apps/web/src/lib/config/api.ts :: CAMINHOS_EMAIL_PLATAFORMA.painel':
     'painel do Macuxi Mail no /config (CAMINHOS_EMAIL_PLATAFORMA.painel, ADR 0029)',
+  'apps/web/src/lib/config/api.ts :: CAMINHOS_EMAIL_PLATAFORMA.usuariosElegiveis':
+    'usuários elegíveis do ERP e FDV em Plataforma › E-mail (CAMINHOS_EMAIL_PLATAFORMA.usuariosElegiveis, T-0238)',
   'apps/web/src/lib/config/api.ts :: `${CAMINHOS_EMAIL_PLATAFORMA.entregas}${sufixo}`':
     'histórico de entregas do Macuxi Mail no /config (CAMINHOS_EMAIL_PLATAFORMA.entregas, ADR 0029)',
   // Paridade Superadmin /plataforma/ia (ADR 0090): listagem de provedores de IA.
