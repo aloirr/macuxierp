@@ -41,6 +41,7 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Assistente IA',
       'Auditoria',
       'Banco de Dados',
+      'Contas',
       'E-mail',
       'E-mail (SMTP)',
       'Empresas',
@@ -73,7 +74,7 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
     expect(grupos.map((g) => g.id)).toContain('cadastros');
     expect(grupos.map((g) => g.id)).not.toContain('acesso');
     const plat = grupos.find((g) => g.id === 'plataforma')!;
-    expect((plat.entradas ?? []).map((f) => f.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
+    expect((plat.entradas ?? []).map((f) => f.rotulo)).toEqual(['Contas', 'Repositórios de programas', 'Usuários']);
   });
   it('Superadmin sem nenhuma empresa cadastrada (semEmpresaAtiva: true): exibe apenas o grupo Plataforma', () => {
     const { grupos } = montarMenuCasca({

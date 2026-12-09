@@ -10,6 +10,7 @@ export const DESTINOS_PLATAFORMA = {
   auditoria: { rotulo: 'Auditoria', rota: `${BASE_PLATAFORMA}/acesso/auditoria` },
   autenticador: { rotulo: 'Meu autenticador (2FA)', rota: `${BASE_PLATAFORMA}/autenticador` },
   bancoDados: { rotulo: 'Banco de Dados', rota: `${BASE_PLATAFORMA}/banco-dados` },
+  contas: { rotulo: 'Contas', rota: `${BASE_PLATAFORMA}/contas` },
   email: { rotulo: 'E-mail', rota: `${BASE_PLATAFORMA}/email` },
   empresas: { rotulo: 'Empresas', rota: BASE_PLATAFORMA },
   ia: { rotulo: 'Assistente IA', rota: `${BASE_PLATAFORMA}/ia` },

@@ -1146,7 +1146,11 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-col-4 { grid-column: span 4; }
 .bd-col-5 { grid-column: span 5; }
 .bd-col-6 { grid-column: span 6; }
+.bd-col-8 { grid-column: span 8; }
 .bd-col-12 { grid-column: span 12; }
+.bd-pilha { display: flex; flex-direction: column; gap: 12px; }
+.bd-resumo-estatico { background: var(--mx-cor-perola); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-controle); padding: 10px 14px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-grafite); }
+.campo-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-grafite); cursor: pointer; min-height: 32px; }
 .bd-input-ca { display: block; width: 100%; height: var(--mx-medida-altura-campo); font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-micro); padding: 0 10px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); box-sizing: border-box; }
 .bd-input-ca:focus-visible { outline: 2px solid var(--mx-cor-azul-noite); outline-offset: 2px; border-color: var(--mx-cor-azul-noite); }
 .bd-atalho-2fa { display: inline-block; margin-top: 2px; font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-medio); color: var(--mx-cor-azul-noite); text-decoration: underline; }
@@ -1199,7 +1203,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 @media (max-width: 640px) {
   .bd-grade-kpi, .bd-etapas, .bd-modal-auth { grid-template-columns: minmax(0, 1fr); }
   .bd-grade-12 { grid-template-columns: minmax(0, 1fr); }
-  .bd-col-2, .bd-col-3, .bd-col-4, .bd-col-5, .bd-col-6, .bd-col-12 { grid-column: span 1; }
+  .bd-col-2, .bd-col-3, .bd-col-4, .bd-col-5, .bd-col-6, .bd-col-8, .bd-col-12 { grid-column: span 1; }
   .bd-rodape button, .bd-modal-rodape button { width: 100%; min-height: 44px; }
   .bd-rodape .rodape-destrutivo, .bd-rodape-direita { margin-left: 0; }
 }

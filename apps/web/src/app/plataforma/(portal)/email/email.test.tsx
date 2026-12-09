@@ -31,6 +31,7 @@ vi.mock('@/lib/config/sessao', () => ({
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: lerEu,
   lerPainelEmail: lerPainel,
+  listarUsuariosElegiveisEmail: async () => ({ usuarios: [] }),
 }));
 
 import EmailPlataformaPagina from './page';
@@ -146,7 +147,7 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     const html = renderToStaticMarkup(elem);
     expect(html).toContain('<h1>E-mail</h1>');
     expect(html).toContain('Contas e caixas');
-    expect(html).toContain('Domínio e Resend');
+    expect(html).toContain('Domínio e DNS');
     expect(html).toContain('Entregas');
     expect(html).toContain('E-mail secundário');
     expect(html).toContain('joao.pessoal@exemplo.invalid');
