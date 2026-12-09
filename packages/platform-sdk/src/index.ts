@@ -57,3 +57,4 @@ export * from './ia';
 export * from './setup-smtp';
 export * from './identidade-unificada';
 export * from './identidade-hmac';
+export * from './suporte';
