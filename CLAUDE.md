@@ -41,42 +41,29 @@ Repositório: `aloirr/macuxierp`. Recados: `aloirr/macuxierp-recados`. **Time 10
 10. Commit, push e PR só pelo fluxo de PR: um PR por dono e por lote.
 11. **MENOS É MAIS ("Enxuto e confortável")** (Alexandre, 27/11/2026, R-20261127-174851):
    - toda página preenche 100% da largura horizontal na grade de 12 colunas antes de descer, com campos curtos em poucas colunas (1 a 2 colunas), cartões lado a lado e a última linha de cartões esticando sem sobra lateral;
-   - os tamanhos e tokens padrão vêm do `packages/ui` e são iguais em todas as páginas;
-   - a tela segue o padrão de mercado e de marca, sem redundância;
-   - a regra vale para quem **monta** a tela (`engenheiro-apps` e módulos), não só para quem revisa;
-   - a simulação sai em 1366 px, 1920 px (ERP) e 390 px (celular).
+   - os tamanhos e tokens padrão vêm do `packages/ui` e são iguais em todas as páginas; vale para quem **monta** (`engenheiro-apps` e módulos) e para quem revisa;
+   - toda simulação passa antes pelos 3 revisores (`corretor-redundancias` zero achado, `designer-ux`, `design-de-marca`) antes de exibir (`1366`, `1920` BKO/ERP e `390 px`); **Paridade 1:1** ERP ↔ FDV nas superfícies equivalentes; logos só em SVG/ativo oficial com área de proteção (proibido logo em texto e proibido marcas comerciais de terceiros nas telas).
 12. **Botões sempre embaixo e juntos** (Alexandre, 27/11/2026 17h58, regra de marca e design): barra única de botões no rodapé de cada bloco e barra fixa no rodapé da página (ação principal à esquerda, secundários/destrutivos à direita); fora dela, apenas busca, filtros e links/`Ações ▾` de linha.
-
-## Regras fixas permanentes do Alexandre (blindadas contra compactação)
-Valem em todos os turnos (Claude Code e Codex), antes e depois de qualquer compactação de conversa, em **Paridade 1:1** entre `aloirr/macuxierp` e `aloirr/macuxifdv`:
-1. **Comando único:** um único **Gerente de Projetos** comanda ERP e FDV (papel de PO separado extinto em 06/12/2026). Decisões pendentes ao Alexandre vão sempre acumuladas ao final da resposta com contexto em 1–2 linhas, recomendação clara e bloco ` ```txt ` pronto para copiar e colar.
-2. **Simule = mostrar antes no chat:** toda tela, layout, card, PDF ou e-mail passa antes pelos critérios de `corretor-redundancias`, `designer-ux` e `design-de-marca`, validada em **1366 px**, **1920 px** (ERP) e **390 px** (celular).
-3. **MENOS É MAIS ("Enxuto e confortável", 27/11/2026):** preenchimento 100% horizontal na grade de 12 colunas antes de descer, campos curtos em poucas colunas, última linha de cartões esticando sem sobra lateral e tamanhos/tokens padrão em todas as páginas.
-4. **Botões sempre embaixo e juntos (27/11/2026):** barra única de botões no rodapé de cada bloco e barra fixa no rodapé da página (ação principal à esquerda, secundários/destrutivos à direita); fora dela, apenas busca, filtros e links/`Ações ▾` de linha.
-5. **Inclusão e edição sempre em Popup sobre a origem (07–08/12/2026):** `+ Novo`, `Incluir`, `Editar` e `Alterar` abrem janela modal sobre a consulta atual preservando busca, filtros, empresa ativa, seleção, página, rolagem e foco ao fechar (em `<= 640 px`, folha em tela cheia abaixo do topo com cabeçalho Azul noite e botão `← Voltar` de 44 px).
-6. **Paridade 1:1 entre Macuxi ERP e Macuxi FDV** em todas as superfícies equivalentes (Login, Primeira configuração, Banco de Dados + popup Alterar servidor, E-mail SMTP, Usuários, Pedidos, Cadastros e Biblioteca).
-7. **Zero redundância e Marca:** uma informação em um só lugar, zero jargão técnico/explicação de bastidor para usuário final, apenas SVGs/ativos oficiais com área de proteção livre e zero nomes comerciais de marcas de terceiros nos textos visíveis de tela.
-8. **Produção AWS Lightsail (Caminho 2, 08/12/2026):** operação da VM `macuxi` 100% por pacotes offline (`.tar.gz` no S3 privado) e túnel `macuxi-aws-lightsail`, sem dependência do GitHub em tempo de execução.
-9. **Atualização automática permanente (08/12/2026 18h15 Manaus):** toda mudança relevante nos projetos atualiza imediatamente os repositórios `*-recados` e os quadros/status (`.coord/quadro.md` e `docs/status/ESTADO-CODEX.md`).
-10. **Regra global única de senha (08/12/2026 21h20 Manaus):** mínimo de **8 caracteres**, com **letras** e **caractere especial**, para todas as senhas de todos os projetos e perfis (incluindo Superadmin).
+13. **Inclusão e edição em Popup sobre a origem** (07–08/12/2026): `+ Novo`, `Incluir`, `Editar` e `Alterar` abrem modal sobre a consulta preservando busca, filtros, empresa ativa, seleção, página, rolagem e foco (`<= 640 px`: folha tela cheia abaixo do topo, cabeçalho Azul noite, `← Voltar` `44 px`).
+14. **Regra global única de senha** (08/12/2026): mínimo de **8 caracteres**, com **letras** e **caractere especial**, para todas as senhas e perfis (inclusive Superadmin).
 
 ## Time de agentes
 A sessão principal roda como **`gerente-projetos`** (`.claude/settings.json`), que comanda: `engenheiro-software` (plataforma, API, worker, SDK, contratos, CI, ADRs, revisão final), `engenheiro-apps` (só o shell web do BKO, sem mobile), `designer-ux` (`packages/ui`, `docs/design/`), `design-de-marca` (a mesma marca Macuxi do FDV; o manual da marca do FDV é a fonte), `banco-dados`, `testes`, `corretor-redundancias` e os agentes `modulo-core`, `modulo-cadastros`, `modulo-pedido`, `modulo-faturamento`, `modulo-fiscal`, `modulo-integracao-fdv`.
 **Cada agente altera só os próprios caminhos (`.coord/donos.json`) e fala com os outros por recados** (skill `protocolo-recados`). O guardião (`.claude/hooks/`) bloqueia o resto. **Nunca use `MACUXI_GUARDA=off`.**
-Sessão fixa: **"MacuxiERP - Gerente Projeto"** (rondas a cada 15–20 min; o Agente PO separado foi descontinuado em 06/12/2026).
+Sessão fixa: **"MacuxiERP - Gerente Projeto"** (rondas a cada 15–20 min; comando único para ERP e FDV; o Agente PO separado foi descontinuado em 06/12/2026).
 **Sessões de agente** (Alexandre, R-20261124-173112): toda sessão nova que o gerente abre usa **Opus 5.5 com esforço médio** (`model: claude-opus-5-5`, `effort: medium`). A sessão trabalha como o dono da tarefa: não abre outras sessões e não faz merge (merge comum é do gerente).
 Skills: `/status`, `/feature <RF ou descrição>`, `/entrega`, `/design-de-marca`.
-**Chat do Alexandre vira recado** `aviso` para `todos`, com o texto literal, a data e a hora de Manaus.
+**Chat com o Alexandre:** blocos curtos sem tabelas largas; decisões pendentes num único bloco final com (a) contexto em 1–2 linhas, (b) recomendação clara e (c) bloco ```` ```txt ```` pronto para Copiar. Toda decisão do chat vira recado `aviso` para `todos` (texto literal, data e hora de Manaus); toda mudança relevante atualiza imediatamente `*-recados`, `.coord/quadro.md` e `docs/status/ESTADO-CODEX.md`.
 **Backlog só com a palavra "backlog"** escrita pelo Alexandre. Fora da v1: compras, contas a pagar completo, contabilidade, SPED, NFC-e, NFS-e, produção e app mobile.
 
 ## Nuvem, PR e git
 Toda tarefa roda numa sessão da nuvem, num branch `nuvem/*`, `alexandre/*` ou `agente/*`, com o trailer `Agente: <dono>` no último bloco de todo commit.
 - **Só por PR**. Título `[PRONTO PARA MERGE] ...` quando estiver pronto. Merge (squash) depois do CI do PR verde, com o `main` verde. A gerência segue o [roteiro de squash de PR comum](docs/produto/07-agentes-e-coordenacao.md#squash-de-pr-comum) para validar a sessão, conferir a revisão e registrar o resultado.
 - **Antes de branch, PR, merge ou liberar**, leia as [particularidades do CI, do merge e do deploy](docs/produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex): trailer com um nome só, "agente ambíguo", exceção de vários donos, `typecheck:tests`, fumaça das telas e liberar só em SHA com CI de push verde.
-- **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`): PR próprio com `Agente: alexandre`; o merge só sai com "autorizo o merge do PR #N no commit <sha>" do Alexandre.
+- **Governança** (`.claude/**`, `.coord/donos.json`, `scripts/coord*.mjs`, `.github/**`): PR próprio com `Agente: alexandre`; o merge só sai com `"autorizo o merge do PR #N no commit <sha de 40>"` do Alexandre.
 - **CI**: o do PR roda escopo, governança, lint, fronteiras, typecheck (`--concurrency=2`) e build; a suíte completa roda uma vez por versão, no `producao-liberar`, no SHA da versão.
 - **Preparo de versão do ERP.** O workflow `producao-liberar` (`producao — liberar versão`) pode ser executado diretamente pela conta GitHub que já tem permissão para o workflow, inclusive `aloirr` quando habilitada. O preparo roda a suíte no SHA da versão, prepara a imagem e abre a issue de aprovação com as permissões vigentes, o Guardião e os checks do SHA. O deploy depende da aprovação explícita posterior na issue.
-- **Deploy**: `producao-liberar` → issue → comentário "aprovado vX.Y.Z" → `producao-aprovar` → `producao-publicar`, só com "aprovo deploy vX.Y.Z" do Alexandre. Uma publicação por vez na VM (ADR 0003).
+- **Produção e Deploy**: AWS Lightsail Caminho 2 (08/12/2026) — VM `macuxi` 100% por pacotes `.tar.gz` offline no S3 privado + túnel `macuxi-aws-lightsail` + cofres `0600`, zero GitHub em execução; publicação por workflow (`producao-liberar` → issue → `"aprovado vX.Y.Z"` → `producao-aprovar` → `producao-publicar`) só com `"aprovo deploy vX.Y.Z"` do Alexandre. Uma publicação por vez na VM (ADR 0003).
 - **Proibido**: force push, rebase do `main`, push direto ao `main`, merge com CI vermelho, apagar histórico.
 
 ## Definição de pronto
