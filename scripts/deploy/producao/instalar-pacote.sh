@@ -299,6 +299,19 @@ if [ "$PULAR_UP" != "1" ]; then
     cd "$PASTA"
     ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.env)
     [ -f banco.env ] && ENV_ARGS+=(--env-file banco.env)
+    if [ "$EH_PRIMEIRA_INSTALACAO" -eq 0 ] && [ -s "$PASTA/banco.env" ] && [ -s "$PASTA/admin.env" ]; then
+      log "aplicando migrações pendentes no banco do Macuxi ERP..."
+      for t in 1 2 3; do
+        if docker compose -f compose.yml -f compose.standalone.yml "${ENV_ARGS[@]}" --profile ferramentas run --rm --no-deps -T migrar; then
+          break
+        fi
+        [ "$t" = 3 ] && { echo "[instalar] ERRO: migrações do Macuxi ERP falharam 3 vezes" >&2; exit 1; }
+        log "migração falhou (tentativa $t); tentando novamente em 5 s..."
+        sleep 5
+      done
+      log "reaplicando GRANTs idempotentes pós-migração (BD-02)..."
+      docker compose -f compose.yml -f compose.standalone.yml "${ENV_ARGS[@]}" --profile ferramentas run --rm --no-deps -T migrar db/src/cli/reaplicar-grants.ts
+    fi
     if [ "$EH_PRIMEIRA_INSTALACAO" -eq 1 ]; then
       MACUXI_MODO_SETUP=1 MACUXIERP_SETUP_DIR="$CONFIG_DIR/erp" \
         docker compose -f compose.yml -f compose.standalone.yml "${ENV_ARGS[@]}" up -d
