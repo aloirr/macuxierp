@@ -1,10 +1,16 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **09/12/2026 07h34 (Manaus, UTC−4)** — **Frente ativa `T-0239` (Paridade 1:1 com `T-0251` no FDV):** Botão `(?)` ao lado do perfil (`Biblioteca de Conhecimento` / `Acionar suporte técnico`), página `/suporte` pré-preenchida enviando e-mail interno para `suporte@macuxifdv.com.br` e caixa `suporte@macuxifdv.com.br` garantida no schema `mail` (`.coord/tarefas/T-0239.md`, recado `R-20261209-113344-gerente-projetos`). **PASSO 0 concluído.** Marco anterior: **`T-0238` 100% concluída no `main`** (`#1657`–`#1665`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **09/12/2026 09h10 (Manaus, UTC−4)** — **`T-0239` 100% CONCLUÍDA NO `main` (Paridade 1:1 com `T-0251` no FDV, 5/5 pareceres `LIBERADO` no SHA final `1bfd6982`):** Botão `(?)` ao lado do perfil (`Biblioteca de Conhecimento` / `Acionar suporte técnico`), página `/suporte` pré-preenchida enviando e-mail interno para `suporte@macuxifdv.com.br` e caixa `suporte@macuxifdv.com.br` garantida no schema `mail` (`.coord/tarefas/T-0239.md`, PRs `#1666`–`#1672`). Produção na VM `macuxi` intacta (`v0.3.77-prod`), pronta para liberação de nova versão via Esteira Turbo quando autorizado pelo Alexandre. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Frente ativa 09/12/2026 07h34 (Manaus) — `T-0239` Botão `(?)` Biblioteca + Suporte Técnico
-- **Especificação e checklist por dono:** `.coord/tarefas/T-0239.md` · **Recado:** `R-20261209-113344-gerente-projetos`.
-- **PASSO 0 (`gerente-projetos`):** concluído. **Próximos lotes:** Lote 1 (`banco-dados`), Lote 2 (`engenheiro-software`), Lote 3 (`engenheiro-apps`), Lote 4 (`testes`).
+## Conclusão 09/12/2026 09h10 (Manaus) — `T-0239` Botão `(?)` Biblioteca + Suporte Técnico (100% no `main`)
+- **Especificação e checklist completo:** `.coord/tarefas/T-0239.md` · **Paridade 1:1:** `T-0251` em `aloirr/macuxifdv`.
+- **PRs mergeados por dono (CI 100% verde):**
+  - **PASSO 0 (`gerente-projetos`):** `#1666` (`547a1a73`) — especificação e recado `R-20261209-113344-gerente-projetos`.
+  - **LOTE 1 (`banco-dados`):** `#1667` (`a1120d03`) — migração `0148_suporte_caixa_e_chamados.sql` (caixa compartilhada `suporte@macuxifdv.com.br` + `plataforma.suporte_chamado`) + `reaplicar-grants-pos-restore.sql`.
+  - **LOTE 2 (`engenheiro-software`):** `#1668` (`d65e52b5`) — `packages/platform-sdk/src/suporte.ts` + `apps/api/src/suporte.ts` (`POST /v1/suporte/chamados`).
+  - **LOTE 3 (`engenheiro-apps`):** `#1669` (`02fa6309`) + remediação `#1671` (`421140f9`) — `BotaoAjuda` na `Casca` única + página `/suporte` (`MENOS É MAIS` 4 col solicitante, `Botões embaixo e juntos`, 222/222 arquivos, 1.871 testes verdes).
+  - **LOTE 4 (`testes`):** `#1670` (`4fd1d7d5`) + atualização `#1672` (`1bfd6982`) — `suporte-e-ajuda-t0239.db.test.ts` (4/4 verde no Postgres 16 real, 0 skipped).
+- **5 pareceres `LIBERADO` no SHA final `1bfd6982`:** `testes`, `corretor-redundancias` (0 achados), `designer-ux`, `design-de-marca` e `engenheiro-software` (0 🔴).
 
 ## Conclusão 09/12/2026 07h26 (Manaus) — `T-0238` Painel Unificado de Contas + Subdomínio por Empresa (100% no `main`)
 - **Especificação e checklist completo:** `.coord/tarefas/T-0238.md` · **Paridade 1:1:** `T-0250` em `aloirr/macuxifdv`.
