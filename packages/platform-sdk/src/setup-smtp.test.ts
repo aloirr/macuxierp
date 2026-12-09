@@ -43,22 +43,24 @@ describe('contratos setup e painel SMTP (platform-sdk)', () => {
     expect(estado.smtp_resumo?.tem_senha).toBe(true);
   });
 
-  it('valida AutorizarSetupEntradaSchema e ConcluirSetupEntradaSchema (senha >= 12 chars)', () => {
+  it('valida AutorizarSetupEntradaSchema e ConcluirSetupEntradaSchema (senha >= 8 chars com letras e especial)', () => {
     expect(AutorizarSetupEntradaSchema.parse({ codigo: '  MX-1234-ABCD  ' }).codigo).toBe('MX-1234-ABCD');
     expect(AutorizarSetupEntradaSchema.safeParse({ codigo: '123' }).success).toBe(false);
 
-    expect(
-      ConcluirSetupEntradaSchema.safeParse({
-        nome: 'Admin Master',
-        email: 'master@exemplo.invalid',
-        senha: 'curta',
-      }).success,
-    ).toBe(false);
+    for (const invalida of ['curta', 'abcdefgh', '1234567!']) {
+      expect(
+        ConcluirSetupEntradaSchema.safeParse({
+          nome: 'Admin Master',
+          email: 'master@exemplo.invalid',
+          senha: invalida,
+        }).success,
+      ).toBe(false);
+    }
 
     const ok = ConcluirSetupEntradaSchema.parse({
       nome: 'Admin Master',
       email: 'MASTER@Exemplo.Invalid',
-      senha: 'SenhaForte!2026#ERP',
+      senha: 'Macuxi!@',
     });
     expect(ok.email).toBe('master@exemplo.invalid');
   });

@@ -34,12 +34,11 @@ const CUMPRE: Readonly<Record<RegraSenhaId, (senha: string) => boolean>> = {
   especial: (s) => ESPECIAL.test(s),
 };
 
-/** As regras na ordem em que a tela mostra e a API devolve. */
+/** As regras na ordem em que a tela mostra e a API devolve (regra global permanente 08/12/2026: 8+ caracteres, letras e caractere especial). */
 export const REGRAS_SENHA: readonly RegraSenha[] = Object.freeze(
   [
     { id: 'caracteres', texto: `${SENHA_MINIMA} caracteres ou mais` },
     { id: 'letra', texto: 'Uma letra' },
-    { id: 'numero', texto: 'Um número' },
     { id: 'especial', texto: 'Um caractere especial' },
   ].map((r) => Object.freeze(r as RegraSenha)),
 );

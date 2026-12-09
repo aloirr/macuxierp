@@ -33,22 +33,21 @@ describe('regra única de senha do ERP (RN-CORE-32 do FDV; T-0052, Alexandre 23/
     expect(REGRAS_SENHA).toEqual([
       { id: 'caracteres', texto: '8 caracteres ou mais' },
       { id: 'letra', texto: 'Uma letra' },
-      { id: 'numero', texto: 'Um número' },
       { id: 'especial', texto: 'Um caractere especial' },
     ]);
     expect(Object.isFrozen(REGRAS_SENHA)).toBe(true);
     expect(REGRAS_SENHA.every((r) => Object.isFrozen(r))).toBe(true);
   });
 
-  it('aceita "abcdef1!" e acento como letra ("çãõ1234!")', () => {
+  it('aceita "abcdefg!", "abcdef1!" e acento como letra ("çãõabcd!")', () => {
+    expect(regrasDescumpridas('abcdefg!')).toEqual([]);
     expect(regrasDescumpridas('abcdef1!')).toEqual([]);
-    expect(regrasDescumpridas('çãõ1234!')).toEqual([]);
-    expect(SenhaNova.parse('abcdef1!')).toBe('abcdef1!');
+    expect(regrasDescumpridas('çãõabcd!')).toEqual([]);
+    expect(SenhaNova.parse('abcdefg!')).toBe('abcdefg!');
   });
 
   it('aponta a regra que falta', () => {
     expect(regrasDescumpridas('abcdefg1')).toEqual(['especial']);
-    expect(regrasDescumpridas('abcdefg!')).toEqual(['numero']);
     expect(regrasDescumpridas('1234567!')).toEqual(['letra']);
     expect(regrasDescumpridas('ab1!')).toEqual(['caracteres']);
   });
@@ -59,16 +58,16 @@ describe('regra única de senha do ERP (RN-CORE-32 do FDV; T-0052, Alexandre 23/
   });
 
   it('devolve os ids na ordem de REGRAS_SENHA', () => {
-    expect(regrasDescumpridas('')).toEqual(['caracteres', 'letra', 'numero', 'especial']);
-    expect(regrasDescumpridas('!!')).toEqual(['caracteres', 'letra', 'numero']);
+    expect(regrasDescumpridas('')).toEqual(['caracteres', 'letra', 'especial']);
+    expect(regrasDescumpridas('!!')).toEqual(['caracteres', 'letra']);
   });
 
   it('SenhaNova: um issue por regra, mensagem = texto e params.regra = id', () => {
     const r = SenhaNova.safeParse('abc');
     expect(r.success).toBe(false);
     const issues = r.error?.issues ?? [];
-    expect(issues.map((i) => i.message)).toEqual(['8 caracteres ou mais', 'Um número', 'Um caractere especial']);
-    expect(issues.map((i) => (i as { params?: { regra?: string } }).params?.regra)).toEqual(['caracteres', 'numero', 'especial']);
+    expect(issues.map((i) => i.message)).toEqual(['8 caracteres ou mais', 'Um caractere especial']);
+    expect(issues.map((i) => (i as { params?: { regra?: string } }).params?.regra)).toEqual(['caracteres', 'especial']);
   });
 
   it('SenhaNova recusa mais de 200 caracteres', () => {
@@ -77,12 +76,12 @@ describe('regra única de senha do ERP (RN-CORE-32 do FDV; T-0052, Alexandre 23/
   });
 
   it('erroSenhaForaDaRegra monta mensagem, campo, texto e detalhes; null quando cumpre', () => {
-    expect(erroSenhaForaDaRegra('abcdef1!')).toBeNull();
+    expect(erroSenhaForaDaRegra('abcdefg!')).toBeNull();
     expect(erroSenhaForaDaRegra('abc')).toEqual({
       mensagem: 'A senha não atende às regras',
       campo: 'senha_nova',
-      texto: '8 caracteres ou mais; Um número; Um caractere especial',
-      detalhes: ['caracteres', 'numero', 'especial'],
+      texto: '8 caracteres ou mais; Um caractere especial',
+      detalhes: ['caracteres', 'especial'],
     });
   });
 });

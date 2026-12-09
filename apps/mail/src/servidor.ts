@@ -513,8 +513,15 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     const s = await lerSessao(req);
     if (!s) return reply.status(401).send({ codigo: 'NAO_AUTENTICADO', mensagem: 'Sessão encerrada.' });
     const parsed = TrocarSenhaWebmailEntrada.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'A nova senha precisa ter ao menos 8 caracteres.' });
+    if (
+      !parsed.success ||
+      !/\p{L}/u.test(parsed.data.senha_nova) ||
+      !/[^\p{L}0-9\s]/u.test(parsed.data.senha_nova)
+    ) {
+      return reply.status(400).send({
+        codigo: 'VALIDACAO',
+        mensagem: 'A nova senha precisa ter pelo menos 8 caracteres, com letras e caractere especial.',
+      });
     }
 
     if (parsed.data.senha_nova.trim().toLowerCase() === SENHA_INICIAL_CONTA_MAIL) {
