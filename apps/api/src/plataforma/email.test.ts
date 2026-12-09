@@ -77,7 +77,7 @@ function contexto(consultar: (sql: string, params?: readonly unknown[]) => Promi
 describe('pluginEmailPlataforma (/v1/plataforma/email/*, ADR 0029)', () => {
   it('todas as rotas são exclusivas do Master (superadmin)', () => {
     const plugin = pluginEmailPlataforma({ chaveMail: CHAVE_MAIL });
-    expect(plugin.rotas.length).toBe(12);
+    expect(plugin.rotas.length).toBe(17);
     for (const r of plugin.rotas) {
       expect(permiteAcaoPlataforma('superadmin', r.acao)).toBe(true);
       expect(permiteAcaoPlataforma('administrador', r.acao)).toBe(false);

@@ -553,8 +553,8 @@ describe('T-0052 (RN-CORE-10): senha provisória e POST /v1/auth/senha (reposit�
     expect(r.json()).toEqual({
       codigo: 'VALIDACAO',
       mensagem: 'A senha não atende às regras',
-      campos: { senha_nova: '8 caracteres ou mais; Um número; Um caractere especial' },
-      detalhes: { regras: ['caracteres', 'numero', 'especial'] },
+      campos: { senha_nova: '8 caracteres ou mais; Um caractere especial' },
+      detalhes: { regras: ['caracteres', 'especial'] },
     });
   });
 

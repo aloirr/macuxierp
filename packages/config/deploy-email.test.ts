@@ -288,10 +288,10 @@ describe('compose.yml: email.env só na macuxierp-api', () => {
     return linhas.slice(i, fim === -1 ? undefined : fim).filter((l) => !l.trim().startsWith('#')).join('\n');
   }
 
-  it('texto: email.env aparece uma vez, no env_file da api, com required: true; fora do x-app e do worker', () => {
+  it('texto: email.env aparece uma vez, no env_file da api, com required: false (boot inicial sem SMTP); fora do x-app e do worker', () => {
     const semComentario = texto.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
     expect(semComentario.match(/email\.env/g)).toHaveLength(1);
-    expect(bloco(/^ {2}macuxierp-api:/)).toMatch(/env_file:\n\s+- \*segredos-env\n\s+- \{path: email\.env, required: true\}\n/);
+    expect(bloco(/^ {2}macuxierp-api:/)).toMatch(/env_file:\n\s+- \*segredos-env\n(?:\s+- \*[a-z-]+-env\n)*\s+- \{path: email\.env, required: false\}\n/);
     expect(bloco(/^x-app:/)).toContain('- &segredos-env {path: segredos.env, required: false}');
     expect(bloco(/^x-app:/)).not.toContain('email.env');
     expect(bloco(/^ {2}macuxierp-worker:/)).not.toContain('email.env');
@@ -321,10 +321,9 @@ describe('compose.yml: email.env só na macuxierp-api', () => {
     expect(comEmail).toEqual(['macuxierp-api']);
     expect(servicos['macuxierp-api']!.environment!.MACUXI_S3_CHAVE_ID).toBe('chave-ficticia');
     expect(servicos['macuxierp-worker']!.environment!.MACUXI_S3_CHAVE_ID).toBe('chave-ficticia');
-    // required: true — sem o email.env o compose para
+    // required: false (Caminho 2) — sem o email.env o compose sobe em modo pendente de SMTP
     rmSync(join(d, 'email.env'));
     const r = spawnSync('docker', ['compose', '-f', join(d, 'compose.yml'), 'config', '-q'], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...obrigatorias } });
-    expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('email.env');
+    expect(r.status, r.stderr).toBe(0);
   });
 });

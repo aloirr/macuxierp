@@ -232,7 +232,7 @@ describe.skipIf(!PG_DISPONIVEL)('ERP-04 — Aceite real em PostgreSQL 16 do prim
       [emailMaster, hashMaster],
     );
 
-    let agoraMs = new Date('2026-12-07T18:00:00.000Z').getTime();
+    let agoraMs = Date.now();
     const agora = () => new Date(agoraMs);
     const logs: string[] = [];
     const { dbctl, chamadas } = criarDbctlDescartavel(agora);
@@ -398,7 +398,7 @@ describe.skipIf(!PG_DISPONIVEL)('ERP-04 — Aceite real em PostgreSQL 16 do prim
       [emailMaster, hashMaster],
     );
 
-    let agoraMs = new Date('2026-12-07T19:00:00.000Z').getTime();
+    let agoraMs = Date.now();
     const agora = () => new Date(agoraMs);
     const logs: string[] = [];
     const { dbctl, chamadas } = criarDbctlDescartavel(agora);
