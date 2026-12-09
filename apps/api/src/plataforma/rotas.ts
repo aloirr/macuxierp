@@ -93,6 +93,9 @@ import { ContasDoPedido, novosLimitesEnvioTemporaria, type DependenciasContas, t
 import { pluginBancoDadosPlataforma } from './banco-dados';
 import type { ClienteDbctl } from './dbctl-cliente';
 import { pluginEmailPlataforma, type VerificarDominioResend } from './email';
+import type { ProvisionarSubdominioDnsFn } from './email-dns';
+import { pluginContasUnificadasPlataforma } from './contas-unificadas';
+import { criarClienteIdentidadesFdvHttp, type PortaIdentidadesFdv } from '../identidades-hub';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
 import { enriquecerVersoesProgramas, listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
@@ -138,6 +141,10 @@ export interface DependenciasPlataformaApi {
   chaveMail?: Buffer | null;
   /** ADR 0029 (Frente E): verificador Resend injetável para testes sem rede. */
   verificarDominioResend?: VerificarDominioResend;
+  /** T-0238: provisionador DNS injetável para testes sem rede. */
+  provisionarSubdominioDns?: ProvisionarSubdominioDnsFn;
+  /** T-0238: cliente HMAC do Hub de Identidades do FDV (injetável em testes). */
+  identidadesFdv?: PortaIdentidadesFdv;
   /** Paridade ADR 0090: chave mestra `MACUXIERP_CHAVE_IA` (32 bytes) para o cofre de provedores de IA. */
   chaveIa?: Buffer | null;
   /** Gerenciador do painel E-mail SMTP (`/v1/plataforma/smtp/*`) compartilhado com o setup inicial. */
@@ -485,9 +492,22 @@ export function montarPlataforma(
     chaveTotp: d.chaveTotp ?? null,
     confirmacaoSenha: c.confirmacao,
   });
+  const identidadesFdv =
+    d.identidadesFdv ??
+    (process.env.MACUXIERP_FDV_URL && (process.env.MACUXIERP_CHAVE_IDENTIDADE || d.chaveIntegracao)
+      ? criarClienteIdentidadesFdvHttp({
+          baseUrl: process.env.MACUXIERP_FDV_URL,
+          segredo: process.env.MACUXIERP_CHAVE_IDENTIDADE || d.chaveIntegracao!.toString('hex'),
+        })
+      : undefined);
   const pluginEmail = pluginEmailPlataforma({
     chaveMail: d.chaveMail ?? null,
     ...(d.verificarDominioResend ? { verificarDominioResend: d.verificarDominioResend } : {}),
+    ...(d.provisionarSubdominioDns ? { provisionarSubdominioDns: d.provisionarSubdominioDns } : {}),
+    ...(identidadesFdv ? { identidadesFdv } : {}),
+  });
+  const pluginContasUnificadas = pluginContasUnificadasPlataforma({
+    ...(identidadesFdv ? { identidadesFdv } : {}),
   });
   const gerenciadorSmtp =
     d.gerenciadorSetupSmtp ??
@@ -497,7 +517,7 @@ export function montarPlataforma(
       relogio: o.relogio,
     });
   const pluginSmtp = pluginSmtpPlataforma({ gerenciador: gerenciadorSmtp });
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail, pluginSmtp]) {
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail, pluginContasUnificadas, pluginSmtp]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);

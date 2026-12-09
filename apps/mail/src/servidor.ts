@@ -1398,8 +1398,13 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     if (preparo.erro === 503) return reply.status(503).send({ codigo: 'RESEND_NAO_CONFIGURADO', mensagem: preparo.mensagem });
 
     const apiKey = decifrarSegredo(preparo.cfg.api_key_cifrada!, FINALIDADE_MAIL_RESEND_API_KEY);
-    const dominio = preparo.cfg.dominio || DOMINIO_MAIL_PADRAO;
-    const messageId = `<${randomUUID()}@${dominio}>`;
+    const dominioFallback = preparo.cfg.dominio || DOMINIO_MAIL_PADRAO;
+    const arrobaIdx = preparo.remetenteEmail.lastIndexOf('@');
+    const dominioRemetente =
+      arrobaIdx > 0 && arrobaIdx < preparo.remetenteEmail.length - 1
+        ? preparo.remetenteEmail.slice(arrobaIdx + 1).trim().toLowerCase()
+        : dominioFallback;
+    const messageId = `<${randomUUID()}@${dominioRemetente}>`;
     const corpoTextoFinal =
       preparo.assinaturaTexto && !d.corpo_texto.includes(preparo.assinaturaTexto)
         ? `${d.corpo_texto.trimEnd()}\n\n--\n${preparo.assinaturaTexto}`

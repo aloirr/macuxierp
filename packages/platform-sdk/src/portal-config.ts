@@ -103,6 +103,7 @@ export type LicencaModuloPlataforma = z.infer<typeof LicencaModuloPlataforma>;
 export const EmpresaPlataforma = z.object({
   id: Id,
   slug: z.string().regex(PADRAO_SLUG_EMPRESA),
+  slug_subdominio: z.string().nullable().optional(),
   nome: z.string().min(2).max(120),
   fuso: z.string().min(1),
   situacao: z.enum(SITUACOES_EMPRESA),

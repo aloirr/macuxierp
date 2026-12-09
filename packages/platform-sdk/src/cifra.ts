@@ -87,6 +87,8 @@ export const FINALIDADE_MAIL_RESEND_WEBHOOK = 'mail.resend.webhook_secret@v1';
 export const FINALIDADE_MAIL_CONTA_TOTP = 'mail.conta.totp@v1';
 /** Finalidade do cifrado da chave de API dos provedores de IA em `plataforma.ia_provedor` (paridade ADR 0090). */
 export const FINALIDADE_IA_PROVEDOR_CHAVE_API = 'plataforma.ia_provedor.chave_api@v1';
+/** Finalidade do cifrado do Token de API DNS (Zone:DNS:Edit) no Macuxi Mail (T-0238). */
+export const FINALIDADE_MAIL_DNS_API_TOKEN = 'mail.dns.api_token@v1';
 export const FINALIDADES_SUBCHAVE = Object.freeze([
   FINALIDADE_COPIA_ENTRADA,
   FINALIDADE_AUDITORIA_EMAIL,
@@ -96,6 +98,7 @@ export const FINALIDADES_SUBCHAVE = Object.freeze([
   FINALIDADE_MAIL_RESEND_WEBHOOK,
   FINALIDADE_MAIL_CONTA_TOTP,
   FINALIDADE_IA_PROVEDOR_CHAVE_API,
+  FINALIDADE_MAIL_DNS_API_TOKEN,
 ] as const);
 export type FinalidadeSubchave = (typeof FINALIDADES_SUBCHAVE)[number];
 

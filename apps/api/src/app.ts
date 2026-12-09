@@ -96,6 +96,7 @@ import { montarPlataforma, responderLoginPlataforma, traduzido, type Dependencia
 import type { ServicoPlataforma } from './plataforma/servico';
 import { montarSessaoPlataforma } from './plataforma/sessao-situacao';
 import { montarRotasSetup, type DependenciasRotasSetup } from './setup/rotas';
+import { registrarRotasIdentidadesHubErp } from './identidades-hub';
 
 export const COOKIE_REFRESH = 'macuxierp_refresh';
 const CAMINHO_COOKIE = '/v1/auth';
@@ -152,6 +153,8 @@ export interface DependenciasApp {
   apiRest?: DependenciasApiRest;
   /** Primeira configuração (`/v1/setup/*`) e detecção de `primeira_configuracao` / `manutencao_banco`. */
   setup?: DependenciasSetupApp;
+  /** Segredo HMAC-SHA256 compartilhado para o Hub de Identidades ERP ↔ FDV (`/v1/identidades/*`). */
+  segredoHmacIdentidade?: string | null;
   /** Opções do pino; `false` desliga (testes). */
   logger?: boolean | Record<string, unknown>;
 }
@@ -437,6 +440,12 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     : undefined;
   plataformaRef.atual = plataforma;
   if (plataforma) montarSessaoPlataforma(app, plataforma);
+  const segredoHmacIdentidade =
+    d.segredoHmacIdentidade !== undefined
+      ? d.segredoHmacIdentidade
+      : process.env.MACUXIERP_CHAVE_IDENTIDADE ??
+        (d.plataforma?.chaveIntegracao ? d.plataforma.chaveIntegracao.toString('hex') : null);
+  registrarRotasIdentidadesHubErp(app, { banco: d.banco, segredoHmac: segredoHmacIdentidade });
   const segredoBff = d.plataforma?.segredoBff ?? null;
   const limiteLogin = d.limiteLogin ?? new LimitePorChave();
 
