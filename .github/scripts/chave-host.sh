@@ -18,8 +18,8 @@
 set -euo pipefail
 
 ALIAS='macuxierp-prod'
-# ED25519 da VM de produção, conferida pelo Alexandre na VM (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
-ESPERADA='SHA256:wRktlR17SPnfY7hK7u1/4XhMJ1qeON3xyFzF+b9Gy0s'
+# ED25519 da VM de produção macuxi, conferida pelo Alexandre na VM (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
+ESPERADA='SHA256:x/8iNh9NkmKruTetj5utHNkIGjKavQ3tPIpbfWvsh4o'
 
 [ $# -eq 3 ] || { echo "uso: $0 <entrada> <fonte> <known_hosts>" >&2; exit 2; }
 entrada="$1" fonte="$2" destino="$3"
