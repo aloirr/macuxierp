@@ -84,7 +84,6 @@ export const CAMINHOS_EMAIL_PLATAFORMA = Object.freeze({
   configTestar: '/email/config/testar',
   configRevogar: '/email/config/revogar',
   dnsConfig: '/email/dns/config',
-  subdominios: '/email/subdominios',
   subdominioProvisionar: (slug: string) => `/email/subdominios/${encodeURIComponent(slug)}/provisionar`,
   subdominioRevalidar: (slug: string) => `/email/subdominios/${encodeURIComponent(slug)}/revalidar`,
   entregas: '/email/entregas',
