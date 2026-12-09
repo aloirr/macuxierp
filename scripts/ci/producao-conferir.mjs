@@ -193,6 +193,51 @@ export function conferir({ sha, versao, dono, repositorio }, exec = executar) {
   return { sha, versao, dono: donoMin, api: `ghcr.io/${donoMin}/macuxierp-api@${d.digest}`, ci: n };
 }
 
+export const BUCKET_PACOTES_PADRAO = 'macuxi-pacotes-offline-883332786767';
+
+/** Prefixo imutável S3 de staging: staging/<produto>/<versao>/<sha40>/ */
+export function prefixoStagingS3({ produto = 'erp', versao, sha, bucket = BUCKET_PACOTES_PADRAO }) {
+  if (produto !== 'erp' && produto !== 'fdv') throw new Error(`produto inválido: ${produto}`);
+  if (!VERSAO_LIBERAR.test(String(versao || '')) && !TAG_PUBLICAR.test(String(versao || ''))) {
+    throw new Error(`versão inválida para S3: "${versao}"`);
+  }
+  if (!SHA_COMPLETO.test(String(sha || ''))) throw new Error(`SHA inválido para S3: "${sha}"`);
+  return `s3://${bucket}/staging/${produto}/${versao}/${sha}/`;
+}
+
+/** Prefixo imutável S3 de release promovida: releases/<produto>/<versao>/<sha40>/ */
+export function prefixoReleaseS3({ produto = 'erp', versao, sha, bucket = BUCKET_PACOTES_PADRAO }) {
+  if (produto !== 'erp' && produto !== 'fdv') throw new Error(`produto inválido: ${produto}`);
+  if (!VERSAO_LIBERAR.test(String(versao || '')) && !TAG_PUBLICAR.test(String(versao || ''))) {
+    throw new Error(`versão inválida para S3: "${versao}"`);
+  }
+  if (!SHA_COMPLETO.test(String(sha || ''))) throw new Error(`SHA inválido para S3: "${sha}"`);
+  return `s3://${bucket}/releases/${produto}/${versao}/${sha}/`;
+}
+
+/** Confere se o pacote imutável existe no S3 staging com .tar.zst (ou .tar.gz), SHA256SUMS e manifesto-base.json. */
+export function conferirPacoteStaging({ produto = 'erp', versao, sha, bucket = BUCKET_PACOTES_PADRAO }, exec = executar) {
+  let prefixo;
+  try {
+    prefixo = prefixoStagingS3({ produto, versao, sha, bucket });
+  } catch (e) {
+    return { erro: e.message };
+  }
+  let lista = '';
+  try {
+    lista = String(exec('aws', ['s3', 'ls', prefixo]));
+  } catch (e) {
+    return { erro: `não consegui consultar ${prefixo} no S3 (${String(e?.message ?? e).split('\n')[0]})` };
+  }
+  const temPacote = new RegExp(`macuxi${produto}-${versao.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.tar\\.(?:zst|gz)\\b`).test(lista);
+  const temSums = /\bSHA256SUMS\b/.test(lista);
+  const temManifesto = /\bmanifesto-base\.json\b/.test(lista);
+  if (!temPacote || !temSums || !temManifesto) {
+    return { erro: `pacote staging incompleto em ${prefixo} (pacote=${temPacote}, SHA256SUMS=${temSums}, manifesto-base=${temManifesto})` };
+  }
+  return { prefixo, release: prefixoReleaseS3({ produto, versao, sha, bucket }) };
+}
+
 const erro = (m) => console.log(`::error::${m}`);
 
 function principal(modo, env) {
@@ -236,7 +281,40 @@ function principal(modo, env) {
     console.log(`[producao] ${env.SHA}: suíte completa verde no run ${r.run}`);
     return 0;
   }
+  if (modo === 'pacote-staging') {
+    const r = conferirPacoteStaging({
+      produto: env.PRODUTO || 'erp',
+      versao: env.VERSAO,
+      sha: env.SHA,
+      bucket: env.S3_BUCKET || BUCKET_PACOTES_PADRAO,
+    });
+    if (r.erro) return erro(r.erro), 1;
+    console.log(`[producao] pacote staging íntegro: ${r.prefixo}`);
+    if (env.GITHUB_OUTPUT) {
+      appendFileSync(env.GITHUB_OUTPUT, `staging=${r.prefixo}\nrelease=${r.release}\nsha=${env.SHA}\nversao=${env.VERSAO}\n`);
+    }
+    return 0;
+  }
   if (modo === 'conferir') {
+    if (env.MODO_PACOTE_S3 === '1') {
+      const c = conferirCommit({ sha: env.SHA, versao: env.VERSAO, repositorio: env.GITHUB_REPOSITORY });
+      if (c.erro) return erro(c.erro), 1;
+      const s = conferirPacoteStaging({
+        produto: env.PRODUTO || 'erp',
+        versao: env.VERSAO,
+        sha: env.SHA,
+        bucket: env.S3_BUCKET || BUCKET_PACOTES_PADRAO,
+      });
+      if (s.erro) return erro(s.erro), 1;
+      console.log(`[producao] ${env.VERSAO} → ${env.SHA}: no main, CI verde (${c.ci} execução(ões)), pacote S3 ${s.prefixo}`);
+      if (env.GITHUB_OUTPUT) {
+        appendFileSync(
+          env.GITHUB_OUTPUT,
+          `sha=${env.SHA}\nversao=${env.VERSAO}\ndono=${String(env.DONO || '').toLowerCase()}\nstaging=${s.prefixo}\nrelease=${s.release}\n`,
+        );
+      }
+      return 0;
+    }
     const r = conferir({ sha: env.SHA, versao: env.VERSAO, dono: env.DONO, repositorio: env.GITHUB_REPOSITORY });
     if (r.erro) return erro(r.erro), 1;
     console.log(`[producao] ${r.versao} → ${r.sha}: no main, CI verde (${r.ci} execução(ões)), API ${r.api}`);
@@ -244,7 +322,7 @@ function principal(modo, env) {
       appendFileSync(env.GITHUB_OUTPUT, `sha=${r.sha}\nversao=${r.versao}\ndono=${r.dono}\napi=${r.api}\n`);
     return 0;
   }
-  console.error('uso: node scripts/ci/producao-conferir.mjs ref|entrada|commit|imagem|suite|conferir');
+  console.error('uso: node scripts/ci/producao-conferir.mjs ref|entrada|commit|imagem|suite|pacote-staging|conferir');
   return 2;
 }
 

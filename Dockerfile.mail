@@ -19,7 +19,7 @@ RUN find . ! -type d ! \( -name package.json -o -name pnpm-lock.yaml -o -name pn
 
 FROM base AS build
 COPY --from=manifestos /app/ ./
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --filter "mail..."
 COPY . .

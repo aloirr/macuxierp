@@ -158,6 +158,6 @@ test('workflows da trava: permissões mínimas por job, filtro barato no aprovar
   assert.match(pub, /producao-trava\.mjs publicar/);
   assert.match(pub, /issues: read/);
   assert.ok(pub.indexOf('producao-trava.mjs publicar') < pub.indexOf('name: PRODUCAO'), 'a trava vem antes do deploy');
-  assert.doesNotMatch(apr, /environment:|secrets\.(?!GITHUB_TOKEN)/, 'sem secret novo nem PRODUCAO no aprovar');
-  assert.doesNotMatch(lib, /secrets\.(?!GITHUB_TOKEN)/);
+  assert.doesNotMatch(apr, /environment:|secrets\.(?!(?:GITHUB_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_ROLE_TO_ASSUME)\b)/, 'sem secret de produção nem PRODUCAO no aprovar');
+  assert.doesNotMatch(lib, /environment:|secrets\.(?!(?:GITHUB_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_ROLE_TO_ASSUME|MACUXIERP_ACTIONS_KEY)\b)/, 'liberar só pode usar GITHUB_TOKEN, S3 staging e actions key (nunca SSH/Ed25519)');
 });

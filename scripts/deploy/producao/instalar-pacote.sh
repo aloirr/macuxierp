@@ -21,6 +21,9 @@ PASTA="${MACUXIERP_DIR:-/opt/macuxierp}"
 CONFIG_DIR="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi}"
 URL_ACESSO="${MACUXIERP_URL_PUBLICA:-http://localhost:3100}"
 SHA_EXTERNO=""
+MANIFESTO_ARQ=""
+CHAVE_PUB="${MACUXI_PACOTE_ED25519_PUB:-/etc/macuxi/pacote-ed25519.pub}"
+EXIGIR_ASSINATURA=0
 PULAR_UP="${MACUXIERP_INSTALAR_PULAR_UP:-0}"
 
 while [ $# -gt 0 ]; do
@@ -30,9 +33,12 @@ while [ $# -gt 0 ]; do
     --config-dir) CONFIG_DIR="${2:-}"; shift 2 ;;
     --url) URL_ACESSO="${2:-}"; shift 2 ;;
     --sha256sums) SHA_EXTERNO="${2:-}"; shift 2 ;;
+    --manifesto) MANIFESTO_ARQ="${2:-}"; shift 2 ;;
+    --chave-publica) CHAVE_PUB="${2:-}"; shift 2 ;;
+    --exigir-assinatura) EXIGIR_ASSINATURA=1; shift ;;
     --pular-up) PULAR_UP="1"; shift ;;
     -h|--help)
-      echo "Uso: bash instalar-pacote.sh <macuxierp-<versao>.tar.gz> [--usuario <user>] [--pasta <dir>] [--config-dir <dir>] [--url <url>] [--sha256sums <arquivo>]"
+      echo "Uso: bash instalar-pacote.sh <macuxierp-<versao>.tar.zst|.tar.gz> [--usuario <user>] [--pasta <dir>] [--config-dir <dir>] [--url <url>] [--sha256sums <arquivo>] [--manifesto <manifesto.json>] [--chave-publica <pub>] [--exigir-assinatura]"
       exit 0
       ;;
     *)
@@ -45,7 +51,7 @@ done
 log() { echo "[instalar-pacote] $*"; }
 erro() { echo "[instalar-pacote] ERRO: $*" >&2; exit 1; }
 
-[ -n "$PACOTE" ] && [ -f "$PACOTE" ] || erro "informe o caminho de um pacote .tar.gz existente"
+[ -n "$PACOTE" ] && [ -f "$PACOTE" ] || erro "informe o caminho de um pacote .tar.zst ou .tar.gz existente"
 command -v tar >/dev/null 2>&1 || erro "tar ausente"
 command -v sha256sum >/dev/null 2>&1 || erro "sha256sum ausente"
 command -v docker >/dev/null 2>&1 || erro "docker ausente"
@@ -55,6 +61,7 @@ command -v openssl >/dev/null 2>&1 || erro "openssl ausente"
 PACOTE_ABS="$(cd "$(dirname "$PACOTE")" && pwd)/$(basename "$PACOTE")"
 PASTA_PACOTE="$(dirname "$PACOTE_ABS")"
 NOME_PACOTE="$(basename "$PACOTE_ABS")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # 1. Conferência de integridade externa (se SHA256SUMS existir ao lado do tarball ou via --sha256sums)
 if [ -z "$SHA_EXTERNO" ] && [ -f "$PASTA_PACOTE/SHA256SUMS" ]; then
@@ -69,10 +76,18 @@ if [ -n "$SHA_EXTERNO" ]; then
   ) || erro "falha na verificação SHA256SUMS externa de $NOME_PACOTE: instalação abortada"
 fi
 
-# 2. Extração temporária e verificação obrigatória do SHA256SUMS interno
+# 2. Extração temporária (.tar.zst ou .tar.gz) e verificação obrigatória do SHA256SUMS interno
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/macuxierp-install.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
-tar -xzf "$PACOTE_ABS" -C "$TMP_DIR"
+case "$PACOTE_ABS" in
+  *.tar.zst)
+    command -v zstd >/dev/null 2>&1 || erro "zstd ausente para extrair $NOME_PACOTE"
+    zstd -dc "$PACOTE_ABS" | tar -xf - -C "$TMP_DIR"
+    ;;
+  *)
+    tar -xzf "$PACOTE_ABS" -C "$TMP_DIR"
+    ;;
+esac
 
 RAIZ_EXTRAIDA="$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 [ -n "$RAIZ_EXTRAIDA" ] && [ -f "$RAIZ_EXTRAIDA/SHA256SUMS" ] || erro "pacote inválido: SHA256SUMS interno ausente"
@@ -83,6 +98,25 @@ log "conferindo integridade dos artefatos internos (SHA256SUMS)"
   sha256sum -c SHA256SUMS >/dev/null
 ) || erro "falha na verificação SHA256SUMS interna do pacote: arquivos corrompidos ou adulterados"
 
+# 2b. Validação criptográfica Ed25519 offline (obrigatória com --exigir-assinatura ou se manifesto.json.sig estiver presente)
+if [ -z "$MANIFESTO_ARQ" ] && [ -f "$PASTA_PACOTE/manifesto.json" ] && [ -f "$PASTA_PACOTE/manifesto.json.sig" ]; then
+  MANIFESTO_ARQ="$PASTA_PACOTE/manifesto.json"
+fi
+if [ "$EXIGIR_ASSINATURA" -eq 1 ] || [ -n "$MANIFESTO_ARQ" ]; then
+  [ -n "$MANIFESTO_ARQ" ] && [ -f "$MANIFESTO_ARQ" ] || erro "manifesto.json obrigatório ausente para verificação Ed25519"
+  VERIFICADOR_MANIFESTO="$SCRIPT_DIR/manifesto-pacote.mjs"
+  [ -f "$VERIFICADOR_MANIFESTO" ] || VERIFICADOR_MANIFESTO="$RAIZ_EXTRAIDA/scripts/deploy/producao/manifesto-pacote.mjs"
+  [ -f "$VERIFICADOR_MANIFESTO" ] || erro "manifesto-pacote.mjs ausente"
+  log "validando assinatura Ed25519 offline contra $CHAVE_PUB"
+  node "$VERIFICADOR_MANIFESTO" verificar \
+    --manifesto "$MANIFESTO_ARQ" \
+    --sig "${MANIFESTO_ARQ}.sig" \
+    --chave-publica "$CHAVE_PUB" \
+    --pacote "$PACOTE_ABS" \
+    --sha256sums-interno "$RAIZ_EXTRAIDA/SHA256SUMS" \
+    --produto erp >/dev/null || erro "assinatura Ed25519 do pacote inválida: instalação abortada"
+fi
+
 [ -f "$RAIZ_EXTRAIDA/imagens/macuxierp-imagens.tar" ] || erro "imagens/macuxierp-imagens.tar ausente no pacote"
 [ -f "$RAIZ_EXTRAIDA/imagens/imagens.manifest" ] || erro "imagens/imagens.manifest ausente no pacote"
 [ -f "$RAIZ_EXTRAIDA/compose.yml" ] || erro "compose.yml ausente no pacote"
@@ -90,6 +124,12 @@ log "conferindo integridade dos artefatos internos (SHA256SUMS)"
 # 3. Carregamento offline das imagens Docker
 log "carregando imagens Docker offline (docker load)"
 docker load -i "$RAIZ_EXTRAIDA/imagens/macuxierp-imagens.tar"
+MAIL_NO_PACOTE=0
+if [ -f "$RAIZ_EXTRAIDA/imagens/macuxierp-mail.tar" ]; then
+  log "carregando imagem satélite macuxierp-mail offline (docker load)"
+  docker load -i "$RAIZ_EXTRAIDA/imagens/macuxierp-mail.tar"
+  MAIL_NO_PACOTE=1
+fi
 
 # 4. Diretórios, chaves 0600 e artefatos de produção
 umask 077
@@ -123,6 +163,10 @@ fi
 
 cp -p "$RAIZ_EXTRAIDA/compose.yml" "$PASTA/compose.yml"
 chmod 644 "$PASTA/compose.yml"
+if [ "$MAIL_NO_PACOTE" -eq 1 ] && [ -f "$RAIZ_EXTRAIDA/compose.mail.yml" ]; then
+  cp -p "$RAIZ_EXTRAIDA/compose.mail.yml" "$PASTA/compose.mail.yml"
+  chmod 644 "$PASTA/compose.mail.yml"
+fi
 cp -a "$RAIZ_EXTRAIDA/scripts/deploy/producao/." "$PASTA/scripts/deploy/producao/"
 cp -a "$RAIZ_EXTRAIDA/db/migrations/." "$PASTA/db/migrations/"
 if [ -d "$RAIZ_EXTRAIDA/db/sql" ]; then
@@ -261,6 +305,10 @@ if [ "$PULAR_UP" != "1" ]; then
     else
       MACUXI_MODO_SETUP=0 MACUXIERP_SETUP_DIR="$CONFIG_DIR/erp" \
         docker compose -f compose.yml -f compose.standalone.yml "${ENV_ARGS[@]}" up -d
+    fi
+    if [ "$MAIL_NO_PACOTE" -eq 1 ] && [ -f compose.mail.yml ]; then
+      log "atualizando serviço satélite macuxierp-mail sem derrubar API/Web/Worker"
+      docker compose -f compose.mail.yml "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail || true
     fi
   )
 fi

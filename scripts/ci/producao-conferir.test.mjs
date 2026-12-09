@@ -110,35 +110,49 @@ test('workflows: liberar, aprovar e publicar usam a mesma conferência; só o ap
   assert.doesNotMatch(lib, /gh workflow run|git\/refs|contents: write|actions: write/, 'o liberar para na issue: sem tag e sem disparo');
 });
 
-test('liberar monta a imagem da API (ADR 0051): CI verde antes do build, só se a tag não existe, do código do commit', () => {
+test('liberar monta artefato do commit (GHCR legado ou pacote S3 staging): CI verde antes do build, sem :main/--force/push: true', () => {
   const lib = ler('.github/workflows/producao-liberar.yml');
   const iCommit = lib.indexOf('producao-conferir.mjs commit');
-  const iImagem = lib.indexOf('producao-conferir.mjs imagem');
   const iBuild = lib.indexOf('docker/build-push-action');
-  assert.ok(iCommit > 0 && iCommit < iImagem && iImagem < iBuild, 'commit → imagem existe? → build');
-  assert.ok(iBuild < lib.lastIndexOf('producao-conferir.mjs conferir'), 'o digest é fixado depois do envio');
-  // todo passo de build/envio depende de a tag não existir
-  const passos = lib.slice(iImagem).split(/\n {6}- /).slice(1);
-  for (const p of passos.filter((x) => /setup-buildx|build-push|docker push|ref: \$\{\{ inputs\.sha \}\}/.test(x)))
-    assert.match(p, /if: steps\.existe\.outputs\.existe == '0'/, p.split('\n')[0]);
-  assert.match(lib, /context: alvo\n\s+file: alvo\/apps\/api\/Dockerfile/);
-  assert.doesNotMatch(lib, /macuxierp-api:main|--force|push: true/);
-  assert.match(lib, /needs: imagem/);
+  assert.ok(iCommit > 0 && iCommit < iBuild, 'commit verde antes do build');
+  if (lib.includes('\n  pacote_staging:\n')) {
+    assert.match(lib, /empacotar-versao\.sh/);
+    assert.match(lib, /staging\/erp\//);
+    assert.match(lib, /producao-conferir\.mjs (?:pacote-staging|conferir)/);
+    assert.doesNotMatch(lib, /macuxierp-api:main|--force|push: true/);
+  } else {
+    const iImagem = lib.indexOf('producao-conferir.mjs imagem');
+    assert.ok(iCommit < iImagem && iImagem < iBuild, 'commit → imagem existe? → build');
+    assert.ok(iBuild < lib.lastIndexOf('producao-conferir.mjs conferir'), 'o digest é fixado depois do envio');
+    const passos = lib.slice(iImagem).split(/\n {6}- /).slice(1);
+    for (const p of passos.filter((x) => /setup-buildx|build-push|docker push|ref: \$\{\{ inputs\.sha \}\}/.test(x)))
+      assert.match(p, /if: steps\.existe\.outputs\.existe == '0'/, p.split('\n')[0]);
+    assert.match(lib, /context: alvo\n\s+file: alvo\/apps\/api\/Dockerfile/);
+    assert.doesNotMatch(lib, /macuxierp-api:main|--force|push: true/);
+    assert.match(lib, /needs: imagem/);
+  }
 });
 
-test('suíte completa uma vez por versão (R-20261120-073449-alexandre): o liberar roda o ci.yml no SHA antes da imagem', () => {
+test('suíte completa uma vez por versão (R-20261120-073449-alexandre): o liberar roda o ci.yml no SHA e só abre a issue com tudo verde', () => {
   const lib = ler('.github/workflows/producao-liberar.yml');
   const ci = ler('.github/workflows/ci.yml');
-  const suite = lib.slice(lib.indexOf('\n  suite:\n'), lib.indexOf('\n  imagem:\n'));
+  const proxJob = lib.includes('\n  pacote_staging:\n') ? '\n  pacote_staging:\n' : '\n  imagem:\n';
+  const suite = lib.slice(lib.indexOf('\n  suite:\n'), lib.indexOf(proxJob));
   assert.match(suite, /needs: conferir\n/);
   assert.match(suite, /uses: \.\/\.github\/workflows\/ci\.yml\n/);
   assert.match(suite, /sha: \$\{\{ inputs\.sha \}\}/);
   assert.doesNotMatch(suite, /secrets|if:/, 'a suíte sempre roda e sem segredo');
-  // a imagem (e a issue, que depende dela) só sai com a suíte verde: sem if que a deixe passar com a suíte falha
-  const imagem = lib.slice(lib.indexOf('\n  imagem:\n'), lib.indexOf('\n    steps:', lib.indexOf('\n  imagem:\n')));
-  assert.match(imagem, /needs: \[conferir, suite\]/);
-  assert.doesNotMatch(imagem, /\bif:/);
-  assert.match(lib, /\n {2}abrir:\n[^]*?needs: imagem\n/);
+  if (lib.includes('\n  pacote_staging:\n')) {
+    const pkg = lib.slice(lib.indexOf('\n  pacote_staging:\n'), lib.indexOf('\n    steps:', lib.indexOf('\n  pacote_staging:\n')));
+    assert.match(pkg, /needs: conferir/);
+    assert.doesNotMatch(pkg, /\bif:/);
+    assert.match(lib, /\n {2}abrir:\n[^]*?needs: \[[^\]]*suite[^\]]*pacote_staging[^\]]*\]/);
+  } else {
+    const imagem = lib.slice(lib.indexOf('\n  imagem:\n'), lib.indexOf('\n    steps:', lib.indexOf('\n  imagem:\n')));
+    assert.match(imagem, /needs: \[conferir, suite\]/);
+    assert.doesNotMatch(imagem, /\bif:/);
+    assert.match(lib, /\n {2}abrir:\n[^]*?needs: imagem\n/);
+  }
   // o ci.yml aceita a chamada com o SHA, e todo checkout usa esse SHA
   assert.match(ci, /^ {2}workflow_call:\n {4}inputs:\n {6}sha:\n[^]*?required: true/m);
   assert.doesNotMatch(ci, /^ {2}schedule:/m, 'sem o semanal: a suíte do main só no manual e no liberar');
