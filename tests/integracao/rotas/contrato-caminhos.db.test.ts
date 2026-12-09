@@ -60,6 +60,8 @@ function casos(): { casos: Caso[]; semClasse: string[] } {
   const r: Caso[] = [];
   const semClasse: string[] = [];
   for (const constante of constantesDoWeb()) {
+    // Rotas de /v1/setup/* (Caminho 2) só montam quando o servidor sobe em modo primeira_configuracao (sem banco/SMTP).
+    if (constante === 'CAMINHOS_SETUP') continue;
     const achadas = ORIGENS.filter((o) => o.exportado[constante] !== undefined);
     const valor = achadas[0]?.exportado[constante];
     if (achadas.length !== 1 || !valor || typeof valor !== 'object') {

@@ -35,7 +35,15 @@ const dados = JSON.parse(readFileSync(DADOS, 'utf8'));
 const USUARIO = { email: dados.usuario.email, senha: dados.senha };
 const LISTA = '/fiscal/regras-fiscais';
 const CATALOGO = `${LISTA}/catalogo`;
-const DETALHE = /^\/fiscal\/regras-fiscais\/[0-9a-f-]{36}$/;
+const UUID_EXATO = /^[0-9a-f-]{36}$/;
+const ehUrlEdicao = (u) => {
+  const url = new URL(u);
+  return (url.pathname === LISTA && UUID_EXATO.test(url.searchParams.get('editar') ?? '')) || new RegExp(`^${LISTA}/[0-9a-f-]{36}$`).test(url.pathname);
+};
+const ehUrlNovo = (u) => {
+  const url = new URL(u);
+  return (url.pathname === LISTA && url.searchParams.get('novo') === '1') || url.pathname === `${LISTA}/nova`;
+};
 /** NCM e referência fictícios da regra criada pela tela (a referência marca a massa do e2e). */
 const NCM = '22029900';
 const REFERENCIA = 'Regra fictícia do e2e, sem valor fiscal';
@@ -59,9 +67,12 @@ p.setDefaultTimeout(60_000);
 
 const linhas = async (pg = p) => (await pg.locator('main tbody tr').allInnerTexts()).map((l) => l.replace(/\s+/g, ' ').trim());
 const linhaCom = (texto, pg = p) => pg.locator('main tbody tr', { hasText: texto });
-/** Espera a lista (a tabela ou o texto de vazio) depois da navegação. */
+/** Espera a lista sem janela de cadastro aberta (nem ?novo=1 nem ?editar=<id>). */
 async function esperarLista(pg = p) {
-  await pg.waitForURL((u) => new URL(u).pathname === LISTA, { timeout: 60_000 });
+  await pg.waitForURL((u) => {
+    const url = new URL(u);
+    return url.pathname === LISTA && !url.searchParams.has('novo') && !url.searchParams.has('editar');
+  }, { timeout: 60_000 });
   await pg.getByRole('heading', { level: 1, name: 'Regras fiscais' }).waitFor();
   await pg.waitForLoadState('networkidle').catch(() => undefined);
 }
@@ -79,11 +90,17 @@ async function salvarEVoltar(pg, rotulo) {
     throw new Error(`"${rotulo}" não voltou à lista; a tela mostra: ${(await avisoNaTela(pg)) || '(nada)'}`);
   }
 }
-/** Abre a regra pelo item "Editar" do menu "Ações ▾" da linha (T-0173; a regra fiscal segue como página, sem janela). */
+/** Abre a aba especificada dentro do formulário de regra fiscal (ERP-UI-03). */
+async function abrirAbaRegra(pg, rotulo) {
+  await pg.getByRole('tab', { name: rotulo, exact: true }).click();
+}
+/** Abre a regra pelo item "Editar" do menu "Ações ▾" da linha (ERP-UI-03: abre em janela modal sobre a lista). */
 async function abrirRegra(pg, texto) {
   await linhaCom(texto, pg).first().getByRole('button', { name: /^Ações de / }).click();
   await pg.getByRole('menuitem', { name: 'Editar', exact: true }).click();
-  await pg.waitForURL((u) => DETALHE.test(new URL(u).pathname));
+  await pg.waitForURL((u) => ehUrlEdicao(u));
+  await pg.locator('#campo-tributo').waitFor();
+  await abrirAbaRegra(pg, 'ICMS e ST');
   await pg.locator('#campo-aliquota_icms').waitFor();
   await pg.waitForLoadState('networkidle').catch(() => undefined);
 }
@@ -101,9 +118,9 @@ try {
   await passo('criar (RN-FIS-04): "+ Novo", preenche o ICMS fictício e "Salvar regra" → a regra aparece na lista (POST /v1/fiscal/regras)', async () => {
     await p.goto(`${BASE}${LISTA}`);
     await esperarLista();
-    // T-0147: "+ Novo" com esse texto exato, na barra do rodapé da lista (o nome da tela fica no título).
+    // T-0147 / ERP-UI-03: "+ Novo" na barra do rodapé abre a janela modal sobre a lista (?novo=1).
     await p.locator('main').getByRole('link', { name: '+ Novo', exact: true }).click();
-    await p.waitForURL((u) => new URL(u).pathname === `${LISTA}/nova`);
+    await p.waitForURL((u) => ehUrlNovo(u));
     await p.locator('#campo-tributo').waitFor();
     await p.waitForLoadState('networkidle').catch(() => undefined);
     await p.locator('#campo-tributo').selectOption('icms');
@@ -112,12 +129,14 @@ try {
     await p.locator('#campo-uf_origem').selectOption('AM');
     await p.locator('#campo-uf_destino').selectOption('AM');
     await p.locator('#campo-crt').selectOption('3');
-    await p.locator('#campo-codigo').selectOption('00');
-    await p.locator('#campo-aliquota_icms').fill('20');
     await p.locator('#campo-fonte_tipo').selectOption('outro');
     await p.locator('#campo-fonte_referencia').fill(REFERENCIA);
     await p.locator('#campo-versao').fill('e2e-1');
     await p.locator('#campo-vigencia_inicio').fill('2026-01-01');
+    await abrirAbaRegra(p, 'ICMS e ST');
+    await p.locator('#campo-codigo').waitFor();
+    await p.locator('#campo-codigo').selectOption('00');
+    await p.locator('#campo-aliquota_icms').fill('20');
     await print(p, '01-regra-nova.png');
     await salvarEVoltar(p, 'Salvar regra');
     const l = (await linhas()).find((x) => x.includes(NCM));
@@ -147,11 +166,11 @@ try {
     await salvarEVoltar(p, 'Salvar alterações');
     // A exclusão na aba velha leva o If-Match vencido: a API recusa (409) e a tela avisa, sem sair do formulário.
     await velha.getByRole('button', { name: 'Excluir regra', exact: true }).click();
-    await velha.getByRole('dialog').getByRole('button', { name: 'Excluir regra', exact: true }).click();
+    await velha.getByRole('dialog', { name: 'Excluir esta regra?' }).getByRole('button', { name: 'Excluir regra', exact: true }).click();
     await velha.getByText(/mudou depois de aberta/).first().waitFor({ timeout: 30_000 }).catch(async () => {
-      throw new Error(`a exclusão com If-Match vencido não foi recusada; a tela mostra: ${(await avisoNaTela(velha)) || '(nada)'} (URL ${new URL(velha.url()).pathname})`);
+      throw new Error(`a exclusão com If-Match vencido não foi recusada; a tela mostra: ${(await avisoNaTela(velha)) || '(nada)'} (URL ${velha.url()})`);
     });
-    exigir(DETALHE.test(new URL(velha.url()).pathname), 'a aba velha saiu do formulário depois da recusa');
+    exigir(ehUrlEdicao(velha.url()), 'a aba velha saiu do formulário depois da recusa');
     await print(velha, '03-excluir-recusado-if-match.png');
     await velha.close();
     await p.goto(`${BASE}${LISTA}`);
@@ -160,7 +179,7 @@ try {
     // Aberta de novo (If-Match atual): a exclusão vale e a regra sai da lista.
     await abrirRegra(p, NCM);
     await p.getByRole('button', { name: 'Excluir regra', exact: true }).click();
-    const dialogo = p.getByRole('dialog');
+    const dialogo = p.getByRole('dialog', { name: 'Excluir esta regra?' });
     await dialogo.waitFor();
     await print(p, '04-excluir-confirmar.png');
     await dialogo.getByRole('button', { name: 'Excluir regra', exact: true }).click();

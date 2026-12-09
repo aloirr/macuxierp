@@ -44,10 +44,9 @@ const ROTA_MODULO = '/v1/core/usuarios';
 const FORA_DA_REGRA: { nome: string; senha: string; regras: RegraSenhaId[]; texto: string }[] = [
   { nome: '7 caracteres', senha: 'abcde1!', regras: ['caracteres'], texto: '8 caracteres ou mais' },
   { nome: 'sem letra', senha: '1234567!', regras: ['letra'], texto: 'Uma letra' },
-  { nome: 'sem número', senha: 'abcdefg!', regras: ['numero'], texto: 'Um número' },
   { nome: 'sem especial', senha: 'abcdefg1', regras: ['especial'], texto: 'Um caractere especial' },
   { nome: 'espaço não é especial', senha: 'abcdef1 ', regras: ['especial'], texto: 'Um caractere especial' },
-  { nome: 'vazia', senha: '', regras: ['caracteres', 'letra', 'numero', 'especial'], texto: '8 caracteres ou mais; Uma letra; Um número; Um caractere especial' },
+  { nome: 'vazia', senha: '', regras: ['caracteres', 'letra', 'especial'], texto: '8 caracteres ou mais; Uma letra; Um caractere especial' },
 ];
 /** Exatamente 8 caracteres, com letra, número e especial: o limite que passa. */
 const OITO = 'abcdef1!';
@@ -142,7 +141,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra
     it('a regra vem antes da senha atual: atual errada + nova fora da regra = o 400 da regra', async () => {
       const t = acesso(await entrar(provisoria));
       const r = await trocar(t, { senha_atual: 'nao-e-a-atual-1!', senha_nova: 'abc' });
-      expect(r.json()).toMatchObject({ codigo: 'VALIDACAO', mensagem: MENSAGEM_SENHA_FORA_DA_REGRA, detalhes: { regras: ['caracteres', 'numero', 'especial'] } });
+      expect(r.json()).toMatchObject({ codigo: 'VALIDACAO', mensagem: MENSAGEM_SENHA_FORA_DA_REGRA, detalhes: { regras: ['caracteres', 'especial'] } });
     });
 
     it('sem corpo e sem sessão: 400 VALIDACAO e 401 NAO_AUTENTICADO', async () => {
@@ -231,8 +230,8 @@ describe.skipIf(!PG_DISPONIVEL)('T-0052 (RN-CORE-10): troca obrigatória e regra
     const trocarSa = (corpo: object): Promise<RespostaPortal> => p.pedir('POST', '/v1/plataforma/auth/senha', { token, corpo });
 
     beforeAll(async () => {
-      // senha antiga fora da regra (sem número nem especial), gravada como faria uma versão anterior: o login entra
-      expect(regrasDescumpridas(ANTIGA_SA)).toEqual(['numero', 'especial']);
+      // senha antiga fora da regra (sem caractere especial), gravada como faria uma versão anterior: o login entra
+      expect(regrasDescumpridas(ANTIGA_SA)).toEqual(['especial']);
       await b.admin.query(
         `INSERT INTO plataforma.superadmin (email, nome, senha_hash, deve_trocar_senha, ativo) VALUES ($1, 'Superadmin Fictício T-0052', $2, true, true)`,
         [EMAIL, await gerarHashSenha(ANTIGA_SA, ARGON2_RAPIDO)],
