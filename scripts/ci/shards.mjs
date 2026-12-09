@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Shards do job testes-pacotes do CI (R-20261114-221000-alexandre: CI de ~13 para 8–10 min). Sem dependência: node:fs.
+ * Shards do job testes-pacotes do CI (Esteira Turbo Macuxi: 6 shards calibrados por duração real em segundos).
+ * Sem dependência: node:fs.
  *
- * Divide os pacotes do filtro de testes do escopo (filtro_test do escopo.mjs) entre TOTAL shards, por peso:
- *   - peso de um pacote = nº de arquivos *.test.* na pasta dele (fora de node_modules, .turbo, .next, .expo e dist);
- *     *.db.test.* pesa 3 (banco efêmero, migração); mínimo 1;
- *   - com DB_SEM_SUPER, entra o item virtual "(admin sem superusuário)" com o peso do @macuxierp/db (a suíte do db de novo,
- *     no Postgres 5433 do mesmo job, T-0075).
+ * Divide os pacotes do filtro de testes do escopo (filtro_test do escopo.mjs) entre TOTAL shards, por peso (segundos):
+ *   - pacotes conhecidos usam duração real medida em segundos (`DURACOES_REAIS_S`), incluindo explicitamente o peso
+ *     do `@macuxierp/db` normal (310s) e do item virtual `(admin sem superusuário)` (320s);
+ *   - pacotes novos (fora da tabela) usam fallback automático baseado em `pesoDaPasta(pasta) * 8` (mínimo 10s).
  * Divisão LPT determinística: maior peso primeiro (empate pelo nome) vai para o shard de menor soma (empate no menor índice).
  *
- * Uso no CI: SHARD=1 TOTAL=3 FILTRO="--filter=a --filter=b" DB_SEM_SUPER=true node scripts/ci/shards.mjs
+ * Uso no CI: SHARD=1 TOTAL=6 FILTRO="--filter=a --filter=b" DB_SEM_SUPER=true node scripts/ci/shards.mjs
  *   FILTRO vazio = todos os pacotes; `--filter=//` (raiz) é ignorado. Saída no $GITHUB_OUTPUT (fora do CI, no stdout):
  *     filtro=<--filter=... do shard>   db_sem_super=true|false   vazio=true|false (nenhum pacote turbo no shard)
  * CRÍTICO: shard com vazio=true NÃO chama `turbo run test` (sem filtro o turbo rodaria todos os pacotes).
@@ -21,7 +21,30 @@ import { fileURLToPath } from 'node:url';
 import { lerWorkspace } from './escopo.mjs';
 
 export const SEM_SUPER = '(admin sem superusuário)';
+export const SHARDS_PADRAO = 6;
 const IGNORADAS = new Set(['node_modules', '.turbo', '.next', '.expo', 'dist']);
+
+/** Durações reais medidas em segundos por pacote no CI (Linux ubuntu-24.04 + PostgreSQL local). */
+export const DURACOES_REAIS_S = Object.freeze({
+  [SEM_SUPER]: 320,
+  '@macuxierp/db': 310,
+  '@macuxierp/cadastros': 115,
+  '@macuxierp/fiscal': 110,
+  '@macuxierp/core': 105,
+  '@macuxierp/integracao-fdv': 95,
+  '@macuxierp/faturamento': 85,
+  '@macuxierp/pedido': 80,
+  api: 65,
+  web: 60,
+  '@macuxierp/nfe-sefaz': 55,
+  '@macuxierp/sefaz-simulador': 45,
+  '@macuxierp/nfe-emissor': 40,
+  mail: 35,
+  worker: 30,
+  '@macuxierp/platform-sdk': 25,
+  '@macuxierp/ui': 20,
+  '@macuxierp/config': 10,
+});
 
 /** Peso de uma pasta de pacote: arquivos *.test.* (os *.db.test.* pesam 3), mínimo 1. */
 export function pesoDaPasta(pasta) {
@@ -38,6 +61,14 @@ export function pesoDaPasta(pasta) {
     }
   }
   return Math.max(1, peso);
+}
+
+/** Duração estimada em segundos: tabela calibrada de durações reais ou fallback proporcional ao nº de testes. */
+export function duracaoDoPacote(nome, pasta = null) {
+  if (Object.prototype.hasOwnProperty.call(DURACOES_REAIS_S, nome)) {
+    return DURACOES_REAIS_S[nome];
+  }
+  return pasta ? Math.max(10, pesoDaPasta(pasta) * 8) : 10;
 }
 
 /** Nomes do filtro do turbo (`--filter=a --filter=b`), sem a raiz (`--filter=//`). Vazio = null (todos). */
@@ -71,15 +102,15 @@ export function dividir(itens, total) {
   return shards;
 }
 
-/** Itens a dividir: os pacotes do filtro (todos, se vazio) com o peso e, com dbSemSuper, o item virtual do admin. */
+/** Itens a dividir: os pacotes do filtro (todos, se vazio) com duração real calibrada e, com dbSemSuper, o item virtual. */
 export function itensDoWorkspace({ pacotes }, raiz, filtro, dbSemSuper) {
   const nomes = nomesDoFiltro(filtro) ?? pacotes.map((p) => p.nome);
   const peso = (nome) => {
     const p = pacotes.find((x) => x.nome === nome);
-    return p ? pesoDaPasta(join(raiz, p.dir)) : 1;
+    return duracaoDoPacote(nome, p ? join(raiz, p.dir) : null);
   };
   const itens = [...new Set(nomes)].map((nome) => ({ nome, peso: peso(nome) }));
-  if (dbSemSuper) itens.push({ nome: SEM_SUPER, peso: peso('@macuxierp/db'), virtual: true });
+  if (dbSemSuper) itens.push({ nome: SEM_SUPER, peso: duracaoDoPacote(SEM_SUPER), virtual: true });
   return itens;
 }
 
@@ -116,7 +147,7 @@ function principal(env) {
   const d = decidirShard({ shard, total, itens });
   d.divisao.forEach((s, i) =>
     console.log(
-      `[shards] ${i + 1}/${total}${i + 1 === shard ? ' (este)' : ''} peso ${s.soma}: ${s.itens.map((x) => `${x.nome}=${x.peso}`).join(' ') || '-'}`,
+      `[shards] ${i + 1}/${total}${i + 1 === shard ? ' (este)' : ''} peso ${s.soma}s: ${s.itens.map((x) => `${x.nome}=${x.peso}s`).join(' ') || '-'}`,
     ),
   );
   const linhas = [`filtro=${d.filtro}`, `db_sem_super=${d.db_sem_super}`, `vazio=${d.vazio}`];

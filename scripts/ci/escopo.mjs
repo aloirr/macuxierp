@@ -266,7 +266,45 @@ async function baseDoPush(env) {
   return antes;
 }
 
-/** Run VERDE do CI que testou a mesma árvore (artefato ci-verde-<matriz>-<arvore>; a árvore é conferida no commit do run). */
+/** Caminhos que afetam o satélite macuxierp-mail. */
+export const CAMINHOS_MAIL = [
+  /^apps\/mail\//,
+  /^Dockerfile\.mail$/,
+  /^compose\.mail\.yml$/,
+  /^packages\/platform-sdk\//,
+  /^db\/migrations\/.*mail/i,
+  /^scripts\/deploy\/producao\/implantar-mail\.sh$/,
+];
+
+/** True se algum arquivo alterado afeta o macuxierp-mail; lista nula/ausente = fallback seguro true. */
+export function mailAfetado(arquivos) {
+  if (!Array.isArray(arquivos)) return true;
+  return arquivos.some((a) => CAMINHOS_MAIL.some((re) => re.test(String(a).trim())));
+}
+
+/**
+ * Calcula mail_afetado desde a última tag v* publicada (ou baseTag explícita) até shaAlvo.
+ * Fallback seguro: se não houver tag anterior ou git falhar, devolve mail_afetado=true.
+ */
+export function calcularMailAfetado({ shaAlvo = 'HEAD', baseTag = '' } = {}, exec = (...a) => git(...a)) {
+  try {
+    let base = String(baseTag || '').trim();
+    if (!base) {
+      const tags = exec('tag', '-l', 'v*', '--sort=-v:refname').split('\n').map((s) => s.trim()).filter(Boolean);
+      base = tags[0] ?? '';
+    }
+    if (!base) return { mail_afetado: true, base: '', motivo: 'sem_tag_anterior' };
+    const baseSha = exec('rev-parse', `${base}^{commit}`).trim();
+    const alvoSha = exec('rev-parse', `${shaAlvo}^{commit}`).trim();
+    if (baseSha === alvoSha) return { mail_afetado: false, base: baseSha, motivo: 'mesmo_commit' };
+    const arquivos = exec('diff', '--name-only', '--no-renames', baseSha, alvoSha).split('\n').filter(Boolean);
+    return { mail_afetado: mailAfetado(arquivos), base: baseSha, arquivos };
+  } catch (e) {
+    return { mail_afetado: true, base: '', motivo: `fallback_erro:${String(e?.message ?? e).split('\n')[0]}` };
+  }
+}
+
+/** Run VERDE do CI que testou a mesma árvore (artefato ci-verde-<matriz>-<arvore> ou run verde recente no main com tree SHA idêntico byte a byte). */
 async function verificacaoDaArvore(arvore, env) {
   const nomes = [`ci-verde-completa-${arvore}`, `ci-verde-afetados-${arvore}`];
   try {
@@ -283,6 +321,14 @@ async function verificacaoDaArvore(arvore, env) {
           tenta(() => git('fetch', '-q', '--depth=1', 'origin', run.head_sha));
         if (tenta(() => git('rev-parse', `${run.head_sha}^{tree}`)) === arvore) return run.id;
       }
+    }
+    // Fallback por HEAD^{tree} idêntico em run verde recente no main (ex.: commit de merge/revert sem mudança de árvore)
+    const recentes = await api('actions/workflows/ci.yml/runs?branch=main&status=success&per_page=10', env);
+    for (const run of recentes?.workflow_runs ?? []) {
+      if (!run?.head_sha || run.event === 'pull_request') continue;
+      if (tenta(() => git('cat-file', '-e', `${run.head_sha}^{commit}`)) === null)
+        tenta(() => git('fetch', '-q', '--depth=1', 'origin', run.head_sha));
+      if (tenta(() => git('rev-parse', `${run.head_sha}^{tree}`)) === arvore) return run.id;
     }
   } catch (e) {
     console.warn(`[escopo] verificação anterior indisponível (${e.message}): roda o que mudou`);
@@ -308,6 +354,17 @@ async function arquivosDoEvento(evento, env) {
 }
 
 async function principal(env) {
+  if (process.argv.includes('--mail-afetado')) {
+    const idxSha = process.argv.indexOf('--sha');
+    const shaAlvo = idxSha >= 0 && process.argv[idxSha + 1] ? process.argv[idxSha + 1] : (env.SHA || 'HEAD');
+    const idxBase = process.argv.indexOf('--base-tag');
+    const baseTag = idxBase >= 0 && process.argv[idxBase + 1] ? process.argv[idxBase + 1] : (env.BASE_MAIL_TAG || '');
+    const res = calcularMailAfetado({ shaAlvo, baseTag });
+    const linhas = [`mail_afetado=${String(res.mail_afetado)}`, `base_mail_sha=${res.base}`];
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${linhas.join('\n')}\n`);
+    else console.log(linhas.join('\n'));
+    return;
+  }
   const evento = env.GITHUB_EVENT_NAME;
   const workspace = lerWorkspace(process.cwd());
   const arvore = tenta(() => git('rev-parse', 'HEAD^{tree}')) ?? '';

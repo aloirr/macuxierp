@@ -32,7 +32,7 @@ FROM base AS build
 COPY --from=manifestos /app/ ./
 # Só a API, o worker e o que eles importam. Sem --prod: o esbuild do lock vem pelas devDependencies (vitest → vite).
 # --frozen-lockfile: exatamente o lock do commit.
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --filter "api..." --filter "worker..."
 COPY . .
