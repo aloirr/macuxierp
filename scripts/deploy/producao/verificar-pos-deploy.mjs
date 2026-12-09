@@ -10,6 +10,7 @@
  *       (e macuxierp-mail :8200/saude == 200 quando mailIncluido === true).
  */
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,7 +40,7 @@ export function avaliarQuatroProvas({
 
   // (b) Modo operação e banco ok
   const modo = saudeApi?.json?.modo;
-  const banco = saudeApi?.json?.banco;
+  const banco = saudeApi?.json?.banco ?? saudeApi?.json?.dependencias?.banco;
   if (modo !== 'operacao' || MODOS_PROIBIDOS.has(modo)) {
     falhas.push(`prova (b) falhou: modo="${modo ?? 'ausente'}" (exigido "operacao")`);
   }
@@ -52,7 +53,7 @@ export function avaliarQuatroProvas({
     falhas.push(`prova (c) falhou: consulta SQL READ ONLY de migrações falhou (${migracaoResultado?.erro ?? 'sem detalhe'})`);
   } else {
     if (migracaoHeadEsperada && migracaoHeadEsperada !== 'nenhuma' && !migracaoResultado.headAplicada) {
-      falhas.push(`prova (c) falhou: migração HEAD "${migracaoHeadEsperada}" não encontrada em schema_migrations`);
+      falhas.push(`prova (c) falhou: migração HEAD "${migracaoHeadEsperada}" não encontrada em controle.migracao`);
     }
     if ((migracaoResultado.errosGrantRls ?? 0) > 0) {
       falhas.push(`prova (c) falhou: ${migracaoResultado.errosGrantRls} erro(s) de GRANT/RLS detectado(s)`);
@@ -96,6 +97,35 @@ async function consultarHttp(url, timeoutMs = 8000) {
   }
 }
 
+function argsComposeErp(pasta) {
+  const args = ['compose', '-f', 'compose.yml'];
+  if (fs.existsSync(path.join(pasta, 'compose.standalone.yml'))) {
+    args.push('-f', 'compose.standalone.yml');
+  }
+  for (const env of ['.env', 'gerados.env', 'imagens.env', 'banco.env']) {
+    if (fs.existsSync(path.join(pasta, env))) args.push('--env-file', env);
+  }
+  return args;
+}
+
+function resolverContainerWorker(pasta, containerWorker) {
+  if (pasta && fs.existsSync(path.join(pasta, 'compose.yml'))) {
+    try {
+      const id = execFileSync('docker', [...argsComposeErp(pasta), 'ps', '-q', 'macuxierp-worker'], {
+        cwd: pasta,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+        .trim()
+        .split(/\r?\n/)[0];
+      if (id) return id;
+    } catch {
+      // fallback abaixo
+    }
+  }
+  return containerWorker;
+}
+
 function inspecionarContainer(nomeContainer) {
   try {
     const out = execFileSync(
@@ -120,24 +150,33 @@ function inspecionarContainer(nomeContainer) {
   }
 }
 
-function verificarMigracoesReadOnly({ containerApi, migracaoHead, tabelaMigracoes = 'schema_migrations' }) {
-  if (!containerApi) {
-    return { ok: false, erro: 'container API não informado para verificação READ ONLY' };
-  }
-  // Consulta 100% READ ONLY usando a conexão já configurada no container da API (ou psql)
+function verificarMigracoesReadOnly({ pasta, containerApi, migracaoHead }) {
   const nomeBase = String(migracaoHead || '').replace(/\.sql$/i, '').replace(/[^A-Za-z0-9_.-]/g, '');
   const sql = [
     'BEGIN TRANSACTION READ ONLY;',
-    `SELECT COUNT(*)::int FROM ${tabelaMigracoes} WHERE version = '${nomeBase}' OR version = '${nomeBase}.sql';`,
-    "SELECT COUNT(*)::int FROM pg_tables t JOIN pg_class c ON c.relname = t.tablename JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = t.schemaname WHERE t.schemaname NOT IN ('pg_catalog','information_schema','public') AND c.relrowsecurity = true AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid);",
+    `SELECT COUNT(*)::int FROM controle.migracao WHERE nome = '${nomeBase}.sql' OR nome = '${nomeBase}';`,
+    "SELECT COUNT(*)::int FROM pg_tables t JOIN pg_class c ON c.relname = t.tablename JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = t.schemaname WHERE t.schemaname NOT IN ('pg_catalog','information_schema','public','controle') AND c.relrowsecurity = true AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid);",
     'COMMIT;',
   ].join(' ');
   try {
-    const out = execFileSync(
-      'docker',
-      ['exec', containerApi, 'sh', '-lc', `psql -X -v ON_ERROR_STOP=1 -Atqc "${sql}"`],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim();
+    let out;
+    if (pasta && fs.existsSync(path.join(pasta, 'compose.yml'))) {
+      const composeArgs = [...argsComposeErp(pasta)];
+      if (fs.existsSync(path.join(pasta, 'admin.env'))) composeArgs.push('--env-file', 'admin.env');
+      out = execFileSync(
+        'docker',
+        [...composeArgs, '--profile', 'ferramentas', 'run', '--rm', '--no-deps', '-T', 'psql', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-Atqc', sql],
+        { cwd: pasta, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ).trim();
+    } else if (containerApi) {
+      out = execFileSync(
+        'docker',
+        ['exec', containerApi, 'sh', '-lc', `psql -X -v ON_ERROR_STOP=1 -Atqc "${sql}"`],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ).trim();
+    } else {
+      return { ok: false, erro: 'nem --pasta nem --container-api informado para verificação READ ONLY' };
+    }
     const linhas = out.split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s));
     const aplicadas = Number.parseInt(linhas[0] ?? '0', 10);
     const rlsSemPolitica = Number.parseInt(linhas[1] ?? '0', 10);
@@ -159,6 +198,7 @@ function lerFlag(args, nome, padrao = '') {
 async function main() {
   const args = process.argv.slice(2);
   const versao = lerFlag(args, '--versao', '');
+  const pasta = lerFlag(args, '--pasta', '');
   const apiUrl = lerFlag(args, '--api-url', 'http://127.0.0.1:8100/v1/saude');
   const webUrl = lerFlag(args, '--web-url', 'http://127.0.0.1:3100/login');
   const containerApi = lerFlag(args, '--container-api', '');
@@ -177,12 +217,13 @@ async function main() {
       consultarHttp(webUrl),
       mailIncluido ? consultarHttp(mailUrl) : Promise.resolve(null),
     ]);
-    const workerEstado = containerWorker
-      ? inspecionarContainer(containerWorker)
+    const idWorker = resolverContainerWorker(pasta, containerWorker);
+    const workerEstado = idWorker
+      ? inspecionarContainer(idWorker)
       : { status: 'running', restarting: false, restartCount: 0, health: 'none' };
     const migracaoResultado = pularSql
       ? { ok: true, headAplicada: true, errosGrantRls: 0 }
-      : verificarMigracoesReadOnly({ containerApi, migracaoHead });
+      : verificarMigracoesReadOnly({ pasta, containerApi, migracaoHead });
 
     ultimoResultado = avaliarQuatroProvas({
       versaoEsperada: versao,
