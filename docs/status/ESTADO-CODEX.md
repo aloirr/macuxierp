@@ -1,16 +1,22 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **08/12/2026 23h04 (Manaus, UTC−4)** — **Lotes A, B, C e D da `T-0237` (Esteira Turbo Macuxi, Paridade 1:1 com `T-0249` no FDV) 100% mergeados no `main`** e **Lote E (governança, PR `#1650`) com CI 100% verde** aguardando autorização nominal do Alexandre, preservando 100% da Blindagem Anti-Compactação (`#1640`, `#1643`, `#1641` `b2170874`), produção `v0.3.77-prod` + `macuxierp-mail:v0.3.77-prod` na VM `macuxi` e regra global de senha (`#1639`, `#1642`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 23h46 (Manaus, UTC−4)** — **`T-0237` (Esteira Turbo Macuxi, Paridade 1:1 com `T-0249` no FDV) 100% CONCLUÍDA (Lotes A–F)** no `main` e validada em VM descartável AWS Lightsail `macuxi-ensaio-turbo` (já destruída, custo zero residual), reduzindo o tempo pós-aprovação do ERP de **`479–502 s` (~8 min)** para **`44 s` (0 min 44 s, -91%)**, preservando 100% da Blindagem Anti-Compactação (`#1640`, `#1643`, `#1641` `b2170874`), produção `v0.3.77-prod` + `macuxierp-mail:v0.3.77-prod` na VM `macuxi` (intocada) e regra global de senha (`#1639`, `#1642`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Frente ativa 08/12/2026 23h04 (Manaus) — `T-0237` Esteira Turbo Macuxi
-- **Especificação e checklist persistente:** `.coord/tarefas/T-0237.md` · **Recado oficial:** `R-20261209-022740-gerente-projetos`.
-- **Concluídos e mergeados no `main` (CI 100% verde):**
+## Conclusão 08/12/2026 23h46 (Manaus) — `T-0237` Esteira Turbo Macuxi (100% Lotes A–F)
+- **Especificação e checklist persistente:** `.coord/tarefas/T-0237.md` · **Recados:** `R-20261209-022740-gerente-projetos` (início), `R-20261209-031038-gerente-projetos` (Lote E autorizado) e recado final de entrega.
+- **Todos os lotes mergeados no `main` (CI 100% verde):**
   - **PASSO 0 + LOTE A (`gerente-projetos`):** **PR `#1646`** (`45600dca`) — sessão aquecida, 5 pareceres em paralelo no SHA final e watch de 20 s.
   - **LOTE C (`engenheiro-apps`):** **PR `#1647`** (`81d6c79e`) — cache BuildKit seguro em `apps/web/Dockerfile`.
   - **LOTE B (`testes`):** **PR `#1648`** (`9d6f1ca5`) — seletor por grafo de impacto em modo `shadow` em `tests/scripts/rodar-antes-do-push.sh` (`--modo seletivo` travado/desligado por padrão).
   - **LOTE D (`engenheiro-software`):** **PR `#1649`** (`519ddd64`) — pacote imutável S3 `.tar.zst`, `SHA256SUMS` interno/externo, `macuxierp-mail` condicional, manifesto assinado Ed25519 offline, 4 provas pós-deploy + rollback automático, `6 shards` reais e `Tree-SHA`.
-- **Aguardando autorização nominal do Alexandre — LOTE E (`alexandre`, governança):** **PR `#1650`** (`alexandre/esteira-turbo-workflows`, commit `2525600f415f12e60c11650fff5954605fe5ffe0`), **CI 100% verde (`ci-ok: pass`)**.
-- **Próximo passo pós-merge do Lote E — LOTE F:** prova medida na VM descartável AWS Lightsail `macuxi-ensaio-turbo` (isolada da VM `macuxi` e do `macuxidb`), comprovando `<= 5 min` pós-aprovação, 4 provas, rollback automático, ciclo `Simulador → ERP → FDV → App` e destruição com custo zero residual.
+  - **LOTE E (`alexandre`, governança — autorizado nominalmente):** **PR `#1650`** (`9dbd927c`, commit `2525600f415f12e60c11650fff5954605fe5ffe0`) — `ci.yml` 6 shards + `TURBO_FORCE`, `producao-liberar.yml` paralelo com pacote em `staging/erp/`, `producao-aprovar.yml` + `producao-publicar.yml` promoção S3 sem rebuild + Ed25519 + 4 provas + `mail-publicar.yml`.
+  - **Correções reais capturadas pelo ensaio Lote F (`engenheiro-software`):** **PR `#1652`** (`091df9aa`, `controle.migracao` via `psql` READ ONLY, `worker` via `compose ps -q`, overlay `compose.mail.standalone.yml`) e **PR `#1653`** (`bfa8b187`, lockfile `/var/lock/macuxi-producao-vm.lock` `root:$SOCK_GRP` `0660` para Ubuntu 24.04 `fs.protected_regular=2`).
+- **Medições reais cronometradas — LOTE F (`macuxi-ensaio-turbo`, destruída ao final):**
+  - **Pós-aprovação ERP (Antes × Depois):** `479–502 s` (`7m59s–8m22s`, `v0.3.70`/`v0.3.71`) → **`44 s` (`0m44s`, `-91%`)** = `14 s` promoção S3 + Ed25519 + `30 s` download/verificação offline/load/subida/`macuxierp-mail`/4 provas reais.
+  - **Instalação limpa offline + 1ª configuração:** `15 s` S3 + `27 s` VM (`modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`, senha 8 chars+letra+especial).
+  - **Rollback automático sob falha pós-deploy (`v0.3.80-falha`):** `rc=3`, versão `v0.3.79-turbo2` restaurada saudável em **`21 s`**.
+  - **Ciclo funcional `Simulador → ERP → FDV → App`:** **`2 s`** (`CICLO_FUNCIONAL_COMPLETO_OK`).
+  - **Custo zero residual comprovado:** `macuxi-ensaio-turbo`, keypair e prefixos temporários S3 destruídos; `aws lightsail get-instances` confirma apenas `macuxi` (`running`) e `macuxidb` (`available`) intactos.
 
 ## Consolidação 08/12/2026 22h10 (Manaus) — `v0.3.77-prod` + Macuxi Mail + Regra Global de Senha + Blindagem 100% no `main`
 - **Regra global única de senha (mínimo 8 caracteres, letras e caractere especial, todos os perfis):**
