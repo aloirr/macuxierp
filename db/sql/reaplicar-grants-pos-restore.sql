@@ -661,7 +661,9 @@ GRANT EXECUTE ON FUNCTION plataforma.idem_plataforma_concluir(text,text,integer,
 GRANT EXECUTE ON FUNCTION plataforma.idem_plataforma_reservar(text,text,plataforma.sha256_hex) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.identidade_consultar_por_email(text) TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.identidade_liberar_acesso(uuid,text,text,text,text,uuid[],text) TO macuxierp_app, macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.identidade_listar_contas_hub() TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.identidade_sincronizar_local(text,text,boolean,text) TO macuxierp_app, macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.identidade_tenant_por_subdominio(text) TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.licencas_do_tenant() TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.mail_assinatura_padrao_salvar(text,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.mail_caixa_atualizar(uuid,text,text,text,text,boolean,text) TO macuxierp_config;
