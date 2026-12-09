@@ -100,6 +100,17 @@ node "$SCRIPT_DIR/manifesto-pacote.mjs" verificar \
 
 # 2. Execução serializada sob flock + snapshot para rollback automático
 mkdir -p "$(dirname "$TRAVA_VM")"
+if [ "$(id -u)" -eq 0 ]; then
+  [ ! -L "$TRAVA_VM" ] || erro "trava de deploy inválida (symlink): $TRAVA_VM"
+  SOCK_GRP="$(stat -c '%G' /var/run/docker.sock 2>/dev/null || echo docker)"
+  if [ -f "$TRAVA_VM" ]; then
+    chown "root:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || chown root:root "$TRAVA_VM"
+    chmod 660 "$TRAVA_VM" 2>/dev/null || true
+  else
+    install -o root -g "$SOCK_GRP" -m 660 /dev/null "$TRAVA_VM" 2>/dev/null \
+      || install -o root -g root -m 660 /dev/null "$TRAVA_VM"
+  fi
+fi
 exec 9>"$TRAVA_VM"
 flock -w 300 9 || erro "não consegui obter trava de deploy ($TRAVA_VM)"
 
