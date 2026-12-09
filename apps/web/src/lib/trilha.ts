@@ -26,6 +26,7 @@ export interface TelaForaDoMenu {
 export const TELAS_AVULSAS: readonly { rota: string; titulo: string }[] = [
   { rota: '/perfil', titulo: 'Meu perfil' },
   { rota: '/senha', titulo: 'Alterar senha' },
+  { rota: '/suporte', titulo: 'Suporte técnico' },
 ];
 
 const semBarraFinal = (s: string) => (s.length > 1 ? s.replace(/\/+$/, '') : s);

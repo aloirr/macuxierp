@@ -74,7 +74,8 @@ describe('T-0149: trilha da tela atual', () => {
   it('telas avulsas: só o nome da tela', () => {
     expect(montarTrilha('/perfil', GRUPOS, FORA)).toEqual([{ rotulo: 'Meu perfil' }]);
     expect(montarTrilha('/senha', GRUPOS, FORA)).toEqual([{ rotulo: 'Alterar senha' }]);
-    expect(TELAS_AVULSAS.map((t) => t.rota)).toEqual(['/perfil', '/senha']);
+    expect(montarTrilha('/suporte', GRUPOS, FORA)).toEqual([{ rotulo: 'Suporte técnico' }]);
+    expect(TELAS_AVULSAS.map((t) => t.rota)).toEqual(['/perfil', '/senha', '/suporte']);
   });
   it('início e Empresa › Licenças (a antiga /licencas não existe mais: 308 para /empresa/licencas)', () => {
     expect(montarTrilha('/', GRUPOS, FORA)).toEqual([{ rotulo: 'Início' }]);
