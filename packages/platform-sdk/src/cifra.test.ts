@@ -157,6 +157,7 @@ describe('derivarSubchave (ADR 0024 §2: subchave por finalidade da MACUXIERP_CH
       'mail.resend.webhook_secret@v1',
       'mail.conta.totp@v1',
       'plataforma.ia_provedor.chave_api@v1',
+      'mail.dns.api_token@v1',
     ]);
     expect(Object.isFrozen(FINALIDADES_SUBCHAVE)).toBe(true);
     expect(derivarSubchave(MESTRA_FIXA, FINALIDADE_COPIA_API_REST).equals(hkdfManual(MESTRA_FIXA, 'macuxierp/subchave', FINALIDADE_COPIA_API_REST))).toBe(true);

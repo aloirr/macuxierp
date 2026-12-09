@@ -13,8 +13,10 @@ const Uuid = z.string().regex(PADRAO_UUID, 'UUID inválido');
 
 /** Cookie exclusivo do webmail (isolado de `macuxierp_config` e `macuxierp_refresh`). */
 export const COOKIE_MAIL = 'mx_mail';
-/** AAD fixo da cifra AES-256-GCM das credenciais Resend no cofre do Macuxi Mail. */
+/** AAD fixo da cifra AES-256-GCM das credenciais de e-mail no cofre do Macuxi Mail. */
 export const AAD_MAIL_RESEND = 'macuxi-mail/config-resend@v1';
+/** AAD dedicado da cifra AES-256-GCM do Token de API DNS (T-0238). */
+export const AAD_MAIL_DNS = 'macuxi-mail/config-dns@v1';
 /** Limite por anexo: 15 MB. */
 export const TAMANHO_MAXIMO_ANEXO_MAIL = 15 * 1024 * 1024;
 /** Limite total por e-mail (soma dos anexos): 25 MB. */
@@ -72,6 +74,8 @@ export const CAMINHOS_EMAIL_PLATAFORMA = Object.freeze({
   contas: '/email/contas',
   conta: (id: string) => `/email/contas/${id}`,
   contaRedefinirSenha: (id: string) => `/email/contas/${id}/redefinir-senha`,
+  contaAtivar: '/email/contas/ativar',
+  usuariosElegiveis: '/email/usuarios-elegiveis',
   caixas: '/email/caixas',
   caixa: (id: string) => `/email/caixas/${id}`,
   caixaMembros: (id: string) => `/email/caixas/${id}/membros`,
@@ -79,6 +83,10 @@ export const CAMINHOS_EMAIL_PLATAFORMA = Object.freeze({
   config: '/email/config',
   configTestar: '/email/config/testar',
   configRevogar: '/email/config/revogar',
+  dnsConfig: '/email/dns/config',
+  subdominios: '/email/subdominios',
+  subdominioProvisionar: (slug: string) => `/email/subdominios/${encodeURIComponent(slug)}/provisionar`,
+  subdominioRevalidar: (slug: string) => `/email/subdominios/${encodeURIComponent(slug)}/revalidar`,
   entregas: '/email/entregas',
 } as const);
 
@@ -112,6 +120,9 @@ export const ContaMail = z.object({
   id: Uuid,
   nome: z.string().min(2).max(120),
   email: EmailCorporativo,
+  cargo: z.string().optional(),
+  tenant_id: Uuid.nullable().optional(),
+  empresa_nome: z.string().nullable().optional(),
   email_secundario: z.string().nullable().optional(),
   totp_status: StatusTotpMail,
   ativa: z.boolean(),
@@ -150,6 +161,37 @@ export const CriarContaMailResposta = z.object({
   senha_temporaria: z.string().min(8),
 });
 export type CriarContaMailResposta = z.infer<typeof CriarContaMailResposta>;
+
+export const AtivarContaMailComHashEntrada = z
+  .object({
+    email: EmailCorporativo,
+    nome_exibicao: z.string().trim().min(2, 'Informe o nome de exibição.').max(120),
+    cargo_assinatura: z.string().trim().max(120).optional().default(''),
+    email_secundario: EmailSecundarioOpcional,
+  })
+  .strict()
+  .refine(
+    (d) => !d.email_secundario || d.email_secundario.trim().toLowerCase() !== d.email,
+    {
+      path: ['email_secundario'],
+      message: 'O e-mail secundário não pode ser igual ao e-mail da conta.',
+    },
+  );
+export type AtivarContaMailComHashEntrada = z.infer<typeof AtivarContaMailComHashEntrada>;
+
+export const UsuarioElegivelEmail = z.object({
+  nome: z.string(),
+  email: EmailCorporativo,
+  empresa_nome: z.string(),
+  slug_subdominio: z.string().nullable(),
+  origem: z.enum(['erp', 'fdv', 'erp_fdv', 'equipe']),
+  cargo: z.string().default(''),
+  totp_status: StatusTotpMail.default('desligado'),
+  caixa_ativa: z.boolean(),
+  mail_conta_id: Uuid.nullable(),
+  email_secundario: z.string().nullable().default(null),
+});
+export type UsuarioElegivelEmail = z.infer<typeof UsuarioElegivelEmail>;
 
 export const AtualizarContaMailEntrada = z
   .object({
@@ -240,12 +282,52 @@ export const AssinaturaPadraoMailEntrada = z
   .strict();
 export type AssinaturaPadraoMailEntrada = z.infer<typeof AssinaturaPadraoMailEntrada>;
 
+export const RegistroDnsMail = z.object({
+  record: z.string().optional(),
+  type: z.string(),
+  name: z.string(),
+  value: z.string(),
+  priority: z.number().int().optional(),
+  ttl: z.union([z.number().int(), z.string()]).optional(),
+  status: z.string().optional(),
+});
+export type RegistroDnsMail = z.infer<typeof RegistroDnsMail>;
+
+export const SubdominioEmpresaMail = z.object({
+  id: Uuid.nullable().optional(),
+  tenant_id: Uuid.nullable().optional(),
+  slug_subdominio: z.string().nullable().optional(),
+  dominio: z.string(),
+  escopo_nome: z.string(),
+  provedor_domain_id: z.string().nullable().optional(),
+  regiao: z.string().default('sa-east-1'),
+  envio_habilitado: z.boolean().default(true),
+  recebimento_habilitado: z.boolean().default(true),
+  registros_dns: z.array(RegistroDnsMail).default([]),
+  situacao: z.enum(['pendente', 'verificado', 'erro']),
+  ultimo_erro: z.string().nullable().optional(),
+  ultima_verificacao_em: z.string().nullable().optional(),
+});
+export type SubdominioEmpresaMail = z.infer<typeof SubdominioEmpresaMail>;
+
+export const SalvarConfigDnsMailEntrada = z
+  .object({
+    dns_api_token: z.string().trim().min(8).max(256).optional(),
+    dns_zone_id: z.string().trim().max(120).nullable().optional(),
+    limpar_token: z.boolean().optional().default(false),
+  })
+  .strict();
+export type SalvarConfigDnsMailEntrada = z.infer<typeof SalvarConfigDnsMailEntrada>;
+
 export const ConfigResendMail = z.object({
   dominio: z.string(),
   api_key_configurada: z.boolean(),
   api_key_mascara: z.string(),
   webhook_secret_configurado: z.boolean(),
   webhook_secret_mascara: z.string(),
+  dns_api_token_configurado: z.boolean().optional(),
+  dns_api_token_mascara: z.string().optional(),
+  dns_zone_id: z.string().nullable().optional(),
   aviso_externo_email: z.string().nullable(),
   assinatura_padrao_texto: z.string(),
   assinatura_padrao_html: z.string(),
@@ -264,6 +346,8 @@ export const SalvarConfigResendMailEntrada = z
     dominio: DominioMail.default(DOMINIO_MAIL_PADRAO),
     api_key: z.string().trim().min(8).max(256).optional(),
     webhook_secret: z.string().trim().min(8).max(256).optional(),
+    dns_api_token: z.string().trim().min(8).max(256).optional(),
+    dns_zone_id: z.string().trim().max(120).nullable().optional(),
     aviso_externo_email: z.union([EmailCorporativo, z.literal('')]).nullable().optional(),
     limite_diario: z.number().int().min(1).max(1_000_000).optional().default(100),
     limite_mensal: z.number().int().min(1).max(10_000_000).optional().default(3000),
@@ -305,6 +389,7 @@ export const PainelEmailPlataformaResposta = z.object({
   contas: z.array(ContaMail),
   caixas_compartilhadas: z.array(CaixaCompartilhadaMail),
   config: ConfigResendMail,
+  subdominios: z.array(SubdominioEmpresaMail).optional(),
   metricas: MetricasMail,
   ultimos_eventos: z.array(EventoEntregaMail),
 });

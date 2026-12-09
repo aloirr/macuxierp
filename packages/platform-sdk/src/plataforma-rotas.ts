@@ -128,6 +128,14 @@ export const ACOES_PLATAFORMA = [
   'plataforma.smtp.ver',
   'plataforma.smtp.testar',
   'plataforma.smtp.salvar',
+  // T-0238: subdomínio por empresa, DNS automático de e-mail, ativação pré-preenchida e Painel Unificado Contas
+  'plataforma.empresa.subdominio',
+  'plataforma.email.dns_config_salvar',
+  'plataforma.email.subdominio_provisionar',
+  'plataforma.email.conta_ativar',
+  'plataforma.contas.ver',
+  'plataforma.contas.editar',
+  'plataforma.contas.inativar',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
@@ -215,6 +223,13 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.smtp.ver': null,
   'plataforma.smtp.testar': null,
   'plataforma.smtp.salvar': null,
+  'plataforma.empresa.subdominio': { assunto: 'empresas', verbo: 'editar' },
+  'plataforma.email.dns_config_salvar': null,
+  'plataforma.email.subdominio_provisionar': null,
+  'plataforma.email.conta_ativar': null,
+  'plataforma.contas.ver': { assunto: 'usuarios_clientes', verbo: 'ver' },
+  'plataforma.contas.editar': { assunto: 'usuarios_clientes', verbo: 'editar' },
+  'plataforma.contas.inativar': { assunto: 'usuarios_clientes', verbo: 'inativar' },
 });
 
 /**

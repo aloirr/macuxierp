@@ -12,8 +12,10 @@
  */
 import { randomInt } from 'node:crypto';
 import {
+  AAD_MAIL_DNS,
   AAD_MAIL_RESEND,
   AssinaturaPadraoMailEntrada,
+  AtivarContaMailComHashEntrada,
   AtualizarCaixaMailEntrada,
   AtualizarContaMailEntrada,
   CAMINHOS_EMAIL_PLATAFORMA,
@@ -26,7 +28,9 @@ import {
   definirPluginPlataforma,
   definirRotaPlataforma,
   derivarSubchave,
+  DOMINIO_BASE_MACUXI,
   ErroApi,
+  FINALIDADE_MAIL_DNS_API_TOKEN,
   FINALIDADE_MAIL_RESEND_API_KEY,
   FINALIDADE_MAIL_RESEND_WEBHOOK,
   gerarSenhaTemporaria,
@@ -36,14 +40,20 @@ import {
   PainelEmailPlataformaResposta,
   RedefinirSenhaMailEntrada,
   RedefinirSenhaMailResposta,
+  SalvarConfigDnsMailEntrada,
   SalvarConfigResendMailEntrada,
   SENHA_INICIAL_CONTA_MAIL,
+  SlugSubdominioEmpresa,
+  SubdominioEmpresaMail,
   TestarConexaoResendResposta,
+  UsuarioElegivelEmail,
   uuidDaRota,
   type PluginPlataforma,
 } from '@macuxierp/platform-sdk';
 import { gerarHashSenha } from '../auth/senha';
 import { noContrato } from './equipe';
+import { provisionarSubdominioDnsHttp, type ProvisionarSubdominioDnsFn } from './email-dns';
+import { portaIdentidadesFdvVazia, type PortaIdentidadesFdv } from '../identidades-hub';
 
 const NO_STORE = Object.freeze({ 'cache-control': 'no-store', pragma: 'no-cache' });
 const noStore = <T>(corpo: T, status = 200) => ({ status, corpo, cabecalhos: NO_STORE });
@@ -62,6 +72,8 @@ export interface DependenciasEmailPlataforma {
   hashSenha?: (senha: string) => Promise<string>;
   gerarSenha?: () => string;
   verificarDominioResend?: VerificarDominioResend;
+  provisionarSubdominioDns?: ProvisionarSubdominioDnsFn;
+  identidadesFdv?: PortaIdentidadesFdv;
 }
 
 const sortearPadrao = (limite: number): number => randomInt(0, limite);
@@ -362,8 +374,362 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
           ],
         );
 
+        if (e.corpo.dns_api_token || e.corpo.dns_zone_id !== undefined) {
+          let dnsTokenCifrado: Buffer | null = null;
+          let dnsTokenMascara: string | null = null;
+          if (e.corpo.dns_api_token) {
+            const chaveMestra = exigirChaveMail(deps.chaveMail);
+            const subDns = derivarSubchave(chaveMestra, FINALIDADE_MAIL_DNS_API_TOKEN);
+            dnsTokenCifrado = cifrarCampo({ chave: subDns, tenantId: AAD_MAIL_DNS, claro: e.corpo.dns_api_token });
+            dnsTokenMascara = mascararSegredoMail(e.corpo.dns_api_token);
+          }
+          await c.tx.consultar('SELECT plataforma.mail_dns_config_salvar($1, $2, $3, $4, $5)', [
+            dnsTokenCifrado,
+            dnsTokenMascara,
+            e.corpo.dns_zone_id ?? null,
+            false,
+            c.request_id,
+          ]);
+        }
+
         const [p] = await c.tx.consultar<{ p: unknown }>('SELECT plataforma.mail_painel() AS p');
         return noStore(noContrato(`PUT ${CAMINHOS_EMAIL_PLATAFORMA.config}`, PainelEmailPlataformaResposta, p?.p));
+      },
+    }),
+
+    definirRotaPlataforma({
+      metodo: 'PUT',
+      caminho: CAMINHOS_EMAIL_PLATAFORMA.dnsConfig,
+      acao: 'plataforma.email.dns_config_salvar',
+      corpo: SalvarConfigDnsMailEntrada,
+      async executar(c, e) {
+        let dnsTokenCifrado: Buffer | null = null;
+        let dnsTokenMascara: string | null = null;
+        if (!e.corpo.limpar_token && e.corpo.dns_api_token) {
+          const chaveMestra = exigirChaveMail(deps.chaveMail);
+          const subDns = derivarSubchave(chaveMestra, FINALIDADE_MAIL_DNS_API_TOKEN);
+          dnsTokenCifrado = cifrarCampo({ chave: subDns, tenantId: AAD_MAIL_DNS, claro: e.corpo.dns_api_token });
+          dnsTokenMascara = mascararSegredoMail(e.corpo.dns_api_token);
+        }
+        await c.tx.consultar('SELECT plataforma.mail_dns_config_salvar($1, $2, $3, $4, $5)', [
+          dnsTokenCifrado,
+          dnsTokenMascara,
+          e.corpo.dns_zone_id ?? null,
+          e.corpo.limpar_token,
+          c.request_id,
+        ]);
+        const [p] = await c.tx.consultar<{ p: unknown }>('SELECT plataforma.mail_painel() AS p');
+        return noStore(noContrato(`PUT ${CAMINHOS_EMAIL_PLATAFORMA.dnsConfig}`, PainelEmailPlataformaResposta, p?.p));
+      },
+    }),
+
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: '/email/subdominios/:slug/provisionar',
+      acao: 'plataforma.email.subdominio_provisionar',
+      async executar(c, e) {
+        const chaveMestra = exigirChaveMail(deps.chaveMail);
+        const slugRaw = decodeURIComponent(String(e.params.slug ?? '')).trim().toLowerCase();
+        const ehRaiz = slugRaw === 'raiz' || slugRaw === DOMINIO_BASE_MACUXI;
+        const slug = ehRaiz ? null : SlugSubdominioEmpresa.parse(slugRaw);
+        const dominioAlvo = ehRaiz ? DOMINIO_BASE_MACUXI : `${slug}.${DOMINIO_BASE_MACUXI}`;
+
+        const [cfgEmail] = await c.tx.consultar<{ dominio: string; api_key_cifrada: Buffer | null }>(
+          'SELECT dominio, api_key_cifrada FROM plataforma.mail_config_ler_cifrada()',
+        );
+        if (!cfgEmail?.api_key_cifrada) {
+          throw new ErroApi(400, 'EMAIL_SEM_CHAVE', 'Salve a Chave da API de e-mail antes de provisionar o DNS.');
+        }
+        const [cfgDns] = await c.tx.consultar<{ dns_api_token_cifrado: Buffer | null; dns_zone_id: string | null }>(
+          'SELECT dns_api_token_cifrado, dns_zone_id FROM plataforma.mail_dns_config_ler_cifrada()',
+        );
+        if (!cfgDns?.dns_api_token_cifrado) {
+          throw new ErroApi(400, 'DNS_SEM_TOKEN', 'Salve o Token de API DNS antes de provisionar o subdomínio.');
+        }
+
+        const apiKeyEmail = decifrarCampo({
+          chave: derivarSubchave(chaveMestra, FINALIDADE_MAIL_RESEND_API_KEY),
+          tenantId: AAD_MAIL_RESEND,
+          cifrado: cfgEmail.api_key_cifrada,
+        }).toString('utf8');
+        const dnsApiToken = decifrarCampo({
+          chave: derivarSubchave(chaveMestra, FINALIDADE_MAIL_DNS_API_TOKEN),
+          tenantId: AAD_MAIL_DNS,
+          cifrado: cfgDns.dns_api_token_cifrado,
+        }).toString('utf8');
+
+        const [listaSub] = await c.tx.consultar<{ s: Array<{ tenant_id?: string | null; slug_subdominio?: string | null; dominio: string; escopo_nome: string; provedor_domain_id?: string | null }> }>(
+          'SELECT plataforma.mail_subdominio_listar() AS s',
+        );
+        const atual = (listaSub?.s ?? []).find((x) => x.dominio.toLowerCase() === dominioAlvo);
+
+        const provisionar = deps.provisionarSubdominioDns ?? provisionarSubdominioDnsHttp;
+        const resultado = await provisionar({
+          dominio: dominioAlvo,
+          zonaRaiz: cfgEmail.dominio || DOMINIO_BASE_MACUXI,
+          apiKeyEmail,
+          dnsApiToken,
+          dnsZoneId: cfgDns.dns_zone_id,
+          provedorDomainIdExistente: atual?.provedor_domain_id ?? null,
+          apenasRevalidar: false,
+        });
+
+        const [salvo] = await c.tx.consultar<{ s: unknown }>(
+          'SELECT plataforma.mail_subdominio_salvar($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) AS s',
+          [
+            atual?.tenant_id ?? null,
+            slug,
+            dominioAlvo,
+            atual?.escopo_nome ?? (ehRaiz ? 'Equipe interna' : slug ?? dominioAlvo),
+            resultado.provedor_domain_id,
+            resultado.regiao,
+            JSON.stringify(resultado.registros_dns),
+            resultado.situacao,
+            resultado.ultimo_erro,
+            c.request_id,
+          ],
+        );
+
+        return noStore({
+          subdominio: noContrato('POST /email/subdominios/:slug/provisionar', SubdominioEmpresaMail, salvo?.s),
+          registros_criados: resultado.registros_criados,
+          registros_atualizados: resultado.registros_atualizados,
+        });
+      },
+    }),
+
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: '/email/subdominios/:slug/revalidar',
+      acao: 'plataforma.email.subdominio_provisionar',
+      async executar(c, e) {
+        const chaveMestra = exigirChaveMail(deps.chaveMail);
+        const slugRaw = decodeURIComponent(String(e.params.slug ?? '')).trim().toLowerCase();
+        const ehRaiz = slugRaw === 'raiz' || slugRaw === DOMINIO_BASE_MACUXI;
+        const slug = ehRaiz ? null : SlugSubdominioEmpresa.parse(slugRaw);
+        const dominioAlvo = ehRaiz ? DOMINIO_BASE_MACUXI : `${slug}.${DOMINIO_BASE_MACUXI}`;
+
+        const [cfgEmail] = await c.tx.consultar<{ dominio: string; api_key_cifrada: Buffer | null }>(
+          'SELECT dominio, api_key_cifrada FROM plataforma.mail_config_ler_cifrada()',
+        );
+        if (!cfgEmail?.api_key_cifrada) {
+          throw new ErroApi(400, 'EMAIL_SEM_CHAVE', 'Salve a Chave da API de e-mail antes de revalidar o subdomínio.');
+        }
+        const apiKeyEmail = decifrarCampo({
+          chave: derivarSubchave(chaveMestra, FINALIDADE_MAIL_RESEND_API_KEY),
+          tenantId: AAD_MAIL_RESEND,
+          cifrado: cfgEmail.api_key_cifrada,
+        }).toString('utf8');
+
+        const [listaSub] = await c.tx.consultar<{ s: Array<{ tenant_id?: string | null; slug_subdominio?: string | null; dominio: string; escopo_nome: string; provedor_domain_id?: string | null }> }>(
+          'SELECT plataforma.mail_subdominio_listar() AS s',
+        );
+        const atual = (listaSub?.s ?? []).find((x) => x.dominio.toLowerCase() === dominioAlvo);
+
+        const provisionar = deps.provisionarSubdominioDns ?? provisionarSubdominioDnsHttp;
+        const resultado = await provisionar({
+          dominio: dominioAlvo,
+          zonaRaiz: cfgEmail.dominio || DOMINIO_BASE_MACUXI,
+          apiKeyEmail,
+          dnsApiToken: '',
+          provedorDomainIdExistente: atual?.provedor_domain_id ?? null,
+          apenasRevalidar: true,
+        });
+
+        const [salvo] = await c.tx.consultar<{ s: unknown }>(
+          'SELECT plataforma.mail_subdominio_salvar($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) AS s',
+          [
+            atual?.tenant_id ?? null,
+            slug,
+            dominioAlvo,
+            atual?.escopo_nome ?? (ehRaiz ? 'Equipe interna' : slug ?? dominioAlvo),
+            resultado.provedor_domain_id,
+            resultado.regiao,
+            JSON.stringify(resultado.registros_dns),
+            resultado.situacao,
+            resultado.ultimo_erro,
+            c.request_id,
+          ],
+        );
+
+        return noStore({
+          subdominio: noContrato('POST /email/subdominios/:slug/revalidar', SubdominioEmpresaMail, salvo?.s),
+        });
+      },
+    }),
+
+    definirRotaPlataforma({
+      metodo: 'GET',
+      caminho: CAMINHOS_EMAIL_PLATAFORMA.usuariosElegiveis,
+      acao: 'plataforma.email.ver',
+      async executar(c) {
+        const fdv = deps.identidadesFdv ?? portaIdentidadesFdvVazia;
+        const [erpRaw] = await c.tx.consultar<{
+          d: {
+            contas: Array<{
+              nome: string;
+              email: string;
+              empresa_nome: string;
+              slug_subdominio: string | null;
+              erp_perfil: string | null;
+              email_corporativo_ativo: boolean;
+              mail_conta_id: string | null;
+              mail_totp_status: 'ativo' | 'pendente' | 'desligado';
+              mail_cargo: string;
+              mail_email_secundario: string | null;
+            }>;
+          };
+        }>('SELECT plataforma.contas_unificadas_listar() AS d');
+        const [painelRaw] = await c.tx.consultar<{
+          p: {
+            contas: Array<{
+              id: string;
+              nome: string;
+              email: string;
+              cargo?: string;
+              empresa_nome?: string | null;
+              totp_status: 'ativo' | 'pendente' | 'desligado';
+              ativa: boolean;
+              email_secundario?: string | null;
+            }>;
+          };
+        }>('SELECT plataforma.mail_painel() AS p');
+        const dadosFdv = await fdv.listarContas();
+
+        const mailPorEmail = new Map(
+          (painelRaw?.p?.contas ?? []).map((mc) => [mc.email.trim().toLowerCase(), mc] as const),
+        );
+
+        const mapa = new Map<string, UsuarioElegivelEmail>();
+
+        for (const u of erpRaw?.d?.contas ?? []) {
+          const email = u.email.trim().toLowerCase();
+          const mc = mailPorEmail.get(email);
+          mapa.set(email, {
+            nome: u.nome,
+            email,
+            empresa_nome: u.empresa_nome,
+            slug_subdominio: u.slug_subdominio,
+            origem: 'erp',
+            cargo: u.mail_cargo || u.erp_perfil || '',
+            totp_status: mc?.totp_status ?? u.mail_totp_status ?? 'desligado',
+            caixa_ativa: Boolean(mc ? mc.ativa : u.email_corporativo_ativo),
+            mail_conta_id: mc?.id ?? u.mail_conta_id ?? null,
+            email_secundario: mc?.email_secundario ?? u.mail_email_secundario ?? null,
+          });
+        }
+
+        for (const u of dadosFdv.contas) {
+          const email = u.email.trim().toLowerCase();
+          const ex = mapa.get(email);
+          const mc = mailPorEmail.get(email);
+          if (ex) {
+            ex.origem = 'erp_fdv';
+          } else {
+            mapa.set(email, {
+              nome: u.nome,
+              email,
+              empresa_nome: u.empresa_nome,
+              slug_subdominio: u.slug_subdominio,
+              origem: 'fdv',
+              cargo: mc?.cargo || u.fdv_perfil || '',
+              totp_status: mc?.totp_status ?? 'desligado',
+              caixa_ativa: Boolean(mc?.ativa),
+              mail_conta_id: mc?.id ?? null,
+              email_secundario: mc?.email_secundario ?? null,
+            });
+          }
+        }
+
+        // Equipe interna que já tem caixa de e-mail em @macuxifdv.com.br raiz
+        for (const [email, mc] of mailPorEmail.entries()) {
+          if (!mapa.has(email)) {
+            mapa.set(email, {
+              nome: mc.nome,
+              email,
+              empresa_nome: mc.empresa_nome || 'Equipe interna',
+              slug_subdominio: null,
+              origem: 'equipe',
+              cargo: mc.cargo || '',
+              totp_status: mc.totp_status,
+              caixa_ativa: mc.ativa,
+              mail_conta_id: mc.id,
+              email_secundario: mc.email_secundario ?? null,
+            });
+          }
+        }
+
+        const usuarios = [...mapa.values()]
+          .sort((a, b) => `${a.empresa_nome}\0${a.nome}`.localeCompare(`${b.empresa_nome}\0${b.nome}`, 'pt-BR'))
+          .map((u) => UsuarioElegivelEmail.parse(u));
+
+        return noStore({ usuarios });
+      },
+    }),
+
+    definirRotaPlataforma({
+      metodo: 'POST',
+      caminho: CAMINHOS_EMAIL_PLATAFORMA.contaAtivar,
+      acao: 'plataforma.email.conta_ativar',
+      corpo: AtivarContaMailComHashEntrada,
+      async executar(c, e) {
+        const fdv = deps.identidadesFdv ?? portaIdentidadesFdvVazia;
+        const email = e.corpo.email.trim().toLowerCase();
+
+        // Busca senha_hash Argon2id do ERP; se não existir no ERP, consulta o FDV via Hub HMAC
+        const [uErp] = await c.tx.consultar<{
+          email: string;
+          nome: string;
+          cargo: string;
+          tenant_id: string | null;
+          senha_hash: string;
+        }>('SELECT email, nome, cargo, tenant_id, senha_hash FROM plataforma.conta_obter_hash_por_email($1)', [email]);
+
+        let senhaHash = uErp?.senha_hash ?? null;
+        let tenantId: string | null = uErp?.tenant_id ?? null;
+
+        if (!senhaHash) {
+          const identFdv = await fdv.consultarPorEmail(email);
+          if (identFdv.encontrada && identFdv.senha_hash_argon2id) {
+            senhaHash = identFdv.senha_hash_argon2id;
+            if (identFdv.slug_subdominio) {
+              const [tRow] = await c.tx.consultar<{ id: string }>(
+                'SELECT id FROM plataforma.tenant WHERE lower(slug_subdominio) = lower($1) AND deleted_at IS NULL LIMIT 1',
+                [identFdv.slug_subdominio],
+              );
+              tenantId = tRow?.id ?? null;
+            }
+          }
+        }
+
+        if (!senhaHash) {
+          throw new ErroApi(
+            404,
+            'USUARIO_SEM_CREDENCIAIS',
+            'Usuário não encontrado no Macuxi ERP nem no Macuxi FDV para aproveitar a senha.',
+          );
+        }
+
+        const cargo = e.corpo.cargo_assinatura?.trim() ?? '';
+        const assinaturaTexto = cargo ? `${e.corpo.nome_exibicao}\n${cargo}` : e.corpo.nome_exibicao;
+        const emailSec = e.corpo.email_secundario?.trim() ? e.corpo.email_secundario.trim().toLowerCase() : null;
+
+        const [r] = await c.tx.consultar<{ id: string }>(
+          'SELECT plataforma.mail_conta_ativar_com_hash($1, $2, $3, $4::uuid, $5, $6, $7, $8, $9) AS id',
+          [
+            email,
+            e.corpo.nome_exibicao,
+            cargo,
+            tenantId,
+            senhaHash,
+            assinaturaTexto,
+            '',
+            emailSec,
+            c.request_id,
+          ],
+        );
+
+        return noStore({ id: r?.id, email, ativa: true, deve_trocar_senha: false }, 201);
       },
     }),
 
@@ -377,7 +743,7 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
           'SELECT dominio, api_key_cifrada FROM plataforma.mail_config_ler_cifrada()',
         );
         if (!cfg?.api_key_cifrada) {
-          throw new ErroApi(400, 'RESEND_SEM_CHAVE', 'Salve a Chave API Resend antes de testar a conexão.');
+          throw new ErroApi(400, 'RESEND_SEM_CHAVE', 'Salve a Chave da API de e-mail antes de testar a conexão.');
         }
         const sub = derivarSubchave(chaveMestra, FINALIDADE_MAIL_RESEND_API_KEY);
         const apiKey = decifrarCampo({

@@ -690,13 +690,13 @@
         <form class="mail-auth-card" id="form-login">
           <div class="mail-auth-topo">
             <img src="/icon.svg" alt="Macuxi Mail">
-            <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Webmail corporativo · @macuxifdv.com.br</div></div>
+            <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Webmail corporativo · *.macuxifdv.com.br</div></div>
           </div>
           <div class="mail-auth-corpo">
             ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
             <div class="mail-campo">
               <label>E-mail corporativo</label>
-              <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="nome@macuxifdv.com.br" required autocomplete="username">
+              <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="usuario@empresa.macuxifdv.com.br" required autocomplete="username">
             </div>
             <div class="mail-campo">
               <label>Senha</label>
