@@ -1,31 +1,19 @@
 name: producao — liberar versão
 
-# Macuxi ERP: copiado do Macuxi FDV (as ADRs e recados citados abaixo são do FDV); no ERP vale a ADR 0003.
-# Trava do deploy por issue (ADR 0046; R-20261114-121700-alexandre). O repositório privado não tem "Required reviewers":
-# o environment PRODUCAO não para (a v1.0.7 subiu sem aprovação). Este workflow confere e PARA na issue de aprovação:
-#   1. conferir (sem segredo, só leitura): versão vX.Y.Z nova (a tag ainda não existe), SHA completo, disparo pelo main,
-#      o commit está no main e tem CI verde de push no main (scripts/ci/producao-conferir.mjs entrada e commit);
-#   2. suite (R-20261120-073449-alexandre: a suíte completa uma vez por versão, não a cada merge): o ci.yml inteiro por
-#      workflow_call no SHA da versão (todos os pacotes, testes dos pacotes e tests/ com Postgres e, pela decisão 137 A
-#      do Alexandre de 28/11/2026, o job e2e com a lista explícita dos e2e de tela da versão, sem os prints antigos), sem segredo. A imagem e
-#      a issue só saem com o ci-ok dela verde (needs; o ci-ok exige o e2e): suíte vermelha ou cancelada = nada liberado;
-#   3. imagem (packages: write; ADR 0051, demo desligada em 14/11/2026): se ghcr.io/<dono>/macuxierp-api:<sha> ainda não
-#      existe no GHCR, monta o apps/api/Dockerfile DESSE commit (só depois dos passos 1 e 2) e envia só a tag <sha>.
-#      Tag que já existe nunca é montada de novo (o digest não muda entre liberar, aprovar e publicar); GHCR sem resposta
-#      = falha, sem build. Em seguida, a MESMA conferência do producao-publicar.yml (producao-conferir.mjs conferir:
-#      commit no main, CI verde e digest da imagem);
-#   4. abrir (issues: write): abre a issue "Aprovar deploy vX.Y.Z" com o rótulo trava-deploy, o SHA, o link deste run e
-#      os commits e PRs desde a última tag v* (scripts/ci/producao-trava.mjs abrir). NÃO cria tag nem dispara deploy.
-# A aprovação é o comentário "aprovado vX.Y.Z" do Alexandre (conta aloirr, pelo chat e pela ponte) na issue: o
-# producao-aprovar.yml confere tudo de novo, cria a tag com o GITHUB_TOKEN, fecha a issue como aprovada e dispara o
-# producao-publicar.yml na tag. Para recusar: fechar a issue sem comentar.
-# Nenhum segredo: só o GITHUB_TOKEN; entradas só por variável de ambiente.
+# Esteira Turbo Macuxi (ERP — Caminho 2 S3 offline + build paralelo à suíte).
+#   1. conferir: versão vX.Y.Z nova, SHA completo, no main com CI verde + cálculo mail_afetado desde última tag v*;
+#   2. suite: suíte completa (ci.yml com 6 shards + e2e) no SHA da versão — roda EM PARALELO com pacote_staging;
+#   3. pacote_staging: builds Docker (api + web + mail se mail_afetado == 'true', com cache-from: type=gha),
+#      empacotamento zstd -T0 (.tar.zst com SHA256SUMS interno/externo + manifesto-base.json) e envio ao prefixo imutável
+#      s3://macuxi-pacotes-offline-883332786767/staging/erp/<versao>/<sha40>/;
+#   4. abrir (needs: [conferir, suite, pacote_staging]): SÓ abre a issue "Aprovar deploy vX.Y.Z" quando suite E
+#      pacote_staging terminarem 100% verdes. NÃO cria tag, NÃO assina manifesto e NÃO dispara deploy.
 
 on:
   workflow_dispatch:
     inputs:
       versao:
-        description: 'Versão nova (vX.Y.Z, ex.: v1.0.8); a tag não pode existir'
+        description: 'Versão nova (vX.Y.Z, ex.: v0.3.78); a tag não pode existir'
         required: true
         type: string
       sha:
@@ -45,12 +33,14 @@ defaults:
 
 jobs:
   conferir:
-    name: versão nova, commit no main e CI verde
+    name: versão nova, commit no main, CI verde e impacto mail
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
+    outputs:
+      mail_afetado: ${{ steps.mail.outputs.mail_afetado }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,6 +65,12 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: node scripts/ci/producao-conferir.mjs commit
 
+      - name: detectar se macuxierp-mail foi afetado desde a última tag v*
+        id: mail
+        env:
+          SHA: ${{ inputs.sha }}
+        run: node scripts/ci/escopo.mjs --mail-afetado --sha "$SHA"
+
   suite:
     name: suíte completa no SHA da versão
     needs: conferir
@@ -85,18 +81,19 @@ jobs:
     with:
       sha: ${{ inputs.sha }}
 
-  imagem:
-    name: imagem da API do commit (monta só se não existe) e digest
-    needs: [conferir, suite]
+  pacote_staging:
+    name: pacote offline .tar.zst no S3 staging (em paralelo à suíte)
+    needs: conferir
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: read
-      packages: write
+      id-token: write
     outputs:
       sha: ${{ steps.alvo.outputs.sha }}
       versao: ${{ steps.alvo.outputs.versao }}
+      staging: ${{ steps.alvo.outputs.staging }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,39 +104,23 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - uses: docker/login-action@v3
+      - name: credenciais AWS S3 (staging)
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: a imagem da API do commit já existe no GHCR?
-        id: existe
-        env:
-          SHA: ${{ inputs.sha }}
-          DONO: ${{ github.repository_owner }}
-        run: node scripts/ci/producao-conferir.mjs imagem
-
-      - name: dono do registro (minúsculo)
-        id: dono
-        if: steps.existe.outputs.existe == '0'
-        env:
-          DONO: ${{ github.repository_owner }}
-        run: echo "dono=${DONO,,}" >> "$GITHUB_OUTPUT"
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
       - uses: docker/setup-buildx-action@v3
-        if: steps.existe.outputs.existe == '0'
 
-      # o build usa o código DO COMMIT liberado (pasta alvo/); os scripts de conferência continuam os do main
       - uses: actions/checkout@v4
-        if: steps.existe.outputs.existe == '0'
         with:
           ref: ${{ inputs.sha }}
           path: alvo
           persist-credentials: false
 
-      - name: imagem da API e do worker (build do commit)
-        if: steps.existe.outputs.existe == '0'
+      - name: build imagem API/Worker (cache GHA)
         uses: docker/build-push-action@v6
         with:
           context: alvo
@@ -147,31 +128,82 @@ jobs:
           push: false
           load: true
           provenance: false
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: ghcr.io/${{ steps.dono.outputs.dono }}/macuxierp-api:${{ inputs.sha }}
+          tags: macuxierp-api:${{ inputs.versao }}
           cache-from: type=gha,scope=macuxierp-api
           cache-to: type=gha,scope=macuxierp-api,mode=max
 
-      # T-0154: envio ao GHCR com novas tentativas no 403/429/5xx; só a tag <sha> (a produção usa o digest)
-      - name: imagem da API e do worker (envio ao GHCR, com novas tentativas)
-        if: steps.existe.outputs.existe == '0'
-        env:
-          IMG: ghcr.io/${{ steps.dono.outputs.dono }}/macuxierp-api
-          SHA: ${{ inputs.sha }}
-        run: bash scripts/deploy/producao/ghcr-tentar.sh "envio da API ($SHA)" -- docker push "$IMG:$SHA"
+      - name: build imagem Web/BKO (cache GHA)
+        uses: docker/build-push-action@v6
+        with:
+          context: alvo
+          file: alvo/apps/web/Dockerfile
+          push: false
+          load: true
+          provenance: false
+          tags: macuxierp-web:${{ inputs.versao }}
+          secrets: |
+            next_actions_key=${{ secrets.MACUXIERP_ACTIONS_KEY }}
+          build-args: |
+            MACUXI_BUILD_ID=${{ inputs.sha }}
+            MACUXI_VERSAO=${{ inputs.versao }}
+          cache-from: type=gha,scope=macuxierp-web-prod
+          cache-to: type=gha,scope=macuxierp-web-prod,mode=max
 
-      - name: commit no main, CI verde e digest da imagem da API
+      - name: build imagem satélite Macuxi Mail (condicional)
+        if: needs.conferir.outputs.mail_afetado == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: alvo
+          file: alvo/Dockerfile.mail
+          push: false
+          load: true
+          provenance: false
+          tags: macuxierp-mail:${{ inputs.versao }}
+          cache-from: type=gha,scope=macuxierp-mail
+          cache-to: type=gha,scope=macuxierp-mail,mode=max
+
+      - name: empacotar .tar.zst com SHA256SUMS interno/externo e subir para S3 staging
+        env:
+          VERSAO: ${{ inputs.versao }}
+          SHA: ${{ inputs.sha }}
+          MAIL_AFETADO: ${{ needs.conferir.outputs.mail_afetado }}
+          S3_BUCKET: macuxi-pacotes-offline-883332786767
+        run: |
+          command -v zstd >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq zstd; }
+          SAIDA="$RUNNER_TEMP/pacote-staging"
+          mkdir -p "$SAIDA"
+          EXTRA=()
+          if [ "$MAIL_AFETADO" = "true" ]; then
+            EXTRA+=(--imagem-mail "macuxierp-mail:${VERSAO}")
+          fi
+          bash scripts/deploy/producao/empacotar-versao.sh \
+            --versao "$VERSAO" \
+            --sha "$SHA" \
+            --imagem-api "macuxierp-api:${VERSAO}" \
+            --imagem-web "macuxierp-web:${VERSAO}" \
+            --formato zst \
+            --saida "$SAIDA" \
+            --repo alvo \
+            "${EXTRA[@]}"
+          PREFIXO="s3://${S3_BUCKET}/staging/erp/${VERSAO}/${SHA}/"
+          aws s3 cp --recursive "$SAIDA/" "$PREFIXO" --only-show-errors
+          echo "Pacote staging enviado: $PREFIXO"
+
+      - name: conferir commit no main, CI verde e pacote imutável no S3 staging
         id: alvo
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ inputs.versao }}
           SHA: ${{ inputs.sha }}
           DONO: ${{ github.repository_owner }}
+          MODO_PACOTE_S3: '1'
+          PRODUTO: erp
+          S3_BUCKET: macuxi-pacotes-offline-883332786767
         run: node scripts/ci/producao-conferir.mjs conferir
 
   abrir:
-    name: abre a issue "Aprovar deploy" (não cria tag nem dispara deploy)
-    needs: imagem
+    name: abre a issue "Aprovar deploy" somente após suite E pacote_staging verdes
+    needs: [conferir, suite, pacote_staging]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -190,6 +222,6 @@ jobs:
       - name: issue de aprovação com os commits e PRs desde a última tag v*
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSAO: ${{ needs.imagem.outputs.versao }}
-          SHA: ${{ needs.imagem.outputs.sha }}
+          VERSAO: ${{ needs.pacote_staging.outputs.versao }}
+          SHA: ${{ needs.pacote_staging.outputs.sha }}
         run: node scripts/ci/producao-trava.mjs abrir

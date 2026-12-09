@@ -94,8 +94,8 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
   TURBO_TELEMETRY_DISABLED: '1'
   TURBO_CACHE_DIR: .turbo/cache
-  # PR: lê o cache. Push, manual e liberar: não lê (só grava) — fora do PR o que foi selecionado sempre roda.
-  TURBO_FORCE: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
+  # PR e push ao main: lê cache (TURBO_FORCE=false). producao-liberar (workflow_call) e manual completo: força execução (TURBO_FORCE=true).
+  TURBO_FORCE: ${{ (github.event_name == 'workflow_call' || (github.event_name == 'workflow_dispatch' && inputs.completo)) && 'true' || 'false' }}
 
 jobs:
   escopo:
@@ -322,16 +322,16 @@ jobs:
         run: pnpm --filter ./apps/conector build
 
   testes-pacotes:
-    name: testes dos pacotes (${{ matrix.shard }}/3)
+    name: testes dos pacotes (${{ matrix.shard }}/6)
     needs: escopo
     if: ${{ !cancelled() && contains(needs.escopo.outputs.jobs, '"testes-pacotes"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    # 3 shards por peso (scripts/ci/shards.mjs): os pacotes do filtro_test e o item "admin sem superusuário" num só shard.
+    # 6 shards calibrados por duração real em segundos (scripts/ci/shards.mjs): pacotes do filtro_test + item "admin sem superusuário".
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
 
     # Mesma imagem do db/docker-compose.yml (T-0002). Os testes de banco criam bancos efêmeros macuxi_teste_*.
     services:
@@ -362,7 +362,7 @@ jobs:
         id: shards
         env:
           SHARD: ${{ matrix.shard }}
-          TOTAL: '3'
+          TOTAL: '6'
           FILTRO: ${{ needs.escopo.outputs.filtro_test }}
           DB_SEM_SUPER: ${{ needs.escopo.outputs.db_sem_super }}
         run: node scripts/ci/shards.mjs
