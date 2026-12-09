@@ -187,5 +187,16 @@ A troca de uma empresa de homologação para produção fiscal exige o recado do
 ## Contratos entre módulos
 `.coord/contratos/` (dono: engenheiro-software) registra eventos e dependências. O módulo publicador é dono do schema do evento em `modules/<m>/contracts`.
 
+## Esteira Turbo Macuxi — Orquestração, 5 pareceres em paralelo e watch de 20s (`T-0237`, 08/12/2026)
+- **Sessão aquecida (zero cold-start desnecessário):** sempre que possível, o `gerente-projetos` dispara subagentes na mesma sessão aquecida (ou reaproveita o agente em execução via `send_message`), evitando recriar contexto do zero para revisões e correções de um mesmo lote.
+- **Barreira paralela dos 5 pareceres obrigatórios no SHA final:** nenhuma entrega perde qualidade para ganhar velocidade. Todos os pareceres aplicáveis são obrigatórios no **SHA final do PR** e disparados **em paralelo no mesmo turno**:
+  1. `testes` (suíte local, regressões, provas funcionais e valor × regra);
+  2. `corretor-redundancias` (zero achado em aberto em código de produção, tela, texto, PDF, relatório ou regra);
+  3. `designer-ux` (em toda mudança de tela, fluxo, modal, PDF ou e-mail);
+  4. `design-de-marca` (em toda mudança de cor, logo, tipografia, layout, PDF ou e-mail);
+  5. `engenheiro-software` (revisão técnica independente sem 🔴).
+  Se qualquer parecer apontar ajuste e gerar novo commit/SHA, os pareceres afetados são revalidados **no novo SHA final** antes do merge.
+- **Watch ativo de PR a cada 20 s (entregas ativas):** durante entregas ativas, o `gerente-projetos` acompanha o PR em watch ativo a cada **20 s** (`gh pr checks <N> --watch --interval 20`) e executa o squash merge imediato assim que `ci-ok = pass` e todos os pareceres obrigatórios estiverem liberados no SHA final — sem aguardar a ronda periódica de 15–20 min. PRs de governança continuam exigindo autorização nominal prévia do Alexandre com número do PR e SHA de 40 caracteres.
+
 ## Custos
 Gerente, engenheiro de software, banco, testes, corretor e design de marca usam o modelo mais forte (`opus`); agentes de módulo, engenheiro-apps e designer usam `sonnet`.
