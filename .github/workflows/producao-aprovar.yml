@@ -1,19 +1,6 @@
 name: producao — aprovar versão
 
-# Macuxi ERP: copiado do Macuxi FDV (as ADRs e recados citados abaixo são do FDV); no ERP vale a ADR 0003.
-# Trava do deploy por issue (ADR 0046). O Alexandre aprova no chat; a ponte comenta "aprovado vX.Y.Z" com a conta aloirr
-# na issue "Aprovar deploy vX.Y.Z" aberta pelo producao-liberar.yml. Este workflow:
-#   - filtra barato no nível do job (sem runner): issue (não PR) aberta, com o rótulo trava-deploy, comentário do aloirr;
-#   - conferir (só leitura): scripts/ci/producao-trava.mjs comentario decide pelo arquivo do evento (issue aberta pelo
-#     bot, linha "aprovado vX.Y.Z" com a versão do título, SHA do marcador). Comentário que não aprova é ignorado SEM
-#     comentar na issue. Aprovado: a conferência do producao-conferir.mjs: entrada (como o liberar), suite e conferir
-#     (como o publicar): tag nova, commit no main, CI verde, suíte completa verde no SHA e imagem da API no GHCR;
-#   - liberar (contents/issues/actions: write): cria a tag com o GITHUB_TOKEN, põe o rótulo aprovado, fecha a issue como
-#     concluída e SÓ ENTÃO dispara o producao-publicar.yml na tag (o publicar exige a issue fechada como aprovada); comenta
-#     o link do run na issue;
-#   - falha: se uma aprovação válida não passou na conferência, comenta o link do run e a issue continua aberta.
-# O workflow de issue_comment é sempre o do main (comentário não roda workflow de branch). Nenhum texto do evento é
-# interpolado no shell: o script lê o GITHUB_EVENT_PATH; o resto vai por env:.
+# Esteira Turbo Macuxi (ERP — validação de suíte + pacote S3 staging, criação de tag e disparo do publicar).
 
 on:
   issue_comment:
@@ -31,7 +18,7 @@ defaults:
 
 jobs:
   conferir:
-    name: comentário de aprovação, suíte completa, commit no main, CI verde e imagem da API
+    name: comentário de aprovação, suíte completa, commit no main e pacote no S3 staging
     if: >-
       github.event.issue.pull_request == null &&
       github.event.issue.state == 'open' &&
@@ -42,7 +29,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-      packages: read
+      id-token: write
     outputs:
       aprovar: ${{ steps.decisao.outputs.aprovar }}
       issue: ${{ steps.decisao.outputs.issue }}
@@ -77,14 +64,16 @@ jobs:
           SHA: ${{ steps.decisao.outputs.sha }}
         run: node scripts/ci/producao-conferir.mjs suite
 
-      - uses: docker/login-action@v3
+      - name: credenciais AWS S3 (leitura staging)
         if: steps.decisao.outputs.aprovar == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
-      - name: commit no main, CI verde e digest da imagem da API
+      - name: commit no main, CI verde e pacote imutável no S3 staging
         id: alvo
         if: steps.decisao.outputs.aprovar == 'true'
         env:
@@ -92,6 +81,9 @@ jobs:
           VERSAO: ${{ steps.decisao.outputs.versao }}
           SHA: ${{ steps.decisao.outputs.sha }}
           DONO: ${{ github.repository_owner }}
+          MODO_PACOTE_S3: '1'
+          PRODUTO: erp
+          S3_BUCKET: macuxi-pacotes-offline-883332786767
         run: node scripts/ci/producao-conferir.mjs conferir
 
   liberar:
@@ -113,12 +105,10 @@ jobs:
       - name: tag
         run: |
           [[ "$VERSAO" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::saída do conferir inválida"; exit 1; }
-          # a API recusa (422) se a tag já existir: não sobrescreve versão publicada
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSAO" -f sha="$SHA" --jq '.ref' \
             || { echo "::error::não consegui criar a tag $VERSAO (já existe ou o GITHUB_TOKEN não pode criar tag)"; exit 1; }
           echo "tag $VERSAO → $SHA"
 
-      # antes do disparo: o publicar confere a issue fechada como concluída, com o rótulo aprovado
       - name: issue aprovada e fechada
         run: |
           gh api -X POST "repos/$GITHUB_REPOSITORY/labels" -f name=aprovado -f color=0e8a16 \
@@ -131,7 +121,6 @@ jobs:
         run: |
           corpo="$RUNNER_TEMP/comentario.md"
           if gh workflow run producao-publicar.yml -R "$GITHUB_REPOSITORY" --ref "$VERSAO"; then
-            # o disparo não devolve o id do run: procura o run da tag por até 30 s
             url=""
             for _ in $(seq 1 10); do
               url="$(gh run list -R "$GITHUB_REPOSITORY" --workflow producao-publicar.yml --branch "$VERSAO" --event workflow_dispatch --limit 1 --json url --jq '.[0].url // empty' || true)"
@@ -139,7 +128,7 @@ jobs:
               sleep 3
             done
             [ -n "$url" ] || url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/producao-publicar.yml"
-            printf 'Aprovado. Tag `%s` → `%s` criada; "producao — publicar" disparado: %s\n' "$VERSAO" "$SHA" "$url" > "$corpo"
+            printf 'Aprovado. Tag `%s` → `%s` criada; "producao — publicar" (S3 sem rebuild) disparado: %s\n' "$VERSAO" "$SHA" "$url" > "$corpo"
             falhou=0
           else
             printf 'Tag `%s` criada, mas o disparo do "producao — publicar" falhou (%s). Rode Actions → "producao — publicar" → Run workflow na tag `%s`.\n' \

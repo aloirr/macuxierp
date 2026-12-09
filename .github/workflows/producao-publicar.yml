@@ -1,45 +1,23 @@
 name: producao — publicar
 
-# Macuxi ERP (ADR 0003): mesmo desenho do "producao — publicar" do Macuxi FDV, na MESMA VM de produção, num serviço
-# próprio (/opt/macuxierp, projeto compose macuxierp) e com imagens próprias no GHCR (macuxierp-api, macuxierp-web-prod).
-#   1. conferir (sem segredo): a tag v* aponta para um commit do main com a suíte completa verde, o CI verde e a imagem
-#      ghcr.io/<dono>/macuxierp-api:<sha> existe (montada pelo "producao — liberar versão"). Fixa o DIGEST;
-#   2. bko (sem segredo): monta o BKO de produção do mesmo commit
-#      → ghcr.io/<dono>/macuxierp-web-prod:<sha>, por digest;
-#   3. deploy (environment PRODUCAO, só PROD_SSH_KEY, PROD_HOST e PROD_USER, mais os FUMACA_* opcionais da fumaça): SSH da
-#      VM, copia scripts/deploy/producao e o
-#      compose.yml, preparar-vm.sh (gera o .env do ERP e copia banco.env, admin.env, segredos.env e a CA do FDV NA VM,
-#      pelo ambiente-vm.sh; nenhum segredo do banco sai do GitHub), login no GHCR na VM, implantar.sh (que pega a TRAVA
-#      DA VM compartilhada com o FDV antes de qualquer compose; ADR 0003), confere e volta atrás se falhar; confere pelo domínio;
-#      fumaça em produção (T-0065 b: só GET do BKO com o usuário de leitura; na falha, comenta na issue da tag, sem rollback).
-# Chave do host (known_hosts), sempre com StrictHostKeyChecking yes: secret PROD_SSH_KNOWN_HOSTS se existir, senão
-# ssh-keyscan ed25519 a cada execução (sem cache nem arquivo versionado: decisão do PO, opção c, v0.3.31). Toda fonte passa
-# pelo .github/scripts/chave-host.sh, que grava só "macuxierp-prod ssh-ed25519 <base64>" (o ~/.ssh/config usa HostKeyAlias
-# macuxierp-prod e HostKeyAlgorithms ssh-ed25519) e FALHA antes de qualquer ssh/scp à VM se a impressão digital não for a
-# conferida na VM.
-# Enquanto a T-0024 (scripts/deploy/producao e Dockerfiles do ERP) não entrar, o passo "implantação do ERP pronta"
-# fica vermelho de propósito: nenhuma versão é publicada pela metade.
-# Gatilho: SÓ tag v*: push da tag ou disparo manual NA tag (workflow_dispatch com --ref v*; branch é recusada no conferir
-# e pelo environment PRODUCAO, que só aceita ref de tag). TRAVA (ADR 0046): o PRODUCAO não para (sem "Required
-# reviewers" no plano), então a tag só publica com a issue "Aprovar deploy <tag>" aprovada (scripts/ci/producao-trava.mjs
-# publicar: fechada como concluída, rótulo aprovado, SHA do marcador = commit da tag, comentário "aprovado <tag>" do
-# aloirr). O caminho normal: "producao — liberar versão" (confere e abre a issue) → comentário "aprovado vX.Y.Z" na issue
-# → "producao — aprovar versão" (confere de novo, cria a tag com o GITHUB_TOKEN, fecha a issue e dispara este na tag).
-# Tag criada à mão sem issue aprovada fica vermelha no conferir. A conferência de commit, CI e imagem é a mesma nos três;
-# a da suíte, no aprovar e aqui (scripts/ci/producao-conferir.mjs). Voltar a uma versão anterior = "Re-run all jobs" no
-# run da tag anterior (a issue dela continua aprovada; as tags até v1.0.7, anteriores à trava, rodam o publicar do
-# próprio commit, sem a trava).
-# Nenhum segredo vai para log: secrets só em variável de ambiente e no stdin do ssh, nunca na linha de comando; nenhum set -x.
+# Esteira Turbo Macuxi (ERP — Caminho 2 S3 offline, ZERO rebuild pós-aprovação, meta <= 5 min).
+#   1. conferir: tag v*, issue "Aprovar deploy vX.Y.Z" aprovada, suíte completa verde e pacote íntegro no S3 staging;
+#   2. deploy (environment PRODUCAO — SEM rebuild de api, web nem mail!):
+#      - assina manifesto.json + manifesto.json.sig (Ed25519) amarrando issue, aprovação, sha e checksums;
+#      - promove o MESMO pacote .tar.zst por cópia S3 server-side (sa-east-1) de staging/erp/<versao>/<sha40>/
+#        para releases/erp/<versao>/<sha40>/;
+#      - aciona scripts/deploy/producao/aplicar-release-s3.sh na VM (100% offline sem GitHub/GHCR na VM), validando
+#        assinatura Ed25519 contra /etc/macuxi/pacote-ed25519.pub + SHA256SUMS externo/interno + 4 provas pós-deploy
+#        com rollback automático em caso de falha;
+#      - confere pelo domínio, fumaça de produção e logos de e-mail.
 
 on:
   push:
     tags: ['v*']
-  # só na tag (o conferir recusa branch); disparado pelo producao-aprovar.yml
   workflow_dispatch:
 
 permissions: {}
 
-# uma publicação por vez na VM de produção; a nova espera a anterior (nunca dois compose up ao mesmo tempo)
 concurrency:
   group: producao-vm
   cancel-in-progress: false
@@ -50,19 +28,21 @@ defaults:
 
 jobs:
   conferir:
-    name: tag aprovada na issue, suíte completa, no main, CI verde e imagem da API do commit
+    name: tag aprovada na issue, suíte completa, no main, CI verde e pacote no S3 staging
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-      packages: read
       issues: read
+      id-token: write
     outputs:
       sha: ${{ steps.alvo.outputs.sha }}
       versao: ${{ steps.alvo.outputs.versao }}
       dono: ${{ steps.alvo.outputs.dono }}
-      api: ${{ steps.alvo.outputs.api }}
+      staging: ${{ steps.alvo.outputs.staging }}
+      release: ${{ steps.alvo.outputs.release }}
+      issue_numero: ${{ steps.issue.outputs.numero }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,130 +59,72 @@ jobs:
       - name: tag v* (push ou disparo na tag)
         run: node scripts/ci/producao-conferir.mjs ref
 
-      # trava do deploy (ADR 0046): sem a issue "Aprovar deploy <tag>" aprovada, nada segue (nem o BKO nem o PRODUCAO)
       - name: issue "Aprovar deploy" da tag aprovada
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ github.ref_name }}
         run: node scripts/ci/producao-trava.mjs publicar
 
+      - name: número da issue aprovada
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ github.ref_name }}
+        run: |
+          export TITULO ROTULO
+          TITULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.tituloDaIssue(process.env.VERSAO))")"
+          ROTULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.ROTULO_TRAVA)")"
+          num="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$ROTULO" --state all --limit 200 --json number,title --jq '.[] | select(.title == env.TITULO) | .number' | head -n 1)"
+          echo "numero=${num:-0}" >> "$GITHUB_OUTPUT"
+
       - name: suíte completa verde no SHA da tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/producao-conferir.mjs suite
 
-      - uses: docker/login-action@v3
+      - name: credenciais AWS S3 (leitura staging)
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
-      # Mesma conferência do producao-liberar.yml (scripts/ci/producao-conferir.mjs): commit no main, CI verde de push no
-      # main e digest da imagem da API do commit (fixa o DIGEST: a produção roda a imagem do commit que passou no CI).
-      - name: commit no main, CI verde e digest da imagem da API
+      - name: commit no main, CI verde e pacote imutável no S3 staging
         id: alvo
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ github.ref_name }}
           DONO: ${{ github.repository_owner }}
+          MODO_PACOTE_S3: '1'
+          PRODUTO: erp
+          S3_BUCKET: macuxi-pacotes-offline-883332786767
         run: node scripts/ci/producao-conferir.mjs conferir
 
-  bko:
-    name: BKO de produção do mesmo commit
+  deploy:
+    name: assina manifesto Ed25519, promove S3 sem rebuild e aplica offline na VM
     needs: conferir
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      bko: ${{ steps.ref.outputs.bko }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.conferir.outputs.sha }}
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # T-0154: build carregado no Docker do runner; o envio ao GHCR é o passo seguinte, com novas tentativas no 403/429/5xx
-      - name: imagem macuxierp-web-prod (build)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: apps/web/Dockerfile
-          push: false
-          load: true
-          provenance: false
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: |
-            ghcr.io/${{ needs.conferir.outputs.dono }}/macuxierp-web-prod:${{ needs.conferir.outputs.sha }}
-            ghcr.io/${{ needs.conferir.outputs.dono }}/macuxierp-web-prod:${{ needs.conferir.outputs.versao }}
-          # v0.3.27: a chave das server actions do Next vai como secret do BuildKit (nunca build-arg nem env do job;
-          # vazio, o build segue: o Dockerfile usa required=false). O secret MACUXIERP_ACTIONS_KEY é criado pelo
-          # Alexandre. A chave fica no manifesto dentro da imagem: o pacote macuxierp-web-prod no GHCR tem de ser privado.
-          secrets: |
-            next_actions_key=${{ secrets.MACUXIERP_ACTIONS_KEY }}
-          # T-0153 (RN-CORE-51): a imagem não tem git; a versão (tag vX.Y.Z) vai por build-arg ao rodapé legal do BKO
-          build-args: |
-            MACUXI_BUILD_ID=${{ needs.conferir.outputs.sha }}
-            MACUXI_VERSAO=${{ needs.conferir.outputs.versao }}
-          # demo desligada (ADR 0051): sem o cache do BKO da demo; só o cache próprio da produção
-          cache-from: type=gha,scope=macuxierp-web-prod
-          cache-to: type=gha,scope=macuxierp-web-prod,mode=max
-
-      - name: imagem macuxierp-web-prod (envio ao GHCR, com novas tentativas)
-        env:
-          IMG: ghcr.io/${{ needs.conferir.outputs.dono }}/macuxierp-web-prod
-          SHA: ${{ needs.conferir.outputs.sha }}
-          VERSAO: ${{ needs.conferir.outputs.versao }}
-        run: |
-          bash scripts/deploy/producao/ghcr-tentar.sh "envio do BKO de produção ($SHA)" -- docker push "$IMG:$SHA"
-          bash scripts/deploy/producao/ghcr-tentar.sh "envio do BKO de produção ($VERSAO)" -- docker push "$IMG:$VERSAO"
-
-      - name: referência por digest
-        id: ref
-        env:
-          IMG: ghcr.io/${{ needs.conferir.outputs.dono }}/macuxierp-web-prod:${{ needs.conferir.outputs.sha }}
-          DONO: ${{ needs.conferir.outputs.dono }}
-        run: |
-          # digest do manifesto enviado (o docker push grava o RepoDigest local; sem nova consulta ao GHCR)
-          DIGEST="$(docker image inspect "$IMG" --format '{{range .RepoDigests}}{{println .}}{{end}}' | sed -n "s|^ghcr.io/$DONO/macuxierp-web-prod@||p" | head -n1)"
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::digest do BKO inválido"; exit 1; }
-          echo "bko=ghcr.io/$DONO/macuxierp-web-prod@$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "BKO: ghcr.io/$DONO/macuxierp-web-prod@$DIGEST"
-
-  deploy:
-    name: deploy na VM de produção (aprovação no environment PRODUCAO)
-    needs: [conferir, bko]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     environment:
       name: PRODUCAO
       url: https://erp.macuxifdv.com.br
     permissions:
       contents: read
-      packages: read
-      # só para comentar na issue "Aprovar deploy <tag>": a falha da fumaça (T-0065 b) e a saúde por empresa (v0.3.21)
       issues: write
+      id-token: write
     env:
       VERSAO: ${{ needs.conferir.outputs.versao }}
-      API: ${{ needs.conferir.outputs.api }}
-      BKO: ${{ needs.bko.outputs.bko }}
+      SHA: ${{ needs.conferir.outputs.sha }}
+      STAGING_PREFIXO: ${{ needs.conferir.outputs.staging }}
+      RELEASE_PREFIXO: ${{ needs.conferir.outputs.release }}
+      ISSUE_NUMERO: ${{ needs.conferir.outputs.issue_numero }}
+      S3_BUCKET: macuxi-pacotes-offline-883332786767
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.conferir.outputs.sha }}
           persist-credentials: false
-          # modo cone: os arquivos da raiz (compose.yml, .nvmrc) vêm sempre junto com a pasta listada; a fumaça (T-0065 b)
-          # lê o script, a lista de rotas e o título/rótulo da trava (scripts/ci/producao-trava.mjs) do mesmo SHA da tag; os logos
-          # do e-mail (conferir-logos.mjs) saem do modelo em packages/platform-sdk/src
           sparse-checkout: |
             scripts/deploy/producao
             .github/scripts
@@ -210,40 +132,63 @@ jobs:
             tests/integracao/rotas
             packages/platform-sdk/src
 
-      - name: implantação do ERP pronta
-        run: |
-          for f in scripts/deploy/producao/implantar.sh compose.yml; do
-            test -f "$f" || { echo "::error::$f ainda não existe (T-0024, ADR 0003): nada foi publicado"; exit 1; }
-          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
 
-      # T-0024: o .env do ERP e as cópias de banco.env, admin.env, segredos.env e da CA do FDV nascem NA VM (preparar-vm.sh →
-      # ambiente-vm.sh); o GitHub guarda o acesso SSH e os PROD_SMTP_* (T-0076, email-env.sh)
+      - name: credenciais AWS S3 (promoção staging -> releases)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
       - name: secrets do environment presentes (só os nomes)
         env:
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           PROD_HOST: ${{ secrets.PROD_HOST }}
           PROD_USER: ${{ secrets.PROD_USER }}
-          PROD_SMTP_HOST: ${{ secrets.PROD_SMTP_HOST }}
-          PROD_SMTP_PORTA: ${{ secrets.PROD_SMTP_PORTA }}
-          PROD_SMTP_TLS: ${{ secrets.PROD_SMTP_TLS }}
-          PROD_SMTP_USUARIO: ${{ secrets.PROD_SMTP_USUARIO }}
-          PROD_SMTP_SENHA: ${{ secrets.PROD_SMTP_SENHA }}
-          PROD_SMTP_REMETENTE: ${{ secrets.PROD_SMTP_REMETENTE }}
+          MACUXI_PACOTE_ED25519_PRIV: ${{ secrets.MACUXI_PACOTE_ED25519_PRIV }}
         run: |
           falta=()
-          for n in PROD_SSH_KEY PROD_HOST PROD_USER; do
+          for n in PROD_SSH_KEY PROD_HOST PROD_USER MACUXI_PACOTE_ED25519_PRIV; do
             [ -n "${!n}" ] || falta+=("$n")
           done
           [ ${#falta[@]} -eq 0 ] || { echo "::error::faltam secrets no environment PRODUCAO: ${falta[*]}"; exit 1; }
-          # valores de uma linha só; a chave SSH é a exceção
           for n in PROD_HOST PROD_USER; do
             v="$(printf '%s' "${!n}" | tr -d '\r')"
             case "$v" in *$'\n'*) echo "::error::$n tem quebra de linha"; exit 1;; esac
           done
           [[ "$PROD_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "::error::PROD_USER inválido"; exit 1; }
-          # de propósito também aqui (o enviar confere de novo): secret ruim para o publicar antes do preparar-vm
-          bash scripts/deploy/producao/email-env.sh conferir
           echo "secrets obrigatórios presentes"
+
+      - name: assinar manifesto Ed25519 e promover pacote no S3 por cópia server-side (sem rebuild)
+        env:
+          MACUXI_PACOTE_ED25519_PRIV: ${{ secrets.MACUXI_PACOTE_ED25519_PRIV }}
+        run: |
+          WORK="$RUNNER_TEMP/promover-s3"
+          mkdir -p "$WORK"
+          aws s3 cp "${STAGING_PREFIXO}manifesto-base.json" "$WORK/manifesto-base.json" --only-show-errors
+          aws s3 cp "${STAGING_PREFIXO}SHA256SUMS" "$WORK/SHA256SUMS.staging" --only-show-errors
+          PACOTE_ARQ="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).pacote_arquivo || '')" "$WORK/manifesto-base.json")"
+          [ -n "$PACOTE_ARQ" ] || { echo "::error::pacote_arquivo ausente no manifesto-base.json"; exit 1; }
+
+          node scripts/deploy/producao/manifesto-pacote.mjs assinar \
+            --manifesto "$WORK/manifesto-base.json" \
+            --saida-manifesto "$WORK/manifesto.json" \
+            --saida-sig "$WORK/manifesto.json.sig" \
+            --issue-numero "$ISSUE_NUMERO" \
+            --aprovado-por aloirr
+
+          # Cópia server-side no S3 (sa-east-1): mesmo pacote byte a byte, zero rebuild e zero tráfego pelo runner
+          aws s3 cp "${STAGING_PREFIXO}${PACOTE_ARQ}" "${RELEASE_PREFIXO}${PACOTE_ARQ}" --only-show-errors
+          grep -E "[[:space:]](\./)?${PACOTE_ARQ}$" "$WORK/SHA256SUMS.staging" > "$WORK/SHA256SUMS"
+          (cd "$WORK" && sha256sum manifesto.json manifesto.json.sig >> SHA256SUMS)
+          aws s3 cp "$WORK/manifesto.json" "${RELEASE_PREFIXO}manifesto.json" --only-show-errors
+          aws s3 cp "$WORK/manifesto.json.sig" "${RELEASE_PREFIXO}manifesto.json.sig" --only-show-errors
+          aws s3 cp "$WORK/SHA256SUMS" "${RELEASE_PREFIXO}SHA256SUMS" --only-show-errors
+          echo "Release promovida no S3: ${RELEASE_PREFIXO}"
 
       - name: chave SSH
         env:
@@ -252,8 +197,6 @@ jobs:
           CONHECIDOS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
         run: |
           install -d -m 700 ~/.ssh
-          # a chave colada pelo celular pode chegar numa linha só (quebras viram espaço ou somem): remonta o bloco
-          # entre o BEGIN e o END, em linhas de 70, antes de gravar; chave com quebras certas sai igual
           bruto="$(printf '%s' "$CHAVE" | tr -d '\r')"
           cab="$(printf '%s' "$bruto" | grep -o -- '-----BEGIN [A-Z0-9 ]*-----' | head -n1 || true)"
           if [ -n "$cab" ]; then
@@ -266,21 +209,10 @@ jobs:
             printf '%s\n' "$bruto" > ~/.ssh/prod
           fi
           chmod 600 ~/.ssh/prod
-          # confere a chave antes do SSH e diz o motivo sem mostrar o conteúdo
-          if ! erro="$(ssh-keygen -y -P '' -f ~/.ssh/prod 2>&1 >/dev/null)"; then
-            case "$erro" in
-              *passphrase*) motivo="a chave tem senha (passphrase); o deploy precisa de uma chave sem senha";;
-              *) case "$bruto" in
-                   *PuTTY-User-Key-File*) motivo="a chave está no formato PuTTY; exporte no formato OpenSSH";;
-                   ssh-ed25519\ *|ssh-rsa\ *|ecdsa-sha2-*) motivo="foi colada a chave PÚBLICA; o PROD_SSH_KEY é a chave PRIVADA";;
-                   *) motivo="o conteúdo não é uma chave privada OpenSSH completa (cópia cortada?)";;
-                 esac;;
-            esac
-            echo "::error::PROD_SSH_KEY: $motivo"
+          if ! ssh-keygen -y -P '' -f ~/.ssh/prod >/dev/null 2>&1; then
+            echo "::error::PROD_SSH_KEY inválida ou com passphrase"
             exit 1
           fi
-          echo "chave privada lida; impressão digital da pública: $(ssh-keygen -lf ~/.ssh/prod | awk '{print $2}')"
-          # chave do host: secret ou ssh-keyscan, conferida pelo .github/scripts/chave-host.sh (ver o cabeçalho)
           if [ -n "$CONHECIDOS" ]; then
             printf '%s\n' "$CONHECIDOS" > "$RUNNER_TEMP/chave-host"
             fonte="secret PROD_SSH_KNOWN_HOSTS"
@@ -292,54 +224,20 @@ jobs:
           printf 'Host prod\n  HostName %s\n  HostKeyAlias macuxierp-prod\n  HostKeyAlgorithms ssh-ed25519\n  CheckHostIP no\n  UpdateHostKeys no\n  IdentityFile ~/.ssh/prod\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$HOST" > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
-      - name: copiar scripts e preparar a VM (idempotente; gera o ambiente do ERP na VM)
+      - name: acionar atualização offline via S3 na VM (4 provas + rollback automático, zero GitHub na VM)
         env:
           USUARIO: ${{ secrets.PROD_USER }}
-          PROD_SMTP_HOST: ${{ secrets.PROD_SMTP_HOST }}
-          PROD_SMTP_PORTA: ${{ secrets.PROD_SMTP_PORTA }}
-          PROD_SMTP_TLS: ${{ secrets.PROD_SMTP_TLS }}
-          PROD_SMTP_USUARIO: ${{ secrets.PROD_SMTP_USUARIO }}
-          PROD_SMTP_SENHA: ${{ secrets.PROD_SMTP_SENHA }}
-          PROD_SMTP_REMETENTE: ${{ secrets.PROD_SMTP_REMETENTE }}
         run: |
-          ssh -l "$USUARIO" prod 'sudo sh -s' <<'EOF'
-          set -e
-          docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
-          docker builder prune -a -f >/dev/null 2>&1 || true
-          apt-get clean >/dev/null 2>&1 || true
-          journalctl --vacuum-size=100M >/dev/null 2>&1 || true
-          livre=$(df -Pm / | awk 'NR==2 {print $4}')
-          if [ "${livre:-0}" -lt 512 ]; then
-            docker image prune -a -f --filter "until=1h" >/dev/null 2>&1 || true
-            journalctl --vacuum-size=50M >/dev/null 2>&1 || true
-            livre=$(df -Pm / | awk 'NR==2 {print $4}')
-          fi
-          if [ "${livre:-0}" -lt 256 ]; then
-            docker image prune -a -f >/dev/null 2>&1 || true
-          fi
-          df -h /
-          EOF
           ssh -l "$USUARIO" prod 'rm -rf ~/macuxierp-deploy && mkdir -p ~/macuxierp-deploy'
-          scp -q -o User="$USUARIO" scripts/deploy/producao/* compose.yml prod:macuxierp-deploy/
-          ssh -l "$USUARIO" prod 'sudo bash ~/macuxierp-deploy/preparar-vm.sh "$USER"'
-          # T-0076: grava /opt/macuxierp/email.env na VM antes do implantar.sh (email-env.sh)
-          bash scripts/deploy/producao/email-env.sh enviar "$USUARIO"
-
-      - name: publicar (login no GHCR na VM, banco, compose up, conferência, volta atrás se falhar)
-        env:
-          USUARIO: ${{ secrets.PROD_USER }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ATOR: ${{ github.actor }}
-        run: |
-          printf '%s' "$TOKEN" | ssh -l "$USUARIO" prod "docker login ghcr.io -u '$ATOR' --password-stdin >/dev/null"
+          scp -q -o User="$USUARIO" scripts/deploy/producao/aplicar-release-s3.sh scripts/deploy/producao/manifesto-pacote.mjs scripts/deploy/producao/verificar-pos-deploy.mjs scripts/deploy/producao/instalar-pacote.sh prod:macuxierp-deploy/
           set +e
-          ssh -l "$USUARIO" prod "bash ~/macuxierp-deploy/implantar.sh --api '$API' --bko '$BKO' --versao '$VERSAO'"
+          ssh -l "$USUARIO" prod "sudo bash ~/macuxierp-deploy/aplicar-release-s3.sh --versao '$VERSAO' --sha '$SHA' --bucket '$S3_BUCKET'"
           saida=$?
-          ssh -l "$USUARIO" prod 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          set -e
           case "$saida" in
-            0) echo "publicado: $VERSAO" ;;
-            3) echo "::error::$VERSAO falhou na conferência e a produção VOLTOU para a versão anterior (log acima)" ;;
-            *) echo "::error::publicação de $VERSAO falhou antes de trocar a aplicação (código $saida; log acima)" ;;
+            0) echo "publicado offline via S3: $VERSAO" ;;
+            3) echo "::error::$VERSAO falhou nas 4 provas pós-deploy e o rollback automático restaurou a versão anterior" ;;
+            *) echo "::error::atualização offline de $VERSAO falhou antes da virada (código $saida)" ;;
           esac
           exit $saida
 
@@ -351,14 +249,9 @@ jobs:
             if printf '%s' "$corpo" | grep -q "\"versao\":\"$VERSAO\""; then ok=1; echo "erp.macuxifdv.com.br/v1: $VERSAO no ar"; break; fi
             sleep 6
           done
-          [ "$ok" = 1 ] || { echo "::error::erp.macuxifdv.com.br/v1/saude não devolveu $VERSAO (rota erp. no túnel da Cloudflare do FDV: /v1 → http://macuxierp-api:8100)"; exit 1; }
+          [ "$ok" = 1 ] || { echo "::error::erp.macuxifdv.com.br/v1/saude não devolveu $VERSAO"; exit 1; }
           curl -fsS -m 10 -o /dev/null https://erp.macuxifdv.com.br/login && echo "erp.macuxifdv.com.br: ok" \
-            || { echo "::error::erp.macuxifdv.com.br/login não respondeu (rota erp. no túnel do FDV: o resto → http://macuxierp-web:3100)"; exit 1; }
-
-      # Fumaça em produção (T-0065 b): ver .github/scripts/fumaca-producao.mjs e docs/testes/fumaca-publicar.md.
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
+            || { echo "::error::erp.macuxifdv.com.br/login não respondeu"; exit 1; }
 
       - name: fumaça em produção (GET do BKO com o usuário de leitura)
         timeout-minutes: 3
@@ -371,57 +264,9 @@ jobs:
           FUMACA_RELATORIO: ${{ runner.temp }}/fumaca-relatorio.md
         run: node .github/scripts/fumaca-producao.mjs
 
-      # Na falha da fumaça: comenta a lista das rotas que caíram na issue "Aprovar deploy <tag>" (rótulo trava-deploy, já
-      # fechada pelo aprovar; título e rótulo lidos do scripts/ci/producao-trava.mjs). Não abre issue nova (confundiria a trava).
-      # Falha de passo anterior (sem relatório da fumaça) não comenta nada.
-      - name: fumaça em produção — comentar a falha na issue da tag
-        if: ${{ failure() }}
-        timeout-minutes: 2
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FUMACA_RELATORIO: ${{ runner.temp }}/fumaca-relatorio.md
-        run: |
-          [ -s "$FUMACA_RELATORIO" ] || { echo "sem relatório da fumaça: nada a comentar"; exit 0; }
-          export TITULO ROTULO
-          TITULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.tituloDaIssue(process.env.VERSAO))")"
-          ROTULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.ROTULO_TRAVA)")"
-          numero="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$ROTULO" --state all --limit 200 --json number,title \
-            --jq '.[] | select(.title == env.TITULO) | .number' | head -n 1)"
-          [ -n "$numero" ] || { echo "::warning::issue \"$TITULO\" não encontrada: a lista das rotas que caíram está no log acima"; exit 0; }
-          { echo "**producao — publicar** de \`$VERSAO\`: a fumaça em produção falhou ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Sem rollback automático: a volta segue o procedimento do publicar."
-            echo
-            cat "$FUMACA_RELATORIO"; } > "$RUNNER_TEMP/fumaca-comentario.md"
-          gh issue comment "$numero" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/fumaca-comentario.md"
-          echo "comentado na issue #$numero"
-
-      # Logos do e-mail (v0.3.21): cada logo que o modelo do e-mail cita responde 200 com image/png pelo domínio. Um 404
-      # vira o "?" no topo do Gmail (v0.3.16 a v0.3.19: a imagem do BKO não levava o apps/web/public).
       - name: logos do e-mail pelo domínio (200 e image/png)
         timeout-minutes: 3
         run: node scripts/deploy/producao/conferir-logos.mjs
-
-      # Saúde por empresa (D3, v0.3.18; saude.mjs): só contagens por código da empresa, numa transação READ ONLY. Informativo:
-      # a falha avisa e não derruba a publicação. Vai ao resumo do job e à issue "Aprovar deploy <tag>".
-      - name: saúde por empresa (operador.sh saude; informativo)
-        if: ${{ success() }}
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          USUARIO: ${{ secrets.PROD_USER }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -o pipefail
-          ssh -l "$USUARIO" prod 'bash ~/macuxierp-deploy/operador.sh saude' | tee "$RUNNER_TEMP/saude.txt" \
-            || { echo "::warning::operador.sh saude falhou (informativo; a publicação segue)"; exit 0; }
-          { echo "### Saúde por empresa ($VERSAO)"; echo; echo '```'; cat "$RUNNER_TEMP/saude.txt"; echo '```'; } > "$RUNNER_TEMP/saude.md"
-          cat "$RUNNER_TEMP/saude.md" >> "$GITHUB_STEP_SUMMARY"
-          export TITULO ROTULO
-          TITULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.tituloDaIssue(process.env.VERSAO))")"
-          ROTULO="$(node --input-type=module -e "const m = await import('./scripts/ci/producao-trava.mjs'); console.log(m.ROTULO_TRAVA)")"
-          numero="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$ROTULO" --state all --limit 200 --json number,title \
-            --jq '.[] | select(.title == env.TITULO) | .number' | head -n 1)"
-          [ -n "$numero" ] || { echo "::warning::issue \"$TITULO\" não encontrada: a saúde está no resumo do job"; exit 0; }
-          gh issue comment "$numero" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/saude.md"
 
       - name: limpar a chave do runner
         if: ${{ always() }}
