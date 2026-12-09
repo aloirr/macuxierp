@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ALIAS='macuxierp-prod'
-# ED25519 da VM de produção macuxi (54.20.237.213, AWS Lightsail), conferida ao vivo via ssh-keyscan/ssh-keygen.
+# ED25519 da VM de produção macuxi, conferida pelo Alexandre na VM (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
 ESPERADA='SHA256:x/8iNh9NkmKruTetj5utHNkIGjKavQ3tPIpbfWvsh4o'
 
 [ $# -eq 3 ] || { echo "uso: $0 <entrada> <fonte> <known_hosts>" >&2; exit 2; }
