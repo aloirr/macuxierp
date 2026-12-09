@@ -48,6 +48,12 @@ import {
   testarWebhookApiRestAcao as testarWebhookApiRestBruta,
 } from '@/app/plataforma/(portal)/integracoes/acoes-api-rest';
 
+import {
+  lerSubdominioUsuarioAcao as lerSubdominioUsuarioBruta,
+  verificarIdentidadeUsuarioAcao as verificarIdentidadeUsuarioBruta,
+  liberarAcessoUsuarioAcao as liberarAcessoUsuarioBruta,
+} from '@/components/usuarios/acoes-identidade';
+
 /**
  * ÚNICA porta das Server Actions chamadas por componente de cliente (BKO e /config): cada uma passa por `comVersao`
  * (lib/acao-versao.ts), que trata a action de um build anterior (recarga única e aviso). O login (`entrarAction`) usa
@@ -57,6 +63,9 @@ export const pedirEsqueciAction = comVersao(() => pedirEsqueciBruta);
 export const lerLogFdv = comVersao(() => lerLogFdvBruta);
 export const ler = comVersao(() => lerBruta);
 export const escrever = comVersao(() => escreverBruta);
+export const lerSubdominioUsuarioAcao = comVersao(() => lerSubdominioUsuarioBruta);
+export const verificarIdentidadeUsuarioAcao = comVersao(() => verificarIdentidadeUsuarioBruta);
+export const liberarAcessoUsuarioAcao = comVersao(() => liberarAcessoUsuarioBruta);
 export const buscarOpcoes = comVersao(() => buscarOpcoesBruta);
 export const entrarConfigAction = comVersao(() => entrarConfigBruta);
 export const salvarParametros = comVersao(() => salvarParametrosBruta);

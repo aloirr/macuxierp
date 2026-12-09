@@ -24,7 +24,7 @@ describe('/plataforma/senha com a regra única (T-0052)', () => {
 
   it('tela: lista de regras, olho e envio bloqueado; sem a regra antiga de 14 caracteres', async () => {
     const h = renderToStaticMarkup(await Senha());
-    for (const t of ['A senha precisa ter', '8 caracteres ou mais', 'Uma letra', 'Um número', 'Um caractere especial', 'Mostrar senha', 'Confirme a senha nova']) expect(h).toContain(t);
+    for (const t of ['A senha precisa ter', '8 caracteres ou mais', 'Uma letra', 'Um caractere especial', 'Mostrar senha', 'Confirme a senha nova']) expect(h).toContain(t);
     expect(h).not.toContain('14 caracteres');
     expect(h).toMatch(/disabled=""[^>]*>Definir senha/);
   });

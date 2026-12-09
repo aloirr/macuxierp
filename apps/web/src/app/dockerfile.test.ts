@@ -19,7 +19,7 @@ describe('Dockerfile do web', () => {
   const runBuild = estagioBuild.slice(estagioBuild.indexOf('RUN --mount=type=secret'));
   it('v0.3.27: o next build lê a chave das actions de um secret do BuildKit opcional', () => {
     expect(runBuild).toMatch(/--mount=type=secret,id=next_actions_key,required=false/);
-    expect(runBuild).toMatch(/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="\$\(cat \/run\/secrets\/next_actions_key 2>\/dev\/null\)"/);
+    expect(runBuild).toMatch(/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="\$\(cat \/run\/secrets\/next_actions_key 2>\/dev\/null(?: \|\| true)?\)"/);
     expect(runBuild).toMatch(/next build/);
   });
   it('v0.3.27: a chave nunca é ARG nem ENV (nem no runtime)', () => {

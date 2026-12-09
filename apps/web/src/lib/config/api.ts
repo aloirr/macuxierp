@@ -84,6 +84,13 @@ import {
   RedefinirSenhaMailResposta,
   TestarConexaoResendResposta,
   ListarEntregasMailResposta,
+  UsuarioElegivelEmail,
+  SubdominioEmpresaMail,
+  PainelContasUnificadasResposta,
+  type AtivarContaMailComHashEntrada,
+  type SalvarConfigDnsMailEntrada,
+  type AtualizarContaUnificadaEntrada,
+  type DefinirSubdominioEmpresaEntrada,
   type CriarContaMailEntrada,
   type AtualizarContaMailEntrada,
   type RedefinirSenhaMailEntrada,
@@ -693,6 +700,55 @@ export async function listarEntregasEmail(
   if (filtro.limite) qs.set('limite', String(filtro.limite));
   const sufixo = qs.toString() ? `?${qs.toString()}` : '';
   return validado(await chamar('GET', `${CAMINHOS_EMAIL_PLATAFORMA.entregas}${sufixo}`, { token }), ListarEntregasMailResposta);
+}
+
+const RespostaUsuariosElegiveis = z.object({ usuarios: z.array(UsuarioElegivelEmail) });
+const RespostaAtivarComHash = z.object({ id: z.string(), email: z.string(), deve_trocar_senha: z.boolean() });
+const RespostaSubdominioProvisionado = z.object({ ok: z.boolean().optional(), subdominio: SubdominioEmpresaMail.optional(), mensagem: z.string().optional() });
+
+export async function listarUsuariosElegiveisEmail(token: string) {
+  return validado(await chamar('GET', CAMINHOS_EMAIL_PLATAFORMA.usuariosElegiveis, { token }), RespostaUsuariosElegiveis);
+}
+
+export async function ativarContaEmailComHash(token: string, corpo: AtivarContaMailComHashEntrada) {
+  return validado(await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.contaAtivar, { token, corpo }), RespostaAtivarComHash);
+}
+
+export async function salvarConfigDnsEmail(token: string, corpo: SalvarConfigDnsMailEntrada): Promise<PainelEmailPlataformaResposta> {
+  return validado(await chamar('PUT', CAMINHOS_EMAIL_PLATAFORMA.dnsConfig, { token, corpo }), PainelEmailPlataformaResposta);
+}
+
+export async function provisionarSubdominioEmail(token: string, slug: string) {
+  return validado(
+    await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.subdominioProvisionar(slug), { token }),
+    RespostaSubdominioProvisionado,
+  );
+}
+
+export async function revalidarSubdominioEmail(token: string, slug: string) {
+  return validado(
+    await chamar('POST', CAMINHOS_EMAIL_PLATAFORMA.subdominioRevalidar(slug), { token }),
+    RespostaSubdominioProvisionado,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// T-0238 — Painel Unificado Plataforma › Contas (`/v1/plataforma/contas`) e Subdomínio da Empresa
+// ---------------------------------------------------------------------------------------------------------------
+export async function lerPainelContasUnificadas(token: string): Promise<PainelContasUnificadasResposta> {
+  return validado(await chamar('GET', '/contas', { token }), PainelContasUnificadasResposta);
+}
+
+export async function atualizarContaUnificada(token: string, email: string, corpo: AtualizarContaUnificadaEntrada): Promise<{ ok: true }> {
+  return validado(await chamar('PATCH', `/contas/${encodeURIComponent(email.trim().toLowerCase())}`, { token, corpo }), RespostaOkMail);
+}
+
+export async function inativarContaUnificada(token: string, email: string): Promise<{ ok: true }> {
+  return validado(await chamar('POST', `/contas/${encodeURIComponent(email.trim().toLowerCase())}/inativar`, { token }), RespostaOkMail);
+}
+
+export async function definirSubdominioEmpresa(token: string, id: string, corpo: DefinirSubdominioEmpresaEntrada) {
+  return validado(await chamar('PATCH', `/empresas/${idEmpresa(id)}/subdominio`, { token, corpo }), EmpresaPlataforma);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

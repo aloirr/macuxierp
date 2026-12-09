@@ -69,8 +69,8 @@ describe('T-0152: menu lateral único (SIM-MENU)', () => {
     const h = renderToStaticMarkup(<NavLateral grupos={grupos} modo="bko" />);
     expect(h.match(/<span>Plataforma<\/span>/g)).toHaveLength(1);
     expect(h).not.toContain('href="/plataforma');
-    expect(h.match(/<button class="item-menu"/g)).toHaveLength(5);
-    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['auditoria', 'empresas', 'notificacoes', 'programas', 'usuarios']);
+    expect(h.match(/<button class="item-menu"/g)).toHaveLength(6);
+    expect([...h.matchAll(/name="destino" value="([a-z]+)"/g)].map((x) => x[1])).toEqual(['auditoria', 'contas', 'empresas', 'notificacoes', 'programas', 'usuarios']);
     expect(h).not.toContain('Equipe Macuxi');
     expect(h).not.toMatch(/Macuxi FDV|Macuxi ERP/);
   });

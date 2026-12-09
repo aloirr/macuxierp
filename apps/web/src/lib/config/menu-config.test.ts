@@ -7,25 +7,26 @@ import { entradasPlataforma, mostraAcesso, mostraAuditoria, mostraAutenticador, 
 const rotulos = (e: readonly { rotulo: string }[]) => e.map((x) => x.rotulo);
 
 describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
-  it('sem filtro (menu do BKO): Auditoria, Empresas, Notificações, Repositórios de programas, Usuários (um nível só), em ordem alfabética e sem nível "Macuxi FDV"', () => {
+  it('sem filtro (menu do BKO): Auditoria, Contas, Empresas, Notificações, Repositórios de programas, Usuários (um nível só), em ordem alfabética e sem nível "Macuxi FDV"', () => {
     const e = entradasPlataforma();
-    expect(rotulos(e)).toEqual(['Auditoria', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(e)).toEqual(['Auditoria', 'Contas', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(e)).toEqual([...rotulos(e)].sort(compararTexto));
     expect(JSON.stringify(e)).not.toContain('Equipe Macuxi');
     expect(JSON.stringify(e)).not.toMatch(/Macuxi FDV|Macuxi ERP|Integrações|\/plataforma\/integracoes/);
   });
   it('todo href do menu tem tela exclusiva de Plataforma (sem item órfão nem duplicado de Empresa)', () => {
     expect(entradasPlataforma().map((f) => f.href)).toEqual([
-      '/plataforma/acesso/auditoria', '/plataforma', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
+      '/plataforma/acesso/auditoria', '/plataforma/contas', '/plataforma', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
     ]);
   });
-  it('o Analista vê Usuários e Repositórios de programas; o Master vê todas as exclusivas de Plataforma (incluindo E-mail (SMTP) e Meu autenticador (2FA)); sem permissões (API anterior) valem as do perfil pela matriz', () => {
+  it('o Analista vê Contas, Usuários e Repositórios de programas; o Master vê todas as exclusivas de Plataforma (incluindo Contas, E-mail (SMTP) e Meu autenticador (2FA)); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
-    expect(rotulos(consulta)).toEqual(['Repositórios de programas', 'Usuários']);
+    expect(rotulos(consulta)).toEqual(['Contas', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual([
       'Assistente IA',
       'Auditoria',
       'Banco de Dados',
+      'Contas',
       'E-mail',
       'E-mail (SMTP)',
       'Empresas',
@@ -35,8 +36,8 @@ describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
       'Repositórios de programas',
       'Usuários',
     ]);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']);
-    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Empresas', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Contas', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']);
+    expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Contas', 'Empresas', 'Repositórios de programas', 'Usuários']);
   });
   it('permissões: Empresas, Integração e Acesso pela permissão; Auditoria, Notificações, Assistente IA, Banco de Dados, E-mail, E-mail (SMTP), Perfis e Meu autenticador (2FA) pela permissão (Master only)', () => {
     expect([mostraEmpresas(['plataforma.acesso']), mostraIntegracoes(['plataforma.acesso']), mostraAcesso(['plataforma.acesso'])]).toEqual([false, false, true]);
@@ -70,7 +71,7 @@ describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
     expect(agruparMenu([], 'administrador', undefined, false).map((g) => g.id)).not.toContain('plataforma');
     expect(agruparMenu([], 'administrador', undefined, true).map((g) => g.nome)).toContain('Plataforma');
     const filtrado = agruparMenu([], 'administrador', undefined, { permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' }).filter((g) => g.id === 'plataforma');
-    expect(filtrado[0]?.itens.map((i) => i.rotulo)).toEqual(['Repositórios de programas', 'Usuários']);
+    expect(filtrado[0]?.itens.map((i) => i.rotulo)).toEqual(['Contas', 'Repositórios de programas', 'Usuários']);
   });
 });
 

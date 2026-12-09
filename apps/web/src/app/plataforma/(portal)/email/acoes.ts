@@ -1,16 +1,19 @@
 'use server';
 import {
   AssinaturaPadraoMailEntrada,
+  AtivarContaMailComHashEntrada,
   AtualizarCaixaMailEntrada,
   AtualizarContaMailEntrada,
   CriarCaixaMailEntrada,
   CriarContaMailEntrada,
   DefinirMembrosCaixaMailEntrada,
   RedefinirSenhaMailEntrada,
+  SalvarConfigDnsMailEntrada,
   SalvarConfigResendMailEntrada,
 } from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
 import {
+  ativarContaEmailComHash,
   atualizarCaixaEmail,
   atualizarContaEmail,
   criarCaixaEmail,
@@ -18,9 +21,13 @@ import {
   definirMembrosCaixaEmail,
   lerPainelEmail,
   listarEntregasEmail,
+  listarUsuariosElegiveisEmail,
+  provisionarSubdominioEmail,
   redefinirSenhaContaEmail,
+  revalidarSubdominioEmail,
   revogarChavesResendEmail,
   salvarAssinaturaPadraoEmail,
+  salvarConfigDnsEmail,
   salvarConfigResendEmail,
   testarConexaoResendEmail,
 } from '@/lib/config/api';
@@ -33,6 +40,42 @@ function errosZod(issues: readonly { path: (string | number)[]; message: string 
 
 export async function recarregarPainelEmailAcao() {
   const r = await executarConfig('email', (token) => lerPainelEmail(token));
+  if (r.ok) revalidatePath(ROTA_EMAIL);
+  return r;
+}
+
+export async function listarUsuariosElegiveisEmailAcao() {
+  return executarConfig('email', (token) => listarUsuariosElegiveisEmail(token));
+}
+
+export async function ativarContaEmailComHashAcao(entrada: unknown) {
+  const p = AtivarContaMailComHashEntrada.safeParse(entrada);
+  if (!p.success) {
+    return falha(p.error.issues[0]?.message ?? 'Confira o nome de exibição e o e-mail secundário.', errosZod(p.error.issues));
+  }
+  const r = await executarConfig('email', (token) => ativarContaEmailComHash(token, p.data));
+  if (r.ok) revalidatePath(ROTA_EMAIL);
+  return r;
+}
+
+export async function salvarConfigDnsEmailAcao(entrada: unknown) {
+  const p = SalvarConfigDnsMailEntrada.safeParse(entrada);
+  if (!p.success) {
+    return falha(p.error.issues[0]?.message ?? 'Confira o token de API DNS e o ID da zona.', errosZod(p.error.issues));
+  }
+  const r = await executarConfig('email', (token) => salvarConfigDnsEmail(token, p.data));
+  if (r.ok) revalidatePath(ROTA_EMAIL);
+  return r;
+}
+
+export async function provisionarSubdominioEmailAcao(slug: string) {
+  const r = await executarConfig('email', (token) => provisionarSubdominioEmail(token, slug));
+  if (r.ok) revalidatePath(ROTA_EMAIL);
+  return r;
+}
+
+export async function revalidarSubdominioEmailAcao(slug: string) {
+  const r = await executarConfig('email', (token) => revalidarSubdominioEmail(token, slug));
   if (r.ok) revalidatePath(ROTA_EMAIL);
   return r;
 }

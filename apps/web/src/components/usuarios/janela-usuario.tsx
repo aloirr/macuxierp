@@ -18,7 +18,13 @@ import {
   emailMudou, leiturasDeSuperiores, linhaDoHistorico, podeEnviarSenhaTemporaria, mostraAbaCarteira, mostraHierarquia, podeEscolherSemAcesso, rotuloDoSuperior, validarUsuario, valoresIniciais, acessaDosValores,
   type ItemHistoricoSuperior, type UsuarioDaJanela, type ValoresUsuario,
 } from '@/lib/telas/usuario-janela';
-import { escrever, ler } from '@/lib/acoes-cliente';
+import {
+  escrever,
+  ler,
+  lerSubdominioUsuarioAcao,
+  liberarAcessoUsuarioAcao,
+  verificarIdentidadeUsuarioAcao,
+} from '@/lib/acoes-cliente';
 import { novaChave } from '@/lib/telas/comum';
 import { PainelCarteira } from '@/components/carteira/painel-carteira';
 import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO_CRIADO_COM_EMAIL, mascararEmail } from '@/lib/usuarios-textos';
@@ -63,10 +69,33 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   const [confirmandoEnvio, setConfirmandoEnvio] = useState(false);
   const [superiores, setSuperiores] = useState<readonly Superior[]>([]);
   const [historico, setHistorico] = useState<readonly ItemHistoricoSuperior[]>([]);
+  const [dominioEmpresa, setDominioEmpresa] = useState<string | null>(null);
+  const [identidadeRemota, setIdentidadeRemota] = useState<{ encontrada: boolean; nome?: string; mensagem?: string } | null>(null);
   const chave = useRef<EstadoChave | null>(null);
   const acessa = acessaDosValores(valores);
   const pedeSenha = emailMudou(valores, usuario);
   const comHierarquia = mostraHierarquia(valores.perfil);
+  const modoLiberar = !usuario && identidadeRemota?.encontrada === true;
+
+  useEffect(() => {
+    if (usuario) return;
+    let vivo = true;
+    void lerSubdominioUsuarioAcao().then((r) => {
+      if (vivo && r.dominio_completo) setDominioEmpresa(r.dominio_completo);
+    });
+    return () => { vivo = false; };
+  }, [usuario]);
+
+  const verificarIdentidade = async (emailCompleto: string) => {
+    if (usuario) return;
+    const limpo = emailCompleto.trim().toLowerCase();
+    if (!limpo || !limpo.includes('@')) {
+      setIdentidadeRemota(null);
+      return;
+    }
+    const r = await verificarIdentidadeUsuarioAcao(limpo);
+    setIdentidadeRemota(r.encontrada ? { encontrada: true, nome: r.nome, mensagem: r.mensagem } : null);
+  };
 
   const caminhos = useMemo(() => leiturasDeSuperiores({ usuarioId: usuario?.id, perfilSalvo: usuario?.perfil, perfil: valores.perfil }), [usuario?.id, usuario?.perfil, valores.perfil]);
   useEffect(() => {
@@ -89,15 +118,42 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
     return () => { vivo = false; };
   }, [usuario]);
 
-  const trocar = (nome: keyof ValoresUsuario, v: string) => { setValores((x) => ({ ...x, [nome]: v }) as ValoresUsuario); setErros((e) => ({ ...e, [nome]: '' })); };
+  const trocar = (nome: keyof ValoresUsuario, v: string) => {
+    if (nome === 'email' && identidadeRemota) setIdentidadeRemota(null);
+    setValores((x) => ({ ...x, [nome]: v }) as ValoresUsuario);
+    setErros((e) => ({ ...e, [nome]: '' }));
+  };
   // O superior atual entra nas opções mesmo que a leitura dos candidatos falhe ou não o traga (o seletor nunca mostra "Sem superior" por engano).
   const atual = usuario?.superior && valores.superior_id === usuario.superior.id && !superiores.some((s) => s.id === usuario.superior?.id) ? [{ id: usuario.superior.id, nome: usuario.superior.nome } as Superior] : [];
   const opcoesSuperior = [...atual, ...superiores];
   const comPerfil = new Set(superiores.map((s) => s.perfil)).size > 1;
 
+  const sufixoSubdominio = !usuario && dominioEmpresa ? `@${dominioEmpresa}` : '';
+  const parteLocalEmail =
+    sufixoSubdominio && valores.email.toLowerCase().endsWith(sufixoSubdominio)
+      ? valores.email.slice(0, -sufixoSubdominio.length)
+      : valores.email;
+
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
     limpar();
+    if (modoLiberar) {
+      const errsLib: Record<string, string> = {};
+      if (!valores.perfil) errsLib.perfil = 'Selecione o perfil.';
+      if (!valores.filial_id) errsLib.filial_id = 'Selecione a filial.';
+      setErros(errsLib);
+      if (Object.keys(errsLib).length > 0) return;
+      setOcupado(true);
+      const r = await liberarAcessoUsuarioAcao({
+        email: valores.email.trim().toLowerCase(),
+        perfil: valores.perfil,
+        filial_ids: [valores.filial_id],
+      });
+      setOcupado(false);
+      if (r.ok) return janela?.salvou(r.mensagem);
+      mostrar(resultadoErro(r.mensagem));
+      return;
+    }
     const e = validarUsuario(valores, usuario, senha);
     setErros(e);
     if (Object.keys(e).length > 0) return;
@@ -129,7 +185,9 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
 
   const barra: ReactNode = (
     <>
-      <button className="mx-botao" type="submit" form={idForm} disabled={ocupado}>{ocupado ? T.salvando : usuario ? T.salvar : T.criar}</button>
+      <button className="mx-botao" type="submit" form={idForm} disabled={ocupado} data-testid={modoLiberar ? 'usuario-liberar-acesso' : undefined}>
+        {ocupado ? T.salvando : modoLiberar ? 'Liberar acesso' : usuario ? T.salvar : T.criar}
+      </button>
       {janela && <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{T.cancelar}</a>}
       {podeEnviarSenhaTemporaria(usuario) && <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={() => setConfirmandoEnvio(true)}>{T.enviarSenha}</button>}
     </>
@@ -139,11 +197,49 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   return (
     <form id={idForm} className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       <RegiaoErros temErro={Object.values(erros).some(Boolean) || resultado !== null} />
-      <Campo id="nome" rotulo={T.nome} largura="campo-col-6" obrigatorio erro={erros.nome}>
-        <input id="campo-nome" type="text" value={valores.nome} maxLength={80} onChange={(e) => trocar('nome', e.target.value)} aria-invalid={erros.nome ? true : undefined} />
-      </Campo>
-      <Campo id="email" rotulo={T.email} largura="campo-col-6" obrigatorio={acessa} erro={erros.email}>
-        <input id="campo-email" type="email" value={valores.email} maxLength={254} onChange={(e) => trocar('email', e.target.value)} aria-invalid={erros.email ? true : undefined} />
+      {modoLiberar && identidadeRemota?.mensagem && (
+        <div style={{ gridColumn: '1 / -1' }} role="status" className="aviso" data-testid="usuario-aviso-conta-outro-sistema">
+          {identidadeRemota.mensagem}
+        </div>
+      )}
+      {!modoLiberar && (
+        <Campo id="nome" rotulo={T.nome} largura="campo-col-6" obrigatorio erro={erros.nome}>
+          <input id="campo-nome" type="text" value={valores.nome} maxLength={80} onChange={(e) => trocar('nome', e.target.value)} aria-invalid={erros.nome ? true : undefined} />
+        </Campo>
+      )}
+      <Campo id="email" rotulo={sufixoSubdominio ? 'Login (e-mail)' : T.email} largura="campo-col-6" obrigatorio={acessa} erro={erros.email}>
+        {sufixoSubdominio ? (
+          <div className="campo-afixo" style={{ display: 'flex', alignItems: 'stretch', width: '100%' }}>
+            <input
+              id="campo-email"
+              type="text"
+              value={parteLocalEmail}
+              placeholder="usuario"
+              maxLength={80}
+              onChange={(e) => {
+                const limpo = e.target.value.trim().toLowerCase();
+                const local = limpo.includes('@') ? limpo.split('@')[0] ?? '' : limpo;
+                trocar('email', local ? `${local}${sufixoSubdominio}` : '');
+              }}
+              onBlur={() => void verificarIdentidade(valores.email)}
+              aria-invalid={erros.email ? true : undefined}
+              style={{ flex: 1, minWidth: 0 }}
+            />
+            <span className="bd-codigo" data-testid="usuario-afixo-subdominio" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--mx-borda)', borderLeft: 0, background: 'var(--mx-superficie-suave, #f8fafc)', fontSize: 12 }}>
+              {sufixoSubdominio}
+            </span>
+          </div>
+        ) : (
+          <input
+            id="campo-email"
+            type="email"
+            value={valores.email}
+            maxLength={254}
+            onChange={(e) => trocar('email', e.target.value)}
+            onBlur={() => void verificarIdentidade(valores.email)}
+            aria-invalid={erros.email ? true : undefined}
+          />
+        )}
       </Campo>
       {pedeSenha && (
         <Campo id="senha_confirmacao" rotulo={T.suaSenha} largura="campo-col-4" obrigatorio erro={erros.senha_confirmacao}>

@@ -168,12 +168,13 @@ describe('T-0152: trilha do grupo Plataforma (time Macuxi, /plataforma/*)', () =
     expect(p.nome).toBe('Plataforma');
     expect(p.itens).toEqual([
       { rotulo: 'Auditoria', href: '/plataforma/acesso/auditoria' },
+      { rotulo: 'Contas', href: '/plataforma/contas' },
       { rotulo: 'Empresas', href: '/plataforma' },
       { rotulo: 'Notificações', href: '/plataforma/notificacoes' },
       { rotulo: 'Repositórios de programas', href: '/plataforma/programas' },
       { rotulo: 'Usuários', href: '/plataforma/acesso' },
     ]);
-    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']); // um nível só, sem "Macuxi FDV"
+    expect(p.entradas?.map((e) => e.rotulo)).toEqual(['Auditoria', 'Contas', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']); // um nível só, sem "Macuxi FDV"
     expect(JSON.stringify(g)).not.toMatch(/Macuxi FDV|Integrações FDV/);
   });
   it('Plataforma › item, com o grupo clicável no 1º item; o item exato é a tela atual', () => {

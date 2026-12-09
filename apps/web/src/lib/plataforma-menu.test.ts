@@ -12,7 +12,7 @@ describe('T-0152 + Fase ERP-1C: Plataforma em /plataforma e cookie na raiz /', (
   });
 
   it('destinos da lista fechada: todos dentro de /plataforma, sem query e sem URL externa', () => {
-    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'autenticador', 'bancoDados', 'email', 'empresas', 'ia', 'notificacoes', 'perfis', 'programas', 'smtp', 'usuarios']);
+    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'autenticador', 'bancoDados', 'contas', 'email', 'empresas', 'ia', 'notificacoes', 'perfis', 'programas', 'smtp', 'usuarios']);
     for (const d of Object.values(DESTINOS_PLATAFORMA)) expect(d.rota).toMatch(/^\/plataforma(\/[a-z-]+)*$/);
   });
 
@@ -21,6 +21,7 @@ describe('T-0152 + Fase ERP-1C: Plataforma em /plataforma e cookie na raiz /', (
     expect(rotaDoDestinoPlataforma('auditoria')).toBe('/plataforma/acesso/auditoria');
     expect(rotaDoDestinoPlataforma('autenticador')).toBe('/plataforma/autenticador');
     expect(rotaDoDestinoPlataforma('bancoDados')).toBe('/plataforma/banco-dados');
+    expect(rotaDoDestinoPlataforma('contas')).toBe('/plataforma/contas');
     expect(rotaDoDestinoPlataforma('email')).toBe('/plataforma/email');
     expect(rotaDoDestinoPlataforma('ia')).toBe('/plataforma/ia');
     expect(rotaDoDestinoPlataforma('programas')).toBe('/plataforma/programas');

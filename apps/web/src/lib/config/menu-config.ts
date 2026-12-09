@@ -26,6 +26,8 @@ export const ROTA_AUDITORIA = DESTINOS_PLATAFORMA.auditoria.rota;
 export const ROTA_AUTENTICADOR = DESTINOS_PLATAFORMA.autenticador.rota;
 /** Frente D (ADR 0028, RF-BD-01): Plataforma › Banco de Dados (exclusivo Master). */
 export const ROTA_BANCO_DADOS = DESTINOS_PLATAFORMA.bancoDados.rota;
+/** T-0238: Painel Unificado Plataforma › Contas (ERP + FDV + E-mail). */
+export const ROTA_CONTAS = DESTINOS_PLATAFORMA.contas.rota;
 /** Frente E (ADR 0029): Plataforma › E-mail (Macuxi Mail, exclusivo Master). */
 export const ROTA_EMAIL = DESTINOS_PLATAFORMA.email.rota;
 /** Paridade ADR 0090 (0140): Plataforma › Assistente IA (exclusivo Master). */
@@ -58,6 +60,9 @@ export const mostraBancoDados = (permissoes: readonly string[] | undefined): boo
 export const mostraEmail = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.email') === true;
 /** Assistente IA: só o Master (fora da matriz, ADR 0090); sem o campo `permissoes`, nunca. */
 export const mostraIa = (permissoes: readonly string[] | undefined): boolean => permissoes?.includes('plataforma.ia') === true;
+/** Contas (Painel Unificado ERP + FDV + E-mail, T-0238): Master ou quem gere empresas/acesso. */
+export const mostraContas = (filtro: FiltroPlataforma | undefined): boolean =>
+  filtro !== undefined && (filtro.perfil === 'superadmin' || mostraAcesso(permissoesDe(filtro)));
 /** E-mail (SMTP): exclusivo do Master (`superadmin`) ou permissão `plataforma.smtp.ver` (separado do Macuxi Mail). */
 export const mostraSmtp = (filtro: FiltroPlataforma | undefined): boolean =>
   filtro !== undefined &&
@@ -85,6 +90,7 @@ export function entradasPlataforma(filtro?: FiltroPlataforma): ItemPlataforma[] 
   if (todos || mostraAuditoria(p)) itens.push(item('auditoria'));
   if (!todos && mostraAutenticador(filtro)) itens.push(item('autenticador'));
   if (!todos && mostraBancoDados(p)) itens.push(item('bancoDados'));
+  if (todos || mostraContas(filtro)) itens.push(item('contas'));
   if (!todos && mostraEmail(p)) itens.push(item('email'));
   if (!todos && mostraSmtp(filtro)) itens.push(item('smtp'));
   if (todos || mostraEmpresas(p)) itens.push(item('empresas'));

@@ -5,6 +5,8 @@ import {
   type ContaMail,
   type EventoEntregaMail,
   type PainelEmailPlataformaResposta,
+  type SubdominioEmpresaMail,
+  type UsuarioElegivelEmail,
 } from '@macuxierp/platform-sdk';
 import {
   Abas,
@@ -21,16 +23,21 @@ import { useMemo, useState, useTransition } from 'react';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
+  ativarContaEmailComHashAcao,
   atualizarCaixaEmailAcao,
   atualizarContaEmailAcao,
   criarCaixaEmailAcao,
   criarContaEmailAcao,
   definirMembrosCaixaEmailAcao,
   listarEntregasEmailAcao,
+  listarUsuariosElegiveisEmailAcao,
+  provisionarSubdominioEmailAcao,
   recarregarPainelEmailAcao,
   redefinirSenhaContaEmailAcao,
+  revalidarSubdominioEmailAcao,
   revogarChavesResendEmailAcao,
   salvarAssinaturaPadraoEmailAcao,
+  salvarConfigDnsEmailAcao,
   salvarConfigResendEmailAcao,
   testarConexaoResendEmailAcao,
 } from './acoes';
@@ -42,6 +49,7 @@ import {
 
 export interface PropsTelaEmailPlataforma {
   painelInicial: PainelEmailPlataformaResposta;
+  usuariosElegiveisInicial?: UsuarioElegivelEmail[];
 }
 
 function formatarDataManaus(iso: string): string {
@@ -68,26 +76,44 @@ function textoCurtoRemetente(email: string): string {
   return idx > 0 ? `${email.slice(0, idx + 1)}` : email;
 }
 
+function rotuloOrigemUsuario(u: UsuarioElegivelEmail): string {
+  if (u.origem === 'equipe') return 'Equipe Plataforma';
+  const sist = u.origem === 'erp_fdv' ? 'ERP + FDV' : u.origem === 'erp' ? 'ERP' : 'FDV';
+  return `${u.empresa_nome} · ${sist}`;
+}
+
 /**
- * Plataforma › E-mail (Frente E, ADR 0029 — fiel às simulações 01 e 02 aprovadas em 05/12/2026):
- * - 3 abas (`Contas e caixas`, `Domínio e Resend`, `Entregas`) com sublinhado Azul Noite (`@macuxierp/ui`).
- * - Tabelas Modelo 1 (`<TabelaDensa>` + `<MenuAcoes>`), selo apenas na exceção (zero badge verde decorativo).
- * - Barra única de botões no rodapé (ação principal à esquerda, destrutivo à direita) usando classes `mx-botao*`.
- * - Zero cor literal fora de tokens `--mx-*`.
+ * Plataforma › E-mail (Frente E, ADR 0029 + T-0238):
+ * - 3 abas (`Contas e caixas`, `Domínio e DNS`, `Entregas`) com sublinhado Azul Noite (`@macuxierp/ui`).
+ * - Lista consolidada de todos os usuários ERP + FDV com ativação pré-preenchida e senha Argon2id aproveitada.
+ * - Provisionamento automático de subdomínios DNS por empresa sem marca comercial de terceiros na UI.
  */
-export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma) {
+export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = [] }: PropsTelaEmailPlataforma) {
   const [painel, setPainel] = useState<PainelEmailPlataformaResposta>(painelInicial);
+  const [usuariosElegiveis, setUsuariosElegiveis] = useState<UsuarioElegivelEmail[]>(usuariosElegiveisInicial);
+  const [buscaElegivel, setBuscaElegivel] = useState('');
+  const [filtroEmpresaElegivel, setFiltroEmpresaElegivel] = useState('');
+  const [filtroCaixaElegivel, setFiltroCaixaElegivel] = useState<'' | 'ativas' | 'inativas'>('');
   const [aba, setAba] = useState<string>('contas');
   const [pendente, iniciar] = useTransition();
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
 
-  // Estado do formulário Domínio e Resend
+  // Estado do formulário Domínio e DNS
   const [dominio, setDominio] = useState(painelInicial.config.dominio || 'macuxifdv.com.br');
   const [apiKey, setApiKey] = useState('');
   const [apiKeyVisivel, setApiKeyVisivel] = useState(false);
   const [webhookSecret, setWebhookSecret] = useState('');
   const [webhookVisivel, setWebhookVisivel] = useState(false);
+  const [dnsApiToken, setDnsApiToken] = useState('');
+  const [dnsTokenVisivel, setDnsTokenVisivel] = useState(false);
+  const [dnsZoneId, setDnsZoneId] = useState(painelInicial.config.dns_zone_id ?? '');
   const [avisoEmail, setAvisoEmail] = useState(painelInicial.config.aviso_externo_email ?? '');
+
+  // Popup Ativar e-mail pré-preenchido (senha Argon2id aproveitada)
+  const [usuarioAtivando, setUsuarioAtivando] = useState<UsuarioElegivelEmail | null>(null);
+  const [ativarNome, setAtivarNome] = useState('');
+  const [ativarCargo, setAtivarCargo] = useState('');
+  const [ativarEmailSecundario, setAtivarEmailSecundario] = useState('');
 
   // Estado da aba Entregas
   const [entregas, setEntregas] = useState<EventoEntregaMail[]>(painelInicial.ultimos_eventos);
@@ -478,12 +504,177 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     });
   };
 
+  const empresasElegiveis = useMemo(() => {
+    const s = new Set<string>();
+    for (const u of usuariosElegiveis) if (u.empresa_nome) s.add(u.empresa_nome);
+    return [...s].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [usuariosElegiveis]);
+
+  const usuariosElegiveisFiltrados = useMemo(() => {
+    const q = buscaElegivel.trim().toLowerCase();
+    return usuariosElegiveis.filter((u) => {
+      if (q && !u.nome.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q) && !u.empresa_nome.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (filtroEmpresaElegivel && u.empresa_nome !== filtroEmpresaElegivel) return false;
+      if (filtroCaixaElegivel === 'ativas' && !u.caixa_ativa) return false;
+      if (filtroCaixaElegivel === 'inativas' && u.caixa_ativa) return false;
+      return true;
+    });
+  }, [usuariosElegiveis, buscaElegivel, filtroEmpresaElegivel, filtroCaixaElegivel]);
+
+  const abrirAtivarUsuario = (u: UsuarioElegivelEmail) => {
+    limpar();
+    setUsuarioAtivando(u);
+    setAtivarNome(u.nome);
+    setAtivarCargo(u.cargo ?? '');
+    setAtivarEmailSecundario(u.email_secundario ?? '');
+  };
+
+  const confirmarAtivacaoUsuario = () => {
+    if (!usuarioAtivando) return;
+    iniciar(async () => {
+      const r = await ativarContaEmailComHashAcao({
+        email: usuarioAtivando.email,
+        nome_exibicao: ativarNome.trim(),
+        cargo_assinatura: ativarCargo.trim(),
+        email_secundario: ativarEmailSecundario.trim() || null,
+      });
+      if (!r.ok) {
+        mostrar(resultadoErro(r.erro));
+        return;
+      }
+      setUsuarioAtivando(null);
+      mostrar(resultadoSucesso('Caixa de e-mail ativada aproveitando a senha atual do usuário.'));
+      await recarregar();
+      const el = await listarUsuariosElegiveisEmailAcao();
+      if (el.ok) setUsuariosElegiveis(el.valor.usuarios);
+    });
+  };
+
+  const alternarCaixaElegivel = (u: UsuarioElegivelEmail) => {
+    if (!u.caixa_ativa) {
+      abrirAtivarUsuario(u);
+      return;
+    }
+    if (!u.mail_conta_id) return;
+    iniciar(async () => {
+      const r = await atualizarContaEmailAcao(u.mail_conta_id!, { ativa: false });
+      if (!r.ok) {
+        mostrar(resultadoErro(r.erro));
+        return;
+      }
+      mostrar(resultadoSucesso('Caixa de e-mail inativada.'));
+      await recarregar();
+      const el = await listarUsuariosElegiveisEmailAcao();
+      if (el.ok) setUsuariosElegiveis(el.valor.usuarios);
+    });
+  };
+
+  const colunasElegiveis: ColunaTabela<UsuarioElegivelEmail>[] = [
+    { id: 'nome', titulo: 'Nome', celula: (u) => <strong>{u.nome}</strong> },
+    { id: 'email', titulo: 'Endereço', celula: (u) => <span className="bd-codigo">{u.email}</span> },
+    { id: 'origem', titulo: 'Origem', celula: (u) => rotuloOrigemUsuario(u) },
+    {
+      id: 'totp',
+      titulo: '2FA',
+      celula: (u) => {
+        if (u.totp_status === 'pendente') return <Chip tom="aviso">• Pendente</Chip>;
+        return u.totp_status === 'ativo' ? 'Ativo' : 'Desligado';
+      },
+    },
+    {
+      id: 'caixa',
+      titulo: 'Caixa',
+      celula: (u) => (u.caixa_ativa ? 'Ativa' : <Chip tom="neutro">• Inativa</Chip>),
+    },
+    {
+      id: 'acao',
+      titulo: '',
+      celula: (u) => (
+        <button
+          type="button"
+          className={u.caixa_ativa ? 'mx-botao-secundario' : 'mx-botao mx-botao-primario'}
+          disabled={pendente}
+          onClick={() => alternarCaixaElegivel(u)}
+          data-testid={`email.elegivel-acao.${u.email}`}
+        >
+          {u.caixa_ativa ? 'Inativar' : 'Ativar'}
+        </button>
+      ),
+    },
+  ];
+
+  const acionarSubdominio = (sub: SubdominioEmpresaMail, modo: 'provisionar' | 'revalidar') => {
+    const slug = sub.slug_subdominio ?? sub.dominio.split('.')[0] ?? '';
+    if (!slug) return;
+    iniciar(async () => {
+      const r =
+        modo === 'provisionar'
+          ? await provisionarSubdominioEmailAcao(slug)
+          : await revalidarSubdominioEmailAcao(slug);
+      if (!r.ok) {
+        mostrar(resultadoErro(r.erro));
+        return;
+      }
+      mostrar(
+        resultadoSucesso(
+          r.valor.mensagem ??
+            (modo === 'provisionar' ? 'Subdomínio DNS provisionado.' : 'Subdomínio DNS revalidado.'),
+        ),
+      );
+      await recarregar();
+    });
+  };
+
+  const colunasSubdominios: ColunaTabela<SubdominioEmpresaMail>[] = [
+    { id: 'dominio', titulo: 'Domínio', celula: (s) => <span className="bd-codigo">{s.dominio}</span> },
+    { id: 'escopo', titulo: 'Escopo', celula: (s) => s.escopo_nome },
+    {
+      id: 'registros',
+      titulo: 'Registros DNS',
+      celula: (s) => {
+        const n = s.registros_dns?.length ?? 0;
+        return n > 0 ? `${n} ${n === 1 ? 'registro' : 'registros'}` : 'Aguardando';
+      },
+    },
+    {
+      id: 'situacao',
+      titulo: 'Situação',
+      celula: (s) => {
+        if (s.situacao === 'verificado') return 'Verificado';
+        if (s.situacao === 'erro') return <Chip tom="erro">• Erro</Chip>;
+        return <Chip tom="aviso">• Pendente</Chip>;
+      },
+    },
+    {
+      id: 'acao',
+      titulo: '',
+      celula: (s) => {
+        const temId = Boolean(s.provedor_domain_id);
+        return (
+          <button
+            type="button"
+            className="mx-botao-secundario"
+            disabled={pendente || !s.slug_subdominio}
+            onClick={() => acionarSubdominio(s, temId ? 'revalidar' : 'provisionar')}
+            data-testid={`email.subdominio-acao.${s.slug_subdominio ?? s.dominio}`}
+          >
+            {temId ? 'Revalidar' : 'Provisionar DNS'}
+          </button>
+        );
+      },
+    },
+  ];
+
   const salvarResend = () => {
     iniciar(async () => {
       const r = await salvarConfigResendEmailAcao({
         dominio: dominio.trim().toLowerCase(),
         ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
         ...(webhookSecret.trim() ? { webhook_secret: webhookSecret.trim() } : {}),
+        ...(dnsApiToken.trim() ? { dns_api_token: dnsApiToken.trim() } : {}),
+        ...(dnsZoneId.trim() ? { dns_zone_id: dnsZoneId.trim() } : {}),
         aviso_externo_email: avisoEmail.trim() || null,
         limite_diario: painel.config.limite_diario,
         limite_mensal: painel.config.limite_mensal,
@@ -492,10 +683,19 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
         mostrar(resultadoErro(r.erro));
         return;
       }
-      setPainel(r.valor);
+      let painelAtual = r.valor;
+      if (dnsApiToken.trim() || dnsZoneId.trim() !== (painel.config.dns_zone_id ?? '')) {
+        const rDns = await salvarConfigDnsEmailAcao({
+          ...(dnsApiToken.trim() ? { dns_api_token: dnsApiToken.trim() } : {}),
+          dns_zone_id: dnsZoneId.trim() || null,
+        });
+        if (rDns.ok) painelAtual = rDns.valor;
+      }
+      setPainel(painelAtual);
       setApiKey('');
       setWebhookSecret('');
-      mostrar(resultadoSucesso('Credenciais e alertas salvos no cofre cifrado.'));
+      setDnsApiToken('');
+      mostrar(resultadoSucesso('Credenciais de e-mail e DNS salvas no cofre cifrado.'));
     });
   };
 
@@ -525,21 +725,24 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
       setModalRevogar(false);
       setApiKey('');
       setWebhookSecret('');
-      mostrar(resultadoSucesso('Chaves do Resend revogadas.'));
+      setDnsApiToken('');
+      mostrar(resultadoSucesso('Chaves de e-mail revogadas.'));
       await recarregar();
     });
   };
 
   const atualizarPainel = async () => {
     limpar();
-    const r = await recarregarPainelEmailAcao();
+    const [r, el] = await Promise.all([recarregarPainelEmailAcao(), listarUsuariosElegiveisEmailAcao()]);
     if (!r.ok) {
       mostrar(resultadoErro(r.erro));
       return;
     }
     setPainel(r.valor);
+    if (el.ok) setUsuariosElegiveis(el.valor.usuarios);
     setEntregas(r.valor.ultimos_eventos);
     setDominio(r.valor.config.dominio || 'macuxifdv.com.br');
+    setDnsZoneId(r.valor.config.dns_zone_id ?? '');
     setAvisoEmail(r.valor.config.aviso_externo_email ?? '');
     setAssinaturaPadrao(r.valor.config.assinatura_padrao_texto);
     setAssinaturaPadraoImagem(extrairImagemAssinaturaHtml(r.valor.config.assinatura_padrao_html));
@@ -559,6 +762,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
     }
     setEntregas(r.valor.eventos);
   };
+
+  const subdominiosLista = painel.subdominios ?? [];
 
   return (
     <div className="bd-pagina">
@@ -581,6 +786,70 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
             rotulo: 'Contas e caixas',
             conteudo: (
               <>
+                <section className="bd-cartao">
+                  <div className="bd-cartao-topo">
+                    <h2>Usuários elegíveis (ERP e FDV)</h2>
+                    <span className="bd-cartao-meta bd-num">
+                      {usuariosElegiveisFiltrados.length}{' '}
+                      {usuariosElegiveisFiltrados.length === 1 ? 'usuário' : 'usuários'}
+                    </span>
+                  </div>
+                  <div className="bd-grade-12" style={{ marginBottom: 12 }}>
+                    <div className="bd-col-5">
+                      <div className="campo">
+                        <label htmlFor="email-elegiveis-busca">Buscar</label>
+                        <input
+                          id="email-elegiveis-busca"
+                          type="search"
+                          value={buscaElegivel}
+                          onChange={(e) => setBuscaElegivel(e.target.value)}
+                          placeholder="Nome, endereço ou empresa"
+                          data-testid="email.elegiveis-busca"
+                        />
+                      </div>
+                    </div>
+                    <div className="bd-col-4">
+                      <div className="campo">
+                        <label htmlFor="email-elegiveis-empresa">Empresa</label>
+                        <select
+                          id="email-elegiveis-empresa"
+                          value={filtroEmpresaElegivel}
+                          onChange={(e) => setFiltroEmpresaElegivel(e.target.value)}
+                          data-testid="email.elegiveis-empresa"
+                        >
+                          <option value="">Todas</option>
+                          {empresasElegiveis.map((emp) => (
+                            <option key={emp} value={emp}>
+                              {emp}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="bd-col-3">
+                      <div className="campo">
+                        <label htmlFor="email-elegiveis-caixa">Situação da caixa</label>
+                        <select
+                          id="email-elegiveis-caixa"
+                          value={filtroCaixaElegivel}
+                          onChange={(e) => setFiltroCaixaElegivel(e.target.value as '' | 'ativas' | 'inativas')}
+                          data-testid="email.elegiveis-caixa"
+                        >
+                          <option value="">Todas</option>
+                          <option value="ativas">Ativas</option>
+                          <option value="inativas">Inativas</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <TabelaDensa
+                    colunas={colunasElegiveis}
+                    linhas={usuariosElegiveisFiltrados}
+                    chaveLinha={(u) => u.email}
+                    textoVazio="Nenhum usuário encontrado com os filtros aplicados."
+                  />
+                </section>
+
                 <section className="bd-cartao">
                   <div className="bd-cartao-topo">
                     <h2>Contas pessoais (@{painel.config.dominio})</h2>
@@ -630,7 +899,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           },
           {
             id: 'resend',
-            rotulo: 'Domínio e Resend',
+            rotulo: 'Domínio e DNS',
             conteudo: (
               <>
                 <div className="bd-grade-kpi">
@@ -686,7 +955,7 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                     <div className="bd-col-4">
                       <CampoSenha
                         id="resend-api-key"
-                        rotulo="Chave API Resend"
+                        rotulo="Chave da API de e-mail"
                         valor={apiKey}
                         aoMudar={setApiKey}
                         visivel={apiKeyVisivel}
@@ -696,6 +965,22 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                       />
                       {painel.config.api_key_configurada && !apiKey ? (
                         <small className="bd-cartao-meta bd-codigo">{painel.config.api_key_mascara}</small>
+                      ) : null}
+                    </div>
+
+                    <div className="bd-col-4">
+                      <CampoSenha
+                        id="dns-api-token"
+                        rotulo="Token de API DNS"
+                        valor={dnsApiToken}
+                        aoMudar={setDnsApiToken}
+                        visivel={dnsTokenVisivel}
+                        aoAlternar={() => setDnsTokenVisivel((v) => !v)}
+                        obrigatorio={false}
+                        finalidade="entrada"
+                      />
+                      {painel.config.dns_api_token_configurado && !dnsApiToken ? (
+                        <small className="bd-cartao-meta bd-codigo">{painel.config.dns_api_token_mascara}</small>
                       ) : null}
                     </div>
 
@@ -715,7 +1000,20 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                       ) : null}
                     </div>
 
-                    <div className="bd-col-4">
+                    <div className="bd-col-6">
+                      <div className="campo">
+                        <label htmlFor="dns-zone-id">ID da zona DNS (opcional)</label>
+                        <input
+                          id="dns-zone-id"
+                          type="text"
+                          value={dnsZoneId}
+                          onChange={(e) => setDnsZoneId(e.target.value)}
+                          placeholder="Detectado automaticamente pelo domínio raiz"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bd-col-6">
                       <div className="campo">
                         <label htmlFor="resend-aviso-externo">Aviso externo opcional</label>
                         <input
@@ -728,6 +1026,21 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
                       </div>
                     </div>
                   </div>
+                </section>
+
+                <section className="bd-cartao">
+                  <div className="bd-cartao-topo">
+                    <h2>Subdomínios por empresa</h2>
+                    <span className="bd-cartao-meta bd-num">
+                      {subdominiosLista.length} {subdominiosLista.length === 1 ? 'domínio' : 'domínios'}
+                    </span>
+                  </div>
+                  <TabelaDensa
+                    colunas={colunasSubdominios}
+                    linhas={subdominiosLista}
+                    chaveLinha={(s) => s.dominio}
+                    textoVazio="Nenhum subdomínio de empresa cadastrado."
+                  />
                 </section>
 
                 <section className="bd-cartao">
@@ -1120,9 +1433,75 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
         </Dialogo>
       ) : null}
 
+      {usuarioAtivando ? (
+        <Dialogo
+          titulo={`Ativar e-mail — ${usuarioAtivando.nome}`}
+          aoFechar={() => setUsuarioAtivando(null)}
+          rodape={
+            <div className="bd-modal-rodape">
+              <button
+                type="button"
+                className="mx-botao mx-botao-primario"
+                disabled={pendente || ativarNome.trim().length < 2}
+                onClick={confirmarAtivacaoUsuario}
+                data-testid="email.ativar-confirmar"
+              >
+                {pendente ? 'Ativando…' : 'Ativar e-mail'}
+              </button>
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                onClick={() => setUsuarioAtivando(null)}
+                data-testid="email.ativar-cancelar"
+              >
+                Cancelar
+              </button>
+            </div>
+          }
+        >
+          <div className="bd-modal-corpo">
+            <div className="bd-resumo-estatico" data-testid="email.ativar-resumo">
+              <strong>{usuarioAtivando.empresa_nome}</strong> — <span className="bd-codigo">{usuarioAtivando.email}</span>
+            </div>
+            <div className="campo">
+              <label htmlFor="ativar-mail-nome">Nome de exibição</label>
+              <input
+                id="ativar-mail-nome"
+                type="text"
+                value={ativarNome}
+                onChange={(e) => setAtivarNome(e.target.value)}
+                data-testid="email.ativar-nome"
+              />
+            </div>
+            <div className="campo">
+              <label htmlFor="ativar-mail-cargo">Cargo na assinatura</label>
+              <input
+                id="ativar-mail-cargo"
+                type="text"
+                value={ativarCargo}
+                onChange={(e) => setAtivarCargo(e.target.value)}
+                placeholder="Ex.: Consultor comercial"
+                data-testid="email.ativar-cargo"
+              />
+            </div>
+            <div className="campo">
+              <label htmlFor="ativar-mail-secundario">E-mail secundário (recuperação)</label>
+              <input
+                id="ativar-mail-secundario"
+                type="email"
+                value={ativarEmailSecundario}
+                onChange={(e) => setAtivarEmailSecundario(e.target.value)}
+                placeholder="Opcional"
+                data-testid="email.ativar-secundario"
+              />
+            </div>
+          </div>
+        </Dialogo>
+      ) : null}
+
       {modalRevogar ? (
         <Dialogo
-          titulo="Revogar chaves do Resend"
+          titulo="Revogar chaves de e-mail"
           aoFechar={() => setModalRevogar(false)}
           rodape={
             <div className="bd-modal-rodape">
@@ -1136,8 +1515,8 @@ export function TelaEmailPlataforma({ painelInicial }: PropsTelaEmailPlataforma)
           }
         >
           <p>
-            Esta ação apaga a Chave API Resend e o Segredo do webhook armazenados no cofre. O envio e o recebimento do
-            Macuxi Mail ficarão suspensos até salvar novas chaves.
+            Esta ação apaga a Chave da API de e-mail e o Segredo do webhook armazenados no cofre. O envio e o recebimento
+            de e-mails corporativos ficarão suspensos até salvar novas chaves.
           </p>
         </Dialogo>
       ) : null}
