@@ -306,9 +306,25 @@ if [ "$PULAR_UP" != "1" ]; then
       MACUXI_MODO_SETUP=0 MACUXIERP_SETUP_DIR="$CONFIG_DIR/erp" \
         docker compose -f compose.yml -f compose.standalone.yml "${ENV_ARGS[@]}" up -d
     fi
-    if [ "$MAIL_NO_PACOTE" -eq 1 ] && [ -f compose.mail.yml ]; then
+    if [ "$MAIL_NO_PACOTE" -eq 1 ] && [ -f compose.mail.yml ] && [ -f banco.env ] && [ "$EH_PRIMEIRA_INSTALACAO" -eq 0 ]; then
       log "atualizando serviço satélite macuxierp-mail sem derrubar API/Web/Worker"
-      docker compose -f compose.mail.yml "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail || true
+      MAIL_COMPOSE=(-f compose.mail.yml)
+      if [ "${MACUXIERP_REDE_TUNEL_EXTERNA:-false}" != "true" ]; then
+        cat > "$PASTA/compose.mail.standalone.yml" <<'MAILSA'
+services:
+  macuxierp-mail:
+    ports:
+      - '${MACUXIERP_HTTP_BIND:-127.0.0.1}:${MACUXIERP_MAIL_PORTA_HOST:-8300}:8200'
+networks:
+  tunel:
+    external: false
+    name: ${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}
+MAILSA
+        chmod 644 "$PASTA/compose.mail.standalone.yml"
+        MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
+      fi
+      MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
+        docker compose "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail || true
     fi
   )
 fi
