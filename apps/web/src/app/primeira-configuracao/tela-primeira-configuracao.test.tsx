@@ -160,7 +160,7 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
     ).toEqual({ conectar: 'feita', preparar: 'feita', validar: 'feita', ativar: 'feita' });
   });
 
-  it('libera criação do 1º Superadmin como ação principal assim que banco fica ativo e exige senha >= 12 caracteres', () => {
+  it('libera criação do 1º Superadmin como ação principal assim que banco fica ativo e exige senha >= 8 caracteres com letras e especial', () => {
     expect(contarEtapasProntas(ESTADO_BANCO_ATIVO)).toBe(1);
     expect(rotuloProgressoSetup(ESTADO_BANCO_ATIVO)).toBe('1 de 3 etapas prontas (SMTP opcional)');
 
@@ -171,16 +171,18 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Criar Superadmin e encerrar<\/button>/);
     expect(html).toMatch(/class="mx-botao"[^>]*>Criar Superadmin e encerrar<\/button>/);
 
-    // Senha curta (< 12 caracteres) é rejeitada
-    const curta = validarPrimeiroSuperadmin({ nome: 'Maria Silva', email: 'maria@empresa.com.br', senha: 'curta' });
-    expect(curta.ok).toBe(false);
-    if (!curta.ok) expect(curta.campos.senha).toBeDefined();
+    // Senhas inválidas (< 8, sem especial ou sem letra) são rejeitadas
+    for (const invalida of ['curta', 'abcdefgh', '1234567!']) {
+      const r = validarPrimeiroSuperadmin({ nome: 'Maria Silva', email: 'maria@empresa.com.br', senha: invalida });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.campos.senha).toBeDefined();
+    }
 
-    // Dados válidos passam
+    // Dados válidos passam (inclusive 8 chars com letras e caractere especial)
     const valida = validarPrimeiroSuperadmin({
       nome: 'Maria Silva',
       email: 'maria@empresa.com.br',
-      senha: 'SenhaForteSuperadmin#2026',
+      senha: 'Macuxi!@',
     });
     expect(valida.ok).toBe(true);
   });
