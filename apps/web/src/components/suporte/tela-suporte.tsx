@@ -114,8 +114,8 @@ export function TelaSuporte({
   return (
     <div className="tela-suporte" data-testid="tela-suporte">
       <section className="bloco suporte-resumo" aria-label="Dados cadastrais do solicitante">
-        <h2 className="janela-titulo-bloco">Solicitante (preenchido automaticamente)</h2>
-        <dl className="dados perfil-grade-dados">
+        <h2 className="janela-titulo-bloco">Solicitante</h2>
+        <dl className="dados suporte-grade-solicitante">
           <div>
             <dt>Nome</dt>
             <dd>{usuarioNome}</dd>
@@ -136,7 +136,7 @@ export function TelaSuporte({
       </section>
 
       {erroGeral && (
-        <div role="alert" className="aviso-erro">
+        <div role="alert" className="erro">
           {erroGeral}
         </div>
       )}

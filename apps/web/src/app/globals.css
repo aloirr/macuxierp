@@ -1264,14 +1264,29 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .botao-ajuda-gatilho { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 50%; cursor: pointer; }
 .botao-ajuda-gatilho:hover, .botao-ajuda-gatilho[aria-expanded='true'] { background: var(--mx-cor-grafite-menu); }
 .botao-ajuda-gatilho:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; }
-.botao-ajuda-lista { min-width: 240px; }
+.botao-ajuda-lista { min-width: 240px; z-index: 50; }
 .tela-suporte { display: flex; flex-direction: column; gap: 16px; }
+.suporte-grade-solicitante { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 2fr); gap: 14px 20px; margin: 0; }
+.suporte-grade-solicitante > div { min-width: 0; }
+.suporte-grade-solicitante dd { overflow-wrap: anywhere; }
 .suporte-protocolo { padding: 14px 16px; border: 1px solid var(--mx-cor-verde-sucesso); background: var(--mx-cor-ativo-fundo); color: var(--mx-cor-ativo-texto); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; }
 .suporte-protocolo p { margin: 0; }
 .tela-suporte textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; background: var(--mx-cor-branco); resize: vertical; }
 .tela-suporte .rodape-pagina .botao-direita { margin-left: auto; }
+@media (max-width: 1024px) {
+  .suporte-grade-solicitante { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 800px) {
   .casca > .topo .botao-ajuda { margin-left: auto; }
+  .casca > .topo .mx-sino-caixa { margin-left: auto; }
+  .casca > .topo .mx-sino-caixa + .botao-ajuda { margin-left: 0; }
   .casca > .topo .botao-ajuda + .menu-usuario { margin-left: 0; }
 }
+@media (max-width: 640px) {
+  .suporte-grade-solicitante { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .tela-suporte .rodape-pagina .botao-direita { margin-left: 0; }
+  .tela-suporte .rodape-pagina > button,
+  .tela-suporte .rodape-pagina > a { width: 100%; min-height: 44px; justify-content: center; box-sizing: border-box; }
+}
+
 

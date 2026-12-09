@@ -22,6 +22,10 @@ describe('T-0239: TelaSuporte (MENOS É MAIS + dados pré-preenchidos + rodapé 
     expect(html).toContain('Thathyany Distribuidora');
     expect(html).toContain('Administrador');
     expect(html).toContain('suporte@macuxifdv.com.br');
+    expect(html).toContain('>Solicitante<');
+    expect(html).not.toContain('preenchido automaticamente');
+    expect(html).toContain('suporte-grade-solicitante');
+    expect(html).not.toContain('aviso-erro');
     expect(html).toContain('campo-col-4');
     expect(html).toContain('campo-col-12');
     expect(html).toContain('rodape-pagina');
