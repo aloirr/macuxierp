@@ -260,11 +260,11 @@ export function registrarRotasIdentidadesHubErp(
         });
       }
       const res = await deps.banco.semTenant(async (tx) => {
-        const [tenant] = await tx.consultar<{ id: string }>(
-          `SELECT id FROM plataforma.tenant WHERE lower(slug_subdominio) = lower($1) AND deleted_at IS NULL LIMIT 1`,
+        const [tenant] = await tx.consultar<{ id: string | null }>(
+          'SELECT plataforma.identidade_tenant_por_subdominio($1) AS id',
           [entrada.slug_subdominio],
         );
-        if (!tenant) {
+        if (!tenant?.id) {
           return { erro: 404 as const, mensagem: 'Empresa não encontrada no Macuxi ERP para este subdomínio.' };
         }
         const [r] = await tx.consultar<{ d: unknown }>(
@@ -289,34 +289,10 @@ export function registrarRotasIdentidadesHubErp(
 
     if (entrada.acao === 'listar_contas') {
       const dados = await deps.banco.semTenant(async (tx) => {
-        const contas = await tx.consultar<Record<string, unknown>>(
-          `SELECT u.id AS usuario_id, u.nome, u.email, u.tenant_id, t.nome AS empresa_nome, t.slug_subdominio,
-                  u.ativo AS erp_ativo, u.perfil AS erp_perfil,
-                  coalesce((
-                    SELECT jsonb_agg(tm.modulo ORDER BY tm.modulo)
-                      FROM plataforma.tenant_modulo tm
-                     WHERE tm.tenant_id = u.tenant_id AND tm.ativo AND tm.deleted_at IS NULL
-                       AND (tm.valido_ate IS NULL OR tm.valido_ate > now())
-                  ), '[]'::jsonb) AS erp_modulos,
-                  u.ativo
-             FROM plataforma.usuario u
-             JOIN plataforma.tenant t ON t.id = u.tenant_id AND t.deleted_at IS NULL
-            WHERE u.deleted_at IS NULL AND t.slug <> 'referencia'
-            ORDER BY lower(t.nome), lower(u.nome)`,
+        const [r] = await tx.consultar<{ d: { contas: unknown[]; empresas: unknown[] } }>(
+          'SELECT plataforma.identidade_listar_contas_hub() AS d',
         );
-        const empresas = await tx.consultar<Record<string, unknown>>(
-          `SELECT t.id, t.nome, t.slug_subdominio, t.situacao,
-                  coalesce((
-                    SELECT jsonb_agg(tm.modulo ORDER BY tm.modulo)
-                      FROM plataforma.tenant_modulo tm
-                     WHERE tm.tenant_id = t.id AND tm.ativo AND tm.deleted_at IS NULL
-                       AND (tm.valido_ate IS NULL OR tm.valido_ate > now())
-                  ), '[]'::jsonb) AS modulos_erp
-             FROM plataforma.tenant t
-            WHERE t.deleted_at IS NULL AND t.slug <> 'referencia'
-            ORDER BY lower(t.nome)`,
-        );
-        return { contas, empresas };
+        return r?.d ?? { contas: [], empresas: [] };
       });
       return reply.header('cache-control', 'no-store').send(dados);
     }
