@@ -144,7 +144,10 @@ describe('T-0239 — Regressão estática de Paridade 1:1 (Botão (?) e /suporte
     expect(botao).toContain('Biblioteca de Conhecimento');
     expect(botao).toContain('Acionar suporte técnico');
     expect(URL_BIBLIOTECA_OFICIAL).toBe('https://biblioteca.macuxifdv.com.br');
-    expect(tela).toContain('Solicitante (preenchido automaticamente)');
+    expect(tela).toContain('>Solicitante<');
+    expect(tela).not.toContain('preenchido automaticamente');
+    expect(tela).toContain('suporte-grade-solicitante');
+    expect(tela).not.toContain('aviso-erro');
     expect(tela).toContain('rodape-pagina');
     expect(tela).not.toContain('Código da empresa');
     expect(botao).not.toMatch(/Resend|Cloudflare|Lightsail|GitHub|AWS/i);
