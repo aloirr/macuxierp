@@ -718,6 +718,8 @@ GRANT EXECUTE ON FUNCTION plataforma.superadmin_emitir_temporaria(uuid,text,time
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_empresa_ativa_definir(uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_foto_perfil_gravar(text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_foto_perfil_ler() TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.suporte_garantir_caixa_interna() TO macuxierp_app, macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.suporte_registrar_chamado(jsonb) TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_para_login(text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_usar(integer) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_registrar_falha(uuid,integer,timestamp with time zone) TO macuxierp_config;
