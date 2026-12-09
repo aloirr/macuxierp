@@ -22,6 +22,12 @@ CHAVE_PUB="${MACUXI_PACOTE_ED25519_PUB:-/etc/macuxi/pacote-ed25519.pub}"
 PASTA="${MACUXIERP_DIR:-/opt/macuxierp}"
 CONFIG_DIR="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi}"
 USUARIO="${SUDO_USER:-$(id -un)}"
+API_URL_EXPLICITA=0
+WEB_URL_EXPLICITA=0
+MAIL_URL_EXPLICITA=0
+[ -n "${MACUXIERP_API_SAUDE_URL:-}" ] && API_URL_EXPLICITA=1
+[ -n "${MACUXIERP_WEB_SAUDE_URL:-}" ] && WEB_URL_EXPLICITA=1
+[ -n "${MACUXIERP_MAIL_SAUDE_URL:-}" ] && MAIL_URL_EXPLICITA=1
 API_URL="${MACUXIERP_API_SAUDE_URL:-http://127.0.0.1:8100/v1/saude}"
 WEB_URL="${MACUXIERP_WEB_SAUDE_URL:-http://127.0.0.1:3100/login}"
 MAIL_URL="${MACUXIERP_MAIL_SAUDE_URL:-http://127.0.0.1:8300/saude}"
@@ -43,9 +49,9 @@ while [ $# -gt 0 ]; do
     --pasta) PASTA="${2:-}"; shift 2 ;;
     --config-dir) CONFIG_DIR="${2:-}"; shift 2 ;;
     --usuario) USUARIO="${2:-}"; shift 2 ;;
-    --api-url) API_URL="${2:-}"; shift 2 ;;
-    --web-url) WEB_URL="${2:-}"; shift 2 ;;
-    --mail-url) MAIL_URL="${2:-}"; shift 2 ;;
+    --api-url) API_URL="${2:-}"; API_URL_EXPLICITA=1; shift 2 ;;
+    --web-url) WEB_URL="${2:-}"; WEB_URL_EXPLICITA=1; shift 2 ;;
+    --mail-url) MAIL_URL="${2:-}"; MAIL_URL_EXPLICITA=1; shift 2 ;;
     --trava) TRAVA_VM="${2:-}"; shift 2 ;;
     --tentativas) TENTATIVAS="${2:-}"; shift 2 ;;
     --intervalo-ms) INTERVALO_MS="${2:-}"; shift 2 ;;
@@ -159,7 +165,54 @@ fi
 
 # 3. Se setup já foi concluído, exige as 4 provas pós-deploy; qualquer falha dispara rollback automático
 if [ -f "$CONFIG_DIR/erp/setup-concluido.json" ]; then
-  log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD, mail=$MAIL_INCLUIDO)"
+  resolver_porta_erp() {
+    local servico="$1" interna="$2" var_env="$3" padrao="$4" hp="" porta=""
+    if [ -f "$PASTA/compose.yml" ] && command -v docker >/dev/null 2>&1; then
+      local env_args=(--env-file .env --env-file gerados.env --env-file imagens.env)
+      [ -f "$PASTA/banco.env" ] && env_args+=(--env-file banco.env)
+      local cmp_args=(-f compose.yml)
+      [ -f "$PASTA/compose.standalone.yml" ] && cmp_args+=(-f compose.standalone.yml)
+      hp="$(cd "$PASTA" && docker compose "${cmp_args[@]}" "${env_args[@]}" port "$servico" "$interna" 2>/dev/null | head -n1 | tr -d '\r' || true)"
+      if [ -n "$hp" ]; then
+        echo "${hp/0.0.0.0:/127.0.0.1:}"
+        return 0
+      fi
+    fi
+    if [ -f "$PASTA/imagens.env" ]; then
+      porta="$(grep -E "^${var_env}=" "$PASTA/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+    fi
+    if [ -z "$porta" ] && [ -f "$PASTA/.env" ]; then
+      porta="$(grep -E "^${var_env}=" "$PASTA/.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+    fi
+    echo "127.0.0.1:${porta:-$padrao}"
+  }
+  resolver_porta_mail() {
+    local hp="" porta=""
+    if [ -f "$PASTA/compose.mail.yml" ] && command -v docker >/dev/null 2>&1; then
+      local env_args=(--env-file .env --env-file gerados.env --env-file imagens.env)
+      [ -f "$PASTA/banco.env" ] && env_args+=(--env-file banco.env)
+      local cmp_args=(-f compose.mail.yml)
+      [ -f "$PASTA/compose.mail.standalone.yml" ] && cmp_args+=(-f compose.mail.standalone.yml)
+      hp="$(cd "$PASTA" && docker compose "${cmp_args[@]}" "${env_args[@]}" port macuxierp-mail 8200 2>/dev/null | head -n1 | tr -d '\r' || true)"
+      if [ -n "$hp" ]; then
+        echo "${hp/0.0.0.0:/127.0.0.1:}"
+        return 0
+      fi
+    fi
+    [ -f "$PASTA/imagens.env" ] && porta="$(grep -E '^MACUXIERP_MAIL_PORTA_HOST=' "$PASTA/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+    [ -z "$porta" ] && [ -f "$PASTA/.env" ] && porta="$(grep -E '^MACUXIERP_MAIL_PORTA_HOST=' "$PASTA/.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+    echo "127.0.0.1:${porta:-8300}"
+  }
+  if [ "$API_URL_EXPLICITA" -eq 0 ]; then
+    API_URL="http://$(resolver_porta_erp macuxierp-api 8100 MACUXIERP_API_PORTA_HOST 8100)/v1/saude"
+  fi
+  if [ "$WEB_URL_EXPLICITA" -eq 0 ]; then
+    WEB_URL="http://$(resolver_porta_erp macuxierp-web 3100 MACUXIERP_WEB_PORTA_HOST 3100)/login"
+  fi
+  if [ "$MAIL_URL_EXPLICITA" -eq 0 ]; then
+    MAIL_URL="http://$(resolver_porta_mail)/saude"
+  fi
+  log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD, mail=$MAIL_INCLUIDO, api=$API_URL, web=$WEB_URL, mail_url=$MAIL_URL)"
   if ! node "$VERIFICADOR_BIN" \
     --versao "$VERSAO" \
     --pasta "$PASTA" \
