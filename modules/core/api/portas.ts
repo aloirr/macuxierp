@@ -261,6 +261,22 @@ export interface RepositorioCore {
       pedidoId: string | null;
     },
   ): Promise<import('@macuxierp/platform-sdk').FichaAssinatura>;
+  /** T-0238 (0146): subdomínio único (`slug_subdominio`) da empresa da sessão (`plataforma.tenant_subdominio()`). */
+  subdominioDoTenant?(tx: Transacao): Promise<string | null>;
+  /** T-0238 (0146): provisiona/reativa acesso local aproveitando `email` e `senha_hash` Argon2id da identidade única. */
+  liberarAcessoIdentidade?(
+    tx: Transacao,
+    entrada: {
+      tenantId: string;
+      email: string;
+      nome: string;
+      perfil: Perfil;
+      senhaHash: string;
+      filialIds: string[];
+      requestId: string;
+    },
+    agora: Date,
+  ): Promise<LinhaUsuario>;
 }
 
 export interface LinhaPerfilAcesso {
@@ -356,4 +372,6 @@ export interface DependenciasCore {
    * vendedor no cadastros). Lista viva: quem monta a API registra depois de criar o plugin.
    */
   ouvintesUsuario?: OuvinteUsuarioGravado[];
+  /** T-0238: porta HMAC para consultar/sincronizar identidades no Macuxi FDV (injetável em testes). */
+  identidadesRemotas?: import('./identidades-remotas').PortaIdentidadesRemotasCore;
 }

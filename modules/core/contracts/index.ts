@@ -161,6 +161,36 @@ export type ListaUsuariosConsulta = z.infer<typeof ListaUsuariosConsulta>;
 export const ListaUsuarios = paginaDe(Usuario);
 export type ListaUsuarios = z.infer<typeof ListaUsuarios>;
 
+// Subdomínio da empresa e Identidade Única ERP ↔ FDV (T-0238)
+export const ContextoSubdominioResposta = z.object({
+  slug_subdominio: z.string().nullable(),
+  dominio_completo: z.string().nullable(),
+});
+export type ContextoSubdominioResposta = z.infer<typeof ContextoSubdominioResposta>;
+
+export const VerificarIdentidadeCorpo = z.object({
+  email: EmailUsuario,
+});
+export type VerificarIdentidadeCorpo = z.infer<typeof VerificarIdentidadeCorpo>;
+
+export const VerificarIdentidadeResposta = z.object({
+  encontrada: z.boolean(),
+  sistema: z.enum(['erp', 'fdv']).optional(),
+  nome: z.string().optional(),
+  cargo: z.string().optional(),
+  sistemas_ativos: z.array(z.enum(['erp', 'fdv', 'email'])).optional(),
+  mensagem: z.string().optional(),
+});
+export type VerificarIdentidadeResposta = z.infer<typeof VerificarIdentidadeResposta>;
+
+export const LiberarAcessoUsuarioCorpo = z.object({
+  email: EmailUsuario,
+  perfil: Perfil,
+  filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO),
+  nome: z.string().trim().min(2).max(80).optional(),
+});
+export type LiberarAcessoUsuarioCorpo = z.infer<typeof LiberarAcessoUsuarioCorpo>;
+
 // Perfis e licenças, só leitura (RF-CORE-03, D12)
 export const PerfilComAcoes = z.object({ perfil: Perfil, acoes: z.array(z.string()) });
 export type PerfilComAcoes = z.infer<typeof PerfilComAcoes>;

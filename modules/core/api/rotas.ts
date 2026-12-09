@@ -25,9 +25,12 @@ import {
   csvDaLista,
   definirParametros,
   definirRota,
+  DOMINIO_BASE_MACUXI,
+  emailPertenceAoSubdominio,
   armazenamentoIndisponivel,
   erros,
   fusoDaRota,
+  mensagemContaExistenteOutroSistema,
   paginar,
   PERFIS,
   PERMISSOES,
@@ -48,6 +51,7 @@ import {
   EVENTO_EMPRESA,
   EVENTO_USUARIO,
   Id,
+  LiberarAcessoUsuarioCorpo,
   ParametrosGeral,
   PFX_TAMANHO_MAXIMO,
   TRABALHO_EXPORTAR,
@@ -57,6 +61,9 @@ import {
   UsuarioCriarCorpo,
   UsuarioEditarCorpo,
   UsuariosResumoConsulta,
+  VerificarIdentidadeCorpo,
+  type ContextoSubdominioResposta,
+  type VerificarIdentidadeResposta,
   type UsuarioEmailEnviado,
   type AuditoriaItemLista,
   type CertificadoResumo,
@@ -87,6 +94,7 @@ import {
 import { alertaVencimento, avaliarFiliaisDoUsuario, avaliarFusoDoTenant, avaliarCertificado, normalizarEmailUsuario, avaliarTrocaAmbienteTenant, diasParaVencer, situacaoDoUsuario } from '../domain';
 import { alterarUsuarioComTrava, excluirUsuarioComTrava, type OpcoesAlterarUsuario } from './alterar-usuario';
 import { cifrarColunasA1 } from './colunas-a1';
+import { criarPortaIdentidadesRemotasCorePadrao } from './identidades-remotas';
 import { rotasNotificacoes } from './notificacoes';
 import { rotasPerfisAcesso } from './perfis-acesso';
 import { sqlstate } from './erro-pg';
@@ -220,6 +228,8 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
   const novoId = deps.novoId ?? randomUUID;
   /** T-0124: o armazenamento padrão do SDK é o "indisponível" (sem MACUXI_S3_*); qualquer outro conta como ligado. */
   const exportacaoDisponivel = deps.armazenamento !== armazenamentoIndisponivel;
+  /** T-0238: porta HMAC para consultar/sincronizar identidades no Macuxi FDV sem cruzar banco. */
+  const identidadesRemotas = deps.identidadesRemotas ?? criarPortaIdentidadesRemotasCorePadrao();
 
   async function empresaOuErro(c: ContextoRota): Promise<LinhaEmpresa> {
     const e = await repo.empresa(c.tx);
@@ -401,6 +411,9 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     await c.auditar({ acao, entidade: 'usuario', entidade_id: novo.id, antes: usuarioSemPii(antes), depois: usuarioSemPii(novo) });
     await publicar(c, EVENTO_USUARIO, novo.id, usuarioSemPii(novo));
     await avisarOuvintes(antes, novo, { so_hierarquia: opcoes.soHierarquia });
+    if (patch.ativo !== undefined && novo.email) {
+      await identidadesRemotas.sincronizar({ email: novo.email, ativa: novo.ativo }).catch(() => undefined);
+    }
     return novo;
   }
 
@@ -470,6 +483,90 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return { corpo: { itens, proximo_cursor: p.proximo_cursor } };
       },
     }),
+    // T-0238: subdomínio único da empresa + verificação/liberação de identidade única ERP ↔ FDV (antes de `/usuarios/:id`)
+    definirRota({
+      metodo: 'GET',
+      caminho: '/usuarios/contexto-subdominio',
+      acao: 'core.usuario.gerir',
+      async executar(c) {
+        const slug = repo.subdominioDoTenant ? await repo.subdominioDoTenant(c.tx) : null;
+        const resposta: ContextoSubdominioResposta = {
+          slug_subdominio: slug,
+          dominio_completo: slug ? `${slug}.${DOMINIO_BASE_MACUXI}` : null,
+        };
+        return { corpo: resposta };
+      },
+    }),
+    definirRota({
+      metodo: 'POST',
+      caminho: '/usuarios/verificar-identidade',
+      acao: 'core.usuario.gerir',
+      corpo: VerificarIdentidadeCorpo,
+      async executar(_c, { corpo }) {
+        const email = normalizarEmailUsuario(corpo.email);
+        const remota = await identidadesRemotas.consultarPorEmail(email);
+        if (!remota.encontrada) {
+          const resposta: VerificarIdentidadeResposta = { encontrada: false };
+          return { corpo: resposta };
+        }
+        const nome = remota.nome ?? email;
+        const resposta: VerificarIdentidadeResposta = {
+          encontrada: true,
+          sistema: remota.sistema ?? 'fdv',
+          nome,
+          ...(remota.cargo ? { cargo: remota.cargo } : {}),
+          ...(remota.sistemas_ativos ? { sistemas_ativos: remota.sistemas_ativos } : {}),
+          mensagem: mensagemContaExistenteOutroSistema(remota.sistema ?? 'fdv', nome),
+        };
+        return { corpo: resposta };
+      },
+    }),
+    definirRota({
+      metodo: 'POST',
+      caminho: '/usuarios/liberar-acesso',
+      acao: 'core.usuario.gerir',
+      corpo: LiberarAcessoUsuarioCorpo,
+      async executar(c, { corpo }) {
+        exigirPodeAgir(c, { perfil: corpo.perfil }, 'criar');
+        await exigirFiliaisDoUsuario(c, 'criar', corpo.filial_ids);
+        const email = normalizarEmailUsuario(corpo.email);
+        const slugLocal = repo.subdominioDoTenant ? await repo.subdominioDoTenant(c.tx) : null;
+        if (slugLocal && !emailPertenceAoSubdominio(email, slugLocal)) {
+          throw erros.regra('RN-CORE-61', `O e-mail deve terminar em @${slugLocal}.${DOMINIO_BASE_MACUXI}.`);
+        }
+        const remota = await identidadesRemotas.consultarPorEmail(email);
+        if (!remota.encontrada || !remota.senha_hash_argon2id) {
+          throw erros.naoEncontrado('Conta no Macuxi FDV para liberação de acesso');
+        }
+        if (slugLocal && remota.slug_subdominio && remota.slug_subdominio.toLowerCase() !== slugLocal.toLowerCase()) {
+          throw erros.regra('RN-CORE-61', 'A conta informada pertence a outra empresa.');
+        }
+        await exigirVagaUsuario(c);
+        if (!repo.liberarAcessoIdentidade) {
+          throw erros.indisponivel('Liberação de acesso por identidade única');
+        }
+        await definirAutorSeUsuario(c);
+        const nomeFinal = corpo.nome ?? remota.nome ?? email.split('@')[0] ?? 'Usuário';
+        const criado = await repo.liberarAcessoIdentidade(
+          c.tx,
+          {
+            tenantId: c.sessao.tenant_id,
+            email,
+            nome: nomeFinal,
+            perfil: corpo.perfil,
+            senhaHash: remota.senha_hash_argon2id,
+            filialIds: corpo.filial_ids,
+            requestId: c.request_id,
+          },
+          c.agora,
+        );
+        await c.auditar({ acao: 'core.usuario.acesso_liberado', entidade: 'usuario', entidade_id: criado.id, depois: usuarioSemPii(criado) });
+        await publicar(c, EVENTO_USUARIO, criado.id, usuarioSemPii(criado));
+        await avisarOuvintes(null, criado);
+        const dto = usuarioDto(await enriquecerUm(c, criado), c.agora);
+        return { status: 201, corpo: dto };
+      },
+    }),
     definirRota({
       metodo: 'POST',
       caminho: '/usuarios',
@@ -488,7 +585,26 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           const repetido = await repo.usuarioPorExternalId(c.tx, corpo.external_id);
           if (repetido) return { status: 200, corpo: usuarioDto(await enriquecerUm(c, repetido), c.agora) };
         }
-        if (email && (await repo.usuarioPorEmail(c.tx, email))) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
+        if (email) {
+          const slugLocal = repo.subdominioDoTenant ? await repo.subdominioDoTenant(c.tx) : null;
+          if (slugLocal && email.endsWith(`.${DOMINIO_BASE_MACUXI}`) && !emailPertenceAoSubdominio(email, slugLocal)) {
+            throw erros.regra('RN-CORE-61', `O e-mail deve terminar em @${slugLocal}.${DOMINIO_BASE_MACUXI}.`);
+          }
+          if (await repo.usuarioPorEmail(c.tx, email)) throw erros.conflito(MENSAGEM_EMAIL_EM_USO_NA_EMPRESA);
+          // T-0238: bloqueia recriação duplicada quando a conta já existe no Macuxi FDV — operador deve usar `Liberar acesso`.
+          const remota = await identidadesRemotas.consultarPorEmail(email);
+          if (remota.encontrada) {
+            const sistemaOrigem = remota.sistema ?? 'fdv';
+            const nomeRemoto = remota.nome ?? email;
+            throw new ErroApi(
+              409,
+              'CONTA_EXISTENTE_OUTRO_SISTEMA',
+              mensagemContaExistenteOutroSistema(sistemaOrigem, nomeRemoto),
+              undefined,
+              { sistema: sistemaOrigem, nome: nomeRemoto },
+            );
+          }
+        }
         await exigirVagaUsuario(c);
         // RN-CORE-18: o e-mail de outra empresa a RLS esconde daqui; quem barra é o índice global (0079), traduzido no repositório.
         // RN-CORE-58: a conta nasce com um hash que ninguém conhece; a temporária (24 h) vai por e-mail no modelo boas-vindas.

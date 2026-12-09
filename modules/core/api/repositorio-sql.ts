@@ -614,5 +614,42 @@ export class RepositorioCoreSql implements RepositorioCore {
       throw e;
     }
   }
+
+  async subdominioDoTenant(tx: Transacao): Promise<string | null> {
+    const [row] = await tx.consultar<{ slug: string | null }>('SELECT plataforma.tenant_subdominio() AS slug');
+    return row?.slug ?? null;
+  }
+
+  async liberarAcessoIdentidade(
+    tx: Transacao,
+    entrada: {
+      tenantId: string;
+      email: string;
+      nome: string;
+      perfil: import('../contracts').Perfil;
+      senhaHash: string;
+      filialIds: string[];
+      requestId: string;
+    },
+  ): Promise<LinhaUsuario> {
+    try {
+      const [row] = await tx.consultar<{ u: { id: string } }>(
+        'SELECT plataforma.identidade_liberar_acesso($1::uuid, $2::text, $3::text, $4::text, $5::text, $6::uuid[], $7::text) AS u',
+        [entrada.tenantId, entrada.email, entrada.nome, entrada.perfil, entrada.senhaHash, entrada.filialIds, entrada.requestId],
+      );
+      const id = row?.u?.id;
+      if (!id) throw erros.naoEncontrado('Usuário');
+      const usuario = await this.usuarioPorId(tx, id);
+      if (!usuario) throw erros.naoEncontrado('Usuário');
+      return usuario;
+    } catch (e) {
+      if (ehEmailEmUso(e)) throw erros.conflito('Este e-mail já está em uso em outra empresa.');
+      const detalhe = (e as { detail?: unknown } | null)?.detail;
+      if (sqlstate(e) === '23514' && detalhe === 'subdominio_incompativel') {
+        throw erros.regra('RN-CORE-61', 'O e-mail deve pertencer ao subdomínio da empresa.');
+      }
+      throw e;
+    }
+  }
 }
 
