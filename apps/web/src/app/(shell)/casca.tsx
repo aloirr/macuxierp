@@ -13,6 +13,7 @@ import { nomeDoTopo } from '@/lib/nome-topo';
 import * as sessao from '@/lib/sessao';
 import type { Contexto } from '@/lib/sessao';
 import { ROTA_SENHA } from '@/lib/troca-pendente';
+import { BotaoAjuda } from '@/components/botao-ajuda';
 import { MenuUsuario } from '@/components/menu-usuario';
 import { RelogioTopo } from '@/components/relogio-topo';
 import { AvisoSessao } from '@/components/sessao/aviso-sessao';
@@ -192,6 +193,7 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
         {mostrarTrocarFilial && <a className="so-largo" href="/filial">Trocar filial</a>}
         <span className="espaco" />
         {mostrarSino && <SinoTopo fuso={fuso} />}
+        <BotaoAjuda />
         <MenuUsuario
           nome={nomeUsuario}
           detalhe={detalheUsuario}

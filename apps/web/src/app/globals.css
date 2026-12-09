@@ -1258,3 +1258,20 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
   .rodape-pagina.setup-barra-botoes { padding: 12px 14px; }
   .setup-barra-botoes button, .setup-barra-botoes a { width: 100%; min-height: 44px; justify-content: center; }
 }
+
+/* T-0239: botão (?) de Ajuda e Suporte no topo + página /suporte (MENOS É MAIS, Paridade 1:1 com FDV). */
+.botao-ajuda { position: relative; flex: none; }
+.botao-ajuda-gatilho { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; color: var(--mx-cor-branco); background: none; border: 1px solid var(--mx-cor-borda-cinza); border-radius: 50%; cursor: pointer; }
+.botao-ajuda-gatilho:hover, .botao-ajuda-gatilho[aria-expanded='true'] { background: var(--mx-cor-grafite-menu); }
+.botao-ajuda-gatilho:focus-visible { outline: 2px solid var(--mx-cor-sol-claro); outline-offset: 2px; }
+.botao-ajuda-lista { min-width: 240px; }
+.tela-suporte { display: flex; flex-direction: column; gap: 16px; }
+.suporte-protocolo { padding: 14px 16px; border: 1px solid var(--mx-cor-verde-sucesso); background: var(--mx-cor-ativo-fundo); color: var(--mx-cor-ativo-texto); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; }
+.suporte-protocolo p { margin: 0; }
+.tela-suporte textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; background: var(--mx-cor-branco); resize: vertical; }
+.tela-suporte .rodape-pagina .botao-direita { margin-left: auto; }
+@media (max-width: 800px) {
+  .casca > .topo .botao-ajuda { margin-left: auto; }
+  .casca > .topo .botao-ajuda + .menu-usuario { margin-left: 0; }
+}
+
