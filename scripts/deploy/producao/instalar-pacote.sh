@@ -205,7 +205,7 @@ if [ "$(id -u)" -eq 0 ]; then
   install -d -m 755 "$DBCTL_OPT"
   install -d -m 750 -o "$USUARIO" -g "$SOCK_GRP" "$DBCTL_LOG"
   touch "$TRAVA_VM"
-  chown "$USUARIO:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || true
+  chown "root:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || true
   chmod 660 "$TRAVA_VM" 2>/dev/null || true
   for arq in dbctl-servidor.mjs dbctl-cripto.mjs dbctl-validar.mjs dbctl-smtp.mjs dbctl-materializar.sh macuxi-setup.sh; do
     if [ -f "$PASTA/scripts/deploy/producao/$arq" ]; then
