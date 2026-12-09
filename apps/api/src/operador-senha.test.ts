@@ -48,12 +48,12 @@ describe('operador.sh: gerador da senha provisória (T-0052)', () => {
 describe('empresa.mjs e superadmin.mjs: cópia da regra única de senha', () => {
   const AMOSTRAS = ['abcdEFGH23456789', 'abcdEFGH!@#%+=?a', '23456789!@#%+=?2', 'Ação1!xx', 'çãõ 1 _', 'abc²def1', 'abc def 1', 'ABC-1', '!!!!1111', '\tA1\n', 'a1@'];
   for (const arquivo of ['empresa.mjs', 'superadmin.mjs']) {
-    it(`${arquivo}: letra e número como a regra da temporária do SDK (isenta do especial)`, () => {
+    it(`${arquivo}: letra como a regra da temporária do SDK (isenta do especial)`, () => {
       const fonte = readFileSync(resolve(PRODUCAO, arquivo), 'utf8');
       expect(fonte).not.toMatch(/SENHA_ESPECIAL/);
-      const [letra, numero] = ['SENHA_LETRA', 'SENHA_NUMERO'].map((n) => new RegExp(padraoDoFonte(fonte, n), 'u'));
+      const letra = new RegExp(padraoDoFonte(fonte, 'SENHA_LETRA'), 'u');
       for (const s of AMOSTRAS) {
-        const copia = letra!.test(s) && numero!.test(s);
+        const copia = letra.test(s);
         const sdk = regrasDescumpridasTemporaria(s).filter((r) => r !== 'caracteres').length === 0;
         expect(copia, JSON.stringify(s)).toBe(sdk);
       }

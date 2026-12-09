@@ -52,12 +52,11 @@ const MENSAGEM_EMAIL_EM_USO = 'Este e-mail já está em uso em outra empresa. Us
 // Marca do RAISE do SQL abaixo e o índice da 0079: um ou outro no erro do psql = e-mail já usado em outra empresa.
 const MARCA_EMAIL_EM_USO = 'macuxierp_email_em_uso';
 const INDICE_EMAIL_GLOBAL = 'usuario_email_global_uq';
-// Regra única de senha (packages/platform-sdk/src/senha.ts, T-0052): letra, número 0-9 e caractere especial, além do
-// tamanho. Cópia (o contêiner não tem node_modules); o teste apps/api/src/operador-senha.test.ts trava contra o SDK.
+// Regra única de senha (packages/platform-sdk/src/senha.ts, 08/12/2026): 8+ caracteres, letra e caractere especial.
+// Cópia (o contêiner não tem node_modules); o teste apps/api/src/operador-senha.test.ts trava contra o SDK.
 const SENHA_LETRA = /\p{L}/u;
-const SENHA_NUMERO = /[0-9]/;
-// a provisória é isenta da regra "especial" (44 B, regrasDescumpridasTemporaria do SDK): letra e número bastam
-const cumpreRegraSenha = (s) => SENHA_LETRA.test(s) && SENHA_NUMERO.test(s);
+// a provisória é isenta da regra "especial" (44 B, regrasDescumpridasTemporaria do SDK): letra basta
+const cumpreRegraSenha = (s) => SENHA_LETRA.test(s);
 
 class ErroUso extends Error {}
 

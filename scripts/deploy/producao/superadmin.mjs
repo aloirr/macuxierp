@@ -37,12 +37,11 @@ const PADRAO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACOES = ['criar', 'desativar', 'reativar', 'destravar', 'redefinir-senha', 'zerar-totp', 'listar'];
 const COM_SENHA = new Set(['criar', 'redefinir-senha']); // as ações que gravam a senha provisória do operador.sh
 const ARGON2 = { memoria: 19_456, passes: 2, paralelismo: 1, tamanho: 32 }; // ARGON2_PADRAO da API
-// Regra única de senha (packages/platform-sdk/src/senha.ts, T-0052): letra, número 0-9 e caractere especial, além do
-// tamanho. Cópia (o contêiner não tem node_modules); o teste apps/api/src/operador-senha.test.ts trava contra o SDK.
+// Regra única de senha (packages/platform-sdk/src/senha.ts, 08/12/2026): 8+ caracteres, letra e caractere especial.
+// Cópia (o contêiner não tem node_modules); o teste apps/api/src/operador-senha.test.ts trava contra o SDK.
 const SENHA_LETRA = /\p{L}/u;
-const SENHA_NUMERO = /[0-9]/;
-// a provisória é isenta da regra "especial" (44 B, regrasDescumpridasTemporaria do SDK): letra e número bastam
-const cumpreRegraSenha = (s) => SENHA_LETRA.test(s) && SENHA_NUMERO.test(s);
+// a provisória é isenta da regra "especial" (44 B, regrasDescumpridasTemporaria do SDK): letra basta
+const cumpreRegraSenha = (s) => SENHA_LETRA.test(s);
 
 class ErroUso extends Error {}
 

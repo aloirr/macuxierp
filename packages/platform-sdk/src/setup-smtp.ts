@@ -146,9 +146,13 @@ export const ConcluirSetupEntradaSchema = z
       .refine(semQuebraLinha, 'E-mail inválido.'),
     senha: z
       .string()
-      .min(12, 'A senha do Superadmin deve ter pelo menos 12 caracteres.')
+      .min(8, 'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.')
       .max(256, 'Senha muito longa.')
-      .refine(semQuebraLinha, 'Senha inválida.'),
+      .refine(semQuebraLinha, 'Senha inválida.')
+      .refine(
+        (s) => /\p{L}/u.test(s) && /[^\p{L}0-9\s]/u.test(s),
+        'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.',
+      ),
   })
   .strict();
 export type ConcluirSetupEntrada = z.infer<typeof ConcluirSetupEntradaSchema>;

@@ -35,7 +35,8 @@ describe('senha temporária (44 B): fonte única do alfabeto e do gerador', () =
     const s = gerarSenhaTemporaria((n) => randomInt(n));
     expect(regrasDescumpridas(s)).toEqual(['especial']);
     expect(regrasDescumpridasTemporaria(s)).toEqual([]);
-    expect(regrasDescumpridasTemporaria('abcdefgh')).toEqual(['numero']);
+    expect(regrasDescumpridasTemporaria('abcdefgh')).toEqual([]);
+    expect(regrasDescumpridasTemporaria('12345678')).toEqual(['letra']);
     expect(regrasDescumpridasTemporaria('1234')).toEqual(expect.arrayContaining(['caracteres', 'letra']));
   });
 
