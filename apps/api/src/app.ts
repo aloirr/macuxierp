@@ -97,6 +97,7 @@ import type { ServicoPlataforma } from './plataforma/servico';
 import { montarSessaoPlataforma } from './plataforma/sessao-situacao';
 import { montarRotasSetup, type DependenciasRotasSetup } from './setup/rotas';
 import { registrarRotasIdentidadesHubErp } from './identidades-hub';
+import { registrarRotasSuporteErp } from './suporte';
 
 export const COOKIE_REFRESH = 'macuxierp_refresh';
 const CAMINHO_COOKIE = '/v1/auth';
@@ -446,6 +447,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       : process.env.MACUXIERP_CHAVE_IDENTIDADE ??
         (d.plataforma?.chaveIntegracao ? d.plataforma.chaveIntegracao.toString('hex') : null);
   registrarRotasIdentidadesHubErp(app, { banco: d.banco, segredoHmac: segredoHmacIdentidade });
+  registrarRotasSuporteErp(app, { banco: d.banco, envio: esqueci.envio, ...(plataforma ? { plataforma } : {}) });
   const segredoBff = d.plataforma?.segredoBff ?? null;
   const limiteLogin = d.limiteLogin ?? new LimitePorChave();
 
