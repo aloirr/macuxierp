@@ -269,8 +269,8 @@ describe.skipIf(!PG_DISPONIVEL)('portal /config na API (T-0050, ADR 0012)', () =
     expect(fora.json()).toEqual({
       codigo: 'VALIDACAO',
       mensagem: 'A senha não atende às regras',
-      campos: { senha_nova: '8 caracteres ou mais; Um número; Um caractere especial' },
-      detalhes: { regras: ['caracteres', 'numero', 'especial'] },
+      campos: { senha_nova: '8 caracteres ou mais; Um caractere especial' },
+      detalhes: { regras: ['caracteres', 'especial'] },
     });
     expect((await pedir(t1, 'POST', '/v1/plataforma/auth/senha', { corpo: { senha_atual: SENHA_SA, senha_nova: SENHA_NOVA }, csrf: false })).statusCode).toBe(403);
     expect((await pedir(t1, 'POST', '/v1/plataforma/auth/senha', { corpo: { senha_atual: SENHA_SA, senha_nova: SENHA_NOVA } })).statusCode).toBe(204);

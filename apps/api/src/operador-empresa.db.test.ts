@@ -106,8 +106,8 @@ describe.skipIf(!PG_DISPONIVEL)('empresa.mjs (operador.sh criar-empresa) no Post
     expect(empresa([], { senha }).status).toBe(2);
   });
 
-  it('44 B: senha fora da regra da provisória (sem número) é recusada (saída 2), nada gravado', async () => {
-    const fora = 'abcdEFGHjkmnpqrtuv';
+  it('44 B: senha fora da regra da provisória (sem letra) é recusada (saída 2), nada gravado', async () => {
+    const fora = '123456789012345678';
     const r = empresa(['--confirmar'], { senha: fora });
     expect(r.status).toBe(2);
     expect(r.saida).toContain('fora da regra da senha provisória');

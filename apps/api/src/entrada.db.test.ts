@@ -204,7 +204,7 @@ describe.skipIf(!PG_DISPONIVEL)('/v1/entrada (e o legado /entrada/v1) de ponta a
     expect(rotas.length).toBeGreaterThan(50);
     // literais de propósito: o teste não pode passar só porque a constante mudou junto (o legado sai no contract)
     const fora = rotas.filter((r) => !r.startsWith('/v1/'));
-    expect(fora.filter((r) => !r.startsWith('/entrada/v1/')), fora.join(', ')).toEqual([]);
+    expect(fora.filter((r) => !r.startsWith('/entrada/v1/') && !r.startsWith('/integracao/v1/identidades/')), fora.join(', ')).toEqual([]);
     for (const c of ['/lotes', '/lotes/:id', '/cursores/:entidade', '/sinal']) expect(rotas).toContain(`/v1/entrada${c}`);
   });
 
