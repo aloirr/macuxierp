@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import type { EmpresaPlataforma } from '@macuxierp/platform-sdk';
+import type { EmpresaPlataforma, Plano } from '@macuxierp/platform-sdk';
 import { Dialogo, DialogoMotivo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { lerEmpresaPlataformaAcao, situacaoAcao } from '@/lib/acoes-cliente';
 import { codigoExibido, lugarDaEmpresa } from '@/lib/config/empresa';
@@ -9,58 +9,104 @@ import type { FormFicha } from '@/lib/config/ficha-edicao';
 import { validarMotivo } from '@/lib/config/formularios';
 import { resultadoErro } from '@/lib/resultado-acao';
 import type { EmpresaPlataformaAberta } from './acoes';
-import { FormularioEmpresa } from './nova/formulario';
+import { FormularioEmpresa, type ControleRodapeNovaEmpresa } from './nova/formulario';
 import { FichaReceita } from './[id]/ficha-receita';
 import { CampoCnpj, TrocaCnpj } from './[id]/troca-cnpj';
 
 const AVISO_DADO_PESSOAL = 'Não escreva dado pessoal no motivo.';
 
 /**
- * ERP-UI-05: Popup "Criar empresa" em `Dialogo tamanho="media"` (640 px) diretamente sobre a lista de empresas.
- * - Mantém chave de idempotência e bloqueio síncrono de duplo clique (`FormularioEmpresa`).
- * - Confirma descarte ("Descartar as alterações?") via `alterado` ao fechar com digitação.
- * - Regra F12 no rodapé: Criar à esquerda, Cancelar ao lado.
+ * T-0240 (ERP-UI-05 evoluído): Popup "Nova empresa" em `Dialogo tamanho="grande"` (960 px no desktop;
+ * folha tela cheia com cabeçalho Azul noite e `← Voltar` 44 px em <= 640 px) diretamente sobre a lista de empresas.
+ * - Assistente de 3 etapas (Dados e Endereço · Plano e Licenças · Administrador), sem código manual do FDV.
+ * - Barra única no rodapé: principal (`Continuar` / `Criar empresa`) à esquerda; `Etapa anterior` e `Cancelar` à direita.
  */
 export function JanelaCriarEmpresa({
   chaveInicial,
+  planos = [],
+  podeUsarPiloto = false,
   aoFechar,
   aoCriar,
   acaoCriar,
+  acaoCriarComPlano,
+  acaoConsultarCnpj,
 }: {
   chaveInicial: string;
+  planos?: readonly Plano[];
+  podeUsarPiloto?: boolean;
   aoFechar: () => void;
   aoCriar: (empresa: EmpresaPlataforma) => void;
   acaoCriar?: Parameters<typeof FormularioEmpresa>[0]['acaoCriar'];
+  acaoCriarComPlano?: Parameters<typeof FormularioEmpresa>[0]['acaoCriarComPlano'];
+  acaoConsultarCnpj?: Parameters<typeof FormularioEmpresa>[0]['acaoConsultarCnpj'];
 }) {
   const idForm = useId();
   const [alterado, setAlterado] = useState(false);
   const [pendente, setPendente] = useState(false);
+  const [rodapeCtrl, setRodapeCtrl] = useState<ControleRodapeNovaEmpresa | null>(null);
+
+  const etapaAtual = rodapeCtrl?.etapa ?? 1;
 
   return (
     <Dialogo
-      titulo="Criar empresa"
-      tamanho="media"
+      titulo="Nova empresa"
+      tamanho="grande"
       alterado={alterado}
       aoFechar={aoFechar}
       rodape={({ pedirFechar }) => (
-        <>
-          <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>
-            {pendente ? 'Criando…' : 'Criar'}
-          </button>
-          <button className="mx-botao-secundario" type="button" disabled={pendente} onClick={pedirFechar}>
-            Cancelar
-          </button>
-        </>
+        <div className="rodape-janela-wizard">
+          <div className="rodape-wizard-esquerda">
+            {etapaAtual < 3 ? (
+              <button
+                className="mx-botao"
+                type="button"
+                disabled={pendente}
+                onClick={() => rodapeCtrl?.avancar()}
+              >
+                Continuar
+              </button>
+            ) : (
+              <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>
+                {pendente ? 'Criando empresa…' : 'Criar empresa'}
+              </button>
+            )}
+          </div>
+          <div className="rodape-wizard-direita">
+            {etapaAtual > 1 && (
+              <button
+                className="mx-botao-secundario"
+                type="button"
+                disabled={pendente}
+                onClick={() => rodapeCtrl?.voltar()}
+              >
+                Etapa anterior
+              </button>
+            )}
+            <button
+              className="mx-botao-secundario"
+              type="button"
+              disabled={pendente}
+              onClick={pedirFechar}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
       )}
     >
       <FormularioEmpresa
         chaveInicial={chaveInicial}
+        planos={planos}
+        podeUsarPiloto={podeUsarPiloto}
         emJanela
         idForm={idForm}
         aoAlterar={setAlterado}
         aoMudarPendente={setPendente}
+        aoAtualizarRodape={setRodapeCtrl}
         aoCriar={aoCriar}
         acaoCriar={acaoCriar}
+        acaoCriarComPlano={acaoCriarComPlano}
+        acaoConsultarCnpj={acaoConsultarCnpj}
       />
     </Dialogo>
   );

@@ -226,12 +226,15 @@ describe('ajustes de marca e componentes do #309', () => {
 
 describe('formulário Criar empresa', () => {
   const h = renderToStaticMarkup(<FormularioEmpresa chaveInicial="k" />);
-  it('sem slug e sem UF; com código do FDV obrigatório', () => {
-    expect(h).not.toContain('name="slug"');
-    expect(h).toContain('Código do FDV');
-    expect(h).not.toContain('(opcional)');
-    expect(h).toContain('name="codigo"');
-    expect(h).not.toContain('name="uf"');
+  it('T-0240: 3 etapas sem campo manual Código do FDV, com CNPJ, Receita, CEP e Subdomínio', () => {
+    expect(h).not.toContain('Código do FDV');
+    expect(h).not.toContain('name="codigo"');
+    expect(h).toContain('Consultar Receita');
+    expect(h).toContain('Buscar CEP');
+    expect(h).toContain('.macuxifdv.com.br');
+    expect(h).toContain('Dados e Endereço');
+    expect(h).toContain('Plano e Licenças');
+    expect(h).toContain('Administrador');
   });
   it('o form nunca é GET, nem antes da hidratação (nada de dado na URL)', () => {
     expect(h).toMatch(/<form [^>]*method="post"/);

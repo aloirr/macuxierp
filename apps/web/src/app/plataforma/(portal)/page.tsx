@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { lerEmpresa, lerSituacaoCnpj, listarEmpresas } from '@/lib/config/api';
+import type { Plano } from '@macuxierp/platform-sdk';
+import { lerEmpresa, lerSituacaoCnpj, listarEmpresas, listarPlanosPlataforma } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
 import { exigirPermissaoConfig } from '@/lib/config/permissao';
@@ -20,7 +21,7 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
   const editarBruto = (um(sp.editar) ?? '').trim();
   const editarId = UUID_COMPLETO.test(editarBruto) ? editarBruto : null;
   const token = await exigirTokenConfig();
-  await exigirPermissaoConfig('plataforma.empresas', token); // a Consulta de equipe não tem Empresas: vai ao Acesso
+  const eu = await exigirPermissaoConfig('plataforma.empresas', token); // a Consulta de equipe não tem Empresas: vai ao Acesso
 
   let pagina;
   try {
@@ -37,6 +38,16 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
       </>
     );
   }
+
+  // T-0240: carrega catálogo oficial de planos (sem bloquear se planos desligado) e usa perfil já lido em `eu`.
+  let planos: Plano[] = [];
+  try {
+    planos = await listarPlanosPlataforma(token);
+  } catch (e) {
+    if (e instanceof ConfigNaoAutenticado) redirect(ROTA_ENCERRAR);
+    planos = [];
+  }
+  const podeUsarPiloto = eu.superadmin.perfil === 'superadmin';
 
   // ERP-UI-06: leitura isolada para `?editar=<id>` direto na URL, apenas com `mx_config` (sem trocar empresa ativa).
   let editarInicial: EmpresaPlataformaAberta | null = null;
@@ -65,6 +76,8 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
       vazio={vazio}
       proximo={pagina.proximo_cursor}
       busca={busca}
+      planos={planos}
+      podeUsarPiloto={podeUsarPiloto}
       novoInicial={novo}
       editarInicialId={editarId}
       editarInicial={editarInicial}

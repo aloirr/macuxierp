@@ -49,11 +49,106 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }));
 
-import { criarEmpresaAcao, lerEmpresaPlataformaAcao } from './acoes';
+import {
+  consultarCnpjPlataformaAcao,
+  criarEmpresaAcao,
+  criarEmpresaComPlanoAcao,
+  lerEmpresaPlataformaAcao,
+} from './acoes';
 import { salvarFichaAcao } from './acoes-ficha';
 import { ListaEmpresas, urlListaEmpresas } from '../lista-empresas';
 import { JanelaCriarEmpresa, JanelaEditarEmpresa } from './janela-empresa';
 import { FormularioEmpresa } from './nova/formulario';
+import type { Plano } from '@macuxierp/platform-sdk';
+
+const PLANOS_CATALOGO: Plano[] = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    codigo: 'essencial',
+    versao: 1,
+    nome: 'Essencial',
+    ordem: 1,
+    ativo: true,
+    modalidade: 'por_usuario',
+    preco_mensal_centavos: 29000,
+    preco_por_vendedor_centavos: 0,
+    minimo_mensal_centavos: 0,
+    limite_usuarios: 3,
+    limite_filiais_emissoras: 1,
+    modulos: ['core', 'cadastros', 'pedido', 'faturamento', 'fiscal'],
+    adicionais: [
+      { codigo: 'usuario_extra', preco_unitario_centavos: 4900, incluidos: 0 },
+      { codigo: 'filial_extra', preco_unitario_centavos: 9900, incluidos: 0 },
+      { codigo: 'integracao_fdv', preco_unitario_centavos: 12000, incluidos: 0 },
+    ],
+    meses_gratis_anual: 2,
+    dias_teste: 14,
+    cobranca: true,
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    codigo: 'profissional',
+    versao: 1,
+    nome: 'Profissional',
+    ordem: 2,
+    ativo: true,
+    modalidade: 'por_usuario',
+    preco_mensal_centavos: 59000,
+    preco_por_vendedor_centavos: 0,
+    minimo_mensal_centavos: 0,
+    limite_usuarios: 10,
+    limite_filiais_emissoras: 3,
+    modulos: ['core', 'cadastros', 'pedido', 'faturamento', 'fiscal', 'integracao-fdv'],
+    adicionais: [
+      { codigo: 'usuario_extra', preco_unitario_centavos: 4900, incluidos: 0 },
+      { codigo: 'filial_extra', preco_unitario_centavos: 9900, incluidos: 0 },
+    ],
+    meses_gratis_anual: 2,
+    dias_teste: 14,
+    cobranca: true,
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    codigo: 'empresarial',
+    versao: 1,
+    nome: 'Empresarial',
+    ordem: 3,
+    ativo: true,
+    modalidade: 'por_usuario',
+    preco_mensal_centavos: 99000,
+    preco_por_vendedor_centavos: 0,
+    minimo_mensal_centavos: 0,
+    limite_usuarios: 25,
+    limite_filiais_emissoras: 10,
+    modulos: ['core', 'cadastros', 'pedido', 'faturamento', 'fiscal', 'integracao-fdv'],
+    adicionais: [
+      { codigo: 'usuario_extra', preco_unitario_centavos: 3900, incluidos: 0 },
+      { codigo: 'filial_extra', preco_unitario_centavos: 7900, incluidos: 0 },
+    ],
+    meses_gratis_anual: 2,
+    dias_teste: 14,
+    cobranca: true,
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    codigo: 'combo_fdv',
+    versao: 1,
+    nome: 'Combo FDV',
+    ordem: 4,
+    ativo: true,
+    modalidade: 'combo_fdv',
+    preco_mensal_centavos: 0,
+    preco_por_vendedor_centavos: 2500,
+    minimo_mensal_centavos: 29000,
+    limite_usuarios: 10,
+    limite_filiais_emissoras: 2,
+    modulos: ['core', 'cadastros', 'pedido', 'faturamento', 'fiscal', 'integracao-fdv'],
+    adicionais: [{ codigo: 'filial_extra', preco_unitario_centavos: 9900, incluidos: 0 }],
+    meses_gratis_anual: 2,
+    dias_teste: 14,
+    cobranca: true,
+  },
+];
 
 const ID_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ID_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -175,10 +270,11 @@ describe('ERP-UI-05 e ERP-UI-06 — Plataforma → Empresas em popup', () => {
     expect(urlListaEmpresas('', null)).toBe('/plataforma');
   });
 
-  it('ERP-UI-05: + Novo abre Dialogo tamanho="media" sobre a lista preservando busca, grade 12 col sem cartão aninhado e rodapé F12', () => {
+  it('ERP-UI-05 (T-0240): + Novo abre Dialogo tamanho="grande" (960 px) sobre a lista preservando busca, sem Código do FDV e com rodapé único', () => {
     const html = renderToStaticMarkup(
       <ListaEmpresas
         empresas={[EMPRESA_A, EMPRESA_B]}
+        planos={PLANOS_CATALOGO}
         vazio="Nenhuma."
         busca="alfa"
         novoInicial
@@ -186,14 +282,18 @@ describe('ERP-UI-05 e ERP-UI-06 — Plataforma → Empresas em popup', () => {
     );
     expect(html).toContain('Alfa Distribuidora Ltda');
     expect(html).toContain('value="alfa"');
-    expect(html).toContain('data-janela="media"');
-    expect(html).toContain('Criar empresa');
-    expect(html).toContain('campo-col-4');
-    expect(html).toContain('campo-col-8');
-    expect(html).toContain('campo-col-12');
-    expect(html).not.toContain('cartao-ficha');
+    expect(html).toContain('data-janela="grande"');
+    expect(html).toContain('Nova empresa');
+    expect(html).toContain('Dados e Endereço');
+    expect(html).toContain('Plano e Licenças');
+    expect(html).toContain('Administrador');
+    expect(html).toContain('Consultar Receita');
+    expect(html).toContain('Buscar CEP');
+    expect(html).toContain('Subdomínio da empresa');
+    expect(html).not.toContain('Código do FDV');
+    expect(html).not.toContain('wizard-rodape-inline');
     const rodape = html.slice(html.indexOf('data-rodape-dialogo'));
-    expect(rodape.indexOf('>Criar</button>')).toBeLessThan(rodape.indexOf('>Cancelar</button>'));
+    expect(rodape.indexOf('>Continuar</button>')).toBeLessThan(rodape.indexOf('>Cancelar</button>'));
     expect(routerMock.push).not.toHaveBeenCalled();
   });
 
@@ -213,18 +313,159 @@ describe('ERP-UI-05 e ERP-UI-06 — Plataforma → Empresas em popup', () => {
     expect(chamadasFetch[0]?.headers['idempotency-key']).toBe('chave-idem-gama');
   });
 
-  it('ERP-UI-05: JanelaCriarEmpresa mantém FormularioEmpresa em modo popup com idForm e método POST', () => {
-    const html = renderToStaticMarkup(
-      <JanelaCriarEmpresa chaveInicial="k-popup" aoFechar={() => undefined} aoCriar={() => undefined} />,
+  it('ERP-UI-05 (T-0240): criarEmpresaComPlanoAcao envia Idempotency-Key, normaliza erros aninhados e preserva empresa ativa nos cookies', async () => {
+    vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+      chamadasFetch.push({ metodo: init.method, pathname: new URL(url).pathname, corpo: init.body ?? '', headers: init.headers });
+      if (chamadasFetch.length === 1) {
+        return json({ empresa: EMPRESA_C, filial_matriz_id: null, admin_id: null }, 201);
+      }
+      return json(
+        {
+          codigo: 'DADOS_INVALIDOS',
+          mensagem: 'Confira os dados enviados.',
+          campos: { 'cadastro.slug_subdominio': 'Subdomínio já está em uso.', 'admin.email': 'E-mail já cadastrado.' },
+        },
+        409,
+      );
+    });
+
+    const payload = {
+      empresa: { nome: 'Gama Autopeças Ltda', uf: 'AM' as const, fuso: 'America/Manaus', slug: null },
+      assinatura: {
+        plano_id: PLANOS_CATALOGO[0]!.id,
+        ciclo: 'mensal' as const,
+        modo_inicio: 'ativa' as const,
+        adicionais: {},
+        vendedores_fdv: 0,
+        pedido_id: '99999999-9999-4999-8999-999999999999',
+      },
+    };
+    const ok = await criarEmpresaComPlanoAcao(payload, 'chave-plano-1');
+    expect(ok).toEqual({ ok: true, valor: { empresa: EMPRESA_C, filial_matriz_id: null, admin_id: null } });
+    expect(chamadasFetch[0]?.pathname).toBe('/v1/plataforma/empresas-com-plano');
+    expect(chamadasFetch[0]?.headers['idempotency-key']).toBe('chave-plano-1');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/plataforma');
+    expect(estadoCookies.gravados).toEqual([]);
+    expect(estadoCookies.apagados).toEqual([]);
+    expect(estadoCookies.jar.get('mx_acesso')).toBe('jwt-empresa-A-ativa');
+    expect(estadoCookies.jar.get('mx_filial')).toBe('filial-empresa-A-ativa');
+
+    const conflito = await criarEmpresaComPlanoAcao(payload, 'chave-plano-2');
+    expect(conflito.ok).toBe(false);
+    if (!conflito.ok) {
+      expect(conflito.campos?.slug_subdominio).toBe('Subdomínio já está em uso.');
+      expect(conflito.campos?.admin_usuario).toBe('E-mail já cadastrado.');
+    }
+  });
+
+  it('ERP-UI-05 (T-0240): consultarCnpjPlataformaAcao chama /v1/plataforma/receita/consultar-cnpj e mapeia 404 amigável', async () => {
+    vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+      chamadasFetch.push({ metodo: init.method, pathname: new URL(url).pathname, corpo: init.body ?? '', headers: init.headers });
+      if (chamadasFetch.length === 1) {
+        return json(
+          {
+            cnpj: '11222333000181',
+            razao_social: 'Gama Autopeças Ltda',
+            nome_fantasia: 'Gama',
+            situacao_cadastral: 'Ativa',
+            data_situacao_cadastral: '2020-01-31',
+            data_abertura: '2020-01-31',
+            porte: 'EPP',
+            natureza_juridica: 'Sociedade Empresária Limitada',
+            cnae_principal: '4530701',
+            cnae_secundarios: [],
+            regime_receita: 'simples',
+            email: 'fiscal@gama.example',
+            telefone: '9232345678',
+            logradouro: 'Av. Djalma Batista',
+            numero: '100',
+            complemento: null,
+            bairro: 'Chapada',
+            municipio: 'Manaus',
+            municipio_ibge: '1302603',
+            uf: 'AM',
+            cep: '69050010',
+            fuso_sugerido: 'America/Manaus',
+            fonte: 'brasilapi',
+            consultado_em: '2026-12-10T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      return json({ codigo: 'NAO_ENCONTRADO', mensagem: 'CNPJ não localizado.' }, 404);
+    });
+
+    const ok = await consultarCnpjPlataformaAcao('11.222.333/0001-81');
+    expect(ok.ok).toBe(true);
+    expect(chamadasFetch[0]?.pathname).toBe('/v1/plataforma/receita/consultar-cnpj');
+
+    const naoAchou = await consultarCnpjPlataformaAcao('11.444.777/0001-61');
+    expect(naoAchou.ok).toBe(false);
+    if (!naoAchou.ok) {
+      expect(naoAchou.erro).toContain('CNPJ');
+    }
+  });
+
+  it('ERP-UI-05 (T-0240): Etapa 2 exibe 4 planos sem jargão BKO, controla Piloto interno por podeUsarPiloto e Etapa 3 exibe sufixo e regras de senha', () => {
+    const htmlPopup = renderToStaticMarkup(
+      <JanelaCriarEmpresa
+        chaveInicial="k-popup"
+        planos={PLANOS_CATALOGO}
+        podeUsarPiloto
+        aoFechar={() => undefined}
+        aoCriar={() => undefined}
+      />,
     );
-    expect(html).toContain('data-janela="media"');
-    expect(html).toContain('class="formulario-em-janela"');
-    expect(html).toContain('method="post"');
-    expect(html).toContain('Código do FDV');
-    expect(html).toContain('Fuso');
-    expect(html).toContain('Nome');
-    const htmlSolo = renderToStaticMarkup(<FormularioEmpresa chaveInicial="k-solo" />);
-    expect(htmlSolo).toContain('cartao-ficha');
+    expect(htmlPopup).toContain('data-janela="grande"');
+    expect(htmlPopup).toContain('nova-empresa-wizard');
+    expect(htmlPopup).toContain('Inscrição estadual');
+    expect(htmlPopup).toContain('Inscrição municipal');
+    expect(htmlPopup).toContain('.macuxifdv.com.br');
+    expect(htmlPopup).not.toContain('Código do FDV');
+    expect(htmlPopup).not.toContain('BKO');
+    expect(htmlPopup).not.toContain('wizard-rodape-inline');
+
+    const htmlEtapa2Super = renderToStaticMarkup(
+      <FormularioEmpresa
+        chaveInicial="k-e2-super"
+        planos={PLANOS_CATALOGO}
+        podeUsarPiloto
+        estadoInicial={{ etapa: 2, plano_id: PLANOS_CATALOGO[0]!.id }}
+      />,
+    );
+    expect(htmlEtapa2Super).toContain('Essencial');
+    expect(htmlEtapa2Super).toContain('Profissional');
+    expect(htmlEtapa2Super).toContain('Empresarial');
+    expect(htmlEtapa2Super).toContain('Combo FDV');
+    expect(htmlEtapa2Super).toContain('Piloto interno — sem cobrança');
+    expect(htmlEtapa2Super).toContain('Integração FDV');
+    expect(htmlEtapa2Super).toContain('Etapa anterior');
+    expect(htmlEtapa2Super).not.toContain('BKO');
+
+    const htmlEtapa2SemPiloto = renderToStaticMarkup(
+      <FormularioEmpresa
+        chaveInicial="k-e2-normal"
+        planos={PLANOS_CATALOGO}
+        podeUsarPiloto={false}
+        estadoInicial={{ etapa: 2, plano_id: PLANOS_CATALOGO[3]!.id }}
+      />,
+    );
+    expect(htmlEtapa2SemPiloto).not.toContain('Piloto interno — sem cobrança');
+    expect(htmlEtapa2SemPiloto).toContain('Vendedores móveis');
+    expect(htmlEtapa2SemPiloto).not.toContain('BKO');
+
+    const htmlEtapa3 = renderToStaticMarkup(
+      <FormularioEmpresa
+        chaveInicial="k-solo"
+        planos={PLANOS_CATALOGO}
+        estadoInicial={{ etapa: 3, slug_subdominio: 'norte-pecas' }}
+      />,
+    );
+    expect(htmlEtapa3).toContain('@norte-pecas.macuxifdv.com.br');
+    expect(htmlEtapa3).toContain('Mínimo de 8 caracteres');
+    expect(htmlEtapa3).toContain('Ativar caixa postal em Plataforma › E-mail');
+    expect(htmlEtapa3).toContain('Etapa anterior');
+    expect(htmlEtapa3).toContain('Criar empresa');
   });
 
   it('ERP-UI-06 (REGRESSÃO OBRIGATÓRIA A vs B): editar e salvar B pelo popup lê/grava apenas B via mx_config, NUNCA chama empresa-ativa nem /sessao/empresa, e mantém A ativa nos cookies mx_acesso e mx_filial', async () => {
