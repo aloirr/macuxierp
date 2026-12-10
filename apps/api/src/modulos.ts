@@ -11,6 +11,7 @@ import {
   criarPluginPlataformaCadastros,
   criarPluginPlataformaCadastrosZerar,
   criarProjecaoVendedor,
+  criarResolvedorChaveErp,
   criarRotasApiRest as criarRotasApiRestCadastros,
   fontesHttp,
   repositoriosSql,
@@ -268,6 +269,7 @@ function dependenciasPedidoProducao(o: {
     ...dependenciasPedido(criarConsultaParaPedido(o.repositoriosCadastros), {
       notas: o.reposFaturamento.notaEmAberto,
       titulos: consultaTitulosPedido(o.reposFaturamento.titulos),
+      resolvedorChaves: criarResolvedorChaveErp(o.repositoriosCadastros),
       ...(o.log ? { log: o.log } : {}),
     }),
     // ADR 0025 §5.4: retrato do trio (RN-CAD-22) e escopo da equipe (RN-CORE-47)

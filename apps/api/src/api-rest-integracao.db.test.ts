@@ -421,6 +421,101 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3F — Integração ponta-a-ponta d
     expect(rPedDel.statusCode, rPedDel.body).toBe(200);
     expect(rPedDel.json().deleted_at).toBeTruthy();
 
+    // 4b. Consumidor ERP REST do Macuxi FDV (POST /v1/pedidos só com *_external_id e quantidade decimal, sem UUIDs internos)
+    const pedidoFdvUuid = randomUUID();
+    const rPedFdvRest = await app.inject({
+      method: 'POST',
+      url: '/v1/pedidos',
+      headers: cabRest(credA, `pedido:${pedidoFdvUuid}`),
+      payload: {
+        external_id: pedidoFdvUuid,
+        pedido_uuid: pedidoFdvUuid,
+        cliente_external_id: 'CLI-F3F-01',
+        vendedor_external_id: 'VEND-F3F-01',
+        condicao_pagamento_erp: 'PZ-F3F-01',
+        criado_em: '2026-12-09T12:00:00-04:00',
+        aprovado_em: '2026-12-09T12:01:00-04:00',
+        observacao: 'Pedido enviado pelo Consumidor ERP REST em Postgres real',
+        desconto_total_cents: 0,
+        acrescimo_total_cents: 0,
+        total_cents: 31980,
+        frete: { modalidade: 'CIF' },
+        endereco_entrega: { logradouro: 'Av. Djalma Batista', numero: '100', municipio: 'Manaus', uf: 'AM', origem: 'digitado' },
+        pagamento: { prazo_codigo: 'AV-30', prazo_external_id: 'PZ-F3F-01', parcelas_dias: [30], prazo_medio_dias: 30 },
+        filial: { codigo: '01', external_id: 'FIL-F3F-01', nome: 'Matriz Manaus F3F', padrao: true },
+        itens: [
+          {
+            sequencia: 1,
+            produto_external_id: 'PRD-F3F-01',
+            quantidade: 2,
+            unidade: 'UN',
+            fator: 1,
+            quantidade_venda: 2,
+            preco_unitario_cents: 15990,
+            desconto_cents: 0,
+            total_cents: 31980,
+          },
+        ],
+      },
+    });
+    expect(rPedFdvRest.statusCode, rPedFdvRest.body).toBe(201);
+    expect(rPedFdvRest.json()).toMatchObject({
+      origem: 'fdv',
+      external_id: pedidoFdvUuid,
+      filial_id: filial.id,
+      cliente_id: clienteId,
+      vendedor_id: vendedorId,
+      condicao_pagamento_id: prazoId,
+      total_centavos: 31980,
+      total_cents: 31980,
+    });
+    expect(rPedFdvRest.json().itens[0]).toMatchObject({
+      produto_id: produtoId,
+      quantidade: 20_000,
+    });
+
+    const rPedFdvRetorno = await app.inject({
+      method: 'GET',
+      url: `/v1/pedidos/ext:${pedidoFdvUuid}/retorno`,
+      headers: cabRest(credA),
+    });
+    expect(rPedFdvRetorno.statusCode, rPedFdvRetorno.body).toBe(200);
+    expect(rPedFdvRetorno.json()).toMatchObject({
+      external_id: pedidoFdvUuid,
+      total_cents: 31980,
+    });
+
+    const rPedFdvInvalido = await app.inject({
+      method: 'POST',
+      url: '/v1/pedidos',
+      headers: cabRest(credA, `pedido:invalido-${randomUUID()}`),
+      payload: {
+        external_id: randomUUID(),
+        pedido_uuid: randomUUID(),
+        cliente_external_id: 'CLI-F3F-01',
+        itens: [{ produto_external_id: 'PRD-NAO-EXISTE', quantidade: 1, preco_unitario_cents: 1000 }],
+      },
+    });
+    expect(rPedFdvInvalido.statusCode, rPedFdvInvalido.body).toBe(400);
+
+    const uuidDesconhecido = randomUUID();
+    const rPedFdvProdutoInexistente = await app.inject({
+      method: 'POST',
+      url: '/v1/pedidos',
+      headers: cabRest(credA, `pedido:${uuidDesconhecido}`),
+      payload: {
+        external_id: uuidDesconhecido,
+        pedido_uuid: uuidDesconhecido,
+        cliente_external_id: 'CLI-F3F-01',
+        itens: [{ produto_external_id: 'PRD-NAO-EXISTE', quantidade: 1, preco_unitario_cents: 1000 }],
+      },
+    });
+    expect(rPedFdvProdutoInexistente.statusCode, rPedFdvProdutoInexistente.body).toBe(422);
+    expect(rPedFdvProdutoInexistente.json()).toMatchObject({
+      codigo: 'RN-PED-01',
+      detalhes: { codigo_recusa: 'produto_inexistente' },
+    });
+
     // 5. Faturamento (/v1/titulos e /v1/notas-fiscais): leitura delta + 405 estrito (RN-INF-19)
     const rTitulos = await app.inject({ method: 'GET', url: '/v1/titulos', headers: cabRest(credA) });
     expect(rTitulos.statusCode, rTitulos.body).toBe(200);
