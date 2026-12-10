@@ -124,16 +124,21 @@ describe.skipIf(!PG_DISPONIVEL)('API no PostgreSQL (papel macuxierp_app)', () =>
   });
 
   it('T-0035 (RF-CORE-04, RN-CORE-06): às 05h UTC, só com o aviso de ontem, o selo aparece com dias recalculado', async () => {
-    const validoAte = new Date('2026-12-25T10:00:00Z');
+    // Usa data relativa futura (amanhã às 05h UTC) para que o JWT emitido com `instanteFixo` nunca expire contra o relógio do sistema
+    const hojeUtc = new Date();
+    const amanha05Utc = new Date(Date.UTC(hojeUtc.getUTCFullYear(), hojeUtc.getUTCMonth(), hojeUtc.getUTCDate() + 1, 5, 0, 0));
+    const diaOntem = new Date(amanha05Utc.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const validoAte = new Date(amanha05Utc.getTime() + 15 * 24 * 60 * 60 * 1000 + 5 * 60 * 60 * 1000);
+    const validoDe = new Date(validoAte.getTime() - 365 * 24 * 60 * 60 * 1000);
     const cert = randomUUID();
     await b.admin.query(
       `INSERT INTO core.certificado (id, tenant_id, filial_id, titular, cnpj, valido_de, valido_ate, impressao_digital, pfx_cifrado, pfx_nonce, senha_cifrada, senha_nonce, ativo)
        VALUES ($1, $2, $3, 'Titular', '11222333000181', $4, $5, $6, $7, $8, $7, $9, true)`,
-      [cert, tenant, matriz, new Date('2025-12-25T10:00:00Z'), validoAte, 'ef'.repeat(32), Buffer.from('x'), Buffer.alloc(12, 1), Buffer.alloc(12, 2)],
+      [cert, tenant, matriz, validoDe, validoAte, 'ef'.repeat(32), Buffer.from('x'), Buffer.alloc(12, 1), Buffer.alloc(12, 2)],
     );
     // gravado ontem às 11h UTC, com 16 dias; a rodada de hoje ainda não passou
-    await b.admin.query("INSERT INTO core.aviso_a1 (tenant_id, certificado_id, filial_id, valido_ate, dias, dia) VALUES ($1, $2, $3, $4, 16, '2026-12-09'::date)", [tenant, cert, matriz, validoAte]);
-    instanteFixo = new Date('2026-12-10T05:00:00Z');
+    await b.admin.query('INSERT INTO core.aviso_a1 (tenant_id, certificado_id, filial_id, valido_ate, dias, dia) VALUES ($1, $2, $3, $4, 16, $5::date)', [tenant, cert, matriz, validoAte, diaOntem]);
+    instanteFixo = amanha05Utc;
     try {
       const token = (await entrar()).json<{ token_acesso: string }>().token_acesso;
       const eu = await app.inject({ url: '/v1/auth/eu', headers: { authorization: `Bearer ${token}` } });
