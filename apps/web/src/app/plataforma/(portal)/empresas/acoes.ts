@@ -96,7 +96,7 @@ function normalizarCamposNovaEmpresa(campos: Record<string, string>): Record<str
 export async function consultarCnpjPlataformaAcao(cnpj: string): Promise<Resultado<ConsultarCnpjPlataformaResposta>> {
   const p = ConsultarCnpjPlataformaEntrada.safeParse({ cnpj });
   if (!p.success) return falha('', { cnpj: 'Informe um CNPJ válido com 14 dígitos.' });
-  return executarConfig('receita', (t) => consultarCnpjPlataforma(t, p.data.cnpj));
+  return executarConfig('consultar_cnpj', (t) => consultarCnpjPlataforma(t, p.data.cnpj));
 }
 
 /**

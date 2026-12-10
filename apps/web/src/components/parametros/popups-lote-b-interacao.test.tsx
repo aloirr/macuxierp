@@ -7,7 +7,7 @@
  */
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmpresaPlataforma } from '@macuxierp/platform-sdk';
+import type { EmpresaPlataforma, Plano } from '@macuxierp/platform-sdk';
 import type { ClienteDaCarteira } from '@macuxierp/cadastros/contracts';
 
 const mocks = vi.hoisted(() => ({
@@ -88,6 +88,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/acoes-cliente', () => ({
   criarEmpresaAcao: mocks.criarEmpresa,
   lerEmpresaPlataformaAcao: mocks.lerEmpresaPlataforma,
+  criarEmpresaComPlanoAcao: vi.fn(),
+  consultarCnpjPlataformaAcao: vi.fn(),
   maisEmpresasAcao: vi.fn(),
   redefinirSenhaAdminAcao: vi.fn(),
   situacaoAcao: vi.fn(),
@@ -174,61 +176,98 @@ describe('Interação completa dos 4 popups do Lote B (ERP-UI-05..08)', () => {
   });
 
   it('ERP-UI-05: FormularioEmpresa bloqueia duplo clique síncrono com a mesma chave de idempotência e chama aoCriar sem redirect', async () => {
-    let resolver!: (v: { ok: true; valor: EmpresaPlataforma }) => void;
-    const pendente = new Promise<{ ok: true; valor: EmpresaPlataforma }>((res) => { resolver = res; });
-    const acaoCriar = vi.fn(() => pendente);
+    let resolver!: (v: { ok: true; valor: { empresa: EmpresaPlataforma } }) => void;
+    const pendente = new Promise<{ ok: true; valor: { empresa: EmpresaPlataforma } }>((res) => { resolver = res; });
+    const acaoCriarComPlano = vi.fn(() => pendente);
     const aoCriar = vi.fn();
     const aoAlterar = vi.fn();
+    const PLANO_ID = '11111111-1111-4111-8111-111111111111';
+    const PLANOS: Plano[] = [
+      {
+        id: PLANO_ID,
+        codigo: 'essencial',
+        versao: 1,
+        nome: 'Essencial',
+        ordem: 1,
+        ativo: true,
+        cobranca: true,
+        dias_teste: 14,
+        meses_gratis_anual: 2,
+        modalidade: 'por_usuario',
+        preco_mensal_centavos: 29000,
+        preco_por_vendedor_centavos: 0,
+        minimo_mensal_centavos: 0,
+        limite_usuarios: 3,
+        limite_filiais_emissoras: 1,
+        modulos: ['core', 'cadastros', 'pedido', 'faturamento', 'fiscal'],
+        adicionais: [],
+      },
+    ];
+
+    const estadoEtapa3 = {
+      etapa: 3 as const,
+      cnpj: '11222333000181',
+      razao_social: 'Gama Autopeças Ltda',
+      nome_fantasia: 'Gama Autopeças',
+      slug_subdominio: 'gama-autopecas',
+      uf: 'AM',
+      fuso: 'America/Manaus',
+      municipio: 'Manaus',
+      municipio_ibge: '1302603',
+      cep: '69050-001',
+      logradouro: 'Av. Djalma Batista',
+      numero: '100',
+      bairro: 'Chapada',
+      ie_isento: true,
+      plano_id: PLANO_ID,
+      ciclo: 'mensal' as const,
+      modo_inicio: 'ativa' as const,
+      criar_admin: false,
+    };
 
     let tree = montar('form-emp', FormularioEmpresa, {
       chaveInicial: 'chave-idem-1',
+      planos: PLANOS,
       emJanela: true,
       idForm: 'f-emp',
-      acaoCriar,
-      aoCriar,
-      aoAlterar,
-    });
-    const inputs = coletar(tree).filter((e) => e.type === 'input') as ReactElement<{ name?: string; onChange?: (ev: { target: { value: string } }) => void }>[];
-    inputs.find((i) => i.props.name === 'codigo')?.props.onChange?.({ target: { value: 'AM3030' } });
-    inputs.find((i) => i.props.name === 'nome')?.props.onChange?.({ target: { value: 'Gama Autopeças' } });
-
-    tree = montar('form-emp', FormularioEmpresa, {
-      chaveInicial: 'chave-idem-1',
-      emJanela: true,
-      idForm: 'f-emp',
-      acaoCriar,
+      estadoInicial: estadoEtapa3,
+      acaoCriarComPlano,
       aoCriar,
       aoAlterar,
     });
     rodarEfeitos('form-emp');
     expect(aoAlterar).toHaveBeenCalledWith(true);
 
-    const formEl = coletar(tree).find((e) => e.type === 'form') as ReactElement<{ onSubmit: (ev: { preventDefault: () => void; currentTarget: unknown }) => void }>;
-    const originalFormData = globalThis.FormData;
-    class FakeFormData {
-      get(k: string) {
-        if (k === 'codigo') return 'AM3030';
-        if (k === 'nome') return 'Gama Autopeças';
-        if (k === 'fuso') return 'America/Manaus';
-        return '';
-      }
-    }
-    vi.stubGlobal('FormData', FakeFormData);
-    try {
-      // Dispara 2 submits síncronos consecutivos (duplo clique)
-      formEl.props.onSubmit({ preventDefault: vi.fn(), currentTarget: {} });
-      formEl.props.onSubmit({ preventDefault: vi.fn(), currentTarget: {} });
-      expect(acaoCriar).toHaveBeenCalledTimes(1);
-      expect(acaoCriar).toHaveBeenCalledWith({ codigo: 'AM3030', nome: 'Gama Autopeças', fuso: 'America/Manaus' }, 'chave-idem-1');
+    tree = montar('form-emp', FormularioEmpresa, {
+      chaveInicial: 'chave-idem-1',
+      planos: PLANOS,
+      emJanela: true,
+      idForm: 'f-emp',
+      estadoInicial: estadoEtapa3,
+      acaoCriarComPlano,
+      aoCriar,
+      aoAlterar,
+    });
 
-      resolver({ ok: true, valor: EMPRESA_NOVA });
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(aoCriar).toHaveBeenCalledWith(EMPRESA_NOVA);
-      expect(mocks.push).not.toHaveBeenCalled();
-    } finally {
-      vi.stubGlobal('FormData', originalFormData);
-    }
+    const formEl = coletar(tree).find((e) => e.type === 'form') as ReactElement<{ onSubmit: (ev: { preventDefault: () => void; currentTarget: unknown }) => void }>;
+    // Dispara 2 submits síncronos consecutivos (duplo clique)
+    formEl.props.onSubmit({ preventDefault: vi.fn(), currentTarget: {} });
+    formEl.props.onSubmit({ preventDefault: vi.fn(), currentTarget: {} });
+    expect(acaoCriarComPlano).toHaveBeenCalledTimes(1);
+    expect(acaoCriarComPlano).toHaveBeenCalledWith(
+      expect.objectContaining({
+        empresa: expect.objectContaining({ nome: 'Gama Autopeças Ltda', fuso: 'America/Manaus', uf: 'AM' }),
+        cadastro: expect.objectContaining({ razao_social: 'Gama Autopeças Ltda', slug_subdominio: 'gama-autopecas' }),
+        assinatura: expect.objectContaining({ plano_id: PLANO_ID, ciclo: 'mensal', modo_inicio: 'ativa' }),
+      }),
+      'chave-idem-1',
+    );
+
+    resolver({ ok: true, valor: { empresa: EMPRESA_NOVA } });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(aoCriar).toHaveBeenCalledWith(EMPRESA_NOVA);
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it('ERP-UI-05 e ERP-UI-06: ListaEmpresas abre + Novo e Editar em popup preservando busca, destaca empresa criada/salva e isola Abrir no BKO', () => {
