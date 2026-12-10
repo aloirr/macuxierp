@@ -210,6 +210,7 @@ UPDATE core.empresa SET email = 'b.ficticio@empresa-b.teste', telefone = '953222
     expect(g.ficha).toEqual({
       nome_fantasia: 'Fantasia A',
       ie: null,
+      inscricao_municipal: null,
       logradouro: 'Rua Ficticia',
       numero: '100',
       complemento: null,
