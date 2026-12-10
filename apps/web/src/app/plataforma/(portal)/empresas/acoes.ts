@@ -1,8 +1,27 @@
 'use server';
-import { AlterarModulosEntrada, CriarEmpresaEntrada, SituacaoEmpresaEntrada } from '@macuxierp/platform-sdk';
+import {
+  AlterarModulosEntrada,
+  ConsultarCnpjPlataformaEntrada,
+  CriarEmpresaComPlanoEntrada,
+  CriarEmpresaEntrada,
+  SituacaoEmpresaEntrada,
+  type ConsultarCnpjPlataformaResposta,
+} from '@macuxierp/platform-sdk';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import { alterarModulos, alterarSituacao, criarEmpresa, definirEmpresaAtivaPlataforma, lerEmpresa, lerSituacaoCnpj, listarEmpresas, redefinirSenhaPrimeiroAdmin } from '@/lib/config/api';
+import {
+  alterarModulos,
+  alterarSituacao,
+  consultarCnpjPlataforma,
+  criarEmpresa,
+  criarEmpresaComPlano,
+  definirEmpresaAtivaPlataforma,
+  lerEmpresa,
+  lerSituacaoCnpj,
+  listarEmpresas,
+  redefinirSenhaPrimeiroAdmin,
+  type CriarEmpresaComPlanoResposta,
+} from '@/lib/config/api';
 import { ConfigNaoAutenticado, EMPRESA_NAO_ENCONTRADA } from '@/lib/config/erros';
 import { executarConfig, falha, type Resultado } from '@/lib/config/executar';
 import { MOTIVO_INVALIDO, traduzirCriarEmpresa } from '@/lib/config/formularios';
@@ -28,6 +47,81 @@ export async function criarEmpresaAcao(entrada: { codigo: string; nome: string; 
   const r = await executarConfig('criar_empresa', (t) => criarEmpresa(t, p.data, chave));
   if (!r.ok) return r;
   revalidatePath('/plataforma');
+  return { ok: true, valor: r.valor };
+}
+
+const MAPA_CAMPO_NOVA_EMPRESA: Readonly<Record<string, string>> = {
+  'empresa.nome': 'razao_social',
+  'empresa.uf': 'uf',
+  'empresa.fuso': 'fuso',
+  'cadastro.cnpj': 'cnpj',
+  'cadastro.razao_social': 'razao_social',
+  'cadastro.nome_fantasia': 'nome_fantasia',
+  'cadastro.crt': 'crt',
+  'cadastro.ie': 'ie',
+  'cadastro.im': 'im',
+  'cadastro.cnae_principal': 'cnae_principal',
+  'cadastro.email_fiscal': 'email_fiscal',
+  'cadastro.telefone': 'telefone',
+  'cadastro.cep': 'cep',
+  'cadastro.logradouro': 'logradouro',
+  'cadastro.numero': 'numero',
+  'cadastro.complemento': 'complemento',
+  'cadastro.bairro': 'bairro',
+  'cadastro.municipio': 'municipio',
+  'cadastro.municipio_ibge': 'municipio_ibge',
+  'cadastro.uf': 'uf',
+  'cadastro.slug_subdominio': 'slug_subdominio',
+  slug_subdominio: 'slug_subdominio',
+  cnpj: 'cnpj',
+  'assinatura.plano_id': 'plano_id',
+  'assinatura.vendedores_fdv': 'vendedores_fdv',
+  'assinatura.modo_inicio': 'modo_inicio',
+  'admin.nome': 'admin_nome',
+  'admin.email': 'admin_usuario',
+  'admin.senha': 'admin_senha',
+  email: 'admin_usuario',
+};
+
+function normalizarCamposNovaEmpresa(campos: Record<string, string>): Record<string, string> {
+  const saida: Record<string, string> = {};
+  for (const [k, v] of Object.entries(campos)) {
+    const destino = MAPA_CAMPO_NOVA_EMPRESA[k] ?? k;
+    if (!saida[destino]) saida[destino] = v;
+  }
+  return saida;
+}
+
+/** T-0240: consulta avulsa da Receita no passo 1 de Nova empresa (somente leitura, sem alterar empresa ativa). */
+export async function consultarCnpjPlataformaAcao(cnpj: string): Promise<Resultado<ConsultarCnpjPlataformaResposta>> {
+  const p = ConsultarCnpjPlataformaEntrada.safeParse({ cnpj });
+  if (!p.success) return falha('', { cnpj: 'Informe um CNPJ válido com 14 dígitos.' });
+  return executarConfig('receita', (t) => consultarCnpjPlataforma(t, p.data.cnpj));
+}
+
+/**
+ * T-0240: cria empresa completa (dados cadastrais/fiscais + filial matriz + subdomínio + plano/licenças + 1º admin)
+ * sem jamais alterar `mx_acesso`, `mx_filial` nem a empresa ativa da sessão do operador.
+ */
+export async function criarEmpresaComPlanoAcao(
+  entrada: unknown,
+  chave: string,
+): Promise<Resultado<CriarEmpresaComPlanoResposta>> {
+  const p = CriarEmpresaComPlanoEntrada.safeParse(entrada);
+  if (!p.success) {
+    const camposBrutos: Record<string, string> = {};
+    for (const issue of p.error.issues) {
+      const k = issue.path.join('.');
+      if (k && !camposBrutos[k]) camposBrutos[k] = issue.message;
+    }
+    return falha('Revise os campos destacados antes de criar a empresa.', normalizarCamposNovaEmpresa(camposBrutos));
+  }
+  const r = await executarConfig('criar_empresa_plano', (t) => criarEmpresaComPlano(t, p.data, chave));
+  if (!r.ok) {
+    return { ...r, campos: normalizarCamposNovaEmpresa(r.campos) };
+  }
+  revalidatePath('/plataforma');
+  revalidatePath('/plataforma/licencas');
   return { ok: true, valor: r.valor };
 }
 

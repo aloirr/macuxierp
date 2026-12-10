@@ -1,5 +1,5 @@
 'use client';
-import { formatarDocumento, type EmpresaPlataforma } from '@macuxierp/platform-sdk';
+import { formatarDocumento, type EmpresaPlataforma, type Plano } from '@macuxierp/platform-sdk';
 import { DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import { acumularPagina } from '@macuxierp/ui/paginacao';
@@ -11,7 +11,15 @@ import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { AUSENTE, codigoExibido, dataCriacao, filtrarEmpresas, itensAcaoEmpresa, type ChaveAcaoEmpresa } from '@/lib/config/empresa';
 import { validarMotivo } from '@/lib/config/formularios';
 import { modulosLigados, nomeModulo, resumoModulos } from '@/lib/config/modulos';
-import { maisEmpresasAcao, redefinirSenhaAdminAcao, situacaoAcao, type criarEmpresaAcao, type lerEmpresaPlataformaAcao } from '@/lib/acoes-cliente';
+import {
+  maisEmpresasAcao,
+  redefinirSenhaAdminAcao,
+  situacaoAcao,
+  type consultarCnpjPlataformaAcao,
+  type criarEmpresaAcao,
+  type criarEmpresaComPlanoAcao,
+  type lerEmpresaPlataformaAcao,
+} from '@/lib/acoes-cliente';
 import { AVISO_SENHA_ENVIADA } from '@/lib/usuarios-textos';
 import { ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import type { EmpresaPlataformaAberta } from './empresas/acoes';
@@ -56,31 +64,38 @@ export interface PropsListaEmpresas {
   vazio: string;
   proximo?: string | null;
   busca?: string;
+  planos?: readonly Plano[];
+  podeUsarPiloto?: boolean;
   novoInicial?: boolean;
   editarInicialId?: string | null;
   editarInicial?: EmpresaPlataformaAberta | null;
   /** Injeções opcionais para testes de interação (ERP-UI-05/06). */
   acaoCriar?: typeof criarEmpresaAcao;
+  acaoCriarComPlano?: typeof criarEmpresaComPlanoAcao;
+  acaoConsultarCnpj?: typeof consultarCnpjPlataformaAcao;
   lerEmpresaAcao?: typeof lerEmpresaPlataformaAcao;
 }
 
 /**
  * Lista de Empresas da Plataforma (ERP-UI-05 e ERP-UI-06, padrão SIM-JANELA):
- * - "+ Novo" abre "Criar empresa" em `Dialogo tamanho="media"` (`?novo=1`) preservando busca e lista ao fundo;
+ * - "+ Novo" abre "Nova empresa" em `Dialogo tamanho="grande"` (960 px, `?novo=1`) preservando busca e lista ao fundo;
  *   ao criar, fecha o popup sem redirecionar, insere/atualiza na lista, exibe status e destaca a linha (`nevoa` + filete + selo "Nova").
  * - "Editar" (ou clique na linha/nome) abre "Editar empresa" em `Dialogo tamanho="grande"` (`?editar=<id>`)
  *   usando EXCLUSIVAMENTE rotas `/v1/plataforma/empresas/:id` (`mx_config`), sem jamais trocar a empresa ativa do operador.
- * - "Abrir no BKO" permanece explícito e separado no menu `Ações ▾` da linha.
  */
 export function ListaEmpresas({
   empresas,
   vazio,
   proximo = null,
   busca = '',
+  planos = [],
+  podeUsarPiloto = false,
   novoInicial = false,
   editarInicialId = null,
   editarInicial = null,
   acaoCriar,
+  acaoCriarComPlano,
+  acaoConsultarCnpj,
   lerEmpresaAcao,
 }: PropsListaEmpresas) {
   const router = useRouter();
@@ -96,7 +111,7 @@ export function ListaEmpresas({
       const resumo = empresas.find((e) => e.id === editarInicialId) ?? editarInicial?.empresa;
       return { tipo: 'editar', empresaId: editarInicialId, ...(resumo ? { resumo } : {}) };
     }
-    if (novoInicial) return { tipo: 'novo', chaveCriacao: 'novo-inicial' };
+    if (novoInicial) return { tipo: 'novo', chaveCriacao: crypto.randomUUID() };
     return null;
   });
   const chaves = useRef(new ChavesIdempotencia());
@@ -306,9 +321,13 @@ export function ListaEmpresas({
     {janela?.tipo === 'novo' && (
       <JanelaCriarEmpresa
         chaveInicial={janela.chaveCriacao}
+        planos={planos}
+        podeUsarPiloto={podeUsarPiloto}
         aoFechar={fecharJanela}
         aoCriar={aoCriarEmpresa}
         acaoCriar={acaoCriar}
+        acaoCriarComPlano={acaoCriarComPlano}
+        acaoConsultarCnpj={acaoConsultarCnpj}
       />
     )}
     {janela?.tipo === 'editar' && (

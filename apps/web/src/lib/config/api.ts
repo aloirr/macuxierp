@@ -1,10 +1,13 @@
 import {
   CABECALHO_CSRF_CONFIG,
+  CAMINHO_CONSULTAR_CNPJ_PLATAFORMA,
   CAMINHO_EMPRESA_ATIVA_PLATAFORMA,
   CAMINHO_FOTO_PERFIL_PLATAFORMA,
   CAMINHO_TOKEN_EMPRESA_PLATAFORMA,
+  ConsultarCnpjPlataformaResposta,
   ContextoEmpresasPlataforma,
   COOKIE_CONFIG,
+  CriarEmpresaComPlanoEntrada,
   EmailPrimeiroAdminResposta,
   EmpresaPlataforma,
   EuPlataforma,
@@ -381,6 +384,35 @@ export async function revelarContato(token: string, id: string, campo: CampoCont
 
 export async function criarEmpresa(token: string, corpo: CriarEmpresaEntrada, chave: string): Promise<EmpresaPlataforma> {
   return validado(await chamar('POST', '/empresas', { token, corpo, chave }), EmpresaPlataforma);
+}
+
+/** T-0240: consulta avulsa da Receita para pré-preenchimento da Etapa 1 de Nova empresa (sem persistir). */
+export async function consultarCnpjPlataforma(token: string, cnpj: string): Promise<ConsultarCnpjPlataformaResposta> {
+  return validado(
+    await chamar('POST', CAMINHO_CONSULTAR_CNPJ_PLATAFORMA, { token, corpo: { cnpj } }),
+    ConsultarCnpjPlataformaResposta,
+  );
+}
+
+const CriarEmpresaComPlanoResposta = z.object({
+  empresa: EmpresaPlataforma,
+  assinatura: FichaAssinaturaSchema.optional(),
+  filial_matriz_id: z.string().uuid().nullable().optional(),
+  admin_id: z.string().uuid().nullable().optional(),
+  email_corporativo_ativado: z.boolean().optional(),
+});
+export type CriarEmpresaComPlanoResposta = z.infer<typeof CriarEmpresaComPlanoResposta>;
+
+/** T-0240: cria empresa completa (tenant + cadastro + filial matriz + subdomínio + plano + 1º admin) atomicamente. */
+export async function criarEmpresaComPlano(
+  token: string,
+  corpo: z.input<typeof CriarEmpresaComPlanoEntrada>,
+  chave: string,
+): Promise<CriarEmpresaComPlanoResposta> {
+  return validado(
+    await chamar('POST', CAMINHOS_PLANOS_PLATAFORMA.criarEmpresaComPlano, { token, corpo, chave }),
+    CriarEmpresaComPlanoResposta,
+  );
 }
 
 export async function alterarModulos(token: string, id: string, corpo: z.input<typeof AlterarModulosEntrada>): Promise<EmpresaPlataforma> {
