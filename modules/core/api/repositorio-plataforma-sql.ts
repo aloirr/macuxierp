@@ -200,6 +200,82 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     );
   }
 
+  async inicializarCadastro(
+    tx: Transacao,
+    p: { id: string; dados: Record<string, unknown>; request_id: string },
+  ): Promise<{ empresa: EmpresaPlataforma; filial_matriz_id: string | null }> {
+    try {
+      const l = await primeiraLinha<{ r: { empresa: EmpresaPlataforma; filial_matriz_id: string | null } }>(
+        tx,
+        'SELECT plataforma.empresa_inicializar_cadastro($1::uuid, $2::jsonb, $3) AS r',
+        [p.id, JSON.stringify(p.dados), p.request_id],
+      );
+      return {
+        empresa: comTemFdv(l.r.empresa),
+        filial_matriz_id: l.r.filial_matriz_id ?? null,
+      };
+    } catch (e) {
+      const code = sqlstate(e);
+      const detail = String((e as { detail?: unknown } | null)?.detail ?? '');
+      if (code === '23505') {
+        if (detail === 'cnpj_duplicado') throw erros.conflito('Já existe empresa cadastrada com este CNPJ');
+        if (detail === 'subdominio_duplicado') throw erros.conflito('Este subdomínio já está em uso por outra empresa');
+        throw erros.conflito('Já existe cadastro conflitante para esta empresa');
+      }
+      if (code === '23514') {
+        if (detail === 'subdominio_invalido') throw erros.validacao({ slug_subdominio: 'Subdomínio inválido' });
+        if (detail === 'subdominio_reservado') throw erros.validacao({ slug_subdominio: 'Subdomínio reservado pelo sistema' });
+        if (detail === 'cnpj_invalido') throw erros.validacao({ cnpj: 'CNPJ inválido' });
+        const msg = String((e as { message?: unknown } | null)?.message ?? 'Dados cadastrais inválidos');
+        throw erros.validacao({ cadastro: msg });
+      }
+      throw e;
+    }
+  }
+
+  criarPrimeiroAdminCompleto(
+    tx: Transacao,
+    p: {
+      id: string;
+      email: string;
+      nome: string;
+      senha_hash: string;
+      deve_trocar_senha: boolean;
+      filial_ids: readonly string[];
+      request_id: string;
+    },
+  ): Promise<{ usuario_id: string } | null> {
+    return semRepetido(() =>
+      primeiraLinha<{ usuario_id: string }>(
+        tx,
+        'SELECT plataforma.empresa_primeiro_admin_criar_completo($1::uuid, $2, $3, $4, $5, $6::uuid[], $7) usuario_id',
+        [p.id, p.email, p.nome, p.senha_hash, p.deve_trocar_senha, [...p.filial_ids], p.request_id],
+      ),
+    );
+  }
+
+  async ativarEmailCorporativo(
+    tx: Transacao,
+    p: { tenantId: string; email: string; nome: string; senha_hash: string; request_id: string },
+  ): Promise<boolean> {
+    await tx.consultar('SAVEPOINT sp_mail_conta_nova_emp');
+    try {
+      await tx.consultar(
+        'SELECT plataforma.mail_conta_ativar_com_hash($1, $2, $3, $4::uuid, $5, $6, $7, $8, $9) AS id',
+        [p.email, p.nome, '', p.tenantId, p.senha_hash, p.nome, '', null, p.request_id],
+      );
+      await tx.consultar('RELEASE SAVEPOINT sp_mail_conta_nova_emp');
+      return true;
+    } catch (e) {
+      await tx.consultar('ROLLBACK TO SAVEPOINT sp_mail_conta_nova_emp');
+      const code = sqlstate(e);
+      if (code === '42883' || code === '42P01' || code === '42501') {
+        return false;
+      }
+      throw e;
+    }
+  }
+
   async lerEmpresaComFicha(tx: Transacao, id: string): Promise<{ empresa: EmpresaPlataforma; ficha: FichaReceitaPlanaMascarada | null } | null> {
     const e = await this.lerLinha(tx, id);
     if (!e) return null;
