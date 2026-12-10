@@ -133,12 +133,18 @@ export const TrocarPlanoSchema = z
   .strict();
 export type TrocarPlanoEntrada = z.infer<typeof TrocarPlanoSchema>;
 
+export const MODOS_INICIO_ASSINATURA = ['ativa', 'teste_14_dias', 'piloto'] as const;
+export const ModoInicioAssinatura = z.enum(MODOS_INICIO_ASSINATURA);
+export type ModoInicioAssinatura = z.infer<typeof ModoInicioAssinatura>;
+
 export const CriarAssinaturaSchema = z
   .object({
     plano_id: Id,
     ciclo: CicloAssinatura,
     adicionais: AdicionaisContratadosSchema.default({}),
     teste: z.boolean().default(false),
+    vendedores_fdv: z.number().int().min(0).nullable().optional(),
+    modo_inicio: ModoInicioAssinatura.optional(),
     pedido_id: Id.optional(),
   })
   .strict();

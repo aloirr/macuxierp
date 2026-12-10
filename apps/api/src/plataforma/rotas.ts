@@ -98,7 +98,8 @@ import { pluginContasUnificadasPlataforma } from './contas-unificadas';
 import { criarClienteIdentidadesFdvHttp, type PortaIdentidadesFdv } from '../identidades-hub';
 import { exigirAcaoPlataforma, pluginEquipePlataforma } from './equipe';
 import { pluginPerfisPlataforma } from './perfis';
-import { enriquecerVersoesProgramas, listarProgramasPlataforma, pluginProgramasPlataforma } from './programas';
+import { pluginProgramasPlataforma, enriquecerVersoesProgramas, listarProgramasPlataforma } from './programas';
+import { pluginReceitaAvulsaPlataforma, type ConsultarCnpjAvulsoFn } from './receita-avulsa';
 import { pluginSmtpPlataforma } from './smtp';
 import { erroDaPlataforma } from './erros';
 import { ipDoCliente } from './ip-cliente';
@@ -149,6 +150,8 @@ export interface DependenciasPlataformaApi {
   chaveIa?: Buffer | null;
   /** Gerenciador do painel E-mail SMTP (`/v1/plataforma/smtp/*`) compartilhado com o setup inicial. */
   gerenciadorSetupSmtp?: GerenciadorSetupESmtp;
+  /** T-0240: consulta CNPJ pré-cadastro na Receita (injetável em testes sem rede). */
+  consultarCnpjAvulso?: ConsultarCnpjAvulsoFn;
 }
 
 interface Contexto {
@@ -517,7 +520,10 @@ export function montarPlataforma(
       relogio: o.relogio,
     });
   const pluginSmtp = pluginSmtpPlataforma({ gerenciador: gerenciadorSmtp });
-  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail, pluginContasUnificadas, pluginSmtp]) {
+  const pluginReceitaAvulsa = pluginReceitaAvulsaPlataforma({
+    ...(d.consultarCnpjAvulso ? { consultarCnpjAvulso: d.consultarCnpjAvulso } : {}),
+  });
+  for (const plugin of [...d.plugins, pluginEquipePlataforma(), pluginPerfisPlataforma(), pluginProgramasPlataforma(), pluginBancoDados, pluginEmail, pluginContasUnificadas, pluginSmtp, pluginReceitaAvulsa]) {
     for (const rota of plugin.rotas) {
       const id = `${rota.metodo} ${rota.caminho}`;
       if (vistas.has(id)) throw new Error(`plataforma: rota ${id} montada por dois plugins`);
