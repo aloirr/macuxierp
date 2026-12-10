@@ -1319,7 +1319,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .nova-empresa-wizard .caixa-cartao-opcao > span,
 .nova-empresa-wizard .wizard-seg-item > span { display: inline; margin: 0; font-size: inherit; font-weight: inherit; }
 .nova-empresa-wizard label.caixa-inline > input[type="checkbox"],
-.nova-empresa-wizard label.caixa-cartao-opcao > input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: none; margin: 0; accent-color: var(--mx-cor-azul-noite); }
+.nova-empresa-wizard label.caixa-cartao-opcao > input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: none; margin: 0; }
 .wizard-bloco-plano { display: flex; flex-direction: column; gap: 16px; }
 .wizard-grade-planos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .wizard-cartao-plano { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-cartao); background: var(--mx-cor-branco); cursor: pointer; min-width: 0; transition: border-color 0.15s, background-color 0.15s; }

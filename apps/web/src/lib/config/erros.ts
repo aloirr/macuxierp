@@ -48,7 +48,7 @@ export class ErroPlataforma extends Error {
   }
 }
 
-export type ContextoErro = 'entrar' | 'criar_empresa' | 'criar_empresa_plano' | 'modulos' | 'situacao' | 'senha' | 'perfil' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'smtp' | 'ia' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao' | 'banco_dados';
+export type ContextoErro = 'entrar' | 'criar_empresa' | 'criar_empresa_plano' | 'consultar_cnpj' | 'modulos' | 'situacao' | 'senha' | 'perfil' | 'segundo_fator' | 'planos' | 'carregar' | 'email' | 'smtp' | 'ia' | 'integracao_fdv' | 'carga' | 'receita' | 'ficha' | 'entrada' | 'entrada_renomear' | 'entrada_revogar' | 'api_rest' | 'usuario' | 'usuario_senha' | 'equipe' | 'equipe_criar' | 'equipe_senha' | 'perfis' | 'programas' | 'copiar_chave' | 'notificacao' | 'banco_dados';
 
 /**
  * Ficha pela Receita (T-0101): as falhas da fonte (200 `estado: 'erro'`), o 409 e o 422 trazem a `mensagem` do core, que a
@@ -184,6 +184,12 @@ export function mensagemDoErro(e: unknown, ctx: ContextoErro): MensagemErro {
       if (e.status === 400 || e.status === 422) return { ...base, texto: e.mensagem || USUARIO_DADO_RECUSADO, campos: e.campos, chaveNova: ehRespostaDefinitiva(e.status) };
     }
     if (ctx === 'receita') {
+      const definitiva = ehRespostaDefinitiva(e.status);
+      if (e.status === 503) return { ...base, texto: RECEITA_INDISPONIVEL };
+      if (e.status === 409) return { ...base, texto: e.mensagem || FALHA, chaveNova: definitiva };
+      if (e.status === 422 || e.status === 400) return { ...base, texto: e.mensagem || RECEITA_DADO_RECUSADO, chaveNova: definitiva };
+    }
+    if (ctx === 'consultar_cnpj') {
       const definitiva = ehRespostaDefinitiva(e.status);
       if (e.status === 503) return { ...base, texto: RECEITA_INDISPONIVEL };
       if (e.status === 404) {
