@@ -9,7 +9,6 @@
  * (`idem_plataforma_concluir` com resposta NULL) e o reenvio da mesma chave volta 409 (clique duplo não gera duas senhas).
  * E-mail do 1º admin: mascarado no GET (pelo banco); o completo só no POST .../primeiro-admin/email, com no-store e sem idempotência (nada a guardar).
  */
-import { z } from 'zod';
 import { rotasPlataformaIa, type DependenciasIaPlataforma } from './ia-plataforma';
 import { rotasPlataformaNotificacoes } from './notificacoes-plataforma';
 import {
@@ -22,7 +21,7 @@ import {
   conferirModulosPlataforma,
   conferirTrocaDePlano,
   codigoDaEmpresa,
-  CriarAssinaturaSchema,
+  CriarEmpresaComPlanoEntrada,
   CriarEmpresaEntrada,
   definirPluginPlataforma,
   definirRotaPlataforma,
@@ -117,6 +116,29 @@ export interface RepositorioPlataforma {
   alterarModulos(tx: Transacao, p: { id: string; modulos: Licenca[]; request_id: string }): Promise<EmpresaPlataforma>;
   /** `null` = a empresa ganhou administrador ou o e-mail já está em uso (corrida entre pedidos: unique_violation). */
   criarPrimeiroAdmin(tx: Transacao, p: { id: string; email: string; nome: string; senha_hash: string; request_id: string }): Promise<{ usuario_id: string } | null>;
+  /** T-0240 (0150): inicializa core.empresa + subdomínio + filial matriz emissora atomicamente. */
+  inicializarCadastro?(
+    tx: Transacao,
+    p: { id: string; dados: Record<string, unknown>; request_id: string },
+  ): Promise<{ empresa: EmpresaPlataforma; filial_matriz_id: string | null }>;
+  /** T-0240 (0150): cria 1º administrador com opções de troca de senha e vínculo às filiais. */
+  criarPrimeiroAdminCompleto?(
+    tx: Transacao,
+    p: {
+      id: string;
+      email: string;
+      nome: string;
+      senha_hash: string;
+      deve_trocar_senha: boolean;
+      filial_ids: readonly string[];
+      request_id: string;
+    },
+  ): Promise<{ usuario_id: string } | null>;
+  /** T-0240 (0146): ativa opcionalmente a caixa postal em Plataforma › E-mail reaproveitando o hash Argon2id. */
+  ativarEmailCorporativo?(
+    tx: Transacao,
+    p: { tenantId: string; email: string; nome: string; senha_hash: string; request_id: string },
+  ): Promise<boolean>;
   /** E-mail completo do 1º admin; a função da 0035 audita só a ação (sem o e-mail). */
   revelarEmailPrimeiroAdmin(tx: Transacao, p: { id: string; request_id: string }): Promise<string>;
   /** `empresa_ler` com a chave `ficha` (0063): a ficha já vem mascarada do banco; `null` sem `core.empresa`. */
@@ -671,13 +693,7 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
       caminho: CAMINHOS_PLANOS_PLATAFORMA.criarEmpresaComPlano,
       acao: 'plataforma.empresa.criar',
       idempotencia: 'obrigatoria',
-      corpo: z
-        .object({
-          empresa: CriarEmpresaEntrada,
-          assinatura: CriarAssinaturaSchema,
-          simular: z.boolean().default(false),
-        })
-        .strict(),
+      corpo: CriarEmpresaComPlanoEntrada,
       async executar(c, { corpo }) {
         if (!planosLigados()) throw erros.naoEncontrado('Recurso');
         if (!repo.listarPlanos || !repo.gravarAssinatura) throw erros.indisponivel('Assinaturas');
@@ -686,6 +702,9 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
         if (!plano || !plano.ativo) {
           throw new ErroApi(422, CODIGOS_ERRO_PLANOS.planoInativo, MENSAGEM_PLANO_INATIVO);
         }
+        const modoInicio = corpo.assinatura.modo_inicio;
+        const emTeste = modoInicio ? modoInicio === 'teste_14_dias' : corpo.assinatura.teste;
+        const vendedoresFdv = corpo.assinatura.vendedores_fdv ?? 0;
         if (corpo.simular) {
           return {
             status: 200,
@@ -694,15 +713,18 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
               plano,
               ciclo: corpo.assinatura.ciclo,
               adicionais: corpo.assinatura.adicionais,
-              teste: corpo.assinatura.teste,
-              valor_mensal_centavos: valorMensal(plano, corpo.assinatura.adicionais, 0),
-              valor_anual_centavos: valorAnual(plano, corpo.assinatura.adicionais, 0),
+              teste: emTeste,
+              modo_inicio: modoInicio ?? (emTeste ? 'teste_14_dias' : 'ativa'),
+              vendedores_fdv: vendedoresFdv,
+              valor_mensal_centavos: valorMensal(plano, corpo.assinatura.adicionais, vendedoresFdv),
+              valor_anual_centavos: valorAnual(plano, corpo.assinatura.adicionais, vendedoresFdv),
             },
           };
         }
+        const ufParaCodigo = corpo.empresa.slug === null ? (corpo.empresa.uf ?? corpo.cadastro?.uf ?? 'AM') : corpo.empresa.uf;
         const criada = await repo.criarEmpresa(c.tx, {
           slug: corpo.empresa.slug,
-          uf: corpo.empresa.uf,
+          uf: ufParaCodigo,
           nome: corpo.empresa.nome,
           fuso: corpo.empresa.fuso,
           request_id: c.request_id,
@@ -710,15 +732,83 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
         if (!criada) {
           throw erros.conflito(corpo.empresa.slug === null ? 'Não há código livre para esta UF' : 'Já existe empresa com este código');
         }
-        const assinatura = await repo.gravarAssinatura(c.tx, {
+        let empresaFinal = criada;
+        let filialMatrizId: string | null = null;
+        if (corpo.cadastro) {
+          if (!repo.inicializarCadastro) throw erros.indisponivel('Cadastro inicial da empresa');
+          const init = await repo.inicializarCadastro(c.tx, {
+            id: criada.id,
+            dados: corpo.cadastro as Record<string, unknown>,
+            request_id: c.request_id,
+          });
+          empresaFinal = init.empresa;
+          filialMatrizId = init.filial_matriz_id;
+        }
+        let assinatura = await repo.gravarAssinatura(c.tx, {
           tenantId: criada.id,
           planoId: corpo.assinatura.plano_id,
           ciclo: corpo.assinatura.ciclo,
           adicionais: corpo.assinatura.adicionais,
-          teste: corpo.assinatura.teste,
+          teste: emTeste,
           pedidoId: corpo.assinatura.pedido_id ?? null,
         });
-        return { status: 201, corpo: { empresa: comCodigo(criada), assinatura } };
+        if (vendedoresFdv > 0 && repo.trocarPlano) {
+          assinatura = await repo.trocarPlano(c.tx, {
+            tenantId: criada.id,
+            planoId: corpo.assinatura.plano_id,
+            ciclo: corpo.assinatura.ciclo,
+            adicionais: corpo.assinatura.adicionais,
+            vendedoresFdv,
+            pedidoId: null,
+          });
+        }
+        let adminId: string | null = null;
+        let emailCorporativoAtivado = false;
+        if (corpo.admin) {
+          const emailNormalizado = normalizarEmailUsuario(corpo.admin.email);
+          const senhaHash = await deps.hashSenha(corpo.admin.senha);
+          const filialIds = filialMatrizId ? [filialMatrizId] : [];
+          const criadoAdmin = repo.criarPrimeiroAdminCompleto
+            ? await repo.criarPrimeiroAdminCompleto(c.tx, {
+                id: criada.id,
+                email: emailNormalizado,
+                nome: corpo.admin.nome,
+                senha_hash: senhaHash,
+                deve_trocar_senha: corpo.admin.deve_trocar_senha,
+                filial_ids: filialIds,
+                request_id: c.request_id,
+              })
+            : await repo.criarPrimeiroAdmin(c.tx, {
+                id: criada.id,
+                email: emailNormalizado,
+                nome: corpo.admin.nome,
+                senha_hash: senhaHash,
+                request_id: c.request_id,
+              });
+          if (!criadoAdmin) {
+            throw erros.conflito('Já existe um usuário ativo com este e-mail');
+          }
+          adminId = criadoAdmin.usuario_id;
+          if (corpo.admin.ativar_email_corporativo && repo.ativarEmailCorporativo) {
+            emailCorporativoAtivado = await repo.ativarEmailCorporativo(c.tx, {
+              tenantId: criada.id,
+              email: emailNormalizado,
+              nome: corpo.admin.nome,
+              senha_hash: senhaHash,
+              request_id: c.request_id,
+            });
+          }
+        }
+        return {
+          status: 201,
+          corpo: {
+            empresa: comCodigo(empresaFinal),
+            assinatura,
+            ...(filialMatrizId ? { filial_matriz_id: filialMatrizId } : {}),
+            ...(adminId ? { admin_id: adminId } : {}),
+            ...(corpo.admin ? { email_corporativo_ativado: emailCorporativoAtivado } : {}),
+          },
+        };
       },
     }),
     definirRotaPlataforma({
