@@ -613,59 +613,145 @@ function conferirParCentavos(
   }
 }
 
-/** Item aceito em `POST /v1/pedidos` (suporta `*_centavos` do ERP e alias `*_cents` da RN-INF-20). */
+const ChaveExternaRest = z.string().trim().min(1).max(200);
+const QuantidadeDecimalRest = z.union([
+  z.number().finite().positive(),
+  z.string().trim().regex(/^\d+(?:\.\d{1,4})?$/).refine((v) => Number(v) > 0, 'Quantidade deve ser positiva'),
+]);
+const PercentualDecimalRest = z.union([
+  z.number().finite(),
+  z.string().trim().regex(/^[+-]?\d+(?:\.\d{1,4})?$/),
+]);
+const FilialRestEntrada = z.object({
+  codigo: z.string().trim().max(30).optional(),
+  external_id: ChaveExternaRest.nullable().optional(),
+  nome: z.string().max(120).nullable().optional(),
+  padrao: z.boolean().nullable().optional(),
+});
+const PagamentoFdvRestEntrada = z.object({
+  forma_codigo: z.string().max(30).nullable().optional(),
+  forma_external_id: ChaveExternaRest.nullable().optional(),
+  prazo_codigo: z.string().max(30).nullable().optional(),
+  prazo_external_id: ChaveExternaRest.nullable().optional(),
+  parcelas_dias: z.array(z.number().int().min(0).max(365)).optional(),
+  prazo_medio_dias: z.number().int().min(0).max(365).nullable().optional(),
+  percentual_ajuste: PercentualDecimalRest.nullable().optional(),
+  prazo_percentual_ajuste: PercentualDecimalRest.nullable().optional(),
+  tabela_external_id: ChaveExternaRest.nullable().optional(),
+  price_table_id: ChaveExternaRest.nullable().optional(),
+}).passthrough();
+const FreteRestEntrada = z.object({
+  modalidade: ModalidadeFrete,
+  transportadora: z.record(z.unknown()).nullable().optional().default(null),
+});
+const DataHoraIsoRest = z.string().datetime({ offset: true });
+
+/** Item aceito em `POST /v1/pedidos` (suporta UUIDs do ERP, `produto_external_id` do Consumidor ERP REST e alias `*_cents` da RN-INF-20). */
 export const ItemPedidoRestCriarEntrada = z
   .object({
     sequencia: z.number().int().min(1).optional(),
-    produto_id: Uuid,
-    /** Qtd4 (× 10^4), na unidade comercial do produto. */
-    quantidade: Qtd4.positive(),
+    produto_id: Uuid.optional(),
+    produto_external_id: ChaveExternaRest.optional(),
+    /** Qtd4 (× 10^4) quando informado por `produto_id`, ou decimal da unidade base quando enviado via `produto_external_id` (FDV). */
+    quantidade: z.union([Qtd4.positive(), QuantidadeDecimalRest]),
     unidade_venda: z.string().max(6).nullable().optional(),
+    unidade: z.string().max(6).nullable().optional(),
     fator_venda: Qtd4.nullable().optional(),
-    quantidade_venda: Qtd4.nullable().optional(),
+    fator: QuantidadeDecimalRest.nullable().optional(),
+    quantidade_venda: z.union([Qtd4.positive(), QuantidadeDecimalRest]).nullable().optional(),
     preco_unitario_centavos: Centavos.nullable().optional(),
     preco_unitario_cents: Centavos.nullable().optional(),
-    desconto_centavos: Centavos.optional(),
-    desconto_cents: Centavos.optional(),
-    total_informado_centavos: Centavos.optional(),
-    total_informado_cents: Centavos.optional(),
+    desconto_centavos: Centavos.nullable().optional(),
+    desconto_cents: Centavos.nullable().optional(),
+    total_informado_centavos: Centavos.nullable().optional(),
+    total_informado_cents: Centavos.nullable().optional(),
+    total_cents: Centavos.nullable().optional(),
     aplicacao: z.string().max(1000).nullable().optional(),
   })
   .superRefine((item, ctx) => {
+    if (!item.produto_id && !item.produto_external_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['produto_id'],
+        message: 'Informe produto_id (UUID) ou produto_external_id',
+      });
+    }
+    if (item.produto_id && !item.produto_external_id && !Qtd4.positive().safeParse(item.quantidade).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['quantidade'],
+        message: 'quantidade deve ser inteiro positivo em Qtd4 quando produto_id é informado',
+      });
+    }
     conferirParCentavos(item.preco_unitario_centavos, item.preco_unitario_cents, 'preco_unitario', ctx);
     conferirParCentavos(item.desconto_centavos, item.desconto_cents, 'desconto', ctx);
     conferirParCentavos(item.total_informado_centavos, item.total_informado_cents, 'total_informado', ctx);
   });
 export type ItemPedidoRestCriarEntrada = z.infer<typeof ItemPedidoRestCriarEntrada>;
 
-/** Corpo de `POST /v1/pedidos`: recebe pedido externo (e-commerce/integrador ou Macuxi FDV). */
+/** Corpo de `POST /v1/pedidos`: recebe pedido externo (e-commerce/integrador ou Macuxi FDV via Consumidor ERP REST). */
 export const PedidoRestCriarEntrada = z
   .object({
     origem: OrigemPedido.optional(),
     external_id: ExternalIdPedidoRest.nullable().optional(),
     /** UUID de origem quando o consumidor envia no formato Macuxi FDV (infere `origem: 'fdv'`). */
     pedido_uuid: Uuid.optional(),
-    filial_id: Uuid,
-    cliente_id: Uuid,
+    filial_id: Uuid.optional(),
+    filial_external_id: ChaveExternaRest.nullable().optional(),
+    filial: FilialRestEntrada.nullable().optional(),
+    cliente_id: Uuid.optional(),
+    cliente_external_id: ChaveExternaRest.optional(),
     vendedor_id: Uuid.nullable().default(null),
+    vendedor_external_id: ChaveExternaRest.nullable().optional(),
     condicao_pagamento_id: Uuid.nullable().default(null),
+    condicao_pagamento_external_id: ChaveExternaRest.nullable().optional(),
+    condicao_pagamento_erp: ChaveExternaRest.nullable().optional(),
+    pagamento: PagamentoFdvRestEntrada.nullable().optional(),
     endereco_entrega_id: Uuid.nullable().default(null),
-    endereco_entrega: EnderecoEntrega.nullable().optional(),
-    frete: Frete.nullable().optional(),
+    endereco_entrega: z.union([EnderecoEntrega.strict(), z.record(z.unknown())]).nullable().optional(),
+    frete: FreteRestEntrada.nullable().optional(),
     frete_modalidade: ModalidadeFrete.nullable().default(null),
     tabela_preco_id: Uuid.nullable().default(null),
+    tabela_preco_external_id: ChaveExternaRest.nullable().optional(),
+    tabela_external_id: ChaveExternaRest.nullable().optional(),
+    price_table_id: ChaveExternaRest.nullable().optional(),
     financeiro_pct_bp: FinanceiroBp.nullable().optional(),
-    emitido_em: z.string().datetime().optional(),
-    aprovado_origem_em: z.string().datetime().nullable().optional(),
+    prazo_percentual_ajuste: PercentualDecimalRest.nullable().optional(),
+    emitido_em: DataHoraIsoRest.optional(),
+    criado_em: DataHoraIsoRest.optional(),
+    aprovado_origem_em: DataHoraIsoRest.nullable().optional(),
+    aprovado_em: DataHoraIsoRest.nullable().optional(),
     observacao: z.string().max(500).nullable().default(null),
-    total_informado_centavos: Centavos.optional(),
-    total_informado_cents: Centavos.optional(),
+    total_informado_centavos: Centavos.nullable().optional(),
+    total_informado_cents: Centavos.nullable().optional(),
+    total_cents: Centavos.nullable().optional(),
+    desconto_total_cents: Centavos.nullable().optional(),
+    acrescimo_total_cents: Centavos.nullable().optional(),
+    desconto_valor_cents: Centavos.nullable().optional(),
+    acrescimo_valor_cents: Centavos.nullable().optional(),
+    desconto_pct: PercentualDecimalRest.nullable().optional(),
+    discount_pct: PercentualDecimalRest.nullable().optional(),
+    acrescimo_pct: PercentualDecimalRest.nullable().optional(),
     itens: z.array(ItemPedidoRestCriarEntrada).min(1).max(500),
   })
   .merge(AjusteCabecalhoEntrada)
   .superRefine((p, ctx) => {
     conferirParCentavos(p.total_informado_centavos, p.total_informado_cents, 'total_informado', ctx);
     const origemEfetiva = p.origem ?? (p.pedido_uuid ? 'fdv' : 'bko');
+    if (!p.cliente_id && !p.cliente_external_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['cliente_id'],
+        message: 'Informe cliente_id (UUID) ou cliente_external_id',
+      });
+    }
+    if (origemEfetiva !== 'fdv' && !p.filial_id && !p.filial_external_id && !p.filial?.external_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['filial_id'],
+        message: 'Informe filial_id (UUID) ou filial_external_id',
+      });
+    }
     if (origemEfetiva === 'fdv') {
       const uuidCandidato = p.pedido_uuid ?? p.external_id ?? '';
       if (!z.string().uuid().safeParse(uuidCandidato).success) {

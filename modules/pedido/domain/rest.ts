@@ -4,9 +4,13 @@
  */
 import { dividirArredondando } from '@macuxierp/platform-sdk/dinheiro';
 import {
+  EnderecoEntrega,
   MotivoCancelamento,
   MotivoRecusa,
+  type Frete,
   type MotivoCodigo,
+  type OrigemPedido,
+  type PedidoRestCriarEntrada,
   type PosicaoOperacionalPedido,
   type StatusPedido,
 } from '../contracts';
@@ -251,4 +255,359 @@ export function normalizarMotivoCancelamentoRest(entrada: EntradaMotivoRest): Re
 /** Normaliza o motivo de recusa vindo do `PATCH /v1/pedidos/:id` (`status: 'recusado'`). */
 export function normalizarMotivoRecusaRest(entrada: EntradaMotivoRest): ResultadoMotivoRest<MotivoRecusa> {
   return normalizarMotivoRest(entrada, MotivoRecusa, 'recusa');
+}
+
+export type EntidadeChavePedidoRest =
+  | 'cliente'
+  | 'vendedor'
+  | 'filial'
+  | 'produto'
+  | 'prazo_pagamento'
+  | 'cliente_endereco'
+  | 'tabela_preco';
+
+export interface ChavesResolvidasPedidoRest {
+  readonly cliente: ReadonlyMap<string, string>;
+  readonly vendedor: ReadonlyMap<string, string>;
+  readonly filial: ReadonlyMap<string, string>;
+  readonly produto: ReadonlyMap<string, string>;
+  readonly prazo_pagamento: ReadonlyMap<string, string>;
+  readonly cliente_endereco: ReadonlyMap<string, string>;
+  readonly tabela_preco: ReadonlyMap<string, string>;
+  readonly filialPadraoId: string | null;
+}
+
+export type CodigoErroResolucaoPedidoRest =
+  | 'cliente_inexistente'
+  | 'filial_inexistente'
+  | 'vendedor_inexistente'
+  | 'produto_inexistente'
+  | 'condicao_inexistente'
+  | 'quantidade_invalida'
+  | 'ajuste_invalido';
+
+export interface ItemPedidoRestResolvido {
+  readonly sequencia?: number;
+  readonly produto_id: string;
+  readonly quantidade: number;
+  readonly unidade_venda: string | null;
+  readonly fator_venda: number | null;
+  readonly quantidade_venda: number | null;
+  readonly preco_unitario_centavos: number | null;
+  readonly desconto_centavos: number;
+  readonly total_informado_centavos?: number;
+  readonly aplicacao: string | null;
+}
+
+export interface PedidoRestResolvido {
+  readonly origem?: OrigemPedido;
+  readonly external_id?: string | null;
+  readonly pedido_uuid?: string;
+  readonly filial_id: string;
+  readonly cliente_id: string;
+  readonly vendedor_id: string | null;
+  readonly condicao_pagamento_id: string | null;
+  readonly endereco_entrega_id: string | null;
+  readonly endereco_entrega: EnderecoEntrega | null;
+  readonly frete: Frete | null;
+  readonly frete_modalidade: Frete['modalidade'] | null;
+  readonly tabela_preco_id: string | null;
+  readonly financeiro_pct_bp?: number | null;
+  readonly emitido_em?: string;
+  readonly aprovado_origem_em: string | null;
+  readonly observacao: string | null;
+  readonly total_informado_centavos?: number;
+  readonly desconto_pct_bp: number;
+  readonly acrescimo_pct_bp: number;
+  readonly desconto_valor_centavos: number;
+  readonly acrescimo_valor_centavos: number;
+  readonly ajuste_em: 'pct' | 'valor' | null;
+  readonly itens: readonly ItemPedidoRestResolvido[];
+}
+
+export type ResultadoResolucaoPedidoRest =
+  | { readonly ok: true; readonly pedido: PedidoRestResolvido }
+  | { readonly ok: false; readonly codigo: CodigoErroResolucaoPedidoRest; readonly mensagem: string };
+
+/** Converte quantidade decimal humana (ex.: `2`, `1.5`) para Qtd4 inteiro positivo (`20000`, `15000`); `null` se inválida. */
+export function paraQtd4Rest(valor: number | string): number | null {
+  const n = typeof valor === 'string' ? Number(valor.trim()) : valor;
+  if (!Number.isFinite(n)) return null;
+  const q = Math.round(n * 10_000);
+  return Number.isSafeInteger(q) && q > 0 ? q : null;
+}
+
+/**
+ * Converte percentual decimal (ex.: `2.5` = 2,5%) para pontos-base (`250`) sem erro de ponto flutuante,
+ * com arredondamento meio para cima (RN-CORE-03 / Manual da NF-e).
+ */
+export function paraBpRest(valor: number | string): number | null {
+  let t: string;
+  if (typeof valor === 'number') {
+    if (!Number.isFinite(valor)) return null;
+    t = String(valor);
+    if (/e/i.test(t)) {
+      if (Math.abs(valor) >= 1) return null;
+      t = valor.toFixed(12);
+    }
+  } else {
+    t = valor.trim();
+  }
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(t);
+  if (!m || (m[2] === '' && !m[3])) return null;
+  const frac = m[3] ?? '';
+  const inteiro = BigInt(`${m[2] || '0'}${frac.slice(0, 2).padEnd(2, '0')}`);
+  const bp = inteiro + (frac.length > 2 && frac.charCodeAt(2) >= 53 ? 1n : 0n);
+  if (bp > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const n = Number(bp);
+  return m[1] === '-' && n !== 0 ? -n : n;
+}
+
+function chaveFilialEntrada(corpo: PedidoRestCriarEntrada): string | null {
+  return corpo.filial_external_id ?? corpo.filial?.external_id ?? null;
+}
+
+function chaveCondicaoEntrada(corpo: PedidoRestCriarEntrada): string | null {
+  return corpo.condicao_pagamento_external_id ?? corpo.pagamento?.prazo_external_id ?? corpo.condicao_pagamento_erp ?? null;
+}
+
+function chaveTabelaEntrada(corpo: PedidoRestCriarEntrada): string | null {
+  return (
+    corpo.tabela_preco_external_id
+    ?? corpo.tabela_external_id
+    ?? corpo.price_table_id
+    ?? corpo.pagamento?.tabela_external_id
+    ?? corpo.pagamento?.price_table_id
+    ?? null
+  );
+}
+
+function ehEnderecoEstruturado(end: Record<string, unknown>): boolean {
+  return Object.hasOwn(end, 'endereco_id') || Object.hasOwn(end, 'retrato');
+}
+
+function chaveEnderecoEntrada(corpo: PedidoRestCriarEntrada): string | null {
+  const end = corpo.endereco_entrega;
+  if (!end || typeof end !== 'object' || ehEnderecoEstruturado(end as Record<string, unknown>)) return null;
+  const plano = end as Record<string, unknown>;
+  const origem = typeof plano.origem === 'string' ? plano.origem : 'erp';
+  return origem === 'erp' && typeof plano.external_id === 'string' && plano.external_id.trim().length > 0
+    ? plano.external_id.trim()
+    : null;
+}
+
+/**
+ * Extrai, sem repetição e por entidade, todas as chaves externas que precisam ser traduzidas em UUIDs
+ * do ERP antes da validação/gravação do `POST /v1/pedidos` (RN-PED-01 / RN-INF-20).
+ */
+export function extrairChavesExternasPedidoRest(
+  corpo: PedidoRestCriarEntrada,
+): Record<EntidadeChavePedidoRest, string[]> {
+  const filial = !corpo.filial_id ? chaveFilialEntrada(corpo) : null;
+  const condicao = !corpo.condicao_pagamento_id ? chaveCondicaoEntrada(corpo) : null;
+  const tabela = !corpo.tabela_preco_id ? chaveTabelaEntrada(corpo) : null;
+  const endereco = !corpo.endereco_entrega_id ? chaveEnderecoEntrada(corpo) : null;
+
+  return {
+    cliente: !corpo.cliente_id && corpo.cliente_external_id ? [corpo.cliente_external_id] : [],
+    vendedor: !corpo.vendedor_id && corpo.vendedor_external_id ? [corpo.vendedor_external_id] : [],
+    filial: filial ? [filial] : [],
+    produto: [
+      ...new Set(
+        corpo.itens
+          .filter((i) => !i.produto_id && typeof i.produto_external_id === 'string')
+          .map((i) => i.produto_external_id as string),
+      ),
+    ],
+    prazo_pagamento: condicao ? [condicao] : [],
+    cliente_endereco: endereco ? [endereco] : [],
+    tabela_preco: tabela ? [tabela] : [],
+  };
+}
+
+/**
+ * Resolve `*_external_id` e normaliza o payload do Consumidor ERP REST (FDV) para o formato canônico
+ * interno com UUIDs, Qtd4 e centavos inteiros (RN-PED-01, RN-INF-20).
+ */
+export function resolverCorpoPedidoRest(
+  corpo: PedidoRestCriarEntrada,
+  chaves: ChavesResolvidasPedidoRest,
+): ResultadoResolucaoPedidoRest {
+  const clienteId = corpo.cliente_id ?? (corpo.cliente_external_id ? chaves.cliente.get(corpo.cliente_external_id) : undefined);
+  if (!clienteId) {
+    return { ok: false, codigo: 'cliente_inexistente', mensagem: 'Cliente informado em cliente_external_id não encontrado no ERP' };
+  }
+
+  const filialChave = chaveFilialEntrada(corpo);
+  const filialId = corpo.filial_id ?? (filialChave ? chaves.filial.get(filialChave) : chaves.filialPadraoId ?? undefined);
+  if (!filialId) {
+    return {
+      ok: false,
+      codigo: 'filial_inexistente',
+      mensagem: filialChave
+        ? 'Filial informada em filial_external_id não encontrada no ERP'
+        : 'Nenhuma filial padrão configurada no ERP para receber o pedido',
+    };
+  }
+
+  let vendedorId = corpo.vendedor_id;
+  if (!vendedorId && corpo.vendedor_external_id) {
+    const achado = chaves.vendedor.get(corpo.vendedor_external_id);
+    if (!achado) {
+      return { ok: false, codigo: 'vendedor_inexistente', mensagem: 'Vendedor informado em vendedor_external_id não encontrado no ERP' };
+    }
+    vendedorId = achado;
+  }
+
+  let condicaoId = corpo.condicao_pagamento_id;
+  const condicaoChave = chaveCondicaoEntrada(corpo);
+  if (!condicaoId && condicaoChave) {
+    const achada = chaves.prazo_pagamento.get(condicaoChave);
+    if (!achada) {
+      return {
+        ok: false,
+        codigo: 'condicao_inexistente',
+        mensagem: 'Condição de pagamento informada não encontrada no ERP',
+      };
+    }
+    condicaoId = achada;
+  }
+
+  let tabelaId = corpo.tabela_preco_id;
+  const tabelaChave = chaveTabelaEntrada(corpo);
+  if (!tabelaId && tabelaChave) {
+    tabelaId = chaves.tabela_preco.get(tabelaChave) ?? null;
+  }
+
+  let descontoPctBp = corpo.desconto_pct_bp;
+  const descontoPctBruto = corpo.desconto_pct ?? corpo.discount_pct;
+  if (descontoPctBp === 0 && descontoPctBruto !== null && descontoPctBruto !== undefined) {
+    const bp = paraBpRest(descontoPctBruto);
+    if (bp === null || bp < 0 || bp > 10_000) {
+      return { ok: false, codigo: 'ajuste_invalido', mensagem: 'desconto_pct fora da faixa permitida (0 a 100%)' };
+    }
+    descontoPctBp = bp;
+  }
+
+  let acrescimoPctBp = corpo.acrescimo_pct_bp;
+  if (acrescimoPctBp === 0 && corpo.acrescimo_pct !== null && corpo.acrescimo_pct !== undefined) {
+    const bp = paraBpRest(corpo.acrescimo_pct);
+    if (bp === null || bp < 0 || bp > 10_000) {
+      return { ok: false, codigo: 'ajuste_invalido', mensagem: 'acrescimo_pct fora da faixa permitida (0 a 100%)' };
+    }
+    acrescimoPctBp = bp;
+  }
+
+  let financeiroPctBp = corpo.financeiro_pct_bp;
+  const finBruto = corpo.prazo_percentual_ajuste ?? corpo.pagamento?.prazo_percentual_ajuste ?? corpo.pagamento?.percentual_ajuste;
+  if (financeiroPctBp === undefined && finBruto !== null && finBruto !== undefined) {
+    const bp = paraBpRest(finBruto);
+    if (bp === null || Math.abs(bp) > 10_000) {
+      return { ok: false, codigo: 'ajuste_invalido', mensagem: 'percentual_ajuste fora da faixa permitida (-100% a 100%)' };
+    }
+    financeiroPctBp = bp;
+  }
+
+  const descontoValorCentavos = corpo.desconto_valor_centavos > 0 ? corpo.desconto_valor_centavos : (corpo.desconto_valor_cents ?? 0);
+  const acrescimoValorCentavos = corpo.acrescimo_valor_centavos > 0 ? corpo.acrescimo_valor_centavos : (corpo.acrescimo_valor_cents ?? 0);
+
+  let enderecoEntrega: EnderecoEntrega | null = null;
+  let enderecoEntregaId = corpo.endereco_entrega_id;
+  if (corpo.endereco_entrega) {
+    const raw = corpo.endereco_entrega as Record<string, unknown>;
+    if (ehEnderecoEstruturado(raw)) {
+      const parsed = EnderecoEntrega.parse(raw);
+      enderecoEntrega = {
+        endereco_id: enderecoEntregaId ?? parsed.endereco_id,
+        retrato: parsed.retrato,
+      };
+      enderecoEntregaId = enderecoEntrega.endereco_id;
+    } else {
+      const chaveEnd = chaveEnderecoEntrada(corpo);
+      const resolvido = chaveEnd ? (chaves.cliente_endereco.get(chaveEnd) ?? null) : null;
+      enderecoEntregaId = enderecoEntregaId ?? resolvido;
+      enderecoEntrega = {
+        endereco_id: enderecoEntregaId,
+        retrato: raw,
+      };
+    }
+  } else if (enderecoEntregaId) {
+    enderecoEntrega = { endereco_id: enderecoEntregaId, retrato: null };
+  }
+
+  const itensResolvidos: ItemPedidoRestResolvido[] = [];
+  for (const item of corpo.itens) {
+    const viaChaveExterna = !item.produto_id;
+    const produtoId = item.produto_id ?? (item.produto_external_id ? chaves.produto.get(item.produto_external_id) : undefined);
+    if (!produtoId) {
+      return {
+        ok: false,
+        codigo: 'produto_inexistente',
+        mensagem: `Produto informado em produto_external_id (${item.produto_external_id ?? 'vazio'}) não encontrado no ERP`,
+      };
+    }
+    const quantidade = viaChaveExterna ? paraQtd4Rest(item.quantidade) : Number(item.quantidade);
+    if (quantidade === null || !Number.isSafeInteger(quantidade) || quantidade <= 0) {
+      return { ok: false, codigo: 'quantidade_invalida', mensagem: 'Quantidade do item deve ser positiva' };
+    }
+    const fatorVenda = item.fator_venda ?? (item.fator !== null && item.fator !== undefined ? paraQtd4Rest(item.fator) : null);
+    let quantidadeVenda: number | null = null;
+    if (item.quantidade_venda !== null && item.quantidade_venda !== undefined) {
+      quantidadeVenda = viaChaveExterna
+        ? paraQtd4Rest(item.quantidade_venda)
+        : typeof item.quantidade_venda === 'number' && Number.isInteger(item.quantidade_venda)
+          ? item.quantidade_venda
+          : paraQtd4Rest(item.quantidade_venda);
+    }
+
+    const totalInf = item.total_informado_centavos ?? item.total_informado_cents ?? item.total_cents ?? undefined;
+    itensResolvidos.push({
+      ...(item.sequencia !== undefined ? { sequencia: item.sequencia } : {}),
+      produto_id: produtoId,
+      quantidade,
+      unidade_venda: item.unidade_venda ?? item.unidade ?? null,
+      fator_venda: fatorVenda,
+      quantidade_venda: quantidadeVenda,
+      preco_unitario_centavos: item.preco_unitario_centavos ?? item.preco_unitario_cents ?? null,
+      desconto_centavos: item.desconto_centavos ?? item.desconto_cents ?? 0,
+      ...(totalInf !== undefined ? { total_informado_centavos: totalInf } : {}),
+      aplicacao: item.aplicacao ?? null,
+    });
+  }
+
+  const emitidoEm = corpo.emitido_em ?? (corpo.criado_em ? new Date(corpo.criado_em).toISOString() : undefined);
+  const aprovadoOrigemEm = corpo.aprovado_origem_em ?? (corpo.aprovado_em ? new Date(corpo.aprovado_em).toISOString() : null);
+  const totalInf = corpo.total_informado_centavos ?? corpo.total_informado_cents ?? corpo.total_cents ?? undefined;
+  const frete: Frete | null = corpo.frete
+    ? { modalidade: corpo.frete.modalidade, transportadora: corpo.frete.transportadora ?? null }
+    : null;
+
+  return {
+    ok: true,
+    pedido: {
+      ...(corpo.origem !== undefined ? { origem: corpo.origem } : {}),
+      ...(corpo.external_id !== undefined ? { external_id: corpo.external_id } : {}),
+      ...(corpo.pedido_uuid !== undefined ? { pedido_uuid: corpo.pedido_uuid } : {}),
+      filial_id: filialId,
+      cliente_id: clienteId,
+      vendedor_id: vendedorId,
+      condicao_pagamento_id: condicaoId,
+      endereco_entrega_id: enderecoEntregaId,
+      endereco_entrega: enderecoEntrega,
+      frete,
+      frete_modalidade: corpo.frete_modalidade,
+      tabela_preco_id: tabelaId,
+      ...(financeiroPctBp !== undefined ? { financeiro_pct_bp: financeiroPctBp } : {}),
+      ...(emitidoEm !== undefined ? { emitido_em: emitidoEm } : {}),
+      aprovado_origem_em: aprovadoOrigemEm,
+      observacao: corpo.observacao,
+      ...(totalInf !== undefined ? { total_informado_centavos: totalInf } : {}),
+      desconto_pct_bp: descontoPctBp,
+      acrescimo_pct_bp: acrescimoPctBp,
+      desconto_valor_centavos: descontoValorCentavos,
+      acrescimo_valor_centavos: acrescimoValorCentavos,
+      ajuste_em: corpo.ajuste_em,
+      itens: itensResolvidos,
+    },
+  };
 }

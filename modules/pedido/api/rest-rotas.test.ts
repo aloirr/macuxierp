@@ -512,5 +512,101 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
     const invalido = await api.chamar('POST', '/pedidos/simular-impostos', { corpo: { itens: [] } });
     expect(invalido.status).toBe(400);
   });
+
+  it('RN-PED-01 / RN-INF-20: POST /v1/pedidos aceita payload do Consumidor ERP REST (FDV) com *_external_id sem UUIDs internos', async () => {
+    env.resolvedorChaves.registrar('cliente', 'CLI-THATHY-01', IDS.cliente);
+    env.resolvedorChaves.registrar('vendedor', 'VEN-THATHY-01', IDS.vendedor);
+    env.resolvedorChaves.registrar('filial', 'FIL-THATHY-01', IDS.filial);
+    env.resolvedorChaves.registrar('prazo_pagamento', 'COND-30D', IDS.condicao30);
+    env.resolvedorChaves.registrar('produto', 'PROD-THATHY-01', IDS.produto1);
+    env.resolvedorChaves.registrar('produto', 'PROD-THATHY-02', IDS.produto2);
+
+    const corpoConsumidor = {
+      external_id: IDS.pedidoFdv,
+      pedido_uuid: IDS.pedidoFdv,
+      cliente_external_id: 'CLI-THATHY-01',
+      vendedor_external_id: 'VEN-THATHY-01',
+      condicao_pagamento_erp: 'COND-30D',
+      criado_em: '2026-12-09T12:00:00-04:00',
+      aprovado_em: '2026-12-09T12:01:00-04:00',
+      observacao: 'Pedido enviado pelo Consumidor ERP REST',
+      desconto_total_cents: 0,
+      acrescimo_total_cents: 0,
+      total_cents: 5000,
+      frete: { modalidade: 'CIF' },
+      endereco_entrega: { logradouro: 'Av. Brasil', numero: '100', municipio: 'Manaus', uf: 'AM', origem: 'digitado' },
+      pagamento: { prazo_codigo: '30D', prazo_external_id: 'COND-30D', parcelas_dias: [30], prazo_medio_dias: 30 },
+      filial: { codigo: '01', external_id: 'FIL-THATHY-01', nome: 'Matriz', padrao: true },
+      itens: [
+        {
+          sequencia: 1,
+          produto_external_id: 'PROD-THATHY-01',
+          quantidade: 2,
+          unidade: 'UN',
+          fator: 1,
+          quantidade_venda: 2,
+          preco_unitario_cents: 1000,
+          desconto_cents: 0,
+          total_cents: 2000,
+        },
+        {
+          sequencia: 2,
+          produto_external_id: 'PROD-THATHY-02',
+          quantidade: 3,
+          unidade: 'UN',
+          fator: 1,
+          quantidade_venda: 3,
+          preco_unitario_cents: 1000,
+          desconto_cents: 0,
+          total_cents: 3000,
+        },
+      ],
+    };
+
+    const criado = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': `pedido:${IDS.pedidoFdv}` },
+      corpo: corpoConsumidor,
+    });
+    expect(criado.status).toBe(201);
+    expect(criado.corpo).toMatchObject({
+      origem: 'fdv',
+      external_id: IDS.pedidoFdv,
+      filial_id: IDS.filial,
+      cliente_id: IDS.cliente,
+      vendedor_id: IDS.vendedor,
+      condicao_pagamento_id: IDS.condicao30,
+      status: 'aprovado',
+      total_centavos: 5000,
+      total_cents: 5000,
+    });
+    expect(criado.corpo.itens.map((i: { produto_id: string; quantidade: number }) => ({ produto_id: i.produto_id, quantidade: i.quantidade }))).toEqual([
+      { produto_id: IDS.produto1, quantidade: 20_000 },
+      { produto_id: IDS.produto2, quantidade: 30_000 },
+    ]);
+
+    // Nova Idempotency-Key com o mesmo pedido_uuid -> 200 idempotente
+    const repetido = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': `pedido:${IDS.pedidoFdv}:retry` },
+      corpo: corpoConsumidor,
+    });
+    expect(repetido.status).toBe(200);
+    expect(repetido.corpo.id).toBe(criado.corpo.id);
+
+    // Chave externa inexistente -> 422 RN-PED-01 (nunca 400 por falta de UUID interno)
+    const produtoDesconhecido = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'pedido:desconhecido' },
+      corpo: {
+        ...corpoConsumidor,
+        external_id: '99999999-9999-4999-8999-999999999999',
+        pedido_uuid: '99999999-9999-4999-8999-999999999999',
+        itens: [{ ...corpoConsumidor.itens[0], produto_external_id: 'PROD-NAO-EXISTE' }],
+      },
+    });
+    expect(produtoDesconhecido.status).toBe(422);
+    expect(produtoDesconhecido.corpo).toMatchObject({
+      codigo: 'RN-PED-01',
+      detalhes: { codigo_recusa: 'produto_inexistente' },
+    });
+  });
 });
 

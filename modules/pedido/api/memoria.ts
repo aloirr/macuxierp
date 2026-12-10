@@ -332,12 +332,38 @@ function logEmMemoria(): LogPedido & { error: LogPedido['warn'] } & { linhas: st
   return { linhas, info: grava('info'), warn: grava('warn'), error: grava('error') };
 }
 
+/** Dublê do `ResolvedorChavePedidoRest` para testes de rota REST com `*_external_id`. */
+export class ResolvedorChavesMemoria {
+  private readonly porEntidade = new Map<string, Map<string, string>>();
+
+  registrar(entidade: string, externalId: string, id: string): void {
+    let m = this.porEntidade.get(entidade);
+    if (!m) {
+      m = new Map();
+      this.porEntidade.set(entidade, m);
+    }
+    m.set(externalId, id);
+  }
+
+  async resolver(_tx: Transacao, entidade: string, chaves: readonly string[]): Promise<Map<string, string>> {
+    const m = this.porEntidade.get(entidade);
+    const out = new Map<string, string>();
+    if (!m) return out;
+    for (const chave of chaves) {
+      const id = m.get(chave);
+      if (id) out.set(chave, id);
+    }
+    return out;
+  }
+}
+
 export function dependenciasEmMemoria(p: { notaEmAutorizacao?: boolean; notasAutorizadas?: string[]; saldoTitulos?: number } = {}) {
   const armazem = new ArmazemMemoria();
   const cadastros = new CadastrosMemoria();
+  const resolvedorChaves = new ResolvedorChavesMemoria();
   const log = logEmMemoria();
   const titulos: ConsultaTitulosPedido = { saldoAbertoCliente: async () => p.saldoTitulos ?? 0 };
   const notas: NotaEmAberto = { temNotaEmAutorizacao: async () => p.notaEmAutorizacao ?? false, notasAutorizadas: async () => p.notasAutorizadas ?? [] };
-  const deps: Dependencias = { repositorios: () => new RepoMemoria(armazem), cadastros, titulos, notas, log };
-  return { deps, armazem, cadastros, log };
+  const deps: Dependencias = { repositorios: () => new RepoMemoria(armazem), cadastros, titulos, notas, resolvedorChaves, log };
+  return { deps, armazem, cadastros, resolvedorChaves, log };
 }

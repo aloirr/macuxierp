@@ -8,7 +8,7 @@ export { exportadorPedido, TABELAS_EXPORTADAS } from './exportador';
 export { consumidoresDoPedido, type DependenciasConsumidoresPedido } from './consumidor-nota';
 export { criarConsultaParaFaturar, type ConsultaParaFaturar } from './faturar';
 export type {
-  ConsultaCadastrosPedido, ConsultaTitulosPedido, Dependencias, LogPedido, NotaEmAberto, RepoPedidos,
+  ConsultaCadastrosPedido, ConsultaTitulosPedido, Dependencias, LogPedido, NotaEmAberto, RepoPedidos, ResolvedorChavePedidoRest,
 } from './portas';
 export { semNotaEmAberto, semTitulos } from './portas';
 export { criarRecebedorFdv, type DependenciasRecebedor, type RecebedorPedidoFdv } from './recebedor';
@@ -24,11 +24,15 @@ export function criarPluginPedido(deps: Dependencias): PluginModulo {
  * Dependências de produção do pedido: adaptador SQL, títulos zerados e nota em autorização falsa (F3). A API e o worker só
  * passam a consulta de cadastros (`criarConsultaParaPedido` do `cadastros/api`).
  */
-export const dependenciasDeProducao = (cadastros: ConsultaCadastrosPedido, extras: Partial<Pick<Dependencias, 'titulos' | 'notas' | 'log'>> = {}): Dependencias => ({
+export const dependenciasDeProducao = (
+  cadastros: ConsultaCadastrosPedido,
+  extras: Partial<Pick<Dependencias, 'titulos' | 'notas' | 'log' | 'resolvedorChaves'>> = {},
+): Dependencias => ({
   repositorios: repositorioSql,
   cadastros,
   titulos: extras.titulos ?? semTitulos,
   notas: extras.notas ?? semNotaEmAberto,
+  ...(extras.resolvedorChaves ? { resolvedorChaves: extras.resolvedorChaves } : {}),
   ...(extras.log ? { log: extras.log } : {}),
 });
 export { criarAposZerarPedidosSql, type AposZerarPedidos } from './apos-zerar';
