@@ -36,11 +36,15 @@ import {
   derivarPosicaoOperacional,
   descontoLiquidoItem,
   divergenciaDoTotal,
+  extrairChavesExternasPedidoRest,
   normalizarMotivoCancelamentoRest,
   numeroParaExibicao,
+  resolverCorpoPedidoRest,
   resumoDosItens,
   simularImpostosPedido,
   valorItem,
+  type ChavesResolvidasPedidoRest,
+  type PedidoRestResolvido,
 } from '../domain';
 import type { Dependencias, ItemGravado, PedidoGravado, RepoPedidos } from './portas';
 import { criarServico, type Efeitos } from './servico';
@@ -250,7 +254,7 @@ function erroDeRecusaFdv(codigo: CodigoRecusaRecebimento, motivo?: string) {
   return erros.regra('RN-PED-01', motivo ?? `Pedido externo recusado: ${codigo}`, undefined, { codigo_recusa: codigo });
 }
 
-function converterParaManual(corpo: PedidoRestCriarEntrada): PedidoManualEntrada {
+function converterParaManual(corpo: PedidoRestResolvido): PedidoManualEntrada {
   return {
     filial_id: corpo.filial_id,
     cliente_id: corpo.cliente_id,
@@ -269,30 +273,30 @@ function converterParaManual(corpo: PedidoRestCriarEntrada): PedidoManualEntrada
     itens: corpo.itens.map((i) => ({
       produto_id: i.produto_id,
       quantidade: i.quantidade,
-      preco_unitario_centavos: i.preco_unitario_centavos ?? i.preco_unitario_cents ?? null,
-      desconto_centavos: i.desconto_centavos ?? i.desconto_cents ?? 0,
+      preco_unitario_centavos: i.preco_unitario_centavos,
+      desconto_centavos: i.desconto_centavos,
     })),
   };
 }
 
-function converterParaFdv(corpo: PedidoRestCriarEntrada, agora: Date): PedidoFdvEntrada {
+function converterParaFdv(corpo: PedidoRestResolvido, agora: Date): PedidoFdvEntrada {
   const pedidoUuid = (corpo.pedido_uuid ?? corpo.external_id ?? '').toLowerCase();
   const itens = corpo.itens.map((i, idx) => {
-    const preco = (i.preco_unitario_centavos ?? i.preco_unitario_cents) as number;
-    const desconto = i.desconto_centavos ?? i.desconto_cents ?? 0;
+    const preco = i.preco_unitario_centavos as number;
+    const desconto = i.desconto_centavos;
     const brutoCalculado = Math.max(0, valorItem(i.quantidade, preco) - desconto);
-    const totalInf = i.total_informado_centavos ?? i.total_informado_cents ?? brutoCalculado;
+    const totalInf = i.total_informado_centavos ?? brutoCalculado;
     return {
       sequencia: i.sequencia ?? idx + 1,
       produto_id: i.produto_id,
       quantidade: i.quantidade,
-      unidade_venda: i.unidade_venda ?? null,
-      fator_venda: i.fator_venda ?? null,
-      quantidade_venda: i.quantidade_venda ?? null,
+      unidade_venda: i.unidade_venda,
+      fator_venda: i.fator_venda,
+      quantidade_venda: i.quantidade_venda,
       preco_unitario_centavos: preco,
       desconto_centavos: desconto,
       total_informado_centavos: totalInf,
-      aplicacao: i.aplicacao ?? null,
+      aplicacao: i.aplicacao,
     };
   });
   const somaItens = itens.reduce((s, x) => s + x.total_informado_centavos, 0);
@@ -303,11 +307,11 @@ function converterParaFdv(corpo: PedidoRestCriarEntrada, agora: Date): PedidoFdv
     filial_id: corpo.filial_id,
     condicao_pagamento_id: corpo.condicao_pagamento_id,
     emitido_em: corpo.emitido_em ?? agora.toISOString(),
-    aprovado_origem_em: corpo.aprovado_origem_em ?? null,
+    aprovado_origem_em: corpo.aprovado_origem_em,
     observacao: corpo.observacao,
     frete: corpo.frete ?? (corpo.frete_modalidade ? { modalidade: corpo.frete_modalidade, transportadora: null } : null),
     endereco_entrega: corpo.endereco_entrega ?? (corpo.endereco_entrega_id ? { endereco_id: corpo.endereco_entrega_id, retrato: null } : null),
-    total_informado_centavos: corpo.total_informado_centavos ?? corpo.total_informado_cents ?? somaItens,
+    total_informado_centavos: corpo.total_informado_centavos ?? somaItens,
     itens,
     ...(corpo.tabela_preco_id !== undefined ? { tabela_preco_id: corpo.tabela_preco_id } : {}),
     ...(corpo.financeiro_pct_bp !== undefined ? { financeiro_pct_bp: corpo.financeiro_pct_bp } : {}),
@@ -317,6 +321,31 @@ function converterParaFdv(corpo: PedidoRestCriarEntrada, agora: Date): PedidoFdv
     acrescimo_valor_centavos: corpo.acrescimo_valor_centavos,
     ajuste_em: corpo.ajuste_em,
   };
+}
+
+async function resolverChavesDoCorpoRest(
+  deps: Dependencias,
+  c: ContextoApiRest,
+  corpo: PedidoRestCriarEntrada,
+): Promise<ChavesResolvidasPedidoRest> {
+  const pendentes = extrairChavesExternasPedidoRest(corpo);
+  const resolver = async (entidade: keyof typeof pendentes): Promise<Map<string, string>> => {
+    const chaves = pendentes[entidade];
+    if (chaves.length === 0 || !deps.resolvedorChaves) return new Map();
+    return deps.resolvedorChaves.resolver(c.tx, entidade, chaves);
+  };
+  const precisaFilialPadrao = !corpo.filial_id && pendentes.filial.length === 0;
+  const [cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco, tabela_preco, filialPadraoId] = await Promise.all([
+    resolver('cliente'),
+    resolver('vendedor'),
+    resolver('filial'),
+    resolver('produto'),
+    resolver('prazo_pagamento'),
+    resolver('cliente_endereco'),
+    resolver('tabela_preco'),
+    precisaFilialPadrao ? deps.cadastros.filialPadrao(c.tx) : Promise.resolve(null),
+  ]);
+  return { cliente, vendedor, filial, produto, prazo_pagamento, cliente_endereco, tabela_preco, filialPadraoId };
 }
 
 /**
@@ -414,9 +443,15 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const repo = deps.repositorios(c.tx);
         const fx = efeitosRest(c);
         const origemEfetiva = e.corpo.origem ?? (e.corpo.pedido_uuid ? 'fdv' : 'bko');
+        const chaves = await resolverChavesDoCorpoRest(deps, c, e.corpo);
+        const resolvido = resolverCorpoPedidoRest(e.corpo, chaves);
+        if (!resolvido.ok) {
+          const rn = resolvido.codigo === 'ajuste_invalido' ? 'RN-PED-09' : 'RN-PED-01';
+          throw erros.regra(rn, resolvido.mensagem, undefined, { codigo_recusa: resolvido.codigo });
+        }
 
         if (origemEfetiva === 'fdv') {
-          const res = await servico.receberFdv(c.tx, fx, converterParaFdv(e.corpo, c.agora));
+          const res = await servico.receberFdv(c.tx, fx, converterParaFdv(resolvido.pedido, c.agora));
           if (res.resultado === 'recusado') {
             throw erroDeRecusaFdv(res.codigo, res.motivo);
           }
@@ -430,7 +465,7 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
           });
         }
 
-        const r = await servico.lancarViaRest(c.tx, fx, converterParaManual(e.corpo));
+        const r = await servico.lancarViaRest(c.tx, fx, converterParaManual(resolvido.pedido));
         if (r.http === 409) {
           throw erros.conflito('RN-PED-01: já existe um pedido com este external_id e outro conteúdo');
         }

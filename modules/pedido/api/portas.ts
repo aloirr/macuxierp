@@ -289,6 +289,11 @@ export interface RepoPedidos {
   compromissoEstoque(filialId: string, produtoIds: readonly string[], exceto: string | null): Promise<{ produto_id: string; quantidade: number }[]>;
 }
 
+/** Porta de tradução em lote de `external_id` (ou UUID sem `external_id`) para UUID interno do ERP (ADR 0010 / RN-INF-20). */
+export interface ResolvedorChavePedidoRest {
+  resolver(tx: Transacao, entidade: string, chaves: readonly string[]): Promise<Map<string, string>>;
+}
+
 export interface Dependencias {
   repositorios(tx: Transacao): RepoPedidos;
   cadastros: ConsultaCadastrosPedido;
@@ -296,6 +301,8 @@ export interface Dependencias {
   notas: NotaEmAberto;
   /** Porta pública do core (ADR 0025): retrato da hierarquia e escopo da equipe. Ausente = sem retrato e sem escopo de equipe. */
   hierarquia?: PortaHierarquia;
+  /** Resolvedor de chaves externas do `cadastros` (`criarResolvedorChaveErp`): habilita `*_external_id` no `POST /v1/pedidos`. */
+  resolvedorChaves?: ResolvedorChavePedidoRest;
   log?: LogPedido;
 }
 
