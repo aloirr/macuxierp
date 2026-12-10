@@ -13,13 +13,15 @@
 import { z } from 'zod';
 import { moduloLicenciado, MODULOS_BASE, type Licenca } from './acesso';
 import { PADRAO_UUID } from './banco';
-import { PADRAO_CNPJ, PADRAO_UF, UFS } from './documentos';
+import { Cnpj, PADRAO_CNPJ, PADRAO_UF, UFS } from './documentos';
 import { violacao, type Violacao } from './erros';
 import { EmailUsuario } from './email-usuario';
 import { FotoPerfilDataUrl, MOTIVOS_TROCA_SENHA, TrocarSenhaEntrada } from './eu';
+import { SlugSubdominioEmpresa } from './identidade-unificada';
 import { MODULOS, type ModuloId } from './modulo';
 import { MatrizPermissoesPlataforma, PerfilPlataforma, permiteParPlataforma, type ParPermissaoPlataforma } from './perfis-plataforma';
-import { SenhaInformada } from './senha';
+import { CriarAssinaturaSchema } from './planos';
+import { SenhaInformada, SenhaNova } from './senha';
 
 const Id = z.string().regex(PADRAO_UUID);
 /** Instante ISO 8601 UTC (como sai do `toISOString`). */
@@ -442,3 +444,118 @@ export function conferirModulosPlataforma(
   }
   return saida;
 }
+
+// ---- Cadastro completo de Nova Empresa em popup amplo e consulta pré-cadastro (T-0240) ----
+
+export const CAMINHO_CONSULTAR_CNPJ_PLATAFORMA = '/receita/consultar-cnpj';
+
+const UFS_FUSO_RIO_BRANCO = new Set(['AC']);
+const UFS_FUSO_MANAUS = new Set(['AM', 'RO', 'RR', 'MT', 'MS']);
+
+/** Sugere o fuso IANA oficial da empresa a partir da UF (padrão America/Manaus). */
+export function fusoSugeridoPorUf(uf: string | null | undefined): string {
+  const sigla = (uf ?? '').trim().toUpperCase();
+  if (!sigla) return 'America/Manaus';
+  if (UFS_FUSO_RIO_BRANCO.has(sigla)) return 'America/Rio_Branco';
+  if (UFS_FUSO_MANAUS.has(sigla)) return 'America/Manaus';
+  return 'America/Sao_Paulo';
+}
+
+export const ConsultarCnpjPlataformaEntrada = z
+  .object({
+    cnpj: Cnpj,
+  })
+  .strict();
+export type ConsultarCnpjPlataformaEntrada = z.infer<typeof ConsultarCnpjPlataformaEntrada>;
+
+export const ConsultarCnpjPlataformaResposta = z.object({
+  cnpj: z.string().regex(PADRAO_CNPJ),
+  razao_social: z.string().nullable(),
+  nome_fantasia: z.string().nullable(),
+  situacao_cadastral: z.string().nullable(),
+  data_situacao_cadastral: z.string().nullable(),
+  data_abertura: z.string().nullable(),
+  porte: z.string().nullable(),
+  natureza_juridica: z.string().nullable(),
+  cnae_principal: z.string().nullable(),
+  cnae_secundarios: z.array(z.string()),
+  regime_receita: z.enum(['mei', 'simples', 'normal']).nullable(),
+  email: z.string().nullable(),
+  telefone: z.string().nullable(),
+  logradouro: z.string().nullable(),
+  numero: z.string().nullable(),
+  complemento: z.string().nullable(),
+  bairro: z.string().nullable(),
+  municipio: z.string().nullable(),
+  municipio_ibge: z.string().nullable(),
+  uf: z.enum(UFS).nullable(),
+  cep: z.string().nullable(),
+  fuso_sugerido: z.string(),
+  fonte: z.enum(['brasilapi', 'receita-aberta']),
+  consultado_em: Instante,
+});
+export type ConsultarCnpjPlataformaResposta = z.infer<typeof ConsultarCnpjPlataformaResposta>;
+
+const TextoOpcionalLimpo = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v && v.length > 0 ? v : null));
+
+export const CadastroInicialEmpresaEntrada = z
+  .object({
+    cnpj: Cnpj,
+    razao_social: z.string().trim().min(2).max(150),
+    nome_fantasia: TextoOpcionalLimpo(150),
+    ie: TextoOpcionalLimpo(30),
+    inscricao_municipal: TextoOpcionalLimpo(20),
+    logradouro: TextoOpcionalLimpo(120),
+    numero: TextoOpcionalLimpo(20),
+    complemento: TextoOpcionalLimpo(120),
+    bairro: TextoOpcionalLimpo(80),
+    cep: TextoOpcionalLimpo(12),
+    municipio_ibge: TextoOpcionalLimpo(10),
+    uf: z.enum(UFS).nullish().transform((v) => v ?? null),
+    email: TextoOpcionalLimpo(254),
+    telefone: TextoOpcionalLimpo(30),
+    cnae_principal: TextoOpcionalLimpo(15),
+    cnae_secundarios: z.array(z.string().trim().min(6).max(15)).nullish(),
+    regime_receita: z.enum(['mei', 'simples', 'normal']).nullish(),
+    crt: z.enum(['1', '2', '3', '4']).nullish(),
+    situacao_cadastral: TextoOpcionalLimpo(60),
+    situacao_cadastral_data: TextoOpcionalLimpo(20),
+    data_abertura: TextoOpcionalLimpo(20),
+    natureza_juridica: TextoOpcionalLimpo(120),
+    porte: TextoOpcionalLimpo(60),
+    fonte: z.enum(['brasilapi', 'viacep', 'receita-aberta', 'cache', 'sefaz', 'manual']).optional(),
+    consultado_em: Instante.nullish(),
+    slug_subdominio: SlugSubdominioEmpresa.nullish(),
+    criar_filial_matriz: z.boolean().optional(),
+  })
+  .strict();
+export type CadastroInicialEmpresaEntrada = z.infer<typeof CadastroInicialEmpresaEntrada>;
+
+export const AdminInicialEmpresaCompletoEntrada = z
+  .object({
+    nome: z.string().trim().min(2).max(120),
+    email: EmailUsuario,
+    senha: SenhaNova,
+    deve_trocar_senha: z.boolean().default(true),
+    ativar_email_corporativo: z.boolean().default(false),
+  })
+  .strict();
+export type AdminInicialEmpresaCompletoEntrada = z.infer<typeof AdminInicialEmpresaCompletoEntrada>;
+
+/** Corpo retrocompatível de `POST /v1/plataforma/empresas-com-plano` (T-0054 + T-0240). */
+export const CriarEmpresaComPlanoEntrada = z
+  .object({
+    empresa: CriarEmpresaEntrada,
+    assinatura: CriarAssinaturaSchema,
+    cadastro: CadastroInicialEmpresaEntrada.optional(),
+    admin: AdminInicialEmpresaCompletoEntrada.optional(),
+    simular: z.boolean().default(false),
+  })
+  .strict();
+export type CriarEmpresaComPlanoEntrada = z.infer<typeof CriarEmpresaComPlanoEntrada>;
