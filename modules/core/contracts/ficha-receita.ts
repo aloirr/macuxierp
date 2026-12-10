@@ -77,6 +77,8 @@ export const FichaReceitaPlanaMascarada = z.object({
   nome_fantasia: z.string().nullable(),
   /** IE (RN-CORE-16). Aditivo: o banco passa a devolver; ausente = banco anterior (a comparação a ignora). */
   ie: z.string().nullable().optional(),
+  /** Inscrição municipal (T-0240, 0150). Aditivo: o banco passa a devolver; ausente = banco anterior. */
+  inscricao_municipal: z.string().nullable().optional(),
   logradouro: z.string().nullable(),
   numero: z.string().nullable(),
   complemento: z.string().nullable(),
