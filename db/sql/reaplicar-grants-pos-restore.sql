@@ -621,9 +621,11 @@ GRANT EXECUTE ON FUNCTION plataforma.empresa_criar(text,text,text,text,text) TO 
 GRANT EXECUTE ON FUNCTION plataforma.empresa_definir_subdominio(uuid,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_filiais_listar(uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_gravar_receita(uuid,jsonb,text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.empresa_inicializar_cadastro(uuid,jsonb,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_ler(uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_modulos(uuid,jsonb,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_primeiro_admin_criar(uuid,text,text,text,text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.empresa_primeiro_admin_criar_completo(uuid,text,text,text,boolean,uuid[],text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_primeiro_admin_email(uuid,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_primeiro_admin_senha(uuid,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_salvar_ficha(uuid,jsonb,text) TO macuxierp_config;
