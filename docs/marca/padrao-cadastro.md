@@ -83,6 +83,9 @@ Calculado pela fórmula WCAG com os valores de `packages/ui/src/tokens.css` e da
 | Desabilitado, texto | `textoApoio` | `nevoa` | 5,03:1 | 4,5 | sim |
 | Desabilitado, borda | `bordaCinza` #C9CED5 | `nevoa` | 1,36:1 | isento | controle desabilitado é isento (WCAG 1.4.11); o texto e o fundo `nevoa` dizem que está desabilitado |
 | X e "← Voltar" (hover e foco) | `grafite`; anel `azulNoite` 2 px | `branco` / `nevoa` | 16,48:1 / 14,18:1; anel 12,77:1 | 4,5 / 3 | sim |
+| Campo obrigatório (texto e fundo, T-0242) | `grafite` #16202A | `campoObrigatorioFundo` #FFF8EB | 15,60:1 | 4,5 | sim |
+| Campo obrigatório (borda, T-0242) | `campoObrigatorioBorda` #A47838 | `branco` / `perola` #F8F6F1 | 3,79:1 / 3,52:1 | 3 | sim |
+| Asterisco obrigatório `*` ao lado do rótulo (T-0242) | `erroTexto` #A8261B | `branco` / `perola` | 7,10:1 / 6,59:1 | 4,5 | sim |
 | Véu sobre a lista | `--mx-cor-veu` (grafite 45%) sobre `branco` | resulta em #969B9F | — | — | só escurece; ninguém lê a lista atrás com a janela aberta |
 
 ## 6. Como a marca confere
@@ -91,6 +94,7 @@ No print do navegador, em 1366 e 1920 px (e em 390 px para a janela), em cada te
 - "+ Novo" escrito assim, no rodapé fixo, como botão principal, e nenhum outro botão principal na tela;
 - abas: ativa com texto azul-noite 600 e sublinhado laranja; desabilitada em `textoApoio` sem opacidade, com cadeado e dica; nenhuma aba quase vazia;
 - janela: topo e assinatura fora do véu (também no 390); título azul-noite 700; **Regra F12** — barra única de botões no rodapé da janela, com **ação principal ("Salvar") à esquerda**, **"Cancelar" ao lado** e **destrutivo à direita** quando existir; X no canto ou "← Voltar" no 390; sem cartão dentro da janela; **MENOS É MAIS** e **zero presets não autorizados**;
+- campos obrigatórios (11/12/2026, `T-0242`): em todo cadastro do ERP e do FDV, cada campo obrigatório exibe fundo `campoObrigatorioFundo` (`#FFF8EB`), borda `campoObrigatorioBorda` (`#A47838`) e asterisco `*` em `erroTexto` (`#A8261B`) ao lado do nome do campo; campos opcionais ficam em fundo branco `#FFFFFF` e sem `*`;
 - alcance (07/12/2026): **Vendas → Pedidos (`ERP-UI-04`)**, **Parâmetros → Carteira → Editar cliente (`ERP-UI-07`)**, **Plataforma → Empresas** e **Menu da conta → Alterar senha (voluntária)** abrem em popup/janela sobre a consulta ou tela atual; **Notas fiscais, Rejeições e Títulos a receber** permanecem apenas como consulta/página;
 - confirmação de descarte e paridade 1:1 (`Dialogo` `@macuxierp/ui` × `JanelaCadastro` `@macuxi/ui`): com alterações não salvas (`alterado`), fechar por `X`, `Cancelar`, `Esc` ou `← Voltar` pede confirmação **"Descartar as alterações?"**; clique no véu não fecha cadastro com digitação;
 - depois de salvar: linha com `nevoa` e filete `azulMedio`; aviso verde com ✓ e texto;
