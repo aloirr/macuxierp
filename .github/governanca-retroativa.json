@@ -8,6 +8,12 @@
       "pr": 1123,
       "motivo": "T-0146: squash com 4 donos (modulo-cadastros, modulo-integracao-fdv, engenheiro-software, testes) num trailer só; os 4 commits passaram no verificar --por-commit antes do merge",
       "autorizacao": "autorizo alterar o scripts/coord.mjs e o .github/governanca-retroativa.json para regularizar só o commit 4dbfb6d4b0863e742948fff1cd03bdad59aa5511 do PR #1123 no verificar por commit"
+    },
+    {
+      "sha": "28e85e17b151f2ac7b7e5272ab82b59198be8572",
+      "pr": 1703,
+      "motivo": "Squash documental do PR #1703 gravou separadores como texto antes do trailer; o head revisado tinha Agente: gerente-projetos e a mesma árvore. Regularização restrita a este commit.",
+      "autorizacao": "autorizo a regularização retroativa do trailer de autoria do commit 28e85e17b151f2ac7b7e5272ab82b59198be8572 do ERP, PR #1703, limitada a esse commit."
     }
   ]
 }
