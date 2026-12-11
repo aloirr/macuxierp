@@ -46,6 +46,12 @@ describe('tokens da marca', () => {
     expect(cores.bordaCinza).toBe('#C9CED5');
     expect(css).toContain('--mx-cor-borda-campo: #7A8593;');
   });
+  it('campo obrigatório (T-0242): fundo #FFF8EB e borda #A47838 com tokens próprios no CSS', () => {
+    expect(cores.campoObrigatorioFundo).toBe('#FFF8EB');
+    expect(cores.campoObrigatorioBorda).toBe('#A47838');
+    expect(css).toContain('--mx-cor-campo-obrigatorio-fundo: #FFF8EB;');
+    expect(css).toContain('--mx-cor-campo-obrigatorio-borda: #A47838;');
+  });
   it('fontes sem @font-face e números tabulares', () => {
     expect(fontes.texto).toBe('system-ui, "Segoe UI", Roboto, -apple-system, sans-serif');
     expect(fontes.codigo).toBe('ui-monospace, "Cascadia Mono", "Roboto Mono", monospace');

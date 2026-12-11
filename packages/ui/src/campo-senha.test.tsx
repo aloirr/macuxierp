@@ -69,8 +69,15 @@ describe('CampoSenha (T-0094, alinhado ao FDV)', () => {
     expect(h).toContain('<label for="senha"');
     expect(h).toContain('font-size:var(--mx-tamanho-rotulo-dado)');
     expect(h).toContain('font-weight:var(--mx-peso-rotulo-campo)');
-    expect(h).toContain('>Senha nova</label>');
+    expect(h).toContain('>Senha nova<span class="mx-obrigatorio-ast" aria-hidden="true">*</span></label>');
+    expect(h).toContain('background:var(--mx-cor-campo-obrigatorio-fundo)');
+    expect(h).toContain('border-color:var(--mx-cor-campo-obrigatorio-borda)');
     expect(h).toMatch(/<svg[^>]*aria-hidden="true"/);
+
+    const opc = campo({ rotulo: 'Senha opcional', obrigatorio: false });
+    expect(opc).toContain('>Senha opcional</label>');
+    expect(opc).toContain('background:var(--mx-cor-branco)');
+    expect(opc).not.toContain('mx-obrigatorio-ast');
   });
 
   it('erro: aria-invalid, role=alert de 12 px e aria-describedby = descrito + <id>-erro', () => {

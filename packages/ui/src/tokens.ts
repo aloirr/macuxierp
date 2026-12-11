@@ -42,6 +42,10 @@ export const cores = {
   avisoFundo: '#FFF1D6',
   /** Zebra das tabelas: fundo das linhas pares (decisão 44 A do Alexandre, 27/11; docs/design/config-menos-e-mais). */
   linhaAlternada: '#FBFAF8',
+  /** Fundo de todo campo obrigatório em todos os cadastros (T-0242, 11/12/2026; contraste 15,60:1 com `grafite`). */
+  campoObrigatorioFundo: '#FFF8EB',
+  /** Borda de todo campo obrigatório em todos os cadastros (T-0242, 11/12/2026; 3,79:1 no branco, 3,52:1 no Pérola). */
+  campoObrigatorioBorda: '#A47838',
 } as const;
 
 export type Cor = keyof typeof cores;

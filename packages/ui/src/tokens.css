@@ -23,6 +23,8 @@
   --mx-cor-aviso-texto: #7A4F00;
   --mx-cor-aviso-fundo: #FFF1D6;
   --mx-cor-linha-alternada: #FBFAF8;
+  --mx-cor-campo-obrigatorio-fundo: #FFF8EB;
+  --mx-cor-campo-obrigatorio-borda: #A47838;
   --mx-cor-ativo-texto: var(--mx-cor-verde-sucesso);
   --mx-cor-inativo-fundo: var(--mx-cor-nevoa);
   --mx-cor-linha-suave: var(--mx-cor-nevoa);
