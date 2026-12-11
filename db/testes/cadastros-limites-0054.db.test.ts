@@ -158,13 +158,13 @@ SELECT '${A.id}', '${A.cliente}', id FROM cadastros.catalogo_no WHERE tenant_id 
         }))
         .sort((x, y) => (x.tabela === y.tabela ? (x.nome < y.nome ? -1 : 1) : x.tabela < y.tabela ? -1 : 1)),
     );
-    // fora do cadastros segue em 64 (não recebe chave do Hub)
+    // após a 0151 (ADR 0019), pedido.pedido também adota o teto global de 200
     const [fora] = consultar<{ def: string }>(
       banco.conexao,
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'pedido_external_id_check'
           AND conrelid = 'pedido.pedido'::regclass`,
     );
-    expect(fora?.def).toBe('CHECK ((length(external_id) <= 64))');
+    expect(fora?.def).toBe('CHECK ((length(external_id) <= 200))');
   });
 
   it('(b) o legado no limite antigo fica como estava (sem reescrita)', () => {

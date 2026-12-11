@@ -153,12 +153,12 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — vendedor sem acesso pela in
     expect(total()).toBe(antes);
   });
 
-  it('formato: nome curto ou longo, external_id acima de 64 → 23514, MXU21, sem o dado no erro', () => {
+  it('formato: nome curto ou longo, external_id acima de 200 → 23514, MXU21, sem o dado no erro', () => {
     recusaComDetalhe(banco.conexao, chamar(randomUUID(), 'X'), '23514', 'MXU21', WORKER(A));
     recusaComDetalhe(banco.conexao, chamar(randomUUID(), 'N'.repeat(81)), '23514', 'MXU21', WORKER(A));
     recusaComDetalhe(
       banco.conexao,
-      chamar(randomUUID(), 'Nome Sigiloso', null, 'E'.repeat(65)),
+      chamar(randomUUID(), 'Nome Sigiloso', null, 'E'.repeat(201)),
       '23514',
       'MXU21',
       WORKER(A),
@@ -172,9 +172,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — vendedor sem acesso pela in
     );
   });
 
-  it('a 0102 (seguida da 0104) roda de novo sem erro e sem ampliar nada', () => {
+  it('a 0102 (seguida da 0104 e 0151) roda de novo sem erro e sem ampliar nada', () => {
+    const MIGRACAO_0151 = fileURLToPath(
+      new URL('../migrations/0151_external_id_limite_200_global.sql', import.meta.url),
+    );
     rodarScript(banco.conexao, readFileSync(MIGRACAO, 'utf8'), { transacao: true });
     rodarScript(banco.conexao, readFileSync(MIGRACAO_0104, 'utf8'), { transacao: true });
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0151, 'utf8'), { transacao: true });
     const [p] = consultar<Record<string, boolean>>(
       banco.conexao,
       `SELECT has_function_privilege('macuxierp_leitura', '${ASSINATURA}', 'EXECUTE') AS leitura,
