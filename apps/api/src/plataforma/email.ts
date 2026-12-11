@@ -51,6 +51,7 @@ import {
   type PluginPlataforma,
 } from '@macuxierp/platform-sdk';
 import { gerarHashSenha } from '../auth/senha';
+import { normalizarEmailConta } from './contas-unificadas';
 import { noContrato } from './equipe';
 import { provisionarSubdominioDnsHttp, type ProvisionarSubdominioDnsFn } from './email-dns';
 import { portaIdentidadesFdvVazia, type PortaIdentidadesFdv } from '../identidades-hub';
@@ -596,14 +597,17 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
         }>('SELECT plataforma.mail_painel() AS p');
         const dadosFdv = await fdv.listarContas();
 
-        const mailPorEmail = new Map(
-          (painelRaw?.p?.contas ?? []).map((mc) => [mc.email.trim().toLowerCase(), mc] as const),
-        );
+        const mailPorEmail = new Map<string, NonNullable<typeof painelRaw>['p']['contas'][number]>();
+        for (const mc of painelRaw?.p?.contas ?? []) {
+          const email = normalizarEmailConta(mc.email);
+          if (email) mailPorEmail.set(email, mc);
+        }
 
         const mapa = new Map<string, UsuarioElegivelEmail>();
 
         for (const u of erpRaw?.d?.contas ?? []) {
-          const email = u.email.trim().toLowerCase();
+          const email = normalizarEmailConta(u.email);
+          if (!email) continue;
           const mc = mailPorEmail.get(email);
           mapa.set(email, {
             nome: u.nome,
@@ -619,8 +623,9 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
           });
         }
 
-        for (const u of dadosFdv.contas) {
-          const email = u.email.trim().toLowerCase();
+        for (const u of dadosFdv.contas ?? []) {
+          const email = normalizarEmailConta(u.email);
+          if (!email) continue;
           const ex = mapa.get(email);
           const mc = mailPorEmail.get(email);
           if (ex) {
