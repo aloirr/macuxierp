@@ -1383,3 +1383,15 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 }
 
 
+
+/* Acesso público: a mesma coluna e as mesmas áreas de toque do FDV. */
+.pagina > .cartao-login { width: calc(100% - 32px); }
+.cartao-login h1 { font-size: var(--mx-tamanho-titulo); }
+.cartao-login label > span:first-child, .cartao-login .campo > label { font-size: var(--mx-tamanho-pequeno); }
+.cartao-login input { min-height: 44px; }
+.cartao-login .acoes-do-login { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cartao-login .acoes-do-login button, .cartao-login button.link { min-height: 44px; }
+.cartao-login button.link { padding: 0 4px; font-weight: 500; }
+@media (max-width: 640px) {
+  body:has(.cartao-login) footer a { display: inline-flex; align-items: center; min-height: 44px; }
+}

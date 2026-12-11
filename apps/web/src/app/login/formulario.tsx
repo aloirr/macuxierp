@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { CabecalhoCartao } from '../cabecalho-cartao';
 import { ComEsqueciSenha } from '@/components/esqueci-senha';
 import { CampoSenha, ResultadoAcao, useResultado, type Resultado } from '@macuxierp/ui';
@@ -15,7 +15,7 @@ export interface ValoresLogin { email: string; senha: string }
 const CAMPOS: readonly CampoLogin[] = ['email', 'senha'];
 
 /** Parte visual pura (testável sem DOM). E-mail e senha só no estado do formulário: nunca em URL nem storage. */
-export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, bloqueada = false, aoRecuperar, pendente = false, senhaVisivel = false, aoAlternarSenha = () => undefined, aoMudar, aoEnviar }: {
+export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, bloqueada = false, aoRecuperar, linkRecuperacao, pendente = false, senhaVisivel = false, aoAlternarSenha = () => undefined, aoMudar, aoEnviar }: {
   /** Mensagem de sessão expirada (T-0141), vinda de `?aviso=` e do SDK. */
   aviso?: string | undefined;
   valores: ValoresLogin;
@@ -25,6 +25,7 @@ export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, b
   chave?: number;
   /** Conta bloqueada (T-0111): cartão de aviso, "Recuperar a senha" (se `aoRecuperar`) e "Entrar" desabilitado. */
   bloqueada?: boolean;
+  linkRecuperacao?: ReactNode;
   aoRecuperar?: (() => void) | undefined;
   pendente?: boolean;
   senhaVisivel?: boolean;
@@ -63,7 +64,10 @@ export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, b
       )}
       {campo('email', 'email', 'username')}
       <div className="campo-senha-bloco"><CampoSenha id="login-senha" rotulo={T.rotulos.senha} nome="senha" valor={valores.senha} aoMudar={(v) => aoMudar?.('senha', v)} visivel={senhaVisivel} aoAlternar={aoAlternarSenha} erro={erros.senha} /></div>
-      <button className="mx-botao" type="submit" disabled={pendente || bloqueada}>{pendente ? T.botaoEnviando : T.botao}</button>
+      <div className="acoes-do-login">
+        <button className="mx-botao" type="submit" disabled={pendente || bloqueada}>{pendente ? T.botaoEnviando : T.botao}</button>
+        {linkRecuperacao}
+      </div>
       {/* 36 A: o erro do Entrar fica logo abaixo do botão */}
       <ResultadoAcao resultado={resultado ?? null} chave={chave} />
     </form>
@@ -129,8 +133,8 @@ export function FormularioLogin({ esqueciDisponivel = false, aviso }: { esqueciD
   return (
     <div ref={raiz}>
       <ComEsqueciSenha disponivel={esqueciDisponivel} ocultarLink={bloqueada} emailInicial={valores.email} cabecalho={(aberto) => <CabecalhoCartao titulo={aberto ? TEXTOS_ESQUECI.tituloPainel : TEXTOS_LOGIN_TITULO} />}>
-        {(abrir) => (
-          <VisaoLogin aviso={aviso} valores={valores} erros={erros} resultado={resultado} chave={chave} bloqueada={bloqueada} aoRecuperar={esqueciDisponivel ? abrir : undefined} pendente={pendente} senhaVisivel={senhaVisivel} aoAlternarSenha={() => setSenhaVisivel((v) => !v)} aoMudar={(c, v) => { if (c !== 'senha') setBloqueada(false); setValores((x) => ({ ...x, [c]: v })); }} aoEnviar={enviar} />
+        {(abrir, linkRecuperacao) => (
+          <VisaoLogin linkRecuperacao={linkRecuperacao} aviso={aviso} valores={valores} erros={erros} resultado={resultado} chave={chave} bloqueada={bloqueada} aoRecuperar={esqueciDisponivel ? abrir : undefined} pendente={pendente} senhaVisivel={senhaVisivel} aoAlternarSenha={() => setSenhaVisivel((v) => !v)} aoMudar={(c, v) => { if (c !== 'senha') setBloqueada(false); setValores((x) => ({ ...x, [c]: v })); }} aoEnviar={enviar} />
         )}
       </ComEsqueciSenha>
     </div>
