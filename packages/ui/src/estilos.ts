@@ -298,6 +298,28 @@ function cssTabela(): string {
   );
 }
 
+function cssCamposObrigatorios(): string {
+  const seletorCampo =
+    'input[required]:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled):not([readonly]):not([aria-invalid="true"]), ' +
+    'select[required]:not(:disabled):not([aria-invalid="true"]), ' +
+    'textarea[required]:not(:disabled):not([readonly]):not([aria-invalid="true"]), ' +
+    '[aria-required="true"]:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled):not([readonly]):not([aria-invalid="true"]), ' +
+    '[data-campo-obrigatorio="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled):not([readonly]):not([aria-invalid="true"]), ' +
+    '[data-campo-obrigatorio="true"] select:not(:disabled):not([aria-invalid="true"]), ' +
+    '[data-campo-obrigatorio="true"] textarea:not(:disabled):not([readonly]):not([aria-invalid="true"])';
+  return (
+    regraCss(seletorCampo, {
+      backgroundColor: cor('campoObrigatorioFundo'),
+      borderColor: cor('campoObrigatorioBorda'),
+    }) +
+    regraCss('.mx-obrigatorio-ast', {
+      color: cor('erroTexto'),
+      fontWeight: 'var(--mx-peso-titulo)',
+      marginLeft: '2px',
+    })
+  );
+}
+
 /** Conteúdo de `botoes.css` (classes `.mx-botao` e `.mx-botao-secundario` para o shell), dos mesmos objetos acima. */
 export function gerarCssBotoes(): string {
   return (
@@ -325,7 +347,8 @@ export function gerarCssBotoes(): string {
     cssJanela() +
     cssSinoERodape() +
     cssCamposData() +
-    cssTabela()
+    cssTabela() +
+    cssCamposObrigatorios()
   );
 }
 

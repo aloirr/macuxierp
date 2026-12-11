@@ -39,3 +39,4 @@ export type { ItemNotificacao, PainelNotificacoesProps, SinoProps, TipoNotificac
 export { IconeSino, IconeTipoNotificacao } from './IconesNotificacao.js';
 export { RodapeLegal } from './RodapeLegal.js';
 export type { RodapeLegalProps } from './RodapeLegal.js';
+export { AsteriscoObrigatorio } from './AsteriscoObrigatorio.js';

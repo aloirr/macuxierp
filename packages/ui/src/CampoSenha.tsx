@@ -54,7 +54,10 @@ export function CampoSenha({ id, rotulo, valor, aoMudar, visivel, aoAlternar, fi
   const descricao = [descrito, erro ? `${id}-erro` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div style={{ ...texto('texto') }}>
-      <label htmlFor={id} style={{ ...texto('rotulo-dado', 'rotulo-campo'), display: 'block', marginBottom: espaco.xs }}>{rotulo}</label>
+      <label htmlFor={id} style={{ ...texto('rotulo-dado', 'rotulo-campo'), display: 'block', marginBottom: espaco.xs }}>
+        {rotulo}
+        {obrigatorio && <span className="mx-obrigatorio-ast" aria-hidden="true">*</span>}
+      </label>
       <div style={{ position: 'relative' }}>
         <input
           id={id}
@@ -77,7 +80,8 @@ export function CampoSenha({ id, rotulo, valor, aoMudar, visivel, aoAlternar, fi
             width: '100%',
             height: 'var(--mx-medida-altura-campo)',
             padding: `0 ${aoAlternar ? 40 : espaco.md}px 0 ${espaco.md}px`,
-            background: cor('branco'),
+            background: obrigatorio && !desabilitado && !erro ? cor('campoObrigatorioFundo') : cor('branco'),
+            ...(obrigatorio && !desabilitado && !erro ? { borderColor: cor('campoObrigatorioBorda') } : {}),
             ...(erro ? { borderColor: cor('erroTexto') } : {}),
           }}
         />
