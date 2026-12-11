@@ -500,3 +500,23 @@ test('settings.json v5: allow com gh pr merge e leitura de PR/runs; deny de --ad
   const pre = (s.hooks.PreToolUse || []).filter((h) => h.matcher === 'Bash').flatMap((h) => h.hooks.map((x) => x.command));
   assert.deepEqual(pre, ['node .claude/hooks/guarda-bash.mjs']);
 });
+
+test('codex gerente único na nuvem: autorização registrada pelo gerente (SHA 40) libera merge de governança e MACUXI_GERENTE_UNICO=1 libera preparo de PR sem liberar subagente nem recado falso', () => {
+  const repo = criarRepo();
+  // Registro oficial do gerente com SHA de 40 caracteres libera merge de governança na nuvem
+  const idReg = 'R-20261211-070000-gerente-projetos';
+  escrever(repo.dir, `.coord/recados/gerente-projetos/${idReg}.md`, recado(idReg, `Autorização literal do Alexandre no chat: autorizo o merge do PR #32 no commit ${HEAD}`, 'gerente-projetos').texto);
+  const okMerge = bash(repo, merge(32), { entrada: {}, env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos', MACUXI_GERENTE_UNICO: '1' } });
+  assert.equal(okMerge.codigo, 0, okMerge.erro);
+  // MACUXI_GERENTE_UNICO=1 permite preparar PR de governança (.claude/**) e de outro dono (modules/core/**) na sessão principal
+  const okGov = bash(repo, 'touch .claude/hooks/novo.mjs', { entrada: {}, env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos', MACUXI_GERENTE_UNICO: '1' } });
+  assert.equal(okGov.codigo, 0, okGov.erro);
+  const okOutro = bash(repo, 'touch modules/core/novo.ts', { entrada: {}, env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos', MACUXI_GERENTE_UNICO: '1' } });
+  assert.equal(okOutro.codigo, 0, okOutro.erro);
+  // Subagente continua barrado mesmo com MACUXI_GERENTE_UNICO=1
+  const subBar = bash(repo, 'touch .claude/hooks/novo2.mjs', { entrada: { agent_id: 'sub-1', agent_type: 'gerente-projetos' }, env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos', MACUXI_GERENTE_UNICO: '1' } });
+  assert.equal(subBar.codigo, 2);
+  // Recado falso de: alexandre continua barrado mesmo com MACUXI_GERENTE_UNICO=1
+  const falso = bash(repo, 'node scripts/coord.mjs enviar --de alexandre --para todos --tipo aviso --assunto x --corpo y', { entrada: {}, env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos', MACUXI_GERENTE_UNICO: '1' } });
+  assert.equal(falso.codigo, 2);
+});
