@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 12h26 (Manaus, UTC−4)** — **`T-0243` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0255` no FDV e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas + ADR 0019 `<= 200`):**
+Atualizado em **11/12/2026 13h56 (Manaus, UTC−4)** — **`T-0244` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0256` no FDV): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v0.3.83` em Produção:**
+- **Operação do Codex na nuvem sem Desktop compartilhado (`T-0244`):**
+  - `engenheiro-software` **PR `#1730`** (`55f2c15c`): `scripts/ci/guardiao-exec.mjs` + `scripts/ci/guardiao-exec.test.mjs` (`5/5` verdes) executando `.claude/hooks/guarda-bash.mjs` (`PreToolUse` → comando → `PostToolUse`/`PostToolUseFailure`) em Node puro no Bash nativo do container (`GH_TOKEN` + AWS OIDC), sem `codex` CLI aninhado e sem login OAuth em Desktop compartilhado (`corretor-redundancias` `LIBERADO`, 0 achados).
+  - `gerente-projetos`: proibição expressa de `codex` CLI aninhado / Desktop compartilhado e uso de `node scripts/ci/guardiao-exec.mjs -- <comando>` em `AGENTS.md`, `CLAUDE.md` e `docs/produto/07-agentes-e-coordenacao.md`.
+- **Produção ao vivo VM `macuxi`:** Macuxi ERP **`v0.3.83`** publicada via Esteira Turbo (`producao-publicar` run `48838171283` concluída verde em `1m36s`, `/v1/saude` `modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`) + Macuxi Mail **`v0.3.81`**.
+
+## Estado anterior consolidado (`11/12/2026 12h26 Manaus`) — **`T-0243` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0255` no FDV e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas + ADR 0019 `<= 200`):**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
   - `banco-dados` **PR `#1724`** (`9761752a`): migração aditiva/idempotente `0151_external_id_limite_200_global.sql` alinhando todas as 71 tabelas restantes (`plataforma`, `core`, `pedido`, `faturamento`, `fiscal`, `integracao_fdv`, `sefaz_simulador`) e a porta `plataforma.garantir_vendedor_sem_acesso` de `<= 64` para `<= 200` (ADR 0019), com `db/testes/external-id-limites-0151.db.test.ts` + ajustes (`27/27` verdes no Postgres 16 local sem Docker, `typecheck`/`lint` limpos, `corretor-redundancias` e `engenheiro-software` `LIBERADO`).
   - `engenheiro-apps` **PR `#1725`** (`ba81b3bd`): Guia da API REST v1 em PDF (`apps/web/src/lib/config/guia-api-pdf.ts`) atualizado com a convenção oficial de chaves naturais limpas (até 200 chars, separador `-`, sem prefixo de empresa/entidade, nulo em nativos) + testes (`corretor-redundancias` e `engenheiro-software` `LIBERADO`).
