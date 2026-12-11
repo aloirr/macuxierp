@@ -77,13 +77,11 @@ jobs:
           cache-from: type=gha,scope=macuxierp-mail
           cache-to: type=gha,scope=macuxierp-mail,mode=max
 
-      - name: credenciais AWS S3
+      - name: credenciais AWS S3 (100% OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: sa-east-1
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
       - name: empacotar .tar.zst + SHA256SUMS e enviar para o S3
         id: s3
@@ -173,20 +171,62 @@ jobs:
           USUARIO: ${{ secrets.PROD_USER }}
         run: |
           scp -q -o User="$USUARIO" compose.mail.yml prod:/tmp/compose.mail.yml
-          ssh -l "$USUARIO" prod "set -euo pipefail; TMP=\$(mktemp -d); trap 'rm -rf \"\$TMP\"' EXIT; aws s3 cp --recursive '$PREFIXO' \"\$TMP/\" --only-show-errors; (cd \"\$TMP\" && sha256sum -c SHA256SUMS); zstd -dc \"\$TMP/macuxierp-mail-${VERSAO}.tar.zst\" | sudo docker load; sudo install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml; sudo flock -w 300 /var/lock/macuxi-producao-vm.lock sh -c 'cd /opt/macuxierp && MACUXIERP_IMAGEM_MAIL=macuxierp-mail:${VERSAO} docker compose -f compose.mail.yml --env-file .env --env-file gerados.env --env-file banco.env up -d --no-deps macuxierp-mail'"
+          ssh -l "$USUARIO" prod "PREFIXO='$PREFIXO' VERSAO='$VERSAO' bash -s" <<'REMOTO'
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          aws s3 cp --recursive "$PREFIXO" "$TMP/" --only-show-errors
+          (cd "$TMP" && sha256sum -c SHA256SUMS)
+          zstd -dc "$TMP/macuxierp-mail-${VERSAO}.tar.zst" | sudo docker load
+          sudo install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml
+          rm -f /tmp/compose.mail.yml
+          SOCK_GRP="$(getent group docker >/dev/null 2>&1 && echo docker || echo root)"
+          sudo touch /var/lock/macuxi-producao-vm.lock
+          sudo chown "root:$SOCK_GRP" /var/lock/macuxi-producao-vm.lock
+          sudo chmod 0660 /var/lock/macuxi-producao-vm.lock
+          sudo flock -w 300 /var/lock/macuxi-producao-vm.lock env VERSAO="$VERSAO" bash -s <<'LOCKED'
+          set -euo pipefail
+          cd /opt/macuxierp
+          umask 027
+          printf 'MACUXIERP_IMAGEM_MAIL=macuxierp-mail:%s\nMACUXIERP_VERSAO_MAIL=%s\n' "$VERSAO" "$VERSAO" > imagens.mail.env
+          chmod 640 imagens.mail.env
+          MAIL_COMPOSE=(-f compose.mail.yml)
+          if [ -f compose.mail.standalone.yml ]; then
+            MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
+          elif [ -f compose.standalone.yml ]; then
+            cat > compose.mail.standalone.yml <<'MAILSA'
+          services:
+            macuxierp-mail:
+              ports:
+                - '${MACUXIERP_HTTP_BIND:-127.0.0.1}:${MACUXIERP_MAIL_PORTA_HOST:-8300}:8200'
+          networks:
+            tunel:
+              external: false
+              name: ${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}
+          MAILSA
+            chmod 644 compose.mail.standalone.yml
+            MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
+          fi
+          ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.mail.env)
+          [ -f banco.env ] && ENV_ARGS+=(--env-file banco.env)
+          MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
+            docker compose "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail
+          LOCKED
+          REMOTO
 
-      - name: conferir saúde pelo domínio
+      - name: conferir saúde e versão pelo domínio
         run: |
           ok=0
           for i in $(seq 1 15); do
-            if curl -fsS -m 10 https://mail.macuxifdv.com.br/saude >/dev/null 2>&1; then
+            corpo="$(curl -fsS -m 10 https://mail.macuxifdv.com.br/saude 2>/dev/null || true)"
+            if [ -n "$corpo" ] && node -e 'const d = JSON.parse(process.argv[1]); if (d.ok !== true || d.banco !== "ok" || d.versao !== process.argv[2]) process.exit(1);' "$corpo" "$VERSAO" 2>/dev/null; then
               ok=1
-              echo "mail.macuxifdv.com.br/saude: ok ($VERSAO)"
+              echo "mail.macuxifdv.com.br/saude: ok (versao=$VERSAO, banco=ok)"
               break
             fi
             sleep 4
           done
-          [ "$ok" = 1 ] || { echo "::error::mail.macuxifdv.com.br/saude não respondeu 200"; exit 1; }
+          [ "$ok" = 1 ] || { echo "::error::mail.macuxifdv.com.br/saude não confirmou ok=true, banco=ok e versao=$VERSAO (último corpo: ${corpo:-vazio})"; exit 1; }
 
       - name: limpar a chave do runner
         if: ${{ always() }}

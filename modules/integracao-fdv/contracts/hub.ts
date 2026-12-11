@@ -249,7 +249,6 @@ export const ClienteHub = Base.extend({
 export type ClienteHub = z.infer<typeof ClienteHub>;
 
 export const ClienteEnderecoHub = Base.extend({
-  ...ClienteHubSdk.pick({ latitude: true, longitude: true }).shape,
   cliente_external_id: ExternalId,
   logradouro: Texto(60),
   cidade: Texto(60),

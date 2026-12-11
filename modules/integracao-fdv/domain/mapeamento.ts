@@ -421,21 +421,11 @@ export interface ContextoCliente {
 }
 
 /** Campos de cliente em que `null` vai ao Hub (limpa vínculo no FDV). */
-export const CAMPOS_LOCALIZACAO = ['latitude', 'longitude'] as const;
-export const CAMPOS_CLIENTE_LIMPAVEIS = ['tabela_preco_external_id', ...CAMPOS_LOCALIZACAO] as const;
-
-/** Eventos anteriores ao cadastro de coordenadas não atualizam a posição do FDV. */
-function posicaoParaRota({ latitude, longitude }: Pick<EventoCliente, 'latitude' | 'longitude'>) {
-  if (latitude === undefined && longitude === undefined) return {};
-  if (typeof latitude === 'number' && Math.abs(latitude) <= 90 && typeof longitude === 'number' && Math.abs(longitude) <= 180) {
-    return { latitude, longitude };
-  }
-  return { latitude: null, longitude: null };
-}
+const CAMPOS_CLIENTE_LIMPAVEIS = ['tabela_preco_external_id'] as const;
 
 /**
  * Minimização (M9, RN-CAD LGPD): só documento, nome, IE, carteira, filial, endereço principal, limite, prazo médio máximo e
- * tabela de preço comercial (`tabela_preco_external_id`). Coordenadas de roteirização do cliente e dos endereços principal/entrega; sem e-mail, contato nem observação. A carteira (D7) é
+ * tabela de preço comercial (`tabela_preco_external_id`). Sem e-mail, contato, coordenada nem observação. A carteira (D7) é
  * `vendedor_external_id`. Endereço sem `id` (evento antigo, C-3 opcional) não gera `cliente_endereco`; com `id` e sem
  * `municipio_nome` gera o registro e `validarRegistro` aponta `cidade`.
  */
@@ -471,7 +461,6 @@ export function mapearCliente(
       vendedor_external_id: ev.vendedor_id,
       filial_external_id: ev.filial_id,
       endereco,
-      ...posicaoParaRota(ev),
       limite_credito_cents: ev.limite_credito_centavos,
       // RN-CAD-16: o prazo médio máximo é o do cliente; nulo = sem limite (o campo sai omitido).
       prazo_medio_max_dias: ev.prazo_medio_dias ?? undefined,
@@ -507,11 +496,9 @@ export function mapearCliente(
               cep: e.cep,
               tipo: e.tipo,
               principal: e.tipo === 'principal',
-              ...(e.tipo === 'cobranca' ? { latitude: null, longitude: null } : posicaoParaRota(e)),
             },
             e.id,
             { cliente_id: ev.id },
-            CAMPOS_LOCALIZACAO,
           ),
         ]
       : [],

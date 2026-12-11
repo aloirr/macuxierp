@@ -12,9 +12,9 @@ import {
 } from '@/lib/esqueci-resultado';
 import { primeiroVazio, TEXTOS_LOGIN, validarCampos, type ErrosLogin } from '@/lib/login-regras';
 
-/** Botão com aparência de link ("Esqueci a senha" e "Voltar para entrar"). */
+/** Botão com aparência de link ("Esqueci a senha" e "Voltar para entrar"), dentro de um parágrafo de apoio. */
 function BotaoLink({ texto, aoClicar, refBotao }: { texto: string; aoClicar?: (() => void) | undefined; refBotao?: Ref<HTMLButtonElement> }) {
-  return <button type="button" className="link" ref={refBotao} onClick={aoClicar}>{texto}</button>;
+  return <p className="apoio"><button type="button" className="link" ref={refBotao} onClick={aoClicar}>{texto}</button></p>;
 }
 
 const CAMPOS: readonly CampoEsqueci[] = ['email'];
@@ -79,13 +79,11 @@ export function PainelEsqueciVisao({
             {estado.erros[c] && <small className="erro-campo" id={`esqueci-erro-${c}`}>{estado.erros[c]}</small>}
           </label>
         ))}
-        <div className="acoes-do-login">
-          <button className="mx-botao" type="submit" disabled={estado.fase === 'enviando'}>{T.botao}</button>
-          {voltar}
-        </div>
+        <button className="mx-botao" type="submit" disabled={estado.fase === 'enviando'}>{T.botao}</button>
         {/* 36 A: o erro do envio fica logo abaixo do botão */}
         <ResultadoAcao resultado={resultado} chave={chave} />
       </form>
+      {voltar}
     </section>
   );
 }
@@ -151,7 +149,7 @@ export function ComEsqueciSenha({
   /** Título único da tela (h1): recebe se o painel está aberto, para trocar "Acesse sua conta" por "Recuperar a senha". */
   cabecalho?: (painelAberto: boolean) => ReactNode;
   /** Função: recebe `abrir`, que abre o painel (usada pelo "Recuperar a senha" da conta bloqueada). */
-  children: ReactNode | ((abrir: () => void, linkRecuperacao: ReactNode) => ReactNode);
+  children: ReactNode | ((abrir: () => void) => ReactNode);
 }) {
   const [aberto, setAberto] = useState(false);
   const link = useRef<HTMLButtonElement | null>(null);
@@ -167,11 +165,13 @@ export function ComEsqueciSenha({
       </>
     );
   }
-  const linkRecuperacao = disponivel && !ocultarLink && <BotaoLink texto={T.titulo} aoClicar={() => setAberto(true)} refBotao={link} />;
   return (
     <>
       {cabecalho?.(false)}
-      {typeof children === 'function' ? children(() => setAberto(true), linkRecuperacao) : <>{children}{linkRecuperacao}</>}
+      {typeof children === 'function' ? children(() => setAberto(true)) : children}
+      {disponivel && !ocultarLink && (
+        <BotaoLink texto={T.titulo} aoClicar={() => setAberto(true)} refBotao={link} />
+      )}
     </>
   );
 }
