@@ -1,10 +1,17 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 13h56 (Manaus, UTC−4)** — **`T-0244` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0256` no FDV): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v0.3.83` em Produção:**
+Atualizado em **11/12/2026 15h08 (Manaus, UTC−4)** — **Macuxi ERP `v0.3.84` + Macuxi Mail `v0.3.84` PUBLICADOS EM PRODUÇÃO na VM `macuxi` + Simulador `v1.0.22`:**
+- **Correções de produção mergeadas e publicadas (`v0.3.84`, SHA `bcc8e937`, Issue `#1734`, `producao-liberar` `48848619848` → `producao-publicar` `48852979255` em `1m22s` via S3 offline + Ed25519):**
+  - `banco-dados` **PR `#1732`**: migração **`0152_contas_unificadas_filtrar_email_nulo.sql`** aplicada em `macuxi_erp` (`GRANTs` reaplicados) filtrando vendedores sem acesso (`email IS NULL`) e `@sem-email.invalid` em `plataforma.contas_unificadas_listar()` e `plataforma.identidade_listar_contas_hub()`, e atualizando `simulador-thathyany` em `plataforma.programa_repositorio` para o pacote oficial único **`MacuxiSimulador.zip`** (`v1.0.22`, 86 endpoints).
+  - `engenheiro-software` **PR `#1733`**: blindagem defensiva `normalizarEmailConta` (validando via `ContaUnificadaItem.shape.email`) em `apps/api/src/plataforma/contas-unificadas.ts` e `apps/api/src/plataforma/email.ts` (`usuarios-elegiveis`).
+  - **Pré-requisito de `v0.3.83` (incluído em `v0.3.84`):** `T-0242` (campos obrigatórios destacados + `Plataforma › E-mail` unificado, com `#1727` `engenheiro-apps` + `#1728` `designer-ux` movendo `*` para CSS `::after` para `7/7` e2e Playwright verdes), `T-0243` (migração `0151` `external_id <= 200` + guias de chaves naturais limpas) e `T-0244` (`scripts/ci/guardiao-exec.mjs`).
+- **Produção ao vivo VM `macuxi`:** `https://erp.macuxifdv.com.br/v1/saude` respondendo **`v0.3.84`** (4 provas pós-deploy confirmadas, `migracao_head: 0152`, `mailIncluido: true`, `conferir-logos` verde); **Macuxi FDV `v1.0.83`** + **APKs `v1.0.83`** no ar; **Macuxi Simulador `v1.0.22`** (`MacuxiSimulador.zip`) publicado. Recado `R-20261211-185950-gerente-projetos`. Zero PRs e zero issues abertas.
+
+## Estado anterior consolidado (`11/12/2026 13h56 Manaus`) — **`T-0244` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0256` no FDV): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v0.3.83` em Produção:**
 - **Operação do Codex na nuvem sem Desktop compartilhado (`T-0244`):**
   - `engenheiro-software` **PR `#1730`** (`55f2c15c`): `scripts/ci/guardiao-exec.mjs` + `scripts/ci/guardiao-exec.test.mjs` (`5/5` verdes) executando `.claude/hooks/guarda-bash.mjs` (`PreToolUse` → comando → `PostToolUse`/`PostToolUseFailure`) em Node puro no Bash nativo do container (`GH_TOKEN` + AWS OIDC), sem `codex` CLI aninhado e sem login OAuth em Desktop compartilhado (`corretor-redundancias` `LIBERADO`, 0 achados).
   - `gerente-projetos`: proibição expressa de `codex` CLI aninhado / Desktop compartilhado e uso de `node scripts/ci/guardiao-exec.mjs -- <comando>` em `AGENTS.md`, `CLAUDE.md` e `docs/produto/07-agentes-e-coordenacao.md`.
-- **Produção ao vivo VM `macuxi`:** Macuxi ERP **`v0.3.83`** publicada via Esteira Turbo (`producao-publicar` run `48838171283` concluída verde em `1m36s`, `/v1/saude` `modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`) + Macuxi Mail **`v0.3.81`**.
+- **Produção ao vivo VM `macuxi` (anterior):** Macuxi ERP **`v0.3.83`** publicada via Esteira Turbo (`producao-publicar` run `48838171283` concluída verde em `1m36s`, `/v1/saude` `modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`) + Macuxi Mail **`v0.3.81`**.
 
 ## Estado anterior consolidado (`11/12/2026 12h26 Manaus`) — **`T-0243` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0255` no FDV e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas + ADR 0019 `<= 200`):**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
