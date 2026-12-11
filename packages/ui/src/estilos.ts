@@ -316,6 +316,9 @@ function cssCamposObrigatorios(): string {
       color: cor('erroTexto'),
       fontWeight: 'var(--mx-peso-titulo)',
       marginLeft: '2px',
+    }) +
+    regraCss('.mx-obrigatorio-ast::after', {
+      content: '"*"',
     })
   );
 }

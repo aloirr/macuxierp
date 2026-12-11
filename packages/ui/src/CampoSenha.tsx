@@ -56,7 +56,7 @@ export function CampoSenha({ id, rotulo, valor, aoMudar, visivel, aoAlternar, fi
     <div style={{ ...texto('texto') }}>
       <label htmlFor={id} style={{ ...texto('rotulo-dado', 'rotulo-campo'), display: 'block', marginBottom: espaco.xs }}>
         {rotulo}
-        {obrigatorio && <span className="mx-obrigatorio-ast" aria-hidden="true">*</span>}
+        {obrigatorio && <span className="mx-obrigatorio-ast" aria-hidden="true" />}
       </label>
       <div style={{ position: 'relative' }}>
         <input

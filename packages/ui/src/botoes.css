@@ -671,3 +671,6 @@ input[required]:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):
   font-weight: var(--mx-peso-titulo);
   margin-left: 2px;
 }
+.mx-obrigatorio-ast::after {
+  content: "*";
+}
