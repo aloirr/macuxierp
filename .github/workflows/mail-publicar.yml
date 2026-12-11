@@ -174,11 +174,11 @@ jobs:
           ssh -l "$USUARIO" prod "PREFIXO='$PREFIXO' VERSAO='$VERSAO' bash -s" <<'REMOTO'
           set -euo pipefail
           TMP="$(mktemp -d)"
-          trap 'rm -rf "$TMP"' EXIT
-          aws s3 cp "${PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" "$TMP/macuxierp-mail-${VERSAO}.tar.zst" --only-show-errors
-          aws s3 cp "${PREFIXO}SHA256SUMS" "$TMP/SHA256SUMS" --only-show-errors
-          (cd "$TMP" && sha256sum -c SHA256SUMS)
-          zstd -dc "$TMP/macuxierp-mail-${VERSAO}.tar.zst" | sudo docker load
+          trap 'sudo rm -rf "$TMP"' EXIT
+          sudo aws s3 cp "${PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" "$TMP/macuxierp-mail-${VERSAO}.tar.zst" --only-show-errors
+          sudo aws s3 cp "${PREFIXO}SHA256SUMS" "$TMP/SHA256SUMS" --only-show-errors
+          (cd "$TMP" && sudo sha256sum -c SHA256SUMS)
+          sudo zstd -dc "$TMP/macuxierp-mail-${VERSAO}.tar.zst" | sudo docker load
           sudo install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml
           rm -f /tmp/compose.mail.yml
           SOCK_GRP="$(getent group docker >/dev/null 2>&1 && echo docker || echo root)"
