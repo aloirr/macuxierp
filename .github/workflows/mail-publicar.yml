@@ -210,8 +210,9 @@ jobs:
           fi
           ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.mail.env)
           [ -f banco.env ] && ENV_ARGS+=(--env-file banco.env)
+          docker rm -f macuxierp-mail macuxierp-macuxierp-mail-1 macuxierp-mail-macuxierp-mail-1 2>/dev/null || true
           MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
-            docker compose "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail
+            docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail
           LOCKED
           REMOTO
 
