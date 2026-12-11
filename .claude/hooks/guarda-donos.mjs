@@ -50,7 +50,9 @@ const bloquear = (msg) => {
 if ((process.env.MACUXI_GUARDA || '').toLowerCase() === 'off') process.exit(0);
 
 const entrada = await lerEntrada();
-const { agente } = agenteDaSessao({ argumento: process.argv[2], entrada });
+const { agente, origem } = agenteDaSessao({ argumento: process.argv[2], entrada });
+const subagente = Boolean(String(entrada.agent_id || '').trim());
+const gerenteUnico = !subagente && agente === 'gerente-projetos' && origem === 'variável MACUXI_AGENTE' && String(process.env.MACUXI_GERENTE_UNICO || '').trim() === '1';
 const ferramenta = entrada.tool_name || '';
 const ti = entrada.tool_input || {};
 const alvo = ti.file_path || ti.notebook_path || ti.path;
@@ -81,6 +83,9 @@ if (!PESSOAS.includes(agente)) {
 }
 
 // v5 (T-0044): no Write de recado, o conteúdo vai junto para conferir o "de:" (de: alexandre só o Alexandre).
-const r = podeAlterar({ agente, ferramenta, rel, conteudo: typeof ti.content === 'string' ? ti.content : undefined });
+// Modo gerente único (Codex/nuvem): libera escrita de código/governança para abrir PRs, mas recados/diários seguem no próprio agente.
+const caminhoPessoal = rel.startsWith('.coord/recados/') || /^\.coord\/(diario|lidos)\//i.test(rel);
+const agenteEscrita = gerenteUnico && !caminhoPessoal ? 'alexandre' : agente;
+const r = podeAlterar({ agente: agenteEscrita, ferramenta, rel, conteudo: typeof ti.content === 'string' ? ti.content : undefined });
 if (!r.ok) bloquear(r.motivo);
 process.exit(0);

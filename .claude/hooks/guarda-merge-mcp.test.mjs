@@ -148,16 +148,26 @@ test('v6 mcp: sem gh/rede para conferir = bloqueia (falha fechada), inclusive li
   assert.equal(avaliarChecks({ total_count: 2, check_runs: [{ name: 'a', status: 'completed', conclusion: 'skipped' }, { name: 'b', status: 'completed', conclusion: 'neutral' }] }).verde, true);
 });
 
-test('v6 mcp: PR de governança — nuvem nunca; local só o gerente com o recado do Alexandre (mesmo N e SHA) e Agente: alexandre', () => {
-  // nuvem: bloqueado mesmo com autorização
+test('v6 mcp: PR de governança — gerente-projetos (local ou nuvem) com autorização nominal (Alexandre ou registro do gerente com SHA de 40) e Agente: alexandre passa; demais agentes bloqueiam', () => {
+  // nuvem de outro agente (modulo-core): bloqueado mesmo com autorização
   const nuvem = conferir({ consulta: GOV, recados: [AUTORIZA_40] });
   assert.equal(nuvem.ok, false);
-  assert.match(nuvem.mensagem, /altera caminho de governança \(\.claude\/hooks\/guarda-bash\.mjs, \.github\/workflows\/ci\.yml\): sessão da nuvem não faz esse merge/);
+  assert.match(nuvem.mensagem, /altera caminho de governança \(\.claude\/hooks\/guarda-bash\.mjs, \.github\/workflows\/ci\.yml\): sessão da nuvem só faz esse merge como gerente-projetos/);
   assert.deepEqual(nuvem.governanca, ['.claude/hooks/guarda-bash.mjs', '.github/workflows/ci.yml']);
-  const gerenteNuvem = conferir({ consulta: GOV, recados: [AUTORIZA_40], ident: { agente: 'gerente-projetos', origem: 'variável MACUXI_AGENTE', nuvem: true }, entrada: entradaOk({ commit_message: mensagem('alexandre') }) });
-  assert.match(gerenteNuvem.mensagem, /sessão da nuvem não faz esse merge/);
-  // local, gerente, sem autorização
+  // nuvem como gerente-projetos confiável (MACUXI_AGENTE) com autorização nominal → passa
+  const GERENTE_NUVEM = { agente: 'gerente-projetos', origem: 'variável MACUXI_AGENTE', nuvem: true };
   const gEntrada = entradaOk({ commit_message: mensagem('alexandre') });
+  const gerenteNuvem = conferir({ consulta: GOV, recados: [AUTORIZA_40], ident: GERENTE_NUVEM, entrada: gEntrada });
+  assert.equal(gerenteNuvem.ok, true, gerenteNuvem.mensagem);
+  // nuvem como gerente-projetos com registro oficial do próprio gerente no chat (exige SHA completo de 40 chars)
+  const regGerente = recado('R-20261211-070000-gerente-projetos', `Alexandre no chat: autorizo o merge do PR #40 no commit ${HEAD}`, 'gerente-projetos');
+  const gerenteChat = conferir({ consulta: GOV, recados: [regGerente], ident: GERENTE_NUVEM, entrada: gEntrada });
+  assert.equal(gerenteChat.ok, true, gerenteChat.mensagem);
+  assert.equal(gerenteChat.autorizacao, 'R-20261211-070000-gerente-projetos');
+  // registro do gerente com SHA curto (< 40) não autoriza
+  const regCurto = recado('R-20261211-070001-gerente-projetos', `autorizo o merge do PR #40 no commit ${HEAD.slice(0, 12)}`, 'gerente-projetos');
+  assert.equal(conferir({ consulta: GOV, recados: [regCurto], ident: GERENTE_NUVEM, entrada: gEntrada }).ok, false);
+  // local, gerente, sem autorização
   const sem = conferir({ consulta: GOV, ident: GERENTE_LOCAL, entrada: gEntrada });
   assert.equal(sem.ok, false);
   assert.match(sem.mensagem, /não há recado do Alexandre \(de: alexandre, em \.coord\/recados\/gerente-projetos\) com "autorizo o merge do PR #40 no commit a1b2c3d4/);
@@ -175,8 +185,8 @@ test('v6 mcp: PR de governança — nuvem nunca; local só o gerente com o recad
   // com autorização, mas trailer de outro agente no squash (CI da T-0049 deixaria o main vermelho)
   assert.match(conferir({ consulta: GOV, ident: GERENTE_LOCAL, recados: [AUTORIZA_40] }).mensagem, /termina com "Agente: alexandre"/);
   // com autorização, mas outro agente local, ou o gerente identificado só pelo branch/trailer
-  assert.match(conferir({ consulta: GOV, ident: { agente: 'modulo-core', origem: 'sessão local (agent_type)' }, entrada: gEntrada, recados: [AUTORIZA_40] }).mensagem, /só o gerente-projetos na sessão local/);
-  assert.match(conferir({ consulta: GOV, ident: { agente: 'gerente-projetos', origem: 'branch gerente-projetos/T-0099-x' }, entrada: gEntrada, recados: [AUTORIZA_40] }).mensagem, /só o gerente-projetos na sessão local/);
+  assert.match(conferir({ consulta: GOV, ident: { agente: 'modulo-core', origem: 'sessão local (agent_type)' }, entrada: gEntrada, recados: [AUTORIZA_40] }).mensagem, /só o gerente-projetos na sessão principal/);
+  assert.match(conferir({ consulta: GOV, ident: { agente: 'gerente-projetos', origem: 'branch gerente-projetos/T-0099-x' }, entrada: gEntrada, recados: [AUTORIZA_40] }).mensagem, /só o gerente-projetos na sessão principal/);
   // com autorização, mas CI vermelho: não passa
   assert.equal(conferir({ consulta: { ...GOV, ciMain: { verde: false, detalhe: 'vermelho' } }, ident: GERENTE_LOCAL, entrada: gEntrada, recados: [AUTORIZA_40] }).ok, false);
   // arquivo renomeado PARA fora da governança conta pelo caminho antigo (consultarPrRest inclui previous_filename)
@@ -311,10 +321,13 @@ test('hook v6 mcp: sessão da nuvem do modulo-core faz o merge do PR comum (exit
   assert.equal(chamadasGh(repo).length, 4, 'PR, arquivos, CI do PR, CI do main');
   const gov = hook(repo, { entrada: entradaOk({ pullNumber: 41, commit_message: mensagem('alexandre') }) });
   assert.equal(gov.codigo, 2);
-  assert.match(gov.erro, /BLOQUEADO \(merge pelo MCP do GitHub\)[\s\S]*\.claude\/settings\.json\): sessão da nuvem não faz esse merge/);
-  // mesmo com o recado de autorização no disco da nuvem
+  assert.match(gov.erro, /BLOQUEADO \(merge pelo MCP do GitHub\)[\s\S]*\.claude\/settings\.json\): sessão da nuvem só faz esse merge como gerente-projetos/);
+  // mesmo com o recado de autorização no disco da nuvem, modulo-core continua bloqueado
   escrever(repo.dir, '.coord/recados/gerente-projetos/R-20261102-120000-alexandre.md', recado('R-20261102-120000-alexandre', `Autorizo o merge do PR #41 no commit ${HEAD}`).texto);
   assert.equal(hook(repo, { entrada: entradaOk({ pullNumber: 41, commit_message: mensagem('alexandre') }) }).codigo, 2);
+  // já o gerente-projetos na nuvem com MACUXI_AGENTE=gerente-projetos e autorização nominal passa (exit 0)
+  const govGerente = hook(repo, { env: { CLAUDE_CODE_REMOTE: 'true', MACUXI_AGENTE: 'gerente-projetos' }, entrada: entradaOk({ pullNumber: 41, commit_message: mensagem('alexandre') }) });
+  assert.equal(govGerente.codigo, 0, govGerente.erro);
 });
 
 test('hook v6 mcp: gerente local — governança sem autorização bloqueia; com o recado do Alexandre (PR + SHA) passa', () => {
