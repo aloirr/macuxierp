@@ -116,6 +116,33 @@ describe.skipIf(!PG_DISPONIVEL)('consumidor publicar-cadastros no PostgreSQL rea
     expect((await reg(A, 'filial', 'FIL-03'))!.pendente).toBe(true);
   });
 
+  it('mudança só na posição da entrega volta a pendente; confirmação, repetição e remoção são idempotentes', async () => {
+    const cliente = U(), filial = U(), endereco = U();
+    const publicar = async (longitude: number | null, em: string) => {
+      const entrega = { ...cadFilial(filial).endereco, id: endereco, tipo: 'entrega', latitude: longitude === null ? null : 0, longitude };
+      await tratar(A, evento(A, 'cadastros.cliente.alterado@1', cliente, cadCliente(cliente, filial, { enderecos: [entrega] }), em));
+    };
+    const confirmar = () => adm("UPDATE integracao_fdv.registro_publicado SET hash_confirmado = hash, confirmado_em = $3, pendente = false WHERE tenant_id = $1 AND entidade = 'cliente_endereco' AND registro_external_id = $2", [A, endereco, AGORA]);
+    const ler = () => reg(A, 'cliente_endereco', endereco);
+    await publicar(-60, '2026-11-22T09:01:00Z');
+    const inicial = await ler();
+    expect(inicial!.payload).toMatchObject({ latitude: 0, longitude: -60 });
+    await confirmar();
+    await publicar(-61, '2026-11-22T09:02:00Z');
+    const movido = await ler();
+    expect(movido!.pendente).toBe(true);
+    expect(movido!.hash).not.toBe(inicial!.hash);
+    expect(movido!.payload).toMatchObject({ latitude: 0, longitude: -61 });
+    await confirmar();
+    await publicar(-61, '2026-11-22T09:03:00Z');
+    expect((await ler())!.pendente).toBe(false);
+    await publicar(null, '2026-11-22T09:04:00Z');
+    expect(await ler()).toMatchObject({ pendente: true, payload: { latitude: null, longitude: null } });
+    await confirmar();
+    await publicar(null, '2026-11-22T09:05:00Z');
+    expect((await ler())!.pendente).toBe(false);
+  });
+
   it('M3: evento mais velho que o já aplicado é descartado', async () => {
     const f = U();
     const novo = evento(A, 'cadastros.filial.alterada@1', f, cadFilial(f, { external_id: 'FIL-04', padrao: false, cnpj: CNPJ_FILIAL_2, razao_social: 'Nome Novo' }), '2026-11-22T09:10:00.000Z');

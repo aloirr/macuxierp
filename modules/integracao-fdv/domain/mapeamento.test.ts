@@ -291,10 +291,42 @@ describe('RF-INF-01 cliente com carteira (D7) e LGPD (M9)', () => {
     expect(validarRegistro(desvinculado, () => true)).toBeNull();
   });
 
-  it('M9: sem e-mail, contato, coordenada nem observação do cliente (tabela de preço é dado comercial)', () => {
+  it('M9: evento legado sem posição preserva a omissão e os demais dados pessoais continuam excluídos', () => {
     const texto = JSON.stringify(mapearCliente(ev, EM));
     expect(texto).not.toMatch(/a@b\.com|email|latitude|longitude|observacao|contatos|ind_ie_dest|tipo_pessoa/);
     expect(mapearCliente(ev, EM).cliente.payload).not.toHaveProperty('prazo_medio_max_dias'); // RN-CAD-16: sem prazo médio no cliente, o campo é omitido
+  });
+
+  it('mudança apenas na posição altera o hash do próprio registro e passa pela validação do lote', () => {
+    const pos = { latitude: 0, longitude: -60 };
+    const evento = { ...ev, ...pos, enderecos: ev.enderecos.map((e) => ({ ...e, ...pos })) };
+    const antes = mapearCliente(evento, EM);
+    const depois = mapearCliente({ ...evento, enderecos: evento.enderecos.map((e) =>
+      e.tipo === 'entrega' ? { ...e, longitude: -61 } : e) }, EM);
+    expect(depois.cliente.hash).toBe(antes.cliente.hash);
+    expect(depois.enderecos[0]!.hash).toBe(antes.enderecos[0]!.hash);
+    expect(depois.enderecos[1]!.hash).not.toBe(antes.enderecos[1]!.hash);
+    expect(depois.enderecos[1]!.payload).toMatchObject({ latitude: 0, longitude: -61 });
+    expect(validarRegistro(depois.enderecos[1]!, () => true)).toBeNull();
+    const clienteMovido = mapearCliente({ ...evento, latitude: 1 }, EM).cliente;
+    expect(clienteMovido.hash).not.toBe(antes.cliente.hash);
+    expect(clienteMovido.payload).toMatchObject({ latitude: 1, longitude: -60 });
+  });
+
+  it('remove o par inválido, incompleto ou apagado; posição de cobrança nunca sai', () => {
+    const endereco = ev.enderecos[0]!;
+    for (const posicao of [
+      { latitude: null, longitude: null }, { latitude: -3, longitude: null }, { latitude: 91, longitude: 0 },
+      { latitude: Number.NaN, longitude: 0 }, { latitude: 0, longitude: -181 },
+    ]) {
+      const r = mapearCliente({ ...ev, ...posicao, enderecos: [{ ...endereco, ...posicao }] }, EM);
+      for (const item of [r.cliente, r.enderecos[0]!]) {
+        expect(item.payload).toMatchObject({ latitude: null, longitude: null });
+        expect(validarRegistro(item, () => true)).toBeNull();
+      }
+    }
+    const cobranca = mapearCliente({ ...ev, enderecos: [{ ...endereco, tipo: 'cobranca', latitude: 1, longitude: 2 }] }, EM);
+    expect(cobranca.enderecos[0]!.payload).toMatchObject({ latitude: null, longitude: null });
   });
 
   it('C-3: um cliente_endereco por endereço com id; sem id não vai; inativo propaga', () => {

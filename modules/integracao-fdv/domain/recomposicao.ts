@@ -10,7 +10,7 @@
  */
 import type { EntidadeHub } from '../contracts';
 import { hashRegistro } from './canonico';
-import { type RegistroEspelho } from './mapeamento';
+import { CAMPOS_CLIENTE_LIMPAVEIS, CAMPOS_LOCALIZACAO, type RegistroEspelho } from './mapeamento';
 
 export interface TabelaReferencia {
   /** Chave da tabela no Hub (`chaveHub` do evento `tabela_preco.alterada`). */
@@ -30,7 +30,8 @@ export interface FontesRecomposicao {
 }
 
 const CAMPOS_NULOS_MANTIDOS: Readonly<Partial<Record<EntidadeHub, readonly string[]>>> = {
-  cliente: ['tabela_preco_external_id'],
+  cliente: CAMPOS_CLIENTE_LIMPAVEIS,
+  cliente_endereco: CAMPOS_LOCALIZACAO,
 };
 
 function limpo(o: Record<string, unknown>, manterNulos: readonly string[] = []): Record<string, unknown> {
