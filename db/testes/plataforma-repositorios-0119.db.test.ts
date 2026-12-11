@@ -63,7 +63,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Repositórios de programas 
 
   afterAll(() => banco?.remover());
 
-  it('(a) seed do Simulador Macuxi em Python v1.0.13 (após 0142) e listagem aberta a qualquer membro da equipe', () => {
+  it('(a) seed do Simulador Macuxi v1.0.22 (após 0152) e listagem aberta a qualquer membro da equipe', () => {
     const lista = json<{ itens: { slug: string; nome: string; descricao: string; plataforma: string; versao: string; url_download: string }[] }>(
       'SELECT plataforma.programas_listar();',
       sessaoConsulta,
@@ -71,10 +71,10 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Repositórios de programas 
     expect(lista.itens).toHaveLength(1);
     expect(lista.itens[0]).toMatchObject({
       slug: 'simulador-thathyany',
-      descricao: 'Simulador do banco do cliente em Python (sem .exe) para testes e demonstrações da API REST v1 (93 endpoints).',
+      descricao: 'Simulador do banco do cliente (Windows .exe + Python) para testes e demonstrações da API REST v1 (86 endpoints).',
       plataforma: 'Windows',
-      versao: 'v1.0.13',
-      url_download: 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador-python.zip',
+      versao: 'v1.0.22',
+      url_download: 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador.zip',
     });
 
     // Sem sessão: MXS01
