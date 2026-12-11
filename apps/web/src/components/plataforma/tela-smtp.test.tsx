@@ -72,38 +72,39 @@ beforeEach(() => {
   lerStatus.mockReset();
 });
 
-describe('TelaSmtp — MENOS É MAIS, Regra F12, zero presets e segurança', () => {
-  it('renderiza 4 KPIs horizontais, grade de 12 colunas e botões F12 juntos na ordem oficial (sem vão gigante)', () => {
+describe('TelaSmtp — MENOS É MAIS, Regra F12, zero presets, campos obrigatórios e segurança (T-0242)', () => {
+  it('renderiza 2 KPIs horizontais enxutos, cartão Parâmetros de envio em 12 colunas, campos obrigatórios destacados e botões F12 juntos', () => {
     const html = renderToStaticMarkup(
-      <TelaSmtp modo="plataforma" statusInicial={STATUS_ATIVO} acoes={ACOES_VAZIAS} />,
+      <TelaSmtp modo="plataforma" embutido statusInicial={STATUS_ATIVO} acoes={ACOES_VAZIAS} />,
     );
 
-    // 4 KPIs horizontais
-    expect(html).toContain('bd-grade-kpi');
+    // 2 KPIs horizontais enxutos (sem redundância com o formulário)
+    expect(html).toContain('bd-grade-kpi-2');
     expect(html).toContain('Status do envio');
-    expect(html).toContain('Servidor atual');
-    expect(html).toContain('Escopo');
     expect(html).toContain('Último teste');
-    expect(html).toContain('smtp.cliente-exemplo.com:587');
-    expect(html).toContain('Macuxi ERP e Macuxi FDV');
+    expect(html).not.toContain('Servidor atual');
+    expect(html).toContain('Parâmetros de envio');
 
-    // Grade de 12 colunas completa
+    // Grade de 12 colunas completa (5+2+2+3 e 4+4+4) + 5 campos obrigatórios destacados com AsteriscoObrigatorio
     expect(html).toContain('bd-grade-12');
-    expect(html).toContain('bd-col-6');
+    expect(html).toContain('bd-col-5');
     expect(html).toContain('bd-col-2');
+    expect(html).toContain('bd-col-3');
     expect(html).toContain('bd-col-4');
-    expect(html).toContain('STARTTLS (porta 587)');
-    expect(html).toContain('TLS implícito (porta 465)');
-    expect(html).toContain('Aplicar somente neste produto');
-    expect(html).toContain('Compartilhar entre Macuxi ERP e Macuxi FDV');
+    expect(html).toContain('STARTTLS');
+    expect(html).toContain('TLS implícito');
+    expect(html).toContain('Somente este produto');
+    expect(html).toContain('ERP e FDV');
+    expect(html).toContain('mx-obrigatorio-ast');
+    expect(html).toContain('required=""');
 
-    // Ordem dos botões F12 dentro da barra única no rodapé — juntos, SEM rodape-destrutivo (margin-left: auto)
+    // Ordem dos botões F12 dentro da barra única no rodapé — juntos, SEM rodape-destrutivo
     const idxRodape = html.indexOf('rodape-pagina setup-barra-botoes');
     expect(idxRodape).toBeGreaterThan(-1);
     const rodapeHtml = html.slice(idxRodape);
-    const idxSalvar = rodapeHtml.indexOf('>Salvar e ativar SMTP</button>');
-    const idxTestar = rodapeHtml.indexOf('>Testar conexão e autenticação</button>');
-    const idxEnviar = rodapeHtml.indexOf('>Enviar e-mail de teste</button>');
+    const idxSalvar = rodapeHtml.indexOf('>Salvar</button>');
+    const idxTestar = rodapeHtml.indexOf('>Testar conexão</button>');
+    const idxEnviar = rodapeHtml.indexOf('>Enviar teste</button>');
     const idxPendente = rodapeHtml.indexOf('>Deixar pendente</button>');
     expect(idxSalvar).toBeGreaterThan(-1);
     expect(idxTestar).toBeGreaterThan(idxSalvar);
@@ -124,8 +125,7 @@ describe('TelaSmtp — MENOS É MAIS, Regra F12, zero presets e segurança', () 
     const html = renderToStaticMarkup(
       <TelaSmtp modo="setup" statusInicial={STATUS_PENDENTE} acoes={ACOES_VAZIAS} />,
     );
-    expect(html).toContain('SMTP pendente');
-    expect(html).toContain('Não configurado');
+    expect(html).toContain('Pendente');
     expect(html).toContain('Ex.: smtp.provedor.com');
     expect(html).toContain('587 ou 465');
     expect(html).not.toContain('smtp.gmail.com');
@@ -157,13 +157,13 @@ describe('TelaSmtp — MENOS É MAIS, Regra F12, zero presets e segurança', () 
     }
   });
 
-  it('separa Testar conexão e autenticação (sem destinatário) de Enviar e-mail de teste (exige destinatário)', () => {
+  it('separa Testar conexão (sem destinatário) de Enviar teste (exige destinatário)', () => {
     const form = criarFormularioSmtpInicial(STATUS_ATIVO);
     // Testar conexão passa sem destinatário
     const resConexao = montarPayloadConfigSmtp(form, true);
     expect(resConexao.ok).toBe(true);
 
-    // Enviar e-mail de teste bloqueia sem destinatário
+    // Enviar teste bloqueia sem destinatário
     const resSemDest = montarPayloadEnvioTesteSmtp(form, true);
     expect(resSemDest.ok).toBe(false);
     if (!resSemDest.ok) {
@@ -216,23 +216,9 @@ describe('TelaSmtp — MENOS É MAIS, Regra F12, zero presets e segurança', () 
   });
 });
 
-describe('Página /plataforma/smtp — guarda de permissão Master / plataforma.smtp.ver', () => {
-  it('redireciona perfis sem permissão para /plataforma/acesso sem ler o status SMTP', async () => {
-    lerEu.mockResolvedValue({ superadmin: { perfil: 'administrador' }, permissoes: ['plataforma.acesso'] });
-    await expect(SmtpPlataformaPagina()).rejects.toThrow('REDIRECT:/plataforma/acesso');
+describe('Página legada /plataforma/smtp — redirecionamento para /plataforma/email?aba=smtp (T-0242)', () => {
+  it('redireciona imediatamente /plataforma/smtp para /plataforma/email?aba=smtp', () => {
+    expect(() => SmtpPlataformaPagina()).toThrow('REDIRECT:/plataforma/email?aba=smtp');
     expect(lerStatus).not.toHaveBeenCalled();
-  });
-
-  it('carrega o painel SMTP para superadmin e para quem tem plataforma.smtp.ver', async () => {
-    lerEu.mockResolvedValue({ superadmin: { perfil: 'superadmin' }, permissoes: [] });
-    lerStatus.mockResolvedValue(STATUS_ATIVO);
-    const el = await SmtpPlataformaPagina();
-    const html = renderToStaticMarkup(el);
-    expect(html).toContain('E-mail transacional (SMTP)');
-    expect(html).toContain('smtp.cliente-exemplo.com:587');
-
-    lerEu.mockResolvedValue({ superadmin: { perfil: 'administrador' }, permissoes: ['plataforma.smtp.ver'] });
-    const elPerm = await SmtpPlataformaPagina();
-    expect(renderToStaticMarkup(elPerm)).toContain('E-mail transacional (SMTP)');
   });
 });

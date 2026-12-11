@@ -31,6 +31,7 @@ vi.mock('@/lib/config/sessao', () => ({
 vi.mock('@/lib/config/api', () => ({
   euPlataforma: lerEu,
   lerPainelEmail: lerPainel,
+  lerStatusSmtp: async () => ({ status: 'pendente', tem_senha: false, escopo: 'produto' }),
   listarUsuariosElegiveisEmail: async () => ({ usuarios: [] }),
 }));
 
@@ -132,14 +133,14 @@ beforeEach(() => {
   lerPainel.mockReset();
 });
 
-describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => {
+describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029 + T-0242)', () => {
   it('redireciona perfis não-Master (administrador / consulta_equipe) para Usuários sem carregar o painel', async () => {
     lerEu.mockResolvedValue({ superadmin: { perfil: 'administrador' } });
     await expect(EmailPlataformaPagina()).rejects.toThrow('REDIRECT:/plataforma/acesso');
     expect(lerPainel).not.toHaveBeenCalled();
   });
 
-  it('carrega o painel para Master (superadmin) e renderiza coluna E-mail secundário, contas, caixas e botões da marca', async () => {
+  it('carrega o painel unificado para Master (superadmin) com 4 abas (incluindo Servidor SMTP), E-mail secundário, contas, caixas e botões da marca', async () => {
     lerEu.mockResolvedValue({ superadmin: { perfil: 'superadmin' } });
     lerPainel.mockResolvedValue(PAINEL_MOCK);
 
@@ -148,6 +149,7 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(html).toContain('<h1>E-mail</h1>');
     expect(html).toContain('Contas e caixas');
     expect(html).toContain('Domínio e DNS');
+    expect(html).toContain('Servidor SMTP');
     expect(html).toContain('Entregas');
     expect(html).toContain('E-mail secundário');
     expect(html).toContain('joao.pessoal@exemplo.invalid');
@@ -164,6 +166,18 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029)', () => 
     expect(html).toContain('mx-botao-secundario');
     expect(html).not.toMatch(/class="botao"/);
     expect(html).not.toMatch(/class="botao-secundario"/);
+  });
+
+  it('abre diretamente a aba Servidor SMTP quando recebe ?aba=smtp (redirect da rota legada /plataforma/smtp)', async () => {
+    lerEu.mockResolvedValue({ superadmin: { perfil: 'superadmin' } });
+    lerPainel.mockResolvedValue(PAINEL_MOCK);
+
+    const elem = await EmailPlataformaPagina({ searchParams: Promise.resolve({ aba: 'smtp' }) });
+    const html = renderToStaticMarkup(elem);
+    expect(html).toContain('Parâmetros de envio');
+    expect(html).toContain('Status do envio');
+    expect(html).toContain('Último teste');
+    expect(html).toContain('mx-obrigatorio-ast');
   });
 
   it('TelaEmailPlataforma nunca renderiza chaves em claro no HTML SSR', () => {

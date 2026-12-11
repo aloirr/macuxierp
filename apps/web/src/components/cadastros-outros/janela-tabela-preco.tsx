@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { Abas, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Abas, AsteriscoObrigatorio, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import type { Perfil } from '@macuxierp/platform-sdk';
 import {
   API_TABELAS_PRECO,
@@ -283,11 +283,13 @@ function ConteudoTabelaPreco({
         const erro = erros[c.nome];
         return (
           <label key={c.nome} className={`campo campo-col-${cols}`} htmlFor={id}>
-            <span>{c.rotulo}{c.obrigatorio ? ' *' : ''}</span>
+            <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             <input
               id={id}
               type={c.tipo === 'data' ? 'date' : 'text'}
               lang="pt-BR"
+              required={Boolean(c.obrigatorio)}
+              aria-required={c.obrigatorio || undefined}
               value={valores[c.nome] ?? ''}
               disabled={ocupado}
               onChange={(e) => trocar(c.nome, e.target.value)}

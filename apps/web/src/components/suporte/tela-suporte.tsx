@@ -5,6 +5,7 @@ import {
   URL_BIBLIOTECA_OFICIAL,
   type SuporteChamadoEntrada,
 } from '@macuxierp/platform-sdk';
+import { AsteriscoObrigatorio } from '@macuxierp/ui';
 import Link from 'next/link';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { enviarChamadoSuporteAcao, type ResultadoChamadoSuporte } from '@/app/(shell)/suporte/acoes';
@@ -203,7 +204,9 @@ export function TelaSuporte({
         </div>
 
         <div className="campo campo-col-12">
-          <label htmlFor="suporte-assunto">Assunto</label>
+          <label htmlFor="suporte-assunto">
+            Assunto<AsteriscoObrigatorio />
+          </label>
           <input
             ref={refAssunto}
             id="suporte-assunto"
@@ -211,6 +214,7 @@ export function TelaSuporte({
             type="text"
             maxLength={160}
             required
+            aria-required="true"
             disabled={pendente}
             value={assunto}
             aria-invalid={Boolean(erros.assunto)}
@@ -229,7 +233,9 @@ export function TelaSuporte({
         </div>
 
         <div className="campo campo-col-12">
-          <label htmlFor="suporte-descricao">Descrição do problema ou dúvida</label>
+          <label htmlFor="suporte-descricao">
+            Descrição do problema ou dúvida<AsteriscoObrigatorio />
+          </label>
           <textarea
             ref={refDescricao}
             id="suporte-descricao"
@@ -237,6 +243,7 @@ export function TelaSuporte({
             rows={5}
             maxLength={4000}
             required
+            aria-required="true"
             disabled={pendente}
             value={descricao}
             aria-invalid={Boolean(erros.descricao)}

@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { Abas, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Abas, AsteriscoObrigatorio, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { GRUPOS_REGRA, acoesDaRegra, corpoDaRegra, opcoesDoCampo, type CampoRegra, type ErrosRegra, type GrupoRegra, type ValoresRegra } from '@macuxierp/fiscal/web';
 import { pode, type Perfil } from '@macuxierp/platform-sdk';
 import { escrever } from '@/lib/acoes-cliente';
@@ -290,10 +290,17 @@ function CampoDaRegra({ campo: c, valor, erro, desligado, aoMudar }: { campo: Ca
   const id = `campo-${c.nome}`;
   const rotulo = c.rotulo;
   const ajuda = c.ajuda;
-  const comum = { id, disabled: desligado, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined } as const;
+  const comum = {
+    id,
+    disabled: desligado,
+    required: Boolean(c.obrigatorio),
+    'aria-required': c.obrigatorio || undefined,
+    'aria-invalid': erro ? true : undefined,
+    'aria-describedby': erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined,
+  } as const;
   return (
     <label className={`campo campo-col-${c.colunas}`} htmlFor={id}>
-      <span>{rotulo}{c.obrigatorio ? ' *' : ''}</span>
+      <span>{rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
       {c.opcoes ? (
         <select {...comum} value={valor} onChange={(e) => aoMudar(e.target.value)}>
           {opcoesDoCampo(c, valor).map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}

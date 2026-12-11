@@ -8,7 +8,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Dialogo, RegiaoErros } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, RegiaoErros } from '@macuxierp/ui';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import {
   CarteiraResumo, ListaUsuariosResumo, TEXTOS_TRANSFERIR_CARTEIRA, caminhoDoResumoDaCarteira, caminhoDosVendedores, caminhoTransferir, corpoTransferirCarteira,
@@ -91,8 +91,8 @@ export function FormularioTransferirCarteira({ entrada, rodape, aoCancelar, aoTo
         <input id={`${id}-busca`} type="search" value={busca} maxLength={80} onChange={(e) => setBusca(e.target.value)} />
       </label>
       <label className="campo campo-col-8" htmlFor={`${id}-vendedor`}>
-        <span>{TEXTOS_TRANSFERIR_CARTEIRA.destino} *</span>
-        <select id={`${id}-vendedor`} value={destino} onChange={(e) => { setDestino(e.target.value); setErro(null); }} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}>
+        <span>{TEXTOS_TRANSFERIR_CARTEIRA.destino}<AsteriscoObrigatorio /></span>
+        <select id={`${id}-vendedor`} value={destino} required aria-required="true" onChange={(e) => { setDestino(e.target.value); setErro(null); }} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}>
           <option value="">Selecione</option>
           {[...vendedores].sort((a, b) => compararTexto(a.nome, b.nome)).map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
         </select>

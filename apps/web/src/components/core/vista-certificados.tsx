@@ -2,7 +2,7 @@
 import type { CertificadoResumo } from '@macuxierp/core/contracts';
 import { avisoCertificado, seloOrigemCertificado } from '@macuxierp/core/web';
 import { formatarDocumento } from '@macuxierp/platform-sdk';
-import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { Selo } from '@/components/descritor/ui-cliente';
@@ -176,10 +176,12 @@ export function VistaCertificados({ certificadosIniciais, filiais, fuso, podeEnv
             <RegiaoErros temErro={Object.keys(erros).length > 0} />
 
             <label className="campo campo-col-4" htmlFor={`${idForm}-filial`}>
-              <span>Filial *</span>
+              <span>Filial<AsteriscoObrigatorio /></span>
               <select
                 id={`${idForm}-filial`}
                 name="filial_id"
+                required
+                aria-required="true"
                 value={filialId}
                 disabled={enviando || filiais.length === 0}
                 aria-invalid={erros.filial_id ? true : undefined}
@@ -197,12 +199,14 @@ export function VistaCertificados({ certificadosIniciais, filiais, fuso, podeEnv
             </label>
 
             <label className="campo campo-col-4" htmlFor={`${idForm}-arquivo`}>
-              <span>Arquivo .pfx ou .p12 *</span>
+              <span>Arquivo .pfx ou .p12<AsteriscoObrigatorio /></span>
               <input
                 ref={inputArquivoRef}
                 id={`${idForm}-arquivo`}
                 name="arquivo"
                 type="file"
+                required
+                aria-required="true"
                 accept=".pfx,.p12,application/x-pkcs12"
                 disabled={enviando}
                 aria-invalid={erros.arquivo ? true : undefined}
@@ -215,11 +219,13 @@ export function VistaCertificados({ certificadosIniciais, filiais, fuso, podeEnv
             </label>
 
             <label className="campo campo-col-4" htmlFor={`${idForm}-senha`}>
-              <span>Senha do certificado *</span>
+              <span>Senha do certificado<AsteriscoObrigatorio /></span>
               <input
                 id={`${idForm}-senha`}
                 name="senha"
                 type="password"
+                required
+                aria-required="true"
                 autoComplete="new-password"
                 value={senha}
                 maxLength={200}

@@ -1,4 +1,5 @@
 'use client';
+import { AsteriscoObrigatorio } from '@macuxierp/ui';
 import type { ErrosFormulario, ValoresFormulario } from '@/lib/descritor/tipos';
 import './cadastros.css';
 
@@ -35,11 +36,13 @@ export function BlocoUnidadesProduto({
           <h4 className="cartao-unidade-cab">Unidade base</h4>
           <div className="cartao-unidade-campos">
             <label className="campo campo-col-4" htmlFor="campo-unidade_comercial">
-              <span>Unidade base *</span>
+              <span>Unidade base<AsteriscoObrigatorio /></span>
               <input
                 id="campo-unidade_comercial"
                 type="text"
                 maxLength={10}
+                required
+                aria-required="true"
                 placeholder="UN, BALDE, L, KG, PCT"
                 value={valores.unidade_comercial ?? ''}
                 disabled={ocupado}

@@ -9,7 +9,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Abas, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Abas, AsteriscoObrigatorio, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
 import { resultadoErro } from '@/lib/resultado-acao';
@@ -204,7 +204,7 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
       )}
       {!modoLiberar && (
         <Campo id="nome" rotulo={T.nome} largura="campo-col-6" obrigatorio erro={erros.nome}>
-          <input id="campo-nome" type="text" value={valores.nome} maxLength={80} onChange={(e) => trocar('nome', e.target.value)} aria-invalid={erros.nome ? true : undefined} />
+          <input id="campo-nome" type="text" required aria-required="true" value={valores.nome} maxLength={80} onChange={(e) => trocar('nome', e.target.value)} aria-invalid={erros.nome ? true : undefined} />
         </Campo>
       )}
       <Campo id="email" rotulo={sufixoSubdominio ? 'Login (e-mail)' : T.email} largura="campo-col-6" obrigatorio={acessa} erro={erros.email}>
@@ -213,6 +213,8 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
             <input
               id="campo-email"
               type="text"
+              required={acessa}
+              aria-required={acessa || undefined}
               value={parteLocalEmail}
               placeholder="usuario"
               maxLength={80}
@@ -233,6 +235,8 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
           <input
             id="campo-email"
             type="email"
+            required={acessa}
+            aria-required={acessa || undefined}
             value={valores.email}
             maxLength={254}
             onChange={(e) => trocar('email', e.target.value)}
@@ -243,17 +247,17 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
       </Campo>
       {pedeSenha && (
         <Campo id="senha_confirmacao" rotulo={T.suaSenha} largura="campo-col-4" obrigatorio erro={erros.senha_confirmacao}>
-          <input id="campo-senha_confirmacao" type="password" value={senha} autoComplete="current-password" onChange={(e) => { setSenha(e.target.value); setErros((x) => ({ ...x, senha_confirmacao: '' })); }} aria-invalid={erros.senha_confirmacao ? true : undefined} />
+          <input id="campo-senha_confirmacao" type="password" required aria-required="true" value={senha} autoComplete="current-password" onChange={(e) => { setSenha(e.target.value); setErros((x) => ({ ...x, senha_confirmacao: '' })); }} aria-invalid={erros.senha_confirmacao ? true : undefined} />
         </Campo>
       )}
       <Campo id="perfil" rotulo={T.perfil} largura="campo-col-4" obrigatorio erro={erros.perfil}>
-        <select id="campo-perfil" value={valores.perfil} onChange={(e) => { setValores((x) => aoTrocarPerfil(x, e.target.value)); setErros((x) => ({ ...x, perfil: '', superior_id: '' })); }} aria-invalid={erros.perfil ? true : undefined}>
+        <select id="campo-perfil" required aria-required="true" value={valores.perfil} onChange={(e) => { setValores((x) => aoTrocarPerfil(x, e.target.value)); setErros((x) => ({ ...x, perfil: '', superior_id: '' })); }} aria-invalid={erros.perfil ? true : undefined}>
           <option value="">Selecione</option>
           {OPCOES_PERFIL_USUARIO.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
         </select>
       </Campo>
       <Campo id="filial_id" rotulo={T.filial} largura="campo-col-4" obrigatorio erro={erros.filial_id}>
-        <select id="campo-filial_id" value={valores.filial_id} onChange={(e) => trocar('filial_id', e.target.value)} aria-invalid={erros.filial_id ? true : undefined}>
+        <select id="campo-filial_id" required aria-required="true" value={valores.filial_id} onChange={(e) => trocar('filial_id', e.target.value)} aria-invalid={erros.filial_id ? true : undefined}>
           <option value="">Selecione</option>
           {filiais.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
         </select>
@@ -317,7 +321,7 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
 function Campo({ id, rotulo, largura = '', obrigatorio = false, erro, ajuda, children }: { id: string; rotulo: string; largura?: string; obrigatorio?: boolean; erro?: string | undefined; ajuda?: string | undefined; children: ReactNode }) {
   return (
     <label className={`campo ${largura}`.trim()} htmlFor={`campo-${id}`}>
-      <span>{rotulo}{obrigatorio ? ' *' : ''}</span>
+      <span>{rotulo}{obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
       {children}
       {ajuda && <small className="apoio">{ajuda}</small>}
       {erro && <span className="erro-campo" role="alert">{erro}</span>}

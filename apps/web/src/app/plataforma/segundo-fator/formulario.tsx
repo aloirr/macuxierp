@@ -1,5 +1,5 @@
 'use client';
-import { RegiaoErros } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition, type FormEvent } from 'react';
 import {
@@ -186,7 +186,7 @@ export function FormularioSegundoFator({
           <p className="erro" role="alert">Não foi possível gerar a chave do autenticador agora.</p>
         )}
         <label className="campo campo-curto">
-          <span>Código de 6 dígitos</span>
+          <span>Código de 6 dígitos<AsteriscoObrigatorio /></span>
           <input
             name="codigo"
             inputMode="numeric"
@@ -197,6 +197,7 @@ export function FormularioSegundoFator({
             onChange={(e) => setValor(e.target.value.replace(/\D/g, '').slice(0, 6))}
             disabled={pendente || !cadastro}
             required
+            aria-required="true"
           />
         </label>
         <div className="barra-acoes barra-bloco">
@@ -247,7 +248,7 @@ export function FormularioSegundoFator({
       </p>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <label className="campo campo-medio">
-        <span>{usarRecuperacao ? 'Código de recuperação' : 'Código de 6 dígitos'}</span>
+        <span>{usarRecuperacao ? 'Código de recuperação' : 'Código de 6 dígitos'}<AsteriscoObrigatorio /></span>
         <input
           name={usarRecuperacao ? 'recuperacao' : 'codigo'}
           inputMode={usarRecuperacao ? 'text' : 'numeric'}
@@ -259,6 +260,7 @@ export function FormularioSegundoFator({
           }
           disabled={pendente}
           required
+          aria-required="true"
         />
       </label>
       <div className="barra-acoes barra-bloco">

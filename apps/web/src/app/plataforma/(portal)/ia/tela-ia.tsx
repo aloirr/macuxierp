@@ -7,7 +7,7 @@ import {
   type ProvedorIa,
   type ProvedorIaResumo,
 } from '@macuxierp/platform-sdk';
-import { CampoSenha, Chip, Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, CampoSenha, Chip, Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useMemo, useState, useTransition } from 'react';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
@@ -268,10 +268,14 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
 
             <div className="bd-col-4">
               <div className="campo">
-                <label htmlFor="ia-modelo-padrao">Modelo padrão *</label>
+                <label htmlFor="ia-modelo-padrao">
+                  Modelo padrão<AsteriscoObrigatorio />
+                </label>
                 <input
                   id="ia-modelo-padrao"
                   type="text"
+                  required
+                  aria-required="true"
                   value={modeloAtual}
                   maxLength={120}
                   disabled={pendente}
@@ -283,7 +287,7 @@ export function TelaIaPlataforma({ inicial }: PropsTelaIaPlataforma) {
             <div className="bd-col-4">
               <CampoSenha
                 id="ia-chave-api"
-                rotulo={atual.tem_chave ? 'Nova chave de API (opcional para manter a atual)' : 'Chave de API *'}
+                rotulo={atual.tem_chave ? 'Nova chave de API (opcional para manter a atual)' : 'Chave de API'}
                 valor={chaveApi}
                 aoMudar={setChaveApi}
                 visivel={chaveVisivel}

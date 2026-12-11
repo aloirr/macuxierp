@@ -1,6 +1,6 @@
 'use client';
 import { contadorDeCaracteres, formularioParcial } from '@macuxierp/faturamento/web';
-import { RegiaoErros } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros } from '@macuxierp/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AmbienteVista, CampoDialogo, ErroEmPartes, ItemDoDialogo, ItemEscolhido } from '@/lib/descritor/tipos';
 
@@ -137,12 +137,12 @@ export function DialogoEscrita({ titulo, aviso = null, ambiente, limitesTexto, r
         {baixa && (
           <>
             <label className="campo">
-              <span>Valor da baixa (R$). Saldo: {baixa.saldo}</span>
-              <input className="entrada" inputMode="decimal" value={valor} onChange={(e) => edita(setValor, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} />
+              <span>Valor da baixa (R$). Saldo: {baixa.saldo}<AsteriscoObrigatorio /></span>
+              <input className="entrada" inputMode="decimal" required aria-required="true" value={valor} onChange={(e) => edita(setValor, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} />
             </label>
             <label className="campo">
-              <span>Data da baixa</span>
-              <input className="entrada" type="date" lang="pt-BR" value={data} max={baixa.hoje} onChange={(e) => edita(setData, e.target.value)} />
+              <span>Data da baixa<AsteriscoObrigatorio /></span>
+              <input className="entrada" type="date" lang="pt-BR" required aria-required="true" value={data} max={baixa.hoje} onChange={(e) => edita(setData, e.target.value)} />
             </label>
           </>
         )}
@@ -161,7 +161,7 @@ export function DialogoEscrita({ titulo, aviso = null, ambiente, limitesTexto, r
         {pedeItens && <ItensDoDialogo id={`${id}-item`} linhas={linhas} falha={falhaItens} quantidades={quantidades} erros={itensComErro.erros} errosPartes={itensComErro.errosPartes} aoMudar={(sequencia, v) => { setQuantidades({ ...quantidades, [sequencia]: v }); setErro(null); setItensComErro({ erros: {}, errosPartes: {} }); }} />}
         {pedeTexto && (
           <label className="campo">
-            <span>{pedeTexto.rotulo}{pedeTexto.obrigatorio ? '' : ' (opcional)'}</span>
+            <span>{pedeTexto.rotulo}{pedeTexto.obrigatorio ? <AsteriscoObrigatorio /> : ' (opcional)'}</span>
             <textarea className="entrada" rows={3} value={texto} onChange={(e) => edita(setTexto, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} required={pedeTexto.obrigatorio} aria-required={pedeTexto.obrigatorio} />
             {contador}
           </label>
@@ -169,25 +169,25 @@ export function DialogoEscrita({ titulo, aviso = null, ambiente, limitesTexto, r
         {faixa && (
           <>
             <label className="campo">
-              <span>Filial</span>
-              <select className="entrada" value={filial} onChange={(e) => edita(setFilial, e.target.value)}>
+              <span>Filial<AsteriscoObrigatorio /></span>
+              <select className="entrada" required aria-required="true" value={filial} onChange={(e) => edita(setFilial, e.target.value)}>
                 <option value="">Escolha a filial</option>
                 {faixa.filiais.map((f) => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
               </select>
             </label>
             <div className="formulario formulario-dialogo">
               <label className="campo">
-                <span>Número inicial</span>
-                <input className="entrada" inputMode="numeric" value={inicial} onChange={(e) => edita(setInicial, e.target.value)} aria-invalid={invalido} />
+                <span>Número inicial<AsteriscoObrigatorio /></span>
+                <input className="entrada" inputMode="numeric" required aria-required="true" value={inicial} onChange={(e) => edita(setInicial, e.target.value)} aria-invalid={invalido} />
               </label>
               <label className="campo">
-                <span>Número final</span>
-                <input className="entrada" inputMode="numeric" value={final} onChange={(e) => edita(setFinal, e.target.value)} aria-invalid={invalido} />
+                <span>Número final<AsteriscoObrigatorio /></span>
+                <input className="entrada" inputMode="numeric" required aria-required="true" value={final} onChange={(e) => edita(setFinal, e.target.value)} aria-invalid={invalido} />
               </label>
             </div>
             <label className="campo">
-              <span>{faixa.rotuloTexto}</span>
-              <textarea className="entrada" rows={3} value={texto} onChange={(e) => edita(setTexto, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} />
+              <span>{faixa.rotuloTexto}<AsteriscoObrigatorio /></span>
+              <textarea className="entrada" rows={3} required aria-required="true" value={texto} onChange={(e) => edita(setTexto, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} />
               {contador}
             </label>
           </>

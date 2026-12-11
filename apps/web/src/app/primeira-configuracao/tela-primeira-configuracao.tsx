@@ -383,7 +383,7 @@ export function TelaPrimeiraConfiguracao({
       detalhe:
         novoStatus.status === 'ativo'
           ? 'Envio transacional habilitado. Continue com Banco de Dados ou 1º Superadmin.'
-          : 'Você pode ativar o SMTP mais tarde em Plataforma › E-mail (SMTP).',
+          : 'Você pode ativar o SMTP mais tarde em Plataforma › E-mail (aba Servidor SMTP).',
     });
   };
 

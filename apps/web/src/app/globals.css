@@ -24,7 +24,8 @@ a { color: var(--mx-cor-azul-noite); }
 .marca { font-weight: var(--mx-peso-titulo); letter-spacing: .02em; }
 /* Botões: estilo único de @macuxierp/ui/botoes.css (MC-0008); aqui só o que é do shell. */
 .campo { display: block; margin-bottom: 16px; }
-.campo span { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.campo > span:not(.mx-obrigatorio-ast) { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; }
+.campo .mx-obrigatorio-ast { display: inline; margin: 0 0 0 3px; font-weight: var(--mx-peso-titulo); font-size: inherit; color: var(--mx-cor-erro-texto); }
 .campo > label { display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); color: var(--mx-cor-grafite); margin-bottom: 6px; }
 .campo input, .campo select { width: 100%; padding: 0 12px; height: var(--mx-medida-altura-campo); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); }
 .campo input[type='checkbox'], .campo input[type='radio'] { height: auto; padding: 0; }
@@ -1110,6 +1111,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-topo h1 { margin: 0; }
 .bd-atualizado { font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
 .bd-grade-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 4px; }
+.bd-grade-kpi-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 4px; }
 .bd-kpi { background: var(--mx-cor-branco); border: 1px solid var(--mx-cor-borda-tabela); border-radius: var(--mx-medida-canto-cartao, 8px); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bd-kpi-rotulo { font-size: var(--mx-tamanho-micro); font-weight: var(--mx-peso-rotulo-dado); color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: var(--mx-letras-caixa-alta); }
 .bd-kpi-valor { font-size: var(--mx-tamanho-grande); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-grafite); overflow-wrap: anywhere; }
@@ -1201,7 +1203,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
   .bd-etapas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .bd-grade-kpi, .bd-etapas, .bd-modal-auth { grid-template-columns: minmax(0, 1fr); }
+  .bd-grade-kpi, .bd-grade-kpi-2, .bd-etapas, .bd-modal-auth { grid-template-columns: minmax(0, 1fr); }
   .bd-grade-12 { grid-template-columns: minmax(0, 1fr); }
   .bd-col-2, .bd-col-3, .bd-col-4, .bd-col-5, .bd-col-6, .bd-col-8, .bd-col-12 { grid-column: span 1; }
   .bd-rodape button, .bd-modal-rodape button { width: 100%; min-height: 44px; }
@@ -1306,6 +1308,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .campo-com-botao > input { flex: 1 1 0; min-width: 0; }
 .campo-com-botao > button { flex: none; white-space: nowrap; }
 .campo-com-sufixo { display: flex; align-items: stretch; border: 1px solid var(--mx-cor-borda-campo); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-branco); overflow: hidden; min-height: var(--mx-medida-altura-campo); }
+.campo-com-sufixo:has(> input[required]:not(:disabled):not([readonly]):not([aria-invalid="true"])) { border-color: var(--mx-cor-campo-obrigatorio-borda); }
 .campo-com-sufixo:focus-within { outline: 2px solid var(--mx-cor-azul-noite); outline-offset: 1px; }
 .campo-com-sufixo > input { flex: 1 1 0; min-width: 0; border: 0 !important; background: transparent; padding: 0 10px; font: inherit; height: auto; }
 .nova-empresa-wizard .campo span.campo-sufixo,

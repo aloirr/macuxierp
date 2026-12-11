@@ -43,7 +43,6 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Banco de Dados',
       'Contas',
       'E-mail',
-      'E-mail (SMTP)',
       'Empresas',
       'Meu autenticador (2FA)',
       'Notificações',
@@ -51,6 +50,7 @@ describe('montarMenuCasca: menu modular unificado por perfil × empresa (Fase ER
       'Repositórios de programas',
       'Usuários',
     ]);
+    expect((plat.entradas ?? []).map((f) => f.rotulo)).not.toContain('E-mail (SMTP)');
     expect(JSON.stringify(grupos)).not.toMatch(/\/plataforma\/(empresas\/|licencas|integracoes)/);
   });
   it('Superadmin com permissão plataforma.integracoes vê Empresa › Integração mesmo quando o módulo integracao-fdv não está licenciado', () => {

@@ -19,7 +19,7 @@ describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
       '/plataforma/acesso/auditoria', '/plataforma/contas', '/plataforma', '/plataforma/notificacoes', '/plataforma/programas', '/plataforma/acesso',
     ]);
   });
-  it('o Analista vê Contas, Usuários e Repositórios de programas; o Master vê todas as exclusivas de Plataforma (incluindo Contas, E-mail (SMTP) e Meu autenticador (2FA)); sem permissões (API anterior) valem as do perfil pela matriz', () => {
+  it('o Analista vê Contas, Usuários e Repositórios de programas; o Master vê todas as exclusivas de Plataforma (com E-mail unificado e sem item duplicado E-mail (SMTP)); sem permissões (API anterior) valem as do perfil pela matriz', () => {
     const consulta = entradasPlataforma({ permissoes: ['plataforma.acesso'], perfil: 'consulta_equipe' });
     expect(rotulos(consulta)).toEqual(['Contas', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'superadmin' }))).toEqual([
@@ -28,7 +28,6 @@ describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
       'Banco de Dados',
       'Contas',
       'E-mail',
-      'E-mail (SMTP)',
       'Empresas',
       'Meu autenticador (2FA)',
       'Notificações',
@@ -36,6 +35,8 @@ describe('grupo Plataforma, fonte única (T-0159 + Fase ERP-1D)', () => {
       'Repositórios de programas',
       'Usuários',
     ]);
+    expect(rotulos(entradasPlataforma({ permissoes: ['plataforma.smtp.ver'], perfil: 'administrador' }))).toContain('E-mail');
+    expect(rotulos(entradasPlataforma({ permissoes: ['plataforma.smtp.ver'], perfil: 'administrador' }))).not.toContain('E-mail (SMTP)');
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: 'administrador' }))).toEqual(['Auditoria', 'Contas', 'Empresas', 'Notificações', 'Repositórios de programas', 'Usuários']);
     expect(rotulos(entradasPlataforma({ permissoes: undefined, perfil: undefined }))).toEqual(['Contas', 'Empresas', 'Repositórios de programas', 'Usuários']);
   });

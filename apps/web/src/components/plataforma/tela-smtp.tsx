@@ -1,6 +1,6 @@
 'use client';
 import type { EscopoSmtp, StatusSmtp, TlsSmtp } from '@macuxierp/platform-sdk';
-import { Chip, Dialogo, IconeOlho } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, IconeOlho } from '@macuxierp/ui';
 import { useState, useTransition } from 'react';
 import {
   criarFormularioSmtpInicial,
@@ -10,8 +10,6 @@ import {
   montarPayloadConfigSmtp,
   montarPayloadEnvioTesteSmtp,
   rotuloCategoriaSmtp,
-  rotuloEscopoSmtp,
-  rotuloSegurancaSmtp,
   type AcoesTelaSmtp,
   type DiagnosticoSmtpVisual,
   type FormularioSmtpEstado,
@@ -19,6 +17,8 @@ import {
 
 export interface PropsTelaSmtp {
   modo: 'plataforma' | 'setup';
+  /** Quando true (embutido na aba Servidor SMTP de Plataforma › E-mail), omite o cabeçalho próprio duplicado. */
+  embutido?: boolean;
   statusInicial: StatusSmtp;
   acoes: AcoesTelaSmtp;
   /** Callback opcional acionado após salvar ou marcar como pendente (ex.: atualiza o cartão na Primeira configuração). */
@@ -29,22 +29,17 @@ export interface PropsTelaSmtp {
   diagnosticoInicial?: DiagnosticoSmtpVisual | null;
 }
 
-const DIAGNOSTICO_PADRAO: DiagnosticoSmtpVisual = {
-  tom: 'neutro',
-  titulo: 'Diagnóstico',
-  detalhe:
-    'Use Testar conexão e autenticação para validar rede, TLS e login, ou Enviar e-mail de teste para validar o envio ao destinatário informado.',
-};
-
 /**
- * Painel reutilizável de E-mail transacional (SMTP) — paridade 1:1 com Macuxi FDV.
- * Usado em `/plataforma/smtp` (`modo="plataforma"`) e na `/primeira-configuracao` (`modo="setup"`).
- * - MENOS É MAIS: 4 KPIs horizontais + grade 12 colunas 100% preenchida.
+ * Painel reutilizável de Servidor SMTP — paridade 1:1 com Macuxi FDV (T-0242).
+ * Usado na aba `Servidor SMTP` de `Plataforma › E-mail` (`modo="plataforma"`, `embutido`) e na `/primeira-configuracao` (`modo="setup"`).
+ * - MENOS É MAIS: 2 KPIs de estado (100% horizontal, sem repetir campos editáveis) + cartão Parâmetros de envio em grade 12 colunas.
+ * - Destaque oficial de campos obrigatórios (`#FFF8EB` / `#A47838` + `*` em `#A8261B`).
  * - Regra F12: barra única de botões no rodapé, juntos (ação principal à esquerda, destrutivo à direita, sem vão gigante).
  * - Zero presets não autorizados e zero exposição de senha salva.
  */
 export function TelaSmtp({
   modo,
+  embutido = false,
   statusInicial,
   acoes,
   aoAtualizarStatus,
@@ -61,7 +56,6 @@ export function TelaSmtp({
   const [pendente, iniciar] = useTransition();
 
   const ativo = status.status === 'ativo';
-  const servidorAtual = status.host && status.porta ? `${status.host}:${status.porta}` : 'Não configurado';
   const idPrefix = modo === 'setup' ? 'setup-smtp' : 'plat-smtp';
 
   const atualizarCampo = <K extends keyof FormularioSmtpEstado>(campo: K, valor: FormularioSmtpEstado[K]) => {
@@ -190,7 +184,7 @@ export function TelaSmtp({
         setDiagnostico({
           tom: 'ok',
           titulo: 'Configuração SMTP salva e ativada.',
-          detalhe: 'Aplicada imediatamente sem alterar arquivos manuais. A senha permanece cifrada.',
+          detalhe: 'Envio transacional ativo.',
           categoria: 'ok',
         });
         aoAtualizarStatus?.(res.valor);
@@ -226,61 +220,53 @@ export function TelaSmtp({
     });
   };
 
-  const diagAtual = diagnostico ?? DIAGNOSTICO_PADRAO;
+  const subtextoUltimoTeste = status.ultimo_teste
+    ? status.ultimo_teste.ok && status.ultimo_teste.categoria === 'ok'
+      ? 'Sucesso'
+      : `${rotuloCategoriaSmtp(status.ultimo_teste.categoria)} · ${status.ultimo_teste.ok ? 'sucesso' : 'falha'}`
+    : null;
 
   return (
     <div className="bd-pagina" data-tela-smtp={modo}>
-      <div className="bd-topo">
-        <div>
-          {modo === 'plataforma' ? <h1>E-mail transacional (SMTP)</h1> : <h2>E-mail transacional (SMTP)</h2>}
-          <p className="bd-atualizado">Configuração transacional da API e do Worker.</p>
+      {!embutido ? (
+        <div className="bd-topo">
+          <div>
+            {modo === 'plataforma' ? <h1>Servidor SMTP</h1> : <h2>Servidor SMTP</h2>}
+          </div>
         </div>
-        <Chip tom={ativo ? 'sucesso' : 'aviso'}>{ativo ? 'SMTP ativo' : 'SMTP pendente'}</Chip>
-      </div>
+      ) : null}
 
-      {/* 4 KPIs horizontais preenchendo 100% da largura (MENOS É MAIS) */}
-      <section className="bd-grade-kpi" aria-label="Resumo do servidor SMTP">
+      {/* 2 KPIs de estado ocupando 100% da largura horizontal (MENOS É MAIS — zero repetição dos campos abaixo) */}
+      <section className="bd-grade-kpi-2" aria-label="Estado do servidor SMTP">
         <div className="bd-kpi">
           <span className="bd-kpi-rotulo">Status do envio</span>
           <span className="bd-kpi-valor">{ativo ? 'Ativo' : 'Pendente'}</span>
-          <span className="bd-kpi-sub">{ativo ? 'Envio transacional habilitado' : 'Envio desativado'}</span>
-        </div>
-
-        <div className="bd-kpi">
-          <span className="bd-kpi-rotulo">Servidor atual</span>
-          <span className="bd-kpi-valor bd-codigo">{servidorAtual}</span>
-          <span className="bd-kpi-sub">
-            {status.host ? `${rotuloSegurancaSmtp(status.tls)} · ${status.tem_senha ? 'autenticado' : 'sem senha'}` : 'Sem servidor salvo'}
-          </span>
-        </div>
-
-        <div className="bd-kpi">
-          <span className="bd-kpi-rotulo">Escopo</span>
-          <span className="bd-kpi-valor">{rotuloEscopoSmtp(status.escopo)}</span>
-          <span className="bd-kpi-sub">Aplicado em API + Worker</span>
         </div>
 
         <div className="bd-kpi">
           <span className="bd-kpi-rotulo">Último teste</span>
           <span className="bd-kpi-valor">{formatarDataManausCurta(status.ultimo_teste?.em)}</span>
-          <span className="bd-kpi-sub">
-            {status.ultimo_teste
-              ? `${rotuloCategoriaSmtp(status.ultimo_teste.categoria)} · ${status.ultimo_teste.ok ? 'sucesso' : 'falha'}`
-              : 'Sem testes registrados'}
-          </span>
+          {subtextoUltimoTeste ? <span className="bd-kpi-sub">{subtextoUltimoTeste}</span> : null}
         </div>
       </section>
 
       {/* Formulário em grade de 12 colunas (100% horizontal) */}
-      <section className="bd-cartao" aria-label="Parâmetros do servidor SMTP">
+      <section className="bd-cartao" aria-label="Parâmetros de envio">
+        <div className="bd-cartao-topo">
+          <h2>Parâmetros de envio</h2>
+        </div>
         <div className="bd-grade-12">
-          <div className="bd-col-6">
+          <div className="bd-col-5">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-host`}>Servidor SMTP</label>
+              <label htmlFor={`${idPrefix}-host`}>
+                Servidor<AsteriscoObrigatorio />
+              </label>
               <input
                 id={`${idPrefix}-host`}
                 name="host"
                 type="text"
+                required
+                aria-required="true"
                 value={form.host}
                 placeholder="Ex.: smtp.provedor.com"
                 autoComplete="off"
@@ -298,12 +284,16 @@ export function TelaSmtp({
 
           <div className="bd-col-2">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-porta`}>Porta</label>
+              <label htmlFor={`${idPrefix}-porta`}>
+                Porta<AsteriscoObrigatorio />
+              </label>
               <input
                 id={`${idPrefix}-porta`}
                 name="porta"
                 type="text"
                 inputMode="numeric"
+                required
+                aria-required="true"
                 value={form.porta}
                 placeholder="587 ou 465"
                 autoComplete="off"
@@ -317,25 +307,49 @@ export function TelaSmtp({
             </div>
           </div>
 
-          <div className="bd-col-4">
+          <div className="bd-col-2">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-tls`}>Segurança</label>
+              <label htmlFor={`${idPrefix}-tls`}>
+                Segurança<AsteriscoObrigatorio />
+              </label>
               <select
                 id={`${idPrefix}-tls`}
                 name="tls"
+                required
+                aria-required="true"
                 value={form.tls}
                 disabled={pendente}
                 onChange={(e) => atualizarCampo('tls', e.target.value as TlsSmtp)}
               >
-                <option value="starttls">STARTTLS (porta 587)</option>
-                <option value="tls">TLS implícito (porta 465)</option>
+                <option value="starttls">STARTTLS</option>
+                <option value="tls">TLS implícito</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="bd-col-3">
+            <div className="campo">
+              <label htmlFor={`${idPrefix}-escopo`}>
+                Escopo<AsteriscoObrigatorio />
+              </label>
+              <select
+                id={`${idPrefix}-escopo`}
+                name="escopo"
+                required
+                aria-required="true"
+                value={form.escopo}
+                disabled={pendente}
+                onChange={(e) => atualizarCampo('escopo', e.target.value as EscopoSmtp)}
+              >
+                <option value="produto">Somente este produto</option>
+                <option value="ambos">ERP e FDV</option>
               </select>
             </div>
           </div>
 
           <div className="bd-col-4">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-usuario`}>Usuário SMTP</label>
+              <label htmlFor={`${idPrefix}-usuario`}>Usuário</label>
               <input
                 id={`${idPrefix}-usuario`}
                 name="usuario"
@@ -357,7 +371,7 @@ export function TelaSmtp({
 
           <div className="bd-col-4">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-senha`}>Senha SMTP</label>
+              <label htmlFor={`${idPrefix}-senha`}>Senha</label>
               <div className="setup-campo-senha">
                 <input
                   id={`${idPrefix}-senha`}
@@ -392,11 +406,15 @@ export function TelaSmtp({
 
           <div className="bd-col-4">
             <div className="campo">
-              <label htmlFor={`${idPrefix}-remetente`}>Remetente (From)</label>
+              <label htmlFor={`${idPrefix}-remetente`}>
+                Remetente<AsteriscoObrigatorio />
+              </label>
               <input
                 id={`${idPrefix}-remetente`}
                 name="remetente"
                 type="text"
+                required
+                aria-required="true"
                 value={form.remetente}
                 placeholder="Macuxi <nao-responda@seudominio.com.br>"
                 autoComplete="off"
@@ -412,7 +430,7 @@ export function TelaSmtp({
             </div>
           </div>
 
-          <div className="bd-col-6">
+          <div className="bd-col-12">
             <div className="campo">
               <label htmlFor={`${idPrefix}-destinatario`}>Destinatário para e-mail de teste</label>
               <input
@@ -433,45 +451,31 @@ export function TelaSmtp({
               ) : null}
             </div>
           </div>
-
-          <div className="bd-col-6">
-            <div className="campo">
-              <label htmlFor={`${idPrefix}-escopo`}>Aplicação da configuração</label>
-              <select
-                id={`${idPrefix}-escopo`}
-                name="escopo"
-                value={form.escopo}
-                disabled={pendente}
-                onChange={(e) => atualizarCampo('escopo', e.target.value as EscopoSmtp)}
-              >
-                <option value="produto">Aplicar somente neste produto</option>
-                <option value="ambos">Compartilhar entre Macuxi ERP e Macuxi FDV</option>
-              </select>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* Diagnóstico claro (distingue conexão/auth/TLS/DNS/rede vs remetente/destinatário/aceitação) */}
-      <div
-        className={`setup-diag setup-diag--${diagAtual.tom}`}
-        role={diagAtual.tom === 'erro' ? 'alert' : 'status'}
-        data-diag-smtp={diagAtual.categoria ?? diagAtual.tom}
-      >
-        <strong>{diagAtual.titulo}</strong>
-        <span>{diagAtual.detalhe}</span>
-      </div>
+      {/* Diagnóstico claro (exibido somente quando há retorno real de validação, teste ou salvamento) */}
+      {diagnostico ? (
+        <div
+          className={`setup-diag setup-diag--${diagnostico.tom}`}
+          role={diagnostico.tom === 'erro' ? 'alert' : 'status'}
+          data-diag-smtp={diagnostico.categoria ?? diagnostico.tom}
+        >
+          <strong>{diagnostico.titulo}</strong>
+          <span>{diagnostico.detalhe}</span>
+        </div>
+      ) : null}
 
       {/* Regra F12: barra única no rodapé, botões JUNTOS sem vão gigante, ação principal à esquerda e destrutivo à direita */}
-      <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações de E-mail (SMTP)">
+      <div className="rodape-pagina setup-barra-botoes" role="region" aria-label="Ações do Servidor SMTP">
         <button type="button" className="mx-botao" disabled={pendente} onClick={executarSalvar}>
-          {acaoAtiva === 'salvar' ? 'Salvando…' : 'Salvar e ativar SMTP'}
+          {acaoAtiva === 'salvar' ? 'Salvando…' : 'Salvar'}
         </button>
         <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={executarTestarConexao}>
-          {acaoAtiva === 'testar' ? 'Testando…' : 'Testar conexão e autenticação'}
+          {acaoAtiva === 'testar' ? 'Testando…' : 'Testar conexão'}
         </button>
         <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={executarEnviarTeste}>
-          {acaoAtiva === 'enviar' ? 'Enviando…' : 'Enviar e-mail de teste'}
+          {acaoAtiva === 'enviar' ? 'Enviando…' : 'Enviar teste'}
         </button>
         {aoVoltar ? (
           <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={aoVoltar}>
@@ -490,7 +494,7 @@ export function TelaSmtp({
 
       {modalPendente ? (
         <Dialogo
-          titulo="Deixar E-mail (SMTP) pendente?"
+          titulo="Deixar servidor SMTP pendente?"
           aoFechar={() => setModalPendente(false)}
           rodape={
             <div className="setup-barra-botoes">

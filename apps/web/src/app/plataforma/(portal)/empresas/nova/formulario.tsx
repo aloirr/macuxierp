@@ -12,7 +12,7 @@ import {
   type ModoInicioAssinatura,
   type Plano,
 } from '@macuxierp/platform-sdk';
-import { RegiaoErros } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros } from '@macuxierp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import {
   consultarCnpjPlataformaAcao,
@@ -461,12 +461,16 @@ export function FormularioEmpresa({
       {s.etapa === 1 && (
         <div className="formulario" data-testid="nova-empresa-etapa-1">
           <div className="campo campo-col-5">
-            <label htmlFor="ne-cnpj">CNPJ</label>
+            <label htmlFor="ne-cnpj">
+              CNPJ<AsteriscoObrigatorio />
+            </label>
             <div className="campo-com-botao">
               <input
                 id="ne-cnpj"
                 name="cnpj"
                 inputMode="numeric"
+                required
+                aria-required="true"
                 placeholder="00.000.000/0000-00"
                 maxLength={18}
                 value={s.cnpj}
@@ -493,11 +497,12 @@ export function FormularioEmpresa({
           </div>
 
           <label className="campo campo-col-4">
-            <span>Razão social</span>
+            <span>Razão social<AsteriscoObrigatorio /></span>
             <input
               name="razao_social"
               maxLength={150}
               required
+              aria-required="true"
               value={s.razao_social}
               onChange={(e) => {
                 const valor = e.target.value;
@@ -541,9 +546,11 @@ export function FormularioEmpresa({
           </label>
 
           <label className="campo campo-col-3">
-            <span>Regime tributário</span>
+            <span>Regime tributário<AsteriscoObrigatorio /></span>
             <select
               name="crt"
+              required
+              aria-required="true"
               value={s.crt}
               onChange={(e) => {
                 const val = e.target.value as '1' | '2' | '3' | '4';
@@ -698,12 +705,16 @@ export function FormularioEmpresa({
           </label>
 
           <div className="campo campo-col-5">
-            <label htmlFor="ne-subdominio">Subdomínio da empresa</label>
+            <label htmlFor="ne-subdominio">
+              Subdomínio da empresa<AsteriscoObrigatorio />
+            </label>
             <div className="campo-com-sufixo">
               <input
                 id="ne-subdominio"
                 name="slug_subdominio"
                 maxLength={32}
+                required
+                aria-required="true"
                 placeholder="minha-empresa"
                 autoComplete="off"
                 spellCheck={false}
@@ -820,9 +831,11 @@ export function FormularioEmpresa({
           </label>
 
           <label className="campo campo-col-1">
-            <span>UF</span>
+            <span>UF<AsteriscoObrigatorio /></span>
             <select
               name="uf"
+              required
+              aria-required="true"
               value={s.uf}
               onChange={(e) => {
                 const novaUf = e.target.value;
@@ -875,9 +888,11 @@ export function FormularioEmpresa({
           </label>
 
           <label className="campo campo-col-3">
-            <span>Fuso horário</span>
+            <span>Fuso horário<AsteriscoObrigatorio /></span>
             <select
               name="fuso"
+              required
+              aria-required="true"
               value={s.fuso}
               onChange={(e) => setS((atual) => ({ ...atual, fuso: e.target.value }))}
             >
@@ -989,9 +1004,11 @@ export function FormularioEmpresa({
                 </div>
 
                 <label className="campo campo-col-6">
-                  <span>Modo de início</span>
+                  <span>Modo de início<AsteriscoObrigatorio /></span>
                   <select
                     name="modo_inicio"
+                    required
+                    aria-required="true"
                     value={s.modo_inicio}
                     onChange={(e) =>
                       setS((atual) => ({
@@ -1011,12 +1028,14 @@ export function FormularioEmpresa({
                 {ehComboFdv ? (
                   <>
                     <label className={`campo ${temFilialExtra ? 'campo-col-6' : 'campo-col-12'}`}>
-                      <span>Vendedores móveis (FDV)</span>
+                      <span>Vendedores móveis (FDV)<AsteriscoObrigatorio /></span>
                       <input
                         type="number"
                         name="vendedores_fdv"
                         min={1}
                         max={10000}
+                        required
+                        aria-required="true"
                         value={s.vendedores_fdv}
                         onChange={(e) => {
                           setS((atual) => ({
@@ -1146,10 +1165,12 @@ export function FormularioEmpresa({
           {s.criar_admin ? (
             <>
               <label className="campo campo-col-5">
-                <span>Nome completo</span>
+                <span>Nome completo<AsteriscoObrigatorio /></span>
                 <input
                   name="admin_nome"
                   maxLength={120}
+                  required
+                  aria-required="true"
                   autoComplete="off"
                   value={s.admin_nome}
                   onChange={(e) => {
@@ -1163,12 +1184,16 @@ export function FormularioEmpresa({
               </label>
 
               <div className="campo campo-col-7">
-                <label htmlFor="ne-admin-usuario">Usuário (login e e-mail)</label>
+                <label htmlFor="ne-admin-usuario">
+                  Usuário (login e e-mail)<AsteriscoObrigatorio />
+                </label>
                 <div className="campo-com-sufixo">
                   <input
                     id="ne-admin-usuario"
                     name="admin_usuario"
                     maxLength={64}
+                    required
+                    aria-required="true"
                     placeholder="nome.sobrenome"
                     autoComplete="off"
                     spellCheck={false}
@@ -1191,13 +1216,17 @@ export function FormularioEmpresa({
               </div>
 
               <div className="campo campo-col-6">
-                <label htmlFor="ne-admin-senha">Senha inicial</label>
+                <label htmlFor="ne-admin-senha">
+                  Senha inicial<AsteriscoObrigatorio />
+                </label>
                 <div className="campo-com-botao">
                   <input
                     id="ne-admin-senha"
                     name="admin_senha"
                     type={mostrarSenha ? 'text' : 'password'}
                     maxLength={SENHA_MAXIMA}
+                    required
+                    aria-required="true"
                     autoComplete="new-password"
                     value={s.admin_senha}
                     onChange={(e) => {
