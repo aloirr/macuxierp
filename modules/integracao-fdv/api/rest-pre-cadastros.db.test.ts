@@ -572,7 +572,7 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     );
     expect(eventosRecAposRep).toHaveLength(1);
 
-    // Reenvio (revisao > 1) após recusa sem external_id não colide na UNIQUE de external_id e entra como 'reenviado'
+    // O consumidor FDV usa uma chave externa por revisão e mantém o UUID da origem.
     const uuidReenvio = U();
     const rRev1 = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
       cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r1' },
@@ -586,13 +586,25 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     });
     expect(rRev1Rec.status).toBe(200);
 
-    const corpoRev2 = { cliente_uuid: uuidReenvio, revisao: 2, razao_social: 'Cliente Reenvio R2', documento: CNPJ_VALIDO };
+    const corpoRev2 = {
+      external_id: `${uuidReenvio}:r2`,
+      cliente_uuid: uuidReenvio,
+      revisao: 2,
+      razao_social: 'Cliente Reenvio R2',
+      documento: CNPJ_VALIDO,
+    };
     const rRev2 = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
       cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r2' },
       corpo: corpoRev2,
     });
     expect(rRev2.status).toBe(201);
-    expect(rRev2.corpo).toMatchObject({ external_id: null, cliente_uuid: uuidReenvio, revisao: 2, situacao: 'reenviado', status: 'pendente' });
+    expect(rRev2.corpo).toMatchObject({
+      external_id: corpoRev2.external_id,
+      cliente_uuid: uuidReenvio,
+      revisao: 2,
+      situacao: 'reenviado',
+      status: 'pendente',
+    });
 
     const rRev2Natural = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
       cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'pre-idem-reenvio-r2-dup' },
@@ -600,6 +612,19 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     });
     expect(rRev2Natural.status).toBe(200);
     expect(rRev2Natural.corpo.id).toBe(rRev2.corpo.id);
+    const retornoRev2 = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${rRev2.corpo.id}`, {
+      corpo: { status: 'vinculado', cliente_id: U() },
+    });
+    expect(retornoRev2.status).toBe(200);
+    expect(retornoRev2.corpo).toMatchObject({ cliente_uuid: uuidReenvio, revisao: 2, status: 'vinculado' });
+    const historico = await adm(
+      'SELECT id, revisao, situacao FROM integracao_fdv.cliente_recebido WHERE tenant_id = $1 AND cliente_uuid = $2 ORDER BY revisao',
+      [tenantA, uuidReenvio],
+    );
+    expect(historico).toEqual([
+      { id: rRev1.corpo.id, revisao: 1, situacao: 'recusado' },
+      { id: rRev2.corpo.id, revisao: 2, situacao: 'aceito' },
+    ]);
 
     // PATCH em registro inexistente ou de outro tenant -> 404 NAO_ENCONTRADO
     expect((await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${U()}`, { corpo: { vendedor_external_id: 'V-1' } })).status).toBe(404);
