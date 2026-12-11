@@ -32,6 +32,7 @@ describe('Guia da API REST v1 em PDF (Simulação Enxuta v4)', () => {
     expect(texto).toContain('Integracao Minima \\(Dia 1\\)');
     expect(texto).toContain('x-macuxi-obrigatorio-mvp');
     expect(texto).toContain('POST /v1/pedidos/{id}/retorno');
+    expect(texto).toContain('chave natural limpa do ERP de origem');
     expect(texto).toContain('8 MiB');
     expect(texto).toContain('Pagina 1 de ');
   });

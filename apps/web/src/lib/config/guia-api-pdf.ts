@@ -307,6 +307,9 @@ export function gerarGuiaApiRestPdf(): Uint8Array {
     `- Compressao HTTP (opcional): aceita Accept-Encoding e Content-Encoding com gzip ou br, sujeito ao teto estrito de ${tetoMib} MiB apos descompressao (HTTP 413 acima do limite).`,
   );
   pdf.paragrafo(
+    '- Identificador externo (external_id): use a chave natural limpa do ERP de origem (ate 200 caracteres), sem prefixo de empresa nem de entidade, separando chaves compostas por hifen (ex.: filial 0101001, cliente 000001-01, produto CXD13062, tabela AM1, preco 0101001-AM1-CXD13062-UN). Registros nativos do ERP permanecem com external_id nulo.',
+  );
+  pdf.paragrafo(
     '- Notas fiscais: recurso imutavel (RN-INF-19) com acesso exclusivamente de leitura e notificacao via webhook.',
   );
 
