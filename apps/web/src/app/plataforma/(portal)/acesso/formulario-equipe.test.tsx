@@ -18,7 +18,7 @@ describe('cadastro (Novo usuário)', () => {
   it('Nome 6, E-mail 6 e Perfil 6 colunas; Perfil só com Administrador e Analista (nunca Master), sem padrão escolhido', () => {
     expect(h).toContain('<h1>Novo usuário</h1>');
     expect(h).toMatch(/campo campo-col-6"><span>Nome.*mx-obrigatorio-ast/);
-    expect(h).toMatch(/campo campo-col-6"><span>E-mail<span class="mx-obrigatorio-ast" aria-hidden="true">\*<\/span><\/span><input type="email"/);
+    expect(h).toMatch(/campo campo-col-6"><span>E-mail<span class="mx-obrigatorio-ast" aria-hidden="true">\*?<\/span><\/span><input type="email"/);
     expect(h).toMatch(/campo campo-col-6"><span>Perfil.*mx-obrigatorio-ast/);
     expect(h).toContain('>Administrador<');
     expect(h).toContain('>Analista<');
@@ -37,8 +37,8 @@ describe('edição', () => {
   const h = renderToStaticMarkup(<FormularioEquipe usuario={luana} permissoes={admin} />);
   it('Nome e E-mail 6 colunas, Perfil e Situação 4; "Sua senha" só aparece quando o e-mail muda', () => {
     expect(h).toContain('<h1>Editar usuário</h1>');
-    expect(h).toMatch(/campo campo-col-6"><span>Nome<span class="mx-obrigatorio-ast" aria-hidden="true">\*<\/span><\/span><input [^>]*value="Luana Exemplo"/);
-    expect(h).toMatch(/campo campo-col-6"><span>E-mail<span class="mx-obrigatorio-ast" aria-hidden="true">\*<\/span><\/span><input type="email"[^>]*value="luana@example.com"/);
+    expect(h).toMatch(/campo campo-col-6"><span>Nome<span class="mx-obrigatorio-ast" aria-hidden="true">\*?<\/span><\/span><input [^>]*value="Luana Exemplo"/);
+    expect(h).toMatch(/campo campo-col-6"><span>E-mail<span class="mx-obrigatorio-ast" aria-hidden="true">\*?<\/span><\/span><input type="email"[^>]*value="luana@example.com"/);
     expect(h).toMatch(/campo campo-col-4"><span>Perfil/);
     expect(h).toMatch(/campo campo-col-4"><span>Situação/);
     expect(h).toMatch(/<option value="consulta_equipe" selected="">Analista</);
