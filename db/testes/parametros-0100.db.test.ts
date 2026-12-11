@@ -102,13 +102,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — parâmetros por seção (T-
       expect(um(`SELECT obj_description('${s}.parametro'::regclass) LIKE '%0100%' AS c`)).toEqual({
         c: true,
       });
-      // external_id: 200 no cadastros (chave do Hub, 0054), 64 nos demais.
+      // external_id: 200 em todos os schemas após a 0151 (ADR 0019).
       expect(
         um(
           `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
            WHERE conrelid = '${s}.parametro'::regclass AND conname = 'parametro_external_id_check'`,
         ),
-      ).toEqual({ def: `CHECK ((length(external_id) <= ${s === 'cadastros' ? 200 : 64}))` });
+      ).toEqual({ def: 'CHECK ((length(external_id) <= 200))' });
     }
   });
 
