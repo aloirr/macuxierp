@@ -1,6 +1,13 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 11h53 (Manaus, UTC−4)** — **`T-0242` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0254` no FDV): Destaque Global de Campos Obrigatórios + Unificação `Plataforma › E-mail`:**
+Atualizado em **11/12/2026 12h26 (Manaus, UTC−4)** — **`T-0243` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0255` no FDV e `aloirr/macuxifdv-simulador` PR `#28` `a1f0f2c`): Padronização Global de `external_id` (Chaves Naturais Limpas + ADR 0019 `<= 200`):**
+- **Entregas mergeadas (1 PR por dono, CI 100% verde):**
+  - `banco-dados` **PR `#1724`** (`9761752a`): migração aditiva/idempotente `0151_external_id_limite_200_global.sql` alinhando todas as 71 tabelas restantes (`plataforma`, `core`, `pedido`, `faturamento`, `fiscal`, `integracao_fdv`, `sefaz_simulador`) e a porta `plataforma.garantir_vendedor_sem_acesso` de `<= 64` para `<= 200` (ADR 0019), com `db/testes/external-id-limites-0151.db.test.ts` + ajustes (`27/27` verdes no Postgres 16 local sem Docker, `typecheck`/`lint` limpos, `corretor-redundancias` e `engenheiro-software` `LIBERADO`).
+  - `engenheiro-apps` **PR `#1725`** (`ba81b3bd`): Guia da API REST v1 em PDF (`apps/web/src/lib/config/guia-api-pdf.ts`) atualizado com a convenção oficial de chaves naturais limpas (até 200 chars, separador `-`, sem prefixo de empresa/entidade, nulo em nativos) + testes (`corretor-redundancias` e `engenheiro-software` `LIBERADO`).
+  - `gerente-projetos`: convenção oficial e exemplos atualizados em `docs/produto/06-integracao-fdv.md`, `.coord/tarefas/T-0243.md`, `.coord/quadro.md` e `ESTADO-CODEX.md`.
+- **Produção ao vivo VM `macuxi` (intacta):** Macuxi ERP **`v0.3.82`** (`main@0ef59197`, `MACUXIERP_PLANOS: '1'`, `/v1/saude` `modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`) + Macuxi Mail **`v0.3.81`** (`/saude` `banco: "ok"`). Pronto para preparar `v0.3.83` na Esteira Turbo (reunindo `T-0242` + `T-0243`) quando autorizado pelo Alexandre.
+
+## Estado anterior consolidado (`11/12/2026 11h53 Manaus`) — **`T-0242` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0254` no FDV): Destaque Global de Campos Obrigatórios + Unificação `Plataforma › E-mail`:**
 - **Entregas mergeadas (1 PR por dono, CI 100% verde):**
   - `design-de-marca` **PR `#1720`** (`986a0641`): tokens `#FFF8EB` (fundo), `#A47838` (borda) e `*` em `#A8261B` registrados em `docs/marca/decisoes.md` e `docs/marca/padrao-cadastro.md`.
   - `designer-ux` **PR `#1721`** (`11914adc`): `@macuxierp/ui` com `cssCamposObrigatorios()`, `AsteriscoObrigatorio` e `CampoSenha`.

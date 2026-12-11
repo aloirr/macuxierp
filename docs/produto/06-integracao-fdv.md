@@ -89,16 +89,39 @@ As seções anteriores deste documento permanecem válidas durante toda a transi
 
 ---
 
+## Padrão Oficial de `external_id` — Chaves Naturais Limpas (`T-0243` · ADR 0019)
+
+> **Decisão aprovada pelo Alexandre (`11/12/2026`, Manaus — `R-20261211-160000-gerente-projetos`):** todos os `external_id` de registros vindos de ERP externo, Simulador ou importador adotam exclusivamente a **chave natural limpa do ERP de origem** (até **200 caracteres** em 100% das tabelas do Macuxi ERP, migração `0151`), sem prefixo de empresa (`THA-`/`BAP-`) e sem prefixo de tabela/entidade (`FIL-`/`CLI-`/`PRO-`/`VEN-`/`FOR-`/`PRZ-`/`TAB-`/`PRE-`/`EST-`/`PED-`/`NF-`/`TIT-`).
+
+- **Registros nativos:** cadastros nascidos nativamente no Macuxi ERP (e pré-cadastros no Macuxi FDV) mantêm `external_id = NULL` (`RD-0317` / ADR 0010 / `RN-CORE-59`). Pedidos offline do App FDV continuam usando `pedido_uuid` (UUID v4).
+- **Chaves compostas:** separadas por hífen `-` (amigável a URLs REST `ext:<external_id>` sem *percent-encoding*):
+  - **Filial:** `<codigo>` (ex.: `0101001`)
+  - **Vendedor:** `<codigo_6d>` (ex.: `000001`)
+  - **Forma de pagamento:** `<codigo_forma>` (ex.: `BOLETO`, `PIX`, `DINHEIRO`, `CARTAO_CREDITO`, `CARTAO_DEBITO`)
+  - **Prazo / Condição de pagamento:** `<codigo_condicao>` (ex.: `001`, `016`, `028`)
+  - **Produto (e referências `oferece_junto` / `similares`):** `<sku>` puro (ex.: `CXD13062`)
+  - **Tabela de preço (`tabela_external_id`):** `<codigo_tabela>` puro (ex.: `AM1`, `PA1`)
+  - **Preço (item de tabela):** `<filial>-<tabela>-<sku>-<unidade>` por filial ou `<tabela>-<sku>-<unidade>` geral (ex.: `0101001-AM1-CXD13062-UN`)
+  - **Depósito e Estoque:** depósito `<filial>-<deposito>` (`0101001-01`) e saldo `<filial>-<deposito>-<sku>` (`0101001-01-CXD13062`)
+  - **Cliente:** `<codigo>-<loja>` (ex.: `000001-01`)
+  - **Pedido histórico:** `<filial>-<numero_pedido>` (ex.: `0101002-123456`)
+  - **Nota fiscal histórica:** `<filial>-<serie>-<numero_nf>` (ex.: `0101002-1-45890`)
+  - **Título / Parcela histórica:** `<filial>-<serie>-<numero_nf>-<parcela>` (ex.: `0101002-1-45890-1`)
+  - **Usuário da hierarquia comercial (`plataforma.usuario`):** `<codigo_6d>` quando houver código numérico, ou `GER-<slug>` / `SUP-<slug>` quando não houver.
+
+---
+
 ## Procedimento Operacional — Reimportação/Reenvio Idempotente de Clientes Antigos (`cliente → tabela de preços`)
 
 Aplicável sempre que uma empresa possuir clientes já cadastrados anteriormente sem `tabela_preco_external_id` preenchido (ou quando a tabela de preços for associada depois da carga inicial):
 
-1. **Garantir tabelas de preço ativas antes ou durante a carga:** certifique-se de que as tabelas de preços (ex.: `THA-TAB-AM1`) estejam cadastradas e ativas em `/v1/tabelas-preco` (ou na carga do Simulador/Conector). Caso algum cliente chegue antes da sua tabela, o ERP registra `fonte_refs.tabela_preco_id` e recompõe o vínculo automaticamente assim que a tabela for recebida (`RN-INF-03`).
+1. **Garantir tabelas de preço ativas antes ou durante a carga:** certifique-se de que as tabelas de preços (ex.: `AM1`) estejam cadastradas e ativas em `/v1/tabelas-preco` (ou na carga do Simulador/Conector). Caso algum cliente chegue antes da sua tabela, o ERP registra `fonte_refs.tabela_preco_id` e recompõe o vínculo automaticamente assim que a tabela for recebida (`RN-INF-03`).
 2. **Reimportar clientes no ERP preservando o mesmo `external_id`:** envie os clientes antigos pelo mesmo identificador externo original (`PUT /v1/clientes/ext:<external_id>`, `POST /v1/clientes/lotes` com `modo: "delta"` ou `/v1/entrada` do Simulador) informando `tabela_preco_external_id`. A escrita é **100% idempotente por `(tenant_id, external_id)`** — atualiza o registro existente sem criar duplicatas e preserva `id` UUID, pedidos e histórico.
 3. **Propagação ao Macuxi FDV (REST ou Hub):**
    - No modo **Consumidor REST (`consumidor_erp_rest`)**, a atualização de `updated_at` faz o próximo ciclo delta (`GET /v1/clientes?alterado_desde=...`) ou webhook sincronizar apenas os clientes alterados com `tabela_preco_external_id` preenchido.
    - Na **Conexão legada (Hub FDV)**, o evento `cadastros.cliente.atualizado@1` enfileira automaticamente o lote delta apenas dos clientes cujo hash de payload mudou; para reenvio manual isolado, acione `Reenviar` na entidade `clientes` em `Plataforma › Integração` — clientes já idênticos são ignorados sem duplicação.
 4. **Conferência pós-execução (aceite operacional):**
    - Conferir que a contagem de clientes ativos permanece idêntica à anterior (**0 duplicatas** por `external_id`);
-   - Conferir o preenchimento do vínculo `tabela_preco_id` no ERP e `tabela_preco_external_id` no FDV (validado na base piloto com **4.466** clientes atualizados sem duplicação e no ciclo `THA-CLI-000001` → `THA-TAB-AM1` com `AUDSUP1` R$ 102,49 e `AUDSUP2` R$ 386,12).
+   - Conferir o preenchimento do vínculo `tabela_preco_id` no ERP e `tabela_preco_external_id` no FDV (validado na base piloto com **4.466** clientes atualizados sem duplicação e no ciclo `000001-01` → `AM1` com `AUDSUP1` R$ 102,49 e `AUDSUP2` R$ 386,12).
+
 
