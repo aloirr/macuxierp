@@ -6,13 +6,13 @@
  */
 import {
   AtualizarContaUnificadaEntrada,
+  ContaUnificadaItem,
   DefinirSubdominioEmpresaEntrada,
   definirPluginPlataforma,
   definirRotaPlataforma,
   ErroApi,
   PainelContasUnificadasResposta,
   uuidDaRota,
-  type ContaUnificadaItem,
   type EmpresaUnificadaResumo,
   type PluginPlataforma,
 } from '@macuxierp/platform-sdk';
@@ -22,11 +22,19 @@ import { portaIdentidadesFdvVazia, type PortaIdentidadesFdv } from '../identidad
 const NO_STORE = Object.freeze({ 'cache-control': 'no-store', pragma: 'no-cache' });
 const noStore = <T>(corpo: T, status = 200) => ({ status, corpo, cabecalhos: NO_STORE });
 
+/** Normaliza e valida o e-mail de uma conta (ignora null, vazio, `@sem-email.invalid` ou formato inválido). */
+export function normalizarEmailConta(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const limpo = raw.trim().toLowerCase();
+  if (!limpo || limpo.endsWith('@sem-email.invalid')) return null;
+  return ContaUnificadaItem.shape.email.safeParse(limpo).success ? limpo : null;
+}
+
 interface ListaErpRaw {
   contas: Array<{
     usuario_id: string;
     nome: string;
-    email: string;
+    email: string | null;
     tenant_id: string;
     empresa_nome: string;
     slug_subdominio: string | null;
@@ -80,8 +88,9 @@ export function pluginContasUnificadasPlataforma(deps: {
         const dadosFdv = await fdv.listarContas();
 
         const mapa = new Map<string, ContaUnificadaItem>();
-        for (const u of dadosErp.contas) {
-          const chave = u.email.trim().toLowerCase();
+        for (const u of dadosErp.contas ?? []) {
+          const chave = normalizarEmailConta(u.email);
+          if (!chave) continue;
           mapa.set(chave, {
             email: chave,
             nome: u.nome,
@@ -102,8 +111,9 @@ export function pluginContasUnificadasPlataforma(deps: {
           });
         }
 
-        for (const u of dadosFdv.contas) {
-          const chave = u.email.trim().toLowerCase();
+        for (const u of dadosFdv.contas ?? []) {
+          const chave = normalizarEmailConta(u.email);
+          if (!chave) continue;
           const existente = mapa.get(chave);
           if (existente) {
             existente.fdv_ativo = Boolean(u.fdv_ativo);
@@ -133,7 +143,7 @@ export function pluginContasUnificadasPlataforma(deps: {
         }
 
         const empMapa = new Map<string, EmpresaUnificadaResumo>();
-        for (const emp of dadosErp.empresas) {
+        for (const emp of dadosErp.empresas ?? []) {
           const chave = (emp.slug_subdominio ?? emp.nome).toLowerCase();
           empMapa.set(chave, {
             nome: emp.nome,
@@ -142,7 +152,7 @@ export function pluginContasUnificadasPlataforma(deps: {
             modulos_fdv: [],
           });
         }
-        for (const emp of dadosFdv.empresas) {
+        for (const emp of dadosFdv.empresas ?? []) {
           const chave = (emp.slug_subdominio ?? emp.nome).toLowerCase();
           const ex = empMapa.get(chave);
           if (ex) {
