@@ -12,6 +12,12 @@ vi.mock('@/app/login/esqueci', () => ({ pedirEsqueciAction: vi.fn() }));
 const form = { fase: 'form', erros: {} } as const;
 
 describe('painel Esqueci a senha (RN-CORE-13)', () => {
+  it('agrupa a ação principal e o retorno dentro de cada formulário de acesso', () => {
+    const entrada = renderToStaticMarkup(<FormularioLogin esqueciDisponivel />);
+    expect(entrada).toMatch(/class="acoes-do-login"><button[^>]*type="submit"[^>]*>Entrar<\/button><button[^>]*type="button"[^>]*>Esqueci a senha<\/button>/);
+    const recuperacao = renderToStaticMarkup(<PainelEsqueciVisao estado={form} />);
+    expect(recuperacao).toMatch(/class="acoes-do-login"><button[^>]*type="submit"[^>]*>Enviar senha temporária<\/button><button[^>]*type="button"[^>]*>Voltar para entrar<\/button>/);
+  });
   it('36 A: o erro do envio fica logo abaixo do botão, não no topo do formulário', () => {
     const h = renderToStaticMarkup(<PainelEsqueciVisao estado={estadoDe({ tipo: 'erro', texto: 'x' })} resultado={retornoDe({ tipo: 'erro', texto: 'Não foi possível enviar. Tente de novo.' })} />);
     expect(h.indexOf('Não foi possível enviar. Tente de novo.')).toBeGreaterThan(h.indexOf('</button>'));
