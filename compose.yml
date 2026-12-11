@@ -113,8 +113,8 @@ services:
       MACUXIERP_CHAVE_MAIL: ${MACUXIERP_CHAVE_MAIL:?.env sem MACUXIERP_CHAVE_MAIL (preparar-vm.sh)}
       # Paridade ADR 0090: chave mestra do cofre de provedores de IA (gerada no preparar-vm.sh; obrigatória para /plataforma/ia)
       MACUXIERP_CHAVE_IA: ${MACUXIERP_CHAVE_IA:?.env sem MACUXIERP_CHAVE_IA (preparar-vm.sh)}
-      # T-0054 (ADR 0022 §7): bandeira de planos e travas de licença (padrão desligado)
-      MACUXIERP_PLANOS: ${MACUXIERP_PLANOS:-0}
+      # T-0054 / T-0240 (ADR 0022 §7, Paridade 1:1 com o FDV): catálogo de planos e travas de licença ativos em produção
+      MACUXIERP_PLANOS: '1'
       # ADR 0028: socket Unix do controlador local macuxi-erp-dbctl (SÓ na api)
       MACUXIERP_DBCTL_SOCKET: ${MACUXIERP_DBCTL_SOCKET:-/run/macuxi-erp-dbctl/erp.sock}
       MACUXIERP_HOST: 0.0.0.0
