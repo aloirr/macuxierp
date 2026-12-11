@@ -1,4 +1,5 @@
 'use client';
+import { AsteriscoObrigatorio } from '@macuxierp/ui';
 import { useEffect, useState } from 'react';
 import { ler } from '@/lib/acoes-cliente';
 import { buscarCepNoCliente, cepCompleto, textoSucessoCep } from '@/lib/cep';
@@ -214,13 +215,15 @@ function BlocoEnderecoIbge({
         <div className="bloco-endereco-grade">
           <div className="campo campo-col-3">
             <label className="rotulo-campo-cep" htmlFor={`campo-${k('cep')}`}>
-              CEP{bloco.obrigatorio ? ' *' : ''}
+              CEP{bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}
             </label>
             <div className="campo-cep-linha">
               <input
                 id={`campo-${k('cep')}`}
                 type="text"
                 placeholder="00000-000"
+                required={bloco.obrigatorio}
+                aria-required={bloco.obrigatorio || undefined}
                 value={valores[k('cep')] ?? ''}
                 disabled={ocupado}
                 onChange={(e) => {
@@ -243,10 +246,12 @@ function BlocoEnderecoIbge({
           </div>
 
           <label className="campo campo-col-7" htmlFor={`campo-${k('logradouro')}`}>
-            <span>Logradouro{bloco.obrigatorio ? ' *' : ''}</span>
+            <span>Logradouro{bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             <input
               id={`campo-${k('logradouro')}`}
               type="text"
+              required={bloco.obrigatorio}
+              aria-required={bloco.obrigatorio || undefined}
               value={valores[k('logradouro')] ?? ''}
               disabled={ocupado}
               onChange={(e) => onPatch({ [k('logradouro')]: e.target.value })}
@@ -256,10 +261,12 @@ function BlocoEnderecoIbge({
           </label>
 
           <label className="campo campo-col-2" htmlFor={`campo-${k('numero')}`}>
-            <span>Número{bloco.obrigatorio ? ' *' : ''}</span>
+            <span>Número{bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             <input
               id={`campo-${k('numero')}`}
               type="text"
+              required={bloco.obrigatorio}
+              aria-required={bloco.obrigatorio || undefined}
               value={valores[k('numero')] ?? ''}
               disabled={ocupado}
               onChange={(e) => onPatch({ [k('numero')]: e.target.value })}
@@ -280,9 +287,11 @@ function BlocoEnderecoIbge({
           </label>
 
           <label className="campo campo-col-2" htmlFor={`campo-${k('uf')}`}>
-            <span>UF{bloco.obrigatorio ? ' *' : ''}</span>
+            <span>UF{bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             <select
               id={`campo-${k('uf')}`}
+              required={bloco.obrigatorio}
+              aria-required={bloco.obrigatorio || undefined}
               value={uf}
               disabled={ocupado}
               onChange={(e) => {
@@ -320,10 +329,12 @@ function BlocoEnderecoIbge({
           </label>
 
           <label className="campo campo-col-3" htmlFor={`campo-${k('municipio_ibge')}`}>
-            <span>Município (IBGE){bloco.obrigatorio ? ' *' : ''}</span>
+            <span>Município (IBGE){bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             {municipios.length > 0 ? (
               <select
                 id={`campo-${k('municipio_ibge')}`}
+                required={bloco.obrigatorio}
+                aria-required={bloco.obrigatorio || undefined}
                 value={municipioIbge}
                 disabled={ocupado || !uf}
                 onChange={(e) => onPatch({ [k('municipio_ibge')]: e.target.value, [k('bairro')]: '' })}
@@ -344,6 +355,8 @@ function BlocoEnderecoIbge({
                 id={`campo-${k('municipio_ibge')}`}
                 type="text"
                 maxLength={7}
+                required={bloco.obrigatorio}
+                aria-required={bloco.obrigatorio || undefined}
                 placeholder="Código IBGE (7 dígitos)"
                 value={municipioIbge}
                 disabled={ocupado}
@@ -355,10 +368,12 @@ function BlocoEnderecoIbge({
           </label>
 
           <label className="campo campo-col-3" htmlFor={`campo-${k('bairro')}`}>
-            <span>Bairro{bloco.obrigatorio ? ' *' : ''}</span>
+            <span>Bairro{bloco.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             {temMalhaBairro ? (
               <select
                 id={`campo-${k('bairro')}`}
+                required={bloco.obrigatorio}
+                aria-required={bloco.obrigatorio || undefined}
                 value={bairroAtual}
                 disabled={ocupado}
                 onChange={(e) => onPatch({ [k('bairro')]: e.target.value })}
@@ -376,6 +391,8 @@ function BlocoEnderecoIbge({
               <input
                 id={`campo-${k('bairro')}`}
                 type="text"
+                required={bloco.obrigatorio}
+                aria-required={bloco.obrigatorio || undefined}
                 placeholder="Digite o bairro"
                 value={bairroAtual}
                 disabled={ocupado}

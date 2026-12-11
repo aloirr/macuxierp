@@ -19,7 +19,7 @@
 .grade-12 > .c-7 { grid-column: span 7; }
 .grade-12 > .c-8 { grid-column: span 8; }
 .grade-12 > .c-12 { grid-column: span 12; }
-.grade-12 .campo label span, .grade-12 > .campo > span:not(.seletor-busca):not(.erro-campo) { white-space: nowrap; display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
+.grade-12 .campo label > span, .grade-12 > .campo > span:not(.seletor-busca):not(.erro-campo) { white-space: nowrap; display: block; font-weight: var(--mx-peso-rotulo-campo); font-size: var(--mx-tamanho-micro); margin-bottom: 4px; color: var(--mx-cor-rotulo-destaque); text-transform: uppercase; letter-spacing: .04em; }
 .grade-12 .campo input, .grade-12 .campo select { width: 100%; padding: 0 12px; height: var(--mx-medida-altura-campo); border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); box-sizing: border-box; text-overflow: ellipsis; }
 .pedido-grade input.num { text-align: right; font-variant-numeric: var(--mx-fonte-numeros); }
 .pedido-grade input:disabled, .pedido-grade select:disabled { background: var(--mx-cor-nevoa); border-style: dashed; color: var(--mx-cor-texto-apoio); }

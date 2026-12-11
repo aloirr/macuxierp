@@ -173,9 +173,9 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     );
     expect(h).not.toMatch(/\bSentido\b/i);
     expect(h).toContain('Nova integração');
-    expect(h).toContain('Nome do software *');
+    expect(h).toContain('Nome do software<span class="mx-obrigatorio-ast" aria-hidden="true">*</span>');
     expect(h).toContain('Ex.: WinThor, Totvs, Simulador, FDV externo');
-    expect(h).toContain('Código identificador *');
+    expect(h).toContain('Código identificador<span class="mx-obrigatorio-ast" aria-hidden="true">*</span>');
     expect(h).toContain('Recursos e permissões (12 recursos)');
     expect(h).toContain('Cadastros (1 a 6)');
     expect(h).toContain('Cadastros (7 a 8)');

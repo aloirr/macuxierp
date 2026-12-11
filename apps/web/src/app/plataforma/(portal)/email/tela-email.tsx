@@ -5,11 +5,13 @@ import {
   type ContaMail,
   type EventoEntregaMail,
   type PainelEmailPlataformaResposta,
+  type StatusSmtp,
   type SubdominioEmpresaMail,
   type UsuarioElegivelEmail,
 } from '@macuxierp/platform-sdk';
 import {
   Abas,
+  AsteriscoObrigatorio,
   CampoSenha,
   Chip,
   Dialogo,
@@ -21,7 +23,14 @@ import {
 } from '@macuxierp/ui';
 import { useMemo, useState, useTransition } from 'react';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
+import { TelaSmtp } from '@/components/plataforma/tela-smtp';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
+import {
+  enviarTesteSmtpPlataformaAcao,
+  marcarSmtpPendentePlataformaAcao,
+  salvarSmtpPlataformaAcao,
+  testarConexaoSmtpPlataformaAcao,
+} from '../smtp/acoes';
 import {
   ativarContaEmailComHashAcao,
   atualizarCaixaEmailAcao,
@@ -47,9 +56,23 @@ import {
   montarAssinaturaHtml,
 } from './campo-assinatura';
 
+const STATUS_SMTP_PADRAO: StatusSmtp = {
+  status: 'pendente',
+  escopo: 'produto',
+  tem_senha: false,
+};
+
+function normalizarAbaInicial(aba?: string): 'contas' | 'resend' | 'smtp' | 'entregas' {
+  if (aba === 'dominio') return 'resend';
+  if (aba === 'smtp' || aba === 'resend' || aba === 'entregas') return aba;
+  return 'contas';
+}
+
 export interface PropsTelaEmailPlataforma {
   painelInicial: PainelEmailPlataformaResposta;
   usuariosElegiveisInicial?: UsuarioElegivelEmail[];
+  statusSmtpInicial?: StatusSmtp;
+  abaInicial?: string | undefined;
 }
 
 function formatarDataManaus(iso: string): string {
@@ -83,18 +106,23 @@ function rotuloOrigemUsuario(u: UsuarioElegivelEmail): string {
 }
 
 /**
- * Plataforma › E-mail (Frente E, ADR 0029 + T-0238):
- * - 3 abas (`Contas e caixas`, `Domínio e DNS`, `Entregas`) com sublinhado Azul Noite (`@macuxierp/ui`).
+ * Plataforma › E-mail (Frente E, ADR 0029 + T-0238 + T-0242):
+ * - 4 abas unificadas (`Contas e caixas`, `Domínio e DNS`, `Servidor SMTP`, `Entregas`) com sublinhado Azul Noite (`@macuxierp/ui`).
  * - Lista consolidada de todos os usuários ERP + FDV com ativação pré-preenchida e senha Argon2id aproveitada.
- * - Provisionamento automático de subdomínios DNS por empresa sem marca comercial de terceiros na UI.
+ * - Provisionamento automático de subdomínios DNS por empresa e servidor SMTP transacional num único menu.
  */
-export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = [] }: PropsTelaEmailPlataforma) {
+export function TelaEmailPlataforma({
+  painelInicial,
+  usuariosElegiveisInicial = [],
+  statusSmtpInicial = STATUS_SMTP_PADRAO,
+  abaInicial,
+}: PropsTelaEmailPlataforma) {
   const [painel, setPainel] = useState<PainelEmailPlataformaResposta>(painelInicial);
   const [usuariosElegiveis, setUsuariosElegiveis] = useState<UsuarioElegivelEmail[]>(usuariosElegiveisInicial);
   const [buscaElegivel, setBuscaElegivel] = useState('');
   const [filtroEmpresaElegivel, setFiltroEmpresaElegivel] = useState('');
   const [filtroCaixaElegivel, setFiltroCaixaElegivel] = useState<'' | 'ativas' | 'inativas'>('');
-  const [aba, setAba] = useState<string>('contas');
+  const [aba, setAba] = useState<string>(() => normalizarAbaInicial(abaInicial));
   const [pendente, iniciar] = useTransition();
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
 
@@ -1077,6 +1105,23 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
             ),
           },
           {
+            id: 'smtp',
+            rotulo: 'Servidor SMTP',
+            conteudo: (
+              <TelaSmtp
+                modo="plataforma"
+                embutido
+                statusInicial={statusSmtpInicial}
+                acoes={{
+                  testarConexao: testarConexaoSmtpPlataformaAcao,
+                  enviarTeste: enviarTesteSmtpPlataformaAcao,
+                  salvar: salvarSmtpPlataformaAcao,
+                  deixarPendente: marcarSmtpPendentePlataformaAcao,
+                }}
+              />
+            ),
+          },
+          {
             id: 'entregas',
             rotulo: 'Entregas',
             conteudo: (
@@ -1147,13 +1192,19 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
         >
           <div className="bd-modal-corpo">
             <div className="campo">
-              <label htmlFor="nova-conta-nome">Nome completo</label>
-              <input id="nova-conta-nome" value={novaContaNome} onChange={(e) => setNovaContaNome(e.target.value)} />
+              <label htmlFor="nova-conta-nome">
+                Nome completo<AsteriscoObrigatorio />
+              </label>
+              <input id="nova-conta-nome" required aria-required="true" value={novaContaNome} onChange={(e) => setNovaContaNome(e.target.value)} />
             </div>
             <div className="campo">
-              <label htmlFor="nova-conta-email">E-mail (@{painel.config.dominio})</label>
+              <label htmlFor="nova-conta-email">
+                E-mail (@{painel.config.dominio})<AsteriscoObrigatorio />
+              </label>
               <input
                 id="nova-conta-email"
+                required
+                aria-required="true"
                 value={novaContaLocal}
                 onChange={(e) => setNovaContaLocal(e.target.value)}
                 placeholder={`nome@${painel.config.dominio}`}
@@ -1203,8 +1254,10 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
         >
           <div className="bd-modal-corpo">
             <div className="campo">
-              <label htmlFor="edit-conta-nome">Nome</label>
-              <input id="edit-conta-nome" value={editContaNome} onChange={(e) => setEditContaNome(e.target.value)} />
+              <label htmlFor="edit-conta-nome">
+                Nome<AsteriscoObrigatorio />
+              </label>
+              <input id="edit-conta-nome" required aria-required="true" value={editContaNome} onChange={(e) => setEditContaNome(e.target.value)} />
             </div>
             <div className="campo">
               <label htmlFor="edit-conta-email-secundario">E-mail secundário (para &quot;Esqueci minha senha&quot;)</label>
@@ -1283,12 +1336,16 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
         >
           <div className="bd-modal-corpo">
             <div className="campo">
-              <label htmlFor="nova-caixa-nome">Nome da caixa</label>
-              <input id="nova-caixa-nome" value={novaCaixaNome} onChange={(e) => setNovaCaixaNome(e.target.value)} placeholder="Suporte Macuxi" />
+              <label htmlFor="nova-caixa-nome">
+                Nome da caixa<AsteriscoObrigatorio />
+              </label>
+              <input id="nova-caixa-nome" required aria-required="true" value={novaCaixaNome} onChange={(e) => setNovaCaixaNome(e.target.value)} placeholder="Suporte Macuxi" />
             </div>
             <div className="campo">
-              <label htmlFor="nova-caixa-email">Endereço (@{painel.config.dominio})</label>
-              <input id="nova-caixa-email" value={novaCaixaLocal} onChange={(e) => setNovaCaixaLocal(e.target.value)} placeholder={`suporte@${painel.config.dominio}`} />
+              <label htmlFor="nova-caixa-email">
+                Endereço (@{painel.config.dominio})<AsteriscoObrigatorio />
+              </label>
+              <input id="nova-caixa-email" required aria-required="true" value={novaCaixaLocal} onChange={(e) => setNovaCaixaLocal(e.target.value)} placeholder={`suporte@${painel.config.dominio}`} />
             </div>
             <div className="campo">
               <label htmlFor="nova-caixa-ass">Nome na assinatura</label>
@@ -1342,8 +1399,10 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
         >
           <div className="bd-modal-corpo">
             <div className="campo">
-              <label htmlFor="edit-caixa-nome">Nome</label>
-              <input id="edit-caixa-nome" value={editCaixaNome} onChange={(e) => setEditCaixaNome(e.target.value)} />
+              <label htmlFor="edit-caixa-nome">
+                Nome<AsteriscoObrigatorio />
+              </label>
+              <input id="edit-caixa-nome" required aria-required="true" value={editCaixaNome} onChange={(e) => setEditCaixaNome(e.target.value)} />
             </div>
             <div className="campo">
               <label htmlFor="edit-caixa-ass">Nome na assinatura</label>
@@ -1464,10 +1523,14 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
               <strong>{usuarioAtivando.empresa_nome}</strong> — <span className="bd-codigo">{usuarioAtivando.email}</span>
             </div>
             <div className="campo">
-              <label htmlFor="ativar-mail-nome">Nome de exibição</label>
+              <label htmlFor="ativar-mail-nome">
+                Nome de exibição<AsteriscoObrigatorio />
+              </label>
               <input
                 id="ativar-mail-nome"
                 type="text"
+                required
+                aria-required="true"
                 value={ativarNome}
                 onChange={(e) => setAtivarNome(e.target.value)}
                 data-testid="email.ativar-nome"
@@ -1491,7 +1554,6 @@ export function TelaEmailPlataforma({ painelInicial, usuariosElegiveisInicial = 
                 type="email"
                 value={ativarEmailSecundario}
                 onChange={(e) => setAtivarEmailSecundario(e.target.value)}
-                placeholder="Opcional"
                 data-testid="email.ativar-secundario"
               />
             </div>

@@ -1,6 +1,6 @@
 'use client';
 import type { CampoContato, FichaReceitaPlanaMascarada } from '@macuxierp/core/contracts';
-import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -103,11 +103,14 @@ function Campo({
   classeLinha?: string;
 }) {
   const id = `ficha-${def.campo}`;
+  const obrigatorio = def.campo === 'razao_social';
   const comum = {
     id,
     name: def.campo,
     value: valor,
     disabled: desabilitado || entradaDesabilitada,
+    required: obrigatorio || undefined,
+    'aria-required': obrigatorio ? ('true' as const) : undefined,
     'aria-invalid': erro ? true : undefined,
     'aria-describedby': erro ? `${id}-erro` : undefined,
   } as const;
@@ -125,7 +128,7 @@ function Campo({
   const listaRegime = opcoesRegime ?? OPCOES_REGIME;
   return (
     <div className={`campo${classeLargura(def)}${classeExtra ? ` ${classeExtra}` : ''}`}>
-      <label htmlFor={id} className="rotulo-campo">{def.rotulo}</label>
+      <label htmlFor={id} className="rotulo-campo">{def.rotulo}{obrigatorio && <AsteriscoObrigatorio />}</label>
       {def.tipo === 'regime' ? (
         <select {...comum} onChange={(e) => aoMudar(e.target.value)}>
           {listaRegime.map((o) => (

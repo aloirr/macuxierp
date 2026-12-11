@@ -29,6 +29,7 @@ interface SeletorBuscaProps {
   id?: string;
   nome?: string;
   desabilitado?: boolean;
+  obrigatorio?: boolean;
   invalido?: boolean;
   descritoPor?: string;
   placeholder?: string;
@@ -38,7 +39,7 @@ interface SeletorBuscaProps {
 
 const MENSAGEM_DIGITE = `Digite ${BUSCA.minimo} ou mais caracteres para buscar.`;
 
-export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, textoEscolhido, rotulo, id, nome, desabilitado, invalido, descritoPor, placeholder = 'Buscar por código ou descrição', buscar = buscarOpcoes }: SeletorBuscaProps) {
+export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, textoEscolhido, rotulo, id, nome, desabilitado, obrigatorio, invalido, descritoPor, placeholder = 'Buscar por código ou descrição', buscar = buscarOpcoes }: SeletorBuscaProps) {
   const auto = useId();
   const idCampo = id ?? `busca-${auto}`;
   const idLista = `${idCampo}-lista`;
@@ -140,6 +141,7 @@ export function SeletorBusca({ fonte, valor, rotuloDoValor, aoEscolher, textoEsc
       {nome && <input type="hidden" name={nome} value={valor} />}
       <input
         ref={campo} id={idCampo} type="text" role="combobox" autoComplete="off" spellCheck={false} maxLength={BUSCA.maximo}
+        required={obrigatorio || undefined} aria-required={obrigatorio || undefined}
         aria-label={rotulo} aria-autocomplete="list" aria-expanded={aberto} aria-controls={idLista} aria-haspopup="listbox"
         aria-activedescendant={aberto && ativo >= 0 ? `${idCampo}-op-${ativo}` : undefined}
         aria-invalid={invalido ? true : undefined} aria-describedby={descritoPor}

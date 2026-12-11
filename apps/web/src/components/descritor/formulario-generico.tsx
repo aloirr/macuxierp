@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
 import { classeDoFormulario } from '@/lib/descritor/janela';
-import { FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { errosForaDoFormulario, nomesVisiveis, resultadoSemDuplicar, temErros } from '@/lib/descritor/formulario';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
@@ -96,12 +96,12 @@ function SeletorOpcoes({ id, rotulo, largura = '', valor, opcoes, onChange, erro
   const descreve = erro ? `${id}-erro` : undefined;
   return (
     <label className={`campo${largura}`} htmlFor={id}>
-      <span>{rotulo}{obrigatorio ? ' *' : ''}</span>
+      <span>{rotulo}{obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
       {fonte && fonteComBusca(fonte) ? (
-        <SeletorBusca id={id} fonte={fonte} rotulo={rotulo} valor={valor} rotuloDoValor={rotuloDoValor(fonte, valor, rotulos, falhou)} invalido={Boolean(erro)} descritoPor={descreve}
+        <SeletorBusca id={id} fonte={fonte} rotulo={rotulo} valor={valor} rotuloDoValor={rotuloDoValor(fonte, valor, rotulos, falhou)} obrigatorio={Boolean(obrigatorio)} invalido={Boolean(erro)} descritoPor={descreve}
           aoEscolher={(v, r) => { if (v !== '') lembrar(v, r); onChange(v); }} />
       ) : (
-        <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} aria-invalid={erro ? true : undefined} aria-describedby={descreve}>
+        <select id={id} value={valor} required={Boolean(obrigatorio)} aria-required={obrigatorio || undefined} onChange={(e) => onChange(e.target.value)} aria-invalid={erro ? true : undefined} aria-describedby={descreve}>
           <option value="">{rotuloVazio}</option>
           {valor !== '' && !opcoes.some((o) => o.valor === valor) && <option value={valor}>{rotuloDoValor(fonte ?? '', valor, rotulos, falhou)}</option>}
           {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
@@ -311,15 +311,18 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         }
         if (c.nome === 'ie' && temIndIeDest) {
           const isento = ieEstaIsenta(valores, temIndIeDest);
+          const ieObrigatorio = Boolean(c.obrigatorio) && !isento;
           return (
             <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
-              <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</label>
+              <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{ieObrigatorio ? <AsteriscoObrigatorio /> : null}</label>
               <div className="campo-ie-linha">
                 <input
                   id={id}
                   type="text"
                   placeholder={isento ? '—' : c.marcador}
                   lang="pt-BR"
+                  required={ieObrigatorio}
+                  aria-required={ieObrigatorio || undefined}
                   value={isento ? '' : (valores[c.nome] ?? '')}
                   disabled={ocupado || isento}
                   onChange={(e) => trocar(c.nome, e.target.value)}
@@ -354,13 +357,15 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
           const avisoCep = retornoCep[c.nome];
           return (
             <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
-              <label className="rotulo-campo-cep" htmlFor={id}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</label>
+              <label className="rotulo-campo-cep" htmlFor={id}>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</label>
               <div className="campo-cep-linha">
                 <input
                   id={id}
                   type="text"
                   placeholder={c.marcador}
                   lang="pt-BR"
+                  required={Boolean(c.obrigatorio)}
+                  aria-required={c.obrigatorio || undefined}
                   value={valores[c.nome] ?? ''}
                   onChange={(e) => trocar(c.nome, e.target.value)}
                   aria-invalid={erros[c.nome] ? true : undefined}
@@ -383,8 +388,8 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         }
         return (
           <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>
-            <span>{c.rotulo}{c.obrigatorio ? ' *' : ''}</span>
-            {c.tipo === 'area' ? <textarea id={id} rows={3} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} placeholder={c.marcador} lang="pt-BR" inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
+            <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
+            {c.tipo === 'area' ? <textarea id={id} rows={3} required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} placeholder={c.marcador} lang="pt-BR" required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
             {c.ajuda && <small className="apoio">{c.ajuda}</small>}
             {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
           </label>

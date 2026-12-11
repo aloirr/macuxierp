@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Perfil } from '@macuxierp/platform-sdk';
-import { Abas, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { Abas, AsteriscoObrigatorio, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import type { ClienteParaEdicaoCarteira, Leitura } from '@/app/(shell)/parametros/carteira/acoes';
 import { BlocoEnderecosCliente, CAMPOS_BLOCO_ENDERECO_PRINCIPAL } from '@/components/cadastros/bloco-enderecos-cliente';
 import { formularioAlterado, larguraDoCampo } from '@/components/descritor/formulario-generico';
@@ -194,7 +194,7 @@ export function JanelaEditarClienteCarteira({
       const descreve = erro ? `${id}-erro` : undefined;
       return (
         <label key={c.nome} className={`campo${largura}`} htmlFor={id}>
-          <span>{c.rotulo}{c.obrigatorio ? ' *' : ''}</span>
+          <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
           {c.tipo === 'cadastro' && c.fonte && fonteComBusca(c.fonte) ? (
             <SeletorBusca
               id={id}
@@ -202,6 +202,7 @@ export function JanelaEditarClienteCarteira({
               rotulo={c.rotulo}
               valor={valor}
               rotuloDoValor={rotuloDoValor(c.fonte, valor, rotulos, dados?.falhou ?? false)}
+              obrigatorio={Boolean(c.obrigatorio)}
               invalido={Boolean(erro)}
               descritoPor={descreve}
               aoEscolher={(v, r) => {
@@ -213,6 +214,8 @@ export function JanelaEditarClienteCarteira({
             <select
               id={id}
               value={valor}
+              required={Boolean(c.obrigatorio)}
+              aria-required={c.obrigatorio || undefined}
               disabled={ocupado}
               onChange={(e) => trocar(c.nome, e.target.value)}
               aria-invalid={erro ? true : undefined}
@@ -234,15 +237,18 @@ export function JanelaEditarClienteCarteira({
 
     if (c.nome === 'ie' && temIndIeDest) {
       const isento = ieEstaIsenta(valores, temIndIeDest);
+      const ieObrigatorio = Boolean(c.obrigatorio) && !isento;
       return (
         <div key={c.nome} className={`campo${largura}`}>
-          <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{c.obrigatorio ? ' *' : ''}</label>
+          <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{ieObrigatorio ? <AsteriscoObrigatorio /> : null}</label>
           <div className="campo-ie-linha">
             <input
               id={id}
               type="text"
               placeholder={isento ? '—' : c.marcador}
               lang="pt-BR"
+              required={ieObrigatorio}
+              aria-required={ieObrigatorio || undefined}
               value={isento ? '' : (valores[c.nome] ?? '')}
               disabled={ocupado || isento}
               onChange={(e) => trocar(c.nome, e.target.value)}
@@ -275,12 +281,14 @@ export function JanelaEditarClienteCarteira({
 
     return (
       <label key={c.nome} className={`campo${largura}`} htmlFor={id}>
-        <span>{c.rotulo}{c.obrigatorio ? ' *' : ''}</span>
+        <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
         <input
           id={id}
           type={c.tipo === 'data' ? 'date' : 'text'}
           placeholder={c.marcador}
           lang="pt-BR"
+          required={Boolean(c.obrigatorio)}
+          aria-required={c.obrigatorio || undefined}
           inputMode={c.tipo === 'numero' ? 'decimal' : undefined}
           value={valores[c.nome] ?? ''}
           disabled={ocupado}

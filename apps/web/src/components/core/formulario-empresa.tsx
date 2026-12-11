@@ -1,7 +1,7 @@
 'use client';
 import type { Empresa } from '@macuxierp/core/contracts';
 import { formatarDocumento } from '@macuxierp/platform-sdk';
-import { RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { salvarEmpresaBkoAcao } from '@/lib/acoes-cliente';
@@ -121,10 +121,12 @@ export function FormularioEmpresaBko({ empresa }: { empresa: Empresa }) {
     >
       <RegiaoErros temErro={Object.keys(erros).length > 0} />
       <label className="campo campo-col-5" htmlFor={`${idForm}-razao`}>
-        <span>Razão social *</span>
+        <span>Razão social<AsteriscoObrigatorio /></span>
         <input
           id={`${idForm}-razao`}
           name="razao_social"
+          required
+          aria-required="true"
           value={form.razao_social}
           maxLength={120}
           disabled={salvando}

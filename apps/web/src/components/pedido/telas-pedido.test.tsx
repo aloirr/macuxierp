@@ -111,8 +111,11 @@ describe('novo pedido (T-0158)', () => {
   });
   it('campos na ordem aprovada, frete com o padrão do tenant, sem Financeiro no bloco (só no Resumo) e Resumo sempre calculado', () => {
     const h = semEspacoDuro(render());
-    const rotulos = [...h.matchAll(/<label for="pedido-[a-z_]+"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
-    expect(rotulos).toEqual(['Cliente *', 'Filial *', 'Vendedor', 'Condição', 'Tabela de preço', 'Desconto %', 'Desconto R$', 'Acréscimo %', 'Acréscimo R$', 'Entrega', 'Frete', 'Observação']);
+    const rotulos = [...h.matchAll(/<label for="pedido-[a-z_]+"><span>(.*?)<\/span><\/label>/g)].map((m) =>
+      m[1]!.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(rotulos).toEqual(['Cliente*', 'Filial*', 'Vendedor', 'Condição', 'Tabela de preço', 'Desconto %', 'Desconto R$', 'Acréscimo %', 'Acréscimo R$', 'Entrega', 'Frete', 'Observação']);
+    expect(h).toContain('mx-obrigatorio-ast');
     expect(h).toMatch(/<option value="FOB" selected="">FOB<\/option>/);
     expect(h).not.toContain('Financeiro</span>');
     expect(h).toContain('<dt>Financeiro</dt>');

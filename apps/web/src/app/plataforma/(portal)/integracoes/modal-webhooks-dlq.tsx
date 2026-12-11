@@ -6,7 +6,7 @@ import type {
   WebhookApiRestComSegredo,
   WebhookApiRestResumo,
 } from '@macuxierp/platform-sdk/portal-api-rest';
-import { Dialogo, MenuAcoes, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, MenuAcoes, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
   criarWebhookApiRestAcao,
@@ -311,10 +311,12 @@ export function ModalWebhooksDlq({
           }}
         >
           <label className="campo campo-col-8">
-            <span>URL de destino (HTTPS) *</span>
+            <span>URL de destino (HTTPS)<AsteriscoObrigatorio /></span>
             <input
               type="url"
               name="url"
+              required
+              aria-required="true"
               className="mono-rest"
               value={url}
               placeholder="https://api.seusistema.com.br/webhooks/macuxi-erp"
@@ -342,7 +344,7 @@ export function ModalWebhooksDlq({
 
           <div className="campo campo-col-12">
             <div className="matriz-cab">
-              <span>Eventos assinados *</span>
+              <span>Eventos assinados<AsteriscoObrigatorio /></span>
             </div>
 
             {GRUPOS_EVENTOS_WEBHOOK.map((grupo) => (

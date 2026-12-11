@@ -12,7 +12,7 @@ describe('T-0152 + Fase ERP-1C: Plataforma em /plataforma e cookie na raiz /', (
   });
 
   it('destinos da lista fechada: todos dentro de /plataforma, sem query e sem URL externa', () => {
-    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'autenticador', 'bancoDados', 'contas', 'email', 'empresas', 'ia', 'notificacoes', 'perfis', 'programas', 'smtp', 'usuarios']);
+    expect(CHAVES_DESTINO_PLATAFORMA).toEqual(['auditoria', 'autenticador', 'bancoDados', 'contas', 'email', 'empresas', 'ia', 'notificacoes', 'perfis', 'programas', 'usuarios']);
     for (const d of Object.values(DESTINOS_PLATAFORMA)) expect(d.rota).toMatch(/^\/plataforma(\/[a-z-]+)*$/);
   });
 
@@ -25,7 +25,7 @@ describe('T-0152 + Fase ERP-1C: Plataforma em /plataforma e cookie na raiz /', (
     expect(rotaDoDestinoPlataforma('email')).toBe('/plataforma/email');
     expect(rotaDoDestinoPlataforma('ia')).toBe('/plataforma/ia');
     expect(rotaDoDestinoPlataforma('programas')).toBe('/plataforma/programas');
-    expect(rotaDoDestinoPlataforma('smtp')).toBe('/plataforma/smtp');
+    expect(rotaDoDestinoPlataforma('smtp')).toBe('/plataforma');
     for (const ruim of ['https://evil.com', '//evil.com', '/plataforma/acesso', '__proto__', 'toString', '', null, undefined, 3, {}]) expect(rotaDoDestinoPlataforma(ruim), String(ruim)).toBe('/plataforma');
   });
 

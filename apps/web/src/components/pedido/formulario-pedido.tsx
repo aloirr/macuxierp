@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
-import { MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, MenuAcoes, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { formatarValorCentavos, interpretarCentavos, interpretarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import {
   AJUSTE_VAZIO,
@@ -115,7 +115,7 @@ const ROTULO_AJUSTE: Readonly<Record<CampoAjuste, string>> = { desconto_pct: 'De
 function Campo({ id, rotulo, coluna, erro, obrigatorio, children }: { id: string; rotulo: string; coluna: number; erro?: string | undefined; obrigatorio?: boolean; children: React.ReactNode }) {
   return (
     <div className={`campo c-${coluna}`}>
-      <label htmlFor={id}><span>{rotulo}{obrigatorio ? ' *' : ''}</span></label>
+      <label htmlFor={id}><span>{rotulo}{obrigatorio ? <AsteriscoObrigatorio /> : null}</span></label>
       {children}
       {erro && <span id={`${id}-erro`} className="erro-campo">{erro}</span>}
     </div>
@@ -451,11 +451,11 @@ export function FormularioPedido({ rota, filiais, vendedores, condicoes, tabelas
         <h2 id={idc('t-pedido')}>Pedido</h2>
         <div className="cartao-pedido grade-12">
           <Campo id={idc('cliente')} rotulo="Cliente" coluna={4} erro={erros.cliente_id} obrigatorio>
-            <SeletorBusca id={idc('cliente')} fonte={FONTE_CLIENTE} rotulo="Cliente" valor={cliente.id} rotuloDoValor={cliente.rotulo} invalido={Boolean(erros.cliente_id)}
+            <SeletorBusca id={idc('cliente')} fonte={FONTE_CLIENTE} rotulo="Cliente" valor={cliente.id} rotuloDoValor={cliente.rotulo} obrigatorio invalido={Boolean(erros.cliente_id)}
               aoEscolher={(v, r) => setCliente({ id: v, rotulo: r })} />
           </Campo>
           <Campo id={idc('filial')} rotulo="Filial" coluna={3} erro={erros.filial_id} obrigatorio>
-            <select id={idc('filial')} value={filial} onChange={(e) => setFilial(e.target.value)} aria-invalid={erros.filial_id ? true : undefined}>
+            <select id={idc('filial')} required aria-required="true" value={filial} onChange={(e) => setFilial(e.target.value)} aria-invalid={erros.filial_id ? true : undefined}>
               <option value="">Selecione</option>
               {filiais.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
             </select>

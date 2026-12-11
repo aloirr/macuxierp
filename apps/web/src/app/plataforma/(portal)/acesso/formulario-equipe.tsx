@@ -1,6 +1,6 @@
 'use client';
 import { CAMPO_SENHA_CONFIRMACAO, type PerfilPlataforma } from '@macuxierp/platform-sdk';
-import { Dialogo } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo } from '@macuxierp/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition } from 'react';
@@ -110,18 +110,18 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
         <p ref={alvo} className="erro erro-pagina" role="alert" tabIndex={-1} hidden={!erro}>{erro}</p>
         <div className="formulario">
           <label className="campo campo-col-6">
-            <span>Nome</span>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" required aria-invalid={campos.nome ? true : undefined} />
+            <span>Nome<AsteriscoObrigatorio /></span>
+            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" required aria-required="true" aria-invalid={campos.nome ? true : undefined} />
             {campos.nome && <span className="erro-campo">{campos.nome}</span>}
           </label>
           <label className="campo campo-col-6">
-            <span>E-mail</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required aria-invalid={campos.email ? true : undefined} />
+            <span>E-mail<AsteriscoObrigatorio /></span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required aria-required="true" aria-invalid={campos.email ? true : undefined} />
             {campos.email && <span className="erro-campo">{campos.email}</span>}
           </label>
           <label className={`campo ${usuario ? 'campo-col-4' : 'campo-col-6'}`}>
-            <span>Perfil</span>
-            <select value={perfil} onChange={(e) => setPerfil(e.target.value as PerfilPlataforma | '')} required aria-invalid={campos.perfil ? true : undefined}>
+            <span>Perfil<AsteriscoObrigatorio /></span>
+            <select value={perfil} onChange={(e) => setPerfil(e.target.value as PerfilPlataforma | '')} required aria-required="true" aria-invalid={campos.perfil ? true : undefined}>
               {!usuario && <option value="">Selecione</option>}
               {PERFIS_EQUIPE.map((p) => <option key={p} value={p}>{ROTULO_PERFIL_PLATAFORMA[p]}</option>)}
             </select>
@@ -137,8 +137,8 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
           )}
           {emailMudou && (
             <label className="campo campo-col-4">
-              <span>Sua senha</span>
-              <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required aria-invalid={campos[CAMPO_SENHA_CONFIRMACAO] ? true : undefined} />
+              <span>Sua senha<AsteriscoObrigatorio /></span>
+              <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required aria-required="true" aria-invalid={campos[CAMPO_SENHA_CONFIRMACAO] ? true : undefined} />
               {campos[CAMPO_SENHA_CONFIRMACAO] && <span className="erro-campo">{campos[CAMPO_SENHA_CONFIRMACAO]}</span>}
             </label>
           )}

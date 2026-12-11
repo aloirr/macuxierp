@@ -125,10 +125,10 @@ describe('Primeira configuração — Etapa 2 (painel 3 etapas em qualquer ordem
       <TelaPrimeiraConfiguracao estadoInicial={ESTADO_AUTENTICADO_PENDENTE} painelAbertoInicial="smtp" />,
     );
     expect(html).toContain('data-tela-smtp="setup"');
-    expect(html).toContain('Salvar e ativar SMTP');
-    expect(html).toContain('Testar conexão e autenticação');
-    expect(html).toContain('Enviar e-mail de teste');
-    expect(html).toContain('Deixar pendente');
+    expect(html).toContain('>Salvar</button>');
+    expect(html).toContain('>Testar conexão</button>');
+    expect(html).toContain('>Enviar teste</button>');
+    expect(html).toContain('>Deixar pendente</button>');
     expect(html).not.toContain('class="botao"');
   });
 

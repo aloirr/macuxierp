@@ -1,7 +1,7 @@
 'use client';
 import type { EscopoApiRest } from '@macuxierp/platform-sdk/api-v1';
 import type { CredencialApiRestCriada } from '@macuxierp/platform-sdk/portal-api-rest';
-import { Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useId, useState, useTransition } from 'react';
 import { criarCredencialApiRestAcao } from '@/lib/acoes-cliente';
 import {
@@ -93,10 +93,12 @@ export function ModalNovaIntegracaoRest({
         }}
       >
         <label className="campo campo-col-7">
-          <span>Nome do software *</span>
+          <span>Nome do software<AsteriscoObrigatorio /></span>
           <input
             name="nome"
             type="text"
+            required
+            aria-required="true"
             value={nome}
             placeholder={PLACEHOLDER_NOME_SOFTWARE}
             maxLength={80}
@@ -112,10 +114,12 @@ export function ModalNovaIntegracaoRest({
         </label>
 
         <label className="campo campo-col-5">
-          <span>Código identificador *</span>
+          <span>Código identificador<AsteriscoObrigatorio /></span>
           <input
             name="conector_id"
             type="text"
+            required
+            aria-required="true"
             className="mono-rest"
             value={codigo}
             placeholder={PLACEHOLDER_CODIGO_CONECTOR}
