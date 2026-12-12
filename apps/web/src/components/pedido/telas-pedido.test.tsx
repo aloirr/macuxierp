@@ -39,14 +39,14 @@ const renderLista = async (itens: unknown[], busca = '') => {
 };
 
 describe('lista de pedidos (T-0158)', () => {
-  it('18 colunas na ordem aprovada, filtros De, Até, Filial, Situação e Vendedor em 12 colunas e o "+ Novo pedido" só no rodapé', async () => {
+  it('18 colunas na ordem aprovada, filtros De, Até, Filial, Situação e Vendedor em 12 colunas e o "+ Novo" só no rodapé', async () => {
     const h = semEspacoDuro(await renderLista([item]));
     const ths = [...h.matchAll(/<th [^>]*>(?:<span[^>]*>([^<]*)<\/span>)(?:<span[^>]*>([^<]*)<\/span>)<\/th>/g)].map((m) => `${m[1]}${m[2] ? ` ${m[2]}` : ''}`);
     expect(ths).toEqual(['Filial', 'Número', 'Data', 'Cód. cliente', 'Cliente', 'Cód. vendedor', 'Vendedor', 'Vlr. tabela R$', 'Financ. %', 'Financ. R$', 'Desc. %', 'Desc. R$', 'Acrésc. %', 'Acrésc. R$', 'Total R$', 'Condição', 'Situação', 'Ações']);
     expect([...h.matchAll(/<label class="campo filtro-col-(\d+)[^"]*"><span>([^<]+)<\/span>/g)].map((m) => `${m[2]}:${m[1]}`)).toEqual(['De:4', 'Até:4', 'Filial:4', 'Situação:6', 'Vendedor:6']);
-    expect(h.match(/\+ Novo pedido/g)).toHaveLength(1);
-    expect(h.indexOf('+ Novo pedido')).toBeGreaterThan(h.indexOf('class="cartao-tabela"'));
-    expect(h).toMatch(/barra-rodape-lista[^]*botao-novo-pedido[^]*\+ Novo pedido/);
+    expect(h.match(/\+ Novo/g)).toHaveLength(1);
+    expect(h.indexOf('+ Novo')).toBeGreaterThan(h.indexOf('class="cartao-tabela"'));
+    expect(h).toMatch(/barra-rodape-lista[^]*botao-novo-pedido[^]*\+ Novo/);
     expect(h).not.toContain('Exportar CSV');
   });
   it('seletores em ordem alfabética; célula com nome, código e a conta fechando (999,60... = tabela + financeiro − desconto)', async () => {

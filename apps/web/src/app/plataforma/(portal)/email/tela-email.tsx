@@ -1177,6 +1177,7 @@ export function TelaEmailPlataforma({
 
       {modalNovaConta ? (
         <Dialogo
+          tamanho="media"
           titulo="Nova conta corporativa"
           aoFechar={() => setModalNovaConta(false)}
           rodape={
@@ -1239,6 +1240,7 @@ export function TelaEmailPlataforma({
 
       {contaEditando ? (
         <Dialogo
+          tamanho="media"
           titulo={`Editar ${contaEditando.email}`}
           aoFechar={() => setContaEditando(null)}
           rodape={
@@ -1321,6 +1323,7 @@ export function TelaEmailPlataforma({
 
       {modalNovaCaixa ? (
         <Dialogo
+          tamanho="media"
           titulo="Nova caixa compartilhada"
           aoFechar={() => setModalNovaCaixa(false)}
           rodape={
@@ -1384,6 +1387,7 @@ export function TelaEmailPlataforma({
 
       {caixaEditando ? (
         <Dialogo
+          tamanho="media"
           titulo={`Editar ${caixaEditando.email}`}
           aoFechar={() => setCaixaEditando(null)}
           rodape={
@@ -1464,6 +1468,7 @@ export function TelaEmailPlataforma({
 
       {modalAssinatura ? (
         <Dialogo
+          tamanho="media"
           titulo="Assinatura padrão institucional"
           aoFechar={() => setModalAssinatura(false)}
           rodape={

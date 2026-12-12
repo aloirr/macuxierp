@@ -30,20 +30,19 @@ export function BlocoUnidadesProduto({
 }) {
   return (
     <section className="secao-unidades-produto" aria-label="Unidades de medida">
-      <h3 className="secao-unidades-titulo">Unidades de medida</h3>
       <div className="grade-unidades-produto">
         <div className="cartao-unidade">
-          <h4 className="cartao-unidade-cab">Unidade base</h4>
+          <h3 className="cartao-unidade-cab">Unidade base</h3>
           <div className="cartao-unidade-campos">
             <label className="campo campo-col-4" htmlFor="campo-unidade_comercial">
-              <span>Unidade base<AsteriscoObrigatorio /></span>
+              <span>Sigla<AsteriscoObrigatorio /></span>
               <input
                 id="campo-unidade_comercial"
                 type="text"
                 maxLength={10}
                 required
                 aria-required="true"
-                placeholder="UN, BALDE, L, KG, PCT"
+                placeholder="UN"
                 value={valores.unidade_comercial ?? ''}
                 disabled={ocupado}
                 onChange={(e) => onChange('unidade_comercial', e.target.value.toUpperCase())}
@@ -57,7 +56,7 @@ export function BlocoUnidadesProduto({
               )}
             </label>
             <label className="campo campo-col-8" htmlFor="campo-ean">
-              <span>EAN/GTIN (Unidade base)</span>
+              <span>EAN/GTIN</span>
               <input
                 id="campo-ean"
                 type="text"
@@ -79,15 +78,15 @@ export function BlocoUnidadesProduto({
         </div>
 
         <div className="cartao-unidade">
-          <h4 className="cartao-unidade-cab">Caixa Master</h4>
+          <h3 className="cartao-unidade-cab">Caixa Master</h3>
           <div className="cartao-unidade-campos">
             <label className="campo campo-col-4" htmlFor="campo-caixa_master_unidade">
-              <span>Unidade</span>
+              <span>Sigla</span>
               <input
                 id="campo-caixa_master_unidade"
                 type="text"
                 maxLength={10}
-                placeholder="CX, CAIXA, FD, FARDO"
+                placeholder="CX"
                 value={valores.caixa_master_unidade ?? ''}
                 disabled={ocupado}
                 onChange={(e) => onChange('caixa_master_unidade', e.target.value.toUpperCase())}
@@ -101,7 +100,7 @@ export function BlocoUnidadesProduto({
               )}
             </label>
             <label className="campo campo-col-4" htmlFor="campo-caixa_master_quantidade">
-              <span>Qtd. por Caixa Master</span>
+              <span>Quantidade</span>
               <input
                 id="campo-caixa_master_quantidade"
                 type="text"
@@ -120,7 +119,7 @@ export function BlocoUnidadesProduto({
               )}
             </label>
             <label className="campo campo-col-4" htmlFor="campo-caixa_master_ean">
-              <span>EAN da Caixa Master</span>
+              <span>EAN/GTIN</span>
               <input
                 id="campo-caixa_master_ean"
                 type="text"

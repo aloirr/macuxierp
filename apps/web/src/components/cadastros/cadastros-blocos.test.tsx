@@ -20,9 +20,10 @@ describe('Blocos dedicados de Cadastros (Frente B — aprovado em 05/12/2026)', 
       />,
     );
     expect(h).toContain('Unidades de medida');
-    expect(h).toContain('Unidade base');
     expect(h).toContain('Caixa Master');
-    expect(h).toContain('Qtd. por Caixa Master');
+    expect(h.match(/Unidade base/g)).toHaveLength(1);
+    expect(h.match(/EAN\/GTIN/g)).toHaveLength(2);
+    expect(h).toContain('Quantidade');
     expect(h).toContain('value="UN"');
     expect(h).toContain('value="CX"');
     expect(h).toContain('value="12"');

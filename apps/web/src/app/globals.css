@@ -138,6 +138,7 @@ tbody tr:hover > td:first-child, tbody tr:hover > th:first-child { box-shadow: i
 .modulos-resumo { display: none; }
 @media (max-width: 480px) { .modulos-lista { display: none; } .modulos-resumo { display: inline; } }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mail-assinatura-imagem-barra input.so-leitor[type="file"] { width: 1px; height: 1px; padding: 0; border: 0; }
 .tabela-rolavel { overflow-x: auto; max-width: 100%; }
 /* Sinal de rolagem horizontal (T-0050): sombra nas bordas que ainda têm conteúdo escondido; some quando a tabela cabe. */
 .tabela-rolavel.com-sinal-rolagem { background: linear-gradient(to right, var(--mx-cor-branco) 30%, transparent) left center / 24px 100% no-repeat local, linear-gradient(to left, var(--mx-cor-branco) 30%, transparent) right center / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--mx-cor-sinal-rolagem), transparent) left center / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--mx-cor-sinal-rolagem), transparent) right center / 10px 100% no-repeat scroll; }
@@ -557,7 +558,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* RD-2381: a barra da lista é a do rodapé da página, fixa acima do rodapé legal, com a paginação junta à direita. */
 .barra-rodape-lista { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25; align-items: center; margin: 16px 0 0; padding: 12px 0; background: var(--mx-cor-perola); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: var(--mx-sombra-rodape); }
 .barra-rodape-lista > .paginacao { margin: 0 0 0 auto; }
-@media (max-width: 640px) { .barra-rodape-lista { position: static; } }
+@media (max-width: 640px) { .barra-rodape-lista { flex-wrap: wrap; gap: 8px; } }
 /* Topo: em 801-1023 px o nome do usuário sai para o topo caber numa linha. */
 @media (max-width: 1023px) { .casca > .topo .nome-usuario { display: none; } }
 /* /config em 390 px: o topo fica numa linha como o do BKO (assinatura, selo, Empresas, Sair); o nome do superadmin sai. */
@@ -604,7 +605,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .rodape-pagina .rodape-destrutivo { margin-left: auto; } /* Acesso: Inativar usuário, o destrutivo por último, à direita */
 .rodape-retorno { order: -1; flex-basis: 100%; }
 .rodape-pagina.rodape-estatico { position: static; }
-@media (max-width: 640px) { .rodape-pagina { position: static; } }
+.formulario > .barra-empresa { grid-column: 1 / -1; }
 
 /* Simulação Enxuta v4: /plataforma/empresas/[id] sem cartão dentro de cartão, títulos fora dos cartões e Dados da Receita em leitura pura dt/dd. */
 .grade-empresa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
@@ -980,7 +981,8 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 /* T-0171 (Meu perfil + paridade ERP ↔ FDV) e T-0172 (tabelas responsivas): 100% tokens do packages/ui. */
 .menu-usuario .avatar { overflow: hidden; }
 .avatar-foto { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-.tela-perfil { display: grid; gap: 16px; }
+.tela-perfil { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.tela-perfil > *, .perfil-grade-dados > * { min-width: 0; overflow-wrap: anywhere; }
 .perfil-cartao, .perfil-filiais { margin: 0; }
 .perfil-cabecalho { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--mx-cor-borda-tabela); }
 .perfil-avatar-caixa { position: relative; flex: none; width: 60px; height: 60px; }
@@ -993,10 +995,10 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .perfil-subtitulo { margin: 0; font-size: var(--mx-tamanho-pequeno); color: var(--mx-cor-texto-secundario); }
 .perfil-grade-dados { display: grid; grid-template-columns: minmax(260px, 2.2fr) minmax(160px, 1.2fr) minmax(140px, 1fr); gap: 14px 24px; margin: 0; }
 .perfil-campo-email dd { overflow-wrap: break-word; word-break: normal; }
-.perfil-filiais { display: grid; gap: 8px; }
+.perfil-filiais { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .perfil-filiais .cartao-tabela { margin: 0; }
 .perfil-filial-nome { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.perfil-barra-acoes { background: var(--mx-cor-perola); margin: 0; }
+.perfil-barra-acoes { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25; padding-bottom: 12px; background: var(--mx-cor-perola); margin: 0; }
 .situacao-ativa-texto { color: var(--mx-cor-grafite); font-weight: var(--mx-peso-normal); }
 thead th { white-space: nowrap; }
 @media (max-width: 800px) {
@@ -1178,6 +1180,8 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .bd-falha-copia { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--mx-cor-erro-texto); border-radius: var(--mx-medida-canto-controle); background: var(--mx-cor-erro-fundo); color: var(--mx-cor-grafite); font-size: var(--mx-tamanho-pequeno); }
 .bd-falha-copia p { margin: 0; line-height: 1.45; }
 .bd-conferencia h4 { margin: 0 0 8px; font-size: var(--mx-tamanho-texto); font-weight: var(--mx-peso-titulo); color: var(--mx-cor-grafite); }
+.mx-janela-corpo:has(.bd-modal-corpo), .mx-janela-corpo:has(.contas-conteudo) { grid-template-columns: minmax(0, 1fr); }
+.bd-modal-corpo, .bd-modal-corpo .campo, .bd-modal-corpo input { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .bd-modal-corpo { display: flex; flex-direction: column; gap: 12px; }
 .bd-modal-corpo .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .bd-modal-corpo .campo:last-child { margin-bottom: 0; }
@@ -1391,7 +1395,8 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .pagina > .cartao-login { width: calc(100% - 32px); }
 .cartao-login h1 { font-size: var(--mx-tamanho-titulo); }
 .cartao-login label > span:first-child, .cartao-login .campo > label { font-size: var(--mx-tamanho-pequeno); }
-.cartao-login input { min-height: 44px; }
+.cartao-login { --mx-medida-altura-campo: 44px; --mx-tamanho-texto: var(--mx-tamanho-base); }
+.cartao-login input, .cartao-login .acoes-do-login .mx-botao { min-height: 44px; font-size: var(--mx-tamanho-base); }
 .cartao-login .acoes-do-login { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cartao-login .acoes-do-login button, .cartao-login button.link { min-height: 44px; }
 .cartao-login button.link { padding: 0 4px; font-weight: 500; }

@@ -37,6 +37,12 @@ describe('Empresa no BKO (T-0125, RF-CORE-01): a ficha do core com o Ambiente fi
     expect(h).toContain('campo-col-1');
     expect(h).not.toMatch(/<input|<button|<select/);
   });
+  it('mesmo com permissão, o registro vem em leitura e Editar abre a janela sob demanda', () => {
+    const origem = renderToStaticMarkup(<VistaEmpresa ficha={fichaEmpresa(empresa, [])} empresa={empresa} editavel />);
+    expect(origem).toContain('Distribuidora Rio Negro Ltda');
+    expect(origem).toContain('>Editar</button>');
+    expect(origem).not.toMatch(/<input|role="dialog"|>Salvar</);
+  });
   it('o Ambiente fiscal é bloco da mesma página, com a filial e sem troca para produção (RN-CORE-08)', () => {
     expect(h).toContain('Ambiente fiscal');
     expect(h).toContain('Matriz Manaus');

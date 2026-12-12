@@ -131,7 +131,7 @@ table.subtabela-nota-itens thead th {
   padding: 0 10px;
   background: var(--mx-cor-nevoa);
   color: var(--mx-cor-azul-noite);
-  font-size: 11px;
+  font-size: var(--mx-tamanho-micro);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;

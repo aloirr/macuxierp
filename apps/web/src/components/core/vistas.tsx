@@ -82,6 +82,7 @@ export function VistaEmpresa({
           </p>
         )}
         <PainelEmpresa
+          key={plataforma.empresa.id}
           empresa={plataforma.empresa}
           ficha={plataforma.ficha}
           cnpj={plataforma.cnpj}
@@ -104,23 +105,20 @@ export function VistaEmpresa({
         <section key={b.id} className="cartao-ficha bloco-leitura" aria-labelledby={`h-empresa-${b.id}`}>
           <h2 id={`h-empresa-${b.id}`} className="titulo-cartao">{b.titulo}</h2>
           {b.id === 'dados' ? (
-            editavel && empresa ? (
-              <FormularioEmpresaBko empresa={empresa} />
-            ) : (
-              <dl className="formulario">
-                {b.campos.map((c) => (
-                  <div key={c.nome} className={`campo campo-col-${c.colunas}`}>
-                    <dt>{c.rotulo}</dt>
-                    <dd>{c.valor || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-            )
+            <dl className="formulario">
+              {b.campos.map((c) => (
+                <div key={c.nome} className={`campo campo-col-${c.colunas}`}>
+                  <dt>{c.rotulo}</dt>
+                  <dd>{c.valor || '—'}</dd>
+                </div>
+              ))}
+            </dl>
           ) : (
             <VistaAmbienteFiscal quadro={ficha.ambiente} />
           )}
         </section>
       ))}
+      {editavel && empresa && <FormularioEmpresaBko key={empresa.id} empresa={empresa} />}
     </div>
   );
 }

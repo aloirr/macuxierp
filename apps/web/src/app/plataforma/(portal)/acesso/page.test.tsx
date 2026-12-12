@@ -22,7 +22,7 @@ describe('T-0159: Plataforma > Usuários abre o cadastro em janela sobre a lista
   beforeEach(() => { estado.perfil = 'superadmin'; });
   it('?editar=<id> abre a janela "Editar usuário" com o usuário, e a lista fica por baixo', async () => {
     const h = await abrir({ editar: luana.id });
-    expect(h).toContain('data-janela="Editar usuário"');
+    expect(h).toContain('data-janela="Editar usuário · Luana Exemplo"');
     expect(h).toContain('data-lista="/plataforma/acesso"');
     expect(h).toContain('data-form="Luana Exemplo"');
     expect(h).toContain('<table');

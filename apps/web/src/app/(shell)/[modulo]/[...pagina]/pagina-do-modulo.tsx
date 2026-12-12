@@ -1,3 +1,4 @@
+import { janelaDoLink } from '@/lib/descritor/janela';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -63,6 +64,10 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
   const tela = declarada ? telaDaRota(declarada.rota) : undefined;
   const busca = new URLSearchParams();
   for (const [k, v] of Object.entries(await searchParams)) if (typeof v === 'string') busca.set(k, v);
+  const destino = declarada && paginaEditavel(declarada, perfil)
+    ? janelaDoLink(paraPublica(declarada.rota), resolvida.params?.id, busca)
+    : undefined;
+  if (destino) redirect(destino);
   // Páginas visíveis do mesmo item de menu (ex.: as telas da Empresa, no core): o menu leva à primeira; as demais abrem por estas seções.
   const secoes = declarada ? paginasDoMenu(declarada.modulo, declarada.menu, perfil) : [];
   const monitor = PAGINAS_INTEGRACAO_FDV.find((p) => p.tipo === 'monitor');

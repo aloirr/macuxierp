@@ -1,7 +1,7 @@
 'use client';
 import type { Empresa } from '@macuxierp/core/contracts';
 import { formatarDocumento } from '@macuxierp/platform-sdk';
-import { AsteriscoObrigatorio, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, RegiaoErros, ResultadoAcao, useResultado } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { salvarEmpresaBkoAcao } from '@/lib/acoes-cliente';
@@ -23,14 +23,11 @@ const deEmpresa = (e: Empresa): FormEmpresa => ({
 
 const gerarChave = () => crypto.randomUUID();
 
-/**
- * Formulário editável de Empresa › Dados cadastrais no BKO (Onda 2, RF-CORE-01):
- * - Grade de 12 colunas: Razão social (5) + Nome fantasia (4) + CNPJ leitura (2) + IE com checkbox Isento (3 em linha abaixo ou 12 colunas).
- * - Barra única no rodapé da página: [Salvar] [Descartar].
- */
+/** O registro fica na origem. Só a janela da empresa ativa mantém o rascunho. */
 export function FormularioEmpresaBko({ empresa }: { empresa: Empresa }) {
   const router = useRouter();
   const idForm = useId();
+  const [aberto, setAberto] = useState(false);
   const [salvo, setSalvo] = useState<FormEmpresa>(() => deEmpresa(empresa));
   const [form, setForm] = useState<FormEmpresa>(salvo);
   const [erros, setErros] = useState<Record<string, string>>({});
@@ -64,9 +61,12 @@ export function FormularioEmpresaBko({ empresa }: { empresa: Empresa }) {
     mudar('ie', proximo.ie ?? '');
   };
 
-  const descartar = () => {
-    setForm(salvo);
-    ieAnteriorRef.current = ehIeIsento(salvo.ie) ? '' : salvo.ie;
+  const abrir = () => {
+    const atual = deEmpresa(empresa);
+    setSalvo(atual);
+    setForm(atual);
+    setAberto(true);
+    ieAnteriorRef.current = ehIeIsento(atual.ie) ? '' : atual.ie;
     setErros({});
     limpar();
   };
@@ -97,6 +97,7 @@ export function FormularioEmpresaBko({ empresa }: { empresa: Empresa }) {
       setSalvo(novoSalvo);
       setForm(novoSalvo);
       chave.current = null;
+      setAberto(false);
       mostrar(resultadoSucesso('Dados da empresa salvos.'));
       router.refresh();
     } else {
@@ -106,85 +107,101 @@ export function FormularioEmpresaBko({ empresa }: { empresa: Empresa }) {
   };
 
   return (
-    <form
-      id={idForm}
-      className="formulario"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void enviar();
-      }}
-      onReset={(e) => {
-        e.preventDefault();
-        descartar();
-      }}
-    >
-      <RegiaoErros temErro={Object.keys(erros).length > 0} />
-      <label className="campo campo-col-5" htmlFor={`${idForm}-razao`}>
-        <span>Razão social<AsteriscoObrigatorio /></span>
-        <input
-          id={`${idForm}-razao`}
-          name="razao_social"
-          required
-          aria-required="true"
-          value={form.razao_social}
-          maxLength={120}
-          disabled={salvando}
-          aria-invalid={erros.razao_social ? true : undefined}
-          onChange={(e) => mudar('razao_social', e.target.value)}
-        />
-        {erros.razao_social && <span className="erro-campo">{erros.razao_social}</span>}
-      </label>
-      <label className="campo campo-col-3" htmlFor={`${idForm}-fantasia`}>
-        <span>Nome fantasia</span>
-        <input
-          id={`${idForm}-fantasia`}
-          name="nome_fantasia"
-          value={form.nome_fantasia}
-          maxLength={120}
-          disabled={salvando}
-          onChange={(e) => mudar('nome_fantasia', e.target.value)}
-        />
-      </label>
-      <div className="campo campo-col-2">
-        <span className="rotulo-campo">CNPJ</span>
-        <p className="valor-leitura-campo num">{formatarDocumento(empresa.cnpj)}</p>
+    <>
+      <div className="rodape-pagina barra-empresa">
+        <button type="button" className="mx-botao" onClick={abrir}>Editar</button>
+        {!aberto && <ResultadoAcao resultado={resultado} chave={chaveResultado} />}
       </div>
-      <div className="campo campo-col-2">
-        <label className="rotulo-campo-ie" htmlFor={`${idForm}-ie`}>IE</label>
-        <div className="campo-ie-linha">
-          <input
-            id={`${idForm}-ie`}
-            name="ie"
-            value={ieIsento ? '' : form.ie}
-            placeholder={ieIsento ? '—' : undefined}
-            maxLength={14}
-            disabled={salvando || ieIsento}
-            onChange={(e) => mudar('ie', e.target.value)}
-          />
-          <label className="checkbox-isento" htmlFor={`${idForm}-ie-isento`}>
-            <input
-              id={`${idForm}-ie-isento`}
-              className="mx-checkbox"
-              type="checkbox"
-              checked={ieIsento}
-              disabled={salvando}
-              onChange={(e) => alternarIsento(e.target.checked)}
-            />
-            <span>Isento</span>
-          </label>
-        </div>
-        {erros.ie && <span className="erro-campo">{erros.ie}</span>}
-      </div>
-      <div className="rodape-pagina rodape-acoes-fim">
-        <button className="mx-botao" type="submit" disabled={!alterado || salvando} aria-busy={salvando}>
-          {salvando ? 'Salvando…' : 'Salvar'}
-        </button>
-        <button className="mx-botao-secundario" type="reset" disabled={!alterado || salvando}>
-          Descartar
-        </button>
-        <ResultadoAcao resultado={resultado} chave={chaveResultado} />
-      </div>
-    </form>
+      {aberto && (
+        <Dialogo
+          titulo={'Editar empresa · ' + empresa.razao_social}
+          tamanho="grande"
+          alterado={alterado}
+          aoFechar={() => {
+            if (!salvando) {
+              limpar();
+              setAberto(false);
+            }
+          }}
+          rodape={({ pedirFechar }) => (
+            <>
+              <button className="mx-botao" type="submit" form={idForm} disabled={!alterado || salvando} aria-busy={salvando}>
+                {salvando ? 'Salvando…' : 'Salvar'}
+              </button>
+              <button className="mx-botao-secundario" type="button" onClick={pedirFechar} disabled={salvando}>Cancelar</button>
+            </>
+          )}
+        >
+          <form
+            id={idForm}
+            className="formulario"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void enviar();
+            }}
+          >
+            <RegiaoErros temErro={Object.keys(erros).length > 0} />
+            <label className="campo campo-col-7" htmlFor={`${idForm}-razao`}>
+              <span>Razão social<AsteriscoObrigatorio /></span>
+              <input
+                id={`${idForm}-razao`}
+                name="razao_social"
+                required
+                aria-required="true"
+                value={form.razao_social}
+                maxLength={120}
+                disabled={salvando}
+                aria-invalid={erros.razao_social ? true : undefined}
+                onChange={(e) => mudar('razao_social', e.target.value)}
+              />
+              {erros.razao_social && <span className="erro-campo">{erros.razao_social}</span>}
+            </label>
+            <label className="campo campo-col-5" htmlFor={`${idForm}-fantasia`}>
+              <span>Nome fantasia</span>
+              <input
+                id={`${idForm}-fantasia`}
+                name="nome_fantasia"
+                value={form.nome_fantasia}
+                maxLength={120}
+                disabled={salvando}
+                onChange={(e) => mudar('nome_fantasia', e.target.value)}
+              />
+            </label>
+            <div className="campo campo-col-6">
+              <span className="rotulo-campo">CNPJ</span>
+              <p className="valor-leitura-campo num">{formatarDocumento(empresa.cnpj)}</p>
+            </div>
+            <div className="campo campo-col-6">
+              <label className="rotulo-campo-ie" htmlFor={`${idForm}-ie`}>IE</label>
+              <div className="campo-ie-linha">
+                <input
+                  id={`${idForm}-ie`}
+                  name="ie"
+                  value={ieIsento ? '' : form.ie}
+                  placeholder={ieIsento ? '—' : undefined}
+                  maxLength={14}
+                  disabled={salvando || ieIsento}
+                  onChange={(e) => mudar('ie', e.target.value)}
+                />
+                <label className="checkbox-isento" htmlFor={`${idForm}-ie-isento`}>
+                  <input
+                    id={`${idForm}-ie-isento`}
+                    className="mx-checkbox"
+                    type="checkbox"
+                    checked={ieIsento}
+                    disabled={salvando}
+                    onChange={(e) => alternarIsento(e.target.checked)}
+                  />
+                  <span>Isento</span>
+                </label>
+              </div>
+              {erros.ie && <span className="erro-campo">{erros.ie}</span>}
+            </div>
+            <ResultadoAcao resultado={resultado} chave={chaveResultado} />
+          </form>
+        </Dialogo>
+      )}
+    </>
   );
 }

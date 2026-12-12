@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NOVA_FILIAL, NOVO_CLIENTE } from '../telas/cadastros';
 import { NOVA_CONDICAO } from '../telas/cadastros-outros/condicoes';
 import { acoesDoCadastro } from './cadastro';
-import { alvoDaUrl, classeDoFormulario, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
+import { janelaDoLink, alvoDaUrl, classeDoFormulario, rotaDoFormulario, tamanhoDaJanela, tituloDaJanela, urlDaJanela } from './janela';
 import type { CadastroDaLista } from './tipos';
 
 const ID = '3f1d5a07-7b0e-4a52-9d3c-4a6b8e2f1c70';
@@ -102,5 +102,25 @@ describe('Editar e Duplicar da linha abrem a janela (acoesDoCadastro)', () => {
     const { janela: _j, ...semJanela } = cadastro;
     expect(acoesDoCadastro(semJanela, { id: ID }, 'gerente', daJanela).principal?.rota).toBe(`/cadastros/clientes/${ID}`);
     expect(acoesDoCadastro(cadastro, { id: ID }, 'gerente').principal?.rota).toBe(`/cadastros/clientes/${ID}`);
+  });
+});
+
+describe('links de cadastro antigos (ERP-UX-03)', () => {
+  it.each(['clientes', 'filiais', 'produtos', 'tabelas-preco', 'condicoes-pagamento'])('abre %s em popup e preserva a busca', (recurso) => {
+    const lista = '/cadastros/' + recurso;
+    const busca = new URLSearchParams('q=a+b&novo=1&de=' + OUTRO);
+    expect(janelaDoLink(lista + '/:id', ID, busca)).toBe(lista + '?q=a+b&editar=' + ID);
+    expect(janelaDoLink(lista + '/novo', undefined, busca)).toBe(lista + '?q=a+b&novo=1&de=' + OUTRO);
+    expect(janelaDoLink(lista + '/:id', 'invalido', busca)).toBeUndefined();
+  });
+  it('abre inclusões e preserva consultas e documentos', () => {
+    const busca = new URLSearchParams('editar=' + ID);
+    expect(janelaDoLink('/pedido/pedidos/novo', undefined, busca)).toBe('/pedido/pedidos?novo=1');
+    expect(janelaDoLink('/acesso/usuarios/novo', undefined, busca)).toBe('/acesso/usuarios?novo=1');
+    expect(janelaDoLink('/pedido/pedidos/:id/editar', ID, busca)).toBe('/pedido/pedidos?editar=' + ID);
+    expect(janelaDoLink('/pedido/pedidos/:id', ID, busca)).toBeUndefined();
+    expect(janelaDoLink('/faturamento/notas/:id', ID, busca)).toBeUndefined();
+    expect(janelaDoLink('/fiscal/regras-fiscais/:id', ID, busca)).toBe('/fiscal/regras-fiscais?editar=' + ID);
+    expect(janelaDoLink('/fiscal/regras-fiscais/nova', undefined, busca)).toBe('/fiscal/regras-fiscais?novo=1');
   });
 });

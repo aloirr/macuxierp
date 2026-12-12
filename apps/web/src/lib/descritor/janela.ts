@@ -37,15 +37,37 @@ export function rotaDoFormulario(c: CadastroDaLista, rotaNovo: string | undefine
 /** Até quantos campos o formulário cabe na janela média (640 px, docs/design/janela-cadastro.md); acima disso, a grande (960 px). */
 export const CAMPOS_NA_JANELA_MEDIA = 6;
 
-/** Tamanho da janela pelo formulário que o perfil vê: média até 6 campos, grande com mais. (Nenhum formulário tem abas ainda; quando tiver, declara-as aqui.) */
 /** Classes do `<form>` em grade: `formulario`, mais `formulario--alinhar-base` só quando o descritor pede. */
 export function classeDoFormulario(tela: Pick<TelaFormulario, 'alinharBase'>): string {
   return tela.alinharBase ? 'formulario formulario--alinhar-base' : 'formulario';
 }
 
+/** A janela grande pode ser declarada pela tela ou vir da quantidade de campos do perfil. */
 export function tamanhoDaJanela(tela: Pick<TelaFormulario, 'campos' | 'camposDoPerfil' | 'tamanho'>, perfil: Perfil): 'media' | 'grande' {
   return tela.tamanho === 'grande' || (tela.camposDoPerfil?.(perfil) ?? tela.campos).length > CAMPOS_NA_JANELA_MEDIA ? 'grande' : 'media';
 }
 
 /** Título da janela: "Editar cliente" ou, no novo, o rótulo da lista ("Novo cliente", "Nova filial"). */
 export const tituloDaJanela = (alvo: AlvoDaJanela, nome: string, rotuloNovo: string): string => ('editar' in alvo ? `Editar ${nome}` : rotuloNovo);
+
+/** Normaliza links antigos somente depois de resolver a licença e a permissão da página. */
+export function janelaDoLink(rota: string, id: string | undefined, busca: URLSearchParams): string | undefined {
+  const sufixo = rota.endsWith('/:id/editar') ? '/:id/editar' : rota.slice(rota.lastIndexOf('/'));
+  const lista = rota.slice(0, -sufixo.length);
+  const cadastro = [
+    '/cadastros/clientes', '/cadastros/produtos', '/cadastros/filiais',
+    '/cadastros/tabelas-preco', '/cadastros/condicoes-pagamento',
+  ].includes(lista);
+  const novo = (sufixo === '/novo' && (cadastro || lista === '/acesso/usuarios' || lista === '/pedido/pedidos'))
+    || (sufixo === '/nova' && lista === '/fiscal/regras-fiscais');
+  const edicao = (sufixo === '/:id' && (cadastro || lista === '/fiscal/regras-fiscais')) || (sufixo === '/:id/editar' && lista === '/pedido/pedidos');
+  if (!novo && !(edicao && id && UUID_COMPLETO.test(id))) return;
+  const filtros = new URLSearchParams(busca);
+  for (const chave of ['editar', 'novo', 'de']) filtros.delete(chave);
+  const de = busca.get('de');
+  if (novo) {
+    filtros.set('novo', '1');
+    if (de && UUID_COMPLETO.test(de)) filtros.set('de', de);
+  } else if (id) filtros.set('editar', id);
+  return lista + '?' + filtros.toString();
+}
