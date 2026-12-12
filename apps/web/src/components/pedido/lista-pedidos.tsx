@@ -29,7 +29,7 @@ const texto = (r: RegistroDoCadastro | undefined, k: string): string => (r && ty
 
 /**
  * Lista de pedidos do BKO (T-0158 / ERP-UI-04): filtros De, Até, Filial, Situação e Vendedor numa linha de 12 colunas, a `TabelaFixa` de 18 colunas
- * e "+ Novo pedido" na barra do rodapé abrindo a janela sobre a lista filtrada. Filial, vendedor, cliente e condição vêm por id das listas do cadastros.
+ * e "+ Novo" na barra do rodapé abrindo a janela sobre a lista filtrada. Filial, vendedor, cliente e condição vêm por id das listas do cadastros.
  */
 export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, acesso, fuso }: { tela: TelaListaPropria; rota: string; rotaDaPagina: string; busca: URLSearchParams; perfil: Perfil; acesso: string; fuso: string }) {
   const filtros = filtrosDaUrl(tela.pagina, busca);
@@ -119,7 +119,7 @@ export async function ListaPedidos({ tela, rota, rotaDaPagina, busca, perfil, ac
       </div>
       <AvisoCadastroSalvo />
       <div className="barra-acoes barra-rodape-lista">
-        {novo && <Link className="mx-botao botao-novo-pedido" href={rotaDoNovo}>+ {novo.rotulo}</Link>}
+        {novo && <Link className="mx-botao botao-novo-pedido" href={rotaDoNovo}>+ Novo</Link>}
         <BotaoAtualizar />
         {proxima && <nav className="paginacao" aria-label="Paginação"><Link className="mx-botao-secundario" href={proxima}>Próxima página</Link></nav>}
       </div>

@@ -63,7 +63,7 @@ export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, b
         </>
       )}
       {campo('email', 'email', 'username')}
-      <div className="campo-senha-bloco"><CampoSenha id="login-senha" rotulo={T.rotulos.senha} nome="senha" valor={valores.senha} aoMudar={(v) => aoMudar?.('senha', v)} visivel={senhaVisivel} aoAlternar={aoAlternarSenha} erro={erros.senha} /></div>
+      <div className="campo-senha-bloco"><CampoSenha obrigatorio={false} id="login-senha" rotulo={T.rotulos.senha} nome="senha" valor={valores.senha} aoMudar={(v) => aoMudar?.('senha', v)} visivel={senhaVisivel} aoAlternar={aoAlternarSenha} erro={erros.senha} /></div>
       <div className="acoes-do-login">
         <button className="mx-botao" type="submit" disabled={pendente || bloqueada}>{pendente ? T.botaoEnviando : T.botao}</button>
         {linkRecuperacao}

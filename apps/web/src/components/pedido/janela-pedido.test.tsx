@@ -176,7 +176,7 @@ beforeEach(() => {
 });
 
 describe('ERP-UI-04: Pedidos em popup sobre a lista filtrada e sobre o detalhe', () => {
-  it('ListaPedidos preserva filtros ativos no botão + Novo pedido e inclui AvisoCadastroSalvo', async () => {
+  it('ListaPedidos preserva filtros ativos no botão + Novo e inclui AvisoCadastroSalvo', async () => {
     mocks.buscarPagina.mockResolvedValue({
       itens: [{
         id: ID,
@@ -206,7 +206,7 @@ describe('ERP-UI-04: Pedidos em popup sobre a lista filtrada e sobre o detalhe',
       }),
     );
     expect(html).toContain(`href="/pedido/pedidos?filial_id=${F}&amp;novo=1&amp;status=em_analise"`);
-    expect(html).toContain('+ Novo pedido');
+    expect(html).toContain('+ Novo');
     expect(html).toContain('data-resultado-acao');
   });
 

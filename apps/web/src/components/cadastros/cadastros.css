@@ -4,31 +4,25 @@
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: var(--mx-espaco-3);
-  margin: var(--mx-espaco-2) 0;
+  gap: 12px;
+  margin: 8px 0;
 }
 
-.secao-unidades-titulo {
-  margin: 0;
-  font-size: var(--mx-tamanho-subtitulo);
-  font-weight: 600;
-  color: var(--mx-cor-azul-noite);
-}
 
 .grade-unidades-produto {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--mx-espaco-4);
+  gap: 16px;
 }
 
 .cartao-unidade {
-  border: 1px solid var(--mx-cor-borda);
+  border: 1px solid var(--mx-cor-borda-tabela);
   border-radius: 8px;
-  padding: var(--mx-espaco-4);
+  padding: 16px;
   background: var(--mx-cor-branco);
   display: flex;
   flex-direction: column;
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 .cartao-unidade-cab {
@@ -41,7 +35,7 @@
 .cartao-unidade-campos {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 /* 3 Blocos de Endereço do Cliente (Principal Receita Federal, Cobrança, Entrega) */
@@ -49,18 +43,18 @@
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: var(--mx-espaco-4);
-  margin: var(--mx-espaco-2) 0;
+  gap: 16px;
+  margin: 8px 0;
 }
 
 .bloco-endereco {
-  border: 1px solid var(--mx-cor-borda);
+  border: 1px solid var(--mx-cor-borda-tabela);
   border-radius: 8px;
-  padding: var(--mx-espaco-4);
+  padding: 16px;
   background: var(--mx-cor-branco);
   display: flex;
   flex-direction: column;
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 .bloco-endereco-cab {
@@ -68,7 +62,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 .bloco-endereco-titulo {
@@ -82,29 +76,45 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 .checkbox-mesmo-principal {
   display: inline-flex;
   align-items: center;
-  gap: var(--mx-espaco-2);
+  gap: 8px;
   font-size: var(--mx-tamanho-texto);
   color: var(--mx-cor-grafite);
   cursor: pointer;
 }
 
+.checkbox-mesmo-principal input.mx-checkbox { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 3px; }
+
 .bloco-endereco-grade {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--mx-espaco-3);
+  gap: 12px;
 }
 
 .campo-codigo-ibge {
   font-variant-numeric: tabular-nums;
-  background: var(--mx-cor-fundo-suave);
+  background: var(--mx-cor-nevoa);
 }
 
+.cartao-unidade-campos > .campo, .bloco-endereco-grade > .campo {
+  min-width: 0;
+  margin: 0;
+}
+@media (min-width: 801px) {
+  .cartao-unidade-campos > .campo-col-4 { grid-column: span 4; }
+  .cartao-unidade-campos > .campo-col-8 { grid-column: span 8; }
+  .cartao-unidade-campos:has(#campo-caixa_master_ean) > .campo { grid-column: span 3; }
+  .cartao-unidade-campos:has(#campo-caixa_master_ean) > .campo:last-child { grid-column: span 6; }
+  .bloco-endereco-grade > .campo-col-1 { grid-column: span 1; }
+  .bloco-endereco-grade > .campo-col-2 { grid-column: span 2; }
+  .bloco-endereco-grade > .campo-col-3 { grid-column: span 3; }
+  .bloco-endereco-grade > .campo-col-7 { grid-column: span 7; }
+}
 @media (max-width: 800px) {
   .grade-unidades-produto {
     grid-template-columns: 1fr;

@@ -57,7 +57,7 @@
 .historico-pedido { padding-left: 32px; }
 
 /* T-0220 + Fase 2 (simulações aprovadas 01 e 03): selos apenas para exceções (zero selo verde) */
-.selo-excecao { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+.selo-excecao { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: var(--mx-tamanho-micro); font-weight: 700; line-height: 16px; white-space: nowrap; }
 .selo-excecao-aviso { background: var(--mx-cor-aviso-fundo, #FFF1D6); color: var(--mx-cor-aviso-texto, #7A4F00); border: 1px solid var(--mx-cor-aviso-borda, #EBC986); }
 .selo-excecao-erro { background: var(--mx-cor-erro-fundo, #FDE8E6); color: var(--mx-cor-erro-texto, #A8261B); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); }
 
@@ -74,7 +74,7 @@
 .step-titulo { font-size: 13px; font-weight: 700; color: var(--mx-cor-grafite); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .step-item.step-pendente .step-titulo { color: var(--mx-cor-texto-secundario); font-weight: 600; }
 .step-item.step-atual .step-titulo { color: var(--mx-cor-branco); }
-.step-apoio { font-size: 11px; color: var(--mx-cor-texto-secundario); font-variant-numeric: var(--mx-fonte-numeros); }
+.step-apoio { font-size: var(--mx-tamanho-micro); color: var(--mx-cor-texto-secundario); font-variant-numeric: var(--mx-fonte-numeros); }
 .step-item.step-atual .step-apoio { color: var(--mx-cor-borda-tabela); }
 
 /* Bloco de críticas estruturadas (exibido somente quando houver críticas) */
@@ -83,7 +83,7 @@
 .criticas-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .critica-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(168, 38, 27, 0.16); border-radius: 6px; padding: 7px 10px; }
 .critica-principal { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.critica-codigo { font-family: var(--mx-fonte-codigo); font-size: 11px; font-weight: 700; color: var(--mx-cor-erro-texto, #A8261B); background: var(--mx-cor-erro-fundo, #FDE8E6); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.critica-codigo { font-family: var(--mx-fonte-codigo); font-size: var(--mx-tamanho-micro); font-weight: 700; color: var(--mx-cor-erro-texto, #A8261B); background: var(--mx-cor-erro-fundo, #FDE8E6); border: 1px solid var(--mx-cor-erro-borda, #F2B8B2); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
 .critica-msg { font-size: 13px; color: var(--mx-cor-grafite); font-weight: 500; }
 .critica-severidade { font-size: 12px; font-weight: 600; color: var(--mx-cor-erro-texto, #A8261B); white-space: nowrap; }
 
@@ -109,7 +109,7 @@ table.tabela-modelo1 tbody tr.linha-excecao td:first-child { box-shadow: inset 3
 .cif-barra-fill.falta { background: var(--mx-cor-sol-laranja, #C2540A); }
 .regra-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; padding-top: 8px; border-top: 1px solid var(--mx-cor-linha-suave); }
 .regra-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.rotulo-micro { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mx-cor-azul-noite); }
+.rotulo-micro { font-size: var(--mx-tamanho-micro); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mx-cor-azul-noite); }
 .regra-valor { font-size: 13px; font-weight: 600; color: var(--mx-cor-grafite); font-variant-numeric: var(--mx-fonte-numeros); }
 .resumo-fiscal-lista { display: flex; flex-direction: column; gap: 6px; }
 .fiscal-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--mx-tamanho-texto); }

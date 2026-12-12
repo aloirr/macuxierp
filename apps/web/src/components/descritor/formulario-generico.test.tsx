@@ -206,3 +206,24 @@ describe('IE + checkbox Isento e Tipo de empresa (Porte) no FormularioGenerico (
   });
 });
 
+
+describe('ERP-UX-08 · abas de cadastro', () => {
+  it('exibe o endereço com erro e mantém os demais painéis montados', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/clientes/novo" perfil="administrador" opcoes={{}} produtos={[]} errosIniciais={{ end_cep: 'CEP inválido' }} />);
+    expect(h.match(/role="tabpanel"/g)).toHaveLength(3);
+    expect(h).toMatch(/<button[^>]*aria-selected="true"[^>]*>Endereço<\/button>/);
+    expect(h).toContain('Dados cadastrais');
+    expect(h).toContain('Comercial');
+    expect(h.match(/id="campo-end_cep"/g)).toHaveLength(1);
+    expect(h).toContain('CEP inválido');
+  });
+
+  it('abre a aba do campo de unidade com erro e conserva os dados e o fiscal', () => {
+    const h = renderToStaticMarkup(<FormularioGenerico rota="/cadastros/produtos/novo" perfil="administrador" opcoes={{}} produtos={[]} errosIniciais={{ ean: 'EAN inválido' }} />);
+    expect(h.match(/role="tabpanel"/g)).toHaveLength(3);
+    expect(h).toMatch(/<button[^>]*aria-selected="true"[^>]*>Unidades<\/button>/);
+    expect(h).toContain('Fiscal');
+    expect(h.match(/id="campo-ean"/g)).toHaveLength(1);
+    expect(h).toContain('EAN inválido');
+  });
+});

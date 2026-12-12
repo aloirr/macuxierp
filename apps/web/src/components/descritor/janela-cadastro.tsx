@@ -20,6 +20,8 @@ export interface JanelaAberta {
   pedirFechar: () => void;
   /** Sinaliza à janela que há alterações não salvas (conecta à prop `alterado` do `Dialogo`). */
   marcarAlterado: (alterado: boolean) => void;
+  /** Acrescenta o nome depois que o registro é carregado. */
+  nomeDoRegistro?: (nome: string) => void;
   /** Atualiza o título da janela sem desmontá-la (ex.: transição pós-criação de Tabela de preço). */
   definirTitulo: (titulo: string) => void;
   salvou: (aviso?: string) => void;
@@ -96,6 +98,7 @@ export function JanelaCadastro({
   const router = useRouter();
   const [rodape, setRodape] = useState<HTMLElement | null>(null);
   const [alteradoInterno, setAlteradoInterno] = useState(false);
+  const [nomeRegistro, setNomeRegistro] = useState('');
   const [tituloAtual, setTituloAtual] = useState(titulo);
   const [veioDaLista] = useState(() => estado.listaMontada);
   const [abridor] = useState(() => estado.abridor);
@@ -118,6 +121,7 @@ export function JanelaCadastro({
       pedirFechar,
       marcarAlterado: setAlteradoInterno,
       definirTitulo: setTituloAtual,
+      nomeDoRegistro: setNomeRegistro,
       rodape,
     }),
     [urlDaLista, acoes, pedirFechar, rodape],
@@ -131,7 +135,7 @@ export function JanelaCadastro({
   return (
     <Contexto.Provider value={valor}>
       <Dialogo
-        titulo={tituloAtual}
+        titulo={nomeRegistro ? tituloAtual + ' · ' + nomeRegistro : tituloAtual}
         tamanho={tamanho}
         alterado={Boolean(alterado || alteradoInterno)}
         aoFechar={acoes.fechar}

@@ -141,6 +141,9 @@ describe('T-0238: Painel Unificado Contas e Plataforma › E-mail', () => {
     expect(html).toContain('• Sem acesso');
     expect(html).toContain('• Inativo');
     expect(html).toContain('rodape-pagina bd-rodape');
+    expect(html).toContain('cabeca-acoes-so-leitor');
+    expect(html.match(/class="mx-acoes-gatilho/g)).toHaveLength(PAINEL_CONTAS_MOCK.contas.length);
+    expect(html).not.toContain('>Editar</button>');
     expect(html.toLowerCase()).not.toContain('código da empresa');
     expect(html.toLowerCase()).not.toContain('resend');
     expect(html.toLowerCase()).not.toContain('cloudflare');

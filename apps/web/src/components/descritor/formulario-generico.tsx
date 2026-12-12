@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import type { Opcao } from '@/lib/descritor/fontes';
 import { fonteComBusca, mapaDeOpcoes, rotuloDoValor } from '@/lib/descritor/busca';
 import { classeDoFormulario } from '@/lib/descritor/janela';
-import { AsteriscoObrigatorio, FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
+import { Abas, AsteriscoObrigatorio, FormularioItens, RegiaoErros, ResultadoAcao, useResultado, type ItemLinha } from '@macuxierp/ui';
 import { resultadoErro } from '@/lib/resultado-acao';
 import { errosForaDoFormulario, nomesVisiveis, resultadoSemDuplicar, temErros } from '@/lib/descritor/formulario';
 import { aposResposta, chaveParaEnvio, novoEstado, type EstadoChave } from '@/lib/descritor/idempotencia';
@@ -137,6 +137,15 @@ function SairDoFormulario({ rotulo, destino }: { rotulo: string; destino: string
   return <Link className="mx-botao-secundario" href={janela.urlDaLista} replace scroll={false} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>{rotulo}</Link>;
 }
 
+const CAMPOS_COMERCIAIS = new Set(['filial_id', 'vendedor_id', 'condicao_pagamento_id', 'tabela_preco_id', 'limite_credito_centavos']);
+const CAMPOS_FISCAIS = new Set(['ncm', 'cest', 'origem', 'grupo_tributacao', 'producao_propria']);
+const NOMES_DE_CADASTRO: Readonly<Record<string, string>> = {
+  '/v1/cadastros/clientes': 'razao_social',
+  '/v1/cadastros/produtos': 'descricao',
+  '/v1/cadastros/filiais': 'razao_social',
+  '/v1/cadastros/condicoes-pagamento': 'descricao',
+};
+
 function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, campos, aberto, copia, somenteLeitura }: { copia?: ValoresFormulario; somenteLeitura: boolean; tela: TelaFormulario; opcoes: Readonly<Record<string, readonly Opcao[]>>; produtos: readonly Opcao[]; falhou: boolean; errosIniciais?: ErrosFormulario; perfil?: Perfil; campos: readonly CampoFormulario[]; aberto?: Aberto }) {
   const router = useRouter();
   const janela = useJanela();
@@ -171,6 +180,32 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
   const temCampoIe = campos.some((c) => c.nome === 'ie');
   const temBlocoUnidades = campos.some((c) => c.nome === 'caixa_master_unidade') && campos.some((c) => c.nome === 'unidade_comercial');
   const ehFormularioCliente = tela.api === '/v1/cadastros/clientes';
+  const definirNome = janela?.nomeDoRegistro;
+  const atributoNome = NOMES_DE_CADASTRO[tela.api];
+  const nome = atributoNome ? aberto?.valores[atributoNome] : undefined;
+  useEffect(() => {
+    if (!nome || !definirNome) return;
+    definirNome(nome);
+    return () => definirNome('');
+  }, [nome, definirNome]);
+
+  const abaDoCampo = (campo: string) => {
+    if (ehFormularioCliente) {
+      if (campo.startsWith('end_')) return 'endereco';
+      if (CAMPOS_COMERCIAIS.has(campo)) return 'comercial';
+    }
+    if (temBlocoUnidades) {
+      if (CAMPOS_BLOCO_UNIDADES_PRODUTO.has(campo)) return 'unidades';
+      if (CAMPOS_FISCAIS.has(campo)) return 'fiscal';
+    }
+    return 'dados';
+  };
+  const [aba, mudarAba] = useState(() => abaDoCampo(Object.keys(erros)[0] ?? ''));
+  const mostrarErros = (novos: ErrosFormulario) => {
+    setErros(novos);
+    const primeiro = Object.keys(novos).find((k) => novos[k]);
+    if (primeiro) mudarAba(abaDoCampo(primeiro));
+  };
   const ieAnteriorRef = useRef<string>(ehIeIsento(valores.ie) ? '' : (valores.ie ?? ''));
 
   const visiveisAtual: string[] = [...nomesVisiveis(campos, valores)];
@@ -245,7 +280,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
         : valores;
     const linhas = itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' });
     const e = tela.validar(valoresEnvio, linhas, perfil);
-    setErros(e);
+    mostrarErros(e);
     if (temErros(e)) return;
     // Edição: só o que mudou vai no PATCH; sem mudança não há o que enviar.
     const completo = tela.edicao?.metodo === 'PUT'; // PUT leva o corpo inteiro; PATCH, só o que mudou
@@ -264,7 +299,7 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
     if (r.ok && janela) { janela.marcarAlterado(false); return janela.salvou(); } // dentro da janela: fecha, atualiza a lista e avisa (não vai a outra página)
     if (r.ok && r.id) return router.push(tela.depois(r.id));
     if (r.ok) return router.push(tela.voltar);
-    setErros(r.campos ?? {});
+    mostrarErros(r.campos ?? {});
     const falha = tela.edicao?.falha?.(r);
     if (falha?.recarregar) setRecarregar(true);
     mostrar(resultadoErro(falha?.mensagem ?? r.mensagem));
@@ -292,112 +327,127 @@ function Formulario({ tela, opcoes, produtos, falhou, errosIniciais, perfil, cam
     );
   }
 
+  const renderizar = (c: CampoFormulario) => {
+    if (temBlocoUnidades && CAMPOS_BLOCO_UNIDADES_PRODUTO.has(c.nome)) {
+      if (c.nome !== 'unidade_comercial') return null;
+      return <BlocoUnidadesProduto key="__unidades_produto" valores={valores} erros={erros} ocupado={ocupado} onChange={trocar} />;
+    }
+    if (ehFormularioCliente && CAMPOS_BLOCO_ENDERECO_PRINCIPAL.has(c.nome)) {
+      return null;
+    }
+    const id = `campo-${c.nome}`;
+    if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
+      const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
+      return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} rotuloVazio={c.nome === 'porte' ? 'Selecione...' : 'Selecione'} />;
+    }
+    if (c.nome === 'ie' && temIndIeDest) {
+      const isento = ieEstaIsenta(valores, temIndIeDest);
+      const ieObrigatorio = Boolean(c.obrigatorio) && !isento;
+      return (
+        <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
+          <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{ieObrigatorio ? <AsteriscoObrigatorio /> : null}</label>
+          <div className="campo-ie-linha">
+            <input
+              id={id}
+              type="text"
+              placeholder={isento ? '—' : c.marcador}
+              lang="pt-BR"
+              required={ieObrigatorio}
+              aria-required={ieObrigatorio || undefined}
+              value={isento ? '' : (valores[c.nome] ?? '')}
+              disabled={ocupado || isento}
+              onChange={(e) => trocar(c.nome, e.target.value)}
+              aria-invalid={erros[c.nome] ? true : undefined}
+              aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
+            />
+            <label className="checkbox-isento" htmlFor={`${id}-isento`}>
+              <input
+                id={`${id}-isento`}
+                className="mx-checkbox"
+                type="checkbox"
+                checked={isento}
+                disabled={ocupado}
+                onChange={(e) => {
+                  setValores((x) => {
+                    const { proximo, novaIeAnterior } = alternarIsentoNoFormulario(x, e.target.checked, ieAnteriorRef.current, temIndIeDest);
+                    ieAnteriorRef.current = novaIeAnterior;
+                    return proximo;
+                  });
+                }}
+              />
+              <span>Isento</span>
+            </label>
+          </div>
+          {c.ajuda && <small className="apoio">{c.ajuda}</small>}
+          {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
+        </div>
+      );
+    }
+    const mapaCep = c.tipo === 'texto' ? camposEnderecoDoCep(c.nome, visiveisAtual) : null;
+    if (mapaCep) {
+      const avisoCep = retornoCep[c.nome];
+      return (
+        <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
+          <label className="rotulo-campo-cep" htmlFor={id}>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</label>
+          <div className="campo-cep-linha">
+            <input
+              id={id}
+              type="text"
+              placeholder={c.marcador}
+              lang="pt-BR"
+              required={Boolean(c.obrigatorio)}
+              aria-required={c.obrigatorio || undefined}
+              value={valores[c.nome] ?? ''}
+              onChange={(e) => trocar(c.nome, e.target.value)}
+              aria-invalid={erros[c.nome] ? true : undefined}
+              aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
+            />
+            <button
+              type="button"
+              className="mx-botao-secundario botao-buscar-cep"
+              disabled={ocupado || somenteLeitura || buscandoCep === c.nome || !cepCompleto(valores[c.nome])}
+              onClick={() => void consultarEnderecoCep(c.nome, mapaCep)}
+            >
+              {buscandoCep === c.nome ? 'Buscando…' : 'Buscar CEP'}
+            </button>
+          </div>
+          {avisoCep && <span className={`retorno-cep retorno-cep--${avisoCep.tom}`} role="status">{avisoCep.texto}</span>}
+          {c.ajuda && <small className="apoio">{c.ajuda}</small>}
+          {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
+        </div>
+      );
+    }
+    return (
+      <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>
+        <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
+        {c.tipo === 'area' ? <textarea id={id} rows={3} required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} placeholder={c.marcador} lang="pt-BR" required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
+        {c.ajuda && <small className="apoio">{c.ajuda}</small>}
+        {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
+      </label>
+    );
+  };
+  const visiveis = campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores));
+  const painel = (id: string, rotulo: string) => ({
+    id,
+    rotulo,
+    conteudo: (
+      <div className={classeDoFormulario(tela)}>
+        {visiveis.filter((c) => abaDoCampo(c.nome) === id).map(renderizar)}
+        {id === 'endereco' && <BlocoEnderecosCliente valores={valores} erros={erros} ocupado={ocupado} onPatch={aplicarPatchValores} />}
+      </div>
+    ),
+  });
+  const abas = ehFormularioCliente || temBlocoUnidades ? [
+    painel('dados', 'Dados cadastrais'),
+    ...(ehFormularioCliente
+      ? [painel('endereco', 'Endereço'), ...(visiveis.some((c) => CAMPOS_COMERCIAIS.has(c.nome)) ? [painel('comercial', 'Comercial')] : [])]
+      : [painel('unidades', 'Unidades'), ...(visiveis.some((c) => CAMPOS_FISCAIS.has(c.nome)) ? [painel('fiscal', 'Fiscal')] : [])]),
+  ] : null;
   return (
     <form id={idForm} className={classeDoFormulario(tela)} onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       {!tela.itens && <RegiaoErros temErro={temErros(erros) || resultado !== null} />}
       {orfaos.length > 0 && <div style={{ gridColumn: '1 / -1' }}><ResultadoAcao resultado={resultadoErro(orfaos.join(' '))} chave={chaveResultado} /></div>}
-      {campos.filter((c) => !c.mostrarSe || c.mostrarSe(valores)).map((c) => {
-        if (temBlocoUnidades && CAMPOS_BLOCO_UNIDADES_PRODUTO.has(c.nome)) {
-          if (c.nome !== 'unidade_comercial') return null;
-          return <BlocoUnidadesProduto key="__unidades_produto" valores={valores} erros={erros} ocupado={ocupado} onChange={trocar} />;
-        }
-        if (ehFormularioCliente && CAMPOS_BLOCO_ENDERECO_PRINCIPAL.has(c.nome)) {
-          return null;
-        }
-        const id = `campo-${c.nome}`;
-        if (c.tipo === 'cadastro' || c.tipo === 'selecao') {
-          const lista = c.tipo === 'cadastro' ? (opcoes[c.nome] ?? []) : (c.opcoes ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo }));
-          return <SeletorOpcoes key={c.nome} largura={larguraDoCampo(c, valores)} id={id} rotulo={c.rotulo} valor={valores[c.nome] ?? ''} opcoes={lista} onChange={(v) => trocar(c.nome, v)} erro={erros[c.nome]} obrigatorio={c.obrigatorio} {...(c.tipo === 'cadastro' && c.fonte ? { fonte: c.fonte } : {})} rotulos={rotulos} lembrar={lembrar} falhou={falhou} rotuloVazio={c.nome === 'porte' ? 'Selecione...' : 'Selecione'} />;
-        }
-        if (c.nome === 'ie' && temIndIeDest) {
-          const isento = ieEstaIsenta(valores, temIndIeDest);
-          const ieObrigatorio = Boolean(c.obrigatorio) && !isento;
-          return (
-            <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
-              <label className="rotulo-campo-ie" htmlFor={id}>{c.rotulo}{ieObrigatorio ? <AsteriscoObrigatorio /> : null}</label>
-              <div className="campo-ie-linha">
-                <input
-                  id={id}
-                  type="text"
-                  placeholder={isento ? '—' : c.marcador}
-                  lang="pt-BR"
-                  required={ieObrigatorio}
-                  aria-required={ieObrigatorio || undefined}
-                  value={isento ? '' : (valores[c.nome] ?? '')}
-                  disabled={ocupado || isento}
-                  onChange={(e) => trocar(c.nome, e.target.value)}
-                  aria-invalid={erros[c.nome] ? true : undefined}
-                  aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
-                />
-                <label className="checkbox-isento" htmlFor={`${id}-isento`}>
-                  <input
-                    id={`${id}-isento`}
-                    className="mx-checkbox"
-                    type="checkbox"
-                    checked={isento}
-                    disabled={ocupado}
-                    onChange={(e) => {
-                      setValores((x) => {
-                        const { proximo, novaIeAnterior } = alternarIsentoNoFormulario(x, e.target.checked, ieAnteriorRef.current, temIndIeDest);
-                        ieAnteriorRef.current = novaIeAnterior;
-                        return proximo;
-                      });
-                    }}
-                  />
-                  <span>Isento</span>
-                </label>
-              </div>
-              {c.ajuda && <small className="apoio">{c.ajuda}</small>}
-              {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
-            </div>
-          );
-        }
-        const mapaCep = c.tipo === 'texto' ? camposEnderecoDoCep(c.nome, visiveisAtual) : null;
-        if (mapaCep) {
-          const avisoCep = retornoCep[c.nome];
-          return (
-            <div key={c.nome} className={`campo${larguraDoCampo(c, valores)}`}>
-              <label className="rotulo-campo-cep" htmlFor={id}>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</label>
-              <div className="campo-cep-linha">
-                <input
-                  id={id}
-                  type="text"
-                  placeholder={c.marcador}
-                  lang="pt-BR"
-                  required={Boolean(c.obrigatorio)}
-                  aria-required={c.obrigatorio || undefined}
-                  value={valores[c.nome] ?? ''}
-                  onChange={(e) => trocar(c.nome, e.target.value)}
-                  aria-invalid={erros[c.nome] ? true : undefined}
-                  aria-describedby={erros[c.nome] ? `${id}-erro` : undefined}
-                />
-                <button
-                  type="button"
-                  className="mx-botao-secundario botao-buscar-cep"
-                  disabled={ocupado || somenteLeitura || buscandoCep === c.nome || !cepCompleto(valores[c.nome])}
-                  onClick={() => void consultarEnderecoCep(c.nome, mapaCep)}
-                >
-                  {buscandoCep === c.nome ? 'Buscando…' : 'Buscar CEP'}
-                </button>
-              </div>
-              {avisoCep && <span className={`retorno-cep retorno-cep--${avisoCep.tom}`} role="status">{avisoCep.texto}</span>}
-              {c.ajuda && <small className="apoio">{c.ajuda}</small>}
-              {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
-            </div>
-          );
-        }
-        return (
-          <label key={c.nome} className={`campo${larguraDoCampo(c, valores)}`} htmlFor={id}>
-            <span>{c.rotulo}{c.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
-            {c.tipo === 'area' ? <textarea id={id} rows={3} required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} /> : <input id={id} type={c.tipo === 'data' ? 'date' : 'text'} placeholder={c.marcador} lang="pt-BR" required={Boolean(c.obrigatorio)} aria-required={c.obrigatorio || undefined} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.nome] ?? ''} onChange={(e) => trocar(c.nome, e.target.value)} aria-invalid={erros[c.nome] ? true : undefined} aria-describedby={erros[c.nome] ? `${id}-erro` : undefined} />}
-            {c.ajuda && <small className="apoio">{c.ajuda}</small>}
-            {erros[c.nome] && <span id={`${id}-erro`} className="erro-campo">{erros[c.nome]}</span>}
-          </label>
-        );
-      })}
-      {ehFormularioCliente && (
-        <BlocoEnderecosCliente valores={valores} erros={erros} ocupado={ocupado} onPatch={aplicarPatchValores} />
-      )}
+      {abas ? <Abas rotulo={ehFormularioCliente ? 'Cliente' : 'Produto'} abas={abas} ativa={aba} aoMudar={mudarAba} /> : visiveis.map(renderizar)}
       {tela.itens && <Itens tela={tela.itens} itens={itens} rotulos={rotulos} lembrar={lembrar} falhou={falhou} onChange={setItens} erros={erros} temErroExterno={foraDosItens || resultado !== null} />}
       {tela.itens?.totalTexto && <p className="total-pedido" aria-live="polite">Total do pedido: <span data-testid="total-pedido">{tela.itens.totalTexto(itens.map((i) => tela.itens?.paraTexto(i) ?? { produto_id: '', quantidade: '', preco: '' }))}</span></p>}
       <BarraDoFormulario>

@@ -30,7 +30,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
       <>
         <ListaEquipe usuarios={usuarios} ator={ator} permissoes={permissoes} aviso={avisoEquipe(um(sp.aviso))} />
         {janela && (
-          <JanelaCadastro titulo={alvo ? 'Editar usuário' : 'Novo usuário'} tamanho="media" urlDaLista={ROTA_ACESSO} salvo="Usuário salvo.">
+          <JanelaCadastro titulo={alvo ? 'Editar usuário · ' + alvo.nome : 'Novo usuário'} tamanho="media" urlDaLista={ROTA_ACESSO} salvo="Usuário salvo.">
             <FormularioEquipe key={alvo?.id ?? 'novo'} permissoes={permissoes} {...(alvo ? { usuario: alvo } : {})} />
           </JanelaCadastro>
         )}

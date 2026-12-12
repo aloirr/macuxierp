@@ -3,7 +3,7 @@ import { CAMPO_SENHA_CONFIRMACAO, type PerfilPlataforma } from '@macuxierp/platf
 import { AsteriscoObrigatorio, Dialogo } from '@macuxierp/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, useTransition } from 'react';
+import { useLayoutEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useJanela } from '@/components/descritor/janela-cadastro';
 import { criarEquipeAcao, editarEquipeAcao, enviarSenhaTemporariaAcao, situacaoEquipeAcao } from '@/lib/acoes-cliente';
@@ -38,6 +38,13 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
   const [erro, setErro] = useState('');
   const [confirmandoSenha, setConfirmandoSenha] = useState(false);
   const [pendente, iniciar] = useTransition();
+  const alterado = nome !== (usuario?.nome ?? '') || email !== (usuario?.email ?? '')
+    || perfil !== (usuario ? (usuario.perfil ?? 'consulta_equipe') : '') || situacao !== situacaoInicial || senha !== '';
+  const marcarAlterado = janela?.marcarAlterado;
+  useLayoutEffect(() => {
+    marcarAlterado?.(alterado);
+    return () => marcarAlterado?.(false);
+  }, [alterado, marcarAlterado]);
   const chaves = useRef(new ChavesIdempotencia());
   const alvo = useRef<HTMLParagraphElement>(null);
   const emailMudou = usuario !== undefined && email.trim().toLowerCase() !== (usuario.email ?? '').toLowerCase();
@@ -95,7 +102,7 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
     <>
       <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>{pendente ? 'Salvando…' : 'Salvar'}</button>
       {janela
-        ? <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>Cancelar</a>
+        ? <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>Cancelar</a>
         : <Link className="mx-botao-secundario" href={VOLTAR}>Cancelar</Link>}
       {usuario && permissoes.senha && usuario.situacao !== 'inativo' && (
         <button className="mx-botao-secundario" type="button" disabled={pendente} onClick={() => setConfirmandoSenha(true)}>Enviar senha temporária</button>

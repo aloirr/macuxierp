@@ -48,6 +48,7 @@ export function ListaProgramas({
   const [pendente, iniciar] = useTransition();
   const [busca, setBusca] = useState('');
   const [form, setForm] = useState<EstadoFormulario | null>(null);
+  const [original, setOriginal] = useState(VAZIO);
   const [chaveSlot, setChaveSlot] = useState('novo');
   const [erroForm, setErroForm] = useState<string | null>(null);
   const [camposErro, setCamposErro] = useState<Record<string, string>>({});
@@ -66,6 +67,7 @@ export function ListaProgramas({
     const slot = 'novo';
     chaves.current.aposResposta(slot, { ok: true });
     setChaveSlot(slot);
+    setOriginal(VAZIO);
     setForm({ ...VAZIO });
   };
 
@@ -76,14 +78,16 @@ export function ListaProgramas({
     const slot = `editar:${p.id}`;
     chaves.current.aposResposta(slot, { ok: true });
     setChaveSlot(slot);
-    setForm({
+    const inicio = {
       id: p.id,
       nome: p.nome,
       descricao: p.descricao,
       plataforma: p.plataforma,
       versao: p.versao,
       url_download: p.url_download,
-    });
+    };
+    setOriginal(inicio);
+    setForm(inicio);
   };
 
   const fecharForm = () => {
@@ -219,14 +223,15 @@ export function ListaProgramas({
       {form && (
         <Dialogo
           tamanho="media"
-          titulo={form.id ? 'Editar programa' : 'Novo programa'}
+          titulo={form.id ? 'Editar programa · ' + original.nome : 'Novo programa'}
           aoFechar={fecharForm}
-          rodape={(
+          alterado={(Object.keys(original) as (keyof EstadoFormulario)[]).some((k) => form[k] !== original[k])}
+          rodape={({ pedirFechar }) => (
             <>
               <button type="submit" form={FORM_ID} className="mx-botao" disabled={pendente}>
                 {pendente ? 'Salvando…' : 'Salvar'}
               </button>
-              <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={fecharForm}>
+              <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={pedirFechar}>
                 Cancelar
               </button>
             </>

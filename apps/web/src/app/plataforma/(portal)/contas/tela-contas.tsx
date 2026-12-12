@@ -3,12 +3,13 @@ import type { ContaUnificadaItem, PainelContasUnificadasResposta } from '@macuxi
 import {
   Chip,
   Dialogo,
+  MenuAcoes,
   ResultadoAcao,
   TabelaDensa,
   useResultado,
   type ColunaTabela,
 } from '@macuxierp/ui';
-import { useMemo, useRef, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { BotaoAtualizar } from '@/components/botao-atualizar';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 import {
@@ -107,7 +108,7 @@ function resumirFdv(c: ContaUnificadaItem): string {
  * Painel Unificado Plataforma › Contas (`/plataforma/contas`, T-0238 — Paridade 1:1 com Macuxi FDV).
  * - MENOS É MAIS: grade 12 colunas (`Buscar` 4, `Empresa` 3, `Sistema` 3, `Situação` 2).
  * - Botões embaixo e juntos: barra única no rodapé da página e do popup.
- * - Popup `Editar acessos — <Nome>` sobre a lista preservando busca, filtros, rolagem e devolução de foco.
+ * - Popup `Editar acessos · <Nome>` sobre a lista preservando busca, filtros, rolagem e devolução de foco.
  */
 export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificadas) {
   const [painel, setPainel] = useState<PainelContasUnificadasResposta>(painelInicial);
@@ -118,8 +119,8 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
   const [pendente, iniciar] = useTransition();
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
 
-  // Estado do Popup `Editar acessos — <Nome>`
-  const gatilhoRef = useRef<HTMLButtonElement | null>(null);
+  // Estado do Popup `Editar acessos · <Nome>`
+  const [alterado, setAlterado] = useState(false);
   const [editando, setEditando] = useState<ContaUnificadaItem | null>(null);
   const [erpAtivo, setErpAtivo] = useState(false);
   const [erpPerfil, setErpPerfil] = useState('vendedor');
@@ -157,9 +158,9 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
     });
   }, [painel.contas, busca, filtroEmpresa, filtroSistema, filtroSituacao]);
 
-  const abrirEdicao = (conta: ContaUnificadaItem, botao: HTMLButtonElement | null) => {
+  const abrirEdicao = (conta: ContaUnificadaItem) => {
     limpar();
-    gatilhoRef.current = botao;
+    setAlterado(false);
     setEditando(conta);
     setConfirmandoInativar(false);
     setErpAtivo(conta.erp_ativo);
@@ -187,7 +188,6 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
   const fecharEdicao = () => {
     setEditando(null);
     setConfirmandoInativar(false);
-    setTimeout(() => gatilhoRef.current?.focus(), 0);
   };
 
   const recarregar = async (avisar = false) => {
@@ -275,17 +275,14 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
     },
     {
       id: 'acoes',
-      titulo: '',
+      titulo: 'Ações',
       celula: (c) => (
-        <button
-          type="button"
-          className="mx-botao-secundario"
-          disabled={pendente}
-          onClick={(ev) => abrirEdicao(c, ev.currentTarget)}
-          data-testid={`contas.editar.${c.email}`}
-        >
-          Editar
-        </button>
+        <MenuAcoes rotuloLinha={c.nome} acoes={[{
+          chave: 'editar',
+          rotulo: 'Editar',
+          desabilitado: pendente,
+          aoAcionar: () => abrirEdicao(c),
+        }]} />
       ),
     },
   ];
@@ -367,7 +364,7 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
         </div>
       </section>
 
-      <section className="bd-cartao">
+      <section className="bd-cartao cabeca-acoes-so-leitor">
         <div className="bd-cartao-topo">
           <h2>Contas de acesso</h2>
           <span className="bd-cartao-meta bd-num">
@@ -392,9 +389,11 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
 
       {editando && (
         <Dialogo
-          titulo={`Editar acessos — ${editando.nome}`}
+          titulo={`Editar acessos · ${editando.nome}`}
+          tamanho="grande"
+          alterado={alterado}
           aoFechar={fecharEdicao}
-          rodape={
+          rodape={({ pedirFechar }) => (
             <>
               <button
                 type="button"
@@ -409,7 +408,7 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
                 type="button"
                 className="mx-botao-secundario"
                 disabled={pendente}
-                onClick={fecharEdicao}
+                onClick={pedirFechar}
                 data-testid="contas.modal-cancelar"
               >
                 Cancelar
@@ -437,9 +436,9 @@ export function TelaContasUnificadas({ painelInicial }: PropsTelaContasUnificada
                 </button>
               )}
             </>
-          }
+          )}
         >
-          <div className="bd-pilha">
+          <div className="bd-pilha contas-conteudo" onChangeCapture={() => setAlterado(true)}>
             <div className="bd-resumo-estatico" data-testid="contas.modal-resumo">
               <strong>{editando.empresa_nome}</strong> — <span className="bd-codigo">{editando.email}</span>
             </div>

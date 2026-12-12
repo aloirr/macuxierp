@@ -124,7 +124,7 @@ describe('empresa: Ficha com o CNPJ (Simulação Enxuta v4)', () => {
     expect(h).toContain('>Manaus</p>');
     expect(h).not.toContain('Manaus/AM');
   });
-  it('Simulação Enxuta v4: barra do rodapé é "Salvar · Atualizar pela Receita · Descartar · Trocar CNPJ", com "Suspender empresa" à direita', () => {
+  it('a ficha da empresa começa em leitura, com Editar e Suspender empresa no rodapé', () => {
     const textos = (t: string) => [...t.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
     // Isolada (sem rodapeAlvo), FichaReceita renderiza a barra no rodapé do cartão com os 4 botões na ordem oficial
     const fichaHtml = renderToStaticMarkup(
@@ -142,7 +142,11 @@ describe('empresa: Ficha com o CNPJ (Simulação Enxuta v4)', () => {
     const campos = fichaHtml.slice(fichaHtml.indexOf('id="h-ficha"'), fichaHtml.indexOf('class="barra-acoes rodape-cartao"'));
     expect(campos).not.toMatch(/>(Trocar CNPJ|Atualizar pela Receita)<\/button>/);
     const h = renderToStaticMarkup(<PainelEmpresa empresa={completa} chaves={chaves} cnpj={{ permitida: true }} />);
-    expect(textos(h.slice(h.indexOf('class="rodape-pagina"')))).toEqual(['Suspender empresa']);
+    expect(textos(h.slice(h.indexOf('class="rodape-pagina"')))).toEqual(['Editar', 'Suspender empresa']);
+    expect(h).toMatch(/id="ficha-razao_social"[^>]*disabled/);
+    expect(h).not.toContain('>Salvar</button>');
+    const encerrada = renderToStaticMarkup(<PainelEmpresa empresa={{ ...completa, situacao: 'encerrado' }} chaves={chaves} />);
+    expect(encerrada).not.toContain('>Editar</button>');
     const css = readFileSync(join(__dirname, '../../globals.css'), 'utf8');
     expect(css).toContain('.rodape-pagina .rodape-suspender { margin-left: auto; }');
   });

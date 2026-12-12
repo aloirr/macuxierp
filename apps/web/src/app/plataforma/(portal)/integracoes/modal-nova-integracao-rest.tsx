@@ -72,16 +72,17 @@ export function ModalNovaIntegracaoRest({
       titulo="Nova integração"
       tamanho="grande"
       aoFechar={aoFechar}
-      rodape={
+      alterado={Boolean(nome || codigo || escopos.length)}
+      rodape={({ pedirFechar }) => (
         <div className="barra-acoes">
           <button type="submit" form={idForm} className="mx-botao" disabled={pendente}>
             {pendente ? 'Gerando chave…' : 'Gerar chave'}
           </button>
-          <button type="button" className="mx-botao-secundario" onClick={aoFechar}>
+          <button type="button" className="mx-botao-secundario" onClick={pedirFechar}>
             Cancelar
           </button>
         </div>
-      }
+      )}
     >
       <form
         id={idForm}
