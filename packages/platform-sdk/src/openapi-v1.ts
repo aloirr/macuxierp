@@ -49,6 +49,7 @@ import {
   RequisicaoLoteRest,
   RespostaListaDelta,
   RespostaLoteRest,
+  RetornoFiscalPedidoRest,
   RetornoOperacionalPedidoEntrada,
   SimulacaoImpostosEntrada,
   SimulacaoImpostosResposta,
@@ -366,7 +367,7 @@ function montarOperacaoListaDelta(recurso: RecursoApiRest, modulo: string): Reco
   };
 }
 
-function montarOperacaoObterItem(recurso: RecursoApiRest, modulo: string): Record<string, unknown> {
+function montarOperacaoObterItem(recurso: RecursoApiRest, modulo: string, schema = SCHEMA_ITEM_POR_RECURSO[recurso]): Record<string, unknown> {
   const escopo: EscopoApiRest = `${recurso}:ler`;
   return {
     operationId: `obter_${recurso.replace(/-/g, '_')}`,
@@ -384,7 +385,7 @@ function montarOperacaoObterItem(recurso: RecursoApiRest, modulo: string): Recor
         description: 'Registro encontrado no tenant autenticado.',
         content: {
           'application/json': {
-            schema: { $ref: `#/components/schemas/${SCHEMA_ITEM_POR_RECURSO[recurso]}` },
+            schema: { $ref: `#/components/schemas/${schema}` },
           },
         },
       },
@@ -626,7 +627,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
     },
   };
   paths[`${PREFIXO_API_REST}/pedidos/{id}`] = {
-    get: montarOperacaoObterItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
+    get: montarOperacaoObterItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo, 'PedidoConsultaRest'),
     patch: montarOperacaoPatchItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
     delete: montarOperacaoDeleteItem('pedidos', METADADOS_RECURSOS_REST.pedidos.modulo),
   };
@@ -634,7 +635,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
     get: {
       operationId: 'obter_retorno_pedido',
       summary: 'Consultar retorno operacional e de faturamento do pedido',
-      description: 'Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e progresso de faturamento do pedido (T-0220).',
+      description: 'Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e histórico fiscal de autorizações e estornos (retornos_fiscais).',
       tags: ['pedidos'],
       security: SEGURANCA_MAQUINA,
       'x-macuxi-recurso': 'pedidos',
@@ -645,7 +646,7 @@ function montarPaths(): Record<string, Record<string, unknown>> {
       responses: {
         '200': {
           description: 'Situação, estágio operacional, críticas, cortes e retorno de faturamento do pedido.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/ItemRecursoOperacional' } } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoConsultaRest' } } },
         },
         ...respostasComunsLeitura(true),
       },
@@ -1137,6 +1138,9 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     updated_at: z.string().datetime(),
     deleted_at: z.string().datetime().nullable().optional(),
   });
+  const PedidoConsultaRest = ItemRecursoOperacional.extend({
+    retornos_fiscais: z.array(RetornoFiscalPedidoRest).optional().describe('Histórico fiscal na ordem de aplicação. Vazio quando não há movimentos; ausente quando a origem não oferece o histórico.'),
+  });
   const CriarTituloRestEntrada = z.object({
     nota_id: z.string().uuid(),
     external_id: ExternalIdFaturamento.optional(),
@@ -1183,6 +1187,10 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
   const NotaFiscalRest = z.object({
     id: z.string().uuid(),
     pedido_id: z.string().uuid().nullable().optional(),
+    pedido_external_id: z.string().max(200).nullable().optional(),
+    pedido_uuid: z.string().uuid().nullable().optional().describe('UUID de origem do FDV. Nulo para pedidos do BKO.'),
+    cliente_id: z.string().uuid(),
+    cliente_external_id: z.string().max(200).nullable().optional(),
     numero: z.number().int().positive().nullable(),
     serie: z.number().int().nonnegative(),
     chave: z.string().length(44).nullable(),
@@ -1256,6 +1264,7 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     LoteAceitoRest: zodParaJsonSchema(LoteAceitoRest),
     NotaFiscalItemRest: anotarCamposMvp(zodParaJsonSchema(NotaFiscalItemRest), METADADOS_RECURSOS_REST['notas-fiscais'].obrigatorioMvp),
     NotaFiscalRest: anotarCamposMvp(zodParaJsonSchema(NotaFiscalRest), METADADOS_RECURSOS_REST['notas-fiscais'].obrigatorioMvp),
+    PedidoConsultaRest: anotarCamposMvp(zodParaJsonSchema(PedidoConsultaRest), METADADOS_RECURSOS_REST.pedidos.obrigatorioMvp),
     PosicaoOperacionalPedido: zodParaJsonSchema(PosicaoOperacionalPedido),
     PrazoPagamentoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.prazo_pagamento), METADADOS_RECURSOS_REST['prazos-pagamento'].obrigatorioMvp),
     PrecoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.preco), METADADOS_RECURSOS_REST.precos.obrigatorioMvp),
