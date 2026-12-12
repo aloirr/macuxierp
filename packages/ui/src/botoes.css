@@ -325,6 +325,20 @@ h1 {
   .mx-janela-cab {
     padding: 0 8px 0 4px;
     gap: 4px;
+    background: var(--mx-cor-azul-noite);
+  }
+  .mx-janela-cab .mx-janela-titulo, .mx-janela-voltar {
+    color: var(--mx-cor-branco);
+  }
+  .mx-janela-cab .mx-janela-titulo {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .mx-janela-voltar:hover {
+    background: var(--mx-cor-grafite-menu);
+  }
+  .mx-janela-voltar:focus-visible {
+    outline-color: var(--mx-cor-branco);
   }
   .mx-janela-x {
     display: none;

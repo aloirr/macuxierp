@@ -168,7 +168,11 @@ function cssJanela(): string {
   const celular = [
     regraCss('.mx-janela-veu', { top: 52, display: 'block', padding: 0, background: cor('branco') }),
     regraCss('.mx-janela, .mx-janela-media, .mx-janela-grande', { width: '100%', height: '100%', maxHeight: 'none', borderRadius: 0, boxShadow: 'none' }),
-    regraCss('.mx-janela-cab', { padding: '0 8px 0 4px', gap: 4 }),
+    regraCss('.mx-janela-cab', { padding: '0 8px 0 4px', gap: 4, background: cor('azulNoite') }),
+    regraCss('.mx-janela-cab .mx-janela-titulo, .mx-janela-voltar', { color: cor('branco') }),
+    regraCss('.mx-janela-cab .mx-janela-titulo', { margin: 0, overflowWrap: 'anywhere' }),
+    regraCss('.mx-janela-voltar:hover', { background: cor('grafiteMenu') }),
+    regraCss('.mx-janela-voltar:focus-visible', { outlineColor: cor('branco') }),
     regraCss('.mx-janela-x', { display: 'none' }),
     regraCss('.mx-janela-voltar', { display: 'inline-flex', minHeight: 44, padding: '0 12px' }),
     regraCss('.mx-janela-corpo', { padding: '16px' }),
