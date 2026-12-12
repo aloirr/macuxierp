@@ -2,6 +2,8 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada). Horários de Manaus (UTC−4).
 
+> **Nova rodada da Thathy • cadastros, pedido e operação das telas (12/12/2026 10h58 Manaus).** ERP `v0.3.85`, FDV e APKs `v1.0.85` publicados. Versão proposta aqui para aprovação após os testes em main, `v0.3.86`. O ZIP da versão `v1.0.24` do Simulador exige aprovação para a publicação automática do [macuxifdv-simulador #33](https://github.com/aloirr/macuxifdv-simulador/pull/33). Evidência dos testes e orientações para instalações existentes no [estado da rodada](../docs/status/ESTADO-CODEX.md). A liberação para produção continua pendente de autorização por versão.
+
 > **Ensaio de integração da Thathyany (12/12/2026 07h39 Manaus).** Estoque por filial, retorno fiscal por pedido, delta de notas fiscais e roteiro de homologação. Os PRs de ERP, Integração FDV e Banco FDV entraram no `main`. O PR do Vendedor segue em validação para merge. [Evidência e pendências](../docs/status/ESTADO-CODEX.md#ensaio-de-integração-da-thathyany).
 
 > **Implantação verificada.** ERP `v0.3.84`, FDV e APKs `v1.0.84` e ZIP Simulador `v1.0.23`. A validação no piloto depende de publicar as versões corrigidas do ERP e do FDV.
