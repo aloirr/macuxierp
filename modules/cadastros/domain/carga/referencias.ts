@@ -52,13 +52,13 @@ const CADASTRO_DA_LINHA: Readonly<Record<EntidadeCarga, string>> = {
  * D13, RF-CAD-11 (decisão de 23/11): nenhuma carga depende de outra. O `*_external_id` que não está no banco nem no lote é ERRO DA LINHA
  * (`CARGA_DEPENDENCIA`, com motivo e ação, sem o valor, e `entidade_faltante` para o atalho do shell); nunca bloqueia o arquivo.
  */
-export function conferirReferencias<E extends EntidadeCarga>(entidade: E, linhas: readonly LinhasCarga[E][], conhecidos: IdsConhecidos): { validas: LinhasCarga[E][]; erros: ErroLinha[] } {
+export function conferirReferencias<E extends EntidadeCarga>(entidade: E, linhas: readonly LinhasCarga[E][], conhecidos: IdsConhecidos, baixasVinculadas: ReadonlySet<number> = new Set()): { validas: LinhasCarga[E][]; erros: ErroLinha[] } {
   const erros: ErroLinha[] = [];
   const validas: LinhasCarga[E][] = [];
   const mapa = REFS_CARGA[entidade];
   for (const l of linhas) {
     const refs = ('refs' in l ? l.refs : {}) as Record<string, string | undefined>;
-    const ruins = Object.entries(mapa).filter(([campo, alvo]) => refs[campo] !== undefined && !conhecidos[alvo].has(refs[campo] as string));
+    const ruins = baixasVinculadas.has(l.linha) ? [] : Object.entries(mapa).filter(([campo, alvo]) => refs[campo] !== undefined && !conhecidos[alvo].has(refs[campo] as string));
     for (const [campo, alvo] of ruins) {
       const arquivo = ARQUIVO_DO_ALVO[alvo];
       erros.push({ ...erroLinha(l.linha, `${campo}_external_id`, 'CARGA_DEPENDENCIA', motivoDependencia(CADASTRO_DA_LINHA[entidade], `${campo}_external_id`, arquivo)), entidade_faltante: arquivo });

@@ -75,7 +75,8 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
     if (!a) continue;
     if (entidade === 'catalogo_no') a.linhas = ordenarNosPaiPrimeiro(a.linhas as LinhasCarga['catalogo_no'][]);
     await carregarReferencias(st, entidade, a.linhas);
-    const ref = conferirReferencias(entidade, a.linhas as never[], st.conhecidos) as { validas: Linha[]; erros: ErroLinha[] };
+    const baixas = await baixasJaVinculadas(st, entidade, a.linhas);
+    const ref = conferirReferencias(entidade, a.linhas as never[], st.conhecidos, baixas) as { validas: Linha[]; erros: ErroLinha[] };
     ref.erros.forEach((e) => rel.erroLinha(a.nome, e));
     let linhas = ref.validas;
     if (entidade === 'preco') {
@@ -186,3 +187,54 @@ async function carregarReferencias(st: Estado, entidade: EntidadeCarga, linhas: 
   }
 }
 
+
+/**
+ * RF-CAD-11. O delta pode baixar produto ou vendedor antes dos dependentes.
+ * A exceção vale apenas para o vínculo já gravado no tenant, nunca para outra linha do lote.
+ * Não incluir os pais inativos em conhecidos: criações e reativações continuam exigindo pai ativo.
+ */
+async function baixasJaVinculadas(st: Estado, entidade: EntidadeCarga, linhas: readonly Linha[]): Promise<Set<number>> {
+  const baixas = new Set<number>();
+  if (entidade === 'cliente') {
+    const candidatas = (linhas as LinhasCarga['cliente'][]).filter((l) =>
+      l.ativo === false && l.refs.vendedor && !st.conhecidos.vendedor.has(l.refs.vendedor));
+    if (!candidatas.length) return baixas;
+    const vendedores = await st.r.chaves.idsPorExternalId('vendedor', [...new Set(candidatas.map((l) => l.refs.vendedor!))]);
+    for (const l of candidatas) {
+      const ext = l.refs.vendedor!;
+      const id = vendedores.get(ext);
+      if (!id) continue;
+      const cliente = await st.r.clientes.porExternalId(l.external_id);
+      if (cliente?.vendedor_id !== id) continue;
+      const { filial, tabela_preco: tabela, condicao_pagamento: condicao } = l.refs;
+      if ((filial && st.ids.filial.get(filial) !== cliente.filial_id) ||
+          (tabela && st.ids.tabela_preco.get(tabela) !== cliente.tabela_preco_id) ||
+          (condicao && st.ids.condicao_pagamento.get(condicao) !== cliente.condicao_pagamento_id)) continue;
+      st.ids.vendedor.set(ext, id);
+      baixas.add(l.linha);
+    }
+  }
+  if (entidade !== 'preco' && entidade !== 'estoque') return baixas;
+  const candidatas = (linhas as (LinhasCarga['preco'] | LinhasCarga['estoque'])[]).filter((l) =>
+    ('saldo' in l ? l.saldo === 0 : l.ativo === false) && l.refs.produto && !st.conhecidos.produto.has(l.refs.produto));
+  if (!candidatas.length) return baixas;
+  const produtos = await st.r.chaves.idsPorExternalId('produto', [...new Set(candidatas.map((l) => l.refs.produto!))]);
+  for (const l of candidatas) {
+    const ext = l.refs.produto!;
+    const id = produtos.get(ext);
+    if (!id) continue;
+    const filial = l.refs.filial ? st.ids.filial.get(l.refs.filial) : (await st.r.filiais.padrao())?.id;
+    if (!filial) continue;
+    if ('saldo' in l) {
+      if (!(await st.r.estoque.saldos({ filial_id: filial, produto_id: id })).length) continue;
+    } else {
+      const tabela = await st.r.tabelasPreco.porExternalId(l.tabela.external_id);
+      if (!tabela) continue;
+      const item = await st.r.carga.itemPrecoPorChave(tabela.id, filial, id, l.unidade);
+      if (item?.external_id !== l.external_id) continue;
+    }
+    st.ids.produto.set(ext, id);
+    baixas.add(l.linha);
+  }
+  return baixas;
+}
