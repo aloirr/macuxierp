@@ -176,6 +176,11 @@ describe('domain/rest — regras puras do recurso REST /v1/pedidos', () => {
       expect(derivarPosicaoOperacional('recusado')).toBe('cancelado');
     });
 
+    it('não exibe uma etapa operacional anterior ao cancelamento ou à recusa', () => {
+      expect(derivarPosicaoOperacional('cancelado', 'em_separacao')).toBe('cancelado');
+      expect(derivarPosicaoOperacional('recusado', 'bloqueado_credito')).toBe('cancelado');
+    });
+
     it('prioriza a posição operacional gravada quando presente', () => {
       expect(derivarPosicaoOperacional('em_analise', 'bloqueado_credito')).toBe('bloqueado_credito');
       expect(derivarPosicaoOperacional('aprovado', 'em_separacao')).toBe('em_separacao');

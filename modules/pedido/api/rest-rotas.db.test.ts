@@ -236,12 +236,21 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       notaEmAutorizacao = false;
     }
 
+    const separacao = await chamarRest(T, 'POST', '/pedidos/ext:CICLO-1/retorno', {
+      corpo: { posicao_operacional: 'em_separacao' },
+    });
+    expect(separacao.corpo.posicao_operacional).toBe('em_separacao');
+
     const rCanc = await chamarRest(T, 'POST', '/pedidos/ext:CICLO-1/cancelar', {
       cabecalhos: { 'idempotency-key': 'ciclo-canc-ok' },
       corpo: { motivo: 'Cancelamento solicitado pelo cliente' },
     });
     expect(rCanc.status).toBe(200);
     expect(rCanc.corpo.status).toBe('cancelado');
+    for (const caminho of ['/pedidos/ext:CICLO-1', '/pedidos/ext:CICLO-1/retorno']) {
+      const releitura = await chamarRest(T, 'GET', caminho);
+      expect(releitura.corpo).toMatchObject({ status: 'cancelado', posicao_operacional: 'cancelado' });
+    }
 
     // PATCH em pedido cancelado -> 422 RN-PED-02
     expect((await chamarRest(T, 'PATCH', '/pedidos/ext:CICLO-1', { corpo: { observacao: 'Proibido' } })).status).toBe(422);
