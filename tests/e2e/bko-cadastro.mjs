@@ -149,18 +149,32 @@ const rotuloProduto = (x) => `${x.codigo} · ${x.descricao}`;
 /** Centavos no texto da grade ("12,50"); os preços da massa ficam abaixo de R$ 1.000, sem milhar. */
 const reais = (c) => (c / 100).toFixed(2).replace('.', ',');
 const comboProduto = (n) => p.getByRole('combobox', { name: `Produto, linha ${n}`, exact: true });
-/** T-0155: os itens de preço ficam na própria página da tabela; a rota antiga `.../itens` só redireciona para ela. */
+/** T-0155: o link de itens identifica a tabela, mesmo após a migração de página para janela. */
 const ROTA_PA1 = () => `/cadastros/tabelas-preco/${PRECOS.tabela.id}`;
+const rotaTabelaPa1 = (url) => url.pathname === ROTA_PA1()
+  || (url.pathname === '/cadastros/tabelas-preco' && url.searchParams.get('editar') === PRECOS.tabela.id);
+async function selecionarItens() {
+  // Aguarde o destino renderizado. O link antigo pode passar pela página anterior antes do popup.
+  await comboProduto(1).or(p.getByRole('tab', { name: 'Itens de preço', exact: true })).first().waitFor();
+  const url = new URL(p.url());
+  exigir(rotaTabelaPa1(url), 'a tabela aberta não corresponde à tabela PA1');
+  if (url.searchParams.has('editar')) {
+    const janela = p.getByRole('dialog');
+    await janela.getByRole('tab', { name: 'Itens de preço', exact: true }).click();
+    await janela.getByRole('tabpanel').getByRole('combobox', { name: 'Produto, linha 1', exact: true }).waitFor();
+  }
+}
 async function abrirItensPa1() {
-  await p.goto(`${BASE}${ROTA_PA1()}/itens`);
-  await p.waitForURL((u) => new URL(u).pathname === ROTA_PA1());
+  await p.goto(BASE + ROTA_PA1() + '/itens');
+  await p.waitForURL(rotaTabelaPa1);
+  await selecionarItens();
   await comboProduto(1).waitFor();
   await p.waitForLoadState('networkidle').catch(() => undefined);
   exigir((await p.getByRole('link', { name: 'Itens de preço', exact: true }).count()) + (await p.getByRole('button', { name: 'Itens de preço', exact: true }).count()) === 0, 'o botão "Itens de preço" voltou (T-0155)');
 }
 /** Linhas da grade de preços (Modelo 1, Frente B): código, produto (combobox), unidade, qtd. na embalagem e preço unitário. */
 const linhasDaGrade = () =>
-  p.locator('main tbody tr').evaluateAll((trs) =>
+  p.locator('main tbody tr:has(input[aria-label^="Preço unitário"])').evaluateAll((trs) =>
     trs.map((tr) => {
       const ths = [...(tr.closest('table')?.querySelectorAll('thead th') ?? [])].map((th) => th.textContent?.trim());
       const iCodigo = ths.indexOf('Código');
@@ -474,7 +488,7 @@ try {
     await lista.waitFor({ state: 'detached' });
     exigir((await campo.inputValue()) === PRECOS.troca.descricao, `depois do Enter o campo mostra "${await campo.inputValue()}"`);
     exigir((await linhasDaGrade())[0].codigo === PRECOS.troca.codigo, `depois do Enter a coluna Código da linha 1 mostra "${(await linhasDaGrade())[0].codigo}"`);
-    exigir(new URL(p.url()).pathname === ROTA_PA1(), `o Enter enviou o formulário ou saiu da página: ${p.url()}`);
+    exigir(rotaTabelaPa1(new URL(p.url())), `o Enter enviou o formulário ou saiu da página: ${p.url()}`);
     await p.getByRole('button', { name: 'Salvar itens', exact: true }).click();
     // Decisão 36 A: o retorno aparece logo abaixo do botão e não some sozinho. Conferido no fim, depois da API, para o defeito do
     // retorno não esconder se a gravação em si funcionou.
@@ -484,6 +498,7 @@ try {
     const gravado = itens.find((i) => i.produto_id === PRECOS.troca.id);
     exigir(gravado && gravado.preco_centavos === antes.preco_centavos, `a API não tem o item do produto ${PRECOS.troca.codigo} com ${l1.preco}: ${JSON.stringify(itens.map((i) => [i.produto_id === PRECOS.troca.id ? 'TROCA' : '', i.preco_centavos]))}`);
     await p.reload();
+    await selecionarItens();
     await comboProduto(1).waitFor();
     const depois = await linhasDaGrade();
     exigir(depois.some((x) => x.codigo === PRECOS.troca.codigo && x.produto === PRECOS.troca.descricao && x.preco === l1.preco), `depois de recarregar, sem a linha de ${PRECOS.troca.codigo}: ${JSON.stringify(depois)}`);
@@ -514,6 +529,13 @@ try {
     const codigo = ((await p.locator('main .item-pedido:not(.item-cabeca) [data-rotulo="Código"]').first().textContent()) ?? '').trim();
     exigir(codigo === PRECOS.itens[1].codigo, `coluna Código do item 1: "${codigo}"`);
     await semUuidNaTela('Novo pedido');
+    // O link legado abria uma página. Na janela, valide e descarte o rascunho antes de navegar.
+    const janela = p.getByRole('dialog').filter({ has: cliente });
+    if (await janela.isVisible()) {
+      await p.keyboard.press('Escape');
+      await p.getByRole('alertdialog').getByRole('button', { name: 'Descartar', exact: true }).click();
+      await janela.waitFor({ state: 'detached' });
+    }
     exigir(estilo.caixa === 'none', `as sugestões do Cliente saem com text-transform "${estilo.caixa}" (tamanho ${estilo.tamanho}): "${estilo.texto}" aparece em caixa alta na tela`);
   });
 
@@ -594,7 +616,7 @@ try {
     // T-0173: todas as ações da linha ficam dentro do menu "Ações ▾".
     await linhaCom('B306090').first().getByRole('button', { name: /^Ações de / }).click();
     await p.getByRole('menuitem', { name: 'Editar', exact: true }).click();
-    const janela = await esperarJanela('Editar condição', (u) => UUID_INTEIRO.test(u.searchParams.get('editar') ?? ''));
+    const janela = await esperarJanela(/^Editar condição(?: · Boleto 30\/60\/90 e2e)?$/i, (u) => UUID_INTEIRO.test(u.searchParams.get('editar') ?? ''));
     await janela.locator('#campo-parcelas').waitFor();
     // o formulário lê a condição da API depois de abrir: espera o valor chegar antes de conferir
     await p.waitForFunction(() => document.querySelector('[role="dialog"] #campo-codigo')?.value === 'B306090', null, { timeout: 30_000 }).catch(() => undefined);

@@ -46,6 +46,11 @@ for (const { nome: larg, viewport } of LARGURAS_PRINT) {
     await titulo.waitFor();
     exigir(new URL(p.url()).pathname === '/empresa/dados-cadastrais', `${caso}: /empresas/[id] ficou em ${new URL(p.url()).pathname}`);
     const antes = await ficha().innerText();
+    const editar = p.getByRole('button', { name: 'Editar', exact: true });
+    if (await editar.isVisible()) {
+      await editar.click();
+      await p.getByRole('dialog', { name: /^Editar empresa/ }).waitFor();
+    }
     await p.getByRole('button', { name: 'Atualizar pela Receita', exact: true }).click();
     const aviso = p.locator('[role="alert"], [role="status"]').filter({ hasText: /Receita|Ficha|Consulta/ }).first();
     await aviso.waitFor();
