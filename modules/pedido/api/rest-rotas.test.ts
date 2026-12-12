@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { criarAmbienteRestMemoria } from './apoio-teste-rest';
+import { idFaturadoDaNota, idRecuoDaNota } from './eventos';
 import { IDS, pedidoManual, prazoDoCliente, prepararCadastros, unidadeDoProduto } from './fixtures-teste';
 import { dependenciasEmMemoria } from './memoria';
 import { criarRotasApiRest } from './rest-rotas';
@@ -208,6 +209,95 @@ describe('API REST Central /v1/pedidos (T-0168 Fase 3A, memória)', () => {
       status: 'aprovado',
       faturamento: { status: 'nao_faturado', valor_faturado_cents: 0 },
     });
+  });
+
+  it('retorna cada NF aplicada em ordem, com parcelas, estorno e replay estável pelos dois identificadores', async () => {
+    const nota = (numero: number, quantidade: number, total_centavos: number, minuto: number) => ({
+      id: `00000000-0000-4000-8000-${String(numero).padStart(12, '0')}`,
+      numero,
+      serie: 2,
+      chave_acesso: String(numero).padStart(44, '0'),
+      emitida_em: '2026-12-04T12:00:00.000Z',
+      ocorrido_em: `2026-12-04T12:0${minuto}:00.000Z`,
+      cancelada_em: null as string | null,
+      total_centavos,
+      itens: [{ sequencia: 1, produto_id: IDS.produto1, quantidade, valor_centavos: total_centavos }],
+    });
+    const primeira = nota(101, 10_000, 1000, 1);
+    const segunda = nota(102, 10_000, 1000, 2);
+    const terceira = nota(103, 10_000, 1000, 3);
+    const pendente = nota(104, 10_000, 1000, 4);
+    const notas = [primeira, segunda, terceira, pendente];
+    env.deps.notas = { ...env.deps.notas, notasFiscais: async () => notas };
+    env.cadastros.produtosPorId.get(IDS.produto1)!.external_id = 'PROD-EXTERNO-01';
+    const criado = await api.chamar('POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': 'idem-fdv-fiscal' },
+      corpo: {
+        ...pedidoManual({
+          external_id: IDS.pedidoFdv,
+          vendedor_id: IDS.vendedor,
+          itens: [{ produto_id: IDS.produto1, quantidade: 30_000, preco_unitario_centavos: 1000, desconto_centavos: 0 }],
+        }),
+        origem: 'fdv',
+      },
+    });
+    expect(criado.status).toBe(201);
+    const pedido = env.armazem.pedidos.find((p) => p.id === criado.corpo.id)!;
+    env.cadastros.produtosPorId.get(IDS.produto1)!.external_id = 'PROD-CODIGO-ALTERADO';
+    const evento = (id: string, de: typeof pedido.status, para: typeof pedido.status, horario: string) => {
+      env.armazem.eventos.push({
+        id, pedido_id: pedido.id, de, para, ator_tipo: 'sistema', ator_id: null,
+        motivo_codigo: null, motivo_texto: null, pendencias: null, evento_id: id, ocorrido_em: new Date(horario),
+      });
+    };
+    evento(idFaturadoDaNota(primeira.id), 'aprovado', 'faturado_parcial', primeira.ocorrido_em);
+    evento(idFaturadoDaNota(segunda.id), 'faturado_parcial', 'faturado_parcial', segunda.ocorrido_em);
+    evento(idFaturadoDaNota(terceira.id), 'faturado_parcial', 'faturado', terceira.ocorrido_em);
+    pedido.status = 'faturado';
+    pedido.itens[0]!.quantidade_faturada = 30_000;
+    pedido.valor_faturado_centavos = 3000;
+
+    const porExt = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(porExt.status).toBe(200);
+    expect(porExt.corpo.retornos_fiscais).toEqual(notas.slice(0, 3).map((n, i) => ({
+      status: i < 2 ? 'faturado_parcial' : 'faturado_total',
+      numero_erp: criado.corpo.numero_erp,
+      ocorrido_em: n.ocorrido_em,
+      nota: { numero: String(n.numero), serie: '2', chave_acesso: n.chave_acesso, emitida_em: n.emitida_em, total_cents: n.total_centavos },
+      itens_faturados: [{ sequencia: 1, produto_external_id: 'PROD-EXTERNO-01', quantidade: 1, valor_cents: 1000 }],
+    })));
+    const porId = await api.chamar('GET', `/pedidos/${pedido.id}`);
+    expect(porId.corpo.retornos_fiscais).toEqual(porExt.corpo.retornos_fiscais);
+
+    segunda.cancelada_em = '2026-12-04T12:05:00.000Z';
+    const antesDoRecuo = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(antesDoRecuo.corpo.retornos_fiscais).toEqual(porExt.corpo.retornos_fiscais);
+    evento(idRecuoDaNota(segunda.id), 'faturado', 'faturado_parcial', segunda.cancelada_em);
+    pedido.status = 'faturado_parcial';
+    pedido.itens[0]!.quantidade_faturada = 20_000;
+    pedido.valor_faturado_centavos = 2000;
+    const estornado = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(estornado.corpo.status).toBe('faturado_parcial');
+    expect(estornado.corpo.retornos_fiscais).toEqual([
+      ...porExt.corpo.retornos_fiscais,
+      {
+        status: 'faturamento_estornado',
+        numero_erp: criado.corpo.numero_erp,
+        ocorrido_em: segunda.cancelada_em,
+        nota: porExt.corpo.retornos_fiscais[1].nota,
+        estorno_nota: {
+          numero_nf: '102', serie_nf: '2', cancelada_em: segunda.cancelada_em,
+          itens: [{ sequencia: 1, produto_external_id: 'PROD-EXTERNO-01', quantidade: 1, valor_cents: 1000 }],
+        },
+      },
+    ]);
+    const replay = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(replay.corpo.retornos_fiscais).toEqual(estornado.corpo.retornos_fiscais);
+
+    // Pedidos legados não têm a chave retratada; ainda podem usar a chave do cadastro atual.
+    delete pedido.itens[0]!.produto_retrato.external_id;
+    const legado = await api.chamar('GET', `/pedidos/ext:${IDS.pedidoFdv}/retorno`);
+    expect(legado.corpo.retornos_fiscais[0].itens_faturados[0].produto_external_id).toBe('PROD-CODIGO-ALTERADO');
   });
 
   it('GET /v1/pedidos lista com cursor delta opaco, alterado_desde, filtros e incluir_inativos', async () => {

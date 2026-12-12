@@ -178,7 +178,7 @@ class RepoMemoria implements RepoPedidos {
       if (pos < 0) novos.push(i);
       else {
         const [achado] = livres.splice(pos, 1);
-        mantidos.push({ ...(achado as ItemGravado), ...structuredClone(i), sequencia: (achado as ItemGravado).sequencia });
+        mantidos.push({ ...(achado as ItemGravado), ...structuredClone(i), sequencia: (achado as ItemGravado).sequencia, produto_retrato: (achado as ItemGravado).produto_retrato });
       }
     }
     retirados.push(...livres.map((x) => x.sequencia));
@@ -210,7 +210,10 @@ class RepoMemoria implements RepoPedidos {
     this.tocar(p);
   }
   async eventosRegistrados(pedidoId: string, ids: string[]) {
-    return new Set(this.a.eventos.filter((e) => e.pedido_id === pedidoId && e.evento_id !== null && ids.includes(e.evento_id)).map((e) => e.evento_id as string));
+    return new Set(this.a.eventos
+      .filter((e) => e.pedido_id === pedidoId && e.evento_id !== null && ids.includes(e.evento_id))
+      .sort((a, b) => a.ocorrido_em.getTime() - b.ocorrido_em.getTime())
+      .map((e) => e.evento_id as string));
   }
   /** Só grava, como `aplicarFaturamento`: as checagens ficam no domain e o gatilho 0027 é testado no banco. */
   async aplicarRecuo(id: string, itens: readonly { sequencia: number; quantidade_faturada: number }[], valorFaturadoCentavos: number, status: PedidoGravado['status']) {
