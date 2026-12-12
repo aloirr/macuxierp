@@ -14,6 +14,7 @@ import { criarServicoEmissao } from './emissao';
 import { criarServicoEventos } from './eventos';
 import { criarProcessadorEventos } from './processador-eventos';
 import { pedidosAprovadosSql, repositoriosSql } from './sql';
+import { configuracaoFaturamentoSql } from './sql-configuracao';
 import { criarServicoTitulos } from './titulos';
 import { criarTransmissor } from './transmissor';
 
@@ -56,8 +57,8 @@ describe.skipIf(!PG_DISPONIVEL)('eventos fiscais (PostgreSQL real, migrações 0
 
   let idem = 0;
   /** Emite e autoriza (transporte de teste): devolve a nota autorizada. */
-  async function autorizada() {
-    const r = await app.comTenant(A, async (tx) => emissao.emitirNota(tx, A, { pedido_id: await pedidoNovoNaFila(tx, pedidosAprovadosSql.gravar), idempotencia: `idem-evdb-${++idem}` }));
+  async function autorizada(servico = emissao) {
+    const r = await app.comTenant(A, async (tx) => servico.emitirNota(tx, A, { pedido_id: await pedidoNovoNaFila(tx, pedidosAprovadosSql.gravar), idempotencia: `idem-evdb-${++idem}` }));
     if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
     const t = transporteFake();
     const tr = criarTransmissor({ log: () => undefined, banco: worker, notas: repos.notas, titulos: repos.titulos, emissor: f.emissor, ambiente: repos.ambiente, situacao: situacaoAprovadaDeTeste, lerA1: async () => a1DeTeste(), sefaz: () => t.transporte, agora: () => AUTORIZADA_EM });
@@ -79,7 +80,9 @@ describe.skipIf(!PG_DISPONIVEL)('eventos fiscais (PostgreSQL real, migrações 0
   });
 
   it('RN-FAT-02: cancelamento: o pedido nasce pendente, o worker guarda o procEventoNFe e o gatilho registra o evento e cancela a nota (cancelada_em = dhRegEvento)', async () => {
-    const nota = await autorizada();
+    const nota = await autorizada(criarServicoEmissao({
+      ...f.deps, configuracao: { ...configuracaoFaturamentoSql, lerBandeiraSegura: async () => true },
+    }));
     const r = await pedirCancelamento(nota);
     if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
     expect((await admin('SELECT status FROM faturamento.nota_evento WHERE id = $1', [r.evento.id]))[0]).toMatchObject({ status: 'pendente' });
@@ -88,6 +91,9 @@ describe.skipIf(!PG_DISPONIVEL)('eventos fiscais (PostgreSQL real, migrações 0
     const [n] = await admin('SELECT status, cancelada_em FROM faturamento.nota WHERE id = $1', [nota.id]);
     expect(n).toMatchObject({ status: 'cancelada' });
     expect(new Date(n?.cancelada_em).toISOString()).toBe('2026-11-22T02:40:00.000Z');
+    expect(await app.comTenant(A, (tx) => repos.notaEmAberto.notasFiscais(tx, nota.pedido_id))).toMatchObject([
+      { id: nota.id, ocorrido_em: AUTORIZADA_EM.toISOString(), cancelada_em: '2026-11-22T02:40:00.000Z' },
+    ]);
     const [e] = await admin('SELECT status, protocolo FROM faturamento.nota_evento WHERE id = $1', [r.evento.id]);
     expect(e).toMatchObject({ status: 'registrado', protocolo: PROT });
     const [x] = await admin("SELECT tipo, xml FROM faturamento.nota_xml WHERE evento_id = $1", [r.evento.id]);

@@ -633,6 +633,62 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
     });
   });
 
+  it('RN-PED-01 / RN-INF-20: notas preservam chaves externas do cliente, do pedido e do produto no delta e no detalhe', async () => {
+    const tenant = await criarTenant(efemero.admin, 'fat-rest-referencias', ['faturamento']);
+    const pedidoFdv = pedidoCartao();
+    const pedidoBko = pedidoCartao();
+    const uuidFdv = uuid(9151);
+    await admin(
+      `INSERT INTO cadastros.filial (id, tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf, cep)
+       VALUES ($1, $2, '45723174000110', 'Filial de teste', '1', 'Rua A', '1', 'Centro', '1302603', 'AM', '69000000')`,
+      [IDS.filial, tenant],
+    );
+    await admin(
+      `INSERT INTO cadastros.cliente (id, tenant_id, tipo_pessoa, documento, ind_ie_dest, razao_social, filial_id, external_id)
+       VALUES ($1, $2, 'PF', '12345678909', '9', 'Cliente de teste', $3, 'CLI-EXT')`,
+      [IDS.cliente, tenant, IDS.filial],
+    );
+    await admin(
+      `INSERT INTO cadastros.produto (id, tenant_id, codigo, descricao, ncm, unidade_comercial, unidade_tributavel, grupo_tributacao, external_id)
+       VALUES ($1, $2, 'P1', 'Produto de teste', '22021000', 'UN', 'UN', 'PADRAO', 'PROD-EXT')`,
+      [pedidoFdv.pedido.itens[0]!.produto_id, tenant],
+    );
+
+    const notaFdv = await emitirEAutorizar(tenant, pedidoFdv, emissaoHomReal);
+    const notaBko = await emitirEAutorizar(tenant, pedidoBko, emissaoHomReal);
+    await admin(
+      `INSERT INTO pedido.pedido (id, tenant_id, numero, origem, filial_id, cliente_id, cliente_retrato, emitido_em, total_centavos, external_id)
+       VALUES ($1, $2, 1, 'fdv', $3, $4, $5::jsonb, $6, $7, $8),
+              ($9, $2, 2, 'bko', $3, $4, $5::jsonb, $6, $7, 'PV-EXT')`,
+      [notaFdv.pedido_id, tenant, IDS.filial, IDS.cliente, JSON.stringify(pedidoFdv.pedido.cliente_retrato),
+        pedidoFdv.pedido.emitido_em, pedidoFdv.total_centavos, uuidFdv, notaBko.pedido_id],
+    );
+
+    const lista = (await chamar(tenant, 'GET', '/notas-fiscais', { consulta: { incluir_itens: 'true' } })).resposta.corpo as {
+      itens: { id: string }[];
+    };
+    const dadosFdv = {
+      id: notaFdv.id,
+      pedido_id: notaFdv.pedido_id,
+      pedido_external_id: uuidFdv,
+      pedido_uuid: uuidFdv,
+      cliente_id: IDS.cliente,
+      cliente_external_id: 'CLI-EXT',
+      chave: notaFdv.chave_acesso,
+      valor_total_cents: notaFdv.total_centavos,
+      itens: [
+        expect.objectContaining({ produto_external_id: 'PROD-EXT', quantidade_escala4: 20_000 }),
+        expect.objectContaining({ produto_external_id: null, quantidade_escala4: 10_000 }),
+      ],
+    };
+    expect(lista.itens).toHaveLength(2);
+    expect(lista.itens.find((n) => n.id === notaFdv.id)).toMatchObject(dadosFdv);
+    expect(lista.itens.find((n) => n.id === notaBko.id)).toMatchObject({ pedido_external_id: 'PV-EXT', pedido_uuid: null });
+    const detalhe = await chamar(tenant, 'GET', '/notas-fiscais/:id', { params: { id: notaFdv.id } });
+    expect(detalhe.resposta.corpo).toMatchObject(dadosFdv);
+    await expect(chamar(tenantB, 'GET', '/notas-fiscais/:id', { params: { id: notaFdv.id } })).rejects.toMatchObject({ status: 404 });
+  });
+
   it('RN-INF-19 (Regra 7): escritas em /v1/notas-fiscais (inclusive sub-rotas) devolvem 405 + Allow: GET, HEAD e PUT /v1/titulos/:id devolve 405 + Allow: GET, HEAD, PATCH, DELETE', async () => {
     const casos: [string, string, 'escrever' | 'lote'][] = [
       ['POST', '/notas-fiscais', 'escrever'],

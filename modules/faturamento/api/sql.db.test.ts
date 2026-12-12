@@ -389,7 +389,9 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do faturamento (PostgreSQL real, 
   });
 
   it('RN-CORE-05: duas emissões simultâneas com a mesma chave geram uma nota e um número só', async () => {
-    const [a, b] = await Promise.all([emitir(A, 'idem-db-corrida'), emitir(A, 'idem-db-corrida')]);
+    const pedidoId = await app.comTenant(A, (tx) => pedidoNovoNaFila(tx, pedidosAprovadosSql.gravar));
+    const emitirConcorrente = () => app.comTenant(A, (tx) => servico().svc.emitirNota(tx, A, { pedido_id: pedidoId, idempotencia: 'idem-db-corrida' }));
+    const [a, b] = await Promise.all([emitirConcorrente(), emitirConcorrente()]);
     expect(a.ok && b.ok && a.nota.id === b.nota.id).toBe(true);
     expect(await admin("SELECT count(*)::int AS n FROM faturamento.nota WHERE idempotencia_chave = 'idem-db-corrida'")).toEqual([{ n: 1 }]);
     expect(await app.comTenant(A, (tx) => tx.consultar('SELECT * FROM faturamento.buracos_numeracao()'))).toEqual([]);
@@ -418,6 +420,38 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do faturamento (PostgreSQL real, 
       expect(await app.comTenant(A, (tx) => tx.consultar('SELECT * FROM faturamento.buracos_numeracao()'))).toEqual([]);
     });
 
+    it('RN-FAT-04: o retorno lista cada parcial elegível em ordem, com itens da própria nota e isolamento do tenant', async () => {
+      const p = pedidoCorrida(3);
+      await app.comTenant(A, (tx) => pedidosAprovadosSql.gravar(tx, p));
+      const consultar = (tenant: string) => app.comTenant(tenant, (tx) => notaEmAbertoSql.notasFiscais(tx, p.pedido_id));
+      const s = servico();
+      s.deps.configuracao = { ...configuracaoFaturamentoSql, lerBandeiraSegura: async () => true };
+      const { tr } = transmissor(s);
+      const emitirParcial = async (sequencia: number, quantidade: number, idem: string) => {
+        const r = await app.comTenant(A, (tx) => s.svc.emitirNota(tx, A, {
+          pedido_id: p.pedido_id, idempotencia: idem, itens: [{ sequencia, quantidade }],
+        }));
+        if (!r.ok) throw new Error(JSON.stringify(r.violacoes));
+        return r.nota;
+      };
+      const primeira = await emitirParcial(2, 10_000, 'retorno-parcial-1');
+      expect(await consultar(A)).toEqual([]);
+      expect((await tr.transmitirNota(A, primeira.id)).resultado).toBe('autorizada');
+      const segunda = await emitirParcial(1, 5_000, 'retorno-parcial-2');
+      expect((await tr.transmitirNota(A, segunda.id)).resultado).toBe('autorizada');
+      const notas = await consultar(A);
+      expect(notas).toMatchObject([
+        { id: primeira.id, numero: primeira.numero, serie: primeira.serie, chave_acesso: primeira.chave_acesso,
+          emitida_em: primeira.emitida_em, total_centavos: 2500,
+          itens: [{ sequencia: 2, quantidade: 10_000, produto_id: p.pedido.itens[1]!.produto_id, valor_centavos: 2500 }] },
+        { id: segunda.id, numero: segunda.numero, serie: segunda.serie, chave_acesso: segunda.chave_acesso,
+          emitida_em: segunda.emitida_em, total_centavos: 500,
+          itens: [{ sequencia: 1, quantidade: 5_000, produto_id: p.pedido.itens[0]!.produto_id, valor_centavos: 500 }] },
+      ]);
+      expect(await consultar(A)).toEqual(notas);
+      expect(await consultar(B)).toEqual([]);
+    });
+
     it('RN-PED-02 (P-2): só nota rascunho/em_autorizacao bloqueia o cancelamento do pedido (rejeitada e autorizada não; a autorizada vem de notasAutorizadas); quantidadesJaFaturadas ignora cancelada e a própria nota', async () => {
       const p = pedidoCorrida(2);
       await app.comTenant(A, (tx) => pedidosAprovadosSql.gravar(tx, p));
@@ -443,6 +477,7 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do faturamento (PostgreSQL real, 
       expect((await tr2.transmitirNota(A, id)).resultado).toBe('autorizada');
       expect(await aberta()).toBe(false); // autorizada fica fora: o pedido a barra por notasAutorizadas
       expect(await autorizadas()).toEqual([id]);
+      expect(await app.comTenant(A, (tx) => notaEmAbertoSql.notasFiscais(tx, p.pedido_id))).toEqual([]); // homologação comum
       expect(await app.comTenant(A, (tx) => repos.notas.quantidadesJaFaturadas(tx, p.pedido_id))).toEqual(new Map([[1, 5_000]]));
     });
   });

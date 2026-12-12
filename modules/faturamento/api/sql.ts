@@ -11,6 +11,7 @@
 import type { ImpostoCalculado, RegraAplicada } from '@macuxierp/fiscal/contracts';
 import { criarEvento, erros, FUSO_PADRAO, paginar, type Outbox, type Pagina, type Transacao } from '@macuxierp/platform-sdk';
 import { PedidoAprovadoV1 } from '@macuxierp/pedido/contracts';
+import { NotaFiscalDoPedido } from '../contracts';
 import type { PedidoAFaturarDetalhe, FiltroNotas, FiltroPedidosAFaturar, FiltroRejeicoes, PedidoAFaturarResumo, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota } from '../contracts';
 import { calcularTotais, cstPisCofinsSimplesDe, interpretarRetorno, nfeVaiAoFdv, quantidadeFaturadaDoItem, type ConteudoNota, type NotaItemMontado, type StatusFilaFaturar, type NotaNaFaixa } from '../domain';
 import type {
@@ -674,6 +675,26 @@ export const notaEmAbertoSql: NotaEmAberto = {
   async notasAutorizadas(tx, pedido_id) {
     const r = await tx.consultar<{ id: string }>(`SELECT id FROM faturamento.nota WHERE pedido_id = $1 AND status IN ('autorizada', 'autorizada_guarda_pendente') AND deleted_at IS NULL ORDER BY id`, [pedido_id]);
     return r.map((l) => l.id);
+  },
+  async notasFiscais(tx, pedido_id) {
+    const notas = await tx.consultar(
+      `SELECT n.id, n.numero, n.serie::int, n.chave_acesso, ${ISO('n.emitida_em')} AS emitida_em,
+              ${ISO('n.autorizada_em')} AS ocorrido_em, ${ISO('n.cancelada_em')} AS cancelada_em,
+              n.total_nota_centavos::float8 AS total_centavos,
+              ARRAY(SELECT jsonb_build_object(
+                        'sequencia', i.pedido_item_sequencia, 'produto_id', i.produto_id,
+                        'quantidade', i.quantidade, 'valor_centavos', i.valor_produto_centavos - i.desconto_centavos)
+                      FROM faturamento.nota_item i
+                     WHERE i.tenant_id = n.tenant_id AND i.nota_id = n.id AND i.deleted_at IS NULL
+                       AND i.pedido_item_sequencia IS NOT NULL
+                     ORDER BY i.pedido_item_sequencia) AS itens
+         FROM faturamento.nota n
+        WHERE n.pedido_id = $1 AND n.deleted_at IS NULL AND n.status IN ('autorizada', 'cancelada')
+          AND (n.ambiente = 'producao' OR (n.pagamento->'conta_como_real') = 'true'::jsonb)
+        ORDER BY n.autorizada_em, n.serie, n.numero, n.id`,
+      [pedido_id],
+    );
+    return NotaFiscalDoPedido.array().parse(notas);
   },
 };
 
