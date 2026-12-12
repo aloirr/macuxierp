@@ -206,8 +206,11 @@ interface LinhaNotaCrua {
   id: string;
   external_id: string | null;
   pedido_id: string | null;
+  pedido_external_id: string | null;
+  pedido_uuid: string | null;
   filial_id: string;
   cliente_id: string;
+  cliente_external_id: string | null;
   modelo: number;
   serie: number;
   numero: number | null;
@@ -245,8 +248,11 @@ const COLUNAS_NOTA_REST = `
   n.id,
   n.external_id,
   n.pedido_id,
+  p.external_id AS pedido_external_id,
+  p.pedido_uuid,
   n.filial_id,
   n.cliente_id,
+  c.external_id AS cliente_external_id,
   n.modelo::int AS modelo,
   n.serie::int AS serie,
   n.numero,
@@ -278,14 +284,23 @@ const COLUNAS_NOTA_REST = `
   ${ISO_MS('n.deleted_at')} AS deleted_at
 `;
 
+const ORIGEM_NOTA_REST = `
+  FROM faturamento.nota n
+  LEFT JOIN cadastros.cliente_identidade_rest c ON c.tenant_id = n.tenant_id AND c.id = n.cliente_id
+  LEFT JOIN pedido.pedido_identidade_rest p ON p.tenant_id = n.tenant_id AND p.id = n.pedido_id
+`;
+
 function mapearNota(l: LinhaNotaCrua): NotaFiscalRestItem {
   return {
     id: l.id,
     external_id: l.external_id,
     ativo: l.deleted_at === null,
     pedido_id: l.pedido_id,
+    pedido_external_id: l.pedido_external_id,
+    pedido_uuid: l.pedido_uuid,
     filial_id: l.filial_id,
     cliente_id: l.cliente_id,
+    cliente_external_id: l.cliente_external_id,
     modelo: l.modelo,
     serie: l.serie,
     numero: l.numero,
@@ -319,9 +334,10 @@ function mapearNota(l: LinhaNotaCrua): NotaFiscalRestItem {
 }
 
 interface LinhaItemNotaCrua {
-  nota_id?: string;
+  nota_id: string;
   sequencia: number;
   produto_id: string;
+  produto_external_id: string | null;
   codigo: string | null;
   descricao: string | null;
   ncm: string | null;
@@ -542,7 +558,7 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
     const alteradoDesde = cursor ? null : (f.alterado_desde ?? null);
     const linhas = await tx.consultar<LinhaNotaCrua>(
       `SELECT ${COLUNAS_NOTA_REST}
-         FROM faturamento.nota n
+         ${ORIGEM_NOTA_REST}
         WHERE ($1::boolean = true OR n.deleted_at IS NULL)
           AND ($2::timestamptz IS NULL OR n.updated_at >= $2::timestamptz)
           AND (
@@ -593,7 +609,7 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
     const { sql, valor } = clausulaIdentificador('n', id, 1);
     const [l] = await tx.consultar<LinhaNotaCrua>(
       `SELECT ${COLUNAS_NOTA_REST}
-         FROM faturamento.nota n
+         ${ORIGEM_NOTA_REST}
         WHERE ${sql}`,
       [valor],
     );
@@ -613,50 +629,8 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
   },
 
   async itensDaNota(tx, notaId) {
-    const linhas = await tx.consultar<LinhaItemNotaCrua>(
-      `SELECT i.n_item::int AS sequencia,
-              i.produto_id,
-              i.produto_retrato->>'codigo' AS codigo,
-              i.produto_retrato->>'descricao' AS descricao,
-              i.produto_retrato->>'ncm' AS ncm,
-              i.produto_retrato->>'unidade' AS unidade,
-              i.cfop,
-              COALESCE(i.tributos->'icms'->>'cst', i.tributos->'icms'->>'csosn') AS cst,
-              i.quantidade::text AS quantidade,
-              i.valor_unitario_centavos::text AS valor_unitario_centavos,
-              i.valor_produto_centavos::text AS valor_produto_centavos,
-              i.desconto_centavos::text AS desconto_centavos,
-              i.frete_centavos::text AS frete_centavos,
-              i.outras_centavos::text AS outras_centavos,
-              i.valor_total_centavos::text AS valor_total_centavos
-         FROM faturamento.nota_item i
-        WHERE i.nota_id = $1::uuid AND i.deleted_at IS NULL
-        ORDER BY i.n_item ASC`,
-      [notaId],
-    );
-    return linhas.map((l) => {
-      const qtd = inteiroSeguro(l.quantidade);
-      const totalCents = inteiroSeguro(l.valor_total_centavos);
-      return {
-        sequencia: l.sequencia,
-        produto_id: l.produto_id,
-        codigo: l.codigo,
-        descricao: l.descricao,
-        ncm: l.ncm,
-        unidade: l.unidade,
-        cfop: l.cfop,
-        cst: l.cst ?? null,
-        quantidade: qtd,
-        quantidade_escala4: qtd,
-        valor_unitario_cents: inteiroSeguro(l.valor_unitario_centavos),
-        valor_produto_cents: inteiroSeguro(l.valor_produto_centavos),
-        subtotal_cents: totalCents,
-        desconto_cents: inteiroSeguro(l.desconto_centavos),
-        frete_cents: inteiroSeguro(l.frete_centavos),
-        outras_cents: inteiroSeguro(l.outras_centavos),
-        valor_total_cents: totalCents,
-      };
-    });
+    const porNota = await repositorioApiRestFaturamentoSql.itensDasNotas(tx, [notaId]);
+    return porNota.get(notaId) ?? [];
   },
 
   async itensDasNotas(tx, notaIds) {
@@ -666,6 +640,7 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
       `SELECT i.nota_id,
               i.n_item::int AS sequencia,
               i.produto_id,
+              p.external_id AS produto_external_id,
               i.produto_retrato->>'codigo' AS codigo,
               i.produto_retrato->>'descricao' AS descricao,
               i.produto_retrato->>'ncm' AS ncm,
@@ -680,19 +655,20 @@ export const repositorioApiRestFaturamentoSql: RepositorioApiRestFaturamento = {
               i.outras_centavos::text AS outras_centavos,
               i.valor_total_centavos::text AS valor_total_centavos
          FROM faturamento.nota_item i
+         LEFT JOIN cadastros.produto_identidade_rest p ON p.tenant_id = i.tenant_id AND p.id = i.produto_id
         WHERE i.nota_id = ANY($1::uuid[]) AND i.deleted_at IS NULL
         ORDER BY i.nota_id ASC, i.n_item ASC`,
       [[...notaIds]],
     );
     for (const l of linhas) {
       const notaId = l.nota_id;
-      if (!notaId) continue;
       const qtd = inteiroSeguro(l.quantidade);
       const totalCents = inteiroSeguro(l.valor_total_centavos);
       const lista = mapa.get(notaId) ?? [];
       lista.push({
         sequencia: l.sequencia,
         produto_id: l.produto_id,
+        produto_external_id: l.produto_external_id,
         codigo: l.codigo,
         descricao: l.descricao,
         ncm: l.ncm,
