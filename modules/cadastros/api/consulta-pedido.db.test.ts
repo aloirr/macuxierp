@@ -40,7 +40,7 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
     ids.vendedor = (await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: ids.filialPadrao, usuario_id: adm.usuario_id })).corpo.id;
     ids.condicao = (await post('/condicoes-pagamento', { codigo: '30D', descricao: '30 dias', forma_tpag: '15', prazos_dias: [30], prazo_medio_dias: 30 }, gerente)).id;
     ids.cliente = (await post('/clientes', clienteValido(ids.filialPadrao, { limite_credito_centavos: 500_000, vendedor_id: ids.vendedor, condicao_pagamento_id: ids.condicao, prazo_medio_dias: 30 }))).id;
-    ids.p1 = (await post('/produtos', produtoValido({ cest: '0300700', ean: '7891000100103' }))).id;
+    ids.p1 = (await post('/produtos', produtoValido({ cest: '0300700', ean: '7891000100103', external_id: 'PROD-FDV-01' }))).id;
     ids.p2 = (await post('/produtos', produtoValido({ codigo: 'P002', cest: '0300700', ncm: '22021000' }))).id;
     ids.p3 = (await post('/produtos', produtoValido({ codigo: 'P003', cest: '0300700' }))).id;
     await post(`/produtos/${ids.p1}/unidades`, { unidade: 'CX', fator: 120_000 });
@@ -89,7 +89,7 @@ describe.skipIf(!PG_DISPONIVEL)('consulta de cadastros para o pedido (PostgreSQL
     const r = await consulta.produtos(txA(), [ids.p1 as string, ids.p2 as string, ids.p1 as string, randomUUID()]);
     expect(r.map((p) => p.id).sort()).toEqual([ids.p1, ids.p2].sort());
     const p1 = r.find((p) => p.id === ids.p1);
-    expect(p1).toMatchObject({ codigo: 'P001', unidade_comercial: 'UN', ean: '7891000100103', ncm: '22021000', origem: '0', inativo: false, unidades: [{ unidade: 'CX', fator: 120_000 }] });
+    expect(p1).toMatchObject({ codigo: 'P001', external_id: 'PROD-FDV-01', unidade_comercial: 'UN', ean: '7891000100103', ncm: '22021000', origem: '0', inativo: false, unidades: [{ unidade: 'CX', fator: 120_000 }] });
     expect(r.find((p) => p.id === ids.p2)?.unidades).toEqual([]);
     for (const p of r) expect(p).not.toHaveProperty('custo_centavos');
     expect(await consulta.produtos(txA(), [])).toEqual([]);

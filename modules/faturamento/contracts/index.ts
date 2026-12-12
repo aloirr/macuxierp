@@ -97,6 +97,22 @@ const BaseEventoNota = z.object({
 
 /** Identificação da nota já autorizada: chave e protocolo sempre presentes. */
 export const NotaEventoAutorizada = NotaEvento.extend({ chave_acesso: ChaveAcesso, protocolo: Protocolo });
+
+/** Histórico fiscal do pedido no FDV. A quantidade de cada item segue a escala 4 do ERP. */
+export const NotaFiscalDoPedido = NotaEventoAutorizada.pick({
+  id: true, numero: true, serie: true, chave_acesso: true, emitida_em: true,
+}).extend({
+  ocorrido_em: z.string().datetime(),
+  cancelada_em: z.string().datetime().nullable(),
+  total_centavos: Centavos.safe(),
+  itens: z.array(ItemNotaEvento.pick({ sequencia: true }).extend({
+    produto_id: Uuid,
+    quantidade: Qtd4.safe(),
+    valor_centavos: Centavos.safe(),
+  })),
+});
+export type NotaFiscalDoPedido = z.infer<typeof NotaFiscalDoPedido>;
+
 export type NotaEventoAutorizada = z.infer<typeof NotaEventoAutorizada>;
 
 /** `faturamento.nota.autorizada@1`: publicado só depois do XML autorizado guardado (RN-FAT-03). */
@@ -748,6 +764,7 @@ export type QueryNotasFiscaisRest = z.infer<typeof QueryNotasFiscaisRest>;
 export const NotaFiscalRestItemDetalhe = z.object({
   sequencia: z.number().int().min(1),
   produto_id: Uuid,
+  produto_external_id: z.string().max(200).nullable().optional(),
   codigo: z.string().nullable(),
   descricao: z.string().nullable(),
   ncm: z.string().nullable(),
@@ -772,8 +789,12 @@ export const NotaFiscalRestItem = z.object({
   external_id: z.string().max(200).nullable(),
   ativo: z.boolean(),
   pedido_id: Uuid.nullable(),
+  pedido_external_id: z.string().max(200).nullable().optional(),
+  /** UUID de origem do FDV. O identificador comercial de um pedido do BKO não preenche este campo. */
+  pedido_uuid: Uuid.nullable().optional(),
   filial_id: Uuid,
   cliente_id: Uuid,
+  cliente_external_id: z.string().max(200).nullable().optional(),
   modelo: z.number().int(),
   serie: z.number().int().nonnegative(),
   numero: z.number().int().positive().nullable(),

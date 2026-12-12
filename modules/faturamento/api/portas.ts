@@ -9,7 +9,7 @@ import type { CredencialA1EmMemoria } from '@macuxierp/nfe-sefaz';
 import type { A1ValidoDaFilial, PortaHierarquia } from '@macuxierp/core/contracts';
 import type { SituacaoPedidoParaFaturar } from '@macuxierp/pedido/contracts';
 import type { Pagina, Transacao } from '@macuxierp/platform-sdk';
-import type { Ambiente, ContingenciaResumo, ModalidadeContingencia, PedidoAFaturarDetalhe, BaixaTituloResumo, FiltroTitulos, TituloDetalhe, TituloResumo, EventoNotaResumo, FiltroNotas, FiltroPedidosAFaturar, PedidoAFaturarResumo, InutilizacaoResumo, FiltroRejeicoes, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota, TipoEmissao } from '../contracts';
+import type { Ambiente, NotaFiscalDoPedido, ContingenciaResumo, ModalidadeContingencia, PedidoAFaturarDetalhe, BaixaTituloResumo, FiltroTitulos, TituloDetalhe, TituloResumo, EventoNotaResumo, FiltroNotas, FiltroPedidosAFaturar, PedidoAFaturarResumo, InutilizacaoResumo, FiltroRejeicoes, NotaDetalhe, NotaResumo, RejeicaoNota, StatusNota, TipoEmissao } from '../contracts';
 import type { StatusFilaFaturar, ParcelaGerada, ConteudoNota, Crt, EnderecoNota, IndIeDest, NotaNaFaixa, PedidoFaturavel } from '../domain';
 
 /** Recorte da leitura de notas pelo escopo do ator (RN-CORE-47): ids de `cadastros.vendedor` (o `vendedor_id` da nota). */
@@ -42,6 +42,8 @@ export interface NotaEmAberto {
   temNotaEmAutorizacao(tx: Transacao, pedido_id: string): Promise<boolean>;
   /** Ids das notas `autorizada` ou `autorizada_guarda_pendente` do pedido (não apagadas): o pedido recusa o cancelamento enquanto houver autorizada ainda não aplicada. */
   notasAutorizadas(tx: Transacao, pedido_id: string): Promise<string[]>;
+  /** Notas de produção ou homologação marcada como real, em ordem de autorização. Quantidades em Qtd4. */
+  notasFiscais(tx: Transacao, pedido_id: string): Promise<NotaFiscalDoPedido[]>;
 }
 
 /** Pedido aprovado como a fila `faturamento.pedido_a_faturar` o guarda (payload de `pedido.pedido.aprovado@1`, sem ler o schema `pedido`). */
