@@ -457,6 +457,9 @@ describe('janela no CSS do pacote (botoes.css)', () => {
     expect(celular).toMatch(/\.mx-janela, \.mx-janela-media, \.mx-janela-grande \{\n {4}width: 100%;\n {4}height: 100%;\n {4}max-height: none;\n {4}border-radius: 0;/);
     expect(celular).toMatch(/\.mx-janela-x \{\n {4}display: none;/);
     expect(celular).toMatch(/\.mx-janela-voltar \{\n {4}display: inline-flex;\n {4}min-height: 44px;/);
+    expect(celular).toMatch(/\.mx-janela-cab \{[^}]*background: var\(--mx-cor-azul-noite\);/);
+    expect(celular).toMatch(/\.mx-janela-titulo, \.mx-janela-voltar \{[^}]*color: var\(--mx-cor-branco\);/);
+    expect(celular).toMatch(/\.mx-janela-voltar:focus-visible \{[^}]*outline-color: var\(--mx-cor-branco\);/);
     // no computador o "← Voltar" fica escondido
     expect(css).toMatch(/\.mx-janela-voltar \{[^}]*display: none;/);
   });
