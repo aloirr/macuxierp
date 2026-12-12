@@ -430,6 +430,9 @@ GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE sefaz_simulador.inutilizacao TO ma
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE sefaz_simulador.nota TO macuxierp_worker;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE sefaz_simulador.recibo TO macuxierp_worker;
 GRANT SELECT ON TABLE cadastros.filial_resumo TO macuxierp_app;
+GRANT SELECT ON TABLE cadastros.cliente_identidade_rest TO macuxierp_app;
+GRANT SELECT ON TABLE cadastros.produto_identidade_rest TO macuxierp_app;
+GRANT SELECT ON TABLE pedido.pedido_identidade_rest TO macuxierp_app;
 
 -- ---------------------------------------------------------------------------
 -- 5. GRANT em colunas específicas

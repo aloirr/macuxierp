@@ -248,6 +248,20 @@ describe.skipIf(!PG_DISPONIVEL)('BD-02 — rotina idempotente de reaplicação d
         expect(pedidosA.length).toBeGreaterThanOrEqual(1);
         expect(pedidosA.every((r) => r.tenant_id === empresaA.id)).toBe(true);
 
+        // As três visões da 0153 voltam a ser legíveis sem misturar as referências fiscais entre empresas.
+        const referenciasFiscais = `
+          SELECT id FROM cadastros.cliente_identidade_rest
+          UNION ALL SELECT id FROM cadastros.produto_identidade_rest
+          UNION ALL SELECT id FROM pedido.pedido_identidade_rest WHERE pedido_uuid IS NOT NULL
+          ORDER BY id`;
+        for (const empresa of [empresaA, empresaB]) {
+          const ids = consultar<{ id: string }>(destino.conexao, referenciasFiscais, {
+            papel: 'macuxierp_app', tenant: empresa.id,
+          }).map((r) => r.id);
+          expect(ids).toEqual([empresa.cliente, empresa.produto, empresa.pedido].sort());
+        }
+        expect(consultar(destino.conexao, referenciasFiscais, { papel: 'macuxierp_app' })).toEqual([]);
+
         // Sem app.tenant_id: 0 linhas em todas as tabelas críticas com RLS.
         const semTenant = consultar<{
           produtos: number;
