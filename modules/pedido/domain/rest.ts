@@ -18,12 +18,13 @@ import { possiveis, TERMINAIS, validarTransicao } from './transicao';
 
 /**
  * T-0220: deriva a posição operacional padrão do pedido a partir do `status` canônico quando
- * `posicao_operacional` ainda não foi informada explicitamente no retorno operacional.
+ * não há retorno explícito. Cancelamento e recusa encerram a operação, mesmo se a última etapa gravada for anterior.
  */
 export function derivarPosicaoOperacional(
   status: StatusPedido,
   gravada?: PosicaoOperacionalPedido | null,
 ): PosicaoOperacionalPedido {
+  if (status === 'cancelado' || status === 'recusado') return 'cancelado';
   if (gravada !== undefined && gravada !== null) return gravada;
   switch (status) {
     case 'recebido':
@@ -35,9 +36,6 @@ export function derivarPosicaoOperacional(
       return 'faturado_parcial';
     case 'faturado':
       return 'faturado';
-    case 'cancelado':
-    case 'recusado':
-      return 'cancelado';
   }
 }
 

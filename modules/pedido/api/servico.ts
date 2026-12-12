@@ -15,7 +15,7 @@ import {
 } from '../contracts';
 import {
   avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, decidirAprovacao, decidirInativacaoLogicaPedido, decidirPatchPedidoRest,
-  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decidirRetornoOperacionalPedido, decisaoAutomatica, descontoLiquidoItem, divergenciaDoTotal, foraDoCredito,
+  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decidirRetornoOperacionalPedido, decisaoAutomatica, derivarPosicaoOperacional, descontoLiquidoItem, divergenciaDoTotal, foraDoCredito,
   normalizarMotivoCancelamentoRest, normalizarMotivoRecusaRest, numeroParaExibicao, possiveis, precoBase, regravarRetratoHierarquia,
   resumoDosItens, TEXTO_PRAZO, totalItem, totalizarAjuste, travaCliente, validarTransicao, verificarFracaoDosItens, violacao,
   type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
@@ -243,7 +243,7 @@ export function criarServico(deps: Dependencias) {
       pendencias,
       historico,
       decisao,
-      posicao_operacional: p.posicao_operacional ?? null,
+      posicao_operacional: p.posicao_operacional == null ? null : derivarPosicaoOperacional(p.status, p.posicao_operacional),
       criticas: p.criticas ?? [],
       itens_cortados: p.itens_cortados ?? [],
     });
