@@ -52,12 +52,6 @@ const EXCECOES: ReadonlyArray<{ arquivo: string; rotulo: string; motivo: string 
       'Stepper inline de quantidade de licenças (− / +) em todas as linhas, aprovado pelo Alexandre na simulação Frente H (05/12/2026) com validação de designer-ux e design-de-marca.',
   },
   {
-    arquivo: 'apps/web/src/app/plataforma/(portal)/contas/tela-contas.tsx',
-    rotulo: 'Editar',
-    motivo:
-      'Ação direta única da linha no Painel Unificado Plataforma › Contas, especificada literalmente pelo Alexandre na T-0238 (09/12/2026) com validação de designer-ux e design-de-marca.',
-  },
-  {
     arquivo: 'apps/web/src/app/plataforma/(portal)/email/tela-email.tsx',
     rotulo: "{u.caixa_ativa ? 'Inativar' : 'Ativar'}",
     motivo:
@@ -91,6 +85,14 @@ describe('T-0159 A2: tabela com ação tem o botão "Ações" (estático)', () =
 
   it('nenhum botão ou link de ação solto em célula de tabela fora do MenuAcoes/AcoesDetalhe', () => {
     expect(achadosDe()).toEqual([]);
+  });
+
+  it('Contas da Plataforma mantém Editar no menu da última coluna, mesmo sendo a única ação (T-0173, #1751)', () => {
+    const arquivo = 'apps/web/src/app/plataforma/(portal)/contas/tela-contas.tsx';
+    const texto = TELAS.find((t) => t.arquivo === arquivo)?.texto ?? '';
+    const ultima = celulas(texto).map(([inicio, fim]) => texto.slice(inicio, fim)).at(-1);
+    expect(ultima, arquivo).toMatch(/<MenuAcoes\b[^]*?\bacoes\s*=\s*\{[^]*?\brotulo\s*:\s*['"]Editar['"]/);
+    expect(achadosDe([{ arquivo, texto: '<td><button>Editar</button></td>' }])).toHaveLength(1);
   });
 
   it('cada exceção existe e ainda casa (exceção morta sai da lista)', () => {
