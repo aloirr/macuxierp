@@ -1,11 +1,19 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **11/12/2026 15h08 (Manaus, UTC−4)** — **Macuxi ERP `v0.3.84` + Macuxi Mail `v0.3.84` PUBLICADOS EM PRODUÇÃO na VM `macuxi` + Simulador `v1.0.22`:**
+Atualizado em **12/12/2026 06h36 (Manaus, UTC−4)** — **Macuxi ERP `v0.3.84` em Produção + `PR #1736` no `main` (`2a8c8299`) + FDV `v1.0.84` (APKs `v1.0.84`) + Simulador `v1.0.23`:**
+- **Evolução no `main` pós-`v0.3.84` (`2a8c8299`, CI verde):** **PR `#1736`** (*"Testa o histórico de revisões de pré-cadastro do FDV"*), alinhado às correções de revisões de pré-cadastro e cursores por conexão ERP no FDV (`#1396`, já publicado em `v1.0.84`).
+- **Produção ao vivo VM `macuxi`:**
+  - **Macuxi ERP + Mail:** **`v0.3.84`** (`SHA bcc8e937`, Issue `#1734`, `producao-publicar` `48852979255` em `1m22s`, migração `0152`, `https://erp.macuxifdv.com.br/v1/saude` respondendo `v0.3.84`, `conferir-logos` verde).
+  - **Macuxi FDV + Biblioteca + APKs:** **`v1.0.84`** (`SHA b45b0e9b`, Issue `#1399`, `producao-publicar` `48921263100`, APKs oficiais Campo e Gestão `v1.0.84` publicados no S3 via 100% OIDC).
+  - **Macuxi Simulador Windows:** **`v1.0.23`** (`e61fe76`, PR `#30` saldo por depósito + bancos isolados por perfil e PR `#31`, `MacuxiSimulador.zip` na Release pública).
+- **Situação das filas:** zero PRs abertos e zero issues abertas. Aguardando eventual handoff dos patches locais do Dot (estoque/NF-e) para PRs por dono e auditoria física no AWS Device Farm (`us-west-2`, APK `homologacao`).
+
+## Estado anterior consolidado (`11/12/2026 15h08 Manaus`) — **Macuxi ERP `v0.3.84` + Macuxi Mail `v0.3.84` PUBLICADOS EM PRODUÇÃO na VM `macuxi` + Simulador `v1.0.22`:**
 - **Correções de produção mergeadas e publicadas (`v0.3.84`, SHA `bcc8e937`, Issue `#1734`, `producao-liberar` `48848619848` → `producao-publicar` `48852979255` em `1m22s` via S3 offline + Ed25519):**
   - `banco-dados` **PR `#1732`**: migração **`0152_contas_unificadas_filtrar_email_nulo.sql`** aplicada em `macuxi_erp` (`GRANTs` reaplicados) filtrando vendedores sem acesso (`email IS NULL`) e `@sem-email.invalid` em `plataforma.contas_unificadas_listar()` e `plataforma.identidade_listar_contas_hub()`, e atualizando `simulador-thathyany` em `plataforma.programa_repositorio` para o pacote oficial único **`MacuxiSimulador.zip`** (`v1.0.22`, 86 endpoints).
   - `engenheiro-software` **PR `#1733`**: blindagem defensiva `normalizarEmailConta` (validando via `ContaUnificadaItem.shape.email`) em `apps/api/src/plataforma/contas-unificadas.ts` e `apps/api/src/plataforma/email.ts` (`usuarios-elegiveis`).
   - **Pré-requisito de `v0.3.83` (incluído em `v0.3.84`):** `T-0242` (campos obrigatórios destacados + `Plataforma › E-mail` unificado, com `#1727` `engenheiro-apps` + `#1728` `designer-ux` movendo `*` para CSS `::after` para `7/7` e2e Playwright verdes), `T-0243` (migração `0151` `external_id <= 200` + guias de chaves naturais limpas) e `T-0244` (`scripts/ci/guardiao-exec.mjs`).
-- **Produção ao vivo VM `macuxi`:** `https://erp.macuxifdv.com.br/v1/saude` respondendo **`v0.3.84`** (4 provas pós-deploy confirmadas, `migracao_head: 0152`, `mailIncluido: true`, `conferir-logos` verde); **Macuxi FDV `v1.0.83`** + **APKs `v1.0.83`** no ar; **Macuxi Simulador `v1.0.22`** (`MacuxiSimulador.zip`) publicado. Recado `R-20261211-185950-gerente-projetos`. Zero PRs e zero issues abertas.
+- **Produção ao vivo VM `macuxi` (anterior):** `https://erp.macuxifdv.com.br/v1/saude` respondendo **`v0.3.84`** (4 provas pós-deploy confirmadas, `migracao_head: 0152`, `mailIncluido: true`, `conferir-logos` verde); **Macuxi FDV `v1.0.83`** + **APKs `v1.0.83`** no ar; **Macuxi Simulador `v1.0.22`** (`MacuxiSimulador.zip`) publicado. Recado `R-20261211-185950-gerente-projetos`. Zero PRs e zero issues abertas.
 
 ## Estado anterior consolidado (`11/12/2026 13h56 Manaus`) — **`T-0244` CONCLUÍDA NO `main` (Paridade 1:1 com `T-0256` no FDV): Fim de Login em Desktop Compartilhado no Codex (`scripts/ci/guardiao-exec.mjs`) + `v0.3.83` em Produção:**
 - **Operação do Codex na nuvem sem Desktop compartilhado (`T-0244`):**
