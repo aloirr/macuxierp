@@ -1029,6 +1029,42 @@ export const RetornoOperacionalPedidoEntrada = z
   );
 export type RetornoOperacionalPedidoEntrada = z.infer<typeof RetornoOperacionalPedidoEntrada>;
 
+const ItemRetornoFiscalPedidoRest = z.object({
+  sequencia: z.number().int().positive(),
+  produto_external_id: ExternalId,
+  quantidade: z.number().positive().describe('Quantidade decimal na unidade do pedido.'),
+  valor_cents: z.number().int().nonnegative(),
+});
+
+const BaseRetornoFiscalPedidoRest = z.object({
+  numero_erp: z.string(),
+  ocorrido_em: z.string().datetime(),
+  nota: z.object({
+    numero: z.string(),
+    serie: z.string(),
+    chave_acesso: z.string().length(44),
+    emitida_em: z.string().datetime(),
+    total_cents: z.number().int().nonnegative(),
+  }),
+});
+
+/** Retorno fiscal de autorização ou estorno, na ordem em que a movimentação foi aplicada ao pedido. */
+export const RetornoFiscalPedidoRest = z.union([
+  BaseRetornoFiscalPedidoRest.extend({
+    status: z.enum(['faturado_parcial', 'faturado_total']),
+    itens_faturados: z.array(ItemRetornoFiscalPedidoRest),
+  }),
+  BaseRetornoFiscalPedidoRest.extend({
+    status: z.literal('faturamento_estornado'),
+    estorno_nota: z.object({
+      numero_nf: z.string(),
+      serie_nf: z.string(),
+      cancelada_em: z.string().datetime(),
+      itens: z.array(ItemRetornoFiscalPedidoRest),
+    }),
+  }),
+]);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // 10. Fase 2: nota_itens (T-0222), simulação de impostos por fora (T-0224) e gatilho de Frete CIF grátis (T-0225)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1037,6 +1073,7 @@ export type RetornoOperacionalPedidoEntrada = z.infer<typeof RetornoOperacionalP
 export const NotaFiscalItemRest = z.object({
   sequencia: z.number().int().min(1),
   produto_id: UuidRest.nullable().optional(),
+  produto_external_id: ExternalId.nullable().optional(),
   codigo: z.string().nullable(),
   descricao: z.string().nullable(),
   ncm: z.string().nullable().optional(),
