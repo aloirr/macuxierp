@@ -56,6 +56,29 @@ describe.skipIf(!PG_DISPONIVEL)('carga de CSV no PostgreSQL real', () => {
     await efemero?.remover();
   });
 
+  it('RF-CAD-11: baixa vínculos existentes após os pais, sem aceitar criação ou reativação órfã', async () => {
+    const t = await criarTenant(efemero.admin, 'baixas', ['cadastros']);
+    expect((await carregar(t, 'gravar')).rel.erros).toEqual([]);
+    for (const tabela of ['vendedor', 'produto']) {
+      await admin(`UPDATE cadastros.${tabela} SET deleted_at = updated_at WHERE tenant_id = $1`, [t]);
+    }
+    const dependentes = fixture().filter((a) => ['cliente.csv', 'estoque.csv', 'preco.csv'].includes(a.nome));
+    const baixas = dependentes.map(({ nome, conteudo }) => ({
+      nome, conteudo: conteudo.toString().replaceAll(';sim;', ';nao;').replace(';10;;', ';0;;').replace(';4;;', ';0;;'),
+    }));
+    for (let i = 0; i < 2; i++) expect((await carregar(t, 'gravar', baixas)).rel.erros).toEqual([]);
+    expect((await admin('SELECT quantidade::float8 AS saldo FROM cadastros.estoque_saldo WHERE tenant_id = $1', [t]))).toEqual([{ saldo: 0 }]);
+    for (const tabela of ['cliente', 'tabela_preco_item']) {
+      expect(await admin(`SELECT id FROM cadastros.${tabela} WHERE tenant_id = $1 AND deleted_at IS NULL`, [t])).toEqual([]);
+    }
+    const invalidas = await carregar(t, 'gravar', dependentes);
+    expect(invalidas.rel.erros.length).toBeGreaterThan(0);
+    expect(invalidas.rel.erros.every((e) => e.codigo === 'CARGA_DEPENDENCIA')).toBe(true);
+    const novo = baixas.find((a) => a.nome === 'preco.csv')!;
+    const tentativa = await carregar(t, 'gravar', [{ ...novo, conteudo: novo.conteudo.replace('PR-EX-01', 'INEXISTENTE') }]);
+    expect(tentativa.rel.erros).toMatchObject([{ codigo: 'CARGA_DEPENDENCIA' }]);
+  }, 120_000);
+
   it('validar no banco real prevê e não grava nada', async () => {
     const v = await carregar(A, 'validar');
     expect(v.status).toBe(200);
