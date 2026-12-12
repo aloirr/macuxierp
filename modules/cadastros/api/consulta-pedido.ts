@@ -14,7 +14,7 @@ import { escolher } from './util';
 const CAMPOS_CLIENTE = ['id', 'tipo_pessoa', 'documento', 'razao_social', 'nome_fantasia', 'ind_ie_dest', 'ie', 'limite_credito_centavos', 'prazo_medio_dias', 'condicao_pagamento_id', 'tabela_preco_id', 'filial_id', 'vendedor_id', 'enderecos', 'inativo'] as const;
 const CAMPOS_FILIAL = ['id', 'emissora', 'padrao', 'inativo'] as const;
 const CAMPOS_ENDERECO = Object.keys(EnderecoClienteItem.shape) as (keyof EnderecoClienteItem)[];
-const CAMPOS_PRODUTO = ['id', 'codigo', 'descricao', 'unidade_comercial', 'ean', 'ncm', 'origem', 'caixa_master_unidade', 'caixa_master_quantidade', 'caixa_master_ean', 'inativo'] as const;
+const CAMPOS_PRODUTO = ['id', 'external_id', 'codigo', 'descricao', 'unidade_comercial', 'ean', 'ncm', 'origem', 'caixa_master_unidade', 'caixa_master_quantidade', 'caixa_master_ean', 'inativo'] as const;
 
 /** Endereço com o `id` e o nome do IBGE (`null` se o código não está na tabela oficial), como no evento C-1/C-3. */
 export type EnderecoParaPedido = EnderecoClienteItem & { municipio_nome: string | null };

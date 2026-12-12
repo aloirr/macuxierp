@@ -34,7 +34,7 @@ describe('consulta de cadastros para o pedido (memória)', () => {
     ids.filialPadrao = (await post('/filiais', filialValida())).id;
     ids.filialOutra = (await post('/filiais', filialValida({ cnpj: CNPJ_B, padrao: false, emissora: false }))).id;
     ids.cliente = (await post('/clientes', clienteValido(ids.filialPadrao, { limite_credito_centavos: 500_000, prazo_medio_dias: 45 }))).id;
-    ids.p1 = (await post('/produtos', produtoValido({ cest: '0300700', ean: '7891000100103' }))).id;
+    ids.p1 = (await post('/produtos', produtoValido({ cest: '0300700', ean: '7891000100103', external_id: 'PROD-FDV-01' }))).id;
     ids.p2 = (await post('/produtos', produtoValido({ codigo: 'P002', cest: '0300700', ncm: '22021000' }))).id;
     ids.p3 = (await post('/produtos', produtoValido({ codigo: 'P003', cest: '0300700' }))).id;
     await post(`/produtos/${ids.p1}/unidades`, { unidade: 'CX', fator: 120_000 });
@@ -56,7 +56,7 @@ describe('consulta de cadastros para o pedido (memória)', () => {
   it('produtos: em lote sem repetição, com unidades e sem custo; inativo volta marcado; lista vazia dá vazio', async () => {
     const r = await consulta.produtos(tx, [ids.p1 as string, ids.p2 as string, ids.p1 as string, randomUUID()]);
     expect(r.map((p) => p.id).sort()).toEqual([ids.p1, ids.p2].sort());
-    expect(r.find((p) => p.id === ids.p1)).toMatchObject({ codigo: 'P001', ean: '7891000100103', origem: '0', inativo: false, unidades: [{ unidade: 'CX', fator: 120_000 }] });
+    expect(r.find((p) => p.id === ids.p1)).toMatchObject({ codigo: 'P001', external_id: 'PROD-FDV-01', ean: '7891000100103', origem: '0', inativo: false, unidades: [{ unidade: 'CX', fator: 120_000 }] });
     expect(r.find((p) => p.id === ids.p2)?.unidades).toEqual([]);
     for (const p of r) expect(p).not.toHaveProperty('custo_centavos');
     expect(await consulta.produtos(tx, [])).toEqual([]);
