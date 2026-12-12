@@ -47,6 +47,7 @@ import {
   type PedidoRestResolvido,
 } from '../domain';
 import type { Dependencias, ItemGravado, PedidoGravado, RepoPedidos } from './portas';
+import { lerRetornosFiscais } from './retorno-fiscal';
 import { criarServico, type Efeitos } from './servico';
 
 const efeitosRest = (c: ContextoApiRest): Efeitos => ({
@@ -394,7 +395,8 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const gravado = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
         const detalhe = await servico.detalhar(c.tx, repo, gravado);
-        return envelopeItemRest(serializarDetalheRest(gravado, detalhe));
+        const corpo = serializarDetalheRest(gravado, detalhe);
+        return envelopeItemRest({ ...corpo, ...await lerRetornosFiscais(deps, c.tx, repo, gravado, corpo.numero_erp) });
       },
     }),
 
@@ -409,7 +411,8 @@ export function criarRotasApiRest(deps: Dependencias): RotaApiRest[] {
         const gravado = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true });
         if (!gravado) throw erros.naoEncontrado('Pedido');
         const detalhe = await servico.detalhar(c.tx, repo, gravado);
-        return envelopeItemRest(serializarRetornoRest(gravado, detalhe));
+        const corpo = serializarRetornoRest(gravado, detalhe);
+        return envelopeItemRest({ ...corpo, ...await lerRetornosFiscais(deps, c.tx, repo, gravado, corpo.numero_erp) });
       },
     }),
 

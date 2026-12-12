@@ -53,8 +53,11 @@ const retratoDoCliente = (c: ClienteParaPedido) => {
     endereco,
   });
 };
-const retratoDoProduto = (p: ProdutoParaPedido) =>
-  ProdutoRetrato.parse({ codigo: p.codigo, descricao: p.descricao, unidade_comercial: p.unidade_comercial, ean: p.ean, ncm: p.ncm, origem: p.origem });
+const retratoDoProduto = (p: ProdutoParaPedido, fixarChaveExterna = false) =>
+  ProdutoRetrato.parse({
+    codigo: p.codigo, descricao: p.descricao, unidade_comercial: p.unidade_comercial, ean: p.ean, ncm: p.ncm, origem: p.origem,
+    ...(fixarChaveExterna ? { external_id: p.external_id } : {}),
+  });
 
 interface Cadastros {
   cliente: ClienteParaPedido | null;
@@ -808,7 +811,7 @@ export function criarServico(deps: Dependencias) {
         (i, n): NovoItem => ({
           sequencia: i.sequencia,
           produto_id: i.produto_id,
-          produto_retrato: retratoDoProduto(cad.produtos.get(i.produto_id) as ProdutoParaPedido),
+          produto_retrato: retratoDoProduto(cad.produtos.get(i.produto_id) as ProdutoParaPedido, true),
           quantidade: i.quantidade,
           unidade_venda: i.unidade_venda,
           fator_venda: i.fator_venda,

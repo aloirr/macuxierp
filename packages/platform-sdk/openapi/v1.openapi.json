@@ -2147,6 +2147,15 @@
             "type": "integer",
             "x-macuxi-obrigatorio-mvp": false
           },
+          "produto_external_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "produto_id": {
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
             "type": [
@@ -2229,6 +2238,19 @@
             ],
             "x-macuxi-obrigatorio-mvp": false
           },
+          "cliente_external_id": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "cliente_id": {
+            "format": "uuid",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "conta_como_real": {
             "type": "boolean",
             "x-macuxi-obrigatorio-mvp": false
@@ -2287,6 +2309,14 @@
                 "outras_cents": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "produto_external_id": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "produto_id": {
                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
@@ -2352,7 +2382,24 @@
             ],
             "x-macuxi-obrigatorio-mvp": false
           },
+          "pedido_external_id": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
           "pedido_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "pedido_uuid": {
+            "description": "UUID de origem do FDV. Nulo para pedidos do BKO.",
             "format": "uuid",
             "type": [
               "string",
@@ -2383,6 +2430,7 @@
         "required": [
           "ambiente",
           "chave",
+          "cliente_id",
           "conta_como_real",
           "emitida_em",
           "id",
@@ -2394,6 +2442,251 @@
         ],
         "type": "object",
         "x-macuxi-obrigatorio-mvp": false
+      },
+      "PedidoConsultaRest": {
+        "properties": {
+          "ativo": {
+            "type": "boolean",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "deleted_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "external_id": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
+          },
+          "retornos_fiscais": {
+            "description": "Histórico fiscal na ordem de aplicação. Vazio quando não há movimentos; ausente quando a origem não oferece o histórico.",
+            "items": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "itens_faturados": {
+                      "items": {
+                        "properties": {
+                          "produto_external_id": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "quantidade": {
+                            "description": "Quantidade decimal na unidade do pedido.",
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "sequencia": {
+                            "exclusiveMinimum": 0,
+                            "type": "integer"
+                          },
+                          "valor_cents": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "produto_external_id",
+                          "quantidade",
+                          "sequencia",
+                          "valor_cents"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nota": {
+                      "properties": {
+                        "chave_acesso": {
+                          "maxLength": 44,
+                          "minLength": 44,
+                          "type": "string"
+                        },
+                        "emitida_em": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "numero": {
+                          "type": "string"
+                        },
+                        "serie": {
+                          "type": "string"
+                        },
+                        "total_cents": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "chave_acesso",
+                        "emitida_em",
+                        "numero",
+                        "serie",
+                        "total_cents"
+                      ],
+                      "type": "object"
+                    },
+                    "numero_erp": {
+                      "type": "string"
+                    },
+                    "ocorrido_em": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "faturado_parcial",
+                        "faturado_total"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "itens_faturados",
+                    "nota",
+                    "numero_erp",
+                    "ocorrido_em",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "estorno_nota": {
+                      "properties": {
+                        "cancelada_em": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "itens": {
+                          "items": {
+                            "properties": {
+                              "produto_external_id": {
+                                "maxLength": 200,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "quantidade": {
+                                "description": "Quantidade decimal na unidade do pedido.",
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "sequencia": {
+                                "exclusiveMinimum": 0,
+                                "type": "integer"
+                              },
+                              "valor_cents": {
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "produto_external_id",
+                              "quantidade",
+                              "sequencia",
+                              "valor_cents"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "numero_nf": {
+                          "type": "string"
+                        },
+                        "serie_nf": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cancelada_em",
+                        "itens",
+                        "numero_nf",
+                        "serie_nf"
+                      ],
+                      "type": "object"
+                    },
+                    "nota": {
+                      "properties": {
+                        "chave_acesso": {
+                          "maxLength": 44,
+                          "minLength": 44,
+                          "type": "string"
+                        },
+                        "emitida_em": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "numero": {
+                          "type": "string"
+                        },
+                        "serie": {
+                          "type": "string"
+                        },
+                        "total_cents": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "chave_acesso",
+                        "emitida_em",
+                        "numero",
+                        "serie",
+                        "total_cents"
+                      ],
+                      "type": "object"
+                    },
+                    "numero_erp": {
+                      "type": "string"
+                    },
+                    "ocorrido_em": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": "faturamento_estornado",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "estorno_nota",
+                    "nota",
+                    "numero_erp",
+                    "ocorrido_em",
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array",
+            "x-macuxi-obrigatorio-mvp": false
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-macuxi-obrigatorio-mvp": true
+          }
+        },
+        "required": [
+          "id",
+          "updated_at"
+        ],
+        "type": "object",
+        "x-macuxi-obrigatorio-mvp": true
       },
       "PosicaoOperacionalPedido": {
         "enum": [
@@ -6958,7 +7251,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                  "$ref": "#/components/schemas/PedidoConsultaRest"
                 }
               }
             },
@@ -7191,7 +7484,7 @@
     },
     "/v1/pedidos/{id}/retorno": {
       "get": {
-        "description": "Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e progresso de faturamento do pedido (T-0220).",
+        "description": "Retorna situação, estágio operacional (posicao_operacional), críticas estruturadas (criticas), itens cortados (itens_cortados) e histórico fiscal de autorizações e estornos (retornos_fiscais).",
         "operationId": "obter_retorno_pedido",
         "parameters": [
           {
@@ -7203,7 +7496,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemRecursoOperacional"
+                  "$ref": "#/components/schemas/PedidoConsultaRest"
                 }
               }
             },

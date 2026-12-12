@@ -276,6 +276,7 @@ export const ClienteParaPedido = ClienteSchema.pick({
 export type ClienteParaPedido = z.infer<typeof ClienteParaPedido>;
 export const ProdutoParaPedido = ProdutoSchema.pick({
   id: true,
+  external_id: true,
   codigo: true,
   descricao: true,
   unidade_comercial: true,
@@ -309,6 +310,8 @@ export const ClienteRetrato = z.object({
 export type ClienteRetrato = z.infer<typeof ClienteRetrato>;
 export const ProdutoRetrato = z.object({
   codigo: z.string(),
+  /** Chave externa do produto no recebimento do FDV; ausente em pedidos antigos. */
+  external_id: ProdutoSchema.shape.external_id,
   descricao: z.string(),
   unidade_comercial: z.string(),
   ean: z.string().nullable(),

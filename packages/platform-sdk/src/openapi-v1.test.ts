@@ -107,6 +107,27 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(allowParaRecursoRest('notas-fiscais', true)).toBe('GET, HEAD');
   });
 
+  it('documenta vínculos de notas fiscais e o histórico fiscal nos dois GETs de pedido', () => {
+    const doc = gerarOpenApiV1();
+    expect(doc.components.schemas.NotaFiscalRest?.properties).toMatchObject({
+      cliente_external_id: { type: ['string', 'null'] },
+      pedido_external_id: { type: ['string', 'null'] },
+      pedido_uuid: { type: ['string', 'null'], format: 'uuid' },
+      itens: { items: { properties: { produto_external_id: { type: ['string', 'null'] } } } },
+    });
+    expect(doc.components.schemas.PedidoConsultaRest?.properties).toMatchObject({
+      retornos_fiscais: { type: 'array', items: { anyOf: [
+        { properties: { status: { enum: ['faturado_parcial', 'faturado_total'] }, itens_faturados: { type: 'array' } } },
+        { properties: { status: { const: 'faturamento_estornado' }, estorno_nota: { type: 'object' } } },
+      ] } },
+    });
+    for (const caminho of ['/v1/pedidos/{id}', '/v1/pedidos/{id}/retorno']) {
+      expect(doc.paths[caminho]?.get).toMatchObject({
+        responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoConsultaRest' } } } } },
+      });
+    }
+  });
+
   it('T-0168 Fase 3F / ADR 0035: alinha OpenAPI 3.1 e allowParaRecursoRest às rotas reais (sem /v1/enderecos, /v1/catalogo nem /produtos/{id}/unidades)', () => {
     const doc = gerarOpenApiV1();
 
