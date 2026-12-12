@@ -7,6 +7,7 @@ import type { CursorDeltaDados, IdentificadorRest, Pagina, Transacao } from '@ma
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { z } from 'zod';
 import type { MotivoSistema } from '../domain';
+import type { NotaFiscalParaRetorno } from '../domain/retorno-fiscal';
 import type { CondicaoPagamento, Filial, PrecoVigente, SaldoEstoque } from '@macuxierp/cadastros/contracts';
 import type {
   ClienteParaPedido, ClienteRetrato, CriticaPedido, DecisaoPedido, EnderecoEntrega, Frete, HistoricoPedido, ItemCortadoPedido,
@@ -43,6 +44,8 @@ export interface NotaEmAberto {
   temNotaEmAutorizacao(tx: Transacao, pedido_id: string): Promise<boolean>;
   /** Ids das notas autorizadas e não canceladas do pedido (quem implementa é o faturamento). O pedido confere quais já aplicou. */
   notasAutorizadas(tx: Transacao, pedido_id: string): Promise<string[]>;
+  /** Notas de produção ou que contam como real, com a autorização e eventual cancelamento já efetivados no faturamento. */
+  notasFiscais?(tx: Transacao, pedido_id: string): Promise<NotaFiscalParaRetorno[]>;
 }
 
 /** Log sem dado pessoal (regra 8): só `tenant_id`, `modulo`, `pedido_id`, status e códigos. O pino satisfaz. */
@@ -272,6 +275,7 @@ export interface RepoPedidos {
    */
   aplicarFaturamento(id: string, itens: readonly { sequencia: number; quantidade_faturada: number }[], valorFaturadoCentavos: number, status: StatusPedido): Promise<void>;
   /** Quais destes `evento_id` já estão no histórico do pedido (uma consulta) (idempotência do consumidor de nota). */
+  /** Ids dos eventos presentes, na ordem em que foram aplicados ao pedido. */
   eventosRegistrados(pedidoId: string, ids: string[]): Promise<Set<string>>;
   /**
    * Recuo por nota cancelada (T-0015, 0027): só o worker. Liga o GUC `macuxierp.recuo_nota` na transação, grava os itens, o valor e,

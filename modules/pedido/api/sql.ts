@@ -363,7 +363,12 @@ class RepoPedidosSql implements RepoPedidos {
 
   async eventosRegistrados(pedidoId: string, ids: string[]): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
-    const l = await executar<{ evento_id: string }>(this.tx, 'SELECT evento_id FROM pedido.pedido_evento WHERE pedido_id = $1 AND evento_id = ANY($2::uuid[])', [pedidoId, ids]);
+    const l = await executar<{ evento_id: string }>(
+      this.tx,
+      `SELECT evento_id FROM pedido.pedido_evento WHERE pedido_id = $1 AND evento_id = ANY($2::uuid[])
+       ORDER BY ocorrido_em, created_at, de NULLS FIRST, id`,
+      [pedidoId, ids],
+    );
     return new Set(l.map((r) => r.evento_id));
   }
 
