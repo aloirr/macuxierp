@@ -1,6 +1,21 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **12/12/2026 10h58 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 02h02 (Manaus, UTC−4)**.
+
+## Auditoria completa 12/12/2026 — 100% dos achados P0 e P1 do Macuxi ERP no `main` (`8c634814`)
+
+Todos os **9 PRs** de correção do Macuxi ERP autorizados pelo Alexandre (Lotes 1 a 4 — 3 P0 + todos os P1) foram validados em PG16 local real sem Docker, aprovados pela revisão independente (`0 🔴 / 0 🟡`) e mesclados no `main` via Guardião (`CI` de push verde `#49073580800` em `8c634814`):
+- **`#1755`** (`b386504e`, `banco-dados`) — **P0 `2A-02` BD:** migração `0154_sessao_tocar_validar_usuario_tenant.sql` exigindo usuário e tenant ativos em `plataforma.sessao_tocar`.
+- **`#1756`** (`e1dabf34`, `engenheiro-apps`) — **P0 `ACH-3B-01`:** `method="post"` no Login e em 7 formulários de senha/segredo + guarda estática em `apps/web/src`.
+- **`#1757`** (`51ee5556`, `modulo-pedido`) — **P0 `2B-00` + P1 `2B-05`:** `evitarDuploAjusteCabecalho` + evento `pedido.pedido.retorno_operacional@1` na outbox e `manifest.ts`.
+- **`#1758`** (`af1e42cf`, `modulo-core`) — **P0 `2A-02` API:** `revogarSessoesUsuario` revogando `plataforma.sessao` em inativação/exclusão/reset de senha.
+- **`#1759`** (`ef5a92bb`, `engenheiro-software`) — **P1 `2A-03` + P1 `3A-01` + `2B-05` SDK:** limpeza do cache de inatividade 30 s, revogação Bearer-only em `/v1/auth/sair`, checagem de `tenant.situacao`, correção do auto-update de `macuxierp-mail` e 18º evento no SDK/OpenAPI.
+- **`#1760`** (`9cc5b6dc`, `designer-ux`) — **P1 `ACH-3B-02` UI:** `--mx-altura-rodape-legal-celular` em `<= 640 px` e prevenção de loop no `ResizeObserver`.
+- **`#1761`** (`5f6e3363`, `modulo-integracao-fdv`) — **P1 `2B-04` ERP:** devolução de `cliente_external_id` na aprovação/vínculo de pré-cadastro.
+- **`#1762`** (`1a36d813`, `engenheiro-apps`) — **P1 `ACH-3B-02` + `ACH-3B-06`:** `RodapeLegalCliente` (`ResizeObserver`), confirmação `"Descartar as alterações?"` em Usuários/Perfis e alinhamento `api-rest.test.ts`.
+- **`#1763`** (`8c634814`, `modulo-cadastros`) — **P1 `2B-02` + `1D-03` + `1D-04`:** `forma_external_id` preservado em prazos/BKO, bloqueio de `forma_pagamento` com `codigo` duplicado, carga em blocos de 100 sob `SAVEPOINT` com restauração completa + `concluido_em` real.
+
+**Situação operacional:** produção na VM `macuxi` intacta (`v0.3.86`); nenhum deploy ou reconciliação real executado. Recado `R-20261213-060144-gerente-projetos`. No ecossistema: Catálogo BAP 100% mesclado (`#301`, `#302`), Macuxi FDV com 8/8 PRs (`#1428`–`#1435`) CI verde + `LIBERADO` na fila `[PRONTO PARA MERGE]` (aguardando destravar a run cancelada `#49058110562` em `fdv main@bbf3a7fa`), e BAP Central `#342` `LIBERADO` aguardando conclusão do `conferir`.
 
 ## Nova rodada da Thathy • cadastros, pedido e operação das telas
 
