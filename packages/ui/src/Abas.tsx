@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as TecladoReact, ReactNode } from 'react';
-import { cor, espaco, texto } from './estilos.js';
+import { cor, espaco } from './estilos.js';
 
 /** Uma aba do formulário: `id` estável, rótulo inteiro (sem sigla, sem ícone sozinho) e o conteúdo do painel. */
 export interface AbaItem {
@@ -41,21 +41,20 @@ export function abaAtivaValida(abas: AbaItem[], id?: string): string | undefined
 
 const lista: CSSProperties = {
   display: 'flex',
-  gap: espaco.lg,
   borderBottom: `1px solid ${cor('bordaTabela')}`,
   overflowX: 'auto',
 };
 
 /** Aba ativa: azul-noite, peso 600 e sublinhado azul-noite de 3 px (a diferença nunca é só cor). Inativa: textoSecundario, peso 400. */
 const aba = (ativa: boolean): CSSProperties => ({
-  ...texto('texto', ativa ? 'aba-ativa' : 'normal'),
+  fontFamily: 'var(--mx-fonte-texto)',
+  fontWeight: `var(--mx-peso-${ativa ? 'aba-ativa' : 'normal'})`,
   color: cor(ativa ? 'azulNoite' : 'textoSecundario'),
   background: 'transparent',
   border: 0,
   borderBottom: `3px solid ${ativa ? cor('azulNoite') : 'transparent'}`,
   borderRadius: 0,
   minHeight: 'var(--mx-medida-altura-campo)',
-  padding: `0 ${espaco.xs}px`,
   marginBottom: -1,
   whiteSpace: 'nowrap',
   cursor: 'pointer',
@@ -88,7 +87,7 @@ export function Abas({ rotulo, abas, ativa, aoMudar }: AbasProps) {
 
   return (
     <div>
-      <div role="tablist" aria-label={rotulo} aria-orientation="horizontal" style={lista}>
+      <div role="tablist" aria-label={rotulo} aria-orientation="horizontal" className="mx-abas" style={lista}>
         {abas.map((a) => {
           const ligada = a.id === atual;
           return (

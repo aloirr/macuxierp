@@ -312,6 +312,11 @@ describe('CSS e pacote', () => {
   it('sem cor literal nas regras novas', () => {
     expect(css.slice(css.indexOf('.mx-sino-caixa'))).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
   });
+  it('V2: IconeSino usa SVG oficial sem emoji', () => {
+    const h = renderToStaticMarkup(<Sino naoLidas={0} aberto={false} itens={[]} hrefVerTodas="/notificacoes" aoAbrir={() => {}} aoFechar={() => {}} />);
+    expect(h).toContain('<svg');
+    expect(h).not.toContain('🔔');
+  });
   it('exportado pelo index', () => {
     expect(pacote.Sino).toBe(Sino);
     expect(pacote.PainelNotificacoes).toBe(PainelNotificacoes);

@@ -134,7 +134,12 @@ export const checkboxMarcado: CSSProperties = {
 /** MenuAcoes (T-0099): largura máxima do celular, onde gatilho, ação principal e itens ganham alvo de 44 px. */
 const LARGURA_CELULAR = 640;
 function cssMenuAcoes(): string {
-  const alvo = regraCss('.mx-acoes-alvo, .mx-aba', { minHeight: 44 })
+  const celular = [
+    regraCss('.mx-acoes-alvo, .mx-aba', { minHeight: 44 }),
+    regraCss('.mx-abas', { gap: espaco.sm }),
+    regraCss('.mx-aba', { padding: '0 2px', fontSize: 'var(--mx-tamanho-micro)' }),
+  ]
+    .join('')
     .trimEnd()
     .split('\n')
     .map((l) => `  ${l}`)
@@ -143,8 +148,11 @@ function cssMenuAcoes(): string {
     regraCss('.mx-acoes-item:hover:not([aria-disabled="true"]):not(.mx-acoes-perigo)', { background: cor('nevoa') }) +
     regraCss('.mx-acoes-item.mx-acoes-perigo:hover:not([aria-disabled="true"])', { background: cor('erroFundo'), color: cor('erroTexto') }) +
     regraCss('.mx-acoes-item:focus-visible, .mx-acoes-gatilho:focus-visible, .mx-aba:focus-visible', focoOlho) +
+    regraCss('.mx-abas', { display: 'flex', flexWrap: 'nowrap', gap: espaco.lg, overflowX: 'auto', scrollbarWidth: 'none' }) +
+    '.mx-abas::-webkit-scrollbar {\n  display: none;\n}\n' +
+    regraCss('.mx-aba', { fontSize: 'var(--mx-tamanho-texto)', padding: `0 ${espaco.xs}px`, flex: '0 0 auto' }) +
     regraCss('.mx-aba[aria-selected="false"]:hover', { background: cor('nevoa') }) +
-    `@media (max-width: ${LARGURA_CELULAR}px) {\n${alvo}\n}\n`
+    `@media (max-width: ${LARGURA_CELULAR}px) {\n${celular}\n}\n`
   );
 }
 
@@ -299,7 +307,8 @@ function cssTabela(): string {
     regraCss('.mx-tabela tbody tr:hover td:first-child', { boxShadow: `inset 3px 0 0 ${cor('solLaranja')}` }) +
     regraCss('.mx-tabela-fixa tbody td[data-fixa="sim"]', { background: cor('branco') }) +
     regraCss('.mx-tabela-fixa tbody tr:nth-child(even) td[data-fixa="sim"]', { background: cor('linhaAlternada') }) +
-    regraCss('.mx-tabela-fixa tbody tr:hover td[data-fixa="sim"]', { background: cor('nevoa') })
+    regraCss('.mx-tabela-fixa tbody tr:hover td[data-fixa="sim"]', { background: cor('nevoa') }) +
+    regraCss('.situacao-ativa-texto', { color: cor('grafite'), fontWeight: 'var(--mx-peso-medio)', whiteSpace: 'nowrap' })
   );
 }
 
