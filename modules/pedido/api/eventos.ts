@@ -5,9 +5,9 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  EVENTOS, PedidoAprovado, type MotivoCancelamento, type MotivoRecusa, type NomeEventoPedido, type PedidoEventoBase, type PedidoFaturadoV1, type StatusPedido,
+  EVENTO_PEDIDO_RETORNO_OPERACIONAL, EVENTOS, PedidoAprovado, type MotivoCancelamento, type MotivoRecusa, type NomeEventoPedido, type PedidoEventoBase, type PedidoFaturadoV1, type PosicaoOperacionalPedido, type StatusPedido,
 } from '../contracts';
-import { impostosDaNota } from '../domain';
+import { derivarPosicaoOperacional, impostosDaNota } from '../domain';
 import type { CondicaoPagamento } from '@macuxierp/cadastros/contracts';
 import type { PedidoGravado, RepoPedidos } from './portas';
 import type { NotaAutorizadaLida } from './leitores';
@@ -93,6 +93,15 @@ export const eventoRecusado = (p: PedidoGravado, anterior: StatusPedido, codigo:
 
 export const eventoCancelado = (p: PedidoGravado, anterior: StatusPedido, codigo: MotivoCancelamento, texto: string | null): EventoPronto =>
   pronto('pedido.pedido.cancelado@1', p, { ...base(p, anterior), motivo_codigo: codigo, motivo_texto: textoDoMotivo(codigo, texto) });
+
+export const eventoRetornoOperacional = (p: PedidoGravado, posicaoAnterior: PosicaoOperacionalPedido | null): EventoPronto =>
+  pronto(EVENTO_PEDIDO_RETORNO_OPERACIONAL, p, {
+    ...base(p, p.status),
+    posicao_operacional: derivarPosicaoOperacional(p.status, p.posicao_operacional),
+    posicao_operacional_anterior: posicaoAnterior,
+    criticas: p.criticas ?? [],
+    itens_cortados: p.itens_cortados ?? [],
+  });
 
 /** Payload do faturado@1 a partir da nota autorizada lida (T-0015). Pura. */
 export function faturadoDaNota(nota: NotaAutorizadaLida, p: PedidoGravado, status: StatusPedido, anterior: StatusPedido | null): PedidoFaturadoV1 {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { calcularAjustePedido, precoBase, ratearNosItens, verificarAjuste, type AjusteCabecalho, type ItemAjuste } from './ajuste';
+import {
+  calcularAjustePedido, evitarDuploAjusteCabecalho, precoBase, ratearNosItens, verificarAjuste, type AjusteCabecalho, type ItemAjuste,
+} from './ajuste';
 import { totalPedido } from './valores';
 
 const zero: AjusteCabecalho = {
@@ -152,3 +154,60 @@ describe('RN-PED-10: total do pedido', () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe('evitarDuploAjusteCabecalho (2B-00, RN-PED-09/10/11)', () => {
+  it('RN-PED-10/11: zera desconto de cabeçalho quando payload legado já o embutiu nos itens e bate exatamente com total_informado (cenário 2B-00)', () => {
+    const itensLegado = [
+      { ...item(1, 20_000, 15_000, 15_000, 1482), total_informado_centavos: 28_518 },
+      { ...item(2, 30_000, 3333, 3333, 200), total_informado_centavos: 9799 },
+    ];
+    const ajuste = evitarDuploAjusteCabecalho(itensLegado, { ...zero, desconto_pct_bp: 200, financeiro_pct_bp: 150 }, 38_317);
+    expect(ajuste).toEqual({ ...zero, financeiro_pct_bp: 150 });
+    const calc = calcularAjustePedido(itensLegado, ajuste);
+    expect(calc.ok && calc.total.total_centavos).toBe(38_317);
+  });
+
+  it('RN-PED-10/11: preserva desconto de cabeçalho quando payload limpo traz apenas o desconto do item e fecha em 38317 sem divergência', () => {
+    const itensLimpos = [
+      { ...item(1, 20_000, 15_000, 15_000, 900), total_informado_centavos: 28_518 },
+      { ...item(2, 30_000, 3333, 3333, 0), total_informado_centavos: 9799 },
+    ];
+    const entrada: AjusteCabecalho = { ...zero, desconto_pct_bp: 200 };
+    const ajuste = evitarDuploAjusteCabecalho(itensLimpos, entrada, 38_317);
+    expect(ajuste).toEqual(entrada);
+    const calc = calcularAjustePedido(itensLimpos, ajuste);
+    if (!calc.ok) throw new Error('esperava ok');
+    expect(calc.total.subtotal_itens_centavos).toBe(39_099);
+    expect(calc.total.desconto_cabecalho_centavos).toBe(782);
+    expect(calc.total.total_centavos).toBe(38_317);
+    expect(calc.total.itens.map((i) => i.total_centavos)).toEqual([28_518, 9799]);
+  });
+
+  it('RN-PED-10/11: preserva acréscimo de cabeçalho no payload limpo e evita duplicação quando legado já abateu o acréscimo do desconto do item', () => {
+    const itensLimpos = [
+      { ...item(1, 20_000, 15_000, 15_000, 900), total_informado_centavos: 29_682 },
+      { ...item(2, 30_000, 3333, 3333, 0), total_informado_centavos: 10_199 },
+    ];
+    const entradaAcresc: AjusteCabecalho = { ...zero, acrescimo_pct_bp: 200 };
+    const mantido = evitarDuploAjusteCabecalho(itensLimpos, entradaAcresc, 39_881);
+    expect(mantido).toEqual(entradaAcresc);
+    const calcLimpo = calcularAjustePedido(itensLimpos, mantido);
+    expect(calcLimpo.ok && calcLimpo.total.total_centavos).toBe(39_881);
+
+    const itemLegadoAcresc = [{ ...item(1, 20_000, 15_000, 15_000, 318), total_informado_centavos: 29_682 }];
+    const zerado = evitarDuploAjusteCabecalho(itemLegadoAcresc, entradaAcresc, 29_682);
+    expect(zerado).toEqual(zero);
+  });
+
+  it('RN-PED-09/11: nunca suprime conflito RN-PED-09 nem divergência real de total sem desconto embutido nos itens', () => {
+    const conflito: AjusteCabecalho = { ...zero, desconto_pct_bp: 100, acrescimo_pct_bp: 100 };
+    expect(evitarDuploAjusteCabecalho([item(1, 10_000, 1000, 1000, 100)], conflito, 900)).toEqual(conflito);
+
+    const semDescontoNoItem: AjusteCabecalho = { ...zero, desconto_pct_bp: 1000, ajuste_em: 'pct' };
+    expect(evitarDuploAjusteCabecalho([item(1, 20_000, 1000, 1000, 0)], semDescontoNoItem, 2000)).toEqual(semDescontoNoItem);
+
+    const divergenciaReal: AjusteCabecalho = { ...zero, desconto_pct_bp: 200 };
+    expect(evitarDuploAjusteCabecalho([item(1, 20_000, 15_000, 15_000, 900)], divergenciaReal, 28_000)).toEqual(divergenciaReal);
+  });
+});
+

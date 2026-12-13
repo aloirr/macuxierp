@@ -158,3 +158,69 @@ export function totalizarAjuste(
     },
   };
 }
+
+export interface ItemParaEvitarDuploAjuste extends ItemValor {
+  readonly total_informado_centavos?: number;
+}
+
+/**
+ * RN-PED-09/10/11 (2B-00): evita aplicar desconto ou acréscimo de cabeçalho em dobro quando um payload
+ * externo/FDV legado já enviou o rateio do cabeçalho embutido em `itens[].desconto_centavos`.
+ *
+ * Só zera o ajuste de cabeçalho (preservando `financeiro_pct_bp`) quando todas as condições se confirmam:
+ * 1. existe ajuste de cabeçalho válido (sem violação RN-PED-09, que continua sendo rejeitada);
+ * 2. todos os itens são válidos (RN-PED-03) e possuem algum desconto informado (`somaDescontos > 0`);
+ * 3. `totalInformadoCentavos` foi informado e bate exatamente com o subtotal líquido dos itens sem reaplicar o cabeçalho;
+ * 4. reaplicar o cabeçalho produziria total divergente de `totalInformadoCentavos`;
+ * 5. quando todos os itens trazem `total_informado_centavos`, cada item também bate com `valor - desconto_centavos`.
+ *
+ * Quando o payload já separa desconto de item e desconto/acréscimo de cabeçalho, o subtotal pré-cabeçalho difere de
+ * `totalInformadoCentavos`, então o ajuste de cabeçalho é mantido e aplicado uma única vez.
+ */
+export function evitarDuploAjusteCabecalho(
+  itens: readonly ItemParaEvitarDuploAjuste[],
+  a: AjusteCabecalho,
+  totalInformadoCentavos: number | null | undefined,
+): AjusteCabecalho {
+  if (
+    totalInformadoCentavos === null ||
+    totalInformadoCentavos === undefined ||
+    !Number.isSafeInteger(totalInformadoCentavos) ||
+    totalInformadoCentavos < 0
+  ) {
+    return a;
+  }
+  const temAjusteCabecalho =
+    a.desconto_pct_bp > 0 ||
+    a.acrescimo_pct_bp > 0 ||
+    a.desconto_valor_centavos > 0 ||
+    a.acrescimo_valor_centavos > 0;
+  if (!temAjusteCabecalho || itens.length === 0) return a;
+  if (verificarItens(itens).length > 0) return a;
+
+  const liquidos = itens.map((i, idx) => totalItem(i.quantidade, i.preco_unitario_centavos, i.desconto_centavos, idx));
+  const subtotal = liquidos.reduce((s, x) => s + x, 0);
+  if (verificarAjuste(a, subtotal).length > 0) return a;
+
+  const somaDescontos = itens.reduce((s, i) => s + i.desconto_centavos, 0);
+  if (somaDescontos <= 0) return a;
+
+  const { desconto, acrescimo } = valoresCabecalho(a, subtotal);
+  const totalComAjuste = subtotal - desconto + acrescimo;
+  if (subtotal !== totalInformadoCentavos || totalComAjuste === totalInformadoCentavos) return a;
+
+  const todosComTotalInformado = itens.every((i) => i.total_informado_centavos !== undefined);
+  if (todosComTotalInformado && !itens.every((i, idx) => i.total_informado_centavos === liquidos[idx])) {
+    return a;
+  }
+
+  return {
+    desconto_pct_bp: 0,
+    acrescimo_pct_bp: 0,
+    desconto_valor_centavos: 0,
+    acrescimo_valor_centavos: 0,
+    ajuste_em: null,
+    financeiro_pct_bp: a.financeiro_pct_bp,
+  };
+}
+

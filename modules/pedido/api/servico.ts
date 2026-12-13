@@ -15,12 +15,12 @@ import {
 } from '../contracts';
 import {
   avaliarPedidoDetalhado, avaliarPrazo, calcularAjustePedido, decidirAprovacao, decidirInativacaoLogicaPedido, decidirPatchPedidoRest,
-  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decidirRetornoOperacionalPedido, decisaoAutomatica, derivarPosicaoOperacional, descontoLiquidoItem, divergenciaDoTotal, foraDoCredito,
+  decidirPrazoRecebimentoFdv, decidirRecebimentoFdv, decidirRetornoOperacionalPedido, decisaoAutomatica, derivarPosicaoOperacional, descontoLiquidoItem, divergenciaDoTotal, evitarDuploAjusteCabecalho, foraDoCredito,
   normalizarMotivoCancelamentoRest, normalizarMotivoRecusaRest, numeroParaExibicao, possiveis, precoBase, regravarRetratoHierarquia,
   resumoDosItens, TEXTO_PRAZO, totalItem, totalizarAjuste, travaCliente, validarTransicao, verificarFracaoDosItens, violacao,
   type AjusteCabecalho, type ItemAjuste, type TotalPedido, type Violacao,
 } from '../domain';
-import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
+import { eventoAprovado, eventoCancelado, eventoRecebido, eventoRecusado, eventoRetornoOperacional, notasAplicadas, type CondicaoDoEvento, type EventoPronto } from './eventos';
 import type { AjusteGravado, Dependencias, NovoItem, NovoPedido, PedidoGravado, RepoPedidos, RetratoHierarquia } from './portas';
 import { dataNoFuso, erroTransicao, exigir } from './util';
 
@@ -756,7 +756,7 @@ export function criarServico(deps: Dependencias) {
 
     // RN-PED-10/11: financeiro do FDV (vale o do vendedor) ou o da condição; preço de tabela só informativo (resumo da lista).
     const financeiro = entrada.financeiro_pct_bp ?? financeiroDaCondicao(cad.condicao);
-    const ajuste = ajusteDaEntrada(entrada, financeiro);
+    const ajuste = evitarDuploAjusteCabecalho(itens, ajusteDaEntrada(entrada, financeiro), entrada.total_informado_centavos);
     const dataFdv = dataNoFuso(entrada.emitido_em);
     const precosTabela = entrada.tabela_preco_id
       ? new Map((await cadastros.precosVigentes(tx, { tabela_preco_id: entrada.tabela_preco_id, filial_id: entrada.filial_id, produto_ids: [...new Set(itens.map((i) => i.produto_id))], data: dataFdv })).map((p) => [p.produto_id, p]))
@@ -975,25 +975,30 @@ export function criarServico(deps: Dependencias) {
     const decisao = decidirRetornoOperacionalPedido({ deletado: (p.deleted_at ?? null) !== null });
     if (!decisao.ok) throw erroTransicao(decisao.possiveis, decisao.mensagem);
 
+    const posicaoAnterior = p.posicao_operacional ?? null;
     await repo.atualizarRetornoOperacional(p.id, {
       ...(entrada.posicao_operacional !== undefined ? { posicao_operacional: entrada.posicao_operacional } : {}),
       ...(entrada.criticas !== undefined ? { criticas: entrada.criticas } : {}),
       ...(entrada.itens_cortados !== undefined ? { itens_cortados: entrada.itens_cortados } : {}),
     });
 
+    const final = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: p.id }, { incluirInativos: true });
+    if (!final) throw erros.naoEncontrado('Pedido');
+
+    await fx.publicar(eventoRetornoOperacional(final, posicaoAnterior));
     await fx.auditar({
       acao: 'pedido.retorno_operacional',
       entidade: 'pedido',
       entidade_id: p.id,
       antes: {
-        posicao_operacional: p.posicao_operacional ?? null,
+        posicao_operacional: posicaoAnterior,
         qtd_criticas: p.criticas?.length ?? 0,
         qtd_itens_cortados: p.itens_cortados?.length ?? 0,
       },
       depois: {
-        posicao_operacional: entrada.posicao_operacional !== undefined ? entrada.posicao_operacional : (p.posicao_operacional ?? null),
-        qtd_criticas: entrada.criticas !== undefined ? entrada.criticas.length : (p.criticas?.length ?? 0),
-        qtd_itens_cortados: entrada.itens_cortados !== undefined ? entrada.itens_cortados.length : (p.itens_cortados?.length ?? 0),
+        posicao_operacional: final.posicao_operacional ?? null,
+        qtd_criticas: final.criticas?.length ?? 0,
+        qtd_itens_cortados: final.itens_cortados?.length ?? 0,
       },
     });
     log(
@@ -1001,15 +1006,13 @@ export function criarServico(deps: Dependencias) {
       {
         pedido_id: p.id,
         acao: 'retorno_operacional_rest',
-        posicao_operacional: entrada.posicao_operacional ?? p.posicao_operacional ?? null,
-        qtd_criticas: entrada.criticas?.length ?? p.criticas?.length ?? 0,
-        qtd_itens_cortados: entrada.itens_cortados?.length ?? p.itens_cortados?.length ?? 0,
+        posicao_operacional: final.posicao_operacional ?? null,
+        qtd_criticas: final.criticas?.length ?? 0,
+        qtd_itens_cortados: final.itens_cortados?.length ?? 0,
       },
       'retorno operacional do pedido atualizado via API REST',
     );
 
-    const final = await repo.obterPorIdentificadorRest({ tipo: 'uuid', id: p.id }, { incluirInativos: true });
-    if (!final) throw erros.naoEncontrado('Pedido');
     return { gravado: final, detalhe: await detalhar(tx, repo, final) };
   }
 

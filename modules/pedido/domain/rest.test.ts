@@ -316,5 +316,60 @@ describe('domain/rest — regras puras do recurso REST /v1/pedidos', () => {
       const semFilial = resolverCorpoPedidoRest(corpo, { ...chavesBase(), filialPadraoId: null });
       expect(semFilial).toMatchObject({ ok: false, codigo: 'filial_inexistente' });
     });
+
+    it('2B-00 (RN-PED-10/11): evita dupla aplicação de desconto de cabeçalho no payload legado já rateado e mantém o ajuste no payload limpo', () => {
+      const chaves = {
+        ...chavesBase(),
+        produto: new Map([
+          ['PROD-EXT-1', UUID_PROD1],
+          ['PROD-EXT-2', '99999999-9999-4999-8999-999999999999'],
+        ]),
+      };
+
+      // Payload legado do FDV (desconto_cents dos itens já embute 2% do cabeçalho + 3% do item 1)
+      const legado = PedidoRestCriarEntrada.parse({
+        external_id: UUID_PEDIDO,
+        pedido_uuid: UUID_PEDIDO,
+        cliente_external_id: 'CLI-EXT-1',
+        desconto_pct: 2,
+        desconto_total_cents: 1682,
+        total_cents: 38_317,
+        itens: [
+          { sequencia: 1, produto_external_id: 'PROD-EXT-1', quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 1482, total_cents: 28_518 },
+          { sequencia: 2, produto_external_id: 'PROD-EXT-2', quantidade: 3, preco_unitario_cents: 3333, desconto_cents: 200, total_cents: 9799 },
+        ],
+      });
+      const resLegado = resolverCorpoPedidoRest(legado, chaves);
+      expect(resLegado.ok).toBe(true);
+      if (!resLegado.ok) return;
+      expect(resLegado.pedido).toMatchObject({
+        desconto_pct_bp: 0,
+        acrescimo_pct_bp: 0,
+        desconto_valor_centavos: 0,
+        acrescimo_valor_centavos: 0,
+        total_informado_centavos: 38_317,
+      });
+
+      // Payload limpo do FDV (desconto_cents só do item; desconto_pct: 2 apenas no cabeçalho)
+      const limpo = PedidoRestCriarEntrada.parse({
+        external_id: UUID_PEDIDO,
+        pedido_uuid: UUID_PEDIDO,
+        cliente_external_id: 'CLI-EXT-1',
+        desconto_pct: 2,
+        total_cents: 38_317,
+        itens: [
+          { sequencia: 1, produto_external_id: 'PROD-EXT-1', quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 900, total_cents: 28_518 },
+          { sequencia: 2, produto_external_id: 'PROD-EXT-2', quantidade: 3, preco_unitario_cents: 3333, desconto_cents: 0, total_cents: 9799 },
+        ],
+      });
+      const resLimpo = resolverCorpoPedidoRest(limpo, chaves);
+      expect(resLimpo.ok).toBe(true);
+      if (!resLimpo.ok) return;
+      expect(resLimpo.pedido).toMatchObject({
+        desconto_pct_bp: 200,
+        total_informado_centavos: 38_317,
+      });
+    });
   });
 });
+

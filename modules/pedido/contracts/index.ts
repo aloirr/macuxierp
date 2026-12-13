@@ -478,6 +478,7 @@ export const EVENTO_PEDIDO_APROVADO = 'pedido.pedido.aprovado@1' as const;
 export const EVENTO_PEDIDO_RECUSADO = 'pedido.pedido.recusado@1' as const;
 export const EVENTO_PEDIDO_CANCELADO = 'pedido.pedido.cancelado@1' as const;
 export const EVENTO_PEDIDO_FATURADO = 'pedido.pedido.faturado@1' as const;
+export const EVENTO_PEDIDO_RETORNO_OPERACIONAL = 'pedido.pedido.retorno_operacional@1' as const;
 
 export const PedidoEventoBase = z.object({
   pedido_id: Uuid,
@@ -549,6 +550,14 @@ export const PedidoFaturadoV1 = PedidoEventoBase.extend({
 });
 export type PedidoFaturadoV1 = z.infer<typeof PedidoFaturadoV1>;
 
+export const PedidoRetornoOperacionalV1 = PedidoEventoBase.extend({
+  posicao_operacional: PosicaoOperacionalPedido,
+  posicao_operacional_anterior: PosicaoOperacionalPedido.nullable(),
+  criticas: z.array(CriticaPedido),
+  itens_cortados: z.array(ItemCortadoPedido),
+});
+export type PedidoRetornoOperacionalV1 = z.infer<typeof PedidoRetornoOperacionalV1>;
+
 /** Nome do evento → schema do payload (mesmo formato do cadastros). */
 export const EVENTOS = {
   [EVENTO_PEDIDO_RECEBIDO]: PedidoRecebidoV1,
@@ -556,6 +565,7 @@ export const EVENTOS = {
   [EVENTO_PEDIDO_RECUSADO]: PedidoRecusadoV1,
   [EVENTO_PEDIDO_CANCELADO]: PedidoCanceladoV1,
   [EVENTO_PEDIDO_FATURADO]: PedidoFaturadoV1,
+  [EVENTO_PEDIDO_RETORNO_OPERACIONAL]: PedidoRetornoOperacionalV1,
 } as const;
 export type NomeEventoPedido = keyof typeof EVENTOS;
 
