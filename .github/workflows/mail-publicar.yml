@@ -79,35 +79,41 @@ jobs:
           fi
 
           # Exige CI verde (`ci-ok`) no commit HEAD antes de construir pacote de produção
-          CHECKS_JSON="$(gh api "repos/${REPO}/commits/${SHA}/check-runs" --paginate)"
+          CHECKS_JSONL="$(gh api -X GET "repos/${REPO}/commits/${SHA}/check-runs" -f per_page=100 --paginate --jq '.check_runs[] | @json')"
           node -e '
-            const data = JSON.parse(process.argv[1]);
-            const runs = Array.isArray(data.check_runs) ? data.check_runs : [];
+            const runs = String(process.argv[1] || "").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
             const ok = runs.some((r) => r.name === "ci-ok" && r.status === "completed" && r.conclusion === "success");
             if (!ok) {
               console.error("::error::check ci-ok ausente ou não aprovado no commit " + process.argv[2]);
               process.exit(1);
             }
-          ' "$CHECKS_JSON" "$SHA"
+          ' "$CHECKS_JSONL" "$SHA"
 
-          # Trava explícita: exige issue de aprovação com rótulo trava-deploy/aprovado e comentário de aloirr
+          # Trava explícita: exige issue aberta por aloirr/github-actions[bot] com rótulo trava-deploy/aprovado e comentário de aloirr
           ISSUE_JSON="$(gh api "repos/${REPO}/issues/${INPUT_ISSUE}")"
-          COMMENTS_JSON="$(gh api "repos/${REPO}/issues/${INPUT_ISSUE}/comments" --paginate)"
+          COMMENTS_JSONL="$(gh api -X GET "repos/${REPO}/issues/${INPUT_ISSUE}/comments" -f per_page=100 --paginate --jq '.[] | @json')"
           node -e '
             const issue = JSON.parse(process.argv[1]);
-            const comments = JSON.parse(process.argv[2]);
+            const comments = String(process.argv[2] || "").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
             const versao = process.argv[3];
             const sha = process.argv[4];
             if (issue.pull_request) { console.error("::error::issue_aprovacao não pode ser pull request"); process.exit(1); }
+            const autorIssue = String(issue?.user?.login || "").toLowerCase();
+            if (!["aloirr", "github-actions[bot]"].includes(autorIssue)) {
+              console.error("::error::issue #" + issue.number + " aberta por autor não autorizado: " + (issue?.user?.login || "?"));
+              process.exit(1);
+            }
             const labels = (issue.labels || []).map((l) => (typeof l === "string" ? l : l.name));
             if (!labels.includes("trava-deploy") && !labels.includes("aprovado")) {
               console.error("::error::issue #" + issue.number + " sem rótulo trava-deploy ou aprovado");
               process.exit(1);
             }
             const textoAlvo = `aprovado ${versao}`.toLowerCase();
-            const aprovado = (Array.isArray(comments) ? comments : []).some((c) => {
+            const aprovado = comments.some((c) => {
               if (String(c?.user?.login || "").toLowerCase() !== "aloirr") return false;
-              const linhas = String(c?.body || "").split(/\r?\n/).map((l) => l.replace(/[*_`]/g, "").replace(/[.!\s]+$/, "").trim().toLowerCase());
+              const linhas = String(c?.body || "")
+                .split(/\r?\n/)
+                .map((l) => l.replace(/[*_`]/g, "").replace(/[.!\s]+$/, "").trim().replace(/\s+/g, " ").toLowerCase());
               const temVersao = linhas.includes(textoAlvo);
               const temSha = String(c?.body || "").toLowerCase().includes(sha.toLowerCase()) || String(issue?.body || "").toLowerCase().includes(sha.toLowerCase());
               return temVersao && temSha;
@@ -116,7 +122,7 @@ jobs:
               console.error("::error::aprovação explícita de aloirr para " + versao + " (" + sha + ") ausente na issue #" + issue.number);
               process.exit(1);
             }
-          ' "$ISSUE_JSON" "$COMMENTS_JSON" "$VERSAO" "$SHA"
+          ' "$ISSUE_JSON" "$COMMENTS_JSONL" "$VERSAO" "$SHA"
 
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
@@ -281,17 +287,18 @@ jobs:
           USUARIO: ${{ secrets.PROD_USER }}
           PREFIXO: ${{ steps.release.outputs.prefixo }}
         run: |
-          scp -q -o User="$USUARIO" compose.mail.yml scripts/deploy/producao/manifesto-pacote.mjs prod:/tmp/
-          ssh -l "$USUARIO" prod "PREFIXO='$PREFIXO' VERSAO='$VERSAO' bash -s" <<'REMOTO'
+          STAGE="$(ssh -l "$USUARIO" prod 'mktemp -d')"
+          scp -q -o User="$USUARIO" compose.mail.yml scripts/deploy/producao/manifesto-pacote.mjs "prod:${STAGE}/"
+          ssh -l "$USUARIO" prod "PREFIXO='$PREFIXO' VERSAO='$VERSAO' STAGE='$STAGE' bash -s" <<'REMOTO'
           set -euo pipefail
           TMP="$(mktemp -d)"
-          trap 'sudo rm -rf "$TMP" /tmp/compose.mail.yml /tmp/manifesto-pacote.mjs' EXIT
+          trap 'sudo rm -rf "$TMP" "$STAGE"' EXIT
           sudo aws s3 cp "${PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" "$TMP/macuxierp-mail-${VERSAO}.tar.zst" --only-show-errors
           sudo aws s3 cp "${PREFIXO}SHA256SUMS" "$TMP/SHA256SUMS" --only-show-errors
           sudo aws s3 cp "${PREFIXO}manifesto.json" "$TMP/manifesto.json" --only-show-errors
           sudo aws s3 cp "${PREFIXO}manifesto.json.sig" "$TMP/manifesto.json.sig" --only-show-errors
           (cd "$TMP" && sudo sha256sum -c SHA256SUMS)
-          sudo node /tmp/manifesto-pacote.mjs verificar \
+          sudo node "$STAGE/manifesto-pacote.mjs" verificar \
             --manifesto "$TMP/manifesto.json" \
             --sig "$TMP/manifesto.json.sig" \
             --chave-publica /etc/macuxi/pacote-ed25519.pub \
@@ -303,13 +310,13 @@ jobs:
           sudo touch /var/lock/macuxi-producao-vm.lock
           sudo chown "root:$SOCK_GRP" /var/lock/macuxi-producao-vm.lock
           sudo chmod 0660 /var/lock/macuxi-producao-vm.lock
-          sudo flock -w 300 /var/lock/macuxi-producao-vm.lock env VERSAO="$VERSAO" bash -s <<'LOCKED'
+          sudo flock -w 300 /var/lock/macuxi-producao-vm.lock env VERSAO="$VERSAO" STAGE="$STAGE" bash -s <<'LOCKED'
           set -euo pipefail
           cd /opt/macuxierp
           umask 027
           [ -f imagens.mail.env ] && cp -a imagens.mail.env imagens.mail.env.bak || rm -f imagens.mail.env.bak
           [ -f compose.mail.yml ] && cp -a compose.mail.yml compose.mail.yml.bak || rm -f compose.mail.yml.bak
-          install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml
+          install -m 644 "$STAGE/compose.mail.yml" /opt/macuxierp/compose.mail.yml
           printf 'MACUXIERP_IMAGEM_MAIL=macuxierp-mail:%s\nMACUXIERP_VERSAO_MAIL=%s\n' "$VERSAO" "$VERSAO" > imagens.mail.env.tmp
           chmod 640 imagens.mail.env.tmp
           mv -f imagens.mail.env.tmp imagens.mail.env
@@ -347,10 +354,10 @@ jobs:
             exit 1
           }
           subir_mail || rollback_mail
-          PORTA_MAIL="${MACUXIERP_MAIL_PORTA_HOST:-8300}"
           saude_ok=0
           for i in $(seq 1 30); do
-            if node -e "fetch('http://127.0.0.1:${PORTA_MAIL}/saude').then(r=>r.json()).then(d=>{if(d.ok===true&&d.banco==='ok'&&d.versao===process.argv[1])process.exit(0);process.exit(1)}).catch(()=>process.exit(1))" "$VERSAO" >/dev/null 2>&1; then
+            cid="$(MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" ps -q macuxierp-mail | head -n 1)"
+            if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>r.json()).then(d=>{if(d.ok===true&&d.banco==='ok'&&d.versao===process.argv[1])process.exit(0);process.exit(1)}).catch(()=>process.exit(1))" "$VERSAO" >/dev/null 2>&1; then
               saude_ok=1
               break
             fi

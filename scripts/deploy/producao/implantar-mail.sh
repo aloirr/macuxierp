@@ -79,7 +79,7 @@ subir_mail || rollback_mail
 
 for i in $(seq 1 30); do
   cid="$(MACUXIERP_REDE_TUNEL="$REDE_TUNEL" docker compose --project-name macuxierp-mail -f "$PASTA/compose.mail.yml" "${ENV_FILES[@]}" ps -q macuxierp-mail | head -n 1)"
-  if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1; then
+  if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>r.json()).then(d=>{if(d.ok===true&&d.banco==='ok'&&(process.argv[1]==='dev'||d.versao===process.argv[1]))process.exit(0);process.exit(1)}).catch(()=>process.exit(1))" "$VERSAO" >/dev/null 2>&1; then
     rm -f "$PASTA/imagens.mail.env.bak"
     echo "[implantar-mail] macuxierp-mail saudável (versao=$VERSAO, sem reiniciar ERP/FDV)"
     exit 0

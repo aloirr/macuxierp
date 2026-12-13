@@ -492,16 +492,21 @@ exit 0
 
     const yml = readFileSync(path.join(DIR_REPO, '.github/workflows/mail-publicar.yml'), 'utf8');
     assert.match(yml, /issue_aprovacao:/);
-    assert.match(yml, /check-runs/);
+    assert.match(yml, /check-runs.*--paginate --jq '\.check_runs\[\] \| @json'/);
+    assert.match(yml, /comments.*--paginate --jq '\.\[\] \| @json'/);
+    assert.match(yml, /github-actions\[bot\]/);
     assert.match(yml, /"ci-ok"/);
     assert.match(yml, /"aloirr"/);
     assert.match(yml, /MACUXI_PACOTE_ED25519_PRIV/);
-    assert.match(yml, /manifesto-pacote\.mjs verificar/);
+    assert.match(yml, /manifesto-pacote\.mjs"\s+verificar/);
     assert.match(yml, /\/etc\/macuxi\/pacote-ed25519\.pub/);
-    const idxVer = yml.indexOf('manifesto-pacote.mjs verificar');
+    const idxVer = yml.indexOf('manifesto-pacote.mjs" verificar');
     const idxLoad = yml.lastIndexOf('docker load');
     assert.ok(idxVer > 0 && idxLoad > idxVer, 'verificação Ed25519 deve preceder docker load');
     assert.match(yml, /flock -w 300 \/var\/lock\/macuxi-producao-vm\.lock/);
+    assert.match(yml, /docker exec "\$cid" node -e "fetch\('http:\/\/127\.0\.0\.1:8200\/saude'\)/);
+    assert.match(yml, /d\.ok===true&&d\.banco==='ok'&&d\.versao===process\.argv\[1\]/);
+    assert.match(yml, /STAGE="\$\(ssh -l "\$USUARIO" prod 'mktemp -d'\)"/);
     assert.match(yml, /imagens\.mail\.env\.bak/);
     assert.match(yml, /rollback_mail/);
 
@@ -509,6 +514,7 @@ exit 0
     assert.match(impMail, /imagens\.mail\.env\.bak/);
     assert.match(impMail, /rollback_mail/);
     assert.match(impMail, /docker image inspect "\$IMAGEM"/);
+    assert.match(impMail, /d\.ok===true&&d\.banco==='ok'/);
   });
 });
 
