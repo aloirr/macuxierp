@@ -22,14 +22,14 @@ const ROTULO_OBRIGATORIO_PRODUTO: Readonly<Record<(typeof CAMPOS_OBRIGATORIOS_PR
 
 export const PARAMETROS_CADASTROS: readonly DescritorPainel[] = [
   {
-    id: 'vendas-e-pedido-padroes', secao: 'vendas-e-pedido', modulo: 'cadastros', titulo: 'Padrões', colunas: 6, ordem: 10, acao: ACAO, rota: rota('vendas-e-pedido'),
+    id: 'vendas-e-pedido-padroes', secao: 'vendas-e-pedido', modulo: 'cadastros', titulo: 'Padrões', colunas: 8, ordem: 10, acao: ACAO, rota: rota('vendas-e-pedido'),
     campos: [
-      { chave: 'tabela_preco_padrao_id', tipo: 'selecao', rotulo: 'Tabela de preço padrão', ajuda: 'Vale para o cliente sem tabela.', colunas: 6, opcoesDe: '/v1/cadastros/tabelas-preco' },
-      { chave: 'filial_padrao_id', tipo: 'selecao', rotulo: 'Filial padrão', colunas: 6, opcoesDe: '/v1/cadastros/filiais' },
+      { chave: 'tabela_preco_padrao_id', tipo: 'selecao', rotulo: 'Tabela de preço padrão', ajuda: 'Vale para o cliente sem tabela.', colunas: 4, opcoesDe: '/v1/cadastros/tabelas-preco' },
+      { chave: 'filial_padrao_id', tipo: 'selecao', rotulo: 'Filial padrão', colunas: 8, opcoesDe: '/v1/cadastros/filiais' },
     ],
   },
   {
-    id: 'vendas-e-pedido-cliente-novo', secao: 'vendas-e-pedido', modulo: 'cadastros', titulo: 'Cliente novo', aConfirmar: true, colunas: 6, ordem: 30, acao: ACAO, rota: rota('vendas-e-pedido'),
+    id: 'vendas-e-pedido-cliente-novo', secao: 'vendas-e-pedido', modulo: 'cadastros', titulo: 'Cliente novo', aConfirmar: true, colunas: 4, ordem: 30, acao: ACAO, rota: rota('vendas-e-pedido'),
     campos: [
       { chave: 'condicao_cliente_novo', tipo: 'selecao', rotulo: 'Condição de pagamento', ajuda: 'Só entra no cliente cadastrado sem condição.', colunas: 6, opcoesDe: '/v1/cadastros/condicoes-pagamento', valorPadrao: 'sem condição' },
       { chave: 'limite_credito_cliente_novo', tipo: 'numero', rotulo: 'Limite de crédito (centavos)', ajuda: 'Só entra no cliente cadastrado sem limite.', colunas: 6, min: 0, passo: 1, valorPadrao: 'zero' },

@@ -38,4 +38,12 @@ describe('painéis de Parâmetros do cadastros (T-0152)', () => {
     expect(selo('vendas-e-pedido-cliente-novo')).toBe(true);
     expect(selo('vendas-e-pedido-padroes')).toBe(false);
   });
+  it('V2: Padrões (8 col, filial 8 col) e Cliente novo (4 col) fecham 12 colunas sem truncar filial', () => {
+    const padroes = PARAMETROS_CADASTROS.find((p) => p.id === 'vendas-e-pedido-padroes')!;
+    const clienteNovo = PARAMETROS_CADASTROS.find((p) => p.id === 'vendas-e-pedido-cliente-novo')!;
+    expect(padroes.colunas).toBe(8);
+    expect(clienteNovo.colunas).toBe(4);
+    expect(padroes.campos.find((c) => c.chave === 'filial_padrao_id')?.colunas).toBe(8);
+    expect(padroes.campos.reduce((s, c) => s + c.colunas, 0)).toBe(12);
+  });
 });
