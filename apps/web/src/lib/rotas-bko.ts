@@ -63,6 +63,11 @@ export function redirecionamentosBko(): { source: string; destination: string; p
     { source: `${ROTA_EQUIPE_ANTIGA}/:resto+`, destination: ROTA_CARTEIRA, permanent: true },
     { source: ROTA_LICENCAS_DO_MODULO, destination: ROTA_LICENCAS, permanent: true },
     { source: '/acesso/usuarios/perfis', destination: '/acesso/perfis', permanent: true },
+    // ACH-3B-20: rotas legadas/migradas devem resolver antes das regras catch-all `/:resto*`.
+    { source: '/core/empresa/exportacao', destination: '/empresa/dados-cadastrais', permanent: true },
+    { source: '/cadastros/catalogo', destination: '/cadastros/produtos', permanent: true },
+    { source: '/fiscal/catalogo', destination: '/fiscal/regras-fiscais/catalogo', permanent: true },
+    { source: '/faturamento/epec-pendentes', destination: '/faturamento/notas', permanent: true },
     ...ROTAS_BKO.map((r) => ({ source: `${r.interna}/:resto*`, destination: `${r.publica}/:resto*`, permanent: true as const })),
   ];
 }

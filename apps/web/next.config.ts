@@ -49,8 +49,11 @@ const config: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_ID: idDoBuild(), NEXT_PUBLIC_VERSAO: versaoDoErp() },
   turbopack: { resolveAlias: aliasUi },
   output: 'standalone',
+  pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
   /** T-0154: /termos e /privacidade leem docs/legal/*.md na execução; o rastreamento do standalone os leva à imagem (o .dockerignore da raiz precisa liberar docs/legal). */
   outputFileTracingIncludes: { '/termos': ['../../docs/legal/*.md'], '/privacidade': ['../../docs/legal/*.md'] },
+  /** 3A-03: evita copiar arquivos de teste (*.test.* / *.spec.*) para o artefato standalone. */
+  outputFileTracingExcludes: { '**': ['**/*.test.*', '**/*.spec.*'] },
   /** Só no e2e (prints de evidência): sem o indicador de desenvolvimento do Next. Em produção ele nem existe. */
   ...(process.env.MACUXI_E2E === '1' ? { devIndicators: false as const } : {}),
   poweredByHeader: false,
