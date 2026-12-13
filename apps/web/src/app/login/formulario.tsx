@@ -51,7 +51,7 @@ export function VisaoLogin({ aviso, valores, erros = {}, resultado, chave = 0, b
     </label>
   );
   return (
-    <form noValidate aria-busy={pendente} onSubmit={(e) => { e.preventDefault(); aoEnviar?.(e.currentTarget); }}>
+    <form method="post" noValidate aria-busy={pendente} onSubmit={(e) => { e.preventDefault(); aoEnviar?.(e.currentTarget); }}>
       {aviso && <div className="faixa-aviso" role="status">{aviso}</div>}
       {bloqueada && (
         <>

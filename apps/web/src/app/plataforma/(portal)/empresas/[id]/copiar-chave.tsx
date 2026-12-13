@@ -101,7 +101,7 @@ export function DialogoSenha({ obter, aoConcluir }: { obter: ObterChave; aoConcl
         </div>
       }
     >
-      <form id={idForm} noValidate onSubmit={(ev) => { ev.preventDefault(); void confirmar(); }}>
+      <form id={idForm} method="post" noValidate onSubmit={(ev) => { ev.preventDefault(); void confirmar(); }}>
         <p className="apoio">{AVISO_SENHA}</p>
         <label className="campo">
           <span>{ROTULO_SENHA}</span>

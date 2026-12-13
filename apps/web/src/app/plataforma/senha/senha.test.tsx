@@ -27,6 +27,12 @@ describe('/plataforma/senha com a regra única (T-0052)', () => {
     for (const t of ['A senha precisa ter', '8 caracteres ou mais', 'Uma letra', 'Um caractere especial', 'Mostrar senha', 'Confirme a senha nova']) expect(h).toContain(t);
     expect(h).not.toContain('14 caracteres');
     expect(h).toMatch(/disabled=""[^>]*>Definir senha/);
+    const forms = [...h.matchAll(/<form\b([^>]*)>/gi)];
+    expect(forms.length).toBeGreaterThan(0);
+    for (const [, attrs] of forms) {
+      expect(attrs).not.toMatch(/\bmethod="get"/i);
+      expect(attrs).toMatch(/\bmethod="post"|\baction="javascript:/i);
+    }
   });
   it('provisória: pede a senha provisória atual', async () => {
     eu.motivo = 'provisoria';

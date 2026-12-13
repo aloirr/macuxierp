@@ -53,6 +53,11 @@ describe('painel Esqueci a senha (RN-CORE-13)', () => {
     expect(h).toContain('name="email"');
     expect(h.toUpperCase()).not.toContain('MACUXI');
   });
+  it('ACH-3B-01: o formulário de recuperação em SSR usa method="post" e jamais GET', () => {
+    const h = renderToStaticMarkup(<PainelEsqueciVisao estado={form} />);
+    expect(h).toMatch(/<form\b[^>]*\bmethod="post"/i);
+    expect(h).not.toMatch(/\bmethod="get"/i);
+  });
 });
 
 describe('título único (h1) por estado', () => {
