@@ -849,3 +849,9 @@ Adiciona `CREATE INDEX IF NOT EXISTS` para as 59 FKs identificadas sem índice p
 - **Idempotência:** usa `CREATE INDEX IF NOT EXISTS` e `UPDATE` condicional por regex semântica, com `SET LOCAL lock_timeout = '5s'`.
 - **Rollback:** `DROP INDEX IF EXISTS ...` dos índices da `0155`.
 - **Testes:** `db/testes/indices-fks-0155.db.test.ts` e `db/testes/contas-unificadas-email-nulo-0152.db.test.ts`.
+
+## View REST de vendedores e UPDATE de external_id de estoque pelo worker (0156)
+Cria a view `cadastros.vendedor_identidade_rest` (`WITH (security_invoker = true)`, `id`, `tenant_id`, `external_id`, sem PII, `SELECT` para `macuxierp_app` e `macuxierp_leitura`) para o faturamento expor `vendedor_external_id` em `/v1/notas-fiscais` sem cruzar tabelas de `cadastros`, e concede `UPDATE (external_id)` em `cadastros.estoque_saldo` a `macuxierp_worker` para reativação/vinculação de saldo na carga em lote.
+- **Idempotência:** `CREATE OR REPLACE VIEW`, `REVOKE`/`GRANT` idempotentes.
+- **Rollback:** `DROP VIEW IF EXISTS cadastros.vendedor_identidade_rest;` e `REVOKE UPDATE (external_id) ON cadastros.estoque_saldo FROM macuxierp_worker;`.
+- **Testes:** `db/testes/vendedor-identidade-worker-estoque-0156.db.test.ts`, `db/testes/estoque-worker-0029.db.test.ts` e `db/testes/api-rest-grants-0124.db.test.ts`.
