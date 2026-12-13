@@ -108,7 +108,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — filtro email nulo em contas
     expect(hub.contas.every((c) => typeof c.email === 'string' && c.email.includes('@'))).toBe(true);
   });
 
-  it('atualiza o Simulador Macuxi em plataforma.programa_repositorio para MacuxiSimulador.zip e v1.0.22', () => {
+  it('atualiza o Simulador Macuxi em plataforma.programa_repositorio para MacuxiSimulador.zip e v1.0.24 (atualizado na 0155)', () => {
     const pre = sessaoSql(abrirSessaoSa(SA_MASTER));
     const lista = jsonComo<{ itens: Array<{ slug: string; versao: string; url_download: string }> }>(
       CONFIG,
@@ -117,7 +117,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — filtro email nulo em contas
     const sim = lista.itens.find((i) => i.slug === 'simulador-thathyany');
     expect(sim).toMatchObject({
       slug: 'simulador-thathyany',
-      versao: 'v1.0.22',
+      versao: 'v1.0.24',
       url_download: 'https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador.zip',
     });
   });

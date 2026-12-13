@@ -843,3 +843,9 @@ Frente B de Cadastros (05/12/2026):
 - **API REST v1:** remove `enderecos:*` de `plataforma.api_escopos_validos` (47 escopos), `cadastros.cliente_endereco.alterado@v1` de `plataforma.api_eventos_validos` (18 eventos) e `enderecos:*` de `cadastros.entrada_credencial_inserir_api` (27 escopos F2), sanitizando registros legados antes.
 - **Rollback:** restaurar funções da 0122/0124, dropar triggers/constraints/colunas novas e `DROP TABLE cadastros.bairro`.
 - **Testes:** `db/testes/cadastros-ibge-caixa-master-preco-0129.db.test.ts`, `db/testes/oficiais.db.test.ts` e `db/testes/api-rest-0122.db.test.ts`.
+
+## Índices prefixos de chaves estrangeiras e Simulador v1.0.24 (0155)
+Adiciona `CREATE INDEX IF NOT EXISTS` para as 59 FKs identificadas sem índice prefixo nos schemas de aplicação/plataforma e atualiza o registro fallback `simulador-thathyany` em `plataforma.programa_repositorio` para `v1.0.24`.
+- **Idempotência:** usa `CREATE INDEX IF NOT EXISTS` e `UPDATE` condicional por regex semântica, com `SET LOCAL lock_timeout = '5s'`.
+- **Rollback:** `DROP INDEX IF EXISTS ...` dos índices da `0155`.
+- **Testes:** `db/testes/indices-fks-0155.db.test.ts` e `db/testes/contas-unificadas-email-nulo-0152.db.test.ts`.
