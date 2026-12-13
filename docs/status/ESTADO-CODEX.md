@@ -1,6 +1,13 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 02h02 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 08h36 (Manaus, UTC−4)**.
+
+## Produção atual — Macuxi ERP `v0.3.87` na VM `macuxi` (13/12/2026 08h36 Manaus)
+
+- **Versão publicada:** `v0.3.87` (`main@ec6cfd31c99ddcde532cf2adbcd22023f0012c77`, Issue [`#1768`](https://github.com/aloirr/macuxierp/issues/1768) aprovada e fechada).
+- **Esteira Turbo (100% verde):** `producao-liberar` [`#49100051457`](https://github.com/aloirr/macuxierp/actions/runs/49100051457) (24/24 jobs: 6/6 pacotes, 3/3 integração PG16, 7/7 E2E Playwright, staging S3) → `producao-aprovar` [`#49104551670`](https://github.com/aloirr/macuxierp/actions/runs/49104551670) → `producao-publicar` [`#49104613800`](https://github.com/aloirr/macuxierp/actions/runs/49104613800).
+- **Alinhamentos pós-P1 incluídos:** `#1765` (`quadro.md`/`ESTADO-CODEX.md`), `#1766` (`modulo-pedido`, `manifest.test.ts` com 6 eventos) e `#1767` (`testes`, `entrada-v1.db.test.ts` e `prazo-medio-lote-erro.db.test.ts` 50/50 em PG16).
+- **Observação:** nenhuma reconciliação manual em banco de produção foi executada.
 
 ## Auditoria completa 12/12/2026 — 100% dos achados P0 e P1 do Macuxi ERP no `main` (`8c634814`)
 
